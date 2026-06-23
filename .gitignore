@@ -45,3 +45,15 @@ nbdist/
 !*/build/*.java
 !*/build/*.html
 !*/build/*.xml
+
+######################################################################
+# AI / Agent Tools
+
+.agents/
+.claude/
+.codex/
+.trellis/
+.vscode/
+AGENTS.md
+
+.github/

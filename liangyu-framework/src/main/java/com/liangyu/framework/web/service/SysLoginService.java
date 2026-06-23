@@ -56,14 +56,12 @@ public class SysLoginService
      * 
      * @param username 用户名
      * @param password 密码
-     * @param code 验证码
-     * @param uuid 唯一标识
+     * @param code 兼容旧客户端的验证码参数，登录不再校验
+     * @param uuid 兼容旧客户端的验证码唯一标识，登录不再校验
      * @return 结果
      */
     public String login(String username, String password, String code, String uuid)
     {
-        // 验证码校验
-        validateCaptcha(username, code, uuid);
         // 登录前置校验
         loginPreCheck(username, password);
         // 用户验证
