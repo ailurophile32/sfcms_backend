@@ -22,8 +22,11 @@ import com.liangyu.common.core.domain.AjaxResult;
 import com.liangyu.common.core.domain.entity.SysDept;
 import com.liangyu.common.core.domain.entity.SysRole;
 import com.liangyu.common.core.domain.entity.SysUser;
+import com.liangyu.common.core.page.PageDomain;
 import com.liangyu.common.core.page.TableDataInfo;
+import com.liangyu.common.core.page.TableSupport;
 import com.liangyu.common.enums.BusinessType;
+import com.liangyu.common.utils.PageUtils;
 import com.liangyu.common.utils.SecurityUtils;
 import com.liangyu.common.utils.StringUtils;
 import com.liangyu.common.utils.poi.ExcelUtil;
@@ -31,6 +34,7 @@ import com.liangyu.system.service.ISysDeptService;
 import com.liangyu.system.service.ISysPostService;
 import com.liangyu.system.service.ISysRoleService;
 import com.liangyu.system.service.ISysUserService;
+import com.liangyu.system.utils.SysUserOrderBy;
 
 /**
  * 用户信息
@@ -60,9 +64,16 @@ public class SysUserController extends BaseController
     @GetMapping("/list")
     public TableDataInfo list(SysUser user)
     {
-        startPage();
+        startUserListPage();
         List<SysUser> list = userService.selectUserList(user);
         return getDataTable(list);
+    }
+
+    private void startUserListPage()
+    {
+        PageDomain pageDomain = TableSupport.buildPageRequest();
+        String orderBy = SysUserOrderBy.resolveUserListOrderBy(pageDomain.getOrderByColumn(), pageDomain.getIsAsc());
+        PageUtils.startPage(orderBy);
     }
 
     @Log(title = "用户管理", businessType = BusinessType.EXPORT)

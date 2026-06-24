@@ -28,6 +28,10 @@ public class SysUser extends BaseEntity
     @Excel(name = "用户序号", type = Type.EXPORT, cellType = ColumnType.NUMERIC, prompt = "用户编号")
     private Long userId;
 
+    /** 工号 */
+    @Excel(name = "工号")
+    private String employeeNo;
+
     /** 部门ID */
     @Excel(name = "部门编号", type = Type.IMPORT)
     private Long deptId;
@@ -40,6 +44,16 @@ public class SysUser extends BaseEntity
     @Excel(name = "用户名称")
     private String nickName;
 
+    /** 用户类型（00内部 01外部） */
+    @Excel(name = "用户类型", readConverterExp = "00=内部,01=外部")
+    private String userType;
+
+    /** 角色名称 */
+    private String roleName;
+
+    /** 公司名称 */
+    private String companyName;
+
     /** 用户邮箱 */
     @Excel(name = "用户邮箱")
     private String email;
@@ -47,6 +61,10 @@ public class SysUser extends BaseEntity
     /** 手机号码 */
     @Excel(name = "手机号码", cellType = ColumnType.TEXT)
     private String phonenumber;
+
+    /** 电话分机号 */
+    @Excel(name = "电话分机号")
+    private String telephoneExtension;
 
     /** 用户性别 */
     @Excel(name = "用户性别", readConverterExp = "0=男,1=女,2=未知")
@@ -61,6 +79,10 @@ public class SysUser extends BaseEntity
     /** 账号状态（0正常 1停用） */
     @Excel(name = "账号状态", readConverterExp = "0=正常,1=停用")
     private String status;
+
+    /** 是否激活（Y是 N否） */
+    @Excel(name = "是否激活", readConverterExp = "Y=是,N=否")
+    private String activeFlag;
 
     /** 删除标志（0代表存在 2代表删除） */
     private String delFlag;
@@ -121,6 +143,17 @@ public class SysUser extends BaseEntity
         return SecurityUtils.isAdmin(this.userId);
     }
 
+    @Size(min = 0, max = 30, message = "工号长度不能超过30个字符")
+    public String getEmployeeNo()
+    {
+        return employeeNo;
+    }
+
+    public void setEmployeeNo(String employeeNo)
+    {
+        this.employeeNo = employeeNo;
+    }
+
     public Long getDeptId()
     {
         return deptId;
@@ -141,6 +174,36 @@ public class SysUser extends BaseEntity
     public void setNickName(String nickName)
     {
         this.nickName = nickName;
+    }
+
+    public String getUserType()
+    {
+        return userType;
+    }
+
+    public void setUserType(String userType)
+    {
+        this.userType = userType;
+    }
+
+    public String getRoleName()
+    {
+        return roleName;
+    }
+
+    public void setRoleName(String roleName)
+    {
+        this.roleName = roleName;
+    }
+
+    public String getCompanyName()
+    {
+        return companyName;
+    }
+
+    public void setCompanyName(String companyName)
+    {
+        this.companyName = companyName;
     }
 
     @Xss(message = "用户账号不能包含脚本字符")
@@ -177,6 +240,17 @@ public class SysUser extends BaseEntity
     public void setPhonenumber(String phonenumber)
     {
         this.phonenumber = phonenumber;
+    }
+
+    @Size(min = 0, max = 20, message = "电话分机号长度不能超过20个字符")
+    public String getTelephoneExtension()
+    {
+        return telephoneExtension;
+    }
+
+    public void setTelephoneExtension(String telephoneExtension)
+    {
+        this.telephoneExtension = telephoneExtension;
     }
 
     public String getSex()
@@ -218,6 +292,16 @@ public class SysUser extends BaseEntity
     public void setStatus(String status)
     {
         this.status = status;
+    }
+
+    public String getActiveFlag()
+    {
+        return activeFlag;
+    }
+
+    public void setActiveFlag(String activeFlag)
+    {
+        this.activeFlag = activeFlag;
     }
 
     public String getDelFlag()
@@ -314,15 +398,21 @@ public class SysUser extends BaseEntity
     public String toString() {
         return new ToStringBuilder(this,ToStringStyle.MULTI_LINE_STYLE)
             .append("userId", getUserId())
+            .append("employeeNo", getEmployeeNo())
             .append("deptId", getDeptId())
             .append("userName", getUserName())
             .append("nickName", getNickName())
+            .append("userType", getUserType())
+            .append("roleName", getRoleName())
+            .append("companyName", getCompanyName())
             .append("email", getEmail())
             .append("phonenumber", getPhonenumber())
+            .append("telephoneExtension", getTelephoneExtension())
             .append("sex", getSex())
             .append("avatar", getAvatar())
             .append("password", getPassword())
             .append("status", getStatus())
+            .append("activeFlag", getActiveFlag())
             .append("delFlag", getDelFlag())
             .append("loginIp", getLoginIp())
             .append("loginDate", getLoginDate())

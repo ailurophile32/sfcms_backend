@@ -17,10 +17,19 @@ public class PageUtils extends PageHelper
      */
     public static void startPage()
     {
+        startPage(null);
+    }
+
+    /**
+     * 设置请求分页数据，使用指定排序字段。
+     */
+    public static void startPage(String orderBy)
+    {
         PageDomain pageDomain = TableSupport.buildPageRequest();
         Integer pageNum = pageDomain.getPageNum();
         Integer pageSize = pageDomain.getPageSize();
-        String orderBy = SqlUtil.escapeOrderBySql(pageDomain.getOrderBy());
+        orderBy = orderBy == null ? pageDomain.getOrderBy() : orderBy;
+        orderBy = SqlUtil.escapeOrderBySql(orderBy);
         Boolean reasonable = pageDomain.getReasonable();
         PageHelper.startPage(pageNum, pageSize, orderBy).setReasonable(reasonable);
     }
