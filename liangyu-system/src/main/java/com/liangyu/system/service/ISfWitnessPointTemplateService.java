@@ -1,0 +1,74 @@
+package com.liangyu.system.service;
+
+import java.util.List;
+import com.liangyu.system.domain.SfWitnessPointTemplate;
+
+/**
+ * 见证点模板明细 Service。
+ *
+ * 功能职责：封装见证点模板明细的查询、保存、批量删除和导入校验。
+ * 输入：页面表单、筛选条件、Excel 解析结果和当前操作人。
+ * 输出：模板明细数据、数据库影响行数或导入结果提示。
+ * 约束：产品类型、工区、部件名称和作业计划工序必须保持唯一。
+ *
+ * @author codex
+ */
+public interface ISfWitnessPointTemplateService
+{
+    /**
+     * 查询见证点模板明细列表。
+     *
+     * @param template 查询条件
+     * @return 见证点模板明细列表
+     */
+    List<SfWitnessPointTemplate> selectWitnessPointTemplateList(SfWitnessPointTemplate template);
+
+    /**
+     * 根据ID查询见证点模板明细。
+     *
+     * @param templateId 模板明细ID
+     * @return 见证点模板明细
+     */
+    SfWitnessPointTemplate selectWitnessPointTemplateById(Long templateId);
+
+    /**
+     * 新增见证点模板明细。
+     *
+     * @param template 见证点模板明细
+     * @return 数据库影响行数
+     */
+    int insertWitnessPointTemplate(SfWitnessPointTemplate template);
+
+    /**
+     * 修改见证点模板明细。
+     *
+     * @param template 见证点模板明细
+     * @return 数据库影响行数
+     */
+    int updateWitnessPointTemplate(SfWitnessPointTemplate template);
+
+    /**
+     * 批量删除见证点模板明细。
+     *
+     * @param templateIds 模板明细ID数组
+     * @return 数据库影响行数
+     */
+    int deleteWitnessPointTemplateByIds(Long[] templateIds);
+
+    /**
+     * 导入见证点模板明细。
+     *
+     * @param templateList Excel 解析后的模板明细列表
+     * @param operName 操作人
+     * @return 导入结果提示
+     */
+    String importWitnessPointTemplate(List<SfWitnessPointTemplate> templateList, String operName);
+
+    /**
+     * 检查唯一口径是否未被占用。
+     *
+     * @param template 待检查模板明细
+     * @return true 表示唯一，false 表示重复
+     */
+    boolean checkMatchKeyUnique(SfWitnessPointTemplate template);
+}
