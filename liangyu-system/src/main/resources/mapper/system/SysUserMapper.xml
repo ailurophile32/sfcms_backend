@@ -13,6 +13,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="userType"      column="user_type"       />
         <result property="roleName"      column="role_name"       />
         <result property="companyName"   column="company_name"    />
+        <result property="externalCompany" column="external_company" />
+        <result property="externalDept" column="external_dept" />
         <result property="email"         column="email"           />
         <result property="phonenumber"   column="phonenumber"     />
         <result property="telephoneExtension" column="telephone_extension" />
@@ -54,7 +56,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </resultMap>
 	
 	<sql id="selectUserVo">
-        select u.user_id, u.employee_no, u.dept_id, u.user_name, u.nick_name, u.user_type, u.email, u.avatar, u.phonenumber, u.telephone_extension, u.password, u.sex, u.status, u.active_flag, u.del_flag, u.login_ip, u.login_date, u.pwd_update_date, u.create_by, u.create_time, u.update_by, u.update_time, u.remark, 
+        select u.user_id, u.employee_no, u.dept_id, u.user_name, u.nick_name, u.user_type, u.external_company, u.external_dept, u.email, u.avatar, u.phonenumber, u.telephone_extension, u.password, u.sex, u.status, u.active_flag, u.del_flag, u.login_ip, u.login_date, u.pwd_update_date, u.create_by, u.create_time, u.update_by, u.update_time, u.remark, 
         d.dept_id, d.parent_id, d.ancestors, d.dept_name, d.order_num, d.leader, d.status as dept_status,
         r.role_id, r.role_name, r.role_key, r.role_sort, r.data_scope, r.status as role_status
         from sys_user u
@@ -64,7 +66,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </sql>
     
     <select id="selectUserList" parameterType="SysUser" resultMap="SysUserResult">
-		select u.user_id, u.employee_no, u.dept_id, u.nick_name, u.user_name, u.user_type, role_info.role_name, company_dept.dept_name as company_name, u.email, u.avatar, u.phonenumber, u.telephone_extension, u.sex, u.status, u.active_flag, u.del_flag, u.login_ip, u.login_date, u.create_by, u.create_time, u.remark, d.dept_name, d.leader from sys_user u
+		select u.user_id, u.employee_no, u.dept_id, u.nick_name, u.user_name, u.user_type, role_info.role_name, case when u.user_type = '01' then u.external_company else company_dept.dept_name end as company_name, u.external_company, u.external_dept, u.email, u.avatar, u.phonenumber, u.telephone_extension, u.sex, u.status, u.active_flag, u.del_flag, u.login_ip, u.login_date, u.create_by, u.create_time, u.remark, case when u.user_type = '01' then u.external_dept else d.dept_name end as dept_name, d.leader from sys_user u
 		left join sys_dept d on u.dept_id = d.dept_id
 		left join sys_dept company_dept on company_dept.dept_id = d.parent_id
 		left join (
@@ -103,6 +105,26 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 		</if>
 		<if test="params.endTime != null and params.endTime != ''"><!-- 结束时间检索 -->
 			AND date_format(u.create_time,'%Y%m%d') &lt;= date_format(#{params.endTime},'%Y%m%d')
+		</if>
+		<if test="filter != null and filter != ''">
+			AND (
+				u.employee_no like concat('%', #{filter}, '%')
+				OR u.nick_name like concat('%', #{filter}, '%')
+				OR u.user_name like concat('%', #{filter}, '%')
+				OR u.sex like concat('%', #{filter}, '%')
+				OR role_info.role_name like concat('%', #{filter}, '%')
+				OR u.phonenumber like concat('%', #{filter}, '%')
+				OR u.telephone_extension like concat('%', #{filter}, '%')
+				OR u.email like concat('%', #{filter}, '%')
+				OR u.user_type like concat('%', #{filter}, '%')
+				OR case u.user_type when '00' then '内部' when '01' then '外部' else u.user_type end like concat('%', #{filter}, '%')
+				OR company_dept.dept_name like concat('%', #{filter}, '%')
+				OR u.external_company like concat('%', #{filter}, '%')
+				OR d.dept_name like concat('%', #{filter}, '%')
+				OR u.external_dept like concat('%', #{filter}, '%')
+				OR u.active_flag like concat('%', #{filter}, '%')
+				OR case u.active_flag when 'Y' then '是' when 'N' then '否' else u.active_flag end like concat('%', #{filter}, '%')
+			)
 		</if>
 		<if test="deptId != null and deptId != 0">
 			AND (u.dept_id = #{deptId} OR u.dept_id IN ( SELECT t.dept_id FROM sys_dept t WHERE find_in_set(#{deptId}, ancestors) ))
@@ -176,6 +198,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
  			<if test="userName != null and userName != ''">user_name,</if>
  			<if test="nickName != null and nickName != ''">nick_name,</if>
  			<if test="userType != null and userType != ''">user_type,</if>
+ 			<if test="externalCompany != null and externalCompany != ''">external_company,</if>
+ 			<if test="externalDept != null and externalDept != ''">external_dept,</if>
  			<if test="email != null and email != ''">email,</if>
  			<if test="avatar != null and avatar != ''">avatar,</if>
  			<if test="phonenumber != null and phonenumber != ''">phonenumber,</if>
@@ -195,6 +219,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
  			<if test="userName != null and userName != ''">#{userName},</if>
  			<if test="nickName != null and nickName != ''">#{nickName},</if>
  			<if test="userType != null and userType != ''">#{userType},</if>
+ 			<if test="externalCompany != null and externalCompany != ''">#{externalCompany},</if>
+ 			<if test="externalDept != null and externalDept != ''">#{externalDept},</if>
  			<if test="email != null and email != ''">#{email},</if>
  			<if test="avatar != null and avatar != ''">#{avatar},</if>
  			<if test="phonenumber != null and phonenumber != ''">#{phonenumber},</if>
@@ -217,6 +243,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
  			<if test="deptId != 0">dept_id = #{deptId},</if>
  			<if test="nickName != null and nickName != ''">nick_name = #{nickName},</if>
  			<if test="userType != null and userType != ''">user_type = #{userType},</if>
+ 			<if test="externalCompany != null">external_company = #{externalCompany},</if>
+ 			<if test="externalDept != null">external_dept = #{externalDept},</if>
  			<if test="email != null ">email = #{email},</if>
  			<if test="phonenumber != null ">phonenumber = #{phonenumber},</if>
  			<if test="telephoneExtension != null">telephone_extension = #{telephoneExtension},</if>

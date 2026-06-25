@@ -1,0 +1,161 @@
+package com.liangyu.web.controller.basic;
+
+import java.util.List;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+import com.liangyu.common.annotation.Log;
+import com.liangyu.common.core.controller.BaseController;
+import com.liangyu.common.core.domain.AjaxResult;
+import com.liangyu.common.core.page.TableDataInfo;
+import com.liangyu.common.enums.BusinessType;
+import com.liangyu.common.utils.poi.ExcelUtil;
+import com.liangyu.system.domain.SfWitnessPointTemplate;
+import com.liangyu.system.service.ISfWitnessPointTemplateService;
+
+/**
+ * 见证点模板明细控制器。
+ *
+ * 功能职责：提供基础设置下见证点模板明细的分页查询、详情、新建、编辑、删除、导入和导出接口。
+ * 输入：页面筛选条件、表单 JSON、Excel 文件和模板明细 ID。
+ * 输出：分页表格数据、操作结果或 Excel 文件。
+ * 约束：接口权限点与菜单 SQL 保持一致，唯一口径校验由 Service 层统一处理。
+ *
+ * @author codex
+ */
+@RestController
+@RequestMapping("/basicSettings/witnessTemplate")
+public class SfWitnessPointTemplateController extends BaseController
+{
+    @Autowired
+    private ISfWitnessPointTemplateService templateService;
+
+    /**
+     * 查询见证点模板明细列表。
+     *
+     * @param template 查询条件
+     * @return 分页后的见证点模板明细列表
+     */
+    @PreAuthorize("@ss.hasPermi('basicSettings:witnessTemplate:list')")
+    @GetMapping("/list")
+    public TableDataInfo list(SfWitnessPointTemplate template)
+    {
+        startPage();
+        List<SfWitnessPointTemplate> list = templateService.selectWitnessPointTemplateList(template);
+        return getDataTable(list);
+    }
+
+    /**
+     * 导出见证点模板明细。
+     *
+     * @param response HTTP 响应
+     * @param template 查询条件
+     */
+    @Log(title = "见证点模板", businessType = BusinessType.EXPORT)
+    @PreAuthorize("@ss.hasPermi('basicSettings:witnessTemplate:export')")
+    @PostMapping("/export")
+    public void export(HttpServletResponse response, SfWitnessPointTemplate template)
+    {
+        List<SfWitnessPointTemplate> list = templateService.selectWitnessPointTemplateList(template);
+        ExcelUtil<SfWitnessPointTemplate> util = new ExcelUtil<SfWitnessPointTemplate>(SfWitnessPointTemplate.class);
+        util.exportExcel(response, list, "见证点模板明细");
+    }
+
+    /**
+     * 导入见证点模板明细。
+     *
+     * @param file Excel 文件
+     * @return 导入结果
+     * @throws Exception Excel 解析异常
+     */
+    @Log(title = "见证点模板", businessType = BusinessType.IMPORT)
+    @PreAuthorize("@ss.hasPermi('basicSettings:witnessTemplate:import')")
+    @PostMapping("/importData")
+    public AjaxResult importData(MultipartFile file) throws Exception
+    {
+        ExcelUtil<SfWitnessPointTemplate> util = new ExcelUtil<SfWitnessPointTemplate>(SfWitnessPointTemplate.class);
+        List<SfWitnessPointTemplate> templateList = util.importExcel(file.getInputStream());
+        String message = templateService.importWitnessPointTemplate(templateList, getUsername());
+        return success(message);
+    }
+
+    /**
+     * 下载见证点模板导入模板。
+     *
+     * @param response HTTP 响应
+     */
+    @PreAuthorize("@ss.hasPermi('basicSettings:witnessTemplate:import')")
+    @PostMapping("/importTemplate")
+    public void importTemplate(HttpServletResponse response)
+    {
+        ExcelUtil<SfWitnessPointTemplate> util = new ExcelUtil<SfWitnessPointTemplate>(SfWitnessPointTemplate.class);
+        util.importTemplateExcel(response, "见证点模板明细");
+    }
+
+    /**
+     * 根据 ID 查询见证点模板明细。
+     *
+     * @param templateId 模板明细 ID
+     * @return 见证点模板明细详情
+     */
+    @PreAuthorize("@ss.hasPermi('basicSettings:witnessTemplate:query')")
+    @GetMapping("/{templateId}")
+    public AjaxResult getInfo(@PathVariable Long templateId)
+    {
+        return success(templateService.selectWitnessPointTemplateById(templateId));
+    }
+
+    /**
+     * 新增见证点模板明细。
+     *
+     * @param template 表单数据
+     * @return 操作结果
+     */
+    @Log(title = "见证点模板", businessType = BusinessType.INSERT)
+    @PreAuthorize("@ss.hasPermi('basicSettings:witnessTemplate:add')")
+    @PostMapping
+    public AjaxResult add(@Validated @RequestBody SfWitnessPointTemplate template)
+    {
+        template.setCreateBy(getUsername());
+        return toAjax(templateService.insertWitnessPointTemplate(template));
+    }
+
+    /**
+     * 修改见证点模板明细。
+     *
+     * @param template 表单数据
+     * @return 操作结果
+     */
+    @Log(title = "见证点模板", businessType = BusinessType.UPDATE)
+    @PreAuthorize("@ss.hasPermi('basicSettings:witnessTemplate:edit')")
+    @PutMapping
+    public AjaxResult edit(@Validated @RequestBody SfWitnessPointTemplate template)
+    {
+        template.setUpdateBy(getUsername());
+        return toAjax(templateService.updateWitnessPointTemplate(template));
+    }
+
+    /**
+     * 删除见证点模板明细。
+     *
+     * @param templateIds 模板明细 ID 数组
+     * @return 操作结果
+     */
+    @Log(title = "见证点模板", businessType = BusinessType.DELETE)
+    @PreAuthorize("@ss.hasPermi('basicSettings:witnessTemplate:remove')")
+    @DeleteMapping("/{templateIds}")
+    public AjaxResult remove(@PathVariable Long[] templateIds)
+    {
+        return toAjax(templateService.deleteWitnessPointTemplateByIds(templateIds));
+    }
+}

@@ -1,0 +1,65 @@
+package com.liangyu.system.mapper;
+
+import java.util.List;
+import com.liangyu.system.domain.SfWitnessPointTemplate;
+
+/**
+ * 见证点模板明细 Mapper。
+ *
+ * 功能职责：提供见证点模板明细的查询、新增、修改、删除和唯一口径检查。
+ * 输入：模板明细实体、模板明细ID或ID数组。
+ * 输出：模板明细实体、模板明细列表或数据库影响行数。
+ * 约束：不在 Mapper 层组装业务错误信息，唯一口径解释由 Service 层处理。
+ *
+ * @author codex
+ */
+public interface SfWitnessPointTemplateMapper
+{
+    /**
+     * 查询见证点模板明细列表。
+     *
+     * @param template 查询条件
+     * @return 见证点模板明细列表
+     */
+    List<SfWitnessPointTemplate> selectWitnessPointTemplateList(SfWitnessPointTemplate template);
+
+    /**
+     * 根据ID查询见证点模板明细。
+     *
+     * @param templateId 模板明细ID
+     * @return 见证点模板明细
+     */
+    SfWitnessPointTemplate selectWitnessPointTemplateById(Long templateId);
+
+    /**
+     * 根据唯一口径查询见证点模板明细。
+     *
+     * @param template 唯一口径字段
+     * @return 见证点模板明细
+     */
+    SfWitnessPointTemplate selectWitnessPointTemplateByMatchKey(SfWitnessPointTemplate template);
+
+    /**
+     * 新增见证点模板明细。
+     *
+     * @param template 见证点模板明细
+     * @return 数据库影响行数
+     */
+    int insertWitnessPointTemplate(SfWitnessPointTemplate template);
+
+    /**
+     * 修改见证点模板明细。
+     *
+     * @param template 见证点模板明细
+     * @return 数据库影响行数
+     */
+    int updateWitnessPointTemplate(SfWitnessPointTemplate template);
+
+    /**
+     * 批量删除见证点模板明细。
+     *
+     * @param templateIds 模板明细ID数组
+     * @return 数据库影响行数
+     */
+    int deleteWitnessPointTemplateByIds(Long[] templateIds);
+}
