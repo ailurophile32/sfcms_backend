@@ -1,10 +1,10 @@
-<?xml version="1.0" encoding="UTF-8" ?>
+﻿<?xml version="1.0" encoding="UTF-8" ?>
 <!DOCTYPE mapper
 PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.liangyu.system.mapper.SysUserMapper">
 
-    <resultMap type="SysUser" id="SysUserResult">
+    <resultMap type="com.liangyu.common.core.domain.entity.SysUser" id="SysUserResult">
         <id     property="userId"        column="user_id"         />
         <result property="employeeNo"    column="employee_no"     />
         <result property="deptId"        column="dept_id"         />
@@ -32,11 +32,11 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="updateBy"      column="update_by"       />
         <result property="updateTime"    column="update_time"     />
         <result property="remark"        column="remark"          />
-        <association property="dept"     javaType="SysDept"         resultMap="deptResult" />
+        <association property="dept"     javaType="com.liangyu.common.core.domain.entity.SysDept"         resultMap="deptResult" />
         <collection  property="roles"    javaType="java.util.List"  resultMap="RoleResult" />
     </resultMap>
 	
-    <resultMap id="deptResult" type="SysDept">
+    <resultMap id="deptResult" type="com.liangyu.common.core.domain.entity.SysDept">
         <id     property="deptId"    column="dept_id"     />
         <result property="parentId"  column="parent_id"   />
         <result property="deptName"  column="dept_name"   />
@@ -46,7 +46,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="status"    column="dept_status" />
     </resultMap>
 	
-    <resultMap id="RoleResult" type="SysRole">
+    <resultMap id="RoleResult" type="com.liangyu.common.core.domain.entity.SysRole">
         <id     property="roleId"       column="role_id"        />
         <result property="roleName"     column="role_name"      />
         <result property="roleKey"      column="role_key"       />
@@ -65,7 +65,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 		    left join sys_role r on r.role_id = ur.role_id
     </sql>
     
-    <select id="selectUserList" parameterType="SysUser" resultMap="SysUserResult">
+    <select id="selectUserList" parameterType="com.liangyu.common.core.domain.entity.SysUser" resultMap="SysUserResult">
 		select u.user_id, u.employee_no, u.dept_id, u.nick_name, u.user_name, u.user_type, role_info.role_name, case when u.user_type = '01' then u.external_company else company_dept.dept_name end as company_name, u.external_company, u.external_dept, u.email, u.avatar, u.phonenumber, u.telephone_extension, u.sex, u.status, u.active_flag, u.del_flag, u.login_ip, u.login_date, u.create_by, u.create_time, u.remark, case when u.user_type = '01' then u.external_dept else d.dept_name end as dept_name, d.leader from sys_user u
 		left join sys_dept d on u.dept_id = d.dept_id
 		left join sys_dept company_dept on company_dept.dept_id = d.parent_id
@@ -133,7 +133,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 		${params.dataScope}
 	</select>
 	
-	<select id="selectAllocatedList" parameterType="SysUser" resultMap="SysUserResult">
+	<select id="selectAllocatedList" parameterType="com.liangyu.common.core.domain.entity.SysUser" resultMap="SysUserResult">
 	    select distinct u.user_id, u.employee_no, u.dept_id, u.user_name, u.nick_name, u.user_type, u.email, u.phonenumber, u.telephone_extension, u.status, u.active_flag, u.create_time
 	    from sys_user u
 			 left join sys_dept d on u.dept_id = d.dept_id
@@ -150,7 +150,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 		${params.dataScope}
 	</select>
 	
-	<select id="selectUnallocatedList" parameterType="SysUser" resultMap="SysUserResult">
+	<select id="selectUnallocatedList" parameterType="com.liangyu.common.core.domain.entity.SysUser" resultMap="SysUserResult">
 	    select distinct u.user_id, u.employee_no, u.dept_id, u.user_name, u.nick_name, u.user_type, u.email, u.phonenumber, u.telephone_extension, u.status, u.active_flag, u.create_time
 	    from sys_user u
 			 left join sys_dept d on u.dept_id = d.dept_id
@@ -190,7 +190,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 		select user_id, email from sys_user where email = #{email} and del_flag = '0' limit 1
 	</select>
 	
-	<insert id="insertUser" parameterType="SysUser" useGeneratedKeys="true" keyProperty="userId">
+	<insert id="insertUser" parameterType="com.liangyu.common.core.domain.entity.SysUser" useGeneratedKeys="true" keyProperty="userId">
  		insert into sys_user(
  			<if test="userId != null and userId != 0">user_id,</if>
  			<if test="employeeNo != null and employeeNo != ''">employee_no,</if>
@@ -236,7 +236,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
  		)
 	</insert>
 	
-	<update id="updateUser" parameterType="SysUser">
+	<update id="updateUser" parameterType="com.liangyu.common.core.domain.entity.SysUser">
  		update sys_user
  		<set>
  			<if test="employeeNo != null">employee_no = #{employeeNo},</if>
@@ -262,19 +262,19 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
  		where user_id = #{userId}
 	</update>
 	
-	<update id="updateUserStatus" parameterType="SysUser">
+	<update id="updateUserStatus" parameterType="com.liangyu.common.core.domain.entity.SysUser">
  		update sys_user set status = #{status}, update_time = sysdate() where user_id = #{userId}
 	</update>
 	
-	<update id="updateUserAvatar" parameterType="SysUser">
+	<update id="updateUserAvatar" parameterType="com.liangyu.common.core.domain.entity.SysUser">
  		update sys_user set avatar = #{avatar}, update_time = sysdate() where user_id = #{userId}
 	</update>
 	
-  	<update id="updateLoginInfo" parameterType="SysUser">
+	<update id="updateLoginInfo" parameterType="com.liangyu.common.core.domain.entity.SysUser">
  		update sys_user set login_ip = #{loginIp}, login_date = #{loginDate} where user_id = #{userId}
 	</update>
 	
-	<update id="resetUserPwd" parameterType="SysUser">
+	<update id="resetUserPwd" parameterType="com.liangyu.common.core.domain.entity.SysUser">
  		update sys_user set pwd_update_date = sysdate(), password = #{password}, update_time = sysdate() where user_id = #{userId}
 	</update>
 	

@@ -1,10 +1,10 @@
-<?xml version="1.0" encoding="UTF-8" ?>
+﻿<?xml version="1.0" encoding="UTF-8" ?>
 <!DOCTYPE mapper
 PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.liangyu.system.mapper.SfWitnessPointTemplateMapper">
 
-    <resultMap type="SfWitnessPointTemplate" id="SfWitnessPointTemplateResult">
+    <resultMap type="com.liangyu.system.domain.SfWitnessPointTemplate" id="SfWitnessPointTemplateResult">
         <id     property="templateId"     column="template_id"    />
         <result property="productType"    column="product_type"   />
         <result property="isNuclear"      column="is_nuclear"     />
@@ -27,7 +27,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         from sf_witness_point_template
     </sql>
 
-    <select id="selectWitnessPointTemplateList" parameterType="SfWitnessPointTemplate" resultMap="SfWitnessPointTemplateResult">
+    <select id="selectWitnessPointTemplateList" parameterType="com.liangyu.system.domain.SfWitnessPointTemplate" resultMap="SfWitnessPointTemplateResult">
         <include refid="selectWitnessPointTemplateVo"/>
         <where>
             <if test="productType != null and productType != ''">
@@ -57,7 +57,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         where template_id = #{templateId}
     </select>
 
-    <select id="selectWitnessPointTemplateByMatchKey" parameterType="SfWitnessPointTemplate" resultMap="SfWitnessPointTemplateResult">
+    <select id="selectWitnessPointTemplateByMatchKey" parameterType="com.liangyu.system.domain.SfWitnessPointTemplate" resultMap="SfWitnessPointTemplateResult">
         <include refid="selectWitnessPointTemplateVo"/>
         where product_type = #{productType}
           and work_area = #{workArea}
@@ -66,7 +66,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         limit 1
     </select>
 
-    <insert id="insertWitnessPointTemplate" parameterType="SfWitnessPointTemplate" useGeneratedKeys="true" keyProperty="templateId">
+    <insert id="insertWitnessPointTemplate" parameterType="com.liangyu.system.domain.SfWitnessPointTemplate" useGeneratedKeys="true" keyProperty="templateId">
         insert into sf_witness_point_template(
             <if test="templateId != null and templateId != 0">template_id,</if>
             product_type, is_nuclear, work_area, component_name, witness_point,
@@ -84,7 +84,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         )
     </insert>
 
-    <update id="updateWitnessPointTemplate" parameterType="SfWitnessPointTemplate">
+    <update id="updateWitnessPointTemplate" parameterType="com.liangyu.system.domain.SfWitnessPointTemplate">
         update sf_witness_point_template
         <set>
             product_type = #{productType},

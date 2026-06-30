@@ -1,10 +1,10 @@
-<?xml version="1.0" encoding="UTF-8" ?>
+﻿<?xml version="1.0" encoding="UTF-8" ?>
 <!DOCTYPE mapper
 PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.liangyu.system.mapper.SysNoticeReadMapper">
 
-    <resultMap type="SysNoticeRead" id="SysNoticeReadResult">
+    <resultMap type="com.liangyu.system.domain.SysNoticeRead" id="SysNoticeReadResult">
         <id     property="readId"   column="read_id"     />
         <result property="noticeId" column="notice_id"   />
         <result property="userId"   column="user_id"     />
@@ -12,7 +12,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </resultMap>
 
     <!-- 新增已读记录 -->
-    <insert id="insertNoticeRead" parameterType="SysNoticeRead">
+    <insert id="insertNoticeRead" parameterType="com.liangyu.system.domain.SysNoticeRead">
         insert ignore into sys_notice_read (notice_id, user_id, read_time)
         values (#{noticeId}, #{userId}, sysdate())
     </insert>
@@ -29,7 +29,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </select>
 
     <!-- 查询带已读状态的公告列表（直接在SQL中限制条数） -->
-    <select id="selectNoticeListWithReadStatus" resultType="SysNotice">
+    <select id="selectNoticeListWithReadStatus" resultType="com.liangyu.system.domain.SysNotice">
         select
             n.notice_id    as noticeId,
             n.notice_title as noticeTitle,
