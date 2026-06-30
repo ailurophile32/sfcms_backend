@@ -1,5 +1,6 @@
 package com.liangyu.common.core.page;
 
+import lombok.Data;
 import com.liangyu.common.utils.StringUtils;
 
 /**
@@ -7,6 +8,7 @@ import com.liangyu.common.utils.StringUtils;
  * 
  * @author liangyu
  */
+@Data
 public class PageDomain
 {
     /** 当前记录起始索引 */
@@ -33,40 +35,6 @@ public class PageDomain
         return StringUtils.toUnderScoreCase(orderByColumn) + " " + isAsc;
     }
 
-    public Integer getPageNum()
-    {
-        return pageNum;
-    }
-
-    public void setPageNum(Integer pageNum)
-    {
-        this.pageNum = pageNum;
-    }
-
-    public Integer getPageSize()
-    {
-        return pageSize;
-    }
-
-    public void setPageSize(Integer pageSize)
-    {
-        this.pageSize = pageSize;
-    }
-
-    public String getOrderByColumn()
-    {
-        return orderByColumn;
-    }
-
-    public void setOrderByColumn(String orderByColumn)
-    {
-        this.orderByColumn = orderByColumn;
-    }
-
-    public String getIsAsc()
-    {
-        return isAsc;
-    }
 
     public void setIsAsc(String isAsc)
     {
@@ -94,8 +62,4 @@ public class PageDomain
         return reasonable;
     }
 
-    public void setReasonable(Boolean reasonable)
-    {
-        this.reasonable = reasonable;
-    }
 }

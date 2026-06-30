@@ -1,5 +1,6 @@
 package com.liangyu.framework.web.domain;
 
+import lombok.Data;
 import java.net.UnknownHostException;
 import java.util.LinkedList;
 import java.util.List;
@@ -26,6 +27,7 @@ import oshi.util.Util;
  * 
  * @author liangyu
  */
+@Data
 public class Server
 {
     private static final int OSHI_WAIT_SECOND = 1000;
@@ -55,55 +57,6 @@ public class Server
      */
     private List<SysFile> sysFiles = new LinkedList<SysFile>();
 
-    public Cpu getCpu()
-    {
-        return cpu;
-    }
-
-    public void setCpu(Cpu cpu)
-    {
-        this.cpu = cpu;
-    }
-
-    public Mem getMem()
-    {
-        return mem;
-    }
-
-    public void setMem(Mem mem)
-    {
-        this.mem = mem;
-    }
-
-    public Jvm getJvm()
-    {
-        return jvm;
-    }
-
-    public void setJvm(Jvm jvm)
-    {
-        this.jvm = jvm;
-    }
-
-    public Sys getSys()
-    {
-        return sys;
-    }
-
-    public void setSys(Sys sys)
-    {
-        this.sys = sys;
-    }
-
-    public List<SysFile> getSysFiles()
-    {
-        return sysFiles;
-    }
-
-    public void setSysFiles(List<SysFile> sysFiles)
-    {
-        this.sysFiles = sysFiles;
-    }
 
     public void copyTo() throws Exception
     {

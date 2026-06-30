@@ -67,9 +67,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </sql>
     
     <select id="selectUserList" parameterType="com.liangyu.common.core.domain.entity.SysUser" resultMap="SysUserResult">
-		select u.user_id, u.employee_no, u.dept_id, u.nick_name, u.user_name, u.user_type, role_info.role_name, case when u.user_type = '01' then u.external_company else coalesce(root_dept.dept_name, d.dept_name) end as company_name, u.external_company, u.external_dept, u.email, u.avatar, u.phonenumber, u.telephone_extension, u.sex, u.status, u.active_flag, u.del_flag, u.login_ip, u.login_date, u.create_by, u.create_time, u.remark, case when u.user_type = '01' then u.external_dept else d.dept_name end as dept_name, d.leader from sys_user u
-		left join sys_dept d on u.dept_id = d.dept_id
-		left join sys_dept root_dept on root_dept.dept_id = case when d.parent_id = 0 then d.dept_id else cast(substring_index(substring_index(d.ancestors, ',', 2), ',', -1) as unsigned) end
+		select u.user_id, u.employee_no, u.dept_id, u.nick_name, u.user_name, u.user_type, role_info.role_name, case when u.user_type = '01' then u.external_company else null end as company_name, u.external_company, u.external_dept, u.email, u.avatar, u.phonenumber, u.telephone_extension, u.sex, u.status, u.active_flag, u.del_flag, u.login_ip, u.login_date, u.create_by, u.create_time, u.remark, case when u.user_type = '01' then u.external_dept else null end as dept_name, null as leader from sys_user u
 		left join (
 			select ur.user_id, min(r.role_name) as role_name
 			from sys_user_role ur
@@ -119,9 +117,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 				OR u.email like concat('%', #{filter}, '%')
 				OR u.user_type like concat('%', #{filter}, '%')
 				OR case u.user_type when '00' then '内部' when '01' then '外部' else u.user_type end like concat('%', #{filter}, '%')
-				OR coalesce(root_dept.dept_name, d.dept_name) like concat('%', #{filter}, '%')
 				OR u.external_company like concat('%', #{filter}, '%')
-				OR d.dept_name like concat('%', #{filter}, '%')
 				OR u.external_dept like concat('%', #{filter}, '%')
 				OR u.active_flag like concat('%', #{filter}, '%')
 				OR case u.active_flag when 'Y' then '是' when 'N' then '否' else u.active_flag end like concat('%', #{filter}, '%')

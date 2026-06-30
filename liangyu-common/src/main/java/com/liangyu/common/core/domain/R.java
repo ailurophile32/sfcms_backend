@@ -1,5 +1,6 @@
 package com.liangyu.common.core.domain;
 
+import lombok.Data;
 import java.io.Serializable;
 import com.liangyu.common.constant.HttpStatus;
 
@@ -8,6 +9,7 @@ import com.liangyu.common.constant.HttpStatus;
  *
  * @author liangyu
  */
+@Data
 public class R<T> implements Serializable
 {
     private static final long serialVersionUID = 1L;
@@ -73,35 +75,6 @@ public class R<T> implements Serializable
         return apiResult;
     }
 
-    public int getCode()
-    {
-        return code;
-    }
-
-    public void setCode(int code)
-    {
-        this.code = code;
-    }
-
-    public String getMsg()
-    {
-        return msg;
-    }
-
-    public void setMsg(String msg)
-    {
-        this.msg = msg;
-    }
-
-    public T getData()
-    {
-        return data;
-    }
-
-    public void setData(T data)
-    {
-        this.data = data;
-    }
 
     public static <T> Boolean isError(R<T> ret)
     {
