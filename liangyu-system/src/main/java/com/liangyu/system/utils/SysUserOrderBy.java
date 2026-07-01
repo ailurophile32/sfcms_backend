@@ -10,7 +10,6 @@ import com.liangyu.common.utils.StringUtils;
 public final class SysUserOrderBy
 {
     private static final Map<String, String> USER_LIST_ORDER_COLUMNS = Map.ofEntries(
-            Map.entry("employeeNo", "u.employee_no"),
             Map.entry("nickName", "u.nick_name"),
             Map.entry("employeeName", "u.nick_name"),
             Map.entry("userName", "u.user_name"),

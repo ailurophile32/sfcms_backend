@@ -28,16 +28,12 @@ public class SysUser extends BaseEntity
     @Excel(name = "用户序号", type = Type.EXPORT, cellType = ColumnType.NUMERIC, prompt = "用户编号")
     private Long userId;
 
-    /** 工号 */
-    @Excel(name = "工号")
-    private String employeeNo;
-
     /** 部门ID */
     @Excel(name = "部门编号", type = Type.IMPORT)
     private Long deptId;
 
-    /** 用户账号 */
-    @Excel(name = "登录名称")
+    /** 工号 */
+    @Excel(name = "工号")
     private String userName;
 
     /** 用户昵称 */

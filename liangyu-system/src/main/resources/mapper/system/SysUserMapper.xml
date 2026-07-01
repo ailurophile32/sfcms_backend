@@ -6,7 +6,6 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <resultMap type="com.liangyu.common.core.domain.entity.SysUser" id="SysUserResult">
         <id     property="userId"        column="user_id"         />
-        <result property="employeeNo"    column="employee_no"     />
         <result property="deptId"        column="dept_id"         />
         <result property="userName"      column="user_name"       />
         <result property="nickName"      column="nick_name"       />
@@ -57,7 +56,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </resultMap>
 	
 	<sql id="selectUserVo">
-        select u.user_id, u.employee_no, u.dept_id, u.user_name, u.nick_name, u.user_type, u.external_company, u.external_dept, u.email, u.avatar, u.phonenumber, u.telephone_extension, u.password, u.sex, u.status, u.active_flag, u.del_flag, u.login_ip, u.login_date, u.pwd_update_date, u.create_by, u.create_time, u.update_by, u.update_time, u.remark, 
+        select u.user_id, u.dept_id, u.user_name, u.nick_name, u.user_type, u.external_company, u.external_dept, u.email, u.avatar, u.phonenumber, u.telephone_extension, u.password, u.sex, u.status, u.active_flag, u.del_flag, u.login_ip, u.login_date, u.pwd_update_date, u.create_by, u.create_time, u.update_by, u.update_time, u.remark, 
         d.dept_id, d.parent_id, d.ancestors, d.dept_name, d.short_name, d.order_num, d.leader, d.status as dept_status,
         r.role_id, r.role_name, r.role_key, r.role_sort, r.data_scope, r.status as role_status
         from sys_user u
@@ -67,7 +66,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </sql>
     
     <select id="selectUserList" parameterType="com.liangyu.common.core.domain.entity.SysUser" resultMap="SysUserResult">
-		select u.user_id, u.employee_no, u.dept_id, u.nick_name, u.user_name, u.user_type, role_info.role_name, case when u.user_type = '01' then u.external_company else null end as company_name, u.external_company, u.external_dept, u.email, u.avatar, u.phonenumber, u.telephone_extension, u.sex, u.status, u.active_flag, u.del_flag, u.login_ip, u.login_date, u.create_by, u.create_time, u.remark, case when u.user_type = '01' then u.external_dept else null end as dept_name, null as leader from sys_user u
+		select u.user_id, u.dept_id, u.nick_name, u.user_name, u.user_type, role_info.role_name, case when u.user_type = '01' then u.external_company else null end as company_name, u.external_company, u.external_dept, u.email, u.avatar, u.phonenumber, u.telephone_extension, u.sex, u.status, u.active_flag, u.del_flag, u.login_ip, u.login_date, u.create_by, u.create_time, u.remark, case when u.user_type = '01' then u.external_dept else null end as dept_name, null as leader from sys_user u
 		left join (
 			select ur.user_id, min(r.role_name) as role_name
 			from sys_user_role ur
@@ -80,9 +79,6 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 		</if>
 		<if test="userName != null and userName != ''">
 			AND u.user_name like concat('%', #{userName}, '%')
-		</if>
-		<if test="employeeNo != null and employeeNo != ''">
-			AND u.employee_no like concat('%', #{employeeNo}, '%')
 		</if>
 		<if test="userType != null and userType != ''">
 			AND u.user_type = #{userType}
@@ -107,8 +103,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 		</if>
 		<if test="filter != null and filter != ''">
 			AND (
-				u.employee_no like concat('%', #{filter}, '%')
-				OR u.nick_name like concat('%', #{filter}, '%')
+				u.nick_name like concat('%', #{filter}, '%')
 				OR u.user_name like concat('%', #{filter}, '%')
 				OR u.sex like concat('%', #{filter}, '%')
 				OR role_info.role_name like concat('%', #{filter}, '%')
@@ -131,7 +126,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 	</select>
 	
 	<select id="selectAllocatedList" parameterType="com.liangyu.common.core.domain.entity.SysUser" resultMap="SysUserResult">
-	    select distinct u.user_id, u.employee_no, u.dept_id, u.user_name, u.nick_name, u.user_type, u.email, u.phonenumber, u.telephone_extension, u.status, u.active_flag, u.create_time
+	    select distinct u.user_id, u.dept_id, u.user_name, u.nick_name, u.user_type, u.email, u.phonenumber, u.telephone_extension, u.status, u.active_flag, u.create_time
 	    from sys_user u
 			 left join sys_dept d on u.dept_id = d.dept_id
 			 left join sys_user_role ur on u.user_id = ur.user_id
@@ -148,7 +143,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 	</select>
 	
 	<select id="selectUnallocatedList" parameterType="com.liangyu.common.core.domain.entity.SysUser" resultMap="SysUserResult">
-	    select distinct u.user_id, u.employee_no, u.dept_id, u.user_name, u.nick_name, u.user_type, u.email, u.phonenumber, u.telephone_extension, u.status, u.active_flag, u.create_time
+	    select distinct u.user_id, u.dept_id, u.user_name, u.nick_name, u.user_type, u.email, u.phonenumber, u.telephone_extension, u.status, u.active_flag, u.create_time
 	    from sys_user u
 			 left join sys_dept d on u.dept_id = d.dept_id
 			 left join sys_user_role ur on u.user_id = ur.user_id
@@ -190,7 +185,6 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 	<insert id="insertUser" parameterType="com.liangyu.common.core.domain.entity.SysUser" useGeneratedKeys="true" keyProperty="userId">
  		insert into sys_user(
  			<if test="userId != null and userId != 0">user_id,</if>
- 			<if test="employeeNo != null and employeeNo != ''">employee_no,</if>
  			<if test="deptId != null and deptId != 0">dept_id,</if>
  			<if test="userName != null and userName != ''">user_name,</if>
  			<if test="nickName != null and nickName != ''">nick_name,</if>
@@ -211,7 +205,6 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
  			create_time
  		)values(
  			<if test="userId != null and userId != ''">#{userId},</if>
- 			<if test="employeeNo != null and employeeNo != ''">#{employeeNo},</if>
  			<if test="deptId != null and deptId != ''">#{deptId},</if>
  			<if test="userName != null and userName != ''">#{userName},</if>
  			<if test="nickName != null and nickName != ''">#{nickName},</if>
@@ -236,7 +229,6 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 	<update id="updateUser" parameterType="com.liangyu.common.core.domain.entity.SysUser">
  		update sys_user
  		<set>
- 			<if test="employeeNo != null">employee_no = #{employeeNo},</if>
  			<if test="deptId != 0">dept_id = #{deptId},</if>
  			<if test="nickName != null and nickName != ''">nick_name = #{nickName},</if>
  			<if test="userType != null and userType != ''">user_type = #{userType},</if>
