@@ -29,6 +29,8 @@ import com.liangyu.system.service.ISysDeptService;
 @Service
 public class SysDeptServiceImpl implements ISysDeptService
 {
+    private static final int MAX_DEPT_LEVEL = 5;
+
     @Autowired
     private SysDeptMapper deptMapper;
 
@@ -212,6 +214,14 @@ public class SysDeptServiceImpl implements ISysDeptService
     public int insertDept(SysDept dept)
     {
         SysDept info = deptMapper.selectDeptById(dept.getParentId());
+        if (StringUtils.isNull(info))
+        {
+            throw new ServiceException("上级部门不存在");
+        }
+        if (getDisplayedDeptLevel(info) >= MAX_DEPT_LEVEL)
+        {
+            throw new ServiceException("部门最多支持5级");
+        }
         // 如果父节点不为正常状态,则不允许新增子节点
         if (!UserConstants.DEPT_NORMAL.equals(info.getStatus()))
         {
@@ -219,6 +229,23 @@ public class SysDeptServiceImpl implements ISysDeptService
         }
         dept.setAncestors(info.getAncestors() + "," + dept.getParentId());
         return deptMapper.insertDept(dept);
+    }
+
+    private int getDisplayedDeptLevel(SysDept dept)
+    {
+        int level = 0;
+        String[] ancestors = StringUtils.split(dept.getAncestors(), ",");
+        if (ancestors != null)
+        {
+            for (String ancestor : ancestors)
+            {
+                if (!"0".equals(ancestor))
+                {
+                    level++;
+                }
+            }
+        }
+        return level;
     }
 
     /**
