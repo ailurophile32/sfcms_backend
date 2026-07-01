@@ -1,6 +1,8 @@
 package com.liangyu.web.controller.system;
 
 import java.util.List;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -161,6 +163,17 @@ public class SysRoleController extends BaseController
     }
 
     /**
+     * 批量状态修改
+     */
+    @PreAuthorize("@ss.hasPermi('system:role:edit')")
+    @Log(title = "角色管理", businessType = BusinessType.UPDATE)
+    @PutMapping("/batchChangeStatus")
+    public AjaxResult batchChangeStatus(@Validated @RequestBody RoleStatusBatchRequest request)
+    {
+        return toAjax(roleService.batchUpdateRoleStatus(request.getRoleIds(), request.getStatus(), getUsername()));
+    }
+
+    /**
      * 删除角色
      */
     @PreAuthorize("@ss.hasPermi('system:role:remove')")
@@ -250,5 +263,34 @@ public class SysRoleController extends BaseController
         ajax.put("checkedKeys", deptService.selectDeptListByRoleId(roleId));
         ajax.put("depts", deptService.selectDeptTreeList(new SysDept()));
         return ajax;
+    }
+
+    public static class RoleStatusBatchRequest
+    {
+        @NotEmpty(message = "角色ID不能为空")
+        private Long[] roleIds;
+
+        @NotBlank(message = "角色状态不能为空")
+        private String status;
+
+        public Long[] getRoleIds()
+        {
+            return roleIds;
+        }
+
+        public void setRoleIds(Long[] roleIds)
+        {
+            this.roleIds = roleIds;
+        }
+
+        public String getStatus()
+        {
+            return status;
+        }
+
+        public void setStatus(String status)
+        {
+            this.status = status;
+        }
     }
 }

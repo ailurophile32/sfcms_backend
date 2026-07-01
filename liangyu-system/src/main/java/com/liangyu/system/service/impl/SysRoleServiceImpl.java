@@ -268,6 +268,43 @@ public class SysRoleServiceImpl implements ISysRoleService
     }
 
     /**
+     * 批量修改角色状态
+     * 
+     * @param roleIds 角色ID
+     * @param status 角色状态
+     * @param updateBy 更新人
+     * @return 结果
+     */
+    @Override
+    @Transactional
+    public int batchUpdateRoleStatus(Long[] roleIds, String status, String updateBy)
+    {
+        if (!UserConstants.ROLE_NORMAL.equals(status) && !UserConstants.ROLE_DISABLE.equals(status))
+        {
+            throw new ServiceException("角色状态不正确");
+        }
+        if (roleIds == null || roleIds.length == 0)
+        {
+            return 0;
+        }
+        for (Long roleId : roleIds)
+        {
+            checkRoleAllowed(new SysRole(roleId));
+            checkRoleDataScope(roleId);
+        }
+
+        int rows = 0;
+        for (Long roleId : roleIds)
+        {
+            SysRole role = new SysRole(roleId);
+            role.setStatus(status);
+            role.setUpdateBy(updateBy);
+            rows += updateRoleStatus(role);
+        }
+        return rows;
+    }
+
+    /**
      * 修改数据权限信息
      * 
      * @param role 角色信息

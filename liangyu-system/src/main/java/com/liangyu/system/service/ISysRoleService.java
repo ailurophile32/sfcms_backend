@@ -122,6 +122,16 @@ public interface ISysRoleService
     public int updateRoleStatus(SysRole role);
 
     /**
+     * 批量修改角色状态
+     * 
+     * @param roleIds 角色ID
+     * @param status 角色状态
+     * @param updateBy 更新人
+     * @return 结果
+     */
+    public int batchUpdateRoleStatus(Long[] roleIds, String status, String updateBy);
+
+    /**
      * 修改数据权限信息
      * 
      * @param role 角色信息
