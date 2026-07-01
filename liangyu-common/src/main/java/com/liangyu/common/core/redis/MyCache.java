@@ -76,7 +76,14 @@ public class MyCache implements Cache {
 
     // 获取所有的keys
     public Collection<String> keys(final String pattern) {
-        return storage.keySet();
+        if (Objects.isNull(pattern) || "*".equals(pattern)) {
+            return storage.keySet();
+        }
+        if (pattern.endsWith("*")) {
+            String prefix = pattern.substring(0, pattern.length() - 1);
+            return storage.keySet().stream().filter(key -> key.startsWith(prefix)).toList();
+        }
+        return storage.containsKey(pattern) ? java.util.List.of(pattern) : java.util.List.of();
     }
 
     @Override

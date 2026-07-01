@@ -41,6 +41,25 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 		<if test="roleName != null and roleName != ''">
 			AND r.role_name like concat('%', #{roleName}, '%')
 		</if>
+		<if test="filter != null and filter != ''">
+			AND (
+				r.role_name like concat('%', #{filter}, '%')
+				OR cast((select count(1) from sys_user_role sur where sur.role_id = r.role_id) as char) like concat('%', #{filter}, '%')
+				OR r.remark like concat('%', #{filter}, '%')
+				OR date_format(r.update_time,'%Y-%m-%d %H:%i:%s') like concat('%', #{filter}, '%')
+				OR r.status like concat('%', #{filter}, '%')
+				OR case r.status when '0' then '启用' when '1' then '停用' else r.status end like concat('%', #{filter}, '%')
+			)
+		</if>
+		<if test="userCount != null">
+			AND cast((select count(1) from sys_user_role sur where sur.role_id = r.role_id) as char) like concat('%', #{userCount}, '%')
+		</if>
+		<if test="remark != null and remark != ''">
+			AND r.remark like concat('%', #{remark}, '%')
+		</if>
+		<if test="updateTime != null">
+			AND date_format(r.update_time,'%Y-%m-%d') = date_format(#{updateTime},'%Y-%m-%d')
+		</if>
 		<if test="status != null and status != ''">
 			AND r.status = #{status}
 		</if>

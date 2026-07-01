@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 import com.liangyu.common.annotation.Log;
 import com.liangyu.common.core.controller.BaseController;
 import com.liangyu.common.core.domain.AjaxResult;
@@ -72,6 +73,24 @@ public class SysRoleController extends BaseController
         List<SysRole> list = roleService.selectRoleList(role);
         ExcelUtil<SysRole> util = new ExcelUtil<SysRole>(SysRole.class);
         util.exportExcel(response, list, "角色数据");
+    }
+
+    @Log(title = "角色管理", businessType = BusinessType.IMPORT)
+    @PreAuthorize("@ss.hasPermi('system:role:import')")
+    @PostMapping("/importData")
+    public AjaxResult importData(MultipartFile file, boolean updateSupport) throws Exception
+    {
+        ExcelUtil<SysRole> util = new ExcelUtil<SysRole>(SysRole.class);
+        List<SysRole> roleList = util.importExcel(file.getInputStream());
+        String message = roleService.importRole(roleList, updateSupport, getUsername());
+        return success(message);
+    }
+
+    @PostMapping("/importTemplate")
+    public void importTemplate(HttpServletResponse response)
+    {
+        ExcelUtil<SysRole> util = new ExcelUtil<SysRole>(SysRole.class);
+        util.importTemplateExcel(response, "角色数据");
     }
 
     /**

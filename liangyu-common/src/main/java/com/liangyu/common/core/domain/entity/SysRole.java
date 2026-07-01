@@ -63,6 +63,9 @@ public class SysRole extends BaseEntity
     /** 关联用户数量 */
     private Integer userCount;
 
+    /** 列表通用搜索 */
+    private String filter;
+
     /** 菜单组 */
     private Long[] menuIds;
 

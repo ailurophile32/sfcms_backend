@@ -5,6 +5,9 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import jakarta.validation.Validator;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,6 +17,7 @@ import com.liangyu.common.core.domain.entity.SysRole;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.SecurityUtils;
 import com.liangyu.common.utils.StringUtils;
+import com.liangyu.common.utils.bean.BeanValidators;
 import com.liangyu.common.utils.spring.SpringUtils;
 import com.liangyu.system.domain.SysRoleDept;
 import com.liangyu.system.domain.SysRoleMenu;
@@ -32,6 +36,8 @@ import com.liangyu.system.service.ISysRoleService;
 @Service
 public class SysRoleServiceImpl implements ISysRoleService
 {
+    private static final Logger log = LoggerFactory.getLogger(SysRoleServiceImpl.class);
+
     @Autowired
     private SysRoleMapper roleMapper;
 
@@ -43,6 +49,9 @@ public class SysRoleServiceImpl implements ISysRoleService
 
     @Autowired
     private SysRoleDeptMapper roleDeptMapper;
+
+    @Autowired
+    protected Validator validator;
 
     /**
      * 根据条件分页查询角色数据
@@ -239,6 +248,82 @@ public class SysRoleServiceImpl implements ISysRoleService
     }
 
     /**
+     * 导入角色数据
+     *
+     * @param roleList 角色数据列表
+     * @param isUpdateSupport 是否更新支持，如果已存在，则进行更新数据
+     * @param operName 操作用户
+     * @return 结果
+     */
+    @Override
+    @Transactional
+    public String importRole(List<SysRole> roleList, Boolean isUpdateSupport, String operName)
+    {
+        if (StringUtils.isNull(roleList) || roleList.size() == 0)
+        {
+            throw new ServiceException("导入角色数据不能为空！");
+        }
+        int successNum = 0;
+        int failureNum = 0;
+        StringBuilder successMsg = new StringBuilder();
+        StringBuilder failureMsg = new StringBuilder();
+        for (SysRole role : roleList)
+        {
+            try
+            {
+                BeanValidators.validateWithException(validator, role);
+                SysRole existingRole = roleMapper.checkRoleKeyUnique(role.getRoleKey());
+                if (StringUtils.isNull(existingRole))
+                {
+                    if (!checkRoleNameUnique(role))
+                    {
+                        throw new ServiceException("角色名称已存在");
+                    }
+                    role.setCreateBy(operName);
+                    role.setMenuIds(new Long[0]);
+                    insertRole(role);
+                    successNum++;
+                    successMsg.append("<br/>" + successNum + "、角色 " + role.getRoleName() + " 导入成功");
+                }
+                else if (isUpdateSupport)
+                {
+                    role.setRoleId(existingRole.getRoleId());
+                    checkRoleAllowed(role);
+                    checkRoleDataScope(role.getRoleId());
+                    if (!checkRoleNameUnique(role))
+                    {
+                        throw new ServiceException("角色名称已存在");
+                    }
+                    role.setUpdateBy(operName);
+                    role.setMenuIds(new Long[0]);
+                    updateRole(role);
+                    successNum++;
+                    successMsg.append("<br/>" + successNum + "、角色 " + role.getRoleName() + " 更新成功");
+                }
+                else
+                {
+                    failureNum++;
+                    failureMsg.append("<br/>" + failureNum + "、角色 " + role.getRoleName() + " 已存在");
+                }
+            }
+            catch (Exception e)
+            {
+                failureNum++;
+                String msg = "<br/>" + failureNum + "、角色 " + role.getRoleName() + " 导入失败：";
+                failureMsg.append(msg + e.getMessage());
+                log.error(msg, e);
+            }
+        }
+        if (failureNum > 0)
+        {
+            failureMsg.insert(0, "很抱歉，导入失败！共 " + failureNum + " 条数据格式不正确，错误如下：");
+            throw new ServiceException(failureMsg.toString());
+        }
+        successMsg.insert(0, "恭喜您，数据已全部导入成功！共 " + successNum + " 条，数据如下：");
+        return successMsg.toString();
+    }
+
+    /**
      * 修改保存角色信息
      * 
      * @param role 角色信息
@@ -332,6 +417,10 @@ public class SysRoleServiceImpl implements ISysRoleService
         int rows = 1;
         // 新增用户与角色管理
         List<SysRoleMenu> list = new ArrayList<SysRoleMenu>();
+        if (role.getMenuIds() == null)
+        {
+            return rows;
+        }
         for (Long menuId : role.getMenuIds())
         {
             SysRoleMenu rm = new SysRoleMenu();
