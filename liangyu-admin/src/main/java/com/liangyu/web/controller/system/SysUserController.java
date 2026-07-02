@@ -45,6 +45,8 @@ import com.liangyu.system.utils.SysUserOrderBy;
 @RequestMapping("/system/user")
 public class SysUserController extends BaseController
 {
+    private static final String DEFAULT_USER_PASSWORD = "sfjz@123";
+
     @Autowired
     private ISysUserService userService;
 
@@ -74,6 +76,28 @@ public class SysUserController extends BaseController
         PageDomain pageDomain = TableSupport.buildPageRequest();
         String orderBy = SysUserOrderBy.resolveUserListOrderBy(pageDomain.getOrderByColumn(), pageDomain.getIsAsc());
         PageUtils.startPage(orderBy);
+    }
+
+    static String initialPassword(String password)
+    {
+        return StringUtils.isEmpty(password) ? DEFAULT_USER_PASSWORD : password;
+    }
+
+    static SysUser removePassword(SysUser user)
+    {
+        if (StringUtils.isNotNull(user))
+        {
+            user.setPassword(null);
+        }
+        return user;
+    }
+
+    static void encryptPasswordIfPresent(SysUser user)
+    {
+        if (StringUtils.isNotNull(user) && StringUtils.isNotEmpty(user.getPassword()))
+        {
+            user.setPassword(SecurityUtils.encryptPassword(user.getPassword()));
+        }
     }
 
     @Log(title = "用户管理", businessType = BusinessType.EXPORT)
@@ -117,7 +141,7 @@ public class SysUserController extends BaseController
         {
             userService.checkUserDataScope(userId);
             SysUser sysUser = userService.selectUserById(userId);
-            ajax.put(AjaxResult.DATA_TAG, sysUser);
+            ajax.put(AjaxResult.DATA_TAG, removePassword(sysUser));
             ajax.put("postIds", postService.selectPostListByUserId(userId));
             ajax.put("roleIds", sysUser.getRoles().stream().map(SysRole::getRoleId).collect(Collectors.toList()));
         }
@@ -150,7 +174,7 @@ public class SysUserController extends BaseController
             return error("新增用户'" + user.getUserName() + "'失败，邮箱账号已存在");
         }
         user.setCreateBy(getUsername());
-        user.setPassword(SecurityUtils.encryptPassword(user.getPassword()));
+        user.setPassword(SecurityUtils.encryptPassword(initialPassword(user.getPassword())));
         return toAjax(userService.insertUser(user));
     }
 
@@ -179,6 +203,7 @@ public class SysUserController extends BaseController
             return error("修改用户'" + user.getUserName() + "'失败，邮箱账号已存在");
         }
         user.setUpdateBy(getUsername());
+        encryptPasswordIfPresent(user);
         return toAjax(userService.updateUser(user));
     }
 

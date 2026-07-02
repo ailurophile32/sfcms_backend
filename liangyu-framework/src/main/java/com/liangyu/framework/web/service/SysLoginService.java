@@ -10,6 +10,7 @@ import org.springframework.stereotype.Component;
 import com.liangyu.common.constant.CacheConstants;
 import com.liangyu.common.constant.Constants;
 import com.liangyu.common.constant.UserConstants;
+import com.liangyu.common.core.domain.entity.SysUser;
 import com.liangyu.common.core.domain.model.LoginUser;
 import com.liangyu.common.core.redis.RedisCache;
 import com.liangyu.common.exception.ServiceException;
@@ -38,6 +39,9 @@ public class SysLoginService
 {
     @Autowired
     private TokenService tokenService;
+
+    @Autowired
+    private UserDetailsServiceImpl userDetailsService;
 
     @Resource
     private AuthenticationManager authenticationManager;
@@ -94,6 +98,23 @@ public class SysLoginService
         LoginUser loginUser = (LoginUser) authentication.getPrincipal();
         recordLoginInfo(loginUser.getUserId());
         // 生成token
+        return tokenService.createToken(loginUser);
+    }
+
+    public String ssoLogin(String username)
+    {
+        String userName = StringUtils.trim(username);
+        if (StringUtils.isEmpty(userName))
+        {
+            throw new ServiceException("尚未授权，请用账号密码登录");
+        }
+        SysUser user = userService.selectUserByUserName(userName);
+        if (StringUtils.isNull(user))
+        {
+            throw new ServiceException("工号" + userName + "不存在");
+        }
+        LoginUser loginUser = (LoginUser) userDetailsService.createLoginUser(user);
+        recordLoginInfo(loginUser.getUserId());
         return tokenService.createToken(loginUser);
     }
 
