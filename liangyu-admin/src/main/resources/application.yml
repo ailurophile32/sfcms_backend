@@ -101,6 +101,12 @@ token:
   # 令牌有效期（默认30分钟）
   expireTime: 30
 
+sso:
+  iis-check-url: http://sfjz-server/sfjz-sso/check.ashx
+  ticket-secret: sfjzcms20260702
+  ticket-ttl-seconds: 60
+  frontend-login-path: ${SSO_FRONTEND_LOGIN_PATH:http://localhost:8000/user/login}
+
 # MyBatis配置
 mybatis:
   # 搜索指定包别名

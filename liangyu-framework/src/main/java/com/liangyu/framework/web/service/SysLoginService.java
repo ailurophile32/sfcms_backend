@@ -13,6 +13,7 @@ import com.liangyu.common.constant.UserConstants;
 import com.liangyu.common.core.domain.entity.SysUser;
 import com.liangyu.common.core.domain.model.LoginUser;
 import com.liangyu.common.core.redis.RedisCache;
+import com.liangyu.common.enums.UserStatus;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.exception.user.BlackListException;
 import com.liangyu.common.exception.user.CaptchaException;
@@ -112,6 +113,14 @@ public class SysLoginService
         if (StringUtils.isNull(user))
         {
             throw new ServiceException("工号" + userName + "不存在");
+        }
+        if (UserStatus.DELETED.getCode().equals(user.getDelFlag()))
+        {
+            throw new ServiceException("SSO user deleted");
+        }
+        if (UserStatus.DISABLE.getCode().equals(user.getStatus()))
+        {
+            throw new ServiceException("SSO user disabled");
         }
         LoginUser loginUser = (LoginUser) userDetailsService.createLoginUser(user);
         recordLoginInfo(loginUser.getUserId());
