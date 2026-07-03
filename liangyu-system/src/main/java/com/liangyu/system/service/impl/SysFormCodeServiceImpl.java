@@ -27,6 +27,7 @@ public class SysFormCodeServiceImpl implements ISysFormCodeService
     @Override
     public List<SysFormCode> selectFormCodeList(SysFormCode formCode)
     {
+        normalizeQuery(formCode);
         List<SysFormCode> list = formCodeMapper.selectFormCodeList(formCode);
         for (SysFormCode item : list)
         {
@@ -150,6 +151,22 @@ public class SysFormCodeServiceImpl implements ISysFormCodeService
         return code;
     }
 
+    private void normalizeQuery(SysFormCode formCode)
+    {
+        if (formCode == null)
+        {
+            return;
+        }
+        formCode.setRuleCode(trimToNull(formCode.getRuleCode()));
+        formCode.setRuleName(trimToNull(formCode.getRuleName()));
+        formCode.setFormType(trimToNull(formCode.getFormType()));
+        formCode.setTemplate(trimToNull(formCode.getTemplate()));
+        formCode.setResetCycle(trimToNull(formCode.getResetCycle()));
+        formCode.setLegacyEnabled(trimToNull(formCode.getLegacyEnabled()));
+        formCode.setStatus(trimToNull(formCode.getStatus()));
+        formCode.setFilter(trimToNull(formCode.getFilter()));
+    }
+
     private void normalize(SysFormCode formCode)
     {
         formCode.setRuleCode(trim(formCode.getRuleCode()));
@@ -233,5 +250,11 @@ public class SysFormCodeServiceImpl implements ISysFormCodeService
     private String trim(String value)
     {
         return value == null ? null : value.trim();
+    }
+
+    private String trimToNull(String value)
+    {
+        String text = trim(value);
+        return StringUtils.isEmpty(text) ? null : text;
     }
 }
