@@ -117,9 +117,6 @@ public class SysUser extends BaseEntity
     /** 角色组 */
     private Long[] roleIds;
 
-    /** 岗位组 */
-    private Long[] postIds;
-
     /** 角色ID */
     private Long roleId;
 

@@ -18,7 +18,6 @@ import com.liangyu.common.core.domain.AjaxResult;
 import com.liangyu.common.core.redis.RedisCache;
 import com.liangyu.common.utils.sign.Base64;
 import com.liangyu.common.utils.uuid.IdUtils;
-import com.liangyu.system.service.ISysConfigService;
 
 /**
  * 验证码操作处理
@@ -36,9 +35,7 @@ public class CaptchaController
 
     @Autowired
     private RedisCache redisCache;
-    
-    @Autowired
-    private ISysConfigService configService;
+
     /**
      * 生成验证码
      */
@@ -46,7 +43,7 @@ public class CaptchaController
     public AjaxResult getCode(HttpServletResponse response) throws IOException
     {
         AjaxResult ajax = AjaxResult.success();
-        boolean captchaEnabled = configService.selectCaptchaEnabled();
+        boolean captchaEnabled = true;
         ajax.put("captchaEnabled", captchaEnabled);
         if (!captchaEnabled)
         {

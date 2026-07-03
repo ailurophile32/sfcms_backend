@@ -1,6 +1,8 @@
 package com.liangyu.system.service.impl;
 
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import com.liangyu.common.core.domain.entity.SysDictData;
@@ -16,6 +18,9 @@ import com.liangyu.system.service.ISysDictDataService;
 @Service
 public class SysDictDataServiceImpl implements ISysDictDataService
 {
+    private static final Set<String> REMOVED_DICT_TYPES = Set.of("sys_job_status", "sys_job_group", "sys_notice_type",
+            "sys_notice_status");
+
     @Autowired
     private SysDictDataMapper dictDataMapper;
 
@@ -28,7 +33,8 @@ public class SysDictDataServiceImpl implements ISysDictDataService
     @Override
     public List<SysDictData> selectDictDataList(SysDictData dictData)
     {
-        return dictDataMapper.selectDictDataList(dictData);
+        return dictDataMapper.selectDictDataList(dictData).stream()
+                .filter(data -> !REMOVED_DICT_TYPES.contains(data.getDictType())).collect(Collectors.toList());
     }
 
     /**
@@ -41,6 +47,10 @@ public class SysDictDataServiceImpl implements ISysDictDataService
     @Override
     public String selectDictLabel(String dictType, String dictValue)
     {
+        if (REMOVED_DICT_TYPES.contains(dictType))
+        {
+            return "";
+        }
         return dictDataMapper.selectDictLabel(dictType, dictValue);
     }
 
@@ -53,7 +63,12 @@ public class SysDictDataServiceImpl implements ISysDictDataService
     @Override
     public SysDictData selectDictDataById(Long dictCode)
     {
-        return dictDataMapper.selectDictDataById(dictCode);
+        SysDictData dictData = dictDataMapper.selectDictDataById(dictCode);
+        if (dictData != null && REMOVED_DICT_TYPES.contains(dictData.getDictType()))
+        {
+            return null;
+        }
+        return dictData;
     }
 
     /**

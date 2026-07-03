@@ -3,7 +3,6 @@ package com.liangyu.framework.web.service;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import com.liangyu.common.constant.CacheConstants;
-import com.liangyu.common.constant.Constants;
 import com.liangyu.common.constant.UserConstants;
 import com.liangyu.common.core.domain.entity.SysUser;
 import com.liangyu.common.core.domain.model.RegisterBody;
@@ -11,12 +10,8 @@ import com.liangyu.common.core.redis.RedisCache;
 import com.liangyu.common.exception.user.CaptchaException;
 import com.liangyu.common.exception.user.CaptchaExpireException;
 import com.liangyu.common.utils.DateUtils;
-import com.liangyu.common.utils.MessageUtils;
 import com.liangyu.common.utils.SecurityUtils;
 import com.liangyu.common.utils.StringUtils;
-import com.liangyu.framework.manager.AsyncManager;
-import com.liangyu.framework.manager.factory.AsyncFactory;
-import com.liangyu.system.service.ISysConfigService;
 import com.liangyu.system.service.ISysUserService;
 
 /**
@@ -31,9 +26,6 @@ public class SysRegisterService
     private ISysUserService userService;
 
     @Autowired
-    private ISysConfigService configService;
-
-    @Autowired
     private RedisCache redisCache;
 
     /**
@@ -46,7 +38,7 @@ public class SysRegisterService
         sysUser.setUserName(username);
 
         // 验证码开关
-        boolean captchaEnabled = configService.selectCaptchaEnabled();
+        boolean captchaEnabled = true;
         if (captchaEnabled)
         {
             validateCaptcha(username, registerBody.getCode(), registerBody.getUuid());
@@ -83,10 +75,6 @@ public class SysRegisterService
             if (!regFlag)
             {
                 msg = "注册失败,请联系系统管理人员";
-            }
-            else
-            {
-                AsyncManager.me().execute(AsyncFactory.recordLogininfor(username, Constants.REGISTER, MessageUtils.message("user.register.success")));
             }
         }
         return msg;

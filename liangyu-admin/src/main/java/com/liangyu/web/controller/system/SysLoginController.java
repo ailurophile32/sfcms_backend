@@ -27,7 +27,6 @@ import com.liangyu.common.core.domain.entity.SysUser;
 import com.liangyu.common.core.domain.model.LoginBody;
 import com.liangyu.common.core.domain.model.LoginUser;
 import com.liangyu.common.core.redis.RedisCache;
-import com.liangyu.common.core.text.Convert;
 import com.liangyu.common.utils.DateUtils;
 import com.liangyu.common.utils.SecurityUtils;
 import com.liangyu.common.utils.StringUtils;
@@ -36,7 +35,6 @@ import com.liangyu.framework.web.service.SysLoginService;
 import com.liangyu.framework.web.service.SysPermissionService;
 import com.liangyu.framework.web.service.SsoTicketService;
 import com.liangyu.framework.web.service.TokenService;
-import com.liangyu.system.service.ISysConfigService;
 import com.liangyu.system.service.ISysMenuService;
 
 /**
@@ -48,6 +46,9 @@ import com.liangyu.system.service.ISysMenuService;
 public class SysLoginController
 {
     private static final int IIS_CONNECT_TIMEOUT_MS = 1500;
+    private static final String PASSWORD_CHAR_TYPE = "0";
+    private static final int INIT_PASSWORD_MODIFY = 1;
+    private static final int PASSWORD_VALIDATE_DAYS = 0;
 
     @Autowired
     private SysLoginService loginService;
@@ -60,9 +61,6 @@ public class SysLoginController
 
     @Autowired
     private TokenService tokenService;
-
-    @Autowired
-    private ISysConfigService configService;
 
     @Autowired
     private SsoTicketService ssoTicketService;
@@ -295,21 +293,19 @@ public class SysLoginController
     // 获取用户密码自定义配置规则
     public String getSysAccountChrtype()
     {
-        return Convert.toStr(configService.selectConfigByKey("sys.account.chrtype"), "0");
+        return PASSWORD_CHAR_TYPE;
     }
 
     // 检查初始密码是否提醒修改
     public boolean initPasswordIsModify(Date pwdUpdateDate)
     {
-        Integer initPasswordModify = Convert.toInt(configService.selectConfigByKey("sys.account.initPasswordModify"));
-        return initPasswordModify != null && initPasswordModify == 1 && pwdUpdateDate == null;
+        return INIT_PASSWORD_MODIFY == 1 && pwdUpdateDate == null;
     }
 
     // 检查密码是否过期
     public boolean passwordIsExpiration(Date pwdUpdateDate)
     {
-        Integer passwordValidateDays = Convert.toInt(configService.selectConfigByKey("sys.account.passwordValidateDays"));
-        if (passwordValidateDays != null && passwordValidateDays > 0)
+        if (PASSWORD_VALIDATE_DAYS > 0)
         {
             if (StringUtils.isNull(pwdUpdateDate))
             {
@@ -317,7 +313,7 @@ public class SysLoginController
                 return true;
             }
             Date nowDate = DateUtils.getNowDate();
-            return DateUtils.differentDaysByMillisecond(nowDate, pwdUpdateDate) > passwordValidateDays;
+            return DateUtils.differentDaysByMillisecond(nowDate, pwdUpdateDate) > PASSWORD_VALIDATE_DAYS;
         }
         return false;
     }

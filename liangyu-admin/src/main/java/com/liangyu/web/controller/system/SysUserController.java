@@ -31,7 +31,6 @@ import com.liangyu.common.utils.SecurityUtils;
 import com.liangyu.common.utils.StringUtils;
 import com.liangyu.common.utils.poi.ExcelUtil;
 import com.liangyu.system.service.ISysDeptService;
-import com.liangyu.system.service.ISysPostService;
 import com.liangyu.system.service.ISysRoleService;
 import com.liangyu.system.service.ISysUserService;
 import com.liangyu.system.utils.SysUserOrderBy;
@@ -55,9 +54,6 @@ public class SysUserController extends BaseController
 
     @Autowired
     private ISysDeptService deptService;
-
-    @Autowired
-    private ISysPostService postService;
 
     /**
      * 获取用户列表
@@ -142,12 +138,10 @@ public class SysUserController extends BaseController
             userService.checkUserDataScope(userId);
             SysUser sysUser = userService.selectUserById(userId);
             ajax.put(AjaxResult.DATA_TAG, removePassword(sysUser));
-            ajax.put("postIds", postService.selectPostListByUserId(userId));
             ajax.put("roleIds", sysUser.getRoles().stream().map(SysRole::getRoleId).collect(Collectors.toList()));
         }
         List<SysRole> roles = roleService.selectRoleAll();
         ajax.put("roles", SecurityUtils.isAdmin(userId) ? roles : roles.stream().filter(r -> !r.isAdmin()).collect(Collectors.toList()));
-        ajax.put("posts", postService.selectPostAll());
         return ajax;
     }
 

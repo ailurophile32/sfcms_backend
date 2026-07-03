@@ -43,6 +43,14 @@ public class SysMenuServiceImpl implements ISysMenuService
 
     public static final Long MENU_ROOT_ID = 0L;
 
+    private static final Set<Long> REMOVED_MENU_IDS = Set.of(2L, 3L, 4L, 104L, 106L, 107L, 108L, 109L, 110L, 111L,
+            112L, 113L, 114L, 115L, 116L, 117L, 500L, 501L, 1020L, 1021L, 1022L, 1023L, 1024L, 1030L, 1031L, 1032L,
+            1033L, 1034L, 1035L, 1036L, 1037L, 1038L, 1039L, 1040L, 1041L, 1042L, 1043L, 1044L, 1045L, 1046L, 1047L,
+            1048L, 1049L, 1050L, 1051L, 1052L, 1053L, 1054L, 1055L, 1056L, 1057L, 1058L, 1059L, 1060L);
+
+    private static final List<String> REMOVED_PERM_PREFIXES = Arrays.asList("system:post", "system:config", "monitor:",
+            "tool:", "system:notice");
+
     @Autowired
     private SysMenuMapper menuMapper;
 
@@ -84,7 +92,7 @@ public class SysMenuServiceImpl implements ISysMenuService
             menu.getParams().put("userId", userId);
             menuList = menuMapper.selectMenuListByUserId(menu);
         }
-        return menuList;
+        return filterRemovedMenus(menuList);
     }
 
     /**
@@ -100,7 +108,7 @@ public class SysMenuServiceImpl implements ISysMenuService
         Set<String> permsSet = new HashSet<>();
         for (String perm : perms)
         {
-            if (StringUtils.isNotEmpty(perm))
+            if (StringUtils.isNotEmpty(perm) && !isRemovedPerm(perm))
             {
                 permsSet.addAll(Arrays.asList(perm.trim().split(",")));
             }
@@ -121,7 +129,7 @@ public class SysMenuServiceImpl implements ISysMenuService
         Set<String> permsSet = new HashSet<>();
         for (String perm : perms)
         {
-            if (StringUtils.isNotEmpty(perm))
+            if (StringUtils.isNotEmpty(perm) && !isRemovedPerm(perm))
             {
                 permsSet.addAll(Arrays.asList(perm.trim().split(",")));
             }
@@ -147,7 +155,7 @@ public class SysMenuServiceImpl implements ISysMenuService
         {
             menus = menuMapper.selectMenuTreeByUserId(userId);
         }
-        return getChildPerms(menus, MENU_ROOT_ID);
+        return getChildPerms(filterRemovedMenus(menus), MENU_ROOT_ID);
     }
 
     /**
@@ -160,7 +168,8 @@ public class SysMenuServiceImpl implements ISysMenuService
     public List<Long> selectMenuListByRoleId(Long roleId)
     {
         SysRole role = roleMapper.selectRoleById(roleId);
-        return menuMapper.selectMenuListByRoleId(roleId, role.isMenuCheckStrictly());
+        return menuMapper.selectMenuListByRoleId(roleId, role.isMenuCheckStrictly()).stream()
+                .filter(menuId -> !REMOVED_MENU_IDS.contains(menuId)).collect(Collectors.toList());
     }
 
     /**
@@ -271,6 +280,10 @@ public class SysMenuServiceImpl implements ISysMenuService
     @Override
     public SysMenu selectMenuById(Long menuId)
     {
+        if (REMOVED_MENU_IDS.contains(menuId))
+        {
+            return null;
+        }
         return menuMapper.selectMenuById(menuId);
     }
 
@@ -610,6 +623,19 @@ public class SysMenuServiceImpl implements ISysMenuService
      * 
      * @return 替换后的内链域名
      */
+    private List<SysMenu> filterRemovedMenus(List<SysMenu> menus)
+    {
+        if (StringUtils.isEmpty(menus))
+        {
+            return menus;
+        }
+        return menus.stream().filter(menu -> !REMOVED_MENU_IDS.contains(menu.getMenuId())).collect(Collectors.toList());
+    }
+
+    private boolean isRemovedPerm(String perm)
+    {
+        return REMOVED_PERM_PREFIXES.stream().anyMatch(perm::startsWith);
+    }
     public String innerLinkReplaceEach(String path)
     {
         return StringUtils.replaceEach(path, new String[] { Constants.HTTP, Constants.HTTPS, Constants.WWW, ".", ":" },

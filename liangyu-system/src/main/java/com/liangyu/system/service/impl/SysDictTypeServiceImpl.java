@@ -3,6 +3,7 @@ package com.liangyu.system.service.impl;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import jakarta.annotation.PostConstruct;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,6 +27,9 @@ import com.liangyu.system.service.ISysDictTypeService;
 @Service
 public class SysDictTypeServiceImpl implements ISysDictTypeService
 {
+    private static final Set<String> REMOVED_DICT_TYPES = Set.of("sys_job_status", "sys_job_group", "sys_notice_type",
+            "sys_notice_status");
+
     @Autowired
     private SysDictTypeMapper dictTypeMapper;
 
@@ -50,7 +54,7 @@ public class SysDictTypeServiceImpl implements ISysDictTypeService
     @Override
     public List<SysDictType> selectDictTypeList(SysDictType dictType)
     {
-        return dictTypeMapper.selectDictTypeList(dictType);
+        return filterRemovedDictTypes(dictTypeMapper.selectDictTypeList(dictType));
     }
 
     /**
@@ -61,7 +65,7 @@ public class SysDictTypeServiceImpl implements ISysDictTypeService
     @Override
     public List<SysDictType> selectDictTypeAll()
     {
-        return dictTypeMapper.selectDictTypeAll();
+        return filterRemovedDictTypes(dictTypeMapper.selectDictTypeAll());
     }
 
     /**
@@ -73,6 +77,10 @@ public class SysDictTypeServiceImpl implements ISysDictTypeService
     @Override
     public List<SysDictData> selectDictDataByType(String dictType)
     {
+        if (REMOVED_DICT_TYPES.contains(dictType))
+        {
+            return null;
+        }
         List<SysDictData> dictDatas = DictUtils.getDictCache(dictType);
         if (StringUtils.isNotEmpty(dictDatas))
         {
@@ -139,7 +147,8 @@ public class SysDictTypeServiceImpl implements ISysDictTypeService
     {
         SysDictData dictData = new SysDictData();
         dictData.setStatus("0");
-        Map<String, List<SysDictData>> dictDataMap = dictDataMapper.selectDictDataList(dictData).stream().collect(Collectors.groupingBy(SysDictData::getDictType));
+        Map<String, List<SysDictData>> dictDataMap = dictDataMapper.selectDictDataList(dictData).stream()
+                .filter(data -> !REMOVED_DICT_TYPES.contains(data.getDictType())).collect(Collectors.groupingBy(SysDictData::getDictType));
         for (Map.Entry<String, List<SysDictData>> entry : dictDataMap.entrySet())
         {
             DictUtils.setDictCache(entry.getKey(), entry.getValue().stream().sorted(Comparator.comparing(SysDictData::getDictSort)).collect(Collectors.toList()));
@@ -219,5 +228,14 @@ public class SysDictTypeServiceImpl implements ISysDictTypeService
             return UserConstants.NOT_UNIQUE;
         }
         return UserConstants.UNIQUE;
+    }
+
+    private List<SysDictType> filterRemovedDictTypes(List<SysDictType> dictTypes)
+    {
+        if (StringUtils.isEmpty(dictTypes))
+        {
+            return dictTypes;
+        }
+        return dictTypes.stream().filter(dictType -> !REMOVED_DICT_TYPES.contains(dictType.getDictType())).collect(Collectors.toList());
     }
 }

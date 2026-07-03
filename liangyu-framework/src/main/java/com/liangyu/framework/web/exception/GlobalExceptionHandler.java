@@ -11,6 +11,7 @@ import org.springframework.web.bind.MissingPathVariableException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 import com.liangyu.common.constant.HttpStatus;
 import com.liangyu.common.core.domain.AjaxResult;
 import com.liangyu.common.core.text.Convert;
@@ -93,6 +94,14 @@ public class GlobalExceptionHandler
     /**
      * 拦截未知的运行时异常
      */
+    @ExceptionHandler(NoResourceFoundException.class)
+    public AjaxResult handleNoResourceFoundException(NoResourceFoundException e, HttpServletRequest request)
+    {
+        String requestURI = request.getRequestURI();
+        log.warn("璇锋眰鍦板潃'{}',璧勬簮涓嶅瓨鍦?{}", requestURI, e.getMessage());
+        return AjaxResult.error(HttpStatus.NOT_FOUND, e.getMessage());
+    }
+
     @ExceptionHandler(RuntimeException.class)
     public AjaxResult handleRuntimeException(RuntimeException e, HttpServletRequest request)
     {

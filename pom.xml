@@ -24,13 +24,10 @@
         <kaptcha.version>2.3.3</kaptcha.version>
         <pagehelper.boot.version>4.1.0</pagehelper.boot.version>
         <fastjson.version>2.0.62</fastjson.version>
-        <oshi.version>7.3.0</oshi.version>
         <commons.io.version>2.22.0</commons.io.version>
         <poi.version>4.1.2</poi.version>
-        <velocity.version>2.3</velocity.version>
         <jwt.version>0.9.1</jwt.version>
         <jaxb-api.version>2.3.1</jaxb-api.version>
-        <springdoc.version>3.0.3</springdoc.version>
     </properties>
 
     <!-- 依赖声明 -->
@@ -79,20 +76,6 @@
                 <version>${jaxb-api.version}</version>
             </dependency>
 
-            <!-- 获取系统信息 -->
-            <dependency>
-                <groupId>com.github.oshi</groupId>
-                <artifactId>oshi-core</artifactId>
-                <version>${oshi.version}</version>
-            </dependency>
-
-            <!-- spring-doc -->
-            <dependency>
-                <groupId>org.springdoc</groupId>
-                <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
-                <version>${springdoc.version}</version>
-            </dependency>
-
             <!-- io常用工具类 -->
             <dependency>
                 <groupId>commons-io</groupId>
@@ -105,13 +88,6 @@
                 <groupId>org.apache.poi</groupId>
                 <artifactId>poi-ooxml</artifactId>
                 <version>${poi.version}</version>
-            </dependency>
-
-            <!-- velocity代码生成使用模板 -->
-            <dependency>
-                <groupId>org.apache.velocity</groupId>
-                <artifactId>velocity-engine-core</artifactId>
-                <version>${velocity.version}</version>
             </dependency>
 
             <!-- 阿里JSON解析器 -->
@@ -133,20 +109,6 @@
                 <groupId>pro.fessional</groupId>
                 <artifactId>kaptcha</artifactId>
                 <version>${kaptcha.version}</version>
-            </dependency>
-
-            <!-- 定时任务-->
-            <dependency>
-                <groupId>com.liangyu</groupId>
-                <artifactId>liangyu-quartz</artifactId>
-                <version>${liangyu.version}</version>
-            </dependency>
-
-            <!-- 代码生成-->
-            <dependency>
-                <groupId>com.liangyu</groupId>
-                <artifactId>liangyu-generator</artifactId>
-                <version>${liangyu.version}</version>
             </dependency>
 
             <!-- 核心模块-->
@@ -185,8 +147,6 @@
         <module>liangyu-admin</module>
         <module>liangyu-framework</module>
         <module>liangyu-system</module>
-        <module>liangyu-quartz</module>
-        <module>liangyu-generator</module>
         <module>liangyu-common</module>
     </modules>
     <packaging>pom</packaging>
