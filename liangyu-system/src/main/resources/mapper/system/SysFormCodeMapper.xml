@@ -79,7 +79,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                 )
             </if>
         </where>
-        order by update_time desc, create_time desc, rule_id desc
+        order by rule_id desc
     </select>
 
     <select id="selectFormCodeById" parameterType="Long" resultMap="SysFormCodeResult">
