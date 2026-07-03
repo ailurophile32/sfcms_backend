@@ -32,6 +32,17 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 			<if test="dictType != null and dictType != ''">
 				AND dict_type like concat('%', #{dictType}, '%')
 			</if>
+			<if test="filter != null and filter != ''">
+				AND (
+				cast(dict_id as char) like concat('%', #{filter}, '%')
+				OR dict_name like concat('%', #{filter}, '%')
+				OR dict_type like concat('%', #{filter}, '%')
+				OR status like concat('%', #{filter}, '%')
+				OR case status when '0' then '启用' when '1' then '停用' else status end like concat('%', #{filter}, '%')
+				OR remark like concat('%', #{filter}, '%')
+				OR date_format(create_time,'%Y-%m-%d %H:%i:%s') like concat('%', #{filter}, '%')
+				)
+			</if>
 			<if test="params.beginTime != null and params.beginTime != ''"><!-- 开始时间检索 -->
 				and date_format(create_time,'%Y%m%d') &gt;= date_format(#{params.beginTime},'%Y%m%d')
 			</if>
