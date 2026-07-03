@@ -1,0 +1,23 @@
+package com.liangyu.system.service;
+
+import java.util.List;
+import com.liangyu.system.domain.SysFormCode;
+
+public interface ISysFormCodeService
+{
+    List<SysFormCode> selectFormCodeList(SysFormCode formCode);
+
+    SysFormCode selectFormCodeById(Long ruleId);
+
+    int insertFormCode(SysFormCode formCode);
+
+    int updateFormCode(SysFormCode formCode);
+
+    int updateFormCodeStatus(Long[] ruleIds, String status, String updateBy);
+
+    int deleteFormCodeByIds(Long[] ruleIds);
+
+    String preview(SysFormCode formCode);
+
+    String nextCode(String formType, String updateBy);
+}

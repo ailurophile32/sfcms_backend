@@ -1,0 +1,237 @@
+package com.liangyu.system.service.impl;
+
+import java.time.LocalDate;
+import java.util.List;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import com.liangyu.common.exception.ServiceException;
+import com.liangyu.common.utils.StringUtils;
+import com.liangyu.system.domain.SysFormCode;
+import com.liangyu.system.mapper.SysFormCodeMapper;
+import com.liangyu.system.service.ISysFormCodeService;
+import com.liangyu.system.utils.FormCodeUtils;
+
+@Service
+public class SysFormCodeServiceImpl implements ISysFormCodeService
+{
+    private static final String STATUS_ENABLED = "0";
+    private static final String STATUS_DISABLED = "1";
+    private static final String LEGACY_ENABLED = "Y";
+    private static final String DEL_FLAG_NORMAL = "0";
+    private static final String DEFAULT_RESET_CYCLE = "不重置";
+
+    @Autowired
+    private SysFormCodeMapper formCodeMapper;
+
+    @Override
+    public List<SysFormCode> selectFormCodeList(SysFormCode formCode)
+    {
+        List<SysFormCode> list = formCodeMapper.selectFormCodeList(formCode);
+        for (SysFormCode item : list)
+        {
+            item.setNextCodePreview(preview(item));
+        }
+        return list;
+    }
+
+    @Override
+    public SysFormCode selectFormCodeById(Long ruleId)
+    {
+        SysFormCode formCode = formCodeMapper.selectFormCodeById(ruleId);
+        if (formCode != null)
+        {
+            formCode.setNextCodePreview(preview(formCode));
+        }
+        return formCode;
+    }
+
+    @Override
+    public int insertFormCode(SysFormCode formCode)
+    {
+        normalize(formCode);
+        validate(formCode);
+        formCode.setDelFlag(DEL_FLAG_NORMAL);
+        formCode.setCurrentPeriod(FormCodeUtils.period(formCode.getResetCycle(), LocalDate.now()));
+        return formCodeMapper.insertFormCode(formCode);
+    }
+
+    @Override
+    public int updateFormCode(SysFormCode formCode)
+    {
+        normalize(formCode);
+        if (formCode.getRuleId() == null)
+        {
+            throw new ServiceException("规则ID不能为空");
+        }
+        validate(formCode);
+        return formCodeMapper.updateFormCode(formCode);
+    }
+
+    @Override
+    @Transactional
+    public int updateFormCodeStatus(Long[] ruleIds, String status, String updateBy)
+    {
+        if (ruleIds == null || ruleIds.length == 0)
+        {
+            return 0;
+        }
+        if (!STATUS_ENABLED.equals(status) && !STATUS_DISABLED.equals(status))
+        {
+            throw new ServiceException("状态不正确");
+        }
+        if (STATUS_ENABLED.equals(status))
+        {
+            for (Long ruleId : ruleIds)
+            {
+                SysFormCode formCode = formCodeMapper.selectFormCodeById(ruleId);
+                if (formCode == null)
+                {
+                    throw new ServiceException("编码规则不存在");
+                }
+                checkEnabledConflict(formCode);
+            }
+        }
+        return formCodeMapper.updateFormCodeStatus(ruleIds, status, updateBy);
+    }
+
+    @Override
+    public int deleteFormCodeByIds(Long[] ruleIds)
+    {
+        if (ruleIds == null || ruleIds.length == 0)
+        {
+            return 0;
+        }
+        for (Long ruleId : ruleIds)
+        {
+            SysFormCode formCode = formCodeMapper.selectFormCodeById(ruleId);
+            if (formCode != null && STATUS_ENABLED.equals(formCode.getStatus()))
+            {
+                throw new ServiceException("请先停用规则后再删除");
+            }
+        }
+        return formCodeMapper.deleteFormCodeByIds(ruleIds);
+    }
+
+    @Override
+    public String preview(SysFormCode formCode)
+    {
+        normalizeSequence(formCode);
+        return FormCodeUtils.render(formCode.getTemplate(), formCode.getPrefix(), formCode.getSeqLength(),
+                formCode.getCurrentSeq(), LocalDate.now());
+    }
+
+    @Override
+    @Transactional
+    public String nextCode(String formType, String updateBy)
+    {
+        if (StringUtils.isEmpty(formType))
+        {
+            throw new ServiceException("表单类型不能为空");
+        }
+        SysFormCode formCode = formCodeMapper.selectEnabledFormCodeByFormTypeForUpdate(formType);
+        if (formCode == null)
+        {
+            throw new ServiceException("未找到启用的表单编码规则");
+        }
+        normalizeSequence(formCode);
+        String period = FormCodeUtils.period(formCode.getResetCycle(), LocalDate.now());
+        Long sequence = formCode.getCurrentSeq();
+        if (!period.equals(formCode.getCurrentPeriod()))
+        {
+            sequence = formCode.getStartSeq();
+            formCode.setCurrentPeriod(period);
+        }
+        String code = FormCodeUtils.render(formCode.getTemplate(), formCode.getPrefix(), formCode.getSeqLength(),
+                sequence, LocalDate.now());
+        formCode.setCurrentSeq(sequence + 1);
+        formCode.setUpdateBy(updateBy);
+        formCodeMapper.updateFormCode(formCode);
+        return code;
+    }
+
+    private void normalize(SysFormCode formCode)
+    {
+        formCode.setRuleCode(trim(formCode.getRuleCode()));
+        formCode.setRuleName(trim(formCode.getRuleName()));
+        formCode.setFormType(trim(formCode.getFormType()));
+        formCode.setTemplate(trim(formCode.getTemplate()));
+        formCode.setPrefix(trim(formCode.getPrefix()));
+        formCode.setResetCycle(StringUtils.isEmpty(formCode.getResetCycle()) ? DEFAULT_RESET_CYCLE : trim(formCode.getResetCycle()));
+        formCode.setLegacyEnabled(LEGACY_ENABLED.equals(formCode.getLegacyEnabled()) ? LEGACY_ENABLED : "N");
+        formCode.setLegacyTemplate(trim(formCode.getLegacyTemplate()));
+        formCode.setStatus(STATUS_DISABLED.equals(formCode.getStatus()) ? STATUS_DISABLED : STATUS_ENABLED);
+        normalizeSequence(formCode);
+    }
+
+    private void normalizeSequence(SysFormCode formCode)
+    {
+        if (formCode.getSeqLength() == null || formCode.getSeqLength() < 1)
+        {
+            formCode.setSeqLength(4);
+        }
+        if (formCode.getStartSeq() == null || formCode.getStartSeq() < 1)
+        {
+            formCode.setStartSeq(1L);
+        }
+        if (formCode.getCurrentSeq() == null || formCode.getCurrentSeq() < 1)
+        {
+            formCode.setCurrentSeq(formCode.getStartSeq());
+        }
+    }
+
+    private void validate(SysFormCode formCode)
+    {
+        if (!FormCodeUtils.isValidRuleCode(formCode.getRuleCode()))
+        {
+            throw new ServiceException("规则编码须为大写字母开头的3-32位标识");
+        }
+        if (StringUtils.isEmpty(formCode.getRuleName()))
+        {
+            throw new ServiceException("规则名称不能为空");
+        }
+        if (StringUtils.isEmpty(formCode.getFormType()))
+        {
+            throw new ServiceException("表单类型不能为空");
+        }
+        if (!FormCodeUtils.hasSequenceVariable(formCode.getTemplate()))
+        {
+            throw new ServiceException("编码模板须包含 {SEQ} 或 {SEQ:n} 流水号变量");
+        }
+        if (LEGACY_ENABLED.equals(formCode.getLegacyEnabled()) && StringUtils.isEmpty(formCode.getLegacyTemplate()))
+        {
+            throw new ServiceException("开启兼容历史编号时须填写历史编码模板");
+        }
+        SysFormCode sameCode = formCodeMapper.selectFormCodeByRuleCode(formCode.getRuleCode());
+        if (sameCode != null && !sameCode.getRuleId().equals(formCode.getRuleId()))
+        {
+            throw new ServiceException("规则编码已存在");
+        }
+        if (STATUS_ENABLED.equals(formCode.getStatus()))
+        {
+            checkEnabledConflict(formCode);
+        }
+        try
+        {
+            preview(formCode);
+        }
+        catch (IllegalArgumentException e)
+        {
+            throw new ServiceException(e.getMessage());
+        }
+    }
+
+    private void checkEnabledConflict(SysFormCode formCode)
+    {
+        SysFormCode conflict = formCodeMapper.selectEnabledFormCodeByFormType(formCode.getFormType(), formCode.getRuleId());
+        if (conflict != null)
+        {
+            throw new ServiceException("「" + formCode.getFormType() + "」已有启用规则「" + conflict.getRuleName() + "」，请先停用后再启用本规则");
+        }
+    }
+
+    private String trim(String value)
+    {
+        return value == null ? null : value.trim();
+    }
+}

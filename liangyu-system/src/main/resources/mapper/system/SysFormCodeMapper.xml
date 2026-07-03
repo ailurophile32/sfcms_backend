@@ -1,0 +1,204 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.liangyu.system.mapper.SysFormCodeMapper">
+
+    <resultMap type="com.liangyu.system.domain.SysFormCode" id="SysFormCodeResult">
+        <id     property="ruleId"         column="rule_id"         />
+        <result property="ruleCode"       column="rule_code"       />
+        <result property="ruleName"       column="rule_name"       />
+        <result property="formType"       column="form_type"       />
+        <result property="template"       column="template"        />
+        <result property="prefix"         column="prefix"          />
+        <result property="seqLength"      column="seq_length"      />
+        <result property="resetCycle"     column="reset_cycle"     />
+        <result property="startSeq"       column="start_seq"       />
+        <result property="currentSeq"     column="current_seq"     />
+        <result property="currentPeriod"  column="current_period"  />
+        <result property="legacyEnabled"  column="legacy_enabled"  />
+        <result property="legacyTemplate" column="legacy_template" />
+        <result property="status"         column="status"          />
+        <result property="delFlag"        column="del_flag"        />
+        <result property="createBy"       column="create_by"       />
+        <result property="createTime"     column="create_time"     />
+        <result property="updateBy"       column="update_by"       />
+        <result property="updateTime"     column="update_time"     />
+        <result property="remark"         column="remark"          />
+    </resultMap>
+
+    <sql id="selectFormCodeVo">
+        select rule_id, rule_code, rule_name, form_type, template, prefix, seq_length, reset_cycle,
+               start_seq, current_seq, current_period, legacy_enabled, legacy_template, status,
+               del_flag, create_by, create_time, update_by, update_time, remark
+        from sys_form_code
+    </sql>
+
+    <select id="selectFormCodeList" parameterType="com.liangyu.system.domain.SysFormCode" resultMap="SysFormCodeResult">
+        <include refid="selectFormCodeVo"/>
+        <where>
+            del_flag = '0'
+            <if test="ruleCode != null and ruleCode != ''">
+                AND rule_code like concat('%', #{ruleCode}, '%')
+            </if>
+            <if test="ruleName != null and ruleName != ''">
+                AND rule_name like concat('%', #{ruleName}, '%')
+            </if>
+            <if test="formType != null and formType != ''">
+                AND form_type = #{formType}
+            </if>
+            <if test="resetCycle != null and resetCycle != ''">
+                AND reset_cycle = #{resetCycle}
+            </if>
+            <if test="legacyEnabled != null and legacyEnabled != ''">
+                AND legacy_enabled = #{legacyEnabled}
+            </if>
+            <if test="status != null and status != ''">
+                AND status = #{status}
+            </if>
+            <if test="filter != null and filter != ''">
+                AND (
+                    rule_code like concat('%', #{filter}, '%')
+                    OR rule_name like concat('%', #{filter}, '%')
+                    OR form_type like concat('%', #{filter}, '%')
+                    OR template like concat('%', #{filter}, '%')
+                    OR prefix like concat('%', #{filter}, '%')
+                    OR seq_length like concat('%', #{filter}, '%')
+                    OR start_seq like concat('%', #{filter}, '%')
+                    OR current_seq like concat('%', #{filter}, '%')
+                    OR current_period like concat('%', #{filter}, '%')
+                    OR reset_cycle like concat('%', #{filter}, '%')
+                    OR legacy_enabled like concat('%', #{filter}, '%')
+                    OR legacy_template like concat('%', #{filter}, '%')
+                    OR remark like concat('%', #{filter}, '%')
+                    OR replace(
+                        replace(
+                            replace(
+                                replace(
+                                    replace(
+                                        replace(
+                                            replace(
+                                                template,
+                                                '{PREFIX}',
+                                                ifnull(prefix, '')
+                                            ),
+                                            '{YYYY}',
+                                            date_format(curdate(), '%Y')
+                                        ),
+                                        '{YY}',
+                                        date_format(curdate(), '%y')
+                                    ),
+                                    '{MM}',
+                                    date_format(curdate(), '%m')
+                                ),
+                                '{DD}',
+                                date_format(curdate(), '%d')
+                            ),
+                            '{SEQ}',
+                            lpad(current_seq, seq_length, '0')
+                        ),
+                        concat('{SEQ:', seq_length, '}'),
+                        lpad(current_seq, seq_length, '0')
+                    ) like concat('%', #{filter}, '%')
+                    OR case legacy_enabled when 'Y' then '是' when 'N' then '否' else legacy_enabled end like concat('%', #{filter}, '%')
+                    OR status like concat('%', #{filter}, '%')
+                    OR case status when '0' then '启用' when '1' then '停用' else status end like concat('%', #{filter}, '%')
+                    OR date_format(update_time,'%Y-%m-%d %H:%i:%s') like concat('%', #{filter}, '%')
+                    OR date_format(create_time,'%Y-%m-%d %H:%i:%s') like concat('%', #{filter}, '%')
+                )
+            </if>
+        </where>
+        order by update_time desc, create_time desc, rule_id desc
+    </select>
+
+    <select id="selectFormCodeById" parameterType="Long" resultMap="SysFormCodeResult">
+        <include refid="selectFormCodeVo"/>
+        where rule_id = #{ruleId} and del_flag = '0'
+    </select>
+
+    <select id="selectFormCodeByRuleCode" parameterType="String" resultMap="SysFormCodeResult">
+        <include refid="selectFormCodeVo"/>
+        where rule_code = #{ruleCode}
+        limit 1
+    </select>
+
+    <select id="selectEnabledFormCodeByFormType" resultMap="SysFormCodeResult">
+        <include refid="selectFormCodeVo"/>
+        where form_type = #{formType}
+          and status = '0'
+          and del_flag = '0'
+          <if test="excludeRuleId != null">
+              and rule_id != #{excludeRuleId}
+          </if>
+        limit 1
+    </select>
+
+    <select id="selectEnabledFormCodeByFormTypeForUpdate" parameterType="String" resultMap="SysFormCodeResult">
+        <include refid="selectFormCodeVo"/>
+        where form_type = #{formType}
+          and status = '0'
+          and del_flag = '0'
+        limit 1
+        for update
+    </select>
+
+    <insert id="insertFormCode" parameterType="com.liangyu.system.domain.SysFormCode" useGeneratedKeys="true" keyProperty="ruleId">
+        insert into sys_form_code(
+            rule_code, rule_name, form_type, template, prefix, seq_length, reset_cycle,
+            start_seq, current_seq, current_period, legacy_enabled, legacy_template, status,
+            del_flag,
+            <if test="remark != null">remark,</if>
+            <if test="createBy != null and createBy != ''">create_by,</if>
+            create_time
+        ) values (
+            #{ruleCode}, #{ruleName}, #{formType}, #{template}, #{prefix}, #{seqLength}, #{resetCycle},
+            #{startSeq}, #{currentSeq}, #{currentPeriod}, #{legacyEnabled}, #{legacyTemplate}, #{status},
+            #{delFlag},
+            <if test="remark != null">#{remark},</if>
+            <if test="createBy != null and createBy != ''">#{createBy},</if>
+            sysdate()
+        )
+    </insert>
+
+    <update id="updateFormCode" parameterType="com.liangyu.system.domain.SysFormCode">
+        update sys_form_code
+        <set>
+            rule_name = #{ruleName},
+            form_type = #{formType},
+            template = #{template},
+            prefix = #{prefix},
+            seq_length = #{seqLength},
+            reset_cycle = #{resetCycle},
+            start_seq = #{startSeq},
+            current_seq = #{currentSeq},
+            current_period = #{currentPeriod},
+            legacy_enabled = #{legacyEnabled},
+            legacy_template = #{legacyTemplate},
+            status = #{status},
+            <if test="remark != null">remark = #{remark},</if>
+            <if test="updateBy != null and updateBy != ''">update_by = #{updateBy},</if>
+            update_time = sysdate()
+        </set>
+        where rule_id = #{ruleId}
+    </update>
+
+    <update id="updateFormCodeStatus">
+        update sys_form_code
+        set status = #{status},
+            update_by = #{updateBy},
+            update_time = sysdate()
+        where rule_id in
+        <foreach collection="ruleIds" item="ruleId" open="(" separator="," close=")">
+            #{ruleId}
+        </foreach>
+          and del_flag = '0'
+    </update>
+
+    <delete id="deleteFormCodeByIds" parameterType="Long">
+        update sys_form_code set del_flag = '2' where rule_id in
+        <foreach collection="array" item="ruleId" open="(" separator="," close=")">
+            #{ruleId}
+        </foreach>
+    </delete>
+
+</mapper>
