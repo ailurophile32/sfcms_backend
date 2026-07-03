@@ -124,6 +124,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 		</if>
 		<!-- 数据范围过滤 -->
 		${params.dataScope}
+		order by u.user_id
 	</select>
 	
 	<select id="selectAllocatedList" parameterType="com.liangyu.common.core.domain.entity.SysUser" resultMap="SysUserResult">
@@ -141,6 +142,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 		</if>
 		<!-- 数据范围过滤 -->
 		${params.dataScope}
+		order by u.user_id desc
 	</select>
 	
 	<select id="selectUnallocatedList" parameterType="com.liangyu.common.core.domain.entity.SysUser" resultMap="SysUserResult">
@@ -159,6 +161,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 		</if>
 		<!-- 数据范围过滤 -->
 		${params.dataScope}
+		order by u.user_id desc
 	</select>
 	
 	<select id="selectUserByUserName" parameterType="String" resultMap="SysUserResult">
