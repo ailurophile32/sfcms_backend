@@ -71,35 +71,6 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                     OR legacy_enabled like concat('%', #{filter}, '%')
                     OR legacy_template like concat('%', #{filter}, '%')
                     OR remark like concat('%', #{filter}, '%')
-                    OR replace(
-                        replace(
-                            replace(
-                                replace(
-                                    replace(
-                                        replace(
-                                            replace(
-                                                template,
-                                                '{PREFIX}',
-                                                ifnull(prefix, '')
-                                            ),
-                                            '{YYYY}',
-                                            date_format(curdate(), '%Y')
-                                        ),
-                                        '{YY}',
-                                        date_format(curdate(), '%y')
-                                    ),
-                                    '{MM}',
-                                    date_format(curdate(), '%m')
-                                ),
-                                '{DD}',
-                                date_format(curdate(), '%d')
-                            ),
-                            '{SEQ}',
-                            lpad(current_seq, seq_length, '0')
-                        ),
-                        concat('{SEQ:', seq_length, '}'),
-                        lpad(current_seq, seq_length, '0')
-                    ) like concat('%', #{filter}, '%')
                     OR case legacy_enabled when 'Y' then '是' when 'N' then '否' else legacy_enabled end like concat('%', #{filter}, '%')
                     OR status like concat('%', #{filter}, '%')
                     OR case status when '0' then '启用' when '1' then '停用' else status end like concat('%', #{filter}, '%')
