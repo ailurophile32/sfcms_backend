@@ -1,0 +1,40 @@
+package com.liangyu.system.mapper;
+
+import java.util.List;
+import com.liangyu.system.domain.SfDictRef;
+import com.liangyu.system.domain.SfDictType;
+import org.apache.ibatis.annotations.Param;
+
+/**
+ * 业务字典类型 Mapper。
+ */
+public interface SfDictTypeMapper
+{
+    List<SfDictType> selectDictTypeList(SfDictType dictType);
+
+    SfDictType selectDictTypeById(Long dictId);
+
+    SfDictType selectDictTypeByMenuIdAndType(SfDictType dictType);
+
+    SfDictType checkDictTypeUnique(SfDictType dictType);
+
+    List<SfDictRef> selectRefsByDictId(Long dictId);
+
+    int countRefConflict(SfDictType dictType);
+
+    int countInvalidMenuRefs(@Param("refs") List<SfDictRef> refs);
+
+    int countDictTypeUsage(Long dictId);
+
+    int insertDictType(SfDictType dictType);
+
+    int updateDictType(SfDictType dictType);
+
+    int insertRefs(@Param("refs") List<SfDictRef> refs);
+
+    int deleteRefsByDictId(Long dictId);
+
+    int updateDictTypeStatus(@Param("dictIds") Long[] dictIds, @Param("status") String status, @Param("updateBy") String updateBy);
+
+    int deleteDictTypeById(Long dictId);
+}

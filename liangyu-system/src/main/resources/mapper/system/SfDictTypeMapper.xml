@@ -1,0 +1,235 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.liangyu.system.mapper.SfDictTypeMapper">
+
+    <resultMap type="com.liangyu.system.domain.SfDictType" id="SfDictTypeResult">
+        <id     property="dictId"     column="dict_id"     />
+        <result property="menuId"     column="menu_id"     />
+        <result property="menuName"   column="menu_name"   />
+        <result property="refPages"   column="ref_pages"   />
+        <result property="dictName"   column="dict_name"   />
+        <result property="dictType"   column="dict_type"   />
+        <result property="status"     column="status"      />
+        <result property="dataCount"  column="data_count"  />
+        <result property="enabledDataCount" column="enabled_data_count" />
+        <result property="createBy"   column="create_by"   />
+        <result property="createTime" column="create_time" />
+        <result property="updateBy"   column="update_by"   />
+        <result property="updateTime" column="update_time" />
+        <result property="remark"     column="remark"      />
+    </resultMap>
+
+    <resultMap type="com.liangyu.system.domain.SfDictRef" id="SfDictRefResult">
+        <id     property="refId"      column="ref_id"      />
+        <result property="dictId"     column="dict_id"     />
+        <result property="menuId"     column="menu_id"     />
+        <result property="menuName"   column="menu_name"   />
+        <result property="createBy"   column="create_by"   />
+    </resultMap>
+
+    <sql id="selectDictTypeVo">
+        select d.dict_id, d.menu_id, m.menu_name,
+               (select group_concat(ifnull(rm.menu_name, r.menu_id) order by r.ref_id separator '、')
+                  from sf_dict_ref r
+                  left join sys_menu rm on r.menu_id = rm.menu_id
+                 where r.dict_id = d.dict_id) as ref_pages,
+               d.dict_name, d.dict_type, d.status,
+               (select count(1) from sf_dict_data dd where dd.dict_id = d.dict_id) as data_count,
+               (select count(1) from sf_dict_data dd where dd.dict_id = d.dict_id and dd.status = '0') as enabled_data_count,
+               d.create_by, d.create_time, d.update_by, d.update_time, d.remark
+        from sf_dict_type d
+        left join sys_menu m on d.menu_id = m.menu_id
+    </sql>
+
+    <select id="selectDictTypeList" parameterType="com.liangyu.system.domain.SfDictType" resultMap="SfDictTypeResult">
+        <include refid="selectDictTypeVo"/>
+        <where>
+            <if test="menuId != null">
+                AND (
+                    d.menu_id = #{menuId}
+                    OR exists (select 1 from sf_dict_ref mr where mr.dict_id = d.dict_id and mr.menu_id = #{menuId})
+                )
+            </if>
+            <if test="dictName != null and dictName != ''">
+                AND d.dict_name like concat('%', #{dictName}, '%')
+            </if>
+            <if test="dictType != null and dictType != ''">
+                AND d.dict_type like concat('%', #{dictType}, '%')
+            </if>
+            <if test="status != null and status != ''">
+                AND d.status = #{status}
+            </if>
+            <if test="filter != null and filter != ''">
+                AND (
+                    m.menu_name like concat('%', #{filter}, '%')
+                    OR exists (
+                        select 1
+                        from sf_dict_ref fr
+                        left join sys_menu fm on fr.menu_id = fm.menu_id
+                        where fr.dict_id = d.dict_id
+                          and fm.menu_name like concat('%', #{filter}, '%')
+                    )
+                    OR d.dict_name like concat('%', #{filter}, '%')
+                    OR d.dict_type like concat('%', #{filter}, '%')
+                    OR case d.status when '0' then '启用' when '1' then '停用' else d.status end like concat('%', #{filter}, '%')
+                    OR d.remark like concat('%', #{filter}, '%')
+                    OR date_format(d.create_time,'%Y-%m-%d %H:%i:%s') like concat('%', #{filter}, '%')
+                    OR date_format(d.update_time,'%Y-%m-%d %H:%i:%s') like concat('%', #{filter}, '%')
+                )
+            </if>
+            <if test="params.beginTime != null and params.beginTime != ''">
+                and date_format(d.create_time,'%Y%m%d') &gt;= date_format(#{params.beginTime},'%Y%m%d')
+            </if>
+            <if test="params.endTime != null and params.endTime != ''">
+                and date_format(d.create_time,'%Y%m%d') &lt;= date_format(#{params.endTime},'%Y%m%d')
+            </if>
+        </where>
+        order by d.dict_id desc
+    </select>
+
+    <select id="selectDictTypeById" parameterType="Long" resultMap="SfDictTypeResult">
+        <include refid="selectDictTypeVo"/>
+        where d.dict_id = #{dictId}
+    </select>
+
+    <select id="selectDictTypeByMenuIdAndType" parameterType="com.liangyu.system.domain.SfDictType" resultMap="SfDictTypeResult">
+        <include refid="selectDictTypeVo"/>
+        where d.dict_type = #{dictType}
+          and (
+              d.menu_id = #{menuId}
+              or exists (select 1 from sf_dict_ref r where r.dict_id = d.dict_id and r.menu_id = #{menuId})
+          )
+    </select>
+
+    <select id="checkDictTypeUnique" parameterType="com.liangyu.system.domain.SfDictType" resultMap="SfDictTypeResult">
+        <include refid="selectDictTypeVo"/>
+        where d.menu_id = #{menuId} and d.dict_type = #{dictType} limit 1
+    </select>
+
+    <select id="selectRefsByDictId" parameterType="Long" resultMap="SfDictRefResult">
+        select r.ref_id, r.dict_id, r.menu_id, m.menu_name, r.create_by
+        from sf_dict_ref r
+        left join sys_menu m on r.menu_id = m.menu_id
+        where r.dict_id = #{dictId}
+        order by r.ref_id asc
+    </select>
+
+    <select id="countRefConflict" parameterType="com.liangyu.system.domain.SfDictType" resultType="Integer">
+        select count(1)
+        from sf_dict_type t
+        inner join sf_dict_ref r on r.dict_id = t.dict_id
+        where t.dict_type = #{dictType}
+        <if test="dictId != null">
+            and t.dict_id != #{dictId}
+        </if>
+        and (
+            <foreach collection="refs" item="ref" separator=" or ">
+                r.menu_id = #{ref.menuId}
+            </foreach>
+        )
+    </select>
+
+    <select id="countInvalidMenuRefs" resultType="Integer">
+        select count(1)
+        from (
+            <foreach collection="refs" item="ref" separator=" union all ">
+                select #{ref.menuId} as menu_id
+            </foreach>
+        ) selected_ref
+        left join sys_menu m on selected_ref.menu_id = m.menu_id
+        where m.menu_id is null or m.menu_type != 'C'
+    </select>
+
+    <select id="countDictTypeUsage" parameterType="Long" resultType="Integer">
+        select count(1)
+        from sf_dict_type t
+        inner join sf_dict_data d on t.dict_id = d.dict_id
+        where t.dict_id = #{dictId}
+          and (
+            (t.dict_type = 'external_company' and exists (
+                select 1 from sys_user u
+                where u.del_flag = '0' and u.external_company = d.dict_value
+            ))
+            or (t.dict_type = 'external_dept' and exists (
+                select 1 from sys_user u
+                where u.del_flag = '0' and u.external_dept = d.dict_value
+            ))
+            or (t.dict_type = 'work_area' and exists (
+                select 1 from sf_witness_point_template w
+                where w.work_area = d.dict_value
+            ))
+            or (t.dict_type = 'witness_point' and exists (
+                select 1 from sf_witness_point_template w
+                where w.witness_point = d.dict_value
+            ))
+            or (t.dict_type = 'plan_process' and exists (
+                select 1 from sf_witness_point_template w
+                where w.plan_process = d.dict_value
+            ))
+          )
+    </select>
+
+    <insert id="insertDictType" parameterType="com.liangyu.system.domain.SfDictType" useGeneratedKeys="true" keyProperty="dictId">
+        insert into sf_dict_type(
+            menu_id, dict_name, dict_type,
+            <if test="status != null">status,</if>
+            <if test="remark != null and remark != ''">remark,</if>
+            <if test="createBy != null and createBy != ''">create_by,</if>
+            create_time
+        ) values (
+            #{menuId}, #{dictName}, #{dictType},
+            <if test="status != null">#{status},</if>
+            <if test="remark != null and remark != ''">#{remark},</if>
+            <if test="createBy != null and createBy != ''">#{createBy},</if>
+            sysdate()
+        )
+    </insert>
+
+    <update id="updateDictType" parameterType="com.liangyu.system.domain.SfDictType">
+        update sf_dict_type
+        <set>
+            <if test="menuId != null">menu_id = #{menuId},</if>
+            <if test="dictName != null and dictName != ''">dict_name = #{dictName},</if>
+            <if test="dictType != null and dictType != ''">dict_type = #{dictType},</if>
+            <if test="status != null">status = #{status},</if>
+            <if test="remark != null">remark = #{remark},</if>
+            <if test="updateBy != null and updateBy != ''">update_by = #{updateBy},</if>
+            update_time = sysdate()
+        </set>
+        where dict_id = #{dictId}
+    </update>
+
+    <insert id="insertRefs">
+        insert into sf_dict_ref(
+            dict_id, menu_id, create_by, create_time
+        ) values
+        <foreach collection="refs" item="ref" separator=",">
+            (
+                #{ref.dictId}, #{ref.menuId}, #{ref.createBy}, sysdate()
+            )
+        </foreach>
+    </insert>
+
+    <delete id="deleteRefsByDictId" parameterType="Long">
+        delete from sf_dict_ref where dict_id = #{dictId}
+    </delete>
+
+    <update id="updateDictTypeStatus">
+        update sf_dict_type
+        <set>
+            status = #{status},
+            <if test="updateBy != null and updateBy != ''">update_by = #{updateBy},</if>
+            update_time = sysdate()
+        </set>
+        where dict_id in
+        <foreach collection="dictIds" item="dictId" open="(" separator="," close=")">
+            #{dictId}
+        </foreach>
+    </update>
+
+    <delete id="deleteDictTypeById" parameterType="Long">
+        delete from sf_dict_type where dict_id = #{dictId}
+    </delete>
+</mapper>
