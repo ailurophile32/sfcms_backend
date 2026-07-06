@@ -1,0 +1,212 @@
+package com.liangyu.system.service.impl;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import com.liangyu.common.constant.UserConstants;
+import com.liangyu.common.exception.ServiceException;
+import com.liangyu.common.utils.StringUtils;
+import com.liangyu.system.domain.SfDictRef;
+import com.liangyu.system.domain.SfDictType;
+import com.liangyu.system.mapper.SfDictDataMapper;
+import com.liangyu.system.mapper.SfDictTypeMapper;
+import com.liangyu.system.service.ISfDictTypeService;
+
+/**
+ * 业务字典类型 Service 实现。
+ */
+@Service
+public class SfDictTypeServiceImpl implements ISfDictTypeService
+{
+    @Autowired
+    private SfDictTypeMapper dictTypeMapper;
+
+    @Autowired
+    private SfDictDataMapper dictDataMapper;
+
+    @Override
+    public List<SfDictType> selectDictTypeList(SfDictType dictType)
+    {
+        List<SfDictType> list = dictTypeMapper.selectDictTypeList(dictType);
+        for (SfDictType item : list)
+        {
+            fillRefs(item);
+        }
+        return list;
+    }
+
+    @Override
+    public SfDictType selectDictTypeById(Long dictId)
+    {
+        SfDictType dictType = dictTypeMapper.selectDictTypeById(dictId);
+        fillRefs(dictType);
+        return dictType;
+    }
+
+    @Override
+    @Transactional
+    public int insertDictType(SfDictType dictType)
+    {
+        List<SfDictRef> refs = normalizeRefs(dictType);
+        validateRefs(dictType, refs);
+        int rows = dictTypeMapper.insertDictType(dictType);
+        saveRefs(dictType, refs);
+        return rows;
+    }
+
+    @Override
+    @Transactional
+    public int updateDictType(SfDictType dictType)
+    {
+        List<SfDictRef> refs = normalizeRefs(dictType);
+        validateRefs(dictType, refs);
+        int rows = dictTypeMapper.updateDictType(dictType);
+        dictTypeMapper.deleteRefsByDictId(dictType.getDictId());
+        saveRefs(dictType, refs);
+        return rows;
+    }
+
+    @Override
+    public int updateDictTypeStatus(Long[] dictIds, String status, String updateBy)
+    {
+        if (dictIds == null || dictIds.length == 0)
+        {
+            throw new ServiceException("请选择字典");
+        }
+        return dictTypeMapper.updateDictTypeStatus(dictIds, status, updateBy);
+    }
+
+    @Override
+    @Transactional
+    public void deleteDictTypeByIds(Long[] dictIds)
+    {
+        for (Long dictId : dictIds)
+        {
+            SfDictType dictType = selectDictTypeById(dictId);
+            if (dictType == null)
+            {
+                continue;
+            }
+            if (dictDataMapper.countDictDataByDictId(dictId) > 0)
+            {
+                throw new ServiceException(String.format("%1$s已有字典项，不能删除", dictType.getDictName()));
+            }
+            dictTypeMapper.deleteRefsByDictId(dictId);
+            dictTypeMapper.deleteDictTypeById(dictId);
+        }
+    }
+
+    @Override
+    public boolean checkDictTypeUnique(SfDictType dictType)
+    {
+        List<SfDictRef> refs = normalizeRefs(dictType);
+        if (!refs.isEmpty() && dictTypeMapper.countRefConflict(dictType) > 0)
+        {
+            return UserConstants.NOT_UNIQUE;
+        }
+        if (!refs.isEmpty())
+        {
+            return UserConstants.UNIQUE;
+        }
+        Long dictId = StringUtils.isNull(dictType.getDictId()) ? -1L : dictType.getDictId();
+        SfDictType info = dictTypeMapper.checkDictTypeUnique(dictType);
+        if (StringUtils.isNotNull(info) && info.getDictId().longValue() != dictId.longValue())
+        {
+            return UserConstants.NOT_UNIQUE;
+        }
+        return UserConstants.UNIQUE;
+    }
+
+    private void fillRefs(SfDictType dictType)
+    {
+        if (dictType == null || dictType.getDictId() == null)
+        {
+            return;
+        }
+        List<SfDictRef> refs = dictTypeMapper.selectRefsByDictId(dictType.getDictId());
+        dictType.setRefs(refs);
+        if (StringUtils.isEmpty(dictType.getRefPages()) && refs != null && !refs.isEmpty())
+        {
+            List<String> labels = new ArrayList<>();
+            for (SfDictRef ref : refs)
+            {
+                labels.add(ref.getMenuName());
+            }
+            dictType.setRefPages(String.join("、", labels));
+        }
+    }
+
+    private List<SfDictRef> normalizeRefs(SfDictType dictType)
+    {
+        List<SfDictRef> refs = new ArrayList<>();
+        if (dictType.getRefs() != null)
+        {
+            Set<String> seen = new HashSet<>();
+            for (SfDictRef sourceRef : dictType.getRefs())
+            {
+                if (sourceRef == null)
+                {
+                    continue;
+                }
+                SfDictRef ref = new SfDictRef();
+                ref.setMenuId(sourceRef.getMenuId());
+                String menuKey = String.valueOf(ref.getMenuId());
+                if (!seen.add(menuKey))
+                {
+                    continue;
+                }
+                ref.setCreateBy(StringUtils.isNotEmpty(dictType.getCreateBy()) ? dictType.getCreateBy() : dictType.getUpdateBy());
+                refs.add(ref);
+            }
+        }
+        if (refs.isEmpty() && dictType.getMenuId() != null)
+        {
+            SfDictRef ref = new SfDictRef();
+            ref.setMenuId(dictType.getMenuId());
+            ref.setCreateBy(StringUtils.isNotEmpty(dictType.getCreateBy()) ? dictType.getCreateBy() : dictType.getUpdateBy());
+            refs.add(ref);
+        }
+        if (!refs.isEmpty())
+        {
+            dictType.setRefs(refs);
+            dictType.setMenuId(refs.get(0).getMenuId());
+        }
+        return refs;
+    }
+
+    private void validateRefs(SfDictType dictType, List<SfDictRef> refs)
+    {
+        if (refs.isEmpty())
+        {
+            throw new ServiceException("请选择引用页面");
+        }
+        for (SfDictRef ref : refs)
+        {
+            if (ref.getMenuId() == null)
+            {
+                throw new ServiceException("引用页面不能为空");
+            }
+        }
+        if (dictTypeMapper.countInvalidMenuRefs(refs) > 0)
+        {
+            throw new ServiceException("引用页面只能选择菜单，不能选择目录或按钮");
+        }
+        if (!checkDictTypeUnique(dictType))
+        {
+            throw new ServiceException("同一引用页面下字典类型已存在");
+        }
+    }
+
+    private void saveRefs(SfDictType dictType, List<SfDictRef> refs)
+    {
+        for (SfDictRef ref : refs)
+        {
+            ref.setDictId(dictType.getDictId());
+        }
+        dictTypeMapper.insertRefs(refs);
+    }
+}

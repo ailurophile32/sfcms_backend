@@ -29,6 +29,10 @@ public class TreeSelect implements Serializable
     /** 节点禁用 */
     private boolean disabled = false;
 
+    /** 菜单类型（M目录 C菜单 F按钮） */
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    private String menuType;
+
     /** 子节点 */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     private List<TreeSelect> children;
@@ -50,6 +54,7 @@ public class TreeSelect implements Serializable
     {
         this.id = menu.getMenuId();
         this.label = menu.getMenuName();
+        this.menuType = menu.getMenuType();
         this.children = menu.getChildren().stream().map(TreeSelect::new).collect(Collectors.toList());
     }
 
