@@ -59,12 +59,13 @@ public class SfDictDataServiceImpl implements ISfDictDataService
     @Override
     public int deleteDictDataByIds(Long[] dictCodes)
     {
-        if (dictCodes != null)
+        if (dictCodes == null || dictCodes.length == 0)
         {
-            for (Long dictCode : dictCodes)
-            {
-                assertDictDataUnused(selectDictDataById(dictCode), "删除");
-            }
+            throw new ServiceException("请选择字典项");
+        }
+        for (Long dictCode : dictCodes)
+        {
+            assertDictDataUnused(selectDictDataById(dictCode), "删除");
         }
         return dictDataMapper.deleteDictDataByIds(dictCodes);
     }
