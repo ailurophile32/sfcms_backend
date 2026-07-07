@@ -245,7 +245,7 @@ public class SysDeptServiceImpl implements ISysDeptService
                 }
             }
         }
-        return level;
+        return level + 1;
     }
 
     /**
@@ -261,10 +261,16 @@ public class SysDeptServiceImpl implements ISysDeptService
         SysDept oldDept = deptMapper.selectDeptById(dept.getDeptId());
         if (StringUtils.isNotNull(newParentDept) && StringUtils.isNotNull(oldDept))
         {
+            if (isSelfOrChildParent(dept.getDeptId(), newParentDept))
+            {
+                throw new ServiceException("上级部门不能是自己或自己的下级");
+            }
+            List<SysDept> children = deptMapper.selectChildrenDeptById(dept.getDeptId());
+            checkDeptLevel(newParentDept, oldDept, children);
             String newAncestors = newParentDept.getAncestors() + "," + newParentDept.getDeptId();
             String oldAncestors = oldDept.getAncestors();
             dept.setAncestors(newAncestors);
-            updateDeptChildren(dept.getDeptId(), newAncestors, oldAncestors);
+            updateDeptChildren(children, newAncestors, oldAncestors);
         }
         int result = deptMapper.updateDept(dept);
         if (UserConstants.DEPT_NORMAL.equals(dept.getStatus()) && StringUtils.isNotEmpty(dept.getAncestors())
@@ -274,6 +280,34 @@ public class SysDeptServiceImpl implements ISysDeptService
             updateParentDeptStatusNormal(dept);
         }
         return result;
+    }
+
+    private boolean isSelfOrChildParent(Long deptId, SysDept parentDept)
+    {
+        String deptIdText = String.valueOf(deptId);
+        String[] ancestors = StringUtils.split(parentDept.getAncestors(), ",");
+        return StringUtils.equals(deptIdText, String.valueOf(parentDept.getDeptId()))
+                || (ancestors != null && StringUtils.equalsAny(deptIdText, ancestors));
+    }
+
+    private void checkDeptLevel(SysDept newParentDept, SysDept oldDept, List<SysDept> children)
+    {
+        int newDeptLevel = getDisplayedDeptLevel(newParentDept) + 1;
+        if (newDeptLevel > MAX_DEPT_LEVEL)
+        {
+            throw new ServiceException("部门最多支持5级");
+        }
+        int oldDeptLevel = getDisplayedDeptLevel(oldDept);
+        if (StringUtils.isNotEmpty(children))
+        {
+            for (SysDept child : children)
+            {
+                if (newDeptLevel + getDisplayedDeptLevel(child) - oldDeptLevel > MAX_DEPT_LEVEL)
+                {
+                    throw new ServiceException("部门最多支持5级");
+                }
+            }
+        }
     }
 
     /**
@@ -297,7 +331,11 @@ public class SysDeptServiceImpl implements ISysDeptService
      */
     public void updateDeptChildren(Long deptId, String newAncestors, String oldAncestors)
     {
-        List<SysDept> children = deptMapper.selectChildrenDeptById(deptId);
+        updateDeptChildren(deptMapper.selectChildrenDeptById(deptId), newAncestors, oldAncestors);
+    }
+
+    private void updateDeptChildren(List<SysDept> children, String newAncestors, String oldAncestors)
+    {
         for (SysDept child : children)
         {
             child.setAncestors(child.getAncestors().replaceFirst(oldAncestors, newAncestors));

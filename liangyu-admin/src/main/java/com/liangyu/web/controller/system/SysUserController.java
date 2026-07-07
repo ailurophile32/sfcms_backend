@@ -96,6 +96,11 @@ public class SysUserController extends BaseController
         }
     }
 
+    static AjaxResult validateRoleIds(Long[] roleIds)
+    {
+        return StringUtils.isEmpty(roleIds) ? AjaxResult.error("用户角色不能为空") : null;
+    }
+
     @Log(title = "用户管理", businessType = BusinessType.EXPORT)
     @PreAuthorize("@ss.hasPermi('system:user:export')")
     @PostMapping("/export")
@@ -153,6 +158,11 @@ public class SysUserController extends BaseController
     @PostMapping
     public AjaxResult add(@Validated @RequestBody SysUser user)
     {
+        AjaxResult roleIdsError = validateRoleIds(user.getRoleIds());
+        if (roleIdsError != null)
+        {
+            return roleIdsError;
+        }
         deptService.checkDeptDataScope(user.getDeptId());
         roleService.checkRoleDataScope(user.getRoleIds());
         if (!userService.checkUserNameUnique(user))
@@ -180,6 +190,11 @@ public class SysUserController extends BaseController
     @PutMapping
     public AjaxResult edit(@Validated @RequestBody SysUser user)
     {
+        AjaxResult roleIdsError = validateRoleIds(user.getRoleIds());
+        if (roleIdsError != null)
+        {
+            return roleIdsError;
+        }
         userService.checkUserAllowed(user);
         userService.checkUserDataScope(user.getUserId());
         deptService.checkDeptDataScope(user.getDeptId());
