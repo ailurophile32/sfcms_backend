@@ -50,6 +50,7 @@ public class SysFormCodeServiceImpl implements ISysFormCodeService
     @Override
     public int insertFormCode(SysFormCode formCode)
     {
+        checkFormCodeBody(formCode);
         normalize(formCode);
         validate(formCode);
         formCode.setDelFlag(DEL_FLAG_NORMAL);
@@ -60,6 +61,7 @@ public class SysFormCodeServiceImpl implements ISysFormCodeService
     @Override
     public int updateFormCode(SysFormCode formCode)
     {
+        checkFormCodeBody(formCode);
         normalize(formCode);
         if (formCode.getRuleId() == null)
         {
@@ -73,13 +75,13 @@ public class SysFormCodeServiceImpl implements ISysFormCodeService
     @Transactional
     public int updateFormCodeStatus(Long[] ruleIds, String status, String updateBy)
     {
-        if (ruleIds == null || ruleIds.length == 0)
-        {
-            return 0;
-        }
         if (!STATUS_ENABLED.equals(status) && !STATUS_DISABLED.equals(status))
         {
             throw new ServiceException("状态不正确");
+        }
+        if (ruleIds == null || ruleIds.length == 0)
+        {
+            throw new ServiceException("请选择编码规则");
         }
         if (STATUS_ENABLED.equals(status))
         {
@@ -101,7 +103,7 @@ public class SysFormCodeServiceImpl implements ISysFormCodeService
     {
         if (ruleIds == null || ruleIds.length == 0)
         {
-            return 0;
+            throw new ServiceException("请选择编码规则");
         }
         for (Long ruleId : ruleIds)
         {
@@ -117,6 +119,7 @@ public class SysFormCodeServiceImpl implements ISysFormCodeService
     @Override
     public String preview(SysFormCode formCode)
     {
+        checkFormCodeBody(formCode);
         normalizeSequence(formCode);
         return FormCodeUtils.render(formCode.getTemplate(), formCode.getPrefix(), formCode.getSeqLength(),
                 formCode.getCurrentSeq(), LocalDate.now());
@@ -165,6 +168,14 @@ public class SysFormCodeServiceImpl implements ISysFormCodeService
         formCode.setLegacyEnabled(trimToNull(formCode.getLegacyEnabled()));
         formCode.setStatus(trimToNull(formCode.getStatus()));
         formCode.setFilter(trimToNull(formCode.getFilter()));
+    }
+
+    private void checkFormCodeBody(SysFormCode formCode)
+    {
+        if (formCode == null)
+        {
+            throw new ServiceException("请求参数不能为空");
+        }
     }
 
     private void normalize(SysFormCode formCode)

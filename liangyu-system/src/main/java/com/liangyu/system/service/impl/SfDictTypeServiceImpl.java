@@ -79,6 +79,10 @@ public class SfDictTypeServiceImpl implements ISfDictTypeService
         {
             throw new ServiceException("请选择字典");
         }
+        if (!UserConstants.DICT_NORMAL.equals(status) && !"1".equals(status))
+        {
+            throw new ServiceException("字典状态不正确");
+        }
         return dictTypeMapper.updateDictTypeStatus(dictIds, status, updateBy);
     }
 
@@ -86,12 +90,20 @@ public class SfDictTypeServiceImpl implements ISfDictTypeService
     @Transactional
     public void deleteDictTypeByIds(Long[] dictIds)
     {
+        if (dictIds == null || dictIds.length == 0)
+        {
+            throw new ServiceException("请选择字典");
+        }
         for (Long dictId : dictIds)
         {
             SfDictType dictType = selectDictTypeById(dictId);
             if (dictType == null)
             {
                 continue;
+            }
+            if (UserConstants.DICT_NORMAL.equals(dictType.getStatus()))
+            {
+                throw new ServiceException("请先停用字典后再删除");
             }
             assertDictTypeUnused(dictType, "删除");
             dictDataMapper.deleteDictDataByDictId(dictId);
