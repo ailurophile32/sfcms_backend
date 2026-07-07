@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.liangyu.system.mapper.SysWorkflowInstanceMapper">
+
+    <resultMap type="com.liangyu.system.domain.SysWorkflowInstance" id="SysWorkflowInstanceResult">
+        <id     property="instanceId"          column="instance_id"          />
+        <result property="configId"            column="config_id"            />
+        <result property="flowCode"            column="flow_code"            />
+        <result property="flowName"            column="flow_name"            />
+        <result property="formType"            column="form_type"            />
+        <result property="formKey"             column="form_key"             />
+        <result property="formTypeName"        column="form_type_name"       />
+        <result property="version"             column="version"              />
+        <result property="businessId"          column="business_id"          />
+        <result property="businessNo"          column="business_no"          />
+        <result property="currentNodeIndex"    column="current_node_index"   />
+        <result property="currentNodeName"     column="current_node_name"    />
+        <result property="currentNodeType"     column="current_node_type"    />
+        <result property="currentNodeRole"     column="current_node_role"    />
+        <result property="currentAssignee"     column="current_assignee"     />
+        <result property="currentAssigneeName" column="current_assignee_name"/>
+        <result property="currentAction"       column="current_action"       />
+        <result property="instanceStatus"      column="instance_status"      />
+        <result property="configSnapshot"      column="config_snapshot"      />
+        <result property="delFlag"             column="del_flag"             />
+        <result property="createBy"            column="create_by"            />
+        <result property="createTime"          column="create_time"          />
+        <result property="updateBy"            column="update_by"            />
+        <result property="updateTime"          column="update_time"          />
+        <result property="remark"              column="remark"               />
+    </resultMap>
+
+    <sql id="selectWorkflowInstanceVo">
+        select i.instance_id, i.config_id, i.flow_code, i.flow_name, i.form_type,
+               i.form_key, m.menu_name as form_type_name,
+               i.version, i.business_id, i.business_no, i.current_node_index, i.current_node_name,
+               i.current_node_type, i.current_node_role, i.current_assignee, i.current_assignee_name,
+               i.current_action, i.instance_status, i.config_snapshot, i.del_flag,
+               i.create_by, i.create_time, i.update_by, i.update_time, i.remark
+        from sys_workflow_instance i
+        left join sys_menu m on i.form_type = m.menu_id
+    </sql>
+
+    <select id="selectWorkflowInstanceList" parameterType="com.liangyu.system.domain.SysWorkflowInstance" resultMap="SysWorkflowInstanceResult">
+        <include refid="selectWorkflowInstanceVo"/>
+        <where>
+            i.del_flag = '0'
+            <if test="flowCode != null and flowCode != ''">AND i.flow_code like concat('%', #{flowCode}, '%')</if>
+            <if test="flowName != null and flowName != ''">AND i.flow_name like concat('%', #{flowName}, '%')</if>
+            <if test="formType != null">AND i.form_type = #{formType}</if>
+            <if test="formKey != null and formKey != ''">AND i.form_key = #{formKey}</if>
+            <if test="businessId != null and businessId != ''">AND i.business_id = #{businessId}</if>
+            <if test="businessNo != null and businessNo != ''">AND i.business_no like concat('%', #{businessNo}, '%')</if>
+            <if test="instanceStatus != null and instanceStatus != ''">AND i.instance_status = #{instanceStatus}</if>
+            <if test="filter != null and filter != ''">
+                AND (
+                    i.flow_code like concat('%', #{filter}, '%')
+                    OR i.flow_name like concat('%', #{filter}, '%')
+                    OR cast(i.form_type as char) like concat('%', #{filter}, '%')
+                    OR i.form_key like concat('%', #{filter}, '%')
+                    OR m.menu_name like concat('%', #{filter}, '%')
+                    OR i.business_id like concat('%', #{filter}, '%')
+                    OR i.business_no like concat('%', #{filter}, '%')
+                    OR i.current_node_name like concat('%', #{filter}, '%')
+                    OR i.current_assignee_name like concat('%', #{filter}, '%')
+                    OR i.instance_status like concat('%', #{filter}, '%')
+                )
+            </if>
+        </where>
+        order by i.instance_id desc
+    </select>
+
+    <select id="selectWorkflowInstanceById" parameterType="Long" resultMap="SysWorkflowInstanceResult">
+        <include refid="selectWorkflowInstanceVo"/>
+        where i.instance_id = #{instanceId}
+          and i.del_flag = '0'
+    </select>
+
+    <select id="selectWorkflowInstanceByBusiness" resultMap="SysWorkflowInstanceResult">
+        <include refid="selectWorkflowInstanceVo"/>
+        where i.form_key = #{formKey}
+          and i.business_id = #{businessId}
+          and i.del_flag = '0'
+        limit 1
+    </select>
+
+    <insert id="insertWorkflowInstance" parameterType="com.liangyu.system.domain.SysWorkflowInstance" useGeneratedKeys="true" keyProperty="instanceId">
+        insert into sys_workflow_instance(
+            config_id, flow_code, flow_name, form_type, form_key, version, business_id, business_no,
+            current_node_index, current_node_name, current_node_type, current_node_role,
+            current_assignee, current_assignee_name, current_action, instance_status,
+            config_snapshot, del_flag,
+            <if test="remark != null">remark,</if>
+            <if test="createBy != null and createBy != ''">create_by,</if>
+            create_time
+        ) values (
+            #{configId}, #{flowCode}, #{flowName}, #{formType}, #{formKey}, #{version}, #{businessId}, #{businessNo},
+            #{currentNodeIndex}, #{currentNodeName}, #{currentNodeType}, #{currentNodeRole},
+            #{currentAssignee}, #{currentAssigneeName}, #{currentAction}, #{instanceStatus},
+            #{configSnapshot}, #{delFlag},
+            <if test="remark != null">#{remark},</if>
+            <if test="createBy != null and createBy != ''">#{createBy},</if>
+            sysdate()
+        )
+    </insert>
+
+    <update id="updateWorkflowInstance" parameterType="com.liangyu.system.domain.SysWorkflowInstance">
+        update sys_workflow_instance
+        <set>
+            current_node_index = #{currentNodeIndex},
+            current_node_name = #{currentNodeName},
+            current_node_type = #{currentNodeType},
+            current_node_role = #{currentNodeRole},
+            current_assignee = #{currentAssignee},
+            current_assignee_name = #{currentAssigneeName},
+            current_action = #{currentAction},
+            instance_status = #{instanceStatus},
+            <if test="remark != null">remark = #{remark},</if>
+            <if test="updateBy != null and updateBy != ''">update_by = #{updateBy},</if>
+            update_time = sysdate()
+        </set>
+        where instance_id = #{instanceId}
+          and del_flag = '0'
+    </update>
+
+    <delete id="deleteWorkflowInstanceByIds" parameterType="Long">
+        update sys_workflow_instance set del_flag = '2' where instance_id in
+        <foreach collection="array" item="instanceId" open="(" separator="," close=")">
+            #{instanceId}
+        </foreach>
+    </delete>
+
+</mapper>

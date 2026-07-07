@@ -1,0 +1,175 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.liangyu.system.mapper.SysWorkflowConfigMapper">
+
+    <resultMap type="com.liangyu.system.domain.SysWorkflowConfig" id="SysWorkflowConfigResult">
+        <id     property="configId"          column="config_id"          />
+        <result property="flowCode"          column="flow_code"          />
+        <result property="flowName"          column="flow_name"          />
+        <result property="formType"          column="form_type"          />
+        <result property="formKey"           column="form_key"           />
+        <result property="formTypeName"      column="form_type_name"     />
+        <result property="version"           column="version"            />
+        <result property="flowMode"          column="flow_mode"          />
+        <result property="status"            column="status"             />
+        <result property="configJson"        column="config_json"        />
+        <result property="configFingerprint" column="config_fingerprint" />
+        <result property="delFlag"           column="del_flag"           />
+        <result property="createBy"          column="create_by"          />
+        <result property="createTime"        column="create_time"        />
+        <result property="updateBy"          column="update_by"          />
+        <result property="updateTime"        column="update_time"        />
+        <result property="remark"            column="remark"             />
+    </resultMap>
+
+    <sql id="selectWorkflowConfigVo">
+        select c.config_id, c.flow_code, c.flow_name, c.form_type,
+               c.form_key, m.menu_name as form_type_name,
+               c.version, c.flow_mode, c.status, c.config_json, c.config_fingerprint, c.del_flag,
+               c.create_by, c.create_time, c.update_by, c.update_time, c.remark
+        from sys_workflow_config c
+        left join sys_menu m on c.form_type = m.menu_id
+    </sql>
+
+    <select id="selectWorkflowConfigList" parameterType="com.liangyu.system.domain.SysWorkflowConfig" resultMap="SysWorkflowConfigResult">
+        <include refid="selectWorkflowConfigVo"/>
+        <where>
+            c.del_flag = '0'
+            <if test="flowCode != null and flowCode != ''">
+                AND c.flow_code like concat('%', #{flowCode}, '%')
+            </if>
+            <if test="flowName != null and flowName != ''">
+                AND c.flow_name like concat('%', #{flowName}, '%')
+            </if>
+            <if test="formType != null">
+                AND c.form_type = #{formType}
+            </if>
+            <if test="formKey != null and formKey != ''">
+                AND c.form_key = #{formKey}
+            </if>
+            <if test="version != null and version != ''">
+                AND c.version = #{version}
+            </if>
+            <if test="status != null and status != ''">
+                AND c.status = #{status}
+            </if>
+            <if test="filter != null and filter != ''">
+                AND (
+                    c.flow_code like concat('%', #{filter}, '%')
+                    OR c.flow_name like concat('%', #{filter}, '%')
+                    OR cast(c.form_type as char) like concat('%', #{filter}, '%')
+                    OR c.form_key like concat('%', #{filter}, '%')
+                    OR m.menu_name like concat('%', #{filter}, '%')
+                    OR c.version like concat('%', #{filter}, '%')
+                    OR c.flow_mode like concat('%', #{filter}, '%')
+                    OR c.status like concat('%', #{filter}, '%')
+                    OR case c.status when '0' then '启用' when '1' then '停用' else c.status end like concat('%', #{filter}, '%')
+                    OR c.remark like concat('%', #{filter}, '%')
+                    OR date_format(c.update_time,'%Y-%m-%d %H:%i:%s') like concat('%', #{filter}, '%')
+                    OR date_format(c.create_time,'%Y-%m-%d %H:%i:%s') like concat('%', #{filter}, '%')
+                )
+            </if>
+        </where>
+        order by c.config_id desc
+    </select>
+
+    <select id="selectWorkflowConfigById" parameterType="Long" resultMap="SysWorkflowConfigResult">
+        <include refid="selectWorkflowConfigVo"/>
+        where c.config_id = #{configId} and c.del_flag = '0'
+    </select>
+
+    <select id="selectWorkflowConfigByFlowCode" parameterType="String" resultMap="SysWorkflowConfigResult">
+        <include refid="selectWorkflowConfigVo"/>
+        where c.flow_code = #{flowCode}
+          and c.del_flag = '0'
+        limit 1
+    </select>
+
+    <select id="selectEnabledWorkflowConfigByFormType" resultMap="SysWorkflowConfigResult">
+        <include refid="selectWorkflowConfigVo"/>
+        where c.form_type = #{formType}
+          and c.status = '0'
+          and c.del_flag = '0'
+          <if test="excludeConfigId != null">
+              and c.config_id != #{excludeConfigId}
+          </if>
+        limit 1
+    </select>
+
+    <select id="selectEnabledWorkflowConfigByFormKey" resultMap="SysWorkflowConfigResult">
+        <include refid="selectWorkflowConfigVo"/>
+        where c.form_key = #{formKey}
+          and c.status = '0'
+          and c.del_flag = '0'
+          <if test="excludeConfigId != null">
+              and c.config_id != #{excludeConfigId}
+          </if>
+        limit 1
+    </select>
+
+    <insert id="insertWorkflowConfig" parameterType="com.liangyu.system.domain.SysWorkflowConfig" useGeneratedKeys="true" keyProperty="configId">
+        insert into sys_workflow_config(
+            flow_code, flow_name, form_type, form_key, version, flow_mode, status, config_json,
+            config_fingerprint, del_flag,
+            <if test="remark != null">remark,</if>
+            <if test="createBy != null and createBy != ''">create_by,</if>
+            create_time
+        ) values (
+            #{flowCode}, #{flowName}, #{formType}, #{formKey}, #{version}, #{flowMode}, #{status}, #{configJson},
+            #{configFingerprint}, #{delFlag},
+            <if test="remark != null">#{remark},</if>
+            <if test="createBy != null and createBy != ''">#{createBy},</if>
+            sysdate()
+        )
+    </insert>
+
+    <update id="updateWorkflowConfig" parameterType="com.liangyu.system.domain.SysWorkflowConfig">
+        update sys_workflow_config
+        <set>
+            flow_name = #{flowName},
+            form_type = #{formType},
+            form_key = #{formKey},
+            version = #{version},
+            flow_mode = #{flowMode},
+            status = #{status},
+            config_json = #{configJson},
+            <if test="remark != null">remark = #{remark},</if>
+            <if test="updateBy != null and updateBy != ''">update_by = #{updateBy},</if>
+            update_time = sysdate()
+        </set>
+        where config_id = #{configId}
+          and del_flag = '0'
+    </update>
+
+    <update id="updateWorkflowConfigStatus">
+        update sys_workflow_config
+        set status = #{status},
+            update_by = #{updateBy},
+            update_time = sysdate()
+        where config_id in
+        <foreach collection="configIds" item="configId" open="(" separator="," close=")">
+            #{configId}
+        </foreach>
+          and del_flag = '0'
+    </update>
+
+    <update id="updateWorkflowConfigPublishInfo" parameterType="com.liangyu.system.domain.SysWorkflowConfig">
+        update sys_workflow_config
+        set status = #{status},
+            config_fingerprint = #{configFingerprint},
+            update_by = #{updateBy},
+            update_time = sysdate()
+        where config_id = #{configId}
+          and del_flag = '0'
+    </update>
+
+    <delete id="deleteWorkflowConfigByIds" parameterType="Long">
+        update sys_workflow_config set del_flag = '2' where config_id in
+        <foreach collection="array" item="configId" open="(" separator="," close=")">
+            #{configId}
+        </foreach>
+    </delete>
+
+</mapper>

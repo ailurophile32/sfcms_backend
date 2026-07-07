@@ -106,6 +106,8 @@ sso:
   ticket-secret: sfjzcms20260702
   ticket-ttl-seconds: 60
   frontend-login-path: ${SSO_FRONTEND_LOGIN_PATH:http://localhost:8000/user/login}
+#  优先读取环境变量 SSO_FRONTEND_LOGIN_PATH
+#  如果没设置，就使用默认值 http://47.113.184.171:8002/user/login
 
 # MyBatis配置
 mybatis:
