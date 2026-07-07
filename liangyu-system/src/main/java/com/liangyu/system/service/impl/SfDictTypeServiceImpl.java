@@ -1,8 +1,11 @@
 package com.liangyu.system.service.impl;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -32,10 +35,7 @@ public class SfDictTypeServiceImpl implements ISfDictTypeService
     public List<SfDictType> selectDictTypeList(SfDictType dictType)
     {
         List<SfDictType> list = dictTypeMapper.selectDictTypeList(dictType);
-        for (SfDictType item : list)
-        {
-            fillRefs(item);
-        }
+        fillRefs(list);
         return list;
     }
 
@@ -153,6 +153,43 @@ public class SfDictTypeServiceImpl implements ISfDictTypeService
             return;
         }
         List<SfDictRef> refs = dictTypeMapper.selectRefsByDictId(dictType.getDictId());
+        applyRefs(dictType, refs);
+    }
+
+    private void fillRefs(List<SfDictType> dictTypes)
+    {
+        if (dictTypes == null || dictTypes.isEmpty())
+        {
+            return;
+        }
+        List<Long> dictIds = new ArrayList<>();
+        for (SfDictType dictType : dictTypes)
+        {
+            if (dictType != null && dictType.getDictId() != null)
+            {
+                dictIds.add(dictType.getDictId());
+            }
+        }
+        if (dictIds.isEmpty())
+        {
+            return;
+        }
+        Map<Long, List<SfDictRef>> refsByDictId = new HashMap<>();
+        for (SfDictRef ref : dictTypeMapper.selectRefsByDictIds(dictIds))
+        {
+            refsByDictId.computeIfAbsent(ref.getDictId(), key -> new ArrayList<>()).add(ref);
+        }
+        for (SfDictType dictType : dictTypes)
+        {
+            if (dictType != null)
+            {
+                applyRefs(dictType, refsByDictId.getOrDefault(dictType.getDictId(), Collections.emptyList()));
+            }
+        }
+    }
+
+    private void applyRefs(SfDictType dictType, List<SfDictRef> refs)
+    {
         dictType.setRefs(refs);
         if (StringUtils.isEmpty(dictType.getRefPages()) && refs != null && !refs.isEmpty())
         {

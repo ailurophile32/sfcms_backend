@@ -116,6 +116,17 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         order by r.ref_id asc
     </select>
 
+    <select id="selectRefsByDictIds" resultMap="SfDictRefResult">
+        select r.ref_id, r.dict_id, r.menu_id, m.menu_name, r.create_by
+        from sf_dict_ref r
+        left join sys_menu m on r.menu_id = m.menu_id
+        where r.dict_id in
+        <foreach collection="dictIds" item="dictId" open="(" separator="," close=")">
+            #{dictId}
+        </foreach>
+        order by r.dict_id asc, r.ref_id asc
+    </select>
+
     <select id="countRefConflict" parameterType="com.liangyu.system.domain.SfDictType" resultType="Integer">
         select count(1)
         from sf_dict_type t

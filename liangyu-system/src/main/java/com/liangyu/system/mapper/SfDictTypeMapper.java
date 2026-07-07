@@ -20,6 +20,8 @@ public interface SfDictTypeMapper
 
     List<SfDictRef> selectRefsByDictId(Long dictId);
 
+    List<SfDictRef> selectRefsByDictIds(@Param("dictIds") List<Long> dictIds);
+
     int countRefConflict(SfDictType dictType);
 
     int countInvalidMenuRefs(@Param("refs") List<SfDictRef> refs);
