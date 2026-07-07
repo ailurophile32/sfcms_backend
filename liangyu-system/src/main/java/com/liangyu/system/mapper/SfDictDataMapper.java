@@ -13,6 +13,8 @@ public interface SfDictDataMapper
 
     List<SfDictData> selectDictDataByType(@Param("menuId") Long menuId, @Param("dictType") String dictType);
 
+    List<SfDictData> selectEnabledDictDataByType(String dictType);
+
     SfDictData selectDictDataById(Long dictCode);
 
     int countDictDataByDictId(Long dictId);

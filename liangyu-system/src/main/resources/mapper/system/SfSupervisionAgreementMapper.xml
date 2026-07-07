@@ -1,0 +1,147 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.liangyu.system.mapper.SfSupervisionAgreementMapper">
+
+    <resultMap type="com.liangyu.system.domain.SfSupervisionAgreement" id="SfSupervisionAgreementResult">
+        <id     property="agreementId"            column="agreement_id"             />
+        <result property="factoryJobNoCapacity"   column="factory_job_no_capacity"  />
+        <result property="scheduleP1"             column="schedule_p1"              />
+        <result property="projectName"            column="project_name"             />
+        <result property="agreementStatus"        column="agreement_status"         />
+        <result property="supervisorParty"        column="supervisor_party"         />
+        <result property="supervisors"            column="supervisors"              />
+        <result property="decomposeStatus"        column="decompose_status"         />
+        <result property="ownerNames"             column="owner_names"              />
+        <result property="hasAbWitness"           column="has_ab_witness"           />
+        <result property="internalWitnessCount"   column="internal_witness_count"   />
+        <result property="supplierWitnessCount"   column="supplier_witness_count"   />
+        <result property="focusContent"           column="focus_content"            />
+        <result property="attachmentJson"         column="attachment_json"          />
+        <result property="sourceFileName"         column="source_file_name"         />
+        <result property="remindStatus"           column="remind_status"            />
+        <result property="createBy"               column="create_by"                />
+        <result property="createTime"             column="create_time"              />
+        <result property="updateBy"               column="update_by"                />
+        <result property="updateTime"             column="update_time"              />
+        <result property="remark"                 column="remark"                  />
+    </resultMap>
+
+    <sql id="selectSupervisionAgreementVo">
+        select agreement_id, factory_job_no_capacity, schedule_p1, project_name, agreement_status,
+               supervisor_party, supervisors, decompose_status, owner_names, has_ab_witness,
+               internal_witness_count, supplier_witness_count, focus_content, attachment_json,
+               source_file_name, remind_status, create_by, create_time, update_by, update_time, remark
+        from sf_supervision_agreement
+    </sql>
+
+    <select id="selectSupervisionAgreementList" parameterType="com.liangyu.system.domain.SfSupervisionAgreement" resultMap="SfSupervisionAgreementResult">
+        <include refid="selectSupervisionAgreementVo"/>
+        <where>
+            <if test="factoryJobNoCapacity != null and factoryJobNoCapacity != ''">
+                AND factory_job_no_capacity like concat('%', #{factoryJobNoCapacity}, '%')
+            </if>
+            <if test="projectName != null and projectName != ''">
+                AND project_name like concat('%', #{projectName}, '%')
+            </if>
+            <if test="agreementStatus != null and agreementStatus != ''">
+                AND agreement_status = #{agreementStatus}
+            </if>
+            <if test="supervisorParty != null and supervisorParty != ''">
+                AND supervisor_party = #{supervisorParty}
+            </if>
+            <if test="hasAbWitness != null and hasAbWitness != ''">
+                AND has_ab_witness = #{hasAbWitness}
+            </if>
+            <if test="ownerNames != null and ownerNames != ''">
+                AND owner_names like concat('%', #{ownerNames}, '%')
+            </if>
+            <if test="filter != null and filter != ''">
+                AND (
+                    factory_job_no_capacity like concat('%', #{filter}, '%')
+                    OR project_name like concat('%', #{filter}, '%')
+                    OR agreement_status like concat('%', #{filter}, '%')
+                    OR supervisor_party like concat('%', #{filter}, '%')
+                    OR supervisors like concat('%', #{filter}, '%')
+                    OR owner_names like concat('%', #{filter}, '%')
+                    OR focus_content like concat('%', #{filter}, '%')
+                    OR source_file_name like concat('%', #{filter}, '%')
+                )
+            </if>
+        </where>
+        order by update_time desc, create_time desc, agreement_id desc
+    </select>
+
+    <select id="selectSupervisionAgreementById" parameterType="Long" resultMap="SfSupervisionAgreementResult">
+        <include refid="selectSupervisionAgreementVo"/>
+        where agreement_id = #{agreementId}
+    </select>
+
+    <select id="selectSupervisionAgreementByFactoryJobNoCapacity" parameterType="String" resultMap="SfSupervisionAgreementResult">
+        <include refid="selectSupervisionAgreementVo"/>
+        where factory_job_no_capacity = #{factoryJobNoCapacity}
+        limit 1
+    </select>
+
+    <select id="selectSupervisionAgreementByFactoryJobNoCapacityList" resultMap="SfSupervisionAgreementResult">
+        <include refid="selectSupervisionAgreementVo"/>
+        where factory_job_no_capacity in
+        <foreach collection="list" item="factoryJobNoCapacity" open="(" separator="," close=")">
+            #{factoryJobNoCapacity}
+        </foreach>
+    </select>
+
+    <insert id="insertSupervisionAgreement" parameterType="com.liangyu.system.domain.SfSupervisionAgreement" useGeneratedKeys="true" keyProperty="agreementId">
+        insert into sf_supervision_agreement(
+            <if test="agreementId != null and agreementId != 0">agreement_id,</if>
+            factory_job_no_capacity, schedule_p1, project_name, agreement_status, supervisor_party,
+            supervisors, decompose_status, owner_names, has_ab_witness, internal_witness_count,
+            supplier_witness_count, focus_content, attachment_json, source_file_name, remind_status,
+            <if test="remark != null">remark,</if>
+            <if test="createBy != null and createBy != ''">create_by,</if>
+            create_time
+        ) values (
+            <if test="agreementId != null and agreementId != 0">#{agreementId},</if>
+            #{factoryJobNoCapacity}, #{scheduleP1}, #{projectName}, #{agreementStatus}, #{supervisorParty},
+            #{supervisors}, #{decomposeStatus}, #{ownerNames}, #{hasAbWitness}, #{internalWitnessCount},
+            #{supplierWitnessCount}, #{focusContent}, #{attachmentJson}, #{sourceFileName}, #{remindStatus},
+            <if test="remark != null">#{remark},</if>
+            <if test="createBy != null and createBy != ''">#{createBy},</if>
+            sysdate()
+        )
+    </insert>
+
+    <update id="updateSupervisionAgreement" parameterType="com.liangyu.system.domain.SfSupervisionAgreement">
+        update sf_supervision_agreement
+        <set>
+            factory_job_no_capacity = #{factoryJobNoCapacity},
+            schedule_p1 = #{scheduleP1},
+            project_name = #{projectName},
+            agreement_status = #{agreementStatus},
+            supervisor_party = #{supervisorParty},
+            supervisors = #{supervisors},
+            decompose_status = #{decomposeStatus},
+            owner_names = #{ownerNames},
+            has_ab_witness = #{hasAbWitness},
+            internal_witness_count = #{internalWitnessCount},
+            supplier_witness_count = #{supplierWitnessCount},
+            focus_content = #{focusContent},
+            attachment_json = #{attachmentJson},
+            source_file_name = #{sourceFileName},
+            remind_status = #{remindStatus},
+            <if test="remark != null">remark = #{remark},</if>
+            <if test="updateBy != null and updateBy != ''">update_by = #{updateBy},</if>
+            update_time = sysdate()
+        </set>
+        where agreement_id = #{agreementId}
+    </update>
+
+    <delete id="deleteSupervisionAgreementByIds" parameterType="Long">
+        delete from sf_supervision_agreement where agreement_id in
+        <foreach collection="array" item="agreementId" open="(" separator="," close=")">
+            #{agreementId}
+        </foreach>
+    </delete>
+
+</mapper>

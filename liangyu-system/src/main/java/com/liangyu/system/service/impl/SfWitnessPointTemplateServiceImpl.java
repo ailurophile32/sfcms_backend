@@ -9,8 +9,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.DateUtils;
+import com.liangyu.system.domain.SfDictData;
 import com.liangyu.system.domain.SfWitnessPointTemplate;
 import com.liangyu.system.mapper.SfWitnessPointTemplateMapper;
+import com.liangyu.system.service.ISfDictDataService;
 import com.liangyu.system.service.ISfWitnessPointTemplateService;
 
 /**
@@ -32,6 +34,9 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
 
     @Autowired
     private SfWitnessPointTemplateMapper templateMapper;
+
+    @Autowired
+    private ISfDictDataService dictDataService;
 
     /**
      * 查询见证点模板明细列表。
@@ -128,7 +133,14 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         {
             rowNumber++;
             normalize(template);
-            validateTemplate(template);
+            try
+            {
+                validateTemplate(template);
+            }
+            catch (ServiceException e)
+            {
+                throw new ServiceException("导入失败：第" + rowNumber + "行校验失败，" + e.getMessage());
+            }
             String matchKey = buildMatchKey(template);
             if (!importMatchKeys.add(matchKey))
             {
@@ -216,10 +228,60 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         {
             throw new ServiceException("是否核电只能为 Y 或 N");
         }
-        if (template.getMatchOffset() < MIN_MATCH_OFFSET || template.getMatchOffset() > MAX_MATCH_OFFSET)
+        if (template.getMatchOffset() == null)
         {
-            throw new ServiceException("匹配修正天数须为 -30 到 30 的整数");
+            throw new ServiceException("匹配修正天数不能为空");
         }
+
+        // 校验 见证点 (witness_point) 字典项有效性 (menuId = 2001)
+        String inputWitness = template.getWitnessPoint().trim();
+        List<SfDictData> witnessPoints = dictDataService.selectDictDataByType(2001L, "witness_point");
+        SfDictData matchedWitness = null;
+        if (witnessPoints != null)
+        {
+            for (SfDictData dict : witnessPoints)
+            {
+                if (inputWitness.equalsIgnoreCase(dict.getDictValue()) || inputWitness.equals(dict.getDictLabel()))
+                {
+                    matchedWitness = dict;
+                    break;
+                }
+            }
+        }
+        if (matchedWitness == null)
+        {
+            throw new ServiceException("见证点[" + inputWitness + "]在数据字典中不存在，请去数据字典进行维护");
+        }
+        if ("1".equals(matchedWitness.getStatus()))
+        {
+            throw new ServiceException("见证点[" + inputWitness + "]在数据字典中已被停用，请去数据字典进行维护");
+        }
+        template.setWitnessPoint(matchedWitness.getDictValue());
+
+        // 校验 作业计划工序 (plan_process) 字典项有效性 (menuId = 2001)
+        String inputProcess = template.getPlanProcess().trim();
+        List<SfDictData> planProcesses = dictDataService.selectDictDataByType(2001L, "plan_process");
+        SfDictData matchedProcess = null;
+        if (planProcesses != null)
+        {
+            for (SfDictData dict : planProcesses)
+            {
+                if (inputProcess.equalsIgnoreCase(dict.getDictValue()) || inputProcess.equals(dict.getDictLabel()))
+                {
+                    matchedProcess = dict;
+                    break;
+                }
+            }
+        }
+        if (matchedProcess == null)
+        {
+            throw new ServiceException("作业计划工序[" + inputProcess + "]在数据字典中不存在，请去数据字典进行维护");
+        }
+        if ("1".equals(matchedProcess.getStatus()))
+        {
+            throw new ServiceException("作业计划工序[" + inputProcess + "]在数据字典中已被停用，请去数据字典进行维护");
+        }
+        template.setPlanProcess(matchedProcess.getDictValue());
     }
 
     /**

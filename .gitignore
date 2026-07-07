@@ -46,6 +46,8 @@ nbdist/
 !*/build/*.html
 !*/build/*.xml
 
+application.localdev.yml
+application-localdev.yml
 ######################################################################
 # AI / Agent Tools
 

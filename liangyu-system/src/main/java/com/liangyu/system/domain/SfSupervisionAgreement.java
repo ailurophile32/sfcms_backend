@@ -1,0 +1,102 @@
+package com.liangyu.system.domain;
+
+import java.util.Date;
+import com.liangyu.common.annotation.Excel;
+import com.liangyu.common.annotation.Excel.ColumnType;
+import com.liangyu.common.annotation.Excel.Type;
+import com.liangyu.common.core.domain.BaseEntity;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+import lombok.Data;
+
+/**
+ * 监造协议台账对象 sf_supervision_agreement。
+ *
+ * 功能职责：承载厂内工号、项目、协议签订、监理方、见证点数量和附件来源等台账字段。
+ * 输入：页面表单、列表筛选条件和 Excel 导入行数据。
+ * 输出：台账列表、详情、导出 Excel 行数据和后续业务风险识别依据。
+ * 约束：厂内工号及容量是当前台账和导入覆盖的唯一识别口径。
+ *
+ * @author codex
+ */
+@Data
+public class SfSupervisionAgreement extends BaseEntity
+{
+    private static final long serialVersionUID = 1L;
+
+    /** 监造协议台账ID */
+    @Excel(name = "台账ID", cellType = ColumnType.NUMERIC, type = Type.EXPORT)
+    private Long agreementId;
+
+    /** 厂内工号及容量 */
+    @Excel(name = "厂内工号及容量")
+    @NotBlank(message = "厂内工号及容量不能为空")
+    @Size(max = 100, message = "厂内工号及容量长度不能超过100个字符")
+    private String factoryJobNoCapacity;
+
+    /** 排产情况（P1） */
+    @Excel(name = "排产情况（P1）", dateFormat = "yyyy-MM-dd")
+    private Date scheduleP1;
+
+    /** 项目名称 */
+    @Excel(name = "项目名称")
+    @NotBlank(message = "项目名称不能为空")
+    @Size(max = 200, message = "项目名称长度不能超过200个字符")
+    private String projectName;
+
+    /** 监造协议/ITP/MQCP签订情况 */
+    @Excel(name = "监造协议/ITP/MQCP签订情况")
+    @Size(max = 100, message = "签订情况长度不能超过100个字符")
+    private String agreementStatus;
+
+    /** 监理方 */
+    @Excel(name = "监理方")
+    @Size(max = 100, message = "监理方长度不能超过100个字符")
+    private String supervisorParty;
+
+    /** 监理 */
+    @Excel(name = "监理")
+    @Size(max = 500, message = "监理长度不能超过500个字符")
+    private String supervisors;
+
+    /** 见证计划分解情况 */
+    @Excel(name = "见证计划分解情况", readConverterExp = "0=未分解,1=部分分解,2=已分解")
+    private String decomposeStatus;
+
+    /** 负责人 */
+    @Excel(name = "负责人")
+    @Size(max = 500, message = "负责人长度不能超过500个字符")
+    private String ownerNames;
+
+    /** 是否含A、B类见证点 */
+    @Excel(name = "含A、B类见证点", readConverterExp = "Y=是,N=否")
+    private String hasAbWitness;
+
+    /** 厂内见证点数（不含R点） */
+    @Excel(name = "厂内见证点数（不含R点）", cellType = ColumnType.NUMERIC)
+    private Integer internalWitnessCount;
+
+    /** 供方见证点数 */
+    @Excel(name = "供方见证点数", cellType = ColumnType.NUMERIC)
+    private Integer supplierWitnessCount;
+
+    /** 需重点关注内容 */
+    @Excel(name = "需重点关注内容")
+    @Size(max = 1000, message = "需重点关注内容长度不能超过1000个字符")
+    private String focusContent;
+
+    /** 协议附件或来源文件元数据JSON */
+    private String attachmentJson;
+
+    /** 来源文件名称 */
+    @Excel(name = "来源文件名称")
+    @Size(max = 255, message = "来源文件名称长度不能超过255个字符")
+    private String sourceFileName;
+
+    /** 提醒状态：0未提醒 1已提醒 2已处理 */
+    @Excel(name = "提醒状态", readConverterExp = "0=未提醒,1=已提醒,2=已处理")
+    private String remindStatus;
+
+    /** 列表通用搜索 */
+    private String filter;
+}

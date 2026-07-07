@@ -63,6 +63,17 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         order by d.dict_sort asc, d.dict_code asc
     </select>
 
+    <select id="selectEnabledDictDataByType" parameterType="String" resultMap="SfDictDataResult">
+        select d.dict_code, d.dict_id, d.dict_sort, d.dict_label, d.dict_value, d.css_class, d.list_class,
+               d.is_default, d.status, d.create_by, d.create_time, d.update_by, d.update_time, d.remark
+        from sf_dict_data d
+        inner join sf_dict_type t on d.dict_id = t.dict_id
+        where t.dict_type = #{dictType}
+          and t.status = '0'
+          and d.status = '0'
+        order by d.dict_sort asc, d.dict_code asc
+    </select>
+
     <select id="selectDictDataById" parameterType="Long" resultMap="SfDictDataResult">
         <include refid="selectDictDataVo"/>
         where dict_code = #{dictCode}
@@ -88,7 +99,11 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             ))
             or (t.dict_type = 'work_area' and exists (
                 select 1 from sf_witness_point_template w
-                where w.work_area = d.dict_value
+                where w.work_area = d.dict_value or w.work_area = d.dict_label
+            ))
+            or (t.dict_type = 'work_area' and exists (
+                select 1 from sf_component_plan_detail c
+                where c.work_area = d.dict_value or c.work_area = d.dict_label
             ))
             or (t.dict_type = 'witness_point' and exists (
                 select 1 from sf_witness_point_template w
@@ -97,6 +112,18 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             or (t.dict_type = 'plan_process' and exists (
                 select 1 from sf_witness_point_template w
                 where w.plan_process = d.dict_value
+            ))
+            or (t.dict_type = 'agreement_status' and exists (
+                select 1 from sf_supervision_agreement a
+                where a.agreement_status = d.dict_value
+            ))
+            or (t.dict_type = 'supervisor_party' and exists (
+                select 1 from sf_supervision_agreement a
+                where a.supervisor_party = d.dict_value
+            ))
+            or (t.dict_type = 'sf_decompose_status' and exists (
+                select 1 from sf_supervision_agreement a
+                where a.decompose_status = d.dict_value
             ))
           )
     </select>

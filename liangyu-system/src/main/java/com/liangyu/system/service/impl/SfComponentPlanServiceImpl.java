@@ -1,0 +1,585 @@
+package com.liangyu.system.service.impl;
+
+import java.io.InputStream;
+import java.time.YearMonth;
+import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.DataFormatter;
+import org.apache.poi.ss.usermodel.DateUtil;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.usermodel.Workbook;
+import org.apache.poi.ss.usermodel.WorkbookFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
+import com.liangyu.common.exception.ServiceException;
+import com.liangyu.common.utils.DateUtils;
+import com.liangyu.system.domain.SfComponentPlan;
+import com.liangyu.system.domain.SfComponentPlanDetail;
+import com.liangyu.system.domain.SfDictData;
+import com.liangyu.system.mapper.SfComponentPlanMapper;
+import com.liangyu.system.service.ISfComponentPlanService;
+import com.liangyu.system.service.ISfDictDataService;
+
+/**
+ * 部套件计划 Service 实现。
+ *
+ * 功能职责：实现部套件月计划查询、备注维护、明细维护、Excel 导入和统计同步。
+ * 输入：页面表单、查询条件、Excel 文件和当前操作人。
+ * 输出：计划台账、工序明细、导入反馈或数据库影响行数。
+ * 约束：所有明细变更必须在同一事务内刷新月计划统计，工区必须来自业务字典。
+ *
+ * @author codex
+ */
+@Service
+public class SfComponentPlanServiceImpl implements ISfComponentPlanService
+{
+    private static final String SHEET_NAME = "部套件计划";
+
+    private static final String WORK_AREA_DICT = "work_area";
+
+    private static final int MAX_ERROR_ROWS = 50;
+
+    @Autowired
+    private SfComponentPlanMapper componentPlanMapper;
+
+    @Autowired
+    private ISfDictDataService dictDataService;
+
+    @Override
+    public List<SfComponentPlan> selectComponentPlanList(SfComponentPlan plan)
+    {
+        return componentPlanMapper.selectComponentPlanList(plan);
+    }
+
+    @Override
+    public SfComponentPlan selectComponentPlanById(Long planId)
+    {
+        return componentPlanMapper.selectComponentPlanById(planId);
+    }
+
+    @Override
+    public int updateComponentPlan(SfComponentPlan plan)
+    {
+        if (plan == null || plan.getPlanId() == null)
+        {
+            throw new ServiceException("计划ID不能为空");
+        }
+        SfComponentPlan oldPlan = componentPlanMapper.selectComponentPlanById(plan.getPlanId());
+        if (oldPlan == null)
+        {
+            throw new ServiceException("部套件计划不存在");
+        }
+        SfComponentPlan updatePlan = new SfComponentPlan();
+        updatePlan.setPlanId(plan.getPlanId());
+        updatePlan.setRemark(plan.getRemark());
+        updatePlan.setUpdateBy(plan.getUpdateBy());
+        return componentPlanMapper.updateComponentPlan(updatePlan);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public int deleteComponentPlanByIds(Long[] planIds, String operName)
+    {
+        if (planIds == null || planIds.length == 0)
+        {
+            throw new ServiceException("请选择要删除的部套件计划");
+        }
+        for (Long planId : planIds)
+        {
+            assertPlanNotReferenced(planId);
+        }
+        componentPlanMapper.deleteComponentPlanDetailByPlanIds(planIds);
+        return componentPlanMapper.deleteComponentPlanByIds(planIds);
+    }
+
+    @Override
+    public List<SfComponentPlanDetail> selectComponentPlanDetailList(SfComponentPlanDetail detail)
+    {
+        return componentPlanMapper.selectComponentPlanDetailList(detail);
+    }
+
+    @Override
+    public SfComponentPlanDetail selectComponentPlanDetailById(Long detailId)
+    {
+        return componentPlanMapper.selectComponentPlanDetailById(detailId);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public int updateComponentPlanDetail(SfComponentPlanDetail detail, String operName)
+    {
+        if (detail == null || detail.getDetailId() == null)
+        {
+            throw new ServiceException("明细ID不能为空");
+        }
+        SfComponentPlanDetail oldDetail = componentPlanMapper.selectComponentPlanDetailById(detail.getDetailId());
+        if (oldDetail == null)
+        {
+            throw new ServiceException("部套件计划明细不存在");
+        }
+        assertDetailNotReferenced(detail.getDetailId());
+        detail.setPlanId(oldDetail.getPlanId());
+        detail.setWorkArea(matchWorkArea(detail.getWorkArea(), loadWorkAreaDicts()));
+        normalizeDetail(detail);
+        validateDetail(detail);
+        if (!checkDetailUnique(detail))
+        {
+            throw new ServiceException("保存失败：工号、名称、工序和工区已存在");
+        }
+        detail.setUpdateBy(operName);
+        int rows = componentPlanMapper.updateComponentPlanDetail(detail);
+        componentPlanMapper.refreshComponentPlanStats(oldDetail.getPlanId(), operName);
+        return rows;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public int deleteComponentPlanDetailByIds(Long[] detailIds, String operName)
+    {
+        if (detailIds == null || detailIds.length == 0)
+        {
+            throw new ServiceException("请选择要删除的部套件计划明细");
+        }
+        Set<Long> planIds = new LinkedHashSet<>();
+        for (Long detailId : detailIds)
+        {
+            SfComponentPlanDetail detail = componentPlanMapper.selectComponentPlanDetailById(detailId);
+            if (detail != null)
+            {
+                assertDetailNotReferenced(detailId);
+                planIds.add(detail.getPlanId());
+            }
+        }
+        int rows = componentPlanMapper.deleteComponentPlanDetailByIds(detailIds);
+        for (Long planId : planIds)
+        {
+            componentPlanMapper.refreshComponentPlanStats(planId, operName);
+        }
+        return rows;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> importComponentPlan(MultipartFile file, String planMonth, boolean replace, String operName)
+    {
+        String normalizedMonth = normalizePlanMonth(planMonth);
+        ImportParseResult parseResult = parseImportFile(file, loadWorkAreaDicts());
+        Map<String, Object> result = new HashMap<>();
+        result.put("total", parseResult.totalRows);
+        result.put("errors", parseResult.errors);
+        if (parseResult.validRows.isEmpty())
+        {
+            result.put("success", 0);
+            result.put("skipped", parseResult.skippedRows);
+            return result;
+        }
+
+        SfComponentPlan plan = ensurePlan(normalizedMonth, file.getOriginalFilename(), operName);
+        if (replace)
+        {
+            assertPlanNotReferenced(plan.getPlanId());
+            componentPlanMapper.deleteComponentPlanDetailByPlanId(plan.getPlanId());
+        }
+
+        List<SfComponentPlanDetail> insertRows = new ArrayList<>();
+        for (SfComponentPlanDetail detail : parseResult.validRows)
+        {
+            detail.setPlanId(plan.getPlanId());
+            if (!replace && componentPlanMapper.selectComponentPlanDetailByUniqueKey(detail) != null)
+            {
+                parseResult.skippedRows++;
+                addError(parseResult.errors, -1, "工号[" + detail.getJobNo() + "]、名称[" + detail.getComponentName()
+                    + "]、工序[" + detail.getProcessName() + "]、工区[" + detail.getWorkArea() + "]已存在");
+                continue;
+            }
+            detail.setCreateBy(operName);
+            insertRows.add(detail);
+        }
+
+        if (insertRows.isEmpty())
+        {
+            result.put("success", 0);
+            result.put("skipped", parseResult.skippedRows);
+            return result;
+        }
+        for (SfComponentPlanDetail detail : insertRows)
+        {
+            componentPlanMapper.insertComponentPlanDetail(detail);
+        }
+        refreshPlanAfterImport(plan, file.getOriginalFilename(), operName);
+        result.put("success", insertRows.size());
+        result.put("skipped", parseResult.skippedRows);
+        return result;
+    }
+
+    private SfComponentPlan ensurePlan(String planMonth, String fileName, String operName)
+    {
+        SfComponentPlan plan = componentPlanMapper.selectComponentPlanByMonth(planMonth);
+        if (plan != null)
+        {
+            return plan;
+        }
+        SfComponentPlan newPlan = new SfComponentPlan();
+        newPlan.setPlanMonth(planMonth);
+        newPlan.setSourceFileName(fileName);
+        newPlan.setCreateBy(operName);
+        newPlan.setDetailCount(0);
+        newPlan.setJobNoCount(0);
+        componentPlanMapper.insertComponentPlan(newPlan);
+        return newPlan;
+    }
+
+    private void refreshPlanAfterImport(SfComponentPlan plan, String fileName, String operName)
+    {
+        SfComponentPlan updatePlan = new SfComponentPlan();
+        updatePlan.setPlanId(plan.getPlanId());
+        updatePlan.setSourceFileName(fileName);
+        updatePlan.setRemark(plan.getRemark());
+        updatePlan.setUpdateBy(operName);
+        componentPlanMapper.updateComponentPlan(updatePlan);
+        componentPlanMapper.refreshComponentPlanStats(plan.getPlanId(), operName);
+    }
+
+    private ImportParseResult parseImportFile(MultipartFile file, List<SfDictData> workAreas)
+    {
+        validateImportFile(file);
+        ImportParseResult result = new ImportParseResult();
+        try (InputStream inputStream = file.getInputStream(); Workbook workbook = WorkbookFactory.create(inputStream))
+        {
+            Sheet sheet = workbook.getSheet(SHEET_NAME);
+            if (sheet == null)
+            {
+                throw new ServiceException("导入失败：缺少“部套件计划”工作表，请更换正确模板文件");
+            }
+            Map<String, Integer> header = findHeader(sheet);
+            if (header.isEmpty())
+            {
+                throw new ServiceException("导入失败：表头需包含工号、名称、工序、开工日期、完工日期、工区");
+            }
+            Set<String> importKeys = new HashSet<>();
+            int startRow = header.get("_row") + 1;
+            for (int i = startRow; i <= sheet.getLastRowNum(); i++)
+            {
+                Row row = sheet.getRow(i);
+                if (row == null || isBusinessRowBlank(row, header))
+                {
+                    continue;
+                }
+                result.totalRows++;
+                try
+                {
+                    SfComponentPlanDetail detail = readDetail(row, header, workAreas);
+                    normalizeDetail(detail);
+                    validateDetail(detail);
+                    String key = buildDetailKey(detail);
+                    if (!importKeys.add(key))
+                    {
+                        throw new ServiceException("文件内存在重复明细");
+                    }
+                    result.validRows.add(detail);
+                }
+                catch (ServiceException e)
+                {
+                    result.skippedRows++;
+                    addError(result.errors, i + 1, e.getMessage());
+                }
+            }
+        }
+        catch (ServiceException e)
+        {
+            throw e;
+        }
+        catch (Exception e)
+        {
+            throw new ServiceException("导入失败：文件格式不支持或内容无法解析，请更换正确模板文件");
+        }
+        return result;
+    }
+
+    private void validateImportFile(MultipartFile file)
+    {
+        if (file == null || file.isEmpty())
+        {
+            throw new ServiceException("导入失败：请选择部套件计划 Excel 文件");
+        }
+        String fileName = StringUtils.defaultString(file.getOriginalFilename()).toLowerCase();
+        if (!fileName.endsWith(".xlsx") && !fileName.endsWith(".xls"))
+        {
+            throw new ServiceException("导入失败：仅支持 .xlsx 或 .xls 文件");
+        }
+    }
+
+    private Map<String, Integer> findHeader(Sheet sheet)
+    {
+        DataFormatter formatter = new DataFormatter();
+        for (int i = 0; i <= Math.min(sheet.getLastRowNum(), 9); i++)
+        {
+            Row row = sheet.getRow(i);
+            if (row == null)
+            {
+                continue;
+            }
+            Map<String, Integer> header = new HashMap<>();
+            for (int j = 0; j < row.getLastCellNum(); j++)
+            {
+                String text = normalizeHeader(formatter.formatCellValue(row.getCell(j)));
+                if ("工号".equals(text))
+                {
+                    header.put("jobNo", j);
+                }
+                else if ("名称".equals(text))
+                {
+                    header.put("componentName", j);
+                }
+                else if ("工序".equals(text) || "工序简述".equals(text))
+                {
+                    header.put("processName", j);
+                }
+                else if ("开工日期".equals(text))
+                {
+                    header.put("startDate", j);
+                }
+                else if ("完工日期".equals(text))
+                {
+                    header.put("finishDate", j);
+                }
+                else if ("工区".equals(text))
+                {
+                    header.put("workArea", j);
+                }
+            }
+            if (header.keySet().containsAll(List.of("jobNo", "componentName", "processName", "startDate", "finishDate", "workArea")))
+            {
+                header.put("_row", i);
+                return header;
+            }
+        }
+        return new HashMap<>();
+    }
+
+    private SfComponentPlanDetail readDetail(Row row, Map<String, Integer> header, List<SfDictData> workAreas)
+    {
+        SfComponentPlanDetail detail = new SfComponentPlanDetail();
+        detail.setJobNo(readText(row, header.get("jobNo")));
+        detail.setComponentName(readText(row, header.get("componentName")));
+        detail.setProcessName(readText(row, header.get("processName")));
+        detail.setStartDate(readDate(row, header.get("startDate"), "开工日期"));
+        detail.setFinishDate(readDate(row, header.get("finishDate"), "完工日期"));
+        detail.setWorkArea(matchWorkArea(readText(row, header.get("workArea")), workAreas));
+        return detail;
+    }
+
+    private boolean isBusinessRowBlank(Row row, Map<String, Integer> header)
+    {
+        return StringUtils.isAllBlank(
+            readText(row, header.get("jobNo")),
+            readText(row, header.get("componentName")),
+            readText(row, header.get("processName")),
+            readText(row, header.get("startDate")),
+            readText(row, header.get("finishDate")),
+            readText(row, header.get("workArea")));
+    }
+
+    private String readText(Row row, Integer columnIndex)
+    {
+        if (columnIndex == null)
+        {
+            return "";
+        }
+        Cell cell = row.getCell(columnIndex);
+        if (cell == null)
+        {
+            return "";
+        }
+        return StringUtils.trimToEmpty(new DataFormatter().formatCellValue(cell));
+    }
+
+    private Date readDate(Row row, Integer columnIndex, String columnName)
+    {
+        if (columnIndex == null)
+        {
+            return null;
+        }
+        Cell cell = row.getCell(columnIndex);
+        if (cell == null)
+        {
+            return null;
+        }
+        if (DateUtil.isCellDateFormatted(cell))
+        {
+            return cell.getDateCellValue();
+        }
+        String text = readText(row, columnIndex);
+        if (StringUtils.isBlank(text))
+        {
+            return null;
+        }
+        Date date = DateUtils.parseDate(text);
+        if (date == null)
+        {
+            throw new ServiceException(columnName + "格式不正确");
+        }
+        return date;
+    }
+
+    private void normalizeDetail(SfComponentPlanDetail detail)
+    {
+        detail.setJobNo(StringUtils.trimToEmpty(detail.getJobNo()));
+        detail.setComponentName(StringUtils.trimToEmpty(detail.getComponentName()));
+        detail.setProcessName(StringUtils.trimToEmpty(detail.getProcessName()));
+        detail.setWorkArea(StringUtils.trimToEmpty(detail.getWorkArea()));
+    }
+
+    private void validateDetail(SfComponentPlanDetail detail)
+    {
+        if (StringUtils.isBlank(detail.getJobNo()))
+        {
+            throw new ServiceException("工号不能为空");
+        }
+        if (StringUtils.isBlank(detail.getComponentName()))
+        {
+            throw new ServiceException("名称不能为空");
+        }
+        if (StringUtils.isBlank(detail.getProcessName()))
+        {
+            throw new ServiceException("工序不能为空");
+        }
+        if (detail.getStartDate() == null)
+        {
+            throw new ServiceException("开工日期不能为空");
+        }
+        if (detail.getFinishDate() == null)
+        {
+            throw new ServiceException("完工日期不能为空");
+        }
+        if (StringUtils.isBlank(detail.getWorkArea()))
+        {
+            throw new ServiceException("工区不能为空");
+        }
+        if (detail.getFinishDate().before(detail.getStartDate()))
+        {
+            throw new ServiceException("完工日期不能早于开工日期");
+        }
+    }
+
+    private boolean checkDetailUnique(SfComponentPlanDetail detail)
+    {
+        SfComponentPlanDetail existed = componentPlanMapper.selectComponentPlanDetailByUniqueKey(detail);
+        if (existed == null)
+        {
+            return true;
+        }
+        return detail.getDetailId() != null && detail.getDetailId().equals(existed.getDetailId());
+    }
+
+    private List<SfDictData> loadWorkAreaDicts()
+    {
+        List<SfDictData> workAreas = dictDataService.selectEnabledDictDataByType(WORK_AREA_DICT);
+        if (workAreas == null || workAreas.isEmpty())
+        {
+            throw new ServiceException("工区字典未维护，请先在业务数据字典维护 work_area");
+        }
+        return workAreas;
+    }
+
+    private String matchWorkArea(String input, List<SfDictData> workAreas)
+    {
+        String value = StringUtils.trimToEmpty(input);
+        if (StringUtils.isBlank(value))
+        {
+            return "";
+        }
+        for (SfDictData dict : workAreas)
+        {
+            if (value.equalsIgnoreCase(StringUtils.defaultString(dict.getDictValue()))
+                || value.equals(StringUtils.defaultString(dict.getDictLabel())))
+            {
+                return StringUtils.defaultIfBlank(dict.getDictLabel(), dict.getDictValue());
+            }
+        }
+        throw new ServiceException("工区[" + value + "]在数据字典中不存在或已停用，请先维护工区字典");
+    }
+
+    private String normalizePlanMonth(String planMonth)
+    {
+        String value = StringUtils.trimToEmpty(planMonth);
+        try
+        {
+            return YearMonth.parse(value).toString();
+        }
+        catch (DateTimeParseException e)
+        {
+            throw new ServiceException("计划年月格式不正确，请使用 yyyy-MM");
+        }
+    }
+
+    private String normalizeHeader(String text)
+    {
+        return StringUtils.defaultString(text).replaceAll("\\s+", "");
+    }
+
+    private String buildDetailKey(SfComponentPlanDetail detail)
+    {
+        return detail.getJobNo() + "|" + detail.getComponentName() + "|" + detail.getProcessName() + "|" + detail.getWorkArea();
+    }
+
+    private void addError(List<Map<String, Object>> errors, int rowNumber, String reason)
+    {
+        if (errors.size() >= MAX_ERROR_ROWS)
+        {
+            return;
+        }
+        Map<String, Object> error = new HashMap<>();
+        if (rowNumber > 0)
+        {
+            error.put("rowNumber", rowNumber);
+        }
+        error.put("reason", reason);
+        errors.add(error);
+    }
+
+    /**
+     * 检查月计划是否已被下游业务引用。
+     *
+     * 输入：部套件计划ID。
+     * 输出：无返回；被引用时抛出业务异常。
+     * 约束：ponytail: 当前厂内见证计划引用表尚未落地，后续接入时在此补充真实查询。
+     */
+    private void assertPlanNotReferenced(Long planId)
+    {
+    }
+
+    /**
+     * 检查工序明细是否已被下游业务引用。
+     *
+     * 输入：部套件计划明细ID。
+     * 输出：无返回；被引用时抛出业务异常。
+     * 约束：ponytail: 当前厂内见证计划引用表尚未落地，后续接入时在此补充真实查询。
+     */
+    private void assertDetailNotReferenced(Long detailId)
+    {
+    }
+
+    private static class ImportParseResult
+    {
+        private int totalRows;
+
+        private int skippedRows;
+
+        private final List<SfComponentPlanDetail> validRows = new ArrayList<>();
+
+        private final List<Map<String, Object>> errors = new ArrayList<>();
+    }
+}

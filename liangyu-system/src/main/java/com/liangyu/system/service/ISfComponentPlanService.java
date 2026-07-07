@@ -1,0 +1,38 @@
+package com.liangyu.system.service;
+
+import java.util.List;
+import java.util.Map;
+import org.springframework.web.multipart.MultipartFile;
+import com.liangyu.system.domain.SfComponentPlan;
+import com.liangyu.system.domain.SfComponentPlanDetail;
+
+/**
+ * 部套件计划 Service。
+ *
+ * 功能职责：封装月计划台账、工序明细、Excel 导入导出数据和字典校验业务。
+ * 输入：页面查询条件、计划备注、明细表单、Excel 文件和当前操作人。
+ * 输出：月计划、明细、导入结果或数据库影响行数。
+ * 约束：计划年月每月唯一，明细唯一口径和工区字典校验在本层统一执行。
+ *
+ * @author codex
+ */
+public interface ISfComponentPlanService
+{
+    List<SfComponentPlan> selectComponentPlanList(SfComponentPlan plan);
+
+    SfComponentPlan selectComponentPlanById(Long planId);
+
+    int updateComponentPlan(SfComponentPlan plan);
+
+    int deleteComponentPlanByIds(Long[] planIds, String operName);
+
+    List<SfComponentPlanDetail> selectComponentPlanDetailList(SfComponentPlanDetail detail);
+
+    SfComponentPlanDetail selectComponentPlanDetailById(Long detailId);
+
+    int updateComponentPlanDetail(SfComponentPlanDetail detail, String operName);
+
+    int deleteComponentPlanDetailByIds(Long[] detailIds, String operName);
+
+    Map<String, Object> importComponentPlan(MultipartFile file, String planMonth, boolean replace, String operName);
+}

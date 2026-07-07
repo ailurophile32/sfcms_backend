@@ -227,5 +227,11 @@
                 <spring.profiles.active>release</spring.profiles.active>
             </properties>
         </profile>
+        <profile>
+            <id>localdev</id>
+            <properties>
+                <spring.profiles.active>localdev</spring.profiles.active>
+            </properties>
+        </profile>
     </profiles>
 </project>

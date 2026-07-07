@@ -169,7 +169,11 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             ))
             or (t.dict_type = 'work_area' and exists (
                 select 1 from sf_witness_point_template w
-                where w.work_area = d.dict_value
+                where w.work_area = d.dict_value or w.work_area = d.dict_label
+            ))
+            or (t.dict_type = 'work_area' and exists (
+                select 1 from sf_component_plan_detail c
+                where c.work_area = d.dict_value or c.work_area = d.dict_label
             ))
             or (t.dict_type = 'witness_point' and exists (
                 select 1 from sf_witness_point_template w

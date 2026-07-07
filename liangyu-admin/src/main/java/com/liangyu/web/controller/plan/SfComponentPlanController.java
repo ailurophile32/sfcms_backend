@@ -1,0 +1,146 @@
+package com.liangyu.web.controller.plan;
+
+import java.util.List;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+import com.liangyu.common.annotation.Log;
+import com.liangyu.common.core.controller.BaseController;
+import com.liangyu.common.core.domain.AjaxResult;
+import com.liangyu.common.core.page.TableDataInfo;
+import com.liangyu.common.enums.BusinessType;
+import com.liangyu.common.exception.ServiceException;
+import com.liangyu.common.utils.SecurityUtils;
+import com.liangyu.common.utils.poi.ExcelUtil;
+import com.liangyu.system.domain.SfComponentPlan;
+import com.liangyu.system.domain.SfComponentPlanDetail;
+import com.liangyu.system.service.ISfComponentPlanService;
+import com.liangyu.system.service.ISfDictDataService;
+
+/**
+ * 部套件计划控制器。
+ *
+ * 功能职责：提供计划管理下部套件月计划和工序明细的查询、编辑、删除、导入和导出接口。
+ * 输入：页面筛选条件、计划备注、明细表单、Excel 文件、计划ID和明细ID。
+ * 输出：分页表格数据、操作结果、导入反馈、工区字典选项或 Excel 文件。
+ * 约束：接口权限点必须与菜单 SQL 中 planManagement:componentPlan:* 保持一致。
+ *
+ * @author codex
+ */
+@RestController
+@RequestMapping("/planManagement/componentPlan")
+public class SfComponentPlanController extends BaseController
+{
+    @Autowired
+    private ISfComponentPlanService componentPlanService;
+
+    @Autowired
+    private ISfDictDataService dictDataService;
+
+    @PreAuthorize("@ss.hasPermi('planManagement:componentPlan:list')")
+    @GetMapping("/list")
+    public TableDataInfo list(SfComponentPlan plan)
+    {
+        startPage();
+        List<SfComponentPlan> list = componentPlanService.selectComponentPlanList(plan);
+        return getDataTable(list);
+    }
+
+    @PreAuthorize("@ss.hasPermi('planManagement:componentPlan:query')")
+    @GetMapping("/{planId}")
+    public AjaxResult getInfo(@PathVariable Long planId)
+    {
+        return success(componentPlanService.selectComponentPlanById(planId));
+    }
+
+    @Log(title = "部套件计划", businessType = BusinessType.UPDATE)
+    @PreAuthorize("@ss.hasPermi('planManagement:componentPlan:edit')")
+    @PutMapping
+    public AjaxResult edit(@RequestBody SfComponentPlan plan)
+    {
+        plan.setUpdateBy(getUsername());
+        return toAjax(componentPlanService.updateComponentPlan(plan));
+    }
+
+    @Log(title = "部套件计划", businessType = BusinessType.DELETE)
+    @PreAuthorize("@ss.hasPermi('planManagement:componentPlan:remove')")
+    @DeleteMapping("/{planIds}")
+    public AjaxResult remove(@PathVariable Long[] planIds)
+    {
+        return toAjax(componentPlanService.deleteComponentPlanByIds(planIds, getUsername()));
+    }
+
+    @PreAuthorize("@ss.hasPermi('planManagement:componentPlan:list')")
+    @GetMapping("/detail/list")
+    public TableDataInfo detailList(SfComponentPlanDetail detail)
+    {
+        startPage();
+        List<SfComponentPlanDetail> list = componentPlanService.selectComponentPlanDetailList(detail);
+        return getDataTable(list);
+    }
+
+    @PreAuthorize("@ss.hasPermi('planManagement:componentPlan:query')")
+    @GetMapping("/detail/{detailId}")
+    public AjaxResult getDetail(@PathVariable Long detailId)
+    {
+        return success(componentPlanService.selectComponentPlanDetailById(detailId));
+    }
+
+    @Log(title = "部套件计划明细", businessType = BusinessType.UPDATE)
+    @PreAuthorize("@ss.hasPermi('planManagement:componentPlan:edit')")
+    @PutMapping("/detail")
+    public AjaxResult editDetail(@Validated @RequestBody SfComponentPlanDetail detail)
+    {
+        return toAjax(componentPlanService.updateComponentPlanDetail(detail, getUsername()));
+    }
+
+    @Log(title = "部套件计划明细", businessType = BusinessType.DELETE)
+    @PreAuthorize("@ss.hasPermi('planManagement:componentPlan:remove')")
+    @DeleteMapping("/detail/{detailIds}")
+    public AjaxResult removeDetail(@PathVariable Long[] detailIds)
+    {
+        return toAjax(componentPlanService.deleteComponentPlanDetailByIds(detailIds, getUsername()));
+    }
+
+    @Log(title = "部套件计划", businessType = BusinessType.IMPORT)
+    @PreAuthorize("@ss.hasPermi('planManagement:componentPlan:import')")
+    @PostMapping("/importData")
+    public AjaxResult importData(@RequestParam("file") MultipartFile file,
+            @RequestParam("planMonth") String planMonth,
+            @RequestParam(value = "replace", defaultValue = "false") boolean replace)
+    {
+        if (replace && !SecurityUtils.hasPermi("planManagement:componentPlan:remove"))
+        {
+            throw new ServiceException("清空后导入需要删除权限");
+        }
+        return AjaxResult.success("导入完成", componentPlanService.importComponentPlan(file, planMonth, replace, getUsername()));
+    }
+
+    @Log(title = "部套件计划", businessType = BusinessType.EXPORT)
+    @PreAuthorize("@ss.hasPermi('planManagement:componentPlan:export')")
+    @PostMapping("/export")
+    public void export(HttpServletResponse response, SfComponentPlanDetail detail)
+    {
+        List<SfComponentPlanDetail> list = componentPlanService.selectComponentPlanDetailList(detail);
+        ExcelUtil<SfComponentPlanDetail> util = new ExcelUtil<SfComponentPlanDetail>(SfComponentPlanDetail.class);
+        util.exportExcel(response, list, "部套件计划明细");
+    }
+
+    @PreAuthorize("@ss.hasPermi('planManagement:componentPlan:query')")
+    @GetMapping("/workAreaOptions")
+    public AjaxResult workAreaOptions()
+    {
+        return success(dictDataService.selectEnabledDictDataByType("work_area"));
+    }
+}

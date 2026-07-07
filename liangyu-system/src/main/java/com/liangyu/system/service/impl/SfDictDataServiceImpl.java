@@ -32,6 +32,12 @@ public class SfDictDataServiceImpl implements ISfDictDataService
     }
 
     @Override
+    public List<SfDictData> selectEnabledDictDataByType(String dictType)
+    {
+        return dictDataMapper.selectEnabledDictDataByType(dictType);
+    }
+
+    @Override
     public SfDictData selectDictDataById(Long dictCode)
     {
         return dictDataMapper.selectDictDataById(dictCode);
