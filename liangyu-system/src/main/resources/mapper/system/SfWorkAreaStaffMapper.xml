@@ -1,0 +1,250 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.liangyu.system.mapper.SfWorkAreaStaffMapper">
+
+    <resultMap type="com.liangyu.system.domain.SfWorkAreaStaff" id="SfWorkAreaStaffResult">
+        <id     property="configId"   column="config_id"   />
+        <result property="workArea"   column="work_area"   />
+        <result property="sortOrder"  column="sort_order"  />
+        <result property="status"     column="status"      />
+        <result property="remark"     column="remark"      />
+        <result property="createBy"   column="create_by"   />
+        <result property="createTime" column="create_time" />
+        <result property="updateBy"   column="update_by"   />
+        <result property="updateTime" column="update_time" />
+        <result property="staffNames" column="staff_names" />
+        <result property="staffCount" column="staff_count" />
+    </resultMap>
+
+    <resultMap type="com.liangyu.system.domain.SfWorkAreaStaffUser" id="SfWorkAreaStaffUserResult">
+        <id     property="relId"    column="rel_id"    />
+        <result property="configId" column="config_id" />
+        <result property="userId"   column="user_id"   />
+        <result property="userName" column="user_name" />
+        <result property="nickName" column="nick_name" />
+        <result property="deptName" column="dept_name" />
+    </resultMap>
+
+    <sql id="selectWorkAreaStaffVo">
+        select w.config_id, w.work_area, w.sort_order, w.status, w.remark,
+               w.create_by, w.create_time, w.update_by, w.update_time,
+               (
+                   select group_concat(ifnull(u.nick_name, u.user_name) order by u.rel_id separator '、')
+                   from sf_work_area_staff_user u
+                   where u.config_id = w.config_id
+               ) as staff_names,
+               (
+                   select count(1)
+                   from sf_work_area_staff_user u
+                   where u.config_id = w.config_id
+               ) as staff_count
+        from sf_work_area_staff w
+    </sql>
+
+    <select id="selectWorkAreaStaffList" parameterType="com.liangyu.system.domain.SfWorkAreaStaff" resultMap="SfWorkAreaStaffResult">
+        <include refid="selectWorkAreaStaffVo"/>
+        <where>
+            <if test="workArea != null and workArea != ''">
+                AND w.work_area = #{workArea}
+            </if>
+            <if test="status != null and status != ''">
+                AND w.status = #{status}
+            </if>
+            <if test="staffKeyword != null and staffKeyword != ''">
+                AND exists (
+                    select 1
+                    from sf_work_area_staff_user su
+                    where su.config_id = w.config_id
+                      and (
+                          su.nick_name like concat('%', #{staffKeyword}, '%')
+                          or su.user_name like concat('%', #{staffKeyword}, '%')
+                      )
+                )
+            </if>
+            <if test="filter != null and filter != ''">
+                AND (
+                    w.work_area like concat('%', #{filter}, '%')
+                    or exists (
+                        select 1
+                        from sf_dict_data d
+                        inner join sf_dict_type t on d.dict_id = t.dict_id
+                        where t.dict_type = 'work_area'
+                          and (w.work_area = d.dict_value or w.work_area = d.dict_label)
+                          and (
+                              d.dict_label like concat('%', #{filter}, '%')
+                              or d.dict_value like concat('%', #{filter}, '%')
+                          )
+                    )
+                    or w.remark like concat('%', #{filter}, '%')
+                    or case w.status when '0' then '启用' when '1' then '停用' else w.status end like concat('%', #{filter}, '%')
+                    or date_format(w.update_time,'%Y-%m-%d %H:%i:%s') like concat('%', #{filter}, '%')
+                    or exists (
+                        select 1
+                        from sf_work_area_staff_user su
+                        where su.config_id = w.config_id
+                          and (
+                              su.nick_name like concat('%', #{filter}, '%')
+                              or su.user_name like concat('%', #{filter}, '%')
+                          )
+                    )
+                )
+            </if>
+        </where>
+        order by w.sort_order asc, w.config_id asc
+    </select>
+
+    <select id="selectWorkAreaStaffById" parameterType="Long" resultMap="SfWorkAreaStaffResult">
+        <include refid="selectWorkAreaStaffVo"/>
+        where w.config_id = #{configId}
+    </select>
+
+    <select id="selectWorkAreaStaffByWorkArea" parameterType="String" resultMap="SfWorkAreaStaffResult">
+        <include refid="selectWorkAreaStaffVo"/>
+        where w.work_area = #{workArea}
+        limit 1
+    </select>
+
+    <select id="selectWorkAreaStaffByIds" parameterType="Long" resultMap="SfWorkAreaStaffResult">
+        <include refid="selectWorkAreaStaffVo"/>
+        where w.config_id in
+        <foreach collection="array" item="configId" open="(" separator="," close=")">
+            #{configId}
+        </foreach>
+    </select>
+
+    <insert id="insertWorkAreaStaff" parameterType="com.liangyu.system.domain.SfWorkAreaStaff" useGeneratedKeys="true" keyProperty="configId">
+        insert into sf_work_area_staff(
+            work_area, sort_order, status,
+            <if test="remark != null">remark,</if>
+            <if test="createBy != null and createBy != ''">create_by,</if>
+            create_time
+        ) values (
+            #{workArea}, #{sortOrder}, #{status},
+            <if test="remark != null">#{remark},</if>
+            <if test="createBy != null and createBy != ''">#{createBy},</if>
+            sysdate()
+        )
+    </insert>
+
+    <update id="updateWorkAreaStaff" parameterType="com.liangyu.system.domain.SfWorkAreaStaff">
+        update sf_work_area_staff
+        <set>
+            sort_order = #{sortOrder},
+            status = #{status},
+            remark = #{remark},
+            <if test="updateBy != null and updateBy != ''">update_by = #{updateBy},</if>
+            update_time = sysdate()
+        </set>
+        where config_id = #{configId}
+    </update>
+
+    <update id="updateWorkAreaStaffStatus">
+        update sf_work_area_staff
+        set status = #{status},
+            <if test="updateBy != null and updateBy != ''">update_by = #{updateBy},</if>
+            update_time = sysdate()
+        where config_id in
+        <foreach collection="configIds" item="configId" open="(" separator="," close=")">
+            #{configId}
+        </foreach>
+    </update>
+
+    <delete id="deleteWorkAreaStaffByIds" parameterType="Long">
+        delete from sf_work_area_staff where config_id in
+        <foreach collection="array" item="configId" open="(" separator="," close=")">
+            #{configId}
+        </foreach>
+    </delete>
+
+    <select id="selectWorkAreaStaffUsersByConfigId" parameterType="Long" resultMap="SfWorkAreaStaffUserResult">
+        select rel_id, config_id, user_id, user_name, nick_name, dept_name
+        from sf_work_area_staff_user
+        where config_id = #{configId}
+        order by rel_id asc
+    </select>
+
+    <insert id="insertWorkAreaStaffUsers">
+        insert into sf_work_area_staff_user(
+            config_id, user_id, user_name, nick_name, dept_name
+        ) values
+        <foreach collection="list" item="item" separator=",">
+            (
+                #{item.configId}, #{item.userId}, #{item.userName}, #{item.nickName}, #{item.deptName}
+            )
+        </foreach>
+    </insert>
+
+    <delete id="deleteWorkAreaStaffUsersByConfigId" parameterType="Long">
+        delete from sf_work_area_staff_user where config_id = #{configId}
+    </delete>
+
+    <delete id="deleteWorkAreaStaffUsersByConfigIds" parameterType="Long">
+        delete from sf_work_area_staff_user where config_id in
+        <foreach collection="array" item="configId" open="(" separator="," close=")">
+            #{configId}
+        </foreach>
+    </delete>
+
+    <select id="selectWorkAreaReferenceSummary" resultType="java.util.HashMap">
+        select ref.work_area as workArea, ref.module_name as moduleName, sum(ref.ref_count) as refCount
+        from (
+            select w.work_area, '见证点模板' as module_name, count(1) as ref_count
+            from sf_witness_point_template w
+            where (
+                w.work_area in
+                <foreach collection="list" item="workArea" open="(" separator="," close=")">
+                    #{workArea}
+                </foreach>
+                or exists (
+                    select 1
+                    from sf_dict_data d
+                    inner join sf_dict_type t on d.dict_id = t.dict_id
+                    where t.dict_type = 'work_area'
+                      and (
+                          d.dict_value in
+                          <foreach collection="list" item="workArea" open="(" separator="," close=")">
+                              #{workArea}
+                          </foreach>
+                          or d.dict_label in
+                          <foreach collection="list" item="workArea" open="(" separator="," close=")">
+                              #{workArea}
+                          </foreach>
+                      )
+                      and (w.work_area = d.dict_value or w.work_area = d.dict_label)
+                )
+            )
+            group by w.work_area
+            union all
+            select c.work_area, '部套件计划' as module_name, count(1) as ref_count
+            from sf_component_plan_detail c
+            where (
+                c.work_area in
+                <foreach collection="list" item="workArea" open="(" separator="," close=")">
+                    #{workArea}
+                </foreach>
+                or exists (
+                    select 1
+                    from sf_dict_data d
+                    inner join sf_dict_type t on d.dict_id = t.dict_id
+                    where t.dict_type = 'work_area'
+                      and (
+                          d.dict_value in
+                          <foreach collection="list" item="workArea" open="(" separator="," close=")">
+                              #{workArea}
+                          </foreach>
+                          or d.dict_label in
+                          <foreach collection="list" item="workArea" open="(" separator="," close=")">
+                              #{workArea}
+                          </foreach>
+                      )
+                      and (c.work_area = d.dict_value or c.work_area = d.dict_label)
+                )
+            )
+            group by c.work_area
+        ) ref
+        group by ref.work_area, ref.module_name
+    </select>
+
+</mapper>
