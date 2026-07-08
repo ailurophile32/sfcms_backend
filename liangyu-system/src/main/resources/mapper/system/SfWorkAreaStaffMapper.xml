@@ -7,6 +7,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <resultMap type="com.liangyu.system.domain.SfWorkAreaStaff" id="SfWorkAreaStaffResult">
         <id     property="configId"   column="config_id"   />
         <result property="workArea"   column="work_area"   />
+        <result property="workAreaLabel" column="work_area_label" />
         <result property="sortOrder"  column="sort_order"  />
         <result property="status"     column="status"      />
         <result property="remark"     column="remark"      />
@@ -28,7 +29,17 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </resultMap>
 
     <sql id="selectWorkAreaStaffVo">
-        select w.config_id, w.work_area, w.sort_order, w.status, w.remark,
+        select w.config_id, w.work_area,
+               ifnull((
+                   select d.dict_label
+                   from sf_dict_data d
+                   inner join sf_dict_type t on d.dict_id = t.dict_id
+                   where t.dict_type = 'work_area'
+                     and (w.work_area = d.dict_value or w.work_area = d.dict_label)
+                   order by d.dict_sort asc, d.dict_code asc
+                   limit 1
+               ), w.work_area) as work_area_label,
+               w.sort_order, w.status, w.remark,
                w.create_by, w.create_time, w.update_by, w.update_time,
                (
                    select group_concat(ifnull(u.nick_name, u.user_name) order by u.rel_id separator '、')
