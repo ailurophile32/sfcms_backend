@@ -92,6 +92,10 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
     {
         normalize(template);
         validateTemplate(template);
+        if (template.getTemplateId() != null)
+        {
+            assertTemplateNotReferenced(template.getTemplateId());
+        }
         if (!checkMatchKeyUnique(template))
         {
             throw new ServiceException("修改失败：产品类型、工区、部件名称和作业计划工序已存在");
@@ -212,6 +216,30 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         {
             throw new ServiceException("工区不能为空");
         }
+        // 校验 工区 (work_area) 字典项有效性 (menuId = 2001)
+        String inputWorkArea = template.getWorkArea().trim();
+        List<SfDictData> workAreas = dictDataService.selectDictDataByType(2001L, "work_area");
+        SfDictData matchedWorkArea = null;
+        if (workAreas != null)
+        {
+            for (SfDictData dict : workAreas)
+            {
+                if (inputWorkArea.equalsIgnoreCase(dict.getDictValue()) || inputWorkArea.equals(dict.getDictLabel()))
+                {
+                    matchedWorkArea = dict;
+                    break;
+                }
+            }
+        }
+        if (matchedWorkArea == null)
+        {
+            throw new ServiceException("工区[" + inputWorkArea + "]在数据字典中不存在，请去数据字典进行维护");
+        }
+        if ("1".equals(matchedWorkArea.getStatus()))
+        {
+            throw new ServiceException("工区[" + inputWorkArea + "]在数据字典中已被停用，请去数据字典进行维护");
+        }
+        template.setWorkArea(matchedWorkArea.getDictValue());
         if (StringUtils.isBlank(template.getComponentName()))
         {
             throw new ServiceException("部件名称不能为空");
@@ -231,6 +259,11 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         if (template.getMatchOffset() == null)
         {
             throw new ServiceException("匹配修正天数不能为空");
+        }
+        int offset = template.getMatchOffset();
+        if (offset < MIN_MATCH_OFFSET || offset > MAX_MATCH_OFFSET)
+        {
+            throw new ServiceException("匹配修正天数应在" + MIN_MATCH_OFFSET + "至" + MAX_MATCH_OFFSET + "之间");
         }
 
         // 校验 见证点 (witness_point) 字典项有效性 (menuId = 2001)
@@ -294,5 +327,16 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
     {
         return template.getProductType() + "|" + template.getWorkArea() + "|" + template.getComponentName() + "|"
             + template.getPlanProcess();
+    }
+
+    /**
+     * 断言模板明细未被厂内见证计划引用。
+     *
+     * 输入：模板明细ID。
+     * 输出：无返回；被引用时抛出业务异常。
+     * 约束：ponytail: 当前厂内见证计划引用表尚未落地，后续接入时在此补充真实查询。
+     */
+    private void assertTemplateNotReferenced(Long templateId)
+    {
     }
 }
