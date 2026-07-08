@@ -1,0 +1,87 @@
+package com.liangyu.system.domain;
+
+import java.util.Date;
+import com.liangyu.common.annotation.Excel;
+import com.liangyu.common.annotation.Excel.ColumnType;
+import com.liangyu.common.annotation.Excel.Type;
+import com.liangyu.common.core.domain.BaseEntity;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+import lombok.Data;
+
+/**
+ * 生产调度计划制造作业明细对象 sf_dispatch_plan_detail。
+ *
+ * 功能职责：承载工号、产品类型、条线、工序、计划日期、监造标识、见证计划状态和执行工区。
+ * 输入：Excel 导入行、复制草稿明细、明细查询条件和明细编辑表单。
+ * 输出：制造作业计划明细列表、详情和导出 Excel 行数据。
+ * 约束：厂内见证计划状态只读，M-03 不自动创建或改变下游见证计划关联结果。
+ *
+ * @author codex
+ */
+@Data
+public class SfDispatchPlanDetail extends BaseEntity
+{
+    private static final long serialVersionUID = 1L;
+
+    /** 生产调度计划明细ID */
+    @Excel(name = "生产调度计划明细ID", cellType = ColumnType.NUMERIC)
+    private Long detailId;
+
+    /** 生产调度计划ID */
+    private Long planId;
+
+    /** 工号 */
+    @Excel(name = "工号")
+    @NotBlank(message = "工号不能为空")
+    @Size(max = 100, message = "工号长度不能超过100个字符")
+    private String jobNo;
+
+    /** 产品类型 */
+    @Excel(name = "产品类型")
+    @Size(max = 100, message = "产品类型长度不能超过100个字符")
+    private String productType;
+
+    /** 条线 */
+    @Excel(name = "条线")
+    @Size(max = 100, message = "条线长度不能超过100个字符")
+    private String productionLine;
+
+    /** 工序 */
+    @Excel(name = "工序")
+    @NotBlank(message = "工序不能为空")
+    @Size(max = 255, message = "工序长度不能超过255个字符")
+    private String processName;
+
+    /** 计划开始日期 */
+    @Excel(name = "计划开始日期", dateFormat = "yyyy-MM-dd")
+    @NotNull(message = "计划开始日期不能为空")
+    private Date planStartDate;
+
+    /** 计划完工日期 */
+    @Excel(name = "计划完工日期", dateFormat = "yyyy-MM-dd")
+    @NotNull(message = "计划完工日期不能为空")
+    private Date planFinishDate;
+
+    /** 厂内见证计划状态 */
+    @Excel(name = "厂内见证计划状态", readConverterExp = "0=未关联,1=已关联", type = Type.EXPORT)
+    private String witnessPlanStatus;
+
+    /** 是否监造 */
+    @Excel(name = "是否监造", readConverterExp = "Y=是,N=否")
+    @NotBlank(message = "是否监造不能为空")
+    @Size(max = 1, message = "是否监造长度不能超过1个字符")
+    private String isSupervised;
+
+    /** 执行工区 */
+    @Excel(name = "执行工区")
+    @Size(max = 100, message = "执行工区长度不能超过100个字符")
+    private String workArea;
+
+    /** 删除标志（0代表存在 2代表删除） */
+    private String delFlag;
+
+    /** 明细通用搜索 */
+    private String filter;
+}

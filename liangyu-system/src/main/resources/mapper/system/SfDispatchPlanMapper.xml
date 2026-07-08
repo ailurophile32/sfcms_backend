@@ -1,0 +1,274 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.liangyu.system.mapper.SfDispatchPlanMapper">
+
+    <resultMap type="com.liangyu.system.domain.SfDispatchPlan" id="SfDispatchPlanResult">
+        <id     property="planId"                 column="plan_id"                  />
+        <result property="planCycle"              column="plan_cycle"               />
+        <result property="meetingTitle"           column="meeting_title"            />
+        <result property="sourceFileName"         column="source_file_name"         />
+        <result property="manufacturingPlanCount" column="manufacturing_plan_count" />
+        <result property="actionItemCount"        column="action_item_count"        />
+        <result property="externalServiceCount"   column="external_service_count"   />
+        <result property="equipmentRepairCount"   column="equipment_repair_count"   />
+        <result property="staffCapabilityCount"   column="staff_capability_count"   />
+        <result property="delFlag"                column="del_flag"                 />
+        <result property="createBy"               column="create_by"                />
+        <result property="createTime"             column="create_time"              />
+        <result property="updateBy"               column="update_by"                />
+        <result property="updateTime"             column="update_time"              />
+        <result property="remark"                 column="remark"                   />
+    </resultMap>
+
+    <resultMap type="com.liangyu.system.domain.SfDispatchPlanDetail" id="SfDispatchPlanDetailResult">
+        <id     property="detailId"          column="detail_id"           />
+        <result property="planId"            column="plan_id"             />
+        <result property="jobNo"             column="job_no"              />
+        <result property="productType"       column="product_type"        />
+        <result property="productionLine"    column="production_line"     />
+        <result property="processName"       column="process_name"        />
+        <result property="planStartDate"     column="plan_start_date"     />
+        <result property="planFinishDate"    column="plan_finish_date"    />
+        <result property="witnessPlanStatus" column="witness_plan_status" />
+        <result property="isSupervised"      column="is_supervised"       />
+        <result property="workArea"          column="work_area"           />
+        <result property="delFlag"           column="del_flag"            />
+        <result property="createBy"          column="create_by"           />
+        <result property="createTime"        column="create_time"         />
+        <result property="updateBy"          column="update_by"           />
+        <result property="updateTime"        column="update_time"         />
+        <result property="remark"            column="remark"              />
+    </resultMap>
+
+    <sql id="selectDispatchPlanVo">
+        select plan_id, plan_cycle, meeting_title, source_file_name, manufacturing_plan_count,
+               action_item_count, external_service_count, equipment_repair_count, staff_capability_count,
+               del_flag, create_by, create_time, update_by, update_time, remark
+        from sf_dispatch_plan
+    </sql>
+
+    <sql id="selectDispatchPlanDetailVo">
+        select detail_id, plan_id, job_no, product_type, production_line, process_name,
+               plan_start_date, plan_finish_date, witness_plan_status, is_supervised,
+               work_area, del_flag, create_by, create_time, update_by, update_time, remark
+        from sf_dispatch_plan_detail
+    </sql>
+
+    <select id="selectDispatchPlanList" parameterType="com.liangyu.system.domain.SfDispatchPlan" resultMap="SfDispatchPlanResult">
+        <include refid="selectDispatchPlanVo"/>
+        <where>
+            AND del_flag = '0'
+            <if test="planCycle != null and planCycle != ''">
+                AND plan_cycle like concat('%', #{planCycle}, '%')
+            </if>
+            <if test="meetingTitle != null and meetingTitle != ''">
+                AND meeting_title like concat('%', #{meetingTitle}, '%')
+            </if>
+            <if test="sourceFileName != null and sourceFileName != ''">
+                AND source_file_name like concat('%', #{sourceFileName}, '%')
+            </if>
+            <if test="remark != null and remark != ''">
+                AND remark like concat('%', #{remark}, '%')
+            </if>
+            <if test="filter != null and filter != ''">
+                AND (
+                    plan_cycle like concat('%', #{filter}, '%')
+                    OR meeting_title like concat('%', #{filter}, '%')
+                    OR source_file_name like concat('%', #{filter}, '%')
+                    OR remark like concat('%', #{filter}, '%')
+                    OR date_format(update_time, '%Y-%m-%d %H:%i:%s') like concat('%', #{filter}, '%')
+                    OR date_format(create_time, '%Y-%m-%d %H:%i:%s') like concat('%', #{filter}, '%')
+                )
+            </if>
+        </where>
+        order by create_time desc, plan_id desc
+    </select>
+
+    <select id="selectDispatchPlanById" parameterType="Long" resultMap="SfDispatchPlanResult">
+        <include refid="selectDispatchPlanVo"/>
+        where plan_id = #{planId}
+          and del_flag = '0'
+    </select>
+
+    <select id="selectDispatchPlanByCycleAndTitle" resultMap="SfDispatchPlanResult">
+        <include refid="selectDispatchPlanVo"/>
+        where plan_cycle = #{planCycle}
+          and meeting_title = #{meetingTitle}
+          and del_flag = '0'
+        limit 1
+    </select>
+
+    <insert id="insertDispatchPlan" parameterType="com.liangyu.system.domain.SfDispatchPlan" useGeneratedKeys="true" keyProperty="planId">
+        insert into sf_dispatch_plan(
+            plan_cycle, meeting_title, source_file_name, manufacturing_plan_count,
+            action_item_count, external_service_count, equipment_repair_count, staff_capability_count,
+            del_flag,
+            <if test="remark != null">remark,</if>
+            <if test="createBy != null and createBy != ''">create_by,</if>
+            create_time
+        ) values (
+            #{planCycle}, #{meetingTitle}, #{sourceFileName}, ifnull(#{manufacturingPlanCount}, 0),
+            ifnull(#{actionItemCount}, 0), ifnull(#{externalServiceCount}, 0),
+            ifnull(#{equipmentRepairCount}, 0), ifnull(#{staffCapabilityCount}, 0),
+            '0',
+            <if test="remark != null">#{remark},</if>
+            <if test="createBy != null and createBy != ''">#{createBy},</if>
+            sysdate()
+        )
+    </insert>
+
+    <update id="updateDispatchPlan" parameterType="com.liangyu.system.domain.SfDispatchPlan">
+        update sf_dispatch_plan
+        <set>
+            <if test="planCycle != null and planCycle != ''">plan_cycle = #{planCycle},</if>
+            <if test="meetingTitle != null and meetingTitle != ''">meeting_title = #{meetingTitle},</if>
+            <if test="sourceFileName != null">source_file_name = #{sourceFileName},</if>
+            <if test="actionItemCount != null">action_item_count = #{actionItemCount},</if>
+            <if test="externalServiceCount != null">external_service_count = #{externalServiceCount},</if>
+            <if test="equipmentRepairCount != null">equipment_repair_count = #{equipmentRepairCount},</if>
+            <if test="staffCapabilityCount != null">staff_capability_count = #{staffCapabilityCount},</if>
+            remark = #{remark},
+            <if test="updateBy != null and updateBy != ''">update_by = #{updateBy},</if>
+            update_time = sysdate()
+        </set>
+        where plan_id = #{planId}
+          and del_flag = '0'
+    </update>
+
+    <update id="softDeleteDispatchPlanByIds">
+        update sf_dispatch_plan
+        set del_flag = '2',
+            update_by = #{updateBy},
+            update_time = sysdate()
+        where del_flag = '0'
+          and plan_id in
+        <foreach collection="planIds" item="planId" open="(" separator="," close=")">
+            #{planId}
+        </foreach>
+    </update>
+
+    <select id="selectDispatchPlanDetailList" parameterType="com.liangyu.system.domain.SfDispatchPlanDetail" resultMap="SfDispatchPlanDetailResult">
+        <include refid="selectDispatchPlanDetailVo"/>
+        <where>
+            AND del_flag = '0'
+            <if test="planId != null">
+                AND plan_id = #{planId}
+            </if>
+            <if test="jobNo != null and jobNo != ''">
+                AND job_no like concat('%', #{jobNo}, '%')
+            </if>
+            <if test="productType != null and productType != ''">
+                AND product_type like concat('%', #{productType}, '%')
+            </if>
+            <if test="productionLine != null and productionLine != ''">
+                AND production_line like concat('%', #{productionLine}, '%')
+            </if>
+            <if test="processName != null and processName != ''">
+                AND process_name like concat('%', #{processName}, '%')
+            </if>
+            <if test="witnessPlanStatus != null and witnessPlanStatus != ''">
+                AND witness_plan_status = #{witnessPlanStatus}
+            </if>
+            <if test="isSupervised != null and isSupervised != ''">
+                AND is_supervised = #{isSupervised}
+            </if>
+            <if test="workArea != null and workArea != ''">
+                AND work_area = #{workArea}
+            </if>
+            <if test="filter != null and filter != ''">
+                AND (
+                    job_no like concat('%', #{filter}, '%')
+                    OR product_type like concat('%', #{filter}, '%')
+                    OR production_line like concat('%', #{filter}, '%')
+                    OR process_name like concat('%', #{filter}, '%')
+                    OR work_area like concat('%', #{filter}, '%')
+                    OR date_format(plan_start_date, '%Y-%m-%d') like concat('%', #{filter}, '%')
+                    OR date_format(plan_finish_date, '%Y-%m-%d') like concat('%', #{filter}, '%')
+                )
+            </if>
+        </where>
+        order by plan_start_date asc, plan_finish_date asc, detail_id asc
+    </select>
+
+    <select id="selectDispatchPlanDetailById" parameterType="Long" resultMap="SfDispatchPlanDetailResult">
+        <include refid="selectDispatchPlanDetailVo"/>
+        where detail_id = #{detailId}
+          and del_flag = '0'
+    </select>
+
+    <insert id="insertDispatchPlanDetail" parameterType="com.liangyu.system.domain.SfDispatchPlanDetail" useGeneratedKeys="true" keyProperty="detailId">
+        insert into sf_dispatch_plan_detail(
+            plan_id, job_no, product_type, production_line, process_name, plan_start_date,
+            plan_finish_date, witness_plan_status, is_supervised, work_area, del_flag,
+            <if test="remark != null">remark,</if>
+            <if test="createBy != null and createBy != ''">create_by,</if>
+            create_time
+        ) values (
+            #{planId}, #{jobNo}, #{productType}, #{productionLine}, #{processName}, #{planStartDate},
+            #{planFinishDate}, ifnull(#{witnessPlanStatus}, '0'), #{isSupervised}, #{workArea}, '0',
+            <if test="remark != null">#{remark},</if>
+            <if test="createBy != null and createBy != ''">#{createBy},</if>
+            sysdate()
+        )
+    </insert>
+
+    <update id="updateDispatchPlanDetail" parameterType="com.liangyu.system.domain.SfDispatchPlanDetail">
+        update sf_dispatch_plan_detail
+        <set>
+            job_no = #{jobNo},
+            product_type = #{productType},
+            production_line = #{productionLine},
+            process_name = #{processName},
+            plan_start_date = #{planStartDate},
+            plan_finish_date = #{planFinishDate},
+            is_supervised = #{isSupervised},
+            work_area = #{workArea},
+            <if test="remark != null">remark = #{remark},</if>
+            <if test="updateBy != null and updateBy != ''">update_by = #{updateBy},</if>
+            update_time = sysdate()
+        </set>
+        where detail_id = #{detailId}
+          and del_flag = '0'
+    </update>
+
+    <update id="softDeleteDispatchPlanDetailByIds">
+        update sf_dispatch_plan_detail
+        set del_flag = '2',
+            update_by = #{updateBy},
+            update_time = sysdate()
+        where del_flag = '0'
+          and detail_id in
+        <foreach collection="detailIds" item="detailId" open="(" separator="," close=")">
+            #{detailId}
+        </foreach>
+    </update>
+
+    <update id="softDeleteDispatchPlanDetailByPlanIds">
+        update sf_dispatch_plan_detail
+        set del_flag = '2',
+            update_by = #{updateBy},
+            update_time = sysdate()
+        where del_flag = '0'
+          and plan_id in
+        <foreach collection="planIds" item="planId" open="(" separator="," close=")">
+            #{planId}
+        </foreach>
+    </update>
+
+    <update id="refreshDispatchPlanStats">
+        update sf_dispatch_plan p
+        set manufacturing_plan_count = (
+                select count(1)
+                from sf_dispatch_plan_detail d
+                where d.plan_id = p.plan_id
+                  and d.del_flag = '0'
+            ),
+            update_by = #{updateBy},
+            update_time = sysdate()
+        where p.plan_id = #{planId}
+          and p.del_flag = '0'
+    </update>
+
+</mapper>

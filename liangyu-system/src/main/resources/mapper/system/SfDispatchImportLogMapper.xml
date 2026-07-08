@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.liangyu.system.mapper.SfDispatchImportLogMapper">
+
+    <resultMap type="com.liangyu.system.domain.SfDispatchImportLog" id="SfDispatchImportLogResult">
+        <id     property="logId"          column="log_id"        />
+        <result property="planId"         column="plan_id"       />
+        <result property="planCycle"      column="plan_cycle"    />
+        <result property="meetingTitle"   column="meeting_title" />
+        <result property="fileName"       column="file_name"     />
+        <result property="totalRows"      column="total_rows"    />
+        <result property="successRows"    column="success_rows"  />
+        <result property="skippedRows"    column="skipped_rows"  />
+        <result property="errorCount"     column="error_count"   />
+        <result property="importStatus"   column="import_status" />
+        <result property="operName"       column="oper_name"     />
+        <result property="importTime"     column="import_time"   />
+        <result property="delFlag"        column="del_flag"      />
+        <result property="remark"         column="remark"        />
+    </resultMap>
+
+    <resultMap type="com.liangyu.system.domain.SfDispatchImportLogError" id="SfDispatchImportLogErrorResult">
+        <id     property="errorId"    column="error_id"    />
+        <result property="logId"      column="log_id"      />
+        <result property="rowNumber"  column="row_number"  />
+        <result property="jobNo"      column="job_no"      />
+        <result property="reason"     column="reason"      />
+        <result property="createTime" column="create_time" />
+    </resultMap>
+
+    <insert id="insertDispatchImportLog" parameterType="com.liangyu.system.domain.SfDispatchImportLog" useGeneratedKeys="true" keyProperty="logId">
+        insert into sf_dispatch_import_log(
+            plan_id, plan_cycle, meeting_title, file_name, total_rows, success_rows,
+            skipped_rows, error_count, import_status, oper_name, import_time, del_flag, remark
+        ) values (
+            #{planId}, #{planCycle}, #{meetingTitle}, #{fileName}, ifnull(#{totalRows}, 0),
+            ifnull(#{successRows}, 0), ifnull(#{skippedRows}, 0), ifnull(#{errorCount}, 0),
+            #{importStatus}, #{operName}, ifnull(#{importTime}, sysdate()), '0', #{remark}
+        )
+    </insert>
+
+    <insert id="batchInsertDispatchImportLogError" parameterType="java.util.List">
+        insert into sf_dispatch_import_log_error(log_id, row_number, job_no, reason, create_time)
+        values
+        <foreach collection="list" item="error" separator=",">
+            (#{error.logId}, #{error.rowNumber}, #{error.jobNo}, #{error.reason}, sysdate())
+        </foreach>
+    </insert>
+
+</mapper>
