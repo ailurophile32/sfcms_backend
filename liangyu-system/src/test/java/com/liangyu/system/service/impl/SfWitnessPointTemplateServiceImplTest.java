@@ -1,0 +1,206 @@
+package com.liangyu.system.service.impl;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.io.ByteArrayOutputStream;
+import java.lang.reflect.Field;
+import java.util.List;
+import java.util.Map;
+import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.usermodel.Workbook;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.mock.web.MockMultipartFile;
+import com.liangyu.common.exception.ServiceException;
+import com.liangyu.system.domain.SfDictData;
+import com.liangyu.system.domain.SfDictType;
+import com.liangyu.system.domain.SfWitnessPointTemplate;
+import com.liangyu.system.mapper.SfDictTypeMapper;
+import com.liangyu.system.mapper.SfWitnessPointTemplateMapper;
+import com.liangyu.system.service.ISfDictDataService;
+
+/**
+ * 见证点模板导入服务测试。
+ *
+ * 功能职责：验证 Excel 导入的逐行校验、部分成功、错误明细和缺失字典自动补充。
+ * 输入：内存构造的见证点模板 Excel 与模拟的业务字典、模板 Mapper。
+ * 输出：导入统计、行级错误、插入模板和新增字典调用。
+ * 约束：不连接数据库，不依赖真实文件系统。
+ */
+class SfWitnessPointTemplateServiceImplTest
+{
+    private SfWitnessPointTemplateServiceImpl service;
+
+    private SfWitnessPointTemplateMapper templateMapper;
+
+    private SfDictTypeMapper dictTypeMapper;
+
+    private ISfDictDataService dictDataService;
+
+    @BeforeEach
+    void setUp() throws Exception
+    {
+        service = new SfWitnessPointTemplateServiceImpl();
+        templateMapper = mock(SfWitnessPointTemplateMapper.class);
+        dictTypeMapper = mock(SfDictTypeMapper.class);
+        dictDataService = mock(ISfDictDataService.class);
+        setField("templateMapper", templateMapper);
+        setField("dictTypeMapper", dictTypeMapper);
+        setField("dictDataService", dictDataService);
+
+        when(dictTypeMapper.selectDictTypeByMenuIdAndType(any(SfDictType.class))).thenAnswer(invocation -> {
+            SfDictType query = invocation.getArgument(0);
+            SfDictType type = new SfDictType();
+            type.setDictType(query.getDictType());
+            type.setStatus("0");
+            if ("work_area".equals(query.getDictType()))
+            {
+                type.setDictId(1L);
+            }
+            else if ("witness_point".equals(query.getDictType()))
+            {
+                type.setDictId(2L);
+            }
+            else if ("plan_process".equals(query.getDictType()))
+            {
+                type.setDictId(3L);
+            }
+            return type;
+        });
+        when(dictDataService.selectDictDataList(argThat(query -> query != null && Long.valueOf(1L).equals(query.getDictId()))))
+            .thenReturn(List.of(dict(1L, "电装（试装）", "area-a", "0", 1L)));
+        when(dictDataService.selectDictDataList(argThat(query -> query != null && Long.valueOf(2L).equals(query.getDictId()))))
+            .thenReturn(List.of(dict(2L, "交流阻抗的测定", "1", "0", 1L), dict(2L, "停用见证点", "9", "1", 9L)));
+        when(dictDataService.selectDictDataList(argThat(query -> query != null && Long.valueOf(3L).equals(query.getDictId()))))
+            .thenReturn(List.of(dict(3L, "已有工序", "3", "0", 3L)));
+        when(templateMapper.selectWitnessPointTemplateByMatchKey(any(SfWitnessPointTemplate.class))).thenReturn(null);
+        when(templateMapper.insertWitnessPointTemplate(any(SfWitnessPointTemplate.class))).thenReturn(1);
+        when(dictDataService.insertDictData(any(SfDictData.class))).thenReturn(1);
+    }
+
+    @Test
+    void importWitnessPointTemplateReturnsPartialResultAndCreatesMissingDicts() throws Exception
+    {
+        MockMultipartFile file = excelFile("见证点模板明细", List.of(headerRow(),
+            List.of("1000MW水氢冷", "是", "电装（试装）", "转子装配", "交流阻抗的测定", "已有工序", 2),
+            List.of("1000MW水氢冷", "否", "电装（试装）", "定子装配", "新增见证点", "新增工序", 0),
+            List.of("1000MW水氢冷", "是", "电装（试装）", "护环装配", "停用见证点", "已有工序", 1),
+            List.of("1000MW水氢冷", "是", "不存在工区", "转子装配", "交流阻抗的测定", "已有工序", 2),
+            List.of("1000MW水氢冷", "是", "电装（试装）", "转子装配", "交流阻抗的测定", "已有工序", 2),
+            List.of("1000MW水氢冷", "是", "电装（试装）", "无效部件", "交流阻抗的测定", "无效新工序", 99)));
+
+        Map<String, Object> result = service.importWitnessPointTemplate(file, "tester");
+
+        assertEquals(6, result.get("total"));
+        assertEquals(2, result.get("success"));
+        assertEquals(4, result.get("skipped"));
+        assertEquals(2, result.get("createdDicts"));
+        assertErrorsContain(result, "见证点", "工区", "唯一口径", "匹配修正");
+
+        ArgumentCaptor<SfWitnessPointTemplate> templateCaptor =
+            ArgumentCaptor.forClass(SfWitnessPointTemplate.class);
+        verify(templateMapper, times(2)).insertWitnessPointTemplate(templateCaptor.capture());
+        List<SfWitnessPointTemplate> insertedTemplates = templateCaptor.getAllValues();
+        assertEquals("area-a", insertedTemplates.get(0).getWorkArea());
+        assertEquals("1", insertedTemplates.get(0).getWitnessPoint());
+        assertEquals("3", insertedTemplates.get(0).getPlanProcess());
+        assertEquals("10", insertedTemplates.get(1).getWitnessPoint());
+        assertEquals("4", insertedTemplates.get(1).getPlanProcess());
+
+        ArgumentCaptor<SfDictData> dictCaptor = ArgumentCaptor.forClass(SfDictData.class);
+        verify(dictDataService, times(2)).insertDictData(dictCaptor.capture());
+        List<SfDictData> createdDicts = dictCaptor.getAllValues();
+        assertTrue(createdDicts.stream().anyMatch(item -> "新增见证点".equals(item.getDictLabel()) && "10".equals(item.getDictValue())));
+        assertTrue(createdDicts.stream().anyMatch(item -> "新增工序".equals(item.getDictLabel()) && "4".equals(item.getDictValue())));
+        assertTrue(createdDicts.stream().noneMatch(item -> "无效新工序".equals(item.getDictLabel())));
+    }
+
+    @Test
+    void importWitnessPointTemplateThrowsWhenSheetMissing() throws Exception
+    {
+        MockMultipartFile file = excelFile("错误工作表", List.of(headerRow()));
+
+        ServiceException exception =
+            assertThrows(ServiceException.class, () -> service.importWitnessPointTemplate(file, "tester"));
+
+        assertTrue(exception.getMessage().contains("工作表"));
+        verify(templateMapper, never()).insertWitnessPointTemplate(any(SfWitnessPointTemplate.class));
+    }
+
+    private void assertErrorsContain(Map<String, Object> result, String... fields)
+    {
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> errors = (List<Map<String, Object>>) result.get("errors");
+        assertEquals(fields.length, errors.size());
+        for (String field : fields)
+        {
+            assertTrue(errors.stream().anyMatch(error -> field.equals(error.get("field"))));
+        }
+    }
+
+    private MockMultipartFile excelFile(String sheetName, List<List<Object>> rows) throws Exception
+    {
+        ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
+        try (Workbook workbook = new XSSFWorkbook())
+        {
+            Sheet sheet = workbook.createSheet(sheetName);
+            for (int rowIndex = 0; rowIndex < rows.size(); rowIndex++)
+            {
+                Row row = sheet.createRow(rowIndex);
+                List<Object> values = rows.get(rowIndex);
+                for (int columnIndex = 0; columnIndex < values.size(); columnIndex++)
+                {
+                    Cell cell = row.createCell(columnIndex);
+                    Object value = values.get(columnIndex);
+                    if (value instanceof Number)
+                    {
+                        cell.setCellValue(((Number) value).doubleValue());
+                    }
+                    else
+                    {
+                        cell.setCellValue(String.valueOf(value));
+                    }
+                }
+            }
+            workbook.write(outputStream);
+        }
+        return new MockMultipartFile("file", "template.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", outputStream.toByteArray());
+    }
+
+    private List<Object> headerRow()
+    {
+        return List.of("产品类型", "是否核电", "工区", "部件名称", "见证点", "作业计划工序", "匹配修正");
+    }
+
+    private SfDictData dict(Long dictId, String label, String value, String status, Long sort)
+    {
+        SfDictData dict = new SfDictData();
+        dict.setDictId(dictId);
+        dict.setDictLabel(label);
+        dict.setDictValue(value);
+        dict.setStatus(status);
+        dict.setDictSort(sort);
+        return dict;
+    }
+
+    private void setField(String fieldName, Object value) throws Exception
+    {
+        Field field = SfWitnessPointTemplateServiceImpl.class.getDeclaredField(fieldName);
+        field.setAccessible(true);
+        field.set(service, value);
+    }
+}

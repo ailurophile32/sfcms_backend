@@ -1,6 +1,8 @@
 package com.liangyu.system.service;
 
 import java.util.List;
+import java.util.Map;
+import org.springframework.web.multipart.MultipartFile;
 import com.liangyu.system.domain.SfWitnessPointTemplate;
 
 /**
@@ -58,11 +60,11 @@ public interface ISfWitnessPointTemplateService
     /**
      * 导入见证点模板明细。
      *
-     * @param templateList Excel 解析后的模板明细列表
+     * @param file Excel 文件
      * @param operName 操作人
-     * @return 导入结果提示
+     * @return 导入结果统计和错误明细
      */
-    String importWitnessPointTemplate(List<SfWitnessPointTemplate> templateList, String operName);
+    Map<String, Object> importWitnessPointTemplate(MultipartFile file, String operName);
 
     /**
      * 检查唯一口径是否未被占用。

@@ -1,6 +1,7 @@
 package com.liangyu.web.controller.basic;
 
 import java.util.List;
+import java.util.Map;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -20,7 +21,9 @@ import com.liangyu.common.core.domain.AjaxResult;
 import com.liangyu.common.core.page.TableDataInfo;
 import com.liangyu.common.enums.BusinessType;
 import com.liangyu.common.utils.poi.ExcelUtil;
+import com.liangyu.system.domain.SfDictData;
 import com.liangyu.system.domain.SfWitnessPointTemplate;
+import com.liangyu.system.service.ISfDictDataService;
 import com.liangyu.system.service.ISfWitnessPointTemplateService;
 
 /**
@@ -37,8 +40,19 @@ import com.liangyu.system.service.ISfWitnessPointTemplateService;
 @RequestMapping("/basicSettings/witnessTemplate")
 public class SfWitnessPointTemplateController extends BaseController
 {
+    private static final long WITNESS_TEMPLATE_MENU_ID = 2001L;
+
+    private static final String WORK_AREA_DICT = "work_area";
+
+    private static final String WITNESS_POINT_DICT = "witness_point";
+
+    private static final String PLAN_PROCESS_DICT = "plan_process";
+
     @Autowired
     private ISfWitnessPointTemplateService templateService;
+
+    @Autowired
+    private ISfDictDataService dictDataService;
 
     /**
      * 查询见证点模板明细列表。
@@ -67,6 +81,7 @@ public class SfWitnessPointTemplateController extends BaseController
     public void export(HttpServletResponse response, SfWitnessPointTemplate template)
     {
         List<SfWitnessPointTemplate> list = templateService.selectWitnessPointTemplateList(template);
+        fillExportDictLabels(list);
         ExcelUtil<SfWitnessPointTemplate> util = new ExcelUtil<SfWitnessPointTemplate>(SfWitnessPointTemplate.class);
         util.exportExcel(response, list, "见证点模板明细");
     }
@@ -83,10 +98,8 @@ public class SfWitnessPointTemplateController extends BaseController
     @PostMapping("/importData")
     public AjaxResult importData(MultipartFile file) throws Exception
     {
-        ExcelUtil<SfWitnessPointTemplate> util = new ExcelUtil<SfWitnessPointTemplate>(SfWitnessPointTemplate.class);
-        List<SfWitnessPointTemplate> templateList = util.importExcel(file.getInputStream());
-        String message = templateService.importWitnessPointTemplate(templateList, getUsername());
-        return success(message);
+        Map<String, Object> result = templateService.importWitnessPointTemplate(file, getUsername());
+        return success(result);
     }
 
     /**
@@ -157,5 +170,46 @@ public class SfWitnessPointTemplateController extends BaseController
     public AjaxResult remove(@PathVariable Long[] templateIds)
     {
         return toAjax(templateService.deleteWitnessPointTemplateByIds(templateIds));
+    }
+
+    /**
+     * 导出前将业务字典存储值转换为显示名称。
+     *
+     * @param list 待导出的模板明细列表
+     */
+    private void fillExportDictLabels(List<SfWitnessPointTemplate> list)
+    {
+        List<SfDictData> workAreas = dictDataService.selectDictDataByType(WITNESS_TEMPLATE_MENU_ID, WORK_AREA_DICT);
+        List<SfDictData> witnessPoints = dictDataService.selectDictDataByType(WITNESS_TEMPLATE_MENU_ID, WITNESS_POINT_DICT);
+        List<SfDictData> planProcesses = dictDataService.selectDictDataByType(WITNESS_TEMPLATE_MENU_ID, PLAN_PROCESS_DICT);
+        for (SfWitnessPointTemplate item : list)
+        {
+            item.setWorkArea(toDictLabel(workAreas, item.getWorkArea()));
+            item.setWitnessPoint(toDictLabel(witnessPoints, item.getWitnessPoint()));
+            item.setPlanProcess(toDictLabel(planProcesses, item.getPlanProcess()));
+        }
+    }
+
+    /**
+     * 根据业务字典项匹配显示名称。
+     *
+     * @param options 字典项列表
+     * @param value 存储值或显示名称
+     * @return 匹配到的显示名称，未匹配时返回原值
+     */
+    private String toDictLabel(List<SfDictData> options, String value)
+    {
+        if (value == null || options == null)
+        {
+            return value;
+        }
+        for (SfDictData option : options)
+        {
+            if (value.equals(option.getDictValue()) || value.equals(option.getDictLabel()))
+            {
+                return option.getDictLabel();
+            }
+        }
+        return value;
     }
 }
