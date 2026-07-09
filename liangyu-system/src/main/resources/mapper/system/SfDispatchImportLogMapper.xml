@@ -42,7 +42,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </insert>
 
     <insert id="batchInsertDispatchImportLogError" parameterType="java.util.List">
-        insert into sf_dispatch_import_log_error(log_id, row_number, job_no, reason, create_time)
+        insert into sf_dispatch_import_log_error(log_id, `row_number`, job_no, reason, create_time)
         values
         <foreach collection="list" item="error" separator=",">
             (#{error.logId}, #{error.rowNumber}, #{error.jobNo}, #{error.reason}, sysdate())
