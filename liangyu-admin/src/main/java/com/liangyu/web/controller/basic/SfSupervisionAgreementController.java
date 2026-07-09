@@ -97,19 +97,6 @@ public class SfSupervisionAgreementController extends BaseController
     }
 
     /**
-     * 下载监造协议台账导入模板。
-     *
-     * @param response HTTP 响应
-     */
-    @PreAuthorize("@ss.hasPermi('basicSettings:supervisionAgreement:import')")
-    @PostMapping("/importTemplate")
-    public void importTemplate(HttpServletResponse response)
-    {
-        ExcelUtil<SfSupervisionAgreement> util = new ExcelUtil<SfSupervisionAgreement>(SfSupervisionAgreement.class);
-        util.importTemplateExcel(response, "监造协议台账");
-    }
-
-    /**
      * 根据 ID 查询监造协议台账。
      *
      * @param agreementId 台账 ID
