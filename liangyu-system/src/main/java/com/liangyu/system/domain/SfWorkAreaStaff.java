@@ -27,6 +27,9 @@ public class SfWorkAreaStaff extends BaseEntity
     @NotBlank(message = "工区不能为空")
     private String workArea;
 
+    /** 工区显示名称，取业务数据字典work_area的dict_label */
+    private String workAreaLabel;
+
     /** 排序号，数字越小越靠前 */
     private Integer sortOrder;
 
