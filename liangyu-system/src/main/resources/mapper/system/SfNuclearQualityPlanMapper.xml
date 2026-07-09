@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.liangyu.system.mapper.SfNuclearQualityPlanMapper">
+
+    <resultMap type="com.liangyu.system.domain.SfNuclearQualityPlan" id="SfNuclearQualityPlanResult">
+        <id     property="planId"              column="plan_id"              />
+        <result property="templateType"        column="template_type"        />
+        <result property="projectName"         column="project_name"         />
+        <result property="planTitle"           column="plan_title"           />
+        <result property="planNo"              column="plan_no"              />
+        <result property="subject"             column="subject"              />
+        <result property="revision"            column="revision"             />
+        <result property="status"              column="status"               />
+        <result property="stage"               column="stage"                />
+        <result property="workflowInstanceId"  column="workflow_instance_id" />
+        <result property="currentNodeName"     column="current_node_name"    />
+        <result property="currentAssigneeName" column="current_assignee_name"/>
+        <result property="formJson"            column="form_json"            />
+        <result property="attachmentJson"      column="attachment_json"      />
+        <result property="delFlag"             column="del_flag"             />
+        <result property="createBy"            column="create_by"            />
+        <result property="createTime"          column="create_time"          />
+        <result property="updateBy"            column="update_by"            />
+        <result property="updateTime"          column="update_time"          />
+        <result property="remark"              column="remark"               />
+    </resultMap>
+
+    <sql id="selectNuclearQualityPlanVo">
+        select plan_id, template_type, project_name, plan_title, plan_no, subject, revision,
+               status, stage, workflow_instance_id, current_node_name, current_assignee_name,
+               form_json, attachment_json, del_flag, create_by, create_time, update_by, update_time, remark
+        from sf_nuclear_quality_plan
+    </sql>
+
+    <select id="selectNuclearQualityPlanList" parameterType="com.liangyu.system.domain.SfNuclearQualityPlan" resultMap="SfNuclearQualityPlanResult">
+        <include refid="selectNuclearQualityPlanVo"/>
+        <where>
+            del_flag = '0'
+            <if test="templateType != null and templateType != ''">AND template_type = #{templateType}</if>
+            <if test="status != null and status != ''">AND status = #{status}</if>
+            <if test="projectName != null and projectName != ''">AND project_name like concat('%', #{projectName}, '%')</if>
+            <if test="planNo != null and planNo != ''">AND plan_no like concat('%', #{planNo}, '%')</if>
+            <if test="filter != null and filter != ''">
+                AND (
+                    template_type like concat('%', #{filter}, '%')
+                    OR project_name like concat('%', #{filter}, '%')
+                    OR plan_title like concat('%', #{filter}, '%')
+                    OR plan_no like concat('%', #{filter}, '%')
+                    OR subject like concat('%', #{filter}, '%')
+                    OR revision like concat('%', #{filter}, '%')
+                    OR status like concat('%', #{filter}, '%')
+                    OR current_node_name like concat('%', #{filter}, '%')
+                    OR date_format(update_time, '%Y-%m-%d %H:%i:%s') like concat('%', #{filter}, '%')
+                )
+            </if>
+        </where>
+        order by update_time desc, create_time desc, plan_id desc
+    </select>
+
+    <select id="selectNuclearQualityPlanById" parameterType="Long" resultMap="SfNuclearQualityPlanResult">
+        <include refid="selectNuclearQualityPlanVo"/>
+        where plan_id = #{planId}
+          and del_flag = '0'
+    </select>
+
+    <insert id="insertNuclearQualityPlan" parameterType="com.liangyu.system.domain.SfNuclearQualityPlan" useGeneratedKeys="true" keyProperty="planId">
+        insert into sf_nuclear_quality_plan(
+            template_type, project_name, plan_title, plan_no, subject, revision, status, stage,
+            workflow_instance_id, current_node_name, current_assignee_name, form_json, attachment_json,
+            del_flag, remark,
+            <if test="createBy != null and createBy != ''">create_by,</if>
+            create_time
+        ) values (
+            #{templateType}, #{projectName}, #{planTitle}, #{planNo}, #{subject}, #{revision}, #{status}, #{stage},
+            #{workflowInstanceId}, #{currentNodeName}, #{currentAssigneeName}, #{formJson}, #{attachmentJson},
+            #{delFlag}, #{remark},
+            <if test="createBy != null and createBy != ''">#{createBy},</if>
+            sysdate()
+        )
+    </insert>
+
+    <update id="updateNuclearQualityPlan" parameterType="com.liangyu.system.domain.SfNuclearQualityPlan">
+        update sf_nuclear_quality_plan
+        <set>
+            template_type = #{templateType},
+            project_name = #{projectName},
+            plan_title = #{planTitle},
+            plan_no = #{planNo},
+            subject = #{subject},
+            revision = #{revision},
+            status = #{status},
+            stage = #{stage},
+            workflow_instance_id = #{workflowInstanceId},
+            current_node_name = #{currentNodeName},
+            current_assignee_name = #{currentAssigneeName},
+            form_json = #{formJson},
+            attachment_json = #{attachmentJson},
+            remark = #{remark},
+            <if test="updateBy != null and updateBy != ''">update_by = #{updateBy},</if>
+            update_time = sysdate()
+        </set>
+        where plan_id = #{planId}
+          and del_flag = '0'
+    </update>
+
+    <delete id="deleteNuclearQualityPlanByIds" parameterType="Long">
+        update sf_nuclear_quality_plan set del_flag = '2' where plan_id in
+        <foreach collection="array" item="planId" open="(" separator="," close=")">
+            #{planId}
+        </foreach>
+    </delete>
+
+</mapper>

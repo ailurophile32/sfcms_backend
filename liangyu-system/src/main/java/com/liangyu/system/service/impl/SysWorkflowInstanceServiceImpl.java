@@ -200,6 +200,28 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     }
 
     @Override
+    @Transactional
+    public SysWorkflowInstance rollbackWorkflowInstance(Long instanceId, int targetNodeIndex, String action, String operator, String updateBy)
+    {
+        SysWorkflowInstance instance = requireExisting(instanceId);
+        if (!INSTANCE_RUNNING.equals(instance.getInstanceStatus()))
+        {
+            throw new ServiceException("流程实例已结束，不能退回");
+        }
+        JSONArray nodes = readNodes(instance.getConfigSnapshot());
+        if (targetNodeIndex < 0 || targetNodeIndex >= nodes.size() || isEndNode(nodes.getJSONObject(targetNodeIndex)))
+        {
+            throw new ServiceException("退回节点不正确");
+        }
+        instance.setCurrentAction(trim(action));
+        instance.setRemark(trim(operator));
+        instance.setUpdateBy(updateBy);
+        applyNode(instance, nodes, targetNodeIndex);
+        workflowInstanceMapper.updateWorkflowInstance(instance);
+        return instance;
+    }
+
+    @Override
     public int deleteWorkflowInstanceByIds(Long[] instanceIds)
     {
         if (instanceIds == null || instanceIds.length == 0)

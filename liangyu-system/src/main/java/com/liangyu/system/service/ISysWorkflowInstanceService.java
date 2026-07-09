@@ -23,5 +23,7 @@ public interface ISysWorkflowInstanceService
 
     SysWorkflowInstance advanceWorkflowInstance(Long instanceId, String action, String operator, String updateBy);
 
+    SysWorkflowInstance rollbackWorkflowInstance(Long instanceId, int targetNodeIndex, String action, String operator, String updateBy);
+
     int deleteWorkflowInstanceByIds(Long[] instanceIds);
 }
