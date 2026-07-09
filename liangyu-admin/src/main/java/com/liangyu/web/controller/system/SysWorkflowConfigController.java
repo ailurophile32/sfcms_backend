@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -41,6 +42,20 @@ public class SysWorkflowConfigController extends BaseController
     public AjaxResult actions()
     {
         return success(WorkflowAction.configurableOptions());
+    }
+
+    @PreAuthorize("@ss.hasPermi('system:workflowConfig:query')")
+    @GetMapping("/meta")
+    public AjaxResult meta()
+    {
+        return success(workflowConfigService.selectWorkflowConfigMeta());
+    }
+
+    @PreAuthorize("@ss.hasPermi('system:workflowConfig:query')")
+    @GetMapping("/draft")
+    public AjaxResult draft(@RequestParam Long formType)
+    {
+        return success(workflowConfigService.buildWorkflowConfigDraft(formType));
     }
 
     @PreAuthorize("@ss.hasPermi('system:workflowConfig:query')")

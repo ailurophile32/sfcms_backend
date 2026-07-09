@@ -57,6 +57,18 @@ public enum WorkflowAction
         return false;
     }
 
+    public static boolean isAllowedInConfig(String code)
+    {
+        for (WorkflowAction action : values())
+        {
+            if (action.code.equals(code))
+            {
+                return action.configurable || action == APPROVE || action == CC;
+            }
+        }
+        return false;
+    }
+
     public static List<Option> configurableOptions()
     {
         List<Option> options = new ArrayList<>();

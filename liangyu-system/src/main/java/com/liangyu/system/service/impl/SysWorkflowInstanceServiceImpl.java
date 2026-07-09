@@ -345,15 +345,15 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
                 List<Long> staffIds = toLongList(rule.getJSONArray("staffIds"));
                 if (!staffIds.isEmpty())
                 {
-                    addAssignees(assignees, staffIds, getLong(rule, "scopeId"),
-                            getLong(rule, "roleId"), rule.getString("role"));
+                    addAssignees(assignees, staffIds, null,
+                            null, rule.getString("role"));
                 }
             }
         }
         List<Long> operatorUserIds = toLongList(config.getJSONArray("operatorUserIds"));
         if (!operatorUserIds.isEmpty())
         {
-            addAssignees(assignees, operatorUserIds, null, getLong(config, "roleId"), config.getString("role"));
+            addAssignees(assignees, operatorUserIds, null, null, config.getString("role"));
         }
     }
 
@@ -394,11 +394,33 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
 
     private boolean requiresIdentityResolution(JSONObject node)
     {
-        if (getLong(node, "roleId") != null || !toLongList(node.getJSONArray("operatorUserIds")).isEmpty())
+        if (requiresIdentityResolutionForConfig(node))
         {
             return true;
         }
-        JSONArray rules = getOperatorRules(node);
+        JSONObject configs = node.getJSONObject("operatorConfigs");
+        if (configs == null || configs.isEmpty())
+        {
+            return false;
+        }
+        for (String key : configs.keySet())
+        {
+            Object value = configs.get(key);
+            if (value instanceof JSONObject && requiresIdentityResolutionForConfig((JSONObject) value))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean requiresIdentityResolutionForConfig(JSONObject config)
+    {
+        if (getLong(config, "roleId") != null || !toLongList(config.getJSONArray("operatorUserIds")).isEmpty())
+        {
+            return true;
+        }
+        JSONArray rules = getOperatorRules(config);
         if (rules == null)
         {
             return false;
@@ -441,6 +463,10 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             {
                 item.put("roleId", roleId);
                 item.put("roleName", getRoleName(user, roleId, roleName));
+            }
+            else if (!StringUtils.isEmpty(roleName))
+            {
+                item.put("roleName", roleName);
             }
             target.put(user.getUserId(), item);
         }

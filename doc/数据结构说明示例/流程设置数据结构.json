@@ -1,0 +1,244 @@
+{
+	"sections": [{
+		"key": "cover",
+		"name": "封面信息",
+		"required": true
+	}, {
+		"key": "process",
+		"name": "质量计划明细",
+		"required": true
+	}, {
+		"key": "change",
+		"name": "升版记录",
+		"required": false
+	}, {
+		"key": "review",
+		"name": "评审意见",
+		"required": true
+	}],
+	"nodes": [{
+		"name": "导入分发",
+		"role": "测试角色0701062535",
+		"type": "填报",
+		"roleId": 101,
+		"actions": ["submit", "withdraw", "transfer", "communicate", "upload"],
+		"allowReject": false,
+		"sectionKeys": ["cover", "process"],
+		"deadlineDays": 0,
+		"operatorStrategy": "role",
+		"ccTargetIds": [],
+		"ccEnabled": false,
+		"ccTiming": "",
+		"ccTargets": [],
+		"operatorConfigs": {
+			"department": {
+				"role": "监造工程师",
+				"roleId": 113,
+				"operatorUsers": [],
+				"operatorUserIds": [],
+				"operatorRules": [{
+					"scope": "",
+					"role": "普通角色",
+					"roleId": 2,
+					"staff": ["嘎嘎嘎"],
+					"staffIds": [106]
+				}]
+			},
+			"externalCompany": {
+				"role": "监造工程师",
+				"roleId": 113,
+				"operatorUsers": [],
+				"operatorUserIds": [],
+				"operatorRules": [{
+					"scope": "中国核电工程有限公司",
+					"scopeId": "external:1",
+					"role": "普通角色",
+					"roleId": 2,
+					"staff": ["摄氏度33"],
+					"staffIds": [104]
+				}]
+			},
+			"workArea": {
+				"role": "监造工程师",
+				"roleId": 113,
+				"operatorUsers": [],
+				"operatorUserIds": [],
+				"operatorRules": []
+			},
+			"role": {
+				"role": "测试角色0701062535",
+				"roleId": 101,
+				"operatorUsers": ["Codex编辑测试", "测试用户0701062535"],
+				"operatorUserIds": [100, 110],
+				"operatorRules": []
+			}
+		}
+	}, {
+		"name": "工艺编制",
+		"role": "制造厂接口人",
+		"type": "填报",
+		"roleId": 114,
+		"actions": ["submit", "transfer", "communicate", "upload"],
+		"allowReject": false,
+		"sectionKeys": ["cover", "process", "change"],
+		"deadlineDays": 7,
+		"operatorStrategy": "role",
+		"ccTargetIds": [],
+		"ccEnabled": false,
+		"ccTiming": "",
+		"ccTargets": [],
+		"operatorConfigs": {
+			"department": {
+				"role": "制造厂接口人",
+				"roleId": 114,
+				"operatorUsers": [],
+				"operatorUserIds": [],
+				"operatorRules": [{
+					"scope": "",
+					"role": "普通角色",
+					"roleId": 2,
+					"staff": ["的方法"],
+					"staffIds": [108]
+				}]
+			},
+			"externalCompany": {
+				"role": "制造厂接口人",
+				"roleId": 114,
+				"operatorUsers": [],
+				"operatorUserIds": [],
+				"operatorRules": []
+			},
+			"workArea": {
+				"role": "制造厂接口人",
+				"roleId": 114,
+				"operatorUsers": [],
+				"operatorUserIds": [],
+				"operatorRules": [{
+					"scope": "",
+					"role": "普通角色",
+					"roleId": 2,
+					"staff": ["李四1"],
+					"staffIds": [2]
+				}]
+			},
+			"role": {
+				"role": "制造厂接口人",
+				"roleId": 114,
+				"operatorUsers": [],
+				"operatorUserIds": [],
+				"operatorRules": []
+			}
+		}
+	}, {
+		"name": "工艺内部编审批",
+		"role": "工艺部",
+		"type": "审批",
+		"roleId": 117,
+		"actions": ["approve", "reject", "transfer", "communicate", "cc"],
+		"allowReject": true,
+		"sectionKeys": ["review"],
+		"deadlineDays": 3,
+		"operatorStrategy": "externalCompany",
+		"ccTargetIds": [2],
+		"ccTargets": ["李四1"],
+		"ccEnabled": true,
+		"ccTiming": "node_completed",
+		"operatorConfigs": {
+			"department": {
+				"role": "工艺部",
+				"roleId": 117,
+				"operatorUsers": [],
+				"operatorUserIds": [],
+				"operatorRules": [{
+					"scope": "工艺部",
+					"scopeId": 229,
+					"role": "工艺工程师",
+					"roleId": 118,
+					"staff": ["李工艺"],
+					"staffIds": [120]
+				}]
+			},
+			"workArea": {
+				"role": "工艺部",
+				"roleId": 117,
+				"operatorUsers": [],
+				"operatorUserIds": [],
+				"operatorRules": []
+			},
+			"externalCompany": {
+				"role": "工艺部",
+				"roleId": 117,
+				"operatorUsers": [],
+				"operatorUserIds": [],
+				"operatorRules": [{
+					"scope": "",
+					"role": "",
+					"staff": ["Codex编辑测试"],
+					"staffIds": [100]
+				}]
+			}
+		}
+	}, {
+		"name": "质控会签",
+		"role": "质量主管",
+		"type": "审批",
+		"roleId": 119,
+		"actions": ["approve", "transfer", "addSign", "communicate", "cc", "reject"],
+		"allowReject": true,
+		"sectionKeys": ["review"],
+		"deadlineDays": 3,
+		"operatorStrategy": "workArea",
+		"ccTargetIds": [2],
+		"ccTargets": ["李四1"],
+		"ccEnabled": true,
+		"ccTiming": "node_completed",
+		"operatorConfigs": {
+			"department": {
+				"role": "质量主管",
+				"roleId": 119,
+				"operatorUsers": [],
+				"operatorUserIds": [],
+				"operatorRules": [{
+					"scope": "",
+					"role": "普通角色",
+					"roleId": 2,
+					"staff": ["张三"],
+					"staffIds": [103]
+				}]
+			},
+			"externalCompany": {
+				"role": "质量主管",
+				"roleId": 119,
+				"operatorUsers": [],
+				"operatorUserIds": [],
+				"operatorRules": [{
+					"scope": "",
+					"role": "",
+					"staff": ["CodexCopyTest"],
+					"staffIds": [102]
+				}]
+			},
+			"workArea": {
+				"role": "质量主管",
+				"roleId": 119,
+				"operatorUsers": [],
+				"operatorUserIds": [],
+				"operatorRules": [{
+					"scope": "1",
+					"role": "",
+					"staff": ["CodexEditTest"],
+					"staffIds": [101]
+				}]
+			}
+		}
+	}, {
+		"name": "完成",
+		"role": "系统",
+		"type": "结束",
+		"actions": [],
+		"allowReject": false,
+		"sectionKeys": [],
+		"deadlineDays": 0
+	}],
+	"areaQualityMap": []
+}

@@ -3,6 +3,7 @@ package com.liangyu.system.service.impl;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.liangyu.common.core.domain.entity.SysUser;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.StringUtils;
 import com.liangyu.system.domain.SysWorkflowConfig;
@@ -10,12 +11,18 @@ import com.liangyu.system.enums.BusinessFormKey;
 import com.liangyu.system.enums.WorkflowAction;
 import com.liangyu.system.enums.WorkflowCcTiming;
 import com.liangyu.system.mapper.SysWorkflowConfigMapper;
+import com.liangyu.system.mapper.SysUserMapper;
 import com.liangyu.system.service.ISysWorkflowConfigService;
 import com.liangyu.system.service.ISysWorkflowInstanceService;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -33,12 +40,15 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
 
     private final ISysWorkflowInstanceService workflowInstanceService;
 
+    private final SysUserMapper userMapper;
+
     @Autowired
     public SysWorkflowConfigServiceImpl(SysWorkflowConfigMapper workflowConfigMapper,
-            ISysWorkflowInstanceService workflowInstanceService)
+            ISysWorkflowInstanceService workflowInstanceService, SysUserMapper userMapper)
     {
         this.workflowConfigMapper = workflowConfigMapper;
         this.workflowInstanceService = workflowInstanceService;
+        this.userMapper = userMapper;
     }
 
     @Override
@@ -52,6 +62,59 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
     public SysWorkflowConfig selectWorkflowConfigById(Long configId)
     {
         return workflowConfigMapper.selectWorkflowConfigById(configId);
+    }
+
+    @Override
+    public Map<String, Object> selectWorkflowConfigMeta()
+    {
+        Map<String, Object> meta = new LinkedHashMap<>();
+        List<Map<String, Object>> formTypes = new ArrayList<>();
+        for (BusinessFormKey form : BusinessFormKey.values())
+        {
+            Map<String, Object> option = option(form.formName(), form.legacyMenuId());
+            option.put("formKey", form.key());
+            formTypes.add(option);
+        }
+        meta.put("formTypes", formTypes);
+        meta.put("nodeTypes", options(
+                option("填报", "填报"),
+                option("审批", "审批"),
+                option("抄送", "抄送"),
+                option("结束", "结束")));
+        meta.put("operatorStrategies", options(
+                option("按角色", "role"),
+                option("按工区", "workArea"),
+                option("按部门", "department"),
+                option("按外部公司", "externalCompany")));
+        meta.put("actions", WorkflowAction.configurableOptions());
+        List<Map<String, Object>> ccTimings = new ArrayList<>();
+        for (WorkflowCcTiming timing : WorkflowCcTiming.values())
+        {
+            ccTimings.add(option(timing.getLabel(), timing.getCode()));
+        }
+        meta.put("ccTimings", ccTimings);
+        meta.put("statusOptions", options(option("启用", STATUS_ENABLED), option("停用", STATUS_DISABLED)));
+        meta.put("defaultFormType", BusinessFormKey.NUCLEAR_QUALITY_PLAN.legacyMenuId());
+        return meta;
+    }
+
+    @Override
+    public SysWorkflowConfig buildWorkflowConfigDraft(Long formType)
+    {
+        BusinessFormKey businessForm = BusinessFormKey.fromMenuId(formType);
+        if (businessForm == null)
+        {
+            throw new ServiceException("关联表单不合法");
+        }
+        SysWorkflowConfig draft = new SysWorkflowConfig();
+        draft.setFormType(businessForm.legacyMenuId());
+        draft.setFormKey(businessForm.key());
+        draft.setFormTypeName(businessForm.formName());
+        draft.setVersion("v1.0");
+        draft.setFlowMode("串行");
+        draft.setStatus(STATUS_DISABLED);
+        draft.setConfigJson(JSON.toJSONString(defaultConfigJson(businessForm)));
+        return draft;
     }
 
     @Override
@@ -127,12 +190,13 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
     public int publishWorkflowConfig(Long configId, String updateBy)
     {
         SysWorkflowConfig workflowConfig = requireExisting(configId);
+        String originalConfigJson = workflowConfig.getConfigJson();
         normalize(workflowConfig);
         workflowConfig.setStatus(STATUS_ENABLED);
         validateBase(workflowConfig);
         validateConfigJson(workflowConfig.getConfigJson());
-        String fingerprint = fingerprint(workflowConfig.getConfigJson());
-        checkVersionIncrement(workflowConfig, fingerprint);
+        String fingerprint = fingerprint(runtimeConfigJson(workflowConfig.getConfigJson()));
+        checkVersionIncrement(workflowConfig, fingerprint, fingerprint(legacyRuntimeConfigJson(originalConfigJson)));
         workflowConfig.setConfigFingerprint(workflowConfig.getVersion() + ":" + fingerprint);
         workflowConfig.setUpdateBy(updateBy);
         int rows = workflowConfigMapper.updateWorkflowConfigPublishInfo(workflowConfig);
@@ -158,6 +222,160 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         return workflowConfigMapper.deleteWorkflowConfigByIds(configIds);
     }
 
+    @SafeVarargs
+    private final List<Map<String, Object>> options(Map<String, Object>... options)
+    {
+        List<Map<String, Object>> values = new ArrayList<>();
+        for (Map<String, Object> option : options)
+        {
+            values.add(option);
+        }
+        return values;
+    }
+
+    private Map<String, Object> option(String label, Object value)
+    {
+        Map<String, Object> option = new LinkedHashMap<>();
+        option.put("label", label);
+        option.put("value", value);
+        return option;
+    }
+
+    private JSONObject defaultConfigJson(BusinessFormKey businessForm)
+    {
+        JSONObject config = new JSONObject();
+        config.put("sections", defaultSections(businessForm));
+        config.put("nodes", defaultNodes(businessForm));
+        config.put("areaQualityMap", businessForm == BusinessFormKey.INTERNAL_WITNESS_PLAN ? defaultAreaQualityMap() : new JSONArray());
+        return config;
+    }
+
+    private JSONArray defaultSections(BusinessFormKey businessForm)
+    {
+        JSONArray sections = new JSONArray();
+        switch (businessForm)
+        {
+            case WORK_CONTACT:
+                sections.add(section("stage1_info", "信息录入", true));
+                sections.add(section("stage2_pm", "项目经理协调", true));
+                sections.add(section("stage3_biz", "业务部门处理", true));
+                sections.add(section("stage4_audit", "审核", true));
+                break;
+            case QUALITY_RELEASE:
+                sections.add(section("logistics_basic", "物流发起", true));
+                sections.add(section("prep_files", "放行准备", true));
+                sections.add(section("external_files", "外检执行", true));
+                sections.add(section("approval_parallel", "审批关闭", true));
+                sections.add(section("monitor_prep", "监装准备", false));
+                sections.add(section("monitor_return", "回传", false));
+                sections.add(section("monitor_approval", "监装审批关闭", false));
+                break;
+            case RCA:
+                sections.add(section("problem", "问题登记", true));
+                sections.add(section("analysis", "组织原因分析", true));
+                sections.add(section("cause_review", "原因审核", true));
+                sections.add(section("duty", "责任判定", true));
+                sections.add(section("measure", "纠正措施", true));
+                sections.add(section("close_verify", "关闭验证", true));
+                break;
+            case WITNESS_NOTICE:
+                sections.add(section("notice_entry", "见证通知信息录入", true));
+                sections.add(section("cust_attend", "客户出席人员安排", true));
+                sections.add(section("int_attend", "内部出席人员安排", true));
+                sections.add(section("exec_entry", "见证执行信息录入", true));
+                sections.add(section("notice_close", "审核关闭", true));
+                break;
+            case INTERNAL_WITNESS_PLAN:
+                sections.add(section("plan_basic", "计划基础信息", true));
+                sections.add(section("area_confirm", "工区确认", true));
+                sections.add(section("notice_ready", "通知准备", false));
+                break;
+            case NUCLEAR_QUALITY_PLAN:
+            default:
+                sections.add(section("cover", "封面信息", true));
+                sections.add(section("process", "质量计划明细", true));
+                sections.add(section("change", "升版记录", false));
+                sections.add(section("review", "评审意见", true));
+                break;
+        }
+        return sections;
+    }
+
+    private JSONArray defaultNodes(BusinessFormKey businessForm)
+    {
+        JSONArray nodes = new JSONArray();
+        if (businessForm == BusinessFormKey.INTERNAL_WITNESS_PLAN)
+        {
+            nodes.add(node("提交", "填报", "监造工程师", "role", array("plan_basic"), array("submit", "withdraw", "upload", "print"), false, 0, false, null, new JSONArray()));
+            nodes.add(node("待确认", "审批", "工区质量员", "workArea", array("area_confirm"), array("approve", "reject", "transfer", "cc", "communicate"), true, 3, true, "node_completed", array("项目经理")));
+            nodes.add(node("待发通知单", "审批", "监造工程师", "role", array("notice_ready"), array("approve", "reject", "transfer", "cc", "communicate", "generateNotice"), true, 3, true, "node_completed", array("项目经理")));
+            nodes.add(node("完成", "结束", "系统", "role", new JSONArray(), new JSONArray(), false, 0, false, null, new JSONArray()));
+            return nodes;
+        }
+        nodes.add(node("发起", "填报", "发起人", "role", array("basic"), array("submit"), false, 0, false, null, new JSONArray()));
+        nodes.add(node("完成", "结束", "系统", "role", new JSONArray(), new JSONArray(), false, 0, false, null, new JSONArray()));
+        return nodes;
+    }
+
+    private JSONObject section(String key, String name, boolean required)
+    {
+        JSONObject section = new JSONObject();
+        section.put("key", key);
+        section.put("name", name);
+        section.put("required", required);
+        return section;
+    }
+
+    private JSONObject node(String name, String type, String role, String operatorStrategy, JSONArray sectionKeys,
+            JSONArray actions, boolean allowReject, int deadlineDays, boolean ccEnabled, String ccTiming, JSONArray ccTargets)
+    {
+        JSONObject node = new JSONObject();
+        node.put("name", name);
+        node.put("type", type);
+        node.put("role", role);
+        node.put("operatorStrategy", operatorStrategy);
+        node.put("sectionKeys", sectionKeys);
+        node.put("actions", actions);
+        node.put("allowReject", allowReject);
+        node.put("deadlineDays", deadlineDays);
+        if (ccEnabled)
+        {
+            node.put("ccEnabled", true);
+            node.put("ccTiming", ccTiming);
+            node.put("ccTargets", ccTargets);
+        }
+        return node;
+    }
+
+    private JSONArray defaultAreaQualityMap()
+    {
+        JSONArray rows = new JSONArray();
+        rows.add(areaQuality("试装", array("张工", "李监造")));
+        rows.add(areaQuality("线圈", array("王志嘉", "王明洁")));
+        rows.add(areaQuality("电装", array("陈卫波", "周有幸")));
+        rows.add(areaQuality("电装（试装）", array("陈卫波", "周有幸")));
+        rows.add(areaQuality("金工", array("王监理")));
+        return rows;
+    }
+
+    private JSONObject areaQuality(String workArea, JSONArray staff)
+    {
+        JSONObject row = new JSONObject();
+        row.put("workArea", workArea);
+        row.put("staff", staff);
+        return row;
+    }
+
+    private JSONArray array(Object... values)
+    {
+        JSONArray array = new JSONArray();
+        for (Object value : values)
+        {
+            array.add(value);
+        }
+        return array;
+    }
+
     private void normalizeQuery(SysWorkflowConfig workflowConfig)
     {
         if (workflowConfig == null)
@@ -180,14 +398,8 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         BusinessFormKey businessForm = BusinessFormKey.fromKey(workflowConfig.getFormKey());
         if (businessForm != null)
         {
-            if (workflowConfig.getFormType() == null)
-            {
-                workflowConfig.setFormType(businessForm.legacyMenuId());
-            }
-            if (StringUtils.isEmpty(workflowConfig.getFormTypeName()))
-            {
-                workflowConfig.setFormTypeName(businessForm.formName());
-            }
+            workflowConfig.setFormType(businessForm.legacyMenuId());
+            workflowConfig.setFormTypeName(businessForm.formName());
         }
         workflowConfig.setVersion(trim(workflowConfig.getVersion()));
         workflowConfig.setFlowMode(StringUtils.isEmpty(workflowConfig.getFlowMode()) ? "串行" : trim(workflowConfig.getFlowMode()));
@@ -207,10 +419,174 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         {
             for (int i = 0; i < nodes.size(); i++)
             {
-                normalizeCcTiming(nodes.getJSONObject(i), i + 1);
+                JSONObject node = nodes.getJSONObject(i);
+                normalizeNodeActions(node);
+                normalizeNodeOperatorConfig(node);
+                normalizeCcTiming(node, i + 1);
             }
         }
         return JSON.toJSONString(config);
+    }
+
+    private void normalizeNodeActions(JSONObject node)
+    {
+        String type = trim(node.getString("type"));
+        if (isEndNode(type))
+        {
+            node.put("actions", new JSONArray());
+            node.put("role", "系统");
+            node.remove("operatorStrategy");
+            node.remove("operatorUsers");
+            node.remove("operatorUserIds");
+            node.remove("operatorRules");
+            node.remove("operatorConfigs");
+            node.remove("ccEnabled");
+            node.remove("ccTiming");
+            node.remove("ccTargets");
+            node.remove("ccTargetIds");
+            return;
+        }
+        JSONArray source = node.getJSONArray("actions");
+        Set<String> unique = new LinkedHashSet<>();
+        if (source != null)
+        {
+            for (int i = 0; i < source.size(); i++)
+            {
+                String action = trim(source.getString(i));
+                if (!StringUtils.isEmpty(action)
+                        && (!WorkflowAction.contains(action) || WorkflowAction.isAllowedInConfig(action)))
+                {
+                    unique.add(action);
+                }
+            }
+        }
+        boolean ccEnabled = isEnabled(node.get("ccEnabled")) || unique.contains(WorkflowAction.CC.getCode());
+        if (ccEnabled)
+        {
+            unique.add(WorkflowAction.CC.getCode());
+        }
+        else
+        {
+            unique.remove(WorkflowAction.CC.getCode());
+        }
+        JSONArray actions = new JSONArray();
+        actions.addAll(unique);
+        node.put("actions", actions);
+        node.put("ccEnabled", ccEnabled);
+        if (!ccEnabled)
+        {
+            node.put("ccTiming", "");
+            node.put("ccTargets", new JSONArray());
+            node.put("ccTargetIds", new JSONArray());
+        }
+    }
+
+    private void normalizeNodeOperatorConfig(JSONObject node)
+    {
+        if (isEndNode(trim(node.getString("type"))))
+        {
+            return;
+        }
+        String strategy = trim(node.getString("operatorStrategy"));
+        if (StringUtils.isEmpty(strategy))
+        {
+            strategy = "role";
+            node.put("operatorStrategy", strategy);
+        }
+        JSONObject operatorConfigs = normalizeOperatorConfigs(node, strategy);
+        node.remove("operatorUsers");
+        node.remove("operatorUserIds");
+        node.remove("operatorRules");
+        node.put("operatorConfigs", operatorConfigs);
+    }
+
+    private JSONObject normalizeOperatorConfigs(JSONObject node, String currentStrategy)
+    {
+        JSONObject configs = new JSONObject();
+        JSONObject source = node.getJSONObject("operatorConfigs");
+        if (source != null)
+        {
+            for (String strategy : source.keySet())
+            {
+                Object value = source.get(strategy);
+                if (value instanceof JSONObject)
+                {
+                    configs.put(strategy, normalizeOperatorConfig(strategy, (JSONObject) value));
+                }
+            }
+        }
+        if (!configs.containsKey(currentStrategy))
+        {
+            JSONObject current = new JSONObject();
+            current.put("role", trim(node.getString("role")));
+            if (node.get("roleId") != null)
+            {
+                current.put("roleId", node.get("roleId"));
+            }
+            current.put("operatorUsers", copyArray(node.getJSONArray("operatorUsers")));
+            current.put("operatorUserIds", copyArray(node.getJSONArray("operatorUserIds")));
+            current.put("operatorRules", normalizeOperatorRules(getOperatorRules(node)));
+            configs.put(currentStrategy, normalizeOperatorConfig(currentStrategy, current));
+        }
+        return configs;
+    }
+
+    private JSONObject normalizeOperatorConfig(String strategy, JSONObject config)
+    {
+        JSONObject normalized = new JSONObject();
+        normalized.put("role", trim(config.getString("role")));
+        if (config.get("roleId") != null)
+        {
+            normalized.put("roleId", config.get("roleId"));
+        }
+        if ("role".equals(strategy))
+        {
+            normalized.put("operatorUsers", copyArray(config.getJSONArray("operatorUsers")));
+            normalized.put("operatorUserIds", copyArray(config.getJSONArray("operatorUserIds")));
+            normalized.put("operatorRules", new JSONArray());
+        }
+        else
+        {
+            normalized.put("operatorUsers", new JSONArray());
+            normalized.put("operatorUserIds", new JSONArray());
+            normalized.put("operatorRules", normalizeOperatorRules(getOperatorRules(config)));
+        }
+        return normalized;
+    }
+
+    private JSONArray normalizeOperatorRules(JSONArray rules)
+    {
+        JSONArray normalized = new JSONArray();
+        if (rules == null)
+        {
+            return normalized;
+        }
+        for (int i = 0; i < rules.size(); i++)
+        {
+            JSONObject rule = rules.getJSONObject(i);
+            if (hasOperatorRuleValue(rule))
+            {
+                normalized.add(rule);
+            }
+        }
+        return normalized;
+    }
+
+    private boolean hasOperatorRuleValue(JSONObject rule)
+    {
+        return rule != null && (!StringUtils.isEmpty(trim(rule.getString("scope"))) || rule.get("scopeId") != null
+                || !StringUtils.isEmpty(trim(rule.getString("role"))) || rule.get("roleId") != null
+                || hasEffectiveValue(rule.getJSONArray("staff")) || hasEffectiveValue(rule.getJSONArray("staffIds")));
+    }
+
+    private JSONArray copyArray(JSONArray source)
+    {
+        JSONArray array = new JSONArray();
+        if (source != null)
+        {
+            array.addAll(source);
+        }
+        return array;
     }
 
     private void normalizeCcTiming(JSONObject node, int index)
@@ -282,10 +658,68 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         {
             throw new ServiceException("请至少配置一个流程节点");
         }
+        validateSections(config, nodes);
         for (int i = 0; i < nodes.size(); i++)
         {
             JSONObject node = nodes.getJSONObject(i);
             validateNode(node, i + 1);
+        }
+    }
+
+    private void validateSections(JSONObject config, JSONArray nodes)
+    {
+        JSONArray sections = config.getJSONArray("sections");
+        if (sections == null || sections.isEmpty())
+        {
+            return;
+        }
+        Set<String> sectionKeys = new LinkedHashSet<>();
+        Map<String, String> sectionNames = new LinkedHashMap<>();
+        Set<String> requiredKeys = new LinkedHashSet<>();
+        Set<String> assignedKeys = new LinkedHashSet<>();
+        for (int i = 0; i < sections.size(); i++)
+        {
+            JSONObject section = sections.getJSONObject(i);
+            String key = trim(section.getString("key"));
+            if (StringUtils.isEmpty(key))
+            {
+                continue;
+            }
+            sectionKeys.add(key);
+            sectionNames.put(key, StringUtils.isEmpty(trim(section.getString("name"))) ? key : trim(section.getString("name")));
+            if (!Boolean.FALSE.equals(section.getBoolean("required")))
+            {
+                requiredKeys.add(key);
+            }
+        }
+        for (int i = 0; i < nodes.size(); i++)
+        {
+            JSONObject node = nodes.getJSONObject(i);
+            JSONArray keys = node.getJSONArray("sectionKeys");
+            if (keys == null || isEndNode(trim(node.getString("type"))))
+            {
+                continue;
+            }
+            for (int j = 0; j < keys.size(); j++)
+            {
+                String key = trim(keys.getString(j));
+                if (StringUtils.isEmpty(key))
+                {
+                    continue;
+                }
+                if (!sectionKeys.contains(key))
+                {
+                    throw new ServiceException("第" + (i + 1) + "个节点关联区块不存在：" + key);
+                }
+                assignedKeys.add(key);
+            }
+        }
+        for (String key : requiredKeys)
+        {
+            if (!assignedKeys.contains(key))
+            {
+                throw new ServiceException("必填区块「" + sectionNames.get(key) + "」未分配到流程节点");
+            }
         }
     }
 
@@ -332,6 +766,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         {
             throw new ServiceException("第" + index + "个节点类型不能为空");
         }
+        validateDeadlineDays(node, index);
         if (isEndNode(type))
         {
             JSONArray actions = node.getJSONArray("actions");
@@ -355,12 +790,21 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         Object ccEnabled = node.get("ccEnabled");
         if (isEnabled(ccEnabled))
         {
-            JSONArray ccTargets = node.getJSONArray("ccTargets");
             JSONArray ccTargetIds = node.getJSONArray("ccTargetIds");
-            if (!hasEffectiveValue(ccTargets) && !hasEffectiveValue(ccTargetIds))
+            if (!hasEffectiveValue(ccTargetIds))
             {
                 throw new ServiceException("第" + index + "个节点抄送对象不能为空");
             }
+        }
+        validateAssigneeIds(node, index);
+    }
+
+    private void validateDeadlineDays(JSONObject node, int index)
+    {
+        Integer deadlineDays = node.getInteger("deadlineDays");
+        if (deadlineDays != null && (deadlineDays < 0 || deadlineDays > 99))
+        {
+            throw new ServiceException("第" + index + "个节点办理期限必须在0-99天之间");
         }
     }
 
@@ -385,7 +829,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         for (int i = 0; i < actions.size(); i++)
         {
             String action = trim(actions.getString(i));
-            if (StringUtils.isEmpty(action) || !WorkflowAction.contains(action))
+            if (StringUtils.isEmpty(action) || !WorkflowAction.isAllowedInConfig(action))
             {
                 throw new ServiceException("第" + nodeIndex + "个节点动作不合法：" + action);
             }
@@ -412,14 +856,10 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
 
     private boolean hasOperatorRule(JSONObject node)
     {
-        if (hasOperatorAssignee(node))
-        {
-            return true;
-        }
         JSONObject configs = node.getJSONObject("operatorConfigs");
         if (configs == null || configs.isEmpty())
         {
-            return false;
+            return hasOperatorAssignee(node);
         }
         for (String key : configs.keySet())
         {
@@ -434,7 +874,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
 
     private boolean hasOperatorAssignee(JSONObject config)
     {
-        if (hasEffectiveValue(config.getJSONArray("operatorUserIds")) || hasEffectiveValue(config.getJSONArray("operatorUsers")))
+        if (hasEffectiveValue(config.getJSONArray("operatorUserIds")))
         {
             return true;
         }
@@ -446,7 +886,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         for (int i = 0; i < rules.size(); i++)
         {
             JSONObject rule = rules.getJSONObject(i);
-            if (hasEffectiveValue(rule.getJSONArray("staffIds")) || hasEffectiveValue(rule.getJSONArray("staff")))
+            if (hasEffectiveValue(rule.getJSONArray("staffIds")))
             {
                 return true;
             }
@@ -466,6 +906,115 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
             JSONArray array = new JSONArray();
             array.add(value);
             return array;
+        }
+        return null;
+    }
+
+    private void validateAssigneeIds(JSONObject node, int index)
+    {
+        JSONObject configs = node.getJSONObject("operatorConfigs");
+        if (configs == null || configs.isEmpty())
+        {
+            validateOperatorConfigIds(node, index);
+        }
+        else
+        {
+            for (String key : configs.keySet())
+            {
+                Object value = configs.get(key);
+                if (value instanceof JSONObject)
+                {
+                    validateOperatorConfigIds((JSONObject) value, index);
+                }
+            }
+        }
+        if (isEnabled(node.get("ccEnabled")))
+        {
+            validateUserIds(toLongList(node.getJSONArray("ccTargetIds")), null, null,
+                    "第" + index + "个节点抄送对象无效");
+        }
+    }
+
+    private void validateOperatorConfigIds(JSONObject config, int index)
+    {
+        validateUserIds(toLongList(config.getJSONArray("operatorUserIds")), null, null,
+                "第" + index + "个节点办理人无效");
+        JSONArray rules = getOperatorRules(config);
+        if (rules == null)
+        {
+            return;
+        }
+        for (int i = 0; i < rules.size(); i++)
+        {
+            JSONObject rule = rules.getJSONObject(i);
+            validateUserIds(toLongList(rule.getJSONArray("staffIds")), null,
+                    null, "第" + index + "个节点办理人无效");
+        }
+    }
+
+    private void validateUserIds(List<Long> userIds, Long deptId, Long roleId, String message)
+    {
+        if (userIds.isEmpty())
+        {
+            return;
+        }
+        List<SysUser> users = userMapper.selectWorkflowAssignees(userIds, deptId, roleId);
+        Set<Long> foundIds = new LinkedHashSet<>();
+        if (users != null)
+        {
+            for (SysUser user : users)
+            {
+                if (user.getUserId() != null)
+                {
+                    foundIds.add(user.getUserId());
+                }
+            }
+        }
+        if (!foundIds.containsAll(userIds))
+        {
+            throw new ServiceException(message);
+        }
+    }
+
+    private List<Long> toLongList(JSONArray source)
+    {
+        List<Long> values = new ArrayList<>();
+        if (source == null)
+        {
+            return values;
+        }
+        for (int i = 0; i < source.size(); i++)
+        {
+            Long value = toLong(source.get(i));
+            if (value != null && !values.contains(value))
+            {
+                values.add(value);
+            }
+        }
+        return values;
+    }
+
+    private Long getLong(JSONObject object, String key)
+    {
+        return object == null ? null : toLong(object.get(key));
+    }
+
+    private Long toLong(Object value)
+    {
+        if (value instanceof Number)
+        {
+            return ((Number) value).longValue();
+        }
+        if (value instanceof String && !StringUtils.isEmpty((String) value))
+        {
+            try
+            {
+                return Long.valueOf(((String) value).trim());
+            }
+            catch (NumberFormatException e)
+            {
+                return null;
+            }
         }
         return null;
     }
@@ -491,7 +1040,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
                 ? String.valueOf(workflowConfig.getFormType()) : workflowConfig.getFormTypeName();
     }
 
-    private void checkVersionIncrement(SysWorkflowConfig workflowConfig, String currentHash)
+    private void checkVersionIncrement(SysWorkflowConfig workflowConfig, String currentHash, String... compatibleHashes)
     {
         String stored = workflowConfig.getConfigFingerprint();
         if (StringUtils.isEmpty(stored))
@@ -509,6 +1058,16 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         if (storedHash.equals(currentHash))
         {
             return;
+        }
+        if (compatibleHashes != null)
+        {
+            for (String compatibleHash : compatibleHashes)
+            {
+                if (storedHash.equals(compatibleHash))
+                {
+                    return;
+                }
+            }
         }
         if (storedVersion == null || compareVersion(workflowConfig.getVersion(), storedVersion) <= 0)
         {
@@ -569,6 +1128,52 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         {
             throw new ServiceException("生成流程配置指纹失败");
         }
+    }
+
+    private String runtimeConfigJson(String configJson)
+    {
+        JSONObject config = parseConfigJson(configJson);
+        JSONObject runtime = new JSONObject();
+        runtime.put("nodes", canonicalRuntimeNodes(config.getJSONArray("nodes")));
+        JSONArray areaQualityMap = config.getJSONArray("areaQualityMap");
+        if (areaQualityMap != null && !areaQualityMap.isEmpty())
+        {
+            runtime.put("areaQualityMap", areaQualityMap);
+        }
+        else
+        {
+            runtime.put("areaQualityMap", new JSONArray());
+        }
+        return JSON.toJSONString(runtime);
+    }
+
+    private String legacyRuntimeConfigJson(String configJson)
+    {
+        JSONObject config = parseConfigJson(configJson);
+        JSONObject runtime = new JSONObject();
+        runtime.put("nodes", config.getJSONArray("nodes") == null ? new JSONArray() : config.getJSONArray("nodes"));
+        JSONArray areaQualityMap = config.getJSONArray("areaQualityMap");
+        runtime.put("areaQualityMap", areaQualityMap == null ? new JSONArray() : areaQualityMap);
+        return JSON.toJSONString(runtime);
+    }
+
+    private JSONArray canonicalRuntimeNodes(JSONArray nodes)
+    {
+        JSONArray normalized = new JSONArray();
+        if (nodes == null)
+        {
+            return normalized;
+        }
+        for (int i = 0; i < nodes.size(); i++)
+        {
+            JSONObject node = JSON.parseObject(JSON.toJSONString(nodes.getJSONObject(i)));
+            if (isEndNode(trim(node.getString("type"))))
+            {
+                normalizeNodeActions(node);
+            }
+            normalized.add(node);
+        }
+        return normalized;
     }
 
     private String nextCopyCode(String flowCode)
