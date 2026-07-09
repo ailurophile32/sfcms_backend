@@ -1,4 +1,4 @@
-package com.liangyu.web.controller.quality;
+package com.liangyu.web.controller.plan;
 
 import com.liangyu.common.annotation.Log;
 import com.liangyu.common.core.controller.BaseController;
@@ -23,13 +23,13 @@ import org.springframework.web.multipart.MultipartFile;
 import java.util.List;
 
 @RestController
-@RequestMapping("/quality/nuclearQualityPlan")
+@RequestMapping("/plan/nuclearQualityPlan")
 public class SfNuclearQualityPlanController extends BaseController
 {
     @Autowired
     private ISfNuclearQualityPlanService planService;
 
-    @PreAuthorize("@ss.hasPermi('quality:nuclearQualityPlan:list')")
+    @PreAuthorize("@ss.hasPermi('workplan:nuclearQualityPlan:list')")
     @GetMapping("/list")
     public TableDataInfo list(SfNuclearQualityPlan plan)
     {
@@ -38,7 +38,14 @@ public class SfNuclearQualityPlanController extends BaseController
         return getDataTable(list);
     }
 
-    @PreAuthorize("@ss.hasPermi('quality:nuclearQualityPlan:query')")
+    @PreAuthorize("@ss.hasPermi('workplan:nuclearQualityPlan:list')")
+    @GetMapping("/options")
+    public AjaxResult options()
+    {
+        return success(planService.selectNuclearQualityPlanOptions());
+    }
+
+    @PreAuthorize("@ss.hasPermi('workplan:nuclearQualityPlan:query')")
     @GetMapping("/{planId}")
     public AjaxResult getInfo(@PathVariable Long planId)
     {
@@ -46,7 +53,7 @@ public class SfNuclearQualityPlanController extends BaseController
     }
 
     @Log(title = "核电质量计划", businessType = BusinessType.INSERT)
-    @PreAuthorize("@ss.hasPermi('quality:nuclearQualityPlan:add')")
+    @PreAuthorize("@ss.hasPermi('workplan:nuclearQualityPlan:add')")
     @PostMapping
     public AjaxResult add(@RequestBody SfNuclearQualityPlan plan)
     {
@@ -54,7 +61,7 @@ public class SfNuclearQualityPlanController extends BaseController
     }
 
     @Log(title = "核电质量计划", businessType = BusinessType.UPDATE)
-    @PreAuthorize("@ss.hasPermi('quality:nuclearQualityPlan:edit')")
+    @PreAuthorize("@ss.hasPermi('workplan:nuclearQualityPlan:edit')")
     @PutMapping
     public AjaxResult edit(@RequestBody SfNuclearQualityPlan plan)
     {
@@ -62,7 +69,7 @@ public class SfNuclearQualityPlanController extends BaseController
     }
 
     @Log(title = "核电质量计划复制", businessType = BusinessType.INSERT)
-    @PreAuthorize("@ss.hasPermi('quality:nuclearQualityPlan:add')")
+    @PreAuthorize("@ss.hasPermi('workplan:nuclearQualityPlan:add')")
     @PostMapping("/{planId}/copy")
     public AjaxResult copy(@PathVariable Long planId)
     {
@@ -70,7 +77,7 @@ public class SfNuclearQualityPlanController extends BaseController
     }
 
     @Log(title = "核电质量计划办理", businessType = BusinessType.UPDATE)
-    @PreAuthorize("@ss.hasPermi('quality:nuclearQualityPlan:edit')")
+    @PreAuthorize("@ss.hasPermi('workplan:nuclearQualityPlan:edit')")
     @PostMapping("/{planId}/submit")
     public AjaxResult submit(@PathVariable Long planId, @RequestBody(required = false) SfNuclearQualityPlan plan)
     {
@@ -78,7 +85,7 @@ public class SfNuclearQualityPlanController extends BaseController
     }
 
     @Log(title = "核电质量计划退回", businessType = BusinessType.UPDATE)
-    @PreAuthorize("@ss.hasPermi('quality:nuclearQualityPlan:edit')")
+    @PreAuthorize("@ss.hasPermi('workplan:nuclearQualityPlan:edit')")
     @PostMapping("/{planId}/reject")
     public AjaxResult reject(@PathVariable Long planId, @RequestBody(required = false) SfNuclearQualityPlan plan)
     {
@@ -86,7 +93,7 @@ public class SfNuclearQualityPlanController extends BaseController
     }
 
     @Log(title = "核电质量计划明细导入", businessType = BusinessType.IMPORT)
-    @PreAuthorize("@ss.hasPermi('quality:nuclearQualityPlan:edit')")
+    @PreAuthorize("@ss.hasPermi('workplan:nuclearQualityPlan:edit')")
     @PostMapping("/importRows")
     public AjaxResult importRows(@RequestParam("file") MultipartFile file,
             @RequestParam("templateType") String templateType)
@@ -95,7 +102,7 @@ public class SfNuclearQualityPlanController extends BaseController
     }
 
     @Log(title = "核电质量计划", businessType = BusinessType.DELETE)
-    @PreAuthorize("@ss.hasPermi('quality:nuclearQualityPlan:remove')")
+    @PreAuthorize("@ss.hasPermi('workplan:nuclearQualityPlan:remove')")
     @DeleteMapping("/{planIds}")
     public AjaxResult remove(@PathVariable Long[] planIds)
     {

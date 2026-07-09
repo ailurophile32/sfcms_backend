@@ -61,6 +61,58 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     }
 
     @Override
+    public JSONObject selectNuclearQualityPlanOptions()
+    {
+        JSONObject data = new JSONObject();
+        data.put("templateOptions", optionArray(new String[][] {
+                { "广核", TEMPLATE_CGN },
+                { "中核", TEMPLATE_CNNC }
+        }));
+        data.put("statusOptions", optionArray(new String[][] {
+                { "草稿", "草稿" },
+                { "编制中", "编制中" },
+                { "审批中", "审批中" },
+                { "已完成", "已完成" },
+                { "已关闭", "已关闭" }
+        }));
+        data.put("stageOptions", optionArray(new String[][] {
+                { "导入分发", "1" },
+                { "工艺编制", "2" },
+                { "工艺内部编审批", "3" },
+                { "质控会签", "4" },
+                { "完成", "5" }
+        }));
+        data.put("noticePointOptions", optionArray(new String[][] {
+                { "R", "R" },
+                { "W", "W" },
+                { "H", "H" }
+        }));
+        data.put("qualityControlPointOptions", optionArray(new String[][] {
+                { "R", "R" },
+                { "W", "W" },
+                { "H", "H" }
+        }));
+        data.put("qaGradeOptions", optionArray(new String[][] {
+                { "Q1", "Q1" },
+                { "Q2", "Q2" },
+                { "Q3", "Q3" },
+                { "NA", "NA" }
+        }));
+        data.put("nuclearSafetyClassOptions", optionArray(new String[][] {
+                { "NC", "NC" },
+                { "1E", "1E" },
+                { "非核级", "非核级" }
+        }));
+        data.put("specGradeOptions", optionArray(new String[][] {
+                { "S1", "S1" },
+                { "S2", "S2" },
+                { "S3", "S3" },
+                { "NA", "NA" }
+        }));
+        return data;
+    }
+
+    @Override
     @Transactional(rollbackFor = Exception.class)
     public SfNuclearQualityPlan insertNuclearQualityPlan(SfNuclearQualityPlan plan, String operName)
     {
@@ -117,7 +169,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     @Transactional(rollbackFor = Exception.class)
     public SfNuclearQualityPlan submitNuclearQualityPlan(Long planId, SfNuclearQualityPlan plan, String operName)
     {
-        SfNuclearQualityPlan current = saveIncoming(planId, plan, operName);
+        SfNuclearQualityPlan current = saveIncoming(planId, plan, operName, true);
         int stage = current.getStage() == null ? 1 : current.getStage();
         JSONObject form = readForm(current.getFormJson());
         if (stage == 1)
@@ -170,7 +222,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     @Transactional(rollbackFor = Exception.class)
     public SfNuclearQualityPlan rejectNuclearQualityPlan(Long planId, SfNuclearQualityPlan plan, String operName)
     {
-        SfNuclearQualityPlan current = saveIncoming(planId, plan, operName);
+        SfNuclearQualityPlan current = saveIncoming(planId, plan, operName, false);
         int stage = current.getStage() == null ? 1 : current.getStage();
         if (stage != 3 && stage != 4)
         {
@@ -214,7 +266,8 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         return result;
     }
 
-    private SfNuclearQualityPlan saveIncoming(Long planId, SfNuclearQualityPlan incoming, String operName)
+    private SfNuclearQualityPlan saveIncoming(Long planId, SfNuclearQualityPlan incoming, String operName,
+            boolean validateStageOne)
     {
         SfNuclearQualityPlan current = requireExisting(planId);
         if (isFinished(current))
@@ -226,6 +279,10 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             incoming.setPlanId(planId);
             mergeStableFields(incoming, current);
             normalize(incoming);
+            if (validateStageOne && (current.getStage() == null || current.getStage() == 1))
+            {
+                validateProjectAndPlanNo(incoming);
+            }
             incoming.setUpdateBy(operName);
             planMapper.updateNuclearQualityPlan(incoming);
             current = requireExisting(planId);
@@ -529,13 +586,13 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             {
                 header.put("desc", index);
             }
+            else if (matches(text, "适用文件版本", "文件版本", "版次", "版本"))
+            {
+                header.put("appRev", index);
+            }
             else if (matches(text, "适用文件编号", "适用文件", "文件编号"))
             {
                 header.put("appDocNo", index);
-            }
-            else if (matches(text, "版次", "版本"))
-            {
-                header.put("appRev", index);
             }
             else if (matches(text, "操作者", "操作人", "operator"))
             {
@@ -545,15 +602,15 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             {
                 header.put("notification", index);
             }
-            else if (matches(text, "一级见证", "见证i", "见证1"))
+            else if (matches(text, "上发厂代表", "一级见证", "见证i", "见证1"))
             {
                 header.put("witnessI", index);
             }
-            else if (matches(text, "二级见证", "见证ii", "见证2"))
+            else if (matches(text, "客户方代表", "二级见证", "见证ii", "见证2"))
             {
                 header.put("witnessII", index);
             }
-            else if (matches(text, "记录编号", "记录"))
+            else if (matches(text, "记录报告号", "记录编号", "记录"))
             {
                 header.put("recordNo", index);
             }
@@ -563,27 +620,27 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             }
             return;
         }
-        if (matches(text, "工序内容", "工序描述", "工序", "质量控制点"))
+        if (matches(text, "工序名称", "工序内容", "工序描述", "工序", "质量控制点"))
         {
             header.put("procedure", index);
         }
-        else if (matches(text, "文件编号", "适用文件", "文件"))
-        {
-            header.put("docNo", index);
-        }
-        else if (matches(text, "版次", "版本"))
+        else if (matches(text, "文件版本", "版次", "版本"))
         {
             header.put("docRev", index);
         }
-        else if (matches(text, "甲方控制点", "甲方", "pointa"))
+        else if (matches(text, "文件编号", "适用文件编号", "适用文件"))
+        {
+            header.put("docNo", index);
+        }
+        else if (matches(text, "a控制点", "a质量控制点", "甲方控制点", "甲方", "pointa"))
         {
             header.put("pointA", index);
         }
-        else if (matches(text, "乙方控制点", "乙方", "pointb"))
+        else if (matches(text, "b控制点", "b质量控制点", "乙方控制点", "乙方", "pointb"))
         {
             header.put("pointB", index);
         }
-        else if (matches(text, "丙方控制点", "丙方", "pointc"))
+        else if (matches(text, "c控制点", "c质量控制点", "丙方控制点", "丙方", "pointc"))
         {
             header.put("pointC", index);
         }
@@ -591,15 +648,15 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         {
             header.put("operator", index);
         }
-        else if (matches(text, "甲方实施", "impla"))
+        else if (matches(text, "a实施", "实施情况a", "甲方实施", "impla"))
         {
             header.put("implA", index);
         }
-        else if (matches(text, "乙方实施", "implb"))
+        else if (matches(text, "b实施", "实施情况b", "乙方实施", "implb"))
         {
             header.put("implB", index);
         }
-        else if (matches(text, "丙方实施", "implc"))
+        else if (matches(text, "c实施", "实施情况c", "丙方实施", "implc"))
         {
             header.put("implC", index);
         }
@@ -799,6 +856,23 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             throw new ServiceException("质量计划不存在");
         }
         return plan;
+    }
+
+    private JSONArray optionArray(String[][] items)
+    {
+        JSONArray options = new JSONArray();
+        if (items == null)
+        {
+            return options;
+        }
+        for (String[] item : items)
+        {
+            JSONObject option = new JSONObject();
+            option.put("label", item[0]);
+            option.put("value", item[1]);
+            options.add(option);
+        }
+        return options;
     }
 
     private boolean isFinished(SfNuclearQualityPlan plan)

@@ -45,13 +45,17 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="filter != null and filter != ''">
                 AND (
                     template_type like concat('%', #{filter}, '%')
+                    OR (#{filter} = '广核' AND template_type = 'tpl1')
+                    OR (#{filter} = '中核' AND template_type = 'tpl2')
                     OR project_name like concat('%', #{filter}, '%')
                     OR plan_title like concat('%', #{filter}, '%')
                     OR plan_no like concat('%', #{filter}, '%')
                     OR subject like concat('%', #{filter}, '%')
                     OR revision like concat('%', #{filter}, '%')
                     OR status like concat('%', #{filter}, '%')
+                    OR cast(stage as char) like concat('%', #{filter}, '%')
                     OR current_node_name like concat('%', #{filter}, '%')
+                    OR current_assignee_name like concat('%', #{filter}, '%')
                     OR date_format(update_time, '%Y-%m-%d %H:%i:%s') like concat('%', #{filter}, '%')
                 )
             </if>

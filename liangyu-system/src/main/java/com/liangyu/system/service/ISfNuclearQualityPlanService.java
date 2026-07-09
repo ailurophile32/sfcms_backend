@@ -11,6 +11,8 @@ public interface ISfNuclearQualityPlanService
 
     SfNuclearQualityPlan selectNuclearQualityPlanById(Long planId);
 
+    JSONObject selectNuclearQualityPlanOptions();
+
     SfNuclearQualityPlan insertNuclearQualityPlan(SfNuclearQualityPlan plan, String operName);
 
     int updateNuclearQualityPlan(SfNuclearQualityPlan plan, String operName);
