@@ -63,22 +63,22 @@ SET `menu_name` = '监造协议台账',
 WHERE `menu_id` = @supervision_agreement_menu_id;
 
 INSERT INTO `sys_menu`
-SELECT 2011, '监造协议台账查询', @supervision_agreement_menu_id, 1, '#', '', '', '', 1, 0, 'F', '0', '0', 'basicSettings:supervisionAgreement:query', '#', 'admin', sysdate(), '', NULL, ''
+SELECT 2033, '监造协议台账查询', @supervision_agreement_menu_id, 1, '#', '', '', '', 1, 0, 'F', '0', '0', 'basicSettings:supervisionAgreement:query', '#', 'admin', sysdate(), '', NULL, ''
 WHERE NOT EXISTS (SELECT 1 FROM `sys_menu` WHERE perms = 'basicSettings:supervisionAgreement:query');
 INSERT INTO `sys_menu`
-SELECT 2012, '监造协议台账新增', @supervision_agreement_menu_id, 2, '#', '', '', '', 1, 0, 'F', '0', '0', 'basicSettings:supervisionAgreement:add', '#', 'admin', sysdate(), '', NULL, ''
+SELECT 2034, '监造协议台账新增', @supervision_agreement_menu_id, 2, '#', '', '', '', 1, 0, 'F', '0', '0', 'basicSettings:supervisionAgreement:add', '#', 'admin', sysdate(), '', NULL, ''
 WHERE NOT EXISTS (SELECT 1 FROM `sys_menu` WHERE perms = 'basicSettings:supervisionAgreement:add');
 INSERT INTO `sys_menu`
-SELECT 2013, '监造协议台账修改', @supervision_agreement_menu_id, 3, '#', '', '', '', 1, 0, 'F', '0', '0', 'basicSettings:supervisionAgreement:edit', '#', 'admin', sysdate(), '', NULL, ''
+SELECT 2035, '监造协议台账修改', @supervision_agreement_menu_id, 3, '#', '', '', '', 1, 0, 'F', '0', '0', 'basicSettings:supervisionAgreement:edit', '#', 'admin', sysdate(), '', NULL, ''
 WHERE NOT EXISTS (SELECT 1 FROM `sys_menu` WHERE perms = 'basicSettings:supervisionAgreement:edit');
 INSERT INTO `sys_menu`
-SELECT 2014, '监造协议台账删除', @supervision_agreement_menu_id, 4, '#', '', '', '', 1, 0, 'F', '0', '0', 'basicSettings:supervisionAgreement:remove', '#', 'admin', sysdate(), '', NULL, ''
+SELECT 2036, '监造协议台账删除', @supervision_agreement_menu_id, 4, '#', '', '', '', 1, 0, 'F', '0', '0', 'basicSettings:supervisionAgreement:remove', '#', 'admin', sysdate(), '', NULL, ''
 WHERE NOT EXISTS (SELECT 1 FROM `sys_menu` WHERE perms = 'basicSettings:supervisionAgreement:remove');
 INSERT INTO `sys_menu`
-SELECT 2015, '监造协议台账导入', @supervision_agreement_menu_id, 5, '#', '', '', '', 1, 0, 'F', '0', '0', 'basicSettings:supervisionAgreement:import', '#', 'admin', sysdate(), '', NULL, ''
+SELECT 2037, '监造协议台账导入', @supervision_agreement_menu_id, 5, '#', '', '', '', 1, 0, 'F', '0', '0', 'basicSettings:supervisionAgreement:import', '#', 'admin', sysdate(), '', NULL, ''
 WHERE NOT EXISTS (SELECT 1 FROM `sys_menu` WHERE perms = 'basicSettings:supervisionAgreement:import');
 INSERT INTO `sys_menu`
-SELECT 2016, '监造协议台账导出', @supervision_agreement_menu_id, 6, '#', '', '', '', 1, 0, 'F', '0', '0', 'basicSettings:supervisionAgreement:export', '#', 'admin', sysdate(), '', NULL, ''
+SELECT 2038, '监造协议台账导出', @supervision_agreement_menu_id, 6, '#', '', '', '', 1, 0, 'F', '0', '0', 'basicSettings:supervisionAgreement:export', '#', 'admin', sysdate(), '', NULL, ''
 WHERE NOT EXISTS (SELECT 1 FROM `sys_menu` WHERE perms = 'basicSettings:supervisionAgreement:export');
 
 -- ----------------------------
@@ -171,6 +171,22 @@ INSERT INTO `sf_dict_data`(`dict_id`, `dict_sort`, `dict_label`, `dict_value`, `
 SELECT @decompose_status_dict_id, 3, '已分解', '2', 'success', 'N', '0', 'admin', sysdate(), '原型图预置'
 WHERE NOT EXISTS (SELECT 1 FROM `sf_dict_data` WHERE dict_id = @decompose_status_dict_id AND dict_value = '2');
 
+INSERT INTO `sf_dict_type`(`menu_id`, `dict_name`, `dict_type`, `status`, `create_by`, `create_time`, `remark`)
+SELECT @supervision_agreement_menu_id, '协议风险状态', 'sf_agreement_risk_status', '0', 'admin', sysdate(), '监造协议台账'
+WHERE NOT EXISTS (SELECT 1 FROM `sf_dict_type` WHERE menu_id = @supervision_agreement_menu_id AND dict_type = 'sf_agreement_risk_status');
+SET @risk_status_dict_id := (
+  SELECT dict_id FROM `sf_dict_type`
+  WHERE menu_id = @supervision_agreement_menu_id AND dict_type = 'sf_agreement_risk_status'
+  LIMIT 1
+);
+
+INSERT INTO `sf_dict_data`(`dict_id`, `dict_sort`, `dict_label`, `dict_value`, `list_class`, `is_default`, `status`, `create_by`, `create_time`, `remark`)
+SELECT @risk_status_dict_id, 1, '监造协议待签订', '监造协议待签订', 'warning', 'N', '0', 'admin', sysdate(), '风险状态'
+WHERE NOT EXISTS (SELECT 1 FROM `sf_dict_data` WHERE dict_id = @risk_status_dict_id AND dict_value = '监造协议待签订');
+INSERT INTO `sf_dict_data`(`dict_id`, `dict_sort`, `dict_label`, `dict_value`, `list_class`, `is_default`, `status`, `create_by`, `create_time`, `remark`)
+SELECT @risk_status_dict_id, 2, '监造协议洽谈中', '监造协议洽谈中', 'warning', 'N', '0', 'admin', sysdate(), '风险状态'
+WHERE NOT EXISTS (SELECT 1 FROM `sf_dict_data` WHERE dict_id = @risk_status_dict_id AND dict_value = '监造协议洽谈中');
+
 -- ----------------------------
 -- 回滚 SQL
 -- ----------------------------
@@ -185,18 +201,18 @@ WHERE NOT EXISTS (SELECT 1 FROM `sf_dict_data` WHERE dict_id = @decompose_status
 -- WHERE `dict_id` IN (
 --   SELECT `dict_id` FROM `sf_dict_type`
 --   WHERE `menu_id` = @rollback_supervision_agreement_menu_id
---     AND `dict_type` IN ('agreement_status', 'supervisor_party', 'sf_decompose_status')
+--     AND `dict_type` IN ('agreement_status', 'supervisor_party', 'sf_decompose_status', 'sf_agreement_risk_status')
 -- );
 -- DELETE FROM `sf_dict_ref`
 -- WHERE `menu_id` = @rollback_supervision_agreement_menu_id
 --    OR `dict_id` IN (
 --      SELECT `dict_id` FROM `sf_dict_type`
 --      WHERE `menu_id` = @rollback_supervision_agreement_menu_id
---        AND `dict_type` IN ('agreement_status', 'supervisor_party', 'sf_decompose_status')
+--        AND `dict_type` IN ('agreement_status', 'supervisor_party', 'sf_decompose_status', 'sf_agreement_risk_status')
 --    );
 -- DELETE FROM `sf_dict_type`
 -- WHERE `menu_id` = @rollback_supervision_agreement_menu_id
---   AND `dict_type` IN ('agreement_status', 'supervisor_party', 'sf_decompose_status');
+--   AND `dict_type` IN ('agreement_status', 'supervisor_party', 'sf_decompose_status', 'sf_agreement_risk_status');
 -- DELETE FROM `sys_role_menu`
 -- WHERE `menu_id` IN (
 --   SELECT `menu_id` FROM `sys_menu`

@@ -29,6 +29,8 @@ import com.liangyu.system.service.ISfSupervisionAgreementService;
  * 输入：Controller 传入的页面表单、筛选条件、Excel 明细、厂内工号列表和当前操作人。
  * 输出：台账数据、数据库影响行数、导入结果或风险识别结果。
  * 约束：厂内工号及容量必须保持唯一，协议状态和监理方非空时必须来自启用业务字典。
+ * 提醒触发扩展点：本实现不包含真实提醒触发逻辑。待通知设置、通知待办、厂内/供方见证计划模块落地后，
+ * 在见证计划创建或下达流程中调用 selectAgreementRisks 识别风险，按通知配置发送待办并回写 remind_status。
  *
  * @author codex
  */
@@ -43,9 +45,9 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
 
     private static final String DECOMPOSE_STATUS_DICT = "sf_decompose_status";
 
-    private static final String NO_SUPERVISION_STATUS = "无监造";
+    private static final String AGREEMENT_RISK_STATUS_DICT = "sf_agreement_risk_status";
 
-    private static final Set<String> RISK_STATUSES = Set.of("监造协议待签订", "监造协议洽谈中");
+    private static final String NO_SUPERVISION_STATUS = "无监造";
 
     @Autowired
     private SfSupervisionAgreementMapper agreementMapper;
@@ -236,10 +238,11 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
             .stream()
             .collect(Collectors.toMap(SfSupervisionAgreement::getFactoryJobNoCapacity, Function.identity()));
 
+        Set<String> riskStatuses = selectRiskStatuses();
         List<Map<String, Object>> risks = new ArrayList<>();
         for (String key : keys)
         {
-            risks.add(buildRiskResult(key, agreements.get(key)));
+            risks.add(buildRiskResult(key, agreements.get(key), riskStatuses));
         }
         return risks;
     }
@@ -374,14 +377,31 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
     }
 
     /**
+     * 查询启用的协议风险状态字典值。
+     *
+     * @return 协议风险状态值集合
+     */
+    private Set<String> selectRiskStatuses()
+    {
+        return dictDataService.selectDictDataByType(SUPERVISION_AGREEMENT_MENU_ID, AGREEMENT_RISK_STATUS_DICT)
+            .stream()
+            .map(SfDictData::getDictValue)
+            .filter(StringUtils::isNotBlank)
+            .collect(Collectors.toSet());
+    }
+
+    /**
      * 构造供后续模块使用的协议风险结果。
      *
      * @param factoryJobNoCapacity 厂内工号及容量
      * @param agreement 台账记录
+     * @param riskStatuses 风险状态字典值集合
      * @return 风险结果
      */
-    private Map<String, Object> buildRiskResult(String factoryJobNoCapacity, SfSupervisionAgreement agreement)
+    private Map<String, Object> buildRiskResult(String factoryJobNoCapacity, SfSupervisionAgreement agreement,
+        Set<String> riskStatuses)
     {
+        // 扩展点：下游模块依据 risk/riskReason 决定是否触发通知设置，并回写 remind_status。
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("factoryJobNoCapacity", factoryJobNoCapacity);
         result.put("exists", agreement != null);
@@ -397,7 +417,7 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
         {
             reasons.add("签订情况缺失");
         }
-        if (RISK_STATUSES.contains(status))
+        if (riskStatuses.contains(status))
         {
             reasons.add("协议未完成签订");
         }

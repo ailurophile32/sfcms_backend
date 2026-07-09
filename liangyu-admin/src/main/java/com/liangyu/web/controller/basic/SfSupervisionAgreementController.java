@@ -172,6 +172,7 @@ public class SfSupervisionAgreementController extends BaseController
      * @param payload 厂内工号及容量列表
      * @return 每个工号的协议风险识别结果
      */
+    @Log(title = "监造协议台账", businessType = BusinessType.OTHER)
     @PreAuthorize("@ss.hasPermi('basicSettings:supervisionAgreement:query')")
     @PostMapping("/risks")
     public AjaxResult risks(@RequestBody Map<String, List<String>> payload)
