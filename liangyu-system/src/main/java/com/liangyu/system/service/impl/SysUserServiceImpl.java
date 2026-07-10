@@ -294,7 +294,6 @@ public class SysUserServiceImpl implements ISysUserService
     @Transactional
     public void insertUserAuth(Long userId, Long[] roleIds)
     {
-        checkWorkflowUserRoleChange(userId, roleIds);
         userRoleMapper.deleteUserRoleByUserId(userId);
         insertUserRole(userId, roleIds);
     }
@@ -528,97 +527,11 @@ public class SysUserServiceImpl implements ISysUserService
         {
             return;
         }
-        SysUser oldUser = userMapper.selectUserById(user.getUserId());
         boolean disabled = !StringUtils.isEmpty(user.getStatus()) && !UserConstants.NORMAL.equals(user.getStatus());
         boolean inactive = !StringUtils.isEmpty(user.getActiveFlag()) && !"Y".equals(user.getActiveFlag());
-        boolean deptChanged = user.getDeptId() != null && oldUser != null && !user.getDeptId().equals(oldUser.getDeptId());
-        List<Long> oldRoleIds = roleMapper.selectRoleListByUserId(user.getUserId());
-        boolean roleChanged = !sameRoles(oldRoleIds, user.getRoleIds());
-        if (workflowReferenceService.isUserReferenced(user.getUserId()) && (disabled || inactive || deptChanged || roleChanged))
+        if (disabled || inactive)
         {
             workflowReferenceService.checkUserChangeAllowed(user.getUserId(), "变更关键关系");
         }
-        if (deptChanged)
-        {
-            checkDeptReferences(oldUser == null ? null : oldUser.getDeptId(), user.getDeptId());
-        }
-        if (roleChanged)
-        {
-            checkRoleReferences(oldRoleIds, user.getRoleIds());
-        }
-    }
-
-    private void checkWorkflowUserRoleChange(Long userId, Long[] roleIds)
-    {
-        List<Long> oldRoleIds = roleMapper.selectRoleListByUserId(userId);
-        boolean roleChanged = !sameRoles(oldRoleIds, roleIds);
-        if (workflowReferenceService.isUserReferenced(userId) && roleChanged)
-        {
-            workflowReferenceService.checkUserChangeAllowed(userId, "变更角色");
-        }
-        if (roleChanged)
-        {
-            checkRoleReferences(oldRoleIds, roleIds);
-        }
-    }
-
-    private void checkDeptReferences(Long... deptIds)
-    {
-        if (deptIds == null)
-        {
-            return;
-        }
-        for (Long deptId : deptIds)
-        {
-            if (workflowReferenceService.isDeptReferenced(deptId))
-            {
-                workflowReferenceService.checkDeptChangeAllowed(deptId, "变更用户部门关系");
-            }
-        }
-    }
-
-    private void checkRoleReferences(List<Long> oldRoleIds, Long[] newRoleIds)
-    {
-        List<Long> roleIds = new ArrayList<>();
-        if (oldRoleIds != null)
-        {
-            roleIds.addAll(oldRoleIds);
-        }
-        if (newRoleIds != null)
-        {
-            for (Long roleId : newRoleIds)
-            {
-                if (roleId != null)
-                {
-                    roleIds.add(roleId);
-                }
-            }
-        }
-        for (Long roleId : roleIds)
-        {
-            if (workflowReferenceService.isRoleReferenced(roleId))
-            {
-                workflowReferenceService.checkRoleChangeAllowed(roleId, "变更用户角色关系");
-            }
-        }
-    }
-
-    private boolean sameRoles(List<Long> oldRoleIds, Long[] newRoleIds)
-    {
-        List<Long> oldIds = oldRoleIds == null ? new ArrayList<>() : new ArrayList<>(oldRoleIds);
-        List<Long> newIds = new ArrayList<>();
-        if (newRoleIds != null)
-        {
-            for (Long roleId : newRoleIds)
-            {
-                if (roleId != null)
-                {
-                    newIds.add(roleId);
-                }
-            }
-        }
-        oldIds.sort(Long::compareTo);
-        newIds.sort(Long::compareTo);
-        return oldIds.equals(newIds);
     }
 }

@@ -19,8 +19,6 @@ public class SysWorkflowReferenceService
     private static final String STATUS_ENABLED = "0";
     private static final int INSTANCE_RUNNING = 0;
     private static final Set<String> USER_KEYS = Set.of("userId", "staffIds", "operatorUserIds");
-    private static final Set<String> ROLE_KEYS = Set.of("roleId");
-    private static final Set<String> DEPT_KEYS = Set.of("deptId", "scopeId");
 
     @Autowired
     private SysWorkflowConfigMapper workflowConfigMapper;
@@ -36,38 +34,12 @@ public class SysWorkflowReferenceService
         }
     }
 
-    public void checkRoleChangeAllowed(Long roleId, String action)
-    {
-        if (isRoleReferenced(roleId))
-        {
-            throw new ServiceException("角色已被启用流程配置或运行中流程引用，请先调整流程或转办后再" + action);
-        }
-    }
-
-    public void checkDeptChangeAllowed(Long deptId, String action)
-    {
-        if (isDeptReferenced(deptId))
-        {
-            throw new ServiceException("部门已被启用流程配置或运行中流程引用，请先调整流程或转办后再" + action);
-        }
-    }
-
     public boolean isUserReferenced(Long userId)
     {
-        return isReferenced(USER_KEYS, userId, true);
+        return isReferenced(userId);
     }
 
-    public boolean isRoleReferenced(Long roleId)
-    {
-        return isReferenced(ROLE_KEYS, roleId, false);
-    }
-
-    public boolean isDeptReferenced(Long deptId)
-    {
-        return isReferenced(DEPT_KEYS, deptId, false);
-    }
-
-    private boolean isReferenced(Set<String> keys, Long id, boolean checkCurrentAssignee)
+    private boolean isReferenced(Long id)
     {
         if (id == null)
         {
@@ -78,7 +50,7 @@ public class SysWorkflowReferenceService
         configQuery.setStatus(STATUS_ENABLED);
         for (SysWorkflowConfig config : workflowConfigMapper.selectWorkflowConfigList(configQuery))
         {
-            if (hasId(parse(config.getConfigJson()), keys, id))
+            if (hasId(parse(config.getConfigJson()), USER_KEYS, id))
             {
                 return true;
             }
@@ -88,8 +60,8 @@ public class SysWorkflowReferenceService
         instanceQuery.setInstanceStatus(INSTANCE_RUNNING);
         for (SysWorkflowInstance instance : workflowInstanceMapper.selectWorkflowInstanceList(instanceQuery))
         {
-            if ((checkCurrentAssignee && containsDelimitedId(instance.getCurrentAssignee(), id))
-                    || hasId(parse(instance.getConfigSnapshot()), keys, id))
+            if (containsDelimitedId(instance.getCurrentAssignee(), id)
+                    || hasId(parse(instance.getConfigSnapshot()), USER_KEYS, id))
             {
                 return true;
             }

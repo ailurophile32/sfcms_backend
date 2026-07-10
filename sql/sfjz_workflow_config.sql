@@ -131,12 +131,9 @@ create table if not exists sys_workflow_config_snapshot (
   key idx_sys_workflow_snapshot_flow (flow_code, version)
 ) engine=innodb auto_increment=100 comment='流程配置发布快照表';
 
-insert into sys_dict_type(dict_name, dict_type, status, create_by, create_time, remark)
-select '表单编码表单类型', 'sys_form_code_type', '0', 'admin', sysdate(), '表单编码支持的业务表单类型'
-where not exists (select 1 from sys_dict_type where dict_type = 'sys_form_code_type');
+delete from sys_dict_data where dict_type = 'sys_form_code_type';
+delete from sys_dict_type where dict_type = 'sys_form_code_type';
 
-insert into sys_dict_data values(305, 6, '厂内见证计划', '5', 'sys_form_code_type', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '厂内见证计划')
-on duplicate key update dict_label = values(dict_label), dict_value = values(dict_value), status = values(status);
 
 insert into sys_role(role_name, role_key, role_sort, data_scope, menu_check_strictly, dept_check_strictly, status, del_flag, create_by, create_time, remark)
 select seed.role_name, seed.role_key, seed.role_sort, '2', 1, 1, '0', '0', 'admin', sysdate(), '流程配置办理人角色'

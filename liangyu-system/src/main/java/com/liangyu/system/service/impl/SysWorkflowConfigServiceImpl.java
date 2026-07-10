@@ -977,14 +977,13 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         }
         if (isEnabled(node.get("ccEnabled")))
         {
-            validateUserIds(toLongList(node.getJSONArray("ccTargetIds")), null, null,
-                    "第" + index + "个节点抄送对象无效");
+            validateUserIds(toLongList(node.getJSONArray("ccTargetIds")), "第" + index + "个节点抄送对象无效");
         }
     }
 
     private void validateOperatorConfigIds(JSONObject config, int index)
     {
-        validateUserIds(toLongList(config.getJSONArray("operatorUserIds")), null, null,
+        validateUserIds(toLongList(config.getJSONArray("operatorUserIds")),
                 "第" + index + "个节点办理人无效");
         JSONArray rules = getOperatorRules(config);
         if (rules == null)
@@ -994,18 +993,17 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         for (int i = 0; i < rules.size(); i++)
         {
             JSONObject rule = rules.getJSONObject(i);
-            validateUserIds(toLongList(rule.getJSONArray("staffIds")), null,
-                    null, "第" + index + "个节点办理人无效");
+            validateUserIds(toLongList(rule.getJSONArray("staffIds")), "第" + index + "个节点办理人无效");
         }
     }
 
-    private void validateUserIds(List<Long> userIds, Long deptId, Long roleId, String message)
+    private void validateUserIds(List<Long> userIds, String message)
     {
         if (userIds.isEmpty())
         {
             return;
         }
-        List<SysUser> users = userMapper.selectWorkflowAssignees(userIds, deptId, roleId);
+        List<SysUser> users = userMapper.selectWorkflowAssignees(userIds);
         Set<Long> foundIds = new LinkedHashSet<>();
         if (users != null)
         {

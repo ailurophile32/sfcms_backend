@@ -1,7 +1,10 @@
 package com.liangyu.system.service.impl;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,6 +34,7 @@ public class SysFormCodeServiceImpl implements ISysFormCodeService
         List<SysFormCode> list = formCodeMapper.selectFormCodeList(formCode);
         for (SysFormCode item : list)
         {
+            fillFormTypeName(item);
             item.setNextCodePreview(preview(item));
         }
         return list;
@@ -42,9 +46,24 @@ public class SysFormCodeServiceImpl implements ISysFormCodeService
         SysFormCode formCode = formCodeMapper.selectFormCodeById(ruleId);
         if (formCode != null)
         {
+            fillFormTypeName(formCode);
             formCode.setNextCodePreview(preview(formCode));
         }
         return formCode;
+    }
+
+    @Override
+    public List<Map<String, Object>> selectFormTypeOptions()
+    {
+        List<Map<String, Object>> options = new ArrayList<>();
+        for (BusinessFormKey form : BusinessFormKey.values())
+        {
+            Map<String, Object> option = new LinkedHashMap<>();
+            option.put("label", form.formName());
+            option.put("value", form.code());
+            options.add(option);
+        }
+        return options;
     }
 
     @Override
@@ -256,6 +275,16 @@ public class SysFormCodeServiceImpl implements ISysFormCodeService
         {
             throw new ServiceException("「" + formCode.getFormType() + "」已有启用规则「" + conflict.getRuleName() + "」，请先停用后再启用本规则");
         }
+    }
+
+    private void fillFormTypeName(SysFormCode formCode)
+    {
+        if (formCode == null)
+        {
+            return;
+        }
+        BusinessFormKey businessForm = BusinessFormKey.fromCode(formCode.getFormType());
+        formCode.setFormTypeName(businessForm == null ? null : businessForm.formName());
     }
 
     private String trim(String value)

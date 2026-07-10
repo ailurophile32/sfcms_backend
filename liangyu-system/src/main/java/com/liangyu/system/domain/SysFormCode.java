@@ -26,6 +26,8 @@ public class SysFormCode extends BaseEntity
     @NotNull(message = "表单类型不能为空")
     private Integer formType;
 
+    private String formTypeName;
+
     @NotBlank(message = "编码模板不能为空")
     @Size(max = 255, message = "编码模板长度不能超过255个字符")
     private String template;

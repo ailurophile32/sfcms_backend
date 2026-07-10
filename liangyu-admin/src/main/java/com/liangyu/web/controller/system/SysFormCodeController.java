@@ -43,6 +43,12 @@ public class SysFormCodeController extends BaseController
         return success(formCodeService.selectFormCodeById(ruleId));
     }
 
+    @GetMapping("/form-types")
+    public AjaxResult formTypes()
+    {
+        return success(formCodeService.selectFormTypeOptions());
+    }
+
     @PreAuthorize("@ss.hasPermi('system:formCode:add')")
     @Log(title = "表单编码", businessType = BusinessType.INSERT)
     @PostMapping

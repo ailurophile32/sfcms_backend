@@ -51,7 +51,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         limit 1
     </select>
 
-    <select id="selectLatestWorkflowConfigSnapshotByFormKey" parameterType="String" resultMap="SysWorkflowConfigSnapshotResult">
+    <select id="selectLatestWorkflowConfigSnapshotByFormKey" parameterType="Integer" resultMap="SysWorkflowConfigSnapshotResult">
         <include refid="selectWorkflowConfigSnapshotVo"/>
         where s.form_key = #{formKey}
           and s.del_flag = '0'

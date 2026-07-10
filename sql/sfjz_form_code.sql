@@ -25,22 +25,8 @@ create table if not exists sys_form_code (
   key idx_sys_form_code_type_status (form_type, status, del_flag)
 ) engine=innodb auto_increment=100 comment='表单编码规则表';
 
-insert into sys_dict_type(dict_name, dict_type, status, create_by, create_time, remark)
-select '表单编码表单类型', 'sys_form_code_type', '0', 'admin', sysdate(), '表单编码支持的业务表单类型'
-where not exists (select 1 from sys_dict_type where dict_type = 'sys_form_code_type');
-
-insert into sys_dict_data values(300, 1, '质量监装放行', '2', 'sys_form_code_type', '', 'primary', 'Y', '0', 'admin', sysdate(), '', null, '质量监装放行')
-on duplicate key update dict_label = values(dict_label), dict_value = values(dict_value), status = values(status);
-insert into sys_dict_data values(301, 2, '工作联系单', '1', 'sys_form_code_type', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '工作联系单')
-on duplicate key update dict_label = values(dict_label), dict_value = values(dict_value), status = values(status);
-insert into sys_dict_data values(302, 3, '见证通知管理', '4', 'sys_form_code_type', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '见证通知管理')
-on duplicate key update dict_label = values(dict_label), dict_value = values(dict_value), status = values(status);
-insert into sys_dict_data values(303, 4, '核电质量计划', '0', 'sys_form_code_type', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '核电质量计划')
-on duplicate key update dict_label = values(dict_label), dict_value = values(dict_value), status = values(status);
-insert into sys_dict_data values(304, 5, 'RCA', '3', 'sys_form_code_type', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, 'RCA')
-on duplicate key update dict_label = values(dict_label), dict_value = values(dict_value), status = values(status);
-insert into sys_dict_data values(305, 6, '厂内见证计划', '5', 'sys_form_code_type', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '厂内见证计划')
-on duplicate key update dict_label = values(dict_label), dict_value = values(dict_value), status = values(status);
+delete from sys_dict_data where dict_type = 'sys_form_code_type';
+delete from sys_dict_type where dict_type = 'sys_form_code_type';
 
 update sys_form_code
 set form_type = case cast(form_type as char)
@@ -51,6 +37,9 @@ set form_type = case cast(form_type as char)
   when 'rca' then 3 when 'RCA' then 3
   when 'internal_witness_plan' then 5 when '厂内见证计划' then 5
   else form_type end;
+
+alter table sys_form_code
+  modify form_type tinyint unsigned not null comment '表单类型（0核电质量计划 1工作联系单 2质量监督放行 3RCA 4见证通知管理 5厂内见证计划）';
 
 insert into sys_form_code(rule_code, rule_name, form_type, template, prefix, seq_length, reset_cycle, start_seq, current_seq, current_period, legacy_enabled, legacy_template, status, del_flag, create_by, create_time, remark)
 values('QMJZ_CODE', '质量监装放行编号', 2, '{PREFIX}-{SEQ:3}', 'QMJZ', 3, '不重置', 1, 2, 'NONE', 'N', '', '0', '0', 'admin', sysdate(), '对应演示单号 QMJZ-621-001')

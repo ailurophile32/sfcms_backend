@@ -3,7 +3,6 @@ package com.liangyu.system.service.impl;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
-import com.liangyu.common.core.domain.entity.SysRole;
 import com.liangyu.common.core.domain.entity.SysUser;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.StringUtils;
@@ -545,7 +544,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             return new JSONArray();
         }
         Map<Long, JSONObject> assignees = new LinkedHashMap<>();
-        addAssignees(assignees, toLongList(node.getJSONArray("ccTargetIds")), null, null, null);
+        addAssignees(assignees, toLongList(node.getJSONArray("ccTargetIds")), null);
         JSONArray array = new JSONArray();
         array.addAll(assignees.values());
         return array;
@@ -555,10 +554,6 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     {
         Map<Long, JSONObject> assignees = new LinkedHashMap<>();
         addConfiguredAssigneeSnapshots(assignees, node);
-        if (assignees.isEmpty())
-        {
-            addAssignees(assignees, new ArrayList<>(), null, getLong(node, "roleId"), node.getString("role"));
-        }
         JSONArray array = new JSONArray();
         array.addAll(assignees.values());
         return array;
@@ -593,15 +588,14 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
                 List<Long> staffIds = toLongList(rule.getJSONArray("staffIds"));
                 if (!staffIds.isEmpty())
                 {
-                    addAssignees(assignees, staffIds, null,
-                            null, rule.getString("role"));
+                    addAssignees(assignees, staffIds, rule.getString("role"));
                 }
             }
         }
         List<Long> operatorUserIds = toLongList(config.getJSONArray("operatorUserIds"));
         if (!operatorUserIds.isEmpty())
         {
-            addAssignees(assignees, operatorUserIds, null, null, config.getString("role"));
+            addAssignees(assignees, operatorUserIds, config.getString("role"));
         }
     }
 
@@ -685,13 +679,13 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         return false;
     }
 
-    private void addAssignees(Map<Long, JSONObject> target, List<Long> userIds, Long deptId, Long roleId, String roleName)
+    private void addAssignees(Map<Long, JSONObject> target, List<Long> userIds, String roleName)
     {
-        if ((userIds == null || userIds.isEmpty()) && deptId == null && roleId == null)
+        if (userIds == null || userIds.isEmpty())
         {
             return;
         }
-        List<SysUser> users = userMapper.selectWorkflowAssignees(userIds == null || userIds.isEmpty() ? null : userIds, deptId, roleId);
+        List<SysUser> users = userMapper.selectWorkflowAssignees(userIds);
         for (SysUser user : users)
         {
             if (user.getUserId() == null || target.containsKey(user.getUserId()))
@@ -707,32 +701,12 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             {
                 item.put("deptName", user.getDept().getDeptName());
             }
-            if (roleId != null)
-            {
-                item.put("roleId", roleId);
-                item.put("roleName", getRoleName(user, roleId, roleName));
-            }
-            else if (!StringUtils.isEmpty(roleName))
+            if (!StringUtils.isEmpty(roleName))
             {
                 item.put("roleName", roleName);
             }
             target.put(user.getUserId(), item);
         }
-    }
-
-    private String getRoleName(SysUser user, Long roleId, String fallback)
-    {
-        if (user.getRoles() != null)
-        {
-            for (SysRole role : user.getRoles())
-            {
-                if (role.getRoleId() != null && role.getRoleId().equals(roleId))
-                {
-                    return role.getRoleName();
-                }
-            }
-        }
-        return fallback;
     }
 
     private boolean hasAction(JSONObject node, String action)
