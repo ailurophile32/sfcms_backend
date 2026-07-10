@@ -61,20 +61,20 @@ class SfWitnessPointTemplateServiceImplTest
         setField("dictTypeMapper", dictTypeMapper);
         setField("dictDataService", dictDataService);
 
-        when(dictTypeMapper.selectDictTypeByMenuIdAndType(any(SfDictType.class))).thenAnswer(invocation -> {
-            SfDictType query = invocation.getArgument(0);
+        when(dictTypeMapper.selectDictTypeByType(any())).thenAnswer(invocation -> {
+            String dictType = invocation.getArgument(0);
             SfDictType type = new SfDictType();
-            type.setDictType(query.getDictType());
+            type.setDictType(dictType);
             type.setStatus("0");
-            if ("work_area".equals(query.getDictType()))
+            if ("work_area".equals(dictType))
             {
                 type.setDictId(1L);
             }
-            else if ("witness_point".equals(query.getDictType()))
+            else if ("witness_point".equals(dictType))
             {
                 type.setDictId(2L);
             }
-            else if ("plan_process".equals(query.getDictType()))
+            else if ("plan_process".equals(dictType))
             {
                 type.setDictId(3L);
             }
@@ -89,6 +89,40 @@ class SfWitnessPointTemplateServiceImplTest
         when(templateMapper.selectWitnessPointTemplateByMatchKey(any(SfWitnessPointTemplate.class))).thenReturn(null);
         when(templateMapper.insertWitnessPointTemplate(any(SfWitnessPointTemplate.class))).thenReturn(1);
         when(dictDataService.insertDictData(any(SfDictData.class))).thenReturn(1);
+    }
+
+    @Test
+    void insertWitnessPointTemplateStoresDictValues()
+    {
+        SfWitnessPointTemplate template = template("area-a", "1", "3");
+
+        service.insertWitnessPointTemplate(template);
+
+        assertEquals("area-a", template.getWorkArea());
+        assertEquals("1", template.getWitnessPoint());
+        assertEquals("3", template.getPlanProcess());
+        verify(templateMapper).insertWitnessPointTemplate(template);
+    }
+
+    @Test
+    void insertWitnessPointTemplateRejectsDictLabels()
+    {
+        SfWitnessPointTemplate template = template("电装（试装）", "交流阻抗的测定", "已有工序");
+
+        assertThrows(ServiceException.class, () -> service.insertWitnessPointTemplate(template));
+
+        verify(templateMapper, never()).insertWitnessPointTemplate(any(SfWitnessPointTemplate.class));
+    }
+
+    @Test
+    void insertWitnessPointTemplateRejectsInvalidStatus()
+    {
+        SfWitnessPointTemplate template = template("area-a", "1", "3");
+        template.setStatus("2");
+
+        assertThrows(ServiceException.class, () -> service.insertWitnessPointTemplate(template));
+
+        verify(templateMapper, never()).insertWitnessPointTemplate(any(SfWitnessPointTemplate.class));
     }
 
     @Test
@@ -184,6 +218,19 @@ class SfWitnessPointTemplateServiceImplTest
     private List<Object> headerRow()
     {
         return List.of("产品类型", "是否核电", "工区", "部件名称", "见证点", "作业计划工序", "匹配修正");
+    }
+
+    private SfWitnessPointTemplate template(String workArea, String witnessPoint, String planProcess)
+    {
+        SfWitnessPointTemplate template = new SfWitnessPointTemplate();
+        template.setProductType("1000MW水氢冷");
+        template.setIsNuclear("N");
+        template.setWorkArea(workArea);
+        template.setComponentName("转子装配");
+        template.setWitnessPoint(witnessPoint);
+        template.setPlanProcess(planProcess);
+        template.setMatchOffset(0);
+        return template;
     }
 
     private SfDictData dict(Long dictId, String label, String value, String status, Long sort)

@@ -14,6 +14,14 @@ public interface SfDictTypeMapper
 
     SfDictType selectDictTypeById(Long dictId);
 
+    /**
+     * 根据字典类型查询业务字典类型。
+     *
+     * @param dictType 字典类型
+     * @return 业务字典类型
+     */
+    SfDictType selectDictTypeByType(String dictType);
+
     SfDictType selectDictTypeByMenuIdAndType(SfDictType dictType);
 
     SfDictType checkDictTypeUnique(SfDictType dictType);

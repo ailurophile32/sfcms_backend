@@ -40,8 +40,6 @@ import com.liangyu.system.service.ISfWitnessPointTemplateService;
 @RequestMapping("/basicSettings/witnessTemplate")
 public class SfWitnessPointTemplateController extends BaseController
 {
-    private static final long WITNESS_TEMPLATE_MENU_ID = 2001L;
-
     private static final String WORK_AREA_DICT = "work_area";
 
     private static final String WITNESS_POINT_DICT = "witness_point";
@@ -179,9 +177,9 @@ public class SfWitnessPointTemplateController extends BaseController
      */
     private void fillExportDictLabels(List<SfWitnessPointTemplate> list)
     {
-        List<SfDictData> workAreas = dictDataService.selectDictDataByType(WITNESS_TEMPLATE_MENU_ID, WORK_AREA_DICT);
-        List<SfDictData> witnessPoints = dictDataService.selectDictDataByType(WITNESS_TEMPLATE_MENU_ID, WITNESS_POINT_DICT);
-        List<SfDictData> planProcesses = dictDataService.selectDictDataByType(WITNESS_TEMPLATE_MENU_ID, PLAN_PROCESS_DICT);
+        List<SfDictData> workAreas = dictDataService.selectDictDataByDictType(WORK_AREA_DICT);
+        List<SfDictData> witnessPoints = dictDataService.selectDictDataByDictType(WITNESS_POINT_DICT);
+        List<SfDictData> planProcesses = dictDataService.selectDictDataByDictType(PLAN_PROCESS_DICT);
         for (SfWitnessPointTemplate item : list)
         {
             item.setWorkArea(toDictLabel(workAreas, item.getWorkArea()));

@@ -3,6 +3,7 @@ package com.liangyu.system.domain;
 import lombok.Data;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import com.liangyu.common.annotation.Excel;
 import com.liangyu.common.annotation.Excel.ColumnType;
@@ -70,6 +71,7 @@ public class SfWitnessPointTemplate extends BaseEntity
     /** 状态（0正常 1停用） */
     @Excel(name = "状态", readConverterExp = "0=正常,1=停用")
     @NotBlank(message = "状态不能为空")
+    @Pattern(regexp = "0|1", message = "状态只能为0或1")
     private String status;
 
 

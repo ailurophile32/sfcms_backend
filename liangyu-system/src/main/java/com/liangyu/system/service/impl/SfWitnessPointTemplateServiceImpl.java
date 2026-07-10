@@ -41,8 +41,6 @@ import com.liangyu.system.service.ISfWitnessPointTemplateService;
 @Service
 public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplateService
 {
-    private static final long WITNESS_TEMPLATE_MENU_ID = 2001L;
-
     private static final String SHEET_NAME = "见证点模板明细";
 
     private static final String WORK_AREA_DICT = "work_area";
@@ -244,6 +242,10 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         if (!"Y".equals(template.getIsNuclear()) && !"N".equals(template.getIsNuclear()))
         {
             throw new ServiceException("是否核电只能为 Y 或 N");
+        }
+        if (!"0".equals(template.getStatus()) && !"1".equals(template.getStatus()))
+        {
+            throw new ServiceException("状态只能为0或1");
         }
         if (template.getMatchOffset() == null)
         {
@@ -508,7 +510,8 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
     {
         try
         {
-            return matchRequiredDictValue(input, context, fieldName);
+            SfDictData matched = findDict(StringUtils.trimToEmpty(input), context.items);
+            return matchRequiredDictValue(matched == null ? input : matched.getDictValue(), context, fieldName);
         }
         catch (ServiceException e)
         {
@@ -528,7 +531,7 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
     private String matchRequiredDictValue(String input, DictContext context, String fieldName)
     {
         String value = StringUtils.trimToEmpty(input);
-        SfDictData matched = findDict(value, context.items);
+        SfDictData matched = findDictByValue(value, context.items);
         if (matched == null)
         {
             throw new ServiceException(fieldName + "[" + value + "]在数据字典中不存在，请去数据字典进行维护");
@@ -580,12 +583,28 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         return null;
     }
 
+    /**
+     * 仅按字典实际存储值查找字典项。
+     *
+     * @param input 字典实际存储值
+     * @param items 候选字典项
+     * @return 匹配的字典项；未匹配时返回 null
+     */
+    private SfDictData findDictByValue(String input, List<SfDictData> items)
+    {
+        for (SfDictData dict : items)
+        {
+            if (input.equalsIgnoreCase(StringUtils.defaultString(dict.getDictValue())))
+            {
+                return dict;
+            }
+        }
+        return null;
+    }
+
     private DictContext loadDictContext(String dictType, String fieldName)
     {
-        SfDictType query = new SfDictType();
-        query.setMenuId(WITNESS_TEMPLATE_MENU_ID);
-        query.setDictType(dictType);
-        SfDictType type = dictTypeMapper.selectDictTypeByMenuIdAndType(query);
+        SfDictType type = dictTypeMapper.selectDictTypeByType(dictType);
         if (type == null || "1".equals(type.getStatus()))
         {
             throw new ServiceException(fieldName + "字典类型不存在或已停用，请去数据字典进行维护");
