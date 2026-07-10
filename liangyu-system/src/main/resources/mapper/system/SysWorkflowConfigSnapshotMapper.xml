@@ -22,10 +22,20 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="remark"            column="remark"             />
     </resultMap>
 
+    <sql id="numericFlowMode">
+        case cast(s.flow_mode as char)
+            when '串行' then 0
+            when '串行分区块' then 1
+            when '并行' then 2
+            else cast(s.flow_mode as unsigned)
+        end
+    </sql>
+
     <sql id="selectWorkflowConfigSnapshotVo">
         select s.snapshot_id, s.config_id, s.flow_code, s.flow_name, s.form_type,
                s.form_key, m.menu_name as form_type_name,
-               s.version, s.flow_mode, s.config_fingerprint, s.config_snapshot, s.del_flag,
+               s.version, <include refid="numericFlowMode"/> as flow_mode,
+               s.config_fingerprint, s.config_snapshot, s.del_flag,
                s.create_by, s.create_time, s.remark
         from sys_workflow_config_snapshot s
         left join sys_menu m on s.form_type = m.menu_id

@@ -17,7 +17,7 @@ import org.springframework.stereotype.Service;
 public class SysWorkflowReferenceService
 {
     private static final String STATUS_ENABLED = "0";
-    private static final String INSTANCE_RUNNING = "running";
+    private static final int INSTANCE_RUNNING = 0;
     private static final Set<String> USER_KEYS = Set.of("userId", "staffIds", "operatorUserIds");
     private static final Set<String> ROLE_KEYS = Set.of("roleId");
     private static final Set<String> DEPT_KEYS = Set.of("deptId", "scopeId");

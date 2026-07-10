@@ -24,10 +24,20 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="remark"            column="remark"             />
     </resultMap>
 
+    <sql id="numericFlowMode">
+        case cast(c.flow_mode as char)
+            when '串行' then 0
+            when '串行分区块' then 1
+            when '并行' then 2
+            else cast(c.flow_mode as unsigned)
+        end
+    </sql>
+
     <sql id="selectWorkflowConfigVo">
         select c.config_id, c.flow_code, c.flow_name, c.form_type,
                c.form_key, m.menu_name as form_type_name,
-               c.version, c.flow_mode, c.status, c.config_json, c.config_fingerprint, c.del_flag,
+               c.version, <include refid="numericFlowMode"/> as flow_mode,
+               c.status, c.config_json, c.config_fingerprint, c.del_flag,
                c.create_by, c.create_time, c.update_by, c.update_time, c.remark
         from sys_workflow_config c
         left join sys_menu m on c.form_type = m.menu_id
@@ -52,6 +62,9 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="version != null and version != ''">
                 AND c.version = #{version}
             </if>
+            <if test="flowMode != null">
+                AND <include refid="numericFlowMode"/> = #{flowMode}
+            </if>
             <if test="status != null and status != ''">
                 AND c.status = #{status}
             </if>
@@ -63,7 +76,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                     OR c.form_key like concat('%', #{filter}, '%')
                     OR m.menu_name like concat('%', #{filter}, '%')
                     OR c.version like concat('%', #{filter}, '%')
-                    OR c.flow_mode like concat('%', #{filter}, '%')
+                    OR cast(<include refid="numericFlowMode"/> as char) like concat('%', #{filter}, '%')
+                    OR case <include refid="numericFlowMode"/> when 0 then '串行' when 1 then '串行分区块' when 2 then '并行' end like concat('%', #{filter}, '%')
                     OR c.status like concat('%', #{filter}, '%')
                     OR case c.status when '0' then '启用' when '1' then '停用' else c.status end like concat('%', #{filter}, '%')
                     OR c.remark like concat('%', #{filter}, '%')

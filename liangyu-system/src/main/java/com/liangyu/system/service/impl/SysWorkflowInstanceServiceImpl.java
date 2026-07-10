@@ -28,9 +28,9 @@ import org.springframework.transaction.annotation.Transactional;
 public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceService
 {
     private static final String STATUS_ENABLED = "0";
-    private static final String INSTANCE_RUNNING = "running";
-    private static final String INSTANCE_COMPLETED = "completed";
-    private static final String INSTANCE_REJECTED = "rejected";
+    private static final int INSTANCE_RUNNING = 0;
+    private static final int INSTANCE_COMPLETED = 1;
+    private static final int INSTANCE_REJECTED = 2;
     private static final String DEL_FLAG_NORMAL = "0";
 
     private final SysWorkflowConfigMapper workflowConfigMapper;
@@ -159,7 +159,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     public SysWorkflowInstance advanceWorkflowInstance(Long instanceId, String action, String operator, String updateBy)
     {
         SysWorkflowInstance instance = requireExisting(instanceId);
-        if (!INSTANCE_RUNNING.equals(instance.getInstanceStatus()))
+        if (!Integer.valueOf(INSTANCE_RUNNING).equals(instance.getInstanceStatus()))
         {
             throw new ServiceException("流程实例已结束，不能继续办理");
         }
@@ -204,7 +204,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     public SysWorkflowInstance rollbackWorkflowInstance(Long instanceId, int targetNodeIndex, String action, String operator, String updateBy)
     {
         SysWorkflowInstance instance = requireExisting(instanceId);
-        if (!INSTANCE_RUNNING.equals(instance.getInstanceStatus()))
+        if (!Integer.valueOf(INSTANCE_RUNNING).equals(instance.getInstanceStatus()))
         {
             throw new ServiceException("流程实例已结束，不能退回");
         }
@@ -672,7 +672,6 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         workflowInstance.setFlowName(trimToNull(workflowInstance.getFlowName()));
         workflowInstance.setBusinessId(trimToNull(workflowInstance.getBusinessId()));
         workflowInstance.setBusinessNo(trimToNull(workflowInstance.getBusinessNo()));
-        workflowInstance.setInstanceStatus(trimToNull(workflowInstance.getInstanceStatus()));
         workflowInstance.setFilter(trimToNull(workflowInstance.getFilter()));
     }
 

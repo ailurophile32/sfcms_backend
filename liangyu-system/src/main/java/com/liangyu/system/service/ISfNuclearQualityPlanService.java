@@ -23,7 +23,7 @@ public interface ISfNuclearQualityPlanService
 
     SfNuclearQualityPlan rejectNuclearQualityPlan(Long planId, SfNuclearQualityPlan plan, String operName);
 
-    JSONObject importProcessRows(MultipartFile file, String templateType);
+    JSONObject importProcessRows(MultipartFile file, Integer templateType);
 
     int deleteNuclearQualityPlanByIds(Long[] planIds);
 }

@@ -44,7 +44,7 @@ public class SysWorkflowInstance extends BaseEntity
 
     private String currentAction;
 
-    private String instanceStatus;
+    private Integer instanceStatus;
 
     private String configSnapshot;
 

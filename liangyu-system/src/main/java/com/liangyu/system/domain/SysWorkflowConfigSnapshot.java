@@ -26,7 +26,7 @@ public class SysWorkflowConfigSnapshot extends BaseEntity
 
     private String version;
 
-    private String flowMode;
+    private Integer flowMode;
 
     private String configFingerprint;
 

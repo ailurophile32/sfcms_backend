@@ -35,8 +35,13 @@ import java.util.Map;
 public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanService
 {
     private static final String FORM_KEY = "nuclear_quality_plan";
-    private static final String TEMPLATE_CGN = "tpl1";
-    private static final String TEMPLATE_CNNC = "tpl2";
+    private static final int TEMPLATE_CGN = 0;
+    private static final int TEMPLATE_CNNC = 1;
+    private static final int STATUS_DRAFT = 0;
+    private static final int STATUS_EDITING = 1;
+    private static final int STATUS_APPROVING = 2;
+    private static final int STATUS_COMPLETED = 3;
+    private static final int STATUS_CLOSED = 4;
 
     @Autowired
     private SfNuclearQualityPlanMapper planMapper;
@@ -64,46 +69,46 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     public JSONObject selectNuclearQualityPlanOptions()
     {
         JSONObject data = new JSONObject();
-        data.put("templateOptions", optionArray(new String[][] {
+        data.put("templateOptions", optionArray(new Object[][] {
                 { "广核", TEMPLATE_CGN },
                 { "中核", TEMPLATE_CNNC }
         }));
-        data.put("statusOptions", optionArray(new String[][] {
-                { "草稿", "草稿" },
-                { "编制中", "编制中" },
-                { "审批中", "审批中" },
-                { "已完成", "已完成" },
-                { "已关闭", "已关闭" }
+        data.put("statusOptions", optionArray(new Object[][] {
+                { "草稿", STATUS_DRAFT },
+                { "编制中", STATUS_EDITING },
+                { "审批中", STATUS_APPROVING },
+                { "已完成", STATUS_COMPLETED },
+                { "已关闭", STATUS_CLOSED }
         }));
-        data.put("stageOptions", optionArray(new String[][] {
-                { "导入分发", "1" },
-                { "工艺编制", "2" },
-                { "工艺内部编审批", "3" },
-                { "质控会签", "4" },
-                { "完成", "5" }
+        data.put("stageOptions", optionArray(new Object[][] {
+                { "导入分发", 1 },
+                { "工艺编制", 2 },
+                { "工艺内部编审批", 3 },
+                { "质控会签", 4 },
+                { "完成", 5 }
         }));
-        data.put("noticePointOptions", optionArray(new String[][] {
+        data.put("noticePointOptions", optionArray(new Object[][] {
                 { "R", "R" },
                 { "W", "W" },
                 { "H", "H" }
         }));
-        data.put("qualityControlPointOptions", optionArray(new String[][] {
+        data.put("qualityControlPointOptions", optionArray(new Object[][] {
                 { "R", "R" },
                 { "W", "W" },
                 { "H", "H" }
         }));
-        data.put("qaGradeOptions", optionArray(new String[][] {
+        data.put("qaGradeOptions", optionArray(new Object[][] {
                 { "Q1", "Q1" },
                 { "Q2", "Q2" },
                 { "Q3", "Q3" },
                 { "NA", "NA" }
         }));
-        data.put("nuclearSafetyClassOptions", optionArray(new String[][] {
+        data.put("nuclearSafetyClassOptions", optionArray(new Object[][] {
                 { "NC", "NC" },
                 { "1E", "1E" },
                 { "非核级", "非核级" }
         }));
-        data.put("specGradeOptions", optionArray(new String[][] {
+        data.put("specGradeOptions", optionArray(new Object[][] {
                 { "S1", "S1" },
                 { "S2", "S2" },
                 { "S3", "S3" },
@@ -123,7 +128,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             plan.setPlanNo(formCodeService.nextCode(FORM_KEY, operName));
             normalize(plan);
         }
-        plan.setStatus(StringUtils.isEmpty(plan.getStatus()) ? "草稿" : plan.getStatus());
+        plan.setStatus(STATUS_DRAFT);
         plan.setStage(plan.getStage() == null || plan.getStage() < 1 ? 1 : plan.getStage());
         plan.setDelFlag("0");
         plan.setCreateBy(operName);
@@ -180,7 +185,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             instance = workflowInstanceService.advanceWorkflowInstance(instance.getInstanceId(), "submit", operName, operName);
             applyWorkflow(current, instance);
             current.setStage(2);
-            current.setStatus("编制中");
+            current.setStatus(STATUS_EDITING);
         }
         else if (stage == 2)
         {
@@ -189,7 +194,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
                     requireInstanceId(current), "submit", operName, operName);
             applyWorkflow(current, instance);
             current.setStage(3);
-            current.setStatus("审批中");
+            current.setStatus(STATUS_APPROVING);
         }
         else if (stage == 3)
         {
@@ -198,7 +203,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
                     requireInstanceId(current), "approve", operName, operName);
             applyWorkflow(current, instance);
             current.setStage(4);
-            current.setStatus("审批中");
+            current.setStatus(STATUS_APPROVING);
         }
         else if (stage == 4)
         {
@@ -207,7 +212,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
                     requireInstanceId(current), "approve", operName, operName);
             applyWorkflow(current, instance);
             current.setStage(5);
-            current.setStatus("已完成");
+            current.setStatus(STATUS_COMPLETED);
         }
         else
         {
@@ -232,7 +237,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
                 requireInstanceId(current), 1, "reject", operName, operName);
         applyWorkflow(current, instance);
         current.setStage(2);
-        current.setStatus("编制中");
+        current.setStatus(STATUS_EDITING);
         current.setUpdateBy(operName);
         planMapper.updateNuclearQualityPlan(current);
         return requireExisting(current.getPlanId());
@@ -249,9 +254,9 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     }
 
     @Override
-    public JSONObject importProcessRows(MultipartFile file, String templateType)
+    public JSONObject importProcessRows(MultipartFile file, Integer templateType)
     {
-        String template = normalizeTemplate(templateType);
+        Integer template = normalizeTemplate(templateType);
         validateImportFile(file);
         JSONArray rows = readImportRows(file, template);
         if (rows.isEmpty())
@@ -260,7 +265,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         }
         JSONObject result = new JSONObject();
         result.put("templateType", template);
-        result.put(TEMPLATE_CGN.equals(template) ? "processRows" : "qualityRows", rows);
+        result.put(Integer.valueOf(TEMPLATE_CGN).equals(template) ? "processRows" : "qualityRows", rows);
         result.put("total", rows.size());
         result.put("fileName", file.getOriginalFilename());
         return result;
@@ -310,8 +315,11 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         {
             return;
         }
-        plan.setTemplateType(trimToNull(plan.getTemplateType()));
-        plan.setStatus(trimToNull(plan.getStatus()));
+        if (plan.getTemplateType() != null)
+        {
+            plan.setTemplateType(normalizeTemplate(plan.getTemplateType()));
+        }
+        validateStatus(plan.getStatus());
         plan.setProjectName(trimToNull(plan.getProjectName()));
         plan.setPlanNo(trimToNull(plan.getPlanNo()));
         plan.setFilter(trimToNull(plan.getFilter()));
@@ -330,11 +338,11 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         if (!StringUtils.isEmpty(plan.getPlanNo()))
         {
             data.put("qualityPlanNo", plan.getPlanNo());
-            if (TEMPLATE_CGN.equals(plan.getTemplateType()) && StringUtils.isEmpty(data.getString("internalFileNo")))
+            if (Integer.valueOf(TEMPLATE_CGN).equals(plan.getTemplateType()) && StringUtils.isEmpty(data.getString("internalFileNo")))
             {
                 data.put("internalFileNo", plan.getPlanNo());
             }
-            if (TEMPLATE_CNNC.equals(plan.getTemplateType()))
+            if (Integer.valueOf(TEMPLATE_CNNC).equals(plan.getTemplateType()))
             {
                 if (StringUtils.isEmpty(data.getString("fileNo")))
                 {
@@ -350,30 +358,38 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         plan.setPlanTitle(first(plan.getPlanTitle(), data.getString("planTitle")));
         plan.setPlanNo(first(plan.getPlanNo(), data.getString("qualityPlanNo"), data.getString("internalFileNo"),
                 data.getString("internalNo"), data.getString("fileNo")));
-        plan.setSubject(TEMPLATE_CGN.equals(plan.getTemplateType())
+        plan.setSubject(Integer.valueOf(TEMPLATE_CGN).equals(plan.getTemplateType())
                 ? first(plan.getSubject(), data.getString("process"))
                 : first(plan.getSubject(), data.getString("materialName"), data.getString("partName"), data.getString("equipmentName")));
-        plan.setRevision(TEMPLATE_CGN.equals(plan.getTemplateType())
+        plan.setRevision(Integer.valueOf(TEMPLATE_CGN).equals(plan.getTemplateType())
                 ? first(plan.getRevision(), data.getString("qualityPlanRev"), data.getString("coverRev"))
                 : first(plan.getRevision(), lastRevision(form), data.getString("rev")));
         plan.setFormJson(JSON.toJSONString(form));
-        plan.setStatus(StringUtils.isEmpty(plan.getStatus()) ? "草稿" : trim(plan.getStatus()));
+        plan.setStatus(plan.getStatus() == null ? STATUS_DRAFT : plan.getStatus());
+        validateStatus(plan.getStatus());
         plan.setStage(plan.getStage() == null ? 1 : plan.getStage());
         plan.setAttachmentJson(StringUtils.isEmpty(plan.getAttachmentJson()) ? "[]" : plan.getAttachmentJson());
     }
 
-    private String normalizeTemplate(String value)
+    private Integer normalizeTemplate(Integer value)
     {
-        String text = trim(value);
-        if (StringUtils.isEmpty(text))
+        if (value == null)
         {
             return TEMPLATE_CGN;
         }
-        if (!TEMPLATE_CGN.equals(text) && !TEMPLATE_CNNC.equals(text))
+        if (value != TEMPLATE_CGN && value != TEMPLATE_CNNC)
         {
             throw new ServiceException("模板类型不正确");
         }
-        return text;
+        return value;
+    }
+
+    private void validateStatus(Integer status)
+    {
+        if (status != null && (status < STATUS_DRAFT || status > STATUS_CLOSED))
+        {
+            throw new ServiceException("质量计划状态不正确");
+        }
     }
 
     private void validateProjectAndPlanNo(SfNuclearQualityPlan plan)
@@ -390,7 +406,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
 
     private void validateProcessRows(SfNuclearQualityPlan plan, JSONObject form)
     {
-        JSONArray rows = TEMPLATE_CGN.equals(plan.getTemplateType()) ? form.getJSONArray("processRows") : form.getJSONArray("qualityRows");
+        JSONArray rows = Integer.valueOf(TEMPLATE_CGN).equals(plan.getTemplateType()) ? form.getJSONArray("processRows") : form.getJSONArray("qualityRows");
         if (rows == null)
         {
             throw new ServiceException("请至少填写一条工序/质量控制点");
@@ -398,7 +414,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         for (int i = 0; i < rows.size(); i++)
         {
             JSONObject row = rows.getJSONObject(i);
-            String text = TEMPLATE_CGN.equals(plan.getTemplateType())
+            String text = Integer.valueOf(TEMPLATE_CGN).equals(plan.getTemplateType())
                     ? first(row.getString("desc"), row.getString("appDocNo"))
                     : first(row.getString("procedure"), row.getString("docNo"));
             if (!StringUtils.isEmpty(text))
@@ -474,7 +490,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         }
     }
 
-    private JSONArray readImportRows(MultipartFile file, String templateType)
+    private JSONArray readImportRows(MultipartFile file, Integer templateType)
     {
         String fileName = StringUtils.defaultString(file.getOriginalFilename()).toLowerCase();
         try
@@ -491,7 +507,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         }
     }
 
-    private JSONArray readWorkbookRows(MultipartFile file, String templateType) throws Exception
+    private JSONArray readWorkbookRows(MultipartFile file, Integer templateType) throws Exception
     {
         try (InputStream inputStream = file.getInputStream(); Workbook workbook = WorkbookFactory.create(inputStream))
         {
@@ -501,7 +517,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         }
     }
 
-    private JSONArray readCsvRows(MultipartFile file, String templateType) throws Exception
+    private JSONArray readCsvRows(MultipartFile file, Integer templateType) throws Exception
     {
         List<String[]> lines = new ArrayList<>();
         try (BufferedReader reader = new BufferedReader(new InputStreamReader(file.getInputStream(), StandardCharsets.UTF_8)))
@@ -540,7 +556,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         return rows;
     }
 
-    private Map<String, Integer> findImportHeader(Sheet sheet, String templateType)
+    private Map<String, Integer> findImportHeader(Sheet sheet, Integer templateType)
     {
         for (int i = 0; i <= Math.min(sheet.getLastRowNum(), 20); i++)
         {
@@ -564,7 +580,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         throw new ServiceException("导入失败：未找到工序明细表头");
     }
 
-    private Map<String, Integer> findHeader(String[] cells, String templateType)
+    private Map<String, Integer> findHeader(String[] cells, Integer templateType)
     {
         Map<String, Integer> header = new HashMap<>();
         for (int i = 0; i < cells.length; i++)
@@ -574,13 +590,13 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         return header;
     }
 
-    private void putImportHeader(Map<String, Integer> header, String text, int index, String templateType)
+    private void putImportHeader(Map<String, Integer> header, String text, int index, Integer templateType)
     {
         if (matches(text, "序号", "no"))
         {
             header.put("no", index);
         }
-        if (TEMPLATE_CGN.equals(templateType))
+        if (Integer.valueOf(TEMPLATE_CGN).equals(templateType))
         {
             if (matches(text, "工序内容", "工序描述", "工序", "描述"))
             {
@@ -670,7 +686,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         }
     }
 
-    private JSONArray readRows(Sheet sheet, Map<String, Integer> header, String templateType)
+    private JSONArray readRows(Sheet sheet, Map<String, Integer> header, Integer templateType)
     {
         JSONArray rows = new JSONArray();
         int startRow = header.get("_row") + 1;
@@ -691,7 +707,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         return rows;
     }
 
-    private JSONObject buildImportRow(Row sheetRow, Map<String, Integer> header, String templateType)
+    private JSONObject buildImportRow(Row sheetRow, Map<String, Integer> header, Integer templateType)
     {
         JSONObject row = new JSONObject();
         for (String key : importKeys(templateType))
@@ -701,7 +717,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         return row;
     }
 
-    private JSONObject buildImportRow(String[] cells, Map<String, Integer> header, String templateType)
+    private JSONObject buildImportRow(String[] cells, Map<String, Integer> header, Integer templateType)
     {
         JSONObject row = new JSONObject();
         for (String key : importKeys(templateType))
@@ -712,21 +728,21 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         return row;
     }
 
-    private String[] importKeys(String templateType)
+    private String[] importKeys(Integer templateType)
     {
-        return TEMPLATE_CGN.equals(templateType)
+        return Integer.valueOf(TEMPLATE_CGN).equals(templateType)
                 ? new String[] { "no", "desc", "appDocNo", "appRev", "operator", "notification", "witnessI", "witnessII", "recordNo", "annotation" }
                 : new String[] { "no", "procedure", "docNo", "docRev", "pointA", "pointB", "pointC", "operator", "implA", "implB", "implC", "recordNo", "remark" };
     }
 
-    private boolean isImportHeaderValid(Map<String, Integer> header, String templateType)
+    private boolean isImportHeaderValid(Map<String, Integer> header, Integer templateType)
     {
-        return TEMPLATE_CGN.equals(templateType) ? header.containsKey("desc") : header.containsKey("procedure");
+        return Integer.valueOf(TEMPLATE_CGN).equals(templateType) ? header.containsKey("desc") : header.containsKey("procedure");
     }
 
-    private boolean isImportRowBlank(JSONObject row, String templateType)
+    private boolean isImportRowBlank(JSONObject row, Integer templateType)
     {
-        return TEMPLATE_CGN.equals(templateType)
+        return Integer.valueOf(TEMPLATE_CGN).equals(templateType)
                 ? StringUtils.isAllBlank(row.getString("desc"), row.getString("appDocNo"))
                 : StringUtils.isAllBlank(row.getString("procedure"), row.getString("docNo"));
     }
@@ -804,7 +820,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         }
         data.put("planTitle", planTitle);
         data.put("qualityPlanNo", planNo);
-        if (TEMPLATE_CGN.equals(old.getTemplateType()))
+        if (Integer.valueOf(TEMPLATE_CGN).equals(old.getTemplateType()))
         {
             data.put("internalFileNo", planNo);
         }
@@ -858,14 +874,14 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         return plan;
     }
 
-    private JSONArray optionArray(String[][] items)
+    private JSONArray optionArray(Object[][] items)
     {
         JSONArray options = new JSONArray();
         if (items == null)
         {
             return options;
         }
-        for (String[] item : items)
+        for (Object[] item : items)
         {
             JSONObject option = new JSONObject();
             option.put("label", item[0]);
@@ -877,7 +893,8 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
 
     private boolean isFinished(SfNuclearQualityPlan plan)
     {
-        return plan != null && ("已完成".equals(plan.getStatus()) || (plan.getStage() != null && plan.getStage() >= 5));
+        return plan != null && (Integer.valueOf(STATUS_COMPLETED).equals(plan.getStatus())
+                || (plan.getStage() != null && plan.getStage() >= 5));
     }
 
     private void checkBody(SfNuclearQualityPlan plan)

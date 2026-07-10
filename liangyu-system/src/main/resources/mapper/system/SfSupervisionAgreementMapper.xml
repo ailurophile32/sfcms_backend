@@ -28,8 +28,22 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="remark"                 column="remark"                  />
     </resultMap>
 
+    <sql id="numericAgreementStatus">
+        case cast(agreement_status as char)
+            when '监造协议已签订' then 0
+            when '监造协议待签订' then 1
+            when '监造协议洽谈中' then 2
+            when '无监造' then 3
+            when '核电MQCP' then 4
+            when '项目MPP，由服务事业部负责' then 5
+            when '预投工号，事业部负责' then 6
+            else cast(agreement_status as unsigned)
+        end
+    </sql>
+
     <sql id="selectSupervisionAgreementVo">
-        select agreement_id, factory_job_no_capacity, schedule_p1, project_name, agreement_status,
+        select agreement_id, factory_job_no_capacity, schedule_p1, project_name,
+               <include refid="numericAgreementStatus"/> as agreement_status,
                supervisor_party, supervisors, decompose_status, owner_names, has_ab_witness,
                internal_witness_count, supplier_witness_count, focus_content, attachment_json,
                source_file_name, remind_status, create_by, create_time, update_by, update_time, remark
@@ -45,8 +59,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="projectName != null and projectName != ''">
                 AND project_name like concat('%', #{projectName}, '%')
             </if>
-            <if test="agreementStatus != null and agreementStatus != ''">
-                AND agreement_status = #{agreementStatus}
+            <if test="agreementStatus != null">
+                AND <include refid="numericAgreementStatus"/> = #{agreementStatus}
             </if>
             <if test="supervisorParty != null and supervisorParty != ''">
                 AND supervisor_party = #{supervisorParty}
@@ -61,7 +75,16 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                 AND (
                     factory_job_no_capacity like concat('%', #{filter}, '%')
                     OR project_name like concat('%', #{filter}, '%')
-                    OR agreement_status like concat('%', #{filter}, '%')
+                    OR cast(<include refid="numericAgreementStatus"/> as char) like concat('%', #{filter}, '%')
+                    OR case <include refid="numericAgreementStatus"/>
+                        when 0 then '监造协议已签订'
+                        when 1 then '监造协议待签订'
+                        when 2 then '监造协议洽谈中'
+                        when 3 then '无监造'
+                        when 4 then '核电MQCP'
+                        when 5 then '项目MPP，由服务事业部负责'
+                        when 6 then '预投工号，事业部负责'
+                    end like concat('%', #{filter}, '%')
                     OR supervisor_party like concat('%', #{filter}, '%')
                     OR supervisors like concat('%', #{filter}, '%')
                     OR owner_names like concat('%', #{filter}, '%')

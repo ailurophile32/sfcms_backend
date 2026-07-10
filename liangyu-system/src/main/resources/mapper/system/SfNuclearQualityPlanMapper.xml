@@ -27,9 +27,30 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="remark"              column="remark"               />
     </resultMap>
 
+    <sql id="numericTemplateType">
+        case cast(template_type as char)
+            when 'tpl1' then 0
+            when 'tpl2' then 1
+            else cast(template_type as unsigned)
+        end
+    </sql>
+
+    <sql id="numericStatus">
+        case cast(status as char)
+            when '草稿' then 0
+            when '编制中' then 1
+            when '审批中' then 2
+            when '已完成' then 3
+            when '已关闭' then 4
+            else cast(status as unsigned)
+        end
+    </sql>
+
     <sql id="selectNuclearQualityPlanVo">
-        select plan_id, template_type, project_name, plan_title, plan_no, subject, revision,
-               status, stage, workflow_instance_id, current_node_name, current_assignee_name,
+        select plan_id, <include refid="numericTemplateType"/> as template_type,
+               project_name, plan_title, plan_no, subject, revision,
+               <include refid="numericStatus"/> as status,
+               stage, workflow_instance_id, current_node_name, current_assignee_name,
                form_json, attachment_json, del_flag, create_by, create_time, update_by, update_time, remark
         from sf_nuclear_quality_plan
     </sql>
@@ -38,21 +59,21 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <include refid="selectNuclearQualityPlanVo"/>
         <where>
             del_flag = '0'
-            <if test="templateType != null and templateType != ''">AND template_type = #{templateType}</if>
-            <if test="status != null and status != ''">AND status = #{status}</if>
+            <if test="templateType != null">AND <include refid="numericTemplateType"/> = #{templateType}</if>
+            <if test="status != null">AND <include refid="numericStatus"/> = #{status}</if>
             <if test="projectName != null and projectName != ''">AND project_name like concat('%', #{projectName}, '%')</if>
             <if test="planNo != null and planNo != ''">AND plan_no like concat('%', #{planNo}, '%')</if>
             <if test="filter != null and filter != ''">
                 AND (
-                    template_type like concat('%', #{filter}, '%')
-                    OR (#{filter} = '广核' AND template_type = 'tpl1')
-                    OR (#{filter} = '中核' AND template_type = 'tpl2')
+                    cast(<include refid="numericTemplateType"/> as char) like concat('%', #{filter}, '%')
+                    OR case <include refid="numericTemplateType"/> when 0 then '广核' when 1 then '中核' end like concat('%', #{filter}, '%')
                     OR project_name like concat('%', #{filter}, '%')
                     OR plan_title like concat('%', #{filter}, '%')
                     OR plan_no like concat('%', #{filter}, '%')
                     OR subject like concat('%', #{filter}, '%')
                     OR revision like concat('%', #{filter}, '%')
-                    OR status like concat('%', #{filter}, '%')
+                    OR cast(<include refid="numericStatus"/> as char) like concat('%', #{filter}, '%')
+                    OR case <include refid="numericStatus"/> when 0 then '草稿' when 1 then '编制中' when 2 then '审批中' when 3 then '已完成' when 4 then '已关闭' end like concat('%', #{filter}, '%')
                     OR cast(stage as char) like concat('%', #{filter}, '%')
                     OR current_node_name like concat('%', #{filter}, '%')
                     OR current_assignee_name like concat('%', #{filter}, '%')

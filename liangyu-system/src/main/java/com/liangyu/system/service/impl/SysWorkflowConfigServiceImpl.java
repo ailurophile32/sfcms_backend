@@ -33,6 +33,9 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
 {
     private static final String STATUS_ENABLED = "0";
     private static final String STATUS_DISABLED = "1";
+    private static final int FLOW_MODE_SERIAL = 0;
+    private static final int FLOW_MODE_SERIAL_SECTIONS = 1;
+    private static final int FLOW_MODE_PARALLEL = 2;
     private static final String DEL_FLAG_NORMAL = "0";
     private static final Pattern FLOW_CODE_PATTERN = Pattern.compile("^[A-Z][A-Z0-9_]{2,31}$");
 
@@ -93,6 +96,10 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
             ccTimings.add(option(timing.getLabel(), timing.getCode()));
         }
         meta.put("ccTimings", ccTimings);
+        meta.put("flowModeOptions", options(
+                option("串行", FLOW_MODE_SERIAL),
+                option("串行分区块", FLOW_MODE_SERIAL_SECTIONS),
+                option("并行", FLOW_MODE_PARALLEL)));
         meta.put("statusOptions", options(option("启用", STATUS_ENABLED), option("停用", STATUS_DISABLED)));
         meta.put("defaultFormType", BusinessFormKey.NUCLEAR_QUALITY_PLAN.legacyMenuId());
         return meta;
@@ -111,7 +118,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         draft.setFormKey(businessForm.key());
         draft.setFormTypeName(businessForm.formName());
         draft.setVersion("v1.0");
-        draft.setFlowMode("串行");
+        draft.setFlowMode(FLOW_MODE_SERIAL);
         draft.setStatus(STATUS_DISABLED);
         draft.setConfigJson(JSON.toJSONString(defaultConfigJson(businessForm)));
         return draft;
@@ -402,7 +409,11 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
             workflowConfig.setFormTypeName(businessForm.formName());
         }
         workflowConfig.setVersion(trim(workflowConfig.getVersion()));
-        workflowConfig.setFlowMode(StringUtils.isEmpty(workflowConfig.getFlowMode()) ? "串行" : trim(workflowConfig.getFlowMode()));
+        workflowConfig.setFlowMode(workflowConfig.getFlowMode() == null ? FLOW_MODE_SERIAL : workflowConfig.getFlowMode());
+        if (workflowConfig.getFlowMode() < FLOW_MODE_SERIAL || workflowConfig.getFlowMode() > FLOW_MODE_PARALLEL)
+        {
+            throw new ServiceException("流程模式不正确");
+        }
         workflowConfig.setStatus(STATUS_DISABLED.equals(workflowConfig.getStatus()) ? STATUS_DISABLED : STATUS_ENABLED);
         workflowConfig.setConfigJson(normalizeConfigJson(trim(workflowConfig.getConfigJson())));
     }

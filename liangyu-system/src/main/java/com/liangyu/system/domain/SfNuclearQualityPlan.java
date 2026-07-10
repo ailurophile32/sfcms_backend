@@ -12,7 +12,7 @@ public class SfNuclearQualityPlan extends BaseEntity
 
     private Long planId;
 
-    private String templateType;
+    private Integer templateType;
 
     private String projectName;
 
@@ -24,7 +24,7 @@ public class SfNuclearQualityPlan extends BaseEntity
 
     private String revision;
 
-    private String status;
+    private Integer status;
 
     private Integer stage;
 

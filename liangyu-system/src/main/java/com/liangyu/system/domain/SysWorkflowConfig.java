@@ -33,7 +33,7 @@ public class SysWorkflowConfig extends BaseEntity
     @Size(max = 32, message = "版本号长度不能超过32个字符")
     private String version;
 
-    private String flowMode;
+    private Integer flowMode;
 
     private String status;
 
