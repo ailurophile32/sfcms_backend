@@ -14,7 +14,7 @@ public interface SysWorkflowConfigMapper
 
     SysWorkflowConfig selectEnabledWorkflowConfigByFormType(@Param("formType") Long formType, @Param("excludeConfigId") Long excludeConfigId);
 
-    SysWorkflowConfig selectEnabledWorkflowConfigByFormKey(@Param("formKey") String formKey, @Param("excludeConfigId") Long excludeConfigId);
+    SysWorkflowConfig selectEnabledWorkflowConfigByFormKey(@Param("formKey") Integer formKey, @Param("excludeConfigId") Long excludeConfigId);
 
     int insertWorkflowConfig(SysWorkflowConfig workflowConfig);
 

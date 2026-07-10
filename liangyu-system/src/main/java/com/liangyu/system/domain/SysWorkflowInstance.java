@@ -20,7 +20,7 @@ public class SysWorkflowInstance extends BaseEntity
 
     private Long formType;
 
-    private String formKey;
+    private Integer formKey;
 
     private String formTypeName;
 
@@ -32,9 +32,13 @@ public class SysWorkflowInstance extends BaseEntity
 
     private Integer currentNodeIndex;
 
+    private String currentNodeCode;
+
+    private Integer currentNodeRound;
+
     private String currentNodeName;
 
-    private String currentNodeType;
+    private Integer currentNodeType;
 
     private String currentNodeRole;
 
@@ -45,6 +49,8 @@ public class SysWorkflowInstance extends BaseEntity
     private String currentAction;
 
     private Integer instanceStatus;
+
+    private Integer historyComplete;
 
     private String configSnapshot;
 

@@ -10,7 +10,9 @@ public interface SysWorkflowInstanceMapper
 
     SysWorkflowInstance selectWorkflowInstanceById(Long instanceId);
 
-    SysWorkflowInstance selectWorkflowInstanceByBusiness(@Param("formKey") String formKey, @Param("businessId") String businessId);
+    SysWorkflowInstance selectWorkflowInstanceByIdForUpdate(Long instanceId);
+
+    SysWorkflowInstance selectWorkflowInstanceByBusiness(@Param("formKey") Integer formKey, @Param("businessId") String businessId);
 
     int insertWorkflowInstance(SysWorkflowInstance workflowInstance);
 

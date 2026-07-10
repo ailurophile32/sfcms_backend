@@ -7,6 +7,12 @@ import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.StringUtils;
 import com.liangyu.system.domain.SfNuclearQualityPlan;
 import com.liangyu.system.domain.SysWorkflowInstance;
+import com.liangyu.system.domain.SysWorkflowTask;
+import com.liangyu.system.enums.NuclearQualityPlanStage;
+import com.liangyu.system.enums.NuclearQualityPlanStatus;
+import com.liangyu.system.enums.NuclearTemplateType;
+import com.liangyu.system.enums.WorkflowSignMode;
+import com.liangyu.system.enums.BusinessFormKey;
 import com.liangyu.system.mapper.SfNuclearQualityPlanMapper;
 import com.liangyu.system.service.ISfNuclearQualityPlanService;
 import com.liangyu.system.service.ISysFormCodeService;
@@ -28,20 +34,26 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 @Service
 public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanService
 {
-    private static final String FORM_KEY = "nuclear_quality_plan";
-    private static final int TEMPLATE_CGN = 0;
-    private static final int TEMPLATE_CNNC = 1;
-    private static final int STATUS_DRAFT = 0;
-    private static final int STATUS_EDITING = 1;
-    private static final int STATUS_APPROVING = 2;
-    private static final int STATUS_COMPLETED = 3;
-    private static final int STATUS_CLOSED = 4;
+    private static final Integer FORM_KEY = BusinessFormKey.NUCLEAR_QUALITY_PLAN.code();
+    private static final int TEMPLATE_CGN = NuclearTemplateType.CGN.getCode();
+    private static final int TEMPLATE_CNNC = NuclearTemplateType.CNNC.getCode();
+    private static final int STATUS_DRAFT = NuclearQualityPlanStatus.DRAFT.getCode();
+    private static final int STATUS_EDITING = NuclearQualityPlanStatus.PREPARING.getCode();
+    private static final int STATUS_APPROVING = NuclearQualityPlanStatus.APPROVING.getCode();
+    private static final int STATUS_COMPLETED = NuclearQualityPlanStatus.COMPLETED.getCode();
+    private static final int STATUS_CLOSED = NuclearQualityPlanStatus.CLOSED.getCode();
+    private static final int STAGE_IMPORT_DISTRIBUTION = NuclearQualityPlanStage.IMPORT_DISTRIBUTION.getCode();
+    private static final int STAGE_PROCESS_PREPARATION = NuclearQualityPlanStage.PROCESS_PREPARATION.getCode();
+    private static final int STAGE_PROCESS_INTERNAL_APPROVAL = NuclearQualityPlanStage.PROCESS_INTERNAL_APPROVAL.getCode();
+    private static final int STAGE_QUALITY_COUNTERSIGN = NuclearQualityPlanStage.QUALITY_COUNTERSIGN.getCode();
+    private static final int STAGE_COMPLETED = NuclearQualityPlanStage.COMPLETED.getCode();
 
     @Autowired
     private SfNuclearQualityPlanMapper planMapper;
@@ -60,9 +72,139 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     }
 
     @Override
-    public SfNuclearQualityPlan selectNuclearQualityPlanById(Long planId)
+    public SfNuclearQualityPlan selectNuclearQualityPlanById(Long planId, Long userId, boolean admin)
     {
-        return requireExisting(planId);
+        SfNuclearQualityPlan plan = requireExisting(planId);
+        enrichWorkflowSummary(plan);
+        plan.setCanOperate(canOperate(plan, userId, admin));
+        return plan;
+    }
+
+    @Override
+    public JSONObject selectWorkflowHistory(Long planId)
+    {
+        SfNuclearQualityPlan plan = requireExisting(planId);
+        JSONObject result = new JSONObject();
+        JSONArray rounds = new JSONArray();
+        result.put("rounds", rounds);
+        if (plan.getWorkflowInstanceId() == null)
+        {
+            result.put("historyComplete", true);
+            return result;
+        }
+        SysWorkflowInstance instance = workflowInstanceService.selectWorkflowInstanceById(plan.getWorkflowInstanceId());
+        if (instance == null)
+        {
+            throw new ServiceException("流程实例不存在");
+        }
+        result.put("historyComplete", !Integer.valueOf(0).equals(instance.getHistoryComplete()));
+        result.put("instanceStartTime", instance.getCreateTime());
+        result.put("instanceEndTime", Integer.valueOf(1).equals(instance.getInstanceStatus())
+                ? instance.getUpdateTime() : null);
+        Map<Integer, JSONObject> grouped = new LinkedHashMap<>();
+        List<SysWorkflowTask> tasks = workflowInstanceService.selectWorkflowTaskHistory(instance.getInstanceId());
+        if (tasks != null)
+        {
+            for (SysWorkflowTask task : tasks)
+            {
+                Integer round = task.getNodeRound();
+                JSONObject group = grouped.computeIfAbsent(round, key -> workflowRound(task));
+                group.getJSONArray("tasks").add(workflowTask(task));
+            }
+        }
+        rounds.addAll(grouped.values());
+        return result;
+    }
+
+    private JSONObject workflowRound(SysWorkflowTask task)
+    {
+        JSONObject round = new JSONObject();
+        round.put("nodeRound", task.getNodeRound());
+        round.put("nodeIndex", task.getNodeIndex());
+        round.put("nodeCode", task.getNodeCode());
+        round.put("nodeName", task.getNodeName());
+        round.put("signMode", task.getSignMode());
+        round.put("tasks", new JSONArray());
+        return round;
+    }
+
+    private JSONObject workflowTask(SysWorkflowTask task)
+    {
+        JSONObject item = new JSONObject();
+        item.put("taskId", task.getTaskId());
+        item.put("recordType", task.getRecordType());
+        item.put("assigneeUserId", task.getAssigneeUserId());
+        item.put("assigneeUserName", task.getAssigneeUserName());
+        item.put("assigneeRoleId", task.getAssigneeRoleId());
+        item.put("assigneeRoleName", task.getAssigneeRoleName());
+        item.put("taskStatus", task.getTaskStatus());
+        item.put("actionCode", task.getActionCode());
+        item.put("opinion", task.getOpinion());
+        item.put("toNodeCode", task.getToNodeCode());
+        item.put("toNodeName", task.getToNodeName());
+        item.put("operateTime", task.getOperateTime());
+        item.put("remark", task.getRemark());
+        return item;
+    }
+
+    private void enrichWorkflowSummary(SfNuclearQualityPlan plan)
+    {
+        if (plan.getWorkflowInstanceId() == null)
+        {
+            plan.setCompletedAssigneeCount(0);
+            plan.setTotalAssigneeCount(0);
+            return;
+        }
+        SysWorkflowInstance instance = workflowInstanceService.selectWorkflowInstanceById(plan.getWorkflowInstanceId());
+        if (instance == null)
+        {
+            return;
+        }
+        plan.setCurrentNodeCode(instance.getCurrentNodeCode());
+        plan.setCurrentNodeName(instance.getCurrentNodeName());
+        plan.setCurrentAssigneeName(instance.getCurrentAssigneeName());
+        plan.setHistoryComplete(instance.getHistoryComplete());
+        JSONArray nodes = readNodes(instance.getConfigSnapshot());
+        int nodeIndex = instance.getCurrentNodeIndex() == null ? 0 : instance.getCurrentNodeIndex();
+        if (nodeIndex < nodes.size())
+        {
+            plan.setSignMode(WorkflowSignMode.fromCodeOrDefault(
+                    nodes.getJSONObject(nodeIndex).getInteger("signMode"), WorkflowSignMode.OR_SIGN).getCode());
+        }
+        List<Long> pendingIds = new ArrayList<>();
+        int completed = 0;
+        int total = 0;
+        List<SysWorkflowTask> tasks = workflowInstanceService.selectWorkflowTaskHistory(instance.getInstanceId());
+        if (tasks != null)
+        {
+            for (SysWorkflowTask task : tasks)
+            {
+                if (!Integer.valueOf(instance.getCurrentNodeRound()).equals(task.getNodeRound())
+                        || !Integer.valueOf(0).equals(task.getRecordType()))
+                {
+                    continue;
+                }
+                total++;
+                if (Integer.valueOf(1).equals(task.getTaskStatus()))
+                {
+                    completed++;
+                }
+                else if (Integer.valueOf(0).equals(task.getTaskStatus()) && task.getAssigneeUserId() != null)
+                {
+                    pendingIds.add(task.getAssigneeUserId());
+                }
+            }
+        }
+        plan.setCurrentAssigneeIds(pendingIds);
+        plan.setCompletedAssigneeCount(completed);
+        plan.setTotalAssigneeCount(total);
+    }
+
+    private JSONArray readNodes(String configSnapshot)
+    {
+        JSONObject config = JSON.parseObject(StringUtils.defaultIfEmpty(configSnapshot, "{}"));
+        JSONArray nodes = config.getJSONArray("nodes");
+        return nodes == null ? new JSONArray() : nodes;
     }
 
     @Override
@@ -119,25 +261,31 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public SfNuclearQualityPlan insertNuclearQualityPlan(SfNuclearQualityPlan plan, String operName)
+    public SfNuclearQualityPlan insertNuclearQualityPlan(SfNuclearQualityPlan plan, String operName,
+            Long userId, boolean admin)
     {
         checkBody(plan);
+        if (plan.getStage() != null && plan.getStage() != STAGE_IMPORT_DISTRIBUTION)
+        {
+            throw new ServiceException("新增质量计划的流程阶段只能为1");
+        }
+        workflowInstanceService.ensureEnabledWorkflowSnapshot(FORM_KEY, operName);
         normalize(plan);
         if (StringUtils.isEmpty(plan.getPlanNo()))
         {
-            plan.setPlanNo(formCodeService.nextCode(FORM_KEY, operName));
+            plan.setPlanNo(formCodeService.nextCode(BusinessFormKey.NUCLEAR_QUALITY_PLAN.code(), operName));
             normalize(plan);
         }
         plan.setStatus(STATUS_DRAFT);
-        plan.setStage(plan.getStage() == null || plan.getStage() < 1 ? 1 : plan.getStage());
+        plan.setStage(STAGE_IMPORT_DISTRIBUTION);
         plan.setDelFlag("0");
         plan.setCreateBy(operName);
         planMapper.insertNuclearQualityPlan(plan);
-        return requireExisting(plan.getPlanId());
+        return selectNuclearQualityPlanById(plan.getPlanId(), userId, admin);
     }
 
     @Override
-    public int updateNuclearQualityPlan(SfNuclearQualityPlan plan, String operName)
+    public int updateNuclearQualityPlan(SfNuclearQualityPlan plan, String operName, Long userId, boolean admin)
     {
         checkBody(plan);
         SfNuclearQualityPlan old = requireExisting(plan.getPlanId());
@@ -145,6 +293,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         {
             throw new ServiceException("质量计划已完成，不能修改");
         }
+        requireCanOperate(old, userId, admin);
         mergeStableFields(plan, old);
         normalize(plan);
         plan.setUpdateBy(operName);
@@ -153,7 +302,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public SfNuclearQualityPlan copyNuclearQualityPlan(Long planId, String operName)
+    public SfNuclearQualityPlan copyNuclearQualityPlan(Long planId, String operName, Long userId, boolean admin)
     {
         SfNuclearQualityPlan old = requireExisting(planId);
         SfNuclearQualityPlan copy = new SfNuclearQualityPlan();
@@ -162,57 +311,53 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         copy.setPlanTitle(StringUtils.defaultString(old.getPlanTitle()) + " - 副本");
         copy.setSubject(old.getSubject());
         copy.setRevision(old.getRevision());
-        String nextCode = formCodeService.nextCode(FORM_KEY, operName);
-        copy.setPlanNo(nextCode);
-        copy.setFormJson(copyFormJson(old, nextCode, copy.getPlanTitle()));
+        copy.setFormJson(copyFormJson(old, null, copy.getPlanTitle()));
         copy.setAttachmentJson(old.getAttachmentJson());
         copy.setRemark(old.getRemark());
-        return insertNuclearQualityPlan(copy, operName);
+        return insertNuclearQualityPlan(copy, operName, userId, admin);
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public SfNuclearQualityPlan submitNuclearQualityPlan(Long planId, SfNuclearQualityPlan plan, String operName)
+    public SfNuclearQualityPlan submitNuclearQualityPlan(Long planId, SfNuclearQualityPlan plan, String operName,
+            Long userId, boolean admin)
     {
-        SfNuclearQualityPlan current = saveIncoming(planId, plan, operName, true);
-        int stage = current.getStage() == null ? 1 : current.getStage();
+        String workflowOpinion = plan == null ? null : plan.getWorkflowOpinion();
+        SfNuclearQualityPlan current = requireLockedExisting(planId);
+        requireExpectedStage(current, plan);
+        requireCanOperate(current, userId, admin);
+        current = saveIncoming(current, plan, operName, true);
+        int stage = current.getStage() == null ? STAGE_IMPORT_DISTRIBUTION : current.getStage();
         JSONObject form = readForm(current.getFormJson());
-        if (stage == 1)
+        if (stage == STAGE_IMPORT_DISTRIBUTION)
         {
             validateProjectAndPlanNo(current);
             SysWorkflowInstance instance = workflowInstanceService.startWorkflowInstance(
                     FORM_KEY, String.valueOf(current.getPlanId()), current.getPlanNo(), operName);
-            instance = workflowInstanceService.advanceWorkflowInstance(instance.getInstanceId(), "submit", operName, operName);
+            instance = workflowInstanceService.advanceWorkflowInstance(instance.getInstanceId(), 0, "submit",
+                    userId, operName, workflowOpinion, operName);
             applyWorkflow(current, instance);
-            current.setStage(2);
-            current.setStatus(STATUS_EDITING);
         }
-        else if (stage == 2)
+        else if (stage == STAGE_PROCESS_PREPARATION)
         {
             validateProcessRows(current, form);
             SysWorkflowInstance instance = workflowInstanceService.advanceWorkflowInstance(
-                    requireInstanceId(current), "submit", operName, operName);
+                    requireInstanceId(current), stage - 1, "submit", userId, operName, workflowOpinion, operName);
             applyWorkflow(current, instance);
-            current.setStage(3);
-            current.setStatus(STATUS_APPROVING);
         }
-        else if (stage == 3)
+        else if (stage == STAGE_PROCESS_INTERNAL_APPROVAL)
         {
             validateProcessReview(form);
             SysWorkflowInstance instance = workflowInstanceService.advanceWorkflowInstance(
-                    requireInstanceId(current), "approve", operName, operName);
+                    requireInstanceId(current), stage - 1, "approve", userId, operName, workflowOpinion, operName);
             applyWorkflow(current, instance);
-            current.setStage(4);
-            current.setStatus(STATUS_APPROVING);
         }
-        else if (stage == 4)
+        else if (stage == STAGE_QUALITY_COUNTERSIGN)
         {
             validateQualityReview(form);
             SysWorkflowInstance instance = workflowInstanceService.advanceWorkflowInstance(
-                    requireInstanceId(current), "approve", operName, operName);
+                    requireInstanceId(current), stage - 1, "approve", userId, operName, workflowOpinion, operName);
             applyWorkflow(current, instance);
-            current.setStage(5);
-            current.setStatus(STATUS_COMPLETED);
         }
         else
         {
@@ -220,27 +365,30 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         }
         current.setUpdateBy(operName);
         planMapper.updateNuclearQualityPlan(current);
-        return requireExisting(current.getPlanId());
+        return selectNuclearQualityPlanById(current.getPlanId(), userId, admin);
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public SfNuclearQualityPlan rejectNuclearQualityPlan(Long planId, SfNuclearQualityPlan plan, String operName)
+    public SfNuclearQualityPlan rejectNuclearQualityPlan(Long planId, SfNuclearQualityPlan plan, String operName,
+            Long userId, boolean admin)
     {
-        SfNuclearQualityPlan current = saveIncoming(planId, plan, operName, false);
-        int stage = current.getStage() == null ? 1 : current.getStage();
-        if (stage != 3 && stage != 4)
+        String workflowOpinion = plan == null ? null : plan.getWorkflowOpinion();
+        SfNuclearQualityPlan current = requireLockedExisting(planId);
+        requireExpectedStage(current, plan);
+        requireCanOperate(current, userId, admin);
+        current = saveIncoming(current, plan, operName, false);
+        int stage = current.getStage() == null ? STAGE_IMPORT_DISTRIBUTION : current.getStage();
+        if (stage != STAGE_PROCESS_INTERNAL_APPROVAL && stage != STAGE_QUALITY_COUNTERSIGN)
         {
             throw new ServiceException("当前节点不能退回");
         }
         SysWorkflowInstance instance = workflowInstanceService.rollbackWorkflowInstance(
-                requireInstanceId(current), 1, "reject", operName, operName);
+                requireInstanceId(current), stage - 1, stage - 2, "reject", userId, operName, workflowOpinion, operName);
         applyWorkflow(current, instance);
-        current.setStage(2);
-        current.setStatus(STATUS_EDITING);
         current.setUpdateBy(operName);
         planMapper.updateNuclearQualityPlan(current);
-        return requireExisting(current.getPlanId());
+        return selectNuclearQualityPlanById(current.getPlanId(), userId, admin);
     }
 
     @Override
@@ -271,28 +419,51 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         return result;
     }
 
-    private SfNuclearQualityPlan saveIncoming(Long planId, SfNuclearQualityPlan incoming, String operName,
+    private SfNuclearQualityPlan saveIncoming(SfNuclearQualityPlan current, SfNuclearQualityPlan incoming, String operName,
             boolean validateStageOne)
     {
-        SfNuclearQualityPlan current = requireExisting(planId);
         if (isFinished(current))
         {
             throw new ServiceException("质量计划已完成，不能继续办理");
         }
         if (incoming != null)
         {
-            incoming.setPlanId(planId);
+            incoming.setPlanId(current.getPlanId());
             mergeStableFields(incoming, current);
             normalize(incoming);
-            if (validateStageOne && (current.getStage() == null || current.getStage() == 1))
+            if (validateStageOne && (current.getStage() == null || current.getStage() == STAGE_IMPORT_DISTRIBUTION))
             {
                 validateProjectAndPlanNo(incoming);
             }
             incoming.setUpdateBy(operName);
             planMapper.updateNuclearQualityPlan(incoming);
-            current = requireExisting(planId);
+            current = requireExisting(current.getPlanId());
         }
         return current;
+    }
+
+    private boolean canOperate(SfNuclearQualityPlan plan, Long userId, boolean admin)
+    {
+        if (isFinished(plan))
+        {
+            return false;
+        }
+        try
+        {
+            return workflowInstanceService.isCurrentAssignee(FORM_KEY, plan.getWorkflowInstanceId(), userId);
+        }
+        catch (ServiceException ignored)
+        {
+            return false;
+        }
+    }
+
+    private void requireCanOperate(SfNuclearQualityPlan plan, Long userId, boolean admin)
+    {
+        if (!workflowInstanceService.isCurrentAssignee(FORM_KEY, plan.getWorkflowInstanceId(), userId))
+        {
+            throw new ServiceException("当前用户不是当前节点办理人，不能执行该操作");
+        }
     }
 
     private void mergeStableFields(SfNuclearQualityPlan target, SfNuclearQualityPlan old)
@@ -300,8 +471,6 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         target.setStage(old.getStage());
         target.setStatus(old.getStatus());
         target.setWorkflowInstanceId(old.getWorkflowInstanceId());
-        target.setCurrentNodeName(old.getCurrentNodeName());
-        target.setCurrentAssigneeName(old.getCurrentAssigneeName());
         target.setDelFlag(old.getDelFlag());
         if (StringUtils.isEmpty(target.getPlanNo()))
         {
@@ -367,7 +536,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         plan.setFormJson(JSON.toJSONString(form));
         plan.setStatus(plan.getStatus() == null ? STATUS_DRAFT : plan.getStatus());
         validateStatus(plan.getStatus());
-        plan.setStage(plan.getStage() == null ? 1 : plan.getStage());
+        plan.setStage(plan.getStage() == null ? STAGE_IMPORT_DISTRIBUTION : plan.getStage());
         plan.setAttachmentJson(StringUtils.isEmpty(plan.getAttachmentJson()) ? "[]" : plan.getAttachmentJson());
     }
 
@@ -847,8 +1016,20 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     private void applyWorkflow(SfNuclearQualityPlan plan, SysWorkflowInstance instance)
     {
         plan.setWorkflowInstanceId(instance.getInstanceId());
-        plan.setCurrentNodeName(instance.getCurrentNodeName());
-        plan.setCurrentAssigneeName(instance.getCurrentAssigneeName());
+        int stage = (instance.getCurrentNodeIndex() == null ? 0 : instance.getCurrentNodeIndex()) + 1;
+        plan.setStage(stage);
+        if (Integer.valueOf(1).equals(instance.getInstanceStatus()) || stage >= STAGE_COMPLETED)
+        {
+            plan.setStatus(STATUS_COMPLETED);
+        }
+        else if (stage <= STAGE_PROCESS_PREPARATION)
+        {
+            plan.setStatus(STATUS_EDITING);
+        }
+        else
+        {
+            plan.setStatus(STATUS_APPROVING);
+        }
     }
 
     private Long requireInstanceId(SfNuclearQualityPlan plan)
@@ -874,6 +1055,29 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         return plan;
     }
 
+    private SfNuclearQualityPlan requireLockedExisting(Long planId)
+    {
+        if (planId == null)
+        {
+            throw new ServiceException("核电质量计划ID不能为空");
+        }
+        SfNuclearQualityPlan plan = planMapper.selectNuclearQualityPlanByIdForUpdate(planId);
+        if (plan == null)
+        {
+            throw new ServiceException("核电质量计划不存在");
+        }
+        return plan;
+    }
+
+    private void requireExpectedStage(SfNuclearQualityPlan current, SfNuclearQualityPlan incoming)
+    {
+        if (incoming != null && incoming.getStage() != null
+                && !incoming.getStage().equals(current.getStage()))
+        {
+            throw new ServiceException("当前任务已办理或节点已流转，请刷新后重试");
+        }
+    }
+
     private JSONArray optionArray(Object[][] items)
     {
         JSONArray options = new JSONArray();
@@ -894,7 +1098,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     private boolean isFinished(SfNuclearQualityPlan plan)
     {
         return plan != null && (Integer.valueOf(STATUS_COMPLETED).equals(plan.getStatus())
-                || (plan.getStage() != null && plan.getStage() >= 5));
+                || (plan.getStage() != null && plan.getStage() >= STAGE_COMPLETED));
     }
 
     private void checkBody(SfNuclearQualityPlan plan)

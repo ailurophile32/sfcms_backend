@@ -9,19 +9,23 @@ public interface ISfNuclearQualityPlanService
 {
     List<SfNuclearQualityPlan> selectNuclearQualityPlanList(SfNuclearQualityPlan plan);
 
-    SfNuclearQualityPlan selectNuclearQualityPlanById(Long planId);
+    SfNuclearQualityPlan selectNuclearQualityPlanById(Long planId, Long userId, boolean admin);
+
+    JSONObject selectWorkflowHistory(Long planId);
 
     JSONObject selectNuclearQualityPlanOptions();
 
-    SfNuclearQualityPlan insertNuclearQualityPlan(SfNuclearQualityPlan plan, String operName);
+    SfNuclearQualityPlan insertNuclearQualityPlan(SfNuclearQualityPlan plan, String operName, Long userId, boolean admin);
 
-    int updateNuclearQualityPlan(SfNuclearQualityPlan plan, String operName);
+    int updateNuclearQualityPlan(SfNuclearQualityPlan plan, String operName, Long userId, boolean admin);
 
-    SfNuclearQualityPlan copyNuclearQualityPlan(Long planId, String operName);
+    SfNuclearQualityPlan copyNuclearQualityPlan(Long planId, String operName, Long userId, boolean admin);
 
-    SfNuclearQualityPlan submitNuclearQualityPlan(Long planId, SfNuclearQualityPlan plan, String operName);
+    SfNuclearQualityPlan submitNuclearQualityPlan(Long planId, SfNuclearQualityPlan plan, String operName,
+            Long userId, boolean admin);
 
-    SfNuclearQualityPlan rejectNuclearQualityPlan(Long planId, SfNuclearQualityPlan plan, String operName);
+    SfNuclearQualityPlan rejectNuclearQualityPlan(Long planId, SfNuclearQualityPlan plan, String operName,
+            Long userId, boolean admin);
 
     JSONObject importProcessRows(MultipartFile file, Integer templateType);
 

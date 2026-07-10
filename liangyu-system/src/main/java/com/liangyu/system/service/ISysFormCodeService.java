@@ -19,5 +19,5 @@ public interface ISysFormCodeService
 
     String preview(SysFormCode formCode);
 
-    String nextCode(String formType, String updateBy);
+    String nextCode(Integer formType, String updateBy);
 }

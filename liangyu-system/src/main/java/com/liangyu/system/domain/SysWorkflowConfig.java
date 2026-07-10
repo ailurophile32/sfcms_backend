@@ -25,15 +25,13 @@ public class SysWorkflowConfig extends BaseEntity
     private Long formType;
 
     @Size(max = 64, message = "业务表单编码长度不能超过64个字符")
-    private String formKey;
+    private Integer formKey;
 
     private String formTypeName;
 
     @NotBlank(message = "版本号不能为空")
     @Size(max = 32, message = "版本号长度不能超过32个字符")
     private String version;
-
-    private Integer flowMode;
 
     private String status;
 

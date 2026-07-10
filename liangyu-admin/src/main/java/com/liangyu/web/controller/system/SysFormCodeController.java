@@ -91,7 +91,7 @@ public class SysFormCodeController extends BaseController
     }
 
     @PostMapping("/next")
-    public AjaxResult next(@RequestBody Map<String, String> body)
+    public AjaxResult next(@RequestBody Map<String, Integer> body)
     {
         if (body == null)
         {

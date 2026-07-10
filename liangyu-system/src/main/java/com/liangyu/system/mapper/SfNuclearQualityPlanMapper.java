@@ -9,6 +9,8 @@ public interface SfNuclearQualityPlanMapper
 
     SfNuclearQualityPlan selectNuclearQualityPlanById(Long planId);
 
+    SfNuclearQualityPlan selectNuclearQualityPlanByIdForUpdate(Long planId);
+
     int insertNuclearQualityPlan(SfNuclearQualityPlan plan);
 
     int updateNuclearQualityPlan(SfNuclearQualityPlan plan);

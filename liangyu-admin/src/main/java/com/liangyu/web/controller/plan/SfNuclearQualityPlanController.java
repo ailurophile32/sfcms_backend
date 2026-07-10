@@ -5,6 +5,7 @@ import com.liangyu.common.core.controller.BaseController;
 import com.liangyu.common.core.domain.AjaxResult;
 import com.liangyu.common.core.page.TableDataInfo;
 import com.liangyu.common.enums.BusinessType;
+import com.liangyu.common.utils.SecurityUtils;
 import com.liangyu.system.domain.SfNuclearQualityPlan;
 import com.liangyu.system.service.ISfNuclearQualityPlanService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -49,7 +50,14 @@ public class SfNuclearQualityPlanController extends BaseController
     @GetMapping("/{planId}")
     public AjaxResult getInfo(@PathVariable Long planId)
     {
-        return success(planService.selectNuclearQualityPlanById(planId));
+        return success(planService.selectNuclearQualityPlanById(planId, SecurityUtils.getUserId(), SecurityUtils.isAdmin()));
+    }
+
+    @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:query')")
+    @GetMapping("/{planId}/workflowHistory")
+    public AjaxResult workflowHistory(@PathVariable Long planId)
+    {
+        return success(planService.selectWorkflowHistory(planId));
     }
 
     @Log(title = "核电质量计划", businessType = BusinessType.INSERT)
@@ -57,7 +65,8 @@ public class SfNuclearQualityPlanController extends BaseController
     @PostMapping
     public AjaxResult add(@RequestBody SfNuclearQualityPlan plan)
     {
-        return success(planService.insertNuclearQualityPlan(plan, getUsername()));
+        return success(planService.insertNuclearQualityPlan(plan, getUsername(),
+                SecurityUtils.getUserId(), SecurityUtils.isAdmin()));
     }
 
     @Log(title = "核电质量计划", businessType = BusinessType.UPDATE)
@@ -65,7 +74,7 @@ public class SfNuclearQualityPlanController extends BaseController
     @PutMapping
     public AjaxResult edit(@RequestBody SfNuclearQualityPlan plan)
     {
-        return toAjax(planService.updateNuclearQualityPlan(plan, getUsername()));
+        return toAjax(planService.updateNuclearQualityPlan(plan, getUsername(), SecurityUtils.getUserId(), SecurityUtils.isAdmin()));
     }
 
     @Log(title = "核电质量计划复制", businessType = BusinessType.INSERT)
@@ -73,7 +82,8 @@ public class SfNuclearQualityPlanController extends BaseController
     @PostMapping("/{planId}/copy")
     public AjaxResult copy(@PathVariable Long planId)
     {
-        return success(planService.copyNuclearQualityPlan(planId, getUsername()));
+        return success(planService.copyNuclearQualityPlan(planId, getUsername(),
+                SecurityUtils.getUserId(), SecurityUtils.isAdmin()));
     }
 
     @Log(title = "核电质量计划办理", businessType = BusinessType.UPDATE)
@@ -81,7 +91,8 @@ public class SfNuclearQualityPlanController extends BaseController
     @PostMapping("/{planId}/submit")
     public AjaxResult submit(@PathVariable Long planId, @RequestBody(required = false) SfNuclearQualityPlan plan)
     {
-        return success(planService.submitNuclearQualityPlan(planId, plan, getUsername()));
+        return success(planService.submitNuclearQualityPlan(planId, plan, getUsername(),
+                SecurityUtils.getUserId(), SecurityUtils.isAdmin()));
     }
 
     @Log(title = "核电质量计划退回", businessType = BusinessType.UPDATE)
@@ -89,7 +100,8 @@ public class SfNuclearQualityPlanController extends BaseController
     @PostMapping("/{planId}/reject")
     public AjaxResult reject(@PathVariable Long planId, @RequestBody(required = false) SfNuclearQualityPlan plan)
     {
-        return success(planService.rejectNuclearQualityPlan(planId, plan, getUsername()));
+        return success(planService.rejectNuclearQualityPlan(planId, plan, getUsername(),
+                SecurityUtils.getUserId(), SecurityUtils.isAdmin()));
     }
 
     @Log(title = "核电质量计划明细导入", businessType = BusinessType.IMPORT)

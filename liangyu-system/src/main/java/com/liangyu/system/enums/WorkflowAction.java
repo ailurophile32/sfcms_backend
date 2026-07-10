@@ -3,20 +3,34 @@ package com.liangyu.system.enums;
 import java.util.ArrayList;
 import java.util.List;
 
+/** 流程节点可使用的动作编码及其展示文案。 */
 public enum WorkflowAction
 {
+    /** 提交。 */
     SUBMIT("submit", "提交", true),
+    /** 撤回。 */
     WITHDRAW("withdraw", "撤回", true),
+    /** 退回。 */
     REJECT("reject", "退回", true),
+    /** 转办。 */
     TRANSFER("transfer", "转办", true),
+    /** 沟通。 */
     COMMUNICATE("communicate", "沟通", true),
+    /** 审批。 */
     APPROVE("approve", "审批", false),
+    /** 抄送。 */
     CC("cc", "抄送", false),
+    /** 上传。 */
     UPLOAD("upload", "上传", false),
+    /** 打印。 */
     PRINT("print", "打印", false),
+    /** 关闭。 */
     CLOSE("close", "关闭", false),
+    /** 下载。 */
     DOWNLOAD("download", "下载", false),
+    /** 生成通知单。 */
     GENERATE_NOTICE("generateNotice", "生成通知单", false),
+    /** 加签。 */
     ADD_SIGN("addSign", "加签", false);
 
     private final String code;

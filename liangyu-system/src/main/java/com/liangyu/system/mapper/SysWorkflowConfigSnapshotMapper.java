@@ -10,7 +10,7 @@ public interface SysWorkflowConfigSnapshotMapper
 
     SysWorkflowConfigSnapshot selectLatestWorkflowConfigSnapshotByFormType(@Param("formType") Long formType);
 
-    SysWorkflowConfigSnapshot selectLatestWorkflowConfigSnapshotByFormKey(@Param("formKey") String formKey);
+    SysWorkflowConfigSnapshot selectLatestWorkflowConfigSnapshotByFormKey(@Param("formKey") Integer formKey);
 
     int insertWorkflowConfigSnapshot(SysWorkflowConfigSnapshot snapshot);
 }

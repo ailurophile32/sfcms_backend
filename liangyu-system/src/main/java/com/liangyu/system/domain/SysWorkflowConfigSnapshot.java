@@ -20,13 +20,11 @@ public class SysWorkflowConfigSnapshot extends BaseEntity
 
     private Long formType;
 
-    private String formKey;
+    private Integer formKey;
 
     private String formTypeName;
 
     private String version;
-
-    private Integer flowMode;
 
     private String configFingerprint;
 

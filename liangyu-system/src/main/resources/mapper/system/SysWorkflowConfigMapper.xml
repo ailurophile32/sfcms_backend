@@ -12,7 +12,6 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="formKey"           column="form_key"           />
         <result property="formTypeName"      column="form_type_name"     />
         <result property="version"           column="version"            />
-        <result property="flowMode"          column="flow_mode"          />
         <result property="status"            column="status"             />
         <result property="configJson"        column="config_json"        />
         <result property="configFingerprint" column="config_fingerprint" />
@@ -24,20 +23,10 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="remark"            column="remark"             />
     </resultMap>
 
-    <sql id="numericFlowMode">
-        case cast(c.flow_mode as char)
-            when '串行' then 0
-            when '串行分区块' then 1
-            when '并行' then 2
-            else cast(c.flow_mode as unsigned)
-        end
-    </sql>
-
     <sql id="selectWorkflowConfigVo">
         select c.config_id, c.flow_code, c.flow_name, c.form_type,
                c.form_key, m.menu_name as form_type_name,
-               c.version, <include refid="numericFlowMode"/> as flow_mode,
-               c.status, c.config_json, c.config_fingerprint, c.del_flag,
+               c.version, c.status, c.config_json, c.config_fingerprint, c.del_flag,
                c.create_by, c.create_time, c.update_by, c.update_time, c.remark
         from sys_workflow_config c
         left join sys_menu m on c.form_type = m.menu_id
@@ -56,14 +45,11 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="formType != null">
                 AND c.form_type = #{formType}
             </if>
-            <if test="formKey != null and formKey != ''">
+            <if test="formKey != null">
                 AND c.form_key = #{formKey}
             </if>
             <if test="version != null and version != ''">
                 AND c.version = #{version}
-            </if>
-            <if test="flowMode != null">
-                AND <include refid="numericFlowMode"/> = #{flowMode}
             </if>
             <if test="status != null and status != ''">
                 AND c.status = #{status}
@@ -73,13 +59,11 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                     c.flow_code like concat('%', #{filter}, '%')
                     OR c.flow_name like concat('%', #{filter}, '%')
                     OR cast(c.form_type as char) like concat('%', #{filter}, '%')
-                    OR c.form_key like concat('%', #{filter}, '%')
+                    OR cast(c.form_key as char) like concat('%', #{filter}, '%')
                     OR m.menu_name like concat('%', #{filter}, '%')
                     OR c.version like concat('%', #{filter}, '%')
-                    OR cast(<include refid="numericFlowMode"/> as char) like concat('%', #{filter}, '%')
-                    OR case <include refid="numericFlowMode"/> when 0 then '串行' when 1 then '串行分区块' when 2 then '并行' end like concat('%', #{filter}, '%')
-                    OR c.status like concat('%', #{filter}, '%')
-                    OR case c.status when '0' then '启用' when '1' then '停用' else c.status end like concat('%', #{filter}, '%')
+                    OR cast(c.status as char) like concat('%', #{filter}, '%')
+                    OR case c.status when 0 then '启用' when 1 then '停用' else cast(c.status as char) end like concat('%', #{filter}, '%')
                     OR c.remark like concat('%', #{filter}, '%')
                     OR date_format(c.update_time,'%Y-%m-%d %H:%i:%s') like concat('%', #{filter}, '%')
                     OR date_format(c.create_time,'%Y-%m-%d %H:%i:%s') like concat('%', #{filter}, '%')
@@ -104,7 +88,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <select id="selectEnabledWorkflowConfigByFormType" resultMap="SysWorkflowConfigResult">
         <include refid="selectWorkflowConfigVo"/>
         where c.form_type = #{formType}
-          and c.status = '0'
+          and c.status = 0
           and c.del_flag = '0'
           <if test="excludeConfigId != null">
               and c.config_id != #{excludeConfigId}
@@ -115,7 +99,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <select id="selectEnabledWorkflowConfigByFormKey" resultMap="SysWorkflowConfigResult">
         <include refid="selectWorkflowConfigVo"/>
         where c.form_key = #{formKey}
-          and c.status = '0'
+          and c.status = 0
           and c.del_flag = '0'
           <if test="excludeConfigId != null">
               and c.config_id != #{excludeConfigId}
@@ -125,13 +109,13 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <insert id="insertWorkflowConfig" parameterType="com.liangyu.system.domain.SysWorkflowConfig" useGeneratedKeys="true" keyProperty="configId">
         insert into sys_workflow_config(
-            flow_code, flow_name, form_type, form_key, version, flow_mode, status, config_json,
+            flow_code, flow_name, form_type, form_key, version, status, config_json,
             config_fingerprint, del_flag,
             <if test="remark != null">remark,</if>
             <if test="createBy != null and createBy != ''">create_by,</if>
             create_time
         ) values (
-            #{flowCode}, #{flowName}, #{formType}, #{formKey}, #{version}, #{flowMode}, #{status}, #{configJson},
+            #{flowCode}, #{flowName}, #{formType}, #{formKey}, #{version}, #{status}, #{configJson},
             #{configFingerprint}, #{delFlag},
             <if test="remark != null">#{remark},</if>
             <if test="createBy != null and createBy != ''">#{createBy},</if>
@@ -146,7 +130,6 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             form_type = #{formType},
             form_key = #{formKey},
             version = #{version},
-            flow_mode = #{flowMode},
             status = #{status},
             config_json = #{configJson},
             <if test="remark != null">remark = #{remark},</if>

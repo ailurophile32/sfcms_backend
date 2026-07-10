@@ -8,8 +8,11 @@ import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.StringUtils;
 import com.liangyu.system.domain.SysWorkflowConfig;
 import com.liangyu.system.enums.BusinessFormKey;
+import com.liangyu.system.enums.WorkflowConfigStatus;
 import com.liangyu.system.enums.WorkflowAction;
 import com.liangyu.system.enums.WorkflowCcTiming;
+import com.liangyu.system.enums.WorkflowNodeType;
+import com.liangyu.system.enums.WorkflowSignMode;
 import com.liangyu.system.mapper.SysWorkflowConfigMapper;
 import com.liangyu.system.mapper.SysUserMapper;
 import com.liangyu.system.service.ISysWorkflowConfigService;
@@ -31,13 +34,13 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
 {
-    private static final String STATUS_ENABLED = "0";
-    private static final String STATUS_DISABLED = "1";
-    private static final int FLOW_MODE_SERIAL = 0;
-    private static final int FLOW_MODE_SERIAL_SECTIONS = 1;
-    private static final int FLOW_MODE_PARALLEL = 2;
+    private static final String STATUS_ENABLED = WorkflowConfigStatus.ENABLED.getCode();
+    private static final String STATUS_DISABLED = WorkflowConfigStatus.DISABLED.getCode();
+    private static final int SIGN_MODE_OR = WorkflowSignMode.OR_SIGN.getCode();
+    private static final int SIGN_MODE_ALL = WorkflowSignMode.ALL_SIGN.getCode();
     private static final String DEL_FLAG_NORMAL = "0";
     private static final Pattern FLOW_CODE_PATTERN = Pattern.compile("^[A-Z][A-Z0-9_]{2,31}$");
+    private static final Pattern NODE_CODE_PATTERN = Pattern.compile("^[A-Z][A-Z0-9_]{1,63}$");
 
     private final SysWorkflowConfigMapper workflowConfigMapper;
 
@@ -75,15 +78,16 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         for (BusinessFormKey form : BusinessFormKey.values())
         {
             Map<String, Object> option = option(form.formName(), form.legacyMenuId());
-            option.put("formKey", form.key());
+            option.put("formKey", form.code());
             formTypes.add(option);
         }
         meta.put("formTypes", formTypes);
-        meta.put("nodeTypes", options(
-                option("填报", "填报"),
-                option("审批", "审批"),
-                option("抄送", "抄送"),
-                option("结束", "结束")));
+        List<Map<String, Object>> nodeTypes = new ArrayList<>();
+        for (WorkflowNodeType type : WorkflowNodeType.values())
+        {
+            nodeTypes.add(option(type.getLabel(), type.getCode()));
+        }
+        meta.put("nodeTypes", nodeTypes);
         meta.put("operatorStrategies", options(
                 option("按角色", "role"),
                 option("按工区", "workArea"),
@@ -96,10 +100,9 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
             ccTimings.add(option(timing.getLabel(), timing.getCode()));
         }
         meta.put("ccTimings", ccTimings);
-        meta.put("flowModeOptions", options(
-                option("串行", FLOW_MODE_SERIAL),
-                option("串行分区块", FLOW_MODE_SERIAL_SECTIONS),
-                option("并行", FLOW_MODE_PARALLEL)));
+        meta.put("signModeOptions", options(
+                option("或签", SIGN_MODE_OR),
+                option("会签", SIGN_MODE_ALL)));
         meta.put("statusOptions", options(option("启用", STATUS_ENABLED), option("停用", STATUS_DISABLED)));
         meta.put("defaultFormType", BusinessFormKey.NUCLEAR_QUALITY_PLAN.legacyMenuId());
         return meta;
@@ -115,10 +118,9 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         }
         SysWorkflowConfig draft = new SysWorkflowConfig();
         draft.setFormType(businessForm.legacyMenuId());
-        draft.setFormKey(businessForm.key());
+        draft.setFormKey(businessForm.code());
         draft.setFormTypeName(businessForm.formName());
         draft.setVersion("v1.0");
-        draft.setFlowMode(FLOW_MODE_SERIAL);
         draft.setStatus(STATUS_DISABLED);
         draft.setConfigJson(JSON.toJSONString(defaultConfigJson(businessForm)));
         return draft;
@@ -160,7 +162,6 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         copy.setFormKey(source.getFormKey());
         copy.setFormType(source.getFormType());
         copy.setVersion(source.getVersion());
-        copy.setFlowMode(source.getFlowMode());
         copy.setStatus(STATUS_DISABLED);
         copy.setConfigJson(source.getConfigJson());
         copy.setRemark(source.getRemark());
@@ -338,7 +339,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
     {
         JSONObject node = new JSONObject();
         node.put("name", name);
-        node.put("type", type);
+        node.put("type", WorkflowNodeType.fromValue(type).getCode());
         node.put("role", role);
         node.put("operatorStrategy", operatorStrategy);
         node.put("sectionKeys", sectionKeys);
@@ -391,7 +392,6 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         }
         workflowConfig.setFlowCode(trimToNull(workflowConfig.getFlowCode()));
         workflowConfig.setFlowName(trimToNull(workflowConfig.getFlowName()));
-        workflowConfig.setFormKey(trimToNull(workflowConfig.getFormKey()));
         workflowConfig.setVersion(trimToNull(workflowConfig.getVersion()));
         workflowConfig.setStatus(trimToNull(workflowConfig.getStatus()));
         workflowConfig.setFilter(trimToNull(workflowConfig.getFilter()));
@@ -401,19 +401,14 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
     {
         workflowConfig.setFlowCode(trim(workflowConfig.getFlowCode()));
         workflowConfig.setFlowName(trim(workflowConfig.getFlowName()));
-        workflowConfig.setFormKey(BusinessFormKey.resolveKey(trim(workflowConfig.getFormKey()), workflowConfig.getFormType()));
-        BusinessFormKey businessForm = BusinessFormKey.fromKey(workflowConfig.getFormKey());
+        BusinessFormKey businessForm = BusinessFormKey.resolve(workflowConfig.getFormKey(), workflowConfig.getFormType());
         if (businessForm != null)
         {
+            workflowConfig.setFormKey(businessForm.code());
             workflowConfig.setFormType(businessForm.legacyMenuId());
             workflowConfig.setFormTypeName(businessForm.formName());
         }
         workflowConfig.setVersion(trim(workflowConfig.getVersion()));
-        workflowConfig.setFlowMode(workflowConfig.getFlowMode() == null ? FLOW_MODE_SERIAL : workflowConfig.getFlowMode());
-        if (workflowConfig.getFlowMode() < FLOW_MODE_SERIAL || workflowConfig.getFlowMode() > FLOW_MODE_PARALLEL)
-        {
-            throw new ServiceException("流程模式不正确");
-        }
         workflowConfig.setStatus(STATUS_DISABLED.equals(workflowConfig.getStatus()) ? STATUS_DISABLED : STATUS_ENABLED);
         workflowConfig.setConfigJson(normalizeConfigJson(trim(workflowConfig.getConfigJson())));
     }
@@ -431,12 +426,43 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
             for (int i = 0; i < nodes.size(); i++)
             {
                 JSONObject node = nodes.getJSONObject(i);
+                normalizeNodeType(node, i + 1);
+                normalizeNodeIdentity(node, i);
                 normalizeNodeActions(node);
                 normalizeNodeOperatorConfig(node);
                 normalizeCcTiming(node, i + 1);
             }
         }
         return JSON.toJSONString(config);
+    }
+
+    private void normalizeNodeType(JSONObject node, int index)
+    {
+        try
+        {
+            node.put("type", WorkflowNodeType.fromValue(node.get("type")).getCode());
+        }
+        catch (IllegalArgumentException e)
+        {
+            throw new ServiceException("第" + index + "个节点类型不正确");
+        }
+    }
+
+    private void normalizeNodeIdentity(JSONObject node, int index)
+    {
+        String nodeCode = trim(node.getString("nodeCode"));
+        node.put("nodeCode", StringUtils.isEmpty(nodeCode) ? "NODE_" + (index + 1) : nodeCode);
+        if (isEndNode(trim(node.getString("type"))))
+        {
+            node.remove("signMode");
+            return;
+        }
+        Integer signMode = node.getInteger("signMode");
+        if (signMode != null && !WorkflowSignMode.isValid(signMode))
+        {
+            throw new ServiceException("第" + (index + 1) + "个节点模式不正确");
+        }
+        node.put("signMode", Integer.valueOf(SIGN_MODE_ALL).equals(signMode) ? SIGN_MODE_ALL : SIGN_MODE_OR);
     }
 
     private void normalizeNodeActions(JSONObject node)
@@ -630,7 +656,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         {
             throw new ServiceException("流程名称不能为空");
         }
-        if (StringUtils.isEmpty(workflowConfig.getFormKey()) || BusinessFormKey.fromKey(workflowConfig.getFormKey()) == null)
+        if (workflowConfig.getFormKey() == null || BusinessFormKey.fromCode(workflowConfig.getFormKey()) == null)
         {
             throw new ServiceException("关联表单不能为空");
         }
@@ -670,9 +696,19 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
             throw new ServiceException("请至少配置一个流程节点");
         }
         validateSections(config, nodes);
+        Set<String> nodeCodes = new LinkedHashSet<>();
         for (int i = 0; i < nodes.size(); i++)
         {
             JSONObject node = nodes.getJSONObject(i);
+            String nodeCode = trim(node.getString("nodeCode"));
+            if (!NODE_CODE_PATTERN.matcher(StringUtils.defaultString(nodeCode)).matches())
+            {
+                throw new ServiceException("第" + (i + 1) + "个节点编码格式不正确");
+            }
+            if (!nodeCodes.add(nodeCode))
+            {
+                throw new ServiceException("流程节点编码不能重复：" + nodeCode);
+            }
             validateNode(node, i + 1);
         }
     }
@@ -1032,7 +1068,14 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
 
     private boolean isEndNode(String type)
     {
-        return "结束".equals(type) || "end".equalsIgnoreCase(type);
+        try
+        {
+            return WorkflowNodeType.END == WorkflowNodeType.fromValue(type);
+        }
+        catch (IllegalArgumentException e)
+        {
+            return false;
+        }
     }
 
     private void checkEnabledConflict(SysWorkflowConfig workflowConfig)

@@ -3,6 +3,7 @@ package com.liangyu.system.domain;
 import com.liangyu.common.core.domain.BaseEntity;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
+import java.util.List;
 
 @Data
 @EqualsAndHashCode(callSuper = true)
@@ -30,9 +31,26 @@ public class SfNuclearQualityPlan extends BaseEntity
 
     private Long workflowInstanceId;
 
+    private String currentNodeCode;
+
     private String currentNodeName;
 
+    private List<Long> currentAssigneeIds;
+
     private String currentAssigneeName;
+
+    private Integer signMode;
+
+    private Integer completedAssigneeCount;
+
+    private Integer totalAssigneeCount;
+
+    private Integer historyComplete;
+
+    private Boolean canOperate;
+
+    /** 仅用于本次流程动作，不落业务表。 */
+    private String workflowOpinion;
 
     private String formJson;
 

@@ -3,7 +3,7 @@ create table if not exists sys_form_code (
   rule_id bigint not null auto_increment comment '规则ID',
   rule_code varchar(32) not null comment '规则编码',
   rule_name varchar(100) not null comment '规则名称',
-  form_type varchar(100) not null comment '表单类型',
+  form_type tinyint unsigned not null comment '表单类型（0核电质量计划 1工作联系单 2质量监督放行 3RCA 4见证通知管理 5厂内见证计划）',
   template varchar(255) not null comment '编码模板',
   prefix varchar(50) default '' comment '固定前缀',
   seq_length int not null default 4 comment '流水号位数',
@@ -29,38 +29,43 @@ insert into sys_dict_type(dict_name, dict_type, status, create_by, create_time, 
 select '表单编码表单类型', 'sys_form_code_type', '0', 'admin', sysdate(), '表单编码支持的业务表单类型'
 where not exists (select 1 from sys_dict_type where dict_type = 'sys_form_code_type');
 
-insert into sys_dict_data values(300, 1, '质量监装放行', 'quality_release', 'sys_form_code_type', '', 'primary', 'Y', '0', 'admin', sysdate(), '', null, '质量监装放行')
+insert into sys_dict_data values(300, 1, '质量监装放行', '2', 'sys_form_code_type', '', 'primary', 'Y', '0', 'admin', sysdate(), '', null, '质量监装放行')
 on duplicate key update dict_label = values(dict_label), dict_value = values(dict_value), status = values(status);
-insert into sys_dict_data values(301, 2, '工作联系单', 'work_contact', 'sys_form_code_type', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '工作联系单')
+insert into sys_dict_data values(301, 2, '工作联系单', '1', 'sys_form_code_type', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '工作联系单')
 on duplicate key update dict_label = values(dict_label), dict_value = values(dict_value), status = values(status);
-insert into sys_dict_data values(302, 3, '见证通知管理', 'witness_notice', 'sys_form_code_type', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '见证通知管理')
+insert into sys_dict_data values(302, 3, '见证通知管理', '4', 'sys_form_code_type', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '见证通知管理')
 on duplicate key update dict_label = values(dict_label), dict_value = values(dict_value), status = values(status);
-insert into sys_dict_data values(303, 4, '核电质量计划', 'nuclear_quality_plan', 'sys_form_code_type', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '核电质量计划')
+insert into sys_dict_data values(303, 4, '核电质量计划', '0', 'sys_form_code_type', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '核电质量计划')
 on duplicate key update dict_label = values(dict_label), dict_value = values(dict_value), status = values(status);
-insert into sys_dict_data values(304, 5, 'RCA', 'rca', 'sys_form_code_type', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, 'RCA')
+insert into sys_dict_data values(304, 5, 'RCA', '3', 'sys_form_code_type', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, 'RCA')
+on duplicate key update dict_label = values(dict_label), dict_value = values(dict_value), status = values(status);
+insert into sys_dict_data values(305, 6, '厂内见证计划', '5', 'sys_form_code_type', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '厂内见证计划')
 on duplicate key update dict_label = values(dict_label), dict_value = values(dict_value), status = values(status);
 
-update sys_form_code set form_type = 'quality_release' where form_type in ('质量监督放行', '质量监装放行');
-update sys_form_code set form_type = 'work_contact' where form_type = '工作联系单';
-update sys_form_code set form_type = 'witness_notice' where form_type = '见证通知管理';
-update sys_form_code set form_type = 'nuclear_quality_plan' where form_type = '核电质量计划';
-update sys_form_code set form_type = 'rca' where form_type = 'RCA';
-update sys_form_code set form_type = 'internal_witness_plan' where form_type = '厂内见证计划';
+update sys_form_code
+set form_type = case cast(form_type as char)
+  when 'quality_release' then 2 when '质量监督放行' then 2 when '质量监装放行' then 2
+  when 'work_contact' then 1 when '工作联系单' then 1
+  when 'witness_notice' then 4 when '见证通知管理' then 4
+  when 'nuclear_quality_plan' then 0 when '核电质量计划' then 0
+  when 'rca' then 3 when 'RCA' then 3
+  when 'internal_witness_plan' then 5 when '厂内见证计划' then 5
+  else form_type end;
 
 insert into sys_form_code(rule_code, rule_name, form_type, template, prefix, seq_length, reset_cycle, start_seq, current_seq, current_period, legacy_enabled, legacy_template, status, del_flag, create_by, create_time, remark)
-values('QMJZ_CODE', '质量监装放行编号', 'quality_release', '{PREFIX}-{SEQ:3}', 'QMJZ', 3, '不重置', 1, 2, 'NONE', 'N', '', '0', '0', 'admin', sysdate(), '对应演示单号 QMJZ-621-001')
+values('QMJZ_CODE', '质量监装放行编号', 2, '{PREFIX}-{SEQ:3}', 'QMJZ', 3, '不重置', 1, 2, 'NONE', 'N', '', '0', '0', 'admin', sysdate(), '对应演示单号 QMJZ-621-001')
 on duplicate key update rule_name = values(rule_name), form_type = values(form_type);
 insert into sys_form_code(rule_code, rule_name, form_type, template, prefix, seq_length, reset_cycle, start_seq, current_seq, current_period, legacy_enabled, legacy_template, status, del_flag, create_by, create_time, remark)
-values('GZLX_CODE', '工作联系单编号', 'work_contact', '{PREFIX}-{YYYY}-{MM}{DD}-{SEQ:3}', 'GZLX', 3, '每日', 1, 2, date_format(sysdate(), '%Y%m%d'), 'N', '', '0', '0', 'admin', sysdate(), '对应演示单号 GZLX-2026-0501-001')
+values('GZLX_CODE', '工作联系单编号', 1, '{PREFIX}-{YYYY}-{MM}{DD}-{SEQ:3}', 'GZLX', 3, '每日', 1, 2, date_format(sysdate(), '%Y%m%d'), 'N', '', '0', '0', 'admin', sysdate(), '对应演示单号 GZLX-2026-0501-001')
 on duplicate key update rule_name = values(rule_name), form_type = values(form_type);
 insert into sys_form_code(rule_code, rule_name, form_type, template, prefix, seq_length, reset_cycle, start_seq, current_seq, current_period, legacy_enabled, legacy_template, status, del_flag, create_by, create_time, remark)
-values('JZTZ_CODE', '见证通知编号', 'witness_notice', '{PREFIX}-{YYYY}-{SEQ:3}', 'JZTZ', 3, '每年', 1, 8, date_format(sysdate(), '%Y'), 'N', '', '0', '0', 'admin', sysdate(), '对应演示单号 JZTZ-2026-007')
+values('JZTZ_CODE', '见证通知编号', 4, '{PREFIX}-{YYYY}-{SEQ:3}', 'JZTZ', 3, '每年', 1, 8, date_format(sysdate(), '%Y'), 'N', '', '0', '0', 'admin', sysdate(), '对应演示单号 JZTZ-2026-007')
 on duplicate key update rule_name = values(rule_name), form_type = values(form_type);
 insert into sys_form_code(rule_code, rule_name, form_type, template, prefix, seq_length, reset_cycle, start_seq, current_seq, current_period, legacy_enabled, legacy_template, status, del_flag, create_by, create_time, remark)
-values('HDQP_CODE', '核电质量计划编号', 'nuclear_quality_plan', '{PREFIX}-{YYYY}-{SEQ:4}', 'HDQP', 4, '每年', 1, 1, date_format(sysdate(), '%Y'), 'N', '', '0', '0', 'admin', sysdate(), '系统内流水编码；正式文件号按厂内质量计划编号维护')
+values('HDQP_CODE', '核电质量计划编号', 0, '{PREFIX}-{YYYY}-{SEQ:4}', 'HDQP', 4, '每年', 1, 1, date_format(sysdate(), '%Y'), 'N', '', '0', '0', 'admin', sysdate(), '系统内流水编码；正式文件号按厂内质量计划编号维护')
 on duplicate key update rule_name = values(rule_name), form_type = values(form_type);
 insert into sys_form_code(rule_code, rule_name, form_type, template, prefix, seq_length, reset_cycle, start_seq, current_seq, current_period, legacy_enabled, legacy_template, status, del_flag, create_by, create_time, remark)
-values('RCA_CODE', 'RCA 报告编号', 'rca', '{PREFIX}-GEN-{SEQ:3}', 'RCA', 3, '不重置', 1, 2, 'NONE', 'N', '', '0', '0', 'admin', sysdate(), '对应演示单号 RCA-GEN-001')
+values('RCA_CODE', 'RCA 报告编号', 3, '{PREFIX}-GEN-{SEQ:3}', 'RCA', 3, '不重置', 1, 2, 'NONE', 'N', '', '0', '0', 'admin', sysdate(), '对应演示单号 RCA-GEN-001')
 on duplicate key update rule_name = values(rule_name), form_type = values(form_type);
 
 delete from sys_role_menu where menu_id in (106, 1030, 1031, 1032, 1033);
