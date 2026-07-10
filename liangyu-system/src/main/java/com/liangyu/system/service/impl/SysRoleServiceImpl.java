@@ -51,6 +51,9 @@ public class SysRoleServiceImpl implements ISysRoleService
     private SysRoleDeptMapper roleDeptMapper;
 
     @Autowired
+    private SysWorkflowReferenceService workflowReferenceService;
+
+    @Autowired
     protected Validator validator;
 
     /**
@@ -349,6 +352,10 @@ public class SysRoleServiceImpl implements ISysRoleService
     @Override
     public int updateRoleStatus(SysRole role)
     {
+        if (!UserConstants.ROLE_NORMAL.equals(role.getStatus()))
+        {
+            workflowReferenceService.checkRoleChangeAllowed(role.getRoleId(), "停用");
+        }
         return roleMapper.updateRole(role);
     }
 
@@ -376,6 +383,10 @@ public class SysRoleServiceImpl implements ISysRoleService
         {
             checkRoleAllowed(new SysRole(roleId));
             checkRoleDataScope(roleId);
+            if (!UserConstants.ROLE_NORMAL.equals(status))
+            {
+                workflowReferenceService.checkRoleChangeAllowed(roleId, "停用");
+            }
         }
 
         int rows = 0;
@@ -469,6 +480,7 @@ public class SysRoleServiceImpl implements ISysRoleService
     @Transactional
     public int deleteRoleById(Long roleId)
     {
+        workflowReferenceService.checkRoleChangeAllowed(roleId, "删除");
         // 删除角色与菜单关联
         roleMenuMapper.deleteRoleMenuByRoleId(roleId);
         // 删除角色与部门关联
@@ -490,6 +502,7 @@ public class SysRoleServiceImpl implements ISysRoleService
         {
             checkRoleAllowed(new SysRole(roleId));
             checkRoleDataScope(roleId);
+            workflowReferenceService.checkRoleChangeAllowed(roleId, "删除");
             SysRole role = selectRoleById(roleId);
             if (countUserRoleByRoleId(roleId) > 0)
             {
@@ -512,6 +525,7 @@ public class SysRoleServiceImpl implements ISysRoleService
     @Override
     public int deleteAuthUser(SysUserRole userRole)
     {
+        checkWorkflowRoleUserChange(userRole.getRoleId(), userRole.getUserId());
         return userRoleMapper.deleteUserRoleInfo(userRole);
     }
 
@@ -525,6 +539,7 @@ public class SysRoleServiceImpl implements ISysRoleService
     @Override
     public int deleteAuthUsers(Long roleId, Long[] userIds)
     {
+        checkWorkflowRoleUserChange(roleId, userIds);
         return userRoleMapper.deleteUserRoleInfos(roleId, userIds);
     }
 
@@ -538,6 +553,7 @@ public class SysRoleServiceImpl implements ISysRoleService
     @Override
     public int insertAuthUsers(Long roleId, Long[] userIds)
     {
+        checkWorkflowRoleUserChange(roleId, userIds);
         // 新增用户与角色管理
         List<SysUserRole> list = new ArrayList<SysUserRole>();
         for (Long userId : userIds)
@@ -548,5 +564,24 @@ public class SysRoleServiceImpl implements ISysRoleService
             list.add(ur);
         }
         return userRoleMapper.batchUserRole(list);
+    }
+
+    private void checkWorkflowRoleUserChange(Long roleId, Long... userIds)
+    {
+        if (workflowReferenceService.isRoleReferenced(roleId))
+        {
+            workflowReferenceService.checkRoleChangeAllowed(roleId, "变更授权用户");
+        }
+        if (userIds == null)
+        {
+            return;
+        }
+        for (Long userId : userIds)
+        {
+            if (workflowReferenceService.isUserReferenced(userId))
+            {
+                workflowReferenceService.checkUserChangeAllowed(userId, "变更角色");
+            }
+        }
     }
 }

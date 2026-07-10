@@ -486,7 +486,7 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
 
     private List<SfDictData> loadWorkAreaDicts()
     {
-        List<SfDictData> workAreas = dictDataService.selectEnabledDictDataByType(WORK_AREA_DICT);
+        List<SfDictData> workAreas = dictDataService.selectDictDataByDictType(WORK_AREA_DICT);
         if (workAreas == null || workAreas.isEmpty())
         {
             throw new ServiceException("工区字典未维护，请先在业务数据字典维护 work_area");

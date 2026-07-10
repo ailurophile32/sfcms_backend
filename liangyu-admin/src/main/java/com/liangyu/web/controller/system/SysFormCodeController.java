@@ -17,6 +17,7 @@ import com.liangyu.common.core.controller.BaseController;
 import com.liangyu.common.core.domain.AjaxResult;
 import com.liangyu.common.core.page.TableDataInfo;
 import com.liangyu.common.enums.BusinessType;
+import com.liangyu.common.exception.ServiceException;
 import com.liangyu.system.domain.SysFormCode;
 import com.liangyu.system.service.ISysFormCodeService;
 
@@ -47,6 +48,7 @@ public class SysFormCodeController extends BaseController
     @PostMapping
     public AjaxResult add(@Validated @RequestBody SysFormCode formCode)
     {
+        checkFormCodeBody(formCode);
         formCode.setCreateBy(getUsername());
         return toAjax(formCodeService.insertFormCode(formCode));
     }
@@ -56,6 +58,7 @@ public class SysFormCodeController extends BaseController
     @PutMapping
     public AjaxResult edit(@Validated @RequestBody SysFormCode formCode)
     {
+        checkFormCodeBody(formCode);
         formCode.setUpdateBy(getUsername());
         return toAjax(formCodeService.updateFormCode(formCode));
     }
@@ -65,6 +68,10 @@ public class SysFormCodeController extends BaseController
     @PutMapping("/batchChangeStatus")
     public AjaxResult batchChangeStatus(@RequestBody FormCodeStatusBatchRequest request)
     {
+        if (request == null)
+        {
+            throw new ServiceException("请求参数不能为空");
+        }
         return toAjax(formCodeService.updateFormCodeStatus(request.getRuleIds(), request.getStatus(), getUsername()));
     }
 
@@ -79,13 +86,26 @@ public class SysFormCodeController extends BaseController
     @PostMapping("/preview")
     public AjaxResult preview(@RequestBody SysFormCode formCode)
     {
+        checkFormCodeBody(formCode);
         return success(formCodeService.preview(formCode));
     }
 
     @PostMapping("/next")
     public AjaxResult next(@RequestBody Map<String, String> body)
     {
+        if (body == null)
+        {
+            throw new ServiceException("表单类型不能为空");
+        }
         return success(formCodeService.nextCode(body.get("formType"), getUsername()));
+    }
+
+    private void checkFormCodeBody(SysFormCode formCode)
+    {
+        if (formCode == null)
+        {
+            throw new ServiceException("请求参数不能为空");
+        }
     }
 
     public static class FormCodeStatusBatchRequest

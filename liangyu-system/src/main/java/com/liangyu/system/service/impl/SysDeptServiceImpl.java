@@ -37,6 +37,9 @@ public class SysDeptServiceImpl implements ISysDeptService
     @Autowired
     private SysRoleMapper roleMapper;
 
+    @Autowired
+    private SysWorkflowReferenceService workflowReferenceService;
+
     /**
      * 查询部门管理数据
      * 
@@ -259,6 +262,7 @@ public class SysDeptServiceImpl implements ISysDeptService
     {
         SysDept newParentDept = deptMapper.selectDeptById(dept.getParentId());
         SysDept oldDept = deptMapper.selectDeptById(dept.getDeptId());
+        checkWorkflowDeptUpdate(dept, oldDept);
         if (StringUtils.isNotNull(newParentDept) && StringUtils.isNotNull(oldDept))
         {
             if (isSelfOrChildParent(dept.getDeptId(), newParentDept))
@@ -381,7 +385,22 @@ public class SysDeptServiceImpl implements ISysDeptService
     @Override
     public int deleteDeptById(Long deptId)
     {
+        workflowReferenceService.checkDeptChangeAllowed(deptId, "删除");
         return deptMapper.deleteDeptById(deptId);
+    }
+
+    private void checkWorkflowDeptUpdate(SysDept dept, SysDept oldDept)
+    {
+        if (dept == null || dept.getDeptId() == null || !workflowReferenceService.isDeptReferenced(dept.getDeptId()))
+        {
+            return;
+        }
+        boolean disabled = !StringUtils.isEmpty(dept.getStatus()) && !UserConstants.DEPT_NORMAL.equals(dept.getStatus());
+        boolean parentChanged = oldDept != null && dept.getParentId() != null && !dept.getParentId().equals(oldDept.getParentId());
+        if (disabled || parentChanged)
+        {
+            workflowReferenceService.checkDeptChangeAllowed(dept.getDeptId(), "变更关键关系");
+        }
     }
 
     /**

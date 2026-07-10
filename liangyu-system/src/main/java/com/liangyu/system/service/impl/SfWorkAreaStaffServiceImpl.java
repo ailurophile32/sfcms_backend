@@ -163,7 +163,7 @@ public class SfWorkAreaStaffServiceImpl implements ISfWorkAreaStaffService
     @Override
     public List<Map<String, Object>> selectWorkAreaOptions()
     {
-        return dictDataService.selectEnabledDictDataByType("work_area").stream().map(dict -> {
+        return dictDataService.selectDictDataByDictType("work_area").stream().map(dict -> {
             Map<String, Object> option = new LinkedHashMap<>();
             option.put("label", dict.getDictLabel());
             option.put("value", dict.getDictValue());
@@ -212,7 +212,7 @@ public class SfWorkAreaStaffServiceImpl implements ISfWorkAreaStaffService
 
     private String normalizeWorkArea(String workArea)
     {
-        List<SfDictData> dictList = dictDataService.selectEnabledDictDataByType("work_area");
+        List<SfDictData> dictList = dictDataService.selectDictDataByDictType("work_area");
         for (SfDictData dict : dictList)
         {
             if (workArea.equalsIgnoreCase(dict.getDictValue()) || workArea.equals(dict.getDictLabel()))

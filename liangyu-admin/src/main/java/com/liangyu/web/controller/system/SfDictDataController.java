@@ -52,6 +52,12 @@ public class SfDictDataController extends BaseController
         return success(dictDataService.selectDictDataByType(menuId, dictType));
     }
 
+    @GetMapping(value = "/type/{dictType}")
+    public AjaxResult dictType(@PathVariable String dictType)
+    {
+        return success(dictDataService.selectDictDataByDictType(dictType));
+    }
+
     @PreAuthorize("@ss.hasPermi('system:businessDict:add')")
     @Log(title = "业务数据字典项", businessType = BusinessType.INSERT)
     @PostMapping

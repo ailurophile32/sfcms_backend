@@ -1,7 +1,9 @@
 package com.liangyu.system.service.impl;
 
 import java.time.LocalDate;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,6 +22,24 @@ public class SysFormCodeServiceImpl implements ISysFormCodeService
     private static final String LEGACY_ENABLED = "Y";
     private static final String DEL_FLAG_NORMAL = "0";
     private static final String DEFAULT_RESET_CYCLE = "不重置";
+    private static final Map<String, String> FORM_TYPE_VALUE_MAP = new HashMap<>();
+
+    static
+    {
+        FORM_TYPE_VALUE_MAP.put("quality_release", "quality_release");
+        FORM_TYPE_VALUE_MAP.put("质量监督放行", "quality_release");
+        FORM_TYPE_VALUE_MAP.put("质量监装放行", "quality_release");
+        FORM_TYPE_VALUE_MAP.put("work_contact", "work_contact");
+        FORM_TYPE_VALUE_MAP.put("工作联系单", "work_contact");
+        FORM_TYPE_VALUE_MAP.put("witness_notice", "witness_notice");
+        FORM_TYPE_VALUE_MAP.put("见证通知管理", "witness_notice");
+        FORM_TYPE_VALUE_MAP.put("nuclear_quality_plan", "nuclear_quality_plan");
+        FORM_TYPE_VALUE_MAP.put("核电质量计划", "nuclear_quality_plan");
+        FORM_TYPE_VALUE_MAP.put("rca", "rca");
+        FORM_TYPE_VALUE_MAP.put("RCA", "rca");
+        FORM_TYPE_VALUE_MAP.put("internal_witness_plan", "internal_witness_plan");
+        FORM_TYPE_VALUE_MAP.put("厂内见证计划", "internal_witness_plan");
+    }
 
     @Autowired
     private SysFormCodeMapper formCodeMapper;
@@ -50,6 +70,7 @@ public class SysFormCodeServiceImpl implements ISysFormCodeService
     @Override
     public int insertFormCode(SysFormCode formCode)
     {
+        checkFormCodeBody(formCode);
         normalize(formCode);
         validate(formCode);
         formCode.setDelFlag(DEL_FLAG_NORMAL);
@@ -60,6 +81,7 @@ public class SysFormCodeServiceImpl implements ISysFormCodeService
     @Override
     public int updateFormCode(SysFormCode formCode)
     {
+        checkFormCodeBody(formCode);
         normalize(formCode);
         if (formCode.getRuleId() == null)
         {
@@ -73,13 +95,13 @@ public class SysFormCodeServiceImpl implements ISysFormCodeService
     @Transactional
     public int updateFormCodeStatus(Long[] ruleIds, String status, String updateBy)
     {
-        if (ruleIds == null || ruleIds.length == 0)
-        {
-            return 0;
-        }
         if (!STATUS_ENABLED.equals(status) && !STATUS_DISABLED.equals(status))
         {
             throw new ServiceException("状态不正确");
+        }
+        if (ruleIds == null || ruleIds.length == 0)
+        {
+            throw new ServiceException("请选择编码规则");
         }
         if (STATUS_ENABLED.equals(status))
         {
@@ -101,7 +123,7 @@ public class SysFormCodeServiceImpl implements ISysFormCodeService
     {
         if (ruleIds == null || ruleIds.length == 0)
         {
-            return 0;
+            throw new ServiceException("请选择编码规则");
         }
         for (Long ruleId : ruleIds)
         {
@@ -117,6 +139,7 @@ public class SysFormCodeServiceImpl implements ISysFormCodeService
     @Override
     public String preview(SysFormCode formCode)
     {
+        checkFormCodeBody(formCode);
         normalizeSequence(formCode);
         return FormCodeUtils.render(formCode.getTemplate(), formCode.getPrefix(), formCode.getSeqLength(),
                 formCode.getCurrentSeq(), LocalDate.now());
@@ -130,7 +153,7 @@ public class SysFormCodeServiceImpl implements ISysFormCodeService
         {
             throw new ServiceException("表单类型不能为空");
         }
-        SysFormCode formCode = formCodeMapper.selectEnabledFormCodeByFormTypeForUpdate(formType);
+        SysFormCode formCode = formCodeMapper.selectEnabledFormCodeByFormTypeForUpdate(normalizeFormType(formType));
         if (formCode == null)
         {
             throw new ServiceException("未找到启用的表单编码规则");
@@ -159,7 +182,7 @@ public class SysFormCodeServiceImpl implements ISysFormCodeService
         }
         formCode.setRuleCode(trimToNull(formCode.getRuleCode()));
         formCode.setRuleName(trimToNull(formCode.getRuleName()));
-        formCode.setFormType(trimToNull(formCode.getFormType()));
+        formCode.setFormType(trimToNull(normalizeFormType(formCode.getFormType())));
         formCode.setTemplate(trimToNull(formCode.getTemplate()));
         formCode.setResetCycle(trimToNull(formCode.getResetCycle()));
         formCode.setLegacyEnabled(trimToNull(formCode.getLegacyEnabled()));
@@ -167,11 +190,19 @@ public class SysFormCodeServiceImpl implements ISysFormCodeService
         formCode.setFilter(trimToNull(formCode.getFilter()));
     }
 
+    private void checkFormCodeBody(SysFormCode formCode)
+    {
+        if (formCode == null)
+        {
+            throw new ServiceException("请求参数不能为空");
+        }
+    }
+
     private void normalize(SysFormCode formCode)
     {
         formCode.setRuleCode(trim(formCode.getRuleCode()));
         formCode.setRuleName(trim(formCode.getRuleName()));
-        formCode.setFormType(trim(formCode.getFormType()));
+        formCode.setFormType(normalizeFormType(formCode.getFormType()));
         formCode.setTemplate(trim(formCode.getTemplate()));
         formCode.setPrefix(trim(formCode.getPrefix()));
         formCode.setResetCycle(StringUtils.isEmpty(formCode.getResetCycle()) ? DEFAULT_RESET_CYCLE : trim(formCode.getResetCycle()));
@@ -256,5 +287,11 @@ public class SysFormCodeServiceImpl implements ISysFormCodeService
     {
         String text = trim(value);
         return StringUtils.isEmpty(text) ? null : text;
+    }
+
+    private String normalizeFormType(String value)
+    {
+        String text = trim(value);
+        return FORM_TYPE_VALUE_MAP.getOrDefault(text, text);
     }
 }

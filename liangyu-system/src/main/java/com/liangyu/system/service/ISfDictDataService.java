@@ -12,7 +12,7 @@ public interface ISfDictDataService
 
     List<SfDictData> selectDictDataByType(Long menuId, String dictType);
 
-    List<SfDictData> selectEnabledDictDataByType(String dictType);
+    List<SfDictData> selectDictDataByDictType(String dictType);
 
     SfDictData selectDictDataById(Long dictCode);
 
