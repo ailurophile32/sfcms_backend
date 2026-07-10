@@ -157,6 +157,6 @@ public class SfDispatchPlanController extends BaseController
     @GetMapping("/workAreaOptions")
     public AjaxResult workAreaOptions()
     {
-        return success(dictDataService.selectEnabledDictDataByType("work_area"));
+        return success(dictDataService.selectDictDataByDictType("work_area"));
     }
 }

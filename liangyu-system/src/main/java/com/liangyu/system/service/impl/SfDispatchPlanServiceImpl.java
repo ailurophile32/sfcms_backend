@@ -709,7 +709,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
 
     private List<SfDictData> loadWorkAreaDicts()
     {
-        List<SfDictData> workAreas = dictDataService.selectEnabledDictDataByType(WORK_AREA_DICT);
+        List<SfDictData> workAreas = dictDataService.selectDictDataByDictType(WORK_AREA_DICT);
         return workAreas == null ? new ArrayList<>() : workAreas;
     }
 
