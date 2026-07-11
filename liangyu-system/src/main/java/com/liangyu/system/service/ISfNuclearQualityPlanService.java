@@ -5,29 +5,41 @@ import com.alibaba.fastjson2.JSONObject;
 import org.springframework.web.multipart.MultipartFile;
 import java.util.List;
 
+/** 核电质量计划业务服务，负责表单校验、导入及通用流程衔接。 */
 public interface ISfNuclearQualityPlanService
 {
+    /** 查询质量计划列表并补充当前流程摘要。 */
     List<SfNuclearQualityPlan> selectNuclearQualityPlanList(SfNuclearQualityPlan plan);
 
-    SfNuclearQualityPlan selectNuclearQualityPlanById(Long planId, Long userId, boolean admin);
+    /** 查询详情并计算当前用户是否可办理。 */
+    SfNuclearQualityPlan selectNuclearQualityPlanById(Long planId, Long userId);
 
+    /** 查询任务历史和只追加流程日志。 */
     JSONObject selectWorkflowHistory(Long planId);
 
+    /** 返回模板、状态、阶段和业务字典选项。 */
     JSONObject selectNuclearQualityPlanOptions();
 
-    SfNuclearQualityPlan insertNuclearQualityPlan(SfNuclearQualityPlan plan, String operName, Long userId, boolean admin);
+    /** 新增草稿并执行模板和业务字段校验。 */
+    SfNuclearQualityPlan insertNuclearQualityPlan(SfNuclearQualityPlan plan, String operName, Long userId);
 
-    int updateNuclearQualityPlan(SfNuclearQualityPlan plan, String operName, Long userId, boolean admin);
+    /** 更新当前用户有权编辑的质量计划。 */
+    int updateNuclearQualityPlan(SfNuclearQualityPlan plan, String operName, Long userId);
 
-    SfNuclearQualityPlan copyNuclearQualityPlan(Long planId, String operName, Long userId, boolean admin);
+    /** 复制为不带流程实例的新草稿。 */
+    SfNuclearQualityPlan copyNuclearQualityPlan(Long planId, String operName, Long userId);
 
+    /** 保存本阶段内容并发起或推进通用流程。 */
     SfNuclearQualityPlan submitNuclearQualityPlan(Long planId, SfNuclearQualityPlan plan, String operName,
-            Long userId, boolean admin);
+            Long userId);
 
+    /** 保存退回意见并将流程退回上一节点。 */
     SfNuclearQualityPlan rejectNuclearQualityPlan(Long planId, SfNuclearQualityPlan plan, String operName,
-            Long userId, boolean admin);
+            Long userId);
 
+    /** 解析并校验 Excel/CSV 质量计划明细。 */
     JSONObject importProcessRows(MultipartFile file, Integer templateType);
 
+    /** 仅允许逻辑删除尚未启动流程的质量计划。 */
     int deleteNuclearQualityPlanByIds(Long[] planIds);
 }

@@ -38,6 +38,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+/**
+ * 核电质量计划实现：维护模板表单、阶段校验和文件导入，并将流转委托通用流程服务。
+ * 业务状态/阶段与流程实例在同一事务更新，避免业务单和待办状态不一致。
+ */
 @Service
 public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanService
 {
@@ -72,11 +76,11 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     }
 
     @Override
-    public SfNuclearQualityPlan selectNuclearQualityPlanById(Long planId, Long userId, boolean admin)
+    public SfNuclearQualityPlan selectNuclearQualityPlanById(Long planId, Long userId)
     {
         SfNuclearQualityPlan plan = requireExisting(planId);
         enrichWorkflowSummary(plan);
-        plan.setCanOperate(canOperate(plan, userId, admin));
+        plan.setCanOperate(canOperate(plan, userId));
         return plan;
     }
 
@@ -101,6 +105,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         result.put("instanceStartTime", instance.getCreateTime());
         result.put("instanceEndTime", Integer.valueOf(1).equals(instance.getInstanceStatus())
                 ? instance.getUpdateTime() : null);
+        result.put("logs", workflowInstanceService.selectWorkflowLogsByInstanceId(instance.getInstanceId()));
         Map<Integer, JSONObject> grouped = new LinkedHashMap<>();
         List<SysWorkflowTask> tasks = workflowInstanceService.selectWorkflowTaskHistory(instance.getInstanceId());
         if (tasks != null)
@@ -149,6 +154,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
 
     private void enrichWorkflowSummary(SfNuclearQualityPlan plan)
     {
+        // 列表只返回当前节点摘要；完整任务和日志仅在用户打开流程记录时查询。
         if (plan.getWorkflowInstanceId() == null)
         {
             plan.setCompletedAssigneeCount(0);
@@ -262,8 +268,9 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     @Override
     @Transactional(rollbackFor = Exception.class)
     public SfNuclearQualityPlan insertNuclearQualityPlan(SfNuclearQualityPlan plan, String operName,
-            Long userId, boolean admin)
+            Long userId)
     {
+        // 新建只保存业务草稿，不提前创建流程实例。
         checkBody(plan);
         if (plan.getStage() != null && plan.getStage() != STAGE_IMPORT_DISTRIBUTION)
         {
@@ -281,19 +288,20 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         plan.setDelFlag("0");
         plan.setCreateBy(operName);
         planMapper.insertNuclearQualityPlan(plan);
-        return selectNuclearQualityPlanById(plan.getPlanId(), userId, admin);
+        return selectNuclearQualityPlanById(plan.getPlanId(), userId);
     }
 
     @Override
-    public int updateNuclearQualityPlan(SfNuclearQualityPlan plan, String operName, Long userId, boolean admin)
+    public int updateNuclearQualityPlan(SfNuclearQualityPlan plan, String operName, Long userId)
     {
+        // 已进入流程的业务单只能由当前节点办理人按阶段规则修改。
         checkBody(plan);
         SfNuclearQualityPlan old = requireExisting(plan.getPlanId());
         if (isFinished(old))
         {
             throw new ServiceException("质量计划已完成，不能修改");
         }
-        requireCanOperate(old, userId, admin);
+        requireCanOperate(old, userId);
         mergeStableFields(plan, old);
         normalize(plan);
         plan.setUpdateBy(operName);
@@ -302,8 +310,9 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public SfNuclearQualityPlan copyNuclearQualityPlan(Long planId, String operName, Long userId, boolean admin)
+    public SfNuclearQualityPlan copyNuclearQualityPlan(Long planId, String operName, Long userId)
     {
+        // 复制业务内容但清除实例、状态和审批痕迹，生成全新草稿。
         SfNuclearQualityPlan old = requireExisting(planId);
         SfNuclearQualityPlan copy = new SfNuclearQualityPlan();
         copy.setTemplateType(old.getTemplateType());
@@ -314,18 +323,19 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         copy.setFormJson(copyFormJson(old, null, copy.getPlanTitle()));
         copy.setAttachmentJson(old.getAttachmentJson());
         copy.setRemark(old.getRemark());
-        return insertNuclearQualityPlan(copy, operName, userId, admin);
+        return insertNuclearQualityPlan(copy, operName, userId);
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
     public SfNuclearQualityPlan submitNuclearQualityPlan(Long planId, SfNuclearQualityPlan plan, String operName,
-            Long userId, boolean admin)
+            Long userId)
     {
+        // 首次提交创建实例，后续提交只推进现有实例；两条路径共用阶段并发校验。
         String workflowOpinion = plan == null ? null : plan.getWorkflowOpinion();
         SfNuclearQualityPlan current = requireLockedExisting(planId);
         requireExpectedStage(current, plan);
-        requireCanOperate(current, userId, admin);
+        requireCanOperate(current, userId);
         current = saveIncoming(current, plan, operName, true);
         int stage = current.getStage() == null ? STAGE_IMPORT_DISTRIBUTION : current.getStage();
         JSONObject form = readForm(current.getFormJson());
@@ -365,18 +375,19 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         }
         current.setUpdateBy(operName);
         planMapper.updateNuclearQualityPlan(current);
-        return selectNuclearQualityPlanById(current.getPlanId(), userId, admin);
+        return selectNuclearQualityPlanById(current.getPlanId(), userId);
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
     public SfNuclearQualityPlan rejectNuclearQualityPlan(Long planId, SfNuclearQualityPlan plan, String operName,
-            Long userId, boolean admin)
+            Long userId)
     {
+        // 先锁定业务单并保存意见，再由通用流程服务退回上一节点。
         String workflowOpinion = plan == null ? null : plan.getWorkflowOpinion();
         SfNuclearQualityPlan current = requireLockedExisting(planId);
         requireExpectedStage(current, plan);
-        requireCanOperate(current, userId, admin);
+        requireCanOperate(current, userId);
         current = saveIncoming(current, plan, operName, false);
         int stage = current.getStage() == null ? STAGE_IMPORT_DISTRIBUTION : current.getStage();
         if (stage != STAGE_PROCESS_INTERNAL_APPROVAL && stage != STAGE_QUALITY_COUNTERSIGN)
@@ -388,15 +399,24 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         applyWorkflow(current, instance);
         current.setUpdateBy(operName);
         planMapper.updateNuclearQualityPlan(current);
-        return selectNuclearQualityPlanById(current.getPlanId(), userId, admin);
+        return selectNuclearQualityPlanById(current.getPlanId(), userId);
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public int deleteNuclearQualityPlanByIds(Long[] planIds)
     {
+        // 任一记录已绑定流程实例即整体拒绝，避免留下无业务主体的流程历史。
         if (planIds == null || planIds.length == 0)
         {
             throw new ServiceException("请选择要删除的质量计划");
+        }
+        for (Long planId : planIds)
+        {
+            if (requireLockedExisting(planId).getWorkflowInstanceId() != null)
+            {
+                throw new ServiceException("已启动流程的质量计划不能删除");
+            }
         }
         return planMapper.deleteNuclearQualityPlanByIds(planIds);
     }
@@ -422,6 +442,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     private SfNuclearQualityPlan saveIncoming(SfNuclearQualityPlan current, SfNuclearQualityPlan incoming, String operName,
             boolean validateStageOne)
     {
+        // 只合并本次页面输入，流程身份、状态和阶段始终保留服务端锁定值。
         if (isFinished(current))
         {
             throw new ServiceException("质量计划已完成，不能继续办理");
@@ -442,7 +463,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         return current;
     }
 
-    private boolean canOperate(SfNuclearQualityPlan plan, Long userId, boolean admin)
+    private boolean canOperate(SfNuclearQualityPlan plan, Long userId)
     {
         if (isFinished(plan))
         {
@@ -458,7 +479,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         }
     }
 
-    private void requireCanOperate(SfNuclearQualityPlan plan, Long userId, boolean admin)
+    private void requireCanOperate(SfNuclearQualityPlan plan, Long userId)
     {
         if (!workflowInstanceService.isCurrentAssignee(FORM_KEY, plan.getWorkflowInstanceId(), userId))
         {
@@ -575,6 +596,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
 
     private void validateProcessRows(SfNuclearQualityPlan plan, JSONObject form)
     {
+        // 不同模板共用入口，但质量计划明细和评审字段按模板分别校验。
         JSONArray rows = Integer.valueOf(TEMPLATE_CGN).equals(plan.getTemplateType()) ? form.getJSONArray("processRows") : form.getJSONArray("qualityRows");
         if (rows == null)
         {
@@ -661,6 +683,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
 
     private JSONArray readImportRows(MultipartFile file, Integer templateType)
     {
+        // 只按扩展名选择 Excel/CSV 解析器，解析异常统一转换为可展示业务错误。
         String fileName = StringUtils.defaultString(file.getOriginalFilename()).toLowerCase();
         try
         {
@@ -727,6 +750,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
 
     private Map<String, Integer> findImportHeader(Sheet sheet, Integer templateType)
     {
+        // 表头可能不在首行，扫描有限前置行并通过必需列组合确认真正表头。
         for (int i = 0; i <= Math.min(sheet.getLastRowNum(), 20); i++)
         {
             Row row = sheet.getRow(i);
@@ -946,6 +970,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
 
     private String[] splitCsvLine(String line)
     {
+        // 支持引号包裹和双引号转义，避免包含逗号的单元格被错误拆列。
         List<String> cells = new ArrayList<>();
         StringBuilder cell = new StringBuilder();
         boolean quoted = false;
@@ -980,6 +1005,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
 
     private String copyFormJson(SfNuclearQualityPlan old, String planNo, String planTitle)
     {
+        // 复制保留业务内容但重置评审痕迹，并追加新的升版记录。
         JSONObject form = readForm(old.getFormJson());
         JSONObject data = form.getJSONObject("data");
         if (data == null)
@@ -1015,6 +1041,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
 
     private void applyWorkflow(SfNuclearQualityPlan plan, SysWorkflowInstance instance)
     {
+        // 通用流程节点序号是业务阶段唯一来源，避免页面自行推进状态。
         plan.setWorkflowInstanceId(instance.getInstanceId());
         int stage = (instance.getCurrentNodeIndex() == null ? 0 : instance.getCurrentNodeIndex()) + 1;
         plan.setStage(stage);
@@ -1071,6 +1098,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
 
     private void requireExpectedStage(SfNuclearQualityPlan current, SfNuclearQualityPlan incoming)
     {
+        // 前端携带的阶段必须与锁定记录一致，用于阻止旧页面覆盖已推进流程。
         if (incoming != null && incoming.getStage() != null
                 && !incoming.getStage().equals(current.getStage()))
         {

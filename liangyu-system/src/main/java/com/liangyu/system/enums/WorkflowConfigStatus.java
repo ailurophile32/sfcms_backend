@@ -17,16 +17,19 @@ public enum WorkflowConfigStatus
         this.label = label;
     }
 
+    /** 返回配置状态编码。 */
     public String getCode()
     {
         return code;
     }
 
+    /** 返回配置状态展示文案。 */
     public String getLabel()
     {
         return label;
     }
 
+    /** 按数据库编码解析配置状态。 */
     public static WorkflowConfigStatus fromCode(String code)
     {
         for (WorkflowConfigStatus status : values())

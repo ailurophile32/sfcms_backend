@@ -51,6 +51,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         limit 1
     </select>
 
+    <!-- 实例启动只读取最新发布快照，不直接读取可编辑 config_json。 -->
     <select id="selectLatestWorkflowConfigSnapshotByFormKey" parameterType="Integer" resultMap="SysWorkflowConfigSnapshotResult">
         <include refid="selectWorkflowConfigSnapshotVo"/>
         where s.form_key = #{formKey}

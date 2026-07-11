@@ -23,6 +23,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 
+/** 核电质量计划业务接口，流程流转统一委托通用工作流服务。 */
 @RestController
 @RequestMapping("/planManagement/nuclearQualityPlan")
 public class SfNuclearQualityPlanController extends BaseController
@@ -30,6 +31,7 @@ public class SfNuclearQualityPlanController extends BaseController
     @Autowired
     private ISfNuclearQualityPlanService planService;
 
+    /** 分页查询质量计划并返回当前流程摘要。 */
     @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:list')")
     @GetMapping("/list")
     public TableDataInfo list(SfNuclearQualityPlan plan)
@@ -39,6 +41,7 @@ public class SfNuclearQualityPlanController extends BaseController
         return getDataTable(list);
     }
 
+    /** 返回质量计划页面所需模板和业务选项。 */
     @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:list')")
     @GetMapping("/options")
     public AjaxResult options()
@@ -46,13 +49,15 @@ public class SfNuclearQualityPlanController extends BaseController
         return success(planService.selectNuclearQualityPlanOptions());
     }
 
+    /** 查询详情并计算当前登录用户的办理权限。 */
     @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:query')")
     @GetMapping("/{planId}")
     public AjaxResult getInfo(@PathVariable Long planId)
     {
-        return success(planService.selectNuclearQualityPlanById(planId, SecurityUtils.getUserId(), SecurityUtils.isAdmin()));
+        return success(planService.selectNuclearQualityPlanById(planId, SecurityUtils.getUserId()));
     }
 
+    /** 查询任务历史和不可变流程日志。 */
     @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:query')")
     @GetMapping("/{planId}/workflowHistory")
     public AjaxResult workflowHistory(@PathVariable Long planId)
@@ -60,50 +65,52 @@ public class SfNuclearQualityPlanController extends BaseController
         return success(planService.selectWorkflowHistory(planId));
     }
 
+    /** 新增质量计划草稿。 */
     @Log(title = "核电质量计划", businessType = BusinessType.INSERT)
     @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:add')")
     @PostMapping
     public AjaxResult add(@RequestBody SfNuclearQualityPlan plan)
     {
-        return success(planService.insertNuclearQualityPlan(plan, getUsername(),
-                SecurityUtils.getUserId(), SecurityUtils.isAdmin()));
+        return success(planService.insertNuclearQualityPlan(plan, getUsername(), SecurityUtils.getUserId()));
     }
 
+    /** 更新当前用户有权编辑的质量计划。 */
     @Log(title = "核电质量计划", businessType = BusinessType.UPDATE)
     @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:edit')")
     @PutMapping
     public AjaxResult edit(@RequestBody SfNuclearQualityPlan plan)
     {
-        return toAjax(planService.updateNuclearQualityPlan(plan, getUsername(), SecurityUtils.getUserId(), SecurityUtils.isAdmin()));
+        return toAjax(planService.updateNuclearQualityPlan(plan, getUsername(), SecurityUtils.getUserId()));
     }
 
+    /** 复制为不带流程实例的新草稿。 */
     @Log(title = "核电质量计划复制", businessType = BusinessType.INSERT)
     @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:add')")
     @PostMapping("/{planId}/copy")
     public AjaxResult copy(@PathVariable Long planId)
     {
-        return success(planService.copyNuclearQualityPlan(planId, getUsername(),
-                SecurityUtils.getUserId(), SecurityUtils.isAdmin()));
+        return success(planService.copyNuclearQualityPlan(planId, getUsername(), SecurityUtils.getUserId()));
     }
 
+    /** 保存本阶段内容并发起或推进流程。 */
     @Log(title = "核电质量计划办理", businessType = BusinessType.UPDATE)
     @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:edit')")
     @PostMapping("/{planId}/submit")
     public AjaxResult submit(@PathVariable Long planId, @RequestBody(required = false) SfNuclearQualityPlan plan)
     {
-        return success(planService.submitNuclearQualityPlan(planId, plan, getUsername(),
-                SecurityUtils.getUserId(), SecurityUtils.isAdmin()));
+        return success(planService.submitNuclearQualityPlan(planId, plan, getUsername(), SecurityUtils.getUserId()));
     }
 
+    /** 保存必填退回意见并退回上一节点。 */
     @Log(title = "核电质量计划退回", businessType = BusinessType.UPDATE)
     @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:edit')")
     @PostMapping("/{planId}/reject")
     public AjaxResult reject(@PathVariable Long planId, @RequestBody(required = false) SfNuclearQualityPlan plan)
     {
-        return success(planService.rejectNuclearQualityPlan(planId, plan, getUsername(),
-                SecurityUtils.getUserId(), SecurityUtils.isAdmin()));
+        return success(planService.rejectNuclearQualityPlan(planId, plan, getUsername(), SecurityUtils.getUserId()));
     }
 
+    /** 导入并校验质量计划明细，不直接保存业务单。 */
     @Log(title = "核电质量计划明细导入", businessType = BusinessType.IMPORT)
     @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:edit')")
     @PostMapping("/importRows")
@@ -113,6 +120,7 @@ public class SfNuclearQualityPlanController extends BaseController
         return success(planService.importProcessRows(file, templateType));
     }
 
+    /** 逻辑删除尚未启动流程的质量计划。 */
     @Log(title = "核电质量计划", businessType = BusinessType.DELETE)
     @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:remove')")
     @DeleteMapping("/{planIds}")

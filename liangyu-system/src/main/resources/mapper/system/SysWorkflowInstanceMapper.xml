@@ -35,6 +35,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="remark"              column="remark"               />
     </resultMap>
 
+    <!-- 查询时兼容迁移前文本状态，所有新写入仍使用数值编码。 -->
     <sql id="numericInstanceStatus">
         case cast(i.instance_status as char)
             when 'running' then 0
@@ -93,6 +94,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
           and i.del_flag = '0'
     </select>
 
+    <!-- 办理前锁定实例行，避免两名办理人并发推进同一节点。 -->
     <select id="selectWorkflowInstanceByIdForUpdate" parameterType="Long" resultMap="SysWorkflowInstanceResult">
         select i.instance_id, i.config_id, i.flow_code, i.flow_name, i.form_type, i.form_key,
                i.version, i.business_id, i.business_no, i.current_node_index, i.current_node_code,

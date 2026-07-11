@@ -4,6 +4,7 @@ import com.liangyu.common.core.domain.BaseEntity;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
+/** 业务单对应的流程运行实例，保存当前节点状态和发布配置快照。 */
 @Data
 @EqualsAndHashCode(callSuper = true)
 public class SysWorkflowInstance extends BaseEntity
@@ -34,6 +35,7 @@ public class SysWorkflowInstance extends BaseEntity
 
     private String currentNodeCode;
 
+    /** 节点每次进入均递增，用于区分退回后重新办理。 */
     private Integer currentNodeRound;
 
     private String currentNodeName;
@@ -50,8 +52,10 @@ public class SysWorkflowInstance extends BaseEntity
 
     private Integer instanceStatus;
 
+    /** 0 表示迁移前历史可能不完整，1 表示可完整追溯。 */
     private Integer historyComplete;
 
+    /** 启动时冻结的流程运行配置，不再读取实时配置表。 */
     private String configSnapshot;
 
     private String delFlag;

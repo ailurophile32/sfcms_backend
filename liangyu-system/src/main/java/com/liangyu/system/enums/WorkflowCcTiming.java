@@ -19,16 +19,19 @@ public enum WorkflowCcTiming
         this.label = label;
     }
 
+    /** 返回配置 JSON 使用的抄送时机编码。 */
     public String getCode()
     {
         return code;
     }
 
+    /** 返回抄送时机展示文案。 */
     public String getLabel()
     {
         return label;
     }
 
+    /** 将编码或历史展示文案统一转换为标准编码。 */
     public static String codeOf(String value)
     {
         if (value == null)

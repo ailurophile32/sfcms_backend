@@ -20,6 +20,14 @@
         <result property="toNodeCode" column="to_node_code"/>
         <result property="toNodeName" column="to_node_name"/>
         <result property="operateTime" column="operate_time"/>
+        <result property="notifyTime" column="notify_time"/>
+        <result property="readStatus" column="read_status"/>
+        <result property="readTime" column="read_time"/>
+        <result property="flowName" column="flow_name"/>
+        <result property="formKey" column="form_key"/>
+        <result property="businessId" column="business_id"/>
+        <result property="businessNo" column="business_no"/>
+        <result property="formPath" column="form_path"/>
         <result property="remark" column="remark"/>
         <result property="createTime" column="create_time"/>
         <result property="updateBy" column="update_by"/>
@@ -29,7 +37,8 @@
 
     <sql id="taskColumns">task_id, instance_id, record_type, node_round, node_index, node_code, node_name,
         sign_mode, assignee_user_id, assignee_user_name, assignee_role_id, assignee_role_name,
-        task_status, action_code, opinion, to_node_code, to_node_name, operate_time, remark,
+        task_status, action_code, opinion, to_node_code, to_node_name, operate_time,
+        notify_time, read_status, read_time, remark,
         create_time, update_by, update_time, del_flag</sql>
 
     <select id="selectPendingWorkflowTask" resultMap="SysWorkflowTaskResult">
@@ -52,6 +61,17 @@
         order by node_round, task_id
     </select>
 
+    <select id="selectPendingTaskNotices" resultMap="SysWorkflowTaskResult">
+        <!-- 顶部通知只取当前用户待办；已办、退回和取消任务仍保留在历史中但不再提醒。 -->
+        select t.*, i.flow_name, i.form_key, i.business_id, i.business_no, m.path as form_path
+        from sys_workflow_task t
+        inner join sys_workflow_instance i on i.instance_id = t.instance_id and i.del_flag = '0'
+        left join sys_menu m on m.menu_id = i.form_type and m.del_flag = '0'
+        where t.assignee_user_id = #{userId} and t.record_type = 0
+          and t.task_status = 0 and t.del_flag = '0'
+        order by t.notify_time desc, t.task_id desc
+    </select>
+
     <select id="countPendingWorkflowTasks" resultType="int">
         select count(*) from sys_workflow_task
         where instance_id = #{instanceId} and node_round = #{nodeRound}
@@ -61,13 +81,14 @@
     <insert id="insertWorkflowTasks">
         insert into sys_workflow_task(instance_id, record_type, node_round, node_index, node_code, node_name,
             sign_mode, assignee_user_id, assignee_user_name, assignee_role_id, assignee_role_name,
-            task_status, action_code, opinion, to_node_code, to_node_name, remark, create_time, del_flag)
+            task_status, action_code, opinion, to_node_code, to_node_name,
+            notify_time, read_status, remark, create_time, del_flag)
         values
         <foreach collection="list" item="task" separator=",">
             (#{task.instanceId}, #{task.recordType}, #{task.nodeRound}, #{task.nodeIndex}, #{task.nodeCode}, #{task.nodeName},
              #{task.signMode}, #{task.assigneeUserId}, #{task.assigneeUserName}, #{task.assigneeRoleId}, #{task.assigneeRoleName},
              #{task.taskStatus}, #{task.actionCode}, #{task.opinion}, #{task.toNodeCode}, #{task.toNodeName},
-             #{task.remark}, sysdate(), #{task.delFlag})
+             sysdate(), 0, #{task.remark}, sysdate(), #{task.delFlag})
         </foreach>
     </insert>
 
@@ -77,6 +98,14 @@
             to_node_code = #{toNodeCode}, to_node_name = #{toNodeName}, operate_time = sysdate(),
             update_by = #{updateBy}, update_time = sysdate()
         where task_id = #{taskId} and del_flag = '0'
+    </update>
+
+    <update id="markWorkflowTaskRead">
+        <!-- userId 参与更新条件，禁止通过猜测 taskId 修改其他用户的通知。 -->
+        update sys_workflow_task
+        set read_status = 1, read_time = sysdate(), update_time = sysdate()
+        where task_id = #{taskId} and assignee_user_id = #{userId}
+          and task_status = 0 and del_flag = '0'
     </update>
 
     <update id="cancelPendingWorkflowTasks">

@@ -23,16 +23,19 @@ public enum NuclearQualityPlanStatus
         this.label = label;
     }
 
+    /** 返回数据库使用的计划状态编码。 */
     public int getCode()
     {
         return code;
     }
 
+    /** 返回状态展示文案。 */
     public String getLabel()
     {
         return label;
     }
 
+    /** 按数据库编码解析计划状态。 */
     public static NuclearQualityPlanStatus fromCode(int code)
     {
         for (NuclearQualityPlanStatus status : values())

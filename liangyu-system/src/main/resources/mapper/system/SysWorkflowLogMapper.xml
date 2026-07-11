@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.liangyu.system.mapper.SysWorkflowLogMapper">
+    <resultMap type="com.liangyu.system.domain.SysWorkflowLog" id="SysWorkflowLogResult">
+        <id property="logId" column="log_id"/>
+        <result property="instanceId" column="instance_id"/>
+        <result property="taskId" column="task_id"/>
+        <result property="configId" column="config_id"/>
+        <result property="flowCode" column="flow_code"/>
+        <result property="flowName" column="flow_name"/>
+        <result property="flowVersion" column="flow_version"/>
+        <result property="formKey" column="form_key"/>
+        <result property="businessId" column="business_id"/>
+        <result property="businessNo" column="business_no"/>
+        <result property="nodeRound" column="node_round"/>
+        <result property="nodeIndex" column="node_index"/>
+        <result property="nodeCode" column="node_code"/>
+        <result property="nodeName" column="node_name"/>
+        <result property="nodeType" column="node_type"/>
+        <result property="toNodeCode" column="to_node_code"/>
+        <result property="toNodeName" column="to_node_name"/>
+        <result property="operatorType" column="operator_type"/>
+        <result property="operatorUserId" column="operator_user_id"/>
+        <result property="operatorUserName" column="operator_user_name"/>
+        <result property="operatorRoleId" column="operator_role_id"/>
+        <result property="operatorRoleName" column="operator_role_name"/>
+        <result property="eventType" column="event_type"/>
+        <result property="resultType" column="result_type"/>
+        <result property="processContent" column="process_content"/>
+        <result property="opinion" column="opinion"/>
+        <result property="detailJson" column="detail_json"/>
+        <result property="recordType" column="record_type"/>
+        <result property="operateTime" column="operate_time"/>
+        <result property="createTime" column="create_time"/>
+        <result property="delFlag" column="del_flag"/>
+    </resultMap>
+
+    <sql id="logColumns">log_id, instance_id, task_id, config_id, flow_code, flow_name, flow_version,
+        form_key, business_id, business_no, node_round, node_index, node_code, node_name, node_type,
+        to_node_code, to_node_name, operator_type, operator_user_id, operator_user_name,
+        operator_role_id, operator_role_name, event_type, result_type, process_content, opinion,
+        detail_json, record_type, operate_time, create_time, del_flag</sql>
+
+    <select id="selectWorkflowLogList" resultMap="SysWorkflowLogResult">
+        select <include refid="logColumns"/> from sys_workflow_log
+        <where>
+            del_flag = '0'
+            <if test="instanceId != null">and instance_id = #{instanceId}</if>
+            <if test="flowCode != null and flowCode != ''">and flow_code like concat('%', #{flowCode}, '%')</if>
+            <if test="flowName != null and flowName != ''">and flow_name like concat('%', #{flowName}, '%')</if>
+            <if test="formKey != null">and form_key = #{formKey}</if>
+            <if test="businessNo != null and businessNo != ''">and business_no like concat('%', #{businessNo}, '%')</if>
+            <if test="operatorUserId != null">and operator_user_id = #{operatorUserId}</if>
+            <if test="operatorUserName != null and operatorUserName != ''">and operator_user_name like concat('%', #{operatorUserName}, '%')</if>
+            <if test="eventType != null">and event_type = #{eventType}</if>
+            <if test="params.beginTime != null and params.beginTime != ''">and operate_time &gt;= #{params.beginTime}</if>
+            <if test="params.endTime != null and params.endTime != ''">and operate_time &lt;= #{params.endTime}</if>
+        </where>
+        order by operate_time desc, log_id desc
+    </select>
+
+    <select id="selectWorkflowLogsByInstanceId" resultMap="SysWorkflowLogResult">
+        select <include refid="logColumns"/> from sys_workflow_log
+        where instance_id = #{instanceId} and del_flag = '0'
+        order by operate_time, log_id
+    </select>
+
+    <insert id="insertWorkflowLog" useGeneratedKeys="true" keyProperty="logId">
+        <!-- 日志表只追加，不提供 update/delete，保证历史事件不会被任务状态更新覆盖。 -->
+        insert into sys_workflow_log(instance_id, task_id, config_id, flow_code, flow_name, flow_version,
+            form_key, business_id, business_no, node_round, node_index, node_code, node_name, node_type,
+            to_node_code, to_node_name, operator_type, operator_user_id, operator_user_name,
+            operator_role_id, operator_role_name, event_type, result_type, process_content, opinion,
+            detail_json, record_type, operate_time, create_time, del_flag)
+        values(#{instanceId}, #{taskId}, #{configId}, #{flowCode}, #{flowName}, #{flowVersion},
+            #{formKey}, #{businessId}, #{businessNo}, #{nodeRound}, #{nodeIndex}, #{nodeCode}, #{nodeName}, #{nodeType},
+            #{toNodeCode}, #{toNodeName}, #{operatorType}, #{operatorUserId}, #{operatorUserName},
+            #{operatorRoleId}, #{operatorRoleName}, #{eventType}, #{resultType}, #{processContent}, #{opinion},
+            #{detailJson}, #{recordType}, sysdate(), sysdate(), #{delFlag})
+    </insert>
+</mapper>

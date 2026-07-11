@@ -13,12 +13,13 @@ import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+/** 检查用户是否仍被流程配置、发布快照或运行实例引用，防止失效用户ID。 */
 @Service
 public class SysWorkflowReferenceService
 {
     private static final String STATUS_ENABLED = "0";
     private static final int INSTANCE_RUNNING = 0;
-    private static final Set<String> USER_KEYS = Set.of("userId", "staffIds", "operatorUserIds");
+    private static final Set<String> USER_KEYS = Set.of("userId", "staffIds", "operatorUserIds", "ccTargetIds");
 
     @Autowired
     private SysWorkflowConfigMapper workflowConfigMapper;
@@ -28,6 +29,7 @@ public class SysWorkflowReferenceService
 
     public void checkUserChangeAllowed(Long userId, String action)
     {
+        // 仅删除、停用、失活等会让用户ID失效的操作需要阻断，组织调整不在此处理。
         if (isUserReferenced(userId))
         {
             throw new ServiceException("用户已被启用流程配置或运行中流程引用，请先调整流程或转办后再" + action);
@@ -41,6 +43,7 @@ public class SysWorkflowReferenceService
 
     private boolean isReferenced(Long id)
     {
+        // 同时检查可编辑配置、发布快照和实例快照，覆盖发布前后全部引用路径。
         if (id == null)
         {
             return false;
@@ -87,6 +90,7 @@ public class SysWorkflowReferenceService
 
     private boolean hasId(Object value, Set<String> keys, Long id)
     {
+        // 递归读取 JSON 中所有办理人/抄送人ID字段，不使用姓名兼容匹配。
         if (value instanceof JSONObject)
         {
             JSONObject object = (JSONObject) value;

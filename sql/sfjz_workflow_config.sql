@@ -1,5 +1,12 @@
 set names utf8mb4;
 
+-- 回滚（按需手工执行，sys_workflow_instance 与原有任务历史不受影响）：
+-- delete from sys_role_menu where menu_id = 2009;
+-- delete from sys_menu where menu_id = 2009 and perms = 'system:workflowLog:list';
+-- drop table if exists sys_workflow_log;
+-- alter table sys_workflow_task drop index idx_workflow_task_notice,
+--   drop column read_time, drop column read_status, drop column notify_time;
+
 -- 流程配置
 create table if not exists sys_workflow_config (
   config_id bigint not null auto_increment comment '流程配置ID',
@@ -85,6 +92,62 @@ create table if not exists sys_workflow_task (
   key idx_sys_workflow_task_assignee (assignee_user_id, task_status, instance_id),
   key idx_sys_workflow_task_instance (instance_id, node_round, task_id)
 ) engine=innodb comment='流程节点用户任务与历史表';
+
+create table if not exists sys_workflow_log (
+  log_id bigint not null auto_increment comment '流程日志ID',
+  instance_id bigint not null comment '流程实例ID',
+  task_id bigint default null comment '关联流程任务ID，系统事件可为空',
+  config_id bigint not null comment '流程配置ID快照',
+  flow_code varchar(32) not null comment '流程编码快照',
+  flow_name varchar(100) not null comment '流程名称快照',
+  flow_version varchar(32) not null comment '流程版本快照',
+  form_key tinyint unsigned not null comment '业务表单编码',
+  business_id varchar(64) not null comment '业务主键',
+  business_no varchar(100) default '' comment '业务单号快照',
+  node_round int not null comment '节点办理轮次',
+  node_index int not null comment '处理节点序号',
+  node_code varchar(64) not null comment '处理节点稳定编码',
+  node_name varchar(100) default '' comment '处理节点名称快照',
+  node_type tinyint unsigned default null comment '节点类型（0填报 1审批 2抄送 3结束）',
+  to_node_code varchar(64) default '' comment '流转目标节点编码',
+  to_node_name varchar(100) default '' comment '流转目标节点名称快照',
+  operator_type tinyint unsigned not null default 0 comment '处理主体（0用户 1系统）',
+  operator_user_id bigint default null comment '处理人用户ID',
+  operator_user_name varchar(100) default '' comment '处理人名称快照',
+  operator_role_id bigint default null comment '处理人角色ID快照',
+  operator_role_name varchar(100) default '' comment '处理人角色名称快照',
+  event_type smallint unsigned not null comment '处理事件（0发起 1提交 2审批 3退回 4撤回 5转办 6加签 7抄送 8沟通 9上传 10下载 11打印 12生成通知单 13关闭 14系统取消 15系统办结）',
+  result_type tinyint unsigned not null comment '处理结果（0已处理 1已流转 2已退回 3已取消 4已办结）',
+  process_content varchar(2000) default '' comment '处理内容或业务摘要',
+  opinion varchar(1000) default '' comment '处理意见',
+  detail_json longtext comment '业务扩展信息JSON，不保存整份业务表单快照',
+  record_type tinyint unsigned not null default 0 comment '记录来源（0实时记录 1历史迁移）',
+  operate_time datetime not null comment '处理时间',
+  create_time datetime not null comment '日志入库时间',
+  del_flag char(1) not null default '0' comment '删除标志 0存在 2删除',
+  primary key (log_id),
+  key idx_workflow_log_instance (instance_id, operate_time, log_id),
+  key idx_workflow_log_business (form_key, business_id, operate_time),
+  key idx_workflow_log_business_no (business_no, operate_time),
+  key idx_workflow_log_operator (operator_user_id, operate_time),
+  key idx_workflow_log_flow (flow_code, operate_time)
+) engine=innodb comment='流程流转审计日志表';
+
+-- 兼容已部署环境：逐字段、逐索引幂等补充待办通知能力。
+set @ddl := if((select count(*) from information_schema.columns where table_schema = database() and table_name = 'sys_workflow_task' and column_name = 'notify_time') = 0,
+  'alter table sys_workflow_task add column notify_time datetime default null comment ''待办通知时间'' after operate_time', 'select 1');
+prepare stmt from @ddl; execute stmt; deallocate prepare stmt;
+set @ddl := if((select count(*) from information_schema.columns where table_schema = database() and table_name = 'sys_workflow_task' and column_name = 'read_status') = 0,
+  'alter table sys_workflow_task add column read_status tinyint unsigned not null default 0 comment ''通知阅读状态（0未读 1已读）'' after notify_time', 'select 1');
+prepare stmt from @ddl; execute stmt; deallocate prepare stmt;
+set @ddl := if((select count(*) from information_schema.columns where table_schema = database() and table_name = 'sys_workflow_task' and column_name = 'read_time') = 0,
+  'alter table sys_workflow_task add column read_time datetime default null comment ''通知阅读时间'' after read_status', 'select 1');
+prepare stmt from @ddl; execute stmt; deallocate prepare stmt;
+set @ddl := if((select count(*) from information_schema.statistics where table_schema = database() and table_name = 'sys_workflow_task' and index_name = 'idx_workflow_task_notice') = 0,
+  'alter table sys_workflow_task add key idx_workflow_task_notice (assignee_user_id, task_status, read_status, notify_time)', 'select 1');
+prepare stmt from @ddl; execute stmt; deallocate prepare stmt;
+
+update sys_workflow_task set notify_time = create_time where notify_time is null;
 
 alter table sys_workflow_instance
   modify instance_id bigint not null auto_increment comment '流程实例ID',
@@ -174,6 +237,8 @@ insert into sys_menu values('1073', '流程配置修改', '2008', '3', '#', '', 
 on duplicate key update menu_name = values(menu_name), parent_id = values(parent_id), order_num = values(order_num), perms = values(perms);
 insert into sys_menu values('1074', '流程配置删除', '2008', '4', '#', '', '', '', 1, 0, 'F', '0', '0', 'system:workflowConfig:remove', '#', 'admin', sysdate(), '', null, '')
 on duplicate key update menu_name = values(menu_name), parent_id = values(parent_id), order_num = values(order_num), perms = values(perms);
+insert into sys_menu values('2009', '流程日志', '1', '9', 'workflow-log', 'system/WorkflowLog/index', '', '', 1, 0, 'C', '0', '0', 'system:workflowLog:list', 'history', 'admin', sysdate(), '', null, '流程日志查询菜单')
+on duplicate key update menu_name = values(menu_name), parent_id = values(parent_id), order_num = values(order_num), path = values(path), component = values(component), perms = values(perms);
 
 insert ignore into sys_role_menu(role_id, menu_id)
 select role_id, 2008 from sys_role_menu where menu_id = 1;
@@ -185,6 +250,8 @@ insert ignore into sys_role_menu(role_id, menu_id)
 select role_id, 1073 from sys_role_menu where menu_id = 1;
 insert ignore into sys_role_menu(role_id, menu_id)
 select role_id, 1074 from sys_role_menu where menu_id = 1;
+insert ignore into sys_role_menu(role_id, menu_id)
+select role_id, 2009 from sys_role_menu where menu_id = 1;
 
 set @wf_menu_hd_quality := 2010;
 set @wf_menu_work_contact := 2011;
@@ -275,6 +342,27 @@ alter table sys_workflow_config_snapshot
   modify form_type bigint not null comment '关联菜单ID';
 alter table sys_workflow_config_snapshot
   modify form_key tinyint unsigned not null comment '业务表单编码（0核电质量计划 1工作联系单 2质量监督放行 3RCA 4见证通知管理 5厂内见证计划）';
+
+-- 旧任务只迁移能确认的数据；处理内容保持空值，避免伪造历史业务摘要。
+insert into sys_workflow_log(instance_id, task_id, config_id, flow_code, flow_name, flow_version,
+  form_key, business_id, business_no, node_round, node_index, node_code, node_name, node_type,
+  to_node_code, to_node_name, operator_type, operator_user_id, operator_user_name,
+  operator_role_id, operator_role_name, event_type, result_type, process_content, opinion,
+  detail_json, record_type, operate_time, create_time, del_flag)
+select i.instance_id, t.task_id, i.config_id, i.flow_code, i.flow_name, i.version,
+  i.form_key, i.business_id, i.business_no, t.node_round, t.node_index, t.node_code, t.node_name, null,
+  t.to_node_code, t.to_node_name, if(t.assignee_user_id is null, 1, 0), t.assignee_user_id, t.assignee_user_name,
+  t.assignee_role_id, t.assignee_role_name,
+  case t.action_code when 'submit' then 1 when 'approve' then 2 when 'reject' then 3
+    when 'withdraw' then 4 when 'transfer' then 5 when 'addSign' then 6 when 'cc' then 7
+    when 'communicate' then 8 when 'upload' then 9 when 'download' then 10 when 'print' then 11
+    when 'generateNotice' then 12 when 'close' then 13 else 14 end,
+  case t.task_status when 2 then 2 when 3 then 3 else 0 end,
+  '', t.opinion, null, 1, coalesce(t.operate_time, t.update_time, t.create_time, sysdate()), sysdate(), '0'
+from sys_workflow_task t
+inner join sys_workflow_instance i on i.instance_id = t.instance_id
+where t.task_status in (1, 2, 3) and t.del_flag = '0'
+  and not exists (select 1 from sys_workflow_log l where l.task_id = t.task_id and l.record_type = 1);
 
 insert into sys_workflow_config(flow_code, flow_name, form_type, form_key, version, status, config_json, config_fingerprint, del_flag, create_by, create_time, update_by, update_time, remark)
 values('WF_LXD', '工作联系单审批流', @wf_menu_work_contact, 1, 'v1.1', 0,

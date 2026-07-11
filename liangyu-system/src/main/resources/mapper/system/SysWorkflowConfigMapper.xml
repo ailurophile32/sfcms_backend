@@ -85,6 +85,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         limit 1
     </select>
 
+    <!-- 仅用于历史菜单ID兼容；新运行链路统一按 form_key 查询。 -->
     <select id="selectEnabledWorkflowConfigByFormType" resultMap="SysWorkflowConfigResult">
         <include refid="selectWorkflowConfigVo"/>
         where c.form_type = #{formType}
@@ -96,6 +97,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         limit 1
     </select>
 
+    <!-- 同一业务表单只允许命中一条启用配置。 -->
     <select id="selectEnabledWorkflowConfigByFormKey" resultMap="SysWorkflowConfigResult">
         <include refid="selectWorkflowConfigVo"/>
         where c.form_key = #{formKey}

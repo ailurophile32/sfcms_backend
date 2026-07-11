@@ -17,16 +17,19 @@ public enum NuclearTemplateType
         this.label = label;
     }
 
+    /** 返回数据库使用的模板编码。 */
     public int getCode()
     {
         return code;
     }
 
+    /** 返回模板展示名称。 */
     public String getLabel()
     {
         return label;
     }
 
+    /** 按数据库编码解析模板类型。 */
     public static NuclearTemplateType fromCode(int code)
     {
         for (NuclearTemplateType type : values())

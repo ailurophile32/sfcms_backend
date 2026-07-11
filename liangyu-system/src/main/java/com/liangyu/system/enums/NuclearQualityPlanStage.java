@@ -23,16 +23,19 @@ public enum NuclearQualityPlanStage
         this.label = label;
     }
 
+    /** 返回数据库使用的办理阶段编码。 */
     public int getCode()
     {
         return code;
     }
 
+    /** 返回阶段展示文案。 */
     public String getLabel()
     {
         return label;
     }
 
+    /** 按数据库编码解析办理阶段。 */
     public static NuclearQualityPlanStage fromCode(int code)
     {
         for (NuclearQualityPlanStage stage : values())

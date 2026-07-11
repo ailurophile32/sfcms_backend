@@ -9,15 +9,19 @@ import com.liangyu.common.utils.StringUtils;
 import com.liangyu.system.domain.SysWorkflowConfig;
 import com.liangyu.system.domain.SysWorkflowConfigSnapshot;
 import com.liangyu.system.domain.SysWorkflowInstance;
+import com.liangyu.system.domain.SysWorkflowLog;
 import com.liangyu.system.domain.SysWorkflowTask;
 import com.liangyu.system.enums.WorkflowConfigStatus;
 import com.liangyu.system.enums.WorkflowSignMode;
 import com.liangyu.system.enums.WorkflowNodeType;
+import com.liangyu.system.enums.WorkflowLogEventType;
+import com.liangyu.system.enums.WorkflowLogResultType;
 import com.liangyu.system.enums.BusinessFormKey;
 import com.liangyu.system.mapper.SysUserMapper;
 import com.liangyu.system.mapper.SysWorkflowConfigSnapshotMapper;
 import com.liangyu.system.mapper.SysWorkflowConfigMapper;
 import com.liangyu.system.mapper.SysWorkflowInstanceMapper;
+import com.liangyu.system.mapper.SysWorkflowLogMapper;
 import com.liangyu.system.mapper.SysWorkflowTaskMapper;
 import com.liangyu.system.service.ISysWorkflowInstanceService;
 import java.util.ArrayList;
@@ -28,6 +32,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/**
+ * 通用流程运行实现；实例、任务和审计日志始终在同一事务中变更。
+ * 运行时只读取实例冻结快照，并通过实例行锁防止同一节点重复办理。
+ */
 @Service
 public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceService
 {
@@ -50,16 +58,19 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
 
     private final SysWorkflowTaskMapper workflowTaskMapper;
 
+    private final SysWorkflowLogMapper workflowLogMapper;
+
     @Autowired
     public SysWorkflowInstanceServiceImpl(SysWorkflowConfigMapper workflowConfigMapper,
             SysWorkflowInstanceMapper workflowInstanceMapper, SysWorkflowConfigSnapshotMapper workflowConfigSnapshotMapper,
-            SysUserMapper userMapper, SysWorkflowTaskMapper workflowTaskMapper)
+            SysUserMapper userMapper, SysWorkflowTaskMapper workflowTaskMapper, SysWorkflowLogMapper workflowLogMapper)
     {
         this.workflowConfigMapper = workflowConfigMapper;
         this.workflowInstanceMapper = workflowInstanceMapper;
         this.workflowConfigSnapshotMapper = workflowConfigSnapshotMapper;
         this.userMapper = userMapper;
         this.workflowTaskMapper = workflowTaskMapper;
+        this.workflowLogMapper = workflowLogMapper;
     }
 
     @Override
@@ -96,6 +107,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     @Transactional
     public SysWorkflowConfigSnapshot publishWorkflowConfigSnapshot(SysWorkflowConfig config, String createBy)
     {
+        // 发布时把办理人和抄送人解析为用户快照，后续组织调整不影响已启动实例。
         String snapshot = freezeAssigneeSnapshot(config.getConfigJson());
         SysWorkflowConfigSnapshot published = new SysWorkflowConfigSnapshot();
         published.setConfigId(config.getConfigId());
@@ -181,6 +193,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     @Transactional
     public SysWorkflowInstance startWorkflowInstance(Integer formKey, String businessId, String businessNo, String createBy)
     {
+        // 实例、首节点任务和发起日志必须同时成功或同时回滚。
         formKey = requireFormKey(formKey);
         businessId = trim(businessId);
         if (StringUtils.isEmpty(businessId))
@@ -210,6 +223,8 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         applyNode(instance, nodes, 0);
         workflowInstanceMapper.insertWorkflowInstance(instance);
         createNodeTasks(instance, nodes.getJSONObject(0));
+        insertLog(instance, null, WorkflowLogEventType.START, WorkflowLogResultType.ADVANCED,
+                0, null, createBy, createBy + "发起流程", null);
         return instance;
     }
 
@@ -218,6 +233,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     public SysWorkflowInstance advanceWorkflowInstance(Long instanceId, int expectedNodeIndex, String action, Long operatorUserId,
             String operator, String opinion, String updateBy)
     {
+        // 行锁与 expectedNodeIndex 双重拦截重复提交；任务状态决定操作者是否仍可办理。
         SysWorkflowInstance instance = requireLocked(instanceId);
         requireExpectedNode(instance, expectedNodeIndex);
         if (!Integer.valueOf(INSTANCE_RUNNING).equals(instance.getInstanceStatus()))
@@ -236,6 +252,9 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             throw new ServiceException("当前节点不允许执行该动作");
         }
         SysWorkflowTask task = requirePendingTask(instance, operatorUserId);
+        List<SysWorkflowTask> cancelledTasks = WorkflowSignMode.fromCodeOrDefault(current.getInteger("signMode"),
+                WorkflowSignMode.OR_SIGN) == WorkflowSignMode.OR_SIGN
+                        ? workflowTaskMapper.selectPendingWorkflowTasks(instanceId, instance.getCurrentNodeRound()) : List.of();
         String normalizedOpinion = normalizeOpinion(opinion);
         task.setTaskStatus(TASK_DONE);
         task.setActionCode(action);
@@ -250,12 +269,16 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         if (signMode == WorkflowSignMode.ALL_SIGN
                 && workflowTaskMapper.countPendingWorkflowTasks(instanceId, instance.getCurrentNodeRound()) > 0)
         {
+            // 会签未全部完成时只更新本人的任务和当前待办摘要，不推进实例节点。
             refreshAssigneeSummary(instance);
             workflowInstanceMapper.updateWorkflowInstance(instance);
+            insertLog(instance, task, WorkflowLogEventType.fromAction(action), WorkflowLogResultType.HANDLED,
+                    0, operatorUserId, operator, WorkflowLogEventType.fromAction(action).getLabel(), normalizedOpinion);
             return instance;
         }
         if (signMode == WorkflowSignMode.OR_SIGN)
         {
+            // 或签由一人完成即流转，同轮其他待办取消但必须保留历史和审计日志。
             workflowTaskMapper.cancelPendingWorkflowTasks(instanceId, instance.getCurrentNodeRound(), task.getTaskId(),
                     "节点已由" + operator + "办理", updateBy);
         }
@@ -272,6 +295,11 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             }
             instance.setInstanceStatus(INSTANCE_COMPLETED);
             workflowInstanceMapper.updateWorkflowInstance(instance);
+            insertLog(instance, task, WorkflowLogEventType.fromAction(action), WorkflowLogResultType.ADVANCED,
+                    0, operatorUserId, operator, WorkflowLogEventType.fromAction(action).getLabel(), normalizedOpinion);
+            insertCancelledLogs(instance, task, cancelledTasks, operator);
+            insertLog(instance, null, WorkflowLogEventType.SYSTEM_COMPLETE, WorkflowLogResultType.COMPLETED,
+                    1, null, "系统", "流程自动办结", null);
             return instance;
         }
         applyNode(instance, nodes, nextIndex);
@@ -281,6 +309,9 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         updateCancelledTaskTarget(instance, task);
         workflowInstanceMapper.updateWorkflowInstance(instance);
         createNodeTasks(instance, nodes.getJSONObject(nextIndex));
+        insertLog(instance, task, WorkflowLogEventType.fromAction(action), WorkflowLogResultType.ADVANCED,
+                0, operatorUserId, operator, WorkflowLogEventType.fromAction(action).getLabel(), normalizedOpinion);
+        insertCancelledLogs(instance, task, cancelledTasks, operator);
         return instance;
     }
 
@@ -289,6 +320,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     public SysWorkflowInstance rollbackWorkflowInstance(Long instanceId, int expectedNodeIndex, int targetNodeIndex, String action,
             Long operatorUserId, String operator, String opinion, String updateBy)
     {
+        // 退回仅允许上一节点，并无条件取消同轮其他办理人的待办。
         String normalizedOpinion = normalizeOpinion(opinion);
         if (StringUtils.isEmpty(normalizedOpinion))
         {
@@ -317,6 +349,8 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             throw new ServiceException("退回节点不正确");
         }
         SysWorkflowTask task = requirePendingTask(instance, operatorUserId);
+        List<SysWorkflowTask> cancelledTasks = workflowTaskMapper.selectPendingWorkflowTasks(
+                instanceId, instance.getCurrentNodeRound());
         task.setTaskStatus(TASK_REJECTED);
         task.setActionCode(action);
         task.setOpinion(normalizedOpinion);
@@ -334,6 +368,9 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         updateCancelledTaskTarget(instance, task);
         workflowInstanceMapper.updateWorkflowInstance(instance);
         createNodeTasks(instance, nodes.getJSONObject(targetNodeIndex));
+        insertLog(instance, task, WorkflowLogEventType.fromAction(action), WorkflowLogResultType.REJECTED,
+                0, operatorUserId, operator, WorkflowLogEventType.fromAction(action).getLabel(), normalizedOpinion);
+        insertCancelledLogs(instance, task, cancelledTasks, operator);
         return instance;
     }
 
@@ -342,6 +379,33 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     {
         requireExisting(instanceId);
         return workflowTaskMapper.selectWorkflowTaskHistory(instanceId);
+    }
+
+    @Override
+    public List<SysWorkflowTask> selectPendingTaskNotices(Long userId)
+    {
+        if (userId == null) throw new ServiceException("用户ID不能为空");
+        return workflowTaskMapper.selectPendingTaskNotices(userId);
+    }
+
+    @Override
+    public int markWorkflowTaskRead(Long taskId, Long userId)
+    {
+        if (taskId == null || userId == null) throw new ServiceException("任务和用户ID不能为空");
+        return workflowTaskMapper.markWorkflowTaskRead(taskId, userId);
+    }
+
+    @Override
+    public List<SysWorkflowLog> selectWorkflowLogList(SysWorkflowLog workflowLog)
+    {
+        return workflowLogMapper.selectWorkflowLogList(workflowLog == null ? new SysWorkflowLog() : workflowLog);
+    }
+
+    @Override
+    public List<SysWorkflowLog> selectWorkflowLogsByInstanceId(Long instanceId)
+    {
+        requireExisting(instanceId);
+        return workflowLogMapper.selectWorkflowLogsByInstanceId(instanceId);
     }
 
     @Override
@@ -417,8 +481,70 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
                 instance.getCurrentNodeCode(), instance.getCurrentNodeName());
     }
 
+    private void insertCancelledLogs(SysWorkflowInstance instance, SysWorkflowTask handledTask,
+            List<SysWorkflowTask> candidates, String operator)
+    {
+        // 或签或退回会批量取消同轮其他待办，逐人记录才能保留完整审计轨迹。
+        if (candidates == null) return;
+        for (SysWorkflowTask cancelled : candidates)
+        {
+            if (cancelled.getTaskId() == null || cancelled.getTaskId().equals(handledTask.getTaskId())) continue;
+            cancelled.setToNodeCode(instance.getCurrentNodeCode());
+            cancelled.setToNodeName(instance.getCurrentNodeName());
+            insertLog(instance, cancelled, WorkflowLogEventType.SYSTEM_CANCEL, WorkflowLogResultType.CANCELLED,
+                    1, null, "系统", "因" + operator + "已办理，" + cancelled.getAssigneeUserName() + "的待办已取消", null);
+        }
+    }
+
+    private void insertLog(SysWorkflowInstance instance, SysWorkflowTask task, WorkflowLogEventType event,
+            WorkflowLogResultType result, int operatorType, Long operatorUserId, String operator,
+            String content, String opinion)
+    {
+        // 所有快照与任务/实例状态在同一事务写入，避免流程成功但审计日志缺失。
+        SysWorkflowLog log = new SysWorkflowLog();
+        log.setInstanceId(instance.getInstanceId());
+        log.setTaskId(task == null ? null : task.getTaskId());
+        log.setConfigId(instance.getConfigId());
+        log.setFlowCode(instance.getFlowCode());
+        log.setFlowName(instance.getFlowName());
+        log.setFlowVersion(instance.getVersion());
+        log.setFormKey(instance.getFormKey());
+        log.setBusinessId(instance.getBusinessId());
+        log.setBusinessNo(instance.getBusinessNo());
+        log.setNodeRound(task == null ? instance.getCurrentNodeRound() : task.getNodeRound());
+        log.setNodeIndex(task == null || task.getNodeIndex() == null ? instance.getCurrentNodeIndex() : task.getNodeIndex());
+        log.setNodeCode(task == null || StringUtils.isEmpty(task.getNodeCode()) ? instance.getCurrentNodeCode() : task.getNodeCode());
+        log.setNodeName(task == null || StringUtils.isEmpty(task.getNodeName()) ? instance.getCurrentNodeName() : task.getNodeName());
+        log.setNodeType(logNodeType(instance, task));
+        log.setToNodeCode(task == null ? instance.getCurrentNodeCode() : task.getToNodeCode());
+        log.setToNodeName(task == null ? instance.getCurrentNodeName() : task.getToNodeName());
+        log.setOperatorType(operatorType);
+        log.setOperatorUserId(operatorUserId);
+        log.setOperatorUserName(trim(operator));
+        log.setOperatorRoleId(task == null ? null : task.getAssigneeRoleId());
+        log.setOperatorRoleName(task == null ? null : task.getAssigneeRoleName());
+        log.setEventType(event.getCode());
+        log.setResultType(result.getCode());
+        String target = task == null ? null : trim(task.getToNodeName());
+        log.setProcessContent(StringUtils.isEmpty(target) ? content : content + "，流转至" + target);
+        log.setOpinion(opinion);
+        log.setRecordType(0);
+        log.setDelFlag(DEL_FLAG_NORMAL);
+        workflowLogMapper.insertWorkflowLog(log);
+    }
+
+    private Integer logNodeType(SysWorkflowInstance instance, SysWorkflowTask task)
+    {
+        // 实例可能已流转到目标节点，因此从冻结快照按原任务序号恢复处理节点类型。
+        Integer index = task == null ? instance.getCurrentNodeIndex() : task.getNodeIndex();
+        JSONArray nodes = readNodes(instance.getConfigSnapshot());
+        if (index == null || index < 0 || index >= nodes.size()) return instance.getCurrentNodeType();
+        return WorkflowNodeType.fromValue(nodes.getJSONObject(index).get("type")).getCode();
+    }
+
     private void createNodeTasks(SysWorkflowInstance instance, JSONObject node)
     {
+        // 每位明确用户一条任务，角色和部门快照仅用于展示，不参与运行时再次匹配。
         if (isEndNode(node)) return;
         JSONArray assignees = node.getJSONArray("assignees");
         if (assignees == null || assignees.isEmpty())
@@ -470,6 +596,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
 
     private Assignee resolveAssignee(JSONObject node)
     {
+        // 节点摘要直接读取已冻结人员，不在运行时按角色、部门或姓名重新解析。
         if (isEndNode(node))
         {
             return new Assignee("系统", "系统");
@@ -510,6 +637,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
 
     private String freezeAssigneeSnapshot(String configJson)
     {
+        // 冻结后的 assignees/ccAssignees 是实例运行唯一依据，不再按姓名或组织回查。
         JSONObject config = JSON.parseObject(configJson);
         JSONArray nodes = config.getJSONArray("nodes");
         if (nodes == null || nodes.isEmpty())
@@ -561,6 +689,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
 
     private void addConfiguredAssigneeSnapshots(Map<Long, JSONObject> assignees, JSONObject node)
     {
+        // operatorConfigs 保存所有策略 tab；逐个收集显式ID，避免只读取当前 tab。
         addAssigneeSnapshots(assignees, node);
         JSONObject configs = node.getJSONObject("operatorConfigs");
         if (configs == null || configs.isEmpty())
@@ -636,6 +765,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
 
     private boolean requiresIdentityResolution(JSONObject node)
     {
+        // 仅发布前的旧结构需要解析；已有显式快照时保持原用户集合不变。
         if (requiresIdentityResolutionForConfig(node))
         {
             return true;
@@ -681,6 +811,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
 
     private void addAssignees(Map<Long, JSONObject> target, List<Long> userIds, String roleName)
     {
+        // 发布时校验用户仍存在且可用，同时保存名称和角色用于历史展示。
         if (userIds == null || userIds.isEmpty())
         {
             return;

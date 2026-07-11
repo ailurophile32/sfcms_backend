@@ -21,16 +21,19 @@ public enum WorkflowNodeType
         this.label = label;
     }
 
+    /** 返回数据库使用的节点类型编码。 */
     public int getCode()
     {
         return code;
     }
 
+    /** 返回节点类型展示文案。 */
     public String getLabel()
     {
         return label;
     }
 
+    /** 兼容数值编码和历史中文节点类型输入。 */
     public static WorkflowNodeType fromValue(Object value)
     {
         if (value instanceof Number)
@@ -62,6 +65,7 @@ public enum WorkflowNodeType
         throw new IllegalArgumentException("未知流程节点类型: " + text);
     }
 
+    /** 按数值编码解析节点类型。 */
     public static WorkflowNodeType fromCode(int code)
     {
         for (WorkflowNodeType type : values())
