@@ -150,7 +150,7 @@ public class SfSupervisionAgreementController extends BaseController
     @DeleteMapping("/{agreementIds}")
     public AjaxResult remove(@PathVariable Long[] agreementIds)
     {
-        return toAjax(agreementService.deleteSupervisionAgreementByIds(agreementIds));
+        return toAjax(agreementService.deleteSupervisionAgreementByIds(agreementIds, getUsername()));
     }
 
     /**

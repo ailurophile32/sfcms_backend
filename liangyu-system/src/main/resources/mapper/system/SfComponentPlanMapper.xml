@@ -10,6 +10,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="sourceFileName" column="source_file_name" />
         <result property="detailCount"    column="detail_count"     />
         <result property="jobNoCount"     column="job_no_count"     />
+        <result property="delFlag"        column="del_flag"         />
         <result property="createBy"       column="create_by"        />
         <result property="createTime"     column="create_time"      />
         <result property="updateBy"       column="update_by"        />
@@ -26,6 +27,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="startDate"     column="start_date"     />
         <result property="finishDate"    column="finish_date"    />
         <result property="workArea"      column="work_area"      />
+        <result property="delFlag"       column="del_flag"       />
         <result property="createBy"      column="create_by"      />
         <result property="createTime"    column="create_time"    />
         <result property="updateBy"      column="update_by"      />
@@ -34,20 +36,21 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </resultMap>
 
     <sql id="selectComponentPlanVo">
-        select plan_id, plan_month, source_file_name, detail_count, job_no_count,
+        select plan_id, plan_month, source_file_name, detail_count, job_no_count, del_flag,
                create_by, create_time, update_by, update_time, remark
         from sf_component_plan
     </sql>
 
     <sql id="selectComponentPlanDetailVo">
         select detail_id, plan_id, job_no, component_name, process_name, start_date,
-               finish_date, work_area, create_by, create_time, update_by, update_time, remark
+               finish_date, work_area, del_flag, create_by, create_time, update_by, update_time, remark
         from sf_component_plan_detail
     </sql>
 
     <select id="selectComponentPlanList" parameterType="com.liangyu.system.domain.SfComponentPlan" resultMap="SfComponentPlanResult">
         <include refid="selectComponentPlanVo"/>
         <where>
+            AND del_flag = '0'
             <if test="planMonth != null and planMonth != ''">
                 AND plan_month = #{planMonth}
             </if>
@@ -72,9 +75,10 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <select id="selectComponentPlanById" parameterType="Long" resultMap="SfComponentPlanResult">
         <include refid="selectComponentPlanVo"/>
         where plan_id = #{planId}
+          and del_flag = '0'
     </select>
 
-    <select id="selectComponentPlanByMonth" parameterType="String" resultMap="SfComponentPlanResult">
+    <select id="selectComponentPlanByMonthForRestore" parameterType="String" resultMap="SfComponentPlanResult">
         <include refid="selectComponentPlanVo"/>
         where plan_month = #{planMonth}
         limit 1
@@ -82,12 +86,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <insert id="insertComponentPlan" parameterType="com.liangyu.system.domain.SfComponentPlan" useGeneratedKeys="true" keyProperty="planId">
         insert into sf_component_plan(
-            plan_month, source_file_name, detail_count, job_no_count,
+            plan_month, source_file_name, detail_count, job_no_count, del_flag,
             <if test="remark != null">remark,</if>
             <if test="createBy != null and createBy != ''">create_by,</if>
             create_time
         ) values (
-            #{planMonth}, #{sourceFileName}, ifnull(#{detailCount}, 0), ifnull(#{jobNoCount}, 0),
+            #{planMonth}, #{sourceFileName}, ifnull(#{detailCount}, 0), ifnull(#{jobNoCount}, 0), '0',
             <if test="remark != null">#{remark},</if>
             <if test="createBy != null and createBy != ''">#{createBy},</if>
             sysdate()
@@ -103,18 +107,35 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             update_time = sysdate()
         </set>
         where plan_id = #{planId}
+          and del_flag = '0'
     </update>
 
-    <delete id="deleteComponentPlanByIds" parameterType="Long">
-        delete from sf_component_plan where plan_id in
-        <foreach collection="array" item="planId" open="(" separator="," close=")">
+    <update id="softDeleteComponentPlanByIds">
+        update sf_component_plan
+        set del_flag = '2',
+            update_by = #{updateBy},
+            update_time = sysdate()
+        where del_flag = '0'
+          and plan_id in
+        <foreach collection="planIds" item="planId" open="(" separator="," close=")">
             #{planId}
         </foreach>
-    </delete>
+    </update>
+
+    <update id="restoreComponentPlan">
+        update sf_component_plan
+        set del_flag = '0',
+            source_file_name = #{sourceFileName},
+            update_by = #{updateBy},
+            update_time = sysdate()
+        where plan_id = #{planId}
+          and del_flag = '2'
+    </update>
 
     <select id="selectComponentPlanDetailList" parameterType="com.liangyu.system.domain.SfComponentPlanDetail" resultMap="SfComponentPlanDetailResult">
         <include refid="selectComponentPlanDetailVo"/>
         <where>
+            AND del_flag = '0'
             <if test="planId != null">
                 AND plan_id = #{planId}
             </if>
@@ -147,9 +168,10 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <select id="selectComponentPlanDetailById" parameterType="Long" resultMap="SfComponentPlanDetailResult">
         <include refid="selectComponentPlanDetailVo"/>
         where detail_id = #{detailId}
+          and del_flag = '0'
     </select>
 
-    <select id="selectComponentPlanDetailByUniqueKey" parameterType="com.liangyu.system.domain.SfComponentPlanDetail" resultMap="SfComponentPlanDetailResult">
+    <select id="selectComponentPlanDetailByUniqueKeyForRestore" parameterType="com.liangyu.system.domain.SfComponentPlanDetail" resultMap="SfComponentPlanDetailResult">
         <include refid="selectComponentPlanDetailVo"/>
         where plan_id = #{planId}
           and job_no = #{jobNo}
@@ -161,12 +183,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <insert id="insertComponentPlanDetail" parameterType="com.liangyu.system.domain.SfComponentPlanDetail" useGeneratedKeys="true" keyProperty="detailId">
         insert into sf_component_plan_detail(
-            plan_id, job_no, component_name, process_name, start_date, finish_date, work_area,
+            plan_id, job_no, component_name, process_name, start_date, finish_date, work_area, del_flag,
             <if test="remark != null">remark,</if>
             <if test="createBy != null and createBy != ''">create_by,</if>
             create_time
         ) values (
-            #{planId}, #{jobNo}, #{componentName}, #{processName}, #{startDate}, #{finishDate}, #{workArea},
+            #{planId}, #{jobNo}, #{componentName}, #{processName}, #{startDate}, #{finishDate}, #{workArea}, '0',
             <if test="remark != null">#{remark},</if>
             <if test="createBy != null and createBy != ''">#{createBy},</if>
             sysdate()
@@ -187,37 +209,67 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             update_time = sysdate()
         </set>
         where detail_id = #{detailId}
+          and del_flag = '0'
     </update>
 
-    <delete id="deleteComponentPlanDetailByIds" parameterType="Long">
-        delete from sf_component_plan_detail where detail_id in
-        <foreach collection="array" item="detailId" open="(" separator="," close=")">
+    <update id="restoreComponentPlanDetail" parameterType="com.liangyu.system.domain.SfComponentPlanDetail">
+        update sf_component_plan_detail
+        set start_date = #{startDate},
+            finish_date = #{finishDate},
+            del_flag = '0',
+            update_by = #{updateBy},
+            update_time = sysdate()
+        where detail_id = #{detailId}
+          and del_flag = '2'
+    </update>
+
+    <update id="softDeleteComponentPlanDetailByIds">
+        update sf_component_plan_detail
+        set del_flag = '2',
+            update_by = #{updateBy},
+            update_time = sysdate()
+        where del_flag = '0'
+          and detail_id in
+        <foreach collection="detailIds" item="detailId" open="(" separator="," close=")">
             #{detailId}
         </foreach>
-    </delete>
+    </update>
 
-    <delete id="deleteComponentPlanDetailByPlanIds" parameterType="Long">
-        delete from sf_component_plan_detail where plan_id in
-        <foreach collection="array" item="planId" open="(" separator="," close=")">
+    <update id="softDeleteComponentPlanDetailByPlanIds">
+        update sf_component_plan_detail
+        set del_flag = '2',
+            update_by = #{updateBy},
+            update_time = sysdate()
+        where del_flag = '0'
+          and plan_id in
+        <foreach collection="planIds" item="planId" open="(" separator="," close=")">
             #{planId}
         </foreach>
-    </delete>
+    </update>
 
-    <delete id="deleteComponentPlanDetailByPlanId" parameterType="Long">
-        delete from sf_component_plan_detail where plan_id = #{planId}
-    </delete>
+    <update id="softDeleteComponentPlanDetailByPlanId">
+        update sf_component_plan_detail
+        set del_flag = '2',
+            update_by = #{updateBy},
+            update_time = sysdate()
+        where plan_id = #{planId}
+          and del_flag = '0'
+    </update>
 
     <update id="refreshComponentPlanStats">
         update sf_component_plan p
         set detail_count = (
-                select count(1) from sf_component_plan_detail d where d.plan_id = p.plan_id
+                select count(1) from sf_component_plan_detail d
+                where d.plan_id = p.plan_id and d.del_flag = '0'
             ),
             job_no_count = (
-                select count(distinct d.job_no) from sf_component_plan_detail d where d.plan_id = p.plan_id
+                select count(distinct d.job_no) from sf_component_plan_detail d
+                where d.plan_id = p.plan_id and d.del_flag = '0'
             ),
             update_by = #{updateBy},
             update_time = sysdate()
         where p.plan_id = #{planId}
+          and p.del_flag = '0'
     </update>
 
 </mapper>

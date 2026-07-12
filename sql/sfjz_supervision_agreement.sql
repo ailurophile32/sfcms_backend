@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS `sf_supervision_agreement` (
   `attachment_json` text CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL COMMENT '协议附件或来源文件元数据JSON',
   `source_file_name` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '' COMMENT '来源文件名称',
   `remind_status` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '提醒状态：0未提醒 1已提醒 2已处理',
+  `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL DEFAULT '0' COMMENT '删除标志（0代表存在 2代表删除）',
   `remark` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '备注',
   `create_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '' COMMENT '创建者',
   `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
@@ -31,7 +32,8 @@ CREATE TABLE IF NOT EXISTS `sf_supervision_agreement` (
   UNIQUE INDEX `uk_sf_sa_job_no_capacity`(`factory_job_no_capacity` ASC) USING BTREE COMMENT '台账唯一识别口径',
   INDEX `idx_sf_sa_project_name`(`project_name` ASC) USING BTREE,
   INDEX `idx_sf_sa_agreement_status`(`agreement_status` ASC) USING BTREE,
-  INDEX `idx_sf_sa_supervisor_party`(`supervisor_party` ASC) USING BTREE
+  INDEX `idx_sf_sa_supervisor_party`(`supervisor_party` ASC) USING BTREE,
+  INDEX `idx_sf_sa_del_flag`(`del_flag` ASC) USING BTREE
 ) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '监造协议台账' ROW_FORMAT = Dynamic;
 
 -- ----------------------------

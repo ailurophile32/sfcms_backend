@@ -97,6 +97,9 @@ public class SfSupervisionAgreement extends BaseEntity
     @Excel(name = "提醒状态", readConverterExp = "0=未提醒,1=已提醒,2=已处理")
     private String remindStatus;
 
+    /** 删除标志（0代表存在 2代表删除） */
+    private String delFlag;
+
     /** 列表通用搜索 */
     private String filter;
 }

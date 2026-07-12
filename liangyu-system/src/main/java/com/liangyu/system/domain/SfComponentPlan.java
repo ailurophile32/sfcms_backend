@@ -45,6 +45,9 @@ public class SfComponentPlan extends BaseEntity
     @Excel(name = "工号数量", cellType = ColumnType.NUMERIC)
     private Integer jobNoCount;
 
+    /** 删除标志（0代表存在 2代表删除） */
+    private String delFlag;
+
     /** 列表通用搜索 */
     private String filter;
 }

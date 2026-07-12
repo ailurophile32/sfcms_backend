@@ -54,7 +54,7 @@ public interface ISfSupervisionAgreementService
      * @param agreementIds 台账ID数组
      * @return 数据库影响行数
      */
-    int deleteSupervisionAgreementByIds(Long[] agreementIds);
+    int deleteSupervisionAgreementByIds(Long[] agreementIds, String operName);
 
     /**
      * 导入监造协议台账。

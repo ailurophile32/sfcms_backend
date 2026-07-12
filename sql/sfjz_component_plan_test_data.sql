@@ -2,7 +2,7 @@
 -- 部套件计划验收测试数据
 -- 目的：覆盖部套件计划列表查询、月度详情、工序明细检索、导出 Excel、清空后导入等验收要点
 -- 依赖：sfjz_component_plan.sql 已执行，且 work_area 字典已存在（试装/线圈/电装/金工/临港试装/临港定子/外协 等）
--- 工区取值说明：matchWorkArea 落库 dict_label，故本脚本工区字段使用 dict_label 值
+-- 工区取值说明：测试数据用 label 编排，通过 work_area 字典转换后落库 dict_value
 -- 幂等：计划按 plan_month 唯一 UPSERT，明细按唯一键 ON DUPLICATE KEY UPDATE；重复执行可刷新统计
 -- ----------------------------
 
@@ -20,12 +20,13 @@ ON DUPLICATE KEY UPDATE
     job_no_count     = VALUES(job_no_count),
     update_by        = VALUES(update_by),
     update_time      = VALUES(update_time),
-    remark           = VALUES(remark);
+    remark           = VALUES(remark),
+    del_flag         = '0';
 
 -- 2) 工序明细：2026-04（5 工号 / 10 明细，覆盖试装/金工/电装/线圈）
 INSERT INTO `sf_component_plan_detail`
     (plan_id, job_no, component_name, process_name, start_date, finish_date, work_area, create_by, create_time, update_by, update_time, remark)
-SELECT p.plan_id, v.job_no, v.component_name, v.process_name, v.start_date, v.finish_date, v.work_area, 'admin', NOW(), 'admin', NOW(), v.remark
+SELECT p.plan_id, v.job_no, v.component_name, v.process_name, v.start_date, v.finish_date, work_area_data.dict_value, 'admin', NOW(), 'admin', NOW(), v.remark
 FROM `sf_component_plan` p
 JOIN (
     SELECT '2026-04' AS plan_month, 'A001-001' AS job_no, '定子机座' AS component_name, '焊接'         AS process_name, DATE'2026-04-01' AS start_date, DATE'2026-04-10' AS finish_date, '试装' AS work_area, '4月-机座焊接'     AS remark
@@ -39,16 +40,19 @@ JOIN (
     UNION ALL SELECT '2026-04','C003-001','定子线圈','嵌线',         DATE'2026-04-06', DATE'2026-04-16', '线圈','4月-定子嵌线'
     UNION ALL SELECT '2026-04','C003-001','定子线圈','定线VPI',      DATE'2026-04-17', DATE'2026-04-26', '线圈','4月-定子VPI'
 ) v ON v.plan_month = p.plan_month
+JOIN `sf_dict_type` work_area_type ON work_area_type.dict_type = 'work_area' AND work_area_type.status = '0'
+JOIN `sf_dict_data` work_area_data ON work_area_data.dict_id = work_area_type.dict_id AND work_area_data.dict_label = v.work_area AND work_area_data.status = '0'
 ON DUPLICATE KEY UPDATE
     start_date  = VALUES(start_date),
     finish_date = VALUES(finish_date),
     work_area   = VALUES(work_area),
-    remark      = VALUES(remark);
+    remark      = VALUES(remark),
+    del_flag    = '0';
 
 -- 3) 工序明细：2026-05（4 工号 / 8 明细，含临港试装、临港定子）
 INSERT INTO `sf_component_plan_detail`
     (plan_id, job_no, component_name, process_name, start_date, finish_date, work_area, create_by, create_time, update_by, update_time, remark)
-SELECT p.plan_id, v.job_no, v.component_name, v.process_name, v.start_date, v.finish_date, v.work_area, 'admin', NOW(), 'admin', NOW(), v.remark
+SELECT p.plan_id, v.job_no, v.component_name, v.process_name, v.start_date, v.finish_date, work_area_data.dict_value, 'admin', NOW(), 'admin', NOW(), v.remark
 FROM `sf_component_plan` p
 JOIN (
     SELECT '2026-05' AS plan_month, 'A001-003' AS job_no, '定子机座' AS component_name, '焊接'    AS process_name, DATE'2026-05-02' AS start_date, DATE'2026-05-10' AS finish_date, '临港定子' AS work_area, '5月-临港机座焊接' AS remark
@@ -60,16 +64,19 @@ JOIN (
     UNION ALL SELECT '2026-05','C003-002','定子线圈','嵌线',   DATE'2026-05-05', DATE'2026-05-15', '线圈',    '5月-定子嵌线'
     UNION ALL SELECT '2026-05','C003-002','定子线圈','定线VPI',DATE'2026-05-16', DATE'2026-05-25', '线圈',    '5月-定子VPI'
 ) v ON v.plan_month = p.plan_month
+JOIN `sf_dict_type` work_area_type ON work_area_type.dict_type = 'work_area' AND work_area_type.status = '0'
+JOIN `sf_dict_data` work_area_data ON work_area_data.dict_id = work_area_type.dict_id AND work_area_data.dict_label = v.work_area AND work_area_data.status = '0'
 ON DUPLICATE KEY UPDATE
     start_date  = VALUES(start_date),
     finish_date = VALUES(finish_date),
     work_area   = VALUES(work_area),
-    remark      = VALUES(remark);
+    remark      = VALUES(remark),
+    del_flag    = '0';
 
 -- 4) 工序明细：2026-06（6 工号 / 12 明细，核电项目，覆盖试装/金工/电装/线圈）
 INSERT INTO `sf_component_plan_detail`
     (plan_id, job_no, component_name, process_name, start_date, finish_date, work_area, create_by, create_time, update_by, update_time, remark)
-SELECT p.plan_id, v.job_no, v.component_name, v.process_name, v.start_date, v.finish_date, v.work_area, 'admin', NOW(), 'admin', NOW(), v.remark
+SELECT p.plan_id, v.job_no, v.component_name, v.process_name, v.start_date, v.finish_date, work_area_data.dict_value, 'admin', NOW(), 'admin', NOW(), v.remark
 FROM `sf_component_plan` p
 JOIN (
     SELECT '2026-06' AS plan_month, 'N001-001' AS job_no, '定子机座' AS component_name, '焊接'                AS process_name, DATE'2026-06-01' AS start_date, DATE'2026-06-08' AS finish_date, '试装' AS work_area, '6月-核电机座焊接'     AS remark
@@ -85,16 +92,19 @@ JOIN (
     UNION ALL SELECT '2026-06','N003-001','定子线圈','定线端部成型、胶化',  DATE'2026-06-23', DATE'2026-06-30', '线圈','6月-核电定子胶化'
     UNION ALL SELECT '2026-06','N003-002','转子线圈','嵌线',                DATE'2026-06-06', DATE'2026-06-15', '线圈','6月-核电转子嵌线'
 ) v ON v.plan_month = p.plan_month
+JOIN `sf_dict_type` work_area_type ON work_area_type.dict_type = 'work_area' AND work_area_type.status = '0'
+JOIN `sf_dict_data` work_area_data ON work_area_data.dict_id = work_area_type.dict_id AND work_area_data.dict_label = v.work_area AND work_area_data.status = '0'
 ON DUPLICATE KEY UPDATE
     start_date  = VALUES(start_date),
     finish_date = VALUES(finish_date),
     work_area   = VALUES(work_area),
-    remark      = VALUES(remark);
+    remark      = VALUES(remark),
+    del_flag    = '0';
 
 -- 5) 工序明细：2026-07（5 工号 / 11 明细，当前月，电装与金工主线）
 INSERT INTO `sf_component_plan_detail`
     (plan_id, job_no, component_name, process_name, start_date, finish_date, work_area, create_by, create_time, update_by, update_time, remark)
-SELECT p.plan_id, v.job_no, v.component_name, v.process_name, v.start_date, v.finish_date, v.work_area, 'admin', NOW(), 'admin', NOW(), v.remark
+SELECT p.plan_id, v.job_no, v.component_name, v.process_name, v.start_date, v.finish_date, work_area_data.dict_value, 'admin', NOW(), 'admin', NOW(), v.remark
 FROM `sf_component_plan` p
 JOIN (
     SELECT '2026-07' AS plan_month, 'A001-005' AS job_no, '定子机座' AS component_name, '焊接'         AS process_name, DATE'2026-07-01' AS start_date, DATE'2026-07-08' AS finish_date, '试装' AS work_area, '7月-机座焊接'     AS remark
@@ -109,19 +119,22 @@ JOIN (
     UNION ALL SELECT '2026-07','C003-003','定子线圈','嵌线',         DATE'2026-07-05', DATE'2026-07-14', '线圈','7月-定子嵌线'
     UNION ALL SELECT '2026-07','C003-003','定子线圈','定线VPI',      DATE'2026-07-15', DATE'2026-07-24', '线圈','7月-定子VPI'
 ) v ON v.plan_month = p.plan_month
+JOIN `sf_dict_type` work_area_type ON work_area_type.dict_type = 'work_area' AND work_area_type.status = '0'
+JOIN `sf_dict_data` work_area_data ON work_area_data.dict_id = work_area_type.dict_id AND work_area_data.dict_label = v.work_area AND work_area_data.status = '0'
 ON DUPLICATE KEY UPDATE
     start_date  = VALUES(start_date),
     finish_date = VALUES(finish_date),
     work_area   = VALUES(work_area),
-    remark      = VALUES(remark);
+    remark      = VALUES(remark),
+    del_flag    = '0';
 
 -- 6) 重算统计，保证列表 detail_count/job_no_count 与明细一致
 UPDATE `sf_component_plan` p
 SET p.detail_count = (
-        SELECT COUNT(*) FROM `sf_component_plan_detail` d WHERE d.plan_id = p.plan_id
+        SELECT COUNT(*) FROM `sf_component_plan_detail` d WHERE d.plan_id = p.plan_id AND d.del_flag = '0'
     ),
     p.job_no_count = (
-        SELECT COUNT(DISTINCT d.job_no) FROM `sf_component_plan_detail` d WHERE d.plan_id = p.plan_id
+        SELECT COUNT(DISTINCT d.job_no) FROM `sf_component_plan_detail` d WHERE d.plan_id = p.plan_id AND d.del_flag = '0'
     ),
     p.update_by = 'admin',
     p.update_time = NOW();

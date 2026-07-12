@@ -100,8 +100,8 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
         {
             assertPlanNotReferenced(planId);
         }
-        componentPlanMapper.deleteComponentPlanDetailByPlanIds(planIds);
-        return componentPlanMapper.deleteComponentPlanByIds(planIds);
+        componentPlanMapper.softDeleteComponentPlanDetailByPlanIds(planIds, operName);
+        return componentPlanMapper.softDeleteComponentPlanByIds(planIds, operName);
     }
 
     @Override
@@ -162,7 +162,7 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
                 planIds.add(detail.getPlanId());
             }
         }
-        int rows = componentPlanMapper.deleteComponentPlanDetailByIds(detailIds);
+        int rows = componentPlanMapper.softDeleteComponentPlanDetailByIds(detailIds, operName);
         for (Long planId : planIds)
         {
             componentPlanMapper.refreshComponentPlanStats(planId, operName);
@@ -190,45 +190,54 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
         if (replace)
         {
             assertPlanNotReferenced(plan.getPlanId());
-            componentPlanMapper.deleteComponentPlanDetailByPlanId(plan.getPlanId());
+            componentPlanMapper.softDeleteComponentPlanDetailByPlanId(plan.getPlanId(), operName);
         }
 
-        List<SfComponentPlanDetail> insertRows = new ArrayList<>();
+        int successRows = 0;
         for (SfComponentPlanDetail detail : parseResult.validRows)
         {
             detail.setPlanId(plan.getPlanId());
-            if (!replace && componentPlanMapper.selectComponentPlanDetailByUniqueKey(detail) != null)
+            SfComponentPlanDetail existed = componentPlanMapper.selectComponentPlanDetailByUniqueKeyForRestore(detail);
+            if (existed != null && !replace && "0".equals(existed.getDelFlag()))
             {
                 parseResult.skippedRows++;
                 addError(parseResult.errors, -1, "工号[" + detail.getJobNo() + "]、名称[" + detail.getComponentName()
                     + "]、工序[" + detail.getProcessName() + "]、工区[" + detail.getWorkArea() + "]已存在");
                 continue;
             }
-            detail.setCreateBy(operName);
-            insertRows.add(detail);
+            if (existed == null)
+            {
+                detail.setCreateBy(operName);
+                componentPlanMapper.insertComponentPlanDetail(detail);
+            }
+            else
+            {
+                detail.setDetailId(existed.getDetailId());
+                detail.setUpdateBy(operName);
+                componentPlanMapper.restoreComponentPlanDetail(detail);
+            }
+            successRows++;
         }
-
-        if (insertRows.isEmpty())
+        if (successRows > 0)
         {
-            result.put("success", 0);
-            result.put("skipped", parseResult.skippedRows);
-            return result;
+            refreshPlanAfterImport(plan, file.getOriginalFilename(), operName);
         }
-        for (SfComponentPlanDetail detail : insertRows)
-        {
-            componentPlanMapper.insertComponentPlanDetail(detail);
-        }
-        refreshPlanAfterImport(plan, file.getOriginalFilename(), operName);
-        result.put("success", insertRows.size());
+        result.put("success", successRows);
         result.put("skipped", parseResult.skippedRows);
         return result;
     }
 
     private SfComponentPlan ensurePlan(String planMonth, String fileName, String operName)
     {
-        SfComponentPlan plan = componentPlanMapper.selectComponentPlanByMonth(planMonth);
+        SfComponentPlan plan = componentPlanMapper.selectComponentPlanByMonthForRestore(planMonth);
         if (plan != null)
         {
+            if ("2".equals(plan.getDelFlag()))
+            {
+                componentPlanMapper.restoreComponentPlan(plan.getPlanId(), fileName, operName);
+                plan.setDelFlag("0");
+                plan.setSourceFileName(fileName);
+            }
             return plan;
         }
         SfComponentPlan newPlan = new SfComponentPlan();
@@ -476,7 +485,7 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
 
     private boolean checkDetailUnique(SfComponentPlanDetail detail)
     {
-        SfComponentPlanDetail existed = componentPlanMapper.selectComponentPlanDetailByUniqueKey(detail);
+        SfComponentPlanDetail existed = componentPlanMapper.selectComponentPlanDetailByUniqueKeyForRestore(detail);
         if (existed == null)
         {
             return true;
@@ -506,7 +515,7 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
             if (value.equalsIgnoreCase(StringUtils.defaultString(dict.getDictValue()))
                 || value.equals(StringUtils.defaultString(dict.getDictLabel())))
             {
-                return StringUtils.defaultIfBlank(dict.getDictLabel(), dict.getDictValue());
+                return dict.getDictValue();
             }
         }
         throw new ServiceException("工区[" + value + "]在数据字典中不存在或已停用，请先维护工区字典");

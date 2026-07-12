@@ -21,6 +21,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="attachmentJson"         column="attachment_json"          />
         <result property="sourceFileName"         column="source_file_name"         />
         <result property="remindStatus"           column="remind_status"            />
+        <result property="delFlag"                column="del_flag"                 />
         <result property="createBy"               column="create_by"                />
         <result property="createTime"             column="create_time"              />
         <result property="updateBy"               column="update_by"                />
@@ -32,13 +33,14 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         select agreement_id, factory_job_no_capacity, schedule_p1, project_name, agreement_status,
                supervisor_party, supervisors, decompose_status, owner_names, has_ab_witness,
                internal_witness_count, supplier_witness_count, focus_content, attachment_json,
-               source_file_name, remind_status, create_by, create_time, update_by, update_time, remark
+               source_file_name, remind_status, del_flag, create_by, create_time, update_by, update_time, remark
         from sf_supervision_agreement
     </sql>
 
     <select id="selectSupervisionAgreementList" parameterType="com.liangyu.system.domain.SfSupervisionAgreement" resultMap="SfSupervisionAgreementResult">
         <include refid="selectSupervisionAgreementVo"/>
         <where>
+            AND del_flag = '0'
             <if test="factoryJobNoCapacity != null and factoryJobNoCapacity != ''">
                 AND factory_job_no_capacity like concat('%', #{factoryJobNoCapacity}, '%')
             </if>
@@ -76,9 +78,17 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <select id="selectSupervisionAgreementById" parameterType="Long" resultMap="SfSupervisionAgreementResult">
         <include refid="selectSupervisionAgreementVo"/>
         where agreement_id = #{agreementId}
+          and del_flag = '0'
     </select>
 
     <select id="selectSupervisionAgreementByFactoryJobNoCapacity" parameterType="String" resultMap="SfSupervisionAgreementResult">
+        <include refid="selectSupervisionAgreementVo"/>
+        where factory_job_no_capacity = #{factoryJobNoCapacity}
+          and del_flag = '0'
+        limit 1
+    </select>
+
+    <select id="selectSupervisionAgreementByFactoryJobNoCapacityForRestore" parameterType="String" resultMap="SfSupervisionAgreementResult">
         <include refid="selectSupervisionAgreementVo"/>
         where factory_job_no_capacity = #{factoryJobNoCapacity}
         limit 1
@@ -90,6 +100,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <foreach collection="list" item="factoryJobNoCapacity" open="(" separator="," close=")">
             #{factoryJobNoCapacity}
         </foreach>
+          and del_flag = '0'
     </select>
 
     <insert id="insertSupervisionAgreement" parameterType="com.liangyu.system.domain.SfSupervisionAgreement" useGeneratedKeys="true" keyProperty="agreementId">
@@ -97,7 +108,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="agreementId != null and agreementId != 0">agreement_id,</if>
             factory_job_no_capacity, schedule_p1, project_name, agreement_status, supervisor_party,
             supervisors, decompose_status, owner_names, has_ab_witness, internal_witness_count,
-            supplier_witness_count, focus_content, attachment_json, source_file_name, remind_status,
+            supplier_witness_count, focus_content, attachment_json, source_file_name, remind_status, del_flag,
             <if test="remark != null">remark,</if>
             <if test="createBy != null and createBy != ''">create_by,</if>
             create_time
@@ -105,7 +116,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="agreementId != null and agreementId != 0">#{agreementId},</if>
             #{factoryJobNoCapacity}, #{scheduleP1}, #{projectName}, #{agreementStatus}, #{supervisorParty},
             #{supervisors}, #{decomposeStatus}, #{ownerNames}, #{hasAbWitness}, #{internalWitnessCount},
-            #{supplierWitnessCount}, #{focusContent}, #{attachmentJson}, #{sourceFileName}, #{remindStatus},
+            #{supplierWitnessCount}, #{focusContent}, #{attachmentJson}, #{sourceFileName}, #{remindStatus}, '0',
             <if test="remark != null">#{remark},</if>
             <if test="createBy != null and createBy != ''">#{createBy},</if>
             sysdate()
@@ -135,13 +146,43 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             update_time = sysdate()
         </set>
         where agreement_id = #{agreementId}
+          and del_flag = '0'
     </update>
 
-    <delete id="deleteSupervisionAgreementByIds" parameterType="Long">
-        delete from sf_supervision_agreement where agreement_id in
-        <foreach collection="array" item="agreementId" open="(" separator="," close=")">
+    <update id="restoreSupervisionAgreement" parameterType="com.liangyu.system.domain.SfSupervisionAgreement">
+        update sf_supervision_agreement
+        set schedule_p1 = #{scheduleP1},
+            project_name = #{projectName},
+            agreement_status = #{agreementStatus},
+            supervisor_party = #{supervisorParty},
+            supervisors = #{supervisors},
+            decompose_status = #{decomposeStatus},
+            owner_names = #{ownerNames},
+            has_ab_witness = #{hasAbWitness},
+            internal_witness_count = #{internalWitnessCount},
+            supplier_witness_count = #{supplierWitnessCount},
+            focus_content = #{focusContent},
+            attachment_json = #{attachmentJson},
+            source_file_name = #{sourceFileName},
+            remind_status = #{remindStatus},
+            remark = ifnull(#{remark}, remark),
+            del_flag = '0',
+            update_by = #{updateBy},
+            update_time = sysdate()
+        where agreement_id = #{agreementId}
+          and del_flag = '2'
+    </update>
+
+    <update id="softDeleteSupervisionAgreementByIds">
+        update sf_supervision_agreement
+        set del_flag = '2',
+            update_by = #{updateBy},
+            update_time = sysdate()
+        where del_flag = '0'
+          and agreement_id in
+        <foreach collection="agreementIds" item="agreementId" open="(" separator="," close=")">
             #{agreementId}
         </foreach>
-    </delete>
+    </update>
 
 </mapper>

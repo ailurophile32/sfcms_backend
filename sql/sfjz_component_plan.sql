@@ -10,13 +10,15 @@ CREATE TABLE IF NOT EXISTS `sf_component_plan` (
   `source_file_name` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '来源文件名称',
   `detail_count` int NOT NULL DEFAULT 0 COMMENT '明细条数',
   `job_no_count` int NOT NULL DEFAULT 0 COMMENT '工号数量',
+  `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL DEFAULT '0' COMMENT '删除标志（0代表存在 2代表删除）',
   `create_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '' COMMENT '创建者',
   `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
   `update_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '' COMMENT '更新者',
   `update_time` datetime NULL DEFAULT NULL COMMENT '更新时间',
   `remark` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '备注',
   PRIMARY KEY (`plan_id`) USING BTREE,
-  UNIQUE KEY `uk_sf_component_plan_month` (`plan_month`) USING BTREE
+  UNIQUE KEY `uk_sf_component_plan_month` (`plan_month`) USING BTREE,
+  KEY `idx_sf_cp_del_flag` (`del_flag`) USING BTREE
 ) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '部套件月度计划表' ROW_FORMAT = Dynamic;
 
 CREATE TABLE IF NOT EXISTS `sf_component_plan_detail` (
@@ -28,6 +30,7 @@ CREATE TABLE IF NOT EXISTS `sf_component_plan_detail` (
   `start_date` date NOT NULL COMMENT '开工日期',
   `finish_date` date NOT NULL COMMENT '完工日期',
   `work_area` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL DEFAULT '' COMMENT '工区',
+  `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL DEFAULT '0' COMMENT '删除标志（0代表存在 2代表删除）',
   `create_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '' COMMENT '创建者',
   `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
   `update_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '' COMMENT '更新者',
@@ -36,6 +39,7 @@ CREATE TABLE IF NOT EXISTS `sf_component_plan_detail` (
   PRIMARY KEY (`detail_id`) USING BTREE,
   UNIQUE KEY `uk_sf_cpd_unique` (`plan_id`, `job_no`, `component_name`, `process_name`, `work_area`) USING BTREE,
   KEY `idx_sf_cpd_plan` (`plan_id`) USING BTREE,
+  KEY `idx_sf_cpd_plan_del` (`plan_id`, `del_flag`) USING BTREE,
   KEY `idx_sf_cpd_job` (`job_no`) USING BTREE,
   KEY `idx_sf_cpd_work_area` (`work_area`) USING BTREE
 ) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '部套件计划工序明细表' ROW_FORMAT = Dynamic;
@@ -111,11 +115,19 @@ WHERE @work_area_dict_id IS NULL;
 SET @work_area_dict_id := COALESCE(@work_area_dict_id, LAST_INSERT_ID());
 
 INSERT INTO `sf_dict_data` (dict_id, dict_sort, dict_label, dict_value, css_class, list_class, is_default, status, create_by, create_time, update_by, update_time, remark)
-SELECT @work_area_dict_id, 1, '线圈工区', '线圈工区', NULL, NULL, 'N', '0', 'admin', sysdate(), '', NULL, '部套件计划脚本初始化'
-WHERE @work_area_created = 1 AND NOT EXISTS (SELECT 1 FROM `sf_dict_data` WHERE dict_id = @work_area_dict_id AND dict_value = '线圈工区');
+SELECT @work_area_dict_id, 1, '试装', '1', NULL, NULL, 'N', '0', 'admin', sysdate(), '', NULL, '部套件计划脚本初始化'
+WHERE NOT EXISTS (SELECT 1 FROM `sf_dict_data` WHERE dict_id = @work_area_dict_id AND dict_label = '试装');
 INSERT INTO `sf_dict_data` (dict_id, dict_sort, dict_label, dict_value, css_class, list_class, is_default, status, create_by, create_time, update_by, update_time, remark)
-SELECT @work_area_dict_id, 2, '试装工区', '试装工区', NULL, NULL, 'N', '0', 'admin', sysdate(), '', NULL, '部套件计划脚本初始化'
-WHERE @work_area_created = 1 AND NOT EXISTS (SELECT 1 FROM `sf_dict_data` WHERE dict_id = @work_area_dict_id AND dict_value = '试装工区');
+SELECT @work_area_dict_id, 2, '线圈', '2', NULL, NULL, 'N', '0', 'admin', sysdate(), '', NULL, '部套件计划脚本初始化'
+WHERE NOT EXISTS (SELECT 1 FROM `sf_dict_data` WHERE dict_id = @work_area_dict_id AND dict_label = '线圈');
+UPDATE `sf_dict_data`
+SET dict_value = CASE dict_label WHEN '试装' THEN '1' WHEN '线圈' THEN '2' END,
+    update_by = 'admin',
+    update_time = sysdate()
+WHERE dict_id = @work_area_dict_id
+  AND dict_label IN ('试装', '线圈')
+  AND status = '0'
+  AND dict_value <> CASE dict_label WHEN '试装' THEN '1' WHEN '线圈' THEN '2' END;
 INSERT INTO `sf_dict_data` (dict_id, dict_sort, dict_label, dict_value, css_class, list_class, is_default, status, create_by, create_time, update_by, update_time, remark)
 SELECT @work_area_dict_id, 3, '电装工区', '电装工区', NULL, NULL, 'N', '0', 'admin', sysdate(), '', NULL, '部套件计划脚本初始化'
 WHERE @work_area_created = 1 AND NOT EXISTS (SELECT 1 FROM `sf_dict_data` WHERE dict_id = @work_area_dict_id AND dict_value = '电装工区');

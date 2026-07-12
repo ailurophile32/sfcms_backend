@@ -21,29 +21,34 @@ public interface SfComponentPlanMapper
 
     SfComponentPlan selectComponentPlanById(Long planId);
 
-    SfComponentPlan selectComponentPlanByMonth(String planMonth);
+    SfComponentPlan selectComponentPlanByMonthForRestore(String planMonth);
 
     int insertComponentPlan(SfComponentPlan plan);
 
     int updateComponentPlan(SfComponentPlan plan);
 
-    int deleteComponentPlanByIds(Long[] planIds);
+    int softDeleteComponentPlanByIds(@Param("planIds") Long[] planIds, @Param("updateBy") String updateBy);
+
+    int restoreComponentPlan(@Param("planId") Long planId, @Param("sourceFileName") String sourceFileName,
+        @Param("updateBy") String updateBy);
 
     List<SfComponentPlanDetail> selectComponentPlanDetailList(SfComponentPlanDetail detail);
 
     SfComponentPlanDetail selectComponentPlanDetailById(Long detailId);
 
-    SfComponentPlanDetail selectComponentPlanDetailByUniqueKey(SfComponentPlanDetail detail);
+    SfComponentPlanDetail selectComponentPlanDetailByUniqueKeyForRestore(SfComponentPlanDetail detail);
 
     int insertComponentPlanDetail(SfComponentPlanDetail detail);
 
     int updateComponentPlanDetail(SfComponentPlanDetail detail);
 
-    int deleteComponentPlanDetailByIds(Long[] detailIds);
+    int restoreComponentPlanDetail(SfComponentPlanDetail detail);
 
-    int deleteComponentPlanDetailByPlanIds(Long[] planIds);
+    int softDeleteComponentPlanDetailByIds(@Param("detailIds") Long[] detailIds, @Param("updateBy") String updateBy);
 
-    int deleteComponentPlanDetailByPlanId(Long planId);
+    int softDeleteComponentPlanDetailByPlanIds(@Param("planIds") Long[] planIds, @Param("updateBy") String updateBy);
+
+    int softDeleteComponentPlanDetailByPlanId(@Param("planId") Long planId, @Param("updateBy") String updateBy);
 
     int refreshComponentPlanStats(@Param("planId") Long planId, @Param("updateBy") String updateBy);
 }

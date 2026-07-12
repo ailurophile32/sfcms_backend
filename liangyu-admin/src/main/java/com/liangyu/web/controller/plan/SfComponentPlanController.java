@@ -1,6 +1,8 @@
 package com.liangyu.web.controller.plan;
 
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -25,6 +27,7 @@ import com.liangyu.common.utils.SecurityUtils;
 import com.liangyu.common.utils.poi.ExcelUtil;
 import com.liangyu.system.domain.SfComponentPlan;
 import com.liangyu.system.domain.SfComponentPlanDetail;
+import com.liangyu.system.domain.SfDictData;
 import com.liangyu.system.service.ISfComponentPlanService;
 import com.liangyu.system.service.ISfDictDataService;
 
@@ -133,6 +136,9 @@ public class SfComponentPlanController extends BaseController
     public void export(HttpServletResponse response, SfComponentPlanDetail detail)
     {
         List<SfComponentPlanDetail> list = componentPlanService.selectComponentPlanDetailList(detail);
+        Map<String, String> workAreaLabels = dictDataService.selectDictDataByDictType("work_area").stream()
+            .collect(Collectors.toMap(SfDictData::getDictValue, SfDictData::getDictLabel, (left, right) -> left));
+        list.forEach(item -> item.setWorkArea(workAreaLabels.getOrDefault(item.getWorkArea(), item.getWorkArea())));
         ExcelUtil<SfComponentPlanDetail> util = new ExcelUtil<SfComponentPlanDetail>(SfComponentPlanDetail.class);
         util.exportExcel(response, list, "部套件计划明细");
     }

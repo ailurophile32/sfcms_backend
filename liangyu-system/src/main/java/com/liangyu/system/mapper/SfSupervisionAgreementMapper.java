@@ -1,6 +1,7 @@
 package com.liangyu.system.mapper;
 
 import java.util.List;
+import org.apache.ibatis.annotations.Param;
 import com.liangyu.system.domain.SfSupervisionAgreement;
 
 /**
@@ -40,6 +41,14 @@ public interface SfSupervisionAgreementMapper
     SfSupervisionAgreement selectSupervisionAgreementByFactoryJobNoCapacity(String factoryJobNoCapacity);
 
     /**
+     * 根据厂内工号及容量查询包含软删状态的台账，用于恢复和唯一校验。
+     *
+     * @param factoryJobNoCapacity 厂内工号及容量
+     * @return 监造协议台账
+     */
+    SfSupervisionAgreement selectSupervisionAgreementByFactoryJobNoCapacityForRestore(String factoryJobNoCapacity);
+
+    /**
      * 批量按厂内工号及容量查询监造协议台账。
      *
      * @param factoryJobNoCapacityList 厂内工号及容量列表
@@ -64,10 +73,19 @@ public interface SfSupervisionAgreementMapper
     int updateSupervisionAgreement(SfSupervisionAgreement agreement);
 
     /**
+     * 恢复软删除台账并更新业务内容。
+     *
+     * @param agreement 监造协议台账
+     * @return 数据库影响行数
+     */
+    int restoreSupervisionAgreement(SfSupervisionAgreement agreement);
+
+    /**
      * 批量删除监造协议台账。
      *
      * @param agreementIds 台账ID数组
      * @return 数据库影响行数
      */
-    int deleteSupervisionAgreementByIds(Long[] agreementIds);
+    int softDeleteSupervisionAgreementByIds(@Param("agreementIds") Long[] agreementIds,
+        @Param("updateBy") String updateBy);
 }

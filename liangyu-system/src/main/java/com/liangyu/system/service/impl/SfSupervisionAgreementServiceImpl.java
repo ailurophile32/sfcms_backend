@@ -90,9 +90,18 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
     {
         normalize(agreement);
         validateAgreement(agreement, new HashMap<>());
-        if (!checkFactoryJobNoCapacityUnique(agreement))
+        SfSupervisionAgreement existed = agreementMapper
+            .selectSupervisionAgreementByFactoryJobNoCapacityForRestore(agreement.getFactoryJobNoCapacity());
+        if (existed != null && "0".equals(existed.getDelFlag()))
         {
             throw new ServiceException("新增失败：厂内工号及容量已存在");
+        }
+        if (existed != null)
+        {
+            agreement.setAgreementId(existed.getAgreementId());
+            preserveAttachments(agreement, existed);
+            agreement.setUpdateBy(agreement.getCreateBy());
+            return agreementMapper.restoreSupervisionAgreement(agreement);
         }
         agreement.setCreateTime(DateUtils.getNowDate());
         return agreementMapper.insertSupervisionAgreement(agreement);
@@ -124,9 +133,13 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
      * @return 数据库影响行数
      */
     @Override
-    public int deleteSupervisionAgreementByIds(Long[] agreementIds)
+    public int deleteSupervisionAgreementByIds(Long[] agreementIds, String operName)
     {
-        return agreementMapper.deleteSupervisionAgreementByIds(agreementIds);
+        if (agreementIds == null || agreementIds.length == 0)
+        {
+            throw new ServiceException("请选择要删除的监造协议台账");
+        }
+        return agreementMapper.softDeleteSupervisionAgreementByIds(agreementIds, operName);
     }
 
     /**
@@ -188,7 +201,7 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
         for (SfSupervisionAgreement agreement : agreementList)
         {
             SfSupervisionAgreement existed = agreementMapper
-                .selectSupervisionAgreementByFactoryJobNoCapacity(agreement.getFactoryJobNoCapacity());
+                .selectSupervisionAgreementByFactoryJobNoCapacityForRestore(agreement.getFactoryJobNoCapacity());
             if (existed == null)
             {
                 agreement.setCreateBy(operName);
@@ -199,9 +212,17 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
             else
             {
                 agreement.setAgreementId(existed.getAgreementId());
+                preserveAttachments(agreement, existed);
                 agreement.setUpdateBy(operName);
                 agreement.setUpdateTime(DateUtils.getNowDate());
-                agreementMapper.updateSupervisionAgreement(agreement);
+                if ("2".equals(existed.getDelFlag()))
+                {
+                    agreementMapper.restoreSupervisionAgreement(agreement);
+                }
+                else
+                {
+                    agreementMapper.updateSupervisionAgreement(agreement);
+                }
                 updated++;
             }
         }
@@ -257,12 +278,26 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
     public boolean checkFactoryJobNoCapacityUnique(SfSupervisionAgreement agreement)
     {
         SfSupervisionAgreement existed = agreementMapper
-            .selectSupervisionAgreementByFactoryJobNoCapacity(agreement.getFactoryJobNoCapacity());
+            .selectSupervisionAgreementByFactoryJobNoCapacityForRestore(agreement.getFactoryJobNoCapacity());
         if (existed == null)
         {
             return true;
         }
         return agreement.getAgreementId() != null && agreement.getAgreementId().equals(existed.getAgreementId());
+    }
+
+    /**
+     * 导入和软删恢复不管理附件，空附件值沿用原台账引用。
+     *
+     * @param target 待保存台账
+     * @param existed 原台账
+     */
+    private void preserveAttachments(SfSupervisionAgreement target, SfSupervisionAgreement existed)
+    {
+        if (StringUtils.isBlank(target.getAttachmentJson()))
+        {
+            target.setAttachmentJson(existed.getAttachmentJson());
+        }
     }
 
     /**
