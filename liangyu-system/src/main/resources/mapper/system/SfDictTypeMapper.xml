@@ -181,8 +181,24 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                 where c.work_area = d.dict_value or c.work_area = d.dict_label
             ))
             or (t.dict_type = 'work_area' and exists (
+                select 1 from sf_dispatch_plan_detail p
+                where p.work_area = d.dict_value or p.work_area = d.dict_label
+            ))
+            or (t.dict_type = 'work_area' and exists (
                 select 1 from sf_work_area_staff w
                 where w.work_area = d.dict_value or w.work_area = d.dict_label
+            ))
+            or (t.dict_type = 'agreement_status' and exists (
+                select 1 from sf_supervision_agreement a
+                where a.agreement_status = d.dict_value or a.agreement_status = d.dict_label
+            ))
+            or (t.dict_type = 'supervisor_party' and exists (
+                select 1 from sf_supervision_agreement a
+                where a.supervisor_party = d.dict_value or a.supervisor_party = d.dict_label
+            ))
+            or (t.dict_type = 'sf_decompose_status' and exists (
+                select 1 from sf_supervision_agreement a
+                where a.decompose_status = d.dict_value or a.decompose_status = d.dict_label
             ))
             or (t.dict_type = 'witness_point' and exists (
                 select 1 from sf_witness_point_template w

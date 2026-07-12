@@ -722,10 +722,16 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         }
         for (SfDictData dict : workAreas)
         {
-            if (value.equalsIgnoreCase(StringUtils.defaultString(dict.getDictValue()))
-                || value.equals(StringUtils.defaultString(dict.getDictLabel())))
+            if (value.equalsIgnoreCase(StringUtils.defaultString(dict.getDictValue())))
             {
-                return StringUtils.defaultIfBlank(dict.getDictLabel(), dict.getDictValue());
+                return StringUtils.defaultIfBlank(dict.getDictValue(), dict.getDictLabel());
+            }
+        }
+        for (SfDictData dict : workAreas)
+        {
+            if (value.equals(StringUtils.defaultString(dict.getDictLabel())))
+            {
+                return StringUtils.defaultIfBlank(dict.getDictValue(), dict.getDictLabel());
             }
         }
         throw new ServiceException("执行工区[" + value + "]在数据字典中不存在或已停用，请先维护工区字典");

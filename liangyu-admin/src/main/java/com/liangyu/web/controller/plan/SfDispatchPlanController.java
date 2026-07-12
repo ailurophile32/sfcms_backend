@@ -1,6 +1,8 @@
 package com.liangyu.web.controller.plan;
 
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -23,6 +25,7 @@ import com.liangyu.common.enums.BusinessType;
 import com.liangyu.common.utils.poi.ExcelUtil;
 import com.liangyu.system.domain.SfDispatchPlan;
 import com.liangyu.system.domain.SfDispatchPlanDetail;
+import com.liangyu.system.domain.SfDictData;
 import com.liangyu.system.service.ISfDictDataService;
 import com.liangyu.system.service.ISfDispatchPlanService;
 
@@ -141,6 +144,9 @@ public class SfDispatchPlanController extends BaseController
     public void export(HttpServletResponse response, SfDispatchPlanDetail detail)
     {
         List<SfDispatchPlanDetail> list = dispatchPlanService.selectDispatchPlanDetailList(detail);
+        Map<String, String> workAreaLabels = dictDataService.selectDictDataByDictType("work_area").stream()
+            .collect(Collectors.toMap(SfDictData::getDictValue, SfDictData::getDictLabel, (left, right) -> left));
+        list.forEach(item -> item.setWorkArea(workAreaLabels.getOrDefault(item.getWorkArea(), item.getWorkArea())));
         ExcelUtil<SfDispatchPlanDetail> util = new ExcelUtil<SfDispatchPlanDetail>(SfDispatchPlanDetail.class);
         util.exportExcel(response, list, "生产调度计划明细");
     }

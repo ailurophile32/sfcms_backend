@@ -512,8 +512,14 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
         }
         for (SfDictData dict : workAreas)
         {
-            if (value.equalsIgnoreCase(StringUtils.defaultString(dict.getDictValue()))
-                || value.equals(StringUtils.defaultString(dict.getDictLabel())))
+            if (value.equalsIgnoreCase(StringUtils.defaultString(dict.getDictValue())))
+            {
+                return dict.getDictValue();
+            }
+        }
+        for (SfDictData dict : workAreas)
+        {
+            if (value.equals(StringUtils.defaultString(dict.getDictLabel())))
             {
                 return dict.getDictValue();
             }
