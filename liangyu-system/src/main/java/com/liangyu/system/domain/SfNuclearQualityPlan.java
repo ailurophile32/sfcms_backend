@@ -39,6 +39,9 @@ public class SfNuclearQualityPlan extends BaseEntity
 
     private String currentNodeName;
 
+    /** 当前流程节点类型编码，仅用于前端按填报/审批/结束渲染按钮。 */
+    private Integer currentNodeType;
+
     private List<Long> currentAssigneeIds;
 
     private String currentAssigneeName;
@@ -52,6 +55,12 @@ public class SfNuclearQualityPlan extends BaseEntity
     private Integer historyComplete;
 
     private Boolean canOperate;
+
+    /** 当前节点是否允许退回，仅用于按钮展示；服务端退回仍独立校验。 */
+    private Boolean canReject;
+
+    /** 当前节点提交至下一节点的按钮文案，来源于流程配置快照。 */
+    private String submitButtonText;
 
     /** 仅用于本次流程动作，不落业务表。 */
     private String workflowOpinion;

@@ -49,7 +49,7 @@ public class SfNuclearQualityPlanController extends BaseController
     @GetMapping("/options")
     public AjaxResult options()
     {
-        return success(planService.selectNuclearQualityPlanOptions());
+        return success(planService.selectNuclearQualityPlanOptions(SecurityUtils.getUserId()));
     }
 
     /** 查询详情并计算当前登录用户的办理权限。 */
@@ -133,6 +133,15 @@ public class SfNuclearQualityPlanController extends BaseController
             @RequestParam("templateType") Integer templateType)
     {
         return success(planService.importProcessRows(file, templateType));
+    }
+
+    /** 导入广核质量计划模板，不影响中核后续独立导入入口。 */
+    @Log(title = "广核质量计划明细导入", businessType = BusinessType.IMPORT)
+    @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:import') or @workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).NUCLEAR_QUALITY_PLAN.code())")
+    @PostMapping("/import/cgn")
+    public AjaxResult importCgn(@RequestParam("file") MultipartFile file)
+    {
+        return success(planService.importCgnProcessRows(file));
     }
 
     /** 逻辑删除尚未启动流程的质量计划。 */

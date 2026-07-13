@@ -12,18 +12,29 @@ import com.liangyu.system.domain.vo.SfNuclearQualityPlanExportVo;
 import com.liangyu.system.enums.NuclearQualityPlanStage;
 import com.liangyu.system.enums.NuclearQualityPlanStatus;
 import com.liangyu.system.enums.NuclearTemplateType;
+import com.liangyu.system.enums.WorkflowAction;
+import com.liangyu.system.enums.WorkflowNodeType;
 import com.liangyu.system.enums.WorkflowSignMode;
 import com.liangyu.system.enums.BusinessFormKey;
 import com.liangyu.system.mapper.SfNuclearQualityPlanMapper;
 import com.liangyu.system.service.ISfNuclearQualityPlanService;
 import com.liangyu.system.service.ISysFormCodeService;
 import com.liangyu.system.service.ISysWorkflowInstanceService;
+import org.apache.poi.hwpf.HWPFDocument;
+import org.apache.poi.hwpf.usermodel.Range;
+import org.apache.poi.hwpf.usermodel.Table;
+import org.apache.poi.hwpf.usermodel.TableCell;
+import org.apache.poi.hwpf.usermodel.TableIterator;
+import org.apache.poi.hwpf.usermodel.TableRow;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.DataFormatter;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.usermodel.WorkbookFactory;
+import org.apache.poi.xwpf.usermodel.XWPFDocument;
+import org.apache.poi.xwpf.usermodel.XWPFTable;
+import org.apache.poi.xwpf.usermodel.XWPFTableCell;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -213,6 +224,8 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         // 列表只返回当前节点摘要；完整任务和日志仅在用户打开流程记录时查询。
         if (plan.getWorkflowInstanceId() == null)
         {
+            JSONArray nodes = readNodes(workflowInstanceService.ensureEnabledWorkflowSnapshot(FORM_KEY, null).getConfigSnapshot());
+            enrichWorkflowButtons(plan, nodes, (plan.getStage() == null ? STAGE_IMPORT_DISTRIBUTION : plan.getStage()) - 1);
             plan.setCompletedAssigneeCount(0);
             plan.setTotalAssigneeCount(0);
             return;
@@ -233,6 +246,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             plan.setSignMode(WorkflowSignMode.fromCodeOrDefault(
                     nodes.getJSONObject(nodeIndex).getInteger("signMode"), WorkflowSignMode.OR_SIGN).getCode());
         }
+        enrichWorkflowButtons(plan, nodes, nodeIndex);
         List<Long> pendingIds = new ArrayList<>();
         int completed = 0;
         int total = 0;
@@ -262,6 +276,68 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         plan.setTotalAssigneeCount(total);
     }
 
+    private void enrichWorkflowButtons(SfNuclearQualityPlan plan, JSONArray nodes, int nodeIndex)
+    {
+        // 按实例冻结快照计算按钮，避免前端硬编码节点语义或读取最新配置影响旧流程。
+        if (nodeIndex < 0 || nodeIndex >= nodes.size())
+        {
+            plan.setCanReject(false);
+            plan.setSubmitButtonText("提交");
+            return;
+        }
+        JSONObject node = nodes.getJSONObject(nodeIndex);
+        WorkflowNodeType nodeType = WorkflowNodeType.fromValue(node.get("type"));
+        plan.setCurrentNodeType(nodeType.getCode());
+        if (StringUtils.isEmpty(plan.getCurrentNodeName()))
+        {
+            plan.setCurrentNodeName(trim(node.getString("name")));
+        }
+        plan.setCanReject(canReject(node));
+        plan.setSubmitButtonText(submitButtonText(nodes, nodeIndex, node));
+    }
+
+    private boolean canReject(JSONObject node)
+    {
+        return Boolean.TRUE.equals(node.getBoolean("allowReject"))
+                || containsAction(node.getJSONArray("actions"), WorkflowAction.REJECT.getCode());
+    }
+
+    private boolean containsAction(JSONArray actions, String actionCode)
+    {
+        if (actions == null)
+        {
+            return false;
+        }
+        for (int i = 0; i < actions.size(); i++)
+        {
+            if (actionCode.equals(trim(actions.getString(i))))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private String submitButtonText(JSONArray nodes, int nodeIndex, JSONObject node)
+    {
+        String configured = trim(node.getString("submitButtonText"));
+        if (!StringUtils.isEmpty(configured))
+        {
+            return configured;
+        }
+        if (nodeIndex + 1 >= nodes.size())
+        {
+            return "提交";
+        }
+        JSONObject next = nodes.getJSONObject(nodeIndex + 1);
+        if (WorkflowNodeType.END == WorkflowNodeType.fromValue(next.get("type")))
+        {
+            return "提交";
+        }
+        String nextName = trim(next.getString("name"));
+        return StringUtils.isEmpty(nextName) ? "提交" : "分发至" + nextName;
+    }
+
     private JSONArray readNodes(String configSnapshot)
     {
         JSONObject config = JSON.parseObject(StringUtils.defaultIfEmpty(configSnapshot, "{}"));
@@ -270,7 +346,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     }
 
     @Override
-    public JSONObject selectNuclearQualityPlanOptions()
+    public JSONObject selectNuclearQualityPlanOptions(Long userId)
     {
         JSONObject data = new JSONObject();
         data.put("templateOptions", optionArray(new Object[][] {
@@ -319,6 +395,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
                 { "S3", "S3" },
                 { "NA", "NA" }
         }));
+        data.put("initialCanOperate", canCreateDraft(userId));
         return data;
     }
 
@@ -328,6 +405,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             Long userId)
     {
         // 新建只保存业务草稿，不提前创建流程实例。
+        requireCreateDraftPermission(userId);
         checkBody(plan);
         if (plan.getStage() != null && plan.getStage() != STAGE_IMPORT_DISTRIBUTION)
         {
@@ -512,6 +590,18 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         return result;
     }
 
+    @Override
+    public JSONObject importCgnProcessRows(MultipartFile file)
+    {
+        validateCgnImportFile(file);
+        JSONObject result = readCgnImport(file);
+        if (result.getJSONArray("processRows").isEmpty())
+        {
+            throw new ServiceException("导入失败：未识别到广核质量计划明细");
+        }
+        return result;
+    }
+
     private SfNuclearQualityPlan saveIncoming(SfNuclearQualityPlan current, SfNuclearQualityPlan incoming, String operName,
             boolean validateStageOne)
     {
@@ -534,6 +624,26 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             current = requireExisting(current.getPlanId());
         }
         return current;
+    }
+
+    private boolean canCreateDraft(Long userId)
+    {
+        try
+        {
+            return workflowInstanceService.isCurrentAssignee(FORM_KEY, null, userId);
+        }
+        catch (ServiceException ignored)
+        {
+            return false;
+        }
+    }
+
+    private void requireCreateDraftPermission(Long userId)
+    {
+        if (!canCreateDraft(userId))
+        {
+            throw new ServiceException("当前用户不是导入分发节点办理人，不能新建质量计划草稿");
+        }
     }
 
     private boolean canOperate(SfNuclearQualityPlan plan, Long userId)
@@ -800,6 +910,338 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         {
             throw new ServiceException("导入失败：仅支持 .xlsx / .xls / .csv 文件");
         }
+    }
+
+    private void validateCgnImportFile(MultipartFile file)
+    {
+        if (file == null || file.isEmpty())
+        {
+            throw new ServiceException("导入失败：请选择广核质量计划模板文件");
+        }
+        String fileName = StringUtils.defaultString(file.getOriginalFilename()).toLowerCase();
+        if (!fileName.endsWith(".xlsx") && !fileName.endsWith(".xls") && !fileName.endsWith(".csv")
+                && !fileName.endsWith(".doc") && !fileName.endsWith(".docx"))
+        {
+            throw new ServiceException("导入失败：仅支持 .doc / .docx / .xlsx / .xls / .csv 文件");
+        }
+    }
+
+    private JSONObject readCgnImport(MultipartFile file)
+    {
+        String fileName = StringUtils.defaultString(file.getOriginalFilename()).toLowerCase();
+        try
+        {
+            if (fileName.endsWith(".doc") || fileName.endsWith(".docx"))
+            {
+                return readCgnWordImport(file, fileName);
+            }
+            return buildCgnImportResult(file, readImportRows(file, TEMPLATE_CGN), null, null);
+        }
+        catch (ServiceException e)
+        {
+            throw e;
+        }
+        catch (Exception e)
+        {
+            throw new ServiceException("导入失败：广核模板文件格式不支持或内容无法解析");
+        }
+    }
+
+    private JSONObject readCgnWordImport(MultipartFile file, String fileName) throws Exception
+    {
+        List<List<List<String>>> tables = fileName.endsWith(".docx") ? readDocxTables(file) : readDocTables(file);
+        JSONObject data = new JSONObject();
+        JSONArray modRows = new JSONArray();
+        JSONArray processRows = new JSONArray();
+        for (List<List<String>> table : tables)
+        {
+            // 老版广核 Word 模板会把明细拆成多个连续表格，这里统一追加后再重排序号。
+            fillCgnData(data, table);
+            if (isCgnModificationTable(table))
+            {
+                modRows = readCgnModificationRows(table);
+            }
+            if (isCgnProcessTable(table))
+            {
+                processRows.addAll(readCgnProcessRows(table));
+            }
+        }
+        renumberRows(processRows);
+        return buildCgnImportResult(file, processRows, data, modRows);
+    }
+
+    private List<List<List<String>>> readDocTables(MultipartFile file) throws Exception
+    {
+        List<List<List<String>>> tables = new ArrayList<>();
+        try (InputStream inputStream = file.getInputStream(); HWPFDocument document = new HWPFDocument(inputStream))
+        {
+            Range range = document.getRange();
+            TableIterator iterator = new TableIterator(range);
+            while (iterator.hasNext())
+            {
+                Table table = iterator.next();
+                List<List<String>> rows = new ArrayList<>();
+                for (int i = 0; i < table.numRows(); i++)
+                {
+                    TableRow row = table.getRow(i);
+                    List<String> cells = new ArrayList<>();
+                    for (int j = 0; j < row.numCells(); j++)
+                    {
+                        TableCell cell = row.getCell(j);
+                        cells.add(cleanWordText(cell.text()));
+                    }
+                    rows.add(cells);
+                }
+                tables.add(rows);
+            }
+        }
+        return tables;
+    }
+
+    private List<List<List<String>>> readDocxTables(MultipartFile file) throws Exception
+    {
+        List<List<List<String>>> tables = new ArrayList<>();
+        try (InputStream inputStream = file.getInputStream(); XWPFDocument document = new XWPFDocument(inputStream))
+        {
+            for (XWPFTable table : document.getTables())
+            {
+                List<List<String>> rows = new ArrayList<>();
+                table.getRows().forEach(row -> {
+                    List<String> cells = new ArrayList<>();
+                    for (XWPFTableCell cell : row.getTableCells())
+                    {
+                        cells.add(cleanWordText(cell.getText()));
+                    }
+                    rows.add(cells);
+                });
+                tables.add(rows);
+            }
+        }
+        return tables;
+    }
+
+    private JSONObject buildCgnImportResult(MultipartFile file, JSONArray rows, JSONObject data, JSONArray modRows)
+    {
+        JSONObject result = new JSONObject();
+        result.put("templateType", TEMPLATE_CGN);
+        result.put("processRows", rows);
+        result.put("total", rows.size());
+        result.put("fileName", file.getOriginalFilename());
+        if (data != null && !data.isEmpty())
+        {
+            result.put("data", data);
+        }
+        if (modRows != null && !modRows.isEmpty())
+        {
+            result.put("modRows", modRows);
+        }
+        return result;
+    }
+
+    private void fillCgnData(JSONObject data, List<List<String>> table)
+    {
+        for (List<String> row : table)
+        {
+            List<String> cells = compactCells(row);
+            putNextValue(data, cells, "process", "制造工序", "Process");
+            putNextValue(data, cells, "jobNo", "工号", "Job No.");
+            String internalNo = findLabelValue(cells, "质量计划内部文件编号", "内部文件编号");
+            if (!StringUtils.isEmpty(internalNo))
+            {
+                data.put("internalFileNo", internalNo);
+                data.put("qualityPlanNo", internalNo);
+            }
+            putNextValue(data, cells, "qualityPlanRev", "版本", "Rev");
+            putNextValue(data, cells, "planTitle", "质量计划名称", "质量计划Quality");
+        }
+    }
+
+    private void putNextValue(JSONObject data, List<String> cells, String key, String... labels)
+    {
+        if (!StringUtils.isEmpty(data.getString(key)))
+        {
+            return;
+        }
+        String value = findLabelValue(cells, labels);
+        if (!StringUtils.isEmpty(value))
+        {
+            data.put(key, value);
+        }
+    }
+
+    private String findLabelValue(List<String> cells, String... labels)
+    {
+        for (int i = 0; i < cells.size(); i++)
+        {
+            String cell = trim(cells.get(i));
+            for (String label : labels)
+            {
+                if (matches(normalizeHeader(cell), label))
+                {
+                    String inline = valueAfterColon(cell);
+                    if (!StringUtils.isEmpty(inline))
+                    {
+                        return inline;
+                    }
+                    for (int j = i + 1; j < cells.size(); j++)
+                    {
+                        String value = trim(cells.get(j));
+                        if (!StringUtils.isEmpty(value) && !looksLikeLabel(value))
+                        {
+                            return value;
+                        }
+                    }
+                }
+            }
+        }
+        return "";
+    }
+
+    private String valueAfterColon(String value)
+    {
+        int index = Math.max(value.lastIndexOf(':'), value.lastIndexOf('：'));
+        return index >= 0 && index + 1 < value.length() ? trim(value.substring(index + 1)) : "";
+    }
+
+    private boolean looksLikeLabel(String value)
+    {
+        String text = normalizeHeader(value);
+        return matches(text, "质量计划内部文件编号", "制造工序", "工号", "版本", "质量计划名称", "Process", "Job No.", "Rev");
+    }
+
+    private boolean isCgnModificationTable(List<List<String>> table)
+    {
+        String text = normalizeHeader(flatten(table));
+        return (matches(text, "文件修改记录", "修改记录") || text.contains("modification"))
+                && (matches(text, "修改范围", "修改内容") || text.contains("modificationobservation"));
+    }
+
+    private JSONArray readCgnModificationRows(List<List<String>> table)
+    {
+        JSONArray rows = new JSONArray();
+        boolean afterHeader = false;
+        for (List<String> row : table)
+        {
+            List<String> cells = compactCells(row);
+            String text = normalizeHeader(String.join("", cells));
+            if (!afterHeader)
+            {
+                afterHeader = matches(text, "版本", "Rev") && matches(text, "修改范围", "修改内容");
+                continue;
+            }
+            if (cells.isEmpty() || StringUtils.isEmpty(cells.get(0)))
+            {
+                continue;
+            }
+            JSONObject item = new JSONObject();
+            item.put("rev", get(cells, 0));
+            item.put("date", get(cells, 1));
+            item.put("section", get(cells, 2));
+            item.put("page", get(cells, 3));
+            item.put("scope", get(cells, 4));
+            rows.add(item);
+        }
+        return rows;
+    }
+
+    private boolean isCgnProcessTable(List<List<String>> table)
+    {
+        String text = normalizeHeader(flatten(table));
+        return (matches(text, "序号", "SL.No") || text.contains("sl.no"))
+                && (matches(text, "工序描述", "Procedure Description") || text.contains("proceduredescription"))
+                && (matches(text, "适用文件", "Applicable Document") || text.contains("applicabledocument"));
+    }
+
+    private JSONArray readCgnProcessRows(List<List<String>> table)
+    {
+        JSONArray rows = new JSONArray();
+        for (List<String> sourceRow : table)
+        {
+            List<String> cells = compactCells(sourceRow);
+            if (!isCgnWordDataRow(cells))
+            {
+                continue;
+            }
+            JSONObject row = new JSONObject();
+            row.put("no", String.valueOf(rows.size() + 1));
+            row.put("desc", get(cells, 1));
+            row.put("appDocNo", get(cells, 2));
+            row.put("appRev", get(cells, 3));
+            row.put("operator", get(cells, 4));
+            row.put("notification", get(cells, 5));
+            row.put("witnessI", get(cells, 6));
+            row.put("witnessII", get(cells, 7));
+            row.put("recordNo", get(cells, 8));
+            row.put("annotation", get(cells, 9));
+            if (!isImportRowBlank(row, TEMPLATE_CGN))
+            {
+                rows.add(row);
+            }
+        }
+        return rows;
+    }
+
+    private void renumberRows(JSONArray rows)
+    {
+        for (int i = 0; i < rows.size(); i++)
+        {
+            rows.getJSONObject(i).put("no", String.valueOf(i + 1));
+        }
+    }
+
+    private boolean isCgnWordDataRow(List<String> cells)
+    {
+        if (cells.size() < 2)
+        {
+            return false;
+        }
+        String first = trim(cells.get(0));
+        String all = normalizeHeader(String.join("", cells));
+        if (matches(all, "序号", "工序描述", "适用文件", "见证Witness"))
+        {
+            return false;
+        }
+        return first.matches("\\d+") || (!StringUtils.isEmpty(get(cells, 1)) && !looksLikeLabel(get(cells, 1)));
+    }
+
+    private List<String> compactCells(List<String> cells)
+    {
+        List<String> compacted = new ArrayList<>();
+        String previous = "";
+        for (String cell : cells)
+        {
+            String text = cleanWordText(cell);
+            if (!StringUtils.isEmpty(text) && !text.equals(previous))
+            {
+                compacted.add(text);
+                previous = text;
+            }
+        }
+        return compacted;
+    }
+
+    private String cleanWordText(String value)
+    {
+        return trim(StringUtils.defaultString(value).replace('\u0007', ' ').replace('\r', ' ')
+                .replace('\n', ' ').replaceAll("\\s+", " "));
+    }
+
+    private String flatten(List<List<String>> table)
+    {
+        StringBuilder text = new StringBuilder();
+        for (List<String> row : table)
+        {
+            for (String cell : row)
+            {
+                text.append(cleanWordText(cell)).append(' ');
+            }
+        }
+        return text.toString();
+    }
+
+    private String get(List<String> cells, int index)
+    {
+        return index >= 0 && index < cells.size() ? trim(cells.get(index)) : "";
     }
 
     private JSONArray readImportRows(MultipartFile file, Integer templateType)

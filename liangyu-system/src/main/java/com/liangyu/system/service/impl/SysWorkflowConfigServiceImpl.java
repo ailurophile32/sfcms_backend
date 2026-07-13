@@ -321,15 +321,15 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         if (businessForm == BusinessFormKey.NUCLEAR_QUALITY_PLAN)
         {
             nodes.add(node("IMPORT_DISTRIBUTION", "导入分发", "填报", "监造工程师", "department",
-                    array("cover", "process"), array("submit", "withdraw", "transfer", "communicate", "upload"), false, 0));
+                    array("cover", "process"), array("submit", "withdraw", "transfer", "communicate", "upload"), false, 0, "分发至工艺编制"));
             nodes.add(node("PROCESS_PREPARATION", "工艺编制", "填报", "制造厂接口人", "role",
-                    array("cover", "process", "change"), array("submit", "transfer", "communicate", "upload"), false, 7));
+                    array("cover", "process", "change"), array("submit", "transfer", "communicate", "upload"), false, 7, "分发至工艺内部编审核"));
             nodes.add(node("PROCESS_INTERNAL_REVIEW", "工艺内部编审核", "审批", "工艺工程师", "department",
-                    array("review"), array("approve", "reject", "transfer", "communicate"), true, 3));
+                    array("review"), array("approve", "reject", "transfer", "communicate"), true, 3, "分发至工艺内部编批准"));
             nodes.add(node("PROCESS_INTERNAL_APPROVAL", "工艺内部编批准", "审批", "部门负责人", "department",
-                    array("review"), array("approve", "reject", "transfer", "communicate"), true, 3));
+                    array("review"), array("approve", "reject", "transfer", "communicate"), true, 3, "分发至质控会签"));
             nodes.add(node("QUALITY_COUNTERSIGN", "质控会签", "审批", "质量主管", "department",
-                    array("review"), array("approve", "reject", "transfer", "communicate"), true, 3));
+                    array("review"), array("approve", "reject", "transfer", "communicate"), true, 3, "提交"));
             nodes.add(node("COMPLETED", "完成", "结束", "系统", "role",
                     new JSONArray(), new JSONArray(), false, 0));
             return nodes;
@@ -350,9 +350,16 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
     private JSONObject node(String nodeCode, String name, String type, String role, String operatorStrategy,
             JSONArray sectionKeys, JSONArray actions, boolean allowReject, int deadlineDays)
     {
+        return node(nodeCode, name, type, role, operatorStrategy, sectionKeys, actions, allowReject, deadlineDays, "");
+    }
+
+    private JSONObject node(String nodeCode, String name, String type, String role, String operatorStrategy,
+            JSONArray sectionKeys, JSONArray actions, boolean allowReject, int deadlineDays, String submitButtonText)
+    {
         JSONObject node = node(name, type, role, operatorStrategy, sectionKeys, actions,
                 allowReject, deadlineDays, false, null, new JSONArray());
         node.put("nodeCode", nodeCode);
+        node.put("submitButtonText", StringUtils.defaultString(trim(submitButtonText)));
         return node;
     }
 
@@ -460,6 +467,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
                 JSONObject node = nodes.getJSONObject(i);
                 normalizeNodeType(node, i + 1);
                 normalizeNodeIdentity(node, i);
+                normalizeSubmitButtonText(node);
                 normalizeNodeActions(node);
                 normalizeNodeOperatorConfig(node);
                 normalizeCcTiming(node, i + 1);
@@ -513,6 +521,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
             node.remove("ccTiming");
             node.remove("ccTargets");
             node.remove("ccTargetIds");
+            node.remove("submitButtonText");
             return;
         }
         JSONArray source = node.getJSONArray("actions");
@@ -1106,6 +1115,11 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         {
             return false;
         }
+    }
+
+    private void normalizeSubmitButtonText(JSONObject node)
+    {
+        node.put("submitButtonText", StringUtils.defaultString(trim(node.getString("submitButtonText"))));
     }
 
     private void validateNuclearQualityPlanNodes(JSONArray nodes)

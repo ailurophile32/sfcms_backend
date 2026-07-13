@@ -22,7 +22,7 @@ public interface ISfNuclearQualityPlanService
     JSONObject selectWorkflowHistory(Long planId);
 
     /** 返回模板、状态、阶段和业务字典选项。 */
-    JSONObject selectNuclearQualityPlanOptions();
+    JSONObject selectNuclearQualityPlanOptions(Long userId);
 
     /** 新增草稿并执行模板和业务字段校验。 */
     SfNuclearQualityPlan insertNuclearQualityPlan(SfNuclearQualityPlan plan, String operName, Long userId);
@@ -43,6 +43,9 @@ public interface ISfNuclearQualityPlanService
 
     /** 解析并校验 Excel/CSV 质量计划明细。 */
     JSONObject importProcessRows(MultipartFile file, Integer templateType);
+
+    /** 解析并校验广核质量计划导入模板。 */
+    JSONObject importCgnProcessRows(MultipartFile file);
 
     /** 仅允许逻辑删除尚未启动流程的质量计划。 */
     int deleteNuclearQualityPlanByIds(Long[] planIds);
