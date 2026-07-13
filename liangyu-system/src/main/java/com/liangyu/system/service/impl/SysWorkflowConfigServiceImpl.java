@@ -324,7 +324,9 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
                     array("cover", "process"), array("submit", "withdraw", "transfer", "communicate", "upload"), false, 0));
             nodes.add(node("PROCESS_PREPARATION", "工艺编制", "填报", "制造厂接口人", "role",
                     array("cover", "process", "change"), array("submit", "transfer", "communicate", "upload"), false, 7));
-            nodes.add(node("PROCESS_INTERNAL_APPROVAL", "工艺内部编审批", "审批", "工艺部", "department",
+            nodes.add(node("PROCESS_INTERNAL_REVIEW", "工艺内部编审核", "审批", "工艺工程师", "department",
+                    array("review"), array("approve", "reject", "transfer", "communicate"), true, 3));
+            nodes.add(node("PROCESS_INTERNAL_APPROVAL", "工艺内部编批准", "审批", "部门负责人", "department",
                     array("review"), array("approve", "reject", "transfer", "communicate"), true, 3));
             nodes.add(node("QUALITY_COUNTERSIGN", "质控会签", "审批", "质量主管", "department",
                     array("review"), array("approve", "reject", "transfer", "communicate"), true, 3));
@@ -1109,11 +1111,11 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
     private void validateNuclearQualityPlanNodes(JSONArray nodes)
     {
         // 核电质量计划依赖固定阶段顺序同步业务状态，发布时必须保持节点契约。
-        String[] expected = { "IMPORT_DISTRIBUTION", "PROCESS_PREPARATION", "PROCESS_INTERNAL_APPROVAL",
-                "QUALITY_COUNTERSIGN", "COMPLETED" };
+        String[] expected = { "IMPORT_DISTRIBUTION", "PROCESS_PREPARATION", "PROCESS_INTERNAL_REVIEW",
+                "PROCESS_INTERNAL_APPROVAL", "QUALITY_COUNTERSIGN", "COMPLETED" };
         if (nodes.size() != expected.length)
         {
-            throw new ServiceException("核电质量计划流程必须包含导入分发、工艺编制、工艺内部编审批、质控会签和完成五个节点");
+            throw new ServiceException("核电质量计划流程必须包含导入分发、工艺编制、工艺内部编审核、工艺内部编批准、质控会签和完成六个节点");
         }
         for (int i = 0; i < expected.length; i++)
         {

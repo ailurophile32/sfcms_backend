@@ -56,9 +56,13 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     private static final int STATUS_CLOSED = NuclearQualityPlanStatus.CLOSED.getCode();
     private static final int STAGE_IMPORT_DISTRIBUTION = NuclearQualityPlanStage.IMPORT_DISTRIBUTION.getCode();
     private static final int STAGE_PROCESS_PREPARATION = NuclearQualityPlanStage.PROCESS_PREPARATION.getCode();
+    private static final int STAGE_PROCESS_INTERNAL_REVIEW = NuclearQualityPlanStage.PROCESS_INTERNAL_REVIEW.getCode();
     private static final int STAGE_PROCESS_INTERNAL_APPROVAL = NuclearQualityPlanStage.PROCESS_INTERNAL_APPROVAL.getCode();
     private static final int STAGE_QUALITY_COUNTERSIGN = NuclearQualityPlanStage.QUALITY_COUNTERSIGN.getCode();
     private static final int STAGE_COMPLETED = NuclearQualityPlanStage.COMPLETED.getCode();
+    private static final String NODE_PROCESS_INTERNAL_REVIEW = "PROCESS_INTERNAL_REVIEW";
+    private static final String NODE_PROCESS_INTERNAL_APPROVAL = "PROCESS_INTERNAL_APPROVAL";
+    private static final String NODE_QUALITY_COUNTERSIGN = "QUALITY_COUNTERSIGN";
 
     @Autowired
     private SfNuclearQualityPlanMapper planMapper;
@@ -283,9 +287,10 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         data.put("stageOptions", optionArray(new Object[][] {
                 { "导入分发", 1 },
                 { "工艺编制", 2 },
-                { "工艺内部编审批", 3 },
-                { "质控会签", 4 },
-                { "完成", 5 }
+                { "工艺内部编审核", 3 },
+                { "工艺内部编批准", 4 },
+                { "质控会签", 5 },
+                { "完成", 6 }
         }));
         data.put("noticePointOptions", optionArray(new Object[][] {
                 { "R", "R" },
@@ -391,6 +396,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         current = saveIncoming(current, plan, operName, true);
         int stage = current.getStage() == null ? STAGE_IMPORT_DISTRIBUTION : current.getStage();
         JSONObject form = readForm(current.getFormJson());
+        String nodeCode = currentNodeCode(current);
         if (stage == STAGE_IMPORT_DISTRIBUTION)
         {
             validateProjectAndPlanNo(current);
@@ -407,14 +413,28 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
                     requireInstanceId(current), stage - 1, "submit", userId, operName, workflowOpinion, operName);
             applyWorkflow(current, instance);
         }
-        else if (stage == STAGE_PROCESS_INTERNAL_APPROVAL)
+        else if (isLegacyProcessInternalApprovalNode(stage, nodeCode))
         {
             validateProcessReview(form);
             SysWorkflowInstance instance = workflowInstanceService.advanceWorkflowInstance(
                     requireInstanceId(current), stage - 1, "approve", userId, operName, workflowOpinion, operName);
             applyWorkflow(current, instance);
         }
-        else if (stage == STAGE_QUALITY_COUNTERSIGN)
+        else if (isProcessInternalReviewNode(stage, nodeCode))
+        {
+            validateProcessInternalReview(form);
+            SysWorkflowInstance instance = workflowInstanceService.advanceWorkflowInstance(
+                    requireInstanceId(current), stage - 1, "approve", userId, operName, workflowOpinion, operName);
+            applyWorkflow(current, instance);
+        }
+        else if (isProcessInternalApprovalNode(stage, nodeCode))
+        {
+            validateProcessInternalApproval(form);
+            SysWorkflowInstance instance = workflowInstanceService.advanceWorkflowInstance(
+                    requireInstanceId(current), stage - 1, "approve", userId, operName, workflowOpinion, operName);
+            applyWorkflow(current, instance);
+        }
+        else if (isQualityCountersignNode(stage, nodeCode))
         {
             validateQualityReview(form);
             SysWorkflowInstance instance = workflowInstanceService.advanceWorkflowInstance(
@@ -442,7 +462,8 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         requireCanOperate(current, userId);
         current = saveIncoming(current, plan, operName, false);
         int stage = current.getStage() == null ? STAGE_IMPORT_DISTRIBUTION : current.getStage();
-        if (stage != STAGE_PROCESS_INTERNAL_APPROVAL && stage != STAGE_QUALITY_COUNTERSIGN)
+        String nodeCode = currentNodeCode(current);
+        if (!canRejectCurrentNode(stage, nodeCode))
         {
             throw new ServiceException("当前节点不能退回");
         }
@@ -670,11 +691,22 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
 
     private void validateProcessReview(JSONObject form)
     {
+        validateProcessInternalReview(form);
+        validateProcessInternalApproval(form);
+    }
+
+    private void validateProcessInternalReview(JSONObject form)
+    {
         JSONObject review = review(form);
         if (StringUtils.isEmpty(review.getString("checkedOpinion")) || StringUtils.isEmpty(review.getString("checkedBy")))
         {
             throw new ServiceException("请填写审核意见与审核人");
         }
+    }
+
+    private void validateProcessInternalApproval(JSONObject form)
+    {
+        JSONObject review = review(form);
         if (StringUtils.isEmpty(review.getString("approvedOpinion")) || StringUtils.isEmpty(review.getString("approvedBy")))
         {
             throw new ServiceException("请填写批准意见与批准人");
@@ -683,6 +715,43 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         {
             throw new ServiceException("审核人与批准人须为不同人员");
         }
+    }
+
+    private String currentNodeCode(SfNuclearQualityPlan plan)
+    {
+        return trim(plan == null ? null : plan.getCurrentNodeCode());
+    }
+
+    private boolean isProcessInternalReviewNode(int stage, String nodeCode)
+    {
+        return NODE_PROCESS_INTERNAL_REVIEW.equals(nodeCode)
+                || (StringUtils.isEmpty(nodeCode) && stage == STAGE_PROCESS_INTERNAL_REVIEW);
+    }
+
+    private boolean isLegacyProcessInternalApprovalNode(int stage, String nodeCode)
+    {
+        // 旧冻结快照的第3节点仍叫 PROCESS_INTERNAL_APPROVAL，保留原“审核+批准”一次办理校验。
+        return stage == STAGE_PROCESS_INTERNAL_REVIEW && NODE_PROCESS_INTERNAL_APPROVAL.equals(nodeCode);
+    }
+
+    private boolean isProcessInternalApprovalNode(int stage, String nodeCode)
+    {
+        return NODE_PROCESS_INTERNAL_APPROVAL.equals(nodeCode)
+                || (StringUtils.isEmpty(nodeCode) && stage == STAGE_PROCESS_INTERNAL_APPROVAL);
+    }
+
+    private boolean isQualityCountersignNode(int stage, String nodeCode)
+    {
+        return NODE_QUALITY_COUNTERSIGN.equals(nodeCode)
+                || (StringUtils.isEmpty(nodeCode) && stage == STAGE_QUALITY_COUNTERSIGN);
+    }
+
+    private boolean canRejectCurrentNode(int stage, String nodeCode)
+    {
+        return isProcessInternalReviewNode(stage, nodeCode)
+                || isLegacyProcessInternalApprovalNode(stage, nodeCode)
+                || isProcessInternalApprovalNode(stage, nodeCode)
+                || isQualityCountersignNode(stage, nodeCode);
     }
 
     private void validateQualityReview(JSONObject form)
