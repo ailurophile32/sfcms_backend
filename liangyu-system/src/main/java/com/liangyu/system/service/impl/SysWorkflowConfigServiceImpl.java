@@ -872,11 +872,6 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
             throw new ServiceException("第" + index + "个节点动作不能为空");
         }
         validateActions(actions, index);
-        Object ccEnabled = node.get("ccEnabled");
-        if (isEnabled(ccEnabled))
-        {
-            throw new ServiceException("抄送功能暂未开放，请关闭后再发布");
-        }
         validateAssigneeIds(node, index);
     }
 

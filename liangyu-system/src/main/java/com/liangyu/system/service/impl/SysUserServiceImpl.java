@@ -309,9 +309,29 @@ public class SysUserServiceImpl implements ISysUserService
     {
         if (!UserConstants.NORMAL.equals(user.getStatus()))
         {
-            workflowReferenceService.checkUserChangeAllowed(user.getUserId(), "停用");
+            checkWorkflowUserChangeAllowed(user.getUserId(), "停用");
         }
         return userMapper.updateUserStatus(user.getUserId(), user.getStatus());
+    }
+
+    /**
+     * 修改用户激活状态
+     *
+     * @param user 用户信息
+     * @return 结果
+     */
+    @Override
+    public int updateUserActiveFlag(SysUser user)
+    {
+        if (!"Y".equals(user.getActiveFlag()) && !"N".equals(user.getActiveFlag()))
+        {
+            throw new ServiceException("用户激活状态不正确");
+        }
+        if (!"Y".equals(user.getActiveFlag()))
+        {
+            checkWorkflowUserChangeAllowed(user.getUserId(), "变更关键关系");
+        }
+        return userMapper.updateUserActiveFlag(user.getUserId(), user.getActiveFlag(), user.getUpdateBy());
     }
 
     /**
@@ -420,7 +440,7 @@ public class SysUserServiceImpl implements ISysUserService
     @Transactional
     public int deleteUserById(Long userId)
     {
-        workflowReferenceService.checkUserChangeAllowed(userId, "删除");
+        checkWorkflowUserChangeAllowed(userId, "删除");
         // 删除用户与角色关联
         userRoleMapper.deleteUserRoleByUserId(userId);
         return userMapper.deleteUserById(userId);
@@ -440,7 +460,7 @@ public class SysUserServiceImpl implements ISysUserService
         {
             checkUserAllowed(new SysUser(userId));
             checkUserDataScope(userId);
-            workflowReferenceService.checkUserChangeAllowed(userId, "删除");
+            checkWorkflowUserChangeAllowed(userId, "删除");
         }
         // 删除用户与角色关联
         userRoleMapper.deleteUserRole(userIds);
@@ -531,7 +551,50 @@ public class SysUserServiceImpl implements ISysUserService
         boolean inactive = !StringUtils.isEmpty(user.getActiveFlag()) && !"Y".equals(user.getActiveFlag());
         if (disabled || inactive)
         {
-            workflowReferenceService.checkUserChangeAllowed(user.getUserId(), "变更关键关系");
+            checkWorkflowUserChangeAllowed(user.getUserId(), "变更关键关系");
         }
+    }
+
+    private void checkWorkflowUserChangeAllowed(Long userId, String action)
+    {
+        try
+        {
+            workflowReferenceService.checkUserChangeAllowed(userId, action);
+        }
+        catch (ServiceException e)
+        {
+            throw new ServiceException(buildWorkflowUserChangeBlockedMessage(userId, e.getMessage()));
+        }
+    }
+
+    /**
+     * 将流程引用阻断文案补上具体用户标识，方便前端直接展示给操作人。
+     */
+    private String buildWorkflowUserChangeBlockedMessage(Long userId, String message)
+    {
+        String blockedMessage = StringUtils.isEmpty(message) ? "操作失败" : message;
+        if (blockedMessage.startsWith("用户"))
+        {
+            blockedMessage = blockedMessage.substring("用户".length());
+        }
+        return "用户「" + getWorkflowUserDisplayName(userId) + "」" + blockedMessage;
+    }
+
+    private String getWorkflowUserDisplayName(Long userId)
+    {
+        SysUser user = userMapper.selectUserById(userId);
+        if (user == null)
+        {
+            return String.valueOf(userId);
+        }
+        if (StringUtils.isNotEmpty(user.getNickName()))
+        {
+            return user.getNickName();
+        }
+        if (StringUtils.isNotEmpty(user.getUserName()))
+        {
+            return user.getUserName();
+        }
+        return String.valueOf(userId);
     }
 }

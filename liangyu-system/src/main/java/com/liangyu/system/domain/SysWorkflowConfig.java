@@ -26,7 +26,6 @@ public class SysWorkflowConfig extends BaseEntity
     /** 关联菜单ID，仅用于菜单展示和兼容既有数据。 */
     private Long formType;
 
-    @Size(max = 64, message = "业务表单编码长度不能超过64个字符")
     /** 稳定业务表单编码，运行时以此匹配流程。 */
     private Integer formKey;
 

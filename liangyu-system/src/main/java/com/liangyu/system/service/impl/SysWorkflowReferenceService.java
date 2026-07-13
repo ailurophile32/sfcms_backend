@@ -6,70 +6,53 @@ import com.alibaba.fastjson2.JSONObject;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.StringUtils;
 import com.liangyu.system.domain.SysWorkflowConfig;
-import com.liangyu.system.domain.SysWorkflowInstance;
 import com.liangyu.system.mapper.SysWorkflowConfigMapper;
-import com.liangyu.system.mapper.SysWorkflowInstanceMapper;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
-/** 检查用户是否仍被流程配置、发布快照或运行实例引用，防止失效用户ID。 */
+/** 检查用户是否仍被启用流程配置引用，防止配置中的失效用户ID。 */
 @Service
 public class SysWorkflowReferenceService
 {
     private static final String STATUS_ENABLED = "0";
-    private static final int INSTANCE_RUNNING = 0;
     private static final Set<String> USER_KEYS = Set.of("userId", "staffIds", "operatorUserIds", "ccTargetIds");
 
     @Autowired
     private SysWorkflowConfigMapper workflowConfigMapper;
 
-    @Autowired
-    private SysWorkflowInstanceMapper workflowInstanceMapper;
-
     public void checkUserChangeAllowed(Long userId, String action)
     {
         // 仅删除、停用、失活等会让用户ID失效的操作需要阻断，组织调整不在此处理。
-        if (isUserReferenced(userId))
+        String flowName = findReferencedFlowName(userId);
+        if (StringUtils.isNotEmpty(flowName))
         {
-            throw new ServiceException("用户已被启用流程配置或运行中流程引用，请先调整流程或转办后再" + action);
+            throw new ServiceException("用户已被启用流程【" + flowName + "】引用，请先调整流程");
         }
     }
 
     public boolean isUserReferenced(Long userId)
     {
-        return isReferenced(userId);
+        return StringUtils.isNotEmpty(findReferencedFlowName(userId));
     }
 
-    private boolean isReferenced(Long id)
+    private String findReferencedFlowName(Long id)
     {
-        // 同时检查可编辑配置、发布快照和实例快照，覆盖发布前后全部引用路径。
         if (id == null)
         {
-            return false;
+            return null;
         }
-        // ponytail: JSON scan is enough for today's workflow volume; add a ref table if this becomes hot.
+        // ponytail: only enabled editable configs block user invalidation; running instances keep their snapshots.
         SysWorkflowConfig configQuery = new SysWorkflowConfig();
         configQuery.setStatus(STATUS_ENABLED);
         for (SysWorkflowConfig config : workflowConfigMapper.selectWorkflowConfigList(configQuery))
         {
             if (hasId(parse(config.getConfigJson()), USER_KEYS, id))
             {
-                return true;
+                return StringUtils.isEmpty(config.getFlowName()) ? "流程配置" : config.getFlowName();
             }
         }
-
-        SysWorkflowInstance instanceQuery = new SysWorkflowInstance();
-        instanceQuery.setInstanceStatus(INSTANCE_RUNNING);
-        for (SysWorkflowInstance instance : workflowInstanceMapper.selectWorkflowInstanceList(instanceQuery))
-        {
-            if (containsDelimitedId(instance.getCurrentAssignee(), id)
-                    || hasId(parse(instance.getConfigSnapshot()), USER_KEYS, id))
-            {
-                return true;
-            }
-        }
-        return false;
+        return null;
     }
 
     private JSONObject parse(String json)
@@ -141,20 +124,4 @@ public class SysWorkflowReferenceService
         return false;
     }
 
-    private boolean containsDelimitedId(String text, Long id)
-    {
-        if (StringUtils.isEmpty(text))
-        {
-            return false;
-        }
-        String needle = String.valueOf(id);
-        for (String item : text.split(","))
-        {
-            if (needle.equals(item.trim()))
-            {
-                return true;
-            }
-        }
-        return false;
-    }
 }

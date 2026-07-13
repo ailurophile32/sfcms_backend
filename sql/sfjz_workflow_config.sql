@@ -82,6 +82,9 @@ create table if not exists sys_workflow_task (
   to_node_code varchar(64) default '' comment '流转目标节点编码',
   to_node_name varchar(100) default '' comment '流转目标节点名称快照',
   operate_time datetime comment '办理时间',
+  notify_time datetime default null comment '待办通知时间',
+  read_status tinyint unsigned not null default 0 comment '通知阅读状态（0未读 1已读）',
+  read_time datetime default null comment '通知阅读时间',
   remark varchar(500) default '' comment '备注',
   create_time datetime comment '创建时间',
   update_by varchar(64) default '' comment '更新者',
@@ -90,7 +93,8 @@ create table if not exists sys_workflow_task (
   primary key (task_id),
   unique key uk_sys_workflow_task_user (instance_id, node_round, assignee_user_id),
   key idx_sys_workflow_task_assignee (assignee_user_id, task_status, instance_id),
-  key idx_sys_workflow_task_instance (instance_id, node_round, task_id)
+  key idx_sys_workflow_task_instance (instance_id, node_round, task_id),
+  key idx_workflow_task_notice (assignee_user_id, task_status, read_status, notify_time)
 ) engine=innodb comment='流程节点用户任务与历史表';
 
 create table if not exists sys_workflow_log (
