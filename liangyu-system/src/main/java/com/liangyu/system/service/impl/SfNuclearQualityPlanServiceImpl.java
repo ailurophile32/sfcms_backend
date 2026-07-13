@@ -8,6 +8,7 @@ import com.liangyu.common.utils.StringUtils;
 import com.liangyu.system.domain.SfNuclearQualityPlan;
 import com.liangyu.system.domain.SysWorkflowInstance;
 import com.liangyu.system.domain.SysWorkflowTask;
+import com.liangyu.system.domain.vo.SfNuclearQualityPlanExportVo;
 import com.liangyu.system.enums.NuclearQualityPlanStage;
 import com.liangyu.system.enums.NuclearQualityPlanStatus;
 import com.liangyu.system.enums.NuclearTemplateType;
@@ -76,12 +77,63 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     }
 
     @Override
+    public List<SfNuclearQualityPlanExportVo> selectNuclearQualityPlanExportList(SfNuclearQualityPlan plan)
+    {
+        List<SfNuclearQualityPlanExportVo> rows = new ArrayList<>();
+        for (SfNuclearQualityPlan item : selectNuclearQualityPlanList(plan))
+        {
+            SfNuclearQualityPlanExportVo row = new SfNuclearQualityPlanExportVo();
+            row.setTemplateType(templateLabel(item.getTemplateType()));
+            row.setProjectName(item.getProjectName());
+            row.setPlanNo(item.getPlanNo());
+            row.setSubject(item.getSubject());
+            row.setRevision(item.getRevision());
+            row.setStatus(statusLabel(item.getStatus()));
+            row.setUpdateTime(item.getUpdateTime() == null ? item.getCreateTime() : item.getUpdateTime());
+            rows.add(row);
+        }
+        return rows;
+    }
+
+    @Override
     public SfNuclearQualityPlan selectNuclearQualityPlanById(Long planId, Long userId)
     {
         SfNuclearQualityPlan plan = requireExisting(planId);
         enrichWorkflowSummary(plan);
         plan.setCanOperate(canOperate(plan, userId));
         return plan;
+    }
+
+    private String templateLabel(Integer code)
+    {
+        if (code == null)
+        {
+            return "";
+        }
+        try
+        {
+            return NuclearTemplateType.fromCode(code).getLabel();
+        }
+        catch (IllegalArgumentException e)
+        {
+            return String.valueOf(code);
+        }
+    }
+
+    private String statusLabel(Integer code)
+    {
+        if (code == null)
+        {
+            return "";
+        }
+        try
+        {
+            return NuclearQualityPlanStatus.fromCode(code).getLabel();
+        }
+        catch (IllegalArgumentException e)
+        {
+            return String.valueOf(code);
+        }
     }
 
     @Override

@@ -264,8 +264,22 @@ set @wf_menu_rca := 2013;
 set @wf_menu_witness_notice := 2014;
 set @wf_menu_internal_witness := 2015;
 
-insert into sys_menu values('2010', '核电质量计划', '0', '1', 'nuclear-quality-plan', 'system/WorkflowConfig/index', '', '', 1, 0, 'C', '1', '0', '', 'form', 'admin', sysdate(), '', null, '工作流关联业务菜单')
-on duplicate key update menu_name = values(menu_name), parent_id = values(parent_id), order_num = values(order_num), path = values(path), component = values(component), visible = values(visible), status = values(status), remark = values(remark);
+insert into sys_menu values('2010', '核电质量计划', '0', '1', 'nuclear-quality-plan', 'planManagement/nuclearQualityPlan/index', '', '', 1, 0, 'C', '0', '0', 'planManagement:nuclearQualityPlan:list', 'form', 'admin', sysdate(), '', null, '核电质量计划业务菜单')
+on duplicate key update menu_name = values(menu_name), parent_id = values(parent_id), order_num = values(order_num), path = values(path), component = values(component), visible = values(visible), status = values(status), perms = values(perms), icon = values(icon), remark = values(remark);
+insert into sys_menu values('20101', '核电质量计划查询', '2010', '1', '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:nuclearQualityPlan:query', '#', 'admin', sysdate(), '', null, '')
+on duplicate key update menu_name = values(menu_name), parent_id = values(parent_id), order_num = values(order_num), perms = values(perms), status = values(status);
+insert into sys_menu values('20102', '核电质量计划新增', '2010', '2', '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:nuclearQualityPlan:add', '#', 'admin', sysdate(), '', null, '')
+on duplicate key update menu_name = values(menu_name), parent_id = values(parent_id), order_num = values(order_num), perms = values(perms), status = values(status);
+insert into sys_menu values('20103', '核电质量计划修改', '2010', '3', '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:nuclearQualityPlan:edit', '#', 'admin', sysdate(), '', null, '')
+on duplicate key update menu_name = values(menu_name), parent_id = values(parent_id), order_num = values(order_num), perms = values(perms), status = values(status);
+insert into sys_menu values('20104', '核电质量计划删除', '2010', '4', '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:nuclearQualityPlan:remove', '#', 'admin', sysdate(), '', null, '')
+on duplicate key update menu_name = values(menu_name), parent_id = values(parent_id), order_num = values(order_num), perms = values(perms), status = values(status);
+insert into sys_menu values('20105', '核电质量计划导入', '2010', '5', '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:nuclearQualityPlan:import', '#', 'admin', sysdate(), '', null, '')
+on duplicate key update menu_name = values(menu_name), parent_id = values(parent_id), order_num = values(order_num), perms = values(perms), status = values(status);
+insert into sys_menu values('20106', '核电质量计划导出', '2010', '6', '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:nuclearQualityPlan:export', '#', 'admin', sysdate(), '', null, '')
+on duplicate key update menu_name = values(menu_name), parent_id = values(parent_id), order_num = values(order_num), perms = values(perms), status = values(status);
+insert into sys_menu values('20107', '核电质量计划复制', '2010', '7', '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:nuclearQualityPlan:copy', '#', 'admin', sysdate(), '', null, '')
+on duplicate key update menu_name = values(menu_name), parent_id = values(parent_id), order_num = values(order_num), perms = values(perms), status = values(status);
 insert into sys_menu values('2011', '工作联系单', '0', '2', 'work-contact', 'system/WorkflowConfig/index', '', '', 1, 0, 'C', '1', '0', '', 'form', 'admin', sysdate(), '', null, '工作流关联业务菜单')
 on duplicate key update menu_name = values(menu_name), parent_id = values(parent_id), order_num = values(order_num), path = values(path), component = values(component), visible = values(visible), status = values(status), remark = values(remark);
 insert into sys_menu values('2012', '质量监督放行', '0', '3', 'quality-release', 'system/WorkflowConfig/index', '', '', 1, 0, 'C', '1', '0', '', 'form', 'admin', sysdate(), '', null, '工作流关联业务菜单')

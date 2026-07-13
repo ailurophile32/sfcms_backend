@@ -168,6 +168,42 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
                 instance.getCurrentNodeRound(), userId) != null;
     }
 
+    @Override
+    @Transactional
+    public boolean isWorkflowAssignee(Integer formKey, Long userId)
+    {
+        if (userId == null)
+        {
+            return false;
+        }
+        JSONArray nodes = readEnabledSnapshotNodes(formKey);
+        for (int i = 0; i < nodes.size(); i++)
+        {
+            if (containsAssignee(nodes.getJSONObject(i).getJSONArray("assignees"), userId))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Override
+    @Transactional
+    public boolean isFirstNodeAssignee(Integer formKey, Long userId)
+    {
+        if (userId == null)
+        {
+            return false;
+        }
+        JSONArray nodes = readEnabledSnapshotNodes(formKey);
+        return containsAssignee(nodes.getJSONObject(0).getJSONArray("assignees"), userId);
+    }
+
+    private JSONArray readEnabledSnapshotNodes(Integer formKey)
+    {
+        return readNodes(ensureEnabledWorkflowSnapshot(requireFormKey(formKey), null).getConfigSnapshot());
+    }
+
     private boolean containsAssignee(JSONArray assignees, Long userId)
     {
         if (assignees == null) return false;

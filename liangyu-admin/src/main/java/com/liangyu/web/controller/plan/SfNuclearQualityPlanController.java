@@ -6,8 +6,11 @@ import com.liangyu.common.core.domain.AjaxResult;
 import com.liangyu.common.core.page.TableDataInfo;
 import com.liangyu.common.enums.BusinessType;
 import com.liangyu.common.utils.SecurityUtils;
+import com.liangyu.common.utils.poi.ExcelUtil;
 import com.liangyu.system.domain.SfNuclearQualityPlan;
+import com.liangyu.system.domain.vo.SfNuclearQualityPlanExportVo;
 import com.liangyu.system.service.ISfNuclearQualityPlanService;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -32,7 +35,7 @@ public class SfNuclearQualityPlanController extends BaseController
     private ISfNuclearQualityPlanService planService;
 
     /** 分页查询质量计划并返回当前流程摘要。 */
-    @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:list')")
+    @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:list') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).NUCLEAR_QUALITY_PLAN.code())")
     @GetMapping("/list")
     public TableDataInfo list(SfNuclearQualityPlan plan)
     {
@@ -42,7 +45,7 @@ public class SfNuclearQualityPlanController extends BaseController
     }
 
     /** 返回质量计划页面所需模板和业务选项。 */
-    @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:list')")
+    @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:list') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).NUCLEAR_QUALITY_PLAN.code())")
     @GetMapping("/options")
     public AjaxResult options()
     {
@@ -50,7 +53,7 @@ public class SfNuclearQualityPlanController extends BaseController
     }
 
     /** 查询详情并计算当前登录用户的办理权限。 */
-    @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:query')")
+    @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:query') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).NUCLEAR_QUALITY_PLAN.code())")
     @GetMapping("/{planId}")
     public AjaxResult getInfo(@PathVariable Long planId)
     {
@@ -58,7 +61,7 @@ public class SfNuclearQualityPlanController extends BaseController
     }
 
     /** 查询任务历史和不可变流程日志。 */
-    @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:query')")
+    @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:query') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).NUCLEAR_QUALITY_PLAN.code())")
     @GetMapping("/{planId}/workflowHistory")
     public AjaxResult workflowHistory(@PathVariable Long planId)
     {
@@ -67,7 +70,7 @@ public class SfNuclearQualityPlanController extends BaseController
 
     /** 新增质量计划草稿。 */
     @Log(title = "核电质量计划", businessType = BusinessType.INSERT)
-    @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:add')")
+    @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:add') or @workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).NUCLEAR_QUALITY_PLAN.code())")
     @PostMapping
     public AjaxResult add(@RequestBody SfNuclearQualityPlan plan)
     {
@@ -76,7 +79,7 @@ public class SfNuclearQualityPlanController extends BaseController
 
     /** 更新当前用户有权编辑的质量计划。 */
     @Log(title = "核电质量计划", businessType = BusinessType.UPDATE)
-    @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:edit')")
+    @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:edit') or @workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).NUCLEAR_QUALITY_PLAN.code())")
     @PutMapping
     public AjaxResult edit(@RequestBody SfNuclearQualityPlan plan)
     {
@@ -85,7 +88,7 @@ public class SfNuclearQualityPlanController extends BaseController
 
     /** 复制为不带流程实例的新草稿。 */
     @Log(title = "核电质量计划复制", businessType = BusinessType.INSERT)
-    @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:add')")
+    @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:copy') or @workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).NUCLEAR_QUALITY_PLAN.code())")
     @PostMapping("/{planId}/copy")
     public AjaxResult copy(@PathVariable Long planId)
     {
@@ -94,7 +97,7 @@ public class SfNuclearQualityPlanController extends BaseController
 
     /** 保存本阶段内容并发起或推进流程。 */
     @Log(title = "核电质量计划办理", businessType = BusinessType.UPDATE)
-    @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:edit')")
+    @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:edit') or @workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).NUCLEAR_QUALITY_PLAN.code())")
     @PostMapping("/{planId}/submit")
     public AjaxResult submit(@PathVariable Long planId, @RequestBody(required = false) SfNuclearQualityPlan plan)
     {
@@ -103,16 +106,28 @@ public class SfNuclearQualityPlanController extends BaseController
 
     /** 保存必填退回意见并退回上一节点。 */
     @Log(title = "核电质量计划退回", businessType = BusinessType.UPDATE)
-    @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:edit')")
+    @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:edit') or @workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).NUCLEAR_QUALITY_PLAN.code())")
     @PostMapping("/{planId}/reject")
     public AjaxResult reject(@PathVariable Long planId, @RequestBody(required = false) SfNuclearQualityPlan plan)
     {
         return success(planService.rejectNuclearQualityPlan(planId, plan, getUsername(), SecurityUtils.getUserId()));
     }
 
+    /** 导出当前筛选条件下的核电质量计划列表。 */
+    @Log(title = "核电质量计划", businessType = BusinessType.EXPORT)
+    @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:export') or @workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).NUCLEAR_QUALITY_PLAN.code())")
+    @PostMapping("/export")
+    public void export(HttpServletResponse response, SfNuclearQualityPlan plan)
+    {
+        List<SfNuclearQualityPlanExportVo> list = planService.selectNuclearQualityPlanExportList(plan);
+        ExcelUtil<SfNuclearQualityPlanExportVo> util = new ExcelUtil<SfNuclearQualityPlanExportVo>(
+                SfNuclearQualityPlanExportVo.class);
+        util.exportExcel(response, list, "核电质量计划");
+    }
+
     /** 导入并校验质量计划明细，不直接保存业务单。 */
     @Log(title = "核电质量计划明细导入", businessType = BusinessType.IMPORT)
-    @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:edit')")
+    @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:import') or @workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).NUCLEAR_QUALITY_PLAN.code())")
     @PostMapping("/importRows")
     public AjaxResult importRows(@RequestParam("file") MultipartFile file,
             @RequestParam("templateType") Integer templateType)
@@ -122,10 +137,11 @@ public class SfNuclearQualityPlanController extends BaseController
 
     /** 逻辑删除尚未启动流程的质量计划。 */
     @Log(title = "核电质量计划", businessType = BusinessType.DELETE)
-    @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:remove')")
+    @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:remove') or @workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).NUCLEAR_QUALITY_PLAN.code())")
     @DeleteMapping("/{planIds}")
     public AjaxResult remove(@PathVariable Long[] planIds)
     {
         return toAjax(planService.deleteNuclearQualityPlanByIds(planIds));
     }
+
 }

@@ -31,6 +31,12 @@ public interface ISysWorkflowInstanceService
     /** 判断用户是否为指定实例当前节点办理人。 */
     boolean isCurrentAssignee(Integer formKey, Long instanceId, Long userId);
 
+    /** Checks whether the published workflow snapshot has the user in any node assignee list. */
+    boolean isWorkflowAssignee(Integer formKey, Long userId);
+
+    /** Checks whether the published workflow snapshot has the user in the first node assignee list. */
+    boolean isFirstNodeAssignee(Integer formKey, Long userId);
+
     /** 兼容旧菜单ID调用并启动流程实例。 */
     SysWorkflowInstance startWorkflowInstance(Long formType, String businessId, String businessNo, String createBy);
 

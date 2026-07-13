@@ -123,6 +123,12 @@
 		<include refid="selectMenuVo"/>
 		where menu_id = #{menuId}
 	</select>
+
+	<select id="selectMenuChildrenByParentId" parameterType="Long" resultMap="SysMenuResult">
+		<include refid="selectMenuVo"/>
+		where parent_id = #{parentId}
+		order by parent_id, order_num
+	</select>
 	
 	<select id="hasChildByMenuId" resultType="Integer">
 	    select count(1) from sys_menu where parent_id = #{menuId}  
@@ -212,4 +218,4 @@
 	    delete from sys_menu where menu_id = #{menuId}
 	</delete>
 
-</mapper> 
+</mapper>
