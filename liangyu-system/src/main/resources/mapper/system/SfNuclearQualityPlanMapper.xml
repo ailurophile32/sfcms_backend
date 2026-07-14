@@ -85,13 +85,22 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                 )
             </if>
         </where>
-        order by p.update_time desc, p.create_time desc, p.plan_id desc
+        order by p.plan_id desc
     </select>
 
     <select id="selectNuclearQualityPlanById" parameterType="Long" resultMap="SfNuclearQualityPlanResult">
         <include refid="selectNuclearQualityPlanVo"/>
         where p.plan_id = #{planId}
           and p.del_flag = '0'
+    </select>
+
+    <select id="selectNuclearQualityPlanByUniqueKey" parameterType="com.liangyu.system.domain.SfNuclearQualityPlan" resultMap="SfNuclearQualityPlanResult">
+        <include refid="selectNuclearQualityPlanVo"/>
+        where p.project_name = #{projectName}
+          and p.plan_no = #{planNo}
+          and p.revision = #{revision}
+          and p.del_flag = '0'
+        limit 1
     </select>
 
     <!-- 流程办理时锁定业务单，防止旧阶段页面覆盖已推进状态。 -->

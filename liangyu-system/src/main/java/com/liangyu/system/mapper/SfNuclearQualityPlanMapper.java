@@ -15,6 +15,9 @@ public interface SfNuclearQualityPlanMapper
     /** 流程办理前加行锁读取业务单，防止阶段并发推进。 */
     SfNuclearQualityPlan selectNuclearQualityPlanByIdForUpdate(Long planId);
 
+    /** 按项目、编号和版本查询未删除质量计划，用于唯一口径校验。 */
+    SfNuclearQualityPlan selectNuclearQualityPlanByUniqueKey(SfNuclearQualityPlan plan);
+
     /** 新增质量计划草稿。 */
     int insertNuclearQualityPlan(SfNuclearQualityPlan plan);
 

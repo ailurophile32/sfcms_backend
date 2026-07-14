@@ -62,7 +62,7 @@
     <select id="selectWorkflowLogsByInstanceId" resultMap="SysWorkflowLogResult">
         select <include refid="logColumns"/> from sys_workflow_log
         where instance_id = #{instanceId} and del_flag = '0'
-        order by operate_time, log_id
+        order by log_id desc
     </select>
 
     <insert id="insertWorkflowLog" useGeneratedKeys="true" keyProperty="logId">

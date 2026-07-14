@@ -418,6 +418,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             plan.setPlanNo(formCodeService.nextCode(BusinessFormKey.NUCLEAR_QUALITY_PLAN.code(), operName));
             normalize(plan);
         }
+        ensurePlanUnique(plan);
         plan.setStatus(STATUS_DRAFT);
         plan.setStage(STAGE_IMPORT_DISTRIBUTION);
         plan.setDelFlag("0");
@@ -439,6 +440,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         requireCanOperate(old, userId);
         mergeStableFields(plan, old);
         normalize(plan);
+        ensurePlanUnique(plan);
         plan.setUpdateBy(operName);
         return planMapper.updateNuclearQualityPlan(plan);
     }
@@ -557,14 +559,15 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     @Transactional(rollbackFor = Exception.class)
     public int deleteNuclearQualityPlanByIds(Long[] planIds)
     {
-        // 任一记录已绑定流程实例即整体拒绝，避免留下无业务主体的流程历史。
+        // 进行中的流程仍保留业务主体；已完成计划允许按用户操作逻辑删除。
         if (planIds == null || planIds.length == 0)
         {
             throw new ServiceException("请选择要删除的质量计划");
         }
         for (Long planId : planIds)
         {
-            if (requireLockedExisting(planId).getWorkflowInstanceId() != null)
+            SfNuclearQualityPlan plan = requireLockedExisting(planId);
+            if (plan.getWorkflowInstanceId() != null && !isFinished(plan))
             {
                 throw new ServiceException("已启动流程的质量计划不能删除");
             }
@@ -619,6 +622,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             {
                 validateProjectAndPlanNo(incoming);
             }
+            ensurePlanUnique(incoming);
             incoming.setUpdateBy(operName);
             planMapper.updateNuclearQualityPlan(incoming);
             current = requireExisting(current.getPlanId());
@@ -774,6 +778,20 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         if (StringUtils.isEmpty(plan.getPlanNo()))
         {
             throw new ServiceException("请先填写质量计划编号");
+        }
+    }
+
+    private void ensurePlanUnique(SfNuclearQualityPlan plan)
+    {
+        if (StringUtils.isEmpty(plan.getProjectName()) || StringUtils.isEmpty(plan.getPlanNo())
+                || StringUtils.isEmpty(plan.getRevision()))
+        {
+            return;
+        }
+        SfNuclearQualityPlan existed = planMapper.selectNuclearQualityPlanByUniqueKey(plan);
+        if (existed != null && (plan.getPlanId() == null || !plan.getPlanId().equals(existed.getPlanId())))
+        {
+            throw new ServiceException("质量计划编号已存在：同一项目、同一版本下不可重复");
         }
     }
 
