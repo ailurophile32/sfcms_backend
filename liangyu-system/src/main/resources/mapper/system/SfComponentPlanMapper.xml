@@ -156,6 +156,14 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                     job_no like concat('%', #{filter}, '%')
                     OR component_name like concat('%', #{filter}, '%')
                     OR process_name like concat('%', #{filter}, '%')
+                    OR exists (
+                        select 1
+                        from sf_dict_data d
+                        inner join sf_dict_type t on d.dict_id = t.dict_id
+                        where t.dict_type = 'work_area'
+                          and (work_area = d.dict_value or work_area = d.dict_label)
+                          and d.dict_label like concat('%', #{filter}, '%')
+                    )
                     OR work_area like concat('%', #{filter}, '%')
                     OR date_format(start_date, '%Y-%m-%d') like concat('%', #{filter}, '%')
                     OR date_format(finish_date, '%Y-%m-%d') like concat('%', #{filter}, '%')
