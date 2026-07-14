@@ -3,25 +3,69 @@ package com.liangyu.system.service;
 import com.liangyu.system.domain.SysWorkflowInstance;
 import com.liangyu.system.domain.SysWorkflowConfig;
 import com.liangyu.system.domain.SysWorkflowConfigSnapshot;
+import com.liangyu.system.domain.SysWorkflowTask;
+import com.liangyu.system.domain.SysWorkflowLog;
 import java.util.List;
 
+/** 通用流程运行服务，统一管理快照、实例、任务、流转、日志和待办通知。 */
 public interface ISysWorkflowInstanceService
 {
+    /** 查询流程实例列表。 */
     List<SysWorkflowInstance> selectWorkflowInstanceList(SysWorkflowInstance workflowInstance);
 
+    /** 按主键查询流程实例。 */
     SysWorkflowInstance selectWorkflowInstanceById(Long instanceId);
 
+    /** 兼容旧菜单ID调用并查询业务流程实例。 */
     SysWorkflowInstance selectWorkflowInstanceByBusiness(Long formType, String businessId);
 
-    SysWorkflowInstance selectWorkflowInstanceByBusiness(String formKey, String businessId);
+    /** 按稳定业务表单编码和业务主键查询流程实例。 */
+    SysWorkflowInstance selectWorkflowInstanceByBusiness(Integer formKey, String businessId);
 
+    /** 发布并冻结配置中的办理人和抄送人快照。 */
     SysWorkflowConfigSnapshot publishWorkflowConfigSnapshot(SysWorkflowConfig config, String createBy);
 
+    /** 获取当前启用配置的最新快照，配置变化时自动生成新快照。 */
+    SysWorkflowConfigSnapshot ensureEnabledWorkflowSnapshot(Integer formKey, String createBy);
+
+    /** 判断用户是否为指定实例当前节点办理人。 */
+    boolean isCurrentAssignee(Integer formKey, Long instanceId, Long userId);
+
+    /** Checks whether the published workflow snapshot has the user in any node assignee list. */
+    boolean isWorkflowAssignee(Integer formKey, Long userId);
+
+    /** Checks whether the published workflow snapshot has the user in the first node assignee list. */
+    boolean isFirstNodeAssignee(Integer formKey, Long userId);
+
+    /** 兼容旧菜单ID调用并启动流程实例。 */
     SysWorkflowInstance startWorkflowInstance(Long formType, String businessId, String businessNo, String createBy);
 
-    SysWorkflowInstance startWorkflowInstance(String formKey, String businessId, String businessNo, String createBy);
+    /** 使用启用快照启动业务流程并生成首节点任务。 */
+    SysWorkflowInstance startWorkflowInstance(Integer formKey, String businessId, String businessNo, String createBy);
 
-    SysWorkflowInstance advanceWorkflowInstance(Long instanceId, String action, String operator, String updateBy);
+    /** 办理当前任务；按或签/会签规则决定等待、流转或办结。 */
+    SysWorkflowInstance advanceWorkflowInstance(Long instanceId, int expectedNodeIndex, String action, Long operatorUserId,
+            String operator, String opinion, String updateBy);
 
+    /** 将当前节点退回上一节点，并取消同轮其他待办。 */
+    SysWorkflowInstance rollbackWorkflowInstance(Long instanceId, int expectedNodeIndex, int targetNodeIndex, String action,
+            Long operatorUserId, String operator, String opinion, String updateBy);
+
+    /** 查询实例的任务办理历史。 */
+    List<SysWorkflowTask> selectWorkflowTaskHistory(Long instanceId);
+
+    /** 查询当前用户的流程待办通知。 */
+    List<SysWorkflowTask> selectPendingTaskNotices(Long userId);
+
+    /** 标记当前用户自己的指定待办为已读。 */
+    int markWorkflowTaskRead(Long taskId, Long userId);
+
+    /** 查询统一流程日志中心列表。 */
+    List<SysWorkflowLog> selectWorkflowLogList(SysWorkflowLog workflowLog);
+
+    /** 查询单个流程实例的时间线日志。 */
+    List<SysWorkflowLog> selectWorkflowLogsByInstanceId(Long instanceId);
+
+    /** 逻辑删除流程实例。 */
     int deleteWorkflowInstanceByIds(Long[] instanceIds);
 }

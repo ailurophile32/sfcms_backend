@@ -16,6 +16,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="businessId"          column="business_id"          />
         <result property="businessNo"          column="business_no"          />
         <result property="currentNodeIndex"    column="current_node_index"   />
+        <result property="currentNodeCode"     column="current_node_code"    />
+        <result property="currentNodeRound"    column="current_node_round"   />
         <result property="currentNodeName"     column="current_node_name"    />
         <result property="currentNodeType"     column="current_node_type"    />
         <result property="currentNodeRole"     column="current_node_role"    />
@@ -23,6 +25,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="currentAssigneeName" column="current_assignee_name"/>
         <result property="currentAction"       column="current_action"       />
         <result property="instanceStatus"      column="instance_status"      />
+        <result property="historyComplete"     column="history_complete"     />
         <result property="configSnapshot"      column="config_snapshot"      />
         <result property="delFlag"             column="del_flag"             />
         <result property="createBy"            column="create_by"            />
@@ -32,12 +35,24 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="remark"              column="remark"               />
     </resultMap>
 
+    <!-- 查询时兼容迁移前文本状态，所有新写入仍使用数值编码。 -->
+    <sql id="numericInstanceStatus">
+        case cast(i.instance_status as char)
+            when 'running' then 0
+            when 'completed' then 1
+            when 'rejected' then 2
+            else cast(i.instance_status as unsigned)
+        end
+    </sql>
+
     <sql id="selectWorkflowInstanceVo">
         select i.instance_id, i.config_id, i.flow_code, i.flow_name, i.form_type,
                i.form_key, m.menu_name as form_type_name,
-               i.version, i.business_id, i.business_no, i.current_node_index, i.current_node_name,
+               i.version, i.business_id, i.business_no, i.current_node_index, i.current_node_code,
+               i.current_node_round, i.current_node_name,
                i.current_node_type, i.current_node_role, i.current_assignee, i.current_assignee_name,
-               i.current_action, i.instance_status, i.config_snapshot, i.del_flag,
+               i.current_action, <include refid="numericInstanceStatus"/> as instance_status, i.history_complete,
+               i.config_snapshot, i.del_flag,
                i.create_by, i.create_time, i.update_by, i.update_time, i.remark
         from sys_workflow_instance i
         left join sys_menu m on i.form_type = m.menu_id
@@ -50,22 +65,23 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="flowCode != null and flowCode != ''">AND i.flow_code like concat('%', #{flowCode}, '%')</if>
             <if test="flowName != null and flowName != ''">AND i.flow_name like concat('%', #{flowName}, '%')</if>
             <if test="formType != null">AND i.form_type = #{formType}</if>
-            <if test="formKey != null and formKey != ''">AND i.form_key = #{formKey}</if>
+            <if test="formKey != null">AND i.form_key = #{formKey}</if>
             <if test="businessId != null and businessId != ''">AND i.business_id = #{businessId}</if>
             <if test="businessNo != null and businessNo != ''">AND i.business_no like concat('%', #{businessNo}, '%')</if>
-            <if test="instanceStatus != null and instanceStatus != ''">AND i.instance_status = #{instanceStatus}</if>
+            <if test="instanceStatus != null">AND <include refid="numericInstanceStatus"/> = #{instanceStatus}</if>
             <if test="filter != null and filter != ''">
                 AND (
                     i.flow_code like concat('%', #{filter}, '%')
                     OR i.flow_name like concat('%', #{filter}, '%')
                     OR cast(i.form_type as char) like concat('%', #{filter}, '%')
-                    OR i.form_key like concat('%', #{filter}, '%')
+                    OR cast(i.form_key as char) like concat('%', #{filter}, '%')
                     OR m.menu_name like concat('%', #{filter}, '%')
                     OR i.business_id like concat('%', #{filter}, '%')
                     OR i.business_no like concat('%', #{filter}, '%')
                     OR i.current_node_name like concat('%', #{filter}, '%')
                     OR i.current_assignee_name like concat('%', #{filter}, '%')
-                    OR i.instance_status like concat('%', #{filter}, '%')
+                    OR cast(<include refid="numericInstanceStatus"/> as char) like concat('%', #{filter}, '%')
+                    OR case <include refid="numericInstanceStatus"/> when 0 then '运行中' when 1 then '已完成' when 2 then '已拒绝' end like concat('%', #{filter}, '%')
                 )
             </if>
         </where>
@@ -76,6 +92,20 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <include refid="selectWorkflowInstanceVo"/>
         where i.instance_id = #{instanceId}
           and i.del_flag = '0'
+    </select>
+
+    <!-- 办理前锁定实例行，避免两名办理人并发推进同一节点。 -->
+    <select id="selectWorkflowInstanceByIdForUpdate" parameterType="Long" resultMap="SysWorkflowInstanceResult">
+        select i.instance_id, i.config_id, i.flow_code, i.flow_name, i.form_type, i.form_key,
+               i.version, i.business_id, i.business_no, i.current_node_index, i.current_node_code,
+               i.current_node_round, i.current_node_name, i.current_node_type, i.current_node_role,
+               i.current_assignee, i.current_assignee_name, i.current_action,
+               <include refid="numericInstanceStatus"/> as instance_status, i.history_complete,
+               i.config_snapshot, i.del_flag, i.create_by, i.create_time, i.update_by, i.update_time, i.remark
+        from sys_workflow_instance i
+        where i.instance_id = #{instanceId}
+          and i.del_flag = '0'
+        for update
     </select>
 
     <select id="selectWorkflowInstanceByBusiness" resultMap="SysWorkflowInstanceResult">
@@ -89,17 +119,17 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <insert id="insertWorkflowInstance" parameterType="com.liangyu.system.domain.SysWorkflowInstance" useGeneratedKeys="true" keyProperty="instanceId">
         insert into sys_workflow_instance(
             config_id, flow_code, flow_name, form_type, form_key, version, business_id, business_no,
-            current_node_index, current_node_name, current_node_type, current_node_role,
+            current_node_index, current_node_code, current_node_round, current_node_name, current_node_type, current_node_role,
             current_assignee, current_assignee_name, current_action, instance_status,
-            config_snapshot, del_flag,
+            history_complete, config_snapshot, del_flag,
             <if test="remark != null">remark,</if>
             <if test="createBy != null and createBy != ''">create_by,</if>
             create_time
         ) values (
             #{configId}, #{flowCode}, #{flowName}, #{formType}, #{formKey}, #{version}, #{businessId}, #{businessNo},
-            #{currentNodeIndex}, #{currentNodeName}, #{currentNodeType}, #{currentNodeRole},
+            #{currentNodeIndex}, #{currentNodeCode}, #{currentNodeRound}, #{currentNodeName}, #{currentNodeType}, #{currentNodeRole},
             #{currentAssignee}, #{currentAssigneeName}, #{currentAction}, #{instanceStatus},
-            #{configSnapshot}, #{delFlag},
+            #{historyComplete}, #{configSnapshot}, #{delFlag},
             <if test="remark != null">#{remark},</if>
             <if test="createBy != null and createBy != ''">#{createBy},</if>
             sysdate()
@@ -110,6 +140,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         update sys_workflow_instance
         <set>
             current_node_index = #{currentNodeIndex},
+            current_node_code = #{currentNodeCode},
+            current_node_round = #{currentNodeRound},
             current_node_name = #{currentNodeName},
             current_node_type = #{currentNodeType},
             current_node_role = #{currentNodeRole},
@@ -117,6 +149,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             current_assignee_name = #{currentAssigneeName},
             current_action = #{currentAction},
             instance_status = #{instanceStatus},
+            history_complete = #{historyComplete},
             <if test="remark != null">remark = #{remark},</if>
             <if test="updateBy != null and updateBy != ''">update_by = #{updateBy},</if>
             update_time = sysdate()

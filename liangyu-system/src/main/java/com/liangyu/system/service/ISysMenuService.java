@@ -94,6 +94,9 @@ public interface ISysMenuService
      */
     public SysMenu selectMenuById(Long menuId);
 
+    /** Select child menus by parent menu id. */
+    public List<SysMenu> selectMenuChildrenByParentId(Long parentId);
+
     /**
      * 是否存在菜单子节点
      * 

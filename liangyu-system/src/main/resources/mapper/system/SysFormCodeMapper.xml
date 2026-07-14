@@ -44,7 +44,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="ruleName != null and ruleName != ''">
                 AND rule_name like concat('%', #{ruleName}, '%')
             </if>
-            <if test="formType != null and formType != ''">
+            <if test="formType != null">
                 AND form_type = #{formType}
             </if>
             <if test="resetCycle != null and resetCycle != ''">
@@ -60,7 +60,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                 AND (
                     rule_code like concat('%', #{filter}, '%')
                     OR rule_name like concat('%', #{filter}, '%')
-                    OR form_type like concat('%', #{filter}, '%')
+                    OR cast(form_type as char) like concat('%', #{filter}, '%')
                     OR template like concat('%', #{filter}, '%')
                     OR prefix like concat('%', #{filter}, '%')
                     OR seq_length like concat('%', #{filter}, '%')
@@ -104,7 +104,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         limit 1
     </select>
 
-    <select id="selectEnabledFormCodeByFormTypeForUpdate" parameterType="String" resultMap="SysFormCodeResult">
+    <select id="selectEnabledFormCodeByFormTypeForUpdate" parameterType="Integer" resultMap="SysFormCodeResult">
         <include refid="selectFormCodeVo"/>
         where form_type = #{formType}
           and status = '0'

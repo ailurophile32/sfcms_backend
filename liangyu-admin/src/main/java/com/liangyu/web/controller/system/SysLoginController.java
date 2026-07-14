@@ -35,7 +35,9 @@ import com.liangyu.framework.web.service.SysLoginService;
 import com.liangyu.framework.web.service.SysPermissionService;
 import com.liangyu.framework.web.service.SsoTicketService;
 import com.liangyu.framework.web.service.TokenService;
+import com.liangyu.system.domain.vo.RouterVo;
 import com.liangyu.system.service.ISysMenuService;
+import com.liangyu.system.service.IWorkflowDynamicPermissionService;
 
 /**
  * 登录验证
@@ -61,6 +63,9 @@ public class SysLoginController
 
     @Autowired
     private TokenService tokenService;
+
+    @Autowired
+    private IWorkflowDynamicPermissionService workflowDynamicPermissionService;
 
     @Autowired
     private SsoTicketService ssoTicketService;
@@ -262,6 +267,7 @@ public class SysLoginController
         Set<String> roles = permissionService.getRolePermission(user);
         // 权限集合
         Set<String> permissions = permissionService.getMenuPermission(user);
+        permissions.addAll(workflowDynamicPermissionService.selectDynamicPermissions(user.getUserId()));
         if (!loginUser.getPermissions().equals(permissions))
         {
             loginUser.setPermissions(permissions);
@@ -287,7 +293,9 @@ public class SysLoginController
     {
         Long userId = SecurityUtils.getUserId();
         List<SysMenu> menus = menuService.selectMenuTreeByUserId(userId);
-        return AjaxResult.success(menuService.buildMenus(menus));
+        menus = workflowDynamicPermissionService.mergeDynamicMenus(menus, userId);
+        List<RouterVo> routers = menuService.buildMenus(menus);
+        return AjaxResult.success(routers);
     }
 
     // 获取用户密码自定义配置规则

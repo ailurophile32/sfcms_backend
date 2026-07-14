@@ -13,7 +13,6 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="formKey"           column="form_key"           />
         <result property="formTypeName"      column="form_type_name"     />
         <result property="version"           column="version"            />
-        <result property="flowMode"          column="flow_mode"          />
         <result property="configFingerprint" column="config_fingerprint" />
         <result property="configSnapshot"    column="config_snapshot"    />
         <result property="delFlag"           column="del_flag"           />
@@ -25,7 +24,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <sql id="selectWorkflowConfigSnapshotVo">
         select s.snapshot_id, s.config_id, s.flow_code, s.flow_name, s.form_type,
                s.form_key, m.menu_name as form_type_name,
-               s.version, s.flow_mode, s.config_fingerprint, s.config_snapshot, s.del_flag,
+               s.version, s.config_fingerprint, s.config_snapshot, s.del_flag,
                s.create_by, s.create_time, s.remark
         from sys_workflow_config_snapshot s
         left join sys_menu m on s.form_type = m.menu_id
@@ -38,7 +37,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="configId != null">AND s.config_id = #{configId}</if>
             <if test="flowCode != null and flowCode != ''">AND s.flow_code = #{flowCode}</if>
             <if test="formType != null">AND s.form_type = #{formType}</if>
-            <if test="formKey != null and formKey != ''">AND s.form_key = #{formKey}</if>
+            <if test="formKey != null">AND s.form_key = #{formKey}</if>
             <if test="version != null and version != ''">AND s.version = #{version}</if>
         </where>
         order by s.snapshot_id desc
@@ -52,7 +51,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         limit 1
     </select>
 
-    <select id="selectLatestWorkflowConfigSnapshotByFormKey" parameterType="String" resultMap="SysWorkflowConfigSnapshotResult">
+    <!-- 实例启动只读取最新发布快照，不直接读取可编辑 config_json。 -->
+    <select id="selectLatestWorkflowConfigSnapshotByFormKey" parameterType="Integer" resultMap="SysWorkflowConfigSnapshotResult">
         <include refid="selectWorkflowConfigSnapshotVo"/>
         where s.form_key = #{formKey}
           and s.del_flag = '0'
@@ -62,13 +62,13 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <insert id="insertWorkflowConfigSnapshot" parameterType="com.liangyu.system.domain.SysWorkflowConfigSnapshot" useGeneratedKeys="true" keyProperty="snapshotId">
         insert into sys_workflow_config_snapshot(
-            config_id, flow_code, flow_name, form_type, form_key, version, flow_mode,
+            config_id, flow_code, flow_name, form_type, form_key, version,
             config_fingerprint, config_snapshot, del_flag,
             <if test="remark != null">remark,</if>
             <if test="createBy != null and createBy != ''">create_by,</if>
             create_time
         ) values (
-            #{configId}, #{flowCode}, #{flowName}, #{formType}, #{formKey}, #{version}, #{flowMode},
+            #{configId}, #{flowCode}, #{flowName}, #{formType}, #{formKey}, #{version},
             #{configFingerprint}, #{configSnapshot}, #{delFlag},
             <if test="remark != null">#{remark},</if>
             <if test="createBy != null and createBy != ''">#{createBy},</if>

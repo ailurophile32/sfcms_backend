@@ -52,8 +52,7 @@ public interface SysUserMapper
      */
     public SysUser selectUserById(Long userId);
 
-    public List<SysUser> selectWorkflowAssignees(@Param("userIds") List<Long> userIds,
-            @Param("deptId") Long deptId, @Param("roleId") Long roleId);
+    public List<SysUser> selectWorkflowAssignees(@Param("userIds") List<Long> userIds);
 
     /**
      * 新增用户信息
@@ -88,6 +87,16 @@ public interface SysUserMapper
      * @return 结果
      */
     public int updateUserStatus(@Param("userId") Long userId, @Param("status") String status);
+
+    /**
+     * 修改用户激活状态
+     *
+     * @param userId 用户ID
+     * @param activeFlag 激活状态
+     * @param updateBy 更新人
+     * @return 结果
+     */
+    public int updateUserActiveFlag(@Param("userId") Long userId, @Param("activeFlag") String activeFlag, @Param("updateBy") String updateBy);
 
     /**
      * 更新用户登录信息（IP和登录时间）

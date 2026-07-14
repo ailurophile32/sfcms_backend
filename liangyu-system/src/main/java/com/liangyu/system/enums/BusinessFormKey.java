@@ -1,52 +1,65 @@
 package com.liangyu.system.enums;
 
+/** 业务表单数值编码与历史菜单 ID 的映射。 */
 public enum BusinessFormKey
 {
-    NUCLEAR_QUALITY_PLAN("nuclear_quality_plan", "核电质量计划", 2010L),
-    WORK_CONTACT("work_contact", "工作联系单", 2011L),
-    QUALITY_RELEASE("quality_release", "质量监督放行", 2012L),
-    RCA("rca", "RCA", 2013L),
-    WITNESS_NOTICE("witness_notice", "见证通知管理", 2014L),
-    INTERNAL_WITNESS_PLAN("internal_witness_plan", "厂内见证计划", 2015L);
+    /** 核电质量计划。 */
+    NUCLEAR_QUALITY_PLAN(0, "核电质量计划", 2010L),
+    /** 工作联系单。 */
+    WORK_CONTACT(1, "工作联系单", 2011L),
+    /** 质量监督放行。 */
+    QUALITY_RELEASE(2, "质量监督放行", 2012L),
+    /** RCA。 */
+    RCA(3, "RCA", 2013L),
+    /** 见证通知管理。 */
+    WITNESS_NOTICE(4, "见证通知管理", 2014L),
+    /** 厂内见证计划。 */
+    INTERNAL_WITNESS_PLAN(5, "厂内见证计划", 2015L);
 
-    private final String key;
+    /** 数据库存储的稳定数值编码。 */
+    private final Integer code;
 
+    /** 业务表单展示名称。 */
     private final String name;
 
+    /** 兼容现有菜单关联的菜单 ID。 */
     private final Long legacyMenuId;
 
-    BusinessFormKey(String key, String name, Long legacyMenuId)
+    BusinessFormKey(Integer code, String name, Long legacyMenuId)
     {
-        this.key = key;
+        this.code = code;
         this.name = name;
         this.legacyMenuId = legacyMenuId;
     }
 
-    public String key()
+    /** 返回数据库存储编码。 */
+    public Integer code()
     {
-        return key;
+        return code;
     }
 
+    /** 返回业务表单展示名称。 */
     public String formName()
     {
         return name;
     }
 
+    /** 返回兼容使用的菜单 ID。 */
     public Long legacyMenuId()
     {
         return legacyMenuId;
     }
 
-    public static BusinessFormKey fromKey(String key)
+    /** 按数值编码解析业务表单。 */
+    public static BusinessFormKey fromCode(Integer code)
     {
-        String text = trim(key);
-        if (text == null)
+        if (code == null)
         {
             return null;
         }
         for (BusinessFormKey item : values())
         {
-            if (item.key.equals(text))
+            if (item.code.equals(code))
             {
                 return item;
             }
@@ -54,6 +67,7 @@ public enum BusinessFormKey
         return null;
     }
 
+    /** 按历史菜单 ID 解析业务表单。 */
     public static BusinessFormKey fromMenuId(Long menuId)
     {
         if (menuId == null)
@@ -70,24 +84,14 @@ public enum BusinessFormKey
         return null;
     }
 
-    public static String resolveKey(String formKey, Long formType)
+    /** 优先使用数值编码，缺失时兼容历史菜单 ID。 */
+    public static BusinessFormKey resolve(Integer code, Long menuId)
     {
-        BusinessFormKey byKey = fromKey(formKey);
-        if (byKey != null)
+        BusinessFormKey byCode = fromCode(code);
+        if (byCode != null)
         {
-            return byKey.key;
+            return byCode;
         }
-        BusinessFormKey byMenu = fromMenuId(formType);
-        return byMenu == null ? trim(formKey) : byMenu.key;
-    }
-
-    private static String trim(String value)
-    {
-        if (value == null)
-        {
-            return null;
-        }
-        String text = value.trim();
-        return text.isEmpty() ? null : text;
+        return fromMenuId(menuId);
     }
 }

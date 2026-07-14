@@ -287,6 +287,17 @@ public class SysMenuServiceImpl implements ISysMenuService
         return menuMapper.selectMenuById(menuId);
     }
 
+    /** Select child menus by parent menu id. */
+    @Override
+    public List<SysMenu> selectMenuChildrenByParentId(Long parentId)
+    {
+        if (parentId == null)
+        {
+            return new ArrayList<>();
+        }
+        return filterRemovedMenus(menuMapper.selectMenuChildrenByParentId(parentId));
+    }
+
     /**
      * 是否存在菜单子节点
      * 

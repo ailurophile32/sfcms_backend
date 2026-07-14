@@ -6,6 +6,7 @@ import jakarta.validation.constraints.Size;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
+/** 可编辑的流程配置主记录，发布后由快照隔离运行中的流程实例。 */
 @Data
 @EqualsAndHashCode(callSuper = true)
 public class SysWorkflowConfig extends BaseEntity
@@ -22,10 +23,11 @@ public class SysWorkflowConfig extends BaseEntity
     @Size(max = 100, message = "流程名称长度不能超过100个字符")
     private String flowName;
 
+    /** 关联菜单ID，仅用于菜单展示和兼容既有数据。 */
     private Long formType;
 
-    @Size(max = 64, message = "业务表单编码长度不能超过64个字符")
-    private String formKey;
+    /** 稳定业务表单编码，运行时以此匹配流程。 */
+    private Integer formKey;
 
     private String formTypeName;
 
@@ -33,12 +35,12 @@ public class SysWorkflowConfig extends BaseEntity
     @Size(max = 32, message = "版本号长度不能超过32个字符")
     private String version;
 
-    private String flowMode;
-
     private String status;
 
+    /** 节点、办理人、动作和抄送规则的可编辑配置。 */
     private String configJson;
 
+    /** 发布版本内容指纹，用于判断配置是否真实发生变化。 */
     private String configFingerprint;
 
     private String delFlag;
