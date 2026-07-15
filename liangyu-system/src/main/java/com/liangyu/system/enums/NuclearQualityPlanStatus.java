@@ -12,7 +12,9 @@ public enum NuclearQualityPlanStatus
     /** 已完成，编码 3。 */
     COMPLETED(3, "已完成"),
     /** 已关闭，编码 4。 */
-    CLOSED(4, "已关闭");
+    CLOSED(4, "已关闭"),
+    /** 异常终止，编码 5。 */
+    TERMINATED(5, "异常终止");
 
     private final int code;
     private final String label;

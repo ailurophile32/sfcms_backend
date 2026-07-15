@@ -45,6 +45,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             when '审批中' then 2
             when '已完成' then 3
             when '已关闭' then 4
+            when '异常终止' then 5
             else cast(p.status as unsigned)
         end
     </sql>
@@ -77,7 +78,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                     OR p.subject like concat('%', #{filter}, '%')
                     OR p.revision like concat('%', #{filter}, '%')
                     OR cast(<include refid="numericStatus"/> as char) like concat('%', #{filter}, '%')
-                    OR case <include refid="numericStatus"/> when 0 then '草稿' when 1 then '编制中' when 2 then '审批中' when 3 then '已完成' when 4 then '已关闭' end like concat('%', #{filter}, '%')
+                    OR case <include refid="numericStatus"/> when 0 then '草稿' when 1 then '编制中' when 2 then '审批中' when 3 then '已完成' when 4 then '已关闭' when 5 then '异常终止' end like concat('%', #{filter}, '%')
                     OR cast(p.stage as char) like concat('%', #{filter}, '%')
                     OR i.current_node_name like concat('%', #{filter}, '%')
                     OR i.current_assignee_name like concat('%', #{filter}, '%')

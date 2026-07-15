@@ -35,11 +35,12 @@ public interface SysWorkflowTaskMapper
 
     /** 或签完成或退回时取消同轮其他待办并保留历史。 */
     int cancelPendingWorkflowTasks(@Param("instanceId") Long instanceId, @Param("nodeRound") Integer nodeRound,
-            @Param("excludeTaskId") Long excludeTaskId, @Param("remark") String remark,
+            @Param("excludeTaskId") Long excludeTaskId, @Param("taskStatus") Integer taskStatus,
+            @Param("remark") String remark,
             @Param("updateBy") String updateBy);
 
     /** 为已取消任务补充与实际办理任务一致的流转目标。 */
     int updateCancelledWorkflowTaskTarget(@Param("instanceId") Long instanceId,
             @Param("nodeRound") Integer nodeRound, @Param("toNodeCode") String toNodeCode,
-            @Param("toNodeName") String toNodeName);
+            @Param("toNodeName") String toNodeName, @Param("taskStatus") Integer taskStatus);
 }

@@ -7,6 +7,7 @@ import com.liangyu.common.core.domain.entity.SysUser;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.StringUtils;
 import com.liangyu.system.domain.SysWorkflowConfig;
+import com.liangyu.system.domain.SysWorkflowConfigSnapshot;
 import com.liangyu.system.enums.BusinessFormKey;
 import com.liangyu.system.enums.WorkflowConfigStatus;
 import com.liangyu.system.enums.WorkflowAction;
@@ -14,6 +15,7 @@ import com.liangyu.system.enums.WorkflowCcTiming;
 import com.liangyu.system.enums.WorkflowNodeType;
 import com.liangyu.system.enums.WorkflowSignMode;
 import com.liangyu.system.mapper.SysWorkflowConfigMapper;
+import com.liangyu.system.mapper.SysWorkflowConfigSnapshotMapper;
 import com.liangyu.system.mapper.SysUserMapper;
 import com.liangyu.system.service.ISysWorkflowConfigService;
 import com.liangyu.system.service.ISysWorkflowInstanceService;
@@ -25,6 +27,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -52,13 +55,17 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
 
     private final SysUserMapper userMapper;
 
+    private final SysWorkflowConfigSnapshotMapper workflowConfigSnapshotMapper;
+
     @Autowired
     public SysWorkflowConfigServiceImpl(SysWorkflowConfigMapper workflowConfigMapper,
-            ISysWorkflowInstanceService workflowInstanceService, SysUserMapper userMapper)
+            ISysWorkflowInstanceService workflowInstanceService, SysUserMapper userMapper,
+            SysWorkflowConfigSnapshotMapper workflowConfigSnapshotMapper)
     {
         this.workflowConfigMapper = workflowConfigMapper;
         this.workflowInstanceService = workflowInstanceService;
         this.userMapper = userMapper;
+        this.workflowConfigSnapshotMapper = workflowConfigSnapshotMapper;
     }
 
     @Override
@@ -209,8 +216,8 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         workflowConfig.setStatus(STATUS_ENABLED);
         validateBase(workflowConfig);
         validateConfigJson(workflowConfig.getConfigJson(), workflowConfig.getFormKey());
-        String fingerprint = fingerprint(runtimeConfigJson(workflowConfig.getConfigJson()));
-        checkVersionIncrement(workflowConfig, fingerprint, fingerprint(legacyRuntimeConfigJson(originalConfigJson)));
+        String fingerprint = fingerprint(runtimeConfigJson(workflowConfig));
+        checkVersionIncrement(workflowConfig, fingerprint, compatibleLegacyFingerprints(workflowConfig, originalConfigJson));
         workflowConfig.setConfigFingerprint(workflowConfig.getVersion() + ":" + fingerprint);
         workflowConfig.setUpdateBy(updateBy);
         int rows = workflowConfigMapper.updateWorkflowConfigPublishInfo(workflowConfig);
@@ -1267,6 +1274,27 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
             runtime.put("areaQualityMap", new JSONArray());
         }
         return JSON.toJSONString(runtime);
+    }
+
+    private String runtimeConfigJson(SysWorkflowConfig workflowConfig)
+    {
+        JSONObject runtime = JSON.parseObject(runtimeConfigJson(workflowConfig.getConfigJson()));
+        runtime.put("managerUserId", workflowConfig.getManagerUserId());
+        return JSON.toJSONString(runtime);
+    }
+
+    private String[] compatibleLegacyFingerprints(SysWorkflowConfig workflowConfig, String originalConfigJson)
+    {
+        // 旧指纹未包含流程管理员；只有最新发布快照中的管理员未变化时才兼容旧指纹。
+        SysWorkflowConfigSnapshot published = workflowConfigSnapshotMapper
+                .selectLatestWorkflowConfigSnapshotByFormKey(workflowConfig.getFormKey());
+        if (published == null || !Objects.equals(workflowConfig.getManagerUserId(), published.getManagerUserId()))
+        {
+            return new String[0];
+        }
+        return new String[] {
+                fingerprint(runtimeConfigJson(workflowConfig.getConfigJson())),
+                fingerprint(legacyRuntimeConfigJson(originalConfigJson)) };
     }
 
     private String legacyRuntimeConfigJson(String configJson)

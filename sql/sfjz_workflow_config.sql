@@ -52,7 +52,7 @@ create table if not exists sys_workflow_instance (
   current_assignee varchar(500) default '' comment '当前办理人编码快照',
   current_assignee_name varchar(500) default '' comment '当前办理人名称快照',
   current_action varchar(50) default '' comment '最近动作',
-  instance_status tinyint unsigned not null default 0 comment '实例状态（0运行中 1已完成 2已拒绝）',
+  instance_status tinyint unsigned not null default 0 comment '实例状态（0运行中 1已完成 2已拒绝 3异常终止）',
   history_complete tinyint unsigned not null default 1 comment '历史是否完整（0否 1是）',
   config_snapshot longtext comment '流程配置快照JSON',
   del_flag char(1) not null default '0' comment '删除标志 0存在 2删除',
@@ -124,8 +124,8 @@ create table if not exists sys_workflow_log (
   operator_user_name varchar(100) default '' comment '处理人名称快照',
   operator_role_id bigint default null comment '处理人角色ID快照',
   operator_role_name varchar(100) default '' comment '处理人角色名称快照',
-  event_type smallint unsigned not null comment '处理事件（0发起 1提交 2审批 3退回 4撤回 5转办 6加签 7抄送 8沟通 9上传 10下载 11打印 12生成通知单 13关闭 14系统取消 15系统办结）',
-  result_type tinyint unsigned not null comment '处理结果（0已处理 1已流转 2已退回 3已取消 4已办结）',
+  event_type smallint unsigned not null comment '处理事件（0发起 1提交 2审批 3退回 4撤回 5转办 6加签 7抄送 8沟通 9上传 10下载 11打印 12生成通知单 13关闭 14系统取消 15系统办结 16终止）',
+  result_type tinyint unsigned not null comment '处理结果（0已处理 1已流转 2已退回 3已取消 4已办结 5异常终止）',
   process_content varchar(2000) default '' comment '处理内容或业务摘要',
   opinion varchar(1000) default '' comment '处理意见',
   detail_json longtext comment '业务扩展信息JSON，不保存整份业务表单快照',
@@ -157,6 +157,18 @@ prepare stmt from @ddl; execute stmt; deallocate prepare stmt;
 
 update sys_workflow_task set notify_time = create_time where notify_time is null;
 
+alter table sys_workflow_task
+  modify task_status tinyint unsigned not null default 0 comment '任务状态（0待办 1已办 2已退回 3已取消）';
+
+alter table sys_workflow_log
+  modify event_type smallint unsigned not null comment '处理事件（0发起 1提交 2审批 3退回 4撤回 5转办 6加签 7抄送 8沟通 9上传 10下载 11打印 12生成通知单 13关闭 14系统取消 15系统办结 16终止）',
+  modify result_type tinyint unsigned not null comment '处理结果（0已处理 1已流转 2已退回 3已取消 4已办结 5异常终止）';
+
+set @ddl := if((select count(*) from information_schema.columns where table_schema = database() and table_name = 'sf_nuclear_quality_plan' and column_name = 'status') = 1,
+  'alter table sf_nuclear_quality_plan modify status tinyint unsigned not null default 0 comment ''状态（0草稿 1编制中 2审批中 3已完成 4已关闭 5异常终止）''',
+  'select 1');
+prepare stmt from @ddl; execute stmt; deallocate prepare stmt;
+
 alter table sys_workflow_instance
   modify instance_id bigint not null auto_increment comment '流程实例ID',
   modify config_id bigint not null comment '流程配置ID',
@@ -172,7 +184,7 @@ alter table sys_workflow_instance
   modify current_assignee varchar(500) default '' comment '当前办理人编码快照',
   modify current_assignee_name varchar(500) default '' comment '当前办理人名称快照',
   modify current_action varchar(50) default '' comment '最近动作',
-  modify instance_status tinyint unsigned not null default 0 comment '实例状态（0运行中 1已完成 2已拒绝）',
+  modify instance_status tinyint unsigned not null default 0 comment '实例状态（0运行中 1已完成 2已拒绝 3异常终止）',
   modify config_snapshot longtext comment '流程配置快照JSON',
   modify del_flag char(1) not null default '0' comment '删除标志 0存在 2删除',
   modify create_by varchar(64) default '' comment '创建者',

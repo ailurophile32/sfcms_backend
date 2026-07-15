@@ -27,7 +27,7 @@ public class SysWorkflowTask extends BaseEntity
     private String assigneeUserName;
     private Long assigneeRoleId;
     private String assigneeRoleName;
-    /** 0 待办、1 已办、2 已退回、3 已取消。 */
+    /** 任务状态使用 WorkflowTaskStatus 数值编码。 */
     private Integer taskStatus;
     private String actionCode;
     private String opinion;

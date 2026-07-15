@@ -7,7 +7,8 @@ public enum WorkflowLogResultType
     ADVANCED(1),
     REJECTED(2),
     CANCELLED(3),
-    COMPLETED(4);
+    COMPLETED(4),
+    TERMINATED(5);
 
     private final int code;
 

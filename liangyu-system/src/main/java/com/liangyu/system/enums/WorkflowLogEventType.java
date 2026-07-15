@@ -20,7 +20,8 @@ public enum WorkflowLogEventType
     GENERATE_NOTICE(12, "generateNotice", "生成通知单"),
     CLOSE(13, "close", "关闭"),
     SYSTEM_CANCEL(14, null, "系统取消"),
-    SYSTEM_COMPLETE(15, null, "系统办结");
+    SYSTEM_COMPLETE(15, null, "系统办结"),
+    TERMINATE(16, "terminate", "终止");
 
     private final int code;
     private final String action;

@@ -49,6 +49,8 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * 核电质量计划实现：维护模板表单、阶段校验和文件导入，并将流转委托通用流程服务。
@@ -65,6 +67,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     private static final int STATUS_APPROVING = NuclearQualityPlanStatus.APPROVING.getCode();
     private static final int STATUS_COMPLETED = NuclearQualityPlanStatus.COMPLETED.getCode();
     private static final int STATUS_CLOSED = NuclearQualityPlanStatus.CLOSED.getCode();
+    private static final int STATUS_TERMINATED = NuclearQualityPlanStatus.TERMINATED.getCode();
     private static final int STAGE_IMPORT_DISTRIBUTION = NuclearQualityPlanStage.IMPORT_DISTRIBUTION.getCode();
     private static final int STAGE_PROCESS_PREPARATION = NuclearQualityPlanStage.PROCESS_PREPARATION.getCode();
     private static final int STAGE_PROCESS_INTERNAL_REVIEW = NuclearQualityPlanStage.PROCESS_INTERNAL_REVIEW.getCode();
@@ -74,6 +77,11 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     private static final String NODE_PROCESS_INTERNAL_REVIEW = "PROCESS_INTERNAL_REVIEW";
     private static final String NODE_PROCESS_INTERNAL_APPROVAL = "PROCESS_INTERNAL_APPROVAL";
     private static final String NODE_QUALITY_COUNTERSIGN = "QUALITY_COUNTERSIGN";
+    private static final Pattern CNNC_UNIT_PATTERN = Pattern.compile("\\d+\\s*号");
+    private static final String[] CNNC_HEADER_STOP_LABELS = new String[] {
+            "机组号", "质量计划编号", "核安全等级", "版本", "质保等级", "规范等级", "图号", "内部编号",
+            "零部件名称", "零部件材料", "符号说明"
+    };
 
     @Autowired
     private SfNuclearQualityPlanMapper planMapper;
@@ -116,6 +124,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         SfNuclearQualityPlan plan = requireExisting(planId);
         enrichWorkflowSummary(plan);
         plan.setCanOperate(canOperate(plan, userId));
+        plan.setCanTerminate(canTerminate(plan, userId));
         return plan;
     }
 
@@ -171,6 +180,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         result.put("historyComplete", !Integer.valueOf(0).equals(instance.getHistoryComplete()));
         result.put("instanceStartTime", instance.getCreateTime());
         result.put("instanceEndTime", Integer.valueOf(1).equals(instance.getInstanceStatus())
+                || Integer.valueOf(3).equals(instance.getInstanceStatus())
                 ? instance.getUpdateTime() : null);
         result.put("logs", workflowInstanceService.selectWorkflowLogsByInstanceId(instance.getInstanceId()));
         Map<Integer, JSONObject> grouped = new LinkedHashMap<>();
@@ -358,7 +368,8 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
                 { "编制中", STATUS_EDITING },
                 { "审批中", STATUS_APPROVING },
                 { "已完成", STATUS_COMPLETED },
-                { "已关闭", STATUS_CLOSED }
+                { "已关闭", STATUS_CLOSED },
+                { "异常终止", STATUS_TERMINATED }
         }));
         data.put("stageOptions", optionArray(new Object[][] {
                 { "导入分发", 1 },
@@ -557,6 +568,29 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
 
     @Override
     @Transactional(rollbackFor = Exception.class)
+    public SfNuclearQualityPlan terminateNuclearQualityPlan(Long planId, SfNuclearQualityPlan plan, String operName,
+            Long userId)
+    {
+        // 业务状态和通用流程实例一起落库，避免列表显示仍在流转但待办已取消。
+        String reason = plan == null ? null : plan.getWorkflowOpinion();
+        SfNuclearQualityPlan current = requireLockedExisting(planId);
+        if (current.getWorkflowInstanceId() == null)
+        {
+            throw new ServiceException("流程实例不存在，不能终止");
+        }
+        if (isFinished(current))
+        {
+            throw new ServiceException("质量计划已结束，不能终止");
+        }
+        workflowInstanceService.terminateWorkflowInstance(current.getWorkflowInstanceId(), userId, operName, reason, operName);
+        current.setStatus(STATUS_TERMINATED);
+        current.setUpdateBy(operName);
+        planMapper.updateNuclearQualityPlan(current);
+        return selectNuclearQualityPlanById(current.getPlanId(), userId);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
     public int deleteNuclearQualityPlanByIds(Long[] planIds)
     {
         // 进行中的流程仍保留业务主体；已完成计划允许按用户操作逻辑删除。
@@ -608,12 +642,12 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     @Override
     public JSONObject importCnncProcessRows(MultipartFile file)
     {
-        validateImportFile(file);
-        JSONObject result = new JSONObject();
-        result.put("templateType", TEMPLATE_CNNC);
-        result.put("qualityRows", new JSONArray());
-        result.put("total", 0);
-        result.put("fileName", file.getOriginalFilename());
+        validateCnncImportFile(file);
+        JSONObject result = readCnncImport(file);
+        if (result.getJSONArray("qualityRows").isEmpty())
+        {
+            throw new ServiceException("导入失败：未识别到中核质量计划明细");
+        }
         return result;
     }
 
@@ -671,6 +705,22 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         try
         {
             return workflowInstanceService.isCurrentAssignee(FORM_KEY, plan.getWorkflowInstanceId(), userId);
+        }
+        catch (ServiceException ignored)
+        {
+            return false;
+        }
+    }
+
+    private boolean canTerminate(SfNuclearQualityPlan plan, Long userId)
+    {
+        if (plan == null || plan.getWorkflowInstanceId() == null || isFinished(plan))
+        {
+            return false;
+        }
+        try
+        {
+            return workflowInstanceService.isWorkflowManager(FORM_KEY, userId);
         }
         catch (ServiceException ignored)
         {
@@ -775,7 +825,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
 
     private void validateStatus(Integer status)
     {
-        if (status != null && (status < STATUS_DRAFT || status > STATUS_CLOSED))
+        if (status != null && (status < STATUS_DRAFT || status > STATUS_TERMINATED))
         {
             throw new ServiceException("质量计划状态不正确");
         }
@@ -956,6 +1006,19 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         }
     }
 
+    private void validateCnncImportFile(MultipartFile file)
+    {
+        if (file == null || file.isEmpty())
+        {
+            throw new ServiceException("导入失败：请选择中核质量计划 Word 模板文件");
+        }
+        String fileName = StringUtils.defaultString(file.getOriginalFilename()).toLowerCase();
+        if (!fileName.endsWith(".doc") && !fileName.endsWith(".docx"))
+        {
+            throw new ServiceException("导入失败：仅支持 .doc / .docx 文件");
+        }
+    }
+
     private JSONObject readCgnImport(MultipartFile file)
     {
         String fileName = StringUtils.defaultString(file.getOriginalFilename()).toLowerCase();
@@ -996,8 +1059,51 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
                 processRows.addAll(readCgnProcessRows(table));
             }
         }
+        validateCgnImportData(data);
         renumberRows(processRows);
         return buildCgnImportResult(file, processRows, data, modRows);
+    }
+
+    private JSONObject readCnncImport(MultipartFile file)
+    {
+        String fileName = StringUtils.defaultString(file.getOriginalFilename()).toLowerCase();
+        try
+        {
+            return readCnncWordImport(file, fileName);
+        }
+        catch (ServiceException e)
+        {
+            throw e;
+        }
+        catch (Exception e)
+        {
+            throw new ServiceException("导入失败：中核模板文件格式不支持或内容无法解析");
+        }
+    }
+
+    private JSONObject readCnncWordImport(MultipartFile file, String fileName) throws Exception
+    {
+        // 中核 Word 模板明细可能跨多个表格，统一收集后按页面明细重新排序。
+        List<List<List<String>>> tables = fileName.endsWith(".docx") ? readDocxTables(file) : readDocTables(file);
+        JSONObject data = new JSONObject();
+        JSONArray qualityRows = new JSONArray();
+        for (List<List<String>> table : tables)
+        {
+            fillCnncData(data, table);
+            if (isCnncProcessTable(table))
+            {
+                qualityRows.addAll(readCnncQualityRows(table));
+            }
+        }
+        validateCnncImportData(data);
+        renumberRows(qualityRows);
+        JSONObject result = new JSONObject();
+        result.put("templateType", TEMPLATE_CNNC);
+        result.put("data", data);
+        result.put("qualityRows", qualityRows);
+        result.put("total", qualityRows.size());
+        result.put("fileName", file.getOriginalFilename());
+        return result;
     }
 
     private List<List<List<String>>> readDocTables(MultipartFile file) throws Exception
@@ -1072,7 +1178,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     {
         for (List<String> row : table)
         {
-            List<String> cells = compactCells(row);
+            List<String> cells = cleanCells(row);
             putNextValue(data, cells, "process", "制造工序", "Process");
             putNextValue(data, cells, "jobNo", "工号", "Job No.");
             String internalNo = findLabelValue(cells, "质量计划内部文件编号", "内部文件编号");
@@ -1086,17 +1192,45 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         }
     }
 
+    private void validateCgnImportData(JSONObject data)
+    {
+        List<String> missing = new ArrayList<>();
+        if (StringUtils.isEmpty(data.getString("process")))
+        {
+            missing.add("制造工序");
+        }
+        if (StringUtils.isEmpty(data.getString("jobNo")))
+        {
+            missing.add("工号Job No.");
+        }
+        if (!missing.isEmpty())
+        {
+            throw new ServiceException("导入失败：" + String.join("、", missing) + "不能为空");
+        }
+    }
+
     private void putNextValue(JSONObject data, List<String> cells, String key, String... labels)
     {
-        if (!StringUtils.isEmpty(data.getString(key)))
+        String value = findLabelValue(cells, labels);
+        putImportValue(data, key, value);
+    }
+
+    private void putImportValue(JSONObject data, String key, String value)
+    {
+        if (StringUtils.isEmpty(value))
         {
             return;
         }
-        String value = findLabelValue(cells, labels);
-        if (!StringUtils.isEmpty(value))
+        String existing = data.getString(key);
+        if (StringUtils.isEmpty(existing) || (isImportPlaceholder(existing) && !isImportPlaceholder(value)))
         {
             data.put(key, value);
         }
+    }
+
+    private boolean isImportPlaceholder(String value)
+    {
+        return cleanWordText(value).matches("(?i)x+");
     }
 
     private String findLabelValue(List<String> cells, String... labels)
@@ -1104,18 +1238,21 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         for (int i = 0; i < cells.size(); i++)
         {
             String cell = trim(cells.get(i));
+            String normalizedCell = normalizeHeader(cell);
             for (String label : labels)
             {
-                if (matches(normalizeHeader(cell), label))
+                // 标签必须位于单元格开头，避免填写说明中的“工号”等字样被误识别为字段。
+                if (normalizedCell.startsWith(normalizeHeader(label)))
                 {
                     String inline = valueAfterColon(cell);
                     if (!StringUtils.isEmpty(inline))
                     {
                         return inline;
                     }
-                    for (int j = i + 1; j < cells.size(); j++)
+                    int valueIndex = i + 1;
+                    if (valueIndex < cells.size())
                     {
-                        String value = trim(cells.get(j));
+                        String value = trim(cells.get(valueIndex));
                         if (!StringUtils.isEmpty(value) && !looksLikeLabel(value))
                         {
                             return value;
@@ -1136,7 +1273,199 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     private boolean looksLikeLabel(String value)
     {
         String text = normalizeHeader(value);
-        return matches(text, "质量计划内部文件编号", "制造工序", "工号", "版本", "质量计划名称", "Process", "Job No.", "Rev");
+        for (String label : List.of("质量计划内部文件编号", "制造工序", "工号", "版本", "质量计划名称", "Process", "Job No.", "Rev"))
+        {
+            if (text.startsWith(normalizeHeader(label)))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void fillCnncData(JSONObject data, List<List<String>> table)
+    {
+        for (List<String> row : table)
+        {
+            List<String> cells = compactCells(row);
+            putCnncMachineUnits(data, cells);
+            putCnncValue(data, cells, "nuclearSafetyClass", "核安全等级");
+            putCnncValue(data, cells, "qapGradeTable", "质保等级");
+            putCnncValue(data, cells, "specGrade", "规范等级");
+            putCnncValue(data, cells, "componentName", "零部件名称");
+            putCnncValue(data, cells, "componentMaterial", "零部件材料");
+            putCnncValue(data, cells, "tableDrawingNo", "图号");
+            putCnncValue(data, cells, "tableInternalNo", "内部编号");
+        }
+    }
+
+    private void putCnncMachineUnits(JSONObject data, List<String> cells)
+    {
+        JSONArray existing = data.getJSONArray("tableUnits");
+        if (existing != null && !existing.isEmpty())
+        {
+            return;
+        }
+        JSONArray units = extractCnncMachineUnits(findCnncMachineUnitValue(cells));
+        if (!units.isEmpty())
+        {
+            data.put("tableUnits", units);
+        }
+    }
+
+    private void putCnncValue(JSONObject data, List<String> cells, String key, String label)
+    {
+        String value = findCnncLabelValue(cells, label);
+        putImportValue(data, key, value);
+    }
+
+    private String findCnncLabelValue(List<String> cells, String label)
+    {
+        // 中核模板可能把多个“标签：值”塞进同一格，取值时要截到下一个已知标签前。
+        for (int i = 0; i < cells.size(); i++)
+        {
+            String cell = cleanWordText(cells.get(i));
+            if (!matches(normalizeHeader(cell), label))
+            {
+                continue;
+            }
+            String inline = valueAfterLabel(cell, label);
+            if (!StringUtils.isEmpty(inline))
+            {
+                return inline;
+            }
+            for (int j = i + 1; j < cells.size(); j++)
+            {
+                String value = cleanWordText(cells.get(j));
+                if (!StringUtils.isEmpty(value) && !looksLikeCnncLabel(value))
+                {
+                    return value;
+                }
+            }
+        }
+        return "";
+    }
+
+    private String findCnncMachineUnitValue(List<String> cells)
+    {
+        // 机组号的复选框和值在 Word 中可能拆成多格，连续收集到下一个字段标签前再提取合法机组号。
+        for (int i = 0; i < cells.size(); i++)
+        {
+            String cell = cleanWordText(cells.get(i));
+            if (!matches(normalizeHeader(cell), "机组号"))
+            {
+                continue;
+            }
+            List<String> parts = new ArrayList<>();
+            String inline = valueAfterLabel(cell, "机组号");
+            if (!StringUtils.isEmpty(inline))
+            {
+                parts.add(inline);
+            }
+            for (int j = i + 1; j < cells.size(); j++)
+            {
+                String value = cleanWordText(cells.get(j));
+                if (StringUtils.isEmpty(value))
+                {
+                    continue;
+                }
+                if (looksLikeCnncLabel(value))
+                {
+                    break;
+                }
+                parts.add(value);
+            }
+            return String.join(" ", parts);
+        }
+        return "";
+    }
+
+    private String valueAfterLabel(String value, String label)
+    {
+        String text = cleanWordText(value);
+        int index = text.indexOf(label);
+        if (index < 0)
+        {
+            return "";
+        }
+        String tail = text.substring(index + label.length()).replaceFirst("^[\\s:：]+", "");
+        int stop = nextCnncLabelIndex(tail, label);
+        return cleanWordText(stop >= 0 ? tail.substring(0, stop) : tail);
+    }
+
+    private int nextCnncLabelIndex(String value, String currentLabel)
+    {
+        int next = -1;
+        for (String label : CNNC_HEADER_STOP_LABELS)
+        {
+            if (label.equals(currentLabel))
+            {
+                continue;
+            }
+            int index = value.indexOf(label);
+            if (index >= 0 && (next < 0 || index < next))
+            {
+                next = index;
+            }
+        }
+        return next;
+    }
+
+    private boolean looksLikeCnncLabel(String value)
+    {
+        String text = normalizeHeader(value);
+        for (String label : CNNC_HEADER_STOP_LABELS)
+        {
+            if (matches(text, label))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private JSONArray extractCnncMachineUnits(String value)
+    {
+        JSONArray units = new JSONArray();
+        Matcher matcher = CNNC_UNIT_PATTERN.matcher(cleanWordText(value));
+        while (matcher.find())
+        {
+            String unit = cleanWordText(matcher.group()).replace(" ", "");
+            if (!units.contains(unit))
+            {
+                units.add(unit);
+            }
+        }
+        return units;
+    }
+
+    private void validateCnncImportData(JSONObject data)
+    {
+        List<String> missing = new ArrayList<>();
+        JSONArray units = data.getJSONArray("tableUnits");
+        if (units == null || units.isEmpty())
+        {
+            missing.add("机组号");
+        }
+        addMissingCnncField(missing, data, "nuclearSafetyClass", "核安全等级");
+        addMissingCnncField(missing, data, "qapGradeTable", "质保等级");
+        addMissingCnncField(missing, data, "specGrade", "规范等级");
+        addMissingCnncField(missing, data, "componentName", "零部件名称");
+        addMissingCnncField(missing, data, "componentMaterial", "零部件材料");
+        addMissingCnncField(missing, data, "tableDrawingNo", "图号");
+        addMissingCnncField(missing, data, "tableInternalNo", "内部编号");
+        if (!missing.isEmpty())
+        {
+            throw new ServiceException("导入失败：" + String.join("、", missing) + "不能为空");
+        }
+    }
+
+    private void addMissingCnncField(List<String> missing, JSONObject data, String key, String label)
+    {
+        if (StringUtils.isEmpty(data.getString(key)))
+        {
+            missing.add(label);
+        }
     }
 
     private boolean isCgnModificationTable(List<List<String>> table)
@@ -1214,6 +1543,49 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         return rows;
     }
 
+    private boolean isCnncProcessTable(List<List<String>> table)
+    {
+        String text = normalizeHeader(flatten(table));
+        return matches(text, "序号")
+                && matches(text, "工序名称")
+                && matches(text, "作业依据文件", "文件编号")
+                && matches(text, "质量控制点")
+                && matches(text, "实施情况", "签字盖章日期");
+    }
+
+    private JSONArray readCnncQualityRows(List<List<String>> table)
+    {
+        // 中核明细按固定列位映射，保留空单元格位置，避免控制点和实施情况错位。
+        JSONArray rows = new JSONArray();
+        for (List<String> sourceRow : table)
+        {
+            List<String> cells = cleanCells(sourceRow);
+            if (!isCnncWordDataRow(cells))
+            {
+                continue;
+            }
+            JSONObject row = new JSONObject();
+            row.put("no", String.valueOf(rows.size() + 1));
+            row.put("procedure", get(cells, 1));
+            row.put("docNo", get(cells, 2));
+            row.put("docRev", get(cells, 3));
+            row.put("pointA", get(cells, 4));
+            row.put("pointB", get(cells, 5));
+            row.put("pointC", get(cells, 6));
+            row.put("operator", get(cells, 7));
+            row.put("implA", get(cells, 8));
+            row.put("implB", get(cells, 9));
+            row.put("implC", get(cells, 10));
+            row.put("recordNo", get(cells, 11));
+            row.put("remark", get(cells, 12));
+            if (!isImportRowBlank(row, TEMPLATE_CNNC))
+            {
+                rows.add(row);
+            }
+        }
+        return rows;
+    }
+
     private List<String> cleanCells(List<String> cells)
     {
         // 广核明细按固定列位置映射，空单元格必须保留，否则通知点会左移到文件号。
@@ -1245,7 +1617,22 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         {
             return false;
         }
-        return first.matches("\\d+") || (!StringUtils.isEmpty(get(cells, 1)) && !looksLikeLabel(get(cells, 1)));
+        return first.matches("\\d+");
+    }
+
+    private boolean isCnncWordDataRow(List<String> cells)
+    {
+        if (cells.size() < 2)
+        {
+            return false;
+        }
+        String all = normalizeHeader(String.join("", cells));
+        if (matches(all, "序号", "工序名称", "作业依据文件", "质量控制点", "实施情况")
+                || matches(all, "符号说明"))
+        {
+            return false;
+        }
+        return trim(cells.get(0)).matches("\\d+");
     }
 
     private List<String> compactCells(List<String> cells)
@@ -1738,6 +2125,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     private boolean isFinished(SfNuclearQualityPlan plan)
     {
         return plan != null && (Integer.valueOf(STATUS_COMPLETED).equals(plan.getStatus())
+                || Integer.valueOf(STATUS_TERMINATED).equals(plan.getStatus())
                 || (plan.getStage() != null && plan.getStage() >= STAGE_COMPLETED));
     }
 
