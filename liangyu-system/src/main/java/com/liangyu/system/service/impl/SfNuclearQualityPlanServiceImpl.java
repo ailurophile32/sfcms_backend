@@ -605,6 +605,18 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         return result;
     }
 
+    @Override
+    public JSONObject importCnncProcessRows(MultipartFile file)
+    {
+        validateImportFile(file);
+        JSONObject result = new JSONObject();
+        result.put("templateType", TEMPLATE_CNNC);
+        result.put("qualityRows", new JSONArray());
+        result.put("total", 0);
+        result.put("fileName", file.getOriginalFilename());
+        return result;
+    }
+
     private SfNuclearQualityPlan saveIncoming(SfNuclearQualityPlan current, SfNuclearQualityPlan incoming, String operName,
             boolean validateStageOne)
     {
@@ -1175,7 +1187,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         JSONArray rows = new JSONArray();
         for (List<String> sourceRow : table)
         {
-            List<String> cells = compactCells(sourceRow);
+            List<String> cells = cleanCells(sourceRow);
             if (!isCgnWordDataRow(cells))
             {
                 continue;
@@ -1186,17 +1198,31 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             row.put("appDocNo", get(cells, 2));
             row.put("appRev", get(cells, 3));
             row.put("operator", get(cells, 4));
-            row.put("notification", get(cells, 5));
-            row.put("witnessI", get(cells, 6));
-            row.put("witnessII", get(cells, 7));
-            row.put("recordNo", get(cells, 8));
-            row.put("annotation", get(cells, 9));
+            boolean dualNotification = cells.size() > 10;
+            row.put("notificationPoint1", get(cells, 5));
+            row.put("notificationPoint2", dualNotification ? get(cells, 6) : "");
+            int offset = dualNotification ? 1 : 0;
+            row.put("witnessI", get(cells, 6 + offset));
+            row.put("witnessII", get(cells, 7 + offset));
+            row.put("recordNo", get(cells, 8 + offset));
+            row.put("annotation", get(cells, 9 + offset));
             if (!isImportRowBlank(row, TEMPLATE_CGN))
             {
                 rows.add(row);
             }
         }
         return rows;
+    }
+
+    private List<String> cleanCells(List<String> cells)
+    {
+        // 广核明细按固定列位置映射，空单元格必须保留，否则通知点会左移到文件号。
+        List<String> cleaned = new ArrayList<>();
+        for (String cell : cells)
+        {
+            cleaned.add(cleanWordText(cell));
+        }
+        return cleaned;
     }
 
     private void renumberRows(JSONArray rows)
@@ -1240,8 +1266,9 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
 
     private String cleanWordText(String value)
     {
-        return trim(StringUtils.defaultString(value).replace('\u0007', ' ').replace('\r', ' ')
-                .replace('\n', ' ').replaceAll("\\s+", " "));
+        return trim(StringUtils.defaultString(value).replace('\u0007', ' ').replace('\u00A0', ' ')
+                .replace('\u3000', ' ').replace('\u200B', ' ').replace('\uFEFF', ' ')
+                .replace('\r', ' ').replace('\n', ' ').replace('\t', ' ').replaceAll("\\s+", " "));
     }
 
     private String flatten(List<List<String>> table)
@@ -1388,9 +1415,13 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             {
                 header.put("operator", index);
             }
-            else if (matches(text, "通知点", "控制点", "见证点"))
+            else if (matches(text, "通知点ii", "通知点2", "notificationpointii", "notificationpoint2"))
             {
-                header.put("notification", index);
+                header.put("notificationPoint2", index);
+            }
+            else if (matches(text, "通知点i", "通知点1", "通知点", "控制点", "见证点", "notificationpointi", "notificationpoint1", "notificationpoint"))
+            {
+                header.put("notificationPoint1", index);
             }
             else if (matches(text, "上发厂代表", "一级见证", "见证i", "见证1"))
             {
@@ -1497,7 +1528,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         for (String key : importKeys(templateType))
         {
             Integer index = header.get(key);
-            row.put(key, index == null || index >= cells.length ? "" : trim(cells[index]));
+            row.put(key, index == null || index >= cells.length ? "" : cleanWordText(cells[index]));
         }
         return row;
     }
@@ -1505,7 +1536,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     private String[] importKeys(Integer templateType)
     {
         return Integer.valueOf(TEMPLATE_CGN).equals(templateType)
-                ? new String[] { "no", "desc", "appDocNo", "appRev", "operator", "notification", "witnessI", "witnessII", "recordNo", "annotation" }
+                ? new String[] { "no", "desc", "appDocNo", "appRev", "operator", "notificationPoint1", "notificationPoint2", "witnessI", "witnessII", "recordNo", "annotation" }
                 : new String[] { "no", "procedure", "docNo", "docRev", "pointA", "pointB", "pointC", "operator", "implA", "implB", "implC", "recordNo", "remark" };
     }
 
@@ -1528,12 +1559,12 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             return "";
         }
         Cell cell = row.getCell(index);
-        return cell == null ? "" : trim(new DataFormatter().formatCellValue(cell));
+        return cell == null ? "" : cleanWordText(new DataFormatter().formatCellValue(cell));
     }
 
     private String normalizeHeader(String text)
     {
-        return StringUtils.defaultString(text).replace("\uFEFF", "").replaceAll("[\\s:：/\\\\（）()\\[\\]【】]", "").toLowerCase();
+        return cleanWordText(text).replaceAll("[\\s:：/\\\\（）()\\[\\]【】]", "").toLowerCase();
     }
 
     private boolean matches(String text, String... aliases)
@@ -1572,7 +1603,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             }
             else if (c == ',' && !quoted)
             {
-                cells.add(trim(cell.toString()));
+                cells.add(cleanWordText(cell.toString()));
                 cell.setLength(0);
             }
             else
@@ -1580,7 +1611,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
                 cell.append(c);
             }
         }
-        cells.add(trim(cell.toString()).replace("\uFEFF", ""));
+        cells.add(cleanWordText(cell.toString()));
         return cells.toArray(new String[0]);
     }
 
@@ -1743,6 +1774,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
 
     private String trim(String value)
     {
-        return value == null ? "" : value.trim();
+        return value == null ? "" : value.replace('\u00A0', ' ').replace('\u3000', ' ')
+                .replace('\u200B', ' ').replace('\uFEFF', ' ').trim();
     }
 }

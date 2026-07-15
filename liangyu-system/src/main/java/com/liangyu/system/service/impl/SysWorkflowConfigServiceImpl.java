@@ -166,6 +166,8 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         copy.setFormKey(source.getFormKey());
         copy.setFormType(source.getFormType());
         copy.setVersion(source.getVersion());
+        copy.setManagerUserId(source.getManagerUserId());
+        copy.setManagerUserName(source.getManagerUserName());
         copy.setStatus(STATUS_DISABLED);
         copy.setConfigJson(source.getConfigJson());
         copy.setRemark(source.getRemark());
@@ -447,6 +449,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
             workflowConfig.setFormTypeName(businessForm.formName());
         }
         workflowConfig.setVersion(trim(workflowConfig.getVersion()));
+        workflowConfig.setManagerUserName(StringUtils.defaultString(trim(workflowConfig.getManagerUserName())));
         workflowConfig.setStatus(STATUS_DISABLED.equals(workflowConfig.getStatus()) ? STATUS_DISABLED : STATUS_ENABLED);
         workflowConfig.setConfigJson(normalizeConfigJson(trim(workflowConfig.getConfigJson())));
     }

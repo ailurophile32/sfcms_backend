@@ -144,6 +144,15 @@ public class SfNuclearQualityPlanController extends BaseController
         return success(planService.importCgnProcessRows(file));
     }
 
+    /** 导入中核质量计划模板，当前仅保留独立入口。 */
+    @Log(title = "中核质量计划明细导入", businessType = BusinessType.IMPORT)
+    @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:import') or @workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).NUCLEAR_QUALITY_PLAN.code())")
+    @PostMapping("/import/cnnc")
+    public AjaxResult importCnnc(@RequestParam("file") MultipartFile file)
+    {
+        return success(planService.importCnncProcessRows(file));
+    }
+
     /** 逻辑删除尚未启动流程的质量计划。 */
     @Log(title = "核电质量计划", businessType = BusinessType.DELETE)
     @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:remove') or @workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).NUCLEAR_QUALITY_PLAN.code())")

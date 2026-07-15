@@ -47,6 +47,9 @@ public interface ISfNuclearQualityPlanService
     /** 解析并校验广核质量计划导入模板。 */
     JSONObject importCgnProcessRows(MultipartFile file);
 
+    /** 预留中核质量计划独立导入入口，当前仅返回空明细。 */
+    JSONObject importCnncProcessRows(MultipartFile file);
+
     /** 仅允许逻辑删除尚未启动流程的质量计划。 */
     int deleteNuclearQualityPlanByIds(Long[] planIds);
 }

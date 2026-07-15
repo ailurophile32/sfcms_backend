@@ -27,6 +27,11 @@ public class SysWorkflowConfigSnapshot extends BaseEntity
 
     private String version;
 
+    /** 发布时的流程管理员快照，仅用于版本追溯。 */
+    private Long managerUserId;
+
+    private String managerUserName;
+
     private String configFingerprint;
 
     /** 已解析并冻结办理人用户ID的运行配置。 */

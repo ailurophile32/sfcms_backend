@@ -52,13 +52,13 @@
         select <include refid="taskColumns"/> from sys_workflow_task
         where instance_id = #{instanceId} and node_round = #{nodeRound}
           and record_type = 0 and task_status = 0 and del_flag = '0'
-        order by task_id
+        order by task_id desc
     </select>
 
     <select id="selectWorkflowTaskHistory" resultMap="SysWorkflowTaskResult">
         select <include refid="taskColumns"/> from sys_workflow_task
         where instance_id = #{instanceId} and del_flag = '0'
-        order by node_round, task_id
+        order by node_round, task_id desc
     </select>
 
     <select id="selectPendingTaskNotices" resultMap="SysWorkflowTaskResult">

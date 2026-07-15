@@ -116,6 +116,8 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         published.setFormKey(requireFormKey(config.getFormKey(), config.getFormType()));
         published.setFormType(config.getFormType());
         published.setVersion(config.getVersion());
+        published.setManagerUserId(config.getManagerUserId());
+        published.setManagerUserName(config.getManagerUserName());
         published.setConfigFingerprint(config.getConfigFingerprint());
         published.setConfigSnapshot(snapshot);
         published.setDelFlag(DEL_FLAG_NORMAL);
