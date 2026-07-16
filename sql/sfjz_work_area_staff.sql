@@ -28,8 +28,7 @@ CREATE TABLE IF NOT EXISTS `sf_work_area_staff_user` (
   `nick_name` VARCHAR(64) DEFAULT '' COMMENT '用户姓名快照',
   `dept_name` VARCHAR(100) DEFAULT '' COMMENT '部门名称快照',
   PRIMARY KEY (`rel_id`),
-  UNIQUE KEY `uk_sf_work_area_staff_user` (`config_id`, `user_id`),
-  KEY `idx_sf_work_area_staff_user_config` (`config_id`)
+  UNIQUE KEY `uk_sf_work_area_staff_user` (`config_id`, `user_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='工区关联人员明细表';
 
 SET @basic_settings_menu_id := (

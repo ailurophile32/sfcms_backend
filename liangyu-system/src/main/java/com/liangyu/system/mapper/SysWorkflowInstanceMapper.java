@@ -17,7 +17,7 @@ public interface SysWorkflowInstanceMapper
     SysWorkflowInstance selectWorkflowInstanceByIdForUpdate(Long instanceId);
 
     /** 按业务表单编码和业务主键查询唯一实例。 */
-    SysWorkflowInstance selectWorkflowInstanceByBusiness(@Param("formKey") Integer formKey, @Param("businessId") String businessId);
+    SysWorkflowInstance selectWorkflowInstanceByBusiness(@Param("formKey") Integer formKey, @Param("businessId") Long businessId);
 
     /** 新增实例并回填主键。 */
     int insertWorkflowInstance(SysWorkflowInstance workflowInstance);

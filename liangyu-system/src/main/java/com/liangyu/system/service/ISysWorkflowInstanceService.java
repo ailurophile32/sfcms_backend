@@ -17,10 +17,10 @@ public interface ISysWorkflowInstanceService
     SysWorkflowInstance selectWorkflowInstanceById(Long instanceId);
 
     /** 兼容旧菜单ID调用并查询业务流程实例。 */
-    SysWorkflowInstance selectWorkflowInstanceByBusiness(Long formType, String businessId);
+    SysWorkflowInstance selectWorkflowInstanceByBusiness(Long formType, Long businessId);
 
     /** 按稳定业务表单编码和业务主键查询流程实例。 */
-    SysWorkflowInstance selectWorkflowInstanceByBusiness(Integer formKey, String businessId);
+    SysWorkflowInstance selectWorkflowInstanceByBusiness(Integer formKey, Long businessId);
 
     /** 发布并冻结配置中的办理人和抄送人快照。 */
     SysWorkflowConfigSnapshot publishWorkflowConfigSnapshot(SysWorkflowConfig config, String createBy);
@@ -41,10 +41,10 @@ public interface ISysWorkflowInstanceService
     boolean isWorkflowManager(Integer formKey, Long userId);
 
     /** 兼容旧菜单ID调用并启动流程实例。 */
-    SysWorkflowInstance startWorkflowInstance(Long formType, String businessId, String businessNo, String createBy);
+    SysWorkflowInstance startWorkflowInstance(Long formType, Long businessId, String businessNo, String createBy);
 
     /** 使用启用快照启动业务流程并生成首节点任务。 */
-    SysWorkflowInstance startWorkflowInstance(Integer formKey, String businessId, String businessNo, String createBy);
+    SysWorkflowInstance startWorkflowInstance(Integer formKey, Long businessId, String businessNo, String createBy);
 
     /** 办理当前任务；按或签/会签规则决定等待、流转或办结。 */
     SysWorkflowInstance advanceWorkflowInstance(Long instanceId, int expectedNodeIndex, String action, Long operatorUserId,
@@ -64,8 +64,23 @@ public interface ISysWorkflowInstanceService
     /** 查询当前用户的流程待办通知。 */
     List<SysWorkflowTask> selectPendingTaskNotices(Long userId);
 
+    /** 查询当前用户通知待办页的任务列表。 */
+    List<SysWorkflowTask> selectWorkflowTaskPage(Long userId, SysWorkflowTask query);
+
+    /** 查询当前用户通知待办页顶部统计。 */
+    SysWorkflowTask selectWorkflowTaskSummary(Long userId);
+
     /** 标记当前用户自己的指定待办为已读。 */
     int markWorkflowTaskRead(Long taskId, Long userId);
+
+    /** 标记当前用户自己的指定待办为未读。 */
+    int markWorkflowTaskUnread(Long taskId, Long userId);
+
+    /** 批量标记当前用户自己的指定待办为已读。 */
+    int markWorkflowTasksRead(Long[] taskIds, Long userId);
+
+    /** 标记当前用户自己的全部待办为已读。 */
+    int markAllWorkflowTasksRead(Long userId);
 
     /** 查询统一流程日志中心列表。 */
     List<SysWorkflowLog> selectWorkflowLogList(SysWorkflowLog workflowLog);
