@@ -4,7 +4,7 @@ import com.liangyu.common.core.domain.entity.SysMenu;
 import java.util.List;
 import java.util.Set;
 
-/** Grants workflow assignees dynamic menu and button permissions for business forms. */
+/** Grants workflow assignees and managers dynamic menu and button permissions for business forms. */
 public interface IWorkflowDynamicPermissionService
 {
     /** Returns extra permission strings granted by published workflow snapshots. */

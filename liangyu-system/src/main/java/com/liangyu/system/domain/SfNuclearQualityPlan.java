@@ -56,6 +56,9 @@ public class SfNuclearQualityPlan extends BaseEntity
 
     private Boolean canOperate;
 
+    /** 当前用户是否为流程管理员且可终止运行中的流程。 */
+    private Boolean canTerminate;
+
     /** 当前节点是否允许退回，仅用于按钮展示；服务端退回仍独立校验。 */
     private Boolean canReject;
 

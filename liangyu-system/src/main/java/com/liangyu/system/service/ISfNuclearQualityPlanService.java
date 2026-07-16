@@ -41,11 +41,18 @@ public interface ISfNuclearQualityPlanService
     SfNuclearQualityPlan rejectNuclearQualityPlan(Long planId, SfNuclearQualityPlan plan, String operName,
             Long userId);
 
+    /** 流程管理员填写原因后终止运行中的质量计划流程。 */
+    SfNuclearQualityPlan terminateNuclearQualityPlan(Long planId, SfNuclearQualityPlan plan, String operName,
+            Long userId);
+
     /** 解析并校验 Excel/CSV 质量计划明细。 */
     JSONObject importProcessRows(MultipartFile file, Integer templateType);
 
     /** 解析并校验广核质量计划导入模板。 */
     JSONObject importCgnProcessRows(MultipartFile file);
+
+    /** 解析并校验中核质量计划 Word 导入模板。 */
+    JSONObject importCnncProcessRows(MultipartFile file);
 
     /** 仅允许逻辑删除尚未启动流程的质量计划。 */
     int deleteNuclearQualityPlanByIds(Long[] planIds);

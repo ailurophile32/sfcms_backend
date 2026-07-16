@@ -13,6 +13,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="formKey"           column="form_key"           />
         <result property="formTypeName"      column="form_type_name"     />
         <result property="version"           column="version"            />
+        <result property="managerUserId"     column="manager_user_id"    />
+        <result property="managerUserName"   column="manager_user_name"  />
         <result property="configFingerprint" column="config_fingerprint" />
         <result property="configSnapshot"    column="config_snapshot"    />
         <result property="delFlag"           column="del_flag"           />
@@ -24,7 +26,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <sql id="selectWorkflowConfigSnapshotVo">
         select s.snapshot_id, s.config_id, s.flow_code, s.flow_name, s.form_type,
                s.form_key, m.menu_name as form_type_name,
-               s.version, s.config_fingerprint, s.config_snapshot, s.del_flag,
+               s.version, s.manager_user_id, s.manager_user_name,
+               s.config_fingerprint, s.config_snapshot, s.del_flag,
                s.create_by, s.create_time, s.remark
         from sys_workflow_config_snapshot s
         left join sys_menu m on s.form_type = m.menu_id
@@ -63,13 +66,13 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <insert id="insertWorkflowConfigSnapshot" parameterType="com.liangyu.system.domain.SysWorkflowConfigSnapshot" useGeneratedKeys="true" keyProperty="snapshotId">
         insert into sys_workflow_config_snapshot(
             config_id, flow_code, flow_name, form_type, form_key, version,
-            config_fingerprint, config_snapshot, del_flag,
+            manager_user_id, manager_user_name, config_fingerprint, config_snapshot, del_flag,
             <if test="remark != null">remark,</if>
             <if test="createBy != null and createBy != ''">create_by,</if>
             create_time
         ) values (
             #{configId}, #{flowCode}, #{flowName}, #{formType}, #{formKey}, #{version},
-            #{configFingerprint}, #{configSnapshot}, #{delFlag},
+            #{managerUserId}, #{managerUserName}, #{configFingerprint}, #{configSnapshot}, #{delFlag},
             <if test="remark != null">#{remark},</if>
             <if test="createBy != null and createBy != ''">#{createBy},</if>
             sysdate()

@@ -52,13 +52,13 @@
         select <include refid="taskColumns"/> from sys_workflow_task
         where instance_id = #{instanceId} and node_round = #{nodeRound}
           and record_type = 0 and task_status = 0 and del_flag = '0'
-        order by task_id
+        order by task_id desc
     </select>
 
     <select id="selectWorkflowTaskHistory" resultMap="SysWorkflowTaskResult">
         select <include refid="taskColumns"/> from sys_workflow_task
         where instance_id = #{instanceId} and del_flag = '0'
-        order by node_round, task_id
+        order by node_round, task_id desc
     </select>
 
     <select id="selectPendingTaskNotices" resultMap="SysWorkflowTaskResult">
@@ -110,7 +110,7 @@
 
     <update id="cancelPendingWorkflowTasks">
         update sys_workflow_task
-        set task_status = 3, operate_time = sysdate(), remark = #{remark}, update_by = #{updateBy}, update_time = sysdate()
+        set task_status = #{taskStatus}, operate_time = sysdate(), remark = #{remark}, update_by = #{updateBy}, update_time = sysdate()
         where instance_id = #{instanceId} and node_round = #{nodeRound}
           and record_type = 0 and task_status = 0 and del_flag = '0'
         <if test="excludeTaskId != null">and task_id != #{excludeTaskId}</if>
@@ -120,6 +120,6 @@
         update sys_workflow_task
         set to_node_code = #{toNodeCode}, to_node_name = #{toNodeName}, update_time = sysdate()
         where instance_id = #{instanceId} and node_round = #{nodeRound}
-          and record_type = 0 and task_status = 3 and del_flag = '0'
+          and record_type = 0 and task_status = #{taskStatus} and del_flag = '0'
     </update>
 </mapper>

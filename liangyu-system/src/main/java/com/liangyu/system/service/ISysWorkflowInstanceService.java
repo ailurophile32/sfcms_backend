@@ -37,6 +37,9 @@ public interface ISysWorkflowInstanceService
     /** Checks whether the published workflow snapshot has the user in the first node assignee list. */
     boolean isFirstNodeAssignee(Integer formKey, Long userId);
 
+    /** Checks whether the current enabled workflow config has the user as workflow manager. */
+    boolean isWorkflowManager(Integer formKey, Long userId);
+
     /** 兼容旧菜单ID调用并启动流程实例。 */
     SysWorkflowInstance startWorkflowInstance(Long formType, String businessId, String businessNo, String createBy);
 
@@ -50,6 +53,10 @@ public interface ISysWorkflowInstanceService
     /** 将当前节点退回上一节点，并取消同轮其他待办。 */
     SysWorkflowInstance rollbackWorkflowInstance(Long instanceId, int expectedNodeIndex, int targetNodeIndex, String action,
             Long operatorUserId, String operator, String opinion, String updateBy);
+
+    /** 由当前启用配置的流程管理员终止运行中实例，并取消当前待办。 */
+    SysWorkflowInstance terminateWorkflowInstance(Long instanceId, Long operatorUserId, String operator,
+            String reason, String updateBy);
 
     /** 查询实例的任务办理历史。 */
     List<SysWorkflowTask> selectWorkflowTaskHistory(Long instanceId);

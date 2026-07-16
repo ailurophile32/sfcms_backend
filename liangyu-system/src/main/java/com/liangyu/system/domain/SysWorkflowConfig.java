@@ -35,6 +35,11 @@ public class SysWorkflowConfig extends BaseEntity
     @Size(max = 32, message = "版本号长度不能超过32个字符")
     private String version;
 
+    /** 流程管理员用户ID，仅作为配置负责人元数据，不参与运行时办理人解析。 */
+    private Long managerUserId;
+
+    private String managerUserName;
+
     private String status;
 
     /** 节点、办理人、动作和抄送规则的可编辑配置。 */

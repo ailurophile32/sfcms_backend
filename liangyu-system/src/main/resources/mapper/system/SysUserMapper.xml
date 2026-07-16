@@ -155,7 +155,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 		</if>
 		<!-- 数据范围过滤 -->
 		${params.dataScope}
-		order by u.user_id
+		order by u.user_id desc
 	</select>
 
     <select id="selectRolesByUserId" parameterType="Long" resultMap="RoleResult">

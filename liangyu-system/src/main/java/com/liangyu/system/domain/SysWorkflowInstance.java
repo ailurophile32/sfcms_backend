@@ -50,6 +50,7 @@ public class SysWorkflowInstance extends BaseEntity
 
     private String currentAction;
 
+    /** 实例状态使用 WorkflowInstanceStatus 数值编码。 */
     private Integer instanceStatus;
 
     /** 0 表示迁移前历史可能不完整，1 表示可完整追溯。 */

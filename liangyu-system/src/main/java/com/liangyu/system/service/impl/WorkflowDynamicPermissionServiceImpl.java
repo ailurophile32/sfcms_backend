@@ -22,7 +22,7 @@ import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
-/** Maps published workflow assignees to existing sys_menu routes and permission points. */
+/** Maps workflow assignees/managers to existing sys_menu routes and permission points. */
 @Service("workflowDynamicPermissionService")
 public class WorkflowDynamicPermissionServiceImpl implements IWorkflowDynamicPermissionService
 {
@@ -116,7 +116,8 @@ public class WorkflowDynamicPermissionServiceImpl implements IWorkflowDynamicPer
     {
         try
         {
-            return userId != null && workflowInstanceService.isWorkflowAssignee(formKey, userId);
+            return userId != null && (workflowInstanceService.isWorkflowAssignee(formKey, userId)
+                    || workflowInstanceService.isWorkflowManager(formKey, userId));
         }
         catch (ServiceException e)
         {
@@ -142,7 +143,8 @@ public class WorkflowDynamicPermissionServiceImpl implements IWorkflowDynamicPer
     {
         try
         {
-            return userId != null && workflowInstanceService.isFirstNodeAssignee(formKey, userId);
+            return userId != null && (workflowInstanceService.isFirstNodeAssignee(formKey, userId)
+                    || workflowInstanceService.isWorkflowManager(formKey, userId));
         }
         catch (ServiceException e)
         {

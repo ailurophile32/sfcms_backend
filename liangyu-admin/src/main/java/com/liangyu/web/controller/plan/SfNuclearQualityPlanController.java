@@ -113,6 +113,15 @@ public class SfNuclearQualityPlanController extends BaseController
         return success(planService.rejectNuclearQualityPlan(planId, plan, getUsername(), SecurityUtils.getUserId()));
     }
 
+    /** 流程管理员填写原因后终止运行中的质量计划流程。 */
+    @Log(title = "核电质量计划终止流程", businessType = BusinessType.UPDATE)
+    @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:edit') or @workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).NUCLEAR_QUALITY_PLAN.code())")
+    @PostMapping("/{planId}/terminate")
+    public AjaxResult terminate(@PathVariable Long planId, @RequestBody(required = false) SfNuclearQualityPlan plan)
+    {
+        return success(planService.terminateNuclearQualityPlan(planId, plan, getUsername(), SecurityUtils.getUserId()));
+    }
+
     /** 导出当前筛选条件下的核电质量计划列表。 */
     @Log(title = "核电质量计划", businessType = BusinessType.EXPORT)
     @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:export') or @workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).NUCLEAR_QUALITY_PLAN.code())")
@@ -142,6 +151,15 @@ public class SfNuclearQualityPlanController extends BaseController
     public AjaxResult importCgn(@RequestParam("file") MultipartFile file)
     {
         return success(planService.importCgnProcessRows(file));
+    }
+
+    /** 导入中核质量计划 Word 模板。 */
+    @Log(title = "中核质量计划明细导入", businessType = BusinessType.IMPORT)
+    @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:import') or @workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).NUCLEAR_QUALITY_PLAN.code())")
+    @PostMapping("/import/cnnc")
+    public AjaxResult importCnnc(@RequestParam("file") MultipartFile file)
+    {
+        return success(planService.importCnncProcessRows(file));
     }
 
     /** 逻辑删除尚未启动流程的质量计划。 */
