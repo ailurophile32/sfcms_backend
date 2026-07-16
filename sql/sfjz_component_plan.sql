@@ -35,7 +35,6 @@ CREATE TABLE IF NOT EXISTS `sf_component_plan_detail` (
   `remark` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '备注',
   PRIMARY KEY (`detail_id`) USING BTREE,
   UNIQUE KEY `uk_sf_cpd_unique` (`plan_id`, `job_no`, `component_name`, `process_name`, `work_area`) USING BTREE,
-  KEY `idx_sf_cpd_plan` (`plan_id`) USING BTREE,
   KEY `idx_sf_cpd_job` (`job_no`) USING BTREE,
   KEY `idx_sf_cpd_work_area` (`work_area`) USING BTREE
 ) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '部套件计划工序明细表' ROW_FORMAT = Dynamic;

@@ -41,7 +41,7 @@ create table if not exists sys_workflow_instance (
   form_type bigint not null comment '关联菜单ID',
   form_key tinyint unsigned not null comment '业务表单编码（0核电质量计划 1工作联系单 2质量监督放行 3RCA 4见证通知管理 5厂内见证计划）',
   version varchar(32) not null comment '流程版本',
-  business_id varchar(64) not null comment '业务主键',
+  business_id bigint not null comment '业务主键',
   business_no varchar(100) default '' comment '业务单号',
   current_node_index int not null default 0 comment '当前节点序号',
   current_node_code varchar(64) default '' comment '当前节点稳定编码',
@@ -110,7 +110,7 @@ create table if not exists sys_workflow_log (
   flow_name varchar(100) not null comment '流程名称快照',
   flow_version varchar(32) not null comment '流程版本快照',
   form_key tinyint unsigned not null comment '业务表单编码',
-  business_id varchar(64) not null comment '业务主键',
+  business_id bigint not null comment '业务主键',
   business_no varchar(100) default '' comment '业务单号快照',
   node_round int not null comment '节点办理轮次',
   node_index int not null comment '处理节点序号',
@@ -154,6 +154,14 @@ prepare stmt from @ddl; execute stmt; deallocate prepare stmt;
 set @ddl := if((select count(*) from information_schema.statistics where table_schema = database() and table_name = 'sys_workflow_task' and index_name = 'idx_workflow_task_notice') = 0,
   'alter table sys_workflow_task add key idx_workflow_task_notice (assignee_user_id, task_status, read_status, notify_time)', 'select 1');
 prepare stmt from @ddl; execute stmt; deallocate prepare stmt;
+set @ddl := if((select count(*) from information_schema.columns where table_schema = database() and table_name = 'sys_workflow_task' and column_name in ('assignee_user_id','record_type','del_flag','task_status','notify_time','task_id')) = 6
+  and (select count(*) from information_schema.statistics where table_schema = database() and table_name = 'sys_workflow_task' and index_name = 'idx_workflow_task_user_notice') = 0,
+  'alter table sys_workflow_task add key idx_workflow_task_user_notice (assignee_user_id, record_type, del_flag, task_status, notify_time, task_id)', 'select 1');
+prepare stmt from @ddl; execute stmt; deallocate prepare stmt;
+set @ddl := if((select count(*) from information_schema.columns where table_schema = database() and table_name = 'sys_workflow_task' and column_name in ('assignee_user_id','record_type','del_flag','task_status','operate_time','task_id')) = 6
+  and (select count(*) from information_schema.statistics where table_schema = database() and table_name = 'sys_workflow_task' and index_name = 'idx_workflow_task_user_done') = 0,
+  'alter table sys_workflow_task add key idx_workflow_task_user_done (assignee_user_id, record_type, del_flag, task_status, operate_time, task_id)', 'select 1');
+prepare stmt from @ddl; execute stmt; deallocate prepare stmt;
 
 update sys_workflow_task set notify_time = create_time where notify_time is null;
 
@@ -168,6 +176,24 @@ set @ddl := if((select count(*) from information_schema.columns where table_sche
   'alter table sf_nuclear_quality_plan modify status tinyint unsigned not null default 0 comment ''状态（0草稿 1编制中 2审批中 3已完成 4已关闭 5异常终止）''',
   'select 1');
 prepare stmt from @ddl; execute stmt; deallocate prepare stmt;
+set @ddl := if((select count(*) from information_schema.columns where table_schema = database() and table_name = 'sf_nuclear_quality_plan' and column_name in ('del_flag','plan_id')) = 2
+  and (select count(*) from information_schema.statistics where table_schema = database() and table_name = 'sf_nuclear_quality_plan' and index_name = 'idx_sf_nqp_list') = 0,
+  'alter table sf_nuclear_quality_plan add key idx_sf_nqp_list (del_flag, plan_id)', 'select 1');
+prepare stmt from @ddl; execute stmt; deallocate prepare stmt;
+set @ddl := if((select count(*) from information_schema.columns where table_schema = database() and table_name = 'sf_nuclear_quality_plan' and column_name in ('project_name','plan_no','revision','del_flag')) = 4
+  and (select count(*) from information_schema.statistics where table_schema = database() and table_name = 'sf_nuclear_quality_plan' and index_name = 'idx_sf_nqp_unique_lookup') = 0,
+  'alter table sf_nuclear_quality_plan add key idx_sf_nqp_unique_lookup (project_name, plan_no, revision, del_flag)', 'select 1');
+prepare stmt from @ddl; execute stmt; deallocate prepare stmt;
+-- 存量库可能已有 workflow_instance_id 单列旧索引；先升级为包含 del_flag 的关联过滤索引。
+set @sf_nqp_workflow_idx_cols := (select group_concat(column_name order by seq_in_index) from information_schema.statistics
+  where table_schema = database() and table_name = 'sf_nuclear_quality_plan' and index_name = 'idx_sf_nqp_workflow_instance');
+set @ddl := if(@sf_nqp_workflow_idx_cols is not null and @sf_nqp_workflow_idx_cols <> 'workflow_instance_id,del_flag',
+  'alter table sf_nuclear_quality_plan drop index idx_sf_nqp_workflow_instance', 'select 1');
+prepare stmt from @ddl; execute stmt; deallocate prepare stmt;
+set @ddl := if((select count(*) from information_schema.columns where table_schema = database() and table_name = 'sf_nuclear_quality_plan' and column_name in ('workflow_instance_id','del_flag')) = 2
+  and (select count(*) from information_schema.statistics where table_schema = database() and table_name = 'sf_nuclear_quality_plan' and index_name = 'idx_sf_nqp_workflow_instance') = 0,
+  'alter table sf_nuclear_quality_plan add key idx_sf_nqp_workflow_instance (workflow_instance_id, del_flag)', 'select 1');
+prepare stmt from @ddl; execute stmt; deallocate prepare stmt;
 
 alter table sys_workflow_instance
   modify instance_id bigint not null auto_increment comment '流程实例ID',
@@ -175,7 +201,6 @@ alter table sys_workflow_instance
   modify flow_code varchar(32) not null comment '流程编码',
   modify flow_name varchar(100) not null comment '流程名称',
   modify version varchar(32) not null comment '流程版本',
-  modify business_id varchar(64) not null comment '业务主键',
   modify business_no varchar(100) default '' comment '业务单号',
   modify current_node_index int not null default 0 comment '当前节点序号',
   modify current_node_name varchar(100) default '' comment '当前节点名称',
@@ -193,6 +218,38 @@ alter table sys_workflow_instance
   modify update_time datetime comment '更新时间',
   modify remark varchar(500) default '' comment '备注',
   comment='流程实例表';
+
+-- 业务表主键统一为 bigint；仅当历史 business_id 全为数字时执行转换，避免破坏异常旧数据。
+set @ddl := if((select count(*) from information_schema.columns where table_schema = database() and table_name = 'sys_workflow_instance' and column_name = 'business_id') = 1
+  and (select count(*) from sys_workflow_instance where business_id is null or cast(business_id as char) not regexp '^[0-9]+$') = 0,
+  'alter table sys_workflow_instance modify business_id bigint not null comment ''业务主键''',
+  'select 1');
+prepare stmt from @ddl; execute stmt; deallocate prepare stmt;
+set @ddl := if((select count(*) from information_schema.columns where table_schema = database() and table_name = 'sys_workflow_log' and column_name = 'business_id') = 1
+  and (select count(*) from sys_workflow_log where business_id is null or cast(business_id as char) not regexp '^[0-9]+$') = 0,
+  'alter table sys_workflow_log modify business_id bigint not null comment ''业务主键''',
+  'select 1');
+prepare stmt from @ddl; execute stmt; deallocate prepare stmt;
+
+-- 流程实例唯一约束按稳定业务编码 form_key + business_id 生效；历史 form_type 约束仅兼容旧数据迁移。
+set @wf_instance_business_dup := (select count(*) from (
+  select form_key, business_id, del_flag from sys_workflow_instance group by form_key, business_id, del_flag having count(*) > 1
+) t);
+set @wf_instance_business_uk_cols := (select group_concat(column_name order by seq_in_index) from information_schema.statistics
+  where table_schema = database() and table_name = 'sys_workflow_instance' and index_name = 'uk_sys_workflow_instance_business');
+set @ddl := if(@wf_instance_business_dup = 0 and @wf_instance_business_uk_cols is not null and @wf_instance_business_uk_cols <> 'form_key,business_id,del_flag',
+  'alter table sys_workflow_instance drop index uk_sys_workflow_instance_business', 'select 1');
+prepare stmt from @ddl; execute stmt; deallocate prepare stmt;
+set @ddl := if(@wf_instance_business_dup = 0
+  and (select count(*) from information_schema.statistics where table_schema = database() and table_name = 'sys_workflow_instance' and index_name = 'uk_sys_workflow_instance_business') = 0,
+  'alter table sys_workflow_instance add unique key uk_sys_workflow_instance_business (form_key, business_id, del_flag)', 'select 1');
+prepare stmt from @ddl; execute stmt; deallocate prepare stmt;
+set @wf_instance_business_uk_cols := (select group_concat(column_name order by seq_in_index) from information_schema.statistics
+  where table_schema = database() and table_name = 'sys_workflow_instance' and index_name = 'uk_sys_workflow_instance_business');
+set @ddl := if(@wf_instance_business_uk_cols = 'form_key,business_id,del_flag'
+  and (select count(*) from information_schema.statistics where table_schema = database() and table_name = 'sys_workflow_instance' and index_name = 'idx_sys_workflow_instance_form_business') > 0,
+  'alter table sys_workflow_instance drop index idx_sys_workflow_instance_form_business', 'select 1');
+prepare stmt from @ddl; execute stmt; deallocate prepare stmt;
 
 create table if not exists sys_workflow_config_snapshot (
   snapshot_id bigint not null auto_increment comment '流程配置发布快照ID',
@@ -261,6 +318,34 @@ insert into sys_menu values('1074', '流程配置删除', '2008', '4', '#', '', 
 on duplicate key update menu_name = values(menu_name), parent_id = values(parent_id), order_num = values(order_num), perms = values(perms);
 insert into sys_menu values('2009', '流程日志', '1', '9', 'workflow-log', 'system/WorkflowLog/index', '', '', 1, 0, 'C', '0', '0', 'system:workflowLog:list', 'history', 'admin', sysdate(), '', null, '流程日志查询菜单')
 on duplicate key update menu_name = values(menu_name), parent_id = values(parent_id), order_num = values(order_num), path = values(path), component = values(component), perms = values(perms);
+
+set @wf_task_parent := (select menu_id from sys_menu where menu_name = '个人工作台' and parent_id = 0 order by menu_id limit 1);
+-- 通知待办入口直接下发给所有有效角色；重复执行只补缺失菜单和授权。
+insert into sys_menu(menu_id, menu_name, parent_id, order_num, path, component, query, route_name, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark)
+select 1980, '个人工作台', 0, 0, 'workbench', null, '', '', 1, 0, 'M', '0', '0', '', 'dashboard', 'admin', sysdate(), '', null, '个人工作台目录'
+where @wf_task_parent is null;
+set @wf_task_parent := coalesce(@wf_task_parent, 1980);
+set @wf_task_menu := (select menu_id from sys_menu where perms = 'system:workflowTask:list' or component = 'system/WorkflowTask/index' order by menu_id limit 1);
+insert into sys_menu(menu_id, menu_name, parent_id, order_num, path, component, query, route_name, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark)
+select 1981, '通知待办', @wf_task_parent, 1, 'workflow-task', 'system/WorkflowTask/index', '', '', 1, 0, 'C', '0', '0', 'system:workflowTask:list', 'bell', 'admin', sysdate(), '', null, '通知待办菜单'
+where @wf_task_menu is null
+on duplicate key update menu_name = values(menu_name), parent_id = values(parent_id), order_num = values(order_num), path = values(path), component = values(component), perms = values(perms), icon = values(icon), status = values(status);
+set @wf_task_menu := coalesce(@wf_task_menu, 1981);
+insert into sys_menu(menu_id, menu_name, parent_id, order_num, path, component, query, route_name, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark)
+select 19811, '通知待办查询', @wf_task_menu, 1, '#', '', '', '', 1, 0, 'F', '0', '0', 'system:workflowTask:query', '#', 'admin', sysdate(), '', null, ''
+where not exists (select 1 from sys_menu where perms = 'system:workflowTask:query');
+insert into sys_menu(menu_id, menu_name, parent_id, order_num, path, component, query, route_name, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark)
+select 19812, '通知待办已读', @wf_task_menu, 2, '#', '', '', '', 1, 0, 'F', '0', '0', 'system:workflowTask:read', '#', 'admin', sysdate(), '', null, ''
+where not exists (select 1 from sys_menu where perms = 'system:workflowTask:read');
+insert ignore into sys_role_menu(role_id, menu_id)
+select role_id, @wf_task_parent from sys_role where del_flag = '0';
+insert ignore into sys_role_menu(role_id, menu_id)
+select role_id, @wf_task_menu from sys_role where del_flag = '0';
+insert ignore into sys_role_menu(role_id, menu_id)
+select r.role_id, m.menu_id
+from sys_role r
+join sys_menu m on m.parent_id = @wf_task_menu and m.perms in ('system:workflowTask:query', 'system:workflowTask:read')
+where r.del_flag = '0';
 
 insert ignore into sys_role_menu(role_id, menu_id)
 select role_id, 2008 from sys_role_menu where menu_id = 1;

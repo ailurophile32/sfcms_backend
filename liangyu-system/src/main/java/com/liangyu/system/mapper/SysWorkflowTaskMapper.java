@@ -21,6 +21,12 @@ public interface SysWorkflowTaskMapper
     /** 查询指定用户当前仍可办理的顶部待办通知。 */
     List<SysWorkflowTask> selectPendingTaskNotices(Long userId);
 
+    /** 查询指定用户通知待办页的任务列表。 */
+    List<SysWorkflowTask> selectWorkflowTaskPage(@Param("userId") Long userId, @Param("query") SysWorkflowTask query);
+
+    /** 统计指定用户通知待办页顶部指标。 */
+    SysWorkflowTask selectWorkflowTaskSummary(@Param("userId") Long userId);
+
     /** 统计会签节点仍未完成的任务数。 */
     int countPendingWorkflowTasks(@Param("instanceId") Long instanceId, @Param("nodeRound") Integer nodeRound);
 
@@ -32,6 +38,15 @@ public interface SysWorkflowTaskMapper
 
     /** 仅允许任务办理人将自己的待办通知标记为已读。 */
     int markWorkflowTaskRead(@Param("taskId") Long taskId, @Param("userId") Long userId);
+
+    /** 仅允许任务办理人将自己的待办通知标记为未读。 */
+    int markWorkflowTaskUnread(@Param("taskId") Long taskId, @Param("userId") Long userId);
+
+    /** 批量标记当前用户自己的待办通知为已读。 */
+    int markWorkflowTasksRead(@Param("taskIds") Long[] taskIds, @Param("userId") Long userId);
+
+    /** 将当前用户全部待办通知标记为已读。 */
+    int markAllWorkflowTasksRead(@Param("userId") Long userId);
 
     /** 或签完成或退回时取消同轮其他待办并保留历史。 */
     int cancelPendingWorkflowTasks(@Param("instanceId") Long instanceId, @Param("nodeRound") Integer nodeRound,

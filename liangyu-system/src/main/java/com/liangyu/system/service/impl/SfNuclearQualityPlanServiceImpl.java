@@ -492,7 +492,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         {
             validateProjectAndPlanNo(current);
             SysWorkflowInstance instance = workflowInstanceService.startWorkflowInstance(
-                    FORM_KEY, String.valueOf(current.getPlanId()), current.getPlanNo(), operName);
+                    FORM_KEY, current.getPlanId(), current.getPlanNo(), operName);
             instance = workflowInstanceService.advanceWorkflowInstance(instance.getInstanceId(), 0, "submit",
                     userId, operName, workflowOpinion, operName);
             applyWorkflow(current, instance);

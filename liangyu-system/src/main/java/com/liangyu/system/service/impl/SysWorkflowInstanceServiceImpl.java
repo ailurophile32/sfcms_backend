@@ -29,6 +29,7 @@ import com.liangyu.system.service.ISysWorkflowInstanceService;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -83,20 +84,20 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     }
 
     @Override
-    public SysWorkflowInstance selectWorkflowInstanceByBusiness(Long formType, String businessId)
+    public SysWorkflowInstance selectWorkflowInstanceByBusiness(Long formType, Long businessId)
     {
         return selectWorkflowInstanceByBusiness(requireFormKey(formType), businessId);
     }
 
     @Override
-    public SysWorkflowInstance selectWorkflowInstanceByBusiness(Integer formKey, String businessId)
+    public SysWorkflowInstance selectWorkflowInstanceByBusiness(Integer formKey, Long businessId)
     {
         formKey = requireFormKey(formKey);
-        if (StringUtils.isEmpty(businessId))
+        if (businessId == null)
         {
             throw new ServiceException("关联表单和业务ID不能为空");
         }
-        return workflowInstanceMapper.selectWorkflowInstanceByBusiness(formKey, businessId.trim());
+        return workflowInstanceMapper.selectWorkflowInstanceByBusiness(formKey, businessId);
     }
 
     @Override
@@ -230,19 +231,18 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
 
     @Override
     @Transactional
-    public SysWorkflowInstance startWorkflowInstance(Long formType, String businessId, String businessNo, String createBy)
+    public SysWorkflowInstance startWorkflowInstance(Long formType, Long businessId, String businessNo, String createBy)
     {
         return startWorkflowInstance(requireFormKey(formType), businessId, businessNo, createBy);
     }
 
     @Override
     @Transactional
-    public SysWorkflowInstance startWorkflowInstance(Integer formKey, String businessId, String businessNo, String createBy)
+    public SysWorkflowInstance startWorkflowInstance(Integer formKey, Long businessId, String businessNo, String createBy)
     {
         // 实例、首节点任务和发起日志必须同时成功或同时回滚。
         formKey = requireFormKey(formKey);
-        businessId = trim(businessId);
-        if (StringUtils.isEmpty(businessId))
+        if (businessId == null)
         {
             throw new ServiceException("关联表单和业务ID不能为空");
         }
@@ -468,10 +468,62 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     }
 
     @Override
+    public List<SysWorkflowTask> selectWorkflowTaskPage(Long userId, SysWorkflowTask query)
+    {
+        if (userId == null) throw new ServiceException("用户ID不能为空");
+        SysWorkflowTask safeQuery = query == null ? new SysWorkflowTask() : query;
+        normalizeWorkflowTaskPageScope(safeQuery);
+        safeQuery.setFilter(trimToNull(safeQuery.getFilter()));
+        return workflowTaskMapper.selectWorkflowTaskPage(userId, safeQuery);
+    }
+
+    @Override
+    public SysWorkflowTask selectWorkflowTaskSummary(Long userId)
+    {
+        if (userId == null) throw new ServiceException("用户ID不能为空");
+        SysWorkflowTask summary = workflowTaskMapper.selectWorkflowTaskSummary(userId);
+        return summary == null ? new SysWorkflowTask() : summary;
+    }
+
+    /** 统一列表 tab 参数，避免前端大小写或空格导致“已办”误落到待办查询。 */
+    private void normalizeWorkflowTaskPageScope(SysWorkflowTask query)
+    {
+        String scope = query.getScope();
+        if (StringUtils.isEmpty(scope))
+        {
+            query.setScope("todo");
+            return;
+        }
+        scope = scope.trim().toLowerCase(Locale.ROOT);
+        query.setScope("notice".equals(scope) || "done".equals(scope) ? scope : "todo");
+    }
+
+    @Override
     public int markWorkflowTaskRead(Long taskId, Long userId)
     {
         if (taskId == null || userId == null) throw new ServiceException("任务和用户ID不能为空");
         return workflowTaskMapper.markWorkflowTaskRead(taskId, userId);
+    }
+
+    @Override
+    public int markWorkflowTaskUnread(Long taskId, Long userId)
+    {
+        if (taskId == null || userId == null) throw new ServiceException("任务和用户ID不能为空");
+        return workflowTaskMapper.markWorkflowTaskUnread(taskId, userId);
+    }
+
+    @Override
+    public int markWorkflowTasksRead(Long[] taskIds, Long userId)
+    {
+        if (taskIds == null || taskIds.length == 0 || userId == null) throw new ServiceException("任务和用户ID不能为空");
+        return workflowTaskMapper.markWorkflowTasksRead(taskIds, userId);
+    }
+
+    @Override
+    public int markAllWorkflowTasksRead(Long userId)
+    {
+        if (userId == null) throw new ServiceException("用户ID不能为空");
+        return workflowTaskMapper.markAllWorkflowTasksRead(userId);
     }
 
     @Override
@@ -1091,7 +1143,6 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         }
         workflowInstance.setFlowCode(trimToNull(workflowInstance.getFlowCode()));
         workflowInstance.setFlowName(trimToNull(workflowInstance.getFlowName()));
-        workflowInstance.setBusinessId(trimToNull(workflowInstance.getBusinessId()));
         workflowInstance.setBusinessNo(trimToNull(workflowInstance.getBusinessNo()));
         workflowInstance.setFilter(trimToNull(workflowInstance.getFilter()));
     }

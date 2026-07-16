@@ -68,7 +68,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="flowName != null and flowName != ''">AND i.flow_name like concat('%', #{flowName}, '%')</if>
             <if test="formType != null">AND i.form_type = #{formType}</if>
             <if test="formKey != null">AND i.form_key = #{formKey}</if>
-            <if test="businessId != null and businessId != ''">AND i.business_id = #{businessId}</if>
+            <if test="businessId != null">AND i.business_id = #{businessId}</if>
             <if test="businessNo != null and businessNo != ''">AND i.business_no like concat('%', #{businessNo}, '%')</if>
             <if test="instanceStatus != null">AND <include refid="numericInstanceStatus"/> = #{instanceStatus}</if>
             <if test="filter != null and filter != ''">
@@ -78,7 +78,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                     OR cast(i.form_type as char) like concat('%', #{filter}, '%')
                     OR cast(i.form_key as char) like concat('%', #{filter}, '%')
                     OR m.menu_name like concat('%', #{filter}, '%')
-                    OR i.business_id like concat('%', #{filter}, '%')
+                    OR cast(i.business_id as char) like concat('%', #{filter}, '%')
                     OR i.business_no like concat('%', #{filter}, '%')
                     OR i.current_node_name like concat('%', #{filter}, '%')
                     OR i.current_assignee_name like concat('%', #{filter}, '%')

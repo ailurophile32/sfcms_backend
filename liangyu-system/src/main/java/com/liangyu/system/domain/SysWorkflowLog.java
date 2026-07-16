@@ -20,7 +20,7 @@ public class SysWorkflowLog extends BaseEntity
     private String flowName;
     private String flowVersion;
     private Integer formKey;
-    private String businessId;
+    private Long businessId;
     private String businessNo;
     private Integer nodeRound;
     private Integer nodeIndex;

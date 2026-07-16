@@ -27,7 +27,7 @@ public class SysWorkflowInstance extends BaseEntity
 
     private String version;
 
-    private String businessId;
+    private Long businessId;
 
     private String businessNo;
 
