@@ -1,6 +1,7 @@
 package com.liangyu.system.mapper;
 
 import com.liangyu.system.domain.SysWorkflowTask;
+import java.util.Date;
 import java.util.List;
 import org.apache.ibatis.annotations.Param;
 
@@ -24,8 +25,14 @@ public interface SysWorkflowTaskMapper
     /** 查询指定用户通知待办页的任务列表。 */
     List<SysWorkflowTask> selectWorkflowTaskPage(@Param("userId") Long userId, @Param("query") SysWorkflowTask query);
 
-    /** 统计指定用户通知待办页顶部指标。 */
-    SysWorkflowTask selectWorkflowTaskSummary(@Param("userId") Long userId);
+    /** 按枚举编码和时间边界统计指定用户通知待办页顶部指标。 */
+    SysWorkflowTask selectWorkflowTaskSummary(@Param("userId") Long userId,
+            @Param("pendingStatus") Integer pendingStatus, @Param("doneStatus") Integer doneStatus,
+            @Param("rcaFormKey") Integer rcaFormKey, @Param("witnessNoticeFormKey") Integer witnessNoticeFormKey,
+            @Param("internalWitnessPlanFormKey") Integer internalWitnessPlanFormKey,
+            @Param("yesterdayStart") Date yesterdayStart, @Param("todayStart") Date todayStart,
+            @Param("tomorrowStart") Date tomorrowStart, @Param("lastMonthStart") Date lastMonthStart,
+            @Param("monthStart") Date monthStart, @Param("nextMonthStart") Date nextMonthStart);
 
     /** 统计会签节点仍未完成的任务数。 */
     int countPendingWorkflowTasks(@Param("instanceId") Long instanceId, @Param("nodeRound") Integer nodeRound);

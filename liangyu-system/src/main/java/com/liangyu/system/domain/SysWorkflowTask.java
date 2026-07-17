@@ -39,14 +39,20 @@ public class SysWorkflowTask extends BaseEntity
     private Integer readStatus;
     private Date readTime;
     private String flowName;
+    /** 业务表单编码，冗余自流程实例用于待办统计。 */
     private Integer formKey;
     private String formName;
     private Long businessId;
     private String businessNo;
+    /** 待办所属业务菜单组件，用于前端按当前菜单树解析真实路由。 */
+    private String formComponent;
+    /** 待办所属业务菜单权限，用于前端按当前菜单树解析真实路由。 */
+    private String formPerms;
     /** 待办点击后跳转的后端菜单路径，不持久化到任务表。 */
     private String formPath;
     private String projectName;
     private String jobNo;
+    /** 计划办结时间，按节点 deadlineDays 派生用于逾期统计。 */
     private Date dueTime;
     private Boolean overdue;
     private String noticeContent;
@@ -54,6 +60,8 @@ public class SysWorkflowTask extends BaseEntity
     private String scope;
     /** 页面搜索关键字，仅用于查询，不持久化到任务表。 */
     private String filter;
+    /** 工作台优先级筛选：high 使用逾期派生，normal 使用未逾期派生。 */
+    private String priority;
     /** 是否只查询未读通知。 */
     private Boolean unreadOnly;
     /** 是否只查询逾期待办。 */
@@ -61,8 +69,17 @@ public class SysWorkflowTask extends BaseEntity
     private Integer todoTotal;
     private Integer unreadTotal;
     private Integer overdueTotal;
+    private Integer todayWitnessTotal;
+    private Integer todayOnsiteWitnessTotal;
     private Integer doneThisMonth;
     /** 本月完成率：本月已办 /（本月已办 + 本月待办）的整数百分比。 */
     private Integer completionRate;
+    /** 见证完成率：本月见证已办 /（本月见证已办 + 当前见证待办）的整数百分比。 */
+    private Integer witnessCompletionRate;
+    /** 本月见证完成率减上月见证完成率的百分点差。 */
+    private Integer witnessCompletionRateMom;
+    private Integer openRcaTotal;
+    /** 今日新增待办数减昨日新增待办数。 */
+    private Integer todoNewDeltaYesterday;
     private String delFlag;
 }

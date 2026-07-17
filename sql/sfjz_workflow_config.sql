@@ -89,6 +89,8 @@ create table if not exists sys_workflow_task (
   notify_time datetime default null comment '待办通知时间',
   read_status tinyint unsigned not null default 0 comment '通知阅读状态（0未读 1已读）',
   read_time datetime default null comment '通知阅读时间',
+  form_key tinyint unsigned null comment '业务表单编码，冗余自流程实例用于待办统计',
+  due_time datetime default null comment '计划办结时间，按节点 deadlineDays 派生用于逾期统计',
   remark varchar(500) default '' comment '备注',
   create_time datetime comment '创建时间',
   update_by varchar(64) default '' comment '更新者',
@@ -98,7 +100,10 @@ create table if not exists sys_workflow_task (
   unique key uk_sys_workflow_task_user (instance_id, node_round, assignee_user_id),
   key idx_sys_workflow_task_assignee (assignee_user_id, task_status, instance_id),
   key idx_sys_workflow_task_instance (instance_id, node_round, task_id),
-  key idx_workflow_task_notice (assignee_user_id, task_status, read_status, notify_time)
+  key idx_workflow_task_notice (assignee_user_id, task_status, read_status, notify_time),
+  key idx_workflow_task_summary_form_notify (assignee_user_id, record_type, del_flag, task_status, form_key, notify_time),
+  key idx_workflow_task_summary_form_done (assignee_user_id, record_type, del_flag, task_status, form_key, operate_time),
+  key idx_workflow_task_summary_due (assignee_user_id, record_type, del_flag, task_status, due_time)
 ) engine=innodb comment='流程节点用户任务与历史表';
 
 create table if not exists sys_workflow_log (
@@ -151,6 +156,12 @@ prepare stmt from @ddl; execute stmt; deallocate prepare stmt;
 set @ddl := if((select count(*) from information_schema.columns where table_schema = database() and table_name = 'sys_workflow_task' and column_name = 'read_time') = 0,
   'alter table sys_workflow_task add column read_time datetime default null comment ''通知阅读时间'' after read_status', 'select 1');
 prepare stmt from @ddl; execute stmt; deallocate prepare stmt;
+set @ddl := if((select count(*) from information_schema.columns where table_schema = database() and table_name = 'sys_workflow_task' and column_name = 'form_key') = 0,
+  'alter table sys_workflow_task add column form_key tinyint unsigned null comment ''业务表单编码，冗余自流程实例用于待办统计'' after read_time', 'select 1');
+prepare stmt from @ddl; execute stmt; deallocate prepare stmt;
+set @ddl := if((select count(*) from information_schema.columns where table_schema = database() and table_name = 'sys_workflow_task' and column_name = 'due_time') = 0,
+  'alter table sys_workflow_task add column due_time datetime default null comment ''计划办结时间，按节点 deadlineDays 派生用于逾期统计'' after form_key', 'select 1');
+prepare stmt from @ddl; execute stmt; deallocate prepare stmt;
 set @ddl := if((select count(*) from information_schema.statistics where table_schema = database() and table_name = 'sys_workflow_task' and index_name = 'idx_workflow_task_notice') = 0,
   'alter table sys_workflow_task add key idx_workflow_task_notice (assignee_user_id, task_status, read_status, notify_time)', 'select 1');
 prepare stmt from @ddl; execute stmt; deallocate prepare stmt;
@@ -162,8 +173,33 @@ set @ddl := if((select count(*) from information_schema.columns where table_sche
   and (select count(*) from information_schema.statistics where table_schema = database() and table_name = 'sys_workflow_task' and index_name = 'idx_workflow_task_user_done') = 0,
   'alter table sys_workflow_task add key idx_workflow_task_user_done (assignee_user_id, record_type, del_flag, task_status, operate_time, task_id)', 'select 1');
 prepare stmt from @ddl; execute stmt; deallocate prepare stmt;
+set @ddl := if((select count(*) from information_schema.columns where table_schema = database() and table_name = 'sys_workflow_task' and column_name in ('assignee_user_id','record_type','del_flag','task_status','form_key','notify_time')) = 6
+  and (select count(*) from information_schema.statistics where table_schema = database() and table_name = 'sys_workflow_task' and index_name = 'idx_workflow_task_summary_form_notify') = 0,
+  'alter table sys_workflow_task add key idx_workflow_task_summary_form_notify (assignee_user_id, record_type, del_flag, task_status, form_key, notify_time)', 'select 1');
+prepare stmt from @ddl; execute stmt; deallocate prepare stmt;
+set @ddl := if((select count(*) from information_schema.columns where table_schema = database() and table_name = 'sys_workflow_task' and column_name in ('assignee_user_id','record_type','del_flag','task_status','form_key','operate_time')) = 6
+  and (select count(*) from information_schema.statistics where table_schema = database() and table_name = 'sys_workflow_task' and index_name = 'idx_workflow_task_summary_form_done') = 0,
+  'alter table sys_workflow_task add key idx_workflow_task_summary_form_done (assignee_user_id, record_type, del_flag, task_status, form_key, operate_time)', 'select 1');
+prepare stmt from @ddl; execute stmt; deallocate prepare stmt;
+set @ddl := if((select count(*) from information_schema.columns where table_schema = database() and table_name = 'sys_workflow_task' and column_name in ('assignee_user_id','record_type','del_flag','task_status','due_time')) = 5
+  and (select count(*) from information_schema.statistics where table_schema = database() and table_name = 'sys_workflow_task' and index_name = 'idx_workflow_task_summary_due') = 0,
+  'alter table sys_workflow_task add key idx_workflow_task_summary_due (assignee_user_id, record_type, del_flag, task_status, due_time)', 'select 1');
+prepare stmt from @ddl; execute stmt; deallocate prepare stmt;
 
 update sys_workflow_task set notify_time = create_time where notify_time is null;
+-- 回填统计冗余字段，确保历史待办和已办也能命中工作台 summary 索引。
+update sys_workflow_task t
+join sys_workflow_instance i on i.instance_id = t.instance_id
+set t.form_key = i.form_key
+where t.form_key is null and i.form_key is not null;
+update sys_workflow_task t
+join sys_workflow_instance i on i.instance_id = t.instance_id
+set t.due_time = case
+    when coalesce(cast(nullif(json_unquote(json_extract(i.config_snapshot, concat('$.nodes[', t.node_index, '].deadlineDays'))), '') as unsigned), 0) > 0
+    then date_add(coalesce(t.notify_time, t.create_time), interval cast(nullif(json_unquote(json_extract(i.config_snapshot, concat('$.nodes[', t.node_index, '].deadlineDays'))), '') as unsigned) day)
+    else null
+  end
+where t.due_time is null and i.config_snapshot is not null;
 
 alter table sys_workflow_task
   modify task_status tinyint unsigned not null default 0 comment '任务状态（0待办 1已办 2已退回 3已取消）';
@@ -319,26 +355,40 @@ on duplicate key update menu_name = values(menu_name), parent_id = values(parent
 insert into sys_menu values('2009', '流程日志', '1', '9', 'workflow-log', 'system/WorkflowLog/index', '', '', 1, 0, 'C', '0', '0', 'system:workflowLog:list', 'history', 'admin', sysdate(), '', null, '流程日志查询菜单')
 on duplicate key update menu_name = values(menu_name), parent_id = values(parent_id), order_num = values(order_num), path = values(path), component = values(component), perms = values(perms);
 
-set @wf_task_parent := (select menu_id from sys_menu where menu_name = '个人工作台' and parent_id = 0 order by menu_id limit 1);
--- 通知待办入口直接下发给所有有效角色；重复执行只补缺失菜单和授权。
+set @workbench_menu := (select menu_id from sys_menu where perms = 'system:workbench:list' or component = 'system/Workbench/index' order by menu_id limit 1);
+-- 个人工作台和通知待办保持独立页面入口；重复执行只补缺失菜单和授权。
 insert into sys_menu(menu_id, menu_name, parent_id, order_num, path, component, query, route_name, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark)
-select 1980, '个人工作台', 0, 0, 'workbench', null, '', '', 1, 0, 'M', '0', '0', '', 'dashboard', 'admin', sysdate(), '', null, '个人工作台目录'
-where @wf_task_parent is null;
-set @wf_task_parent := coalesce(@wf_task_parent, 1980);
+select 1980, '个人工作台', 0, 0, 'workbench', 'system/Workbench/index', '', '', 1, 0, 'C', '0', '0', 'system:workbench:list', 'dashboard', 'admin', sysdate(), '', null, '个人工作台页面'
+where @workbench_menu is null
+on duplicate key update menu_name = values(menu_name), parent_id = values(parent_id), order_num = values(order_num), path = values(path), component = values(component), menu_type = values(menu_type), perms = values(perms), icon = values(icon), status = values(status);
+set @workbench_menu := coalesce(@workbench_menu, 1980);
+update sys_menu set menu_name = '个人工作台', parent_id = 0, order_num = 0, path = 'workbench', component = 'system/Workbench/index', menu_type = 'C', perms = 'system:workbench:list', icon = 'dashboard', status = '0', remark = '个人工作台页面' where menu_id = @workbench_menu;
+insert into sys_menu(menu_id, menu_name, parent_id, order_num, path, component, query, route_name, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark)
+select 19801, '个人工作台查询', @workbench_menu, 1, '#', '', '', '', 1, 0, 'F', '0', '0', 'system:workbench:query', '#', 'admin', sysdate(), '', null, ''
+where not exists (select 1 from sys_menu where perms = 'system:workbench:query');
+update sys_menu set menu_name = '个人工作台查询', parent_id = @workbench_menu, order_num = 1, menu_type = 'F', perms = 'system:workbench:query', status = '0' where perms = 'system:workbench:query';
 set @wf_task_menu := (select menu_id from sys_menu where perms = 'system:workflowTask:list' or component = 'system/WorkflowTask/index' order by menu_id limit 1);
 insert into sys_menu(menu_id, menu_name, parent_id, order_num, path, component, query, route_name, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark)
-select 1981, '通知待办', @wf_task_parent, 1, 'workflow-task', 'system/WorkflowTask/index', '', '', 1, 0, 'C', '0', '0', 'system:workflowTask:list', 'bell', 'admin', sysdate(), '', null, '通知待办菜单'
+select 1981, '通知待办', 0, 1, 'workflow-task', 'system/WorkflowTask/index', '', '', 1, 0, 'C', '0', '0', 'system:workflowTask:list', 'bell', 'admin', sysdate(), '', null, '通知待办菜单'
 where @wf_task_menu is null
 on duplicate key update menu_name = values(menu_name), parent_id = values(parent_id), order_num = values(order_num), path = values(path), component = values(component), perms = values(perms), icon = values(icon), status = values(status);
 set @wf_task_menu := coalesce(@wf_task_menu, 1981);
+update sys_menu set menu_name = '通知待办', parent_id = 0, order_num = 1, path = 'workflow-task', component = 'system/WorkflowTask/index', menu_type = 'C', perms = 'system:workflowTask:list', icon = 'bell', status = '0', remark = '通知待办菜单' where menu_id = @wf_task_menu;
 insert into sys_menu(menu_id, menu_name, parent_id, order_num, path, component, query, route_name, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark)
 select 19811, '通知待办查询', @wf_task_menu, 1, '#', '', '', '', 1, 0, 'F', '0', '0', 'system:workflowTask:query', '#', 'admin', sysdate(), '', null, ''
 where not exists (select 1 from sys_menu where perms = 'system:workflowTask:query');
+update sys_menu set menu_name = '通知待办查询', parent_id = @wf_task_menu, order_num = 1, menu_type = 'F', perms = 'system:workflowTask:query', status = '0' where perms = 'system:workflowTask:query';
 insert into sys_menu(menu_id, menu_name, parent_id, order_num, path, component, query, route_name, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark)
 select 19812, '通知待办已读', @wf_task_menu, 2, '#', '', '', '', 1, 0, 'F', '0', '0', 'system:workflowTask:read', '#', 'admin', sysdate(), '', null, ''
 where not exists (select 1 from sys_menu where perms = 'system:workflowTask:read');
+update sys_menu set menu_name = '通知待办已读', parent_id = @wf_task_menu, order_num = 2, menu_type = 'F', perms = 'system:workflowTask:read', status = '0' where perms = 'system:workflowTask:read';
 insert ignore into sys_role_menu(role_id, menu_id)
-select role_id, @wf_task_parent from sys_role where del_flag = '0';
+select role_id, @workbench_menu from sys_role where del_flag = '0';
+insert ignore into sys_role_menu(role_id, menu_id)
+select r.role_id, m.menu_id
+from sys_role r
+join sys_menu m on m.parent_id = @workbench_menu and m.perms = 'system:workbench:query'
+where r.del_flag = '0';
 insert ignore into sys_role_menu(role_id, menu_id)
 select role_id, @wf_task_menu from sys_role where del_flag = '0';
 insert ignore into sys_role_menu(role_id, menu_id)

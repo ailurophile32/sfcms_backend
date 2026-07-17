@@ -27,6 +27,8 @@ import com.liangyu.system.mapper.SysWorkflowLogMapper;
 import com.liangyu.system.mapper.SysWorkflowTaskMapper;
 import com.liangyu.system.service.ISysWorkflowInstanceService;
 import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -474,6 +476,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         SysWorkflowTask safeQuery = query == null ? new SysWorkflowTask() : query;
         normalizeWorkflowTaskPageScope(safeQuery);
         safeQuery.setFilter(trimToNull(safeQuery.getFilter()));
+        safeQuery.setPriority(normalizeWorkbenchPriority(safeQuery.getPriority()));
         return workflowTaskMapper.selectWorkflowTaskPage(userId, safeQuery);
     }
 
@@ -481,7 +484,12 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     public SysWorkflowTask selectWorkflowTaskSummary(Long userId)
     {
         if (userId == null) throw new ServiceException("用户ID不能为空");
-        SysWorkflowTask summary = workflowTaskMapper.selectWorkflowTaskSummary(userId);
+        Date todayStart = dayStart(0);
+        SysWorkflowTask summary = workflowTaskMapper.selectWorkflowTaskSummary(userId,
+                WorkflowTaskStatus.PENDING.getCode(), WorkflowTaskStatus.DONE.getCode(),
+                BusinessFormKey.RCA.code(), BusinessFormKey.WITNESS_NOTICE.code(),
+                BusinessFormKey.INTERNAL_WITNESS_PLAN.code(), dayStart(-1), todayStart, dayStart(1),
+                monthStart(-1), monthStart(0), monthStart(1));
         return summary == null ? new SysWorkflowTask() : summary;
     }
 
@@ -496,6 +504,17 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         }
         scope = scope.trim().toLowerCase(Locale.ROOT);
         query.setScope("notice".equals(scope) || "done".equals(scope) ? scope : "todo");
+    }
+
+    /** 工作台优先级只使用现有逾期能力派生，不接受前端传入的任意 SQL 条件。 */
+    private String normalizeWorkbenchPriority(String priority)
+    {
+        if (StringUtils.isEmpty(priority))
+        {
+            return null;
+        }
+        String value = priority.trim().toLowerCase(Locale.ROOT);
+        return "high".equals(value) || "normal".equals(value) ? value : null;
     }
 
     @Override
@@ -701,10 +720,50 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             task.setAssigneeRoleId(assignee.getLong("roleId"));
             task.setAssigneeRoleName(assignee.getString("roleName"));
             task.setTaskStatus(WorkflowTaskStatus.PENDING.getCode());
+            task.setFormKey(instance.getFormKey());
+            task.setDueTime(resolveDueTime(node));
             task.setDelFlag(DEL_FLAG_NORMAL);
             tasks.add(task);
         }
         workflowTaskMapper.insertWorkflowTasks(tasks);
+    }
+
+    /** 任务统计只按预计算截止时间过滤；节点未配置时限时不参与逾期索引查询。 */
+    private Date resolveDueTime(JSONObject node)
+    {
+        Integer deadlineDays = node.getInteger("deadlineDays");
+        if (deadlineDays == null || deadlineDays <= 0)
+        {
+            return null;
+        }
+        Calendar calendar = Calendar.getInstance();
+        calendar.add(Calendar.DAY_OF_MONTH, deadlineDays);
+        return calendar.getTime();
+    }
+
+    private Date dayStart(int offsetDays)
+    {
+        Calendar calendar = Calendar.getInstance();
+        truncateTime(calendar);
+        calendar.add(Calendar.DAY_OF_MONTH, offsetDays);
+        return calendar.getTime();
+    }
+
+    private Date monthStart(int offsetMonths)
+    {
+        Calendar calendar = Calendar.getInstance();
+        truncateTime(calendar);
+        calendar.set(Calendar.DAY_OF_MONTH, 1);
+        calendar.add(Calendar.MONTH, offsetMonths);
+        return calendar.getTime();
+    }
+
+    private void truncateTime(Calendar calendar)
+    {
+        calendar.set(Calendar.HOUR_OF_DAY, 0);
+        calendar.set(Calendar.MINUTE, 0);
+        calendar.set(Calendar.SECOND, 0);
+        calendar.set(Calendar.MILLISECOND, 0);
     }
 
     private void refreshAssigneeSummary(SysWorkflowInstance instance)

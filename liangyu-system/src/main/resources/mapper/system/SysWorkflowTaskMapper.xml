@@ -28,6 +28,8 @@
         <result property="formName" column="form_name"/>
         <result property="businessId" column="business_id"/>
         <result property="businessNo" column="business_no"/>
+        <result property="formComponent" column="form_component"/>
+        <result property="formPerms" column="form_perms"/>
         <result property="formPath" column="form_path"/>
         <result property="projectName" column="project_name"/>
         <result property="jobNo" column="job_no"/>
@@ -37,8 +39,14 @@
         <result property="todoTotal" column="todo_total"/>
         <result property="unreadTotal" column="unread_total"/>
         <result property="overdueTotal" column="overdue_total"/>
+        <result property="todayWitnessTotal" column="today_witness_total"/>
+        <result property="todayOnsiteWitnessTotal" column="today_onsite_witness_total"/>
         <result property="doneThisMonth" column="done_this_month"/>
         <result property="completionRate" column="completion_rate"/>
+        <result property="witnessCompletionRate" column="witness_completion_rate"/>
+        <result property="witnessCompletionRateMom" column="witness_completion_rate_mom"/>
+        <result property="openRcaTotal" column="open_rca_total"/>
+        <result property="todoNewDeltaYesterday" column="todo_new_delta_yesterday"/>
         <result property="remark" column="remark"/>
         <result property="createBy" column="create_by"/>
         <result property="createTime" column="create_time"/>
@@ -50,16 +58,12 @@
     <sql id="taskColumns">task_id, instance_id, record_type, node_round, node_index, node_code, node_name,
         sign_mode, assignee_user_id, assignee_user_name, assignee_role_id, assignee_role_name,
         task_status, action_code, opinion, to_node_code, to_node_name, operate_time,
-        notify_time, read_status, read_time, remark,
+        notify_time, read_status, read_time, form_key, due_time, remark,
         create_time, update_by, update_time, del_flag</sql>
 
     <sql id="taskNoticeBase">
         select base.*,
-               case when coalesce(base.deadline_days, 0) > 0
-                    then date_add(coalesce(base.notify_time, base.create_time), interval base.deadline_days day)
-               end as due_time,
-               case when base.task_status = 0 and coalesce(base.deadline_days, 0) > 0
-                         and date_add(coalesce(base.notify_time, base.create_time), interval base.deadline_days day) &lt; sysdate()
+               case when base.task_status = 0 and base.due_time is not null and base.due_time &lt; sysdate()
                     then 1 else 0 end as overdue,
                concat(ifnull(base.form_name, ifnull(base.flow_name, '流程待办')), ' ',
                       ifnull(base.business_no, ifnull(base.business_id, '')), ' 已到达「',
@@ -74,14 +78,13 @@
                    end as node_name,
                    t.sign_mode, t.assignee_user_id, t.assignee_user_name, t.assignee_role_id, t.assignee_role_name,
                    t.task_status, t.action_code, t.opinion, t.to_node_code, t.to_node_name, t.operate_time,
-                   t.notify_time, t.read_status, t.read_time, t.remark,
+                   t.notify_time, t.read_status, t.read_time, t.form_key, t.due_time,
+                   t.remark,
                    t.create_time, t.update_by, t.update_time, t.del_flag,
-                   i.flow_name, i.form_key, i.business_id, i.business_no, i.create_by,
-                   m.menu_name as form_name, m.path as form_path,
+                   i.flow_name, i.business_id, i.business_no, i.create_by,
+                   m.menu_name as form_name, m.path as form_path, m.component as form_component, m.perms as form_perms,
                    p.project_name,
-                   null as job_no,
-                   cast(nullif(json_unquote(json_extract(i.config_snapshot,
-                        concat('$.nodes[', t.node_index, '].deadlineDays'))), '') as unsigned) as deadline_days
+                   null as job_no
             from sys_workflow_task t
             inner join sys_workflow_instance i on i.instance_id = t.instance_id and i.del_flag = '0'
             left join sys_menu m on m.menu_id = i.form_type
@@ -125,11 +128,21 @@
                 <when test="query.scope != null and query.scope.equals('done')">base.task_status = 1</when>
                 <otherwise>base.task_status = 0</otherwise>
             </choose>
+            <if test="query.formKey != null">and base.form_key = #{query.formKey}</if>
             <if test="query.unreadOnly != null and query.unreadOnly">and base.read_status = 0</if>
             <if test="query.overdueOnly != null and query.overdueOnly">
-                and coalesce(base.deadline_days, 0) > 0
-                and date_add(coalesce(base.notify_time, base.create_time), interval base.deadline_days day) &lt; sysdate()
+                and base.due_time is not null
+                and base.due_time &lt; sysdate()
             </if>
+            <choose>
+                <when test="query.priority != null and query.priority.equals('high')">
+                    and base.due_time is not null
+                    and base.due_time &lt; sysdate()
+                </when>
+                <when test="query.priority != null and query.priority.equals('normal')">
+                    and (base.due_time is null or base.due_time >= sysdate())
+                </when>
+            </choose>
             <if test="query.filter != null and query.filter != ''">
                 <choose>
                     <when test="query.scope != null and query.scope.equals('notice')">
@@ -162,16 +175,49 @@
     </select>
 
     <select id="selectWorkflowTaskSummary" resultMap="SysWorkflowTaskResult">
-        <!-- 完成率口径：本月已办 /（本月已办 + 本月待办）。 -->
-        select sum(case when task_status = 0 then 1 else 0 end) as todo_total,
-               sum(case when task_status = 0 and read_status = 0 then 1 else 0 end) as unread_total,
-               sum(case when overdue = 1 then 1 else 0 end) as overdue_total,
-               sum(case when task_status = 1 and operate_time >= date_format(sysdate(), '%Y-%m-01') then 1 else 0 end) as done_this_month,
-               cast(coalesce(round(100.0 * sum(case when task_status = 1 and operate_time >= date_format(sysdate(), '%Y-%m-01') then 1 else 0 end)
-                    / nullif(sum(case when task_status = 1 and operate_time >= date_format(sysdate(), '%Y-%m-01') then 1 else 0 end)
-                        + sum(case when task_status = 0 and coalesce(notify_time, create_time) >= date_format(sysdate(), '%Y-%m-01') then 1 else 0 end), 0)), 0) as unsigned) as completion_rate
+        <!-- 工作台统计只走任务表冗余字段和组合索引，避免列表查询的菜单/业务表 join 与 JSON 解析拖慢首页。 -->
+        select coalesce(todo_total, 0) as todo_total,
+               coalesce(unread_total, 0) as unread_total,
+               coalesce(overdue_total, 0) as overdue_total,
+               coalesce(today_witness_total, 0) as today_witness_total,
+               coalesce(today_onsite_witness_total, 0) as today_onsite_witness_total,
+               coalesce(done_this_month, 0) as done_this_month,
+               cast(coalesce(round(100.0 * done_this_month / nullif(done_this_month + todo_this_month, 0)), 0) as signed) as completion_rate,
+               cast(coalesce(round(100.0 * witness_done_this_month / nullif(witness_done_this_month + witness_todo_total, 0)), 0) as signed) as witness_completion_rate,
+               cast(coalesce(round(100.0 * witness_done_this_month / nullif(witness_done_this_month + witness_todo_total, 0)), 0) as signed)
+                   - cast(coalesce(round(100.0 * witness_done_last_month / nullif(witness_done_last_month + witness_todo_last_month, 0)), 0) as signed)
+                   as witness_completion_rate_mom,
+               coalesce(open_rca_total, 0) as open_rca_total,
+               coalesce(today_new_todo_total, 0) - coalesce(yesterday_new_todo_total, 0) as todo_new_delta_yesterday
         from (
-            <include refid="taskNoticeBase"/>
+            select
+                sum(case when task_status = #{pendingStatus} then 1 else 0 end) as todo_total,
+                sum(case when task_status = #{pendingStatus} and read_status = 0 then 1 else 0 end) as unread_total,
+                sum(case when task_status = #{pendingStatus} and due_time is not null and due_time &lt; sysdate() then 1 else 0 end) as overdue_total,
+                sum(case when task_status = #{pendingStatus} and form_key in (#{witnessNoticeFormKey}, #{internalWitnessPlanFormKey})
+                    and notify_time >= #{todayStart} and notify_time &lt; #{tomorrowStart} then 1 else 0 end) as today_witness_total,
+                sum(case when task_status = #{pendingStatus} and form_key = #{witnessNoticeFormKey}
+                    and notify_time >= #{todayStart} and notify_time &lt; #{tomorrowStart} then 1 else 0 end) as today_onsite_witness_total,
+                sum(case when task_status = #{doneStatus} and operate_time >= #{monthStart} and operate_time &lt; #{nextMonthStart} then 1 else 0 end) as done_this_month,
+                sum(case when task_status = #{pendingStatus} and notify_time >= #{monthStart} and notify_time &lt; #{nextMonthStart} then 1 else 0 end) as todo_this_month,
+                sum(case when task_status = #{doneStatus} and form_key in (#{witnessNoticeFormKey}, #{internalWitnessPlanFormKey})
+                    and operate_time >= #{monthStart} and operate_time &lt; #{nextMonthStart} then 1 else 0 end) as witness_done_this_month,
+                sum(case when task_status = #{pendingStatus} and form_key in (#{witnessNoticeFormKey}, #{internalWitnessPlanFormKey}) then 1 else 0 end) as witness_todo_total,
+                sum(case when task_status = #{doneStatus} and form_key in (#{witnessNoticeFormKey}, #{internalWitnessPlanFormKey})
+                    and operate_time >= #{lastMonthStart} and operate_time &lt; #{monthStart} then 1 else 0 end) as witness_done_last_month,
+                sum(case when task_status = #{pendingStatus} and form_key in (#{witnessNoticeFormKey}, #{internalWitnessPlanFormKey})
+                    and notify_time >= #{lastMonthStart} and notify_time &lt; #{monthStart} then 1 else 0 end) as witness_todo_last_month,
+                sum(case when task_status = #{pendingStatus} and form_key = #{rcaFormKey} then 1 else 0 end) as open_rca_total,
+                sum(case when task_status = #{pendingStatus} and notify_time >= #{todayStart} and notify_time &lt; #{tomorrowStart} then 1 else 0 end) as today_new_todo_total,
+                sum(case when task_status = #{pendingStatus} and notify_time >= #{yesterdayStart} and notify_time &lt; #{todayStart} then 1 else 0 end) as yesterday_new_todo_total
+            from sys_workflow_task
+            where assignee_user_id = #{userId}
+              and record_type = 0
+              and del_flag = '0'
+              and (
+                  task_status = #{pendingStatus}
+                  or (task_status = #{doneStatus} and operate_time >= #{lastMonthStart} and operate_time &lt; #{nextMonthStart})
+              )
         ) summary
     </select>
 
@@ -185,13 +231,13 @@
         insert into sys_workflow_task(instance_id, record_type, node_round, node_index, node_code, node_name,
             sign_mode, assignee_user_id, assignee_user_name, assignee_role_id, assignee_role_name,
             task_status, action_code, opinion, to_node_code, to_node_name,
-            notify_time, read_status, remark, create_time, del_flag)
+            notify_time, read_status, form_key, due_time, remark, create_time, del_flag)
         values
         <foreach collection="list" item="task" separator=",">
             (#{task.instanceId}, #{task.recordType}, #{task.nodeRound}, #{task.nodeIndex}, #{task.nodeCode}, #{task.nodeName},
              #{task.signMode}, #{task.assigneeUserId}, #{task.assigneeUserName}, #{task.assigneeRoleId}, #{task.assigneeRoleName},
              #{task.taskStatus}, #{task.actionCode}, #{task.opinion}, #{task.toNodeCode}, #{task.toNodeName},
-             sysdate(), 0, #{task.remark}, sysdate(), #{task.delFlag})
+             sysdate(), 0, #{task.formKey}, #{task.dueTime}, #{task.remark}, sysdate(), #{task.delFlag})
         </foreach>
     </insert>
 
