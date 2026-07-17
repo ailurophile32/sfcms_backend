@@ -1,0 +1,676 @@
+package com.liangyu.system.service.impl;
+
+import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
+import com.liangyu.common.exception.ServiceException;
+import com.liangyu.common.utils.StringUtils;
+import com.liangyu.system.domain.SfCnncQualityPlanChange;
+import com.liangyu.system.domain.SfNuclearQualityPlan;
+import com.liangyu.system.domain.SysWorkflowInstance;
+import com.liangyu.system.domain.SysWorkflowTask;
+import com.liangyu.system.domain.vo.SfCnncQualityPlanChangeExportVo;
+import com.liangyu.system.enums.BusinessFormKey;
+import com.liangyu.system.enums.CnncQualityPlanChangeStage;
+import com.liangyu.system.enums.CnncQualityPlanChangeStatus;
+import com.liangyu.system.enums.WorkflowInstanceStatus;
+import com.liangyu.system.enums.WorkflowNodeType;
+import com.liangyu.system.enums.WorkflowSignMode;
+import com.liangyu.system.mapper.SfCnncQualityPlanChangeMapper;
+import com.liangyu.system.mapper.SfNuclearQualityPlanMapper;
+import com.liangyu.system.service.ISfCnncQualityPlanChangeService;
+import com.liangyu.system.service.ISysWorkflowInstanceService;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * 中核质量计划变更单实现：从中核质量计划继承关键字段，并将节点流转委托通用工作流。
+ * 业务状态和流程实例在同一事务推进，避免变更单与待办状态不一致。
+ */
+@Service
+public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanChangeService
+{
+    private static final Integer FORM_KEY = BusinessFormKey.CNNC_QUALITY_PLAN_CHANGE.code();
+    private static final int TEMPLATE_CNNC = 1;
+    private static final int STATUS_DRAFT = CnncQualityPlanChangeStatus.DRAFT.getCode();
+    private static final int STATUS_WAIT_SIGN = CnncQualityPlanChangeStatus.WAIT_SIGN.getCode();
+    private static final int STATUS_WAIT_SUPERVISION = CnncQualityPlanChangeStatus.WAIT_SUPERVISION.getCode();
+    private static final int STATUS_APPROVED = CnncQualityPlanChangeStatus.APPROVED.getCode();
+    private static final int STAGE_CHANGE_DRAFT = CnncQualityPlanChangeStage.CHANGE_DRAFT.getCode();
+    private static final int STAGE_SUPPLIER_SIGN = CnncQualityPlanChangeStage.SUPPLIER_SIGN.getCode();
+    private static final int STAGE_SUPERVISION_CONFIRM = CnncQualityPlanChangeStage.SUPERVISION_CONFIRM.getCode();
+    private static final int STAGE_COMPLETED = CnncQualityPlanChangeStage.COMPLETED.getCode();
+
+    @Autowired
+    private SfCnncQualityPlanChangeMapper changeMapper;
+
+    @Autowired
+    private SfNuclearQualityPlanMapper sourcePlanMapper;
+
+    @Autowired
+    private ISysWorkflowInstanceService workflowInstanceService;
+
+    @Override
+    public List<SfCnncQualityPlanChange> selectCnncQualityPlanChangeList(SfCnncQualityPlanChange change)
+    {
+        normalizeQuery(change);
+        List<SfCnncQualityPlanChange> rows = changeMapper.selectCnncQualityPlanChangeList(change);
+        if (rows != null)
+        {
+            for (SfCnncQualityPlanChange row : rows)
+            {
+                enrichWorkflowSummary(row);
+            }
+        }
+        return rows;
+    }
+
+    @Override
+    public List<SfCnncQualityPlanChangeExportVo> selectCnncQualityPlanChangeExportList(
+            SfCnncQualityPlanChange change)
+    {
+        List<SfCnncQualityPlanChangeExportVo> rows = new ArrayList<>();
+        for (SfCnncQualityPlanChange item : selectCnncQualityPlanChangeList(change))
+        {
+            SfCnncQualityPlanChangeExportVo row = new SfCnncQualityPlanChangeExportVo();
+            row.setChangeNo(item.getChangeNo());
+            row.setQualityPlanName(item.getQualityPlanName());
+            row.setQualityPlanNo(item.getQualityPlanNo());
+            row.setVersion(item.getVersion());
+            row.setStatus(statusLabel(item.getStatus()));
+            row.setUpdateTime(item.getUpdateTime() == null ? item.getCreateTime() : item.getUpdateTime());
+            rows.add(row);
+        }
+        return rows;
+    }
+
+    @Override
+    public List<SfNuclearQualityPlan> selectCnncSourcePlanList(SfNuclearQualityPlan plan)
+    {
+        if (plan == null)
+        {
+            plan = new SfNuclearQualityPlan();
+        }
+        plan.setTemplateType(TEMPLATE_CNNC);
+        return changeMapper.selectCnncSourcePlanList(plan);
+    }
+
+    @Override
+    public SfCnncQualityPlanChange selectCnncQualityPlanChangeById(Long changeId, Long userId)
+    {
+        SfCnncQualityPlanChange change = requireExisting(changeId);
+        enrichWorkflowSummary(change);
+        change.setCanOperate(canOperate(change, userId));
+        return change;
+    }
+
+    @Override
+    public JSONObject selectWorkflowHistory(Long changeId)
+    {
+        SfCnncQualityPlanChange change = requireExisting(changeId);
+        JSONObject result = new JSONObject();
+        JSONArray rounds = new JSONArray();
+        result.put("rounds", rounds);
+        if (change.getWorkflowInstanceId() == null)
+        {
+            result.put("historyComplete", true);
+            return result;
+        }
+        SysWorkflowInstance instance = workflowInstanceService.selectWorkflowInstanceById(change.getWorkflowInstanceId());
+        if (instance == null)
+        {
+            throw new ServiceException("流程实例不存在");
+        }
+        result.put("historyComplete", !Integer.valueOf(0).equals(instance.getHistoryComplete()));
+        result.put("instanceStartTime", instance.getCreateTime());
+        result.put("instanceEndTime", instance.getUpdateTime());
+        result.put("logs", workflowInstanceService.selectWorkflowLogsByInstanceId(instance.getInstanceId()));
+        Map<Integer, JSONObject> grouped = new LinkedHashMap<>();
+        List<SysWorkflowTask> tasks = workflowInstanceService.selectWorkflowTaskHistory(instance.getInstanceId());
+        if (tasks != null)
+        {
+            for (SysWorkflowTask task : tasks)
+            {
+                JSONObject group = grouped.computeIfAbsent(task.getNodeRound(), key -> workflowRound(task));
+                group.getJSONArray("tasks").add(workflowTask(task));
+            }
+        }
+        rounds.addAll(grouped.values());
+        return result;
+    }
+
+    @Override
+    public JSONObject selectCnncQualityPlanChangeOptions(Long userId)
+    {
+        JSONObject data = new JSONObject();
+        data.put("statusOptions", optionArray(new Object[][] {
+                { "草稿", STATUS_DRAFT },
+                { "待编审签", STATUS_WAIT_SIGN },
+                { "待监造确认", STATUS_WAIT_SUPERVISION },
+                { "已批准", STATUS_APPROVED },
+                { "已关闭", CnncQualityPlanChangeStatus.CLOSED.getCode() },
+                { "异常终止", CnncQualityPlanChangeStatus.TERMINATED.getCode() }
+        }));
+        data.put("stageOptions", optionArray(new Object[][] {
+                { "变更申请编制", STAGE_CHANGE_DRAFT },
+                { "编审签确认", STAGE_SUPPLIER_SIGN },
+                { "监造确认", STAGE_SUPERVISION_CONFIRM },
+                { "完成", STAGE_COMPLETED }
+        }));
+        data.put("initialCanOperate", canCreateDraft(userId));
+        return data;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public SfCnncQualityPlanChange insertCnncQualityPlanChange(SfCnncQualityPlanChange change, String operName,
+            Long userId)
+    {
+        checkBody(change);
+        SfNuclearQualityPlan source = requireCnncSource(change.getSourcePlanId());
+        inheritSource(change, source);
+        normalize(change);
+        if (StringUtils.isEmpty(change.getChangeNo()))
+        {
+            change.setChangeNo(nextChangeNo(source.getPlanNo(), source.getPlanId()));
+        }
+        change.setStatus(STATUS_DRAFT);
+        change.setStage(STAGE_CHANGE_DRAFT);
+        change.setDelFlag("0");
+        change.setCreateBy(operName);
+        changeMapper.insertCnncQualityPlanChange(change);
+        return change;
+    }
+
+    @Override
+    public int updateCnncQualityPlanChange(SfCnncQualityPlanChange change, String operName, Long userId)
+    {
+        checkBody(change);
+        SfCnncQualityPlanChange old = requireExisting(change.getChangeId());
+        requireEditable(old);
+        mergeStableFields(change, old);
+        normalize(change);
+        change.setUpdateBy(operName);
+        return changeMapper.updateCnncQualityPlanChange(change);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public SfCnncQualityPlanChange copyCnncQualityPlanChange(Long changeId, String operName, Long userId)
+    {
+        SfCnncQualityPlanChange old = requireExisting(changeId);
+        SfCnncQualityPlanChange copy = new SfCnncQualityPlanChange();
+        copy.setSourcePlanId(old.getSourcePlanId());
+        copy.setSupplierName(old.getSupplierName());
+        copy.setQaGrade(old.getQaGrade());
+        copy.setSpecGrade(old.getSpecGrade());
+        copy.setContractNo(old.getContractNo());
+        copy.setEquipmentName(old.getEquipmentName());
+        copy.setPartName(old.getPartName());
+        copy.setReasonDesc(old.getReasonDesc());
+        copy.setCategoryProcess(old.getCategoryProcess());
+        copy.setCategoryStandard(old.getCategoryStandard());
+        copy.setCategoryControlPoint(old.getCategoryControlPoint());
+        copy.setFormJson(old.getFormJson());
+        copy.setAttachmentJson(old.getAttachmentJson());
+        copy.setRemark(old.getRemark());
+        return insertCnncQualityPlanChange(copy, operName, userId);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public SfCnncQualityPlanChange submitCnncQualityPlanChange(Long changeId, SfCnncQualityPlanChange change,
+            String operName, Long userId)
+    {
+        SfCnncQualityPlanChange current = requireLockedExisting(changeId);
+        requireEditable(current);
+        current = saveIncoming(current, change, operName);
+        String opinion = change == null ? null : change.getWorkflowOpinion();
+        int stage = current.getStage() == null ? STAGE_CHANGE_DRAFT : current.getStage();
+        SysWorkflowInstance instance;
+        if (stage == STAGE_CHANGE_DRAFT)
+        {
+            validateChangeApply(current);
+            instance = workflowInstanceService.startWorkflowInstance(FORM_KEY, current.getChangeId(), current.getChangeNo(), operName);
+            instance = workflowInstanceService.advanceWorkflowInstance(instance.getInstanceId(), 0, "submit",
+                    userId, operName, opinion, operName);
+        }
+        else if (stage == STAGE_SUPPLIER_SIGN)
+        {
+            validateSupplierSign(current);
+            instance = workflowInstanceService.advanceWorkflowInstance(requireInstanceId(current), 1, "approve",
+                    userId, operName, opinion, operName);
+        }
+        else if (stage == STAGE_SUPERVISION_CONFIRM)
+        {
+            validateSupervisionConfirm(current);
+            instance = workflowInstanceService.advanceWorkflowInstance(requireInstanceId(current), 2, "approve",
+                    userId, operName, opinion, operName);
+        }
+        else
+        {
+            throw new ServiceException("中核质量计划变更单已批准，不能重复提交");
+        }
+        applyWorkflow(current, instance);
+        current.setUpdateBy(operName);
+        changeMapper.updateCnncQualityPlanChange(current);
+        return selectCnncQualityPlanChangeById(current.getChangeId(), userId);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public SfCnncQualityPlanChange rejectCnncQualityPlanChange(Long changeId, SfCnncQualityPlanChange change,
+            String operName, Long userId)
+    {
+        SfCnncQualityPlanChange current = requireLockedExisting(changeId);
+        requireEditable(current);
+        current = saveIncoming(current, change, operName);
+        if (current.getStage() == null || current.getStage() <= STAGE_CHANGE_DRAFT)
+        {
+            throw new ServiceException("当前节点不能退回");
+        }
+        SysWorkflowInstance instance = workflowInstanceService.rollbackWorkflowInstance(requireInstanceId(current),
+                current.getStage() - 1, current.getStage() - 2, "reject", userId, operName,
+                change == null ? null : change.getWorkflowOpinion(), operName);
+        applyWorkflow(current, instance);
+        current.setUpdateBy(operName);
+        changeMapper.updateCnncQualityPlanChange(current);
+        return selectCnncQualityPlanChangeById(current.getChangeId(), userId);
+    }
+
+    @Override
+    public int deleteCnncQualityPlanChangeByIds(Long[] changeIds)
+    {
+        if (changeIds == null || changeIds.length == 0)
+        {
+            throw new ServiceException("请选择要删除的中核质量计划变更单");
+        }
+        for (Long changeId : changeIds)
+        {
+            requireEditable(requireExisting(changeId));
+        }
+        return changeMapper.deleteCnncQualityPlanChangeByIds(changeIds);
+    }
+
+    private void inheritSource(SfCnncQualityPlanChange change, SfNuclearQualityPlan source)
+    {
+        change.setSourcePlanId(source.getPlanId());
+        change.setQualityPlanName(firstNotEmpty(source.getPlanTitle(), source.getSubject(), "未命名质量计划"));
+        change.setQualityPlanNo(source.getPlanNo());
+        change.setVersion(StringUtils.defaultString(source.getRevision()));
+    }
+
+    private String nextChangeNo(String sourcePlanNo, Long sourcePlanId)
+    {
+        return trim(sourcePlanNo) + "-BG-" + String.format("%04d", changeMapper.countChangeBySourcePlanId(sourcePlanId) + 1);
+    }
+
+    private SfCnncQualityPlanChange saveIncoming(SfCnncQualityPlanChange current, SfCnncQualityPlanChange incoming,
+            String operName)
+    {
+        if (incoming == null)
+        {
+            return current;
+        }
+        mergeStableFields(incoming, current);
+        normalize(incoming);
+        incoming.setUpdateBy(operName);
+        changeMapper.updateCnncQualityPlanChange(incoming);
+        return requireLockedExisting(current.getChangeId());
+    }
+
+    private void applyWorkflow(SfCnncQualityPlanChange change, SysWorkflowInstance instance)
+    {
+        // 业务阶段只由冻结流程实例当前节点推导，避免前端篡改 stage 造成错位。
+        change.setWorkflowInstanceId(instance.getInstanceId());
+        int index = instance.getCurrentNodeIndex() == null ? 0 : instance.getCurrentNodeIndex();
+        if (Integer.valueOf(WorkflowInstanceStatus.COMPLETED.getCode()).equals(instance.getInstanceStatus()))
+        {
+            change.setStatus(STATUS_APPROVED);
+            change.setStage(STAGE_COMPLETED);
+            return;
+        }
+        change.setStage(index + 1);
+        if (index <= 0)
+        {
+            change.setStatus(STATUS_DRAFT);
+        }
+        else if (index == 1)
+        {
+            change.setStatus(STATUS_WAIT_SIGN);
+        }
+        else
+        {
+            change.setStatus(STATUS_WAIT_SUPERVISION);
+        }
+    }
+
+    private void enrichWorkflowSummary(SfCnncQualityPlanChange change)
+    {
+        if (change == null)
+        {
+            return;
+        }
+        if (change.getWorkflowInstanceId() == null)
+        {
+            JSONArray nodes = readNodes(workflowInstanceService.ensureEnabledWorkflowSnapshot(FORM_KEY, null).getConfigSnapshot());
+            enrichWorkflowButtons(change, nodes, Math.max(0, (change.getStage() == null ? STAGE_CHANGE_DRAFT : change.getStage()) - 1));
+            return;
+        }
+        SysWorkflowInstance instance = workflowInstanceService.selectWorkflowInstanceById(change.getWorkflowInstanceId());
+        if (instance == null)
+        {
+            return;
+        }
+        change.setCurrentNodeCode(instance.getCurrentNodeCode());
+        change.setCurrentNodeName(instance.getCurrentNodeName());
+        change.setCurrentAssigneeName(instance.getCurrentAssigneeName());
+        change.setHistoryComplete(instance.getHistoryComplete());
+        JSONArray nodes = readNodes(instance.getConfigSnapshot());
+        int nodeIndex = instance.getCurrentNodeIndex() == null ? 0 : instance.getCurrentNodeIndex();
+        enrichWorkflowButtons(change, nodes, nodeIndex);
+        List<Long> pendingIds = new ArrayList<>();
+        int completed = 0;
+        int total = 0;
+        List<SysWorkflowTask> tasks = workflowInstanceService.selectWorkflowTaskHistory(instance.getInstanceId());
+        if (tasks != null)
+        {
+            for (SysWorkflowTask task : tasks)
+            {
+                if (!Integer.valueOf(instance.getCurrentNodeRound()).equals(task.getNodeRound())
+                        || !Integer.valueOf(0).equals(task.getRecordType()))
+                {
+                    continue;
+                }
+                total++;
+                if (Integer.valueOf(1).equals(task.getTaskStatus()))
+                {
+                    completed++;
+                }
+                else if (Integer.valueOf(0).equals(task.getTaskStatus()) && task.getAssigneeUserId() != null)
+                {
+                    pendingIds.add(task.getAssigneeUserId());
+                }
+            }
+        }
+        change.setCurrentAssigneeIds(pendingIds);
+        change.setCompletedAssigneeCount(completed);
+        change.setTotalAssigneeCount(total);
+    }
+
+    private void enrichWorkflowButtons(SfCnncQualityPlanChange change, JSONArray nodes, int nodeIndex)
+    {
+        if (nodeIndex < 0 || nodeIndex >= nodes.size())
+        {
+            change.setCanReject(false);
+            change.setSubmitButtonText("提交");
+            return;
+        }
+        JSONObject node = nodes.getJSONObject(nodeIndex);
+        change.setCurrentNodeType(WorkflowNodeType.fromValue(node.get("type")).getCode());
+        if (StringUtils.isEmpty(change.getCurrentNodeName()))
+        {
+            change.setCurrentNodeName(trim(node.getString("name")));
+        }
+        change.setSignMode(WorkflowSignMode.fromCodeOrDefault(node.getInteger("signMode"), WorkflowSignMode.OR_SIGN).getCode());
+        change.setCanReject(Boolean.TRUE.equals(node.getBoolean("allowReject")));
+        change.setSubmitButtonText(StringUtils.defaultIfEmpty(trim(node.getString("submitButtonText")), "提交"));
+    }
+
+    private boolean canOperate(SfCnncQualityPlanChange change, Long userId)
+    {
+        if (userId == null || isApproved(change))
+        {
+            return false;
+        }
+        if (change.getWorkflowInstanceId() == null)
+        {
+            return workflowInstanceService.isFirstNodeAssignee(FORM_KEY, userId)
+                    || workflowInstanceService.isWorkflowManager(FORM_KEY, userId);
+        }
+        return workflowInstanceService.isCurrentAssignee(FORM_KEY, change.getWorkflowInstanceId(), userId)
+                || workflowInstanceService.isWorkflowManager(FORM_KEY, userId);
+    }
+
+    private boolean canCreateDraft(Long userId)
+    {
+        return userId != null && (workflowInstanceService.isFirstNodeAssignee(FORM_KEY, userId)
+                || workflowInstanceService.isWorkflowManager(FORM_KEY, userId));
+    }
+
+    private void validateChangeApply(SfCnncQualityPlanChange change)
+    {
+        if (StringUtils.isEmpty(trim(change.getSourcePlanId() == null ? null : String.valueOf(change.getSourcePlanId()))))
+        {
+            throw new ServiceException("请选择中核质量计划");
+        }
+        if (StringUtils.isEmpty(trim(change.getReasonDesc())))
+        {
+            throw new ServiceException("请填写质量计划变更原因描述");
+        }
+    }
+
+    private void validateSupplierSign(SfCnncQualityPlanChange change)
+    {
+        if (StringUtils.isEmpty(trim(change.getSignJson())))
+        {
+            throw new ServiceException("请填写编审签确认信息");
+        }
+    }
+
+    private void validateSupervisionConfirm(SfCnncQualityPlanChange change)
+    {
+        if (StringUtils.isEmpty(trim(change.getSignJson())))
+        {
+            throw new ServiceException("请填写监造确认信息");
+        }
+    }
+
+    private SfNuclearQualityPlan requireCnncSource(Long planId)
+    {
+        if (planId == null)
+        {
+            throw new ServiceException("请选择中核质量计划");
+        }
+        SfNuclearQualityPlan source = sourcePlanMapper.selectNuclearQualityPlanById(planId);
+        if (source == null || !Integer.valueOf(TEMPLATE_CNNC).equals(source.getTemplateType()))
+        {
+            throw new ServiceException("请选择有效的中核质量计划");
+        }
+        if (StringUtils.isEmpty(trim(source.getPlanNo())))
+        {
+            throw new ServiceException("源中核质量计划编号不能为空");
+        }
+        return source;
+    }
+
+    private SfCnncQualityPlanChange requireExisting(Long changeId)
+    {
+        if (changeId == null)
+        {
+            throw new ServiceException("中核质量计划变更单ID不能为空");
+        }
+        SfCnncQualityPlanChange change = changeMapper.selectCnncQualityPlanChangeById(changeId);
+        if (change == null)
+        {
+            throw new ServiceException("中核质量计划变更单不存在");
+        }
+        return change;
+    }
+
+    private SfCnncQualityPlanChange requireLockedExisting(Long changeId)
+    {
+        SfCnncQualityPlanChange change = changeMapper.selectCnncQualityPlanChangeByIdForUpdate(changeId);
+        if (change == null)
+        {
+            throw new ServiceException("中核质量计划变更单不存在");
+        }
+        return change;
+    }
+
+    private void requireEditable(SfCnncQualityPlanChange change)
+    {
+        if (isApproved(change))
+        {
+            throw new ServiceException("中核质量计划变更单已批准，不能修改");
+        }
+    }
+
+    private boolean isApproved(SfCnncQualityPlanChange change)
+    {
+        return change != null && Integer.valueOf(STATUS_APPROVED).equals(change.getStatus());
+    }
+
+    private Long requireInstanceId(SfCnncQualityPlanChange change)
+    {
+        if (change.getWorkflowInstanceId() == null)
+        {
+            throw new ServiceException("流程实例不存在");
+        }
+        return change.getWorkflowInstanceId();
+    }
+
+    private void mergeStableFields(SfCnncQualityPlanChange target, SfCnncQualityPlanChange old)
+    {
+        target.setChangeId(old.getChangeId());
+        target.setSourcePlanId(old.getSourcePlanId());
+        target.setChangeNo(old.getChangeNo());
+        target.setQualityPlanName(old.getQualityPlanName());
+        target.setQualityPlanNo(old.getQualityPlanNo());
+        target.setStatus(old.getStatus());
+        target.setStage(old.getStage());
+        target.setWorkflowInstanceId(old.getWorkflowInstanceId());
+        target.setCreateBy(old.getCreateBy());
+        target.setCreateTime(old.getCreateTime());
+        target.setDelFlag(old.getDelFlag());
+    }
+
+    private void normalizeQuery(SfCnncQualityPlanChange change)
+    {
+        if (change == null)
+        {
+            return;
+        }
+        change.setFilter(trim(change.getFilter()));
+        change.setChangeNo(trim(change.getChangeNo()));
+        change.setQualityPlanName(trim(change.getQualityPlanName()));
+        change.setQualityPlanNo(trim(change.getQualityPlanNo()));
+        change.setChangeIds(trim(change.getChangeIds()));
+    }
+
+    private String statusLabel(Integer code)
+    {
+        if (code == null)
+        {
+            return "";
+        }
+        try
+        {
+            return CnncQualityPlanChangeStatus.fromCode(code).getLabel();
+        }
+        catch (IllegalArgumentException ex)
+        {
+            return String.valueOf(code);
+        }
+    }
+
+    private void normalize(SfCnncQualityPlanChange change)
+    {
+        change.setChangeNo(trim(change.getChangeNo()));
+        change.setQualityPlanName(trim(change.getQualityPlanName()));
+        change.setQualityPlanNo(trim(change.getQualityPlanNo()));
+        change.setVersion(trim(change.getVersion()));
+        change.setSupplierName(trim(change.getSupplierName()));
+        change.setQaGrade(trim(change.getQaGrade()));
+        change.setSpecGrade(trim(change.getSpecGrade()));
+        change.setContractNo(trim(change.getContractNo()));
+        change.setEquipmentName(trim(change.getEquipmentName()));
+        change.setPartName(trim(change.getPartName()));
+        change.setReasonDesc(trim(change.getReasonDesc()));
+        change.setCategoryProcess(trim(change.getCategoryProcess()));
+        change.setCategoryStandard(trim(change.getCategoryStandard()));
+        change.setCategoryControlPoint(trim(change.getCategoryControlPoint()));
+        change.setSignJson(StringUtils.defaultIfEmpty(trim(change.getSignJson()), "{}"));
+        change.setFormJson(StringUtils.defaultIfEmpty(trim(change.getFormJson()), "{}"));
+        change.setAttachmentJson(StringUtils.defaultIfEmpty(trim(change.getAttachmentJson()), "[]"));
+    }
+
+    private void checkBody(SfCnncQualityPlanChange change)
+    {
+        if (change == null)
+        {
+            throw new ServiceException("中核质量计划变更单不能为空");
+        }
+    }
+
+    private JSONArray readNodes(String configSnapshot)
+    {
+        JSONObject config = JSON.parseObject(StringUtils.defaultIfEmpty(configSnapshot, "{}"));
+        JSONArray nodes = config.getJSONArray("nodes");
+        return nodes == null ? new JSONArray() : nodes;
+    }
+
+    private JSONObject workflowRound(SysWorkflowTask task)
+    {
+        JSONObject round = new JSONObject();
+        round.put("nodeRound", task.getNodeRound());
+        round.put("nodeIndex", task.getNodeIndex());
+        round.put("nodeCode", task.getNodeCode());
+        round.put("nodeName", task.getNodeName());
+        round.put("signMode", task.getSignMode());
+        round.put("tasks", new JSONArray());
+        return round;
+    }
+
+    private JSONObject workflowTask(SysWorkflowTask task)
+    {
+        JSONObject item = new JSONObject();
+        item.put("taskId", task.getTaskId());
+        item.put("recordType", task.getRecordType());
+        item.put("assigneeUserId", task.getAssigneeUserId());
+        item.put("assigneeUserName", task.getAssigneeUserName());
+        item.put("taskStatus", task.getTaskStatus());
+        item.put("actionCode", task.getActionCode());
+        item.put("opinion", task.getOpinion());
+        item.put("toNodeCode", task.getToNodeCode());
+        item.put("toNodeName", task.getToNodeName());
+        item.put("operateTime", task.getOperateTime());
+        item.put("remark", task.getRemark());
+        return item;
+    }
+
+    private JSONArray optionArray(Object[][] rows)
+    {
+        JSONArray options = new JSONArray();
+        for (Object[] row : rows)
+        {
+            JSONObject option = new JSONObject();
+            option.put("label", row[0]);
+            option.put("value", row[1]);
+            options.add(option);
+        }
+        return options;
+    }
+
+    private String firstNotEmpty(String... values)
+    {
+        for (String value : values)
+        {
+            if (!StringUtils.isEmpty(trim(value)))
+            {
+                return trim(value);
+            }
+        }
+        return "";
+    }
+
+    private String trim(String value)
+    {
+        return value == null ? "" : value.trim();
+    }
+}

@@ -98,7 +98,7 @@ public class GlobalExceptionHandler
     public AjaxResult handleNoResourceFoundException(NoResourceFoundException e, HttpServletRequest request)
     {
         String requestURI = request.getRequestURI();
-        log.warn("璇锋眰鍦板潃'{}',璧勬簮涓嶅瓨鍦?{}", requestURI, e.getMessage());
+        log.warn("请求地址'{}',资源不存在'{}'", requestURI, e.getMessage());
         return AjaxResult.error(HttpStatus.NOT_FOUND, e.getMessage());
     }
 

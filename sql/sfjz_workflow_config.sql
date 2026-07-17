@@ -70,7 +70,7 @@ create table if not exists sys_workflow_instance (
 create table if not exists sys_workflow_task (
   task_id bigint not null auto_increment comment '流程任务ID',
   instance_id bigint not null comment '流程实例ID',
-  record_type tinyint unsigned not null default 0 comment '记录类型（0办理任务 1迁移基线）',
+  record_type tinyint unsigned not null default 0 comment '记录类型（0办理任务 1迁移基线 2抄送通知）',
   node_round int not null comment '节点办理轮次',
   node_index int not null comment '节点序号',
   node_code varchar(64) not null comment '节点稳定编码',
@@ -97,7 +97,7 @@ create table if not exists sys_workflow_task (
   update_time datetime comment '更新时间',
   del_flag char(1) not null default '0' comment '删除标志 0存在 2删除',
   primary key (task_id),
-  unique key uk_sys_workflow_task_user (instance_id, node_round, assignee_user_id),
+  unique key uk_sys_workflow_task_user (instance_id, node_round, record_type, assignee_user_id),
   key idx_sys_workflow_task_assignee (assignee_user_id, task_status, instance_id),
   key idx_sys_workflow_task_instance (instance_id, node_round, task_id),
   key idx_workflow_task_notice (assignee_user_id, task_status, read_status, notify_time),
@@ -202,7 +202,14 @@ set t.due_time = case
 where t.due_time is null and i.config_snapshot is not null;
 
 alter table sys_workflow_task
+  modify record_type tinyint unsigned not null default 0 comment '记录类型（0办理任务 1迁移基线 2抄送通知）',
   modify task_status tinyint unsigned not null default 0 comment '任务状态（0待办 1已办 2已退回 3已取消）';
+
+-- 抄送人可能同时是办理人，唯一键需纳入 record_type 才能同轮保留两类通知。
+set @ddl := if((select count(*) from information_schema.statistics where table_schema = database() and table_name = 'sys_workflow_task'
+    and index_name = 'uk_sys_workflow_task_user' and column_name = 'record_type') = 0,
+  'alter table sys_workflow_task drop index uk_sys_workflow_task_user, add unique key uk_sys_workflow_task_user (instance_id, node_round, record_type, assignee_user_id)', 'select 1');
+prepare stmt from @ddl; execute stmt; deallocate prepare stmt;
 
 alter table sys_workflow_log
   modify event_type smallint unsigned not null comment '处理事件（0发起 1提交 2审批 3退回 4撤回 5转办 6加签 7抄送 8沟通 9上传 10下载 11打印 12生成通知单 13关闭 14系统取消 15系统办结 16终止）',

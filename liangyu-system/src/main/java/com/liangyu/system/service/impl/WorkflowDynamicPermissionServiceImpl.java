@@ -117,6 +117,7 @@ public class WorkflowDynamicPermissionServiceImpl implements IWorkflowDynamicPer
         try
         {
             return userId != null && (workflowInstanceService.isWorkflowAssignee(formKey, userId)
+                    || workflowInstanceService.isWorkflowCcRecipient(formKey, userId)
                     || workflowInstanceService.isWorkflowManager(formKey, userId));
         }
         catch (ServiceException e)

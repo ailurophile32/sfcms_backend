@@ -82,6 +82,15 @@ public class SysLoginController
     private static final String SSO_CODE_PREFIX = "sso_login_code:";
 
     /**
+     * 兼容误访问后端登录接口页面的场景，引导到前端登录页。
+     */
+    @GetMapping("/login")
+    public void loginPage(HttpServletResponse response) throws IOException
+    {
+        response.sendRedirect(frontendLoginUrl());
+    }
+
+    /**
      * 登录方法
      * 
      * @param loginBody 登录信息
@@ -163,13 +172,30 @@ public class SysLoginController
 
     private String successLoginUrl(String code, String redirect)
     {
-        return frontendLoginPath + "?ssoCode=" + encode(code) + "&redirect=" + encode(redirect);
+        return frontendLoginUrl() + "?ssoCode=" + encode(code) + "&redirect=" + encode(redirect);
     }
 
     private String failedLoginUrl(String message)
     {
         String text = StringUtils.isEmpty(message) ? "SSO login failed" : message;
-        return frontendLoginPath + "?sso=failed&msg=" + encode(text);
+        return frontendLoginUrl() + "?sso=failed&msg=" + encode(text);
+    }
+
+    /**
+     * 统一前端登录页地址，避免外部配置误写成后端接口路径 /login。
+     */
+    private String frontendLoginUrl()
+    {
+        String loginPath = StringUtils.trim(frontendLoginPath);
+        if (StringUtils.isEmpty(loginPath) || "/login".equals(loginPath))
+        {
+            return "/user/login";
+        }
+        if (loginPath.endsWith("/login") && !loginPath.endsWith("/user/login"))
+        {
+            return loginPath.substring(0, loginPath.length() - "/login".length()) + "/user/login";
+        }
+        return loginPath;
     }
 
     private boolean canConnectIis()

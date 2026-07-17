@@ -1,0 +1,142 @@
+package com.liangyu.web.controller.plan;
+
+import com.liangyu.common.annotation.Log;
+import com.liangyu.common.core.controller.BaseController;
+import com.liangyu.common.core.domain.AjaxResult;
+import com.liangyu.common.core.page.TableDataInfo;
+import com.liangyu.common.enums.BusinessType;
+import com.liangyu.common.utils.SecurityUtils;
+import com.liangyu.common.utils.poi.ExcelUtil;
+import com.liangyu.system.domain.SfCnncQualityPlanChange;
+import com.liangyu.system.domain.SfNuclearQualityPlan;
+import com.liangyu.system.domain.vo.SfCnncQualityPlanChangeExportVo;
+import com.liangyu.system.service.ISfCnncQualityPlanChangeService;
+import jakarta.servlet.http.HttpServletResponse;
+import java.util.List;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+/** 中核质量计划变更单业务接口，流程流转统一委托通用工作流服务。 */
+@RestController
+@RequestMapping("/planManagement/cnncQualityPlanChange")
+public class SfCnncQualityPlanChangeController extends BaseController
+{
+    @Autowired
+    private ISfCnncQualityPlanChangeService changeService;
+
+    /** 分页查询变更单并返回当前流程摘要。 */
+    @PreAuthorize("@ss.hasPermi('planManagement:cnncQualityPlanChange:list') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).CNNC_QUALITY_PLAN_CHANGE.code())")
+    @GetMapping("/list")
+    public TableDataInfo list(SfCnncQualityPlanChange change)
+    {
+        startPage();
+        List<SfCnncQualityPlanChange> list = changeService.selectCnncQualityPlanChangeList(change);
+        return getDataTable(list);
+    }
+
+    /** 返回状态、阶段等页面选项。 */
+    @PreAuthorize("@ss.hasPermi('planManagement:cnncQualityPlanChange:list') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).CNNC_QUALITY_PLAN_CHANGE.code())")
+    @GetMapping("/options")
+    public AjaxResult options()
+    {
+        return success(changeService.selectCnncQualityPlanChangeOptions(SecurityUtils.getUserId()));
+    }
+
+    /** 查询可继承的中核质量计划。 */
+    @PreAuthorize("@ss.hasPermi('planManagement:cnncQualityPlanChange:add') or @workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).CNNC_QUALITY_PLAN_CHANGE.code())")
+    @GetMapping("/sourcePlans")
+    public AjaxResult sourcePlans(SfNuclearQualityPlan plan)
+    {
+        return success(changeService.selectCnncSourcePlanList(plan));
+    }
+
+    /** 查询详情并计算当前登录用户的办理权限。 */
+    @PreAuthorize("@ss.hasPermi('planManagement:cnncQualityPlanChange:query') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).CNNC_QUALITY_PLAN_CHANGE.code())")
+    @GetMapping("/{changeId}")
+    public AjaxResult getInfo(@PathVariable Long changeId)
+    {
+        return success(changeService.selectCnncQualityPlanChangeById(changeId, SecurityUtils.getUserId()));
+    }
+
+    /** 查询任务历史和不可变流程日志。 */
+    @PreAuthorize("@ss.hasPermi('planManagement:cnncQualityPlanChange:query') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).CNNC_QUALITY_PLAN_CHANGE.code())")
+    @GetMapping("/{changeId}/workflowHistory")
+    public AjaxResult workflowHistory(@PathVariable Long changeId)
+    {
+        return success(changeService.selectWorkflowHistory(changeId));
+    }
+
+    /** 新增中核质量计划变更单草稿。 */
+    @Log(title = "中核质量计划变更单", businessType = BusinessType.INSERT)
+    @PreAuthorize("@ss.hasPermi('planManagement:cnncQualityPlanChange:add') or @workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).CNNC_QUALITY_PLAN_CHANGE.code())")
+    @PostMapping
+    public AjaxResult add(@RequestBody SfCnncQualityPlanChange change)
+    {
+        return success(changeService.insertCnncQualityPlanChange(change, getUsername(), SecurityUtils.getUserId()));
+    }
+
+    /** 更新当前用户有权编辑的变更单。 */
+    @Log(title = "中核质量计划变更单", businessType = BusinessType.UPDATE)
+    @PreAuthorize("@ss.hasPermi('planManagement:cnncQualityPlanChange:edit') or @workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).CNNC_QUALITY_PLAN_CHANGE.code())")
+    @PutMapping
+    public AjaxResult edit(@RequestBody SfCnncQualityPlanChange change)
+    {
+        return toAjax(changeService.updateCnncQualityPlanChange(change, getUsername(), SecurityUtils.getUserId()));
+    }
+
+    /** 复制为不带流程实例的新草稿。 */
+    @Log(title = "中核质量计划变更单复制", businessType = BusinessType.INSERT)
+    @PreAuthorize("@ss.hasPermi('planManagement:cnncQualityPlanChange:copy') or @workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).CNNC_QUALITY_PLAN_CHANGE.code())")
+    @PostMapping("/{changeId}/copy")
+    public AjaxResult copy(@PathVariable Long changeId)
+    {
+        return success(changeService.copyCnncQualityPlanChange(changeId, getUsername(), SecurityUtils.getUserId()));
+    }
+
+    /** 保存本阶段内容并发起或推进流程。 */
+    @Log(title = "中核质量计划变更单办理", businessType = BusinessType.UPDATE)
+    @PreAuthorize("@ss.hasPermi('planManagement:cnncQualityPlanChange:edit') or @workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).CNNC_QUALITY_PLAN_CHANGE.code())")
+    @PostMapping("/{changeId}/submit")
+    public AjaxResult submit(@PathVariable Long changeId, @RequestBody(required = false) SfCnncQualityPlanChange change)
+    {
+        return success(changeService.submitCnncQualityPlanChange(changeId, change, getUsername(), SecurityUtils.getUserId()));
+    }
+
+    /** 保存必填退回意见并退回上一节点。 */
+    @Log(title = "中核质量计划变更单退回", businessType = BusinessType.UPDATE)
+    @PreAuthorize("@ss.hasPermi('planManagement:cnncQualityPlanChange:edit') or @workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).CNNC_QUALITY_PLAN_CHANGE.code())")
+    @PostMapping("/{changeId}/reject")
+    public AjaxResult reject(@PathVariable Long changeId, @RequestBody(required = false) SfCnncQualityPlanChange change)
+    {
+        return success(changeService.rejectCnncQualityPlanChange(changeId, change, getUsername(), SecurityUtils.getUserId()));
+    }
+
+    /** Export the current CNNC quality plan change query. */
+    @Log(title = "中核质量计划变更单", businessType = BusinessType.EXPORT)
+    @PreAuthorize("@ss.hasPermi('planManagement:cnncQualityPlanChange:export') or @workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).CNNC_QUALITY_PLAN_CHANGE.code())")
+    @PostMapping("/export")
+    public void export(HttpServletResponse response, SfCnncQualityPlanChange change)
+    {
+        List<SfCnncQualityPlanChangeExportVo> list = changeService.selectCnncQualityPlanChangeExportList(change);
+        ExcelUtil<SfCnncQualityPlanChangeExportVo> util = new ExcelUtil<SfCnncQualityPlanChangeExportVo>(
+                SfCnncQualityPlanChangeExportVo.class);
+        util.exportExcel(response, list, "中核质量计划变更单");
+    }
+
+    /** 逻辑删除尚未批准的中核质量计划变更单。 */
+    @Log(title = "中核质量计划变更单", businessType = BusinessType.DELETE)
+    @PreAuthorize("@ss.hasPermi('planManagement:cnncQualityPlanChange:remove') or @workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).CNNC_QUALITY_PLAN_CHANGE.code())")
+    @DeleteMapping("/{changeIds}")
+    public AjaxResult remove(@PathVariable Long[] changeIds)
+    {
+        return toAjax(changeService.deleteCnncQualityPlanChangeByIds(changeIds));
+    }
+}

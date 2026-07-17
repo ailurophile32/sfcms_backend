@@ -14,7 +14,9 @@ public enum BusinessFormKey
     /** 见证通知管理。 */
     WITNESS_NOTICE(4, "见证通知管理", 2014L),
     /** 厂内见证计划。 */
-    INTERNAL_WITNESS_PLAN(5, "厂内见证计划", 2015L);
+    INTERNAL_WITNESS_PLAN(5, "厂内见证计划", 2015L),
+    /** 中核质量计划变更单。 */
+    CNNC_QUALITY_PLAN_CHANGE(6, "中核质量计划变更单", 2046L);
 
     /** 数据库存储的稳定数值编码。 */
     private final Integer code;

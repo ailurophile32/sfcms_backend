@@ -312,6 +312,11 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
                 sections.add(section("area_confirm", "工区确认", true));
                 sections.add(section("notice_ready", "通知准备", false));
                 break;
+            case CNNC_QUALITY_PLAN_CHANGE:
+                sections.add(section("change_apply", "变更申请", true));
+                sections.add(section("supplier_sign", "编审签确认", true));
+                sections.add(section("supervision_confirm", "监造确认", true));
+                break;
             case NUCLEAR_QUALITY_PLAN:
             default:
                 sections.add(section("cover", "封面信息", true));
@@ -349,6 +354,18 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
             nodes.add(node("待确认", "审批", "工区质量员", "workArea", array("area_confirm"), array("approve", "reject", "transfer", "cc", "communicate"), true, 3, true, "node_completed", array("项目经理")));
             nodes.add(node("待发通知单", "审批", "监造工程师", "role", array("notice_ready"), array("approve", "reject", "transfer", "cc", "communicate", "generateNotice"), true, 3, true, "node_completed", array("项目经理")));
             nodes.add(node("完成", "结束", "系统", "role", new JSONArray(), new JSONArray(), false, 0, false, null, new JSONArray()));
+            return nodes;
+        }
+        if (businessForm == BusinessFormKey.CNNC_QUALITY_PLAN_CHANGE)
+        {
+            nodes.add(node("CHANGE_DRAFT", "变更申请编制", "填报", "供应商质量人员", "role",
+                    array("change_apply"), array("submit", "withdraw", "transfer", "communicate", "upload"), false, 0, "提交至编审签确认"));
+            nodes.add(node("SUPPLIER_SIGN", "编审签确认", "审批", "供应商编制/审核/批准", "role",
+                    array("supplier_sign"), array("approve", "reject", "transfer", "communicate", "cc"), true, 3, "提交至监造确认"));
+            nodes.add(node("SUPERVISION_CONFIRM", "监造确认", "审批", "监造代表", "role",
+                    array("supervision_confirm"), array("approve", "reject", "transfer", "communicate", "cc"), true, 3, "提交"));
+            nodes.add(node("COMPLETED", "完成", "结束", "系统", "role",
+                    new JSONArray(), new JSONArray(), false, 0));
             return nodes;
         }
         nodes.add(node("发起", "填报", "发起人", "role", array("basic"), array("submit"), false, 0, false, null, new JSONArray()));

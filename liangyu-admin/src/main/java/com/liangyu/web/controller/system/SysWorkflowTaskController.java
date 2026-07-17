@@ -127,8 +127,7 @@ public class SysWorkflowTaskController extends BaseController
         for (BusinessFormKey form : BusinessFormKey.values())
         {
             SysMenu menu = menuService.selectMenuById(form.legacyMenuId());
-            boolean enabled = form == BusinessFormKey.NUCLEAR_QUALITY_PLAN && menu != null
-                    && containsMenu(userMenus, form.legacyMenuId());
+            boolean enabled = menu != null && containsMenu(userMenus, form.legacyMenuId());
             Map<String, Object> entry = new LinkedHashMap<>();
             entry.put("formKey", form.code());
             entry.put("label", form.formName());

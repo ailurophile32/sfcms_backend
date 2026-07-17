@@ -34,6 +34,9 @@ public interface ISysWorkflowInstanceService
     /** Checks whether the published workflow snapshot has the user in any node assignee list. */
     boolean isWorkflowAssignee(Integer formKey, Long userId);
 
+    /** Checks whether the published workflow snapshot has the user in any node CC recipient list. */
+    boolean isWorkflowCcRecipient(Integer formKey, Long userId);
+
     /** Checks whether the published workflow snapshot has the user in the first node assignee list. */
     boolean isFirstNodeAssignee(Integer formKey, Long userId);
 
