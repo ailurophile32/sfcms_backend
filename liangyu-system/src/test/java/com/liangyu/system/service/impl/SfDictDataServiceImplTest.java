@@ -77,7 +77,7 @@ class SfDictDataServiceImplTest
             assertTrue(xml.contains("from sf_component_plan_detail c where c.work_area = d.dict_value or c.work_area = d.dict_label"));
             assertTrue(xml.contains("from sf_dispatch_plan_detail p where p.work_area = d.dict_value or p.work_area = d.dict_label"));
             assertTrue(xml.contains("from sf_work_area_staff w where w.work_area = d.dict_value or w.work_area = d.dict_label"));
-            assertTrue(xml.contains("from sf_supervision_agreement a where a.agreement_status = d.dict_value or a.agreement_status = d.dict_label"));
+            assertTrue(xml.contains("from sf_supervision_agreement a where cast(a.agreement_status as char) = d.dict_value"));
             assertTrue(xml.contains("from sf_supervision_agreement a where a.supervisor_party = d.dict_value or a.supervisor_party = d.dict_label"));
             assertTrue(xml.contains("from sf_supervision_agreement a where a.decompose_status = d.dict_value or a.decompose_status = d.dict_label"));
         }

@@ -2,7 +2,9 @@ package com.liangyu.system.service.impl;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -48,6 +50,8 @@ class SfSupervisionAgreementServiceImplTest
 
     private SfSupervisionAgreementMapper mapper;
 
+    private ISfDictDataService dictService;
+
     @TempDir
     private Path tempDir;
 
@@ -56,12 +60,12 @@ class SfSupervisionAgreementServiceImplTest
     {
         service = new SfSupervisionAgreementServiceImpl();
         mapper = mock(SfSupervisionAgreementMapper.class);
-        ISfDictDataService dictService = mock(ISfDictDataService.class);
+        dictService = mock(ISfDictDataService.class);
         setField("agreementMapper", mapper);
         setField("dictDataService", dictService);
         new LiangYuConfig().setProfile(tempDir.toString());
         when(dictService.selectDictDataByDictType(eq("agreement_status")))
-            .thenReturn(List.of(dict("监造协议已签订", "监造协议已签订")));
+            .thenReturn(List.of(dict("监造协议已签订", "0"), dict("监造协议待签订", "1")));
         when(dictService.selectDictDataByDictType(eq("supervisor_party")))
             .thenReturn(List.of(dict("监理方A", "监理方A")));
     }
@@ -164,7 +168,7 @@ class SfSupervisionAgreementServiceImplTest
     }
 
     @Test
-    void manualAddUsesFixedDefaultsAndKeepsAgreementStatusBlank()
+    void manualAddUsesFixedDefaultsAndKeepsAgreementStatusNull()
     {
         when(mapper.insertSupervisionAgreement(org.mockito.ArgumentMatchers.any())).thenReturn(1);
 
@@ -176,9 +180,52 @@ class SfSupervisionAgreementServiceImplTest
 
         ArgumentCaptor<SfSupervisionAgreement> captor = ArgumentCaptor.forClass(SfSupervisionAgreement.class);
         verify(mapper).insertSupervisionAgreement(captor.capture());
-        assertEquals("", captor.getValue().getAgreementStatus());
+        assertNull(captor.getValue().getAgreementStatus());
         assertEquals("0", captor.getValue().getDecomposeStatus());
         assertEquals("N", captor.getValue().getHasAbWitness());
+    }
+
+    @Test
+    void manualAddAcceptsNumericAgreementStatus()
+    {
+        when(mapper.insertSupervisionAgreement(org.mockito.ArgumentMatchers.any())).thenReturn(1);
+        SfSupervisionAgreement input = inputAgreement();
+        input.setAgreementStatus(1);
+
+        assertEquals(1, service.insertSupervisionAgreement(input));
+        assertEquals(1, input.getAgreementStatus());
+    }
+
+    @Test
+    void manualAddRejectsStringAgreementStatusDictionaryValue()
+    {
+        when(dictService.selectDictDataByDictType(eq("agreement_status")))
+            .thenReturn(List.of(dict("监造协议待签订", "监造协议待签订")));
+        SfSupervisionAgreement input = inputAgreement();
+        input.setAgreementStatus(1);
+
+        ServiceException error = assertThrows(ServiceException.class,
+            () -> service.insertSupervisionAgreement(input));
+
+        assertEquals("签订情况字典项[监造协议待签订]存储值必须为数字编码", error.getMessage());
+    }
+
+    @Test
+    void agreementRiskMatchesNumericDictionaryValue()
+    {
+        SfSupervisionAgreement stored = inputAgreement();
+        stored.setAgreementId(9L);
+        stored.setAgreementStatus(1);
+        stored.setSupervisorParty("监理方A");
+        when(mapper.selectSupervisionAgreementByBusinessKeys(any())).thenReturn(List.of(stored));
+        when(dictService.selectDictDataByDictType(eq("sf_agreement_risk_status")))
+            .thenReturn(List.of(dict("监造协议待签订", "1")));
+
+        List<Map<String, Object>> risks = service.selectAgreementRisks(List.of(inputAgreement()));
+
+        assertEquals(1, risks.size());
+        assertTrue((Boolean) risks.get(0).get("risk"));
+        assertEquals("协议未完成签订", risks.get(0).get("riskReason"));
     }
 
     @Test

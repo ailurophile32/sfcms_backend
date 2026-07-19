@@ -55,13 +55,9 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
 
     private static final String SUPERVISOR_PARTY_DICT = "supervisor_party";
 
-    private static final String DECOMPOSE_STATUS_DICT = "sf_decompose_status";
-
     private static final int NO_SUPERVISION_STATUS = 3;
+
     private static final String AGREEMENT_RISK_STATUS_DICT = "sf_agreement_risk_status";
-
-
-    private static final Set<Integer> RISK_STATUSES = Set.of(1, 2);
 
     private static final String REMIND_STATUS_PENDING = "0";
 
@@ -330,7 +326,7 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
                 Function.identity(),
                 (left, right) -> left));
 
-        Set<String> riskStatuses = selectRiskStatuses();
+        Set<Integer> riskStatuses = selectRiskStatuses();
         List<Map<String, Object>> risks = new ArrayList<>();
         for (AgreementBusinessKey key : keys)
         {
@@ -440,8 +436,7 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
         {
             throw new ServiceException("项目名称不能为空");
         }
-        agreement.setAgreementStatus(matchBusinessDictValue(AGREEMENT_STATUS_DICT, agreement.getAgreementStatus(),
-            "签订情况", dictCache, true));
+        agreement.setAgreementStatus(matchAgreementStatus(agreement.getAgreementStatus(), dictCache));
         agreement.setSupervisorParty(matchBusinessDictValue(SUPERVISOR_PARTY_DICT, agreement.getSupervisorParty(),
             "监理方", dictCache, true));
         if (SfSupervisionAgreementDecomposeStatus.fromCode(agreement.getDecomposeStatus()) == null)
@@ -500,22 +495,43 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
         throw new ServiceException(fieldName + "[" + value + "]在数据字典中不存在或已停用，请先维护有效字典项");
     }
 
+    /**
+     * 匹配启用的签订情况数字编码。
+     *
+     * @param input 签订情况数字编码，允许为空
+     * @param dictCache 字典缓存
+     * @return 通过启用字典校验的数字编码
+     */
     private Integer matchAgreementStatus(Integer input, Map<String, List<SfDictData>> dictCache)
     {
         if (input == null)
         {
             return null;
         }
-        String value = String.valueOf(input);
-        for (SfDictData dict : dictCache.computeIfAbsent(AGREEMENT_STATUS_DICT,
-                key -> dictDataService.selectDictDataByType(SUPERVISION_AGREEMENT_MENU_ID, key)))
+        List<SfDictData> dictItems = dictCache.computeIfAbsent(AGREEMENT_STATUS_DICT, key -> {
+            List<SfDictData> items = dictDataService.selectDictDataByDictType(key);
+            return items == null ? List.of() : items;
+        });
+        if (dictItems.isEmpty())
         {
-            if (value.equals(dict.getDictValue()))
+            throw new ServiceException("签订情况字典未配置或无启用项");
+        }
+        for (SfDictData dict : dictItems)
+        {
+            String dictValue = StringUtils.trimToEmpty(dict.getDictValue());
+            try
             {
-                return input;
+                if (input.equals(Integer.valueOf(dictValue)))
+                {
+                    return input;
+                }
+            }
+            catch (NumberFormatException e)
+            {
+                throw new ServiceException("签订情况字典项[" + dict.getDictLabel() + "]存储值必须为数字编码");
             }
         }
-        throw new ServiceException("签订情况[" + value + "]在数据字典中不存在或已停用，请先维护有效字典项");
+        throw new ServiceException("签订情况[" + input + "]在数据字典中不存在或已停用，请先维护有效字典项");
     }
 
     /**
@@ -542,18 +558,27 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
      *
      * @return 协议风险状态值集合
      */
-    private Set<String> selectRiskStatuses()
+    private Set<Integer> selectRiskStatuses()
     {
         List<SfDictData> items = dictDataService.selectDictDataByDictType(AGREEMENT_RISK_STATUS_DICT);
         if (items == null || items.isEmpty())
         {
             throw new ServiceException("协议风险状态字典未配置或无启用项");
         }
-        return items
-            .stream()
-            .map(SfDictData::getDictValue)
-            .filter(StringUtils::isNotBlank)
-            .collect(Collectors.toSet());
+        Set<Integer> statuses = new HashSet<>();
+        for (SfDictData item : items)
+        {
+            String value = StringUtils.trimToEmpty(item.getDictValue());
+            try
+            {
+                statuses.add(Integer.valueOf(value));
+            }
+            catch (NumberFormatException e)
+            {
+                throw new ServiceException("协议风险状态字典项[" + item.getDictLabel() + "]存储值必须为数字编码");
+            }
+        }
+        return statuses;
     }
 
     /**
@@ -565,7 +590,7 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
      * @return 风险结果
      */
     private Map<String, Object> buildRiskResult(AgreementBusinessKey key, SfSupervisionAgreement agreement,
-        Set<String> riskStatuses)
+        Set<Integer> riskStatuses)
     {
         // 扩展点：下游模块依据 risk/riskReason 决定是否触发通知设置，并回写 remind_status。
         Map<String, Object> result = new LinkedHashMap<>();

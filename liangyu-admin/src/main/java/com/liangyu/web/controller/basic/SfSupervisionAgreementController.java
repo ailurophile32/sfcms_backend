@@ -48,8 +48,6 @@ import com.liangyu.system.service.ISfSupervisionAgreementService;
 @RequestMapping("/basicSettings/supervisionAgreement")
 public class SfSupervisionAgreementController extends BaseController
 {
-    private static final String AGREEMENT_STATUS_DICT = "agreement_status";
-
     private static final String SUPERVISOR_PARTY_DICT = "supervisor_party";
 
     @Autowired
@@ -229,17 +227,15 @@ public class SfSupervisionAgreementController extends BaseController
     }
 
     /**
-     * 导出前按当前启用业务字典和固定枚举将存储值转换为显示标签。
+     * 导出前将监理方业务字典和分解状态编码转换为显示标签。
      *
      * @param list 待导出的监造协议台账
      */
     private void fillExportDictLabels(List<SfSupervisionAgreement> list)
     {
-        List<SfDictData> agreementStatuses = dictDataService.selectDictDataByDictType(AGREEMENT_STATUS_DICT);
         List<SfDictData> supervisorParties = dictDataService.selectDictDataByDictType(SUPERVISOR_PARTY_DICT);
         for (SfSupervisionAgreement item : list)
         {
-            item.setAgreementStatus(toDictLabel(agreementStatuses, item.getAgreementStatus()));
             item.setSupervisorParty(toDictLabel(supervisorParties, item.getSupervisorParty()));
             item.setDecomposeStatus(toDecomposeStatusLabel(item.getDecomposeStatus()));
         }

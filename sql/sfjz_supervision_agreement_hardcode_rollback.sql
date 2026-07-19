@@ -31,7 +31,7 @@ JOIN sf_dict_type t ON t.dict_id = d.dict_id
 JOIN sys_menu m ON m.menu_id = t.menu_id
 SET d.is_default =
       CASE
-        WHEN d.dict_value = '监造协议已签订' THEN 'Y'
+        WHEN d.dict_value = '0' THEN 'Y'
         ELSE 'N'
       END,
     d.update_by = 'admin',

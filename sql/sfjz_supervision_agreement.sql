@@ -111,8 +111,8 @@ SET @supervisor_party_dict_id := (
 );
 
 INSERT INTO `sf_dict_data`(`dict_id`, `dict_sort`, `dict_label`, `dict_value`, `list_class`, `is_default`, `status`, `create_by`, `create_time`, `remark`)
-SELECT @agreement_status_dict_id, 1, '监造协议已签订', '监造协议已签订', 'success', 'N', '0', 'admin', sysdate(), '原型图预置'
-WHERE NOT EXISTS (SELECT 1 FROM `sf_dict_data` WHERE dict_id = @agreement_status_dict_id AND dict_value = '监造协议已签订');
+SELECT @agreement_status_dict_id, 1, '监造协议已签订', '0', 'success', 'N', '0', 'admin', sysdate(), '原型图预置'
+WHERE NOT EXISTS (SELECT 1 FROM `sf_dict_data` WHERE dict_id = @agreement_status_dict_id AND dict_value = '0');
 INSERT INTO `sf_dict_data`(`dict_id`, `dict_sort`, `dict_label`, `dict_value`, `list_class`, `is_default`, `status`, `create_by`, `create_time`, `remark`)
 SELECT @agreement_status_dict_id, 2, '监造协议待签订', '1', 'warning', 'N', '0', 'admin', sysdate(), '原型图预置'
 WHERE NOT EXISTS (SELECT 1 FROM `sf_dict_data` WHERE dict_id = @agreement_status_dict_id AND dict_value = '1');
@@ -171,11 +171,11 @@ SET @risk_status_dict_id := (
 );
 
 INSERT INTO `sf_dict_data`(`dict_id`, `dict_sort`, `dict_label`, `dict_value`, `list_class`, `is_default`, `status`, `create_by`, `create_time`, `remark`)
-SELECT @risk_status_dict_id, 1, '监造协议待签订', '监造协议待签订', 'warning', 'N', '0', 'admin', sysdate(), '风险状态'
-WHERE NOT EXISTS (SELECT 1 FROM `sf_dict_data` WHERE dict_id = @risk_status_dict_id AND dict_value = '监造协议待签订');
+SELECT @risk_status_dict_id, 1, '监造协议待签订', '1', 'warning', 'N', '0', 'admin', sysdate(), '风险状态'
+WHERE NOT EXISTS (SELECT 1 FROM `sf_dict_data` WHERE dict_id = @risk_status_dict_id AND dict_value = '1');
 INSERT INTO `sf_dict_data`(`dict_id`, `dict_sort`, `dict_label`, `dict_value`, `list_class`, `is_default`, `status`, `create_by`, `create_time`, `remark`)
-SELECT @risk_status_dict_id, 2, '监造协议洽谈中', '监造协议洽谈中', 'warning', 'N', '0', 'admin', sysdate(), '风险状态'
-WHERE NOT EXISTS (SELECT 1 FROM `sf_dict_data` WHERE dict_id = @risk_status_dict_id AND dict_value = '监造协议洽谈中');
+SELECT @risk_status_dict_id, 2, '监造协议洽谈中', '2', 'warning', 'N', '0', 'admin', sysdate(), '风险状态'
+WHERE NOT EXISTS (SELECT 1 FROM `sf_dict_data` WHERE dict_id = @risk_status_dict_id AND dict_value = '2');
 
 -- ----------------------------
 -- 回滚 SQL

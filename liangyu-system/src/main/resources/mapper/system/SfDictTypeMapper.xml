@@ -194,7 +194,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             ))
             or (t.dict_type = 'agreement_status' and exists (
                 select 1 from sf_supervision_agreement a
-                where a.agreement_status = d.dict_value or a.agreement_status = d.dict_label
+                where cast(a.agreement_status as char) = d.dict_value
             ))
             or (t.dict_type = 'supervisor_party' and exists (
                 select 1 from sf_supervision_agreement a
