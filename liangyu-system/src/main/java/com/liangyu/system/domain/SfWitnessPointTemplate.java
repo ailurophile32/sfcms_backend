@@ -35,7 +35,7 @@ public class SfWitnessPointTemplate extends BaseEntity
     private String productType;
 
     /** 是否核电（Y是 N否） */
-    @Excel(name = "是否核电", readConverterExp = "Y=是,N=否")
+    @Excel(name = "是否核电", dictType = "sys_yes_no")
     @NotBlank(message = "是否核电不能为空")
     private String isNuclear;
 
@@ -69,7 +69,7 @@ public class SfWitnessPointTemplate extends BaseEntity
     private Integer matchOffset;
 
     /** 状态（0正常 1停用） */
-    @Excel(name = "状态", readConverterExp = "0=正常,1=停用")
+    @Excel(name = "状态", dictType = "sys_normal_disable")
     @NotBlank(message = "状态不能为空")
     @Pattern(regexp = "0|1", message = "状态只能为0或1")
     private String status;

@@ -10,6 +10,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.liangyu.common.constant.UserConstants;
 import com.liangyu.common.core.domain.entity.SysDept;
 import com.liangyu.common.core.domain.entity.SysUser;
 import com.liangyu.common.exception.ServiceException;
@@ -118,7 +119,7 @@ public class SfWorkAreaStaffServiceImpl implements ISfWorkAreaStaffService
         {
             throw new ServiceException("请选择要操作的工区配置");
         }
-        if (!"0".equals(status) && !"1".equals(status))
+        if (!UserConstants.NORMAL.equals(status) && !UserConstants.USER_DISABLE.equals(status))
         {
             throw new ServiceException("状态只能为启用或停用");
         }
@@ -155,8 +156,8 @@ public class SfWorkAreaStaffServiceImpl implements ISfWorkAreaStaffService
     public List<Map<String, Object>> selectUserOptions()
     {
         SysUser query = new SysUser();
-        query.setStatus("0");
-        query.setActiveFlag("Y");
+        query.setStatus(UserConstants.NORMAL);
+        query.setActiveFlag(UserConstants.YES);
         return userService.selectUserList(query).stream().map(this::toUserOption).collect(Collectors.toList());
     }
 
@@ -176,7 +177,7 @@ public class SfWorkAreaStaffServiceImpl implements ISfWorkAreaStaffService
     private void normalize(SfWorkAreaStaff workAreaStaff)
     {
         workAreaStaff.setWorkArea(StringUtils.trimToEmpty(workAreaStaff.getWorkArea()));
-        workAreaStaff.setStatus(StringUtils.defaultIfBlank(workAreaStaff.getStatus(), "0"));
+        workAreaStaff.setStatus(StringUtils.defaultIfBlank(workAreaStaff.getStatus(), UserConstants.NORMAL));
         workAreaStaff.setSortOrder(workAreaStaff.getSortOrder() == null ? 0 : workAreaStaff.getSortOrder());
         String remark = StringUtils.defaultString(workAreaStaff.getRemark());
         remark = EscapeUtil.clean(remark).trim();
@@ -200,7 +201,8 @@ public class SfWorkAreaStaffServiceImpl implements ISfWorkAreaStaffService
         {
             throw new ServiceException("关联人员不能为空");
         }
-        if (!"0".equals(workAreaStaff.getStatus()) && !"1".equals(workAreaStaff.getStatus()))
+        if (!UserConstants.NORMAL.equals(workAreaStaff.getStatus())
+                && !UserConstants.USER_DISABLE.equals(workAreaStaff.getStatus()))
         {
             throw new ServiceException("状态只能为启用或停用");
         }
@@ -229,8 +231,9 @@ public class SfWorkAreaStaffServiceImpl implements ISfWorkAreaStaffService
         for (Long userId : workAreaStaff.getStaffUserIds())
         {
             SysUser user = userService.selectUserById(userId);
-            if (user == null || !"0".equals(user.getStatus()) || !"Y".equals(user.getActiveFlag())
-                    || !"0".equals(user.getDelFlag()))
+            if (user == null || !UserConstants.NORMAL.equals(user.getStatus())
+                    || !UserConstants.YES.equals(user.getActiveFlag())
+                    || !UserConstants.NORMAL.equals(user.getDelFlag()))
             {
                 throw new ServiceException("关联人员[" + userId + "]不存在或已停用");
             }

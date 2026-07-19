@@ -81,26 +81,22 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
           and del_flag = '0'
     </select>
 
-    <select id="selectSupervisionAgreementByFactoryJobNoCapacity" parameterType="String" resultMap="SfSupervisionAgreementResult">
+    <select id="selectSupervisionAgreementByBusinessKey" resultMap="SfSupervisionAgreementResult">
         <include refid="selectSupervisionAgreementVo"/>
         where factory_job_no_capacity = #{factoryJobNoCapacity}
+          and project_name = #{projectName}
           and del_flag = '0'
         limit 1
     </select>
 
-    <select id="selectSupervisionAgreementByFactoryJobNoCapacityForRestore" parameterType="String" resultMap="SfSupervisionAgreementResult">
+    <select id="selectSupervisionAgreementByBusinessKeys" resultMap="SfSupervisionAgreementResult">
         <include refid="selectSupervisionAgreementVo"/>
-        where factory_job_no_capacity = #{factoryJobNoCapacity}
-        limit 1
-    </select>
-
-    <select id="selectSupervisionAgreementByFactoryJobNoCapacityList" resultMap="SfSupervisionAgreementResult">
-        <include refid="selectSupervisionAgreementVo"/>
-        where factory_job_no_capacity in
-        <foreach collection="list" item="factoryJobNoCapacity" open="(" separator="," close=")">
-            #{factoryJobNoCapacity}
+        where del_flag = '0'
+          and (
+        <foreach collection="keys" item="key" separator=" or ">
+            (factory_job_no_capacity = #{key.factoryJobNoCapacity} and project_name = #{key.projectName})
         </foreach>
-          and del_flag = '0'
+          )
     </select>
 
     <insert id="insertSupervisionAgreement" parameterType="com.liangyu.system.domain.SfSupervisionAgreement" useGeneratedKeys="true" keyProperty="agreementId">
@@ -147,30 +143,6 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         </set>
         where agreement_id = #{agreementId}
           and del_flag = '0'
-    </update>
-
-    <update id="restoreSupervisionAgreement" parameterType="com.liangyu.system.domain.SfSupervisionAgreement">
-        update sf_supervision_agreement
-        set schedule_p1 = #{scheduleP1},
-            project_name = #{projectName},
-            agreement_status = #{agreementStatus},
-            supervisor_party = #{supervisorParty},
-            supervisors = #{supervisors},
-            decompose_status = #{decomposeStatus},
-            owner_names = #{ownerNames},
-            has_ab_witness = #{hasAbWitness},
-            internal_witness_count = #{internalWitnessCount},
-            supplier_witness_count = #{supplierWitnessCount},
-            focus_content = #{focusContent},
-            attachment_json = #{attachmentJson},
-            source_file_name = #{sourceFileName},
-            remind_status = #{remindStatus},
-            remark = ifnull(#{remark}, remark),
-            del_flag = '0',
-            update_by = #{updateBy},
-            update_time = sysdate()
-        where agreement_id = #{agreementId}
-          and del_flag = '2'
     </update>
 
     <update id="softDeleteSupervisionAgreementByIds">

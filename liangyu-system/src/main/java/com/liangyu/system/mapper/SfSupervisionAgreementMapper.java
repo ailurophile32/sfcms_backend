@@ -8,7 +8,7 @@ import com.liangyu.system.domain.SfSupervisionAgreement;
  * 监造协议台账 Mapper。
  *
  * 功能职责：提供监造协议台账的查询、新增、修改、删除和唯一口径查询。
- * 输入：台账实体、台账ID、厂内工号及容量或ID数组。
+ * 输入：台账实体、台账ID、厂内工号及容量与项目名称联合键或ID数组。
  * 输出：台账实体、台账列表或数据库影响行数。
  * 约束：不在 Mapper 层处理导入、字典和风险业务规则。
  *
@@ -33,28 +33,24 @@ public interface SfSupervisionAgreementMapper
     SfSupervisionAgreement selectSupervisionAgreementById(Long agreementId);
 
     /**
-     * 根据厂内工号及容量查询监造协议台账。
+     * 根据厂内工号及容量和项目名称查询有效监造协议台账。
      *
      * @param factoryJobNoCapacity 厂内工号及容量
-     * @return 监造协议台账
+     * @param projectName 项目名称
+     * @return 有效监造协议台账，不存在时返回 null
      */
-    SfSupervisionAgreement selectSupervisionAgreementByFactoryJobNoCapacity(String factoryJobNoCapacity);
+    SfSupervisionAgreement selectSupervisionAgreementByBusinessKey(
+        @Param("factoryJobNoCapacity") String factoryJobNoCapacity,
+        @Param("projectName") String projectName);
 
     /**
-     * 根据厂内工号及容量查询包含软删状态的台账，用于恢复和唯一校验。
+     * 批量按联合键查询监造协议台账。
      *
-     * @param factoryJobNoCapacity 厂内工号及容量
-     * @return 监造协议台账
-     */
-    SfSupervisionAgreement selectSupervisionAgreementByFactoryJobNoCapacityForRestore(String factoryJobNoCapacity);
-
-    /**
-     * 批量按厂内工号及容量查询监造协议台账。
-     *
-     * @param factoryJobNoCapacityList 厂内工号及容量列表
+     * @param keys 厂内工号及容量和项目名称联合键列表
      * @return 监造协议台账列表
      */
-    List<SfSupervisionAgreement> selectSupervisionAgreementByFactoryJobNoCapacityList(List<String> factoryJobNoCapacityList);
+    List<SfSupervisionAgreement> selectSupervisionAgreementByBusinessKeys(
+        @Param("keys") List<SfSupervisionAgreement> keys);
 
     /**
      * 新增监造协议台账。
@@ -71,14 +67,6 @@ public interface SfSupervisionAgreementMapper
      * @return 数据库影响行数
      */
     int updateSupervisionAgreement(SfSupervisionAgreement agreement);
-
-    /**
-     * 恢复软删除台账并更新业务内容。
-     *
-     * @param agreement 监造协议台账
-     * @return 数据库影响行数
-     */
-    int restoreSupervisionAgreement(SfSupervisionAgreement agreement);
 
     /**
      * 批量删除监造协议台账。

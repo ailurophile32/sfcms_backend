@@ -73,6 +73,7 @@ public class SfDictTypeServiceImpl implements ISfDictTypeService
     }
 
     @Override
+    @Transactional
     public int updateDictTypeStatus(Long[] dictIds, String status, String updateBy)
     {
         if (dictIds == null || dictIds.length == 0)
@@ -82,6 +83,17 @@ public class SfDictTypeServiceImpl implements ISfDictTypeService
         if (!UserConstants.DICT_NORMAL.equals(status) && !"1".equals(status))
         {
             throw new ServiceException("字典状态不正确");
+        }
+        if (UserConstants.DICT_NORMAL.equals(status))
+        {
+            for (Long dictId : dictIds)
+            {
+                SfDictType dictType = dictTypeMapper.selectDictTypeById(dictId);
+                if (dictType != null && !checkDictTypeUnique(dictType))
+                {
+                    throw new ServiceException("字典类型编码已存在，请复用已有字典并维护引用页面");
+                }
+            }
         }
         return dictTypeMapper.updateDictTypeStatus(dictIds, status, updateBy);
     }
@@ -115,18 +127,13 @@ public class SfDictTypeServiceImpl implements ISfDictTypeService
     @Override
     public boolean checkDictTypeUnique(SfDictType dictType)
     {
-        List<SfDictRef> refs = normalizeRefs(dictType);
-        if (!refs.isEmpty() && dictTypeMapper.countRefConflict(dictType) > 0)
+        SfDictType info = dictTypeMapper.checkDictTypeUnique(dictType);
+        if (StringUtils.isNotNull(info))
         {
             return UserConstants.NOT_UNIQUE;
         }
-        if (!refs.isEmpty())
-        {
-            return UserConstants.UNIQUE;
-        }
-        Long dictId = StringUtils.isNull(dictType.getDictId()) ? -1L : dictType.getDictId();
-        SfDictType info = dictTypeMapper.checkDictTypeUnique(dictType);
-        if (StringUtils.isNotNull(info) && info.getDictId().longValue() != dictId.longValue())
+        List<SfDictRef> refs = normalizeRefs(dictType);
+        if (!refs.isEmpty() && dictTypeMapper.countRefConflict(dictType) > 0)
         {
             return UserConstants.NOT_UNIQUE;
         }
@@ -271,7 +278,7 @@ public class SfDictTypeServiceImpl implements ISfDictTypeService
         }
         if (!checkDictTypeUnique(dictType))
         {
-            throw new ServiceException("同一引用页面下字典类型已存在");
+            throw new ServiceException("字典类型编码已存在，请复用已有字典并维护引用页面");
         }
     }
 

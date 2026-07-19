@@ -18,6 +18,13 @@ import com.liangyu.system.domain.SfComponentPlanDetail;
  */
 public interface ISfComponentPlanService
 {
+    /**
+     * 查询部套件计划元数据。
+     *
+     * @return 年月格式、Excel schema 和字典类型
+     */
+    Map<String, Object> selectComponentPlanMeta();
+
     List<SfComponentPlan> selectComponentPlanList(SfComponentPlan plan);
 
     SfComponentPlan selectComponentPlanById(Long planId);

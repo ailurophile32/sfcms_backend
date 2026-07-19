@@ -71,6 +71,13 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         where t.dict_type = #{dictType}
           and t.status = '0'
           and d.status = '0'
+          and t.dict_id = (
+              select min(t2.dict_id)
+              from sf_dict_type t2
+              where t2.dict_type = #{dictType}
+                and t2.status = '0'
+              having count(1) = 1
+          )
         order by d.dict_sort asc, d.dict_code asc
     </select>
 

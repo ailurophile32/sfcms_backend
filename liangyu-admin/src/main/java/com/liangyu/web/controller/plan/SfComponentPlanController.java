@@ -51,6 +51,18 @@ public class SfComponentPlanController extends BaseController
     @Autowired
     private ISfDictDataService dictDataService;
 
+    /**
+     * 查询部套件计划模块元数据。
+     *
+     * @return 年月格式、Excel schema 和字典类型
+     */
+    @PreAuthorize("@ss.hasPermi('planManagement:componentPlan:list')")
+    @GetMapping("/meta")
+    public AjaxResult meta()
+    {
+        return success(componentPlanService.selectComponentPlanMeta());
+    }
+
     @PreAuthorize("@ss.hasPermi('planManagement:componentPlan:list')")
     @GetMapping("/list")
     public TableDataInfo list(SfComponentPlan plan)

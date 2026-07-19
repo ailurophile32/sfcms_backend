@@ -24,6 +24,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockMultipartFile;
+import com.liangyu.common.core.domain.entity.SysDictData;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.system.domain.SfDictData;
 import com.liangyu.system.domain.SfDictType;
@@ -31,6 +32,7 @@ import com.liangyu.system.domain.SfWitnessPointTemplate;
 import com.liangyu.system.mapper.SfDictTypeMapper;
 import com.liangyu.system.mapper.SfWitnessPointTemplateMapper;
 import com.liangyu.system.service.ISfDictDataService;
+import com.liangyu.system.service.ISysDictTypeService;
 
 /**
  * 见证点模板导入服务测试。
@@ -57,9 +59,16 @@ class SfWitnessPointTemplateServiceImplTest
         templateMapper = mock(SfWitnessPointTemplateMapper.class);
         dictTypeMapper = mock(SfDictTypeMapper.class);
         dictDataService = mock(ISfDictDataService.class);
+        ISysDictTypeService sysDictTypeService = mock(ISysDictTypeService.class);
         setField("templateMapper", templateMapper);
         setField("dictTypeMapper", dictTypeMapper);
         setField("dictDataService", dictDataService);
+        setField("sysDictTypeService", sysDictTypeService);
+
+        when(sysDictTypeService.selectDictDataByType("sys_yes_no"))
+            .thenReturn(List.of(systemDict("是", "Y", "Y"), systemDict("否", "N", "N")));
+        when(sysDictTypeService.selectDictDataByType("sys_normal_disable"))
+            .thenReturn(List.of(systemDict("正常", "0", "Y"), systemDict("停用", "1", "N")));
 
         when(dictTypeMapper.selectDictTypeByType(any())).thenAnswer(invocation -> {
             String dictType = invocation.getArgument(0);
@@ -101,6 +110,7 @@ class SfWitnessPointTemplateServiceImplTest
         assertEquals("area-a", template.getWorkArea());
         assertEquals("1", template.getWitnessPoint());
         assertEquals("3", template.getPlanProcess());
+        assertEquals("0", template.getStatus());
         verify(templateMapper).insertWitnessPointTemplate(template);
     }
 
@@ -121,6 +131,35 @@ class SfWitnessPointTemplateServiceImplTest
         template.setStatus("2");
 
         assertThrows(ServiceException.class, () -> service.insertWitnessPointTemplate(template));
+
+        verify(templateMapper, never()).insertWitnessPointTemplate(any(SfWitnessPointTemplate.class));
+    }
+
+    @Test
+    void matchOffsetAcceptsConfiguredBoundaryValues()
+    {
+        for (int value : List.of(-30, 0, 30))
+        {
+            SfWitnessPointTemplate template = template("area-a", "1", "3");
+            template.setComponentName("边界部件" + value);
+            template.setMatchOffset(value);
+
+            service.insertWitnessPointTemplate(template);
+        }
+
+        verify(templateMapper, times(3)).insertWitnessPointTemplate(any(SfWitnessPointTemplate.class));
+    }
+
+    @Test
+    void matchOffsetRejectsValuesOutsideConfiguredRange()
+    {
+        for (int value : List.of(-31, 31))
+        {
+            SfWitnessPointTemplate template = template("area-a", "1", "3");
+            template.setMatchOffset(value);
+
+            assertThrows(ServiceException.class, () -> service.insertWitnessPointTemplate(template));
+        }
 
         verify(templateMapper, never()).insertWitnessPointTemplate(any(SfWitnessPointTemplate.class));
     }
@@ -217,7 +256,7 @@ class SfWitnessPointTemplateServiceImplTest
 
     private List<Object> headerRow()
     {
-        return List.of("产品类型", "是否核电", "工区", "部件名称", "见证点", "作业计划工序", "匹配修正");
+        return List.of("产品类型", "是否核电", "工区", "部件名称", "见证点", "作业计划工序", "匹配修正天数");
     }
 
     private SfWitnessPointTemplate template(String workArea, String witnessPoint, String planProcess)
@@ -241,6 +280,16 @@ class SfWitnessPointTemplateServiceImplTest
         dict.setDictValue(value);
         dict.setStatus(status);
         dict.setDictSort(sort);
+        return dict;
+    }
+
+    private SysDictData systemDict(String label, String value, String isDefault)
+    {
+        SysDictData dict = new SysDictData();
+        dict.setDictLabel(label);
+        dict.setDictValue(value);
+        dict.setIsDefault(isDefault);
+        dict.setStatus("0");
         return dict;
     }
 

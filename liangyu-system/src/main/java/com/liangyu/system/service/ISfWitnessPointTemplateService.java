@@ -1,7 +1,9 @@
 package com.liangyu.system.service;
 
+import java.io.IOException;
 import java.util.List;
 import java.util.Map;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.multipart.MultipartFile;
 import com.liangyu.system.domain.SfWitnessPointTemplate;
 
@@ -17,6 +19,21 @@ import com.liangyu.system.domain.SfWitnessPointTemplate;
  */
 public interface ISfWitnessPointTemplateService
 {
+    /**
+     * 查询见证点模板模块元数据。
+     *
+     * @return Excel、唯一口径、字典和数值范围元数据
+     */
+    Map<String, Object> selectWitnessPointTemplateMeta();
+
+    /**
+     * 下载与导入解析共用 schema 的 Excel 模板。
+     *
+     * @param response HTTP 响应
+     * @throws IOException 文件写出异常
+     */
+    void writeImportTemplate(HttpServletResponse response) throws IOException;
+
     /**
      * 查询见证点模板明细列表。
      *

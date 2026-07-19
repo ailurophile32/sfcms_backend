@@ -1,6 +1,7 @@
 package com.liangyu.system.service.impl;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -20,6 +21,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockMultipartFile;
+import com.liangyu.common.exception.ServiceException;
 import com.liangyu.system.domain.SfComponentPlan;
 import com.liangyu.system.domain.SfComponentPlanDetail;
 import com.liangyu.system.domain.SfDictData;
@@ -96,6 +98,16 @@ class SfComponentPlanServiceImplTest
         assertEquals("1", captor.getValue().getWorkArea());
     }
 
+    @Test
+    void importRejectsInvalidPlanMonthFormat() throws Exception
+    {
+        assertThrows(
+            ServiceException.class,
+            () -> service.importComponentPlan(excel(), "2026/08", false, "tester"));
+
+        verify(mapper, never()).insertComponentPlanDetail(any());
+    }
+
     private SfComponentPlanDetail detail()
     {
         SfComponentPlanDetail detail = new SfComponentPlanDetail();
@@ -124,7 +136,7 @@ class SfComponentPlanServiceImplTest
         {
             Sheet sheet = workbook.createSheet("部套件计划");
             Row header = sheet.createRow(0);
-            String[] headers = {"工号", "名称", "工序", "开工日期", "完工日期", "工区"};
+            String[] headers = {"工号", "名称", "工序简述", "开工日期", "完工日期", "工区"};
             for (int i = 0; i < headers.length; i++)
             {
                 header.createCell(i).setCellValue(headers[i]);

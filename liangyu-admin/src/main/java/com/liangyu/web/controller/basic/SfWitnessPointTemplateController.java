@@ -1,5 +1,6 @@
 package com.liangyu.web.controller.basic;
 
+import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import jakarta.servlet.http.HttpServletResponse;
@@ -51,6 +52,18 @@ public class SfWitnessPointTemplateController extends BaseController
 
     @Autowired
     private ISfDictDataService dictDataService;
+
+    /**
+     * 查询见证点模板模块元数据。
+     *
+     * @return Excel、唯一口径、字典和数值范围元数据
+     */
+    @PreAuthorize("@ss.hasPermi('basicSettings:witnessTemplate:list')")
+    @GetMapping("/meta")
+    public AjaxResult meta()
+    {
+        return success(templateService.selectWitnessPointTemplateMeta());
+    }
 
     /**
      * 查询见证点模板明细列表。
@@ -107,10 +120,9 @@ public class SfWitnessPointTemplateController extends BaseController
      */
     @PreAuthorize("@ss.hasPermi('basicSettings:witnessTemplate:import')")
     @PostMapping("/importTemplate")
-    public void importTemplate(HttpServletResponse response)
+    public void importTemplate(HttpServletResponse response) throws IOException
     {
-        ExcelUtil<SfWitnessPointTemplate> util = new ExcelUtil<SfWitnessPointTemplate>(SfWitnessPointTemplate.class);
-        util.importTemplateExcel(response, "见证点模板明细");
+        templateService.writeImportTemplate(response);
     }
 
     /**

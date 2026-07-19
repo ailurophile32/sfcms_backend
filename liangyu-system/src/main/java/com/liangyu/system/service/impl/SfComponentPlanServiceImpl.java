@@ -2,17 +2,20 @@ package com.liangyu.system.service.impl;
 
 import java.io.InputStream;
 import java.time.YearMonth;
+import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.ss.usermodel.DataFormatter;
 import org.apache.poi.ss.usermodel.DateUtil;
 import org.apache.poi.ss.usermodel.Row;
@@ -49,13 +52,96 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
 
     private static final String WORK_AREA_DICT = "work_area";
 
+    private static final String PLAN_MONTH_API_FORMAT = "yyyy-MM";
+
+    private static final String PLAN_MONTH_PICKER_FORMAT = "YYYY-MM";
+
+    private static final String PLAN_MONTH_DISPLAY_FORMAT = "YYYY年MM月";
+
+    private static final DateTimeFormatter PLAN_MONTH_FORMATTER = DateTimeFormatter.ofPattern("uuuu-MM");
+
     private static final int MAX_ERROR_ROWS = 50;
+
+    private static final Map<String, List<String>> IMPORT_HEADERS = createImportHeaders();
 
     @Autowired
     private SfComponentPlanMapper componentPlanMapper;
 
     @Autowired
     private ISfDictDataService dictDataService;
+
+    /**
+     * 查询部套件计划元数据。
+     *
+     * @return 年月格式、Excel schema 和字典类型
+     */
+    @Override
+    public Map<String, Object> selectComponentPlanMeta()
+    {
+        Map<String, Object> planMonthFormat = new LinkedHashMap<>();
+        planMonthFormat.put("api", PLAN_MONTH_API_FORMAT);
+        planMonthFormat.put("picker", PLAN_MONTH_PICKER_FORMAT);
+        planMonthFormat.put("display", PLAN_MONTH_DISPLAY_FORMAT);
+
+        Map<String, Object> excel = new LinkedHashMap<>();
+        excel.put("sheetName", SHEET_NAME);
+        excel.put("headers", buildHeaderMeta());
+
+        Map<String, Object> meta = new LinkedHashMap<>();
+        meta.put("planMonthFormat", planMonthFormat);
+        meta.put("excel", excel);
+        meta.put("dictTypes", Map.of("workArea", WORK_AREA_DICT));
+        return meta;
+    }
+
+    /**
+     * 构造部套件计划导入字段、标准表头及历史兼容别名。
+     *
+     * @return 有序导入表头映射
+     */
+    private static Map<String, List<String>> createImportHeaders()
+    {
+        Map<String, List<String>> headers = new LinkedHashMap<>();
+        headers.put("jobNo", List.of("工号"));
+        headers.put("componentName", List.of("名称"));
+        headers.put("processName", List.of("工序", "工序简述"));
+        headers.put("startDate", List.of("开工日期"));
+        headers.put("finishDate", List.of("完工日期"));
+        headers.put("workArea", List.of("工区"));
+        return headers;
+    }
+
+    /**
+     * 将后端导入表头契约转换为前端可消费的元数据。
+     *
+     * @return 有序表头元数据
+     */
+    private List<Map<String, Object>> buildHeaderMeta()
+    {
+        List<Map<String, Object>> headers = new ArrayList<>();
+        for (Map.Entry<String, List<String>> entry : IMPORT_HEADERS.entrySet())
+        {
+            Map<String, Object> header = new LinkedHashMap<>();
+            header.put("field", entry.getKey());
+            header.put("label", entry.getValue().get(0));
+            header.put("aliases", entry.getValue());
+            header.put("required", true);
+            headers.add(header);
+        }
+        return headers;
+    }
+
+    /**
+     * 提取模板下载及文件校验使用的标准表头名称。
+     *
+     * @return 标准表头名称列表
+     */
+    private List<String> standardHeaderLabels()
+    {
+        return IMPORT_HEADERS.values().stream()
+            .map(aliases -> aliases.get(0))
+            .collect(java.util.stream.Collectors.toList());
+    }
 
     @Override
     public List<SfComponentPlan> selectComponentPlanList(SfComponentPlan plan)
@@ -275,7 +361,7 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
             Map<String, Integer> header = findHeader(sheet);
             if (header.isEmpty())
             {
-                throw new ServiceException("导入失败：表头需包含工号、名称、工序、开工日期、完工日期、工区");
+                throw new ServiceException("导入失败：表头需包含" + String.join("、", standardHeaderLabels()));
             }
             Set<String> importKeys = new HashSet<>();
             int startRow = header.get("_row") + 1;
@@ -344,32 +430,16 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
             for (int j = 0; j < row.getLastCellNum(); j++)
             {
                 String text = normalizeHeader(formatter.formatCellValue(row.getCell(j)));
-                if ("工号".equals(text))
+                for (Map.Entry<String, List<String>> entry : IMPORT_HEADERS.entrySet())
                 {
-                    header.put("jobNo", j);
-                }
-                else if ("名称".equals(text))
-                {
-                    header.put("componentName", j);
-                }
-                else if ("工序".equals(text) || "工序简述".equals(text))
-                {
-                    header.put("processName", j);
-                }
-                else if ("开工日期".equals(text))
-                {
-                    header.put("startDate", j);
-                }
-                else if ("完工日期".equals(text))
-                {
-                    header.put("finishDate", j);
-                }
-                else if ("工区".equals(text))
-                {
-                    header.put("workArea", j);
+                    if (entry.getValue().contains(text))
+                    {
+                        header.putIfAbsent(entry.getKey(), j);
+                        break;
+                    }
                 }
             }
-            if (header.keySet().containsAll(List.of("jobNo", "componentName", "processName", "startDate", "finishDate", "workArea")))
+            if (header.keySet().containsAll(IMPORT_HEADERS.keySet()))
             {
                 header.put("_row", i);
                 return header;
@@ -426,7 +496,7 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
         {
             return null;
         }
-        if (DateUtil.isCellDateFormatted(cell))
+        if (cell.getCellType() == CellType.NUMERIC && DateUtil.isCellDateFormatted(cell))
         {
             return cell.getDateCellValue();
         }
@@ -532,11 +602,11 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
         String value = StringUtils.trimToEmpty(planMonth);
         try
         {
-            return YearMonth.parse(value).toString();
+            return YearMonth.parse(value, PLAN_MONTH_FORMATTER).format(PLAN_MONTH_FORMATTER);
         }
         catch (DateTimeParseException e)
         {
-            throw new ServiceException("计划年月格式不正确，请使用 yyyy-MM");
+            throw new ServiceException("计划年月格式不正确，请使用 " + PLAN_MONTH_API_FORMAT);
         }
     }
 

@@ -86,6 +86,7 @@ public class CommonController
             ajax.put("fileName", fileName);
             ajax.put("newFileName", FileUtils.getName(fileName));
             ajax.put("originalFilename", file.getOriginalFilename());
+            ajax.put("size", file.getSize());
             return ajax;
         }
         catch (Exception e)
@@ -108,6 +109,7 @@ public class CommonController
             List<String> fileNames = new ArrayList<String>();
             List<String> newFileNames = new ArrayList<String>();
             List<String> originalFilenames = new ArrayList<String>();
+            List<Long> sizes = new ArrayList<Long>();
             for (MultipartFile file : files)
             {
                 // 上传并返回新文件名称
@@ -117,12 +119,14 @@ public class CommonController
                 fileNames.add(fileName);
                 newFileNames.add(FileUtils.getName(fileName));
                 originalFilenames.add(file.getOriginalFilename());
+                sizes.add(file.getSize());
             }
             AjaxResult ajax = AjaxResult.success();
             ajax.put("urls", StringUtils.join(urls, FILE_DELIMITER));
             ajax.put("fileNames", StringUtils.join(fileNames, FILE_DELIMITER));
             ajax.put("newFileNames", StringUtils.join(newFileNames, FILE_DELIMITER));
             ajax.put("originalFilenames", StringUtils.join(originalFilenames, FILE_DELIMITER));
+            ajax.put("sizes", sizes);
             return ajax;
         }
         catch (Exception e)

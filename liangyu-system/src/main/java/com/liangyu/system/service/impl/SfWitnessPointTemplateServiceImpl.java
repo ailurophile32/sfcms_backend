@@ -1,12 +1,15 @@
 package com.liangyu.system.service.impl;
 
+import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.DataFormatter;
@@ -14,12 +17,17 @@ import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.usermodel.WorkbookFactory;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.apache.ibatis.exceptions.TooManyResultsException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
+import com.liangyu.common.constant.UserConstants;
+import com.liangyu.common.core.domain.entity.SysDictData;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.DateUtils;
+import com.liangyu.common.utils.file.FileUtils;
 import com.liangyu.system.domain.SfDictData;
 import com.liangyu.system.domain.SfDictType;
 import com.liangyu.system.domain.SfWitnessPointTemplate;
@@ -27,6 +35,7 @@ import com.liangyu.system.mapper.SfDictTypeMapper;
 import com.liangyu.system.mapper.SfWitnessPointTemplateMapper;
 import com.liangyu.system.service.ISfDictDataService;
 import com.liangyu.system.service.ISfWitnessPointTemplateService;
+import com.liangyu.system.service.ISysDictTypeService;
 
 /**
  * 见证点模板明细 Service 实现。
@@ -34,7 +43,8 @@ import com.liangyu.system.service.ISfWitnessPointTemplateService;
  * 功能职责：实现见证点模板明细查询、保存、删除和导入校验。
  * 输入：Controller 传入的页面表单、筛选条件、Excel 明细和当前操作人。
  * 输出：模板明细数据、数据库影响行数或导入结果提示。
- * 约束：产品类型、工区、部件名称和作业计划工序必须保持唯一；导入仅自动新增缺失的见证点和作业计划工序字典项。
+ * 约束：产品类型、工区、部件名称和作业计划工序必须保持唯一；是否核电和状态来自系统字典；
+ * 导入仅自动新增缺失的见证点和作业计划工序字典项。
  *
  * @author codex
  */
@@ -49,9 +59,22 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
 
     private static final String PLAN_PROCESS_DICT = "plan_process";
 
+    private static final String YES_NO_DICT = "sys_yes_no";
+
+    private static final String NORMAL_DISABLE_DICT = "sys_normal_disable";
+
+    private static final String DICT_NOT_DEFAULT = "N";
+
     private static final int MIN_MATCH_OFFSET = -30;
 
     private static final int MAX_MATCH_OFFSET = 30;
+
+    private static final int DEFAULT_MATCH_OFFSET = 0;
+
+    private static final Map<String, List<String>> IMPORT_HEADERS = createImportHeaders();
+
+    private static final List<String> UNIQUE_FIELDS =
+        List.of("productType", "workArea", "componentName", "planProcess");
 
     @Autowired
     private SfWitnessPointTemplateMapper templateMapper;
@@ -61,6 +84,69 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
 
     @Autowired
     private ISfDictDataService dictDataService;
+
+    @Autowired
+    private ISysDictTypeService sysDictTypeService;
+
+    /**
+     * 查询见证点模板模块元数据。
+     *
+     * @return Excel、唯一口径、字典和数值范围元数据
+     */
+    @Override
+    public Map<String, Object> selectWitnessPointTemplateMeta()
+    {
+        requireBusinessDictType(WORK_AREA_DICT, "工区");
+        requireBusinessDictType(WITNESS_POINT_DICT, "见证点");
+        requireBusinessDictType(PLAN_PROCESS_DICT, "作业计划工序");
+
+        Map<String, Object> matchOffset = new LinkedHashMap<>();
+        matchOffset.put("defaultValue", DEFAULT_MATCH_OFFSET);
+        matchOffset.put("min", MIN_MATCH_OFFSET);
+        matchOffset.put("max", MAX_MATCH_OFFSET);
+
+        Map<String, Object> dictTypes = new LinkedHashMap<>();
+        dictTypes.put("workArea", WORK_AREA_DICT);
+        dictTypes.put("witnessPoint", WITNESS_POINT_DICT);
+        dictTypes.put("planProcess", PLAN_PROCESS_DICT);
+        dictTypes.put("isNuclear", YES_NO_DICT);
+        dictTypes.put("status", NORMAL_DISABLE_DICT);
+
+        Map<String, Object> excel = new LinkedHashMap<>();
+        excel.put("sheetName", SHEET_NAME);
+        excel.put("headers", buildHeaderMeta());
+
+        Map<String, Object> meta = new LinkedHashMap<>();
+        meta.put("excel", excel);
+        meta.put("uniqueFields", UNIQUE_FIELDS);
+        meta.put("matchOffset", matchOffset);
+        meta.put("dictTypes", dictTypes);
+        return meta;
+    }
+
+    /**
+     * 下载与导入解析共用 schema 的 Excel 模板。
+     *
+     * @param response HTTP 响应
+     * @throws IOException 文件写出异常
+     */
+    @Override
+    public void writeImportTemplate(HttpServletResponse response) throws IOException
+    {
+        response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+        FileUtils.setAttachmentResponseHeader(response, "witness_template_import_template.xlsx");
+        try (Workbook workbook = new XSSFWorkbook())
+        {
+            Sheet sheet = workbook.createSheet(SHEET_NAME);
+            Row header = sheet.createRow(0);
+            int columnIndex = 0;
+            for (List<String> aliases : IMPORT_HEADERS.values())
+            {
+                header.createCell(columnIndex++).setCellValue(aliases.get(0));
+            }
+            workbook.write(response.getOutputStream());
+        }
+    }
 
     /**
      * 查询见证点模板明细列表。
@@ -199,16 +285,16 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
     private void normalize(SfWitnessPointTemplate template)
     {
         template.setProductType(StringUtils.trimToEmpty(template.getProductType()));
-        template.setIsNuclear(StringUtils.defaultIfBlank(template.getIsNuclear(), "N"));
+        template.setIsNuclear(StringUtils.trimToEmpty(template.getIsNuclear()));
         template.setWorkArea(StringUtils.trimToEmpty(template.getWorkArea()));
         template.setComponentName(StringUtils.trimToEmpty(template.getComponentName()));
         template.setWitnessPoint(StringUtils.trimToEmpty(template.getWitnessPoint()));
         template.setPlanProcess(StringUtils.trimToEmpty(template.getPlanProcess()));
         if (template.getMatchOffset() == null)
         {
-            template.setMatchOffset(0);
+            template.setMatchOffset(DEFAULT_MATCH_OFFSET);
         }
-        template.setStatus(StringUtils.defaultIfBlank(template.getStatus(), "0"));
+        template.setStatus(StringUtils.trimToEmpty(template.getStatus()));
     }
 
     /**
@@ -239,14 +325,10 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         {
             throw new ServiceException("作业计划工序不能为空");
         }
-        if (!"Y".equals(template.getIsNuclear()) && !"N".equals(template.getIsNuclear()))
-        {
-            throw new ServiceException("是否核电只能为 Y 或 N");
-        }
-        if (!"0".equals(template.getStatus()) && !"1".equals(template.getStatus()))
-        {
-            throw new ServiceException("状态只能为0或1");
-        }
+        template.setIsNuclear(matchSystemDictValue(template.getIsNuclear(),
+            loadSystemDicts(YES_NO_DICT, "是否核电"), "是否核电", true));
+        template.setStatus(matchSystemDictValue(template.getStatus(),
+            loadSystemDicts(NORMAL_DISABLE_DICT, "状态"), "状态", true));
         if (template.getMatchOffset() == null)
         {
             throw new ServiceException("匹配修正天数不能为空");
@@ -276,6 +358,8 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         DictContext workAreas = loadDictContext(WORK_AREA_DICT, "工区");
         DictContext witnessPoints = loadDictContext(WITNESS_POINT_DICT, "见证点");
         DictContext planProcesses = loadDictContext(PLAN_PROCESS_DICT, "作业计划工序");
+        List<SysDictData> yesNoOptions = loadSystemDicts(YES_NO_DICT, "是否核电");
+        List<SysDictData> statusOptions = loadSystemDicts(NORMAL_DISABLE_DICT, "状态");
         Set<String> importMatchKeys = new HashSet<>();
         try (InputStream inputStream = file.getInputStream(); Workbook workbook = WorkbookFactory.create(inputStream))
         {
@@ -287,7 +371,7 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
             Map<String, Integer> header = findHeader(sheet);
             if (header.isEmpty())
             {
-                throw new ServiceException("导入失败：表头需包含产品类型、是否核电、工区、部件名称、见证点、作业计划工序、匹配修正");
+                throw new ServiceException("导入失败：表头需包含" + String.join("、", standardHeaderLabels()));
             }
             int startRow = header.get("_row") + 1;
             for (int i = startRow; i <= sheet.getLastRowNum(); i++)
@@ -301,7 +385,8 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
                 try
                 {
                     SfWitnessPointTemplate template =
-                        readImportTemplate(row, header, workAreas, witnessPoints, planProcesses, result, operName);
+                        readImportTemplate(row, header, workAreas, witnessPoints, planProcesses,
+                            yesNoOptions, statusOptions, result, operName);
                     String witnessInput = template.getWitnessPoint();
                     String matchKey = buildMatchKey(template);
                     if (!importMatchKeys.add(matchKey))
@@ -366,8 +451,7 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
             {
                 putHeader(header, normalizeHeader(formatter.formatCellValue(row.getCell(j))), j);
             }
-            if (header.keySet().containsAll(List.of("productType", "isNuclear", "workArea", "componentName",
-                "witnessPoint", "planProcess", "matchOffset")))
+            if (header.keySet().containsAll(IMPORT_HEADERS.keySet()))
             {
                 header.put("_row", i);
                 return header;
@@ -378,34 +462,62 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
 
     private void putHeader(Map<String, Integer> header, String text, int columnIndex)
     {
-        if ("产品类型".equals(text))
+        for (Map.Entry<String, List<String>> entry : IMPORT_HEADERS.entrySet())
         {
-            header.put("productType", columnIndex);
+            if (entry.getValue().contains(text))
+            {
+                header.putIfAbsent(entry.getKey(), columnIndex);
+                return;
+            }
         }
-        else if ("是否核电".equals(text))
+    }
+
+    /**
+     * 构造有序 Excel 表头及兼容别名。
+     *
+     * @return 字段名到标准表头和兼容别名的映射
+     */
+    private static Map<String, List<String>> createImportHeaders()
+    {
+        Map<String, List<String>> headers = new LinkedHashMap<>();
+        headers.put("productType", List.of("产品类型"));
+        headers.put("isNuclear", List.of("是否核电"));
+        headers.put("workArea", List.of("工区"));
+        headers.put("componentName", List.of("部件名称"));
+        headers.put("witnessPoint", List.of("见证点"));
+        headers.put("planProcess", List.of("作业计划工序"));
+        headers.put("matchOffset", List.of("匹配修正", "匹配修正天数"));
+        return headers;
+    }
+
+    /**
+     * 构造前端可消费的表头元数据。
+     *
+     * @return 有序表头元数据
+     */
+    private List<Map<String, Object>> buildHeaderMeta()
+    {
+        List<Map<String, Object>> headers = new ArrayList<>();
+        for (Map.Entry<String, List<String>> entry : IMPORT_HEADERS.entrySet())
         {
-            header.put("isNuclear", columnIndex);
+            Map<String, Object> header = new LinkedHashMap<>();
+            header.put("field", entry.getKey());
+            header.put("label", entry.getValue().get(0));
+            header.put("aliases", entry.getValue());
+            header.put("required", true);
+            headers.add(header);
         }
-        else if ("工区".equals(text))
-        {
-            header.put("workArea", columnIndex);
-        }
-        else if ("部件名称".equals(text))
-        {
-            header.put("componentName", columnIndex);
-        }
-        else if ("见证点".equals(text))
-        {
-            header.put("witnessPoint", columnIndex);
-        }
-        else if ("作业计划工序".equals(text))
-        {
-            header.put("planProcess", columnIndex);
-        }
-        else if ("匹配修正".equals(text) || "匹配修正天数".equals(text))
-        {
-            header.put("matchOffset", columnIndex);
-        }
+        return headers;
+    }
+
+    /**
+     * 提取模板下载及文件校验使用的标准表头名称。
+     *
+     * @return 标准表头名称列表
+     */
+    private List<String> standardHeaderLabels()
+    {
+        return IMPORT_HEADERS.values().stream().map(aliases -> aliases.get(0)).collect(java.util.stream.Collectors.toList());
     }
 
     private String normalizeHeader(String text)
@@ -414,11 +526,13 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
     }
 
     private SfWitnessPointTemplate readImportTemplate(Row row, Map<String, Integer> header, DictContext workAreas,
-        DictContext witnessPoints, DictContext planProcesses, ImportParseResult result, String operName)
+        DictContext witnessPoints, DictContext planProcesses, List<SysDictData> yesNoOptions,
+        List<SysDictData> statusOptions, ImportParseResult result, String operName)
     {
         SfWitnessPointTemplate template = new SfWitnessPointTemplate();
         template.setProductType(readRequiredText(row, header.get("productType"), "产品类型"));
-        template.setIsNuclear(normalizeYesNo(readRequiredText(row, header.get("isNuclear"), "是否核电")));
+        template.setIsNuclear(matchImportSystemDictValue(
+            readRequiredText(row, header.get("isNuclear"), "是否核电"), yesNoOptions, "是否核电", false));
         template.setWorkArea(
             matchImportRequiredDictValue(readRequiredText(row, header.get("workArea"), "工区"), workAreas, "工区"));
         template.setComponentName(readRequiredText(row, header.get("componentName"), "部件名称"));
@@ -429,11 +543,16 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         template.setWitnessPoint(witnessPoint);
         validateImportTemplate(template);
         template.setPlanProcess(resolveImportDictValue(planProcess, planProcesses, "作业计划工序", operName, result));
-        template.setStatus("0");
+        template.setStatus(matchImportSystemDictValue("", statusOptions, "状态", true));
         normalize(template);
         return template;
     }
 
+    /**
+     * 校验导入行中由技术契约限定的匹配修正天数范围。
+     *
+     * @param template 待校验的导入模板行
+     */
     private void validateImportTemplate(SfWitnessPointTemplate template)
     {
         if (template.getMatchOffset() < MIN_MATCH_OFFSET || template.getMatchOffset() > MAX_MATCH_OFFSET)
@@ -492,18 +611,50 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         return StringUtils.trimToEmpty(new DataFormatter().formatCellValue(cell));
     }
 
-    private String normalizeYesNo(String value)
+    /**
+     * 按系统字典匹配页面或导入值。
+     *
+     * @param input 输入的字典标签或存储值
+     * @param items 启用系统字典项
+     * @param fieldName 字段名称
+     * @param useDefaultWhenBlank 空值时是否读取字典默认项
+     * @return 字典存储值
+     */
+    private String matchSystemDictValue(String input, List<SysDictData> items, String fieldName,
+        boolean useDefaultWhenBlank)
     {
-        String text = StringUtils.trimToEmpty(value);
-        if ("Y".equalsIgnoreCase(text) || "YES".equalsIgnoreCase(text) || "1".equals(text) || "是".equals(text))
+        String value = StringUtils.trimToEmpty(input);
+        if (StringUtils.isBlank(value) && useDefaultWhenBlank)
         {
-            return "Y";
+            return items.stream()
+                .filter(item -> UserConstants.YES.equals(item.getIsDefault()))
+                .map(SysDictData::getDictValue)
+                .filter(StringUtils::isNotBlank)
+                .findFirst()
+                .orElseThrow(() -> new ServiceException(fieldName + "字典未配置默认项"));
         }
-        if ("N".equalsIgnoreCase(text) || "NO".equalsIgnoreCase(text) || "0".equals(text) || "否".equals(text))
+        for (SysDictData item : items)
         {
-            return "N";
+            if (value.equalsIgnoreCase(StringUtils.defaultString(item.getDictValue()))
+                || value.equals(StringUtils.defaultString(item.getDictLabel())))
+            {
+                return item.getDictValue();
+            }
         }
-        throw new ImportRowException("是否核电", "是否核电只能填写是/否或Y/N");
+        throw new ServiceException(fieldName + "[" + value + "]在系统字典中不存在或已停用");
+    }
+
+    private String matchImportSystemDictValue(String input, List<SysDictData> items, String fieldName,
+        boolean useDefaultWhenBlank)
+    {
+        try
+        {
+            return matchSystemDictValue(input, items, fieldName, useDefaultWhenBlank);
+        }
+        catch (ServiceException e)
+        {
+            throw new ImportRowException(fieldName, e.getMessage());
+        }
     }
 
     private String matchImportRequiredDictValue(String input, DictContext context, String fieldName)
@@ -522,7 +673,7 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
     private void assertImportDictNotDisabled(String input, DictContext context, String fieldName)
     {
         SfDictData matched = findDict(StringUtils.trimToEmpty(input), context.items);
-        if (matched != null && "1".equals(matched.getStatus()))
+        if (matched != null && !UserConstants.DICT_NORMAL.equals(matched.getStatus()))
         {
             throw new ImportRowException(fieldName, fieldName + "[" + input + "]在数据字典中已被停用，请去数据字典进行维护");
         }
@@ -536,7 +687,7 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         {
             throw new ServiceException(fieldName + "[" + value + "]在数据字典中不存在，请去数据字典进行维护");
         }
-        if ("1".equals(matched.getStatus()))
+        if (!UserConstants.DICT_NORMAL.equals(matched.getStatus()))
         {
             throw new ServiceException(fieldName + "[" + value + "]在数据字典中已被停用，请去数据字典进行维护");
         }
@@ -550,7 +701,7 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         SfDictData matched = findDict(value, context.items);
         if (matched != null)
         {
-            if ("1".equals(matched.getStatus()))
+            if (!UserConstants.DICT_NORMAL.equals(matched.getStatus()))
             {
                 throw new ImportRowException(fieldName, fieldName + "[" + value + "]在数据字典中已被停用，请去数据字典进行维护");
             }
@@ -561,8 +712,8 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         created.setDictLabel(value);
         created.setDictValue(nextDictValue(context.items));
         created.setDictSort(nextDictSort(context.items));
-        created.setStatus("0");
-        created.setIsDefault("N");
+        created.setStatus(UserConstants.DICT_NORMAL);
+        created.setIsDefault(DICT_NOT_DEFAULT);
         created.setCreateBy(operName);
         dictDataService.insertDictData(created);
         context.items.add(created);
@@ -604,15 +755,53 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
 
     private DictContext loadDictContext(String dictType, String fieldName)
     {
-        SfDictType type = dictTypeMapper.selectDictTypeByType(dictType);
-        if (type == null || "1".equals(type.getStatus()))
-        {
-            throw new ServiceException(fieldName + "字典类型不存在或已停用，请去数据字典进行维护");
-        }
+        SfDictType type = requireBusinessDictType(dictType, fieldName);
         SfDictData queryData = new SfDictData();
         queryData.setDictId(type.getDictId());
         List<SfDictData> items = dictDataService.selectDictDataList(queryData);
         return new DictContext(type.getDictId(), items == null ? new ArrayList<>() : new ArrayList<>(items));
+    }
+
+    /**
+     * 校验稳定字典类型编码只对应一个启用字典类型。
+     *
+     * @param dictType 字典类型编码
+     * @param fieldName 业务字段名称
+     * @return 唯一且启用的字典类型
+     */
+    private SfDictType requireBusinessDictType(String dictType, String fieldName)
+    {
+        SfDictType type;
+        try
+        {
+            type = dictTypeMapper.selectDictTypeByType(dictType);
+        }
+        catch (TooManyResultsException e)
+        {
+            throw new ServiceException(fieldName + "字典类型编码重复，请合并为一个字典类型后重试");
+        }
+        if (type == null || !UserConstants.DICT_NORMAL.equals(type.getStatus()))
+        {
+            throw new ServiceException(fieldName + "字典类型不存在或已停用，请去数据字典进行维护");
+        }
+        return type;
+    }
+
+    /**
+     * 加载启用的系统字典项。
+     *
+     * @param dictType 系统字典类型
+     * @param fieldName 字段名称
+     * @return 启用字典项
+     */
+    private List<SysDictData> loadSystemDicts(String dictType, String fieldName)
+    {
+        List<SysDictData> items = sysDictTypeService.selectDictDataByType(dictType);
+        if (items == null || items.isEmpty())
+        {
+            throw new ServiceException(fieldName + "字典未配置或无启用项");
+        }
+        return items;
     }
 
     private String nextDictValue(List<SfDictData> items)

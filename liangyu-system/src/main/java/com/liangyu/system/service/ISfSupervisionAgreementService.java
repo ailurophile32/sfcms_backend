@@ -2,20 +2,28 @@ package com.liangyu.system.service;
 
 import java.util.List;
 import java.util.Map;
+import org.springframework.web.multipart.MultipartFile;
 import com.liangyu.system.domain.SfSupervisionAgreement;
 
 /**
  * 监造协议台账 Service。
  *
  * 功能职责：封装监造协议台账的查询、保存、删除、导入和后续业务风险识别。
- * 输入：页面表单、筛选条件、Excel 解析结果、厂内工号列表和当前操作人。
+ * 输入：页面表单、筛选条件、Excel 解析结果、协议联合键列表和当前操作人。
  * 输出：台账数据、数据库影响行数、导入结果或风险识别结果。
- * 约束：厂内工号及容量必须保持唯一，字典项只允许使用启用值。
+ * 约束：厂内工号及容量和项目名称共同保持唯一，字典项只允许使用启用值。
  *
  * @author codex
  */
 public interface ISfSupervisionAgreementService
 {
+    /**
+     * 查询监造协议模块元数据。
+     *
+     * @return 字典类型和附件策略
+     */
+    Map<String, Object> selectSupervisionAgreementMeta();
+
     /**
      * 查询监造协议台账列表。
      *
@@ -60,24 +68,33 @@ public interface ISfSupervisionAgreementService
      * 导入监造协议台账。
      *
      * @param agreementList Excel 解析后的台账列表
+     * @param overwriteExisting 是否覆盖已存在联合键
      * @param operName 操作人
      * @return 导入结果
      */
-    Map<String, Object> importSupervisionAgreement(List<SfSupervisionAgreement> agreementList, String operName);
+    Map<String, Object> importSupervisionAgreement(List<SfSupervisionAgreement> agreementList,
+        boolean overwriteExisting, String operName);
 
     /**
-     * 批量识别厂内工号协议风险。
+     * 批量识别协议风险。
      *
-     * @param factoryJobNoCapacityList 厂内工号及容量列表
+     * @param agreementKeys 厂内工号及容量和项目名称联合键列表
      * @return 风险识别结果
      */
-    List<Map<String, Object>> selectAgreementRisks(List<String> factoryJobNoCapacityList);
+    List<Map<String, Object>> selectAgreementRisks(List<SfSupervisionAgreement> agreementKeys);
 
     /**
-     * 检查厂内工号及容量是否唯一。
+     * 检查厂内工号及容量和项目名称联合键是否唯一。
      *
      * @param agreement 待检查台账
      * @return true 表示唯一，false 表示重复
      */
-    boolean checkFactoryJobNoCapacityUnique(SfSupervisionAgreement agreement);
+    boolean checkBusinessKeyUnique(SfSupervisionAgreement agreement);
+
+    /**
+     * 校验待上传协议附件。
+     *
+     * @param file 待上传文件
+     */
+    void validateAttachmentFile(MultipartFile file);
 }
