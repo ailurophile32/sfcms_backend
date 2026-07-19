@@ -1,7 +1,9 @@
 package com.liangyu.system.service;
 
+import java.io.IOException;
 import java.util.List;
 import java.util.Map;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.multipart.MultipartFile;
 import com.liangyu.system.domain.SfDispatchPlan;
 import com.liangyu.system.domain.SfDispatchPlanDetail;
@@ -18,6 +20,21 @@ import com.liangyu.system.domain.SfDispatchPlanDetail;
  */
 public interface ISfDispatchPlanService
 {
+    /**
+     * 查询生产调度计划元数据。
+     *
+     * @return 状态选项、Excel schema 和字典类型
+     */
+    Map<String, Object> selectDispatchPlanMeta();
+
+    /**
+     * 下载包含五个必需工作表的导入模板。
+     *
+     * @param response HTTP 响应
+     * @throws IOException 文件写出异常
+     */
+    void writeImportTemplate(HttpServletResponse response) throws IOException;
+
     List<SfDispatchPlan> selectDispatchPlanList(SfDispatchPlan plan);
 
     SfDispatchPlan selectDispatchPlanById(Long planId);

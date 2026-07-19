@@ -1,5 +1,6 @@
 package com.liangyu.system.domain;
 
+import java.util.Date;
 import java.util.List;
 import com.liangyu.common.annotation.Excel;
 import com.liangyu.common.annotation.Excel.ColumnType;
@@ -40,6 +41,10 @@ public class SfDispatchPlan extends BaseEntity
     @Size(max = 255, message = "纪要标题长度不能超过255个字符")
     private String meetingTitle;
 
+    /** 会议日期，导入时默认取导入日期。 */
+    @Excel(name = "会议日期", dateFormat = "yyyy-MM-dd")
+    private Date meetingDate;
+
     /** 来源文件名称 */
     @Excel(name = "来源文件名称")
     @Size(max = 255, message = "来源文件名称长度不能超过255个字符")
@@ -71,6 +76,9 @@ public class SfDispatchPlan extends BaseEntity
     /** 复制或新增时携带的制造作业计划明细 */
     @Valid
     private List<SfDispatchPlanDetail> details;
+
+    /** 编辑保存时需要软删除的明细ID集合。 */
+    private List<Long> deletedDetailIds;
 
     /** 列表通用搜索 */
     private String filter;

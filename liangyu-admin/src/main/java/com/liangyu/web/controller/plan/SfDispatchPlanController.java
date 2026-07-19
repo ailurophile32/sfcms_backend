@@ -1,5 +1,6 @@
 package com.liangyu.web.controller.plan;
 
+import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -48,6 +49,18 @@ public class SfDispatchPlanController extends BaseController
 
     @Autowired
     private ISfDictDataService dictDataService;
+
+    /**
+     * 查询生产调度计划模块元数据。
+     *
+     * @return 状态选项、Excel schema 和字典类型
+     */
+    @PreAuthorize("@ss.hasPermi('planManagement:productionSchedule:list')")
+    @GetMapping("/meta")
+    public AjaxResult meta()
+    {
+        return success(dispatchPlanService.selectDispatchPlanMeta());
+    }
 
     @PreAuthorize("@ss.hasPermi('planManagement:productionSchedule:list')")
     @GetMapping("/list")
@@ -153,10 +166,9 @@ public class SfDispatchPlanController extends BaseController
 
     @PreAuthorize("@ss.hasPermi('planManagement:productionSchedule:import')")
     @PostMapping("/importTemplate")
-    public void importTemplate(HttpServletResponse response)
+    public void importTemplate(HttpServletResponse response) throws IOException
     {
-        ExcelUtil<SfDispatchPlanDetail> util = new ExcelUtil<SfDispatchPlanDetail>(SfDispatchPlanDetail.class);
-        util.importTemplateExcel(response, "制造作业计划");
+        dispatchPlanService.writeImportTemplate(response);
     }
 
     @PreAuthorize("@ss.hasPermi('planManagement:productionSchedule:query')")
