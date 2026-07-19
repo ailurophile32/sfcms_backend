@@ -6,95 +6,53 @@ import com.alibaba.fastjson2.JSONObject;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.StringUtils;
 import com.liangyu.system.domain.SysWorkflowConfig;
-import com.liangyu.system.domain.SysWorkflowInstance;
 import com.liangyu.system.mapper.SysWorkflowConfigMapper;
-import com.liangyu.system.mapper.SysWorkflowInstanceMapper;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+/** 检查用户是否仍被启用流程配置引用，防止配置中的失效用户ID。 */
 @Service
 public class SysWorkflowReferenceService
 {
     private static final String STATUS_ENABLED = "0";
-    private static final String INSTANCE_RUNNING = "running";
-    private static final Set<String> USER_KEYS = Set.of("userId", "staffIds", "operatorUserIds");
-    private static final Set<String> ROLE_KEYS = Set.of("roleId");
-    private static final Set<String> DEPT_KEYS = Set.of("deptId", "scopeId");
+    private static final Set<String> USER_KEYS = Set.of("userId", "staffIds", "operatorUserIds", "ccTargetIds");
 
     @Autowired
     private SysWorkflowConfigMapper workflowConfigMapper;
 
-    @Autowired
-    private SysWorkflowInstanceMapper workflowInstanceMapper;
-
     public void checkUserChangeAllowed(Long userId, String action)
     {
-        if (isUserReferenced(userId))
+        // 仅删除、停用、失活等会让用户ID失效的操作需要阻断，组织调整不在此处理。
+        String flowName = findReferencedFlowName(userId);
+        if (StringUtils.isNotEmpty(flowName))
         {
-            throw new ServiceException("用户已被启用流程配置或运行中流程引用，请先调整流程或转办后再" + action);
-        }
-    }
-
-    public void checkRoleChangeAllowed(Long roleId, String action)
-    {
-        if (isRoleReferenced(roleId))
-        {
-            throw new ServiceException("角色已被启用流程配置或运行中流程引用，请先调整流程或转办后再" + action);
-        }
-    }
-
-    public void checkDeptChangeAllowed(Long deptId, String action)
-    {
-        if (isDeptReferenced(deptId))
-        {
-            throw new ServiceException("部门已被启用流程配置或运行中流程引用，请先调整流程或转办后再" + action);
+            throw new ServiceException("用户已被启用流程【" + flowName + "】引用，请先调整流程");
         }
     }
 
     public boolean isUserReferenced(Long userId)
     {
-        return isReferenced(USER_KEYS, userId, true);
+        return StringUtils.isNotEmpty(findReferencedFlowName(userId));
     }
 
-    public boolean isRoleReferenced(Long roleId)
-    {
-        return isReferenced(ROLE_KEYS, roleId, false);
-    }
-
-    public boolean isDeptReferenced(Long deptId)
-    {
-        return isReferenced(DEPT_KEYS, deptId, false);
-    }
-
-    private boolean isReferenced(Set<String> keys, Long id, boolean checkCurrentAssignee)
+    private String findReferencedFlowName(Long id)
     {
         if (id == null)
         {
-            return false;
+            return null;
         }
-        // ponytail: JSON scan is enough for today's workflow volume; add a ref table if this becomes hot.
+        // ponytail: only enabled editable configs block user invalidation; running instances keep their snapshots.
         SysWorkflowConfig configQuery = new SysWorkflowConfig();
         configQuery.setStatus(STATUS_ENABLED);
         for (SysWorkflowConfig config : workflowConfigMapper.selectWorkflowConfigList(configQuery))
         {
-            if (hasId(parse(config.getConfigJson()), keys, id))
+            if (hasId(parse(config.getConfigJson()), USER_KEYS, id))
             {
-                return true;
+                return StringUtils.isEmpty(config.getFlowName()) ? "流程配置" : config.getFlowName();
             }
         }
-
-        SysWorkflowInstance instanceQuery = new SysWorkflowInstance();
-        instanceQuery.setInstanceStatus(INSTANCE_RUNNING);
-        for (SysWorkflowInstance instance : workflowInstanceMapper.selectWorkflowInstanceList(instanceQuery))
-        {
-            if ((checkCurrentAssignee && containsDelimitedId(instance.getCurrentAssignee(), id))
-                    || hasId(parse(instance.getConfigSnapshot()), keys, id))
-            {
-                return true;
-            }
-        }
-        return false;
+        return null;
     }
 
     private JSONObject parse(String json)
@@ -115,6 +73,7 @@ public class SysWorkflowReferenceService
 
     private boolean hasId(Object value, Set<String> keys, Long id)
     {
+        // 递归读取 JSON 中所有办理人/抄送人ID字段，不使用姓名兼容匹配。
         if (value instanceof JSONObject)
         {
             JSONObject object = (JSONObject) value;
@@ -165,20 +124,4 @@ public class SysWorkflowReferenceService
         return false;
     }
 
-    private boolean containsDelimitedId(String text, Long id)
-    {
-        if (StringUtils.isEmpty(text))
-        {
-            return false;
-        }
-        String needle = String.valueOf(id);
-        for (String item : text.split(","))
-        {
-            if (needle.equals(item.trim()))
-            {
-                return true;
-            }
-        }
-        return false;
-    }
 }

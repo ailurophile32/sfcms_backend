@@ -3,6 +3,7 @@ package com.liangyu.system.domain;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import com.liangyu.common.core.domain.BaseEntity;
 
@@ -22,9 +23,10 @@ public class SysFormCode extends BaseEntity
     @Size(max = 100, message = "规则名称长度不能超过100个字符")
     private String ruleName;
 
-    @NotBlank(message = "表单类型不能为空")
-    @Size(max = 100, message = "表单类型长度不能超过100个字符")
-    private String formType;
+    @NotNull(message = "表单类型不能为空")
+    private Integer formType;
+
+    private String formTypeName;
 
     @NotBlank(message = "编码模板不能为空")
     @Size(max = 255, message = "编码模板长度不能超过255个字符")

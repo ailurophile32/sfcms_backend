@@ -1,0 +1,166 @@
+package com.liangyu.web.controller.system;
+
+import com.liangyu.common.core.controller.BaseController;
+import com.liangyu.common.core.domain.AjaxResult;
+import com.liangyu.common.core.domain.entity.SysMenu;
+import com.liangyu.common.core.page.TableDataInfo;
+import com.liangyu.common.utils.SecurityUtils;
+import com.liangyu.system.domain.SysWorkflowTask;
+import com.liangyu.system.enums.BusinessFormKey;
+import com.liangyu.system.service.ISysMenuService;
+import com.liangyu.system.service.ISysWorkflowInstanceService;
+import com.liangyu.system.service.IWorkflowDynamicPermissionService;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+/** 当前登录用户的流程待办通知入口，只允许读取和更新本人的任务。 */
+@RestController
+@RequestMapping("/system/workflow-task")
+public class SysWorkflowTaskController extends BaseController
+{
+    @Autowired
+    private ISysWorkflowInstanceService workflowInstanceService;
+
+    @Autowired
+    private ISysMenuService menuService;
+
+    @Autowired
+    private IWorkflowDynamicPermissionService workflowDynamicPermissionService;
+
+    /** 查询当前用户仍处于待办状态的顶部通知。 */
+    @GetMapping("/notices")
+    public AjaxResult notices()
+    {
+        return success(workflowInstanceService.selectPendingTaskNotices(SecurityUtils.getUserId()));
+    }
+
+    /** 查询当前用户通知待办页顶部统计。 */
+    @GetMapping("/summary")
+    public AjaxResult summary()
+    {
+        return success(workflowInstanceService.selectWorkflowTaskSummary(SecurityUtils.getUserId()));
+    }
+
+    /** 分页查询当前用户的待办、通知或已办任务。 */
+    @GetMapping("/page")
+    public TableDataInfo page(SysWorkflowTask query)
+    {
+        startPage();
+        List<SysWorkflowTask> list = workflowInstanceService.selectWorkflowTaskPage(SecurityUtils.getUserId(), query);
+        return getDataTable(list);
+    }
+
+    /** 查询个人工作台筛选项和快捷入口，菜单路径仍由前端按当前路由树解析。 */
+    @GetMapping("/workbench-meta")
+    public AjaxResult workbenchMeta()
+    {
+        Long userId = SecurityUtils.getUserId();
+        List<SysMenu> userMenus = workflowDynamicPermissionService.mergeDynamicMenus(
+                menuService.selectMenuTreeByUserId(userId), userId);
+        Map<String, Object> meta = new LinkedHashMap<>();
+        meta.put("businessOptions", businessOptions());
+        meta.put("priorityOptions", priorityOptions());
+        meta.put("quickEntries", quickEntries(userMenus));
+        return success(meta);
+    }
+
+    /** 标记当前用户自己的待办通知为已读，用户ID不由前端传入。 */
+    @PutMapping("/notices/{taskId}/read")
+    public AjaxResult readNotice(@PathVariable Long taskId)
+    {
+        return toAjax(workflowInstanceService.markWorkflowTaskRead(taskId, SecurityUtils.getUserId()));
+    }
+
+    /** 标记当前用户自己的待办通知为未读，用户ID不由前端传入。 */
+    @PutMapping("/notices/{taskId}/unread")
+    public AjaxResult unreadNotice(@PathVariable Long taskId)
+    {
+        return toAjax(workflowInstanceService.markWorkflowTaskUnread(taskId, SecurityUtils.getUserId()));
+    }
+
+    /** 批量标记当前用户自己的指定待办通知为已读。 */
+    @PutMapping("/notices/read")
+    public AjaxResult readNotices(@RequestBody Long[] taskIds)
+    {
+        return toAjax(workflowInstanceService.markWorkflowTasksRead(taskIds, SecurityUtils.getUserId()));
+    }
+
+    /** 标记当前用户自己的全部待办通知为已读。 */
+    @PutMapping("/notices/read-all")
+    public AjaxResult readAllNotices()
+    {
+        return toAjax(workflowInstanceService.markAllWorkflowTasksRead(SecurityUtils.getUserId()));
+    }
+
+    private List<Map<String, Object>> businessOptions()
+    {
+        List<Map<String, Object>> options = new ArrayList<>();
+        options.add(option("全部业务", "all"));
+        for (BusinessFormKey form : BusinessFormKey.values())
+        {
+            options.add(option(form.formName(), form.code()));
+        }
+        return options;
+    }
+
+    private List<Map<String, Object>> priorityOptions()
+    {
+        List<Map<String, Object>> options = new ArrayList<>();
+        options.add(option("全部优先级", "all"));
+        options.add(option("高", "high"));
+        options.add(option("普通", "normal"));
+        return options;
+    }
+
+    private List<Map<String, Object>> quickEntries(List<SysMenu> userMenus)
+    {
+        List<Map<String, Object>> entries = new ArrayList<>();
+        for (BusinessFormKey form : BusinessFormKey.values())
+        {
+            SysMenu menu = menuService.selectMenuById(form.legacyMenuId());
+            boolean enabled = form == BusinessFormKey.NUCLEAR_QUALITY_PLAN && menu != null
+                    && containsMenu(userMenus, form.legacyMenuId());
+            Map<String, Object> entry = new LinkedHashMap<>();
+            entry.put("formKey", form.code());
+            entry.put("label", form.formName());
+            entry.put("component", menu == null ? "" : menu.getComponent());
+            entry.put("perms", menu == null ? "" : menu.getPerms());
+            entry.put("enabled", enabled);
+            entries.add(entry);
+        }
+        return entries;
+    }
+
+    private boolean containsMenu(List<SysMenu> menus, Long menuId)
+    {
+        if (menus == null || menuId == null)
+        {
+            return false;
+        }
+        for (SysMenu menu : menus)
+        {
+            if (menuId.equals(menu.getMenuId()) || containsMenu(menu.getChildren(), menuId))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private Map<String, Object> option(String label, Object value)
+    {
+        Map<String, Object> option = new LinkedHashMap<>();
+        option.put("label", label);
+        option.put("value", value);
+        return option;
+    }
+}

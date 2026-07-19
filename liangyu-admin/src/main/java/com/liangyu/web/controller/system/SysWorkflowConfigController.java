@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+/** 流程配置管理接口，运行实例和任务操作由独立控制器负责。 */
 @RestController
 @RequestMapping("/system/workflow-config")
 public class SysWorkflowConfigController extends BaseController
@@ -29,6 +30,7 @@ public class SysWorkflowConfigController extends BaseController
     @Autowired
     private ISysWorkflowConfigService workflowConfigService;
 
+    /** 分页查询流程配置。 */
     @PreAuthorize("@ss.hasPermi('system:workflowConfig:list')")
     @GetMapping("/list")
     public TableDataInfo list(SysWorkflowConfig workflowConfig)
@@ -37,6 +39,7 @@ public class SysWorkflowConfigController extends BaseController
         return getDataTable(workflowConfigService.selectWorkflowConfigList(workflowConfig));
     }
 
+    /** 返回流程配置页面可选择的动作。 */
     @PreAuthorize("@ss.hasPermi('system:workflowConfig:query')")
     @GetMapping("/actions")
     public AjaxResult actions()
@@ -44,6 +47,7 @@ public class SysWorkflowConfigController extends BaseController
         return success(WorkflowAction.configurableOptions());
     }
 
+    /** 返回节点类型、策略和业务表单等配置元数据。 */
     @PreAuthorize("@ss.hasPermi('system:workflowConfig:query')")
     @GetMapping("/meta")
     public AjaxResult meta()
@@ -51,6 +55,7 @@ public class SysWorkflowConfigController extends BaseController
         return success(workflowConfigService.selectWorkflowConfigMeta());
     }
 
+    /** 按业务表单生成默认流程草稿，不直接落库。 */
     @PreAuthorize("@ss.hasPermi('system:workflowConfig:query')")
     @GetMapping("/draft")
     public AjaxResult draft(@RequestParam Long formType)
@@ -58,6 +63,7 @@ public class SysWorkflowConfigController extends BaseController
         return success(workflowConfigService.buildWorkflowConfigDraft(formType));
     }
 
+    /** 查询流程配置详情。 */
     @PreAuthorize("@ss.hasPermi('system:workflowConfig:query')")
     @GetMapping("/{configId}")
     public AjaxResult getInfo(@PathVariable Long configId)
@@ -65,6 +71,7 @@ public class SysWorkflowConfigController extends BaseController
         return success(workflowConfigService.selectWorkflowConfigById(configId));
     }
 
+    /** 新增流程配置，保存前执行完整业务校验。 */
     @PreAuthorize("@ss.hasPermi('system:workflowConfig:add')")
     @Log(title = "流程配置", businessType = BusinessType.INSERT)
     @PostMapping
@@ -75,6 +82,7 @@ public class SysWorkflowConfigController extends BaseController
         return toAjax(workflowConfigService.insertWorkflowConfig(workflowConfig));
     }
 
+    /** 更新流程配置，已发布实例仍使用原冻结快照。 */
     @PreAuthorize("@ss.hasPermi('system:workflowConfig:edit')")
     @Log(title = "流程配置", businessType = BusinessType.UPDATE)
     @PutMapping
@@ -85,6 +93,7 @@ public class SysWorkflowConfigController extends BaseController
         return toAjax(workflowConfigService.updateWorkflowConfig(workflowConfig));
     }
 
+    /** 复制配置为新的停用版本。 */
     @PreAuthorize("@ss.hasPermi('system:workflowConfig:add')")
     @Log(title = "流程配置", businessType = BusinessType.INSERT)
     @PostMapping("/{configId}/copy")
@@ -93,6 +102,7 @@ public class SysWorkflowConfigController extends BaseController
         return success(workflowConfigService.copyWorkflowConfig(configId, getUsername()));
     }
 
+    /** 批量启停配置，启用时仍需保证业务表单唯一。 */
     @PreAuthorize("@ss.hasPermi('system:workflowConfig:edit')")
     @Log(title = "流程配置", businessType = BusinessType.UPDATE)
     @PutMapping("/batchChangeStatus")
@@ -105,6 +115,7 @@ public class SysWorkflowConfigController extends BaseController
         return toAjax(workflowConfigService.updateWorkflowConfigStatus(request.getConfigIds(), request.getStatus(), getUsername()));
     }
 
+    /** 发布配置并生成不可变运行快照。 */
     @PreAuthorize("@ss.hasPermi('system:workflowConfig:edit')")
     @Log(title = "流程配置发布", businessType = BusinessType.UPDATE)
     @PostMapping("/{configId}/publish")
@@ -113,6 +124,7 @@ public class SysWorkflowConfigController extends BaseController
         return toAjax(workflowConfigService.publishWorkflowConfig(configId, getUsername()));
     }
 
+    /** 逻辑删除未被运行实例引用的配置。 */
     @PreAuthorize("@ss.hasPermi('system:workflowConfig:remove')")
     @Log(title = "流程配置", businessType = BusinessType.DELETE)
     @DeleteMapping("/{configIds}")
@@ -129,6 +141,7 @@ public class SysWorkflowConfigController extends BaseController
         }
     }
 
+    /** 批量启停请求，只接受配置ID集合和目标状态。 */
     public static class WorkflowConfigStatusBatchRequest
     {
         private Long[] configIds;

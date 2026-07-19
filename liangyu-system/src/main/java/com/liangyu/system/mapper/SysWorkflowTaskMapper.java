@@ -1,0 +1,68 @@
+package com.liangyu.system.mapper;
+
+import com.liangyu.system.domain.SysWorkflowTask;
+import java.util.Date;
+import java.util.List;
+import org.apache.ibatis.annotations.Param;
+
+/** 流程用户任务及其办理历史的数据访问接口。 */
+public interface SysWorkflowTaskMapper
+{
+    /** 查询用户在实例当前轮次的唯一待办。 */
+    SysWorkflowTask selectPendingWorkflowTask(@Param("instanceId") Long instanceId,
+            @Param("nodeRound") Integer nodeRound, @Param("userId") Long userId);
+
+    /** 查询节点轮次尚未处理的全部任务。 */
+    List<SysWorkflowTask> selectPendingWorkflowTasks(@Param("instanceId") Long instanceId,
+            @Param("nodeRound") Integer nodeRound);
+
+    /** 查询实例全部任务历史。 */
+    List<SysWorkflowTask> selectWorkflowTaskHistory(Long instanceId);
+
+    /** 查询指定用户当前仍可办理的顶部待办通知。 */
+    List<SysWorkflowTask> selectPendingTaskNotices(Long userId);
+
+    /** 查询指定用户通知待办页的任务列表。 */
+    List<SysWorkflowTask> selectWorkflowTaskPage(@Param("userId") Long userId, @Param("query") SysWorkflowTask query);
+
+    /** 按枚举编码和时间边界统计指定用户通知待办页顶部指标。 */
+    SysWorkflowTask selectWorkflowTaskSummary(@Param("userId") Long userId,
+            @Param("pendingStatus") Integer pendingStatus, @Param("doneStatus") Integer doneStatus,
+            @Param("rcaFormKey") Integer rcaFormKey, @Param("witnessNoticeFormKey") Integer witnessNoticeFormKey,
+            @Param("internalWitnessPlanFormKey") Integer internalWitnessPlanFormKey,
+            @Param("yesterdayStart") Date yesterdayStart, @Param("todayStart") Date todayStart,
+            @Param("tomorrowStart") Date tomorrowStart, @Param("lastMonthStart") Date lastMonthStart,
+            @Param("monthStart") Date monthStart, @Param("nextMonthStart") Date nextMonthStart);
+
+    /** 统计会签节点仍未完成的任务数。 */
+    int countPendingWorkflowTasks(@Param("instanceId") Long instanceId, @Param("nodeRound") Integer nodeRound);
+
+    /** 批量创建节点办理人任务。 */
+    int insertWorkflowTasks(List<SysWorkflowTask> tasks);
+
+    /** 更新单个任务的办理结果。 */
+    int updateWorkflowTask(SysWorkflowTask task);
+
+    /** 仅允许任务办理人将自己的待办通知标记为已读。 */
+    int markWorkflowTaskRead(@Param("taskId") Long taskId, @Param("userId") Long userId);
+
+    /** 仅允许任务办理人将自己的待办通知标记为未读。 */
+    int markWorkflowTaskUnread(@Param("taskId") Long taskId, @Param("userId") Long userId);
+
+    /** 批量标记当前用户自己的待办通知为已读。 */
+    int markWorkflowTasksRead(@Param("taskIds") Long[] taskIds, @Param("userId") Long userId);
+
+    /** 将当前用户全部待办通知标记为已读。 */
+    int markAllWorkflowTasksRead(@Param("userId") Long userId);
+
+    /** 或签完成或退回时取消同轮其他待办并保留历史。 */
+    int cancelPendingWorkflowTasks(@Param("instanceId") Long instanceId, @Param("nodeRound") Integer nodeRound,
+            @Param("excludeTaskId") Long excludeTaskId, @Param("taskStatus") Integer taskStatus,
+            @Param("remark") String remark,
+            @Param("updateBy") String updateBy);
+
+    /** 为已取消任务补充与实际办理任务一致的流转目标。 */
+    int updateCancelledWorkflowTaskTarget(@Param("instanceId") Long instanceId,
+            @Param("nodeRound") Integer nodeRound, @Param("toNodeCode") String toNodeCode,
+            @Param("toNodeName") String toNodeName, @Param("taskStatus") Integer taskStatus);
+}

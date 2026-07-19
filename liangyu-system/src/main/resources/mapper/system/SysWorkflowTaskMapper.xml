@@ -1,0 +1,297 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.liangyu.system.mapper.SysWorkflowTaskMapper">
+    <resultMap type="com.liangyu.system.domain.SysWorkflowTask" id="SysWorkflowTaskResult">
+        <id property="taskId" column="task_id"/>
+        <result property="instanceId" column="instance_id"/>
+        <result property="recordType" column="record_type"/>
+        <result property="nodeRound" column="node_round"/>
+        <result property="nodeIndex" column="node_index"/>
+        <result property="nodeCode" column="node_code"/>
+        <result property="nodeName" column="node_name"/>
+        <result property="signMode" column="sign_mode"/>
+        <result property="assigneeUserId" column="assignee_user_id"/>
+        <result property="assigneeUserName" column="assignee_user_name"/>
+        <result property="assigneeRoleId" column="assignee_role_id"/>
+        <result property="assigneeRoleName" column="assignee_role_name"/>
+        <result property="taskStatus" column="task_status"/>
+        <result property="actionCode" column="action_code"/>
+        <result property="opinion" column="opinion"/>
+        <result property="toNodeCode" column="to_node_code"/>
+        <result property="toNodeName" column="to_node_name"/>
+        <result property="operateTime" column="operate_time"/>
+        <result property="notifyTime" column="notify_time"/>
+        <result property="readStatus" column="read_status"/>
+        <result property="readTime" column="read_time"/>
+        <result property="flowName" column="flow_name"/>
+        <result property="formKey" column="form_key"/>
+        <result property="formName" column="form_name"/>
+        <result property="businessId" column="business_id"/>
+        <result property="businessNo" column="business_no"/>
+        <result property="formComponent" column="form_component"/>
+        <result property="formPerms" column="form_perms"/>
+        <result property="formPath" column="form_path"/>
+        <result property="projectName" column="project_name"/>
+        <result property="jobNo" column="job_no"/>
+        <result property="dueTime" column="due_time"/>
+        <result property="overdue" column="overdue"/>
+        <result property="noticeContent" column="notice_content"/>
+        <result property="todoTotal" column="todo_total"/>
+        <result property="unreadTotal" column="unread_total"/>
+        <result property="overdueTotal" column="overdue_total"/>
+        <result property="todayWitnessTotal" column="today_witness_total"/>
+        <result property="todayOnsiteWitnessTotal" column="today_onsite_witness_total"/>
+        <result property="doneThisMonth" column="done_this_month"/>
+        <result property="completionRate" column="completion_rate"/>
+        <result property="witnessCompletionRate" column="witness_completion_rate"/>
+        <result property="witnessCompletionRateMom" column="witness_completion_rate_mom"/>
+        <result property="openRcaTotal" column="open_rca_total"/>
+        <result property="todoNewDeltaYesterday" column="todo_new_delta_yesterday"/>
+        <result property="remark" column="remark"/>
+        <result property="createBy" column="create_by"/>
+        <result property="createTime" column="create_time"/>
+        <result property="updateBy" column="update_by"/>
+        <result property="updateTime" column="update_time"/>
+        <result property="delFlag" column="del_flag"/>
+    </resultMap>
+
+    <sql id="taskColumns">task_id, instance_id, record_type, node_round, node_index, node_code, node_name,
+        sign_mode, assignee_user_id, assignee_user_name, assignee_role_id, assignee_role_name,
+        task_status, action_code, opinion, to_node_code, to_node_name, operate_time,
+        notify_time, read_status, read_time, form_key, due_time, remark,
+        create_time, update_by, update_time, del_flag</sql>
+
+    <sql id="taskNoticeBase">
+        select base.*,
+               case when base.task_status = 0 and base.due_time is not null and base.due_time &lt; sysdate()
+                    then 1 else 0 end as overdue,
+               concat(ifnull(base.form_name, ifnull(base.flow_name, '流程待办')), ' ',
+                      ifnull(base.business_no, ifnull(base.business_id, '')), ' 已到达「',
+                      ifnull(base.node_name, '待处理'), '」') as notice_content
+        from (
+            select t.task_id, t.instance_id, t.record_type, t.node_round, t.node_index, t.node_code,
+                   <!-- 列表“当前节点”展示流程实例现态；任务 node_name 只表示历史办理节点。 -->
+                   case
+                       when cast(i.instance_status as char) in ('1', 'completed') then '完成'
+                       when cast(i.instance_status as char) in ('3', 'terminated', '异常终止') then '异常终止'
+                       else coalesce(i.current_node_name, t.node_name)
+                   end as node_name,
+                   t.sign_mode, t.assignee_user_id, t.assignee_user_name, t.assignee_role_id, t.assignee_role_name,
+                   t.task_status, t.action_code, t.opinion, t.to_node_code, t.to_node_name, t.operate_time,
+                   t.notify_time, t.read_status, t.read_time, t.form_key, t.due_time,
+                   t.remark,
+                   t.create_time, t.update_by, t.update_time, t.del_flag,
+                   i.flow_name, i.business_id, i.business_no, i.create_by,
+                   m.menu_name as form_name, m.path as form_path, m.component as form_component, m.perms as form_perms,
+                   p.project_name,
+                   null as job_no
+            from sys_workflow_task t
+            inner join sys_workflow_instance i on i.instance_id = t.instance_id and i.del_flag = '0'
+            left join sys_menu m on m.menu_id = i.form_type
+            left join sf_nuclear_quality_plan p on i.form_key = 0
+                 and p.plan_id = i.business_id and p.del_flag = '0'
+            where t.assignee_user_id = #{userId} and t.record_type = 0 and t.del_flag = '0'
+        ) base
+    </sql>
+
+    <select id="selectPendingWorkflowTask" resultMap="SysWorkflowTaskResult">
+        select <include refid="taskColumns"/> from sys_workflow_task
+        where instance_id = #{instanceId} and node_round = #{nodeRound}
+          and assignee_user_id = #{userId} and record_type = 0 and task_status = 0 and del_flag = '0'
+        limit 1
+    </select>
+
+    <select id="selectPendingWorkflowTasks" resultMap="SysWorkflowTaskResult">
+        select <include refid="taskColumns"/> from sys_workflow_task
+        where instance_id = #{instanceId} and node_round = #{nodeRound}
+          and record_type = 0 and task_status = 0 and del_flag = '0'
+        order by task_id desc
+    </select>
+
+    <select id="selectWorkflowTaskHistory" resultMap="SysWorkflowTaskResult">
+        select <include refid="taskColumns"/> from sys_workflow_task
+        where instance_id = #{instanceId} and del_flag = '0'
+        order by node_round, task_id desc
+    </select>
+
+    <select id="selectPendingTaskNotices" resultMap="SysWorkflowTaskResult">
+        <!-- 顶部通知只取当前用户待办；已办、退回和取消任务仍保留在历史中但不再提醒。 -->
+        <include refid="taskNoticeBase"/>
+        where base.task_status = 0
+        order by base.notify_time desc, base.task_id desc
+    </select>
+
+    <select id="selectWorkflowTaskPage" resultMap="SysWorkflowTaskResult">
+        <include refid="taskNoticeBase"/>
+        <where>
+            <choose>
+                <when test="query.scope != null and query.scope.equals('done')">base.task_status = 1</when>
+                <otherwise>base.task_status = 0</otherwise>
+            </choose>
+            <if test="query.formKey != null">and base.form_key = #{query.formKey}</if>
+            <if test="query.unreadOnly != null and query.unreadOnly">and base.read_status = 0</if>
+            <if test="query.overdueOnly != null and query.overdueOnly">
+                and base.due_time is not null
+                and base.due_time &lt; sysdate()
+            </if>
+            <choose>
+                <when test="query.priority != null and query.priority.equals('high')">
+                    and base.due_time is not null
+                    and base.due_time &lt; sysdate()
+                </when>
+                <when test="query.priority != null and query.priority.equals('normal')">
+                    and (base.due_time is null or base.due_time >= sysdate())
+                </when>
+            </choose>
+            <if test="query.filter != null and query.filter != ''">
+                <choose>
+                    <when test="query.scope != null and query.scope.equals('notice')">
+                        and (
+                            base.form_name like concat('%', #{query.filter}, '%')
+                            or concat(ifnull(base.form_name, ifnull(base.flow_name, '流程待办')), ' ',
+                                      ifnull(base.business_no, ifnull(base.business_id, '')), ' 已到达「',
+                                      ifnull(base.node_name, '待处理'), '」') like concat('%', #{query.filter}, '%')
+                            or base.business_no like concat('%', #{query.filter}, '%')
+                            or base.project_name like concat('%', #{query.filter}, '%')
+                        )
+                    </when>
+                    <otherwise>
+                        and (
+                            base.form_name like concat('%', #{query.filter}, '%')
+                            or base.business_no like concat('%', #{query.filter}, '%')
+                            or base.project_name like concat('%', #{query.filter}, '%')
+                            or base.node_name like concat('%', #{query.filter}, '%')
+                            or base.create_by like concat('%', #{query.filter}, '%')
+                        )
+                    </otherwise>
+                </choose>
+            </if>
+        </where>
+        order by
+        <choose>
+            <when test="query.scope != null and query.scope.equals('done')">base.operate_time desc, base.task_id desc</when>
+            <otherwise>base.notify_time desc, base.task_id desc</otherwise>
+        </choose>
+    </select>
+
+    <select id="selectWorkflowTaskSummary" resultMap="SysWorkflowTaskResult">
+        <!-- 工作台统计只走任务表冗余字段和组合索引，避免列表查询的菜单/业务表 join 与 JSON 解析拖慢首页。 -->
+        select coalesce(todo_total, 0) as todo_total,
+               coalesce(unread_total, 0) as unread_total,
+               coalesce(overdue_total, 0) as overdue_total,
+               coalesce(today_witness_total, 0) as today_witness_total,
+               coalesce(today_onsite_witness_total, 0) as today_onsite_witness_total,
+               coalesce(done_this_month, 0) as done_this_month,
+               cast(coalesce(round(100.0 * done_this_month / nullif(done_this_month + todo_this_month, 0)), 0) as signed) as completion_rate,
+               cast(coalesce(round(100.0 * witness_done_this_month / nullif(witness_done_this_month + witness_todo_total, 0)), 0) as signed) as witness_completion_rate,
+               cast(coalesce(round(100.0 * witness_done_this_month / nullif(witness_done_this_month + witness_todo_total, 0)), 0) as signed)
+                   - cast(coalesce(round(100.0 * witness_done_last_month / nullif(witness_done_last_month + witness_todo_last_month, 0)), 0) as signed)
+                   as witness_completion_rate_mom,
+               coalesce(open_rca_total, 0) as open_rca_total,
+               coalesce(today_new_todo_total, 0) - coalesce(yesterday_new_todo_total, 0) as todo_new_delta_yesterday
+        from (
+            select
+                sum(case when task_status = #{pendingStatus} then 1 else 0 end) as todo_total,
+                sum(case when task_status = #{pendingStatus} and read_status = 0 then 1 else 0 end) as unread_total,
+                sum(case when task_status = #{pendingStatus} and due_time is not null and due_time &lt; sysdate() then 1 else 0 end) as overdue_total,
+                sum(case when task_status = #{pendingStatus} and form_key in (#{witnessNoticeFormKey}, #{internalWitnessPlanFormKey})
+                    and notify_time >= #{todayStart} and notify_time &lt; #{tomorrowStart} then 1 else 0 end) as today_witness_total,
+                sum(case when task_status = #{pendingStatus} and form_key = #{witnessNoticeFormKey}
+                    and notify_time >= #{todayStart} and notify_time &lt; #{tomorrowStart} then 1 else 0 end) as today_onsite_witness_total,
+                sum(case when task_status = #{doneStatus} and operate_time >= #{monthStart} and operate_time &lt; #{nextMonthStart} then 1 else 0 end) as done_this_month,
+                sum(case when task_status = #{pendingStatus} and notify_time >= #{monthStart} and notify_time &lt; #{nextMonthStart} then 1 else 0 end) as todo_this_month,
+                sum(case when task_status = #{doneStatus} and form_key in (#{witnessNoticeFormKey}, #{internalWitnessPlanFormKey})
+                    and operate_time >= #{monthStart} and operate_time &lt; #{nextMonthStart} then 1 else 0 end) as witness_done_this_month,
+                sum(case when task_status = #{pendingStatus} and form_key in (#{witnessNoticeFormKey}, #{internalWitnessPlanFormKey}) then 1 else 0 end) as witness_todo_total,
+                sum(case when task_status = #{doneStatus} and form_key in (#{witnessNoticeFormKey}, #{internalWitnessPlanFormKey})
+                    and operate_time >= #{lastMonthStart} and operate_time &lt; #{monthStart} then 1 else 0 end) as witness_done_last_month,
+                sum(case when task_status = #{pendingStatus} and form_key in (#{witnessNoticeFormKey}, #{internalWitnessPlanFormKey})
+                    and notify_time >= #{lastMonthStart} and notify_time &lt; #{monthStart} then 1 else 0 end) as witness_todo_last_month,
+                sum(case when task_status = #{pendingStatus} and form_key = #{rcaFormKey} then 1 else 0 end) as open_rca_total,
+                sum(case when task_status = #{pendingStatus} and notify_time >= #{todayStart} and notify_time &lt; #{tomorrowStart} then 1 else 0 end) as today_new_todo_total,
+                sum(case when task_status = #{pendingStatus} and notify_time >= #{yesterdayStart} and notify_time &lt; #{todayStart} then 1 else 0 end) as yesterday_new_todo_total
+            from sys_workflow_task
+            where assignee_user_id = #{userId}
+              and record_type = 0
+              and del_flag = '0'
+              and (
+                  task_status = #{pendingStatus}
+                  or (task_status = #{doneStatus} and operate_time >= #{lastMonthStart} and operate_time &lt; #{nextMonthStart})
+              )
+        ) summary
+    </select>
+
+    <select id="countPendingWorkflowTasks" resultType="int">
+        select count(*) from sys_workflow_task
+        where instance_id = #{instanceId} and node_round = #{nodeRound}
+          and record_type = 0 and task_status = 0 and del_flag = '0'
+    </select>
+
+    <insert id="insertWorkflowTasks">
+        insert into sys_workflow_task(instance_id, record_type, node_round, node_index, node_code, node_name,
+            sign_mode, assignee_user_id, assignee_user_name, assignee_role_id, assignee_role_name,
+            task_status, action_code, opinion, to_node_code, to_node_name,
+            notify_time, read_status, form_key, due_time, remark, create_time, del_flag)
+        values
+        <foreach collection="list" item="task" separator=",">
+            (#{task.instanceId}, #{task.recordType}, #{task.nodeRound}, #{task.nodeIndex}, #{task.nodeCode}, #{task.nodeName},
+             #{task.signMode}, #{task.assigneeUserId}, #{task.assigneeUserName}, #{task.assigneeRoleId}, #{task.assigneeRoleName},
+             #{task.taskStatus}, #{task.actionCode}, #{task.opinion}, #{task.toNodeCode}, #{task.toNodeName},
+             sysdate(), 0, #{task.formKey}, #{task.dueTime}, #{task.remark}, sysdate(), #{task.delFlag})
+        </foreach>
+    </insert>
+
+    <update id="updateWorkflowTask">
+        update sys_workflow_task
+        set task_status = #{taskStatus}, action_code = #{actionCode}, opinion = #{opinion},
+            to_node_code = #{toNodeCode}, to_node_name = #{toNodeName}, operate_time = sysdate(),
+            update_by = #{updateBy}, update_time = sysdate()
+        where task_id = #{taskId} and del_flag = '0'
+    </update>
+
+    <update id="markWorkflowTaskRead">
+        <!-- userId 参与更新条件，禁止通过猜测 taskId 修改其他用户的通知。 -->
+        update sys_workflow_task
+        set read_status = 1, read_time = sysdate(), update_time = sysdate()
+        where task_id = #{taskId} and assignee_user_id = #{userId}
+          and task_status = 0 and del_flag = '0'
+    </update>
+
+    <update id="markWorkflowTaskUnread">
+        update sys_workflow_task
+        set read_status = 0, read_time = null, update_time = sysdate()
+        where task_id = #{taskId} and assignee_user_id = #{userId}
+          and task_status = 0 and del_flag = '0'
+    </update>
+
+    <update id="markWorkflowTasksRead">
+        update sys_workflow_task
+        set read_status = 1, read_time = sysdate(), update_time = sysdate()
+        where assignee_user_id = #{userId} and task_status = 0 and del_flag = '0'
+          and task_id in
+        <foreach collection="taskIds" item="taskId" open="(" separator="," close=")">
+            #{taskId}
+        </foreach>
+    </update>
+
+    <update id="markAllWorkflowTasksRead">
+        update sys_workflow_task
+        set read_status = 1, read_time = sysdate(), update_time = sysdate()
+        where assignee_user_id = #{userId} and task_status = 0 and del_flag = '0'
+    </update>
+
+    <update id="cancelPendingWorkflowTasks">
+        update sys_workflow_task
+        set task_status = #{taskStatus}, operate_time = sysdate(), remark = #{remark}, update_by = #{updateBy}, update_time = sysdate()
+        where instance_id = #{instanceId} and node_round = #{nodeRound}
+          and record_type = 0 and task_status = 0 and del_flag = '0'
+        <if test="excludeTaskId != null">and task_id != #{excludeTaskId}</if>
+    </update>
+
+    <update id="updateCancelledWorkflowTaskTarget">
+        update sys_workflow_task
+        set to_node_code = #{toNodeCode}, to_node_name = #{toNodeName}, update_time = sysdate()
+        where instance_id = #{instanceId} and node_round = #{nodeRound}
+          and record_type = 0 and task_status = #{taskStatus} and del_flag = '0'
+    </update>
+</mapper>

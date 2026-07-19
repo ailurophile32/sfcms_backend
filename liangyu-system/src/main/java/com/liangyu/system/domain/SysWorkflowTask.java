@@ -1,0 +1,85 @@
+package com.liangyu.system.domain;
+
+import com.liangyu.common.core.domain.BaseEntity;
+import java.util.Date;
+import lombok.Data;
+import lombok.EqualsAndHashCode;
+
+/** 流程节点分配给具体用户的待办任务，同时保留已办、退回和取消历史。 */
+@Data
+@EqualsAndHashCode(callSuper = true)
+public class SysWorkflowTask extends BaseEntity
+{
+    private static final long serialVersionUID = 1L;
+
+    private Long taskId;
+    private Long instanceId;
+    /** 0 为正常办理任务，1 为历史迁移基线。 */
+    private Integer recordType;
+    /** 节点办理轮次，退回后再次进入同一节点会创建新轮次任务。 */
+    private Integer nodeRound;
+    private Integer nodeIndex;
+    private String nodeCode;
+    private String nodeName;
+    /** 0 或签、1 会签。 */
+    private Integer signMode;
+    private Long assigneeUserId;
+    private String assigneeUserName;
+    private Long assigneeRoleId;
+    private String assigneeRoleName;
+    /** 任务状态使用 WorkflowTaskStatus 数值编码。 */
+    private Integer taskStatus;
+    private String actionCode;
+    private String opinion;
+    private String toNodeCode;
+    private String toNodeName;
+    private Date operateTime;
+    private Date notifyTime;
+    /** 顶部通知阅读状态：0 未读、1 已读。 */
+    private Integer readStatus;
+    private Date readTime;
+    private String flowName;
+    /** 业务表单编码，冗余自流程实例用于待办统计。 */
+    private Integer formKey;
+    private String formName;
+    private Long businessId;
+    private String businessNo;
+    /** 待办所属业务菜单组件，用于前端按当前菜单树解析真实路由。 */
+    private String formComponent;
+    /** 待办所属业务菜单权限，用于前端按当前菜单树解析真实路由。 */
+    private String formPerms;
+    /** 待办点击后跳转的后端菜单路径，不持久化到任务表。 */
+    private String formPath;
+    private String projectName;
+    private String jobNo;
+    /** 计划办结时间，按节点 deadlineDays 派生用于逾期统计。 */
+    private Date dueTime;
+    private Boolean overdue;
+    private String noticeContent;
+    /** 页面查询范围：todo 待办、notice 通知、done 已办。 */
+    private String scope;
+    /** 页面搜索关键字，仅用于查询，不持久化到任务表。 */
+    private String filter;
+    /** 工作台优先级筛选：high 使用逾期派生，normal 使用未逾期派生。 */
+    private String priority;
+    /** 是否只查询未读通知。 */
+    private Boolean unreadOnly;
+    /** 是否只查询逾期待办。 */
+    private Boolean overdueOnly;
+    private Integer todoTotal;
+    private Integer unreadTotal;
+    private Integer overdueTotal;
+    private Integer todayWitnessTotal;
+    private Integer todayOnsiteWitnessTotal;
+    private Integer doneThisMonth;
+    /** 本月完成率：本月已办 /（本月已办 + 本月待办）的整数百分比。 */
+    private Integer completionRate;
+    /** 见证完成率：本月见证已办 /（本月见证已办 + 当前见证待办）的整数百分比。 */
+    private Integer witnessCompletionRate;
+    /** 本月见证完成率减上月见证完成率的百分点差。 */
+    private Integer witnessCompletionRateMom;
+    private Integer openRcaTotal;
+    /** 今日新增待办数减昨日新增待办数。 */
+    private Integer todoNewDeltaYesterday;
+    private String delFlag;
+}

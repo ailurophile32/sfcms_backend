@@ -55,9 +55,13 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
 
     private static final String SUPERVISOR_PARTY_DICT = "supervisor_party";
 
+    private static final String DECOMPOSE_STATUS_DICT = "sf_decompose_status";
+
+    private static final int NO_SUPERVISION_STATUS = 3;
     private static final String AGREEMENT_RISK_STATUS_DICT = "sf_agreement_risk_status";
 
-    private static final String NO_SUPERVISION_STATUS = "无监造";
+
+    private static final Set<Integer> RISK_STATUSES = Set.of(1, 2);
 
     private static final String REMIND_STATUS_PENDING = "0";
 
@@ -401,7 +405,6 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
     {
         agreement.setFactoryJobNoCapacity(StringUtils.trimToEmpty(agreement.getFactoryJobNoCapacity()));
         agreement.setProjectName(StringUtils.trimToEmpty(agreement.getProjectName()));
-        agreement.setAgreementStatus(StringUtils.trimToEmpty(agreement.getAgreementStatus()));
         agreement.setSupervisorParty(StringUtils.trimToEmpty(agreement.getSupervisorParty()));
         agreement.setSupervisors(StringUtils.trimToEmpty(agreement.getSupervisors()));
         agreement.setDecomposeStatus(StringUtils.defaultIfBlank(StringUtils.trimToEmpty(agreement.getDecomposeStatus()),
@@ -497,6 +500,24 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
         throw new ServiceException(fieldName + "[" + value + "]在数据字典中不存在或已停用，请先维护有效字典项");
     }
 
+    private Integer matchAgreementStatus(Integer input, Map<String, List<SfDictData>> dictCache)
+    {
+        if (input == null)
+        {
+            return null;
+        }
+        String value = String.valueOf(input);
+        for (SfDictData dict : dictCache.computeIfAbsent(AGREEMENT_STATUS_DICT,
+                key -> dictDataService.selectDictDataByType(SUPERVISION_AGREEMENT_MENU_ID, key)))
+        {
+            if (value.equals(dict.getDictValue()))
+            {
+                return input;
+            }
+        }
+        throw new ServiceException("签订情况[" + value + "]在数据字典中不存在或已停用，请先维护有效字典项");
+    }
+
     /**
      * 收集允许保存但需要用户补充的导入提示。
      *
@@ -506,7 +527,7 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
      */
     private void collectSupplementWarnings(SfSupervisionAgreement agreement, int rowNumber, List<String> warnings)
     {
-        if (StringUtils.isBlank(agreement.getAgreementStatus()))
+        if (agreement.getAgreementStatus() == null)
         {
             warnings.add("第" + rowNumber + "行：签订情况为空，建议补充");
         }
@@ -557,9 +578,9 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
             result.put("riskReason", "未维护监造协议台账");
             return result;
         }
-        String status = StringUtils.trimToEmpty(agreement.getAgreementStatus());
+        Integer status = agreement.getAgreementStatus();
         List<String> reasons = new ArrayList<>();
-        if (StringUtils.isBlank(status))
+        if (status == null)
         {
             reasons.add("签订情况缺失");
         }
@@ -567,7 +588,7 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
         {
             reasons.add("协议未完成签订");
         }
-        if (!NO_SUPERVISION_STATUS.equals(status) && StringUtils.isBlank(agreement.getSupervisorParty()))
+        if (!Integer.valueOf(NO_SUPERVISION_STATUS).equals(status) && StringUtils.isBlank(agreement.getSupervisorParty()))
         {
             reasons.add("监理方缺失");
         }

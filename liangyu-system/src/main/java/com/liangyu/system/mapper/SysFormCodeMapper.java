@@ -12,9 +12,9 @@ public interface SysFormCodeMapper
 
     SysFormCode selectFormCodeByRuleCode(String ruleCode);
 
-    SysFormCode selectEnabledFormCodeByFormType(@Param("formType") String formType, @Param("excludeRuleId") Long excludeRuleId);
+    SysFormCode selectEnabledFormCodeByFormType(@Param("formType") Integer formType, @Param("excludeRuleId") Long excludeRuleId);
 
-    SysFormCode selectEnabledFormCodeByFormTypeForUpdate(@Param("formType") String formType);
+    SysFormCode selectEnabledFormCodeByFormTypeForUpdate(@Param("formType") Integer formType);
 
     int insertFormCode(SysFormCode formCode);
 

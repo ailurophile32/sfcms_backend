@@ -1,0 +1,29 @@
+package com.liangyu.system.mapper;
+
+import com.liangyu.system.domain.SfNuclearQualityPlan;
+import java.util.List;
+
+/** 核电质量计划业务表的数据访问接口。 */
+public interface SfNuclearQualityPlanMapper
+{
+    /** 查询质量计划列表。 */
+    List<SfNuclearQualityPlan> selectNuclearQualityPlanList(SfNuclearQualityPlan plan);
+
+    /** 按主键查询质量计划。 */
+    SfNuclearQualityPlan selectNuclearQualityPlanById(Long planId);
+
+    /** 流程办理前加行锁读取业务单，防止阶段并发推进。 */
+    SfNuclearQualityPlan selectNuclearQualityPlanByIdForUpdate(Long planId);
+
+    /** 按项目、编号和版本查询未删除质量计划，用于唯一口径校验。 */
+    SfNuclearQualityPlan selectNuclearQualityPlanByUniqueKey(SfNuclearQualityPlan plan);
+
+    /** 新增质量计划草稿。 */
+    int insertNuclearQualityPlan(SfNuclearQualityPlan plan);
+
+    /** 更新质量计划和流程摘要字段。 */
+    int updateNuclearQualityPlan(SfNuclearQualityPlan plan);
+
+    /** 批量逻辑删除未启动流程的质量计划。 */
+    int deleteNuclearQualityPlanByIds(Long[] planIds);
+}
