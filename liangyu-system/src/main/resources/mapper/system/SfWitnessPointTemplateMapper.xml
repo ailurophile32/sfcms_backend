@@ -34,13 +34,13 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                 AND product_type like concat('%', #{productType}, '%')
             </if>
             <if test="workArea != null and workArea != ''">
-                AND work_area like concat('%', #{workArea}, '%')
+                AND work_area = #{workArea}
             </if>
             <if test="componentName != null and componentName != ''">
                 AND component_name like concat('%', #{componentName}, '%')
             </if>
             <if test="witnessPoint != null and witnessPoint != ''">
-                AND witness_point like concat('%', #{witnessPoint}, '%')
+                AND witness_point = #{witnessPoint}
             </if>
             <if test="isNuclear != null and isNuclear != ''">
                 AND is_nuclear = #{isNuclear}
