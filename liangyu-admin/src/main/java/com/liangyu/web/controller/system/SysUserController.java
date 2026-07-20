@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import com.liangyu.common.annotation.Log;
@@ -65,6 +66,31 @@ public class SysUserController extends BaseController
         startUserListPage();
         List<SysUser> list = userService.selectUserList(user);
         return getDataTable(list);
+    }
+
+    /**
+     * 获取远程搜索用户候选。
+     */
+    @PreAuthorize("@ss.hasPermi('system:user:list')")
+    @GetMapping("/options")
+    public AjaxResult options(@RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String ids,
+            @RequestParam(required = false) Long roleId,
+            @RequestParam(required = false) String deptIds,
+            @RequestParam(required = false) String externalCompany,
+            @RequestParam(required = false) String externalDept,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String activeFlag,
+            @RequestParam(required = false) Integer pageSize)
+    {
+        SysUser user = new SysUser();
+        user.setFilter(keyword);
+        user.setRoleId(roleId);
+        user.setExternalCompany(externalCompany);
+        user.setExternalDept(externalDept);
+        user.setStatus(status);
+        user.setActiveFlag(activeFlag);
+        return success(userService.selectUserOptions(user, ids, deptIds, pageSize));
     }
 
     private void startUserListPage()

@@ -11,6 +11,7 @@ import com.liangyu.system.domain.SfCnncQualityPlanChange;
 import com.liangyu.system.domain.SfNuclearQualityPlan;
 import com.liangyu.system.domain.vo.SfCnncQualityPlanChangeExportVo;
 import com.liangyu.system.service.ISfCnncQualityPlanChangeService;
+import com.github.pagehelper.PageHelper;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -22,6 +23,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /** 中核质量计划变更单业务接口，流程流转统一委托通用工作流服务。 */
@@ -53,9 +55,15 @@ public class SfCnncQualityPlanChangeController extends BaseController
     /** 查询可继承的中核质量计划。 */
     @PreAuthorize("@ss.hasPermi('planManagement:cnncQualityPlanChange:add') or @workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).CNNC_QUALITY_PLAN_CHANGE.code())")
     @GetMapping("/sourcePlans")
-    public AjaxResult sourcePlans(SfNuclearQualityPlan plan)
+    public TableDataInfo sourcePlans(SfNuclearQualityPlan plan,
+            @RequestParam(defaultValue = "1") Integer pageNum,
+            @RequestParam(defaultValue = "20") Integer pageSize)
     {
-        return success(changeService.selectCnncSourcePlanList(plan));
+        int safePageNum = pageNum == null ? 1 : Math.max(pageNum, 1);
+        int safePageSize = pageSize == null ? 20 : Math.min(Math.max(pageSize, 1), 20);
+        PageHelper.startPage(safePageNum, safePageSize).setReasonable(true);
+        List<SfNuclearQualityPlan> list = changeService.selectCnncSourcePlanList(plan);
+        return getDataTable(list);
     }
 
     /** 查询详情并计算当前登录用户的办理权限。 */

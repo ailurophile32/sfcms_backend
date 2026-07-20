@@ -48,6 +48,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     private static final String DEL_FLAG_NORMAL = "0";
     private static final int RECORD_TYPE_TASK = 0;
     private static final int RECORD_TYPE_CC_NOTICE = 2;
+    private static final int READ_STATUS_UNREAD = 0;
 
     private final SysWorkflowConfigMapper workflowConfigMapper;
 
@@ -167,8 +168,8 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         {
             return false;
         }
-        return workflowTaskMapper.selectPendingWorkflowTask(instanceId,
-                instance.getCurrentNodeRound(), userId) != null;
+        return workflowTaskMapper.selectPendingWorkflowTask(instanceId, instance.getCurrentNodeRound(), userId,
+                RECORD_TYPE_TASK, WorkflowTaskStatus.PENDING.getCode()) != null;
     }
 
     @Override
@@ -324,7 +325,8 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         SysWorkflowTask task = requirePendingTask(instance, operatorUserId);
         List<SysWorkflowTask> cancelledTasks = WorkflowSignMode.fromCodeOrDefault(current.getInteger("signMode"),
                 WorkflowSignMode.OR_SIGN) == WorkflowSignMode.OR_SIGN
-                        ? workflowTaskMapper.selectPendingWorkflowTasks(instanceId, instance.getCurrentNodeRound()) : List.of();
+                        ? workflowTaskMapper.selectPendingWorkflowTasks(instanceId, instance.getCurrentNodeRound(),
+                                RECORD_TYPE_TASK, WorkflowTaskStatus.PENDING.getCode()) : List.of();
         String normalizedOpinion = normalizeOpinion(opinion);
         task.setTaskStatus(WorkflowTaskStatus.DONE.getCode());
         task.setActionCode(action);
@@ -337,7 +339,8 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         WorkflowSignMode signMode = WorkflowSignMode.fromCodeOrDefault(current.getInteger("signMode"),
                 WorkflowSignMode.OR_SIGN);
         if (signMode == WorkflowSignMode.ALL_SIGN
-                && workflowTaskMapper.countPendingWorkflowTasks(instanceId, instance.getCurrentNodeRound()) > 0)
+                && workflowTaskMapper.countPendingWorkflowTasks(instanceId, instance.getCurrentNodeRound(),
+                        RECORD_TYPE_TASK, WorkflowTaskStatus.PENDING.getCode()) > 0)
         {
             // 会签未全部完成时只更新本人的任务和当前待办摘要，不推进实例节点。
             refreshAssigneeSummary(instance);
@@ -420,8 +423,8 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             throw new ServiceException("退回节点不正确");
         }
         SysWorkflowTask task = requirePendingTask(instance, operatorUserId);
-        List<SysWorkflowTask> cancelledTasks = workflowTaskMapper.selectPendingWorkflowTasks(
-                instanceId, instance.getCurrentNodeRound());
+        List<SysWorkflowTask> cancelledTasks = workflowTaskMapper.selectPendingWorkflowTasks(instanceId,
+                instance.getCurrentNodeRound(), RECORD_TYPE_TASK, WorkflowTaskStatus.PENDING.getCode());
         task.setTaskStatus(WorkflowTaskStatus.REJECTED.getCode());
         task.setActionCode(action);
         task.setOpinion(normalizedOpinion);
@@ -490,7 +493,9 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     public List<SysWorkflowTask> selectPendingTaskNotices(Long userId)
     {
         if (userId == null) throw new ServiceException("用户ID不能为空");
-        return workflowTaskMapper.selectPendingTaskNotices(userId);
+        return workflowTaskMapper.selectPendingTaskNotices(userId, WorkflowTaskStatus.PENDING.getCode(),
+                RECORD_TYPE_TASK, RECORD_TYPE_CC_NOTICE, BusinessFormKey.NUCLEAR_QUALITY_PLAN.code(),
+                BusinessFormKey.CNNC_QUALITY_PLAN_CHANGE.code());
     }
 
     @Override
@@ -501,7 +506,9 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         normalizeWorkflowTaskPageScope(safeQuery);
         safeQuery.setFilter(trimToNull(safeQuery.getFilter()));
         safeQuery.setPriority(normalizeWorkbenchPriority(safeQuery.getPriority()));
-        return workflowTaskMapper.selectWorkflowTaskPage(userId, safeQuery);
+        return workflowTaskMapper.selectWorkflowTaskPage(userId, safeQuery, WorkflowTaskStatus.PENDING.getCode(),
+                WorkflowTaskStatus.DONE.getCode(), RECORD_TYPE_TASK, RECORD_TYPE_CC_NOTICE, READ_STATUS_UNREAD,
+                BusinessFormKey.NUCLEAR_QUALITY_PLAN.code(), BusinessFormKey.CNNC_QUALITY_PLAN_CHANGE.code());
     }
 
     @Override
@@ -511,6 +518,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         Date todayStart = dayStart(0);
         SysWorkflowTask summary = workflowTaskMapper.selectWorkflowTaskSummary(userId,
                 WorkflowTaskStatus.PENDING.getCode(), WorkflowTaskStatus.DONE.getCode(),
+                RECORD_TYPE_TASK, RECORD_TYPE_CC_NOTICE, READ_STATUS_UNREAD,
                 BusinessFormKey.RCA.code(), BusinessFormKey.WITNESS_NOTICE.code(),
                 BusinessFormKey.INTERNAL_WITNESS_PLAN.code(), dayStart(-1), todayStart, dayStart(1),
                 monthStart(-1), monthStart(0), monthStart(1));
@@ -623,7 +631,8 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     private SysWorkflowTask requirePendingTask(SysWorkflowInstance instance, Long userId)
     {
         SysWorkflowTask task = userId == null ? null : workflowTaskMapper.selectPendingWorkflowTask(
-                instance.getInstanceId(), instance.getCurrentNodeRound(), userId);
+                instance.getInstanceId(), instance.getCurrentNodeRound(), userId, RECORD_TYPE_TASK,
+                WorkflowTaskStatus.PENDING.getCode());
         if (task == null)
         {
             throw new ServiceException("当前任务已办理或节点已流转，请刷新后重试");
@@ -839,8 +848,8 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
 
     private void refreshAssigneeSummary(SysWorkflowInstance instance)
     {
-        List<SysWorkflowTask> tasks = workflowTaskMapper.selectPendingWorkflowTasks(
-                instance.getInstanceId(), instance.getCurrentNodeRound());
+        List<SysWorkflowTask> tasks = workflowTaskMapper.selectPendingWorkflowTasks(instance.getInstanceId(),
+                instance.getCurrentNodeRound(), RECORD_TYPE_TASK, WorkflowTaskStatus.PENDING.getCode());
         List<String> ids = new ArrayList<>();
         List<String> names = new ArrayList<>();
         if (tasks != null)

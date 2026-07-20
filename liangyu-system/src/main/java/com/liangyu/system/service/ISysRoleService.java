@@ -21,6 +21,16 @@ public interface ISysRoleService
     public List<SysRole> selectRoleList(SysRole role);
 
     /**
+     * 查询远程下拉候选角色，并补齐已选角色回显。
+     *
+     * @param role 角色查询对象，filter 承载搜索关键字
+     * @param ids 已选角色ID，逗号分隔
+     * @param pageSize 候选条数，上限20
+     * @return 角色候选集合
+     */
+    public List<SysRole> selectRoleOptions(SysRole role, String ids, Integer pageSize);
+
+    /**
      * 根据用户ID查询角色列表
      * 
      * @param userId 用户ID

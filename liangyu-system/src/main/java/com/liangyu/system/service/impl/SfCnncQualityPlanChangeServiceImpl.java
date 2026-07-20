@@ -13,6 +13,9 @@ import com.liangyu.system.domain.vo.SfCnncQualityPlanChangeExportVo;
 import com.liangyu.system.enums.BusinessFormKey;
 import com.liangyu.system.enums.CnncQualityPlanChangeStage;
 import com.liangyu.system.enums.CnncQualityPlanChangeStatus;
+import com.liangyu.system.enums.NuclearQualityPlanStage;
+import com.liangyu.system.enums.NuclearQualityPlanStatus;
+import com.liangyu.system.enums.NuclearTemplateType;
 import com.liangyu.system.enums.WorkflowInstanceStatus;
 import com.liangyu.system.enums.WorkflowNodeType;
 import com.liangyu.system.enums.WorkflowSignMode;
@@ -36,15 +39,31 @@ import org.springframework.transaction.annotation.Transactional;
 public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanChangeService
 {
     private static final Integer FORM_KEY = BusinessFormKey.CNNC_QUALITY_PLAN_CHANGE.code();
-    private static final int TEMPLATE_CNNC = 1;
+    private static final int TEMPLATE_CNNC = NuclearTemplateType.CNNC.getCode();
+    private static final int SOURCE_STATUS_COMPLETED = NuclearQualityPlanStatus.COMPLETED.getCode();
+    private static final int SOURCE_STATUS_CLOSED = NuclearQualityPlanStatus.CLOSED.getCode();
+    private static final int SOURCE_STATUS_TERMINATED = NuclearQualityPlanStatus.TERMINATED.getCode();
+    private static final int SOURCE_STAGE_COMPLETED = NuclearQualityPlanStage.COMPLETED.getCode();
     private static final int STATUS_DRAFT = CnncQualityPlanChangeStatus.DRAFT.getCode();
-    private static final int STATUS_WAIT_SIGN = CnncQualityPlanChangeStatus.WAIT_SIGN.getCode();
+    private static final int STATUS_LEGACY_WAIT_SIGN = CnncQualityPlanChangeStatus.LEGACY_WAIT_SIGN.getCode();
+    private static final int STATUS_WAIT_PREPARE = CnncQualityPlanChangeStatus.WAIT_PREPARE.getCode();
+    private static final int STATUS_WAIT_REVIEW = CnncQualityPlanChangeStatus.WAIT_REVIEW.getCode();
+    private static final int STATUS_WAIT_APPROVAL = CnncQualityPlanChangeStatus.WAIT_APPROVAL.getCode();
     private static final int STATUS_WAIT_SUPERVISION = CnncQualityPlanChangeStatus.WAIT_SUPERVISION.getCode();
     private static final int STATUS_APPROVED = CnncQualityPlanChangeStatus.APPROVED.getCode();
     private static final int STAGE_CHANGE_DRAFT = CnncQualityPlanChangeStage.CHANGE_DRAFT.getCode();
-    private static final int STAGE_SUPPLIER_SIGN = CnncQualityPlanChangeStage.SUPPLIER_SIGN.getCode();
+    private static final int STAGE_LEGACY_SUPPLIER_SIGN = CnncQualityPlanChangeStage.LEGACY_SUPPLIER_SIGN.getCode();
+    private static final int STAGE_SUPPLIER_PREPARE = CnncQualityPlanChangeStage.SUPPLIER_PREPARE.getCode();
+    private static final int STAGE_SUPPLIER_REVIEW = CnncQualityPlanChangeStage.SUPPLIER_REVIEW.getCode();
+    private static final int STAGE_SUPPLIER_APPROVAL = CnncQualityPlanChangeStage.SUPPLIER_APPROVAL.getCode();
     private static final int STAGE_SUPERVISION_CONFIRM = CnncQualityPlanChangeStage.SUPERVISION_CONFIRM.getCode();
     private static final int STAGE_COMPLETED = CnncQualityPlanChangeStage.COMPLETED.getCode();
+    private static final String NODE_CHANGE_DRAFT = "CHANGE_DRAFT";
+    private static final String NODE_LEGACY_SUPPLIER_SIGN = "SUPPLIER_SIGN";
+    private static final String NODE_SUPPLIER_PREPARE = "SUPPLIER_PREPARE";
+    private static final String NODE_SUPPLIER_REVIEW = "SUPPLIER_REVIEW";
+    private static final String NODE_SUPPLIER_APPROVAL = "SUPPLIER_APPROVAL";
+    private static final String NODE_SUPERVISION_CONFIRM = "SUPERVISION_CONFIRM";
 
     @Autowired
     private SfCnncQualityPlanChangeMapper changeMapper;
@@ -64,6 +83,7 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
         {
             for (SfCnncQualityPlanChange row : rows)
             {
+                fillMissingSourceSnapshot(row);
                 enrichWorkflowSummary(row);
             }
         }
@@ -92,18 +112,19 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
     @Override
     public List<SfNuclearQualityPlan> selectCnncSourcePlanList(SfNuclearQualityPlan plan)
     {
-        if (plan == null)
-        {
-            plan = new SfNuclearQualityPlan();
-        }
-        plan.setTemplateType(TEMPLATE_CNNC);
-        return changeMapper.selectCnncSourcePlanList(plan);
+        SfNuclearQualityPlan query = new SfNuclearQualityPlan();
+        query.setPlanNo(plan == null ? null : trim(plan.getPlanNo()).replaceAll("\\s+", ""));
+        query.setTemplateType(TEMPLATE_CNNC);
+        query.setStatus(SOURCE_STATUS_COMPLETED);
+        query.setStage(SOURCE_STAGE_COMPLETED);
+        return changeMapper.selectCnncSourcePlanList(query);
     }
 
     @Override
     public SfCnncQualityPlanChange selectCnncQualityPlanChangeById(Long changeId, Long userId)
     {
         SfCnncQualityPlanChange change = requireExisting(changeId);
+        fillMissingSourceSnapshot(change);
         enrichWorkflowSummary(change);
         change.setCanOperate(canOperate(change, userId));
         return change;
@@ -150,7 +171,10 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
         JSONObject data = new JSONObject();
         data.put("statusOptions", optionArray(new Object[][] {
                 { "草稿", STATUS_DRAFT },
-                { "待编审签", STATUS_WAIT_SIGN },
+                { "待编审签", STATUS_LEGACY_WAIT_SIGN },
+                { "待编制", STATUS_WAIT_PREPARE },
+                { "待审核", STATUS_WAIT_REVIEW },
+                { "待批准", STATUS_WAIT_APPROVAL },
                 { "待监造确认", STATUS_WAIT_SUPERVISION },
                 { "已批准", STATUS_APPROVED },
                 { "已关闭", CnncQualityPlanChangeStatus.CLOSED.getCode() },
@@ -158,7 +182,10 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
         }));
         data.put("stageOptions", optionArray(new Object[][] {
                 { "变更申请编制", STAGE_CHANGE_DRAFT },
-                { "编审签确认", STAGE_SUPPLIER_SIGN },
+                { "编审签确认", STAGE_LEGACY_SUPPLIER_SIGN },
+                { "编制确认", STAGE_SUPPLIER_PREPARE },
+                { "审核确认", STAGE_SUPPLIER_REVIEW },
+                { "批准确认", STAGE_SUPPLIER_APPROVAL },
                 { "监造确认", STAGE_SUPERVISION_CONFIRM },
                 { "完成", STAGE_COMPLETED }
         }));
@@ -177,7 +204,7 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
         normalize(change);
         if (StringUtils.isEmpty(change.getChangeNo()))
         {
-            change.setChangeNo(nextChangeNo(source.getPlanNo(), source.getPlanId()));
+            change.setChangeNo(nextChangeNo(change.getQualityPlanNo(), source.getPlanId()));
         }
         change.setStatus(STATUS_DRAFT);
         change.setStage(STAGE_CHANGE_DRAFT);
@@ -231,30 +258,21 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
         requireEditable(current);
         current = saveIncoming(current, change, operName);
         String opinion = change == null ? null : change.getWorkflowOpinion();
-        int stage = current.getStage() == null ? STAGE_CHANGE_DRAFT : current.getStage();
         SysWorkflowInstance instance;
-        if (stage == STAGE_CHANGE_DRAFT)
+        if (current.getWorkflowInstanceId() == null)
         {
             validateChangeApply(current);
             instance = workflowInstanceService.startWorkflowInstance(FORM_KEY, current.getChangeId(), current.getChangeNo(), operName);
             instance = workflowInstanceService.advanceWorkflowInstance(instance.getInstanceId(), 0, "submit",
                     userId, operName, opinion, operName);
         }
-        else if (stage == STAGE_SUPPLIER_SIGN)
-        {
-            validateSupplierSign(current);
-            instance = workflowInstanceService.advanceWorkflowInstance(requireInstanceId(current), 1, "approve",
-                    userId, operName, opinion, operName);
-        }
-        else if (stage == STAGE_SUPERVISION_CONFIRM)
-        {
-            validateSupervisionConfirm(current);
-            instance = workflowInstanceService.advanceWorkflowInstance(requireInstanceId(current), 2, "approve",
-                    userId, operName, opinion, operName);
-        }
         else
         {
-            throw new ServiceException("中核质量计划变更单已批准，不能重复提交");
+            SysWorkflowInstance active = requireWorkflowInstance(current);
+            int nodeIndex = active.getCurrentNodeIndex() == null ? 0 : active.getCurrentNodeIndex();
+            validateNodeSubmit(current, trim(active.getCurrentNodeCode()).toUpperCase());
+            instance = workflowInstanceService.advanceWorkflowInstance(active.getInstanceId(), nodeIndex, "approve",
+                    userId, operName, opinion, operName);
         }
         applyWorkflow(current, instance);
         current.setUpdateBy(operName);
@@ -274,8 +292,14 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
         {
             throw new ServiceException("当前节点不能退回");
         }
-        SysWorkflowInstance instance = workflowInstanceService.rollbackWorkflowInstance(requireInstanceId(current),
-                current.getStage() - 1, current.getStage() - 2, "reject", userId, operName,
+        SysWorkflowInstance active = requireWorkflowInstance(current);
+        int nodeIndex = active.getCurrentNodeIndex() == null ? 0 : active.getCurrentNodeIndex();
+        if (nodeIndex <= 0)
+        {
+            throw new ServiceException("当前节点不能退回");
+        }
+        SysWorkflowInstance instance = workflowInstanceService.rollbackWorkflowInstance(active.getInstanceId(),
+                nodeIndex, nodeIndex - 1, "reject", userId, operName,
                 change == null ? null : change.getWorkflowOpinion(), operName);
         applyWorkflow(current, instance);
         current.setUpdateBy(operName);
@@ -301,8 +325,25 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
     {
         change.setSourcePlanId(source.getPlanId());
         change.setQualityPlanName(firstNotEmpty(source.getPlanTitle(), source.getSubject(), "未命名质量计划"));
-        change.setQualityPlanNo(source.getPlanNo());
+        change.setQualityPlanNo(sourceQualityPlanNo(source));
         change.setVersion(StringUtils.defaultString(source.getRevision()));
+    }
+
+    private void fillMissingSourceSnapshot(SfCnncQualityPlanChange change)
+    {
+        // 历史变更单可能只保存了 source_plan_id，详情响应按源计划补齐展示快照，不回写旧数据。
+        if (change == null || change.getSourcePlanId() == null || !StringUtils.isEmpty(trim(change.getQualityPlanNo())))
+        {
+            return;
+        }
+        SfNuclearQualityPlan source = sourcePlanMapper.selectNuclearQualityPlanById(change.getSourcePlanId());
+        if (source == null)
+        {
+            return;
+        }
+        change.setQualityPlanNo(sourceQualityPlanNo(source));
+        change.setQualityPlanName(firstNotEmpty(change.getQualityPlanName(), source.getPlanTitle(), source.getSubject()));
+        change.setVersion(firstNotEmpty(change.getVersion(), source.getRevision()));
     }
 
     private String nextChangeNo(String sourcePlanNo, Long sourcePlanId)
@@ -335,18 +376,36 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
             change.setStage(STAGE_COMPLETED);
             return;
         }
-        change.setStage(index + 1);
-        if (index <= 0)
+        String nodeCode = trim(instance.getCurrentNodeCode()).toUpperCase();
+        if (NODE_CHANGE_DRAFT.equals(nodeCode) || index <= 0)
         {
             change.setStatus(STATUS_DRAFT);
+            change.setStage(STAGE_CHANGE_DRAFT);
         }
-        else if (index == 1)
+        else if (NODE_LEGACY_SUPPLIER_SIGN.equals(nodeCode))
         {
-            change.setStatus(STATUS_WAIT_SIGN);
+            change.setStatus(STATUS_LEGACY_WAIT_SIGN);
+            change.setStage(STAGE_LEGACY_SUPPLIER_SIGN);
+        }
+        else if (NODE_SUPPLIER_PREPARE.equals(nodeCode) || index == 1)
+        {
+            change.setStatus(STATUS_WAIT_PREPARE);
+            change.setStage(STAGE_SUPPLIER_PREPARE);
+        }
+        else if (NODE_SUPPLIER_REVIEW.equals(nodeCode) || index == 2)
+        {
+            change.setStatus(STATUS_WAIT_REVIEW);
+            change.setStage(STAGE_SUPPLIER_REVIEW);
+        }
+        else if (NODE_SUPPLIER_APPROVAL.equals(nodeCode) || index == 3)
+        {
+            change.setStatus(STATUS_WAIT_APPROVAL);
+            change.setStage(STAGE_SUPPLIER_APPROVAL);
         }
         else
         {
             change.setStatus(STATUS_WAIT_SUPERVISION);
+            change.setStage(STAGE_SUPERVISION_CONFIRM);
         }
     }
 
@@ -465,9 +524,59 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
 
     private void validateSupervisionConfirm(SfCnncQualityPlanChange change)
     {
-        if (StringUtils.isEmpty(trim(change.getSignJson())))
+        validateSignField(change, "supervisorName", "请填写监造人员");
+    }
+
+    private void validateNodeSubmit(SfCnncQualityPlanChange change, String nodeCode)
+    {
+        // 新旧流程快照共用同一提交接口，按节点编码校验本节点实际签字字段。
+        if (NODE_LEGACY_SUPPLIER_SIGN.equals(nodeCode))
         {
-            throw new ServiceException("请填写监造确认信息");
+            validateSupplierSign(change);
+            return;
+        }
+        if (NODE_SUPPLIER_PREPARE.equals(nodeCode))
+        {
+            validateSignField(change, "editorName", "请填写编制人");
+            return;
+        }
+        if (NODE_SUPPLIER_REVIEW.equals(nodeCode))
+        {
+            validateSignField(change, "reviewerName", "请填写审核人");
+            return;
+        }
+        if (NODE_SUPPLIER_APPROVAL.equals(nodeCode))
+        {
+            validateSignField(change, "approverName", "请填写批准人");
+            return;
+        }
+        if (NODE_SUPERVISION_CONFIRM.equals(nodeCode))
+        {
+            validateSupervisionConfirm(change);
+            return;
+        }
+        throw new ServiceException("当前节点不能提交");
+    }
+
+    private void validateSignField(SfCnncQualityPlanChange change, String field, String message)
+    {
+        JSONObject sign = signJson(change);
+        if (StringUtils.isEmpty(trim(sign.getString(field))))
+        {
+            throw new ServiceException(message);
+        }
+    }
+
+    private JSONObject signJson(SfCnncQualityPlanChange change)
+    {
+        try
+        {
+            JSONObject sign = JSON.parseObject(change == null ? "{}" : StringUtils.defaultIfEmpty(change.getSignJson(), "{}"));
+            return sign == null ? new JSONObject() : sign;
+        }
+        catch (Exception ignored)
+        {
+            return new JSONObject();
         }
     }
 
@@ -478,11 +587,19 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
             throw new ServiceException("请选择中核质量计划");
         }
         SfNuclearQualityPlan source = sourcePlanMapper.selectNuclearQualityPlanById(planId);
-        if (source == null || !Integer.valueOf(TEMPLATE_CNNC).equals(source.getTemplateType()))
+        // 兼容旧数据状态未回写但阶段已到完成，仍显式排除关闭和异常终止。
+        boolean sourceFinished = source != null && (Integer.valueOf(SOURCE_STATUS_COMPLETED).equals(source.getStatus())
+                || (source.getStage() != null && source.getStage() >= SOURCE_STAGE_COMPLETED));
+        if (source == null
+                || !Integer.valueOf(TEMPLATE_CNNC).equals(source.getTemplateType())
+                || Integer.valueOf(SOURCE_STATUS_CLOSED).equals(source.getStatus())
+                || Integer.valueOf(SOURCE_STATUS_TERMINATED).equals(source.getStatus())
+                || !sourceFinished
+                || !"0".equals(source.getDelFlag()))
         {
-            throw new ServiceException("请选择有效的中核质量计划");
+            throw new ServiceException("请选择已完成的有效中核质量计划");
         }
-        if (StringUtils.isEmpty(trim(source.getPlanNo())))
+        if (StringUtils.isEmpty(sourceQualityPlanNo(source)))
         {
             throw new ServiceException("源中核质量计划编号不能为空");
         }
@@ -533,6 +650,16 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
             throw new ServiceException("流程实例不存在");
         }
         return change.getWorkflowInstanceId();
+    }
+
+    private SysWorkflowInstance requireWorkflowInstance(SfCnncQualityPlanChange change)
+    {
+        SysWorkflowInstance instance = workflowInstanceService.selectWorkflowInstanceById(requireInstanceId(change));
+        if (instance == null)
+        {
+            throw new ServiceException("流程实例不存在");
+        }
+        return instance;
     }
 
     private void mergeStableFields(SfCnncQualityPlanChange target, SfCnncQualityPlanChange old)
@@ -655,6 +782,42 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
             options.add(option);
         }
         return options;
+    }
+
+    private String sourceQualityPlanNo(SfNuclearQualityPlan source)
+    {
+        JSONObject data = sourcePlanFormData(source);
+        return firstNotEmpty(source == null ? null : source.getPlanNo(), data.getString("qualityPlanNo"),
+                data.getString("fileNo"), data.getString("internalNo"));
+    }
+
+    private JSONObject sourcePlanFormData(SfNuclearQualityPlan source)
+    {
+        // 兼容旧导入数据：编号字段可能在 formJson 顶层，也可能在 formJson.data 内。
+        JSONObject result = new JSONObject();
+        if (source == null || StringUtils.isEmpty(source.getFormJson()))
+        {
+            return result;
+        }
+        try
+        {
+            JSONObject form = JSON.parseObject(source.getFormJson());
+            if (form == null)
+            {
+                return result;
+            }
+            result.putAll(form);
+            JSONObject data = form.getJSONObject("data");
+            if (data != null)
+            {
+                result.putAll(data);
+            }
+        }
+        catch (Exception ignored)
+        {
+            return result;
+        }
+        return result;
     }
 
     private String firstNotEmpty(String... values)

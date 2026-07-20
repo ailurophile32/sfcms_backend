@@ -1,6 +1,7 @@
 package com.liangyu.system.mapper;
 
 import java.util.List;
+import org.apache.ibatis.annotations.Param;
 import com.liangyu.common.core.domain.entity.SysRole;
 
 /**
@@ -17,6 +18,23 @@ public interface SysRoleMapper
      * @return 角色数据集合信息
      */
     public List<SysRole> selectRoleList(SysRole role);
+
+    /**
+     * 查询远程下拉候选角色。
+     *
+     * @param role 带关键字、分页和数据权限参数的角色查询对象
+     * @return 角色候选集合
+     */
+    public List<SysRole> selectRoleOptionMatches(SysRole role);
+
+    /**
+     * 按ID补齐已选角色候选。
+     *
+     * @param role 带数据权限参数的角色查询对象
+     * @param roleIds 角色ID集合
+     * @return 角色候选集合
+     */
+    public List<SysRole> selectRoleOptionsByIds(@Param("role") SysRole role, @Param("roleIds") List<Long> roleIds);
 
     /**
      * 根据用户ID查询角色

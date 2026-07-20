@@ -314,7 +314,9 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
                 break;
             case CNNC_QUALITY_PLAN_CHANGE:
                 sections.add(section("change_apply", "变更申请", true));
-                sections.add(section("supplier_sign", "编审签确认", true));
+                sections.add(section("supplier_prepare", "编制确认", true));
+                sections.add(section("supplier_review", "审核确认", true));
+                sections.add(section("supplier_approval", "批准确认", true));
                 sections.add(section("supervision_confirm", "监造确认", true));
                 break;
             case NUCLEAR_QUALITY_PLAN:
@@ -359,9 +361,13 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         if (businessForm == BusinessFormKey.CNNC_QUALITY_PLAN_CHANGE)
         {
             nodes.add(node("CHANGE_DRAFT", "变更申请编制", "填报", "供应商质量人员", "role",
-                    array("change_apply"), array("submit", "withdraw", "transfer", "communicate", "upload"), false, 0, "提交至编审签确认"));
-            nodes.add(node("SUPPLIER_SIGN", "编审签确认", "审批", "供应商编制/审核/批准", "role",
-                    array("supplier_sign"), array("approve", "reject", "transfer", "communicate", "cc"), true, 3, "提交至监造确认"));
+                    array("change_apply"), array("submit", "withdraw", "transfer", "communicate", "upload"), false, 0, "提交至编制确认"));
+            nodes.add(node("SUPPLIER_PREPARE", "编制确认", "审批", "供应商编制", "role",
+                    array("supplier_prepare"), array("approve", "reject", "transfer", "communicate", "cc"), true, 3, "提交至审核确认"));
+            nodes.add(node("SUPPLIER_REVIEW", "审核确认", "审批", "供应商审核", "role",
+                    array("supplier_review"), array("approve", "reject", "transfer", "communicate", "cc"), true, 3, "提交至批准确认"));
+            nodes.add(node("SUPPLIER_APPROVAL", "批准确认", "审批", "供应商批准", "role",
+                    array("supplier_approval"), array("approve", "reject", "transfer", "communicate", "cc"), true, 3, "提交至监造确认"));
             nodes.add(node("SUPERVISION_CONFIRM", "监造确认", "审批", "监造代表", "role",
                     array("supervision_confirm"), array("approve", "reject", "transfer", "communicate", "cc"), true, 3, "提交"));
             nodes.add(node("COMPLETED", "完成", "结束", "系统", "role",
@@ -769,6 +775,10 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         {
             validateNuclearQualityPlanNodes(nodes);
         }
+        if (BusinessFormKey.CNNC_QUALITY_PLAN_CHANGE.code().equals(formKey))
+        {
+            validateCnncQualityPlanChangeNodes(nodes);
+        }
         validateSections(config, nodes);
         Set<String> nodeCodes = new LinkedHashSet<>();
         for (int i = 0; i < nodes.size(); i++)
@@ -1163,6 +1173,24 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
             if (!expected[i].equals(trim(nodes.getJSONObject(i).getString("nodeCode")).toUpperCase()))
             {
                 throw new ServiceException("核电质量计划流程节点顺序不正确");
+            }
+        }
+    }
+
+    private void validateCnncQualityPlanChangeNodes(JSONArray nodes)
+    {
+        // 中核质量计划变更按固定节点编码驱动业务状态和签字字段，禁止发布旧四节点配置。
+        String[] expected = { "CHANGE_DRAFT", "SUPPLIER_PREPARE", "SUPPLIER_REVIEW",
+                "SUPPLIER_APPROVAL", "SUPERVISION_CONFIRM", "COMPLETED" };
+        if (nodes.size() != expected.length)
+        {
+            throw new ServiceException("中核质量计划变更流程必须包含变更申请编制、编制确认、审核确认、批准确认、监造确认和完成六个节点");
+        }
+        for (int i = 0; i < expected.length; i++)
+        {
+            if (!expected[i].equals(trim(nodes.getJSONObject(i).getString("nodeCode")).toUpperCase()))
+            {
+                throw new ServiceException("中核质量计划变更流程节点顺序不正确");
             }
         }
     }

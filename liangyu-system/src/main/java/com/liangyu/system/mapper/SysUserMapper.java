@@ -21,6 +21,23 @@ public interface SysUserMapper
     public List<SysUser> selectUserList(SysUser sysUser);
 
     /**
+     * 查询远程下拉候选用户。
+     *
+     * @param user 带关键字、分页、过滤和数据权限参数的用户查询对象
+     * @return 用户候选集合
+     */
+    public List<SysUser> selectUserOptionMatches(SysUser user);
+
+    /**
+     * 按ID补齐已选用户候选。
+     *
+     * @param user 带数据权限参数的用户查询对象
+     * @param userIds 用户ID集合
+     * @return 用户候选集合
+     */
+    public List<SysUser> selectUserOptionsByIds(@Param("user") SysUser user, @Param("userIds") List<Long> userIds);
+
+    /**
      * 根据条件分页查询已配用户角色列表
      * 
      * @param user 用户信息

@@ -901,10 +901,6 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         {
             throw new ServiceException("请填写批准意见与批准人");
         }
-        if (trim(review.getString("checkedBy")).equals(trim(review.getString("approvedBy"))))
-        {
-            throw new ServiceException("审核人与批准人须为不同人员");
-        }
     }
 
     private String currentNodeCode(SfNuclearQualityPlan plan)
