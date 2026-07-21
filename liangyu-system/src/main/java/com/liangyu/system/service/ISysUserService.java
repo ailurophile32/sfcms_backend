@@ -20,6 +20,17 @@ public interface ISysUserService
     public List<SysUser> selectUserList(SysUser user);
 
     /**
+     * 查询远程下拉候选用户，并补齐已选用户回显。
+     *
+     * @param user 用户查询对象，filter 承载搜索关键字
+     * @param ids 已选用户ID，逗号分隔
+     * @param deptIds 部门ID集合，逗号分隔
+     * @param pageSize 候选条数，上限20
+     * @return 用户候选集合
+     */
+    public List<SysUser> selectUserOptions(SysUser user, String ids, String deptIds, Integer pageSize);
+
+    /**
      * 根据条件分页查询已分配用户角色列表
      * 
      * @param user 用户信息

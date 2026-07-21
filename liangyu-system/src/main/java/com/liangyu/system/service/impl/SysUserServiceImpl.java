@@ -3,6 +3,7 @@ package com.liangyu.system.service.impl;
 import java.util.Date;
 import java.util.List;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.stream.Collectors;
 import jakarta.validation.Validator;
 import org.slf4j.Logger;
@@ -26,6 +27,7 @@ import com.liangyu.system.mapper.SysUserMapper;
 import com.liangyu.system.mapper.SysUserRoleMapper;
 import com.liangyu.system.service.ISysDeptService;
 import com.liangyu.system.service.ISysUserService;
+import com.liangyu.system.utils.OptionSearchUtils;
 
 /**
  * 用户 业务层处理
@@ -67,6 +69,39 @@ public class SysUserServiceImpl implements ISysUserService
     public List<SysUser> selectUserList(SysUser user)
     {
         return userMapper.selectUserList(user);
+    }
+
+    /**
+     * 查询远程下拉候选用户，并把已选用户补回候选池。
+     */
+    @Override
+    @DataScope(deptAlias = "d", userAlias = "u")
+    public List<SysUser> selectUserOptions(SysUser user, String ids, String deptIds, Integer pageSize)
+    {
+        user.setFilter(OptionSearchUtils.normalizeKeyword(user.getFilter()));
+        user.getParams().put("optionDeptIds", OptionSearchUtils.parseIds(deptIds));
+        user.getParams().put("optionPageSize", OptionSearchUtils.normalizePageSize(pageSize));
+        List<SysUser> matches = userMapper.selectUserOptionMatches(user);
+        List<Long> userIds = OptionSearchUtils.parseIds(ids);
+        if (userIds.isEmpty())
+        {
+            return matches;
+        }
+        return mergeUsers(matches, userMapper.selectUserOptionsByIds(user, userIds));
+    }
+
+    private List<SysUser> mergeUsers(List<SysUser> matches, List<SysUser> selected)
+    {
+        LinkedHashMap<Long, SysUser> merged = new LinkedHashMap<>();
+        for (SysUser user : matches)
+        {
+            merged.put(user.getUserId(), user);
+        }
+        for (SysUser user : selected)
+        {
+            merged.putIfAbsent(user.getUserId(), user);
+        }
+        return new ArrayList<>(merged.values());
     }
 
     /**

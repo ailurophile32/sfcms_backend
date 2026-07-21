@@ -72,13 +72,21 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
     public List<SysWorkflowConfig> selectWorkflowConfigList(SysWorkflowConfig workflowConfig)
     {
         normalizeQuery(workflowConfig);
-        return workflowConfigMapper.selectWorkflowConfigList(workflowConfig);
+        List<SysWorkflowConfig> rows = workflowConfigMapper.selectWorkflowConfigList(workflowConfig);
+        if (rows != null)
+        {
+            for (SysWorkflowConfig row : rows)
+            {
+                normalizeWorkflowConfigForDisplay(row);
+            }
+        }
+        return rows;
     }
 
     @Override
     public SysWorkflowConfig selectWorkflowConfigById(Long configId)
     {
-        return workflowConfigMapper.selectWorkflowConfigById(configId);
+        return normalizeWorkflowConfigForDisplay(workflowConfigMapper.selectWorkflowConfigById(configId));
     }
 
     @Override
@@ -99,6 +107,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
             nodeTypes.add(option(type.getLabel(), type.getCode()));
         }
         meta.put("nodeTypes", nodeTypes);
+        meta.put("flowEditorNodeTypes", flowEditorNodeTypes());
         meta.put("operatorStrategies", options(
                 option("按角色", "role"),
                 option("按工区", "workArea"),
@@ -262,6 +271,43 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         return option;
     }
 
+    private List<Map<String, Object>> flowEditorNodeTypes()
+    {
+        // 旧 XFlow 使用中文 renderKey，接口统一下发目录，前端仅保留对应 React 渲染器。
+        return options(
+                flowEditorNodeType("START", "开始节点", "开始节点", "开始", "开始", false, true,
+                        new JSONObject(), new JSONArray()),
+                flowEditorNodeType("APPROVAL", "审批节点", "审批节点", "审批", "审批节点", true, false,
+                        JSON.parseObject("{\"passBtn\":{\"enable\":\"是\"},\"rejectBtn\":{\"enable\":\"是\"}}"),
+                        array("edit", "delete")),
+                flowEditorNodeType("PROCESS", "处理节点", "处理节点", "处理", "处理节点", true, false,
+                        JSON.parseObject("{\"saveBtn\":{\"enable\":\"是\"}}"),
+                        array("edit", "delete"), "处理节点1", "处理节点2", "处理节点3"),
+                flowEditorNodeType("BRANCH", "分支节点", "分支节点", "分支节点", "分支节点", true, false,
+                        JSON.parseObject("{\"conditionRules\":[{}]}"), array("edit", "delete")),
+                flowEditorNodeType("SUB_FLOW", "子流程节点", "子流程节点", "子流程节点", "子流程节点", true, false,
+                        new JSONObject(), array("edit", "delete")),
+                flowEditorNodeType("END", "结束节点", "结束节点", "结束", "结束", false, true,
+                        new JSONObject(), new JSONArray()));
+    }
+
+    private Map<String, Object> flowEditorNodeType(String kind, String label, String renderKey,
+            String legacyRenderKey, String defaultName, boolean addable, boolean fixed, JSONObject defaultConfig,
+            JSONArray availableOperations, String... variants)
+    {
+        Map<String, Object> nodeType = option(label, renderKey);
+        nodeType.put("kind", kind);
+        nodeType.put("renderKey", renderKey);
+        nodeType.put("legacyRenderKey", legacyRenderKey);
+        nodeType.put("defaultName", defaultName);
+        nodeType.put("addable", addable);
+        nodeType.put("fixed", fixed);
+        nodeType.put("defaultConfig", defaultConfig);
+        nodeType.put("availableOperations", availableOperations);
+        nodeType.put("variants", array((Object[]) variants));
+        return nodeType;
+    }
+
     private JSONObject defaultConfigJson(BusinessFormKey businessForm)
     {
         // 默认配置只作为新建草稿起点，保存和发布时仍执行完整校验。
@@ -270,6 +316,121 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         config.put("nodes", defaultNodes(businessForm));
         config.put("areaQualityMap", businessForm == BusinessFormKey.INTERNAL_WITNESS_PLAN ? defaultAreaQualityMap() : new JSONArray());
         return config;
+    }
+
+    private SysWorkflowConfig normalizeWorkflowConfigForDisplay(SysWorkflowConfig workflowConfig)
+    {
+        if (workflowConfig == null || StringUtils.isEmpty(workflowConfig.getConfigJson()))
+        {
+            return workflowConfig;
+        }
+        JSONObject config = parseConfigJson(workflowConfig.getConfigJson());
+        JSONObject normalized = splitCnncSupplierSignForDisplay(workflowConfig, config);
+        workflowConfig.setConfigJson(JSON.toJSONString(normalized));
+        return workflowConfig;
+    }
+
+    private JSONObject splitCnncSupplierSignForDisplay(SysWorkflowConfig workflowConfig, JSONObject config)
+    {
+        if (!isCnncQualityPlanChangeConfig(workflowConfig))
+        {
+            return config;
+        }
+        JSONArray nodes = config.getJSONArray("nodes");
+        int supplierIndex = indexOfNode(nodes, "SUPPLIER_SIGN");
+        if (supplierIndex < 0)
+        {
+            return config;
+        }
+        // 配置页曾把供应商确认展示成三段；这里只恢复展示，业务阶段仍只使用新六节点编码。
+        JSONObject next = JSON.parseObject(JSON.toJSONString(config));
+        next.put("sections", splitCnncSupplierSections(config.getJSONArray("sections")));
+        next.put("nodes", splitCnncSupplierNodes(nodes, supplierIndex));
+        return next;
+    }
+
+    private boolean isCnncQualityPlanChangeConfig(SysWorkflowConfig workflowConfig)
+    {
+        return Objects.equals(workflowConfig.getFormKey(), BusinessFormKey.CNNC_QUALITY_PLAN_CHANGE.code())
+                || StringUtils.defaultString(workflowConfig.getFormTypeName()).contains("中核质量计划变更")
+                || StringUtils.defaultString(workflowConfig.getFlowName()).contains("中核质量计划变更");
+    }
+
+    private int indexOfNode(JSONArray nodes, String nodeCode)
+    {
+        if (nodes == null)
+        {
+            return -1;
+        }
+        for (int i = 0; i < nodes.size(); i++)
+        {
+            if (nodeCode.equals(trim(nodes.getJSONObject(i).getString("nodeCode")).toUpperCase()))
+            {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private JSONArray splitCnncSupplierSections(JSONArray sections)
+    {
+        JSONArray values = new JSONArray();
+        if (sections == null)
+        {
+            return values;
+        }
+        for (int i = 0; i < sections.size(); i++)
+        {
+            JSONObject section = sections.getJSONObject(i);
+            if ("supplier_sign".equals(trim(section.getString("key"))))
+            {
+                values.add(section("supplier_prepare", "编制确认", true));
+                values.add(section("supplier_review", "审核确认", true));
+                values.add(section("supplier_approval", "批准确认", true));
+                continue;
+            }
+            values.add(section);
+        }
+        return values;
+    }
+
+    private JSONArray splitCnncSupplierNodes(JSONArray nodes, int supplierIndex)
+    {
+        JSONArray values = new JSONArray();
+        JSONObject supplierNode = nodes.getJSONObject(supplierIndex);
+        for (int i = 0; i < nodes.size(); i++)
+        {
+            JSONObject node = JSON.parseObject(JSON.toJSONString(nodes.getJSONObject(i)));
+            String nodeCode = trim(node.getString("nodeCode")).toUpperCase();
+            if (i == supplierIndex)
+            {
+                values.add(splitCnncSupplierNode(supplierNode, "SUPPLIER_PREPARE", "编制确认", "供应商编制",
+                        "supplier_prepare", "提交至审核确认"));
+                values.add(splitCnncSupplierNode(supplierNode, "SUPPLIER_REVIEW", "审核确认", "供应商审核",
+                        "supplier_review", "提交至批准确认"));
+                values.add(splitCnncSupplierNode(supplierNode, "SUPPLIER_APPROVAL", "批准确认", "供应商批准",
+                        "supplier_approval", "提交至监造确认"));
+                continue;
+            }
+            if ("CHANGE_DRAFT".equals(nodeCode))
+            {
+                node.put("submitButtonText", "提交至编制确认");
+            }
+            values.add(node);
+        }
+        return values;
+    }
+
+    private JSONObject splitCnncSupplierNode(JSONObject source, String nodeCode, String name, String role,
+            String sectionKey, String submitButtonText)
+    {
+        JSONObject node = JSON.parseObject(JSON.toJSONString(source));
+        node.put("nodeCode", nodeCode);
+        node.put("name", name);
+        node.put("role", role);
+        node.put("sectionKeys", array(sectionKey));
+        node.put("submitButtonText", submitButtonText);
+        return node;
     }
 
     private JSONArray defaultSections(BusinessFormKey businessForm)
@@ -312,6 +473,13 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
                 sections.add(section("area_confirm", "工区确认", true));
                 sections.add(section("notice_ready", "通知准备", false));
                 break;
+            case CNNC_QUALITY_PLAN_CHANGE:
+                sections.add(section("change_apply", "变更申请", true));
+                sections.add(section("supplier_prepare", "编制确认", true));
+                sections.add(section("supplier_review", "审核确认", true));
+                sections.add(section("supplier_approval", "批准确认", true));
+                sections.add(section("supervision_confirm", "监造确认", true));
+                break;
             case NUCLEAR_QUALITY_PLAN:
             default:
                 sections.add(section("cover", "封面信息", true));
@@ -349,6 +517,22 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
             nodes.add(node("待确认", "审批", "工区质量员", "workArea", array("area_confirm"), array("approve", "reject", "transfer", "cc", "communicate"), true, 3, true, "node_completed", array("项目经理")));
             nodes.add(node("待发通知单", "审批", "监造工程师", "role", array("notice_ready"), array("approve", "reject", "transfer", "cc", "communicate", "generateNotice"), true, 3, true, "node_completed", array("项目经理")));
             nodes.add(node("完成", "结束", "系统", "role", new JSONArray(), new JSONArray(), false, 0, false, null, new JSONArray()));
+            return nodes;
+        }
+        if (businessForm == BusinessFormKey.CNNC_QUALITY_PLAN_CHANGE)
+        {
+            nodes.add(node("CHANGE_DRAFT", "变更申请编制", "填报", "供应商质量人员", "role",
+                    array("change_apply"), array("submit", "withdraw", "transfer", "communicate", "upload"), false, 0, "提交至编制确认"));
+            nodes.add(node("SUPPLIER_PREPARE", "编制确认", "审批", "供应商编制", "role",
+                    array("supplier_prepare"), array("approve", "reject", "transfer", "communicate", "cc"), true, 3, "提交至审核确认"));
+            nodes.add(node("SUPPLIER_REVIEW", "审核确认", "审批", "供应商审核", "role",
+                    array("supplier_review"), array("approve", "reject", "transfer", "communicate", "cc"), true, 3, "提交至批准确认"));
+            nodes.add(node("SUPPLIER_APPROVAL", "批准确认", "审批", "供应商批准", "role",
+                    array("supplier_approval"), array("approve", "reject", "transfer", "communicate", "cc"), true, 3, "提交至监造确认"));
+            nodes.add(node("SUPERVISION_CONFIRM", "监造确认", "审批", "监造代表", "role",
+                    array("supervision_confirm"), array("approve", "reject", "transfer", "communicate", "cc"), true, 3, "提交"));
+            nodes.add(node("COMPLETED", "完成", "结束", "系统", "role",
+                    new JSONArray(), new JSONArray(), false, 0));
             return nodes;
         }
         nodes.add(node("发起", "填报", "发起人", "role", array("basic"), array("submit"), false, 0, false, null, new JSONArray()));
@@ -752,6 +936,10 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         {
             validateNuclearQualityPlanNodes(nodes);
         }
+        if (BusinessFormKey.CNNC_QUALITY_PLAN_CHANGE.code().equals(formKey))
+        {
+            validateCnncQualityPlanChangeNodes(nodes);
+        }
         validateSections(config, nodes);
         Set<String> nodeCodes = new LinkedHashSet<>();
         for (int i = 0; i < nodes.size(); i++)
@@ -1146,6 +1334,24 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
             if (!expected[i].equals(trim(nodes.getJSONObject(i).getString("nodeCode")).toUpperCase()))
             {
                 throw new ServiceException("核电质量计划流程节点顺序不正确");
+            }
+        }
+    }
+
+    private void validateCnncQualityPlanChangeNodes(JSONArray nodes)
+    {
+        // 中核质量计划变更按固定六节点编码驱动业务状态和签字字段。
+        String[] expected = { "CHANGE_DRAFT", "SUPPLIER_PREPARE", "SUPPLIER_REVIEW",
+                "SUPPLIER_APPROVAL", "SUPERVISION_CONFIRM", "COMPLETED" };
+        if (nodes.size() != expected.length)
+        {
+            throw new ServiceException("中核质量计划变更流程必须包含变更申请编制、编制确认、审核确认、批准确认、监造确认和完成六个节点");
+        }
+        for (int i = 0; i < expected.length; i++)
+        {
+            if (!expected[i].equals(trim(nodes.getJSONObject(i).getString("nodeCode")).toUpperCase()))
+            {
+                throw new ServiceException("中核质量计划变更流程节点顺序不正确");
             }
         }
     }

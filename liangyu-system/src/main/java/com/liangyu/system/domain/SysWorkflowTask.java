@@ -14,7 +14,7 @@ public class SysWorkflowTask extends BaseEntity
 
     private Long taskId;
     private Long instanceId;
-    /** 0 为正常办理任务，1 为历史迁移基线。 */
+    /** 0 为正常办理任务，1 为历史迁移基线，2 为抄送通知。 */
     private Integer recordType;
     /** 节点办理轮次，退回后再次进入同一节点会创建新轮次任务。 */
     private Integer nodeRound;
@@ -56,6 +56,8 @@ public class SysWorkflowTask extends BaseEntity
     private Date dueTime;
     private Boolean overdue;
     private String noticeContent;
+    /** 当前待办由退回生成时，展示上一轮退回任务的办理意见。 */
+    private String returnReason;
     /** 页面查询范围：todo 待办、notice 通知、done 已办。 */
     private String scope;
     /** 页面搜索关键字，仅用于查询，不持久化到任务表。 */

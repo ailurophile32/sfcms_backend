@@ -1,0 +1,231 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.liangyu.system.mapper.SfCnncQualityPlanChangeMapper">
+
+    <resultMap type="com.liangyu.system.domain.SfCnncQualityPlanChange" id="SfCnncQualityPlanChangeResult">
+        <id property="changeId" column="change_id"/>
+        <result property="sourcePlanId" column="source_plan_id"/>
+        <result property="changeNo" column="change_no"/>
+        <result property="qualityPlanName" column="quality_plan_name"/>
+        <result property="qualityPlanNo" column="quality_plan_no"/>
+        <result property="version" column="version"/>
+        <result property="supplierName" column="supplier_name"/>
+        <result property="qaGrade" column="qa_grade"/>
+        <result property="specGrade" column="spec_grade"/>
+        <result property="contractNo" column="contract_no"/>
+        <result property="equipmentName" column="equipment_name"/>
+        <result property="partName" column="part_name"/>
+        <result property="reasonDesc" column="reason_desc"/>
+        <result property="categoryProcess" column="category_process"/>
+        <result property="categoryStandard" column="category_standard"/>
+        <result property="categoryControlPoint" column="category_control_point"/>
+        <result property="signJson" column="sign_json"/>
+        <result property="status" column="status"/>
+        <result property="stage" column="stage"/>
+        <result property="workflowInstanceId" column="workflow_instance_id"/>
+        <result property="currentNodeCode" column="current_node_code"/>
+        <result property="currentNodeName" column="current_node_name"/>
+        <result property="currentAssigneeName" column="current_assignee_name"/>
+        <result property="formJson" column="form_json"/>
+        <result property="attachmentJson" column="attachment_json"/>
+        <result property="delFlag" column="del_flag"/>
+        <result property="createBy" column="create_by"/>
+        <result property="createTime" column="create_time"/>
+        <result property="updateBy" column="update_by"/>
+        <result property="updateTime" column="update_time"/>
+        <result property="remark" column="remark"/>
+    </resultMap>
+
+    <resultMap type="com.liangyu.system.domain.SfNuclearQualityPlan" id="CnncSourcePlanResult">
+        <id property="planId" column="plan_id"/>
+        <result property="templateType" column="template_type"/>
+        <result property="projectName" column="project_name"/>
+        <result property="planTitle" column="plan_title"/>
+        <result property="planNo" column="plan_no"/>
+        <result property="subject" column="subject"/>
+        <result property="revision" column="revision"/>
+        <result property="status" column="status"/>
+        <result property="stage" column="stage"/>
+        <result property="formJson" column="form_json"/>
+        <result property="delFlag" column="del_flag"/>
+    </resultMap>
+
+    <sql id="numericTemplateType">
+        case cast(p.template_type as char)
+            when 'tpl2' then 1
+            else cast(p.template_type as unsigned)
+        end
+    </sql>
+
+    <sql id="numericSourceStatus">
+        case cast(p.status as char)
+            when '草稿' then 0
+            when '编制中' then 1
+            when '审批中' then 2
+            when '已完成' then 3
+            when '已关闭' then 4
+            when '异常终止' then 5
+            else cast(p.status as unsigned)
+        end
+    </sql>
+
+    <sql id="selectCnncQualityPlanChangeVo">
+        select c.change_id, c.source_plan_id, c.change_no, c.quality_plan_name, c.quality_plan_no,
+               c.version, c.supplier_name, c.qa_grade, c.spec_grade, c.contract_no, c.equipment_name,
+               c.part_name, c.reason_desc, c.category_process, c.category_standard,
+               c.category_control_point, c.sign_json, c.status, c.stage, c.workflow_instance_id,
+               i.current_node_code, i.current_node_name, i.current_assignee_name,
+               c.form_json, c.attachment_json, c.del_flag, c.create_by, c.create_time,
+               c.update_by, c.update_time, c.remark
+        from sf_cnnc_quality_plan_change c
+        left join sys_workflow_instance i on i.instance_id = c.workflow_instance_id and i.del_flag = '0'
+    </sql>
+
+    <select id="selectCnncQualityPlanChangeList" parameterType="com.liangyu.system.domain.SfCnncQualityPlanChange" resultMap="SfCnncQualityPlanChangeResult">
+        <include refid="selectCnncQualityPlanChangeVo"/>
+        <where>
+            c.del_flag = '0'
+            <if test="changeNo != null and changeNo != ''">AND c.change_no like concat('%', #{changeNo}, '%')</if>
+            <if test="qualityPlanName != null and qualityPlanName != ''">AND c.quality_plan_name like concat('%', #{qualityPlanName}, '%')</if>
+            <if test="qualityPlanNo != null and qualityPlanNo != ''">AND c.quality_plan_no like concat('%', #{qualityPlanNo}, '%')</if>
+            <if test="status != null">AND c.status = #{status}</if>
+            <if test="changeIds != null and changeIds != ''">
+                AND c.change_id in
+                <foreach collection="changeIds.split(',')" item="changeId" open="(" separator="," close=")">
+                    #{changeId}
+                </foreach>
+            </if>
+            <if test="filter != null and filter != ''">
+                AND (
+                    c.change_no like concat('%', #{filter}, '%')
+                    OR c.quality_plan_name like concat('%', #{filter}, '%')
+                    OR c.quality_plan_no like concat('%', #{filter}, '%')
+                    OR c.version like concat('%', #{filter}, '%')
+                    OR c.supplier_name like concat('%', #{filter}, '%')
+                    OR c.equipment_name like concat('%', #{filter}, '%')
+                    OR c.part_name like concat('%', #{filter}, '%')
+                    OR case c.status when 0 then '草稿' when 1 then '待编制' when 2 then '待审核' when 3 then '待批准' when 4 then '待监造确认' when 5 then '已批准' when 6 then '已关闭' when 7 then '异常终止' end like concat('%', #{filter}, '%')
+                    OR date_format(c.update_time, '%Y-%m-%d %H:%i:%s') like concat('%', #{filter}, '%')
+                )
+            </if>
+        </where>
+        order by c.change_id desc
+    </select>
+
+    <select id="selectCnncSourcePlanList" parameterType="com.liangyu.system.domain.SfNuclearQualityPlan" resultMap="CnncSourcePlanResult">
+        select p.plan_id,
+               <include refid="numericTemplateType"/> as template_type,
+               p.project_name, p.plan_title, p.plan_no, p.subject, p.revision,
+               <include refid="numericSourceStatus"/> as status,
+               p.stage, p.form_json, p.del_flag
+        from sf_nuclear_quality_plan p
+        <where>
+            p.del_flag = '0'
+            AND <include refid="numericTemplateType"/> = #{templateType}
+            AND <include refid="numericSourceStatus"/> not in (4, 5)
+            AND (
+                <include refid="numericSourceStatus"/> = #{status}
+                OR p.stage &gt;= #{stage}
+            )
+            <if test="planNo != null and planNo != ''">
+                AND p.plan_no like concat('%', #{planNo}, '%')
+            </if>
+        </where>
+        <choose>
+            <when test="planNo != null and planNo != ''">
+                order by case
+                            when p.plan_no = #{planNo} then 0
+                            when p.plan_no like concat(#{planNo}, '%') then 1
+                            else 2
+                         end,
+                         p.plan_id desc
+            </when>
+            <otherwise>
+                order by p.plan_id desc
+            </otherwise>
+        </choose>
+    </select>
+
+    <select id="selectCnncQualityPlanChangeById" parameterType="Long" resultMap="SfCnncQualityPlanChangeResult">
+        <include refid="selectCnncQualityPlanChangeVo"/>
+        where c.change_id = #{changeId} and c.del_flag = '0'
+    </select>
+
+    <select id="selectCnncQualityPlanChangeByIdForUpdate" parameterType="Long" resultMap="SfCnncQualityPlanChangeResult">
+        select c.change_id, c.source_plan_id, c.change_no, c.quality_plan_name, c.quality_plan_no,
+               c.version, c.supplier_name, c.qa_grade, c.spec_grade, c.contract_no, c.equipment_name,
+               c.part_name, c.reason_desc, c.category_process, c.category_standard,
+               c.category_control_point, c.sign_json, c.status, c.stage, c.workflow_instance_id,
+               c.form_json, c.attachment_json, c.del_flag, c.create_by, c.create_time,
+               c.update_by, c.update_time, c.remark
+        from sf_cnnc_quality_plan_change c
+        where c.change_id = #{changeId} and c.del_flag = '0'
+        for update
+    </select>
+
+    <select id="selectMaxChangeNoSequence" resultType="int">
+        select coalesce(max(cast(substring(change_no, char_length(#{changeNoPrefix}) + 1) as unsigned)), 0)
+        from sf_cnnc_quality_plan_change
+        where source_plan_id = #{sourcePlanId}
+          and left(change_no, char_length(#{changeNoPrefix})) = #{changeNoPrefix}
+          and substring(change_no, char_length(#{changeNoPrefix}) + 1) regexp '^[0-9]+$'
+    </select>
+
+    <insert id="insertCnncQualityPlanChange" parameterType="com.liangyu.system.domain.SfCnncQualityPlanChange" useGeneratedKeys="true" keyProperty="changeId">
+        insert into sf_cnnc_quality_plan_change(
+            source_plan_id, change_no, quality_plan_name, quality_plan_no, version, supplier_name,
+            qa_grade, spec_grade, contract_no, equipment_name, part_name, reason_desc,
+            category_process, category_standard, category_control_point, sign_json,
+            status, stage, workflow_instance_id, form_json, attachment_json, del_flag, remark,
+            <if test="createBy != null and createBy != ''">create_by,</if>
+            create_time
+        ) values (
+            #{sourcePlanId}, #{changeNo}, #{qualityPlanName}, #{qualityPlanNo}, #{version}, #{supplierName},
+            #{qaGrade}, #{specGrade}, #{contractNo}, #{equipmentName}, #{partName}, #{reasonDesc},
+            #{categoryProcess}, #{categoryStandard}, #{categoryControlPoint}, #{signJson},
+            #{status}, #{stage}, #{workflowInstanceId}, #{formJson}, #{attachmentJson}, #{delFlag}, #{remark},
+            <if test="createBy != null and createBy != ''">#{createBy},</if>
+            sysdate()
+        )
+    </insert>
+
+    <update id="updateCnncQualityPlanChange" parameterType="com.liangyu.system.domain.SfCnncQualityPlanChange">
+        update sf_cnnc_quality_plan_change
+        <set>
+            source_plan_id = #{sourcePlanId},
+            change_no = #{changeNo},
+            quality_plan_name = #{qualityPlanName},
+            quality_plan_no = #{qualityPlanNo},
+            version = #{version},
+            supplier_name = #{supplierName},
+            qa_grade = #{qaGrade},
+            spec_grade = #{specGrade},
+            contract_no = #{contractNo},
+            equipment_name = #{equipmentName},
+            part_name = #{partName},
+            reason_desc = #{reasonDesc},
+            category_process = #{categoryProcess},
+            category_standard = #{categoryStandard},
+            category_control_point = #{categoryControlPoint},
+            sign_json = #{signJson},
+            status = #{status},
+            stage = #{stage},
+            workflow_instance_id = #{workflowInstanceId},
+            form_json = #{formJson},
+            attachment_json = #{attachmentJson},
+            remark = #{remark},
+            <if test="updateBy != null and updateBy != ''">update_by = #{updateBy},</if>
+            update_time = sysdate()
+        </set>
+        where change_id = #{changeId} and del_flag = '0'
+    </update>
+
+    <delete id="deleteCnncQualityPlanChangeByIds" parameterType="Long">
+        update sf_cnnc_quality_plan_change set del_flag = '2' where change_id in
+        <foreach collection="array" item="changeId" open="(" separator="," close=")">
+            #{changeId}
+        </foreach>
+    </delete>
+</mapper>

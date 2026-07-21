@@ -36,6 +36,7 @@
         <result property="dueTime" column="due_time"/>
         <result property="overdue" column="overdue"/>
         <result property="noticeContent" column="notice_content"/>
+        <result property="returnReason" column="return_reason"/>
         <result property="todoTotal" column="todo_total"/>
         <result property="unreadTotal" column="unread_total"/>
         <result property="overdueTotal" column="overdue_total"/>
@@ -63,11 +64,33 @@
 
     <sql id="taskNoticeBase">
         select base.*,
-               case when base.task_status = 0 and base.due_time is not null and base.due_time &lt; sysdate()
+               <!-- 退回到当前节点后，新轮次待办展示上一轮退回意见，不额外落库冗余字段。 -->
+               case when base.record_type = #{taskRecordType} and base.task_status = #{pendingStatus}
+                    then (
+                        select rejected.opinion
+                        from sys_workflow_task rejected
+                        where rejected.instance_id = base.instance_id
+                          and rejected.node_round = base.node_round - 1
+                          and rejected.record_type = #{taskRecordType}
+                          and rejected.task_status = #{rejectedStatus}
+                          and rejected.to_node_code = base.node_code
+                          and rejected.del_flag = '0'
+                          and rejected.opinion is not null
+                          and rejected.opinion != ''
+                        order by rejected.task_id desc
+                        limit 1
+                    )
+                    else null end as return_reason,
+               case when base.task_status = #{pendingStatus} and base.due_time is not null and base.due_time &lt; sysdate()
                     then 1 else 0 end as overdue,
-               concat(ifnull(base.form_name, ifnull(base.flow_name, '流程待办')), ' ',
-                      ifnull(base.business_no, ifnull(base.business_id, '')), ' 已到达「',
-                      ifnull(base.node_name, '待处理'), '」') as notice_content
+               case when base.record_type = #{ccNoticeRecordType}
+                    then concat('抄送您查看 ', ifnull(base.form_name, ifnull(base.flow_name, '流程通知')), ' ',
+                                ifnull(base.business_no, ifnull(base.business_id, '')), ' 已到达「',
+                                ifnull(base.node_name, '待查看'), '」')
+                    else concat(ifnull(base.form_name, ifnull(base.flow_name, '流程待办')), ' ',
+                                ifnull(base.business_no, ifnull(base.business_id, '')), ' 已到达「',
+                                ifnull(base.node_name, '待处理'), '」')
+               end as notice_content
         from (
             select t.task_id, t.instance_id, t.record_type, t.node_round, t.node_index, t.node_code,
                    <!-- 列表“当前节点”展示流程实例现态；任务 node_name 只表示历史办理节点。 -->
@@ -84,27 +107,32 @@
                    i.flow_name, i.business_id, i.business_no, i.create_by,
                    m.menu_name as form_name, m.path as form_path, m.component as form_component, m.perms as form_perms,
                    p.project_name,
+                   c.quality_plan_name,
                    null as job_no
             from sys_workflow_task t
             inner join sys_workflow_instance i on i.instance_id = t.instance_id and i.del_flag = '0'
             left join sys_menu m on m.menu_id = i.form_type
-            left join sf_nuclear_quality_plan p on i.form_key = 0
+            left join sf_nuclear_quality_plan p on i.form_key = #{nuclearQualityPlanFormKey}
                  and p.plan_id = i.business_id and p.del_flag = '0'
-            where t.assignee_user_id = #{userId} and t.record_type = 0 and t.del_flag = '0'
+            left join sf_cnnc_quality_plan_change c on i.form_key = #{cnncQualityPlanChangeFormKey}
+                 and c.change_id = i.business_id and c.del_flag = '0'
+            where t.assignee_user_id = #{userId}
+              and t.record_type in (#{taskRecordType}, #{ccNoticeRecordType})
+              and t.del_flag = '0'
         ) base
     </sql>
 
     <select id="selectPendingWorkflowTask" resultMap="SysWorkflowTaskResult">
         select <include refid="taskColumns"/> from sys_workflow_task
         where instance_id = #{instanceId} and node_round = #{nodeRound}
-          and assignee_user_id = #{userId} and record_type = 0 and task_status = 0 and del_flag = '0'
+          and assignee_user_id = #{userId} and record_type = #{recordType} and task_status = #{taskStatus} and del_flag = '0'
         limit 1
     </select>
 
     <select id="selectPendingWorkflowTasks" resultMap="SysWorkflowTaskResult">
         select <include refid="taskColumns"/> from sys_workflow_task
         where instance_id = #{instanceId} and node_round = #{nodeRound}
-          and record_type = 0 and task_status = 0 and del_flag = '0'
+          and record_type = #{recordType} and task_status = #{taskStatus} and del_flag = '0'
         order by task_id desc
     </select>
 
@@ -115,9 +143,9 @@
     </select>
 
     <select id="selectPendingTaskNotices" resultMap="SysWorkflowTaskResult">
-        <!-- 顶部通知只取当前用户待办；已办、退回和取消任务仍保留在历史中但不再提醒。 -->
+        <!-- 顶部通知只取当前用户待办和抄送通知；已办、退回和取消记录仍保留在历史中但不再提醒。 -->
         <include refid="taskNoticeBase"/>
-        where base.task_status = 0
+        where base.task_status = #{pendingStatus}
         order by base.notify_time desc, base.task_id desc
     </select>
 
@@ -125,11 +153,12 @@
         <include refid="taskNoticeBase"/>
         <where>
             <choose>
-                <when test="query.scope != null and query.scope.equals('done')">base.task_status = 1</when>
-                <otherwise>base.task_status = 0</otherwise>
+                <when test="query.scope != null and query.scope.equals('done')">base.record_type = #{taskRecordType} and base.task_status = #{doneStatus}</when>
+                <when test="query.scope != null and query.scope.equals('notice')">base.task_status = #{pendingStatus}</when>
+                <otherwise>base.record_type = #{taskRecordType} and base.task_status = #{pendingStatus}</otherwise>
             </choose>
             <if test="query.formKey != null">and base.form_key = #{query.formKey}</if>
-            <if test="query.unreadOnly != null and query.unreadOnly">and base.read_status = 0</if>
+            <if test="query.unreadOnly != null and query.unreadOnly">and base.read_status = #{unreadStatus}</if>
             <if test="query.overdueOnly != null and query.overdueOnly">
                 and base.due_time is not null
                 and base.due_time &lt; sysdate()
@@ -153,6 +182,7 @@
                                       ifnull(base.node_name, '待处理'), '」') like concat('%', #{query.filter}, '%')
                             or base.business_no like concat('%', #{query.filter}, '%')
                             or base.project_name like concat('%', #{query.filter}, '%')
+                            or base.quality_plan_name like concat('%', #{query.filter}, '%')
                         )
                     </when>
                     <otherwise>
@@ -160,6 +190,7 @@
                             base.form_name like concat('%', #{query.filter}, '%')
                             or base.business_no like concat('%', #{query.filter}, '%')
                             or base.project_name like concat('%', #{query.filter}, '%')
+                            or base.quality_plan_name like concat('%', #{query.filter}, '%')
                             or base.node_name like concat('%', #{query.filter}, '%')
                             or base.create_by like concat('%', #{query.filter}, '%')
                         )
@@ -191,32 +222,31 @@
                coalesce(today_new_todo_total, 0) - coalesce(yesterday_new_todo_total, 0) as todo_new_delta_yesterday
         from (
             select
-                sum(case when task_status = #{pendingStatus} then 1 else 0 end) as todo_total,
-                sum(case when task_status = #{pendingStatus} and read_status = 0 then 1 else 0 end) as unread_total,
-                sum(case when task_status = #{pendingStatus} and due_time is not null and due_time &lt; sysdate() then 1 else 0 end) as overdue_total,
-                sum(case when task_status = #{pendingStatus} and form_key in (#{witnessNoticeFormKey}, #{internalWitnessPlanFormKey})
+                sum(case when record_type = #{taskRecordType} and task_status = #{pendingStatus} then 1 else 0 end) as todo_total,
+                sum(case when task_status = #{pendingStatus} and read_status = #{unreadStatus} then 1 else 0 end) as unread_total,
+                sum(case when record_type = #{taskRecordType} and task_status = #{pendingStatus} and due_time is not null and due_time &lt; sysdate() then 1 else 0 end) as overdue_total,
+                sum(case when record_type = #{taskRecordType} and task_status = #{pendingStatus} and form_key in (#{witnessNoticeFormKey}, #{internalWitnessPlanFormKey})
                     and notify_time >= #{todayStart} and notify_time &lt; #{tomorrowStart} then 1 else 0 end) as today_witness_total,
-                sum(case when task_status = #{pendingStatus} and form_key = #{witnessNoticeFormKey}
+                sum(case when record_type = #{taskRecordType} and task_status = #{pendingStatus} and form_key = #{witnessNoticeFormKey}
                     and notify_time >= #{todayStart} and notify_time &lt; #{tomorrowStart} then 1 else 0 end) as today_onsite_witness_total,
-                sum(case when task_status = #{doneStatus} and operate_time >= #{monthStart} and operate_time &lt; #{nextMonthStart} then 1 else 0 end) as done_this_month,
-                sum(case when task_status = #{pendingStatus} and notify_time >= #{monthStart} and notify_time &lt; #{nextMonthStart} then 1 else 0 end) as todo_this_month,
-                sum(case when task_status = #{doneStatus} and form_key in (#{witnessNoticeFormKey}, #{internalWitnessPlanFormKey})
+                sum(case when record_type = #{taskRecordType} and task_status = #{doneStatus} and operate_time >= #{monthStart} and operate_time &lt; #{nextMonthStart} then 1 else 0 end) as done_this_month,
+                sum(case when record_type = #{taskRecordType} and task_status = #{pendingStatus} and notify_time >= #{monthStart} and notify_time &lt; #{nextMonthStart} then 1 else 0 end) as todo_this_month,
+                sum(case when record_type = #{taskRecordType} and task_status = #{doneStatus} and form_key in (#{witnessNoticeFormKey}, #{internalWitnessPlanFormKey})
                     and operate_time >= #{monthStart} and operate_time &lt; #{nextMonthStart} then 1 else 0 end) as witness_done_this_month,
-                sum(case when task_status = #{pendingStatus} and form_key in (#{witnessNoticeFormKey}, #{internalWitnessPlanFormKey}) then 1 else 0 end) as witness_todo_total,
-                sum(case when task_status = #{doneStatus} and form_key in (#{witnessNoticeFormKey}, #{internalWitnessPlanFormKey})
+                sum(case when record_type = #{taskRecordType} and task_status = #{pendingStatus} and form_key in (#{witnessNoticeFormKey}, #{internalWitnessPlanFormKey}) then 1 else 0 end) as witness_todo_total,
+                sum(case when record_type = #{taskRecordType} and task_status = #{doneStatus} and form_key in (#{witnessNoticeFormKey}, #{internalWitnessPlanFormKey})
                     and operate_time >= #{lastMonthStart} and operate_time &lt; #{monthStart} then 1 else 0 end) as witness_done_last_month,
-                sum(case when task_status = #{pendingStatus} and form_key in (#{witnessNoticeFormKey}, #{internalWitnessPlanFormKey})
+                sum(case when record_type = #{taskRecordType} and task_status = #{pendingStatus} and form_key in (#{witnessNoticeFormKey}, #{internalWitnessPlanFormKey})
                     and notify_time >= #{lastMonthStart} and notify_time &lt; #{monthStart} then 1 else 0 end) as witness_todo_last_month,
-                sum(case when task_status = #{pendingStatus} and form_key = #{rcaFormKey} then 1 else 0 end) as open_rca_total,
-                sum(case when task_status = #{pendingStatus} and notify_time >= #{todayStart} and notify_time &lt; #{tomorrowStart} then 1 else 0 end) as today_new_todo_total,
-                sum(case when task_status = #{pendingStatus} and notify_time >= #{yesterdayStart} and notify_time &lt; #{todayStart} then 1 else 0 end) as yesterday_new_todo_total
+                sum(case when record_type = #{taskRecordType} and task_status = #{pendingStatus} and form_key = #{rcaFormKey} then 1 else 0 end) as open_rca_total,
+                sum(case when record_type = #{taskRecordType} and task_status = #{pendingStatus} and notify_time >= #{todayStart} and notify_time &lt; #{tomorrowStart} then 1 else 0 end) as today_new_todo_total,
+                sum(case when record_type = #{taskRecordType} and task_status = #{pendingStatus} and notify_time >= #{yesterdayStart} and notify_time &lt; #{todayStart} then 1 else 0 end) as yesterday_new_todo_total
             from sys_workflow_task
             where assignee_user_id = #{userId}
-              and record_type = 0
               and del_flag = '0'
               and (
-                  task_status = #{pendingStatus}
-                  or (task_status = #{doneStatus} and operate_time >= #{lastMonthStart} and operate_time &lt; #{nextMonthStart})
+                  (record_type in (#{taskRecordType}, #{ccNoticeRecordType}) and task_status = #{pendingStatus})
+                  or (record_type = #{taskRecordType} and task_status = #{doneStatus} and operate_time >= #{lastMonthStart} and operate_time &lt; #{nextMonthStart})
               )
         ) summary
     </select>
@@ -224,7 +254,7 @@
     <select id="countPendingWorkflowTasks" resultType="int">
         select count(*) from sys_workflow_task
         where instance_id = #{instanceId} and node_round = #{nodeRound}
-          and record_type = 0 and task_status = 0 and del_flag = '0'
+          and record_type = #{recordType} and task_status = #{taskStatus} and del_flag = '0'
     </select>
 
     <insert id="insertWorkflowTasks">

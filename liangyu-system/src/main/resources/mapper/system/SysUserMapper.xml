@@ -158,6 +158,68 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 		order by u.user_id desc
 	</select>
 
+	<sql id="selectUserOptionVo">
+		select u.user_id, u.dept_id, u.nick_name, u.user_name, u.user_type, role_info.role_name, case when u.user_type = '01' then u.external_company else null end as company_name, u.external_company, u.external_dept, u.email, u.avatar, u.phonenumber, u.telephone_extension, u.sex, u.status, u.active_flag, u.del_flag, u.login_ip, u.login_date, u.create_by, u.create_time, u.remark, case when u.user_type = '01' then u.external_dept else null end as dept_name, null as leader from sys_user u
+		left join sys_dept d on u.dept_id = d.dept_id
+		left join (
+			select ur.user_id, min(r.role_name) as role_name
+			from sys_user_role ur
+			left join sys_role r on r.role_id = ur.role_id
+			group by ur.user_id
+		) role_info on role_info.user_id = u.user_id
+	</sql>
+
+	<select id="selectUserOptionMatches" parameterType="com.liangyu.common.core.domain.entity.SysUser" resultMap="SysUserListResult">
+		<include refid="selectUserOptionVo"/>
+		where u.del_flag = '0'
+		<if test="status != null and status != ''">
+			AND u.status = #{status}
+		</if>
+		<if test="activeFlag != null and activeFlag != ''">
+			AND u.active_flag = #{activeFlag}
+		</if>
+		<if test="roleId != null and roleId != 0">
+			AND exists (select 1 from sys_user_role option_ur where option_ur.user_id = u.user_id and option_ur.role_id = #{roleId})
+		</if>
+		<if test="externalCompany != null and externalCompany != ''">
+			AND u.external_company = #{externalCompany}
+		</if>
+		<if test="externalDept != null and externalDept != ''">
+			AND u.external_dept = #{externalDept}
+		</if>
+		<if test="params.optionDeptIds != null and params.optionDeptIds.size() > 0">
+			AND u.dept_id in
+			<foreach collection="params.optionDeptIds" item="deptId" open="(" separator="," close=")">
+				#{deptId}
+			</foreach>
+		</if>
+		<if test="filter != null and filter != ''">
+			AND (u.nick_name like concat('%', #{filter}, '%') OR u.user_name like concat('%', #{filter}, '%'))
+		</if>
+		${params.dataScope}
+		order by
+		<if test="filter != null and filter != ''">
+			case
+				when u.nick_name = #{filter} or u.user_name = #{filter} then 0
+				when u.nick_name like concat(#{filter}, '%') or u.user_name like concat(#{filter}, '%') then 1
+				else 2
+			end,
+		</if>
+		u.create_time desc, u.user_id desc
+		limit #{params.optionPageSize}
+	</select>
+
+	<select id="selectUserOptionsByIds" resultMap="SysUserListResult">
+		<include refid="selectUserOptionVo"/>
+		where u.del_flag = '0'
+		and u.user_id in
+		<foreach collection="userIds" item="userId" open="(" separator="," close=")">
+			#{userId}
+		</foreach>
+		${user.params.dataScope}
+		order by u.create_time desc, u.user_id desc
+	</select>
+
     <select id="selectRolesByUserId" parameterType="Long" resultMap="RoleResult">
         select r.role_id, r.role_name, r.role_key, r.role_sort, r.data_scope, r.status as role_status
         from sys_user_role ur

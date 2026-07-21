@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 import com.liangyu.common.constant.Constants;
 import com.liangyu.common.core.domain.AjaxResult;
+import com.liangyu.common.core.domain.entity.SysDept;
 import com.liangyu.common.core.domain.entity.SysMenu;
 import com.liangyu.common.core.domain.entity.SysUser;
 import com.liangyu.common.core.domain.model.LoginBody;
@@ -36,6 +37,7 @@ import com.liangyu.framework.web.service.SysPermissionService;
 import com.liangyu.framework.web.service.SsoTicketService;
 import com.liangyu.framework.web.service.TokenService;
 import com.liangyu.system.domain.vo.RouterVo;
+import com.liangyu.system.service.ISysDeptService;
 import com.liangyu.system.service.ISysMenuService;
 import com.liangyu.system.service.IWorkflowDynamicPermissionService;
 
@@ -59,6 +61,9 @@ public class SysLoginController
     private ISysMenuService menuService;
 
     @Autowired
+    private ISysDeptService deptService;
+
+    @Autowired
     private SysPermissionService permissionService;
 
     @Autowired
@@ -80,6 +85,15 @@ public class SysLoginController
     private String frontendLoginPath;
 
     private static final String SSO_CODE_PREFIX = "sso_login_code:";
+
+    /**
+     * 兼容误访问后端登录接口页面的场景，引导到前端登录页。
+     */
+    @GetMapping("/login")
+    public void loginPage(HttpServletResponse response) throws IOException
+    {
+        response.sendRedirect(frontendLoginUrl());
+    }
 
     /**
      * 登录方法
@@ -163,13 +177,30 @@ public class SysLoginController
 
     private String successLoginUrl(String code, String redirect)
     {
-        return frontendLoginPath + "?ssoCode=" + encode(code) + "&redirect=" + encode(redirect);
+        return frontendLoginUrl() + "?ssoCode=" + encode(code) + "&redirect=" + encode(redirect);
     }
 
     private String failedLoginUrl(String message)
     {
         String text = StringUtils.isEmpty(message) ? "SSO login failed" : message;
-        return frontendLoginPath + "?sso=failed&msg=" + encode(text);
+        return frontendLoginUrl() + "?sso=failed&msg=" + encode(text);
+    }
+
+    /**
+     * 统一前端登录页地址，避免外部配置误写成后端接口路径 /login。
+     */
+    private String frontendLoginUrl()
+    {
+        String loginPath = StringUtils.trim(frontendLoginPath);
+        if (StringUtils.isEmpty(loginPath) || "/login".equals(loginPath))
+        {
+            return "/user/login";
+        }
+        if (loginPath.endsWith("/login") && !loginPath.endsWith("/user/login"))
+        {
+            return loginPath.substring(0, loginPath.length() - "/login".length()) + "/user/login";
+        }
+        return loginPath;
     }
 
     private boolean canConnectIis()
@@ -281,6 +312,62 @@ public class SysLoginController
         ajax.put("isDefaultModifyPwd", initPasswordIsModify(user.getPwdUpdateDate()));
         ajax.put("isPasswordExpired", passwordIsExpiration(user.getPwdUpdateDate()));
         return ajax;
+    }
+
+    /**
+     * Get current user's company name only, without calculating roles, permissions or dynamic menus.
+     *
+     * @return current user's company name
+     */
+    @GetMapping("getCurrentUserCompanyName")
+    public AjaxResult getCurrentUserCompanyName()
+    {
+        LoginUser loginUser = SecurityUtils.getLoginUser();
+        return AjaxResult.success("查询成功", resolveCurrentUserCompanyName(loginUser.getUser()));
+    }
+
+    /**
+     * Resolve company name from the current user's department chain.
+     */
+    private String resolveCurrentUserCompanyName(SysUser user)
+    {
+        if (user == null)
+        {
+            return "";
+        }
+        if (StringUtils.isNotBlank(user.getExternalCompany()))
+        {
+            return user.getExternalCompany();
+        }
+        SysDept dept = user.getDept();
+        if (dept == null)
+        {
+            return StringUtils.isNotBlank(user.getCompanyName()) ? user.getCompanyName() : "";
+        }
+        String ancestors = dept.getAncestors();
+        Long companyDeptId = dept.getDeptId();
+        try
+        {
+            if (!StringUtils.isBlank(ancestors) && !"0".equals(ancestors))
+            {
+                String[] ancestorIds = StringUtils.split(ancestors, ",");
+                if (ancestorIds == null || ancestorIds.length < 2)
+                {
+                    return StringUtils.isNotBlank(user.getCompanyName()) ? user.getCompanyName() : "";
+                }
+                companyDeptId = Long.valueOf(ancestorIds[1]);
+            }
+            SysDept companyDept = deptService.selectDeptById(companyDeptId);
+            if (companyDept != null)
+            {
+                return companyDept.getDeptName();
+            }
+        }
+        catch (NumberFormatException ignored)
+        {
+            // Keep this lightweight endpoint safe when legacy ancestors data is malformed.
+        }
+        return StringUtils.isNotBlank(user.getCompanyName()) ? user.getCompanyName() : "";
     }
 
     /**

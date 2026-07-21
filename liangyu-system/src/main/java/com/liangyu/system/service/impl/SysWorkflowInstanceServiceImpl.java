@@ -46,6 +46,9 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
 {
     private static final String STATUS_ENABLED = WorkflowConfigStatus.ENABLED.getCode();
     private static final String DEL_FLAG_NORMAL = "0";
+    private static final int RECORD_TYPE_TASK = 0;
+    private static final int RECORD_TYPE_CC_NOTICE = 2;
+    private static final int READ_STATUS_UNREAD = 0;
 
     private final SysWorkflowConfigMapper workflowConfigMapper;
 
@@ -137,11 +140,47 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             throw new ServiceException("请先配置并启用对应业务流程");
         }
         SysWorkflowConfigSnapshot published = workflowConfigSnapshotMapper.selectLatestWorkflowConfigSnapshotByFormKey(formKey);
+        // 中核变更只认当前固定六节点；旧发布快照会让业务页只剩可识别的监造确认节点。
+        if (isCnncQualityPlanChange(formKey) && !isExpectedCnncQualityPlanChangeNodes(config.getConfigJson()))
+        {
+            throw new ServiceException("中核质量计划变更流程必须重新保存并发布为六节点配置");
+        }
         boolean configChanged = published == null || published.getConfigId() == null
                 || !published.getConfigId().equals(config.getConfigId())
                 || (config.getConfigFingerprint() != null
-                        && !config.getConfigFingerprint().equals(published.getConfigFingerprint()));
+                        && !config.getConfigFingerprint().equals(published.getConfigFingerprint()))
+                || isCnncQualityPlanChangeSnapshotStale(formKey, published);
         return configChanged ? publishWorkflowConfigSnapshot(config, createBy) : published;
+    }
+
+    private boolean isCnncQualityPlanChangeSnapshotStale(Integer formKey, SysWorkflowConfigSnapshot published)
+    {
+        return isCnncQualityPlanChange(formKey)
+                && (published == null || !isExpectedCnncQualityPlanChangeNodes(published.getConfigSnapshot()));
+    }
+
+    private boolean isCnncQualityPlanChange(Integer formKey)
+    {
+        return BusinessFormKey.CNNC_QUALITY_PLAN_CHANGE.code().equals(formKey);
+    }
+
+    private boolean isExpectedCnncQualityPlanChangeNodes(String configJson)
+    {
+        JSONArray nodes = readNodes(configJson);
+        String[] expected = { "CHANGE_DRAFT", "SUPPLIER_PREPARE", "SUPPLIER_REVIEW",
+                "SUPPLIER_APPROVAL", "SUPERVISION_CONFIRM", "COMPLETED" };
+        if (nodes.size() != expected.length)
+        {
+            return false;
+        }
+        for (int i = 0; i < expected.length; i++)
+        {
+            if (!expected[i].equals(nodeCode(nodes.getJSONObject(i), i)))
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
     @Override
@@ -165,8 +204,8 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         {
             return false;
         }
-        return workflowTaskMapper.selectPendingWorkflowTask(instanceId,
-                instance.getCurrentNodeRound(), userId) != null;
+        return workflowTaskMapper.selectPendingWorkflowTask(instanceId, instance.getCurrentNodeRound(), userId,
+                RECORD_TYPE_TASK, WorkflowTaskStatus.PENDING.getCode()) != null;
     }
 
     @Override
@@ -181,6 +220,25 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         for (int i = 0; i < nodes.size(); i++)
         {
             if (containsAssignee(nodes.getJSONObject(i).getJSONArray("assignees"), userId))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Override
+    @Transactional
+    public boolean isWorkflowCcRecipient(Integer formKey, Long userId)
+    {
+        if (userId == null)
+        {
+            return false;
+        }
+        JSONArray nodes = readEnabledSnapshotNodes(formKey);
+        for (int i = 0; i < nodes.size(); i++)
+        {
+            if (containsAssignee(nodes.getJSONObject(i).getJSONArray("ccAssignees"), userId))
             {
                 return true;
             }
@@ -271,6 +329,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         applyNode(instance, nodes, 0);
         workflowInstanceMapper.insertWorkflowInstance(instance);
         createNodeTasks(instance, nodes.getJSONObject(0));
+        createCcNotificationTasks(instance, nodes.getJSONObject(0));
         insertLog(instance, null, WorkflowLogEventType.START, WorkflowLogResultType.ADVANCED,
                 0, null, createBy, createBy + "发起流程", null);
         return instance;
@@ -302,7 +361,8 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         SysWorkflowTask task = requirePendingTask(instance, operatorUserId);
         List<SysWorkflowTask> cancelledTasks = WorkflowSignMode.fromCodeOrDefault(current.getInteger("signMode"),
                 WorkflowSignMode.OR_SIGN) == WorkflowSignMode.OR_SIGN
-                        ? workflowTaskMapper.selectPendingWorkflowTasks(instanceId, instance.getCurrentNodeRound()) : List.of();
+                        ? workflowTaskMapper.selectPendingWorkflowTasks(instanceId, instance.getCurrentNodeRound(),
+                                RECORD_TYPE_TASK, WorkflowTaskStatus.PENDING.getCode()) : List.of();
         String normalizedOpinion = normalizeOpinion(opinion);
         task.setTaskStatus(WorkflowTaskStatus.DONE.getCode());
         task.setActionCode(action);
@@ -315,7 +375,8 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         WorkflowSignMode signMode = WorkflowSignMode.fromCodeOrDefault(current.getInteger("signMode"),
                 WorkflowSignMode.OR_SIGN);
         if (signMode == WorkflowSignMode.ALL_SIGN
-                && workflowTaskMapper.countPendingWorkflowTasks(instanceId, instance.getCurrentNodeRound()) > 0)
+                && workflowTaskMapper.countPendingWorkflowTasks(instanceId, instance.getCurrentNodeRound(),
+                        RECORD_TYPE_TASK, WorkflowTaskStatus.PENDING.getCode()) > 0)
         {
             // 会签未全部完成时只更新本人的任务和当前待办摘要，不推进实例节点。
             refreshAssigneeSummary(instance);
@@ -357,6 +418,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         updateCancelledTaskTarget(instance, task);
         workflowInstanceMapper.updateWorkflowInstance(instance);
         createNodeTasks(instance, nodes.getJSONObject(nextIndex));
+        createCcNotificationTasks(instance, nodes.getJSONObject(nextIndex));
         insertLog(instance, task, WorkflowLogEventType.fromAction(action), WorkflowLogResultType.ADVANCED,
                 0, operatorUserId, operator, WorkflowLogEventType.fromAction(action).getLabel(), normalizedOpinion);
         insertCancelledLogs(instance, task, cancelledTasks, operator);
@@ -397,8 +459,8 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             throw new ServiceException("退回节点不正确");
         }
         SysWorkflowTask task = requirePendingTask(instance, operatorUserId);
-        List<SysWorkflowTask> cancelledTasks = workflowTaskMapper.selectPendingWorkflowTasks(
-                instanceId, instance.getCurrentNodeRound());
+        List<SysWorkflowTask> cancelledTasks = workflowTaskMapper.selectPendingWorkflowTasks(instanceId,
+                instance.getCurrentNodeRound(), RECORD_TYPE_TASK, WorkflowTaskStatus.PENDING.getCode());
         task.setTaskStatus(WorkflowTaskStatus.REJECTED.getCode());
         task.setActionCode(action);
         task.setOpinion(normalizedOpinion);
@@ -416,6 +478,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         updateCancelledTaskTarget(instance, task);
         workflowInstanceMapper.updateWorkflowInstance(instance);
         createNodeTasks(instance, nodes.getJSONObject(targetNodeIndex));
+        createCcNotificationTasks(instance, nodes.getJSONObject(targetNodeIndex));
         insertLog(instance, task, WorkflowLogEventType.fromAction(action), WorkflowLogResultType.REJECTED,
                 0, operatorUserId, operator, WorkflowLogEventType.fromAction(action).getLabel(), normalizedOpinion);
         insertCancelledLogs(instance, task, cancelledTasks, operator);
@@ -466,7 +529,10 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     public List<SysWorkflowTask> selectPendingTaskNotices(Long userId)
     {
         if (userId == null) throw new ServiceException("用户ID不能为空");
-        return workflowTaskMapper.selectPendingTaskNotices(userId);
+        return workflowTaskMapper.selectPendingTaskNotices(userId, WorkflowTaskStatus.PENDING.getCode(),
+                RECORD_TYPE_TASK, RECORD_TYPE_CC_NOTICE, WorkflowTaskStatus.REJECTED.getCode(),
+                BusinessFormKey.NUCLEAR_QUALITY_PLAN.code(),
+                BusinessFormKey.CNNC_QUALITY_PLAN_CHANGE.code());
     }
 
     @Override
@@ -477,7 +543,10 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         normalizeWorkflowTaskPageScope(safeQuery);
         safeQuery.setFilter(trimToNull(safeQuery.getFilter()));
         safeQuery.setPriority(normalizeWorkbenchPriority(safeQuery.getPriority()));
-        return workflowTaskMapper.selectWorkflowTaskPage(userId, safeQuery);
+        return workflowTaskMapper.selectWorkflowTaskPage(userId, safeQuery, WorkflowTaskStatus.PENDING.getCode(),
+                WorkflowTaskStatus.DONE.getCode(), RECORD_TYPE_TASK, RECORD_TYPE_CC_NOTICE,
+                WorkflowTaskStatus.REJECTED.getCode(), READ_STATUS_UNREAD, BusinessFormKey.NUCLEAR_QUALITY_PLAN.code(),
+                BusinessFormKey.CNNC_QUALITY_PLAN_CHANGE.code());
     }
 
     @Override
@@ -487,6 +556,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         Date todayStart = dayStart(0);
         SysWorkflowTask summary = workflowTaskMapper.selectWorkflowTaskSummary(userId,
                 WorkflowTaskStatus.PENDING.getCode(), WorkflowTaskStatus.DONE.getCode(),
+                RECORD_TYPE_TASK, RECORD_TYPE_CC_NOTICE, READ_STATUS_UNREAD,
                 BusinessFormKey.RCA.code(), BusinessFormKey.WITNESS_NOTICE.code(),
                 BusinessFormKey.INTERNAL_WITNESS_PLAN.code(), dayStart(-1), todayStart, dayStart(1),
                 monthStart(-1), monthStart(0), monthStart(1));
@@ -599,7 +669,8 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     private SysWorkflowTask requirePendingTask(SysWorkflowInstance instance, Long userId)
     {
         SysWorkflowTask task = userId == null ? null : workflowTaskMapper.selectPendingWorkflowTask(
-                instance.getInstanceId(), instance.getCurrentNodeRound(), userId);
+                instance.getInstanceId(), instance.getCurrentNodeRound(), userId, RECORD_TYPE_TASK,
+                WorkflowTaskStatus.PENDING.getCode());
         if (task == null)
         {
             throw new ServiceException("当前任务已办理或节点已流转，请刷新后重试");
@@ -707,7 +778,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             JSONObject assignee = assignees.getJSONObject(i);
             SysWorkflowTask task = new SysWorkflowTask();
             task.setInstanceId(instance.getInstanceId());
-            task.setRecordType(0);
+            task.setRecordType(RECORD_TYPE_TASK);
             task.setNodeRound(instance.getCurrentNodeRound());
             task.setNodeIndex(instance.getCurrentNodeIndex());
             task.setNodeCode(instance.getCurrentNodeCode());
@@ -726,6 +797,53 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             tasks.add(task);
         }
         workflowTaskMapper.insertWorkflowTasks(tasks);
+    }
+
+    private void createCcNotificationTasks(SysWorkflowInstance instance, JSONObject node)
+    {
+        // 抄送只在到达审批节点时生成通知记录，不参与办理任务匹配或会签/或签流转。
+        if (!isApprovalNode(node))
+        {
+            return;
+        }
+        JSONArray assignees = node.getJSONArray("ccAssignees");
+        if (assignees == null || assignees.isEmpty())
+        {
+            return;
+        }
+        List<SysWorkflowTask> tasks = new ArrayList<>();
+        for (int i = 0; i < assignees.size(); i++)
+        {
+            JSONObject assignee = assignees.getJSONObject(i);
+            Long userId = assignee.getLong("userId");
+            if (userId == null)
+            {
+                continue;
+            }
+            SysWorkflowTask task = new SysWorkflowTask();
+            task.setInstanceId(instance.getInstanceId());
+            task.setRecordType(RECORD_TYPE_CC_NOTICE);
+            task.setNodeRound(instance.getCurrentNodeRound());
+            task.setNodeIndex(instance.getCurrentNodeIndex());
+            task.setNodeCode(instance.getCurrentNodeCode());
+            task.setNodeName(instance.getCurrentNodeName());
+            task.setSignMode(WorkflowSignMode.OR_SIGN.getCode());
+            task.setAssigneeUserId(userId);
+            task.setAssigneeUserName(StringUtils.isEmpty(assignee.getString("nickName"))
+                    ? assignee.getString("userName") : assignee.getString("nickName"));
+            task.setAssigneeRoleId(assignee.getLong("roleId"));
+            task.setAssigneeRoleName(assignee.getString("roleName"));
+            task.setTaskStatus(WorkflowTaskStatus.PENDING.getCode());
+            task.setActionCode("cc");
+            task.setFormKey(instance.getFormKey());
+            task.setRemark("抄送通知");
+            task.setDelFlag(DEL_FLAG_NORMAL);
+            tasks.add(task);
+        }
+        if (!tasks.isEmpty())
+        {
+            workflowTaskMapper.insertWorkflowTasks(tasks);
+        }
     }
 
     /** 任务统计只按预计算截止时间过滤；节点未配置时限时不参与逾期索引查询。 */
@@ -768,8 +886,8 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
 
     private void refreshAssigneeSummary(SysWorkflowInstance instance)
     {
-        List<SysWorkflowTask> tasks = workflowTaskMapper.selectPendingWorkflowTasks(
-                instance.getInstanceId(), instance.getCurrentNodeRound());
+        List<SysWorkflowTask> tasks = workflowTaskMapper.selectPendingWorkflowTasks(instance.getInstanceId(),
+                instance.getCurrentNodeRound(), RECORD_TYPE_TASK, WorkflowTaskStatus.PENDING.getCode());
         List<String> ids = new ArrayList<>();
         List<String> names = new ArrayList<>();
         if (tasks != null)
@@ -1147,6 +1265,22 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         try
         {
             return WorkflowNodeType.END == WorkflowNodeType.fromValue(node.get("type"));
+        }
+        catch (IllegalArgumentException e)
+        {
+            return false;
+        }
+    }
+
+    private boolean isApprovalNode(JSONObject node)
+    {
+        if (node == null)
+        {
+            return false;
+        }
+        try
+        {
+            return WorkflowNodeType.APPROVAL == WorkflowNodeType.fromValue(node.get("type"));
         }
         catch (IllegalArgumentException e)
         {
