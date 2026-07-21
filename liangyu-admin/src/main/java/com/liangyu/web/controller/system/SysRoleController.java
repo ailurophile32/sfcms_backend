@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import com.liangyu.common.annotation.Log;
@@ -91,6 +92,20 @@ public class SysRoleController extends BaseController
     {
         ExcelUtil<SysRole> util = new ExcelUtil<SysRole>(SysRole.class);
         util.importTemplateExcel(response, "角色数据");
+    }
+
+    /**
+     * 获取远程搜索角色候选。
+     */
+    @PreAuthorize("@ss.hasPermi('system:role:query')")
+    @GetMapping("/options")
+    public AjaxResult options(@RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String ids,
+            @RequestParam(required = false) Integer pageSize)
+    {
+        SysRole role = new SysRole();
+        role.setFilter(keyword);
+        return success(roleService.selectRoleOptions(role, ids, pageSize));
     }
 
     /**

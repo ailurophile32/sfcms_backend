@@ -70,6 +70,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     private static final int STAGE_PROCESS_INTERNAL_APPROVAL = NuclearQualityPlanStage.PROCESS_INTERNAL_APPROVAL.getCode();
     private static final int STAGE_QUALITY_COUNTERSIGN = NuclearQualityPlanStage.QUALITY_COUNTERSIGN.getCode();
     private static final int STAGE_COMPLETED = NuclearQualityPlanStage.COMPLETED.getCode();
+    private static final String COPY_PERMISSION_MESSAGE = "非流程办理人无权限操作";
     private static final String NODE_PROCESS_INTERNAL_REVIEW = "PROCESS_INTERNAL_REVIEW";
     private static final String NODE_PROCESS_INTERNAL_APPROVAL = "PROCESS_INTERNAL_APPROVAL";
     private static final String NODE_QUALITY_COUNTERSIGN = "QUALITY_COUNTERSIGN";
@@ -231,6 +232,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         if (plan.getWorkflowInstanceId() == null)
         {
             JSONArray nodes = readNodes(workflowInstanceService.ensureEnabledWorkflowSnapshot(FORM_KEY, null).getConfigSnapshot());
+            plan.setWorkflowNodes(workflowNodes(nodes));
             enrichWorkflowButtons(plan, nodes, (plan.getStage() == null ? STAGE_IMPORT_DISTRIBUTION : plan.getStage()) - 1);
             plan.setCompletedAssigneeCount(0);
             plan.setTotalAssigneeCount(0);
@@ -246,6 +248,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         plan.setCurrentAssigneeName(instance.getCurrentAssigneeName());
         plan.setHistoryComplete(instance.getHistoryComplete());
         JSONArray nodes = readNodes(instance.getConfigSnapshot());
+        plan.setWorkflowNodes(workflowNodes(nodes));
         int nodeIndex = instance.getCurrentNodeIndex() == null ? 0 : instance.getCurrentNodeIndex();
         if (nodeIndex < nodes.size())
         {
@@ -355,6 +358,8 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     public JSONObject selectNuclearQualityPlanOptions(Long userId)
     {
         JSONObject data = new JSONObject();
+        JSONArray nodes = readNodes(workflowInstanceService.ensureEnabledWorkflowSnapshot(FORM_KEY, null).getConfigSnapshot());
+        data.put("workflowNodes", workflowNodes(nodes));
         data.put("templateOptions", optionArray(new Object[][] {
                 { "广核", TEMPLATE_CGN },
                 { "中核", TEMPLATE_CNNC }
@@ -367,14 +372,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
                 { "已关闭", STATUS_CLOSED },
                 { "异常终止", STATUS_TERMINATED }
         }));
-        data.put("stageOptions", optionArray(new Object[][] {
-                { "导入分发", 1 },
-                { "工艺编制", 2 },
-                { "工艺内部编审核", 3 },
-                { "工艺内部编批准", 4 },
-                { "质控会签", 5 },
-                { "完成", 6 }
-        }));
+        data.put("stageOptions", stageOptions(nodes));
         data.put("noticePointOptions", optionArray(new Object[][] {
                 { "R", "R" },
                 { "W", "W" },
@@ -457,6 +455,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     public SfNuclearQualityPlan copyNuclearQualityPlan(Long planId, String operName, Long userId)
     {
         // 复制业务内容但清除实例、状态和审批痕迹，生成全新草稿。
+        requireCopyPermission(userId);
         SfNuclearQualityPlan old = requireExisting(planId);
         SfNuclearQualityPlan copy = new SfNuclearQualityPlan();
         copy.setTemplateType(old.getTemplateType());
@@ -732,6 +731,14 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         }
     }
 
+    private void requireCopyPermission(Long userId)
+    {
+        if (!workflowInstanceService.isFirstNodeAssignee(FORM_KEY, userId))
+        {
+            throw new ServiceException(COPY_PERMISSION_MESSAGE);
+        }
+    }
+
     private void mergeStableFields(SfNuclearQualityPlan target, SfNuclearQualityPlan old)
     {
         target.setStage(old.getStage());
@@ -896,10 +903,6 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         if (StringUtils.isEmpty(review.getString("approvedOpinion")) || StringUtils.isEmpty(review.getString("approvedBy")))
         {
             throw new ServiceException("请填写批准意见与批准人");
-        }
-        if (trim(review.getString("checkedBy")).equals(trim(review.getString("approvedBy"))))
-        {
-            throw new ServiceException("审核人与批准人须为不同人员");
         }
     }
 
@@ -2113,6 +2116,81 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             JSONObject option = new JSONObject();
             option.put("label", item[0]);
             option.put("value", item[1]);
+            options.add(option);
+        }
+        return options;
+    }
+
+    private JSONArray workflowNodes(JSONArray nodes)
+    {
+        JSONArray values = new JSONArray();
+        for (int i = 0; i < nodes.size(); i++)
+        {
+            JSONObject source = nodes.getJSONObject(i);
+            JSONObject node = new JSONObject();
+            String nodeCode = trim(source.getString("nodeCode")).toUpperCase();
+            node.put("nodeCode", nodeCode);
+            node.put("name", trim(source.getString("name")));
+            node.put("type", source.get("type"));
+            node.put("role", trim(source.getString("role")));
+            node.put("submitButtonText", trim(source.getString("submitButtonText")));
+            node.put("stage", i + 1);
+            node.put("sectionKeys", source.get("sectionKeys"));
+            node.put("signMode", source.get("signMode"));
+            applyReviewNodeMetadata(node, nodeCode);
+            values.add(node);
+        }
+        return values;
+    }
+
+    private void applyReviewNodeMetadata(JSONObject node, String nodeCode)
+    {
+        // 旧快照没有页面字段映射，响应层按冻结节点编码补齐，避免前端重新定义业务节点。
+        if (NODE_PROCESS_INTERNAL_REVIEW.equals(nodeCode))
+        {
+            putReviewNodeMetadata(node, "review", "checkedOpinion", "checkedBy", "checkedAt",
+                    "审核记录", "我的审核", "审核意见", "审核人", "审核日期", "已审核", "待审核");
+        }
+        else if (NODE_PROCESS_INTERNAL_APPROVAL.equals(nodeCode))
+        {
+            putReviewNodeMetadata(node, "approval", "approvedOpinion", "approvedBy", "approvedAt",
+                    "批准记录", "我的批准", "批准意见", "批准人", "批准日期", "已批准", "待批准");
+            node.put("note", "审核与批准信息填写后方可提交质控会签。");
+        }
+        else if (NODE_QUALITY_COUNTERSIGN.equals(nodeCode))
+        {
+            putReviewNodeMetadata(node, "quality", "qcOpinion", "qcBy", "qcAt",
+                    "会签记录", "我的会签", "会签意见", "会签人", "会签日期", "已会签", "待会签");
+        }
+    }
+
+    private void putReviewNodeMetadata(JSONObject node, String reviewKey, String opinionKey, String personKey,
+            String dateKey, String recordTitle, String myTitle, String opinionLabel, String personLabel,
+            String dateLabel, String completeStatus, String pendingStatus)
+    {
+        node.put("reviewKey", reviewKey);
+        node.put("opinionKey", opinionKey);
+        node.put("personKey", personKey);
+        node.put("dateKey", dateKey);
+        node.put("recordTitle", recordTitle);
+        node.put("myTitle", myTitle);
+        node.put("opinionLabel", opinionLabel);
+        node.put("personLabel", personLabel);
+        node.put("dateLabel", dateLabel);
+        node.put("completeStatus", completeStatus);
+        node.put("pendingStatus", pendingStatus);
+    }
+
+    private JSONArray stageOptions(JSONArray nodes)
+    {
+        // 阶段展示名只从当前启用流程节点派生，避免前后端各维护一份节点文案。
+        JSONArray options = new JSONArray();
+        for (int i = 0; i < nodes.size(); i++)
+        {
+            JSONObject node = nodes.getJSONObject(i);
+            JSONObject option = new JSONObject();
+            option.put("label", trim(node.getString("name")));
+            option.put("value", i + 1);
             options.add(option);
         }
         return options;

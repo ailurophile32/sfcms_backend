@@ -3,6 +3,7 @@ package com.liangyu.system.service.impl;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Set;
 import jakarta.validation.Validator;
@@ -27,6 +28,7 @@ import com.liangyu.system.mapper.SysRoleMapper;
 import com.liangyu.system.mapper.SysRoleMenuMapper;
 import com.liangyu.system.mapper.SysUserRoleMapper;
 import com.liangyu.system.service.ISysRoleService;
+import com.liangyu.system.utils.OptionSearchUtils;
 
 /**
  * 角色 业务层处理
@@ -64,6 +66,38 @@ public class SysRoleServiceImpl implements ISysRoleService
     public List<SysRole> selectRoleList(SysRole role)
     {
         return roleMapper.selectRoleList(role);
+    }
+
+    /**
+     * 查询远程下拉候选角色，并把已选角色补回候选池。
+     */
+    @Override
+    @DataScope(deptAlias = "d")
+    public List<SysRole> selectRoleOptions(SysRole role, String ids, Integer pageSize)
+    {
+        role.setFilter(OptionSearchUtils.normalizeKeyword(role.getFilter()));
+        role.getParams().put("optionPageSize", OptionSearchUtils.normalizePageSize(pageSize));
+        List<SysRole> matches = roleMapper.selectRoleOptionMatches(role);
+        List<Long> roleIds = OptionSearchUtils.parseIds(ids);
+        if (roleIds.isEmpty())
+        {
+            return matches;
+        }
+        return mergeRoles(matches, roleMapper.selectRoleOptionsByIds(role, roleIds));
+    }
+
+    private List<SysRole> mergeRoles(List<SysRole> matches, List<SysRole> selected)
+    {
+        LinkedHashMap<Long, SysRole> merged = new LinkedHashMap<>();
+        for (SysRole role : matches)
+        {
+            merged.put(role.getRoleId(), role);
+        }
+        for (SysRole role : selected)
+        {
+            merged.putIfAbsent(role.getRoleId(), role);
+        }
+        return new ArrayList<>(merged.values());
     }
 
     /**

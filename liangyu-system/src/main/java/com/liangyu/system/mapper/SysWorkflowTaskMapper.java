@@ -8,34 +8,50 @@ import org.apache.ibatis.annotations.Param;
 /** 流程用户任务及其办理历史的数据访问接口。 */
 public interface SysWorkflowTaskMapper
 {
-    /** 查询用户在实例当前轮次的唯一待办。 */
+    /** 按传入任务类型和状态查询用户在实例当前轮次的唯一待办。 */
     SysWorkflowTask selectPendingWorkflowTask(@Param("instanceId") Long instanceId,
-            @Param("nodeRound") Integer nodeRound, @Param("userId") Long userId);
+            @Param("nodeRound") Integer nodeRound, @Param("userId") Long userId,
+            @Param("recordType") Integer recordType, @Param("taskStatus") Integer taskStatus);
 
-    /** 查询节点轮次尚未处理的全部任务。 */
+    /** 按传入任务类型和状态查询节点轮次尚未处理的全部任务。 */
     List<SysWorkflowTask> selectPendingWorkflowTasks(@Param("instanceId") Long instanceId,
-            @Param("nodeRound") Integer nodeRound);
+            @Param("nodeRound") Integer nodeRound, @Param("recordType") Integer recordType,
+            @Param("taskStatus") Integer taskStatus);
 
     /** 查询实例全部任务历史。 */
     List<SysWorkflowTask> selectWorkflowTaskHistory(Long instanceId);
 
-    /** 查询指定用户当前仍可办理的顶部待办通知。 */
-    List<SysWorkflowTask> selectPendingTaskNotices(Long userId);
+    /** 按传入业务编码查询指定用户当前仍可办理的顶部待办通知。 */
+    List<SysWorkflowTask> selectPendingTaskNotices(@Param("userId") Long userId,
+            @Param("pendingStatus") Integer pendingStatus, @Param("taskRecordType") Integer taskRecordType,
+            @Param("ccNoticeRecordType") Integer ccNoticeRecordType,
+            @Param("rejectedStatus") Integer rejectedStatus,
+            @Param("nuclearQualityPlanFormKey") Integer nuclearQualityPlanFormKey,
+            @Param("cnncQualityPlanChangeFormKey") Integer cnncQualityPlanChangeFormKey);
 
-    /** 查询指定用户通知待办页的任务列表。 */
-    List<SysWorkflowTask> selectWorkflowTaskPage(@Param("userId") Long userId, @Param("query") SysWorkflowTask query);
+    /** 按传入业务编码查询指定用户通知待办页的任务列表。 */
+    List<SysWorkflowTask> selectWorkflowTaskPage(@Param("userId") Long userId, @Param("query") SysWorkflowTask query,
+            @Param("pendingStatus") Integer pendingStatus, @Param("doneStatus") Integer doneStatus,
+            @Param("taskRecordType") Integer taskRecordType, @Param("ccNoticeRecordType") Integer ccNoticeRecordType,
+            @Param("rejectedStatus") Integer rejectedStatus,
+            @Param("unreadStatus") Integer unreadStatus,
+            @Param("nuclearQualityPlanFormKey") Integer nuclearQualityPlanFormKey,
+            @Param("cnncQualityPlanChangeFormKey") Integer cnncQualityPlanChangeFormKey);
 
     /** 按枚举编码和时间边界统计指定用户通知待办页顶部指标。 */
     SysWorkflowTask selectWorkflowTaskSummary(@Param("userId") Long userId,
             @Param("pendingStatus") Integer pendingStatus, @Param("doneStatus") Integer doneStatus,
+            @Param("taskRecordType") Integer taskRecordType, @Param("ccNoticeRecordType") Integer ccNoticeRecordType,
+            @Param("unreadStatus") Integer unreadStatus,
             @Param("rcaFormKey") Integer rcaFormKey, @Param("witnessNoticeFormKey") Integer witnessNoticeFormKey,
             @Param("internalWitnessPlanFormKey") Integer internalWitnessPlanFormKey,
             @Param("yesterdayStart") Date yesterdayStart, @Param("todayStart") Date todayStart,
             @Param("tomorrowStart") Date tomorrowStart, @Param("lastMonthStart") Date lastMonthStart,
             @Param("monthStart") Date monthStart, @Param("nextMonthStart") Date nextMonthStart);
 
-    /** 统计会签节点仍未完成的任务数。 */
-    int countPendingWorkflowTasks(@Param("instanceId") Long instanceId, @Param("nodeRound") Integer nodeRound);
+    /** 按传入任务类型和状态统计会签节点仍未完成的任务数。 */
+    int countPendingWorkflowTasks(@Param("instanceId") Long instanceId, @Param("nodeRound") Integer nodeRound,
+            @Param("recordType") Integer recordType, @Param("taskStatus") Integer taskStatus);
 
     /** 批量创建节点办理人任务。 */
     int insertWorkflowTasks(List<SysWorkflowTask> tasks);
