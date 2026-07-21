@@ -530,7 +530,8 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     {
         if (userId == null) throw new ServiceException("用户ID不能为空");
         return workflowTaskMapper.selectPendingTaskNotices(userId, WorkflowTaskStatus.PENDING.getCode(),
-                RECORD_TYPE_TASK, RECORD_TYPE_CC_NOTICE, BusinessFormKey.NUCLEAR_QUALITY_PLAN.code(),
+                RECORD_TYPE_TASK, RECORD_TYPE_CC_NOTICE, WorkflowTaskStatus.REJECTED.getCode(),
+                BusinessFormKey.NUCLEAR_QUALITY_PLAN.code(),
                 BusinessFormKey.CNNC_QUALITY_PLAN_CHANGE.code());
     }
 
@@ -543,8 +544,9 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         safeQuery.setFilter(trimToNull(safeQuery.getFilter()));
         safeQuery.setPriority(normalizeWorkbenchPriority(safeQuery.getPriority()));
         return workflowTaskMapper.selectWorkflowTaskPage(userId, safeQuery, WorkflowTaskStatus.PENDING.getCode(),
-                WorkflowTaskStatus.DONE.getCode(), RECORD_TYPE_TASK, RECORD_TYPE_CC_NOTICE, READ_STATUS_UNREAD,
-                BusinessFormKey.NUCLEAR_QUALITY_PLAN.code(), BusinessFormKey.CNNC_QUALITY_PLAN_CHANGE.code());
+                WorkflowTaskStatus.DONE.getCode(), RECORD_TYPE_TASK, RECORD_TYPE_CC_NOTICE,
+                WorkflowTaskStatus.REJECTED.getCode(), READ_STATUS_UNREAD, BusinessFormKey.NUCLEAR_QUALITY_PLAN.code(),
+                BusinessFormKey.CNNC_QUALITY_PLAN_CHANGE.code());
     }
 
     @Override

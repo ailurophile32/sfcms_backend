@@ -25,6 +25,7 @@ public interface SysWorkflowTaskMapper
     List<SysWorkflowTask> selectPendingTaskNotices(@Param("userId") Long userId,
             @Param("pendingStatus") Integer pendingStatus, @Param("taskRecordType") Integer taskRecordType,
             @Param("ccNoticeRecordType") Integer ccNoticeRecordType,
+            @Param("rejectedStatus") Integer rejectedStatus,
             @Param("nuclearQualityPlanFormKey") Integer nuclearQualityPlanFormKey,
             @Param("cnncQualityPlanChangeFormKey") Integer cnncQualityPlanChangeFormKey);
 
@@ -32,6 +33,7 @@ public interface SysWorkflowTaskMapper
     List<SysWorkflowTask> selectWorkflowTaskPage(@Param("userId") Long userId, @Param("query") SysWorkflowTask query,
             @Param("pendingStatus") Integer pendingStatus, @Param("doneStatus") Integer doneStatus,
             @Param("taskRecordType") Integer taskRecordType, @Param("ccNoticeRecordType") Integer ccNoticeRecordType,
+            @Param("rejectedStatus") Integer rejectedStatus,
             @Param("unreadStatus") Integer unreadStatus,
             @Param("nuclearQualityPlanFormKey") Integer nuclearQualityPlanFormKey,
             @Param("cnncQualityPlanChangeFormKey") Integer cnncQualityPlanChangeFormKey);
