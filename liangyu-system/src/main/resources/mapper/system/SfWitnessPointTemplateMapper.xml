@@ -48,6 +48,83 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="status != null and status != ''">
                 AND status = #{status}
             </if>
+            <if test="filter != null and filter != ''">
+                AND (
+                    product_type like concat('%', #{filter}, '%')
+                    OR is_nuclear like concat('%', #{filter}, '%')
+                    OR exists (
+                        select 1
+                        from sys_dict_data d
+                        where d.dict_type = 'sys_yes_no'
+                          and d.status = '0'
+                          and d.dict_value = sf_witness_point_template.is_nuclear
+                          and (
+                              d.dict_label like concat('%', #{filter}, '%')
+                              or d.dict_value like concat('%', #{filter}, '%')
+                          )
+                    )
+                    OR work_area like concat('%', #{filter}, '%')
+                    OR exists (
+                        select 1
+                        from sf_dict_data d
+                        inner join sf_dict_type t on d.dict_id = t.dict_id
+                        where t.dict_type = 'work_area'
+                          and (
+                              sf_witness_point_template.work_area = d.dict_value
+                              or sf_witness_point_template.work_area = d.dict_label
+                          )
+                          and (
+                              d.dict_label like concat('%', #{filter}, '%')
+                              or d.dict_value like concat('%', #{filter}, '%')
+                          )
+                    )
+                    OR component_name like concat('%', #{filter}, '%')
+                    OR witness_point like concat('%', #{filter}, '%')
+                    OR exists (
+                        select 1
+                        from sf_dict_data d
+                        inner join sf_dict_type t on d.dict_id = t.dict_id
+                        where t.dict_type = 'witness_point'
+                          and (
+                              sf_witness_point_template.witness_point = d.dict_value
+                              or sf_witness_point_template.witness_point = d.dict_label
+                          )
+                          and (
+                              d.dict_label like concat('%', #{filter}, '%')
+                              or d.dict_value like concat('%', #{filter}, '%')
+                          )
+                    )
+                    OR plan_process like concat('%', #{filter}, '%')
+                    OR exists (
+                        select 1
+                        from sf_dict_data d
+                        inner join sf_dict_type t on d.dict_id = t.dict_id
+                        where t.dict_type = 'plan_process'
+                          and (
+                              sf_witness_point_template.plan_process = d.dict_value
+                              or sf_witness_point_template.plan_process = d.dict_label
+                          )
+                          and (
+                              d.dict_label like concat('%', #{filter}, '%')
+                              or d.dict_value like concat('%', #{filter}, '%')
+                          )
+                    )
+                    OR cast(match_offset as char) like concat('%', #{filter}, '%')
+                    OR status like concat('%', #{filter}, '%')
+                    OR exists (
+                        select 1
+                        from sys_dict_data d
+                        where d.dict_type = 'sys_normal_disable'
+                          and d.status = '0'
+                          and d.dict_value = sf_witness_point_template.status
+                          and (
+                              d.dict_label like concat('%', #{filter}, '%')
+                              or d.dict_value like concat('%', #{filter}, '%')
+                          )
+                    )
+                    OR date_format(update_time, '%Y-%m-%d %H:%i:%s') like concat('%', #{filter}, '%')
+                )
+            </if>
         </where>
         order by update_time desc, create_time desc, template_id desc
     </select>

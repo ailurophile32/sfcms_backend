@@ -74,5 +74,7 @@ public class SfWitnessPointTemplate extends BaseEntity
     @Pattern(regexp = "0|1", message = "状态只能为0或1")
     private String status;
 
+    /** 列表通用搜索关键字，仅用于查询，不持久化。 */
+    private String filter;
 
 }
