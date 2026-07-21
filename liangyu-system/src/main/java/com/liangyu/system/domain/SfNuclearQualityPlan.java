@@ -1,6 +1,7 @@
 package com.liangyu.system.domain;
 
 import com.liangyu.common.core.domain.BaseEntity;
+import com.alibaba.fastjson2.JSONArray;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import java.util.List;
@@ -64,6 +65,9 @@ public class SfNuclearQualityPlan extends BaseEntity
 
     /** 当前节点提交至下一节点的按钮文案，来源于流程配置快照。 */
     private String submitButtonText;
+
+    /** 当前业务单使用的流程节点快照，仅用于前端统一展示节点名称。 */
+    private JSONArray workflowNodes;
 
     /** 仅用于本次流程动作，不落业务表。 */
     private String workflowOpinion;

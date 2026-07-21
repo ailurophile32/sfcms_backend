@@ -3,13 +3,17 @@ package com.liangyu.web.controller.plan;
 import com.liangyu.common.annotation.Log;
 import com.liangyu.common.core.controller.BaseController;
 import com.liangyu.common.core.domain.AjaxResult;
+import com.liangyu.common.core.page.PageDomain;
 import com.liangyu.common.core.page.TableDataInfo;
+import com.liangyu.common.core.page.TableSupport;
 import com.liangyu.common.enums.BusinessType;
+import com.liangyu.common.utils.PageUtils;
 import com.liangyu.common.utils.SecurityUtils;
 import com.liangyu.common.utils.poi.ExcelUtil;
 import com.liangyu.system.domain.SfNuclearQualityPlan;
 import com.liangyu.system.domain.vo.SfNuclearQualityPlanExportVo;
 import com.liangyu.system.service.ISfNuclearQualityPlanService;
+import com.liangyu.system.utils.SfNuclearQualityPlanOrderBy;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -39,9 +43,17 @@ public class SfNuclearQualityPlanController extends BaseController
     @GetMapping("/list")
     public TableDataInfo list(SfNuclearQualityPlan plan)
     {
-        startPage();
+        startNuclearQualityPlanListPage();
         List<SfNuclearQualityPlan> list = planService.selectNuclearQualityPlanList(plan);
         return getDataTable(list);
+    }
+
+    private void startNuclearQualityPlanListPage()
+    {
+        PageDomain pageDomain = TableSupport.buildPageRequest();
+        String orderBy = SfNuclearQualityPlanOrderBy.resolveListOrderBy(
+                pageDomain.getOrderByColumn(), pageDomain.getIsAsc());
+        PageUtils.startPage(orderBy);
     }
 
     /** 返回质量计划页面所需模板和业务选项。 */

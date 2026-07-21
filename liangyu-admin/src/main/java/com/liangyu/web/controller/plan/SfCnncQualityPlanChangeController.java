@@ -3,14 +3,18 @@ package com.liangyu.web.controller.plan;
 import com.liangyu.common.annotation.Log;
 import com.liangyu.common.core.controller.BaseController;
 import com.liangyu.common.core.domain.AjaxResult;
+import com.liangyu.common.core.page.PageDomain;
 import com.liangyu.common.core.page.TableDataInfo;
+import com.liangyu.common.core.page.TableSupport;
 import com.liangyu.common.enums.BusinessType;
+import com.liangyu.common.utils.PageUtils;
 import com.liangyu.common.utils.SecurityUtils;
 import com.liangyu.common.utils.poi.ExcelUtil;
 import com.liangyu.system.domain.SfCnncQualityPlanChange;
 import com.liangyu.system.domain.SfNuclearQualityPlan;
 import com.liangyu.system.domain.vo.SfCnncQualityPlanChangeExportVo;
 import com.liangyu.system.service.ISfCnncQualityPlanChangeService;
+import com.liangyu.system.utils.SfCnncQualityPlanChangeOrderBy;
 import com.github.pagehelper.PageHelper;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.List;
@@ -39,9 +43,17 @@ public class SfCnncQualityPlanChangeController extends BaseController
     @GetMapping("/list")
     public TableDataInfo list(SfCnncQualityPlanChange change)
     {
-        startPage();
+        startCnncQualityPlanChangeListPage();
         List<SfCnncQualityPlanChange> list = changeService.selectCnncQualityPlanChangeList(change);
         return getDataTable(list);
+    }
+
+    private void startCnncQualityPlanChangeListPage()
+    {
+        PageDomain pageDomain = TableSupport.buildPageRequest();
+        String orderBy = SfCnncQualityPlanChangeOrderBy.resolveListOrderBy(
+                pageDomain.getOrderByColumn(), pageDomain.getIsAsc());
+        PageUtils.startPage(orderBy);
     }
 
     /** 返回状态、阶段等页面选项。 */

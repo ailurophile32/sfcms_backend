@@ -78,7 +78,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
     @Override
     public SysWorkflowConfig selectWorkflowConfigById(Long configId)
     {
-        return workflowConfigMapper.selectWorkflowConfigById(configId);
+        return normalizeWorkflowConfigForDisplay(workflowConfigMapper.selectWorkflowConfigById(configId));
     }
 
     @Override
@@ -99,6 +99,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
             nodeTypes.add(option(type.getLabel(), type.getCode()));
         }
         meta.put("nodeTypes", nodeTypes);
+        meta.put("flowEditorNodeTypes", flowEditorNodeTypes());
         meta.put("operatorStrategies", options(
                 option("按角色", "role"),
                 option("按工区", "workArea"),
@@ -262,6 +263,43 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         return option;
     }
 
+    private List<Map<String, Object>> flowEditorNodeTypes()
+    {
+        // 旧 XFlow 使用中文 renderKey，接口统一下发目录，前端仅保留对应 React 渲染器。
+        return options(
+                flowEditorNodeType("START", "开始节点", "开始节点", "开始", "开始", false, true,
+                        new JSONObject(), new JSONArray()),
+                flowEditorNodeType("APPROVAL", "审批节点", "审批节点", "审批", "审批节点", true, false,
+                        JSON.parseObject("{\"passBtn\":{\"enable\":\"是\"},\"rejectBtn\":{\"enable\":\"是\"}}"),
+                        array("edit", "delete")),
+                flowEditorNodeType("PROCESS", "处理节点", "处理节点", "处理", "处理节点", true, false,
+                        JSON.parseObject("{\"saveBtn\":{\"enable\":\"是\"}}"),
+                        array("edit", "delete"), "处理节点1", "处理节点2", "处理节点3"),
+                flowEditorNodeType("BRANCH", "分支节点", "分支节点", "分支节点", "分支节点", true, false,
+                        JSON.parseObject("{\"conditionRules\":[{}]}"), array("edit", "delete")),
+                flowEditorNodeType("SUB_FLOW", "子流程节点", "子流程节点", "子流程节点", "子流程节点", true, false,
+                        new JSONObject(), array("edit", "delete")),
+                flowEditorNodeType("END", "结束节点", "结束节点", "结束", "结束", false, true,
+                        new JSONObject(), new JSONArray()));
+    }
+
+    private Map<String, Object> flowEditorNodeType(String kind, String label, String renderKey,
+            String legacyRenderKey, String defaultName, boolean addable, boolean fixed, JSONObject defaultConfig,
+            JSONArray availableOperations, String... variants)
+    {
+        Map<String, Object> nodeType = option(label, renderKey);
+        nodeType.put("kind", kind);
+        nodeType.put("renderKey", renderKey);
+        nodeType.put("legacyRenderKey", legacyRenderKey);
+        nodeType.put("defaultName", defaultName);
+        nodeType.put("addable", addable);
+        nodeType.put("fixed", fixed);
+        nodeType.put("defaultConfig", defaultConfig);
+        nodeType.put("availableOperations", availableOperations);
+        nodeType.put("variants", array((Object[]) variants));
+        return nodeType;
+    }
+
     private JSONObject defaultConfigJson(BusinessFormKey businessForm)
     {
         // 默认配置只作为新建草稿起点，保存和发布时仍执行完整校验。
@@ -270,6 +308,121 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         config.put("nodes", defaultNodes(businessForm));
         config.put("areaQualityMap", businessForm == BusinessFormKey.INTERNAL_WITNESS_PLAN ? defaultAreaQualityMap() : new JSONArray());
         return config;
+    }
+
+    private SysWorkflowConfig normalizeWorkflowConfigForDisplay(SysWorkflowConfig workflowConfig)
+    {
+        if (workflowConfig == null || StringUtils.isEmpty(workflowConfig.getConfigJson()))
+        {
+            return workflowConfig;
+        }
+        JSONObject config = parseConfigJson(workflowConfig.getConfigJson());
+        JSONObject normalized = splitLegacyCnncSupplierSignConfig(workflowConfig, config);
+        workflowConfig.setConfigJson(JSON.toJSONString(normalized));
+        return workflowConfig;
+    }
+
+    private JSONObject splitLegacyCnncSupplierSignConfig(SysWorkflowConfig workflowConfig, JSONObject config)
+    {
+        if (!isCnncQualityPlanChangeConfig(workflowConfig))
+        {
+            return config;
+        }
+        JSONArray nodes = config.getJSONArray("nodes");
+        int supplierIndex = indexOfNode(nodes, "SUPPLIER_SIGN");
+        if (supplierIndex < 0)
+        {
+            return config;
+        }
+        // 旧配置页曾在前端拆分 SUPPLIER_SIGN；现在响应层统一拆分，避免前端维护业务节点名称。
+        JSONObject next = JSON.parseObject(JSON.toJSONString(config));
+        next.put("sections", splitLegacyCnncSupplierSections(config.getJSONArray("sections")));
+        next.put("nodes", splitLegacyCnncSupplierNodes(nodes, supplierIndex));
+        return next;
+    }
+
+    private boolean isCnncQualityPlanChangeConfig(SysWorkflowConfig workflowConfig)
+    {
+        return Objects.equals(workflowConfig.getFormKey(), BusinessFormKey.CNNC_QUALITY_PLAN_CHANGE.code())
+                || StringUtils.defaultString(workflowConfig.getFormTypeName()).contains("中核质量计划变更")
+                || StringUtils.defaultString(workflowConfig.getFlowName()).contains("中核质量计划变更");
+    }
+
+    private int indexOfNode(JSONArray nodes, String nodeCode)
+    {
+        if (nodes == null)
+        {
+            return -1;
+        }
+        for (int i = 0; i < nodes.size(); i++)
+        {
+            if (nodeCode.equals(trim(nodes.getJSONObject(i).getString("nodeCode")).toUpperCase()))
+            {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private JSONArray splitLegacyCnncSupplierSections(JSONArray sections)
+    {
+        JSONArray values = new JSONArray();
+        if (sections == null)
+        {
+            return values;
+        }
+        for (int i = 0; i < sections.size(); i++)
+        {
+            JSONObject section = sections.getJSONObject(i);
+            if ("supplier_sign".equals(trim(section.getString("key"))))
+            {
+                values.add(section("supplier_prepare", "编制确认", true));
+                values.add(section("supplier_review", "审核确认", true));
+                values.add(section("supplier_approval", "批准确认", true));
+                continue;
+            }
+            values.add(section);
+        }
+        return values;
+    }
+
+    private JSONArray splitLegacyCnncSupplierNodes(JSONArray nodes, int supplierIndex)
+    {
+        JSONArray values = new JSONArray();
+        JSONObject supplierNode = nodes.getJSONObject(supplierIndex);
+        for (int i = 0; i < nodes.size(); i++)
+        {
+            JSONObject node = JSON.parseObject(JSON.toJSONString(nodes.getJSONObject(i)));
+            String nodeCode = trim(node.getString("nodeCode")).toUpperCase();
+            if (i == supplierIndex)
+            {
+                values.add(splitLegacyCnncSupplierNode(supplierNode, "SUPPLIER_PREPARE", "编制确认", "供应商编制",
+                        "supplier_prepare", "提交至审核确认"));
+                values.add(splitLegacyCnncSupplierNode(supplierNode, "SUPPLIER_REVIEW", "审核确认", "供应商审核",
+                        "supplier_review", "提交至批准确认"));
+                values.add(splitLegacyCnncSupplierNode(supplierNode, "SUPPLIER_APPROVAL", "批准确认", "供应商批准",
+                        "supplier_approval", "提交至监造确认"));
+                continue;
+            }
+            if ("CHANGE_DRAFT".equals(nodeCode))
+            {
+                node.put("submitButtonText", "提交至编制确认");
+            }
+            values.add(node);
+        }
+        return values;
+    }
+
+    private JSONObject splitLegacyCnncSupplierNode(JSONObject source, String nodeCode, String name, String role,
+            String sectionKey, String submitButtonText)
+    {
+        JSONObject node = JSON.parseObject(JSON.toJSONString(source));
+        node.put("nodeCode", nodeCode);
+        node.put("name", name);
+        node.put("role", role);
+        node.put("sectionKeys", array(sectionKey));
+        node.put("submitButtonText", submitButtonText);
+        return node;
     }
 
     private JSONArray defaultSections(BusinessFormKey businessForm)

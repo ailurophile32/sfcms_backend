@@ -1,5 +1,6 @@
 package com.liangyu.system.domain;
 
+import com.alibaba.fastjson2.JSONArray;
 import com.liangyu.common.core.domain.BaseEntity;
 import java.util.List;
 import lombok.Data;
@@ -52,6 +53,9 @@ public class SfCnncQualityPlanChange extends BaseEntity
     private Boolean canTerminate;
     private Boolean canReject;
     private String submitButtonText;
+
+    /** 当前业务单使用的流程节点快照，仅用于前端统一展示节点名称。 */
+    private JSONArray workflowNodes;
 
     /** 仅用于本次流程动作，不落业务表。 */
     private String workflowOpinion;

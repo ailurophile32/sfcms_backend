@@ -169,6 +169,7 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
     public JSONObject selectCnncQualityPlanChangeOptions(Long userId)
     {
         JSONObject data = new JSONObject();
+        JSONArray nodes = workflowNodes(readNodes(workflowInstanceService.ensureEnabledWorkflowSnapshot(FORM_KEY, null).getConfigSnapshot()));
         data.put("statusOptions", optionArray(new Object[][] {
                 { "草稿", STATUS_DRAFT },
                 { "待编审签", STATUS_LEGACY_WAIT_SIGN },
@@ -180,15 +181,8 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
                 { "已关闭", CnncQualityPlanChangeStatus.CLOSED.getCode() },
                 { "异常终止", CnncQualityPlanChangeStatus.TERMINATED.getCode() }
         }));
-        data.put("stageOptions", optionArray(new Object[][] {
-                { "变更申请编制", STAGE_CHANGE_DRAFT },
-                { "编审签确认", STAGE_LEGACY_SUPPLIER_SIGN },
-                { "编制确认", STAGE_SUPPLIER_PREPARE },
-                { "审核确认", STAGE_SUPPLIER_REVIEW },
-                { "批准确认", STAGE_SUPPLIER_APPROVAL },
-                { "监造确认", STAGE_SUPERVISION_CONFIRM },
-                { "完成", STAGE_COMPLETED }
-        }));
+        data.put("workflowNodes", nodes);
+        data.put("stageOptions", stageOptions(nodes));
         data.put("initialCanOperate", canCreateDraft(userId));
         return data;
     }
@@ -418,7 +412,8 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
         if (change.getWorkflowInstanceId() == null)
         {
             JSONArray nodes = readNodes(workflowInstanceService.ensureEnabledWorkflowSnapshot(FORM_KEY, null).getConfigSnapshot());
-            enrichWorkflowButtons(change, nodes, Math.max(0, (change.getStage() == null ? STAGE_CHANGE_DRAFT : change.getStage()) - 1));
+            change.setWorkflowNodes(workflowNodes(nodes));
+            enrichWorkflowButtons(change, nodes, nodeIndexByStage(change.getStage()));
             return;
         }
         SysWorkflowInstance instance = workflowInstanceService.selectWorkflowInstanceById(change.getWorkflowInstanceId());
@@ -431,6 +426,7 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
         change.setCurrentAssigneeName(instance.getCurrentAssigneeName());
         change.setHistoryComplete(instance.getHistoryComplete());
         JSONArray nodes = readNodes(instance.getConfigSnapshot());
+        change.setWorkflowNodes(workflowNodes(nodes));
         int nodeIndex = instance.getCurrentNodeIndex() == null ? 0 : instance.getCurrentNodeIndex();
         enrichWorkflowButtons(change, nodes, nodeIndex);
         List<Long> pendingIds = new ArrayList<>();
@@ -478,7 +474,25 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
         }
         change.setSignMode(WorkflowSignMode.fromCodeOrDefault(node.getInteger("signMode"), WorkflowSignMode.OR_SIGN).getCode());
         change.setCanReject(Boolean.TRUE.equals(node.getBoolean("allowReject")));
-        change.setSubmitButtonText(StringUtils.defaultIfEmpty(trim(node.getString("submitButtonText")), "提交"));
+        String configuredSubmitButtonText = trim(node.getString("submitButtonText"));
+        change.setSubmitButtonText(StringUtils.isEmpty(configuredSubmitButtonText)
+                ? submitButtonText(nodes, nodeIndex) : configuredSubmitButtonText);
+    }
+
+    private String submitButtonText(JSONArray nodes, int nodeIndex)
+    {
+        // 旧快照没有提交文案时，按下一节点名称保持原有展示行为。
+        if (nodeIndex + 1 >= nodes.size())
+        {
+            return "提交";
+        }
+        JSONObject next = nodes.getJSONObject(nodeIndex + 1);
+        if (WorkflowNodeType.END == WorkflowNodeType.fromValue(next.get("type")))
+        {
+            return "提交";
+        }
+        String nextName = trim(next.getString("name"));
+        return StringUtils.isEmpty(nextName) ? "提交" : "提交至" + nextName;
     }
 
     private boolean canOperate(SfCnncQualityPlanChange change, Long userId)
@@ -740,6 +754,163 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
         JSONObject config = JSON.parseObject(StringUtils.defaultIfEmpty(configSnapshot, "{}"));
         JSONArray nodes = config.getJSONArray("nodes");
         return nodes == null ? new JSONArray() : nodes;
+    }
+
+    private JSONArray workflowNodes(JSONArray nodes)
+    {
+        JSONArray values = new JSONArray();
+        for (int i = 0; i < nodes.size(); i++)
+        {
+            JSONObject source = nodes.getJSONObject(i);
+            String nodeCode = trim(source.getString("nodeCode")).toUpperCase();
+            if (NODE_LEGACY_SUPPLIER_SIGN.equals(nodeCode))
+            {
+                // 旧 SUPPLIER_SIGN 快照只剩一个供应商确认节点；响应层拆开展示，节点名称仍由后端统一提供。
+                values.add(workflowNode(source, NODE_SUPPLIER_PREPARE, "编制确认", "供应商编制", "提交至审核确认",
+                        STAGE_SUPPLIER_PREPARE, "editorName", "editorDate", array(NODE_LEGACY_SUPPLIER_SIGN)));
+                values.add(workflowNode(source, NODE_SUPPLIER_REVIEW, "审核确认", "供应商审核", "提交至批准确认",
+                        STAGE_SUPPLIER_REVIEW, "reviewerName", "reviewerDate", new JSONArray()));
+                values.add(workflowNode(source, NODE_SUPPLIER_APPROVAL, "批准确认", "供应商批准", "提交至监造确认",
+                        STAGE_SUPPLIER_APPROVAL, "approverName", "approverDate", new JSONArray()));
+                continue;
+            }
+            values.add(workflowNode(source, nodeCode, trim(source.getString("name")), trim(source.getString("role")),
+                    trim(source.getString("submitButtonText")), stageForNode(source, i), signNameKey(nodeCode),
+                    signDateKey(nodeCode), new JSONArray()));
+        }
+        return values;
+    }
+
+    private JSONObject workflowNode(JSONObject source, String nodeCode, String name, String role,
+            String submitButtonText, Integer stage, String signNameKey, String signDateKey, JSONArray nodeCodeAliases)
+    {
+        JSONObject node = new JSONObject();
+        node.put("nodeCode", nodeCode);
+        node.put("name", name);
+        node.put("type", source.get("type"));
+        node.put("role", role);
+        node.put("submitButtonText", submitButtonText);
+        node.put("stage", stage);
+        node.put("sectionKeys", source.get("sectionKeys"));
+        node.put("signMode", source.get("signMode"));
+        node.put("nodeCodeAliases", nodeCodeAliases);
+        if (StringUtils.isNotEmpty(signNameKey))
+        {
+            node.put("signNameKey", signNameKey);
+            node.put("signDateKey", signDateKey);
+        }
+        if (NODE_SUPERVISION_CONFIRM.equals(nodeCode))
+        {
+            node.put("note", "注：本栏用于当前节点办理人对变更申请单的确认签字。");
+        }
+        return node;
+    }
+
+    private String signNameKey(String nodeCode)
+    {
+        if (NODE_SUPPLIER_PREPARE.equals(nodeCode)) return "editorName";
+        if (NODE_SUPPLIER_REVIEW.equals(nodeCode)) return "reviewerName";
+        if (NODE_SUPPLIER_APPROVAL.equals(nodeCode)) return "approverName";
+        if (NODE_SUPERVISION_CONFIRM.equals(nodeCode)) return "supervisorName";
+        return "";
+    }
+
+    private String signDateKey(String nodeCode)
+    {
+        if (NODE_SUPPLIER_PREPARE.equals(nodeCode)) return "editorDate";
+        if (NODE_SUPPLIER_REVIEW.equals(nodeCode)) return "reviewerDate";
+        if (NODE_SUPPLIER_APPROVAL.equals(nodeCode)) return "approverDate";
+        if (NODE_SUPERVISION_CONFIRM.equals(nodeCode)) return "supervisorDate";
+        return "";
+    }
+
+    private JSONArray stageOptions(JSONArray nodes)
+    {
+        // 阶段展示名只从流程节点派生，避免前端和后端分别维护节点文案。
+        JSONArray options = new JSONArray();
+        for (int i = 0; i < nodes.size(); i++)
+        {
+            JSONObject node = nodes.getJSONObject(i);
+            Integer stage = stageForNode(node, i);
+            if (stage == null)
+            {
+                continue;
+            }
+            JSONObject option = new JSONObject();
+            option.put("label", trim(node.getString("name")));
+            option.put("value", stage);
+            options.add(option);
+        }
+        return options;
+    }
+
+    private Integer stageForNode(JSONObject node, int index)
+    {
+        if (node.getInteger("stage") != null)
+        {
+            return node.getInteger("stage");
+        }
+        String nodeCode = trim(node.getString("nodeCode")).toUpperCase();
+        if (NODE_CHANGE_DRAFT.equals(nodeCode))
+        {
+            return STAGE_CHANGE_DRAFT;
+        }
+        if (NODE_SUPPLIER_PREPARE.equals(nodeCode))
+        {
+            return STAGE_SUPPLIER_PREPARE;
+        }
+        if (NODE_SUPPLIER_REVIEW.equals(nodeCode))
+        {
+            return STAGE_SUPPLIER_REVIEW;
+        }
+        if (NODE_SUPPLIER_APPROVAL.equals(nodeCode))
+        {
+            return STAGE_SUPPLIER_APPROVAL;
+        }
+        if (NODE_SUPERVISION_CONFIRM.equals(nodeCode))
+        {
+            return STAGE_SUPERVISION_CONFIRM;
+        }
+        if (WorkflowNodeType.END == WorkflowNodeType.fromValue(node.get("type")))
+        {
+            return STAGE_COMPLETED;
+        }
+        return index + 1;
+    }
+
+    private JSONArray array(Object... values)
+    {
+        JSONArray array = new JSONArray();
+        for (Object value : values)
+        {
+            array.add(value);
+        }
+        return array;
+    }
+
+    private int nodeIndexByStage(Integer stage)
+    {
+        if (stage == null || stage <= STAGE_CHANGE_DRAFT)
+        {
+            return 0;
+        }
+        if (stage == STAGE_SUPPLIER_PREPARE)
+        {
+            return 1;
+        }
+        if (stage == STAGE_SUPPLIER_REVIEW)
+        {
+            return 2;
+        }
+        if (stage == STAGE_SUPPLIER_APPROVAL)
+        {
+            return 3;
+        }
+        if (stage == STAGE_SUPERVISION_CONFIRM)
+        {
+            return 4;
+        }
+        return Math.max(0, stage - 1);
     }
 
     private JSONObject workflowRound(SysWorkflowTask task)
