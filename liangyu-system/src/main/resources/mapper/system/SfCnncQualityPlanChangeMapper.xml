@@ -106,7 +106,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                     OR c.supplier_name like concat('%', #{filter}, '%')
                     OR c.equipment_name like concat('%', #{filter}, '%')
                     OR c.part_name like concat('%', #{filter}, '%')
-                    OR case c.status when 0 then '草稿' when 1 then '待编审签' when 2 then '待编制' when 3 then '待审核' when 4 then '待批准' when 5 then '待监造确认' when 6 then '已批准' when 7 then '已关闭' when 8 then '异常终止' end like concat('%', #{filter}, '%')
+                    OR case c.status when 0 then '草稿' when 1 then '待编制' when 2 then '待审核' when 3 then '待批准' when 4 then '待监造确认' when 5 then '已批准' when 6 then '已关闭' when 7 then '异常终止' end like concat('%', #{filter}, '%')
                     OR date_format(c.update_time, '%Y-%m-%d %H:%i:%s') like concat('%', #{filter}, '%')
                 )
             </if>
@@ -165,9 +165,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         for update
     </select>
 
-    <select id="countChangeBySourcePlanId" parameterType="Long" resultType="int">
-        select count(*) from sf_cnnc_quality_plan_change
-        where source_plan_id = #{sourcePlanId} and del_flag = '0'
+    <select id="selectMaxChangeNoSequence" resultType="int">
+        select coalesce(max(cast(substring(change_no, char_length(#{changeNoPrefix}) + 1) as unsigned)), 0)
+        from sf_cnnc_quality_plan_change
+        where source_plan_id = #{sourcePlanId}
+          and left(change_no, char_length(#{changeNoPrefix})) = #{changeNoPrefix}
+          and substring(change_no, char_length(#{changeNoPrefix}) + 1) regexp '^[0-9]+$'
     </select>
 
     <insert id="insertCnncQualityPlanChange" parameterType="com.liangyu.system.domain.SfCnncQualityPlanChange" useGeneratedKeys="true" keyProperty="changeId">

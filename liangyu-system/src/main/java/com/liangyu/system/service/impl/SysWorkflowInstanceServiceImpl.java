@@ -140,11 +140,47 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             throw new ServiceException("请先配置并启用对应业务流程");
         }
         SysWorkflowConfigSnapshot published = workflowConfigSnapshotMapper.selectLatestWorkflowConfigSnapshotByFormKey(formKey);
+        // 中核变更只认当前固定六节点；旧发布快照会让业务页只剩可识别的监造确认节点。
+        if (isCnncQualityPlanChange(formKey) && !isExpectedCnncQualityPlanChangeNodes(config.getConfigJson()))
+        {
+            throw new ServiceException("中核质量计划变更流程必须重新保存并发布为六节点配置");
+        }
         boolean configChanged = published == null || published.getConfigId() == null
                 || !published.getConfigId().equals(config.getConfigId())
                 || (config.getConfigFingerprint() != null
-                        && !config.getConfigFingerprint().equals(published.getConfigFingerprint()));
+                        && !config.getConfigFingerprint().equals(published.getConfigFingerprint()))
+                || isCnncQualityPlanChangeSnapshotStale(formKey, published);
         return configChanged ? publishWorkflowConfigSnapshot(config, createBy) : published;
+    }
+
+    private boolean isCnncQualityPlanChangeSnapshotStale(Integer formKey, SysWorkflowConfigSnapshot published)
+    {
+        return isCnncQualityPlanChange(formKey)
+                && (published == null || !isExpectedCnncQualityPlanChangeNodes(published.getConfigSnapshot()));
+    }
+
+    private boolean isCnncQualityPlanChange(Integer formKey)
+    {
+        return BusinessFormKey.CNNC_QUALITY_PLAN_CHANGE.code().equals(formKey);
+    }
+
+    private boolean isExpectedCnncQualityPlanChangeNodes(String configJson)
+    {
+        JSONArray nodes = readNodes(configJson);
+        String[] expected = { "CHANGE_DRAFT", "SUPPLIER_PREPARE", "SUPPLIER_REVIEW",
+                "SUPPLIER_APPROVAL", "SUPERVISION_CONFIRM", "COMPLETED" };
+        if (nodes.size() != expected.length)
+        {
+            return false;
+        }
+        for (int i = 0; i < expected.length; i++)
+        {
+            if (!expected[i].equals(nodeCode(nodes.getJSONObject(i), i)))
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
     @Override

@@ -45,21 +45,19 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
     private static final int SOURCE_STATUS_TERMINATED = NuclearQualityPlanStatus.TERMINATED.getCode();
     private static final int SOURCE_STAGE_COMPLETED = NuclearQualityPlanStage.COMPLETED.getCode();
     private static final int STATUS_DRAFT = CnncQualityPlanChangeStatus.DRAFT.getCode();
-    private static final int STATUS_LEGACY_WAIT_SIGN = CnncQualityPlanChangeStatus.LEGACY_WAIT_SIGN.getCode();
     private static final int STATUS_WAIT_PREPARE = CnncQualityPlanChangeStatus.WAIT_PREPARE.getCode();
     private static final int STATUS_WAIT_REVIEW = CnncQualityPlanChangeStatus.WAIT_REVIEW.getCode();
     private static final int STATUS_WAIT_APPROVAL = CnncQualityPlanChangeStatus.WAIT_APPROVAL.getCode();
     private static final int STATUS_WAIT_SUPERVISION = CnncQualityPlanChangeStatus.WAIT_SUPERVISION.getCode();
     private static final int STATUS_APPROVED = CnncQualityPlanChangeStatus.APPROVED.getCode();
     private static final int STAGE_CHANGE_DRAFT = CnncQualityPlanChangeStage.CHANGE_DRAFT.getCode();
-    private static final int STAGE_LEGACY_SUPPLIER_SIGN = CnncQualityPlanChangeStage.LEGACY_SUPPLIER_SIGN.getCode();
     private static final int STAGE_SUPPLIER_PREPARE = CnncQualityPlanChangeStage.SUPPLIER_PREPARE.getCode();
     private static final int STAGE_SUPPLIER_REVIEW = CnncQualityPlanChangeStage.SUPPLIER_REVIEW.getCode();
     private static final int STAGE_SUPPLIER_APPROVAL = CnncQualityPlanChangeStage.SUPPLIER_APPROVAL.getCode();
     private static final int STAGE_SUPERVISION_CONFIRM = CnncQualityPlanChangeStage.SUPERVISION_CONFIRM.getCode();
     private static final int STAGE_COMPLETED = CnncQualityPlanChangeStage.COMPLETED.getCode();
+    private static final String COPY_PERMISSION_MESSAGE = "非流程办理人无权限操作";
     private static final String NODE_CHANGE_DRAFT = "CHANGE_DRAFT";
-    private static final String NODE_LEGACY_SUPPLIER_SIGN = "SUPPLIER_SIGN";
     private static final String NODE_SUPPLIER_PREPARE = "SUPPLIER_PREPARE";
     private static final String NODE_SUPPLIER_REVIEW = "SUPPLIER_REVIEW";
     private static final String NODE_SUPPLIER_APPROVAL = "SUPPLIER_APPROVAL";
@@ -172,7 +170,6 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
         JSONArray nodes = workflowNodes(readNodes(workflowInstanceService.ensureEnabledWorkflowSnapshot(FORM_KEY, null).getConfigSnapshot()));
         data.put("statusOptions", optionArray(new Object[][] {
                 { "草稿", STATUS_DRAFT },
-                { "待编审签", STATUS_LEGACY_WAIT_SIGN },
                 { "待编制", STATUS_WAIT_PREPARE },
                 { "待审核", STATUS_WAIT_REVIEW },
                 { "待批准", STATUS_WAIT_APPROVAL },
@@ -224,6 +221,7 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
     @Transactional(rollbackFor = Exception.class)
     public SfCnncQualityPlanChange copyCnncQualityPlanChange(Long changeId, String operName, Long userId)
     {
+        requireCopyPermission(userId);
         SfCnncQualityPlanChange old = requireExisting(changeId);
         SfCnncQualityPlanChange copy = new SfCnncQualityPlanChange();
         copy.setSourcePlanId(old.getSourcePlanId());
@@ -342,7 +340,8 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
 
     private String nextChangeNo(String sourcePlanNo, Long sourcePlanId)
     {
-        return trim(sourcePlanNo) + "-BG-" + String.format("%04d", changeMapper.countChangeBySourcePlanId(sourcePlanId) + 1);
+        String prefix = trim(sourcePlanNo) + "-BG-";
+        return prefix + String.format("%04d", changeMapper.selectMaxChangeNoSequence(sourcePlanId, prefix) + 1);
     }
 
     private SfCnncQualityPlanChange saveIncoming(SfCnncQualityPlanChange current, SfCnncQualityPlanChange incoming,
@@ -375,11 +374,6 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
         {
             change.setStatus(STATUS_DRAFT);
             change.setStage(STAGE_CHANGE_DRAFT);
-        }
-        else if (NODE_LEGACY_SUPPLIER_SIGN.equals(nodeCode))
-        {
-            change.setStatus(STATUS_LEGACY_WAIT_SIGN);
-            change.setStage(STAGE_LEGACY_SUPPLIER_SIGN);
         }
         else if (NODE_SUPPLIER_PREPARE.equals(nodeCode) || index == 1)
         {
@@ -421,6 +415,7 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
         {
             return;
         }
+        applyWorkflow(change, instance);
         change.setCurrentNodeCode(instance.getCurrentNodeCode());
         change.setCurrentNodeName(instance.getCurrentNodeName());
         change.setCurrentAssigneeName(instance.getCurrentAssigneeName());
@@ -516,6 +511,14 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
                 || workflowInstanceService.isWorkflowManager(FORM_KEY, userId));
     }
 
+    private void requireCopyPermission(Long userId)
+    {
+        if (!workflowInstanceService.isFirstNodeAssignee(FORM_KEY, userId))
+        {
+            throw new ServiceException(COPY_PERMISSION_MESSAGE);
+        }
+    }
+
     private void validateChangeApply(SfCnncQualityPlanChange change)
     {
         if (StringUtils.isEmpty(trim(change.getSourcePlanId() == null ? null : String.valueOf(change.getSourcePlanId()))))
@@ -528,14 +531,6 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
         }
     }
 
-    private void validateSupplierSign(SfCnncQualityPlanChange change)
-    {
-        if (StringUtils.isEmpty(trim(change.getSignJson())))
-        {
-            throw new ServiceException("请填写编审签确认信息");
-        }
-    }
-
     private void validateSupervisionConfirm(SfCnncQualityPlanChange change)
     {
         validateSignField(change, "supervisorName", "请填写监造人员");
@@ -543,12 +538,7 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
 
     private void validateNodeSubmit(SfCnncQualityPlanChange change, String nodeCode)
     {
-        // 新旧流程快照共用同一提交接口，按节点编码校验本节点实际签字字段。
-        if (NODE_LEGACY_SUPPLIER_SIGN.equals(nodeCode))
-        {
-            validateSupplierSign(change);
-            return;
-        }
+        // 按节点编码校验本节点实际签字字段。
         if (NODE_SUPPLIER_PREPARE.equals(nodeCode))
         {
             validateSignField(change, "editorName", "请填写编制人");
@@ -763,26 +753,15 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
         {
             JSONObject source = nodes.getJSONObject(i);
             String nodeCode = trim(source.getString("nodeCode")).toUpperCase();
-            if (NODE_LEGACY_SUPPLIER_SIGN.equals(nodeCode))
-            {
-                // 旧 SUPPLIER_SIGN 快照只剩一个供应商确认节点；响应层拆开展示，节点名称仍由后端统一提供。
-                values.add(workflowNode(source, NODE_SUPPLIER_PREPARE, "编制确认", "供应商编制", "提交至审核确认",
-                        STAGE_SUPPLIER_PREPARE, "editorName", "editorDate", array(NODE_LEGACY_SUPPLIER_SIGN)));
-                values.add(workflowNode(source, NODE_SUPPLIER_REVIEW, "审核确认", "供应商审核", "提交至批准确认",
-                        STAGE_SUPPLIER_REVIEW, "reviewerName", "reviewerDate", new JSONArray()));
-                values.add(workflowNode(source, NODE_SUPPLIER_APPROVAL, "批准确认", "供应商批准", "提交至监造确认",
-                        STAGE_SUPPLIER_APPROVAL, "approverName", "approverDate", new JSONArray()));
-                continue;
-            }
             values.add(workflowNode(source, nodeCode, trim(source.getString("name")), trim(source.getString("role")),
                     trim(source.getString("submitButtonText")), stageForNode(source, i), signNameKey(nodeCode),
-                    signDateKey(nodeCode), new JSONArray()));
+                    signDateKey(nodeCode)));
         }
         return values;
     }
 
     private JSONObject workflowNode(JSONObject source, String nodeCode, String name, String role,
-            String submitButtonText, Integer stage, String signNameKey, String signDateKey, JSONArray nodeCodeAliases)
+            String submitButtonText, Integer stage, String signNameKey, String signDateKey)
     {
         JSONObject node = new JSONObject();
         node.put("nodeCode", nodeCode);
@@ -793,7 +772,6 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
         node.put("stage", stage);
         node.put("sectionKeys", source.get("sectionKeys"));
         node.put("signMode", source.get("signMode"));
-        node.put("nodeCodeAliases", nodeCodeAliases);
         if (StringUtils.isNotEmpty(signNameKey))
         {
             node.put("signNameKey", signNameKey);
@@ -876,16 +854,6 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
             return STAGE_COMPLETED;
         }
         return index + 1;
-    }
-
-    private JSONArray array(Object... values)
-    {
-        JSONArray array = new JSONArray();
-        for (Object value : values)
-        {
-            array.add(value);
-        }
-        return array;
     }
 
     private int nodeIndexByStage(Integer stage)

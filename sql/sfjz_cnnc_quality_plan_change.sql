@@ -20,8 +20,8 @@ CREATE TABLE IF NOT EXISTS `sf_cnnc_quality_plan_change` (
   `category_standard` longtext COMMENT '适用标准/文件名称或编号的变更说明',
   `category_control_point` longtext COMMENT '质量控制点类型的变更说明',
   `sign_json` longtext COMMENT '编制/审核/批准/监造签字JSON',
-  `status` tinyint unsigned NOT NULL DEFAULT 0 COMMENT '状态（0草稿 1待编审签旧流程 2待编制 3待审核 4待批准 5待监造确认 6已批准 7已关闭 8异常终止）',
-  `stage` tinyint unsigned NOT NULL DEFAULT 1 COMMENT '阶段（1变更申请编制 2编审签确认旧流程 3编制确认 4审核确认 5批准确认 6监造确认 7完成）',
+  `status` tinyint unsigned NOT NULL DEFAULT 0 COMMENT '状态（0草稿 1待编制 2待审核 3待批准 4待监造确认 5已批准 6已关闭 7异常终止）',
+  `stage` tinyint unsigned NOT NULL DEFAULT 1 COMMENT '阶段（1变更申请编制 2编制确认 3审核确认 4批准确认 5监造确认 6完成）',
   `workflow_instance_id` bigint DEFAULT NULL COMMENT '通用流程实例ID',
   `form_json` longtext COMMENT '表单内容JSON',
   `attachment_json` longtext COMMENT '附件JSON',
@@ -40,33 +40,8 @@ CREATE TABLE IF NOT EXISTS `sf_cnnc_quality_plan_change` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='中核质量计划变更单表';
 
 ALTER TABLE `sf_cnnc_quality_plan_change`
-  MODIFY `status` tinyint unsigned NOT NULL DEFAULT 0 COMMENT '状态（0草稿 1待编审签旧流程 2待编制 3待审核 4待批准 5待监造确认 6已批准 7已关闭 8异常终止）',
-  MODIFY `stage` tinyint unsigned NOT NULL DEFAULT 1 COMMENT '阶段（1变更申请编制 2编审签确认旧流程 3编制确认 4审核确认 5批准确认 6监造确认 7完成）';
-
--- 只迁移旧四阶段业务表编码；已启动流程实例仍使用各自冻结的 config_snapshot。
-UPDATE `sf_cnnc_quality_plan_change` c
-LEFT JOIN `sys_workflow_instance` i ON i.instance_id = c.workflow_instance_id AND i.del_flag = '0'
-SET c.`status` = CASE c.`status`
-    WHEN 2 THEN 5
-    WHEN 3 THEN 6
-    WHEN 4 THEN 7
-    WHEN 5 THEN 8
-    ELSE c.`status`
-  END
-WHERE c.`status` IN (2, 3, 4, 5)
-  AND c.`stage` <= 4
-  AND (
-    i.current_node_code IS NULL
-    OR i.current_node_code NOT IN ('SUPPLIER_PREPARE', 'SUPPLIER_REVIEW', 'SUPPLIER_APPROVAL')
-  );
-
-UPDATE `sf_cnnc_quality_plan_change`
-SET `stage` = CASE `stage`
-    WHEN 3 THEN 6
-    WHEN 4 THEN 7
-    ELSE `stage`
-  END
-WHERE `stage` IN (3, 4) AND `status` IN (5, 6, 7, 8);
+  MODIFY `status` tinyint unsigned NOT NULL DEFAULT 0 COMMENT '状态（0草稿 1待编制 2待审核 3待批准 4待监造确认 5已批准 6已关闭 7异常终止）',
+  MODIFY `stage` tinyint unsigned NOT NULL DEFAULT 1 COMMENT '阶段（1变更申请编制 2编制确认 3审核确认 4批准确认 5监造确认 6完成）';
 
 SET @cnnc_qpc_menu_id := 2046;
 SET @plan_management_parent_id := (
@@ -153,5 +128,4 @@ ON DUPLICATE KEY UPDATE flow_name = VALUES(flow_name), form_type = VALUES(form_t
 -- DELETE FROM sys_role_menu WHERE menu_id IN (2046, 2047, 2048, 2049, 2050, 2051, 2052);
 -- DELETE FROM sys_menu WHERE menu_id IN (2046, 2047, 2048, 2049, 2050, 2051, 2052);
 -- UPDATE sys_workflow_config SET del_flag = '2', status = 1 WHERE flow_code = 'WF_ZHZLBGD';
--- status/stage 迁移不做通用反推回滚，避免把新流程 3/4/5 编码误还原；需要回退时按上线前备份恢复业务表。
 -- DROP TABLE IF EXISTS sf_cnnc_quality_plan_change;

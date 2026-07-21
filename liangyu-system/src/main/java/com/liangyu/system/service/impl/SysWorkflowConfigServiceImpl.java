@@ -72,7 +72,15 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
     public List<SysWorkflowConfig> selectWorkflowConfigList(SysWorkflowConfig workflowConfig)
     {
         normalizeQuery(workflowConfig);
-        return workflowConfigMapper.selectWorkflowConfigList(workflowConfig);
+        List<SysWorkflowConfig> rows = workflowConfigMapper.selectWorkflowConfigList(workflowConfig);
+        if (rows != null)
+        {
+            for (SysWorkflowConfig row : rows)
+            {
+                normalizeWorkflowConfigForDisplay(row);
+            }
+        }
+        return rows;
     }
 
     @Override
@@ -317,12 +325,12 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
             return workflowConfig;
         }
         JSONObject config = parseConfigJson(workflowConfig.getConfigJson());
-        JSONObject normalized = splitLegacyCnncSupplierSignConfig(workflowConfig, config);
+        JSONObject normalized = splitCnncSupplierSignForDisplay(workflowConfig, config);
         workflowConfig.setConfigJson(JSON.toJSONString(normalized));
         return workflowConfig;
     }
 
-    private JSONObject splitLegacyCnncSupplierSignConfig(SysWorkflowConfig workflowConfig, JSONObject config)
+    private JSONObject splitCnncSupplierSignForDisplay(SysWorkflowConfig workflowConfig, JSONObject config)
     {
         if (!isCnncQualityPlanChangeConfig(workflowConfig))
         {
@@ -334,10 +342,10 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         {
             return config;
         }
-        // 旧配置页曾在前端拆分 SUPPLIER_SIGN；现在响应层统一拆分，避免前端维护业务节点名称。
+        // 配置页曾把供应商确认展示成三段；这里只恢复展示，业务阶段仍只使用新六节点编码。
         JSONObject next = JSON.parseObject(JSON.toJSONString(config));
-        next.put("sections", splitLegacyCnncSupplierSections(config.getJSONArray("sections")));
-        next.put("nodes", splitLegacyCnncSupplierNodes(nodes, supplierIndex));
+        next.put("sections", splitCnncSupplierSections(config.getJSONArray("sections")));
+        next.put("nodes", splitCnncSupplierNodes(nodes, supplierIndex));
         return next;
     }
 
@@ -364,7 +372,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         return -1;
     }
 
-    private JSONArray splitLegacyCnncSupplierSections(JSONArray sections)
+    private JSONArray splitCnncSupplierSections(JSONArray sections)
     {
         JSONArray values = new JSONArray();
         if (sections == null)
@@ -386,7 +394,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         return values;
     }
 
-    private JSONArray splitLegacyCnncSupplierNodes(JSONArray nodes, int supplierIndex)
+    private JSONArray splitCnncSupplierNodes(JSONArray nodes, int supplierIndex)
     {
         JSONArray values = new JSONArray();
         JSONObject supplierNode = nodes.getJSONObject(supplierIndex);
@@ -396,11 +404,11 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
             String nodeCode = trim(node.getString("nodeCode")).toUpperCase();
             if (i == supplierIndex)
             {
-                values.add(splitLegacyCnncSupplierNode(supplierNode, "SUPPLIER_PREPARE", "编制确认", "供应商编制",
+                values.add(splitCnncSupplierNode(supplierNode, "SUPPLIER_PREPARE", "编制确认", "供应商编制",
                         "supplier_prepare", "提交至审核确认"));
-                values.add(splitLegacyCnncSupplierNode(supplierNode, "SUPPLIER_REVIEW", "审核确认", "供应商审核",
+                values.add(splitCnncSupplierNode(supplierNode, "SUPPLIER_REVIEW", "审核确认", "供应商审核",
                         "supplier_review", "提交至批准确认"));
-                values.add(splitLegacyCnncSupplierNode(supplierNode, "SUPPLIER_APPROVAL", "批准确认", "供应商批准",
+                values.add(splitCnncSupplierNode(supplierNode, "SUPPLIER_APPROVAL", "批准确认", "供应商批准",
                         "supplier_approval", "提交至监造确认"));
                 continue;
             }
@@ -413,7 +421,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         return values;
     }
 
-    private JSONObject splitLegacyCnncSupplierNode(JSONObject source, String nodeCode, String name, String role,
+    private JSONObject splitCnncSupplierNode(JSONObject source, String nodeCode, String name, String role,
             String sectionKey, String submitButtonText)
     {
         JSONObject node = JSON.parseObject(JSON.toJSONString(source));
@@ -1332,7 +1340,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
 
     private void validateCnncQualityPlanChangeNodes(JSONArray nodes)
     {
-        // 中核质量计划变更按固定节点编码驱动业务状态和签字字段，禁止发布旧四节点配置。
+        // 中核质量计划变更按固定六节点编码驱动业务状态和签字字段。
         String[] expected = { "CHANGE_DRAFT", "SUPPLIER_PREPARE", "SUPPLIER_REVIEW",
                 "SUPPLIER_APPROVAL", "SUPERVISION_CONFIRM", "COMPLETED" };
         if (nodes.size() != expected.length)

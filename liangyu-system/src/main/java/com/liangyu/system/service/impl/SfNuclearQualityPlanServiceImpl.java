@@ -74,6 +74,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     private static final int STAGE_PROCESS_INTERNAL_APPROVAL = NuclearQualityPlanStage.PROCESS_INTERNAL_APPROVAL.getCode();
     private static final int STAGE_QUALITY_COUNTERSIGN = NuclearQualityPlanStage.QUALITY_COUNTERSIGN.getCode();
     private static final int STAGE_COMPLETED = NuclearQualityPlanStage.COMPLETED.getCode();
+    private static final String COPY_PERMISSION_MESSAGE = "非流程办理人无权限操作";
     private static final String NODE_PROCESS_INTERNAL_REVIEW = "PROCESS_INTERNAL_REVIEW";
     private static final String NODE_PROCESS_INTERNAL_APPROVAL = "PROCESS_INTERNAL_APPROVAL";
     private static final String NODE_QUALITY_COUNTERSIGN = "QUALITY_COUNTERSIGN";
@@ -458,6 +459,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     public SfNuclearQualityPlan copyNuclearQualityPlan(Long planId, String operName, Long userId)
     {
         // 复制业务内容但清除实例、状态和审批痕迹，生成全新草稿。
+        requireCopyPermission(userId);
         SfNuclearQualityPlan old = requireExisting(planId);
         SfNuclearQualityPlan copy = new SfNuclearQualityPlan();
         copy.setTemplateType(old.getTemplateType());
@@ -730,6 +732,14 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         if (!workflowInstanceService.isCurrentAssignee(FORM_KEY, plan.getWorkflowInstanceId(), userId))
         {
             throw new ServiceException("当前用户不是当前节点办理人，不能执行该操作");
+        }
+    }
+
+    private void requireCopyPermission(Long userId)
+    {
+        if (!workflowInstanceService.isFirstNodeAssignee(FORM_KEY, userId))
+        {
+            throw new ServiceException(COPY_PERMISSION_MESSAGE);
         }
     }
 

@@ -3,6 +3,7 @@ package com.liangyu.system.mapper;
 import com.liangyu.system.domain.SfCnncQualityPlanChange;
 import com.liangyu.system.domain.SfNuclearQualityPlan;
 import java.util.List;
+import org.apache.ibatis.annotations.Param;
 
 /** 中核质量计划变更单业务表的数据访问接口。 */
 public interface SfCnncQualityPlanChangeMapper
@@ -19,8 +20,8 @@ public interface SfCnncQualityPlanChangeMapper
     /** 流程办理前加行锁读取业务单，防止阶段并发推进。 */
     SfCnncQualityPlanChange selectCnncQualityPlanChangeByIdForUpdate(Long changeId);
 
-    /** 统计同一源质量计划已创建的未删除变更单数量。 */
-    int countChangeBySourcePlanId(Long sourcePlanId);
+    /** 查询同一源质量计划历史变更单编号的最大流水号，包含已逻辑删除记录。 */
+    int selectMaxChangeNoSequence(@Param("sourcePlanId") Long sourcePlanId, @Param("changeNoPrefix") String changeNoPrefix);
 
     /** 新增变更单草稿。 */
     int insertCnncQualityPlanChange(SfCnncQualityPlanChange change);
