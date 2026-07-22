@@ -1,0 +1,48 @@
+package com.liangyu.system.mapper;
+
+import java.util.List;
+import org.apache.ibatis.annotations.Param;
+import com.liangyu.system.domain.SfInternalWitnessPlan;
+
+/**
+ * 厂内见证计划 Mapper。
+ *
+ * 功能职责：提供厂内见证计划主表查询、写入、软删除、状态流转和来源候选查询。
+ * 输入：计划实体、计划ID集合、来源筛选条件和当前操作人。
+ * 输出：计划列表、详情、候选快照或数据库影响行数。
+ * 约束：列表查询只使用 sf_internal_witness_plan 快照字段，不 join 来源业务表。
+ */
+public interface SfInternalWitnessPlanMapper
+{
+    List<SfInternalWitnessPlan> selectInternalWitnessPlanList(SfInternalWitnessPlan plan);
+
+    SfInternalWitnessPlan selectInternalWitnessPlanById(Long planId);
+
+    SfInternalWitnessPlan selectInternalWitnessPlanByIdForUpdate(Long planId);
+
+    SfInternalWitnessPlan selectInternalWitnessPlanByActiveKey(String activeKey);
+
+    int insertInternalWitnessPlan(SfInternalWitnessPlan plan);
+
+    int updateInternalWitnessPlan(SfInternalWitnessPlan plan);
+
+    int updateWorkflowState(SfInternalWitnessPlan plan);
+
+    int softDeleteInternalWitnessPlanByIds(@Param("planIds") Long[] planIds, @Param("updateBy") String updateBy);
+
+    int updatePlanStatusByIds(@Param("planIds") Long[] planIds, @Param("planStatus") Integer planStatus,
+            @Param("updateBy") String updateBy);
+
+    int updateAttachmentJson(@Param("planId") Long planId, @Param("attachmentJson") String attachmentJson,
+            @Param("updateBy") String updateBy);
+
+    List<SfInternalWitnessPlan> selectNuclearPlanOptions(@Param("filter") String filter);
+
+    SfInternalWitnessPlan selectNuclearPlanSnapshot(@Param("sourcePlanId") Long sourcePlanId);
+
+    String selectNuclearPlanFormJson(@Param("sourcePlanId") Long sourcePlanId);
+
+    List<SfInternalWitnessPlan> selectDispatchJobOptions(@Param("filter") String filter);
+
+    List<SfInternalWitnessPlan> selectDispatchPointOptions(@Param("jobNo") String jobNo);
+}

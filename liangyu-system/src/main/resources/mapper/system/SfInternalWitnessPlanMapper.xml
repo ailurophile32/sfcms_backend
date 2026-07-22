@@ -1,0 +1,282 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.liangyu.system.mapper.SfInternalWitnessPlanMapper">
+
+    <resultMap type="com.liangyu.system.domain.SfInternalWitnessPlan" id="SfInternalWitnessPlanResult">
+        <id     property="planId"             column="plan_id"             />
+        <result property="sourceType"         column="source_type"         />
+        <result property="sourcePlanId"       column="source_plan_id"      />
+        <result property="sourceDetailId"     column="source_detail_id"    />
+        <result property="sourceRowKey"       column="source_row_key"      />
+        <result property="templateId"         column="template_id"         />
+        <result property="workflowInstanceId" column="workflow_instance_id"/>
+        <result property="activeKey"          column="active_key"          />
+        <result property="jobNo"              column="job_no"              />
+        <result property="projectName"        column="project_name"        />
+        <result property="planBasis"          column="plan_basis"          />
+        <result property="componentName"      column="component_name"      />
+        <result property="processName"        column="process_name"        />
+        <result property="witnessPointCode"   column="witness_point_code"  />
+        <result property="witnessPointName"   column="witness_point_name"  />
+        <result property="plannedWitnessDate" column="planned_witness_date"/>
+        <result property="noticeWorkDays"     column="notice_work_days"    />
+        <result property="noticeDate"         column="notice_date"         />
+        <result property="ownerUserId"        column="owner_user_id"       />
+        <result property="ownerName"          column="owner_name"          />
+        <result property="planStatus"         column="plan_status"         />
+        <result property="witnessResult"      column="witness_result"      />
+        <result property="isAb"               column="is_ab"               />
+        <result property="workArea"           column="work_area"           />
+        <result property="matchOffset"        column="match_offset"        />
+        <result property="onlineFlowFlag"     column="online_flow_flag"    />
+        <result property="responsibleAreaJson" column="responsible_area_json"/>
+        <result property="reason"             column="reason"              />
+        <result property="serialNo"           column="serial_no"           />
+        <result property="witnessNoticeDate"  column="witness_notice_date" />
+        <result property="ncrNo"              column="ncr_no"              />
+        <result property="linkedNoticeNo"     column="linked_notice_no"    />
+        <result property="linkedWorkOrderNo"  column="linked_work_order_no"/>
+        <result property="attachmentJson"     column="attachment_json"     />
+        <result property="matchStatus"        column="match_status"        />
+        <result property="delFlag"            column="del_flag"            />
+        <result property="createBy"           column="create_by"           />
+        <result property="createTime"         column="create_time"         />
+        <result property="updateBy"           column="update_by"           />
+        <result property="updateTime"         column="update_time"         />
+        <result property="remark"             column="remark"              />
+    </resultMap>
+
+    <sql id="selectInternalWitnessPlanVo">
+        select p.plan_id, p.source_type, p.source_plan_id, p.source_detail_id, p.source_row_key,
+               p.template_id, p.workflow_instance_id, p.active_key, p.job_no, p.project_name, p.plan_basis,
+               p.component_name, p.process_name, p.witness_point_code, p.witness_point_name,
+               p.planned_witness_date, p.notice_work_days, p.notice_date, p.owner_user_id, p.owner_name,
+               p.plan_status, p.witness_result, p.is_ab, p.work_area, p.match_offset, p.online_flow_flag,
+               p.responsible_area_json, p.reason, p.serial_no, p.witness_notice_date, p.ncr_no,
+               p.linked_notice_no, p.linked_work_order_no, p.attachment_json, p.match_status, p.del_flag,
+               p.create_by, p.create_time, p.update_by, p.update_time, p.remark
+        from sf_internal_witness_plan p
+    </sql>
+
+    <select id="selectInternalWitnessPlanList" parameterType="com.liangyu.system.domain.SfInternalWitnessPlan" resultMap="SfInternalWitnessPlanResult">
+        <!-- 列表只查主表快照字段，避免 source_type 多态引用导致来源表 join 慢查询。 -->
+        <include refid="selectInternalWitnessPlanVo"/>
+        <where>
+            p.del_flag = '0'
+            <if test="sourceType != null">AND p.source_type = #{sourceType}</if>
+            <if test="planStatus != null">AND p.plan_status = #{planStatus}</if>
+            <if test="jobNo != null and jobNo != ''">AND p.job_no like concat('%', #{jobNo}, '%')</if>
+            <if test="projectName != null and projectName != ''">AND p.project_name like concat('%', #{projectName}, '%')</if>
+            <if test="workArea != null and workArea != ''">AND p.work_area = #{workArea}</if>
+            <if test="ownerName != null and ownerName != ''">AND p.owner_name like concat('%', #{ownerName}, '%')</if>
+            <if test="planIds != null and planIds.length > 0">
+                AND p.plan_id in
+                <foreach collection="planIds" item="planId" open="(" separator="," close=")">
+                    #{planId}
+                </foreach>
+            </if>
+            <if test="filter != null and filter != ''">
+                AND (
+                    p.job_no like concat('%', #{filter}, '%')
+                    OR p.project_name like concat('%', #{filter}, '%')
+                    OR p.plan_basis like concat('%', #{filter}, '%')
+                    OR p.component_name like concat('%', #{filter}, '%')
+                    OR p.process_name like concat('%', #{filter}, '%')
+                    OR p.witness_point_name like concat('%', #{filter}, '%')
+                    OR p.owner_name like concat('%', #{filter}, '%')
+                    OR p.work_area like concat('%', #{filter}, '%')
+                    OR p.reason like concat('%', #{filter}, '%')
+                    OR date_format(p.planned_witness_date, '%Y-%m-%d') like concat('%', #{filter}, '%')
+                    OR date_format(p.notice_date, '%Y-%m-%d') like concat('%', #{filter}, '%')
+                )
+            </if>
+        </where>
+        order by p.plan_id desc
+    </select>
+
+    <select id="selectInternalWitnessPlanById" parameterType="Long" resultMap="SfInternalWitnessPlanResult">
+        <include refid="selectInternalWitnessPlanVo"/>
+        where p.plan_id = #{planId} and p.del_flag = '0'
+    </select>
+
+    <select id="selectInternalWitnessPlanByIdForUpdate" parameterType="Long" resultMap="SfInternalWitnessPlanResult">
+        <include refid="selectInternalWitnessPlanVo"/>
+        where p.plan_id = #{planId} and p.del_flag = '0'
+        for update
+    </select>
+
+    <select id="selectInternalWitnessPlanByActiveKey" parameterType="String" resultMap="SfInternalWitnessPlanResult">
+        <include refid="selectInternalWitnessPlanVo"/>
+        where p.active_key = #{activeKey} and p.del_flag = '0'
+        limit 1
+    </select>
+
+    <insert id="insertInternalWitnessPlan" parameterType="com.liangyu.system.domain.SfInternalWitnessPlan" useGeneratedKeys="true" keyProperty="planId">
+        insert into sf_internal_witness_plan(
+            source_type, source_plan_id, source_detail_id, source_row_key, template_id, workflow_instance_id,
+            active_key, job_no, project_name, plan_basis, component_name, process_name, witness_point_code,
+            witness_point_name, planned_witness_date, notice_work_days, notice_date, owner_user_id, owner_name,
+            plan_status, witness_result, is_ab, work_area, match_offset, online_flow_flag, responsible_area_json,
+            reason, serial_no, witness_notice_date, ncr_no, linked_notice_no, linked_work_order_no, attachment_json,
+            match_status, del_flag, remark,
+            <if test="createBy != null and createBy != ''">create_by,</if>
+            create_time
+        ) values (
+            #{sourceType}, #{sourcePlanId}, #{sourceDetailId}, #{sourceRowKey}, #{templateId}, #{workflowInstanceId},
+            #{activeKey}, #{jobNo}, #{projectName}, #{planBasis}, #{componentName}, #{processName}, #{witnessPointCode},
+            #{witnessPointName}, #{plannedWitnessDate}, #{noticeWorkDays}, #{noticeDate}, #{ownerUserId}, #{ownerName},
+            #{planStatus}, #{witnessResult}, #{isAb}, #{workArea}, #{matchOffset}, #{onlineFlowFlag}, #{responsibleAreaJson},
+            #{reason}, #{serialNo}, #{witnessNoticeDate}, #{ncrNo}, #{linkedNoticeNo}, #{linkedWorkOrderNo}, #{attachmentJson},
+            #{matchStatus}, '0', #{remark},
+            <if test="createBy != null and createBy != ''">#{createBy},</if>
+            sysdate()
+        )
+    </insert>
+
+    <update id="updateInternalWitnessPlan" parameterType="com.liangyu.system.domain.SfInternalWitnessPlan">
+        update sf_internal_witness_plan
+        <set>
+            source_type = #{sourceType},
+            source_plan_id = #{sourcePlanId},
+            source_detail_id = #{sourceDetailId},
+            source_row_key = #{sourceRowKey},
+            template_id = #{templateId},
+            workflow_instance_id = #{workflowInstanceId},
+            active_key = #{activeKey},
+            job_no = #{jobNo},
+            project_name = #{projectName},
+            plan_basis = #{planBasis},
+            component_name = #{componentName},
+            process_name = #{processName},
+            witness_point_code = #{witnessPointCode},
+            witness_point_name = #{witnessPointName},
+            planned_witness_date = #{plannedWitnessDate},
+            notice_work_days = #{noticeWorkDays},
+            notice_date = #{noticeDate},
+            owner_user_id = #{ownerUserId},
+            owner_name = #{ownerName},
+            plan_status = #{planStatus},
+            witness_result = #{witnessResult},
+            is_ab = #{isAb},
+            work_area = #{workArea},
+            match_offset = #{matchOffset},
+            online_flow_flag = #{onlineFlowFlag},
+            responsible_area_json = #{responsibleAreaJson},
+            reason = #{reason},
+            serial_no = #{serialNo},
+            witness_notice_date = #{witnessNoticeDate},
+            ncr_no = #{ncrNo},
+            linked_notice_no = #{linkedNoticeNo},
+            linked_work_order_no = #{linkedWorkOrderNo},
+            attachment_json = #{attachmentJson},
+            match_status = #{matchStatus},
+            remark = #{remark},
+            <if test="updateBy != null and updateBy != ''">update_by = #{updateBy},</if>
+            update_time = sysdate()
+        </set>
+        where plan_id = #{planId} and del_flag = '0'
+    </update>
+
+    <update id="updateWorkflowState" parameterType="com.liangyu.system.domain.SfInternalWitnessPlan">
+        update sf_internal_witness_plan
+        set workflow_instance_id = #{workflowInstanceId},
+            plan_status = #{planStatus},
+            update_by = #{updateBy},
+            update_time = sysdate()
+        where plan_id = #{planId} and del_flag = '0'
+    </update>
+
+    <update id="softDeleteInternalWitnessPlanByIds">
+        update sf_internal_witness_plan
+        set del_flag = '2',
+            active_key = null,
+            update_by = #{updateBy},
+            update_time = sysdate()
+        where del_flag = '0'
+          and plan_id in
+        <foreach collection="planIds" item="planId" open="(" separator="," close=")">
+            #{planId}
+        </foreach>
+    </update>
+
+    <update id="updatePlanStatusByIds">
+        update sf_internal_witness_plan
+        set plan_status = #{planStatus},
+            update_by = #{updateBy},
+            update_time = sysdate()
+        where del_flag = '0'
+          and plan_id in
+        <foreach collection="planIds" item="planId" open="(" separator="," close=")">
+            #{planId}
+        </foreach>
+    </update>
+
+    <update id="updateAttachmentJson">
+        update sf_internal_witness_plan
+        set attachment_json = #{attachmentJson},
+            update_by = #{updateBy},
+            update_time = sysdate()
+        where plan_id = #{planId} and del_flag = '0'
+    </update>
+
+    <select id="selectNuclearPlanOptions" resultMap="SfInternalWitnessPlanResult">
+        select p.plan_id as source_plan_id, 0 as source_type, p.project_name, 'ITP' as plan_basis,
+               p.plan_no as job_no, p.plan_title as component_name
+        from sf_nuclear_quality_plan p
+        where p.del_flag = '0'
+          and (
+              #{filter} is null or #{filter} = ''
+              or p.project_name like concat('%', #{filter}, '%')
+              or p.plan_no like concat('%', #{filter}, '%')
+              or p.plan_title like concat('%', #{filter}, '%')
+          )
+        order by p.plan_id desc
+        limit 20
+    </select>
+
+    <select id="selectNuclearPlanSnapshot" resultMap="SfInternalWitnessPlanResult">
+        select p.plan_id as source_plan_id, 0 as source_type, p.project_name, 'ITP' as plan_basis,
+               p.plan_no as job_no, p.plan_title as component_name
+        from sf_nuclear_quality_plan p
+        where p.plan_id = #{sourcePlanId} and p.del_flag = '0'
+    </select>
+
+    <select id="selectNuclearPlanFormJson" resultType="String">
+        select p.form_json
+        from sf_nuclear_quality_plan p
+        where p.plan_id = #{sourcePlanId} and p.del_flag = '0'
+    </select>
+
+    <select id="selectDispatchJobOptions" resultMap="SfInternalWitnessPlanResult">
+        select min(d.plan_id) as source_plan_id, min(d.detail_id) as source_detail_id, 1 as source_type,
+               d.job_no, max(ifnull(d.product_type, '')) as project_name, count(1) as notice_work_days
+        from sf_dispatch_plan_detail d
+        where d.del_flag = '0'
+          and d.is_supervised = 'Y'
+          and (#{filter} is null or #{filter} = '' or d.job_no like concat('%', #{filter}, '%'))
+        group by d.job_no
+        order by max(d.update_time) desc, max(d.detail_id) desc
+        limit 20
+    </select>
+
+    <select id="selectDispatchPointOptions" resultMap="SfInternalWitnessPlanResult">
+        select 1 as source_type, d.plan_id as source_plan_id, d.detail_id as source_detail_id,
+               d.job_no, ifnull(d.product_type, '') as project_name, 'ITP' as plan_basis,
+               ifnull(t.component_name, '') as component_name, d.process_name,
+               t.template_id, t.witness_point as witness_point_code,
+               ifnull(t.witness_point, d.process_name) as witness_point_name,
+               d.plan_finish_date as planned_witness_date, ifnull(t.match_offset, 0) as match_offset,
+               d.work_area, case when t.template_id is null then 0 else 1 end as match_status
+        from sf_dispatch_plan_detail d
+        left join sf_witness_point_template t
+          on t.plan_process = d.process_name
+         and (t.work_area = d.work_area or t.work_area = '' or d.work_area is null)
+         and t.status = '0'
+        where d.del_flag = '0'
+          and d.is_supervised = 'Y'
+          and d.job_no = #{jobNo}
+        order by d.plan_finish_date asc, d.detail_id asc
+    </select>
+</mapper>

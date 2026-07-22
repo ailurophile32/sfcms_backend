@@ -275,4 +275,16 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
           and p.del_flag = '0'
     </update>
 
+    <update id="updateWitnessPlanStatusByDetailIds">
+        update sf_dispatch_plan_detail
+        set witness_plan_status = #{witnessPlanStatus},
+            update_by = #{updateBy},
+            update_time = sysdate()
+        where del_flag = '0'
+          and detail_id in
+        <foreach collection="detailIds" item="detailId" open="(" separator="," close=")">
+            #{detailId}
+        </foreach>
+    </update>
+
 </mapper>

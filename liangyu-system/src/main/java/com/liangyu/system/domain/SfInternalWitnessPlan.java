@@ -1,0 +1,239 @@
+package com.liangyu.system.domain;
+
+import java.util.Date;
+import java.util.List;
+import com.alibaba.fastjson2.JSONArray;
+import com.liangyu.common.annotation.Excel;
+import com.liangyu.common.annotation.Excel.Type;
+import com.liangyu.common.config.serializer.FlexibleDateDeserializer;
+import com.liangyu.common.core.domain.BaseEntity;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+import lombok.Data;
+import lombok.EqualsAndHashCode;
+import tools.jackson.databind.annotation.JsonDeserialize;
+
+/**
+ * 厂内见证计划对象 sf_internal_witness_plan。
+ *
+ * 功能职责：承载厂内见证计划列表、来源快照、下达状态、附件元数据和流程引用。
+ * 输入：手工建点、核电质量计划选取、生产调度计划选取、列表筛选和批量操作。
+ * 输出：列表、详情、导出 Excel 行和流程业务单摘要。
+ * 约束：列表、排序和导出只使用本表快照字段，不实时 join 来源计划表。
+ */
+@Data
+@EqualsAndHashCode(callSuper = true)
+public class SfInternalWitnessPlan extends BaseEntity
+{
+    private static final long serialVersionUID = 1L;
+
+    /** 厂内见证计划ID */
+    @Excel(name = "厂内见证计划ID", type = Type.IMPORT)
+    private Long planId;
+
+    /** 来源类型（0核电计划 1调度计划 2手工建点） */
+    private Integer sourceType;
+
+    /** 来源计划ID */
+    private Long sourcePlanId;
+
+    /** 来源明细ID */
+    private Long sourceDetailId;
+
+    /** 核电质量计划 JSON 明细行标识 */
+    private String sourceRowKey;
+
+    /** 见证点模板ID */
+    private Long templateId;
+
+    /** 通用流程实例ID */
+    private Long workflowInstanceId;
+
+    /** 未删除数据唯一键，逻辑删除时置空。 */
+    private String activeKey;
+
+    /** 工号 */
+    @Excel(name = "工号")
+    @NotBlank(message = "工号不能为空")
+    @Size(max = 100, message = "工号长度不能超过100个字符")
+    private String jobNo;
+
+    /** 项目 */
+    @Excel(name = "项目")
+    @NotBlank(message = "项目不能为空")
+    @Size(max = 100, message = "项目长度不能超过100个字符")
+    private String projectName;
+
+    /** 计划依据类型 */
+    @Excel(name = "计划依据")
+    @Size(max = 50, message = "计划依据长度不能超过50个字符")
+    private String planBasis;
+
+    /** 部件名称 */
+    @Excel(name = "部件名称")
+    @Size(max = 255, message = "部件名称长度不能超过255个字符")
+    private String componentName;
+
+    /** 工序 */
+    @Excel(name = "工序")
+    @Size(max = 255, message = "工序长度不能超过255个字符")
+    private String processName;
+
+    /** 见证点字典值 */
+    private String witnessPointCode;
+
+    /** 见证点展示文本 */
+    @Excel(name = "见证点")
+    @NotBlank(message = "见证点不能为空")
+    @Size(max = 500, message = "见证点长度不能超过500个字符")
+    private String witnessPointName;
+
+    /** 计划见证日期 */
+    @Excel(name = "计划见证日期", dateFormat = "yyyy-MM-dd")
+    @JsonDeserialize(using = FlexibleDateDeserializer.class)
+    private Date plannedWitnessDate;
+
+    /** 提前通知工作日 */
+    @Excel(name = "提前通知工作日")
+    private Integer noticeWorkDays;
+
+    /** 提前通知时间 */
+    @Excel(name = "提前通知时间", dateFormat = "yyyy-MM-dd")
+    @JsonDeserialize(using = FlexibleDateDeserializer.class)
+    private Date noticeDate;
+
+    /** 负责人用户ID */
+    private Long ownerUserId;
+
+    /** 负责人姓名快照 */
+    @Excel(name = "负责人")
+    @Size(max = 64, message = "负责人长度不能超过64个字符")
+    private String ownerName;
+
+    /** 计划状态 */
+    private Integer planStatus;
+
+    /** 计划状态展示文本，仅用于导出。 */
+    @Excel(name = "计划状态")
+    private String planStatusLabel;
+
+    /** 见证结果 */
+    private Integer witnessResult;
+
+    /** 见证结果展示文本，仅用于导出。 */
+    @Excel(name = "见证状态")
+    private String witnessResultLabel;
+
+    /** 是否AB类（0否 1是） */
+    private Integer isAb;
+
+    /** 是否AB展示文本，仅用于导出。 */
+    @Excel(name = "是否AB")
+    private String isAbLabel;
+
+    /** 工区字典值 */
+    @Excel(name = "工区")
+    @Size(max = 100, message = "工区长度不能超过100个字符")
+    private String workArea;
+
+    /** 匹配修正天数 */
+    @Excel(name = "匹配修正")
+    private Integer matchOffset;
+
+    /** 是否启动网上见证流程 */
+    private Integer onlineFlowFlag;
+
+    /** 启动网上见证流程展示文本，仅用于导出。 */
+    @Excel(name = "启动网上见证流程")
+    private String onlineFlowLabel;
+
+    /** 责任工区/处室 JSON */
+    private String responsibleAreaJson;
+
+    /** 责任工区/处室展示文本，仅用于导出。 */
+    @Excel(name = "责任工区/处室")
+    private String responsibleAreaLabel;
+
+    /** 原因 */
+    @Excel(name = "原因")
+    @Size(max = 500, message = "原因长度不能超过500个字符")
+    private String reason;
+
+    /** 序号 */
+    @Excel(name = "序号")
+    private String serialNo;
+
+    /** 见证通知日期 */
+    @Excel(name = "见证通知日期", dateFormat = "yyyy-MM-dd")
+    @JsonDeserialize(using = FlexibleDateDeserializer.class)
+    private Date witnessNoticeDate;
+
+    /** NCR/关联单号 */
+    @Excel(name = "NCR/关联单号")
+    private String ncrNo;
+
+    /** 关联通知单 */
+    @Excel(name = "关联通知单")
+    private String linkedNoticeNo;
+
+    /** 关联工作联系单 */
+    @Excel(name = "关联工作联系单")
+    private String linkedWorkOrderNo;
+
+    /** 附件 JSON */
+    @Excel(name = "附件")
+    private String attachmentJson;
+
+    /** 计划匹配状态 */
+    private Integer matchStatus;
+
+    /** 计划匹配状态展示文本，仅用于导出。 */
+    @Excel(name = "计划匹配状态")
+    private String matchStatusLabel;
+
+    /** 删除标志（0存在 2删除） */
+    private String delFlag;
+
+    /** 列表通用搜索关键字，仅用于查询。 */
+    private String filter;
+
+    /** 批量导出或批量查询的计划ID集合。 */
+    private Long[] planIds;
+
+    /** Workflow action opinion, saved to workflow task/log records. */
+    private String workflowOpinion;
+
+    /** Selected assignees for the next confirmation node when issuing the plan. */
+    private List<Long> nextAssigneeUserIds;
+
+    /** Runtime workflow node list for frontend display. */
+    private JSONArray workflowNodes;
+
+    private String currentNodeCode;
+
+    private String currentNodeName;
+
+    private Integer currentNodeType;
+
+    private List<Long> currentAssigneeIds;
+
+    private String currentAssigneeName;
+
+    private Integer signMode;
+
+    private Integer completedAssigneeCount;
+
+    private Integer totalAssigneeCount;
+
+    private Integer historyComplete;
+
+    private Boolean canOperate;
+
+    private Boolean canReject;
+
+    private String submitButtonText;
+
+    private List<Long> defaultIssueAssigneeUserIds;
+
+    private JSONArray issueAssigneeOptions;
+}

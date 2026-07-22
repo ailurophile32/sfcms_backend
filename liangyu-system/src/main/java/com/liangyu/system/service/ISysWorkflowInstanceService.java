@@ -6,6 +6,7 @@ import com.liangyu.system.domain.SysWorkflowConfigSnapshot;
 import com.liangyu.system.domain.SysWorkflowTask;
 import com.liangyu.system.domain.SysWorkflowLog;
 import java.util.List;
+import java.util.Map;
 
 /** 通用流程运行服务，统一管理快照、实例、任务、流转、日志和待办通知。 */
 public interface ISysWorkflowInstanceService
@@ -48,6 +49,10 @@ public interface ISysWorkflowInstanceService
 
     /** 使用启用快照启动业务流程并生成首节点任务。 */
     SysWorkflowInstance startWorkflowInstance(Integer formKey, Long businessId, String businessNo, String createBy);
+
+    /** Starts an instance after overriding selected node assignees in this instance snapshot only. */
+    SysWorkflowInstance startWorkflowInstance(Integer formKey, Long businessId, String businessNo, String createBy,
+            Map<Integer, List<Long>> nodeAssigneeOverrides);
 
     /** 办理当前任务；按或签/会签规则决定等待、流转或办结。 */
     SysWorkflowInstance advanceWorkflowInstance(Long instanceId, int expectedNodeIndex, String action, Long operatorUserId,

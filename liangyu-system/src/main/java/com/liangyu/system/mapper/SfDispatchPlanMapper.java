@@ -43,4 +43,7 @@ public interface SfDispatchPlanMapper
     int softDeleteDispatchPlanDetailByPlanIds(@Param("planIds") Long[] planIds, @Param("updateBy") String updateBy);
 
     int refreshDispatchPlanStats(@Param("planId") Long planId, @Param("updateBy") String updateBy);
+
+    int updateWitnessPlanStatusByDetailIds(@Param("detailIds") Long[] detailIds,
+            @Param("witnessPlanStatus") Integer witnessPlanStatus, @Param("updateBy") String updateBy);
 }
