@@ -98,9 +98,12 @@ class SfDispatchPlanServiceImplTest
             "2025-11-09", "2025-11-9", "2025/11/9", "25/11/9",
             "2025.11.9", "2025年11月9日", "2025-11-09 00:00:00"))
         {
+            SfDispatchPlan plan = mapper.readValue(
+                "{\"meetingDate\":\"" + value + "\"}", SfDispatchPlan.class);
             SfDispatchPlanDetail detail = mapper.readValue(
                 "{\"planStartDate\":\"" + value + "\",\"planFinishDate\":\"" + value + "\"}",
                 SfDispatchPlanDetail.class);
+            assertEquals("2025-11-09", DateUtils.dateTime(plan.getMeetingDate()), value);
             assertEquals("2025-11-09", DateUtils.dateTime(detail.getPlanStartDate()), value);
             assertEquals("2025-11-09", DateUtils.dateTime(detail.getPlanFinishDate()), value);
         }
