@@ -1,0 +1,68 @@
+package com.liangyu.system.service;
+
+import java.util.List;
+import java.util.Map;
+import com.liangyu.system.domain.SfInternalWitnessPlan;
+
+/**
+ * 厂内见证计划 Service。
+ *
+ * 功能职责：封装厂内见证计划查询、手工建点、来源选取创建、状态流转、附件保存、模板反存和软删除。
+ * 输入：页面查询条件、计划表单、来源候选快照、计划ID集合和当前操作人。
+ * 输出：计划列表、详情、选项元数据、候选列表或数据库影响行数。
+ * 约束：列表和导出只使用主表快照字段；来源表查询仅服务选取弹框和来源追溯。
+ */
+public interface ISfInternalWitnessPlanService
+{
+    Map<String, Object> selectInternalWitnessPlanMeta();
+
+    /** Returns list metadata plus workflow summary options scoped to the current user. */
+    Map<String, Object> selectInternalWitnessPlanMeta(Long userId);
+
+    List<SfInternalWitnessPlan> selectInternalWitnessPlanList(SfInternalWitnessPlan plan);
+
+    /** Returns a list with workflow operation flags scoped to the current user. */
+    List<SfInternalWitnessPlan> selectInternalWitnessPlanList(SfInternalWitnessPlan plan, Long userId);
+
+    SfInternalWitnessPlan selectInternalWitnessPlanById(Long planId);
+
+    /** Returns plan detail with runtime workflow summary and operation flags. */
+    SfInternalWitnessPlan selectInternalWitnessPlanById(Long planId, Long userId);
+
+    /** Starts the workflow and submits the first node, overriding the confirmation assignees. */
+    SfInternalWitnessPlan issueInternalWitnessPlan(Long planId, SfInternalWitnessPlan plan, String operName, Long userId);
+
+    /** Confirms receipt at the current workflow node. */
+    SfInternalWitnessPlan confirmInternalWitnessPlan(Long planId, SfInternalWitnessPlan plan, String operName, Long userId);
+
+    /** Rejects the current workflow node back to the previous node with a required reason. */
+    SfInternalWitnessPlan rejectInternalWitnessPlan(Long planId, SfInternalWitnessPlan plan, String operName, Long userId);
+
+    int insertInternalWitnessPlan(SfInternalWitnessPlan plan, String operName);
+
+    int updateInternalWitnessPlan(SfInternalWitnessPlan plan, String operName);
+
+    int deleteInternalWitnessPlanByIds(Long[] planIds, String operName);
+
+    int issueInternalWitnessPlanByIds(Long[] planIds, String operName);
+
+    int confirmInternalWitnessPlanByIds(Long[] planIds, String operName);
+
+    int withdrawInternalWitnessPlanByIds(Long[] planIds, String operName);
+
+    int updateAttachmentJson(Long planId, String attachmentJson, String operName);
+
+    int backToWitnessTemplateByIds(Long[] planIds, String operName);
+
+    int createFromNuclearPlans(List<SfInternalWitnessPlan> plans, String operName);
+
+    int createFromDispatchPlans(List<SfInternalWitnessPlan> plans, String operName);
+
+    List<SfInternalWitnessPlan> selectNuclearPlanOptions(String filter);
+
+    List<SfInternalWitnessPlan> selectNuclearPointOptions(Long sourcePlanId);
+
+    List<SfInternalWitnessPlan> selectDispatchJobOptions(String filter);
+
+    List<SfInternalWitnessPlan> selectDispatchPointOptions(String jobNo);
+}

@@ -1,0 +1,55 @@
+package com.liangyu.system.utils;
+
+import java.util.Map;
+import com.liangyu.common.utils.StringUtils;
+
+/** 厂内见证计划列表排序字段白名单，只允许映射主表快照字段。 */
+public final class SfInternalWitnessPlanOrderBy
+{
+    private static final Map<String, String> ORDER_COLUMNS = Map.ofEntries(
+            Map.entry("jobNo", "p.job_no"),
+            Map.entry("projectName", "p.project_name"),
+            Map.entry("planBasis", "p.plan_basis"),
+            Map.entry("componentName", "p.component_name"),
+            Map.entry("processName", "p.process_name"),
+            Map.entry("witnessPointName", "p.witness_point_name"),
+            Map.entry("plannedWitnessDate", "p.planned_witness_date"),
+            Map.entry("noticeWorkDays", "p.notice_work_days"),
+            Map.entry("noticeDate", "p.notice_date"),
+            Map.entry("ownerName", "p.owner_name"),
+            Map.entry("planStatus", "p.plan_status"),
+            Map.entry("sourceType", "p.source_type"),
+            Map.entry("isAb", "p.is_ab"),
+            Map.entry("workArea", "p.work_area"),
+            Map.entry("matchOffset", "p.match_offset"),
+            Map.entry("matchStatus", "p.match_status"),
+            Map.entry("updateTime", "p.update_time"));
+
+    private SfInternalWitnessPlanOrderBy()
+    {
+    }
+
+    /** 根据前端排序字段生成安全 SQL order by 片段。 */
+    public static String resolveListOrderBy(String orderByColumn, String isAsc)
+    {
+        if (StringUtils.isEmpty(orderByColumn))
+        {
+            return "";
+        }
+        String column = ORDER_COLUMNS.get(orderByColumn);
+        if (StringUtils.isEmpty(column))
+        {
+            return "";
+        }
+        return column + " " + normalizeDirection(isAsc);
+    }
+
+    private static String normalizeDirection(String isAsc)
+    {
+        if ("descending".equals(isAsc) || "desc".equalsIgnoreCase(isAsc))
+        {
+            return "desc";
+        }
+        return "asc";
+    }
+}

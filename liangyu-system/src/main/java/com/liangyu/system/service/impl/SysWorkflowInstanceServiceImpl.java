@@ -300,6 +300,14 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     @Transactional
     public SysWorkflowInstance startWorkflowInstance(Integer formKey, Long businessId, String businessNo, String createBy)
     {
+        return startWorkflowInstance(formKey, businessId, businessNo, createBy, Map.of());
+    }
+
+    @Override
+    @Transactional
+    public SysWorkflowInstance startWorkflowInstance(Integer formKey, Long businessId, String businessNo, String createBy,
+            Map<Integer, List<Long>> nodeAssigneeOverrides)
+    {
         // 实例、首节点任务和发起日志必须同时成功或同时回滚。
         formKey = requireFormKey(formKey);
         if (businessId == null)
@@ -311,7 +319,13 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             throw new ServiceException("该业务单据已存在流程实例");
         }
         SysWorkflowConfigSnapshot published = ensureEnabledWorkflowSnapshot(formKey, createBy);
-        JSONArray nodes = readNodes(published.getConfigSnapshot());
+        JSONObject configSnapshot = JSON.parseObject(published.getConfigSnapshot());
+        JSONArray nodes = configSnapshot.getJSONArray("nodes");
+        if (nodes == null || nodes.isEmpty())
+        {
+            throw new ServiceException("Workflow config has no nodes");
+        }
+        applyNodeAssigneeOverrides(nodes, nodeAssigneeOverrides);
         SysWorkflowInstance instance = new SysWorkflowInstance();
         instance.setConfigId(published.getConfigId());
         instance.setFlowCode(published.getFlowCode());
@@ -321,7 +335,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         instance.setVersion(published.getVersion());
         instance.setBusinessId(businessId);
         instance.setBusinessNo(trim(businessNo));
-        instance.setConfigSnapshot(published.getConfigSnapshot());
+        instance.setConfigSnapshot(configSnapshot.toJSONString());
         instance.setInstanceStatus(WorkflowInstanceStatus.RUNNING.getCode());
         instance.setHistoryComplete(1);
         instance.setDelFlag(DEL_FLAG_NORMAL);
@@ -1115,6 +1129,33 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             }
         }
         return false;
+    }
+
+    private void applyNodeAssigneeOverrides(JSONArray nodes, Map<Integer, List<Long>> nodeAssigneeOverrides)
+    {
+        if (nodeAssigneeOverrides == null || nodeAssigneeOverrides.isEmpty())
+        {
+            return;
+        }
+        for (Map.Entry<Integer, List<Long>> entry : nodeAssigneeOverrides.entrySet())
+        {
+            Integer index = entry.getKey();
+            if (index == null || index < 0 || index >= nodes.size())
+            {
+                throw new ServiceException("Invalid workflow node assignee override");
+            }
+            JSONObject node = nodes.getJSONObject(index);
+            Map<Long, JSONObject> assignees = new LinkedHashMap<>();
+            addAssignees(assignees, entry.getValue(), node.getString("role"));
+            if (assignees.isEmpty())
+            {
+                String nodeName = StringUtils.defaultIfEmpty(trim(node.getString("name")), String.valueOf(index + 1));
+                throw new ServiceException("Workflow node " + nodeName + " has no available assignee");
+            }
+            JSONArray overridden = new JSONArray();
+            overridden.addAll(assignees.values());
+            node.put("assignees", overridden);
+        }
     }
 
     private void addAssignees(Map<Long, JSONObject> target, List<Long> userIds, String roleName)
