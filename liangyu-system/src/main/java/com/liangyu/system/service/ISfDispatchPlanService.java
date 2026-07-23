@@ -7,6 +7,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.multipart.MultipartFile;
 import com.liangyu.system.domain.SfDispatchPlan;
 import com.liangyu.system.domain.SfDispatchPlanDetail;
+import com.liangyu.system.domain.vo.SfDispatchPlanExportRequest;
 
 /**
  * 生产调度计划 Service。
@@ -54,6 +55,14 @@ public interface ISfDispatchPlanService
     int updateDispatchPlanDetail(SfDispatchPlanDetail detail, String operName);
 
     int deleteDispatchPlanDetailByIds(Long[] detailIds, String operName);
+
+    /**
+     * 将单计划、多选计划或当前主表筛选结果导出为单个明细 Sheet。
+     *
+     * @param response HTTP 响应
+     * @param request 兼容导出参数
+     */
+    void exportDispatchPlan(HttpServletResponse response, SfDispatchPlanExportRequest request);
 
     Map<String, Object> importDispatchPlan(MultipartFile file, String planCycle, String meetingTitle, String operName);
 }
