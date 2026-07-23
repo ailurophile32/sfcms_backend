@@ -39,6 +39,7 @@ import com.liangyu.system.enums.WorkflowNodeType;
 import com.liangyu.system.enums.WorkflowSignMode;
 import com.liangyu.system.mapper.SfDispatchPlanMapper;
 import com.liangyu.system.mapper.SfInternalWitnessPlanMapper;
+import com.liangyu.system.mapper.SfSupervisionAgreementMapper;
 import com.liangyu.system.mapper.SfWorkAreaStaffMapper;
 import com.liangyu.system.mapper.SfWitnessPointTemplateMapper;
 import com.liangyu.system.mapper.SysUserMapper;
@@ -78,6 +79,9 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
 
     @Autowired
     private SfWorkAreaStaffMapper workAreaStaffMapper;
+
+    @Autowired
+    private SfSupervisionAgreementMapper supervisionAgreementMapper;
 
     @Autowired
     private SysUserMapper sysUserMapper;
@@ -370,31 +374,21 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         }
         SfInternalWitnessPlan snapshot = internalWitnessPlanMapper.selectNuclearPlanSnapshot(sourcePlanId);
         String formJson = internalWitnessPlanMapper.selectNuclearPlanFormJson(sourcePlanId);
-        JSONArray rows = parseQualityRows(formJson);
         List<SfInternalWitnessPlan> values = new ArrayList<>();
-        for (int i = 0; i < rows.size(); i++)
+        JSONArray processRows = parseFormRows(formJson, "processRows");
+        for (int i = 0; i < processRows.size(); i++)
         {
-            JSONObject row = rows.getJSONObject(i);
-            String witnessPoint = firstText(row, "qualityControlPoint", "witnessPoint", "qualityPoint", "point", "remark");
-            if (StringUtils.isBlank(witnessPoint))
-            {
-                continue;
-            }
-            SfInternalWitnessPlan plan = new SfInternalWitnessPlan();
-            if (snapshot != null)
-            {
-                plan.setSourcePlanId(snapshot.getSourcePlanId());
-                plan.setProjectName(snapshot.getProjectName());
-                plan.setJobNo(snapshot.getJobNo());
-                plan.setPlanBasis(snapshot.getPlanBasis());
-                plan.setComponentName(snapshot.getComponentName());
-            }
-            plan.setSourceType(SfInternalWitnessPlanSourceType.NUCLEAR_PLAN.getCode());
-            plan.setSourceRowKey(StringUtils.defaultIfBlank(firstText(row, "id", "key", "no"), String.valueOf(i + 1)));
-            plan.setProcessName(firstText(row, "procedure", "processName", "process"));
-            plan.setWitnessPointName(witnessPoint);
-            plan.setMatchStatus(SfInternalWitnessMatchStatus.MATCHED.getCode());
-            values.add(plan);
+            JSONObject row = processRows.getJSONObject(i);
+            addNuclearPoint(values, snapshot, row, i, "notificationPoint1", "通知点I", "desc");
+            addNuclearPoint(values, snapshot, row, i, "notificationPoint2", "通知点II", "desc");
+        }
+        JSONArray qualityRows = parseFormRows(formJson, "qualityRows");
+        for (int i = 0; i < qualityRows.size(); i++)
+        {
+            JSONObject row = qualityRows.getJSONObject(i);
+            addNuclearPoint(values, snapshot, row, i, "pointA", "A点", "procedure");
+            addNuclearPoint(values, snapshot, row, i, "pointB", "B点", "procedure");
+            addNuclearPoint(values, snapshot, row, i, "pointC", "C点", "procedure");
         }
         return values;
     }
@@ -413,6 +407,28 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             return List.of();
         }
         return internalWitnessPlanMapper.selectDispatchPointOptions(jobNo);
+    }
+
+    @Override
+    public List<Map<String, Object>> selectJobOptions(String filter)
+    {
+        return internalWitnessPlanMapper.selectJobOptions(StringUtils.trimToEmpty(filter));
+    }
+
+    @Override
+    public List<Map<String, Object>> selectAgreementJobOptions(String filter)
+    {
+        return supervisionAgreementMapper.selectAgreementJobOptions(StringUtils.trimToEmpty(filter));
+    }
+
+    @Override
+    public String selectAgreementProjectName(String jobNo)
+    {
+        if (StringUtils.isBlank(jobNo))
+        {
+            return "";
+        }
+        return StringUtils.defaultString(supervisionAgreementMapper.selectProjectNameByJobNo(jobNo.trim()));
     }
 
     @Override
@@ -1049,15 +1065,53 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         return values;
     }
 
-    private JSONArray parseQualityRows(String formJson)
+    private void addNuclearPoint(List<SfInternalWitnessPlan> values, SfInternalWitnessPlan snapshot, JSONObject row,
+            int rowIndex, String pointKey, String pointName, String processKey)
+    {
+        String pointType = normalizeWitnessPoint(row.getString(pointKey));
+        if (StringUtils.isBlank(pointType))
+        {
+            return;
+        }
+        SfInternalWitnessPlan plan = new SfInternalWitnessPlan();
+        if (snapshot != null)
+        {
+            plan.setSourcePlanId(snapshot.getSourcePlanId());
+            plan.setProjectName(snapshot.getProjectName());
+            plan.setJobNo(snapshot.getJobNo());
+            plan.setPlanBasis(snapshot.getPlanBasis());
+            plan.setComponentName(snapshot.getComponentName());
+        }
+        plan.setSourceType(SfInternalWitnessPlanSourceType.NUCLEAR_PLAN.getCode());
+        plan.setSourceRowKey(StringUtils.defaultIfBlank(firstText(row, "id", "key", "no"), String.valueOf(rowIndex + 1))
+                + ":" + pointKey);
+        plan.setProcessName(firstText(row, processKey, "processName", "process"));
+        plan.setWitnessPointCode(pointType);
+        plan.setWitnessPointName(pointName);
+        plan.setMatchStatus(SfInternalWitnessMatchStatus.MATCHED.getCode());
+        values.add(plan);
+    }
+
+    private String normalizeWitnessPoint(String value)
+    {
+        String point = StringUtils.trimToEmpty(value).toUpperCase();
+        return "R".equals(point) || "W".equals(point) || "H".equals(point) ? point : "";
+    }
+
+    private JSONArray parseFormRows(String formJson, String key)
     {
         if (StringUtils.isBlank(formJson))
         {
             return new JSONArray();
         }
         JSONObject root = JSON.parseObject(formJson);
+        JSONArray rows = root.getJSONArray(key);
+        if (rows != null)
+        {
+            return rows;
+        }
         JSONObject data = root.getJSONObject("data");
-        JSONArray rows = data == null ? null : data.getJSONArray("qualityRows");
+        rows = data == null ? null : data.getJSONArray(key);
         return rows == null ? new JSONArray() : rows;
     }
 

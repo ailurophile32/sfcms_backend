@@ -212,6 +212,30 @@ public class SfInternalWitnessPlanController extends BaseController
         return success(internalWitnessPlanService.selectDispatchPointOptions(jobNo));
     }
 
+    /** 查询手工新建页工号远程下拉选项。 */
+    @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:list') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).INTERNAL_WITNESS_PLAN.code())")
+    @GetMapping("/job-options")
+    public AjaxResult jobOptions(@RequestParam(required = false) String filter)
+    {
+        return success(internalWitnessPlanService.selectJobOptions(filter));
+    }
+
+    /** 查询监造协议台账工号远程下拉选项。 */
+    @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:createFromNuclear')")
+    @GetMapping("/agreement/jobs")
+    public AjaxResult agreementJobs(@RequestParam(required = false) String filter)
+    {
+        return success(internalWitnessPlanService.selectAgreementJobOptions(filter));
+    }
+
+    /** 按工号查询监造协议台账项目名称。 */
+    @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:list') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).INTERNAL_WITNESS_PLAN.code())")
+    @GetMapping("/agreement-project")
+    public AjaxResult agreementProject(@RequestParam String jobNo)
+    {
+        return success(internalWitnessPlanService.selectAgreementProjectName(jobNo));
+    }
+
     @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:list') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).INTERNAL_WITNESS_PLAN.code())")
     @GetMapping("/template/work-areas")
     public AjaxResult templateWorkAreas()

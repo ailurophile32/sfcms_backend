@@ -66,6 +66,15 @@ public interface ISfInternalWitnessPlanService
 
     List<SfInternalWitnessPlan> selectDispatchPointOptions(String jobNo);
 
+    /** 查询生产调度计划和部套件计划中的工号远程下拉选项。 */
+    List<Map<String, Object>> selectJobOptions(String filter);
+
+    /** 查询监造协议台账中的工号远程下拉选项。 */
+    List<Map<String, Object>> selectAgreementJobOptions(String filter);
+
+    /** 按工号从监造协议台账回填项目名称。 */
+    String selectAgreementProjectName(String jobNo);
+
     /** 查询见证点模板中启用的工区普通下拉选项。 */
     List<Map<String, Object>> selectTemplateWorkAreaOptions();
 

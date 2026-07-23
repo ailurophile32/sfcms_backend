@@ -98,6 +98,40 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         limit 1
     </select>
 
+    <select id="selectProjectNameByJobNo" resultType="String">
+        select project_name
+        from sf_supervision_agreement
+        where del_flag = '0'
+          and project_name is not null
+          and project_name != ''
+          and (
+              factory_job_no_capacity = #{jobNo}
+              or factory_job_no_capacity like concat('%', #{jobNo}, '%')
+          )
+        order by case when factory_job_no_capacity = #{jobNo} then 0 else 1 end,
+                 update_time desc,
+                 agreement_id desc
+        limit 1
+    </select>
+
+    <select id="selectAgreementJobOptions" resultType="map">
+        select concat(factory_job_no_capacity, ' / ',
+                      ifnull(nullif(substring_index(group_concat(ifnull(project_name, '')
+                          order by update_time desc, agreement_id desc separator '\n'), '\n', 1), ''), '-')) as label,
+               factory_job_no_capacity as value,
+               '监造协议台账' as sourceLabel
+        from sf_supervision_agreement
+        where del_flag = '0'
+          and factory_job_no_capacity is not null
+          and factory_job_no_capacity != ''
+          and (#{filter} is null or #{filter} = ''
+               or factory_job_no_capacity like concat('%', #{filter}, '%')
+               or project_name like concat('%', #{filter}, '%'))
+        group by factory_job_no_capacity
+        order by max(update_time) desc, max(agreement_id) desc
+        limit 20
+    </select>
+
     <select id="selectSupervisionAgreementByBusinessKeys" resultMap="SfSupervisionAgreementResult">
         <include refid="selectSupervisionAgreementVo"/>
         where del_flag = '0'

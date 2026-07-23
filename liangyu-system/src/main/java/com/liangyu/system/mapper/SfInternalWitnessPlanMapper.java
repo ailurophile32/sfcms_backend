@@ -1,6 +1,7 @@
 package com.liangyu.system.mapper;
 
 import java.util.List;
+import java.util.Map;
 import org.apache.ibatis.annotations.Param;
 import com.liangyu.system.domain.SfInternalWitnessPlan;
 
@@ -45,4 +46,12 @@ public interface SfInternalWitnessPlanMapper
     List<SfInternalWitnessPlan> selectDispatchJobOptions(@Param("filter") String filter);
 
     List<SfInternalWitnessPlan> selectDispatchPointOptions(@Param("jobNo") String jobNo);
+
+    /**
+     * 查询生产调度计划和部套件计划中的工号下拉选项。
+     *
+     * @param filter 工号关键字
+     * @return 工号、选项值和来源标签
+     */
+    List<Map<String, Object>> selectJobOptions(@Param("filter") String filter);
 }

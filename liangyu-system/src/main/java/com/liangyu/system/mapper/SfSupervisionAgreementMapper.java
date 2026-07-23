@@ -1,6 +1,7 @@
 package com.liangyu.system.mapper;
 
 import java.util.List;
+import java.util.Map;
 import org.apache.ibatis.annotations.Param;
 import com.liangyu.system.domain.SfSupervisionAgreement;
 
@@ -42,6 +43,22 @@ public interface SfSupervisionAgreementMapper
     SfSupervisionAgreement selectSupervisionAgreementByBusinessKey(
         @Param("factoryJobNoCapacity") String factoryJobNoCapacity,
         @Param("projectName") String projectName);
+
+    /**
+     * 按工号查询监造协议台账项目名称，优先精确匹配厂内工号及容量。
+     *
+     * @param jobNo 工号
+     * @return 匹配到的项目名称，不存在时返回 null
+     */
+    String selectProjectNameByJobNo(@Param("jobNo") String jobNo);
+
+    /**
+     * 查询监造协议台账中的厂内工号远程下拉选项。
+     *
+     * @param filter 工号或项目关键字
+     * @return 工号、选项值和来源标签
+     */
+    List<Map<String, Object>> selectAgreementJobOptions(@Param("filter") String filter);
 
     /**
      * 批量按联合键查询监造协议台账。
