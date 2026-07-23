@@ -8,6 +8,9 @@ import jakarta.validation.constraints.Size;
 import com.liangyu.common.annotation.Excel;
 import com.liangyu.common.annotation.Excel.ColumnType;
 import com.liangyu.common.core.domain.BaseEntity;
+import com.liangyu.system.enums.BusinessYesNo;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 
 /**
  * 见证点模板明细对象 sf_witness_point_template。
@@ -34,10 +37,12 @@ public class SfWitnessPointTemplate extends BaseEntity
     @Size(max = 100, message = "产品类型长度不能超过100个字符")
     private String productType;
 
-    /** 是否核电（Y是 N否） */
-    @Excel(name = "是否核电", dictType = "sys_yes_no")
-    @NotBlank(message = "是否核电不能为空")
-    private String isNuclear;
+    /** 是否核电（0否 1是） */
+    @Excel(name = "是否核电", readConverterExp = "0=否,1=是")
+    @NotNull(message = "是否核电不能为空")
+    @Min(value = 0, message = "是否核电只能为0或1")
+    @Max(value = 1, message = "是否核电只能为0或1")
+    private Integer isNuclear;
 
     /** 工区 */
     @Excel(name = "工区")
@@ -77,4 +82,12 @@ public class SfWitnessPointTemplate extends BaseEntity
     /** 列表通用搜索关键字，仅用于查询，不持久化。 */
     private String filter;
 
+    /**
+     * Accepts legacy Y/N and stores numeric 0/1.
+     */
+    public void setIsNuclear(Object isNuclear)
+    {
+        Integer code = BusinessYesNo.parseCode(isNuclear);
+        this.isNuclear = code != null || !(isNuclear instanceof Number number) ? code : number.intValue();
+    }
 }

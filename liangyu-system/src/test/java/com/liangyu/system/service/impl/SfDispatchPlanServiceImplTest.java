@@ -33,7 +33,6 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockMultipartFile;
 import com.liangyu.common.config.LiangYuConfig;
-import com.liangyu.common.core.domain.entity.SysDictData;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.DateUtils;
 import com.liangyu.system.domain.SfDictData;
@@ -43,7 +42,6 @@ import com.liangyu.system.domain.SfDispatchPlanDetail;
 import com.liangyu.system.mapper.SfDispatchImportLogMapper;
 import com.liangyu.system.mapper.SfDispatchPlanMapper;
 import com.liangyu.system.service.ISfDictDataService;
-import com.liangyu.system.service.ISysDictTypeService;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -74,15 +72,11 @@ class SfDispatchPlanServiceImplTest
         mapper = mock(SfDispatchPlanMapper.class);
         importLogMapper = mock(SfDispatchImportLogMapper.class);
         ISfDictDataService dictService = mock(ISfDictDataService.class);
-        ISysDictTypeService sysDictTypeService = mock(ISysDictTypeService.class);
         setField("dispatchPlanMapper", mapper);
         setField("importLogMapper", importLogMapper);
         setField("dictDataService", dictService);
-        setField("sysDictTypeService", sysDictTypeService);
         when(dictService.selectDictDataByDictType("work_area"))
             .thenReturn(List.of(dict("试装", "1"), dict("线圈", "2")));
-        when(sysDictTypeService.selectDictDataByType("sys_yes_no"))
-            .thenReturn(List.of(systemDict("是", "Y", "Y"), systemDict("否", "N", "N")));
         when(mapper.insertDispatchPlan(any(SfDispatchPlan.class))).thenAnswer(invocation -> {
             SfDispatchPlan plan = invocation.getArgument(0);
             plan.setPlanId(7L);
@@ -264,7 +258,7 @@ class SfDispatchPlanServiceImplTest
         ArgumentCaptor<SfDispatchPlanDetail> detailCaptor = ArgumentCaptor.forClass(SfDispatchPlanDetail.class);
         verify(mapper, times(2)).insertDispatchPlanDetail(detailCaptor.capture());
         List<SfDispatchPlanDetail> details = detailCaptor.getAllValues();
-        assertEquals(List.of("N", "Y"), details.stream().map(SfDispatchPlanDetail::getIsSupervised).toList());
+        assertEquals(List.of(0, 1), details.stream().map(SfDispatchPlanDetail::getIsSupervised).toList());
         assertEquals(List.of("1", "2"), details.stream().map(SfDispatchPlanDetail::getWorkArea).toList());
         assertTrue(details.stream().allMatch(detail -> detail.getWitnessPlanStatus() == 0));
     }
@@ -612,16 +606,6 @@ class SfDispatchPlanServiceImplTest
         SfDictData dict = new SfDictData();
         dict.setDictLabel(label);
         dict.setDictValue(value);
-        dict.setStatus("0");
-        return dict;
-    }
-
-    private SysDictData systemDict(String label, String value, String isDefault)
-    {
-        SysDictData dict = new SysDictData();
-        dict.setDictLabel(label);
-        dict.setDictValue(value);
-        dict.setIsDefault(isDefault);
         dict.setStatus("0");
         return dict;
     }

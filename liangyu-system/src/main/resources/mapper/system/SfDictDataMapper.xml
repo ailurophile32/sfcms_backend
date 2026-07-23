@@ -140,6 +140,14 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                 select 1 from sf_witness_point_template w
                 where w.plan_process = d.dict_value
             ))
+            or (t.dict_type = 'internal_witness_plan_basis' and exists (
+                select 1 from sf_internal_witness_plan p
+                where p.plan_basis = d.dict_value and p.del_flag = '0'
+            ))
+            or (t.dict_type = 'internal_witness_result' and exists (
+                select 1 from sf_internal_witness_plan p
+                where cast(p.witness_result as char) = d.dict_value and p.del_flag = '0'
+            ))
           )
     </select>
 
@@ -155,7 +163,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             dict_label, dict_value,
             <if test="cssClass != null and cssClass != ''">css_class,</if>
             <if test="listClass != null and listClass != ''">list_class,</if>
-            <if test="isDefault != null and isDefault != ''">is_default,</if>
+            <if test="isDefault != null">is_default,</if>
             <if test="status != null">status,</if>
             <if test="remark != null and remark != ''">remark,</if>
             <if test="createBy != null and createBy != ''">create_by,</if>
@@ -166,7 +174,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             #{dictLabel}, #{dictValue},
             <if test="cssClass != null and cssClass != ''">#{cssClass},</if>
             <if test="listClass != null and listClass != ''">#{listClass},</if>
-            <if test="isDefault != null and isDefault != ''">#{isDefault},</if>
+            <if test="isDefault != null">#{isDefault},</if>
             <if test="status != null">#{status},</if>
             <if test="remark != null and remark != ''">#{remark},</if>
             <if test="createBy != null and createBy != ''">#{createBy},</if>
@@ -183,7 +191,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="dictValue != null and dictValue != ''">dict_value = #{dictValue},</if>
             <if test="cssClass != null">css_class = #{cssClass},</if>
             <if test="listClass != null">list_class = #{listClass},</if>
-            <if test="isDefault != null and isDefault != ''">is_default = #{isDefault},</if>
+            <if test="isDefault != null">is_default = #{isDefault},</if>
             <if test="status != null">status = #{status},</if>
             <if test="remark != null">remark = #{remark},</if>
             <if test="updateBy != null and updateBy != ''">update_by = #{updateBy},</if>

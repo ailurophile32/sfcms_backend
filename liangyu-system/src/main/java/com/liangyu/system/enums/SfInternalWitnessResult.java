@@ -8,7 +8,9 @@ public enum SfInternalWitnessResult
 {
     NOT_WITNESSED(0, "未见证"),
     FIRST_PASS(1, "一次通过"),
-    FAILED(2, "未通过");
+    NON_FIRST_PASS(2, "非一次通过"),
+    RECTIFYING(3, "不通过整改中"),
+    SKIPPED(4, "越点");
 
     private final int code;
 

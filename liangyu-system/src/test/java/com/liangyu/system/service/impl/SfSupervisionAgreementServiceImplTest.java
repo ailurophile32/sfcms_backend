@@ -182,7 +182,7 @@ class SfSupervisionAgreementServiceImplTest
         verify(mapper).insertSupervisionAgreement(captor.capture());
         assertNull(captor.getValue().getAgreementStatus());
         assertEquals("0", captor.getValue().getDecomposeStatus());
-        assertEquals("N", captor.getValue().getHasAbWitness());
+        assertEquals(0, captor.getValue().getHasAbWitness());
     }
 
     @Test
@@ -244,12 +244,12 @@ class SfSupervisionAgreementServiceImplTest
     void manualAddRejectsInvalidHasAbWitness()
     {
         SfSupervisionAgreement input = inputAgreement();
-        input.setHasAbWitness("X");
+        input.setHasAbWitness(2);
 
         ServiceException error = assertThrows(ServiceException.class,
             () -> service.insertSupervisionAgreement(input));
 
-        assertEquals("含A、B类见证点只能为Y或N", error.getMessage());
+        assertEquals("含A、B类见证点只能为0或1", error.getMessage());
     }
 
     @Test
@@ -344,7 +344,7 @@ class SfSupervisionAgreementServiceImplTest
         agreement.setFactoryJobNoCapacity("GJ-001");
         agreement.setProjectName("项目A");
         agreement.setDecomposeStatus("0");
-        agreement.setHasAbWitness("N");
+        agreement.setHasAbWitness(0);
         agreement.setRemindStatus("0");
         return agreement;
     }
@@ -354,7 +354,7 @@ class SfSupervisionAgreementServiceImplTest
         SfDictData dict = new SfDictData();
         dict.setDictLabel(label);
         dict.setDictValue(value);
-        dict.setIsDefault("N");
+        dict.setIsDefault(0);
         dict.setStatus("0");
         return dict;
     }

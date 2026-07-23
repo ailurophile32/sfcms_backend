@@ -16,9 +16,11 @@ import org.springframework.transaction.annotation.Transactional;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.liangyu.common.core.domain.entity.SysUser;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.StringUtils;
 import com.liangyu.system.domain.SfDispatchPlanDetail;
+import com.liangyu.system.domain.SfDictData;
 import com.liangyu.system.domain.SfInternalWitnessPlan;
 import com.liangyu.system.domain.SfWorkAreaStaff;
 import com.liangyu.system.domain.SfWorkAreaStaffUser;
@@ -39,6 +41,8 @@ import com.liangyu.system.mapper.SfDispatchPlanMapper;
 import com.liangyu.system.mapper.SfInternalWitnessPlanMapper;
 import com.liangyu.system.mapper.SfWorkAreaStaffMapper;
 import com.liangyu.system.mapper.SfWitnessPointTemplateMapper;
+import com.liangyu.system.mapper.SysUserMapper;
+import com.liangyu.system.service.ISfDictDataService;
 import com.liangyu.system.service.ISfInternalWitnessPlanService;
 import com.liangyu.system.service.ISysWorkflowInstanceService;
 
@@ -60,6 +64,8 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     private static final int TASK_RECORD_TYPE = 0;
     private static final int TASK_STATUS_PENDING = 0;
     private static final int TASK_STATUS_DONE = 1;
+    private static final String PLAN_BASIS_DICT = "internal_witness_plan_basis";
+    private static final String WITNESS_RESULT_DICT = "internal_witness_result";
 
     @Autowired
     private SfInternalWitnessPlanMapper internalWitnessPlanMapper;
@@ -72,6 +78,12 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
 
     @Autowired
     private SfWorkAreaStaffMapper workAreaStaffMapper;
+
+    @Autowired
+    private SysUserMapper sysUserMapper;
+
+    @Autowired
+    private ISfDictDataService dictDataService;
 
     @Autowired
     private ISysWorkflowInstanceService workflowInstanceService;
@@ -89,7 +101,8 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         meta.put("sourceTypeOptions", SfInternalWitnessPlanSourceType.options());
         meta.put("planStatusOptions", SfInternalWitnessPlanStatus.options());
         meta.put("matchStatusOptions", SfInternalWitnessMatchStatus.options());
-        meta.put("witnessResultOptions", SfInternalWitnessResult.options());
+        meta.put("planBasisOptions", dictOptions(PLAN_BASIS_DICT, false));
+        meta.put("witnessResultOptions", dictOptions(WITNESS_RESULT_DICT, true));
         SysWorkflowConfigSnapshot snapshot = workflowInstanceService.ensureEnabledWorkflowSnapshot(FORM_KEY, null);
         JSONArray nodes = readNodes(snapshot.getConfigSnapshot());
         meta.put("workflowNodes", workflowNodes(nodes));
@@ -304,7 +317,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             }
             SfWitnessPointTemplate template = new SfWitnessPointTemplate();
             template.setProductType(StringUtils.defaultIfBlank(plan.getPlanBasis(), "ITP"));
-            template.setIsNuclear(plan.getSourceType() != null && plan.getSourceType() == 0 ? "Y" : "N");
+            template.setIsNuclear(plan.getSourceType() != null && plan.getSourceType() == 0 ? 1 : 0);
             template.setWorkArea(StringUtils.defaultString(plan.getWorkArea()));
             template.setComponentName(StringUtils.defaultString(plan.getComponentName()));
             template.setWitnessPoint(StringUtils.defaultString(plan.getWitnessPointCode(), plan.getWitnessPointName()));
@@ -400,6 +413,76 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             return List.of();
         }
         return internalWitnessPlanMapper.selectDispatchPointOptions(jobNo);
+    }
+
+    @Override
+    public List<Map<String, Object>> selectTemplateWorkAreaOptions()
+    {
+        return witnessPointTemplateMapper.selectTemplateWorkAreaOptions().stream()
+                .map(row -> option(row.getWorkArea(), row.getWorkArea())).toList();
+    }
+
+    @Override
+    public List<Map<String, Object>> selectTemplateComponentTree()
+    {
+        Map<String, Map<String, Object>> tree = new LinkedHashMap<>();
+        for (SfWitnessPointTemplate row : witnessPointTemplateMapper.selectTemplateComponentOptions())
+        {
+            String workArea = row.getWorkArea();
+            String componentName = row.getComponentName();
+            Map<String, Object> parent = tree.computeIfAbsent(workArea, value -> {
+                Map<String, Object> item = option(value, value);
+                item.put("children", new ArrayList<Map<String, Object>>());
+                return item;
+            });
+            @SuppressWarnings("unchecked")
+            List<Map<String, Object>> children = (List<Map<String, Object>>) parent.get("children");
+            Map<String, Object> child = option(componentName, componentName);
+            child.put("templateId", row.getTemplateId());
+            children.add(child);
+        }
+        return new ArrayList<>(tree.values());
+    }
+
+    @Override
+    public List<Map<String, Object>> selectTemplateProcessOptions(String workArea, String componentName)
+    {
+        if (StringUtils.isBlank(workArea) || StringUtils.isBlank(componentName))
+        {
+            return List.of();
+        }
+        return witnessPointTemplateMapper.selectTemplateProcessOptions(workArea, componentName).stream()
+                .map(row -> {
+                    Map<String, Object> option = option(row.getPlanProcess(), row.getPlanProcess());
+                    option.put("templateId", row.getTemplateId());
+                    return option;
+                }).toList();
+    }
+
+    @Override
+    public List<Map<String, Object>> selectTemplateWitnessPointOptions(String workArea, String componentName,
+            String processName)
+    {
+        if (StringUtils.isBlank(workArea) || StringUtils.isBlank(componentName) || StringUtils.isBlank(processName))
+        {
+            return List.of();
+        }
+        List<Map<String, Object>> options = new ArrayList<>();
+        for (SfWitnessPointTemplate row : witnessPointTemplateMapper.selectTemplateWitnessPointOptions(
+                workArea, componentName, processName))
+        {
+            Map<String, Object> option = option(row.getWitnessPoint(), row.getWitnessPoint());
+            option.put("templateId", row.getTemplateId());
+            option.put("witnessPointName", row.getWitnessPoint());
+            option.put("workArea", row.getWorkArea());
+            option.put("componentName", row.getComponentName());
+            option.put("processName", row.getPlanProcess());
+            option.put("matchOffset", row.getMatchOffset());
+            option.put("createBy", row.getCreateBy());
+            fillOwner(option, row.getCreateBy());
+            options.add(option);
+        }
+        return options;
     }
 
     private SfInternalWitnessPlan requireLockedExisting(Long planId)
@@ -803,6 +886,44 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             }
         }
         return "";
+    }
+
+    private List<Map<String, Object>> dictOptions(String dictType, boolean digital)
+    {
+        List<Map<String, Object>> options = new ArrayList<>();
+        for (SfDictData data : dictDataService.selectDictDataByDictType(dictType))
+        {
+            Map<String, Object> option = option(data.getDictLabel(),
+                    digital ? Integer.valueOf(data.getDictValue()) : data.getDictValue());
+            option.put("listClass", data.getListClass());
+            options.add(option);
+        }
+        return options;
+    }
+
+    private Map<String, Object> option(Object label, Object value)
+    {
+        Map<String, Object> option = new LinkedHashMap<>();
+        option.put("label", label);
+        option.put("value", value);
+        return option;
+    }
+
+    private void fillOwner(Map<String, Object> option, String createBy)
+    {
+        if (StringUtils.isBlank(createBy))
+        {
+            option.put("ownerName", "");
+            return;
+        }
+        SysUser user = sysUserMapper.selectUserByUserName(createBy);
+        if (user == null)
+        {
+            option.put("ownerName", createBy);
+            return;
+        }
+        option.put("ownerUserId", user.getUserId());
+        option.put("ownerName", firstNotBlank(user.getNickName(), user.getUserName(), createBy));
     }
 
     private int insertSourcePlans(List<SfInternalWitnessPlan> plans, String operName, int sourceType)

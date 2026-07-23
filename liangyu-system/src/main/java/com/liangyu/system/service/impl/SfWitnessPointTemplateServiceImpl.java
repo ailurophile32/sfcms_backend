@@ -31,6 +31,7 @@ import com.liangyu.common.utils.file.FileUtils;
 import com.liangyu.system.domain.SfDictData;
 import com.liangyu.system.domain.SfDictType;
 import com.liangyu.system.domain.SfWitnessPointTemplate;
+import com.liangyu.system.enums.BusinessYesNo;
 import com.liangyu.system.mapper.SfDictTypeMapper;
 import com.liangyu.system.mapper.SfWitnessPointTemplateMapper;
 import com.liangyu.system.service.ISfDictDataService;
@@ -59,11 +60,9 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
 
     private static final String PLAN_PROCESS_DICT = "plan_process";
 
-    private static final String YES_NO_DICT = "sys_yes_no";
-
     private static final String NORMAL_DISABLE_DICT = "sys_normal_disable";
 
-    private static final String DICT_NOT_DEFAULT = "N";
+    private static final Integer DICT_NOT_DEFAULT = BusinessYesNo.NO.getCode();
 
     private static final int MIN_MATCH_OFFSET = -30;
 
@@ -109,7 +108,6 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         dictTypes.put("workArea", WORK_AREA_DICT);
         dictTypes.put("witnessPoint", WITNESS_POINT_DICT);
         dictTypes.put("planProcess", PLAN_PROCESS_DICT);
-        dictTypes.put("isNuclear", YES_NO_DICT);
         dictTypes.put("status", NORMAL_DISABLE_DICT);
 
         Map<String, Object> excel = new LinkedHashMap<>();
@@ -285,7 +283,7 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
     private void normalize(SfWitnessPointTemplate template)
     {
         template.setProductType(StringUtils.trimToEmpty(template.getProductType()));
-        template.setIsNuclear(StringUtils.trimToEmpty(template.getIsNuclear()));
+        template.setIsNuclear(normalizeBusinessYesNo(template.getIsNuclear(), "是否核电"));
         template.setWorkArea(StringUtils.trimToEmpty(template.getWorkArea()));
         template.setComponentName(StringUtils.trimToEmpty(template.getComponentName()));
         template.setWitnessPoint(StringUtils.trimToEmpty(template.getWitnessPoint()));
@@ -325,8 +323,7 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         {
             throw new ServiceException("作业计划工序不能为空");
         }
-        template.setIsNuclear(matchSystemDictValue(template.getIsNuclear(),
-            loadSystemDicts(YES_NO_DICT, "是否核电"), "是否核电", true));
+        template.setIsNuclear(normalizeBusinessYesNo(template.getIsNuclear(), "是否核电"));
         template.setStatus(matchSystemDictValue(template.getStatus(),
             loadSystemDicts(NORMAL_DISABLE_DICT, "状态"), "状态", true));
         if (template.getMatchOffset() == null)
@@ -358,7 +355,6 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         DictContext workAreas = loadDictContext(WORK_AREA_DICT, "工区");
         DictContext witnessPoints = loadDictContext(WITNESS_POINT_DICT, "见证点");
         DictContext planProcesses = loadDictContext(PLAN_PROCESS_DICT, "作业计划工序");
-        List<SysDictData> yesNoOptions = loadSystemDicts(YES_NO_DICT, "是否核电");
         List<SysDictData> statusOptions = loadSystemDicts(NORMAL_DISABLE_DICT, "状态");
         Set<String> importMatchKeys = new HashSet<>();
         try (InputStream inputStream = file.getInputStream(); Workbook workbook = WorkbookFactory.create(inputStream))
@@ -386,7 +382,7 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
                 {
                     SfWitnessPointTemplate template =
                         readImportTemplate(row, header, workAreas, witnessPoints, planProcesses,
-                            yesNoOptions, statusOptions, result, operName);
+                            statusOptions, result, operName);
                     String witnessInput = template.getWitnessPoint();
                     String matchKey = buildMatchKey(template);
                     if (!importMatchKeys.add(matchKey))
@@ -526,13 +522,12 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
     }
 
     private SfWitnessPointTemplate readImportTemplate(Row row, Map<String, Integer> header, DictContext workAreas,
-        DictContext witnessPoints, DictContext planProcesses, List<SysDictData> yesNoOptions,
-        List<SysDictData> statusOptions, ImportParseResult result, String operName)
+        DictContext witnessPoints, DictContext planProcesses, List<SysDictData> statusOptions,
+        ImportParseResult result, String operName)
     {
         SfWitnessPointTemplate template = new SfWitnessPointTemplate();
         template.setProductType(readRequiredText(row, header.get("productType"), "产品类型"));
-        template.setIsNuclear(matchImportSystemDictValue(
-            readRequiredText(row, header.get("isNuclear"), "是否核电"), yesNoOptions, "是否核电", false));
+        template.setIsNuclear(normalizeBusinessYesNo(readRequiredText(row, header.get("isNuclear"), "是否核电"), "是否核电"));
         template.setWorkArea(
             matchImportRequiredDictValue(readRequiredText(row, header.get("workArea"), "工区"), workAreas, "工区"));
         template.setComponentName(readRequiredText(row, header.get("componentName"), "部件名称"));
@@ -642,6 +637,20 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
             }
         }
         throw new ServiceException(fieldName + "[" + value + "]在系统字典中不存在或已停用");
+    }
+
+    private Integer normalizeBusinessYesNo(Object input, String fieldName)
+    {
+        Integer code = BusinessYesNo.parseCode(input);
+        if (code != null)
+        {
+            return code;
+        }
+        if (input == null || StringUtils.isBlank(String.valueOf(input)))
+        {
+            return BusinessYesNo.NO.getCode();
+        }
+        throw new ServiceException(fieldName + "[" + input + "]只能为0、1、是、否、Y或N");
     }
 
     private String matchImportSystemDictValue(String input, List<SysDictData> items, String fieldName,

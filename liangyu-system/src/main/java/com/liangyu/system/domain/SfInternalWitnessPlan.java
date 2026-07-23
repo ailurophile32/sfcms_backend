@@ -140,7 +140,7 @@ public class SfInternalWitnessPlan extends BaseEntity
     @Excel(name = "匹配修正")
     private Integer matchOffset;
 
-    /** 是否启动网上见证流程 */
+    /** 启动网上见证流程（0否 1是） */
     private Integer onlineFlowFlag;
 
     /** 启动网上见证流程展示文本，仅用于导出。 */

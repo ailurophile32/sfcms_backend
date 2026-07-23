@@ -20,8 +20,14 @@ GROUP BY decompose_status;
 
 SELECT has_ab_witness, COUNT(*) AS row_count
 FROM sf_supervision_agreement
-WHERE COALESCE(TRIM(has_ab_witness), '') NOT IN ('Y', 'N')
+WHERE COALESCE(TRIM(CAST(has_ab_witness AS CHAR)), '') NOT IN ('', '0', '1', 'Y', 'N', 'y', 'n')
 GROUP BY has_ab_witness;
+
+UPDATE sf_supervision_agreement
+SET has_ab_witness = CASE
+  WHEN UPPER(TRIM(CAST(has_ab_witness AS CHAR))) IN ('Y', '1') THEN '1'
+  ELSE '0'
+END;
 
 ALTER TABLE sf_dict_type
   ADD UNIQUE INDEX uk_sf_dict_type_type (dict_type);
@@ -42,8 +48,8 @@ ALTER TABLE sf_supervision_agreement
   DROP INDEX uk_sf_sa_job_no_capacity,
   MODIFY decompose_status char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0'
     COMMENT '见证计划分解情况：0未分解 1部分分解 2已分解',
-  MODIFY has_ab_witness char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT 'N'
-    COMMENT '是否含A、B类见证点：Y是 N否';
+  MODIFY has_ab_witness tinyint unsigned NOT NULL DEFAULT 0
+    COMMENT '是否含A、B类见证点（0否 1是）';
 
 UPDATE sf_dict_type
 SET status = '1'
@@ -52,7 +58,7 @@ WHERE dict_type = 'sf_decompose_status';
 UPDATE sf_dict_data d
 JOIN sf_dict_type t ON t.dict_id = d.dict_id
 JOIN sys_menu m ON m.menu_id = t.menu_id
-SET d.is_default = 'N',
+SET d.is_default = 0,
     d.update_by = 'admin',
     d.update_time = sysdate()
 WHERE m.perms = 'basicSettings:supervisionAgreement:list'

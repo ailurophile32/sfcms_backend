@@ -5,6 +5,9 @@ import com.liangyu.common.annotation.Excel;
 import com.liangyu.common.annotation.Excel.ColumnType;
 import com.liangyu.common.annotation.Excel.Type;
 import com.liangyu.common.core.domain.BaseEntity;
+import com.liangyu.system.enums.BusinessYesNo;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
@@ -67,9 +70,11 @@ public class SfSupervisionAgreement extends BaseEntity
     @Size(max = 500, message = "负责人长度不能超过500个字符")
     private String ownerNames;
 
-    /** 是否含A、B类见证点 */
-    @Excel(name = "含A、B类见证点", readConverterExp = "Y=是,N=否")
-    private String hasAbWitness;
+    /** 是否含A、B类见证点（0否 1是） */
+    @Excel(name = "含A、B类见证点", readConverterExp = "0=否,1=是")
+    @Min(value = 0, message = "含A、B类见证点只能为0或1")
+    @Max(value = 1, message = "含A、B类见证点只能为0或1")
+    private Integer hasAbWitness;
 
     /** 厂内见证点数（不含R点） */
     @Excel(name = "厂内见证点数（不含R点）", cellType = ColumnType.NUMERIC)
@@ -101,4 +106,13 @@ public class SfSupervisionAgreement extends BaseEntity
 
     /** 列表通用搜索 */
     private String filter;
+
+    /**
+     * Accepts legacy Y/N and stores numeric 0/1.
+     */
+    public void setHasAbWitness(Object hasAbWitness)
+    {
+        Integer code = BusinessYesNo.parseCode(hasAbWitness);
+        this.hasAbWitness = code != null || !(hasAbWitness instanceof Number number) ? code : number.intValue();
+    }
 }

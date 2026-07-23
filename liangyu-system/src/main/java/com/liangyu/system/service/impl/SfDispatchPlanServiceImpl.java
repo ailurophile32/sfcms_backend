@@ -30,7 +30,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import com.liangyu.common.config.serializer.FlexibleDateDeserializer;
-import com.liangyu.common.core.domain.entity.SysDictData;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.exception.UtilException;
 import com.liangyu.common.utils.DateUtils;
@@ -41,12 +40,12 @@ import com.liangyu.system.domain.SfDispatchImportLog;
 import com.liangyu.system.domain.SfDispatchImportLogError;
 import com.liangyu.system.domain.SfDispatchPlan;
 import com.liangyu.system.domain.SfDispatchPlanDetail;
+import com.liangyu.system.enums.BusinessYesNo;
 import com.liangyu.system.enums.SfDispatchPlanWitnessStatus;
 import com.liangyu.system.mapper.SfDispatchImportLogMapper;
 import com.liangyu.system.mapper.SfDispatchPlanMapper;
 import com.liangyu.system.service.ISfDictDataService;
 import com.liangyu.system.service.ISfDispatchPlanService;
-import com.liangyu.system.service.ISysDictTypeService;
 
 /**
  * 生产调度计划 Service 实现。
@@ -76,8 +75,6 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
     private static final String STAFF_CAPABILITY_SHEET_KEY = "人员能力";
 
     private static final String WORK_AREA_DICT = "work_area";
-
-    private static final String YES_NO_DICT = "sys_yes_no";
 
     private static final String IMPORT_STATUS_SUCCESS = "0";
 
@@ -110,9 +107,6 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
     @Autowired
     private ISfDictDataService dictDataService;
 
-    @Autowired
-    private ISysDictTypeService sysDictTypeService;
-
     /**
      * 查询生产调度计划元数据。
      *
@@ -122,7 +116,6 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
     public Map<String, Object> selectDispatchPlanMeta()
     {
         Map<String, Object> dictTypes = new LinkedHashMap<>();
-        dictTypes.put("isSupervised", YES_NO_DICT);
         dictTypes.put("workArea", WORK_AREA_DICT);
 
         Map<String, Object> excel = new LinkedHashMap<>();
@@ -355,14 +348,13 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
 
         List<SfDispatchPlanDetail> details = plan.getDetails() == null ? List.of() : plan.getDetails();
         List<SfDictData> workAreas = details.isEmpty() ? List.of() : loadWorkAreaDicts();
-        List<SysDictData> yesNoOptions = details.isEmpty() ? List.of() : loadSystemDicts(YES_NO_DICT, "是否监造");
         Set<Long> submittedDetailIds = new HashSet<>();
         for (SfDispatchPlanDetail detail : details)
         {
             if (detail.getDetailId() == null)
             {
                 detail.setPlanId(plan.getPlanId());
-                prepareDetailForSave(detail, workAreas, yesNoOptions, true, operName);
+                prepareDetailForSave(detail, workAreas, true, operName);
             }
             else
             {
@@ -378,7 +370,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
                     detail.setWitnessPlanStatus(oldDetail.getWitnessPlanStatus() == null
                         ? SfDispatchPlanDetail.WITNESS_PLAN_STATUS_UNLINKED : oldDetail.getWitnessPlanStatus());
                 }
-                prepareDetailForSave(detail, workAreas, yesNoOptions, false, operName);
+                prepareDetailForSave(detail, workAreas, false, operName);
             }
             if (detail.getDetailId() != null && !submittedDetailIds.add(detail.getDetailId()))
             {
@@ -509,8 +501,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
             detail.setWitnessPlanStatus(oldDetail.getWitnessPlanStatus() == null
                 ? SfDispatchPlanDetail.WITNESS_PLAN_STATUS_UNLINKED : oldDetail.getWitnessPlanStatus());
         }
-        prepareDetailForSave(detail, loadWorkAreaDicts(), loadSystemDicts(YES_NO_DICT, "是否监造"),
-            false, operName);
+        prepareDetailForSave(detail, loadWorkAreaDicts(), false, operName);
         int rows = dispatchPlanMapper.updateDispatchPlanDetail(detail);
         dispatchPlanMapper.refreshDispatchPlanStats(oldDetail.getPlanId(), operName);
         return rows;
@@ -668,20 +659,19 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
             return;
         }
         List<SfDictData> workAreas = loadWorkAreaDicts();
-        List<SysDictData> yesNoOptions = loadSystemDicts(YES_NO_DICT, "是否监造");
         for (SfDispatchPlanDetail detail : plan.getDetails())
         {
             detail.setPlanId(plan.getPlanId());
-            prepareDetailForSave(detail, workAreas, yesNoOptions, true, operName);
+            prepareDetailForSave(detail, workAreas, true, operName);
             dispatchPlanMapper.insertDispatchPlanDetail(detail);
         }
     }
 
     private void prepareDetailForSave(SfDispatchPlanDetail detail, List<SfDictData> workAreas,
-        List<SysDictData> yesNoOptions, boolean create, String operName)
+        boolean create, String operName)
     {
         normalizeDetail(detail);
-        detail.setIsSupervised(normalizeSupervised(detail.getIsSupervised(), yesNoOptions));
+        detail.setIsSupervised(normalizeSupervised(detail.getIsSupervised()));
         detail.setWorkArea(matchWorkArea(detail.getWorkArea(), workAreas));
         if (create)
         {
@@ -703,7 +693,6 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         validateImportFile(file);
         ImportParseResult result = new ImportParseResult();
         List<SfDictData> workAreas = loadWorkAreaDicts();
-        List<SysDictData> yesNoOptions = loadSystemDicts(YES_NO_DICT, "是否监造");
         try (InputStream inputStream = file.getInputStream(); Workbook workbook = WorkbookFactory.create(inputStream))
         {
             Map<String, Sheet> importSheets = new LinkedHashMap<>();
@@ -755,7 +744,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
                 }
                 result.totalRows++;
                 String jobNo = readText(row, header.get("jobNo"));
-                ImportRowParseResult rowResult = parseDetailRow(row, header, workAreas, yesNoOptions);
+                ImportRowParseResult rowResult = parseDetailRow(row, header, workAreas);
                 if (!rowResult.hasErrors())
                 {
                     String key = buildDetailKey(rowResult.detail);
@@ -949,8 +938,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         }
     }
 
-    private ImportRowParseResult parseDetailRow(Row row, Map<String, Integer> header, List<SfDictData> workAreas,
-        List<SysDictData> yesNoOptions)
+    private ImportRowParseResult parseDetailRow(Row row, Map<String, Integer> header, List<SfDictData> workAreas)
     {
         ImportRowParseResult result = new ImportRowParseResult();
         SfDispatchPlanDetail detail = result.detail;
@@ -982,7 +970,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         }
         try
         {
-            detail.setIsSupervised(normalizeSupervised(supervisedText, yesNoOptions));
+            detail.setIsSupervised(normalizeSupervised(supervisedText));
         }
         catch (ServiceException e)
         {
@@ -1031,10 +1019,6 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
             && detail.getPlanFinishDate().before(detail.getPlanStartDate()))
         {
             result.addError(header.get("planFinishDate"), "计划完工日期不能早于计划开始日期");
-        }
-        if (StringUtils.isBlank(detail.getIsSupervised()) && !result.hasError(header.get("isSupervised")))
-        {
-            result.addError(header.get("isSupervised"), "是否监造不能为空");
         }
     }
 
@@ -1126,9 +1110,9 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         {
             throw new ServiceException("计划完工日期不能为空");
         }
-        if (StringUtils.isBlank(detail.getIsSupervised()))
+        if (BusinessYesNo.parseCode(detail.getIsSupervised()) == null)
         {
-            throw new ServiceException("是否监造不能为空");
+            throw new ServiceException("是否监造只能为0或1");
         }
         if (SfDispatchPlanWitnessStatus.fromCode(detail.getWitnessPlanStatus()) == null)
         {
@@ -1141,51 +1125,33 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
     }
 
     /**
-     * 按系统是否字典规范化“是否监造”。
-     *
-     * @param value 页面或 Excel 输入的字典标签/存储值
-     * @param yesNoOptions 启用的系统是否字典项
-     * @return 字典存储值
+     * Normalize “是否监造” to numeric 0/1.
      */
-    private String normalizeSupervised(String value, List<SysDictData> yesNoOptions)
+    private Integer normalizeSupervised(Object value)
     {
-        String text = StringUtils.trimToEmpty(value);
-        if (StringUtils.isBlank(text))
+        Integer code = BusinessYesNo.parseCode(value);
+        if (code != null)
         {
-            return "";
+            return code;
         }
-        for (SysDictData option : yesNoOptions)
+        if (value == null)
         {
-            if (text.equalsIgnoreCase(StringUtils.defaultString(option.getDictValue()))
-                || text.equals(StringUtils.defaultString(option.getDictLabel())))
-            {
-                return option.getDictValue();
-            }
+            return BusinessYesNo.NO.getCode();
         }
-        throw new ServiceException("是否监造[" + text + "]在系统字典中不存在或已停用");
+        String text = StringUtils.trimToEmpty(String.valueOf(value));
+        return StringUtils.isBlank(text) ? BusinessYesNo.NO.getCode()
+            : throwInvalidSupervised(text);
+    }
+
+    private Integer throwInvalidSupervised(String text)
+    {
+        throw new ServiceException("是否监造[" + text + "]只能为0、1、是、否、Y或N");
     }
 
     private List<SfDictData> loadWorkAreaDicts()
     {
         List<SfDictData> workAreas = dictDataService.selectDictDataByDictType(WORK_AREA_DICT);
         return workAreas == null ? new ArrayList<>() : workAreas;
-    }
-
-    /**
-     * 加载启用的系统字典项。
-     *
-     * @param dictType 系统字典类型
-     * @param fieldName 业务字段名称
-     * @return 启用字典项
-     */
-    private List<SysDictData> loadSystemDicts(String dictType, String fieldName)
-    {
-        List<SysDictData> items = sysDictTypeService.selectDictDataByType(dictType);
-        if (items == null || items.isEmpty())
-        {
-            throw new ServiceException(fieldName + "字典未配置或无启用项");
-        }
-        return items;
     }
 
     private String matchWorkArea(String input, List<SfDictData> workAreas)

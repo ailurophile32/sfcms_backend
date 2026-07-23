@@ -2,8 +2,8 @@ package com.liangyu.system.domain;
 
 import com.liangyu.common.annotation.Excel;
 import com.liangyu.common.annotation.Excel.ColumnType;
-import com.liangyu.common.constant.UserConstants;
 import com.liangyu.common.core.domain.BaseEntity;
+import com.liangyu.system.enums.BusinessYesNo;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -49,9 +49,9 @@ public class SfDictData extends BaseEntity
     /** 表格回显样式 */
     private String listClass;
 
-    /** 是否默认（Y是 N否） */
-    @Excel(name = "是否默认", readConverterExp = "Y=是,N=否")
-    private String isDefault;
+    /** 是否默认（0否 1是） */
+    @Excel(name = "是否默认", readConverterExp = "0=否,1=是")
+    private Integer isDefault;
 
     /** 状态（0启用 1停用） */
     @Excel(name = "状态", readConverterExp = "0=启用,1=停用")
@@ -59,6 +59,15 @@ public class SfDictData extends BaseEntity
 
     public boolean getDefault()
     {
-        return UserConstants.YES.equals(this.isDefault);
+        return Integer.valueOf(1).equals(this.isDefault);
+    }
+
+    /**
+     * Accepts legacy Y/N and stores numeric 0/1.
+     */
+    public void setIsDefault(Object isDefault)
+    {
+        Integer code = BusinessYesNo.parseCode(isDefault);
+        this.isDefault = code != null || !(isDefault instanceof Number number) ? code : number.intValue();
     }
 }

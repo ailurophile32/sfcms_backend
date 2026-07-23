@@ -53,7 +53,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="supervisorParty != null and supervisorParty != ''">
                 AND supervisor_party = #{supervisorParty}
             </if>
-            <if test="hasAbWitness != null and hasAbWitness != ''">
+            <if test="hasAbWitness != null">
                 AND has_ab_witness = #{hasAbWitness}
             </if>
             <if test="ownerNames != null and ownerNames != ''">

@@ -212,6 +212,36 @@ public class SfInternalWitnessPlanController extends BaseController
         return success(internalWitnessPlanService.selectDispatchPointOptions(jobNo));
     }
 
+    @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:list') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).INTERNAL_WITNESS_PLAN.code())")
+    @GetMapping("/template/work-areas")
+    public AjaxResult templateWorkAreas()
+    {
+        return success(internalWitnessPlanService.selectTemplateWorkAreaOptions());
+    }
+
+    @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:list') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).INTERNAL_WITNESS_PLAN.code())")
+    @GetMapping("/template/component-tree")
+    public AjaxResult templateComponentTree()
+    {
+        return success(internalWitnessPlanService.selectTemplateComponentTree());
+    }
+
+    @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:list') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).INTERNAL_WITNESS_PLAN.code())")
+    @GetMapping("/template/process-options")
+    public AjaxResult templateProcesses(@RequestParam String workArea, @RequestParam String componentName)
+    {
+        return success(internalWitnessPlanService.selectTemplateProcessOptions(workArea, componentName));
+    }
+
+    @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:list') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).INTERNAL_WITNESS_PLAN.code())")
+    @GetMapping("/template/witness-point-options")
+    public AjaxResult templateWitnessPoints(@RequestParam String workArea, @RequestParam String componentName,
+            @RequestParam String processName)
+    {
+        return success(internalWitnessPlanService.selectTemplateWitnessPointOptions(workArea, componentName,
+                processName));
+    }
+
     @Log(title = "厂内见证计划", businessType = BusinessType.EXPORT)
     @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:export') or @workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).INTERNAL_WITNESS_PLAN.code())")
     @PostMapping("/export")

@@ -222,7 +222,6 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         SysWorkflowConfig workflowConfig = requireExisting(configId);
         String originalConfigJson = workflowConfig.getConfigJson();
         normalize(workflowConfig);
-        workflowConfig.setStatus(STATUS_ENABLED);
         validateBase(workflowConfig);
         validateConfigJson(workflowConfig.getConfigJson(), workflowConfig.getFormKey());
         String fingerprint = fingerprint(runtimeConfigJson(workflowConfig));

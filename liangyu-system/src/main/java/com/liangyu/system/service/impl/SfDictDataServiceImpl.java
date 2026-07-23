@@ -7,6 +7,7 @@ import com.liangyu.common.constant.UserConstants;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.StringUtils;
 import com.liangyu.system.domain.SfDictData;
+import com.liangyu.system.enums.BusinessYesNo;
 import com.liangyu.system.mapper.SfDictDataMapper;
 import com.liangyu.system.service.ISfDictDataService;
 
@@ -46,12 +47,14 @@ public class SfDictDataServiceImpl implements ISfDictDataService
     @Override
     public int insertDictData(SfDictData dictData)
     {
+        dictData.setIsDefault(normalizeDefaultFlag(dictData.getIsDefault()));
         return dictDataMapper.insertDictData(dictData);
     }
 
     @Override
     public int updateDictData(SfDictData dictData)
     {
+        dictData.setIsDefault(normalizeDefaultFlag(dictData.getIsDefault()));
         SfDictData oldData = selectDictDataById(dictData.getDictCode());
         if (oldData != null
                 && StringUtils.isNotEmpty(dictData.getDictValue())
@@ -98,5 +101,19 @@ public class SfDictDataServiceImpl implements ISfDictDataService
         {
             throw new ServiceException(String.format("%1$s已被使用，无法%2$s", dictData.getDictLabel(), action));
         }
+    }
+
+    private Integer normalizeDefaultFlag(Object value)
+    {
+        Integer code = BusinessYesNo.parseCode(value);
+        if (code != null)
+        {
+            return code;
+        }
+        if (value == null || StringUtils.isBlank(String.valueOf(value)))
+        {
+            return BusinessYesNo.NO.getCode();
+        }
+        throw new ServiceException("是否默认只能为0或1");
     }
 }

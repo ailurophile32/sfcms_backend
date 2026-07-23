@@ -31,6 +31,7 @@ import com.liangyu.common.utils.DateUtils;
 import com.liangyu.common.utils.file.FileUtils;
 import com.liangyu.system.domain.SfDictData;
 import com.liangyu.system.domain.SfSupervisionAgreement;
+import com.liangyu.system.enums.BusinessYesNo;
 import com.liangyu.system.enums.SfSupervisionAgreementDecomposeStatus;
 import com.liangyu.system.mapper.SfSupervisionAgreementMapper;
 import com.liangyu.system.service.ISfDictDataService;
@@ -406,7 +407,7 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
         agreement.setDecomposeStatus(StringUtils.defaultIfBlank(StringUtils.trimToEmpty(agreement.getDecomposeStatus()),
             SfSupervisionAgreementDecomposeStatus.UNDECOMPOSED.getCode()));
         agreement.setOwnerNames(StringUtils.trimToEmpty(agreement.getOwnerNames()));
-        agreement.setHasAbWitness(StringUtils.defaultIfBlank(StringUtils.trimToEmpty(agreement.getHasAbWitness()), "N"));
+        agreement.setHasAbWitness(normalizeBusinessYesNo(agreement.getHasAbWitness(), "含A、B类见证点"));
         agreement.setFocusContent(StringUtils.trimToEmpty(agreement.getFocusContent()));
         agreement.setSourceFileName(StringUtils.trimToEmpty(agreement.getSourceFileName()));
         agreement.setRemindStatus(StringUtils.defaultIfBlank(agreement.getRemindStatus(), REMIND_STATUS_PENDING));
@@ -443,16 +444,32 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
         {
             throw new ServiceException("见证计划分解情况只能为0、1或2");
         }
-        if (!"Y".equals(agreement.getHasAbWitness()) && !"N".equals(agreement.getHasAbWitness()))
+        Integer hasAbWitness = BusinessYesNo.parseCode(agreement.getHasAbWitness());
+        if (hasAbWitness == null)
         {
-            throw new ServiceException("含A、B类见证点只能为Y或N");
+            throw new ServiceException("含A、B类见证点只能为0或1");
         }
+        agreement.setHasAbWitness(hasAbWitness);
         if (!REMIND_STATUS_PENDING.equals(agreement.getRemindStatus())
             && !REMIND_STATUS_SENT.equals(agreement.getRemindStatus())
             && !REMIND_STATUS_HANDLED.equals(agreement.getRemindStatus()))
         {
             throw new ServiceException("提醒状态只能为0、1或2");
         }
+    }
+
+    private Integer normalizeBusinessYesNo(Object input, String fieldName)
+    {
+        Integer code = BusinessYesNo.parseCode(input);
+        if (code != null)
+        {
+            return code;
+        }
+        if (input == null || StringUtils.isBlank(String.valueOf(input)))
+        {
+            return BusinessYesNo.NO.getCode();
+        }
+        throw new ServiceException(fieldName + "只能为0或1");
     }
 
     /**

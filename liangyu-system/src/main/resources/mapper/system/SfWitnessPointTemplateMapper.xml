@@ -42,7 +42,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="witnessPoint != null and witnessPoint != ''">
                 AND witness_point = #{witnessPoint}
             </if>
-            <if test="isNuclear != null and isNuclear != ''">
+            <if test="isNuclear != null">
                 AND is_nuclear = #{isNuclear}
             </if>
             <if test="status != null and status != ''">
@@ -51,18 +51,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="filter != null and filter != ''">
                 AND (
                     product_type like concat('%', #{filter}, '%')
-                    OR is_nuclear like concat('%', #{filter}, '%')
-                    OR exists (
-                        select 1
-                        from sys_dict_data d
-                        where d.dict_type = 'sys_yes_no'
-                          and d.status = '0'
-                          and d.dict_value = sf_witness_point_template.is_nuclear
-                          and (
-                              d.dict_label like concat('%', #{filter}, '%')
-                              or d.dict_value like concat('%', #{filter}, '%')
-                          )
-                    )
+                    OR cast(is_nuclear as char) like concat('%', #{filter}, '%')
+                    OR case is_nuclear when 1 then '是' when 0 then '否' else '' end like concat('%', #{filter}, '%')
                     OR work_area like concat('%', #{filter}, '%')
                     OR exists (
                         select 1
@@ -141,6 +131,58 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
           and component_name = #{componentName}
           and plan_process = #{planProcess}
         limit 1
+    </select>
+
+    <select id="selectTemplateWorkAreaOptions" resultMap="SfWitnessPointTemplateResult">
+        select min(template_id) as template_id, work_area
+        from sf_witness_point_template
+        where status = '0'
+          and work_area is not null
+          and work_area != ''
+        group by work_area
+        order by work_area asc
+    </select>
+
+    <select id="selectTemplateComponentOptions" resultMap="SfWitnessPointTemplateResult">
+        select min(template_id) as template_id, work_area, component_name
+        from sf_witness_point_template
+        where status = '0'
+          and work_area is not null
+          and work_area != ''
+          and component_name is not null
+          and component_name != ''
+        group by work_area, component_name
+        order by work_area asc, component_name asc
+    </select>
+
+    <select id="selectTemplateProcessOptions" resultMap="SfWitnessPointTemplateResult">
+        select min(template_id) as template_id, work_area, component_name, plan_process
+        from sf_witness_point_template
+        where status = '0'
+          and work_area = #{workArea}
+          and component_name = #{componentName}
+          and plan_process is not null
+          and plan_process != ''
+        group by work_area, component_name, plan_process
+        order by plan_process asc
+    </select>
+
+    <select id="selectTemplateWitnessPointOptions" resultMap="SfWitnessPointTemplateResult">
+        select t.template_id, t.work_area, t.component_name, t.witness_point, t.plan_process,
+               t.match_offset, t.status, t.create_by
+        from sf_witness_point_template t
+        inner join (
+            select min(template_id) as template_id
+            from sf_witness_point_template
+            where status = '0'
+              and work_area = #{workArea}
+              and component_name = #{componentName}
+              and plan_process = #{processName}
+              and witness_point is not null
+              and witness_point != ''
+            group by witness_point
+        ) picked on picked.template_id = t.template_id
+        order by t.witness_point asc, t.template_id asc
     </select>
 
     <insert id="insertWitnessPointTemplate" parameterType="com.liangyu.system.domain.SfWitnessPointTemplate" useGeneratedKeys="true" keyProperty="templateId">

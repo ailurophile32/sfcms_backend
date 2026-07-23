@@ -173,7 +173,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="witnessPlanStatus != null">
                 AND witness_plan_status = #{witnessPlanStatus}
             </if>
-            <if test="isSupervised != null and isSupervised != ''">
+            <if test="isSupervised != null">
                 AND is_supervised = #{isSupervised}
             </if>
             <if test="workArea != null and workArea != ''">

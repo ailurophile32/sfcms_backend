@@ -1,6 +1,7 @@
 package com.liangyu.system.mapper;
 
 import java.util.List;
+import org.apache.ibatis.annotations.Param;
 import com.liangyu.system.domain.SfWitnessPointTemplate;
 
 /**
@@ -38,6 +39,20 @@ public interface SfWitnessPointTemplateMapper
      * @return 见证点模板明细
      */
     SfWitnessPointTemplate selectWitnessPointTemplateByMatchKey(SfWitnessPointTemplate template);
+
+    /** 查询启用模板中的工区去重选项。 */
+    List<SfWitnessPointTemplate> selectTemplateWorkAreaOptions();
+
+    /** 查询启用模板中的工区-部件去重数据。 */
+    List<SfWitnessPointTemplate> selectTemplateComponentOptions();
+
+    /** 按工区和部件查询启用模板中的工序去重选项。 */
+    List<SfWitnessPointTemplate> selectTemplateProcessOptions(@Param("workArea") String workArea,
+            @Param("componentName") String componentName);
+
+    /** 按工区、部件和工序查询启用模板中的见证点候选。 */
+    List<SfWitnessPointTemplate> selectTemplateWitnessPointOptions(@Param("workArea") String workArea,
+            @Param("componentName") String componentName, @Param("processName") String processName);
 
     /**
      * 新增见证点模板明细。

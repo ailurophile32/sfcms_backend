@@ -48,17 +48,17 @@ INSERT INTO `sf_dispatch_plan_detail`
      work_area, del_flag, create_by, create_time, update_by, update_time, remark)
 VALUES
     (@m03_dispatch_plan_full_id, 'M03-JZ-2026-001', '汽轮机', '总装线', '转子装配',
-     '2026-07-15', '2026-07-18', '0', 'Y', NULL, '0', 'admin', NOW(), 'admin', NOW(), '需纳入监造关注'),
+     '2026-07-15', '2026-07-18', '0', 1, NULL, '0', 'admin', NOW(), 'admin', NOW(), '需纳入监造关注'),
     (@m03_dispatch_plan_full_id, 'M03-JZ-2026-001', '汽轮机', '总装线', '动平衡试验',
-     '2026-07-19', '2026-07-21', '0', 'Y', NULL, '0', 'admin', NOW(), 'admin', NOW(), '关键试验工序'),
+     '2026-07-19', '2026-07-21', '0', 1, NULL, '0', 'admin', NOW(), 'admin', NOW(), '关键试验工序'),
     (@m03_dispatch_plan_full_id, 'M03-JZ-2026-002', '发电机', '线圈线', '定子嵌线',
-     '2026-07-16', '2026-07-24', '0', 'N', NULL, '0', 'admin', NOW(), 'admin', NOW(), '普通制造作业'),
+     '2026-07-16', '2026-07-24', '0', 0, NULL, '0', 'admin', NOW(), 'admin', NOW(), '普通制造作业'),
     (@m03_dispatch_plan_full_id, 'M03-JZ-2026-003', '发电机', '电装线', '电气试验',
-     '2026-07-20', '2026-07-22', '0', 'Y', NULL, '0', 'admin', NOW(), 'admin', NOW(), '后续可关联厂内见证计划'),
+     '2026-07-20', '2026-07-22', '0', 1, NULL, '0', 'admin', NOW(), 'admin', NOW(), '后续可关联厂内见证计划'),
     (@m03_dispatch_plan_full_id, 'M03-JZ-2026-004', '泵组', '金工线', '精加工',
-     '2026-07-17', '2026-07-20', '0', 'N', NULL, '0', 'admin', NOW(), 'admin', NOW(), '用于列表筛选'),
+     '2026-07-17', '2026-07-20', '0', 0, NULL, '0', 'admin', NOW(), 'admin', NOW(), '用于列表筛选'),
     (@m03_dispatch_plan_full_id, 'M03-JZ-2026-005', '控制柜', '装配线', '出厂检验',
-     '2026-07-23', '2026-07-25', '0', 'Y', NULL, '0', 'admin', NOW(), 'admin', NOW(), '用于是否监造展示');
+     '2026-07-23', '2026-07-25', '0', 1, NULL, '0', 'admin', NOW(), 'admin', NOW(), '用于是否监造展示');
 
 INSERT INTO `sf_dispatch_import_log`
     (plan_id, plan_cycle, meeting_title, file_name, total_rows, success_rows, skipped_rows,

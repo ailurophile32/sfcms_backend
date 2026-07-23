@@ -115,10 +115,10 @@ WHERE @work_area_dict_id IS NULL;
 SET @work_area_dict_id := COALESCE(@work_area_dict_id, LAST_INSERT_ID());
 
 INSERT INTO `sf_dict_data` (dict_id, dict_sort, dict_label, dict_value, css_class, list_class, is_default, status, create_by, create_time, update_by, update_time, remark)
-SELECT @work_area_dict_id, 1, '试装', '1', NULL, NULL, 'N', '0', 'admin', sysdate(), '', NULL, '部套件计划脚本初始化'
+SELECT @work_area_dict_id, 1, '试装', '1', NULL, NULL, 0, '0', 'admin', sysdate(), '', NULL, '部套件计划脚本初始化'
 WHERE NOT EXISTS (SELECT 1 FROM `sf_dict_data` WHERE dict_id = @work_area_dict_id AND dict_label = '试装');
 INSERT INTO `sf_dict_data` (dict_id, dict_sort, dict_label, dict_value, css_class, list_class, is_default, status, create_by, create_time, update_by, update_time, remark)
-SELECT @work_area_dict_id, 2, '线圈', '2', NULL, NULL, 'N', '0', 'admin', sysdate(), '', NULL, '部套件计划脚本初始化'
+SELECT @work_area_dict_id, 2, '线圈', '2', NULL, NULL, 0, '0', 'admin', sysdate(), '', NULL, '部套件计划脚本初始化'
 WHERE NOT EXISTS (SELECT 1 FROM `sf_dict_data` WHERE dict_id = @work_area_dict_id AND dict_label = '线圈');
 UPDATE `sf_dict_data`
 SET dict_value = CASE dict_label WHEN '试装' THEN '1' WHEN '线圈' THEN '2' END,
@@ -129,10 +129,10 @@ WHERE dict_id = @work_area_dict_id
   AND status = '0'
   AND dict_value <> CASE dict_label WHEN '试装' THEN '1' WHEN '线圈' THEN '2' END;
 INSERT INTO `sf_dict_data` (dict_id, dict_sort, dict_label, dict_value, css_class, list_class, is_default, status, create_by, create_time, update_by, update_time, remark)
-SELECT @work_area_dict_id, 3, '电装工区', '电装工区', NULL, NULL, 'N', '0', 'admin', sysdate(), '', NULL, '部套件计划脚本初始化'
+SELECT @work_area_dict_id, 3, '电装工区', '电装工区', NULL, NULL, 0, '0', 'admin', sysdate(), '', NULL, '部套件计划脚本初始化'
 WHERE @work_area_created = 1 AND NOT EXISTS (SELECT 1 FROM `sf_dict_data` WHERE dict_id = @work_area_dict_id AND dict_value = '电装工区');
 INSERT INTO `sf_dict_data` (dict_id, dict_sort, dict_label, dict_value, css_class, list_class, is_default, status, create_by, create_time, update_by, update_time, remark)
-SELECT @work_area_dict_id, 4, '金工工区', '金工工区', NULL, NULL, 'N', '0', 'admin', sysdate(), '', NULL, '部套件计划脚本初始化'
+SELECT @work_area_dict_id, 4, '金工工区', '金工工区', NULL, NULL, 0, '0', 'admin', sysdate(), '', NULL, '部套件计划脚本初始化'
 WHERE @work_area_created = 1 AND NOT EXISTS (SELECT 1 FROM `sf_dict_data` WHERE dict_id = @work_area_dict_id AND dict_value = '金工工区');
 
 INSERT INTO `sf_dict_ref` (dict_id, menu_id, create_by, create_time)

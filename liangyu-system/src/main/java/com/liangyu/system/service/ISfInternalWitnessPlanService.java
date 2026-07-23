@@ -65,4 +65,17 @@ public interface ISfInternalWitnessPlanService
     List<SfInternalWitnessPlan> selectDispatchJobOptions(String filter);
 
     List<SfInternalWitnessPlan> selectDispatchPointOptions(String jobNo);
+
+    /** 查询见证点模板中启用的工区普通下拉选项。 */
+    List<Map<String, Object>> selectTemplateWorkAreaOptions();
+
+    /** 查询见证点模板中的工区-部件级联树。 */
+    List<Map<String, Object>> selectTemplateComponentTree();
+
+    /** 按工区和部件查询模板工序普通下拉选项。 */
+    List<Map<String, Object>> selectTemplateProcessOptions(String workArea, String componentName);
+
+    /** 按工区、部件和工序查询模板见证点选项，并携带负责人回填信息。 */
+    List<Map<String, Object>> selectTemplateWitnessPointOptions(String workArea, String componentName,
+            String processName);
 }
