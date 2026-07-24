@@ -2,8 +2,6 @@ package com.liangyu.web.controller.plan;
 
 import java.io.IOException;
 import java.util.List;
-import java.util.Map;
-import java.util.stream.Collectors;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -23,10 +21,9 @@ import com.liangyu.common.core.controller.BaseController;
 import com.liangyu.common.core.domain.AjaxResult;
 import com.liangyu.common.core.page.TableDataInfo;
 import com.liangyu.common.enums.BusinessType;
-import com.liangyu.common.utils.poi.ExcelUtil;
 import com.liangyu.system.domain.SfDispatchPlan;
 import com.liangyu.system.domain.SfDispatchPlanDetail;
-import com.liangyu.system.domain.SfDictData;
+import com.liangyu.system.domain.vo.SfDispatchPlanExportRequest;
 import com.liangyu.system.service.ISfDictDataService;
 import com.liangyu.system.service.ISfDispatchPlanService;
 
@@ -154,14 +151,9 @@ public class SfDispatchPlanController extends BaseController
     @Log(title = "生产调度计划", businessType = BusinessType.EXPORT)
     @PreAuthorize("@ss.hasPermi('planManagement:productionSchedule:export')")
     @PostMapping("/export")
-    public void export(HttpServletResponse response, SfDispatchPlanDetail detail)
+    public void export(HttpServletResponse response, SfDispatchPlanExportRequest request)
     {
-        List<SfDispatchPlanDetail> list = dispatchPlanService.selectDispatchPlanDetailList(detail);
-        Map<String, String> workAreaLabels = dictDataService.selectDictDataByDictType("work_area").stream()
-            .collect(Collectors.toMap(SfDictData::getDictValue, SfDictData::getDictLabel, (left, right) -> left));
-        list.forEach(item -> item.setWorkArea(workAreaLabels.getOrDefault(item.getWorkArea(), item.getWorkArea())));
-        ExcelUtil<SfDispatchPlanDetail> util = new ExcelUtil<SfDispatchPlanDetail>(SfDispatchPlanDetail.class);
-        util.exportExcel(response, list, "生产调度计划明细");
+        dispatchPlanService.exportDispatchPlan(response, request);
     }
 
     @PreAuthorize("@ss.hasPermi('planManagement:productionSchedule:import')")

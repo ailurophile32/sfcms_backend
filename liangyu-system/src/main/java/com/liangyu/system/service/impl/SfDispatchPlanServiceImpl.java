@@ -1,10 +1,11 @@
 package com.liangyu.system.service.impl;
 
 import java.io.IOException;
-import java.io.InputStream;
+import java.io.UnsupportedEncodingException;
 import java.time.DateTimeException;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -14,6 +15,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+
+import com.liangyu.common.core.domain.entity.SysDictData;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.poi.ss.usermodel.Cell;
@@ -35,11 +38,17 @@ import com.liangyu.common.exception.UtilException;
 import com.liangyu.common.utils.DateUtils;
 import com.liangyu.common.utils.file.FileUtils;
 import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils;
+import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ErrorMark;
+import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ImportSummary;
+import com.liangyu.common.utils.poi.ExcelUtil;
 import com.liangyu.system.domain.SfDictData;
 import com.liangyu.system.domain.SfDispatchImportLog;
 import com.liangyu.system.domain.SfDispatchImportLogError;
 import com.liangyu.system.domain.SfDispatchPlan;
 import com.liangyu.system.domain.SfDispatchPlanDetail;
+import com.liangyu.system.domain.vo.SfDispatchImportErrorVo;
+import com.liangyu.system.domain.vo.SfDispatchPlanExportRequest;
+import com.liangyu.system.domain.vo.SfDispatchPlanExportVo;
 import com.liangyu.system.enums.BusinessYesNo;
 import com.liangyu.system.enums.SfDispatchPlanWitnessStatus;
 import com.liangyu.system.mapper.SfDispatchImportLogMapper;
@@ -533,6 +542,165 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         return rows;
     }
 
+    /**
+     * 统一导出单计划、多选计划或当前筛选范围，避免前端循环请求产生多个文件和权限口径漂移。
+     *
+     * @param response HTTP 响应
+     * @param request 导出选择与筛选参数
+     */
+    @Override
+    public void exportDispatchPlan(HttpServletResponse response, SfDispatchPlanExportRequest request)
+    {
+        if (request == null)
+        {
+            throw new ServiceException("导出参数不能为空");
+        }
+        List<SfDispatchPlan> selectedPlans = resolveExportPlans(request);
+        if (selectedPlans.isEmpty())
+        {
+            throw new ServiceException(Boolean.TRUE.equals(request.getAll())
+                ? "当前筛选条件下没有可导出的生产调度计划" : "请选择要导出的生产调度计划");
+        }
+
+        Map<String, String> workAreaLabels = loadWorkAreaDicts().stream()
+            .collect(java.util.stream.Collectors.toMap(SfDictData::getDictValue, SfDictData::getDictLabel,
+                (left, right) -> left));
+        Map<String, String> yesNoLabels = loadSystemDicts(YES_NO_DICT, "是否监造").stream()
+            .collect(java.util.stream.Collectors.toMap(SysDictData::getDictValue, SysDictData::getDictLabel,
+                (left, right) -> left));
+        List<SfDispatchPlanExportVo> rows = buildExportRows(selectedPlans, workAreaLabels, yesNoLabels);
+        try
+        {
+            FileUtils.setAttachmentResponseHeader(response, "生产调度计划明细.xlsx");
+        }
+        catch (UnsupportedEncodingException e)
+        {
+            throw new ServiceException("生产调度计划导出文件名编码失败");
+        }
+        ExcelUtil<SfDispatchPlanExportVo> util = new ExcelUtil<>(SfDispatchPlanExportVo.class);
+        util.exportExcel(response, rows, "生产调度计划明细");
+    }
+
+    /**
+     * 复用既有计划查询，避免为导出新增 SQL；all 场景在内存按页面排序字段稳定排序，显式选择则保留请求顺序。
+     */
+    private List<SfDispatchPlan> resolveExportPlans(SfDispatchPlanExportRequest request)
+    {
+        if (Boolean.TRUE.equals(request.getAll()))
+        {
+            SfDispatchPlan query = new SfDispatchPlan();
+            query.setPlanCycle(StringUtils.trimToNull(request.getPlanCycle()));
+            query.setMeetingTitle(StringUtils.trimToNull(request.getMeetingTitle()));
+            query.setSourceFileName(StringUtils.trimToNull(request.getSourceFileName()));
+            query.setFilter(StringUtils.trimToNull(request.getFilter()));
+            List<SfDispatchPlan> plans = new ArrayList<>(dispatchPlanMapper.selectDispatchPlanList(query));
+            plans.sort(exportPlanComparator(request.getOrderByColumn(), request.getIsAsc()));
+            return plans;
+        }
+
+        LinkedHashSet<Long> selectedIds = new LinkedHashSet<>();
+        addExportIds(selectedIds, request.getPlanId() == null ? null : new Long[] {request.getPlanId()});
+        addExportIds(selectedIds, request.getPlanIds());
+        addExportIds(selectedIds, request.getIds());
+        List<SfDispatchPlan> plans = new ArrayList<>();
+        for (Long planId : selectedIds)
+        {
+            SfDispatchPlan plan = dispatchPlanMapper.selectDispatchPlanById(planId);
+            if (plan != null)
+            {
+                plans.add(plan);
+            }
+        }
+        return plans;
+    }
+
+    /**
+     * 仅接受页面已有排序字段并在内存排序，既满足全部导出的当前排序，也不向 SQL 透传用户输入。
+     */
+    private Comparator<SfDispatchPlan> exportPlanComparator(String orderByColumn, String isAsc)
+    {
+        Comparator<SfDispatchPlan> comparator = switch (StringUtils.trimToEmpty(orderByColumn))
+        {
+            case "planId" -> Comparator.comparing(SfDispatchPlan::getPlanId,
+                Comparator.nullsLast(Comparator.naturalOrder()));
+            case "planCycle" -> Comparator.comparing(SfDispatchPlan::getPlanCycle,
+                Comparator.nullsLast(String::compareTo));
+            case "meetingTitle" -> Comparator.comparing(SfDispatchPlan::getMeetingTitle,
+                Comparator.nullsLast(String::compareTo));
+            case "meetingDate" -> Comparator.comparing(SfDispatchPlan::getMeetingDate,
+                Comparator.nullsLast(Comparator.naturalOrder()));
+            case "sourceFileName" -> Comparator.comparing(SfDispatchPlan::getSourceFileName,
+                Comparator.nullsLast(String::compareTo));
+            case "updateTime" -> Comparator.comparing(SfDispatchPlan::getUpdateTime,
+                Comparator.nullsLast(Comparator.naturalOrder()));
+            default -> Comparator.comparing(SfDispatchPlan::getCreateTime,
+                Comparator.nullsLast(Comparator.naturalOrder()));
+        };
+        comparator = comparator.thenComparing(SfDispatchPlan::getPlanId,
+            Comparator.nullsLast(Comparator.naturalOrder()));
+        return "ascending".equalsIgnoreCase(isAsc) || "asc".equalsIgnoreCase(isAsc)
+            ? comparator : comparator.reversed();
+    }
+
+    /**
+     * 复用既有明细查询逐计划组装单 Sheet 行，避免改变 Mapper SQL，同时保留计划来源字段用于追溯。
+     */
+    private List<SfDispatchPlanExportVo> buildExportRows(List<SfDispatchPlan> plans,
+        Map<String, String> workAreaLabels, Map<String, String> yesNoLabels)
+    {
+        List<SfDispatchPlanExportVo> rows = new ArrayList<>();
+        Comparator<SfDispatchPlanDetail> detailComparator = Comparator
+            .comparing(SfDispatchPlanDetail::getPlanStartDate, Comparator.nullsLast(Comparator.naturalOrder()))
+            .thenComparing(SfDispatchPlanDetail::getPlanFinishDate, Comparator.nullsLast(Comparator.naturalOrder()))
+            .thenComparing(SfDispatchPlanDetail::getDetailId, Comparator.nullsLast(Comparator.naturalOrder()));
+        for (SfDispatchPlan plan : plans)
+        {
+            SfDispatchPlanDetail query = new SfDispatchPlanDetail();
+            query.setPlanId(plan.getPlanId());
+            List<SfDispatchPlanDetail> details = new ArrayList<>(dispatchPlanMapper.selectDispatchPlanDetailList(query));
+            details.sort(detailComparator);
+            for (SfDispatchPlanDetail detail : details)
+            {
+                SfDispatchPlanExportVo row = new SfDispatchPlanExportVo();
+                row.setPlanId(plan.getPlanId());
+                row.setPlanCycle(plan.getPlanCycle());
+                row.setMeetingTitle(plan.getMeetingTitle());
+                row.setMeetingDate(plan.getMeetingDate());
+                row.setSourceFileName(plan.getSourceFileName());
+                row.setDetailId(detail.getDetailId());
+                row.setJobNo(detail.getJobNo());
+                row.setProductType(detail.getProductType());
+                row.setProductionLine(detail.getProductionLine());
+                row.setProcessName(detail.getProcessName());
+                row.setPlanStartDate(detail.getPlanStartDate());
+                row.setPlanFinishDate(detail.getPlanFinishDate());
+                row.setWitnessPlanStatus(detail.getWitnessPlanStatus());
+                row.setIsSupervised(yesNoLabels.getOrDefault(detail.getIsSupervised(), detail.getIsSupervised()));
+                row.setWorkArea(workAreaLabels.getOrDefault(detail.getWorkArea(), detail.getWorkArea()));
+                rows.add(row);
+            }
+        }
+        return rows;
+    }
+
+    /**
+     * planIds 与历史 ids 参数可以同时出现，使用有序集合去重以保持后端参数兼容。
+     */
+    private void addExportIds(Set<Long> target, Long[] ids)
+    {
+        if (ids == null)
+        {
+            return;
+        }
+        for (Long id : ids)
+        {
+            if (id != null)
+            {
+                target.add(id);
+            }
+        }
+    }
+
     @Override
     @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> importDispatchPlan(MultipartFile file, String planCycle, String meetingTitle, String operName)
@@ -540,8 +708,26 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         String normalizedCycle = StringUtils.trimToEmpty(planCycle);
         String normalizedTitle = StringUtils.trimToEmpty(meetingTitle);
         String fileName = getFileName(file);
-
         List<SfDispatchImportLogError> setupErrors = new ArrayList<>();
+        byte[] workbookBytes;
+        try
+        {
+            validateImportFile(file);
+            workbookBytes = file.getBytes();
+        }
+        catch (ServiceException e)
+        {
+            addError(setupErrors, 0, null, e.getMessage());
+            return writeImportLog(null, normalizedCycle, normalizedTitle, fileName, 0, 0, 0, 0,
+                IMPORT_STATUS_FAILED, e.getMessage(), setupErrors, operName);
+        }
+        catch (IOException e)
+        {
+            addError(setupErrors, 0, null, "导入失败：文件读取失败");
+            return writeImportLog(null, normalizedCycle, normalizedTitle, fileName, 0, 0, 0, 0,
+                IMPORT_STATUS_FAILED, "文件读取失败", setupErrors, operName);
+        }
+
         if (StringUtils.isBlank(normalizedCycle))
         {
             addError(setupErrors, 0, null, "调度周期不能为空");
@@ -552,42 +738,53 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         }
         if (!setupErrors.isEmpty())
         {
-            return writeImportLog(null, normalizedCycle, normalizedTitle, fileName, 0, 0, 0,
-                IMPORT_STATUS_FAILED, "导入参数不完整", setupErrors, operName);
+            Map<String, Object> result = writeImportLog(null, normalizedCycle, normalizedTitle, fileName,
+                0, 0, 0, 0, IMPORT_STATUS_FAILED, "导入参数不完整", setupErrors, operName);
+            attachErrorFile(result, workbookBytes, fileName, List.of(), 0, 0, 0, 0);
+            return result;
         }
         if (dispatchPlanMapper.selectDispatchPlanByCycleAndTitle(normalizedCycle, normalizedTitle) != null)
         {
             addError(setupErrors, 0, null, "调度周期[" + normalizedCycle + "]、纪要标题[" + normalizedTitle + "]已存在，禁止重复导入");
-            return writeImportLog(null, normalizedCycle, normalizedTitle, fileName, 0, 0, 0,
-                IMPORT_STATUS_FAILED, "重复导入被禁止", setupErrors, operName);
+            Map<String, Object> result = writeImportLog(null, normalizedCycle, normalizedTitle, fileName,
+                0, 0, 0, 0, IMPORT_STATUS_FAILED, "重复导入被禁止", setupErrors, operName);
+            attachErrorFile(result, workbookBytes, fileName, List.of(), 0, 0, 0, 0);
+            return result;
         }
 
         ImportParseResult parseResult;
         try
         {
-            parseResult = parseImportFile(file);
+            parseResult = parseImportFile(workbookBytes);
         }
         catch (ServiceException e)
         {
             addError(setupErrors, 0, null, e.getMessage());
-            return writeImportLog(null, normalizedCycle, normalizedTitle, fileName, 0, 0, 0,
-                IMPORT_STATUS_FAILED, "文件级校验失败", setupErrors, operName);
+            Map<String, Object> result = writeImportLog(null, normalizedCycle, normalizedTitle, fileName,
+                0, 0, 0, 0, IMPORT_STATUS_FAILED, e.getMessage(), setupErrors, operName);
+            attachErrorFile(result, workbookBytes, fileName, List.of(), 0, 0, 0, 0);
+            return result;
         }
 
-        if (!parseResult.errors.isEmpty())
+        if (!parseResult.responseErrors.isEmpty())
         {
             Map<String, Object> failedResult = writeImportLog(null, normalizedCycle, normalizedTitle, fileName,
-                parseResult.totalRows, 0, parseResult.totalRows, IMPORT_STATUS_FAILED,
-                "数据校验失败，未导入任何数据；请下载错误文件修改后重新上传", parseResult.errors, operName);
-            failedResult.put("errorFileName", parseResult.errorFileName);
+                parseResult.totalRows, 0, parseResult.totalRows, 0, IMPORT_STATUS_FAILED,
+                "数据校验失败，未导入任何数据；请下载错误文件修改后重新上传", parseResult.logErrors, operName);
+            failedResult.put("errors", parseResult.responseErrors);
+            failedResult.put("errorCount", parseResult.responseErrors.size());
+            attachErrorFile(failedResult, workbookBytes, fileName, parseResult.errorMarks,
+                parseResult.totalRows, 0, parseResult.totalRows, 0);
             return failedResult;
         }
 
         if (parseResult.validRows.isEmpty())
         {
             String remark = parseResult.totalRows == 0 ? "制造作业计划无可导入数据" : "制造作业计划无有效数据";
-            return writeImportLog(null, normalizedCycle, normalizedTitle, fileName, parseResult.totalRows, 0,
-                parseResult.skippedRows, IMPORT_STATUS_FAILED, remark, parseResult.errors, operName);
+            Map<String, Object> result = writeImportLog(null, normalizedCycle, normalizedTitle, fileName,
+                parseResult.totalRows, 0, 0, 0, IMPORT_STATUS_FAILED, remark, parseResult.logErrors, operName);
+            attachErrorFile(result, workbookBytes, fileName, List.of(), parseResult.totalRows, 0, 0, 0);
+            return result;
         }
 
         SfDispatchPlan plan = new SfDispatchPlan();
@@ -603,7 +800,28 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         insertDispatchPlan(plan, operName);
 
         return writeImportLog(plan.getPlanId(), normalizedCycle, normalizedTitle, fileName, parseResult.totalRows,
-            parseResult.validRows.size(), 0, IMPORT_STATUS_SUCCESS, null, parseResult.errors, operName);
+            parseResult.validRows.size(), 0, 0, IMPORT_STATUS_SUCCESS, null, parseResult.logErrors, operName);
+    }
+
+    /**
+     * 在日志ID生成后再制作错误文件，使最终说明 Sheet 能准确记录本次导入日志。
+     */
+    private void attachErrorFile(Map<String, Object> result, byte[] workbookBytes, String fileName,
+        List<ErrorMark> errorMarks, int total, int success, int failed, int skipped)
+    {
+        try
+        {
+            Object logIdValue = result.get("logId");
+            Long logId = logIdValue instanceof Number ? ((Number) logIdValue).longValue() : null;
+            String errorFileName = ExcelImportErrorFileUtils.markAndSave(workbookBytes, fileName, errorMarks,
+                new ImportSummary(total, success, failed, skipped, logId));
+            result.put("errorFileName", errorFileName);
+        }
+        catch (UtilException e)
+        {
+            result.put("message", StringUtils.defaultIfBlank(String.valueOf(result.get("remark")), "导入失败")
+                + "；" + e.getMessage());
+        }
     }
 
     private void validatePlanForSave(SfDispatchPlan plan)
@@ -688,12 +906,15 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         validateDetail(detail);
     }
 
-    private ImportParseResult parseImportFile(MultipartFile file)
+    /**
+     * 解析原工作簿字节并保留每个具体错误单元格的位置、真实表头和原值。
+     */
+    private ImportParseResult parseImportFile(byte[] workbookBytes)
     {
-        validateImportFile(file);
         ImportParseResult result = new ImportParseResult();
         List<SfDictData> workAreas = loadWorkAreaDicts();
-        try (InputStream inputStream = file.getInputStream(); Workbook workbook = WorkbookFactory.create(inputStream))
+        List<SysDictData> yesNoOptions = loadSystemDicts(YES_NO_DICT, "是否监造");
+        try (Workbook workbook = WorkbookFactory.create(new java.io.ByteArrayInputStream(workbookBytes)))
         {
             Map<String, Sheet> importSheets = new LinkedHashMap<>();
             List<String> missingSheets = new ArrayList<>();
@@ -727,53 +948,63 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
                 return result;
             }
 
-            Map<String, Integer> header = findHeader(manufacturingSheet);
-            if (header.isEmpty())
+            HeaderInfo header = findHeader(manufacturingSheet);
+            if (header == null)
             {
                 throw new ServiceException("导入失败：制造作业计划表头需包含"
                     + String.join("、", requiredManufacturingHeaderLabels()));
             }
             Set<String> importKeys = new HashSet<>();
-            int startRow = header.get("_row") + 1;
+            int startRow = header.rowIndex + 1;
             for (int i = startRow; i <= manufacturingSheet.getLastRowNum(); i++)
             {
                 Row row = manufacturingSheet.getRow(i);
-                if (row == null || isBusinessRowBlank(row, header))
+                if (row == null || isBusinessRowBlank(row, header.columns))
                 {
                     continue;
                 }
                 result.totalRows++;
-                String jobNo = readText(row, header.get("jobNo"));
-                ImportRowParseResult rowResult = parseDetailRow(row, header, workAreas);
+                String jobNo = readText(row, header.columns.get("jobNo"));
+                ImportRowParseResult rowResult = parseDetailRow(row, header.columns, workAreas, yesNoOptions);
                 if (!rowResult.hasErrors())
                 {
                     String key = buildDetailKey(rowResult.detail);
                     if (!importKeys.add(key))
                     {
-                        rowResult.addError(header.get("jobNo"), "文件内存在重复制造作业计划明细");
+                        rowResult.addError("jobNo", header.columns.get("jobNo"), "文件内存在重复制造作业计划明细");
                     }
                 }
                 if (rowResult.hasErrors())
                 {
-                    result.skippedRows++;
-                    addError(result.errors, i + 1, jobNo, rowResult.errorReason());
-                    result.addErrorCells(manufacturingSheet.getSheetName(), i, rowResult.errorColumns());
+                    addError(result.logErrors, i + 1, jobNo, rowResult.errorReason());
+                    for (CellError cellError : rowResult.cellErrors())
+                    {
+                        SfDispatchImportErrorVo responseError = new SfDispatchImportErrorVo();
+                        responseError.setSheetName(manufacturingSheet.getSheetName());
+                        responseError.setRowNumber(i + 1);
+                        String columnName = StringUtils.defaultIfBlank(
+                            header.names.get(cellError.columnKey()), cellError.columnKey());
+                        String originalValue = readText(row, cellError.columnIndex());
+                        responseError.setColumnIndex(cellError.columnIndex() + 1);
+                        responseError.setColumnKey(cellError.columnKey());
+                        responseError.setColumnName(columnName);
+                        responseError.setOriginalValue(originalValue);
+                        responseError.setMessage(cellError.message());
+                        responseError.setJobNo(StringUtils.trimToNull(jobNo));
+                        responseError.setReason(cellError.message());
+                        if (result.responseErrors.size() < MAX_ERROR_ROWS)
+                        {
+                            result.responseErrors.add(responseError);
+                        }
+                        result.errorMarks.add(new ErrorMark(manufacturingSheet.getSheetName(), i,
+                            cellError.columnIndex(), header.rowIndex, header.lastColumnIndex,
+                            buildErrorExplanation(cellError.columnKey(), columnName, originalValue,
+                                cellError.message())));
+                    }
                 }
                 else
                 {
                     result.validRows.add(rowResult.detail);
-                }
-            }
-            if (!result.errorCells.isEmpty())
-            {
-                try
-                {
-                    result.errorFileName = ExcelImportErrorFileUtils.markAndSave(
-                        workbook, getFileName(file), result.errorCells);
-                }
-                catch (UtilException e)
-                {
-                    throw new ServiceException(e.getMessage());
                 }
             }
         }
@@ -786,6 +1017,21 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
             throw new ServiceException("导入失败：文件格式不支持或内容无法解析，请更换正确模板文件");
         }
         return result;
+    }
+
+    /**
+     * 为什么在错误文件中补齐字段和值：用户需要直接定位并修正原单元格，不能只看到脱离上下文的校验原因。
+     */
+    private String buildErrorExplanation(String columnKey, String columnName, String originalValue, String reason)
+    {
+        String valueDescription = StringUtils.isBlank(originalValue)
+            ? "当前值为空"
+            : "值“" + originalValue + "”";
+        String suggestion = ("planStartDate".equals(columnKey) || "planFinishDate".equals(columnKey))
+            && StringUtils.contains(reason, "格式不正确")
+                ? "，请按 YYYY-MM-DD 填写"
+                : "";
+        return columnName + "：" + valueDescription + "，" + reason + suggestion;
     }
 
     private void validateImportFile(MultipartFile file)
@@ -892,7 +1138,10 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         return true;
     }
 
-    private Map<String, Integer> findHeader(Sheet sheet)
+    /**
+     * 定位制造作业表头并保留真实表头文本，结构化错误不能再用标准名称替代用户文件中的实际列名。
+     */
+    private HeaderInfo findHeader(Sheet sheet)
     {
         DataFormatter formatter = new DataFormatter();
         for (int i = 0; i <= Math.min(sheet.getLastRowNum(), 9); i++)
@@ -902,22 +1151,21 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
             {
                 continue;
             }
-            Map<String, Integer> header = new HashMap<>();
+            HeaderInfo header = new HeaderInfo(i, Math.max(row.getLastCellNum() - 1, findSheetLastColumn(sheet)));
             for (int j = 0; j < row.getLastCellNum(); j++)
             {
-                String text = normalizeHeader(formatter.formatCellValue(row.getCell(j)));
-                putHeader(header, text, j);
+                String originalText = StringUtils.trimToEmpty(formatter.formatCellValue(row.getCell(j)));
+                putHeader(header, normalizeHeader(originalText), originalText, j);
             }
-            if (header.keySet().containsAll(requiredManufacturingHeaderFields()))
+            if (header.columns.keySet().containsAll(requiredManufacturingHeaderFields()))
             {
-                header.put("_row", i);
                 return header;
             }
         }
-        return new HashMap<>();
+        return null;
     }
 
-    private void putHeader(Map<String, Integer> header, String text, int columnIndex)
+    private void putHeader(HeaderInfo header, String text, String originalText, int columnIndex)
     {
         for (Map.Entry<String, List<String>> entry : MANUFACTURING_HEADERS.entrySet())
         {
@@ -926,19 +1174,32 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
                 if (SUPERVISION_AGREEMENT_HEADER.equals(text))
                 {
                     // 同时存在新旧表头时以“监造协议”为准，避免把“否”等旧列值误判为存在协议。
-                    header.put(entry.getKey(), columnIndex);
-                    header.put(SUPERVISION_AGREEMENT_HEADER, columnIndex);
+                    header.columns.put(entry.getKey(), columnIndex);
+                    header.columns.put(SUPERVISION_AGREEMENT_HEADER, columnIndex);
+                    header.names.put(entry.getKey(), originalText);
                 }
-                else
+                else if (!header.columns.containsKey(entry.getKey()))
                 {
-                    header.putIfAbsent(entry.getKey(), columnIndex);
+                    header.columns.put(entry.getKey(), columnIndex);
+                    header.names.put(entry.getKey(), originalText);
                 }
                 return;
             }
         }
     }
 
-    private ImportRowParseResult parseDetailRow(Row row, Map<String, Integer> header, List<SfDictData> workAreas)
+    private int findSheetLastColumn(Sheet sheet)
+    {
+        int lastColumn = -1;
+        for (Row row : sheet)
+        {
+            lastColumn = Math.max(lastColumn, row.getLastCellNum() - 1);
+        }
+        return lastColumn;
+    }
+
+    private ImportRowParseResult parseDetailRow(Row row, Map<String, Integer> header, List<SfDictData> workAreas,
+        List<SysDictData> yesNoOptions)
     {
         ImportRowParseResult result = new ImportRowParseResult();
         SfDispatchPlanDetail detail = result.detail;
@@ -952,7 +1213,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         }
         catch (ServiceException e)
         {
-            result.addError(header.get("planStartDate"), e.getMessage());
+            result.addError("planStartDate", header.get("planStartDate"), e.getMessage());
         }
         try
         {
@@ -960,7 +1221,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         }
         catch (ServiceException e)
         {
-            result.addError(header.get("planFinishDate"), e.getMessage());
+            result.addError("planFinishDate", header.get("planFinishDate"), e.getMessage());
         }
         String supervisedText = readText(row, header.get("isSupervised"));
         if (header.containsKey(SUPERVISION_AGREEMENT_HEADER))
@@ -974,7 +1235,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         }
         catch (ServiceException e)
         {
-            result.addError(header.get("isSupervised"), e.getMessage());
+            result.addError("isSupervised", header.get("isSupervised"), e.getMessage());
         }
         try
         {
@@ -982,7 +1243,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         }
         catch (ServiceException e)
         {
-            result.addError(header.get("workArea"), e.getMessage());
+            result.addError("workArea", header.get("workArea"), e.getMessage());
         }
         detail.setWitnessPlanStatus(SfDispatchPlanDetail.WITNESS_PLAN_STATUS_UNLINKED);
         normalizeDetail(detail);
@@ -1001,24 +1262,28 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         SfDispatchPlanDetail detail = result.detail;
         if (StringUtils.isBlank(detail.getJobNo()))
         {
-            result.addError(header.get("jobNo"), "工号不能为空");
+            result.addError("jobNo", header.get("jobNo"), "工号不能为空");
         }
         if (StringUtils.isBlank(detail.getProcessName()))
         {
-            result.addError(header.get("processName"), "工序不能为空");
+            result.addError("processName", header.get("processName"), "工序不能为空");
         }
         if (detail.getPlanStartDate() == null && !result.hasError(header.get("planStartDate")))
         {
-            result.addError(header.get("planStartDate"), "计划开始日期不能为空");
+            result.addError("planStartDate", header.get("planStartDate"), "计划开始日期不能为空");
         }
         if (detail.getPlanFinishDate() == null && !result.hasError(header.get("planFinishDate")))
         {
-            result.addError(header.get("planFinishDate"), "计划完工日期不能为空");
+            result.addError("planFinishDate", header.get("planFinishDate"), "计划完工日期不能为空");
         }
         if (detail.getPlanStartDate() != null && detail.getPlanFinishDate() != null
             && detail.getPlanFinishDate().before(detail.getPlanStartDate()))
         {
-            result.addError(header.get("planFinishDate"), "计划完工日期不能早于计划开始日期");
+            result.addError("planFinishDate", header.get("planFinishDate"), "计划完工日期不能早于计划开始日期");
+        }
+        if (StringUtils.isBlank(detail.getIsSupervised()) && !result.hasError(header.get("isSupervised")))
+        {
+            result.addError("isSupervised", header.get("isSupervised"), "是否监造不能为空");
         }
     }
 
@@ -1218,8 +1483,35 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         errors.add(error);
     }
 
+    /**
+     * 文件级错误没有可定位单元格，仍返回同一结构并以 0 表示不适用的位置，避免旧前端和新前端解析两套 errors。
+     */
+    private List<SfDispatchImportErrorVo> toResponseErrors(List<SfDispatchImportLogError> errors)
+    {
+        if (errors == null || errors.isEmpty())
+        {
+            return List.of();
+        }
+        List<SfDispatchImportErrorVo> responseErrors = new ArrayList<>();
+        for (SfDispatchImportLogError error : errors)
+        {
+            SfDispatchImportErrorVo responseError = new SfDispatchImportErrorVo();
+            responseError.setSheetName("");
+            responseError.setRowNumber(error.getRowNumber() == null ? 0 : error.getRowNumber());
+            responseError.setColumnIndex(0);
+            responseError.setColumnKey("");
+            responseError.setColumnName("");
+            responseError.setOriginalValue("");
+            responseError.setMessage(error.getReason());
+            responseError.setJobNo(error.getJobNo());
+            responseError.setReason(error.getReason());
+            responseErrors.add(responseError);
+        }
+        return responseErrors;
+    }
+
     private Map<String, Object> writeImportLog(Long planId, String planCycle, String meetingTitle, String fileName,
-            int totalRows, int successRows, int skippedRows, String status, String remark,
+            int totalRows, int successRows, int failedRows, int skippedRows, String status, String remark,
             List<SfDispatchImportLogError> errors, String operName)
     {
         SfDispatchImportLog log = new SfDispatchImportLog();
@@ -1248,15 +1540,18 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         Map<String, Object> result = new HashMap<>();
         result.put("total", totalRows);
         result.put("success", successRows);
+        result.put("failedCount", failedRows);
         result.put("skipped", skippedRows);
-        result.put("errors", errors == null ? List.of() : errors);
-        result.put("errorCount", errors == null ? 0 : errors.size());
+        List<SfDispatchImportErrorVo> responseErrors = toResponseErrors(errors);
+        result.put("errors", responseErrors);
+        result.put("errorCount", responseErrors.size());
         result.put("status", status);
         result.put("failed", IMPORT_STATUS_FAILED.equals(status));
         result.put("statusLabel", importStatusLabel(status));
         result.put("logId", log.getLogId());
         result.put("fileName", log.getFileName());
         result.put("remark", log.getRemark());
+        result.put("message", StringUtils.defaultIfBlank(log.getRemark(), importStatusLabel(status)));
         return result;
     }
 
@@ -1286,8 +1581,6 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
     {
         private int totalRows;
 
-        private int skippedRows;
-
         private int actionItemCount;
 
         private int externalServiceCount;
@@ -1296,19 +1589,31 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
 
         private int staffCapabilityCount;
 
-        private String errorFileName;
-
         private final List<SfDispatchPlanDetail> validRows = new ArrayList<>();
 
-        private final List<SfDispatchImportLogError> errors = new ArrayList<>();
+        /** 数据库仍只保存现有行级聚合错误对象。 */
+        private final List<SfDispatchImportLogError> logErrors = new ArrayList<>();
 
-        private final Map<String, Map<Integer, Set<Integer>>> errorCells = new LinkedHashMap<>();
+        /** 结构化位置仅保留在响应内存模型中。 */
+        private final List<SfDispatchImportErrorVo> responseErrors = new ArrayList<>();
 
-        private void addErrorCells(String sheetName, int rowIndex, Set<Integer> columns)
+        private final List<ErrorMark> errorMarks = new ArrayList<>();
+    }
+
+    private static class HeaderInfo
+    {
+        private final int rowIndex;
+
+        private final int lastColumnIndex;
+
+        private final Map<String, Integer> columns = new HashMap<>();
+
+        private final Map<String, String> names = new HashMap<>();
+
+        private HeaderInfo(int rowIndex, int lastColumnIndex)
         {
-            errorCells.computeIfAbsent(sheetName, ignored -> new LinkedHashMap<>())
-                .computeIfAbsent(rowIndex, ignored -> new LinkedHashSet<>())
-                .addAll(columns);
+            this.rowIndex = rowIndex;
+            this.lastColumnIndex = lastColumnIndex;
         }
     }
 
@@ -1324,21 +1629,26 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
     {
         private final SfDispatchPlanDetail detail = new SfDispatchPlanDetail();
 
-        private final Map<Integer, List<String>> errors = new LinkedHashMap<>();
+        private final List<CellError> errors = new ArrayList<>();
 
-        private void addError(Integer columnIndex, String reason)
+        private void addError(String columnKey, Integer columnIndex, String reason)
         {
             int safeColumnIndex = columnIndex == null ? -1 : columnIndex;
-            List<String> reasons = errors.computeIfAbsent(safeColumnIndex, ignored -> new ArrayList<>());
-            if (StringUtils.isNotBlank(reason) && !reasons.contains(reason))
+            if (safeColumnIndex < 0 || StringUtils.isBlank(reason))
             {
-                reasons.add(reason);
+                return;
+            }
+            CellError error = new CellError(safeColumnIndex, columnKey, reason);
+            if (!errors.contains(error))
+            {
+                errors.add(error);
             }
         }
 
         private boolean hasError(Integer columnIndex)
         {
-            return errors.containsKey(columnIndex == null ? -1 : columnIndex);
+            int safeColumnIndex = columnIndex == null ? -1 : columnIndex;
+            return errors.stream().anyMatch(error -> error.columnIndex() == safeColumnIndex);
         }
 
         private boolean hasErrors()
@@ -1346,27 +1656,20 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
             return !errors.isEmpty();
         }
 
-        private Set<Integer> errorColumns()
+        private List<CellError> cellErrors()
         {
-            Set<Integer> columns = new LinkedHashSet<>();
-            for (Integer column : errors.keySet())
-            {
-                if (column >= 0)
-                {
-                    columns.add(column);
-                }
-            }
-            return columns;
+            return errors;
         }
 
         private String errorReason()
         {
             Set<String> reasons = new LinkedHashSet<>();
-            for (List<String> columnReasons : errors.values())
-            {
-                reasons.addAll(columnReasons);
-            }
+            errors.forEach(error -> reasons.add(error.message()));
             return String.join("；", reasons);
         }
+    }
+
+    private record CellError(int columnIndex, String columnKey, String message)
+    {
     }
 }

@@ -4,11 +4,13 @@ import java.util.Date;
 import java.util.List;
 import com.liangyu.common.annotation.Excel;
 import com.liangyu.common.annotation.Excel.ColumnType;
+import com.liangyu.common.config.serializer.FlexibleDateDeserializer;
 import com.liangyu.common.core.domain.BaseEntity;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
+import tools.jackson.databind.annotation.JsonDeserialize;
 
 /**
  * 生产调度计划台账对象 sf_dispatch_plan。
@@ -43,6 +45,7 @@ public class SfDispatchPlan extends BaseEntity
 
     /** 会议日期，导入时默认取导入日期。 */
     @Excel(name = "会议日期", dateFormat = "yyyy-MM-dd")
+    @JsonDeserialize(using = FlexibleDateDeserializer.class)
     private Date meetingDate;
 
     /** 来源文件名称 */

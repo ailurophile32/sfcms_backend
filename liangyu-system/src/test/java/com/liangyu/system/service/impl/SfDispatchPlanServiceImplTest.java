@@ -20,11 +20,15 @@ import java.nio.file.Path;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
-import org.apache.poi.ss.usermodel.IndexedColors;
+import org.apache.poi.hssf.usermodel.HSSFWorkbook;
+import org.apache.poi.ss.usermodel.CellStyle;
+import org.apache.poi.ss.usermodel.Font;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.usermodel.WorkbookFactory;
+import org.apache.poi.xssf.usermodel.XSSFCellStyle;
+import org.apache.poi.xssf.usermodel.XSSFFont;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -39,6 +43,8 @@ import com.liangyu.system.domain.SfDictData;
 import com.liangyu.system.domain.SfDispatchImportLog;
 import com.liangyu.system.domain.SfDispatchPlan;
 import com.liangyu.system.domain.SfDispatchPlanDetail;
+import com.liangyu.system.domain.vo.SfDispatchImportErrorVo;
+import com.liangyu.system.domain.vo.SfDispatchPlanExportRequest;
 import com.liangyu.system.mapper.SfDispatchImportLogMapper;
 import com.liangyu.system.mapper.SfDispatchPlanMapper;
 import com.liangyu.system.service.ISfDictDataService;
@@ -82,6 +88,11 @@ class SfDispatchPlanServiceImplTest
             plan.setPlanId(7L);
             return 1;
         });
+        when(importLogMapper.insertDispatchImportLog(any(SfDispatchImportLog.class))).thenAnswer(invocation -> {
+            SfDispatchImportLog log = invocation.getArgument(0);
+            log.setLogId(88L);
+            return 1;
+        });
     }
 
     @Test
@@ -92,9 +103,12 @@ class SfDispatchPlanServiceImplTest
             "2025-11-09", "2025-11-9", "2025/11/9", "25/11/9",
             "2025.11.9", "2025年11月9日", "2025-11-09 00:00:00"))
         {
+            SfDispatchPlan plan = mapper.readValue(
+                "{\"meetingDate\":\"" + value + "\"}", SfDispatchPlan.class);
             SfDispatchPlanDetail detail = mapper.readValue(
                 "{\"planStartDate\":\"" + value + "\",\"planFinishDate\":\"" + value + "\"}",
                 SfDispatchPlanDetail.class);
+            assertEquals("2025-11-09", DateUtils.dateTime(plan.getMeetingDate()), value);
             assertEquals("2025-11-09", DateUtils.dateTime(detail.getPlanStartDate()), value);
             assertEquals("2025-11-09", DateUtils.dateTime(detail.getPlanFinishDate()), value);
         }
@@ -321,17 +335,26 @@ class SfDispatchPlanServiceImplTest
         assertEquals(Boolean.TRUE, result.get("failed"), String.valueOf(result));
         assertEquals(2, result.get("total"));
         assertEquals(0, result.get("success"));
-        assertEquals(2, result.get("skipped"));
+        assertEquals(2, result.get("failedCount"));
+        assertEquals(0, result.get("skipped"));
         verify(mapper, never()).insertDispatchPlan(any(SfDispatchPlan.class));
         verify(mapper, never()).insertDispatchPlanDetail(any(SfDispatchPlanDetail.class));
 
-        List<com.liangyu.system.domain.SfDispatchImportLogError> errors = importErrors(result);
-        assertEquals(1, errors.size(), String.valueOf(result));
-        assertTrue(errors.get(0).getReason().contains("计划开始日期格式不正确"));
-        assertTrue(errors.get(0).getReason().contains("执行工区[未知工区]在数据字典中不存在或已停用"));
+        List<SfDispatchImportErrorVo> errors = importErrors(result);
+        assertEquals(2, errors.size(), String.valueOf(result));
+        assertEquals(List.of("planStartDate", "workArea"),
+            errors.stream().map(SfDispatchImportErrorVo::getColumnKey).toList());
+        assertEquals(List.of("制造作业计划", "制造作业计划"),
+            errors.stream().map(SfDispatchImportErrorVo::getSheetName).toList());
+        assertEquals(List.of(3, 3), errors.stream().map(SfDispatchImportErrorVo::getRowNumber).toList());
+        assertEquals(List.of(3, 6), errors.stream().map(SfDispatchImportErrorVo::getColumnIndex).toList());
+        assertEquals("计划开始日期", errors.get(0).getColumnName());
+        assertEquals("错误日期", errors.get(0).getOriginalValue());
+        assertEquals("PS-002", errors.get(0).getJobNo());
 
         String errorFileName = String.valueOf(result.get("errorFileName"));
         assertTrue(errorFileName.endsWith("_dispatch-errors_错误标注.xlsx"), errorFileName);
+        assertEquals(errorFileName, Path.of(errorFileName).getFileName().toString());
         Path errorFile = tempDirectory.resolve("download").resolve(errorFileName);
         assertTrue(Files.exists(errorFile), errorFile.toString());
         try (Workbook workbook = WorkbookFactory.create(errorFile.toFile()))
@@ -339,21 +362,22 @@ class SfDispatchPlanServiceImplTest
             Sheet sheet = workbook.getSheet("制造作业计划");
             Row validRow = sheet.getRow(1);
             Row errorRow = sheet.getRow(2);
-            assertEquals(IndexedColors.LIGHT_YELLOW.getIndex(),
-                errorRow.getRowStyle().getFillForegroundColor());
-            for (int columnIndex = 0; columnIndex <= 5; columnIndex++)
-            {
-                assertEquals(IndexedColors.LIGHT_YELLOW.getIndex(),
-                    errorRow.getCell(columnIndex).getCellStyle().getFillForegroundColor());
-            }
-            assertEquals(IndexedColors.RED.getIndex(), workbook.getFontAt(
-                errorRow.getCell(2).getCellStyle().getFontIndexAsInt()).getColor());
-            assertEquals(IndexedColors.RED.getIndex(), workbook.getFontAt(
-                errorRow.getCell(5).getCellStyle().getFontIndexAsInt()).getColor());
-            assertNotEquals(IndexedColors.RED.getIndex(), workbook.getFontAt(
-                errorRow.getCell(1).getCellStyle().getFontIndexAsInt()).getColor());
-            assertNotEquals(IndexedColors.LIGHT_YELLOW.getIndex(),
-                validRow.getCell(0).getCellStyle().getFillForegroundColor());
+            assertXlsxRgb(errorRow.getCell(0).getCellStyle(), "FFFFFBE6");
+            assertXlsxRgb(errorRow.getCell(2).getCellStyle(), "FFFFFBE6");
+            assertXlsxRgb(errorRow.getCell(5).getCellStyle(), "FFFFFBE6");
+            assertXlsxFontRgb(workbook, errorRow.getCell(2).getCellStyle(), "FFFF4D4F");
+            assertXlsxFontRgb(workbook, errorRow.getCell(5).getCellStyle(), "FFFF4D4F");
+            assertTrue(workbook.getFontAt(errorRow.getCell(2).getCellStyle().getFontIndexAsInt()).getBold());
+            assertTrue(!workbook.getFontAt(errorRow.getCell(1).getCellStyle().getFontIndexAsInt()).getBold());
+            assertEquals("错误日期", errorRow.getCell(2).getStringCellValue());
+            assertEquals("错误说明", sheet.getRow(0).getCell(6).getStringCellValue());
+            assertTrue(errorRow.getCell(6).getStringCellValue()
+                .contains("计划开始日期：值“错误日期”，计划开始日期格式不正确，请按 YYYY-MM-DD 填写"));
+            assertTrue(errorRow.getCell(6).getCellStyle().getWrapText());
+            assertNotEquals(((XSSFCellStyle) errorRow.getCell(0).getCellStyle()).getFillForegroundXSSFColor(),
+                ((XSSFCellStyle) validRow.getCell(0).getCellStyle()).getFillForegroundXSSFColor());
+            assertEquals("导入结果说明", workbook.getSheetName(workbook.getNumberOfSheets() - 1));
+            assertEquals("88", workbook.getSheet("导入结果说明").getRow(6).getCell(1).getStringCellValue());
         }
     }
 
@@ -419,11 +443,179 @@ class SfDispatchPlanServiceImplTest
             .anyMatch(error -> String.valueOf(error.getReason()).contains("行动项跟踪")));
     }
 
-    @SuppressWarnings("unchecked")
-    private List<com.liangyu.system.domain.SfDispatchImportLogError> importErrors(
-        Map<String, Object> result)
+    @Test
+    void atomicFailureCountsAllRowsAsFailedAndDoesNotSkip() throws Exception
     {
-        return (List<com.liangyu.system.domain.SfDispatchImportLogError>) result.get("errors");
+        Map<String, Object> result = service.importDispatchPlan(
+            largeDispatchExcel(120, List.of(3, 57, 119)),
+            "2027-01",
+            "一月调度会",
+            "tester");
+
+        assertEquals(Boolean.TRUE, result.get("failed"));
+        assertEquals(120, result.get("total"));
+        assertEquals(0, result.get("success"));
+        assertEquals(120, result.get("failedCount"));
+        assertEquals(0, result.get("skipped"));
+        assertEquals(3, importErrors(result).size());
+        Path errorFile = tempDirectory.resolve("download").resolve(String.valueOf(result.get("errorFileName")));
+        try (Workbook workbook = WorkbookFactory.create(errorFile.toFile()))
+        {
+            assertTrue(workbook.getNumCellStyles() < 30,
+                "同源样式应按标注类型复用，实际样式数：" + workbook.getNumCellStyles());
+        }
+        verify(mapper, never()).insertDispatchPlan(any(SfDispatchPlan.class));
+    }
+
+    @Test
+    void fatalTemplateErrorOnlyAppendsFinalResultSheet() throws Exception
+    {
+        Map<String, Object> result = service.importDispatchPlan(
+            dispatchExcel(true, "行动项跟踪备份"),
+            "2027-02",
+            "二月调度会",
+            "tester");
+
+        assertEquals(Boolean.TRUE, result.get("failed"));
+        assertEquals(0, result.get("failedCount"));
+        Path errorFile = tempDirectory.resolve("download").resolve(String.valueOf(result.get("errorFileName")));
+        try (Workbook workbook = WorkbookFactory.create(errorFile.toFile()))
+        {
+            Sheet manufacturing = workbook.getSheet("制造作业计划");
+            assertEquals(5, manufacturing.getRow(0).getLastCellNum());
+            assertEquals("PS-001", manufacturing.getRow(1).getCell(0).getStringCellValue());
+            assertEquals("导入结果说明", workbook.getSheetName(workbook.getNumberOfSheets() - 1));
+        }
+    }
+
+    @Test
+    void generatedErrorWorkbookCanBeImportedAgainWithoutDuplicateCompatibilityColumns() throws Exception
+    {
+        Map<String, Object> first = service.importDispatchPlan(
+            dispatchExcelWithInvalidRows(), "2027-03", "三月调度会", "tester");
+        Path firstFile = tempDirectory.resolve("download").resolve(String.valueOf(first.get("errorFileName")));
+        MockMultipartFile retryFile = new MockMultipartFile("file", "retry.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", Files.readAllBytes(firstFile));
+
+        Map<String, Object> retry = service.importDispatchPlan(retryFile, "2027-04", "四月调度会", "tester");
+
+        assertEquals(2, retry.get("total"));
+        assertEquals(2, retry.get("failedCount"));
+        Path retryPath = tempDirectory.resolve("download").resolve(String.valueOf(retry.get("errorFileName")));
+        try (Workbook workbook = WorkbookFactory.create(retryPath.toFile()))
+        {
+            Sheet sheet = workbook.getSheet("制造作业计划");
+            assertEquals("错误说明", sheet.getRow(0).getCell(6).getStringCellValue());
+            assertEquals(7, sheet.getRow(0).getLastCellNum());
+            assertEquals(1, java.util.stream.IntStream.range(0, workbook.getNumberOfSheets())
+                .filter(index -> "导入结果说明".equals(workbook.getSheetName(index))).count());
+        }
+    }
+
+    @Test
+    void xlsErrorWorkbookUsesExactPaletteRgbAndKeepsFormula() throws Exception
+    {
+        Map<String, Object> result = service.importDispatchPlan(
+            legacyDispatchExcelWithFormulaError(), "2027-05", "五月调度会", "tester");
+        Path errorFile = tempDirectory.resolve("download").resolve(String.valueOf(result.get("errorFileName")));
+
+        try (HSSFWorkbook workbook = new HSSFWorkbook(Files.newInputStream(errorFile)))
+        {
+            Row errorRow = workbook.getSheet("制造作业计划").getRow(1);
+            short[] yellow = workbook.getCustomPalette()
+                .getColor(errorRow.getCell(0).getCellStyle().getFillForegroundColor()).getTriplet();
+            short[] errorCellYellow = workbook.getCustomPalette()
+                .getColor(errorRow.getCell(2).getCellStyle().getFillForegroundColor()).getTriplet();
+            Font errorFont = workbook.getFontAt(errorRow.getCell(2).getCellStyle().getFontIndexAsInt());
+            short[] red = workbook.getCustomPalette().getColor(errorFont.getColor()).getTriplet();
+            assertEquals(List.of((short) 255, (short) 251, (short) 230), List.of(yellow[0], yellow[1], yellow[2]));
+            assertEquals(List.of((short) 255, (short) 251, (short) 230),
+                List.of(errorCellYellow[0], errorCellYellow[1], errorCellYellow[2]));
+            assertEquals(List.of((short) 255, (short) 77, (short) 79), List.of(red[0], red[1], red[2]));
+            assertEquals("1/0", errorRow.getCell(2).getCellFormula());
+            Font font = workbook.getFontAt(errorRow.getCell(2).getCellStyle().getFontIndexAsInt());
+            assertTrue(font.getBold());
+        }
+    }
+
+    @Test
+    void exportMergesPlanIdPlanIdsAndIdsIntoOneWorkbook() throws Exception
+    {
+        when(mapper.selectDispatchPlanById(1L)).thenReturn(exportPlan(1L, "2027-01"));
+        when(mapper.selectDispatchPlanById(2L)).thenReturn(exportPlan(2L, "2027-02"));
+        when(mapper.selectDispatchPlanById(3L)).thenReturn(exportPlan(3L, "2027-03"));
+        when(mapper.selectDispatchPlanDetailList(any(SfDispatchPlanDetail.class))).thenAnswer(invocation -> {
+            SfDispatchPlanDetail query = invocation.getArgument(0);
+            return List.of(exportDetail(query.getPlanId(), "PS-00" + query.getPlanId()));
+        });
+        SfDispatchPlanExportRequest request = new SfDispatchPlanExportRequest();
+        request.setPlanId(1L);
+        request.setPlanIds(new Long[] {2L, 1L});
+        request.setIds(new Long[] {3L});
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        service.exportDispatchPlan(response, request);
+
+        verify(mapper).selectDispatchPlanById(1L);
+        verify(mapper).selectDispatchPlanById(2L);
+        verify(mapper).selectDispatchPlanById(3L);
+        assertTrue(response.getHeader("Content-Disposition").contains("attachment"));
+        try (Workbook workbook = WorkbookFactory.create(new ByteArrayInputStream(response.getContentAsByteArray())))
+        {
+            assertEquals(1, workbook.getNumberOfSheets());
+            assertEquals("生产调度计划明细", workbook.getSheetName(0));
+            Sheet sheet = workbook.getSheetAt(0);
+            Row header = sheet.getRow(0);
+            assertEquals("生产调度计划ID", header.getCell(0).getStringCellValue());
+            assertEquals("调度周期", header.getCell(1).getStringCellValue());
+            assertEquals("纪要标题", header.getCell(2).getStringCellValue());
+            assertEquals(4, sheet.getPhysicalNumberOfRows());
+            assertEquals(1D, sheet.getRow(1).getCell(0).getNumericCellValue());
+            assertEquals(2D, sheet.getRow(2).getCell(0).getNumericCellValue());
+            assertEquals(3D, sheet.getRow(3).getCell(0).getNumericCellValue());
+        }
+    }
+
+    @Test
+    void exportAllUsesCurrentPlanFiltersAndSortWithoutPaging() throws Exception
+    {
+        SfDispatchPlan earlier = exportPlan(8L, "2027-01");
+        SfDispatchPlan later = exportPlan(9L, "2027-02");
+        when(mapper.selectDispatchPlanList(any(SfDispatchPlan.class))).thenReturn(List.of(earlier, later));
+        when(mapper.selectDispatchPlanDetailList(any(SfDispatchPlanDetail.class))).thenAnswer(invocation -> {
+            SfDispatchPlanDetail query = invocation.getArgument(0);
+            return List.of(exportDetail(query.getPlanId(), "PS-00" + query.getPlanId()));
+        });
+        SfDispatchPlanExportRequest request = new SfDispatchPlanExportRequest();
+        request.setAll(true);
+        request.setPlanCycle("2027");
+        request.setMeetingTitle("调度会");
+        request.setSourceFileName("source");
+        request.setFilter("关键字");
+        request.setOrderByColumn("planCycle");
+        request.setIsAsc("descending");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        service.exportDispatchPlan(response, request);
+
+        ArgumentCaptor<SfDispatchPlan> queryCaptor = ArgumentCaptor.forClass(SfDispatchPlan.class);
+        verify(mapper).selectDispatchPlanList(queryCaptor.capture());
+        assertEquals("2027", queryCaptor.getValue().getPlanCycle());
+        assertEquals("调度会", queryCaptor.getValue().getMeetingTitle());
+        assertEquals("source", queryCaptor.getValue().getSourceFileName());
+        assertEquals("关键字", queryCaptor.getValue().getFilter());
+        try (Workbook workbook = WorkbookFactory.create(new ByteArrayInputStream(response.getContentAsByteArray())))
+        {
+            Sheet sheet = workbook.getSheet("生产调度计划明细");
+            assertEquals(9D, sheet.getRow(1).getCell(0).getNumericCellValue());
+            assertEquals(8D, sheet.getRow(2).getCell(0).getNumericCellValue());
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<SfDispatchImportErrorVo> importErrors(Map<String, Object> result)
+    {
+        return (List<SfDispatchImportErrorVo>) result.get("errors");
     }
 
     private MockMultipartFile dispatchExcel(boolean includeAllSheets) throws Exception
@@ -584,6 +776,85 @@ class SfDispatchPlanServiceImplTest
             output.toByteArray());
     }
 
+    private MockMultipartFile largeDispatchExcel(int rowCount, List<Integer> invalidRowIndexes) throws Exception
+    {
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        try (Workbook workbook = new XSSFWorkbook())
+        {
+            Sheet sheet = workbook.createSheet("制造作业计划");
+            Row header = sheet.createRow(0);
+            String[] headers = {"工号", "工序", "计划开始日期", "计划完工日期", "是否监造", "执行工区"};
+            for (int i = 0; i < headers.length; i++)
+            {
+                header.createCell(i).setCellValue(headers[i]);
+            }
+            for (int i = 0; i < rowCount; i++)
+            {
+                Row row = sheet.createRow(i + 1);
+                row.createCell(0).setCellValue("PS-" + i);
+                row.createCell(1).setCellValue("工序-" + i);
+                row.createCell(2).setCellValue("2027-01-01");
+                row.createCell(3).setCellValue("2027-01-02");
+                row.createCell(4).setCellValue("是");
+                row.createCell(5).setCellValue(invalidRowIndexes.contains(i) ? "未知工区" : "试装");
+            }
+            createHeaderOnlySheet(workbook, "行动项跟踪");
+            workbook.write(output);
+        }
+        return new MockMultipartFile("file", "large.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", output.toByteArray());
+    }
+
+    private MockMultipartFile legacyDispatchExcelWithFormulaError() throws Exception
+    {
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        try (Workbook workbook = new HSSFWorkbook())
+        {
+            Sheet sheet = workbook.createSheet("制造作业计划");
+            Row header = sheet.createRow(0);
+            String[] headers = {"工号", "工序", "计划开始日期", "计划完工日期", "是否监造"};
+            for (int i = 0; i < headers.length; i++)
+            {
+                header.createCell(i).setCellValue(headers[i]);
+            }
+            Row row = sheet.createRow(1);
+            row.createCell(0).setCellValue("PS-XLS");
+            row.createCell(1).setCellValue("装配");
+            row.createCell(2).setCellFormula("1/0");
+            row.createCell(3).setCellValue("2027-05-02");
+            row.createCell(4).setCellValue("是");
+            createHeaderOnlySheet(workbook, "行动项跟踪");
+            workbook.write(output);
+        }
+        return new MockMultipartFile("file", "legacy.xls", "application/vnd.ms-excel", output.toByteArray());
+    }
+
+    private SfDispatchPlan exportPlan(Long planId, String planCycle)
+    {
+        SfDispatchPlan plan = new SfDispatchPlan();
+        plan.setPlanId(planId);
+        plan.setPlanCycle(planCycle);
+        plan.setMeetingTitle("调度会");
+        plan.setSourceFileName("source.xlsx");
+        plan.setCreateTime(new Date(planId * 1000));
+        return plan;
+    }
+
+    private SfDispatchPlanDetail exportDetail(Long planId, String jobNo)
+    {
+        SfDispatchPlanDetail detail = new SfDispatchPlanDetail();
+        detail.setPlanId(planId);
+        detail.setDetailId(planId * 10);
+        detail.setJobNo(jobNo);
+        detail.setProcessName("装配");
+        detail.setPlanStartDate(new Date(planId * 1000));
+        detail.setPlanFinishDate(new Date(planId * 1000 + 500));
+        detail.setWitnessPlanStatus(0);
+        detail.setIsSupervised("Y");
+        detail.setWorkArea("1");
+        return detail;
+    }
+
     private void createHeaderOnlySheet(Workbook workbook, String sheetName)
     {
         workbook.createSheet(sheetName).createRow(0).createCell(0).setCellValue("标题");
@@ -608,6 +879,18 @@ class SfDispatchPlanServiceImplTest
         dict.setDictValue(value);
         dict.setStatus("0");
         return dict;
+    }
+
+    private void assertXlsxRgb(CellStyle style, String expectedArgb)
+    {
+        XSSFCellStyle xssfStyle = (XSSFCellStyle) style;
+        assertEquals(expectedArgb, xssfStyle.getFillForegroundXSSFColor().getARGBHex());
+    }
+
+    private void assertXlsxFontRgb(Workbook workbook, CellStyle style, String expectedArgb)
+    {
+        XSSFFont font = (XSSFFont) workbook.getFontAt(style.getFontIndexAsInt());
+        assertEquals(expectedArgb, font.getXSSFColor().getARGBHex());
     }
 
     private void setField(String name, Object value) throws Exception
