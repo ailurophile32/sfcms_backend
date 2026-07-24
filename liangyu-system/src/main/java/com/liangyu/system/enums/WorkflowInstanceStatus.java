@@ -10,7 +10,9 @@ public enum WorkflowInstanceStatus
     /** 已拒绝，编码 2。 */
     REJECTED(2),
     /** 异常终止，编码 3。 */
-    TERMINATED(3);
+    TERMINATED(3),
+    /** 已取消，编码 4。 */
+    CANCELLED(4);
 
     private final int code;
 

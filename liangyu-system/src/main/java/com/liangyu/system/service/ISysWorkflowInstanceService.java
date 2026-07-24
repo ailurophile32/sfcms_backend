@@ -54,6 +54,10 @@ public interface ISysWorkflowInstanceService
     SysWorkflowInstance startWorkflowInstance(Integer formKey, Long businessId, String businessNo, String createBy,
             Map<Integer, List<Long>> nodeAssigneeOverrides);
 
+    /** Restarts a cancelled business instance and creates a new first-node task round. */
+    SysWorkflowInstance restartWorkflowInstance(Integer formKey, Long businessId, String businessNo, String createBy,
+            Map<Integer, List<Long>> nodeAssigneeOverrides);
+
     /** 办理当前任务；按或签/会签规则决定等待、流转或办结。 */
     SysWorkflowInstance advanceWorkflowInstance(Long instanceId, int expectedNodeIndex, String action, Long operatorUserId,
             String operator, String opinion, String updateBy);
@@ -65,6 +69,9 @@ public interface ISysWorkflowInstanceService
     /** 由当前启用配置的流程管理员终止运行中实例，并取消当前待办。 */
     SysWorkflowInstance terminateWorkflowInstance(Long instanceId, Long operatorUserId, String operator,
             String reason, String updateBy);
+
+    /** 取消运行中实例，并保留实例、待办和日志历史。 */
+    SysWorkflowInstance cancelWorkflowInstance(Long instanceId, Long operatorUserId, String operator, String updateBy);
 
     /** 查询实例的任务办理历史。 */
     List<SysWorkflowTask> selectWorkflowTaskHistory(Long instanceId);

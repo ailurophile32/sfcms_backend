@@ -2,6 +2,7 @@ package com.liangyu.system.service;
 
 import java.util.List;
 import java.util.Map;
+import com.alibaba.fastjson2.JSONObject;
 import com.liangyu.system.domain.SfInternalWitnessPlan;
 
 /**
@@ -38,6 +39,13 @@ public interface ISfInternalWitnessPlanService
     /** Rejects the current workflow node back to the previous node with a required reason. */
     SfInternalWitnessPlan rejectInternalWitnessPlan(Long planId, SfInternalWitnessPlan plan, String operName, Long userId);
 
+    /** Completes the notice node and returns the refreshed workflow summary. */
+    SfInternalWitnessPlan generateInternalWitnessNotice(Long planId, SfInternalWitnessPlan plan, String operName,
+            Long userId);
+
+    /** Returns immutable workflow logs and task history for the plan workflow instance. */
+    JSONObject selectWorkflowHistory(Long planId);
+
     int insertInternalWitnessPlan(SfInternalWitnessPlan plan, String operName);
 
     int updateInternalWitnessPlan(SfInternalWitnessPlan plan, String operName);
@@ -48,7 +56,7 @@ public interface ISfInternalWitnessPlanService
 
     int confirmInternalWitnessPlanByIds(Long[] planIds, String operName);
 
-    int withdrawInternalWitnessPlanByIds(Long[] planIds, String operName);
+    int withdrawInternalWitnessPlanByIds(Long[] planIds, String operName, Long userId);
 
     int updateAttachmentJson(Long planId, String attachmentJson, String operName);
 
@@ -83,6 +91,9 @@ public interface ISfInternalWitnessPlanService
 
     /** 按工区和部件查询模板工序普通下拉选项。 */
     List<Map<String, Object>> selectTemplateProcessOptions(String workArea, String componentName);
+
+    /** 按部件查询模板工序选项，可选工区用于进一步过滤并返回工区标签数据。 */
+    List<Map<String, Object>> selectTemplateProcessOptionsByComponent(String componentName, String workArea);
 
     /** 按工区、部件和工序查询模板见证点选项，并携带负责人回填信息。 */
     List<Map<String, Object>> selectTemplateWitnessPointOptions(String workArea, String componentName,

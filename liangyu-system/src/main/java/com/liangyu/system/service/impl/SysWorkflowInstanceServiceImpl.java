@@ -351,6 +351,55 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
 
     @Override
     @Transactional
+    public SysWorkflowInstance restartWorkflowInstance(Integer formKey, Long businessId, String businessNo, String createBy,
+            Map<Integer, List<Long>> nodeAssigneeOverrides)
+    {
+        formKey = requireFormKey(formKey);
+        if (businessId == null)
+        {
+            throw new ServiceException("关联表单和业务ID不能为空");
+        }
+        SysWorkflowInstance existed = workflowInstanceMapper.selectWorkflowInstanceByBusiness(formKey, businessId);
+        if (existed == null)
+        {
+            return startWorkflowInstance(formKey, businessId, businessNo, createBy, nodeAssigneeOverrides);
+        }
+        SysWorkflowInstance instance = requireLocked(existed.getInstanceId());
+        if (!Integer.valueOf(WorkflowInstanceStatus.CANCELLED.getCode()).equals(instance.getInstanceStatus()))
+        {
+            throw new ServiceException("只有已取消的流程实例才能重新下达");
+        }
+        SysWorkflowConfigSnapshot published = ensureEnabledWorkflowSnapshot(formKey, createBy);
+        JSONObject configSnapshot = JSON.parseObject(published.getConfigSnapshot());
+        JSONArray nodes = configSnapshot.getJSONArray("nodes");
+        if (nodes == null || nodes.isEmpty())
+        {
+            throw new ServiceException("Workflow config has no nodes");
+        }
+        applyNodeAssigneeOverrides(nodes, nodeAssigneeOverrides);
+        instance.setConfigId(published.getConfigId());
+        instance.setFlowCode(published.getFlowCode());
+        instance.setFlowName(published.getFlowName());
+        instance.setFormType(published.getFormType());
+        instance.setVersion(published.getVersion());
+        instance.setBusinessNo(trim(businessNo));
+        instance.setConfigSnapshot(configSnapshot.toJSONString());
+        instance.setCurrentAction(null);
+        instance.setInstanceStatus(WorkflowInstanceStatus.RUNNING.getCode());
+        instance.setHistoryComplete(1);
+        instance.setRemark(trim(createBy));
+        instance.setUpdateBy(createBy);
+        applyNode(instance, nodes, 0);
+        workflowInstanceMapper.updateWorkflowInstance(instance);
+        createNodeTasks(instance, nodes.getJSONObject(0));
+        createCcNotificationTasks(instance, nodes.getJSONObject(0));
+        insertLog(instance, null, WorkflowLogEventType.START, WorkflowLogResultType.ADVANCED,
+                0, null, createBy, createBy + "重新发起流程", null);
+        return instance;
+    }
+
+    @Override
+    @Transactional
     public SysWorkflowInstance advanceWorkflowInstance(Long instanceId, int expectedNodeIndex, String action, Long operatorUserId,
             String operator, String opinion, String updateBy)
     {
@@ -529,6 +578,31 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         workflowInstanceMapper.updateWorkflowInstance(instance);
         insertLog(instance, null, WorkflowLogEventType.TERMINATE, WorkflowLogResultType.TERMINATED,
                 0, operatorUserId, operator, "流程已终止", normalizedReason);
+        return instance;
+    }
+
+    @Override
+    @Transactional
+    public SysWorkflowInstance cancelWorkflowInstance(Long instanceId, Long operatorUserId, String operator, String updateBy)
+    {
+        // 撤回只取消当前轮次待办和实例现态，已办任务与日志保留为审计历史。
+        SysWorkflowInstance instance = requireLocked(instanceId);
+        if (!Integer.valueOf(WorkflowInstanceStatus.RUNNING.getCode()).equals(instance.getInstanceStatus()))
+        {
+            throw new ServiceException("流程实例已结束，不能撤回");
+        }
+        List<SysWorkflowTask> cancelledTasks = workflowTaskMapper.selectPendingWorkflowTasks(instanceId,
+                instance.getCurrentNodeRound(), RECORD_TYPE_TASK, WorkflowTaskStatus.PENDING.getCode());
+        workflowTaskMapper.cancelPendingWorkflowTasks(instanceId, instance.getCurrentNodeRound(), null,
+                WorkflowTaskStatus.CANCELLED.getCode(), "流程已撤回", updateBy);
+        instance.setCurrentAction("withdraw");
+        instance.setInstanceStatus(WorkflowInstanceStatus.CANCELLED.getCode());
+        instance.setRemark(trim(operator));
+        instance.setUpdateBy(updateBy);
+        workflowInstanceMapper.updateWorkflowInstance(instance);
+        insertLog(instance, null, WorkflowLogEventType.WITHDRAW, WorkflowLogResultType.CANCELLED,
+                0, operatorUserId, operator, "流程已撤回", null);
+        insertWithdrawCancelledLogs(instance, cancelledTasks);
         return instance;
     }
 
@@ -728,6 +802,16 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             cancelled.setToNodeName(instance.getCurrentNodeName());
             insertLog(instance, cancelled, WorkflowLogEventType.SYSTEM_CANCEL, WorkflowLogResultType.CANCELLED,
                     1, null, "系统", "因" + operator + "已办理，" + cancelled.getAssigneeUserName() + "的待办已取消", null);
+        }
+    }
+
+    private void insertWithdrawCancelledLogs(SysWorkflowInstance instance, List<SysWorkflowTask> candidates)
+    {
+        if (candidates == null) return;
+        for (SysWorkflowTask cancelled : candidates)
+        {
+            insertLog(instance, cancelled, WorkflowLogEventType.SYSTEM_CANCEL, WorkflowLogResultType.CANCELLED,
+                    1, null, "系统", "因流程撤回，" + cancelled.getAssigneeUserName() + "的待办已取消", null);
         }
     }
 

@@ -97,6 +97,7 @@
                    case
                        when cast(i.instance_status as char) in ('1', 'completed') then '完成'
                        when cast(i.instance_status as char) in ('3', 'terminated', '异常终止') then '异常终止'
+                       when cast(i.instance_status as char) in ('4', 'cancelled', '已取消') then '已取消'
                        else coalesce(i.current_node_name, t.node_name)
                    end as node_name,
                    t.sign_mode, t.assignee_user_id, t.assignee_user_name, t.assignee_role_id, t.assignee_role_name,

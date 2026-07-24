@@ -52,7 +52,7 @@ create table if not exists sys_workflow_instance (
   current_assignee varchar(500) default '' comment '当前办理人编码快照',
   current_assignee_name varchar(500) default '' comment '当前办理人名称快照',
   current_action varchar(50) default '' comment '最近动作',
-  instance_status tinyint unsigned not null default 0 comment '实例状态（0运行中 1已完成 2已拒绝 3异常终止）',
+  instance_status tinyint unsigned not null default 0 comment '实例状态（0运行中 1已完成 2已拒绝 3异常终止 4已取消）',
   history_complete tinyint unsigned not null default 1 comment '历史是否完整（0否 1是）',
   config_snapshot longtext comment '流程配置快照JSON',
   del_flag char(1) not null default '0' comment '删除标志 0存在 2删除',

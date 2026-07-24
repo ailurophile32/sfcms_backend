@@ -43,6 +43,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             when 'rejected' then 2
             when 'terminated' then 3
             when '异常终止' then 3
+            when 'cancelled' then 4
+            when '已取消' then 4
             else cast(i.instance_status as unsigned)
         end
     </sql>
@@ -83,7 +85,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                     OR i.current_node_name like concat('%', #{filter}, '%')
                     OR i.current_assignee_name like concat('%', #{filter}, '%')
                     OR cast(<include refid="numericInstanceStatus"/> as char) like concat('%', #{filter}, '%')
-                    OR case <include refid="numericInstanceStatus"/> when 0 then '运行中' when 1 then '已完成' when 2 then '已拒绝' when 3 then '异常终止' end like concat('%', #{filter}, '%')
+                    OR case <include refid="numericInstanceStatus"/> when 0 then '运行中' when 1 then '已完成' when 2 then '已拒绝' when 3 then '异常终止' when 4 then '已取消' end like concat('%', #{filter}, '%')
                 )
             </if>
         </where>
