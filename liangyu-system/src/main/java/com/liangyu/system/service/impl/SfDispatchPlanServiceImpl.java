@@ -15,8 +15,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-
-import com.liangyu.common.core.domain.entity.SysDictData;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.poi.ss.usermodel.Cell;
@@ -64,7 +62,7 @@ import com.liangyu.system.service.ISfDispatchPlanService;
  * 输出：计划台账、制造作业计划明细、原子导入反馈、错误标注文件和数据库影响行数。
  * 约束：M-03 只维护前序计划数据；五个模板工作表按正式名称或明确别名匹配；
  * 厂内见证计划状态为可编辑的手工标记且默认“-”；计划日期必须为合法日期；
- * 是否监造必须来自系统是否字典。
+ * 是否监造以 0/1 数值保存。
  *
  * @author codex
  */
@@ -565,9 +563,9 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         Map<String, String> workAreaLabels = loadWorkAreaDicts().stream()
             .collect(java.util.stream.Collectors.toMap(SfDictData::getDictValue, SfDictData::getDictLabel,
                 (left, right) -> left));
-        Map<String, String> yesNoLabels = loadSystemDicts(YES_NO_DICT, "是否监造").stream()
-            .collect(java.util.stream.Collectors.toMap(SysDictData::getDictValue, SysDictData::getDictLabel,
-                (left, right) -> left));
+        Map<Integer, String> yesNoLabels = Map.of(
+            BusinessYesNo.NO.getCode(), BusinessYesNo.NO.getLabel(),
+            BusinessYesNo.YES.getCode(), BusinessYesNo.YES.getLabel());
         List<SfDispatchPlanExportVo> rows = buildExportRows(selectedPlans, workAreaLabels, yesNoLabels);
         try
         {
@@ -646,7 +644,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
      * 复用既有明细查询逐计划组装单 Sheet 行，避免改变 Mapper SQL，同时保留计划来源字段用于追溯。
      */
     private List<SfDispatchPlanExportVo> buildExportRows(List<SfDispatchPlan> plans,
-        Map<String, String> workAreaLabels, Map<String, String> yesNoLabels)
+        Map<String, String> workAreaLabels, Map<Integer, String> yesNoLabels)
     {
         List<SfDispatchPlanExportVo> rows = new ArrayList<>();
         Comparator<SfDispatchPlanDetail> detailComparator = Comparator
@@ -675,7 +673,9 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
                 row.setPlanStartDate(detail.getPlanStartDate());
                 row.setPlanFinishDate(detail.getPlanFinishDate());
                 row.setWitnessPlanStatus(detail.getWitnessPlanStatus());
-                row.setIsSupervised(yesNoLabels.getOrDefault(detail.getIsSupervised(), detail.getIsSupervised()));
+                Integer isSupervised = detail.getIsSupervised();
+                row.setIsSupervised(isSupervised == null ? null
+                    : yesNoLabels.getOrDefault(isSupervised, String.valueOf(isSupervised)));
                 row.setWorkArea(workAreaLabels.getOrDefault(detail.getWorkArea(), detail.getWorkArea()));
                 rows.add(row);
             }
@@ -913,7 +913,6 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
     {
         ImportParseResult result = new ImportParseResult();
         List<SfDictData> workAreas = loadWorkAreaDicts();
-        List<SysDictData> yesNoOptions = loadSystemDicts(YES_NO_DICT, "是否监造");
         try (Workbook workbook = WorkbookFactory.create(new java.io.ByteArrayInputStream(workbookBytes)))
         {
             Map<String, Sheet> importSheets = new LinkedHashMap<>();
@@ -965,7 +964,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
                 }
                 result.totalRows++;
                 String jobNo = readText(row, header.columns.get("jobNo"));
-                ImportRowParseResult rowResult = parseDetailRow(row, header.columns, workAreas, yesNoOptions);
+                ImportRowParseResult rowResult = parseDetailRow(row, header.columns, workAreas);
                 if (!rowResult.hasErrors())
                 {
                     String key = buildDetailKey(rowResult.detail);
@@ -1198,8 +1197,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         return lastColumn;
     }
 
-    private ImportRowParseResult parseDetailRow(Row row, Map<String, Integer> header, List<SfDictData> workAreas,
-        List<SysDictData> yesNoOptions)
+    private ImportRowParseResult parseDetailRow(Row row, Map<String, Integer> header, List<SfDictData> workAreas)
     {
         ImportRowParseResult result = new ImportRowParseResult();
         SfDispatchPlanDetail detail = result.detail;
@@ -1281,7 +1279,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         {
             result.addError("planFinishDate", header.get("planFinishDate"), "计划完工日期不能早于计划开始日期");
         }
-        if (StringUtils.isBlank(detail.getIsSupervised()) && !result.hasError(header.get("isSupervised")))
+        if (detail.getIsSupervised() == null && !result.hasError(header.get("isSupervised")))
         {
             result.addError("isSupervised", header.get("isSupervised"), "是否监造不能为空");
         }
