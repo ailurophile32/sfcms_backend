@@ -144,15 +144,28 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </select>
 
     <select id="selectTemplateComponentOptions" resultMap="SfWitnessPointTemplateResult">
-        select min(template_id) as template_id, work_area, component_name
+        select min(template_id) as template_id, min(work_area) as work_area, component_name
         from sf_witness_point_template
         where status = '0'
           and work_area is not null
           and work_area != ''
           and component_name is not null
           and component_name != ''
-        group by work_area, component_name
-        order by work_area asc, component_name asc
+          <if test="keyword != null and keyword != ''">
+              and (
+                  replace(component_name, ' ', '') like concat('%', #{keyword}, '%')
+                  <if test="selectedValue != null and selectedValue != ''">
+                      or component_name = #{selectedValue}
+                  </if>
+              )
+          </if>
+        group by component_name
+        order by
+          <if test="selectedValue != null and selectedValue != ''">
+              case when component_name = #{selectedValue} then 0 else 1 end,
+          </if>
+          component_name asc
+        limit #{pageSize}
     </select>
 
     <select id="selectTemplateProcessOptions" resultMap="SfWitnessPointTemplateResult">
@@ -180,8 +193,31 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
           <if test="workArea != null and workArea != ''">
               and work_area = #{workArea}
           </if>
+          <if test="optionValues != null">
+              and (
+                  <choose>
+                      <when test="optionValues.size() > 0">
+                          plan_process in
+                          <foreach collection="optionValues" item="value" open="(" separator="," close=")">
+                              #{value}
+                          </foreach>
+                      </when>
+                      <otherwise>
+                          1 = 0
+                      </otherwise>
+                  </choose>
+                  <if test="selectedValue != null and selectedValue != ''">
+                      or concat(work_area, '::', plan_process) = #{selectedValue}
+                  </if>
+              )
+          </if>
         group by work_area, component_name, plan_process
-        order by plan_process asc, work_area asc
+        order by
+          <if test="selectedValue != null and selectedValue != ''">
+              case when concat(work_area, '::', plan_process) = #{selectedValue} then 0 else 1 end,
+          </if>
+          plan_process asc, work_area asc
+        limit #{pageSize}
     </select>
 
     <select id="selectTemplateWitnessPointOptions" resultMap="SfWitnessPointTemplateResult">
@@ -194,32 +230,40 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             where status = '0'
               and work_area = #{workArea}
               and component_name = #{componentName}
-              and plan_process = #{processName}
+              and plan_process = #{planProcess}
               and witness_point is not null
               and witness_point != ''
+              <if test="optionValues != null">
+                  and (
+                      <choose>
+                          <when test="optionValues.size() > 0">
+                              witness_point in
+                              <foreach collection="optionValues" item="value" open="(" separator="," close=")">
+                                  #{value}
+                              </foreach>
+                          </when>
+                          <otherwise>
+                              1 = 0
+                          </otherwise>
+                      </choose>
+                      <if test="selectedValue != null and selectedValue != ''">
+                          or witness_point = #{selectedValue}
+                      </if>
+                  )
+              </if>
             group by witness_point
+            order by
+              <if test="selectedValue != null and selectedValue != ''">
+                  case when witness_point = #{selectedValue} then 0 else 1 end,
+              </if>
+              witness_point asc
+            limit #{pageSize}
         ) picked on picked.template_id = t.template_id
-        order by t.witness_point asc, t.template_id asc
-    </select>
-
-    <select id="selectNuclearTemplateByPoint" resultMap="SfWitnessPointTemplateResult">
-        select t.template_id, t.work_area, t.component_name, t.witness_point, t.plan_process,
-               t.match_offset, t.status, t.create_by
-        from sf_witness_point_template t
-        where t.status = '0'
-          and (t.is_nuclear = 1 or t.is_nuclear is null)
-          and t.plan_process = #{processName}
-          and (t.witness_point = #{witnessPointName} or t.witness_point = #{witnessPointCode})
-          and (
-              #{componentName} is null or #{componentName} = ''
-              or t.component_name = #{componentName}
-              or #{componentName} like concat('%', t.component_name, '%')
-              or t.component_name like concat('%', #{componentName}, '%')
-          )
-        order by case when t.component_name = #{componentName} then 0 else 1 end,
-                 case when t.witness_point = #{witnessPointName} then 0 else 1 end,
-                 t.template_id asc
-        limit 1
+        order by
+          <if test="selectedValue != null and selectedValue != ''">
+              case when t.witness_point = #{selectedValue} then 0 else 1 end,
+          </if>
+          t.witness_point asc, t.template_id asc
     </select>
 
     <insert id="insertWitnessPointTemplate" parameterType="com.liangyu.system.domain.SfWitnessPointTemplate" useGeneratedKeys="true" keyProperty="templateId">

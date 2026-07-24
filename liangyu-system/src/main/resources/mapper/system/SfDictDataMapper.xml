@@ -142,7 +142,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             ))
             or (t.dict_type = 'internal_witness_plan_basis' and exists (
                 select 1 from sf_internal_witness_plan p
-                where p.plan_basis = d.dict_value and p.del_flag = '0'
+                where cast(p.plan_basis as char) = d.dict_value and p.del_flag = '0'
             ))
             or (t.dict_type = 'internal_witness_result' and exists (
                 select 1 from sf_internal_witness_plan p

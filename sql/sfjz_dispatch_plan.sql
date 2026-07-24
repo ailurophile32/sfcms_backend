@@ -32,7 +32,7 @@ CREATE TABLE IF NOT EXISTS `sf_dispatch_plan_detail` (
   `job_no` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL COMMENT '工号',
   `product_type` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '产品类型',
   `production_line` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '条线',
-  `process_name` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL COMMENT '工序',
+  `process_name` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL COMMENT '工序',
   `plan_start_date` date NOT NULL COMMENT '计划开始日期',
   `plan_finish_date` date NOT NULL COMMENT '计划完工日期',
   `witness_plan_status` tinyint unsigned NOT NULL DEFAULT 0 COMMENT '厂内见证计划状态（0-，1-已创建）',

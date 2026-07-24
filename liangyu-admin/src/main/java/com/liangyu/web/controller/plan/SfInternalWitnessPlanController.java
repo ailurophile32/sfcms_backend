@@ -261,9 +261,11 @@ public class SfInternalWitnessPlanController extends BaseController
 
     @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:list') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).INTERNAL_WITNESS_PLAN.code())")
     @GetMapping("/template/component-tree")
-    public AjaxResult templateComponentTree()
+    public AjaxResult templateComponentTree(@RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String selectedValue,
+            @RequestParam(required = false) Integer pageSize)
     {
-        return success(internalWitnessPlanService.selectTemplateComponentTree());
+        return success(internalWitnessPlanService.selectTemplateComponentTree(keyword, selectedValue, pageSize));
     }
 
     @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:list') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).INTERNAL_WITNESS_PLAN.code())")
@@ -277,18 +279,24 @@ public class SfInternalWitnessPlanController extends BaseController
     @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:list') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).INTERNAL_WITNESS_PLAN.code())")
     @GetMapping("/template/process-options-by-component")
     public AjaxResult templateProcessesByComponent(@RequestParam String componentName,
-            @RequestParam(required = false) String workArea)
+            @RequestParam(required = false) String workArea,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String selectedValue,
+            @RequestParam(required = false) Integer pageSize)
     {
-        return success(internalWitnessPlanService.selectTemplateProcessOptionsByComponent(componentName, workArea));
+        return success(internalWitnessPlanService.selectTemplateProcessOptionsByComponent(componentName, workArea,
+                keyword, selectedValue, pageSize));
     }
 
     @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:list') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).INTERNAL_WITNESS_PLAN.code())")
     @GetMapping("/template/witness-point-options")
     public AjaxResult templateWitnessPoints(@RequestParam String workArea, @RequestParam String componentName,
-            @RequestParam String processName)
+            @RequestParam String planProcess, @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String selectedValue,
+            @RequestParam(required = false) Integer pageSize)
     {
         return success(internalWitnessPlanService.selectTemplateWitnessPointOptions(workArea, componentName,
-                processName));
+                planProcess, keyword, selectedValue, pageSize));
     }
 
     @Log(title = "厂内见证计划", businessType = BusinessType.EXPORT)

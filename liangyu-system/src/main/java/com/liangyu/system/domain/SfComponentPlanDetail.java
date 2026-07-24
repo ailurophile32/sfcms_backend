@@ -40,13 +40,13 @@ public class SfComponentPlanDetail extends BaseEntity
     /** 名称 */
     @Excel(name = "名称")
     @NotBlank(message = "名称不能为空")
-    @Size(max = 255, message = "名称长度不能超过255个字符")
+    @Size(max = 100, message = "名称长度不能超过100个字符")
     private String componentName;
 
     /** 工序 */
     @Excel(name = "工序")
     @NotBlank(message = "工序不能为空")
-    @Size(max = 255, message = "工序长度不能超过255个字符")
+    @Size(max = 100, message = "工序长度不能超过100个字符")
     private String processName;
 
     /** 开工日期 */

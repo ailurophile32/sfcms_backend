@@ -97,7 +97,10 @@ class SfDictDataServiceImplTest
             assertTrue(dispatchSql.contains("from sf_supervision_agreement a"));
             assertTrue(dispatchSql.contains("as owner_name"));
             assertTrue(dispatchSql.contains("as notice_work_days"));
+            assertTrue(dispatchSql.contains("null as plan_basis"));
+            assertTrue(!dispatchSql.contains("case a.agreement_status"));
             assertTrue(!dispatchSql.contains("'ITP' as plan_basis"));
+            assertTrue(xml.contains("regexp '^[0-6]$' then cast(p.plan_basis as unsigned) else null end as plan_basis"));
         }
     }
 

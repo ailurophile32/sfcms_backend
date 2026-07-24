@@ -104,12 +104,18 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         where del_flag = '0'
           and project_name is not null
           and project_name != ''
-          and (
-              factory_job_no_capacity = #{jobNo}
-              or factory_job_no_capacity like concat('%', #{jobNo}, '%')
-          )
-        order by case when factory_job_no_capacity = #{jobNo} then 0 else 1 end,
-                 update_time desc,
+          and factory_job_no_capacity = #{jobNo}
+        order by update_time desc,
+                 agreement_id desc
+        limit 1
+    </select>
+
+    <select id="selectAgreementStatusByJobNo" resultType="Integer">
+        select agreement_status
+        from sf_supervision_agreement
+        where del_flag = '0'
+          and factory_job_no_capacity = #{jobNo}
+        order by update_time desc,
                  agreement_id desc
         limit 1
     </select>
