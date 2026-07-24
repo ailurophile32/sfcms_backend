@@ -49,7 +49,7 @@ public class SfInternalWitnessPlanController extends BaseController
     @GetMapping("/meta")
     public AjaxResult meta()
     {
-        return success(internalWitnessPlanService.selectInternalWitnessPlanMeta(SecurityUtils.getUserId()));
+        return success(internalWitnessPlanService.selectInternalWitnessPlanMeta());
     }
 
     @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:list') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).INTERNAL_WITNESS_PLAN.code())")
@@ -57,8 +57,7 @@ public class SfInternalWitnessPlanController extends BaseController
     public TableDataInfo list(SfInternalWitnessPlan plan)
     {
         startInternalWitnessListPage();
-        List<SfInternalWitnessPlan> list = internalWitnessPlanService.selectInternalWitnessPlanList(plan,
-                SecurityUtils.getUserId());
+        List<SfInternalWitnessPlan> list = internalWitnessPlanService.selectInternalWitnessPlanList(plan);
         return getDataTable(list);
     }
 

@@ -16,12 +16,12 @@ public interface ISfInternalWitnessPlanService
 {
     Map<String, Object> selectInternalWitnessPlanMeta();
 
-    /** Returns list metadata plus workflow summary options scoped to the current user. */
+    /** Returns list metadata; workflow operation flags are provided only by detail or submit paths. */
     Map<String, Object> selectInternalWitnessPlanMeta(Long userId);
 
     List<SfInternalWitnessPlan> selectInternalWitnessPlanList(SfInternalWitnessPlan plan);
 
-    /** Returns a list with workflow operation flags scoped to the current user. */
+    /** Compatibility overload; list rows do not include workflow operation flags. */
     List<SfInternalWitnessPlan> selectInternalWitnessPlanList(SfInternalWitnessPlan plan, Long userId);
 
     SfInternalWitnessPlan selectInternalWitnessPlanById(Long planId);

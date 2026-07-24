@@ -77,14 +77,6 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
     {
         normalizeQuery(change);
         List<SfCnncQualityPlanChange> rows = changeMapper.selectCnncQualityPlanChangeList(change);
-        if (rows != null)
-        {
-            for (SfCnncQualityPlanChange row : rows)
-            {
-                fillMissingSourceSnapshot(row);
-                enrichWorkflowSummary(row);
-            }
-        }
         return rows;
     }
 
@@ -95,6 +87,7 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
         List<SfCnncQualityPlanChangeExportVo> rows = new ArrayList<>();
         for (SfCnncQualityPlanChange item : selectCnncQualityPlanChangeList(change))
         {
+            fillMissingSourceSnapshot(item);
             SfCnncQualityPlanChangeExportVo row = new SfCnncQualityPlanChangeExportVo();
             row.setChangeNo(item.getChangeNo());
             row.setQualityPlanName(item.getQualityPlanName());
@@ -164,10 +157,9 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
     }
 
     @Override
-    public JSONObject selectCnncQualityPlanChangeOptions(Long userId)
+    public JSONObject selectCnncQualityPlanChangeOptions(boolean includeWorkflow)
     {
         JSONObject data = new JSONObject();
-        JSONArray nodes = workflowNodes(readNodes(workflowInstanceService.ensureEnabledWorkflowSnapshot(FORM_KEY, null).getConfigSnapshot()));
         data.put("statusOptions", optionArray(new Object[][] {
                 { "草稿", STATUS_DRAFT },
                 { "待编制", STATUS_WAIT_PREPARE },
@@ -178,9 +170,13 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
                 { "已关闭", CnncQualityPlanChangeStatus.CLOSED.getCode() },
                 { "异常终止", CnncQualityPlanChangeStatus.TERMINATED.getCode() }
         }));
-        data.put("workflowNodes", nodes);
-        data.put("stageOptions", stageOptions(nodes));
-        data.put("initialCanOperate", canCreateDraft(userId));
+        if (includeWorkflow)
+        {
+            JSONArray nodes = workflowNodes(readNodes(
+                    workflowInstanceService.ensureEnabledWorkflowSnapshot(FORM_KEY, null).getConfigSnapshot()));
+            data.put("workflowNodes", nodes);
+            data.put("stageOptions", stageOptions(nodes));
+        }
         return data;
     }
 

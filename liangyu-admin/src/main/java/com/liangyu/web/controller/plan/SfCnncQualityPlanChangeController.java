@@ -38,7 +38,7 @@ public class SfCnncQualityPlanChangeController extends BaseController
     @Autowired
     private ISfCnncQualityPlanChangeService changeService;
 
-    /** 分页查询变更单并返回当前流程摘要。 */
+    /** 分页查询变更单列表。 */
     @PreAuthorize("@ss.hasPermi('planManagement:cnncQualityPlanChange:list') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).CNNC_QUALITY_PLAN_CHANGE.code())")
     @GetMapping("/list")
     public TableDataInfo list(SfCnncQualityPlanChange change)
@@ -59,9 +59,9 @@ public class SfCnncQualityPlanChangeController extends BaseController
     /** 返回状态、阶段等页面选项。 */
     @PreAuthorize("@ss.hasPermi('planManagement:cnncQualityPlanChange:list') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).CNNC_QUALITY_PLAN_CHANGE.code())")
     @GetMapping("/options")
-    public AjaxResult options()
+    public AjaxResult options(@RequestParam(defaultValue = "false") boolean includeWorkflow)
     {
-        return success(changeService.selectCnncQualityPlanChangeOptions(SecurityUtils.getUserId()));
+        return success(changeService.selectCnncQualityPlanChangeOptions(includeWorkflow));
     }
 
     /** 查询可继承的中核质量计划。 */

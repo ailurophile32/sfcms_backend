@@ -83,6 +83,24 @@ class SfDictDataServiceImplTest
         }
     }
 
+    @Test
+    void dispatchPointQueryReturnsAgreementSnapshotAndDispatchProcessCount() throws Exception
+    {
+        try (InputStream input = getClass().getClassLoader()
+            .getResourceAsStream("mapper/system/SfInternalWitnessPlanMapper.xml"))
+        {
+            String xml = new String(input.readAllBytes(), UTF_8).replaceAll("\\s+", " ");
+            String start = "<select id=\"selectDispatchPointOptions\"";
+            String dispatchSql = xml.substring(xml.indexOf(start),
+                xml.indexOf("</select>", xml.indexOf(start)));
+
+            assertTrue(dispatchSql.contains("from sf_supervision_agreement a"));
+            assertTrue(dispatchSql.contains("as owner_name"));
+            assertTrue(dispatchSql.contains("as notice_work_days"));
+            assertTrue(!dispatchSql.contains("'ITP' as plan_basis"));
+        }
+    }
+
     private SfDictData dictData()
     {
         SfDictData data = new SfDictData();

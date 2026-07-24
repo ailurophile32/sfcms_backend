@@ -25,7 +25,6 @@ import com.liangyu.system.domain.SfInternalWitnessPlan;
 import com.liangyu.system.domain.SfWorkAreaStaff;
 import com.liangyu.system.domain.SfWorkAreaStaffUser;
 import com.liangyu.system.domain.SfWitnessPointTemplate;
-import com.liangyu.system.domain.SysWorkflowConfigSnapshot;
 import com.liangyu.system.domain.SysWorkflowInstance;
 import com.liangyu.system.domain.SysWorkflowTask;
 import com.liangyu.system.enums.BusinessFormKey;
@@ -95,40 +94,33 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     @Override
     public Map<String, Object> selectInternalWitnessPlanMeta()
     {
-        return selectInternalWitnessPlanMeta(null);
-    }
-
-    @Override
-    public Map<String, Object> selectInternalWitnessPlanMeta(Long userId)
-    {
         Map<String, Object> meta = new LinkedHashMap<>();
         meta.put("sourceTypeOptions", SfInternalWitnessPlanSourceType.options());
         meta.put("planStatusOptions", SfInternalWitnessPlanStatus.options());
         meta.put("matchStatusOptions", SfInternalWitnessMatchStatus.options());
         meta.put("planBasisOptions", dictOptions(PLAN_BASIS_DICT, false));
         meta.put("witnessResultOptions", dictOptions(WITNESS_RESULT_DICT, true));
-        SysWorkflowConfigSnapshot snapshot = workflowInstanceService.ensureEnabledWorkflowSnapshot(FORM_KEY, null);
-        JSONArray nodes = readNodes(snapshot.getConfigSnapshot());
-        meta.put("workflowNodes", workflowNodes(nodes));
-        meta.put("initialCanOperate", canCreateIssue(userId));
         return meta;
+    }
+
+    @Override
+    public Map<String, Object> selectInternalWitnessPlanMeta(Long userId)
+    {
+        return selectInternalWitnessPlanMeta();
     }
 
     @Override
     public List<SfInternalWitnessPlan> selectInternalWitnessPlanList(SfInternalWitnessPlan plan)
     {
-        return selectInternalWitnessPlanList(plan, null);
+        List<SfInternalWitnessPlan> list = internalWitnessPlanMapper.selectInternalWitnessPlanList(plan);
+        list.forEach(this::fillDisplayLabels);
+        return list;
     }
 
     @Override
     public List<SfInternalWitnessPlan> selectInternalWitnessPlanList(SfInternalWitnessPlan plan, Long userId)
     {
-        List<SfInternalWitnessPlan> list = internalWitnessPlanMapper.selectInternalWitnessPlanList(plan);
-        list.forEach(row -> {
-            fillDisplayLabels(row);
-            enrichWorkflowSummary(row, userId);
-        });
-        return list;
+        return selectInternalWitnessPlanList(plan);
     }
 
     @Override

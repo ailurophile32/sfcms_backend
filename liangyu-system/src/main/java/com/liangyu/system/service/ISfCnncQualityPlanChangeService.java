@@ -9,7 +9,7 @@ import java.util.List;
 /** 中核质量计划变更单业务服务，负责源计划继承、表单保存和通用流程衔接。 */
 public interface ISfCnncQualityPlanChangeService
 {
-    /** 查询变更单列表并补充当前流程摘要。 */
+    /** 查询变更单列表；详情快照和流程审批权限只在详情/办理路径补充。 */
     List<SfCnncQualityPlanChange> selectCnncQualityPlanChangeList(SfCnncQualityPlanChange change);
 
     /** Export the current change-list query as spreadsheet rows. */
@@ -24,8 +24,8 @@ public interface ISfCnncQualityPlanChangeService
     /** 查询任务历史和只追加流程日志。 */
     JSONObject selectWorkflowHistory(Long changeId);
 
-    /** 返回状态、阶段和当前用户初始办理权限。 */
-    JSONObject selectCnncQualityPlanChangeOptions(Long userId);
+    /** 返回列表状态选项；新建弹窗需要流程节点时再显式加载。 */
+    JSONObject selectCnncQualityPlanChangeOptions(boolean includeWorkflow);
 
     /** 新增草稿并从源中核质量计划继承名称和编号。 */
     SfCnncQualityPlanChange insertCnncQualityPlanChange(SfCnncQualityPlanChange change, String operName, Long userId);

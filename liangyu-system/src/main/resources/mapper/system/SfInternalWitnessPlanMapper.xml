@@ -302,11 +302,56 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <select id="selectDispatchPointOptions" resultMap="SfInternalWitnessPlanResult">
         select 1 as source_type, d.plan_id as source_plan_id, d.detail_id as source_detail_id,
-               d.job_no, ifnull(d.product_type, '') as project_name, 'ITP' as plan_basis,
+               d.job_no, ifnull(d.product_type, '') as project_name,
+               (
+                   select case a.agreement_status
+                       when 0 then '监造协议已签订'
+                       when 1 then '监造协议待签订'
+                       when 2 then '监造协议洽谈中'
+                       when 3 then '无监造'
+                       when 4 then '核电MQCP'
+                       when 5 then '项目MPP，由服务事业部负责'
+                       when 6 then '预投工号，事业部负责'
+                       else ''
+                   end
+                   from sf_supervision_agreement a
+                   where a.del_flag = '0'
+                     and (
+                         a.factory_job_no_capacity = d.job_no
+                         or a.factory_job_no_capacity like concat('%', d.job_no, '%')
+                         or d.job_no like concat('%', a.factory_job_no_capacity, '%')
+                     )
+                   order by case when a.factory_job_no_capacity = d.job_no then 0 else 1 end,
+                            a.update_time desc,
+                            a.agreement_id desc
+                   limit 1
+               ) as plan_basis,
                ifnull(t.component_name, '') as component_name, d.process_name,
                t.template_id, t.witness_point as witness_point_code,
                ifnull(t.witness_point, d.process_name) as witness_point_name,
-               d.plan_finish_date as planned_witness_date, ifnull(t.match_offset, 0) as match_offset,
+               d.plan_finish_date as planned_witness_date,
+               (
+                   select count(1)
+                   from sf_dispatch_plan_detail dc
+                   where dc.del_flag = '0'
+                     and dc.is_supervised = 1
+                     and dc.job_no = d.job_no
+               ) as notice_work_days,
+               (
+                   select a.owner_names
+                   from sf_supervision_agreement a
+                   where a.del_flag = '0'
+                     and (
+                         a.factory_job_no_capacity = d.job_no
+                         or a.factory_job_no_capacity like concat('%', d.job_no, '%')
+                         or d.job_no like concat('%', a.factory_job_no_capacity, '%')
+                     )
+                   order by case when a.factory_job_no_capacity = d.job_no then 0 else 1 end,
+                            a.update_time desc,
+                            a.agreement_id desc
+                   limit 1
+               ) as owner_name,
+               ifnull(t.match_offset, 0) as match_offset,
                d.work_area, case when t.template_id is null then 0 else 1 end as match_status
         from sf_dispatch_plan_detail d
         left join sf_witness_point_template t
