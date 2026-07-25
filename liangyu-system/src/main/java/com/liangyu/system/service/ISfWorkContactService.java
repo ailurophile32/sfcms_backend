@@ -31,10 +31,10 @@ public interface ISfWorkContactService
     int updateDraft(SfWorkContact contact, String operName);
 
     /**
-     * 发起草稿流程；输入联系单ID和当前用户，输出已进入项目经理节点的实例，
-     * 约束为创建人必须是实例快照首节点办理人。
+     * 发起草稿流程；输入联系单ID、预期版本和当前用户，输出已进入项目经理节点的实例，
+     * 约束为预期版本必须与锁定草稿一致，且创建人必须是实例快照首节点办理人。
      */
-    SysWorkflowInstance startWorkflow(Long contactId, String operName, Long currentUserId);
+    SysWorkflowInstance startWorkflow(Long contactId, Integer expectedRevision, String operName, Long currentUserId);
 
     /** 查询厂内项目候选；输入过滤词，输出有效见证计划项目，约束为排除删除和撤回记录。 */
     List<SfWorkContact> selectInternalProjectOptions(String filter);

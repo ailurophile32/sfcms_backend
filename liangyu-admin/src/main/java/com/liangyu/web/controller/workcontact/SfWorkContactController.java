@@ -128,17 +128,17 @@ public class SfWorkContactController extends BaseController
 
     /**
      * 发起工作联系单流程并进入项目经理协调。
-     * 输入：当前创建人的草稿主键。
+     * 输入：当前创建人的草稿主键及读取详情时的版本号。
      * 输出：通用流程实例当前节点摘要。
-     * 约束：办理人来自实例快照，接口不接受部门或人员参数。
+     * 约束：版本不一致时拒绝发起；办理人来自实例快照，接口不接受部门或人员参数。
      */
     @Log(title = "工作联系单发起流程", businessType = BusinessType.UPDATE)
     @PreAuthorize("@ss.hasPermi('workContact:internalContact:start')")
     @PostMapping("/{contactId}/start")
-    public AjaxResult start(@PathVariable Long contactId)
+    public AjaxResult start(@PathVariable Long contactId, @RequestParam Integer expectedRevision)
     {
         SysWorkflowInstance instance = workContactService.startWorkflow(
-                contactId, getUsername(), SecurityUtils.getUserId());
+                contactId, expectedRevision, getUsername(), SecurityUtils.getUserId());
         Map<String, Object> summary = new LinkedHashMap<>();
         summary.put("instanceId", instance.getInstanceId());
         summary.put("currentNodeIndex", instance.getCurrentNodeIndex());

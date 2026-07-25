@@ -6,6 +6,7 @@ import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.SecurityUtils;
 import com.liangyu.common.utils.StringUtils;
 import com.liangyu.system.enums.BusinessFormKey;
+import com.liangyu.system.mapper.SysWorkflowTaskMapper;
 import com.liangyu.system.service.ISysMenuService;
 import com.liangyu.system.service.ISysWorkflowInstanceService;
 import com.liangyu.system.service.IWorkflowDynamicPermissionService;
@@ -22,21 +23,34 @@ import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
-/** Maps workflow assignees/managers to existing sys_menu routes and permission points. */
+/**
+ * 流程动态菜单与权限服务。
+ *
+ * 功能职责：将流程配置人员及冻结实例历史参与人映射为现有菜单路由和查询权限。
+ * 输入：业务表单编码、用户 ID 以及系统菜单树。
+ * 输出：动态权限集合、合并后的菜单树或单项权限判断结果。
+ * 约束：任务与实例未删除期间，历史任务与抄送参与人保留对应单据的查看入口；办理权限仍按当前流程规则单独判断。
+ */
 @Service("workflowDynamicPermissionService")
 public class WorkflowDynamicPermissionServiceImpl implements IWorkflowDynamicPermissionService
 {
     private static final Long MENU_ROOT_ID = 0L;
 
+    private static final int RECORD_TYPE_TASK = 0;
+
+    private static final int RECORD_TYPE_CC_NOTICE = 2;
+
     private final ISysWorkflowInstanceService workflowInstanceService;
     private final ISysMenuService menuService;
+    private final SysWorkflowTaskMapper workflowTaskMapper;
 
     @Autowired
     public WorkflowDynamicPermissionServiceImpl(ISysWorkflowInstanceService workflowInstanceService,
-            ISysMenuService menuService)
+            ISysMenuService menuService, SysWorkflowTaskMapper workflowTaskMapper)
     {
         this.workflowInstanceService = workflowInstanceService;
         this.menuService = menuService;
+        this.workflowTaskMapper = workflowTaskMapper;
     }
 
     @Override
@@ -114,11 +128,20 @@ public class WorkflowDynamicPermissionServiceImpl implements IWorkflowDynamicPer
     @Override
     public boolean hasWorkflowViewPermission(Integer formKey, Long userId)
     {
+        if (userId == null)
+        {
+            return false;
+        }
+        if (workflowTaskMapper.existsWorkflowParticipant(
+                formKey, userId, RECORD_TYPE_TASK, RECORD_TYPE_CC_NOTICE))
+        {
+            return true;
+        }
         try
         {
-            return userId != null && (workflowInstanceService.isWorkflowAssignee(formKey, userId)
+            return workflowInstanceService.isWorkflowAssignee(formKey, userId)
                     || workflowInstanceService.isWorkflowCcRecipient(formKey, userId)
-                    || workflowInstanceService.isWorkflowManager(formKey, userId));
+                    || workflowInstanceService.isWorkflowManager(formKey, userId);
         }
         catch (ServiceException e)
         {

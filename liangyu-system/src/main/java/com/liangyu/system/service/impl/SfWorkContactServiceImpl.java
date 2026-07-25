@@ -19,6 +19,7 @@ import com.liangyu.system.domain.SfWorkContact;
 import com.liangyu.system.domain.SysWorkflowInstance;
 import com.liangyu.system.enums.BusinessFormKey;
 import com.liangyu.system.enums.WorkflowInstanceStatus;
+import com.liangyu.system.enums.WorkflowSignMode;
 import com.liangyu.system.mapper.SfWorkContactMapper;
 import com.liangyu.system.mapper.SysDeptMapper;
 import com.liangyu.system.service.ISfWorkContactService;
@@ -148,11 +149,8 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         {
             throw new ServiceException("修改草稿必须提供联系单ID");
         }
-        SfWorkContact existing = requireDraftForUpdate(contact.getContactId(), operName);
-        if (contact.getRevision() == null || !Objects.equals(existing.getRevision(), contact.getRevision()))
-        {
-            throw new ServiceException("工作联系单已被更新，请刷新后重试");
-        }
+        SfWorkContact existing = requireDraftForUpdate(
+                contact.getContactId(), contact.getRevision(), operName);
         normalizeAndValidateDraft(contact);
         contact.setContactNo(existing.getContactNo());
         contact.setCreateBy(existing.getCreateBy());
@@ -163,15 +161,16 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
 
     /**
      * 发起草稿并立即完成信息录入节点。
-     * 输入：草稿主键、当前用户名和用户ID。
+     * 输入：草稿主键、读取详情时的预期版本、当前用户名和用户ID。
      * 输出：已进入项目经理协调节点的通用流程实例。
-     * 约束：实例、首节点任务和推进动作处于同一事务，任一步失败均不保留实例。
+     * 约束：锁定草稿并核对版本后，实例、首节点任务和推进动作处于同一事务，任一步失败均不保留实例。
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public SysWorkflowInstance startWorkflow(Long contactId, String operName, Long currentUserId)
+    public SysWorkflowInstance startWorkflow(Long contactId, Integer expectedRevision,
+            String operName, Long currentUserId)
     {
-        SfWorkContact contact = requireDraftForUpdate(contactId, operName);
+        SfWorkContact contact = requireDraftForUpdate(contactId, expectedRevision, operName);
         validateActiveInternalProject(contact);
         SysWorkflowInstance instance = workflowInstanceService.startWorkflowInstance(
                 BusinessFormKey.WORK_CONTACT.code(), contactId, contact.getContactNo(), operName);
@@ -199,11 +198,11 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
 
     /**
      * 锁定并校验待编辑草稿。
-     * 输入：联系单主键和当前操作人。
+     * 输入：联系单主键、客户端读取详情时的版本号和当前操作人。
      * 输出：数据库中的草稿记录。
-     * 约束：仅创建人可以继续编辑。
+     * 约束：先锁行并严格比较版本，再检查是否已有流程实例；仅创建人可以继续编辑。
      */
-    private SfWorkContact requireDraftForUpdate(Long contactId, String operName)
+    private SfWorkContact requireDraftForUpdate(Long contactId, Integer expectedRevision, String operName)
     {
         SfWorkContact existing = workContactMapper.selectWorkContactByIdForUpdate(contactId);
         if (existing == null)
@@ -213,6 +212,10 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         if (!Objects.equals(existing.getCreateBy(), operName))
         {
             throw new ServiceException("仅创建人可以编辑草稿");
+        }
+        if (expectedRevision == null || !Objects.equals(existing.getRevision(), expectedRevision))
+        {
+            throw new ServiceException("工作联系单已被更新，请刷新后重试");
         }
         if (workflowInstanceService.selectWorkflowInstanceByBusiness(
                 BusinessFormKey.WORK_CONTACT.code(), contactId) != null)
@@ -460,15 +463,28 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         String[] sections = { "stage1_info", "stage2_pm", "stage3_biz", "stage4_audit" };
         if (nodes.size() != sections.length)
         {
-            throw new ServiceException("工作联系单流程配置必须包含四个业务节点");
+            throw new ServiceException("工作联系单流程配置必须恰好包含四个业务节点");
         }
         for (int i = 0; i < sections.length; i++)
         {
             JSONArray sectionKeys = nodes.getJSONObject(i).getJSONArray("sectionKeys");
-            if (sectionKeys == null || !sectionKeys.contains(sections[i]))
+            if (sectionKeys == null || sectionKeys.size() != 1
+                    || !Objects.equals(sectionKeys.getString(0), sections[i]))
             {
-                throw new ServiceException("工作联系单流程节点与业务分块不匹配，请重新发布流程配置");
+                throw new ServiceException("工作联系单流程第" + (i + 1)
+                        + "节点只能映射「" + sections[i] + "」业务分块");
             }
+        }
+        JSONObject firstNode = nodes.getJSONObject(0);
+        Integer signMode = firstNode.getInteger("signMode");
+        if (signMode != null && signMode != WorkflowSignMode.OR_SIGN.getCode())
+        {
+            throw new ServiceException("工作联系单流程首节点必须使用系统默认、或签或单人办理");
+        }
+        JSONArray actions = firstNode.getJSONArray("actions");
+        if (actions == null || !actions.contains("submit"))
+        {
+            throw new ServiceException("工作联系单流程首节点必须配置提交动作");
         }
     }
 

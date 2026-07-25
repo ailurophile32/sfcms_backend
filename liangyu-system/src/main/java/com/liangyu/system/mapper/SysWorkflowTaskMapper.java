@@ -21,6 +21,17 @@ public interface SysWorkflowTaskMapper
     /** 查询实例全部任务历史。 */
     List<SysWorkflowTask> selectWorkflowTaskHistory(Long instanceId);
 
+    /**
+     * 判断用户是否参与过指定业务表单的冻结流程实例。
+     *
+     * 输入：业务表单编码、用户 ID 以及任务和抄送记录类型。
+     * 输出：存在未删除的任务或抄送记录时返回 true。
+     * 约束：任务状态不限制，已办、取消和已关闭实例的历史参与人仍保留查看权限。
+     */
+    boolean existsWorkflowParticipant(@Param("formKey") Integer formKey, @Param("userId") Long userId,
+            @Param("taskRecordType") Integer taskRecordType,
+            @Param("ccNoticeRecordType") Integer ccNoticeRecordType);
+
     /** 按传入业务编码查询指定用户当前仍可办理的顶部待办通知。 */
     List<SysWorkflowTask> selectPendingTaskNotices(@Param("userId") Long userId,
             @Param("pendingStatus") Integer pendingStatus, @Param("taskRecordType") Integer taskRecordType,
