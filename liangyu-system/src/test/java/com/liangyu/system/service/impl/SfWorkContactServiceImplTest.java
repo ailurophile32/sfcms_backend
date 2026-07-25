@@ -980,11 +980,14 @@ class SfWorkContactServiceImplTest
 
         assertEquals(Boolean.TRUE, result.get("failed"));
         assertEquals("preserved_existing", result.get("resultSheetStatus"));
-        assertTrue(String.valueOf(result.get("resultSheetNotice")).contains("currentResult"));
+        assertTrue(String.valueOf(result.get("resultSheetNotice")).contains("历史参考"));
         @SuppressWarnings("unchecked")
         Map<String, Object> currentResult = (Map<String, Object>) result.get("currentResult");
         assertEquals("failed", currentResult.get("status"));
         assertEquals(1, currentResult.get("failedCount"));
+        assertEquals(result.get("errorCount"), currentResult.get("errorCount"));
+        assertEquals(((List<?>) result.get("errors")).size(),
+            ((List<?>) currentResult.get("errors")).size());
         Path errorFile = tempDirectory.resolve("download")
             .resolve(String.valueOf(result.get("errorFileName")));
         try (Workbook workbook = WorkbookFactory.create(errorFile.toFile()))

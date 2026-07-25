@@ -993,7 +993,7 @@ public final class ExcelImportErrorFileUtils
     }
 
     /**
-     * 说明 Sheet 始终放在最后；重导旧错误文件时先移除旧说明，确保只有一份本次结果。
+     * 不存在同名 Sheet 时在末尾创建本次说明；既有同名 Sheet 原样保留，本次结果由调用方 API 明确返回。
      */
     private static void appendResultSheet(Workbook workbook, String originalFilename, ImportSummary summary,
         ColorIndexes colors)

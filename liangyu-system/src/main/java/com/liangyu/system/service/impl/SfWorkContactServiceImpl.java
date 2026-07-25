@@ -1086,6 +1086,10 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         result.put("updated", 0);
         result.put("errorCount", errorCount);
         result.put("errors", errors);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> currentResult = (Map<String, Object>) result.get("currentResult");
+        currentResult.put("errorCount", errorCount);
+        currentResult.put("errors", errors);
         if (workbookBytes != null && workbookBytes.length > 0)
         {
             try
@@ -1097,7 +1101,8 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
                 result.put("resultSheetStatus",
                     preservedExistingResultSheet ? "preserved_existing" : "created_current");
                 result.put("resultSheetNotice", preservedExistingResultSheet
-                    ? "错误文件中的既有“导入结果说明”已原样保留；请以前端展示的currentResult作为本次导入结果"
+                    ? "错误文件中的既有“导入结果说明”和“错误说明”仅作历史参考；"
+                        + "本次 errors/currentResult 才是本次导入结果"
                     : "错误文件中的“导入结果说明”和前端展示的currentResult均为本次导入结果");
             }
             catch (UtilException e)
