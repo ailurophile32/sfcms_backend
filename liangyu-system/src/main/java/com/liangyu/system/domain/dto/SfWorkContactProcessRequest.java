@@ -3,6 +3,7 @@ package com.liangyu.system.domain.dto;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import jakarta.validation.Valid;
 import lombok.Data;
 import com.liangyu.system.domain.SfWorkContact;
 
@@ -37,5 +38,6 @@ public class SfWorkContactProcessRequest
      * 退回至信息录入后再次提交的基础信息。
      * 约束：仅服务端确认当前冻结快照为信息录入节点时读取，其他节点忽略该字段。
      */
+    @Valid
     private SfWorkContact information;
 }

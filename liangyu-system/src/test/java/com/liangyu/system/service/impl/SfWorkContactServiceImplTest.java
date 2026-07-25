@@ -435,6 +435,60 @@ class SfWorkContactServiceImplTest
     }
 
     @Test
+    void rejectsBlankSubjectWhenReturnedInformationEntryResubmits()
+    {
+        SfWorkContact existing = runningContact(4);
+        SysWorkflowInstance current = workflowInstance(0, "信息录入");
+        when(mapper.selectWorkContactByIdForUpdate(8L)).thenReturn(existing);
+        when(workflowInstanceService.selectWorkflowInstanceByBusiness(
+                BusinessFormKey.WORK_CONTACT.code(), 8L)).thenReturn(current);
+        when(workflowInstanceService.isCurrentAssignee(
+                BusinessFormKey.WORK_CONTACT.code(), 88L, 10L)).thenReturn(true);
+        when(mapper.countActiveInternalProject("J-001", "项目A")).thenReturn(1);
+        when(mapper.updateWorkContact(any(SfWorkContact.class))).thenReturn(1);
+
+        SfWorkContactProcessRequest request = processRequest(4, 0, "忽略");
+        SfWorkContact information = validFactoryDraft();
+        information.setSubject("   ");
+        request.setInformation(information);
+
+        ServiceException error = assertThrows(ServiceException.class,
+                () -> service.processCurrentNode(8L, request, "creator", 10L));
+
+        assertEquals("主题不能为空", error.getMessage());
+        verify(mapper, never()).updateWorkContact(any(SfWorkContact.class));
+        verify(workflowInstanceService, never()).advanceWorkflowInstance(
+                any(), any(Integer.class), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void rejectsBlankSupervisionOpinionWhenReturnedInformationEntryResubmits()
+    {
+        SfWorkContact existing = runningContact(4);
+        SysWorkflowInstance current = workflowInstance(0, "信息录入");
+        when(mapper.selectWorkContactByIdForUpdate(8L)).thenReturn(existing);
+        when(workflowInstanceService.selectWorkflowInstanceByBusiness(
+                BusinessFormKey.WORK_CONTACT.code(), 8L)).thenReturn(current);
+        when(workflowInstanceService.isCurrentAssignee(
+                BusinessFormKey.WORK_CONTACT.code(), 88L, 10L)).thenReturn(true);
+        when(mapper.countActiveInternalProject("J-001", "项目A")).thenReturn(1);
+        when(mapper.updateWorkContact(any(SfWorkContact.class))).thenReturn(1);
+
+        SfWorkContactProcessRequest request = processRequest(4, 0, "忽略");
+        SfWorkContact information = validFactoryDraft();
+        information.setSupervisionOpinion("\t\n");
+        request.setInformation(information);
+
+        ServiceException error = assertThrows(ServiceException.class,
+                () -> service.processCurrentNode(8L, request, "creator", 10L));
+
+        assertEquals("监造意见不能为空", error.getMessage());
+        verify(mapper, never()).updateWorkContact(any(SfWorkContact.class));
+        verify(workflowInstanceService, never()).advanceWorkflowInstance(
+                any(), any(Integer.class), any(), any(), any(), any(), any());
+    }
+
+    @Test
     void terminatesRunningWorkflowWithReasonAndRevisionLock()
     {
         SfWorkContact existing = runningContact(4);

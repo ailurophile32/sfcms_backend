@@ -1580,6 +1580,14 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         {
             throw new ServiceException("当前仅支持厂内工作联系单草稿");
         }
+        if (StringUtils.isBlank(contact.getSubject()))
+        {
+            throw new ServiceException("主题不能为空");
+        }
+        if (StringUtils.isBlank(contact.getSupervisionOpinion()))
+        {
+            throw new ServiceException("监造意见不能为空");
+        }
         if (contact.getProblemCategory() == null || contact.getProblemCategory() < 0 || contact.getProblemCategory() > 3)
         {
             throw new ServiceException("问题分类只能为质量、技术、管理或其他");
