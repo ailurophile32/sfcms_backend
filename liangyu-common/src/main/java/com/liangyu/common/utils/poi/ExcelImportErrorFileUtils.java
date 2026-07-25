@@ -5,6 +5,8 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -15,6 +17,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.poi.hssf.usermodel.HSSFPalette;
@@ -57,6 +61,15 @@ public final class ExcelImportErrorFileUtils
     private static final byte[] ERROR_CELL_RGB = new byte[] {(byte) 0xFF, (byte) 0x4D, (byte) 0x4F};
 
     private static final DateTimeFormatter TIME_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+
+    private static final int EXCEL_CELL_MAX_LENGTH = 32767;
+
+    private static final String TRUNCATED_SUFFIX = "…（已截断）";
+
+    private static final Duration ERROR_FILE_TTL = Duration.ofHours(24);
+
+    private static final Pattern ERROR_FILE_PATTERN = Pattern.compile(
+        "^[0-9a-fA-F-]{36}_.+_错误标注\\.(xlsx|xls)$");
 
     private ExcelImportErrorFileUtils()
     {
@@ -128,7 +141,7 @@ public final class ExcelImportErrorFileUtils
                 marksByRow.computeIfAbsent(mark.rowIndex(), ignored -> new ArrayList<>()).add(mark);
             }
             ErrorMark firstMark = sheetEntry.getValue().get(0);
-            int originalLastColumn = Math.max(firstMark.originalLastColumnIndex(), findLastUsedColumn(sheet));
+            int originalLastColumn = Math.max(firstMark.originalLastColumnIndex(), 0);
             int errorColumn = resolveErrorColumn(sheet, firstMark.headerRowIndex(), originalLastColumn);
             writeErrorHeader(workbook, sheet, firstMark.headerRowIndex(), errorColumn, colors, styleCache, fontCache);
             for (Map.Entry<Integer, List<ErrorMark>> rowEntry : marksByRow.entrySet())
@@ -172,7 +185,7 @@ public final class ExcelImportErrorFileUtils
                 messages.add(message);
             }
         }
-        return String.join("\n", messages);
+        return safeCellText(String.join("\n", messages));
     }
 
     /**
@@ -356,6 +369,14 @@ public final class ExcelImportErrorFileUtils
         rowIndex = writeSummaryRow(workbook, sheet, rowIndex, "失败行数", String.valueOf(summary.failed()));
         rowIndex = writeSummaryRow(workbook, sheet, rowIndex, "跳过行数", String.valueOf(summary.skipped()));
         rowIndex = writeSummaryRow(workbook, sheet, rowIndex, "导入日志 ID", String.valueOf(summary.logId()));
+        if (StringUtils.isNotBlank(summary.failureReason())
+            || StringUtils.isNotBlank(summary.expectedTemplate())
+            || StringUtils.isNotBlank(summary.correctionSuggestion()))
+        {
+            rowIndex = writeSummaryRow(workbook, sheet, rowIndex, "失败原因", summary.failureReason());
+            rowIndex = writeSummaryRow(workbook, sheet, rowIndex, "期望模板", summary.expectedTemplate());
+            rowIndex = writeSummaryRow(workbook, sheet, rowIndex, "修正建议", summary.correctionSuggestion());
+        }
         rowIndex++;
         Row legendTitle = sheet.createRow(rowIndex++);
         legendTitle.createCell(0).setCellValue("颜色图例");
@@ -372,7 +393,8 @@ public final class ExcelImportErrorFileUtils
         rowIndex++;
         Row instruction = sheet.createRow(rowIndex);
         Cell instructionCell = instruction.createCell(0);
-        instructionCell.setCellValue("重导说明：请按“错误说明”修正原单元格后直接上传本文件；系统会忽略“错误说明”列和本说明 Sheet。");
+        instructionCell.setCellValue(safeCellText(
+            "重导说明：请按“错误说明”修正原单元格后直接上传本文件；系统会忽略“错误说明”列和本说明 Sheet。"));
         CellStyle instructionStyle = workbook.createCellStyle();
         instructionStyle.setWrapText(true);
         instructionStyle.setVerticalAlignment(VerticalAlignment.TOP);
@@ -393,7 +415,7 @@ public final class ExcelImportErrorFileUtils
         nameStyle.setVerticalAlignment(VerticalAlignment.TOP);
         nameCell.setCellStyle(nameStyle);
         Cell valueCell = row.createCell(1);
-        valueCell.setCellValue(StringUtils.defaultString(value));
+        valueCell.setCellValue(safeCellText(value));
         return rowIndex + 1;
     }
 
@@ -416,16 +438,6 @@ public final class ExcelImportErrorFileUtils
         cell.setCellStyle(style);
     }
 
-    private static int findLastUsedColumn(Sheet sheet)
-    {
-        int lastColumn = -1;
-        for (Row row : sheet)
-        {
-            lastColumn = Math.max(lastColumn, row.getLastCellNum() - 1);
-        }
-        return lastColumn;
-    }
-
     private static String saveWorkbook(Workbook workbook, String originalFilename)
     {
         String fileName = buildStoredFileName(workbook, originalFilename);
@@ -438,6 +450,7 @@ public final class ExcelImportErrorFileUtils
         try
         {
             Files.createDirectories(downloadDirectory);
+            cleanupExpiredErrorFiles(downloadDirectory);
             try (OutputStream outputStream = Files.newOutputStream(outputFile))
             {
                 workbook.write(outputStream);
@@ -469,13 +482,69 @@ public final class ExcelImportErrorFileUtils
     }
 
     /**
+     * 惰性清理超过 24 小时的统一导入错误文件。
+     * 输入：统一下载目录。
+     * 输出：无。
+     * 约束：仅匹配本工具生成的 UUID 文件名；单文件清理失败不影响当前错误文件生成。
+     */
+    private static void cleanupExpiredErrorFiles(Path downloadDirectory)
+    {
+        Instant expiredBefore = Instant.now().minus(ERROR_FILE_TTL);
+        try (Stream<Path> files = Files.list(downloadDirectory))
+        {
+            files.filter(Files::isRegularFile)
+                .filter(path -> ERROR_FILE_PATTERN.matcher(path.getFileName().toString()).matches())
+                .forEach(path -> deleteIfExpired(path, expiredBefore));
+        }
+        catch (IOException ignored)
+        {
+            // 下载成功仍会通过既有 common/download?delete=true 删除；清理失败不阻断本次导入反馈。
+        }
+    }
+
+    /**
+     * 删除单个到期错误文件。
+     * 输入：候选路径和到期分界时间。
+     * 输出：无。
+     */
+    private static void deleteIfExpired(Path path, Instant expiredBefore)
+    {
+        try
+        {
+            if (Files.getLastModifiedTime(path).toInstant().isBefore(expiredBefore))
+            {
+                Files.deleteIfExists(path);
+            }
+        }
+        catch (IOException ignored)
+        {
+            // 其他请求可能正在下载该文件，保留到下一次惰性清理。
+        }
+    }
+
+    /**
+     * 将写入 POI 的文本限制在 Excel 单元格上限内。
+     * 输入：待写文本。
+     * 输出：原文本或带截断标识的安全文本。
+     */
+    private static String safeCellText(String value)
+    {
+        String text = StringUtils.defaultString(value);
+        if (text.length() <= EXCEL_CELL_MAX_LENGTH)
+        {
+            return text;
+        }
+        return text.substring(0, EXCEL_CELL_MAX_LENGTH - TRUNCATED_SUFFIX.length()) + TRUNCATED_SUFFIX;
+    }
+
+    /**
      * 错误单元格内存坐标。
      *
      * @param sheetName 原工作表名
      * @param rowIndex POI 零基数据行号
      * @param columnIndex POI 零基错误列号
      * @param headerRowIndex POI 零基表头行号
-     * @param originalLastColumnIndex 原工作表最右使用列号
+     * @param originalLastColumnIndex 调用方允许标注的原模板最右列号
      * @param message 错误说明
      */
     public record ErrorMark(String sheetName, int rowIndex, int columnIndex, int headerRowIndex,
@@ -492,13 +561,29 @@ public final class ExcelImportErrorFileUtils
      * @param skipped 跳过行数
      * @param logId 导入日志ID
      * @param importTime 生成时间
+     * @param failureReason 文件级失败原因
+     * @param expectedTemplate 期望工作表和表头
+     * @param correctionSuggestion 可执行修正建议
      */
     public record ImportSummary(int total, int success, int failed, int skipped, Long logId,
-        LocalDateTime importTime)
+        LocalDateTime importTime, String failureReason, String expectedTemplate, String correctionSuggestion)
     {
         public ImportSummary(int total, int success, int failed, int skipped, Long logId)
         {
-            this(total, success, failed, skipped, logId, LocalDateTime.now());
+            this(total, success, failed, skipped, logId, LocalDateTime.now(), null, null, null);
+        }
+
+        public ImportSummary(int total, int success, int failed, int skipped, Long logId,
+            LocalDateTime importTime)
+        {
+            this(total, success, failed, skipped, logId, importTime, null, null, null);
+        }
+
+        public ImportSummary(int total, int success, int failed, int skipped, Long logId,
+            String failureReason, String expectedTemplate, String correctionSuggestion)
+        {
+            this(total, success, failed, skipped, logId, LocalDateTime.now(),
+                failureReason, expectedTemplate, correctionSuggestion);
         }
     }
 

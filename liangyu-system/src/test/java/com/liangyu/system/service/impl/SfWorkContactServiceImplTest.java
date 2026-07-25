@@ -13,7 +13,11 @@ import static org.mockito.Mockito.when;
 
 import java.io.ByteArrayOutputStream;
 import java.lang.reflect.Field;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import org.apache.poi.ss.usermodel.FillPatternType;
@@ -67,6 +71,8 @@ class SfWorkContactServiceImplTest
 
     private ISysWorkflowInstanceService workflowInstanceService;
 
+    private SfWorkContactDraftWriter draftWriter;
+
     @BeforeEach
     void setUp() throws Exception
     {
@@ -76,10 +82,11 @@ class SfWorkContactServiceImplTest
         formCodeService = org.mockito.Mockito.mock(ISysFormCodeService.class);
         deptMapper = org.mockito.Mockito.mock(SysDeptMapper.class);
         workflowInstanceService = org.mockito.Mockito.mock(ISysWorkflowInstanceService.class);
+        draftWriter = new SfWorkContactDraftWriter(mapper, formCodeService);
         setField("workContactMapper", mapper);
-        setField("formCodeService", formCodeService);
         setField("deptMapper", deptMapper);
         setField("workflowInstanceService", workflowInstanceService);
+        setField("draftWriter", draftWriter);
     }
 
     @Test
@@ -500,8 +507,8 @@ class SfWorkContactServiceImplTest
         when(deptMapper.selectDeptList(any(SysDept.class))).thenReturn(List.of());
 
         Map<String, Object> result = service.importDrafts(workContactExcel(new Object[][] {
-            {"厂内", "J-001", "质量", "否", "", "", "", "有效监造意见"},
-            {"厂内", "J-002", "进度", "否", "", "", "", "另一条有效说明"}
+            {"厂内", "J-001", "", "质量", "否", "", "", "", "有效监造意见"},
+            {"厂内", "J-002", "", "进度", "否", "", "", "", "另一条有效说明"}
         }), "tester");
 
         assertEquals(Boolean.TRUE, result.get("failed"));
@@ -516,13 +523,13 @@ class SfWorkContactServiceImplTest
         {
             Row errorRow = workbook.getSheet("工作联系单草稿").getRow(2);
             XSSFCellStyle rowStyle = (XSSFCellStyle) errorRow.getCell(0).getCellStyle();
-            XSSFCellStyle cellStyle = (XSSFCellStyle) errorRow.getCell(2).getCellStyle();
+            XSSFCellStyle cellStyle = (XSSFCellStyle) errorRow.getCell(3).getCellStyle();
             assertEquals("FFFFFBE6", rowStyle.getFillForegroundXSSFColor().getARGBHex());
             assertEquals(FillPatternType.SOLID_FOREGROUND, rowStyle.getFillPattern());
             Font errorFont = workbook.getFontAt(cellStyle.getFontIndexAsInt());
             assertEquals("FFFF4D4F",
                 ((org.apache.poi.xssf.usermodel.XSSFFont) errorFont).getXSSFColor().getARGBHex());
-            assertEquals("错误说明", workbook.getSheet("工作联系单草稿").getRow(0).getCell(8).getStringCellValue());
+            assertEquals("错误说明", workbook.getSheet("工作联系单草稿").getRow(0).getCell(9).getStringCellValue());
         }
     }
 
@@ -541,8 +548,8 @@ class SfWorkContactServiceImplTest
         when(mapper.insertWorkContact(any(SfWorkContact.class))).thenReturn(1);
 
         Map<String, Object> result = service.importDrafts(workContactExcel(new Object[][] {
-            {"厂内", "J-001", "质量", "是", "NCR-01", "", "发电机事业部", "监造意见A"},
-            {"厂内", "J-002", "技术", "否", "", "自定义主题", "", "监造意见B"}
+            {"厂内", "J-001", "", "质量", "是", "NCR-01", "", "发电机事业部", "监造意见A"},
+            {"厂内", "J-002", "", "技术", "否", "", "自定义主题", "", "监造意见B"}
         }), "tester");
 
         assertEquals(Boolean.FALSE, result.get("failed"));
@@ -557,6 +564,178 @@ class SfWorkContactServiceImplTest
             contacts.get(0).getInvolvedDeptJson());
         assertEquals("tester", contacts.get(0).getCreateBy());
         assertEquals("草稿", result.get("draftStatusLabel"));
+    }
+
+    @Test
+    void importRequiresProjectNameWhenJobNoHasMultipleCandidates() throws Exception
+    {
+        when(mapper.selectInternalProjectOptions(null)).thenReturn(List.of(
+            project("J-001", "项目A"), project("J-001", "项目B")));
+        when(deptMapper.selectDeptList(any(SysDept.class))).thenReturn(List.of());
+
+        Map<String, Object> result = service.importDrafts(workContactExcel(new Object[][] {
+            {"厂内", "J-001", "", "质量", "否", "", "", "", "监造意见"}
+        }), "tester");
+
+        assertEquals(Boolean.TRUE, result.get("failed"));
+        verify(mapper, never()).insertWorkContact(any(SfWorkContact.class));
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> errors = (List<Map<String, Object>>) result.get("errors");
+        assertEquals("项目名称", errors.get(0).get("columnName"));
+        assertEquals("同一项目工号存在多个项目名称，请填写项目名称进行精确匹配",
+            errors.get(0).get("message"));
+    }
+
+    @Test
+    void importRejectsProjectNameOutsideAmbiguousCandidates() throws Exception
+    {
+        when(mapper.selectInternalProjectOptions(null)).thenReturn(List.of(
+            project("J-001", "项目A"), project("J-001", "项目B")));
+        when(deptMapper.selectDeptList(any(SysDept.class))).thenReturn(List.of());
+
+        Map<String, Object> result = service.importDrafts(workContactExcel(new Object[][] {
+            {"厂内", "J-001", "项目C", "质量", "否", "", "", "", "监造意见"}
+        }), "tester");
+
+        assertEquals(Boolean.TRUE, result.get("failed"));
+        verify(mapper, never()).insertWorkContact(any(SfWorkContact.class));
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> errors = (List<Map<String, Object>>) result.get("errors");
+        assertEquals("项目名称必须精确匹配该工号的有效厂内见证计划候选",
+            errors.get(0).get("message"));
+    }
+
+    @Test
+    void importUsesExactProjectNameToResolveAmbiguousJobNo() throws Exception
+    {
+        when(mapper.selectInternalProjectOptions(null)).thenReturn(List.of(
+            project("J-001", "项目A"), project("J-001", "项目B")));
+        when(deptMapper.selectDeptList(any(SysDept.class))).thenReturn(List.of());
+        when(formCodeService.nextCode(BusinessFormKey.WORK_CONTACT.code(), "tester"))
+            .thenReturn("GZLX-001");
+        when(mapper.insertWorkContact(any(SfWorkContact.class))).thenReturn(1);
+
+        Map<String, Object> result = service.importDrafts(workContactExcel(new Object[][] {
+            {"厂内", "J-001", "项目B", "质量", "否", "", "", "", "监造意见"}
+        }), "tester");
+
+        assertEquals(Boolean.FALSE, result.get("failed"));
+        ArgumentCaptor<SfWorkContact> captor = ArgumentCaptor.forClass(SfWorkContact.class);
+        verify(mapper).insertWorkContact(captor.capture());
+        assertEquals("项目B", captor.getValue().getProjectName());
+    }
+
+    @Test
+    void importThrowsWhenSecondDraftInsertFails() throws Exception
+    {
+        when(mapper.selectInternalProjectOptions(null)).thenReturn(List.of(
+            project("J-001", "项目A"), project("J-002", "项目B")));
+        when(deptMapper.selectDeptList(any(SysDept.class))).thenReturn(List.of());
+        when(formCodeService.nextCode(BusinessFormKey.WORK_CONTACT.code(), "tester"))
+            .thenReturn("GZLX-001", "GZLX-002");
+        when(mapper.insertWorkContact(any(SfWorkContact.class))).thenReturn(1, 0);
+
+        ServiceException error = assertThrows(ServiceException.class,
+            () -> service.importDrafts(workContactExcel(new Object[][] {
+                {"厂内", "J-001", "", "质量", "否", "", "", "", "监造意见A"},
+                {"厂内", "J-002", "", "技术", "否", "", "", "", "监造意见B"}
+            }), "tester"));
+
+        assertEquals("工作联系单草稿导入失败，请重试", error.getMessage());
+        verify(mapper, times(2)).insertWorkContact(any(SfWorkContact.class));
+    }
+
+    @Test
+    void importRejectsFileLargerThanGlobalTenMegabyteLimit()
+    {
+        MockMultipartFile file = new MockMultipartFile("file", "oversized.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            new byte[10 * 1024 * 1024 + 1]);
+
+        Map<String, Object> result = service.importDrafts(file, "tester");
+
+        assertEquals(Boolean.TRUE, result.get("failed"));
+        assertEquals("导入失败：文件不能超过10MB", result.get("message"));
+        verify(mapper, never()).insertWorkContact(any(SfWorkContact.class));
+    }
+
+    @Test
+    void importRejectsSparseWorksheetBeyondBusinessRowLimit() throws Exception
+    {
+        Map<String, Object> result = service.importDrafts(workContactExcelWithSparseCell(5011, 0, "厂内"),
+            "tester");
+
+        assertEquals(Boolean.TRUE, result.get("failed"));
+        assertEquals("导入失败：业务数据不能超过5000行", result.get("message"));
+        verify(mapper, never()).insertWorkContact(any(SfWorkContact.class));
+    }
+
+    @Test
+    void importRejectsWorksheetUsingColumnsOutsideTemplateBoundary() throws Exception
+    {
+        Map<String, Object> result = service.importDrafts(workContactExcelWithSparseCell(0, 20, "额外列"),
+            "tester");
+
+        assertEquals(Boolean.TRUE, result.get("failed"));
+        assertEquals("导入失败：工作表使用列不能超过10列", result.get("message"));
+        verify(mapper, never()).insertWorkContact(any(SfWorkContact.class));
+    }
+
+    @Test
+    void importErrorFileExplainsMissingSheetAndCorrection() throws Exception
+    {
+        Map<String, Object> result = service.importDrafts(workbookWithSheetName("错误工作表"), "tester");
+
+        Path errorFile = tempDirectory.resolve("download").resolve(String.valueOf(result.get("errorFileName")));
+        try (Workbook workbook = WorkbookFactory.create(errorFile.toFile()))
+        {
+            Sheet summary = workbook.getSheet("导入结果说明");
+            assertEquals("导入失败：缺少工作表“工作联系单草稿”，请使用标准模板",
+                summaryValue(summary, "失败原因"));
+            assertTrue(summaryValue(summary, "期望模板").contains("项目名称"));
+            assertTrue(summaryValue(summary, "修正建议").contains("标准模板"));
+        }
+    }
+
+    @Test
+    void importTruncatesLongErrorPreviewAndPreservesOriginalCell() throws Exception
+    {
+        String originalCategory = "超".repeat(32767);
+        when(mapper.selectInternalProjectOptions(null)).thenReturn(List.of(project("J-001", "项目A")));
+        when(deptMapper.selectDeptList(any(SysDept.class))).thenReturn(List.of());
+        Map<String, Object> result = service.importDrafts(workContactExcel(new Object[][] {
+            {"厂内", "J-001", "", originalCategory, "否", "", "", "", "监造意见"}
+        }), "tester");
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> errors = (List<Map<String, Object>>) result.get("errors");
+        assertTrue(String.valueOf(errors.get(0).get("originalValue")).length() <= 500);
+        Path errorFile = tempDirectory.resolve("download").resolve(String.valueOf(result.get("errorFileName")));
+        try (Workbook workbook = WorkbookFactory.create(errorFile.toFile()))
+        {
+            Row errorRow = workbook.getSheet("工作联系单草稿").getRow(1);
+            assertEquals(32767, errorRow.getCell(3).getStringCellValue().length());
+            assertTrue(errorRow.getCell(9).getStringCellValue().length() <= 32767);
+        }
+    }
+
+    @Test
+    void generatingErrorFileCleansExpiredImportErrorFiles() throws Exception
+    {
+        Path downloadDirectory = Files.createDirectories(tempDirectory.resolve("download"));
+        Path expired = downloadDirectory.resolve(
+            "11111111-1111-1111-1111-111111111111_old_错误标注.xlsx");
+        Path recent = downloadDirectory.resolve(
+            "22222222-2222-2222-2222-222222222222_recent_错误标注.xlsx");
+        Files.write(expired, new byte[] {1});
+        Files.write(recent, new byte[] {1});
+        Files.setLastModifiedTime(expired,
+            FileTime.from(Instant.now().minus(25, ChronoUnit.HOURS)));
+
+        service.importDrafts(workbookWithSheetName("错误工作表"), "tester");
+
+        assertFalse(Files.exists(expired));
+        assertTrue(Files.exists(recent));
     }
 
     private SfWorkContact validFactoryDraft()
@@ -586,15 +765,7 @@ class SfWorkContactServiceImplTest
         try (Workbook workbook = new XSSFWorkbook(); ByteArrayOutputStream output = new ByteArrayOutputStream())
         {
             Sheet sheet = workbook.createSheet("工作联系单草稿");
-            Row header = sheet.createRow(0);
-            String[] headers = {
-                "联系单范围", "项目工号", "问题分类", "是否涉及厂内NCR",
-                "厂内NCR编号", "主题", "涉及事业部", "监造意见"
-            };
-            for (int i = 0; i < headers.length; i++)
-            {
-                header.createCell(i).setCellValue(headers[i]);
-            }
+            writeImportHeader(sheet);
             for (int rowIndex = 0; rowIndex < rows.length; rowIndex++)
             {
                 Row row = sheet.createRow(rowIndex + 1);
@@ -607,6 +778,61 @@ class SfWorkContactServiceImplTest
             return new MockMultipartFile("file", "work-contact.xlsx",
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", output.toByteArray());
         }
+    }
+
+    private MockMultipartFile workContactExcelWithSparseCell(int rowIndex, int columnIndex, String value)
+        throws Exception
+    {
+        try (Workbook workbook = new XSSFWorkbook(); ByteArrayOutputStream output = new ByteArrayOutputStream())
+        {
+            Sheet sheet = workbook.createSheet("工作联系单草稿");
+            writeImportHeader(sheet);
+            Row row = sheet.getRow(rowIndex);
+            if (row == null)
+            {
+                row = sheet.createRow(rowIndex);
+            }
+            row.createCell(columnIndex).setCellValue(value);
+            workbook.write(output);
+            return new MockMultipartFile("file", "work-contact.xlsx",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", output.toByteArray());
+        }
+    }
+
+    private MockMultipartFile workbookWithSheetName(String sheetName) throws Exception
+    {
+        try (Workbook workbook = new XSSFWorkbook(); ByteArrayOutputStream output = new ByteArrayOutputStream())
+        {
+            workbook.createSheet(sheetName);
+            workbook.write(output);
+            return new MockMultipartFile("file", "work-contact.xlsx",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", output.toByteArray());
+        }
+    }
+
+    private void writeImportHeader(Sheet sheet)
+    {
+        Row header = sheet.createRow(0);
+        String[] headers = {
+            "联系单范围", "项目工号", "项目名称", "问题分类", "是否涉及厂内NCR",
+            "厂内NCR编号", "主题", "涉及事业部", "监造意见"
+        };
+        for (int i = 0; i < headers.length; i++)
+        {
+            header.createCell(i).setCellValue(headers[i]);
+        }
+    }
+
+    private String summaryValue(Sheet sheet, String label)
+    {
+        for (Row row : sheet)
+        {
+            if (row.getCell(0) != null && label.equals(row.getCell(0).getStringCellValue()))
+            {
+                return row.getCell(1).getStringCellValue();
+            }
+        }
+        return "";
     }
 
     private void setField(String name, Object value) throws Exception

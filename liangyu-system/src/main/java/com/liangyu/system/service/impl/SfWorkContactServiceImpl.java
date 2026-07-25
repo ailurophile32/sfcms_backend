@@ -27,6 +27,7 @@ import com.alibaba.fastjson2.JSONObject;
 import com.liangyu.common.core.domain.entity.SysDept;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.exception.UtilException;
+import com.liangyu.common.utils.file.FileUploadUtils;
 import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils;
 import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ErrorMark;
 import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ImportSummary;
@@ -40,7 +41,6 @@ import com.liangyu.system.enums.WorkflowSignMode;
 import com.liangyu.system.mapper.SfWorkContactMapper;
 import com.liangyu.system.mapper.SysDeptMapper;
 import com.liangyu.system.service.ISfWorkContactService;
-import com.liangyu.system.service.ISysFormCodeService;
 import com.liangyu.system.service.ISysWorkflowInstanceService;
 
 /**
@@ -64,9 +64,28 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
 
     private static final int MAX_RESPONSE_ERRORS = 100;
 
+    private static final int MAX_IMPORT_ROWS = 5000;
+
+    private static final int MAX_IMPORT_COLUMNS = 10;
+
+    private static final int MAX_IMPORT_CELLS = 50100;
+
+    private static final int MAX_HEADER_SCAN_ROWS = 10;
+
+    private static final int MAX_ERROR_VALUE_PREVIEW_LENGTH = 500;
+
+    private static final int MAX_ERROR_MESSAGE_PREVIEW_LENGTH = 2000;
+
+    private static final String PREVIEW_TRUNCATED_SUFFIX = "…（已截断）";
+
+    private static final List<String> IMPORT_HEADER_NAMES = List.of(
+        "联系单范围", "项目工号", "项目名称", "问题分类", "是否涉及厂内NCR",
+        "厂内NCR编号", "主题", "涉及事业部", "监造意见");
+
     private static final Map<String, String> IMPORT_HEADERS = Map.of(
         "联系单范围", "contactScope",
         "项目工号", "jobNo",
+        "项目名称", "projectName",
         "问题分类", "problemCategory",
         "是否涉及厂内NCR", "involvesFactoryNcr",
         "厂内NCR编号", "factoryNcrNo",
@@ -84,7 +103,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
     private SysDeptMapper deptMapper;
 
     @Autowired
-    private ISysFormCodeService formCodeService;
+    private SfWorkContactDraftWriter draftWriter;
 
     @Autowired
     private ISysWorkflowInstanceService workflowInstanceService;
@@ -161,23 +180,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
             throw new ServiceException("新增草稿不能携带联系单ID");
         }
         normalizeAndValidateDraft(contact);
-        return insertNewDraft(contact, operName);
-    }
-
-    /**
-     * 生成编号并插入一条已校验草稿。
-     * 输入：完成业务校验的草稿和操作人。
-     * 输出：数据库受影响行数。
-     * 约束：调用方必须在同一事务中完成校验和写入。
-     */
-    private int insertNewDraft(SfWorkContact contact, String operName)
-    {
-        contact.setContactNo(formCodeService.nextCode(BusinessFormKey.WORK_CONTACT.code(), operName));
-        contact.setCreateBy(operName);
-        contact.setUpdateBy(operName);
-        contact.setDelFlag("0");
-        contact.setRevision(0);
-        return workContactMapper.insertWorkContact(contact);
+        return draftWriter.insertDraft(contact, operName);
     }
 
     /**
@@ -248,7 +251,6 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
      * 约束：全部行校验完成后才生成编号并写库，任一字段错误时零写入。
      */
     @Override
-    @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> importDrafts(MultipartFile file, String operName)
     {
         String fileName = file == null ? "" : StringUtils.defaultIfBlank(file.getOriginalFilename(), "unknown.xlsx");
@@ -257,6 +259,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         {
             validateImportFile(file);
             workbookBytes = file.getBytes();
+            validateImportBytes(workbookBytes);
         }
         catch (ServiceException e)
         {
@@ -292,21 +295,15 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
                 "数据校验失败，未导入任何数据；请下载错误文件修改后重新上传");
         }
 
-        for (SfWorkContact contact : parsed.validRows)
-        {
-            if (insertNewDraft(contact, operName) != 1)
-            {
-                throw new ServiceException("工作联系单草稿导入失败，请重试");
-            }
-        }
+        draftWriter.insertDrafts(parsed.validRows, operName);
         return successfulImportResult(fileName, parsed.validRows.size());
     }
 
     /**
      * 输出一期草稿导入模板。
      * 输入：HTTP 响应。
-     * 输出：固定八列的工作联系单草稿模板。
-     * 约束：模板不包含项目名称、联系单编号、附件和审计字段。
+     * 输出：固定九列的工作联系单草稿模板。
+     * 约束：模板不包含联系单编号、附件和审计字段，项目名称仅用于同工号多候选消歧。
      */
     @Override
     public void writeImportTemplate(HttpServletResponse response) throws IOException
@@ -324,6 +321,18 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         if (!fileName.endsWith(".xlsx") && !fileName.endsWith(".xls"))
         {
             throw new ServiceException("导入失败：仅支持 .xlsx 或 .xls 文件");
+        }
+        if (file.getSize() > FileUploadUtils.DEFAULT_MAX_SIZE)
+        {
+            throw new ServiceException("导入失败：文件不能超过10MB");
+        }
+    }
+
+    private void validateImportBytes(byte[] workbookBytes)
+    {
+        if (workbookBytes.length > FileUploadUtils.DEFAULT_MAX_SIZE)
+        {
+            throw new ServiceException("导入失败：文件不能超过10MB");
         }
     }
 
@@ -345,11 +354,13 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
             {
                 throw new ServiceException("导入失败：缺少工作表“" + IMPORT_SHEET_NAME + "”，请使用标准模板");
             }
+            validateImportBounds(sheet);
             ImportHeader header = findImportHeader(sheet);
             if (header == null)
             {
-                throw new ServiceException("导入失败：表头必须包含" + String.join("、", IMPORT_HEADERS.keySet()));
+                throw new ServiceException("导入失败：表头必须包含" + String.join("、", IMPORT_HEADER_NAMES));
             }
+            validateColumnsOutsideTemplate(sheet, header);
             for (int rowIndex = header.rowIndex + 1; rowIndex <= sheet.getLastRowNum(); rowIndex++)
             {
                 Row row = sheet.getRow(rowIndex);
@@ -358,6 +369,10 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
                     continue;
                 }
                 result.totalRows++;
+                if (result.totalRows > MAX_IMPORT_ROWS)
+                {
+                    throw new ServiceException("导入失败：业务数据不能超过5000行");
+                }
                 ImportRowResult rowResult = parseImportRow(row, header, projectsByJobNo, departmentsByName);
                 if (!rowResult.errors.isEmpty())
                 {
@@ -396,6 +411,62 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
     }
 
     /**
+     * 在读取业务单元格前限制工作表维度和物理单元格总量。
+     * 输入：目标工作表。
+     * 输出：无。
+     * 约束：拒绝通过稀疏行列放大 POI 遍历或样式处理成本的文件。
+     */
+    private void validateImportBounds(Sheet sheet)
+    {
+        if (sheet.getLastRowNum() >= MAX_IMPORT_ROWS + MAX_HEADER_SCAN_ROWS)
+        {
+            throw new ServiceException("导入失败：业务数据不能超过5000行");
+        }
+        int physicalCellCount = 0;
+        for (Row row : sheet)
+        {
+            if (row.getLastCellNum() > MAX_IMPORT_COLUMNS)
+            {
+                throw new ServiceException("导入失败：工作表使用列不能超过10列");
+            }
+            physicalCellCount += row.getPhysicalNumberOfCells();
+            if (physicalCellCount > MAX_IMPORT_CELLS)
+            {
+                throw new ServiceException("导入失败：工作表单元格数量超过50100个");
+            }
+        }
+    }
+
+    /**
+     * 限制模板字段后的附加列。
+     * 输入：工作表及已识别表头。
+     * 输出：无。
+     * 约束：仅允许错误文件重导时保留紧邻模板的“错误说明”列。
+     */
+    private void validateColumnsOutsideTemplate(Sheet sheet, ImportHeader header)
+    {
+        int templateLastColumn = header.lastColumnIndex;
+        Row headerRow = sheet.getRow(header.rowIndex);
+        int allowedErrorColumn = -1;
+        if (headerRow != null && headerRow.getLastCellNum() > templateLastColumn + 1
+            && "错误说明".equals(readText(headerRow, templateLastColumn + 1)))
+        {
+            allowedErrorColumn = templateLastColumn + 1;
+        }
+        for (Row row : sheet)
+        {
+            int lastColumn = row.getLastCellNum() - 1;
+            for (int columnIndex = templateLastColumn + 1; columnIndex <= lastColumn; columnIndex++)
+            {
+                if (columnIndex != allowedErrorColumn && StringUtils.isNotBlank(readText(row, columnIndex)))
+                {
+                    throw new ServiceException("导入失败：模板外仅允许保留系统生成的“错误说明”列");
+                }
+            }
+        }
+    }
+
+    /**
      * 按模板字段口径解析一行并一次收集所有可修正错误。
      * 输入：Excel 行、表头坐标以及项目和部门索引。
      * 输出：已带出项目名称的草稿，或按具体列归集的错误。
@@ -408,6 +479,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         SfWorkContact contact = result.contact;
         String scope = readText(row, header.columns.get("contactScope"));
         String jobNo = readText(row, header.columns.get("jobNo"));
+        String importedProjectName = readText(row, header.columns.get("projectName"));
         String category = readText(row, header.columns.get("problemCategory"));
         String ncrFlag = readText(row, header.columns.get("involvesFactoryNcr"));
         String ncrNo = readText(row, header.columns.get("factoryNcrNo"));
@@ -444,13 +516,33 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
             {
                 result.addError("jobNo", "项目工号不在有效厂内见证计划中");
             }
-            else if (projectNames.size() > 1)
+            else if (projectNames.size() == 1)
             {
-                result.addError("jobNo", "项目工号对应多个项目名称，请先维护厂内见证计划");
+                String matchedProjectName = projectNames.get(0);
+                if (StringUtils.isNotBlank(importedProjectName)
+                    && !matchedProjectName.equals(importedProjectName))
+                {
+                    result.addError("projectName", "项目名称必须精确匹配该工号的有效厂内见证计划候选");
+                }
+                else
+                {
+                    contact.setProjectName(matchedProjectName);
+                }
+            }
+            else if (StringUtils.isBlank(importedProjectName))
+            {
+                result.addError("projectName", "同一项目工号存在多个项目名称，请填写项目名称进行精确匹配");
+            }
+            else if (!projectNames.contains(importedProjectName))
+            {
+                result.addError("projectName", "项目名称必须精确匹配该工号的有效厂内见证计划候选");
             }
             else
             {
-                contact.setProjectName(projectNames.get(0));
+                contact.setProjectName(projectNames.stream()
+                    .filter(importedProjectName::equals)
+                    .findFirst()
+                    .orElseThrow());
             }
         }
 
@@ -595,14 +687,16 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
     {
         DataFormatter formatter = new DataFormatter();
         Set<String> expectedKeys = Set.copyOf(IMPORT_HEADERS.values());
-        for (int rowIndex = 0; rowIndex <= Math.min(sheet.getLastRowNum(), 9); rowIndex++)
+        for (int rowIndex = 0;
+            rowIndex <= Math.min(sheet.getLastRowNum(), MAX_HEADER_SCAN_ROWS - 1);
+            rowIndex++)
         {
             Row row = sheet.getRow(rowIndex);
             if (row == null)
             {
                 continue;
             }
-            ImportHeader header = new ImportHeader(rowIndex, findLastColumn(sheet));
+            ImportHeader header = new ImportHeader(rowIndex);
             for (int columnIndex = 0; columnIndex < row.getLastCellNum(); columnIndex++)
             {
                 String name = normalizeHeader(formatter.formatCellValue(row.getCell(columnIndex)));
@@ -632,16 +726,6 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
             return "";
         }
         return StringUtils.trimToEmpty(new DataFormatter().formatCellValue(row.getCell(columnIndex)));
-    }
-
-    private int findLastColumn(Sheet sheet)
-    {
-        int lastColumn = -1;
-        for (Row row : sheet)
-        {
-            lastColumn = Math.max(lastColumn, row.getLastCellNum() - 1);
-        }
-        return lastColumn;
     }
 
     private String normalizeHeader(String text)
@@ -675,8 +759,9 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
 
     private String buildErrorExplanation(String columnName, String originalValue, String reason)
     {
-        String value = StringUtils.isBlank(originalValue) ? "当前值为空" : "值“" + originalValue + "”";
-        return columnName + "：" + value + "，" + reason;
+        String previewValue = previewText(originalValue, MAX_ERROR_VALUE_PREVIEW_LENGTH);
+        String value = StringUtils.isBlank(previewValue) ? "当前值为空" : "值“" + previewValue + "”";
+        return previewText(columnName + "：" + value + "，" + reason, MAX_ERROR_MESSAGE_PREVIEW_LENGTH);
     }
 
     private Map<String, Object> importError(String sheetName, int rowNumber, String columnKey,
@@ -688,11 +773,23 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         error.put("columnIndex", columnIndex);
         error.put("columnKey", columnKey);
         error.put("columnName", columnName);
-        error.put("originalValue", originalValue);
-        error.put("message", message);
-        error.put("reason", message);
-        error.put("jobNo", jobNo);
+        error.put("originalValue", previewText(originalValue, MAX_ERROR_VALUE_PREVIEW_LENGTH));
+        String previewMessage = previewText(message, MAX_ERROR_MESSAGE_PREVIEW_LENGTH);
+        error.put("message", previewMessage);
+        error.put("reason", previewMessage);
+        error.put("jobNo", previewText(jobNo, MAX_ERROR_VALUE_PREVIEW_LENGTH));
         return error;
+    }
+
+    private String previewText(String text, int maxLength)
+    {
+        String value = StringUtils.defaultString(text);
+        if (value.length() <= maxLength)
+        {
+            return value;
+        }
+        return value.substring(0, maxLength - PREVIEW_TRUNCATED_SUFFIX.length())
+            + PREVIEW_TRUNCATED_SUFFIX;
     }
 
     private Map<String, Object> fileError(String message)
@@ -730,7 +827,8 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
             try
             {
                 result.put("errorFileName", ExcelImportErrorFileUtils.markAndSave(workbookBytes, fileName, marks,
-                    new ImportSummary(total, 0, total, 0, null)));
+                    new ImportSummary(total, 0, total, 0, null, message,
+                        expectedImportTemplate(), importCorrectionSuggestion())));
             }
             catch (UtilException e)
             {
@@ -739,6 +837,17 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
             }
         }
         return result;
+    }
+
+    private String expectedImportTemplate()
+    {
+        return "工作表“" + IMPORT_SHEET_NAME + "”，表头依次为："
+            + String.join("、", IMPORT_HEADER_NAMES);
+    }
+
+    private String importCorrectionSuggestion()
+    {
+        return "请下载并使用标准模板，保留工作表名称和表头；按错误说明修正后重新上传。";
     }
 
     private Map<String, Object> importResult(String fileName, int total, int success, int failedCount,
@@ -1149,10 +1258,10 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
 
         private final Map<String, Integer> columns = new LinkedHashMap<>();
 
-        private ImportHeader(int rowIndex, int lastColumnIndex)
+        private ImportHeader(int rowIndex)
         {
             this.rowIndex = rowIndex;
-            this.lastColumnIndex = lastColumnIndex;
+            this.lastColumnIndex = IMPORT_HEADER_NAMES.size() - 1;
         }
     }
 
