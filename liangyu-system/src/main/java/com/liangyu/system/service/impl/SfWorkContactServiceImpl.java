@@ -327,7 +327,8 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
             throw new ServiceException("项目经理协调节点不能提交业务回复附件");
         }
         contact.setBusinessReplyAttachmentJson(nodeIndex == 2
-                ? normalizeAttachmentJson(request.getBusinessReplyAttachmentJson(), operName, "业务回复附件")
+                ? normalizeAttachmentJson(request.getBusinessReplyAttachmentJson(), operName, "业务回复附件",
+                    attachmentSnapshotsByFileName(contact.getBusinessReplyAttachmentJson(), "业务回复附件"))
                 : null);
         contact.setRevision(contact.getRevision() + 1);
         contact.setUpdateBy(operName);
@@ -1545,6 +1546,18 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
      */
     private String normalizeAttachmentJson(String value, String operName, String attachmentLabel)
     {
+        return normalizeAttachmentJson(value, operName, attachmentLabel, Map.of());
+    }
+
+    /**
+     * 校验附件引用并保留同一已存文件的原始快照。
+     * 输入：本次附件 JSON、当前操作人、字段名及已存附件快照。
+     * 输出：仅包含可信服务器文件信息的 JSON。
+     * 约束：已存 fileName 重复提交时，不允许客户端改写其上传人和上传时间。
+     */
+    private String normalizeAttachmentJson(String value, String operName, String attachmentLabel,
+            Map<String, JSONObject> existingAttachments)
+    {
         String attachmentJson = StringUtils.trimToEmpty(value);
         if (StringUtils.isBlank(attachmentJson))
         {
@@ -1579,12 +1592,57 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
             normalizedAttachment.put("name", displayName);
             normalizedAttachment.put("fileName", fileName);
             Path filePath = resolveAttachmentFile(fileName, attachmentLabel);
+            JSONObject existingAttachment = existingAttachments.get(fileName);
+            if (existingAttachment != null)
+            {
+                normalizedAttachments.add(new LinkedHashMap<>(existingAttachment));
+                continue;
+            }
             normalizedAttachment.put("size", readAttachmentSize(filePath, attachmentLabel));
             normalizedAttachment.put("uploadBy", operName);
             normalizedAttachment.put("uploadTime", readAttachmentTime(filePath, attachmentLabel));
             normalizedAttachments.add(normalizedAttachment);
         }
         return JSON.toJSONString(normalizedAttachments);
+    }
+
+    /**
+     * 以服务端持久化的文件引用为键读取附件快照。
+     * 输入：已存附件 JSON 和字段名。
+     * 输出：可复用的附件快照映射。
+     * 约束：历史数据格式异常时拒绝办理，避免以不完整快照覆盖可追溯信息。
+     */
+    private Map<String, JSONObject> attachmentSnapshotsByFileName(String value, String attachmentLabel)
+    {
+        if (StringUtils.isBlank(value))
+        {
+            return Map.of();
+        }
+        JSONArray attachments;
+        try
+        {
+            attachments = JSON.parseArray(value);
+        }
+        catch (Exception e)
+        {
+            throw new ServiceException(attachmentLabel + "历史数据格式不正确");
+        }
+        if (attachments == null)
+        {
+            throw new ServiceException(attachmentLabel + "历史数据格式不正确");
+        }
+        Map<String, JSONObject> snapshots = new LinkedHashMap<>();
+        for (Object item : attachments)
+        {
+            JSONObject attachment = JSON.parseObject(JSON.toJSONString(item));
+            String fileName = attachment == null ? null : attachment.getString("fileName");
+            if (StringUtils.isBlank(fileName))
+            {
+                throw new ServiceException(attachmentLabel + "历史数据格式不正确");
+            }
+            snapshots.putIfAbsent(fileName, attachment);
+        }
+        return snapshots;
     }
 
     /**
@@ -1825,6 +1883,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
             node.put("type", source.get("type"));
             node.put("role", StringUtils.trimToEmpty(source.getString("role")));
             node.put("sectionKeys", source.getJSONArray("sectionKeys"));
+            node.put("actions", source.getJSONArray("actions"));
             node.put("stage", i + 1);
             result.add(node);
         }

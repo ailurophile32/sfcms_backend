@@ -34,7 +34,7 @@ import com.liangyu.system.service.ISfWorkContactService;
  * 功能职责：提供内部联系单的元数据、项目候选、列表、详情、草稿保存、流程发起和原子导入接口。
  * 输入：草稿查询条件、信息录入表单、项目候选搜索词及 Excel 文件。
  * 输出：统一 Ajax 响应、分页列表、导入结果或模板文件。
- * 约束：仅暴露厂内范围；本话题只发起并进入项目经理协调，不办理后续节点。
+ * 约束：仅暴露厂内范围；项目经理协调和业务部门处理均严格按流程快照办理。
  */
 @RestController
 @RequestMapping("/workContact/internalContact")

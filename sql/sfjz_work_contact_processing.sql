@@ -5,4 +5,3 @@ ALTER TABLE `sf_work_contact`
   ADD COLUMN `business_reply_attachment_json` text
     COMMENT '业务部门回复附件元数据JSON'
     AFTER `feedback_attachment_json`;
-

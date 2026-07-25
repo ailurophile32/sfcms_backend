@@ -49,6 +49,7 @@ import com.liangyu.common.core.domain.entity.SysDept;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils;
 import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.liangyu.system.domain.SfWorkContact;
 import com.liangyu.system.domain.SysWorkflowConfigSnapshot;
@@ -384,6 +385,52 @@ class SfWorkContactServiceImplTest
     }
 
     @Test
+    void coSignerPreservesExistingReplyAttachmentSnapshotAndAddsNewAttachment() throws Exception
+    {
+        Path original = tempDirectory.resolve("upload/2026/07/25/original.pdf");
+        Path additional = tempDirectory.resolve("upload/2026/07/25/additional.pdf");
+        Files.createDirectories(original.getParent());
+        Files.write(original, new byte[] { 1, 2, 3, 4 });
+        Files.write(additional, new byte[] { 5, 6, 7 });
+        SfWorkContact existing = runningContact(3);
+        existing.setBusinessReplyAttachmentJson("""
+                [{"name":"首次回复.pdf","fileName":"/profile/upload/2026/07/25/original.pdf",
+                  "size":4,"uploadBy":"first-biz","uploadTime":"2026-07-25 09:00:00"}]
+                """);
+        SysWorkflowInstance current = workflowInstance(2, "业务部门处理");
+        SysWorkflowInstance stillProcessing = workflowInstance(2, "业务部门处理");
+        when(mapper.selectWorkContactByIdForUpdate(8L)).thenReturn(existing);
+        when(workflowInstanceService.selectWorkflowInstanceByBusiness(
+                BusinessFormKey.WORK_CONTACT.code(), 8L)).thenReturn(current);
+        when(workflowInstanceService.isCurrentAssignee(
+                BusinessFormKey.WORK_CONTACT.code(), 88L, 31L)).thenReturn(true);
+        when(mapper.updateWorkContactProcessing(any(SfWorkContact.class))).thenReturn(1);
+        when(workflowInstanceService.advanceWorkflowInstance(
+                88L, 2, "submit", 31L, "second-biz", "完成会签", "second-biz"))
+            .thenReturn(stillProcessing);
+        SfWorkContactProcessRequest request = processRequest(3, 2, "完成会签");
+        request.setBusinessReplyAttachmentJson("""
+                [{"name":"客户端篡改名称.pdf","fileName":"/profile/upload/2026/07/25/original.pdf"},
+                 {"name":"新增回复.pdf","fileName":"/profile/upload/2026/07/25/additional.pdf"}]
+                """);
+
+        SysWorkflowInstance result = service.processCurrentNode(8L, request, "second-biz", 31L);
+
+        assertEquals(2, result.getCurrentNodeIndex());
+        ArgumentCaptor<SfWorkContact> saved = ArgumentCaptor.forClass(SfWorkContact.class);
+        verify(mapper).updateWorkContactProcessing(saved.capture());
+        JSONArray attachments = JSON.parseArray(saved.getValue().getBusinessReplyAttachmentJson());
+        JSONObject savedOriginal = attachments.getJSONObject(0);
+        JSONObject savedAdditional = attachments.getJSONObject(1);
+        assertEquals("首次回复.pdf", savedOriginal.getString("name"));
+        assertEquals("first-biz", savedOriginal.getString("uploadBy"));
+        assertEquals("2026-07-25 09:00:00", savedOriginal.getString("uploadTime"));
+        assertEquals(4L, savedOriginal.getLongValue("size"));
+        assertEquals("second-biz", savedAdditional.getString("uploadBy"));
+        assertEquals(3L, savedAdditional.getLongValue("size"));
+    }
+
+    @Test
     void rejectsCurrentNodeProcessingWithStaleContactRevision()
     {
         when(mapper.selectWorkContactByIdForUpdate(8L)).thenReturn(runningContact(4));
@@ -445,6 +492,8 @@ class SfWorkContactServiceImplTest
         SfWorkContact result = service.selectWorkContactById(8L, "viewer", 90L);
 
         assertEquals(List.of(task), result.getWorkflowTaskHistory());
+        assertEquals("submit", result.getWorkflowNodes().getJSONObject(2)
+                .getJSONArray("actions").getString(0));
     }
 
     @Test
