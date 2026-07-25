@@ -2,10 +2,15 @@ package com.liangyu.system.service.impl;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
+import java.util.Collections;
+import java.util.Deque;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -83,6 +88,8 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
     private static final long MAX_XLSX_ENTRY_BYTES = 32L * 1024 * 1024;
 
     private static final long MAX_XLSX_TOTAL_BYTES = 96L * 1024 * 1024;
+
+    private static final int MAX_WORKBOOK_BUSINESS_SHEETS = 30;
 
     private static final int MAX_WORKBOOK_SHEETS = 32;
 
@@ -280,7 +287,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
             validateImportFile(file);
             workbookBytes = file.getBytes();
             validateImportBytes(workbookBytes);
-            validateImportArchive(fileName, workbookBytes);
+            validateImportArchive(workbookBytes);
         }
         catch (ImportResourceLimitException e)
         {
@@ -369,13 +376,13 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
 
     /**
      * 在 POI 打开 XLSX 前流式检查 ZIP 解压边界。
-     * 输入：上传文件名和原始字节。
+     * 输入：原始字节。
      * 输出：无。
-     * 约束：资源超限异常必须在错误文件生成前结束，禁止再次打开危险文件。
+     * 约束：按实际 ZIP 魔数识别 OOXML，不能依赖可伪造的扩展名；真实 OLE2 XLS 不进入 ZIP 预检。
      */
-    private void validateImportArchive(String fileName, byte[] workbookBytes)
+    private void validateImportArchive(byte[] workbookBytes)
     {
-        if (!StringUtils.endsWithIgnoreCase(fileName, ".xlsx"))
+        if (!hasZipMagic(workbookBytes))
         {
             return;
         }
@@ -418,6 +425,15 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         {
             throw new ImportResourceLimitException("导入失败：XLSX压缩包无法安全读取");
         }
+    }
+
+    private boolean hasZipMagic(byte[] workbookBytes)
+    {
+        return workbookBytes.length >= 4
+            && workbookBytes[0] == 'P'
+            && workbookBytes[1] == 'K'
+            && workbookBytes[2] == 0x03
+            && workbookBytes[3] == 0x04;
     }
 
     /**
@@ -495,8 +511,49 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         }
         catch (Exception e)
         {
+            if (isPoiResourceLimit(e))
+            {
+                throw new ImportResourceLimitException(
+                    "导入失败：Excel压缩内容触发资源安全限制", e);
+            }
             throw new ServiceException("导入失败：文件格式不支持或内容无法解析，请使用标准模板");
         }
+    }
+
+    /**
+     * 识别 POI 在打开 OOXML 时抛出的资源安全异常。
+     * 输入：WorkbookFactory 或其下游包装的异常链。
+     * 输出：是否命中 POI ZIP 炸弹、单条目上限或字节数组上限。
+     * 约束：仅识别明确的 POI 资源限制信号，普通文件损坏仍按模板解析失败处理。
+     */
+    private boolean isPoiResourceLimit(Throwable error)
+    {
+        Deque<Throwable> pending = new ArrayDeque<>();
+        Set<Throwable> visited = Collections.newSetFromMap(new IdentityHashMap<>());
+        pending.add(error);
+        while (!pending.isEmpty())
+        {
+            Throwable current = pending.removeFirst();
+            if (!visited.add(current))
+            {
+                continue;
+            }
+            String message = StringUtils.defaultString(current.getMessage()).toLowerCase(Locale.ROOT);
+            if (message.contains("zip bomb detected")
+                || message.contains("zipsecurefile.setmaxentrysize")
+                || message.contains("zipsecurefile.setmininflateratio")
+                || message.contains("ioutils.setbytearraymaxoverride")
+                || message.contains("tried to allocate an array of length"))
+            {
+                return true;
+            }
+            if (current.getCause() != null)
+            {
+                pending.addLast(current.getCause());
+            }
+            Collections.addAll(pending, current.getSuppressed());
+        }
+        return false;
     }
 
     /**
@@ -507,9 +564,25 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
      */
     private void validateWorkbookBounds(Workbook workbook)
     {
-        if (workbook.getNumberOfSheets() > MAX_WORKBOOK_SHEETS)
+        int businessSheetCount = 0;
+        int managedSystemSheetCount = 0;
+        for (Sheet sheet : workbook)
         {
-            throw new ImportResourceLimitException("导入失败：工作簿工作表数量不能超过32个");
+            if (ExcelImportErrorFileUtils.isManagedSystemSheetName(sheet.getSheetName()))
+            {
+                managedSystemSheetCount++;
+            }
+            else
+            {
+                businessSheetCount++;
+            }
+        }
+        if (workbook.getNumberOfSheets() > MAX_WORKBOOK_SHEETS
+            || businessSheetCount > MAX_WORKBOOK_BUSINESS_SHEETS
+            || managedSystemSheetCount > MAX_WORKBOOK_SHEETS - MAX_WORKBOOK_BUSINESS_SHEETS)
+        {
+            throw new ImportResourceLimitException(
+                "导入失败：工作簿最多包含30个业务工作表和2个系统工作表");
         }
         int totalPhysicalCells = 0;
         for (Sheet sheet : workbook)
@@ -1440,6 +1513,11 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         private ImportResourceLimitException(String message)
         {
             super(message);
+        }
+
+        private ImportResourceLimitException(String message, Throwable cause)
+        {
+            super(message, cause);
         }
     }
 }
