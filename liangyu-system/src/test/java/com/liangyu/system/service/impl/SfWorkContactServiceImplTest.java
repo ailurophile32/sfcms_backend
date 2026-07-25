@@ -431,6 +431,40 @@ class SfWorkContactServiceImplTest
     }
 
     @Test
+    void coSignerRetainsExistingReplyAttachmentWhenRequestOmitsIt()
+    {
+        SfWorkContact existing = runningContact(3);
+        existing.setBusinessReplyAttachmentJson("""
+                [{"name":"首次回复.pdf","fileName":"/profile/upload/2026/07/25/original.pdf",
+                  "size":4,"uploadBy":"first-biz","uploadTime":"2026-07-25 09:00:00"}]
+                """);
+        SysWorkflowInstance current = workflowInstance(2, "业务部门处理");
+        SysWorkflowInstance stillProcessing = workflowInstance(2, "业务部门处理");
+        when(mapper.selectWorkContactByIdForUpdate(8L)).thenReturn(existing);
+        when(workflowInstanceService.selectWorkflowInstanceByBusiness(
+                BusinessFormKey.WORK_CONTACT.code(), 8L)).thenReturn(current);
+        when(workflowInstanceService.isCurrentAssignee(
+                BusinessFormKey.WORK_CONTACT.code(), 88L, 31L)).thenReturn(true);
+        when(mapper.updateWorkContactProcessing(any(SfWorkContact.class))).thenReturn(1);
+        when(workflowInstanceService.advanceWorkflowInstance(
+                88L, 2, "submit", 31L, "second-biz", "完成会签", "second-biz"))
+            .thenReturn(stillProcessing);
+
+        SysWorkflowInstance result = service.processCurrentNode(
+                8L, processRequest(3, 2, "完成会签"), "second-biz", 31L);
+
+        assertEquals(2, result.getCurrentNodeIndex());
+        ArgumentCaptor<SfWorkContact> saved = ArgumentCaptor.forClass(SfWorkContact.class);
+        verify(mapper).updateWorkContactProcessing(saved.capture());
+        JSONArray attachments = JSON.parseArray(saved.getValue().getBusinessReplyAttachmentJson());
+        assertEquals(1, attachments.size());
+        JSONObject retained = attachments.getJSONObject(0);
+        assertEquals("首次回复.pdf", retained.getString("name"));
+        assertEquals("first-biz", retained.getString("uploadBy"));
+        assertEquals("2026-07-25 09:00:00", retained.getString("uploadTime"));
+    }
+
+    @Test
     void rejectsCurrentNodeProcessingWithStaleContactRevision()
     {
         when(mapper.selectWorkContactByIdForUpdate(8L)).thenReturn(runningContact(4));

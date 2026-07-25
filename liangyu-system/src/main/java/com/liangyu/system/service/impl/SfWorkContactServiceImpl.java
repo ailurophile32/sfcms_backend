@@ -1553,15 +1553,22 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
      * 校验附件引用并保留同一已存文件的原始快照。
      * 输入：本次附件 JSON、当前操作人、字段名及已存附件快照。
      * 输出：仅包含可信服务器文件信息的 JSON。
-     * 约束：已存 fileName 重复提交时，不允许客户端改写其上传人和上传时间。
+     * 约束：既有附件不可由本次办理删除或改写，客户端仅能追加新的服务器文件引用。
      */
     private String normalizeAttachmentJson(String value, String operName, String attachmentLabel,
             Map<String, JSONObject> existingAttachments)
     {
         String attachmentJson = StringUtils.trimToEmpty(value);
+        List<Map<String, Object>> normalizedAttachments = new ArrayList<>();
+        Set<String> knownFileNames = new LinkedHashSet<>();
+        existingAttachments.forEach((fileName, attachment) ->
+        {
+            knownFileNames.add(fileName);
+            normalizedAttachments.add(new LinkedHashMap<>(attachment));
+        });
         if (StringUtils.isBlank(attachmentJson))
         {
-            return "[]";
+            return JSON.toJSONString(normalizedAttachments);
         }
         JSONArray attachments;
         try
@@ -1576,12 +1583,19 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         {
             throw new ServiceException(attachmentLabel + "数据格式不正确");
         }
-        List<Map<String, Object>> normalizedAttachments = new ArrayList<>();
         for (Object item : attachments)
         {
             JSONObject attachment = JSON.parseObject(JSON.toJSONString(item));
             String fileName = attachment == null ? null : attachment.getString("fileName");
             String displayName = attachment == null ? null : attachment.getString("name");
+            if (StringUtils.isBlank(fileName))
+            {
+                throw new ServiceException(attachmentLabel + "信息不合法");
+            }
+            if (knownFileNames.contains(fileName))
+            {
+                continue;
+            }
             if (StringUtils.isBlank(displayName) || StringUtils.isBlank(fileName)
                     || displayName.length() > 255 || !fileName.startsWith("/profile/upload/")
                     || fileName.contains("..") || fileName.contains("\\"))
@@ -1592,16 +1606,11 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
             normalizedAttachment.put("name", displayName);
             normalizedAttachment.put("fileName", fileName);
             Path filePath = resolveAttachmentFile(fileName, attachmentLabel);
-            JSONObject existingAttachment = existingAttachments.get(fileName);
-            if (existingAttachment != null)
-            {
-                normalizedAttachments.add(new LinkedHashMap<>(existingAttachment));
-                continue;
-            }
             normalizedAttachment.put("size", readAttachmentSize(filePath, attachmentLabel));
             normalizedAttachment.put("uploadBy", operName);
             normalizedAttachment.put("uploadTime", readAttachmentTime(filePath, attachmentLabel));
             normalizedAttachments.add(normalizedAttachment);
+            knownFileNames.add(fileName);
         }
         return JSON.toJSONString(normalizedAttachments);
     }
