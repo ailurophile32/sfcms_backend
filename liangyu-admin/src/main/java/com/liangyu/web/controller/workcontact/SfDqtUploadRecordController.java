@@ -20,6 +20,7 @@ import com.liangyu.common.core.domain.AjaxResult;
 import com.liangyu.common.core.domain.entity.SysUser;
 import com.liangyu.common.core.page.TableDataInfo;
 import com.liangyu.common.enums.BusinessType;
+import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.SecurityUtils;
 import com.liangyu.system.domain.SfDqtUploadRecord;
 import com.liangyu.system.domain.SfWorkContact;
@@ -40,6 +41,8 @@ import com.liangyu.system.service.ISfDqtUploadRecordService;
 public class SfDqtUploadRecordController extends BaseController
 {
     private static final String HANDLE_PERMISSION = "workContact:dqtUpload:handle";
+
+    private static final String INTERNAL_SCOPE_ONLY_MESSAGE = "当前仅支持厂内联系单范围";
 
     @Autowired
     private ISfDqtUploadRecordService uploadRecordService;
@@ -109,6 +112,7 @@ public class SfDqtUploadRecordController extends BaseController
     @GetMapping("/contactCandidates")
     public AjaxResult contactCandidates(@RequestParam Integer contactScope, @RequestParam String jobNo)
     {
+        validateInternalScope(contactScope);
         return success(uploadRecordService.selectContactCandidates(contactScope, jobNo));
     }
 
@@ -124,6 +128,7 @@ public class SfDqtUploadRecordController extends BaseController
     public AjaxResult linkExisting(@PathVariable Long uploadId, @RequestParam Integer expectedRevision,
             @Validated @RequestBody SfDqtUploadLinkRequest request)
     {
+        validateInternalScope(request == null ? null : request.getContactScope());
         uploadRecordService.linkExistingContact(uploadId, expectedRevision, request, getUsername());
         return success();
     }
@@ -160,5 +165,18 @@ public class SfDqtUploadRecordController extends BaseController
         }
         Set<String> permissions = getLoginUser().getPermissions();
         return permissions != null && (permissions.contains("*:*:*") || permissions.contains(HANDLE_PERMISSION));
+    }
+
+    /**
+     * 校验电气通关联仅可使用已实施的厂内联系单范围。
+     * 输入：请求中的联系单范围；输出：无效范围时抛出业务异常。
+     * 约束：供方范围尚未实施，不得通过直接接口绕过前端禁用状态。
+     */
+    private void validateInternalScope(Integer contactScope)
+    {
+        if (!Integer.valueOf(1).equals(contactScope))
+        {
+            throw new ServiceException(INTERNAL_SCOPE_ONLY_MESSAGE);
+        }
     }
 }

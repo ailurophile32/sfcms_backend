@@ -1,10 +1,13 @@
 package com.liangyu.web.controller.workcontact;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.Method;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.access.prepost.PreAuthorize;
+import com.liangyu.common.exception.ServiceException;
 import com.liangyu.system.domain.SfDqtUploadRecord;
 import com.liangyu.system.domain.SfWorkContact;
 import com.liangyu.system.domain.vo.SfDqtUploadIgnoreRequest;
@@ -66,5 +69,20 @@ class SfDqtUploadRecordControllerPermissionTest
                 .contains("workContact:dqtUpload:handle"));
         assertTrue(ignore.getAnnotation(PreAuthorize.class).value()
                 .contains("workContact:dqtUpload:handle"));
+    }
+
+    @Test
+    void rejectsSupplierScopeForCandidateAndExistingLinkRequests()
+    {
+        SfDqtUploadRecordController controller = new SfDqtUploadRecordController();
+        ServiceException candidateError = assertThrows(ServiceException.class,
+                () -> controller.contactCandidates(0, "J-001"));
+        assertEquals("当前仅支持厂内联系单范围", candidateError.getMessage());
+
+        SfDqtUploadLinkRequest request = new SfDqtUploadLinkRequest();
+        request.setContactScope(0);
+        ServiceException linkError = assertThrows(ServiceException.class,
+                () -> controller.linkExisting(10L, 2, request));
+        assertEquals("当前仅支持厂内联系单范围", linkError.getMessage());
     }
 }

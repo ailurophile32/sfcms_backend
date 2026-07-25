@@ -258,12 +258,12 @@ public class SfDqtUploadRecordServiceImpl implements ISfDqtUploadRecordService
     public void linkExistingContact(Long uploadId, Integer expectedRevision,
             SfDqtUploadLinkRequest request, String username)
     {
-        lockPendingSource(uploadId, expectedRevision, username);
         if (request == null)
         {
             throw new ServiceException("关联工作联系单不能为空");
         }
         validateContactScopeAndJobNo(request.getContactScope(), request.getJobNo());
+        lockPendingSource(uploadId, expectedRevision, username);
         if (request.getContactId() == null || request.getContactId() <= 0)
         {
             throw new ServiceException("请选择要关联的工作联系单");
@@ -352,9 +352,9 @@ public class SfDqtUploadRecordServiceImpl implements ISfDqtUploadRecordService
     /** 校验人工候选筛选条件，避免通过接口查询或关联非正式范围的记录。 */
     private void validateContactScopeAndJobNo(Integer contactScope, String jobNo)
     {
-        if (!Integer.valueOf(0).equals(contactScope) && !Integer.valueOf(1).equals(contactScope))
+        if (!Integer.valueOf(1).equals(contactScope))
         {
-            throw new ServiceException("联系单范围不合法");
+            throw new ServiceException("当前仅支持厂内联系单范围");
         }
         String normalizedJobNo = StringUtils.trimToEmpty(jobNo);
         if (StringUtils.isBlank(normalizedJobNo) || normalizedJobNo.length() > 100)

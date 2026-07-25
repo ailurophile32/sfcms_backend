@@ -345,6 +345,22 @@ class SfDqtUploadRecordServiceImplTest
     }
 
     @Test
+    void rejectsSupplierScopeForCandidateQueryAndExistingContactLink()
+    {
+        ServiceException candidateError = assertThrows(ServiceException.class,
+                () -> service.selectContactCandidates(0, "J-001"));
+        assertEquals("当前仅支持厂内联系单范围", candidateError.getMessage());
+
+        SfDqtUploadLinkRequest request = validLinkRequest();
+        request.setContactScope(0);
+        ServiceException linkError = assertThrows(ServiceException.class,
+                () -> service.linkExistingContact(10L, 2, request, "handler"));
+        assertEquals("当前仅支持厂内联系单范围", linkError.getMessage());
+        verify(mapper, never()).selectUploadRecordByIdForUpdate(anyLong());
+        verify(workContactMapper, never()).selectWorkContactByIdForUpdate(anyLong());
+    }
+
+    @Test
     void linksPendingUploadToSelectedExistingContactWithoutCreatingDraft()
     {
         when(mapper.selectUploadRecordByIdForUpdate(10L)).thenReturn(pendingSource(10L, 2));
