@@ -121,6 +121,30 @@
                     or date_format(c.create_time, '%Y-%m-%d %H:%i:%s') like concat('%', #{filter}, '%')
                 )
             </if>
+            <if test="jobNo != null and jobNo != ''">
+                and c.job_no like concat('%', #{jobNo}, '%')
+            </if>
+            <if test="subject != null and subject != ''">
+                and c.subject like concat('%', #{subject}, '%')
+            </if>
+            <if test="problemCategory != null">
+                and c.problem_category = #{problemCategory}
+            </if>
+            <if test="workflowStatus != null and workflowStatus != '' and workflowStatus != 'all'">
+                and case
+                    when i.instance_id is null then '草稿'
+                    when <include refid="numericInstanceStatus" /> = 0 then '审批中'
+                    when <include refid="numericInstanceStatus" /> = 1 then '已关闭'
+                    when <include refid="numericInstanceStatus" /> in (3, 4) then '已终止'
+                    else '审批中'
+                end = #{workflowStatus}
+            </if>
+            <if test="currentNode != null and currentNode != '' and currentNode != 'all'">
+                and coalesce(i.current_node_name, '信息录入') = #{currentNode}
+            </if>
+            <if test="createBy != null and createBy != ''">
+                and c.create_by like concat('%', #{createBy}, '%')
+            </if>
         </where>
         order by c.contact_id desc
     </select>
@@ -162,6 +186,15 @@
             feedback_attachment_json = #{feedbackAttachmentJson},
             revision = #{revision},
             remark = #{remark},
+            update_by = #{updateBy},
+            update_time = sysdate()
+        where contact_id = #{contactId} and del_flag = '0'
+    </update>
+
+    <update id="softDeleteWorkContact" parameterType="com.liangyu.system.domain.SfWorkContact">
+        update sf_work_contact
+        set del_flag = '2',
+            revision = #{revision},
             update_by = #{updateBy},
             update_time = sysdate()
         where contact_id = #{contactId} and del_flag = '0'

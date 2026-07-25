@@ -3,12 +3,14 @@ package com.liangyu.system.service;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
+import com.alibaba.fastjson2.JSONObject;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.multipart.MultipartFile;
 import com.liangyu.system.domain.SfWorkContact;
 import com.liangyu.system.domain.SysWorkflowInstance;
 import com.liangyu.system.domain.dto.SfWorkContactProcessRequest;
 import com.liangyu.system.domain.dto.SfWorkContactTerminateRequest;
+import com.liangyu.system.domain.vo.SfWorkContactExportVo;
 
 /**
  * 工作联系单草稿 Service。
@@ -26,14 +28,24 @@ public interface ISfWorkContactService
     /** 查询草稿列表；输入查询条件和当前用户，输出推导状态后的未删除草稿，约束为不启动流程。 */
     List<SfWorkContact> selectWorkContactList(SfWorkContact contact, String currentUsername, Long currentUserId);
 
+    /** 导出当前筛选条件下的工作联系单台账；输入查询条件，输出归档展示字段，约束为不分页且不维护独立状态。 */
+    List<SfWorkContactExportVo> selectWorkContactExportList(SfWorkContact contact,
+            String currentUsername, Long currentUserId);
+
     /** 查询草稿详情；输入主键和当前用户，输出详情及编辑权限，约束为已删除记录不可读取。 */
     SfWorkContact selectWorkContactById(Long contactId, String currentUsername, Long currentUserId);
+
+    /** 查询只读流程日志；输入联系单主键，输出通用流程的日志和任务历史投影，约束为草稿返回空记录。 */
+    JSONObject selectWorkflowHistory(Long contactId);
 
     /** 新增草稿；输入信息录入字段和操作人，输出受影响行数，约束为不接受既有联系单ID。 */
     int addDraft(SfWorkContact contact, String operName);
 
     /** 修改草稿；输入携带联系单ID的字段和操作人，输出受影响行数，约束为仅创建人可修改。 */
     int updateDraft(SfWorkContact contact, String operName);
+
+    /** 软删除当前创建人的未发起草稿；输入主键和操作人，输出影响行数，约束为绝不删除已产生流程审计的单据。 */
+    int removeDraft(Long contactId, String operName);
 
     /**
      * 发起草稿流程；输入联系单ID、预期版本和当前用户，输出已进入项目经理节点的实例，

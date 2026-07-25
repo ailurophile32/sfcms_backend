@@ -30,6 +30,9 @@ public interface SfWorkContactMapper
     /** 更新草稿；输入已锁定的实体，输出受影响行数，约束为仅更新未删除数据。 */
     int updateWorkContact(SfWorkContact contact);
 
+    /** 软删除未发起草稿；输入已锁定的草稿和操作人，输出影响行数，约束为保留业务表及审计数据。 */
+    int softDeleteWorkContact(SfWorkContact contact);
+
     /**
      * 更新流程办理产生的业务附件和并发版本；输入已锁定联系单，输出受影响行数，
      * 约束为不维护办理人、办理时间、意见或独立状态。

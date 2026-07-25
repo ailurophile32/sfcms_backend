@@ -57,6 +57,7 @@ import com.liangyu.system.domain.SysWorkflowInstance;
 import com.liangyu.system.domain.SysWorkflowTask;
 import com.liangyu.system.domain.dto.SfWorkContactProcessRequest;
 import com.liangyu.system.domain.dto.SfWorkContactTerminateRequest;
+import com.liangyu.system.domain.vo.SfWorkContactExportVo;
 import com.liangyu.system.enums.BusinessFormKey;
 import com.liangyu.system.enums.WorkflowInstanceStatus;
 import com.liangyu.system.mapper.SfWorkContactMapper;
@@ -1683,6 +1684,88 @@ class SfWorkContactServiceImplTest
 
         assertFalse(Files.exists(expired));
         assertTrue(Files.exists(recent));
+    }
+
+    @Test
+    void removesOnlyCreatorOwnedDraftWithoutWorkflowHistory()
+    {
+        SfWorkContact existing = validFactoryDraft();
+        existing.setContactId(8L);
+        existing.setCreateBy("tester");
+        existing.setRevision(2);
+        when(mapper.selectWorkContactByIdForUpdate(8L)).thenReturn(existing);
+        when(workflowInstanceService.selectWorkflowInstanceByBusiness(
+                BusinessFormKey.WORK_CONTACT.code(), 8L)).thenReturn(null);
+        when(mapper.softDeleteWorkContact(existing)).thenReturn(1);
+
+        assertEquals(1, service.removeDraft(8L, "tester"));
+        assertEquals(3, existing.getRevision());
+        assertEquals("tester", existing.getUpdateBy());
+        verify(mapper).softDeleteWorkContact(existing);
+    }
+
+    @Test
+    void rejectsDraftRemovalWhenWorkflowAuditAlreadyExists()
+    {
+        SfWorkContact existing = validFactoryDraft();
+        existing.setContactId(8L);
+        existing.setCreateBy("tester");
+        when(mapper.selectWorkContactByIdForUpdate(8L)).thenReturn(existing);
+        when(workflowInstanceService.selectWorkflowInstanceByBusiness(
+                BusinessFormKey.WORK_CONTACT.code(), 8L)).thenReturn(workflowInstance(1, "项目经理协调"));
+
+        ServiceException error = assertThrows(ServiceException.class,
+                () -> service.removeDraft(8L, "tester"));
+
+        assertEquals("工作联系单已产生流程记录，不能删除", error.getMessage());
+        verify(mapper, never()).softDeleteWorkContact(any(SfWorkContact.class));
+    }
+
+    @Test
+    void exportsDerivedWorkflowStatusWithoutPersistingIt()
+    {
+        SfWorkContact contact = validFactoryDraft();
+        contact.setContactNo("GZLX-001");
+        contact.setCurrentNode("信息录入");
+        contact.setWorkflowStatus("草稿");
+        contact.setCreateBy("tester");
+        when(mapper.selectWorkContactList(any(SfWorkContact.class))).thenReturn(List.of(contact));
+
+        List<SfWorkContactExportVo> rows = service.selectWorkContactExportList(
+                new SfWorkContact(), "tester", 10L);
+
+        assertEquals(1, rows.size());
+        assertEquals("厂内", rows.get(0).getContactScope());
+        assertEquals("质量", rows.get(0).getProblemCategory());
+        assertEquals("草稿", rows.get(0).getWorkflowStatus());
+    }
+
+    @Test
+    void projectsWorkflowHistoryWithoutExposingTaskEntity()
+    {
+        SfWorkContact contact = validFactoryDraft();
+        contact.setContactId(8L);
+        SysWorkflowInstance instance = workflowInstance(1, "项目经理协调");
+        SysWorkflowTask task = new SysWorkflowTask();
+        task.setTaskId(99L);
+        task.setNodeRound(1);
+        task.setNodeIndex(1);
+        task.setNodeName("项目经理协调");
+        task.setAssigneeUserName("项目经理");
+        task.setTaskStatus(1);
+        when(mapper.selectWorkContactById(8L)).thenReturn(contact);
+        when(workflowInstanceService.selectWorkflowInstanceByBusiness(
+                BusinessFormKey.WORK_CONTACT.code(), 8L)).thenReturn(instance);
+        when(workflowInstanceService.selectWorkflowLogsByInstanceId(88L)).thenReturn(List.of());
+        when(workflowInstanceService.selectWorkflowTaskHistory(88L)).thenReturn(List.of(task));
+
+        JSONObject result = service.selectWorkflowHistory(8L);
+
+        assertEquals(1, result.getJSONArray("rounds").size());
+        JSONObject projectedTask = result.getJSONArray("rounds").getJSONObject(0)
+                .getJSONArray("tasks").getJSONObject(0);
+        assertEquals(99L, projectedTask.getLong("taskId"));
+        assertEquals("项目经理", projectedTask.getString("assigneeUserName"));
     }
 
     private SfWorkContact validFactoryDraft()

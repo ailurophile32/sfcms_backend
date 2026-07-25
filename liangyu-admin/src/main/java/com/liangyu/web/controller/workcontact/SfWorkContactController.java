@@ -8,6 +8,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -23,10 +24,12 @@ import com.liangyu.common.core.domain.AjaxResult;
 import com.liangyu.common.core.page.TableDataInfo;
 import com.liangyu.common.enums.BusinessType;
 import com.liangyu.common.utils.SecurityUtils;
+import com.liangyu.common.utils.poi.ExcelUtil;
 import com.liangyu.system.domain.SfWorkContact;
 import com.liangyu.system.domain.SysWorkflowInstance;
 import com.liangyu.system.domain.dto.SfWorkContactProcessRequest;
 import com.liangyu.system.domain.dto.SfWorkContactTerminateRequest;
+import com.liangyu.system.domain.vo.SfWorkContactExportVo;
 import com.liangyu.system.service.ISfWorkContactService;
 
 /**
@@ -91,6 +94,20 @@ public class SfWorkContactController extends BaseController
     }
 
     /**
+     * 查询工作联系单的只读流程日志。
+     * 输入：联系单主键。
+     * 输出：通用流程日志及任务历史投影。
+     * 约束：只允许拥有查询或工作流查看权限的用户读取，草稿返回空日志。
+     */
+    @PreAuthorize("@ss.hasPermi('workContact:internalContact:query')"
+            + " or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).WORK_CONTACT.code())")
+    @GetMapping("/{contactId}/workflowHistory")
+    public AjaxResult workflowHistory(@PathVariable Long contactId)
+    {
+        return success(workContactService.selectWorkflowHistory(contactId));
+    }
+
+    /**
      * 查询厂内见证计划项目候选。
      * 输入：可选的工号或项目名称过滤词。
      * 输出：去重后的工号和项目名称快照。
@@ -129,6 +146,37 @@ public class SfWorkContactController extends BaseController
     public AjaxResult edit(@Validated @RequestBody SfWorkContact contact)
     {
         return toAjax(workContactService.updateDraft(contact, getUsername()));
+    }
+
+    /**
+     * 软删除尚未发起流程的草稿。
+     * 输入：联系单主键。
+     * 输出：删除结果。
+     * 约束：仅创建人可删除自己的草稿；已有流程实例的记录必须保留以保护审计链。
+     */
+    @Log(title = "工作联系单", businessType = BusinessType.DELETE)
+    @PreAuthorize("@ss.hasPermi('workContact:internalContact:remove')")
+    @DeleteMapping("/{contactId}")
+    public AjaxResult remove(@PathVariable Long contactId)
+    {
+        return toAjax(workContactService.removeDraft(contactId, getUsername()));
+    }
+
+    /**
+     * 导出当前筛选条件下的工作联系单台账。
+     * 输入：与列表一致的筛选字段。
+     * 输出：Excel 文件。
+     * 约束：不读取软删除记录，当前节点与流程状态仍由流程实例推导。
+     */
+    @Log(title = "工作联系单", businessType = BusinessType.EXPORT)
+    @PreAuthorize("@ss.hasPermi('workContact:internalContact:export')")
+    @PostMapping("/export")
+    public void export(HttpServletResponse response, SfWorkContact contact)
+    {
+        List<SfWorkContactExportVo> list = workContactService.selectWorkContactExportList(
+                contact, getUsername(), SecurityUtils.getUserId());
+        ExcelUtil<SfWorkContactExportVo> util = new ExcelUtil<SfWorkContactExportVo>(SfWorkContactExportVo.class);
+        util.exportExcel(response, list, "工作联系单台账");
     }
 
     /**

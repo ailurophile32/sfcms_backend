@@ -65,8 +65,10 @@ import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ImportSummary;
 import com.liangyu.common.utils.poi.ExcelUtil;
 import com.liangyu.system.domain.SfWorkContact;
 import com.liangyu.system.domain.SysWorkflowInstance;
+import com.liangyu.system.domain.SysWorkflowTask;
 import com.liangyu.system.domain.dto.SfWorkContactProcessRequest;
 import com.liangyu.system.domain.dto.SfWorkContactTerminateRequest;
+import com.liangyu.system.domain.vo.SfWorkContactExportVo;
 import com.liangyu.system.domain.vo.SfWorkContactImportVo;
 import com.liangyu.system.enums.BusinessFormKey;
 import com.liangyu.system.enums.WorkflowInstanceStatus;
@@ -199,6 +201,20 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
     }
 
     /**
+     * 导出当前查询条件命中的工作联系单台账。
+     * 输入：列表筛选条件和当前用户。
+     * 输出：仅包含归档展示字段的 Excel 行。
+     * 约束：复用列表查询和流程状态推导，不新增业务状态字段。
+     */
+    @Override
+    public List<SfWorkContactExportVo> selectWorkContactExportList(SfWorkContact contact,
+            String currentUsername, Long currentUserId)
+    {
+        return selectWorkContactList(contact, currentUsername, currentUserId).stream()
+                .map(this::toExportRow).toList();
+    }
+
+    /**
      * 查询草稿详情并判断当前用户是否可编辑。
      * 输入：联系单主键和当前用户名。
      * 输出：草稿详情。
@@ -214,6 +230,49 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         }
         fillWorkflowDisplay(contact, currentUsername, currentUserId);
         return contact;
+    }
+
+    /**
+     * 查询只读流程日志和任务历史。
+     * 输入：联系单主键。
+     * 输出：按节点轮次分组的任务投影和通用流程日志。
+     * 约束：草稿不创建虚拟流程记录；任务仅返回历史展示所需字段。
+     */
+    @Override
+    public JSONObject selectWorkflowHistory(Long contactId)
+    {
+        SfWorkContact contact = workContactMapper.selectWorkContactById(contactId);
+        if (contact == null)
+        {
+            throw new ServiceException("工作联系单不存在或已删除");
+        }
+        JSONObject result = new JSONObject();
+        JSONArray rounds = new JSONArray();
+        result.put("rounds", rounds);
+        SysWorkflowInstance instance = workflowInstanceService.selectWorkflowInstanceByBusiness(
+                BusinessFormKey.WORK_CONTACT.code(), contactId);
+        if (instance == null)
+        {
+            result.put("historyComplete", true);
+            return result;
+        }
+        result.put("historyComplete", !Integer.valueOf(0).equals(instance.getHistoryComplete()));
+        result.put("instanceStartTime", instance.getCreateTime());
+        result.put("instanceEndTime", isEndedInstance(instance) ? instance.getUpdateTime() : null);
+        result.put("logs", workflowInstanceService.selectWorkflowLogsByInstanceId(instance.getInstanceId()));
+        Map<Integer, JSONObject> grouped = new LinkedHashMap<>();
+        List<SysWorkflowTask> tasks = workflowInstanceService.selectWorkflowTaskHistory(instance.getInstanceId());
+        if (tasks != null)
+        {
+            for (SysWorkflowTask task : tasks)
+            {
+                Integer round = task.getNodeRound();
+                JSONObject group = grouped.computeIfAbsent(round, key -> workflowHistoryRound(task));
+                group.getJSONArray("tasks").add(workflowHistoryTask(task));
+            }
+        }
+        rounds.addAll(grouped.values());
+        return result;
     }
 
     /**
@@ -260,6 +319,39 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         contact.setUpdateBy(operName);
         contact.setRevision(existing.getRevision() + 1);
         return workContactMapper.updateWorkContact(contact);
+    }
+
+    /**
+     * 软删除当前创建人的未发起草稿。
+     * 输入：联系单主键和操作人。
+     * 输出：软删除影响行数。
+     * 约束：只改删除标记；已存在任何流程实例的单据必须保留，避免审计链断裂。
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public int removeDraft(Long contactId, String operName)
+    {
+        if (contactId == null)
+        {
+            throw new ServiceException("请选择要删除的工作联系单");
+        }
+        SfWorkContact existing = workContactMapper.selectWorkContactByIdForUpdate(contactId);
+        if (existing == null)
+        {
+            throw new ServiceException("工作联系单不存在或已删除");
+        }
+        if (!Objects.equals(existing.getCreateBy(), operName))
+        {
+            throw new ServiceException("仅创建人可以删除草稿");
+        }
+        if (workflowInstanceService.selectWorkflowInstanceByBusiness(
+                BusinessFormKey.WORK_CONTACT.code(), contactId) != null)
+        {
+            throw new ServiceException("工作联系单已产生流程记录，不能删除");
+        }
+        existing.setUpdateBy(operName);
+        existing.setRevision((existing.getRevision() == null ? 0 : existing.getRevision()) + 1);
+        return workContactMapper.softDeleteWorkContact(existing);
     }
 
     /**
@@ -2004,6 +2096,80 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
             return "已终止";
         }
         return "审批中";
+    }
+
+    /** 将工作联系单列表行转换为稳定的归档导出行。 */
+    private SfWorkContactExportVo toExportRow(SfWorkContact contact)
+    {
+        SfWorkContactExportVo row = new SfWorkContactExportVo();
+        row.setContactNo(contact.getContactNo());
+        row.setSubject(contact.getSubject());
+        row.setContactScope(Objects.equals(contact.getContactScope(), FACTORY_SCOPE) ? "厂内" : "供方");
+        row.setJobNo(contact.getJobNo());
+        row.setProjectName(contact.getProjectName());
+        row.setProblemCategory(problemCategoryName(contact.getProblemCategory()));
+        row.setCurrentNode(contact.getCurrentNode());
+        row.setWorkflowStatus(contact.getWorkflowStatus());
+        row.setCreateBy(contact.getCreateBy());
+        row.setCreateTime(contact.getCreateTime());
+        return row;
+    }
+
+    /** 映射问题分类编码为页面和导出统一使用的中文名称。 */
+    private String problemCategoryName(Integer category)
+    {
+        if (category == null)
+        {
+            return "";
+        }
+        return switch (category)
+        {
+            case 0 -> "质量";
+            case 1 -> "技术";
+            case 2 -> "管理";
+            default -> "其他";
+        };
+    }
+
+    /** 判断流程实例是否已进入终态，以决定流程日志展示结束时间。 */
+    private boolean isEndedInstance(SysWorkflowInstance instance)
+    {
+        return Integer.valueOf(WorkflowInstanceStatus.COMPLETED.getCode()).equals(instance.getInstanceStatus())
+                || Integer.valueOf(WorkflowInstanceStatus.TERMINATED.getCode()).equals(instance.getInstanceStatus())
+                || Integer.valueOf(WorkflowInstanceStatus.CANCELLED.getCode()).equals(instance.getInstanceStatus());
+    }
+
+    /** 生成流程日志弹窗使用的节点轮次投影。 */
+    private JSONObject workflowHistoryRound(SysWorkflowTask task)
+    {
+        JSONObject round = new JSONObject();
+        round.put("nodeRound", task.getNodeRound());
+        round.put("nodeIndex", task.getNodeIndex());
+        round.put("nodeCode", task.getNodeCode());
+        round.put("nodeName", task.getNodeName());
+        round.put("signMode", task.getSignMode());
+        round.put("tasks", new JSONArray());
+        return round;
+    }
+
+    /** 生成流程日志弹窗使用的任务投影，避免向页面透出内部持久化字段。 */
+    private JSONObject workflowHistoryTask(SysWorkflowTask task)
+    {
+        JSONObject item = new JSONObject();
+        item.put("taskId", task.getTaskId());
+        item.put("recordType", task.getRecordType());
+        item.put("assigneeUserId", task.getAssigneeUserId());
+        item.put("assigneeUserName", task.getAssigneeUserName());
+        item.put("assigneeRoleId", task.getAssigneeRoleId());
+        item.put("assigneeRoleName", task.getAssigneeRoleName());
+        item.put("taskStatus", task.getTaskStatus());
+        item.put("actionCode", task.getActionCode());
+        item.put("opinion", task.getOpinion());
+        item.put("toNodeCode", task.getToNodeCode());
+        item.put("toNodeName", task.getToNodeName());
+        item.put("operateTime", task.getOperateTime());
+        item.put("remark", task.getRemark());
+        return item;
     }
 
     /** 从配置或实例快照读取流程节点。 */
