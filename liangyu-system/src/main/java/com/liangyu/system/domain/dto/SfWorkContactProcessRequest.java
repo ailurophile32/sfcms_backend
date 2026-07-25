@@ -4,6 +4,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
+import com.liangyu.system.domain.SfWorkContact;
 
 /**
  * 工作联系单当前节点办理请求。
@@ -31,4 +32,10 @@ public class SfWorkContactProcessRequest
 
     /** 业务部门回复附件元数据 JSON；项目经理节点不接收。 */
     private String businessReplyAttachmentJson;
+
+    /**
+     * 退回至信息录入后再次提交的基础信息。
+     * 约束：仅服务端确认当前冻结快照为信息录入节点时读取，其他节点忽略该字段。
+     */
+    private SfWorkContact information;
 }

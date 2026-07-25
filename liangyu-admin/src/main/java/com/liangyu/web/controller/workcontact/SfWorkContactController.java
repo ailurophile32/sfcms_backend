@@ -26,6 +26,7 @@ import com.liangyu.common.utils.SecurityUtils;
 import com.liangyu.system.domain.SfWorkContact;
 import com.liangyu.system.domain.SysWorkflowInstance;
 import com.liangyu.system.domain.dto.SfWorkContactProcessRequest;
+import com.liangyu.system.domain.dto.SfWorkContactTerminateRequest;
 import com.liangyu.system.service.ISfWorkContactService;
 
 /**
@@ -164,6 +165,52 @@ public class SfWorkContactController extends BaseController
             @Validated @RequestBody SfWorkContactProcessRequest request)
     {
         SysWorkflowInstance instance = workContactService.processCurrentNode(
+                contactId, request, getUsername(), SecurityUtils.getUserId());
+        Map<String, Object> summary = new LinkedHashMap<>();
+        summary.put("instanceId", instance.getInstanceId());
+        summary.put("currentNodeIndex", instance.getCurrentNodeIndex());
+        summary.put("currentNodeName", instance.getCurrentNodeName());
+        summary.put("revision", request.getExpectedRevision() + 1);
+        return success(summary);
+    }
+
+    /**
+     * 退回当前工作联系单节点至冻结快照中的上一节点。
+     * 输入：联系单ID、详情版本、当前节点和退回意见。
+     * 输出：退回后的流程节点摘要。
+     * 约束：目标节点、动作和办理人均不从客户端接收，由服务端快照和当前任务决定。
+     */
+    @Log(title = "工作联系单退回", businessType = BusinessType.UPDATE)
+    @PreAuthorize("@ss.hasPermi('workContact:internalContact:query')"
+            + " or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).WORK_CONTACT.code())")
+    @PostMapping("/{contactId}/reject")
+    public AjaxResult reject(@PathVariable Long contactId,
+            @Validated @RequestBody SfWorkContactProcessRequest request)
+    {
+        SysWorkflowInstance instance = workContactService.rejectCurrentNode(
+                contactId, request, getUsername(), SecurityUtils.getUserId());
+        Map<String, Object> summary = new LinkedHashMap<>();
+        summary.put("instanceId", instance.getInstanceId());
+        summary.put("currentNodeIndex", instance.getCurrentNodeIndex());
+        summary.put("currentNodeName", instance.getCurrentNodeName());
+        summary.put("revision", request.getExpectedRevision() + 1);
+        return success(summary);
+    }
+
+    /**
+     * 由流程管理员终止运行中的工作联系单流程。
+     * 输入：联系单ID、详情版本和终止原因。
+     * 输出：终止后的流程实例摘要。
+     * 约束：接口权限只提供入口控制，最终管理员资格仍由通用流程服务按配置校验。
+     */
+    @Log(title = "工作联系单终止流程", businessType = BusinessType.UPDATE)
+    @PreAuthorize("@ss.hasPermi('workContact:internalContact:terminate')"
+            + " or @workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).WORK_CONTACT.code())")
+    @PostMapping("/{contactId}/terminate")
+    public AjaxResult terminate(@PathVariable Long contactId,
+            @Validated @RequestBody SfWorkContactTerminateRequest request)
+    {
+        SysWorkflowInstance instance = workContactService.terminateWorkflow(
                 contactId, request, getUsername(), SecurityUtils.getUserId());
         Map<String, Object> summary = new LinkedHashMap<>();
         summary.put("instanceId", instance.getInstanceId());

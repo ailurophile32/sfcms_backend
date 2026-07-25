@@ -122,6 +122,9 @@ public class SfWorkContact extends BaseEntity
     /** 当前用户是否可以发起尚未启动的草稿。 */
     private Boolean canStart;
 
+    /** 当前用户是否为可终止运行中实例的流程管理员，仅用于详情页按钮禁用状态。 */
+    private Boolean canTerminate;
+
     /** 列表权限推导使用的当前用户ID，不落库。 */
     private Long currentUserId;
 

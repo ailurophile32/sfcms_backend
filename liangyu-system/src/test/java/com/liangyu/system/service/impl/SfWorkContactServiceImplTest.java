@@ -56,6 +56,7 @@ import com.liangyu.system.domain.SysWorkflowConfigSnapshot;
 import com.liangyu.system.domain.SysWorkflowInstance;
 import com.liangyu.system.domain.SysWorkflowTask;
 import com.liangyu.system.domain.dto.SfWorkContactProcessRequest;
+import com.liangyu.system.domain.dto.SfWorkContactTerminateRequest;
 import com.liangyu.system.enums.BusinessFormKey;
 import com.liangyu.system.enums.WorkflowInstanceStatus;
 import com.liangyu.system.mapper.SfWorkContactMapper;
@@ -385,6 +386,79 @@ class SfWorkContactServiceImplTest
     }
 
     @Test
+    void auditHandlerClosesWorkflowUsingFrozenSnapshot()
+    {
+        SfWorkContact existing = runningContact(4);
+        SysWorkflowInstance current = workflowInstance(3, "审核");
+        SysWorkflowInstance completed = workflowInstance(3, "审核");
+        completed.setInstanceStatus(WorkflowInstanceStatus.COMPLETED.getCode());
+        when(mapper.selectWorkContactByIdForUpdate(8L)).thenReturn(existing);
+        when(workflowInstanceService.selectWorkflowInstanceByBusiness(
+                BusinessFormKey.WORK_CONTACT.code(), 8L)).thenReturn(current);
+        when(workflowInstanceService.isCurrentAssignee(
+                BusinessFormKey.WORK_CONTACT.code(), 88L, 40L)).thenReturn(true);
+        when(mapper.updateWorkContactProcessing(any(SfWorkContact.class))).thenReturn(1);
+        when(workflowInstanceService.advanceWorkflowInstance(
+                88L, 3, "approve", 40L, "auditor", "审核通过", "auditor"))
+            .thenReturn(completed);
+
+        SysWorkflowInstance result = service.processCurrentNode(
+                8L, processRequest(4, 3, "审核通过"), "auditor", 40L);
+
+        assertEquals(WorkflowInstanceStatus.COMPLETED.getCode(), result.getInstanceStatus());
+        verify(workflowInstanceService).advanceWorkflowInstance(
+                88L, 3, "approve", 40L, "auditor", "审核通过", "auditor");
+    }
+
+    @Test
+    void returnsCurrentNodeToPreviousFrozenSnapshotNode()
+    {
+        SfWorkContact existing = runningContact(4);
+        SysWorkflowInstance current = workflowInstance(3, "审核");
+        SysWorkflowInstance returned = workflowInstance(2, "业务部门处理");
+        when(mapper.selectWorkContactByIdForUpdate(8L)).thenReturn(existing);
+        when(workflowInstanceService.selectWorkflowInstanceByBusiness(
+                BusinessFormKey.WORK_CONTACT.code(), 8L)).thenReturn(current);
+        when(workflowInstanceService.isCurrentAssignee(
+                BusinessFormKey.WORK_CONTACT.code(), 88L, 40L)).thenReturn(true);
+        when(mapper.updateWorkContactProcessing(any(SfWorkContact.class))).thenReturn(1);
+        when(workflowInstanceService.rollbackWorkflowInstance(
+                88L, 3, 2, "reject", 40L, "auditor", "请补充回复附件", "auditor"))
+            .thenReturn(returned);
+
+        SysWorkflowInstance result = service.rejectCurrentNode(
+                8L, processRequest(4, 3, "请补充回复附件"), "auditor", 40L);
+
+        assertEquals(2, result.getCurrentNodeIndex());
+        verify(workflowInstanceService).rollbackWorkflowInstance(
+                88L, 3, 2, "reject", 40L, "auditor", "请补充回复附件", "auditor");
+    }
+
+    @Test
+    void terminatesRunningWorkflowWithReasonAndRevisionLock()
+    {
+        SfWorkContact existing = runningContact(4);
+        SysWorkflowInstance current = workflowInstance(2, "业务部门处理");
+        SysWorkflowInstance terminated = workflowInstance(2, "业务部门处理");
+        terminated.setInstanceStatus(WorkflowInstanceStatus.TERMINATED.getCode());
+        when(mapper.selectWorkContactByIdForUpdate(8L)).thenReturn(existing);
+        when(workflowInstanceService.selectWorkflowInstanceByBusiness(
+                BusinessFormKey.WORK_CONTACT.code(), 8L)).thenReturn(current);
+        when(mapper.updateWorkContactProcessing(any(SfWorkContact.class))).thenReturn(1);
+        when(workflowInstanceService.terminateWorkflowInstance(
+                88L, 99L, "manager", "项目取消", "manager")).thenReturn(terminated);
+
+        SfWorkContactTerminateRequest request = new SfWorkContactTerminateRequest();
+        request.setExpectedRevision(4);
+        request.setReason("项目取消");
+        SysWorkflowInstance result = service.terminateWorkflow(8L, request, "manager", 99L);
+
+        assertEquals(WorkflowInstanceStatus.TERMINATED.getCode(), result.getInstanceStatus());
+        verify(workflowInstanceService).terminateWorkflowInstance(
+                88L, 99L, "manager", "项目取消", "manager");
+    }
+
+    @Test
     void coSignerPreservesExistingReplyAttachmentSnapshotAndAddsNewAttachment() throws Exception
     {
         Path original = tempDirectory.resolve("upload/2026/07/25/original.pdf");
@@ -704,8 +778,8 @@ class SfWorkContactServiceImplTest
                 {"nodes":[
                   {"name":"信息录入","type":0,"signMode":0,"actions":["submit"],"sectionKeys":["stage1_info"]},
                   {"name":"项目经理协调","type":1,"actions":["approve"],"sectionKeys":["stage2_pm"]},
-                  {"name":"业务部门处理","type":0,"actions":["submit"],"sectionKeys":["stage3_biz"]},
-                  {"name":"审核","type":1,"sectionKeys":["stage4_audit"]}
+                  {"name":"业务部门处理","type":0,"actions":["submit","reject"],"sectionKeys":["stage3_biz"]},
+                  {"name":"审核","type":1,"actions":["approve","reject"],"sectionKeys":["stage4_audit"]}
                 ]}
                 """);
         return instance;

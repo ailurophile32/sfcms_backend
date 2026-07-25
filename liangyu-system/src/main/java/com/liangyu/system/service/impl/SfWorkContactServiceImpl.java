@@ -66,6 +66,7 @@ import com.liangyu.common.utils.poi.ExcelUtil;
 import com.liangyu.system.domain.SfWorkContact;
 import com.liangyu.system.domain.SysWorkflowInstance;
 import com.liangyu.system.domain.dto.SfWorkContactProcessRequest;
+import com.liangyu.system.domain.dto.SfWorkContactTerminateRequest;
 import com.liangyu.system.domain.vo.SfWorkContactImportVo;
 import com.liangyu.system.enums.BusinessFormKey;
 import com.liangyu.system.enums.WorkflowInstanceStatus;
@@ -306,38 +307,102 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         SysWorkflowInstance instance = workflowInstanceService.selectWorkflowInstanceByBusiness(
                 BusinessFormKey.WORK_CONTACT.code(), contactId);
         int nodeIndex = requireProcessableNode(instance, request.getExpectedNodeIndex());
-        String action = nodeIndex == 1 ? "approve" : "submit";
+        String action = processAction(nodeIndex);
         requireSnapshotAction(instance.getConfigSnapshot(), nodeIndex, action);
-        if (!workflowInstanceService.isCurrentAssignee(
-                BusinessFormKey.WORK_CONTACT.code(), instance.getInstanceId(), currentUserId))
-        {
-            throw new ServiceException("当前用户不是" + instance.getCurrentNodeName() + "节点办理人");
-        }
-        String opinion = StringUtils.trimToEmpty(request.getOpinion());
-        if (StringUtils.isBlank(opinion))
-        {
-            throw new ServiceException("办理意见不能为空");
-        }
-        if (opinion.length() > 1000)
-        {
-            throw new ServiceException("办理意见不能超过1000字");
-        }
+        requireCurrentAssignee(instance, currentUserId);
+        String opinion = nodeIndex == 0 ? "信息录入重新提交" : requireOpinion(request.getOpinion(), "办理意见");
         if (nodeIndex == 1 && StringUtils.isNotBlank(request.getBusinessReplyAttachmentJson()))
         {
             throw new ServiceException("项目经理协调节点不能提交业务回复附件");
         }
-        contact.setBusinessReplyAttachmentJson(nodeIndex == 2
-                ? normalizeAttachmentJson(request.getBusinessReplyAttachmentJson(), operName, "业务回复附件",
-                    attachmentSnapshotsByFileName(contact.getBusinessReplyAttachmentJson(), "业务回复附件"))
-                : null);
-        contact.setRevision(contact.getRevision() + 1);
-        contact.setUpdateBy(operName);
-        if (workContactMapper.updateWorkContactProcessing(contact) != 1)
+        if (nodeIndex == 0)
         {
-            throw new ServiceException("工作联系单办理保存失败，请刷新后重试");
+            mergeInformationEntry(contact, request.getInformation());
+            normalizeAndValidateDraft(contact, operName);
+            contact.setRevision(contact.getRevision() + 1);
+            contact.setUpdateBy(operName);
+            if (workContactMapper.updateWorkContact(contact) != 1)
+            {
+                throw new ServiceException("工作联系单信息录入保存失败，请刷新后重试");
+            }
+        }
+        else
+        {
+            if (nodeIndex == 2)
+            {
+                contact.setBusinessReplyAttachmentJson(normalizeAttachmentJson(
+                        request.getBusinessReplyAttachmentJson(), operName, "业务回复附件",
+                        attachmentSnapshotsByFileName(contact.getBusinessReplyAttachmentJson(), "业务回复附件")));
+            }
+            saveProcessingRevision(contact, operName);
         }
         return workflowInstanceService.advanceWorkflowInstance(instance.getInstanceId(), nodeIndex, action,
                 currentUserId, operName, opinion, operName);
+    }
+
+    /**
+     * 将当前节点退回冻结快照中的上一节点。
+     * 输入：联系单版本、当前节点和退回意见。
+     * 输出：已创建上一节点待办的流程实例。
+     * 约束：退回动作、目标节点与办理人均由实例快照和当前待办决定。
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public SysWorkflowInstance rejectCurrentNode(Long contactId, SfWorkContactProcessRequest request,
+            String operName, Long currentUserId)
+    {
+        if (request == null)
+        {
+            throw new ServiceException("退回请求不能为空");
+        }
+        SfWorkContact contact = requireRunningContactForUpdate(
+                contactId, request.getExpectedRevision());
+        SysWorkflowInstance instance = workflowInstanceService.selectWorkflowInstanceByBusiness(
+                BusinessFormKey.WORK_CONTACT.code(), contactId);
+        int nodeIndex = requireProcessableNode(instance, request.getExpectedNodeIndex());
+        if (nodeIndex <= 0)
+        {
+            throw new ServiceException("当前节点不能退回");
+        }
+        requireSnapshotAction(instance.getConfigSnapshot(), nodeIndex, "reject");
+        requireCurrentAssignee(instance, currentUserId);
+        String opinion = requireOpinion(request.getOpinion(), "退回意见");
+        saveProcessingRevision(contact, operName);
+        return workflowInstanceService.rollbackWorkflowInstance(instance.getInstanceId(), nodeIndex,
+                nodeIndex - 1, "reject", currentUserId, operName, opinion, operName);
+    }
+
+    /**
+     * 终止运行中的工作联系单流程。
+     * 输入：联系单版本及管理员填写的终止原因。
+     * 输出：已终止且已取消当前待办的流程实例。
+     * 约束：权限由通用流程按当前配置的流程管理员校验，业务表只递增版本不维护状态。
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public SysWorkflowInstance terminateWorkflow(Long contactId, SfWorkContactTerminateRequest request,
+            String operName, Long currentUserId)
+    {
+        if (request == null)
+        {
+            throw new ServiceException("终止请求不能为空");
+        }
+        SfWorkContact contact = requireRunningContactForUpdate(
+                contactId, request.getExpectedRevision());
+        SysWorkflowInstance instance = workflowInstanceService.selectWorkflowInstanceByBusiness(
+                BusinessFormKey.WORK_CONTACT.code(), contactId);
+        if (instance == null)
+        {
+            throw new ServiceException("工作联系单尚未发起流程");
+        }
+        if (!Integer.valueOf(WorkflowInstanceStatus.RUNNING.getCode()).equals(instance.getInstanceStatus()))
+        {
+            throw new ServiceException("流程实例已结束，不能终止");
+        }
+        String reason = requireOpinion(request.getReason(), "终止原因");
+        saveProcessingRevision(contact, operName);
+        return workflowInstanceService.terminateWorkflowInstance(instance.getInstanceId(), currentUserId,
+                operName, reason, operName);
     }
 
     /**
@@ -1408,12 +1473,77 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         {
             throw new ServiceException("当前任务已办理或节点已流转，请刷新后重试");
         }
-        if (expectedNodeIndex != 1 && expectedNodeIndex != 2)
+        if (expectedNodeIndex < 0 || expectedNodeIndex > 3)
         {
-            throw new ServiceException("当前节点不属于项目经理协调或业务部门处理");
+            throw new ServiceException("当前节点不属于工作联系单四节点流程");
         }
         requireWorkContactSnapshot(instance.getConfigSnapshot());
         return expectedNodeIndex;
+    }
+
+    /** 根据固定业务分块推导服务端办理动作，避免采信客户端动作。 */
+    private String processAction(int nodeIndex)
+    {
+        return nodeIndex == 1 || nodeIndex == 3 ? "approve" : "submit";
+    }
+
+    /** 校验当前用户确实持有实例当前轮次的待办。 */
+    private void requireCurrentAssignee(SysWorkflowInstance instance, Long currentUserId)
+    {
+        if (!workflowInstanceService.isCurrentAssignee(
+                BusinessFormKey.WORK_CONTACT.code(), instance.getInstanceId(), currentUserId))
+        {
+            throw new ServiceException("当前用户不是" + instance.getCurrentNodeName() + "节点办理人");
+        }
+    }
+
+    /** 统一校验办理、退回和终止意见，防止空意见或超长内容进入流程审计记录。 */
+    private String requireOpinion(String value, String fieldName)
+    {
+        String opinion = StringUtils.trimToEmpty(value);
+        if (StringUtils.isBlank(opinion))
+        {
+            throw new ServiceException(fieldName + "不能为空");
+        }
+        if (opinion.length() > 1000)
+        {
+            throw new ServiceException(fieldName + "不能超过1000字");
+        }
+        return opinion;
+    }
+
+    /**
+     * 合并退回信息录入节点后允许再次维护的基础字段。
+     * 约束：只复制信息录入分块字段，联系单编号、创建人、流程实例和业务回复附件均不接受客户端覆盖。
+     */
+    private void mergeInformationEntry(SfWorkContact target, SfWorkContact source)
+    {
+        if (source == null)
+        {
+            throw new ServiceException("退回信息录入后必须提交基础信息");
+        }
+        target.setContactScope(source.getContactScope());
+        target.setJobNo(source.getJobNo());
+        target.setProjectName(source.getProjectName());
+        target.setSubject(source.getSubject());
+        target.setProblemCategory(source.getProblemCategory());
+        target.setInvolvesFactoryNcr(source.getInvolvesFactoryNcr());
+        target.setFactoryNcrNo(source.getFactoryNcrNo());
+        target.setInvolvedDeptIds(source.getInvolvedDeptIds());
+        target.setSupervisionOpinion(source.getSupervisionOpinion());
+        target.setFeedbackAttachmentJson(source.getFeedbackAttachmentJson());
+        target.setRemark(source.getRemark());
+    }
+
+    /** 保存流程办理导致的版本变更，不写入独立联系单状态或办理意见。 */
+    private void saveProcessingRevision(SfWorkContact contact, String operName)
+    {
+        contact.setRevision(contact.getRevision() + 1);
+        contact.setUpdateBy(operName);
+        if (workContactMapper.updateWorkContactProcessing(contact) != 1)
+        {
+            throw new ServiceException("工作联系单办理保存失败，请刷新后重试");
+        }
     }
 
     /**
@@ -1788,6 +1918,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
             contact.setCanOperate(false);
             contact.setCanStart(isCreator && workflowInstanceService.isFirstNodeAssignee(
                     BusinessFormKey.WORK_CONTACT.code(), currentUserId));
+            contact.setCanTerminate(false);
             contact.setWorkflowTaskHistory(List.of());
             contact.setWorkflowNodes(workflowNodes(
                     workflowInstanceService.ensureEnabledWorkflowSnapshot(
@@ -1810,6 +1941,9 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         contact.setCanOperate(canOperate);
         contact.setCanEdit(canOperate);
         contact.setCanStart(false);
+        contact.setCanTerminate(Integer.valueOf(WorkflowInstanceStatus.RUNNING.getCode())
+                .equals(instance.getInstanceStatus()) && workflowInstanceService.isWorkflowManager(
+                        BusinessFormKey.WORK_CONTACT.code(), currentUserId));
     }
 
     /**

@@ -8,6 +8,7 @@ import org.springframework.web.multipart.MultipartFile;
 import com.liangyu.system.domain.SfWorkContact;
 import com.liangyu.system.domain.SysWorkflowInstance;
 import com.liangyu.system.domain.dto.SfWorkContactProcessRequest;
+import com.liangyu.system.domain.dto.SfWorkContactTerminateRequest;
 
 /**
  * 工作联系单草稿 Service。
@@ -45,6 +46,20 @@ public interface ISfWorkContactService
      * 约束为办理人、部门和动作均由冻结快照及当前任务决定。
      */
     SysWorkflowInstance processCurrentNode(Long contactId, SfWorkContactProcessRequest request,
+            String operName, Long currentUserId);
+
+    /**
+     * 退回当前联系单节点；输入版本、节点与退回意见，输出退回后的流程实例。
+     * 约束：目标节点仅由冻结快照中的上一节点确定，客户端不得指定目标人员或部门。
+     */
+    SysWorkflowInstance rejectCurrentNode(Long contactId, SfWorkContactProcessRequest request,
+            String operName, Long currentUserId);
+
+    /**
+     * 终止运行中联系单流程；输入版本和终止原因，输出终止后的流程实例。
+     * 约束：仅通用流程确认的流程管理员可以终止，终止后实例不可继续办理。
+     */
+    SysWorkflowInstance terminateWorkflow(Long contactId, SfWorkContactTerminateRequest request,
             String operName, Long currentUserId);
 
     /** 查询厂内项目候选；输入过滤词，输出有效见证计划项目，约束为排除删除和撤回记录。 */
