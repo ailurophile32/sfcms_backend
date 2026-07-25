@@ -1,0 +1,33 @@
+package com.liangyu.system.mapper;
+
+import java.util.List;
+import com.liangyu.system.domain.SfDqtUploadRecord;
+
+/**
+ * 电气通上传记录 Mapper。
+ *
+ * 功能职责：提供待处理上传记录的分页查询、详情、写入和实时计数。
+ * 输入：上传记录查询条件、主键或已校验实体。
+ * 输出：上传记录、影响行数或待处理数量。
+ * 约束：所有业务查询排除软删除数据。
+ */
+public interface SfDqtUploadRecordMapper
+{
+    /** 查询上传记录列表；输入搜索和状态条件，输出未删除记录。 */
+    List<SfDqtUploadRecord> selectUploadRecordList(SfDqtUploadRecord record);
+
+    /** 查询上传记录详情；输入主键，输出未删除记录。 */
+    SfDqtUploadRecord selectUploadRecordById(Long uploadId);
+
+    /** 锁定上传记录；输入主键，输出未删除记录，调用方须处于事务中。 */
+    SfDqtUploadRecord selectUploadRecordByIdForUpdate(Long uploadId);
+
+    /** 新增待处理记录；输入已校验实体，输出影响行数并回填主键。 */
+    int insertUploadRecord(SfDqtUploadRecord record);
+
+    /** 更新待处理记录；输入已锁定实体，输出影响行数。 */
+    int updateUploadRecord(SfDqtUploadRecord record);
+
+    /** 实时统计待处理记录；输出未删除且状态为待处理的数量。 */
+    int countPendingUploadRecords();
+}

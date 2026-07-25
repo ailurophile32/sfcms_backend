@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.liangyu.system.mapper.SfDqtUploadRecordMapper">
+
+    <resultMap type="com.liangyu.system.domain.SfDqtUploadRecord" id="SfDqtUploadRecordResult">
+        <id property="uploadId" column="upload_id" />
+        <result property="externalSupervisorName" column="external_supervisor_name" />
+        <result property="sourceProjectName" column="source_project_name" />
+        <result property="problemDescription" column="problem_description" />
+        <result property="mainDocumentJson" column="main_document_json" />
+        <result property="processStatus" column="process_status" />
+        <result property="uploaderUserId" column="uploader_user_id" />
+        <result property="uploaderName" column="uploader_name" />
+        <result property="revision" column="revision" />
+        <result property="delFlag" column="del_flag" />
+        <result property="remark" column="remark" />
+        <result property="createBy" column="create_by" />
+        <result property="createTime" column="create_time" />
+        <result property="updateBy" column="update_by" />
+        <result property="updateTime" column="update_time" />
+    </resultMap>
+
+    <sql id="selectUploadRecordVo">
+        select u.upload_id, u.external_supervisor_name, u.source_project_name, u.problem_description,
+               u.main_document_json, u.process_status, u.uploader_user_id, u.uploader_name,
+               u.revision, u.del_flag, u.remark, u.create_by, u.create_time, u.update_by, u.update_time
+        from sf_dqt_upload_record u
+    </sql>
+
+    <select id="selectUploadRecordList" parameterType="com.liangyu.system.domain.SfDqtUploadRecord"
+            resultMap="SfDqtUploadRecordResult">
+        <include refid="selectUploadRecordVo" />
+        <where>
+            u.del_flag = '0'
+            <if test="processStatus != null">and u.process_status = #{processStatus}</if>
+            <if test="filter != null and filter != ''">
+                and (
+                    u.external_supervisor_name like concat('%', #{filter}, '%')
+                    or u.source_project_name like concat('%', #{filter}, '%')
+                    or u.problem_description like concat('%', #{filter}, '%')
+                    or u.main_document_json like concat('%', #{filter}, '%')
+                    or u.uploader_name like concat('%', #{filter}, '%')
+                    or date_format(u.create_time, '%Y-%m-%d %H:%i:%s') like concat('%', #{filter}, '%')
+                    or case u.process_status
+                        when 0 then '待处理'
+                        when 1 then '已创建内部单'
+                        when 2 then '已关联已有单'
+                        when 3 then '已忽略'
+                        else ''
+                       end like concat('%', #{filter}, '%')
+                )
+            </if>
+        </where>
+        order by u.upload_id desc
+    </select>
+
+    <select id="selectUploadRecordById" parameterType="Long" resultMap="SfDqtUploadRecordResult">
+        <include refid="selectUploadRecordVo" />
+        where u.upload_id = #{uploadId} and u.del_flag = '0'
+    </select>
+
+    <select id="selectUploadRecordByIdForUpdate" parameterType="Long" resultMap="SfDqtUploadRecordResult">
+        <include refid="selectUploadRecordVo" />
+        where u.upload_id = #{uploadId} and u.del_flag = '0'
+        for update
+    </select>
+
+    <insert id="insertUploadRecord" parameterType="com.liangyu.system.domain.SfDqtUploadRecord"
+            useGeneratedKeys="true" keyProperty="uploadId">
+        insert into sf_dqt_upload_record(
+            external_supervisor_name, source_project_name, problem_description, main_document_json,
+            process_status, uploader_user_id, uploader_name, revision, del_flag, remark,
+            create_by, create_time, update_by, update_time
+        ) values (
+            #{externalSupervisorName}, #{sourceProjectName}, #{problemDescription}, #{mainDocumentJson},
+            #{processStatus}, #{uploaderUserId}, #{uploaderName}, #{revision}, #{delFlag}, #{remark},
+            #{createBy}, sysdate(), #{updateBy}, sysdate()
+        )
+    </insert>
+
+    <update id="updateUploadRecord" parameterType="com.liangyu.system.domain.SfDqtUploadRecord">
+        update sf_dqt_upload_record
+        set external_supervisor_name = #{externalSupervisorName},
+            source_project_name = #{sourceProjectName},
+            problem_description = #{problemDescription},
+            main_document_json = #{mainDocumentJson},
+            revision = #{revision},
+            remark = #{remark},
+            update_by = #{updateBy},
+            update_time = sysdate()
+        where upload_id = #{uploadId} and process_status = 0 and del_flag = '0'
+    </update>
+
+    <select id="countPendingUploadRecords" resultType="int">
+        select count(1)
+        from sf_dqt_upload_record
+        where process_status = 0 and del_flag = '0'
+    </select>
+</mapper>
