@@ -1,10 +1,16 @@
 package com.liangyu.system.service.impl;
 
 import java.io.ByteArrayInputStream;
+import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Date;
 import java.util.Deque;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
@@ -19,6 +25,15 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.poi.hssf.eventusermodel.HSSFEventFactory;
+import org.apache.poi.hssf.eventusermodel.HSSFListener;
+import org.apache.poi.hssf.eventusermodel.HSSFRequest;
+import org.apache.poi.hssf.record.BoundSheetRecord;
+import org.apache.poi.hssf.record.CellValueRecordInterface;
+import org.apache.poi.hssf.record.MulBlankRecord;
+import org.apache.poi.hssf.record.MulRKRecord;
+import org.apache.poi.hssf.record.RowRecord;
+import org.apache.poi.poifs.filesystem.POIFSFileSystem;
 import org.apache.poi.ss.usermodel.DataFormatter;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
@@ -31,9 +46,12 @@ import org.springframework.web.multipart.MultipartFile;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.liangyu.common.config.LiangYuConfig;
 import com.liangyu.common.core.domain.entity.SysDept;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.exception.UtilException;
+import com.liangyu.common.utils.DateUtils;
+import com.liangyu.common.utils.file.FileUtils;
 import com.liangyu.common.utils.file.FileUploadUtils;
 import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils;
 import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ErrorMark;
@@ -68,6 +86,8 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
     private static final int YES = 1;
 
     private static final String IMPORT_SHEET_NAME = "工作联系单草稿";
+
+    private static final String IMPORT_RESULT_SHEET_NAME = "导入结果说明";
 
     private static final int MAX_RESPONSE_ERRORS = 100;
 
@@ -206,7 +226,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         {
             throw new ServiceException("新增草稿不能携带联系单ID");
         }
-        normalizeAndValidateDraft(contact);
+        normalizeAndValidateDraft(contact, operName);
         return draftWriter.insertDraft(contact, operName);
     }
 
@@ -226,7 +246,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         }
         SfWorkContact existing = requireDraftForUpdate(
                 contact.getContactId(), contact.getRevision(), operName);
-        normalizeAndValidateDraft(contact);
+        normalizeAndValidateDraft(contact, operName);
         contact.setContactNo(existing.getContactNo());
         contact.setCreateBy(existing.getCreateBy());
         contact.setUpdateBy(operName);
@@ -382,6 +402,11 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
      */
     private void validateImportArchive(byte[] workbookBytes)
     {
+        if (hasOle2Magic(workbookBytes))
+        {
+            validateLegacyWorkbookRecords(workbookBytes);
+            return;
+        }
         if (!hasZipMagic(workbookBytes))
         {
             return;
@@ -427,6 +452,29 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         }
     }
 
+    /**
+     * 在 HSSFWorkbook 物化前流式检查 BIFF 行、列、单元格和工作表边界。
+     */
+    private void validateLegacyWorkbookRecords(byte[] workbookBytes)
+    {
+        LegacyWorkbookResourceListener listener = new LegacyWorkbookResourceListener();
+        HSSFRequest request = new HSSFRequest();
+        request.addListenerForAllRecords(listener);
+        try (POIFSFileSystem fileSystem = new POIFSFileSystem(new ByteArrayInputStream(workbookBytes)))
+        {
+            new HSSFEventFactory().processWorkbookEvents(request, fileSystem);
+            listener.validateSheetCounts();
+        }
+        catch (ImportResourceLimitException e)
+        {
+            throw e;
+        }
+        catch (Exception e)
+        {
+            throw new ImportResourceLimitException("导入失败：XLS内容无法安全读取", e);
+        }
+    }
+
     private boolean hasZipMagic(byte[] workbookBytes)
     {
         return workbookBytes.length >= 4
@@ -434,6 +482,26 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
             && workbookBytes[1] == 'K'
             && workbookBytes[2] == 0x03
             && workbookBytes[3] == 0x04;
+    }
+
+    private boolean hasOle2Magic(byte[] workbookBytes)
+    {
+        byte[] magic = {
+            (byte) 0xD0, (byte) 0xCF, 0x11, (byte) 0xE0,
+            (byte) 0xA1, (byte) 0xB1, 0x1A, (byte) 0xE1
+        };
+        if (workbookBytes.length < magic.length)
+        {
+            return false;
+        }
+        for (int index = 0; index < magic.length; index++)
+        {
+            if (workbookBytes[index] != magic[index])
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
@@ -444,8 +512,6 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
      */
     private ImportParseResult parseImportFile(byte[] workbookBytes)
     {
-        Map<String, List<String>> projectsByJobNo = loadInternalProjectsByJobNo();
-        Map<String, List<SysDept>> departmentsByName = loadActiveDepartmentsByName();
         ImportParseResult result = new ImportParseResult();
         try (Workbook workbook = WorkbookFactory.create(new ByteArrayInputStream(workbookBytes)))
         {
@@ -462,6 +528,8 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
                 throw new ServiceException("导入失败：表头必须包含" + String.join("、", IMPORT_HEADER_NAMES));
             }
             validateColumnsOutsideTemplate(sheet, header);
+            Map<String, List<String>> projectsByJobNo = loadInternalProjectsByJobNo();
+            Map<String, List<SysDept>> departmentsByName = loadActiveDepartmentsByName();
             for (int rowIndex = header.rowIndex + 1; rowIndex <= sheet.getLastRowNum(); rowIndex++)
             {
                 Row row = sheet.getRow(rowIndex);
@@ -1022,9 +1090,15 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         {
             try
             {
+                boolean preservedExistingResultSheet = hasExistingResultSheet(workbookBytes);
                 result.put("errorFileName", ExcelImportErrorFileUtils.markAndSave(workbookBytes, fileName, marks,
                     new ImportSummary(total, 0, total, 0, null, message,
                         expectedImportTemplate(), importCorrectionSuggestion())));
+                result.put("resultSheetStatus",
+                    preservedExistingResultSheet ? "preserved_existing" : "created_current");
+                result.put("resultSheetNotice", preservedExistingResultSheet
+                    ? "错误文件中的既有“导入结果说明”已原样保留；请以前端展示的currentResult作为本次导入结果"
+                    : "错误文件中的“导入结果说明”和前端展示的currentResult均为本次导入结果");
             }
             catch (UtilException e)
             {
@@ -1033,6 +1107,24 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
             }
         }
         return result;
+    }
+
+    /**
+     * 判断上传文件是否已有同名导入说明 Sheet。
+     * 输入：已通过资源边界检查的工作簿字节。
+     * 输出：是否存在既有“导入结果说明”。
+     * 约束：仅用于声明本次结果来源，不据此覆盖或删除既有 Sheet。
+     */
+    private boolean hasExistingResultSheet(byte[] workbookBytes)
+    {
+        try (Workbook workbook = WorkbookFactory.create(new ByteArrayInputStream(workbookBytes)))
+        {
+            return workbook.getSheetIndex(IMPORT_RESULT_SHEET_NAME) >= 0;
+        }
+        catch (Exception e)
+        {
+            return false;
+        }
     }
 
     private String expectedImportTemplate()
@@ -1060,6 +1152,16 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         result.put("statusLabel", failed ? "失败" : "成功");
         result.put("message", message);
         result.put("remark", message);
+        Map<String, Object> currentResult = new LinkedHashMap<>();
+        currentResult.put("total", total);
+        currentResult.put("success", success);
+        currentResult.put("failedCount", failedCount);
+        currentResult.put("skipped", skipped);
+        currentResult.put("failed", failed);
+        currentResult.put("status", status);
+        currentResult.put("statusLabel", failed ? "失败" : "成功");
+        currentResult.put("message", message);
+        result.put("currentResult", currentResult);
         return result;
     }
 
@@ -1098,7 +1200,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
      * 输出：已清理的草稿字段和部门、附件快照。
      * 约束：只接收厂内范围，项目必须仍属于有效厂内见证计划。
      */
-    private void normalizeAndValidateDraft(SfWorkContact contact)
+    private void normalizeAndValidateDraft(SfWorkContact contact, String operName)
     {
         contact.setJobNo(StringUtils.trimToEmpty(contact.getJobNo()));
         contact.setProjectName(StringUtils.trimToEmpty(contact.getProjectName()));
@@ -1131,7 +1233,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         }
         validateActiveInternalProject(contact);
         normalizeAndValidateDepartments(contact);
-        normalizeAndValidateAttachments(contact);
+        normalizeAndValidateAttachments(contact, operName);
     }
 
     /**
@@ -1191,7 +1293,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
      * 输出：规范化后的附件 JSON。
      * 约束：只接受系统上传目录中的文件引用。
      */
-    private void normalizeAndValidateAttachments(SfWorkContact contact)
+    private void normalizeAndValidateAttachments(SfWorkContact contact, String operName)
     {
         String attachmentJson = StringUtils.trimToEmpty(contact.getFeedbackAttachmentJson());
         if (StringUtils.isBlank(attachmentJson))
@@ -1227,14 +1329,87 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
             Map<String, Object> normalizedAttachment = new LinkedHashMap<>();
             normalizedAttachment.put("name", displayName);
             normalizedAttachment.put("fileName", fileName);
-            Long size = attachment.getLong("size");
-            if (size != null && size >= 0)
-            {
-                normalizedAttachment.put("size", size);
-            }
+            Path filePath = resolveAttachmentFile(fileName);
+            normalizedAttachment.put("size", readAttachmentSize(filePath));
+            normalizedAttachment.put("uploadBy", operName);
+            normalizedAttachment.put("uploadTime", readAttachmentTime(filePath));
             normalizedAttachments.add(normalizedAttachment);
         }
         contact.setFeedbackAttachmentJson(JSON.toJSONString(normalizedAttachments));
+    }
+
+    /**
+     * 根据服务器文件引用解析反馈附件，拒绝越界路径和不存在的文件。
+     *
+     * @param fileName 系统上传接口返回的服务器文件引用
+     * @return 已确认位于上传目录内的普通文件路径
+     */
+    private Path resolveAttachmentFile(String fileName)
+    {
+        String relativePath = StringUtils.defaultString(FileUtils.stripPrefix(fileName)).replace('\\', '/');
+        while (relativePath.startsWith("/"))
+        {
+            relativePath = relativePath.substring(1);
+        }
+        Path profileRoot = Paths.get(LiangYuConfig.getProfile()).toAbsolutePath().normalize();
+        Path uploadRoot = Paths.get(LiangYuConfig.getUploadPath()).toAbsolutePath().normalize();
+        Path filePath = profileRoot.resolve(relativePath.replace("/", File.separator)).normalize();
+        if (!filePath.startsWith(uploadRoot))
+        {
+            throw new ServiceException("反馈附件服务器文件不存在或路径非法");
+        }
+        try
+        {
+            Path realUploadRoot = uploadRoot.toRealPath();
+            Path realFilePath = filePath.toRealPath();
+            if (!realFilePath.startsWith(realUploadRoot)
+                || !Files.isRegularFile(realFilePath, LinkOption.NOFOLLOW_LINKS))
+            {
+                throw new ServiceException("反馈附件服务器文件不存在或路径非法");
+            }
+            return realFilePath;
+        }
+        catch (IOException e)
+        {
+            throw new ServiceException("反馈附件服务器文件不存在或路径非法");
+        }
+    }
+
+    /**
+     * 读取服务器附件真实大小，避免持久化客户端可伪造的数值。
+     *
+     * @param filePath 已校验的服务器附件路径
+     * @return 附件字节数
+     */
+    private long readAttachmentSize(Path filePath)
+    {
+        try
+        {
+            return Files.size(filePath);
+        }
+        catch (IOException e)
+        {
+            throw new ServiceException("反馈附件服务器文件无法读取");
+        }
+    }
+
+    /**
+     * 读取服务器附件最后修改时间，作为附件快照的可追溯上传时间。
+     *
+     * @param filePath 已校验的服务器附件路径
+     * @return 格式化后的服务器文件时间
+     */
+    private String readAttachmentTime(Path filePath)
+    {
+        try
+        {
+            Date modifiedTime = new Date(Files.getLastModifiedTime(filePath).toMillis());
+            return DateUtils.parseDateToStr(DateUtils.YYYY_MM_DD_HH_MM_SS, modifiedTime);
+        }
+        catch (IOException e)
+        {
+            throw new ServiceException("反馈附件服务器文件无法读取");
+        }
     }
 
     /**
@@ -1518,6 +1693,90 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         private ImportResourceLimitException(String message, Throwable cause)
         {
             super(message, cause);
+        }
+    }
+
+    /**
+     * HSSF 事件流资源计数器。
+     * 约束：只读取记录头和坐标，不创建 Workbook、Sheet、Row 或 Cell 对象。
+     */
+    private static class LegacyWorkbookResourceListener implements HSSFListener
+    {
+        private int sheetCount;
+
+        private int businessSheetCount;
+
+        private int managedSystemSheetCount;
+
+        private int physicalCellCount;
+
+        @Override
+        public void processRecord(org.apache.poi.hssf.record.Record record)
+        {
+            if (record instanceof BoundSheetRecord sheet)
+            {
+                sheetCount++;
+                if (ExcelImportErrorFileUtils.isManagedSystemSheetName(sheet.getSheetname()))
+                {
+                    managedSystemSheetCount++;
+                }
+                else
+                {
+                    businessSheetCount++;
+                }
+                validateSheetCounts();
+            }
+            else if (record instanceof RowRecord row)
+            {
+                validateCoordinate(row.getRowNumber(), row.getLastCol() - 1);
+            }
+            else if (record instanceof CellValueRecordInterface cell)
+            {
+                validateCoordinate(cell.getRow(), Short.toUnsignedInt(cell.getColumn()));
+                addPhysicalCells(1);
+            }
+            else if (record instanceof MulBlankRecord cells)
+            {
+                validateCoordinate(cells.getRow(), cells.getLastColumn());
+                addPhysicalCells(cells.getNumColumns());
+            }
+            else if (record instanceof MulRKRecord cells)
+            {
+                validateCoordinate(cells.getRow(), Short.toUnsignedInt(cells.getLastColumn()));
+                addPhysicalCells(cells.getNumColumns());
+            }
+        }
+
+        private void validateSheetCounts()
+        {
+            if (sheetCount > MAX_WORKBOOK_SHEETS
+                || businessSheetCount > MAX_WORKBOOK_BUSINESS_SHEETS
+                || managedSystemSheetCount > MAX_WORKBOOK_SHEETS - MAX_WORKBOOK_BUSINESS_SHEETS)
+            {
+                throw new ImportResourceLimitException(
+                    "导入失败：工作簿最多包含30个业务工作表和2个系统工作表");
+            }
+        }
+
+        private void validateCoordinate(int rowIndex, int columnIndex)
+        {
+            if (rowIndex >= MAX_WORKBOOK_ROWS_PER_SHEET)
+            {
+                throw new ImportResourceLimitException("导入失败：工作簿单个工作表行数不能超过10000行");
+            }
+            if (columnIndex >= MAX_WORKBOOK_COLUMNS_PER_SHEET)
+            {
+                throw new ImportResourceLimitException("导入失败：工作簿单个工作表列数不能超过256列");
+            }
+        }
+
+        private void addPhysicalCells(int count)
+        {
+            physicalCellCount += count;
+            if (physicalCellCount > MAX_WORKBOOK_PHYSICAL_CELLS)
+            {
+                throw new ImportResourceLimitException("导入失败：工作簿单元格总数不能超过100000个");
+            }
         }
     }
 }

@@ -246,8 +246,11 @@ class SfWorkContactServiceImplTest
     }
 
     @Test
-    void storesOnlyTrustedAttachmentFields()
+    void storesServerVerifiedAttachmentSnapshot() throws Exception
     {
+        Path attachment = tempDirectory.resolve("upload/2026/07/25/a.pdf");
+        Files.createDirectories(attachment.getParent());
+        Files.write(attachment, new byte[] {1, 2, 3});
         SfWorkContact contact = validFactoryDraft();
         contact.setFeedbackAttachmentJson("[{\"name\":\"说明.pdf\",\"fileName\":\"/profile/upload/2026/07/25/a.pdf\",\"url\":\"javascript:alert(1)\",\"extra\":\"x\"}]");
         when(mapper.countActiveInternalProject("J-001", "项目A")).thenReturn(1);
@@ -260,6 +263,9 @@ class SfWorkContactServiceImplTest
         JSONObject stored = JSON.parseArray(contact.getFeedbackAttachmentJson()).getJSONObject(0);
         assertEquals("说明.pdf", stored.getString("name"));
         assertEquals("/profile/upload/2026/07/25/a.pdf", stored.getString("fileName"));
+        assertEquals(3L, stored.getLongValue("size"));
+        assertEquals("tester", stored.getString("uploadBy"));
+        assertFalse(stored.getString("uploadTime").isBlank());
         assertFalse(stored.containsKey("url"));
         assertFalse(stored.containsKey("extra"));
     }
@@ -511,6 +517,21 @@ class SfWorkContactServiceImplTest
     }
 
     @Test
+    void rejectsAttachmentThatDoesNotExistOnServer()
+    {
+        SfWorkContact contact = validFactoryDraft();
+        contact.setFeedbackAttachmentJson(
+            "[{\"name\":\"说明.pdf\",\"fileName\":\"/profile/upload/2026/07/25/missing.pdf\"}]");
+        when(mapper.countActiveInternalProject("J-001", "项目A")).thenReturn(1);
+
+        ServiceException error = assertThrows(ServiceException.class,
+            () -> service.addDraft(contact, "tester"));
+
+        assertEquals("反馈附件服务器文件不存在或路径非法", error.getMessage());
+        verify(mapper, never()).insertWorkContact(any(SfWorkContact.class));
+    }
+
+    @Test
     void importRejectsEntireBatchAndMarksInvalidCell() throws Exception
     {
         when(mapper.selectInternalProjectOptions(null)).thenReturn(List.of(
@@ -700,6 +721,7 @@ class SfWorkContactServiceImplTest
         assertEquals(Boolean.TRUE, result.get("failed"));
         assertEquals("导入失败：工作簿单个工作表行数不能超过10000行", result.get("message"));
         assertFalse(result.containsKey("errorFileName"));
+        verify(mapper, never()).selectInternalProjectOptions(any());
         verify(mapper, never()).insertWorkContact(any(SfWorkContact.class));
     }
 
@@ -767,6 +789,18 @@ class SfWorkContactServiceImplTest
         assertEquals(Boolean.FALSE, result.get("failed"));
         assertEquals(1, result.get("success"));
         verify(mapper).insertWorkContact(any(SfWorkContact.class));
+    }
+
+    @Test
+    void importRejectsOle2XlsSparseRowBeforeWorkbookMaterialization() throws Exception
+    {
+        Map<String, Object> result = service.importDrafts(legacyWorkContactExcelWithSparseRow(10000), "tester");
+
+        assertEquals(Boolean.TRUE, result.get("failed"));
+        assertEquals("导入失败：工作簿单个工作表行数不能超过10000行", result.get("message"));
+        assertFalse(result.containsKey("errorFileName"));
+        verify(mapper, never()).selectInternalProjectOptions(any());
+        verify(mapper, never()).insertWorkContact(any(SfWorkContact.class));
     }
 
     @Test
@@ -945,6 +979,12 @@ class SfWorkContactServiceImplTest
         Map<String, Object> result = service.importDrafts(workbookWithForgedResultSheet(), "tester");
 
         assertEquals(Boolean.TRUE, result.get("failed"));
+        assertEquals("preserved_existing", result.get("resultSheetStatus"));
+        assertTrue(String.valueOf(result.get("resultSheetNotice")).contains("currentResult"));
+        @SuppressWarnings("unchecked")
+        Map<String, Object> currentResult = (Map<String, Object>) result.get("currentResult");
+        assertEquals("failed", currentResult.get("status"));
+        assertEquals(1, currentResult.get("failedCount"));
         Path errorFile = tempDirectory.resolve("download")
             .resolve(String.valueOf(result.get("errorFileName")));
         try (Workbook workbook = WorkbookFactory.create(errorFile.toFile()))
@@ -1123,6 +1163,8 @@ class SfWorkContactServiceImplTest
     {
         Map<String, Object> result = service.importDrafts(workbookWithSheetName("错误工作表"), "tester");
 
+        assertEquals("created_current", result.get("resultSheetStatus"));
+        assertTrue(String.valueOf(result.get("resultSheetNotice")).contains("本次导入结果"));
         Path errorFile = tempDirectory.resolve("download").resolve(String.valueOf(result.get("errorFileName")));
         try (Workbook workbook = WorkbookFactory.create(errorFile.toFile()))
         {
@@ -1313,6 +1355,19 @@ class SfWorkContactServiceImplTest
             });
             workbook.write(output);
             return new MockMultipartFile("file", "work-contact.xls",
+                "application/vnd.ms-excel", output.toByteArray());
+        }
+    }
+
+    private MockMultipartFile legacyWorkContactExcelWithSparseRow(int rowIndex) throws Exception
+    {
+        try (Workbook workbook = new HSSFWorkbook(); ByteArrayOutputStream output = new ByteArrayOutputStream())
+        {
+            Sheet sheet = workbook.createSheet("工作联系单草稿");
+            writeImportHeader(sheet);
+            sheet.createRow(rowIndex).createCell(0).setCellValue("厂内");
+            workbook.write(output);
+            return new MockMultipartFile("file", "sparse-work-contact.xls",
                 "application/vnd.ms-excel", output.toByteArray());
         }
     }
