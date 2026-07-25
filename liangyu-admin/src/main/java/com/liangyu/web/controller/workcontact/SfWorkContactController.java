@@ -1,8 +1,10 @@
 package com.liangyu.web.controller.workcontact;
 
+import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
@@ -14,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 import com.liangyu.common.annotation.Log;
 import com.liangyu.common.core.controller.BaseController;
 import com.liangyu.common.core.domain.AjaxResult;
@@ -27,9 +30,9 @@ import com.liangyu.system.service.ISfWorkContactService;
 /**
  * 工作联系单草稿控制器。
  *
- * 功能职责：提供内部联系单的元数据、项目候选、列表、详情、草稿保存和流程发起接口。
- * 输入：草稿查询条件、信息录入表单及项目候选搜索词。
- * 输出：统一 Ajax 响应或分页列表。
+ * 功能职责：提供内部联系单的元数据、项目候选、列表、详情、草稿保存、流程发起和原子导入接口。
+ * 输入：草稿查询条件、信息录入表单、项目候选搜索词及 Excel 文件。
+ * 输出：统一 Ajax 响应、分页列表、导入结果或模板文件。
  * 约束：仅暴露厂内范围；本话题只发起并进入项目经理协调，不办理后续节点。
  */
 @RestController
@@ -144,5 +147,31 @@ public class SfWorkContactController extends BaseController
         summary.put("currentNodeIndex", instance.getCurrentNodeIndex());
         summary.put("currentNodeName", instance.getCurrentNodeName());
         return success(summary);
+    }
+
+    /**
+     * 原子导入工作联系单草稿。
+     * 输入：单个 Excel 文件。
+     * 输出：整批成功统计，或整批失败的错误位置和标注文件。
+     * 约束：任一字段错误时所有行均不落库。
+     */
+    @Log(title = "工作联系单", businessType = BusinessType.IMPORT)
+    @PreAuthorize("@ss.hasPermi('workContact:internalContact:import')")
+    @PostMapping("/importData")
+    public AjaxResult importData(@RequestParam("file") MultipartFile file)
+    {
+        return AjaxResult.success("导入完成", workContactService.importDrafts(file, getUsername()));
+    }
+
+    /**
+     * 下载工作联系单草稿导入模板。
+     * 输入：HTTP 响应。
+     * 输出：只包含一期可导入字段的 Excel 模板。
+     */
+    @PreAuthorize("@ss.hasPermi('workContact:internalContact:import')")
+    @PostMapping("/importTemplate")
+    public void importTemplate(HttpServletResponse response) throws IOException
+    {
+        workContactService.writeImportTemplate(response);
     }
 }

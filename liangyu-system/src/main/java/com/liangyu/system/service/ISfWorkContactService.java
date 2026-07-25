@@ -1,16 +1,19 @@
 package com.liangyu.system.service;
 
+import java.io.IOException;
 import java.util.List;
 import java.util.Map;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.web.multipart.MultipartFile;
 import com.liangyu.system.domain.SfWorkContact;
 import com.liangyu.system.domain.SysWorkflowInstance;
 
 /**
  * 工作联系单草稿 Service。
  *
- * 功能职责：封装厂内联系单的查询、草稿保存、流程发起、项目候选和部门元数据。
- * 输入：草稿、当前操作人和项目候选搜索词。
- * 输出：草稿列表、详情、元数据或数据库影响行数。
+ * 功能职责：封装厂内联系单草稿的查询、保存、流程发起、原子导入、项目候选和部门元数据。
+ * 输入：草稿、Excel 文件、当前操作人和项目候选搜索词。
+ * 输出：草稿列表、详情、元数据、导入结果或数据库影响行数。
  * 约束：仅创建人可以修改草稿，且草稿必须引用有效厂内见证计划项目。
  */
 public interface ISfWorkContactService
@@ -38,4 +41,10 @@ public interface ISfWorkContactService
 
     /** 查询厂内项目候选；输入过滤词，输出有效见证计划项目，约束为排除删除和撤回记录。 */
     List<SfWorkContact> selectInternalProjectOptions(String filter);
+
+    /** 导入厂内草稿；输入整份 Excel 和操作人，输出原子导入统计及错误文件引用。 */
+    Map<String, Object> importDrafts(MultipartFile file, String operName);
+
+    /** 下载草稿导入模板；输入 HTTP 响应，输出标准 Excel 文件。 */
+    void writeImportTemplate(HttpServletResponse response) throws IOException;
 }

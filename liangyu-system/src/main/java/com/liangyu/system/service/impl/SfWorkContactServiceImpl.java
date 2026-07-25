@@ -1,22 +1,39 @@
 package com.liangyu.system.service.impl;
 
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
+import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.poi.ss.usermodel.DataFormatter;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.usermodel.Workbook;
+import org.apache.poi.ss.usermodel.WorkbookFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.liangyu.common.core.domain.entity.SysDept;
 import com.liangyu.common.exception.ServiceException;
+import com.liangyu.common.exception.UtilException;
+import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils;
+import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ErrorMark;
+import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ImportSummary;
+import com.liangyu.common.utils.poi.ExcelUtil;
 import com.liangyu.system.domain.SfWorkContact;
 import com.liangyu.system.domain.SysWorkflowInstance;
+import com.liangyu.system.domain.vo.SfWorkContactImportVo;
 import com.liangyu.system.enums.BusinessFormKey;
 import com.liangyu.system.enums.WorkflowInstanceStatus;
 import com.liangyu.system.enums.WorkflowSignMode;
@@ -29,9 +46,9 @@ import com.liangyu.system.service.ISysWorkflowInstanceService;
 /**
  * 工作联系单草稿服务实现。
  *
- * 功能职责：保存厂内联系单草稿、发起通用流程，并校验项目、NCR、涉及事业部和附件元数据。
- * 输入：信息录入节点字段和当前登录用户名。
- * 输出：草稿列表、详情、项目候选或保存结果。
+ * 功能职责：保存或原子导入厂内联系单草稿、发起通用流程，并校验项目、NCR、涉及事业部和附件元数据。
+ * 输入：信息录入节点字段、Excel 文件和当前登录用户名。
+ * 输出：草稿列表、详情、项目候选、保存结果或导入反馈。
  * 约束：流程启动与节点办理严格使用通用流程实例快照，不维护独立业务状态。
  */
 @Service
@@ -42,6 +59,23 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
     private static final int NO = 0;
 
     private static final int YES = 1;
+
+    private static final String IMPORT_SHEET_NAME = "工作联系单草稿";
+
+    private static final int MAX_RESPONSE_ERRORS = 100;
+
+    private static final Map<String, String> IMPORT_HEADERS = Map.of(
+        "联系单范围", "contactScope",
+        "项目工号", "jobNo",
+        "问题分类", "problemCategory",
+        "是否涉及厂内NCR", "involvesFactoryNcr",
+        "厂内NCR编号", "factoryNcrNo",
+        "主题", "subject",
+        "涉及事业部", "involvedDepartments",
+        "监造意见", "supervisionOpinion");
+
+    private static final Map<String, Integer> PROBLEM_CATEGORIES = Map.of(
+        "质量", 0, "技术", 1, "管理", 2, "其他", 3);
 
     @Autowired
     private SfWorkContactMapper workContactMapper;
@@ -127,6 +161,17 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
             throw new ServiceException("新增草稿不能携带联系单ID");
         }
         normalizeAndValidateDraft(contact);
+        return insertNewDraft(contact, operName);
+    }
+
+    /**
+     * 生成编号并插入一条已校验草稿。
+     * 输入：完成业务校验的草稿和操作人。
+     * 输出：数据库受影响行数。
+     * 约束：调用方必须在同一事务中完成校验和写入。
+     */
+    private int insertNewDraft(SfWorkContact contact, String operName)
+    {
         contact.setContactNo(formCodeService.nextCode(BusinessFormKey.WORK_CONTACT.code(), operName));
         contact.setCreateBy(operName);
         contact.setUpdateBy(operName);
@@ -194,6 +239,523 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
     public List<SfWorkContact> selectInternalProjectOptions(String filter)
     {
         return workContactMapper.selectInternalProjectOptions(StringUtils.trimToNull(filter));
+    }
+
+    /**
+     * 原子导入厂内工作联系单草稿。
+     * 输入：标准模板 Excel 和当前操作人。
+     * 输出：整批统计、结构化错误及错误标注文件。
+     * 约束：全部行校验完成后才生成编号并写库，任一字段错误时零写入。
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> importDrafts(MultipartFile file, String operName)
+    {
+        String fileName = file == null ? "" : StringUtils.defaultIfBlank(file.getOriginalFilename(), "unknown.xlsx");
+        byte[] workbookBytes;
+        try
+        {
+            validateImportFile(file);
+            workbookBytes = file.getBytes();
+        }
+        catch (ServiceException e)
+        {
+            return failedImportResult(fileName, null, 0, 1, List.of(fileError(e.getMessage())), List.of(),
+                e.getMessage());
+        }
+        catch (IOException e)
+        {
+            return failedImportResult(fileName, null, 0, 1, List.of(fileError("导入失败：文件读取失败")),
+                List.of(), "导入失败：文件读取失败");
+        }
+
+        ImportParseResult parsed;
+        try
+        {
+            parsed = parseImportFile(workbookBytes);
+        }
+        catch (ServiceException e)
+        {
+            return failedImportResult(fileName, workbookBytes, 0, 1, List.of(fileError(e.getMessage())),
+                List.of(), e.getMessage());
+        }
+        if (parsed.totalRows == 0)
+        {
+            return failedImportResult(fileName, workbookBytes, 0, 1,
+                List.of(fileError("工作联系单草稿没有可导入数据")), List.of(),
+                "工作联系单草稿没有可导入数据");
+        }
+        if (parsed.errorCount > 0)
+        {
+            return failedImportResult(fileName, workbookBytes, parsed.totalRows, parsed.errorCount,
+                parsed.responseErrors, parsed.errorMarks,
+                "数据校验失败，未导入任何数据；请下载错误文件修改后重新上传");
+        }
+
+        for (SfWorkContact contact : parsed.validRows)
+        {
+            if (insertNewDraft(contact, operName) != 1)
+            {
+                throw new ServiceException("工作联系单草稿导入失败，请重试");
+            }
+        }
+        return successfulImportResult(fileName, parsed.validRows.size());
+    }
+
+    /**
+     * 输出一期草稿导入模板。
+     * 输入：HTTP 响应。
+     * 输出：固定八列的工作联系单草稿模板。
+     * 约束：模板不包含项目名称、联系单编号、附件和审计字段。
+     */
+    @Override
+    public void writeImportTemplate(HttpServletResponse response) throws IOException
+    {
+        new ExcelUtil<>(SfWorkContactImportVo.class).importTemplateExcel(response, IMPORT_SHEET_NAME);
+    }
+
+    private void validateImportFile(MultipartFile file)
+    {
+        if (file == null || file.isEmpty())
+        {
+            throw new ServiceException("导入失败：请选择工作联系单 Excel 文件");
+        }
+        String fileName = StringUtils.defaultString(file.getOriginalFilename()).toLowerCase();
+        if (!fileName.endsWith(".xlsx") && !fileName.endsWith(".xls"))
+        {
+            throw new ServiceException("导入失败：仅支持 .xlsx 或 .xls 文件");
+        }
+    }
+
+    /**
+     * 解析固定单 Sheet 模板并收集所有可定位字段错误。
+     * 输入：原始工作簿字节。
+     * 输出：有效草稿、错误坐标和总业务行数。
+     * 约束：项目名称只读取有效厂内见证计划，部门只读取启用组织。
+     */
+    private ImportParseResult parseImportFile(byte[] workbookBytes)
+    {
+        Map<String, List<String>> projectsByJobNo = loadInternalProjectsByJobNo();
+        Map<String, List<SysDept>> departmentsByName = loadActiveDepartmentsByName();
+        ImportParseResult result = new ImportParseResult();
+        try (Workbook workbook = WorkbookFactory.create(new ByteArrayInputStream(workbookBytes)))
+        {
+            Sheet sheet = workbook.getSheet(IMPORT_SHEET_NAME);
+            if (sheet == null)
+            {
+                throw new ServiceException("导入失败：缺少工作表“" + IMPORT_SHEET_NAME + "”，请使用标准模板");
+            }
+            ImportHeader header = findImportHeader(sheet);
+            if (header == null)
+            {
+                throw new ServiceException("导入失败：表头必须包含" + String.join("、", IMPORT_HEADERS.keySet()));
+            }
+            for (int rowIndex = header.rowIndex + 1; rowIndex <= sheet.getLastRowNum(); rowIndex++)
+            {
+                Row row = sheet.getRow(rowIndex);
+                if (row == null || isImportRowBlank(row, header))
+                {
+                    continue;
+                }
+                result.totalRows++;
+                ImportRowResult rowResult = parseImportRow(row, header, projectsByJobNo, departmentsByName);
+                if (!rowResult.errors.isEmpty())
+                {
+                    result.errorCount += rowResult.errors.size();
+                    for (CellError error : rowResult.errors)
+                    {
+                        String columnName = columnName(error.columnKey());
+                        String originalValue = readText(row, header.columns.get(error.columnKey()));
+                        // 响应只保留可读数量；错误文件仍标注全部字段，汇总数也不受截断影响。
+                        if (result.responseErrors.size() < MAX_RESPONSE_ERRORS)
+                        {
+                            result.responseErrors.add(importError(sheet.getSheetName(), rowIndex + 1,
+                                error.columnKey(), header.columns.get(error.columnKey()) + 1, columnName,
+                                originalValue, error.message(), rowResult.contact.getJobNo()));
+                        }
+                        result.errorMarks.add(new ErrorMark(sheet.getSheetName(), rowIndex,
+                            header.columns.get(error.columnKey()), header.rowIndex, header.lastColumnIndex,
+                            buildErrorExplanation(columnName, originalValue, error.message())));
+                    }
+                }
+                else
+                {
+                    result.validRows.add(rowResult.contact);
+                }
+            }
+            return result;
+        }
+        catch (ServiceException e)
+        {
+            throw e;
+        }
+        catch (Exception e)
+        {
+            throw new ServiceException("导入失败：文件格式不支持或内容无法解析，请使用标准模板");
+        }
+    }
+
+    /**
+     * 按模板字段口径解析一行并一次收集所有可修正错误。
+     * 输入：Excel 行、表头坐标以及项目和部门索引。
+     * 输出：已带出项目名称的草稿，或按具体列归集的错误。
+     * 约束：不在此方法写库或生成联系单编号。
+     */
+    private ImportRowResult parseImportRow(Row row, ImportHeader header,
+        Map<String, List<String>> projectsByJobNo, Map<String, List<SysDept>> departmentsByName)
+    {
+        ImportRowResult result = new ImportRowResult();
+        SfWorkContact contact = result.contact;
+        String scope = readText(row, header.columns.get("contactScope"));
+        String jobNo = readText(row, header.columns.get("jobNo"));
+        String category = readText(row, header.columns.get("problemCategory"));
+        String ncrFlag = readText(row, header.columns.get("involvesFactoryNcr"));
+        String ncrNo = readText(row, header.columns.get("factoryNcrNo"));
+        String subject = readText(row, header.columns.get("subject"));
+        String departments = readText(row, header.columns.get("involvedDepartments"));
+        String opinion = readText(row, header.columns.get("supervisionOpinion"));
+
+        if (StringUtils.isBlank(scope))
+        {
+            result.addError("contactScope", "联系单范围不能为空");
+        }
+        else if ("厂内".equals(scope) || "1".equals(scope))
+        {
+            contact.setContactScope(FACTORY_SCOPE);
+        }
+        else
+        {
+            result.addError("contactScope", "当前导入仅支持厂内工作联系单草稿");
+        }
+
+        contact.setJobNo(jobNo);
+        if (StringUtils.isBlank(jobNo))
+        {
+            result.addError("jobNo", "项目工号不能为空");
+        }
+        else if (jobNo.length() > 100)
+        {
+            result.addError("jobNo", "项目工号长度不能超过100个字符");
+        }
+        else
+        {
+            List<String> projectNames = projectsByJobNo.getOrDefault(jobNo, List.of());
+            if (projectNames.isEmpty())
+            {
+                result.addError("jobNo", "项目工号不在有效厂内见证计划中");
+            }
+            else if (projectNames.size() > 1)
+            {
+                result.addError("jobNo", "项目工号对应多个项目名称，请先维护厂内见证计划");
+            }
+            else
+            {
+                contact.setProjectName(projectNames.get(0));
+            }
+        }
+
+        Integer categoryCode = PROBLEM_CATEGORIES.get(category);
+        if (categoryCode == null)
+        {
+            result.addError("problemCategory", "问题分类只能为质量、技术、管理或其他");
+        }
+        contact.setProblemCategory(categoryCode);
+
+        Integer ncrCode = parseYesNo(ncrFlag);
+        if (ncrCode == null)
+        {
+            result.addError("involvesFactoryNcr", "是否涉及厂内NCR只能填写是或否");
+        }
+        contact.setInvolvesFactoryNcr(ncrCode);
+        contact.setFactoryNcrNo(ncrNo);
+        if (ncrNo.length() > 100)
+        {
+            result.addError("factoryNcrNo", "厂内NCR编号长度不能超过100个字符");
+        }
+        if (Objects.equals(ncrCode, YES) && StringUtils.isBlank(ncrNo))
+        {
+            result.addError("factoryNcrNo", "涉及厂内NCR时必须填写厂内NCR编号");
+        }
+        if (Objects.equals(ncrCode, NO))
+        {
+            contact.setFactoryNcrNo("");
+        }
+
+        contact.setSubject(StringUtils.defaultIfBlank(subject,
+            StringUtils.isBlank(jobNo) ? "" : "关于【" + jobNo + "】的工作联系单"));
+        if (contact.getSubject().length() > 255)
+        {
+            result.addError("subject", "主题长度不能超过255个字符");
+        }
+
+        applyImportedDepartments(contact, departments, departmentsByName, result);
+        contact.setSupervisionOpinion(opinion);
+        if (StringUtils.isBlank(opinion))
+        {
+            result.addError("supervisionOpinion", "监造意见不能为空");
+        }
+        else if (opinion.length() > 4000)
+        {
+            result.addError("supervisionOpinion", "监造意见长度不能超过4000个字符");
+        }
+        contact.setFeedbackAttachmentJson("[]");
+        return result;
+    }
+
+    /**
+     * 将中文顿号分隔的部门名称转换为 ID 和名称快照。
+     * 输入：原始部门文本与启用部门索引。
+     * 输出：草稿部门快照，或定位到“涉及事业部”列的错误。
+     * 约束：同名部门无法唯一识别时拒绝导入，避免绑定错误组织。
+     */
+    private void applyImportedDepartments(SfWorkContact contact, String text,
+        Map<String, List<SysDept>> departmentsByName, ImportRowResult result)
+    {
+        if (StringUtils.isBlank(text))
+        {
+            contact.setInvolvedDeptIds(List.of());
+            contact.setInvolvedDeptJson("[]");
+            return;
+        }
+        Set<String> names = new LinkedHashSet<>();
+        for (String rawName : text.split("、"))
+        {
+            String name = StringUtils.trimToEmpty(rawName);
+            if (StringUtils.isNotBlank(name))
+            {
+                names.add(name);
+            }
+        }
+        List<Long> ids = new ArrayList<>();
+        List<Map<String, Object>> snapshots = new ArrayList<>();
+        for (String name : names)
+        {
+            List<SysDept> matches = departmentsByName.getOrDefault(name, List.of());
+            if (matches.isEmpty())
+            {
+                result.addError("involvedDepartments", "涉及事业部“" + name + "”不存在或已停用");
+                continue;
+            }
+            if (matches.size() > 1)
+            {
+                result.addError("involvedDepartments", "涉及事业部“" + name + "”无法唯一识别");
+                continue;
+            }
+            SysDept department = matches.get(0);
+            ids.add(department.getDeptId());
+            Map<String, Object> snapshot = new LinkedHashMap<>();
+            snapshot.put("deptId", department.getDeptId());
+            snapshot.put("deptName", department.getDeptName());
+            snapshots.add(snapshot);
+        }
+        contact.setInvolvedDeptIds(ids);
+        contact.setInvolvedDeptJson(JSON.toJSONString(snapshots));
+    }
+
+    private Map<String, List<String>> loadInternalProjectsByJobNo()
+    {
+        Map<String, List<String>> projects = new LinkedHashMap<>();
+        List<SfWorkContact> options = workContactMapper.selectInternalProjectOptions(null);
+        if (options == null)
+        {
+            return projects;
+        }
+        for (SfWorkContact option : options)
+        {
+            String jobNo = StringUtils.trimToEmpty(option.getJobNo());
+            String projectName = StringUtils.trimToEmpty(option.getProjectName());
+            if (StringUtils.isBlank(jobNo) || StringUtils.isBlank(projectName))
+            {
+                continue;
+            }
+            List<String> names = projects.computeIfAbsent(jobNo, ignored -> new ArrayList<>());
+            if (!names.contains(projectName))
+            {
+                names.add(projectName);
+            }
+        }
+        return projects;
+    }
+
+    private Map<String, List<SysDept>> loadActiveDepartmentsByName()
+    {
+        Map<String, List<SysDept>> departments = new LinkedHashMap<>();
+        for (SysDept department : selectActiveDepartments())
+        {
+            String name = StringUtils.trimToEmpty(department.getDeptName());
+            if (StringUtils.isNotBlank(name))
+            {
+                departments.computeIfAbsent(name, ignored -> new ArrayList<>()).add(department);
+            }
+        }
+        return departments;
+    }
+
+    private ImportHeader findImportHeader(Sheet sheet)
+    {
+        DataFormatter formatter = new DataFormatter();
+        Set<String> expectedKeys = Set.copyOf(IMPORT_HEADERS.values());
+        for (int rowIndex = 0; rowIndex <= Math.min(sheet.getLastRowNum(), 9); rowIndex++)
+        {
+            Row row = sheet.getRow(rowIndex);
+            if (row == null)
+            {
+                continue;
+            }
+            ImportHeader header = new ImportHeader(rowIndex, findLastColumn(sheet));
+            for (int columnIndex = 0; columnIndex < row.getLastCellNum(); columnIndex++)
+            {
+                String name = normalizeHeader(formatter.formatCellValue(row.getCell(columnIndex)));
+                String key = IMPORT_HEADERS.get(name);
+                if (key != null)
+                {
+                    header.columns.putIfAbsent(key, columnIndex);
+                }
+            }
+            if (header.columns.keySet().containsAll(expectedKeys))
+            {
+                return header;
+            }
+        }
+        return null;
+    }
+
+    private boolean isImportRowBlank(Row row, ImportHeader header)
+    {
+        return header.columns.values().stream().allMatch(column -> StringUtils.isBlank(readText(row, column)));
+    }
+
+    private String readText(Row row, Integer columnIndex)
+    {
+        if (row == null || columnIndex == null || row.getCell(columnIndex) == null)
+        {
+            return "";
+        }
+        return StringUtils.trimToEmpty(new DataFormatter().formatCellValue(row.getCell(columnIndex)));
+    }
+
+    private int findLastColumn(Sheet sheet)
+    {
+        int lastColumn = -1;
+        for (Row row : sheet)
+        {
+            lastColumn = Math.max(lastColumn, row.getLastCellNum() - 1);
+        }
+        return lastColumn;
+    }
+
+    private String normalizeHeader(String text)
+    {
+        return StringUtils.defaultString(text).replaceAll("\\s+", "");
+    }
+
+    private Integer parseYesNo(String text)
+    {
+        // “是否涉及厂内NCR”是可选导入值，空白按页面默认值“否”处理。
+        if (StringUtils.isBlank(text) || "否".equals(text) || "0".equals(text)
+            || "N".equalsIgnoreCase(text))
+        {
+            return NO;
+        }
+        if ("是".equals(text) || "1".equals(text) || "Y".equalsIgnoreCase(text))
+        {
+            return YES;
+        }
+        return null;
+    }
+
+    private String columnName(String columnKey)
+    {
+        return IMPORT_HEADERS.entrySet().stream()
+            .filter(entry -> entry.getValue().equals(columnKey))
+            .map(Map.Entry::getKey)
+            .findFirst()
+            .orElse(columnKey);
+    }
+
+    private String buildErrorExplanation(String columnName, String originalValue, String reason)
+    {
+        String value = StringUtils.isBlank(originalValue) ? "当前值为空" : "值“" + originalValue + "”";
+        return columnName + "：" + value + "，" + reason;
+    }
+
+    private Map<String, Object> importError(String sheetName, int rowNumber, String columnKey,
+        int columnIndex, String columnName, String originalValue, String message, String jobNo)
+    {
+        Map<String, Object> error = new LinkedHashMap<>();
+        error.put("sheetName", sheetName);
+        error.put("rowNumber", rowNumber);
+        error.put("columnIndex", columnIndex);
+        error.put("columnKey", columnKey);
+        error.put("columnName", columnName);
+        error.put("originalValue", originalValue);
+        error.put("message", message);
+        error.put("reason", message);
+        error.put("jobNo", jobNo);
+        return error;
+    }
+
+    private Map<String, Object> fileError(String message)
+    {
+        return importError("", 0, "", 0, "", "", message, null);
+    }
+
+    private Map<String, Object> successfulImportResult(String fileName, int total)
+    {
+        Map<String, Object> result = importResult(fileName, total, total, 0, 0, false, "success", "导入成功");
+        result.put("created", total);
+        result.put("updated", 0);
+        result.put("draftStatusLabel", "草稿");
+        result.put("errorCount", 0);
+        result.put("errors", List.of());
+        return result;
+    }
+
+    /**
+     * 生成原子失败结果并基于原工作簿制作错误标注文件。
+     * 输入：整批统计、可展示错误和全部错误坐标。
+     * 输出：success=0、skipped=0、failedCount=total 的统一结果。
+     * 约束：错误文件生成失败不能掩盖原始业务错误。
+     */
+    private Map<String, Object> failedImportResult(String fileName, byte[] workbookBytes, int total,
+        int errorCount, List<Map<String, Object>> errors, List<ErrorMark> marks, String message)
+    {
+        Map<String, Object> result = importResult(fileName, total, 0, total, 0, true, "failed", message);
+        result.put("created", 0);
+        result.put("updated", 0);
+        result.put("errorCount", errorCount);
+        result.put("errors", errors);
+        if (workbookBytes != null && workbookBytes.length > 0)
+        {
+            try
+            {
+                result.put("errorFileName", ExcelImportErrorFileUtils.markAndSave(workbookBytes, fileName, marks,
+                    new ImportSummary(total, 0, total, 0, null)));
+            }
+            catch (UtilException e)
+            {
+                result.put("message", message + "；" + e.getMessage());
+                result.put("remark", result.get("message"));
+            }
+        }
+        return result;
+    }
+
+    private Map<String, Object> importResult(String fileName, int total, int success, int failedCount,
+        int skipped, boolean failed, String status, String message)
+    {
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("fileName", fileName);
+        result.put("total", total);
+        result.put("success", success);
+        result.put("failedCount", failedCount);
+        result.put("skipped", skipped);
+        result.put("failed", failed);
+        result.put("status", status);
+        result.put("statusLabel", failed ? "失败" : "成功");
+        result.put("message", message);
+        result.put("remark", message);
+        return result;
     }
 
     /**
@@ -573,5 +1135,65 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         option.put("label", label);
         option.put("value", value);
         return option;
+    }
+
+    /**
+     * 导入表头坐标。
+     * 约束：行列索引均使用 POI 零基坐标。
+     */
+    private static class ImportHeader
+    {
+        private final int rowIndex;
+
+        private final int lastColumnIndex;
+
+        private final Map<String, Integer> columns = new LinkedHashMap<>();
+
+        private ImportHeader(int rowIndex, int lastColumnIndex)
+        {
+            this.rowIndex = rowIndex;
+            this.lastColumnIndex = lastColumnIndex;
+        }
+    }
+
+    /**
+     * 整份导入文件的内存校验结果。
+     * 约束：只有 errorCount 为零时 validRows 才允许进入写库阶段。
+     */
+    private static class ImportParseResult
+    {
+        private int totalRows;
+
+        private int errorCount;
+
+        private final List<SfWorkContact> validRows = new ArrayList<>();
+
+        private final List<Map<String, Object>> responseErrors = new ArrayList<>();
+
+        private final List<ErrorMark> errorMarks = new ArrayList<>();
+    }
+
+    /**
+     * 单行草稿解析结果。
+     * 约束：同一字段同一原因只记录一次。
+     */
+    private static class ImportRowResult
+    {
+        private final SfWorkContact contact = new SfWorkContact();
+
+        private final List<CellError> errors = new ArrayList<>();
+
+        private void addError(String columnKey, String message)
+        {
+            CellError error = new CellError(columnKey, message);
+            if (!errors.contains(error))
+            {
+                errors.add(error);
+            }
+        }
+    }
+
+    private record CellError(String columnKey, String message)
+    {
     }
 }

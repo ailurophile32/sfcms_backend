@@ -8,12 +8,28 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.when;
 
+import java.io.ByteArrayOutputStream;
 import java.lang.reflect.Field;
+import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
+import org.apache.poi.ss.usermodel.FillPatternType;
+import org.apache.poi.ss.usermodel.Font;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.usermodel.Workbook;
+import org.apache.poi.ss.usermodel.WorkbookFactory;
+import org.apache.poi.xssf.usermodel.XSSFCellStyle;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.mockito.ArgumentCaptor;
+import org.springframework.mock.web.MockMultipartFile;
+import com.liangyu.common.config.LiangYuConfig;
 import com.liangyu.common.core.domain.entity.SysDept;
 import com.liangyu.common.exception.ServiceException;
 import com.alibaba.fastjson2.JSON;
@@ -38,6 +54,9 @@ import com.liangyu.system.service.ISysWorkflowInstanceService;
  */
 class SfWorkContactServiceImplTest
 {
+    @TempDir
+    Path tempDirectory;
+
     private SfWorkContactServiceImpl service;
 
     private SfWorkContactMapper mapper;
@@ -51,6 +70,7 @@ class SfWorkContactServiceImplTest
     @BeforeEach
     void setUp() throws Exception
     {
+        new LiangYuConfig().setProfile(tempDirectory.toString());
         service = new SfWorkContactServiceImpl();
         mapper = org.mockito.Mockito.mock(SfWorkContactMapper.class);
         formCodeService = org.mockito.Mockito.mock(ISysFormCodeService.class);
@@ -472,6 +492,73 @@ class SfWorkContactServiceImplTest
             .thenReturn(started);
     }
 
+    @Test
+    void importRejectsEntireBatchAndMarksInvalidCell() throws Exception
+    {
+        when(mapper.selectInternalProjectOptions(null)).thenReturn(List.of(
+            project("J-001", "项目A"), project("J-002", "项目B")));
+        when(deptMapper.selectDeptList(any(SysDept.class))).thenReturn(List.of());
+
+        Map<String, Object> result = service.importDrafts(workContactExcel(new Object[][] {
+            {"厂内", "J-001", "质量", "否", "", "", "", "有效监造意见"},
+            {"厂内", "J-002", "进度", "否", "", "", "", "另一条有效说明"}
+        }), "tester");
+
+        assertEquals(Boolean.TRUE, result.get("failed"));
+        assertEquals(2, result.get("total"));
+        assertEquals(0, result.get("success"));
+        assertEquals(2, result.get("failedCount"));
+        assertEquals(0, result.get("skipped"));
+        verify(mapper, never()).insertWorkContact(any(SfWorkContact.class));
+
+        Path errorFile = tempDirectory.resolve("download").resolve(String.valueOf(result.get("errorFileName")));
+        try (Workbook workbook = WorkbookFactory.create(errorFile.toFile()))
+        {
+            Row errorRow = workbook.getSheet("工作联系单草稿").getRow(2);
+            XSSFCellStyle rowStyle = (XSSFCellStyle) errorRow.getCell(0).getCellStyle();
+            XSSFCellStyle cellStyle = (XSSFCellStyle) errorRow.getCell(2).getCellStyle();
+            assertEquals("FFFFFBE6", rowStyle.getFillForegroundXSSFColor().getARGBHex());
+            assertEquals(FillPatternType.SOLID_FOREGROUND, rowStyle.getFillPattern());
+            Font errorFont = workbook.getFontAt(cellStyle.getFontIndexAsInt());
+            assertEquals("FFFF4D4F",
+                ((org.apache.poi.xssf.usermodel.XSSFFont) errorFont).getXSSFColor().getARGBHex());
+            assertEquals("错误说明", workbook.getSheet("工作联系单草稿").getRow(0).getCell(8).getStringCellValue());
+        }
+    }
+
+    @Test
+    void importPersistsValidBatchAsOwnedDrafts() throws Exception
+    {
+        when(mapper.selectInternalProjectOptions(null)).thenReturn(List.of(
+            project("J-001", "项目A"), project("J-002", "项目B")));
+        SysDept department = new SysDept();
+        department.setDeptId(12L);
+        department.setDeptName("发电机事业部");
+        department.setStatus("0");
+        when(deptMapper.selectDeptList(any(SysDept.class))).thenReturn(List.of(department));
+        when(formCodeService.nextCode(BusinessFormKey.WORK_CONTACT.code(), "tester"))
+            .thenReturn("GZLX-001", "GZLX-002");
+        when(mapper.insertWorkContact(any(SfWorkContact.class))).thenReturn(1);
+
+        Map<String, Object> result = service.importDrafts(workContactExcel(new Object[][] {
+            {"厂内", "J-001", "质量", "是", "NCR-01", "", "发电机事业部", "监造意见A"},
+            {"厂内", "J-002", "技术", "否", "", "自定义主题", "", "监造意见B"}
+        }), "tester");
+
+        assertEquals(Boolean.FALSE, result.get("failed"));
+        assertEquals(2, result.get("success"));
+        assertEquals(2, result.get("created"));
+        ArgumentCaptor<SfWorkContact> captor = ArgumentCaptor.forClass(SfWorkContact.class);
+        verify(mapper, times(2)).insertWorkContact(captor.capture());
+        List<SfWorkContact> contacts = captor.getAllValues();
+        assertEquals("项目A", contacts.get(0).getProjectName());
+        assertEquals("关于【J-001】的工作联系单", contacts.get(0).getSubject());
+        assertEquals("[{\"deptId\":12,\"deptName\":\"发电机事业部\"}]",
+            contacts.get(0).getInvolvedDeptJson());
+        assertEquals("tester", contacts.get(0).getCreateBy());
+        assertEquals("草稿", result.get("draftStatusLabel"));
+    }
+
     private SfWorkContact validFactoryDraft()
     {
         SfWorkContact contact = new SfWorkContact();
@@ -484,6 +571,42 @@ class SfWorkContactServiceImplTest
         contact.setSupervisionOpinion("需要协调的质量问题说明");
         contact.setRevision(0);
         return contact;
+    }
+
+    private SfWorkContact project(String jobNo, String projectName)
+    {
+        SfWorkContact project = new SfWorkContact();
+        project.setJobNo(jobNo);
+        project.setProjectName(projectName);
+        return project;
+    }
+
+    private MockMultipartFile workContactExcel(Object[][] rows) throws Exception
+    {
+        try (Workbook workbook = new XSSFWorkbook(); ByteArrayOutputStream output = new ByteArrayOutputStream())
+        {
+            Sheet sheet = workbook.createSheet("工作联系单草稿");
+            Row header = sheet.createRow(0);
+            String[] headers = {
+                "联系单范围", "项目工号", "问题分类", "是否涉及厂内NCR",
+                "厂内NCR编号", "主题", "涉及事业部", "监造意见"
+            };
+            for (int i = 0; i < headers.length; i++)
+            {
+                header.createCell(i).setCellValue(headers[i]);
+            }
+            for (int rowIndex = 0; rowIndex < rows.length; rowIndex++)
+            {
+                Row row = sheet.createRow(rowIndex + 1);
+                for (int columnIndex = 0; columnIndex < rows[rowIndex].length; columnIndex++)
+                {
+                    row.createCell(columnIndex).setCellValue(String.valueOf(rows[rowIndex][columnIndex]));
+                }
+            }
+            workbook.write(output);
+            return new MockMultipartFile("file", "work-contact.xlsx",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", output.toByteArray());
+        }
     }
 
     private void setField(String name, Object value) throws Exception
