@@ -10,6 +10,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.poi.ss.usermodel.DataFormatter;
@@ -71,6 +73,24 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
     private static final int MAX_IMPORT_CELLS = 50100;
 
     private static final int MAX_HEADER_SCAN_ROWS = 10;
+
+    /*
+     * 标准 5000 行、9 列模板的 XLSX 通常只有几十个 ZIP 条目且解压体积远低于以下阈值；
+     * 这里保留共享字符串、样式、错误说明 Sheet 的合理余量，同时在 POI 打开前阻断压缩炸弹。
+     */
+    private static final int MAX_XLSX_ENTRIES = 512;
+
+    private static final long MAX_XLSX_ENTRY_BYTES = 32L * 1024 * 1024;
+
+    private static final long MAX_XLSX_TOTAL_BYTES = 96L * 1024 * 1024;
+
+    private static final int MAX_WORKBOOK_SHEETS = 32;
+
+    private static final int MAX_WORKBOOK_ROWS_PER_SHEET = 10000;
+
+    private static final int MAX_WORKBOOK_COLUMNS_PER_SHEET = 256;
+
+    private static final int MAX_WORKBOOK_PHYSICAL_CELLS = 100000;
 
     private static final int MAX_ERROR_VALUE_PREVIEW_LENGTH = 500;
 
@@ -260,6 +280,12 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
             validateImportFile(file);
             workbookBytes = file.getBytes();
             validateImportBytes(workbookBytes);
+            validateImportArchive(fileName, workbookBytes);
+        }
+        catch (ImportResourceLimitException e)
+        {
+            return failedImportResult(fileName, null, 0, 1, List.of(fileError(e.getMessage())), List.of(),
+                e.getMessage());
         }
         catch (ServiceException e)
         {
@@ -276,6 +302,11 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         try
         {
             parsed = parseImportFile(workbookBytes);
+        }
+        catch (ImportResourceLimitException e)
+        {
+            return failedImportResult(fileName, null, 0, 1, List.of(fileError(e.getMessage())),
+                List.of(), e.getMessage());
         }
         catch (ServiceException e)
         {
@@ -337,6 +368,59 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
     }
 
     /**
+     * 在 POI 打开 XLSX 前流式检查 ZIP 解压边界。
+     * 输入：上传文件名和原始字节。
+     * 输出：无。
+     * 约束：资源超限异常必须在错误文件生成前结束，禁止再次打开危险文件。
+     */
+    private void validateImportArchive(String fileName, byte[] workbookBytes)
+    {
+        if (!StringUtils.endsWithIgnoreCase(fileName, ".xlsx"))
+        {
+            return;
+        }
+        int entryCount = 0;
+        long totalExpandedBytes = 0;
+        byte[] buffer = new byte[8192];
+        try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(workbookBytes)))
+        {
+            ZipEntry entry;
+            while ((entry = zip.getNextEntry()) != null)
+            {
+                entryCount++;
+                if (entryCount > MAX_XLSX_ENTRIES)
+                {
+                    throw new ImportResourceLimitException("导入失败：XLSX内部文件数量不能超过512个");
+                }
+                long entryExpandedBytes = 0;
+                int read;
+                while ((read = zip.read(buffer)) != -1)
+                {
+                    entryExpandedBytes += read;
+                    totalExpandedBytes += read;
+                    if (entryExpandedBytes > MAX_XLSX_ENTRY_BYTES)
+                    {
+                        throw new ImportResourceLimitException("导入失败：XLSX内部文件解压后不能超过32MB");
+                    }
+                    if (totalExpandedBytes > MAX_XLSX_TOTAL_BYTES)
+                    {
+                        throw new ImportResourceLimitException("导入失败：XLSX解压后总大小不能超过96MB");
+                    }
+                }
+                zip.closeEntry();
+            }
+        }
+        catch (ImportResourceLimitException e)
+        {
+            throw e;
+        }
+        catch (IOException e)
+        {
+            throw new ImportResourceLimitException("导入失败：XLSX压缩包无法安全读取");
+        }
+    }
+
+    /**
      * 解析固定单 Sheet 模板并收集所有可定位字段错误。
      * 输入：原始工作簿字节。
      * 输出：有效草稿、错误坐标和总业务行数。
@@ -349,6 +433,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         ImportParseResult result = new ImportParseResult();
         try (Workbook workbook = WorkbookFactory.create(new ByteArrayInputStream(workbookBytes)))
         {
+            validateWorkbookBounds(workbook);
             Sheet sheet = workbook.getSheet(IMPORT_SHEET_NAME);
             if (sheet == null)
             {
@@ -404,9 +489,47 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         {
             throw e;
         }
+        catch (ImportResourceLimitException e)
+        {
+            throw e;
+        }
         catch (Exception e)
         {
             throw new ServiceException("导入失败：文件格式不支持或内容无法解析，请使用标准模板");
+        }
+    }
+
+    /**
+     * POI 打开后检查整份工作簿，而非只检查目标 Sheet。
+     * 输入：已打开工作簿。
+     * 输出：无。
+     * 约束：限制隐藏 Sheet 和非目标 Sheet 的稀疏维度及全工作簿物理单元格总量。
+     */
+    private void validateWorkbookBounds(Workbook workbook)
+    {
+        if (workbook.getNumberOfSheets() > MAX_WORKBOOK_SHEETS)
+        {
+            throw new ImportResourceLimitException("导入失败：工作簿工作表数量不能超过32个");
+        }
+        int totalPhysicalCells = 0;
+        for (Sheet sheet : workbook)
+        {
+            if (sheet.getLastRowNum() >= MAX_WORKBOOK_ROWS_PER_SHEET)
+            {
+                throw new ImportResourceLimitException("导入失败：工作簿单个工作表行数不能超过10000行");
+            }
+            for (Row row : sheet)
+            {
+                if (row.getLastCellNum() > MAX_WORKBOOK_COLUMNS_PER_SHEET)
+                {
+                    throw new ImportResourceLimitException("导入失败：工作簿单个工作表列数不能超过256列");
+                }
+                totalPhysicalCells += row.getPhysicalNumberOfCells();
+                if (totalPhysicalCells > MAX_WORKBOOK_PHYSICAL_CELLS)
+                {
+                    throw new ImportResourceLimitException("导入失败：工作簿单元格数量不能超过100000个");
+                }
+            }
         }
     }
 
@@ -1304,5 +1427,19 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
 
     private record CellError(String columnKey, String message)
     {
+    }
+
+    /**
+     * 导入文件资源边界异常。
+     * 约束：调用方识别该异常后不得把原始文件交给错误文件生成器再次打开。
+     */
+    private static class ImportResourceLimitException extends RuntimeException
+    {
+        private static final long serialVersionUID = 1L;
+
+        private ImportResourceLimitException(String message)
+        {
+            super(message);
+        }
     }
 }

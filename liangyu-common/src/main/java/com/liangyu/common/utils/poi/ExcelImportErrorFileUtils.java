@@ -26,11 +26,13 @@ import org.apache.poi.hssf.usermodel.HSSFWorkbook;
 import org.apache.poi.hssf.util.HSSFColor;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellStyle;
+import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.ss.usermodel.FillPatternType;
 import org.apache.poi.ss.usermodel.Font;
 import org.apache.poi.ss.usermodel.HorizontalAlignment;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.usermodel.SheetVisibility;
 import org.apache.poi.ss.usermodel.VerticalAlignment;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.usermodel.WorkbookFactory;
@@ -55,6 +57,10 @@ public final class ExcelImportErrorFileUtils
     private static final String RESULT_SHEET_NAME = "导入结果说明";
 
     private static final String ERROR_MESSAGE_HEADER = "错误说明";
+
+    private static final String MARK_METADATA_SHEET_NAME = "__sfj_import_marks";
+
+    private static final String MARK_METADATA_VERSION = "1";
 
     private static final byte[] ERROR_ROW_RGB = new byte[] {(byte) 0xFF, (byte) 0xFB, (byte) 0xE6};
 
@@ -95,10 +101,11 @@ public final class ExcelImportErrorFileUtils
         }
         try (Workbook workbook = WorkbookFactory.create(new ByteArrayInputStream(workbookBytes)))
         {
+            Map<String, Integer> reusableErrorColumns = clearPreviousMarks(workbook);
             ColorIndexes colors = prepareColors(workbook);
             if (errorMarks != null && !errorMarks.isEmpty())
             {
-                markWorkbook(workbook, errorMarks, colors);
+                markWorkbook(workbook, errorMarks, colors, reusableErrorColumns);
             }
             appendResultSheet(workbook, originalFilename, summary, colors);
             return saveWorkbook(workbook, originalFilename);
@@ -116,7 +123,8 @@ public final class ExcelImportErrorFileUtils
     /**
      * 按工作表和数据行聚合错误，避免同一行多错误重复创建样式或说明单元格。
      */
-    private static void markWorkbook(Workbook workbook, List<ErrorMark> errorMarks, ColorIndexes colors)
+    private static void markWorkbook(Workbook workbook, List<ErrorMark> errorMarks, ColorIndexes colors,
+        Map<String, Integer> reusableErrorColumns)
     {
         Map<String, List<ErrorMark>> marksBySheet = new LinkedHashMap<>();
         for (ErrorMark mark : errorMarks)
@@ -128,6 +136,8 @@ public final class ExcelImportErrorFileUtils
         }
         Map<StyleKey, CellStyle> styleCache = new HashMap<>();
         Map<FontKey, Font> fontCache = new HashMap<>();
+        List<OriginalSheetState> sheetStates = new ArrayList<>();
+        List<OriginalRowState> rowStates = new ArrayList<>();
         for (Map.Entry<String, List<ErrorMark>> sheetEntry : marksBySheet.entrySet())
         {
             Sheet sheet = workbook.getSheet(sheetEntry.getKey());
@@ -142,7 +152,11 @@ public final class ExcelImportErrorFileUtils
             }
             ErrorMark firstMark = sheetEntry.getValue().get(0);
             int originalLastColumn = Math.max(firstMark.originalLastColumnIndex(), 0);
-            int errorColumn = resolveErrorColumn(sheet, firstMark.headerRowIndex(), originalLastColumn);
+            int errorColumn = reusableErrorColumns.getOrDefault(sheet.getSheetName(),
+                resolveErrorColumn(sheet, firstMark.headerRowIndex(), originalLastColumn));
+            sheetStates.add(new OriginalSheetState(sheet.getSheetName(), errorColumn,
+                sheet.getColumnWidth(errorColumn)));
+            rowStates.add(captureRowState(sheet, firstMark.headerRowIndex(), errorColumn, errorColumn));
             writeErrorHeader(workbook, sheet, firstMark.headerRowIndex(), errorColumn, colors, styleCache, fontCache);
             for (Map.Entry<Integer, List<ErrorMark>> rowEntry : marksByRow.entrySet())
             {
@@ -151,6 +165,7 @@ public final class ExcelImportErrorFileUtils
                 {
                     throw new UtilException("错误标注数据行不存在：" + (rowEntry.getKey() + 1));
                 }
+                rowStates.add(captureRowState(sheet, rowEntry.getKey(), 0, errorColumn));
                 CellStyle baseRowStyle = row.getRowStyle() == null ? workbook.getCellStyleAt(0) : row.getRowStyle();
                 row.setRowStyle(markedStyle(workbook, baseRowStyle, MarkType.ERROR_ROW, colors, styleCache, fontCache));
                 for (int columnIndex = 0; columnIndex <= errorColumn; columnIndex++)
@@ -167,6 +182,284 @@ public final class ExcelImportErrorFileUtils
             }
             sheet.setColumnWidth(errorColumn, 60 * 256);
         }
+        writeMarkMetadata(workbook, sheetStates, rowStates);
+    }
+
+    /**
+     * 清除上一轮由本工具写入的标记。
+     * 输入：可能由错误文件修正后重新上传的工作簿。
+     * 输出：恢复标记前的行、单元格样式及错误说明列宽。
+     * 约束：只接受本工具的隐藏元数据作为恢复依据，不按颜色猜测并改写用户原始样式。
+     */
+    private static Map<String, Integer> clearPreviousMarks(Workbook workbook)
+    {
+        int metadataIndex = workbook.getSheetIndex(MARK_METADATA_SHEET_NAME);
+        if (metadataIndex < 0)
+        {
+            return Map.of();
+        }
+        Sheet metadata = workbook.getSheetAt(metadataIndex);
+        Row versionRow = metadata.getRow(0);
+        if (versionRow == null || versionRow.getCell(0) == null
+            || !MARK_METADATA_VERSION.equals(versionRow.getCell(0).toString()))
+        {
+            throw new UtilException("Excel 错误标记元数据版本不受支持");
+        }
+        List<OriginalSheetState> sheetStates = new ArrayList<>();
+        for (int rowIndex = 1; rowIndex <= metadata.getLastRowNum(); rowIndex++)
+        {
+            Row metadataRow = metadata.getRow(rowIndex);
+            if (metadataRow == null)
+            {
+                continue;
+            }
+            String recordType = cellText(metadataRow, 0);
+            if ("SHEET".equals(recordType))
+            {
+                sheetStates.add(new OriginalSheetState(cellText(metadataRow, 1),
+                    parseMetadataInt(metadataRow, 2), parseMetadataInt(metadataRow, 3)));
+            }
+            else if ("ROW".equals(recordType))
+            {
+                restoreRowState(workbook, metadataRow);
+            }
+        }
+        for (OriginalSheetState state : sheetStates)
+        {
+            Sheet sheet = workbook.getSheet(state.sheetName());
+            if (sheet != null)
+            {
+                sheet.setColumnWidth(state.errorColumnIndex(), state.originalColumnWidth());
+            }
+        }
+        workbook.removeSheetAt(workbook.getSheetIndex(MARK_METADATA_SHEET_NAME));
+        Map<String, Integer> reusableErrorColumns = new LinkedHashMap<>();
+        for (OriginalSheetState state : sheetStates)
+        {
+            reusableErrorColumns.put(state.sheetName(), state.errorColumnIndex());
+        }
+        return reusableErrorColumns;
+    }
+
+    /**
+     * 在写入标记前记录一行原始状态。
+     */
+    private static OriginalRowState captureRowState(Sheet sheet, int rowIndex, int firstColumn, int lastColumn)
+    {
+        Row row = sheet.getRow(rowIndex);
+        Integer rowStyleIndex = row == null || row.getRowStyle() == null
+            ? null : Short.toUnsignedInt(row.getRowStyle().getIndex());
+        List<OriginalCellState> cellStates = new ArrayList<>();
+        for (int columnIndex = firstColumn; columnIndex <= lastColumn; columnIndex++)
+        {
+            Cell cell = row == null ? null : row.getCell(columnIndex);
+            cellStates.add(new OriginalCellState(columnIndex, cell != null,
+                cell == null ? 0 : Short.toUnsignedInt(cell.getCellStyle().getIndex())));
+        }
+        return new OriginalRowState(sheet.getSheetName(), rowIndex, row != null, rowStyleIndex, cellStates,
+            captureCellValue(row == null ? null : row.getCell(lastColumn), lastColumn));
+    }
+
+    /**
+     * 把原始样式索引写入工具专属隐藏 Sheet，供错误文件重导时精确恢复。
+     */
+    private static void writeMarkMetadata(Workbook workbook, List<OriginalSheetState> sheetStates,
+        List<OriginalRowState> rowStates)
+    {
+        int existingIndex = workbook.getSheetIndex(MARK_METADATA_SHEET_NAME);
+        if (existingIndex >= 0)
+        {
+            workbook.removeSheetAt(existingIndex);
+        }
+        Sheet metadata = workbook.createSheet(MARK_METADATA_SHEET_NAME);
+        metadata.createRow(0).createCell(0).setCellValue(MARK_METADATA_VERSION);
+        int metadataRowIndex = 1;
+        for (OriginalSheetState state : sheetStates)
+        {
+            Row row = metadata.createRow(metadataRowIndex++);
+            row.createCell(0).setCellValue("SHEET");
+            row.createCell(1).setCellValue(state.sheetName());
+            row.createCell(2).setCellValue(String.valueOf(state.errorColumnIndex()));
+            row.createCell(3).setCellValue(String.valueOf(state.originalColumnWidth()));
+        }
+        for (OriginalRowState state : rowStates)
+        {
+            Row row = metadata.createRow(metadataRowIndex++);
+            row.createCell(0).setCellValue("ROW");
+            row.createCell(1).setCellValue(state.sheetName());
+            row.createCell(2).setCellValue(String.valueOf(state.rowIndex()));
+            row.createCell(3).setCellValue(state.rowExisted() ? "1" : "0");
+            row.createCell(4).setCellValue(String.valueOf(state.rowStyleIndex() == null ? -1
+                : state.rowStyleIndex()));
+            row.createCell(5).setCellValue(encodeCellStates(state.cellStates()));
+            OriginalCellValue originalValue = state.originalValue();
+            row.createCell(6).setCellValue(String.valueOf(originalValue.columnIndex()));
+            row.createCell(7).setCellValue(originalValue.type() == null ? "" : originalValue.type().name());
+            row.createCell(8).setCellValue(originalValue.value());
+        }
+        workbook.setSheetVisibility(workbook.getSheetIndex(metadata), SheetVisibility.VERY_HIDDEN);
+    }
+
+    private static String encodeCellStates(List<OriginalCellState> states)
+    {
+        StringBuilder encoded = new StringBuilder();
+        for (OriginalCellState state : states)
+        {
+            if (encoded.length() > 0)
+            {
+                encoded.append(';');
+            }
+            encoded.append(state.columnIndex()).append(':')
+                .append(state.existed() ? 1 : 0).append(':')
+                .append(state.styleIndex());
+        }
+        return encoded.toString();
+    }
+
+    private static void restoreRowState(Workbook workbook, Row metadataRow)
+    {
+        Sheet sheet = workbook.getSheet(cellText(metadataRow, 1));
+        if (sheet == null)
+        {
+            return;
+        }
+        int rowIndex = parseMetadataInt(metadataRow, 2);
+        boolean rowExisted = parseMetadataInt(metadataRow, 3) == 1;
+        int rowStyleIndex = parseMetadataInt(metadataRow, 4);
+        Row row = sheet.getRow(rowIndex);
+        if (row == null)
+        {
+            row = sheet.createRow(rowIndex);
+        }
+        if (rowStyleIndex < 0)
+        {
+            row.setRowStyle(null);
+        }
+        else
+        {
+            row.setRowStyle(requireStyle(workbook, rowStyleIndex));
+        }
+        String encodedCellStates = cellText(metadataRow, 5);
+        if (StringUtils.isNotBlank(encodedCellStates))
+        {
+            for (String encodedState : encodedCellStates.split(";"))
+            {
+                String[] parts = encodedState.split(":", 3);
+                if (parts.length != 3)
+                {
+                    throw new UtilException("Excel 错误标记元数据已损坏");
+                }
+                int columnIndex = parseMetadataInt(parts[0]);
+                boolean existed = parseMetadataInt(parts[1]) == 1;
+                int styleIndex = parseMetadataInt(parts[2]);
+                Cell cell = row.getCell(columnIndex);
+                if (!existed)
+                {
+                    if (cell != null)
+                    {
+                        row.removeCell(cell);
+                    }
+                }
+                else
+                {
+                    if (cell == null)
+                    {
+                        cell = row.createCell(columnIndex);
+                    }
+                    cell.setCellStyle(requireStyle(workbook, styleIndex));
+                }
+            }
+        }
+        restoreCellValue(row, parseMetadataInt(metadataRow, 6), metadataString(metadataRow, 7),
+            metadataString(metadataRow, 8));
+        if (!rowExisted)
+        {
+            sheet.removeRow(row);
+        }
+    }
+
+    private static CellStyle requireStyle(Workbook workbook, int styleIndex)
+    {
+        if (styleIndex < 0 || styleIndex >= workbook.getNumCellStyles())
+        {
+            throw new UtilException("Excel 错误标记样式索引无效");
+        }
+        return workbook.getCellStyleAt(styleIndex);
+    }
+
+    private static int parseMetadataInt(Row row, int columnIndex)
+    {
+        return parseMetadataInt(cellText(row, columnIndex));
+    }
+
+    private static int parseMetadataInt(String value)
+    {
+        try
+        {
+            return Integer.parseInt(value);
+        }
+        catch (NumberFormatException e)
+        {
+            throw new UtilException("Excel 错误标记元数据已损坏", e);
+        }
+    }
+
+    private static String cellText(Row row, int columnIndex)
+    {
+        Cell cell = row.getCell(columnIndex);
+        return cell == null ? "" : StringUtils.trim(cell.toString());
+    }
+
+    private static OriginalCellValue captureCellValue(Cell cell, int columnIndex)
+    {
+        if (cell == null)
+        {
+            return new OriginalCellValue(columnIndex, null, "");
+        }
+        CellType type = cell.getCellType();
+        String value = switch (type)
+        {
+            case STRING -> cell.getStringCellValue();
+            case NUMERIC -> Double.toString(cell.getNumericCellValue());
+            case BOOLEAN -> Boolean.toString(cell.getBooleanCellValue());
+            case FORMULA -> cell.getCellFormula();
+            case ERROR -> Byte.toString(cell.getErrorCellValue());
+            case BLANK, _NONE -> "";
+        };
+        return new OriginalCellValue(columnIndex, type, value);
+    }
+
+    private static void restoreCellValue(Row row, int columnIndex, String typeName, String value)
+    {
+        if (StringUtils.isBlank(typeName))
+        {
+            return;
+        }
+        Cell cell = row.getCell(columnIndex, Row.MissingCellPolicy.CREATE_NULL_AS_BLANK);
+        CellType type;
+        try
+        {
+            type = CellType.valueOf(typeName);
+        }
+        catch (IllegalArgumentException e)
+        {
+            throw new UtilException("Excel 错误标记元数据已损坏", e);
+        }
+        switch (type)
+        {
+            case STRING -> cell.setCellValue(value);
+            case NUMERIC -> cell.setCellValue(Double.parseDouble(value));
+            case BOOLEAN -> cell.setCellValue(Boolean.parseBoolean(value));
+            case FORMULA -> cell.setCellFormula(value);
+            case ERROR -> cell.setCellErrorValue(Byte.parseByte(value));
+            case BLANK, _NONE -> cell.setBlank();
+        }
+    }
+
+    private static String metadataString(Row row, int columnIndex)
+    {
+        Cell cell = row.getCell(columnIndex);
+        return cell == null ? "" : cell.getStringCellValue();
     }
 
     private static boolean hasErrorAt(List<ErrorMark> marks, int columnIndex)
@@ -604,6 +897,23 @@ public final class ExcelImportErrorFileUtils
     }
 
     private record ColorIndexes(short errorRow, short errorCell)
+    {
+    }
+
+    private record OriginalSheetState(String sheetName, int errorColumnIndex, int originalColumnWidth)
+    {
+    }
+
+    private record OriginalRowState(String sheetName, int rowIndex, boolean rowExisted, Integer rowStyleIndex,
+        List<OriginalCellState> cellStates, OriginalCellValue originalValue)
+    {
+    }
+
+    private record OriginalCellState(int columnIndex, boolean existed, int styleIndex)
+    {
+    }
+
+    private record OriginalCellValue(int columnIndex, CellType type, String value)
     {
     }
 }

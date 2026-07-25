@@ -20,8 +20,13 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.CellStyle;
 import org.apache.poi.ss.usermodel.FillPatternType;
 import org.apache.poi.ss.usermodel.Font;
+import org.apache.poi.ss.usermodel.IndexedColors;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
@@ -682,6 +687,137 @@ class SfWorkContactServiceImplTest
     }
 
     @Test
+    void importRejectsOversizedSecondarySheetEvenWhenTargetSheetIsCompliant() throws Exception
+    {
+        Map<String, Object> result = service.importDrafts(workbookWithOversizedSecondarySheet(), "tester");
+
+        assertEquals(Boolean.TRUE, result.get("failed"));
+        assertEquals("导入失败：工作簿单个工作表行数不能超过10000行", result.get("message"));
+        assertFalse(result.containsKey("errorFileName"));
+        verify(mapper, never()).insertWorkContact(any(SfWorkContact.class));
+    }
+
+    @Test
+    void importRejectsXlsxEntryWhoseExpandedSharedStringsExceedsLimit() throws Exception
+    {
+        Map<String, Object> result = service.importDrafts(compressedXlsx(
+            new String[] {"xl/sharedStrings.xml"},
+            new int[] {32 * 1024 * 1024 + 1}), "tester");
+
+        assertEquals(Boolean.TRUE, result.get("failed"));
+        assertEquals("导入失败：XLSX内部文件解压后不能超过32MB", result.get("message"));
+        assertFalse(result.containsKey("errorFileName"));
+        verify(mapper, never()).insertWorkContact(any(SfWorkContact.class));
+    }
+
+    @Test
+    void importRejectsXlsxWhoseEntryCountExceedsLimit() throws Exception
+    {
+        Map<String, Object> result = service.importDrafts(compressedXlsxWithEntryCount(513), "tester");
+
+        assertEquals(Boolean.TRUE, result.get("failed"));
+        assertEquals("导入失败：XLSX内部文件数量不能超过512个", result.get("message"));
+        assertFalse(result.containsKey("errorFileName"));
+        verify(mapper, never()).insertWorkContact(any(SfWorkContact.class));
+    }
+
+    @Test
+    void importRejectsXlsxWhoseTotalExpandedWorksheetXmlExceedsLimit() throws Exception
+    {
+        Map<String, Object> result = service.importDrafts(compressedXlsx(
+            new String[] {
+                "xl/worksheets/sheet1.xml", "xl/worksheets/sheet2.xml",
+                "xl/worksheets/sheet3.xml", "xl/worksheets/sheet4.xml"
+            },
+            new int[] {
+                25 * 1024 * 1024, 25 * 1024 * 1024,
+                25 * 1024 * 1024, 25 * 1024 * 1024
+            }), "tester");
+
+        assertEquals(Boolean.TRUE, result.get("failed"));
+        assertEquals("导入失败：XLSX解压后总大小不能超过96MB", result.get("message"));
+        assertFalse(result.containsKey("errorFileName"));
+        verify(mapper, never()).insertWorkContact(any(SfWorkContact.class));
+    }
+
+    @Test
+    void reimportClearsPreviousMarksAndKeepsOnlyCurrentInvalidRow() throws Exception
+    {
+        when(mapper.selectInternalProjectOptions(null)).thenReturn(List.of(
+            project("J-001", "项目A"), project("J-002", "项目B")));
+        when(deptMapper.selectDeptList(any(SysDept.class))).thenReturn(List.of());
+        Map<String, Object> firstResult = service.importDrafts(workContactExcel(new Object[][] {
+            {"厂内", "J-001", "", "进度", "否", "", "", "", "监造意见A"},
+            {"厂内", "J-002", "", "资料", "否", "", "", "", "监造意见B"}
+        }), "tester");
+        Path firstErrorFile = tempDirectory.resolve("download")
+            .resolve(String.valueOf(firstResult.get("errorFileName")));
+        byte[] correctedWorkbook;
+        try (Workbook workbook = WorkbookFactory.create(firstErrorFile.toFile());
+            ByteArrayOutputStream output = new ByteArrayOutputStream())
+        {
+            workbook.getSheet("工作联系单草稿").getRow(1).getCell(3).setCellValue("质量");
+            workbook.write(output);
+            correctedWorkbook = output.toByteArray();
+        }
+
+        Map<String, Object> secondResult = service.importDrafts(new MockMultipartFile(
+            "file", "corrected-error.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", correctedWorkbook), "tester");
+
+        assertTrue(secondResult.containsKey("errorFileName"), secondResult.toString());
+        Path secondErrorFile = tempDirectory.resolve("download")
+            .resolve(String.valueOf(secondResult.get("errorFileName")));
+        try (Workbook workbook = WorkbookFactory.create(secondErrorFile.toFile()))
+        {
+            Sheet sheet = workbook.getSheet("工作联系单草稿");
+            Row correctedRow = sheet.getRow(1);
+            Row stillInvalidRow = sheet.getRow(2);
+            assertFalse(hasToolYellow(correctedRow.getCell(0)));
+            assertFalse(hasToolRedFont(workbook, correctedRow.getCell(3)));
+            assertTrue(correctedRow.getCell(9) == null || correctedRow.getCell(9).toString().isBlank());
+            assertTrue(hasToolYellow(stillInvalidRow.getCell(0)));
+            assertTrue(hasToolRedFont(workbook, stillInvalidRow.getCell(3)));
+            assertFalse(stillInvalidRow.getCell(9).getStringCellValue().isBlank());
+        }
+    }
+
+    @Test
+    void reimportRestoresOriginalErrorColumnValueAndStyleForCorrectedRow() throws Exception
+    {
+        when(mapper.selectInternalProjectOptions(null)).thenReturn(List.of(
+            project("J-001", "项目A"), project("J-002", "项目B")));
+        when(deptMapper.selectDeptList(any(SysDept.class))).thenReturn(List.of());
+        Map<String, Object> firstResult = service.importDrafts(workContactExcelWithOriginalErrorCell(), "tester");
+        Path firstErrorFile = tempDirectory.resolve("download")
+            .resolve(String.valueOf(firstResult.get("errorFileName")));
+        byte[] correctedWorkbook;
+        try (Workbook workbook = WorkbookFactory.create(firstErrorFile.toFile());
+            ByteArrayOutputStream output = new ByteArrayOutputStream())
+        {
+            workbook.getSheet("工作联系单草稿").getRow(1).getCell(3).setCellValue("质量");
+            workbook.write(output);
+            correctedWorkbook = output.toByteArray();
+        }
+
+        Map<String, Object> secondResult = service.importDrafts(new MockMultipartFile(
+            "file", "corrected-error.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", correctedWorkbook), "tester");
+
+        assertTrue(secondResult.containsKey("errorFileName"), secondResult.toString());
+        Path secondErrorFile = tempDirectory.resolve("download")
+            .resolve(String.valueOf(secondResult.get("errorFileName")));
+        try (Workbook workbook = WorkbookFactory.create(secondErrorFile.toFile()))
+        {
+            Cell restoredCell = workbook.getSheet("工作联系单草稿").getRow(1).getCell(9);
+            assertEquals("用户保留说明", restoredCell.getStringCellValue());
+            assertEquals(IndexedColors.LIGHT_BLUE.getIndex(),
+                restoredCell.getCellStyle().getFillForegroundColor());
+            assertEquals(FillPatternType.SOLID_FOREGROUND, restoredCell.getCellStyle().getFillPattern());
+        }
+    }
+
+    @Test
     void importErrorFileExplainsMissingSheetAndCorrection() throws Exception
     {
         Map<String, Object> result = service.importDrafts(workbookWithSheetName("错误工作表"), "tester");
@@ -799,6 +935,37 @@ class SfWorkContactServiceImplTest
         }
     }
 
+    private MockMultipartFile workContactExcelWithOriginalErrorCell() throws Exception
+    {
+        try (Workbook workbook = new XSSFWorkbook(); ByteArrayOutputStream output = new ByteArrayOutputStream())
+        {
+            Sheet sheet = workbook.createSheet("工作联系单草稿");
+            writeImportHeader(sheet);
+            sheet.getRow(0).createCell(9).setCellValue("错误说明");
+            Object[][] rows = {
+                {"厂内", "J-001", "", "进度", "否", "", "", "", "监造意见A"},
+                {"厂内", "J-002", "", "资料", "否", "", "", "", "监造意见B"}
+            };
+            for (int rowIndex = 0; rowIndex < rows.length; rowIndex++)
+            {
+                Row row = sheet.createRow(rowIndex + 1);
+                for (int columnIndex = 0; columnIndex < rows[rowIndex].length; columnIndex++)
+                {
+                    row.createCell(columnIndex).setCellValue(String.valueOf(rows[rowIndex][columnIndex]));
+                }
+            }
+            CellStyle originalStyle = workbook.createCellStyle();
+            originalStyle.setFillForegroundColor(IndexedColors.LIGHT_BLUE.getIndex());
+            originalStyle.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+            Cell originalErrorCell = sheet.getRow(1).createCell(9);
+            originalErrorCell.setCellValue("用户保留说明");
+            originalErrorCell.setCellStyle(originalStyle);
+            workbook.write(output);
+            return new MockMultipartFile("file", "work-contact-existing-error-column.xlsx",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", output.toByteArray());
+        }
+    }
+
     private MockMultipartFile workbookWithSheetName(String sheetName) throws Exception
     {
         try (Workbook workbook = new XSSFWorkbook(); ByteArrayOutputStream output = new ByteArrayOutputStream())
@@ -808,6 +975,80 @@ class SfWorkContactServiceImplTest
             return new MockMultipartFile("file", "work-contact.xlsx",
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", output.toByteArray());
         }
+    }
+
+    private MockMultipartFile workbookWithOversizedSecondarySheet() throws Exception
+    {
+        try (Workbook workbook = new XSSFWorkbook(); ByteArrayOutputStream output = new ByteArrayOutputStream())
+        {
+            Sheet target = workbook.createSheet("工作联系单草稿");
+            writeImportHeader(target);
+            workbook.createSheet("其他资料").createRow(10000).createCell(0).setCellValue("超限");
+            workbook.write(output);
+            return new MockMultipartFile("file", "work-contact.xlsx",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", output.toByteArray());
+        }
+    }
+
+    private MockMultipartFile compressedXlsx(String[] entryNames, int[] expandedSizes) throws Exception
+    {
+        try (ByteArrayOutputStream output = new ByteArrayOutputStream();
+            ZipOutputStream zip = new ZipOutputStream(output))
+        {
+            byte[] buffer = new byte[8192];
+            for (int i = 0; i < entryNames.length; i++)
+            {
+                zip.putNextEntry(new ZipEntry(entryNames[i]));
+                int remaining = expandedSizes[i];
+                while (remaining > 0)
+                {
+                    int length = Math.min(buffer.length, remaining);
+                    zip.write(buffer, 0, length);
+                    remaining -= length;
+                }
+                zip.closeEntry();
+            }
+            zip.finish();
+            return new MockMultipartFile("file", "expanded.xlsx",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", output.toByteArray());
+        }
+    }
+
+    private MockMultipartFile compressedXlsxWithEntryCount(int entryCount) throws Exception
+    {
+        try (ByteArrayOutputStream output = new ByteArrayOutputStream();
+            ZipOutputStream zip = new ZipOutputStream(output))
+        {
+            for (int i = 0; i < entryCount; i++)
+            {
+                zip.putNextEntry(new ZipEntry("xl/entries/entry-" + i + ".xml"));
+                zip.closeEntry();
+            }
+            zip.finish();
+            return new MockMultipartFile("file", "many-entries.xlsx",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", output.toByteArray());
+        }
+    }
+
+    private boolean hasToolYellow(Cell cell)
+    {
+        if (!(cell.getCellStyle() instanceof XSSFCellStyle style)
+            || style.getFillForegroundXSSFColor() == null)
+        {
+            return false;
+        }
+        return "FFFFFBE6".equals(style.getFillForegroundXSSFColor().getARGBHex());
+    }
+
+    private boolean hasToolRedFont(Workbook workbook, Cell cell)
+    {
+        Font font = workbook.getFontAt(cell.getCellStyle().getFontIndexAsInt());
+        if (!(font instanceof org.apache.poi.xssf.usermodel.XSSFFont xssfFont)
+            || xssfFont.getXSSFColor() == null)
+        {
+            return false;
+        }
+        return "FFFF4D4F".equals(xssfFont.getXSSFColor().getARGBHex());
     }
 
     private void writeImportHeader(Sheet sheet)
