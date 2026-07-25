@@ -1,0 +1,34 @@
+package com.liangyu.system.domain.dto;
+
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+import lombok.Data;
+
+/**
+ * 工作联系单当前节点办理请求。
+ *
+ * 功能职责：承载客户端读取版本、节点序号、办理意见和业务回复附件。
+ * 输入：详情页当前版本及当前节点表单。
+ * 输出：供工作联系单服务完成项目经理或业务节点流转。
+ * 约束：不接收办理部门、办理人员、流程动作或状态。
+ */
+@Data
+public class SfWorkContactProcessRequest
+{
+    /** 读取详情时的联系单版本。 */
+    @NotNull(message = "工作联系单版本不能为空")
+    private Integer expectedRevision;
+
+    /** 读取详情时的当前流程节点序号。 */
+    @NotNull(message = "当前流程节点不能为空")
+    private Integer expectedNodeIndex;
+
+    /** 当前节点办理意见。 */
+    @NotBlank(message = "办理意见不能为空")
+    @Size(max = 1000, message = "办理意见不能超过1000字")
+    private String opinion;
+
+    /** 业务部门回复附件元数据 JSON；项目经理节点不接收。 */
+    private String businessReplyAttachmentJson;
+}

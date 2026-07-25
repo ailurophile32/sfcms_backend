@@ -65,6 +65,7 @@ import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ImportSummary;
 import com.liangyu.common.utils.poi.ExcelUtil;
 import com.liangyu.system.domain.SfWorkContact;
 import com.liangyu.system.domain.SysWorkflowInstance;
+import com.liangyu.system.domain.dto.SfWorkContactProcessRequest;
 import com.liangyu.system.domain.vo.SfWorkContactImportVo;
 import com.liangyu.system.enums.BusinessFormKey;
 import com.liangyu.system.enums.WorkflowInstanceStatus;
@@ -283,6 +284,59 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         }
         return workflowInstanceService.advanceWorkflowInstance(instance.getInstanceId(), 0, "submit",
                 currentUserId, operName, null, operName);
+    }
+
+    /**
+     * 办理项目经理协调或业务部门处理节点。
+     * 输入：联系单主键、详情版本、当前节点序号、办理意见和可选业务回复附件。
+     * 输出：推进后的通用流程实例。
+     * 约束：仅允许快照中的第2、3业务节点，办理人与动作均不采信客户端。
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public SysWorkflowInstance processCurrentNode(Long contactId, SfWorkContactProcessRequest request,
+            String operName, Long currentUserId)
+    {
+        if (request == null)
+        {
+            throw new ServiceException("办理请求不能为空");
+        }
+        SfWorkContact contact = requireRunningContactForUpdate(
+                contactId, request.getExpectedRevision());
+        SysWorkflowInstance instance = workflowInstanceService.selectWorkflowInstanceByBusiness(
+                BusinessFormKey.WORK_CONTACT.code(), contactId);
+        int nodeIndex = requireProcessableNode(instance, request.getExpectedNodeIndex());
+        String action = nodeIndex == 1 ? "approve" : "submit";
+        requireSnapshotAction(instance.getConfigSnapshot(), nodeIndex, action);
+        if (!workflowInstanceService.isCurrentAssignee(
+                BusinessFormKey.WORK_CONTACT.code(), instance.getInstanceId(), currentUserId))
+        {
+            throw new ServiceException("当前用户不是" + instance.getCurrentNodeName() + "节点办理人");
+        }
+        String opinion = StringUtils.trimToEmpty(request.getOpinion());
+        if (StringUtils.isBlank(opinion))
+        {
+            throw new ServiceException("办理意见不能为空");
+        }
+        if (opinion.length() > 1000)
+        {
+            throw new ServiceException("办理意见不能超过1000字");
+        }
+        if (nodeIndex == 1 && StringUtils.isNotBlank(request.getBusinessReplyAttachmentJson()))
+        {
+            throw new ServiceException("项目经理协调节点不能提交业务回复附件");
+        }
+        contact.setBusinessReplyAttachmentJson(nodeIndex == 2
+                ? normalizeAttachmentJson(request.getBusinessReplyAttachmentJson(), operName, "业务回复附件")
+                : null);
+        contact.setRevision(contact.getRevision() + 1);
+        contact.setUpdateBy(operName);
+        if (workContactMapper.updateWorkContactProcessing(contact) != 1)
+        {
+            throw new ServiceException("工作联系单办理保存失败，请刷新后重试");
+        }
+        return workflowInstanceService.advanceWorkflowInstance(instance.getInstanceId(), nodeIndex, action,
+                currentUserId, operName, opinion, operName);
     }
 
     /**
@@ -1314,6 +1368,71 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
     }
 
     /**
+     * 锁定运行中联系单并校验客户端版本。
+     * 输入：联系单主键和详情版本。
+     * 输出：锁定的联系单。
+     * 约束：流程存在性和当前节点随后从通用流程实例读取。
+     */
+    private SfWorkContact requireRunningContactForUpdate(Long contactId, Integer expectedRevision)
+    {
+        SfWorkContact existing = workContactMapper.selectWorkContactByIdForUpdate(contactId);
+        if (existing == null)
+        {
+            throw new ServiceException("工作联系单不存在或已删除");
+        }
+        if (expectedRevision == null || !Objects.equals(existing.getRevision(), expectedRevision))
+        {
+            throw new ServiceException("工作联系单已被更新，请刷新后重试");
+        }
+        return existing;
+    }
+
+    /**
+     * 校验当前实例仍处于本话题允许办理的节点。
+     * 输入：流程实例和客户端读取到的节点序号。
+     * 输出：已确认的当前节点序号。
+     * 约束：只允许项目经理协调和业务部门处理，不提前办理审核节点。
+     */
+    private int requireProcessableNode(SysWorkflowInstance instance, Integer expectedNodeIndex)
+    {
+        if (instance == null)
+        {
+            throw new ServiceException("工作联系单尚未发起流程");
+        }
+        if (!Integer.valueOf(WorkflowInstanceStatus.RUNNING.getCode()).equals(instance.getInstanceStatus()))
+        {
+            throw new ServiceException("流程实例已结束，不能继续办理");
+        }
+        if (expectedNodeIndex == null || !Objects.equals(instance.getCurrentNodeIndex(), expectedNodeIndex))
+        {
+            throw new ServiceException("当前任务已办理或节点已流转，请刷新后重试");
+        }
+        if (expectedNodeIndex != 1 && expectedNodeIndex != 2)
+        {
+            throw new ServiceException("当前节点不属于项目经理协调或业务部门处理");
+        }
+        requireWorkContactSnapshot(instance.getConfigSnapshot());
+        return expectedNodeIndex;
+    }
+
+    /**
+     * 校验服务端固定动作存在于冻结快照。
+     * 输入：实例快照、当前节点和服务端动作。
+     * 输出：无。
+     * 约束：不回退到当前启用配置，也不接收客户端动作。
+     */
+    private void requireSnapshotAction(String configSnapshot, int nodeIndex, String action)
+    {
+        JSONArray nodes = readNodes(configSnapshot);
+        JSONArray actions = nodes.getJSONObject(nodeIndex).getJSONArray("actions");
+        if (actions == null || !actions.contains(action))
+        {
+            throw new ServiceException("工作联系单流程快照中的" + nodes.getJSONObject(nodeIndex).getString("name")
+                    + "节点未配置" + action + "动作");
+        }
+    }
+
+    /**
      * 规范化并校验信息录入字段。
      * 输入：待保存草稿。
      * 输出：已清理的草稿字段和部门、附件快照。
@@ -1414,11 +1533,22 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
      */
     private void normalizeAndValidateAttachments(SfWorkContact contact, String operName)
     {
-        String attachmentJson = StringUtils.trimToEmpty(contact.getFeedbackAttachmentJson());
+        contact.setFeedbackAttachmentJson(
+                normalizeAttachmentJson(contact.getFeedbackAttachmentJson(), operName, "反馈附件"));
+    }
+
+    /**
+     * 校验并生成附件服务器快照。
+     * 输入：附件 JSON、操作人和业务字段名。
+     * 输出：仅包含可信服务器文件信息的 JSON。
+     * 约束：反馈附件和业务回复附件共用同一信任边界。
+     */
+    private String normalizeAttachmentJson(String value, String operName, String attachmentLabel)
+    {
+        String attachmentJson = StringUtils.trimToEmpty(value);
         if (StringUtils.isBlank(attachmentJson))
         {
-            contact.setFeedbackAttachmentJson("[]");
-            return;
+            return "[]";
         }
         JSONArray attachments;
         try
@@ -1427,11 +1557,11 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         }
         catch (Exception e)
         {
-            throw new ServiceException("反馈附件数据格式不正确");
+            throw new ServiceException(attachmentLabel + "数据格式不正确");
         }
         if (attachments == null)
         {
-            throw new ServiceException("反馈附件数据格式不正确");
+            throw new ServiceException(attachmentLabel + "数据格式不正确");
         }
         List<Map<String, Object>> normalizedAttachments = new ArrayList<>();
         for (Object item : attachments)
@@ -1443,18 +1573,18 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
                     || displayName.length() > 255 || !fileName.startsWith("/profile/upload/")
                     || fileName.contains("..") || fileName.contains("\\"))
             {
-                throw new ServiceException("反馈附件信息不合法");
+                throw new ServiceException(attachmentLabel + "信息不合法");
             }
             Map<String, Object> normalizedAttachment = new LinkedHashMap<>();
             normalizedAttachment.put("name", displayName);
             normalizedAttachment.put("fileName", fileName);
-            Path filePath = resolveAttachmentFile(fileName);
-            normalizedAttachment.put("size", readAttachmentSize(filePath));
+            Path filePath = resolveAttachmentFile(fileName, attachmentLabel);
+            normalizedAttachment.put("size", readAttachmentSize(filePath, attachmentLabel));
             normalizedAttachment.put("uploadBy", operName);
-            normalizedAttachment.put("uploadTime", readAttachmentTime(filePath));
+            normalizedAttachment.put("uploadTime", readAttachmentTime(filePath, attachmentLabel));
             normalizedAttachments.add(normalizedAttachment);
         }
-        contact.setFeedbackAttachmentJson(JSON.toJSONString(normalizedAttachments));
+        return JSON.toJSONString(normalizedAttachments);
     }
 
     /**
@@ -1463,7 +1593,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
      * @param fileName 系统上传接口返回的服务器文件引用
      * @return 已确认位于上传目录内的普通文件路径
      */
-    private Path resolveAttachmentFile(String fileName)
+    private Path resolveAttachmentFile(String fileName, String attachmentLabel)
     {
         String relativePath = StringUtils.defaultString(FileUtils.stripPrefix(fileName)).replace('\\', '/');
         while (relativePath.startsWith("/"))
@@ -1475,7 +1605,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         Path filePath = profileRoot.resolve(relativePath.replace("/", File.separator)).normalize();
         if (!filePath.startsWith(uploadRoot))
         {
-            throw new ServiceException("反馈附件服务器文件不存在或路径非法");
+            throw new ServiceException(attachmentLabel + "服务器文件不存在或路径非法");
         }
         try
         {
@@ -1484,13 +1614,13 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
             if (!realFilePath.startsWith(realUploadRoot)
                 || !Files.isRegularFile(realFilePath, LinkOption.NOFOLLOW_LINKS))
             {
-                throw new ServiceException("反馈附件服务器文件不存在或路径非法");
+                throw new ServiceException(attachmentLabel + "服务器文件不存在或路径非法");
             }
             return realFilePath;
         }
         catch (IOException e)
         {
-            throw new ServiceException("反馈附件服务器文件不存在或路径非法");
+            throw new ServiceException(attachmentLabel + "服务器文件不存在或路径非法");
         }
     }
 
@@ -1500,7 +1630,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
      * @param filePath 已校验的服务器附件路径
      * @return 附件字节数
      */
-    private long readAttachmentSize(Path filePath)
+    private long readAttachmentSize(Path filePath, String attachmentLabel)
     {
         try
         {
@@ -1508,7 +1638,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         }
         catch (IOException e)
         {
-            throw new ServiceException("反馈附件服务器文件无法读取");
+            throw new ServiceException(attachmentLabel + "服务器文件无法读取");
         }
     }
 
@@ -1518,7 +1648,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
      * @param filePath 已校验的服务器附件路径
      * @return 格式化后的服务器文件时间
      */
-    private String readAttachmentTime(Path filePath)
+    private String readAttachmentTime(Path filePath, String attachmentLabel)
     {
         try
         {
@@ -1527,7 +1657,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         }
         catch (IOException e)
         {
-            throw new ServiceException("反馈附件服务器文件无法读取");
+            throw new ServiceException(attachmentLabel + "服务器文件无法读取");
         }
     }
 
@@ -1591,6 +1721,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
             contact.setCanOperate(false);
             contact.setCanStart(isCreator && workflowInstanceService.isFirstNodeAssignee(
                     BusinessFormKey.WORK_CONTACT.code(), currentUserId));
+            contact.setWorkflowTaskHistory(List.of());
             contact.setWorkflowNodes(workflowNodes(
                     workflowInstanceService.ensureEnabledWorkflowSnapshot(
                             BusinessFormKey.WORK_CONTACT.code(), null).getConfigSnapshot()));
@@ -1604,6 +1735,8 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         contact.setInstanceStatus(instance.getInstanceStatus());
         contact.setWorkflowStatus(workflowStatus(instance.getInstanceStatus()));
         contact.setWorkflowNodes(workflowNodes(instance.getConfigSnapshot()));
+        contact.setWorkflowTaskHistory(
+                workflowInstanceService.selectWorkflowTaskHistory(instance.getInstanceId()));
         boolean canOperate = Integer.valueOf(WorkflowInstanceStatus.RUNNING.getCode()).equals(instance.getInstanceStatus())
                 && workflowInstanceService.isCurrentAssignee(
                         BusinessFormKey.WORK_CONTACT.code(), instance.getInstanceId(), currentUserId);

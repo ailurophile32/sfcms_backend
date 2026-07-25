@@ -29,6 +29,12 @@ public interface SfWorkContactMapper
     /** 更新草稿；输入已锁定的实体，输出受影响行数，约束为仅更新未删除数据。 */
     int updateWorkContact(SfWorkContact contact);
 
+    /**
+     * 更新流程办理产生的业务附件和并发版本；输入已锁定联系单，输出受影响行数，
+     * 约束为不维护办理人、办理时间、意见或独立状态。
+     */
+    int updateWorkContactProcessing(SfWorkContact contact);
+
     /** 校验有效厂内项目；输入工号和项目名，输出匹配数量，约束为排除删除和撤回计划。 */
     int countActiveInternalProject(@Param("jobNo") String jobNo, @Param("projectName") String projectName);
 

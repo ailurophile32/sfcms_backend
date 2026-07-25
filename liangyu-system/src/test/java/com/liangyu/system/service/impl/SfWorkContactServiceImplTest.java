@@ -53,6 +53,8 @@ import com.alibaba.fastjson2.JSONObject;
 import com.liangyu.system.domain.SfWorkContact;
 import com.liangyu.system.domain.SysWorkflowConfigSnapshot;
 import com.liangyu.system.domain.SysWorkflowInstance;
+import com.liangyu.system.domain.SysWorkflowTask;
+import com.liangyu.system.domain.dto.SfWorkContactProcessRequest;
 import com.liangyu.system.enums.BusinessFormKey;
 import com.liangyu.system.enums.WorkflowInstanceStatus;
 import com.liangyu.system.mapper.SfWorkContactMapper;
@@ -318,6 +320,134 @@ class SfWorkContactServiceImplTest
     }
 
     @Test
+    void projectManagerSubmitsCoordinationUsingFrozenSnapshot()
+    {
+        SfWorkContact existing = runningContact(2);
+        SysWorkflowInstance current = workflowInstance(1, "项目经理协调");
+        SysWorkflowInstance advanced = workflowInstance(2, "业务部门处理");
+        when(mapper.selectWorkContactByIdForUpdate(8L)).thenReturn(existing);
+        when(workflowInstanceService.selectWorkflowInstanceByBusiness(
+                BusinessFormKey.WORK_CONTACT.code(), 8L)).thenReturn(current);
+        when(workflowInstanceService.isCurrentAssignee(
+                BusinessFormKey.WORK_CONTACT.code(), 88L, 20L)).thenReturn(true);
+        when(mapper.updateWorkContactProcessing(any(SfWorkContact.class))).thenReturn(1);
+        when(workflowInstanceService.advanceWorkflowInstance(
+                88L, 1, "approve", 20L, "pm", "同意协调方案", "pm")).thenReturn(advanced);
+
+        SfWorkContactProcessRequest request = processRequest(2, 1, "同意协调方案");
+        SysWorkflowInstance result = service.processCurrentNode(8L, request, "pm", 20L);
+
+        assertEquals(2, result.getCurrentNodeIndex());
+        ArgumentCaptor<SfWorkContact> saved = ArgumentCaptor.forClass(SfWorkContact.class);
+        verify(mapper).updateWorkContactProcessing(saved.capture());
+        assertEquals(3, saved.getValue().getRevision());
+        assertEquals(null, saved.getValue().getBusinessReplyAttachmentJson());
+        verify(workflowInstanceService).advanceWorkflowInstance(
+                88L, 1, "approve", 20L, "pm", "同意协调方案", "pm");
+    }
+
+    @Test
+    void businessHandlerSubmitsOpinionAndVerifiedReplyAttachment() throws Exception
+    {
+        Path attachment = tempDirectory.resolve("upload/2026/07/25/reply.pdf");
+        Files.createDirectories(attachment.getParent());
+        Files.write(attachment, new byte[] { 1, 2, 3, 4 });
+        SfWorkContact existing = runningContact(3);
+        SysWorkflowInstance current = workflowInstance(2, "业务部门处理");
+        SysWorkflowInstance advanced = workflowInstance(3, "审核");
+        when(mapper.selectWorkContactByIdForUpdate(8L)).thenReturn(existing);
+        when(workflowInstanceService.selectWorkflowInstanceByBusiness(
+                BusinessFormKey.WORK_CONTACT.code(), 8L)).thenReturn(current);
+        when(workflowInstanceService.isCurrentAssignee(
+                BusinessFormKey.WORK_CONTACT.code(), 88L, 30L)).thenReturn(true);
+        when(mapper.updateWorkContactProcessing(any(SfWorkContact.class))).thenReturn(1);
+        when(workflowInstanceService.advanceWorkflowInstance(
+                88L, 2, "submit", 30L, "biz", "已完成处理", "biz")).thenReturn(advanced);
+        SfWorkContactProcessRequest request = processRequest(3, 2, "已完成处理");
+        request.setBusinessReplyAttachmentJson(
+                "[{\"name\":\"回复.pdf\",\"fileName\":\"/profile/upload/2026/07/25/reply.pdf\",\"url\":\"javascript:alert(1)\"}]");
+
+        SysWorkflowInstance result = service.processCurrentNode(8L, request, "biz", 30L);
+
+        assertEquals(3, result.getCurrentNodeIndex());
+        ArgumentCaptor<SfWorkContact> saved = ArgumentCaptor.forClass(SfWorkContact.class);
+        verify(mapper).updateWorkContactProcessing(saved.capture());
+        JSONObject stored = JSON.parseArray(
+                saved.getValue().getBusinessReplyAttachmentJson()).getJSONObject(0);
+        assertEquals("回复.pdf", stored.getString("name"));
+        assertEquals("/profile/upload/2026/07/25/reply.pdf", stored.getString("fileName"));
+        assertEquals(4L, stored.getLongValue("size"));
+        assertEquals("biz", stored.getString("uploadBy"));
+        assertFalse(stored.containsKey("url"));
+        verify(workflowInstanceService).advanceWorkflowInstance(
+                88L, 2, "submit", 30L, "biz", "已完成处理", "biz");
+    }
+
+    @Test
+    void rejectsCurrentNodeProcessingWithStaleContactRevision()
+    {
+        when(mapper.selectWorkContactByIdForUpdate(8L)).thenReturn(runningContact(4));
+
+        ServiceException error = assertThrows(ServiceException.class,
+                () -> service.processCurrentNode(8L, processRequest(3, 1, "协调意见"), "pm", 20L));
+
+        assertEquals("工作联系单已被更新，请刷新后重试", error.getMessage());
+        verify(workflowInstanceService, never()).selectWorkflowInstanceByBusiness(
+                BusinessFormKey.WORK_CONTACT.code(), 8L);
+    }
+
+    @Test
+    void rejectsProcessingByNonCurrentAssignee()
+    {
+        when(mapper.selectWorkContactByIdForUpdate(8L)).thenReturn(runningContact(2));
+        when(workflowInstanceService.selectWorkflowInstanceByBusiness(
+                BusinessFormKey.WORK_CONTACT.code(), 8L))
+            .thenReturn(workflowInstance(1, "项目经理协调"));
+
+        ServiceException error = assertThrows(ServiceException.class,
+                () -> service.processCurrentNode(8L, processRequest(2, 1, "协调意见"), "other", 99L));
+
+        assertEquals("当前用户不是项目经理协调节点办理人", error.getMessage());
+        verify(mapper, never()).updateWorkContactProcessing(any(SfWorkContact.class));
+        verify(workflowInstanceService, never()).advanceWorkflowInstance(
+                any(), any(Integer.class), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void rejectsProcessingWhenExpectedNodeHasAlreadyChanged()
+    {
+        when(mapper.selectWorkContactByIdForUpdate(8L)).thenReturn(runningContact(2));
+        when(workflowInstanceService.selectWorkflowInstanceByBusiness(
+                BusinessFormKey.WORK_CONTACT.code(), 8L))
+            .thenReturn(workflowInstance(2, "业务部门处理"));
+
+        ServiceException error = assertThrows(ServiceException.class,
+                () -> service.processCurrentNode(8L, processRequest(2, 1, "协调意见"), "pm", 20L));
+
+        assertEquals("当前任务已办理或节点已流转，请刷新后重试", error.getMessage());
+        verify(mapper, never()).updateWorkContactProcessing(any(SfWorkContact.class));
+    }
+
+    @Test
+    void detailIncludesWorkflowTaskHistory()
+    {
+        SfWorkContact existing = runningContact(2);
+        SysWorkflowInstance instance = workflowInstance(2, "业务部门处理");
+        SysWorkflowTask task = new SysWorkflowTask();
+        task.setNodeIndex(1);
+        task.setAssigneeUserName("项目经理");
+        task.setOpinion("协调完成");
+        when(mapper.selectWorkContactById(8L)).thenReturn(existing);
+        when(workflowInstanceService.selectWorkflowInstanceByBusiness(
+                BusinessFormKey.WORK_CONTACT.code(), 8L)).thenReturn(instance);
+        when(workflowInstanceService.selectWorkflowTaskHistory(88L)).thenReturn(List.of(task));
+
+        SfWorkContact result = service.selectWorkContactById(8L, "viewer", 90L);
+
+        assertEquals(List.of(task), result.getWorkflowTaskHistory());
+    }
+
+    @Test
     void rejectsStartWhenCreatorIsNotFirstSnapshotAssignee()
     {
         SfWorkContact existing = validFactoryDraft();
@@ -490,12 +620,31 @@ class SfWorkContactServiceImplTest
         instance.setConfigSnapshot("""
                 {"nodes":[
                   {"name":"信息录入","type":0,"signMode":0,"actions":["submit"],"sectionKeys":["stage1_info"]},
-                  {"name":"项目经理协调","type":1,"sectionKeys":["stage2_pm"]},
-                  {"name":"业务部门处理","type":0,"sectionKeys":["stage3_biz"]},
+                  {"name":"项目经理协调","type":1,"actions":["approve"],"sectionKeys":["stage2_pm"]},
+                  {"name":"业务部门处理","type":0,"actions":["submit"],"sectionKeys":["stage3_biz"]},
                   {"name":"审核","type":1,"sectionKeys":["stage4_audit"]}
                 ]}
                 """);
         return instance;
+    }
+
+    private SfWorkContact runningContact(int revision)
+    {
+        SfWorkContact contact = validFactoryDraft();
+        contact.setContactId(8L);
+        contact.setContactNo("GZLX-2026-0725-001");
+        contact.setCreateBy("creator");
+        contact.setRevision(revision);
+        return contact;
+    }
+
+    private SfWorkContactProcessRequest processRequest(int revision, int nodeIndex, String opinion)
+    {
+        SfWorkContactProcessRequest request = new SfWorkContactProcessRequest();
+        request.setExpectedRevision(revision);
+        request.setExpectedNodeIndex(nodeIndex);
+        request.setOpinion(opinion);
+        return request;
     }
 
     private SysWorkflowInstance startableWorkflowInstance()

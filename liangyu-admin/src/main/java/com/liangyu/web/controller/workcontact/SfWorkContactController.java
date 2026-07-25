@@ -25,6 +25,7 @@ import com.liangyu.common.enums.BusinessType;
 import com.liangyu.common.utils.SecurityUtils;
 import com.liangyu.system.domain.SfWorkContact;
 import com.liangyu.system.domain.SysWorkflowInstance;
+import com.liangyu.system.domain.dto.SfWorkContactProcessRequest;
 import com.liangyu.system.service.ISfWorkContactService;
 
 /**
@@ -146,6 +147,29 @@ public class SfWorkContactController extends BaseController
         summary.put("instanceId", instance.getInstanceId());
         summary.put("currentNodeIndex", instance.getCurrentNodeIndex());
         summary.put("currentNodeName", instance.getCurrentNodeName());
+        return success(summary);
+    }
+
+    /**
+     * 办理项目经理协调或业务部门处理节点。
+     * 输入：详情版本、当前节点序号、办理意见及可选业务回复附件。
+     * 输出：推进后的当前节点摘要和新联系单版本。
+     * 约束：接口不接收流程动作、办理部门或办理人员，最终权限由当前待办校验。
+     */
+    @Log(title = "工作联系单节点办理", businessType = BusinessType.UPDATE)
+    @PreAuthorize("@ss.hasPermi('workContact:internalContact:query')"
+            + " or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).WORK_CONTACT.code())")
+    @PostMapping("/{contactId}/process")
+    public AjaxResult process(@PathVariable Long contactId,
+            @Validated @RequestBody SfWorkContactProcessRequest request)
+    {
+        SysWorkflowInstance instance = workContactService.processCurrentNode(
+                contactId, request, getUsername(), SecurityUtils.getUserId());
+        Map<String, Object> summary = new LinkedHashMap<>();
+        summary.put("instanceId", instance.getInstanceId());
+        summary.put("currentNodeIndex", instance.getCurrentNodeIndex());
+        summary.put("currentNodeName", instance.getCurrentNodeName());
+        summary.put("revision", request.getExpectedRevision() + 1);
         return success(summary);
     }
 

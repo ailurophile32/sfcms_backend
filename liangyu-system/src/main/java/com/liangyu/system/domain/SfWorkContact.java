@@ -3,6 +3,7 @@ package com.liangyu.system.domain;
 import java.util.List;
 import com.alibaba.fastjson2.JSONArray;
 import com.liangyu.common.core.domain.BaseEntity;
+import com.liangyu.system.domain.SysWorkflowTask;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -73,6 +74,9 @@ public class SfWorkContact extends BaseEntity
     /** 反馈附件元数据 JSON。 */
     private String feedbackAttachmentJson;
 
+    /** 业务部门回复附件元数据 JSON。 */
+    private String businessReplyAttachmentJson;
+
     /** 软删除标记。 */
     private String delFlag;
 
@@ -105,6 +109,9 @@ public class SfWorkContact extends BaseEntity
 
     /** 当前业务单使用的流程节点快照，仅用于详情页渲染。 */
     private JSONArray workflowNodes;
+
+    /** 当前流程实例的任务历史，仅用于详情页展示办理意见、办理人和办理时间。 */
+    private List<SysWorkflowTask> workflowTaskHistory;
 
     /** 当前用户是否可以编辑草稿或办理当前节点。 */
     private Boolean canEdit;
