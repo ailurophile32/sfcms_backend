@@ -1,5 +1,9 @@
 package com.liangyu.system.service.impl;
 
+import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -13,7 +17,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
+import com.liangyu.common.config.LiangYuConfig;
 import com.liangyu.common.exception.ServiceException;
+import com.liangyu.common.utils.file.FileUploadUtils;
+import com.liangyu.common.utils.file.FileUtils;
 import com.liangyu.system.domain.SfDqtUploadRecord;
 import com.liangyu.system.mapper.SfDqtUploadRecordMapper;
 import com.liangyu.system.service.ISfDqtUploadRecordService;
@@ -30,8 +37,6 @@ import com.liangyu.system.service.ISfDqtUploadRecordService;
 public class SfDqtUploadRecordServiceImpl implements ISfDqtUploadRecordService
 {
     private static final int PENDING = 0;
-
-    private static final long MAX_FILE_SIZE = 10 * 1024 * 1024L;
 
     private static final Set<String> ALLOWED_EXTENSIONS =
             Set.of("doc", "docx", "pdf", "bmp", "gif", "jpg", "jpeg", "png");
@@ -218,7 +223,6 @@ public class SfDqtUploadRecordServiceImpl implements ISfDqtUploadRecordService
         }
         String name = StringUtils.trimToEmpty(document.getString("name"));
         String fileName = StringUtils.trimToEmpty(document.getString("fileName"));
-        Long size = document.getLong("size");
         if (StringUtils.isBlank(name) || name.length() > 255 || StringUtils.isBlank(fileName)
                 || !fileName.startsWith("/profile/upload/") || fileName.contains("..") || fileName.contains("\\"))
         {
@@ -230,7 +234,8 @@ public class SfDqtUploadRecordServiceImpl implements ISfDqtUploadRecordService
         {
             throw new ServiceException("联系单主文档仅支持 Word、PDF 或图片");
         }
-        if (size == null || size < 0 || size > MAX_FILE_SIZE)
+        long size = resolveMainDocumentSize(fileName);
+        if (size > FileUploadUtils.DEFAULT_MAX_SIZE)
         {
             throw new ServiceException("联系单主文档大小不能超过10MB");
         }
@@ -239,6 +244,36 @@ public class SfDqtUploadRecordServiceImpl implements ISfDqtUploadRecordService
         normalized.put("fileName", fileName);
         normalized.put("size", size);
         return JSON.toJSONString(normalized);
+    }
+
+    /**
+     * 根据服务器文件引用读取真实大小。
+     * 输入：通用上传接口返回的资源路径。
+     * 输出：服务器文件真实字节数。
+     * 约束：文件必须位于系统 upload 根目录内、真实存在且为常规文件。
+     */
+    private long resolveMainDocumentSize(String fileName)
+    {
+        String relativePath = StringUtils.defaultString(FileUtils.stripPrefix(fileName)).replace('\\', '/');
+        while (relativePath.startsWith("/"))
+        {
+            relativePath = relativePath.substring(1);
+        }
+        Path profileRoot = Paths.get(LiangYuConfig.getProfile()).toAbsolutePath().normalize();
+        Path uploadRoot = Paths.get(LiangYuConfig.getUploadPath()).toAbsolutePath().normalize();
+        Path filePath = profileRoot.resolve(relativePath.replace("/", File.separator)).normalize();
+        if (!filePath.startsWith(uploadRoot) || !Files.isRegularFile(filePath))
+        {
+            throw new ServiceException("联系单主文档服务器文件不存在或路径非法");
+        }
+        try
+        {
+            return Files.size(filePath);
+        }
+        catch (Exception e)
+        {
+            throw new ServiceException("联系单主文档服务器文件无法读取");
+        }
     }
 
     /** 根据待处理状态、上传人和处理权限计算页面编辑能力。 */

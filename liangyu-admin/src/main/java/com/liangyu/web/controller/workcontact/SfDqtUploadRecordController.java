@@ -77,7 +77,7 @@ public class SfDqtUploadRecordController extends BaseController
 
     /** 上传人或处理专员修改尚未处理的来源资料。 */
     @Log(title = "电气通上传记录", businessType = BusinessType.UPDATE)
-    @PreAuthorize("@ss.hasAnyPermi('workContact:dqtUpload:edit,workContact:dqtUpload:handle')")
+    @PreAuthorize("@ss.hasAnyPermi('workContact:dqtUpload:add,workContact:dqtUpload:edit,workContact:dqtUpload:handle')")
     @PutMapping
     public AjaxResult edit(@Validated @RequestBody SfDqtUploadRecord record)
     {

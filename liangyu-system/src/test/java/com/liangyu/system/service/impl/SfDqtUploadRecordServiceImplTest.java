@@ -8,10 +8,17 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.lang.reflect.Field;
+import java.nio.ByteBuffer;
+import java.nio.channels.SeekableByteChannel;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
+import com.liangyu.common.config.LiangYuConfig;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.system.domain.SfDqtUploadRecord;
 import com.liangyu.system.mapper.SfDqtUploadRecordMapper;
@@ -30,6 +37,9 @@ class SfDqtUploadRecordServiceImplTest
 
     private SfDqtUploadRecordMapper mapper;
 
+    @TempDir
+    private Path tempDir;
+
     @BeforeEach
     void setUp() throws Exception
     {
@@ -38,6 +48,10 @@ class SfDqtUploadRecordServiceImplTest
         Field field = SfDqtUploadRecordServiceImpl.class.getDeclaredField("uploadRecordMapper");
         field.setAccessible(true);
         field.set(service, mapper);
+        new LiangYuConfig().setProfile(tempDir.toString());
+        Path mainDocument = tempDir.resolve("upload/2026/07/25/a.pdf");
+        Files.createDirectories(mainDocument.getParent());
+        Files.write(mainDocument, new byte[] { 1, 2, 3, 4 });
     }
 
     @Test
@@ -71,7 +85,7 @@ class SfDqtUploadRecordServiceImplTest
     }
 
     @Test
-    void storesOnlyTrustedMainDocumentMetadata()
+    void storesOnlyTrustedServerMainDocumentMetadata()
     {
         SfDqtUploadRecord record = validRecord();
         record.setMainDocumentJson(
@@ -84,9 +98,47 @@ class SfDqtUploadRecordServiceImplTest
         JSONObject stored = JSON.parseObject(record.getMainDocumentJson());
         assertEquals("联系单.pdf", stored.getString("name"));
         assertEquals("/profile/upload/2026/07/25/a.pdf", stored.getString("fileName"));
-        assertEquals(1024L, stored.getLongValue("size"));
+        assertEquals(4L, stored.getLongValue("size"));
         assertFalse(stored.containsKey("url"));
         assertFalse(stored.containsKey("extra"));
+    }
+
+    @Test
+    void rejectsMissingOrOutsideMainDocument()
+    {
+        SfDqtUploadRecord missing = validRecord();
+        missing.setMainDocumentJson(
+                "{\"name\":\"缺失.pdf\",\"fileName\":\"/profile/upload/missing.pdf\",\"size\":1}");
+        ServiceException missingError = assertThrows(ServiceException.class,
+                () -> service.addPending(missing, 7L, "tester", "张工"));
+        assertEquals("联系单主文档服务器文件不存在或路径非法", missingError.getMessage());
+
+        SfDqtUploadRecord outside = validRecord();
+        outside.setMainDocumentJson(
+                "{\"name\":\"越界.pdf\",\"fileName\":\"/profile/upload/../outside.pdf\",\"size\":1}");
+        ServiceException outsideError = assertThrows(ServiceException.class,
+                () -> service.addPending(outside, 7L, "tester", "张工"));
+        assertEquals("联系单主文档信息不合法", outsideError.getMessage());
+    }
+
+    @Test
+    void rejectsOversizedServerFileEvenWhenClientSizeIsForged() throws Exception
+    {
+        Path oversized = tempDir.resolve("upload/oversized.pdf");
+        try (SeekableByteChannel channel = Files.newByteChannel(oversized,
+                StandardOpenOption.CREATE, StandardOpenOption.WRITE))
+        {
+            channel.position(10 * 1024 * 1024L);
+            channel.write(ByteBuffer.wrap(new byte[] { 0 }));
+        }
+        SfDqtUploadRecord record = validRecord();
+        record.setMainDocumentJson(
+                "{\"name\":\"超大.pdf\",\"fileName\":\"/profile/upload/oversized.pdf\",\"size\":1}");
+
+        ServiceException error = assertThrows(ServiceException.class,
+                () -> service.addPending(record, 7L, "tester", "张工"));
+
+        assertEquals("联系单主文档大小不能超过10MB", error.getMessage());
     }
 
     @Test
@@ -109,6 +161,26 @@ class SfDqtUploadRecordServiceImplTest
 
         when(mapper.updateUploadRecord(any(SfDqtUploadRecord.class))).thenReturn(1);
         assertEquals(1, service.updatePending(input, 8L, "handler", true));
+        verify(mapper).updateUploadRecord(input);
+    }
+
+    @Test
+    void uploaderCanEditOwnPendingRecordWithoutHandlerRole()
+    {
+        SfDqtUploadRecord existing = validRecord();
+        existing.setUploadId(10L);
+        existing.setUploaderUserId(7L);
+        existing.setUploaderName("张工");
+        existing.setProcessStatus(0);
+        existing.setRevision(2);
+        when(mapper.selectUploadRecordByIdForUpdate(10L)).thenReturn(existing);
+        when(mapper.updateUploadRecord(any(SfDqtUploadRecord.class))).thenReturn(1);
+
+        SfDqtUploadRecord input = validRecord();
+        input.setUploadId(10L);
+        input.setRevision(2);
+
+        assertEquals(1, service.updatePending(input, 7L, "tester", false));
         verify(mapper).updateUploadRecord(input);
     }
 
