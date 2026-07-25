@@ -1,8 +1,10 @@
 package com.liangyu.system.service.impl;
 
 import java.io.ByteArrayInputStream;
+import java.io.FilterInputStream;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -24,6 +26,7 @@ import java.util.stream.Collectors;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import jakarta.servlet.http.HttpServletResponse;
+import javax.xml.parsers.SAXParserFactory;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.poi.hssf.eventusermodel.HSSFEventFactory;
 import org.apache.poi.hssf.eventusermodel.HSSFListener;
@@ -43,6 +46,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
+import org.xml.sax.Attributes;
+import org.xml.sax.SAXException;
+import org.xml.sax.helpers.DefaultHandler;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
@@ -308,6 +314,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
             workbookBytes = file.getBytes();
             validateImportBytes(workbookBytes);
             validateImportArchive(workbookBytes);
+            validateXlsxWorksheetXml(workbookBytes);
         }
         catch (ImportResourceLimitException e)
         {
@@ -453,8 +460,74 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
     }
 
     /**
-     * 在 HSSFWorkbook 物化前流式检查 BIFF 行、列、单元格和工作表边界。
+     * 在 WorkbookFactory 物化 XLSX 前流式统计每个工作表 XML 的坐标和物理单元格。
+     * 输入：已通过 ZIP 解压体积预检的 XLSX 原始字节。
+     * 输出：无。
+     * 约束：只消费 ZIP 条目流，禁止构造 Workbook、Sheet、Row 或 Cell；Sheet 数量、行、列和物理单元格总数与后续工作簿边界一致。
      */
+    private void validateXlsxWorksheetXml(byte[] workbookBytes)
+    {
+        if (!hasZipMagic(workbookBytes))
+        {
+            return;
+        }
+        XlsxWorksheetResourceCounter counter = new XlsxWorksheetResourceCounter();
+        try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(workbookBytes)))
+        {
+            SAXParserFactory parserFactory = secureSaxParserFactory();
+            ZipEntry entry;
+            while ((entry = zip.getNextEntry()) != null)
+            {
+                if (isXlsxWorksheetXml(entry.getName()))
+                {
+                    counter.startWorksheet();
+                    try
+                    {
+                        parserFactory.newSAXParser().parse(new NonClosingInputStream(zip), counter);
+                    }
+                    catch (SAXException e)
+                    {
+                        if (counter.limitException != null)
+                        {
+                            throw counter.limitException;
+                        }
+                        throw new ImportResourceLimitException("导入失败：XLSX工作表内容无法安全读取", e);
+                    }
+                }
+                zip.closeEntry();
+            }
+        }
+        catch (ImportResourceLimitException e)
+        {
+            throw e;
+        }
+        catch (Exception e)
+        {
+            throw new ImportResourceLimitException("导入失败：XLSX工作表内容无法安全读取", e);
+        }
+    }
+
+    private SAXParserFactory secureSaxParserFactory() throws Exception
+    {
+        SAXParserFactory factory = SAXParserFactory.newInstance();
+        factory.setNamespaceAware(false);
+        factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+        factory.setFeature("http://xml.org/sax/features/external-general-entities", false);
+        factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+        factory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
+        return factory;
+    }
+
+    private boolean isXlsxWorksheetXml(String entryName)
+    {
+        String prefix = "xl/worksheets/";
+        if (StringUtils.isBlank(entryName) || !entryName.startsWith(prefix) || !entryName.endsWith(".xml"))
+        {
+            return false;
+        }
+        return entryName.indexOf('/', prefix.length()) < 0;
+    }
+
     private void validateLegacyWorkbookRecords(byte[] workbookBytes)
     {
         LegacyWorkbookResourceListener listener = new LegacyWorkbookResourceListener();
@@ -1090,14 +1163,19 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         Map<String, Object> currentResult = (Map<String, Object>) result.get("currentResult");
         currentResult.put("errorCount", errorCount);
         currentResult.put("errors", errors);
+        result.put("errorWorkbookMode", "unavailable");
+        currentResult.put("errorWorkbookMode", "unavailable");
         if (workbookBytes != null && workbookBytes.length > 0)
         {
             try
             {
                 boolean preservedExistingResultSheet = hasExistingResultSheet(workbookBytes);
+                String errorWorkbookMode = marks != null && !marks.isEmpty() ? "row_marked" : "file_summary";
                 result.put("errorFileName", ExcelImportErrorFileUtils.markAndSave(workbookBytes, fileName, marks,
                     new ImportSummary(total, 0, total, 0, null, message,
                         expectedImportTemplate(), importCorrectionSuggestion())));
+                result.put("errorWorkbookMode", errorWorkbookMode);
+                currentResult.put("errorWorkbookMode", errorWorkbookMode);
                 result.put("resultSheetStatus",
                     preservedExistingResultSheet ? "preserved_existing" : "created_current");
                 result.put("resultSheetNotice", preservedExistingResultSheet
@@ -1707,6 +1785,167 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
      * HSSF 事件流资源计数器。
      * 约束：只读取记录头和坐标，不创建 Workbook、Sheet、Row 或 Cell 对象。
      */
+    /** 让 SAX 解析器结束当前 ZIP 条目时不关闭复用的 ZipInputStream。 */
+    private static class NonClosingInputStream extends FilterInputStream
+    {
+        private NonClosingInputStream(InputStream input)
+        {
+            super(input);
+        }
+
+        @Override
+        public void close()
+        {
+            // ZIP 条目由外层统一关闭，避免 SAX 关闭整个压缩流。
+        }
+    }
+
+    /**
+     * XLSX 工作表 XML 的 SAX 资源计数器。
+     * 约束：仅根据 row/c 坐标和 c 元素计数，不缓存单元格内容，超过任一既有边界即中止解析。
+     */
+    private static class XlsxWorksheetResourceCounter extends DefaultHandler
+    {
+        private int worksheetCount;
+
+        private int physicalCellCount;
+
+        private int currentRowNumber;
+
+        private int implicitRowNumber;
+
+        private int nextImplicitColumnNumber;
+
+        private ImportResourceLimitException limitException;
+
+        private void startWorksheet()
+        {
+            worksheetCount++;
+            if (worksheetCount > MAX_WORKBOOK_SHEETS)
+            {
+                throw new ImportResourceLimitException("导入失败：XLSX工作表数量不能超过32个");
+            }
+            currentRowNumber = 0;
+            implicitRowNumber = 0;
+            nextImplicitColumnNumber = 1;
+            limitException = null;
+        }
+
+        @Override
+        public void startElement(String uri, String localName, String qName, Attributes attributes)
+            throws SAXException
+        {
+            if ("row".equals(qName))
+            {
+                currentRowNumber = positiveCoordinate(attributes.getValue("r"), implicitRowNumber + 1);
+                implicitRowNumber = currentRowNumber;
+                nextImplicitColumnNumber = 1;
+                validateRow(currentRowNumber);
+                return;
+            }
+            if (!"c".equals(qName))
+            {
+                return;
+            }
+            String reference = attributes.getValue("r");
+            int rowNumber = cellRowNumber(reference, currentRowNumber == 0 ? implicitRowNumber + 1 : currentRowNumber);
+            int columnNumber = cellColumnNumber(reference, nextImplicitColumnNumber);
+            validateRow(rowNumber);
+            validateColumn(columnNumber);
+            currentRowNumber = rowNumber;
+            implicitRowNumber = Math.max(implicitRowNumber, rowNumber);
+            nextImplicitColumnNumber = columnNumber + 1;
+            physicalCellCount++;
+            if (physicalCellCount > MAX_WORKBOOK_PHYSICAL_CELLS)
+            {
+                fail(new ImportResourceLimitException("导入失败：工作簿单元格总数不能超过100000个"));
+            }
+        }
+
+        private int cellRowNumber(String reference, int fallback) throws SAXException
+        {
+            if (StringUtils.isBlank(reference))
+            {
+                return fallback;
+            }
+            int digitIndex = 0;
+            while (digitIndex < reference.length() && Character.isLetter(reference.charAt(digitIndex)))
+            {
+                digitIndex++;
+            }
+            return positiveCoordinate(reference.substring(digitIndex), fallback);
+        }
+
+        private int cellColumnNumber(String reference, int fallback) throws SAXException
+        {
+            if (StringUtils.isBlank(reference))
+            {
+                return fallback;
+            }
+            int columnNumber = 0;
+            int index = 0;
+            while (index < reference.length() && Character.isLetter(reference.charAt(index)))
+            {
+                char letter = Character.toUpperCase(reference.charAt(index));
+                columnNumber = columnNumber * 26 + letter - 'A' + 1;
+                if (columnNumber > MAX_WORKBOOK_COLUMNS_PER_SHEET)
+                {
+                    return columnNumber;
+                }
+                index++;
+            }
+            if (index == 0)
+            {
+                fail(new ImportResourceLimitException("导入失败：XLSX单元格坐标不合法"));
+            }
+            return columnNumber;
+        }
+
+        private int positiveCoordinate(String value, int fallback) throws SAXException
+        {
+            if (StringUtils.isBlank(value))
+            {
+                return fallback;
+            }
+            try
+            {
+                int coordinate = Integer.parseInt(value);
+                if (coordinate <= 0)
+                {
+                    fail(new ImportResourceLimitException("导入失败：XLSX单元格坐标不合法"));
+                }
+                return coordinate;
+            }
+            catch (NumberFormatException e)
+            {
+                fail(new ImportResourceLimitException("导入失败：XLSX单元格坐标不合法"));
+                return fallback;
+            }
+        }
+
+        private void validateRow(int rowNumber) throws SAXException
+        {
+            if (rowNumber > MAX_WORKBOOK_ROWS_PER_SHEET)
+            {
+                fail(new ImportResourceLimitException("导入失败：工作簿单个工作表行数不能超过10000行"));
+            }
+        }
+
+        private void validateColumn(int columnNumber) throws SAXException
+        {
+            if (columnNumber > MAX_WORKBOOK_COLUMNS_PER_SHEET)
+            {
+                fail(new ImportResourceLimitException("导入失败：工作簿单个工作表列数不能超过256列"));
+            }
+        }
+
+        private void fail(ImportResourceLimitException exception) throws SAXException
+        {
+            limitException = exception;
+            throw new SAXException(exception.getMessage());
+        }
+    }
+
     private static class LegacyWorkbookResourceListener implements HSSFListener
     {
         private int sheetCount;

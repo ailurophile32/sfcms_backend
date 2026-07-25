@@ -14,6 +14,7 @@ import static org.mockito.Mockito.when;
 import java.io.ByteArrayOutputStream;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
@@ -823,6 +824,37 @@ class SfWorkContactServiceImplTest
     }
 
     @Test
+    void importStreamsNormalXlsxWorksheetBeforeWorkbookMaterialization() throws Exception
+    {
+        when(mapper.selectInternalProjectOptions(null)).thenReturn(List.of(project("J-001", "项目A")));
+        when(deptMapper.selectDeptList(any(SysDept.class))).thenReturn(List.of());
+        when(formCodeService.nextCode(BusinessFormKey.WORK_CONTACT.code(), "tester"))
+            .thenReturn("GZLX-001");
+        when(mapper.insertWorkContact(any(SfWorkContact.class))).thenReturn(1);
+
+        Map<String, Object> result = service.importDrafts(workContactExcel(new Object[][] {
+            {"厂内", "J-001", "", "质量", "否", "", "", "", "监造意见"}
+        }), "tester");
+
+        assertEquals(Boolean.FALSE, result.get("failed"));
+        assertEquals(1, result.get("success"));
+        verify(mapper).insertWorkContact(any(SfWorkContact.class));
+    }
+
+    @Test
+    void importRejectsXlsxWorksheetPhysicalCellsBeforeWorkbookMaterialization() throws Exception
+    {
+        Map<String, Object> result = service.importDrafts(
+            xlsxWithWorksheetPhysicalCellCount(100001), "tester");
+
+        assertEquals(Boolean.TRUE, result.get("failed"));
+        assertEquals("导入失败：工作簿单元格总数不能超过100000个", result.get("message"));
+        assertFalse(result.containsKey("errorFileName"));
+        verify(mapper, never()).selectInternalProjectOptions(any());
+        verify(mapper, never()).insertWorkContact(any(SfWorkContact.class));
+    }
+
+    @Test
     void reimportRejectsVisibleToolMetadata() throws Exception
     {
         Map<String, Object> result = reimportMutatedErrorWorkbook(workbook -> {
@@ -980,12 +1012,14 @@ class SfWorkContactServiceImplTest
 
         assertEquals(Boolean.TRUE, result.get("failed"));
         assertEquals("preserved_existing", result.get("resultSheetStatus"));
+        assertEquals("row_marked", result.get("errorWorkbookMode"));
         assertTrue(String.valueOf(result.get("resultSheetNotice")).contains("历史参考"));
         @SuppressWarnings("unchecked")
         Map<String, Object> currentResult = (Map<String, Object>) result.get("currentResult");
         assertEquals("failed", currentResult.get("status"));
         assertEquals(1, currentResult.get("failedCount"));
         assertEquals(result.get("errorCount"), currentResult.get("errorCount"));
+        assertEquals("row_marked", currentResult.get("errorWorkbookMode"));
         assertEquals(((List<?>) result.get("errors")).size(),
             ((List<?>) currentResult.get("errors")).size());
         Path errorFile = tempDirectory.resolve("download")
@@ -1167,6 +1201,7 @@ class SfWorkContactServiceImplTest
         Map<String, Object> result = service.importDrafts(workbookWithSheetName("错误工作表"), "tester");
 
         assertEquals("created_current", result.get("resultSheetStatus"));
+        assertEquals("file_summary", result.get("errorWorkbookMode"));
         assertTrue(String.valueOf(result.get("resultSheetNotice")).contains("本次导入结果"));
         Path errorFile = tempDirectory.resolve("download").resolve(String.valueOf(result.get("errorFileName")));
         try (Workbook workbook = WorkbookFactory.create(errorFile.toFile()))
@@ -1178,6 +1213,7 @@ class SfWorkContactServiceImplTest
             assertTrue(summaryValue(summary, "修正建议").contains("标准模板"));
             assertFalse(sheetContainsText(summary, "颜色图例"));
             assertFalse(sheetContainsText(summary, "错误说明列："));
+            assertFalse(sheetContainsText(summary, "null"));
         }
     }
 
@@ -1452,6 +1488,51 @@ class SfWorkContactServiceImplTest
             return new MockMultipartFile("file", "many-entries.xlsx",
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", output.toByteArray());
         }
+    }
+
+    private MockMultipartFile xlsxWithWorksheetPhysicalCellCount(int physicalCellCount) throws Exception
+    {
+        StringBuilder worksheet = new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\"?><worksheet><sheetData>");
+        int currentRow = 0;
+        for (int cellIndex = 0; cellIndex < physicalCellCount; cellIndex++)
+        {
+            int rowNumber = cellIndex / 256 + 1;
+            if (rowNumber != currentRow)
+            {
+                if (currentRow > 0)
+                {
+                    worksheet.append("</row>");
+                }
+                worksheet.append("<row r=\"").append(rowNumber).append("\">");
+                currentRow = rowNumber;
+            }
+            worksheet.append("<c r=\"").append(excelColumnName(cellIndex % 256 + 1))
+                .append(rowNumber).append("\"/>");
+        }
+        worksheet.append("</row></sheetData></worksheet>");
+        try (ByteArrayOutputStream output = new ByteArrayOutputStream();
+            ZipOutputStream zip = new ZipOutputStream(output))
+        {
+            zip.putNextEntry(new ZipEntry("xl/worksheets/sheet1.xml"));
+            zip.write(worksheet.toString().getBytes(StandardCharsets.UTF_8));
+            zip.closeEntry();
+            zip.finish();
+            return new MockMultipartFile("file", "worksheet-cell-limit.xlsx",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", output.toByteArray());
+        }
+    }
+
+    private String excelColumnName(int oneBasedColumn)
+    {
+        StringBuilder name = new StringBuilder();
+        int value = oneBasedColumn;
+        while (value > 0)
+        {
+            value--;
+            name.append((char) ('A' + value % 26));
+            value /= 26;
+        }
+        return name.reverse().toString();
     }
 
     private Map<String, Object> reimportMutatedErrorWorkbook(Consumer<Workbook> mutator) throws Exception

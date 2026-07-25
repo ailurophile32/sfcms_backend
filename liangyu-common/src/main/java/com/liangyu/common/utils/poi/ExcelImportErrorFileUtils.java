@@ -1011,7 +1011,8 @@ public final class ExcelImportErrorFileUtils
         rowIndex = writeSummaryRow(workbook, sheet, rowIndex, "成功行数", String.valueOf(summary.success()));
         rowIndex = writeSummaryRow(workbook, sheet, rowIndex, "失败行数", String.valueOf(summary.failed()));
         rowIndex = writeSummaryRow(workbook, sheet, rowIndex, "跳过行数", String.valueOf(summary.skipped()));
-        rowIndex = writeSummaryRow(workbook, sheet, rowIndex, "导入日志 ID", String.valueOf(summary.logId()));
+        rowIndex = writeSummaryRow(workbook, sheet, rowIndex, "导入日志 ID",
+            summary.logId() == null ? "" : String.valueOf(summary.logId()));
         if (StringUtils.isNotBlank(summary.failureReason())
             || StringUtils.isNotBlank(summary.expectedTemplate())
             || StringUtils.isNotBlank(summary.correctionSuggestion()))
