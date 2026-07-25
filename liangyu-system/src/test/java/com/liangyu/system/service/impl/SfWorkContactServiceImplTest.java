@@ -910,6 +910,18 @@ class SfWorkContactServiceImplTest
     }
 
     @Test
+    void importRejectsSpoofedAttributeWorksheetRelationshipsBeforeWorkbookMaterialization() throws Exception
+    {
+        Map<String, Object> result = service.importDrafts(
+            xlsxWithSpoofedTypeWorksheetRelationshipCount(33, worksheetWithRow(1)), "tester");
+
+        assertEquals(Boolean.TRUE, result.get("failed"));
+        assertEquals("导入失败：XLSX工作表数量不能超过32个", result.get("message"));
+        assertFalse(result.containsKey("errorFileName"));
+        verify(mapper, never()).selectInternalProjectOptions(any());
+    }
+
+    @Test
     void reimportRejectsVisibleToolMetadata() throws Exception
     {
         Map<String, Object> result = reimportMutatedErrorWorkbook(workbook -> {
@@ -1591,15 +1603,33 @@ class SfWorkContactServiceImplTest
     private MockMultipartFile xlsxWithWorksheetRelationshipCount(int relationshipCount, String worksheetXml)
         throws Exception
     {
+        return xlsxWithWorksheetRelationshipCount(relationshipCount, worksheetXml, false);
+    }
+
+    private MockMultipartFile xlsxWithSpoofedTypeWorksheetRelationshipCount(int relationshipCount, String worksheetXml)
+        throws Exception
+    {
+        return xlsxWithWorksheetRelationshipCount(relationshipCount, worksheetXml, true);
+    }
+
+    private MockMultipartFile xlsxWithWorksheetRelationshipCount(int relationshipCount, String worksheetXml,
+        boolean spoofTypeAttribute) throws Exception
+    {
         String workbookXml = "<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\""
             + " xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">"
             + "<sheets><sheet name=\"Sheet1\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>";
         StringBuilder relationshipsXml = new StringBuilder(
-            "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">");
+            "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\""
+                + " xmlns:evil=\"urn:evil\">");
         for (int relationshipIndex = 1; relationshipIndex <= relationshipCount; relationshipIndex++)
         {
             relationshipsXml.append("<Relationship Id=\"rId").append(relationshipIndex)
-                .append("\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\"")
+                .append("\"");
+            if (spoofTypeAttribute)
+            {
+                relationshipsXml.append(" evil:Type=\"not-a-worksheet\"");
+            }
+            relationshipsXml.append(" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\"")
                 .append(" Target=\"worksheets/sheet1.xml\"/>");
         }
         relationshipsXml.append("</Relationships>");

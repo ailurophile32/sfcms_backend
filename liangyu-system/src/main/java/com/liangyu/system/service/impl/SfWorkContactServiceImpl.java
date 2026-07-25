@@ -1846,6 +1846,12 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         private static final String STRICT_WORKSHEET_RELATIONSHIP =
             "http://purl.oclc.org/ooxml/officeDocument/relationships/worksheet";
 
+        private static final String OFFICE_DOCUMENT_RELATIONSHIPS_NAMESPACE =
+            "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+
+        private static final String STRICT_OFFICE_DOCUMENT_RELATIONSHIPS_NAMESPACE =
+            "http://purl.oclc.org/ooxml/officeDocument/relationships";
+
         private final List<String> worksheetRelationshipIds = new ArrayList<>();
 
         private final Map<String, String> worksheetTargetsByRelationshipId = new LinkedHashMap<>();
@@ -1873,7 +1879,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
                     {
                         return;
                     }
-                    String relationshipId = attributeValue(attributes, "id");
+                    String relationshipId = relationshipIdAttributeValue(attributes);
                     if (StringUtils.isBlank(relationshipId))
                     {
                         throw new ImportResourceLimitException("导入失败：XLSX工作表关系不合法");
@@ -1904,7 +1910,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
                     {
                         return;
                     }
-                    String type = attributeValue(attributes, "Type");
+                    String type = unqualifiedAttributeValue(attributes, "Type");
                     if (!WORKSHEET_RELATIONSHIP.equals(type) && !STRICT_WORKSHEET_RELATIONSHIP.equals(type))
                     {
                         return;
@@ -1914,9 +1920,9 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
                     {
                         throw new ImportResourceLimitException("导入失败：XLSX工作表数量不能超过32个");
                     }
-                    String relationshipId = attributeValue(attributes, "Id");
-                    String target = attributeValue(attributes, "Target");
-                    String targetMode = attributeValue(attributes, "TargetMode");
+                    String relationshipId = unqualifiedAttributeValue(attributes, "Id");
+                    String target = unqualifiedAttributeValue(attributes, "Target");
+                    String targetMode = unqualifiedAttributeValue(attributes, "TargetMode");
                     if (StringUtils.isBlank(relationshipId) || "External".equalsIgnoreCase(targetMode))
                     {
                         throw new ImportResourceLimitException("导入失败：XLSX工作表关系不合法");
@@ -1961,17 +1967,26 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
             return "xl/" + target;
         }
 
-        private static String attributeValue(Attributes attributes, String expectedName)
+        private static String relationshipIdAttributeValue(Attributes attributes)
         {
             for (int index = 0; index < attributes.getLength(); index++)
             {
-                if (expectedName.equals(attributes.getLocalName(index)) || expectedName.equals(attributes.getQName(index)))
+                String namespace = attributes.getURI(index);
+                if ((OFFICE_DOCUMENT_RELATIONSHIPS_NAMESPACE.equals(namespace)
+                    || STRICT_OFFICE_DOCUMENT_RELATIONSHIPS_NAMESPACE.equals(namespace))
+                    && "id".equals(attributes.getLocalName(index)))
                 {
                     return attributes.getValue(index);
                 }
-                String qName = attributes.getQName(index);
-                int prefixIndex = qName == null ? -1 : qName.lastIndexOf(':');
-                if (prefixIndex >= 0 && expectedName.equals(qName.substring(prefixIndex + 1)))
+            }
+            return null;
+        }
+
+        private static String unqualifiedAttributeValue(Attributes attributes, String expectedName)
+        {
+            for (int index = 0; index < attributes.getLength(); index++)
+            {
+                if (StringUtils.isBlank(attributes.getURI(index)) && expectedName.equals(attributes.getQName(index)))
                 {
                     return attributes.getValue(index);
                 }
