@@ -127,12 +127,13 @@ public final class ExcelImportErrorFileUtils
         try (Workbook workbook = WorkbookFactory.create(new ByteArrayInputStream(workbookBytes)))
         {
             Map<String, Integer> reusableErrorColumns = clearPreviousMarks(workbook);
-            ColorIndexes colors = prepareColors(workbook);
-            if (errorMarks != null && !errorMarks.isEmpty())
+            boolean hasRowMarks = errorMarks != null && !errorMarks.isEmpty();
+            ColorIndexes colors = hasRowMarks ? prepareColors(workbook) : null;
+            if (hasRowMarks)
             {
                 markWorkbook(workbook, errorMarks, colors, reusableErrorColumns);
             }
-            appendResultSheet(workbook, originalFilename, summary, colors);
+            appendResultSheet(workbook, originalFilename, summary, colors, hasRowMarks);
             return saveWorkbook(workbook, originalFilename);
         }
         catch (UtilException e)
@@ -996,7 +997,7 @@ public final class ExcelImportErrorFileUtils
      * 不存在同名 Sheet 时在末尾创建本次说明；既有同名 Sheet 原样保留，本次结果由调用方 API 明确返回。
      */
     private static void appendResultSheet(Workbook workbook, String originalFilename, ImportSummary summary,
-        ColorIndexes colors)
+        ColorIndexes colors, boolean hasRowMarks)
     {
         if (workbook.getSheetIndex(RESULT_SHEET_NAME) >= 0)
         {
@@ -1018,6 +1019,21 @@ public final class ExcelImportErrorFileUtils
             rowIndex = writeSummaryRow(workbook, sheet, rowIndex, "失败原因", summary.failureReason());
             rowIndex = writeSummaryRow(workbook, sheet, rowIndex, "期望模板", summary.expectedTemplate());
             rowIndex = writeSummaryRow(workbook, sheet, rowIndex, "修正建议", summary.correctionSuggestion());
+        }
+        if (!hasRowMarks)
+        {
+            rowIndex++;
+            Row instruction = sheet.createRow(rowIndex);
+            Cell instructionCell = instruction.createCell(0);
+            instructionCell.setCellValue(safeCellText(
+                "文件级说明：当前错误无法可靠定位到业务单元格，请按失败原因、期望模板和修正建议修改后重新上传。"));
+            CellStyle instructionStyle = workbook.createCellStyle();
+            instructionStyle.setWrapText(true);
+            instructionStyle.setVerticalAlignment(VerticalAlignment.TOP);
+            instructionCell.setCellStyle(instructionStyle);
+            sheet.setColumnWidth(0, 72 * 256);
+            sheet.setColumnWidth(1, 28 * 256);
+            return;
         }
         rowIndex++;
         Row legendTitle = sheet.createRow(rowIndex++);

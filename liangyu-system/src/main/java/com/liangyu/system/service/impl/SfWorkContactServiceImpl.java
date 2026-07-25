@@ -1107,8 +1107,10 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
             }
             catch (UtilException e)
             {
-                result.put("message", message + "；" + e.getMessage());
-                result.put("remark", result.get("message"));
+                String failureMessage = message + "；" + e.getMessage();
+                result.put("message", failureMessage);
+                result.put("remark", failureMessage);
+                currentResult.put("message", failureMessage);
             }
         }
         return result;

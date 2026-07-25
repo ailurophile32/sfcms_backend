@@ -1176,6 +1176,8 @@ class SfWorkContactServiceImplTest
                 summaryValue(summary, "失败原因"));
             assertTrue(summaryValue(summary, "期望模板").contains("项目名称"));
             assertTrue(summaryValue(summary, "修正建议").contains("标准模板"));
+            assertFalse(sheetContainsText(summary, "颜色图例"));
+            assertFalse(sheetContainsText(summary, "错误说明列："));
         }
     }
 
@@ -1539,7 +1541,25 @@ class SfWorkContactServiceImplTest
         assertEquals(Boolean.TRUE, result.get("failed"));
         assertFalse(result.containsKey("errorFileName"), result.toString());
         assertTrue(String.valueOf(result.get("message")).contains("元数据"), result.toString());
+        @SuppressWarnings("unchecked")
+        Map<String, Object> currentResult = (Map<String, Object>) result.get("currentResult");
+        assertTrue(String.valueOf(currentResult.get("message")).contains("元数据"), result.toString());
         verify(mapper, never()).insertWorkContact(any(SfWorkContact.class));
+    }
+
+    private boolean sheetContainsText(Sheet sheet, String expectedText)
+    {
+        for (Row row : sheet)
+        {
+            for (Cell cell : row)
+            {
+                if (cell.getCellType() == CellType.STRING && expectedText.equals(cell.getStringCellValue()))
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private boolean hasToolYellow(Cell cell)
