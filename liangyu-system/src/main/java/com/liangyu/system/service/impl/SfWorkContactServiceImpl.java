@@ -1854,6 +1854,8 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
 
         private boolean relationshipsRead;
 
+        private int worksheetRelationshipCount;
+
         private DefaultHandler workbookHandler()
         {
             return new DefaultHandler()
@@ -1906,6 +1908,11 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
                     if (!WORKSHEET_RELATIONSHIP.equals(type) && !STRICT_WORKSHEET_RELATIONSHIP.equals(type))
                     {
                         return;
+                    }
+                    worksheetRelationshipCount++;
+                    if (worksheetRelationshipCount > MAX_WORKBOOK_SHEETS)
+                    {
+                        throw new ImportResourceLimitException("导入失败：XLSX工作表数量不能超过32个");
                     }
                     String relationshipId = attributeValue(attributes, "Id");
                     String target = attributeValue(attributes, "Target");

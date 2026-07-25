@@ -898,6 +898,18 @@ class SfWorkContactServiceImplTest
     }
 
     @Test
+    void importRejectsExcessWorksheetRelationshipsBeforeWorkbookMaterialization() throws Exception
+    {
+        Map<String, Object> result = service.importDrafts(
+            xlsxWithWorksheetRelationshipCount(33, worksheetWithRow(1)), "tester");
+
+        assertEquals(Boolean.TRUE, result.get("failed"));
+        assertEquals("导入失败：XLSX工作表数量不能超过32个", result.get("message"));
+        assertFalse(result.containsKey("errorFileName"));
+        verify(mapper, never()).selectInternalProjectOptions(any());
+    }
+
+    @Test
     void reimportRejectsVisibleToolMetadata() throws Exception
     {
         Map<String, Object> result = reimportMutatedErrorWorkbook(workbook -> {
@@ -1572,6 +1584,33 @@ class SfWorkContactServiceImplTest
             writeZipEntry(zip, "xl/" + worksheetTarget, worksheetXml);
             zip.finish();
             return new MockMultipartFile("file", "worksheet-cell-limit.xlsx",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", output.toByteArray());
+        }
+    }
+
+    private MockMultipartFile xlsxWithWorksheetRelationshipCount(int relationshipCount, String worksheetXml)
+        throws Exception
+    {
+        String workbookXml = "<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\""
+            + " xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">"
+            + "<sheets><sheet name=\"Sheet1\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>";
+        StringBuilder relationshipsXml = new StringBuilder(
+            "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">");
+        for (int relationshipIndex = 1; relationshipIndex <= relationshipCount; relationshipIndex++)
+        {
+            relationshipsXml.append("<Relationship Id=\"rId").append(relationshipIndex)
+                .append("\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\"")
+                .append(" Target=\"worksheets/sheet1.xml\"/>");
+        }
+        relationshipsXml.append("</Relationships>");
+        try (ByteArrayOutputStream output = new ByteArrayOutputStream();
+            ZipOutputStream zip = new ZipOutputStream(output))
+        {
+            writeZipEntry(zip, "xl/workbook.xml", workbookXml);
+            writeZipEntry(zip, "xl/_rels/workbook.xml.rels", relationshipsXml.toString());
+            writeZipEntry(zip, "xl/worksheets/sheet1.xml", worksheetXml);
+            zip.finish();
+            return new MockMultipartFile("file", "worksheet-relationship-limit.xlsx",
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", output.toByteArray());
         }
     }
