@@ -22,7 +22,31 @@
         <result property="updateBy" column="update_by" />
         <result property="updateTime" column="update_time" />
         <result property="remark" column="remark" />
+        <result property="workflowInstanceId" column="workflow_instance_id" />
+        <result property="currentNodeIndex" column="current_node_index" />
+        <result property="currentNodeCode" column="current_node_code" />
+        <result property="currentNode" column="current_node" />
+        <result property="currentAssigneeName" column="current_assignee_name" />
+        <result property="instanceStatus" column="instance_status" />
+        <result property="workflowStatus" column="workflow_status" />
+        <result property="canEdit" column="can_edit" />
+        <result property="canOperate" column="can_operate" />
+        <result property="canStart" column="can_start" />
     </resultMap>
+
+    <!-- 兼容迁移前文本状态；工作联系单只读取流程状态，不在业务表冗余保存。 -->
+    <sql id="numericInstanceStatus">
+        case cast(i.instance_status as char)
+            when 'running' then 0
+            when 'completed' then 1
+            when 'rejected' then 2
+            when 'terminated' then 3
+            when '异常终止' then 3
+            when 'cancelled' then 4
+            when '已取消' then 4
+            else cast(i.instance_status as unsigned)
+        end
+    </sql>
 
     <sql id="selectWorkContactVo">
         select c.contact_id, c.contact_no, c.contact_scope, c.job_no, c.project_name, c.subject,
@@ -32,8 +56,47 @@
         from sf_work_contact c
     </sql>
 
+    <sql id="selectWorkContactListVo">
+        select c.contact_id, c.contact_no, c.contact_scope, c.job_no, c.project_name, c.subject,
+               c.problem_category, c.involves_factory_ncr, c.factory_ncr_no, c.involved_dept_json,
+               c.supervision_opinion, c.feedback_attachment_json, c.del_flag, c.revision,
+               c.create_by, c.create_time, c.update_by, c.update_time, c.remark,
+               i.instance_id as workflow_instance_id, i.current_node_index, i.current_node_code,
+               coalesce(i.current_node_name, '信息录入') as current_node,
+               i.current_assignee_name, <include refid="numericInstanceStatus" /> as instance_status,
+               case
+                   when i.instance_id is null then '草稿'
+                   when <include refid="numericInstanceStatus" /> = 0 then '审批中'
+                   when <include refid="numericInstanceStatus" /> = 1 then '已关闭'
+                   when <include refid="numericInstanceStatus" /> in (3, 4) then '已终止'
+                   else '审批中'
+               end as workflow_status,
+               case
+                   when i.instance_id is null then c.create_by = #{currentUsername}
+                   else <include refid="currentUserPendingTask" />
+               end as can_edit,
+               case when i.instance_id is not null then <include refid="currentUserPendingTask" /> else 0 end as can_operate,
+               case when i.instance_id is null and c.create_by = #{currentUsername} then 1 else 0 end as can_start
+        from sf_work_contact c
+        left join sys_workflow_instance i
+          on i.form_key = 1 and i.business_id = c.contact_id and i.del_flag = '0'
+    </sql>
+
+    <sql id="currentUserPendingTask">
+        exists (
+            select 1
+            from sys_workflow_task t
+            where t.instance_id = i.instance_id
+              and t.node_round = i.current_node_round
+              and t.assignee_user_id = #{currentUserId}
+              and t.record_type = 0
+              and t.task_status = 0
+              and t.del_flag = '0'
+        )
+    </sql>
+
     <select id="selectWorkContactList" parameterType="com.liangyu.system.domain.SfWorkContact" resultMap="SfWorkContactResult">
-        <include refid="selectWorkContactVo" />
+        <include refid="selectWorkContactListVo" />
         <where>
             c.del_flag = '0'
             <if test="filter != null and filter != ''">
@@ -45,8 +108,14 @@
                     or c.create_by like concat('%', #{filter}, '%')
                     or case c.problem_category when 0 then '质量' when 1 then '技术' when 2 then '管理' else '其他' end like concat('%', #{filter}, '%')
                     or case c.contact_scope when 1 then '厂内' when 0 then '供方' else '' end like concat('%', #{filter}, '%')
-                    or '信息录入' like concat('%', #{filter}, '%')
-                    or '草稿' like concat('%', #{filter}, '%')
+                    or coalesce(i.current_node_name, '信息录入') like concat('%', #{filter}, '%')
+                    or case
+                        when i.instance_id is null then '草稿'
+                        when <include refid="numericInstanceStatus" /> = 0 then '审批中'
+                        when <include refid="numericInstanceStatus" /> = 1 then '已关闭'
+                        when <include refid="numericInstanceStatus" /> in (3, 4) then '已终止'
+                        else '审批中'
+                    end like concat('%', #{filter}, '%')
                     or date_format(c.create_time, '%Y-%m-%d %H:%i:%s') like concat('%', #{filter}, '%')
                 )
             </if>

@@ -16,19 +16,22 @@ import com.alibaba.fastjson2.JSONObject;
 import com.liangyu.common.core.domain.entity.SysDept;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.system.domain.SfWorkContact;
+import com.liangyu.system.domain.SysWorkflowInstance;
 import com.liangyu.system.enums.BusinessFormKey;
+import com.liangyu.system.enums.WorkflowInstanceStatus;
 import com.liangyu.system.mapper.SfWorkContactMapper;
 import com.liangyu.system.mapper.SysDeptMapper;
 import com.liangyu.system.service.ISfWorkContactService;
 import com.liangyu.system.service.ISysFormCodeService;
+import com.liangyu.system.service.ISysWorkflowInstanceService;
 
 /**
  * 工作联系单草稿服务实现。
  *
- * 功能职责：保存厂内联系单草稿，并校验项目、NCR、涉及事业部和附件元数据。
+ * 功能职责：保存厂内联系单草稿、发起通用流程，并校验项目、NCR、涉及事业部和附件元数据。
  * 输入：信息录入节点字段和当前登录用户名。
  * 输出：草稿列表、详情、项目候选或保存结果。
- * 约束：本实现不启动流程；状态和当前节点固定由草稿语义推导。
+ * 约束：流程启动与节点办理严格使用通用流程实例快照，不维护独立业务状态。
  */
 @Service
 public class SfWorkContactServiceImpl implements ISfWorkContactService
@@ -48,6 +51,9 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
     @Autowired
     private ISysFormCodeService formCodeService;
 
+    @Autowired
+    private ISysWorkflowInstanceService workflowInstanceService;
+
     /**
      * 组装信息录入页元数据。
      * 输入：无。
@@ -61,6 +67,9 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         meta.put("problemCategoryOptions", List.of(
                 option("质量", 0), option("技术", 1), option("管理", 2), option("其他", 3)));
         meta.put("departmentOptions", selectActiveDepartmentOptions());
+        meta.put("workflowNodes", workflowNodes(
+                workflowInstanceService.ensureEnabledWorkflowSnapshot(
+                        BusinessFormKey.WORK_CONTACT.code(), null).getConfigSnapshot()));
         return meta;
     }
 
@@ -71,10 +80,12 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
      * 约束：不从表中读取独立流程状态。
      */
     @Override
-    public List<SfWorkContact> selectWorkContactList(SfWorkContact contact, String currentUsername)
+    public List<SfWorkContact> selectWorkContactList(SfWorkContact contact, String currentUsername, Long currentUserId)
     {
+        contact.setCurrentUsername(currentUsername);
+        contact.setCurrentUserId(currentUserId);
         List<SfWorkContact> rows = workContactMapper.selectWorkContactList(contact);
-        rows.forEach(item -> fillDraftDisplay(item, currentUsername));
+        rows.forEach(this::fillListDisplay);
         return rows;
     }
 
@@ -85,14 +96,14 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
      * 约束：已删除或不存在数据抛出业务异常。
      */
     @Override
-    public SfWorkContact selectWorkContactById(Long contactId, String currentUsername)
+    public SfWorkContact selectWorkContactById(Long contactId, String currentUsername, Long currentUserId)
     {
         SfWorkContact contact = workContactMapper.selectWorkContactById(contactId);
         if (contact == null)
         {
             throw new ServiceException("工作联系单不存在或已删除");
         }
-        fillDraftDisplay(contact, currentUsername);
+        fillWorkflowDisplay(contact, currentUsername, currentUserId);
         return contact;
     }
 
@@ -151,6 +162,30 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
     }
 
     /**
+     * 发起草稿并立即完成信息录入节点。
+     * 输入：草稿主键、当前用户名和用户ID。
+     * 输出：已进入项目经理协调节点的通用流程实例。
+     * 约束：实例、首节点任务和推进动作处于同一事务，任一步失败均不保留实例。
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public SysWorkflowInstance startWorkflow(Long contactId, String operName, Long currentUserId)
+    {
+        SfWorkContact contact = requireDraftForUpdate(contactId, operName);
+        validateActiveInternalProject(contact);
+        SysWorkflowInstance instance = workflowInstanceService.startWorkflowInstance(
+                BusinessFormKey.WORK_CONTACT.code(), contactId, contact.getContactNo(), operName);
+        requireWorkContactSnapshot(instance.getConfigSnapshot());
+        if (!workflowInstanceService.isCurrentAssignee(
+                BusinessFormKey.WORK_CONTACT.code(), instance.getInstanceId(), currentUserId))
+        {
+            throw new ServiceException("当前用户不是流程快照中的信息录入节点办理人");
+        }
+        return workflowInstanceService.advanceWorkflowInstance(instance.getInstanceId(), 0, "submit",
+                currentUserId, operName, null, operName);
+    }
+
+    /**
      * 获取厂内见证计划的项目候选。
      * 输入：工号或项目名称过滤词。
      * 输出：去重项目工号和项目名称。
@@ -178,6 +213,11 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         if (!Objects.equals(existing.getCreateBy(), operName))
         {
             throw new ServiceException("仅创建人可以编辑草稿");
+        }
+        if (workflowInstanceService.selectWorkflowInstanceByBusiness(
+                BusinessFormKey.WORK_CONTACT.code(), contactId) != null)
+        {
+            throw new ServiceException("工作联系单已发起流程，信息录入内容不可修改");
         }
         return existing;
     }
@@ -219,12 +259,25 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         {
             throw new ServiceException("请选择厂内见证计划项目工号");
         }
-        if (workContactMapper.countActiveInternalProject(contact.getJobNo(), contact.getProjectName()) < 1)
+        validateActiveInternalProject(contact);
+        normalizeAndValidateDepartments(contact);
+        normalizeAndValidateAttachments(contact);
+    }
+
+    /**
+     * 重新校验厂内项目快照仍有有效来源。
+     * 输入：工作联系单中的范围、项目工号和项目名称。
+     * 输出：无返回值。
+     * 约束：保存和发起共用同一校验，发起时不会信任草稿保存时的历史结果。
+     */
+    private void validateActiveInternalProject(SfWorkContact contact)
+    {
+        if (!Objects.equals(contact.getContactScope(), FACTORY_SCOPE)
+                || StringUtils.isBlank(contact.getJobNo()) || StringUtils.isBlank(contact.getProjectName())
+                || workContactMapper.countActiveInternalProject(contact.getJobNo(), contact.getProjectName()) < 1)
         {
             throw new ServiceException("所选项目工号不在有效厂内见证计划中");
         }
-        normalizeAndValidateDepartments(contact);
-        normalizeAndValidateAttachments(contact);
     }
 
     /**
@@ -343,12 +396,129 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
      * 输出：当前节点、流程状态和编辑权限。
      * 约束：一期固定推导为“信息录入 / 草稿”。
      */
-    private void fillDraftDisplay(SfWorkContact contact, String currentUsername)
+    private void fillListDisplay(SfWorkContact contact)
     {
-        contact.setCurrentNode("信息录入");
-        contact.setWorkflowStatus("草稿");
-        contact.setCanEdit(Objects.equals(contact.getCreateBy(), currentUsername));
         contact.setInvolvedDeptIds(readDepartmentIds(contact.getInvolvedDeptJson()));
+        if (contact.getWorkflowInstanceId() == null)
+        {
+            contact.setCurrentNode("信息录入");
+            contact.setWorkflowStatus("草稿");
+            contact.setCanOperate(false);
+        }
+    }
+
+    /**
+     * 按业务主键读取流程实例并组装详情权限。
+     * 输入：联系单、当前用户名和用户ID。
+     * 输出：流程节点快照、当前节点、展示状态及可编辑性。
+     * 约束：草稿使用当前已发布快照预览，已发起单据只使用实例冻结快照。
+     */
+    private void fillWorkflowDisplay(SfWorkContact contact, String currentUsername, Long currentUserId)
+    {
+        contact.setInvolvedDeptIds(readDepartmentIds(contact.getInvolvedDeptJson()));
+        SysWorkflowInstance instance = workflowInstanceService.selectWorkflowInstanceByBusiness(
+                BusinessFormKey.WORK_CONTACT.code(), contact.getContactId());
+        if (instance == null)
+        {
+            contact.setCurrentNode("信息录入");
+            contact.setWorkflowStatus("草稿");
+            boolean isCreator = Objects.equals(contact.getCreateBy(), currentUsername);
+            contact.setCanEdit(isCreator);
+            contact.setCanOperate(false);
+            contact.setCanStart(isCreator && workflowInstanceService.isFirstNodeAssignee(
+                    BusinessFormKey.WORK_CONTACT.code(), currentUserId));
+            contact.setWorkflowNodes(workflowNodes(
+                    workflowInstanceService.ensureEnabledWorkflowSnapshot(
+                            BusinessFormKey.WORK_CONTACT.code(), null).getConfigSnapshot()));
+            return;
+        }
+        contact.setWorkflowInstanceId(instance.getInstanceId());
+        contact.setCurrentNodeIndex(instance.getCurrentNodeIndex());
+        contact.setCurrentNodeCode(instance.getCurrentNodeCode());
+        contact.setCurrentNode(instance.getCurrentNodeName());
+        contact.setCurrentAssigneeName(instance.getCurrentAssigneeName());
+        contact.setInstanceStatus(instance.getInstanceStatus());
+        contact.setWorkflowStatus(workflowStatus(instance.getInstanceStatus()));
+        contact.setWorkflowNodes(workflowNodes(instance.getConfigSnapshot()));
+        boolean canOperate = Integer.valueOf(WorkflowInstanceStatus.RUNNING.getCode()).equals(instance.getInstanceStatus())
+                && workflowInstanceService.isCurrentAssignee(
+                        BusinessFormKey.WORK_CONTACT.code(), instance.getInstanceId(), currentUserId);
+        contact.setCanOperate(canOperate);
+        contact.setCanEdit(canOperate);
+        contact.setCanStart(false);
+    }
+
+    /**
+     * 校验实例快照仍映射四个固定业务分块。
+     * 输入：实例冻结的配置 JSON。
+     * 输出：无返回值。
+     * 约束：页面字段固定，配置只能决定办理人和动作，不能移除或改序业务分块。
+     */
+    private void requireWorkContactSnapshot(String configSnapshot)
+    {
+        JSONArray nodes = readNodes(configSnapshot);
+        String[] sections = { "stage1_info", "stage2_pm", "stage3_biz", "stage4_audit" };
+        if (nodes.size() != sections.length)
+        {
+            throw new ServiceException("工作联系单流程配置必须包含四个业务节点");
+        }
+        for (int i = 0; i < sections.length; i++)
+        {
+            JSONArray sectionKeys = nodes.getJSONObject(i).getJSONArray("sectionKeys");
+            if (sectionKeys == null || !sectionKeys.contains(sections[i]))
+            {
+                throw new ServiceException("工作联系单流程节点与业务分块不匹配，请重新发布流程配置");
+            }
+        }
+    }
+
+    /** 将实例状态映射为联系单展示状态，不写入业务表。 */
+    private String workflowStatus(Integer status)
+    {
+        if (Integer.valueOf(WorkflowInstanceStatus.COMPLETED.getCode()).equals(status))
+        {
+            return "已关闭";
+        }
+        if (Integer.valueOf(WorkflowInstanceStatus.TERMINATED.getCode()).equals(status)
+                || Integer.valueOf(WorkflowInstanceStatus.CANCELLED.getCode()).equals(status))
+        {
+            return "已终止";
+        }
+        return "审批中";
+    }
+
+    /** 从配置或实例快照读取流程节点。 */
+    private JSONArray readNodes(String configSnapshot)
+    {
+        JSONObject root = JSON.parseObject(StringUtils.defaultIfBlank(configSnapshot, "{}"));
+        JSONArray nodes = root == null ? null : root.getJSONArray("nodes");
+        return nodes == null ? new JSONArray() : nodes;
+    }
+
+    /**
+     * 生成前端流程节点视图。
+     * 输入：配置或实例中的节点快照。
+     * 输出：仅包含节点展示和业务分块映射的数据。
+     * 约束：不向业务页面暴露办理人规则原始配置。
+     */
+    private JSONArray workflowNodes(String configSnapshot)
+    {
+        JSONArray nodes = readNodes(configSnapshot);
+        JSONArray result = new JSONArray();
+        for (int i = 0; i < nodes.size(); i++)
+        {
+            JSONObject source = nodes.getJSONObject(i);
+            JSONObject node = new JSONObject();
+            node.put("nodeCode", StringUtils.defaultIfBlank(
+                    StringUtils.upperCase(source.getString("nodeCode")), "NODE_" + (i + 1)));
+            node.put("name", StringUtils.trimToEmpty(source.getString("name")));
+            node.put("type", source.get("type"));
+            node.put("role", StringUtils.trimToEmpty(source.getString("role")));
+            node.put("sectionKeys", source.getJSONArray("sectionKeys"));
+            node.put("stage", i + 1);
+            result.add(node);
+        }
+        return result;
     }
 
     /**

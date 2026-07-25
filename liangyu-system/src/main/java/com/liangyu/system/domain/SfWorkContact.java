@@ -1,6 +1,7 @@
 package com.liangyu.system.domain;
 
 import java.util.List;
+import com.alibaba.fastjson2.JSONArray;
 import com.liangyu.common.core.domain.BaseEntity;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -14,7 +15,7 @@ import lombok.EqualsAndHashCode;
  * 功能职责：承载内部联系单信息录入草稿、列表展示和项目/部门快照。
  * 输入：厂内项目、主题、问题分类、NCR、涉及事业部、监造意见和附件元数据。
  * 输出：草稿详情、分页列表及厂内项目候选。
- * 约束：本话题仅允许厂内范围草稿，不维护独立流程状态字段。
+ * 约束：本话题仅允许厂内范围，不维护独立流程状态字段。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
@@ -87,6 +88,36 @@ public class SfWorkContact extends BaseEntity
     /** 流程状态展示值，由草稿和流程实例状态推导。 */
     private String workflowStatus;
 
-    /** 当前用户是否可编辑草稿。 */
+    /** 通用流程实例ID，仅用于接口展示，不落工作联系单表。 */
+    private Long workflowInstanceId;
+
+    /** 当前流程节点序号，仅用于接口展示。 */
+    private Integer currentNodeIndex;
+
+    /** 当前流程节点编码，仅用于接口展示。 */
+    private String currentNodeCode;
+
+    /** 当前节点办理人名称快照，仅用于接口展示。 */
+    private String currentAssigneeName;
+
+    /** 流程实例状态编码，仅用于服务端推导展示状态。 */
+    private Integer instanceStatus;
+
+    /** 当前业务单使用的流程节点快照，仅用于详情页渲染。 */
+    private JSONArray workflowNodes;
+
+    /** 当前用户是否可以编辑草稿或办理当前节点。 */
     private Boolean canEdit;
+
+    /** 当前用户是否为当前流程节点办理人。 */
+    private Boolean canOperate;
+
+    /** 当前用户是否可以发起尚未启动的草稿。 */
+    private Boolean canStart;
+
+    /** 列表权限推导使用的当前用户ID，不落库。 */
+    private Long currentUserId;
+
+    /** 列表权限推导使用的当前用户名，不落库。 */
+    private String currentUsername;
 }
