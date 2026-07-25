@@ -26,8 +26,12 @@ import com.liangyu.common.utils.file.FileUtils;
 import com.liangyu.system.domain.SfDqtUploadRecord;
 import com.liangyu.system.domain.SfWorkContact;
 import com.liangyu.system.mapper.SfDqtUploadRecordMapper;
+import com.liangyu.system.mapper.SfWorkContactMapper;
 import com.liangyu.system.service.ISfDqtUploadRecordService;
 import com.liangyu.system.service.ISfWorkContactService;
+import com.liangyu.system.domain.vo.SfDqtUploadIgnoreRequest;
+import com.liangyu.system.domain.vo.SfDqtUploadLinkRequest;
+import com.liangyu.system.domain.vo.SfWorkContactCandidate;
 
 /**
  * 电气通上传记录服务实现。
@@ -46,11 +50,16 @@ public class SfDqtUploadRecordServiceImpl implements ISfDqtUploadRecordService
 
     private static final int CREATE_RELATION = 1;
 
+    private static final int LINK_EXISTING_RELATION = 2;
+
     private static final Set<String> ALLOWED_EXTENSIONS =
             Set.of("doc", "docx", "pdf", "bmp", "gif", "jpg", "jpeg", "png");
 
     @Autowired
     private SfDqtUploadRecordMapper uploadRecordMapper;
+
+    @Autowired
+    private SfWorkContactMapper workContactMapper;
 
     @Autowired
     private ISfWorkContactService workContactService;
@@ -225,11 +234,133 @@ public class SfDqtUploadRecordServiceImpl implements ISfDqtUploadRecordService
         return draft;
     }
 
+    /**
+     * 查询人工关联候选。
+     * 输入：专员明确选择的联系单范围和项目工号。
+     * 输出：未删除联系单的编号、主题和当前流程状态。
+     * 约束：不依据电气通来源文本自动匹配，也不读取候选单正文。
+     */
+    @Override
+    public List<SfWorkContactCandidate> selectContactCandidates(Integer contactScope, String jobNo)
+    {
+        validateContactScopeAndJobNo(contactScope, jobNo);
+        return workContactMapper.selectContactCandidates(contactScope, StringUtils.trim(jobNo));
+    }
+
+    /**
+     * 关联既有工作联系单。
+     * 输入：待处理上传记录、读取时版本、人工筛选条件和目标联系单。
+     * 输出：无；处理结果由上传记录状态和来源关系表表达。
+     * 约束：只建立来源关系，不复制字段、不修改目标联系单且不推进其流程。
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void linkExistingContact(Long uploadId, Integer expectedRevision,
+            SfDqtUploadLinkRequest request, String username)
+    {
+        lockPendingSource(uploadId, expectedRevision, username);
+        if (request == null)
+        {
+            throw new ServiceException("关联工作联系单不能为空");
+        }
+        validateContactScopeAndJobNo(request.getContactScope(), request.getJobNo());
+        if (request.getContactId() == null || request.getContactId() <= 0)
+        {
+            throw new ServiceException("请选择要关联的工作联系单");
+        }
+        SfWorkContact contact = workContactMapper.selectWorkContactByIdForUpdate(request.getContactId());
+        if (contact == null || !Objects.equals(contact.getContactScope(), request.getContactScope())
+                || !StringUtils.equals(contact.getJobNo(), StringUtils.trim(request.getJobNo())))
+        {
+            throw new ServiceException("所选工作联系单不属于当前联系单范围和项目工号");
+        }
+        try
+        {
+            if (uploadRecordMapper.insertContactSource(uploadId, contact.getContactId(),
+                    LINK_EXISTING_RELATION, username) != 1)
+            {
+                throw new ServiceException("电气通来源关系建立失败，请重试");
+            }
+        }
+        catch (DuplicateKeyException e)
+        {
+            throw new ServiceException("电气通上传记录已处理，请刷新后重试");
+        }
+        if (uploadRecordMapper.markLinkedExistingContact(uploadId, expectedRevision, username) != 1)
+        {
+            throw new ServiceException("电气通上传记录已被更新，请刷新后重试");
+        }
+    }
+
+    /**
+     * 忽略待处理上传记录。
+     * 输入：待处理上传记录、读取时版本、必填忽略原因和当前办理专员。
+     * 输出：无；状态和忽略原因在同一事务内更新。
+     * 约束：已关联、已创建或已忽略记录不可再次处理，原始上传备注不得覆盖。
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void ignoreUploadRecord(Long uploadId, Integer expectedRevision,
+            SfDqtUploadIgnoreRequest request, String username)
+    {
+        lockPendingSource(uploadId, expectedRevision, username);
+        String ignoreReason = request == null ? null : StringUtils.trim(request.getIgnoreReason());
+        if (StringUtils.isBlank(ignoreReason))
+        {
+            throw new ServiceException("请填写忽略原因");
+        }
+        if (ignoreReason.length() > 500)
+        {
+            throw new ServiceException("忽略原因长度不能超过500个字符");
+        }
+        if (uploadRecordMapper.markIgnored(uploadId, expectedRevision, ignoreReason, username) != 1)
+        {
+            throw new ServiceException("电气通上传记录已被更新，请刷新后重试");
+        }
+    }
+
     /** 实时统计待处理记录，不新建第二套普通通知表。 */
     @Override
     public int countPendingUploadRecords()
     {
         return uploadRecordMapper.countPendingUploadRecords();
+    }
+
+    /** 锁定并验证仍可处理的上传记录；关联和忽略共用同一并发边界。 */
+    private SfDqtUploadRecord lockPendingSource(Long uploadId, Integer expectedRevision, String username)
+    {
+        if (uploadId == null || expectedRevision == null || StringUtils.isBlank(username))
+        {
+            throw new ServiceException("电气通上传记录处理参数无效");
+        }
+        SfDqtUploadRecord source = uploadRecordMapper.selectUploadRecordByIdForUpdate(uploadId);
+        if (source == null)
+        {
+            throw new ServiceException("电气通上传记录不存在");
+        }
+        if (!Objects.equals(source.getProcessStatus(), PENDING))
+        {
+            throw new ServiceException("电气通上传记录已处理，请刷新后重试");
+        }
+        if (!Objects.equals(source.getRevision(), expectedRevision))
+        {
+            throw new ServiceException("电气通上传记录已被更新，请刷新后重试");
+        }
+        return source;
+    }
+
+    /** 校验人工候选筛选条件，避免通过接口查询或关联非正式范围的记录。 */
+    private void validateContactScopeAndJobNo(Integer contactScope, String jobNo)
+    {
+        if (!Integer.valueOf(0).equals(contactScope) && !Integer.valueOf(1).equals(contactScope))
+        {
+            throw new ServiceException("联系单范围不合法");
+        }
+        String normalizedJobNo = StringUtils.trimToEmpty(jobNo);
+        if (StringUtils.isBlank(normalizedJobNo) || normalizedJobNo.length() > 100)
+        {
+            throw new ServiceException("项目工号不合法");
+        }
     }
 
     /**

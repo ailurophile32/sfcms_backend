@@ -7,6 +7,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.security.access.prepost.PreAuthorize;
 import com.liangyu.system.domain.SfDqtUploadRecord;
 import com.liangyu.system.domain.SfWorkContact;
+import com.liangyu.system.domain.vo.SfDqtUploadIgnoreRequest;
+import com.liangyu.system.domain.vo.SfDqtUploadLinkRequest;
 
 /**
  * 电气通上传记录控制器权限契约测试。
@@ -46,5 +48,23 @@ class SfDqtUploadRecordControllerPermissionTest
 
         assertTrue(meta.getAnnotation(PreAuthorize.class).value().contains("workContact:dqtUpload:handle"));
         assertTrue(options.getAnnotation(PreAuthorize.class).value().contains("workContact:dqtUpload:handle"));
+    }
+
+    @Test
+    void linkAndIgnoreEndpointsRequireDqtHandlePermission() throws Exception
+    {
+        Method candidates = SfDqtUploadRecordController.class.getMethod(
+                "contactCandidates", Integer.class, String.class);
+        Method link = SfDqtUploadRecordController.class.getMethod(
+                "linkExisting", Long.class, Integer.class, SfDqtUploadLinkRequest.class);
+        Method ignore = SfDqtUploadRecordController.class.getMethod(
+                "ignore", Long.class, Integer.class, SfDqtUploadIgnoreRequest.class);
+
+        assertTrue(candidates.getAnnotation(PreAuthorize.class).value()
+                .contains("workContact:dqtUpload:handle"));
+        assertTrue(link.getAnnotation(PreAuthorize.class).value()
+                .contains("workContact:dqtUpload:handle"));
+        assertTrue(ignore.getAnnotation(PreAuthorize.class).value()
+                .contains("workContact:dqtUpload:handle"));
     }
 }

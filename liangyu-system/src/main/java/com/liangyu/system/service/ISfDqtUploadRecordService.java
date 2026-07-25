@@ -3,6 +3,9 @@ package com.liangyu.system.service;
 import java.util.List;
 import com.liangyu.system.domain.SfDqtUploadRecord;
 import com.liangyu.system.domain.SfWorkContact;
+import com.liangyu.system.domain.vo.SfDqtUploadIgnoreRequest;
+import com.liangyu.system.domain.vo.SfDqtUploadLinkRequest;
+import com.liangyu.system.domain.vo.SfWorkContactCandidate;
 
 /**
  * 电气通上传记录服务。
@@ -35,6 +38,17 @@ public interface ISfDqtUploadRecordService
      */
     SfWorkContact createInternalDraft(Long uploadId, Integer expectedRevision,
             SfWorkContact draft, String username);
+
+    /** 按人工选定的联系单范围和项目工号查询可关联的既有联系单。 */
+    List<SfWorkContactCandidate> selectContactCandidates(Integer contactScope, String jobNo);
+
+    /** 将待处理上传记录关联到既有工作联系单，不复制字段且不推进流程。 */
+    void linkExistingContact(Long uploadId, Integer expectedRevision,
+            SfDqtUploadLinkRequest request, String username);
+
+    /** 忽略待处理上传记录并保存专员填写的原因。 */
+    void ignoreUploadRecord(Long uploadId, Integer expectedRevision,
+            SfDqtUploadIgnoreRequest request, String username);
 
     /** 实时统计待处理记录，用于页签和全局提醒。 */
     int countPendingUploadRecords();

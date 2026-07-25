@@ -18,6 +18,7 @@ import java.nio.channels.SeekableByteChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -35,7 +36,11 @@ import com.liangyu.common.config.LiangYuConfig;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.system.domain.SfDqtUploadRecord;
 import com.liangyu.system.domain.SfWorkContact;
+import com.liangyu.system.domain.vo.SfDqtUploadIgnoreRequest;
+import com.liangyu.system.domain.vo.SfDqtUploadLinkRequest;
+import com.liangyu.system.domain.vo.SfWorkContactCandidate;
 import com.liangyu.system.mapper.SfDqtUploadRecordMapper;
+import com.liangyu.system.mapper.SfWorkContactMapper;
 import com.liangyu.system.service.ISfDqtUploadRecordService;
 import com.liangyu.system.service.ISfWorkContactService;
 
@@ -53,6 +58,8 @@ class SfDqtUploadRecordServiceImplTest
 
     private SfDqtUploadRecordMapper mapper;
 
+    private SfWorkContactMapper workContactMapper;
+
     private ISfWorkContactService workContactService;
 
     @TempDir
@@ -66,6 +73,10 @@ class SfDqtUploadRecordServiceImplTest
         Field field = SfDqtUploadRecordServiceImpl.class.getDeclaredField("uploadRecordMapper");
         field.setAccessible(true);
         field.set(service, mapper);
+        workContactMapper = org.mockito.Mockito.mock(SfWorkContactMapper.class);
+        Field workContactMapperField = SfDqtUploadRecordServiceImpl.class.getDeclaredField("workContactMapper");
+        workContactMapperField.setAccessible(true);
+        workContactMapperField.set(service, workContactMapper);
         workContactService = org.mockito.Mockito.mock(ISfWorkContactService.class);
         Field workContactField = SfDqtUploadRecordServiceImpl.class.getDeclaredField("workContactService");
         workContactField.setAccessible(true);
@@ -315,6 +326,85 @@ class SfDqtUploadRecordServiceImplTest
         assertFalse(transactionManager.committed);
     }
 
+    @Test
+    void listsOnlyManuallyFilteredExistingContactCandidates()
+    {
+        SfWorkContactCandidate candidate = new SfWorkContactCandidate();
+        candidate.setContactId(88L);
+        candidate.setContactNo("GZLX-20260725-0001");
+        candidate.setSubject("关于【J-001】的工作联系单");
+        candidate.setWorkflowStatus("已关闭");
+        when(workContactMapper.selectContactCandidates(1, "J-001"))
+                .thenReturn(List.of(candidate));
+
+        List<SfWorkContactCandidate> candidates = service.selectContactCandidates(1, " J-001 ");
+
+        assertEquals(1, candidates.size());
+        assertEquals("已关闭", candidates.get(0).getWorkflowStatus());
+        verify(workContactMapper).selectContactCandidates(1, "J-001");
+    }
+
+    @Test
+    void linksPendingUploadToSelectedExistingContactWithoutCreatingDraft()
+    {
+        when(mapper.selectUploadRecordByIdForUpdate(10L)).thenReturn(pendingSource(10L, 2));
+        SfWorkContact contact = validDraft();
+        contact.setContactId(88L);
+        when(workContactMapper.selectWorkContactByIdForUpdate(88L)).thenReturn(contact);
+        when(mapper.insertContactSource(10L, 88L, 2, "handler")).thenReturn(1);
+        when(mapper.markLinkedExistingContact(10L, 2, "handler")).thenReturn(1);
+
+        service.linkExistingContact(10L, 2, validLinkRequest(), "handler");
+
+        verify(mapper).insertContactSource(10L, 88L, 2, "handler");
+        verify(mapper).markLinkedExistingContact(10L, 2, "handler");
+        verify(workContactService, never()).addDraft(any(), anyString());
+    }
+
+    @Test
+    void rejectsLinkWhenSelectedContactDoesNotMatchManualScopeAndJobNo()
+    {
+        when(mapper.selectUploadRecordByIdForUpdate(10L)).thenReturn(pendingSource(10L, 2));
+        SfWorkContact contact = validDraft();
+        contact.setContactId(88L);
+        contact.setJobNo("J-OTHER");
+        when(workContactMapper.selectWorkContactByIdForUpdate(88L)).thenReturn(contact);
+
+        ServiceException error = assertThrows(ServiceException.class,
+                () -> service.linkExistingContact(10L, 2, validLinkRequest(), "handler"));
+
+        assertEquals("所选工作联系单不属于当前联系单范围和项目工号", error.getMessage());
+        verify(mapper, never()).insertContactSource(anyLong(), anyLong(), anyInt(), anyString());
+        verify(mapper, never()).markLinkedExistingContact(anyLong(), anyInt(), anyString());
+    }
+
+    @Test
+    void ignoresPendingUploadWithRequiredReasonAndVersion()
+    {
+        when(mapper.selectUploadRecordByIdForUpdate(10L)).thenReturn(pendingSource(10L, 2));
+        when(mapper.markIgnored(10L, 2, "重复资料，无需处理", "handler")).thenReturn(1);
+        SfDqtUploadIgnoreRequest request = new SfDqtUploadIgnoreRequest();
+        request.setIgnoreReason(" 重复资料，无需处理 ");
+
+        service.ignoreUploadRecord(10L, 2, request, "handler");
+
+        verify(mapper).markIgnored(10L, 2, "重复资料，无需处理", "handler");
+    }
+
+    @Test
+    void rejectsRepeatedLinkBeforeTouchingExistingContact()
+    {
+        SfDqtUploadRecord processed = pendingSource(10L, 2);
+        processed.setProcessStatus(2);
+        when(mapper.selectUploadRecordByIdForUpdate(10L)).thenReturn(processed);
+
+        ServiceException error = assertThrows(ServiceException.class,
+                () -> service.linkExistingContact(10L, 2, validLinkRequest(), "handler"));
+
+        assertEquals("电气通上传记录已处理，请刷新后重试", error.getMessage());
+        verify(workContactMapper, never()).selectWorkContactByIdForUpdate(anyLong());
+    }
+
     private SfDqtUploadRecord pendingSource(Long uploadId, int revision)
     {
         SfDqtUploadRecord source = validRecord();
@@ -322,6 +412,15 @@ class SfDqtUploadRecordServiceImplTest
         source.setProcessStatus(0);
         source.setRevision(revision);
         return source;
+    }
+
+    private SfDqtUploadLinkRequest validLinkRequest()
+    {
+        SfDqtUploadLinkRequest request = new SfDqtUploadLinkRequest();
+        request.setContactScope(1);
+        request.setJobNo("J-001");
+        request.setContactId(88L);
+        return request;
     }
 
     private SfWorkContact validDraft()

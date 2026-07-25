@@ -37,6 +37,14 @@ public interface SfDqtUploadRecordMapper
     int markCreatedInternalDraft(@Param("uploadId") Long uploadId,
             @Param("expectedRevision") Integer expectedRevision, @Param("updateBy") String updateBy);
 
+    /** 将仍处于预期版本的待处理上传记录标记为已关联已有单。 */
+    int markLinkedExistingContact(@Param("uploadId") Long uploadId,
+            @Param("expectedRevision") Integer expectedRevision, @Param("updateBy") String updateBy);
+
+    /** 将仍处于预期版本的待处理上传记录标记为已忽略，并留存原因。 */
+    int markIgnored(@Param("uploadId") Long uploadId, @Param("expectedRevision") Integer expectedRevision,
+            @Param("ignoreReason") String ignoreReason, @Param("updateBy") String updateBy);
+
     /** 实时统计待处理记录；输出未删除且状态为待处理的数量。 */
     int countPendingUploadRecords();
 }

@@ -3,6 +3,7 @@ package com.liangyu.system.mapper;
 import java.util.List;
 import org.apache.ibatis.annotations.Param;
 import com.liangyu.system.domain.SfWorkContact;
+import com.liangyu.system.domain.vo.SfWorkContactCandidate;
 
 /**
  * 工作联系单 Mapper。
@@ -40,4 +41,8 @@ public interface SfWorkContactMapper
 
     /** 查询项目候选；输入过滤词，输出去重工号与项目名，约束为允许已完成计划。 */
     List<SfWorkContact> selectInternalProjectOptions(@Param("filter") String filter);
+
+    /** 查询可供电气通记录人工关联的既有联系单；仅返回未删除记录的最小辨识信息。 */
+    List<SfWorkContactCandidate> selectContactCandidates(@Param("contactScope") Integer contactScope,
+            @Param("jobNo") String jobNo);
 }

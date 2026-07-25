@@ -23,6 +23,8 @@ import com.liangyu.common.enums.BusinessType;
 import com.liangyu.common.utils.SecurityUtils;
 import com.liangyu.system.domain.SfDqtUploadRecord;
 import com.liangyu.system.domain.SfWorkContact;
+import com.liangyu.system.domain.vo.SfDqtUploadIgnoreRequest;
+import com.liangyu.system.domain.vo.SfDqtUploadLinkRequest;
 import com.liangyu.system.service.ISfDqtUploadRecordService;
 
 /**
@@ -100,6 +102,46 @@ public class SfDqtUploadRecordController extends BaseController
     {
         return success(uploadRecordService.createInternalDraft(
                 uploadId, expectedRevision, draft, getUsername()));
+    }
+
+    /** 查询专员人工筛选的既有工作联系单候选；不根据来源项目名称自动绑定。 */
+    @PreAuthorize("@ss.hasPermi('workContact:dqtUpload:handle')")
+    @GetMapping("/contactCandidates")
+    public AjaxResult contactCandidates(@RequestParam Integer contactScope, @RequestParam String jobNo)
+    {
+        return success(uploadRecordService.selectContactCandidates(contactScope, jobNo));
+    }
+
+    /**
+     * 将待处理上传记录关联到专员人工选择的既有联系单。
+     * 输入：上传记录版本和范围、工号、联系单ID。
+     * 输出：处理成功响应。
+     * 约束：只写来源关系和上传记录状态，不复制字段且不推进工作联系单流程。
+     */
+    @Log(title = "电气通上传记录关联已有联系单", businessType = BusinessType.UPDATE)
+    @PreAuthorize("@ss.hasPermi('workContact:dqtUpload:handle')")
+    @PostMapping("/{uploadId}/linkExisting")
+    public AjaxResult linkExisting(@PathVariable Long uploadId, @RequestParam Integer expectedRevision,
+            @Validated @RequestBody SfDqtUploadLinkRequest request)
+    {
+        uploadRecordService.linkExistingContact(uploadId, expectedRevision, request, getUsername());
+        return success();
+    }
+
+    /**
+     * 忽略待处理上传记录并保留原因。
+     * 输入：上传记录版本和必填忽略原因。
+     * 输出：处理成功响应。
+     * 约束：已处理记录不可重复忽略，状态由服务层在版本校验后更新。
+     */
+    @Log(title = "电气通上传记录忽略", businessType = BusinessType.UPDATE)
+    @PreAuthorize("@ss.hasPermi('workContact:dqtUpload:handle')")
+    @PostMapping("/{uploadId}/ignore")
+    public AjaxResult ignore(@PathVariable Long uploadId, @RequestParam Integer expectedRevision,
+            @Validated @RequestBody SfDqtUploadIgnoreRequest request)
+    {
+        uploadRecordService.ignoreUploadRecord(uploadId, expectedRevision, request, getUsername());
+        return success();
     }
 
     /** 从可信登录态读取上传人名称快照。 */

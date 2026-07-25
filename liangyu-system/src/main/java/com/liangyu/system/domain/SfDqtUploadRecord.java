@@ -64,4 +64,7 @@ public class SfDqtUploadRecord extends BaseEntity
 
     /** 已创建草稿后的关联联系单编号；来源关系表为唯一事实来源。 */
     private String linkedContactNo;
+
+    /** 专员忽略待处理上传记录时填写的原因；与来源备注分别保存。 */
+    private String ignoreReason;
 }
