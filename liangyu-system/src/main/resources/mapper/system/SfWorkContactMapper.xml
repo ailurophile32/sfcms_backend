@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.liangyu.system.mapper.SfWorkContactMapper">
+
+    <resultMap type="com.liangyu.system.domain.SfWorkContact" id="SfWorkContactResult">
+        <id property="contactId" column="contact_id" />
+        <result property="contactNo" column="contact_no" />
+        <result property="contactScope" column="contact_scope" />
+        <result property="jobNo" column="job_no" />
+        <result property="projectName" column="project_name" />
+        <result property="subject" column="subject" />
+        <result property="problemCategory" column="problem_category" />
+        <result property="involvesFactoryNcr" column="involves_factory_ncr" />
+        <result property="factoryNcrNo" column="factory_ncr_no" />
+        <result property="involvedDeptJson" column="involved_dept_json" />
+        <result property="supervisionOpinion" column="supervision_opinion" />
+        <result property="feedbackAttachmentJson" column="feedback_attachment_json" />
+        <result property="delFlag" column="del_flag" />
+        <result property="revision" column="revision" />
+        <result property="createBy" column="create_by" />
+        <result property="createTime" column="create_time" />
+        <result property="updateBy" column="update_by" />
+        <result property="updateTime" column="update_time" />
+        <result property="remark" column="remark" />
+    </resultMap>
+
+    <sql id="selectWorkContactVo">
+        select c.contact_id, c.contact_no, c.contact_scope, c.job_no, c.project_name, c.subject,
+               c.problem_category, c.involves_factory_ncr, c.factory_ncr_no, c.involved_dept_json,
+               c.supervision_opinion, c.feedback_attachment_json, c.del_flag, c.revision,
+               c.create_by, c.create_time, c.update_by, c.update_time, c.remark
+        from sf_work_contact c
+    </sql>
+
+    <select id="selectWorkContactList" parameterType="com.liangyu.system.domain.SfWorkContact" resultMap="SfWorkContactResult">
+        <include refid="selectWorkContactVo" />
+        <where>
+            c.del_flag = '0'
+            <if test="filter != null and filter != ''">
+                and (
+                    c.contact_no like concat('%', #{filter}, '%')
+                    or c.subject like concat('%', #{filter}, '%')
+                    or c.job_no like concat('%', #{filter}, '%')
+                    or c.project_name like concat('%', #{filter}, '%')
+                    or c.create_by like concat('%', #{filter}, '%')
+                    or case c.problem_category when 0 then '质量' when 1 then '技术' when 2 then '管理' else '其他' end like concat('%', #{filter}, '%')
+                    or case c.contact_scope when 1 then '厂内' when 0 then '供方' else '' end like concat('%', #{filter}, '%')
+                    or '信息录入' like concat('%', #{filter}, '%')
+                    or '草稿' like concat('%', #{filter}, '%')
+                    or date_format(c.create_time, '%Y-%m-%d %H:%i:%s') like concat('%', #{filter}, '%')
+                )
+            </if>
+        </where>
+        order by c.contact_id desc
+    </select>
+
+    <select id="selectWorkContactById" parameterType="Long" resultMap="SfWorkContactResult">
+        <include refid="selectWorkContactVo" />
+        where c.contact_id = #{contactId} and c.del_flag = '0'
+    </select>
+
+    <select id="selectWorkContactByIdForUpdate" parameterType="Long" resultMap="SfWorkContactResult">
+        <include refid="selectWorkContactVo" />
+        where c.contact_id = #{contactId} and c.del_flag = '0'
+        for update
+    </select>
+
+    <insert id="insertWorkContact" parameterType="com.liangyu.system.domain.SfWorkContact" useGeneratedKeys="true" keyProperty="contactId">
+        insert into sf_work_contact(
+            contact_no, contact_scope, job_no, project_name, subject, problem_category,
+            involves_factory_ncr, factory_ncr_no, involved_dept_json, supervision_opinion,
+            feedback_attachment_json, del_flag, revision, remark, create_by, create_time, update_by, update_time
+        ) values (
+            #{contactNo}, #{contactScope}, #{jobNo}, #{projectName}, #{subject}, #{problemCategory},
+            #{involvesFactoryNcr}, #{factoryNcrNo}, #{involvedDeptJson}, #{supervisionOpinion},
+            #{feedbackAttachmentJson}, #{delFlag}, #{revision}, #{remark}, #{createBy}, sysdate(), #{updateBy}, sysdate()
+        )
+    </insert>
+
+    <update id="updateWorkContact" parameterType="com.liangyu.system.domain.SfWorkContact">
+        update sf_work_contact
+        set contact_scope = #{contactScope},
+            job_no = #{jobNo},
+            project_name = #{projectName},
+            subject = #{subject},
+            problem_category = #{problemCategory},
+            involves_factory_ncr = #{involvesFactoryNcr},
+            factory_ncr_no = #{factoryNcrNo},
+            involved_dept_json = #{involvedDeptJson},
+            supervision_opinion = #{supervisionOpinion},
+            feedback_attachment_json = #{feedbackAttachmentJson},
+            revision = #{revision},
+            remark = #{remark},
+            update_by = #{updateBy},
+            update_time = sysdate()
+        where contact_id = #{contactId} and del_flag = '0'
+    </update>
+
+    <select id="countActiveInternalProject" resultType="int">
+        select count(1)
+        from sf_internal_witness_plan p
+        where p.del_flag = '0'
+          and p.plan_status &lt;&gt; 4
+          and p.job_no = #{jobNo}
+          and p.project_name = #{projectName}
+    </select>
+
+    <select id="selectInternalProjectOptions" resultType="com.liangyu.system.domain.SfWorkContact">
+        select distinct p.job_no as jobNo, p.project_name as projectName
+        from sf_internal_witness_plan p
+        where p.del_flag = '0'
+          and p.plan_status &lt;&gt; 4
+          <if test="filter != null and filter != ''">
+              and (p.job_no like concat('%', #{filter}, '%') or p.project_name like concat('%', #{filter}, '%'))
+          </if>
+        order by p.job_no, p.project_name
+    </select>
+</mapper>

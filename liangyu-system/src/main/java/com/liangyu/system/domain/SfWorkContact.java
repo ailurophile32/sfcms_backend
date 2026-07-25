@@ -1,0 +1,92 @@
+package com.liangyu.system.domain;
+
+import java.util.List;
+import com.liangyu.common.core.domain.BaseEntity;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+import lombok.Data;
+import lombok.EqualsAndHashCode;
+
+/**
+ * 工作联系单对象 sf_work_contact。
+ *
+ * 功能职责：承载内部联系单信息录入草稿、列表展示和项目/部门快照。
+ * 输入：厂内项目、主题、问题分类、NCR、涉及事业部、监造意见和附件元数据。
+ * 输出：草稿详情、分页列表及厂内项目候选。
+ * 约束：本话题仅允许厂内范围草稿，不维护独立流程状态字段。
+ */
+@Data
+@EqualsAndHashCode(callSuper = true)
+public class SfWorkContact extends BaseEntity
+{
+    private static final long serialVersionUID = 1L;
+
+    /** 工作联系单ID。 */
+    private Long contactId;
+
+    /** 工作联系单编号，由表单编码规则生成。 */
+    private String contactNo;
+
+    /** 联系单范围：1厂内，0供方。 */
+    @NotNull(message = "联系单范围不能为空")
+    private Integer contactScope;
+
+    /** 项目工号。 */
+    @NotBlank(message = "项目工号不能为空")
+    @Size(max = 100, message = "项目工号长度不能超过100个字符")
+    private String jobNo;
+
+    /** 项目名称快照。 */
+    @NotBlank(message = "项目名称不能为空")
+    @Size(max = 200, message = "项目名称长度不能超过200个字符")
+    private String projectName;
+
+    /** 联系单主题。 */
+    @NotBlank(message = "主题不能为空")
+    @Size(max = 255, message = "主题长度不能超过255个字符")
+    private String subject;
+
+    /** 问题分类：0质量，1技术，2管理，3其他。 */
+    @NotNull(message = "问题分类不能为空")
+    private Integer problemCategory;
+
+    /** 是否涉及厂内NCR：0否，1是。 */
+    @NotNull(message = "是否涉及厂内NCR不能为空")
+    private Integer involvesFactoryNcr;
+
+    /** 厂内NCR编号。 */
+    @Size(max = 100, message = "厂内NCR编号长度不能超过100个字符")
+    private String factoryNcrNo;
+
+    /** 涉及事业部快照 JSON。 */
+    private String involvedDeptJson;
+
+    /** 供前端提交的涉及事业部ID列表。 */
+    private List<Long> involvedDeptIds;
+
+    /** 监造意见。 */
+    @NotBlank(message = "监造意见不能为空")
+    private String supervisionOpinion;
+
+    /** 反馈附件元数据 JSON。 */
+    private String feedbackAttachmentJson;
+
+    /** 软删除标记。 */
+    private String delFlag;
+
+    /** 乐观并发版本号。 */
+    private Integer revision;
+
+    /** 普通搜索关键字。 */
+    private String filter;
+
+    /** 当前节点展示值，由流程状态推导。 */
+    private String currentNode;
+
+    /** 流程状态展示值，由草稿和流程实例状态推导。 */
+    private String workflowStatus;
+
+    /** 当前用户是否可编辑草稿。 */
+    private Boolean canEdit;
+}
