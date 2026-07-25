@@ -471,16 +471,19 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         {
             return;
         }
+        Set<String> worksheetParts = resolveWorksheetParts(workbookBytes);
         XlsxWorksheetResourceCounter counter = new XlsxWorksheetResourceCounter();
+        Set<String> scannedParts = new LinkedHashSet<>();
         try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(workbookBytes)))
         {
             SAXParserFactory parserFactory = secureSaxParserFactory();
             ZipEntry entry;
             while ((entry = zip.getNextEntry()) != null)
             {
-                if (isXlsxWorksheetXml(entry.getName()))
+                if (worksheetParts.contains(entry.getName()))
                 {
                     counter.startWorksheet();
+                    scannedParts.add(entry.getName());
                     try
                     {
                         parserFactory.newSAXParser().parse(new NonClosingInputStream(zip), counter);
@@ -496,6 +499,10 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
                 }
                 zip.closeEntry();
             }
+            if (!scannedParts.containsAll(worksheetParts))
+            {
+                throw new ImportResourceLimitException("导入失败：XLSX工作表关系指向的文件不存在");
+            }
         }
         catch (ImportResourceLimitException e)
         {
@@ -510,7 +517,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
     private SAXParserFactory secureSaxParserFactory() throws Exception
     {
         SAXParserFactory factory = SAXParserFactory.newInstance();
-        factory.setNamespaceAware(false);
+        factory.setNamespaceAware(true);
         factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
         factory.setFeature("http://xml.org/sax/features/external-general-entities", false);
         factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
@@ -518,14 +525,41 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         return factory;
     }
 
-    private boolean isXlsxWorksheetXml(String entryName)
+    /**
+     * 依据 OOXML 工作簿关系定位真实 worksheet OPC Part，避免依赖固定 ZIP 目录。
+     * 输入：XLSX 原始字节。
+     * 输出：与 workbook.xml 中 sheet 节点一一对应的内部 worksheet Part 名称。
+     * 约束：关系 Target 必须是相对 xl/workbook.xml 的安全内部路径。
+     */
+    private Set<String> resolveWorksheetParts(byte[] workbookBytes)
     {
-        String prefix = "xl/worksheets/";
-        if (StringUtils.isBlank(entryName) || !entryName.startsWith(prefix) || !entryName.endsWith(".xml"))
+        XlsxWorkbookRelationshipResolver resolver = new XlsxWorkbookRelationshipResolver();
+        try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(workbookBytes)))
         {
-            return false;
+            SAXParserFactory parserFactory = secureSaxParserFactory();
+            ZipEntry entry;
+            while ((entry = zip.getNextEntry()) != null)
+            {
+                if ("xl/workbook.xml".equals(entry.getName()))
+                {
+                    parserFactory.newSAXParser().parse(new NonClosingInputStream(zip), resolver.workbookHandler());
+                }
+                else if ("xl/_rels/workbook.xml.rels".equals(entry.getName()))
+                {
+                    parserFactory.newSAXParser().parse(new NonClosingInputStream(zip), resolver.relationshipHandler());
+                }
+                zip.closeEntry();
+            }
+            return resolver.worksheetParts();
         }
-        return entryName.indexOf('/', prefix.length()) < 0;
+        catch (ImportResourceLimitException e)
+        {
+            throw e;
+        }
+        catch (Exception e)
+        {
+            throw new ImportResourceLimitException("导入失败：XLSX工作簿关系无法安全读取", e);
+        }
     }
 
     private void validateLegacyWorkbookRecords(byte[] workbookBytes)
@@ -1801,6 +1835,155 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
     }
 
     /**
+     * XLSX workbook.xml 与 workbook.rels 的流式关系解析器。
+     * 约束：只接受内部 worksheet 关系，关系目标必须是相对 xl/workbook.xml 的规范 OPC Part 路径。
+     */
+    private static class XlsxWorkbookRelationshipResolver
+    {
+        private static final String WORKSHEET_RELATIONSHIP =
+            "http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet";
+
+        private static final String STRICT_WORKSHEET_RELATIONSHIP =
+            "http://purl.oclc.org/ooxml/officeDocument/relationships/worksheet";
+
+        private final List<String> worksheetRelationshipIds = new ArrayList<>();
+
+        private final Map<String, String> worksheetTargetsByRelationshipId = new LinkedHashMap<>();
+
+        private boolean workbookRead;
+
+        private boolean relationshipsRead;
+
+        private DefaultHandler workbookHandler()
+        {
+            return new DefaultHandler()
+            {
+                @Override
+                public void startDocument()
+                {
+                    workbookRead = true;
+                }
+
+                @Override
+                public void startElement(String uri, String localName, String qName, Attributes attributes)
+                {
+                    if (!"sheet".equals(elementName(localName, qName)))
+                    {
+                        return;
+                    }
+                    String relationshipId = attributeValue(attributes, "id");
+                    if (StringUtils.isBlank(relationshipId))
+                    {
+                        throw new ImportResourceLimitException("导入失败：XLSX工作表关系不合法");
+                    }
+                    worksheetRelationshipIds.add(relationshipId);
+                    if (worksheetRelationshipIds.size() > MAX_WORKBOOK_SHEETS)
+                    {
+                        throw new ImportResourceLimitException("导入失败：XLSX工作表数量不能超过32个");
+                    }
+                }
+            };
+        }
+
+        private DefaultHandler relationshipHandler()
+        {
+            return new DefaultHandler()
+            {
+                @Override
+                public void startDocument()
+                {
+                    relationshipsRead = true;
+                }
+
+                @Override
+                public void startElement(String uri, String localName, String qName, Attributes attributes)
+                {
+                    if (!"Relationship".equals(elementName(localName, qName)))
+                    {
+                        return;
+                    }
+                    String type = attributeValue(attributes, "Type");
+                    if (!WORKSHEET_RELATIONSHIP.equals(type) && !STRICT_WORKSHEET_RELATIONSHIP.equals(type))
+                    {
+                        return;
+                    }
+                    String relationshipId = attributeValue(attributes, "Id");
+                    String target = attributeValue(attributes, "Target");
+                    String targetMode = attributeValue(attributes, "TargetMode");
+                    if (StringUtils.isBlank(relationshipId) || "External".equalsIgnoreCase(targetMode))
+                    {
+                        throw new ImportResourceLimitException("导入失败：XLSX工作表关系不合法");
+                    }
+                    String targetPart = worksheetTargetPart(target);
+                    if (worksheetTargetsByRelationshipId.putIfAbsent(relationshipId, targetPart) != null)
+                    {
+                        throw new ImportResourceLimitException("导入失败：XLSX工作表关系重复");
+                    }
+                }
+            };
+        }
+
+        private Set<String> worksheetParts()
+        {
+            if (!workbookRead || !relationshipsRead)
+            {
+                throw new ImportResourceLimitException("导入失败：XLSX工作簿关系文件缺失");
+            }
+            Set<String> worksheetParts = new LinkedHashSet<>();
+            for (String relationshipId : worksheetRelationshipIds)
+            {
+                String target = worksheetTargetsByRelationshipId.get(relationshipId);
+                if (target == null)
+                {
+                    throw new ImportResourceLimitException("导入失败：XLSX工作表关系不合法");
+                }
+                worksheetParts.add(target);
+            }
+            worksheetParts.addAll(worksheetTargetsByRelationshipId.values());
+            return worksheetParts;
+        }
+
+        private static String worksheetTargetPart(String target)
+        {
+            if (StringUtils.isBlank(target) || target.startsWith("/") || target.contains("\\")
+                || target.contains("..") || target.contains("//") || target.contains(":")
+                || target.contains("?") || target.contains("#"))
+            {
+                throw new ImportResourceLimitException("导入失败：XLSX工作表关系目标不合法");
+            }
+            return "xl/" + target;
+        }
+
+        private static String attributeValue(Attributes attributes, String expectedName)
+        {
+            for (int index = 0; index < attributes.getLength(); index++)
+            {
+                if (expectedName.equals(attributes.getLocalName(index)) || expectedName.equals(attributes.getQName(index)))
+                {
+                    return attributes.getValue(index);
+                }
+                String qName = attributes.getQName(index);
+                int prefixIndex = qName == null ? -1 : qName.lastIndexOf(':');
+                if (prefixIndex >= 0 && expectedName.equals(qName.substring(prefixIndex + 1)))
+                {
+                    return attributes.getValue(index);
+                }
+            }
+            return null;
+        }
+
+        private static String elementName(String localName, String qName)
+        {
+            if (StringUtils.isNotBlank(localName))
+            {
+                return localName;
+            }
+            int prefixIndex = qName == null ? -1 : qName.lastIndexOf(':');
+            return prefixIndex >= 0 ? qName.substring(prefixIndex + 1) : qName;
+        }
+    }
+
+    /**
      * XLSX 工作表 XML 的 SAX 资源计数器。
      * 约束：仅根据 row/c 坐标和 c 元素计数，不缓存单元格内容，超过任一既有边界即中止解析。
      */
@@ -1809,6 +1992,8 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         private int worksheetCount;
 
         private int physicalCellCount;
+
+        private int physicalRowCount;
 
         private int currentRowNumber;
 
@@ -1828,6 +2013,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
             currentRowNumber = 0;
             implicitRowNumber = 0;
             nextImplicitColumnNumber = 1;
+            physicalRowCount = 0;
             limitException = null;
         }
 
@@ -1835,15 +2021,21 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         public void startElement(String uri, String localName, String qName, Attributes attributes)
             throws SAXException
         {
-            if ("row".equals(qName))
+            String elementName = localElementName(localName, qName);
+            if ("row".equals(elementName))
             {
+                physicalRowCount++;
+                if (physicalRowCount > MAX_WORKBOOK_ROWS_PER_SHEET)
+                {
+                    fail(new ImportResourceLimitException("导入失败：工作簿单个工作表行数不能超过10000行"));
+                }
                 currentRowNumber = positiveCoordinate(attributes.getValue("r"), implicitRowNumber + 1);
                 implicitRowNumber = currentRowNumber;
                 nextImplicitColumnNumber = 1;
                 validateRow(currentRowNumber);
                 return;
             }
-            if (!"c".equals(qName))
+            if (!"c".equals(elementName))
             {
                 return;
             }
@@ -1943,6 +2135,16 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         {
             limitException = exception;
             throw new SAXException(exception.getMessage());
+        }
+
+        private String localElementName(String localName, String qName)
+        {
+            if (StringUtils.isNotBlank(localName))
+            {
+                return localName;
+            }
+            int prefixIndex = qName == null ? -1 : qName.lastIndexOf(':');
+            return prefixIndex >= 0 ? qName.substring(prefixIndex + 1) : qName;
         }
     }
 

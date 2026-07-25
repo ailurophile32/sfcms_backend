@@ -855,6 +855,49 @@ class SfWorkContactServiceImplTest
     }
 
     @Test
+    void importCountsNamespacePrefixedWorksheetElementsBeforeWorkbookMaterialization() throws Exception
+    {
+        Map<String, Object> result = service.importDrafts(
+            xlsxWithWorksheetXml("worksheets/prefixed.xml", prefixedWorksheetWithRow(10001)), "tester");
+
+        assertEquals(Boolean.TRUE, result.get("failed"));
+        assertEquals("导入失败：工作簿单个工作表行数不能超过10000行", result.get("message"));
+        assertFalse(result.containsKey("errorFileName"));
+        verify(mapper, never()).selectInternalProjectOptions(any());
+    }
+
+    @Test
+    void importResolvesRelocatedWorksheetPartBeforeWorkbookMaterialization() throws Exception
+    {
+        Map<String, Object> result = service.importDrafts(
+            xlsxWithWorksheetXml("custom/relocated.xml", worksheetWithRow(10001)), "tester");
+
+        assertEquals(Boolean.TRUE, result.get("failed"));
+        assertEquals("导入失败：工作簿单个工作表行数不能超过10000行", result.get("message"));
+        assertFalse(result.containsKey("errorFileName"));
+        verify(mapper, never()).selectInternalProjectOptions(any());
+    }
+
+    @Test
+    void importCountsRepeatedPhysicalWorksheetRowsBeforeWorkbookMaterialization() throws Exception
+    {
+        StringBuilder worksheet = new StringBuilder("<worksheet><sheetData>");
+        for (int rowIndex = 0; rowIndex <= 10000; rowIndex++)
+        {
+            worksheet.append("<row r=\"1\"/>");
+        }
+        worksheet.append("</sheetData></worksheet>");
+
+        Map<String, Object> result = service.importDrafts(
+            xlsxWithWorksheetXml("worksheets/repeated.xml", worksheet.toString()), "tester");
+
+        assertEquals(Boolean.TRUE, result.get("failed"));
+        assertEquals("导入失败：工作簿单个工作表行数不能超过10000行", result.get("message"));
+        assertFalse(result.containsKey("errorFileName"));
+        verify(mapper, never()).selectInternalProjectOptions(any());
+    }
+
+    @Test
     void reimportRejectsVisibleToolMetadata() throws Exception
     {
         Map<String, Object> result = reimportMutatedErrorWorkbook(workbook -> {
@@ -1510,16 +1553,46 @@ class SfWorkContactServiceImplTest
                 .append(rowNumber).append("\"/>");
         }
         worksheet.append("</row></sheetData></worksheet>");
+        return xlsxWithWorksheetXml("worksheets/sheet1.xml", worksheet.toString());
+    }
+
+    private MockMultipartFile xlsxWithWorksheetXml(String worksheetTarget, String worksheetXml) throws Exception
+    {
+        String workbookXml = "<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\""
+            + " xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">"
+            + "<sheets><sheet name=\"Sheet1\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>";
+        String relationshipsXml = "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
+            + "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\""
+            + " Target=\"" + worksheetTarget + "\"/></Relationships>";
         try (ByteArrayOutputStream output = new ByteArrayOutputStream();
             ZipOutputStream zip = new ZipOutputStream(output))
         {
-            zip.putNextEntry(new ZipEntry("xl/worksheets/sheet1.xml"));
-            zip.write(worksheet.toString().getBytes(StandardCharsets.UTF_8));
-            zip.closeEntry();
+            writeZipEntry(zip, "xl/workbook.xml", workbookXml);
+            writeZipEntry(zip, "xl/_rels/workbook.xml.rels", relationshipsXml);
+            writeZipEntry(zip, "xl/" + worksheetTarget, worksheetXml);
             zip.finish();
             return new MockMultipartFile("file", "worksheet-cell-limit.xlsx",
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", output.toByteArray());
         }
+    }
+
+    private String worksheetWithRow(int rowNumber)
+    {
+        return "<worksheet><sheetData><row r=\"" + rowNumber + "\"/></sheetData></worksheet>";
+    }
+
+    private String prefixedWorksheetWithRow(int rowNumber)
+    {
+        return "<x:worksheet xmlns:x=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">"
+            + "<x:sheetData><x:row r=\"" + rowNumber + "\"><x:c r=\"A" + rowNumber
+            + "\"/></x:row></x:sheetData></x:worksheet>";
+    }
+
+    private void writeZipEntry(ZipOutputStream zip, String entryName, String content) throws Exception
+    {
+        zip.putNextEntry(new ZipEntry(entryName));
+        zip.write(content.getBytes(StandardCharsets.UTF_8));
+        zip.closeEntry();
     }
 
     private String excelColumnName(int oneBasedColumn)
