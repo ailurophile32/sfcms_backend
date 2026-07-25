@@ -3,7 +3,12 @@ package com.liangyu.system.service.impl;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -16,12 +21,23 @@ import java.nio.file.StandardOpenOption;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.aop.framework.ProxyFactory;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
+import org.springframework.transaction.interceptor.TransactionInterceptor;
+import org.springframework.transaction.support.AbstractPlatformTransactionManager;
+import org.springframework.transaction.support.DefaultTransactionStatus;
 import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.liangyu.common.config.LiangYuConfig;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.system.domain.SfDqtUploadRecord;
+import com.liangyu.system.domain.SfWorkContact;
 import com.liangyu.system.mapper.SfDqtUploadRecordMapper;
+import com.liangyu.system.service.ISfDqtUploadRecordService;
+import com.liangyu.system.service.ISfWorkContactService;
 
 /**
  * 电气通上传记录服务测试。
@@ -37,6 +53,8 @@ class SfDqtUploadRecordServiceImplTest
 
     private SfDqtUploadRecordMapper mapper;
 
+    private ISfWorkContactService workContactService;
+
     @TempDir
     private Path tempDir;
 
@@ -48,6 +66,10 @@ class SfDqtUploadRecordServiceImplTest
         Field field = SfDqtUploadRecordServiceImpl.class.getDeclaredField("uploadRecordMapper");
         field.setAccessible(true);
         field.set(service, mapper);
+        workContactService = org.mockito.Mockito.mock(ISfWorkContactService.class);
+        Field workContactField = SfDqtUploadRecordServiceImpl.class.getDeclaredField("workContactService");
+        workContactField.setAccessible(true);
+        workContactField.set(service, workContactService);
         new LiangYuConfig().setProfile(tempDir.toString());
         Path mainDocument = tempDir.resolve("upload/2026/07/25/a.pdf");
         Files.createDirectories(mainDocument.getParent());
@@ -202,6 +224,120 @@ class SfDqtUploadRecordServiceImplTest
         assertEquals("已处理的电气通上传记录不允许修改", error.getMessage());
     }
 
+    @Test
+    void createsDraftFromPendingUploadAndAlwaysKeepsSourceDocument()
+    {
+        SfDqtUploadRecord source = pendingSource(10L, 2);
+        when(mapper.selectUploadRecordByIdForUpdate(10L)).thenReturn(source);
+        when(mapper.insertContactSource(10L, 88L, 1, "handler")).thenReturn(1);
+        when(mapper.markCreatedInternalDraft(10L, 2, "handler")).thenReturn(1);
+        when(workContactService.addDraft(any(SfWorkContact.class), anyString())).thenAnswer(invocation -> {
+            SfWorkContact contact = invocation.getArgument(0);
+            contact.setContactId(88L);
+            contact.setContactNo("GZLX-20260725-0001");
+            return 1;
+        });
+        SfWorkContact draft = validDraft();
+        draft.setFeedbackAttachmentJson("[]");
+
+        SfWorkContact created = service.createInternalDraft(10L, 2, draft, "handler");
+
+        assertEquals(88L, created.getContactId());
+        assertEquals("GZLX-20260725-0001", created.getContactNo());
+        JSONArray attachments = JSON.parseArray(created.getFeedbackAttachmentJson());
+        assertEquals(1, attachments.size());
+        assertEquals("/profile/upload/2026/07/25/a.pdf",
+                attachments.getJSONObject(0).getString("fileName"));
+        verify(mapper).insertContactSource(10L, 88L, 1, "handler");
+        verify(mapper).markCreatedInternalDraft(10L, 2, "handler");
+    }
+
+    @Test
+    void rejectsProcessedOrStaleUploadBeforeCreatingDraft()
+    {
+        SfDqtUploadRecord processed = pendingSource(10L, 2);
+        processed.setProcessStatus(1);
+        when(mapper.selectUploadRecordByIdForUpdate(10L)).thenReturn(processed);
+
+        ServiceException processedError = assertThrows(ServiceException.class,
+                () -> service.createInternalDraft(10L, 2, validDraft(), "handler"));
+        assertEquals("电气通上传记录已处理，请刷新后重试", processedError.getMessage());
+        verify(workContactService, never()).addDraft(any(), anyString());
+
+        SfDqtUploadRecord stale = pendingSource(11L, 3);
+        when(mapper.selectUploadRecordByIdForUpdate(11L)).thenReturn(stale);
+        ServiceException staleError = assertThrows(ServiceException.class,
+                () -> service.createInternalDraft(11L, 2, validDraft(), "handler"));
+        assertEquals("电气通上传记录已被更新，请刷新后重试", staleError.getMessage());
+    }
+
+    @Test
+    void uniqueSourceRelationRejectsDuplicateCreation()
+    {
+        when(mapper.selectUploadRecordByIdForUpdate(10L)).thenReturn(pendingSource(10L, 0));
+        when(workContactService.addDraft(any(SfWorkContact.class), anyString())).thenAnswer(invocation -> {
+            SfWorkContact contact = invocation.getArgument(0);
+            contact.setContactId(88L);
+            return 1;
+        });
+        when(mapper.insertContactSource(anyLong(), anyLong(), anyInt(), anyString()))
+                .thenThrow(new DuplicateKeyException("uk active_upload_id"));
+
+        ServiceException error = assertThrows(ServiceException.class,
+                () -> service.createInternalDraft(10L, 0, validDraft(), "handler"));
+
+        assertEquals("电气通上传记录已处理，请刷新后重试", error.getMessage());
+        verify(mapper, never()).markCreatedInternalDraft(anyLong(), anyInt(), anyString());
+    }
+
+    @Test
+    void relationFailureRollsBackDraftCreationTransaction() throws Exception
+    {
+        when(mapper.selectUploadRecordByIdForUpdate(10L)).thenReturn(pendingSource(10L, 0));
+        when(mapper.insertContactSource(10L, 88L, 1, "handler")).thenReturn(0);
+        when(workContactService.addDraft(any(SfWorkContact.class), anyString())).thenAnswer(invocation -> {
+            SfWorkContact contact = invocation.getArgument(0);
+            contact.setContactId(88L);
+            return 1;
+        });
+        RecordingTransactionManager transactionManager = new RecordingTransactionManager();
+        TransactionInterceptor interceptor = new TransactionInterceptor();
+        interceptor.setTransactionManager(transactionManager);
+        interceptor.setTransactionAttributeSource(new AnnotationTransactionAttributeSource());
+        ProxyFactory proxyFactory = new ProxyFactory(service);
+        proxyFactory.addAdvice(interceptor);
+        ISfDqtUploadRecordService proxy = (ISfDqtUploadRecordService) proxyFactory.getProxy();
+
+        assertThrows(ServiceException.class,
+                () -> proxy.createInternalDraft(10L, 0, validDraft(), "handler"));
+
+        assertTrue(transactionManager.rolledBack);
+        assertFalse(transactionManager.committed);
+    }
+
+    private SfDqtUploadRecord pendingSource(Long uploadId, int revision)
+    {
+        SfDqtUploadRecord source = validRecord();
+        source.setUploadId(uploadId);
+        source.setProcessStatus(0);
+        source.setRevision(revision);
+        return source;
+    }
+
+    private SfWorkContact validDraft()
+    {
+        SfWorkContact draft = new SfWorkContact();
+        draft.setContactScope(1);
+        draft.setJobNo("J-001");
+        draft.setProjectName("正式项目");
+        draft.setSubject("关于【J-001】的工作联系单");
+        draft.setProblemCategory(0);
+        draft.setInvolvesFactoryNcr(0);
+        draft.setSupervisionOpinion("来源问题说明");
+        draft.setFeedbackAttachmentJson("[]");
+        return draft;
+    }
+
     private SfDqtUploadRecord validRecord()
     {
         SfDqtUploadRecord record = new SfDqtUploadRecord();
@@ -212,5 +348,36 @@ class SfDqtUploadRecordServiceImplTest
         record.setMainDocumentJson(
                 "{\"name\":\"联系单.pdf\",\"fileName\":\"/profile/upload/2026/07/25/a.pdf\",\"size\":1024}");
         return record;
+    }
+
+    /** 记录 Spring 事务代理实际选择提交还是回滚。 */
+    private static class RecordingTransactionManager extends AbstractPlatformTransactionManager
+    {
+        private boolean committed;
+
+        private boolean rolledBack;
+
+        @Override
+        protected Object doGetTransaction()
+        {
+            return new Object();
+        }
+
+        @Override
+        protected void doBegin(Object transaction, TransactionDefinition definition)
+        {
+        }
+
+        @Override
+        protected void doCommit(DefaultTransactionStatus status)
+        {
+            committed = true;
+        }
+
+        @Override
+        protected void doRollback(DefaultTransactionStatus status)
+        {
+            rolledBack = true;
+        }
     }
 }

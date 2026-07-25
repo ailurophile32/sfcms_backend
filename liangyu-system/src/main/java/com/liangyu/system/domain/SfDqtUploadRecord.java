@@ -62,6 +62,6 @@ public class SfDqtUploadRecord extends BaseEntity
     /** 当前用户是否可编辑待处理记录。 */
     private Boolean canEdit;
 
-    /** 后续处理话题写入的关联联系单编号；当前登记话题保持为空。 */
+    /** 已创建草稿后的关联联系单编号；来源关系表为唯一事实来源。 */
     private String linkedContactNo;
 }

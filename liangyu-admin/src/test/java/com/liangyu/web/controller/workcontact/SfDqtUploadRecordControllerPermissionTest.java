@@ -6,6 +6,7 @@ import java.lang.reflect.Method;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.access.prepost.PreAuthorize;
 import com.liangyu.system.domain.SfDqtUploadRecord;
+import com.liangyu.system.domain.SfWorkContact;
 
 /**
  * 电气通上传记录控制器权限契约测试。
@@ -24,5 +25,26 @@ class SfDqtUploadRecordControllerPermissionTest
         PreAuthorize preAuthorize = edit.getAnnotation(PreAuthorize.class);
 
         assertTrue(preAuthorize.value().contains("workContact:dqtUpload:add"));
+    }
+
+    @Test
+    void createDraftEndpointOnlyRequiresDqtHandlePermission() throws Exception
+    {
+        Method create = SfDqtUploadRecordController.class.getMethod(
+                "createInternalDraft", Long.class, Integer.class, SfWorkContact.class);
+        PreAuthorize preAuthorize = create.getAnnotation(PreAuthorize.class);
+
+        assertTrue(preAuthorize.value().contains("workContact:dqtUpload:handle"));
+        assertTrue(!preAuthorize.value().contains("workContact:internalContact:add"));
+    }
+
+    @Test
+    void draftMetadataAndProjectOptionsAllowDqtHandler() throws Exception
+    {
+        Method meta = SfWorkContactController.class.getMethod("meta");
+        Method options = SfWorkContactController.class.getMethod("internalProjectOptions", String.class);
+
+        assertTrue(meta.getAnnotation(PreAuthorize.class).value().contains("workContact:dqtUpload:handle"));
+        assertTrue(options.getAnnotation(PreAuthorize.class).value().contains("workContact:dqtUpload:handle"));
     }
 }

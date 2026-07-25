@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import com.liangyu.common.annotation.Log;
 import com.liangyu.common.core.controller.BaseController;
@@ -21,15 +22,16 @@ import com.liangyu.common.core.page.TableDataInfo;
 import com.liangyu.common.enums.BusinessType;
 import com.liangyu.common.utils.SecurityUtils;
 import com.liangyu.system.domain.SfDqtUploadRecord;
+import com.liangyu.system.domain.SfWorkContact;
 import com.liangyu.system.service.ISfDqtUploadRecordService;
 
 /**
  * 电气通手工上传记录控制器。
  *
- * 功能职责：提供 CMS 页面登记、列表、状态筛选、详情、待处理编辑和提醒计数接口。
+ * 功能职责：提供 CMS 页面登记、列表、状态筛选、详情、待处理编辑、据此创建草稿和提醒计数接口。
  * 输入：来源文本、唯一主文档、分页搜索条件及登录用户身份。
  * 输出：统一响应、分页记录或待处理数量。
- * 约束：不接入电气通 App/H5，不自动匹配项目或联系单，不提供删除。
+ * 约束：不接入电气通 App/H5，不自动匹配项目或联系单，不提供删除；据此创建不启动流程。
  */
 @RestController
 @RequestMapping("/workContact/dqtUpload")
@@ -82,6 +84,22 @@ public class SfDqtUploadRecordController extends BaseController
     public AjaxResult edit(@Validated @RequestBody SfDqtUploadRecord record)
     {
         return toAjax(uploadRecordService.updatePending(record, getUserId(), getUsername(), canHandle()));
+    }
+
+    /**
+     * 从待处理上传记录创建内部联系单草稿。
+     * 输入：上传记录主键、读取时版本和重新选择正式项目后的完整草稿。
+     * 输出：已生成联系单编号和主键的草稿。
+     * 约束：只依赖电气通处理权限，不要求普通联系单新增权限，且不启动流程。
+     */
+    @Log(title = "电气通上传记录据此创建草稿", businessType = BusinessType.INSERT)
+    @PreAuthorize("@ss.hasPermi('workContact:dqtUpload:handle')")
+    @PostMapping("/{uploadId}/internalDraft")
+    public AjaxResult createInternalDraft(@PathVariable Long uploadId,
+            @RequestParam Integer expectedRevision, @Validated @RequestBody SfWorkContact draft)
+    {
+        return success(uploadRecordService.createInternalDraft(
+                uploadId, expectedRevision, draft, getUsername()));
     }
 
     /** 从可信登录态读取上传人名称快照。 */

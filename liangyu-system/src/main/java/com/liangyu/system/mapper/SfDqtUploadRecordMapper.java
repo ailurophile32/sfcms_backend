@@ -1,6 +1,7 @@
 package com.liangyu.system.mapper;
 
 import java.util.List;
+import org.apache.ibatis.annotations.Param;
 import com.liangyu.system.domain.SfDqtUploadRecord;
 
 /**
@@ -27,6 +28,14 @@ public interface SfDqtUploadRecordMapper
 
     /** 更新待处理记录；输入已锁定实体，输出影响行数。 */
     int updateUploadRecord(SfDqtUploadRecord record);
+
+    /** 建立上传记录与草稿的来源关系；同一上传记录仅允许一条有效关系。 */
+    int insertContactSource(@Param("uploadId") Long uploadId, @Param("contactId") Long contactId,
+            @Param("relationType") Integer relationType, @Param("createBy") String createBy);
+
+    /** 将仍处于预期版本的待处理记录标记为已创建内部单。 */
+    int markCreatedInternalDraft(@Param("uploadId") Long uploadId,
+            @Param("expectedRevision") Integer expectedRevision, @Param("updateBy") String updateBy);
 
     /** 实时统计待处理记录；输出未删除且状态为待处理的数量。 */
     int countPendingUploadRecords();

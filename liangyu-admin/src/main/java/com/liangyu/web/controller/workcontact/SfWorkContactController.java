@@ -48,7 +48,7 @@ public class SfWorkContactController extends BaseController
      * 输出：问题分类及部门候选。
      * 约束：不返回供方范围的数据来源。
      */
-    @PreAuthorize("@ss.hasPermi('workContact:internalContact:list')"
+    @PreAuthorize("@ss.hasAnyPermi('workContact:internalContact:list,workContact:dqtUpload:handle')"
             + " or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).WORK_CONTACT.code())")
     @GetMapping("/meta")
     public AjaxResult meta()
@@ -94,7 +94,7 @@ public class SfWorkContactController extends BaseController
      * 输出：去重后的工号和项目名称快照。
      * 约束：排除已删除、已撤回计划，允许已完成计划。
      */
-    @PreAuthorize("@ss.hasAnyPermi('workContact:internalContact:add,workContact:internalContact:edit')")
+    @PreAuthorize("@ss.hasAnyPermi('workContact:internalContact:add,workContact:internalContact:edit,workContact:dqtUpload:handle')")
     @GetMapping("/internalProjectOptions")
     public AjaxResult internalProjectOptions(@RequestParam(required = false) String filter)
     {

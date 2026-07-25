@@ -18,12 +18,20 @@
         <result property="createTime" column="create_time" />
         <result property="updateBy" column="update_by" />
         <result property="updateTime" column="update_time" />
+        <result property="linkedContactNo" column="linked_contact_no" />
     </resultMap>
 
     <sql id="selectUploadRecordVo">
         select u.upload_id, u.external_supervisor_name, u.source_project_name, u.problem_description,
                u.main_document_json, u.process_status, u.uploader_user_id, u.uploader_name,
-               u.revision, u.del_flag, u.remark, u.create_by, u.create_time, u.update_by, u.update_time
+               u.revision, u.del_flag, u.remark, u.create_by, u.create_time, u.update_by, u.update_time,
+               (
+                   select c.contact_no
+                   from sf_work_contact_dqt_source s
+                   join sf_work_contact c on c.contact_id = s.contact_id and c.del_flag = '0'
+                   where s.upload_id = u.upload_id and s.del_flag = '0'
+                   limit 1
+               ) as linked_contact_no
         from sf_dqt_upload_record u
     </sql>
 
@@ -89,6 +97,28 @@
             update_by = #{updateBy},
             update_time = sysdate()
         where upload_id = #{uploadId} and process_status = 0 and del_flag = '0'
+    </update>
+
+    <insert id="insertContactSource">
+        insert into sf_work_contact_dqt_source(
+            upload_id, contact_id, relation_type, del_flag,
+            create_by, create_time, update_by, update_time
+        ) values (
+            #{uploadId}, #{contactId}, #{relationType}, '0',
+            #{createBy}, sysdate(), #{createBy}, sysdate()
+        )
+    </insert>
+
+    <update id="markCreatedInternalDraft">
+        update sf_dqt_upload_record
+        set process_status = 1,
+            revision = revision + 1,
+            update_by = #{updateBy},
+            update_time = sysdate()
+        where upload_id = #{uploadId}
+          and process_status = 0
+          and revision = #{expectedRevision}
+          and del_flag = '0'
     </update>
 
     <select id="countPendingUploadRecords" resultType="int">

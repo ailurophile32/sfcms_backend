@@ -12,37 +12,48 @@ import java.util.Objects;
 import java.util.Set;
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.liangyu.common.config.LiangYuConfig;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.file.FileUploadUtils;
 import com.liangyu.common.utils.file.FileUtils;
 import com.liangyu.system.domain.SfDqtUploadRecord;
+import com.liangyu.system.domain.SfWorkContact;
 import com.liangyu.system.mapper.SfDqtUploadRecordMapper;
 import com.liangyu.system.service.ISfDqtUploadRecordService;
+import com.liangyu.system.service.ISfWorkContactService;
 
 /**
  * 电气通上传记录服务实现。
  *
- * 功能职责：登记和维护 CMS 手工上传的电气通来源记录，并实时派生待处理提醒数量。
+ * 功能职责：登记和维护 CMS 手工上传的电气通来源记录，据此创建草稿并实时派生待处理提醒数量。
  * 输入：来源文本、唯一主文档元数据及当前用户身份。
  * 输出：待处理记录、详情和计数。
- * 约束：不把来源项目名称解释为正式项目，不产生流程任务或自动关联。
+ * 约束：不把来源项目名称解释为正式项目；据此创建只保存草稿和来源关系，不产生流程任务。
  */
 @Service
 public class SfDqtUploadRecordServiceImpl implements ISfDqtUploadRecordService
 {
     private static final int PENDING = 0;
 
+    private static final int CREATED_INTERNAL_DRAFT = 1;
+
+    private static final int CREATE_RELATION = 1;
+
     private static final Set<String> ALLOWED_EXTENSIONS =
             Set.of("doc", "docx", "pdf", "bmp", "gif", "jpg", "jpeg", "png");
 
     @Autowired
     private SfDqtUploadRecordMapper uploadRecordMapper;
+
+    @Autowired
+    private ISfWorkContactService workContactService;
 
     /**
      * 查询上传记录列表。
@@ -155,11 +166,118 @@ public class SfDqtUploadRecordServiceImpl implements ISfDqtUploadRecordService
         return uploadRecordMapper.updateUploadRecord(record);
     }
 
+    /**
+     * 从待处理上传记录创建内部联系单草稿。
+     * 输入：上传记录主键、读取版本、专员重新选择正式项目后的草稿和当前操作人。
+     * 输出：已生成编号和主键的草稿。
+     * 约束：锁定来源后依次创建草稿、建立唯一来源关系并更新处理结果；任一步失败全部回滚。
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public SfWorkContact createInternalDraft(Long uploadId, Integer expectedRevision,
+            SfWorkContact draft, String username)
+    {
+        if (uploadId == null || draft == null)
+        {
+            throw new ServiceException("电气通上传记录和工作联系单草稿不能为空");
+        }
+        if (StringUtils.isBlank(username))
+        {
+            throw new ServiceException("当前登录用户无效");
+        }
+        SfDqtUploadRecord source = uploadRecordMapper.selectUploadRecordByIdForUpdate(uploadId);
+        if (source == null)
+        {
+            throw new ServiceException("电气通上传记录不存在");
+        }
+        if (!Objects.equals(source.getProcessStatus(), PENDING))
+        {
+            throw new ServiceException("电气通上传记录已处理，请刷新后重试");
+        }
+        if (expectedRevision == null || !Objects.equals(source.getRevision(), expectedRevision))
+        {
+            throw new ServiceException("电气通上传记录已被更新，请刷新后重试");
+        }
+
+        draft.setFeedbackAttachmentJson(mergeSourceMainDocument(
+                draft.getFeedbackAttachmentJson(), source.getMainDocumentJson()));
+        if (workContactService.addDraft(draft, username) != 1 || draft.getContactId() == null)
+        {
+            throw new ServiceException("工作联系单草稿创建失败，请重试");
+        }
+        try
+        {
+            if (uploadRecordMapper.insertContactSource(
+                    uploadId, draft.getContactId(), CREATE_RELATION, username) != 1)
+            {
+                throw new ServiceException("电气通来源关系建立失败，请重试");
+            }
+        }
+        catch (DuplicateKeyException e)
+        {
+            throw new ServiceException("电气通上传记录已处理，请刷新后重试");
+        }
+        if (uploadRecordMapper.markCreatedInternalDraft(uploadId, expectedRevision, username) != 1)
+        {
+            throw new ServiceException("电气通上传记录已被更新，请刷新后重试");
+        }
+        source.setProcessStatus(CREATED_INTERNAL_DRAFT);
+        return draft;
+    }
+
     /** 实时统计待处理记录，不新建第二套普通通知表。 */
     @Override
     public int countPendingUploadRecords()
     {
         return uploadRecordMapper.countPendingUploadRecords();
+    }
+
+    /**
+     * 将来源主文档合并进草稿反馈附件。
+     * 输入：客户端附件 JSON 和锁定来源记录中的主文档 JSON。
+     * 输出：保留其他附件且只包含一次来源主文档的数组 JSON。
+     * 约束：来源主文档由服务端强制加入，客户端删除或篡改同路径项均不生效。
+     */
+    private String mergeSourceMainDocument(String attachmentJson, String mainDocumentJson)
+    {
+        JSONArray attachments;
+        try
+        {
+            attachments = StringUtils.isBlank(attachmentJson)
+                    ? new JSONArray() : JSON.parseArray(attachmentJson);
+        }
+        catch (Exception e)
+        {
+            throw new ServiceException("反馈附件数据格式不正确");
+        }
+        JSONObject sourceDocument;
+        try
+        {
+            sourceDocument = JSON.parseObject(mainDocumentJson);
+        }
+        catch (Exception e)
+        {
+            throw new ServiceException("电气通来源主文档数据不完整");
+        }
+        String sourceFileName = sourceDocument == null ? null : sourceDocument.getString("fileName");
+        if (StringUtils.isBlank(sourceFileName) || StringUtils.isBlank(sourceDocument.getString("name")))
+        {
+            throw new ServiceException("电气通来源主文档数据不完整");
+        }
+        JSONArray merged = new JSONArray();
+        if (attachments != null)
+        {
+            for (Object item : attachments)
+            {
+                JSONObject attachment = JSON.parseObject(JSON.toJSONString(item));
+                if (attachment != null && !Objects.equals(sourceFileName, attachment.getString("fileName")))
+                {
+                    merged.add(attachment);
+                }
+            }
+        }
+        merged.add(sourceDocument);
+        return JSON.toJSONString(merged);
     }
 
     /**
