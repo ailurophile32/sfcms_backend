@@ -46,6 +46,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
     private static final int SIGN_MODE_OR = WorkflowSignMode.OR_SIGN.getCode();
     private static final int SIGN_MODE_ALL = WorkflowSignMode.ALL_SIGN.getCode();
     private static final String DEL_FLAG_NORMAL = "0";
+    private static final long WORKFLOW_CONFIG_MENU_ID = 2008L;
     private static final Pattern FLOW_CODE_PATTERN = Pattern.compile("^[A-Z][A-Z0-9_]{2,31}$");
     private static final Pattern NODE_CODE_PATTERN = Pattern.compile("^[A-Z][A-Z0-9_]{1,63}$");
 
@@ -93,6 +94,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
     public Map<String, Object> selectWorkflowConfigMeta()
     {
         Map<String, Object> meta = new LinkedHashMap<>();
+        meta.put("menuId", WORKFLOW_CONFIG_MENU_ID);
         List<Map<String, Object>> formTypes = new ArrayList<>();
         for (BusinessFormKey form : BusinessFormKey.values())
         {

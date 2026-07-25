@@ -62,6 +62,8 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
 
     private static final String NORMAL_DISABLE_DICT = "sys_normal_disable";
 
+    private static final long WITNESS_TEMPLATE_MENU_ID = 2001L;
+
     private static final Integer DICT_NOT_DEFAULT = BusinessYesNo.NO.getCode();
 
     private static final int MIN_MATCH_OFFSET = -30;
@@ -115,6 +117,7 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         excel.put("headers", buildHeaderMeta());
 
         Map<String, Object> meta = new LinkedHashMap<>();
+        meta.put("menuId", WITNESS_TEMPLATE_MENU_ID);
         meta.put("excel", excel);
         meta.put("uniqueFields", UNIQUE_FIELDS);
         meta.put("matchOffset", matchOffset);

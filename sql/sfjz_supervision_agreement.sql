@@ -89,6 +89,21 @@ INSERT INTO `sys_menu` (menu_name, parent_id, order_num, path, component, query,
 SELECT '监造协议台账导出', @supervision_agreement_menu_id, 6, '#', '', '', '', 1, 0, 'F', '0', '0', 'basicSettings:supervisionAgreement:export', '#', 'admin', sysdate(), '', NULL, ''
 WHERE NOT EXISTS (SELECT 1 FROM `sys_menu` WHERE perms = 'basicSettings:supervisionAgreement:export');
 
+INSERT IGNORE INTO `sys_role_menu` (`role_id`, `menu_id`)
+SELECT DISTINCT role_menu.`role_id`, supervision_menu.`menu_id`
+FROM `sys_role_menu` role_menu
+JOIN `sys_menu` seed_menu
+  ON seed_menu.`menu_id` = role_menu.`menu_id`
+JOIN `sys_menu` supervision_menu
+  ON supervision_menu.`perms` = 'basicSettings:supervisionAgreement:list'
+  OR supervision_menu.`perms` LIKE 'basicSettings:supervisionAgreement:%'
+WHERE seed_menu.`menu_id` = 1
+   OR seed_menu.`menu_id` = 2000
+   OR seed_menu.`perms` IN (
+        'basicSettings:witnessTemplate:list',
+        'basicSettings:workArea:list'
+      );
+
 -- ----------------------------
 -- 业务字典：签订情况、监理方
 -- ----------------------------
