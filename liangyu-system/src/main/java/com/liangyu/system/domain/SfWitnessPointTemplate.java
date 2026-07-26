@@ -59,13 +59,13 @@ public class SfWitnessPointTemplate extends BaseEntity
     /** 见证点 */
     @Excel(name = "见证点")
     @NotBlank(message = "见证点不能为空")
-    @Size(max = 255, message = "见证点长度不能超过255个字符")
+    @Size(max = 100, message = "见证点长度不能超过100个字符")
     private String witnessPoint;
 
     /** 作业计划工序 */
     @Excel(name = "作业计划工序")
     @NotBlank(message = "作业计划工序不能为空")
-    @Size(max = 255, message = "作业计划工序长度不能超过255个字符")
+    @Size(max = 100, message = "作业计划工序长度不能超过100个字符")
     private String planProcess;
 
     /** 匹配修正天数 */

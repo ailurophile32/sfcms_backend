@@ -43,25 +43,24 @@ public interface SfWitnessPointTemplateMapper
     /** 查询启用模板中的工区去重选项。 */
     List<SfWitnessPointTemplate> selectTemplateWorkAreaOptions();
 
-    /** 查询启用模板中的工区-部件去重数据。 */
-    List<SfWitnessPointTemplate> selectTemplateComponentOptions();
+    /** 按关键词限量查询启用模板中的部件去重数据，并优先返回当前选中项。 */
+    List<SfWitnessPointTemplate> selectTemplateComponentOptions(@Param("keyword") String keyword,
+            @Param("selectedValue") String selectedValue, @Param("pageSize") Integer pageSize);
 
     /** 按工区和部件查询启用模板中的工序去重选项。 */
     List<SfWitnessPointTemplate> selectTemplateProcessOptions(@Param("workArea") String workArea,
             @Param("componentName") String componentName);
 
-    /** 按部件查询启用模板中的工区-工序组合。 */
+    /** 按部件、字典值和当前选中项限量查询启用模板中的工区-工序组合。 */
     List<SfWitnessPointTemplate> selectTemplateProcessOptionsByComponent(@Param("componentName") String componentName,
-            @Param("workArea") String workArea);
+            @Param("workArea") String workArea, @Param("optionValues") List<String> optionValues,
+            @Param("selectedValue") String selectedValue, @Param("pageSize") Integer pageSize);
 
-    /** 按工区、部件和工序查询启用模板中的见证点候选。 */
+    /** 按级联条件、字典值和当前选中项限量查询启用模板中的见证点候选。 */
     List<SfWitnessPointTemplate> selectTemplateWitnessPointOptions(@Param("workArea") String workArea,
-            @Param("componentName") String componentName, @Param("processName") String processName);
-
-    /** 按核电质量计划行快照匹配启用模板，用于来源候选点反填工区。 */
-    SfWitnessPointTemplate selectNuclearTemplateByPoint(@Param("componentName") String componentName,
-            @Param("processName") String processName, @Param("witnessPointCode") String witnessPointCode,
-            @Param("witnessPointName") String witnessPointName);
+            @Param("componentName") String componentName, @Param("planProcess") String planProcess,
+            @Param("optionValues") List<String> optionValues, @Param("selectedValue") String selectedValue,
+            @Param("pageSize") Integer pageSize);
 
     /**
      * 新增见证点模板明细。

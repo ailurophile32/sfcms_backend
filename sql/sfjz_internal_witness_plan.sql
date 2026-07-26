@@ -11,11 +11,10 @@ CREATE TABLE IF NOT EXISTS `sf_internal_witness_plan` (
   `active_key` char(64) DEFAULT NULL COMMENT '未删除数据唯一键，删除时置空',
   `job_no` varchar(100) NOT NULL DEFAULT '' COMMENT '工号',
   `project_name` varchar(100) NOT NULL DEFAULT '' COMMENT '项目',
-  `plan_basis` varchar(50) NOT NULL DEFAULT '' COMMENT '计划依据类型，如ITP',
-  `component_name` varchar(255) NOT NULL DEFAULT '' COMMENT '部件名称',
-  `process_name` varchar(255) NOT NULL DEFAULT '' COMMENT '工序',
-  `witness_point_code` varchar(100) DEFAULT NULL COMMENT '见证点字典值',
-  `witness_point_name` varchar(500) NOT NULL DEFAULT '' COMMENT '见证点展示文本',
+  `plan_basis` tinyint unsigned NULL DEFAULT NULL COMMENT '签订情况（取监造协议agreement_status：0监造协议已签订 1监造协议待签订 2监造协议洽谈中 3无监造 4核电MQCP 5项目MPP由服务事业部负责 6预投工号事业部负责）',
+  `component_name` varchar(100) NOT NULL DEFAULT '' COMMENT '部件名称',
+  `plan_process` varchar(100) NOT NULL DEFAULT '' COMMENT '作业计划工序字典值',
+  `witness_point` varchar(100) NOT NULL DEFAULT '' COMMENT '见证点字典值',
   `planned_witness_date` date DEFAULT NULL COMMENT '计划见证日期',
   `notice_work_days` int NOT NULL DEFAULT 0 COMMENT '提前通知工作日',
   `notice_date` date DEFAULT NULL COMMENT '提前通知时间',
@@ -49,7 +48,8 @@ CREATE TABLE IF NOT EXISTS `sf_internal_witness_plan` (
   KEY `idx_sf_iwp_owner` (`owner_user_id`, `del_flag`),
   KEY `idx_sf_iwp_workflow` (`workflow_instance_id`, `del_flag`),
   KEY `i安吉下idx_sf_iwp_source` (`source_type`, `source_plan_id`, `source_detail_id`),
-  KEY `idx_sf_iwp_template` (`template_id`)
+  KEY `idx_sf_iwp_template` (`template_id`),
+  KEY `idx_sf_iwp_template_relation` (`del_flag`, `work_area`, `component_name`, `plan_process`, `witness_point`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='厂内见证计划';
 
 -- 补齐原型新增开关字段注释，保持既有列不新增业务字段。
@@ -89,21 +89,27 @@ WHERE NOT EXISTS (SELECT 1 FROM `sf_dict_type` WHERE `dict_type` = 'internal_wit
 SET @internal_witness_plan_basis_dict_id := (
   SELECT `dict_id` FROM `sf_dict_type` WHERE `dict_type` = 'internal_witness_plan_basis' LIMIT 1
 );
-INSERT INTO `sf_dict_data`(`dict_id`, `dict_sort`, `dict_label`, `dict_value`, `is_default`, `status`, `create_by`, `create_time`, `remark`)
-SELECT @internal_witness_plan_basis_dict_id, 1, '监造协议', '监造协议', 0, '0', 'admin', SYSDATE(), '厂内见证计划依据类型'
-WHERE NOT EXISTS (SELECT 1 FROM `sf_dict_data` WHERE `dict_id` = @internal_witness_plan_basis_dict_id AND `dict_value` = '监造协议');
-INSERT INTO `sf_dict_data`(`dict_id`, `dict_sort`, `dict_label`, `dict_value`, `is_default`, `status`, `create_by`, `create_time`, `remark`)
-SELECT @internal_witness_plan_basis_dict_id, 2, 'ITP', 'ITP', 1, '0', 'admin', SYSDATE(), '厂内见证计划依据类型'
-WHERE NOT EXISTS (SELECT 1 FROM `sf_dict_data` WHERE `dict_id` = @internal_witness_plan_basis_dict_id AND `dict_value` = 'ITP');
-INSERT INTO `sf_dict_data`(`dict_id`, `dict_sort`, `dict_label`, `dict_value`, `is_default`, `status`, `create_by`, `create_time`, `remark`)
-SELECT @internal_witness_plan_basis_dict_id, 3, '质量计划', '质量计划', 0, '0', 'admin', SYSDATE(), '厂内见证计划依据类型'
-WHERE NOT EXISTS (SELECT 1 FROM `sf_dict_data` WHERE `dict_id` = @internal_witness_plan_basis_dict_id AND `dict_value` = '质量计划');
-INSERT INTO `sf_dict_data`(`dict_id`, `dict_sort`, `dict_label`, `dict_value`, `is_default`, `status`, `create_by`, `create_time`, `remark`)
-SELECT @internal_witness_plan_basis_dict_id, 4, '无', '无', 0, '0', 'admin', SYSDATE(), '厂内见证计划依据类型'
-WHERE NOT EXISTS (SELECT 1 FROM `sf_dict_data` WHERE `dict_id` = @internal_witness_plan_basis_dict_id AND `dict_value` = '无');
-INSERT INTO `sf_dict_data`(`dict_id`, `dict_sort`, `dict_label`, `dict_value`, `is_default`, `status`, `create_by`, `create_time`, `remark`)
-SELECT @internal_witness_plan_basis_dict_id, 5, '试行', '试行', 0, '0', 'admin', SYSDATE(), '厂内见证计划依据类型'
-WHERE NOT EXISTS (SELECT 1 FROM `sf_dict_data` WHERE `dict_id` = @internal_witness_plan_basis_dict_id AND `dict_value` = '试行');
+INSERT INTO `sf_dict_data`(`dict_id`, `dict_sort`, `dict_label`, `dict_value`, `list_class`, `is_default`, `status`, `create_by`, `create_time`, `remark`)
+SELECT @internal_witness_plan_basis_dict_id, 1, '监造协议已签订', '0', 'success', 0, '0', 'admin', SYSDATE(), '厂内见证计划依据类型'
+WHERE NOT EXISTS (SELECT 1 FROM `sf_dict_data` WHERE `dict_id` = @internal_witness_plan_basis_dict_id AND `dict_value` = '0');
+INSERT INTO `sf_dict_data`(`dict_id`, `dict_sort`, `dict_label`, `dict_value`, `list_class`, `is_default`, `status`, `create_by`, `create_time`, `remark`)
+SELECT @internal_witness_plan_basis_dict_id, 2, '监造协议待签订', '1', 'warning', 0, '0', 'admin', SYSDATE(), '厂内见证计划依据类型'
+WHERE NOT EXISTS (SELECT 1 FROM `sf_dict_data` WHERE `dict_id` = @internal_witness_plan_basis_dict_id AND `dict_value` = '1');
+INSERT INTO `sf_dict_data`(`dict_id`, `dict_sort`, `dict_label`, `dict_value`, `list_class`, `is_default`, `status`, `create_by`, `create_time`, `remark`)
+SELECT @internal_witness_plan_basis_dict_id, 3, '监造协议洽谈中', '2', 'warning', 0, '0', 'admin', SYSDATE(), '厂内见证计划依据类型'
+WHERE NOT EXISTS (SELECT 1 FROM `sf_dict_data` WHERE `dict_id` = @internal_witness_plan_basis_dict_id AND `dict_value` = '2');
+INSERT INTO `sf_dict_data`(`dict_id`, `dict_sort`, `dict_label`, `dict_value`, `list_class`, `is_default`, `status`, `create_by`, `create_time`, `remark`)
+SELECT @internal_witness_plan_basis_dict_id, 4, '无监造', '3', 'default', 0, '0', 'admin', SYSDATE(), '厂内见证计划依据类型'
+WHERE NOT EXISTS (SELECT 1 FROM `sf_dict_data` WHERE `dict_id` = @internal_witness_plan_basis_dict_id AND `dict_value` = '3');
+INSERT INTO `sf_dict_data`(`dict_id`, `dict_sort`, `dict_label`, `dict_value`, `list_class`, `is_default`, `status`, `create_by`, `create_time`, `remark`)
+SELECT @internal_witness_plan_basis_dict_id, 5, '核电MQCP', '4', 'processing', 0, '0', 'admin', SYSDATE(), '厂内见证计划依据类型'
+WHERE NOT EXISTS (SELECT 1 FROM `sf_dict_data` WHERE `dict_id` = @internal_witness_plan_basis_dict_id AND `dict_value` = '4');
+INSERT INTO `sf_dict_data`(`dict_id`, `dict_sort`, `dict_label`, `dict_value`, `list_class`, `is_default`, `status`, `create_by`, `create_time`, `remark`)
+SELECT @internal_witness_plan_basis_dict_id, 6, '项目MPP，由服务事业部负责', '5', 'processing', 0, '0', 'admin', SYSDATE(), '厂内见证计划依据类型'
+WHERE NOT EXISTS (SELECT 1 FROM `sf_dict_data` WHERE `dict_id` = @internal_witness_plan_basis_dict_id AND `dict_value` = '5');
+INSERT INTO `sf_dict_data`(`dict_id`, `dict_sort`, `dict_label`, `dict_value`, `list_class`, `is_default`, `status`, `create_by`, `create_time`, `remark`)
+SELECT @internal_witness_plan_basis_dict_id, 7, '预投工号，事业部负责', '6', 'processing', 0, '0', 'admin', SYSDATE(), '厂内见证计划依据类型'
+WHERE NOT EXISTS (SELECT 1 FROM `sf_dict_data` WHERE `dict_id` = @internal_witness_plan_basis_dict_id AND `dict_value` = '6');
 
 INSERT INTO `sf_dict_type`(`menu_id`, `dict_name`, `dict_type`, `status`, `create_by`, `create_time`, `remark`)
 SELECT @internal_witness_menu_id, '厂内见证状态', 'internal_witness_result', '0', 'admin', SYSDATE(), '厂内见证计划新建页见证状态'

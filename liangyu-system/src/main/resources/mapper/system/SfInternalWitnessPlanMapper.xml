@@ -17,9 +17,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="projectName"        column="project_name"        />
         <result property="planBasis"          column="plan_basis"          />
         <result property="componentName"      column="component_name"      />
-        <result property="processName"        column="process_name"        />
-        <result property="witnessPointCode"   column="witness_point_code"  />
-        <result property="witnessPointName"   column="witness_point_name"  />
+        <result property="planProcess"        column="plan_process"        />
+        <result property="witnessPoint"       column="witness_point"       />
         <result property="plannedWitnessDate" column="planned_witness_date"/>
         <result property="noticeWorkDays"     column="notice_work_days"    />
         <result property="noticeDate"         column="notice_date"         />
@@ -28,6 +27,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="planStatus"         column="plan_status"         />
         <result property="witnessResult"      column="witness_result"      />
         <result property="isAb"               column="is_ab"               />
+        <result property="isAbLabel"          column="is_ab_label"         />
         <result property="workArea"           column="work_area"           />
         <result property="matchOffset"        column="match_offset"        />
         <result property="onlineFlowFlag"     column="online_flow_flag"    />
@@ -50,8 +50,9 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <sql id="selectInternalWitnessPlanVo">
         select p.plan_id, p.source_type, p.source_plan_id, p.source_detail_id, p.source_row_key,
-               p.template_id, p.workflow_instance_id, p.active_key, p.job_no, p.project_name, p.plan_basis,
-               p.component_name, p.process_name, p.witness_point_code, p.witness_point_name,
+               p.template_id, p.workflow_instance_id, p.active_key, p.job_no, p.project_name,
+               case when cast(p.plan_basis as char) regexp '^[0-6]$' then cast(p.plan_basis as unsigned) else null end as plan_basis,
+               p.component_name, p.plan_process, p.witness_point,
                p.planned_witness_date, p.notice_work_days, p.notice_date, p.owner_user_id, p.owner_name,
                p.plan_status, p.witness_result, p.is_ab, p.work_area, p.match_offset, p.online_flow_flag,
                p.responsible_area_json, p.reason, p.serial_no, p.witness_notice_date, p.ncr_no,
@@ -81,10 +82,10 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                 AND (
                     p.job_no like concat('%', #{filter}, '%')
                     OR p.project_name like concat('%', #{filter}, '%')
-                    OR p.plan_basis like concat('%', #{filter}, '%')
+                    OR cast(p.plan_basis as char) like concat('%', #{filter}, '%')
                     OR p.component_name like concat('%', #{filter}, '%')
-                    OR p.process_name like concat('%', #{filter}, '%')
-                    OR p.witness_point_name like concat('%', #{filter}, '%')
+                    OR p.plan_process like concat('%', #{filter}, '%')
+                    OR p.witness_point like concat('%', #{filter}, '%')
                     OR p.owner_name like concat('%', #{filter}, '%')
                     OR p.work_area like concat('%', #{filter}, '%')
                     OR p.reason like concat('%', #{filter}, '%')
@@ -116,8 +117,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <insert id="insertInternalWitnessPlan" parameterType="com.liangyu.system.domain.SfInternalWitnessPlan" useGeneratedKeys="true" keyProperty="planId">
         insert into sf_internal_witness_plan(
             source_type, source_plan_id, source_detail_id, source_row_key, template_id, workflow_instance_id,
-            active_key, job_no, project_name, plan_basis, component_name, process_name, witness_point_code,
-            witness_point_name, planned_witness_date, notice_work_days, notice_date, owner_user_id, owner_name,
+            active_key, job_no, project_name, plan_basis, component_name, plan_process, witness_point,
+            planned_witness_date, notice_work_days, notice_date, owner_user_id, owner_name,
             plan_status, witness_result, is_ab, work_area, match_offset, online_flow_flag, responsible_area_json,
             reason, serial_no, witness_notice_date, ncr_no, linked_notice_no, linked_work_order_no, attachment_json,
             match_status, del_flag, remark,
@@ -125,8 +126,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             create_time
         ) values (
             #{sourceType}, #{sourcePlanId}, #{sourceDetailId}, #{sourceRowKey}, #{templateId}, #{workflowInstanceId},
-            #{activeKey}, #{jobNo}, #{projectName}, #{planBasis}, #{componentName}, #{processName}, #{witnessPointCode},
-            #{witnessPointName}, #{plannedWitnessDate}, #{noticeWorkDays}, #{noticeDate}, #{ownerUserId}, #{ownerName},
+            #{activeKey}, #{jobNo}, #{projectName}, #{planBasis}, #{componentName}, #{planProcess}, #{witnessPoint},
+            #{plannedWitnessDate}, #{noticeWorkDays}, #{noticeDate}, #{ownerUserId}, #{ownerName},
             #{planStatus}, #{witnessResult}, #{isAb}, #{workArea}, #{matchOffset}, #{onlineFlowFlag}, #{responsibleAreaJson},
             #{reason}, #{serialNo}, #{witnessNoticeDate}, #{ncrNo}, #{linkedNoticeNo}, #{linkedWorkOrderNo}, #{attachmentJson},
             #{matchStatus}, '0', #{remark},
@@ -149,9 +150,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             project_name = #{projectName},
             plan_basis = #{planBasis},
             component_name = #{componentName},
-            process_name = #{processName},
-            witness_point_code = #{witnessPointCode},
-            witness_point_name = #{witnessPointName},
+            plan_process = #{planProcess},
+            witness_point = #{witnessPoint},
             planned_witness_date = #{plannedWitnessDate},
             notice_work_days = #{noticeWorkDays},
             notice_date = #{noticeDate},
@@ -222,8 +222,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </update>
 
     <select id="selectNuclearPlanOptions" resultMap="SfInternalWitnessPlanResult">
-        select p.plan_id as source_plan_id, 0 as source_type, p.project_name, 'ITP' as plan_basis,
-               p.plan_no as job_no, p.plan_title as component_name
+        select p.plan_id as source_plan_id, 0 as source_type, p.project_name,
+               p.plan_no as job_no
         from sf_nuclear_quality_plan p
         where p.del_flag = '0'
           and (
@@ -237,8 +237,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </select>
 
     <select id="selectNuclearPlanSnapshot" resultMap="SfInternalWitnessPlanResult">
-        select p.plan_id as source_plan_id, 0 as source_type, p.project_name, 'ITP' as plan_basis,
-               p.plan_no as job_no, p.plan_title as component_name
+        select p.plan_id as source_plan_id, 0 as source_type, p.project_name,
+               p.plan_no as job_no
         from sf_nuclear_quality_plan p
         where p.plan_id = #{sourcePlanId} and p.del_flag = '0'
     </select>
@@ -249,43 +249,28 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         where p.plan_id = #{sourcePlanId} and p.del_flag = '0'
     </select>
 
+    <select id="selectAgreementOwnerNameByJobNo" resultType="String">
+        select owner_names
+        from sf_supervision_agreement
+        where del_flag = '0'
+          and owner_names is not null
+          and owner_names != ''
+          and factory_job_no_capacity = #{jobNo}
+        order by update_time desc,
+                 agreement_id desc
+        limit 1
+    </select>
+
     <select id="selectDispatchJobOptions" resultMap="SfInternalWitnessPlanResult">
         select min(d.plan_id) as source_plan_id, min(d.detail_id) as source_detail_id, 1 as source_type,
                d.job_no, max(ifnull(d.product_type, '')) as project_name, count(1) as notice_work_days,
-               (
-                   select case a.agreement_status
-                       when 0 then '监造协议已签订'
-                       when 1 then '监造协议待签订'
-                       when 2 then '监造协议洽谈中'
-                       when 3 then '无监造'
-                       when 4 then '核电MQCP'
-                       when 5 then '项目MPP，由服务事业部负责'
-                       when 6 then '预投工号，事业部负责'
-                       else ''
-                   end
-                   from sf_supervision_agreement a
-                   where a.del_flag = '0'
-                     and (
-                         a.factory_job_no_capacity = d.job_no
-                         or a.factory_job_no_capacity like concat('%', d.job_no, '%')
-                         or d.job_no like concat('%', a.factory_job_no_capacity, '%')
-                     )
-                   order by case when a.factory_job_no_capacity = d.job_no then 0 else 1 end,
-                            a.update_time desc,
-                            a.agreement_id desc
-                   limit 1
-               ) as plan_basis,
+               null as plan_basis,
                (
                    select a.owner_names
                    from sf_supervision_agreement a
                    where a.del_flag = '0'
-                     and (
-                         a.factory_job_no_capacity = d.job_no
-                         or a.factory_job_no_capacity like concat('%', d.job_no, '%')
-                         or d.job_no like concat('%', a.factory_job_no_capacity, '%')
-                     )
-                   order by case when a.factory_job_no_capacity = d.job_no then 0 else 1 end,
-                            a.update_time desc,
+                     and a.factory_job_no_capacity = d.job_no
+                   order by a.update_time desc,
                             a.agreement_id desc
                    limit 1
                ) as owner_name
@@ -303,33 +288,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <select id="selectDispatchPointOptions" resultMap="SfInternalWitnessPlanResult">
         select 1 as source_type, d.plan_id as source_plan_id, d.detail_id as source_detail_id,
                d.job_no, ifnull(d.product_type, '') as project_name,
-               (
-                   select case a.agreement_status
-                       when 0 then '监造协议已签订'
-                       when 1 then '监造协议待签订'
-                       when 2 then '监造协议洽谈中'
-                       when 3 then '无监造'
-                       when 4 then '核电MQCP'
-                       when 5 then '项目MPP，由服务事业部负责'
-                       when 6 then '预投工号，事业部负责'
-                       else ''
-                   end
-                   from sf_supervision_agreement a
-                   where a.del_flag = '0'
-                     and (
-                         a.factory_job_no_capacity = d.job_no
-                         or a.factory_job_no_capacity like concat('%', d.job_no, '%')
-                         or d.job_no like concat('%', a.factory_job_no_capacity, '%')
-                     )
-                   order by case when a.factory_job_no_capacity = d.job_no then 0 else 1 end,
-                            a.update_time desc,
-                            a.agreement_id desc
-                   limit 1
-               ) as plan_basis,
-               ifnull(t.component_name, '') as component_name, d.process_name,
-               t.template_id, t.witness_point as witness_point_code,
-               ifnull(t.witness_point, d.process_name) as witness_point_name,
+               null as plan_basis,
+               ifnull(t.component_name, '') as component_name,
+               t.plan_process as plan_process,
+               t.template_id, t.witness_point as witness_point,
                d.plan_finish_date as planned_witness_date,
+               0 as is_ab, '否' as is_ab_label,
                (
                    select count(1)
                    from sf_dispatch_plan_detail dc
@@ -341,22 +305,16 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                    select a.owner_names
                    from sf_supervision_agreement a
                    where a.del_flag = '0'
-                     and (
-                         a.factory_job_no_capacity = d.job_no
-                         or a.factory_job_no_capacity like concat('%', d.job_no, '%')
-                         or d.job_no like concat('%', a.factory_job_no_capacity, '%')
-                     )
-                   order by case when a.factory_job_no_capacity = d.job_no then 0 else 1 end,
-                            a.update_time desc,
+                     and a.factory_job_no_capacity = d.job_no
+                   order by a.update_time desc,
                             a.agreement_id desc
                    limit 1
                ) as owner_name,
                ifnull(t.match_offset, 0) as match_offset,
-               d.work_area, case when t.template_id is null then 0 else 1 end as match_status
+               t.work_area, 1 as match_status
         from sf_dispatch_plan_detail d
-        left join sf_witness_point_template t
-          on t.plan_process = d.process_name
-         and (t.work_area = d.work_area or t.work_area = '' or d.work_area is null)
+        inner join sf_witness_point_template t
+          on t.plan_process = d.process_value
          and t.status = '0'
         where d.del_flag = '0'
           and d.is_supervised = 1

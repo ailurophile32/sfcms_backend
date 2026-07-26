@@ -64,29 +64,37 @@ public class SfInternalWitnessPlan extends BaseEntity
     @Size(max = 100, message = "项目长度不能超过100个字符")
     private String projectName;
 
-    /** 计划依据类型 */
-    @Excel(name = "计划依据")
-    @Size(max = 50, message = "计划依据长度不能超过50个字符")
-    private String planBasis;
+    /** 签订情况（取监造协议agreement_status） */
+    @Excel(name = "计划依据", readConverterExp = "0=监造协议已签订,1=监造协议待签订,2=监造协议洽谈中,3=无监造,4=核电MQCP,5=项目MPP，由服务事业部负责,6=预投工号，事业部负责")
+    private Integer planBasis;
 
     /** 部件名称 */
     @Excel(name = "部件名称")
-    @Size(max = 255, message = "部件名称长度不能超过255个字符")
+    @Size(max = 100, message = "部件名称长度不能超过100个字符")
     private String componentName;
 
-    /** 工序 */
+    /** 作业计划工序字典值 */
     @Excel(name = "工序")
-    @Size(max = 255, message = "工序长度不能超过255个字符")
-    private String processName;
+    @Size(max = 100, message = "作业计划工序长度不能超过100个字符")
+    private String planProcess;
 
     /** 见证点字典值 */
-    private String witnessPointCode;
-
-    /** 见证点展示文本 */
     @Excel(name = "见证点")
+    @Size(max = 100, message = "见证点长度不能超过100个字符")
     @NotBlank(message = "见证点不能为空")
-    @Size(max = 500, message = "见证点长度不能超过500个字符")
-    private String witnessPointName;
+    private String witnessPoint;
+
+    /** 核电质量计划候选点位名称，仅用于选取弹窗展示。 */
+    private String sourcePointName;
+
+    /** 核电质量计划候选作业依据文件编号，仅用于选取弹窗展示。 */
+    private String basisFileNo;
+
+    /** 核电质量计划候选版本，仅用于选取弹窗展示。 */
+    private String version;
+
+    /** 核电质量计划候选记录编号，仅用于选取弹窗展示。 */
+    private String recordNo;
 
     /** 计划见证日期 */
     @Excel(name = "计划见证日期", dateFormat = "yyyy-MM-dd")

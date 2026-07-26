@@ -10,8 +10,8 @@ CREATE TABLE IF NOT EXISTS `sf_witness_point_template` (
   `is_nuclear` tinyint unsigned NOT NULL DEFAULT 0 COMMENT '是否核电（0否 1是）',
   `work_area` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL DEFAULT '' COMMENT '工区',
   `component_name` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL DEFAULT '' COMMENT '部件名称',
-  `witness_point` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL DEFAULT '' COMMENT '见证点',
-  `plan_process` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL DEFAULT '' COMMENT '作业计划工序',
+  `witness_point` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL DEFAULT '' COMMENT '见证点',
+  `plan_process` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL DEFAULT '' COMMENT '作业计划工序',
   `match_offset` int NOT NULL DEFAULT 0 COMMENT '匹配修正天数',
   `status` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL DEFAULT '0' COMMENT '状态（0正常 1停用）',
   `create_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '' COMMENT '创建者',
@@ -21,7 +21,9 @@ CREATE TABLE IF NOT EXISTS `sf_witness_point_template` (
   `remark` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '备注',
   PRIMARY KEY (`template_id`) USING BTREE,
   UNIQUE INDEX `uk_sf_wpt_match` (`product_type`, `work_area`, `component_name`, `plan_process`) USING BTREE COMMENT '模板匹配唯一口径',
-  INDEX `idx_sf_wpt_query` (`product_type`, `work_area`, `component_name`, `witness_point`, `is_nuclear`) USING BTREE
+  INDEX `idx_sf_wpt_query` (`product_type`, `work_area`, `component_name`, `witness_point`, `is_nuclear`) USING BTREE,
+  INDEX `idx_sf_witness_point_template_plan_process` (`plan_process`) USING BTREE,
+  INDEX `idx_sf_wpt_relation` (`status`, `work_area`, `component_name`, `plan_process`, `witness_point`) USING BTREE
 ) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '见证点模板明细表' ROW_FORMAT = Dynamic;
 
 -- ----------------------------

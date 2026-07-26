@@ -83,11 +83,14 @@ public interface ISfInternalWitnessPlanService
     /** 按工号从监造协议台账回填项目名称。 */
     String selectAgreementProjectName(String jobNo);
 
-    /** 查询见证点模板中启用的工区普通下拉选项。 */
+    /** 查询工区数据字典中的启用项，作为厂内见证计划普通下拉选项。 */
     List<Map<String, Object>> selectTemplateWorkAreaOptions();
 
     /** 查询见证点模板中的工区-部件级联树。 */
     List<Map<String, Object>> selectTemplateComponentTree();
+
+    /** 按关键词远程查询见证点模板中的部件选项，并优先返回当前选中项。 */
+    List<Map<String, Object>> selectTemplateComponentTree(String keyword, String selectedValue, Integer pageSize);
 
     /** 按工区和部件查询模板工序普通下拉选项。 */
     List<Map<String, Object>> selectTemplateProcessOptions(String workArea, String componentName);
@@ -95,7 +98,15 @@ public interface ISfInternalWitnessPlanService
     /** 按部件查询模板工序选项，可选工区用于进一步过滤并返回工区标签数据。 */
     List<Map<String, Object>> selectTemplateProcessOptionsByComponent(String componentName, String workArea);
 
+    /** 按部件、关键词远程查询模板工序选项，并优先返回当前选中项。 */
+    List<Map<String, Object>> selectTemplateProcessOptionsByComponent(String componentName, String workArea,
+            String keyword, String selectedValue, Integer pageSize);
+
     /** 按工区、部件和工序查询模板见证点选项，并携带负责人回填信息。 */
     List<Map<String, Object>> selectTemplateWitnessPointOptions(String workArea, String componentName,
-            String processName);
+            String planProcess);
+
+    /** 按级联条件和关键词远程查询模板见证点，并优先返回当前选中项。 */
+    List<Map<String, Object>> selectTemplateWitnessPointOptions(String workArea, String componentName,
+            String planProcess, String keyword, String selectedValue, Integer pageSize);
 }

@@ -53,6 +53,14 @@ public interface SfSupervisionAgreementMapper
     String selectProjectNameByJobNo(@Param("jobNo") String jobNo);
 
     /**
+     * 按工号精确查询最新有效监造协议的签订状态。
+     *
+     * @param jobNo 工号
+     * @return agreement_status 原始数字值，不存在或最新状态为空时返回 null
+     */
+    Integer selectAgreementStatusByJobNo(@Param("jobNo") String jobNo);
+
+    /**
      * 查询监造协议台账中的厂内工号远程下拉选项。
      *
      * @param filter 工号或项目关键字

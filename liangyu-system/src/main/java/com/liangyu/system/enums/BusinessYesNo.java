@@ -1,5 +1,7 @@
 package com.liangyu.system.enums;
 
+import java.util.Arrays;
+import java.util.List;
 import java.util.Locale;
 
 /**
@@ -27,6 +29,21 @@ public enum BusinessYesNo
     public String getLabel()
     {
         return label;
+    }
+
+    /**
+     * 构造前端选择和展示使用的是/否选项。
+     *
+     * @return 按否、是顺序排列的数值选项
+     */
+    public static List<Option> options()
+    {
+        return Arrays.stream(values()).map(item -> new Option(item.label, item.code)).toList();
+    }
+
+    /** 前端是/否选项。 */
+    public record Option(String label, int value)
+    {
     }
 
     /**

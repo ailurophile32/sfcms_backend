@@ -26,6 +26,7 @@ import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.liangyu.common.config.LiangYuConfig;
+import com.liangyu.common.core.domain.entity.SysMenu;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.DateUtils;
 import com.liangyu.common.utils.file.FileUtils;
@@ -34,6 +35,7 @@ import com.liangyu.system.domain.SfSupervisionAgreement;
 import com.liangyu.system.enums.BusinessYesNo;
 import com.liangyu.system.enums.SfSupervisionAgreementDecomposeStatus;
 import com.liangyu.system.mapper.SfSupervisionAgreementMapper;
+import com.liangyu.system.mapper.SysMenuMapper;
 import com.liangyu.system.service.ISfDictDataService;
 import com.liangyu.system.service.ISfSupervisionAgreementService;
 
@@ -55,6 +57,8 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
     private static final String AGREEMENT_STATUS_DICT = "agreement_status";
 
     private static final String SUPERVISOR_PARTY_DICT = "supervisor_party";
+
+    private static final String SUPERVISION_AGREEMENT_LIST_PERMS = "basicSettings:supervisionAgreement:list";
 
     private static final int NO_SUPERVISION_STATUS = 3;
 
@@ -83,6 +87,9 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
     @Autowired
     private ISfDictDataService dictDataService;
 
+    @Autowired
+    private SysMenuMapper menuMapper;
+
     /**
      * 查询监造协议模块元数据。
      *
@@ -102,9 +109,25 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
         attachmentPolicy.put("maxTotalSize", ATTACHMENT_MAX_TOTAL_SIZE);
 
         Map<String, Object> meta = new LinkedHashMap<>();
+        meta.put("menuId", supervisionAgreementMenuId());
         meta.put("dictTypes", dictTypes);
         meta.put("attachmentPolicy", attachmentPolicy);
         return meta;
+    }
+
+    /**
+     * Resolve the supervision agreement page menu id for scoped business dictionaries.
+     *
+     * @return menu id, or null when the menu seed is missing
+     */
+    private Long supervisionAgreementMenuId()
+    {
+        return menuMapper.selectMenuList(new SysMenu()).stream()
+            .filter(menu -> "C".equals(menu.getMenuType()))
+            .filter(menu -> SUPERVISION_AGREEMENT_LIST_PERMS.equals(menu.getPerms()))
+            .map(SysMenu::getMenuId)
+            .findFirst()
+            .orElse(null);
     }
 
     /**

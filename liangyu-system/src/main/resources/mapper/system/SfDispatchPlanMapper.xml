@@ -30,6 +30,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="productType"       column="product_type"        />
         <result property="productionLine"    column="production_line"     />
         <result property="processName"       column="process_name"        />
+        <result property="processValue"      column="process_value"       />
         <result property="planStartDate"     column="plan_start_date"     />
         <result property="planFinishDate"    column="plan_finish_date"    />
         <result property="witnessPlanStatus" column="witness_plan_status" />
@@ -51,7 +52,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </sql>
 
     <sql id="selectDispatchPlanDetailVo">
-        select detail_id, plan_id, job_no, product_type, production_line, process_name,
+        select detail_id, plan_id, job_no, product_type, production_line, process_name, process_value,
                plan_start_date, plan_finish_date, witness_plan_status, is_supervised,
                work_area, del_flag, create_by, create_time, update_by, update_time, remark
         from sf_dispatch_plan_detail
@@ -202,13 +203,13 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <insert id="insertDispatchPlanDetail" parameterType="com.liangyu.system.domain.SfDispatchPlanDetail" useGeneratedKeys="true" keyProperty="detailId">
         insert into sf_dispatch_plan_detail(
-            plan_id, job_no, product_type, production_line, process_name, plan_start_date,
+            plan_id, job_no, product_type, production_line, process_name, process_value, plan_start_date,
             plan_finish_date, witness_plan_status, is_supervised, work_area, del_flag,
             <if test="remark != null">remark,</if>
             <if test="createBy != null and createBy != ''">create_by,</if>
             create_time
         ) values (
-            #{planId}, #{jobNo}, #{productType}, #{productionLine}, #{processName}, #{planStartDate},
+            #{planId}, #{jobNo}, #{productType}, #{productionLine}, #{processName}, #{processValue}, #{planStartDate},
             #{planFinishDate}, ifnull(#{witnessPlanStatus}, 0),
             #{isSupervised}, #{workArea}, '0',
             <if test="remark != null">#{remark},</if>
@@ -224,6 +225,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             product_type = #{productType},
             production_line = #{productionLine},
             process_name = #{processName},
+            process_value = #{processValue},
             plan_start_date = #{planStartDate},
             plan_finish_date = #{planFinishDate},
             witness_plan_status = #{witnessPlanStatus},
