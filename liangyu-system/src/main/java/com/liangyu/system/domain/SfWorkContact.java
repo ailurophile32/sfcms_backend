@@ -95,6 +95,9 @@ public class SfWorkContact extends BaseEntity
     /** 通用流程实例ID，仅用于接口展示，不落工作联系单表。 */
     private Long workflowInstanceId;
 
+    /** 批量导出的主键ID数组。 */
+    private Long[] contactIds;
+
     /** 当前流程节点序号，仅用于接口展示。 */
     private Integer currentNodeIndex;
 
@@ -130,4 +133,7 @@ public class SfWorkContact extends BaseEntity
 
     /** 列表权限推导使用的当前用户名，不落库。 */
     private String currentUsername;
+
+    /** 列表权限推导使用的超级管理员标记，不落库。 */
+    private Boolean currentUserAdmin;
 }

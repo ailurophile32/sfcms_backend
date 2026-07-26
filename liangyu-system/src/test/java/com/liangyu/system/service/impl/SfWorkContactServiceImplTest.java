@@ -2295,4 +2295,25 @@ class SfWorkContactServiceImplTest
         field.setAccessible(true);
         field.set(service, value);
     }
+
+    @Test
+    void exportsSelectedContactIds()
+    {
+        SfWorkContact contact = validFactoryDraft();
+        contact.setContactNo("GZLX-002");
+        contact.setContactId(22L);
+        contact.setCurrentNode("项目经理协调");
+        contact.setWorkflowStatus("审批中");
+        contact.setCreateBy("tester");
+        when(mapper.selectWorkContactList(any(SfWorkContact.class))).thenReturn(List.of(contact));
+
+        SfWorkContact query = new SfWorkContact();
+        query.setContactIds(new Long[] { 22L });
+        List<SfWorkContactExportVo> rows = service.selectWorkContactExportList(
+                query, "tester", 10L);
+
+        assertEquals(1, rows.size());
+        assertEquals("GZLX-002", rows.get(0).getContactNo());
+        verify(mapper).selectWorkContactList(query);
+    }
 }

@@ -97,10 +97,37 @@
         )
     </sql>
 
+    <!-- 台账、详情、历史和导出共用的行级可见性；菜单权限只决定是否可进入功能。 -->
+    <sql id="workContactVisible">
+        (
+            #{currentUserAdmin}
+            or c.create_by = #{currentUsername}
+            or exists (
+                select 1
+                from sys_workflow_instance visible_i
+                join sys_workflow_task visible_t on visible_t.instance_id = visible_i.instance_id
+                where visible_i.form_key = 1
+                  and visible_i.business_id = c.contact_id
+                  and visible_i.del_flag = '0'
+                  and visible_t.assignee_user_id = #{currentUserId}
+                  and visible_t.record_type in (0, 2)
+                  and visible_t.del_flag = '0'
+            )
+        )
+    </sql>
+
     <select id="selectWorkContactList" parameterType="com.liangyu.system.domain.SfWorkContact" resultMap="SfWorkContactResult">
         <include refid="selectWorkContactListVo" />
         <where>
             c.del_flag = '0'
+            and c.contact_scope = 1
+            and <include refid="workContactVisible" />
+            <if test="contactIds != null and contactIds.length > 0">
+                and c.contact_id in
+                <foreach collection="contactIds" item="contactId" open="(" separator="," close=")">
+                    #{contactId}
+                </foreach>
+            </if>
             <if test="filter != null and filter != ''">
                 and (
                     c.contact_no like concat('%', #{filter}, '%')
@@ -158,6 +185,15 @@
         <include refid="selectWorkContactVo" />
         where c.contact_id = #{contactId} and c.del_flag = '0'
         for update
+    </select>
+
+    <select id="countVisibleWorkContact" resultType="int">
+        select count(1)
+        from sf_work_contact c
+        where c.contact_id = #{contactId}
+          and c.del_flag = '0'
+          and c.contact_scope = 1
+          and <include refid="workContactVisible" />
     </select>
 
     <insert id="insertWorkContact" parameterType="com.liangyu.system.domain.SfWorkContact" useGeneratedKeys="true" keyProperty="contactId">
@@ -249,5 +285,16 @@
           and c.contact_scope = #{contactScope}
           and c.job_no = #{jobNo}
         order by c.contact_id desc
+    </select>
+
+    <select id="selectDqtLinkJobOptions" resultType="com.liangyu.system.domain.SfWorkContact">
+        select distinct c.job_no as jobNo, c.project_name as projectName
+        from sf_work_contact c
+        where c.del_flag = '0'
+          and c.contact_scope = 1
+          <if test="filter != null and filter != ''">
+              and (c.job_no like concat('%', #{filter}, '%') or c.project_name like concat('%', #{filter}, '%'))
+          </if>
+        order by c.job_no, c.project_name
     </select>
 </mapper>
