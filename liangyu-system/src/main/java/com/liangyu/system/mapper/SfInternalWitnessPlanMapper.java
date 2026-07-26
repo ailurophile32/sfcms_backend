@@ -43,6 +43,14 @@ public interface SfInternalWitnessPlanMapper
 
     String selectNuclearPlanFormJson(@Param("sourcePlanId") Long sourcePlanId);
 
+    /**
+     * 按工号查询最新有效监造协议台账负责人快照。
+     *
+     * @param jobNo 工号
+     * @return 台账负责人姓名快照，不存在时返回 null
+     */
+    String selectAgreementOwnerNameByJobNo(@Param("jobNo") String jobNo);
+
     List<SfInternalWitnessPlan> selectDispatchJobOptions(@Param("filter") String filter);
 
     List<SfInternalWitnessPlan> selectDispatchPointOptions(@Param("jobNo") String jobNo);

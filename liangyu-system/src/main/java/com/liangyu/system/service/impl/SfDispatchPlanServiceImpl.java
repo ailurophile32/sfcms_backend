@@ -83,6 +83,8 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
 
     private static final String WORK_AREA_DICT = "work_area";
 
+    private static final String PLAN_PROCESS_DICT = "plan_process";
+
     private static final String IMPORT_STATUS_SUCCESS = "0";
 
     private static final String IMPORT_STATUS_PARTIAL = "1";
@@ -130,6 +132,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
 
         Map<String, Object> meta = new LinkedHashMap<>();
         meta.put("dictTypes", dictTypes);
+        meta.put("isSupervisedOptions", BusinessYesNo.options());
         meta.put("witnessPlanStatusOptions", SfDispatchPlanWitnessStatus.options());
         meta.put("importStatusOptions", List.of(
             option(IMPORT_STATUS_LABELS.get(IMPORT_STATUS_SUCCESS), IMPORT_STATUS_SUCCESS, "success"),
@@ -355,13 +358,14 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
 
         List<SfDispatchPlanDetail> details = plan.getDetails() == null ? List.of() : plan.getDetails();
         List<SfDictData> workAreas = details.isEmpty() ? List.of() : loadWorkAreaDicts();
+        List<SfDictData> planProcesses = details.isEmpty() ? List.of() : loadPlanProcessDicts();
         Set<Long> submittedDetailIds = new HashSet<>();
         for (SfDispatchPlanDetail detail : details)
         {
             if (detail.getDetailId() == null)
             {
                 detail.setPlanId(plan.getPlanId());
-                prepareDetailForSave(detail, workAreas, true, operName);
+                prepareDetailForSave(detail, workAreas, planProcesses, true, operName);
             }
             else
             {
@@ -377,7 +381,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
                     detail.setWitnessPlanStatus(oldDetail.getWitnessPlanStatus() == null
                         ? SfDispatchPlanDetail.WITNESS_PLAN_STATUS_UNLINKED : oldDetail.getWitnessPlanStatus());
                 }
-                prepareDetailForSave(detail, workAreas, false, operName);
+                prepareDetailForSave(detail, workAreas, planProcesses, false, operName);
             }
             if (detail.getDetailId() != null && !submittedDetailIds.add(detail.getDetailId()))
             {
@@ -508,7 +512,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
             detail.setWitnessPlanStatus(oldDetail.getWitnessPlanStatus() == null
                 ? SfDispatchPlanDetail.WITNESS_PLAN_STATUS_UNLINKED : oldDetail.getWitnessPlanStatus());
         }
-        prepareDetailForSave(detail, loadWorkAreaDicts(), false, operName);
+        prepareDetailForSave(detail, loadWorkAreaDicts(), loadPlanProcessDicts(), false, operName);
         int rows = dispatchPlanMapper.updateDispatchPlanDetail(detail);
         dispatchPlanMapper.refreshDispatchPlanStats(oldDetail.getPlanId(), operName);
         return rows;
@@ -877,20 +881,23 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
             return;
         }
         List<SfDictData> workAreas = loadWorkAreaDicts();
+        List<SfDictData> planProcesses = loadPlanProcessDicts();
         for (SfDispatchPlanDetail detail : plan.getDetails())
         {
             detail.setPlanId(plan.getPlanId());
-            prepareDetailForSave(detail, workAreas, true, operName);
+            prepareDetailForSave(detail, workAreas, planProcesses, true, operName);
             dispatchPlanMapper.insertDispatchPlanDetail(detail);
         }
     }
 
     private void prepareDetailForSave(SfDispatchPlanDetail detail, List<SfDictData> workAreas,
+        List<SfDictData> planProcesses,
         boolean create, String operName)
     {
         normalizeDetail(detail);
         detail.setIsSupervised(normalizeSupervised(detail.getIsSupervised()));
         detail.setWorkArea(matchWorkArea(detail.getWorkArea(), workAreas));
+        detail.setProcessValue(matchPlanProcessValue(detail.getProcessName(), planProcesses));
         if (create)
         {
             if (detail.getWitnessPlanStatus() == null)
@@ -913,6 +920,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
     {
         ImportParseResult result = new ImportParseResult();
         List<SfDictData> workAreas = loadWorkAreaDicts();
+        List<SfDictData> planProcesses = loadPlanProcessDicts();
         try (Workbook workbook = WorkbookFactory.create(new java.io.ByteArrayInputStream(workbookBytes)))
         {
             Map<String, Sheet> importSheets = new LinkedHashMap<>();
@@ -964,7 +972,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
                 }
                 result.totalRows++;
                 String jobNo = readText(row, header.columns.get("jobNo"));
-                ImportRowParseResult rowResult = parseDetailRow(row, header.columns, workAreas);
+                ImportRowParseResult rowResult = parseDetailRow(row, header.columns, workAreas, planProcesses);
                 if (!rowResult.hasErrors())
                 {
                     String key = buildDetailKey(rowResult.detail);
@@ -1197,7 +1205,8 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         return lastColumn;
     }
 
-    private ImportRowParseResult parseDetailRow(Row row, Map<String, Integer> header, List<SfDictData> workAreas)
+    private ImportRowParseResult parseDetailRow(Row row, Map<String, Integer> header, List<SfDictData> workAreas,
+        List<SfDictData> planProcesses)
     {
         ImportRowParseResult result = new ImportRowParseResult();
         SfDispatchPlanDetail detail = result.detail;
@@ -1245,6 +1254,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         }
         detail.setWitnessPlanStatus(SfDispatchPlanDetail.WITNESS_PLAN_STATUS_UNLINKED);
         normalizeDetail(detail);
+        detail.setProcessValue(matchPlanProcessValue(detail.getProcessName(), planProcesses));
         validateImportDetail(result, header);
         return result;
     }
@@ -1352,6 +1362,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         detail.setProductType(StringUtils.trimToNull(detail.getProductType()));
         detail.setProductionLine(StringUtils.trimToNull(detail.getProductionLine()));
         detail.setProcessName(StringUtils.trimToEmpty(detail.getProcessName()));
+        detail.setProcessValue(StringUtils.trimToEmpty(detail.getProcessValue()));
         detail.setWorkArea(StringUtils.trimToNull(detail.getWorkArea()));
     }
 
@@ -1417,6 +1428,12 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         return workAreas == null ? new ArrayList<>() : workAreas;
     }
 
+    private List<SfDictData> loadPlanProcessDicts()
+    {
+        List<SfDictData> planProcesses = dictDataService.selectDictDataByDictType(PLAN_PROCESS_DICT);
+        return planProcesses == null ? new ArrayList<>() : planProcesses;
+    }
+
     private String matchWorkArea(String input, List<SfDictData> workAreas)
     {
         String value = StringUtils.trimToNull(input);
@@ -1439,6 +1456,30 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
             }
         }
         throw new ServiceException("执行工区[" + value + "]在数据字典中不存在或已停用，请先维护工区字典");
+    }
+
+    private String matchPlanProcessValue(String input, List<SfDictData> planProcesses)
+    {
+        String value = StringUtils.trimToEmpty(input);
+        if (StringUtils.isBlank(value))
+        {
+            return "";
+        }
+        for (SfDictData dict : planProcesses)
+        {
+            if (value.equalsIgnoreCase(StringUtils.trimToEmpty(dict.getDictValue())))
+            {
+                return StringUtils.defaultIfBlank(dict.getDictValue(), dict.getDictLabel());
+            }
+        }
+        for (SfDictData dict : planProcesses)
+        {
+            if (value.equals(StringUtils.defaultString(dict.getDictLabel())))
+            {
+                return StringUtils.defaultIfBlank(dict.getDictValue(), dict.getDictLabel());
+            }
+        }
+        return "";
     }
 
     private String normalizeHeader(String text)

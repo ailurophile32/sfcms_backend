@@ -71,6 +71,9 @@ public class SfDispatchPlanDetail extends BaseEntity
     @Size(max = 100, message = "工序长度不能超过100个字符")
     private String processName;
 
+    /** 工序字典值 */
+    private String processValue;
+
     /** 计划开始日期 */
     @Excel(name = "计划开始日期", dateFormat = "yyyy-MM-dd")
     @JsonDeserialize(using = FlexibleDateDeserializer.class)

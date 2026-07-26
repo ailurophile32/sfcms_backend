@@ -27,6 +27,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="planStatus"         column="plan_status"         />
         <result property="witnessResult"      column="witness_result"      />
         <result property="isAb"               column="is_ab"               />
+        <result property="isAbLabel"          column="is_ab_label"         />
         <result property="workArea"           column="work_area"           />
         <result property="matchOffset"        column="match_offset"        />
         <result property="onlineFlowFlag"     column="online_flow_flag"    />
@@ -248,6 +249,18 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         where p.plan_id = #{sourcePlanId} and p.del_flag = '0'
     </select>
 
+    <select id="selectAgreementOwnerNameByJobNo" resultType="String">
+        select owner_names
+        from sf_supervision_agreement
+        where del_flag = '0'
+          and owner_names is not null
+          and owner_names != ''
+          and factory_job_no_capacity = #{jobNo}
+        order by update_time desc,
+                 agreement_id desc
+        limit 1
+    </select>
+
     <select id="selectDispatchJobOptions" resultMap="SfInternalWitnessPlanResult">
         select min(d.plan_id) as source_plan_id, min(d.detail_id) as source_detail_id, 1 as source_type,
                d.job_no, max(ifnull(d.product_type, '')) as project_name, count(1) as notice_work_days,
@@ -280,6 +293,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                t.plan_process as plan_process,
                t.template_id, t.witness_point as witness_point,
                d.plan_finish_date as planned_witness_date,
+               0 as is_ab, '否' as is_ab_label,
                (
                    select count(1)
                    from sf_dispatch_plan_detail dc
@@ -297,11 +311,10 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                    limit 1
                ) as owner_name,
                ifnull(t.match_offset, 0) as match_offset,
-               d.work_area, case when t.template_id is null then 0 else 1 end as match_status
+               t.work_area, 1 as match_status
         from sf_dispatch_plan_detail d
-        left join sf_witness_point_template t
-          on t.plan_process = d.process_name
-         and (t.work_area = d.work_area or t.work_area = '' or d.work_area is null)
+        inner join sf_witness_point_template t
+          on t.plan_process = d.process_value
          and t.status = '0'
         where d.del_flag = '0'
           and d.is_supervised = 1

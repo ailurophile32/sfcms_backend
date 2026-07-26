@@ -74,6 +74,15 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                         when 6 then '预投工号，事业部负责'
                     end like concat('%', #{filter}, '%')
                     OR supervisor_party like concat('%', #{filter}, '%')
+                    <!-- 监理方改为数字编码后，通用搜索仍允许按字典中文标签命中。 -->
+                    OR exists (
+                        select 1
+                        from sf_dict_data d
+                        join sf_dict_type t on t.dict_id = d.dict_id
+                        where t.dict_type = 'supervisor_party'
+                          and (d.dict_value = supervisor_party or d.dict_label = supervisor_party)
+                          and d.dict_label like concat('%', #{filter}, '%')
+                    )
                     OR supervisors like concat('%', #{filter}, '%')
                     OR owner_names like concat('%', #{filter}, '%')
                     OR focus_content like concat('%', #{filter}, '%')

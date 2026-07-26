@@ -45,6 +45,7 @@ import com.liangyu.system.domain.SfDispatchPlan;
 import com.liangyu.system.domain.SfDispatchPlanDetail;
 import com.liangyu.system.domain.vo.SfDispatchImportErrorVo;
 import com.liangyu.system.domain.vo.SfDispatchPlanExportRequest;
+import com.liangyu.system.enums.BusinessYesNo;
 import com.liangyu.system.mapper.SfDispatchImportLogMapper;
 import com.liangyu.system.mapper.SfDispatchPlanMapper;
 import com.liangyu.system.service.ISfDictDataService;
@@ -83,6 +84,8 @@ class SfDispatchPlanServiceImplTest
         setField("dictDataService", dictService);
         when(dictService.selectDictDataByDictType("work_area"))
             .thenReturn(List.of(dict("试装", "1"), dict("线圈", "2")));
+        when(dictService.selectDictDataByDictType("plan_process"))
+            .thenReturn(List.of(dict("装配", "10"), dict("包扎", "20"), dict("转子整套(含烘焙)", "53")));
         when(mapper.insertDispatchPlan(any(SfDispatchPlan.class))).thenAnswer(invocation -> {
             SfDispatchPlan plan = invocation.getArgument(0);
             plan.setPlanId(7L);
@@ -222,6 +225,17 @@ class SfDispatchPlanServiceImplTest
     }
 
     @Test
+    void metaProvidesBusinessYesNoOptionsForSupervision()
+    {
+        Map<String, Object> meta = service.selectDispatchPlanMeta();
+        @SuppressWarnings("unchecked")
+        List<BusinessYesNo.Option> options = (List<BusinessYesNo.Option>) meta.get("isSupervisedOptions");
+
+        assertEquals(List.of(0, 1), options.stream().map(BusinessYesNo.Option::value).toList());
+        assertEquals(List.of("否", "是"), options.stream().map(BusinessYesNo.Option::label).toList());
+    }
+
+    @Test
     void importTemplateKeepsAllFiveSheets() throws Exception
     {
         MockHttpServletResponse response = new MockHttpServletResponse();
@@ -298,6 +312,23 @@ class SfDispatchPlanServiceImplTest
         assertEquals("2025-11-10", DateUtils.dateTime(details.get(0).getPlanFinishDate()));
         assertEquals("2025-11-11", DateUtils.dateTime(details.get(1).getPlanStartDate()));
         assertEquals("2025-11-12", DateUtils.dateTime(details.get(1).getPlanFinishDate()));
+    }
+
+    @Test
+    void importStoresPlanProcessDictionaryValue() throws Exception
+    {
+        Map<String, Object> result = service.importDispatchPlan(
+            dateValidationExcel("dispatch-plan-process.xlsx", new Object[][] {
+                {"B0300H30J048", "转子整套(含烘焙)", "2025-12-31", "2026-01-07", "是"}
+            }),
+            "2026-04",
+            "生产调度计划",
+            "tester");
+
+        assertEquals(Boolean.FALSE, result.get("failed"), String.valueOf(result));
+        ArgumentCaptor<SfDispatchPlanDetail> captor = ArgumentCaptor.forClass(SfDispatchPlanDetail.class);
+        verify(mapper).insertDispatchPlanDetail(captor.capture());
+        assertEquals("53", captor.getValue().getProcessValue());
     }
 
     @Test

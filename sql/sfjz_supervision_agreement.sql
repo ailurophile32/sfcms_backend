@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS `sf_supervision_agreement` (
   `schedule_p1` date NULL DEFAULT NULL COMMENT '排产情况（P1）',
   `project_name` varchar(200) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL COMMENT '项目名称',
   `agreement_status` tinyint unsigned NULL DEFAULT NULL COMMENT '签订情况（0监造协议已签订 1监造协议待签订 2监造协议洽谈中 3无监造 4核电MQCP 5项目MPP由服务事业部负责 6预投工号事业部负责）',
-  `supervisor_party` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '' COMMENT '监理方',
+  `supervisor_party` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '' COMMENT '监理方编码（0CNPEC监理 1电能北京 2西安热工院 3国家能源 4中核监理 5中煤工程咨询监理 6北京中唐电监理 7北京华电万方 8北京华电监理）',
   `supervisors` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '' COMMENT '监理，多人用/分隔',
   `decompose_status` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '见证计划分解情况：0未分解 1部分分解 2已分解',
   `owner_names` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '' COMMENT '负责人，多人用/分隔',
@@ -148,32 +148,32 @@ SELECT @agreement_status_dict_id, 7, '预投工号，事业部负责', '6', 'pro
 WHERE NOT EXISTS (SELECT 1 FROM `sf_dict_data` WHERE dict_id = @agreement_status_dict_id AND dict_value = '6');
 
 INSERT INTO `sf_dict_data`(`dict_id`, `dict_sort`, `dict_label`, `dict_value`, `is_default`, `status`, `create_by`, `create_time`, `remark`)
-SELECT @supervisor_party_dict_id, 1, 'CNPEC监理', 'CNPEC监理', 0, '0', 'admin', sysdate(), '原型图预置'
-WHERE NOT EXISTS (SELECT 1 FROM `sf_dict_data` WHERE dict_id = @supervisor_party_dict_id AND dict_value = 'CNPEC监理');
+SELECT @supervisor_party_dict_id, 1, 'CNPEC监理', '0', 0, '0', 'admin', sysdate(), '原型图预置'
+WHERE NOT EXISTS (SELECT 1 FROM `sf_dict_data` WHERE dict_id = @supervisor_party_dict_id AND dict_value = '0');
 INSERT INTO `sf_dict_data`(`dict_id`, `dict_sort`, `dict_label`, `dict_value`, `is_default`, `status`, `create_by`, `create_time`, `remark`)
-SELECT @supervisor_party_dict_id, 2, '电能北京', '电能北京', 0, '0', 'admin', sysdate(), '原型图预置'
-WHERE NOT EXISTS (SELECT 1 FROM `sf_dict_data` WHERE dict_id = @supervisor_party_dict_id AND dict_value = '电能北京');
+SELECT @supervisor_party_dict_id, 2, '电能北京', '1', 0, '0', 'admin', sysdate(), '原型图预置'
+WHERE NOT EXISTS (SELECT 1 FROM `sf_dict_data` WHERE dict_id = @supervisor_party_dict_id AND dict_value = '1');
 INSERT INTO `sf_dict_data`(`dict_id`, `dict_sort`, `dict_label`, `dict_value`, `is_default`, `status`, `create_by`, `create_time`, `remark`)
-SELECT @supervisor_party_dict_id, 3, '西安热工院', '西安热工院', 0, '0', 'admin', sysdate(), '原型图预置'
-WHERE NOT EXISTS (SELECT 1 FROM `sf_dict_data` WHERE dict_id = @supervisor_party_dict_id AND dict_value = '西安热工院');
+SELECT @supervisor_party_dict_id, 3, '西安热工院', '2', 0, '0', 'admin', sysdate(), '原型图预置'
+WHERE NOT EXISTS (SELECT 1 FROM `sf_dict_data` WHERE dict_id = @supervisor_party_dict_id AND dict_value = '2');
 INSERT INTO `sf_dict_data`(`dict_id`, `dict_sort`, `dict_label`, `dict_value`, `is_default`, `status`, `create_by`, `create_time`, `remark`)
-SELECT @supervisor_party_dict_id, 4, '国家能源', '国家能源', 0, '0', 'admin', sysdate(), '原型图预置'
-WHERE NOT EXISTS (SELECT 1 FROM `sf_dict_data` WHERE dict_id = @supervisor_party_dict_id AND dict_value = '国家能源');
+SELECT @supervisor_party_dict_id, 4, '国家能源', '3', 0, '0', 'admin', sysdate(), '原型图预置'
+WHERE NOT EXISTS (SELECT 1 FROM `sf_dict_data` WHERE dict_id = @supervisor_party_dict_id AND dict_value = '3');
 INSERT INTO `sf_dict_data`(`dict_id`, `dict_sort`, `dict_label`, `dict_value`, `is_default`, `status`, `create_by`, `create_time`, `remark`)
-SELECT @supervisor_party_dict_id, 5, '中核监理', '中核监理', 0, '0', 'admin', sysdate(), '原型图预置'
-WHERE NOT EXISTS (SELECT 1 FROM `sf_dict_data` WHERE dict_id = @supervisor_party_dict_id AND dict_value = '中核监理');
+SELECT @supervisor_party_dict_id, 5, '中核监理', '4', 0, '0', 'admin', sysdate(), '原型图预置'
+WHERE NOT EXISTS (SELECT 1 FROM `sf_dict_data` WHERE dict_id = @supervisor_party_dict_id AND dict_value = '4');
 INSERT INTO `sf_dict_data`(`dict_id`, `dict_sort`, `dict_label`, `dict_value`, `is_default`, `status`, `create_by`, `create_time`, `remark`)
-SELECT @supervisor_party_dict_id, 6, '中煤工程咨询监理', '中煤工程咨询监理', 0, '0', 'admin', sysdate(), '原型图预置'
-WHERE NOT EXISTS (SELECT 1 FROM `sf_dict_data` WHERE dict_id = @supervisor_party_dict_id AND dict_value = '中煤工程咨询监理');
+SELECT @supervisor_party_dict_id, 6, '中煤工程咨询监理', '5', 0, '0', 'admin', sysdate(), '原型图预置'
+WHERE NOT EXISTS (SELECT 1 FROM `sf_dict_data` WHERE dict_id = @supervisor_party_dict_id AND dict_value = '5');
 INSERT INTO `sf_dict_data`(`dict_id`, `dict_sort`, `dict_label`, `dict_value`, `is_default`, `status`, `create_by`, `create_time`, `remark`)
-SELECT @supervisor_party_dict_id, 7, '北京中唐电监理', '北京中唐电监理', 0, '0', 'admin', sysdate(), '原型图预置'
-WHERE NOT EXISTS (SELECT 1 FROM `sf_dict_data` WHERE dict_id = @supervisor_party_dict_id AND dict_value = '北京中唐电监理');
+SELECT @supervisor_party_dict_id, 7, '北京中唐电监理', '6', 0, '0', 'admin', sysdate(), '原型图预置'
+WHERE NOT EXISTS (SELECT 1 FROM `sf_dict_data` WHERE dict_id = @supervisor_party_dict_id AND dict_value = '6');
 INSERT INTO `sf_dict_data`(`dict_id`, `dict_sort`, `dict_label`, `dict_value`, `is_default`, `status`, `create_by`, `create_time`, `remark`)
-SELECT @supervisor_party_dict_id, 8, '北京华电万方', '北京华电万方', 0, '0', 'admin', sysdate(), '原型图预置'
-WHERE NOT EXISTS (SELECT 1 FROM `sf_dict_data` WHERE dict_id = @supervisor_party_dict_id AND dict_value = '北京华电万方');
+SELECT @supervisor_party_dict_id, 8, '北京华电万方', '7', 0, '0', 'admin', sysdate(), '原型图预置'
+WHERE NOT EXISTS (SELECT 1 FROM `sf_dict_data` WHERE dict_id = @supervisor_party_dict_id AND dict_value = '7');
 INSERT INTO `sf_dict_data`(`dict_id`, `dict_sort`, `dict_label`, `dict_value`, `is_default`, `status`, `create_by`, `create_time`, `remark`)
-SELECT @supervisor_party_dict_id, 9, '北京华电监理', '北京华电监理', 0, '0', 'admin', sysdate(), '原型图预置'
-WHERE NOT EXISTS (SELECT 1 FROM `sf_dict_data` WHERE dict_id = @supervisor_party_dict_id AND dict_value = '北京华电监理');
+SELECT @supervisor_party_dict_id, 9, '北京华电监理', '8', 0, '0', 'admin', sysdate(), '原型图预置'
+WHERE NOT EXISTS (SELECT 1 FROM `sf_dict_data` WHERE dict_id = @supervisor_party_dict_id AND dict_value = '8');
 
 -- 协议风险识别内部配置，不作为台账字段下拉字典
 INSERT INTO `sf_dict_type`(`menu_id`, `dict_name`, `dict_type`, `status`, `create_by`, `create_time`, `remark`)

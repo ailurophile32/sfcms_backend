@@ -29,9 +29,11 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.web.multipart.MultipartFile;
 import com.liangyu.common.config.LiangYuConfig;
 import com.liangyu.common.exception.ServiceException;
+import com.liangyu.common.core.domain.entity.SysMenu;
 import com.liangyu.system.domain.SfDictData;
 import com.liangyu.system.domain.SfSupervisionAgreement;
 import com.liangyu.system.mapper.SfSupervisionAgreementMapper;
+import com.liangyu.system.mapper.SysMenuMapper;
 import com.liangyu.system.service.ISfDictDataService;
 
 /**
@@ -52,6 +54,8 @@ class SfSupervisionAgreementServiceImplTest
 
     private ISfDictDataService dictService;
 
+    private SysMenuMapper menuMapper;
+
     @TempDir
     private Path tempDir;
 
@@ -61,13 +65,20 @@ class SfSupervisionAgreementServiceImplTest
         service = new SfSupervisionAgreementServiceImpl();
         mapper = mock(SfSupervisionAgreementMapper.class);
         dictService = mock(ISfDictDataService.class);
+        menuMapper = mock(SysMenuMapper.class);
         setField("agreementMapper", mapper);
         setField("dictDataService", dictService);
+        setField("menuMapper", menuMapper);
         new LiangYuConfig().setProfile(tempDir.toString());
         when(dictService.selectDictDataByDictType(eq("agreement_status")))
             .thenReturn(List.of(dict("监造协议已签订", "0"), dict("监造协议待签订", "1")));
         when(dictService.selectDictDataByDictType(eq("supervisor_party")))
-            .thenReturn(List.of(dict("监理方A", "监理方A")));
+            .thenReturn(List.of(dict("监理方A", "0")));
+        SysMenu menu = new SysMenu();
+        menu.setMenuId(100L);
+        menu.setMenuType("C");
+        menu.setPerms("basicSettings:supervisionAgreement:list");
+        when(menuMapper.selectMenuList(any())).thenReturn(List.of(menu));
     }
 
     @Test
@@ -79,6 +90,7 @@ class SfSupervisionAgreementServiceImplTest
         assertEquals(2, dictTypes.size());
         assertEquals("agreement_status", dictTypes.get("agreementStatus"));
         assertEquals("supervisor_party", dictTypes.get("supervisorParty"));
+        assertEquals(100L, meta.get("menuId"));
     }
 
     @Test
@@ -87,10 +99,12 @@ class SfSupervisionAgreementServiceImplTest
         when(mapper.insertSupervisionAgreement(org.mockito.ArgumentMatchers.any())).thenReturn(1);
 
         SfSupervisionAgreement input = inputAgreement();
+        input.setSupervisorParty("监理方A");
         input.setCreateBy("tester");
         assertEquals(1, service.insertSupervisionAgreement(input));
 
         verify(mapper).selectSupervisionAgreementByBusinessKey("GJ-001", "项目A");
+        assertEquals("0", input.getSupervisorParty());
         verify(mapper).insertSupervisionAgreement(input);
     }
 

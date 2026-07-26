@@ -98,6 +98,13 @@ class SfDictDataServiceImplTest
             assertTrue(dispatchSql.contains("as owner_name"));
             assertTrue(dispatchSql.contains("as notice_work_days"));
             assertTrue(dispatchSql.contains("null as plan_basis"));
+            assertTrue(dispatchSql.contains("0 as is_ab"));
+            assertTrue(dispatchSql.contains("'否' as is_ab_label"));
+            assertTrue(dispatchSql.contains("t.work_area, 1 as match_status"));
+            assertTrue(dispatchSql.contains("inner join sf_witness_point_template t on t.plan_process = d.process_value"));
+            assertTrue(!dispatchSql.contains("inner join sf_dict_type pdt"));
+            assertTrue(!dispatchSql.contains("inner join sf_dict_data pd"));
+            assertTrue(!dispatchSql.contains("t.work_area = d.work_area"));
             assertTrue(!dispatchSql.contains("case a.agreement_status"));
             assertTrue(!dispatchSql.contains("'ITP' as plan_basis"));
             assertTrue(xml.contains("regexp '^[0-6]$' then cast(p.plan_basis as unsigned) else null end as plan_basis"));

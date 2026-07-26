@@ -1204,18 +1204,23 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         int rows = 0;
         // 缓存同工号查询结果；null 也是有效的“未取到协议状态”结果。
         Map<String, Integer> planBasisByJobNo = new LinkedHashMap<>();
+        Map<String, String> ownerNameByJobNo = new LinkedHashMap<>();
         for (SfInternalWitnessPlan plan : plans)
         {
             plan.setSourceType(sourceType);
-            resetSourceTemplateRelation(plan);
+            if (sourceType != SfInternalWitnessPlanSourceType.DISPATCH_PLAN.getCode())
+            {
+                resetSourceTemplateRelation(plan);
+            }
             plan.setPlanBasis(selectAgreementStatusByJobNo(plan.getJobNo(), planBasisByJobNo));
+            fillAgreementOwnerName(plan, ownerNameByJobNo);
             rows += insertInternalWitnessPlan(plan, operName);
         }
         return rows;
     }
 
     /**
-     * 来源创建只保留来源快照，不预占模板关联；后续编辑再由用户配置工序和见证点。
+     * 非调度来源只保留来源快照，模板关联后续编辑再配置。
      */
     private void resetSourceTemplateRelation(SfInternalWitnessPlan plan)
     {
@@ -1237,6 +1242,25 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             cache.put(trimmedJobNo, supervisionAgreementMapper.selectAgreementStatusByJobNo(trimmedJobNo));
         }
         return cache.get(trimmedJobNo);
+    }
+
+    /** 来源创建未带负责人时，按工号补监造协议台账负责人快照。 */
+    private void fillAgreementOwnerName(SfInternalWitnessPlan plan, Map<String, String> cache)
+    {
+        if (plan == null || StringUtils.isNotBlank(plan.getOwnerName()))
+        {
+            return;
+        }
+        String trimmedJobNo = StringUtils.trimToEmpty(plan.getJobNo());
+        if (StringUtils.isBlank(trimmedJobNo))
+        {
+            return;
+        }
+        if (!cache.containsKey(trimmedJobNo))
+        {
+            cache.put(trimmedJobNo, internalWitnessPlanMapper.selectAgreementOwnerNameByJobNo(trimmedJobNo));
+        }
+        plan.setOwnerName(StringUtils.trimToEmpty(cache.get(trimmedJobNo)));
     }
 
     private void prepareForSave(SfInternalWitnessPlan plan, String operName, boolean insert)
