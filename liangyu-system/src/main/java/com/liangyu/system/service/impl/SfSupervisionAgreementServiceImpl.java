@@ -38,6 +38,8 @@ import com.liangyu.system.mapper.SfSupervisionAgreementMapper;
 import com.liangyu.system.mapper.SysMenuMapper;
 import com.liangyu.system.service.ISfDictDataService;
 import com.liangyu.system.service.ISfSupervisionAgreementService;
+import com.liangyu.common.core.domain.entity.SysUser;
+import com.liangyu.system.mapper.SysUserMapper;
 
 /**
  * 监造协议台账 Service 实现。
@@ -90,6 +92,9 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
     @Autowired
     private SysMenuMapper menuMapper;
 
+    @Autowired
+    private SysUserMapper sysUserMapper;
+
     /**
      * 查询监造协议模块元数据。
      *
@@ -139,7 +144,9 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
     @Override
     public List<SfSupervisionAgreement> selectSupervisionAgreementList(SfSupervisionAgreement agreement)
     {
-        return agreementMapper.selectSupervisionAgreementList(agreement);
+        List<SfSupervisionAgreement> list = agreementMapper.selectSupervisionAgreementList(agreement);
+        translatePersonFields(list);
+        return list;
     }
 
     /**
@@ -151,7 +158,12 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
     @Override
     public SfSupervisionAgreement selectSupervisionAgreementById(Long agreementId)
     {
-        return agreementMapper.selectSupervisionAgreementById(agreementId);
+        SfSupervisionAgreement agreement = agreementMapper.selectSupervisionAgreementById(agreementId);
+        if (agreement != null)
+        {
+            translatePersonFields(List.of(agreement));
+        }
+        return agreement;
     }
 
     /**
@@ -238,6 +250,12 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
         Map<String, List<SfDictData>> dictCache = new HashMap<>();
 
         int rowNumber = 1;
+        // 导入前按姓名批量翻译为 userId，翻译失败的行记录警告但不阻断
+        Map<String, Long> nickNameToIdMap = buildNickNameToIdMap();
+        for (SfSupervisionAgreement agreement : agreementList)
+        {
+            resolvePersonIdsFromNames(agreement, nickNameToIdMap);
+        }
         for (SfSupervisionAgreement agreement : agreementList)
         {
             rowNumber++;
@@ -591,6 +609,218 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
         {
             warnings.add("第" + rowNumber + "行：监理方为空，建议补充");
         }
+    }
+
+    /**
+     * 批量将台账列表中的 supervisors/ownerNames（userId 串）翻译为姓名，注入展示字段。
+     * 历史数据中若字段内容非数字，则原样作为展示值降级展示。
+     *
+     * @param list 台账列表，直接修改 supervisorNames/ownerDisplayNames
+     */
+    private void translatePersonFields(List<SfSupervisionAgreement> list)
+    {
+        if (list == null || list.isEmpty())
+        {
+            return;
+        }
+        // 收集所有需要翻译的 userId
+        Set<Long> allUserIds = new HashSet<>();
+        for (SfSupervisionAgreement item : list)
+        {
+            collectUserIds(item.getSupervisors(), allUserIds);
+            collectUserIds(item.getOwnerNames(), allUserIds);
+        }
+        if (allUserIds.isEmpty())
+        {
+            return;
+        }
+        // 批量查询 userId → nickName 映射
+        Map<Long, String> idToNickName = batchQueryNickNames(new ArrayList<>(allUserIds));
+        // 注入展示字段
+        for (SfSupervisionAgreement item : list)
+        {
+            item.setSupervisorNames(translateIds(item.getSupervisors(), idToNickName));
+            item.setOwnerDisplayNames(translateIds(item.getOwnerNames(), idToNickName));
+        }
+    }
+
+    /**
+     * 解析 / 分隔的 userId 字符串，收集合法数字到集合中。
+     *
+     * @param idStr  / 分隔的 userId 字符串（可能为历史姓名串）
+     * @param result 目标集合
+     */
+    private void collectUserIds(String idStr, Set<Long> result)
+    {
+        if (StringUtils.isBlank(idStr))
+        {
+            return;
+        }
+        for (String part : idStr.split("/"))
+        {
+            String token = part.trim();
+            if (token.isEmpty())
+            {
+                continue;
+            }
+            try
+            {
+                result.add(Long.parseLong(token));
+            }
+            catch (NumberFormatException ignored)
+            {
+                // 历史姓名串，非数字跳过，翻译时降级展示原始值
+            }
+        }
+    }
+
+    /**
+     * 按 userId 批量查询 nickName，返回 userId → nickName 映射。
+     *
+     * @param userIds 用户ID列表
+     * @return 映射表，查不到的 userId 不在 map 中
+     */
+    private Map<Long, String> batchQueryNickNames(List<Long> userIds)
+    {
+        if (userIds == null || userIds.isEmpty())
+        {
+            return Collections.emptyMap();
+        }
+        List<SysUser> users = sysUserMapper.selectWorkflowAssignees(userIds);
+        if (users == null || users.isEmpty())
+        {
+            return Collections.emptyMap();
+        }
+        Map<Long, String> map = new HashMap<>();
+        for (SysUser user : users)
+        {
+            if (user.getUserId() != null)
+            {
+                String displayName = StringUtils.isNotBlank(user.getNickName())
+                    ? user.getNickName()
+                    : user.getUserName();
+                map.put(user.getUserId(), displayName);
+            }
+        }
+        return map;
+    }
+
+    /**
+     * 将 / 分隔的 userId 串按映射翻译为 / 分隔的姓名串；非数字 token 降级原样保留（历史数据兼容）。
+     *
+     * @param idStr      / 分隔的 userId 字符串
+     * @param idToNickName userId → nickName 映射
+     * @return / 分隔的姓名串
+     */
+    private String translateIds(String idStr, Map<Long, String> idToNickName)
+    {
+        if (StringUtils.isBlank(idStr))
+        {
+            return "";
+        }
+        List<String> names = new ArrayList<>();
+        for (String part : idStr.split("/"))
+        {
+            String token = part.trim();
+            if (token.isEmpty())
+            {
+                continue;
+            }
+            try
+            {
+                Long uid = Long.parseLong(token);
+                String name = idToNickName.get(uid);
+                // 已能翻译则用姓名，否则保留 userId 数字以便后续排查
+                names.add(name != null ? name : token);
+            }
+            catch (NumberFormatException ignored)
+            {
+                // 历史姓名串，非数字直接保留
+                names.add(token);
+            }
+        }
+        return String.join("/", names);
+    }
+
+    /**
+     * 构建 nickName（或 userName）→ userId 映射，用于导入时按姓名反查 userId。
+     * 若存在同名用户，取 userId 最小的记录（约定首个注册用户优先）。
+     *
+     * @return nickName → userId 映射
+     */
+    private Map<String, Long> buildNickNameToIdMap()
+    {
+        SysUser query = new SysUser();
+        query.setStatus("0");
+        List<SysUser> users = sysUserMapper.selectUserList(query);
+        if (users == null || users.isEmpty())
+        {
+            return Collections.emptyMap();
+        }
+        Map<String, Long> map = new HashMap<>();
+        for (SysUser user : users)
+        {
+            if (user.getUserId() == null)
+            {
+                continue;
+            }
+            // nickName 优先；同名取 userId 较小（较早注册）的用户
+            String name = StringUtils.isNotBlank(user.getNickName()) ? user.getNickName() : user.getUserName();
+            map.merge(name, user.getUserId(), Math::min);
+        }
+        return map;
+    }
+
+    /**
+     * 将台账中 supervisors/ownerNames 的姓名串按映射替换为 userId 串。
+     * 无法匹配的姓名不阻断导入，保留原始值并由 translatePersonFields 降级展示。
+     *
+     * @param agreement      待处理台账
+     * @param nickNameToIdMap nickName → userId 映射
+     */
+    private void resolvePersonIdsFromNames(SfSupervisionAgreement agreement, Map<String, Long> nickNameToIdMap)
+    {
+        agreement.setSupervisors(resolveIdsFromNameStr(agreement.getSupervisors(), nickNameToIdMap));
+        agreement.setOwnerNames(resolveIdsFromNameStr(agreement.getOwnerNames(), nickNameToIdMap));
+    }
+
+    /**
+     * 将 / 分隔姓名串逐个按映射翻译为 userId；已是数字的 token 直接保留（兼容前端提交）；
+     * 无法匹配的姓名保留原值。
+     *
+     * @param nameStr        / 分隔姓名串
+     * @param nickNameToIdMap nickName → userId 映射
+     * @return / 分隔 userId 串
+     */
+    private String resolveIdsFromNameStr(String nameStr, Map<String, Long> nickNameToIdMap)
+    {
+        if (StringUtils.isBlank(nameStr))
+        {
+            return "";
+        }
+        List<String> tokens = new ArrayList<>();
+        for (String part : nameStr.split("/"))
+        {
+            String name = part.trim();
+            if (name.isEmpty())
+            {
+                continue;
+            }
+            // 已是数字则视为 userId，直接保留
+            try
+            {
+                Long.parseLong(name);
+                tokens.add(name);
+                continue;
+            }
+            catch (NumberFormatException ignored)
+            {
+                // 非数字，按姓名查映射
+            }
+            Long uid = nickNameToIdMap.get(name);
+            tokens.add(uid != null ? String.valueOf(uid) : name);
+        }
+        return String.join("/", tokens);
     }
 
     /**

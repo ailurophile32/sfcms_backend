@@ -56,19 +56,25 @@ public class SfSupervisionAgreement extends BaseEntity
     @Size(max = 100, message = "监理方长度不能超过100个字符")
     private String supervisorParty;
 
-    /** 监理 */
+    /** 监理人员userId列表，多userId用/分隔；前端选人时写入userId，后端翻译为姓名展示 */
     @Excel(name = "监理")
     @Size(max = 500, message = "监理长度不能超过500个字符")
     private String supervisors;
+
+    /** 监理姓名展示串（瞬态，不写入数据库），由 Service 查询后按 userId 批量翻译注入，用于列表展示和表单回显 */
+    private String supervisorNames;
 
     /** 见证计划分解情况 */
     @Excel(name = "见证计划分解情况", readConverterExp = "0=未分解,1=部分分解,2=已分解")
     private String decomposeStatus;
 
-    /** 负责人 */
+    /** 负责人userId列表，多userId用/分隔；前端选人时写入userId，后端翻译为姓名展示 */
     @Excel(name = "负责人")
     @Size(max = 500, message = "负责人长度不能超过500个字符")
     private String ownerNames;
+
+    /** 负责人姓名展示串（瞬态，不写入数据库），由 Service 查询后按 userId 批量翻译注入，用于列表展示和表单回显 */
+    private String ownerDisplayNames;
 
     /** 是否含A、B类见证点（0否 1是） */
     @Excel(name = "含A、B类见证点", readConverterExp = "0=否,1=是")
