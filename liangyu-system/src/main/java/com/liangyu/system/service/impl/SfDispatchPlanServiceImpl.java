@@ -71,7 +71,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
 {
     private static final String MANUFACTURING_SHEET_NAME = "制造作业计划";
 
-    private static final String SUPERVISION_AGREEMENT_HEADER = "监造协议";
+    private static final String SUPERVISION_AGREEMENT_HEADER = "是否监造";
 
     private static final String ACTION_ITEM_SHEET_NAME = "行动项跟踪";
 
@@ -152,16 +152,56 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         FileUtils.setAttachmentResponseHeader(response, "production_schedule_template.xlsx");
         try (Workbook workbook = new XSSFWorkbook())
         {
+            org.apache.poi.ss.usermodel.Font headerFont = workbook.createFont();
+            headerFont.setBold(true);
+            headerFont.setFontName("Microsoft YaHei");
+            headerFont.setColor(org.apache.poi.ss.usermodel.IndexedColors.WHITE.getIndex());
+            headerFont.setFontHeightInPoints((short) 11);
+
+            org.apache.poi.ss.usermodel.CellStyle headerStyle = workbook.createCellStyle();
+            headerStyle.setFont(headerFont);
+            headerStyle.setFillForegroundColor(org.apache.poi.ss.usermodel.IndexedColors.GREY_50_PERCENT.getIndex());
+            headerStyle.setFillPattern(org.apache.poi.ss.usermodel.FillPatternType.SOLID_FOREGROUND);
+            headerStyle.setAlignment(org.apache.poi.ss.usermodel.HorizontalAlignment.CENTER);
+            headerStyle.setVerticalAlignment(org.apache.poi.ss.usermodel.VerticalAlignment.CENTER);
+            headerStyle.setBorderLeft(org.apache.poi.ss.usermodel.BorderStyle.THIN);
+            headerStyle.setBorderRight(org.apache.poi.ss.usermodel.BorderStyle.THIN);
+            headerStyle.setBorderTop(org.apache.poi.ss.usermodel.BorderStyle.THIN);
+            headerStyle.setBorderBottom(org.apache.poi.ss.usermodel.BorderStyle.THIN);
+
+            org.apache.poi.ss.usermodel.CellStyle dataStyle = workbook.createCellStyle();
+            dataStyle.setBorderLeft(org.apache.poi.ss.usermodel.BorderStyle.THIN);
+            dataStyle.setBorderRight(org.apache.poi.ss.usermodel.BorderStyle.THIN);
+            dataStyle.setBorderTop(org.apache.poi.ss.usermodel.BorderStyle.THIN);
+            dataStyle.setBorderBottom(org.apache.poi.ss.usermodel.BorderStyle.THIN);
+
             for (String sheetName : IMPORT_SHEETS.keySet())
             {
                 Sheet sheet = workbook.createSheet(sheetName);
+                sheet.setDisplayGridlines(true);
                 if (MANUFACTURING_SHEET_NAME.equals(sheetName))
                 {
                     Row header = sheet.createRow(0);
+                    header.setHeightInPoints(24);
                     int columnIndex = 0;
                     for (List<String> aliases : MANUFACTURING_HEADERS.values())
                     {
-                        header.createCell(columnIndex++).setCellValue(aliases.get(0));
+                        Cell cell = header.createCell(columnIndex++);
+                        cell.setCellValue(aliases.get(0));
+                        cell.setCellStyle(headerStyle);
+                    }
+                    for (int i = 0; i < columnIndex; i++)
+                    {
+                        sheet.setColumnWidth(i, 18 * 256);
+                    }
+                    for (int rowIndex = 1; rowIndex <= 30; rowIndex++)
+                    {
+                        Row dataRow = sheet.createRow(rowIndex);
+                        for (int colIndex = 0; colIndex < columnIndex; colIndex++)
+                        {
+                            Cell cell = dataRow.createCell(colIndex);
+                            cell.setCellStyle(dataStyle);
+                        }
                     }
                 }
             }
@@ -183,7 +223,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         headers.put("processName", List.of("工序", "工序名称", "具体工序"));
         headers.put("planStartDate", List.of("计划开始日期", "计划开始时间", "开始日期", "计划开始"));
         headers.put("planFinishDate", List.of("计划完工日期", "计划完成日期", "完工日期"));
-        headers.put("isSupervised", List.of(SUPERVISION_AGREEMENT_HEADER, "是否监造", "监造"));
+        headers.put("isSupervised", List.of(SUPERVISION_AGREEMENT_HEADER, "监造协议", "监造"));
         headers.put("workArea", List.of("执行工区", "工区", "责任工区"));
         return headers;
     }

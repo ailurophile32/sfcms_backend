@@ -171,6 +171,7 @@ public final class ExcelImportErrorFileUtils
             {
                 throw new UtilException("错误标注工作表不存在：" + sheetEntry.getKey());
             }
+            sheet.setDisplayGridlines(true);
             Map<Integer, List<ErrorMark>> marksByRow = new LinkedHashMap<>();
             for (ErrorMark mark : sheetEntry.getValue())
             {
@@ -876,6 +877,10 @@ public final class ExcelImportErrorFileUtils
         return styleCache.computeIfAbsent(key, ignored -> {
             CellStyle style = workbook.createCellStyle();
             style.cloneStyleFrom(originalStyle);
+            style.setBorderLeft(org.apache.poi.ss.usermodel.BorderStyle.THIN);
+            style.setBorderRight(org.apache.poi.ss.usermodel.BorderStyle.THIN);
+            style.setBorderTop(org.apache.poi.ss.usermodel.BorderStyle.THIN);
+            style.setBorderBottom(org.apache.poi.ss.usermodel.BorderStyle.THIN);
             setFillColor(style, colors.errorRow(), ERROR_ROW_RGB);
             style.setFillPattern(FillPatternType.SOLID_FOREGROUND);
             if (type == MarkType.ERROR_CELL || type == MarkType.ERROR_HEADER)
