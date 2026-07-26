@@ -20,11 +20,13 @@ BEGIN
     FROM `sys_role_menu` rm
     JOIN `sys_menu` m ON m.`menu_id` = rm.`menu_id`
     WHERE m.`perms` = 'workContact:internalContact:start'
-      AND m.`parent_id` = 2011;
+      AND m.`parent_id` = 2011
+      AND m.`remark` = 'migration:sfjz_work_contact_workflow_start:v1';
 
     DELETE FROM `sys_menu`
     WHERE `perms` = 'workContact:internalContact:start'
-      AND `parent_id` = 2011;
+      AND `parent_id` = 2011
+      AND `remark` = 'migration:sfjz_work_contact_workflow_start:v1';
 END$$
 
 DELIMITER ;

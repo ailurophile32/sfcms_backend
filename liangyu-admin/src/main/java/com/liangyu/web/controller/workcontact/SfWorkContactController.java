@@ -104,7 +104,8 @@ public class SfWorkContactController extends BaseController
     @GetMapping("/{contactId}/workflowHistory")
     public AjaxResult workflowHistory(@PathVariable Long contactId)
     {
-        return success(workContactService.selectWorkflowHistory(contactId));
+        return success(workContactService.selectWorkflowHistory(
+                contactId, getUsername(), SecurityUtils.getUserId()));
     }
 
     /**
@@ -120,6 +121,16 @@ public class SfWorkContactController extends BaseController
         return success(workContactService.selectInternalProjectOptions(filter));
     }
 
+    /** 上传当前用户可引用的工作联系单附件；业务保存时仍会再次校验回执归属。 */
+    @Log(title = "工作联系单附件上传", businessType = BusinessType.INSERT)
+    @PreAuthorize("@ss.hasAnyPermi('workContact:internalContact:add,workContact:internalContact:edit,workContact:internalContact:query')"
+            + " or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).WORK_CONTACT.code())")
+    @PostMapping("/attachment/upload")
+    public AjaxResult uploadAttachment(@RequestParam("file") MultipartFile file)
+    {
+        return success(workContactService.uploadAttachment(file, getUsername(), SecurityUtils.getUserId()));
+    }
+
     /**
      * 新增并保存工作联系单草稿。
      * 输入：信息录入表单。
@@ -131,7 +142,7 @@ public class SfWorkContactController extends BaseController
     @PostMapping
     public AjaxResult add(@Validated @RequestBody SfWorkContact contact)
     {
-        return toAjax(workContactService.addDraft(contact, getUsername()));
+        return toAjax(workContactService.addDraft(contact, getUsername(), SecurityUtils.getUserId()));
     }
 
     /**
@@ -145,7 +156,7 @@ public class SfWorkContactController extends BaseController
     @PutMapping
     public AjaxResult edit(@Validated @RequestBody SfWorkContact contact)
     {
-        return toAjax(workContactService.updateDraft(contact, getUsername()));
+        return toAjax(workContactService.updateDraft(contact, getUsername(), SecurityUtils.getUserId()));
     }
 
     /**
@@ -252,8 +263,7 @@ public class SfWorkContactController extends BaseController
      * 约束：接口权限只提供入口控制，最终管理员资格仍由通用流程服务按配置校验。
      */
     @Log(title = "工作联系单终止流程", businessType = BusinessType.UPDATE)
-    @PreAuthorize("@ss.hasPermi('workContact:internalContact:terminate')"
-            + " or @workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).WORK_CONTACT.code())")
+    @PreAuthorize("@ss.hasPermi('workContact:internalContact:terminate')")
     @PostMapping("/{contactId}/terminate")
     public AjaxResult terminate(@PathVariable Long contactId,
             @Validated @RequestBody SfWorkContactTerminateRequest request)

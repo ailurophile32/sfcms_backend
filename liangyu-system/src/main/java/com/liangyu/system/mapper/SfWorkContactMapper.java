@@ -24,6 +24,12 @@ public interface SfWorkContactMapper
     /** 锁定并查询草稿；输入主键，输出草稿，约束为调用方须处于事务中。 */
     SfWorkContact selectWorkContactByIdForUpdate(Long contactId);
 
+    /** 校验当前用户是否可读取指定联系单；输入身份快照，输出可见记录数。 */
+    int countVisibleWorkContact(@Param("contactId") Long contactId,
+            @Param("currentUsername") String currentUsername,
+            @Param("currentUserId") Long currentUserId,
+            @Param("currentUserAdmin") Boolean currentUserAdmin);
+
     /** 新增草稿；输入已完成校验的实体，输出受影响行数，约束为由数据库回填主键。 */
     int insertWorkContact(SfWorkContact contact);
 
@@ -48,4 +54,7 @@ public interface SfWorkContactMapper
     /** 查询可供电气通记录人工关联的既有联系单；仅返回未删除记录的最小辨识信息。 */
     List<SfWorkContactCandidate> selectContactCandidates(@Param("contactScope") Integer contactScope,
             @Param("jobNo") String jobNo);
+
+    /** 查询电气通人工关联可选择的既有厂内单项目工号。 */
+    List<SfWorkContact> selectDqtLinkJobOptions(@Param("filter") String filter);
 }

@@ -9,7 +9,7 @@ INSERT INTO `sys_menu` (
 )
 SELECT '工作联系单终止流程', @work_contact_menu_id, 6, '#', '', '', '', 1, 0,
        'F', '0', '0', 'workContact:internalContact:terminate', '#', 'admin', sysdate(), '', NULL,
-       '仅流程管理员可终止运行中工作联系单'
+       'migration:sfjz_work_contact_close_permission:v1'
 WHERE EXISTS (
     SELECT 1 FROM `sys_menu`
     WHERE `menu_id` = @work_contact_menu_id

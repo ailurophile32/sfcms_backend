@@ -57,6 +57,7 @@ import com.liangyu.common.core.domain.entity.SysDept;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.exception.UtilException;
 import com.liangyu.common.utils.DateUtils;
+import com.liangyu.common.utils.SecurityUtils;
 import com.liangyu.common.utils.file.FileUtils;
 import com.liangyu.common.utils.file.FileUploadUtils;
 import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils;
@@ -64,6 +65,7 @@ import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ErrorMark;
 import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ImportSummary;
 import com.liangyu.common.utils.poi.ExcelUtil;
 import com.liangyu.system.domain.SfWorkContact;
+import com.liangyu.system.domain.SfWorkContactAttachmentReceipt;
 import com.liangyu.system.domain.SysWorkflowInstance;
 import com.liangyu.system.domain.SysWorkflowTask;
 import com.liangyu.system.domain.dto.SfWorkContactProcessRequest;
@@ -74,6 +76,7 @@ import com.liangyu.system.enums.BusinessFormKey;
 import com.liangyu.system.enums.WorkflowInstanceStatus;
 import com.liangyu.system.enums.WorkflowSignMode;
 import com.liangyu.system.mapper.SfWorkContactMapper;
+import com.liangyu.system.mapper.SfWorkContactAttachmentReceiptMapper;
 import com.liangyu.system.mapper.SysDeptMapper;
 import com.liangyu.system.service.ISfWorkContactService;
 import com.liangyu.system.service.ISysWorkflowInstanceService;
@@ -157,6 +160,9 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
     private SfWorkContactMapper workContactMapper;
 
     @Autowired
+    private SfWorkContactAttachmentReceiptMapper attachmentReceiptMapper;
+
+    @Autowired
     private SysDeptMapper deptMapper;
 
     @Autowired
@@ -195,6 +201,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
     {
         contact.setCurrentUsername(currentUsername);
         contact.setCurrentUserId(currentUserId);
+        contact.setCurrentUserAdmin(SecurityUtils.isAdmin(currentUserId));
         List<SfWorkContact> rows = workContactMapper.selectWorkContactList(contact);
         rows.forEach(this::fillListDisplay);
         return rows;
@@ -228,6 +235,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         {
             throw new ServiceException("工作联系单不存在或已删除");
         }
+        assertVisible(contactId, currentUsername, currentUserId);
         fillWorkflowDisplay(contact, currentUsername, currentUserId);
         return contact;
     }
@@ -239,13 +247,14 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
      * 约束：草稿不创建虚拟流程记录；任务仅返回历史展示所需字段。
      */
     @Override
-    public JSONObject selectWorkflowHistory(Long contactId)
+    public JSONObject selectWorkflowHistory(Long contactId, String currentUsername, Long currentUserId)
     {
         SfWorkContact contact = workContactMapper.selectWorkContactById(contactId);
         if (contact == null)
         {
             throw new ServiceException("工作联系单不存在或已删除");
         }
+        assertVisible(contactId, currentUsername, currentUserId);
         JSONObject result = new JSONObject();
         JSONArray rounds = new JSONArray();
         result.put("rounds", rounds);
@@ -285,6 +294,13 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
     @Transactional
     public int addDraft(SfWorkContact contact, String operName)
     {
+        return addDraft(contact, operName, null);
+    }
+
+    @Override
+    @Transactional
+    public int addDraft(SfWorkContact contact, String operName, Long currentUserId)
+    {
         if (contact == null)
         {
             throw new ServiceException("工作联系单不能为空");
@@ -293,7 +309,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         {
             throw new ServiceException("新增草稿不能携带联系单ID");
         }
-        normalizeAndValidateDraft(contact, operName);
+        normalizeAndValidateDraft(contact, operName, currentUserId);
         return draftWriter.insertDraft(contact, operName);
     }
 
@@ -307,13 +323,20 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
     @Transactional
     public int updateDraft(SfWorkContact contact, String operName)
     {
+        return updateDraft(contact, operName, null);
+    }
+
+    @Override
+    @Transactional
+    public int updateDraft(SfWorkContact contact, String operName, Long currentUserId)
+    {
         if (contact == null || contact.getContactId() == null)
         {
             throw new ServiceException("修改草稿必须提供联系单ID");
         }
         SfWorkContact existing = requireDraftForUpdate(
                 contact.getContactId(), contact.getRevision(), operName);
-        normalizeAndValidateDraft(contact, operName);
+        normalizeAndValidateDraft(contact, operName, currentUserId);
         contact.setContactNo(existing.getContactNo());
         contact.setCreateBy(existing.getCreateBy());
         contact.setUpdateBy(operName);
@@ -410,7 +433,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         if (nodeIndex == 0)
         {
             mergeInformationEntry(contact, request.getInformation());
-            normalizeAndValidateDraft(contact, operName);
+            normalizeAndValidateDraft(contact, operName, currentUserId);
             contact.setRevision(contact.getRevision() + 1);
             contact.setUpdateBy(operName);
             if (workContactMapper.updateWorkContact(contact) != 1)
@@ -424,7 +447,8 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
             {
                 contact.setBusinessReplyAttachmentJson(normalizeAttachmentJson(
                         request.getBusinessReplyAttachmentJson(), operName, "业务回复附件",
-                        attachmentSnapshotsByFileName(contact.getBusinessReplyAttachmentJson(), "业务回复附件")));
+                        attachmentSnapshotsByFileName(contact.getBusinessReplyAttachmentJson(), "业务回复附件"),
+                        currentUserId));
             }
             saveProcessingRevision(contact, operName);
         }
@@ -507,6 +531,56 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
     public List<SfWorkContact> selectInternalProjectOptions(String filter)
     {
         return workContactMapper.selectInternalProjectOptions(StringUtils.trimToNull(filter));
+    }
+
+    /**
+     * 上传工作联系单附件并创建归属回执。
+     * 输入：文件、当前用户名和用户 ID。
+     * 输出：仅包含服务器文件信息与回执 ID的附件快照。
+     * 约束：保存业务单时必须以回执重新校验上传归属。
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> uploadAttachment(MultipartFile file, String operName, Long userId)
+    {
+        if (file == null || file.isEmpty() || userId == null || StringUtils.isBlank(operName))
+        {
+            throw new ServiceException("附件上传参数不合法");
+        }
+        try
+        {
+            String fileName = FileUploadUtils.upload(LiangYuConfig.getUploadPath(), file);
+            SfWorkContactAttachmentReceipt receipt = new SfWorkContactAttachmentReceipt();
+            receipt.setFileName(fileName);
+            receipt.setOriginalName(StringUtils.defaultIfBlank(file.getOriginalFilename(), "附件"));
+            receipt.setFileSize(file.getSize());
+            receipt.setUploaderUserId(userId);
+            receipt.setUploaderName(operName);
+            receipt.setDelFlag("0");
+            receipt.setCreateBy(operName);
+            if (attachmentReceiptMapper.insertReceipt(receipt) != 1)
+            {
+                throw new ServiceException("附件回执保存失败");
+            }
+            Map<String, Object> result = new LinkedHashMap<>();
+            result.put("receiptId", receipt.getReceiptId());
+            result.put("name", receipt.getOriginalName());
+            result.put("originalFilename", receipt.getOriginalName());
+            result.put("fileName", receipt.getFileName());
+            result.put("url", receipt.getFileName());
+            result.put("size", receipt.getFileSize());
+            result.put("uploadBy", receipt.getUploaderName());
+            result.put("uploadTime", DateUtils.parseDateToStr(DateUtils.YYYY_MM_DD_HH_MM_SS, new Date()));
+            return result;
+        }
+        catch (ServiceException e)
+        {
+            throw e;
+        }
+        catch (Exception e)
+        {
+            throw new ServiceException("附件上传失败：" + e.getMessage());
+        }
     }
 
     /**
@@ -1661,7 +1735,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
      * 输出：已清理的草稿字段和部门、附件快照。
      * 约束：只接收厂内范围，项目必须仍属于有效厂内见证计划。
      */
-    private void normalizeAndValidateDraft(SfWorkContact contact, String operName)
+    private void normalizeAndValidateDraft(SfWorkContact contact, String operName, Long currentUserId)
     {
         contact.setJobNo(StringUtils.trimToEmpty(contact.getJobNo()));
         contact.setProjectName(StringUtils.trimToEmpty(contact.getProjectName()));
@@ -1702,7 +1776,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         }
         validateActiveInternalProject(contact);
         normalizeAndValidateDepartments(contact);
-        normalizeAndValidateAttachments(contact, operName);
+        normalizeAndValidateAttachments(contact, operName, currentUserId);
     }
 
     /**
@@ -1762,10 +1836,10 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
      * 输出：规范化后的附件 JSON。
      * 约束：只接受系统上传目录中的文件引用。
      */
-    private void normalizeAndValidateAttachments(SfWorkContact contact, String operName)
+    private void normalizeAndValidateAttachments(SfWorkContact contact, String operName, Long currentUserId)
     {
         contact.setFeedbackAttachmentJson(
-                normalizeAttachmentJson(contact.getFeedbackAttachmentJson(), operName, "反馈附件"));
+                normalizeAttachmentJson(contact.getFeedbackAttachmentJson(), operName, "反馈附件", Map.of(), currentUserId));
     }
 
     /**
@@ -1776,7 +1850,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
      */
     private String normalizeAttachmentJson(String value, String operName, String attachmentLabel)
     {
-        return normalizeAttachmentJson(value, operName, attachmentLabel, Map.of());
+        return normalizeAttachmentJson(value, operName, attachmentLabel, Map.of(), null);
     }
 
     /**
@@ -1787,6 +1861,12 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
      */
     private String normalizeAttachmentJson(String value, String operName, String attachmentLabel,
             Map<String, JSONObject> existingAttachments)
+    {
+        return normalizeAttachmentJson(value, operName, attachmentLabel, existingAttachments, null);
+    }
+
+    private String normalizeAttachmentJson(String value, String operName, String attachmentLabel,
+            Map<String, JSONObject> existingAttachments, Long currentUserId)
     {
         String attachmentJson = StringUtils.trimToEmpty(value);
         List<Map<String, Object>> normalizedAttachments = new ArrayList<>();
@@ -1817,7 +1897,6 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         {
             JSONObject attachment = JSON.parseObject(JSON.toJSONString(item));
             String fileName = attachment == null ? null : attachment.getString("fileName");
-            String displayName = attachment == null ? null : attachment.getString("name");
             if (StringUtils.isBlank(fileName))
             {
                 throw new ServiceException(attachmentLabel + "信息不合法");
@@ -1826,21 +1905,28 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
             {
                 continue;
             }
-            if (StringUtils.isBlank(displayName) || StringUtils.isBlank(fileName)
-                    || displayName.length() > 255 || !fileName.startsWith("/profile/upload/")
-                    || fileName.contains("..") || fileName.contains("\\"))
+            Long receiptId = attachment == null ? null : attachment.getLong("receiptId");
+            if (receiptId == null || currentUserId == null)
             {
-                throw new ServiceException(attachmentLabel + "信息不合法");
+                throw new ServiceException(attachmentLabel + "必须使用当前用户上传的附件");
+            }
+            SfWorkContactAttachmentReceipt receipt = attachmentReceiptMapper
+                    .selectOwnedReceipt(receiptId, currentUserId);
+            if (receipt == null)
+            {
+                throw new ServiceException(attachmentLabel + "不属于当前用户或已失效");
             }
             Map<String, Object> normalizedAttachment = new LinkedHashMap<>();
-            normalizedAttachment.put("name", displayName);
-            normalizedAttachment.put("fileName", fileName);
-            Path filePath = resolveAttachmentFile(fileName, attachmentLabel);
-            normalizedAttachment.put("size", readAttachmentSize(filePath, attachmentLabel));
-            normalizedAttachment.put("uploadBy", operName);
-            normalizedAttachment.put("uploadTime", readAttachmentTime(filePath, attachmentLabel));
+            normalizedAttachment.put("receiptId", receipt.getReceiptId());
+            normalizedAttachment.put("name", receipt.getOriginalName());
+            normalizedAttachment.put("fileName", receipt.getFileName());
+            normalizedAttachment.put("url", receipt.getFileName());
+            normalizedAttachment.put("size", receipt.getFileSize());
+            normalizedAttachment.put("uploadBy", receipt.getUploaderName());
+            normalizedAttachment.put("uploadTime", DateUtils.parseDateToStr(
+                    DateUtils.YYYY_MM_DD_HH_MM_SS, receipt.getCreateTime()));
             normalizedAttachments.add(normalizedAttachment);
-            knownFileNames.add(fileName);
+            knownFileNames.add(receipt.getFileName());
         }
         return JSON.toJSONString(normalizedAttachments);
     }
@@ -2044,6 +2130,16 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         contact.setCanTerminate(Integer.valueOf(WorkflowInstanceStatus.RUNNING.getCode())
                 .equals(instance.getInstanceStatus()) && workflowInstanceService.isWorkflowManager(
                         BusinessFormKey.WORK_CONTACT.code(), currentUserId));
+    }
+
+    /** 详情、流程历史和后续单记录读取入口共用的行级权限断言。 */
+    private void assertVisible(Long contactId, String currentUsername, Long currentUserId)
+    {
+        if (workContactMapper.countVisibleWorkContact(contactId, currentUsername, currentUserId,
+                SecurityUtils.isAdmin(currentUserId)) < 1)
+        {
+            throw new ServiceException("无权查看该工作联系单");
+        }
     }
 
     /**

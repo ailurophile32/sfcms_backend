@@ -9,7 +9,8 @@ INSERT INTO `sys_menu` (
   `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`
 )
 SELECT '工作联系单发起流程', @work_contact_menu_id, 4, '#', '', '', '', 1, 0,
-       'F', '0', '0', 'workContact:internalContact:start', '#', 'admin', sysdate(), '', NULL, ''
+       'F', '0', '0', 'workContact:internalContact:start', '#', 'admin', sysdate(), '', NULL,
+       'migration:sfjz_work_contact_workflow_start:v1'
 WHERE EXISTS (
     SELECT 1 FROM `sys_menu`
     WHERE `menu_id` = @work_contact_menu_id

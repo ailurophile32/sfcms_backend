@@ -104,7 +104,7 @@ public class SfDqtUploadRecordController extends BaseController
             @RequestParam Integer expectedRevision, @Validated @RequestBody SfWorkContact draft)
     {
         return success(uploadRecordService.createInternalDraft(
-                uploadId, expectedRevision, draft, getUsername()));
+                uploadId, expectedRevision, draft, getUsername(), getUserId()));
     }
 
     /** 查询专员人工筛选的既有工作联系单候选；不根据来源项目名称自动绑定。 */
@@ -114,6 +114,14 @@ public class SfDqtUploadRecordController extends BaseController
     {
         validateInternalScope(contactScope);
         return success(uploadRecordService.selectContactCandidates(contactScope, jobNo));
+    }
+
+    /** 查询人工关联既有联系单可选择的工号，不读取见证计划状态。 */
+    @PreAuthorize("@ss.hasPermi('workContact:dqtUpload:handle')")
+    @GetMapping("/linkJobOptions")
+    public AjaxResult linkJobOptions(@RequestParam(required = false) String filter)
+    {
+        return success(uploadRecordService.selectLinkJobOptions(filter));
     }
 
     /**

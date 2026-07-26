@@ -9,7 +9,7 @@ INSERT INTO `sys_menu` (
 )
 SELECT '工作联系单删除', @work_contact_menu_id, 7, '#', '', '', '', 1, 0,
        'F', '0', '0', 'workContact:internalContact:remove', '#', 'admin', sysdate(), '', NULL,
-       '仅允许删除当前创建人的未发起草稿，已有流程记录由服务端拒绝'
+       'migration:sfjz_work_contact_ledger_permission:v1'
 WHERE EXISTS (
   SELECT 1 FROM `sys_menu` WHERE `menu_id` = @work_contact_menu_id AND `component` = 'workContact/index'
 )
@@ -23,7 +23,7 @@ INSERT INTO `sys_menu` (
 )
 SELECT '工作联系单导出', @work_contact_menu_id, 8, '#', '', '', '', 1, 0,
        'F', '0', '0', 'workContact:internalContact:export', '#', 'admin', sysdate(), '', NULL,
-       '导出当前筛选条件下的未删除台账数据'
+       'migration:sfjz_work_contact_ledger_permission:v1'
 WHERE EXISTS (
   SELECT 1 FROM `sys_menu` WHERE `menu_id` = @work_contact_menu_id AND `component` = 'workContact/index'
 )
@@ -37,7 +37,7 @@ INSERT INTO `sys_menu` (
 )
 SELECT '工作联系单打印', @work_contact_menu_id, 9, '#', '', '', '', 1, 0,
        'F', '0', '0', 'workContact:internalContact:print', '#', 'admin', sysdate(), '', NULL,
-       '控制列表和详情页的本地打印入口，实际数据读取仍受查询权限约束'
+       'migration:sfjz_work_contact_ledger_permission:v1'
 WHERE EXISTS (
   SELECT 1 FROM `sys_menu` WHERE `menu_id` = @work_contact_menu_id AND `component` = 'workContact/index'
 )

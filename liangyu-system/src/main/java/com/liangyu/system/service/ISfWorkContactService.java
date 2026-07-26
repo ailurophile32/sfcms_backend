@@ -36,13 +36,19 @@ public interface ISfWorkContactService
     SfWorkContact selectWorkContactById(Long contactId, String currentUsername, Long currentUserId);
 
     /** 查询只读流程日志；输入联系单主键，输出通用流程的日志和任务历史投影，约束为草稿返回空记录。 */
-    JSONObject selectWorkflowHistory(Long contactId);
+    JSONObject selectWorkflowHistory(Long contactId, String currentUsername, Long currentUserId);
 
     /** 新增草稿；输入信息录入字段和操作人，输出受影响行数，约束为不接受既有联系单ID。 */
     int addDraft(SfWorkContact contact, String operName);
 
+    /** 新增草稿并校验附件回执归属；用户 ID 必须来自登录态。 */
+    int addDraft(SfWorkContact contact, String operName, Long currentUserId);
+
     /** 修改草稿；输入携带联系单ID的字段和操作人，输出受影响行数，约束为仅创建人可修改。 */
     int updateDraft(SfWorkContact contact, String operName);
+
+    /** 更新草稿并校验附件回执归属；用户 ID 必须来自登录态。 */
+    int updateDraft(SfWorkContact contact, String operName, Long currentUserId);
 
     /** 软删除当前创建人的未发起草稿；输入主键和操作人，输出影响行数，约束为绝不删除已产生流程审计的单据。 */
     int removeDraft(Long contactId, String operName);
@@ -76,6 +82,9 @@ public interface ISfWorkContactService
 
     /** 查询厂内项目候选；输入过滤词，输出有效见证计划项目，约束为排除删除和撤回记录。 */
     List<SfWorkContact> selectInternalProjectOptions(String filter);
+
+    /** 上传工作联系单附件并返回当前用户专属回执。 */
+    Map<String, Object> uploadAttachment(MultipartFile file, String operName, Long userId);
 
     /** 导入厂内草稿；输入整份 Excel 和操作人，输出原子导入统计及错误文件引用。 */
     Map<String, Object> importDrafts(MultipartFile file, String operName);

@@ -184,7 +184,7 @@ public class SfDqtUploadRecordServiceImpl implements ISfDqtUploadRecordService
     @Override
     @Transactional(rollbackFor = Exception.class)
     public SfWorkContact createInternalDraft(Long uploadId, Integer expectedRevision,
-            SfWorkContact draft, String username)
+            SfWorkContact draft, String username, Long currentUserId)
     {
         if (uploadId == null || draft == null)
         {
@@ -208,9 +208,8 @@ public class SfDqtUploadRecordServiceImpl implements ISfDqtUploadRecordService
             throw new ServiceException("电气通上传记录已被更新，请刷新后重试");
         }
 
-        draft.setFeedbackAttachmentJson(mergeSourceMainDocument(
-                draft.getFeedbackAttachmentJson(), source.getMainDocumentJson()));
-        if (workContactService.addDraft(draft, username) != 1 || draft.getContactId() == null)
+        // 来源主文档由来源关系保留；不得把其他上传接口文件伪装成当前用户的新附件。
+        if (workContactService.addDraft(draft, username, currentUserId) != 1 || draft.getContactId() == null)
         {
             throw new ServiceException("工作联系单草稿创建失败，请重试");
         }
@@ -245,6 +244,13 @@ public class SfDqtUploadRecordServiceImpl implements ISfDqtUploadRecordService
     {
         validateContactScopeAndJobNo(contactScope, jobNo);
         return workContactMapper.selectContactCandidates(contactScope, StringUtils.trim(jobNo));
+    }
+
+    /** 关联工号只从已存在的厂内联系单读取，不受见证计划状态限制。 */
+    @Override
+    public List<SfWorkContact> selectLinkJobOptions(String filter)
+    {
+        return workContactMapper.selectDqtLinkJobOptions(StringUtils.trimToNull(filter));
     }
 
     /**

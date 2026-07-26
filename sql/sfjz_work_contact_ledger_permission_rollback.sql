@@ -6,6 +6,7 @@ DELETE rm
 FROM `sys_role_menu` rm
 JOIN `sys_menu` m ON m.`menu_id` = rm.`menu_id`
 WHERE m.`parent_id` = @work_contact_menu_id
+  AND m.`remark` = 'migration:sfjz_work_contact_ledger_permission:v1'
   AND m.`perms` IN (
     'workContact:internalContact:remove',
     'workContact:internalContact:export',
@@ -14,6 +15,7 @@ WHERE m.`parent_id` = @work_contact_menu_id
 
 DELETE FROM `sys_menu`
 WHERE `parent_id` = @work_contact_menu_id
+  AND `remark` = 'migration:sfjz_work_contact_ledger_permission:v1'
   AND `perms` IN (
     'workContact:internalContact:remove',
     'workContact:internalContact:export',

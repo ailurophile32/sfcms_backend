@@ -12,8 +12,7 @@ BEGIN
     ) THEN
         IF EXISTS (
             SELECT 1 FROM `sf_dqt_upload_record`
-            WHERE `del_flag` = '0'
-              AND (`process_status` IN (2, 3) OR COALESCE(`ignore_reason`, '') <> '')
+            WHERE `process_status` IN (2, 3) OR COALESCE(`ignore_reason`, '') <> ''
         ) THEN
             SIGNAL SQLSTATE '45000'
                 SET MESSAGE_TEXT = '回滚中止：已存在电气通人工关联或忽略记录，请先完成数据迁移';
@@ -26,7 +25,7 @@ BEGIN
     ) THEN
         IF EXISTS (
             SELECT 1 FROM `sf_work_contact_dqt_source`
-            WHERE `del_flag` = '0' AND `relation_type` = 2
+            WHERE `relation_type` = 2
         ) THEN
             SIGNAL SQLSTATE '45000'
                 SET MESSAGE_TEXT = '回滚中止：已存在人工关联来源关系，请先完成数据迁移';

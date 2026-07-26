@@ -29,7 +29,8 @@ INSERT INTO `sys_menu` (
   `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`
 )
 SELECT '电气通上传列表', @work_contact_menu_id, 11, '#', '', '', '', 1, 0,
-       'F', '0', '0', 'workContact:dqtUpload:list', '#', 'admin', sysdate(), '', NULL, ''
+       'F', '0', '0', 'workContact:dqtUpload:list', '#', 'admin', sysdate(), '', NULL,
+       'migration:sfjz_work_contact_dqt_upload:v1'
 WHERE NOT EXISTS (SELECT 1 FROM `sys_menu` WHERE `perms` = 'workContact:dqtUpload:list');
 
 INSERT INTO `sys_menu` (
@@ -37,7 +38,8 @@ INSERT INTO `sys_menu` (
   `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`
 )
 SELECT '电气通上传查看', @work_contact_menu_id, 12, '#', '', '', '', 1, 0,
-       'F', '0', '0', 'workContact:dqtUpload:query', '#', 'admin', sysdate(), '', NULL, ''
+       'F', '0', '0', 'workContact:dqtUpload:query', '#', 'admin', sysdate(), '', NULL,
+       'migration:sfjz_work_contact_dqt_upload:v1'
 WHERE NOT EXISTS (SELECT 1 FROM `sys_menu` WHERE `perms` = 'workContact:dqtUpload:query');
 
 INSERT INTO `sys_menu` (
@@ -45,7 +47,8 @@ INSERT INTO `sys_menu` (
   `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`
 )
 SELECT '电气通手动上传', @work_contact_menu_id, 13, '#', '', '', '', 1, 0,
-       'F', '0', '0', 'workContact:dqtUpload:add', '#', 'admin', sysdate(), '', NULL, ''
+       'F', '0', '0', 'workContact:dqtUpload:add', '#', 'admin', sysdate(), '', NULL,
+       'migration:sfjz_work_contact_dqt_upload:v1'
 WHERE NOT EXISTS (SELECT 1 FROM `sys_menu` WHERE `perms` = 'workContact:dqtUpload:add');
 
 INSERT INTO `sys_menu` (
@@ -53,7 +56,8 @@ INSERT INTO `sys_menu` (
   `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`
 )
 SELECT '电气通上传修改', @work_contact_menu_id, 14, '#', '', '', '', 1, 0,
-       'F', '0', '0', 'workContact:dqtUpload:edit', '#', 'admin', sysdate(), '', NULL, ''
+       'F', '0', '0', 'workContact:dqtUpload:edit', '#', 'admin', sysdate(), '', NULL,
+       'migration:sfjz_work_contact_dqt_upload:v1'
 WHERE NOT EXISTS (SELECT 1 FROM `sys_menu` WHERE `perms` = 'workContact:dqtUpload:edit');
 
 INSERT INTO `sys_menu` (
@@ -61,7 +65,8 @@ INSERT INTO `sys_menu` (
   `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`
 )
 SELECT '电气通上传处理', @work_contact_menu_id, 15, '#', '', '', '', 1, 0,
-       'F', '0', '0', 'workContact:dqtUpload:handle', '#', 'admin', sysdate(), '', NULL, ''
+       'F', '0', '0', 'workContact:dqtUpload:handle', '#', 'admin', sysdate(), '', NULL,
+       'migration:sfjz_work_contact_dqt_upload:v1'
 WHERE NOT EXISTS (SELECT 1 FROM `sys_menu` WHERE `perms` = 'workContact:dqtUpload:handle');
 
 -- 权限由角色管理显式分配；待处理提醒从本表实时派生，不伪造流程任务。

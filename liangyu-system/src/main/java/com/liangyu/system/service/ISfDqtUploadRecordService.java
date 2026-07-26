@@ -37,10 +37,13 @@ public interface ISfDqtUploadRecordService
      * 约束：来源关系、草稿和上传记录处理结果在同一事务中写入，不启动流程。
      */
     SfWorkContact createInternalDraft(Long uploadId, Integer expectedRevision,
-            SfWorkContact draft, String username);
+            SfWorkContact draft, String username, Long currentUserId);
 
     /** 按人工选定的联系单范围和项目工号查询可关联的既有联系单。 */
     List<SfWorkContactCandidate> selectContactCandidates(Integer contactScope, String jobNo);
+
+    /** 查询人工关联既有联系单可选择的厂内项目工号。 */
+    List<SfWorkContact> selectLinkJobOptions(String filter);
 
     /** 将待处理上传记录关联到既有工作联系单，不复制字段且不推进流程。 */
     void linkExistingContact(Long uploadId, Integer expectedRevision,

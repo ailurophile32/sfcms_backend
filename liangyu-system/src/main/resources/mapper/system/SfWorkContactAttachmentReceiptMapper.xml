@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.liangyu.system.mapper.SfWorkContactAttachmentReceiptMapper">
+
+    <resultMap type="com.liangyu.system.domain.SfWorkContactAttachmentReceipt" id="ReceiptResult">
+        <id property="receiptId" column="receipt_id"/>
+        <result property="fileName" column="file_name"/>
+        <result property="originalName" column="original_name"/>
+        <result property="fileSize" column="file_size"/>
+        <result property="uploaderUserId" column="uploader_user_id"/>
+        <result property="uploaderName" column="uploader_name"/>
+        <result property="delFlag" column="del_flag"/>
+        <result property="createTime" column="create_time"/>
+    </resultMap>
+
+    <insert id="insertReceipt" parameterType="com.liangyu.system.domain.SfWorkContactAttachmentReceipt"
+            useGeneratedKeys="true" keyProperty="receiptId">
+        insert into sf_work_contact_attachment_receipt(
+            file_name, original_name, file_size, uploader_user_id, uploader_name,
+            del_flag, create_by, create_time
+        ) values (
+            #{fileName}, #{originalName}, #{fileSize}, #{uploaderUserId}, #{uploaderName},
+            #{delFlag}, #{createBy}, sysdate()
+        )
+    </insert>
+
+    <select id="selectOwnedReceipt" resultMap="ReceiptResult">
+        select receipt_id, file_name, original_name, file_size, uploader_user_id, uploader_name,
+               del_flag, create_time
+        from sf_work_contact_attachment_receipt
+        where receipt_id = #{receiptId}
+          and uploader_user_id = #{uploaderUserId}
+          and del_flag = '0'
+    </select>
+</mapper>
