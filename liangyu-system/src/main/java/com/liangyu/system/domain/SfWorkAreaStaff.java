@@ -37,6 +37,9 @@ public class SfWorkAreaStaff extends BaseEntity
     @NotBlank(message = "状态不能为空")
     private String status;
 
+    /** 创建人用户ID */
+    private Long createUserId;
+
     /** 关联人员ID列表 */
     private List<Long> staffUserIds;
 

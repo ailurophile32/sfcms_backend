@@ -49,6 +49,9 @@ public class SfComponentPlanDetail extends BaseEntity
     @Size(max = 100, message = "工序长度不能超过100个字符")
     private String processName;
 
+    /** 工序业务字典值，按 plan_process 字典匹配后保存 */
+    private String processValue;
+
     /** 开工日期 */
     @Excel(name = "开工日期", dateFormat = "yyyy-MM-dd")
     @NotNull(message = "开工日期不能为空")

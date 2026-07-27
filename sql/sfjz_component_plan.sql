@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS `sf_component_plan_detail` (
   `job_no` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL DEFAULT '' COMMENT '工号',
   `component_name` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL DEFAULT '' COMMENT '名称',
   `process_name` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL DEFAULT '' COMMENT '工序',
+  `process_value` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL DEFAULT '' COMMENT '工序业务字典值，匹配plan_process字典value',
   `start_date` date NOT NULL COMMENT '开工日期',
   `finish_date` date NOT NULL COMMENT '完工日期',
   `work_area` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL DEFAULT '' COMMENT '工区',
@@ -39,6 +40,7 @@ CREATE TABLE IF NOT EXISTS `sf_component_plan_detail` (
   PRIMARY KEY (`detail_id`) USING BTREE,
   UNIQUE KEY `uk_sf_cpd_unique` (`plan_id`, `job_no`, `component_name`, `process_name`, `work_area`) USING BTREE,
   KEY `idx_sf_cpd_plan` (`plan_id`) USING BTREE,
+  KEY `idx_sf_cpd_process_value` (`process_value`) USING BTREE,
   KEY `idx_sf_cpd_plan_del` (`plan_id`, `del_flag`) USING BTREE,
   KEY `idx_sf_cpd_job` (`job_no`) USING BTREE,
   KEY `idx_sf_cpd_work_area` (`work_area`) USING BTREE

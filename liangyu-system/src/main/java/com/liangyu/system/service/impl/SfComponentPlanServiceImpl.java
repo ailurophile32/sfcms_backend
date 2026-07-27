@@ -60,6 +60,8 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
 
     private static final String WORK_AREA_DICT = "work_area";
 
+    private static final String PLAN_PROCESS_DICT = "plan_process";
+
     private static final String PLAN_MONTH_API_FORMAT = "yyyy-MM";
 
     private static final String PLAN_MONTH_PICKER_FORMAT = "YYYY-MM";
@@ -352,6 +354,7 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
         assertDetailNotReferenced(detail.getDetailId());
         detail.setPlanId(oldDetail.getPlanId());
         detail.setWorkArea(matchWorkArea(detail.getWorkArea(), loadWorkAreaDicts()));
+        detail.setProcessValue(matchPlanProcessValue(detail.getProcessName(), loadPlanProcessDicts()));
         normalizeDetail(detail);
         validateDetail(detail);
         if (!checkDetailUnique(detail))
@@ -395,7 +398,7 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
     public Map<String, Object> importComponentPlan(MultipartFile file, String planMonth, boolean replace, String operName)
     {
         String normalizedMonth = normalizePlanMonth(planMonth);
-        ImportParseResult parseResult = parseImportFile(file, loadWorkAreaDicts());
+        ImportParseResult parseResult = parseImportFile(file, loadWorkAreaDicts(), loadPlanProcessDicts());
         Map<String, Object> result = new HashMap<>();
         result.put("total", parseResult.totalRows);
         result.put("errors", parseResult.errors);
@@ -481,7 +484,8 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
         componentPlanMapper.refreshComponentPlanStats(plan.getPlanId(), operName);
     }
 
-    private ImportParseResult parseImportFile(MultipartFile file, List<SfDictData> workAreas)
+    private ImportParseResult parseImportFile(MultipartFile file, List<SfDictData> workAreas,
+        List<SfDictData> planProcesses)
     {
         validateImportFile(file);
         ImportParseResult result = new ImportParseResult();
@@ -509,7 +513,7 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
                 result.totalRows++;
                 try
                 {
-                    SfComponentPlanDetail detail = readDetail(row, header, workAreas);
+                    SfComponentPlanDetail detail = readDetail(row, header, workAreas, planProcesses);
                     normalizeDetail(detail);
                     validateDetail(detail);
                     String key = buildDetailKey(detail);
@@ -582,12 +586,14 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
         return new HashMap<>();
     }
 
-    private SfComponentPlanDetail readDetail(Row row, Map<String, Integer> header, List<SfDictData> workAreas)
+    private SfComponentPlanDetail readDetail(Row row, Map<String, Integer> header, List<SfDictData> workAreas,
+        List<SfDictData> planProcesses)
     {
         SfComponentPlanDetail detail = new SfComponentPlanDetail();
         detail.setJobNo(readText(row, header.get("jobNo")));
         detail.setComponentName(readText(row, header.get("componentName")));
         detail.setProcessName(readText(row, header.get("processName")));
+        detail.setProcessValue(matchPlanProcessValue(detail.getProcessName(), planProcesses));
         detail.setStartDate(readDate(row, header.get("startDate"), "开工日期"));
         detail.setFinishDate(readDate(row, header.get("finishDate"), "完工日期"));
         detail.setWorkArea(matchWorkArea(readText(row, header.get("workArea")), workAreas));
@@ -705,6 +711,36 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
             throw new ServiceException("工区字典未维护，请先在业务数据字典维护 work_area");
         }
         return workAreas;
+    }
+
+    private List<SfDictData> loadPlanProcessDicts()
+    {
+        List<SfDictData> planProcesses = dictDataService.selectDictDataByDictType(PLAN_PROCESS_DICT);
+        if (planProcesses == null || planProcesses.isEmpty())
+        {
+            throw new ServiceException("作业计划工序字典未维护，请先在业务数据字典维护 plan_process");
+        }
+        return planProcesses;
+    }
+
+    private String matchPlanProcessValue(String input, List<SfDictData> planProcesses)
+    {
+        String value = StringUtils.trimToEmpty(input);
+        for (SfDictData planProcess : planProcesses)
+        {
+            if ("0".equals(planProcess.getStatus()) && value.equalsIgnoreCase(planProcess.getDictValue()))
+            {
+                return planProcess.getDictValue();
+            }
+        }
+        for (SfDictData planProcess : planProcesses)
+        {
+            if ("0".equals(planProcess.getStatus()) && value.equals(planProcess.getDictLabel()))
+            {
+                return planProcess.getDictValue();
+            }
+        }
+        throw new ServiceException("工序[" + value + "]在数据字典中不存在或已停用，请先维护 plan_process");
     }
 
     private String matchWorkArea(String input, List<SfDictData> workAreas)

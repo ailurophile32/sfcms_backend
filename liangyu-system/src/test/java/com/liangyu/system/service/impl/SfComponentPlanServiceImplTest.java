@@ -57,6 +57,8 @@ class SfComponentPlanServiceImplTest
         setField("dictDataService", dictService);
         when(dictService.selectDictDataByDictType("work_area"))
             .thenReturn(List.of(dict("试装", "1"), dict("线圈", "2")));
+        when(dictService.selectDictDataByDictType("plan_process"))
+            .thenReturn(List.of(dict("下料", "cut")));
     }
 
     @Test
@@ -81,6 +83,7 @@ class SfComponentPlanServiceImplTest
         verify(mapper).restoreComponentPlanDetail(captor.capture());
         assertEquals(11L, captor.getValue().getDetailId());
         assertEquals("1", captor.getValue().getWorkArea());
+        assertEquals("cut", captor.getValue().getProcessValue());
         verify(mapper, never()).insertComponentPlanDetail(any());
     }
 
@@ -101,6 +104,22 @@ class SfComponentPlanServiceImplTest
         ArgumentCaptor<SfComponentPlanDetail> captor = ArgumentCaptor.forClass(SfComponentPlanDetail.class);
         verify(mapper).updateComponentPlanDetail(captor.capture());
         assertEquals("1", captor.getValue().getWorkArea());
+        assertEquals("cut", captor.getValue().getProcessValue());
+    }
+
+    @Test
+    void updateDetailRejectsUnknownProcess()
+    {
+        SfComponentPlanDetail oldDetail = detail();
+        oldDetail.setDetailId(12L);
+        oldDetail.setPlanId(7L);
+        when(mapper.selectComponentPlanDetailById(12L)).thenReturn(oldDetail);
+
+        SfComponentPlanDetail changed = detail();
+        changed.setDetailId(12L);
+        changed.setProcessName("未知工序");
+
+        assertThrows(ServiceException.class, () -> service.updateComponentPlanDetail(changed, "tester"));
     }
 
     @Test

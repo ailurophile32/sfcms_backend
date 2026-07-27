@@ -10,6 +10,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="workAreaLabel" column="work_area_label" />
         <result property="sortOrder"  column="sort_order"  />
         <result property="status"     column="status"      />
+        <result property="createUserId" column="create_user_id" />
         <result property="remark"     column="remark"      />
         <result property="createBy"   column="create_by"   />
         <result property="createTime" column="create_time" />
@@ -39,7 +40,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                    order by d.dict_sort asc, d.dict_code asc
                    limit 1
                ), w.work_area) as work_area_label,
-               w.sort_order, w.status, w.remark,
+               w.sort_order, w.status, w.remark, w.create_user_id,
                w.create_by, w.create_time, w.update_by, w.update_time,
                (
                    select group_concat(ifnull(u.nick_name, u.user_name) order by u.rel_id separator '、')
@@ -129,11 +130,13 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         insert into sf_work_area_staff(
             work_area, sort_order, status,
             <if test="remark != null">remark,</if>
+            <if test="createUserId != null">create_user_id,</if>
             <if test="createBy != null and createBy != ''">create_by,</if>
             create_time
         ) values (
             #{workArea}, #{sortOrder}, #{status},
             <if test="remark != null">#{remark},</if>
+            <if test="createUserId != null">#{createUserId},</if>
             <if test="createBy != null and createBy != ''">#{createBy},</if>
             sysdate()
         )
