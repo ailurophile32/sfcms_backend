@@ -2,6 +2,7 @@ package com.liangyu.system.service.impl;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -9,6 +10,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.io.ByteArrayOutputStream;
+import java.io.ByteArrayInputStream;
 import java.lang.reflect.Field;
 import java.util.Date;
 import java.util.List;
@@ -16,15 +18,18 @@ import java.util.Map;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
+import org.apache.poi.ss.usermodel.WorkbookFactory;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.mock.web.MockHttpServletResponse;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.system.domain.SfComponentPlan;
 import com.liangyu.system.domain.SfComponentPlanDetail;
 import com.liangyu.system.domain.SfDictData;
+import com.liangyu.system.domain.vo.SfComponentPlanExportRequest;
 import com.liangyu.system.mapper.SfComponentPlanMapper;
 import com.liangyu.system.service.ISfDictDataService;
 
@@ -108,6 +113,77 @@ class SfComponentPlanServiceImplTest
         verify(mapper, never()).insertComponentPlanDetail(any());
     }
 
+    @Test
+    void exportMergesCompatibleSingleAndMultiplePlanIdsIntoOneWorkbook() throws Exception
+    {
+        when(mapper.selectComponentPlanById(1L)).thenReturn(plan(1L, "2026-08"));
+        when(mapper.selectComponentPlanById(2L)).thenReturn(plan(2L, "2026-09"));
+        when(mapper.selectComponentPlanDetailList(any(SfComponentPlanDetail.class))).thenAnswer(invocation -> {
+            SfComponentPlanDetail query = invocation.getArgument(0);
+            return List.of(exportDetail(query.getPlanId(), "GJ-00" + query.getPlanId()));
+        });
+        SfComponentPlanExportRequest request = new SfComponentPlanExportRequest();
+        request.setPlanId(1L);
+        request.setPlanIds(new Long[] {2L, 1L});
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        service.exportComponentPlan(response, request);
+
+        verify(mapper).selectComponentPlanById(1L);
+        verify(mapper).selectComponentPlanById(2L);
+        assertTrue(response.getHeader("Content-Disposition").contains("attachment"));
+        try (Workbook workbook = WorkbookFactory.create(new ByteArrayInputStream(response.getContentAsByteArray())))
+        {
+            Sheet sheet = workbook.getSheet("部套件计划明细");
+            assertEquals("部套件计划ID", sheet.getRow(0).getCell(0).getStringCellValue());
+            assertEquals("计划年月", sheet.getRow(0).getCell(1).getStringCellValue());
+            assertEquals(3, sheet.getPhysicalNumberOfRows());
+            assertEquals(1D, sheet.getRow(1).getCell(0).getNumericCellValue());
+            assertEquals("2026-08", sheet.getRow(1).getCell(1).getStringCellValue());
+            assertEquals(2D, sheet.getRow(2).getCell(0).getNumericCellValue());
+            assertEquals("试装", sheet.getRow(2).getCell(7).getStringCellValue());
+        }
+    }
+
+    @Test
+    void exportAllUsesCurrentFiltersAndSortWithoutPaging() throws Exception
+    {
+        SfComponentPlan earlier = plan(8L, "2026-08");
+        SfComponentPlan later = plan(9L, "2026-09");
+        when(mapper.selectComponentPlanList(any(SfComponentPlan.class))).thenReturn(List.of(later, earlier));
+        when(mapper.selectComponentPlanDetailList(any(SfComponentPlanDetail.class))).thenAnswer(invocation -> {
+            SfComponentPlanDetail query = invocation.getArgument(0);
+            return List.of(exportDetail(query.getPlanId(), "GJ-00" + query.getPlanId()));
+        });
+        SfComponentPlanExportRequest request = new SfComponentPlanExportRequest();
+        request.setAll(true);
+        request.setPlanMonth("2026-08");
+        request.setFilter("部套件");
+        request.setOrderByColumn("planMonth");
+        request.setIsAsc("ascending");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        service.exportComponentPlan(response, request);
+
+        ArgumentCaptor<SfComponentPlan> queryCaptor = ArgumentCaptor.forClass(SfComponentPlan.class);
+        verify(mapper).selectComponentPlanList(queryCaptor.capture());
+        assertEquals("2026-08", queryCaptor.getValue().getPlanMonth());
+        assertEquals("部套件", queryCaptor.getValue().getFilter());
+        try (Workbook workbook = WorkbookFactory.create(new ByteArrayInputStream(response.getContentAsByteArray())))
+        {
+            Sheet sheet = workbook.getSheet("部套件计划明细");
+            assertEquals(8D, sheet.getRow(1).getCell(0).getNumericCellValue());
+            assertEquals(9D, sheet.getRow(2).getCell(0).getNumericCellValue());
+        }
+    }
+
+    @Test
+    void exportRejectsEmptySelection()
+    {
+        assertThrows(ServiceException.class,
+            () -> service.exportComponentPlan(new MockHttpServletResponse(), new SfComponentPlanExportRequest()));
+    }
+
     private SfComponentPlanDetail detail()
     {
         SfComponentPlanDetail detail = new SfComponentPlanDetail();
@@ -117,6 +193,22 @@ class SfComponentPlanServiceImplTest
         detail.setStartDate(new Date());
         detail.setFinishDate(new Date());
         detail.setWorkArea("1");
+        return detail;
+    }
+
+    private SfComponentPlan plan(Long planId, String planMonth)
+    {
+        SfComponentPlan plan = new SfComponentPlan();
+        plan.setPlanId(planId);
+        plan.setPlanMonth(planMonth);
+        return plan;
+    }
+
+    private SfComponentPlanDetail exportDetail(Long planId, String jobNo)
+    {
+        SfComponentPlanDetail detail = detail();
+        detail.setPlanId(planId);
+        detail.setJobNo(jobNo);
         return detail;
     }
 

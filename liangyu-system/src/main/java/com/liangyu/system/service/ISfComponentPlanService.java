@@ -2,9 +2,11 @@ package com.liangyu.system.service;
 
 import java.util.List;
 import java.util.Map;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.multipart.MultipartFile;
 import com.liangyu.system.domain.SfComponentPlan;
 import com.liangyu.system.domain.SfComponentPlanDetail;
+import com.liangyu.system.domain.vo.SfComponentPlanExportRequest;
 
 /**
  * 部套件计划 Service。
@@ -42,4 +44,6 @@ public interface ISfComponentPlanService
     int deleteComponentPlanDetailByIds(Long[] detailIds, String operName);
 
     Map<String, Object> importComponentPlan(MultipartFile file, String planMonth, boolean replace, String operName);
+
+    void exportComponentPlan(HttpServletResponse response, SfComponentPlanExportRequest request);
 }
