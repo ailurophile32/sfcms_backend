@@ -1759,7 +1759,7 @@ class SfWorkContactServiceImplTest
         when(workflowInstanceService.selectWorkflowLogsByInstanceId(88L)).thenReturn(List.of());
         when(workflowInstanceService.selectWorkflowTaskHistory(88L)).thenReturn(List.of(task));
 
-        JSONObject result = service.selectWorkflowHistory(8L);
+        JSONObject result = service.selectWorkflowHistory(8L, "admin", 1L);
 
         assertEquals(1, result.getJSONArray("rounds").size());
         JSONObject projectedTask = result.getJSONArray("rounds").getJSONObject(0)
