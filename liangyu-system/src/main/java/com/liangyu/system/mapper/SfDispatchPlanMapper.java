@@ -42,6 +42,12 @@ public interface SfDispatchPlanMapper
 
     int softDeleteDispatchPlanDetailByPlanIds(@Param("planIds") Long[] planIds, @Param("updateBy") String updateBy);
 
+    /** 查询仍关联厂内见证计划的生产调度计划数量。 */
+    int countActiveInternalWitnessPlansBySourcePlanId(@Param("planId") Long planId);
+
+    /** 查询仍关联厂内见证计划的生产调度明细数量。 */
+    int countActiveInternalWitnessPlansBySourceDetailId(@Param("detailId") Long detailId);
+
     int refreshDispatchPlanStats(@Param("planId") Long planId, @Param("updateBy") String updateBy);
 
     int updateWitnessPlanStatusByDetailIds(@Param("detailIds") Long[] detailIds,

@@ -208,6 +208,67 @@ class SfDispatchPlanServiceImplTest
     }
 
     @Test
+    void updateDetailRejectsInternalWitnessReferencedDetail()
+    {
+        SfDispatchPlanDetail oldDetail = detail("1");
+        oldDetail.setDetailId(12L);
+        oldDetail.setPlanId(7L);
+        when(mapper.selectDispatchPlanDetailById(12L)).thenReturn(oldDetail);
+        when(mapper.countActiveInternalWitnessPlansBySourceDetailId(12L)).thenReturn(1);
+        SfDispatchPlanDetail changed = detail("1");
+        changed.setDetailId(12L);
+
+        ServiceException error = assertThrows(ServiceException.class,
+            () -> service.updateDispatchPlanDetail(changed, "tester"));
+
+        assertEquals("制造作业计划明细已被厂内见证计划引用，不能修改或删除", error.getMessage());
+        verify(mapper, never()).updateDispatchPlanDetail(any(SfDispatchPlanDetail.class));
+    }
+
+    @Test
+    void deletePlanRejectsInternalWitnessReferencedPlan()
+    {
+        when(mapper.countActiveInternalWitnessPlansBySourcePlanId(7L)).thenReturn(1);
+
+        ServiceException error = assertThrows(ServiceException.class,
+            () -> service.deleteDispatchPlanByIds(new Long[] {7L}, "tester"));
+
+        assertEquals("生产调度计划已被厂内见证计划引用，不能修改或删除", error.getMessage());
+        verify(mapper, never()).softDeleteDispatchPlanByIds(any(Long[].class), any(String.class));
+    }
+
+    @Test
+    void updatePlanRejectsInternalWitnessReferencedPlan()
+    {
+        SfDispatchPlan plan = exportPlan(7L, "2026-07");
+        plan.setMeetingDate(new Date());
+        when(mapper.selectDispatchPlanById(7L)).thenReturn(plan);
+        when(mapper.countActiveInternalWitnessPlansBySourcePlanId(7L)).thenReturn(1);
+
+        ServiceException error = assertThrows(ServiceException.class,
+            () -> service.updateDispatchPlan(plan, "tester"));
+
+        assertEquals("生产调度计划已被厂内见证计划引用，不能修改或删除", error.getMessage());
+        verify(mapper, never()).updateDispatchPlan(any(SfDispatchPlan.class));
+    }
+
+    @Test
+    void deleteDetailRejectsInternalWitnessReferencedDetail()
+    {
+        SfDispatchPlanDetail detail = detail("1");
+        detail.setDetailId(12L);
+        detail.setPlanId(7L);
+        when(mapper.selectDispatchPlanDetailById(12L)).thenReturn(detail);
+        when(mapper.countActiveInternalWitnessPlansBySourceDetailId(12L)).thenReturn(1);
+
+        ServiceException error = assertThrows(ServiceException.class,
+            () -> service.deleteDispatchPlanDetailByIds(new Long[] {12L}, "tester"));
+
+        assertEquals("制造作业计划明细已被厂内见证计划引用，不能修改或删除", error.getMessage());
+        verify(mapper, never()).softDeleteDispatchPlanDetailByIds(any(Long[].class), any(String.class));
+    }
+
+    @Test
     void metaMarksOnlyActionItemSheetAsRequired()
     {
         Map<String, Object> meta = service.selectDispatchPlanMeta();
