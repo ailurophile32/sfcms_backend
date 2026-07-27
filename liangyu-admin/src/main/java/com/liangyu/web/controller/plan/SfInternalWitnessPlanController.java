@@ -57,7 +57,8 @@ public class SfInternalWitnessPlanController extends BaseController
     public TableDataInfo list(SfInternalWitnessPlan plan)
     {
         startInternalWitnessListPage();
-        List<SfInternalWitnessPlan> list = internalWitnessPlanService.selectInternalWitnessPlanList(plan);
+        List<SfInternalWitnessPlan> list = internalWitnessPlanService.selectInternalWitnessPlanList(plan,
+                SecurityUtils.getUserId());
         return getDataTable(list);
     }
 
@@ -161,7 +162,7 @@ public class SfInternalWitnessPlanController extends BaseController
     }
 
     @Log(title = "厂内见证计划撤回", businessType = BusinessType.UPDATE)
-    @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:withdraw') or @workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).INTERNAL_WITNESS_PLAN.code())")
+    @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:withdraw') or @ss.hasPermi('planManagement:internalWitnessPlan:list') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).INTERNAL_WITNESS_PLAN.code())")
     @PostMapping("/withdraw")
     public AjaxResult withdraw(@RequestBody Long[] planIds)
     {

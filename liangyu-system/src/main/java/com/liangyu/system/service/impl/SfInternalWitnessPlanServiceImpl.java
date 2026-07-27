@@ -138,7 +138,13 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     @Override
     public List<SfInternalWitnessPlan> selectInternalWitnessPlanList(SfInternalWitnessPlan plan, Long userId)
     {
-        return selectInternalWitnessPlanList(plan);
+        List<SfInternalWitnessPlan> list = internalWitnessPlanMapper.selectInternalWitnessPlanList(plan);
+        for (SfInternalWitnessPlan item : list)
+        {
+            fillDisplayLabels(item);
+            enrichWithdrawPermission(item, userId);
+        }
+        return list;
     }
 
     @Override
@@ -235,13 +241,20 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     {
         SfInternalWitnessPlan current = requireLockedExisting(planId);
         requireStatus(current, SfInternalWitnessPlanStatus.ISSUED_CONFIRMING);
+        // 工区确认允许校正计划见证日期；其他流程流转仍只写流程状态。
+        boolean writeWitnessDate = request != null && request.getPlannedWitnessDate() != null;
+        if (writeWitnessDate)
+        {
+            current.setPlannedWitnessDate(request.getPlannedWitnessDate());
+            current.setNoticeDate(calculateNoticeDate(current.getPlannedWitnessDate(), current.getNoticeWorkDays()));
+        }
         SysWorkflowInstance active = requireWorkflowInstance(current);
         int nodeIndex = active.getCurrentNodeIndex() == null ? NODE_CONFIRM : active.getCurrentNodeIndex();
         SysWorkflowInstance instance = workflowInstanceService.advanceWorkflowInstance(active.getInstanceId(), nodeIndex,
                 "approve", userId, operName, request == null ? null : request.getWorkflowOpinion(), operName);
         applyWorkflow(current, instance);
         current.setUpdateBy(operName);
-        updateWorkflowState(current, operName);
+        updateWorkflowState(current, operName, writeWitnessDate);
         return selectInternalWitnessPlanById(planId, userId);
     }
 
@@ -442,9 +455,9 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             {
                 throw new ServiceException("流程实例已结束，不能撤回");
             }
-            if (!canCreateIssue(userId))
+            if (!canWithdraw(current, active, userId))
             {
-                throw new ServiceException("当前用户没有流程配置节点1权限，不能撤回");
+                throw new ServiceException("当前用户不是流程节点1办理人，不能撤回");
             }
             workflowInstanceService.cancelWorkflowInstance(active.getInstanceId(), userId, operName, operName);
             current.setPlanStatus(SfInternalWitnessPlanStatus.TO_ISSUE.getCode());
@@ -787,11 +800,21 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
 
     private void updateWorkflowState(SfInternalWitnessPlan plan, String operName)
     {
+        updateWorkflowState(plan, operName, false);
+    }
+
+    private void updateWorkflowState(SfInternalWitnessPlan plan, String operName, boolean writeWitnessDate)
+    {
         SfInternalWitnessPlan state = new SfInternalWitnessPlan();
         state.setPlanId(plan.getPlanId());
         state.setWorkflowInstanceId(plan.getWorkflowInstanceId());
         state.setPlanStatus(plan.getPlanStatus());
         state.setUpdateBy(operName);
+        if (writeWitnessDate)
+        {
+            state.setPlannedWitnessDate(plan.getPlannedWitnessDate());
+            state.setNoticeDate(plan.getNoticeDate());
+        }
         if (internalWitnessPlanMapper.updateWorkflowState(state) <= 0)
         {
             throw new ServiceException("厂内见证计划流程状态写回失败");
@@ -853,6 +876,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         {
             return;
         }
+        SysWorkflowInstance activeInstance = null;
         try
         {
             if (plan.getWorkflowInstanceId() == null)
@@ -865,6 +889,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             else
             {
                 SysWorkflowInstance instance = workflowInstanceService.selectWorkflowInstanceById(plan.getWorkflowInstanceId());
+                activeInstance = instance;
                 if (instance != null)
                 {
                     if (Integer.valueOf(WorkflowInstanceStatus.CANCELLED.getCode()).equals(instance.getInstanceStatus()))
@@ -899,11 +924,35 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             }
             plan.setCanOperate(canOperate(plan, userId));
             plan.setCanReject(canReject(plan, userId));
+            plan.setCanWithdraw(canWithdraw(plan, activeInstance, userId));
         }
         catch (ServiceException ignored)
         {
             plan.setCanOperate(false);
             plan.setCanReject(false);
+            plan.setCanWithdraw(false);
+        }
+    }
+
+    /** Exposes the one allowed withdraw actor for list rows without granting full node-operation rights. */
+    private void enrichWithdrawPermission(SfInternalWitnessPlan plan, Long userId)
+    {
+        if (plan == null || plan.getWorkflowInstanceId() == null)
+        {
+            if (plan != null)
+            {
+                plan.setCanWithdraw(false);
+            }
+            return;
+        }
+        try
+        {
+            SysWorkflowInstance instance = workflowInstanceService.selectWorkflowInstanceById(plan.getWorkflowInstanceId());
+            plan.setCanWithdraw(canWithdraw(plan, instance, userId));
+        }
+        catch (ServiceException ignored)
+        {
+            plan.setCanWithdraw(false);
         }
     }
 
@@ -1026,6 +1075,49 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     private boolean canReject(SfInternalWitnessPlan plan, Long userId)
     {
         return Boolean.TRUE.equals(plan.getCanReject()) && plan.getWorkflowInstanceId() != null && canOperate(plan, userId);
+    }
+
+    /** Withdraw uses the frozen first-node assignees, not the current node or latest workflow config. */
+    private boolean canWithdraw(SfInternalWitnessPlan plan, SysWorkflowInstance instance, Long userId)
+    {
+        if (plan == null || instance == null || userId == null
+                || !Objects.equals(plan.getPlanStatus(), SfInternalWitnessPlanStatus.ISSUED_CONFIRMING.getCode())
+                || !Integer.valueOf(WorkflowInstanceStatus.RUNNING.getCode()).equals(instance.getInstanceStatus())
+                || !Objects.equals(instance.getCurrentNodeIndex(), NODE_CONFIRM))
+        {
+            return false;
+        }
+        JSONArray nodes = readNodes(instance.getConfigSnapshot());
+        if (nodes.size() <= NODE_ISSUE)
+        {
+            return false;
+        }
+        JSONArray firstNodeAssignees = nodes.getJSONObject(NODE_ISSUE).getJSONArray("assignees");
+        if (firstNodeAssignees != null && !firstNodeAssignees.isEmpty())
+        {
+            return containsSnapshotAssignee(firstNodeAssignees, userId);
+        }
+        return isWorkflowCreator(instance, userId);
+    }
+
+    private boolean containsSnapshotAssignee(JSONArray assignees, Long userId)
+    {
+        for (int i = 0; i < assignees.size(); i++)
+        {
+            JSONObject assignee = assignees.getJSONObject(i);
+            if (userId.equals(assignee.getLong("userId")))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean isWorkflowCreator(SysWorkflowInstance instance, Long userId)
+    {
+        String createBy = StringUtils.trimToEmpty(instance.getCreateBy());
+        SysUser creator = StringUtils.isBlank(createBy) ? null : sysUserMapper.selectUserByUserName(createBy);
+        return creator != null && userId.equals(creator.getUserId());
     }
 
     private List<Long> defaultIssueAssigneeIds(SfInternalWitnessPlan plan, JSONArray nodes)

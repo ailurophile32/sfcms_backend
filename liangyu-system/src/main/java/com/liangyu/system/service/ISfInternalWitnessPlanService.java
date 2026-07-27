@@ -22,7 +22,7 @@ public interface ISfInternalWitnessPlanService
 
     List<SfInternalWitnessPlan> selectInternalWitnessPlanList(SfInternalWitnessPlan plan);
 
-    /** Compatibility overload; list rows do not include workflow operation flags. */
+    /** Compatibility overload; list rows include the current user's withdraw visibility flag. */
     List<SfInternalWitnessPlan> selectInternalWitnessPlanList(SfInternalWitnessPlan plan, Long userId);
 
     SfInternalWitnessPlan selectInternalWitnessPlanById(Long planId);

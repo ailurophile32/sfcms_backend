@@ -183,6 +183,10 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         update sf_internal_witness_plan
         set workflow_instance_id = #{workflowInstanceId},
             plan_status = #{planStatus},
+            <if test="plannedWitnessDate != null">
+            planned_witness_date = #{plannedWitnessDate},
+            notice_date = #{noticeDate},
+            </if>
             update_by = #{updateBy},
             update_time = sysdate()
         where plan_id = #{planId} and del_flag = '0'

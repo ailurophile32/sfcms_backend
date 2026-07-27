@@ -1,0 +1,127 @@
+package com.liangyu.system.domain;
+
+import com.alibaba.fastjson2.JSONArray;
+import com.liangyu.common.annotation.Excel;
+import com.liangyu.common.config.serializer.FlexibleDateDeserializer;
+import com.liangyu.common.core.domain.BaseEntity;
+import java.util.Date;
+import java.util.List;
+import lombok.Data;
+import lombok.EqualsAndHashCode;
+import tools.jackson.databind.annotation.JsonDeserialize;
+
+@Data
+@EqualsAndHashCode(callSuper = true)
+public class SfWitnessNotice extends BaseEntity
+{
+    private static final long serialVersionUID = 1L;
+
+    private Long noticeId;
+    private Long internalPlanId;
+    private Long workflowInstanceId;
+    private String activeKey;
+
+    @Excel(name = "通知单编号")
+    private String noticeNo;
+
+    @Excel(name = "大分类")
+    private String categoryTypeLabel;
+    private Integer categoryType;
+
+    @Excel(name = "产品类型")
+    private String productTypeLabel;
+    private Integer productType;
+
+    @Excel(name = "工号")
+    private String jobNo;
+
+    @Excel(name = "项目")
+    private String projectName;
+
+    private Integer planBasis;
+
+    @Excel(name = "见证部件")
+    private String componentName;
+
+    @Excel(name = "供方名称")
+    private String supplierName;
+
+    @Excel(name = "工序")
+    private String planProcess;
+
+    @Excel(name = "见证点")
+    private String witnessPoint;
+
+    @JsonDeserialize(using = FlexibleDateDeserializer.class)
+    private Date plannedWitnessDate;
+
+    @Excel(name = "见证日期", dateFormat = "yyyy-MM-dd")
+    @JsonDeserialize(using = FlexibleDateDeserializer.class)
+    private Date witnessDate;
+
+    private Integer noticeWorkDays;
+
+    @JsonDeserialize(using = FlexibleDateDeserializer.class)
+    private Date noticeDate;
+
+    private String workArea;
+    private String serialNo;
+    private Integer isAb;
+    private Integer matchOffset;
+
+    @Excel(name = "客户见证")
+    private String customerWitnessLabel;
+    private Integer customerWitness;
+
+    @Excel(name = "是否核电")
+    private String isNuclearLabel;
+    private Integer isNuclear;
+
+    private Integer supplierWitness;
+    private String supplierContact;
+    private String supplierPhone;
+    private String customerAttendJson;
+    private String internalAttendJson;
+
+    @JsonDeserialize(using = FlexibleDateDeserializer.class)
+    private Date customerAttendDate;
+
+    private String executionJson;
+    private Integer witnessResult;
+    private String auditJson;
+    private Integer auditResult;
+    private String formJson;
+    private String attachmentJson;
+
+    @Excel(name = "当前阶段")
+    private String stageLabel;
+    private Integer stage;
+
+    @Excel(name = "进度")
+    private Integer progress;
+
+    @Excel(name = "状态")
+    private String statusLabel;
+    private Integer status;
+
+    private Integer version;
+    private String delFlag;
+    private String filter;
+    private String noticeIds;
+
+    private String currentNodeCode;
+    private String currentNodeName;
+    private Integer currentNodeType;
+    private List<Long> currentAssigneeIds;
+    private String currentAssigneeName;
+    private Integer signMode;
+    private Integer completedAssigneeCount;
+    private Integer totalAssigneeCount;
+    private Integer historyComplete;
+    private Boolean canOperate;
+    private Boolean canTerminate;
+    private Boolean canReject;
+    private String submitButtonText;
+    private JSONArray workflowNodes;
+    private String workflowOpinion;
+}

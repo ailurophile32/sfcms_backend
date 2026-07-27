@@ -239,6 +239,9 @@ public class SfInternalWitnessPlan extends BaseEntity
 
     private Boolean canReject;
 
+    /** Whether the current user may withdraw the plan from the confirmation node. */
+    private Boolean canWithdraw;
+
     private String submitButtonText;
 
     private List<Long> defaultIssueAssigneeUserIds;
