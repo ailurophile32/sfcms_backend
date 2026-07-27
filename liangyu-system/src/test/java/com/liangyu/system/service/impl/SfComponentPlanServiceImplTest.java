@@ -142,6 +142,7 @@ class SfComponentPlanServiceImplTest
         verify(mapper).updateComponentPlanDetail(captor.capture());
         assertEquals("1", captor.getValue().getWorkArea());
         assertEquals("cut", captor.getValue().getProcessValue());
+        assertEquals("下料", captor.getValue().getProcessName());
     }
 
     @Test

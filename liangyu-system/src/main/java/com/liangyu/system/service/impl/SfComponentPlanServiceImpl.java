@@ -360,7 +360,9 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
         assertDetailNotReferenced(detail.getDetailId());
         detail.setPlanId(oldDetail.getPlanId());
         detail.setWorkArea(matchWorkArea(detail.getWorkArea(), loadWorkAreaDicts()));
-        detail.setProcessValue(matchPlanProcessValue(detail.getProcessName(), loadPlanProcessDicts()));
+        SfDictData matchedProcess = matchPlanProcessDict(detail.getProcessName(), loadPlanProcessDicts());
+        detail.setProcessValue(matchedProcess.getDictValue());
+        detail.setProcessName(matchedProcess.getDictLabel());
         normalizeDetail(detail);
         validateDetail(detail);
         if (!checkDetailUnique(detail))
@@ -698,8 +700,9 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
         SfComponentPlanDetail detail = new SfComponentPlanDetail();
         detail.setJobNo(readText(row, header.get("jobNo")));
         detail.setComponentName(readText(row, header.get("componentName")));
-        detail.setProcessName(readText(row, header.get("processName")));
-        detail.setProcessValue(matchPlanProcessValue(detail.getProcessName(), planProcesses));
+        SfDictData matchedProcess = matchPlanProcessDict(readText(row, header.get("processName")), planProcesses);
+        detail.setProcessValue(matchedProcess.getDictValue());
+        detail.setProcessName(matchedProcess.getDictLabel());
         detail.setStartDate(readDate(row, header.get("startDate"), "开工日期"));
         detail.setFinishDate(readDate(row, header.get("finishDate"), "完工日期"));
         detail.setWorkArea(matchWorkArea(readText(row, header.get("workArea")), workAreas));
@@ -829,21 +832,21 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
         return planProcesses;
     }
 
-    private String matchPlanProcessValue(String input, List<SfDictData> planProcesses)
+    private SfDictData matchPlanProcessDict(String input, List<SfDictData> planProcesses)
     {
         String value = StringUtils.trimToEmpty(input);
         for (SfDictData planProcess : planProcesses)
         {
             if ("0".equals(planProcess.getStatus()) && value.equalsIgnoreCase(planProcess.getDictValue()))
             {
-                return planProcess.getDictValue();
+                return planProcess;
             }
         }
         for (SfDictData planProcess : planProcesses)
         {
             if ("0".equals(planProcess.getStatus()) && value.equals(planProcess.getDictLabel()))
             {
-                return planProcess.getDictValue();
+                return planProcess;
             }
         }
         throw new ServiceException("工序[" + value + "]在数据字典中不存在或已停用，请先维护 plan_process");
