@@ -157,9 +157,10 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
     }
 
     @Override
-    public JSONObject selectCnncQualityPlanChangeOptions(boolean includeWorkflow)
+    public JSONObject selectCnncQualityPlanChangeOptions(boolean includeWorkflow, Long userId)
     {
         JSONObject data = new JSONObject();
+        data.put("initialCanOperate", canCreateDraft(userId));
         data.put("statusOptions", optionArray(new Object[][] {
                 { "草稿", STATUS_DRAFT },
                 { "待编制", STATUS_WAIT_PREPARE },
@@ -185,6 +186,7 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
     public SfCnncQualityPlanChange insertCnncQualityPlanChange(SfCnncQualityPlanChange change, String operName,
             Long userId)
     {
+        requireCreateDraftPermission(userId);
         checkBody(change);
         SfNuclearQualityPlan source = requireCnncSource(change.getSourcePlanId());
         inheritSource(change, source);
@@ -249,6 +251,7 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
         SysWorkflowInstance instance;
         if (current.getWorkflowInstanceId() == null)
         {
+            requireCreateDraftPermission(userId);
             validateChangeApply(current);
             instance = workflowInstanceService.startWorkflowInstance(FORM_KEY, current.getChangeId(), current.getChangeNo(), operName);
             instance = workflowInstanceService.advanceWorkflowInstance(instance.getInstanceId(), 0, "submit",
@@ -494,8 +497,7 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
         }
         if (change.getWorkflowInstanceId() == null)
         {
-            return workflowInstanceService.isFirstNodeAssignee(FORM_KEY, userId)
-                    || workflowInstanceService.isWorkflowManager(FORM_KEY, userId);
+            return canCreateDraft(userId);
         }
         return workflowInstanceService.isCurrentAssignee(FORM_KEY, change.getWorkflowInstanceId(), userId)
                 || workflowInstanceService.isWorkflowManager(FORM_KEY, userId);
@@ -503,8 +505,17 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
 
     private boolean canCreateDraft(Long userId)
     {
-        return userId != null && (workflowInstanceService.isFirstNodeAssignee(FORM_KEY, userId)
+        return userId != null && (!workflowInstanceService.hasFirstNodeAssignees(FORM_KEY)
+                || workflowInstanceService.isFirstNodeAssignee(FORM_KEY, userId)
                 || workflowInstanceService.isWorkflowManager(FORM_KEY, userId));
+    }
+
+    private void requireCreateDraftPermission(Long userId)
+    {
+        if (!canCreateDraft(userId))
+        {
+            throw new ServiceException("当前用户不是首节点办理人，不能新建中核质量计划变更单");
+        }
     }
 
     private void requireCopyPermission(Long userId)

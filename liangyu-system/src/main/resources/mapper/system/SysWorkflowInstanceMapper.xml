@@ -143,6 +143,11 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <update id="updateWorkflowInstance" parameterType="com.liangyu.system.domain.SysWorkflowInstance">
         update sys_workflow_instance
         <set>
+            config_id = #{configId},
+            flow_code = #{flowCode},
+            flow_name = #{flowName},
+            form_type = #{formType},
+            version = #{version},
             current_node_index = #{currentNodeIndex},
             current_node_code = #{currentNodeCode},
             current_node_round = #{currentNodeRound},
@@ -154,6 +159,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             current_action = #{currentAction},
             instance_status = #{instanceStatus},
             history_complete = #{historyComplete},
+            config_snapshot = #{configSnapshot},
             <if test="remark != null">remark = #{remark},</if>
             <if test="updateBy != null and updateBy != ''">update_by = #{updateBy},</if>
             update_time = sysdate()

@@ -112,7 +112,8 @@ public class SfInternalWitnessPlanController extends BaseController
     @PostMapping("/issue")
     public AjaxResult issue(@RequestBody Long[] planIds)
     {
-        return toAjax(internalWitnessPlanService.issueInternalWitnessPlanByIds(planIds, getUsername()));
+        return toAjax(internalWitnessPlanService.issueInternalWitnessPlanByIds(planIds, getUsername(),
+                SecurityUtils.getUserId()));
     }
 
     @Log(title = "Internal witness plan issue", businessType = BusinessType.UPDATE)

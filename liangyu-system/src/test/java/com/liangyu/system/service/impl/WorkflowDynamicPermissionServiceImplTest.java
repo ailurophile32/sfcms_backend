@@ -5,11 +5,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.liangyu.common.core.domain.entity.SysMenu;
 import com.liangyu.system.mapper.SysWorkflowTaskMapper;
 import com.liangyu.system.service.ISysMenuService;
 import com.liangyu.system.service.ISysWorkflowInstanceService;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -68,6 +72,30 @@ class WorkflowDynamicPermissionServiceImplTest
     }
 
     @Test
+    void workflowParticipantReceivesTaskMenuAndPermissions()
+    {
+        SysMenu witnessMenu = routeMenu(2015L, 0L, 2, "internalWitnessPlan", "planManagement/InternalWitnessPlan/index",
+                "planManagement:internalWitnessPlan:list");
+        SysMenu taskMenu = routeMenu(1981L, 0L, 1, "workflow-task", "system/WorkflowTask/index",
+                "system:workflowTask:list");
+        when(menuService.selectMenuById(2015L)).thenReturn(witnessMenu);
+        when(menuService.selectMenuChildrenByParentId(2015L)).thenReturn(List.of());
+        when(menuService.selectMenuById(1981L)).thenReturn(taskMenu);
+        when(menuService.selectMenuChildrenByParentId(1981L)).thenReturn(List.of(
+                buttonMenu(19811L, 1981L, 1, "system:workflowTask:query"),
+                buttonMenu(19812L, 1981L, 2, "system:workflowTask:read")));
+        when(workflowTaskMapper.existsWorkflowParticipant(5, 10L, 0, 2)).thenReturn(true);
+
+        Set<String> permissions = service.selectDynamicPermissions(10L);
+        List<SysMenu> menus = service.mergeDynamicMenus(new ArrayList<>(), 10L);
+
+        assertTrue(permissions.contains("system:workflowTask:list"));
+        assertTrue(permissions.contains("system:workflowTask:query"));
+        assertTrue(permissions.contains("system:workflowTask:read"));
+        assertTrue(menus.stream().anyMatch(menu -> Long.valueOf(1981L).equals(menu.getMenuId())));
+    }
+
+    @Test
     void participantQueryIsScopedByFormUserAndSoftDeletion() throws Exception
     {
         Path mapperPath = Path.of("src/main/resources/mapper/system/SysWorkflowTaskMapper.xml");
@@ -94,5 +122,31 @@ class WorkflowDynamicPermissionServiceImplTest
         assertTrue(sql.contains("`del_flag` = '0'"));
         assertTrue(signalPosition > guardPosition);
         assertTrue(deletePosition > signalPosition);
+    }
+
+    private SysMenu routeMenu(Long menuId, Long parentId, Integer orderNum, String path, String component, String perms)
+    {
+        SysMenu menu = new SysMenu();
+        menu.setMenuId(menuId);
+        menu.setParentId(parentId);
+        menu.setOrderNum(orderNum);
+        menu.setPath(path);
+        menu.setComponent(component);
+        menu.setMenuType("C");
+        menu.setStatus("0");
+        menu.setPerms(perms);
+        return menu;
+    }
+
+    private SysMenu buttonMenu(Long menuId, Long parentId, Integer orderNum, String perms)
+    {
+        SysMenu menu = new SysMenu();
+        menu.setMenuId(menuId);
+        menu.setParentId(parentId);
+        menu.setOrderNum(orderNum);
+        menu.setMenuType("F");
+        menu.setStatus("0");
+        menu.setPerms(perms);
+        return menu;
     }
 }

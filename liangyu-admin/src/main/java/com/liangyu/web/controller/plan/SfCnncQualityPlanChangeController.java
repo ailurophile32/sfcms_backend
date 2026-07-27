@@ -61,7 +61,7 @@ public class SfCnncQualityPlanChangeController extends BaseController
     @GetMapping("/options")
     public AjaxResult options(@RequestParam(defaultValue = "false") boolean includeWorkflow)
     {
-        return success(changeService.selectCnncQualityPlanChangeOptions(includeWorkflow));
+        return success(changeService.selectCnncQualityPlanChangeOptions(includeWorkflow, SecurityUtils.getUserId()));
     }
 
     /** 查询可继承的中核质量计划。 */

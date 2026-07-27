@@ -25,7 +25,7 @@ public interface ISfCnncQualityPlanChangeService
     JSONObject selectWorkflowHistory(Long changeId);
 
     /** 返回列表状态选项；新建弹窗需要流程节点时再显式加载。 */
-    JSONObject selectCnncQualityPlanChangeOptions(boolean includeWorkflow);
+    JSONObject selectCnncQualityPlanChangeOptions(boolean includeWorkflow, Long userId);
 
     /** 新增草稿并从源中核质量计划继承名称和编号。 */
     SfCnncQualityPlanChange insertCnncQualityPlanChange(SfCnncQualityPlanChange change, String operName, Long userId);

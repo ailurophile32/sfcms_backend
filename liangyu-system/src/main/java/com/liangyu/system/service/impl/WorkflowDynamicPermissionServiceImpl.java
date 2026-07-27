@@ -40,6 +40,8 @@ public class WorkflowDynamicPermissionServiceImpl implements IWorkflowDynamicPer
 
     private static final int RECORD_TYPE_CC_NOTICE = 2;
 
+    private static final Long WORKFLOW_TASK_MENU_ID = 1981L;
+
     private final ISysWorkflowInstanceService workflowInstanceService;
     private final ISysMenuService menuService;
     private final SysWorkflowTaskMapper workflowTaskMapper;
@@ -61,10 +63,16 @@ public class WorkflowDynamicPermissionServiceImpl implements IWorkflowDynamicPer
             return Collections.emptySet();
         }
         Set<String> permissions = new LinkedHashSet<>();
+        boolean hasWorkflowEntry = false;
         for (BusinessFormKey form : BusinessFormKey.values())
         {
             SysMenu menu = enabledRouteMenu(form.legacyMenuId());
-            if (menu == null || !hasWorkflowViewPermission(form.code(), userId))
+            if (!hasWorkflowViewPermission(form.code(), userId))
+            {
+                continue;
+            }
+            hasWorkflowEntry = true;
+            if (menu == null)
             {
                 continue;
             }
@@ -88,6 +96,11 @@ public class WorkflowDynamicPermissionServiceImpl implements IWorkflowDynamicPer
                 }
             }
         }
+        if (hasWorkflowEntry)
+        {
+            // 流程参与人需要统一待办入口；具体业务单据入口仍按各表单菜单单独授权。
+            addMenuPermissions(permissions, WORKFLOW_TASK_MENU_ID);
+        }
         return permissions;
     }
 
@@ -101,12 +114,19 @@ public class WorkflowDynamicPermissionServiceImpl implements IWorkflowDynamicPer
         }
         Map<Long, SysMenu> menuById = new LinkedHashMap<>();
         indexMenus(merged, menuById);
+        boolean hasWorkflowEntry = false;
         for (BusinessFormKey form : BusinessFormKey.values())
         {
             if (hasWorkflowViewPermission(form.code(), userId))
             {
+                hasWorkflowEntry = true;
                 mergeMenuChain(merged, menuById, form.legacyMenuId());
             }
+        }
+        if (hasWorkflowEntry)
+        {
+            // 顶部提醒按下发菜单解析路由，因此动态业务菜单也要带出统一待办页。
+            mergeMenuChain(merged, menuById, WORKFLOW_TASK_MENU_ID);
         }
         sortMenus(merged);
         return merged;
@@ -167,7 +187,8 @@ public class WorkflowDynamicPermissionServiceImpl implements IWorkflowDynamicPer
     {
         try
         {
-            return userId != null && (workflowInstanceService.isFirstNodeAssignee(formKey, userId)
+            return userId != null && (!workflowInstanceService.hasFirstNodeAssignees(formKey)
+                    || workflowInstanceService.isFirstNodeAssignee(formKey, userId)
                     || workflowInstanceService.isWorkflowManager(formKey, userId));
         }
         catch (ServiceException e)
@@ -241,6 +262,25 @@ public class WorkflowDynamicPermissionServiceImpl implements IWorkflowDynamicPer
     {
         return menu != null && UserConstants.NORMAL.equals(menu.getStatus())
                 && UserConstants.TYPE_BUTTON.equals(menu.getMenuType());
+    }
+
+    private void addMenuPermissions(Set<String> permissions, Long menuId)
+    {
+        SysMenu menu = enabledRouteMenu(menuId);
+        if (menu == null)
+        {
+            return;
+        }
+        addPermissions(permissions, menu.getPerms());
+        List<SysMenu> children = menuService.selectMenuChildrenByParentId(menu.getMenuId());
+        for (SysMenu child : children)
+        {
+            if (!isEnabledButton(child))
+            {
+                continue;
+            }
+            addPermissions(permissions, child.getPerms());
+        }
     }
 
     private void addQueryPermissions(Set<String> permissions, String perms)

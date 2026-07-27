@@ -114,6 +114,15 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <select id="selectWorkAreaStaffByWorkArea" parameterType="String" resultMap="SfWorkAreaStaffResult">
         <include refid="selectWorkAreaStaffVo"/>
         where w.work_area = #{workArea}
+           or exists (
+               select 1
+               from sf_dict_data d
+               inner join sf_dict_type t on d.dict_id = t.dict_id
+               where t.dict_type = 'work_area'
+                 and (d.dict_value = #{workArea} or d.dict_label = #{workArea})
+                 and (w.work_area = d.dict_value or w.work_area = d.dict_label)
+           )
+        order by case when w.work_area = #{workArea} then 0 else 1 end, w.config_id asc
         limit 1
     </select>
 

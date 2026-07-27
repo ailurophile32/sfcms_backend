@@ -251,7 +251,7 @@ class SfDqtUploadRecordServiceImplTest
         SfWorkContact draft = validDraft();
         draft.setFeedbackAttachmentJson("[]");
 
-        SfWorkContact created = service.createInternalDraft(10L, 2, draft, "handler");
+        SfWorkContact created = service.createInternalDraft(10L, 2, draft, "handler", 1L);
 
         assertEquals(88L, created.getContactId());
         assertEquals("GZLX-20260725-0001", created.getContactNo());
@@ -271,14 +271,14 @@ class SfDqtUploadRecordServiceImplTest
         when(mapper.selectUploadRecordByIdForUpdate(10L)).thenReturn(processed);
 
         ServiceException processedError = assertThrows(ServiceException.class,
-                () -> service.createInternalDraft(10L, 2, validDraft(), "handler"));
+                () -> service.createInternalDraft(10L, 2, validDraft(), "handler", 1L));
         assertEquals("电气通上传记录已处理，请刷新后重试", processedError.getMessage());
         verify(workContactService, never()).addDraft(any(), anyString());
 
         SfDqtUploadRecord stale = pendingSource(11L, 3);
         when(mapper.selectUploadRecordByIdForUpdate(11L)).thenReturn(stale);
         ServiceException staleError = assertThrows(ServiceException.class,
-                () -> service.createInternalDraft(11L, 2, validDraft(), "handler"));
+                () -> service.createInternalDraft(11L, 2, validDraft(), "handler", 1L));
         assertEquals("电气通上传记录已被更新，请刷新后重试", staleError.getMessage());
     }
 
@@ -295,7 +295,7 @@ class SfDqtUploadRecordServiceImplTest
                 .thenThrow(new DuplicateKeyException("uk active_upload_id"));
 
         ServiceException error = assertThrows(ServiceException.class,
-                () -> service.createInternalDraft(10L, 0, validDraft(), "handler"));
+                () -> service.createInternalDraft(10L, 0, validDraft(), "handler", 1L));
 
         assertEquals("电气通上传记录已处理，请刷新后重试", error.getMessage());
         verify(mapper, never()).markCreatedInternalDraft(anyLong(), anyInt(), anyString());
@@ -320,7 +320,7 @@ class SfDqtUploadRecordServiceImplTest
         ISfDqtUploadRecordService proxy = (ISfDqtUploadRecordService) proxyFactory.getProxy();
 
         assertThrows(ServiceException.class,
-                () -> proxy.createInternalDraft(10L, 0, validDraft(), "handler"));
+                () -> proxy.createInternalDraft(10L, 0, validDraft(), "handler", 1L));
 
         assertTrue(transactionManager.rolledBack);
         assertFalse(transactionManager.committed);

@@ -169,7 +169,7 @@
         <where>
             <choose>
                 <when test="query.scope != null and query.scope.equals('done')">base.record_type = #{taskRecordType} and base.task_status = #{doneStatus}</when>
-                <when test="query.scope != null and query.scope.equals('notice')">base.task_status = #{pendingStatus}</when>
+                <when test="query.scope != null and query.scope.equals('notice')">base.record_type = #{ccNoticeRecordType} and base.task_status = #{pendingStatus}</when>
                 <otherwise>base.record_type = #{taskRecordType} and base.task_status = #{pendingStatus}</otherwise>
             </choose>
             <if test="query.formKey != null">and base.form_key = #{query.formKey}</if>
@@ -238,7 +238,7 @@
         from (
             select
                 sum(case when record_type = #{taskRecordType} and task_status = #{pendingStatus} then 1 else 0 end) as todo_total,
-                sum(case when task_status = #{pendingStatus} and read_status = #{unreadStatus} then 1 else 0 end) as unread_total,
+                sum(case when record_type = #{ccNoticeRecordType} and task_status = #{pendingStatus} and read_status = #{unreadStatus} then 1 else 0 end) as unread_total,
                 sum(case when record_type = #{taskRecordType} and task_status = #{pendingStatus} and due_time is not null and due_time &lt; sysdate() then 1 else 0 end) as overdue_total,
                 sum(case when record_type = #{taskRecordType} and task_status = #{pendingStatus} and form_key in (#{witnessNoticeFormKey}, #{internalWitnessPlanFormKey})
                     and notify_time >= #{todayStart} and notify_time &lt; #{tomorrowStart} then 1 else 0 end) as today_witness_total,
@@ -331,6 +331,13 @@
         where instance_id = #{instanceId} and node_round = #{nodeRound}
           and record_type = 0 and task_status = 0 and del_flag = '0'
         <if test="excludeTaskId != null">and task_id != #{excludeTaskId}</if>
+    </update>
+
+    <update id="cancelPendingWorkflowNotices">
+        update sys_workflow_task
+        set task_status = #{taskStatus}, operate_time = sysdate(), remark = #{remark}, update_by = #{updateBy}, update_time = sysdate()
+        where instance_id = #{instanceId} and node_round = #{nodeRound}
+          and record_type = 2 and task_status = 0 and del_flag = '0'
     </update>
 
     <update id="updateCancelledWorkflowTaskTarget">

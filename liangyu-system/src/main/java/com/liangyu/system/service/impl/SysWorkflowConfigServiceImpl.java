@@ -943,6 +943,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         }
         validateSections(config, nodes);
         Set<String> nodeCodes = new LinkedHashSet<>();
+        boolean firstNonEndNodeSeen = false;
         for (int i = 0; i < nodes.size(); i++)
         {
             JSONObject node = nodes.getJSONObject(i);
@@ -955,7 +956,12 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
             {
                 throw new ServiceException("流程节点编码不能重复：" + nodeCode);
             }
-            validateNode(node, i + 1);
+            boolean firstNonEndNode = !isEndNode(trim(node.getString("type"))) && !firstNonEndNodeSeen;
+            validateNode(node, i + 1, firstNonEndNode);
+            if (firstNonEndNode)
+            {
+                firstNonEndNodeSeen = true;
+            }
         }
     }
 
@@ -1048,7 +1054,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         }
     }
 
-    private void validateNode(JSONObject node, int index)
+    private void validateNode(JSONObject node, int index, boolean firstNonEndNode)
     {
         // 结束节点禁止人工办理配置；普通节点必须具备动作和明确用户ID。
         String name = trim(node.getString("name"));
@@ -1072,7 +1078,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
             }
             return;
         }
-        if (!hasOperatorRule(node))
+        if (!firstNonEndNode && !hasOperatorRule(node))
         {
             throw new ServiceException("第" + index + "个节点办理人规则不完整");
         }
@@ -1082,7 +1088,10 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
             throw new ServiceException("第" + index + "个节点动作不能为空");
         }
         validateActions(actions, index);
-        validateAssigneeIds(node, index);
+        if (!firstNonEndNode)
+        {
+            validateAssigneeIds(node, index);
+        }
     }
 
     private void validateDeadlineDays(JSONObject node, int index)
@@ -1142,20 +1151,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
 
     private boolean hasOperatorRule(JSONObject node)
     {
-        JSONObject configs = node.getJSONObject("operatorConfigs");
-        if (configs == null || configs.isEmpty())
-        {
-            return hasOperatorAssignee(node);
-        }
-        for (String key : configs.keySet())
-        {
-            Object value = configs.get(key);
-            if (value instanceof JSONObject && hasOperatorAssignee((JSONObject) value))
-            {
-                return true;
-            }
-        }
-        return false;
+        return hasOperatorAssignee(activeOperatorConfig(node));
     }
 
     private boolean hasOperatorAssignee(JSONObject config)
@@ -1199,26 +1195,19 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
     private void validateAssigneeIds(JSONObject node, int index)
     {
         // 发布后的最终办理人只认显式用户ID，角色和部门仅用于配置时筛选。
-        JSONObject configs = node.getJSONObject("operatorConfigs");
-        if (configs == null || configs.isEmpty())
-        {
-            validateOperatorConfigIds(node, index);
-        }
-        else
-        {
-            for (String key : configs.keySet())
-            {
-                Object value = configs.get(key);
-                if (value instanceof JSONObject)
-                {
-                    validateOperatorConfigIds((JSONObject) value, index);
-                }
-            }
-        }
+        validateOperatorConfigIds(activeOperatorConfig(node), index);
         if (isEnabled(node.get("ccEnabled")))
         {
             validateUserIds(toLongList(node.getJSONArray("ccTargetIds")), "第" + index + "个节点抄送对象无效");
         }
+    }
+
+    private JSONObject activeOperatorConfig(JSONObject node)
+    {
+        String strategy = StringUtils.defaultIfEmpty(trim(node.getString("operatorStrategy")), "role");
+        JSONObject configs = node.getJSONObject("operatorConfigs");
+        JSONObject config = configs == null ? null : configs.getJSONObject(strategy);
+        return config == null ? node : config;
     }
 
     private void validateOperatorConfigIds(JSONObject config, int index)

@@ -41,6 +41,9 @@ public interface ISysWorkflowInstanceService
     /** Checks whether the published workflow snapshot has the user in the first node assignee list. */
     boolean isFirstNodeAssignee(Integer formKey, Long userId);
 
+    /** Checks whether the published workflow snapshot has first-node assignees. */
+    boolean hasFirstNodeAssignees(Integer formKey);
+
     /** Checks whether the current enabled workflow config has the user as workflow manager. */
     boolean isWorkflowManager(Integer formKey, Long userId);
 

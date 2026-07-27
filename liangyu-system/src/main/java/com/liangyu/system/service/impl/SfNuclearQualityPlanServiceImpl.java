@@ -673,9 +673,14 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
 
     private boolean canCreateDraft(Long userId)
     {
+        if (userId == null)
+        {
+            return false;
+        }
         try
         {
-            return workflowInstanceService.isCurrentAssignee(FORM_KEY, null, userId);
+            return !workflowInstanceService.hasFirstNodeAssignees(FORM_KEY)
+                    || workflowInstanceService.isCurrentAssignee(FORM_KEY, null, userId);
         }
         catch (ServiceException ignored)
         {
@@ -699,6 +704,10 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         }
         try
         {
+            if (plan.getWorkflowInstanceId() == null)
+            {
+                return canCreateDraft(userId);
+            }
             return workflowInstanceService.isCurrentAssignee(FORM_KEY, plan.getWorkflowInstanceId(), userId);
         }
         catch (ServiceException ignored)
@@ -725,6 +734,11 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
 
     private void requireCanOperate(SfNuclearQualityPlan plan, Long userId)
     {
+        if (plan.getWorkflowInstanceId() == null)
+        {
+            requireCreateDraftPermission(userId);
+            return;
+        }
         if (!workflowInstanceService.isCurrentAssignee(FORM_KEY, plan.getWorkflowInstanceId(), userId))
         {
             throw new ServiceException("当前用户不是当前节点办理人，不能执行该操作");

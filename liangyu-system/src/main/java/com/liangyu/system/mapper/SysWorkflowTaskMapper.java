@@ -88,6 +88,11 @@ public interface SysWorkflowTaskMapper
             @Param("remark") String remark,
             @Param("updateBy") String updateBy);
 
+    /** 取消同一实例轮次下尚未处理的通知记录。 */
+    int cancelPendingWorkflowNotices(@Param("instanceId") Long instanceId, @Param("nodeRound") Integer nodeRound,
+            @Param("taskStatus") Integer taskStatus, @Param("remark") String remark,
+            @Param("updateBy") String updateBy);
+
     /** 为已取消任务补充与实际办理任务一致的流转目标。 */
     int updateCancelledWorkflowTaskTarget(@Param("instanceId") Long instanceId,
             @Param("nodeRound") Integer nodeRound, @Param("toNodeCode") String toNodeCode,
