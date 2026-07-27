@@ -12,6 +12,8 @@ import static org.mockito.Mockito.when;
 import java.io.ByteArrayOutputStream;
 import java.io.ByteArrayInputStream;
 import java.lang.reflect.Field;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
@@ -22,10 +24,12 @@ import org.apache.poi.ss.usermodel.WorkbookFactory;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.mock.web.MockHttpServletResponse;
 import com.liangyu.common.exception.ServiceException;
+import com.liangyu.common.config.LiangYuConfig;
 import com.liangyu.system.domain.SfComponentPlan;
 import com.liangyu.system.domain.SfComponentPlanDetail;
 import com.liangyu.system.domain.SfDictData;
@@ -39,7 +43,7 @@ import com.liangyu.system.service.ISfDictDataService;
  * 功能职责：验证导入恢复原计划/明细ID，并确保 label/value 输入统一保存字典 value。
  * 输入：内存 Excel、模拟 Mapper 和 work_area 字典。
  * 输出：恢复调用、保存字段和导入统计断言。
- * 约束：不连接数据库、不写本地文件。
+ * 约束：不连接数据库；错误文件仅写入 JUnit 临时目录并在测试结束后清理。
  */
 class SfComponentPlanServiceImplTest
 {
@@ -47,9 +51,16 @@ class SfComponentPlanServiceImplTest
 
     private SfComponentPlanMapper mapper;
 
+    @TempDir
+    Path tempDirectory;
+
+    private String originalProfile;
+
     @BeforeEach
     void setUp() throws Exception
     {
+        originalProfile = LiangYuConfig.getProfile();
+        new LiangYuConfig().setProfile(tempDirectory.toString());
         service = new SfComponentPlanServiceImpl();
         mapper = mock(SfComponentPlanMapper.class);
         ISfDictDataService dictService = mock(ISfDictDataService.class);
@@ -59,6 +70,32 @@ class SfComponentPlanServiceImplTest
             .thenReturn(List.of(dict("试装", "1"), dict("线圈", "2")));
         when(dictService.selectDictDataByDictType("plan_process"))
             .thenReturn(List.of(dict("下料", "cut")));
+    }
+
+    @org.junit.jupiter.api.AfterEach
+    void restoreProfile()
+    {
+        new LiangYuConfig().setProfile(originalProfile);
+    }
+
+    @Test
+    void importReturnsErrorFileForInvalidProcess() throws Exception
+    {
+        Map<String, Object> result = service.importComponentPlan(excel("未知工序"), "2026-08", false, "tester");
+
+        String errorFileName = (String) result.get("errorFileName");
+        assertEquals(0, result.get("success"));
+        assertEquals(1, result.get("errorCount"));
+        assertEquals("row_marked", result.get("errorWorkbookMode"));
+        assertTrue(errorFileName != null && !errorFileName.isBlank());
+        Path errorFile = tempDirectory.resolve("download").resolve(errorFileName);
+        assertTrue(Files.exists(errorFile));
+        try (java.io.InputStream inputStream = Files.newInputStream(errorFile);
+            Workbook errorWorkbook = WorkbookFactory.create(inputStream))
+        {
+            Sheet errorSheet = errorWorkbook.getSheet("部套件计划");
+            assertTrue(errorSheet.getRow(1).getCell(6).getStringCellValue().contains("工序[未知工序]"));
+        }
     }
 
     @Test
@@ -242,6 +279,11 @@ class SfComponentPlanServiceImplTest
 
     private MockMultipartFile excel() throws Exception
     {
+        return excel("下料");
+    }
+
+    private MockMultipartFile excel(String processName) throws Exception
+    {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         try (Workbook workbook = new XSSFWorkbook())
         {
@@ -255,7 +297,7 @@ class SfComponentPlanServiceImplTest
             Row row = sheet.createRow(1);
             row.createCell(0).setCellValue("GJ-001");
             row.createCell(1).setCellValue("部套A");
-            row.createCell(2).setCellValue("下料");
+            row.createCell(2).setCellValue(processName);
             org.apache.poi.ss.usermodel.CellStyle dateStyle = workbook.createCellStyle();
             dateStyle.setDataFormat(workbook.getCreationHelper().createDataFormat().getFormat("yyyy-MM-dd"));
             row.createCell(3).setCellValue(java.sql.Date.valueOf("2026-08-01"));
