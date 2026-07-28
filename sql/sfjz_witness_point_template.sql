@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS `sf_witness_point_template` (
   `plan_process` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL DEFAULT '' COMMENT '作业计划工序',
   `match_offset` int NOT NULL DEFAULT 0 COMMENT '匹配修正天数',
   `status` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL DEFAULT '0' COMMENT '状态（0正常 1停用）',
+  `create_user_id` bigint NULL DEFAULT NULL COMMENT '创建人用户ID',
   `create_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '' COMMENT '创建者',
   `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
   `update_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '' COMMENT '更新者',
@@ -23,6 +24,7 @@ CREATE TABLE IF NOT EXISTS `sf_witness_point_template` (
   UNIQUE INDEX `uk_sf_wpt_match` (`product_type`, `work_area`, `component_name`, `plan_process`) USING BTREE COMMENT '模板匹配唯一口径',
   INDEX `idx_sf_wpt_query` (`product_type`, `work_area`, `component_name`, `witness_point`, `is_nuclear`) USING BTREE,
   INDEX `idx_sf_witness_point_template_plan_process` (`plan_process`) USING BTREE,
+  INDEX `idx_sf_wpt_create_user_id` (`create_user_id`) USING BTREE,
   INDEX `idx_sf_wpt_relation` (`status`, `work_area`, `component_name`, `plan_process`, `witness_point`) USING BTREE
 ) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '见证点模板明细表' ROW_FORMAT = Dynamic;
 

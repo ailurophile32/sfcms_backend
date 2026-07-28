@@ -15,6 +15,7 @@ import com.liangyu.common.core.domain.entity.SysDept;
 import com.liangyu.common.core.domain.entity.SysUser;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.DateUtils;
+import com.liangyu.common.utils.SecurityUtils;
 import com.liangyu.common.utils.html.EscapeUtil;
 import com.liangyu.system.domain.SfDictData;
 import com.liangyu.system.domain.SfWorkAreaStaff;
@@ -79,6 +80,7 @@ public class SfWorkAreaStaffServiceImpl implements ISfWorkAreaStaffService
             throw new ServiceException("新增失败：该工区已存在人员配置，请编辑原记录");
         }
         workAreaStaff.setCreateTime(DateUtils.getNowDate());
+        workAreaStaff.setCreateUserId(SecurityUtils.getUserId());
         int rows = workAreaStaffMapper.insertWorkAreaStaff(workAreaStaff);
         refreshStaffUsers(workAreaStaff);
         return rows;

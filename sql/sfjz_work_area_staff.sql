@@ -9,6 +9,7 @@ CREATE TABLE IF NOT EXISTS `sf_work_area_staff` (
   `work_area` VARCHAR(100) NOT NULL COMMENT '工区，取业务数据字典work_area',
   `sort_order` INT NOT NULL DEFAULT 0 COMMENT '排序号，数字越小越靠前',
   `status` CHAR(1) NOT NULL DEFAULT '0' COMMENT '状态（0启用 1停用）',
+  `create_user_id` BIGINT NULL DEFAULT NULL COMMENT '创建人用户ID',
   `remark` VARCHAR(500) DEFAULT NULL COMMENT '备注轻量富文本内容',
   `create_by` VARCHAR(64) DEFAULT '' COMMENT '创建者',
   `create_time` DATETIME NULL COMMENT '创建时间',
@@ -17,6 +18,7 @@ CREATE TABLE IF NOT EXISTS `sf_work_area_staff` (
   PRIMARY KEY (`config_id`),
   UNIQUE KEY `uk_sf_work_area_staff_area` (`work_area`),
   KEY `idx_sf_work_area_staff_sort` (`sort_order`, `config_id`),
+  KEY `idx_sf_was_create_user_id` (`create_user_id`),
   KEY `idx_sf_work_area_staff_status` (`status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='工区人员配置主表';
 

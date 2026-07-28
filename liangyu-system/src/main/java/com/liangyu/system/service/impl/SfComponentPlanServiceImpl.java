@@ -1,10 +1,12 @@
 package com.liangyu.system.service.impl;
 
 import java.io.InputStream;
+import java.io.UnsupportedEncodingException;
 import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -13,6 +15,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
+import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellType;
@@ -28,9 +32,13 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.DateUtils;
+import com.liangyu.common.utils.file.FileUtils;
+import com.liangyu.common.utils.poi.ExcelUtil;
 import com.liangyu.system.domain.SfComponentPlan;
 import com.liangyu.system.domain.SfComponentPlanDetail;
 import com.liangyu.system.domain.SfDictData;
+import com.liangyu.system.domain.vo.SfComponentPlanExportRequest;
+import com.liangyu.system.domain.vo.SfComponentPlanExportVo;
 import com.liangyu.system.mapper.SfComponentPlanMapper;
 import com.liangyu.system.service.ISfComponentPlanService;
 import com.liangyu.system.service.ISfDictDataService;
@@ -51,6 +59,8 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
     private static final String SHEET_NAME = "部套件计划";
 
     private static final String WORK_AREA_DICT = "work_area";
+
+    private static final String PLAN_PROCESS_DICT = "plan_process";
 
     private static final String PLAN_MONTH_API_FORMAT = "yyyy-MM";
 
@@ -196,6 +206,132 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
         return componentPlanMapper.selectComponentPlanDetailList(detail);
     }
 
+    /**
+     * 合并导出当前筛选范围或所选月度计划的工序明细。
+     *
+     * 输入：导出范围、筛选与排序条件。
+     * 输出：一个包含计划归属列和工序明细的 Excel 工作表。
+     * 约束：显式选择按请求顺序导出；全部导出仅采用白名单排序字段，避免用户输入进入 SQL。
+     */
+    @Override
+    public void exportComponentPlan(HttpServletResponse response, SfComponentPlanExportRequest request)
+    {
+        if (request == null)
+        {
+            throw new ServiceException("导出参数不能为空");
+        }
+
+        List<SfComponentPlan> plans = resolveExportPlans(request);
+        if (plans.isEmpty())
+        {
+            throw new ServiceException(Boolean.TRUE.equals(request.getAll())
+                ? "当前筛选条件下没有可导出的部套件计划" : "请选择要导出的部套件计划");
+        }
+
+        Map<String, String> workAreaLabels = dictDataService.selectDictDataByDictType(WORK_AREA_DICT).stream()
+            .collect(Collectors.toMap(SfDictData::getDictValue, SfDictData::getDictLabel, (left, right) -> left));
+        List<SfComponentPlanExportVo> rows = buildExportRows(plans, workAreaLabels);
+        try
+        {
+            FileUtils.setAttachmentResponseHeader(response, "部套件计划明细.xlsx");
+        }
+        catch (UnsupportedEncodingException e)
+        {
+            throw new ServiceException("部套件计划导出文件名编码失败");
+        }
+        new ExcelUtil<>(SfComponentPlanExportVo.class).exportExcel(response, rows, "部套件计划明细");
+    }
+
+    private List<SfComponentPlan> resolveExportPlans(SfComponentPlanExportRequest request)
+    {
+        if (Boolean.TRUE.equals(request.getAll()))
+        {
+            SfComponentPlan query = new SfComponentPlan();
+            query.setPlanMonth(StringUtils.trimToNull(request.getPlanMonth()));
+            query.setFilter(StringUtils.trimToNull(request.getFilter()));
+            List<SfComponentPlan> plans = new ArrayList<>(componentPlanMapper.selectComponentPlanList(query));
+            plans.sort(exportPlanComparator(request.getOrderByColumn(), request.getIsAsc()));
+            return plans;
+        }
+
+        LinkedHashSet<Long> planIds = new LinkedHashSet<>();
+        if (request.getPlanId() != null)
+        {
+            planIds.add(request.getPlanId());
+        }
+        if (request.getPlanIds() != null)
+        {
+            for (Long planId : request.getPlanIds())
+            {
+                if (planId != null)
+                {
+                    planIds.add(planId);
+                }
+            }
+        }
+
+        List<SfComponentPlan> plans = new ArrayList<>();
+        for (Long planId : planIds)
+        {
+            SfComponentPlan plan = componentPlanMapper.selectComponentPlanById(planId);
+            if (plan != null)
+            {
+                plans.add(plan);
+            }
+        }
+        return plans;
+    }
+
+    private Comparator<SfComponentPlan> exportPlanComparator(String orderByColumn, String isAsc)
+    {
+        Comparator<SfComponentPlan> comparator = switch (StringUtils.trimToEmpty(orderByColumn))
+        {
+            case "planId" -> Comparator.comparing(SfComponentPlan::getPlanId,
+                Comparator.nullsLast(Comparator.naturalOrder()));
+            case "planMonth" -> Comparator.comparing(SfComponentPlan::getPlanMonth,
+                Comparator.nullsLast(String::compareTo));
+            case "sourceFileName" -> Comparator.comparing(SfComponentPlan::getSourceFileName,
+                Comparator.nullsLast(String::compareTo));
+            case "detailCount" -> Comparator.comparing(SfComponentPlan::getDetailCount,
+                Comparator.nullsLast(Comparator.naturalOrder()));
+            case "jobNoCount" -> Comparator.comparing(SfComponentPlan::getJobNoCount,
+                Comparator.nullsLast(Comparator.naturalOrder()));
+            case "updateTime" -> Comparator.comparing(SfComponentPlan::getUpdateTime,
+                Comparator.nullsLast(Comparator.naturalOrder()));
+            default -> Comparator.comparing(SfComponentPlan::getPlanMonth,
+                Comparator.nullsLast(String::compareTo));
+        };
+        comparator = comparator.thenComparing(SfComponentPlan::getPlanId,
+            Comparator.nullsLast(Comparator.naturalOrder()));
+        return "ascending".equalsIgnoreCase(isAsc) || "asc".equalsIgnoreCase(isAsc)
+            ? comparator : comparator.reversed();
+    }
+
+    private List<SfComponentPlanExportVo> buildExportRows(List<SfComponentPlan> plans,
+        Map<String, String> workAreaLabels)
+    {
+        List<SfComponentPlanExportVo> rows = new ArrayList<>();
+        for (SfComponentPlan plan : plans)
+        {
+            SfComponentPlanDetail query = new SfComponentPlanDetail();
+            query.setPlanId(plan.getPlanId());
+            for (SfComponentPlanDetail detail : componentPlanMapper.selectComponentPlanDetailList(query))
+            {
+                SfComponentPlanExportVo row = new SfComponentPlanExportVo();
+                row.setPlanId(plan.getPlanId());
+                row.setPlanMonth(plan.getPlanMonth());
+                row.setJobNo(detail.getJobNo());
+                row.setComponentName(detail.getComponentName());
+                row.setProcessName(detail.getProcessName());
+                row.setStartDate(detail.getStartDate());
+                row.setFinishDate(detail.getFinishDate());
+                row.setWorkArea(workAreaLabels.getOrDefault(detail.getWorkArea(), detail.getWorkArea()));
+                rows.add(row);
+            }
+        }
+        return rows;
+    }
+
     @Override
     public SfComponentPlanDetail selectComponentPlanDetailById(Long detailId)
     {
@@ -218,6 +354,7 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
         assertDetailNotReferenced(detail.getDetailId());
         detail.setPlanId(oldDetail.getPlanId());
         detail.setWorkArea(matchWorkArea(detail.getWorkArea(), loadWorkAreaDicts()));
+        detail.setProcessValue(matchPlanProcessValue(detail.getProcessName(), loadPlanProcessDicts()));
         normalizeDetail(detail);
         validateDetail(detail);
         if (!checkDetailUnique(detail))
@@ -261,7 +398,7 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
     public Map<String, Object> importComponentPlan(MultipartFile file, String planMonth, boolean replace, String operName)
     {
         String normalizedMonth = normalizePlanMonth(planMonth);
-        ImportParseResult parseResult = parseImportFile(file, loadWorkAreaDicts());
+        ImportParseResult parseResult = parseImportFile(file, loadWorkAreaDicts(), loadPlanProcessDicts());
         Map<String, Object> result = new HashMap<>();
         result.put("total", parseResult.totalRows);
         result.put("errors", parseResult.errors);
@@ -347,7 +484,8 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
         componentPlanMapper.refreshComponentPlanStats(plan.getPlanId(), operName);
     }
 
-    private ImportParseResult parseImportFile(MultipartFile file, List<SfDictData> workAreas)
+    private ImportParseResult parseImportFile(MultipartFile file, List<SfDictData> workAreas,
+        List<SfDictData> planProcesses)
     {
         validateImportFile(file);
         ImportParseResult result = new ImportParseResult();
@@ -375,7 +513,7 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
                 result.totalRows++;
                 try
                 {
-                    SfComponentPlanDetail detail = readDetail(row, header, workAreas);
+                    SfComponentPlanDetail detail = readDetail(row, header, workAreas, planProcesses);
                     normalizeDetail(detail);
                     validateDetail(detail);
                     String key = buildDetailKey(detail);
@@ -448,12 +586,14 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
         return new HashMap<>();
     }
 
-    private SfComponentPlanDetail readDetail(Row row, Map<String, Integer> header, List<SfDictData> workAreas)
+    private SfComponentPlanDetail readDetail(Row row, Map<String, Integer> header, List<SfDictData> workAreas,
+        List<SfDictData> planProcesses)
     {
         SfComponentPlanDetail detail = new SfComponentPlanDetail();
         detail.setJobNo(readText(row, header.get("jobNo")));
         detail.setComponentName(readText(row, header.get("componentName")));
         detail.setProcessName(readText(row, header.get("processName")));
+        detail.setProcessValue(matchPlanProcessValue(detail.getProcessName(), planProcesses));
         detail.setStartDate(readDate(row, header.get("startDate"), "开工日期"));
         detail.setFinishDate(readDate(row, header.get("finishDate"), "完工日期"));
         detail.setWorkArea(matchWorkArea(readText(row, header.get("workArea")), workAreas));
@@ -571,6 +711,36 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
             throw new ServiceException("工区字典未维护，请先在业务数据字典维护 work_area");
         }
         return workAreas;
+    }
+
+    private List<SfDictData> loadPlanProcessDicts()
+    {
+        List<SfDictData> planProcesses = dictDataService.selectDictDataByDictType(PLAN_PROCESS_DICT);
+        if (planProcesses == null || planProcesses.isEmpty())
+        {
+            throw new ServiceException("作业计划工序字典未维护，请先在业务数据字典维护 plan_process");
+        }
+        return planProcesses;
+    }
+
+    private String matchPlanProcessValue(String input, List<SfDictData> planProcesses)
+    {
+        String value = StringUtils.trimToEmpty(input);
+        for (SfDictData planProcess : planProcesses)
+        {
+            if ("0".equals(planProcess.getStatus()) && value.equalsIgnoreCase(planProcess.getDictValue()))
+            {
+                return planProcess.getDictValue();
+            }
+        }
+        for (SfDictData planProcess : planProcesses)
+        {
+            if ("0".equals(planProcess.getStatus()) && value.equals(planProcess.getDictLabel()))
+            {
+                return planProcess.getDictValue();
+            }
+        }
+        throw new ServiceException("工序[" + value + "]在数据字典中不存在或已停用，请先维护 plan_process");
     }
 
     private String matchWorkArea(String input, List<SfDictData> workAreas)

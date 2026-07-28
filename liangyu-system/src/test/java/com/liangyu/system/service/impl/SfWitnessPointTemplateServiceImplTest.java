@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -21,11 +22,14 @@ import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockMultipartFile;
 import com.liangyu.common.core.domain.entity.SysDictData;
 import com.liangyu.common.exception.ServiceException;
+import com.liangyu.common.utils.SecurityUtils;
 import com.liangyu.system.domain.SfDictData;
 import com.liangyu.system.domain.SfDictType;
 import com.liangyu.system.domain.SfWitnessPointTemplate;
@@ -52,6 +56,8 @@ class SfWitnessPointTemplateServiceImplTest
 
     private ISfDictDataService dictDataService;
 
+    private MockedStatic<SecurityUtils> securityUtils;
+
     @BeforeEach
     void setUp() throws Exception
     {
@@ -59,6 +65,8 @@ class SfWitnessPointTemplateServiceImplTest
         templateMapper = mock(SfWitnessPointTemplateMapper.class);
         dictTypeMapper = mock(SfDictTypeMapper.class);
         dictDataService = mock(ISfDictDataService.class);
+        securityUtils = mockStatic(SecurityUtils.class);
+        securityUtils.when(SecurityUtils::getUserId).thenReturn(101L);
         ISysDictTypeService sysDictTypeService = mock(ISysDictTypeService.class);
         setField("templateMapper", templateMapper);
         setField("dictTypeMapper", dictTypeMapper);
@@ -100,6 +108,12 @@ class SfWitnessPointTemplateServiceImplTest
         when(dictDataService.insertDictData(any(SfDictData.class))).thenReturn(1);
     }
 
+    @AfterEach
+    void tearDown()
+    {
+        securityUtils.close();
+    }
+
     @Test
     void insertWitnessPointTemplateStoresDictValues()
     {
@@ -111,6 +125,7 @@ class SfWitnessPointTemplateServiceImplTest
         assertEquals("1", template.getWitnessPoint());
         assertEquals("3", template.getPlanProcess());
         assertEquals("0", template.getStatus());
+        assertEquals(101L, template.getCreateUserId());
         verify(templateMapper).insertWitnessPointTemplate(template);
     }
 

@@ -24,6 +24,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="jobNo"         column="job_no"         />
         <result property="componentName" column="component_name" />
         <result property="processName"   column="process_name"   />
+        <result property="processValue"  column="process_value"  />
         <result property="startDate"     column="start_date"     />
         <result property="finishDate"    column="finish_date"    />
         <result property="workArea"      column="work_area"      />
@@ -42,7 +43,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </sql>
 
     <sql id="selectComponentPlanDetailVo">
-        select detail_id, plan_id, job_no, component_name, process_name, start_date,
+        select detail_id, plan_id, job_no, component_name, process_name, process_value, start_date,
                finish_date, work_area, del_flag, create_by, create_time, update_by, update_time, remark
         from sf_component_plan_detail
     </sql>
@@ -191,12 +192,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <insert id="insertComponentPlanDetail" parameterType="com.liangyu.system.domain.SfComponentPlanDetail" useGeneratedKeys="true" keyProperty="detailId">
         insert into sf_component_plan_detail(
-            plan_id, job_no, component_name, process_name, start_date, finish_date, work_area, del_flag,
+            plan_id, job_no, component_name, process_name, process_value, start_date, finish_date, work_area, del_flag,
             <if test="remark != null">remark,</if>
             <if test="createBy != null and createBy != ''">create_by,</if>
             create_time
         ) values (
-            #{planId}, #{jobNo}, #{componentName}, #{processName}, #{startDate}, #{finishDate}, #{workArea}, '0',
+            #{planId}, #{jobNo}, #{componentName}, #{processName}, #{processValue}, #{startDate}, #{finishDate}, #{workArea}, '0',
             <if test="remark != null">#{remark},</if>
             <if test="createBy != null and createBy != ''">#{createBy},</if>
             sysdate()
@@ -209,6 +210,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             job_no = #{jobNo},
             component_name = #{componentName},
             process_name = #{processName},
+            process_value = #{processValue},
             start_date = #{startDate},
             finish_date = #{finishDate},
             work_area = #{workArea},
@@ -222,7 +224,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <update id="restoreComponentPlanDetail" parameterType="com.liangyu.system.domain.SfComponentPlanDetail">
         update sf_component_plan_detail
-        set start_date = #{startDate},
+        set process_value = #{processValue},
+            start_date = #{startDate},
             finish_date = #{finishDate},
             del_flag = '0',
             update_by = #{updateBy},

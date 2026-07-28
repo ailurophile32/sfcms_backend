@@ -242,7 +242,7 @@ class SfDqtUploadRecordServiceImplTest
         when(mapper.selectUploadRecordByIdForUpdate(10L)).thenReturn(source);
         when(mapper.insertContactSource(10L, 88L, 1, "handler")).thenReturn(1);
         when(mapper.markCreatedInternalDraft(10L, 2, "handler")).thenReturn(1);
-        when(workContactService.addDraft(any(SfWorkContact.class), anyString())).thenAnswer(invocation -> {
+        when(workContactService.addDraft(any(SfWorkContact.class), anyString(), any())).thenAnswer(invocation -> {
             SfWorkContact contact = invocation.getArgument(0);
             contact.setContactId(88L);
             contact.setContactNo("GZLX-20260725-0001");
@@ -273,7 +273,7 @@ class SfDqtUploadRecordServiceImplTest
         ServiceException processedError = assertThrows(ServiceException.class,
                 () -> service.createInternalDraft(10L, 2, validDraft(), "handler", 1L));
         assertEquals("电气通上传记录已处理，请刷新后重试", processedError.getMessage());
-        verify(workContactService, never()).addDraft(any(), anyString());
+        verify(workContactService, never()).addDraft(any(), anyString(), any());
 
         SfDqtUploadRecord stale = pendingSource(11L, 3);
         when(mapper.selectUploadRecordByIdForUpdate(11L)).thenReturn(stale);
@@ -286,7 +286,7 @@ class SfDqtUploadRecordServiceImplTest
     void uniqueSourceRelationRejectsDuplicateCreation()
     {
         when(mapper.selectUploadRecordByIdForUpdate(10L)).thenReturn(pendingSource(10L, 0));
-        when(workContactService.addDraft(any(SfWorkContact.class), anyString())).thenAnswer(invocation -> {
+        when(workContactService.addDraft(any(SfWorkContact.class), anyString(), any())).thenAnswer(invocation -> {
             SfWorkContact contact = invocation.getArgument(0);
             contact.setContactId(88L);
             return 1;
@@ -306,7 +306,7 @@ class SfDqtUploadRecordServiceImplTest
     {
         when(mapper.selectUploadRecordByIdForUpdate(10L)).thenReturn(pendingSource(10L, 0));
         when(mapper.insertContactSource(10L, 88L, 1, "handler")).thenReturn(0);
-        when(workContactService.addDraft(any(SfWorkContact.class), anyString())).thenAnswer(invocation -> {
+        when(workContactService.addDraft(any(SfWorkContact.class), anyString(), any())).thenAnswer(invocation -> {
             SfWorkContact contact = invocation.getArgument(0);
             contact.setContactId(88L);
             return 1;

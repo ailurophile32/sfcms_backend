@@ -1639,10 +1639,14 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
      *
      * 输入：生产调度计划ID。
      * 输出：无返回；被引用时抛出业务异常。
-     * 约束：ponytail: M-08 厂内见证计划引用表落地后在此补充真实查询。
+     * 约束：有效厂内见证计划引用期间，不得修改或软删除其来源计划。
      */
     private void assertPlanNotReferenced(Long planId)
     {
+        if (planId != null && dispatchPlanMapper.countActiveInternalWitnessPlansBySourcePlanId(planId) > 0)
+        {
+            throw new ServiceException("生产调度计划已被厂内见证计划引用，不能修改或删除");
+        }
     }
 
     /**
@@ -1650,10 +1654,14 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
      *
      * 输入：生产调度计划明细ID。
      * 输出：无返回；被引用时抛出业务异常。
-     * 约束：ponytail: M-08 厂内见证计划引用表落地后在此补充真实查询。
+     * 约束：有效厂内见证计划引用期间，不得修改或软删除其来源明细。
      */
     private void assertDetailNotReferenced(Long detailId)
     {
+        if (detailId != null && dispatchPlanMapper.countActiveInternalWitnessPlansBySourceDetailId(detailId) > 0)
+        {
+            throw new ServiceException("制造作业计划明细已被厂内见证计划引用，不能修改或删除");
+        }
     }
 
     private static class ImportParseResult

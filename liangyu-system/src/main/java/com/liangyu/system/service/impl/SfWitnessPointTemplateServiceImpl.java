@@ -27,6 +27,7 @@ import com.liangyu.common.constant.UserConstants;
 import com.liangyu.common.core.domain.entity.SysDictData;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.DateUtils;
+import com.liangyu.common.utils.SecurityUtils;
 import com.liangyu.common.utils.file.FileUtils;
 import com.liangyu.system.domain.SfDictData;
 import com.liangyu.system.domain.SfDictType;
@@ -189,6 +190,7 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
             throw new ServiceException("新增失败：产品类型、工区、部件名称和作业计划工序已存在");
         }
         template.setCreateTime(DateUtils.getNowDate());
+        template.setCreateUserId(SecurityUtils.getUserId());
         return templateMapper.insertWitnessPointTemplate(template);
     }
 
@@ -254,6 +256,7 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         {
             template.setCreateBy(operName);
             template.setCreateTime(DateUtils.getNowDate());
+            template.setCreateUserId(SecurityUtils.getUserId());
             templateMapper.insertWitnessPointTemplate(template);
             successRows++;
         }

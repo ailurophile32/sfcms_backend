@@ -14,6 +14,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="planProcess"    column="plan_process"   />
         <result property="matchOffset"    column="match_offset"   />
         <result property="status"         column="status"         />
+        <result property="createUserId"   column="create_user_id" />
         <result property="createBy"       column="create_by"      />
         <result property="createTime"     column="create_time"    />
         <result property="updateBy"       column="update_by"      />
@@ -23,7 +24,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <sql id="selectWitnessPointTemplateVo">
         select template_id, product_type, is_nuclear, work_area, component_name, witness_point,
-               plan_process, match_offset, status, create_by, create_time, update_by, update_time, remark
+               plan_process, match_offset, status, create_user_id, create_by, create_time, update_by, update_time, remark
         from sf_witness_point_template
     </sql>
 
@@ -272,6 +273,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             product_type, is_nuclear, work_area, component_name, witness_point,
             plan_process, match_offset, status,
             <if test="remark != null">remark,</if>
+            <if test="createUserId != null">create_user_id,</if>
             <if test="createBy != null and createBy != ''">create_by,</if>
             create_time
         ) values (
@@ -279,6 +281,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             #{productType}, #{isNuclear}, #{workArea}, #{componentName}, #{witnessPoint},
             #{planProcess}, #{matchOffset}, #{status},
             <if test="remark != null">#{remark},</if>
+            <if test="createUserId != null">#{createUserId},</if>
             <if test="createBy != null and createBy != ''">#{createBy},</if>
             sysdate()
         )

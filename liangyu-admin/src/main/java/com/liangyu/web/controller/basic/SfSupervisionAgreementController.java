@@ -30,6 +30,7 @@ import com.liangyu.common.utils.poi.ExcelUtil;
 import com.liangyu.framework.config.ServerConfig;
 import com.liangyu.system.domain.SfDictData;
 import com.liangyu.system.domain.SfSupervisionAgreement;
+import com.liangyu.system.domain.vo.SfSupervisionAgreementExportRequest;
 import com.liangyu.system.enums.SfSupervisionAgreementDecomposeStatus;
 import com.liangyu.system.service.ISfDictDataService;
 import com.liangyu.system.service.ISfSupervisionAgreementService;
@@ -95,12 +96,60 @@ public class SfSupervisionAgreementController extends BaseController
     @Log(title = "监造协议台账", businessType = BusinessType.EXPORT)
     @PreAuthorize("@ss.hasPermi('basicSettings:supervisionAgreement:export')")
     @PostMapping("/export")
-    public void export(HttpServletResponse response, SfSupervisionAgreement agreement)
+    public void export(HttpServletResponse response, SfSupervisionAgreementExportRequest request)
     {
-        List<SfSupervisionAgreement> list = agreementService.selectSupervisionAgreementList(agreement);
+        List<SfSupervisionAgreement> list = resolveExportList(request);
         fillExportDictLabels(list);
         ExcelUtil<SfSupervisionAgreement> util = new ExcelUtil<SfSupervisionAgreement>(SfSupervisionAgreement.class);
         util.exportExcel(response, list, "监造协议台账");
+    }
+
+    /**
+     * 将导出范围转换为台账集合。
+     *
+     * 输入：全部导出的筛选条件或所选台账 ID。
+     * 输出：用于单个 Excel 文件的台账集合。
+     * 约束：所选导出按用户选择顺序去重；不存在或已删除记录不纳入结果。
+     */
+    private List<SfSupervisionAgreement> resolveExportList(SfSupervisionAgreementExportRequest request)
+    {
+        if (request == null)
+        {
+            return Collections.emptyList();
+        }
+        if (Boolean.TRUE.equals(request.getAll()))
+        {
+            SfSupervisionAgreement query = new SfSupervisionAgreement();
+            query.setFactoryJobNoCapacity(request.getFactoryJobNoCapacity());
+            query.setProjectName(request.getProjectName());
+            query.setAgreementStatus(request.getAgreementStatus());
+            query.setSupervisorParty(request.getSupervisorParty());
+            query.setOwnerNames(request.getOwnerNames());
+            query.setHasAbWitness(request.getHasAbWitness());
+            query.setFilter(request.getFilter());
+            return agreementService.selectSupervisionAgreementList(query);
+        }
+
+        if (request.getAgreementIds() == null || request.getAgreementIds().length == 0)
+        {
+            return Collections.emptyList();
+        }
+        List<SfSupervisionAgreement> list = new java.util.ArrayList<>();
+        java.util.Set<Long> ids = new java.util.LinkedHashSet<>();
+        Collections.addAll(ids, request.getAgreementIds());
+        for (Long agreementId : ids)
+        {
+            if (agreementId == null)
+            {
+                continue;
+            }
+            SfSupervisionAgreement agreement = agreementService.selectSupervisionAgreementById(agreementId);
+            if (agreement != null)
+            {
+                list.add(agreement);
+            }
+        }
+        return list;
     }
 
     /**
