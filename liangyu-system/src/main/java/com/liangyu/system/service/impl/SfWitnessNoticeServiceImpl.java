@@ -185,9 +185,10 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
     @Transactional(rollbackFor = Exception.class)
     public SfWitnessNotice createFromInternalPlan(Long planId, String operName, Long userId)
     {
-        if (!canCreateDraft(userId))
+        if (workflowInstanceService.hasFirstNodeAssignees(FORM_KEY)
+                && !workflowInstanceService.isFirstNodeAssignee(FORM_KEY, userId))
         {
-            throw new ServiceException("当前用户不能新建见证通知");
+            throw new ServiceException("当前用户没有办理人权限，不能新建");
         }
         SfInternalWitnessPlan source = requireCandidatePlan(planId);
         SfWitnessNotice exists = witnessNoticeMapper.selectActiveWitnessNoticeByInternalPlanId(planId);
@@ -228,7 +229,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         SfWitnessNotice old = requireExisting(notice.getNoticeId());
         requireEditable(old);
         requireExpectedStage(old, notice);
-        requireCanOperate(old, userId, hasDraftMenuPermission);
+        requireCanOperate(old, userId, hasDraftMenuPermission, "编辑");
         mergeStableFields(notice, old);
         normalize(notice);
         notice.setUpdateBy(operName);
@@ -240,9 +241,10 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
     @Transactional(rollbackFor = Exception.class)
     public SfWitnessNotice copyWitnessNotice(Long noticeId, String operName, Long userId)
     {
-        if (!canCreateDraft(userId))
+        if (workflowInstanceService.hasFirstNodeAssignees(FORM_KEY)
+                && !workflowInstanceService.isFirstNodeAssignee(FORM_KEY, userId))
         {
-            throw new ServiceException("当前用户不能复制见证通知");
+            throw new ServiceException("当前用户没有办理人权限，不能复制");
         }
         SfWitnessNotice old = requireExisting(noticeId);
         SfWitnessNotice copy = new SfWitnessNotice();
@@ -270,7 +272,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         SfWitnessNotice current = requireLockedExisting(noticeId);
         requireEditable(current);
         requireExpectedStage(current, incoming);
-        requireCanOperate(current, userId, hasDraftMenuPermission);
+        requireCanOperate(current, userId, hasDraftMenuPermission, "提交");
         current = saveIncoming(current, incoming, operName);
         validateCurrentStage(current);
         String opinion = incoming == null ? null : incoming.getWorkflowOpinion();
@@ -310,7 +312,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         SfWitnessNotice current = requireLockedExisting(noticeId);
         requireEditable(current);
         requireExpectedStage(current, incoming);
-        requireCanOperate(current, userId);
+        requireCanOperate(current, userId, "退回");
         if (current.getWorkflowInstanceId() == null)
         {
             throw new ServiceException("流程尚未启动，不能退回");
@@ -582,8 +584,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         {
             return canCreateDraft(userId);
         }
-        return workflowInstanceService.isCurrentAssignee(FORM_KEY, notice.getWorkflowInstanceId(), userId)
-                || workflowInstanceService.isWorkflowManager(FORM_KEY, userId);
+        return workflowInstanceService.isCurrentAssignee(FORM_KEY, notice.getWorkflowInstanceId(), userId);
     }
 
     /** 终止权限只代表见证通知流程管理员权限，当前办理人不能等同终止人。 */
@@ -595,23 +596,24 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
                 && workflowInstanceService.isWorkflowManager(FORM_KEY, userId);
     }
 
-    private void requireCanOperate(SfWitnessNotice notice, Long userId)
+    private void requireCanOperate(SfWitnessNotice notice, Long userId, String operation)
     {
         if (!canOperate(notice, userId))
         {
-            throw new ServiceException("当前用户不是当前节点办理人或流程管理员，不能执行该操作");
+            throw new ServiceException("当前用户没有办理人权限，不能" + operation);
         }
     }
 
-    private void requireCanOperate(SfWitnessNotice notice, Long userId, boolean hasDraftMenuPermission)
+    private void requireCanOperate(SfWitnessNotice notice, Long userId, boolean hasDraftMenuPermission,
+            String operation)
     {
         if (notice.getWorkflowInstanceId() == null
                 && !workflowInstanceService.hasFirstNodeAssignees(FORM_KEY)
                 && !hasDraftMenuPermission)
         {
-            throw new ServiceException("当前用户没有见证通知新增或编辑权限，不能执行该操作");
+            throw new ServiceException("当前用户没有对应按钮权限，不能" + operation);
         }
-        requireCanOperate(notice, userId);
+        requireCanOperate(notice, userId, operation);
     }
 
     private void requireCanTerminate(SfWitnessNotice notice, Long userId)
@@ -751,8 +753,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
     private boolean canCreateDraft(Long userId)
     {
         return userId != null && (!workflowInstanceService.hasFirstNodeAssignees(FORM_KEY)
-                || workflowInstanceService.isFirstNodeAssignee(FORM_KEY, userId)
-                || workflowInstanceService.isWorkflowManager(FORM_KEY, userId));
+                || workflowInstanceService.isFirstNodeAssignee(FORM_KEY, userId));
     }
 
     private void requireEditable(SfWitnessNotice notice)

@@ -71,8 +71,6 @@ public interface SysUserMapper
 
     public List<SysUser> selectWorkflowAssignees(@Param("userIds") List<Long> userIds);
 
-    public List<SysUser> selectWorkflowAssigneesByRoleId(@Param("roleId") Long roleId);
-
     /**
      * 新增用户信息
      * 

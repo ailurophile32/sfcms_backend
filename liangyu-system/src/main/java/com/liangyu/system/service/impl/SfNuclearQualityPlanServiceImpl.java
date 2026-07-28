@@ -70,7 +70,6 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     private static final int STAGE_PROCESS_INTERNAL_APPROVAL = NuclearQualityPlanStage.PROCESS_INTERNAL_APPROVAL.getCode();
     private static final int STAGE_QUALITY_COUNTERSIGN = NuclearQualityPlanStage.QUALITY_COUNTERSIGN.getCode();
     private static final int STAGE_COMPLETED = NuclearQualityPlanStage.COMPLETED.getCode();
-    private static final String COPY_PERMISSION_MESSAGE = "非流程办理人无权限操作";
     private static final String NODE_PROCESS_INTERNAL_REVIEW = "PROCESS_INTERNAL_REVIEW";
     private static final String NODE_PROCESS_INTERNAL_APPROVAL = "PROCESS_INTERNAL_APPROVAL";
     private static final String NODE_QUALITY_COUNTERSIGN = "QUALITY_COUNTERSIGN";
@@ -442,7 +441,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         {
             throw new ServiceException("质量计划已完成，不能修改");
         }
-        requireCanOperate(old, userId);
+        requireCanOperate(old, userId, "编辑");
         mergeStableFields(plan, old);
         normalize(plan);
         ensurePlanUnique(plan);
@@ -478,7 +477,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         String workflowOpinion = plan == null ? null : plan.getWorkflowOpinion();
         SfNuclearQualityPlan current = requireLockedExisting(planId);
         requireExpectedStage(current, plan);
-        requireCanOperate(current, userId);
+        requireCanOperate(current, userId, "提交/审批");
         current = saveIncoming(current, plan, operName, true);
         int stage = current.getStage() == null ? STAGE_IMPORT_DISTRIBUTION : current.getStage();
         JSONObject form = readForm(current.getFormJson());
@@ -545,7 +544,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         String workflowOpinion = plan == null ? null : plan.getWorkflowOpinion();
         SfNuclearQualityPlan current = requireLockedExisting(planId);
         requireExpectedStage(current, plan);
-        requireCanOperate(current, userId);
+        requireCanOperate(current, userId, "退回");
         current = saveIncoming(current, plan, operName, false);
         int stage = current.getStage() == null ? STAGE_IMPORT_DISTRIBUTION : current.getStage();
         String nodeCode = currentNodeCode(current);
@@ -680,7 +679,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         try
         {
             return !workflowInstanceService.hasFirstNodeAssignees(FORM_KEY)
-                    || workflowInstanceService.isCurrentAssignee(FORM_KEY, null, userId);
+                    || workflowInstanceService.isFirstNodeAssignee(FORM_KEY, userId);
         }
         catch (ServiceException ignored)
         {
@@ -692,7 +691,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     {
         if (!canCreateDraft(userId))
         {
-            throw new ServiceException("当前用户不是导入分发节点办理人，不能新建质量计划草稿");
+            throw new ServiceException("当前用户没有办理人权限，不能新建");
         }
     }
 
@@ -732,7 +731,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         }
     }
 
-    private void requireCanOperate(SfNuclearQualityPlan plan, Long userId)
+    private void requireCanOperate(SfNuclearQualityPlan plan, Long userId, String operation)
     {
         if (plan.getWorkflowInstanceId() == null)
         {
@@ -741,15 +740,16 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         }
         if (!workflowInstanceService.isCurrentAssignee(FORM_KEY, plan.getWorkflowInstanceId(), userId))
         {
-            throw new ServiceException("当前用户不是当前节点办理人，不能执行该操作");
+            throw new ServiceException("当前用户没有办理人权限，不能" + operation);
         }
     }
 
     private void requireCopyPermission(Long userId)
     {
-        if (!workflowInstanceService.isFirstNodeAssignee(FORM_KEY, userId))
+        if (workflowInstanceService.hasFirstNodeAssignees(FORM_KEY)
+                && !workflowInstanceService.isFirstNodeAssignee(FORM_KEY, userId))
         {
-            throw new ServiceException(COPY_PERMISSION_MESSAGE);
+            throw new ServiceException("当前用户没有办理人权限，不能复制");
         }
     }
 

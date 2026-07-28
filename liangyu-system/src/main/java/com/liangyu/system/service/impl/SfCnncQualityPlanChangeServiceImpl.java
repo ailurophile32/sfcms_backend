@@ -56,7 +56,6 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
     private static final int STAGE_SUPPLIER_APPROVAL = CnncQualityPlanChangeStage.SUPPLIER_APPROVAL.getCode();
     private static final int STAGE_SUPERVISION_CONFIRM = CnncQualityPlanChangeStage.SUPERVISION_CONFIRM.getCode();
     private static final int STAGE_COMPLETED = CnncQualityPlanChangeStage.COMPLETED.getCode();
-    private static final String COPY_PERMISSION_MESSAGE = "非流程办理人无权限操作";
     private static final String NODE_CHANGE_DRAFT = "CHANGE_DRAFT";
     private static final String NODE_SUPPLIER_PREPARE = "SUPPLIER_PREPARE";
     private static final String NODE_SUPPLIER_REVIEW = "SUPPLIER_REVIEW";
@@ -209,6 +208,7 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
         checkBody(change);
         SfCnncQualityPlanChange old = requireExisting(change.getChangeId());
         requireEditable(old);
+        requireCanOperate(old, userId, "编辑");
         mergeStableFields(change, old);
         normalize(change);
         change.setUpdateBy(operName);
@@ -246,6 +246,7 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
     {
         SfCnncQualityPlanChange current = requireLockedExisting(changeId);
         requireEditable(current);
+        requireCanOperate(current, userId, "提交/审批");
         current = saveIncoming(current, change, operName);
         String opinion = change == null ? null : change.getWorkflowOpinion();
         SysWorkflowInstance instance;
@@ -278,6 +279,7 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
     {
         SfCnncQualityPlanChange current = requireLockedExisting(changeId);
         requireEditable(current);
+        requireCanOperate(current, userId, "退回");
         current = saveIncoming(current, change, operName);
         if (current.getStage() == null || current.getStage() <= STAGE_CHANGE_DRAFT)
         {
@@ -499,30 +501,37 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
         {
             return canCreateDraft(userId);
         }
-        return workflowInstanceService.isCurrentAssignee(FORM_KEY, change.getWorkflowInstanceId(), userId)
-                || workflowInstanceService.isWorkflowManager(FORM_KEY, userId);
+        return workflowInstanceService.isCurrentAssignee(FORM_KEY, change.getWorkflowInstanceId(), userId);
     }
 
     private boolean canCreateDraft(Long userId)
     {
         return userId != null && (!workflowInstanceService.hasFirstNodeAssignees(FORM_KEY)
-                || workflowInstanceService.isFirstNodeAssignee(FORM_KEY, userId)
-                || workflowInstanceService.isWorkflowManager(FORM_KEY, userId));
+                || workflowInstanceService.isFirstNodeAssignee(FORM_KEY, userId));
     }
 
     private void requireCreateDraftPermission(Long userId)
     {
         if (!canCreateDraft(userId))
         {
-            throw new ServiceException("当前用户不是首节点办理人，不能新建中核质量计划变更单");
+            throw new ServiceException("当前用户没有办理人权限，不能新建");
         }
     }
 
     private void requireCopyPermission(Long userId)
     {
-        if (!workflowInstanceService.isFirstNodeAssignee(FORM_KEY, userId))
+        if (workflowInstanceService.hasFirstNodeAssignees(FORM_KEY)
+                && !workflowInstanceService.isFirstNodeAssignee(FORM_KEY, userId))
         {
-            throw new ServiceException(COPY_PERMISSION_MESSAGE);
+            throw new ServiceException("当前用户没有办理人权限，不能复制");
+        }
+    }
+
+    private void requireCanOperate(SfCnncQualityPlanChange change, Long userId, String operation)
+    {
+        if (!canOperate(change, userId))
+        {
+            throw new ServiceException("当前用户没有办理人权限，不能" + operation);
         }
     }
 

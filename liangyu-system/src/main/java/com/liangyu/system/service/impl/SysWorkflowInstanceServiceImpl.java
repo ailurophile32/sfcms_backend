@@ -172,10 +172,6 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
                 continue;
             }
             List<Long> expected = configuredAssigneeIds(configNode);
-            if (expected.isEmpty())
-            {
-                continue;
-            }
             List<Long> actual = snapshotAssigneeIds(snapshotNodes.getJSONObject(i).getJSONArray("assignees"));
             if (!new LinkedHashSet<>(expected).equals(new LinkedHashSet<>(actual)))
             {
@@ -1281,14 +1277,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     private void addConfiguredAssigneeSnapshots(Map<Long, JSONObject> assignees, JSONObject node)
     {
         // operatorConfigs 会保留多个页签的草稿，运行时只认当前 operatorStrategy。
-        String strategy = StringUtils.defaultIfEmpty(trim(node.getString("operatorStrategy")), "role");
-        JSONObject config = activeOperatorConfig(node);
-        if ("role".equals(strategy) && toLongList(config.getJSONArray("operatorUserIds")).isEmpty())
-        {
-            addRoleAssignees(assignees, getLong(config, "roleId"), config.getString("role"));
-            return;
-        }
-        addAssigneeSnapshots(assignees, config);
+        addAssigneeSnapshots(assignees, activeOperatorConfig(node));
     }
 
     private void addAssigneeSnapshots(Map<Long, JSONObject> assignees, JSONObject config)
@@ -1339,20 +1328,6 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             }
         }
         userIds.addAll(toLongList(config.getJSONArray("operatorUserIds")));
-        if (userIds.isEmpty() && "role".equals(StringUtils.defaultIfEmpty(trim(node.getString("operatorStrategy")), "role")))
-        {
-            Long roleId = getLong(config, "roleId");
-            if (roleId != null)
-            {
-                for (SysUser user : userMapper.selectWorkflowAssigneesByRoleId(roleId))
-                {
-                    if (user.getUserId() != null && !userIds.contains(user.getUserId()))
-                    {
-                        userIds.add(user.getUserId());
-                    }
-                }
-            }
-        }
         return userIds;
     }
 
@@ -1431,15 +1406,6 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             return;
         }
         addResolvedAssignees(target, userMapper.selectWorkflowAssignees(userIds), roleId, roleName);
-    }
-
-    private void addRoleAssignees(Map<Long, JSONObject> target, Long roleId, String roleName)
-    {
-        if (roleId == null)
-        {
-            return;
-        }
-        addResolvedAssignees(target, userMapper.selectWorkflowAssigneesByRoleId(roleId), roleId, roleName);
     }
 
     private void addResolvedAssignees(Map<Long, JSONObject> target, List<SysUser> users, Long roleId, String roleName)

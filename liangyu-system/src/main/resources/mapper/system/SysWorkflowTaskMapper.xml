@@ -157,6 +157,21 @@
         )
     </select>
 
+    <select id="existsPendingWorkflowAssignee" resultType="boolean">
+        select exists(
+            select 1
+            from sys_workflow_task t
+            inner join sys_workflow_instance i
+                on i.instance_id = t.instance_id
+               and i.del_flag = '0'
+            where i.form_key = #{formKey}
+              and t.assignee_user_id = #{userId}
+              and t.record_type = #{taskRecordType}
+              and t.task_status = #{pendingStatus}
+              and t.del_flag = '0'
+        )
+    </select>
+
     <select id="selectPendingTaskNotices" resultMap="SysWorkflowTaskResult">
         <!-- 顶部通知只取当前用户待办和抄送通知；已办、退回和取消记录仍保留在历史中但不再提醒。 -->
         <include refid="taskNoticeBase"/>

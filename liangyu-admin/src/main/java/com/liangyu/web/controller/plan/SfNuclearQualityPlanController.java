@@ -82,7 +82,7 @@ public class SfNuclearQualityPlanController extends BaseController
 
     /** 新增质量计划草稿。 */
     @Log(title = "核电质量计划", businessType = BusinessType.INSERT)
-    @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:add') or @workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).NUCLEAR_QUALITY_PLAN.code())")
+    @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:add') or @workflowDynamicPermissionService.hasWorkflowStartPermission(T(com.liangyu.system.enums.BusinessFormKey).NUCLEAR_QUALITY_PLAN.code())")
     @PostMapping
     public AjaxResult add(@RequestBody SfNuclearQualityPlan plan)
     {
@@ -91,7 +91,7 @@ public class SfNuclearQualityPlanController extends BaseController
 
     /** 更新当前用户有权编辑的质量计划。 */
     @Log(title = "核电质量计划", businessType = BusinessType.UPDATE)
-    @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:edit') or @workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).NUCLEAR_QUALITY_PLAN.code())")
+    @PreAuthorize("@ss.hasAnyPermi('planManagement:nuclearQualityPlan:add,planManagement:nuclearQualityPlan:copy,planManagement:nuclearQualityPlan:edit,planManagement:nuclearQualityPlan:submit') or @workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).NUCLEAR_QUALITY_PLAN.code())")
     @PutMapping
     public AjaxResult edit(@RequestBody SfNuclearQualityPlan plan)
     {
@@ -100,7 +100,7 @@ public class SfNuclearQualityPlanController extends BaseController
 
     /** 复制为不带流程实例的新草稿。 */
     @Log(title = "核电质量计划复制", businessType = BusinessType.INSERT)
-    @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:copy') or @workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).NUCLEAR_QUALITY_PLAN.code())")
+    @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:copy') or @workflowDynamicPermissionService.hasWorkflowStartPermission(T(com.liangyu.system.enums.BusinessFormKey).NUCLEAR_QUALITY_PLAN.code())")
     @PostMapping("/{planId}/copy")
     public AjaxResult copy(@PathVariable Long planId)
     {
@@ -109,7 +109,7 @@ public class SfNuclearQualityPlanController extends BaseController
 
     /** 保存本阶段内容并发起或推进流程。 */
     @Log(title = "核电质量计划办理", businessType = BusinessType.UPDATE)
-    @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:edit') or @workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).NUCLEAR_QUALITY_PLAN.code())")
+    @PreAuthorize("@ss.hasAnyPermi('planManagement:nuclearQualityPlan:add,planManagement:nuclearQualityPlan:copy,planManagement:nuclearQualityPlan:edit,planManagement:nuclearQualityPlan:submit') or @workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).NUCLEAR_QUALITY_PLAN.code())")
     @PostMapping("/{planId}/submit")
     public AjaxResult submit(@PathVariable Long planId, @RequestBody(required = false) SfNuclearQualityPlan plan)
     {
@@ -127,7 +127,7 @@ public class SfNuclearQualityPlanController extends BaseController
 
     /** 流程管理员填写原因后终止运行中的质量计划流程。 */
     @Log(title = "核电质量计划终止流程", businessType = BusinessType.UPDATE)
-    @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:edit') or @workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).NUCLEAR_QUALITY_PLAN.code())")
+    @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowTerminatePermission(T(com.liangyu.system.enums.BusinessFormKey).NUCLEAR_QUALITY_PLAN.code())")
     @PostMapping("/{planId}/terminate")
     public AjaxResult terminate(@PathVariable Long planId, @RequestBody(required = false) SfNuclearQualityPlan plan)
     {

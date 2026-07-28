@@ -6,6 +6,7 @@ import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.SecurityUtils;
 import com.liangyu.common.utils.StringUtils;
 import com.liangyu.system.enums.BusinessFormKey;
+import com.liangyu.system.enums.WorkflowTaskStatus;
 import com.liangyu.system.mapper.SysWorkflowTaskMapper;
 import com.liangyu.system.service.ISysMenuService;
 import com.liangyu.system.service.ISysWorkflowInstanceService;
@@ -85,13 +86,24 @@ public class WorkflowDynamicPermissionServiceImpl implements IWorkflowDynamicPer
                     addQueryPermissions(permissions, child.getPerms());
                 }
             }
+            boolean canStart = hasWorkflowStartPermission(form.code(), userId);
             if (hasWorkflowActionPermission(form.code(), userId))
             {
                 for (SysMenu child : children)
                 {
                     if (isEnabledButton(child))
                     {
-                        addPermissions(permissions, child.getPerms());
+                        addActionPermissions(permissions, child.getPerms(), canStart);
+                    }
+                }
+            }
+            if (hasWorkflowTerminatePermission(form.code(), userId))
+            {
+                for (SysMenu child : children)
+                {
+                    if (isEnabledButton(child))
+                    {
+                        addManagerEntryPermissions(permissions, child.getPerms());
                     }
                 }
             }
@@ -187,9 +199,61 @@ public class WorkflowDynamicPermissionServiceImpl implements IWorkflowDynamicPer
     {
         try
         {
-            return userId != null && (!workflowInstanceService.hasFirstNodeAssignees(formKey)
-                    || workflowInstanceService.isFirstNodeAssignee(formKey, userId)
-                    || workflowInstanceService.isWorkflowManager(formKey, userId));
+            return userId != null && (workflowInstanceService.isWorkflowAssignee(formKey, userId)
+                    || workflowTaskMapper.existsPendingWorkflowAssignee(
+                            formKey, userId, RECORD_TYPE_TASK, WorkflowTaskStatus.PENDING.getCode()));
+        }
+        catch (ServiceException e)
+        {
+            return false;
+        }
+    }
+
+    @Override
+    public boolean hasWorkflowStartPermission(Integer formKey)
+    {
+        try
+        {
+            return hasWorkflowStartPermission(formKey, SecurityUtils.getUserId());
+        }
+        catch (Exception e)
+        {
+            return false;
+        }
+    }
+
+    @Override
+    public boolean hasWorkflowStartPermission(Integer formKey, Long userId)
+    {
+        try
+        {
+            return userId != null && workflowInstanceService.isFirstNodeAssignee(formKey, userId);
+        }
+        catch (ServiceException e)
+        {
+            return false;
+        }
+    }
+
+    @Override
+    public boolean hasWorkflowTerminatePermission(Integer formKey)
+    {
+        try
+        {
+            return hasWorkflowTerminatePermission(formKey, SecurityUtils.getUserId());
+        }
+        catch (Exception e)
+        {
+            return false;
+        }
+    }
+
+    @Override
+    public boolean hasWorkflowTerminatePermission(Integer formKey, Long userId)
+    {
+        try
+        {
+            return userId != null && workflowInstanceService.isWorkflowManager(formKey, userId);
         }
         catch (ServiceException e)
         {
@@ -288,6 +352,29 @@ public class WorkflowDynamicPermissionServiceImpl implements IWorkflowDynamicPer
         for (String perm : splitPerms(perms))
         {
             if (perm.endsWith(":query"))
+            {
+                permissions.add(perm);
+            }
+        }
+    }
+
+    private void addActionPermissions(Set<String> permissions, String perms, boolean canStart)
+    {
+        for (String perm : splitPerms(perms))
+        {
+            if (canStart || (!perm.endsWith(":add") && !perm.endsWith(":copy")))
+            {
+                permissions.add(perm);
+            }
+        }
+    }
+
+    private void addManagerEntryPermissions(Set<String> permissions, String perms)
+    {
+        for (String perm : splitPerms(perms))
+        {
+            if (perm.endsWith(":query") || perm.endsWith(":list")
+                    || perm.endsWith(":edit") || perm.endsWith(":terminate"))
             {
                 permissions.add(perm);
             }

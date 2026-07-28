@@ -1061,15 +1061,13 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         {
             return canCreateIssue(userId);
         }
-        return workflowInstanceService.isCurrentAssignee(FORM_KEY, plan.getWorkflowInstanceId(), userId)
-                || workflowInstanceService.isWorkflowManager(FORM_KEY, userId);
+        return workflowInstanceService.isCurrentAssignee(FORM_KEY, plan.getWorkflowInstanceId(), userId);
     }
 
     private boolean canCreateIssue(Long userId)
     {
         return userId != null && (!workflowInstanceService.hasFirstNodeAssignees(FORM_KEY)
-                || workflowInstanceService.isFirstNodeAssignee(FORM_KEY, userId)
-                || workflowInstanceService.isWorkflowManager(FORM_KEY, userId));
+                || workflowInstanceService.isFirstNodeAssignee(FORM_KEY, userId));
     }
 
     private boolean canReject(SfInternalWitnessPlan plan, Long userId)

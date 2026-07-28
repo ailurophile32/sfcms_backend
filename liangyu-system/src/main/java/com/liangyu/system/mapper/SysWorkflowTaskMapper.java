@@ -32,6 +32,10 @@ public interface SysWorkflowTaskMapper
             @Param("taskRecordType") Integer taskRecordType,
             @Param("ccNoticeRecordType") Integer ccNoticeRecordType);
 
+    /** 判断用户是否仍有指定业务表单的冻结办理待办，避免流程重新发布后在途实例失去办理入口。 */
+    boolean existsPendingWorkflowAssignee(@Param("formKey") Integer formKey, @Param("userId") Long userId,
+            @Param("taskRecordType") Integer taskRecordType, @Param("pendingStatus") Integer pendingStatus);
+
     /** 按传入业务编码查询指定用户当前仍可办理的顶部待办通知。 */
     List<SysWorkflowTask> selectPendingTaskNotices(@Param("userId") Long userId,
             @Param("pendingStatus") Integer pendingStatus, @Param("taskRecordType") Integer taskRecordType,

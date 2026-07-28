@@ -65,7 +65,7 @@ public class SfCnncQualityPlanChangeController extends BaseController
     }
 
     /** 查询可继承的中核质量计划。 */
-    @PreAuthorize("@ss.hasPermi('planManagement:cnncQualityPlanChange:add') or @workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).CNNC_QUALITY_PLAN_CHANGE.code())")
+    @PreAuthorize("@ss.hasPermi('planManagement:cnncQualityPlanChange:add') or @workflowDynamicPermissionService.hasWorkflowStartPermission(T(com.liangyu.system.enums.BusinessFormKey).CNNC_QUALITY_PLAN_CHANGE.code())")
     @GetMapping("/sourcePlans")
     public TableDataInfo sourcePlans(SfNuclearQualityPlan plan,
             @RequestParam(defaultValue = "1") Integer pageNum,
@@ -96,7 +96,7 @@ public class SfCnncQualityPlanChangeController extends BaseController
 
     /** 新增中核质量计划变更单草稿。 */
     @Log(title = "中核质量计划变更单", businessType = BusinessType.INSERT)
-    @PreAuthorize("@ss.hasPermi('planManagement:cnncQualityPlanChange:add') or @workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).CNNC_QUALITY_PLAN_CHANGE.code())")
+    @PreAuthorize("@ss.hasPermi('planManagement:cnncQualityPlanChange:add') or @workflowDynamicPermissionService.hasWorkflowStartPermission(T(com.liangyu.system.enums.BusinessFormKey).CNNC_QUALITY_PLAN_CHANGE.code())")
     @PostMapping
     public AjaxResult add(@RequestBody SfCnncQualityPlanChange change)
     {
@@ -105,7 +105,7 @@ public class SfCnncQualityPlanChangeController extends BaseController
 
     /** 更新当前用户有权编辑的变更单。 */
     @Log(title = "中核质量计划变更单", businessType = BusinessType.UPDATE)
-    @PreAuthorize("@ss.hasPermi('planManagement:cnncQualityPlanChange:edit') or @workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).CNNC_QUALITY_PLAN_CHANGE.code())")
+    @PreAuthorize("@ss.hasAnyPermi('planManagement:cnncQualityPlanChange:add,planManagement:cnncQualityPlanChange:copy,planManagement:cnncQualityPlanChange:edit,planManagement:cnncQualityPlanChange:submit') or @workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).CNNC_QUALITY_PLAN_CHANGE.code())")
     @PutMapping
     public AjaxResult edit(@RequestBody SfCnncQualityPlanChange change)
     {
@@ -114,7 +114,7 @@ public class SfCnncQualityPlanChangeController extends BaseController
 
     /** 复制为不带流程实例的新草稿。 */
     @Log(title = "中核质量计划变更单复制", businessType = BusinessType.INSERT)
-    @PreAuthorize("@ss.hasPermi('planManagement:cnncQualityPlanChange:copy') or @workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).CNNC_QUALITY_PLAN_CHANGE.code())")
+    @PreAuthorize("@ss.hasPermi('planManagement:cnncQualityPlanChange:copy') or @workflowDynamicPermissionService.hasWorkflowStartPermission(T(com.liangyu.system.enums.BusinessFormKey).CNNC_QUALITY_PLAN_CHANGE.code())")
     @PostMapping("/{changeId}/copy")
     public AjaxResult copy(@PathVariable Long changeId)
     {
@@ -123,7 +123,7 @@ public class SfCnncQualityPlanChangeController extends BaseController
 
     /** 保存本阶段内容并发起或推进流程。 */
     @Log(title = "中核质量计划变更单办理", businessType = BusinessType.UPDATE)
-    @PreAuthorize("@ss.hasPermi('planManagement:cnncQualityPlanChange:edit') or @workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).CNNC_QUALITY_PLAN_CHANGE.code())")
+    @PreAuthorize("@ss.hasAnyPermi('planManagement:cnncQualityPlanChange:add,planManagement:cnncQualityPlanChange:copy,planManagement:cnncQualityPlanChange:edit,planManagement:cnncQualityPlanChange:submit') or @workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).CNNC_QUALITY_PLAN_CHANGE.code())")
     @PostMapping("/{changeId}/submit")
     public AjaxResult submit(@PathVariable Long changeId, @RequestBody(required = false) SfCnncQualityPlanChange change)
     {

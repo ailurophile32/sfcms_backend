@@ -72,6 +72,59 @@ class WorkflowDynamicPermissionServiceImplTest
     }
 
     @Test
+    void doesNotGrantActionPermissionWhenFirstNodeHasNoAssignees()
+    {
+        when(workflowInstanceService.hasFirstNodeAssignees(1)).thenReturn(false);
+
+        assertFalse(service.hasWorkflowActionPermission(1, 10L));
+    }
+
+    @Test
+    void doesNotGrantActionPermissionToWorkflowManager()
+    {
+        when(workflowInstanceService.hasFirstNodeAssignees(1)).thenReturn(true);
+        when(workflowInstanceService.isWorkflowManager(1, 10L)).thenReturn(true);
+
+        assertFalse(service.hasWorkflowActionPermission(1, 10L));
+    }
+
+    @Test
+    void grantsActionPermissionToAnyConfiguredNodeAssignee()
+    {
+        when(workflowInstanceService.hasFirstNodeAssignees(1)).thenReturn(true);
+        when(workflowInstanceService.isWorkflowAssignee(1, 10L)).thenReturn(true);
+
+        assertTrue(service.hasWorkflowActionPermission(1, 10L));
+    }
+
+    @Test
+    void grantsStartPermissionOnlyToFirstNodeAssignee()
+    {
+        when(workflowInstanceService.isFirstNodeAssignee(1, 10L)).thenReturn(true);
+        when(workflowInstanceService.isWorkflowManager(1, 20L)).thenReturn(true);
+
+        assertTrue(service.hasWorkflowStartPermission(1, 10L));
+        assertFalse(service.hasWorkflowStartPermission(1, 20L));
+    }
+
+    @Test
+    void grantsActionPermissionToFrozenPendingAssignee()
+    {
+        when(workflowTaskMapper.existsPendingWorkflowAssignee(1, 10L, 0, 0)).thenReturn(true);
+
+        assertTrue(service.hasWorkflowActionPermission(1, 10L));
+    }
+
+    @Test
+    void grantsTerminatePermissionOnlyToWorkflowManager()
+    {
+        when(workflowInstanceService.isWorkflowManager(1, 10L)).thenReturn(true);
+
+        assertTrue(service.hasWorkflowTerminatePermission(1, 10L));
+        assertFalse(service.hasWorkflowTerminatePermission(1, 20L));
+    }
+
+    @Test
     void workflowParticipantReceivesTaskMenuAndPermissions()
     {
         SysMenu witnessMenu = routeMenu(2015L, 0L, 2, "internalWitnessPlan", "planManagement/InternalWitnessPlan/index",

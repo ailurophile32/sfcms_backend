@@ -263,7 +263,7 @@ public class SfWorkContactController extends BaseController
      * 约束：接口权限只提供入口控制，最终管理员资格仍由通用流程服务按配置校验。
      */
     @Log(title = "工作联系单终止流程", businessType = BusinessType.UPDATE)
-    @PreAuthorize("@ss.hasPermi('workContact:internalContact:terminate')")
+    @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowTerminatePermission(T(com.liangyu.system.enums.BusinessFormKey).WORK_CONTACT.code())")
     @PostMapping("/{contactId}/terminate")
     public AjaxResult terminate(@PathVariable Long contactId,
             @Validated @RequestBody SfWorkContactTerminateRequest request)

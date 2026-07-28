@@ -57,7 +57,7 @@ public class SfWitnessNoticeController extends BaseController
         return getDataTable(list);
     }
 
-    @PreAuthorize("@ss.hasPermi('planManagement:witnessNotice:add') or @workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
+    @PreAuthorize("@ss.hasPermi('planManagement:witnessNotice:add') or @workflowDynamicPermissionService.hasWorkflowStartPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
     @GetMapping("/candidate-plans")
     public TableDataInfo candidatePlans(SfInternalWitnessPlan plan,
             @RequestParam(defaultValue = "1") Integer pageNum,
@@ -88,7 +88,7 @@ public class SfWitnessNoticeController extends BaseController
     }
 
     @Log(title = "见证通知", businessType = BusinessType.INSERT)
-    @PreAuthorize("@ss.hasPermi('planManagement:witnessNotice:add') or @workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
+    @PreAuthorize("@ss.hasPermi('planManagement:witnessNotice:add') or @workflowDynamicPermissionService.hasWorkflowStartPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
     @PostMapping("/from-internal-plan/{planId}")
     public AjaxResult createFromInternalPlan(@PathVariable Long planId)
     {
@@ -105,7 +105,7 @@ public class SfWitnessNoticeController extends BaseController
     }
 
     @Log(title = "见证通知", businessType = BusinessType.UPDATE)
-    @PreAuthorize("@ss.hasPermi('planManagement:witnessNotice:edit') or @workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
+    @PreAuthorize("@ss.hasAnyPermi('planManagement:witnessNotice:add,planManagement:witnessNotice:copy,planManagement:witnessNotice:edit,planManagement:witnessNotice:submit') or @workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
     @PutMapping("/{noticeId}")
     public AjaxResult edit(@PathVariable Long noticeId, @RequestBody SfWitnessNotice notice)
     {
@@ -115,7 +115,7 @@ public class SfWitnessNoticeController extends BaseController
     }
 
     @Log(title = "见证通知复制", businessType = BusinessType.INSERT)
-    @PreAuthorize("@ss.hasPermi('planManagement:witnessNotice:copy') or @workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
+    @PreAuthorize("@ss.hasPermi('planManagement:witnessNotice:copy') or @workflowDynamicPermissionService.hasWorkflowStartPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
     @PostMapping("/{noticeId}/copy")
     public AjaxResult copy(@PathVariable Long noticeId)
     {
@@ -123,7 +123,7 @@ public class SfWitnessNoticeController extends BaseController
     }
 
     @Log(title = "见证通知办理", businessType = BusinessType.UPDATE)
-    @PreAuthorize("@ss.hasAnyPermi('planManagement:witnessNotice:submit,planManagement:witnessNotice:add,planManagement:witnessNotice:edit') or @workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
+    @PreAuthorize("@ss.hasAnyPermi('planManagement:witnessNotice:submit,planManagement:witnessNotice:add,planManagement:witnessNotice:copy,planManagement:witnessNotice:edit') or @workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
     @PostMapping("/{noticeId}/submit")
     public AjaxResult submit(@PathVariable Long noticeId, @RequestBody(required = false) SfWitnessNotice notice)
     {
@@ -141,7 +141,7 @@ public class SfWitnessNoticeController extends BaseController
     }
 
     @Log(title = "见证通知终止", businessType = BusinessType.UPDATE)
-    @PreAuthorize("@ss.hasPermi('planManagement:witnessNotice:terminate') or @workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
+    @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowTerminatePermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
     @PostMapping("/{noticeId}/terminate")
     public AjaxResult terminate(@PathVariable Long noticeId, @RequestBody(required = false) SfWitnessNotice notice)
     {
@@ -183,6 +183,7 @@ public class SfWitnessNoticeController extends BaseController
     private boolean hasDraftMenuPermission()
     {
         return permissionService.hasAnyPermi(
-                "planManagement:witnessNotice:add,planManagement:witnessNotice:edit");
+                "planManagement:witnessNotice:add,planManagement:witnessNotice:copy,"
+                        + "planManagement:witnessNotice:edit,planManagement:witnessNotice:submit");
     }
 }
