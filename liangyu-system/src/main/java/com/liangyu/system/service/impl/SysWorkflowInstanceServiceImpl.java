@@ -1281,7 +1281,14 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     private void addConfiguredAssigneeSnapshots(Map<Long, JSONObject> assignees, JSONObject node)
     {
         // operatorConfigs 会保留多个页签的草稿，运行时只认当前 operatorStrategy。
-        addAssigneeSnapshots(assignees, activeOperatorConfig(node));
+        String strategy = StringUtils.defaultIfEmpty(trim(node.getString("operatorStrategy")), "role");
+        JSONObject config = activeOperatorConfig(node);
+        if ("role".equals(strategy) && toLongList(config.getJSONArray("operatorUserIds")).isEmpty())
+        {
+            addRoleAssignees(assignees, getLong(config, "roleId"), config.getString("role"));
+            return;
+        }
+        addAssigneeSnapshots(assignees, config);
     }
 
     private void addAssigneeSnapshots(Map<Long, JSONObject> assignees, JSONObject config)
@@ -1295,14 +1302,14 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
                 List<Long> staffIds = toLongList(rule.getJSONArray("staffIds"));
                 if (!staffIds.isEmpty())
                 {
-                    addAssignees(assignees, staffIds, rule.getString("role"));
+                    addAssignees(assignees, staffIds, getLong(rule, "roleId"), rule.getString("role"));
                 }
             }
         }
         List<Long> operatorUserIds = toLongList(config.getJSONArray("operatorUserIds"));
         if (!operatorUserIds.isEmpty())
         {
-            addAssignees(assignees, operatorUserIds, config.getString("role"));
+            addAssignees(assignees, operatorUserIds, getLong(config, "roleId"), config.getString("role"));
         }
     }
 
@@ -1332,6 +1339,20 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             }
         }
         userIds.addAll(toLongList(config.getJSONArray("operatorUserIds")));
+        if (userIds.isEmpty() && "role".equals(StringUtils.defaultIfEmpty(trim(node.getString("operatorStrategy")), "role")))
+        {
+            Long roleId = getLong(config, "roleId");
+            if (roleId != null)
+            {
+                for (SysUser user : userMapper.selectWorkflowAssigneesByRoleId(roleId))
+                {
+                    if (user.getUserId() != null && !userIds.contains(user.getUserId()))
+                    {
+                        userIds.add(user.getUserId());
+                    }
+                }
+            }
+        }
         return userIds;
     }
 
@@ -1399,12 +1420,30 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
 
     private void addAssignees(Map<Long, JSONObject> target, List<Long> userIds, String roleName)
     {
+        addAssignees(target, userIds, null, roleName);
+    }
+
+    private void addAssignees(Map<Long, JSONObject> target, List<Long> userIds, Long roleId, String roleName)
+    {
         // 发布时校验用户仍存在且可用，同时保存名称和角色用于历史展示。
         if (userIds == null || userIds.isEmpty())
         {
             return;
         }
-        List<SysUser> users = userMapper.selectWorkflowAssignees(userIds);
+        addResolvedAssignees(target, userMapper.selectWorkflowAssignees(userIds), roleId, roleName);
+    }
+
+    private void addRoleAssignees(Map<Long, JSONObject> target, Long roleId, String roleName)
+    {
+        if (roleId == null)
+        {
+            return;
+        }
+        addResolvedAssignees(target, userMapper.selectWorkflowAssigneesByRoleId(roleId), roleId, roleName);
+    }
+
+    private void addResolvedAssignees(Map<Long, JSONObject> target, List<SysUser> users, Long roleId, String roleName)
+    {
         for (SysUser user : users)
         {
             if (user.getUserId() == null || target.containsKey(user.getUserId()))
@@ -1423,6 +1462,10 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             if (!StringUtils.isEmpty(roleName))
             {
                 item.put("roleName", roleName);
+            }
+            if (roleId != null)
+            {
+                item.put("roleId", roleId);
             }
             target.put(user.getUserId(), item);
         }

@@ -22,14 +22,18 @@ public interface ISfWitnessNoticeService
 
     SfWitnessNotice createFromInternalPlan(Long planId, String operName, Long userId);
 
-    /** Creates or opens a notice from the internal witness workflow notice node and completes that node. */
+    /** Creates or opens a draft notice from the internal witness workflow notice node without advancing that source node. */
     SfWitnessNotice createFromInternalPlanWorkflowTask(Long planId, String operName, Long userId);
 
-    int updateWitnessNotice(SfWitnessNotice notice, String operName, Long userId);
+    int updateWitnessNotice(SfWitnessNotice notice, String operName, Long userId, boolean hasDraftMenuPermission);
 
     SfWitnessNotice copyWitnessNotice(Long noticeId, String operName, Long userId);
 
-    SfWitnessNotice submitWitnessNotice(Long noticeId, SfWitnessNotice notice, String operName, Long userId);
+    SfWitnessNotice submitWitnessNotice(Long noticeId, SfWitnessNotice notice, String operName, Long userId,
+            boolean hasDraftMenuPermission);
+
+    /** Saves the current form and rolls an allowed approval node back to its immediate predecessor. */
+    SfWitnessNotice rejectWitnessNotice(Long noticeId, SfWitnessNotice notice, String operName, Long userId);
 
     SfWitnessNotice terminateWitnessNotice(Long noticeId, SfWitnessNotice notice, String operName, Long userId);
 

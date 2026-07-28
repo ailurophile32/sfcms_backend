@@ -11,6 +11,7 @@ import com.liangyu.common.enums.BusinessType;
 import com.liangyu.common.utils.PageUtils;
 import com.liangyu.common.utils.SecurityUtils;
 import com.liangyu.common.utils.poi.ExcelUtil;
+import com.liangyu.framework.web.service.PermissionService;
 import com.liangyu.system.domain.SfInternalWitnessPlan;
 import com.liangyu.system.domain.SfWitnessNotice;
 import com.liangyu.system.domain.vo.SfWitnessNoticeExportVo;
@@ -36,6 +37,9 @@ public class SfWitnessNoticeController extends BaseController
 {
     @Autowired
     private ISfWitnessNoticeService witnessNoticeService;
+
+    @Autowired
+    private PermissionService permissionService;
 
     @PreAuthorize("@ss.hasPermi('planManagement:witnessNotice:query') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
     @GetMapping("/meta")
@@ -91,7 +95,7 @@ public class SfWitnessNoticeController extends BaseController
         return success(witnessNoticeService.createFromInternalPlan(planId, getUsername(), SecurityUtils.getUserId()));
     }
 
-    @Log(title = "瑙佽瘉閫氱煡", businessType = BusinessType.INSERT)
+    @Log(title = "见证通知", businessType = BusinessType.INSERT)
     @PreAuthorize("@ss.hasPermi('planManagement:witnessNotice:add') or @workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).INTERNAL_WITNESS_PLAN.code())")
     @PostMapping("/from-internal-plan/{planId}/workflow-task")
     public AjaxResult createFromInternalPlanWorkflowTask(@PathVariable Long planId)
@@ -106,7 +110,8 @@ public class SfWitnessNoticeController extends BaseController
     public AjaxResult edit(@PathVariable Long noticeId, @RequestBody SfWitnessNotice notice)
     {
         notice.setNoticeId(noticeId);
-        return toAjax(witnessNoticeService.updateWitnessNotice(notice, getUsername(), SecurityUtils.getUserId()));
+        return toAjax(witnessNoticeService.updateWitnessNotice(notice, getUsername(), SecurityUtils.getUserId(),
+                hasDraftMenuPermission()));
     }
 
     @Log(title = "见证通知复制", businessType = BusinessType.INSERT)
@@ -118,11 +123,21 @@ public class SfWitnessNoticeController extends BaseController
     }
 
     @Log(title = "见证通知办理", businessType = BusinessType.UPDATE)
-    @PreAuthorize("@ss.hasPermi('planManagement:witnessNotice:submit') or @workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
+    @PreAuthorize("@ss.hasAnyPermi('planManagement:witnessNotice:submit,planManagement:witnessNotice:add,planManagement:witnessNotice:edit') or @workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
     @PostMapping("/{noticeId}/submit")
     public AjaxResult submit(@PathVariable Long noticeId, @RequestBody(required = false) SfWitnessNotice notice)
     {
-        return success(witnessNoticeService.submitWitnessNotice(noticeId, notice, getUsername(), SecurityUtils.getUserId()));
+        return success(witnessNoticeService.submitWitnessNotice(noticeId, notice, getUsername(),
+                SecurityUtils.getUserId(), hasDraftMenuPermission()));
+    }
+
+    /** 保存退回意见，并按实例快照退回上一节点。 */
+    @Log(title = "见证通知退回", businessType = BusinessType.UPDATE)
+    @PreAuthorize("@ss.hasPermi('planManagement:witnessNotice:submit') or @workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
+    @PostMapping("/{noticeId}/reject")
+    public AjaxResult reject(@PathVariable Long noticeId, @RequestBody(required = false) SfWitnessNotice notice)
+    {
+        return success(witnessNoticeService.rejectWitnessNotice(noticeId, notice, getUsername(), SecurityUtils.getUserId()));
     }
 
     @Log(title = "见证通知终止", businessType = BusinessType.UPDATE)
@@ -163,5 +178,11 @@ public class SfWitnessNoticeController extends BaseController
         PageDomain pageDomain = TableSupport.buildPageRequest();
         String orderBy = SfWitnessNoticeOrderBy.resolveListOrderBy(pageDomain.getOrderByColumn(), pageDomain.getIsAsc());
         PageUtils.startPage(orderBy);
+    }
+
+    private boolean hasDraftMenuPermission()
+    {
+        return permissionService.hasAnyPermi(
+                "planManagement:witnessNotice:add,planManagement:witnessNotice:edit");
     }
 }
