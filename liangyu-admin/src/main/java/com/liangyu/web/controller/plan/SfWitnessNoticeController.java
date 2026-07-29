@@ -122,6 +122,15 @@ public class SfWitnessNoticeController extends BaseController
         return success(witnessNoticeService.copyWitnessNotice(noticeId, getUsername(), SecurityUtils.getUserId()));
     }
 
+    @Log(title = "见证通知关联厂内计划", businessType = BusinessType.UPDATE)
+    @PreAuthorize("@ss.hasAnyPermi('planManagement:witnessNotice:add,planManagement:witnessNotice:copy,planManagement:witnessNotice:edit,planManagement:witnessNotice:submit') or @workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
+    @PostMapping("/{noticeId}/internal-plan/{planId}")
+    public AjaxResult linkInternalPlan(@PathVariable Long noticeId, @PathVariable Long planId)
+    {
+        return success(witnessNoticeService.linkInternalWitnessPlan(noticeId, planId, getUsername(),
+                SecurityUtils.getUserId(), hasDraftMenuPermission()));
+    }
+
     @Log(title = "见证通知办理", businessType = BusinessType.UPDATE)
     @PreAuthorize("@ss.hasAnyPermi('planManagement:witnessNotice:submit,planManagement:witnessNotice:add,planManagement:witnessNotice:copy,planManagement:witnessNotice:edit') or @workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
     @PostMapping("/{noticeId}/submit")

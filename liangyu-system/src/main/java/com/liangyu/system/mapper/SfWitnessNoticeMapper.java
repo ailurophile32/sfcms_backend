@@ -18,6 +18,9 @@ public interface SfWitnessNoticeMapper
 
     SfWitnessNotice selectActiveWitnessNoticeByInternalPlanId(Long internalPlanId);
 
+    /** 查询通知单关联的厂内见证计划实时展示信息。 */
+    SfInternalWitnessPlan selectInternalWitnessPlanById(Long planId);
+
     SfInternalWitnessPlan selectInternalWitnessPlanByIdForUpdate(Long planId);
 
     int insertWitnessNotice(SfWitnessNotice notice);
@@ -27,5 +30,6 @@ public interface SfWitnessNoticeMapper
     int deleteWitnessNoticeByIds(@Param("noticeIds") Long[] noticeIds, @Param("updateBy") String updateBy);
 
     int updateInternalWitnessNoticeLink(@Param("planId") Long planId, @Param("noticeDate") Date noticeDate,
-            @Param("noticeNo") String noticeNo, @Param("updateBy") String updateBy);
+            @Param("noticeNo") String noticeNo, @Param("planStatus") Integer planStatus,
+            @Param("updateBy") String updateBy);
 }

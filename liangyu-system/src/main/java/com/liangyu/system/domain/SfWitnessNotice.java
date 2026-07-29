@@ -24,6 +24,9 @@ public class SfWitnessNotice extends BaseEntity
     @Excel(name = "通知单编号")
     private String noticeNo;
 
+    /** 来源厂内见证计划实时展示文本，不落库。 */
+    private String sourcePlanText;
+
     @Excel(name = "大分类")
     private String categoryTypeLabel;
     private Integer categoryType;

@@ -251,7 +251,7 @@
         select count(1)
         from sf_internal_witness_plan p
         where p.del_flag = '0'
-          and p.plan_status &lt;&gt; 4
+          and p.plan_status &lt;&gt; 5
           and p.job_no = #{jobNo}
           and p.project_name = #{projectName}
     </select>
@@ -260,7 +260,7 @@
         select distinct p.job_no as jobNo, p.project_name as projectName
         from sf_internal_witness_plan p
         where p.del_flag = '0'
-          and p.plan_status &lt;&gt; 4
+          and p.plan_status &lt;&gt; 5
           <if test="filter != null and filter != ''">
               and (p.job_no like concat('%', #{filter}, '%') or p.project_name like concat('%', #{filter}, '%'))
           </if>

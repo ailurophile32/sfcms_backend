@@ -116,6 +116,30 @@ class WorkflowDynamicPermissionServiceImplTest
     }
 
     @Test
+    void pendingWitnessNoticeAssigneeReceivesEditAndSubmitButNotStartPermissions()
+    {
+        SysMenu witnessMenu = routeMenu(2014L, 0L, 5, "witness-notice",
+                "planManagement/witnessNotice/index", "planManagement:witnessNotice:query");
+        when(menuService.selectMenuById(2014L)).thenReturn(witnessMenu);
+        when(menuService.selectMenuChildrenByParentId(2014L)).thenReturn(List.of(
+                buttonMenu(20141L, 2014L, 1, "planManagement:witnessNotice:query"),
+                buttonMenu(20142L, 2014L, 2, "planManagement:witnessNotice:add"),
+                buttonMenu(20143L, 2014L, 3, "planManagement:witnessNotice:edit"),
+                buttonMenu(20145L, 2014L, 5, "planManagement:witnessNotice:copy"),
+                buttonMenu(20148L, 2014L, 8, "planManagement:witnessNotice:submit")));
+        when(workflowTaskMapper.existsWorkflowParticipant(4, 10L, 0, 2)).thenReturn(true);
+        when(workflowTaskMapper.existsPendingWorkflowAssignee(4, 10L, 0, 0)).thenReturn(true);
+
+        Set<String> permissions = service.selectDynamicPermissions(10L);
+
+        assertTrue(permissions.contains("planManagement:witnessNotice:query"));
+        assertTrue(permissions.contains("planManagement:witnessNotice:edit"));
+        assertTrue(permissions.contains("planManagement:witnessNotice:submit"));
+        assertFalse(permissions.contains("planManagement:witnessNotice:add"));
+        assertFalse(permissions.contains("planManagement:witnessNotice:copy"));
+    }
+
+    @Test
     void grantsTerminatePermissionOnlyToWorkflowManager()
     {
         when(workflowInstanceService.isWorkflowManager(1, 10L)).thenReturn(true);

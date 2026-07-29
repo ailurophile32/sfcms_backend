@@ -825,7 +825,8 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     {
         if (Integer.valueOf(WorkflowInstanceStatus.COMPLETED.getCode()).equals(instance.getInstanceStatus()))
         {
-            return SfInternalWitnessPlanStatus.COMPLETED.getCode();
+            // 建通知单只代表通知流程已发起，现场执行完成由见证通知审核关闭回写。
+            return SfInternalWitnessPlanStatus.WAIT_EXECUTION.getCode();
         }
         int index = instance.getCurrentNodeIndex() == null ? NODE_ISSUE : instance.getCurrentNodeIndex();
         if (index <= NODE_ISSUE)

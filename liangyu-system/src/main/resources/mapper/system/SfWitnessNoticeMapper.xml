@@ -177,6 +177,16 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         limit 1
     </select>
 
+    <select id="selectInternalWitnessPlanById" parameterType="Long" resultMap="CandidatePlanResult">
+        select p.plan_id, p.job_no, p.project_name, p.plan_basis, p.component_name, p.plan_process,
+               p.witness_point, p.planned_witness_date, p.notice_work_days, p.notice_date,
+               p.owner_user_id, p.owner_name, p.plan_status, p.is_ab, p.work_area,
+               p.match_offset, p.serial_no, p.witness_notice_date, p.linked_notice_no,
+               p.attachment_json, p.del_flag
+        from sf_internal_witness_plan p
+        where p.plan_id = #{planId} and p.del_flag = '0'
+    </select>
+
     <select id="selectInternalWitnessPlanByIdForUpdate" parameterType="Long" resultMap="CandidatePlanResult">
         select p.plan_id, p.job_no, p.project_name, p.plan_basis, p.component_name, p.plan_process,
                p.witness_point, p.planned_witness_date, p.notice_work_days, p.notice_date,
@@ -277,6 +287,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         update sf_internal_witness_plan
         set witness_notice_date = #{noticeDate},
             linked_notice_no = #{noticeNo},
+            plan_status = #{planStatus},
             update_by = #{updateBy},
             update_time = sysdate()
         where plan_id = #{planId} and del_flag = '0'

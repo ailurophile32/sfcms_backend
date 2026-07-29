@@ -18,6 +18,12 @@ public enum SfWitnessNoticeParticipation
         this.label = label;
     }
 
+    /** 返回写入出席节点 JSON 的稳定编码。 */
+    public int getCode()
+    {
+        return code;
+    }
+
     /** 返回供前端选择控件使用的稳定编码与展示文案。 */
     public static JSONArray options()
     {

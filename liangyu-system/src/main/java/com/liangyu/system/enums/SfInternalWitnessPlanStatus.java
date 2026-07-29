@@ -9,8 +9,9 @@ public enum SfInternalWitnessPlanStatus
     TO_ISSUE(0, "待下达", "warning"),
     ISSUED_CONFIRMING(1, "已下达待确认", "processing"),
     NOTICE_READY(2, "待发通知单", "default"),
-    COMPLETED(3, "已完成", "success"),
-    WITHDRAWN(4, "已撤回", "default");
+    WAIT_EXECUTION(3, "待执行", "processing"),
+    COMPLETED(4, "已完成", "success"),
+    WITHDRAWN(5, "已撤回", "default");
 
     private final int code;
 

@@ -29,6 +29,10 @@ public interface ISfWitnessNoticeService
 
     SfWitnessNotice copyWitnessNotice(Long noticeId, String operName, Long userId);
 
+    /** Links an unstarted copied draft back to one available internal witness plan point. */
+    SfWitnessNotice linkInternalWitnessPlan(Long noticeId, Long planId, String operName, Long userId,
+            boolean hasDraftMenuPermission);
+
     SfWitnessNotice submitWitnessNotice(Long noticeId, SfWitnessNotice notice, String operName, Long userId,
             boolean hasDraftMenuPermission);
 

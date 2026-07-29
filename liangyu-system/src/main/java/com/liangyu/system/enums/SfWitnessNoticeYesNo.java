@@ -42,7 +42,14 @@ public enum SfWitnessNoticeYesNo
         return "";
     }
 
+    /** 返回默认是否选项顺序，供普通是否字段复用。 */
     public static JSONArray options()
+    {
+        return options(values());
+    }
+
+    /** 按调用方指定顺序输出是否选项，避免局部字段调序影响共享是否字段。 */
+    public static JSONArray options(SfWitnessNoticeYesNo... values)
     {
         JSONArray rows = new JSONArray();
         for (SfWitnessNoticeYesNo value : values())

@@ -54,7 +54,6 @@ application-localdev.yml
 .agents/
 .claude/
 .codex/
-.trellis/
 .vscode/
 AGENTS.md
 
