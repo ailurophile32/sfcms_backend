@@ -1,6 +1,7 @@
 package com.liangyu.system.service.impl;
 
-import java.io.InputStream;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.io.UnsupportedEncodingException;
 import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
@@ -10,6 +11,7 @@ import java.util.Comparator;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -31,8 +33,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import com.liangyu.common.exception.ServiceException;
+import com.liangyu.common.exception.UtilException;
 import com.liangyu.common.utils.DateUtils;
 import com.liangyu.common.utils.file.FileUtils;
+import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils;
+import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ErrorMark;
+import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ImportSummary;
 import com.liangyu.common.utils.poi.ExcelUtil;
 import com.liangyu.system.domain.SfComponentPlan;
 import com.liangyu.system.domain.SfComponentPlanDetail;
@@ -354,7 +360,9 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
         assertDetailNotReferenced(detail.getDetailId());
         detail.setPlanId(oldDetail.getPlanId());
         detail.setWorkArea(matchWorkArea(detail.getWorkArea(), loadWorkAreaDicts()));
-        detail.setProcessValue(matchPlanProcessValue(detail.getProcessName(), loadPlanProcessDicts()));
+        SfDictData matchedProcess = matchPlanProcessDict(detail.getProcessName(), loadPlanProcessDicts());
+        detail.setProcessValue(matchedProcess.getDictValue());
+        detail.setProcessName(matchedProcess.getDictLabel());
         normalizeDetail(detail);
         validateDetail(detail);
         if (!checkDetailUnique(detail))
@@ -398,7 +406,26 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
     public Map<String, Object> importComponentPlan(MultipartFile file, String planMonth, boolean replace, String operName)
     {
         String normalizedMonth = normalizePlanMonth(planMonth);
-        ImportParseResult parseResult = parseImportFile(file, loadWorkAreaDicts(), loadPlanProcessDicts());
+        validateImportFile(file);
+        byte[] workbookBytes = readWorkbookBytes(file);
+        ImportParseResult parseResult;
+        try
+        {
+            parseResult = parseImportFile(workbookBytes, loadWorkAreaDicts(), loadPlanProcessDicts());
+        }
+        catch (ServiceException e)
+        {
+            Map<String, Object> failedResult = new HashMap<>();
+            List<Map<String, Object>> errors = new ArrayList<>();
+            addError(errors, -1, e.getMessage());
+            failedResult.put("total", 0);
+            failedResult.put("success", 0);
+            failedResult.put("skipped", 0);
+            failedResult.put("errorCount", 1);
+            failedResult.put("errors", errors);
+            attachErrorFile(failedResult, workbookBytes, file.getOriginalFilename(), List.of(), 0, 0, 0, 0);
+            return failedResult;
+        }
         Map<String, Object> result = new HashMap<>();
         result.put("total", parseResult.totalRows);
         result.put("errors", parseResult.errors);
@@ -406,6 +433,9 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
         {
             result.put("success", 0);
             result.put("skipped", parseResult.skippedRows);
+            result.put("errorCount", parseResult.skippedRows);
+            attachErrorFile(result, workbookBytes, file.getOriginalFilename(), parseResult.errorMarks,
+                parseResult.totalRows, 0, 0, parseResult.skippedRows);
             return result;
         }
 
@@ -424,8 +454,14 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
             if (existed != null && !replace && "0".equals(existed.getDelFlag()))
             {
                 parseResult.skippedRows++;
-                addError(parseResult.errors, -1, "工号[" + detail.getJobNo() + "]、名称[" + detail.getComponentName()
-                    + "]、工序[" + detail.getProcessName() + "]、工区[" + detail.getWorkArea() + "]已存在");
+                String reason = "工号[" + detail.getJobNo() + "]、名称[" + detail.getComponentName()
+                    + "]、工序[" + detail.getProcessName() + "]、工区[" + detail.getWorkArea() + "]已存在";
+                ImportRowLocation location = parseResult.validRowLocations.get(detail);
+                addError(parseResult.errors, location == null ? -1 : location.rowIndex + 1, reason);
+                if (location != null)
+                {
+                    parseResult.errorMarks.add(location.toErrorMark(reason));
+                }
                 continue;
             }
             if (existed == null)
@@ -447,7 +483,55 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
         }
         result.put("success", successRows);
         result.put("skipped", parseResult.skippedRows);
+        result.put("errorCount", parseResult.skippedRows);
+        if (parseResult.skippedRows > 0)
+        {
+            attachErrorFile(result, workbookBytes, file.getOriginalFilename(), parseResult.errorMarks,
+                parseResult.totalRows, successRows, 0, parseResult.skippedRows);
+        }
         return result;
+    }
+
+    /**
+     * 读取通过格式校验的导入文件原始字节，供解析与错误标注共用。
+     *
+     * 输入：有效的 Excel 上传文件。
+     * 输出：原始工作簿字节。
+     * 约束：读取失败时不继续创建或覆盖部套件计划数据。
+     */
+    private byte[] readWorkbookBytes(MultipartFile file)
+    {
+        try
+        {
+            return file.getBytes();
+        }
+        catch (IOException e)
+        {
+            throw new ServiceException("导入失败：文件读取失败，请重新上传");
+        }
+    }
+
+    /**
+     * 为包含错误的导入结果生成可下载的错误工作簿。
+     *
+     * 输入：导入结果、原始工作簿及错误坐标。
+     * 输出：在结果中补充错误文件名和标注模式。
+     * 约束：错误文件生成失败不得覆盖原始导入错误信息。
+     */
+    private void attachErrorFile(Map<String, Object> result, byte[] workbookBytes, String originalFilename,
+        List<ErrorMark> errorMarks, int total, int success, int failed, int skipped)
+    {
+        try
+        {
+            String errorFileName = ExcelImportErrorFileUtils.markAndSave(workbookBytes, originalFilename, errorMarks,
+                new ImportSummary(total, success, failed, skipped, null));
+            result.put("errorFileName", errorFileName);
+            result.put("errorWorkbookMode", errorMarks.isEmpty() ? "file_summary" : "row_marked");
+        }
+        catch (UtilException e)
+        {
+            result.put("message", "错误文件生成失败：" + e.getMessage());
+        }
     }
 
     private SfComponentPlan ensurePlan(String planMonth, String fileName, String operName)
@@ -484,12 +568,12 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
         componentPlanMapper.refreshComponentPlanStats(plan.getPlanId(), operName);
     }
 
-    private ImportParseResult parseImportFile(MultipartFile file, List<SfDictData> workAreas,
+    private ImportParseResult parseImportFile(byte[] workbookBytes, List<SfDictData> workAreas,
         List<SfDictData> planProcesses)
     {
-        validateImportFile(file);
         ImportParseResult result = new ImportParseResult();
-        try (InputStream inputStream = file.getInputStream(); Workbook workbook = WorkbookFactory.create(inputStream))
+        try (ByteArrayInputStream inputStream = new ByteArrayInputStream(workbookBytes);
+            Workbook workbook = WorkbookFactory.create(inputStream))
         {
             Sheet sheet = workbook.getSheet(SHEET_NAME);
             if (sheet == null)
@@ -503,6 +587,8 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
             }
             Set<String> importKeys = new HashSet<>();
             int startRow = header.get("_row") + 1;
+            int headerRowIndex = header.get("_row");
+            int originalLastColumnIndex = Math.max(sheet.getRow(headerRowIndex).getLastCellNum() - 1, 0);
             for (int i = startRow; i <= sheet.getLastRowNum(); i++)
             {
                 Row row = sheet.getRow(i);
@@ -522,11 +608,16 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
                         throw new ServiceException("文件内存在重复明细");
                     }
                     result.validRows.add(detail);
+                    result.validRowLocations.put(detail, new ImportRowLocation(sheet.getSheetName(), i,
+                        headerRowIndex, originalLastColumnIndex, header.get("jobNo")));
                 }
                 catch (ServiceException e)
                 {
                     result.skippedRows++;
                     addError(result.errors, i + 1, e.getMessage());
+                    result.errorMarks.add(new ErrorMark(sheet.getSheetName(), i,
+                        resolveErrorColumnIndex(e.getMessage(), header), headerRowIndex, originalLastColumnIndex,
+                        e.getMessage()));
                 }
             }
         }
@@ -539,6 +630,23 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
             throw new ServiceException("导入失败：文件格式不支持或内容无法解析，请更换正确模板文件");
         }
         return result;
+    }
+
+    /**
+     * 根据当前校验错误定位最可能需要修正的导入列。
+     *
+     * 输入：行级校验原因和表头列索引。
+     * 输出：POI 零基列号。
+     * 约束：跨字段错误默认定位工号列，错误说明列保留完整修正原因。
+     */
+    private int resolveErrorColumnIndex(String reason, Map<String, Integer> header)
+    {
+        String columnKey = StringUtils.startsWith(reason, "名称") ? "componentName"
+            : StringUtils.startsWith(reason, "工序") ? "processName"
+                : StringUtils.startsWith(reason, "开工日期") ? "startDate"
+                    : StringUtils.startsWith(reason, "完工日期") ? "finishDate"
+                        : StringUtils.startsWith(reason, "工区") ? "workArea" : "jobNo";
+        return header.get(columnKey);
     }
 
     private void validateImportFile(MultipartFile file)
@@ -592,8 +700,9 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
         SfComponentPlanDetail detail = new SfComponentPlanDetail();
         detail.setJobNo(readText(row, header.get("jobNo")));
         detail.setComponentName(readText(row, header.get("componentName")));
-        detail.setProcessName(readText(row, header.get("processName")));
-        detail.setProcessValue(matchPlanProcessValue(detail.getProcessName(), planProcesses));
+        SfDictData matchedProcess = matchPlanProcessDict(readText(row, header.get("processName")), planProcesses);
+        detail.setProcessValue(matchedProcess.getDictValue());
+        detail.setProcessName(matchedProcess.getDictLabel());
         detail.setStartDate(readDate(row, header.get("startDate"), "开工日期"));
         detail.setFinishDate(readDate(row, header.get("finishDate"), "完工日期"));
         detail.setWorkArea(matchWorkArea(readText(row, header.get("workArea")), workAreas));
@@ -723,21 +832,21 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
         return planProcesses;
     }
 
-    private String matchPlanProcessValue(String input, List<SfDictData> planProcesses)
+    private SfDictData matchPlanProcessDict(String input, List<SfDictData> planProcesses)
     {
         String value = StringUtils.trimToEmpty(input);
         for (SfDictData planProcess : planProcesses)
         {
             if ("0".equals(planProcess.getStatus()) && value.equalsIgnoreCase(planProcess.getDictValue()))
             {
-                return planProcess.getDictValue();
+                return planProcess;
             }
         }
         for (SfDictData planProcess : planProcesses)
         {
             if ("0".equals(planProcess.getStatus()) && value.equals(planProcess.getDictLabel()))
             {
-                return planProcess.getDictValue();
+                return planProcess;
             }
         }
         throw new ServiceException("工序[" + value + "]在数据字典中不存在或已停用，请先维护 plan_process");
@@ -835,6 +944,45 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
 
         private final List<SfComponentPlanDetail> validRows = new ArrayList<>();
 
+        private final Map<SfComponentPlanDetail, ImportRowLocation> validRowLocations = new IdentityHashMap<>();
+
         private final List<Map<String, Object>> errors = new ArrayList<>();
+
+        private final List<ErrorMark> errorMarks = new ArrayList<>();
+    }
+
+    /**
+     * 记录通过解析但可能在入库校验阶段失败的来源行坐标。
+     *
+     * 输入：工作表、行和表头位置。
+     * 输出：可生成错误标注的坐标对象。
+     * 约束：入库重复错误统一定位工号列，避免丢失可下载错误文件。
+     */
+    private static class ImportRowLocation
+    {
+        private final String sheetName;
+
+        private final int rowIndex;
+
+        private final int headerRowIndex;
+
+        private final int originalLastColumnIndex;
+
+        private final int columnIndex;
+
+        private ImportRowLocation(String sheetName, int rowIndex, int headerRowIndex, int originalLastColumnIndex,
+            int columnIndex)
+        {
+            this.sheetName = sheetName;
+            this.rowIndex = rowIndex;
+            this.headerRowIndex = headerRowIndex;
+            this.originalLastColumnIndex = originalLastColumnIndex;
+            this.columnIndex = columnIndex;
+        }
+
+        private ErrorMark toErrorMark(String message)
+        {
+            return new ErrorMark(sheetName, rowIndex, columnIndex, headerRowIndex, originalLastColumnIndex, message);
+        }
     }
 }
