@@ -523,6 +523,10 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         {
             throw new ServiceException("流程实例已结束，不能终止");
         }
+        if (!isMiddleWorkflowNode(instance))
+        {
+            throw new ServiceException("首节点或尾节点不能终止流程");
+        }
         String reason = requireOpinion(request.getReason(), "终止原因");
         saveProcessingRevision(contact, operName);
         return workflowInstanceService.terminateWorkflowInstance(instance.getInstanceId(), currentUserId,
@@ -1655,10 +1659,10 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         return expectedNodeIndex;
     }
 
-    /** 根据固定业务分块推导服务端办理动作，避免采信客户端动作。 */
+    /** 服务端办理动作统一使用 submit，避免审批节点产生隐藏动作。 */
     private String processAction(int nodeIndex)
     {
-        return nodeIndex == 1 || nodeIndex == 3 ? "approve" : "submit";
+        return "submit";
     }
 
     /** 校验当前用户确实持有实例当前轮次的待办。 */
@@ -2138,9 +2142,8 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         contact.setCanOperate(canOperate);
         contact.setCanEdit(canOperate);
         contact.setCanStart(false);
-        contact.setCanTerminate(Integer.valueOf(WorkflowInstanceStatus.RUNNING.getCode())
-                .equals(instance.getInstanceStatus()) && workflowInstanceService.isWorkflowManager(
-                        BusinessFormKey.WORK_CONTACT.code(), currentUserId));
+        contact.setCanTerminate(isMiddleWorkflowNode(instance)
+                && workflowInstanceService.isWorkflowManager(BusinessFormKey.WORK_CONTACT.code(), currentUserId));
     }
 
     /** 详情、流程历史和后续单记录读取入口共用的行级权限断言。 */
@@ -2328,10 +2331,23 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
             node.put("role", StringUtils.trimToEmpty(source.getString("role")));
             node.put("sectionKeys", source.getJSONArray("sectionKeys"));
             node.put("actions", source.getJSONArray("actions"));
+            node.put("allowReject", Boolean.TRUE.equals(source.getBoolean("allowReject")));
+            node.put("submitButtonText", StringUtils.trimToEmpty(source.getString("submitButtonText")));
             node.put("stage", i + 1);
             result.add(node);
         }
         return result;
+    }
+
+    private boolean isMiddleWorkflowNode(SysWorkflowInstance instance)
+    {
+        if (instance == null || instance.getCurrentNodeIndex() == null)
+        {
+            return false;
+        }
+        JSONArray nodes = readNodes(instance.getConfigSnapshot());
+        int nodeIndex = instance.getCurrentNodeIndex();
+        return nodeIndex > 0 && nodeIndex < nodes.size() - 1;
     }
 
     private String enabledWorkflowSnapshotOrEmpty()

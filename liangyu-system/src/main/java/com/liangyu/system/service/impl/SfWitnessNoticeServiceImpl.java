@@ -640,10 +640,23 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
     /** 终止权限只代表见证通知流程管理员权限，当前办理人不能等同终止人。 */
     private boolean canTerminate(SfWitnessNotice notice, Long userId)
     {
-        return notice != null
-                && notice.getWorkflowInstanceId() != null
-                && !isTerminal(notice)
-                && workflowInstanceService.isWorkflowManager(FORM_KEY, userId);
+        if (notice == null || notice.getWorkflowInstanceId() == null)
+        {
+            return false;
+        }
+        SysWorkflowInstance instance = workflowInstanceService.selectWorkflowInstanceById(notice.getWorkflowInstanceId());
+        return isMiddleWorkflowNode(instance) && workflowInstanceService.isWorkflowManager(FORM_KEY, userId);
+    }
+
+    private boolean isMiddleWorkflowNode(SysWorkflowInstance instance)
+    {
+        if (instance == null || instance.getCurrentNodeIndex() == null)
+        {
+            return false;
+        }
+        JSONArray nodes = readNodes(instance.getConfigSnapshot());
+        int nodeIndex = instance.getCurrentNodeIndex();
+        return nodeIndex > 0 && nodeIndex < nodes.size() - 1;
     }
 
     private void requireCanOperate(SfWitnessNotice notice, Long userId, String operation)
@@ -732,7 +745,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         }
     }
 
-    /** 节点动作取自实例快照，避免审批节点错误地使用填报动作提交。 */
+    /** 主流程按钮动作统一使用 submit，按钮文字由节点配置决定。 */
     private String primaryAction(SysWorkflowInstance instance)
     {
         JSONArray nodes = readNodes(instance.getConfigSnapshot());
@@ -741,8 +754,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         {
             throw new ServiceException("当前工作流节点配置无效");
         }
-        return WorkflowNodeType.APPROVAL == WorkflowNodeType.fromValue(nodes.getJSONObject(index).get("type"))
-                ? "approve" : "submit";
+        return "submit";
     }
 
     /** 保存允许不完整草稿，只有提交时按当前业务节点校验原型必填项。 */

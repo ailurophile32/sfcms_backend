@@ -144,6 +144,16 @@ public class SfCnncQualityPlanChangeController extends BaseController
         return success(changeService.rejectCnncQualityPlanChange(changeId, change, getUsername(), SecurityUtils.getUserId()));
     }
 
+    /** 流程管理员填写原因后终止运行中的中核质量计划变更流程。 */
+    @Log(title = "中核质量计划变更单终止流程", businessType = BusinessType.UPDATE)
+    @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowTerminatePermission(T(com.liangyu.system.enums.BusinessFormKey).CNNC_QUALITY_PLAN_CHANGE.code())")
+    @PostMapping("/{changeId}/terminate")
+    public AjaxResult terminate(@PathVariable Long changeId, @RequestBody(required = false) SfCnncQualityPlanChange change)
+    {
+        return success(changeService.terminateCnncQualityPlanChange(changeId, change, getUsername(),
+                SecurityUtils.getUserId()));
+    }
+
     /** Export the current CNNC quality plan change query. */
     @Log(title = "中核质量计划变更单", businessType = BusinessType.EXPORT)
     @PreAuthorize("@ss.hasPermi('planManagement:cnncQualityPlanChange:export')")
