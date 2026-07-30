@@ -57,7 +57,8 @@ public interface ISfWorkContactService
      * 发起草稿流程；输入联系单ID、预期版本和当前用户，输出已进入项目经理节点的实例，
      * 约束为预期版本必须与锁定草稿一致，且创建人必须是实例快照首节点办理人。
      */
-    SysWorkflowInstance startWorkflow(Long contactId, Integer expectedRevision, String operName, Long currentUserId);
+    SysWorkflowInstance startWorkflow(Long contactId, Integer expectedRevision, String operName, Long currentUserId,
+            boolean hasDraftSubmitPermission);
 
     /**
      * 办理项目经理协调或业务部门处理节点；输入版本、节点和当前节点表单，输出推进后的流程实例，

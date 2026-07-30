@@ -118,6 +118,9 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         meta.put("planProcessOptions", dictOptions(PLAN_PROCESS_DICT, false));
         meta.put("witnessPointOptions", dictOptions(WITNESS_POINT_DICT, false));
         meta.put("witnessResultOptions", dictOptions(WITNESS_RESULT_DICT, true));
+        JSONArray nodes = readEnabledNodesOrEmpty();
+        meta.put("workflowNodes", workflowNodes(nodes));
+        meta.put("firstNodeHasAssignees", firstNodeHasAssignees(nodes));
         return meta;
     }
 
@@ -164,14 +167,15 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
 
     @Override
     public SfInternalWitnessPlan issueInternalWitnessPlan(Long planId, SfInternalWitnessPlan request, String operName,
-            Long userId)
+            Long userId, boolean hasDraftSubmitPermission)
     {
         return executeIssueWithDeadlockRetry(() -> executeIssueTransaction(
-                () -> issueInternalWitnessPlanInTransaction(planId, request, operName, userId)));
+                () -> issueInternalWitnessPlanInTransaction(planId, request, operName, userId,
+                        hasDraftSubmitPermission)));
     }
 
     private SfInternalWitnessPlan issueInternalWitnessPlanInTransaction(Long planId, SfInternalWitnessPlan request,
-            String operName, Long userId)
+            String operName, Long userId, boolean hasDraftSubmitPermission)
     {
         SfInternalWitnessPlan current = requireLockedExisting(planId);
         if (!Objects.equals(current.getPlanStatus(), SfInternalWitnessPlanStatus.TO_ISSUE.getCode()))
@@ -189,6 +193,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         {
             throw new ServiceException("Current internal witness plan cannot be issued");
         }
+        requireCanIssue(userId, hasDraftSubmitPermission);
         // 工区设置只限定下达通知接收人；流程审批办理人始终来自实例冻结快照。
         List<SfWorkAreaStaffUser> workAreaUsers = issueWorkAreaUsers(current);
         List<Long> allowedIds = workAreaUserIds(workAreaUsers);
@@ -249,6 +254,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             current.setNoticeDate(calculateNoticeDate(current.getPlannedWitnessDate(), current.getNoticeWorkDays()));
         }
         SysWorkflowInstance active = requireWorkflowInstance(current);
+        requireCurrentNodeHasAssignees(active);
         int nodeIndex = active.getCurrentNodeIndex() == null ? NODE_CONFIRM : active.getCurrentNodeIndex();
         SysWorkflowInstance instance = workflowInstanceService.advanceWorkflowInstance(active.getInstanceId(), nodeIndex,
                 "approve", userId, operName, request == null ? null : request.getWorkflowOpinion(), operName);
@@ -271,6 +277,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         SfInternalWitnessPlan current = requireLockedExisting(planId);
         requireStatus(current, SfInternalWitnessPlanStatus.ISSUED_CONFIRMING);
         SysWorkflowInstance active = requireWorkflowInstance(current);
+        requireCurrentNodeHasAssignees(active);
         int nodeIndex = active.getCurrentNodeIndex() == null ? NODE_CONFIRM : active.getCurrentNodeIndex();
         if (nodeIndex <= NODE_ISSUE)
         {
@@ -292,6 +299,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         SfInternalWitnessPlan current = requireLockedExisting(planId);
         requireStatus(current, SfInternalWitnessPlanStatus.NOTICE_READY);
         SysWorkflowInstance active = requireWorkflowInstance(current);
+        requireCurrentNodeHasAssignees(active);
         int nodeIndex = active.getCurrentNodeIndex() == null ? NODE_NOTICE : active.getCurrentNodeIndex();
         if (nodeIndex != NODE_NOTICE)
         {
@@ -386,19 +394,23 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     }
 
     @Override
-    public int issueInternalWitnessPlanByIds(Long[] planIds, String operName, Long userId)
+    public int issueInternalWitnessPlanByIds(Long[] planIds, String operName, Long userId,
+            boolean hasDraftSubmitPermission)
     {
         requireIds(planIds, "请选择要下达的厂内见证计划");
         return executeIssueWithDeadlockRetry(() -> executeIssueTransaction(
-                () -> issueInternalWitnessPlanByIdsInTransaction(planIds, operName, userId)));
+                () -> issueInternalWitnessPlanByIdsInTransaction(planIds, operName, userId,
+                        hasDraftSubmitPermission)));
     }
 
-    private int issueInternalWitnessPlanByIdsInTransaction(Long[] planIds, String operName, Long userId)
+    private int issueInternalWitnessPlanByIdsInTransaction(Long[] planIds, String operName, Long userId,
+            boolean hasDraftSubmitPermission)
     {
         int rows = 0;
         for (Long planId : planIds)
         {
-            issueInternalWitnessPlanInTransaction(planId, new SfInternalWitnessPlan(), operName, userId);
+            issueInternalWitnessPlanInTransaction(planId, new SfInternalWitnessPlan(), operName, userId,
+                    hasDraftSubmitPermission);
             rows++;
         }
         return rows;
@@ -972,6 +984,18 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         return readNodes(workflowInstanceService.ensureEnabledWorkflowSnapshot(FORM_KEY, null).getConfigSnapshot());
     }
 
+    private JSONArray readEnabledNodesOrEmpty()
+    {
+        try
+        {
+            return readEnabledNodes();
+        }
+        catch (ServiceException ignored)
+        {
+            return new JSONArray();
+        }
+    }
+
     private JSONArray readNodes(String configJson)
     {
         if (StringUtils.isBlank(configJson))
@@ -992,9 +1016,13 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             JSONObject item = new JSONObject();
             item.put("nodeIndex", i);
             item.put("nodeCode", nodeCode(node, i));
+            item.put("name", StringUtils.defaultString(node.getString("name")));
             item.put("nodeName", StringUtils.defaultString(node.getString("name")));
+            item.put("type", WorkflowNodeType.fromValue(node.get("type")).getCode());
             item.put("nodeType", WorkflowNodeType.fromValue(node.get("type")).getCode());
             item.put("role", StringUtils.defaultString(node.getString("role")));
+            item.put("stage", i + 1);
+            item.put("actions", node.getJSONArray("actions"));
             item.put("submitButtonText", node.getString("submitButtonText"));
             item.put("allowReject", Boolean.TRUE.equals(node.getBoolean("allowReject")));
             result.add(item);
@@ -1067,8 +1095,50 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
 
     private boolean canCreateIssue(Long userId)
     {
-        return userId != null && (!workflowInstanceService.hasFirstNodeAssignees(FORM_KEY)
-                || workflowInstanceService.isFirstNodeAssignee(FORM_KEY, userId));
+        return userId != null && workflowInstanceService.isFirstNodeAssignee(FORM_KEY, userId);
+    }
+
+    private void requireCanIssue(Long userId, boolean hasDraftSubmitPermission)
+    {
+        // 下达是首节点提交：有办理人认办理人，无办理人才认新增/编辑菜单兜底。
+        if (userId == null)
+        {
+            throw new ServiceException("当前用户没有办理人权限，不能下达");
+        }
+        if (workflowInstanceService.hasFirstNodeAssignees(FORM_KEY))
+        {
+            if (!workflowInstanceService.isFirstNodeAssignee(FORM_KEY, userId))
+            {
+                throw new ServiceException("当前用户没有办理人权限，不能下达");
+            }
+            return;
+        }
+        if (!hasDraftSubmitPermission)
+        {
+            throw new ServiceException("当前用户没有办理人权限，不能下达");
+        }
+    }
+
+    private boolean firstNodeHasAssignees(JSONArray nodes)
+    {
+        return nodes != null && !nodes.isEmpty() && hasAssignees(nodes.getJSONObject(NODE_ISSUE));
+    }
+
+    private boolean hasAssignees(JSONObject node)
+    {
+        JSONArray assignees = node == null ? null : node.getJSONArray("assignees");
+        return assignees != null && !assignees.isEmpty();
+    }
+
+    private void requireCurrentNodeHasAssignees(SysWorkflowInstance instance)
+    {
+        // 已启动后的确认、退回和建通知单不能再用菜单权限补位。
+        JSONArray nodes = readNodes(instance.getConfigSnapshot());
+        int index = instance.getCurrentNodeIndex() == null ? 0 : instance.getCurrentNodeIndex();
+        if (index >= 0 && index < nodes.size() && !hasAssignees(nodes.getJSONObject(index)))
+        {
+            throw new ServiceException("当前流程节点未配置办理人，不能提交");
+        }
     }
 
     private boolean canReject(SfInternalWitnessPlan plan, Long userId)

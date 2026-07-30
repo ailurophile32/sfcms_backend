@@ -31,7 +31,8 @@ public interface ISfInternalWitnessPlanService
     SfInternalWitnessPlan selectInternalWitnessPlanById(Long planId, Long userId);
 
     /** Starts the workflow and submits the first node; selected users receive issue notices only. */
-    SfInternalWitnessPlan issueInternalWitnessPlan(Long planId, SfInternalWitnessPlan plan, String operName, Long userId);
+    SfInternalWitnessPlan issueInternalWitnessPlan(Long planId, SfInternalWitnessPlan plan, String operName, Long userId,
+            boolean hasDraftSubmitPermission);
 
     /** Confirms receipt at the current workflow node. */
     SfInternalWitnessPlan confirmInternalWitnessPlan(Long planId, SfInternalWitnessPlan plan, String operName, Long userId);
@@ -52,7 +53,8 @@ public interface ISfInternalWitnessPlanService
 
     int deleteInternalWitnessPlanByIds(Long[] planIds, String operName);
 
-    int issueInternalWitnessPlanByIds(Long[] planIds, String operName, Long userId);
+    int issueInternalWitnessPlanByIds(Long[] planIds, String operName, Long userId,
+            boolean hasDraftSubmitPermission);
 
     int confirmInternalWitnessPlanByIds(Long[] planIds, String operName);
 

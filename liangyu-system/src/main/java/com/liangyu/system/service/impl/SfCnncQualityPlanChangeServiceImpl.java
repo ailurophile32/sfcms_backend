@@ -159,7 +159,8 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
     public JSONObject selectCnncQualityPlanChangeOptions(boolean includeWorkflow, Long userId)
     {
         JSONObject data = new JSONObject();
-        data.put("initialCanOperate", canCreateDraft(userId));
+        data.put("initialCanOperate", canStartWorkflow(userId));
+        data.put("firstNodeHasAssignees", workflowInstanceService.hasFirstNodeAssignees(FORM_KEY));
         data.put("statusOptions", optionArray(new Object[][] {
                 { "草稿", STATUS_DRAFT },
                 { "待编制", STATUS_WAIT_PREPARE },
@@ -172,8 +173,7 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
         }));
         if (includeWorkflow)
         {
-            JSONArray nodes = workflowNodes(readNodes(
-                    workflowInstanceService.ensureEnabledWorkflowSnapshot(FORM_KEY, null).getConfigSnapshot()));
+            JSONArray nodes = workflowNodes(readEnabledNodesOrEmpty());
             data.put("workflowNodes", nodes);
             data.put("stageOptions", stageOptions(nodes));
         }
@@ -185,7 +185,6 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
     public SfCnncQualityPlanChange insertCnncQualityPlanChange(SfCnncQualityPlanChange change, String operName,
             Long userId)
     {
-        requireCreateDraftPermission(userId);
         checkBody(change);
         SfNuclearQualityPlan source = requireCnncSource(change.getSourcePlanId());
         inheritSource(change, source);
@@ -208,7 +207,10 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
         checkBody(change);
         SfCnncQualityPlanChange old = requireExisting(change.getChangeId());
         requireEditable(old);
-        requireCanOperate(old, userId, "编辑");
+        if (old.getWorkflowInstanceId() != null)
+        {
+            requireCanOperate(old, userId, "编辑");
+        }
         mergeStableFields(change, old);
         normalize(change);
         change.setUpdateBy(operName);
@@ -219,7 +221,6 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
     @Transactional(rollbackFor = Exception.class)
     public SfCnncQualityPlanChange copyCnncQualityPlanChange(Long changeId, String operName, Long userId)
     {
-        requireCopyPermission(userId);
         SfCnncQualityPlanChange old = requireExisting(changeId);
         SfCnncQualityPlanChange copy = new SfCnncQualityPlanChange();
         copy.setSourcePlanId(old.getSourcePlanId());
@@ -242,17 +243,16 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
     @Override
     @Transactional(rollbackFor = Exception.class)
     public SfCnncQualityPlanChange submitCnncQualityPlanChange(Long changeId, SfCnncQualityPlanChange change,
-            String operName, Long userId)
+            String operName, Long userId, boolean hasDraftSubmitPermission)
     {
         SfCnncQualityPlanChange current = requireLockedExisting(changeId);
         requireEditable(current);
-        requireCanOperate(current, userId, "提交/审批");
+        requireCanOperate(current, userId, "提交/审批", hasDraftSubmitPermission);
         current = saveIncoming(current, change, operName);
         String opinion = change == null ? null : change.getWorkflowOpinion();
         SysWorkflowInstance instance;
         if (current.getWorkflowInstanceId() == null)
         {
-            requireCreateDraftPermission(userId);
             validateChangeApply(current);
             instance = workflowInstanceService.startWorkflowInstance(FORM_KEY, current.getChangeId(), current.getChangeNo(), operName);
             instance = workflowInstanceService.advanceWorkflowInstance(instance.getInstanceId(), 0, "submit",
@@ -406,7 +406,7 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
         }
         if (change.getWorkflowInstanceId() == null)
         {
-            JSONArray nodes = readNodes(workflowInstanceService.ensureEnabledWorkflowSnapshot(FORM_KEY, null).getConfigSnapshot());
+            JSONArray nodes = readEnabledNodesOrEmpty();
             change.setWorkflowNodes(workflowNodes(nodes));
             enrichWorkflowButtons(change, nodes, nodeIndexByStage(change.getStage()));
             return;
@@ -499,40 +499,70 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
         }
         if (change.getWorkflowInstanceId() == null)
         {
-            return canCreateDraft(userId);
+            return canStartWorkflow(userId);
         }
         return workflowInstanceService.isCurrentAssignee(FORM_KEY, change.getWorkflowInstanceId(), userId);
     }
 
-    private boolean canCreateDraft(Long userId)
+    private boolean canStartWorkflow(Long userId)
     {
-        return userId != null && (!workflowInstanceService.hasFirstNodeAssignees(FORM_KEY)
-                || workflowInstanceService.isFirstNodeAssignee(FORM_KEY, userId));
+        return userId != null && workflowInstanceService.isFirstNodeAssignee(FORM_KEY, userId);
     }
 
-    private void requireCreateDraftPermission(Long userId)
+    private boolean canStartWorkflow(Long userId, boolean hasDraftSubmitPermission)
     {
-        if (!canCreateDraft(userId))
+        // 首节点无办理人时才退回菜单新增/编辑权限；有办理人仍严格按节点办理人。
+        if (userId == null)
         {
-            throw new ServiceException("当前用户没有办理人权限，不能新建");
+            return false;
         }
-    }
-
-    private void requireCopyPermission(Long userId)
-    {
-        if (workflowInstanceService.hasFirstNodeAssignees(FORM_KEY)
-                && !workflowInstanceService.isFirstNodeAssignee(FORM_KEY, userId))
-        {
-            throw new ServiceException("当前用户没有办理人权限，不能复制");
-        }
+        return workflowInstanceService.hasFirstNodeAssignees(FORM_KEY)
+                ? workflowInstanceService.isFirstNodeAssignee(FORM_KEY, userId)
+                : hasDraftSubmitPermission;
     }
 
     private void requireCanOperate(SfCnncQualityPlanChange change, Long userId, String operation)
     {
+        requireCanOperate(change, userId, operation, false);
+    }
+
+    private void requireCanOperate(SfCnncQualityPlanChange change, Long userId, String operation,
+            boolean hasDraftSubmitPermission)
+    {
+        if (change.getWorkflowInstanceId() == null)
+        {
+            if (!canStartWorkflow(userId, hasDraftSubmitPermission))
+            {
+                throw new ServiceException("当前用户没有办理人权限，不能" + operation);
+            }
+            return;
+        }
+        if (!currentNodeHasAssignees(change))
+        {
+            throw new ServiceException("当前流程节点未配置办理人，不能提交");
+        }
         if (!canOperate(change, userId))
         {
             throw new ServiceException("当前用户没有办理人权限，不能" + operation);
         }
+    }
+
+    private boolean currentNodeHasAssignees(SfCnncQualityPlanChange change)
+    {
+        // 已启动流程不再使用菜单权限兜底，当前节点缺办理人必须直接阻断流转。
+        SysWorkflowInstance instance = workflowInstanceService.selectWorkflowInstanceById(change.getWorkflowInstanceId());
+        if (instance == null)
+        {
+            return true;
+        }
+        JSONArray nodes = readNodes(instance.getConfigSnapshot());
+        int index = instance.getCurrentNodeIndex() == null ? 0 : instance.getCurrentNodeIndex();
+        if (index < 0 || index >= nodes.size())
+        {
+            return true;
+        }
+        JSONArray assignees = nodes.getJSONObject(index).getJSONArray("assignees");
+        return assignees != null && !assignees.isEmpty();
     }
 
     private void validateChangeApply(SfCnncQualityPlanChange change)
@@ -760,6 +790,19 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
         JSONObject config = JSON.parseObject(StringUtils.defaultIfEmpty(configSnapshot, "{}"));
         JSONArray nodes = config.getJSONArray("nodes");
         return nodes == null ? new JSONArray() : nodes;
+    }
+
+    private JSONArray readEnabledNodesOrEmpty()
+    {
+        try
+        {
+            return readNodes(workflowInstanceService.ensureEnabledWorkflowSnapshot(FORM_KEY, null).getConfigSnapshot());
+        }
+        catch (ServiceException ignored)
+        {
+            // 查询停用流程时保留业务数据，流程节点按空配置展示。
+            return new JSONArray();
+        }
     }
 
     private JSONArray workflowNodes(JSONArray nodes)

@@ -35,7 +35,7 @@ public interface ISfNuclearQualityPlanService
 
     /** 保存本阶段内容并发起或推进通用流程。 */
     SfNuclearQualityPlan submitNuclearQualityPlan(Long planId, SfNuclearQualityPlan plan, String operName,
-            Long userId);
+            Long userId, boolean hasDraftSubmitPermission);
 
     /** 保存退回意见并将流程退回上一节点。 */
     SfNuclearQualityPlan rejectNuclearQualityPlan(Long planId, SfNuclearQualityPlan plan, String operName,

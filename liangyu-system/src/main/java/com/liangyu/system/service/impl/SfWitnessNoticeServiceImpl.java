@@ -76,7 +76,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         data.put("participationOptions", SfWitnessNoticeParticipation.options());
         data.put("statusOptions", SfWitnessNoticeStatus.options());
         data.put("stageOptions", SfWitnessNoticeStage.options());
-        data.put("initialCanOperate", canCreateDraft(userId));
+        data.put("initialCanOperate", canStartWorkflow(userId));
         data.put("firstNodeHasAssignees", workflowInstanceService.hasFirstNodeAssignees(FORM_KEY));
         data.put("categoryTypeOptions", options(new Object[][] { { "厂内见证", 0 } }));
         data.put("productTypeOptions", options(new Object[][] { { "常规", 0 }, { "核电", 1 } }));
@@ -84,7 +84,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         data.put("auditResultOptions", options(new Object[][] { { "通过", 1 }, { "退回", 2 } }));
         if (includeWorkflow)
         {
-            JSONArray nodes = readNodes(workflowInstanceService.ensureEnabledWorkflowSnapshot(FORM_KEY, null).getConfigSnapshot());
+            JSONArray nodes = readEnabledNodesOrEmpty();
             data.put("workflowNodes", workflowNodes(nodes));
         }
         return data;
@@ -184,11 +184,6 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
     @Transactional(rollbackFor = Exception.class)
     public SfWitnessNotice createFromInternalPlan(Long planId, String operName, Long userId)
     {
-        if (workflowInstanceService.hasFirstNodeAssignees(FORM_KEY)
-                && !workflowInstanceService.isFirstNodeAssignee(FORM_KEY, userId))
-        {
-            throw new ServiceException("当前用户没有办理人权限，不能新建");
-        }
         SfInternalWitnessPlan source = requireCandidatePlan(planId);
         SfWitnessNotice exists = witnessNoticeMapper.selectActiveWitnessNoticeByInternalPlanId(planId);
         if (exists != null)
@@ -228,7 +223,14 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         SfWitnessNotice old = requireExisting(notice.getNoticeId());
         requireEditable(old);
         requireExpectedStage(old, notice);
-        requireCanOperate(old, userId, hasDraftMenuPermission, "编辑");
+        if (old.getWorkflowInstanceId() != null)
+        {
+            requireCanOperate(old, userId, "编辑");
+        }
+        else if (!hasDraftMenuPermission)
+        {
+            throw new ServiceException("当前用户没有对应按钮权限，不能编辑");
+        }
         mergeStableFields(notice, old);
         normalize(notice);
         notice.setUpdateBy(operName);
@@ -240,11 +242,6 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
     @Transactional(rollbackFor = Exception.class)
     public SfWitnessNotice copyWitnessNotice(Long noticeId, String operName, Long userId)
     {
-        if (workflowInstanceService.hasFirstNodeAssignees(FORM_KEY)
-                && !workflowInstanceService.isFirstNodeAssignee(FORM_KEY, userId))
-        {
-            throw new ServiceException("当前用户没有办理人权限，不能复制");
-        }
         SfWitnessNotice old = requireExisting(noticeId);
         SfWitnessNotice copy = new SfWitnessNotice();
         copyEditableFields(copy, old);
@@ -270,7 +267,10 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
     {
         SfWitnessNotice current = requireLockedExisting(noticeId);
         requireLinkableDraft(current);
-        requireCanOperate(current, userId, hasDraftMenuPermission, "选择来源计划");
+        if (!hasDraftMenuPermission)
+        {
+            throw new ServiceException("当前用户没有对应按钮权限，不能选择来源计划");
+        }
         SfInternalWitnessPlan source = requireCandidatePlan(planId);
         SfWitnessNotice exists = witnessNoticeMapper.selectActiveWitnessNoticeByInternalPlanId(planId);
         if (exists != null && !current.getNoticeId().equals(exists.getNoticeId()))
@@ -289,12 +289,12 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
     @Override
     @Transactional(rollbackFor = Exception.class)
     public SfWitnessNotice submitWitnessNotice(Long noticeId, SfWitnessNotice incoming, String operName, Long userId,
-            boolean hasDraftMenuPermission)
+            boolean hasDraftSubmitPermission)
     {
         SfWitnessNotice current = requireLockedExisting(noticeId);
         requireEditable(current);
         requireExpectedStage(current, incoming);
-        requireCanOperate(current, userId, hasDraftMenuPermission, "提交");
+        requireCanOperate(current, userId, "提交", hasDraftSubmitPermission);
         requireLinkedSourceBeforeStart(current);
         current = saveIncoming(current, incoming, operName);
         validateCurrentStage(current);
@@ -557,7 +557,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
     {
         if (notice.getWorkflowInstanceId() == null)
         {
-            JSONArray nodes = readNodes(workflowInstanceService.ensureEnabledWorkflowSnapshot(FORM_KEY, null).getConfigSnapshot());
+            JSONArray nodes = readEnabledNodesOrEmpty();
             notice.setWorkflowNodes(workflowNodes(nodes));
             enrichWorkflowButtons(notice, nodes, nodeIndexByStage(notice.getStage()));
             return;
@@ -648,36 +648,24 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
 
     private void requireCanOperate(SfWitnessNotice notice, Long userId, String operation)
     {
+        requireCanOperate(notice, userId, operation, false);
+    }
+
+    private void requireCanOperate(SfWitnessNotice notice, Long userId, String operation,
+            boolean hasDraftSubmitPermission)
+    {
+        // 首节点无办理人提交只在草稿态退回菜单权限；实例启动后缺办理人必须报配置错误。
+        if (notice.getWorkflowInstanceId() == null && !currentNodeHasAssignees(notice) && hasDraftSubmitPermission)
+        {
+            return;
+        }
+        if (notice.getWorkflowInstanceId() != null && !currentNodeHasAssignees(notice))
+        {
+            throw new ServiceException("当前流程节点未配置办理人，不能提交");
+        }
         if (!canOperate(notice, userId))
         {
             throw new ServiceException("当前用户没有办理人权限，不能" + operation);
-        }
-    }
-
-    private void requireCanOperate(SfWitnessNotice notice, Long userId, boolean hasDraftMenuPermission,
-            String operation)
-    {
-        if (userId == null || isTerminal(notice))
-        {
-            throw new ServiceException("当前用户没有办理人权限，不能" + operation);
-        }
-        if (notice.getWorkflowInstanceId() != null)
-        {
-            if (!currentNodeHasAssignees(notice))
-            {
-                throw new ServiceException("当前流程节点未配置办理人，不能" + operation);
-            }
-            requireCanOperate(notice, userId, operation);
-            return;
-        }
-        if (workflowInstanceService.hasFirstNodeAssignees(FORM_KEY))
-        {
-            requireCanOperate(notice, userId, operation);
-            return;
-        }
-        if (!hasDraftMenuPermission)
-        {
-            throw new ServiceException("当前用户没有对应按钮权限，不能" + operation);
         }
     }
 
@@ -857,10 +845,9 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         }
     }
 
-    private boolean canCreateDraft(Long userId)
+    private boolean canStartWorkflow(Long userId)
     {
-        return userId != null && (!workflowInstanceService.hasFirstNodeAssignees(FORM_KEY)
-                || workflowInstanceService.isFirstNodeAssignee(FORM_KEY, userId));
+        return userId != null && workflowInstanceService.isFirstNodeAssignee(FORM_KEY, userId);
     }
 
     private void requireEditable(SfWitnessNotice notice)
@@ -1066,6 +1053,19 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         JSONObject config = JSON.parseObject(StringUtils.defaultIfEmpty(configSnapshot, "{}"));
         JSONArray nodes = config.getJSONArray("nodes");
         return nodes == null ? new JSONArray() : nodes;
+    }
+
+    private JSONArray readEnabledNodesOrEmpty()
+    {
+        try
+        {
+            return readNodes(workflowInstanceService.ensureEnabledWorkflowSnapshot(FORM_KEY, null).getConfigSnapshot());
+        }
+        catch (ServiceException ignored)
+        {
+            // 查询停用流程时保留业务数据，流程节点按空配置展示。
+            return new JSONArray();
+        }
     }
 
     private JSONArray workflowNodes(JSONArray nodes)

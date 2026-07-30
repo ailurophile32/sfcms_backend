@@ -38,7 +38,7 @@ public interface ISfCnncQualityPlanChangeService
 
     /** 保存本阶段内容并发起或推进通用流程。 */
     SfCnncQualityPlanChange submitCnncQualityPlanChange(Long changeId, SfCnncQualityPlanChange change, String operName,
-            Long userId);
+            Long userId, boolean hasDraftSubmitPermission);
 
     /** 保存退回意见并将流程退回上一节点。 */
     SfCnncQualityPlanChange rejectCnncQualityPlanChange(Long changeId, SfCnncQualityPlanChange change, String operName,

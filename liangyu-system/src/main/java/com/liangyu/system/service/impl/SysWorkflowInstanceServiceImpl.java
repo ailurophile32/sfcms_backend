@@ -222,8 +222,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         formKey = requireFormKey(formKey);
         if (instanceId == null)
         {
-            String snapshot = ensureEnabledWorkflowSnapshot(formKey, null).getConfigSnapshot();
-            JSONArray nodes = readNodes(snapshot);
+            JSONArray nodes = readEnabledSnapshotNodes(formKey);
             JSONObject firstNode = firstNonEndNode(nodes);
             return firstNode != null && containsAssignee(firstNode.getJSONArray("assignees"), userId);
         }
@@ -309,7 +308,16 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
 
     private JSONArray readEnabledSnapshotNodes(Integer formKey)
     {
-        return readNodes(ensureEnabledWorkflowSnapshot(requireFormKey(formKey), null).getConfigSnapshot());
+        formKey = requireFormKey(formKey);
+        try
+        {
+            return readNodes(ensureEnabledWorkflowSnapshot(formKey, null).getConfigSnapshot());
+        }
+        catch (ServiceException ignored)
+        {
+            // 查询权限在流程停用时降级为空；创建和推进实例仍由 ensureEnabledWorkflowSnapshot 阻断。
+            return new JSONArray();
+        }
     }
 
     private JSONObject firstNonEndNode(JSONArray nodes)

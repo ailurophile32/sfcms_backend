@@ -230,7 +230,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         // 列表只返回当前节点摘要；完整任务和日志仅在用户打开流程记录时查询。
         if (plan.getWorkflowInstanceId() == null)
         {
-            JSONArray nodes = readNodes(workflowInstanceService.ensureEnabledWorkflowSnapshot(FORM_KEY, null).getConfigSnapshot());
+            JSONArray nodes = readEnabledNodesOrEmpty();
             plan.setWorkflowNodes(workflowNodes(nodes));
             enrichWorkflowButtons(plan, nodes, (plan.getStage() == null ? STAGE_IMPORT_DISTRIBUTION : plan.getStage()) - 1);
             plan.setCompletedAssigneeCount(0);
@@ -353,12 +353,23 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         return nodes == null ? new JSONArray() : nodes;
     }
 
+    private JSONArray readEnabledNodesOrEmpty()
+    {
+        try
+        {
+            return readNodes(workflowInstanceService.ensureEnabledWorkflowSnapshot(FORM_KEY, null).getConfigSnapshot());
+        }
+        catch (ServiceException ignored)
+        {
+            // 查询停用流程时保留业务数据，流程节点按空配置展示。
+            return new JSONArray();
+        }
+    }
+
     @Override
     public JSONObject selectNuclearQualityPlanOptions(Long userId)
     {
         JSONObject data = new JSONObject();
-        JSONArray nodes = readNodes(workflowInstanceService.ensureEnabledWorkflowSnapshot(FORM_KEY, null).getConfigSnapshot());
-        data.put("workflowNodes", workflowNodes(nodes));
         data.put("templateOptions", optionArray(new Object[][] {
                 { "广核", TEMPLATE_CGN },
                 { "中核", TEMPLATE_CNNC }
@@ -371,6 +382,18 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
                 { "已关闭", STATUS_CLOSED },
                 { "异常终止", STATUS_TERMINATED }
         }));
+        JSONArray nodes = new JSONArray();
+        boolean workflowEnabled = false;
+        try
+        {
+            nodes = readNodes(workflowInstanceService.ensureEnabledWorkflowSnapshot(FORM_KEY, null).getConfigSnapshot());
+            workflowEnabled = true;
+        }
+        catch (ServiceException ignored)
+        {
+            // Options feed table filters even when workflow is disabled; actions stay locked.
+        }
+        data.put("workflowNodes", workflowNodes(nodes));
         data.put("stageOptions", stageOptions(nodes));
         data.put("noticePointOptions", optionArray(new Object[][] {
                 { "R", "R" },
@@ -399,7 +422,8 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
                 { "S3", "S3" },
                 { "NA", "NA" }
         }));
-        data.put("initialCanOperate", canCreateDraft(userId));
+        data.put("initialCanOperate", workflowEnabled && canStartWorkflow(userId));
+        data.put("firstNodeHasAssignees", workflowEnabled && workflowInstanceService.hasFirstNodeAssignees(FORM_KEY));
         return data;
     }
 
@@ -409,13 +433,11 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             Long userId)
     {
         // 新建只保存业务草稿，不提前创建流程实例。
-        requireCreateDraftPermission(userId);
         checkBody(plan);
         if (plan.getStage() != null && plan.getStage() != STAGE_IMPORT_DISTRIBUTION)
         {
             throw new ServiceException("新增质量计划的流程阶段只能为1");
         }
-        workflowInstanceService.ensureEnabledWorkflowSnapshot(FORM_KEY, operName);
         normalize(plan);
         if (StringUtils.isEmpty(plan.getPlanNo()))
         {
@@ -441,7 +463,10 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         {
             throw new ServiceException("质量计划已完成，不能修改");
         }
-        requireCanOperate(old, userId, "编辑");
+        if (old.getWorkflowInstanceId() != null)
+        {
+            requireCanOperate(old, userId, "编辑");
+        }
         mergeStableFields(plan, old);
         normalize(plan);
         ensurePlanUnique(plan);
@@ -454,7 +479,6 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     public SfNuclearQualityPlan copyNuclearQualityPlan(Long planId, String operName, Long userId)
     {
         // 复制业务内容但清除实例、状态和审批痕迹，生成全新草稿。
-        requireCopyPermission(userId);
         SfNuclearQualityPlan old = requireExisting(planId);
         SfNuclearQualityPlan copy = new SfNuclearQualityPlan();
         copy.setTemplateType(old.getTemplateType());
@@ -471,13 +495,13 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     @Override
     @Transactional(rollbackFor = Exception.class)
     public SfNuclearQualityPlan submitNuclearQualityPlan(Long planId, SfNuclearQualityPlan plan, String operName,
-            Long userId)
+            Long userId, boolean hasDraftSubmitPermission)
     {
         // 首次提交创建实例，后续提交只推进现有实例；两条路径共用阶段并发校验。
         String workflowOpinion = plan == null ? null : plan.getWorkflowOpinion();
         SfNuclearQualityPlan current = requireLockedExisting(planId);
         requireExpectedStage(current, plan);
-        requireCanOperate(current, userId, "提交/审批");
+        requireCanOperate(current, userId, "提交/审批", hasDraftSubmitPermission);
         current = saveIncoming(current, plan, operName, true);
         int stage = current.getStage() == null ? STAGE_IMPORT_DISTRIBUTION : current.getStage();
         JSONObject form = readForm(current.getFormJson());
@@ -670,7 +694,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         return current;
     }
 
-    private boolean canCreateDraft(Long userId)
+    private boolean canStartWorkflow(Long userId)
     {
         if (userId == null)
         {
@@ -678,8 +702,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         }
         try
         {
-            return !workflowInstanceService.hasFirstNodeAssignees(FORM_KEY)
-                    || workflowInstanceService.isFirstNodeAssignee(FORM_KEY, userId);
+            return workflowInstanceService.isFirstNodeAssignee(FORM_KEY, userId);
         }
         catch (ServiceException ignored)
         {
@@ -687,12 +710,16 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         }
     }
 
-    private void requireCreateDraftPermission(Long userId)
+    private boolean canStartWorkflow(Long userId, boolean hasDraftSubmitPermission)
     {
-        if (!canCreateDraft(userId))
+        // 首节点无办理人时才退回菜单新增/编辑权限；有办理人仍严格按节点办理人。
+        if (userId == null)
         {
-            throw new ServiceException("当前用户没有办理人权限，不能新建");
+            return false;
         }
+        return workflowInstanceService.hasFirstNodeAssignees(FORM_KEY)
+                ? workflowInstanceService.isFirstNodeAssignee(FORM_KEY, userId)
+                : hasDraftSubmitPermission;
     }
 
     private boolean canOperate(SfNuclearQualityPlan plan, Long userId)
@@ -705,7 +732,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         {
             if (plan.getWorkflowInstanceId() == null)
             {
-                return canCreateDraft(userId);
+                return canStartWorkflow(userId);
             }
             return workflowInstanceService.isCurrentAssignee(FORM_KEY, plan.getWorkflowInstanceId(), userId);
         }
@@ -733,10 +760,23 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
 
     private void requireCanOperate(SfNuclearQualityPlan plan, Long userId, String operation)
     {
+        requireCanOperate(plan, userId, operation, false);
+    }
+
+    private void requireCanOperate(SfNuclearQualityPlan plan, Long userId, String operation,
+            boolean hasDraftSubmitPermission)
+    {
         if (plan.getWorkflowInstanceId() == null)
         {
-            requireCreateDraftPermission(userId);
+            if (!canStartWorkflow(userId, hasDraftSubmitPermission))
+            {
+                throw new ServiceException("当前用户没有办理人权限，不能" + operation);
+            }
             return;
+        }
+        if (!currentNodeHasAssignees(plan))
+        {
+            throw new ServiceException("当前流程节点未配置办理人，不能提交");
         }
         if (!workflowInstanceService.isCurrentAssignee(FORM_KEY, plan.getWorkflowInstanceId(), userId))
         {
@@ -744,13 +784,22 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         }
     }
 
-    private void requireCopyPermission(Long userId)
+    private boolean currentNodeHasAssignees(SfNuclearQualityPlan plan)
     {
-        if (workflowInstanceService.hasFirstNodeAssignees(FORM_KEY)
-                && !workflowInstanceService.isFirstNodeAssignee(FORM_KEY, userId))
+        // 已启动流程不再使用菜单权限兜底，当前节点缺办理人必须直接阻断流转。
+        SysWorkflowInstance instance = workflowInstanceService.selectWorkflowInstanceById(plan.getWorkflowInstanceId());
+        if (instance == null)
         {
-            throw new ServiceException("当前用户没有办理人权限，不能复制");
+            return true;
         }
+        JSONArray nodes = readNodes(instance.getConfigSnapshot());
+        int index = instance.getCurrentNodeIndex() == null ? 0 : instance.getCurrentNodeIndex();
+        if (index < 0 || index >= nodes.size())
+        {
+            return true;
+        }
+        JSONArray assignees = nodes.getJSONObject(index).getJSONArray("assignees");
+        return assignees != null && !assignees.isEmpty();
     }
 
     private void mergeStableFields(SfNuclearQualityPlan target, SfNuclearQualityPlan old)

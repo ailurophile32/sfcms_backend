@@ -34,7 +34,7 @@ public interface ISfWitnessNoticeService
             boolean hasDraftMenuPermission);
 
     SfWitnessNotice submitWitnessNotice(Long noticeId, SfWitnessNotice notice, String operName, Long userId,
-            boolean hasDraftMenuPermission);
+            boolean hasDraftSubmitPermission);
 
     /** Saves the current form and rolls an allowed approval node back to its immediate predecessor. */
     SfWitnessNotice rejectWitnessNotice(Long noticeId, SfWitnessNotice notice, String operName, Long userId);

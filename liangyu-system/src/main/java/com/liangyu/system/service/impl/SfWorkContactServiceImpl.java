@@ -184,9 +184,9 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         meta.put("problemCategoryOptions", List.of(
                 option("质量", 0), option("技术", 1), option("管理", 2), option("其他", 3)));
         meta.put("departmentOptions", selectActiveDepartmentOptions());
-        meta.put("workflowNodes", workflowNodes(
-                workflowInstanceService.ensureEnabledWorkflowSnapshot(
-                        BusinessFormKey.WORK_CONTACT.code(), null).getConfigSnapshot()));
+        String workflowSnapshot = enabledWorkflowSnapshotOrEmpty();
+        meta.put("workflowNodes", workflowNodes(workflowSnapshot));
+        meta.put("firstNodeHasAssignees", firstNodeHasAssignees(workflowSnapshot));
         return meta;
     }
 
@@ -386,17 +386,25 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
     @Override
     @Transactional(rollbackFor = Exception.class)
     public SysWorkflowInstance startWorkflow(Long contactId, Integer expectedRevision,
-            String operName, Long currentUserId)
+            String operName, Long currentUserId, boolean hasDraftSubmitPermission)
     {
         SfWorkContact contact = requireDraftForUpdate(contactId, expectedRevision, operName);
         validateActiveInternalProject(contact);
         SysWorkflowInstance instance = workflowInstanceService.startWorkflowInstance(
                 BusinessFormKey.WORK_CONTACT.code(), contactId, contact.getContactNo(), operName);
         requireWorkContactSnapshot(instance.getConfigSnapshot());
-        if (!workflowInstanceService.isCurrentAssignee(
-                BusinessFormKey.WORK_CONTACT.code(), instance.getInstanceId(), currentUserId))
+        // 信息录入节点无办理人时按新增/编辑菜单权限兜底，有办理人时仍要求真实待办。
+        if (currentNodeHasAssignees(instance))
         {
-            throw new ServiceException("当前用户不是流程快照中的信息录入节点办理人");
+            if (!workflowInstanceService.isCurrentAssignee(
+                    BusinessFormKey.WORK_CONTACT.code(), instance.getInstanceId(), currentUserId))
+            {
+                throw new ServiceException("当前用户不是流程快照中的信息录入节点办理人");
+            }
+        }
+        else if (!hasDraftSubmitPermission)
+        {
+            throw new ServiceException("当前用户没有办理人权限，不能发起流程");
         }
         return workflowInstanceService.advanceWorkflowInstance(instance.getInstanceId(), 0, "submit",
                 currentUserId, operName, null, operName);
@@ -1656,6 +1664,10 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
     /** 校验当前用户确实持有实例当前轮次的待办。 */
     private void requireCurrentAssignee(SysWorkflowInstance instance, Long currentUserId)
     {
+        if (!currentNodeHasAssignees(instance))
+        {
+            throw new ServiceException("当前流程节点未配置办理人，不能提交");
+        }
         if (!workflowInstanceService.isCurrentAssignee(
                 BusinessFormKey.WORK_CONTACT.code(), instance.getInstanceId(), currentUserId))
         {
@@ -2100,15 +2112,14 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
             contact.setCurrentNode("信息录入");
             contact.setWorkflowStatus("草稿");
             boolean isCreator = Objects.equals(contact.getCreateBy(), currentUsername);
+            String workflowSnapshot = enabledWorkflowSnapshotOrEmpty();
             contact.setCanEdit(isCreator);
             contact.setCanOperate(false);
-            contact.setCanStart(isCreator && workflowInstanceService.isFirstNodeAssignee(
-                    BusinessFormKey.WORK_CONTACT.code(), currentUserId));
+            contact.setCanStart(isCreator && (!firstNodeHasAssignees(workflowSnapshot)
+                    || workflowInstanceService.isFirstNodeAssignee(BusinessFormKey.WORK_CONTACT.code(), currentUserId)));
             contact.setCanTerminate(false);
             contact.setWorkflowTaskHistory(List.of());
-            contact.setWorkflowNodes(workflowNodes(
-                    workflowInstanceService.ensureEnabledWorkflowSnapshot(
-                            BusinessFormKey.WORK_CONTACT.code(), null).getConfigSnapshot()));
+            contact.setWorkflowNodes(workflowNodes(workflowSnapshot));
             return;
         }
         contact.setWorkflowInstanceId(instance.getInstanceId());
@@ -2276,6 +2287,26 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         return nodes == null ? new JSONArray() : nodes;
     }
 
+    private boolean firstNodeHasAssignees(String configSnapshot)
+    {
+        JSONArray nodes = readNodes(configSnapshot);
+        return !nodes.isEmpty() && nodeHasAssignees(nodes.getJSONObject(0));
+    }
+
+    private boolean currentNodeHasAssignees(SysWorkflowInstance instance)
+    {
+        // 已启动流程的后续节点缺办理人时，业务层先给出明确配置错误。
+        JSONArray nodes = readNodes(instance.getConfigSnapshot());
+        int index = instance.getCurrentNodeIndex() == null ? 0 : instance.getCurrentNodeIndex();
+        return index < 0 || index >= nodes.size() || nodeHasAssignees(nodes.getJSONObject(index));
+    }
+
+    private boolean nodeHasAssignees(JSONObject node)
+    {
+        JSONArray assignees = node == null ? null : node.getJSONArray("assignees");
+        return assignees != null && !assignees.isEmpty();
+    }
+
     /**
      * 生成前端流程节点视图。
      * 输入：配置或实例中的节点快照。
@@ -2301,6 +2332,20 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
             result.add(node);
         }
         return result;
+    }
+
+    private String enabledWorkflowSnapshotOrEmpty()
+    {
+        try
+        {
+            return workflowInstanceService.ensureEnabledWorkflowSnapshot(
+                    BusinessFormKey.WORK_CONTACT.code(), null).getConfigSnapshot();
+        }
+        catch (ServiceException ignored)
+        {
+            // 查询停用流程时保留业务数据，流程节点按空配置展示。
+            return "{}";
+        }
     }
 
     /**

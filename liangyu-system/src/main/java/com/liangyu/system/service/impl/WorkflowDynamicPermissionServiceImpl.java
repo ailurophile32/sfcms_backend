@@ -86,14 +86,13 @@ public class WorkflowDynamicPermissionServiceImpl implements IWorkflowDynamicPer
                     addQueryPermissions(permissions, child.getPerms());
                 }
             }
-            boolean canStart = hasWorkflowStartPermission(form.code(), userId);
             if (hasWorkflowActionPermission(form.code(), userId))
             {
                 for (SysMenu child : children)
                 {
                     if (isEnabledButton(child))
                     {
-                        addActionPermissions(permissions, child.getPerms(), canStart);
+                        addActionPermissions(permissions, child.getPerms());
                     }
                 }
             }
@@ -358,15 +357,24 @@ public class WorkflowDynamicPermissionServiceImpl implements IWorkflowDynamicPer
         }
     }
 
-    private void addActionPermissions(Set<String> permissions, String perms, boolean canStart)
+    private void addActionPermissions(Set<String> permissions, String perms)
     {
         for (String perm : splitPerms(perms))
         {
-            if (canStart || (!perm.endsWith(":add") && !perm.endsWith(":copy")))
+            if (!isStaticMenuButtonPermission(perm))
             {
                 permissions.add(perm);
             }
         }
+    }
+
+    private boolean isStaticMenuButtonPermission(String perm)
+    {
+        return perm.endsWith(":add") || perm.endsWith(":copy") || perm.endsWith(":edit")
+                || perm.endsWith(":remove") || perm.endsWith(":delete")
+                || perm.endsWith(":import") || perm.endsWith(":export")
+                || perm.endsWith(":print") || perm.endsWith(":attachment")
+                || perm.endsWith(":backTemplate") || perm.endsWith(":createFromNuclear");
     }
 
     private void addManagerEntryPermissions(Set<String> permissions, String perms)

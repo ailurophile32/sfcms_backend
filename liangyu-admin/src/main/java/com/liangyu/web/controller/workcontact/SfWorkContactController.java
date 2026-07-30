@@ -25,6 +25,7 @@ import com.liangyu.common.core.page.TableDataInfo;
 import com.liangyu.common.enums.BusinessType;
 import com.liangyu.common.utils.SecurityUtils;
 import com.liangyu.common.utils.poi.ExcelUtil;
+import com.liangyu.framework.web.service.PermissionService;
 import com.liangyu.system.domain.SfWorkContact;
 import com.liangyu.system.domain.SysWorkflowInstance;
 import com.liangyu.system.domain.dto.SfWorkContactProcessRequest;
@@ -46,6 +47,9 @@ public class SfWorkContactController extends BaseController
 {
     @Autowired
     private ISfWorkContactService workContactService;
+
+    @Autowired
+    private PermissionService permissionService;
 
     /**
      * 获取信息录入页面所需的固定选项和有效部门。
@@ -197,12 +201,12 @@ public class SfWorkContactController extends BaseController
      * 约束：版本不一致时拒绝发起；办理人来自实例快照，接口不接受部门或人员参数。
      */
     @Log(title = "工作联系单发起流程", businessType = BusinessType.UPDATE)
-    @PreAuthorize("@ss.hasPermi('workContact:internalContact:start')")
+    @PreAuthorize("@ss.hasAnyPermi('workContact:internalContact:add,workContact:internalContact:edit')")
     @PostMapping("/{contactId}/start")
     public AjaxResult start(@PathVariable Long contactId, @RequestParam Integer expectedRevision)
     {
         SysWorkflowInstance instance = workContactService.startWorkflow(
-                contactId, expectedRevision, getUsername(), SecurityUtils.getUserId());
+                contactId, expectedRevision, getUsername(), SecurityUtils.getUserId(), hasDraftSubmitPermission());
         Map<String, Object> summary = new LinkedHashMap<>();
         summary.put("instanceId", instance.getInstanceId());
         summary.put("currentNodeIndex", instance.getCurrentNodeIndex());
@@ -302,5 +306,11 @@ public class SfWorkContactController extends BaseController
     public void importTemplate(HttpServletResponse response) throws IOException
     {
         workContactService.writeImportTemplate(response);
+    }
+
+    /** 首节点无办理人发起兜底只认新增/编辑菜单权限。 */
+    private boolean hasDraftSubmitPermission()
+    {
+        return permissionService.hasAnyPermi("workContact:internalContact:add,workContact:internalContact:edit");
     }
 }
