@@ -39,6 +39,7 @@ import org.springframework.mock.web.MockMultipartFile;
 import com.liangyu.common.config.LiangYuConfig;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.DateUtils;
+import com.liangyu.common.utils.poi.ExcelUtil;
 import com.liangyu.system.domain.SfDictData;
 import com.liangyu.system.domain.SfDispatchImportLog;
 import com.liangyu.system.domain.SfDispatchPlan;
@@ -376,6 +377,46 @@ class SfDispatchPlanServiceImplTest
     }
 
     @Test
+    void importAcceptsLocalizedBuiltinDateFormat() throws Exception
+    {
+        Map<String, Object> result = service.importDispatchPlan(
+            legacyDispatchExcelWithLocalizedDateFormat(),
+            "2027-10",
+            "区域化日期格式调度会",
+            "tester");
+
+        assertEquals(Boolean.FALSE, result.get("failed"), String.valueOf(result));
+        assertEquals(1, result.get("success"));
+        ArgumentCaptor<SfDispatchPlanDetail> captor = ArgumentCaptor.forClass(SfDispatchPlanDetail.class);
+        verify(mapper).insertDispatchPlanDetail(captor.capture());
+        assertEquals("2027-10-08", DateUtils.dateTime(captor.getValue().getPlanStartDate()));
+        assertEquals("2027-10-09", DateUtils.dateTime(captor.getValue().getPlanFinishDate()));
+    }
+
+    @Test
+    void commonExcelUtilReadsLocalizedBuiltinDateFormatWithoutConvertingGeneralNumbers()
+    {
+        try (Workbook workbook = new HSSFWorkbook())
+        {
+            Sheet sheet = workbook.createSheet("日期格式");
+            Row row = sheet.createRow(0);
+            CellStyle dateStyle = workbook.createCellStyle();
+            dateStyle.setDataFormat((short) 31);
+            row.createCell(0).setCellValue(46668D);
+            row.getCell(0).setCellStyle(dateStyle);
+            row.createCell(1).setCellValue(46668D);
+
+            ExcelUtil<Object> excelUtil = new ExcelUtil<>(Object.class);
+            assertEquals("2027-10-08", DateUtils.dateTime((Date) excelUtil.getCellValue(row, 0)));
+            assertEquals("46668", excelUtil.getCellValue(row, 1));
+        }
+        catch (Exception e)
+        {
+            throw new AssertionError(e);
+        }
+    }
+
+    @Test
     void importStoresPlanProcessDictionaryValue() throws Exception
     {
         Map<String, Object> result = service.importDispatchPlan(
@@ -411,6 +452,22 @@ class SfDispatchPlanServiceImplTest
         assertEquals(4, importErrors(result).size());
         assertTrue(importErrors(result).stream()
             .allMatch(error -> error.getReason().contains("计划完工日期格式不正确")));
+        verify(mapper, never()).insertDispatchPlan(any(SfDispatchPlan.class));
+        verify(mapper, never()).insertDispatchPlanDetail(any(SfDispatchPlanDetail.class));
+    }
+
+    @Test
+    void importRejectsInvalidLocalizedDateSerialWithoutReservedErrorValue() throws Exception
+    {
+        Map<String, Object> result = service.importDispatchPlan(
+            legacyDispatchExcelWithInvalidLocalizedDateSerial(),
+            "2027-10",
+            "无效区域化日期格式调度会",
+            "tester");
+
+        assertEquals(Boolean.TRUE, result.get("failed"), String.valueOf(result));
+        assertEquals(0, result.get("success"));
+        assertTrue(importErrors(result).stream().allMatch(error -> !error.getOriginalValue().contains("reserved-")));
         verify(mapper, never()).insertDispatchPlan(any(SfDispatchPlan.class));
         verify(mapper, never()).insertDispatchPlanDetail(any(SfDispatchPlanDetail.class));
     }
@@ -919,6 +976,64 @@ class SfDispatchPlanServiceImplTest
             workbook.write(output);
         }
         return new MockMultipartFile("file", "legacy.xls", "application/vnd.ms-excel", output.toByteArray());
+    }
+
+    private MockMultipartFile legacyDispatchExcelWithLocalizedDateFormat() throws Exception
+    {
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        try (Workbook workbook = new HSSFWorkbook())
+        {
+            Sheet sheet = workbook.createSheet("制造作业计划");
+            Row header = sheet.createRow(0);
+            String[] headers = {"工号", "工序", "计划开始日期", "计划完工日期", "是否监造"};
+            for (int i = 0; i < headers.length; i++)
+            {
+                header.createCell(i).setCellValue(headers[i]);
+            }
+            CellStyle dateStyle = workbook.createCellStyle();
+            dateStyle.setDataFormat((short) 31);
+            Row row = sheet.createRow(1);
+            row.createCell(0).setCellValue("PS-LOCALIZED-DATE");
+            row.createCell(1).setCellValue("装配");
+            row.createCell(2).setCellValue(46668D);
+            row.getCell(2).setCellStyle(dateStyle);
+            row.createCell(3).setCellValue(46669D);
+            row.getCell(3).setCellStyle(dateStyle);
+            row.createCell(4).setCellValue("是");
+            createHeaderOnlySheet(workbook, "行动项跟踪");
+            workbook.write(output);
+        }
+        return new MockMultipartFile("file", "dispatch-localized-date.xls",
+            "application/vnd.ms-excel", output.toByteArray());
+    }
+
+    private MockMultipartFile legacyDispatchExcelWithInvalidLocalizedDateSerial() throws Exception
+    {
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        try (Workbook workbook = new HSSFWorkbook())
+        {
+            Sheet sheet = workbook.createSheet("制造作业计划");
+            Row header = sheet.createRow(0);
+            String[] headers = {"工号", "工序", "计划开始日期", "计划完工日期", "是否监造"};
+            for (int i = 0; i < headers.length; i++)
+            {
+                header.createCell(i).setCellValue(headers[i]);
+            }
+            CellStyle dateStyle = workbook.createCellStyle();
+            dateStyle.setDataFormat((short) 31);
+            Row row = sheet.createRow(1);
+            row.createCell(0).setCellValue("PS-INVALID-LOCALIZED-DATE");
+            row.createCell(1).setCellValue("装配");
+            row.createCell(2).setCellValue(-1D);
+            row.getCell(2).setCellStyle(dateStyle);
+            row.createCell(3).setCellValue(46669D);
+            row.getCell(3).setCellStyle(dateStyle);
+            row.createCell(4).setCellValue("是");
+            createHeaderOnlySheet(workbook, "行动项跟踪");
+            workbook.write(output);
+        }
+        return new MockMultipartFile("file", "dispatch-invalid-localized-date.xls",
+            "application/vnd.ms-excel", output.toByteArray());
     }
 
     private SfDispatchPlan exportPlan(Long planId, String planCycle)

@@ -17,6 +17,8 @@ import java.nio.file.Path;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
+import org.apache.poi.hssf.usermodel.HSSFWorkbook;
+import org.apache.poi.ss.usermodel.CellStyle;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
@@ -30,6 +32,7 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.mock.web.MockHttpServletResponse;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.config.LiangYuConfig;
+import com.liangyu.common.utils.DateUtils;
 import com.liangyu.system.domain.SfComponentPlan;
 import com.liangyu.system.domain.SfComponentPlanDetail;
 import com.liangyu.system.domain.SfDictData;
@@ -122,6 +125,20 @@ class SfComponentPlanServiceImplTest
         assertEquals("1", captor.getValue().getWorkArea());
         assertEquals("cut", captor.getValue().getProcessValue());
         verify(mapper, never()).insertComponentPlanDetail(any());
+    }
+
+    @Test
+    void importAcceptsLocalizedBuiltinDateFormat() throws Exception
+    {
+        when(mapper.selectComponentPlanByMonthForRestore("2027-10")).thenReturn(plan(7L, "2027-10"));
+
+        Map<String, Object> result = service.importComponentPlan(localizedDateExcel(), "2027-10", false, "tester");
+
+        assertEquals(1, result.get("success"));
+        ArgumentCaptor<SfComponentPlanDetail> captor = ArgumentCaptor.forClass(SfComponentPlanDetail.class);
+        verify(mapper).insertComponentPlanDetail(captor.capture());
+        assertEquals("2027-10-08", DateUtils.dateTime(captor.getValue().getStartDate()));
+        assertEquals("2027-10-09", DateUtils.dateTime(captor.getValue().getFinishDate()));
     }
 
     @Test
@@ -310,6 +327,35 @@ class SfComponentPlanServiceImplTest
         }
         return new MockMultipartFile("file", "component.xlsx",
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", output.toByteArray());
+    }
+
+    private MockMultipartFile localizedDateExcel() throws Exception
+    {
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        try (Workbook workbook = new HSSFWorkbook())
+        {
+            Sheet sheet = workbook.createSheet("部套件计划");
+            Row header = sheet.createRow(0);
+            String[] headers = {"工号", "名称", "工序简述", "开工日期", "完工日期", "工区"};
+            for (int i = 0; i < headers.length; i++)
+            {
+                header.createCell(i).setCellValue(headers[i]);
+            }
+            CellStyle dateStyle = workbook.createCellStyle();
+            dateStyle.setDataFormat((short) 31);
+            Row row = sheet.createRow(1);
+            row.createCell(0).setCellValue("GJ-LOCALIZED-DATE");
+            row.createCell(1).setCellValue("部套A");
+            row.createCell(2).setCellValue("下料");
+            row.createCell(3).setCellValue(46668D);
+            row.getCell(3).setCellStyle(dateStyle);
+            row.createCell(4).setCellValue(46669D);
+            row.getCell(4).setCellStyle(dateStyle);
+            row.createCell(5).setCellValue("试装");
+            workbook.write(output);
+        }
+        return new MockMultipartFile("file", "component-localized-date.xls", "application/vnd.ms-excel",
+            output.toByteArray());
     }
 
     private void setField(String name, Object value) throws Exception

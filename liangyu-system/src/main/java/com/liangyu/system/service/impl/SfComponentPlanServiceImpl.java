@@ -23,7 +23,6 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.ss.usermodel.DataFormatter;
-import org.apache.poi.ss.usermodel.DateUtil;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
@@ -731,6 +730,14 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
         {
             return "";
         }
+        if (ExcelUtil.isDateCell(cell))
+        {
+            return DateUtils.dateTime(cell.getDateCellValue());
+        }
+        if (cell.getCellType() == CellType.NUMERIC && ExcelUtil.isLocalizedBuiltinDateFormat(cell))
+        {
+            return String.valueOf(cell.getNumericCellValue());
+        }
         return StringUtils.trimToEmpty(new DataFormatter().formatCellValue(cell));
     }
 
@@ -745,7 +752,7 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
         {
             return null;
         }
-        if (cell.getCellType() == CellType.NUMERIC && DateUtil.isCellDateFormatted(cell))
+        if (ExcelUtil.isDateCell(cell))
         {
             return cell.getDateCellValue();
         }

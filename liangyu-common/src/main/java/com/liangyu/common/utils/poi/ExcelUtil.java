@@ -102,6 +102,11 @@ public class ExcelUtil<T>
     public static final String[] FORMULA_STR = { "=", "-", "+", "@" };
 
     /**
+     * 中文 Excel 将该内置格式用于年/月/日日期，但 POI 4.1.2 将其标记为 reserved-0x1F。
+     */
+    private static final short LOCALIZED_DATE_FORMAT_INDEX = 31;
+
+    /**
      * 用于dictType属性数据存储，避免重复查缓存
      */
     public Map<String, String> sysDictMap = new HashMap<String, String>();
@@ -1848,7 +1853,7 @@ public class ExcelUtil<T>
                 if (cell.getCellType() == CellType.NUMERIC || cell.getCellType() == CellType.FORMULA)
                 {
                     val = cell.getNumericCellValue();
-                    if (DateUtil.isCellDateFormatted(cell))
+                    if (isDateCell(cell))
                     {
                         val = DateUtil.getJavaDate((Double) val); // POI Excel 日期格式转换
                     }
@@ -1884,6 +1889,41 @@ public class ExcelUtil<T>
             return val;
         }
         return val;
+    }
+
+    /**
+     * 判断数值型 Excel 单元格是否表示有效日期。
+     *
+     * 输入：Excel 数值或公式单元格；输出：是否可安全转换为日期。
+     * 约束：仅额外兼容已确认的中文内置格式索引31，不将其他 reserved 格式视为日期。
+     */
+    public static boolean isDateCell(Cell cell)
+    {
+        if (cell == null || (cell.getCellType() != CellType.NUMERIC && cell.getCellType() != CellType.FORMULA))
+        {
+            return false;
+        }
+        try
+        {
+            return DateUtil.isValidExcelDate(cell.getNumericCellValue())
+                && (DateUtil.isCellDateFormatted(cell) || isLocalizedBuiltinDateFormat(cell));
+        }
+        catch (IllegalStateException e)
+        {
+            return false;
+        }
+    }
+
+    /**
+     * 判断单元格是否使用已确认的中文区域化内置日期格式。
+     *
+     * 输入：任意 Excel 单元格；输出：是否为格式索引31。
+     * 约束：该方法只识别格式样式，不代表单元格中的序列值一定有效。
+     */
+    public static boolean isLocalizedBuiltinDateFormat(Cell cell)
+    {
+        return cell != null && cell.getCellStyle() != null
+            && cell.getCellStyle().getDataFormat() == LOCALIZED_DATE_FORMAT_INDEX;
     }
 
     /**
