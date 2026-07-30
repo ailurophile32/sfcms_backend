@@ -103,12 +103,45 @@
     <insert id="insertContactSource">
         insert into sf_work_contact_dqt_source(
             upload_id, contact_id, relation_type, del_flag,
+            attachment_action, original_attachment_json, result_attachment_json, operator_user_id,
             create_by, create_time, update_by, update_time
         ) values (
             #{uploadId}, #{contactId}, #{relationType}, '0',
+            #{attachmentAction}, #{originalAttachmentJson}, #{resultAttachmentJson}, #{operatorUserId},
             #{createBy}, sysdate(), #{createBy}, sysdate()
         )
     </insert>
+
+    <select id="selectCreatedUploadIdsByContactIdForUpdate" resultType="long">
+        select upload_id
+        from sf_work_contact_dqt_source
+        where contact_id = #{contactId}
+          and relation_type = 1
+          and del_flag = '0'
+        order by upload_id
+        for update
+    </select>
+
+    <update id="softDeleteCreatedContactSources">
+        update sf_work_contact_dqt_source
+        set del_flag = '2',
+            update_by = #{updateBy},
+            update_time = sysdate()
+        where contact_id = #{contactId}
+          and relation_type = 1
+          and del_flag = '0'
+    </update>
+
+    <update id="restorePendingUploadById">
+        update sf_dqt_upload_record
+        set process_status = 0,
+            revision = revision + 1,
+            update_by = #{updateBy},
+            update_time = sysdate()
+        where upload_id = #{uploadId}
+          and process_status = 1
+          and del_flag = '0'
+    </update>
 
     <select id="countCreatedContactSource" parameterType="Long" resultType="int">
         select count(1)

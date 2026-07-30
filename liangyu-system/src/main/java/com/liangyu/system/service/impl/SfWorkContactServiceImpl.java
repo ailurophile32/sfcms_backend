@@ -66,6 +66,7 @@ import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ImportSummary;
 import com.liangyu.common.utils.poi.ExcelUtil;
 import com.liangyu.system.domain.SfWorkContact;
 import com.liangyu.system.domain.SfWorkContactAttachmentReceipt;
+import com.liangyu.system.domain.SfDqtUploadRecord;
 import com.liangyu.system.domain.SysWorkflowInstance;
 import com.liangyu.system.domain.SysWorkflowTask;
 import com.liangyu.system.domain.dto.SfWorkContactProcessRequest;
@@ -375,6 +376,21 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
                 BusinessFormKey.WORK_CONTACT.code(), contactId) != null)
         {
             throw new ServiceException("工作联系单已产生流程记录，不能删除");
+        }
+        List<Long> createdUploadIds = dqtUploadRecordMapper.selectCreatedUploadIdsByContactIdForUpdate(contactId);
+        for (Long uploadId : createdUploadIds)
+        {
+            SfDqtUploadRecord upload = dqtUploadRecordMapper.selectUploadRecordByIdForUpdate(uploadId);
+            if (upload == null || !Integer.valueOf(1).equals(upload.getProcessStatus())
+                    || dqtUploadRecordMapper.restorePendingUploadById(uploadId, operName) != 1)
+            {
+                throw new ServiceException("电气通上传记录恢复失败，请重试");
+            }
+        }
+        if (!createdUploadIds.isEmpty()
+                && dqtUploadRecordMapper.softDeleteCreatedContactSources(contactId, operName) != createdUploadIds.size())
+        {
+            throw new ServiceException("电气通来源关系更新失败，请重试");
         }
         existing.setUpdateBy(operName);
         existing.setRevision((existing.getRevision() == null ? 0 : existing.getRevision()) + 1);

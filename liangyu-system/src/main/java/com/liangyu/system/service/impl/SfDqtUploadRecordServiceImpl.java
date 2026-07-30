@@ -207,16 +207,55 @@ public class SfDqtUploadRecordServiceImpl implements ISfDqtUploadRecordService
         {
             throw new ServiceException("电气通上传记录已被更新，请刷新后重试");
         }
-
-        // 来源主文档由来源关系保留；不得把其他上传接口文件伪装成当前用户的新附件。
+        JSONObject sourceAttachment = JSON.parseObject(normalizeMainDocument(source.getMainDocumentJson()));
+        JSONArray clientAttachments = parseFeedbackAttachments(draft.getFeedbackAttachmentJson());
+        String sourceFileName = sourceAttachment.getString("fileName");
+        boolean retained = false;
+        JSONArray clientAttachmentsWithoutSource = new JSONArray();
+        for (Object item : clientAttachments)
+        {
+            JSONObject attachment = JSON.parseObject(JSON.toJSONString(item));
+            if (attachment != null && Objects.equals(sourceFileName, attachment.getString("fileName")))
+            {
+                retained = true;
+            }
+            else if (attachment != null)
+            {
+                clientAttachmentsWithoutSource.add(attachment);
+            }
+        }
+        if (!retained && clientAttachmentsWithoutSource.isEmpty())
+        {
+            throw new ServiceException("删除来源附件后请至少上传一份替代附件");
+        }
+        draft.setFeedbackAttachmentJson(JSON.toJSONString(clientAttachmentsWithoutSource));
         if (workContactService.addDraft(draft, username, currentUserId) != 1 || draft.getContactId() == null)
         {
             throw new ServiceException("工作联系单草稿创建失败，请重试");
         }
+        JSONArray finalAttachments = parseFeedbackAttachments(draft.getFeedbackAttachmentJson());
+        if (retained)
+        {
+            finalAttachments.add(0, sourceAttachment);
+        }
+        if (finalAttachments.isEmpty())
+        {
+            throw new ServiceException("反馈单附件不能为空");
+        }
+        String resultAttachmentJson = JSON.toJSONString(finalAttachments);
+        draft.setFeedbackAttachmentJson(resultAttachmentJson);
+        if (workContactMapper.updateFeedbackAttachmentJson(draft.getContactId(), resultAttachmentJson, username) != 1)
+        {
+            throw new ServiceException("工作联系单反馈附件保存失败，请重试");
+        }
+        String attachmentAction = retained
+                ? (clientAttachmentsWithoutSource.isEmpty() ? "RETAINED" : "RETAINED_AND_ADDED")
+                : "REPLACED";
         try
         {
             if (uploadRecordMapper.insertContactSource(
-                    uploadId, draft.getContactId(), CREATE_RELATION, username) != 1)
+                    uploadId, draft.getContactId(), CREATE_RELATION, username, attachmentAction,
+                    JSON.toJSONString(sourceAttachment), resultAttachmentJson, currentUserId) != 1)
             {
                 throw new ServiceException("电气通来源关系建立失败，请重试");
             }
@@ -283,7 +322,7 @@ public class SfDqtUploadRecordServiceImpl implements ISfDqtUploadRecordService
         try
         {
             if (uploadRecordMapper.insertContactSource(uploadId, contact.getContactId(),
-                    LINK_EXISTING_RELATION, username) != 1)
+                    LINK_EXISTING_RELATION, username, null, null, null, null) != 1)
             {
                 throw new ServiceException("电气通来源关系建立失败，请重试");
             }
@@ -369,52 +408,30 @@ public class SfDqtUploadRecordServiceImpl implements ISfDqtUploadRecordService
         }
     }
 
-    /**
-     * 将来源主文档合并进草稿反馈附件。
-     * 输入：客户端附件 JSON 和锁定来源记录中的主文档 JSON。
-     * 输出：保留其他附件且只包含一次来源主文档的数组 JSON。
-     * 约束：来源主文档由服务端强制加入，客户端删除或篡改同路径项均不生效。
-     */
-    private String mergeSourceMainDocument(String attachmentJson, String mainDocumentJson)
+    /** 将客户端反馈附件解析为数组；不接受对象或其他 JSON 类型。 */
+    private JSONArray parseFeedbackAttachments(String attachmentJson)
     {
-        JSONArray attachments;
+        if (StringUtils.isBlank(attachmentJson))
+        {
+            return new JSONArray();
+        }
         try
         {
-            attachments = StringUtils.isBlank(attachmentJson)
-                    ? new JSONArray() : JSON.parseArray(attachmentJson);
+            JSONArray attachments = JSON.parseArray(attachmentJson);
+            if (attachments == null)
+            {
+                throw new ServiceException("反馈附件数据格式不正确");
+            }
+            return attachments;
+        }
+        catch (ServiceException e)
+        {
+            throw e;
         }
         catch (Exception e)
         {
             throw new ServiceException("反馈附件数据格式不正确");
         }
-        JSONObject sourceDocument;
-        try
-        {
-            sourceDocument = JSON.parseObject(mainDocumentJson);
-        }
-        catch (Exception e)
-        {
-            throw new ServiceException("电气通来源主文档数据不完整");
-        }
-        String sourceFileName = sourceDocument == null ? null : sourceDocument.getString("fileName");
-        if (StringUtils.isBlank(sourceFileName) || StringUtils.isBlank(sourceDocument.getString("name")))
-        {
-            throw new ServiceException("电气通来源主文档数据不完整");
-        }
-        JSONArray merged = new JSONArray();
-        if (attachments != null)
-        {
-            for (Object item : attachments)
-            {
-                JSONObject attachment = JSON.parseObject(JSON.toJSONString(item));
-                if (attachment != null && !Objects.equals(sourceFileName, attachment.getString("fileName")))
-                {
-                    merged.add(attachment);
-                }
-            }
-        }
-        merged.add(sourceDocument);
-        return JSON.toJSONString(merged);
     }
 
     /**

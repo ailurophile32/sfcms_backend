@@ -36,6 +36,11 @@ public interface SfWorkContactMapper
     /** 更新草稿；输入已锁定的实体，输出受影响行数，约束为仅更新未删除数据。 */
     int updateWorkContact(SfWorkContact contact);
 
+    /** 创建电气通草稿后写入已由服务端校验过的反馈附件，不改变草稿版本。 */
+    int updateFeedbackAttachmentJson(@Param("contactId") Long contactId,
+            @Param("feedbackAttachmentJson") String feedbackAttachmentJson,
+            @Param("updateBy") String updateBy);
+
     /** 软删除未发起草稿；输入已锁定的草稿和操作人，输出影响行数，约束为保留业务表及审计数据。 */
     int softDeleteWorkContact(SfWorkContact contact);
 

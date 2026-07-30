@@ -227,6 +227,14 @@
         where contact_id = #{contactId} and del_flag = '0'
     </update>
 
+    <update id="updateFeedbackAttachmentJson">
+        update sf_work_contact
+        set feedback_attachment_json = #{feedbackAttachmentJson},
+            update_by = #{updateBy},
+            update_time = sysdate()
+        where contact_id = #{contactId} and del_flag = '0'
+    </update>
+
     <update id="softDeleteWorkContact" parameterType="com.liangyu.system.domain.SfWorkContact">
         update sf_work_contact
         set del_flag = '2',

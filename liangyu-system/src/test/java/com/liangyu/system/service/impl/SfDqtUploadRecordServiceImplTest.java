@@ -236,11 +236,13 @@ class SfDqtUploadRecordServiceImplTest
     }
 
     @Test
-    void createsDraftFromPendingUploadAndAlwaysKeepsSourceDocument()
+    void createsDraftFromPendingUploadAndRecordsRetainedSourceDocument()
     {
         SfDqtUploadRecord source = pendingSource(10L, 2);
         when(mapper.selectUploadRecordByIdForUpdate(10L)).thenReturn(source);
-        when(mapper.insertContactSource(10L, 88L, 1, "handler")).thenReturn(1);
+        when(mapper.insertContactSource(eq(10L), eq(88L), eq(1), eq("handler"), eq("RETAINED"),
+                anyString(), anyString(), eq(1L))).thenReturn(1);
+        when(workContactMapper.updateFeedbackAttachmentJson(anyLong(), anyString(), anyString())).thenReturn(1);
         when(mapper.markCreatedInternalDraft(10L, 2, "handler")).thenReturn(1);
         when(workContactService.addDraft(any(SfWorkContact.class), anyString(), any())).thenAnswer(invocation -> {
             SfWorkContact contact = invocation.getArgument(0);
@@ -249,7 +251,7 @@ class SfDqtUploadRecordServiceImplTest
             return 1;
         });
         SfWorkContact draft = validDraft();
-        draft.setFeedbackAttachmentJson("[]");
+        draft.setFeedbackAttachmentJson("[{\"name\":\"a.pdf\",\"fileName\":\"/profile/upload/2026/07/25/a.pdf\"}]");
 
         SfWorkContact created = service.createInternalDraft(10L, 2, draft, "handler", 1L);
 
@@ -259,7 +261,8 @@ class SfDqtUploadRecordServiceImplTest
         assertEquals(1, attachments.size());
         assertEquals("/profile/upload/2026/07/25/a.pdf",
                 attachments.getJSONObject(0).getString("fileName"));
-        verify(mapper).insertContactSource(10L, 88L, 1, "handler");
+        verify(mapper).insertContactSource(eq(10L), eq(88L), eq(1), eq("handler"), eq("RETAINED"),
+                anyString(), anyString(), eq(1L));
         verify(mapper).markCreatedInternalDraft(10L, 2, "handler");
     }
 
@@ -286,12 +289,13 @@ class SfDqtUploadRecordServiceImplTest
     void uniqueSourceRelationRejectsDuplicateCreation()
     {
         when(mapper.selectUploadRecordByIdForUpdate(10L)).thenReturn(pendingSource(10L, 0));
+        when(workContactMapper.updateFeedbackAttachmentJson(anyLong(), anyString(), anyString())).thenReturn(1);
         when(workContactService.addDraft(any(SfWorkContact.class), anyString(), any())).thenAnswer(invocation -> {
             SfWorkContact contact = invocation.getArgument(0);
             contact.setContactId(88L);
             return 1;
         });
-        when(mapper.insertContactSource(anyLong(), anyLong(), anyInt(), anyString()))
+        when(mapper.insertContactSource(anyLong(), anyLong(), anyInt(), anyString(), any(), any(), any(), any()))
                 .thenThrow(new DuplicateKeyException("uk active_upload_id"));
 
         ServiceException error = assertThrows(ServiceException.class,
@@ -305,7 +309,8 @@ class SfDqtUploadRecordServiceImplTest
     void relationFailureRollsBackDraftCreationTransaction() throws Exception
     {
         when(mapper.selectUploadRecordByIdForUpdate(10L)).thenReturn(pendingSource(10L, 0));
-        when(mapper.insertContactSource(10L, 88L, 1, "handler")).thenReturn(0);
+        when(workContactMapper.updateFeedbackAttachmentJson(anyLong(), anyString(), anyString())).thenReturn(1);
+        when(mapper.insertContactSource(eq(10L), eq(88L), eq(1), eq("handler"), anyString(), anyString(), anyString(), eq(1L))).thenReturn(0);
         when(workContactService.addDraft(any(SfWorkContact.class), anyString(), any())).thenAnswer(invocation -> {
             SfWorkContact contact = invocation.getArgument(0);
             contact.setContactId(88L);
@@ -367,12 +372,12 @@ class SfDqtUploadRecordServiceImplTest
         SfWorkContact contact = validDraft();
         contact.setContactId(88L);
         when(workContactMapper.selectWorkContactByIdForUpdate(88L)).thenReturn(contact);
-        when(mapper.insertContactSource(10L, 88L, 2, "handler")).thenReturn(1);
+        when(mapper.insertContactSource(10L, 88L, 2, "handler", null, null, null, null)).thenReturn(1);
         when(mapper.markLinkedExistingContact(10L, 2, "handler")).thenReturn(1);
 
         service.linkExistingContact(10L, 2, validLinkRequest(), "handler");
 
-        verify(mapper).insertContactSource(10L, 88L, 2, "handler");
+        verify(mapper).insertContactSource(10L, 88L, 2, "handler", null, null, null, null);
         verify(mapper).markLinkedExistingContact(10L, 2, "handler");
         verify(workContactService, never()).addDraft(any(), anyString());
     }
@@ -390,7 +395,7 @@ class SfDqtUploadRecordServiceImplTest
                 () -> service.linkExistingContact(10L, 2, validLinkRequest(), "handler"));
 
         assertEquals("所选工作联系单不属于当前联系单范围和项目工号", error.getMessage());
-        verify(mapper, never()).insertContactSource(anyLong(), anyLong(), anyInt(), anyString());
+        verify(mapper, never()).insertContactSource(anyLong(), anyLong(), anyInt(), anyString(), any(), any(), any(), any());
         verify(mapper, never()).markLinkedExistingContact(anyLong(), anyInt(), anyString());
     }
 
@@ -449,7 +454,7 @@ class SfDqtUploadRecordServiceImplTest
         draft.setProblemCategory(0);
         draft.setInvolvesFactoryNcr(0);
         draft.setSupervisionOpinion("来源问题说明");
-        draft.setFeedbackAttachmentJson("[]");
+        draft.setFeedbackAttachmentJson("[{\"name\":\"联系单.pdf\",\"fileName\":\"/profile/upload/2026/07/25/a.pdf\"}]");
         return draft;
     }
 
