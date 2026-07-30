@@ -44,6 +44,10 @@ public interface ISfCnncQualityPlanChangeService
     SfCnncQualityPlanChange rejectCnncQualityPlanChange(Long changeId, SfCnncQualityPlanChange change, String operName,
             Long userId);
 
+    /** 流程管理员填写原因后终止非首尾节点的变更单流程。 */
+    SfCnncQualityPlanChange terminateCnncQualityPlanChange(Long changeId, SfCnncQualityPlanChange change,
+            String operName, Long userId);
+
     /** 仅允许逻辑删除尚未批准的变更单。 */
     int deleteCnncQualityPlanChangeByIds(Long[] changeIds);
 }

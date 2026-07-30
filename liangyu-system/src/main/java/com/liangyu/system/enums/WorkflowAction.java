@@ -16,8 +16,6 @@ public enum WorkflowAction
     TRANSFER("transfer", "转办", true),
     /** 沟通。 */
     COMMUNICATE("communicate", "沟通", true),
-    /** 审批。 */
-    APPROVE("approve", "审批", false),
     /** 抄送。 */
     CC("cc", "抄送", false),
     /** 上传。 */
@@ -82,7 +80,7 @@ public enum WorkflowAction
         {
             if (action.code.equals(code))
             {
-                return action.configurable || action == APPROVE || action == CC;
+                return action.configurable || action == CC;
             }
         }
         return false;

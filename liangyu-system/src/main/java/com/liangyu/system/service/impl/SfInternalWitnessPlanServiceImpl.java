@@ -257,7 +257,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         requireCurrentNodeHasAssignees(active);
         int nodeIndex = active.getCurrentNodeIndex() == null ? NODE_CONFIRM : active.getCurrentNodeIndex();
         SysWorkflowInstance instance = workflowInstanceService.advanceWorkflowInstance(active.getInstanceId(), nodeIndex,
-                "approve", userId, operName, request == null ? null : request.getWorkflowOpinion(), operName);
+                "submit", userId, operName, request == null ? null : request.getWorkflowOpinion(), operName);
         applyWorkflow(current, instance);
         current.setUpdateBy(operName);
         updateWorkflowState(current, operName, writeWitnessDate);

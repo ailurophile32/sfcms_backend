@@ -526,28 +526,28 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         {
             validateProcessReview(form);
             SysWorkflowInstance instance = workflowInstanceService.advanceWorkflowInstance(
-                    requireInstanceId(current), stage - 1, "approve", userId, operName, workflowOpinion, operName);
+                    requireInstanceId(current), stage - 1, "submit", userId, operName, workflowOpinion, operName);
             applyWorkflow(current, instance);
         }
         else if (isProcessInternalReviewNode(stage, nodeCode))
         {
             validateProcessInternalReview(form);
             SysWorkflowInstance instance = workflowInstanceService.advanceWorkflowInstance(
-                    requireInstanceId(current), stage - 1, "approve", userId, operName, workflowOpinion, operName);
+                    requireInstanceId(current), stage - 1, "submit", userId, operName, workflowOpinion, operName);
             applyWorkflow(current, instance);
         }
         else if (isProcessInternalApprovalNode(stage, nodeCode))
         {
             validateProcessInternalApproval(form);
             SysWorkflowInstance instance = workflowInstanceService.advanceWorkflowInstance(
-                    requireInstanceId(current), stage - 1, "approve", userId, operName, workflowOpinion, operName);
+                    requireInstanceId(current), stage - 1, "submit", userId, operName, workflowOpinion, operName);
             applyWorkflow(current, instance);
         }
         else if (isQualityCountersignNode(stage, nodeCode))
         {
             validateQualityReview(form);
             SysWorkflowInstance instance = workflowInstanceService.advanceWorkflowInstance(
-                    requireInstanceId(current), stage - 1, "approve", userId, operName, workflowOpinion, operName);
+                    requireInstanceId(current), stage - 1, "submit", userId, operName, workflowOpinion, operName);
             applyWorkflow(current, instance);
         }
         else
@@ -744,18 +744,32 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
 
     private boolean canTerminate(SfNuclearQualityPlan plan, Long userId)
     {
-        if (plan == null || plan.getWorkflowInstanceId() == null || isFinished(plan))
+        if (plan == null || plan.getWorkflowInstanceId() == null)
         {
             return false;
         }
         try
         {
-            return workflowInstanceService.isWorkflowManager(FORM_KEY, userId);
+            SysWorkflowInstance instance = workflowInstanceService.selectWorkflowInstanceByBusiness(
+                    FORM_KEY, plan.getPlanId());
+            return isMiddleWorkflowNode(instance)
+                    && workflowInstanceService.isWorkflowManager(FORM_KEY, userId);
         }
         catch (ServiceException ignored)
         {
             return false;
         }
+    }
+
+    private boolean isMiddleWorkflowNode(SysWorkflowInstance instance)
+    {
+        if (instance == null || instance.getCurrentNodeIndex() == null)
+        {
+            return false;
+        }
+        JSONArray nodes = readNodes(instance.getConfigSnapshot());
+        int nodeIndex = instance.getCurrentNodeIndex();
+        return nodeIndex > 0 && nodeIndex < nodes.size() - 1;
     }
 
     private void requireCanOperate(SfNuclearQualityPlan plan, Long userId, String operation)
@@ -2199,6 +2213,8 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             node.put("submitButtonText", trim(source.getString("submitButtonText")));
             node.put("stage", i + 1);
             node.put("sectionKeys", source.get("sectionKeys"));
+            node.put("actions", source.get("actions"));
+            node.put("allowReject", source.get("allowReject"));
             node.put("signMode", source.get("signMode"));
             applyReviewNodeMetadata(node, nodeCode);
             values.add(node);

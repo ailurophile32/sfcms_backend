@@ -50,6 +50,7 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
     private static final int STATUS_WAIT_APPROVAL = CnncQualityPlanChangeStatus.WAIT_APPROVAL.getCode();
     private static final int STATUS_WAIT_SUPERVISION = CnncQualityPlanChangeStatus.WAIT_SUPERVISION.getCode();
     private static final int STATUS_APPROVED = CnncQualityPlanChangeStatus.APPROVED.getCode();
+    private static final int STATUS_TERMINATED = CnncQualityPlanChangeStatus.TERMINATED.getCode();
     private static final int STAGE_CHANGE_DRAFT = CnncQualityPlanChangeStage.CHANGE_DRAFT.getCode();
     private static final int STAGE_SUPPLIER_PREPARE = CnncQualityPlanChangeStage.SUPPLIER_PREPARE.getCode();
     private static final int STAGE_SUPPLIER_REVIEW = CnncQualityPlanChangeStage.SUPPLIER_REVIEW.getCode();
@@ -117,6 +118,7 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
         fillMissingSourceSnapshot(change);
         enrichWorkflowSummary(change);
         change.setCanOperate(canOperate(change, userId));
+        change.setCanTerminate(canTerminate(change, userId));
         return change;
     }
 
@@ -263,7 +265,7 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
             SysWorkflowInstance active = requireWorkflowInstance(current);
             int nodeIndex = active.getCurrentNodeIndex() == null ? 0 : active.getCurrentNodeIndex();
             validateNodeSubmit(current, trim(active.getCurrentNodeCode()).toUpperCase());
-            instance = workflowInstanceService.advanceWorkflowInstance(active.getInstanceId(), nodeIndex, "approve",
+            instance = workflowInstanceService.advanceWorkflowInstance(active.getInstanceId(), nodeIndex, "submit",
                     userId, operName, opinion, operName);
         }
         applyWorkflow(current, instance);
@@ -295,6 +297,26 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
                 nodeIndex, nodeIndex - 1, "reject", userId, operName,
                 change == null ? null : change.getWorkflowOpinion(), operName);
         applyWorkflow(current, instance);
+        current.setUpdateBy(operName);
+        changeMapper.updateCnncQualityPlanChange(current);
+        return selectCnncQualityPlanChangeById(current.getChangeId(), userId);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public SfCnncQualityPlanChange terminateCnncQualityPlanChange(Long changeId, SfCnncQualityPlanChange change,
+            String operName, Long userId)
+    {
+        SfCnncQualityPlanChange current = requireLockedExisting(changeId);
+        requireCanTerminate(current, userId);
+        String reason = trim(change == null ? null : change.getWorkflowOpinion());
+        if (StringUtils.isEmpty(reason))
+        {
+            throw new ServiceException("请填写终止原因");
+        }
+        SysWorkflowInstance active = requireWorkflowInstance(current);
+        workflowInstanceService.terminateWorkflowInstance(active.getInstanceId(), userId, operName, reason, operName);
+        current.setStatus(STATUS_TERMINATED);
         current.setUpdateBy(operName);
         changeMapper.updateCnncQualityPlanChange(current);
         return selectCnncQualityPlanChangeById(current.getChangeId(), userId);
@@ -693,6 +715,35 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
         return change != null && Integer.valueOf(STATUS_APPROVED).equals(change.getStatus());
     }
 
+    private boolean canTerminate(SfCnncQualityPlanChange change, Long userId)
+    {
+        if (change == null || change.getWorkflowInstanceId() == null)
+        {
+            return false;
+        }
+        SysWorkflowInstance instance = workflowInstanceService.selectWorkflowInstanceById(change.getWorkflowInstanceId());
+        return isMiddleWorkflowNode(instance) && workflowInstanceService.isWorkflowManager(FORM_KEY, userId);
+    }
+
+    private void requireCanTerminate(SfCnncQualityPlanChange change, Long userId)
+    {
+        if (!canTerminate(change, userId))
+        {
+            throw new ServiceException("当前用户不是流程管理员，不能终止流程");
+        }
+    }
+
+    private boolean isMiddleWorkflowNode(SysWorkflowInstance instance)
+    {
+        if (instance == null || instance.getCurrentNodeIndex() == null)
+        {
+            return false;
+        }
+        JSONArray nodes = readNodes(instance.getConfigSnapshot());
+        int nodeIndex = instance.getCurrentNodeIndex();
+        return nodeIndex > 0 && nodeIndex < nodes.size() - 1;
+    }
+
     private Long requireInstanceId(SfCnncQualityPlanChange change)
     {
         if (change.getWorkflowInstanceId() == null)
@@ -830,6 +881,8 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
         node.put("submitButtonText", submitButtonText);
         node.put("stage", stage);
         node.put("sectionKeys", source.get("sectionKeys"));
+        node.put("actions", source.get("actions"));
+        node.put("allowReject", source.get("allowReject"));
         node.put("signMode", source.get("signMode"));
         if (StringUtils.isNotEmpty(signNameKey))
         {

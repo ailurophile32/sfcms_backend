@@ -503,11 +503,11 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
             nodes.add(node("PROCESS_PREPARATION", "工艺编制", "填报", "制造厂接口人", "role",
                     array("cover", "process", "change"), array("submit", "transfer", "communicate", "upload"), false, 7, "分发至工艺内部编审核"));
             nodes.add(node("PROCESS_INTERNAL_REVIEW", "工艺内部编审核", "审批", "工艺工程师", "department",
-                    array("review"), array("approve", "reject", "transfer", "communicate"), true, 3, "分发至工艺内部编批准"));
+                    array("review"), array("submit", "reject", "transfer", "communicate"), true, 3, "分发至工艺内部编批准"));
             nodes.add(node("PROCESS_INTERNAL_APPROVAL", "工艺内部编批准", "审批", "部门负责人", "department",
-                    array("review"), array("approve", "reject", "transfer", "communicate"), true, 3, "分发至质控会签"));
+                    array("review"), array("submit", "reject", "transfer", "communicate"), true, 3, "分发至质控会签"));
             nodes.add(node("QUALITY_COUNTERSIGN", "质控会签", "审批", "质量主管", "department",
-                    array("review"), array("approve", "reject", "transfer", "communicate"), true, 3, "提交"));
+                    array("review"), array("submit", "reject", "transfer", "communicate"), true, 3, "提交"));
             nodes.add(node("COMPLETED", "完成", "结束", "系统", "role",
                     new JSONArray(), new JSONArray(), false, 0));
             return nodes;
@@ -515,8 +515,8 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         if (businessForm == BusinessFormKey.INTERNAL_WITNESS_PLAN)
         {
             nodes.add(node("提交", "填报", "监造工程师", "role", array("plan_basic"), array("submit", "withdraw", "upload", "print"), false, 0, false, null, new JSONArray()));
-            nodes.add(node("待确认", "审批", "工区质量员", "workArea", array("area_confirm"), array("approve", "reject", "transfer", "cc", "communicate"), true, 3, true, "node_completed", array("项目经理")));
-            nodes.add(node("待发通知单", "审批", "监造工程师", "role", array("notice_ready"), array("approve", "reject", "transfer", "cc", "communicate", "generateNotice"), true, 3, true, "node_completed", array("项目经理")));
+            nodes.add(node("待确认", "审批", "工区质量员", "workArea", array("area_confirm"), array("submit", "reject", "transfer", "cc", "communicate"), true, 3, true, "node_completed", array("项目经理")));
+            nodes.add(node("待发通知单", "审批", "监造工程师", "role", array("notice_ready"), array("submit", "reject", "transfer", "cc", "communicate", "generateNotice"), true, 3, true, "node_completed", array("项目经理")));
             nodes.add(node("完成", "结束", "系统", "role", new JSONArray(), new JSONArray(), false, 0, false, null, new JSONArray()));
             return nodes;
         }
@@ -525,13 +525,13 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
             nodes.add(node("CHANGE_DRAFT", "变更申请编制", "填报", "供应商质量人员", "role",
                     array("change_apply"), array("submit", "withdraw", "transfer", "communicate", "upload"), false, 0, "提交至编制确认"));
             nodes.add(node("SUPPLIER_PREPARE", "编制确认", "审批", "供应商编制", "role",
-                    array("supplier_prepare"), array("approve", "reject", "transfer", "communicate", "cc"), true, 3, "提交至审核确认"));
+                    array("supplier_prepare"), array("submit", "reject", "transfer", "communicate", "cc"), true, 3, "提交至审核确认"));
             nodes.add(node("SUPPLIER_REVIEW", "审核确认", "审批", "供应商审核", "role",
-                    array("supplier_review"), array("approve", "reject", "transfer", "communicate", "cc"), true, 3, "提交至批准确认"));
+                    array("supplier_review"), array("submit", "reject", "transfer", "communicate", "cc"), true, 3, "提交至批准确认"));
             nodes.add(node("SUPPLIER_APPROVAL", "批准确认", "审批", "供应商批准", "role",
-                    array("supplier_approval"), array("approve", "reject", "transfer", "communicate", "cc"), true, 3, "提交至监造确认"));
+                    array("supplier_approval"), array("submit", "reject", "transfer", "communicate", "cc"), true, 3, "提交至监造确认"));
             nodes.add(node("SUPERVISION_CONFIRM", "监造确认", "审批", "监造代表", "role",
-                    array("supervision_confirm"), array("approve", "reject", "transfer", "communicate", "cc"), true, 3, "提交"));
+                    array("supervision_confirm"), array("submit", "reject", "transfer", "communicate", "cc"), true, 3, "提交"));
             nodes.add(node("COMPLETED", "完成", "结束", "系统", "role",
                     new JSONArray(), new JSONArray(), false, 0));
             return nodes;
@@ -726,8 +726,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
             for (int i = 0; i < source.size(); i++)
             {
                 String action = trim(source.getString(i));
-                if (!StringUtils.isEmpty(action)
-                        && (!WorkflowAction.contains(action) || WorkflowAction.isAllowedInConfig(action)))
+                if (!StringUtils.isEmpty(action) && WorkflowAction.isAllowedInConfig(action))
                 {
                     unique.add(action);
                 }
