@@ -75,6 +75,7 @@ import com.liangyu.system.domain.vo.SfWorkContactImportVo;
 import com.liangyu.system.enums.BusinessFormKey;
 import com.liangyu.system.enums.WorkflowInstanceStatus;
 import com.liangyu.system.enums.WorkflowSignMode;
+import com.liangyu.system.mapper.SfDqtUploadRecordMapper;
 import com.liangyu.system.mapper.SfWorkContactMapper;
 import com.liangyu.system.mapper.SfWorkContactAttachmentReceiptMapper;
 import com.liangyu.system.mapper.SysDeptMapper;
@@ -167,6 +168,9 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
 
     @Autowired
     private SfWorkContactDraftWriter draftWriter;
+
+    @Autowired
+    private SfDqtUploadRecordMapper dqtUploadRecordMapper;
 
     @Autowired
     private ISysWorkflowInstanceService workflowInstanceService;
@@ -386,14 +390,19 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
     @Override
     @Transactional(rollbackFor = Exception.class)
     public SysWorkflowInstance startWorkflow(Long contactId, Integer expectedRevision,
-            String operName, Long currentUserId, boolean hasDraftSubmitPermission)
+            String operName, Long currentUserId, boolean hasDraftSubmitPermission, boolean hasDqtHandlePermission)
     {
         SfWorkContact contact = requireDraftForUpdate(contactId, expectedRevision, operName);
         validateActiveInternalProject(contact);
+        boolean dqtCreatedSource = dqtUploadRecordMapper.countCreatedContactSource(contactId) > 0;
+        if (dqtCreatedSource ? !hasDqtHandlePermission : !hasDraftSubmitPermission)
+        {
+            throw new ServiceException("当前用户没有发起工作联系单流程权限");
+        }
         SysWorkflowInstance instance = workflowInstanceService.startWorkflowInstance(
                 BusinessFormKey.WORK_CONTACT.code(), contactId, contact.getContactNo(), operName);
         requireWorkContactSnapshot(instance.getConfigSnapshot());
-        // 信息录入节点无办理人时按新增/编辑菜单权限兜底，有办理人时仍要求真实待办。
+        // 信息录入节点有办理人时仍要求真实待办；无人时入口权限已在创建实例前完成兜底校验。
         if (currentNodeHasAssignees(instance))
         {
             if (!workflowInstanceService.isCurrentAssignee(
@@ -401,10 +410,6 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
             {
                 throw new ServiceException("当前用户不是流程快照中的信息录入节点办理人");
             }
-        }
-        else if (!hasDraftSubmitPermission)
-        {
-            throw new ServiceException("当前用户没有办理人权限，不能发起流程");
         }
         return workflowInstanceService.advanceWorkflowInstance(instance.getInstanceId(), 0, "submit",
                 currentUserId, operName, null, operName);
@@ -2115,6 +2120,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
             String workflowSnapshot = enabledWorkflowSnapshotOrEmpty();
             contact.setCanEdit(isCreator);
             contact.setCanOperate(false);
+            contact.setDqtCreatedSource(dqtUploadRecordMapper.countCreatedContactSource(contact.getContactId()) > 0);
             contact.setCanStart(isCreator && (!firstNodeHasAssignees(workflowSnapshot)
                     || workflowInstanceService.isFirstNodeAssignee(BusinessFormKey.WORK_CONTACT.code(), currentUserId)));
             contact.setCanTerminate(false);

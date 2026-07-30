@@ -125,6 +125,9 @@ public class SfWorkContact extends BaseEntity
     /** 当前用户是否可以发起尚未启动的草稿。 */
     private Boolean canStart;
 
+    /** 当前草稿是否由电气通创建，仅用于前端判断电气通处理权限的发起入口。 */
+    private Boolean dqtCreatedSource;
+
     /** 当前用户是否为可终止运行中实例的流程管理员，仅用于详情页按钮禁用状态。 */
     private Boolean canTerminate;
 

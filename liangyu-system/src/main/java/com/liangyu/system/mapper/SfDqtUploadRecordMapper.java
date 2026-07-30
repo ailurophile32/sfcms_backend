@@ -2,6 +2,7 @@ package com.liangyu.system.mapper;
 
 import java.util.List;
 import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Param;
 import com.liangyu.system.domain.SfDqtUploadRecord;
 
 /**
@@ -32,6 +33,9 @@ public interface SfDqtUploadRecordMapper
     /** 建立上传记录与草稿的来源关系；同一上传记录仅允许一条有效关系。 */
     int insertContactSource(@Param("uploadId") Long uploadId, @Param("contactId") Long contactId,
             @Param("relationType") Integer relationType, @Param("createBy") String createBy);
+
+    /** 统计由电气通创建的有效联系单来源关系；仅用于电气通处理权限发起流程时的服务端鉴权。 */
+    int countCreatedContactSource(@Param("contactId") Long contactId);
 
     /** 将仍处于预期版本的待处理记录标记为已创建内部单。 */
     int markCreatedInternalDraft(@Param("uploadId") Long uploadId,

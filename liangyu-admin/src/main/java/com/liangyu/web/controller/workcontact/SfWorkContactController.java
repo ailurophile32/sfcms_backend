@@ -146,7 +146,8 @@ public class SfWorkContactController extends BaseController
     @PostMapping
     public AjaxResult add(@Validated @RequestBody SfWorkContact contact)
     {
-        return toAjax(workContactService.addDraft(contact, getUsername(), SecurityUtils.getUserId()));
+        int rows = workContactService.addDraft(contact, getUsername(), SecurityUtils.getUserId());
+        return rows == 1 ? success(draftSaveResult(contact)) : error("工作联系单草稿保存失败");
     }
 
     /**
@@ -160,7 +161,8 @@ public class SfWorkContactController extends BaseController
     @PutMapping
     public AjaxResult edit(@Validated @RequestBody SfWorkContact contact)
     {
-        return toAjax(workContactService.updateDraft(contact, getUsername(), SecurityUtils.getUserId()));
+        int rows = workContactService.updateDraft(contact, getUsername(), SecurityUtils.getUserId());
+        return rows == 1 ? success(draftSaveResult(contact)) : error("工作联系单草稿保存失败");
     }
 
     /**
@@ -201,12 +203,13 @@ public class SfWorkContactController extends BaseController
      * 约束：版本不一致时拒绝发起；办理人来自实例快照，接口不接受部门或人员参数。
      */
     @Log(title = "工作联系单发起流程", businessType = BusinessType.UPDATE)
-    @PreAuthorize("@ss.hasAnyPermi('workContact:internalContact:add,workContact:internalContact:edit')")
+    @PreAuthorize("@ss.hasAnyPermi('workContact:internalContact:add,workContact:internalContact:edit,workContact:dqtUpload:handle')")
     @PostMapping("/{contactId}/start")
     public AjaxResult start(@PathVariable Long contactId, @RequestParam Integer expectedRevision)
     {
         SysWorkflowInstance instance = workContactService.startWorkflow(
-                contactId, expectedRevision, getUsername(), SecurityUtils.getUserId(), hasDraftSubmitPermission());
+                contactId, expectedRevision, getUsername(), SecurityUtils.getUserId(), hasDraftSubmitPermission(),
+                hasDqtHandlePermission());
         Map<String, Object> summary = new LinkedHashMap<>();
         summary.put("instanceId", instance.getInstanceId());
         summary.put("currentNodeIndex", instance.getCurrentNodeIndex());
@@ -312,5 +315,20 @@ public class SfWorkContactController extends BaseController
     private boolean hasDraftSubmitPermission()
     {
         return permissionService.hasAnyPermi("workContact:internalContact:add,workContact:internalContact:edit");
+    }
+
+    /** 电气通处理权限只能发起存在有效创建来源关系的本人草稿，服务层负责校验来源关系。 */
+    private boolean hasDqtHandlePermission()
+    {
+        return permissionService.hasPermi("workContact:dqtUpload:handle");
+    }
+
+    /** 保存接口仅返回前端后续发起流程所需的并发标识，避免重复读取完整草稿。 */
+    private Map<String, Object> draftSaveResult(SfWorkContact contact)
+    {
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("contactId", contact.getContactId());
+        result.put("revision", contact.getRevision());
+        return result;
     }
 }

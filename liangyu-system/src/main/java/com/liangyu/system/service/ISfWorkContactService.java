@@ -58,7 +58,7 @@ public interface ISfWorkContactService
      * 约束为预期版本必须与锁定草稿一致，且创建人必须是实例快照首节点办理人。
      */
     SysWorkflowInstance startWorkflow(Long contactId, Integer expectedRevision, String operName, Long currentUserId,
-            boolean hasDraftSubmitPermission);
+            boolean hasDraftSubmitPermission, boolean hasDqtHandlePermission);
 
     /**
      * 办理项目经理协调或业务部门处理节点；输入版本、节点和当前节点表单，输出推进后的流程实例，
