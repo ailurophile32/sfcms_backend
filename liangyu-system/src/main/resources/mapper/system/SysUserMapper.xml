@@ -193,6 +193,26 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 				#{deptId}
 			</foreach>
 		</if>
+		<if test="params.workArea != null and params.workArea != ''">
+			AND exists (
+				select 1
+				from sf_work_area_staff was
+				inner join sf_work_area_staff_user wasu on wasu.config_id = was.config_id
+				where wasu.user_id = u.user_id
+				  and was.status = '0'
+				  and (
+					was.work_area = #{params.workArea}
+					or exists (
+						select 1
+						from sf_dict_data wd
+						inner join sf_dict_type wt on wt.dict_id = wd.dict_id
+						where wt.dict_type = 'work_area'
+						  and was.work_area = wd.dict_value
+						  and wd.dict_label = #{params.workArea}
+					)
+				  )
+			)
+		</if>
 		<if test="filter != null and filter != ''">
 			AND (u.nick_name like concat('%', #{filter}, '%') OR u.user_name like concat('%', #{filter}, '%'))
 		</if>
