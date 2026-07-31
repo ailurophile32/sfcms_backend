@@ -4,19 +4,19 @@ package com.liangyu.system.enums;
 public enum BusinessFormKey
 {
     /** 核电质量计划。 */
-    NUCLEAR_QUALITY_PLAN(0, "核电质量计划", 2010L),
+    NUCLEAR_QUALITY_PLAN(0, "核电质量计划", 153L),
     /** 工作联系单。 */
-    WORK_CONTACT(1, "工作联系单", 2011L),
+    WORK_CONTACT(1, "工作联系单", 221L),
     /** 质量监督放行。 */
-    QUALITY_RELEASE(2, "质量监督放行", 2012L),
+    QUALITY_RELEASE(2, "质量监督放行", 155L),
     /** RCA。 */
-    RCA(3, "RCA", 2013L),
+    RCA(3, "RCA", 156L),
     /** 见证通知管理。 */
-    WITNESS_NOTICE(4, "见证通知管理", 2014L),
+    WITNESS_NOTICE(4, "见证通知管理", 157L),
     /** 厂内见证计划。 */
-    INTERNAL_WITNESS_PLAN(5, "厂内见证计划", 2015L),
+    INTERNAL_WITNESS_PLAN(5, "厂内见证计划", 158L),
     /** 中核质量计划变更单。 */
-    CNNC_QUALITY_PLAN_CHANGE(6, "中核质量计划变更单", 2046L);
+    CNNC_QUALITY_PLAN_CHANGE(6, "中核质量计划变更单", 189L);
 
     /** 数据库存储的稳定数值编码。 */
     private final Integer code;

@@ -38,9 +38,9 @@ SET @basic_settings_menu_id := (
   LIMIT 1
 );
 INSERT INTO `sys_menu`
-SELECT 2000, '基础设置', 0, 17, 'basic-settings', NULL, '', '', 1, 1, 'M', '0', '0', '', 'setting', 'admin', sysdate(), '', NULL, '业务基础数据目录'
+SELECT 143, '基础设置', 0, 17, 'basic-settings', NULL, '', '', 1, 1, 'M', '0', '0', '', 'setting', 'admin', sysdate(), '', NULL, '业务基础数据目录'
 WHERE @basic_settings_menu_id IS NULL;
-SET @basic_settings_menu_id := COALESCE(@basic_settings_menu_id, 2000);
+SET @basic_settings_menu_id := COALESCE(@basic_settings_menu_id, 143);
 
 SET @witness_template_menu_id := (
   SELECT menu_id FROM `sys_menu`
@@ -48,32 +48,32 @@ SET @witness_template_menu_id := (
   LIMIT 1
 );
 INSERT INTO `sys_menu`
-SELECT 2001, '见证点模板', @basic_settings_menu_id, 1, 'witness-template', 'basicSettings/witnessTemplate/index', '', '', 1, 1, 'C', '0', '0', 'basicSettings:witnessTemplate:list', 'profile', 'admin', sysdate(), '', NULL, '见证点模板菜单'
+SELECT 144, '见证点模板', @basic_settings_menu_id, 1, 'witness-template', 'basicSettings/witnessTemplate/index', '', '', 1, 1, 'C', '0', '0', 'basicSettings:witnessTemplate:list', 'profile', 'admin', sysdate(), '', NULL, '见证点模板菜单'
 WHERE @witness_template_menu_id IS NULL;
-SET @witness_template_menu_id := COALESCE(@witness_template_menu_id, 2001);
+SET @witness_template_menu_id := COALESCE(@witness_template_menu_id, 144);
 
 INSERT INTO `sys_menu`
-SELECT 2002, '见证点模板查询', @witness_template_menu_id, 1, '#', '', '', '', 1, 0, 'F', '0', '0', 'basicSettings:witnessTemplate:query', '#', 'admin', sysdate(), '', NULL, ''
+SELECT 145, '见证点模板查询', @witness_template_menu_id, 1, '#', '', '', '', 1, 0, 'F', '0', '0', 'basicSettings:witnessTemplate:query', '#', 'admin', sysdate(), '', NULL, ''
 WHERE NOT EXISTS (SELECT 1 FROM `sys_menu` WHERE perms = 'basicSettings:witnessTemplate:query');
 INSERT INTO `sys_menu`
-SELECT 2003, '见证点模板新增', @witness_template_menu_id, 2, '#', '', '', '', 1, 0, 'F', '0', '0', 'basicSettings:witnessTemplate:add', '#', 'admin', sysdate(), '', NULL, ''
+SELECT 146, '见证点模板新增', @witness_template_menu_id, 2, '#', '', '', '', 1, 0, 'F', '0', '0', 'basicSettings:witnessTemplate:add', '#', 'admin', sysdate(), '', NULL, ''
 WHERE NOT EXISTS (SELECT 1 FROM `sys_menu` WHERE perms = 'basicSettings:witnessTemplate:add');
 INSERT INTO `sys_menu`
-SELECT 2004, '见证点模板修改', @witness_template_menu_id, 3, '#', '', '', '', 1, 0, 'F', '0', '0', 'basicSettings:witnessTemplate:edit', '#', 'admin', sysdate(), '', NULL, ''
+SELECT 147, '见证点模板修改', @witness_template_menu_id, 3, '#', '', '', '', 1, 0, 'F', '0', '0', 'basicSettings:witnessTemplate:edit', '#', 'admin', sysdate(), '', NULL, ''
 WHERE NOT EXISTS (SELECT 1 FROM `sys_menu` WHERE perms = 'basicSettings:witnessTemplate:edit');
 INSERT INTO `sys_menu`
-SELECT 2005, '见证点模板删除', @witness_template_menu_id, 4, '#', '', '', '', 1, 0, 'F', '0', '0', 'basicSettings:witnessTemplate:remove', '#', 'admin', sysdate(), '', NULL, ''
+SELECT 148, '见证点模板删除', @witness_template_menu_id, 4, '#', '', '', '', 1, 0, 'F', '0', '0', 'basicSettings:witnessTemplate:remove', '#', 'admin', sysdate(), '', NULL, ''
 WHERE NOT EXISTS (SELECT 1 FROM `sys_menu` WHERE perms = 'basicSettings:witnessTemplate:remove');
 INSERT INTO `sys_menu`
-SELECT 2006, '见证点模板导入', @witness_template_menu_id, 5, '#', '', '', '', 1, 0, 'F', '0', '0', 'basicSettings:witnessTemplate:import', '#', 'admin', sysdate(), '', NULL, ''
+SELECT 149, '见证点模板导入', @witness_template_menu_id, 5, '#', '', '', '', 1, 0, 'F', '0', '0', 'basicSettings:witnessTemplate:import', '#', 'admin', sysdate(), '', NULL, ''
 WHERE NOT EXISTS (SELECT 1 FROM `sys_menu` WHERE perms = 'basicSettings:witnessTemplate:import');
 INSERT INTO `sys_menu`
-SELECT 2007, '见证点模板导出', @witness_template_menu_id, 6, '#', '', '', '', 1, 0, 'F', '0', '0', 'basicSettings:witnessTemplate:export', '#', 'admin', sysdate(), '', NULL, ''
+SELECT 150, '见证点模板导出', @witness_template_menu_id, 6, '#', '', '', '', 1, 0, 'F', '0', '0', 'basicSettings:witnessTemplate:export', '#', 'admin', sysdate(), '', NULL, ''
 WHERE NOT EXISTS (SELECT 1 FROM `sys_menu` WHERE perms = 'basicSettings:witnessTemplate:export');
 
 -- ----------------------------
 -- 回滚 SQL
 -- ----------------------------
--- DELETE FROM `sys_role_menu` WHERE `menu_id` IN (2000, 2001, 2002, 2003, 2004, 2005, 2006, 2007);
--- DELETE FROM `sys_menu` WHERE `menu_id` IN (2007, 2006, 2005, 2004, 2003, 2002, 2001, 2000);
+-- DELETE FROM `sys_role_menu` WHERE `menu_id` IN (143, 144, 145, 146, 147, 148, 149, 150);
+-- DELETE FROM `sys_menu` WHERE `menu_id` IN (150, 149, 148, 147, 146, 145, 144, 143);
 -- DROP TABLE IF EXISTS `sf_witness_point_template`;

@@ -1,7 +1,7 @@
 -- 工作联系单示踪话题4：审核关闭、退回与管理员终止权限。
 -- 约束：审核和退回仍由冻结快照与当前待办授权；本脚本仅增加受控终止入口，不自动授予角色。
 
-SET @work_contact_menu_id := 2011;
+SET @work_contact_menu_id := (SELECT `menu_id` FROM `sys_menu` WHERE `perms` = 'workContact:internalContact:list' OR `component` = 'workContact/index' OR (`menu_name` = '?????' AND `path` = 'work-contact') ORDER BY CASE WHEN `perms` = 'workContact:internalContact:list' OR `component` = 'workContact/index' THEN 0 ELSE 1 END, `menu_id` DESC LIMIT 1);
 
 INSERT INTO `sys_menu` (
   `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`,

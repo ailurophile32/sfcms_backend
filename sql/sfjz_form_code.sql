@@ -57,27 +57,27 @@ insert into sys_form_code(rule_code, rule_name, form_type, template, prefix, seq
 values('RCA_CODE', 'RCA 报告编号', 3, '{PREFIX}-GEN-{SEQ:3}', 'RCA', 3, '不重置', 1, 2, 'NONE', 'N', '', '0', '0', 'admin', sysdate(), '对应演示单号 RCA-GEN-001')
 on duplicate key update rule_name = values(rule_name), form_type = values(form_type);
 
-delete from sys_role_menu where menu_id in (106, 1030, 1031, 1032, 1033);
-delete from sys_menu where menu_id in (106, 1030, 1031, 1032, 1033);
+delete from sys_role_menu where menu_id in (1030, 1031, 1032, 1033);
+delete from sys_menu where menu_id in (1030, 1031, 1032, 1033);
 
-insert into sys_menu values('118', '编码管理', '1', '7', 'form-code', 'system/FormCode/index', '', '', 1, 0, 'C', '0', '0', 'system:formCode:list', 'dict', 'admin', sysdate(), '', null, '编码管理菜单')
+insert into sys_menu values('105', '编码管理', '1', '7', 'form-code', 'system/FormCode/index', '', '', 1, 0, 'C', '0', '0', 'system:formCode:list', 'dict', 'admin', sysdate(), '', null, '编码管理菜单')
 on duplicate key update menu_name = values(menu_name), component = values(component), perms = values(perms);
-insert into sys_menu values('1061', '编码管理查询', '118', '1', '#', '', '', '', 1, 0, 'F', '0', '0', 'system:formCode:query', '#', 'admin', sysdate(), '', null, '')
+insert into sys_menu values('132', '编码管理查询', '105', '1', '#', '', '', '', 1, 0, 'F', '0', '0', 'system:formCode:query', '#', 'admin', sysdate(), '', null, '')
 on duplicate key update menu_name = values(menu_name), perms = values(perms);
-insert into sys_menu values('1062', '编码管理新增', '118', '2', '#', '', '', '', 1, 0, 'F', '0', '0', 'system:formCode:add', '#', 'admin', sysdate(), '', null, '')
+insert into sys_menu values('133', '编码管理新增', '105', '2', '#', '', '', '', 1, 0, 'F', '0', '0', 'system:formCode:add', '#', 'admin', sysdate(), '', null, '')
 on duplicate key update menu_name = values(menu_name), perms = values(perms);
-insert into sys_menu values('1063', '编码管理修改', '118', '3', '#', '', '', '', 1, 0, 'F', '0', '0', 'system:formCode:edit', '#', 'admin', sysdate(), '', null, '')
+insert into sys_menu values('134', '编码管理修改', '105', '3', '#', '', '', '', 1, 0, 'F', '0', '0', 'system:formCode:edit', '#', 'admin', sysdate(), '', null, '')
 on duplicate key update menu_name = values(menu_name), perms = values(perms);
-insert into sys_menu values('1064', '编码管理删除', '118', '4', '#', '', '', '', 1, 0, 'F', '0', '0', 'system:formCode:remove', '#', 'admin', sysdate(), '', null, '')
+insert into sys_menu values('135', '编码管理删除', '105', '4', '#', '', '', '', 1, 0, 'F', '0', '0', 'system:formCode:remove', '#', 'admin', sysdate(), '', null, '')
 on duplicate key update menu_name = values(menu_name), perms = values(perms);
 
 insert ignore into sys_role_menu(role_id, menu_id)
-select role_id, 118 from sys_role_menu where menu_id = 1;
+select role_id, 105 from sys_role_menu where menu_id = 1;
 insert ignore into sys_role_menu(role_id, menu_id)
-select role_id, 1061 from sys_role_menu where menu_id = 1;
+select role_id, 132 from sys_role_menu where menu_id = 1;
 insert ignore into sys_role_menu(role_id, menu_id)
-select role_id, 1062 from sys_role_menu where menu_id = 1;
+select role_id, 133 from sys_role_menu where menu_id = 1;
 insert ignore into sys_role_menu(role_id, menu_id)
-select role_id, 1063 from sys_role_menu where menu_id = 1;
+select role_id, 134 from sys_role_menu where menu_id = 1;
 insert ignore into sys_role_menu(role_id, menu_id)
-select role_id, 1064 from sys_role_menu where menu_id = 1;
+select role_id, 135 from sys_role_menu where menu_id = 1;

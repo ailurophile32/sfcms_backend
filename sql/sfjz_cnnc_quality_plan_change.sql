@@ -43,7 +43,7 @@ ALTER TABLE `sf_cnnc_quality_plan_change`
   MODIFY `status` tinyint unsigned NOT NULL DEFAULT 0 COMMENT '状态（0草稿 1待编制 2待审核 3待批准 4待监造确认 5已批准 6已关闭 7异常终止）',
   MODIFY `stage` tinyint unsigned NOT NULL DEFAULT 1 COMMENT '阶段（1变更申请编制 2编制确认 3审核确认 4批准确认 5监造确认 6完成）';
 
-SET @cnnc_qpc_menu_id := 2046;
+SET @cnnc_qpc_menu_id := 189;
 SET @plan_management_parent_id := (
   SELECT menu_id FROM `sys_menu`
   WHERE path = 'planManagement' OR perms = 'planManagement' OR menu_name = '计划管理'
@@ -55,22 +55,22 @@ INSERT INTO `sys_menu` (`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`
 VALUES (@cnnc_qpc_menu_id, '中核质量计划变更单', @plan_management_parent_id, '6', 'cnnc-quality-plan-change', 'planManagement/cnncQualityPlanChange/index', '', '', 1, 0, 'C', '0', '0', 'planManagement:cnncQualityPlanChange:list', 'form', 'admin', sysdate(), '', NULL, '中核质量计划变更单业务菜单')
 ON DUPLICATE KEY UPDATE menu_name = VALUES(menu_name), parent_id = VALUES(parent_id), order_num = VALUES(order_num), path = VALUES(path), component = VALUES(component), visible = VALUES(visible), status = VALUES(status), perms = VALUES(perms), icon = VALUES(icon), remark = VALUES(remark);
 INSERT INTO `sys_menu` (`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`)
-VALUES (2047, '中核质量计划变更单查询', @cnnc_qpc_menu_id, '1', '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:cnncQualityPlanChange:query', '#', 'admin', sysdate(), '', NULL, '')
+VALUES (190, '中核质量计划变更单查询', @cnnc_qpc_menu_id, '1', '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:cnncQualityPlanChange:query', '#', 'admin', sysdate(), '', NULL, '')
 ON DUPLICATE KEY UPDATE menu_name = VALUES(menu_name), parent_id = VALUES(parent_id), order_num = VALUES(order_num), perms = VALUES(perms), status = VALUES(status);
 INSERT INTO `sys_menu` (`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`)
-VALUES (2048, '中核质量计划变更单新增', @cnnc_qpc_menu_id, '2', '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:cnncQualityPlanChange:add', '#', 'admin', sysdate(), '', NULL, '')
+VALUES (191, '中核质量计划变更单新增', @cnnc_qpc_menu_id, '2', '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:cnncQualityPlanChange:add', '#', 'admin', sysdate(), '', NULL, '')
 ON DUPLICATE KEY UPDATE menu_name = VALUES(menu_name), parent_id = VALUES(parent_id), order_num = VALUES(order_num), perms = VALUES(perms), status = VALUES(status);
 INSERT INTO `sys_menu` (`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`)
-VALUES (2049, '中核质量计划变更单修改', @cnnc_qpc_menu_id, '3', '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:cnncQualityPlanChange:edit', '#', 'admin', sysdate(), '', NULL, '')
+VALUES (192, '中核质量计划变更单修改', @cnnc_qpc_menu_id, '3', '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:cnncQualityPlanChange:edit', '#', 'admin', sysdate(), '', NULL, '')
 ON DUPLICATE KEY UPDATE menu_name = VALUES(menu_name), parent_id = VALUES(parent_id), order_num = VALUES(order_num), perms = VALUES(perms), status = VALUES(status);
 INSERT INTO `sys_menu` (`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`)
-VALUES (2050, '中核质量计划变更单删除', @cnnc_qpc_menu_id, '4', '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:cnncQualityPlanChange:remove', '#', 'admin', sysdate(), '', NULL, '')
+VALUES (193, '中核质量计划变更单删除', @cnnc_qpc_menu_id, '4', '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:cnncQualityPlanChange:remove', '#', 'admin', sysdate(), '', NULL, '')
 ON DUPLICATE KEY UPDATE menu_name = VALUES(menu_name), parent_id = VALUES(parent_id), order_num = VALUES(order_num), perms = VALUES(perms), status = VALUES(status);
 INSERT INTO `sys_menu` (`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`)
-VALUES (2051, '中核质量计划变更单复制', @cnnc_qpc_menu_id, '5', '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:cnncQualityPlanChange:copy', '#', 'admin', sysdate(), '', NULL, '')
+VALUES (194, '中核质量计划变更单复制', @cnnc_qpc_menu_id, '5', '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:cnncQualityPlanChange:copy', '#', 'admin', sysdate(), '', NULL, '')
 ON DUPLICATE KEY UPDATE menu_name = VALUES(menu_name), parent_id = VALUES(parent_id), order_num = VALUES(order_num), perms = VALUES(perms), status = VALUES(status);
 INSERT INTO `sys_menu` (`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`)
-VALUES (2052, '中核质量计划变更单导出', @cnnc_qpc_menu_id, '6', '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:cnncQualityPlanChange:export', '#', 'admin', sysdate(), '', NULL, '')
+VALUES (195, '中核质量计划变更单导出', @cnnc_qpc_menu_id, '6', '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:cnncQualityPlanChange:export', '#', 'admin', sysdate(), '', NULL, '')
 ON DUPLICATE KEY UPDATE menu_name = VALUES(menu_name), parent_id = VALUES(parent_id), order_num = VALUES(order_num), perms = VALUES(perms), status = VALUES(status);
 
 -- 给当前 HD 开头用户已有角色补菜单和按钮权限。
@@ -125,7 +125,7 @@ CAST(JSON_OBJECT(
 ON DUPLICATE KEY UPDATE flow_name = VALUES(flow_name), form_type = VALUES(form_type), form_key = VALUES(form_key), version = VALUES(version), status = VALUES(status), config_json = VALUES(config_json), config_fingerprint = VALUES(config_fingerprint), update_by = VALUES(update_by), update_time = VALUES(update_time), remark = VALUES(remark);
 
 -- 回滚 SQL
--- DELETE FROM sys_role_menu WHERE menu_id IN (2046, 2047, 2048, 2049, 2050, 2051, 2052);
--- DELETE FROM sys_menu WHERE menu_id IN (2046, 2047, 2048, 2049, 2050, 2051, 2052);
+-- DELETE FROM sys_role_menu WHERE menu_id IN (189, 190, 191, 192, 193, 194, 195);
+-- DELETE FROM sys_menu WHERE menu_id IN (189, 190, 191, 192, 193, 194, 195);
 -- UPDATE sys_workflow_config SET del_flag = '2', status = 1 WHERE flow_code = 'WF_ZHZLBGD';
 -- DROP TABLE IF EXISTS sf_cnnc_quality_plan_change;

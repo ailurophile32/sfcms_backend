@@ -63,7 +63,7 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
 
     private static final String NORMAL_DISABLE_DICT = "sys_normal_disable";
 
-    private static final long WITNESS_TEMPLATE_MENU_ID = 2001L;
+    private static final long WITNESS_TEMPLATE_MENU_ID = 144L;
 
     private static final Integer DICT_NOT_DEFAULT = BusinessYesNo.NO.getCode();
 

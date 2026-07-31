@@ -2,7 +2,7 @@
 -- 业务数据和流程数据继续复用 sf_work_contact、sys_workflow_instance、sys_workflow_task，
 -- 不新增工作联系单状态或流程实例外键字段。
 
-SET @work_contact_menu_id := 2011;
+SET @work_contact_menu_id := (SELECT `menu_id` FROM `sys_menu` WHERE `perms` = 'workContact:internalContact:list' OR `component` = 'workContact/index' OR (`menu_name` = '?????' AND `path` = 'work-contact') ORDER BY CASE WHEN `perms` = 'workContact:internalContact:list' OR `component` = 'workContact/index' THEN 0 ELSE 1 END, `menu_id` DESC LIMIT 1);
 
 INSERT INTO `sys_menu` (
   `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`,

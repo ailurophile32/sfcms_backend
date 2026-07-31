@@ -1,8 +1,8 @@
 set names utf8mb4;
 
 -- 回滚（按需手工执行，sys_workflow_instance 与原有任务历史不受影响）：
--- delete from sys_role_menu where menu_id = 2009;
--- delete from sys_menu where menu_id = 2009 and perms = 'system:workflowLog:list';
+-- delete from sys_role_menu where menu_id in (select menu_id from sys_menu where perms = 'system:workflowLog:list');
+-- delete from sys_menu where perms = 'system:workflowLog:list';
 -- drop table if exists sys_workflow_log;
 -- alter table sys_workflow_config drop column manager_user_name, drop column manager_user_id;
 -- alter table sys_workflow_config_snapshot drop column manager_user_name, drop column manager_user_id;
@@ -349,44 +349,50 @@ where not exists (
     and (role_check.role_name = seed.role_name or role_check.role_key = seed.role_key)
 );
 
-insert into sys_menu values('2008', '流程配置', '1', '8', 'workflow-config', 'system/WorkflowConfig/index', '', '', 1, 0, 'C', '0', '0', 'system:workflowConfig:list', 'tree-table', 'admin', sysdate(), '', null, '流程配置菜单')
+insert into sys_menu values('151', '流程配置', '1', '8', 'workflow-config', 'system/WorkflowConfig/index', '', '', 1, 0, 'C', '0', '0', 'system:workflowConfig:list', 'tree-table', 'admin', sysdate(), '', null, '流程配置菜单')
 on duplicate key update menu_name = values(menu_name), parent_id = values(parent_id), order_num = values(order_num), path = values(path), component = values(component), perms = values(perms);
-insert into sys_menu values('1071', '流程配置查询', '2008', '1', '#', '', '', '', 1, 0, 'F', '0', '0', 'system:workflowConfig:query', '#', 'admin', sysdate(), '', null, '')
+insert into sys_menu values('137', '流程配置查询', '151', '1', '#', '', '', '', 1, 0, 'F', '0', '0', 'system:workflowConfig:query', '#', 'admin', sysdate(), '', null, '')
 on duplicate key update menu_name = values(menu_name), parent_id = values(parent_id), order_num = values(order_num), perms = values(perms);
-insert into sys_menu values('1072', '流程配置新增', '2008', '2', '#', '', '', '', 1, 0, 'F', '0', '0', 'system:workflowConfig:add', '#', 'admin', sysdate(), '', null, '')
+insert into sys_menu values('138', '流程配置新增', '151', '2', '#', '', '', '', 1, 0, 'F', '0', '0', 'system:workflowConfig:add', '#', 'admin', sysdate(), '', null, '')
 on duplicate key update menu_name = values(menu_name), parent_id = values(parent_id), order_num = values(order_num), perms = values(perms);
-insert into sys_menu values('1073', '流程配置修改', '2008', '3', '#', '', '', '', 1, 0, 'F', '0', '0', 'system:workflowConfig:edit', '#', 'admin', sysdate(), '', null, '')
+insert into sys_menu values('139', '流程配置修改', '151', '3', '#', '', '', '', 1, 0, 'F', '0', '0', 'system:workflowConfig:edit', '#', 'admin', sysdate(), '', null, '')
 on duplicate key update menu_name = values(menu_name), parent_id = values(parent_id), order_num = values(order_num), perms = values(perms);
-insert into sys_menu values('1074', '流程配置删除', '2008', '4', '#', '', '', '', 1, 0, 'F', '0', '0', 'system:workflowConfig:remove', '#', 'admin', sysdate(), '', null, '')
+insert into sys_menu values('140', '流程配置删除', '151', '4', '#', '', '', '', 1, 0, 'F', '0', '0', 'system:workflowConfig:remove', '#', 'admin', sysdate(), '', null, '')
 on duplicate key update menu_name = values(menu_name), parent_id = values(parent_id), order_num = values(order_num), perms = values(perms);
-insert into sys_menu values('2009', '流程日志', '1', '9', 'workflow-log', 'system/WorkflowLog/index', '', '', 1, 0, 'C', '0', '0', 'system:workflowLog:list', 'history', 'admin', sysdate(), '', null, '流程日志查询菜单')
-on duplicate key update menu_name = values(menu_name), parent_id = values(parent_id), order_num = values(order_num), path = values(path), component = values(component), perms = values(perms);
+set @workflow_log_menu := (select menu_id from sys_menu where perms = 'system:workflowLog:list' or component = 'system/WorkflowLog/index' order by menu_id limit 1);
+insert into sys_menu(menu_name, parent_id, order_num, path, component, query, route_name, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark)
+select '流程日志', 1, 9, 'workflow-log', 'system/WorkflowLog/index', '', '', 1, 0, 'C', '0', '0', 'system:workflowLog:list', 'history', 'admin', sysdate(), '', null, '流程日志查询菜单'
+where @workflow_log_menu is null;
+set @workflow_log_menu := coalesce(@workflow_log_menu, (select menu_id from sys_menu where perms = 'system:workflowLog:list' or component = 'system/WorkflowLog/index' order by menu_id desc limit 1));
+update sys_menu
+set menu_name = '流程日志', parent_id = 1, order_num = 9, path = 'workflow-log', component = 'system/WorkflowLog/index', perms = 'system:workflowLog:list', icon = 'history', status = '0', remark = '流程日志查询菜单'
+where menu_id = @workflow_log_menu;
 
 set @workbench_menu := (select menu_id from sys_menu where perms = 'system:workbench:list' or component = 'system/Workbench/index' order by menu_id limit 1);
 -- 个人工作台和通知待办保持独立页面入口；重复执行只补缺失菜单和授权。
 insert into sys_menu(menu_id, menu_name, parent_id, order_num, path, component, query, route_name, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark)
-select 1980, '个人工作台', 0, 0, 'workbench', 'system/Workbench/index', '', '', 1, 0, 'C', '0', '0', 'system:workbench:list', 'dashboard', 'admin', sysdate(), '', null, '个人工作台页面'
+select 141, '个人工作台', 0, 0, 'workbench', 'system/Workbench/index', '', '', 1, 0, 'C', '0', '0', 'system:workbench:list', 'dashboard', 'admin', sysdate(), '', null, '个人工作台页面'
 where @workbench_menu is null
 on duplicate key update menu_name = values(menu_name), parent_id = values(parent_id), order_num = values(order_num), path = values(path), component = values(component), menu_type = values(menu_type), perms = values(perms), icon = values(icon), status = values(status);
-set @workbench_menu := coalesce(@workbench_menu, 1980);
+set @workbench_menu := coalesce(@workbench_menu, 141);
 update sys_menu set menu_name = '个人工作台', parent_id = 0, order_num = 0, path = 'workbench', component = 'system/Workbench/index', menu_type = 'C', perms = 'system:workbench:list', icon = 'dashboard', status = '0', remark = '个人工作台页面' where menu_id = @workbench_menu;
 insert into sys_menu(menu_id, menu_name, parent_id, order_num, path, component, query, route_name, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark)
-select 19801, '个人工作台查询', @workbench_menu, 1, '#', '', '', '', 1, 0, 'F', '0', '0', 'system:workbench:query', '#', 'admin', sysdate(), '', null, ''
+select 196, '个人工作台查询', @workbench_menu, 1, '#', '', '', '', 1, 0, 'F', '0', '0', 'system:workbench:query', '#', 'admin', sysdate(), '', null, ''
 where not exists (select 1 from sys_menu where perms = 'system:workbench:query');
 update sys_menu set menu_name = '个人工作台查询', parent_id = @workbench_menu, order_num = 1, menu_type = 'F', perms = 'system:workbench:query', status = '0' where perms = 'system:workbench:query';
 set @wf_task_menu := (select menu_id from sys_menu where perms = 'system:workflowTask:list' or component = 'system/WorkflowTask/index' order by menu_id limit 1);
 insert into sys_menu(menu_id, menu_name, parent_id, order_num, path, component, query, route_name, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark)
-select 1981, '通知待办', 0, 1, 'workflow-task', 'system/WorkflowTask/index', '', '', 1, 0, 'C', '0', '0', 'system:workflowTask:list', 'bell', 'admin', sysdate(), '', null, '通知待办菜单'
+select 142, '通知待办', 0, 1, 'workflow-task', 'system/WorkflowTask/index', '', '', 1, 0, 'C', '0', '0', 'system:workflowTask:list', 'bell', 'admin', sysdate(), '', null, '通知待办菜单'
 where @wf_task_menu is null
 on duplicate key update menu_name = values(menu_name), parent_id = values(parent_id), order_num = values(order_num), path = values(path), component = values(component), perms = values(perms), icon = values(icon), status = values(status);
-set @wf_task_menu := coalesce(@wf_task_menu, 1981);
+set @wf_task_menu := coalesce(@wf_task_menu, 142);
 update sys_menu set menu_name = '通知待办', parent_id = 0, order_num = 1, path = 'workflow-task', component = 'system/WorkflowTask/index', menu_type = 'C', perms = 'system:workflowTask:list', icon = 'bell', status = '0', remark = '通知待办菜单' where menu_id = @wf_task_menu;
 insert into sys_menu(menu_id, menu_name, parent_id, order_num, path, component, query, route_name, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark)
-select 19811, '通知待办查询', @wf_task_menu, 1, '#', '', '', '', 1, 0, 'F', '0', '0', 'system:workflowTask:query', '#', 'admin', sysdate(), '', null, ''
+select 197, '通知待办查询', @wf_task_menu, 1, '#', '', '', '', 1, 0, 'F', '0', '0', 'system:workflowTask:query', '#', 'admin', sysdate(), '', null, ''
 where not exists (select 1 from sys_menu where perms = 'system:workflowTask:query');
 update sys_menu set menu_name = '通知待办查询', parent_id = @wf_task_menu, order_num = 1, menu_type = 'F', perms = 'system:workflowTask:query', status = '0' where perms = 'system:workflowTask:query';
 insert into sys_menu(menu_id, menu_name, parent_id, order_num, path, component, query, route_name, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark)
-select 19812, '通知待办已读', @wf_task_menu, 2, '#', '', '', '', 1, 0, 'F', '0', '0', 'system:workflowTask:read', '#', 'admin', sysdate(), '', null, ''
+select 198, '通知待办已读', @wf_task_menu, 2, '#', '', '', '', 1, 0, 'F', '0', '0', 'system:workflowTask:read', '#', 'admin', sysdate(), '', null, ''
 where not exists (select 1 from sys_menu where perms = 'system:workflowTask:read');
 update sys_menu set menu_name = '通知待办已读', parent_id = @wf_task_menu, order_num = 2, menu_type = 'F', perms = 'system:workflowTask:read', status = '0' where perms = 'system:workflowTask:read';
 insert ignore into sys_role_menu(role_id, menu_id)
@@ -405,50 +411,60 @@ join sys_menu m on m.parent_id = @wf_task_menu and m.perms in ('system:workflowT
 where r.del_flag = '0';
 
 insert ignore into sys_role_menu(role_id, menu_id)
-select role_id, 2008 from sys_role_menu where menu_id = 1;
+select role_id, 151 from sys_role_menu where menu_id = 1;
 insert ignore into sys_role_menu(role_id, menu_id)
-select role_id, 1071 from sys_role_menu where menu_id = 1;
+select role_id, 137 from sys_role_menu where menu_id = 1;
 insert ignore into sys_role_menu(role_id, menu_id)
-select role_id, 1072 from sys_role_menu where menu_id = 1;
+select role_id, 138 from sys_role_menu where menu_id = 1;
 insert ignore into sys_role_menu(role_id, menu_id)
-select role_id, 1073 from sys_role_menu where menu_id = 1;
+select role_id, 139 from sys_role_menu where menu_id = 1;
 insert ignore into sys_role_menu(role_id, menu_id)
-select role_id, 1074 from sys_role_menu where menu_id = 1;
+select role_id, 140 from sys_role_menu where menu_id = 1;
 insert ignore into sys_role_menu(role_id, menu_id)
-select role_id, 2009 from sys_role_menu where menu_id = 1;
+select role_id, @workflow_log_menu from sys_role_menu where menu_id = 1 and @workflow_log_menu is not null;
 
-set @wf_menu_hd_quality := 2010;
-set @wf_menu_work_contact := 2011;
-set @wf_menu_quality_release := 2012;
-set @wf_menu_rca := 2013;
-set @wf_menu_witness_notice := 2014;
-set @wf_menu_internal_witness := 2015;
+set @wf_menu_hd_quality := 153;
+set @wf_menu_work_contact := (
+  select menu_id from sys_menu
+  where perms = 'workContact:internalContact:list'
+     or component = 'workContact/index'
+     or (menu_name = '工作联系单' and path = 'work-contact')
+  order by case when perms = 'workContact:internalContact:list' or component = 'workContact/index' then 0 else 1 end,
+           menu_id desc
+  limit 1
+);
+set @wf_menu_quality_release := 155;
+set @wf_menu_rca := 156;
+set @wf_menu_witness_notice := 157;
+set @wf_menu_internal_witness := 158;
 
-insert into sys_menu values('2010', '核电质量计划', '0', '1', 'nuclear-quality-plan', 'planManagement/nuclearQualityPlan/index', '', '', 1, 0, 'C', '0', '0', 'planManagement:nuclearQualityPlan:list', 'form', 'admin', sysdate(), '', null, '核电质量计划业务菜单')
+insert into sys_menu values('153', '核电质量计划', '0', '1', 'nuclear-quality-plan', 'planManagement/nuclearQualityPlan/index', '', '', 1, 0, 'C', '0', '0', 'planManagement:nuclearQualityPlan:list', 'form', 'admin', sysdate(), '', null, '核电质量计划业务菜单')
 on duplicate key update menu_name = values(menu_name), parent_id = values(parent_id), order_num = values(order_num), path = values(path), component = values(component), visible = values(visible), status = values(status), perms = values(perms), icon = values(icon), remark = values(remark);
-insert into sys_menu values('20101', '核电质量计划查询', '2010', '1', '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:nuclearQualityPlan:query', '#', 'admin', sysdate(), '', null, '')
+insert into sys_menu values('182', '核电质量计划查询', '153', '1', '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:nuclearQualityPlan:query', '#', 'admin', sysdate(), '', null, '')
 on duplicate key update menu_name = values(menu_name), parent_id = values(parent_id), order_num = values(order_num), perms = values(perms), status = values(status);
-insert into sys_menu values('20102', '核电质量计划新增', '2010', '2', '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:nuclearQualityPlan:add', '#', 'admin', sysdate(), '', null, '')
+insert into sys_menu values('183', '核电质量计划新增', '153', '2', '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:nuclearQualityPlan:add', '#', 'admin', sysdate(), '', null, '')
 on duplicate key update menu_name = values(menu_name), parent_id = values(parent_id), order_num = values(order_num), perms = values(perms), status = values(status);
-insert into sys_menu values('20103', '核电质量计划修改', '2010', '3', '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:nuclearQualityPlan:edit', '#', 'admin', sysdate(), '', null, '')
+insert into sys_menu values('184', '核电质量计划修改', '153', '3', '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:nuclearQualityPlan:edit', '#', 'admin', sysdate(), '', null, '')
 on duplicate key update menu_name = values(menu_name), parent_id = values(parent_id), order_num = values(order_num), perms = values(perms), status = values(status);
-insert into sys_menu values('20104', '核电质量计划删除', '2010', '4', '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:nuclearQualityPlan:remove', '#', 'admin', sysdate(), '', null, '')
+insert into sys_menu values('185', '核电质量计划删除', '153', '4', '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:nuclearQualityPlan:remove', '#', 'admin', sysdate(), '', null, '')
 on duplicate key update menu_name = values(menu_name), parent_id = values(parent_id), order_num = values(order_num), perms = values(perms), status = values(status);
-insert into sys_menu values('20105', '核电质量计划导入', '2010', '5', '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:nuclearQualityPlan:import', '#', 'admin', sysdate(), '', null, '')
+insert into sys_menu values('186', '核电质量计划导入', '153', '5', '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:nuclearQualityPlan:import', '#', 'admin', sysdate(), '', null, '')
 on duplicate key update menu_name = values(menu_name), parent_id = values(parent_id), order_num = values(order_num), perms = values(perms), status = values(status);
-insert into sys_menu values('20106', '核电质量计划导出', '2010', '6', '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:nuclearQualityPlan:export', '#', 'admin', sysdate(), '', null, '')
+insert into sys_menu values('187', '核电质量计划导出', '153', '6', '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:nuclearQualityPlan:export', '#', 'admin', sysdate(), '', null, '')
 on duplicate key update menu_name = values(menu_name), parent_id = values(parent_id), order_num = values(order_num), perms = values(perms), status = values(status);
-insert into sys_menu values('20107', '核电质量计划复制', '2010', '7', '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:nuclearQualityPlan:copy', '#', 'admin', sysdate(), '', null, '')
+insert into sys_menu values('188', '核电质量计划复制', '153', '7', '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:nuclearQualityPlan:copy', '#', 'admin', sysdate(), '', null, '')
 on duplicate key update menu_name = values(menu_name), parent_id = values(parent_id), order_num = values(order_num), perms = values(perms), status = values(status);
-insert into sys_menu values('2011', '工作联系单', '0', '2', 'work-contact', 'system/WorkflowConfig/index', '', '', 1, 0, 'C', '1', '0', '', 'form', 'admin', sysdate(), '', null, '工作流关联业务菜单')
+insert into sys_menu(menu_name, parent_id, order_num, path, component, query, route_name, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark)
+select '工作联系单', 0, 2, 'work-contact', 'system/WorkflowConfig/index', '', '', 1, 0, 'C', '1', '0', '', 'form', 'admin', sysdate(), '', null, '工作流关联业务菜单'
+where @wf_menu_work_contact is null;
+set @wf_menu_work_contact := coalesce(@wf_menu_work_contact, last_insert_id());
+insert into sys_menu values('155', '质量监督放行', '0', '3', 'quality-release', 'system/WorkflowConfig/index', '', '', 1, 0, 'C', '1', '0', '', 'form', 'admin', sysdate(), '', null, '工作流关联业务菜单')
 on duplicate key update menu_name = values(menu_name), parent_id = values(parent_id), order_num = values(order_num), path = values(path), component = values(component), visible = values(visible), status = values(status), remark = values(remark);
-insert into sys_menu values('2012', '质量监督放行', '0', '3', 'quality-release', 'system/WorkflowConfig/index', '', '', 1, 0, 'C', '1', '0', '', 'form', 'admin', sysdate(), '', null, '工作流关联业务菜单')
+insert into sys_menu values('156', 'RCA', '0', '4', 'rca', 'system/WorkflowConfig/index', '', '', 1, 0, 'C', '1', '0', '', 'form', 'admin', sysdate(), '', null, '工作流关联业务菜单')
 on duplicate key update menu_name = values(menu_name), parent_id = values(parent_id), order_num = values(order_num), path = values(path), component = values(component), visible = values(visible), status = values(status), remark = values(remark);
-insert into sys_menu values('2013', 'RCA', '0', '4', 'rca', 'system/WorkflowConfig/index', '', '', 1, 0, 'C', '1', '0', '', 'form', 'admin', sysdate(), '', null, '工作流关联业务菜单')
+insert into sys_menu values('157', '见证通知管理', '0', '5', 'witness-notice', 'system/WorkflowConfig/index', '', '', 1, 0, 'C', '1', '0', '', 'form', 'admin', sysdate(), '', null, '工作流关联业务菜单')
 on duplicate key update menu_name = values(menu_name), parent_id = values(parent_id), order_num = values(order_num), path = values(path), component = values(component), visible = values(visible), status = values(status), remark = values(remark);
-insert into sys_menu values('2014', '见证通知管理', '0', '5', 'witness-notice', 'system/WorkflowConfig/index', '', '', 1, 0, 'C', '1', '0', '', 'form', 'admin', sysdate(), '', null, '工作流关联业务菜单')
-on duplicate key update menu_name = values(menu_name), parent_id = values(parent_id), order_num = values(order_num), path = values(path), component = values(component), visible = values(visible), status = values(status), remark = values(remark);
-insert into sys_menu values('2015', '厂内见证计划', '0', '6', 'internal-witness-plan', 'system/WorkflowConfig/index', '', '', 1, 0, 'C', '1', '0', '', 'form', 'admin', sysdate(), '', null, '工作流关联业务菜单')
+insert into sys_menu values('158', '厂内见证计划', '0', '6', 'internal-witness-plan', 'system/WorkflowConfig/index', '', '', 1, 0, 'C', '1', '0', '', 'form', 'admin', sysdate(), '', null, '工作流关联业务菜单')
 on duplicate key update menu_name = values(menu_name), parent_id = values(parent_id), order_num = values(order_num), path = values(path), component = values(component), visible = values(visible), status = values(status), remark = values(remark);
 
 set @ddl := if((select count(*) from information_schema.columns where table_schema = database() and table_name = 'sys_workflow_config' and column_name = 'form_key') = 0,

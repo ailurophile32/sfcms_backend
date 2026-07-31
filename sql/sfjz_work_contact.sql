@@ -28,7 +28,7 @@ CREATE TABLE IF NOT EXISTS `sf_work_contact` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='工作联系单';
 
 -- 工作联系单菜单由流程配置占位页切换为业务页。
-SET @work_contact_menu_id := 2011;
+SET @work_contact_menu_id := (SELECT `menu_id` FROM `sys_menu` WHERE `perms` = 'workContact:internalContact:list' OR `component` = 'workContact/index' OR (`menu_name` = '?????' AND `path` = 'work-contact') ORDER BY CASE WHEN `perms` = 'workContact:internalContact:list' OR `component` = 'workContact/index' THEN 0 ELSE 1 END, `menu_id` DESC LIMIT 1);
 
 UPDATE `sys_menu`
 SET `menu_name` = '工作联系单',

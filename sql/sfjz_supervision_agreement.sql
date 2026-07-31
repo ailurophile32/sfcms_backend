@@ -98,7 +98,7 @@ JOIN `sys_menu` supervision_menu
   ON supervision_menu.`perms` = 'basicSettings:supervisionAgreement:list'
   OR supervision_menu.`perms` LIKE 'basicSettings:supervisionAgreement:%'
 WHERE seed_menu.`menu_id` = 1
-   OR seed_menu.`menu_id` = 2000
+   OR seed_menu.`menu_id` = 143
    OR seed_menu.`perms` IN (
         'basicSettings:witnessTemplate:list',
         'basicSettings:workArea:list'

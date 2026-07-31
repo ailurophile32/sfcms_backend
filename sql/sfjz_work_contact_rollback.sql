@@ -1,5 +1,6 @@
 -- 工作联系单一期回滚脚本。
 -- 安全约束：仅当工作联系单表无任何草稿或历史数据时允许删除表，避免回滚物理丢失业务台账。
+SET @work_contact_menu_id := (SELECT `menu_id` FROM `sys_menu` WHERE `perms` = 'workContact:internalContact:list' OR `component` = 'workContact/index' OR (`menu_name` = '?????' AND `path` = 'work-contact') ORDER BY CASE WHEN `perms` = 'workContact:internalContact:list' OR `component` = 'workContact/index' THEN 0 ELSE 1 END, `menu_id` DESC LIMIT 1);
 DELIMITER $$
 
 DROP PROCEDURE IF EXISTS `sp_sfjz_work_contact_rollback_check`$$
@@ -24,14 +25,14 @@ WHERE m.`perms` IN (
   'workContact:internalContact:query',
   'workContact:internalContact:add',
   'workContact:internalContact:edit'
-) AND m.`parent_id` = 2011;
+) AND m.`parent_id` = @work_contact_menu_id;
 
 DELETE FROM `sys_menu`
 WHERE `perms` IN (
   'workContact:internalContact:query',
   'workContact:internalContact:add',
   'workContact:internalContact:edit'
-) AND `parent_id` = 2011;
+) AND `parent_id` = @work_contact_menu_id;
 
 UPDATE `sys_menu`
 SET `menu_name` = '工作联系单',
@@ -51,6 +52,6 @@ SET `menu_name` = '工作联系单',
     `update_by` = 'admin',
     `update_time` = sysdate(),
     `remark` = '工作流关联业务菜单'
-WHERE `menu_id` = 2011;
+WHERE `menu_id` = @work_contact_menu_id;
 
 DROP TABLE IF EXISTS `sf_work_contact`;

@@ -46,7 +46,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
     private static final int SIGN_MODE_OR = WorkflowSignMode.OR_SIGN.getCode();
     private static final int SIGN_MODE_ALL = WorkflowSignMode.ALL_SIGN.getCode();
     private static final String DEL_FLAG_NORMAL = "0";
-    private static final long WORKFLOW_CONFIG_MENU_ID = 2008L;
+    private static final long WORKFLOW_CONFIG_MENU_ID = 151L;
     private static final Pattern FLOW_CODE_PATTERN = Pattern.compile("^[A-Z][A-Z0-9_]{2,31}$");
     private static final Pattern NODE_CODE_PATTERN = Pattern.compile("^[A-Z][A-Z0-9_]{1,63}$");
 
