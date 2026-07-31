@@ -401,7 +401,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
      * 发起草稿并立即完成信息录入节点。
      * 输入：草稿主键、读取详情时的预期版本、当前用户名和用户ID。
      * 输出：已进入项目经理协调节点的通用流程实例。
-     * 约束：锁定草稿并核对版本后，实例、首节点任务和推进动作处于同一事务，任一步失败均不保留实例。
+     * 约束：锁定草稿并核对版本后，来源权限、首节点办理人、实例、快照校验和推进动作处于同一事务，任一步失败均不保留实例。
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -415,18 +415,18 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         {
             throw new ServiceException("当前用户没有发起工作联系单流程权限");
         }
+        if (currentUserId == null)
+        {
+            throw new ServiceException("当前用户没有发起工作联系单流程权限");
+        }
+        if (workflowInstanceService.hasFirstNodeAssignees(BusinessFormKey.WORK_CONTACT.code())
+                && !workflowInstanceService.isFirstNodeAssignee(BusinessFormKey.WORK_CONTACT.code(), currentUserId))
+        {
+            throw new ServiceException("当前用户不是流程快照中的信息录入节点办理人");
+        }
         SysWorkflowInstance instance = workflowInstanceService.startWorkflowInstance(
                 BusinessFormKey.WORK_CONTACT.code(), contactId, contact.getContactNo(), operName);
         requireWorkContactSnapshot(instance.getConfigSnapshot());
-        // 信息录入节点有办理人时仍要求真实待办；无人时入口权限已在创建实例前完成兜底校验。
-        if (currentNodeHasAssignees(instance))
-        {
-            if (!workflowInstanceService.isCurrentAssignee(
-                    BusinessFormKey.WORK_CONTACT.code(), instance.getInstanceId(), currentUserId))
-            {
-                throw new ServiceException("当前用户不是流程快照中的信息录入节点办理人");
-            }
-        }
         return workflowInstanceService.advanceWorkflowInstance(instance.getInstanceId(), 0, "submit",
                 currentUserId, operName, null, operName);
     }

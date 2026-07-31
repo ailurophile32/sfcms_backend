@@ -312,11 +312,13 @@ class SfWorkContactServiceImplTest
         SysWorkflowInstance coordinated = workflowInstance(1, "项目经理协调");
         when(mapper.selectWorkContactByIdForUpdate(8L)).thenReturn(existing);
         when(mapper.countActiveInternalProject("J-001", "项目A")).thenReturn(1);
+        when(workflowInstanceService.hasFirstNodeAssignees(
+                BusinessFormKey.WORK_CONTACT.code())).thenReturn(true);
+        when(workflowInstanceService.isFirstNodeAssignee(
+                BusinessFormKey.WORK_CONTACT.code(), 10L)).thenReturn(true);
         when(workflowInstanceService.startWorkflowInstance(
                 BusinessFormKey.WORK_CONTACT.code(), 8L, "GZLX-2026-0725-001", "tester"))
             .thenReturn(started);
-        when(workflowInstanceService.isCurrentAssignee(
-                BusinessFormKey.WORK_CONTACT.code(), 88L, 10L)).thenReturn(true);
         when(workflowInstanceService.advanceWorkflowInstance(
                 88L, 0, "submit", 10L, "tester", null, "tester"))
             .thenReturn(coordinated);
@@ -327,6 +329,8 @@ class SfWorkContactServiceImplTest
         assertEquals("项目经理协调", result.getCurrentNodeName());
         verify(workflowInstanceService).advanceWorkflowInstance(
                 88L, 0, "submit", 10L, "tester", null, "tester");
+        verify(workflowInstanceService, never()).isCurrentAssignee(
+                BusinessFormKey.WORK_CONTACT.code(), 88L, 10L);
     }
 
     @Test
@@ -337,8 +341,26 @@ class SfWorkContactServiceImplTest
                 "\"assignees\":[{\"userId\":10}],", ""));
         prepareSuccessfulStart(started);
         when(dqtUploadRecordMapper.countCreatedContactSource(8L)).thenReturn(1);
+        when(workflowInstanceService.hasFirstNodeAssignees(
+                BusinessFormKey.WORK_CONTACT.code())).thenReturn(false);
 
         service.startWorkflow(8L, 0, "tester", 10L, false, true);
+
+        verify(workflowInstanceService).advanceWorkflowInstance(
+                88L, 0, "submit", 10L, "tester", null, "tester");
+    }
+
+    @Test
+    void startsOrdinaryDraftWithRegularPermissionWhenFirstNodeHasNoAssignee()
+    {
+        SysWorkflowInstance started = workflowInstance(0, "信息录入");
+        started.setConfigSnapshot(started.getConfigSnapshot().replace(
+                "\"assignees\":[{\"userId\":10}],", ""));
+        prepareSuccessfulStart(started);
+        when(workflowInstanceService.hasFirstNodeAssignees(
+                BusinessFormKey.WORK_CONTACT.code())).thenReturn(false);
+
+        service.startWorkflow(8L, 0, "tester", 10L, true, false);
 
         verify(workflowInstanceService).advanceWorkflowInstance(
                 88L, 0, "submit", 10L, "tester", null, "tester");
@@ -726,17 +748,19 @@ class SfWorkContactServiceImplTest
         existing.setContactId(8L);
         existing.setContactNo("GZLX-2026-0725-001");
         existing.setCreateBy("tester");
-        SysWorkflowInstance started = workflowInstance(0, "信息录入");
         when(mapper.selectWorkContactByIdForUpdate(8L)).thenReturn(existing);
         when(mapper.countActiveInternalProject("J-001", "项目A")).thenReturn(1);
-        when(workflowInstanceService.startWorkflowInstance(
-                BusinessFormKey.WORK_CONTACT.code(), 8L, "GZLX-2026-0725-001", "tester"))
-            .thenReturn(started);
+        when(workflowInstanceService.hasFirstNodeAssignees(
+                BusinessFormKey.WORK_CONTACT.code())).thenReturn(true);
+        when(workflowInstanceService.isFirstNodeAssignee(
+                BusinessFormKey.WORK_CONTACT.code(), 10L)).thenReturn(false);
 
         ServiceException error = assertThrows(ServiceException.class,
                 () -> service.startWorkflow(8L, 0, "tester", 10L, true, false));
 
         assertEquals("当前用户不是流程快照中的信息录入节点办理人", error.getMessage());
+        verify(workflowInstanceService, never()).startWorkflowInstance(
+                eq(BusinessFormKey.WORK_CONTACT.code()), eq(8L), any(), eq("tester"));
         verify(workflowInstanceService, never()).advanceWorkflowInstance(
                 eq(88L), eq(0), eq("submit"), eq(10L), eq("tester"), eq(null), eq("tester"));
     }
