@@ -314,7 +314,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         {
             throw new ServiceException("新增草稿不能携带联系单ID");
         }
-        normalizeAndValidateDraft(contact, operName, currentUserId);
+        normalizeDraftForSave(contact, operName, currentUserId);
         return draftWriter.insertDraft(contact, operName);
     }
 
@@ -341,7 +341,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         }
         SfWorkContact existing = requireDraftForUpdate(
                 contact.getContactId(), contact.getRevision(), operName);
-        normalizeAndValidateDraft(contact, operName, currentUserId);
+        normalizeDraftForSave(contact, operName, currentUserId);
         contact.setContactNo(existing.getContactNo());
         contact.setCreateBy(existing.getCreateBy());
         contact.setUpdateBy(operName);
@@ -409,7 +409,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
             String operName, Long currentUserId, boolean hasDraftSubmitPermission, boolean hasDqtHandlePermission)
     {
         SfWorkContact contact = requireDraftForUpdate(contactId, expectedRevision, operName);
-        validateActiveInternalProject(contact);
+        normalizeAndValidateDraftForSubmission(contact, operName, currentUserId);
         boolean dqtCreatedSource = dqtUploadRecordMapper.countCreatedContactSource(contactId) > 0;
         if (dqtCreatedSource ? !hasDqtHandlePermission : !hasDraftSubmitPermission)
         {
@@ -462,7 +462,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         if (nodeIndex == 0)
         {
             mergeInformationEntry(contact, request.getInformation());
-            normalizeAndValidateDraft(contact, operName, currentUserId);
+            normalizeAndValidateDraftForSubmission(contact, operName, currentUserId);
             contact.setRevision(contact.getRevision() + 1);
             contact.setUpdateBy(operName);
             if (workContactMapper.updateWorkContact(contact) != 1)
@@ -1767,22 +1767,48 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
     }
 
     /**
-     * 规范化并校验信息录入字段。
+     * 规范化草稿保存字段。
      * 输入：待保存草稿。
      * 输出：已清理的草稿字段和部门、附件快照。
-     * 约束：只接收厂内范围，项目必须仍属于有效厂内见证计划。
+     * 约束：只接收厂内范围；业务必填项允许为空，但已填写的项目、部门和附件仍必须有效。
      */
-    private void normalizeAndValidateDraft(SfWorkContact contact, String operName, Long currentUserId)
+    private void normalizeDraftForSave(SfWorkContact contact, String operName, Long currentUserId)
     {
-        contact.setJobNo(StringUtils.trimToEmpty(contact.getJobNo()));
-        contact.setProjectName(StringUtils.trimToEmpty(contact.getProjectName()));
-        contact.setSubject(StringUtils.trimToEmpty(contact.getSubject()));
-        contact.setFactoryNcrNo(StringUtils.trimToEmpty(contact.getFactoryNcrNo()));
-        contact.setSupervisionOpinion(StringUtils.trimToEmpty(contact.getSupervisionOpinion()));
-        if (!Objects.equals(contact.getContactScope(), FACTORY_SCOPE))
+        normalizeDraftTextFields(contact);
+        validateDraftTextLengths(contact);
+        validateDraftCommonFields(contact);
+        if (StringUtils.isNotBlank(contact.getJobNo()) && StringUtils.isNotBlank(contact.getProjectName()))
         {
-            throw new ServiceException("当前仅支持厂内工作联系单草稿");
+            validateActiveInternalProject(contact);
         }
+        normalizeAndValidateDepartments(contact);
+        normalizeAndValidateAttachments(contact, operName, currentUserId);
+    }
+
+    /**
+     * 规范化并校验可发起或重新提交的信息录入字段。
+     * 输入：待发起或节点重新提交的工作联系单。
+     * 输出：已清理并通过完整业务校验的字段和附件快照。
+     * 约束：所有业务必填项和有效项目均必须存在，避免绕过前端直接发起不完整草稿。
+     */
+    private void normalizeAndValidateDraftForSubmission(SfWorkContact contact, String operName, Long currentUserId)
+    {
+        validateDraftForSubmission(contact);
+        normalizeAndValidateDepartments(contact);
+        normalizeAndValidateAttachments(contact, operName, currentUserId);
+    }
+
+    /**
+     * 校验草稿能否发起或重新提交。
+     * 输入：已保存的草稿或已规范化的信息录入字段。
+     * 输出：无返回值。
+     * 约束：仅在流程入口和信息录入重新提交时要求所有业务必填项完整。
+     */
+    private void validateDraftForSubmission(SfWorkContact contact)
+    {
+        normalizeDraftTextFields(contact);
+        validateDraftTextLengths(contact);
+        validateDraftCommonFields(contact);
         if (StringUtils.isBlank(contact.getSubject()))
         {
             throw new ServiceException("主题不能为空");
@@ -1790,6 +1816,73 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         if (StringUtils.isBlank(contact.getSupervisionOpinion()))
         {
             throw new ServiceException("监造意见不能为空");
+        }
+        if (Objects.equals(contact.getInvolvesFactoryNcr(), YES) && StringUtils.isBlank(contact.getFactoryNcrNo()))
+        {
+            throw new ServiceException("涉及厂内NCR时必须填写厂内NCR编号");
+        }
+        if (StringUtils.isBlank(contact.getJobNo()) || StringUtils.isBlank(contact.getProjectName()))
+        {
+            throw new ServiceException("请选择厂内见证计划项目工号");
+        }
+        validateActiveInternalProject(contact);
+    }
+
+    /**
+     * 清理可持久化的文本字段。
+     * 输入：待保存、发起或重新提交的工作联系单。
+     * 输出：字段中的空白字符被统一处理为空字符串。
+     * 约束：空字符串满足草稿表非空列，业务必填判断由发起和重新提交路径执行。
+     */
+    private void normalizeDraftTextFields(SfWorkContact contact)
+    {
+        contact.setJobNo(StringUtils.trimToEmpty(contact.getJobNo()));
+        contact.setProjectName(StringUtils.trimToEmpty(contact.getProjectName()));
+        contact.setSubject(StringUtils.trimToEmpty(contact.getSubject()));
+        contact.setFactoryNcrNo(StringUtils.trimToEmpty(contact.getFactoryNcrNo()));
+        contact.setSupervisionOpinion(StringUtils.trimToEmpty(contact.getSupervisionOpinion()));
+    }
+
+    /**
+     * 校验草稿文本字段的存储长度。
+     * 输入：已完成文本规范化的工作联系单。
+     * 输出：无返回值。
+     * 约束：保存草稿放宽必填校验时，仍保持原接口的长度边界，避免越过数据库列限制。
+     */
+    private void validateDraftTextLengths(SfWorkContact contact)
+    {
+        validateDraftTextLength(contact.getJobNo(), 100, "项目工号");
+        validateDraftTextLength(contact.getProjectName(), 200, "项目名称");
+        validateDraftTextLength(contact.getSubject(), 255, "主题");
+        validateDraftTextLength(contact.getFactoryNcrNo(), 100, "厂内NCR编号");
+        validateDraftTextLength(contact.getSupervisionOpinion(), 4000, "监造意见");
+    }
+
+    /**
+     * 校验单个草稿文本字段长度。
+     * 输入：字段值、最大长度和业务字段名称。
+     * 输出：无返回值。
+     * 约束：字段为空时允许保存草稿，超过既有列长度时拒绝持久化。
+     */
+    private void validateDraftTextLength(String value, int maxLength, String fieldName)
+    {
+        if (value.length() > maxLength)
+        {
+            throw new ServiceException(fieldName + "长度不能超过" + maxLength + "个字符");
+        }
+    }
+
+    /**
+     * 校验草稿保存、发起和重新提交共用的枚举约束。
+     * 输入：已完成文本规范化的工作联系单。
+     * 输出：无返回值。
+     * 约束：不放宽厂内范围和枚举值，避免不完整草稿破坏数据边界。
+     */
+    private void validateDraftCommonFields(SfWorkContact contact)
+    {
+        if (!Objects.equals(contact.getContactScope(), FACTORY_SCOPE))
+        {
+            throw new ServiceException("当前仅支持厂内工作联系单草稿");
         }
         if (contact.getProblemCategory() == null || contact.getProblemCategory() < 0 || contact.getProblemCategory() > 3)
         {
@@ -1799,21 +1892,10 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         {
             throw new ServiceException("是否涉及厂内NCR只能为是或否");
         }
-        if (Objects.equals(contact.getInvolvesFactoryNcr(), YES) && StringUtils.isBlank(contact.getFactoryNcrNo()))
-        {
-            throw new ServiceException("涉及厂内NCR时必须填写厂内NCR编号");
-        }
         if (Objects.equals(contact.getInvolvesFactoryNcr(), NO))
         {
             contact.setFactoryNcrNo("");
         }
-        if (StringUtils.isBlank(contact.getJobNo()) || StringUtils.isBlank(contact.getProjectName()))
-        {
-            throw new ServiceException("请选择厂内见证计划项目工号");
-        }
-        validateActiveInternalProject(contact);
-        normalizeAndValidateDepartments(contact);
-        normalizeAndValidateAttachments(contact, operName, currentUserId);
     }
 
     /**
