@@ -77,6 +77,7 @@ public class SysUserController extends BaseController
             @RequestParam(required = false) String ids,
             @RequestParam(required = false) Long roleId,
             @RequestParam(required = false) String deptIds,
+            @RequestParam(required = false) String workArea,
             @RequestParam(required = false) String externalCompany,
             @RequestParam(required = false) String externalDept,
             @RequestParam(required = false) String status,
@@ -86,6 +87,7 @@ public class SysUserController extends BaseController
         SysUser user = new SysUser();
         user.setFilter(keyword);
         user.setRoleId(roleId);
+        user.getParams().put("workArea", workArea);
         user.setExternalCompany(externalCompany);
         user.setExternalDept(externalDept);
         user.setStatus(status);
