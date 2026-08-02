@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -128,6 +129,31 @@ class SfWorkContactServiceImplTest
     }
 
     @Test
+    void savesIncompleteDraftWithoutBusinessRequiredFields() throws Exception
+    {
+        SfWorkContact contact = validFactoryDraft();
+        contact.setJobNo("");
+        contact.setProjectName("");
+        contact.setSubject("");
+        contact.setSupervisionOpinion("");
+        contact.setInvolvesFactoryNcr(1);
+        contact.setFactoryNcrNo("");
+        when(formCodeService.nextCode(BusinessFormKey.WORK_CONTACT.code(), "tester"))
+            .thenReturn("GZLX-2026-0724-002");
+        when(mapper.insertWorkContact(any(SfWorkContact.class))).thenReturn(1);
+
+        assertEquals(1, service.addDraft(contact, "tester"));
+
+        assertEquals("", contact.getJobNo());
+        assertEquals("", contact.getProjectName());
+        assertEquals("", contact.getSubject());
+        assertEquals("", contact.getSupervisionOpinion());
+        assertEquals("", contact.getFactoryNcrNo());
+        verify(mapper, never()).countActiveInternalProject(anyString(), anyString());
+        verify(mapper).insertWorkContact(contact);
+    }
+
+    @Test
     void rejectsDraftOutsideActiveInternalWitnessPlans()
     {
         when(mapper.countActiveInternalProject("J-001", "项目A")).thenReturn(0);
@@ -139,15 +165,53 @@ class SfWorkContactServiceImplTest
     }
 
     @Test
-    void requiresNcrNumberWhenFactoryNcrIsInvolved()
+    void rejectsOverlongSupervisionOpinionWhenSavingDraft()
     {
         SfWorkContact contact = validFactoryDraft();
-        contact.setInvolvesFactoryNcr(1);
+        contact.setSupervisionOpinion("a".repeat(4001));
 
         ServiceException error = assertThrows(ServiceException.class,
                 () -> service.addDraft(contact, "tester"));
 
+        assertEquals("监造意见长度不能超过4000个字符", error.getMessage());
+        verify(mapper, never()).insertWorkContact(any(SfWorkContact.class));
+    }
+
+    @Test
+    void rejectsIncompleteDraftBeforeStartingWorkflow()
+    {
+        SfWorkContact contact = validFactoryDraft();
+        contact.setContactId(8L);
+        contact.setContactNo("GZLX-2026-0725-001");
+        contact.setCreateBy("tester");
+        contact.setSubject("");
+        when(mapper.selectWorkContactByIdForUpdate(8L)).thenReturn(contact);
+
+        ServiceException error = assertThrows(ServiceException.class,
+                () -> service.startWorkflow(8L, 0, "tester", 10L, true, false));
+
+        assertEquals("主题不能为空", error.getMessage());
+        verify(workflowInstanceService, never()).startWorkflowInstance(
+                eq(BusinessFormKey.WORK_CONTACT.code()), eq(8L), eq("GZLX-2026-0725-001"), eq("tester"));
+    }
+
+    @Test
+    void requiresNcrNumberBeforeStartingWorkflow()
+    {
+        SfWorkContact contact = validFactoryDraft();
+        contact.setContactId(8L);
+        contact.setContactNo("GZLX-2026-0725-002");
+        contact.setCreateBy("tester");
+        contact.setInvolvesFactoryNcr(1);
+        contact.setFactoryNcrNo("");
+        when(mapper.selectWorkContactByIdForUpdate(8L)).thenReturn(contact);
+
+        ServiceException error = assertThrows(ServiceException.class,
+                () -> service.startWorkflow(8L, 0, "tester", 10L, true, false));
+
         assertEquals("涉及厂内NCR时必须填写厂内NCR编号", error.getMessage());
+        verify(workflowInstanceService, never()).startWorkflowInstance(
+                eq(BusinessFormKey.WORK_CONTACT.code()), eq(8L), eq("GZLX-2026-0725-002"), eq("tester"));
     }
 
     @Test
@@ -259,6 +323,31 @@ class SfWorkContactServiceImplTest
     }
 
     @Test
+    void updatesIncompleteDraftWithoutBusinessRequiredFields()
+    {
+        SfWorkContact existing = validFactoryDraft();
+        existing.setContactId(8L);
+        existing.setContactNo("GZLX-2026-0725-002");
+        existing.setCreateBy("tester");
+        existing.setRevision(2);
+        SfWorkContact input = validFactoryDraft();
+        input.setContactId(8L);
+        input.setRevision(2);
+        input.setJobNo("");
+        input.setProjectName("");
+        input.setSubject("");
+        input.setSupervisionOpinion("");
+        when(mapper.selectWorkContactByIdForUpdate(8L)).thenReturn(existing);
+        when(mapper.updateWorkContact(any(SfWorkContact.class))).thenReturn(1);
+
+        assertEquals(1, service.updateDraft(input, "tester"));
+
+        assertEquals("GZLX-2026-0725-002", input.getContactNo());
+        verify(mapper, never()).countActiveInternalProject(anyString(), anyString());
+        verify(mapper).updateWorkContact(input);
+    }
+
+    @Test
     void storesServerVerifiedAttachmentSnapshot() throws Exception
     {
         Path attachment = tempDirectory.resolve("upload/2026/07/25/a.pdf");
@@ -302,6 +391,26 @@ class SfWorkContactServiceImplTest
     }
 
     @Test
+    void revalidatesDepartmentsBeforeStartingWorkflow()
+    {
+        SfWorkContact existing = validFactoryDraft();
+        existing.setContactId(8L);
+        existing.setContactNo("GZLX-2026-0725-001");
+        existing.setCreateBy("tester");
+        existing.setInvolvedDeptIds(List.of(12L));
+        when(mapper.selectWorkContactByIdForUpdate(8L)).thenReturn(existing);
+        when(mapper.countActiveInternalProject("J-001", "项目A")).thenReturn(1);
+        when(deptMapper.selectDeptList(any(SysDept.class))).thenReturn(List.of());
+
+        ServiceException error = assertThrows(ServiceException.class,
+                () -> service.startWorkflow(8L, 0, "tester", 10L, true, false));
+
+        assertEquals("涉及事业部包含不存在或已停用的部门", error.getMessage());
+        verify(workflowInstanceService, never()).startWorkflowInstance(
+                eq(BusinessFormKey.WORK_CONTACT.code()), eq(8L), eq("GZLX-2026-0725-001"), eq("tester"));
+    }
+
+    @Test
     void startsPublishedWorkflowAndMovesToProjectManagerNode()
     {
         SfWorkContact existing = validFactoryDraft();
@@ -312,11 +421,13 @@ class SfWorkContactServiceImplTest
         SysWorkflowInstance coordinated = workflowInstance(1, "项目经理协调");
         when(mapper.selectWorkContactByIdForUpdate(8L)).thenReturn(existing);
         when(mapper.countActiveInternalProject("J-001", "项目A")).thenReturn(1);
+        when(workflowInstanceService.hasFirstNodeAssignees(
+                BusinessFormKey.WORK_CONTACT.code())).thenReturn(true);
+        when(workflowInstanceService.isFirstNodeAssignee(
+                BusinessFormKey.WORK_CONTACT.code(), 10L)).thenReturn(true);
         when(workflowInstanceService.startWorkflowInstance(
                 BusinessFormKey.WORK_CONTACT.code(), 8L, "GZLX-2026-0725-001", "tester"))
             .thenReturn(started);
-        when(workflowInstanceService.isCurrentAssignee(
-                BusinessFormKey.WORK_CONTACT.code(), 88L, 10L)).thenReturn(true);
         when(workflowInstanceService.advanceWorkflowInstance(
                 88L, 0, "submit", 10L, "tester", null, "tester"))
             .thenReturn(coordinated);
@@ -327,6 +438,8 @@ class SfWorkContactServiceImplTest
         assertEquals("项目经理协调", result.getCurrentNodeName());
         verify(workflowInstanceService).advanceWorkflowInstance(
                 88L, 0, "submit", 10L, "tester", null, "tester");
+        verify(workflowInstanceService, never()).isCurrentAssignee(
+                BusinessFormKey.WORK_CONTACT.code(), 88L, 10L);
     }
 
     @Test
@@ -337,8 +450,26 @@ class SfWorkContactServiceImplTest
                 "\"assignees\":[{\"userId\":10}],", ""));
         prepareSuccessfulStart(started);
         when(dqtUploadRecordMapper.countCreatedContactSource(8L)).thenReturn(1);
+        when(workflowInstanceService.hasFirstNodeAssignees(
+                BusinessFormKey.WORK_CONTACT.code())).thenReturn(false);
 
         service.startWorkflow(8L, 0, "tester", 10L, false, true);
+
+        verify(workflowInstanceService).advanceWorkflowInstance(
+                88L, 0, "submit", 10L, "tester", null, "tester");
+    }
+
+    @Test
+    void startsOrdinaryDraftWithRegularPermissionWhenFirstNodeHasNoAssignee()
+    {
+        SysWorkflowInstance started = workflowInstance(0, "信息录入");
+        started.setConfigSnapshot(started.getConfigSnapshot().replace(
+                "\"assignees\":[{\"userId\":10}],", ""));
+        prepareSuccessfulStart(started);
+        when(workflowInstanceService.hasFirstNodeAssignees(
+                BusinessFormKey.WORK_CONTACT.code())).thenReturn(false);
+
+        service.startWorkflow(8L, 0, "tester", 10L, true, false);
 
         verify(workflowInstanceService).advanceWorkflowInstance(
                 88L, 0, "submit", 10L, "tester", null, "tester");
@@ -726,17 +857,19 @@ class SfWorkContactServiceImplTest
         existing.setContactId(8L);
         existing.setContactNo("GZLX-2026-0725-001");
         existing.setCreateBy("tester");
-        SysWorkflowInstance started = workflowInstance(0, "信息录入");
         when(mapper.selectWorkContactByIdForUpdate(8L)).thenReturn(existing);
         when(mapper.countActiveInternalProject("J-001", "项目A")).thenReturn(1);
-        when(workflowInstanceService.startWorkflowInstance(
-                BusinessFormKey.WORK_CONTACT.code(), 8L, "GZLX-2026-0725-001", "tester"))
-            .thenReturn(started);
+        when(workflowInstanceService.hasFirstNodeAssignees(
+                BusinessFormKey.WORK_CONTACT.code())).thenReturn(true);
+        when(workflowInstanceService.isFirstNodeAssignee(
+                BusinessFormKey.WORK_CONTACT.code(), 10L)).thenReturn(false);
 
         ServiceException error = assertThrows(ServiceException.class,
                 () -> service.startWorkflow(8L, 0, "tester", 10L, true, false));
 
         assertEquals("当前用户不是流程快照中的信息录入节点办理人", error.getMessage());
+        verify(workflowInstanceService, never()).startWorkflowInstance(
+                eq(BusinessFormKey.WORK_CONTACT.code()), eq(8L), any(), eq("tester"));
         verify(workflowInstanceService, never()).advanceWorkflowInstance(
                 eq(88L), eq(0), eq("submit"), eq(10L), eq("tester"), eq(null), eq("tester"));
     }

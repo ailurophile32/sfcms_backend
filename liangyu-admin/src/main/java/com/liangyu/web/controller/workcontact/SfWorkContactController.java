@@ -144,7 +144,7 @@ public class SfWorkContactController extends BaseController
     @Log(title = "工作联系单", businessType = BusinessType.INSERT)
     @PreAuthorize("@ss.hasPermi('workContact:internalContact:add')")
     @PostMapping
-    public AjaxResult add(@Validated @RequestBody SfWorkContact contact)
+    public AjaxResult add(@RequestBody SfWorkContact contact)
     {
         int rows = workContactService.addDraft(contact, getUsername(), SecurityUtils.getUserId());
         return rows == 1 ? success(draftSaveResult(contact)) : error("工作联系单草稿保存失败");
@@ -159,7 +159,7 @@ public class SfWorkContactController extends BaseController
     @Log(title = "工作联系单", businessType = BusinessType.UPDATE)
     @PreAuthorize("@ss.hasPermi('workContact:internalContact:edit')")
     @PutMapping
-    public AjaxResult edit(@Validated @RequestBody SfWorkContact contact)
+    public AjaxResult edit(@RequestBody SfWorkContact contact)
     {
         int rows = workContactService.updateDraft(contact, getUsername(), SecurityUtils.getUserId());
         return rows == 1 ? success(draftSaveResult(contact)) : error("工作联系单草稿保存失败");
