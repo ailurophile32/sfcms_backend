@@ -45,7 +45,8 @@ public interface SfWitnessPointTemplateMapper
 
     /** 按关键词限量查询启用模板中的部件去重数据，并优先返回当前选中项。 */
     List<SfWitnessPointTemplate> selectTemplateComponentOptions(@Param("keyword") String keyword,
-            @Param("selectedValue") String selectedValue, @Param("pageSize") Integer pageSize);
+            @Param("selectedValue") String selectedValue, @Param("pageSize") Integer pageSize,
+            @Param("offset") Long offset);
 
     /** 按工区和部件查询启用模板中的工序去重选项。 */
     List<SfWitnessPointTemplate> selectTemplateProcessOptions(@Param("workArea") String workArea,
@@ -54,13 +55,14 @@ public interface SfWitnessPointTemplateMapper
     /** 按部件、字典值和当前选中项限量查询启用模板中的工区-工序组合。 */
     List<SfWitnessPointTemplate> selectTemplateProcessOptionsByComponent(@Param("componentName") String componentName,
             @Param("workArea") String workArea, @Param("optionValues") List<String> optionValues,
-            @Param("selectedValue") String selectedValue, @Param("pageSize") Integer pageSize);
+            @Param("selectedValue") String selectedValue, @Param("pageSize") Integer pageSize,
+            @Param("offset") Long offset);
 
     /** 按级联条件、字典值和当前选中项限量查询启用模板中的见证点候选。 */
     List<SfWitnessPointTemplate> selectTemplateWitnessPointOptions(@Param("workArea") String workArea,
             @Param("componentName") String componentName, @Param("planProcess") String planProcess,
             @Param("optionValues") List<String> optionValues, @Param("selectedValue") String selectedValue,
-            @Param("pageSize") Integer pageSize);
+            @Param("pageSize") Integer pageSize, @Param("offset") Long offset);
 
     /**
      * 新增见证点模板明细。

@@ -68,19 +68,19 @@ public interface ISfInternalWitnessPlanService
 
     int createFromDispatchPlans(List<SfInternalWitnessPlan> plans, String operName);
 
-    List<SfInternalWitnessPlan> selectNuclearPlanOptions(String filter);
+    List<SfInternalWitnessPlan> selectNuclearPlanOptions(String filter, Integer pageNum, Integer pageSize);
 
     List<SfInternalWitnessPlan> selectNuclearPointOptions(Long sourcePlanId);
 
-    List<SfInternalWitnessPlan> selectDispatchJobOptions(String filter);
+    List<SfInternalWitnessPlan> selectDispatchJobOptions(String filter, Integer pageNum, Integer pageSize);
 
     List<SfInternalWitnessPlan> selectDispatchPointOptions(String jobNo);
 
     /** 查询生产调度计划和部套件计划中的工号远程下拉选项。 */
-    List<Map<String, Object>> selectJobOptions(String filter);
+    List<Map<String, Object>> selectJobOptions(String filter, Integer pageNum, Integer pageSize);
 
     /** 查询监造协议台账中的工号远程下拉选项。 */
-    List<Map<String, Object>> selectAgreementJobOptions(String filter);
+    List<Map<String, Object>> selectAgreementJobOptions(String filter, Integer pageNum, Integer pageSize);
 
     /** 按工号从监造协议台账回填项目名称。 */
     String selectAgreementProjectName(String jobNo);
@@ -92,7 +92,8 @@ public interface ISfInternalWitnessPlanService
     List<Map<String, Object>> selectTemplateComponentTree();
 
     /** 按关键词远程查询见证点模板中的部件选项，并优先返回当前选中项。 */
-    List<Map<String, Object>> selectTemplateComponentTree(String keyword, String selectedValue, Integer pageSize);
+    List<Map<String, Object>> selectTemplateComponentTree(String keyword, String selectedValue, Integer pageNum,
+            Integer pageSize);
 
     /** 按工区和部件查询模板工序普通下拉选项。 */
     List<Map<String, Object>> selectTemplateProcessOptions(String workArea, String componentName);
@@ -102,7 +103,7 @@ public interface ISfInternalWitnessPlanService
 
     /** 按部件、关键词远程查询模板工序选项，并优先返回当前选中项。 */
     List<Map<String, Object>> selectTemplateProcessOptionsByComponent(String componentName, String workArea,
-            String keyword, String selectedValue, Integer pageSize);
+            String keyword, String selectedValue, Integer pageNum, Integer pageSize);
 
     /** 按工区、部件和工序查询模板见证点选项，并携带负责人回填信息。 */
     List<Map<String, Object>> selectTemplateWitnessPointOptions(String workArea, String componentName,
@@ -110,5 +111,5 @@ public interface ISfInternalWitnessPlanService
 
     /** 按级联条件和关键词远程查询模板见证点，并优先返回当前选中项。 */
     List<Map<String, Object>> selectTemplateWitnessPointOptions(String workArea, String componentName,
-            String planProcess, String keyword, String selectedValue, Integer pageSize);
+            String planProcess, String keyword, String selectedValue, Integer pageNum, Integer pageSize);
 }

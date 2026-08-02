@@ -93,7 +93,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 			end,
 		</if>
 		r.create_time desc, r.role_id desc
-		limit #{params.optionPageSize}
+		limit #{params.optionOffset}, #{params.optionPageSize}
 	</select>
 
 	<select id="selectRoleOptionsByIds" resultMap="SysRoleResult">

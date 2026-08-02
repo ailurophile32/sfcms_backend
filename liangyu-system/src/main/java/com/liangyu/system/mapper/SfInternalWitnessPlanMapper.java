@@ -37,7 +37,8 @@ public interface SfInternalWitnessPlanMapper
     int updateAttachmentJson(@Param("planId") Long planId, @Param("attachmentJson") String attachmentJson,
             @Param("updateBy") String updateBy);
 
-    List<SfInternalWitnessPlan> selectNuclearPlanOptions(@Param("filter") String filter);
+    List<SfInternalWitnessPlan> selectNuclearPlanOptions(@Param("filter") String filter,
+            @Param("pageSize") Integer pageSize, @Param("offset") Long offset);
 
     SfInternalWitnessPlan selectNuclearPlanSnapshot(@Param("sourcePlanId") Long sourcePlanId);
 
@@ -51,7 +52,8 @@ public interface SfInternalWitnessPlanMapper
      */
     String selectAgreementOwnerNameByJobNo(@Param("jobNo") String jobNo);
 
-    List<SfInternalWitnessPlan> selectDispatchJobOptions(@Param("filter") String filter);
+    List<SfInternalWitnessPlan> selectDispatchJobOptions(@Param("filter") String filter,
+            @Param("pageSize") Integer pageSize, @Param("offset") Long offset);
 
     List<SfInternalWitnessPlan> selectDispatchPointOptions(@Param("jobNo") String jobNo);
 
@@ -61,5 +63,6 @@ public interface SfInternalWitnessPlanMapper
      * @param filter 工号关键字
      * @return 工号、选项值和来源标签
      */
-    List<Map<String, Object>> selectJobOptions(@Param("filter") String filter);
+    List<Map<String, Object>> selectJobOptions(@Param("filter") String filter,
+            @Param("pageSize") Integer pageSize, @Param("offset") Long offset);
 }

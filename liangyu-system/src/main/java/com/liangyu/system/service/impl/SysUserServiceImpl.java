@@ -76,11 +76,12 @@ public class SysUserServiceImpl implements ISysUserService
      */
     @Override
     @DataScope(deptAlias = "d", userAlias = "u")
-    public List<SysUser> selectUserOptions(SysUser user, String ids, String deptIds, Integer pageSize)
+    public List<SysUser> selectUserOptions(SysUser user, String ids, String deptIds, Integer pageNum, Integer pageSize)
     {
         user.setFilter(OptionSearchUtils.normalizeKeyword(user.getFilter()));
         user.getParams().put("optionDeptIds", OptionSearchUtils.parseIds(deptIds));
         user.getParams().put("optionPageSize", OptionSearchUtils.normalizePageSize(pageSize));
+        user.getParams().put("optionOffset", OptionSearchUtils.pageOffset(pageNum, pageSize));
         List<SysUser> matches = userMapper.selectUserOptionMatches(user);
         List<Long> userIds = OptionSearchUtils.parseIds(ids);
         if (userIds.isEmpty())

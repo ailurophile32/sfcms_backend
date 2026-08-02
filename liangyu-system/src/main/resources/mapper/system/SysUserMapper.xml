@@ -226,7 +226,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 			end,
 		</if>
 		u.create_time desc, u.user_id desc
-		limit #{params.optionPageSize}
+		limit #{params.optionOffset}, #{params.optionPageSize}
 	</select>
 
 	<select id="selectUserOptionsByIds" resultMap="SysUserListResult">

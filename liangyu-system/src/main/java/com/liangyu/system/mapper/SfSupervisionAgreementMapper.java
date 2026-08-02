@@ -66,7 +66,8 @@ public interface SfSupervisionAgreementMapper
      * @param filter 工号或项目关键字
      * @return 工号、选项值和来源标签
      */
-    List<Map<String, Object>> selectAgreementJobOptions(@Param("filter") String filter);
+    List<Map<String, Object>> selectAgreementJobOptions(@Param("filter") String filter,
+            @Param("pageSize") Integer pageSize, @Param("offset") Long offset);
 
     /**
      * 批量按联合键查询监造协议台账。

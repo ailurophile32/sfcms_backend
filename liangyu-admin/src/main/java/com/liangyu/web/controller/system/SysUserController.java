@@ -82,6 +82,7 @@ public class SysUserController extends BaseController
             @RequestParam(required = false) String externalDept,
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String activeFlag,
+            @RequestParam(required = false) Integer pageNum,
             @RequestParam(required = false) Integer pageSize)
     {
         SysUser user = new SysUser();
@@ -92,7 +93,7 @@ public class SysUserController extends BaseController
         user.setExternalDept(externalDept);
         user.setStatus(status);
         user.setActiveFlag(activeFlag);
-        return success(userService.selectUserOptions(user, ids, deptIds, pageSize));
+        return success(userService.selectUserOptions(user, ids, deptIds, pageNum, pageSize));
     }
 
     private void startUserListPage()
