@@ -38,7 +38,7 @@ public class SysPermissionService
     {
         Set<String> roles = new HashSet<String>();
         // 管理员拥有所有权限
-        if (user.isAdmin())
+        if (isSuperAdmin(user))
         {
             roles.add(Constants.SUPER_ADMIN);
         }
@@ -59,7 +59,7 @@ public class SysPermissionService
     {
         Set<String> perms = new HashSet<String>();
         // 管理员拥有所有权限
-        if (user.isAdmin())
+        if (isSuperAdmin(user))
         {
             perms.add(Constants.ALL_PERMISSION);
         }
@@ -85,5 +85,30 @@ public class SysPermissionService
             }
         }
         return perms;
+    }
+
+    /**
+     * 判断用户是否应按内置系统管理员处理。
+     *
+     * @param user 用户信息
+     * @return true 表示拥有系统管理员权限
+     */
+    private boolean isSuperAdmin(SysUser user)
+    {
+        if (user == null)
+        {
+            return false;
+        }
+        if (user.isAdmin())
+        {
+            return true;
+        }
+        List<SysRole> roles = user.getRoles();
+        if (CollectionUtils.isEmpty(roles))
+        {
+            return false;
+        }
+        return roles.stream().anyMatch(role -> role != null && role.isAdmin()
+                && UserConstants.ROLE_NORMAL.equals(role.getStatus()));
     }
 }

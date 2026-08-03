@@ -80,7 +80,7 @@ public class SysMenuServiceImpl implements ISysMenuService
     {
         List<SysMenu> menuList = null;
         // 管理员显示所有菜单信息
-        if (SecurityUtils.isAdmin(userId))
+        if (isSuperAdminUser(userId))
         {
             menuList = menuMapper.selectMenuList(menu);
         }
@@ -144,7 +144,7 @@ public class SysMenuServiceImpl implements ISysMenuService
     public List<SysMenu> selectMenuTreeByUserId(Long userId)
     {
         List<SysMenu> menus = null;
-        if (SecurityUtils.isAdmin(userId))
+        if (isSuperAdminUser(userId))
         {
             menus = menuMapper.selectMenuTreeAll();
         }
@@ -165,6 +165,11 @@ public class SysMenuServiceImpl implements ISysMenuService
     public List<Long> selectMenuListByRoleId(Long roleId)
     {
         SysRole role = roleMapper.selectRoleById(roleId);
+        if (role != null && role.isAdmin())
+        {
+            return filterRemovedMenus(menuMapper.selectMenuList(new SysMenu())).stream().map(SysMenu::getMenuId)
+                    .collect(Collectors.toList());
+        }
         return menuMapper.selectMenuListByRoleId(roleId, role.isMenuCheckStrictly()).stream()
                 .filter(menuId -> !REMOVED_MENU_IDS.contains(menuId)).collect(Collectors.toList());
     }
@@ -644,6 +649,32 @@ public class SysMenuServiceImpl implements ISysMenuService
     {
         return REMOVED_PERM_PREFIXES.stream().anyMatch(perm::startsWith);
     }
+
+    /**
+     * 判断用户是否拥有内置系统管理员角色。
+     *
+     * @param userId 用户ID
+     * @return true 表示按超级管理员加载菜单
+     */
+    private boolean isSuperAdminUser(Long userId)
+    {
+        if (SecurityUtils.isAdmin(userId))
+        {
+            return true;
+        }
+        if (userId == null)
+        {
+            return false;
+        }
+        List<SysRole> roles = roleMapper.selectRolePermissionByUserId(userId);
+        if (StringUtils.isEmpty(roles))
+        {
+            return false;
+        }
+        return roles.stream().anyMatch(role -> role != null && role.isAdmin()
+                && UserConstants.ROLE_NORMAL.equals(role.getStatus()));
+    }
+
     public String innerLinkReplaceEach(String path)
     {
         return StringUtils.replaceEach(path, new String[] { Constants.HTTP, Constants.HTTPS, Constants.WWW, ".", ":" },
