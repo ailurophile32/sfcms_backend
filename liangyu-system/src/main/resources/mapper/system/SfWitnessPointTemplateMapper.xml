@@ -166,7 +166,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
               case when component_name = #{selectedValue} then 0 else 1 end,
           </if>
           component_name asc
-        limit #{pageSize}
+        limit #{offset}, #{pageSize}
     </select>
 
     <select id="selectTemplateProcessOptions" resultMap="SfWitnessPointTemplateResult">
@@ -218,7 +218,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
               case when concat(work_area, '::', plan_process) = #{selectedValue} then 0 else 1 end,
           </if>
           plan_process asc, work_area asc
-        limit #{pageSize}
+        limit #{offset}, #{pageSize}
     </select>
 
     <select id="selectTemplateWitnessPointOptions" resultMap="SfWitnessPointTemplateResult">
@@ -258,7 +258,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                   case when witness_point = #{selectedValue} then 0 else 1 end,
               </if>
               witness_point asc
-            limit #{pageSize}
+            limit #{offset}, #{pageSize}
         ) picked on picked.template_id = t.template_id
         order by
           <if test="selectedValue != null and selectedValue != ''">

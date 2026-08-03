@@ -29,6 +29,18 @@ public final class OptionSearchUtils
         return Math.min(Math.max(pageSize, 1), MAX_PAGE_SIZE);
     }
 
+    /** 将空值或非法页码统一为第一页。 */
+    public static int normalizePageNum(Integer pageNum)
+    {
+        return pageNum == null ? 1 : Math.max(pageNum, 1);
+    }
+
+    /** 按统一后的页码和页大小计算数据库偏移量。 */
+    public static long pageOffset(Integer pageNum, Integer pageSize)
+    {
+        return (long) (normalizePageNum(pageNum) - 1) * normalizePageSize(pageSize);
+    }
+
     public static List<Long> parseIds(String ids)
     {
         if (ids == null || ids.isBlank())

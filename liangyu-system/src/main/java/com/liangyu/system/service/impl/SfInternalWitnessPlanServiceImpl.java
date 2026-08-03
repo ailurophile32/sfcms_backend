@@ -544,9 +544,10 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     }
 
     @Override
-    public List<SfInternalWitnessPlan> selectNuclearPlanOptions(String filter)
+    public List<SfInternalWitnessPlan> selectNuclearPlanOptions(String filter, Integer pageNum, Integer pageSize)
     {
-        return internalWitnessPlanMapper.selectNuclearPlanOptions(filter);
+        return internalWitnessPlanMapper.selectNuclearPlanOptions(filter,
+                OptionSearchUtils.normalizePageSize(pageSize), OptionSearchUtils.pageOffset(pageNum, pageSize));
     }
 
     @Override
@@ -578,9 +579,10 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     }
 
     @Override
-    public List<SfInternalWitnessPlan> selectDispatchJobOptions(String filter)
+    public List<SfInternalWitnessPlan> selectDispatchJobOptions(String filter, Integer pageNum, Integer pageSize)
     {
-        return internalWitnessPlanMapper.selectDispatchJobOptions(filter);
+        return internalWitnessPlanMapper.selectDispatchJobOptions(filter,
+                OptionSearchUtils.normalizePageSize(pageSize), OptionSearchUtils.pageOffset(pageNum, pageSize));
     }
 
     @Override
@@ -594,15 +596,17 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     }
 
     @Override
-    public List<Map<String, Object>> selectJobOptions(String filter)
+    public List<Map<String, Object>> selectJobOptions(String filter, Integer pageNum, Integer pageSize)
     {
-        return internalWitnessPlanMapper.selectJobOptions(StringUtils.trimToEmpty(filter));
+        return internalWitnessPlanMapper.selectJobOptions(StringUtils.trimToEmpty(filter),
+                OptionSearchUtils.normalizePageSize(pageSize), OptionSearchUtils.pageOffset(pageNum, pageSize));
     }
 
     @Override
-    public List<Map<String, Object>> selectAgreementJobOptions(String filter)
+    public List<Map<String, Object>> selectAgreementJobOptions(String filter, Integer pageNum, Integer pageSize)
     {
-        return supervisionAgreementMapper.selectAgreementJobOptions(StringUtils.trimToEmpty(filter));
+        return supervisionAgreementMapper.selectAgreementJobOptions(StringUtils.trimToEmpty(filter),
+                OptionSearchUtils.normalizePageSize(pageSize), OptionSearchUtils.pageOffset(pageNum, pageSize));
     }
 
     @Override
@@ -624,17 +628,17 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     @Override
     public List<Map<String, Object>> selectTemplateComponentTree()
     {
-        return selectTemplateComponentTree(null, null, null);
+        return selectTemplateComponentTree(null, null, null, null);
     }
 
     @Override
     public List<Map<String, Object>> selectTemplateComponentTree(String keyword, String selectedValue,
-            Integer pageSize)
+            Integer pageNum, Integer pageSize)
     {
         Map<String, Map<String, Object>> tree = new LinkedHashMap<>();
         for (SfWitnessPointTemplate row : witnessPointTemplateMapper.selectTemplateComponentOptions(
                 OptionSearchUtils.normalizeKeyword(keyword), StringUtils.trimToEmpty(selectedValue),
-                OptionSearchUtils.normalizePageSize(pageSize)))
+                OptionSearchUtils.normalizePageSize(pageSize), OptionSearchUtils.pageOffset(pageNum, pageSize)))
         {
             String workArea = row.getWorkArea();
             String componentName = row.getComponentName();
@@ -674,12 +678,12 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     @Override
     public List<Map<String, Object>> selectTemplateProcessOptionsByComponent(String componentName, String workArea)
     {
-        return selectTemplateProcessOptionsByComponent(componentName, workArea, null, null, null);
+        return selectTemplateProcessOptionsByComponent(componentName, workArea, null, null, null, null);
     }
 
     @Override
     public List<Map<String, Object>> selectTemplateProcessOptionsByComponent(String componentName, String workArea,
-            String keyword, String selectedValue, Integer pageSize)
+            String keyword, String selectedValue, Integer pageNum, Integer pageSize)
     {
         if (StringUtils.isBlank(componentName))
         {
@@ -694,7 +698,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         }
         return witnessPointTemplateMapper.selectTemplateProcessOptionsByComponent(componentName, workArea,
                 optionValues, StringUtils.trimToEmpty(selectedValue),
-                OptionSearchUtils.normalizePageSize(pageSize)).stream()
+                OptionSearchUtils.normalizePageSize(pageSize), OptionSearchUtils.pageOffset(pageNum, pageSize)).stream()
                 .map(row -> {
                     Map<String, Object> option = option(dictLabel(processLabels, row.getPlanProcess()),
                             row.getWorkArea() + "::" + row.getPlanProcess());
@@ -712,12 +716,12 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     public List<Map<String, Object>> selectTemplateWitnessPointOptions(String workArea, String componentName,
             String planProcess)
     {
-        return selectTemplateWitnessPointOptions(workArea, componentName, planProcess, null, null, null);
+        return selectTemplateWitnessPointOptions(workArea, componentName, planProcess, null, null, null, null);
     }
 
     @Override
     public List<Map<String, Object>> selectTemplateWitnessPointOptions(String workArea, String componentName,
-            String planProcess, String keyword, String selectedValue, Integer pageSize)
+            String planProcess, String keyword, String selectedValue, Integer pageNum, Integer pageSize)
     {
         if (StringUtils.isBlank(workArea) || StringUtils.isBlank(componentName) || StringUtils.isBlank(planProcess))
         {
@@ -732,7 +736,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         List<Map<String, Object>> options = new ArrayList<>();
         for (SfWitnessPointTemplate row : witnessPointTemplateMapper.selectTemplateWitnessPointOptions(
                 workArea, componentName, planProcess, optionValues, StringUtils.trimToEmpty(selectedValue),
-                OptionSearchUtils.normalizePageSize(pageSize)))
+                OptionSearchUtils.normalizePageSize(pageSize), OptionSearchUtils.pageOffset(pageNum, pageSize)))
         {
             String label = dictLabel(witnessPointLabels, row.getWitnessPoint());
             Map<String, Object> option = option(label, row.getWitnessPoint());

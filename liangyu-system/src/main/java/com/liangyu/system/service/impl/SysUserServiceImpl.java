@@ -76,11 +76,12 @@ public class SysUserServiceImpl implements ISysUserService
      */
     @Override
     @DataScope(deptAlias = "d", userAlias = "u")
-    public List<SysUser> selectUserOptions(SysUser user, String ids, String deptIds, Integer pageSize)
+    public List<SysUser> selectUserOptions(SysUser user, String ids, String deptIds, Integer pageNum, Integer pageSize)
     {
         user.setFilter(OptionSearchUtils.normalizeKeyword(user.getFilter()));
         user.getParams().put("optionDeptIds", OptionSearchUtils.parseIds(deptIds));
         user.getParams().put("optionPageSize", OptionSearchUtils.normalizePageSize(pageSize));
+        user.getParams().put("optionOffset", OptionSearchUtils.pageOffset(pageNum, pageSize));
         List<SysUser> matches = userMapper.selectUserOptionMatches(user);
         List<Long> userIds = OptionSearchUtils.parseIds(ids);
         if (userIds.isEmpty())
@@ -521,8 +522,13 @@ public class SysUserServiceImpl implements ISysUserService
         int failureNum = 0;
         StringBuilder successMsg = new StringBuilder();
         StringBuilder failureMsg = new StringBuilder();
-        for (SysUser user : userList)
+        for (int index = 0; index < userList.size(); index++)
         {
+            SysUser user = userList.get(index);
+            if (user == null)
+            {
+                throw new ServiceException("导入失败：第 " + (index + 1) + " 行用户数据为空");
+            }
             try
             {
                 // 验证是否存在这个用户

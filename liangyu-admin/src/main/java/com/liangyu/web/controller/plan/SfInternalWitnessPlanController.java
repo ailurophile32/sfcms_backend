@@ -208,9 +208,11 @@ public class SfInternalWitnessPlanController extends BaseController
 
     @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:createFromNuclear')")
     @GetMapping("/nuclear/plans")
-    public AjaxResult nuclearPlans(@RequestParam(required = false) String filter)
+    public AjaxResult nuclearPlans(@RequestParam(required = false) String filter,
+            @RequestParam(required = false) Integer pageNum,
+            @RequestParam(required = false) Integer pageSize)
     {
-        return success(internalWitnessPlanService.selectNuclearPlanOptions(filter));
+        return success(internalWitnessPlanService.selectNuclearPlanOptions(filter, pageNum, pageSize));
     }
 
     @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:createFromNuclear')")
@@ -222,9 +224,11 @@ public class SfInternalWitnessPlanController extends BaseController
 
     @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:createFromDispatch')")
     @GetMapping("/dispatch/jobs")
-    public AjaxResult dispatchJobs(@RequestParam(required = false) String filter)
+    public AjaxResult dispatchJobs(@RequestParam(required = false) String filter,
+            @RequestParam(required = false) Integer pageNum,
+            @RequestParam(required = false) Integer pageSize)
     {
-        return success(internalWitnessPlanService.selectDispatchJobOptions(filter));
+        return success(internalWitnessPlanService.selectDispatchJobOptions(filter, pageNum, pageSize));
     }
 
     @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:createFromDispatch')")
@@ -237,17 +241,21 @@ public class SfInternalWitnessPlanController extends BaseController
     /** 查询手工新建页工号远程下拉选项。 */
     @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:list') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).INTERNAL_WITNESS_PLAN.code())")
     @GetMapping("/job-options")
-    public AjaxResult jobOptions(@RequestParam(required = false) String filter)
+    public AjaxResult jobOptions(@RequestParam(required = false) String filter,
+            @RequestParam(required = false) Integer pageNum,
+            @RequestParam(required = false) Integer pageSize)
     {
-        return success(internalWitnessPlanService.selectJobOptions(filter));
+        return success(internalWitnessPlanService.selectJobOptions(filter, pageNum, pageSize));
     }
 
     /** 查询监造协议台账工号远程下拉选项。 */
     @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:createFromNuclear')")
     @GetMapping("/agreement/jobs")
-    public AjaxResult agreementJobs(@RequestParam(required = false) String filter)
+    public AjaxResult agreementJobs(@RequestParam(required = false) String filter,
+            @RequestParam(required = false) Integer pageNum,
+            @RequestParam(required = false) Integer pageSize)
     {
-        return success(internalWitnessPlanService.selectAgreementJobOptions(filter));
+        return success(internalWitnessPlanService.selectAgreementJobOptions(filter, pageNum, pageSize));
     }
 
     /** 按工号查询监造协议台账项目名称。 */
@@ -269,9 +277,10 @@ public class SfInternalWitnessPlanController extends BaseController
     @GetMapping("/template/component-tree")
     public AjaxResult templateComponentTree(@RequestParam(required = false) String keyword,
             @RequestParam(required = false) String selectedValue,
+            @RequestParam(required = false) Integer pageNum,
             @RequestParam(required = false) Integer pageSize)
     {
-        return success(internalWitnessPlanService.selectTemplateComponentTree(keyword, selectedValue, pageSize));
+        return success(internalWitnessPlanService.selectTemplateComponentTree(keyword, selectedValue, pageNum, pageSize));
     }
 
     @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:list') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).INTERNAL_WITNESS_PLAN.code())")
@@ -288,10 +297,11 @@ public class SfInternalWitnessPlanController extends BaseController
             @RequestParam(required = false) String workArea,
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String selectedValue,
+            @RequestParam(required = false) Integer pageNum,
             @RequestParam(required = false) Integer pageSize)
     {
         return success(internalWitnessPlanService.selectTemplateProcessOptionsByComponent(componentName, workArea,
-                keyword, selectedValue, pageSize));
+                keyword, selectedValue, pageNum, pageSize));
     }
 
     @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:list') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).INTERNAL_WITNESS_PLAN.code())")
@@ -299,10 +309,11 @@ public class SfInternalWitnessPlanController extends BaseController
     public AjaxResult templateWitnessPoints(@RequestParam String workArea, @RequestParam String componentName,
             @RequestParam String planProcess, @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String selectedValue,
+            @RequestParam(required = false) Integer pageNum,
             @RequestParam(required = false) Integer pageSize)
     {
         return success(internalWitnessPlanService.selectTemplateWitnessPointOptions(workArea, componentName,
-                planProcess, keyword, selectedValue, pageSize));
+                planProcess, keyword, selectedValue, pageNum, pageSize));
     }
 
     @Log(title = "厂内见证计划", businessType = BusinessType.EXPORT)

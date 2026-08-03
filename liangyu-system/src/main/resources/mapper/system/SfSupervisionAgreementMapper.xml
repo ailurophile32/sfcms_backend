@@ -144,7 +144,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                or project_name like concat('%', #{filter}, '%'))
         group by factory_job_no_capacity
         order by max(update_time) desc, max(agreement_id) desc
-        limit 20
+        limit #{offset}, #{pageSize}
     </select>
 
     <select id="selectSupervisionAgreementByBusinessKeys" resultMap="SfSupervisionAgreementResult">

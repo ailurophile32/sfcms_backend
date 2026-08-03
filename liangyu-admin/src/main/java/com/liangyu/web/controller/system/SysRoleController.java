@@ -101,11 +101,12 @@ public class SysRoleController extends BaseController
     @GetMapping("/options")
     public AjaxResult options(@RequestParam(required = false) String keyword,
             @RequestParam(required = false) String ids,
+            @RequestParam(required = false) Integer pageNum,
             @RequestParam(required = false) Integer pageSize)
     {
         SysRole role = new SysRole();
         role.setFilter(keyword);
-        return success(roleService.selectRoleOptions(role, ids, pageSize));
+        return success(roleService.selectRoleOptions(role, ids, pageNum, pageSize));
     }
 
     /**

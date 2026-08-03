@@ -73,10 +73,11 @@ public class SysRoleServiceImpl implements ISysRoleService
      */
     @Override
     @DataScope(deptAlias = "d")
-    public List<SysRole> selectRoleOptions(SysRole role, String ids, Integer pageSize)
+    public List<SysRole> selectRoleOptions(SysRole role, String ids, Integer pageNum, Integer pageSize)
     {
         role.setFilter(OptionSearchUtils.normalizeKeyword(role.getFilter()));
         role.getParams().put("optionPageSize", OptionSearchUtils.normalizePageSize(pageSize));
+        role.getParams().put("optionOffset", OptionSearchUtils.pageOffset(pageNum, pageSize));
         List<SysRole> matches = roleMapper.selectRoleOptionMatches(role);
         List<Long> roleIds = OptionSearchUtils.parseIds(ids);
         if (roleIds.isEmpty())
