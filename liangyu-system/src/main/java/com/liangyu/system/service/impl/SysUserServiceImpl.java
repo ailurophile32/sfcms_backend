@@ -522,8 +522,13 @@ public class SysUserServiceImpl implements ISysUserService
         int failureNum = 0;
         StringBuilder successMsg = new StringBuilder();
         StringBuilder failureMsg = new StringBuilder();
-        for (SysUser user : userList)
+        for (int index = 0; index < userList.size(); index++)
         {
+            SysUser user = userList.get(index);
+            if (user == null)
+            {
+                throw new ServiceException("导入失败：第 " + (index + 1) + " 行用户数据为空");
+            }
             try
             {
                 // 验证是否存在这个用户

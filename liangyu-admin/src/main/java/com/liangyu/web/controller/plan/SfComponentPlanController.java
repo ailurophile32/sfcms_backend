@@ -139,6 +139,18 @@ public class SfComponentPlanController extends BaseController
         return AjaxResult.success("导入完成", componentPlanService.importComponentPlan(file, planMonth, replace, getUsername()));
     }
 
+    /**
+     * 下载部套件计划导入模板。
+     *
+     * @param response HTTP 响应
+     */
+    @PreAuthorize("@ss.hasPermi('planManagement:componentPlan:import')")
+    @PostMapping("/importTemplate")
+    public void importTemplate(HttpServletResponse response)
+    {
+        componentPlanService.writeImportTemplate(response);
+    }
+
     @Log(title = "部套件计划", businessType = BusinessType.EXPORT)
     @PreAuthorize("@ss.hasPermi('planManagement:componentPlan:export')")
     @PostMapping("/export")
