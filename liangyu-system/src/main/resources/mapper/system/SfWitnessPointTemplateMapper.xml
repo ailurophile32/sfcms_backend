@@ -28,6 +28,29 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         from sf_witness_point_template
     </sql>
 
+    <select id="selectWitnessPointTemplateMetaOptions" resultType="java.util.HashMap">
+        select t.dict_type as dictType, d.dict_code as dictCode, d.dict_label as dictLabel,
+               d.dict_value as dictValue, d.list_class as listClass
+        from sf_dict_data d
+        inner join sf_dict_type t on d.dict_id = t.dict_id
+        where t.dict_type in
+        <foreach collection="dictTypes" item="dictType" open="(" separator="," close=")">
+            #{dictType}
+        </foreach>
+          and t.status = '0'
+          and d.status = '0'
+          and (
+              t.menu_id = #{menuId}
+              or exists (
+                  select 1
+                  from sf_dict_ref r
+                  where r.dict_id = t.dict_id
+                    and r.menu_id = #{menuId}
+              )
+          )
+        order by t.dict_type asc, d.dict_sort asc, d.dict_code asc
+    </select>
+
     <select id="selectWitnessPointTemplateList" parameterType="com.liangyu.system.domain.SfWitnessPointTemplate" resultMap="SfWitnessPointTemplateResult">
         <include refid="selectWitnessPointTemplateVo"/>
         <where>

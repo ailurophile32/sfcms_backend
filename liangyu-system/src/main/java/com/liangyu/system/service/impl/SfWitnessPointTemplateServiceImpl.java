@@ -93,15 +93,11 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
     /**
      * 查询见证点模板模块元数据。
      *
-     * @return Excel、唯一口径、字典和数值范围元数据
+     * @return Excel、唯一口径、字典类型、字典选项和数值范围元数据
      */
     @Override
     public Map<String, Object> selectWitnessPointTemplateMeta()
     {
-        requireBusinessDictType(WORK_AREA_DICT, "工区");
-        requireBusinessDictType(WITNESS_POINT_DICT, "见证点");
-        requireBusinessDictType(PLAN_PROCESS_DICT, "作业计划工序");
-
         Map<String, Object> matchOffset = new LinkedHashMap<>();
         matchOffset.put("defaultValue", DEFAULT_MATCH_OFFSET);
         matchOffset.put("min", MIN_MATCH_OFFSET);
@@ -117,12 +113,51 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         excel.put("sheetName", SHEET_NAME);
         excel.put("headers", buildHeaderMeta());
 
+        Map<String, List<Map<String, Object>>> options = new LinkedHashMap<>();
+        options.put("workArea", new ArrayList<>());
+        options.put("witnessPoint", new ArrayList<>());
+        options.put("planProcess", new ArrayList<>());
+        options.put("status", new ArrayList<>());
+        List<Map<String, Object>> businessOptions = templateMapper.selectWitnessPointTemplateMetaOptions(
+            WITNESS_TEMPLATE_MENU_ID, List.of(WORK_AREA_DICT, WITNESS_POINT_DICT, PLAN_PROCESS_DICT));
+        for (Map<String, Object> option : businessOptions)
+        {
+            Object dictType = option.get("dictType");
+            if (WORK_AREA_DICT.equals(dictType))
+            {
+                options.get("workArea").add(option);
+            }
+            else if (WITNESS_POINT_DICT.equals(dictType))
+            {
+                options.get("witnessPoint").add(option);
+            }
+            else if (PLAN_PROCESS_DICT.equals(dictType))
+            {
+                options.get("planProcess").add(option);
+            }
+        }
+        for (SysDictData status : sysDictTypeService.selectDictDataByType(NORMAL_DISABLE_DICT))
+        {
+            Map<String, Object> option = new LinkedHashMap<>();
+            option.put("dictCode", status.getDictCode());
+            option.put("dictLabel", status.getDictLabel());
+            option.put("dictValue", status.getDictValue());
+            option.put("listClass", status.getListClass());
+            options.get("status").add(option);
+        }
+        if (options.get("workArea").isEmpty() || options.get("witnessPoint").isEmpty()
+            || options.get("planProcess").isEmpty())
+        {
+            throw new ServiceException("见证点模板缺少启用的工区、见证点或作业计划工序字典配置");
+        }
+
         Map<String, Object> meta = new LinkedHashMap<>();
         meta.put("menuId", WITNESS_TEMPLATE_MENU_ID);
         meta.put("excel", excel);
         meta.put("uniqueFields", UNIQUE_FIELDS);
         meta.put("matchOffset", matchOffset);
         meta.put("dictTypes", dictTypes);
+        meta.put("options", options);
         return meta;
     }
 

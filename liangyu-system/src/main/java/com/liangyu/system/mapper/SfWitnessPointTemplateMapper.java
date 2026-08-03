@@ -1,6 +1,7 @@
 package com.liangyu.system.mapper;
 
 import java.util.List;
+import java.util.Map;
 import org.apache.ibatis.annotations.Param;
 import com.liangyu.system.domain.SfWitnessPointTemplate;
 
@@ -16,6 +17,16 @@ import com.liangyu.system.domain.SfWitnessPointTemplate;
  */
 public interface SfWitnessPointTemplateMapper
 {
+    /**
+     * 查询见证点模板页面可用的业务字典选项。
+     *
+     * 输入：页面菜单 ID 和固定的业务字典类型集合。
+     * 输出：按字典类型标识的启用字典项，供页面元数据接口分组。
+     * 约束：仅返回当前菜单直接关联或通过字典引用关联的字典项。
+     */
+    List<Map<String, Object>> selectWitnessPointTemplateMetaOptions(@Param("menuId") Long menuId,
+            @Param("dictTypes") List<String> dictTypes);
+
     /**
      * 查询见证点模板明细列表。
      *

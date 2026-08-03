@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
@@ -14,6 +15,7 @@ import static org.mockito.Mockito.when;
 
 import java.io.ByteArrayOutputStream;
 import java.lang.reflect.Field;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.apache.poi.ss.usermodel.Cell;
@@ -112,6 +114,24 @@ class SfWitnessPointTemplateServiceImplTest
     void tearDown()
     {
         securityUtils.close();
+    }
+
+    @Test
+    void selectWitnessPointTemplateMetaReturnsPageDictionaryOptions()
+    {
+        when(templateMapper.selectWitnessPointTemplateMetaOptions(any(), anyList()))
+            .thenReturn(List.of(metaOption("work_area", "电装（试装）", "area-a"),
+                metaOption("witness_point", "交流阻抗的测定", "1"),
+                metaOption("plan_process", "已有工序", "3")));
+
+        Map<String, Object> meta = service.selectWitnessPointTemplateMeta();
+
+        @SuppressWarnings("unchecked")
+        Map<String, List<Map<String, Object>>> options = (Map<String, List<Map<String, Object>>>) meta.get("options");
+        assertEquals("area-a", options.get("workArea").get(0).get("dictValue"));
+        assertEquals("1", options.get("witnessPoint").get(0).get("dictValue"));
+        assertEquals("3", options.get("planProcess").get(0).get("dictValue"));
+        assertEquals("0", options.get("status").get(0).get("dictValue"));
     }
 
     @Test
@@ -296,6 +316,15 @@ class SfWitnessPointTemplateServiceImplTest
         dict.setStatus(status);
         dict.setDictSort(sort);
         return dict;
+    }
+
+    private Map<String, Object> metaOption(String dictType, String label, String value)
+    {
+        Map<String, Object> option = new LinkedHashMap<>();
+        option.put("dictType", dictType);
+        option.put("dictLabel", label);
+        option.put("dictValue", value);
+        return option;
     }
 
     private SysDictData systemDict(String label, String value, String isDefault)
