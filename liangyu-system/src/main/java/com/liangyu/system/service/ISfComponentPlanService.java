@@ -45,5 +45,12 @@ public interface ISfComponentPlanService
 
     Map<String, Object> importComponentPlan(MultipartFile file, String planMonth, boolean replace, String operName);
 
+    /**
+     * 下载部套件计划导入模板。
+     *
+     * @param response HTTP 响应
+     */
+    void writeImportTemplate(HttpServletResponse response);
+
     void exportComponentPlan(HttpServletResponse response, SfComponentPlanExportRequest request);
 }

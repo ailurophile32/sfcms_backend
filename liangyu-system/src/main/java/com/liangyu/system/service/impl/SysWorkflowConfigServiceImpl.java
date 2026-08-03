@@ -1046,6 +1046,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         {
             JSONObject node = nodes.getJSONObject(i);
             JSONArray actions = node.getJSONArray("actions");
+            validateRequiredActions(node, i + 1);
             if (actions != null && !actions.isEmpty())
             {
                 validateActions(actions, i + 1);
@@ -1082,6 +1083,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
             throw new ServiceException("第" + index + "个节点办理人规则不完整");
         }
         JSONArray actions = node.getJSONArray("actions");
+        validateRequiredActions(node, index);
         if (!hasEffectiveValue(actions))
         {
             throw new ServiceException("第" + index + "个节点动作不能为空");
@@ -1127,6 +1129,53 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
             {
                 throw new ServiceException("第" + nodeIndex + "个节点动作不合法：" + action);
             }
+        }
+    }
+
+    private void validateRequiredActions(JSONObject node, int nodeIndex)
+    {
+        // 保存和发布都必须显式校验必选动作，防止绕过前端写入坏配置。
+        String type = trim(node.getString("type"));
+        if (isEndNode(type))
+        {
+            return;
+        }
+        JSONArray actions = node.getJSONArray("actions");
+        if (!containsAction(actions, WorkflowAction.SUBMIT.getCode()))
+        {
+            throw new ServiceException("第" + nodeIndex + "个节点必须勾选提交");
+        }
+        if (isApprovalNode(type) && !containsAction(actions, WorkflowAction.REJECT.getCode()))
+        {
+            throw new ServiceException("第" + nodeIndex + "个节点为审批节点，必须勾选退回");
+        }
+    }
+
+    private boolean containsAction(JSONArray actions, String expected)
+    {
+        if (actions == null)
+        {
+            return false;
+        }
+        for (int i = 0; i < actions.size(); i++)
+        {
+            if (expected.equals(trim(actions.getString(i))))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean isApprovalNode(String type)
+    {
+        try
+        {
+            return WorkflowNodeType.APPROVAL == WorkflowNodeType.fromValue(type);
+        }
+        catch (IllegalArgumentException e)
+        {
+            return false;
         }
     }
 

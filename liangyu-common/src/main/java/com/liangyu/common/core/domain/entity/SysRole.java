@@ -7,6 +7,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import com.liangyu.common.annotation.Excel;
 import com.liangyu.common.annotation.Excel.ColumnType;
+import com.liangyu.common.constant.Constants;
 import com.liangyu.common.core.domain.BaseEntity;
 
 /**
@@ -88,7 +89,7 @@ public class SysRole extends BaseEntity
 
     public boolean isAdmin()
     {
-        return isAdmin(this.roleId);
+        return isAdmin(this.roleId) || Constants.SUPER_ADMIN.equals(this.roleKey);
     }
 
     public static boolean isAdmin(Long roleId)

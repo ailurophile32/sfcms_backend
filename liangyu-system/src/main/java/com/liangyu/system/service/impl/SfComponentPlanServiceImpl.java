@@ -27,6 +27,7 @@ import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.usermodel.WorkbookFactory;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -492,11 +493,38 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
     }
 
     /**
-     * 读取通过格式校验的导入文件原始字节，供解析与错误标注共用。
+     * 下载与当前解析器 Sheet 名和表头一致的部套件计划导入模板。
      *
-     * 输入：有效的 Excel 上传文件。
-     * 输出：原始工作簿字节。
-     * 约束：读取失败时不继续创建或覆盖部套件计划数据。
+     * @param response HTTP 响应
+     */
+    @Override
+    public void writeImportTemplate(HttpServletResponse response)
+    {
+        try (Workbook workbook = new XSSFWorkbook())
+        {
+            Sheet sheet = workbook.createSheet(SHEET_NAME);
+            List<String> headers = standardHeaderLabels();
+            Row headerRow = sheet.createRow(0);
+            for (int i = 0; i < headers.size(); i++)
+            {
+                headerRow.createCell(i).setCellValue(headers.get(i));
+                sheet.setColumnWidth(i, 20 * 256);
+            }
+            response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+            FileUtils.setAttachmentResponseHeader(response, "部套件计划导入模板.xlsx");
+            workbook.write(response.getOutputStream());
+        }
+        catch (IOException e)
+        {
+            throw new ServiceException("部套件计划导入模板下载失败");
+        }
+    }
+
+    /**
+     * Read the already validated upload bytes for parsing and error marking.
+     *
+     * @param file Excel upload file
+     * @return original workbook bytes
      */
     private byte[] readWorkbookBytes(MultipartFile file)
     {
