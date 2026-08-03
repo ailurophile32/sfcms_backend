@@ -7,10 +7,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.when;
+
+import org.mockito.MockedStatic;
+import com.liangyu.common.utils.SecurityUtils;
 
 import java.io.ByteArrayOutputStream;
 import java.lang.reflect.Field;
@@ -2508,5 +2512,60 @@ class SfWorkContactServiceImplTest
         assertEquals(1, rows.size());
         assertEquals("GZLX-002", rows.get(0).getContactNo());
         verify(mapper).selectWorkContactList(query);
+    }
+
+    @Test
+    void selectWorkContactMetaReturnsInitialCanStartBasedOnFirstNodeAssignee()
+    {
+        SysWorkflowConfigSnapshot snapshot = new SysWorkflowConfigSnapshot();
+        snapshot.setConfigSnapshot(workflowInstance(0, "信息录入").getConfigSnapshot());
+        when(workflowInstanceService.ensureEnabledWorkflowSnapshot(
+                BusinessFormKey.WORK_CONTACT.code(), null)).thenReturn(snapshot);
+
+        try (MockedStatic<SecurityUtils> securityUtilsMock = mockStatic(SecurityUtils.class))
+        {
+            securityUtilsMock.when(SecurityUtils::getUserId).thenReturn(10L);
+            when(workflowInstanceService.isFirstNodeAssignee(
+                    BusinessFormKey.WORK_CONTACT.code(), 10L)).thenReturn(true);
+
+            Map<String, Object> meta = service.selectWorkContactMeta();
+
+            assertTrue((Boolean) meta.get("initialCanStart"));
+            assertTrue((Boolean) meta.get("firstNodeHasAssignees"));
+        }
+    }
+
+    @Test
+    void selectWorkContactMetaReturnsFalseForInitialCanStartWhenUserIsNotFirstNodeAssignee()
+    {
+        SysWorkflowConfigSnapshot snapshot = new SysWorkflowConfigSnapshot();
+        snapshot.setConfigSnapshot(workflowInstance(0, "信息录入").getConfigSnapshot());
+        when(workflowInstanceService.ensureEnabledWorkflowSnapshot(
+                BusinessFormKey.WORK_CONTACT.code(), null)).thenReturn(snapshot);
+
+        try (MockedStatic<SecurityUtils> securityUtilsMock = mockStatic(SecurityUtils.class))
+        {
+            securityUtilsMock.when(SecurityUtils::getUserId).thenReturn(99L);
+            when(workflowInstanceService.isFirstNodeAssignee(
+                    BusinessFormKey.WORK_CONTACT.code(), 99L)).thenReturn(false);
+
+            Map<String, Object> meta = service.selectWorkContactMeta();
+
+            assertFalse((Boolean) meta.get("initialCanStart"));
+        }
+    }
+
+    @Test
+    void selectWorkContactMetaDegradesInitialCanStartToFalseWhenSecurityContextIsUnavailable()
+    {
+        SysWorkflowConfigSnapshot snapshot = new SysWorkflowConfigSnapshot();
+        snapshot.setConfigSnapshot(workflowInstance(0, "信息录入").getConfigSnapshot());
+        when(workflowInstanceService.ensureEnabledWorkflowSnapshot(
+                BusinessFormKey.WORK_CONTACT.code(), null)).thenReturn(snapshot);
+
+        // SecurityUtils 未 Mock 时内部将抛出 ServiceException 异常，应安全退化为 false
+        Map<String, Object> meta = service.selectWorkContactMeta();
+
+        assertFalse((Boolean) meta.get("initialCanStart"));
     }
 }

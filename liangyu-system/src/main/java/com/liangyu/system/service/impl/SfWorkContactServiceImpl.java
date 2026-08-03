@@ -179,8 +179,11 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
     /**
      * 组装信息录入页元数据。
      * 输入：无。
-     * 输出：问题分类与启用部门候选。
-     * 约束：候选部门来自组织架构且仅保留启用项。
+     * 输出：问题分类、启用部门候选及当前用户的发起权限。
+     * 约束：候选部门来自组织架构且仅保留启用项；
+     *       initialCanStart 由后端权威计算：首节点未配置办理人时仅要求已登录，
+     *       首节点已配置办理人时严格匹配 isFirstNodeAssignee；
+     *       SecurityContext 不可用时（如单元测试场景）退化为 false。
      */
     @Override
     public Map<String, Object> selectWorkContactMeta()
@@ -191,8 +194,47 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         meta.put("departmentOptions", selectActiveDepartmentOptions());
         String workflowSnapshot = enabledWorkflowSnapshotOrEmpty();
         meta.put("workflowNodes", workflowNodes(workflowSnapshot));
-        meta.put("firstNodeHasAssignees", firstNodeHasAssignees(workflowSnapshot));
+        boolean hasAssignees = firstNodeHasAssignees(workflowSnapshot);
+        meta.put("firstNodeHasAssignees", hasAssignees);
+        meta.put("initialCanStart", resolveInitialCanStart(hasAssignees));
         return meta;
+    }
+
+    /**
+     * 判断当前登录用户是否满足"可发起工作联系单流程"的前置条件。
+     * 输入：首节点是否配置了办理人。
+     * 输出：true 表示可发起，false 表示不满足条件或 SecurityContext 不可用。
+     * 约束：首节点未配置办理人时只要登录即可；已配置时严格匹配 isFirstNodeAssignee。
+     */
+    private boolean resolveInitialCanStart(boolean hasAssignees)
+    {
+        Long currentUserId;
+        try
+        {
+            currentUserId = SecurityUtils.getUserId();
+        }
+        catch (Exception ignored)
+        {
+            // SecurityContext 不可用时（如单元测试）降级为不可发起。
+            return false;
+        }
+        if (currentUserId == null)
+        {
+            return false;
+        }
+        if (!hasAssignees)
+        {
+            return true;
+        }
+        try
+        {
+            return workflowInstanceService.isFirstNodeAssignee(
+                    BusinessFormKey.WORK_CONTACT.code(), currentUserId);
+        }
+        catch (Exception ignored)
+        {
+            return false;
+        }
     }
 
     /**
