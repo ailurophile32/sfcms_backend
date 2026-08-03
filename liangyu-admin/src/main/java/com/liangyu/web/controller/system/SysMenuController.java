@@ -14,12 +14,10 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import com.liangyu.common.annotation.Log;
-import com.liangyu.common.constant.UserConstants;
 import com.liangyu.common.core.controller.BaseController;
 import com.liangyu.common.core.domain.AjaxResult;
 import com.liangyu.common.core.domain.entity.SysMenu;
 import com.liangyu.common.enums.BusinessType;
-import com.liangyu.common.utils.StringUtils;
 import com.liangyu.system.service.ISysMenuService;
 
 /**
@@ -90,10 +88,6 @@ public class SysMenuController extends BaseController
         {
             return error("新增菜单'" + menu.getMenuName() + "'失败，菜单名称已存在");
         }
-        else if (UserConstants.YES_FRAME.equals(menu.getIsFrame()) && !StringUtils.ishttp(menu.getPath()))
-        {
-            return error("新增菜单'" + menu.getMenuName() + "'失败，地址必须以http(s)://开头");
-        }
         else if (!menuService.checkRouteConfigUnique(menu))
         {
             return error("新增菜单'" + menu.getMenuName() + "'失败，路由名称或地址已存在");
@@ -113,10 +107,6 @@ public class SysMenuController extends BaseController
         if (!menuService.checkMenuNameUnique(menu))
         {
             return error("修改菜单'" + menu.getMenuName() + "'失败，菜单名称已存在");
-        }
-        else if (UserConstants.YES_FRAME.equals(menu.getIsFrame()) && !StringUtils.ishttp(menu.getPath()))
-        {
-            return error("修改菜单'" + menu.getMenuName() + "'失败，地址必须以http(s)://开头");
         }
         else if (menu.getMenuId().equals(menu.getParentId()))
         {

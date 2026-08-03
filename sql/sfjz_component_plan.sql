@@ -84,22 +84,6 @@ INSERT INTO `sys_menu` (menu_name, parent_id, order_num, path, component, query,
 SELECT '部套件计划导出', @component_plan_menu_id, 6, '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:componentPlan:export', '#', 'admin', sysdate(), '', NULL, ''
 WHERE NOT EXISTS (SELECT 1 FROM `sys_menu` WHERE perms = 'planManagement:componentPlan:export');
 
--- ponytail: 只给已有菜单管理权限的角色授权；业务角色由管理员在角色管理中再分配。
-INSERT INTO `sys_role_menu` (role_id, menu_id)
-SELECT DISTINCT role_menu.role_id, component_menu.menu_id
-FROM `sys_role_menu` role_menu
-JOIN `sys_menu` menu_permission
-  ON menu_permission.menu_id = role_menu.menu_id
- AND menu_permission.perms = 'system:menu:list'
-JOIN `sys_menu` component_menu
-  ON component_menu.menu_id = @component_plan_menu_id
-  OR component_menu.parent_id = @component_plan_menu_id
-WHERE NOT EXISTS (
-  SELECT 1 FROM `sys_role_menu` exists_role_menu
-  WHERE exists_role_menu.role_id = role_menu.role_id
-    AND exists_role_menu.menu_id = component_menu.menu_id
-);
-
 -- ----------------------------
 -- 工区业务字典：缺失时初始化，存在时只补引用页
 -- ----------------------------
