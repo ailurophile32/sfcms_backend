@@ -49,6 +49,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
     private static final long WORKFLOW_CONFIG_MENU_ID = 151L;
     private static final Pattern FLOW_CODE_PATTERN = Pattern.compile("^[A-Z][A-Z0-9_]{2,31}$");
     private static final Pattern NODE_CODE_PATTERN = Pattern.compile("^[A-Z][A-Z0-9_]{1,63}$");
+    private static final List<String> OPERATOR_STRATEGY_ORDER = List.of("role", "workArea", "department", "externalCompany");
 
     private final SysWorkflowConfigMapper workflowConfigMapper;
 
@@ -1248,7 +1249,14 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
 
     private boolean hasOperatorRule(JSONObject node)
     {
-        return hasOperatorAssignee(activeOperatorConfig(node));
+        for (JSONObject config : orderedOperatorConfigs(node))
+        {
+            if (hasOperatorAssignee(config))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     private boolean hasOperatorAssignee(JSONObject config)
@@ -1292,11 +1300,45 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
     private void validateAssigneeIds(JSONObject node, int index)
     {
         // 发布后的最终办理人只认显式用户ID，角色和部门仅用于配置时筛选。
-        validateOperatorConfigIds(activeOperatorConfig(node), index);
+        for (JSONObject config : orderedOperatorConfigs(node))
+        {
+            validateOperatorConfigIds(config, index);
+        }
         if (isEnabled(node.get("ccEnabled")))
         {
             validateUserIds(toLongList(node.getJSONArray("ccTargetIds")), "第" + index + "个节点抄送对象无效");
         }
+    }
+
+    private List<JSONObject> orderedOperatorConfigs(JSONObject node)
+    {
+        // 发布校验必须和运行快照同口径，遍历配置页保存的全部办理人来源。
+        JSONObject configs = node.getJSONObject("operatorConfigs");
+        if (configs == null || configs.isEmpty())
+        {
+            return List.of(activeOperatorConfig(node));
+        }
+        List<JSONObject> ordered = new ArrayList<>();
+        for (String strategy : OPERATOR_STRATEGY_ORDER)
+        {
+            JSONObject config = configs.getJSONObject(strategy);
+            if (config != null)
+            {
+                ordered.add(config);
+            }
+        }
+        for (String strategy : configs.keySet())
+        {
+            if (!OPERATOR_STRATEGY_ORDER.contains(strategy))
+            {
+                JSONObject config = configs.getJSONObject(strategy);
+                if (config != null)
+                {
+                    ordered.add(config);
+                }
+            }
+        }
+        return ordered;
     }
 
     private JSONObject activeOperatorConfig(JSONObject node)

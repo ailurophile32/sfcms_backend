@@ -11,8 +11,8 @@ public enum CnncQualityPlanChangeStatus
     WAIT_APPROVAL(2, "待批准"),
     /** 待监造确认，编码 3。 */
     WAIT_SUPERVISION(3, "待监造确认"),
-    /** 已批准，编码 4。 */
-    APPROVED(4, "已批准"),
+    /** 已完成，编码 4。 */
+    APPROVED(4, "已完成"),
     /** 已关闭，编码 5。 */
     CLOSED(5, "已关闭"),
     /** 异常终止，编码 6。 */

@@ -664,14 +664,16 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         {
             throw new ServiceException("请选择要删除的质量计划");
         }
+        List<Long> draftWorkflowInstanceIds = new ArrayList<>();
         for (Long planId : planIds)
         {
-            requireDeletableNuclearQualityPlan(requireLockedExisting(planId));
+            requireDeletableNuclearQualityPlan(requireLockedExisting(planId), draftWorkflowInstanceIds);
         }
+        deleteDraftWorkflowInstances(draftWorkflowInstanceIds);
         return planMapper.deleteNuclearQualityPlanByIds(planIds);
     }
 
-    private void requireDeletableNuclearQualityPlan(SfNuclearQualityPlan plan)
+    private void requireDeletableNuclearQualityPlan(SfNuclearQualityPlan plan, List<Long> draftWorkflowInstanceIds)
     {
         String number = StringUtils.isEmpty(plan.getPlanNo()) ? "ID=" + plan.getPlanId() : plan.getPlanNo();
         String label = "核电质量计划【" + number + "】";
@@ -707,6 +709,11 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             throw new ServiceException(label + "流程实例“" + plan.getWorkflowInstanceId() + "”不存在，不能删除");
         }
         Integer workflowStatus = instance.getInstanceStatus();
+        if (Integer.valueOf(STATUS_DRAFT).equals(status) && isRunningFirstNode(instance))
+        {
+            draftWorkflowInstanceIds.add(instance.getInstanceId());
+            return;
+        }
         if (Integer.valueOf(STATUS_COMPLETED).equals(status)
                 && Integer.valueOf(WorkflowInstanceStatus.COMPLETED.getCode()).equals(workflowStatus))
         {
@@ -718,6 +725,21 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             return;
         }
         throw new ServiceException(nuclearQualityPlanDeleteBlockedReason(label, businessStatus, workflowStatus));
+    }
+
+    private void deleteDraftWorkflowInstances(List<Long> workflowInstanceIds)
+    {
+        if (!workflowInstanceIds.isEmpty())
+        {
+            workflowInstanceService.deleteWorkflowInstanceByIds(workflowInstanceIds.toArray(Long[]::new));
+        }
+    }
+
+    private boolean isRunningFirstNode(SysWorkflowInstance instance)
+    {
+        return instance != null
+                && Integer.valueOf(WorkflowInstanceStatus.RUNNING.getCode()).equals(instance.getInstanceStatus())
+                && (instance.getCurrentNodeIndex() == null || instance.getCurrentNodeIndex() <= 0);
     }
 
     private String nuclearQualityPlanDeleteBlockedReason(String label, String businessStatus, Integer workflowStatus)
@@ -2284,11 +2306,16 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     {
         // 通用流程节点序号是业务阶段唯一来源，避免页面自行推进状态。
         plan.setWorkflowInstanceId(instance.getInstanceId());
-        int stage = (instance.getCurrentNodeIndex() == null ? 0 : instance.getCurrentNodeIndex()) + 1;
+        int index = instance.getCurrentNodeIndex() == null ? 0 : instance.getCurrentNodeIndex();
+        int stage = index + 1;
         plan.setStage(stage);
         if (Integer.valueOf(1).equals(instance.getInstanceStatus()) || stage >= STAGE_COMPLETED)
         {
             plan.setStatus(STATUS_COMPLETED);
+        }
+        else if (index <= 0)
+        {
+            plan.setStatus(STATUS_DRAFT);
         }
         else if (stage <= STAGE_PROCESS_PREPARATION)
         {

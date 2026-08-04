@@ -1,6 +1,7 @@
 package com.liangyu.system.service.impl;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -1886,6 +1887,28 @@ class SfWorkContactServiceImplTest
     }
 
     @Test
+    void removesFirstNodeWorkflowDraftAndWorkflowInstance()
+    {
+        SfWorkContact existing = validFactoryDraft();
+        existing.setContactId(8L);
+        existing.setCreateBy("creator");
+        existing.setRevision(2);
+        SysWorkflowInstance instance = workflowInstance(0, "信息录入");
+        when(mapper.selectWorkContactByIdForUpdate(8L)).thenReturn(existing);
+        when(workflowInstanceService.selectWorkflowInstanceByBusiness(
+                BusinessFormKey.WORK_CONTACT.code(), 8L)).thenReturn(instance);
+        when(dqtUploadRecordMapper.selectCreatedUploadIdsByContactIdForUpdate(8L)).thenReturn(List.of());
+        when(mapper.softDeleteWorkContact(existing)).thenReturn(1);
+
+        assertEquals(1, service.removeDraft(8L, "manager"));
+
+        ArgumentCaptor<Long[]> captor = ArgumentCaptor.forClass(Long[].class);
+        verify(workflowInstanceService).deleteWorkflowInstanceByIds(captor.capture());
+        assertArrayEquals(new Long[] { 88L }, captor.getValue());
+        verify(mapper).softDeleteWorkContact(existing);
+    }
+
+    @Test
     void rejectsRemovalWhenWorkflowIsRunning()
     {
         SfWorkContact existing = validFactoryDraft();
@@ -1900,6 +1923,23 @@ class SfWorkContactServiceImplTest
 
         assertEquals("工作联系单【ID=8】流程仍在运行，不能删除", error.getMessage());
         verify(mapper, never()).softDeleteWorkContact(any(SfWorkContact.class));
+    }
+
+    @Test
+    void displaysFirstNodeRunningWorkflowAsDraft()
+    {
+        SfWorkContact contact = validFactoryDraft();
+        contact.setContactId(8L);
+        when(mapper.selectWorkContactById(8L)).thenReturn(contact);
+        when(mapper.countVisibleWorkContact(8L, "handler", 10L, false)).thenReturn(1);
+        when(workflowInstanceService.selectWorkflowInstanceByBusiness(
+                BusinessFormKey.WORK_CONTACT.code(), 8L)).thenReturn(workflowInstance(0, "信息录入"));
+        when(workflowInstanceService.selectWorkflowTaskHistory(88L)).thenReturn(List.of());
+
+        SfWorkContact detail = service.selectWorkContactById(8L, "handler", 10L);
+
+        assertEquals("草稿", detail.getWorkflowStatus());
+        assertEquals(0, detail.getCurrentNodeIndex());
     }
 
     @Test

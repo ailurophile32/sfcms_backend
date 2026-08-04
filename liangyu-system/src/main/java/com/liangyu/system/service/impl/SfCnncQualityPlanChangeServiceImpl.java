@@ -360,14 +360,17 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
         {
             throw new ServiceException("请选择要删除的中核质量计划变更单");
         }
+        List<Long> draftWorkflowInstanceIds = new ArrayList<>();
         for (Long changeId : changeIds)
         {
-            requireDeletableCnncQualityPlanChange(requireLockedExisting(changeId));
+            requireDeletableCnncQualityPlanChange(requireLockedExisting(changeId), draftWorkflowInstanceIds);
         }
+        deleteDraftWorkflowInstances(draftWorkflowInstanceIds);
         return changeMapper.deleteCnncQualityPlanChangeByIds(changeIds);
     }
 
-    private void requireDeletableCnncQualityPlanChange(SfCnncQualityPlanChange change)
+    private void requireDeletableCnncQualityPlanChange(SfCnncQualityPlanChange change,
+            List<Long> draftWorkflowInstanceIds)
     {
         String number = StringUtils.isEmpty(change.getChangeNo()) ? "ID=" + change.getChangeId() : change.getChangeNo();
         String label = "中核质量计划变更单【" + number + "】";
@@ -403,6 +406,11 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
             throw new ServiceException(label + "流程实例“" + change.getWorkflowInstanceId() + "”不存在，不能删除");
         }
         Integer workflowStatus = instance.getInstanceStatus();
+        if (Integer.valueOf(STATUS_DRAFT).equals(status) && isRunningFirstNode(instance))
+        {
+            draftWorkflowInstanceIds.add(instance.getInstanceId());
+            return;
+        }
         if (Integer.valueOf(STATUS_APPROVED).equals(status)
                 && Integer.valueOf(WorkflowInstanceStatus.COMPLETED.getCode()).equals(workflowStatus))
         {
@@ -414,6 +422,21 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
             return;
         }
         throw new ServiceException(cnncQualityPlanChangeDeleteBlockedReason(label, businessStatus, workflowStatus));
+    }
+
+    private void deleteDraftWorkflowInstances(List<Long> workflowInstanceIds)
+    {
+        if (!workflowInstanceIds.isEmpty())
+        {
+            workflowInstanceService.deleteWorkflowInstanceByIds(workflowInstanceIds.toArray(Long[]::new));
+        }
+    }
+
+    private boolean isRunningFirstNode(SysWorkflowInstance instance)
+    {
+        return instance != null
+                && Integer.valueOf(WorkflowInstanceStatus.RUNNING.getCode()).equals(instance.getInstanceStatus())
+                && (instance.getCurrentNodeIndex() == null || instance.getCurrentNodeIndex() <= 0);
     }
 
     private String cnncQualityPlanChangeDeleteBlockedReason(String label, String businessStatus, Integer workflowStatus)

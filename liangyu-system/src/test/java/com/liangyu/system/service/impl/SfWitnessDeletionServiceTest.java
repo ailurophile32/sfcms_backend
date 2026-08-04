@@ -1,6 +1,7 @@
 package com.liangyu.system.service.impl;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -21,6 +22,7 @@ import com.liangyu.system.mapper.SfInternalWitnessPlanMapper;
 import com.liangyu.system.mapper.SfWitnessNoticeMapper;
 import com.liangyu.system.service.ISysWorkflowInstanceService;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
@@ -53,6 +55,29 @@ class SfWitnessDeletionServiceTest
         when(mapper.deleteWitnessNoticeByIds(ids, "manager")).thenReturn(2);
 
         assertEquals(2, service.deleteWitnessNoticeByIds(ids, "manager"));
+    }
+
+    @Test
+    void deletesFirstNodeDraftWitnessNoticeAndWorkflowInstance()
+    {
+        SfWitnessNoticeMapper mapper = mock(SfWitnessNoticeMapper.class);
+        ISysWorkflowInstanceService workflowService = mock(ISysWorkflowInstanceService.class);
+        SfWitnessNoticeServiceImpl service = new SfWitnessNoticeServiceImpl();
+        ReflectionTestUtils.setField(service, "witnessNoticeMapper", mapper);
+        ReflectionTestUtils.setField(service, "workflowInstanceService", workflowService);
+        SfWitnessNotice draft = witnessNotice(1L, "JZTZ-001", SfWitnessNoticeStatus.DRAFT, 11L);
+        SysWorkflowInstance instance = workflowInstance(11L, WorkflowInstanceStatus.RUNNING);
+        instance.setCurrentNodeIndex(0);
+        Long[] ids = { 1L };
+        when(mapper.selectWitnessNoticeByIdForUpdate(1L)).thenReturn(draft);
+        when(workflowService.selectWorkflowInstanceById(11L)).thenReturn(instance);
+        when(mapper.deleteWitnessNoticeByIds(ids, "manager")).thenReturn(1);
+
+        assertEquals(1, service.deleteWitnessNoticeByIds(ids, "manager"));
+
+        ArgumentCaptor<Long[]> captor = ArgumentCaptor.forClass(Long[].class);
+        verify(workflowService).deleteWorkflowInstanceByIds(captor.capture());
+        assertArrayEquals(new Long[] { 11L }, captor.getValue());
     }
 
     @Test

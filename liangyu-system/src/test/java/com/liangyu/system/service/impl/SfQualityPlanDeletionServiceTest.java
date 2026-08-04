@@ -1,6 +1,7 @@
 package com.liangyu.system.service.impl;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -19,6 +20,7 @@ import com.liangyu.system.mapper.SfCnncQualityPlanChangeMapper;
 import com.liangyu.system.mapper.SfNuclearQualityPlanMapper;
 import com.liangyu.system.service.ISysWorkflowInstanceService;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
@@ -51,6 +53,33 @@ class SfQualityPlanDeletionServiceTest
         when(mapper.deleteNuclearQualityPlanByIds(ids)).thenReturn(1);
 
         assertEquals(1, service.deleteNuclearQualityPlanByIds(ids));
+    }
+
+    @Test
+    void deletesFirstNodeDraftNuclearQualityPlanAndWorkflowInstance()
+    {
+        SfNuclearQualityPlanMapper mapper = mock(SfNuclearQualityPlanMapper.class);
+        ISysWorkflowInstanceService workflowService = mock(ISysWorkflowInstanceService.class);
+        SfNuclearQualityPlanServiceImpl service = new SfNuclearQualityPlanServiceImpl();
+        ReflectionTestUtils.setField(service, "planMapper", mapper);
+        ReflectionTestUtils.setField(service, "workflowInstanceService", workflowService);
+        SfNuclearQualityPlan plan = new SfNuclearQualityPlan();
+        plan.setPlanId(1L);
+        plan.setPlanNo("HDQP-001");
+        plan.setWorkflowInstanceId(10L);
+        plan.setStatus(NuclearQualityPlanStatus.DRAFT.getCode());
+        SysWorkflowInstance instance = workflowInstance(10L, WorkflowInstanceStatus.RUNNING);
+        instance.setCurrentNodeIndex(0);
+        Long[] ids = { 1L };
+        when(mapper.selectNuclearQualityPlanByIdForUpdate(1L)).thenReturn(plan);
+        when(workflowService.selectWorkflowInstanceById(10L)).thenReturn(instance);
+        when(mapper.deleteNuclearQualityPlanByIds(ids)).thenReturn(1);
+
+        assertEquals(1, service.deleteNuclearQualityPlanByIds(ids));
+
+        ArgumentCaptor<Long[]> captor = ArgumentCaptor.forClass(Long[].class);
+        verify(workflowService).deleteWorkflowInstanceByIds(captor.capture());
+        assertArrayEquals(new Long[] { 10L }, captor.getValue());
     }
 
     @Test
@@ -115,6 +144,33 @@ class SfQualityPlanDeletionServiceTest
         when(mapper.deleteCnncQualityPlanChangeByIds(ids)).thenReturn(1);
 
         assertEquals(1, service.deleteCnncQualityPlanChangeByIds(ids));
+    }
+
+    @Test
+    void deletesFirstNodeDraftCnncQualityPlanChangeAndWorkflowInstance()
+    {
+        SfCnncQualityPlanChangeMapper mapper = mock(SfCnncQualityPlanChangeMapper.class);
+        ISysWorkflowInstanceService workflowService = mock(ISysWorkflowInstanceService.class);
+        SfCnncQualityPlanChangeServiceImpl service = new SfCnncQualityPlanChangeServiceImpl();
+        ReflectionTestUtils.setField(service, "changeMapper", mapper);
+        ReflectionTestUtils.setField(service, "workflowInstanceService", workflowService);
+        SfCnncQualityPlanChange change = new SfCnncQualityPlanChange();
+        change.setChangeId(2L);
+        change.setChangeNo("BG-002");
+        change.setWorkflowInstanceId(20L);
+        change.setStatus(CnncQualityPlanChangeStatus.DRAFT.getCode());
+        SysWorkflowInstance instance = workflowInstance(20L, WorkflowInstanceStatus.RUNNING);
+        instance.setCurrentNodeIndex(0);
+        Long[] ids = { 2L };
+        when(mapper.selectCnncQualityPlanChangeByIdForUpdate(2L)).thenReturn(change);
+        when(workflowService.selectWorkflowInstanceById(20L)).thenReturn(instance);
+        when(mapper.deleteCnncQualityPlanChangeByIds(ids)).thenReturn(1);
+
+        assertEquals(1, service.deleteCnncQualityPlanChangeByIds(ids));
+
+        ArgumentCaptor<Long[]> captor = ArgumentCaptor.forClass(Long[].class);
+        verify(workflowService).deleteWorkflowInstanceByIds(captor.capture());
+        assertArrayEquals(new Long[] { 20L }, captor.getValue());
     }
 
     @Test

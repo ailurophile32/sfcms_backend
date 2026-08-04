@@ -50,6 +50,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     private static final int RECORD_TYPE_TASK = 0;
     private static final int RECORD_TYPE_CC_NOTICE = 2;
     private static final int READ_STATUS_UNREAD = 0;
+    private static final List<String> OPERATOR_STRATEGY_ORDER = List.of("role", "workArea", "department", "externalCompany");
 
     private final SysWorkflowConfigMapper workflowConfigMapper;
 
@@ -628,8 +629,12 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         {
             throw new ServiceException("流程实例已结束，不能继续办理");
         }
-        JSONArray nodes = readNodes(instance.getConfigSnapshot());
         int currentIndex = instance.getCurrentNodeIndex() == null ? 0 : instance.getCurrentNodeIndex();
+        if (isStarterSubmitWithoutTask(instance, "submit"))
+        {
+            refreshFirstNodeSnapshot(instance, null);
+        }
+        JSONArray nodes = readNodes(instance.getConfigSnapshot());
         JSONObject current = nodes.getJSONObject(currentIndex);
         if (!hasAction(current, "submit"))
         {
@@ -1134,7 +1139,8 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
 
     private boolean isStarterSubmitWithoutTask(SysWorkflowInstance instance, String action)
     {
-        return "submit".equals(action) && Integer.valueOf(0).equals(instance.getCurrentNodeIndex());
+        return "submit".equals(action)
+                && (instance.getCurrentNodeIndex() == null || Integer.valueOf(0).equals(instance.getCurrentNodeIndex()));
     }
 
     private void refreshFirstNodeSnapshot(SysWorkflowInstance instance, String updateBy)
@@ -1555,8 +1561,11 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
 
     private void addConfiguredAssigneeSnapshots(Map<Long, JSONObject> assignees, JSONObject node)
     {
-        // operatorConfigs 会保留多个页签的草稿，运行时只认当前 operatorStrategy。
-        addAssigneeSnapshots(assignees, activeOperatorConfig(node));
+        // 多种选择方式在配置页同时生效；运行快照按稳定顺序合并并以用户ID去重。
+        for (JSONObject config : orderedOperatorConfigs(node))
+        {
+            addAssigneeSnapshots(assignees, config);
+        }
     }
 
     private void addAssigneeSnapshots(Map<Long, JSONObject> assignees, JSONObject config)
@@ -1583,7 +1592,10 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
 
     private void addConfiguredAssigneeValues(JSONObject node, List<String> assigneeIds, List<String> assigneeNames)
     {
-        addAssigneeValues(activeOperatorConfig(node), assigneeIds, assigneeNames);
+        for (JSONObject config : orderedOperatorConfigs(node))
+        {
+            addAssigneeValues(config, assigneeIds, assigneeNames);
+        }
     }
 
     private JSONObject activeOperatorConfig(JSONObject node)
@@ -1596,18 +1608,51 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
 
     private List<Long> configuredAssigneeIds(JSONObject node)
     {
-        JSONObject config = activeOperatorConfig(node);
-        List<Long> userIds = new ArrayList<>();
-        JSONArray rules = getOperatorRules(config);
-        if (rules != null)
+        LinkedHashSet<Long> userIds = new LinkedHashSet<>();
+        for (JSONObject config : orderedOperatorConfigs(node))
         {
-            for (int i = 0; i < rules.size(); i++)
+            JSONArray rules = getOperatorRules(config);
+            if (rules != null)
             {
-                userIds.addAll(toLongList(rules.getJSONObject(i).getJSONArray("staffIds")));
+                for (int i = 0; i < rules.size(); i++)
+                {
+                    userIds.addAll(toLongList(rules.getJSONObject(i).getJSONArray("staffIds")));
+                }
+            }
+            userIds.addAll(toLongList(config.getJSONArray("operatorUserIds")));
+        }
+        return new ArrayList<>(userIds);
+    }
+
+    private List<JSONObject> orderedOperatorConfigs(JSONObject node)
+    {
+        // 配置页会同时保存多种办理人来源；运行时按固定顺序合并，避免当前页签丢人。
+        JSONObject configs = node.getJSONObject("operatorConfigs");
+        if (configs == null || configs.isEmpty())
+        {
+            return List.of(activeOperatorConfig(node));
+        }
+        List<JSONObject> ordered = new ArrayList<>();
+        for (String strategy : OPERATOR_STRATEGY_ORDER)
+        {
+            JSONObject config = configs.getJSONObject(strategy);
+            if (config != null)
+            {
+                ordered.add(config);
             }
         }
-        userIds.addAll(toLongList(config.getJSONArray("operatorUserIds")));
-        return userIds;
+        for (String strategy : configs.keySet())
+        {
+            if (!OPERATOR_STRATEGY_ORDER.contains(strategy))
+            {
+                JSONObject config = configs.getJSONObject(strategy);
+                if (config != null)
+                {
+                    ordered.add(config);
+                }
+            }
+        }
+        return ordered;
     }
 
     private List<Long> snapshotAssigneeIds(JSONArray assignees)

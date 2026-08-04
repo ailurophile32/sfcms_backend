@@ -406,6 +406,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         {
             throw new ServiceException("请选择要删除的见证通知");
         }
+        List<Long> draftWorkflowInstanceIds = new ArrayList<>();
         for (Long noticeId : noticeIds)
         {
             SfWitnessNotice notice = witnessNoticeMapper.selectWitnessNoticeByIdForUpdate(noticeId);
@@ -413,12 +414,13 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
             {
                 throw new ServiceException("见证通知【ID=" + noticeId + "】不存在或已删除，不能删除");
             }
-            requireDeletable(notice);
+            requireDeletable(notice, draftWorkflowInstanceIds);
         }
+        deleteDraftWorkflowInstances(draftWorkflowInstanceIds);
         return witnessNoticeMapper.deleteWitnessNoticeByIds(noticeIds, operName);
     }
 
-    private void requireDeletable(SfWitnessNotice notice)
+    private void requireDeletable(SfWitnessNotice notice, List<Long> draftWorkflowInstanceIds)
     {
         String number = StringUtils.isEmpty(notice.getNoticeNo()) ? "ID=" + notice.getNoticeId() : notice.getNoticeNo();
         String label = "见证通知【" + number + "】";
@@ -433,9 +435,9 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
             {
                 return;
             }
-            throw new ServiceException(label + "业务状态为“草稿”但已存在流程实例，不能删除");
         }
-        if (!Integer.valueOf(STATUS_PROCESSING).equals(status)
+        if (!Integer.valueOf(STATUS_DRAFT).equals(status)
+                && !Integer.valueOf(STATUS_PROCESSING).equals(status)
                 && !Integer.valueOf(STATUS_CLOSED).equals(status)
                 && !Integer.valueOf(STATUS_TERMINATED).equals(status))
         {
@@ -452,6 +454,11 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
             throw new ServiceException(label + "流程实例“" + notice.getWorkflowInstanceId() + "”不存在，不能删除");
         }
         Integer workflowStatus = instance.getInstanceStatus();
+        if (Integer.valueOf(STATUS_DRAFT).equals(status) && isRunningFirstNode(instance))
+        {
+            draftWorkflowInstanceIds.add(instance.getInstanceId());
+            return;
+        }
         if (Integer.valueOf(STATUS_CLOSED).equals(status)
                 && Integer.valueOf(WorkflowInstanceStatus.COMPLETED.getCode()).equals(workflowStatus))
         {
@@ -487,6 +494,21 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
             throw new ServiceException(label + "业务状态“" + businessStatus + "”与流程状态“管理员终止”不一致，不能删除");
         }
         throw new ServiceException(label + "流程状态未知（" + workflowStatus + "），不能删除");
+    }
+
+    private void deleteDraftWorkflowInstances(List<Long> workflowInstanceIds)
+    {
+        if (!workflowInstanceIds.isEmpty())
+        {
+            workflowInstanceService.deleteWorkflowInstanceByIds(workflowInstanceIds.toArray(Long[]::new));
+        }
+    }
+
+    private boolean isRunningFirstNode(SysWorkflowInstance instance)
+    {
+        return instance != null
+                && Integer.valueOf(WorkflowInstanceStatus.RUNNING.getCode()).equals(instance.getInstanceStatus())
+                && (instance.getCurrentNodeIndex() == null || instance.getCurrentNodeIndex() <= 0);
     }
 
     private String witnessNoticeStatusLabel(Integer status)

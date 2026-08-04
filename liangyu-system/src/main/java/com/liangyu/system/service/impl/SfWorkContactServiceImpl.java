@@ -410,6 +410,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
             throw new ServiceException("请选择要删除的工作联系单");
         }
         List<SfWorkContact> contacts = new ArrayList<>();
+        List<Long> draftWorkflowInstanceIds = new ArrayList<>();
         Set<Long> uniqueIds = new LinkedHashSet<>();
         for (Long contactId : contactIds)
         {
@@ -419,10 +420,11 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
             }
             if (uniqueIds.add(contactId))
             {
-                contacts.add(requireDeletableContact(contactId, operName));
+                contacts.add(requireDeletableContact(contactId, operName, draftWorkflowInstanceIds));
             }
         }
 
+        deleteDraftWorkflowInstances(draftWorkflowInstanceIds);
         int count = 0;
         for (SfWorkContact existing : contacts)
         {
@@ -445,7 +447,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         return count;
     }
 
-    private SfWorkContact requireDeletableContact(Long contactId, String operName)
+    private SfWorkContact requireDeletableContact(Long contactId, String operName, List<Long> draftWorkflowInstanceIds)
     {
         SfWorkContact existing = workContactMapper.selectWorkContactByIdForUpdate(contactId);
         if (existing == null)
@@ -461,6 +463,11 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
             {
                 throw new ServiceException(label + "仅创建人可以删除草稿");
             }
+            return existing;
+        }
+        if (isRunningFirstNode(instance))
+        {
+            draftWorkflowInstanceIds.add(instance.getInstanceId());
             return existing;
         }
         Integer status = instance.getInstanceStatus();
@@ -486,6 +493,14 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
             throw new ServiceException(label + "流程已撤回或被系统取消，不能删除");
         }
         throw new ServiceException(label + "流程状态未知（" + status + "），不能删除");
+    }
+
+    private void deleteDraftWorkflowInstances(List<Long> workflowInstanceIds)
+    {
+        if (!workflowInstanceIds.isEmpty())
+        {
+            workflowInstanceService.deleteWorkflowInstanceByIds(workflowInstanceIds.toArray(Long[]::new));
+        }
     }
 
     private String workContactDeleteLabel(SfWorkContact contact)
@@ -2330,7 +2345,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         contact.setCurrentNode(instance.getCurrentNodeName());
         contact.setCurrentAssigneeName(instance.getCurrentAssigneeName());
         contact.setInstanceStatus(instance.getInstanceStatus());
-        contact.setWorkflowStatus(workflowStatus(instance.getInstanceStatus()));
+        contact.setWorkflowStatus(workflowStatus(instance));
         contact.setWorkflowNodes(workflowNodes(instance.getConfigSnapshot()));
         contact.setWorkflowTaskHistory(
                 workflowInstanceService.selectWorkflowTaskHistory(instance.getInstanceId()));
@@ -2394,8 +2409,13 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
     }
 
     /** 将实例状态映射为联系单展示状态，不写入业务表。 */
-    private String workflowStatus(Integer status)
+    private String workflowStatus(SysWorkflowInstance instance)
     {
+        Integer status = instance == null ? null : instance.getInstanceStatus();
+        if (isRunningFirstNode(instance))
+        {
+            return "草稿";
+        }
         if (Integer.valueOf(WorkflowInstanceStatus.COMPLETED.getCode()).equals(status))
         {
             return "已关闭";
@@ -2406,6 +2426,13 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
             return "已终止";
         }
         return "审批中";
+    }
+
+    private boolean isRunningFirstNode(SysWorkflowInstance instance)
+    {
+        return instance != null
+                && Integer.valueOf(WorkflowInstanceStatus.RUNNING.getCode()).equals(instance.getInstanceStatus())
+                && (instance.getCurrentNodeIndex() == null || instance.getCurrentNodeIndex() <= 0);
     }
 
     /** 将工作联系单列表行转换为稳定的归档导出行。 */
