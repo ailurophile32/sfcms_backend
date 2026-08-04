@@ -1,0 +1,5 @@
+{"file":".trellis/spec/backend/index.md","reason":"执行后端全量影响范围质量检查"}
+{"file":".trellis/spec/backend/module-metadata-contracts.md","reason":"复核生产调度工作表必需/可选语义与模板兼容"}
+{"file":".trellis/spec/backend/error-handling.md","reason":"复核文件级错误没有被错误吞掉"}
+{"file":".trellis/spec/backend/quality-guidelines.md","reason":"复核聚焦测试与代码质量"}
+{"file":".trellis/spec/guides/code-reuse-thinking-guide.md","reason":"复核共享常量和所有调用方一致性"}

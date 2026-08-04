@@ -1,5 +1,7 @@
 package com.liangyu.system.service.impl;
 
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -9,20 +11,28 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.CellStyle;
 import org.apache.poi.ss.usermodel.DataFormatter;
+import org.apache.poi.ss.usermodel.FillPatternType;
+import org.apache.poi.ss.usermodel.Font;
+import org.apache.poi.ss.usermodel.IndexedColors;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.usermodel.WorkbookFactory;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.apache.ibatis.exceptions.TooManyResultsException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
+import com.liangyu.common.config.LiangYuConfig;
 import com.liangyu.common.constant.UserConstants;
 import com.liangyu.common.core.domain.entity.SysDictData;
 import com.liangyu.common.exception.ServiceException;
@@ -53,6 +63,8 @@ import com.liangyu.system.service.ISysDictTypeService;
 @Service
 public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplateService
 {
+    private static final Logger logger = LoggerFactory.getLogger(SfWitnessPointTemplateServiceImpl.class);
+
     private static final String SHEET_NAME = "见证点模板明细";
 
     private static final String WORK_AREA_DICT = "work_area";
@@ -107,7 +119,6 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         dictTypes.put("workArea", WORK_AREA_DICT);
         dictTypes.put("witnessPoint", WITNESS_POINT_DICT);
         dictTypes.put("planProcess", PLAN_PROCESS_DICT);
-        dictTypes.put("status", NORMAL_DISABLE_DICT);
 
         Map<String, Object> excel = new LinkedHashMap<>();
         excel.put("sheetName", SHEET_NAME);
@@ -117,7 +128,6 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         options.put("workArea", new ArrayList<>());
         options.put("witnessPoint", new ArrayList<>());
         options.put("planProcess", new ArrayList<>());
-        options.put("status", new ArrayList<>());
         List<Map<String, Object>> businessOptions = templateMapper.selectWitnessPointTemplateMetaOptions(
             WITNESS_TEMPLATE_MENU_ID, List.of(WORK_AREA_DICT, WITNESS_POINT_DICT, PLAN_PROCESS_DICT));
         for (Map<String, Object> option : businessOptions)
@@ -135,15 +145,6 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
             {
                 options.get("planProcess").add(option);
             }
-        }
-        for (SysDictData status : sysDictTypeService.selectDictDataByType(NORMAL_DISABLE_DICT))
-        {
-            Map<String, Object> option = new LinkedHashMap<>();
-            option.put("dictCode", status.getDictCode());
-            option.put("dictLabel", status.getDictLabel());
-            option.put("dictValue", status.getDictValue());
-            option.put("listClass", status.getListClass());
-            options.get("status").add(option);
         }
         if (options.get("workArea").isEmpty() || options.get("witnessPoint").isEmpty()
             || options.get("planProcess").isEmpty())
@@ -281,11 +282,27 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         result.put("skipped", parseResult.skippedRows);
         result.put("createdDicts", parseResult.createdDicts);
         result.put("errors", parseResult.errors);
-        if (parseResult.validRows.isEmpty())
+
+        // 生成错误文件
+        if (!parseResult.errors.isEmpty())
+        {
+            String errorFileName = generateErrorWorkbook(file, parseResult.errors, parseResult.headerMap);
+            if (errorFileName != null)
+            {
+                result.put("errorFileName", errorFileName);
+                result.put("errorWorkbookMode", true);
+            }
+        }
+
+        // 全有或全无：如果有任何错误，拒绝整个导入
+        if (!parseResult.errors.isEmpty())
         {
             result.put("success", 0);
+            result.put("failed", parseResult.totalRows);
             return result;
         }
+
+        // 全部校验通过，批量导入
         int successRows = 0;
         for (SfWitnessPointTemplate template : parseResult.validRows)
         {
@@ -296,6 +313,7 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
             successRows++;
         }
         result.put("success", successRows);
+        result.put("failed", 0);
         return result;
     }
 
@@ -333,7 +351,6 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         {
             template.setMatchOffset(DEFAULT_MATCH_OFFSET);
         }
-        template.setStatus(StringUtils.trimToEmpty(template.getStatus()));
     }
 
     /**
@@ -365,8 +382,6 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
             throw new ServiceException("作业计划工序不能为空");
         }
         template.setIsNuclear(normalizeBusinessYesNo(template.getIsNuclear(), "是否核电"));
-        template.setStatus(matchSystemDictValue(template.getStatus(),
-            loadSystemDicts(NORMAL_DISABLE_DICT, "状态"), "状态", true));
         if (template.getMatchOffset() == null)
         {
             throw new ServiceException("匹配修正天数不能为空");
@@ -396,20 +411,17 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         DictContext workAreas = loadDictContext(WORK_AREA_DICT, "工区");
         DictContext witnessPoints = loadDictContext(WITNESS_POINT_DICT, "见证点");
         DictContext planProcesses = loadDictContext(PLAN_PROCESS_DICT, "作业计划工序");
-        List<SysDictData> statusOptions = loadSystemDicts(NORMAL_DISABLE_DICT, "状态");
         Set<String> importMatchKeys = new HashSet<>();
         try (InputStream inputStream = file.getInputStream(); Workbook workbook = WorkbookFactory.create(inputStream))
         {
-            Sheet sheet = workbook.getSheet(SHEET_NAME);
-            if (sheet == null)
-            {
-                throw new ServiceException("导入失败：缺少“见证点模板明细”工作表，请更换正确模板文件");
-            }
+            Sheet sheet = findSheet(workbook);
             Map<String, Integer> header = findHeader(sheet);
             if (header.isEmpty())
             {
-                throw new ServiceException("导入失败：表头需包含" + String.join("、", standardHeaderLabels()));
+                throw new ServiceException("导入失败: 工作表[" + sheet.getSheetName() + "]的表头格式不正确, 请确保包含: "
+                    + String.join(", ", standardHeaderLabels()));
             }
+            result.headerMap = header;
             int startRow = header.get("_row") + 1;
             for (int i = startRow; i <= sheet.getLastRowNum(); i++)
             {
@@ -423,7 +435,7 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
                 {
                     SfWitnessPointTemplate template =
                         readImportTemplate(row, header, workAreas, witnessPoints, planProcesses,
-                            statusOptions, result, operName);
+                            result, operName);
                     String witnessInput = template.getWitnessPoint();
                     String matchKey = buildMatchKey(template);
                     if (!importMatchKeys.add(matchKey))
@@ -563,7 +575,7 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
     }
 
     private SfWitnessPointTemplate readImportTemplate(Row row, Map<String, Integer> header, DictContext workAreas,
-        DictContext witnessPoints, DictContext planProcesses, List<SysDictData> statusOptions,
+        DictContext witnessPoints, DictContext planProcesses,
         ImportParseResult result, String operName)
     {
         SfWitnessPointTemplate template = new SfWitnessPointTemplate();
@@ -579,7 +591,6 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         template.setWitnessPoint(witnessPoint);
         validateImportTemplate(template);
         template.setPlanProcess(resolveImportDictValue(planProcess, planProcesses, "作业计划工序", operName, result));
-        template.setStatus(matchImportSystemDictValue("", statusOptions, "状态", true));
         normalize(template);
         return template;
     }
@@ -644,7 +655,47 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         {
             return "";
         }
-        return StringUtils.trimToEmpty(new DataFormatter().formatCellValue(cell));
+        String rawValue = new DataFormatter().formatCellValue(cell);
+        return normalizeText(rawValue);
+    }
+
+    /**
+     * 规范化文本：去除首尾和连续空格，统一括号为全角。
+     *
+     * @param input 原始输入
+     * @return 规范化后的文本
+     */
+    private String normalizeText(String input)
+    {
+        if (StringUtils.isBlank(input))
+        {
+            return "";
+        }
+        String normalized = input.trim();
+        normalized = normalized.replaceAll("\\s+", " ");
+        normalized = normalized.replace("(", "（").replace(")", "）");
+        return normalized;
+    }
+
+    /**
+     * 智能查找工作表：优先使用标准名称，降级使用第一个工作表。
+     *
+     * @param workbook Excel 工作簿
+     * @return 工作表
+     */
+    private Sheet findSheet(Workbook workbook)
+    {
+        Sheet sheet = workbook.getSheet(SHEET_NAME);
+        if (sheet == null && workbook.getNumberOfSheets() > 0)
+        {
+            sheet = workbook.getSheetAt(0);
+            logger.info("未找到工作表[{}]，已使用第一个工作表[{}]", SHEET_NAME, sheet.getSheetName());
+        }
+        if (sheet == null)
+        {
+            throw new ServiceException("导入失败：Excel 文件中没有可用的工作表");
+        }
+        return sheet;
     }
 
     /**
@@ -773,10 +824,13 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
 
     private SfDictData findDict(String input, List<SfDictData> items)
     {
+        String normalizedInput = normalizeText(input);
         for (SfDictData dict : items)
         {
-            if (input.equalsIgnoreCase(StringUtils.defaultString(dict.getDictValue()))
-                || input.equals(StringUtils.defaultString(dict.getDictLabel())))
+            String normalizedValue = normalizeText(StringUtils.defaultString(dict.getDictValue()));
+            String normalizedLabel = normalizeText(StringUtils.defaultString(dict.getDictLabel()));
+            if (normalizedInput.equalsIgnoreCase(normalizedValue)
+                || normalizedInput.equals(normalizedLabel))
             {
                 return dict;
             }
@@ -927,6 +981,139 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
     {
     }
 
+    /**
+     * 生成错误标记文件。
+     *
+     * @param file 原始上传文件
+     * @param errors 错误列表
+     * @param headerMap 列名到列索引的映射
+     * @return 错误文件名（仅文件名，不含路径），生成失败返回 null
+     */
+    private String generateErrorWorkbook(MultipartFile file, List<Map<String, Object>> errors,
+        Map<String, Integer> headerMap)
+    {
+        if (errors == null || errors.isEmpty() || headerMap == null)
+        {
+            return null;
+        }
+        try (InputStream inputStream = file.getInputStream(); Workbook workbook = WorkbookFactory.create(inputStream))
+        {
+            Sheet sheet = findSheet(workbook);
+            CellStyle errorRowStyle = createErrorRowStyle(workbook);
+            CellStyle errorCellStyle = createErrorCellStyle(workbook);
+            Row headerRow = sheet.getRow(headerMap.get("_row"));
+            int errorColIndex = headerRow.getLastCellNum();
+            Cell errorHeaderCell = headerRow.createCell(errorColIndex);
+            errorHeaderCell.setCellValue("错误说明");
+            Map<Integer, List<Map<String, Object>>> errorsByRow = new HashMap<>();
+            for (Map<String, Object> error : errors)
+            {
+                int rowNumber = (int) error.get("rowNumber");
+                errorsByRow.computeIfAbsent(rowNumber, k -> new ArrayList<>()).add(error);
+            }
+            for (Map.Entry<Integer, List<Map<String, Object>>> entry : errorsByRow.entrySet())
+            {
+                int rowNumber = entry.getKey();
+                List<Map<String, Object>> rowErrors = entry.getValue();
+                Row row = sheet.getRow(rowNumber + headerMap.get("_row"));
+                if (row == null)
+                {
+                    continue;
+                }
+                for (int j = 0; j < row.getLastCellNum(); j++)
+                {
+                    Cell cell = row.getCell(j);
+                    if (cell != null)
+                    {
+                        CellStyle combinedStyle = workbook.createCellStyle();
+                        combinedStyle.cloneStyleFrom(cell.getCellStyle());
+                        combinedStyle.setFillForegroundColor(IndexedColors.LIGHT_YELLOW.getIndex());
+                        combinedStyle.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+                        cell.setCellStyle(combinedStyle);
+                    }
+                }
+                StringBuilder errorMessages = new StringBuilder();
+                for (Map<String, Object> error : rowErrors)
+                {
+                    String field = (String) error.get("field");
+                    String reason = (String) error.get("reason");
+                    if (errorMessages.length() > 0)
+                    {
+                        errorMessages.append("；");
+                    }
+                    errorMessages.append(reason);
+                    Integer fieldColIndex = headerMap.get(field);
+                    if (fieldColIndex != null)
+                    {
+                        Cell errorCell = row.getCell(fieldColIndex);
+                        if (errorCell != null)
+                        {
+                            errorCell.setCellStyle(errorCellStyle);
+                        }
+                    }
+                }
+                Cell errorDescCell = row.createCell(errorColIndex);
+                errorDescCell.setCellValue(errorMessages.toString());
+                errorDescCell.setCellStyle(errorRowStyle);
+            }
+            sheet.autoSizeColumn(errorColIndex);
+            String fileName = generateErrorFileName();
+            String filePath = generateErrorFilePath(fileName);
+            try (FileOutputStream fos = new FileOutputStream(filePath))
+            {
+                workbook.write(fos);
+            }
+            return fileName;
+        }
+        catch (Exception e)
+        {
+            logger.error("生成错误标记文件失败", e);
+            return null;
+        }
+    }
+
+    private CellStyle createErrorRowStyle(Workbook workbook)
+    {
+        CellStyle style = workbook.createCellStyle();
+        style.setFillForegroundColor(IndexedColors.LIGHT_YELLOW.getIndex());
+        style.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+        return style;
+    }
+
+    private CellStyle createErrorCellStyle(Workbook workbook)
+    {
+        CellStyle style = workbook.createCellStyle();
+        style.setFillForegroundColor(IndexedColors.LIGHT_YELLOW.getIndex());
+        style.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+        Font redFont = workbook.createFont();
+        redFont.setColor(IndexedColors.RED.getIndex());
+        style.setFont(redFont);
+        return style;
+    }
+
+    private String generateErrorFileName()
+    {
+        return "import_error_" + UUID.randomUUID().toString().replace("-", "") + "_"
+            + System.currentTimeMillis() + ".xlsx";
+    }
+
+    private String getErrorFileDir()
+    {
+        String uploadPath = LiangYuConfig.getProfile();
+        String errorDir = uploadPath + "/download";
+        File dir = new File(errorDir);
+        if (!dir.exists())
+        {
+            dir.mkdirs();
+        }
+        return errorDir;
+    }
+
+    private String generateErrorFilePath(String fileName)
+    {
+        return getErrorFileDir() + File.separator + fileName;
+    }
+
     private static class DictContext
     {
         private final Long dictId;
@@ -951,6 +1138,8 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         private final List<SfWitnessPointTemplate> validRows = new ArrayList<>();
 
         private final List<Map<String, Object>> errors = new ArrayList<>();
+
+        private Map<String, Integer> headerMap;
     }
 
     private static class ImportRowException extends RuntimeException

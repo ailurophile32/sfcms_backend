@@ -73,12 +73,6 @@ public class SfWitnessPointTemplate extends BaseEntity
     @NotNull(message = "匹配修正天数不能为空")
     private Integer matchOffset;
 
-    /** 状态（0正常 1停用） */
-    @Excel(name = "状态", dictType = "sys_normal_disable")
-    @NotBlank(message = "状态不能为空")
-    @Pattern(regexp = "0|1", message = "状态只能为0或1")
-    private String status;
-
     /** 创建人用户ID */
     private Long createUserId;
 

@@ -1,0 +1,187 @@
+# Database Guidelines
+
+> Database patterns and conventions for this project.
+
+---
+
+## Overview
+
+<!--
+Document your project's database conventions here.
+
+Questions to answer:
+- What ORM/query library do you use?
+- How are migrations managed?
+- What are the naming conventions for tables/columns?
+- How do you handle transactions?
+-->
+
+(To be filled by the team)
+
+## Scenario: Recoverable Business-Ledger Deletion
+
+### 1. Scope / Trigger
+
+- Applies when an SFJZ plan or plan-detail row must be recoverable after deletion or re-import.
+- Use the existing `del_flag` contract: `0` is active and `2` is deleted.
+- This scenario does not apply to `sf_supervision_agreement`; that ledger follows the active-only uniqueness scenario below.
+
+### 2. Signatures
+
+- Normal MyBatis queries and updates include `del_flag = '0'`.
+- Delete methods execute `UPDATE ... SET del_flag = '2', update_by = ?, update_time = SYSDATE()`.
+- Recovery methods are explicitly named `...ForRestore` / `restore...` and reuse the original primary key.
+- Migration scripts provide separate upgrade and rollback SQL files.
+
+### 3. Contracts
+
+- Business unique indexes remain independent of `del_flag`; one business key maps to one physical row.
+- Re-import of a deleted business key restores and updates that row instead of inserting a new row.
+- Dictionary-backed columns store `dict_value`; APIs and exports translate the value to `dict_label` for display.
+- Attachment deletion removes only the ledger reference. It must not delete the server file.
+
+### 4. Validation & Error Matrix
+
+| Condition | Required behavior |
+|---|---|
+| Normal query reaches a deleted row | Return no row |
+| Re-import finds `del_flag = '2'` | Restore the original ID and update import-managed fields |
+| Dictionary label/value is disabled or missing | Reject import with a business validation error |
+| Label-to-value migration creates a normalized unique-key collision | Abort before any DDL |
+| Rollback sees any `del_flag = '2'` row | Abort rollback to prevent data loss or accidental resurrection |
+
+### 5. Good/Base/Bad Cases
+
+- Good: delete row `42`, re-import the same business key, and restore active row `42`.
+- Base: import accepts either an enabled label or value and persists the value.
+- Bad: add `del_flag` to the unique index and insert a second physical row for the same business key.
+
+### 6. Tests Required
+
+- Service test: delete/re-import restores the original ID and active state.
+- Service test: label and value inputs both persist the canonical dictionary value.
+- Mapper/static check: no physical `DELETE FROM` remains for recoverable tables.
+- Migration check: conflict and rollback guards fail before destructive statements.
+
+### 7. Wrong vs Correct
+
+#### Wrong
+
+```sql
+DELETE FROM sf_component_plan_detail WHERE detail_id = ?;
+```
+
+#### Correct
+
+```sql
+UPDATE sf_component_plan_detail
+SET del_flag = '2', update_by = ?, update_time = SYSDATE()
+WHERE detail_id = ? AND del_flag = '0';
+```
+
+## Scenario: Supervision Agreement Active-Only Uniqueness
+
+### 1. Scope / Trigger
+
+- Applies to create, edit, import, soft delete, and schema migration of `sf_supervision_agreement`.
+- The active business key is `factory_job_no_capacity + project_name`; `del_flag = '2'` history remains queryable for audit but does not participate in uniqueness.
+
+### 2. Signatures
+
+- `selectSupervisionAgreementByBusinessKey(jobNo, projectName)` must include `del_flag = '0'`.
+- Soft deletion remains `UPDATE ... SET del_flag = '2'`; there is no `...ForRestore` query or `restore...` update for this ledger.
+- MySQL 8 generated column and unique index:
+
+```sql
+active_unique_flag tinyint
+  GENERATED ALWAYS AS (CASE WHEN del_flag = '0' THEN 1 ELSE NULL END) STORED;
+
+UNIQUE KEY uk_sf_sa_active_job_project (
+  factory_job_no_capacity,
+  project_name,
+  active_unique_flag
+);
+```
+
+- Upgrade and rollback stay in `sql/sfjz_supervision_agreement_hardcode_upgrade.sql` and `sql/sfjz_supervision_agreement_hardcode_rollback.sql`.
+
+### 3. Contracts
+
+- The generated flag is `1` for active rows and `NULL` for deleted rows; application code must not write it.
+- At most one active row may exist for a business key, while multiple deleted rows for that key are allowed because MySQL unique indexes permit multiple `NULL` values.
+- Re-entry when only deleted history exists creates a new primary key. It must not restore, overwrite, or physically delete the historical row.
+- Migration adds the new generated column and unique index before dropping the old single-job index; rollback adds the old index before dropping the new index and column.
+
+### 4. Validation & Error Matrix
+
+| Condition | Required behavior |
+|---|---|
+| Active composite key already exists during manual create/edit | Reject with the composite-key business error |
+| Active composite key exists and `overwriteExisting=false` | Return row error and write zero rows for the import batch |
+| Active composite key exists and `overwriteExisting=true` | Update that active row |
+| Only deleted rows exist for the composite key | Insert a new active row with a new ID |
+| Upgrade active-key conflict query returns rows | Stop before adding the unique index |
+| Rollback single-job conflict query returns rows | Stop before restoring the legacy index |
+
+### 5. Good/Base/Bad Cases
+
+- Good: soft-delete ID `3`, then import the same job and project; preserve ID `3` and insert a new active ID.
+- Base: the same job may have two active rows when their project names differ.
+- Bad: query deleted history and restore its old ID during create or import.
+
+### 6. Tests Required
+
+- Service test: manual create with no active match calls insert and never calls restore logic.
+- Service test: import with no active match reports `inserted = 1`, `updated = 0`.
+- Service test: active match rejects no-overwrite import and updates overwrite import.
+- Schema check: the active-conflict precheck filters `del_flag = '0'`, and upgrade/rollback DDL uses the required index ordering.
+
+### 7. Wrong vs Correct
+
+#### Wrong
+
+```java
+selectSupervisionAgreementByBusinessKeyForRestore(jobNo, projectName);
+```
+
+#### Correct
+
+```sql
+SELECT ...
+FROM sf_supervision_agreement
+WHERE factory_job_no_capacity = ?
+  AND project_name = ?
+  AND del_flag = '0';
+```
+
+---
+
+## Query Patterns
+
+<!-- How should queries be written? Batch operations? -->
+
+(To be filled by the team)
+
+---
+
+## Migrations
+
+<!-- How to create and run migrations -->
+
+(To be filled by the team)
+
+---
+
+## Naming Conventions
+
+<!-- Table names, column names, index names -->
+
+(To be filled by the team)
+
+---
+
+## Common Mistakes
+
+<!-- Database-related mistakes your team has made -->
+
+(To be filled by the team)

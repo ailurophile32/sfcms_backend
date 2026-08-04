@@ -583,7 +583,6 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             template.setWitnessPoint(StringUtils.defaultString(plan.getWitnessPoint()));
             template.setPlanProcess(StringUtils.defaultString(plan.getPlanProcess()));
             template.setMatchOffset(plan.getMatchOffset() == null ? 0 : plan.getMatchOffset());
-            template.setStatus("0");
             template.setCreateBy(operName);
             if (witnessPointTemplateMapper.selectWitnessPointTemplateByMatchKey(template) == null)
             {

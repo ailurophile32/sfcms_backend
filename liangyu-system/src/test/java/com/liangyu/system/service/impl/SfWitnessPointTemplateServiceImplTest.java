@@ -144,7 +144,6 @@ class SfWitnessPointTemplateServiceImplTest
         assertEquals("area-a", template.getWorkArea());
         assertEquals("1", template.getWitnessPoint());
         assertEquals("3", template.getPlanProcess());
-        assertEquals("0", template.getStatus());
         assertEquals(101L, template.getCreateUserId());
         verify(templateMapper).insertWitnessPointTemplate(template);
     }
@@ -153,17 +152,6 @@ class SfWitnessPointTemplateServiceImplTest
     void insertWitnessPointTemplateRejectsDictLabels()
     {
         SfWitnessPointTemplate template = template("电装（试装）", "交流阻抗的测定", "已有工序");
-
-        assertThrows(ServiceException.class, () -> service.insertWitnessPointTemplate(template));
-
-        verify(templateMapper, never()).insertWitnessPointTemplate(any(SfWitnessPointTemplate.class));
-    }
-
-    @Test
-    void insertWitnessPointTemplateRejectsInvalidStatus()
-    {
-        SfWitnessPointTemplate template = template("area-a", "1", "3");
-        template.setStatus("2");
 
         assertThrows(ServiceException.class, () -> service.insertWitnessPointTemplate(template));
 
