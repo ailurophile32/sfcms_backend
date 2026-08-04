@@ -101,8 +101,6 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
 
     private static final String IMPORT_SHEET_NAME = "工作联系单草稿";
 
-    private static final String IMPORT_RESULT_SHEET_NAME = "导入结果说明";
-
     private static final int MAX_RESPONSE_ERRORS = 100;
 
     private static final int MAX_IMPORT_ROWS = 5000;
@@ -1621,19 +1619,12 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         {
             try
             {
-                boolean preservedExistingResultSheet = hasExistingResultSheet(workbookBytes);
                 String errorWorkbookMode = marks != null && !marks.isEmpty() ? "row_marked" : "file_summary";
                 result.put("errorFileName", ExcelImportErrorFileUtils.markAndSave(workbookBytes, fileName, marks,
                     new ImportSummary(total, 0, total, 0, null, message,
                         expectedImportTemplate(), importCorrectionSuggestion())));
                 result.put("errorWorkbookMode", errorWorkbookMode);
                 currentResult.put("errorWorkbookMode", errorWorkbookMode);
-                result.put("resultSheetStatus",
-                    preservedExistingResultSheet ? "preserved_existing" : "created_current");
-                result.put("resultSheetNotice", preservedExistingResultSheet
-                    ? "错误文件中的既有“导入结果说明”和“错误说明”仅作历史参考；"
-                        + "本次 errors/currentResult 才是本次导入结果"
-                    : "错误文件中的“导入结果说明”和前端展示的currentResult均为本次导入结果");
             }
             catch (UtilException e)
             {
@@ -1644,24 +1635,6 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
             }
         }
         return result;
-    }
-
-    /**
-     * 判断上传文件是否已有同名导入说明 Sheet。
-     * 输入：已通过资源边界检查的工作簿字节。
-     * 输出：是否存在既有“导入结果说明”。
-     * 约束：仅用于声明本次结果来源，不据此覆盖或删除既有 Sheet。
-     */
-    private boolean hasExistingResultSheet(byte[] workbookBytes)
-    {
-        try (Workbook workbook = WorkbookFactory.create(new ByteArrayInputStream(workbookBytes)))
-        {
-            return workbook.getSheetIndex(IMPORT_RESULT_SHEET_NAME) >= 0;
-        }
-        catch (Exception e)
-        {
-            return false;
-        }
     }
 
     private String expectedImportTemplate()

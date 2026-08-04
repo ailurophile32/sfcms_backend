@@ -90,13 +90,19 @@ public class SysRoleController extends BaseController
     {
         byte[] workbookBytes = file.getBytes();
         ExcelUtil<SysRole> util = new ExcelUtil<SysRole>(SysRole.class);
-        List<SysRole> roleList = util.importExcel(new ByteArrayInputStream(workbookBytes));
+        List<SysRole> roleList = List.of();
         try
         {
+            roleList = util.importExcel(new ByteArrayInputStream(workbookBytes));
             String message = roleService.importRole(roleList, updateSupport, getUsername());
             return success(message);
         }
         catch (ServiceException e)
+        {
+            return AjaxResult.error(e.getMessage(),
+                importErrorResult(workbookBytes, file.getOriginalFilename(), roleList.size(), e.getMessage()));
+        }
+        catch (Exception e)
         {
             return AjaxResult.error(e.getMessage(),
                 importErrorResult(workbookBytes, file.getOriginalFilename(), roleList.size(), e.getMessage()));

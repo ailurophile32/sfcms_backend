@@ -154,14 +154,21 @@ public class SysUserController extends BaseController
     {
         byte[] workbookBytes = file.getBytes();
         ExcelUtil<SysUser> util = new ExcelUtil<SysUser>(SysUser.class);
-        List<SysUser> userList = util.importExcel(new ByteArrayInputStream(workbookBytes));
-        String operName = getUsername();
+        List<SysUser> userList = List.of();
         try
         {
+            util.validateImportHeaders(new ByteArrayInputStream(workbookBytes), "工号", "用户名称");
+            userList = util.importExcel(new ByteArrayInputStream(workbookBytes));
+            String operName = getUsername();
             String message = userService.importUser(userList, updateSupport, operName);
             return success(message);
         }
         catch (ServiceException e)
+        {
+            return AjaxResult.error(e.getMessage(),
+                importErrorResult(workbookBytes, file.getOriginalFilename(), userList.size(), e.getMessage()));
+        }
+        catch (Exception e)
         {
             return AjaxResult.error(e.getMessage(),
                 importErrorResult(workbookBytes, file.getOriginalFilename(), userList.size(), e.getMessage()));

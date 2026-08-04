@@ -528,8 +528,8 @@ class SfDispatchPlanServiceImplTest
             assertTrue(errorRow.getCell(6).getCellStyle().getWrapText());
             assertNotEquals(((XSSFCellStyle) errorRow.getCell(0).getCellStyle()).getFillForegroundXSSFColor(),
                 ((XSSFCellStyle) validRow.getCell(0).getCellStyle()).getFillForegroundXSSFColor());
-            assertEquals("导入结果说明", workbook.getSheetName(workbook.getNumberOfSheets() - 1));
-            assertEquals("88", workbook.getSheet("导入结果说明").getRow(6).getCell(1).getStringCellValue());
+            assertEquals("导入错误标注", workbook.getSheetName(workbook.getNumberOfSheets() - 1));
+            assertNull(workbook.getSheet("导入结果说明"));
         }
     }
 
@@ -636,7 +636,8 @@ class SfDispatchPlanServiceImplTest
             Sheet manufacturing = workbook.getSheet("制造作业计划");
             assertEquals(5, manufacturing.getRow(0).getLastCellNum());
             assertEquals("PS-001", manufacturing.getRow(1).getCell(0).getStringCellValue());
-            assertEquals("导入结果说明", workbook.getSheetName(workbook.getNumberOfSheets() - 1));
+            assertEquals("导入错误标注", workbook.getSheetName(workbook.getNumberOfSheets() - 1));
+            assertNull(workbook.getSheet("导入结果说明"));
         }
     }
 
@@ -659,8 +660,10 @@ class SfDispatchPlanServiceImplTest
             Sheet sheet = workbook.getSheet("制造作业计划");
             assertEquals("错误说明", sheet.getRow(0).getCell(6).getStringCellValue());
             assertEquals(7, sheet.getRow(0).getLastCellNum());
-            assertEquals(1, java.util.stream.IntStream.range(0, workbook.getNumberOfSheets())
+            assertEquals(0, java.util.stream.IntStream.range(0, workbook.getNumberOfSheets())
                 .filter(index -> "导入结果说明".equals(workbook.getSheetName(index))).count());
+            assertEquals(1, java.util.stream.IntStream.range(0, workbook.getNumberOfSheets())
+                .filter(index -> "导入错误标注".equals(workbook.getSheetName(index))).count());
         }
     }
 

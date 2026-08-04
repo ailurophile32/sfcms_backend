@@ -24,6 +24,9 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.RegExUtils;
 import org.apache.commons.lang3.reflect.FieldUtils;
@@ -382,7 +385,7 @@ public class ExcelUtil<T>
         }
         // 获取最后一个非空行的行下标，比如总行数为n，则返回的为n-1
         int rows = sheet.getLastRowNum();
-        if (rows > 0)
+        if (rows >= titleNum)
         {
             // 定义一个map用于存放excel列的序号和field.
             Map<String, Integer> cellMap = new HashMap<String, Integer>();
@@ -403,6 +406,7 @@ public class ExcelUtil<T>
             }
             // 有数据时才处理 得到类的所有field.
             List<Object[]> fields = this.getFields();
+            validateRequiredImportHeaders(cellMap, fields);
             Map<Integer, Object[]> fieldsMap = new HashMap<Integer, Object[]>();
             for (Object[] objects : fields)
             {
@@ -532,6 +536,83 @@ public class ExcelUtil<T>
             }
         }
         return list;
+    }
+
+    /**
+     * 校验上传文件是否包含指定必填表头，用于无法从注解推导必填列的旧导入。
+     */
+    public void validateImportHeaders(InputStream is, String... requiredHeaders) throws Exception
+    {
+        validateImportHeaders(StringUtils.EMPTY, is, 0, requiredHeaders);
+    }
+
+    /**
+     * 校验上传文件是否包含指定必填表头，用于无法从注解推导必填列的旧导入。
+     */
+    public void validateImportHeaders(String sheetName, InputStream is, int titleNum,
+        String... requiredHeaders) throws Exception
+    {
+        try (Workbook workbook = WorkbookFactory.create(is))
+        {
+            Sheet sheet = StringUtils.isNotEmpty(sheetName) ? workbook.getSheet(sheetName) : workbook.getSheetAt(0);
+            if (sheet == null)
+            {
+                throw new IOException("文件sheet不存在");
+            }
+            Row header = sheet.getRow(titleNum);
+            if (header == null)
+            {
+                throw new UtilException("文件标题行为空，请检查Excel文件格式");
+            }
+            Map<String, Integer> cellMap = new HashMap<String, Integer>();
+            for (int i = 0; i < header.getLastCellNum(); i++)
+            {
+                Cell cell = header.getCell(i);
+                if (StringUtils.isNotNull(cell))
+                {
+                    cellMap.put(this.getCellValue(header, i).toString(), i);
+                }
+            }
+            assertRequiredImportHeaders(cellMap, Arrays.asList(requiredHeaders));
+        }
+    }
+
+    private void validateRequiredImportHeaders(Map<String, Integer> cellMap, List<Object[]> fields)
+    {
+        List<String> requiredHeaders = new ArrayList<String>();
+        for (Object[] objects : fields)
+        {
+            Field field = (Field) objects[0];
+            Excel attr = (Excel) objects[1];
+            if (isRequiredImportField(field) && StringUtils.isNotEmpty(attr.name()))
+            {
+                requiredHeaders.add(attr.name());
+            }
+        }
+        assertRequiredImportHeaders(cellMap, requiredHeaders);
+    }
+
+    private boolean isRequiredImportField(Field field)
+    {
+        return field.isAnnotationPresent(NotBlank.class) || field.isAnnotationPresent(NotEmpty.class)
+                || field.isAnnotationPresent(NotNull.class);
+    }
+
+    private void assertRequiredImportHeaders(Map<String, Integer> cellMap, List<String> requiredHeaders)
+    {
+        List<String> missingHeaders = new ArrayList<String>();
+        for (String header : requiredHeaders)
+        {
+            if (StringUtils.isNotEmpty(header) && !cellMap.containsKey(header)
+                    && !missingHeaders.contains(header))
+            {
+                missingHeaders.add(header);
+            }
+        }
+        if (!missingHeaders.isEmpty())
+        {
+            throw new UtilException("导入模板缺少必填表头：" + String.join("、", missingHeaders));
+        }
     }
 
     /**

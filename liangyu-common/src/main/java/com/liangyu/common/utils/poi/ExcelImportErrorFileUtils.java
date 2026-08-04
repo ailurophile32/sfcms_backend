@@ -12,7 +12,6 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -34,7 +33,6 @@ import org.apache.poi.ss.usermodel.CellStyle;
 import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.ss.usermodel.FillPatternType;
 import org.apache.poi.ss.usermodel.Font;
-import org.apache.poi.ss.usermodel.HorizontalAlignment;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.SheetVisibility;
@@ -52,7 +50,7 @@ import com.liangyu.common.utils.file.FileUtils;
 /**
  * Excel 导入错误文件生成工具。
  *
- * 功能职责：基于上传工作簿副本标注错误行和具体单元格、追加错误说明列及最终导入结果说明 Sheet。
+ * 功能职责：基于上传工作簿副本标注错误行和具体单元格、追加错误说明列及导入错误标注 Sheet。
  * 输入：原工作簿字节、原文件名、零基错误位置和本次导入统计。
  * 输出：位于现有 download 目录且仅包含安全文件名的错误文件引用。
  * 约束：不修改解析中的工作簿；样式按原样式和标注类型缓存，禁止修改共享原样式。
@@ -87,8 +85,6 @@ public final class ExcelImportErrorFileUtils
 
     private static final byte[] ERROR_FONT_RGB = new byte[] {(byte) 0xFF, (byte) 0x4D, (byte) 0x4F};
 
-    private static final DateTimeFormatter TIME_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
-
     private static final int EXCEL_CELL_MAX_LENGTH = 32767;
 
     private static final String TRUNCATED_SUFFIX = "…（已截断）";
@@ -106,7 +102,7 @@ public final class ExcelImportErrorFileUtils
      * 判断工作表是否由统一错误文件工具维护。
      *
      * @param sheetName 工作表名称
-     * @return 元数据页或导入结果页返回 true
+     * @return 统一错误标注维护页或兼容旧说明页返回 true
      */
     public static boolean isManagedSystemSheetName(String sheetName)
     {
@@ -147,7 +143,7 @@ public final class ExcelImportErrorFileUtils
     {
         if (workbookBytes == null || workbookBytes.length == 0 || summary == null)
         {
-            throw new UtilException("错误工作簿或导入结果说明不能为空");
+            throw new UtilException("错误工作簿或导入摘要不能为空");
         }
         try (Workbook workbook = WorkbookFactory.create(new ByteArrayInputStream(workbookBytes)))
         {
@@ -160,7 +156,6 @@ public final class ExcelImportErrorFileUtils
                 markWorkbook(workbook, resolvedMarks, colors, reusableErrorColumns);
             }
             appendDetailSheet(workbook, errorDetails);
-            appendResultSheet(workbook, originalFilename, summary, colors, hasRowMarks);
             return saveWorkbook(workbook, originalFilename);
         }
         catch (UtilException e)
@@ -174,7 +169,7 @@ public final class ExcelImportErrorFileUtils
     }
 
     /**
-     * 生成只有错误明细 Sheet 和导入结果说明 Sheet 的错误文件。
+     * 生成只有导入错误标注 Sheet 的错误文件。
      *
      * @param workbookBytes 上传文件原始字节
      * @param originalFilename 原始文件名
@@ -1229,107 +1224,6 @@ public final class ExcelImportErrorFileUtils
     /**
      * 不存在同名 Sheet 时在末尾创建本次说明；既有同名 Sheet 原样保留，本次结果由调用方 API 明确返回。
      */
-    private static void appendResultSheet(Workbook workbook, String originalFilename, ImportSummary summary,
-        ColorIndexes colors, boolean hasRowMarks)
-    {
-        if (workbook.getSheetIndex(RESULT_SHEET_NAME) >= 0)
-        {
-            return;
-        }
-        Sheet sheet = workbook.createSheet(RESULT_SHEET_NAME);
-        int rowIndex = 0;
-        rowIndex = writeSummaryRow(workbook, sheet, rowIndex, "原文件名称", FileUtils.getName(originalFilename));
-        rowIndex = writeSummaryRow(workbook, sheet, rowIndex, "导入时间", TIME_FORMATTER.format(summary.importTime()));
-        rowIndex = writeSummaryRow(workbook, sheet, rowIndex, "总行数", String.valueOf(summary.total()));
-        rowIndex = writeSummaryRow(workbook, sheet, rowIndex, "成功行数", String.valueOf(summary.success()));
-        rowIndex = writeSummaryRow(workbook, sheet, rowIndex, "失败行数", String.valueOf(summary.failed()));
-        rowIndex = writeSummaryRow(workbook, sheet, rowIndex, "跳过行数", String.valueOf(summary.skipped()));
-        rowIndex = writeSummaryRow(workbook, sheet, rowIndex, "导入日志 ID",
-            summary.logId() == null ? "" : String.valueOf(summary.logId()));
-        if (StringUtils.isNotBlank(summary.failureReason())
-            || StringUtils.isNotBlank(summary.expectedTemplate())
-            || StringUtils.isNotBlank(summary.correctionSuggestion()))
-        {
-            rowIndex = writeSummaryRow(workbook, sheet, rowIndex, "失败原因", summary.failureReason());
-            rowIndex = writeSummaryRow(workbook, sheet, rowIndex, "期望模板", summary.expectedTemplate());
-            rowIndex = writeSummaryRow(workbook, sheet, rowIndex, "修正建议", summary.correctionSuggestion());
-        }
-        if (!hasRowMarks)
-        {
-            rowIndex++;
-            Row instruction = sheet.createRow(rowIndex);
-            Cell instructionCell = instruction.createCell(0);
-            instructionCell.setCellValue(safeCellText(
-                "文件级说明：当前错误无法可靠定位到业务单元格，请按失败原因、期望模板和修正建议修改后重新上传。"));
-            CellStyle instructionStyle = workbook.createCellStyle();
-            instructionStyle.setWrapText(true);
-            instructionStyle.setVerticalAlignment(VerticalAlignment.TOP);
-            instructionCell.setCellStyle(instructionStyle);
-            sheet.setColumnWidth(0, 72 * 256);
-            sheet.setColumnWidth(1, 28 * 256);
-            return;
-        }
-        rowIndex++;
-        Row legendTitle = sheet.createRow(rowIndex++);
-        legendTitle.createCell(0).setCellValue("颜色图例");
-        Row rowLegend = sheet.createRow(rowIndex++);
-        Cell rowLegendCell = rowLegend.createCell(0);
-        rowLegendCell.setCellValue("浅黄色背景：该行存在一个或多个导入错误");
-        applySimpleFill(workbook, rowLegendCell, colors.errorRow(), ERROR_ROW_RGB, false, colors.errorCell());
-        Row cellLegend = sheet.createRow(rowIndex++);
-        Cell cellLegendCell = cellLegend.createCell(0);
-        cellLegendCell.setCellValue("黄色背景：该单元格是具体错误字段");
-        applySimpleFill(workbook, cellLegendCell, colors.errorCell(), ERROR_CELL_RGB, true, colors.errorFont());
-        Row explanationLegend = sheet.createRow(rowIndex++);
-        explanationLegend.createCell(0).setCellValue("错误说明列：记录字段、原始值、错误原因和修正建议");
-        rowIndex++;
-        Row instruction = sheet.createRow(rowIndex);
-        Cell instructionCell = instruction.createCell(0);
-        instructionCell.setCellValue(safeCellText(
-            "重导说明：请按“错误说明”修正原单元格后直接上传本文件；系统会忽略“错误说明”列和本说明 Sheet。"));
-        CellStyle instructionStyle = workbook.createCellStyle();
-        instructionStyle.setWrapText(true);
-        instructionStyle.setVerticalAlignment(VerticalAlignment.TOP);
-        instructionCell.setCellStyle(instructionStyle);
-        sheet.setColumnWidth(0, 72 * 256);
-        sheet.setColumnWidth(1, 28 * 256);
-    }
-
-    private static int writeSummaryRow(Workbook workbook, Sheet sheet, int rowIndex, String name, String value)
-    {
-        Row row = sheet.createRow(rowIndex);
-        Cell nameCell = row.createCell(0);
-        nameCell.setCellValue(name);
-        CellStyle nameStyle = workbook.createCellStyle();
-        Font font = workbook.createFont();
-        font.setBold(true);
-        nameStyle.setFont(font);
-        nameStyle.setVerticalAlignment(VerticalAlignment.TOP);
-        nameCell.setCellStyle(nameStyle);
-        Cell valueCell = row.createCell(1);
-        valueCell.setCellValue(safeCellText(value));
-        return rowIndex + 1;
-    }
-
-    private static void applySimpleFill(Workbook workbook, Cell cell, short indexedColor, byte[] rgb,
-        boolean errorFont, short errorFontColor)
-    {
-        CellStyle style = workbook.createCellStyle();
-        setFillColor(style, indexedColor, rgb);
-        style.setFillPattern(FillPatternType.SOLID_FOREGROUND);
-        style.setWrapText(true);
-        style.setVerticalAlignment(VerticalAlignment.TOP);
-        style.setAlignment(HorizontalAlignment.LEFT);
-        if (errorFont)
-        {
-            Font font = workbook.createFont();
-            font.setBold(true);
-            setFontColor(font, errorFontColor, ERROR_FONT_RGB);
-            style.setFont(font);
-        }
-        cell.setCellStyle(style);
-    }
-
     private static String saveWorkbook(Workbook workbook, String originalFilename)
     {
         String fileName = buildStoredFileName(workbook, originalFilename);
@@ -1372,6 +1266,7 @@ public final class ExcelImportErrorFileUtils
         {
             return;
         }
+        removeSheetIfExists(workbook, RESULT_SHEET_NAME);
         removeSheetIfExists(workbook, LEGACY_DETAIL_SHEET_NAME);
         removeSheetIfExists(workbook, DETAIL_SHEET_NAME);
         Sheet sheet = workbook.createSheet(DETAIL_SHEET_NAME);

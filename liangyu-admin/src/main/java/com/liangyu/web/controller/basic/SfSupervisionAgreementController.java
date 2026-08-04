@@ -1,6 +1,7 @@
 package com.liangyu.web.controller.basic;
 
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.io.ByteArrayInputStream;
@@ -171,18 +172,27 @@ public class SfSupervisionAgreementController extends BaseController
         @RequestParam(value = "overwriteExisting", defaultValue = "false") boolean overwriteExisting) throws Exception
     {
         byte[] workbookBytes = file.getBytes();
-        ExcelUtil<SfSupervisionAgreement> util = new ExcelUtil<SfSupervisionAgreement>(SfSupervisionAgreement.class);
-        List<SfSupervisionAgreement> agreementList = util.importExcel(new ByteArrayInputStream(workbookBytes));
-        Map<String, Object> result =
-            agreementService.importSupervisionAgreement(agreementList, overwriteExisting, getUsername());
-        Object failed = result.get("failed");
-        if (failed instanceof Number && ((Number) failed).intValue() > 0)
+        try
         {
-            attachImportErrorFile(result, workbookBytes, file.getOriginalFilename(),
-                "导入失败，请按错误明细修正后重新导入");
-            return AjaxResult.error("导入失败，请按错误明细修正后重新导入", result);
+            ExcelUtil<SfSupervisionAgreement> util = new ExcelUtil<SfSupervisionAgreement>(SfSupervisionAgreement.class);
+            List<SfSupervisionAgreement> agreementList = util.importExcel(new ByteArrayInputStream(workbookBytes));
+            Map<String, Object> result =
+                agreementService.importSupervisionAgreement(agreementList, overwriteExisting, getUsername());
+            Object failed = result.get("failed");
+            if (failed instanceof Number && ((Number) failed).intValue() > 0)
+            {
+                attachImportErrorFile(result, workbookBytes, file.getOriginalFilename(),
+                    "导入失败，请按错误标注修正后重新导入");
+                return AjaxResult.error("导入失败，请按错误标注修正后重新导入", result);
+            }
+            return AjaxResult.success("导入成功", result);
         }
-        return AjaxResult.success("导入成功", result);
+        catch (Exception e)
+        {
+            String message = e.getMessage() == null ? "导入模板校验失败" : e.getMessage();
+            Map<String, Object> result = importTemplateErrorResult(workbookBytes, file.getOriginalFilename(), message);
+            return AjaxResult.error(message, result);
+        }
     }
 
     /**
@@ -344,6 +354,24 @@ public class SfSupervisionAgreementController extends BaseController
             }
         }
         return value;
+    }
+
+    /**
+     * 构造模板校验失败结果并补充可下载的“导入错误标注”工作簿。
+     */
+    private Map<String, Object> importTemplateErrorResult(byte[] workbookBytes, String originalFilename,
+        String message)
+    {
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("total", 0);
+        result.put("success", 0);
+        result.put("failed", 1);
+        result.put("failedCount", 1);
+        result.put("errorCount", 1);
+        result.put("errors", List.of(message));
+        result.put("message", message);
+        attachImportErrorFile(result, workbookBytes, originalFilename, message);
+        return result;
     }
 
     /**

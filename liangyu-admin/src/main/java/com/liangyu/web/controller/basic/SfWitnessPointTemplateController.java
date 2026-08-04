@@ -248,12 +248,18 @@ public class SfWitnessPointTemplateController extends BaseController
             result.put("errorFileName", ExcelImportErrorFileUtils.markAndSaveDetails(file.getBytes(),
                 file.getOriginalFilename(), new ImportSummary(total, success, failed, skipped, null,
                     message, null, null), details));
-            result.put("errorWorkbookMode", "file_summary");
+            result.put("errorWorkbookMode", hasCellMarks(details) ? "row_marked" : "file_summary");
         }
         catch (Exception e)
         {
             result.put("message", message + "；错误文件生成失败：" + e.getMessage());
         }
+    }
+
+    private boolean hasCellMarks(List<ErrorDetail> details)
+    {
+        return details.stream().anyMatch(detail -> detail != null
+            && detail.sheetName() != null && detail.rowNumber() != null && detail.columnIndex() != null);
     }
 
     private int intValue(Object value)
