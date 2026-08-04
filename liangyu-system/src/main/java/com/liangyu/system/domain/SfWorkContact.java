@@ -131,6 +131,9 @@ public class SfWorkContact extends BaseEntity
     /** 当前用户是否为可终止运行中实例的流程管理员，仅用于详情页按钮禁用状态。 */
     private Boolean canTerminate;
 
+    /** Whether the current user may withdraw the workflow from the previous handled node. */
+    private Boolean canWithdraw;
+
     /** 列表权限推导使用的当前用户ID，不落库。 */
     private Long currentUserId;
 

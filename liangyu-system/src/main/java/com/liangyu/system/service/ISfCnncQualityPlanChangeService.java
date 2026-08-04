@@ -40,9 +40,16 @@ public interface ISfCnncQualityPlanChangeService
     SfCnncQualityPlanChange submitCnncQualityPlanChange(Long changeId, SfCnncQualityPlanChange change, String operName,
             Long userId, boolean hasDraftSubmitPermission);
 
+    /** 预览提交后将到达的待办节点和办理人。 */
+    JSONObject previewCnncQualityPlanChangeSubmit(Long changeId, Long userId, boolean hasDraftSubmitPermission);
+
     /** 保存退回意见并将流程退回上一节点。 */
     SfCnncQualityPlanChange rejectCnncQualityPlanChange(Long changeId, SfCnncQualityPlanChange change, String operName,
             Long userId);
+
+    /** Withdraws the running workflow to the previous node when the current user handled that previous node. */
+    SfCnncQualityPlanChange withdrawCnncQualityPlanChange(Long changeId, SfCnncQualityPlanChange change,
+            String operName, Long userId);
 
     /** 流程管理员填写原因后终止非首尾节点的变更单流程。 */
     SfCnncQualityPlanChange terminateCnncQualityPlanChange(Long changeId, SfCnncQualityPlanChange change,

@@ -124,6 +124,8 @@ public class SfWitnessNotice extends BaseEntity
     private Boolean canOperate;
     private Boolean canTerminate;
     private Boolean canReject;
+    /** Whether the current user may withdraw the workflow from the previous handled node. */
+    private Boolean canWithdraw;
     private String submitButtonText;
     private JSONArray workflowNodes;
     private String workflowOpinion;

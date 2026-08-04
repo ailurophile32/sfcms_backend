@@ -614,6 +614,26 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
                 nodeIndex - 1, "reject", currentUserId, operName, opinion, operName);
     }
 
+    /** 撤回按上一节点实际提交日志判权，当前节点只用作并发校验。 */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public SysWorkflowInstance withdrawCurrentNode(Long contactId, SfWorkContactProcessRequest request,
+            String operName, Long currentUserId)
+    {
+        if (request == null)
+        {
+            throw new ServiceException("撤回请求不能为空");
+        }
+        SfWorkContact contact = requireRunningContactForUpdate(
+                contactId, request.getExpectedRevision());
+        SysWorkflowInstance instance = workflowInstanceService.selectWorkflowInstanceByBusiness(
+                BusinessFormKey.WORK_CONTACT.code(), contactId);
+        requireProcessableNode(instance, request.getExpectedNodeIndex());
+        saveProcessingRevision(contact, operName);
+        return workflowInstanceService.withdrawWorkflowInstance(instance.getInstanceId(),
+                currentUserId, operName, operName);
+    }
+
     /**
      * 终止运行中的工作联系单流程。
      * 输入：联系单版本及管理员填写的终止原因。
@@ -1761,12 +1781,13 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
     /** 校验当前用户确实持有实例当前轮次的待办。 */
     private void requireCurrentAssignee(SysWorkflowInstance instance, Long currentUserId)
     {
-        if (!currentNodeHasAssignees(instance))
+        boolean canOperate = workflowInstanceService.isCurrentAssignee(
+                BusinessFormKey.WORK_CONTACT.code(), instance.getInstanceId(), currentUserId);
+        if (!currentNodeHasAssignees(instance) && !canOperate)
         {
             throw new ServiceException("当前流程节点未配置办理人，不能提交");
         }
-        if (!workflowInstanceService.isCurrentAssignee(
-                BusinessFormKey.WORK_CONTACT.code(), instance.getInstanceId(), currentUserId))
+        if (!canOperate)
         {
             throw new ServiceException("当前用户不是" + instance.getCurrentNodeName() + "节点办理人");
         }
@@ -2298,6 +2319,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
             contact.setCanStart(isCreator && (!firstNodeHasAssignees(workflowSnapshot)
                     || workflowInstanceService.isFirstNodeAssignee(BusinessFormKey.WORK_CONTACT.code(), currentUserId)));
             contact.setCanTerminate(false);
+            contact.setCanWithdraw(false);
             contact.setWorkflowTaskHistory(List.of());
             contact.setWorkflowNodes(workflowNodes(workflowSnapshot));
             return;
@@ -2320,6 +2342,8 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         contact.setCanStart(false);
         contact.setCanTerminate(isMiddleWorkflowNode(instance)
                 && workflowInstanceService.isWorkflowManager(BusinessFormKey.WORK_CONTACT.code(), currentUserId));
+        contact.setCanWithdraw(workflowInstanceService.canWithdrawWorkflowInstance(
+                instance.getInstanceId(), currentUserId));
     }
 
     /** 详情、流程历史和后续单记录读取入口共用的行级权限断言。 */

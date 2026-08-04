@@ -141,6 +141,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         enrichWorkflowSummary(notice);
         notice.setCanOperate(canOperate(notice, userId));
         notice.setCanTerminate(canTerminate(notice, userId));
+        notice.setCanWithdraw(canWithdraw(notice, userId));
         return notice;
     }
 
@@ -349,6 +350,20 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         String opinion = trim(incoming == null ? null : incoming.getWorkflowOpinion());
         SysWorkflowInstance instance = workflowInstanceService.rollbackWorkflowInstance(
                 active.getInstanceId(), nodeIndex, nodeIndex - 1, "reject", userId, operName, opinion, operName);
+        applyWorkflow(current, instance);
+        current.setUpdateBy(operName);
+        witnessNoticeMapper.updateWitnessNotice(current);
+        return selectWitnessNoticeById(current.getNoticeId(), userId);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public SfWitnessNotice withdrawWitnessNotice(Long noticeId, SfWitnessNotice incoming, String operName, Long userId)
+    {
+        SfWitnessNotice current = requireLockedExisting(noticeId);
+        requireExpectedStage(current, incoming);
+        SysWorkflowInstance instance = workflowInstanceService.withdrawWorkflowInstance(
+                requireInstanceId(current), userId, operName, operName);
         applyWorkflow(current, instance);
         current.setUpdateBy(operName);
         witnessNoticeMapper.updateWitnessNotice(current);
@@ -649,6 +664,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
             JSONArray nodes = readEnabledNodesOrEmpty();
             notice.setWorkflowNodes(workflowNodes(nodes));
             enrichWorkflowButtons(notice, nodes, nodeIndexByStage(notice.getStage()));
+            notice.setCanWithdraw(false);
             return;
         }
         SysWorkflowInstance instance = workflowInstanceService.selectWorkflowInstanceById(notice.getWorkflowInstanceId());
@@ -719,10 +735,6 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         {
             return false;
         }
-        if (!currentNodeHasAssignees(notice))
-        {
-            return false;
-        }
         return workflowInstanceService.isCurrentAssignee(FORM_KEY, notice.getWorkflowInstanceId(), userId);
     }
 
@@ -735,6 +747,12 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         }
         SysWorkflowInstance instance = workflowInstanceService.selectWorkflowInstanceById(notice.getWorkflowInstanceId());
         return isMiddleWorkflowNode(instance) && workflowInstanceService.isWorkflowManager(FORM_KEY, userId);
+    }
+
+    private boolean canWithdraw(SfWitnessNotice notice, Long userId)
+    {
+        return notice != null && notice.getWorkflowInstanceId() != null
+                && workflowInstanceService.canWithdrawWorkflowInstance(notice.getWorkflowInstanceId(), userId);
     }
 
     private boolean isMiddleWorkflowNode(SysWorkflowInstance instance)
@@ -761,11 +779,12 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         {
             return;
         }
-        if (notice.getWorkflowInstanceId() != null && !currentNodeHasAssignees(notice))
+        boolean canOperate = canOperate(notice, userId);
+        if (notice.getWorkflowInstanceId() != null && !currentNodeHasAssignees(notice) && !canOperate)
         {
             throw new ServiceException("当前流程节点未配置办理人，不能提交");
         }
-        if (!canOperate(notice, userId))
+        if (!canOperate)
         {
             throw new ServiceException("当前用户没有办理人权限，不能" + operation);
         }
@@ -823,6 +842,15 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         {
             throw new ServiceException("当前用户不是流程管理员，不能终止流程");
         }
+    }
+
+    private Long requireInstanceId(SfWitnessNotice notice)
+    {
+        if (notice.getWorkflowInstanceId() == null)
+        {
+            throw new ServiceException("流程实例不存在，不能撤回");
+        }
+        return notice.getWorkflowInstanceId();
     }
 
     private void requireExpectedStage(SfWitnessNotice current, SfWitnessNotice incoming)

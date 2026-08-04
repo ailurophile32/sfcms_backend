@@ -45,7 +45,6 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
     private static final int SOURCE_STATUS_TERMINATED = NuclearQualityPlanStatus.TERMINATED.getCode();
     private static final int SOURCE_STAGE_COMPLETED = NuclearQualityPlanStage.COMPLETED.getCode();
     private static final int STATUS_DRAFT = CnncQualityPlanChangeStatus.DRAFT.getCode();
-    private static final int STATUS_WAIT_PREPARE = CnncQualityPlanChangeStatus.WAIT_PREPARE.getCode();
     private static final int STATUS_WAIT_REVIEW = CnncQualityPlanChangeStatus.WAIT_REVIEW.getCode();
     private static final int STATUS_WAIT_APPROVAL = CnncQualityPlanChangeStatus.WAIT_APPROVAL.getCode();
     private static final int STATUS_WAIT_SUPERVISION = CnncQualityPlanChangeStatus.WAIT_SUPERVISION.getCode();
@@ -53,13 +52,11 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
     private static final int STATUS_CLOSED = CnncQualityPlanChangeStatus.CLOSED.getCode();
     private static final int STATUS_TERMINATED = CnncQualityPlanChangeStatus.TERMINATED.getCode();
     private static final int STAGE_CHANGE_DRAFT = CnncQualityPlanChangeStage.CHANGE_DRAFT.getCode();
-    private static final int STAGE_SUPPLIER_PREPARE = CnncQualityPlanChangeStage.SUPPLIER_PREPARE.getCode();
     private static final int STAGE_SUPPLIER_REVIEW = CnncQualityPlanChangeStage.SUPPLIER_REVIEW.getCode();
     private static final int STAGE_SUPPLIER_APPROVAL = CnncQualityPlanChangeStage.SUPPLIER_APPROVAL.getCode();
     private static final int STAGE_SUPERVISION_CONFIRM = CnncQualityPlanChangeStage.SUPERVISION_CONFIRM.getCode();
     private static final int STAGE_COMPLETED = CnncQualityPlanChangeStage.COMPLETED.getCode();
     private static final String NODE_CHANGE_DRAFT = "CHANGE_DRAFT";
-    private static final String NODE_SUPPLIER_PREPARE = "SUPPLIER_PREPARE";
     private static final String NODE_SUPPLIER_REVIEW = "SUPPLIER_REVIEW";
     private static final String NODE_SUPPLIER_APPROVAL = "SUPPLIER_APPROVAL";
     private static final String NODE_SUPERVISION_CONFIRM = "SUPERVISION_CONFIRM";
@@ -120,6 +117,7 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
         enrichWorkflowSummary(change);
         change.setCanOperate(canOperate(change, userId));
         change.setCanTerminate(canTerminate(change, userId));
+        change.setCanWithdraw(canWithdraw(change, userId));
         return change;
     }
 
@@ -166,7 +164,6 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
         data.put("firstNodeHasAssignees", workflowInstanceService.hasFirstNodeAssignees(FORM_KEY));
         data.put("statusOptions", optionArray(new Object[][] {
                 { "草稿", STATUS_DRAFT },
-                { "待编制", STATUS_WAIT_PREPARE },
                 { "待审核", STATUS_WAIT_REVIEW },
                 { "待批准", STATUS_WAIT_APPROVAL },
                 { "待监造确认", STATUS_WAIT_SUPERVISION },
@@ -284,6 +281,15 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
     }
 
     @Override
+    public JSONObject previewCnncQualityPlanChangeSubmit(Long changeId, Long userId, boolean hasDraftSubmitPermission)
+    {
+        SfCnncQualityPlanChange current = requireExisting(changeId);
+        requireEditable(current);
+        requireCanOperate(current, userId, "提交/审批", hasDraftSubmitPermission);
+        return workflowInstanceService.previewSubmit(FORM_KEY, current.getChangeId(), userId);
+    }
+
+    @Override
     @Transactional(rollbackFor = Exception.class)
     public SfCnncQualityPlanChange rejectCnncQualityPlanChange(Long changeId, SfCnncQualityPlanChange change,
             String operName, Long userId)
@@ -305,6 +311,21 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
         SysWorkflowInstance instance = workflowInstanceService.rollbackWorkflowInstance(active.getInstanceId(),
                 nodeIndex, nodeIndex - 1, "reject", userId, operName,
                 change == null ? null : change.getWorkflowOpinion(), operName);
+        applyWorkflow(current, instance);
+        current.setUpdateBy(operName);
+        changeMapper.updateCnncQualityPlanChange(current);
+        return selectCnncQualityPlanChangeById(current.getChangeId(), userId);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public SfCnncQualityPlanChange withdrawCnncQualityPlanChange(Long changeId, SfCnncQualityPlanChange change,
+            String operName, Long userId)
+    {
+        SfCnncQualityPlanChange current = requireLockedExisting(changeId);
+        requireExpectedStage(current, change);
+        SysWorkflowInstance instance = workflowInstanceService.withdrawWorkflowInstance(
+                requireInstanceId(current), userId, operName, operName);
         applyWorkflow(current, instance);
         current.setUpdateBy(operName);
         changeMapper.updateCnncQualityPlanChange(current);
@@ -486,17 +507,12 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
             change.setStatus(STATUS_DRAFT);
             change.setStage(STAGE_CHANGE_DRAFT);
         }
-        else if (NODE_SUPPLIER_PREPARE.equals(nodeCode) || index == 1)
-        {
-            change.setStatus(STATUS_WAIT_PREPARE);
-            change.setStage(STAGE_SUPPLIER_PREPARE);
-        }
-        else if (NODE_SUPPLIER_REVIEW.equals(nodeCode) || index == 2)
+        else if (NODE_SUPPLIER_REVIEW.equals(nodeCode) || index == 1)
         {
             change.setStatus(STATUS_WAIT_REVIEW);
             change.setStage(STAGE_SUPPLIER_REVIEW);
         }
-        else if (NODE_SUPPLIER_APPROVAL.equals(nodeCode) || index == 3)
+        else if (NODE_SUPPLIER_APPROVAL.equals(nodeCode) || index == 2)
         {
             change.setStatus(STATUS_WAIT_APPROVAL);
             change.setStage(STAGE_SUPPLIER_APPROVAL);
@@ -519,6 +535,7 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
             JSONArray nodes = readEnabledNodesOrEmpty();
             change.setWorkflowNodes(workflowNodes(nodes));
             enrichWorkflowButtons(change, nodes, nodeIndexByStage(change.getStage()));
+            change.setCanWithdraw(false);
             return;
         }
         SysWorkflowInstance instance = workflowInstanceService.selectWorkflowInstanceById(change.getWorkflowInstanceId());
@@ -647,11 +664,12 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
             }
             return;
         }
-        if (!currentNodeHasAssignees(change))
+        boolean canOperate = canOperate(change, userId);
+        if (!currentNodeHasAssignees(change) && !canOperate)
         {
             throw new ServiceException("当前流程节点未配置办理人，不能提交");
         }
-        if (!canOperate(change, userId))
+        if (!canOperate)
         {
             throw new ServiceException("当前用户没有办理人权限，不能" + operation);
         }
@@ -695,9 +713,9 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
     private void validateNodeSubmit(SfCnncQualityPlanChange change, String nodeCode)
     {
         // 按节点编码校验本节点实际签字字段。
-        if (NODE_SUPPLIER_PREPARE.equals(nodeCode))
+        if (NODE_CHANGE_DRAFT.equals(nodeCode))
         {
-            validateSignField(change, "editorName", "请填写编制人");
+            validateChangeApply(change);
             return;
         }
         if (NODE_SUPPLIER_REVIEW.equals(nodeCode))
@@ -813,11 +831,25 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
         return isMiddleWorkflowNode(instance) && workflowInstanceService.isWorkflowManager(FORM_KEY, userId);
     }
 
+    private boolean canWithdraw(SfCnncQualityPlanChange change, Long userId)
+    {
+        return change != null && change.getWorkflowInstanceId() != null
+                && workflowInstanceService.canWithdrawWorkflowInstance(change.getWorkflowInstanceId(), userId);
+    }
+
     private void requireCanTerminate(SfCnncQualityPlanChange change, Long userId)
     {
         if (!canTerminate(change, userId))
         {
             throw new ServiceException("当前用户不是流程管理员，不能终止流程");
+        }
+    }
+
+    private void requireExpectedStage(SfCnncQualityPlanChange current, SfCnncQualityPlanChange incoming)
+    {
+        if (incoming != null && incoming.getStage() != null && !incoming.getStage().equals(current.getStage()))
+        {
+            throw new ServiceException("当前流程节点已变化，请刷新后重试");
         }
     }
 
@@ -986,7 +1018,6 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
 
     private String signNameKey(String nodeCode)
     {
-        if (NODE_SUPPLIER_PREPARE.equals(nodeCode)) return "editorName";
         if (NODE_SUPPLIER_REVIEW.equals(nodeCode)) return "reviewerName";
         if (NODE_SUPPLIER_APPROVAL.equals(nodeCode)) return "approverName";
         if (NODE_SUPERVISION_CONFIRM.equals(nodeCode)) return "supervisorName";
@@ -995,7 +1026,6 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
 
     private String signDateKey(String nodeCode)
     {
-        if (NODE_SUPPLIER_PREPARE.equals(nodeCode)) return "editorDate";
         if (NODE_SUPPLIER_REVIEW.equals(nodeCode)) return "reviewerDate";
         if (NODE_SUPPLIER_APPROVAL.equals(nodeCode)) return "approverDate";
         if (NODE_SUPERVISION_CONFIRM.equals(nodeCode)) return "supervisorDate";
@@ -1033,10 +1063,6 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
         {
             return STAGE_CHANGE_DRAFT;
         }
-        if (NODE_SUPPLIER_PREPARE.equals(nodeCode))
-        {
-            return STAGE_SUPPLIER_PREPARE;
-        }
         if (NODE_SUPPLIER_REVIEW.equals(nodeCode))
         {
             return STAGE_SUPPLIER_REVIEW;
@@ -1062,21 +1088,17 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
         {
             return 0;
         }
-        if (stage == STAGE_SUPPLIER_PREPARE)
+        if (stage == STAGE_SUPPLIER_REVIEW)
         {
             return 1;
         }
-        if (stage == STAGE_SUPPLIER_REVIEW)
+        if (stage == STAGE_SUPPLIER_APPROVAL)
         {
             return 2;
         }
-        if (stage == STAGE_SUPPLIER_APPROVAL)
-        {
-            return 3;
-        }
         if (stage == STAGE_SUPERVISION_CONFIRM)
         {
-            return 4;
+            return 3;
         }
         return Math.max(0, stage - 1);
     }

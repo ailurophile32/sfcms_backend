@@ -52,6 +52,8 @@ public class SfCnncQualityPlanChange extends BaseEntity
     private Boolean canOperate;
     private Boolean canTerminate;
     private Boolean canReject;
+    /** Whether the current user may withdraw the workflow from the previous handled node. */
+    private Boolean canWithdraw;
     private String submitButtonText;
 
     /** 当前业务单使用的流程节点快照，仅用于前端统一展示节点名称。 */

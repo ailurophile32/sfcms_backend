@@ -37,8 +37,15 @@ public interface ISfNuclearQualityPlanService
     SfNuclearQualityPlan submitNuclearQualityPlan(Long planId, SfNuclearQualityPlan plan, String operName,
             String operatorDisplayName, Long userId, boolean hasDraftSubmitPermission);
 
+    /** 预览提交后将到达的待办节点和办理人。 */
+    JSONObject previewNuclearQualityPlanSubmit(Long planId, Long userId, boolean hasDraftSubmitPermission);
+
     /** 保存退回意见并将流程退回上一节点。 */
     SfNuclearQualityPlan rejectNuclearQualityPlan(Long planId, SfNuclearQualityPlan plan, String operName,
+            Long userId);
+
+    /** Withdraws the running workflow to the previous node when the current user handled that previous node. */
+    SfNuclearQualityPlan withdrawNuclearQualityPlan(Long planId, SfNuclearQualityPlan plan, String operName,
             Long userId);
 
     /** 流程管理员填写原因后终止运行中的质量计划流程。 */

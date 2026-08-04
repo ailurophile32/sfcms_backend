@@ -126,6 +126,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         enrichWorkflowSummary(plan);
         plan.setCanOperate(canOperate(plan, userId));
         plan.setCanTerminate(canTerminate(plan, userId));
+        plan.setCanWithdraw(canWithdraw(plan, userId));
         return plan;
     }
 
@@ -238,6 +239,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             JSONArray nodes = readEnabledNodesOrEmpty();
             plan.setWorkflowNodes(workflowNodes(nodes));
             enrichWorkflowButtons(plan, nodes, (plan.getStage() == null ? STAGE_IMPORT_DISTRIBUTION : plan.getStage()) - 1);
+            plan.setCanWithdraw(false);
             plan.setCompletedAssigneeCount(0);
             plan.setTotalAssigneeCount(0);
             return;
@@ -516,9 +518,18 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         {
             validateProjectAndPlanNo(current);
             recordCoverOperator(current, form, COVER_DRAFTED_BY, userId, operatorDisplayName, operName);
-            SysWorkflowInstance instance = workflowInstanceService.startWorkflowInstance(
-                    FORM_KEY, current.getPlanId(), current.getPlanNo(), operName);
-            instance = workflowInstanceService.advanceWorkflowInstance(instance.getInstanceId(), 0, "submit",
+            SysWorkflowInstance instance;
+            if (current.getWorkflowInstanceId() == null)
+            {
+                instance = workflowInstanceService.startWorkflowInstance(
+                        FORM_KEY, current.getPlanId(), current.getPlanNo(), operName);
+            }
+            else
+            {
+                instance = requireWorkflowInstance(current);
+            }
+            int nodeIndex = instance.getCurrentNodeIndex() == null ? 0 : instance.getCurrentNodeIndex();
+            instance = workflowInstanceService.advanceWorkflowInstance(instance.getInstanceId(), nodeIndex, "submit",
                     userId, operName, workflowOpinion, operName);
             applyWorkflow(current, instance);
         }
@@ -571,6 +582,18 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     }
 
     @Override
+    public JSONObject previewNuclearQualityPlanSubmit(Long planId, Long userId, boolean hasDraftSubmitPermission)
+    {
+        SfNuclearQualityPlan current = requireExisting(planId);
+        if (isFinished(current))
+        {
+            throw new ServiceException("质量计划已完成，不能继续办理");
+        }
+        requireCanOperate(current, userId, "提交/审批", hasDraftSubmitPermission);
+        return workflowInstanceService.previewSubmit(FORM_KEY, current.getPlanId(), userId);
+    }
+
+    @Override
     @Transactional(rollbackFor = Exception.class)
     public SfNuclearQualityPlan rejectNuclearQualityPlan(Long planId, SfNuclearQualityPlan plan, String operName,
             Long userId)
@@ -589,6 +612,21 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         }
         SysWorkflowInstance instance = workflowInstanceService.rollbackWorkflowInstance(
                 requireInstanceId(current), stage - 1, stage - 2, "reject", userId, operName, workflowOpinion, operName);
+        applyWorkflow(current, instance);
+        current.setUpdateBy(operName);
+        planMapper.updateNuclearQualityPlan(current);
+        return selectNuclearQualityPlanById(current.getPlanId(), userId);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public SfNuclearQualityPlan withdrawNuclearQualityPlan(Long planId, SfNuclearQualityPlan plan, String operName,
+            Long userId)
+    {
+        SfNuclearQualityPlan current = requireLockedExisting(planId);
+        requireExpectedStage(current, plan);
+        SysWorkflowInstance instance = workflowInstanceService.withdrawWorkflowInstance(
+                requireInstanceId(current), userId, operName, operName);
         applyWorkflow(current, instance);
         current.setUpdateBy(operName);
         planMapper.updateNuclearQualityPlan(current);
@@ -845,6 +883,12 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         }
     }
 
+    private boolean canWithdraw(SfNuclearQualityPlan plan, Long userId)
+    {
+        return plan != null && plan.getWorkflowInstanceId() != null
+                && workflowInstanceService.canWithdrawWorkflowInstance(plan.getWorkflowInstanceId(), userId);
+    }
+
     private boolean isMiddleWorkflowNode(SysWorkflowInstance instance)
     {
         if (instance == null || instance.getCurrentNodeIndex() == null)
@@ -872,11 +916,12 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             }
             return;
         }
-        if (!currentNodeHasAssignees(plan))
+        boolean canOperate = workflowInstanceService.isCurrentAssignee(FORM_KEY, plan.getWorkflowInstanceId(), userId);
+        if (!currentNodeHasAssignees(plan) && !canOperate)
         {
             throw new ServiceException("当前流程节点未配置办理人，不能提交");
         }
-        if (!workflowInstanceService.isCurrentAssignee(FORM_KEY, plan.getWorkflowInstanceId(), userId))
+        if (!canOperate)
         {
             throw new ServiceException("当前用户没有办理人权限，不能" + operation);
         }
@@ -2262,6 +2307,16 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             throw new ServiceException("流程实例不存在，请重新分发");
         }
         return plan.getWorkflowInstanceId();
+    }
+
+    private SysWorkflowInstance requireWorkflowInstance(SfNuclearQualityPlan plan)
+    {
+        SysWorkflowInstance instance = workflowInstanceService.selectWorkflowInstanceById(requireInstanceId(plan));
+        if (instance == null)
+        {
+            throw new ServiceException("流程实例不存在，请重新分发");
+        }
+        return instance;
     }
 
     private SfNuclearQualityPlan requireExisting(Long planId)

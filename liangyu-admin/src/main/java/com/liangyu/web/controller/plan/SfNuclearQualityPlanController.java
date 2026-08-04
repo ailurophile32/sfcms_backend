@@ -122,6 +122,15 @@ public class SfNuclearQualityPlanController extends BaseController
                 SecurityUtils.getUserId(), hasDraftSubmitPermission()));
     }
 
+    /** 预览提交后将到达的待办节点和办理人。 */
+    @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).NUCLEAR_QUALITY_PLAN.code()) or @ss.hasAnyPermi('planManagement:nuclearQualityPlan:add,planManagement:nuclearQualityPlan:edit')")
+    @GetMapping("/{planId}/submitPreview")
+    public AjaxResult submitPreview(@PathVariable Long planId)
+    {
+        return success(planService.previewNuclearQualityPlanSubmit(planId, SecurityUtils.getUserId(),
+                hasDraftSubmitPermission()));
+    }
+
     /** 保存必填退回意见并退回上一节点。 */
     @Log(title = "核电质量计划退回", businessType = BusinessType.UPDATE)
     @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).NUCLEAR_QUALITY_PLAN.code())")
@@ -129,6 +138,15 @@ public class SfNuclearQualityPlanController extends BaseController
     public AjaxResult reject(@PathVariable Long planId, @RequestBody(required = false) SfNuclearQualityPlan plan)
     {
         return success(planService.rejectNuclearQualityPlan(planId, plan, getUsername(), SecurityUtils.getUserId()));
+    }
+
+    /** 撤回到上一已办理节点，仅上一节点实际办理人可执行。 */
+    @Log(title = "核电质量计划撤回", businessType = BusinessType.UPDATE)
+    @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:query') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).NUCLEAR_QUALITY_PLAN.code())")
+    @PostMapping("/{planId}/withdraw")
+    public AjaxResult withdraw(@PathVariable Long planId, @RequestBody(required = false) SfNuclearQualityPlan plan)
+    {
+        return success(planService.withdrawNuclearQualityPlan(planId, plan, getUsername(), SecurityUtils.getUserId()));
     }
 
     /** 流程管理员填写原因后终止运行中的质量计划流程。 */

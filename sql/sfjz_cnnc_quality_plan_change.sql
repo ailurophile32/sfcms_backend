@@ -20,8 +20,8 @@ CREATE TABLE IF NOT EXISTS `sf_cnnc_quality_plan_change` (
   `category_standard` longtext COMMENT '适用标准/文件名称或编号的变更说明',
   `category_control_point` longtext COMMENT '质量控制点类型的变更说明',
   `sign_json` longtext COMMENT '编制/审核/批准/监造签字JSON',
-  `status` tinyint unsigned NOT NULL DEFAULT 0 COMMENT '状态（0草稿 1待编制 2待审核 3待批准 4待监造确认 5已批准 6已关闭 7异常终止）',
-  `stage` tinyint unsigned NOT NULL DEFAULT 1 COMMENT '阶段（1变更申请编制 2编制确认 3审核确认 4批准确认 5监造确认 6完成）',
+  `status` tinyint unsigned NOT NULL DEFAULT 0 COMMENT '状态（0草稿 1待审核 2待批准 3待监造确认 4已批准 5已关闭 6异常终止）',
+  `stage` tinyint unsigned NOT NULL DEFAULT 1 COMMENT '阶段（1变更申请编制 2审核确认 3批准确认 4监造确认 5完成）',
   `workflow_instance_id` bigint DEFAULT NULL COMMENT '通用流程实例ID',
   `form_json` longtext COMMENT '表单内容JSON',
   `attachment_json` longtext COMMENT '附件JSON',
@@ -40,8 +40,8 @@ CREATE TABLE IF NOT EXISTS `sf_cnnc_quality_plan_change` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='中核质量计划变更单表';
 
 ALTER TABLE `sf_cnnc_quality_plan_change`
-  MODIFY `status` tinyint unsigned NOT NULL DEFAULT 0 COMMENT '状态（0草稿 1待编制 2待审核 3待批准 4待监造确认 5已批准 6已关闭 7异常终止）',
-  MODIFY `stage` tinyint unsigned NOT NULL DEFAULT 1 COMMENT '阶段（1变更申请编制 2编制确认 3审核确认 4批准确认 5监造确认 6完成）';
+  MODIFY `status` tinyint unsigned NOT NULL DEFAULT 0 COMMENT '状态（0草稿 1待审核 2待批准 3待监造确认 4已批准 5已关闭 6异常终止）',
+  MODIFY `stage` tinyint unsigned NOT NULL DEFAULT 1 COMMENT '阶段（1变更申请编制 2审核确认 3批准确认 4监造确认 5完成）';
 
 SET @cnnc_qpc_menu_id := 189;
 SET @plan_management_parent_id := (
@@ -101,18 +101,16 @@ SET flow_code = 'WF_ZHZLBGD'
 WHERE flow_code = 'WF_CNNC_QP_CHANGE' AND @zhzlbgd_config_id IS NULL;
 
 INSERT INTO sys_workflow_config(flow_code, flow_name, form_type, form_key, version, manager_user_id, manager_user_name, status, config_json, config_fingerprint, del_flag, create_by, create_time, update_by, update_time, remark)
-VALUES('WF_ZHZLBGD', '中核质量计划变更单流程', @cnnc_qpc_menu_id, 6, 'v1.1', NULL, '', 0,
+VALUES('WF_ZHZLBGD', '中核质量计划变更单流程', @cnnc_qpc_menu_id, 6, 'v1.2', NULL, '', 0,
 CAST(JSON_OBJECT(
   'sections', JSON_ARRAY(
     JSON_OBJECT('key','change_apply','name','变更申请','required',true),
-    JSON_OBJECT('key','supplier_prepare','name','编制确认','required',true),
     JSON_OBJECT('key','supplier_review','name','审核确认','required',true),
     JSON_OBJECT('key','supplier_approval','name','批准确认','required',true),
     JSON_OBJECT('key','supervision_confirm','name','监造确认','required',true)
   ),
   'nodes', JSON_ARRAY(
-    JSON_OBJECT('nodeCode','CHANGE_DRAFT','signMode',0,'name','变更申请编制','type','填报','role','供应商质量人员','roleId',@wf_role_supervision_engineer,'operatorStrategy','role','operatorUserIds',JSON_ARRAY(@wf_user_operator),'sectionKeys',JSON_ARRAY('change_apply'),'actions',JSON_ARRAY('submit','withdraw','transfer','communicate','upload'),'allowReject',false,'submitButtonText','提交至编制确认','deadlineDays',0),
-    JSON_OBJECT('nodeCode','SUPPLIER_PREPARE','signMode',0,'name','编制确认','type','审批','role','供应商编制','roleId',@wf_role_quality_supervisor,'operatorStrategy','role','operatorUserIds',JSON_ARRAY(@wf_user_operator),'sectionKeys',JSON_ARRAY('supplier_prepare'),'actions',JSON_ARRAY('submit','reject','transfer','communicate','cc'),'allowReject',true,'submitButtonText','提交至审核确认','deadlineDays',3),
+    JSON_OBJECT('nodeCode','CHANGE_DRAFT','signMode',0,'name','变更申请编制','type','填报','role','供应商质量人员','roleId',@wf_role_supervision_engineer,'operatorStrategy','role','operatorUserIds',JSON_ARRAY(@wf_user_operator),'sectionKeys',JSON_ARRAY('change_apply'),'actions',JSON_ARRAY('submit','withdraw','transfer','communicate','upload'),'allowReject',false,'submitButtonText','提交至审核确认','deadlineDays',0),
     JSON_OBJECT('nodeCode','SUPPLIER_REVIEW','signMode',0,'name','审核确认','type','审批','role','供应商审核','roleId',@wf_role_quality_supervisor,'operatorStrategy','role','operatorUserIds',JSON_ARRAY(@wf_user_operator),'sectionKeys',JSON_ARRAY('supplier_review'),'actions',JSON_ARRAY('submit','reject','transfer','communicate','cc'),'allowReject',true,'submitButtonText','提交至批准确认','deadlineDays',3),
     JSON_OBJECT('nodeCode','SUPPLIER_APPROVAL','signMode',0,'name','批准确认','type','审批','role','供应商批准','roleId',@wf_role_quality_supervisor,'operatorStrategy','role','operatorUserIds',JSON_ARRAY(@wf_user_operator),'sectionKeys',JSON_ARRAY('supplier_approval'),'actions',JSON_ARRAY('submit','reject','transfer','communicate','cc'),'allowReject',true,'submitButtonText','提交至监造确认','deadlineDays',3),
     JSON_OBJECT('nodeCode','SUPERVISION_CONFIRM','signMode',0,'name','监造确认','type','审批','role','监造代表','roleId',@wf_role_supervision_engineer,'operatorStrategy','role','operatorUserIds',JSON_ARRAY(@wf_user_operator),'sectionKeys',JSON_ARRAY('supervision_confirm'),'actions',JSON_ARRAY('submit','reject','transfer','communicate','cc'),'allowReject',true,'submitButtonText','提交','deadlineDays',3),
@@ -120,8 +118,8 @@ CAST(JSON_OBJECT(
   ),
   'areaQualityMap', JSON_ARRAY()
 ) AS CHAR),
-'v1.1:cnnc-quality-plan-change-split-sign', '0', 'admin', sysdate(), 'admin', sysdate(),
-'变更申请编制 → 编制确认 → 审核确认 → 批准确认 → 监造确认 → 完成。')
+'v1.2:cnnc-quality-plan-change-five-nodes', '0', 'admin', sysdate(), 'admin', sysdate(),
+'变更申请编制 → 审核确认 → 批准确认 → 监造确认 → 完成。')
 ON DUPLICATE KEY UPDATE flow_name = VALUES(flow_name), form_type = VALUES(form_type), form_key = VALUES(form_key), version = VALUES(version), status = VALUES(status), config_json = VALUES(config_json), config_fingerprint = VALUES(config_fingerprint), update_by = VALUES(update_by), update_time = VALUES(update_time), remark = VALUES(remark);
 
 -- 回滚 SQL

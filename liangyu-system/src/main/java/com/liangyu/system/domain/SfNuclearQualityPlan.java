@@ -63,6 +63,9 @@ public class SfNuclearQualityPlan extends BaseEntity
     /** 当前节点是否允许退回，仅用于按钮展示；服务端退回仍独立校验。 */
     private Boolean canReject;
 
+    /** Whether the current user may withdraw the workflow from the previous handled node. */
+    private Boolean canWithdraw;
+
     /** 当前节点提交至下一节点的按钮文案，来源于流程配置快照。 */
     private String submitButtonText;
 

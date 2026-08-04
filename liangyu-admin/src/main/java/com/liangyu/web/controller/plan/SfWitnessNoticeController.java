@@ -149,6 +149,15 @@ public class SfWitnessNoticeController extends BaseController
         return success(witnessNoticeService.rejectWitnessNotice(noticeId, notice, getUsername(), SecurityUtils.getUserId()));
     }
 
+    /** 撤回到上一已办理节点，仅上一节点实际办理人可执行。 */
+    @Log(title = "见证通知撤回", businessType = BusinessType.UPDATE)
+    @PreAuthorize("@ss.hasPermi('planManagement:witnessNotice:query') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
+    @PostMapping("/{noticeId}/withdraw")
+    public AjaxResult withdraw(@PathVariable Long noticeId, @RequestBody(required = false) SfWitnessNotice notice)
+    {
+        return success(witnessNoticeService.withdrawWitnessNotice(noticeId, notice, getUsername(), SecurityUtils.getUserId()));
+    }
+
     @Log(title = "见证通知终止", businessType = BusinessType.UPDATE)
     @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowTerminatePermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
     @PostMapping("/{noticeId}/terminate")

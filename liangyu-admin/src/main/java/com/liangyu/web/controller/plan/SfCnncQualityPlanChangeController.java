@@ -135,6 +135,15 @@ public class SfCnncQualityPlanChangeController extends BaseController
                 SecurityUtils.getUserId(), hasDraftSubmitPermission()));
     }
 
+    /** 预览提交后将到达的待办节点和办理人。 */
+    @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).CNNC_QUALITY_PLAN_CHANGE.code()) or @ss.hasAnyPermi('planManagement:cnncQualityPlanChange:add,planManagement:cnncQualityPlanChange:edit')")
+    @GetMapping("/{changeId}/submitPreview")
+    public AjaxResult submitPreview(@PathVariable Long changeId)
+    {
+        return success(changeService.previewCnncQualityPlanChangeSubmit(changeId, SecurityUtils.getUserId(),
+                hasDraftSubmitPermission()));
+    }
+
     /** 保存必填退回意见并退回上一节点。 */
     @Log(title = "中核质量计划变更单退回", businessType = BusinessType.UPDATE)
     @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).CNNC_QUALITY_PLAN_CHANGE.code())")
@@ -142,6 +151,16 @@ public class SfCnncQualityPlanChangeController extends BaseController
     public AjaxResult reject(@PathVariable Long changeId, @RequestBody(required = false) SfCnncQualityPlanChange change)
     {
         return success(changeService.rejectCnncQualityPlanChange(changeId, change, getUsername(), SecurityUtils.getUserId()));
+    }
+
+    /** 撤回到上一已办理节点，仅上一节点实际办理人可执行。 */
+    @Log(title = "中核质量计划变更单撤回", businessType = BusinessType.UPDATE)
+    @PreAuthorize("@ss.hasPermi('planManagement:cnncQualityPlanChange:query') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).CNNC_QUALITY_PLAN_CHANGE.code())")
+    @PostMapping("/{changeId}/withdraw")
+    public AjaxResult withdraw(@PathVariable Long changeId, @RequestBody(required = false) SfCnncQualityPlanChange change)
+    {
+        return success(changeService.withdrawCnncQualityPlanChange(changeId, change, getUsername(),
+                SecurityUtils.getUserId()));
     }
 
     /** 流程管理员填写原因后终止运行中的中核质量计划变更流程。 */

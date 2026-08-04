@@ -166,7 +166,7 @@ public class SfInternalWitnessPlanController extends BaseController
     }
 
     @Log(title = "厂内见证计划撤回", businessType = BusinessType.UPDATE)
-    @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).INTERNAL_WITNESS_PLAN.code())")
+    @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:query') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).INTERNAL_WITNESS_PLAN.code())")
     @PostMapping("/withdraw")
     public AjaxResult withdraw(@RequestBody Long[] planIds)
     {

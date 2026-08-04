@@ -39,6 +39,9 @@ public interface ISfWitnessNoticeService
     /** Saves the current form and rolls an allowed approval node back to its immediate predecessor. */
     SfWitnessNotice rejectWitnessNotice(Long noticeId, SfWitnessNotice notice, String operName, Long userId);
 
+    /** Withdraws the running workflow to the previous node when the current user handled that previous node. */
+    SfWitnessNotice withdrawWitnessNotice(Long noticeId, SfWitnessNotice notice, String operName, Long userId);
+
     SfWitnessNotice terminateWitnessNotice(Long noticeId, SfWitnessNotice notice, String operName, Long userId);
 
     int deleteWitnessNoticeByIds(Long[] noticeIds, String operName);

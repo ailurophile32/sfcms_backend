@@ -77,6 +77,10 @@ public interface ISfWorkContactService
     SysWorkflowInstance rejectCurrentNode(Long contactId, SfWorkContactProcessRequest request,
             String operName, Long currentUserId);
 
+    /** Withdraws the running workflow to the previous node; permission comes from the previous submit log. */
+    SysWorkflowInstance withdrawCurrentNode(Long contactId, SfWorkContactProcessRequest request,
+            String operName, Long currentUserId);
+
     /**
      * 终止运行中联系单流程；输入版本和终止原因，输出终止后的流程实例。
      * 约束：仅通用流程确认的流程管理员可以终止，终止后实例不可继续办理。

@@ -5,6 +5,7 @@ import com.liangyu.system.domain.SysWorkflowConfig;
 import com.liangyu.system.domain.SysWorkflowConfigSnapshot;
 import com.liangyu.system.domain.SysWorkflowTask;
 import com.liangyu.system.domain.SysWorkflowLog;
+import com.alibaba.fastjson2.JSONObject;
 import java.util.List;
 import java.util.Map;
 
@@ -65,6 +66,12 @@ public interface ISysWorkflowInstanceService
     SysWorkflowInstance advanceWorkflowInstance(Long instanceId, int expectedNodeIndex, String action, Long operatorUserId,
             String operator, String opinion, String updateBy);
 
+    /** 预览提交后将到达的待办节点和办理人，不改变业务单、实例或任务状态。 */
+    JSONObject previewSubmit(Integer formKey, Long businessId, Long userId);
+
+    /** Checks whether the user is the actual previous-node handler allowed to withdraw this running instance. */
+    boolean canWithdrawWorkflowInstance(Long instanceId, Long userId);
+
     /** 将当前节点退回上一节点，并取消同轮其他待办。 */
     SysWorkflowInstance rollbackWorkflowInstance(Long instanceId, int expectedNodeIndex, int targetNodeIndex, String action,
             Long operatorUserId, String operator, String opinion, String updateBy);
@@ -75,6 +82,9 @@ public interface ISysWorkflowInstanceService
 
     /** 取消运行中实例，并保留实例、待办和日志历史。 */
     SysWorkflowInstance cancelWorkflowInstance(Long instanceId, Long operatorUserId, String operator, String updateBy);
+
+    /** Withdraws a running instance after validating the frozen previous node and its actual submitter. */
+    SysWorkflowInstance withdrawWorkflowInstance(Long instanceId, Long operatorUserId, String operator, String updateBy);
 
     /** 查询实例的任务办理历史。 */
     List<SysWorkflowTask> selectWorkflowTaskHistory(Long instanceId);
