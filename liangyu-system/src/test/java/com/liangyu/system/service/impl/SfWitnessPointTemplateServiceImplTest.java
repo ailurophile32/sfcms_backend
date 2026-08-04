@@ -160,17 +160,6 @@ class SfWitnessPointTemplateServiceImplTest
     }
 
     @Test
-    void insertWitnessPointTemplateRejectsInvalidStatus()
-    {
-        SfWitnessPointTemplate template = template("area-a", "1", "3");
-        template.setStatus("2");
-
-        assertThrows(ServiceException.class, () -> service.insertWitnessPointTemplate(template));
-
-        verify(templateMapper, never()).insertWitnessPointTemplate(any(SfWitnessPointTemplate.class));
-    }
-
-    @Test
     void matchOffsetAcceptsConfiguredBoundaryValues()
     {
         for (int value : List.of(-30, 0, 30))

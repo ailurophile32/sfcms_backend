@@ -13,7 +13,6 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="witnessPoint"   column="witness_point"  />
         <result property="planProcess"    column="plan_process"   />
         <result property="matchOffset"    column="match_offset"   />
-        <result property="status"         column="status"         />
         <result property="createUserId"   column="create_user_id" />
         <result property="createBy"       column="create_by"      />
         <result property="createTime"     column="create_time"    />
@@ -24,7 +23,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <sql id="selectWitnessPointTemplateVo">
         select template_id, product_type, is_nuclear, work_area, component_name, witness_point,
-               plan_process, match_offset, status, create_user_id, create_by, create_time, update_by, update_time, remark
+               plan_process, match_offset, create_user_id, create_by, create_time, update_by, update_time, remark
         from sf_witness_point_template
     </sql>
 
@@ -68,9 +67,6 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             </if>
             <if test="isNuclear != null">
                 AND is_nuclear = #{isNuclear}
-            </if>
-            <if test="status != null and status != ''">
-                AND status = #{status}
             </if>
             <if test="filter != null and filter != ''">
                 AND (
@@ -124,18 +120,6 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                           )
                     )
                     OR cast(match_offset as char) like concat('%', #{filter}, '%')
-                    OR status like concat('%', #{filter}, '%')
-                    OR exists (
-                        select 1
-                        from sys_dict_data d
-                        where d.dict_type = 'sys_normal_disable'
-                          and d.status = '0'
-                          and d.dict_value = sf_witness_point_template.status
-                          and (
-                              d.dict_label like concat('%', #{filter}, '%')
-                              or d.dict_value like concat('%', #{filter}, '%')
-                          )
-                    )
                     OR date_format(update_time, '%Y-%m-%d %H:%i:%s') like concat('%', #{filter}, '%')
                 )
             </if>
@@ -294,7 +278,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         insert into sf_witness_point_template(
             <if test="templateId != null and templateId != 0">template_id,</if>
             product_type, is_nuclear, work_area, component_name, witness_point,
-            plan_process, match_offset, status,
+            plan_process, match_offset,
             <if test="remark != null">remark,</if>
             <if test="createUserId != null">create_user_id,</if>
             <if test="createBy != null and createBy != ''">create_by,</if>
@@ -302,7 +286,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         ) values (
             <if test="templateId != null and templateId != 0">#{templateId},</if>
             #{productType}, #{isNuclear}, #{workArea}, #{componentName}, #{witnessPoint},
-            #{planProcess}, #{matchOffset}, #{status},
+            #{planProcess}, #{matchOffset},
             <if test="remark != null">#{remark},</if>
             <if test="createUserId != null">#{createUserId},</if>
             <if test="createBy != null and createBy != ''">#{createBy},</if>
@@ -320,7 +304,6 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             witness_point = #{witnessPoint},
             plan_process = #{planProcess},
             match_offset = #{matchOffset},
-            status = #{status},
             <if test="remark != null">remark = #{remark},</if>
             <if test="updateBy != null and updateBy != ''">update_by = #{updateBy},</if>
             update_time = sysdate()

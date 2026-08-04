@@ -107,7 +107,6 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         dictTypes.put("workArea", WORK_AREA_DICT);
         dictTypes.put("witnessPoint", WITNESS_POINT_DICT);
         dictTypes.put("planProcess", PLAN_PROCESS_DICT);
-        dictTypes.put("status", NORMAL_DISABLE_DICT);
 
         Map<String, Object> excel = new LinkedHashMap<>();
         excel.put("sheetName", SHEET_NAME);
@@ -117,7 +116,6 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         options.put("workArea", new ArrayList<>());
         options.put("witnessPoint", new ArrayList<>());
         options.put("planProcess", new ArrayList<>());
-        options.put("status", new ArrayList<>());
         List<Map<String, Object>> businessOptions = templateMapper.selectWitnessPointTemplateMetaOptions(
             WITNESS_TEMPLATE_MENU_ID, List.of(WORK_AREA_DICT, WITNESS_POINT_DICT, PLAN_PROCESS_DICT));
         for (Map<String, Object> option : businessOptions)
@@ -135,15 +133,6 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
             {
                 options.get("planProcess").add(option);
             }
-        }
-        for (SysDictData status : sysDictTypeService.selectDictDataByType(NORMAL_DISABLE_DICT))
-        {
-            Map<String, Object> option = new LinkedHashMap<>();
-            option.put("dictCode", status.getDictCode());
-            option.put("dictLabel", status.getDictLabel());
-            option.put("dictValue", status.getDictValue());
-            option.put("listClass", status.getListClass());
-            options.get("status").add(option);
         }
         if (options.get("workArea").isEmpty() || options.get("witnessPoint").isEmpty()
             || options.get("planProcess").isEmpty())
@@ -333,7 +322,6 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         {
             template.setMatchOffset(DEFAULT_MATCH_OFFSET);
         }
-        template.setStatus(StringUtils.trimToEmpty(template.getStatus()));
     }
 
     /**
@@ -365,8 +353,6 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
             throw new ServiceException("作业计划工序不能为空");
         }
         template.setIsNuclear(normalizeBusinessYesNo(template.getIsNuclear(), "是否核电"));
-        template.setStatus(matchSystemDictValue(template.getStatus(),
-            loadSystemDicts(NORMAL_DISABLE_DICT, "状态"), "状态", true));
         if (template.getMatchOffset() == null)
         {
             throw new ServiceException("匹配修正天数不能为空");
@@ -396,7 +382,6 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         DictContext workAreas = loadDictContext(WORK_AREA_DICT, "工区");
         DictContext witnessPoints = loadDictContext(WITNESS_POINT_DICT, "见证点");
         DictContext planProcesses = loadDictContext(PLAN_PROCESS_DICT, "作业计划工序");
-        List<SysDictData> statusOptions = loadSystemDicts(NORMAL_DISABLE_DICT, "状态");
         Set<String> importMatchKeys = new HashSet<>();
         try (InputStream inputStream = file.getInputStream(); Workbook workbook = WorkbookFactory.create(inputStream))
         {
@@ -423,7 +408,7 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
                 {
                     SfWitnessPointTemplate template =
                         readImportTemplate(row, header, workAreas, witnessPoints, planProcesses,
-                            statusOptions, result, operName);
+                            result, operName);
                     String witnessInput = template.getWitnessPoint();
                     String matchKey = buildMatchKey(template);
                     if (!importMatchKeys.add(matchKey))
@@ -563,7 +548,7 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
     }
 
     private SfWitnessPointTemplate readImportTemplate(Row row, Map<String, Integer> header, DictContext workAreas,
-        DictContext witnessPoints, DictContext planProcesses, List<SysDictData> statusOptions,
+        DictContext witnessPoints, DictContext planProcesses,
         ImportParseResult result, String operName)
     {
         SfWitnessPointTemplate template = new SfWitnessPointTemplate();
@@ -579,7 +564,6 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         template.setWitnessPoint(witnessPoint);
         validateImportTemplate(template);
         template.setPlanProcess(resolveImportDictValue(planProcess, planProcesses, "作业计划工序", operName, result));
-        template.setStatus(matchImportSystemDictValue("", statusOptions, "状态", true));
         normalize(template);
         return template;
     }
