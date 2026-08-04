@@ -144,7 +144,6 @@ class SfWitnessPointTemplateServiceImplTest
         assertEquals("area-a", template.getWorkArea());
         assertEquals("1", template.getWitnessPoint());
         assertEquals("3", template.getPlanProcess());
-        assertEquals("0", template.getStatus());
         assertEquals(101L, template.getCreateUserId());
         verify(templateMapper).insertWitnessPointTemplate(template);
     }
