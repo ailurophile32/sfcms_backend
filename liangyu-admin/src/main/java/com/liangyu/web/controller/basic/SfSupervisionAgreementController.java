@@ -3,6 +3,7 @@ package com.liangyu.web.controller.basic;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.io.ByteArrayInputStream;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -26,6 +27,9 @@ import com.liangyu.common.enums.BusinessType;
 import com.liangyu.common.utils.DateUtils;
 import com.liangyu.common.utils.file.FileUploadUtils;
 import com.liangyu.common.utils.file.FileUtils;
+import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils;
+import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ErrorDetail;
+import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ImportSummary;
 import com.liangyu.common.utils.poi.ExcelUtil;
 import com.liangyu.framework.config.ServerConfig;
 import com.liangyu.system.domain.SfDictData;
@@ -166,13 +170,16 @@ public class SfSupervisionAgreementController extends BaseController
     public AjaxResult importData(MultipartFile file,
         @RequestParam(value = "overwriteExisting", defaultValue = "false") boolean overwriteExisting) throws Exception
     {
+        byte[] workbookBytes = file.getBytes();
         ExcelUtil<SfSupervisionAgreement> util = new ExcelUtil<SfSupervisionAgreement>(SfSupervisionAgreement.class);
-        List<SfSupervisionAgreement> agreementList = util.importExcel(file.getInputStream());
+        List<SfSupervisionAgreement> agreementList = util.importExcel(new ByteArrayInputStream(workbookBytes));
         Map<String, Object> result =
             agreementService.importSupervisionAgreement(agreementList, overwriteExisting, getUsername());
         Object failed = result.get("failed");
         if (failed instanceof Number && ((Number) failed).intValue() > 0)
         {
+            attachImportErrorFile(result, workbookBytes, file.getOriginalFilename(),
+                "导入失败，请按错误明细修正后重新导入");
             return AjaxResult.error("导入失败，请按错误明细修正后重新导入", result);
         }
         return AjaxResult.success("导入成功", result);
@@ -337,5 +344,39 @@ public class SfSupervisionAgreementController extends BaseController
             }
         }
         return value;
+    }
+
+    /**
+     * 将业务校验错误写回原工作簿副本的“导入错误标注”Sheet。
+     */
+    private void attachImportErrorFile(Map<String, Object> result, byte[] workbookBytes,
+        String originalFilename, String message)
+    {
+        List<ErrorDetail> details = ExcelImportErrorFileUtils.errorDetailsFrom(result.get("errors"));
+        if (details.isEmpty())
+        {
+            return;
+        }
+        try
+        {
+            int total = intValue(result.get("total"));
+            int success = intValue(result.get("success"));
+            int failed = Math.max(details.size(), intValue(result.get("failed")));
+            result.put("failedCount", failed);
+            result.put("errorCount", failed);
+            result.put("errorFileName", ExcelImportErrorFileUtils.markAndSaveDetails(workbookBytes,
+                originalFilename, new ImportSummary(total, success, failed, 0, null, message, null, null),
+                details));
+            result.put("errorWorkbookMode", "file_summary");
+        }
+        catch (Exception e)
+        {
+            result.put("message", message + "；错误文件生成失败：" + e.getMessage());
+        }
+    }
+
+    private int intValue(Object value)
+    {
+        return value instanceof Number ? ((Number) value).intValue() : 0;
     }
 }

@@ -125,7 +125,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
 
     private static final int MAX_WORKBOOK_BUSINESS_SHEETS = 30;
 
-    private static final int MAX_WORKBOOK_SHEETS = 32;
+    private static final int MAX_WORKBOOK_SHEETS = 33;
 
     private static final int MAX_WORKBOOK_ROWS_PER_SHEET = 10000;
 
@@ -1175,7 +1175,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
             || managedSystemSheetCount > MAX_WORKBOOK_SHEETS - MAX_WORKBOOK_BUSINESS_SHEETS)
         {
             throw new ImportResourceLimitException(
-                "导入失败：工作簿最多包含30个业务工作表和2个系统工作表");
+                "导入失败：工作簿最多包含30个业务工作表和3个系统工作表");
         }
         int totalPhysicalCells = 0;
         for (Sheet sheet : workbook)
@@ -2756,7 +2756,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
                     worksheetRelationshipIds.add(relationshipId);
                     if (worksheetRelationshipIds.size() > MAX_WORKBOOK_SHEETS)
                     {
-                        throw new ImportResourceLimitException("导入失败：XLSX工作表数量不能超过32个");
+                        throw new ImportResourceLimitException("导入失败：XLSX工作表数量不能超过33个");
                     }
                 }
             };
@@ -2787,7 +2787,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
                     worksheetRelationshipCount++;
                     if (worksheetRelationshipCount > MAX_WORKBOOK_SHEETS)
                     {
-                        throw new ImportResourceLimitException("导入失败：XLSX工作表数量不能超过32个");
+                        throw new ImportResourceLimitException("导入失败：XLSX工作表数量不能超过33个");
                     }
                     String relationshipId = unqualifiedAttributeValue(attributes, "Id");
                     String target = unqualifiedAttributeValue(attributes, "Target");
@@ -2899,7 +2899,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
             worksheetCount++;
             if (worksheetCount > MAX_WORKBOOK_SHEETS)
             {
-                throw new ImportResourceLimitException("导入失败：XLSX工作表数量不能超过32个");
+                throw new ImportResourceLimitException("导入失败：XLSX工作表数量不能超过33个");
             }
             currentRowNumber = 0;
             implicitRowNumber = 0;
@@ -3093,7 +3093,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
                 || managedSystemSheetCount > MAX_WORKBOOK_SHEETS - MAX_WORKBOOK_BUSINESS_SHEETS)
             {
                 throw new ImportResourceLimitException(
-                    "导入失败：工作簿最多包含30个业务工作表和2个系统工作表");
+                    "导入失败：工作簿最多包含30个业务工作表和3个系统工作表");
             }
         }
 

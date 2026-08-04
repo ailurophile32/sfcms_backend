@@ -35,6 +35,7 @@ import com.liangyu.common.exception.UtilException;
 import com.liangyu.common.utils.DateUtils;
 import com.liangyu.common.utils.file.FileUtils;
 import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils;
+import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ErrorDetail;
 import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ErrorMark;
 import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ImportSummary;
 import com.liangyu.common.utils.poi.ExcelUtil;
@@ -151,7 +152,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
     public void writeImportTemplate(HttpServletResponse response) throws IOException
     {
         response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-        FileUtils.setAttachmentResponseHeader(response, "production_schedule_template.xlsx");
+        FileUtils.setImportTemplateResponseHeader(response, "生产调度计划");
         try (Workbook workbook = new XSSFWorkbook())
         {
             org.apache.poi.ss.usermodel.Font headerFont = workbook.createFont();
@@ -856,8 +857,13 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         {
             Object logIdValue = result.get("logId");
             Long logId = logIdValue instanceof Number ? ((Number) logIdValue).longValue() : null;
+            List<ErrorDetail> errorDetails = ExcelImportErrorFileUtils.errorDetailsFrom(result.get("errors"));
+            if (errorDetails.isEmpty())
+            {
+                errorDetails = ExcelImportErrorFileUtils.errorDetailsFrom(result.get("remark"));
+            }
             String errorFileName = ExcelImportErrorFileUtils.markAndSave(workbookBytes, fileName, errorMarks,
-                new ImportSummary(total, success, failed, skipped, logId));
+                new ImportSummary(total, success, failed, skipped, logId), errorDetails);
             result.put("errorFileName", errorFileName);
         }
         catch (UtilException e)
@@ -1460,13 +1466,21 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
             return BusinessYesNo.NO.getCode();
         }
         String text = StringUtils.trimToEmpty(String.valueOf(value));
+        if ("已签订".equals(text))
+        {
+            return BusinessYesNo.YES.getCode();
+        }
+        if ("未签订".equals(text))
+        {
+            return BusinessYesNo.NO.getCode();
+        }
         return StringUtils.isBlank(text) ? BusinessYesNo.NO.getCode()
             : throwInvalidSupervised(text);
     }
 
     private Integer throwInvalidSupervised(String text)
     {
-        throw new ServiceException("是否监造[" + text + "]只能为0、1、是、否、Y或N");
+        throw new ServiceException("是否监造[" + text + "]只能为0、1、是、否、Y、N、已签订或未签订");
     }
 
     private List<SfDictData> loadWorkAreaDicts()

@@ -227,6 +227,24 @@ public class FileUtils
     }
 
     /**
+     * 设置导入模板下载文件名，统一使用业务名称、导入模板标识和服务端日期。
+     *
+     * @param response 响应对象
+     * @param businessName 模板所属业务名称
+     */
+    public static void setImportTemplateResponseHeader(HttpServletResponse response, String businessName)
+    {
+        try
+        {
+            setAttachmentResponseHeader(response, businessName + "_导入模板_" + DateUtils.dateTime() + ".xlsx");
+        }
+        catch (UnsupportedEncodingException e)
+        {
+            throw new IllegalStateException("导入模板文件名编码失败", e);
+        }
+    }
+
+    /**
      * 百分号编码工具方法
      *
      * @param s 需要百分号编码的字符串

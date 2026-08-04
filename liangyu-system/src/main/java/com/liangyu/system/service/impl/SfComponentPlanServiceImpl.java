@@ -37,6 +37,7 @@ import com.liangyu.common.exception.UtilException;
 import com.liangyu.common.utils.DateUtils;
 import com.liangyu.common.utils.file.FileUtils;
 import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils;
+import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ErrorDetail;
 import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ErrorMark;
 import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ImportSummary;
 import com.liangyu.common.utils.poi.ExcelUtil;
@@ -511,7 +512,7 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
                 sheet.setColumnWidth(i, 20 * 256);
             }
             response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-            FileUtils.setAttachmentResponseHeader(response, "部套件计划导入模板.xlsx");
+            FileUtils.setImportTemplateResponseHeader(response, "部套件计划");
             workbook.write(response.getOutputStream());
         }
         catch (IOException e)
@@ -550,8 +551,9 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
     {
         try
         {
+            List<ErrorDetail> errorDetails = ExcelImportErrorFileUtils.errorDetailsFrom(result.get("errors"));
             String errorFileName = ExcelImportErrorFileUtils.markAndSave(workbookBytes, originalFilename, errorMarks,
-                new ImportSummary(total, success, failed, skipped, null));
+                new ImportSummary(total, success, failed, skipped, null), errorDetails);
             result.put("errorFileName", errorFileName);
             result.put("errorWorkbookMode", errorMarks.isEmpty() ? "file_summary" : "row_marked");
         }

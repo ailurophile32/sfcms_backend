@@ -1,6 +1,9 @@
 package com.liangyu.web.controller.system;
 
+import java.io.ByteArrayInputStream;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.servlet.http.HttpServletResponse;
@@ -25,6 +28,10 @@ import com.liangyu.common.core.domain.entity.SysRole;
 import com.liangyu.common.core.domain.entity.SysUser;
 import com.liangyu.common.core.page.TableDataInfo;
 import com.liangyu.common.enums.BusinessType;
+import com.liangyu.common.exception.ServiceException;
+import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils;
+import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ErrorDetail;
+import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ImportSummary;
 import com.liangyu.common.utils.poi.ExcelUtil;
 import com.liangyu.framework.web.service.SysPermissionService;
 import com.liangyu.framework.web.service.TokenService;
@@ -81,10 +88,19 @@ public class SysRoleController extends BaseController
     @PostMapping("/importData")
     public AjaxResult importData(MultipartFile file, boolean updateSupport) throws Exception
     {
+        byte[] workbookBytes = file.getBytes();
         ExcelUtil<SysRole> util = new ExcelUtil<SysRole>(SysRole.class);
-        List<SysRole> roleList = util.importExcel(file.getInputStream());
-        String message = roleService.importRole(roleList, updateSupport, getUsername());
-        return success(message);
+        List<SysRole> roleList = util.importExcel(new ByteArrayInputStream(workbookBytes));
+        try
+        {
+            String message = roleService.importRole(roleList, updateSupport, getUsername());
+            return success(message);
+        }
+        catch (ServiceException e)
+        {
+            return AjaxResult.error(e.getMessage(),
+                importErrorResult(workbookBytes, file.getOriginalFilename(), roleList.size(), e.getMessage()));
+        }
     }
 
     @PostMapping("/importTemplate")
@@ -327,5 +343,33 @@ public class SysRoleController extends BaseController
         {
             this.status = status;
         }
+    }
+
+    /** 旧文本导入失败时生成可下载错误明细工作簿，不改变成功导入契约。 */
+    private Map<String, Object> importErrorResult(byte[] workbookBytes, String originalFilename,
+        int total, String message)
+    {
+        List<ErrorDetail> details = ExcelImportErrorFileUtils.errorDetailsFromMessage(message);
+        Map<String, Object> result = new LinkedHashMap<>();
+        int failed = Math.max(details.size(), 1);
+        result.put("total", total);
+        result.put("success", 0);
+        result.put("failed", failed);
+        result.put("failedCount", failed);
+        result.put("errorCount", failed);
+        result.put("errors", details);
+        result.put("message", message);
+        try
+        {
+            result.put("errorFileName", ExcelImportErrorFileUtils.markAndSaveDetails(workbookBytes,
+                originalFilename, new ImportSummary(total, 0, failed, 0, null, message, null, null),
+                details));
+            result.put("errorWorkbookMode", "file_summary");
+        }
+        catch (Exception e)
+        {
+            result.put("message", message + "；错误文件生成失败：" + e.getMessage());
+        }
+        return result;
     }
 }

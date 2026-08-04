@@ -2,6 +2,7 @@ package com.liangyu.system.service.impl;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -13,8 +14,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.lang.reflect.Field;
+import java.net.URLEncoder;
 import java.nio.ByteBuffer;
 import java.nio.channels.SeekableByteChannel;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
@@ -22,18 +25,29 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import org.apache.poi.ss.usermodel.Workbook;
+import org.apache.poi.ss.usermodel.WorkbookFactory;
+import org.apache.poi.xssf.usermodel.XSSFCellStyle;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.web.multipart.MultipartFile;
 import com.liangyu.common.config.LiangYuConfig;
-import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.core.domain.entity.SysMenu;
+import com.liangyu.common.exception.ServiceException;
+import com.liangyu.common.utils.DateUtils;
+import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils;
+import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ErrorDetail;
+import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ImportSummary;
+import com.liangyu.common.utils.poi.ExcelUtil;
 import com.liangyu.system.domain.SfDictData;
 import com.liangyu.system.domain.SfSupervisionAgreement;
 import com.liangyu.system.mapper.SfSupervisionAgreementMapper;
 import com.liangyu.system.mapper.SysMenuMapper;
+import com.liangyu.system.mapper.SysUserMapper;
 import com.liangyu.system.service.ISfDictDataService;
 
 /**
@@ -56,6 +70,8 @@ class SfSupervisionAgreementServiceImplTest
 
     private SysMenuMapper menuMapper;
 
+    private SysUserMapper sysUserMapper;
+
     @TempDir
     private Path tempDir;
 
@@ -66,9 +82,11 @@ class SfSupervisionAgreementServiceImplTest
         mapper = mock(SfSupervisionAgreementMapper.class);
         dictService = mock(ISfDictDataService.class);
         menuMapper = mock(SysMenuMapper.class);
+        sysUserMapper = mock(SysUserMapper.class);
         setField("agreementMapper", mapper);
         setField("dictDataService", dictService);
         setField("menuMapper", menuMapper);
+        setField("sysUserMapper", sysUserMapper);
         new LiangYuConfig().setProfile(tempDir.toString());
         when(dictService.selectDictDataByDictType(eq("agreement_status")))
             .thenReturn(List.of(dict("监造协议已签订", "0"), dict("监造协议待签订", "1")));
@@ -79,6 +97,17 @@ class SfSupervisionAgreementServiceImplTest
         menu.setMenuType("C");
         menu.setPerms("basicSettings:supervisionAgreement:list");
         when(menuMapper.selectMenuList(any())).thenReturn(List.of(menu));
+        when(sysUserMapper.selectUserList(any())).thenReturn(List.of());
+    }
+
+    @Test
+    void importTemplateResponseUsesBusinessTemplateName()
+    {
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        new ExcelUtil<>(SfSupervisionAgreement.class).importTemplateExcel(response, "监造协议台账");
+
+        assertTrue(response.getHeader("Content-Disposition").contains(encodedTemplateName("监造协议台账")));
     }
 
     @Test
@@ -140,6 +169,41 @@ class SfSupervisionAgreementServiceImplTest
         assertEquals(0, result.get("success"));
         verify(mapper, never()).insertSupervisionAgreement(any());
         verify(mapper, never()).updateSupervisionAgreement(any());
+    }
+
+    @Test
+    void importErrorWorkbookContainsDetailSheet() throws Exception
+    {
+        byte[] workbookBytes;
+        try (XSSFWorkbook workbook = new XSSFWorkbook())
+        {
+            org.apache.poi.ss.usermodel.Sheet sheet = workbook.createSheet("监造协议台账");
+            sheet.createRow(0).createCell(1).setCellValue("项目名称");
+            sheet.createRow(1).createCell(1).setCellValue("项目A");
+            workbook.createSheet("导入错误明细");
+            try (java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream())
+            {
+                workbook.write(output);
+                workbookBytes = output.toByteArray();
+            }
+        }
+
+        String fileName = ExcelImportErrorFileUtils.markAndSave(workbookBytes, "监造协议台账.xlsx", List.of(),
+            new ImportSummary(1, 0, 1, 0, null),
+            List.of(new ErrorDetail("监造协议台账", 2, "项目名称", 2,
+                "厂内工号及容量和项目名称已存在")));
+
+        try (Workbook workbook = WorkbookFactory.create(tempDir.resolve("download").resolve(fileName).toFile()))
+        {
+            assertEquals(-1, workbook.getSheetIndex("导入错误明细"));
+            assertTrue(workbook.getSheetIndex("导入错误标注") >= 0);
+            assertEquals("厂内工号及容量和项目名称已存在",
+                workbook.getSheet("导入错误标注").getRow(1).getCell(4).getStringCellValue());
+            XSSFCellStyle style = (XSSFCellStyle) workbook.getSheet("监造协议台账").getRow(1)
+                .getCell(1).getCellStyle();
+            assertArrayEquals(new byte[] {(byte) 0xFF, (byte) 0xF5, (byte) 0x66},
+                style.getFillForegroundXSSFColor().getRGB());
+        }
     }
 
     @Test
@@ -378,5 +442,11 @@ class SfSupervisionAgreementServiceImplTest
         Field field = SfSupervisionAgreementServiceImpl.class.getDeclaredField(name);
         field.setAccessible(true);
         field.set(service, value);
+    }
+
+    private String encodedTemplateName(String businessName)
+    {
+        return URLEncoder.encode(businessName + "_导入模板_" + DateUtils.dateTime() + ".xlsx", StandardCharsets.UTF_8)
+            .replace("+", "%20");
     }
 }

@@ -321,7 +321,7 @@ delete from sys_dict_type where dict_type = 'sys_form_code_type';
 
 
 insert into sys_role(role_name, role_key, role_sort, data_scope, menu_check_strictly, dept_check_strictly, status, del_flag, create_by, create_time, remark)
-select seed.role_name, seed.role_key, seed.role_sort, '2', 1, 1, '0', '0', 'admin', sysdate(), '流程配置办理人角色'
+select seed.role_name, seed.role_key, seed.role_sort, '1', 1, 1, '0', '0', 'admin', sysdate(), '流程配置办理人角色'
 from (
   select '发起人' role_name, 'workflow_initiator' role_key, 100 role_sort union all
   select '监造工程师', 'workflow_supervision_engineer', 101 union all
@@ -630,7 +630,7 @@ from (
 where not exists (select 1 from sys_dept dept_check where dept_check.dept_name = seed.dept_name and dept_check.del_flag = '0');
 
 insert into sys_role(role_name, role_key, role_sort, data_scope, menu_check_strictly, dept_check_strictly, status, del_flag, create_by, create_time, remark)
-select seed.role_name, seed.role_key, seed.role_sort, '2', 1, 1, '0', '0', 'admin', sysdate(), '核电质量计划流程办理人角色'
+select seed.role_name, seed.role_key, seed.role_sort, '1', 1, 1, '0', '0', 'admin', sysdate(), '核电质量计划流程办理人角色'
 from (
   select '监造工程师' role_name, 'workflow_supervision_engineer' role_key, 101 role_sort union all
   select '制造厂接口人', 'workflow_manufacturer_contact', 105 union all

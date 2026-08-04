@@ -12,6 +12,8 @@ import static org.mockito.Mockito.when;
 import java.io.ByteArrayOutputStream;
 import java.io.ByteArrayInputStream;
 import java.lang.reflect.Field;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Date;
@@ -220,6 +222,16 @@ class SfComponentPlanServiceImplTest
     }
 
     @Test
+    void importTemplateResponseUsesBusinessTemplateName()
+    {
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        service.writeImportTemplate(response);
+
+        assertTrue(response.getHeader("Content-Disposition").contains(encodedTemplateName("部套件计划")));
+    }
+
+    @Test
     void exportAllUsesCurrentFiltersAndSortWithoutPaging() throws Exception
     {
         SfComponentPlan earlier = plan(8L, "2026-08");
@@ -363,5 +375,11 @@ class SfComponentPlanServiceImplTest
         Field field = SfComponentPlanServiceImpl.class.getDeclaredField(name);
         field.setAccessible(true);
         field.set(service, value);
+    }
+
+    private String encodedTemplateName(String businessName)
+    {
+        return URLEncoder.encode(businessName + "_导入模板_" + DateUtils.dateTime() + ".xlsx", StandardCharsets.UTF_8)
+            .replace("+", "%20");
     }
 }

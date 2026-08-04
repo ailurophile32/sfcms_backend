@@ -171,7 +171,7 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
     public void writeImportTemplate(HttpServletResponse response) throws IOException
     {
         response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-        FileUtils.setAttachmentResponseHeader(response, "witness_template_import_template.xlsx");
+        FileUtils.setImportTemplateResponseHeader(response, "见证点模板");
         try (Workbook workbook = new XSSFWorkbook())
         {
             Sheet sheet = workbook.createSheet(SHEET_NAME);

@@ -1,6 +1,9 @@
 package com.liangyu.web.controller.system;
 
+import java.io.ByteArrayInputStream;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang3.ArrayUtils;
@@ -27,9 +30,13 @@ import com.liangyu.common.core.page.PageDomain;
 import com.liangyu.common.core.page.TableDataInfo;
 import com.liangyu.common.core.page.TableSupport;
 import com.liangyu.common.enums.BusinessType;
+import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.PageUtils;
 import com.liangyu.common.utils.SecurityUtils;
 import com.liangyu.common.utils.StringUtils;
+import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils;
+import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ErrorDetail;
+import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ImportSummary;
 import com.liangyu.common.utils.poi.ExcelUtil;
 import com.liangyu.system.service.ISysDeptService;
 import com.liangyu.system.service.ISysRoleService;
@@ -145,11 +152,20 @@ public class SysUserController extends BaseController
     @PostMapping("/importData")
     public AjaxResult importData(MultipartFile file, boolean updateSupport) throws Exception
     {
+        byte[] workbookBytes = file.getBytes();
         ExcelUtil<SysUser> util = new ExcelUtil<SysUser>(SysUser.class);
-        List<SysUser> userList = util.importExcel(file.getInputStream());
+        List<SysUser> userList = util.importExcel(new ByteArrayInputStream(workbookBytes));
         String operName = getUsername();
-        String message = userService.importUser(userList, updateSupport, operName);
-        return success(message);
+        try
+        {
+            String message = userService.importUser(userList, updateSupport, operName);
+            return success(message);
+        }
+        catch (ServiceException e)
+        {
+            return AjaxResult.error(e.getMessage(),
+                importErrorResult(workbookBytes, file.getOriginalFilename(), userList.size(), e.getMessage()));
+        }
     }
 
     @PostMapping("/importTemplate")
@@ -340,5 +356,33 @@ public class SysUserController extends BaseController
     public AjaxResult deptTree(SysDept dept)
     {
         return success(deptService.selectDeptTreeList(dept));
+    }
+
+    /** 旧文本导入失败时生成可下载错误明细工作簿，不改变成功导入契约。 */
+    private Map<String, Object> importErrorResult(byte[] workbookBytes, String originalFilename,
+        int total, String message)
+    {
+        List<ErrorDetail> details = ExcelImportErrorFileUtils.errorDetailsFromMessage(message);
+        Map<String, Object> result = new LinkedHashMap<>();
+        int failed = Math.max(details.size(), 1);
+        result.put("total", total);
+        result.put("success", 0);
+        result.put("failed", failed);
+        result.put("failedCount", failed);
+        result.put("errorCount", failed);
+        result.put("errors", details);
+        result.put("message", message);
+        try
+        {
+            result.put("errorFileName", ExcelImportErrorFileUtils.markAndSaveDetails(workbookBytes,
+                originalFilename, new ImportSummary(total, 0, failed, 0, null, message, null, null),
+                details));
+            result.put("errorWorkbookMode", "file_summary");
+        }
+        catch (Exception e)
+        {
+            result.put("message", message + "；错误文件生成失败：" + e.getMessage());
+        }
+        return result;
     }
 }

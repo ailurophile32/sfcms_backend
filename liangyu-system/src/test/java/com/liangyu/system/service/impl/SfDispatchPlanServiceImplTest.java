@@ -15,6 +15,8 @@ import static org.mockito.Mockito.when;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.lang.reflect.Field;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Date;
@@ -304,6 +306,7 @@ class SfDispatchPlanServiceImplTest
 
         service.writeImportTemplate(response);
 
+        assertTrue(response.getHeader("Content-Disposition").contains(encodedTemplateName("生产调度计划")));
         try (Workbook workbook = new XSSFWorkbook(new ByteArrayInputStream(response.getContentAsByteArray())))
         {
             assertEquals(5, workbook.getNumberOfSheets());
@@ -512,8 +515,8 @@ class SfDispatchPlanServiceImplTest
             Row validRow = sheet.getRow(1);
             Row errorRow = sheet.getRow(2);
             assertXlsxRgb(errorRow.getCell(0).getCellStyle(), "FFFFFBE6");
-            assertXlsxRgb(errorRow.getCell(2).getCellStyle(), "FFFFFBE6");
-            assertXlsxRgb(errorRow.getCell(5).getCellStyle(), "FFFFFBE6");
+            assertXlsxRgb(errorRow.getCell(2).getCellStyle(), "FFFFF566");
+            assertXlsxRgb(errorRow.getCell(5).getCellStyle(), "FFFFF566");
             assertXlsxFontRgb(workbook, errorRow.getCell(2).getCellStyle(), "FFFF4D4F");
             assertXlsxFontRgb(workbook, errorRow.getCell(5).getCellStyle(), "FFFF4D4F");
             assertTrue(workbook.getFontAt(errorRow.getCell(2).getCellStyle().getFontIndexAsInt()).getBold());
@@ -678,7 +681,7 @@ class SfDispatchPlanServiceImplTest
             Font errorFont = workbook.getFontAt(errorRow.getCell(2).getCellStyle().getFontIndexAsInt());
             short[] red = workbook.getCustomPalette().getColor(errorFont.getColor()).getTriplet();
             assertEquals(List.of((short) 255, (short) 251, (short) 230), List.of(yellow[0], yellow[1], yellow[2]));
-            assertEquals(List.of((short) 255, (short) 251, (short) 230),
+            assertEquals(List.of((short) 255, (short) 245, (short) 102),
                 List.of(errorCellYellow[0], errorCellYellow[1], errorCellYellow[2]));
             assertEquals(List.of((short) 255, (short) 77, (short) 79), List.of(red[0], red[1], red[2]));
             assertEquals("1/0", errorRow.getCell(2).getCellFormula());
@@ -1105,5 +1108,11 @@ class SfDispatchPlanServiceImplTest
         Field field = SfDispatchPlanServiceImpl.class.getDeclaredField(name);
         field.setAccessible(true);
         field.set(service, value);
+    }
+
+    private String encodedTemplateName(String businessName)
+    {
+        return URLEncoder.encode(businessName + "_导入模板_" + DateUtils.dateTime() + ".xlsx", StandardCharsets.UTF_8)
+            .replace("+", "%20");
     }
 }

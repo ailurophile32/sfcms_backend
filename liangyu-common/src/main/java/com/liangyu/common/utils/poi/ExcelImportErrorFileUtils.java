@@ -3,6 +3,7 @@ package com.liangyu.common.utils.poi;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -60,6 +61,10 @@ public final class ExcelImportErrorFileUtils
 {
     private static final String RESULT_SHEET_NAME = "导入结果说明";
 
+    private static final String DETAIL_SHEET_NAME = "导入错误标注";
+
+    private static final String LEGACY_DETAIL_SHEET_NAME = "导入错误明细";
+
     private static final String ERROR_MESSAGE_HEADER = "错误说明";
 
     private static final String MARK_METADATA_SHEET_NAME = "__sfj_import_marks";
@@ -78,7 +83,9 @@ public final class ExcelImportErrorFileUtils
 
     private static final byte[] ERROR_ROW_RGB = new byte[] {(byte) 0xFF, (byte) 0xFB, (byte) 0xE6};
 
-    private static final byte[] ERROR_CELL_RGB = new byte[] {(byte) 0xFF, (byte) 0x4D, (byte) 0x4F};
+    private static final byte[] ERROR_CELL_RGB = new byte[] {(byte) 0xFF, (byte) 0xF5, (byte) 0x66};
+
+    private static final byte[] ERROR_FONT_RGB = new byte[] {(byte) 0xFF, (byte) 0x4D, (byte) 0x4F};
 
     private static final DateTimeFormatter TIME_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
@@ -103,7 +110,8 @@ public final class ExcelImportErrorFileUtils
      */
     public static boolean isManagedSystemSheetName(String sheetName)
     {
-        return MARK_METADATA_SHEET_NAME.equals(sheetName) || RESULT_SHEET_NAME.equals(sheetName);
+        return MARK_METADATA_SHEET_NAME.equals(sheetName) || RESULT_SHEET_NAME.equals(sheetName)
+            || DETAIL_SHEET_NAME.equals(sheetName) || LEGACY_DETAIL_SHEET_NAME.equals(sheetName);
     }
 
     /**
@@ -120,6 +128,23 @@ public final class ExcelImportErrorFileUtils
     public static String markAndSave(byte[] workbookBytes, String originalFilename,
         List<ErrorMark> errorMarks, ImportSummary summary)
     {
+        return markAndSave(workbookBytes, originalFilename, errorMarks, summary,
+            detailRowsFromMarks(errorMarks, summary));
+    }
+
+    /**
+     * 从原始工作簿副本生成带错误明细 Sheet 的错误文件。
+     *
+     * @param workbookBytes 上传文件原始字节
+     * @param originalFilename 原始文件名
+     * @param errorMarks 具体错误位置；致命模板错误时可为空
+     * @param summary 导入统计和重导说明
+     * @param errorDetails 写入“导入错误标注”的结构化错误
+     * @return 通用下载接口可使用的安全文件名
+     */
+    public static String markAndSave(byte[] workbookBytes, String originalFilename,
+        List<ErrorMark> errorMarks, ImportSummary summary, List<ErrorDetail> errorDetails)
+    {
         if (workbookBytes == null || workbookBytes.length == 0 || summary == null)
         {
             throw new UtilException("错误工作簿或导入结果说明不能为空");
@@ -127,12 +152,14 @@ public final class ExcelImportErrorFileUtils
         try (Workbook workbook = WorkbookFactory.create(new ByteArrayInputStream(workbookBytes)))
         {
             Map<String, Integer> reusableErrorColumns = clearPreviousMarks(workbook);
-            boolean hasRowMarks = errorMarks != null && !errorMarks.isEmpty();
+            List<ErrorMark> resolvedMarks = resolveErrorMarks(workbook, errorMarks, errorDetails);
+            boolean hasRowMarks = !resolvedMarks.isEmpty();
             ColorIndexes colors = hasRowMarks ? prepareColors(workbook) : null;
             if (hasRowMarks)
             {
-                markWorkbook(workbook, errorMarks, colors, reusableErrorColumns);
+                markWorkbook(workbook, resolvedMarks, colors, reusableErrorColumns);
             }
+            appendDetailSheet(workbook, errorDetails);
             appendResultSheet(workbook, originalFilename, summary, colors, hasRowMarks);
             return saveWorkbook(workbook, originalFilename);
         }
@@ -144,6 +171,198 @@ public final class ExcelImportErrorFileUtils
         {
             throw new UtilException("生成 Excel 错误标注文件失败", e);
         }
+    }
+
+    /**
+     * 生成只有错误明细 Sheet 和导入结果说明 Sheet 的错误文件。
+     *
+     * @param workbookBytes 上传文件原始字节
+     * @param originalFilename 原始文件名
+     * @param summary 导入统计和重导说明
+     * @param errorDetails 写入“导入错误标注”的结构化错误
+     * @return 通用下载接口可使用的安全文件名
+     */
+    public static String markAndSaveDetails(byte[] workbookBytes, String originalFilename,
+        ImportSummary summary, List<ErrorDetail> errorDetails)
+    {
+        return markAndSave(workbookBytes, originalFilename, List.of(), summary, errorDetails);
+    }
+
+    /**
+     * 将旧导入文本、Map 或响应 VO 转成错误标注 Sheet 行。
+     */
+    public static List<ErrorDetail> errorDetailsFrom(Object errors)
+    {
+        List<ErrorDetail> details = new ArrayList<>();
+        if (errors instanceof Iterable<?> iterable)
+        {
+            for (Object item : iterable)
+            {
+                details.addAll(errorDetailsFrom(item));
+            }
+            return details;
+        }
+        if (errors instanceof String text)
+        {
+            return errorDetailsFromMessage(text);
+        }
+        if (errors == null)
+        {
+            return details;
+        }
+        String message = stringProperty(errors, "message");
+        if (StringUtils.isBlank(message))
+        {
+            message = stringProperty(errors, "reason");
+        }
+        if (StringUtils.isBlank(message))
+        {
+            message = String.valueOf(errors);
+        }
+        details.add(new ErrorDetail(
+            stringProperty(errors, "sheetName"),
+            integerProperty(errors, "rowNumber"),
+            StringUtils.defaultIfBlank(stringProperty(errors, "columnName"), stringProperty(errors, "field")),
+            integerProperty(errors, "columnIndex"),
+            message));
+        return details;
+    }
+
+    /**
+     * 将旧 RuoYi 导入异常里的 br 分隔文本拆成可写入 Excel 的明细。
+     */
+    public static List<ErrorDetail> errorDetailsFromMessage(String message)
+    {
+        List<ErrorDetail> details = new ArrayList<>();
+        for (String part : StringUtils.defaultString(message).split("(?i)<br\\s*/?>"))
+        {
+            String text = part.replaceAll("<[^>]+>", "").trim();
+            if (StringUtils.isBlank(text) || text.startsWith("很抱歉"))
+            {
+                continue;
+            }
+            details.add(new ErrorDetail(null, null, null, text));
+        }
+        if (details.isEmpty() && StringUtils.isNotBlank(message))
+        {
+            details.add(new ErrorDetail(null, null, null, message));
+        }
+        return details;
+    }
+
+    private static String stringProperty(Object source, String name)
+    {
+        Object value = property(source, name);
+        return value == null ? "" : String.valueOf(value);
+    }
+
+    private static Integer integerProperty(Object source, String name)
+    {
+        Object value = property(source, name);
+        if (value instanceof Number number)
+        {
+            return number.intValue();
+        }
+        try
+        {
+            return StringUtils.isBlank(String.valueOf(value)) ? null : Integer.valueOf(String.valueOf(value));
+        }
+        catch (NumberFormatException e)
+        {
+            return null;
+        }
+    }
+
+    private static Object property(Object source, String name)
+    {
+        if (source instanceof Map<?, ?> map)
+        {
+            return map.get(name);
+        }
+        String getterName = "get" + name.substring(0, 1).toUpperCase() + name.substring(1);
+        try
+        {
+            Method method = source.getClass().getMethod(getterName);
+            return method.invoke(source);
+        }
+        catch (Exception ignored)
+        {
+            try
+            {
+                Method method = source.getClass().getMethod(name);
+                return method.invoke(source);
+            }
+            catch (Exception ignoredAgain)
+            {
+                return null;
+            }
+        }
+    }
+
+    private static List<ErrorDetail> detailRowsFromMarks(List<ErrorMark> errorMarks, ImportSummary summary)
+    {
+        List<ErrorDetail> details = new ArrayList<>();
+        if (errorMarks != null)
+        {
+            for (ErrorMark mark : errorMarks)
+            {
+                if (mark == null)
+                {
+                    continue;
+                }
+                String columnName = mark.columnIndex() >= 0 ? "第 " + (mark.columnIndex() + 1) + " 列" : "";
+                details.add(new ErrorDetail(mark.sheetName(), mark.rowIndex() + 1, columnName,
+                    mark.columnIndex() + 1, mark.message()));
+            }
+        }
+        if (details.isEmpty() && StringUtils.isNotBlank(summary.failureReason()))
+        {
+            details.add(new ErrorDetail(null, null, null, summary.failureReason()));
+        }
+        return details;
+    }
+
+    private static List<ErrorMark> resolveErrorMarks(Workbook workbook, List<ErrorMark> errorMarks,
+        List<ErrorDetail> errorDetails)
+    {
+        if (errorMarks != null && !errorMarks.isEmpty())
+        {
+            return errorMarks;
+        }
+        return errorMarksFromDetails(workbook, errorDetails);
+    }
+
+    /**
+     * 只有后端已给出 Sheet、Excel 行号和 Excel 列号时才标原单元格；文本错误不猜列。
+     */
+    private static List<ErrorMark> errorMarksFromDetails(Workbook workbook, List<ErrorDetail> errorDetails)
+    {
+        List<ErrorMark> marks = new ArrayList<>();
+        if (errorDetails == null)
+        {
+            return marks;
+        }
+        for (ErrorDetail detail : errorDetails)
+        {
+            if (detail == null || StringUtils.isBlank(detail.sheetName()) || StringUtils.isBlank(detail.message())
+                || detail.rowNumber() == null || detail.rowNumber() <= 0
+                || detail.columnIndex() == null || detail.columnIndex() <= 0)
+            {
+                continue;
+            }
+            Sheet sheet = workbook.getSheet(detail.sheetName());
+            int rowIndex = detail.rowNumber() - 1;
+            int columnIndex = detail.columnIndex() - 1;
+            Row row = sheet == null ? null : sheet.getRow(rowIndex);
+            if (row == null)
+            {
+                continue;
+            }
+            int originalLastColumnIndex = Math.max(row.getLastCellNum() - 1, columnIndex);
+            marks.add(new ErrorMark(detail.sheetName(), rowIndex, columnIndex, 0,
+                originalLastColumnIndex, detail.message()));
+        }
+        return marks;
     }
 
     /**
@@ -881,7 +1100,14 @@ public final class ExcelImportErrorFileUtils
             style.setBorderRight(org.apache.poi.ss.usermodel.BorderStyle.THIN);
             style.setBorderTop(org.apache.poi.ss.usermodel.BorderStyle.THIN);
             style.setBorderBottom(org.apache.poi.ss.usermodel.BorderStyle.THIN);
-            setFillColor(style, colors.errorRow(), ERROR_ROW_RGB);
+            if (type == MarkType.ERROR_CELL)
+            {
+                setFillColor(style, colors.errorCell(), ERROR_CELL_RGB);
+            }
+            else
+            {
+                setFillColor(style, colors.errorRow(), ERROR_ROW_RGB);
+            }
             style.setFillPattern(FillPatternType.SOLID_FOREGROUND);
             if (type == MarkType.ERROR_CELL || type == MarkType.ERROR_HEADER)
             {
@@ -889,7 +1115,7 @@ public final class ExcelImportErrorFileUtils
                 boolean errorFont = type == MarkType.ERROR_CELL;
                 style.setFont(fontCache.computeIfAbsent(new FontKey(fontIndex, true, errorFont),
                     fontKey -> cloneFont(workbook, workbook.getFontAt(fontKey.originalFontIndex()),
-                        fontKey.bold(), fontKey.errorFont(), colors.errorCell())));
+                        fontKey.bold(), fontKey.errorFont(), colors.errorFont())));
             }
             if (type == MarkType.EXPLANATION)
             {
@@ -936,7 +1162,7 @@ public final class ExcelImportErrorFileUtils
         }
         if (errorFont)
         {
-            setFontColor(font, errorFontColor, ERROR_CELL_RGB);
+            setFontColor(font, errorFontColor, ERROR_FONT_RGB);
         }
         return font;
     }
@@ -975,9 +1201,11 @@ public final class ExcelImportErrorFileUtils
             short rowIndex = reservePaletteColor(palette, usedIndexes, ERROR_ROW_RGB);
             usedIndexes.add(rowIndex);
             short cellIndex = reservePaletteColor(palette, usedIndexes, ERROR_CELL_RGB);
-            return new ColorIndexes(rowIndex, cellIndex);
+            usedIndexes.add(cellIndex);
+            short fontIndex = reservePaletteColor(palette, usedIndexes, ERROR_FONT_RGB);
+            return new ColorIndexes(rowIndex, cellIndex, fontIndex);
         }
-        return new ColorIndexes((short) 0, (short) 0);
+        return new ColorIndexes((short) 0, (short) 0, (short) 0);
     }
 
     /**
@@ -1050,8 +1278,8 @@ public final class ExcelImportErrorFileUtils
         applySimpleFill(workbook, rowLegendCell, colors.errorRow(), ERROR_ROW_RGB, false, colors.errorCell());
         Row cellLegend = sheet.createRow(rowIndex++);
         Cell cellLegendCell = cellLegend.createCell(0);
-        cellLegendCell.setCellValue("红色加粗文字：该单元格是具体错误字段");
-        applySimpleFill(workbook, cellLegendCell, colors.errorRow(), ERROR_ROW_RGB, true, colors.errorCell());
+        cellLegendCell.setCellValue("黄色背景：该单元格是具体错误字段");
+        applySimpleFill(workbook, cellLegendCell, colors.errorCell(), ERROR_CELL_RGB, true, colors.errorFont());
         Row explanationLegend = sheet.createRow(rowIndex++);
         explanationLegend.createCell(0).setCellValue("错误说明列：记录字段、原始值、错误原因和修正建议");
         rowIndex++;
@@ -1096,7 +1324,7 @@ public final class ExcelImportErrorFileUtils
         {
             Font font = workbook.createFont();
             font.setBold(true);
-            setFontColor(font, errorFontColor, ERROR_CELL_RGB);
+            setFontColor(font, errorFontColor, ERROR_FONT_RGB);
             style.setFont(font);
         }
         cell.setCellStyle(style);
@@ -1132,6 +1360,60 @@ public final class ExcelImportErrorFileUtils
                 e.addSuppressed(cleanupException);
             }
             throw new UtilException("生成 Excel 错误标注文件失败", e);
+        }
+    }
+
+    /**
+     * 追加本次导入的完整错误文本明细，给无法按单元格标注的旧导入和文件级错误统一下载入口。
+     */
+    private static void appendDetailSheet(Workbook workbook, List<ErrorDetail> errorDetails)
+    {
+        if (errorDetails == null || errorDetails.isEmpty())
+        {
+            return;
+        }
+        removeSheetIfExists(workbook, LEGACY_DETAIL_SHEET_NAME);
+        removeSheetIfExists(workbook, DETAIL_SHEET_NAME);
+        Sheet sheet = workbook.createSheet(DETAIL_SHEET_NAME);
+        Row header = sheet.createRow(0);
+        List<String> headers = List.of("序号", "Sheet", "行号", "列名", "错误信息");
+        for (int i = 0; i < headers.size(); i++)
+        {
+            header.createCell(i).setCellValue(headers.get(i));
+            sheet.setColumnWidth(i, i == 4 ? 80 * 256 : 18 * 256);
+        }
+        int rowIndex = 1;
+        for (ErrorDetail detail : errorDetails)
+        {
+            if (detail == null || StringUtils.isBlank(detail.message()))
+            {
+                continue;
+            }
+            Row row = sheet.createRow(rowIndex);
+            row.createCell(0).setCellValue(rowIndex);
+            row.createCell(1).setCellValue(safeCellText(detail.sheetName()));
+            if (detail.rowNumber() != null && detail.rowNumber() > 0)
+            {
+                row.createCell(2).setCellValue(detail.rowNumber());
+            }
+            else
+            {
+                row.createCell(2).setCellValue("");
+            }
+            String columnName = StringUtils.defaultIfBlank(detail.columnName(),
+                detail.columnIndex() == null ? "" : "第 " + detail.columnIndex() + " 列");
+            row.createCell(3).setCellValue(safeCellText(columnName));
+            row.createCell(4).setCellValue(safeCellText(detail.message()));
+            rowIndex++;
+        }
+    }
+
+    private static void removeSheetIfExists(Workbook workbook, String sheetName)
+    {
+        int existingIndex = workbook.getSheetIndex(sheetName);
+        if (existingIndex >= 0)
+        {
+            workbook.removeSheetAt(existingIndex);
         }
     }
 
@@ -1217,6 +1499,24 @@ public final class ExcelImportErrorFileUtils
     }
 
     /**
+     * 导入错误标注 Sheet 的单行错误。
+     *
+     * @param sheetName 原工作表名；文件级错误可为空
+     * @param rowNumber Excel 一基行号；文件级错误可为空
+     * @param columnName 表头名称或列说明；文件级错误可为空
+     * @param columnIndex Excel 一基列号；文件级错误可为空
+     * @param message 错误信息
+     */
+    public record ErrorDetail(String sheetName, Integer rowNumber, String columnName, Integer columnIndex,
+        String message)
+    {
+        public ErrorDetail(String sheetName, Integer rowNumber, String columnName, String message)
+        {
+            this(sheetName, rowNumber, columnName, null, message);
+        }
+    }
+
+    /**
      * 错误文件最终说明统计。
      *
      * @param total 总数据行数
@@ -1267,7 +1567,7 @@ public final class ExcelImportErrorFileUtils
     {
     }
 
-    private record ColorIndexes(short errorRow, short errorCell)
+    private record ColorIndexes(short errorRow, short errorCell, short errorFont)
     {
     }
 

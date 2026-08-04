@@ -21,6 +21,9 @@ import com.liangyu.common.core.controller.BaseController;
 import com.liangyu.common.core.domain.AjaxResult;
 import com.liangyu.common.core.page.TableDataInfo;
 import com.liangyu.common.enums.BusinessType;
+import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils;
+import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ErrorDetail;
+import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ImportSummary;
 import com.liangyu.common.utils.poi.ExcelUtil;
 import com.liangyu.system.domain.SfDictData;
 import com.liangyu.system.domain.SfWitnessPointTemplate;
@@ -110,6 +113,7 @@ public class SfWitnessPointTemplateController extends BaseController
     public AjaxResult importData(MultipartFile file) throws Exception
     {
         Map<String, Object> result = templateService.importWitnessPointTemplate(file, getUsername());
+        attachImportErrorFile(result, file, "见证点模板导入存在错误，请修正后重新导入。");
         return success(result);
     }
 
@@ -221,5 +225,39 @@ public class SfWitnessPointTemplateController extends BaseController
             }
         }
         return value;
+    }
+
+    /**
+     * 为导入失败结果补充可下载的原文件错误明细副本；生成失败不覆盖原始业务错误。
+     */
+    private void attachImportErrorFile(Map<String, Object> result, MultipartFile file, String message)
+    {
+        List<ErrorDetail> details = ExcelImportErrorFileUtils.errorDetailsFrom(result.get("errors"));
+        if (details.isEmpty())
+        {
+            return;
+        }
+        try
+        {
+            int total = intValue(result.get("total"));
+            int success = intValue(result.get("success"));
+            int skipped = intValue(result.get("skipped"));
+            int failed = Math.max(details.size(), intValue(result.get("failedCount")));
+            result.put("failedCount", failed);
+            result.put("errorCount", failed);
+            result.put("errorFileName", ExcelImportErrorFileUtils.markAndSaveDetails(file.getBytes(),
+                file.getOriginalFilename(), new ImportSummary(total, success, failed, skipped, null,
+                    message, null, null), details));
+            result.put("errorWorkbookMode", "file_summary");
+        }
+        catch (Exception e)
+        {
+            result.put("message", message + "；错误文件生成失败：" + e.getMessage());
+        }
+    }
+
+    private int intValue(Object value)
+    {
+        return value instanceof Number ? ((Number) value).intValue() : 0;
     }
 }

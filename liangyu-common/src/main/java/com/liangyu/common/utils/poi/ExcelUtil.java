@@ -747,6 +747,7 @@ public class ExcelUtil<T>
     {
         response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
         response.setCharacterEncoding("utf-8");
+        FileUtils.setImportTemplateResponseHeader(response, sheetName);
         this.init(null, sheetName, title, Type.IMPORT);
         exportExcel(response);
     }

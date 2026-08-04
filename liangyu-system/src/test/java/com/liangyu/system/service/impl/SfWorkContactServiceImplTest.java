@@ -1116,6 +1116,7 @@ class SfWorkContactServiceImplTest
             XSSFCellStyle rowStyle = (XSSFCellStyle) errorRow.getCell(0).getCellStyle();
             XSSFCellStyle cellStyle = (XSSFCellStyle) errorRow.getCell(3).getCellStyle();
             assertEquals("FFFFFBE6", rowStyle.getFillForegroundXSSFColor().getARGBHex());
+            assertEquals("FFFFF566", cellStyle.getFillForegroundXSSFColor().getARGBHex());
             assertEquals(FillPatternType.SOLID_FOREGROUND, rowStyle.getFillPattern());
             Font errorFont = workbook.getFontAt(cellStyle.getFontIndexAsInt());
             assertEquals("FFFF4D4F",
@@ -1459,10 +1460,10 @@ class SfWorkContactServiceImplTest
     void importRejectsExcessWorksheetRelationshipsBeforeWorkbookMaterialization() throws Exception
     {
         Map<String, Object> result = service.importDrafts(
-            xlsxWithWorksheetRelationshipCount(33, worksheetWithRow(1)), "tester");
+            xlsxWithWorksheetRelationshipCount(34, worksheetWithRow(1)), "tester");
 
         assertEquals(Boolean.TRUE, result.get("failed"));
-        assertEquals("导入失败：XLSX工作表数量不能超过32个", result.get("message"));
+        assertEquals("导入失败：XLSX工作表数量不能超过33个", result.get("message"));
         assertFalse(result.containsKey("errorFileName"));
         verify(mapper, never()).selectInternalProjectOptions(any());
     }
@@ -1471,10 +1472,10 @@ class SfWorkContactServiceImplTest
     void importRejectsSpoofedAttributeWorksheetRelationshipsBeforeWorkbookMaterialization() throws Exception
     {
         Map<String, Object> result = service.importDrafts(
-            xlsxWithSpoofedTypeWorksheetRelationshipCount(33, worksheetWithRow(1)), "tester");
+            xlsxWithSpoofedTypeWorksheetRelationshipCount(34, worksheetWithRow(1)), "tester");
 
         assertEquals(Boolean.TRUE, result.get("failed"));
-        assertEquals("导入失败：XLSX工作表数量不能超过32个", result.get("message"));
+        assertEquals("导入失败：XLSX工作表数量不能超过33个", result.get("message"));
         assertFalse(result.containsKey("errorFileName"));
         verify(mapper, never()).selectInternalProjectOptions(any());
     }
@@ -1673,7 +1674,7 @@ class SfWorkContactServiceImplTest
         try (Workbook workbook = WorkbookFactory.create(firstErrorFile.toFile());
             ByteArrayOutputStream output = new ByteArrayOutputStream())
         {
-            assertEquals(32, workbook.getNumberOfSheets());
+            assertEquals(33, workbook.getNumberOfSheets());
             workbook.getSheet("工作联系单草稿").getRow(1).getCell(3).setCellValue("质量");
             workbook.write(output);
             correctedWorkbook = output.toByteArray();
@@ -1688,7 +1689,7 @@ class SfWorkContactServiceImplTest
             .resolve(String.valueOf(secondResult.get("errorFileName")));
         try (Workbook workbook = WorkbookFactory.create(secondErrorFile.toFile()))
         {
-            assertEquals(32, workbook.getNumberOfSheets());
+            assertEquals(33, workbook.getNumberOfSheets());
         }
     }
 
@@ -1698,7 +1699,7 @@ class SfWorkContactServiceImplTest
         Map<String, Object> result = service.importDrafts(workContactExcelWithBusinessSheetCount(31), "tester");
 
         assertEquals(Boolean.TRUE, result.get("failed"));
-        assertEquals("导入失败：工作簿最多包含30个业务工作表和2个系统工作表", result.get("message"));
+        assertEquals("导入失败：工作簿最多包含30个业务工作表和3个系统工作表", result.get("message"));
         assertFalse(result.containsKey("errorFileName"));
         verify(mapper, never()).insertWorkContact(any(SfWorkContact.class));
     }
