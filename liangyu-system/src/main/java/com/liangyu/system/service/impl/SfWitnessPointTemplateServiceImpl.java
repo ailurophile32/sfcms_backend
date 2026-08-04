@@ -1094,8 +1094,8 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
 
     private String getErrorFileDir()
     {
-        String uploadPath = LiangYuConfig.getUploadPath();
-        String errorDir = uploadPath + "/import_errors";
+        String uploadPath = LiangYuConfig.getProfile();
+        String errorDir = uploadPath + "/download";
         File dir = new File(errorDir);
         if (!dir.exists())
         {
