@@ -294,11 +294,15 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
             }
         }
 
-        if (parseResult.validRows.isEmpty())
+        // 全有或全无：如果有任何错误，拒绝整个导入
+        if (!parseResult.errors.isEmpty())
         {
             result.put("success", 0);
+            result.put("failed", parseResult.totalRows);
             return result;
         }
+
+        // 全部校验通过，批量导入
         int successRows = 0;
         for (SfWitnessPointTemplate template : parseResult.validRows)
         {
@@ -309,6 +313,7 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
             successRows++;
         }
         result.put("success", successRows);
+        result.put("failed", 0);
         return result;
     }
 
