@@ -75,6 +75,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         data.put("participationDefault", SfWitnessNoticeParticipation.PARTICIPATE.getCode());
         data.put("participationOptions", SfWitnessNoticeParticipation.options());
         data.put("statusOptions", SfWitnessNoticeStatus.options());
+        data.put("terminalStatuses", SfWitnessNoticeStatus.terminalStatuses());
         data.put("stageOptions", SfWitnessNoticeStage.options());
         data.put("initialCanOperate", canStartWorkflow(userId));
         data.put("firstNodeHasAssignees", workflowInstanceService.hasFirstNodeAssignees(FORM_KEY));

@@ -1,5 +1,8 @@
 package com.liangyu.system.enums;
 
+import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
+
 /** 核电质量计划模板类型编码。 */
 public enum NuclearTemplateType
 {
@@ -37,5 +40,19 @@ public enum NuclearTemplateType
             if (type.code == code) return type;
         }
         throw new IllegalArgumentException("未知模板类型编码: " + code);
+    }
+
+    /** 返回前端筛选和回显使用的模板类型选项。 */
+    public static JSONArray options()
+    {
+        JSONArray rows = new JSONArray();
+        for (NuclearTemplateType type : values())
+        {
+            JSONObject row = new JSONObject();
+            row.put("label", type.label);
+            row.put("value", type.code);
+            rows.add(row);
+        }
+        return rows;
     }
 }

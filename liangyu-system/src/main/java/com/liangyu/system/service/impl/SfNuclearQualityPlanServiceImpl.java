@@ -377,18 +377,10 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     public JSONObject selectNuclearQualityPlanOptions(Long userId)
     {
         JSONObject data = new JSONObject();
-        data.put("templateOptions", optionArray(new Object[][] {
-                { "广核", TEMPLATE_CGN },
-                { "中核", TEMPLATE_CNNC }
-        }));
-        data.put("statusOptions", optionArray(new Object[][] {
-                { "草稿", STATUS_DRAFT },
-                { "编制中", STATUS_EDITING },
-                { "审批中", STATUS_APPROVING },
-                { "已完成", STATUS_COMPLETED },
-                { "已关闭", STATUS_CLOSED },
-                { "异常终止", STATUS_TERMINATED }
-        }));
+        data.put("templateOptions", NuclearTemplateType.options());
+        data.put("statusOptions", NuclearQualityPlanStatus.options());
+        data.put("terminalStatuses", NuclearQualityPlanStatus.terminalStatuses());
+        data.put("deleteCandidateStatuses", NuclearQualityPlanStatus.deleteCandidateStatuses());
         JSONArray nodes = new JSONArray();
         boolean workflowEnabled = false;
         try

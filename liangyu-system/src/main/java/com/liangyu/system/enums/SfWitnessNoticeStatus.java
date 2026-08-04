@@ -56,4 +56,13 @@ public enum SfWitnessNoticeStatus
         }
         return rows;
     }
+
+    /** 返回流程展示中按业务状态视为终态的编码。 */
+    public static JSONArray terminalStatuses()
+    {
+        JSONArray rows = new JSONArray();
+        rows.add(CLOSED.code);
+        rows.add(TERMINATED.code);
+        return rows;
+    }
 }

@@ -1,5 +1,8 @@
 package com.liangyu.system.enums;
 
+import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
+
 /** 中核质量计划变更单状态编码。 */
 public enum CnncQualityPlanChangeStatus
 {
@@ -47,5 +50,41 @@ public enum CnncQualityPlanChangeStatus
             if (status.code == code) return status;
         }
         throw new IllegalArgumentException("未知中核质量计划变更单状态编码: " + code);
+    }
+
+    /** 返回前端筛选和回显使用的状态选项。 */
+    public static JSONArray options()
+    {
+        JSONArray rows = new JSONArray();
+        for (CnncQualityPlanChangeStatus status : values())
+        {
+            JSONObject row = new JSONObject();
+            row.put("label", status.label);
+            row.put("value", status.code);
+            rows.add(row);
+        }
+        return rows;
+    }
+
+    /** 返回流程展示中按业务状态视为终态的编码。 */
+    public static JSONArray terminalStatuses()
+    {
+        return codes(APPROVED, CLOSED, TERMINATED);
+    }
+
+    /** 返回前端删除按钮预判可尝试删除的业务状态编码，后端仍做最终校验。 */
+    public static JSONArray deleteCandidateStatuses()
+    {
+        return codes(DRAFT, APPROVED, TERMINATED);
+    }
+
+    private static JSONArray codes(CnncQualityPlanChangeStatus... statuses)
+    {
+        JSONArray rows = new JSONArray();
+        for (CnncQualityPlanChangeStatus status : statuses)
+        {
+            rows.add(status.code);
+        }
+        return rows;
     }
 }

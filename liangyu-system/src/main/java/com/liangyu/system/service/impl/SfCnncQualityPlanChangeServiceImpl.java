@@ -162,15 +162,9 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
         JSONObject data = new JSONObject();
         data.put("initialCanOperate", canStartWorkflow(userId));
         data.put("firstNodeHasAssignees", workflowInstanceService.hasFirstNodeAssignees(FORM_KEY));
-        data.put("statusOptions", optionArray(new Object[][] {
-                { "草稿", STATUS_DRAFT },
-                { "待审核", STATUS_WAIT_REVIEW },
-                { "待批准", STATUS_WAIT_APPROVAL },
-                { "待监造确认", STATUS_WAIT_SUPERVISION },
-                { "已批准", STATUS_APPROVED },
-                { "已关闭", CnncQualityPlanChangeStatus.CLOSED.getCode() },
-                { "异常终止", CnncQualityPlanChangeStatus.TERMINATED.getCode() }
-        }));
+        data.put("statusOptions", CnncQualityPlanChangeStatus.options());
+        data.put("terminalStatuses", CnncQualityPlanChangeStatus.terminalStatuses());
+        data.put("deleteCandidateStatuses", CnncQualityPlanChangeStatus.deleteCandidateStatuses());
         if (includeWorkflow)
         {
             JSONArray nodes = workflowNodes(readEnabledNodesOrEmpty());
