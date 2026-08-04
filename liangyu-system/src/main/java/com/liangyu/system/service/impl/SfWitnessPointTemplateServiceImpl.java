@@ -385,15 +385,12 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         Set<String> importMatchKeys = new HashSet<>();
         try (InputStream inputStream = file.getInputStream(); Workbook workbook = WorkbookFactory.create(inputStream))
         {
-            Sheet sheet = workbook.getSheet(SHEET_NAME);
-            if (sheet == null)
-            {
-                throw new ServiceException("导入失败：缺少“见证点模板明细”工作表，请更换正确模板文件");
-            }
+            Sheet sheet = findSheet(workbook);
             Map<String, Integer> header = findHeader(sheet);
             if (header.isEmpty())
             {
-                throw new ServiceException("导入失败：表头需包含" + String.join("、", standardHeaderLabels()));
+                throw new ServiceException(“导入失败：工作表[“ + sheet.getSheetName() + “]的表头格式不正确，请确保包含：”
+                    + String.join(“、”, standardHeaderLabels()));
             }
             int startRow = header.get("_row") + 1;
             for (int i = startRow; i <= sheet.getLastRowNum(); i++)
@@ -628,7 +625,47 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         {
             return "";
         }
-        return StringUtils.trimToEmpty(new DataFormatter().formatCellValue(cell));
+        String rawValue = new DataFormatter().formatCellValue(cell);
+        return normalizeText(rawValue);
+    }
+
+    /**
+     * 规范化文本：去除首尾和连续空格，统一括号为全角。
+     *
+     * @param input 原始输入
+     * @return 规范化后的文本
+     */
+    private String normalizeText(String input)
+    {
+        if (StringUtils.isBlank(input))
+        {
+            return "";
+        }
+        String normalized = input.trim();
+        normalized = normalized.replaceAll("\\s+", " ");
+        normalized = normalized.replace("(", "（").replace(")", "）");
+        return normalized;
+    }
+
+    /**
+     * 智能查找工作表：优先使用标准名称，降级使用第一个工作表。
+     *
+     * @param workbook Excel 工作簿
+     * @return 工作表
+     */
+    private Sheet findSheet(Workbook workbook)
+    {
+        Sheet sheet = workbook.getSheet(SHEET_NAME);
+        if (sheet == null && workbook.getNumberOfSheets() > 0)
+        {
+            sheet = workbook.getSheetAt(0);
+            logger.info("未找到工作表[{}]，已使用第一个工作表[{}]", SHEET_NAME, sheet.getSheetName());
+        }
+        if (sheet == null)
+        {
+            throw new ServiceException("导入失败：Excel 文件中没有可用的工作表");
+        }
+        return sheet;
     }
 
     /**
@@ -757,10 +794,13 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
 
     private SfDictData findDict(String input, List<SfDictData> items)
     {
+        String normalizedInput = normalizeText(input);
         for (SfDictData dict : items)
         {
-            if (input.equalsIgnoreCase(StringUtils.defaultString(dict.getDictValue()))
-                || input.equals(StringUtils.defaultString(dict.getDictLabel())))
+            String normalizedValue = normalizeText(StringUtils.defaultString(dict.getDictValue()));
+            String normalizedLabel = normalizeText(StringUtils.defaultString(dict.getDictLabel()));
+            if (normalizedInput.equalsIgnoreCase(normalizedValue)
+                || normalizedInput.equals(normalizedLabel))
             {
                 return dict;
             }
