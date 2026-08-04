@@ -455,11 +455,12 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public int updateNuclearQualityPlan(SfNuclearQualityPlan plan, String operName, Long userId)
     {
         // 已进入流程的业务单只能由当前节点办理人按阶段规则修改。
         checkBody(plan);
-        SfNuclearQualityPlan old = requireExisting(plan.getPlanId());
+        SfNuclearQualityPlan old = requireLockedExisting(plan.getPlanId());
         if (isFinished(old))
         {
             throw new ServiceException("质量计划已完成，不能修改");
