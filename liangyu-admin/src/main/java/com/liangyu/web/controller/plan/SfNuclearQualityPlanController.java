@@ -9,6 +9,7 @@ import com.liangyu.common.core.page.TableSupport;
 import com.liangyu.common.enums.BusinessType;
 import com.liangyu.common.utils.PageUtils;
 import com.liangyu.common.utils.SecurityUtils;
+import com.liangyu.common.utils.StringUtils;
 import com.liangyu.common.utils.poi.ExcelUtil;
 import com.liangyu.framework.web.service.PermissionService;
 import com.liangyu.system.domain.SfNuclearQualityPlan;
@@ -117,8 +118,8 @@ public class SfNuclearQualityPlanController extends BaseController
     @PostMapping("/{planId}/submit")
     public AjaxResult submit(@PathVariable Long planId, @RequestBody(required = false) SfNuclearQualityPlan plan)
     {
-        return success(planService.submitNuclearQualityPlan(planId, plan, getUsername(), SecurityUtils.getUserId(),
-                hasDraftSubmitPermission()));
+        return success(planService.submitNuclearQualityPlan(planId, plan, getUsername(), operatorDisplayName(),
+                SecurityUtils.getUserId(), hasDraftSubmitPermission()));
     }
 
     /** 保存必填退回意见并退回上一节点。 */
@@ -193,5 +194,12 @@ public class SfNuclearQualityPlanController extends BaseController
     {
         return permissionService.hasAnyPermi(
                 "planManagement:nuclearQualityPlan:add,planManagement:nuclearQualityPlan:edit");
+    }
+
+    /** 返回流程封面操作人展示快照，优先使用员工名，缺失时回退工号。 */
+    private String operatorDisplayName()
+    {
+        String nickName = getLoginUser().getUser() == null ? null : getLoginUser().getUser().getNickName();
+        return StringUtils.isEmpty(nickName) ? getUsername() : nickName;
     }
 }

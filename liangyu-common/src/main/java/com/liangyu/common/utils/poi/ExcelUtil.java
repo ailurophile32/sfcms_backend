@@ -1298,7 +1298,8 @@ public class ExcelUtil<T>
             // 设置列宽
             sheet.setColumnWidth(column, (int) ((attr.width() + 0.72) * 256));
         }
-        if (StringUtils.isNotEmpty(attr.prompt()) || attr.combo().length > 0 || attr.comboReadDict())
+        if (StringUtils.isNotEmpty(attr.prompt()) || attr.combo().length > 0 || attr.comboReadDict()
+                || (Type.IMPORT.equals(type) && StringUtils.isNotEmpty(attr.readConverterExp())))
         {
             String[] comboArray = attr.combo();
             if (attr.comboReadDict())
@@ -1311,6 +1312,19 @@ public class ExcelUtil<T>
                 String val = sysDictMap.get("combo_" + attr.dictType());
                 comboArray = StringUtils.split(val, DictUtils.SEPARATOR);
             }
+            if (comboArray == null)
+            {
+                comboArray = new String[0];
+            }
+            else if (comboArray.length == 0 && Type.IMPORT.equals(type)
+                    && StringUtils.isNotEmpty(attr.readConverterExp()))
+            {
+                comboArray = readConverterLabels(attr.readConverterExp());
+            }
+            if (comboArray.length == 0 && StringUtils.isEmpty(attr.prompt()))
+            {
+                return;
+            }
             if (comboArray.length > 15 || StringUtils.join(comboArray).length() > 255)
             {
                 // 如果下拉数大于15或字符串长度大于255，则使用一个新sheet存储，避免生成的模板下拉值获取不到
@@ -1322,6 +1336,24 @@ public class ExcelUtil<T>
                 setPromptOrValidation(sheet, comboArray, attr.prompt(), 1, 100, column, column);
             }
         }
+    }
+
+    /**
+     * 将 readConverterExp 的“编码=展示值”转换为导入模板下拉展示值。
+     */
+    private String[] readConverterLabels(String readConverterExp)
+    {
+        List<String> labels = new ArrayList<String>();
+        for (String item : readConverterExp.split(SEPARATOR))
+        {
+            String[] itemArray = item.split("=", 2);
+            String label = itemArray.length == 2 ? itemArray[1].trim() : StringUtils.EMPTY;
+            if (StringUtils.isNotEmpty(label))
+            {
+                labels.add(label);
+            }
+        }
+        return labels.toArray(new String[0]);
     }
 
     /**

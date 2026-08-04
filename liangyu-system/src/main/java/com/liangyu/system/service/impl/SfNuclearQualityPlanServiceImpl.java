@@ -74,6 +74,10 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     private static final String NODE_PROCESS_INTERNAL_REVIEW = "PROCESS_INTERNAL_REVIEW";
     private static final String NODE_PROCESS_INTERNAL_APPROVAL = "PROCESS_INTERNAL_APPROVAL";
     private static final String NODE_QUALITY_COUNTERSIGN = "QUALITY_COUNTERSIGN";
+    private static final String COVER_DRAFTED_BY = "draftedBy";
+    private static final String COVER_CHECKED_BY = "checkedBy";
+    private static final String COVER_REVIEWED_BY = "reviewedBy";
+    private static final String COVER_APPROVED_BY = "approvedBy";
     private static final Pattern CNNC_UNIT_PATTERN = Pattern.compile("\\d+\\s*号");
     private static final String[] CNNC_HEADER_STOP_LABELS = new String[] {
             "机组号", "质量计划编号", "核安全等级", "版本", "质保等级", "规范等级", "图号", "内部编号",
@@ -497,7 +501,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     @Override
     @Transactional(rollbackFor = Exception.class)
     public SfNuclearQualityPlan submitNuclearQualityPlan(Long planId, SfNuclearQualityPlan plan, String operName,
-            Long userId, boolean hasDraftSubmitPermission)
+            String operatorDisplayName, Long userId, boolean hasDraftSubmitPermission)
     {
         // 首次提交创建实例，后续提交只推进现有实例；两条路径共用阶段并发校验。
         String workflowOpinion = plan == null ? null : plan.getWorkflowOpinion();
@@ -511,6 +515,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         if (stage == STAGE_IMPORT_DISTRIBUTION)
         {
             validateProjectAndPlanNo(current);
+            recordCoverOperator(current, form, COVER_DRAFTED_BY, userId, operatorDisplayName, operName);
             SysWorkflowInstance instance = workflowInstanceService.startWorkflowInstance(
                     FORM_KEY, current.getPlanId(), current.getPlanNo(), operName);
             instance = workflowInstanceService.advanceWorkflowInstance(instance.getInstanceId(), 0, "submit",
@@ -520,6 +525,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         else if (stage == STAGE_PROCESS_PREPARATION)
         {
             validateProcessRows(current, form);
+            recordCoverOperator(current, form, COVER_CHECKED_BY, userId, operatorDisplayName, operName);
             SysWorkflowInstance instance = workflowInstanceService.advanceWorkflowInstance(
                     requireInstanceId(current), stage - 1, "submit", userId, operName, workflowOpinion, operName);
             applyWorkflow(current, instance);
@@ -527,6 +533,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         else if (isLegacyProcessInternalApprovalNode(stage, nodeCode))
         {
             validateProcessReview(form);
+            recordCoverOperator(current, form, COVER_REVIEWED_BY, userId, operatorDisplayName, operName);
             SysWorkflowInstance instance = workflowInstanceService.advanceWorkflowInstance(
                     requireInstanceId(current), stage - 1, "submit", userId, operName, workflowOpinion, operName);
             applyWorkflow(current, instance);
@@ -534,6 +541,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         else if (isProcessInternalReviewNode(stage, nodeCode))
         {
             validateProcessInternalReview(form);
+            recordCoverOperator(current, form, COVER_REVIEWED_BY, userId, operatorDisplayName, operName);
             SysWorkflowInstance instance = workflowInstanceService.advanceWorkflowInstance(
                     requireInstanceId(current), stage - 1, "submit", userId, operName, workflowOpinion, operName);
             applyWorkflow(current, instance);
@@ -541,6 +549,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         else if (isProcessInternalApprovalNode(stage, nodeCode))
         {
             validateProcessInternalApproval(form);
+            recordCoverOperator(current, form, COVER_APPROVED_BY, userId, operatorDisplayName, operName);
             SysWorkflowInstance instance = workflowInstanceService.advanceWorkflowInstance(
                     requireInstanceId(current), stage - 1, "submit", userId, operName, workflowOpinion, operName);
             applyWorkflow(current, instance);
@@ -2168,6 +2177,10 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         if (Integer.valueOf(TEMPLATE_CGN).equals(old.getTemplateType()))
         {
             data.put("internalFileNo", planNo);
+            clearCoverOperator(data, COVER_DRAFTED_BY);
+            clearCoverOperator(data, COVER_CHECKED_BY);
+            clearCoverOperator(data, COVER_REVIEWED_BY);
+            clearCoverOperator(data, COVER_APPROVED_BY);
         }
         else
         {
@@ -2176,6 +2189,39 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         }
         form.put("review", new JSONObject());
         return JSON.toJSONString(form);
+    }
+
+    private JSONObject formData(JSONObject form)
+    {
+        JSONObject data = form.getJSONObject("data");
+        if (data == null)
+        {
+            data = new JSONObject();
+            form.put("data", data);
+        }
+        return data;
+    }
+
+    /**
+     * 封面操作人由流程提交事实回填；同节点退回后再次提交时直接覆盖旧快照。
+     */
+    private void recordCoverOperator(SfNuclearQualityPlan plan, JSONObject form, String nameKey, Long userId,
+            String operatorDisplayName, String operName)
+    {
+        if (!Integer.valueOf(TEMPLATE_CGN).equals(plan.getTemplateType()))
+        {
+            return;
+        }
+        JSONObject data = formData(form);
+        data.put(nameKey + "Id", userId);
+        data.put(nameKey, first(operatorDisplayName, operName, userId == null ? null : String.valueOf(userId)));
+        plan.setFormJson(JSON.toJSONString(form));
+    }
+
+    private void clearCoverOperator(JSONObject data, String nameKey)
+    {
+        data.remove(nameKey);
+        data.remove(nameKey + "Id");
     }
 
     private String lastRevision(JSONObject form)

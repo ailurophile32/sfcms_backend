@@ -71,6 +71,14 @@ public interface ISysRoleService
     public SysRole selectRoleById(Long roleId);
 
     /**
+     * 根据角色权限字符查询角色。
+     *
+     * @param roleKey 角色权限字符
+     * @return 角色对象，不存在时返回 null
+     */
+    public SysRole selectRoleByRoleKey(String roleKey);
+
+    /**
      * 校验角色名称是否唯一
      * 
      * @param role 角色信息

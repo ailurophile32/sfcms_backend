@@ -30,7 +30,6 @@ import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.usermodel.WorkbookFactory;
 import org.apache.poi.xssf.usermodel.XSSFCellStyle;
-import org.apache.poi.xssf.usermodel.XSSFFont;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -88,7 +87,8 @@ class SfDispatchPlanServiceImplTest
         when(dictService.selectDictDataByDictType("work_area"))
             .thenReturn(List.of(dict("试装", "1"), dict("线圈", "2")));
         when(dictService.selectDictDataByDictType("plan_process"))
-            .thenReturn(List.of(dict("装配", "10"), dict("包扎", "20"), dict("转子整套(含烘焙)", "53")));
+            .thenReturn(List.of(dict("装配", "10"), dict("包扎", "20"), dict("喷涂", "30"),
+                dict("加工", "40"), dict("转子整套(含烘焙)", "53")));
         when(mapper.insertDispatchPlan(any(SfDispatchPlan.class))).thenAnswer(invocation -> {
             SfDispatchPlan plan = invocation.getArgument(0);
             plan.setPlanId(7L);
@@ -514,11 +514,9 @@ class SfDispatchPlanServiceImplTest
             Sheet sheet = workbook.getSheet("制造作业计划");
             Row validRow = sheet.getRow(1);
             Row errorRow = sheet.getRow(2);
-            assertXlsxRgb(errorRow.getCell(0).getCellStyle(), "FFFFFBE6");
+            assertXlsxRgb(errorRow.getCell(0).getCellStyle(), "FFFFF566");
             assertXlsxRgb(errorRow.getCell(2).getCellStyle(), "FFFFF566");
             assertXlsxRgb(errorRow.getCell(5).getCellStyle(), "FFFFF566");
-            assertXlsxFontRgb(workbook, errorRow.getCell(2).getCellStyle(), "FFFF4D4F");
-            assertXlsxFontRgb(workbook, errorRow.getCell(5).getCellStyle(), "FFFF4D4F");
             assertTrue(workbook.getFontAt(errorRow.getCell(2).getCellStyle().getFontIndexAsInt()).getBold());
             assertTrue(!workbook.getFontAt(errorRow.getCell(1).getCellStyle().getFontIndexAsInt()).getBold());
             assertEquals("错误日期", errorRow.getCell(2).getStringCellValue());
@@ -681,12 +679,9 @@ class SfDispatchPlanServiceImplTest
                 .getColor(errorRow.getCell(0).getCellStyle().getFillForegroundColor()).getTriplet();
             short[] errorCellYellow = workbook.getCustomPalette()
                 .getColor(errorRow.getCell(2).getCellStyle().getFillForegroundColor()).getTriplet();
-            Font errorFont = workbook.getFontAt(errorRow.getCell(2).getCellStyle().getFontIndexAsInt());
-            short[] red = workbook.getCustomPalette().getColor(errorFont.getColor()).getTriplet();
-            assertEquals(List.of((short) 255, (short) 251, (short) 230), List.of(yellow[0], yellow[1], yellow[2]));
+            assertEquals(List.of((short) 255, (short) 245, (short) 102), List.of(yellow[0], yellow[1], yellow[2]));
             assertEquals(List.of((short) 255, (short) 245, (short) 102),
                 List.of(errorCellYellow[0], errorCellYellow[1], errorCellYellow[2]));
-            assertEquals(List.of((short) 255, (short) 77, (short) 79), List.of(red[0], red[1], red[2]));
             assertEquals("1/0", errorRow.getCell(2).getCellFormula());
             Font font = workbook.getFontAt(errorRow.getCell(2).getCellStyle().getFontIndexAsInt());
             assertTrue(font.getBold());
@@ -947,7 +942,7 @@ class SfDispatchPlanServiceImplTest
             {
                 Row row = sheet.createRow(i + 1);
                 row.createCell(0).setCellValue("PS-" + i);
-                row.createCell(1).setCellValue("工序-" + i);
+                row.createCell(1).setCellValue("装配");
                 row.createCell(2).setCellValue("2027-01-01");
                 row.createCell(3).setCellValue("2027-01-02");
                 row.createCell(4).setCellValue("是");
@@ -1098,12 +1093,6 @@ class SfDispatchPlanServiceImplTest
     {
         XSSFCellStyle xssfStyle = (XSSFCellStyle) style;
         assertEquals(expectedArgb, xssfStyle.getFillForegroundXSSFColor().getARGBHex());
-    }
-
-    private void assertXlsxFontRgb(Workbook workbook, CellStyle style, String expectedArgb)
-    {
-        XSSFFont font = (XSSFFont) workbook.getFontAt(style.getFontIndexAsInt());
-        assertEquals(expectedArgb, font.getXSSFColor().getARGBHex());
     }
 
     private void setField(String name, Object value) throws Exception

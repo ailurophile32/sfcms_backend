@@ -79,9 +79,9 @@ public final class ExcelImportErrorFileUtils
 
     private static final int MAX_COLUMN_WIDTH = 255 * 256;
 
-    private static final byte[] ERROR_ROW_RGB = new byte[] {(byte) 0xFF, (byte) 0xFB, (byte) 0xE6};
+    private static final byte[] ERROR_ROW_RGB = new byte[] {(byte) 0xFF, (byte) 0xF5, (byte) 0x66};
 
-    private static final byte[] ERROR_CELL_RGB = new byte[] {(byte) 0xFF, (byte) 0xF5, (byte) 0x66};
+    private static final byte[] ERROR_CELL_RGB = ERROR_ROW_RGB;
 
     private static final byte[] ERROR_FONT_RGB = new byte[] {(byte) 0xFF, (byte) 0x4D, (byte) 0x4F};
 
@@ -1107,8 +1107,7 @@ public final class ExcelImportErrorFileUtils
             if (type == MarkType.ERROR_CELL || type == MarkType.ERROR_HEADER)
             {
                 int fontIndex = originalStyle.getFontIndexAsInt();
-                boolean errorFont = type == MarkType.ERROR_CELL;
-                style.setFont(fontCache.computeIfAbsent(new FontKey(fontIndex, true, errorFont),
+                style.setFont(fontCache.computeIfAbsent(new FontKey(fontIndex, true, false),
                     fontKey -> cloneFont(workbook, workbook.getFontAt(fontKey.originalFontIndex()),
                         fontKey.bold(), fontKey.errorFont(), colors.errorFont())));
             }
@@ -1271,11 +1270,11 @@ public final class ExcelImportErrorFileUtils
         removeSheetIfExists(workbook, DETAIL_SHEET_NAME);
         Sheet sheet = workbook.createSheet(DETAIL_SHEET_NAME);
         Row header = sheet.createRow(0);
-        List<String> headers = List.of("序号", "Sheet", "行号", "列名", "错误信息");
+        List<String> headers = List.of("序号", "行号", "列名", "错误信息");
         for (int i = 0; i < headers.size(); i++)
         {
             header.createCell(i).setCellValue(headers.get(i));
-            sheet.setColumnWidth(i, i == 4 ? 80 * 256 : 18 * 256);
+            sheet.setColumnWidth(i, i == 3 ? 80 * 256 : 18 * 256);
         }
         int rowIndex = 1;
         for (ErrorDetail detail : errorDetails)
@@ -1286,19 +1285,18 @@ public final class ExcelImportErrorFileUtils
             }
             Row row = sheet.createRow(rowIndex);
             row.createCell(0).setCellValue(rowIndex);
-            row.createCell(1).setCellValue(safeCellText(detail.sheetName()));
             if (detail.rowNumber() != null && detail.rowNumber() > 0)
             {
-                row.createCell(2).setCellValue(detail.rowNumber());
+                row.createCell(1).setCellValue(detail.rowNumber());
             }
             else
             {
-                row.createCell(2).setCellValue("");
+                row.createCell(1).setCellValue("");
             }
             String columnName = StringUtils.defaultIfBlank(detail.columnName(),
                 detail.columnIndex() == null ? "" : "第 " + detail.columnIndex() + " 列");
-            row.createCell(3).setCellValue(safeCellText(columnName));
-            row.createCell(4).setCellValue(safeCellText(detail.message()));
+            row.createCell(2).setCellValue(safeCellText(columnName));
+            row.createCell(3).setCellValue(safeCellText(detail.message()));
             rowIndex++;
         }
     }

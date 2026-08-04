@@ -29,6 +29,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
+import com.liangyu.common.constant.UserConstants;
 import com.liangyu.common.config.serializer.FlexibleDateDeserializer;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.exception.UtilException;
@@ -1299,7 +1300,14 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         }
         detail.setWitnessPlanStatus(SfDispatchPlanDetail.WITNESS_PLAN_STATUS_UNLINKED);
         normalizeDetail(detail);
-        detail.setProcessValue(matchPlanProcessValue(detail.getProcessName(), planProcesses));
+        try
+        {
+            detail.setProcessValue(matchPlanProcessValue(detail.getProcessName(), planProcesses));
+        }
+        catch (ServiceException e)
+        {
+            result.addError("processName", header.get("processName"), e.getMessage());
+        }
         validateImportDetail(result, header);
         return result;
     }
@@ -1528,19 +1536,32 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         }
         for (SfDictData dict : planProcesses)
         {
-            if (value.equalsIgnoreCase(StringUtils.trimToEmpty(dict.getDictValue())))
+            if (UserConstants.DICT_NORMAL.equals(dict.getStatus())
+                && value.equalsIgnoreCase(StringUtils.trimToEmpty(dict.getDictValue())))
             {
                 return StringUtils.defaultIfBlank(dict.getDictValue(), dict.getDictLabel());
             }
         }
         for (SfDictData dict : planProcesses)
         {
-            if (value.equals(StringUtils.defaultString(dict.getDictLabel())))
+            if (UserConstants.DICT_NORMAL.equals(dict.getStatus())
+                && value.equals(StringUtils.defaultString(dict.getDictLabel())))
             {
                 return StringUtils.defaultIfBlank(dict.getDictValue(), dict.getDictLabel());
             }
         }
-        return "";
+        String availableValues = planProcesses.stream()
+            .filter(dict -> UserConstants.DICT_NORMAL.equals(dict.getStatus()))
+            .map(dict -> StringUtils.defaultIfBlank(dict.getDictLabel(), dict.getDictValue()))
+            .filter(StringUtils::isNotBlank)
+            .distinct()
+            .reduce((left, right) -> left + "、" + right)
+            .orElse("");
+        if (StringUtils.isBlank(availableValues))
+        {
+            throw new ServiceException("工序字典未维护，请先维护有效 plan_process 字典项");
+        }
+        throw new ServiceException("工序只能填写：" + availableValues);
     }
 
     private String normalizeHeader(String text)

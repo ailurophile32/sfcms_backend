@@ -1,12 +1,22 @@
 package com.liangyu.web.controller.system;
 
 import java.io.ByteArrayInputStream;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang3.ArrayUtils;
+import org.apache.poi.ss.usermodel.DataFormatter;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.usermodel.Workbook;
+import org.apache.poi.ss.usermodel.WorkbookFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
@@ -38,6 +48,7 @@ import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils;
 import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ErrorDetail;
 import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ImportSummary;
 import com.liangyu.common.utils.poi.ExcelUtil;
+import com.liangyu.system.mapper.SysDeptMapper;
 import com.liangyu.system.service.ISysDeptService;
 import com.liangyu.system.service.ISysRoleService;
 import com.liangyu.system.service.ISysUserService;
@@ -53,6 +64,14 @@ import com.liangyu.system.utils.SysUserOrderBy;
 public class SysUserController extends BaseController
 {
     private static final String DEFAULT_USER_PASSWORD = "sfjz@123";
+    private static final String USER_IMPORT_FAILURE_MESSAGE = "导入失败，请下载导入文件[含错误标注]查看";
+    private static final String[] USER_IMPORT_REQUIRED_HEADERS = { "工号", "员工名", "部门" };
+    private static final String[] USER_EXCEL_FIELDS = { "userName", "nickName", "sex", "roleName", "phonenumber",
+        "email", "userType", "companyName", "deptName", "activeFlag" };
+    private static final Pattern EMAIL_PATTERN = Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
+    private static final Pattern MOBILE_PATTERN = Pattern.compile("^\\d{11}$");
+    private static final Pattern CONTROL_CHAR_PATTERN = Pattern.compile("\\p{Cntrl}");
+    private static final Pattern HTML_PATTERN = Pattern.compile("<[^>]*>");
 
     @Autowired
     private ISysUserService userService;
@@ -62,6 +81,9 @@ public class SysUserController extends BaseController
 
     @Autowired
     private ISysDeptService deptService;
+
+    @Autowired
+    private SysDeptMapper deptMapper;
 
     /**
      * 获取用户列表
@@ -143,7 +165,7 @@ public class SysUserController extends BaseController
     public void export(HttpServletResponse response, SysUser user)
     {
         List<SysUser> list = userService.selectUserList(user);
-        ExcelUtil<SysUser> util = new ExcelUtil<SysUser>(SysUser.class);
+        ExcelUtil<SysUser> util = userExcelUtil();
         util.exportExcel(response, list, "用户数据");
     }
 
@@ -153,12 +175,19 @@ public class SysUserController extends BaseController
     public AjaxResult importData(MultipartFile file, boolean updateSupport) throws Exception
     {
         byte[] workbookBytes = file.getBytes();
-        ExcelUtil<SysUser> util = new ExcelUtil<SysUser>(SysUser.class);
+        ExcelUtil<SysUser> util = userExcelUtil();
         List<SysUser> userList = List.of();
         try
         {
-            util.validateImportHeaders(new ByteArrayInputStream(workbookBytes), "工号", "用户名称");
+            util.validateImportHeaders(new ByteArrayInputStream(workbookBytes), USER_IMPORT_REQUIRED_HEADERS);
             userList = util.importExcel(new ByteArrayInputStream(workbookBytes));
+            List<ErrorDetail> details = validateUserImportRows(workbookBytes, userList, updateSupport);
+            if (!details.isEmpty())
+            {
+                return AjaxResult.error(USER_IMPORT_FAILURE_MESSAGE,
+                    importErrorResult(workbookBytes, file.getOriginalFilename(), userList.size(),
+                        USER_IMPORT_FAILURE_MESSAGE, details));
+            }
             String operName = getUsername();
             String message = userService.importUser(userList, updateSupport, operName);
             return success(message);
@@ -178,8 +207,15 @@ public class SysUserController extends BaseController
     @PostMapping("/importTemplate")
     public void importTemplate(HttpServletResponse response)
     {
-        ExcelUtil<SysUser> util = new ExcelUtil<SysUser>(SysUser.class);
+        ExcelUtil<SysUser> util = userExcelUtil();
         util.importTemplateExcel(response, "用户数据");
+    }
+
+    private static ExcelUtil<SysUser> userExcelUtil()
+    {
+        ExcelUtil<SysUser> util = new ExcelUtil<SysUser>(SysUser.class);
+        util.showColumn(USER_EXCEL_FIELDS);
+        return util;
     }
 
     /**
@@ -365,11 +401,341 @@ public class SysUserController extends BaseController
         return success(deptService.selectDeptTreeList(dept));
     }
 
+    /**
+     * 校验用户导入工作簿中当前模板已有字段，返回可直接标注原单元格的错误明细。
+     */
+    private List<ErrorDetail> validateUserImportRows(byte[] workbookBytes, List<SysUser> userList,
+        boolean updateSupport) throws Exception
+    {
+        List<ErrorDetail> details = new ArrayList<>();
+        try (Workbook workbook = WorkbookFactory.create(new ByteArrayInputStream(workbookBytes)))
+        {
+            Sheet sheet = workbook.getSheetAt(0);
+            DataFormatter formatter = new DataFormatter();
+            Map<String, Integer> header = readHeader(sheet, formatter);
+            Map<String, UserImportRow> seenUserNames = new HashMap<>();
+            Map<String, UserImportRow> seenPhones = new HashMap<>();
+            Map<String, UserImportRow> seenEmails = new HashMap<>();
+            Set<String> markedDuplicateUserNames = new HashSet<>();
+            Set<String> markedDuplicatePhones = new HashSet<>();
+            Set<String> markedDuplicateEmails = new HashSet<>();
+            int entityIndex = 0;
+            for (int rowIndex = 1; rowIndex <= sheet.getLastRowNum(); rowIndex++)
+            {
+                Row row = sheet.getRow(rowIndex);
+                if (isUserImportRowEmpty(row, formatter))
+                {
+                    continue;
+                }
+                SysUser user = entityIndex < userList.size() ? userList.get(entityIndex) : new SysUser();
+                entityIndex++;
+                UserImportRow context = new UserImportRow(sheet.getSheetName(), rowIndex + 1, row, header, formatter);
+                validateUserImportRow(details, context, user, updateSupport);
+                markDuplicate(details, context, seenUserNames, markedDuplicateUserNames,
+                    normalizeKey(user.getUserName()), "工号", "工号在导入文件中重复");
+                markDuplicate(details, context, seenPhones, markedDuplicatePhones,
+                    normalizeKey(user.getPhonenumber()), "手机号", "手机号在导入文件中重复");
+                markDuplicate(details, context, seenEmails, markedDuplicateEmails,
+                    normalizeKey(user.getEmail()), "Email", "Email在导入文件中重复");
+            }
+        }
+        return details;
+    }
+
+    private void validateUserImportRow(List<ErrorDetail> details, UserImportRow context, SysUser user,
+        boolean updateSupport)
+    {
+        validateDept(details, context, user);
+        boolean validUserName = validateRequiredLength(details, context, "工号", user.getUserName(), 30);
+        SysUser existing = null;
+        if (validUserName)
+        {
+            existing = userService.selectUserByUserName(trim(user.getUserName()));
+            if (existing != null && !updateSupport)
+            {
+                addUserImportError(details, context, "工号", "工号已存在");
+            }
+            if (existing != null && updateSupport)
+            {
+                try
+                {
+                    userService.checkUserAllowed(existing);
+                    userService.checkUserDataScope(existing.getUserId());
+                    user.setUserId(existing.getUserId());
+                }
+                catch (Exception e)
+                {
+                    addUserImportError(details, context, "工号", e.getMessage());
+                }
+            }
+        }
+        validateNickName(details, context, user.getNickName());
+        validateOptionalEnum(details, context, "用户类型", user.getUserType(),
+            "用户类型只能填写：内部、外部", "00", "01");
+        validateOptionalEmail(details, context, user, existing);
+        validateOptionalPhone(details, context, user, existing);
+        validateOptionalEnum(details, context, "性别", user.getSex(),
+            "性别只能填写：男、女、未知", "0", "1", "2");
+        validateOptionalEnum(details, context, "激活", user.getActiveFlag(),
+            "激活只能填写：是、否", "Y", "N");
+    }
+
+    private void validateDept(List<ErrorDetail> details, UserImportRow context, SysUser user)
+    {
+        String deptName = context.value("部门");
+        if (StringUtils.isEmpty(deptName))
+        {
+            addUserImportError(details, context, "部门", "部门不能为空");
+            return;
+        }
+        try
+        {
+            SysDept query = new SysDept();
+            query.setDeptName(deptName);
+            List<SysDept> matches = deptMapper.selectDeptList(query).stream()
+                .filter(dept -> deptName.equals(trim(dept.getDeptName())))
+                .collect(Collectors.toList());
+            if (matches.isEmpty())
+            {
+                addUserImportError(details, context, "部门", "部门不存在");
+                return;
+            }
+            if (matches.size() > 1)
+            {
+                addUserImportError(details, context, "部门", "部门不唯一，请维护唯一部门名称后再导入");
+                return;
+            }
+            SysDept dept = matches.get(0);
+            deptService.checkDeptDataScope(dept.getDeptId());
+            if (StringUtils.isNotEmpty(dept.getStatus()) && !"0".equals(dept.getStatus()))
+            {
+                addUserImportError(details, context, "部门", "部门已停用");
+                return;
+            }
+            user.setDeptId(dept.getDeptId());
+        }
+        catch (Exception e)
+        {
+            addUserImportError(details, context, "部门", e.getMessage());
+        }
+    }
+
+    private boolean validateRequiredLength(List<ErrorDetail> details, UserImportRow context, String columnName,
+        String value, int maxLength)
+    {
+        String text = trim(value);
+        if (StringUtils.isEmpty(text))
+        {
+            addUserImportError(details, context, columnName, columnName + "不能为空");
+            return false;
+        }
+        if (text.length() > maxLength)
+        {
+            addUserImportError(details, context, columnName, columnName + "长度不能超过" + maxLength + "个字符");
+            return false;
+        }
+        return true;
+    }
+
+    private void validateNickName(List<ErrorDetail> details, UserImportRow context, String value)
+    {
+        if (!validateRequiredLength(details, context, "员工名", value, 30))
+        {
+            return;
+        }
+        String text = trim(value);
+        if (text.matches("^\\d+$"))
+        {
+            addUserImportError(details, context, "员工名", "员工名不能为纯数字");
+        }
+        if (CONTROL_CHAR_PATTERN.matcher(text).find() || HTML_PATTERN.matcher(text).find())
+        {
+            addUserImportError(details, context, "员工名", "员工名包含非法字符");
+        }
+    }
+
+    private void validateOptionalEmail(List<ErrorDetail> details, UserImportRow context, SysUser user,
+        SysUser existing)
+    {
+        String email = trim(user.getEmail());
+        if (StringUtils.isEmpty(email))
+        {
+            return;
+        }
+        if (email.length() > 50)
+        {
+            addUserImportError(details, context, "Email", "Email长度不能超过50个字符");
+            return;
+        }
+        if (!EMAIL_PATTERN.matcher(email).matches())
+        {
+            addUserImportError(details, context, "Email", "Email格式不正确");
+            return;
+        }
+        SysUser probe = new SysUser();
+        probe.setUserId(existing == null ? null : existing.getUserId());
+        probe.setEmail(email);
+        if (!userService.checkEmailUnique(probe))
+        {
+            addUserImportError(details, context, "Email", "邮箱账号已存在");
+        }
+    }
+
+    private void validateOptionalPhone(List<ErrorDetail> details, UserImportRow context, SysUser user,
+        SysUser existing)
+    {
+        String phone = trim(user.getPhonenumber());
+        if (StringUtils.isEmpty(phone))
+        {
+            return;
+        }
+        if (!MOBILE_PATTERN.matcher(phone).matches())
+        {
+            addUserImportError(details, context, "手机号", "手机号必须为11位数字");
+            return;
+        }
+        SysUser probe = new SysUser();
+        probe.setUserId(existing == null ? null : existing.getUserId());
+        probe.setPhonenumber(phone);
+        if (!userService.checkPhoneUnique(probe))
+        {
+            addUserImportError(details, context, "手机号", "手机号已存在");
+        }
+    }
+
+    private void validateOptionalLength(List<ErrorDetail> details, UserImportRow context, String columnName,
+        String value, int maxLength)
+    {
+        String text = trim(value);
+        if (StringUtils.isNotEmpty(text) && text.length() > maxLength)
+        {
+            addUserImportError(details, context, columnName, columnName + "长度不能超过" + maxLength + "个字符");
+        }
+    }
+
+    private void validateOptionalEnum(List<ErrorDetail> details, UserImportRow context, String columnName,
+        String value, String message, String... allowedValues)
+    {
+        if (!context.hasValue(columnName))
+        {
+            return;
+        }
+        String text = trim(value);
+        if (StringUtils.isEmpty(text))
+        {
+            addUserImportError(details, context, columnName, message);
+            return;
+        }
+        if (!StringUtils.equalsAny(text, allowedValues))
+        {
+            addUserImportError(details, context, columnName, message);
+        }
+    }
+
+    private void markDuplicate(List<ErrorDetail> details, UserImportRow context, Map<String, UserImportRow> seen,
+        Set<String> markedFirsts, String value, String columnName, String message)
+    {
+        if (StringUtils.isEmpty(value))
+        {
+            return;
+        }
+        UserImportRow first = seen.putIfAbsent(value, context);
+        if (first == null)
+        {
+            return;
+        }
+        if (markedFirsts.add(value))
+        {
+            addUserImportError(details, first, columnName, message);
+        }
+        addUserImportError(details, context, columnName, message);
+    }
+
+    private Map<String, Integer> readHeader(Sheet sheet, DataFormatter formatter)
+    {
+        Map<String, Integer> header = new HashMap<>();
+        Row row = sheet.getRow(0);
+        if (row == null)
+        {
+            return header;
+        }
+        for (int columnIndex = 0; columnIndex < row.getLastCellNum(); columnIndex++)
+        {
+            String name = trim(formatter.formatCellValue(row.getCell(columnIndex)));
+            if (StringUtils.isNotEmpty(name))
+            {
+                header.putIfAbsent(name, columnIndex);
+            }
+        }
+        return header;
+    }
+
+    private boolean isUserImportRowEmpty(Row row, DataFormatter formatter)
+    {
+        if (row == null)
+        {
+            return true;
+        }
+        for (int columnIndex = 0; columnIndex < row.getLastCellNum(); columnIndex++)
+        {
+            if (StringUtils.isNotEmpty(trim(formatter.formatCellValue(row.getCell(columnIndex)))))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private void addUserImportError(List<ErrorDetail> details, UserImportRow context, String columnName,
+        String message)
+    {
+        details.add(new ErrorDetail(context.sheetName(), context.rowNumber(), columnName,
+            context.columnNumber(columnName), StringUtils.isEmpty(message) ? "数据校验失败" : message));
+    }
+
+    private String normalizeKey(String value)
+    {
+        return trim(value).toLowerCase();
+    }
+
+    private String trim(String value)
+    {
+        return value == null ? "" : value.trim();
+    }
+
+    /** 用户导入行上下文，保留原始 Sheet、Excel 行号和表头列号用于错误标注。 */
+    private record UserImportRow(String sheetName, int rowNumber, Row row, Map<String, Integer> header,
+        DataFormatter formatter)
+    {
+        private String value(String columnName)
+        {
+            Integer columnIndex = header.get(columnName);
+            return columnIndex == null ? "" : formatter.formatCellValue(row.getCell(columnIndex)).trim();
+        }
+
+        private boolean hasValue(String columnName)
+        {
+            return StringUtils.isNotEmpty(value(columnName));
+        }
+
+        private Integer columnNumber(String columnName)
+        {
+            Integer columnIndex = header.get(columnName);
+            return columnIndex == null ? null : columnIndex + 1;
+        }
+    }
+
     /** 旧文本导入失败时生成可下载错误明细工作簿，不改变成功导入契约。 */
     private Map<String, Object> importErrorResult(byte[] workbookBytes, String originalFilename,
         int total, String message)
     {
         List<ErrorDetail> details = ExcelImportErrorFileUtils.errorDetailsFromMessage(message);
+        return importErrorResult(workbookBytes, originalFilename, total, message, details);
+    }
+
+    private Map<String, Object> importErrorResult(byte[] workbookBytes, String originalFilename,
+        int total, String message, List<ErrorDetail> details)
+    {
         Map<String, Object> result = new LinkedHashMap<>();
         int failed = Math.max(details.size(), 1);
         result.put("total", total);
@@ -384,12 +750,18 @@ public class SysUserController extends BaseController
             result.put("errorFileName", ExcelImportErrorFileUtils.markAndSaveDetails(workbookBytes,
                 originalFilename, new ImportSummary(total, 0, failed, 0, null, message, null, null),
                 details));
-            result.put("errorWorkbookMode", "file_summary");
+            result.put("errorWorkbookMode", hasCellMarks(details) ? "row_marked" : "file_summary");
         }
         catch (Exception e)
         {
             result.put("message", message + "；错误文件生成失败：" + e.getMessage());
         }
         return result;
+    }
+
+    private boolean hasCellMarks(List<ErrorDetail> details)
+    {
+        return details.stream().anyMatch(detail -> detail != null && detail.sheetName() != null
+            && detail.rowNumber() != null && detail.columnIndex() != null);
     }
 }

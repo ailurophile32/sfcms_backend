@@ -2,6 +2,8 @@ package com.liangyu.system.service.impl;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -37,7 +39,6 @@ import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellStyle;
 import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.ss.usermodel.FillPatternType;
-import org.apache.poi.ss.usermodel.Font;
 import org.apache.poi.ss.usermodel.IndexedColors;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
@@ -1115,12 +1116,10 @@ class SfWorkContactServiceImplTest
             Row errorRow = workbook.getSheet("工作联系单草稿").getRow(2);
             XSSFCellStyle rowStyle = (XSSFCellStyle) errorRow.getCell(0).getCellStyle();
             XSSFCellStyle cellStyle = (XSSFCellStyle) errorRow.getCell(3).getCellStyle();
-            assertEquals("FFFFFBE6", rowStyle.getFillForegroundXSSFColor().getARGBHex());
+            assertEquals("FFFFF566", rowStyle.getFillForegroundXSSFColor().getARGBHex());
             assertEquals("FFFFF566", cellStyle.getFillForegroundXSSFColor().getARGBHex());
             assertEquals(FillPatternType.SOLID_FOREGROUND, rowStyle.getFillPattern());
-            Font errorFont = workbook.getFontAt(cellStyle.getFontIndexAsInt());
-            assertEquals("FFFF4D4F",
-                ((org.apache.poi.xssf.usermodel.XSSFFont) errorFont).getXSSFColor().getARGBHex());
+            assertTrue(workbook.getFontAt(cellStyle.getFontIndexAsInt()).getBold());
             assertEquals("错误说明", workbook.getSheet("工作联系单草稿").getRow(0).getCell(9).getStringCellValue());
         }
     }
@@ -1632,31 +1631,18 @@ class SfWorkContactServiceImplTest
     }
 
     @Test
-    void importPreservesExistingResultSheetInsteadOfOverwritingIt() throws Exception
+    void importRemovesExistingResultSheetAndCreatesErrorMarkSheet() throws Exception
     {
         Map<String, Object> result = service.importDrafts(workbookWithForgedResultSheet(), "tester");
 
         assertEquals(Boolean.TRUE, result.get("failed"));
-        assertEquals("preserved_existing", result.get("resultSheetStatus"));
         assertEquals("row_marked", result.get("errorWorkbookMode"));
-        assertTrue(String.valueOf(result.get("resultSheetNotice")).contains("历史参考"));
-        @SuppressWarnings("unchecked")
-        Map<String, Object> currentResult = (Map<String, Object>) result.get("currentResult");
-        assertEquals("failed", currentResult.get("status"));
-        assertEquals(1, currentResult.get("failedCount"));
-        assertEquals(result.get("errorCount"), currentResult.get("errorCount"));
-        assertEquals("row_marked", currentResult.get("errorWorkbookMode"));
-        assertEquals(((List<?>) result.get("errors")).size(),
-            ((List<?>) currentResult.get("errors")).size());
         Path errorFile = tempDirectory.resolve("download")
             .resolve(String.valueOf(result.get("errorFileName")));
         try (Workbook workbook = WorkbookFactory.create(errorFile.toFile()))
         {
-            Cell preserved = workbook.getSheet("导入结果说明").getRow(0).getCell(1);
-            assertEquals("旧版结果或业务说明", preserved.getStringCellValue());
-            assertEquals(IndexedColors.LIGHT_BLUE.getIndex(),
-                preserved.getCellStyle().getFillForegroundColor());
-            assertEquals(FillPatternType.SOLID_FOREGROUND, preserved.getCellStyle().getFillPattern());
+            assertNull(workbook.getSheet("导入结果说明"));
+            assertNotNull(workbook.getSheet("导入错误标注"));
         }
         verify(mapper, never()).insertWorkContact(any(SfWorkContact.class));
     }
@@ -1674,7 +1660,7 @@ class SfWorkContactServiceImplTest
         try (Workbook workbook = WorkbookFactory.create(firstErrorFile.toFile());
             ByteArrayOutputStream output = new ByteArrayOutputStream())
         {
-            assertEquals(33, workbook.getNumberOfSheets());
+            assertEquals(32, workbook.getNumberOfSheets());
             workbook.getSheet("工作联系单草稿").getRow(1).getCell(3).setCellValue("质量");
             workbook.write(output);
             correctedWorkbook = output.toByteArray();
@@ -1689,7 +1675,7 @@ class SfWorkContactServiceImplTest
             .resolve(String.valueOf(secondResult.get("errorFileName")));
         try (Workbook workbook = WorkbookFactory.create(secondErrorFile.toFile()))
         {
-            assertEquals(33, workbook.getNumberOfSheets());
+            assertEquals(32, workbook.getNumberOfSheets());
         }
     }
 
@@ -1741,10 +1727,10 @@ class SfWorkContactServiceImplTest
             Row correctedRow = sheet.getRow(1);
             Row stillInvalidRow = sheet.getRow(2);
             assertFalse(hasToolYellow(correctedRow.getCell(0)));
-            assertFalse(hasToolRedFont(workbook, correctedRow.getCell(3)));
+            assertFalse(hasToolYellow(correctedRow.getCell(3)));
             assertEquals(previousExplanation, correctedRow.getCell(9).getStringCellValue());
             assertTrue(hasToolYellow(stillInvalidRow.getCell(0)));
-            assertTrue(hasToolRedFont(workbook, stillInvalidRow.getCell(3)));
+            assertTrue(hasToolYellow(stillInvalidRow.getCell(3)));
             assertFalse(stillInvalidRow.getCell(9).getStringCellValue().isBlank());
         }
     }
@@ -1826,20 +1812,16 @@ class SfWorkContactServiceImplTest
     {
         Map<String, Object> result = service.importDrafts(workbookWithSheetName("错误工作表"), "tester");
 
-        assertEquals("created_current", result.get("resultSheetStatus"));
         assertEquals("file_summary", result.get("errorWorkbookMode"));
-        assertTrue(String.valueOf(result.get("resultSheetNotice")).contains("本次导入结果"));
         Path errorFile = tempDirectory.resolve("download").resolve(String.valueOf(result.get("errorFileName")));
         try (Workbook workbook = WorkbookFactory.create(errorFile.toFile()))
         {
-            Sheet summary = workbook.getSheet("导入结果说明");
+            assertNull(workbook.getSheet("导入结果说明"));
+            Sheet errorMark = workbook.getSheet("导入错误标注");
+            assertNotNull(errorMark);
+            assertEquals("错误信息", errorMark.getRow(0).getCell(3).getStringCellValue());
             assertEquals("导入失败：缺少工作表“工作联系单草稿”，请使用标准模板",
-                summaryValue(summary, "失败原因"));
-            assertTrue(summaryValue(summary, "期望模板").contains("项目名称"));
-            assertTrue(summaryValue(summary, "修正建议").contains("标准模板"));
-            assertFalse(sheetContainsText(summary, "颜色图例"));
-            assertFalse(sheetContainsText(summary, "错误说明列："));
-            assertFalse(sheetContainsText(summary, "null"));
+                errorMark.getRow(1).getCell(3).getStringCellValue());
         }
     }
 
@@ -2487,21 +2469,6 @@ class SfWorkContactServiceImplTest
         verify(mapper, never()).insertWorkContact(any(SfWorkContact.class));
     }
 
-    private boolean sheetContainsText(Sheet sheet, String expectedText)
-    {
-        for (Row row : sheet)
-        {
-            for (Cell cell : row)
-            {
-                if (cell.getCellType() == CellType.STRING && expectedText.equals(cell.getStringCellValue()))
-                {
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
-
     private boolean hasToolYellow(Cell cell)
     {
         if (!(cell.getCellStyle() instanceof XSSFCellStyle style)
@@ -2509,18 +2476,7 @@ class SfWorkContactServiceImplTest
         {
             return false;
         }
-        return "FFFFFBE6".equals(style.getFillForegroundXSSFColor().getARGBHex());
-    }
-
-    private boolean hasToolRedFont(Workbook workbook, Cell cell)
-    {
-        Font font = workbook.getFontAt(cell.getCellStyle().getFontIndexAsInt());
-        if (!(font instanceof org.apache.poi.xssf.usermodel.XSSFFont xssfFont)
-            || xssfFont.getXSSFColor() == null)
-        {
-            return false;
-        }
-        return "FFFF4D4F".equals(xssfFont.getXSSFColor().getARGBHex());
+        return "FFFFF566".equals(style.getFillForegroundXSSFColor().getARGBHex());
     }
 
     private void writeImportHeader(Sheet sheet)
@@ -2549,18 +2505,6 @@ class SfWorkContactServiceImplTest
                 }
             }
         }
-    }
-
-    private String summaryValue(Sheet sheet, String label)
-    {
-        for (Row row : sheet)
-        {
-            if (row.getCell(0) != null && label.equals(row.getCell(0).getStringCellValue()))
-            {
-                return row.getCell(1).getStringCellValue();
-            }
-        }
-        return "";
     }
 
     private void setField(String name, Object value) throws Exception

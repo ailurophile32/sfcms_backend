@@ -183,6 +183,12 @@ public class SysRoleServiceImpl implements ISysRoleService
         return roleMapper.selectRoleById(roleId);
     }
 
+    @Override
+    public SysRole selectRoleByRoleKey(String roleKey)
+    {
+        return roleMapper.checkRoleKeyUnique(roleKey);
+    }
+
     /**
      * 校验角色名称是否唯一
      * 
@@ -311,6 +317,7 @@ public class SysRoleServiceImpl implements ISysRoleService
         {
             try
             {
+                normalizeImportRoleDefaults(role);
                 BeanValidators.validateWithException(validator, role);
                 SysRole existingRole = roleMapper.checkRoleKeyUnique(role.getRoleKey());
                 if (StringUtils.isNull(existingRole))
@@ -361,6 +368,33 @@ public class SysRoleServiceImpl implements ISysRoleService
         }
         successMsg.insert(0, "恭喜您，数据已全部导入成功！共 " + successNum + " 条，数据如下：");
         return successMsg.toString();
+    }
+
+    /**
+     * 角色导入模板只保留页面可维护字段，入库必需字段在服务层统一补齐。
+     */
+    private void normalizeImportRoleDefaults(SysRole role)
+    {
+        if (StringUtils.isBlank(role.getRoleKey()))
+        {
+            role.setRoleKey(role.getRoleName());
+        }
+        if (role.getRoleSort() == null)
+        {
+            role.setRoleSort(0);
+        }
+        if (StringUtils.isBlank(role.getStatus()))
+        {
+            role.setStatus(UserConstants.ROLE_NORMAL);
+        }
+        if (StringUtils.isBlank(role.getDataScope()))
+        {
+            role.setDataScope(Constants.Dept.DATA_SCOPE_ALL);
+        }
+        if (role.getMenuIds() == null)
+        {
+            role.setMenuIds(new Long[0]);
+        }
     }
 
     /**

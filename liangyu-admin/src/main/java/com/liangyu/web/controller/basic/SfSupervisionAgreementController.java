@@ -1,11 +1,19 @@
 package com.liangyu.web.controller.basic;
 
 import java.util.Collections;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.io.ByteArrayInputStream;
 import jakarta.servlet.http.HttpServletResponse;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.poi.ss.usermodel.DataFormatter;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.usermodel.Workbook;
+import org.apache.poi.ss.usermodel.WorkbookFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
@@ -39,6 +47,7 @@ import com.liangyu.system.domain.vo.SfSupervisionAgreementExportRequest;
 import com.liangyu.system.enums.SfSupervisionAgreementDecomposeStatus;
 import com.liangyu.system.service.ISfDictDataService;
 import com.liangyu.system.service.ISfSupervisionAgreementService;
+import com.liangyu.system.service.ISfSupervisionAgreementService.ImportRowContext;
 
 /**
  * 监造协议台账控制器。
@@ -176,8 +185,9 @@ public class SfSupervisionAgreementController extends BaseController
         {
             ExcelUtil<SfSupervisionAgreement> util = new ExcelUtil<SfSupervisionAgreement>(SfSupervisionAgreement.class);
             List<SfSupervisionAgreement> agreementList = util.importExcel(new ByteArrayInputStream(workbookBytes));
+            List<ImportRowContext> rowContexts = readImportRowContexts(workbookBytes);
             Map<String, Object> result =
-                agreementService.importSupervisionAgreement(agreementList, overwriteExisting, getUsername());
+                agreementService.importSupervisionAgreement(agreementList, overwriteExisting, getUsername(), rowContexts);
             Object failed = result.get("failed");
             if (failed instanceof Number && ((Number) failed).intValue() > 0)
             {
@@ -359,6 +369,55 @@ public class SfSupervisionAgreementController extends BaseController
     /**
      * 构造模板校验失败结果并补充可下载的“导入错误标注”工作簿。
      */
+    private List<ImportRowContext> readImportRowContexts(byte[] workbookBytes) throws Exception
+    {
+        List<ImportRowContext> contexts = new ArrayList<>();
+        try (Workbook workbook = WorkbookFactory.create(new ByteArrayInputStream(workbookBytes)))
+        {
+            Sheet sheet = workbook.getSheetAt(0);
+            DataFormatter formatter = new DataFormatter();
+            Row headerRow = sheet.getRow(0);
+            Map<String, Integer> columns = new HashMap<>();
+            if (headerRow != null)
+            {
+                for (int i = 0; i < headerRow.getLastCellNum(); i++)
+                {
+                    String header = normalizeImportHeader(formatter.formatCellValue(headerRow.getCell(i)));
+                    if (StringUtils.isNotBlank(header))
+                    {
+                        columns.put(header, i + 1);
+                    }
+                }
+            }
+            for (int i = 1; i <= sheet.getLastRowNum(); i++)
+            {
+                Row row = sheet.getRow(i);
+                if (row != null && hasImportRowText(row, formatter))
+                {
+                    contexts.add(new ImportRowContext(sheet.getSheetName(), i + 1, columns));
+                }
+            }
+        }
+        return contexts;
+    }
+
+    private boolean hasImportRowText(Row row, DataFormatter formatter)
+    {
+        for (int i = 0; i < row.getLastCellNum(); i++)
+        {
+            if (StringUtils.isNotBlank(formatter.formatCellValue(row.getCell(i))))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private String normalizeImportHeader(String text)
+    {
+        return StringUtils.defaultString(text).replaceAll("\\s+", "");
+    }
+
     private Map<String, Object> importTemplateErrorResult(byte[] workbookBytes, String originalFilename,
         String message)
     {
@@ -395,12 +454,18 @@ public class SfSupervisionAgreementController extends BaseController
             result.put("errorFileName", ExcelImportErrorFileUtils.markAndSaveDetails(workbookBytes,
                 originalFilename, new ImportSummary(total, success, failed, 0, null, message, null, null),
                 details));
-            result.put("errorWorkbookMode", "file_summary");
+            result.put("errorWorkbookMode", hasCellMarks(details) ? "row_marked" : "file_summary");
         }
         catch (Exception e)
         {
             result.put("message", message + "；错误文件生成失败：" + e.getMessage());
         }
+    }
+
+    private boolean hasCellMarks(List<ErrorDetail> details)
+    {
+        return details.stream().anyMatch(detail -> detail != null
+            && detail.sheetName() != null && detail.rowNumber() != null && detail.columnIndex() != null);
     }
 
     private int intValue(Object value)

@@ -51,7 +51,7 @@ public class CommonController
             {
                 throw new Exception(StringUtils.format("文件名称({})非法，不允许下载。 ", fileName));
             }
-            String realFileName = System.currentTimeMillis() + fileName.substring(fileName.indexOf("_") + 1);
+            String realFileName = buildDownloadFileName(fileName, System.currentTimeMillis());
             String filePath = LiangYuConfig.getDownloadPath() + fileName;
 
             response.setContentType(MediaType.APPLICATION_OCTET_STREAM_VALUE);
@@ -66,6 +66,31 @@ public class CommonController
         {
             log.error("下载文件失败", e);
         }
+    }
+
+    /**
+     * 将服务端临时前缀从用户下载名中移除，并把时间戳放到扩展名前，避免下载文件按技术前缀排序。
+     */
+    static String buildDownloadFileName(String storedFileName, long timestamp)
+    {
+        String displayName = StringUtils.nvl(storedFileName, "");
+        int delimiterIndex = displayName.indexOf("_");
+        if (delimiterIndex >= 0 && delimiterIndex < displayName.length() - 1
+            && isTemporaryDownloadPrefix(displayName.substring(0, delimiterIndex)))
+        {
+            displayName = displayName.substring(delimiterIndex + 1);
+        }
+        int extensionIndex = displayName.lastIndexOf(".");
+        if (extensionIndex <= 0)
+        {
+            return displayName + "_" + timestamp;
+        }
+        return displayName.substring(0, extensionIndex) + "_" + timestamp + displayName.substring(extensionIndex);
+    }
+
+    private static boolean isTemporaryDownloadPrefix(String prefix)
+    {
+        return prefix.matches("[0-9a-fA-F-]{36}") || prefix.matches("\\d+");
     }
 
     /**

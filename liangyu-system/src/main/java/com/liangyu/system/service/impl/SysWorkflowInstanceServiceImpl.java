@@ -980,9 +980,10 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         log.setNodeType(logNodeType(instance, task));
         log.setToNodeCode(task == null ? instance.getCurrentNodeCode() : task.getToNodeCode());
         log.setToNodeName(task == null ? instance.getCurrentNodeName() : task.getToNodeName());
+        SysUser operatorUser = workflowLogOperatorUser(operatorType, operatorUserId, operator);
         log.setOperatorType(operatorType);
-        log.setOperatorUserId(operatorUserId);
-        log.setOperatorUserName(trim(operator));
+        log.setOperatorUserId(operatorUserId == null && operatorUser != null ? operatorUser.getUserId() : operatorUserId);
+        log.setOperatorUserName(workflowLogOperatorName(operatorUser, operator));
         log.setOperatorRoleId(task == null ? null : task.getAssigneeRoleId());
         log.setOperatorRoleName(task == null ? null : task.getAssigneeRoleName());
         log.setEventType(event.getCode());
@@ -993,6 +994,24 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         log.setRecordType(0);
         log.setDelFlag(DEL_FLAG_NORMAL);
         workflowLogMapper.insertWorkflowLog(log);
+    }
+
+    private SysUser workflowLogOperatorUser(int operatorType, Long operatorUserId, String operator)
+    {
+        // 人工流程日志展示用户名称；系统日志保持固定“系统”，避免把系统文案当账号反查。
+        if (operatorType != 0) return null;
+        if (operatorUserId != null) return userMapper.selectUserById(operatorUserId);
+        String userName = trim(operator);
+        return StringUtils.isEmpty(userName) ? null : userMapper.selectUserByUserName(userName);
+    }
+
+    private String workflowLogOperatorName(SysUser user, String operator)
+    {
+        if (user == null) return trim(operator);
+        String nickName = trim(user.getNickName());
+        if (!StringUtils.isEmpty(nickName)) return nickName;
+        String userName = trim(user.getUserName());
+        return StringUtils.isEmpty(userName) ? trim(operator) : userName;
     }
 
     private Integer logNodeType(SysWorkflowInstance instance, SysWorkflowTask task)

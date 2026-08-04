@@ -435,9 +435,39 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
             result.put("success", 0);
             result.put("skipped", parseResult.skippedRows);
             result.put("errorCount", parseResult.skippedRows);
+            result.put("failed", true);
+            result.put("failedCount", parseResult.totalRows);
             attachErrorFile(result, workbookBytes, file.getOriginalFilename(), parseResult.errorMarks,
                 parseResult.totalRows, 0, 0, parseResult.skippedRows);
             return result;
+        }
+        if (parseResult.skippedRows > 0)
+        {
+            result.put("success", 0);
+            result.put("skipped", 0);
+            result.put("errorCount", parseResult.errors.size());
+            result.put("failed", true);
+            result.put("failedCount", parseResult.totalRows);
+            attachErrorFile(result, workbookBytes, file.getOriginalFilename(), parseResult.errorMarks,
+                parseResult.totalRows, 0, parseResult.totalRows, 0);
+            return result;
+        }
+
+        if (!replace)
+        {
+            SfComponentPlan existingPlan = componentPlanMapper.selectComponentPlanByMonthForRestore(normalizedMonth);
+            collectExistingDetailConflicts(existingPlan, parseResult);
+            if (parseResult.skippedRows > 0)
+            {
+                result.put("success", 0);
+                result.put("skipped", 0);
+                result.put("errorCount", parseResult.errors.size());
+                result.put("failed", true);
+                result.put("failedCount", parseResult.totalRows);
+                attachErrorFile(result, workbookBytes, file.getOriginalFilename(), parseResult.errorMarks,
+                    parseResult.totalRows, 0, parseResult.totalRows, 0);
+                return result;
+            }
         }
 
         SfComponentPlan plan = ensurePlan(normalizedMonth, file.getOriginalFilename(), operName);
@@ -491,6 +521,32 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
                 parseResult.totalRows, successRows, 0, parseResult.skippedRows);
         }
         return result;
+    }
+
+    private void collectExistingDetailConflicts(SfComponentPlan plan, ImportParseResult parseResult)
+    {
+        if (plan == null || "2".equals(plan.getDelFlag()))
+        {
+            return;
+        }
+        for (SfComponentPlanDetail detail : parseResult.validRows)
+        {
+            detail.setPlanId(plan.getPlanId());
+            SfComponentPlanDetail existed = componentPlanMapper.selectComponentPlanDetailByUniqueKeyForRestore(detail);
+            if (existed == null || !"0".equals(existed.getDelFlag()))
+            {
+                continue;
+            }
+            parseResult.skippedRows++;
+            String reason = "工号[" + detail.getJobNo() + "]、名称[" + detail.getComponentName()
+                + "]、工序[" + detail.getProcessName() + "]、工区[" + detail.getWorkArea() + "]已存在";
+            ImportRowLocation location = parseResult.validRowLocations.get(detail);
+            addError(parseResult.errors, location == null ? -1 : location.rowIndex + 1, reason);
+            if (location != null)
+            {
+                parseResult.errorMarks.add(location.toErrorMark(reason));
+            }
+        }
     }
 
     /**

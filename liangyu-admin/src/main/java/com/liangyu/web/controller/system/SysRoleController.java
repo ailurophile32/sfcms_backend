@@ -1,12 +1,21 @@
 package com.liangyu.web.controller.system;
 
 import java.io.ByteArrayInputStream;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.servlet.http.HttpServletResponse;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.poi.ss.usermodel.DataFormatter;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.usermodel.Workbook;
+import org.apache.poi.ss.usermodel.WorkbookFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
@@ -21,6 +30,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import com.liangyu.common.annotation.Log;
+import com.liangyu.common.constant.UserConstants;
 import com.liangyu.common.core.controller.BaseController;
 import com.liangyu.common.core.domain.AjaxResult;
 import com.liangyu.common.core.domain.entity.SysDept;
@@ -49,6 +59,8 @@ import com.liangyu.system.service.ISysUserService;
 @RequestMapping("/system/role")
 public class SysRoleController extends BaseController
 {
+    private static final String[] ROLE_EXCEL_FIELDS = { "roleName", "remark", "status" };
+
     @Autowired
     private ISysRoleService roleService;
 
@@ -79,7 +91,7 @@ public class SysRoleController extends BaseController
     public void export(HttpServletResponse response, SysRole role)
     {
         List<SysRole> list = roleService.selectRoleList(role);
-        ExcelUtil<SysRole> util = new ExcelUtil<SysRole>(SysRole.class);
+        ExcelUtil<SysRole> util = roleExcelUtil();
         util.exportExcel(response, list, "角色数据");
     }
 
@@ -89,11 +101,26 @@ public class SysRoleController extends BaseController
     public AjaxResult importData(MultipartFile file, boolean updateSupport) throws Exception
     {
         byte[] workbookBytes = file.getBytes();
-        ExcelUtil<SysRole> util = new ExcelUtil<SysRole>(SysRole.class);
+        ExcelUtil<SysRole> util = roleExcelUtil();
         List<SysRole> roleList = List.of();
         try
         {
+            util.validateImportHeaders(new ByteArrayInputStream(workbookBytes), "角色名称");
+            List<RoleImportRow> rows = readRoleImportRows(workbookBytes);
+            List<ErrorDetail> rawErrors = validateRoleRawRows(rows);
+            if (!rawErrors.isEmpty())
+            {
+                return AjaxResult.error("导入失败", importErrorResult(workbookBytes, file.getOriginalFilename(),
+                    rows.size(), rawErrors, "导入失败"));
+            }
             roleList = util.importExcel(new ByteArrayInputStream(workbookBytes));
+            normalizeRoleImportDefaults(roleList);
+            List<ErrorDetail> errors = validateRoleImportRows(roleList, rows, updateSupport);
+            if (!errors.isEmpty())
+            {
+                return AjaxResult.error("导入失败", importErrorResult(workbookBytes, file.getOriginalFilename(),
+                    roleList.size(), errors, "导入失败"));
+            }
             String message = roleService.importRole(roleList, updateSupport, getUsername());
             return success(message);
         }
@@ -112,8 +139,15 @@ public class SysRoleController extends BaseController
     @PostMapping("/importTemplate")
     public void importTemplate(HttpServletResponse response)
     {
-        ExcelUtil<SysRole> util = new ExcelUtil<SysRole>(SysRole.class);
+        ExcelUtil<SysRole> util = roleExcelUtil();
         util.importTemplateExcel(response, "角色数据");
+    }
+
+    private static ExcelUtil<SysRole> roleExcelUtil()
+    {
+        ExcelUtil<SysRole> util = new ExcelUtil<SysRole>(SysRole.class);
+        util.showColumn(ROLE_EXCEL_FIELDS);
+        return util;
     }
 
     /**
@@ -352,6 +386,189 @@ public class SysRoleController extends BaseController
     }
 
     /** 旧文本导入失败时生成可下载错误明细工作簿，不改变成功导入契约。 */
+    private List<RoleImportRow> readRoleImportRows(byte[] workbookBytes) throws Exception
+    {
+        List<RoleImportRow> rows = new ArrayList<>();
+        try (Workbook workbook = WorkbookFactory.create(new ByteArrayInputStream(workbookBytes)))
+        {
+            Sheet sheet = workbook.getSheetAt(0);
+            DataFormatter formatter = new DataFormatter();
+            Row headerRow = sheet.getRow(0);
+            Map<String, Integer> columns = new HashMap<>();
+            if (headerRow != null)
+            {
+                for (int i = 0; i < headerRow.getLastCellNum(); i++)
+                {
+                    String header = normalizeHeader(formatter.formatCellValue(headerRow.getCell(i)));
+                    if (StringUtils.isNotBlank(header))
+                    {
+                        columns.put(header, i + 1);
+                    }
+                }
+            }
+            for (int i = 1; i <= sheet.getLastRowNum(); i++)
+            {
+                Row row = sheet.getRow(i);
+                if (row != null && hasText(row, formatter))
+                {
+                    rows.add(new RoleImportRow(sheet.getSheetName(), i + 1, columns, row, formatter));
+                }
+            }
+        }
+        return rows;
+    }
+
+    private List<ErrorDetail> validateRoleRawRows(List<RoleImportRow> rows)
+    {
+        List<ErrorDetail> errors = new ArrayList<>();
+        Map<String, RoleImportRow> roleNames = new HashMap<>();
+        for (RoleImportRow row : rows)
+        {
+            String roleName = row.value("角色名称");
+            if (StringUtils.isBlank(roleName))
+            {
+                addRoleError(errors, row, "角色名称", "角色名称不能为空");
+            }
+            else if (markDuplicate(roleNames, roleName, row, "角色名称", errors))
+            {
+                addRoleError(errors, row, "角色名称", "角色名称在导入文件中重复");
+            }
+            validateChoice(errors, row, "状态", Set.of("0", "1", "启用", "停用"),
+                "状态只能填写：启用、停用");
+        }
+        return errors;
+    }
+
+    private void normalizeRoleImportDefaults(List<SysRole> roles)
+    {
+        for (SysRole role : roles)
+        {
+            if (StringUtils.isBlank(role.getRoleKey()))
+            {
+                role.setRoleKey(role.getRoleName());
+            }
+            if (role.getRoleSort() == null)
+            {
+                role.setRoleSort(0);
+            }
+            if (StringUtils.isBlank(role.getStatus()))
+            {
+                role.setStatus(UserConstants.ROLE_NORMAL);
+            }
+        }
+    }
+
+    private List<ErrorDetail> validateRoleImportRows(List<SysRole> roles, List<RoleImportRow> rows,
+        boolean updateSupport)
+    {
+        List<ErrorDetail> errors = new ArrayList<>();
+        for (int i = 0; i < roles.size(); i++)
+        {
+            SysRole role = roles.get(i);
+            RoleImportRow row = i < rows.size() ? rows.get(i) : null;
+            SysRole existingRole = roleService.selectRoleByRoleKey(role.getRoleKey());
+            if (existingRole != null)
+            {
+                if (!updateSupport)
+                {
+                    addRoleError(errors, row, "角色名称", "角色已存在，如需更新请勾选覆盖已有数据");
+                    continue;
+                }
+                role.setRoleId(existingRole.getRoleId());
+                try
+                {
+                    roleService.checkRoleAllowed(role);
+                    roleService.checkRoleDataScope(role.getRoleId());
+                }
+                catch (ServiceException e)
+                {
+                    addRoleError(errors, row, "角色名称", e.getMessage());
+                }
+            }
+            if (!roleService.checkRoleNameUnique(role))
+            {
+                addRoleError(errors, row, "角色名称", "角色名称已存在");
+            }
+            if (StringUtils.isBlank(role.getStatus()))
+            {
+                role.setStatus(UserConstants.ROLE_NORMAL);
+            }
+        }
+        return errors;
+    }
+
+    private boolean markDuplicate(Map<String, RoleImportRow> seen, String value, RoleImportRow row, String columnName,
+        List<ErrorDetail> errors)
+    {
+        String key = StringUtils.trimToEmpty(value);
+        RoleImportRow first = seen.putIfAbsent(key, row);
+        if (first == null)
+        {
+            return false;
+        }
+        addRoleError(errors, first, columnName, columnName + "在导入文件中重复");
+        return true;
+    }
+
+    private void validateChoice(List<ErrorDetail> errors, RoleImportRow row, String columnName, Set<String> choices,
+        String message)
+    {
+        String value = row.value(columnName);
+        if (StringUtils.isNotBlank(value) && !choices.contains(value))
+        {
+            addRoleError(errors, row, columnName, message);
+        }
+    }
+
+    private void addRoleError(List<ErrorDetail> errors, RoleImportRow row, String columnName, String message)
+    {
+        errors.add(new ErrorDetail(row == null ? null : row.sheetName(), row == null ? null : row.rowNumber(),
+            columnName, row == null ? null : row.columnIndex(columnName), message));
+    }
+
+    private boolean hasText(Row row, DataFormatter formatter)
+    {
+        for (int i = 0; i < row.getLastCellNum(); i++)
+        {
+            if (StringUtils.isNotBlank(formatter.formatCellValue(row.getCell(i))))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private String normalizeHeader(String text)
+    {
+        return StringUtils.defaultString(text).replaceAll("\\s+", "");
+    }
+
+    private Map<String, Object> importErrorResult(byte[] workbookBytes, String originalFilename,
+        int total, List<ErrorDetail> details, String message)
+    {
+        Map<String, Object> result = new LinkedHashMap<>();
+        int failed = Math.max(details.size(), 1);
+        result.put("total", total);
+        result.put("success", 0);
+        result.put("failed", true);
+        result.put("failedCount", total);
+        result.put("errorCount", failed);
+        result.put("errors", details);
+        result.put("message", message);
+        try
+        {
+            result.put("errorFileName", ExcelImportErrorFileUtils.markAndSaveDetails(workbookBytes,
+                originalFilename, new ImportSummary(total, 0, total, 0, null, message, null, null),
+                details));
+            result.put("errorWorkbookMode", "row_marked");
+        }
+        catch (Exception e)
+        {
+            result.put("message", message + "；错误文件生成失败：" + e.getMessage());
+        }
+        return result;
+    }
+
     private Map<String, Object> importErrorResult(byte[] workbookBytes, String originalFilename,
         int total, String message)
     {
@@ -360,8 +577,8 @@ public class SysRoleController extends BaseController
         int failed = Math.max(details.size(), 1);
         result.put("total", total);
         result.put("success", 0);
-        result.put("failed", failed);
-        result.put("failedCount", failed);
+        result.put("failed", true);
+        result.put("failedCount", Math.max(total, failed));
         result.put("errorCount", failed);
         result.put("errors", details);
         result.put("message", message);
@@ -370,12 +587,29 @@ public class SysRoleController extends BaseController
             result.put("errorFileName", ExcelImportErrorFileUtils.markAndSaveDetails(workbookBytes,
                 originalFilename, new ImportSummary(total, 0, failed, 0, null, message, null, null),
                 details));
-            result.put("errorWorkbookMode", "file_summary");
+            result.put("errorWorkbookMode", details.stream().anyMatch(detail -> detail.rowNumber() != null)
+                ? "row_marked" : "file_summary");
         }
         catch (Exception e)
         {
             result.put("message", message + "；错误文件生成失败：" + e.getMessage());
         }
         return result;
+    }
+
+    private record RoleImportRow(String sheetName, Integer rowNumber, Map<String, Integer> columns, Row row,
+        DataFormatter formatter)
+    {
+        private String value(String columnName)
+        {
+            Integer columnIndex = columnIndex(columnName);
+            return columnIndex == null ? "" : StringUtils.trimToEmpty(
+                formatter.formatCellValue(row.getCell(columnIndex - 1)));
+        }
+
+        private Integer columnIndex(String columnName)
+        {
+            return columns.get(StringUtils.defaultString(columnName).replaceAll("\\s+", ""));
+        }
     }
 }

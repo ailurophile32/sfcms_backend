@@ -198,7 +198,7 @@ class SfSupervisionAgreementServiceImplTest
             assertEquals(-1, workbook.getSheetIndex("导入错误明细"));
             assertTrue(workbook.getSheetIndex("导入错误标注") >= 0);
             assertEquals("厂内工号及容量和项目名称已存在",
-                workbook.getSheet("导入错误标注").getRow(1).getCell(4).getStringCellValue());
+                workbook.getSheet("导入错误标注").getRow(1).getCell(3).getStringCellValue());
             XSSFCellStyle style = (XSSFCellStyle) workbook.getSheet("监造协议台账").getRow(1)
                 .getCell(1).getCellStyle();
             assertArrayEquals(new byte[] {(byte) 0xFF, (byte) 0xF5, (byte) 0x66},
@@ -240,7 +240,7 @@ class SfSupervisionAgreementServiceImplTest
         Map<String, Object> result =
             service.importSupervisionAgreement(List.of(first, second), true, "tester");
 
-        assertEquals(1, result.get("failed"));
+        assertEquals(2, result.get("failed"));
         assertEquals(0, result.get("success"));
         verify(mapper, never()).insertSupervisionAgreement(any());
     }

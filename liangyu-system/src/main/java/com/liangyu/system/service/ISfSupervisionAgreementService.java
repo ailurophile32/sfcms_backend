@@ -76,6 +76,29 @@ public interface ISfSupervisionAgreementService
         boolean overwriteExisting, String operName);
 
     /**
+     * 带 Excel 行列坐标上下文导入监造协议台账，用于生成字段级错误标注文件。
+     *
+     * @param agreementList Excel 解析后的台账列表
+     * @param overwriteExisting 是否覆盖已存在联合键
+     * @param operName 操作人
+     * @param rowContexts 与 agreementList 顺序一致的 Excel 行列坐标
+     * @return 导入结果
+     */
+    Map<String, Object> importSupervisionAgreement(List<SfSupervisionAgreement> agreementList,
+        boolean overwriteExisting, String operName, List<ImportRowContext> rowContexts);
+
+    /**
+     * Excel 导入行坐标上下文，字段级错误标注通过列名反查原始列号。
+     */
+    record ImportRowContext(String sheetName, Integer rowNumber, Map<String, Integer> columns)
+    {
+        public Integer columnIndex(String columnName)
+        {
+            return columns == null ? null : columns.get(String.valueOf(columnName).replaceAll("\\s+", ""));
+        }
+    }
+
+    /**
      * 批量识别协议风险。
      *
      * @param agreementKeys 厂内工号及容量和项目名称联合键列表

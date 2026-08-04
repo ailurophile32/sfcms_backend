@@ -26,10 +26,12 @@ import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.liangyu.common.config.LiangYuConfig;
+import com.liangyu.common.constant.UserConstants;
 import com.liangyu.common.core.domain.entity.SysMenu;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.DateUtils;
 import com.liangyu.common.utils.file.FileUtils;
+import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ErrorDetail;
 import com.liangyu.system.domain.SfDictData;
 import com.liangyu.system.domain.SfSupervisionAgreement;
 import com.liangyu.system.enums.BusinessYesNo;
@@ -40,6 +42,7 @@ import com.liangyu.system.service.ISfDictDataService;
 import com.liangyu.system.service.ISfSupervisionAgreementService;
 import com.liangyu.common.core.domain.entity.SysUser;
 import com.liangyu.system.mapper.SysUserMapper;
+import com.liangyu.system.service.ISfSupervisionAgreementService.ImportRowContext;
 
 /**
  * 监造协议台账 Service 实现。
@@ -238,36 +241,47 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
     public Map<String, Object> importSupervisionAgreement(List<SfSupervisionAgreement> agreementList,
         boolean overwriteExisting, String operName)
     {
+        return importSupervisionAgreement(agreementList, overwriteExisting, operName, List.of());
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> importSupervisionAgreement(List<SfSupervisionAgreement> agreementList,
+        boolean overwriteExisting, String operName, List<ImportRowContext> rowContexts)
+    {
         if (agreementList == null || agreementList.isEmpty())
         {
             throw new ServiceException("导入失败：监造协议台账不能为空");
         }
         Map<String, Object> result = new LinkedHashMap<>();
-        List<String> errors = new ArrayList<>();
+        List<ErrorDetail> errors = new ArrayList<>();
         List<String> warnings = new ArrayList<>();
         Set<AgreementBusinessKey> importKeys = new HashSet<>();
         Map<AgreementBusinessKey, SfSupervisionAgreement> existingByKey = new HashMap<>();
         Map<String, List<SfDictData>> dictCache = new HashMap<>();
 
-        int rowNumber = 1;
+        PersonLookup personLookup = buildPersonLookup();
         // 导入前按姓名批量翻译为 userId，翻译失败的行记录警告但不阻断
-        Map<String, Long> nickNameToIdMap = buildNickNameToIdMap();
-        for (SfSupervisionAgreement agreement : agreementList)
+        for (int i = 0; i < agreementList.size(); i++)
         {
-            resolvePersonIdsFromNames(agreement, nickNameToIdMap);
-        }
-        for (SfSupervisionAgreement agreement : agreementList)
-        {
-            rowNumber++;
+            SfSupervisionAgreement agreement = agreementList.get(i);
+            ImportRowContext rowContext = i < rowContexts.size() ? rowContexts.get(i)
+                : new ImportRowContext(null, i + 2, Map.of());
+            int rowNumber = rowContext.rowNumber() == null ? i + 2 : rowContext.rowNumber();
             try
             {
-                normalize(agreement);
-                validateAgreement(agreement, dictCache);
+                normalizeImportFields(agreement);
+                validateImportAgreement(agreement, rowContext, dictCache, personLookup, errors);
+                if (hasRowErrors(errors, rowNumber))
+                {
+                    continue;
+                }
                 AgreementBusinessKey key = businessKey(agreement);
                 AgreementBusinessKey canonicalKey = canonicalBusinessKey(key);
                 if (!importKeys.add(canonicalKey))
                 {
-                    errors.add("第" + rowNumber + "行：厂内工号及容量和项目名称在导入文件中重复");
+                    addImportError(errors, rowContext, "厂内工号及容量", "厂内工号及容量和项目名称在导入文件中重复");
+                    addImportError(errors, rowContext, "项目名称", "厂内工号及容量和项目名称在导入文件中重复");
                 }
                 else
                 {
@@ -277,19 +291,24 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
                     existingByKey.put(canonicalKey, existed);
                     if (existed != null && !overwriteExisting)
                     {
-                        errors.add("第" + rowNumber + "行：厂内工号及容量和项目名称已存在，如需更新请勾选覆盖已有数据");
+                        addImportError(errors, rowContext, "厂内工号及容量",
+                            "厂内工号及容量和项目名称已存在，如需更新请勾选覆盖已有数据");
+                        addImportError(errors, rowContext, "项目名称",
+                            "厂内工号及容量和项目名称已存在，如需更新请勾选覆盖已有数据");
                     }
                 }
                 collectSupplementWarnings(agreement, rowNumber, warnings);
             }
             catch (ServiceException e)
             {
-                errors.add("第" + rowNumber + "行：" + e.getMessage());
+                addImportError(errors, rowContext, null, e.getMessage());
             }
         }
 
         result.put("total", agreementList.size());
-        result.put("failed", errors.size());
+        result.put("failed", errors.isEmpty() ? 0 : agreementList.size());
+        result.put("failedCount", errors.isEmpty() ? 0 : agreementList.size());
+        result.put("errorCount", errors.size());
         result.put("errors", errors);
         result.put("warnings", warnings);
         result.put("warningCount", warnings.size());
@@ -462,6 +481,93 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
         }
     }
 
+    private void normalizeImportFields(SfSupervisionAgreement agreement)
+    {
+        agreement.setFactoryJobNoCapacity(StringUtils.trimToEmpty(agreement.getFactoryJobNoCapacity()));
+        agreement.setProjectName(StringUtils.trimToEmpty(agreement.getProjectName()));
+        agreement.setSupervisorParty(StringUtils.trimToEmpty(agreement.getSupervisorParty()));
+        agreement.setSupervisors(StringUtils.trimToEmpty(agreement.getSupervisors()));
+        agreement.setDecomposeStatus(StringUtils.defaultIfBlank(StringUtils.trimToEmpty(agreement.getDecomposeStatus()),
+            SfSupervisionAgreementDecomposeStatus.UNDECOMPOSED.getCode()));
+        agreement.setOwnerNames(StringUtils.trimToEmpty(agreement.getOwnerNames()));
+        agreement.setFocusContent(StringUtils.trimToEmpty(agreement.getFocusContent()));
+        agreement.setSourceFileName(StringUtils.trimToEmpty(agreement.getSourceFileName()));
+        agreement.setRemindStatus(StringUtils.defaultIfBlank(agreement.getRemindStatus(), REMIND_STATUS_PENDING));
+    }
+
+    private void validateImportAgreement(SfSupervisionAgreement agreement, ImportRowContext rowContext,
+        Map<String, List<SfDictData>> dictCache, PersonLookup personLookup, List<ErrorDetail> errors)
+    {
+        if (StringUtils.isBlank(agreement.getFactoryJobNoCapacity()))
+        {
+            addImportError(errors, rowContext, "厂内工号及容量", "厂内工号及容量不能为空");
+        }
+        if (StringUtils.isBlank(agreement.getProjectName()))
+        {
+            addImportError(errors, rowContext, "项目名称", "项目名称不能为空");
+        }
+        try
+        {
+            agreement.setAgreementStatus(matchAgreementStatus(agreement.getAgreementStatus(), dictCache));
+        }
+        catch (ServiceException e)
+        {
+            addImportError(errors, rowContext, "监造协议/ITP/MQCP签订情况", e.getMessage());
+        }
+        try
+        {
+            agreement.setSupervisorParty(matchBusinessDictValue(SUPERVISOR_PARTY_DICT, agreement.getSupervisorParty(),
+                "监理方", dictCache, true));
+        }
+        catch (ServiceException e)
+        {
+            addImportError(errors, rowContext, "监理方", e.getMessage());
+        }
+        if (SfSupervisionAgreementDecomposeStatus.fromCode(agreement.getDecomposeStatus()) == null)
+        {
+            addImportError(errors, rowContext, "见证计划分解情况", "见证计划分解情况只能填写：未分解、部分分解、已分解");
+        }
+        Integer hasAbWitness = BusinessYesNo.parseCode(agreement.getHasAbWitness());
+        if (hasAbWitness == null)
+        {
+            addImportError(errors, rowContext, "含A、B类见证点", "含A、B类见证点只能填写：是、否");
+        }
+        else
+        {
+            agreement.setHasAbWitness(hasAbWitness);
+        }
+        if (agreement.getInternalWitnessCount() != null && agreement.getInternalWitnessCount() < 0)
+        {
+            addImportError(errors, rowContext, "厂内见证点数（不含R点）", "厂内见证点数（不含R点）不能小于0");
+        }
+        if (agreement.getSupplierWitnessCount() != null && agreement.getSupplierWitnessCount() < 0)
+        {
+            addImportError(errors, rowContext, "供方见证点数", "供方见证点数不能小于0");
+        }
+        if (!REMIND_STATUS_PENDING.equals(agreement.getRemindStatus())
+            && !REMIND_STATUS_SENT.equals(agreement.getRemindStatus())
+            && !REMIND_STATUS_HANDLED.equals(agreement.getRemindStatus()))
+        {
+            addImportError(errors, rowContext, "提醒状态", "提醒状态只能填写：未提醒、已提醒、已处理");
+        }
+        agreement.setSupervisors(resolvePersonIdsForImport(agreement.getSupervisors(), personLookup, rowContext,
+            "监理", errors));
+        agreement.setOwnerNames(resolvePersonIdsForImport(agreement.getOwnerNames(), personLookup, rowContext,
+            "负责人", errors));
+    }
+
+    private boolean hasRowErrors(List<ErrorDetail> errors, int rowNumber)
+    {
+        return errors.stream().anyMatch(error -> error.rowNumber() != null && error.rowNumber() == rowNumber);
+    }
+
+    private void addImportError(List<ErrorDetail> errors, ImportRowContext rowContext, String columnName,
+        String message)
+    {
+        errors.add(new ErrorDetail(rowContext.sheetName(), rowContext.rowNumber(), columnName,
+            StringUtils.isBlank(columnName) ? null : rowContext.columnIndex(columnName), message));
+    }
+
     /**
      * 校验台账必填、枚举和字典项。
      *
@@ -545,7 +651,8 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
         }
         for (SfDictData dict : dictItems)
         {
-            if (value.equals(dict.getDictValue()) || value.equals(dict.getDictLabel()))
+            if (UserConstants.DICT_NORMAL.equals(dict.getStatus())
+                && (value.equals(dict.getDictValue()) || value.equals(dict.getDictLabel())))
             {
                 return dict.getDictValue();
             }
@@ -576,6 +683,10 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
         }
         for (SfDictData dict : dictItems)
         {
+            if (!UserConstants.DICT_NORMAL.equals(dict.getStatus()))
+            {
+                continue;
+            }
             String dictValue = StringUtils.trimToEmpty(dict.getDictValue());
             try
             {
@@ -769,6 +880,90 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
             map.merge(name, user.getUserId(), Math::min);
         }
         return map;
+    }
+
+    private PersonLookup buildPersonLookup()
+    {
+        SysUser query = new SysUser();
+        query.setStatus(UserConstants.NORMAL);
+        List<SysUser> users = sysUserMapper.selectUserList(query);
+        if (users == null || users.isEmpty())
+        {
+            return new PersonLookup(Map.of(), Map.of());
+        }
+        Map<Long, SysUser> usersById = new HashMap<>();
+        Map<String, List<SysUser>> usersByName = new HashMap<>();
+        for (SysUser user : users)
+        {
+            if (user.getUserId() == null)
+            {
+                continue;
+            }
+            usersById.put(user.getUserId(), user);
+            addPersonLookupName(usersByName, user.getUserName(), user);
+            addPersonLookupName(usersByName, user.getNickName(), user);
+        }
+        return new PersonLookup(usersById, usersByName);
+    }
+
+    private void addPersonLookupName(Map<String, List<SysUser>> usersByName, String name, SysUser user)
+    {
+        String key = StringUtils.trimToEmpty(name);
+        if (StringUtils.isBlank(key))
+        {
+            return;
+        }
+        List<SysUser> users = usersByName.computeIfAbsent(key, ignored -> new ArrayList<>());
+        if (users.stream().noneMatch(item -> item.getUserId().equals(user.getUserId())))
+        {
+            users.add(user);
+        }
+    }
+
+    private String resolvePersonIdsForImport(String nameStr, PersonLookup personLookup, ImportRowContext rowContext,
+        String columnName, List<ErrorDetail> errors)
+    {
+        if (StringUtils.isBlank(nameStr))
+        {
+            return "";
+        }
+        List<String> ids = new ArrayList<>();
+        int before = errors.size();
+        for (String part : nameStr.split("/"))
+        {
+            String token = part.trim();
+            if (StringUtils.isBlank(token))
+            {
+                continue;
+            }
+            SysUser user = null;
+            if (token.matches("\\d+"))
+            {
+                user = personLookup.usersById().get(Long.valueOf(token));
+                if (user == null)
+                {
+                    addImportError(errors, rowContext, columnName, columnName + "[" + token + "]不存在或已停用");
+                    continue;
+                }
+            }
+            else
+            {
+                List<SysUser> users = personLookup.usersByName().get(token);
+                if (users == null || users.isEmpty())
+                {
+                    addImportError(errors, rowContext, columnName, columnName + "[" + token + "]不存在或已停用");
+                    continue;
+                }
+                if (users.size() > 1)
+                {
+                    addImportError(errors, rowContext, columnName, columnName + "[" + token + "]不唯一，请填写用户账号或用户ID");
+                    continue;
+                }
+                user = users.get(0);
+            }
+            ids.add(String.valueOf(user.getUserId()));
+        }
+        return errors.size() == before ? String.join("/", ids) : nameStr;
     }
 
     /**
@@ -1032,6 +1227,10 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
     }
 
     private record AgreementBusinessKey(String factoryJobNoCapacity, String projectName)
+    {
+    }
+
+    private record PersonLookup(Map<Long, SysUser> usersById, Map<String, List<SysUser>> usersByName)
     {
     }
 }
