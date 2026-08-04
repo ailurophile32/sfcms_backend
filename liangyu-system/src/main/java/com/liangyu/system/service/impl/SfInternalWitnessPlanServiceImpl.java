@@ -22,7 +22,6 @@ import com.alibaba.fastjson2.JSONObject;
 import com.liangyu.common.core.domain.entity.SysUser;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.StringUtils;
-import com.liangyu.system.domain.SfDispatchPlanDetail;
 import com.liangyu.system.domain.SfDictData;
 import com.liangyu.system.domain.SfInternalWitnessPlan;
 import com.liangyu.system.domain.SfWorkAreaStaff;
@@ -383,14 +382,87 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     public int deleteInternalWitnessPlanByIds(Long[] planIds, String operName)
     {
         requireIds(planIds, "请选择要删除的厂内见证计划");
-        List<Long> dispatchDetailIds = selectDispatchDetailIds(planIds);
-        int rows = internalWitnessPlanMapper.softDeleteInternalWitnessPlanByIds(planIds, operName);
-        if (!dispatchDetailIds.isEmpty())
+        for (Long planId : planIds)
         {
-            dispatchPlanMapper.updateWitnessPlanStatusByDetailIds(dispatchDetailIds.toArray(Long[]::new),
-                    SfDispatchPlanDetail.WITNESS_PLAN_STATUS_UNLINKED, operName);
+            SfInternalWitnessPlan plan = requireLockedExisting(planId);
+            validateDeleteState(plan);
         }
+        int rows = internalWitnessPlanMapper.softDeleteInternalWitnessPlanByIds(planIds, operName);
         return rows;
+    }
+
+    private void validateDeleteState(SfInternalWitnessPlan plan)
+    {
+        Integer status = plan.getPlanStatus();
+        String label = internalWitnessPlanDeleteLabel(plan);
+        SfInternalWitnessPlanStatus businessStatus = SfInternalWitnessPlanStatus.fromCode(status);
+        if (businessStatus == null)
+        {
+            throw new ServiceException(label + (status == null ? "业务状态缺失" : "业务状态未知（" + status + "）") + "，不能删除");
+        }
+        if (Objects.equals(status, SfInternalWitnessPlanStatus.TO_ISSUE.getCode())
+                && plan.getWorkflowInstanceId() == null)
+        {
+            return;
+        }
+        if (plan.getWorkflowInstanceId() == null)
+        {
+            throw new ServiceException(label + "缺少流程实例（业务状态：“" + businessStatus.getLabel() + "”），不能删除");
+        }
+        SysWorkflowInstance instance = workflowInstanceService.selectWorkflowInstanceById(plan.getWorkflowInstanceId());
+        if (instance == null)
+        {
+            throw new ServiceException(label + "流程实例“" + plan.getWorkflowInstanceId() + "”不存在，不能删除");
+        }
+        Integer workflowStatus = instance.getInstanceStatus();
+        if (workflowStatus == null)
+        {
+            throw new ServiceException(label + "流程状态缺失，不能删除");
+        }
+        if (workflowStatus == WorkflowInstanceStatus.COMPLETED.getCode())
+        {
+            if (Objects.equals(status, SfInternalWitnessPlanStatus.COMPLETED.getCode()))
+            {
+                return;
+            }
+            if (Objects.equals(status, SfInternalWitnessPlanStatus.WAIT_EXECUTION.getCode()))
+            {
+                throw new ServiceException(label + "流程虽已完成，但业务仍处于“待执行”，不能删除");
+            }
+            throw new ServiceException(label + "业务状态“" + businessStatus.getLabel()
+                    + "”与流程状态“已完成”不一致，不能删除");
+        }
+        if (workflowStatus == WorkflowInstanceStatus.TERMINATED.getCode()
+                && !Objects.equals(status, SfInternalWitnessPlanStatus.WITHDRAWN.getCode())
+                && !Objects.equals(status, SfInternalWitnessPlanStatus.COMPLETED.getCode()))
+        {
+            return;
+        }
+        if (workflowStatus == WorkflowInstanceStatus.RUNNING.getCode())
+        {
+            throw new ServiceException(label + "流程仍在运行（业务状态：“" + businessStatus.getLabel() + "”），不能删除");
+        }
+        if (workflowStatus == WorkflowInstanceStatus.REJECTED.getCode())
+        {
+            throw new ServiceException(label + "流程处于退回处理中，不能删除");
+        }
+        if (workflowStatus == WorkflowInstanceStatus.CANCELLED.getCode())
+        {
+            throw new ServiceException(label + "流程已撤回或被系统取消，不能删除");
+        }
+        if (workflowStatus == WorkflowInstanceStatus.TERMINATED.getCode())
+        {
+            throw new ServiceException(label + "业务状态“" + businessStatus.getLabel()
+                    + "”与流程状态“管理员终止”不一致，不能删除");
+        }
+        throw new ServiceException(label + "流程状态未知（" + workflowStatus + "），不能删除");
+    }
+
+    private String internalWitnessPlanDeleteLabel(SfInternalWitnessPlan plan)
+    {
+        String number = StringUtils.isEmpty(plan.getJobNo()) ? "ID=" + plan.getPlanId()
+                : "工号=" + plan.getJobNo() + "，ID=" + plan.getPlanId();
+        return "厂内见证计划【" + number + "】";
     }
 
     @Override
@@ -1683,21 +1755,6 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
                     text(plan.getPlannedWitnessDate()));
         }
         return sha256(raw);
-    }
-
-    private List<Long> selectDispatchDetailIds(Long[] planIds)
-    {
-        List<Long> values = new ArrayList<>();
-        for (Long planId : planIds)
-        {
-            SfInternalWitnessPlan plan = internalWitnessPlanMapper.selectInternalWitnessPlanById(planId);
-            if (plan != null && Objects.equals(plan.getSourceType(), SfInternalWitnessPlanSourceType.DISPATCH_PLAN.getCode())
-                    && plan.getSourceDetailId() != null)
-            {
-                values.add(plan.getSourceDetailId());
-            }
-        }
-        return values;
     }
 
     private void addNuclearPoint(List<SfInternalWitnessPlan> values, SfInternalWitnessPlan snapshot, JSONObject row,

@@ -48,6 +48,6 @@ public interface ISfCnncQualityPlanChangeService
     SfCnncQualityPlanChange terminateCnncQualityPlanChange(Long changeId, SfCnncQualityPlanChange change,
             String operName, Long userId);
 
-    /** 仅允许逻辑删除尚未批准的变更单。 */
+    /** 仅允许逻辑删除未关闭且未异常终止的变更单。 */
     int deleteCnncQualityPlanChangeByIds(Long[] changeIds);
 }

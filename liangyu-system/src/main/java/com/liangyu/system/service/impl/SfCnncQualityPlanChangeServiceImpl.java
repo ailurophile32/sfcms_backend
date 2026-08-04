@@ -50,6 +50,7 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
     private static final int STATUS_WAIT_APPROVAL = CnncQualityPlanChangeStatus.WAIT_APPROVAL.getCode();
     private static final int STATUS_WAIT_SUPERVISION = CnncQualityPlanChangeStatus.WAIT_SUPERVISION.getCode();
     private static final int STATUS_APPROVED = CnncQualityPlanChangeStatus.APPROVED.getCode();
+    private static final int STATUS_CLOSED = CnncQualityPlanChangeStatus.CLOSED.getCode();
     private static final int STATUS_TERMINATED = CnncQualityPlanChangeStatus.TERMINATED.getCode();
     private static final int STAGE_CHANGE_DRAFT = CnncQualityPlanChangeStage.CHANGE_DRAFT.getCode();
     private static final int STAGE_SUPPLIER_PREPARE = CnncQualityPlanChangeStage.SUPPLIER_PREPARE.getCode();
@@ -323,6 +324,7 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public int deleteCnncQualityPlanChangeByIds(Long[] changeIds)
     {
         if (changeIds == null || changeIds.length == 0)
@@ -331,9 +333,87 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
         }
         for (Long changeId : changeIds)
         {
-            requireEditable(requireExisting(changeId));
+            requireDeletableCnncQualityPlanChange(requireLockedExisting(changeId));
         }
         return changeMapper.deleteCnncQualityPlanChangeByIds(changeIds);
+    }
+
+    private void requireDeletableCnncQualityPlanChange(SfCnncQualityPlanChange change)
+    {
+        String number = StringUtils.isEmpty(change.getChangeNo()) ? "ID=" + change.getChangeId() : change.getChangeNo();
+        String label = "中核质量计划变更单【" + number + "】";
+        Integer status = change.getStatus();
+        if (status == null)
+        {
+            throw new ServiceException(label + "业务状态缺失，不能删除");
+        }
+        try
+        {
+            CnncQualityPlanChangeStatus.fromCode(status);
+        }
+        catch (IllegalArgumentException e)
+        {
+            throw new ServiceException(label + "业务状态未知（" + status + "），不能删除");
+        }
+        if (Integer.valueOf(STATUS_DRAFT).equals(status) && change.getWorkflowInstanceId() == null)
+        {
+            return;
+        }
+        if (Integer.valueOf(STATUS_CLOSED).equals(status))
+        {
+            throw new ServiceException(label + "业务状态为“已关闭”，当前流程没有可验证的完结映射，不能删除");
+        }
+        String businessStatus = statusLabel(status);
+        if (change.getWorkflowInstanceId() == null)
+        {
+            throw new ServiceException(label + "缺少流程实例（业务状态：“" + businessStatus + "”），不能删除");
+        }
+        SysWorkflowInstance instance = workflowInstanceService.selectWorkflowInstanceById(change.getWorkflowInstanceId());
+        if (instance == null)
+        {
+            throw new ServiceException(label + "流程实例“" + change.getWorkflowInstanceId() + "”不存在，不能删除");
+        }
+        Integer workflowStatus = instance.getInstanceStatus();
+        if (Integer.valueOf(STATUS_APPROVED).equals(status)
+                && Integer.valueOf(WorkflowInstanceStatus.COMPLETED.getCode()).equals(workflowStatus))
+        {
+            return;
+        }
+        if (Integer.valueOf(STATUS_TERMINATED).equals(status)
+                && Integer.valueOf(WorkflowInstanceStatus.TERMINATED.getCode()).equals(workflowStatus))
+        {
+            return;
+        }
+        throw new ServiceException(cnncQualityPlanChangeDeleteBlockedReason(label, businessStatus, workflowStatus));
+    }
+
+    private String cnncQualityPlanChangeDeleteBlockedReason(String label, String businessStatus, Integer workflowStatus)
+    {
+        if (workflowStatus == null)
+        {
+            return label + "流程状态缺失，不能删除";
+        }
+        if (Integer.valueOf(WorkflowInstanceStatus.RUNNING.getCode()).equals(workflowStatus))
+        {
+            return label + "流程仍在运行（业务状态：“" + businessStatus + "”），不能删除";
+        }
+        if (Integer.valueOf(WorkflowInstanceStatus.REJECTED.getCode()).equals(workflowStatus))
+        {
+            return label + "流程处于退回处理中，不能删除";
+        }
+        if (Integer.valueOf(WorkflowInstanceStatus.CANCELLED.getCode()).equals(workflowStatus))
+        {
+            return label + "流程已撤回或被系统取消，不能删除";
+        }
+        if (Integer.valueOf(WorkflowInstanceStatus.COMPLETED.getCode()).equals(workflowStatus))
+        {
+            return label + "业务状态“" + businessStatus + "”与流程状态“已完成”不一致，不能删除";
+        }
+        if (Integer.valueOf(WorkflowInstanceStatus.TERMINATED.getCode()).equals(workflowStatus))
+        {
+            return label + "业务状态“" + businessStatus + "”与流程状态“管理员终止”不一致，不能删除";
+        }
+        return label + "流程状态未知（" + workflowStatus + "），不能删除";
     }
 
     private void inheritSource(SfCnncQualityPlanChange change, SfNuclearQualityPlan source)

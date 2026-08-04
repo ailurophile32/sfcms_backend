@@ -1893,6 +1893,7 @@ class SfWorkContactServiceImplTest
         when(mapper.selectWorkContactByIdForUpdate(8L)).thenReturn(existing);
         when(workflowInstanceService.selectWorkflowInstanceByBusiness(
                 BusinessFormKey.WORK_CONTACT.code(), 8L)).thenReturn(null);
+        when(dqtUploadRecordMapper.selectCreatedUploadIdsByContactIdForUpdate(8L)).thenReturn(List.of());
         when(mapper.softDeleteWorkContact(existing)).thenReturn(1);
 
         assertEquals(1, service.removeDraft(8L, "tester"));
@@ -1902,7 +1903,7 @@ class SfWorkContactServiceImplTest
     }
 
     @Test
-    void rejectsDraftRemovalWhenWorkflowAuditAlreadyExists()
+    void rejectsRemovalWhenWorkflowIsRunning()
     {
         SfWorkContact existing = validFactoryDraft();
         existing.setContactId(8L);
@@ -1914,8 +1915,83 @@ class SfWorkContactServiceImplTest
         ServiceException error = assertThrows(ServiceException.class,
                 () -> service.removeDraft(8L, "tester"));
 
-        assertEquals("工作联系单已产生流程记录，不能删除", error.getMessage());
+        assertEquals("工作联系单【ID=8】流程仍在运行，不能删除", error.getMessage());
         verify(mapper, never()).softDeleteWorkContact(any(SfWorkContact.class));
+    }
+
+    @Test
+    void rejectsCancelledContactWithSpecificReason()
+    {
+        SfWorkContact existing = validFactoryDraft();
+        existing.setContactId(8L);
+        existing.setContactNo("GZLX-008");
+        SysWorkflowInstance instance = workflowInstance(1, "项目经理协调");
+        instance.setInstanceStatus(WorkflowInstanceStatus.CANCELLED.getCode());
+        when(mapper.selectWorkContactByIdForUpdate(8L)).thenReturn(existing);
+        when(workflowInstanceService.selectWorkflowInstanceByBusiness(
+                BusinessFormKey.WORK_CONTACT.code(), 8L)).thenReturn(instance);
+
+        ServiceException error = assertThrows(ServiceException.class,
+                () -> service.removeDraft(8L, "tester"));
+
+        assertEquals("工作联系单【GZLX-008】流程已撤回或被系统取消，不能删除", error.getMessage());
+        verify(mapper, never()).softDeleteWorkContact(any(SfWorkContact.class));
+    }
+
+    @Test
+    void rejectsWholeBatchBeforeDeletingAnyContact()
+    {
+        SfWorkContact completed = validFactoryDraft();
+        completed.setContactId(8L);
+        completed.setContactNo("GZLX-008");
+        SfWorkContact running = validFactoryDraft();
+        running.setContactId(9L);
+        running.setContactNo("GZLX-009");
+        SysWorkflowInstance completedInstance = workflowInstance(1, "审核");
+        completedInstance.setInstanceStatus(WorkflowInstanceStatus.COMPLETED.getCode());
+        SysWorkflowInstance runningInstance = workflowInstance(1, "项目经理协调");
+        runningInstance.setInstanceStatus(WorkflowInstanceStatus.RUNNING.getCode());
+        when(mapper.selectWorkContactByIdForUpdate(8L)).thenReturn(completed);
+        when(mapper.selectWorkContactByIdForUpdate(9L)).thenReturn(running);
+        when(workflowInstanceService.selectWorkflowInstanceByBusiness(
+                BusinessFormKey.WORK_CONTACT.code(), 8L)).thenReturn(completedInstance);
+        when(workflowInstanceService.selectWorkflowInstanceByBusiness(
+                BusinessFormKey.WORK_CONTACT.code(), 9L)).thenReturn(runningInstance);
+
+        ServiceException error = assertThrows(ServiceException.class,
+                () -> service.removeDraftByIds(new Long[] { 8L, 9L }, "manager"));
+
+        assertEquals("工作联系单【GZLX-009】流程仍在运行，不能删除", error.getMessage());
+        verify(mapper, never()).softDeleteWorkContact(any(SfWorkContact.class));
+        verify(dqtUploadRecordMapper, never()).softDeleteCreatedContactSources(any(), anyString());
+    }
+
+    @Test
+    void removesClosedAndTerminatedContactsWithoutRestoringDqtUploads()
+    {
+        for (WorkflowInstanceStatus status : List.of(
+                WorkflowInstanceStatus.COMPLETED, WorkflowInstanceStatus.TERMINATED))
+        {
+            long contactId = 8L + status.getCode();
+            long uploadId = 60L + status.getCode();
+            SfWorkContact existing = validFactoryDraft();
+            existing.setContactId(contactId);
+            existing.setCreateBy("creator");
+            existing.setRevision(2);
+            SysWorkflowInstance instance = workflowInstance(1, "项目经理协调");
+            instance.setInstanceStatus(status.getCode());
+            when(mapper.selectWorkContactByIdForUpdate(contactId)).thenReturn(existing);
+            when(workflowInstanceService.selectWorkflowInstanceByBusiness(
+                    BusinessFormKey.WORK_CONTACT.code(), contactId)).thenReturn(instance);
+            when(dqtUploadRecordMapper.selectCreatedUploadIdsByContactIdForUpdate(contactId))
+                    .thenReturn(List.of(uploadId));
+            when(dqtUploadRecordMapper.softDeleteCreatedContactSources(contactId, "manager")).thenReturn(1);
+            when(mapper.softDeleteWorkContact(existing)).thenReturn(1);
+
+            assertEquals(1, service.removeDraft(contactId, "manager"));
+        }
+
+        verify(dqtUploadRecordMapper, never()).restorePendingUploadById(any(), anyString());
     }
 
     @Test

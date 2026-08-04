@@ -166,7 +166,7 @@ public class SfCnncQualityPlanChangeController extends BaseController
         util.exportExcel(response, list, "中核质量计划变更单");
     }
 
-    /** 逻辑删除尚未批准的中核质量计划变更单。 */
+    /** 逻辑删除未关闭且未异常终止的中核质量计划变更单。 */
     @Log(title = "中核质量计划变更单", businessType = BusinessType.DELETE)
     @PreAuthorize("@ss.hasPermi('planManagement:cnncQualityPlanChange:remove')")
     @DeleteMapping("/{changeIds}")

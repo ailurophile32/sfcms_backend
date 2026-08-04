@@ -1,0 +1,179 @@
+package com.liangyu.system.service.impl;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.liangyu.common.exception.ServiceException;
+import com.liangyu.system.domain.SfCnncQualityPlanChange;
+import com.liangyu.system.domain.SfNuclearQualityPlan;
+import com.liangyu.system.domain.SysWorkflowInstance;
+import com.liangyu.system.enums.CnncQualityPlanChangeStatus;
+import com.liangyu.system.enums.NuclearQualityPlanStatus;
+import com.liangyu.system.enums.WorkflowInstanceStatus;
+import com.liangyu.system.mapper.SfCnncQualityPlanChangeMapper;
+import com.liangyu.system.mapper.SfNuclearQualityPlanMapper;
+import com.liangyu.system.service.ISysWorkflowInstanceService;
+import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
+
+/**
+ * 质量计划删除规则测试。
+ *
+ * 功能职责：验证正常完成和管理员终止允许删除，其他流程状态或不一致数据被后端拦截。
+ * 输入：不同业务状态的核电质量计划和中核质量计划变更单。
+ * 输出：删除影响行数或明确的业务异常。
+ * 约束：仅验证服务层状态边界，不连接数据库。
+ */
+class SfQualityPlanDeletionServiceTest
+{
+    @Test
+    void deletesCompletedNuclearQualityPlan()
+    {
+        SfNuclearQualityPlanMapper mapper = mock(SfNuclearQualityPlanMapper.class);
+        ISysWorkflowInstanceService workflowService = mock(ISysWorkflowInstanceService.class);
+        SfNuclearQualityPlanServiceImpl service = new SfNuclearQualityPlanServiceImpl();
+        ReflectionTestUtils.setField(service, "planMapper", mapper);
+        ReflectionTestUtils.setField(service, "workflowInstanceService", workflowService);
+        SfNuclearQualityPlan plan = new SfNuclearQualityPlan();
+        plan.setPlanId(1L);
+        plan.setPlanNo("HDQP-001");
+        plan.setWorkflowInstanceId(10L);
+        plan.setStatus(NuclearQualityPlanStatus.COMPLETED.getCode());
+        SysWorkflowInstance instance = workflowInstance(10L, WorkflowInstanceStatus.COMPLETED);
+        Long[] ids = { 1L };
+        when(mapper.selectNuclearQualityPlanByIdForUpdate(1L)).thenReturn(plan);
+        when(workflowService.selectWorkflowInstanceById(10L)).thenReturn(instance);
+        when(mapper.deleteNuclearQualityPlanByIds(ids)).thenReturn(1);
+
+        assertEquals(1, service.deleteNuclearQualityPlanByIds(ids));
+    }
+
+    @Test
+    void deletesAdministratorTerminatedNuclearQualityPlan()
+    {
+        SfNuclearQualityPlanMapper mapper = mock(SfNuclearQualityPlanMapper.class);
+        ISysWorkflowInstanceService workflowService = mock(ISysWorkflowInstanceService.class);
+        SfNuclearQualityPlanServiceImpl service = new SfNuclearQualityPlanServiceImpl();
+        ReflectionTestUtils.setField(service, "planMapper", mapper);
+        ReflectionTestUtils.setField(service, "workflowInstanceService", workflowService);
+        SfNuclearQualityPlan plan = new SfNuclearQualityPlan();
+        plan.setPlanId(1L);
+        plan.setPlanNo("HDQP-001");
+        plan.setWorkflowInstanceId(10L);
+        plan.setStatus(NuclearQualityPlanStatus.TERMINATED.getCode());
+        Long[] ids = { 1L };
+        when(mapper.selectNuclearQualityPlanByIdForUpdate(1L)).thenReturn(plan);
+        when(workflowService.selectWorkflowInstanceById(10L))
+                .thenReturn(workflowInstance(10L, WorkflowInstanceStatus.TERMINATED));
+        when(mapper.deleteNuclearQualityPlanByIds(ids)).thenReturn(1);
+
+        assertEquals(1, service.deleteNuclearQualityPlanByIds(ids));
+    }
+
+    @Test
+    void rejectsClosedNuclearQualityPlanWithSpecificReason()
+    {
+        SfNuclearQualityPlanMapper mapper = mock(SfNuclearQualityPlanMapper.class);
+        SfNuclearQualityPlanServiceImpl service = new SfNuclearQualityPlanServiceImpl();
+        ReflectionTestUtils.setField(service, "planMapper", mapper);
+        SfNuclearQualityPlan plan = new SfNuclearQualityPlan();
+        plan.setPlanId(1L);
+        plan.setPlanNo("HDQP-001");
+        plan.setStatus(NuclearQualityPlanStatus.CLOSED.getCode());
+        when(mapper.selectNuclearQualityPlanByIdForUpdate(1L)).thenReturn(plan);
+
+        ServiceException error = assertThrows(ServiceException.class,
+                () -> service.deleteNuclearQualityPlanByIds(new Long[] { 1L }));
+
+        assertEquals("核电质量计划【HDQP-001】业务状态为“已关闭”，当前流程没有可验证的完结映射，不能删除",
+                error.getMessage());
+        verify(mapper, never()).deleteNuclearQualityPlanByIds(any(Long[].class));
+    }
+
+    @Test
+    void deletesApprovedCnncQualityPlanChange()
+    {
+        SfCnncQualityPlanChangeMapper mapper = mock(SfCnncQualityPlanChangeMapper.class);
+        ISysWorkflowInstanceService workflowService = mock(ISysWorkflowInstanceService.class);
+        SfCnncQualityPlanChangeServiceImpl service = new SfCnncQualityPlanChangeServiceImpl();
+        ReflectionTestUtils.setField(service, "changeMapper", mapper);
+        ReflectionTestUtils.setField(service, "workflowInstanceService", workflowService);
+        SfCnncQualityPlanChange change = new SfCnncQualityPlanChange();
+        change.setChangeId(2L);
+        change.setChangeNo("BG-002");
+        change.setWorkflowInstanceId(20L);
+        change.setStatus(CnncQualityPlanChangeStatus.APPROVED.getCode());
+        Long[] ids = { 2L };
+        when(mapper.selectCnncQualityPlanChangeByIdForUpdate(2L)).thenReturn(change);
+        when(workflowService.selectWorkflowInstanceById(20L))
+                .thenReturn(workflowInstance(20L, WorkflowInstanceStatus.COMPLETED));
+        when(mapper.deleteCnncQualityPlanChangeByIds(ids)).thenReturn(1);
+
+        assertEquals(1, service.deleteCnncQualityPlanChangeByIds(ids));
+    }
+
+    @Test
+    void rejectsClosedCnncQualityPlanChange()
+    {
+        SfCnncQualityPlanChangeMapper mapper = mock(SfCnncQualityPlanChangeMapper.class);
+        SfCnncQualityPlanChangeServiceImpl service = new SfCnncQualityPlanChangeServiceImpl();
+        ReflectionTestUtils.setField(service, "changeMapper", mapper);
+        SfCnncQualityPlanChange change = new SfCnncQualityPlanChange();
+        change.setChangeId(2L);
+        change.setChangeNo("BG-002");
+        change.setStatus(CnncQualityPlanChangeStatus.CLOSED.getCode());
+        when(mapper.selectCnncQualityPlanChangeByIdForUpdate(2L)).thenReturn(change);
+
+        ServiceException error = assertThrows(ServiceException.class,
+                () -> service.deleteCnncQualityPlanChangeByIds(new Long[] { 2L }));
+
+        assertEquals("中核质量计划变更单【BG-002】业务状态为“已关闭”，当前流程没有可验证的完结映射，不能删除",
+                error.getMessage());
+        verify(mapper, never()).deleteCnncQualityPlanChangeByIds(any(Long[].class));
+    }
+
+    @Test
+    void rejectsWholeCnncBatchWhenOneWorkflowWasCancelled()
+    {
+        SfCnncQualityPlanChangeMapper mapper = mock(SfCnncQualityPlanChangeMapper.class);
+        ISysWorkflowInstanceService workflowService = mock(ISysWorkflowInstanceService.class);
+        SfCnncQualityPlanChangeServiceImpl service = new SfCnncQualityPlanChangeServiceImpl();
+        ReflectionTestUtils.setField(service, "changeMapper", mapper);
+        ReflectionTestUtils.setField(service, "workflowInstanceService", workflowService);
+        SfCnncQualityPlanChange completed = new SfCnncQualityPlanChange();
+        completed.setChangeId(2L);
+        completed.setChangeNo("BG-002");
+        completed.setWorkflowInstanceId(20L);
+        completed.setStatus(CnncQualityPlanChangeStatus.APPROVED.getCode());
+        SfCnncQualityPlanChange cancelled = new SfCnncQualityPlanChange();
+        cancelled.setChangeId(3L);
+        cancelled.setChangeNo("BG-003");
+        cancelled.setWorkflowInstanceId(30L);
+        cancelled.setStatus(CnncQualityPlanChangeStatus.APPROVED.getCode());
+        when(mapper.selectCnncQualityPlanChangeByIdForUpdate(2L)).thenReturn(completed);
+        when(mapper.selectCnncQualityPlanChangeByIdForUpdate(3L)).thenReturn(cancelled);
+        when(workflowService.selectWorkflowInstanceById(20L))
+                .thenReturn(workflowInstance(20L, WorkflowInstanceStatus.COMPLETED));
+        when(workflowService.selectWorkflowInstanceById(30L))
+                .thenReturn(workflowInstance(30L, WorkflowInstanceStatus.CANCELLED));
+
+        ServiceException error = assertThrows(ServiceException.class,
+                () -> service.deleteCnncQualityPlanChangeByIds(new Long[] { 2L, 3L }));
+
+        assertEquals("中核质量计划变更单【BG-003】流程已撤回或被系统取消，不能删除", error.getMessage());
+        verify(mapper, never()).deleteCnncQualityPlanChangeByIds(any(Long[].class));
+    }
+
+    private static SysWorkflowInstance workflowInstance(Long instanceId, WorkflowInstanceStatus status)
+    {
+        SysWorkflowInstance instance = new SysWorkflowInstance();
+        instance.setInstanceId(instanceId);
+        instance.setInstanceStatus(status.getCode());
+        return instance;
+    }
+}

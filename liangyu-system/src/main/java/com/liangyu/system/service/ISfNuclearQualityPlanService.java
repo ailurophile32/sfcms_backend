@@ -54,6 +54,6 @@ public interface ISfNuclearQualityPlanService
     /** 解析并校验中核质量计划 Word 导入模板。 */
     JSONObject importCnncProcessRows(MultipartFile file);
 
-    /** 仅允许逻辑删除尚未启动流程的质量计划。 */
+    /** 仅允许逻辑删除尚未启动流程或已正常完成的质量计划。 */
     int deleteNuclearQualityPlanByIds(Long[] planIds);
 }

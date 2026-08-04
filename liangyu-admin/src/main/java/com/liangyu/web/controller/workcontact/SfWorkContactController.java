@@ -166,17 +166,17 @@ public class SfWorkContactController extends BaseController
     }
 
     /**
-     * 软删除尚未发起流程的草稿。
-     * 输入：联系单主键。
+     * 软删除尚未发起流程的草稿或已结束的工作联系单。
+     * 输入：一个或多个联系单主键。
      * 输出：删除结果。
-     * 约束：仅创建人可删除自己的草稿；已有流程实例的记录必须保留以保护审计链。
+     * 约束：草稿仅创建人可删除；已结束单据保留流程审计且不回退电气通上传状态。
      */
     @Log(title = "工作联系单", businessType = BusinessType.DELETE)
     @PreAuthorize("@ss.hasPermi('workContact:internalContact:remove')")
-    @DeleteMapping("/{contactId}")
-    public AjaxResult remove(@PathVariable Long contactId)
+    @DeleteMapping("/{contactIds}")
+    public AjaxResult remove(@PathVariable Long[] contactIds)
     {
-        return toAjax(workContactService.removeDraft(contactId, getUsername()));
+        return toAjax(workContactService.removeDraftByIds(contactIds, getUsername()));
     }
 
     /**

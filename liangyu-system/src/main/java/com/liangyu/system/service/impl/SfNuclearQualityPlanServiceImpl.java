@@ -13,6 +13,7 @@ import com.liangyu.system.enums.NuclearQualityPlanStage;
 import com.liangyu.system.enums.NuclearQualityPlanStatus;
 import com.liangyu.system.enums.NuclearTemplateType;
 import com.liangyu.system.enums.WorkflowAction;
+import com.liangyu.system.enums.WorkflowInstanceStatus;
 import com.liangyu.system.enums.WorkflowNodeType;
 import com.liangyu.system.enums.WorkflowSignMode;
 import com.liangyu.system.enums.BusinessFormKey;
@@ -611,20 +612,93 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     @Transactional(rollbackFor = Exception.class)
     public int deleteNuclearQualityPlanByIds(Long[] planIds)
     {
-        // 进行中的流程仍保留业务主体；已完成计划允许按用户操作逻辑删除。
         if (planIds == null || planIds.length == 0)
         {
             throw new ServiceException("请选择要删除的质量计划");
         }
         for (Long planId : planIds)
         {
-            SfNuclearQualityPlan plan = requireLockedExisting(planId);
-            if (plan.getWorkflowInstanceId() != null && !isFinished(plan))
-            {
-                throw new ServiceException("已启动流程的质量计划不能删除");
-            }
+            requireDeletableNuclearQualityPlan(requireLockedExisting(planId));
         }
         return planMapper.deleteNuclearQualityPlanByIds(planIds);
+    }
+
+    private void requireDeletableNuclearQualityPlan(SfNuclearQualityPlan plan)
+    {
+        String number = StringUtils.isEmpty(plan.getPlanNo()) ? "ID=" + plan.getPlanId() : plan.getPlanNo();
+        String label = "核电质量计划【" + number + "】";
+        Integer status = plan.getStatus();
+        if (status == null)
+        {
+            throw new ServiceException(label + "业务状态缺失，不能删除");
+        }
+        try
+        {
+            NuclearQualityPlanStatus.fromCode(status);
+        }
+        catch (IllegalArgumentException e)
+        {
+            throw new ServiceException(label + "业务状态未知（" + status + "），不能删除");
+        }
+        if (Integer.valueOf(STATUS_DRAFT).equals(status) && plan.getWorkflowInstanceId() == null)
+        {
+            return;
+        }
+        if (Integer.valueOf(STATUS_CLOSED).equals(status))
+        {
+            throw new ServiceException(label + "业务状态为“已关闭”，当前流程没有可验证的完结映射，不能删除");
+        }
+        String businessStatus = statusLabel(status);
+        if (plan.getWorkflowInstanceId() == null)
+        {
+            throw new ServiceException(label + "缺少流程实例（业务状态：“" + businessStatus + "”），不能删除");
+        }
+        SysWorkflowInstance instance = workflowInstanceService.selectWorkflowInstanceById(plan.getWorkflowInstanceId());
+        if (instance == null)
+        {
+            throw new ServiceException(label + "流程实例“" + plan.getWorkflowInstanceId() + "”不存在，不能删除");
+        }
+        Integer workflowStatus = instance.getInstanceStatus();
+        if (Integer.valueOf(STATUS_COMPLETED).equals(status)
+                && Integer.valueOf(WorkflowInstanceStatus.COMPLETED.getCode()).equals(workflowStatus))
+        {
+            return;
+        }
+        if (Integer.valueOf(STATUS_TERMINATED).equals(status)
+                && Integer.valueOf(WorkflowInstanceStatus.TERMINATED.getCode()).equals(workflowStatus))
+        {
+            return;
+        }
+        throw new ServiceException(nuclearQualityPlanDeleteBlockedReason(label, businessStatus, workflowStatus));
+    }
+
+    private String nuclearQualityPlanDeleteBlockedReason(String label, String businessStatus, Integer workflowStatus)
+    {
+        if (workflowStatus == null)
+        {
+            return label + "流程状态缺失，不能删除";
+        }
+        if (Integer.valueOf(WorkflowInstanceStatus.RUNNING.getCode()).equals(workflowStatus))
+        {
+            return label + "流程仍在运行（业务状态：“" + businessStatus + "”），不能删除";
+        }
+        if (Integer.valueOf(WorkflowInstanceStatus.REJECTED.getCode()).equals(workflowStatus))
+        {
+            return label + "流程处于退回处理中，不能删除";
+        }
+        if (Integer.valueOf(WorkflowInstanceStatus.CANCELLED.getCode()).equals(workflowStatus))
+        {
+            return label + "流程已撤回或被系统取消，不能删除";
+        }
+        if (Integer.valueOf(WorkflowInstanceStatus.COMPLETED.getCode()).equals(workflowStatus))
+        {
+            return label + "业务状态“" + businessStatus + "”与流程状态“已完成”不一致，不能删除";
+        }
+        if (Integer.valueOf(WorkflowInstanceStatus.TERMINATED.getCode()).equals(workflowStatus))
+        {
+            return label + "业务状态“" + businessStatus + "”与流程状态“管理员终止”不一致，不能删除";
+        }
+        return label + "流程状态未知（" + workflowStatus + "），不能删除";
     }
 
     @Override

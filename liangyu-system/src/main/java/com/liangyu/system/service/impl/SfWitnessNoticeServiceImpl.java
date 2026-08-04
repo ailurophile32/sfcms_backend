@@ -384,6 +384,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public int deleteWitnessNoticeByIds(Long[] noticeIds, String operName)
     {
         if (noticeIds == null || noticeIds.length == 0)
@@ -392,9 +393,97 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         }
         for (Long noticeId : noticeIds)
         {
-            requireEditable(requireExisting(noticeId));
+            SfWitnessNotice notice = witnessNoticeMapper.selectWitnessNoticeByIdForUpdate(noticeId);
+            if (notice == null)
+            {
+                throw new ServiceException("见证通知【ID=" + noticeId + "】不存在或已删除，不能删除");
+            }
+            requireDeletable(notice);
         }
         return witnessNoticeMapper.deleteWitnessNoticeByIds(noticeIds, operName);
+    }
+
+    private void requireDeletable(SfWitnessNotice notice)
+    {
+        String number = StringUtils.isEmpty(notice.getNoticeNo()) ? "ID=" + notice.getNoticeId() : notice.getNoticeNo();
+        String label = "见证通知【" + number + "】";
+        Integer status = notice.getStatus();
+        if (status == null)
+        {
+            throw new ServiceException(label + "业务状态缺失，不能删除");
+        }
+        if (Integer.valueOf(STATUS_DRAFT).equals(status))
+        {
+            if (notice.getWorkflowInstanceId() == null)
+            {
+                return;
+            }
+            throw new ServiceException(label + "业务状态为“草稿”但已存在流程实例，不能删除");
+        }
+        if (!Integer.valueOf(STATUS_PROCESSING).equals(status)
+                && !Integer.valueOf(STATUS_CLOSED).equals(status)
+                && !Integer.valueOf(STATUS_TERMINATED).equals(status))
+        {
+            throw new ServiceException(label + "业务状态未知（" + status + "），不能删除");
+        }
+        String businessStatus = witnessNoticeStatusLabel(status);
+        if (notice.getWorkflowInstanceId() == null)
+        {
+            throw new ServiceException(label + "缺少流程实例（业务状态：“" + businessStatus + "”），不能删除");
+        }
+        SysWorkflowInstance instance = workflowInstanceService.selectWorkflowInstanceById(notice.getWorkflowInstanceId());
+        if (instance == null)
+        {
+            throw new ServiceException(label + "流程实例“" + notice.getWorkflowInstanceId() + "”不存在，不能删除");
+        }
+        Integer workflowStatus = instance.getInstanceStatus();
+        if (Integer.valueOf(STATUS_CLOSED).equals(status)
+                && Integer.valueOf(WorkflowInstanceStatus.COMPLETED.getCode()).equals(workflowStatus))
+        {
+            return;
+        }
+        if (Integer.valueOf(STATUS_TERMINATED).equals(status)
+                && Integer.valueOf(WorkflowInstanceStatus.TERMINATED.getCode()).equals(workflowStatus))
+        {
+            return;
+        }
+        if (workflowStatus == null)
+        {
+            throw new ServiceException(label + "流程状态缺失，不能删除");
+        }
+        if (Integer.valueOf(WorkflowInstanceStatus.RUNNING.getCode()).equals(workflowStatus))
+        {
+            throw new ServiceException(label + "流程仍在运行（业务状态：“" + businessStatus + "”），不能删除");
+        }
+        if (Integer.valueOf(WorkflowInstanceStatus.REJECTED.getCode()).equals(workflowStatus))
+        {
+            throw new ServiceException(label + "流程处于退回处理中，不能删除");
+        }
+        if (Integer.valueOf(WorkflowInstanceStatus.CANCELLED.getCode()).equals(workflowStatus))
+        {
+            throw new ServiceException(label + "流程已撤回或被系统取消，不能删除");
+        }
+        if (Integer.valueOf(WorkflowInstanceStatus.COMPLETED.getCode()).equals(workflowStatus))
+        {
+            throw new ServiceException(label + "业务状态“" + businessStatus + "”与流程状态“已完成”不一致，不能删除");
+        }
+        if (Integer.valueOf(WorkflowInstanceStatus.TERMINATED.getCode()).equals(workflowStatus))
+        {
+            throw new ServiceException(label + "业务状态“" + businessStatus + "”与流程状态“管理员终止”不一致，不能删除");
+        }
+        throw new ServiceException(label + "流程状态未知（" + workflowStatus + "），不能删除");
+    }
+
+    private String witnessNoticeStatusLabel(Integer status)
+    {
+        for (SfWitnessNoticeStatus value : SfWitnessNoticeStatus.values())
+        {
+            if (Integer.valueOf(value.getCode()).equals(status))
+            {
+                return value.getLabel();
+            }
+        }
+        return String.valueOf(status);
     }
 
     private SfInternalWitnessPlan requireCandidatePlan(Long planId)

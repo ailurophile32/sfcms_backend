@@ -66,7 +66,6 @@ import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ImportSummary;
 import com.liangyu.common.utils.poi.ExcelUtil;
 import com.liangyu.system.domain.SfWorkContact;
 import com.liangyu.system.domain.SfWorkContactAttachmentReceipt;
-import com.liangyu.system.domain.SfDqtUploadRecord;
 import com.liangyu.system.domain.SysWorkflowInstance;
 import com.liangyu.system.domain.SysWorkflowTask;
 import com.liangyu.system.domain.dto.SfWorkContactProcessRequest;
@@ -392,51 +391,109 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
     }
 
     /**
-     * 软删除当前创建人的未发起草稿。
+     * 软删除当前创建人的未发起草稿或已结束的工作联系单。
      * 输入：联系单主键和操作人。
      * 输出：软删除影响行数。
-     * 约束：只改删除标记；已存在任何流程实例的单据必须保留，避免审计链断裂。
+     * 约束：只改业务单据和来源关系的删除标记；保留流程审计，且不回退电气通上传记录状态。
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public int removeDraft(Long contactId, String operName)
     {
-        if (contactId == null)
+        return removeDraftByIds(new Long[] { contactId }, operName);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public int removeDraftByIds(Long[] contactIds, String operName)
+    {
+        if (contactIds == null || contactIds.length == 0)
         {
             throw new ServiceException("请选择要删除的工作联系单");
         }
+        List<SfWorkContact> contacts = new ArrayList<>();
+        Set<Long> uniqueIds = new LinkedHashSet<>();
+        for (Long contactId : contactIds)
+        {
+            if (contactId == null)
+            {
+                throw new ServiceException("工作联系单ID不能为空，不能删除");
+            }
+            if (uniqueIds.add(contactId))
+            {
+                contacts.add(requireDeletableContact(contactId, operName));
+            }
+        }
+
+        int count = 0;
+        for (SfWorkContact existing : contacts)
+        {
+            Long contactId = existing.getContactId();
+            List<Long> createdUploadIds = dqtUploadRecordMapper.selectCreatedUploadIdsByContactIdForUpdate(contactId);
+            if (!createdUploadIds.isEmpty()
+                    && dqtUploadRecordMapper.softDeleteCreatedContactSources(contactId, operName)
+                            != createdUploadIds.size())
+            {
+                throw new ServiceException(workContactDeleteLabel(existing) + "电气通来源关系更新失败，请重试");
+            }
+            existing.setUpdateBy(operName);
+            existing.setRevision((existing.getRevision() == null ? 0 : existing.getRevision()) + 1);
+            if (workContactMapper.softDeleteWorkContact(existing) != 1)
+            {
+                throw new ServiceException(workContactDeleteLabel(existing) + "删除失败，请刷新后重试");
+            }
+            count++;
+        }
+        return count;
+    }
+
+    private SfWorkContact requireDeletableContact(Long contactId, String operName)
+    {
         SfWorkContact existing = workContactMapper.selectWorkContactByIdForUpdate(contactId);
         if (existing == null)
         {
-            throw new ServiceException("工作联系单不存在或已删除");
+            throw new ServiceException("工作联系单【ID=" + contactId + "】不存在或已删除，不能删除");
         }
-        if (!Objects.equals(existing.getCreateBy(), operName))
+        String label = workContactDeleteLabel(existing);
+        SysWorkflowInstance instance = workflowInstanceService.selectWorkflowInstanceByBusiness(
+                BusinessFormKey.WORK_CONTACT.code(), contactId);
+        if (instance == null)
         {
-            throw new ServiceException("仅创建人可以删除草稿");
-        }
-        if (workflowInstanceService.selectWorkflowInstanceByBusiness(
-                BusinessFormKey.WORK_CONTACT.code(), contactId) != null)
-        {
-            throw new ServiceException("工作联系单已产生流程记录，不能删除");
-        }
-        List<Long> createdUploadIds = dqtUploadRecordMapper.selectCreatedUploadIdsByContactIdForUpdate(contactId);
-        for (Long uploadId : createdUploadIds)
-        {
-            SfDqtUploadRecord upload = dqtUploadRecordMapper.selectUploadRecordByIdForUpdate(uploadId);
-            if (upload == null || !Integer.valueOf(1).equals(upload.getProcessStatus())
-                    || dqtUploadRecordMapper.restorePendingUploadById(uploadId, operName) != 1)
+            if (!Objects.equals(existing.getCreateBy(), operName))
             {
-                throw new ServiceException("电气通上传记录恢复失败，请重试");
+                throw new ServiceException(label + "仅创建人可以删除草稿");
             }
+            return existing;
         }
-        if (!createdUploadIds.isEmpty()
-                && dqtUploadRecordMapper.softDeleteCreatedContactSources(contactId, operName) != createdUploadIds.size())
+        Integer status = instance.getInstanceStatus();
+        if (Integer.valueOf(WorkflowInstanceStatus.COMPLETED.getCode()).equals(status)
+                || Integer.valueOf(WorkflowInstanceStatus.TERMINATED.getCode()).equals(status))
         {
-            throw new ServiceException("电气通来源关系更新失败，请重试");
+            return existing;
         }
-        existing.setUpdateBy(operName);
-        existing.setRevision((existing.getRevision() == null ? 0 : existing.getRevision()) + 1);
-        return workContactMapper.softDeleteWorkContact(existing);
+        if (status == null)
+        {
+            throw new ServiceException(label + "流程状态缺失，不能删除");
+        }
+        if (Integer.valueOf(WorkflowInstanceStatus.RUNNING.getCode()).equals(status))
+        {
+            throw new ServiceException(label + "流程仍在运行，不能删除");
+        }
+        if (Integer.valueOf(WorkflowInstanceStatus.REJECTED.getCode()).equals(status))
+        {
+            throw new ServiceException(label + "流程处于退回处理中，不能删除");
+        }
+        if (Integer.valueOf(WorkflowInstanceStatus.CANCELLED.getCode()).equals(status))
+        {
+            throw new ServiceException(label + "流程已撤回或被系统取消，不能删除");
+        }
+        throw new ServiceException(label + "流程状态未知（" + status + "），不能删除");
+    }
+
+    private String workContactDeleteLabel(SfWorkContact contact)
+    {
+        String number = StringUtils.defaultIfBlank(contact.getContactNo(), "ID=" + contact.getContactId());
+        return "工作联系单【" + number + "】";
     }
 
     /**

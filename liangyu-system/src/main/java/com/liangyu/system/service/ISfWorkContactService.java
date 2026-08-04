@@ -50,8 +50,11 @@ public interface ISfWorkContactService
     /** 更新草稿并校验附件回执归属；用户 ID 必须来自登录态。 */
     int updateDraft(SfWorkContact contact, String operName, Long currentUserId);
 
-    /** 软删除当前创建人的未发起草稿；输入主键和操作人，输出影响行数，约束为绝不删除已产生流程审计的单据。 */
+    /** 软删除当前创建人的未发起草稿或已结束单据；保留流程审计，且不回退电气通上传记录状态。 */
     int removeDraft(Long contactId, String operName);
+
+    /** 原子软删除所选草稿或可删除终态单据；任一记录校验失败时整批不删除。 */
+    int removeDraftByIds(Long[] contactIds, String operName);
 
     /**
      * 发起草稿流程；输入联系单ID、预期版本和当前用户，输出已进入项目经理节点的实例，

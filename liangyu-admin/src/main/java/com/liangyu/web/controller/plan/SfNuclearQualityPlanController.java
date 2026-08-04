@@ -179,7 +179,7 @@ public class SfNuclearQualityPlanController extends BaseController
         return success(planService.importCnncProcessRows(file));
     }
 
-    /** 逻辑删除尚未启动流程的质量计划。 */
+    /** 逻辑删除未启动流程或已正常完成的质量计划。 */
     @Log(title = "核电质量计划", businessType = BusinessType.DELETE)
     @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:remove')")
     @DeleteMapping("/{planIds}")
