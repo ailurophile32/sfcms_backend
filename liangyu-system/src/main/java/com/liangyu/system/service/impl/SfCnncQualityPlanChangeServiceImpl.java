@@ -189,12 +189,20 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
             Long userId)
     {
         checkBody(change);
-        SfNuclearQualityPlan source = requireCnncSource(change.getSourcePlanId());
-        inheritSource(change, source);
-        normalize(change);
-        if (StringUtils.isEmpty(change.getChangeNo()))
+        // 暂存时允许 sourcePlanId 为空，选中源计划后才继承字段并生成变更单编号
+        if (change.getSourcePlanId() != null)
         {
-            change.setChangeNo(nextChangeNo(change.getQualityPlanNo(), source.getPlanId()));
+            SfNuclearQualityPlan source = requireCnncSource(change.getSourcePlanId());
+            inheritSource(change, source);
+            normalize(change);
+            if (StringUtils.isEmpty(change.getChangeNo()))
+            {
+                change.setChangeNo(nextChangeNo(change.getQualityPlanNo(), source.getPlanId()));
+            }
+        }
+        else
+        {
+            normalize(change);
         }
         change.setStatus(STATUS_DRAFT);
         change.setStage(STAGE_CHANGE_DRAFT);
