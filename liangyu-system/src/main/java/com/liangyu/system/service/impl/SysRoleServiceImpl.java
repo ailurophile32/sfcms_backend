@@ -13,6 +13,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.liangyu.common.annotation.DataScope;
+import com.liangyu.common.constant.Constants;
 import com.liangyu.common.constant.UserConstants;
 import com.liangyu.common.core.domain.entity.SysRole;
 import com.liangyu.common.exception.ServiceException;
@@ -277,6 +278,10 @@ public class SysRoleServiceImpl implements ISysRoleService
     @Transactional
     public int insertRole(SysRole role)
     {
+        if (StringUtils.isEmpty(role.getDataScope()))
+        {
+            role.setDataScope(Constants.Dept.DATA_SCOPE_ALL);
+        }
         // 新增角色信息
         roleMapper.insertRole(role);
         return insertRoleMenu(role);

@@ -80,4 +80,7 @@ public class SfNuclearQualityPlan extends BaseEntity
     private String delFlag;
 
     private String filter;
+
+    /** 批量导出或批量查询的计划ID集合，不落业务表。 */
+    private Long[] planIds;
 }

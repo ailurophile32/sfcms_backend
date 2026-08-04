@@ -68,6 +68,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="status != null">AND <include refid="numericStatus"/> = #{status}</if>
             <if test="projectName != null and projectName != ''">AND p.project_name like concat('%', #{projectName}, '%')</if>
             <if test="planNo != null and planNo != ''">AND p.plan_no like concat('%', #{planNo}, '%')</if>
+            <if test="planIds != null and planIds.length > 0">
+                AND p.plan_id in
+                <foreach collection="planIds" item="planId" open="(" separator="," close=")">
+                    #{planId}
+                </foreach>
+            </if>
             <if test="filter != null and filter != ''">
                 AND (
                     cast(<include refid="numericTemplateType"/> as char) like concat('%', #{filter}, '%')
