@@ -48,7 +48,6 @@ public class SfCnncQualityPlanChange extends BaseEntity
     private Integer signMode;
     private Integer completedAssigneeCount;
     private Integer totalAssigneeCount;
-    private Integer historyComplete;
     private Boolean canOperate;
     private Boolean canTerminate;
     private Boolean canReject;

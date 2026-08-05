@@ -112,7 +112,7 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
     }
 
     /**
-     * 构造部套件计划导入字段、标准表头及历史兼容别名。
+     * 构造部套件计划导入字段及标准表头。
      *
      * @return 有序导入表头映射
      */
@@ -121,7 +121,7 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
         Map<String, List<String>> headers = new LinkedHashMap<>();
         headers.put("jobNo", List.of("工号"));
         headers.put("componentName", List.of("名称"));
-        headers.put("processName", List.of("工序", "工序简述"));
+        headers.put("processName", List.of("工序"));
         headers.put("startDate", List.of("开工日期"));
         headers.put("finishDate", List.of("完工日期"));
         headers.put("workArea", List.of("工区"));

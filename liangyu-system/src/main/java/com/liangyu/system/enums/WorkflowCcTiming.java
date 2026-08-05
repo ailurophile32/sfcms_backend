@@ -31,7 +31,6 @@ public enum WorkflowCcTiming
         return label;
     }
 
-    /** 将编码或历史展示文案统一转换为标准编码。 */
     public static String codeOf(String value)
     {
         if (value == null)
@@ -41,7 +40,7 @@ public enum WorkflowCcTiming
         String text = value.trim();
         for (WorkflowCcTiming timing : values())
         {
-            if (timing.code.equals(text) || timing.label.equals(text))
+            if (timing.code.equals(text))
             {
                 return timing.code;
             }

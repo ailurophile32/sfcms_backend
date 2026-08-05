@@ -171,7 +171,6 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         result.put("rounds", rounds);
         if (plan.getWorkflowInstanceId() == null)
         {
-            result.put("historyComplete", true);
             return result;
         }
         SysWorkflowInstance instance = workflowInstanceService.selectWorkflowInstanceById(plan.getWorkflowInstanceId());
@@ -179,7 +178,6 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         {
             throw new ServiceException("流程实例不存在");
         }
-        result.put("historyComplete", !Integer.valueOf(0).equals(instance.getHistoryComplete()));
         result.put("instanceStartTime", instance.getCreateTime());
         result.put("instanceEndTime", Integer.valueOf(1).equals(instance.getInstanceStatus())
                 || Integer.valueOf(3).equals(instance.getInstanceStatus())
@@ -252,14 +250,12 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         plan.setCurrentNodeCode(instance.getCurrentNodeCode());
         plan.setCurrentNodeName(instance.getCurrentNodeName());
         plan.setCurrentAssigneeName(instance.getCurrentAssigneeName());
-        plan.setHistoryComplete(instance.getHistoryComplete());
         JSONArray nodes = readNodes(instance.getConfigSnapshot());
         plan.setWorkflowNodes(workflowNodes(nodes));
         int nodeIndex = instance.getCurrentNodeIndex() == null ? 0 : instance.getCurrentNodeIndex();
         if (nodeIndex < nodes.size())
         {
-            plan.setSignMode(WorkflowSignMode.fromCodeOrDefault(
-                    nodes.getJSONObject(nodeIndex).getInteger("signMode"), WorkflowSignMode.OR_SIGN).getCode());
+            plan.setSignMode(WorkflowSignMode.fromCode(nodes.getJSONObject(nodeIndex).getInteger("signMode")).getCode());
         }
         enrichWorkflowButtons(plan, nodes, nodeIndex);
         List<Long> pendingIds = new ArrayList<>();
@@ -529,14 +525,6 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         {
             validateProcessRows(current, form);
             recordCoverOperator(current, form, COVER_CHECKED_BY, userId, operatorDisplayName, operName);
-            SysWorkflowInstance instance = workflowInstanceService.advanceWorkflowInstance(
-                    requireInstanceId(current), stage - 1, "submit", userId, operName, workflowOpinion, operName);
-            applyWorkflow(current, instance);
-        }
-        else if (isLegacyProcessInternalApprovalNode(stage, nodeCode))
-        {
-            validateProcessReview(form);
-            recordCoverOperator(current, form, COVER_REVIEWED_BY, userId, operatorDisplayName, operName);
             SysWorkflowInstance instance = workflowInstanceService.advanceWorkflowInstance(
                     requireInstanceId(current), stage - 1, "submit", userId, operName, workflowOpinion, operName);
             applyWorkflow(current, instance);
@@ -1137,12 +1125,6 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
                 || (StringUtils.isEmpty(nodeCode) && stage == STAGE_PROCESS_INTERNAL_REVIEW);
     }
 
-    private boolean isLegacyProcessInternalApprovalNode(int stage, String nodeCode)
-    {
-        // 旧冻结快照的第3节点仍叫 PROCESS_INTERNAL_APPROVAL，保留原“审核+批准”一次办理校验。
-        return stage == STAGE_PROCESS_INTERNAL_REVIEW && NODE_PROCESS_INTERNAL_APPROVAL.equals(nodeCode);
-    }
-
     private boolean isProcessInternalApprovalNode(int stage, String nodeCode)
     {
         return NODE_PROCESS_INTERNAL_APPROVAL.equals(nodeCode)
@@ -1158,7 +1140,6 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     private boolean canRejectCurrentNode(int stage, String nodeCode)
     {
         return isProcessInternalReviewNode(stage, nodeCode)
-                || isLegacyProcessInternalApprovalNode(stage, nodeCode)
                 || isProcessInternalApprovalNode(stage, nodeCode)
                 || isQualityCountersignNode(stage, nodeCode);
     }

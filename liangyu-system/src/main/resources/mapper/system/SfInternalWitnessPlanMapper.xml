@@ -51,7 +51,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <sql id="selectInternalWitnessPlanVo">
         select p.plan_id, p.source_type, p.source_plan_id, p.source_detail_id, p.source_row_key,
                p.template_id, p.workflow_instance_id, p.active_key, p.job_no, p.project_name,
-               case when cast(p.plan_basis as char) regexp '^[0-6]$' then cast(p.plan_basis as unsigned) else null end as plan_basis,
+               p.plan_basis,
                p.component_name, p.plan_process, p.witness_point,
                p.planned_witness_date, p.notice_work_days, p.notice_date, p.owner_user_id, p.owner_name,
                p.plan_status, p.witness_result, p.is_ab, p.work_area, p.match_offset, p.online_flow_flag,

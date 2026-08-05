@@ -52,25 +52,6 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="delFlag" column="del_flag"/>
     </resultMap>
 
-    <sql id="numericTemplateType">
-        case cast(p.template_type as char)
-            when 'tpl2' then 1
-            else cast(p.template_type as unsigned)
-        end
-    </sql>
-
-    <sql id="numericSourceStatus">
-        case cast(p.status as char)
-            when '草稿' then 0
-            when '编制中' then 1
-            when '审批中' then 2
-            when '已完成' then 3
-            when '已关闭' then 4
-            when '异常终止' then 5
-            else cast(p.status as unsigned)
-        end
-    </sql>
-
     <sql id="selectCnncQualityPlanChangeVo">
         select c.change_id, c.source_plan_id, c.change_no, c.quality_plan_name, c.quality_plan_no,
                c.version, c.supplier_name, c.qa_grade, c.spec_grade, c.contract_no, c.equipment_name,
@@ -116,19 +97,16 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <select id="selectCnncSourcePlanList" parameterType="com.liangyu.system.domain.SfNuclearQualityPlan" resultMap="CnncSourcePlanResult">
         select p.plan_id,
-               <include refid="numericTemplateType"/> as template_type,
+               p.template_type,
                p.project_name, p.plan_title, p.plan_no, p.subject, p.revision,
-               <include refid="numericSourceStatus"/> as status,
+               p.status,
                p.stage, p.form_json, p.del_flag
         from sf_nuclear_quality_plan p
         <where>
             p.del_flag = '0'
-            AND <include refid="numericTemplateType"/> = #{templateType}
-            AND <include refid="numericSourceStatus"/> not in (4, 5)
-            AND (
-                <include refid="numericSourceStatus"/> = #{status}
-                OR p.stage &gt;= #{stage}
-            )
+            AND p.template_type = #{templateType}
+            AND p.status not in (4, 5)
+            AND p.status = #{status}
             <if test="planNo != null and planNo != ''">
                 AND p.plan_no like concat('%', #{planNo}, '%')
             </if>

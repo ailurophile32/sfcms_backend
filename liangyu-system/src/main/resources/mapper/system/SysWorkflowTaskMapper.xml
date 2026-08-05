@@ -95,9 +95,9 @@
             select t.task_id, t.instance_id, t.record_type, t.node_round, t.node_index, t.node_code,
                    <!-- 列表“当前节点”展示流程实例现态；任务 node_name 只表示历史办理节点。 -->
                    case
-                       when cast(i.instance_status as char) in ('1', 'completed') then '完成'
-                       when cast(i.instance_status as char) in ('3', 'terminated', '异常终止') then '异常终止'
-                       when cast(i.instance_status as char) in ('4', 'cancelled', '已取消') then '已取消'
+                       when i.instance_status = 1 then '完成'
+                       when i.instance_status = 3 then '异常终止'
+                       when i.instance_status = 4 then '已取消'
                        else coalesce(i.current_node_name, t.node_name)
                    end as node_name,
                    t.sign_mode, t.assignee_user_id, t.assignee_user_name, t.assignee_role_id, t.assignee_role_name,

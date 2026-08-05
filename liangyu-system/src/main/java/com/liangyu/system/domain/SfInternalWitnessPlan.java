@@ -233,8 +233,6 @@ public class SfInternalWitnessPlan extends BaseEntity
 
     private Integer totalAssigneeCount;
 
-    private Integer historyComplete;
-
     private Boolean canOperate;
 
     private Boolean canReject;

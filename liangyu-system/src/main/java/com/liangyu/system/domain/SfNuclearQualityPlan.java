@@ -53,8 +53,6 @@ public class SfNuclearQualityPlan extends BaseEntity
 
     private Integer totalAssigneeCount;
 
-    private Integer historyComplete;
-
     private Boolean canOperate;
 
     /** 当前用户是否为流程管理员且可终止运行中的流程。 */

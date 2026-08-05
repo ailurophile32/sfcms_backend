@@ -33,7 +33,6 @@ public enum WorkflowNodeType
         return label;
     }
 
-    /** 兼容数值编码和历史中文节点类型输入。 */
     public static WorkflowNodeType fromValue(Object value)
     {
         if (value instanceof Number)
@@ -50,17 +49,6 @@ public enum WorkflowNodeType
         if (text.matches("[0-9]+"))
         {
             return fromCode(Integer.parseInt(text));
-        }
-        for (WorkflowNodeType type : values())
-        {
-            if (type.label.equals(text))
-            {
-                return type;
-            }
-        }
-        if ("end".equalsIgnoreCase(text))
-        {
-            return END;
         }
         throw new IllegalArgumentException("未知流程节点类型: " + text);
     }

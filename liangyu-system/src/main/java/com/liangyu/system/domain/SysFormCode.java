@@ -44,10 +44,6 @@ public class SysFormCode extends BaseEntity
 
     private String currentPeriod;
 
-    private String legacyEnabled;
-
-    private String legacyTemplate;
-
     private String status;
 
     private String delFlag;

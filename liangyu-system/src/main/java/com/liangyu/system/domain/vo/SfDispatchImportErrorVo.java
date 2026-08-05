@@ -9,7 +9,7 @@ import lombok.Data;
  * 功能职责：仅在接口响应和错误工作簿生成期间保留真实工作表、行、列、表头及原值位置。
  * 输入：解析阶段识别到的具体单元格错误。
  * 输出：导入响应 errors 和错误文件标注模型。
- * 约束：不写入现有导入日志错误表，jobNo/reason 仅用于兼容旧前端。
+ * 约束：不写入现有导入日志错误表。
  */
 @Data
 public class SfDispatchImportErrorVo implements Serializable
@@ -37,9 +37,4 @@ public class SfDispatchImportErrorVo implements Serializable
     /** 可修正的错误消息。 */
     private String message;
 
-    /** 兼容旧前端的工号。 */
-    private String jobNo;
-
-    /** 兼容旧前端的错误原因。 */
-    private String reason;
 }

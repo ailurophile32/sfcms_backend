@@ -214,7 +214,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
     }
 
     /**
-     * 构造制造作业计划字段、标准表头及历史兼容别名。
+     * 构造制造作业计划字段及标准表头。
      *
      * @return 有序制造作业计划表头映射
      */
@@ -222,26 +222,26 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
     {
         Map<String, List<String>> headers = new LinkedHashMap<>();
         headers.put("jobNo", List.of("工号"));
-        headers.put("productType", List.of("产品类型", "产品型号", "机型"));
-        headers.put("productionLine", List.of("条线", "生产条线", "作业条线"));
-        headers.put("processName", List.of("工序", "工序名称", "具体工序"));
-        headers.put("planStartDate", List.of("计划开始日期", "计划开始时间", "开始日期", "计划开始"));
-        headers.put("planFinishDate", List.of("计划完工日期", "计划完成日期", "完工日期"));
-        headers.put("isSupervised", List.of(SUPERVISION_AGREEMENT_HEADER, "监造协议", "监造"));
-        headers.put("workArea", List.of("执行工区", "工区", "责任工区"));
+        headers.put("productType", List.of("产品类型"));
+        headers.put("productionLine", List.of("条线"));
+        headers.put("processName", List.of("工序"));
+        headers.put("planStartDate", List.of("计划开始日期"));
+        headers.put("planFinishDate", List.of("计划完工日期"));
+        headers.put("isSupervised", List.of(SUPERVISION_AGREEMENT_HEADER));
+        headers.put("workArea", List.of("执行工区"));
         return headers;
     }
 
     /**
-     * 构造正式工作表名称及历史兼容别名。
+     * 构造正式工作表名称映射。
      *
-     * @return 正式工作表名称到兼容名称的有序映射
+     * @return 正式工作表名称的有序映射
      */
     private static Map<String, List<String>> createImportSheets()
     {
         Map<String, List<String>> sheets = new LinkedHashMap<>();
         sheets.put(MANUFACTURING_SHEET_NAME, List.of(MANUFACTURING_SHEET_NAME));
-        sheets.put(ACTION_ITEM_SHEET_NAME, List.of(ACTION_ITEM_SHEET_NAME, "行动项"));
+        sheets.put(ACTION_ITEM_SHEET_NAME, List.of(ACTION_ITEM_SHEET_NAME));
         sheets.put(EXTERNAL_SERVICE_SHEET_KEY, List.of(EXTERNAL_SERVICE_SHEET_KEY));
         sheets.put(EQUIPMENT_REPAIR_SHEET_KEY, List.of(EQUIPMENT_REPAIR_SHEET_KEY));
         sheets.put(STAFF_CAPABILITY_SHEET_KEY, List.of(STAFF_CAPABILITY_SHEET_KEY));
@@ -644,7 +644,6 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         LinkedHashSet<Long> selectedIds = new LinkedHashSet<>();
         addExportIds(selectedIds, request.getPlanId() == null ? null : new Long[] {request.getPlanId()});
         addExportIds(selectedIds, request.getPlanIds());
-        addExportIds(selectedIds, request.getIds());
         List<SfDispatchPlan> plans = new ArrayList<>();
         for (Long planId : selectedIds)
         {
@@ -728,9 +727,6 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         return rows;
     }
 
-    /**
-     * planIds 与历史 ids 参数可以同时出现，使用有序集合去重以保持后端参数兼容。
-     */
     private void addExportIds(Set<Long> target, Long[] ids)
     {
         if (ids == null)
@@ -974,10 +970,6 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
             for (Map.Entry<String, List<String>> entry : IMPORT_SHEETS.entrySet())
             {
                 Sheet sheet = findSheet(workbook, entry.getValue());
-                if (sheet == null && MANUFACTURING_SHEET_NAME.equals(entry.getKey()))
-                {
-                    sheet = findManufacturingSheet(workbook);
-                }
                 if (sheet == null && REQUIRED_SHEET_NAMES.contains(entry.getKey()))
                 {
                     missingSheets.add(entry.getKey());
@@ -1043,8 +1035,6 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
                         responseError.setColumnName(columnName);
                         responseError.setOriginalValue(originalValue);
                         responseError.setMessage(cellError.message());
-                        responseError.setJobNo(StringUtils.trimToNull(jobNo));
-                        responseError.setReason(cellError.message());
                         if (result.responseErrors.size() < MAX_ERROR_ROWS)
                         {
                             result.responseErrors.add(responseError);
@@ -1108,33 +1098,6 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
             if (exactSheet != null)
             {
                 return exactSheet;
-            }
-        }
-        return null;
-    }
-
-    /**
-     * 兼容名称为月份、但首行标题明确标识制造作业计划的真实调度会纪要。
-     *
-     * @param workbook 待解析工作簿
-     * @return 匹配的制造作业计划工作表，未匹配时返回 {@code null}
-     */
-    private Sheet findManufacturingSheet(Workbook workbook)
-    {
-        DataFormatter formatter = new DataFormatter();
-        for (int i = 0; i < workbook.getNumberOfSheets(); i++)
-        {
-            Sheet sheet = workbook.getSheetAt(i);
-            int titleRowIndex = findFirstNonBlankRowIndex(sheet);
-            if (titleRowIndex < 0)
-            {
-                continue;
-            }
-            Row titleRow = sheet.getRow(titleRowIndex);
-            if (titleRow != null
-                && normalizeHeader(formatter.formatCellValue(titleRow.getCell(0))).contains(MANUFACTURING_SHEET_NAME))
-            {
-                return sheet;
             }
         }
         return null;
@@ -1226,7 +1189,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
             {
                 if (SUPERVISION_AGREEMENT_HEADER.equals(text))
                 {
-                    // 同时存在新旧表头时以“监造协议”为准，避免把“否”等旧列值误判为存在协议。
+                    // 同一列同时登记业务字段和原始表头，后续按业务字段解析。
                     header.columns.put(entry.getKey(), columnIndex);
                     header.columns.put(SUPERVISION_AGREEMENT_HEADER, columnIndex);
                     header.names.put(entry.getKey(), originalText);
@@ -1605,7 +1568,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
     }
 
     /**
-     * 文件级错误没有可定位单元格，仍返回同一结构并以 0 表示不适用的位置，避免旧前端和新前端解析两套 errors。
+     * 文件级错误没有可定位单元格，仍返回同一结构并以 0 表示不适用的位置。
      */
     private List<SfDispatchImportErrorVo> toResponseErrors(List<SfDispatchImportLogError> errors)
     {
@@ -1624,8 +1587,6 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
             responseError.setColumnName("");
             responseError.setOriginalValue("");
             responseError.setMessage(error.getReason());
-            responseError.setJobNo(error.getJobNo());
-            responseError.setReason(error.getReason());
             responseErrors.add(responseError);
         }
         return responseErrors;

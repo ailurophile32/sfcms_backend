@@ -306,10 +306,8 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
                 BusinessFormKey.WORK_CONTACT.code(), contactId);
         if (instance == null)
         {
-            result.put("historyComplete", true);
             return result;
         }
-        result.put("historyComplete", !Integer.valueOf(0).equals(instance.getHistoryComplete()));
         result.put("instanceStartTime", instance.getCreateTime());
         result.put("instanceEndTime", isEndedInstance(instance) ? instance.getUpdateTime() : null);
         result.put("logs", workflowInstanceService.selectWorkflowLogsByInstanceId(instance.getInstanceId()));

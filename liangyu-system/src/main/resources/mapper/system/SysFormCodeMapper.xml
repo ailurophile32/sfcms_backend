@@ -16,8 +16,6 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="startSeq"       column="start_seq"       />
         <result property="currentSeq"     column="current_seq"     />
         <result property="currentPeriod"  column="current_period"  />
-        <result property="legacyEnabled"  column="legacy_enabled"  />
-        <result property="legacyTemplate" column="legacy_template" />
         <result property="status"         column="status"          />
         <result property="delFlag"        column="del_flag"        />
         <result property="createBy"       column="create_by"       />
@@ -29,7 +27,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <sql id="selectFormCodeVo">
         select rule_id, rule_code, rule_name, form_type, template, prefix, seq_length, reset_cycle,
-               start_seq, current_seq, current_period, legacy_enabled, legacy_template, status,
+               start_seq, current_seq, current_period, status,
                del_flag, create_by, create_time, update_by, update_time, remark
         from sys_form_code
     </sql>
@@ -50,9 +48,6 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="resetCycle != null and resetCycle != ''">
                 AND reset_cycle = #{resetCycle}
             </if>
-            <if test="legacyEnabled != null and legacyEnabled != ''">
-                AND legacy_enabled = #{legacyEnabled}
-            </if>
             <if test="status != null and status != ''">
                 AND status = #{status}
             </if>
@@ -68,10 +63,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                     OR current_seq like concat('%', #{filter}, '%')
                     OR current_period like concat('%', #{filter}, '%')
                     OR reset_cycle like concat('%', #{filter}, '%')
-                    OR legacy_enabled like concat('%', #{filter}, '%')
-                    OR legacy_template like concat('%', #{filter}, '%')
                     OR remark like concat('%', #{filter}, '%')
-                    OR case legacy_enabled when 'Y' then '是' when 'N' then '否' else legacy_enabled end like concat('%', #{filter}, '%')
                     OR status like concat('%', #{filter}, '%')
                     OR case status when '0' then '启用' when '1' then '停用' else status end like concat('%', #{filter}, '%')
                     OR date_format(update_time,'%Y-%m-%d %H:%i:%s') like concat('%', #{filter}, '%')
@@ -116,14 +108,14 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <insert id="insertFormCode" parameterType="com.liangyu.system.domain.SysFormCode" useGeneratedKeys="true" keyProperty="ruleId">
         insert into sys_form_code(
             rule_code, rule_name, form_type, template, prefix, seq_length, reset_cycle,
-            start_seq, current_seq, current_period, legacy_enabled, legacy_template, status,
+            start_seq, current_seq, current_period, status,
             del_flag,
             <if test="remark != null">remark,</if>
             <if test="createBy != null and createBy != ''">create_by,</if>
             create_time
         ) values (
             #{ruleCode}, #{ruleName}, #{formType}, #{template}, #{prefix}, #{seqLength}, #{resetCycle},
-            #{startSeq}, #{currentSeq}, #{currentPeriod}, #{legacyEnabled}, #{legacyTemplate}, #{status},
+            #{startSeq}, #{currentSeq}, #{currentPeriod}, #{status},
             #{delFlag},
             <if test="remark != null">#{remark},</if>
             <if test="createBy != null and createBy != ''">#{createBy},</if>
@@ -143,8 +135,6 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             start_seq = #{startSeq},
             current_seq = #{currentSeq},
             current_period = #{currentPeriod},
-            legacy_enabled = #{legacyEnabled},
-            legacy_template = #{legacyTemplate},
             status = #{status},
             <if test="remark != null">remark = #{remark},</if>
             <if test="updateBy != null and updateBy != ''">update_by = #{updateBy},</if>

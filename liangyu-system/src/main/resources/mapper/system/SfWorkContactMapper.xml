@@ -35,20 +35,6 @@
         <result property="canStart" column="can_start" />
     </resultMap>
 
-    <!-- 兼容迁移前文本状态；工作联系单只读取流程状态，不在业务表冗余保存。 -->
-    <sql id="numericInstanceStatus">
-        case cast(i.instance_status as char)
-            when 'running' then 0
-            when 'completed' then 1
-            when 'rejected' then 2
-            when 'terminated' then 3
-            when '异常终止' then 3
-            when 'cancelled' then 4
-            when '已取消' then 4
-            else cast(i.instance_status as unsigned)
-        end
-    </sql>
-
     <sql id="selectWorkContactVo">
         select c.contact_id, c.contact_no, c.contact_scope, c.job_no, c.project_name, c.subject,
                c.problem_category, c.involves_factory_ncr, c.factory_ncr_no, c.involved_dept_json,
@@ -65,13 +51,13 @@
                c.create_by, c.create_time, c.update_by, c.update_time, c.remark,
                i.instance_id as workflow_instance_id, i.current_node_index, i.current_node_code,
                coalesce(i.current_node_name, '信息录入') as current_node,
-                i.current_assignee_name, <include refid="numericInstanceStatus" /> as instance_status,
+                i.current_assignee_name, i.instance_status,
                 case
                     when i.instance_id is null then '草稿'
-                    when <include refid="numericInstanceStatus" /> = 0 and coalesce(i.current_node_index, 0) &lt;= 0 then '草稿'
-                    when <include refid="numericInstanceStatus" /> = 0 then '审批中'
-                    when <include refid="numericInstanceStatus" /> = 1 then '已关闭'
-                    when <include refid="numericInstanceStatus" /> in (3, 4) then '已终止'
+                    when i.instance_status = 0 and coalesce(i.current_node_index, 0) &lt;= 0 then '草稿'
+                    when i.instance_status = 0 then '审批中'
+                    when i.instance_status = 1 then '已关闭'
+                    when i.instance_status in (3, 4) then '已终止'
                    else '审批中'
                end as workflow_status,
                case
@@ -141,10 +127,10 @@
                     or coalesce(i.current_node_name, '信息录入') like concat('%', #{filter}, '%')
                     or case
                         when i.instance_id is null then '草稿'
-                        when <include refid="numericInstanceStatus" /> = 0 and coalesce(i.current_node_index, 0) &lt;= 0 then '草稿'
-                        when <include refid="numericInstanceStatus" /> = 0 then '审批中'
-                        when <include refid="numericInstanceStatus" /> = 1 then '已关闭'
-                        when <include refid="numericInstanceStatus" /> in (3, 4) then '已终止'
+                        when i.instance_status = 0 and coalesce(i.current_node_index, 0) &lt;= 0 then '草稿'
+                        when i.instance_status = 0 then '审批中'
+                        when i.instance_status = 1 then '已关闭'
+                        when i.instance_status in (3, 4) then '已终止'
                         else '审批中'
                     end like concat('%', #{filter}, '%')
                     or date_format(c.create_time, '%Y-%m-%d %H:%i:%s') like concat('%', #{filter}, '%')
@@ -162,10 +148,10 @@
             <if test="workflowStatus != null and workflowStatus != '' and workflowStatus != 'all'">
                 and case
                     when i.instance_id is null then '草稿'
-                    when <include refid="numericInstanceStatus" /> = 0 and coalesce(i.current_node_index, 0) &lt;= 0 then '草稿'
-                    when <include refid="numericInstanceStatus" /> = 0 then '审批中'
-                    when <include refid="numericInstanceStatus" /> = 1 then '已关闭'
-                    when <include refid="numericInstanceStatus" /> in (3, 4) then '已终止'
+                    when i.instance_status = 0 and coalesce(i.current_node_index, 0) &lt;= 0 then '草稿'
+                    when i.instance_status = 0 then '审批中'
+                    when i.instance_status = 1 then '已关闭'
+                    when i.instance_status in (3, 4) then '已终止'
                     else '审批中'
                 end = #{workflowStatus}
             </if>
@@ -284,10 +270,10 @@
                c.subject,
                case
                    when i.instance_id is null then '草稿'
-                   when <include refid="numericInstanceStatus" /> = 0 and coalesce(i.current_node_index, 0) &lt;= 0 then '草稿'
-                   when <include refid="numericInstanceStatus" /> = 0 then '审批中'
-                   when <include refid="numericInstanceStatus" /> = 1 then '已关闭'
-                   when <include refid="numericInstanceStatus" /> in (3, 4) then '已终止'
+                   when i.instance_status = 0 and coalesce(i.current_node_index, 0) &lt;= 0 then '草稿'
+                   when i.instance_status = 0 then '审批中'
+                   when i.instance_status = 1 then '已关闭'
+                   when i.instance_status in (3, 4) then '已终止'
                    else '审批中'
                end as workflowStatus
         from sf_work_contact c

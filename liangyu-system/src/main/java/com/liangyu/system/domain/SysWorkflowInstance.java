@@ -53,9 +53,6 @@ public class SysWorkflowInstance extends BaseEntity
     /** 实例状态使用 WorkflowInstanceStatus 数值编码。 */
     private Integer instanceStatus;
 
-    /** 0 表示迁移前历史可能不完整，1 表示可完整追溯。 */
-    private Integer historyComplete;
-
     /** 启动时冻结的流程运行配置，不再读取实时配置表。 */
     private String configSnapshot;
 

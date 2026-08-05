@@ -155,7 +155,6 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         result.put("rounds", rounds);
         if (notice.getWorkflowInstanceId() == null)
         {
-            result.put("historyComplete", true);
             result.put("logs", new JSONArray());
             return result;
         }
@@ -164,7 +163,6 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         {
             throw new ServiceException("流程实例不存在");
         }
-        result.put("historyComplete", !Integer.valueOf(0).equals(instance.getHistoryComplete()));
         result.put("instanceStartTime", instance.getCreateTime());
         result.put("instanceEndTime", instance.getUpdateTime());
         result.put("logs", workflowInstanceService.selectWorkflowLogsByInstanceId(instance.getInstanceId()));
@@ -699,7 +697,6 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         notice.setCurrentNodeCode(instance.getCurrentNodeCode());
         notice.setCurrentNodeName(instance.getCurrentNodeName());
         notice.setCurrentAssigneeName(instance.getCurrentAssigneeName());
-        notice.setHistoryComplete(instance.getHistoryComplete());
         JSONArray nodes = readNodes(instance.getConfigSnapshot());
         notice.setWorkflowNodes(workflowNodes(nodes));
         enrichWorkflowButtons(notice, nodes, instance.getCurrentNodeIndex() == null ? 0 : instance.getCurrentNodeIndex());
@@ -746,7 +743,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         {
             notice.setCurrentNodeName(trim(node.getString("name")));
         }
-        notice.setSignMode(WorkflowSignMode.fromCodeOrDefault(node.getInteger("signMode"), WorkflowSignMode.OR_SIGN).getCode());
+        notice.setSignMode(WorkflowSignMode.fromCode(node.getInteger("signMode")).getCode());
         notice.setCanReject(Boolean.TRUE.equals(node.getBoolean("allowReject")));
         String configured = trim(node.getString("submitButtonText"));
         notice.setSubmitButtonText(StringUtils.isEmpty(configured) ? submitButtonText(nodes, nodeIndex) : configured);

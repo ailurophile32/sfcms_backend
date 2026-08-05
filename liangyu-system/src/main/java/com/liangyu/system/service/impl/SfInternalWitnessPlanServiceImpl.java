@@ -321,7 +321,6 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         result.put("rounds", rounds);
         if (plan.getWorkflowInstanceId() == null)
         {
-            result.put("historyComplete", true);
             return result;
         }
         SysWorkflowInstance instance = workflowInstanceService.selectWorkflowInstanceById(plan.getWorkflowInstanceId());
@@ -329,7 +328,6 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         {
             throw new ServiceException("Workflow instance does not exist");
         }
-        result.put("historyComplete", !Integer.valueOf(0).equals(instance.getHistoryComplete()));
         result.put("instanceStartTime", instance.getCreateTime());
         result.put("instanceEndTime", Integer.valueOf(WorkflowInstanceStatus.COMPLETED.getCode()).equals(instance.getInstanceStatus())
                 || Integer.valueOf(WorkflowInstanceStatus.TERMINATED.getCode()).equals(instance.getInstanceStatus())
@@ -877,7 +875,6 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         plan.setCurrentNodeName(instance.getCurrentNodeName());
         plan.setCurrentNodeType(instance.getCurrentNodeType());
         plan.setCurrentAssigneeName(instance.getCurrentAssigneeName());
-        plan.setHistoryComplete(instance.getHistoryComplete());
         plan.setPlanStatus(statusByWorkflow(instance));
     }
 
@@ -1113,7 +1110,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         plan.setCurrentNodeCode(nodeCode(node, nodeIndex));
         plan.setCurrentNodeName(StringUtils.defaultIfEmpty(plan.getCurrentNodeName(), node.getString("name")));
         plan.setCurrentNodeType(WorkflowNodeType.fromValue(node.get("type")).getCode());
-        plan.setSignMode(WorkflowSignMode.fromCodeOrDefault(node.getInteger("signMode"), WorkflowSignMode.OR_SIGN).getCode());
+        plan.setSignMode(WorkflowSignMode.fromCode(node.getInteger("signMode")).getCode());
         plan.setCanReject(Boolean.TRUE.equals(node.getBoolean("allowReject")));
         String text = StringUtils.trimToEmpty(node.getString("submitButtonText"));
         plan.setSubmitButtonText(StringUtils.isBlank(text) ? "Submit" : text);

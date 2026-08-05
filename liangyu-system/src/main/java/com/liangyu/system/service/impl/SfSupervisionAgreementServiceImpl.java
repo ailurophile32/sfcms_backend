@@ -722,12 +722,7 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
         }
     }
 
-    /**
-     * 批量将台账列表中的 supervisors/ownerNames（userId 串）翻译为姓名，注入展示字段。
-     * 历史数据中若字段内容非数字，则原样作为展示值降级展示。
-     *
-     * @param list 台账列表，直接修改 supervisorNames/ownerDisplayNames
-     */
+    /** 批量将台账列表中的 supervisors/ownerNames（userId 串）翻译为姓名，注入展示字段。 */
     private void translatePersonFields(List<SfSupervisionAgreement> list)
     {
         if (list == null || list.isEmpty())
@@ -741,13 +736,7 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
             collectUserIds(item.getSupervisors(), allUserIds);
             collectUserIds(item.getOwnerNames(), allUserIds);
         }
-        if (allUserIds.isEmpty())
-        {
-            return;
-        }
-        // 批量查询 userId → nickName 映射
         Map<Long, String> idToNickName = batchQueryNickNames(new ArrayList<>(allUserIds));
-        // 注入展示字段
         for (SfSupervisionAgreement item : list)
         {
             item.setSupervisorNames(translateIds(item.getSupervisors(), idToNickName));
@@ -758,7 +747,7 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
     /**
      * 解析 / 分隔的 userId 字符串，收集合法数字到集合中。
      *
-     * @param idStr  / 分隔的 userId 字符串（可能为历史姓名串）
+     * @param idStr  / 分隔的 userId 字符串
      * @param result 目标集合
      */
     private void collectUserIds(String idStr, Set<Long> result)
@@ -774,13 +763,9 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
             {
                 continue;
             }
-            try
+            if (token.matches("\\d+"))
             {
                 result.add(Long.parseLong(token));
-            }
-            catch (NumberFormatException ignored)
-            {
-                // 历史姓名串，非数字跳过，翻译时降级展示原始值
             }
         }
     }
@@ -817,7 +802,7 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
     }
 
     /**
-     * 将 / 分隔的 userId 串按映射翻译为 / 分隔的姓名串；非数字 token 降级原样保留（历史数据兼容）。
+     * 将 / 分隔的 userId 串按映射翻译为 / 分隔的姓名串。
      *
      * @param idStr      / 分隔的 userId 字符串
      * @param idToNickName userId → nickName 映射
@@ -837,17 +822,12 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
             {
                 continue;
             }
-            try
+            if (token.matches("\\d+"))
             {
                 Long uid = Long.parseLong(token);
                 String name = idToNickName.get(uid);
                 // 已能翻译则用姓名，否则保留 userId 数字以便后续排查
                 names.add(name != null ? name : token);
-            }
-            catch (NumberFormatException ignored)
-            {
-                // 历史姓名串，非数字直接保留
-                names.add(token);
             }
         }
         return String.join("/", names);
@@ -963,59 +943,7 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
             }
             ids.add(String.valueOf(user.getUserId()));
         }
-        return errors.size() == before ? String.join("/", ids) : nameStr;
-    }
-
-    /**
-     * 将台账中 supervisors/ownerNames 的姓名串按映射替换为 userId 串。
-     * 无法匹配的姓名不阻断导入，保留原始值并由 translatePersonFields 降级展示。
-     *
-     * @param agreement      待处理台账
-     * @param nickNameToIdMap nickName → userId 映射
-     */
-    private void resolvePersonIdsFromNames(SfSupervisionAgreement agreement, Map<String, Long> nickNameToIdMap)
-    {
-        agreement.setSupervisors(resolveIdsFromNameStr(agreement.getSupervisors(), nickNameToIdMap));
-        agreement.setOwnerNames(resolveIdsFromNameStr(agreement.getOwnerNames(), nickNameToIdMap));
-    }
-
-    /**
-     * 将 / 分隔姓名串逐个按映射翻译为 userId；已是数字的 token 直接保留（兼容前端提交）；
-     * 无法匹配的姓名保留原值。
-     *
-     * @param nameStr        / 分隔姓名串
-     * @param nickNameToIdMap nickName → userId 映射
-     * @return / 分隔 userId 串
-     */
-    private String resolveIdsFromNameStr(String nameStr, Map<String, Long> nickNameToIdMap)
-    {
-        if (StringUtils.isBlank(nameStr))
-        {
-            return "";
-        }
-        List<String> tokens = new ArrayList<>();
-        for (String part : nameStr.split("/"))
-        {
-            String name = part.trim();
-            if (name.isEmpty())
-            {
-                continue;
-            }
-            // 已是数字则视为 userId，直接保留
-            try
-            {
-                Long.parseLong(name);
-                tokens.add(name);
-                continue;
-            }
-            catch (NumberFormatException ignored)
-            {
-                // 非数字，按姓名查映射
-            }
-            Long uid = nickNameToIdMap.get(name);
-            tokens.add(uid != null ? String.valueOf(uid) : name);
-        }
-        return String.join("/", tokens);
+        return String.join("/", ids);
     }
 
     /**

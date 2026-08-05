@@ -114,7 +114,7 @@ public class SfSupervisionAgreement extends BaseEntity
     private String filter;
 
     /**
-     * Accepts legacy Y/N and stores numeric 0/1.
+     * Stores numeric 0/1.
      */
     public void setHasAbWitness(Object hasAbWitness)
     {

@@ -63,7 +63,7 @@ public class SfDictData extends BaseEntity
     }
 
     /**
-     * Accepts legacy Y/N and stores numeric 0/1.
+     * Stores numeric 0/1.
      */
     public void setIsDefault(Object isDefault)
     {

@@ -155,35 +155,8 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
                 || !published.getConfigId().equals(config.getConfigId())
                 || (config.getConfigFingerprint() != null
                         && !config.getConfigFingerprint().equals(published.getConfigFingerprint()))
-                || isAssigneeSnapshotStale(config.getConfigJson(), published.getConfigSnapshot())
                 || isCnncQualityPlanChangeSnapshotStale(formKey, published);
         return configChanged ? publishWorkflowConfigSnapshot(config, createBy) : published;
-    }
-
-    private boolean isAssigneeSnapshotStale(String configJson, String snapshotJson)
-    {
-        // 旧快照可能混入未选中策略页签的人员；下次启动前按当前配置自动刷新。
-        JSONArray configNodes = readNodes(configJson);
-        JSONArray snapshotNodes = readNodes(snapshotJson);
-        if (configNodes.size() != snapshotNodes.size())
-        {
-            return true;
-        }
-        for (int i = 0; i < configNodes.size(); i++)
-        {
-            JSONObject configNode = configNodes.getJSONObject(i);
-            if (isEndNode(configNode))
-            {
-                continue;
-            }
-            List<Long> expected = configuredAssigneeIds(configNode);
-            List<Long> actual = snapshotAssigneeIds(snapshotNodes.getJSONObject(i).getJSONArray("assignees"));
-            if (!new LinkedHashSet<>(expected).equals(new LinkedHashSet<>(actual)))
-            {
-                return true;
-            }
-        }
-        return false;
     }
 
     private boolean isCnncQualityPlanChangeSnapshotStale(Integer formKey, SysWorkflowConfigSnapshot published)
@@ -444,7 +417,6 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         instance.setBusinessNo(trim(businessNo));
         instance.setConfigSnapshot(configSnapshot.toJSONString());
         instance.setInstanceStatus(WorkflowInstanceStatus.RUNNING.getCode());
-        instance.setHistoryComplete(1);
         instance.setDelFlag(DEL_FLAG_NORMAL);
         instance.setCreateBy(createBy);
         applyNode(instance, nodes, 0);
@@ -491,7 +463,6 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         instance.setConfigSnapshot(configSnapshot.toJSONString());
         instance.setCurrentAction(null);
         instance.setInstanceStatus(WorkflowInstanceStatus.RUNNING.getCode());
-        instance.setHistoryComplete(1);
         instance.setRemark(trim(createBy));
         instance.setUpdateBy(createBy);
         applyNode(instance, nodes, 0);
@@ -514,10 +485,6 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             throw new ServiceException("流程实例已结束，不能继续办理");
         }
         action = trim(action);
-        if (isStarterSubmitWithoutTask(instance, action))
-        {
-            refreshFirstNodeSnapshot(instance, updateBy);
-        }
         JSONArray nodes = readNodes(instance.getConfigSnapshot());
         JSONObject current = nodes.getJSONObject(instance.getCurrentNodeIndex() == null ? 0 : instance.getCurrentNodeIndex());
         if (StringUtils.isEmpty(action))
@@ -530,8 +497,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         }
         boolean starterSubmitWithoutTask = isStarterSubmitWithoutTask(instance, action);
         SysWorkflowTask task = starterSubmitWithoutTask ? null : requirePendingTask(instance, operatorUserId);
-        WorkflowSignMode signMode = WorkflowSignMode.fromCodeOrDefault(current.getInteger("signMode"),
-                WorkflowSignMode.OR_SIGN);
+        WorkflowSignMode signMode = WorkflowSignMode.fromCode(current.getInteger("signMode"));
         List<SysWorkflowTask> cancelledTasks = starterSubmitWithoutTask || (task != null && signMode == WorkflowSignMode.OR_SIGN)
                 ? workflowTaskMapper.selectPendingWorkflowTasks(instanceId, instance.getCurrentNodeRound(),
                         RECORD_TYPE_TASK, WorkflowTaskStatus.PENDING.getCode()) : List.of();
@@ -630,10 +596,6 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             throw new ServiceException("流程实例已结束，不能继续办理");
         }
         int currentIndex = instance.getCurrentNodeIndex() == null ? 0 : instance.getCurrentNodeIndex();
-        if (isStarterSubmitWithoutTask(instance, "submit"))
-        {
-            refreshFirstNodeSnapshot(instance, null);
-        }
         JSONArray nodes = readNodes(instance.getConfigSnapshot());
         JSONObject current = nodes.getJSONObject(currentIndex);
         if (!hasAction(current, "submit"))
@@ -642,8 +604,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         }
         SysWorkflowTask task = isStarterSubmitWithoutTask(instance, "submit")
                 ? null : requirePendingTask(instance, userId);
-        WorkflowSignMode signMode = WorkflowSignMode.fromCodeOrDefault(current.getInteger("signMode"),
-                WorkflowSignMode.OR_SIGN);
+        WorkflowSignMode signMode = WorkflowSignMode.fromCode(current.getInteger("signMode"));
         if (task != null && signMode == WorkflowSignMode.ALL_SIGN)
         {
             List<SysWorkflowTask> pending = workflowTaskMapper.selectPendingWorkflowTasks(
@@ -1143,25 +1104,6 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
                 && (instance.getCurrentNodeIndex() == null || Integer.valueOf(0).equals(instance.getCurrentNodeIndex()));
     }
 
-    private void refreshFirstNodeSnapshot(SysWorkflowInstance instance, String updateBy)
-    {
-        // 旧首节点实例可能冻结过错误的后续办理人；真正提交前按当前启用配置刷新一次。
-        SysWorkflowConfigSnapshot published = ensureEnabledWorkflowSnapshot(normalizeInstanceFormKey(instance), updateBy);
-        JSONObject configSnapshot = JSON.parseObject(published.getConfigSnapshot());
-        JSONArray nodes = configSnapshot.getJSONArray("nodes");
-        if (nodes == null || nodes.isEmpty())
-        {
-            throw new ServiceException("Workflow config has no nodes");
-        }
-        instance.setConfigId(published.getConfigId());
-        instance.setFlowCode(published.getFlowCode());
-        instance.setFlowName(published.getFlowName());
-        instance.setFormType(published.getFormType());
-        instance.setVersion(published.getVersion());
-        instance.setConfigSnapshot(configSnapshot.toJSONString());
-        applyNode(instance, nodes, 0);
-    }
-
     private SysWorkflowTask transientTask(SysWorkflowInstance instance)
     {
         // 首节点提交没有真实待办，用临时任务快照保留日志的来源节点。
@@ -1313,8 +1255,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             task.setNodeIndex(instance.getCurrentNodeIndex());
             task.setNodeCode(instance.getCurrentNodeCode());
             task.setNodeName(instance.getCurrentNodeName());
-            task.setSignMode(WorkflowSignMode.fromCodeOrDefault(node.getInteger("signMode"),
-                    WorkflowSignMode.OR_SIGN).getCode());
+            task.setSignMode(WorkflowSignMode.fromCode(node.getInteger("signMode")).getCode());
             task.setAssigneeUserId(assignee.getLong("userId"));
             task.setAssigneeUserName(StringUtils.isEmpty(assignee.getString("nickName"))
                     ? assignee.getString("userName") : assignee.getString("nickName"));
@@ -1345,8 +1286,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         task.setNodeIndex(instance.getCurrentNodeIndex());
         task.setNodeCode(instance.getCurrentNodeCode());
         task.setNodeName(instance.getCurrentNodeName());
-        task.setSignMode(WorkflowSignMode.fromCodeOrDefault(node.getInteger("signMode"),
-                WorkflowSignMode.OR_SIGN).getCode());
+        task.setSignMode(WorkflowSignMode.fromCode(node.getInteger("signMode")).getCode());
         task.setAssigneeUserId(user.getUserId());
         task.setAssigneeUserName(StringUtils.isEmpty(user.getNickName()) ? user.getUserName() : user.getNickName());
         task.setTaskStatus(WorkflowTaskStatus.PENDING.getCode());
@@ -1606,24 +1546,6 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         return config == null ? node : config;
     }
 
-    private List<Long> configuredAssigneeIds(JSONObject node)
-    {
-        LinkedHashSet<Long> userIds = new LinkedHashSet<>();
-        for (JSONObject config : orderedOperatorConfigs(node))
-        {
-            JSONArray rules = getOperatorRules(config);
-            if (rules != null)
-            {
-                for (int i = 0; i < rules.size(); i++)
-                {
-                    userIds.addAll(toLongList(rules.getJSONObject(i).getJSONArray("staffIds")));
-                }
-            }
-            userIds.addAll(toLongList(config.getJSONArray("operatorUserIds")));
-        }
-        return new ArrayList<>(userIds);
-    }
-
     private List<JSONObject> orderedOperatorConfigs(JSONObject node)
     {
         // 配置页会同时保存多种办理人来源；运行时按固定顺序合并，避免当前页签丢人。
@@ -1653,24 +1575,6 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             }
         }
         return ordered;
-    }
-
-    private List<Long> snapshotAssigneeIds(JSONArray assignees)
-    {
-        List<Long> userIds = new ArrayList<>();
-        if (assignees == null)
-        {
-            return userIds;
-        }
-        for (int i = 0; i < assignees.size(); i++)
-        {
-            Long userId = getLong(assignees.getJSONObject(i), "userId");
-            if (userId != null && !userIds.contains(userId))
-            {
-                userIds.add(userId);
-            }
-        }
-        return userIds;
     }
 
     private void addAssigneeValues(JSONObject config, List<String> assigneeIds, List<String> assigneeNames)
@@ -1929,9 +1833,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
 
     private Integer normalizeInstanceFormKey(SysWorkflowInstance instance)
     {
-        // 兼容历史实例里 form_key 曾保存菜单 ID 的数据，权限判断统一落到业务表单编码。
-        return requireFormKey(instance == null ? null : instance.getFormKey(),
-                instance == null ? null : instance.getFormType());
+        return requireFormKey(instance == null ? null : instance.getFormKey());
     }
 
     private SysWorkflowInstance requireExisting(Long instanceId)

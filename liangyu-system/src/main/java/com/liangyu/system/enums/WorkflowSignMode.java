@@ -38,12 +38,6 @@ public enum WorkflowSignMode
         }
         throw new IllegalArgumentException("未知会签模式编码: " + code);
     }
-    /** 编码缺失时按调用方提供的兼容默认值解析。 */
-    public static WorkflowSignMode fromCodeOrDefault(Integer code, WorkflowSignMode defaultMode)
-    {
-        return code == null ? defaultMode : fromCode(code);
-    }
-
     /** 判断编码是否属于受支持的节点模式。 */
     public static boolean isValid(Integer code)
     {

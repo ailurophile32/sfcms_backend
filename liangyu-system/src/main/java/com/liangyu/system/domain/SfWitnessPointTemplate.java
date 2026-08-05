@@ -80,7 +80,7 @@ public class SfWitnessPointTemplate extends BaseEntity
     private String filter;
 
     /**
-     * Accepts legacy Y/N and stores numeric 0/1.
+     * Stores numeric 0/1.
      */
     public void setIsNuclear(Object isNuclear)
     {

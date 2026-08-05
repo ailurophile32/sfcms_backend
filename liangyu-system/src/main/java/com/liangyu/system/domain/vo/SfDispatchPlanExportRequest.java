@@ -6,8 +6,8 @@ import lombok.Data;
 /**
  * 生产调度计划导出请求。
  *
- * 功能职责：统一承载单计划、多选计划和按当前主表条件导出全部计划的兼容参数。
- * 输入：planId、planIds/ids、all、主表筛选条件及排序条件。
+ * 功能职责：统一承载单计划、多选计划和按当前主表条件导出全部计划的参数。
+ * 输入：planId、planIds、all、主表筛选条件及排序条件。
  * 输出：Service 可验证的导出选择范围。
  * 约束：空选择由前端优先阻止，后端仍拒绝无 planId 且非 all 的请求。
  */
@@ -19,8 +19,6 @@ public class SfDispatchPlanExportRequest implements Serializable
     private Long planId;
 
     private Long[] planIds;
-
-    private Long[] ids;
 
     private Boolean all;
 

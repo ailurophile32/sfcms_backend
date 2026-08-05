@@ -60,7 +60,7 @@ public interface ISfDispatchPlanService
      * 将单计划、多选计划或当前主表筛选结果导出为单个明细 Sheet。
      *
      * @param response HTTP 响应
-     * @param request 兼容导出参数
+     * @param request 导出参数
      */
     void exportDispatchPlan(HttpServletResponse response, SfDispatchPlanExportRequest request);
 

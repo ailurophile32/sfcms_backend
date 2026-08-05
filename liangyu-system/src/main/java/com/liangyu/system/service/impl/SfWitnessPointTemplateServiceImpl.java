@@ -503,9 +503,9 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
     }
 
     /**
-     * 构造有序 Excel 表头及兼容别名。
+     * 构造有序 Excel 表头。
      *
-     * @return 字段名到标准表头和兼容别名的映射
+     * @return 字段名到标准表头的映射
      */
     private static Map<String, List<String>> createImportHeaders()
     {
@@ -516,7 +516,7 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         headers.put("componentName", List.of("部件名称"));
         headers.put("witnessPoint", List.of("见证点"));
         headers.put("planProcess", List.of("作业计划工序"));
-        headers.put("matchOffset", List.of("匹配修正", "匹配修正天数"));
+        headers.put("matchOffset", List.of("匹配修正"));
         return headers;
     }
 

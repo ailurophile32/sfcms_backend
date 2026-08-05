@@ -21,7 +21,6 @@ public class SysFormCodeServiceImpl implements ISysFormCodeService
 {
     private static final String STATUS_ENABLED = "0";
     private static final String STATUS_DISABLED = "1";
-    private static final String LEGACY_ENABLED = "Y";
     private static final String DEL_FLAG_NORMAL = "0";
     private static final String DEFAULT_RESET_CYCLE = "不重置";
     @Autowired
@@ -184,7 +183,6 @@ public class SysFormCodeServiceImpl implements ISysFormCodeService
         formCode.setFormType(normalizeFormType(formCode.getFormType()));
         formCode.setTemplate(trimToNull(formCode.getTemplate()));
         formCode.setResetCycle(trimToNull(formCode.getResetCycle()));
-        formCode.setLegacyEnabled(trimToNull(formCode.getLegacyEnabled()));
         formCode.setStatus(trimToNull(formCode.getStatus()));
         formCode.setFilter(trimToNull(formCode.getFilter()));
     }
@@ -205,8 +203,6 @@ public class SysFormCodeServiceImpl implements ISysFormCodeService
         formCode.setTemplate(trim(formCode.getTemplate()));
         formCode.setPrefix(trim(formCode.getPrefix()));
         formCode.setResetCycle(StringUtils.isEmpty(formCode.getResetCycle()) ? DEFAULT_RESET_CYCLE : trim(formCode.getResetCycle()));
-        formCode.setLegacyEnabled(LEGACY_ENABLED.equals(formCode.getLegacyEnabled()) ? LEGACY_ENABLED : "N");
-        formCode.setLegacyTemplate(trim(formCode.getLegacyTemplate()));
         formCode.setStatus(STATUS_DISABLED.equals(formCode.getStatus()) ? STATUS_DISABLED : STATUS_ENABLED);
         normalizeSequence(formCode);
     }
@@ -244,10 +240,6 @@ public class SysFormCodeServiceImpl implements ISysFormCodeService
         if (!FormCodeUtils.hasSequenceVariable(formCode.getTemplate()))
         {
             throw new ServiceException("编码模板须包含 {SEQ} 或 {SEQ:n} 流水号变量");
-        }
-        if (LEGACY_ENABLED.equals(formCode.getLegacyEnabled()) && StringUtils.isEmpty(formCode.getLegacyTemplate()))
-        {
-            throw new ServiceException("开启兼容历史编号时须填写历史编码模板");
         }
         SysFormCode sameCode = formCodeMapper.selectFormCodeByRuleCode(formCode.getRuleCode());
         if (sameCode != null && !sameCode.getRuleId().equals(formCode.getRuleId()))

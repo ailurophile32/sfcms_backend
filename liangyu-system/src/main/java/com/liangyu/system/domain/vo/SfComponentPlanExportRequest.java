@@ -9,7 +9,7 @@ import lombok.Data;
  * 功能职责：承载当前筛选范围的全部导出或已选择月度计划的合并导出条件。
  * 输入：计划 ID、计划年月、通用筛选和列表排序条件。
  * 输出：供 Service 解析为可导出的月度计划范围。
- * 约束：planId 仅用于兼容现有单计划页面；新调用应使用 planIds。
+ * 约束：planId 用于单计划页面；planIds 用于多选导出。
  *
  * @author codex
  */

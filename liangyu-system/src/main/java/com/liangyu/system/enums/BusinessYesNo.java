@@ -2,7 +2,6 @@ package com.liangyu.system.enums;
 
 import java.util.Arrays;
 import java.util.List;
-import java.util.Locale;
 
 /**
  * Business yes/no flags are stored as numeric 0/1.
@@ -46,9 +45,6 @@ public enum BusinessYesNo
     {
     }
 
-    /**
-     * Accepts 0/1, 是/否 and legacy Y/N input.
-     */
     public static Integer parseCode(Object value)
     {
         if (value == null)
@@ -65,12 +61,11 @@ public enum BusinessYesNo
         {
             return null;
         }
-        String upper = text.toUpperCase(Locale.ROOT);
-        if ("1".equals(upper) || "Y".equals(upper) || "是".equals(text))
+        if ("1".equals(text) || "是".equals(text))
         {
             return YES.code;
         }
-        if ("0".equals(upper) || "N".equals(upper) || "否".equals(text))
+        if ("0".equals(text) || "否".equals(text))
         {
             return NO.code;
         }

@@ -109,7 +109,7 @@ public class SfDispatchPlanDetail extends BaseEntity
     private String filter;
 
     /**
-     * Accepts legacy Y/N and stores numeric 0/1.
+     * Stores numeric 0/1.
      */
     public void setIsSupervised(Object isSupervised)
     {
