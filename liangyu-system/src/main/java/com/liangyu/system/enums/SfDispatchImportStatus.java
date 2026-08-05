@@ -6,21 +6,18 @@ import java.util.List;
 /** 生产调度 Excel 导入日志状态。 */
 public enum SfDispatchImportStatus
 {
-    SUCCESS("0", "成功", "success"),
-    PARTIAL("1", "部分成功", "warning"),
-    FAILED("2", "失败", "danger");
+    SUCCESS("0", "成功"),
+    PARTIAL("1", "部分成功"),
+    FAILED("2", "失败");
 
     private final String code;
 
     private final String label;
 
-    private final String listClass;
-
-    SfDispatchImportStatus(String code, String label, String listClass)
+    SfDispatchImportStatus(String code, String label)
     {
         this.code = code;
         this.label = label;
-        this.listClass = listClass;
     }
 
     public String getCode()
@@ -31,11 +28,6 @@ public enum SfDispatchImportStatus
     public String getLabel()
     {
         return label;
-    }
-
-    public String getListClass()
-    {
-        return listClass;
     }
 
     public static SfDispatchImportStatus fromCode(String code)
@@ -55,10 +47,10 @@ public enum SfDispatchImportStatus
 
     public static List<Option> options()
     {
-        return Arrays.stream(values()).map(item -> new Option(item.label, item.code, item.listClass)).toList();
+        return Arrays.stream(values()).map(item -> new Option(item.label, item.code)).toList();
     }
 
-    public record Option(String label, String value, String listClass)
+    public record Option(String label, String value)
     {
     }
 }

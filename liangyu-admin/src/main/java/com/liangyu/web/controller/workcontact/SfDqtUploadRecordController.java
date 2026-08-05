@@ -26,6 +26,7 @@ import com.liangyu.system.domain.SfDqtUploadRecord;
 import com.liangyu.system.domain.SfWorkContact;
 import com.liangyu.system.domain.vo.SfDqtUploadIgnoreRequest;
 import com.liangyu.system.domain.vo.SfDqtUploadLinkRequest;
+import com.liangyu.system.enums.SfDqtUploadProcessStatus;
 import com.liangyu.system.service.ISfDqtUploadRecordService;
 
 /**
@@ -71,6 +72,14 @@ public class SfDqtUploadRecordController extends BaseController
     public AjaxResult pendingCount()
     {
         return success(uploadRecordService.countPendingUploadRecords());
+    }
+
+    /** 返回上传处理状态筛选和回显使用的编码与文案，样式由前端统一控制。 */
+    @PreAuthorize("@ss.hasAnyPermi('workContact:dqtUpload:list,workContact:dqtUpload:handle')")
+    @GetMapping("/options")
+    public AjaxResult options()
+    {
+        return success(SfDqtUploadProcessStatus.options());
     }
 
     /** CMS 用户手工登记来源资料并生成待处理记录。 */

@@ -740,10 +740,18 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
             return;
         }
         JSONObject node = nodes.getJSONObject(nodeIndex);
-        notice.setCurrentNodeType(WorkflowNodeType.fromValue(node.get("type")).getCode());
+        WorkflowNodeType nodeType = WorkflowNodeType.fromValue(node.get("type"));
+        notice.setCurrentNodeType(nodeType.getCode());
         if (StringUtils.isEmpty(notice.getCurrentNodeName()))
         {
             notice.setCurrentNodeName(trim(node.getString("name")));
+        }
+        // 结束节点按流程配置不保存 signMode，也不展示退回/提交类动作。
+        if (WorkflowNodeType.END == nodeType)
+        {
+            notice.setCanReject(false);
+            notice.setSubmitButtonText("提交");
+            return;
         }
         notice.setSignMode(WorkflowSignMode.fromCode(node.getInteger("signMode")).getCode());
         notice.setCanReject(Boolean.TRUE.equals(node.getBoolean("allowReject")));

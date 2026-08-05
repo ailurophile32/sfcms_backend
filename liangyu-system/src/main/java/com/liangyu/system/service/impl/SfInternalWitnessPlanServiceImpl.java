@@ -1109,7 +1109,15 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         JSONObject node = nodes.getJSONObject(nodeIndex);
         plan.setCurrentNodeCode(nodeCode(node, nodeIndex));
         plan.setCurrentNodeName(StringUtils.defaultIfEmpty(plan.getCurrentNodeName(), node.getString("name")));
-        plan.setCurrentNodeType(WorkflowNodeType.fromValue(node.get("type")).getCode());
+        WorkflowNodeType nodeType = WorkflowNodeType.fromValue(node.get("type"));
+        plan.setCurrentNodeType(nodeType.getCode());
+        // 结束节点按流程配置不保存 signMode，也不展示退回/提交类动作。
+        if (WorkflowNodeType.END == nodeType)
+        {
+            plan.setCanReject(false);
+            plan.setSubmitButtonText("Submit");
+            return;
+        }
         plan.setSignMode(WorkflowSignMode.fromCode(node.getInteger("signMode")).getCode());
         plan.setCanReject(Boolean.TRUE.equals(node.getBoolean("allowReject")));
         String text = StringUtils.trimToEmpty(node.getString("submitButtonText"));

@@ -583,10 +583,18 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
             return;
         }
         JSONObject node = nodes.getJSONObject(nodeIndex);
-        change.setCurrentNodeType(WorkflowNodeType.fromValue(node.get("type")).getCode());
+        WorkflowNodeType nodeType = WorkflowNodeType.fromValue(node.get("type"));
+        change.setCurrentNodeType(nodeType.getCode());
         if (StringUtils.isEmpty(change.getCurrentNodeName()))
         {
             change.setCurrentNodeName(trim(node.getString("name")));
+        }
+        // 结束节点按流程配置不保存 signMode，也不展示退回/提交类动作。
+        if (WorkflowNodeType.END == nodeType)
+        {
+            change.setCanReject(false);
+            change.setSubmitButtonText("提交");
+            return;
         }
         change.setSignMode(WorkflowSignMode.fromCode(node.getInteger("signMode")).getCode());
         change.setCanReject(Boolean.TRUE.equals(node.getBoolean("allowReject")));

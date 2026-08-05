@@ -253,10 +253,6 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         JSONArray nodes = readNodes(instance.getConfigSnapshot());
         plan.setWorkflowNodes(workflowNodes(nodes));
         int nodeIndex = instance.getCurrentNodeIndex() == null ? 0 : instance.getCurrentNodeIndex();
-        if (nodeIndex < nodes.size())
-        {
-            plan.setSignMode(WorkflowSignMode.fromCode(nodes.getJSONObject(nodeIndex).getInteger("signMode")).getCode());
-        }
         enrichWorkflowButtons(plan, nodes, nodeIndex);
         List<Long> pendingIds = new ArrayList<>();
         int completed = 0;
@@ -303,6 +299,14 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         {
             plan.setCurrentNodeName(trim(node.getString("name")));
         }
+        // 结束节点按流程配置不保存 signMode，也不展示退回/提交类动作。
+        if (WorkflowNodeType.END == nodeType)
+        {
+            plan.setCanReject(false);
+            plan.setSubmitButtonText("提交");
+            return;
+        }
+        plan.setSignMode(WorkflowSignMode.fromCode(node.getInteger("signMode")).getCode());
         plan.setCanReject(canReject(node));
         plan.setSubmitButtonText(submitButtonText(nodes, nodeIndex, node));
     }
