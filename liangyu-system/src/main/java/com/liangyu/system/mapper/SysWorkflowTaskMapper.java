@@ -41,6 +41,12 @@ public interface SysWorkflowTaskMapper
             @Param("pendingStatus") Integer pendingStatus, @Param("taskRecordType") Integer taskRecordType,
             @Param("ccNoticeRecordType") Integer ccNoticeRecordType,
             @Param("rejectedStatus") Integer rejectedStatus,
+            @Param("workflowCompletedStatus") Integer workflowCompletedStatus,
+            @Param("workflowTerminatedStatus") Integer workflowTerminatedStatus,
+            @Param("workflowCancelledStatus") Integer workflowCancelledStatus,
+            @Param("workflowCompletedLabel") String workflowCompletedLabel,
+            @Param("workflowTerminatedLabel") String workflowTerminatedLabel,
+            @Param("workflowCancelledLabel") String workflowCancelledLabel,
             @Param("nuclearQualityPlanFormKey") Integer nuclearQualityPlanFormKey,
             @Param("cnncQualityPlanChangeFormKey") Integer cnncQualityPlanChangeFormKey);
 
@@ -50,6 +56,12 @@ public interface SysWorkflowTaskMapper
             @Param("taskRecordType") Integer taskRecordType, @Param("ccNoticeRecordType") Integer ccNoticeRecordType,
             @Param("rejectedStatus") Integer rejectedStatus,
             @Param("unreadStatus") Integer unreadStatus,
+            @Param("workflowCompletedStatus") Integer workflowCompletedStatus,
+            @Param("workflowTerminatedStatus") Integer workflowTerminatedStatus,
+            @Param("workflowCancelledStatus") Integer workflowCancelledStatus,
+            @Param("workflowCompletedLabel") String workflowCompletedLabel,
+            @Param("workflowTerminatedLabel") String workflowTerminatedLabel,
+            @Param("workflowCancelledLabel") String workflowCancelledLabel,
             @Param("nuclearQualityPlanFormKey") Integer nuclearQualityPlanFormKey,
             @Param("cnncQualityPlanChangeFormKey") Integer cnncQualityPlanChangeFormKey);
 
@@ -75,30 +87,36 @@ public interface SysWorkflowTaskMapper
     int updateWorkflowTask(SysWorkflowTask task);
 
     /** 仅允许任务办理人将自己的待办通知标记为已读。 */
-    int markWorkflowTaskRead(@Param("taskId") Long taskId, @Param("userId") Long userId);
+    int markWorkflowTaskRead(@Param("taskId") Long taskId, @Param("userId") Long userId,
+            @Param("pendingStatus") Integer pendingStatus);
 
     /** 仅允许任务办理人将自己的待办通知标记为未读。 */
-    int markWorkflowTaskUnread(@Param("taskId") Long taskId, @Param("userId") Long userId);
+    int markWorkflowTaskUnread(@Param("taskId") Long taskId, @Param("userId") Long userId,
+            @Param("pendingStatus") Integer pendingStatus);
 
     /** 批量标记当前用户自己的待办通知为已读。 */
-    int markWorkflowTasksRead(@Param("taskIds") Long[] taskIds, @Param("userId") Long userId);
+    int markWorkflowTasksRead(@Param("taskIds") Long[] taskIds, @Param("userId") Long userId,
+            @Param("pendingStatus") Integer pendingStatus);
 
     /** 将当前用户全部待办通知标记为已读。 */
-    int markAllWorkflowTasksRead(@Param("userId") Long userId);
+    int markAllWorkflowTasksRead(@Param("userId") Long userId, @Param("pendingStatus") Integer pendingStatus);
 
     /** 或签完成或退回时取消同轮其他待办并保留历史。 */
     int cancelPendingWorkflowTasks(@Param("instanceId") Long instanceId, @Param("nodeRound") Integer nodeRound,
             @Param("excludeTaskId") Long excludeTaskId, @Param("taskStatus") Integer taskStatus,
+            @Param("pendingStatus") Integer pendingStatus,
             @Param("remark") String remark,
             @Param("updateBy") String updateBy);
 
     /** 取消同一实例轮次下尚未处理的通知记录。 */
     int cancelPendingWorkflowNotices(@Param("instanceId") Long instanceId, @Param("nodeRound") Integer nodeRound,
-            @Param("taskStatus") Integer taskStatus, @Param("remark") String remark,
+            @Param("taskStatus") Integer taskStatus, @Param("pendingStatus") Integer pendingStatus,
+            @Param("remark") String remark,
             @Param("updateBy") String updateBy);
 
     /** 为已取消任务补充与实际办理任务一致的流转目标。 */
     int updateCancelledWorkflowTaskTarget(@Param("instanceId") Long instanceId,
             @Param("nodeRound") Integer nodeRound, @Param("toNodeCode") String toNodeCode,
-            @Param("toNodeName") String toNodeName, @Param("taskStatus") Integer taskStatus);
+            @Param("toNodeName") String toNodeName, @Param("taskStatus") Integer taskStatus,
+            @Param("recordType") Integer recordType);
 }

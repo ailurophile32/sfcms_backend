@@ -73,8 +73,10 @@ import com.liangyu.system.domain.dto.SfWorkContactTerminateRequest;
 import com.liangyu.system.domain.vo.SfWorkContactExportVo;
 import com.liangyu.system.domain.vo.SfWorkContactImportVo;
 import com.liangyu.system.enums.BusinessFormKey;
+import com.liangyu.system.enums.SfWorkContactWorkflowStatus;
 import com.liangyu.system.enums.WorkflowInstanceStatus;
 import com.liangyu.system.enums.WorkflowSignMode;
+import com.liangyu.system.enums.WorkflowTaskStatus;
 import com.liangyu.system.mapper.SfDqtUploadRecordMapper;
 import com.liangyu.system.mapper.SfWorkContactMapper;
 import com.liangyu.system.mapper.SfWorkContactAttachmentReceiptMapper;
@@ -246,9 +248,35 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         contact.setCurrentUsername(currentUsername);
         contact.setCurrentUserId(currentUserId);
         contact.setCurrentUserAdmin(SecurityUtils.isAdmin(currentUserId));
+        fillWorkflowQueryParams(contact);
         List<SfWorkContact> rows = workContactMapper.selectWorkContactList(contact);
         rows.forEach(this::fillListDisplay);
         return rows;
+    }
+
+    private void fillWorkflowQueryParams(SfWorkContact contact)
+    {
+        Map<String, Object> params = contact.getParams();
+        params.put("workflowRunningStatus", WorkflowInstanceStatus.RUNNING.getCode());
+        params.put("workflowCompletedStatus", WorkflowInstanceStatus.COMPLETED.getCode());
+        params.put("workflowTerminatedStatus", WorkflowInstanceStatus.TERMINATED.getCode());
+        params.put("workflowCancelledStatus", WorkflowInstanceStatus.CANCELLED.getCode());
+        params.put("workflowPendingTaskStatus", WorkflowTaskStatus.PENDING.getCode());
+        params.put("workflowDraftLabel", SfWorkContactWorkflowStatus.DRAFT.getLabel());
+        params.put("workflowProcessingLabel", SfWorkContactWorkflowStatus.PROCESSING.getLabel());
+        params.put("workflowClosedLabel", SfWorkContactWorkflowStatus.CLOSED.getLabel());
+        params.put("workflowTerminatedLabel", SfWorkContactWorkflowStatus.TERMINATED.getLabel());
+        List<SfWorkContactWorkflowStatus> filterStatuses =
+                SfWorkContactWorkflowStatus.matchingStatuses(contact.getFilter());
+        params.put("filterWorkflowDraft", filterStatuses.contains(SfWorkContactWorkflowStatus.DRAFT));
+        params.put("filterWorkflowProcessing", filterStatuses.contains(SfWorkContactWorkflowStatus.PROCESSING));
+        params.put("filterWorkflowClosed", filterStatuses.contains(SfWorkContactWorkflowStatus.CLOSED));
+        params.put("filterWorkflowTerminated", filterStatuses.contains(SfWorkContactWorkflowStatus.TERMINATED));
+        String workflowStatus = StringUtils.trimToEmpty(contact.getWorkflowStatus());
+        params.put("workflowStatusDraft", SfWorkContactWorkflowStatus.DRAFT.getLabel().equals(workflowStatus));
+        params.put("workflowStatusProcessing", SfWorkContactWorkflowStatus.PROCESSING.getLabel().equals(workflowStatus));
+        params.put("workflowStatusClosed", SfWorkContactWorkflowStatus.CLOSED.getLabel().equals(workflowStatus));
+        params.put("workflowStatusTerminated", SfWorkContactWorkflowStatus.TERMINATED.getLabel().equals(workflowStatus));
     }
 
     /**
@@ -2412,18 +2440,18 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         Integer status = instance == null ? null : instance.getInstanceStatus();
         if (isRunningFirstNode(instance))
         {
-            return "草稿";
+            return SfWorkContactWorkflowStatus.DRAFT.getLabel();
         }
         if (Integer.valueOf(WorkflowInstanceStatus.COMPLETED.getCode()).equals(status))
         {
-            return "已关闭";
+            return SfWorkContactWorkflowStatus.CLOSED.getLabel();
         }
         if (Integer.valueOf(WorkflowInstanceStatus.TERMINATED.getCode()).equals(status)
                 || Integer.valueOf(WorkflowInstanceStatus.CANCELLED.getCode()).equals(status))
         {
-            return "已终止";
+            return SfWorkContactWorkflowStatus.TERMINATED.getLabel();
         }
-        return "审批中";
+        return SfWorkContactWorkflowStatus.PROCESSING.getLabel();
     }
 
     private boolean isRunningFirstNode(SysWorkflowInstance instance)

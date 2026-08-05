@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mockStatic;
@@ -2014,7 +2015,7 @@ class SfWorkContactServiceImplTest
             assertEquals(1, service.removeDraft(contactId, "manager"));
         }
 
-        verify(dqtUploadRecordMapper, never()).restorePendingUploadById(any(), anyString());
+        verify(dqtUploadRecordMapper, never()).restorePendingUploadById(any(), anyInt(), anyInt(), anyString());
     }
 
     @Test

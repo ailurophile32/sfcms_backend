@@ -71,6 +71,17 @@ public enum SfDispatchPlanWitnessStatus
             .collect(Collectors.toList());
     }
 
+    public static List<Integer> matchingCodes(String keyword)
+    {
+        String text = keyword == null ? "" : keyword.trim();
+        if (text.isEmpty())
+        {
+            return List.of();
+        }
+        return Arrays.stream(values()).filter(item -> item.label.contains(text))
+                .map(SfDispatchPlanWitnessStatus::getCode).toList();
+    }
+
     /** 前端状态选项。 */
     public static class Option
     {

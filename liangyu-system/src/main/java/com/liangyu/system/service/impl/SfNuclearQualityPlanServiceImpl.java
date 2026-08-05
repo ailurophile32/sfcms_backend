@@ -973,6 +973,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         plan.setProjectName(trimToNull(plan.getProjectName()));
         plan.setPlanNo(trimToNull(plan.getPlanNo()));
         plan.setFilter(trimToNull(plan.getFilter()));
+        plan.getParams().put("filterStatusCodes", NuclearQualityPlanStatus.matchingCodes(plan.getFilter()));
     }
 
     private void normalize(SfNuclearQualityPlan plan)

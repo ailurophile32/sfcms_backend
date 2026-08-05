@@ -58,7 +58,14 @@ public interface SfWorkContactMapper
 
     /** 查询可供电气通记录人工关联的既有联系单；仅返回未删除记录的最小辨识信息。 */
     List<SfWorkContactCandidate> selectContactCandidates(@Param("contactScope") Integer contactScope,
-            @Param("jobNo") String jobNo);
+            @Param("jobNo") String jobNo, @Param("workflowRunningStatus") Integer workflowRunningStatus,
+            @Param("workflowCompletedStatus") Integer workflowCompletedStatus,
+            @Param("workflowTerminatedStatus") Integer workflowTerminatedStatus,
+            @Param("workflowCancelledStatus") Integer workflowCancelledStatus,
+            @Param("workflowDraftLabel") String workflowDraftLabel,
+            @Param("workflowProcessingLabel") String workflowProcessingLabel,
+            @Param("workflowClosedLabel") String workflowClosedLabel,
+            @Param("workflowTerminatedLabel") String workflowTerminatedLabel);
 
     /** 查询电气通人工关联可选择的既有厂内单项目工号。 */
     List<SfWorkContact> selectDqtLinkJobOptions(@Param("filter") String filter);

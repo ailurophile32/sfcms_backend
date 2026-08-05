@@ -70,7 +70,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                     OR i.current_node_name like concat('%', #{filter}, '%')
                     OR i.current_assignee_name like concat('%', #{filter}, '%')
                     OR cast(i.instance_status as char) like concat('%', #{filter}, '%')
-                    OR case i.instance_status when 0 then '运行中' when 1 then '已完成' when 2 then '已拒绝' when 3 then '异常终止' when 4 then '已取消' end like concat('%', #{filter}, '%')
+                    <if test="params.filterInstanceStatusCodes != null and params.filterInstanceStatusCodes.size() > 0">
+                        OR i.instance_status in
+                        <foreach collection="params.filterInstanceStatusCodes" item="status" open="(" separator="," close=")">
+                            #{status}
+                        </foreach>
+                    </if>
                 )
             </if>
         </where>

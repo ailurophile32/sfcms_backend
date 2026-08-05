@@ -240,7 +240,7 @@ class SfDqtUploadRecordServiceImplTest
         when(mapper.insertContactSource(eq(10L), eq(88L), eq(1), eq("handler"), eq("RETAINED"),
                 anyString(), anyString(), eq(1L))).thenReturn(1);
         when(workContactMapper.updateFeedbackAttachmentJson(anyLong(), anyString(), anyString())).thenReturn(1);
-        when(mapper.markCreatedInternalDraft(10L, 2, "handler")).thenReturn(1);
+        when(mapper.markCreatedInternalDraft(10L, 2, 1, 0, "handler")).thenReturn(1);
         when(workContactService.addDraft(any(SfWorkContact.class), anyString(), any())).thenAnswer(invocation -> {
             SfWorkContact contact = invocation.getArgument(0);
             contact.setContactId(88L);
@@ -260,7 +260,7 @@ class SfDqtUploadRecordServiceImplTest
                 attachments.getJSONObject(0).getString("fileName"));
         verify(mapper).insertContactSource(eq(10L), eq(88L), eq(1), eq("handler"), eq("RETAINED"),
                 anyString(), anyString(), eq(1L));
-        verify(mapper).markCreatedInternalDraft(10L, 2, "handler");
+        verify(mapper).markCreatedInternalDraft(10L, 2, 1, 0, "handler");
     }
 
     @Test
@@ -299,7 +299,7 @@ class SfDqtUploadRecordServiceImplTest
                 () -> service.createInternalDraft(10L, 0, validDraft(), "handler", 1L));
 
         assertEquals("电气通上传记录已处理，请刷新后重试", error.getMessage());
-        verify(mapper, never()).markCreatedInternalDraft(anyLong(), anyInt(), anyString());
+        verify(mapper, never()).markCreatedInternalDraft(anyLong(), anyInt(), anyInt(), anyInt(), anyString());
     }
 
     @Test
@@ -336,14 +336,16 @@ class SfDqtUploadRecordServiceImplTest
         candidate.setContactNo("GZLX-20260725-0001");
         candidate.setSubject("关于【J-001】的工作联系单");
         candidate.setWorkflowStatus("已关闭");
-        when(workContactMapper.selectContactCandidates(1, "J-001"))
+        when(workContactMapper.selectContactCandidates(eq(1), eq("J-001"), anyInt(), anyInt(), anyInt(), anyInt(),
+                anyString(), anyString(), anyString(), anyString()))
                 .thenReturn(List.of(candidate));
 
         List<SfWorkContactCandidate> candidates = service.selectContactCandidates(1, " J-001 ");
 
         assertEquals(1, candidates.size());
         assertEquals("已关闭", candidates.get(0).getWorkflowStatus());
-        verify(workContactMapper).selectContactCandidates(1, "J-001");
+        verify(workContactMapper).selectContactCandidates(eq(1), eq("J-001"), anyInt(), anyInt(), anyInt(),
+                anyInt(), anyString(), anyString(), anyString(), anyString());
     }
 
     @Test
@@ -370,12 +372,12 @@ class SfDqtUploadRecordServiceImplTest
         contact.setContactId(88L);
         when(workContactMapper.selectWorkContactByIdForUpdate(88L)).thenReturn(contact);
         when(mapper.insertContactSource(10L, 88L, 2, "handler", null, null, null, null)).thenReturn(1);
-        when(mapper.markLinkedExistingContact(10L, 2, "handler")).thenReturn(1);
+        when(mapper.markLinkedExistingContact(10L, 2, 2, 0, "handler")).thenReturn(1);
 
         service.linkExistingContact(10L, 2, validLinkRequest(), "handler");
 
         verify(mapper).insertContactSource(10L, 88L, 2, "handler", null, null, null, null);
-        verify(mapper).markLinkedExistingContact(10L, 2, "handler");
+        verify(mapper).markLinkedExistingContact(10L, 2, 2, 0, "handler");
         verify(workContactService, never()).addDraft(any(), anyString());
     }
 
@@ -393,20 +395,20 @@ class SfDqtUploadRecordServiceImplTest
 
         assertEquals("所选工作联系单不属于当前联系单范围和项目工号", error.getMessage());
         verify(mapper, never()).insertContactSource(anyLong(), anyLong(), anyInt(), anyString(), any(), any(), any(), any());
-        verify(mapper, never()).markLinkedExistingContact(anyLong(), anyInt(), anyString());
+        verify(mapper, never()).markLinkedExistingContact(anyLong(), anyInt(), anyInt(), anyInt(), anyString());
     }
 
     @Test
     void ignoresPendingUploadWithRequiredReasonAndVersion()
     {
         when(mapper.selectUploadRecordByIdForUpdate(10L)).thenReturn(pendingSource(10L, 2));
-        when(mapper.markIgnored(10L, 2, "重复资料，无需处理", "handler")).thenReturn(1);
+        when(mapper.markIgnored(10L, 2, "重复资料，无需处理", 3, 0, "handler")).thenReturn(1);
         SfDqtUploadIgnoreRequest request = new SfDqtUploadIgnoreRequest();
         request.setIgnoreReason(" 重复资料，无需处理 ");
 
         service.ignoreUploadRecord(10L, 2, request, "handler");
 
-        verify(mapper).markIgnored(10L, 2, "重复资料，无需处理", "handler");
+        verify(mapper).markIgnored(10L, 2, "重复资料，无需处理", 3, 0, "handler");
     }
 
     @Test

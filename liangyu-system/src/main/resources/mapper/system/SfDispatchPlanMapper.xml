@@ -210,7 +210,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             create_time
         ) values (
             #{planId}, #{jobNo}, #{productType}, #{productionLine}, #{processName}, #{processValue}, #{planStartDate},
-            #{planFinishDate}, ifnull(#{witnessPlanStatus}, 0),
+            #{planFinishDate}, #{witnessPlanStatus},
             #{isSupervised}, #{workArea}, '0',
             <if test="remark != null">#{remark},</if>
             <if test="createBy != null and createBy != ''">#{createBy},</if>

@@ -2,6 +2,8 @@ package com.liangyu.system.enums;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import java.util.Arrays;
+import java.util.List;
 
 /** 核电质量计划状态编码。 */
 public enum NuclearQualityPlanStatus
@@ -74,6 +76,17 @@ public enum NuclearQualityPlanStatus
     public static JSONArray deleteCandidateStatuses()
     {
         return codes(DRAFT, COMPLETED, TERMINATED);
+    }
+
+    public static List<Integer> matchingCodes(String keyword)
+    {
+        String text = keyword == null ? "" : keyword.trim();
+        if (text.isEmpty())
+        {
+            return List.of();
+        }
+        return Arrays.stream(values()).filter(item -> item.label.contains(text)).map(NuclearQualityPlanStatus::getCode)
+                .toList();
     }
 
     private static JSONArray codes(NuclearQualityPlanStatus... statuses)

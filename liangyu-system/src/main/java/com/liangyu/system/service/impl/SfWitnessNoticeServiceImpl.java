@@ -130,7 +130,9 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
     public List<SfInternalWitnessPlan> selectCandidateInternalWitnessPlanList(SfInternalWitnessPlan plan)
     {
         normalizeCandidate(plan);
-        return witnessNoticeMapper.selectCandidateInternalWitnessPlanList(plan == null ? new SfInternalWitnessPlan() : plan);
+        SfInternalWitnessPlan query = plan == null ? new SfInternalWitnessPlan() : plan;
+        query.getParams().put("candidatePlanStatus", SfInternalWitnessPlanStatus.NOTICE_READY.getCode());
+        return witnessNoticeMapper.selectCandidateInternalWitnessPlanList(query);
     }
 
     @Override

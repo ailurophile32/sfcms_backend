@@ -53,12 +53,12 @@
                coalesce(i.current_node_name, '信息录入') as current_node,
                 i.current_assignee_name, i.instance_status,
                 case
-                    when i.instance_id is null then '草稿'
-                    when i.instance_status = 0 and coalesce(i.current_node_index, 0) &lt;= 0 then '草稿'
-                    when i.instance_status = 0 then '审批中'
-                    when i.instance_status = 1 then '已关闭'
-                    when i.instance_status in (3, 4) then '已终止'
-                   else '审批中'
+                    when i.instance_id is null then #{params.workflowDraftLabel}
+                    when i.instance_status = #{params.workflowRunningStatus} and coalesce(i.current_node_index, 0) &lt;= 0 then #{params.workflowDraftLabel}
+                    when i.instance_status = #{params.workflowRunningStatus} then #{params.workflowProcessingLabel}
+                    when i.instance_status = #{params.workflowCompletedStatus} then #{params.workflowClosedLabel}
+                    when i.instance_status in (#{params.workflowTerminatedStatus}, #{params.workflowCancelledStatus}) then #{params.workflowTerminatedLabel}
+                   else #{params.workflowProcessingLabel}
                end as workflow_status,
                case
                    when i.instance_id is null then c.create_by = #{currentUsername}
@@ -79,7 +79,7 @@
               and t.node_round = i.current_node_round
               and t.assignee_user_id = #{currentUserId}
               and t.record_type = 0
-              and t.task_status = 0
+              and t.task_status = #{params.workflowPendingTaskStatus}
               and t.del_flag = '0'
         )
     </sql>
@@ -125,14 +125,24 @@
                     or case c.problem_category when 0 then '质量' when 1 then '技术' when 2 then '管理' else '其他' end like concat('%', #{filter}, '%')
                     or case c.contact_scope when 1 then '厂内' when 0 then '供方' else '' end like concat('%', #{filter}, '%')
                     or coalesce(i.current_node_name, '信息录入') like concat('%', #{filter}, '%')
-                    or case
-                        when i.instance_id is null then '草稿'
-                        when i.instance_status = 0 and coalesce(i.current_node_index, 0) &lt;= 0 then '草稿'
-                        when i.instance_status = 0 then '审批中'
-                        when i.instance_status = 1 then '已关闭'
-                        when i.instance_status in (3, 4) then '已终止'
-                        else '审批中'
-                    end like concat('%', #{filter}, '%')
+                    <if test="params.filterWorkflowDraft">
+                        or i.instance_id is null
+                        or (i.instance_status = #{params.workflowRunningStatus} and coalesce(i.current_node_index, 0) &lt;= 0)
+                    </if>
+                    <if test="params.filterWorkflowProcessing">
+                        or (i.instance_id is not null
+                            and not (i.instance_status = #{params.workflowRunningStatus}
+                                and coalesce(i.current_node_index, 0) &lt;= 0)
+                            and (i.instance_status is null
+                                or i.instance_status not in (#{params.workflowCompletedStatus},
+                                    #{params.workflowTerminatedStatus}, #{params.workflowCancelledStatus})))
+                    </if>
+                    <if test="params.filterWorkflowClosed">
+                        or i.instance_status = #{params.workflowCompletedStatus}
+                    </if>
+                    <if test="params.filterWorkflowTerminated">
+                        or i.instance_status in (#{params.workflowTerminatedStatus}, #{params.workflowCancelledStatus})
+                    </if>
                     or date_format(c.create_time, '%Y-%m-%d %H:%i:%s') like concat('%', #{filter}, '%')
                 )
             </if>
@@ -146,14 +156,29 @@
                 and c.problem_category = #{problemCategory}
             </if>
             <if test="workflowStatus != null and workflowStatus != '' and workflowStatus != 'all'">
-                and case
-                    when i.instance_id is null then '草稿'
-                    when i.instance_status = 0 and coalesce(i.current_node_index, 0) &lt;= 0 then '草稿'
-                    when i.instance_status = 0 then '审批中'
-                    when i.instance_status = 1 then '已关闭'
-                    when i.instance_status in (3, 4) then '已终止'
-                    else '审批中'
-                end = #{workflowStatus}
+                <choose>
+                    <when test="params.workflowStatusDraft">
+                        and (i.instance_id is null or (i.instance_status = #{params.workflowRunningStatus}
+                            and coalesce(i.current_node_index, 0) &lt;= 0))
+                    </when>
+                    <when test="params.workflowStatusProcessing">
+                        and i.instance_id is not null
+                        and not (i.instance_status = #{params.workflowRunningStatus}
+                            and coalesce(i.current_node_index, 0) &lt;= 0)
+                        and (i.instance_status is null
+                            or i.instance_status not in (#{params.workflowCompletedStatus},
+                                #{params.workflowTerminatedStatus}, #{params.workflowCancelledStatus}))
+                    </when>
+                    <when test="params.workflowStatusClosed">
+                        and i.instance_status = #{params.workflowCompletedStatus}
+                    </when>
+                    <when test="params.workflowStatusTerminated">
+                        and i.instance_status in (#{params.workflowTerminatedStatus}, #{params.workflowCancelledStatus})
+                    </when>
+                    <otherwise>
+                        and 1 = 0
+                    </otherwise>
+                </choose>
             </if>
             <if test="currentNode != null and currentNode != '' and currentNode != 'all'">
                 and coalesce(i.current_node_name, '信息录入') = #{currentNode}
@@ -269,12 +294,12 @@
                c.contact_no as contactNo,
                c.subject,
                case
-                   when i.instance_id is null then '草稿'
-                   when i.instance_status = 0 and coalesce(i.current_node_index, 0) &lt;= 0 then '草稿'
-                   when i.instance_status = 0 then '审批中'
-                   when i.instance_status = 1 then '已关闭'
-                   when i.instance_status in (3, 4) then '已终止'
-                   else '审批中'
+                   when i.instance_id is null then #{workflowDraftLabel}
+                   when i.instance_status = #{workflowRunningStatus} and coalesce(i.current_node_index, 0) &lt;= 0 then #{workflowDraftLabel}
+                   when i.instance_status = #{workflowRunningStatus} then #{workflowProcessingLabel}
+                   when i.instance_status = #{workflowCompletedStatus} then #{workflowClosedLabel}
+                   when i.instance_status in (#{workflowTerminatedStatus}, #{workflowCancelledStatus}) then #{workflowTerminatedLabel}
+                   else #{workflowProcessingLabel}
                end as workflowStatus
         from sf_work_contact c
         left join sys_workflow_instance i

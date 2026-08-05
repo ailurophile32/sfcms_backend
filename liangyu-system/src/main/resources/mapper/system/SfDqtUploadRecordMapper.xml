@@ -50,13 +50,12 @@
                     or u.main_document_json like concat('%', #{filter}, '%')
                     or u.uploader_name like concat('%', #{filter}, '%')
                     or date_format(u.create_time, '%Y-%m-%d %H:%i:%s') like concat('%', #{filter}, '%')
-                    or case u.process_status
-                        when 0 then '待处理'
-                        when 1 then '已创建内部单'
-                        when 2 then '已关联已有单'
-                        when 3 then '已忽略'
-                        else ''
-                       end like concat('%', #{filter}, '%')
+                    <if test="params.filterProcessStatusCodes != null and params.filterProcessStatusCodes.size() > 0">
+                        or u.process_status in
+                        <foreach collection="params.filterProcessStatusCodes" item="status" open="(" separator="," close=")">
+                            #{status}
+                        </foreach>
+                    </if>
                 )
             </if>
         </where>
@@ -97,7 +96,7 @@
             remark = #{remark},
             update_by = #{updateBy},
             update_time = sysdate()
-        where upload_id = #{uploadId} and process_status = 0 and del_flag = '0'
+        where upload_id = #{uploadId} and process_status = #{params.pendingStatus} and del_flag = '0'
     </update>
 
     <insert id="insertContactSource">
@@ -134,12 +133,12 @@
 
     <update id="restorePendingUploadById">
         update sf_dqt_upload_record
-        set process_status = 0,
+        set process_status = #{pendingStatus},
             revision = revision + 1,
             update_by = #{updateBy},
             update_time = sysdate()
         where upload_id = #{uploadId}
-          and process_status = 1
+          and process_status = #{createdStatus}
           and del_flag = '0'
     </update>
 
@@ -153,37 +152,37 @@
 
     <update id="markCreatedInternalDraft">
         update sf_dqt_upload_record
-        set process_status = 1,
+        set process_status = #{processStatus},
             revision = revision + 1,
             update_by = #{updateBy},
             update_time = sysdate()
         where upload_id = #{uploadId}
-          and process_status = 0
+          and process_status = #{pendingStatus}
           and revision = #{expectedRevision}
           and del_flag = '0'
     </update>
 
     <update id="markLinkedExistingContact">
         update sf_dqt_upload_record
-        set process_status = 2,
+        set process_status = #{processStatus},
             revision = revision + 1,
             update_by = #{updateBy},
             update_time = sysdate()
         where upload_id = #{uploadId}
-          and process_status = 0
+          and process_status = #{pendingStatus}
           and revision = #{expectedRevision}
           and del_flag = '0'
     </update>
 
     <update id="markIgnored">
         update sf_dqt_upload_record
-        set process_status = 3,
+        set process_status = #{processStatus},
             ignore_reason = #{ignoreReason},
             revision = revision + 1,
             update_by = #{updateBy},
             update_time = sysdate()
         where upload_id = #{uploadId}
-          and process_status = 0
+          and process_status = #{pendingStatus}
           and revision = #{expectedRevision}
           and del_flag = '0'
     </update>
@@ -191,6 +190,6 @@
     <select id="countPendingUploadRecords" resultType="int">
         select count(1)
         from sf_dqt_upload_record
-        where process_status = 0 and del_flag = '0'
+        where process_status = #{pendingStatus} and del_flag = '0'
     </select>
 </mapper>

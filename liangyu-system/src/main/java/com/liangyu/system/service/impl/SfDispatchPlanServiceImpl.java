@@ -49,6 +49,7 @@ import com.liangyu.system.domain.vo.SfDispatchImportErrorVo;
 import com.liangyu.system.domain.vo.SfDispatchPlanExportRequest;
 import com.liangyu.system.domain.vo.SfDispatchPlanExportVo;
 import com.liangyu.system.enums.BusinessYesNo;
+import com.liangyu.system.enums.SfDispatchImportStatus;
 import com.liangyu.system.enums.SfDispatchPlanWitnessStatus;
 import com.liangyu.system.mapper.SfDispatchImportLogMapper;
 import com.liangyu.system.mapper.SfDispatchPlanMapper;
@@ -85,17 +86,6 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
     private static final String WORK_AREA_DICT = "work_area";
 
     private static final String PLAN_PROCESS_DICT = "plan_process";
-
-    private static final String IMPORT_STATUS_SUCCESS = "0";
-
-    private static final String IMPORT_STATUS_PARTIAL = "1";
-
-    private static final String IMPORT_STATUS_FAILED = "2";
-
-    private static final Map<String, String> IMPORT_STATUS_LABELS = Map.of(
-        IMPORT_STATUS_SUCCESS, "成功",
-        IMPORT_STATUS_PARTIAL, "部分成功",
-        IMPORT_STATUS_FAILED, "失败");
 
     private static final int MAX_ERROR_ROWS = 100;
 
@@ -135,10 +125,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         meta.put("dictTypes", dictTypes);
         meta.put("isSupervisedOptions", BusinessYesNo.options());
         meta.put("witnessPlanStatusOptions", SfDispatchPlanWitnessStatus.options());
-        meta.put("importStatusOptions", List.of(
-            option(IMPORT_STATUS_LABELS.get(IMPORT_STATUS_SUCCESS), IMPORT_STATUS_SUCCESS, "success"),
-            option(IMPORT_STATUS_LABELS.get(IMPORT_STATUS_PARTIAL), IMPORT_STATUS_PARTIAL, "warning"),
-            option(IMPORT_STATUS_LABELS.get(IMPORT_STATUS_FAILED), IMPORT_STATUS_FAILED, "danger")));
+        meta.put("importStatusOptions", SfDispatchImportStatus.options());
         meta.put("excel", excel);
         return meta;
     }
@@ -290,23 +277,6 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
     }
 
     /**
-     * 构造状态元数据选项。
-     *
-     * @param label 显示文本
-     * @param value 存储值
-     * @param listClass 标签样式
-     * @return 状态选项
-     */
-    private Map<String, Object> option(String label, String value, String listClass)
-    {
-        Map<String, Object> option = new LinkedHashMap<>();
-        option.put("label", label);
-        option.put("value", value);
-        option.put("listClass", listClass);
-        return option;
-    }
-
-    /**
      * 返回制造作业计划必填字段编码。
      *
      * @return 必填字段编码列表
@@ -336,7 +306,17 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
      */
     private String importStatusLabel(String status)
     {
-        return StringUtils.defaultIfBlank(IMPORT_STATUS_LABELS.get(status), status);
+        return StringUtils.defaultIfBlank(SfDispatchImportStatus.labelOf(status), status);
+    }
+
+    private String witnessPlanStatusLabel(Integer status)
+    {
+        if (status == null)
+        {
+            return null;
+        }
+        SfDispatchPlanWitnessStatus value = SfDispatchPlanWitnessStatus.fromCode(status);
+        return value == null ? String.valueOf(status) : value.getLabel();
     }
 
     @Override
@@ -420,7 +400,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
                 if (detail.getWitnessPlanStatus() == null)
                 {
                     detail.setWitnessPlanStatus(oldDetail.getWitnessPlanStatus() == null
-                        ? SfDispatchPlanDetail.WITNESS_PLAN_STATUS_UNLINKED : oldDetail.getWitnessPlanStatus());
+                        ? SfDispatchPlanWitnessStatus.UNLINKED.getCode() : oldDetail.getWitnessPlanStatus());
                 }
                 prepareDetailForSave(detail, workAreas, planProcesses, false, operName);
             }
@@ -495,7 +475,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         {
             detail.setDetailId(null);
             detail.setPlanId(null);
-            detail.setWitnessPlanStatus(SfDispatchPlanDetail.WITNESS_PLAN_STATUS_UNLINKED);
+            detail.setWitnessPlanStatus(SfDispatchPlanWitnessStatus.UNLINKED.getCode());
             detail.setCreateBy(null);
             detail.setCreateTime(null);
             detail.setUpdateBy(null);
@@ -551,7 +531,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         if (detail.getWitnessPlanStatus() == null)
         {
             detail.setWitnessPlanStatus(oldDetail.getWitnessPlanStatus() == null
-                ? SfDispatchPlanDetail.WITNESS_PLAN_STATUS_UNLINKED : oldDetail.getWitnessPlanStatus());
+                ? SfDispatchPlanWitnessStatus.UNLINKED.getCode() : oldDetail.getWitnessPlanStatus());
         }
         prepareDetailForSave(detail, loadWorkAreaDicts(), loadPlanProcessDicts(), false, operName);
         int rows = dispatchPlanMapper.updateDispatchPlanDetail(detail);
@@ -716,7 +696,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
                 row.setProcessName(detail.getProcessName());
                 row.setPlanStartDate(detail.getPlanStartDate());
                 row.setPlanFinishDate(detail.getPlanFinishDate());
-                row.setWitnessPlanStatus(detail.getWitnessPlanStatus());
+                row.setWitnessPlanStatus(witnessPlanStatusLabel(detail.getWitnessPlanStatus()));
                 Integer isSupervised = detail.getIsSupervised();
                 row.setIsSupervised(isSupervised == null ? null
                     : yesNoLabels.getOrDefault(isSupervised, String.valueOf(isSupervised)));
@@ -760,13 +740,13 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         {
             addError(setupErrors, 0, null, e.getMessage());
             return writeImportLog(null, normalizedCycle, normalizedTitle, fileName, 0, 0, 0, 0,
-                IMPORT_STATUS_FAILED, e.getMessage(), setupErrors, operName);
+                SfDispatchImportStatus.FAILED.getCode(), e.getMessage(), setupErrors, operName);
         }
         catch (IOException e)
         {
             addError(setupErrors, 0, null, "导入失败：文件读取失败");
             return writeImportLog(null, normalizedCycle, normalizedTitle, fileName, 0, 0, 0, 0,
-                IMPORT_STATUS_FAILED, "文件读取失败", setupErrors, operName);
+                SfDispatchImportStatus.FAILED.getCode(), "文件读取失败", setupErrors, operName);
         }
 
         if (StringUtils.isBlank(normalizedCycle))
@@ -780,7 +760,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         if (!setupErrors.isEmpty())
         {
             Map<String, Object> result = writeImportLog(null, normalizedCycle, normalizedTitle, fileName,
-                0, 0, 0, 0, IMPORT_STATUS_FAILED, "导入参数不完整", setupErrors, operName);
+                0, 0, 0, 0, SfDispatchImportStatus.FAILED.getCode(), "导入参数不完整", setupErrors, operName);
             attachErrorFile(result, workbookBytes, fileName, List.of(), 0, 0, 0, 0);
             return result;
         }
@@ -788,7 +768,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         {
             addError(setupErrors, 0, null, "调度周期[" + normalizedCycle + "]、纪要标题[" + normalizedTitle + "]已存在，禁止重复导入");
             Map<String, Object> result = writeImportLog(null, normalizedCycle, normalizedTitle, fileName,
-                0, 0, 0, 0, IMPORT_STATUS_FAILED, "重复导入被禁止", setupErrors, operName);
+                0, 0, 0, 0, SfDispatchImportStatus.FAILED.getCode(), "重复导入被禁止", setupErrors, operName);
             attachErrorFile(result, workbookBytes, fileName, List.of(), 0, 0, 0, 0);
             return result;
         }
@@ -802,7 +782,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         {
             addError(setupErrors, 0, null, e.getMessage());
             Map<String, Object> result = writeImportLog(null, normalizedCycle, normalizedTitle, fileName,
-                0, 0, 0, 0, IMPORT_STATUS_FAILED, e.getMessage(), setupErrors, operName);
+                0, 0, 0, 0, SfDispatchImportStatus.FAILED.getCode(), e.getMessage(), setupErrors, operName);
             attachErrorFile(result, workbookBytes, fileName, List.of(), 0, 0, 0, 0);
             return result;
         }
@@ -810,7 +790,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         if (!parseResult.responseErrors.isEmpty())
         {
             Map<String, Object> failedResult = writeImportLog(null, normalizedCycle, normalizedTitle, fileName,
-                parseResult.totalRows, 0, parseResult.totalRows, 0, IMPORT_STATUS_FAILED,
+                parseResult.totalRows, 0, parseResult.totalRows, 0, SfDispatchImportStatus.FAILED.getCode(),
                 "数据校验失败，未导入任何数据；请下载错误文件修改后重新上传", parseResult.logErrors, operName);
             failedResult.put("errors", parseResult.responseErrors);
             failedResult.put("errorCount", parseResult.responseErrors.size());
@@ -823,7 +803,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         {
             String remark = parseResult.totalRows == 0 ? "制造作业计划无可导入数据" : "制造作业计划无有效数据";
             Map<String, Object> result = writeImportLog(null, normalizedCycle, normalizedTitle, fileName,
-                parseResult.totalRows, 0, 0, 0, IMPORT_STATUS_FAILED, remark, parseResult.logErrors, operName);
+                parseResult.totalRows, 0, 0, 0, SfDispatchImportStatus.FAILED.getCode(), remark, parseResult.logErrors, operName);
             attachErrorFile(result, workbookBytes, fileName, List.of(), parseResult.totalRows, 0, 0, 0);
             return result;
         }
@@ -841,7 +821,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         insertDispatchPlan(plan, operName);
 
         return writeImportLog(plan.getPlanId(), normalizedCycle, normalizedTitle, fileName, parseResult.totalRows,
-            parseResult.validRows.size(), 0, 0, IMPORT_STATUS_SUCCESS, null, parseResult.logErrors, operName);
+            parseResult.validRows.size(), 0, 0, SfDispatchImportStatus.SUCCESS.getCode(), null, parseResult.logErrors, operName);
     }
 
     /**
@@ -944,7 +924,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         {
             if (detail.getWitnessPlanStatus() == null)
             {
-                detail.setWitnessPlanStatus(SfDispatchPlanDetail.WITNESS_PLAN_STATUS_UNLINKED);
+                detail.setWitnessPlanStatus(SfDispatchPlanWitnessStatus.UNLINKED.getCode());
             }
             detail.setCreateBy(operName);
         }
@@ -1261,7 +1241,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         {
             result.addError("workArea", header.get("workArea"), e.getMessage());
         }
-        detail.setWitnessPlanStatus(SfDispatchPlanDetail.WITNESS_PLAN_STATUS_UNLINKED);
+        detail.setWitnessPlanStatus(SfDispatchPlanWitnessStatus.UNLINKED.getCode());
         normalizeDetail(detail);
         try
         {
@@ -1628,7 +1608,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         result.put("errors", responseErrors);
         result.put("errorCount", responseErrors.size());
         result.put("status", status);
-        result.put("failed", IMPORT_STATUS_FAILED.equals(status));
+        result.put("failed", SfDispatchImportStatus.FAILED.getCode().equals(status));
         result.put("statusLabel", importStatusLabel(status));
         result.put("logId", log.getLogId());
         result.put("fileName", log.getFileName());

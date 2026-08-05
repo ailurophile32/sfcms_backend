@@ -95,9 +95,9 @@
             select t.task_id, t.instance_id, t.record_type, t.node_round, t.node_index, t.node_code,
                    <!-- 列表“当前节点”展示流程实例现态；任务 node_name 只表示历史办理节点。 -->
                    case
-                       when i.instance_status = 1 then '完成'
-                       when i.instance_status = 3 then '异常终止'
-                       when i.instance_status = 4 then '已取消'
+                       when i.instance_status = #{workflowCompletedStatus} then #{workflowCompletedLabel}
+                       when i.instance_status = #{workflowTerminatedStatus} then #{workflowTerminatedLabel}
+                       when i.instance_status = #{workflowCancelledStatus} then #{workflowCancelledLabel}
                        else coalesce(i.current_node_name, t.node_name)
                    end as node_name,
                    t.sign_mode, t.assignee_user_id, t.assignee_user_name, t.assignee_role_id, t.assignee_role_name,
@@ -314,20 +314,20 @@
         update sys_workflow_task
         set read_status = 1, read_time = sysdate(), update_time = sysdate()
         where task_id = #{taskId} and assignee_user_id = #{userId}
-          and task_status = 0 and del_flag = '0'
+          and task_status = #{pendingStatus} and del_flag = '0'
     </update>
 
     <update id="markWorkflowTaskUnread">
         update sys_workflow_task
         set read_status = 0, read_time = null, update_time = sysdate()
         where task_id = #{taskId} and assignee_user_id = #{userId}
-          and task_status = 0 and del_flag = '0'
+          and task_status = #{pendingStatus} and del_flag = '0'
     </update>
 
     <update id="markWorkflowTasksRead">
         update sys_workflow_task
         set read_status = 1, read_time = sysdate(), update_time = sysdate()
-        where assignee_user_id = #{userId} and task_status = 0 and del_flag = '0'
+        where assignee_user_id = #{userId} and task_status = #{pendingStatus} and del_flag = '0'
           and task_id in
         <foreach collection="taskIds" item="taskId" open="(" separator="," close=")">
             #{taskId}
@@ -337,14 +337,14 @@
     <update id="markAllWorkflowTasksRead">
         update sys_workflow_task
         set read_status = 1, read_time = sysdate(), update_time = sysdate()
-        where assignee_user_id = #{userId} and task_status = 0 and del_flag = '0'
+        where assignee_user_id = #{userId} and task_status = #{pendingStatus} and del_flag = '0'
     </update>
 
     <update id="cancelPendingWorkflowTasks">
         update sys_workflow_task
         set task_status = #{taskStatus}, operate_time = sysdate(), remark = #{remark}, update_by = #{updateBy}, update_time = sysdate()
         where instance_id = #{instanceId} and node_round = #{nodeRound}
-          and record_type = 0 and task_status = 0 and del_flag = '0'
+          and record_type = 0 and task_status = #{pendingStatus} and del_flag = '0'
         <if test="excludeTaskId != null">and task_id != #{excludeTaskId}</if>
     </update>
 
@@ -352,13 +352,13 @@
         update sys_workflow_task
         set task_status = #{taskStatus}, operate_time = sysdate(), remark = #{remark}, update_by = #{updateBy}, update_time = sysdate()
         where instance_id = #{instanceId} and node_round = #{nodeRound}
-          and record_type = 2 and task_status = 0 and del_flag = '0'
+          and record_type = 2 and task_status = #{pendingStatus} and del_flag = '0'
     </update>
 
     <update id="updateCancelledWorkflowTaskTarget">
         update sys_workflow_task
         set to_node_code = #{toNodeCode}, to_node_name = #{toNodeName}, update_time = sysdate()
         where instance_id = #{instanceId} and node_round = #{nodeRound}
-          and record_type = 0 and task_status = #{taskStatus} and del_flag = '0'
+          and record_type = #{recordType} and task_status = #{taskStatus} and del_flag = '0'
     </update>
 </mapper>

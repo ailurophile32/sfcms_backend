@@ -52,8 +52,8 @@ public class SfDispatchPlanExportVo
     @Excel(name = "计划完工日期", dateFormat = "yyyy-MM-dd")
     private Date planFinishDate;
 
-    @Excel(name = "厂内见证计划状态", readConverterExp = "0=-,1=已创建")
-    private Integer witnessPlanStatus;
+    @Excel(name = "厂内见证计划状态")
+    private String witnessPlanStatus;
 
     @Excel(name = "是否监造")
     private String isSupervised;

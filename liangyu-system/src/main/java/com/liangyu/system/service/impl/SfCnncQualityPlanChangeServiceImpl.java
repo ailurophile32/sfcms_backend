@@ -102,6 +102,7 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
         query.setPlanNo(plan == null ? null : trim(plan.getPlanNo()).replaceAll("\\s+", ""));
         query.setTemplateType(TEMPLATE_CNNC);
         query.setStatus(SOURCE_STATUS_COMPLETED);
+        query.getParams().put("excludedStatusCodes", List.of(SOURCE_STATUS_CLOSED, SOURCE_STATUS_TERMINATED));
         return changeMapper.selectCnncSourcePlanList(query);
     }
 
@@ -898,6 +899,7 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
         change.setQualityPlanName(trim(change.getQualityPlanName()));
         change.setQualityPlanNo(trim(change.getQualityPlanNo()));
         change.setChangeIds(trim(change.getChangeIds()));
+        change.getParams().put("filterStatusCodes", CnncQualityPlanChangeStatus.matchingCodes(change.getFilter()));
     }
 
     private String statusLabel(Integer code)

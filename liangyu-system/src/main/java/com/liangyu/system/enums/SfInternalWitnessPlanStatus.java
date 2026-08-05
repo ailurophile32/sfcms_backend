@@ -57,6 +57,17 @@ public enum SfInternalWitnessPlanStatus
         return Arrays.stream(values()).map(item -> new Option(item.label, item.code, item.listClass)).toList();
     }
 
+    public static List<Integer> matchingCodes(String keyword)
+    {
+        String text = keyword == null ? "" : keyword.trim();
+        if (text.isEmpty())
+        {
+            return List.of();
+        }
+        return Arrays.stream(values()).filter(item -> item.label.contains(text))
+                .map(SfInternalWitnessPlanStatus::getCode).toList();
+    }
+
     /** 前端状态选项。 */
     public record Option(String label, int value, String listClass)
     {

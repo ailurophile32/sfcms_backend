@@ -30,18 +30,6 @@ public class SfDispatchPlanDetail extends BaseEntity
 {
     private static final long serialVersionUID = 1L;
 
-    public static final int WITNESS_PLAN_STATUS_UNLINKED = 0;
-
-    public static final int WITNESS_PLAN_STATUS_LINKED = 1;
-
-    public static final String WITNESS_PLAN_STATUS_UNLINKED_LABEL = "-";
-
-    public static final String WITNESS_PLAN_STATUS_LINKED_LABEL = "已创建";
-
-    private static final String WITNESS_PLAN_STATUS_CONVERTER =
-        WITNESS_PLAN_STATUS_UNLINKED + "=" + WITNESS_PLAN_STATUS_UNLINKED_LABEL + ","
-            + WITNESS_PLAN_STATUS_LINKED + "=" + WITNESS_PLAN_STATUS_LINKED_LABEL;
-
     /** 生产调度计划明细ID */
     @Excel(name = "生产调度计划明细ID", cellType = ColumnType.NUMERIC)
     private Long detailId;
@@ -87,7 +75,7 @@ public class SfDispatchPlanDetail extends BaseEntity
     private Date planFinishDate;
 
     /** 厂内见证计划状态 */
-    @Excel(name = "厂内见证计划状态", readConverterExp = WITNESS_PLAN_STATUS_CONVERTER, type = Type.EXPORT)
+    @Excel(name = "厂内见证计划状态", type = Type.EXPORT)
     private Integer witnessPlanStatus;
 
     /** 是否监造（0否 1是） */

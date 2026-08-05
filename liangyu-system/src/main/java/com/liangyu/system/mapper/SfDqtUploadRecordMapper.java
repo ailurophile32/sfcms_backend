@@ -44,23 +44,27 @@ public interface SfDqtUploadRecordMapper
     int softDeleteCreatedContactSources(@Param("contactId") Long contactId, @Param("updateBy") String updateBy);
 
     /** 将已据此新建的上传记录恢复为待处理，并递增版本。 */
-    int restorePendingUploadById(@Param("uploadId") Long uploadId, @Param("updateBy") String updateBy);
+    int restorePendingUploadById(@Param("uploadId") Long uploadId, @Param("pendingStatus") Integer pendingStatus,
+            @Param("createdStatus") Integer createdStatus, @Param("updateBy") String updateBy);
 
     /** 统计由电气通创建的有效联系单来源关系；仅用于电气通处理权限发起流程时的服务端鉴权。 */
     int countCreatedContactSource(@Param("contactId") Long contactId);
 
     /** 将仍处于预期版本的待处理记录标记为已创建内部单。 */
-    int markCreatedInternalDraft(@Param("uploadId") Long uploadId,
-            @Param("expectedRevision") Integer expectedRevision, @Param("updateBy") String updateBy);
+    int markCreatedInternalDraft(@Param("uploadId") Long uploadId, @Param("expectedRevision") Integer expectedRevision,
+            @Param("processStatus") Integer processStatus, @Param("pendingStatus") Integer pendingStatus,
+            @Param("updateBy") String updateBy);
 
     /** 将仍处于预期版本的待处理上传记录标记为已关联已有单。 */
-    int markLinkedExistingContact(@Param("uploadId") Long uploadId,
-            @Param("expectedRevision") Integer expectedRevision, @Param("updateBy") String updateBy);
+    int markLinkedExistingContact(@Param("uploadId") Long uploadId, @Param("expectedRevision") Integer expectedRevision,
+            @Param("processStatus") Integer processStatus, @Param("pendingStatus") Integer pendingStatus,
+            @Param("updateBy") String updateBy);
 
     /** 将仍处于预期版本的待处理上传记录标记为已忽略，并留存原因。 */
     int markIgnored(@Param("uploadId") Long uploadId, @Param("expectedRevision") Integer expectedRevision,
-            @Param("ignoreReason") String ignoreReason, @Param("updateBy") String updateBy);
+            @Param("ignoreReason") String ignoreReason, @Param("processStatus") Integer processStatus,
+            @Param("pendingStatus") Integer pendingStatus, @Param("updateBy") String updateBy);
 
     /** 实时统计待处理记录；输出未删除且状态为待处理的数量。 */
-    int countPendingUploadRecords();
+    int countPendingUploadRecords(@Param("pendingStatus") Integer pendingStatus);
 }

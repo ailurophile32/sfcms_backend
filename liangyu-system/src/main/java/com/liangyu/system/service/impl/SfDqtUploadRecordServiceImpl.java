@@ -32,6 +32,9 @@ import com.liangyu.system.service.ISfWorkContactService;
 import com.liangyu.system.domain.vo.SfDqtUploadIgnoreRequest;
 import com.liangyu.system.domain.vo.SfDqtUploadLinkRequest;
 import com.liangyu.system.domain.vo.SfWorkContactCandidate;
+import com.liangyu.system.enums.SfDqtUploadProcessStatus;
+import com.liangyu.system.enums.SfWorkContactWorkflowStatus;
+import com.liangyu.system.enums.WorkflowInstanceStatus;
 
 /**
  * 电气通上传记录服务实现。
@@ -44,10 +47,6 @@ import com.liangyu.system.domain.vo.SfWorkContactCandidate;
 @Service
 public class SfDqtUploadRecordServiceImpl implements ISfDqtUploadRecordService
 {
-    private static final int PENDING = 0;
-
-    private static final int CREATED_INTERNAL_DRAFT = 1;
-
     private static final int CREATE_RELATION = 1;
 
     private static final int LINK_EXISTING_RELATION = 2;
@@ -74,6 +73,11 @@ public class SfDqtUploadRecordServiceImpl implements ISfDqtUploadRecordService
     public List<SfDqtUploadRecord> selectUploadRecordList(SfDqtUploadRecord record, Long currentUserId,
             boolean handler)
     {
+        if (record != null)
+        {
+            record.getParams().put("filterProcessStatusCodes",
+                    SfDqtUploadProcessStatus.matchingCodes(record.getFilter()));
+        }
         List<SfDqtUploadRecord> rows = uploadRecordMapper.selectUploadRecordList(record);
         rows.forEach(item -> fillCanEdit(item, currentUserId, handler));
         return rows;
@@ -120,7 +124,7 @@ public class SfDqtUploadRecordServiceImpl implements ISfDqtUploadRecordService
             throw new ServiceException("当前登录用户无效");
         }
         normalizeAndValidate(record);
-        record.setProcessStatus(PENDING);
+        record.setProcessStatus(SfDqtUploadProcessStatus.PENDING.getCode());
         record.setUploaderUserId(currentUserId);
         record.setUploaderName(StringUtils.defaultIfBlank(StringUtils.trim(uploaderName), username));
         record.setCreateBy(username);
@@ -153,7 +157,7 @@ public class SfDqtUploadRecordServiceImpl implements ISfDqtUploadRecordService
         {
             throw new ServiceException("电气通上传记录不存在");
         }
-        if (!Objects.equals(existing.getProcessStatus(), PENDING))
+        if (!Objects.equals(existing.getProcessStatus(), SfDqtUploadProcessStatus.PENDING.getCode()))
         {
             throw new ServiceException("已处理的电气通上传记录不允许修改");
         }
@@ -172,6 +176,7 @@ public class SfDqtUploadRecordServiceImpl implements ISfDqtUploadRecordService
         record.setCreateBy(existing.getCreateBy());
         record.setUpdateBy(username);
         record.setRevision(existing.getRevision() + 1);
+        record.getParams().put("pendingStatus", SfDqtUploadProcessStatus.PENDING.getCode());
         return uploadRecordMapper.updateUploadRecord(record);
     }
 
@@ -199,7 +204,7 @@ public class SfDqtUploadRecordServiceImpl implements ISfDqtUploadRecordService
         {
             throw new ServiceException("电气通上传记录不存在");
         }
-        if (!Objects.equals(source.getProcessStatus(), PENDING))
+        if (!Objects.equals(source.getProcessStatus(), SfDqtUploadProcessStatus.PENDING.getCode()))
         {
             throw new ServiceException("电气通上传记录已处理，请刷新后重试");
         }
@@ -249,8 +254,7 @@ public class SfDqtUploadRecordServiceImpl implements ISfDqtUploadRecordService
             throw new ServiceException("工作联系单反馈附件保存失败，请重试");
         }
         String attachmentAction = retained
-                ? (clientAttachmentsWithoutSource.isEmpty() ? "RETAINED" : "RETAINED_AND_ADDED")
-                : "REPLACED";
+                ? (clientAttachmentsWithoutSource.isEmpty() ? "RETAINED" : "RETAINED_AND_ADDED") : "REPLACED";
         try
         {
             if (uploadRecordMapper.insertContactSource(
@@ -264,11 +268,13 @@ public class SfDqtUploadRecordServiceImpl implements ISfDqtUploadRecordService
         {
             throw new ServiceException("电气通上传记录已处理，请刷新后重试");
         }
-        if (uploadRecordMapper.markCreatedInternalDraft(uploadId, expectedRevision, username) != 1)
+        if (uploadRecordMapper.markCreatedInternalDraft(uploadId, expectedRevision,
+                SfDqtUploadProcessStatus.CREATED_INTERNAL_DRAFT.getCode(),
+                SfDqtUploadProcessStatus.PENDING.getCode(), username) != 1)
         {
             throw new ServiceException("电气通上传记录已被更新，请刷新后重试");
         }
-        source.setProcessStatus(CREATED_INTERNAL_DRAFT);
+        source.setProcessStatus(SfDqtUploadProcessStatus.CREATED_INTERNAL_DRAFT.getCode());
         return draft;
     }
 
@@ -282,7 +288,11 @@ public class SfDqtUploadRecordServiceImpl implements ISfDqtUploadRecordService
     public List<SfWorkContactCandidate> selectContactCandidates(Integer contactScope, String jobNo)
     {
         validateContactScopeAndJobNo(contactScope, jobNo);
-        return workContactMapper.selectContactCandidates(contactScope, StringUtils.trim(jobNo));
+        return workContactMapper.selectContactCandidates(contactScope, StringUtils.trim(jobNo),
+                WorkflowInstanceStatus.RUNNING.getCode(), WorkflowInstanceStatus.COMPLETED.getCode(),
+                WorkflowInstanceStatus.TERMINATED.getCode(), WorkflowInstanceStatus.CANCELLED.getCode(),
+                SfWorkContactWorkflowStatus.DRAFT.getLabel(), SfWorkContactWorkflowStatus.PROCESSING.getLabel(),
+                SfWorkContactWorkflowStatus.CLOSED.getLabel(), SfWorkContactWorkflowStatus.TERMINATED.getLabel());
     }
 
     /** 关联工号只从已存在的厂内联系单读取，不受见证计划状态限制。 */
@@ -331,7 +341,9 @@ public class SfDqtUploadRecordServiceImpl implements ISfDqtUploadRecordService
         {
             throw new ServiceException("电气通上传记录已处理，请刷新后重试");
         }
-        if (uploadRecordMapper.markLinkedExistingContact(uploadId, expectedRevision, username) != 1)
+        if (uploadRecordMapper.markLinkedExistingContact(uploadId, expectedRevision,
+                SfDqtUploadProcessStatus.LINKED_EXISTING_CONTACT.getCode(),
+                SfDqtUploadProcessStatus.PENDING.getCode(), username) != 1)
         {
             throw new ServiceException("电气通上传记录已被更新，请刷新后重试");
         }
@@ -358,7 +370,9 @@ public class SfDqtUploadRecordServiceImpl implements ISfDqtUploadRecordService
         {
             throw new ServiceException("忽略原因长度不能超过500个字符");
         }
-        if (uploadRecordMapper.markIgnored(uploadId, expectedRevision, ignoreReason, username) != 1)
+        if (uploadRecordMapper.markIgnored(uploadId, expectedRevision, ignoreReason,
+                SfDqtUploadProcessStatus.IGNORED.getCode(),
+                SfDqtUploadProcessStatus.PENDING.getCode(), username) != 1)
         {
             throw new ServiceException("电气通上传记录已被更新，请刷新后重试");
         }
@@ -368,7 +382,7 @@ public class SfDqtUploadRecordServiceImpl implements ISfDqtUploadRecordService
     @Override
     public int countPendingUploadRecords()
     {
-        return uploadRecordMapper.countPendingUploadRecords();
+        return uploadRecordMapper.countPendingUploadRecords(SfDqtUploadProcessStatus.PENDING.getCode());
     }
 
     /** 锁定并验证仍可处理的上传记录；关联和忽略共用同一并发边界。 */
@@ -383,7 +397,7 @@ public class SfDqtUploadRecordServiceImpl implements ISfDqtUploadRecordService
         {
             throw new ServiceException("电气通上传记录不存在");
         }
-        if (!Objects.equals(source.getProcessStatus(), PENDING))
+        if (!Objects.equals(source.getProcessStatus(), SfDqtUploadProcessStatus.PENDING.getCode()))
         {
             throw new ServiceException("电气通上传记录已处理，请刷新后重试");
         }
@@ -551,7 +565,7 @@ public class SfDqtUploadRecordServiceImpl implements ISfDqtUploadRecordService
     /** 根据待处理状态、上传人和处理权限计算页面编辑能力。 */
     private void fillCanEdit(SfDqtUploadRecord record, Long currentUserId, boolean handler)
     {
-        record.setCanEdit(Objects.equals(record.getProcessStatus(), PENDING)
+        record.setCanEdit(Objects.equals(record.getProcessStatus(), SfDqtUploadProcessStatus.PENDING.getCode())
                 && (handler || Objects.equals(record.getUploaderUserId(), currentUserId)));
     }
 }
