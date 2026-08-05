@@ -14,20 +14,17 @@ import java.util.stream.Collectors;
  */
 public enum SfDispatchPlanWitnessStatus
 {
-    UNLINKED(0, "-", "default"),
-    CREATED(1, "已创建", "success");
+    UNLINKED(0, "-"),
+    CREATED(1, "已创建");
 
     private final int code;
 
     private final String label;
 
-    private final String listClass;
-
-    SfDispatchPlanWitnessStatus(int code, String label, String listClass)
+    SfDispatchPlanWitnessStatus(int code, String label)
     {
         this.code = code;
         this.label = label;
-        this.listClass = listClass;
     }
 
     public int getCode()
@@ -38,11 +35,6 @@ public enum SfDispatchPlanWitnessStatus
     public String getLabel()
     {
         return label;
-    }
-
-    public String getListClass()
-    {
-        return listClass;
     }
 
     /**
@@ -67,7 +59,7 @@ public enum SfDispatchPlanWitnessStatus
      */
     public static List<Option> options()
     {
-        return Arrays.stream(values()).map(item -> new Option(item.label, item.code, item.listClass))
+        return Arrays.stream(values()).map(item -> new Option(item.label, item.code))
             .collect(Collectors.toList());
     }
 
@@ -89,13 +81,10 @@ public enum SfDispatchPlanWitnessStatus
 
         private final int value;
 
-        private final String listClass;
-
-        public Option(String label, int value, String listClass)
+        public Option(String label, int value)
         {
             this.label = label;
             this.value = value;
-            this.listClass = listClass;
         }
 
         public String getLabel()
@@ -106,11 +95,6 @@ public enum SfDispatchPlanWitnessStatus
         public int getValue()
         {
             return value;
-        }
-
-        public String getListClass()
-        {
-            return listClass;
         }
     }
 }

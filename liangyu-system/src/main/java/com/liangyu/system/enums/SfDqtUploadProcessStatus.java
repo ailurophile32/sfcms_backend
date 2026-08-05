@@ -6,22 +6,19 @@ import java.util.List;
 /** 电气通上传记录处理状态。 */
 public enum SfDqtUploadProcessStatus
 {
-    PENDING(0, "待处理", "warning"),
-    CREATED_INTERNAL_DRAFT(1, "已创建内部单", "success"),
-    LINKED_EXISTING_CONTACT(2, "已关联已有单", "success"),
-    IGNORED(3, "已忽略", "default");
+    PENDING(0, "待处理"),
+    CREATED_INTERNAL_DRAFT(1, "已创建内部单"),
+    LINKED_EXISTING_CONTACT(2, "已关联已有单"),
+    IGNORED(3, "已忽略");
 
     private final int code;
 
     private final String label;
 
-    private final String listClass;
-
-    SfDqtUploadProcessStatus(int code, String label, String listClass)
+    SfDqtUploadProcessStatus(int code, String label)
     {
         this.code = code;
         this.label = label;
-        this.listClass = listClass;
     }
 
     public int getCode()
@@ -32,11 +29,6 @@ public enum SfDqtUploadProcessStatus
     public String getLabel()
     {
         return label;
-    }
-
-    public String getListClass()
-    {
-        return listClass;
     }
 
     public static SfDqtUploadProcessStatus fromCode(Integer code)
@@ -61,10 +53,10 @@ public enum SfDqtUploadProcessStatus
 
     public static List<Option> options()
     {
-        return Arrays.stream(values()).map(item -> new Option(item.label, item.code, item.listClass)).toList();
+        return Arrays.stream(values()).map(item -> new Option(item.label, item.code)).toList();
     }
 
-    public record Option(String label, int value, String listClass)
+    public record Option(String label, int value)
     {
     }
 }
