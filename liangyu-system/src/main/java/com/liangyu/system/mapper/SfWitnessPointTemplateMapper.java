@@ -27,6 +27,11 @@ public interface SfWitnessPointTemplateMapper
     List<Map<String, Object>> selectWitnessPointTemplateMetaOptions(@Param("menuId") Long menuId,
             @Param("dictTypes") List<String> dictTypes);
 
+    /** 按关键词限量查询见证点模板已有产品类型去重选项，并优先返回当前选中项。 */
+    List<Map<String, Object>> selectTemplateProductTypeOptions(@Param("keyword") String keyword,
+            @Param("selectedValue") String selectedValue, @Param("pageSize") Integer pageSize,
+            @Param("offset") Long offset);
+
     /**
      * 查询见证点模板明细列表。
      *
