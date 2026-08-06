@@ -55,9 +55,6 @@ public class SfDispatchPlanExportVo
     @Excel(name = "厂内见证计划状态")
     private String witnessPlanStatus;
 
-    @Excel(name = "是否监造")
-    private String isSupervised;
-
     @Excel(name = "执行工区")
     private String workArea;
 }

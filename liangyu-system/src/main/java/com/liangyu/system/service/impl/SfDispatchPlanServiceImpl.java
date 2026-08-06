@@ -48,7 +48,6 @@ import com.liangyu.system.domain.SfDispatchPlanDetail;
 import com.liangyu.system.domain.vo.SfDispatchImportErrorVo;
 import com.liangyu.system.domain.vo.SfDispatchPlanExportRequest;
 import com.liangyu.system.domain.vo.SfDispatchPlanExportVo;
-import com.liangyu.system.enums.BusinessYesNo;
 import com.liangyu.system.enums.SfDispatchImportStatus;
 import com.liangyu.system.enums.SfDispatchPlanWitnessStatus;
 import com.liangyu.system.mapper.SfDispatchImportLogMapper;
@@ -63,8 +62,7 @@ import com.liangyu.system.service.ISfDispatchPlanService;
  * 输入：页面表单、查询条件、Excel 文件、调度周期、纪要标题和当前操作人。
  * 输出：计划台账、制造作业计划明细、原子导入反馈、错误标注文件和数据库影响行数。
  * 约束：M-03 只维护前序计划数据；五个模板工作表按正式名称或明确别名匹配；
- * 厂内见证计划状态为可编辑的手工标记且默认“-”；计划日期必须为合法日期；
- * 是否监造以 0/1 数值保存。
+ * 厂内见证计划状态为可编辑的手工标记且默认“-”；计划日期必须为合法日期。
  *
  * @author codex
  */
@@ -72,8 +70,6 @@ import com.liangyu.system.service.ISfDispatchPlanService;
 public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
 {
     private static final String MANUFACTURING_SHEET_NAME = "制造作业计划";
-
-    private static final String SUPERVISION_AGREEMENT_HEADER = "是否监造";
 
     private static final String ACTION_ITEM_SHEET_NAME = "行动项跟踪";
 
@@ -92,7 +88,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
     private static final Map<String, List<String>> MANUFACTURING_HEADERS = createManufacturingHeaders();
 
     private static final List<String> REQUIRED_MANUFACTURING_FIELDS =
-        List.of("jobNo", "processName", "planStartDate", "planFinishDate", "isSupervised");
+        List.of("jobNo", "processName", "planStartDate", "planFinishDate");
 
     private static final Map<String, List<String>> IMPORT_SHEETS = createImportSheets();
 
@@ -123,7 +119,6 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
 
         Map<String, Object> meta = new LinkedHashMap<>();
         meta.put("dictTypes", dictTypes);
-        meta.put("isSupervisedOptions", BusinessYesNo.options());
         meta.put("witnessPlanStatusOptions", SfDispatchPlanWitnessStatus.options());
         meta.put("importStatusOptions", SfDispatchImportStatus.options());
         meta.put("excel", excel);
@@ -212,9 +207,8 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         headers.put("productType", List.of("产品类型"));
         headers.put("productionLine", List.of("条线"));
         headers.put("processName", List.of("工序"));
-        headers.put("planStartDate", List.of("计划开始日期"));
-        headers.put("planFinishDate", List.of("计划完工日期"));
-        headers.put("isSupervised", List.of(SUPERVISION_AGREEMENT_HEADER));
+        headers.put("planStartDate", List.of("计划开始日期", "计划开始"));
+        headers.put("planFinishDate", List.of("计划完工日期", "完工日期"));
         headers.put("workArea", List.of("执行工区"));
         return headers;
     }
@@ -588,10 +582,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         Map<String, String> workAreaLabels = loadWorkAreaDicts().stream()
             .collect(java.util.stream.Collectors.toMap(SfDictData::getDictValue, SfDictData::getDictLabel,
                 (left, right) -> left));
-        Map<Integer, String> yesNoLabels = Map.of(
-            BusinessYesNo.NO.getCode(), BusinessYesNo.NO.getLabel(),
-            BusinessYesNo.YES.getCode(), BusinessYesNo.YES.getLabel());
-        List<SfDispatchPlanExportVo> rows = buildExportRows(selectedPlans, workAreaLabels, yesNoLabels);
+        List<SfDispatchPlanExportVo> rows = buildExportRows(selectedPlans, workAreaLabels);
         try
         {
             FileUtils.setAttachmentResponseHeader(response, "生产调度计划明细.xlsx");
@@ -668,7 +659,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
      * 复用既有明细查询逐计划组装单 Sheet 行，避免改变 Mapper SQL，同时保留计划来源字段用于追溯。
      */
     private List<SfDispatchPlanExportVo> buildExportRows(List<SfDispatchPlan> plans,
-        Map<String, String> workAreaLabels, Map<Integer, String> yesNoLabels)
+        Map<String, String> workAreaLabels)
     {
         List<SfDispatchPlanExportVo> rows = new ArrayList<>();
         Comparator<SfDispatchPlanDetail> detailComparator = Comparator
@@ -697,9 +688,6 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
                 row.setPlanStartDate(detail.getPlanStartDate());
                 row.setPlanFinishDate(detail.getPlanFinishDate());
                 row.setWitnessPlanStatus(witnessPlanStatusLabel(detail.getWitnessPlanStatus()));
-                Integer isSupervised = detail.getIsSupervised();
-                row.setIsSupervised(isSupervised == null ? null
-                    : yesNoLabels.getOrDefault(isSupervised, String.valueOf(isSupervised)));
                 row.setWorkArea(workAreaLabels.getOrDefault(detail.getWorkArea(), detail.getWorkArea()));
                 rows.add(row);
             }
@@ -917,7 +905,6 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         boolean create, String operName)
     {
         normalizeDetail(detail);
-        detail.setIsSupervised(normalizeSupervised(detail.getIsSupervised()));
         detail.setWorkArea(matchWorkArea(detail.getWorkArea(), workAreas));
         detail.setProcessValue(matchPlanProcessValue(detail.getProcessName(), planProcesses));
         if (create)
@@ -963,7 +950,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
             {
                 throw new ServiceException("导入失败：缺少工作表“" + String.join("、", missingSheets) + "”，请更换正确模板文件");
             }
-            Sheet manufacturingSheet = importSheets.get(MANUFACTURING_SHEET_NAME);
+            Sheet manufacturingSheet = locateManufacturingSheet(workbook);
             result.actionItemCount = countSheetBusinessRows(importSheets.get(ACTION_ITEM_SHEET_NAME));
             result.externalServiceCount = countSheetBusinessRows(importSheets.get(EXTERNAL_SERVICE_SHEET_KEY));
             result.equipmentRepairCount = countSheetBusinessRows(importSheets.get(EQUIPMENT_REPAIR_SHEET_KEY));
@@ -1070,6 +1057,29 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         }
     }
 
+    /**
+     * 按列内容定位制造作业计划工作表。
+     *
+     * 为什么不再按固定 sheet 名匹配：真实调度会文件的制造数据常放在“11月”等月份命名的工作表，
+     * sheet 名不可控。改为遍历全部工作表，返回首个能识别出全部必需表头列的工作表，
+     * 从而摆脱对固定名称的依赖；找不到返回 null，由调用方按“无可导入数据”处理。
+     *
+     * @param workbook 导入工作簿
+     * @return 首个含全部必需列的工作表；无则 null
+     */
+    private Sheet locateManufacturingSheet(Workbook workbook)
+    {
+        for (int i = 0; i < workbook.getNumberOfSheets(); i++)
+        {
+            Sheet sheet = workbook.getSheetAt(i);
+            if (sheet != null && findHeader(sheet) != null)
+            {
+                return sheet;
+            }
+        }
+        return null;
+    }
+
     private Sheet findSheet(Workbook workbook, List<String> sheetAliases)
     {
         for (String sheetAlias : sheetAliases)
@@ -1167,14 +1177,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         {
             if (entry.getValue().contains(text))
             {
-                if (SUPERVISION_AGREEMENT_HEADER.equals(text))
-                {
-                    // 同一列同时登记业务字段和原始表头，后续按业务字段解析。
-                    header.columns.put(entry.getKey(), columnIndex);
-                    header.columns.put(SUPERVISION_AGREEMENT_HEADER, columnIndex);
-                    header.names.put(entry.getKey(), originalText);
-                }
-                else if (!header.columns.containsKey(entry.getKey()))
+                if (!header.columns.containsKey(entry.getKey()))
                 {
                     header.columns.put(entry.getKey(), columnIndex);
                     header.names.put(entry.getKey(), originalText);
@@ -1218,20 +1221,6 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         catch (ServiceException e)
         {
             result.addError("planFinishDate", header.get("planFinishDate"), e.getMessage());
-        }
-        String supervisedText = readText(row, header.get("isSupervised"));
-        if (header.containsKey(SUPERVISION_AGREEMENT_HEADER))
-        {
-            // “监造协议”记录协议存在性而非 Y/N，按业务确认仅以是否为空转换。
-            supervisedText = StringUtils.isBlank(supervisedText) ? "否" : "是";
-        }
-        try
-        {
-            detail.setIsSupervised(normalizeSupervised(supervisedText));
-        }
-        catch (ServiceException e)
-        {
-            result.addError("isSupervised", header.get("isSupervised"), e.getMessage());
         }
         try
         {
@@ -1285,10 +1274,6 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         {
             result.addError("planFinishDate", header.get("planFinishDate"), "计划完工日期不能早于计划开始日期");
         }
-        if (detail.getIsSupervised() == null && !result.hasError(header.get("isSupervised")))
-        {
-            result.addError("isSupervised", header.get("isSupervised"), "是否监造不能为空");
-        }
     }
 
     private boolean isBusinessRowBlank(Row row, Map<String, Integer> header)
@@ -1298,7 +1283,6 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
             readText(row, header.get("processName")),
             readText(row, header.get("planStartDate")),
             readText(row, header.get("planFinishDate")),
-            readText(row, header.get("isSupervised")),
             readText(row, header.get("productType")),
             readText(row, header.get("productionLine")),
             readText(row, header.get("workArea")));
@@ -1388,10 +1372,6 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         {
             throw new ServiceException("计划完工日期不能为空");
         }
-        if (BusinessYesNo.parseCode(detail.getIsSupervised()) == null)
-        {
-            throw new ServiceException("是否监造只能为0或1");
-        }
         if (SfDispatchPlanWitnessStatus.fromCode(detail.getWitnessPlanStatus()) == null)
         {
             throw new ServiceException("厂内见证计划状态只能选择“-”或“已创建”");
@@ -1400,38 +1380,6 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         {
             throw new ServiceException("计划完工日期不能早于计划开始日期");
         }
-    }
-
-    /**
-     * Normalize “是否监造” to numeric 0/1.
-     */
-    private Integer normalizeSupervised(Object value)
-    {
-        Integer code = BusinessYesNo.parseCode(value);
-        if (code != null)
-        {
-            return code;
-        }
-        if (value == null)
-        {
-            return BusinessYesNo.NO.getCode();
-        }
-        String text = StringUtils.trimToEmpty(String.valueOf(value));
-        if ("已签订".equals(text))
-        {
-            return BusinessYesNo.YES.getCode();
-        }
-        if ("未签订".equals(text))
-        {
-            return BusinessYesNo.NO.getCode();
-        }
-        return StringUtils.isBlank(text) ? BusinessYesNo.NO.getCode()
-            : throwInvalidSupervised(text);
-    }
-
-    private Integer throwInvalidSupervised(String text)
-    {
-        throw new ServiceException("是否监造[" + text + "]只能为0、1、是、否、Y、N、已签订或未签订");
     }
 
     private List<SfDictData> loadWorkAreaDicts()

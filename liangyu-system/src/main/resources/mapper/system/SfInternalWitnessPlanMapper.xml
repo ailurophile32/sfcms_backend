@@ -280,7 +280,6 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                ) as owner_name
         from sf_dispatch_plan_detail d
         where d.del_flag = '0'
-          and d.is_supervised = 1
           and d.job_no is not null
           and d.job_no != ''
           and (#{filter} is null or #{filter} = '' or d.job_no like concat('%', #{filter}, '%'))
@@ -302,7 +301,6 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                    select count(1)
                    from sf_dispatch_plan_detail dc
                    where dc.del_flag = '0'
-                     and dc.is_supervised = 1
                      and dc.job_no = d.job_no
                ) as notice_work_days,
                (
@@ -321,7 +319,6 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
           on t.plan_process = d.process_value
          and t.status = '0'
         where d.del_flag = '0'
-          and d.is_supervised = 1
           and d.job_no = #{jobNo}
         order by d.plan_finish_date asc, d.detail_id asc
     </select>
@@ -338,7 +335,6 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                    max(d.detail_id) as latest_id
             from sf_dispatch_plan_detail d
             where d.del_flag = '0'
-              and d.is_supervised = 1
               and d.job_no is not null
               and d.job_no != ''
               and (#{filter} is null or #{filter} = '' or d.job_no like concat('%', #{filter}, '%'))

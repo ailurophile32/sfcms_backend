@@ -6,9 +6,6 @@ import com.liangyu.common.annotation.Excel.ColumnType;
 import com.liangyu.common.annotation.Excel.Type;
 import com.liangyu.common.config.serializer.FlexibleDateDeserializer;
 import com.liangyu.common.core.domain.BaseEntity;
-import com.liangyu.system.enums.BusinessYesNo;
-import jakarta.validation.constraints.Max;
-import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -78,13 +75,6 @@ public class SfDispatchPlanDetail extends BaseEntity
     @Excel(name = "厂内见证计划状态", type = Type.EXPORT)
     private Integer witnessPlanStatus;
 
-    /** 是否监造（0否 1是） */
-    @Excel(name = "是否监造", readConverterExp = "0=否,1=是")
-    @NotNull(message = "是否监造不能为空")
-    @Min(value = 0, message = "是否监造只能为0或1")
-    @Max(value = 1, message = "是否监造只能为0或1")
-    private Integer isSupervised;
-
     /** 执行工区 */
     @Excel(name = "执行工区")
     @Size(max = 100, message = "执行工区长度不能超过100个字符")
@@ -95,13 +85,4 @@ public class SfDispatchPlanDetail extends BaseEntity
 
     /** 明细通用搜索 */
     private String filter;
-
-    /**
-     * Stores numeric 0/1.
-     */
-    public void setIsSupervised(Object isSupervised)
-    {
-        Integer code = BusinessYesNo.parseCode(isSupervised);
-        this.isSupervised = code != null || !(isSupervised instanceof Number number) ? code : number.intValue();
-    }
 }
