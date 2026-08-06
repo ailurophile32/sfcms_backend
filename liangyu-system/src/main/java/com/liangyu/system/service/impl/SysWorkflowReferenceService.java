@@ -6,7 +6,9 @@ import com.alibaba.fastjson2.JSONObject;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.StringUtils;
 import com.liangyu.system.domain.SysWorkflowConfig;
+import com.liangyu.system.enums.WorkflowTaskStatus;
 import com.liangyu.system.mapper.SysWorkflowConfigMapper;
+import com.liangyu.system.mapper.SysWorkflowTaskMapper;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -16,10 +18,14 @@ import org.springframework.stereotype.Service;
 public class SysWorkflowReferenceService
 {
     private static final String STATUS_ENABLED = "0";
+    private static final int RECORD_TYPE_TASK = 0;
     private static final Set<String> USER_KEYS = Set.of("userId", "staffIds", "operatorUserIds", "ccTargetIds");
 
     @Autowired
     private SysWorkflowConfigMapper workflowConfigMapper;
+
+    @Autowired
+    private SysWorkflowTaskMapper workflowTaskMapper;
 
     public void checkUserChangeAllowed(Long userId, String action)
     {
@@ -29,11 +35,30 @@ public class SysWorkflowReferenceService
         {
             throw new ServiceException("用户已被启用流程【" + flowName + "】引用，请先调整流程");
         }
+        if (hasPendingWorkflowTask(userId))
+        {
+            throw new ServiceException("用户存在未处理流程待办，请先处理或转办待办后再" + safeAction(action));
+        }
     }
 
     public boolean isUserReferenced(Long userId)
     {
         return StringUtils.isNotEmpty(findReferencedFlowName(userId));
+    }
+
+    private boolean hasPendingWorkflowTask(Long userId)
+    {
+        if (userId == null)
+        {
+            return false;
+        }
+        return workflowTaskMapper.existsAnyPendingWorkflowAssignee(
+                userId, RECORD_TYPE_TASK, WorkflowTaskStatus.PENDING.getCode());
+    }
+
+    private String safeAction(String action)
+    {
+        return StringUtils.isEmpty(action) ? "操作" : action;
     }
 
     private String findReferencedFlowName(Long id)

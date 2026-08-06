@@ -36,6 +36,10 @@ public interface SysWorkflowTaskMapper
     boolean existsPendingWorkflowAssignee(@Param("formKey") Integer formKey, @Param("userId") Long userId,
             @Param("taskRecordType") Integer taskRecordType, @Param("pendingStatus") Integer pendingStatus);
 
+    /** 判断用户是否仍有任意业务表单的未处理办理待办，用于删除、停用和失活前阻断用户失效。 */
+    boolean existsAnyPendingWorkflowAssignee(@Param("userId") Long userId,
+            @Param("taskRecordType") Integer taskRecordType, @Param("pendingStatus") Integer pendingStatus);
+
     /** 按传入业务编码查询指定用户当前仍可办理的顶部待办通知。 */
     List<SysWorkflowTask> selectPendingTaskNotices(@Param("userId") Long userId,
             @Param("pendingStatus") Integer pendingStatus, @Param("taskRecordType") Integer taskRecordType,
