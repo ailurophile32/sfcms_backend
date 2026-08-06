@@ -27,6 +27,7 @@ import com.liangyu.common.utils.SecurityUtils;
 import com.liangyu.common.utils.poi.ExcelUtil;
 import com.liangyu.framework.web.service.PermissionService;
 import com.liangyu.system.domain.SfInternalWitnessPlan;
+import com.liangyu.system.domain.dto.SfInternalWitnessBackTemplateRequest;
 import com.liangyu.system.enums.BusinessFormKey;
 import com.liangyu.system.service.ISfInternalWitnessPlanService;
 import com.liangyu.system.utils.SfInternalWitnessPlanOrderBy;
@@ -182,12 +183,22 @@ public class SfInternalWitnessPlanController extends BaseController
         return toAjax(internalWitnessPlanService.updateAttachmentJson(planId, body.get("attachmentJson"), getUsername()));
     }
 
+    /** 预检厂内见证计划反存到见证点模板的新增、覆盖、跳过和失败明细。 */
+    @Log(title = "厂内见证计划反存模板预检", businessType = BusinessType.OTHER)
+    @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:backTemplate')")
+    @PostMapping("/backTemplate/preview")
+    public AjaxResult backTemplatePreview(@RequestBody SfInternalWitnessBackTemplateRequest request)
+    {
+        return success(internalWitnessPlanService.previewBackToWitnessTemplate(request));
+    }
+
+    /** 按预检口径执行厂内见证计划反存到见证点模板写入。 */
     @Log(title = "厂内见证计划反存模板", businessType = BusinessType.INSERT)
     @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:backTemplate')")
     @PostMapping("/backTemplate")
-    public AjaxResult backTemplate(@RequestBody Long[] planIds)
+    public AjaxResult backTemplate(@RequestBody SfInternalWitnessBackTemplateRequest request)
     {
-        return toAjax(internalWitnessPlanService.backToWitnessTemplateByIds(planIds, getUsername()));
+        return success(internalWitnessPlanService.backToWitnessTemplate(request, getUsername()));
     }
 
     @Log(title = "从核电质量计划创建厂内见证计划", businessType = BusinessType.INSERT)
@@ -271,6 +282,18 @@ public class SfInternalWitnessPlanController extends BaseController
     public AjaxResult templateWorkAreas()
     {
         return success(internalWitnessPlanService.selectTemplateWorkAreaOptions());
+    }
+
+    /** 查询反存见证点模板产品类型远程下拉选项。 */
+    @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:list') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).INTERNAL_WITNESS_PLAN.code())")
+    @GetMapping("/template/product-type-options")
+    public AjaxResult templateProductTypes(@RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String selectedValue,
+            @RequestParam(required = false) Integer pageNum,
+            @RequestParam(required = false) Integer pageSize)
+    {
+        return success(internalWitnessPlanService.selectTemplateProductTypeOptions(keyword, selectedValue, pageNum,
+                pageSize));
     }
 
     @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:list') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).INTERNAL_WITNESS_PLAN.code())")

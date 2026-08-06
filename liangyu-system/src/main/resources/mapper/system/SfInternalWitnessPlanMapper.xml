@@ -225,6 +225,19 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         where plan_id = #{planId} and del_flag = '0'
     </update>
 
+    <select id="countActivePlansByTemplateIdExcluding" resultType="int">
+        select count(1)
+        from sf_internal_witness_plan
+        where del_flag = '0'
+          and template_id = #{templateId}
+          <if test="planIds != null and planIds.length > 0">
+              and plan_id not in
+              <foreach collection="planIds" item="planId" open="(" separator="," close=")">
+                  #{planId}
+              </foreach>
+          </if>
+    </select>
+
     <select id="selectNuclearPlanOptions" resultMap="SfInternalWitnessPlanResult">
         select p.plan_id as source_plan_id, 0 as source_type, p.project_name,
                p.plan_no as job_no

@@ -1253,7 +1253,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         JSONArray processRows = new JSONArray();
         for (List<List<String>> table : tables)
         {
-            // 老版广核 Word 模板会把明细拆成多个连续表格，这里统一追加后再重排序号。
+            // 老版广核 Word 模板会把明细拆成多个连续表格，导入时保留原表序号。
             fillCgnData(data, table);
             if (isCgnModificationTable(table))
             {
@@ -1265,7 +1265,6 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             }
         }
         validateCgnImportData(data);
-        renumberRows(processRows);
         return buildCgnImportResult(file, processRows, data, modRows);
     }
 
@@ -1288,7 +1287,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
 
     private JSONObject readCnncWordImport(MultipartFile file, String fileName) throws Exception
     {
-        // 中核 Word 模板明细可能跨多个表格，统一收集后按页面明细重新排序。
+        // 中核 Word 模板明细可能跨多个表格，导入时保留原表序号。
         List<List<List<String>>> tables = fileName.endsWith(".docx") ? readDocxTables(file) : readDocTables(file);
         JSONObject data = new JSONObject();
         JSONArray qualityRows = new JSONArray();
@@ -1301,7 +1300,6 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             }
         }
         validateCnncImportData(data);
-        renumberRows(qualityRows);
         JSONObject result = new JSONObject();
         result.put("templateType", TEMPLATE_CNNC);
         result.put("data", data);
@@ -1403,10 +1401,6 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         if (StringUtils.isEmpty(data.getString("process")))
         {
             missing.add("制造工序");
-        }
-        if (StringUtils.isEmpty(data.getString("jobNo")))
-        {
-            missing.add("工号Job No.");
         }
         if (!missing.isEmpty())
         {
@@ -1727,7 +1721,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
                 continue;
             }
             JSONObject row = new JSONObject();
-            row.put("no", String.valueOf(rows.size() + 1));
+            row.put("no", get(cells, 0));
             row.put("desc", get(cells, 1));
             row.put("appDocNo", get(cells, 2));
             row.put("appRev", get(cells, 3));
@@ -1770,7 +1764,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
                 continue;
             }
             JSONObject row = new JSONObject();
-            row.put("no", String.valueOf(rows.size() + 1));
+            row.put("no", get(cells, 0));
             row.put("procedure", get(cells, 1));
             row.put("docNo", get(cells, 2));
             row.put("docRev", get(cells, 3));
@@ -1802,14 +1796,6 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         return cleaned;
     }
 
-    private void renumberRows(JSONArray rows)
-    {
-        for (int i = 0; i < rows.size(); i++)
-        {
-            rows.getJSONObject(i).put("no", String.valueOf(i + 1));
-        }
-    }
-
     private boolean isCgnWordDataRow(List<String> cells)
     {
         if (cells.size() < 2)
@@ -1822,7 +1808,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         {
             return false;
         }
-        return first.matches("\\d+");
+        return !StringUtils.isEmpty(first);
     }
 
     private boolean isCnncWordDataRow(List<String> cells)
@@ -1837,7 +1823,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         {
             return false;
         }
-        return trim(cells.get(0)).matches("\\d+");
+        return !StringUtils.isEmpty(trim(cells.get(0)));
     }
 
     private List<String> compactCells(List<String> cells)
@@ -1941,7 +1927,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             JSONObject row = buildImportRow(lines.get(i), header, templateType);
             if (!isImportRowBlank(row, templateType))
             {
-                row.put("no", String.valueOf(rows.size() + 1));
+                fillDefaultSequenceNo(row, rows.size() + 1);
                 rows.add(row);
             }
         }
@@ -2097,7 +2083,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             JSONObject row = buildImportRow(sheetRow, header, templateType);
             if (!isImportRowBlank(row, templateType))
             {
-                row.put("no", String.valueOf(rows.size() + 1));
+                fillDefaultSequenceNo(row, rows.size() + 1);
                 rows.add(row);
             }
         }
@@ -2112,6 +2098,14 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             row.put(key, readCell(sheetRow, header.get(key)));
         }
         return row;
+    }
+
+    private void fillDefaultSequenceNo(JSONObject row, int fallbackNo)
+    {
+        if (StringUtils.isEmpty(row.getString("no")))
+        {
+            row.put("no", String.valueOf(fallbackNo));
+        }
     }
 
     private JSONObject buildImportRow(String[] cells, Map<String, Integer> header, Integer templateType)

@@ -37,6 +37,9 @@ public interface SfInternalWitnessPlanMapper
     int updateAttachmentJson(@Param("planId") Long planId, @Param("attachmentJson") String attachmentJson,
             @Param("updateBy") String updateBy);
 
+    /** 查询目标模板是否被本次选择之外的未删除厂内见证计划引用。 */
+    int countActivePlansByTemplateIdExcluding(@Param("templateId") Long templateId, @Param("planIds") Long[] planIds);
+
     List<SfInternalWitnessPlan> selectNuclearPlanOptions(@Param("filter") String filter,
             @Param("pageSize") Integer pageSize, @Param("offset") Long offset);
 

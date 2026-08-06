@@ -4,6 +4,8 @@ import java.util.List;
 import java.util.Map;
 import com.alibaba.fastjson2.JSONObject;
 import com.liangyu.system.domain.SfInternalWitnessPlan;
+import com.liangyu.system.domain.dto.SfInternalWitnessBackTemplateRequest;
+import com.liangyu.system.domain.vo.SfInternalWitnessBackTemplateResult;
 
 /**
  * 厂内见证计划 Service。
@@ -62,7 +64,12 @@ public interface ISfInternalWitnessPlanService
 
     int updateAttachmentJson(Long planId, String attachmentJson, String operName);
 
-    int backToWitnessTemplateByIds(Long[] planIds, String operName);
+    /** 预检厂内见证计划反存见证点模板的新增、覆盖、跳过和失败明细。 */
+    SfInternalWitnessBackTemplateResult previewBackToWitnessTemplate(SfInternalWitnessBackTemplateRequest request);
+
+    /** 按预检同口径执行厂内见证计划反存见证点模板写入。 */
+    SfInternalWitnessBackTemplateResult backToWitnessTemplate(SfInternalWitnessBackTemplateRequest request,
+            String operName);
 
     int createFromNuclearPlans(List<SfInternalWitnessPlan> plans, String operName);
 
@@ -87,6 +94,10 @@ public interface ISfInternalWitnessPlanService
 
     /** 查询工区数据字典中的启用项，作为厂内见证计划普通下拉选项。 */
     List<Map<String, Object>> selectTemplateWorkAreaOptions();
+
+    /** 按关键词远程查询见证点模板已有产品类型去重选项。 */
+    List<Map<String, Object>> selectTemplateProductTypeOptions(String keyword, String selectedValue, Integer pageNum,
+            Integer pageSize);
 
     /** 查询见证点模板中的工区-部件级联树。 */
     List<Map<String, Object>> selectTemplateComponentTree();

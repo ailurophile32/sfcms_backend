@@ -27,6 +27,8 @@ import com.liangyu.system.domain.SfInternalWitnessPlan;
 import com.liangyu.system.domain.SfWorkAreaStaff;
 import com.liangyu.system.domain.SfWorkAreaStaffUser;
 import com.liangyu.system.domain.SfWitnessPointTemplate;
+import com.liangyu.system.domain.dto.SfInternalWitnessBackTemplateRequest;
+import com.liangyu.system.domain.vo.SfInternalWitnessBackTemplateResult;
 import com.liangyu.system.domain.SysWorkflowInstance;
 import com.liangyu.system.domain.SysWorkflowTask;
 import com.liangyu.system.enums.BusinessFormKey;
@@ -75,6 +77,12 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     private static final String WORK_AREA_DICT = "work_area";
     private static final String WITNESS_POINT_DICT = "witness_point";
     private static final String PLAN_PROCESS_DICT = "plan_process";
+    private static final String BACK_TEMPLATE_SKIP = "skip";
+    private static final String BACK_TEMPLATE_OVERWRITE = "overwrite";
+    private static final String BACK_RESULT_CREATE = "create";
+    private static final String BACK_RESULT_OVERWRITE = "overwrite";
+    private static final String BACK_RESULT_SKIP = "skip";
+    private static final String BACK_RESULT_FAILED = "failed";
 
     @Autowired
     private SfInternalWitnessPlanMapper internalWitnessPlanMapper;
@@ -557,33 +565,187 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     }
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
-    public int backToWitnessTemplateByIds(Long[] planIds, String operName)
+    public SfInternalWitnessBackTemplateResult previewBackToWitnessTemplate(SfInternalWitnessBackTemplateRequest request)
     {
+        return buildBackTemplateResult(request, false, null);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public SfInternalWitnessBackTemplateResult backToWitnessTemplate(SfInternalWitnessBackTemplateRequest request,
+            String operName)
+    {
+        return buildBackTemplateResult(request, true, operName);
+    }
+
+    /**
+     * 反存预检与确认共用同一分类口径，避免预检显示和实际写入结果不一致。
+     */
+    private SfInternalWitnessBackTemplateResult buildBackTemplateResult(SfInternalWitnessBackTemplateRequest request,
+            boolean write, String operName)
+    {
+        Long[] planIds = request == null ? null : request.getPlanIds();
         requireIds(planIds, "请选择要反存到见证点模板的厂内见证计划");
-        int rows = 0;
+        String productType = StringUtils.trimToEmpty(request.getProductType());
+        if (StringUtils.isBlank(productType))
+        {
+            throw new ServiceException("请选择产品类型");
+        }
+        String conflictMode = StringUtils.defaultIfBlank(request.getConflictMode(), BACK_TEMPLATE_OVERWRITE);
+        if (!BACK_TEMPLATE_SKIP.equals(conflictMode) && !BACK_TEMPLATE_OVERWRITE.equals(conflictMode))
+        {
+            throw new ServiceException("冲突处理方式无效");
+        }
+        SfInternalWitnessBackTemplateResult result = new SfInternalWitnessBackTemplateResult();
+        result.setTotal(planIds.length);
         for (Long planId : planIds)
         {
-            SfInternalWitnessPlan plan = internalWitnessPlanMapper.selectInternalWitnessPlanById(planId);
-            if (plan == null)
+            appendBackTemplateRow(result, planId, productType, conflictMode, planIds, write, operName);
+        }
+        return result;
+    }
+
+    private void appendBackTemplateRow(SfInternalWitnessBackTemplateResult result, Long planId, String productType,
+            String conflictMode, Long[] planIds, boolean write, String operName)
+    {
+        SfInternalWitnessPlan plan = internalWitnessPlanMapper.selectInternalWitnessPlanById(planId);
+        if (plan == null)
+        {
+            addBackTemplateRow(result, null, null, BACK_RESULT_FAILED, "不可反存", "厂内见证计划不存在");
+            result.setFailed(result.getFailed() + 1);
+            return;
+        }
+        SfWitnessPointTemplate template = buildBackTemplate(productType, plan);
+        SfInternalWitnessBackTemplateResult.Row row = addBackTemplateRow(result, plan, template,
+                BACK_RESULT_FAILED, "不可反存", "");
+        String missing = missingBackTemplateField(template);
+        if (StringUtils.isNotBlank(missing))
+        {
+            row.setMessage("缺少" + missing);
+            result.setFailed(result.getFailed() + 1);
+            return;
+        }
+        SfWitnessPointTemplate existed = witnessPointTemplateMapper.selectWitnessPointTemplateByMatchKey(template);
+        if (existed == null)
+        {
+            row.setResult(BACK_RESULT_CREATE);
+            row.setResultLabel("新增");
+            row.setMessage("见证点模板中没有相同口径");
+            if (write)
             {
-                continue;
+                template.setCreateBy(operName);
+                if (witnessPointTemplateMapper.insertWitnessPointTemplate(template) <= 0)
+                {
+                    throw new ServiceException("反存见证点模板新增失败");
+                }
+                row.setTemplateId(template.getTemplateId());
             }
-            SfWitnessPointTemplate template = new SfWitnessPointTemplate();
-            template.setProductType("ITP");
-            template.setIsNuclear(plan.getSourceType() != null && plan.getSourceType() == 0 ? 1 : 0);
-            template.setWorkArea(StringUtils.defaultString(plan.getWorkArea()));
-            template.setComponentName(StringUtils.defaultString(plan.getComponentName()));
-            template.setWitnessPoint(StringUtils.defaultString(plan.getWitnessPoint()));
-            template.setPlanProcess(StringUtils.defaultString(plan.getPlanProcess()));
-            template.setMatchOffset(plan.getMatchOffset() == null ? 0 : plan.getMatchOffset());
-            template.setCreateBy(operName);
-            if (witnessPointTemplateMapper.selectWitnessPointTemplateByMatchKey(template) == null)
+            result.setCreated(result.getCreated() + 1);
+            return;
+        }
+        row.setTemplateId(existed.getTemplateId());
+        if (isSameBackTemplate(template, existed))
+        {
+            row.setResult(BACK_RESULT_SKIP);
+            row.setResultLabel("跳过");
+            row.setMessage("目标见证点模板完全一致");
+            result.setSkipped(result.getSkipped() + 1);
+            return;
+        }
+        if (existed.getTemplateId() != null
+                && internalWitnessPlanMapper.countActivePlansByTemplateIdExcluding(existed.getTemplateId(), planIds) > 0)
+        {
+            row.setResult(BACK_RESULT_FAILED);
+            row.setResultLabel("不可反存");
+            row.setMessage("目标见证点模板已被其他见证计划使用");
+            result.setFailed(result.getFailed() + 1);
+            return;
+        }
+        if (BACK_TEMPLATE_SKIP.equals(conflictMode))
+        {
+            row.setResult(BACK_RESULT_SKIP);
+            row.setResultLabel("跳过");
+            row.setMessage("目标见证点模板已存在且冲突处理为跳过");
+            result.setSkipped(result.getSkipped() + 1);
+            return;
+        }
+        row.setResult(BACK_RESULT_OVERWRITE);
+        row.setResultLabel("覆盖");
+        row.setMessage("目标见证点模板已存在且字段不一致");
+        if (write)
+        {
+            template.setTemplateId(existed.getTemplateId());
+            template.setUpdateBy(operName);
+            if (witnessPointTemplateMapper.updateWitnessPointTemplate(template) <= 0)
             {
-                rows += witnessPointTemplateMapper.insertWitnessPointTemplate(template);
+                throw new ServiceException("反存见证点模板覆盖失败");
             }
         }
-        return rows;
+        result.setOverwritten(result.getOverwritten() + 1);
+    }
+
+    private SfWitnessPointTemplate buildBackTemplate(String productType, SfInternalWitnessPlan plan)
+    {
+        SfWitnessPointTemplate template = new SfWitnessPointTemplate();
+        template.setProductType(productType);
+        template.setIsNuclear(plan.getSourceType() != null && plan.getSourceType() == 0 ? 1 : 0);
+        template.setWorkArea(StringUtils.trimToEmpty(plan.getWorkArea()));
+        template.setComponentName(StringUtils.trimToEmpty(plan.getComponentName()));
+        template.setWitnessPoint(StringUtils.trimToEmpty(plan.getWitnessPoint()));
+        template.setPlanProcess(StringUtils.trimToEmpty(plan.getPlanProcess()));
+        template.setMatchOffset(plan.getMatchOffset() == null ? 0 : plan.getMatchOffset());
+        return template;
+    }
+
+    private String missingBackTemplateField(SfWitnessPointTemplate template)
+    {
+        List<String> missing = new ArrayList<>();
+        if (StringUtils.isBlank(template.getWorkArea()))
+        {
+            missing.add("工区");
+        }
+        if (StringUtils.isBlank(template.getComponentName()))
+        {
+            missing.add("部件");
+        }
+        if (StringUtils.isBlank(template.getWitnessPoint()))
+        {
+            missing.add("见证点");
+        }
+        if (StringUtils.isBlank(template.getPlanProcess()))
+        {
+            missing.add("工序");
+        }
+        return String.join("、", missing);
+    }
+
+    private boolean isSameBackTemplate(SfWitnessPointTemplate source, SfWitnessPointTemplate target)
+    {
+        return Objects.equals(source.getIsNuclear(), target.getIsNuclear())
+                && Objects.equals(source.getWorkArea(), target.getWorkArea())
+                && Objects.equals(source.getComponentName(), target.getComponentName())
+                && Objects.equals(source.getWitnessPoint(), target.getWitnessPoint())
+                && Objects.equals(source.getPlanProcess(), target.getPlanProcess())
+                && Objects.equals(source.getMatchOffset(), target.getMatchOffset());
+    }
+
+    private SfInternalWitnessBackTemplateResult.Row addBackTemplateRow(SfInternalWitnessBackTemplateResult result,
+            SfInternalWitnessPlan plan, SfWitnessPointTemplate template, String rowResult, String resultLabel,
+            String message)
+    {
+        SfInternalWitnessBackTemplateResult.Row row = new SfInternalWitnessBackTemplateResult.Row();
+        row.setPlanId(plan == null ? null : plan.getPlanId());
+        row.setProductType(template == null ? null : template.getProductType());
+        row.setWorkArea(template == null ? null : template.getWorkArea());
+        row.setComponentName(template == null ? null : template.getComponentName());
+        row.setWitnessPoint(template == null ? null : template.getWitnessPoint());
+        row.setPlanProcess(template == null ? null : template.getPlanProcess());
+        row.setMatchOffset(template == null ? null : template.getMatchOffset());
+        row.setResult(rowResult);
+        row.setResultLabel(resultLabel);
+        row.setMessage(message);
+        result.getRows().add(row);
+        return row;
     }
 
     @Override
@@ -688,6 +850,15 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     public List<Map<String, Object>> selectTemplateWorkAreaOptions()
     {
         return dictOptions(WORK_AREA_DICT, false);
+    }
+
+    @Override
+    public List<Map<String, Object>> selectTemplateProductTypeOptions(String keyword, String selectedValue,
+            Integer pageNum, Integer pageSize)
+    {
+        return witnessPointTemplateMapper.selectTemplateProductTypeOptions(
+                OptionSearchUtils.normalizeKeyword(keyword), StringUtils.trimToEmpty(selectedValue),
+                OptionSearchUtils.normalizePageSize(pageSize), OptionSearchUtils.pageOffset(pageNum, pageSize));
     }
 
     @Override

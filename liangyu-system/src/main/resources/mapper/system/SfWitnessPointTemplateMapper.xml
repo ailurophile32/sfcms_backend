@@ -50,6 +50,28 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         order by t.dict_type asc, d.dict_sort asc, d.dict_code asc
     </select>
 
+    <select id="selectTemplateProductTypeOptions" resultType="java.util.HashMap">
+        select product_type as label, product_type as value
+        from sf_witness_point_template
+        where product_type is not null
+          and product_type != ''
+          <if test="keyword != null and keyword != ''">
+              and (
+                  replace(product_type, ' ', '') like concat('%', #{keyword}, '%')
+                  <if test="selectedValue != null and selectedValue != ''">
+                      or product_type = #{selectedValue}
+                  </if>
+              )
+          </if>
+        group by product_type
+        order by
+          <if test="selectedValue != null and selectedValue != ''">
+              case when product_type = #{selectedValue} then 0 else 1 end,
+          </if>
+          max(update_time) desc, max(create_time) desc, product_type asc
+        limit #{offset}, #{pageSize}
+    </select>
+
     <select id="selectWitnessPointTemplateList" parameterType="com.liangyu.system.domain.SfWitnessPointTemplate" resultMap="SfWitnessPointTemplateResult">
         <include refid="selectWitnessPointTemplateVo"/>
         <where>
