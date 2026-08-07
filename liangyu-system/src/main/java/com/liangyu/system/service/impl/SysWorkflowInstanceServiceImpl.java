@@ -50,7 +50,8 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     private static final int RECORD_TYPE_TASK = 0;
     private static final int RECORD_TYPE_CC_NOTICE = 2;
     private static final int READ_STATUS_UNREAD = 0;
-    private static final List<String> OPERATOR_STRATEGY_ORDER = List.of("role", "workArea", "department", "externalCompany");
+    private static final String OPERATOR_STRATEGY_ALL = "all";
+    private static final String OPERATOR_STRATEGY_INITIATOR = "initiator";
 
     private final SysWorkflowConfigMapper workflowConfigMapper;
 
@@ -405,6 +406,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         {
             throw new ServiceException("Workflow config has no nodes");
         }
+        resolveInitiatorAssignees(nodes, createBy);
         applyNodeAssigneeOverrides(nodes, nodeAssigneeOverrides);
         SysWorkflowInstance instance = new SysWorkflowInstance();
         instance.setConfigId(published.getConfigId());
@@ -453,6 +455,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         {
             throw new ServiceException("Workflow config has no nodes");
         }
+        resolveInitiatorAssignees(nodes, createBy);
         applyNodeAssigneeOverrides(nodes, nodeAssigneeOverrides);
         instance.setConfigId(published.getConfigId());
         instance.setFlowCode(published.getFlowCode());
@@ -581,6 +584,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         if (instance == null)
         {
             JSONArray nodes = readNodes(ensureEnabledWorkflowSnapshot(formKey, null).getConfigSnapshot());
+            resolveInitiatorAssignees(nodes, userId);
             JSONObject current = nodes.getJSONObject(0);
             if (!hasAction(current, "submit"))
             {
@@ -1470,8 +1474,13 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             {
                 boolean firstNonEndNode = !firstNonEndNodeSeen;
                 firstNonEndNodeSeen = true;
+                String strategy = operatorStrategy(node);
+                if (OPERATOR_STRATEGY_ALL.equals(strategy) && !firstNonEndNode)
+                {
+                    throw new ServiceException("流程节点「" + node.getString("name") + "」不能选择所有人办理人");
+                }
                 JSONArray assignees = resolveAssigneeSnapshots(node);
-                if (!firstNonEndNode && assignees.isEmpty())
+                if (!OPERATOR_STRATEGY_ALL.equals(strategy) && !OPERATOR_STRATEGY_INITIATOR.equals(strategy) && assignees.isEmpty())
                 {
                     throw new ServiceException("流程节点「" + node.getString("name") + "」未解析到可用办理人");
                 }
@@ -1501,6 +1510,11 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
 
     private JSONArray resolveAssigneeSnapshots(JSONObject node)
     {
+        String strategy = operatorStrategy(node);
+        if (OPERATOR_STRATEGY_ALL.equals(strategy) || OPERATOR_STRATEGY_INITIATOR.equals(strategy))
+        {
+            return new JSONArray();
+        }
         Map<Long, JSONObject> assignees = new LinkedHashMap<>();
         addConfiguredAssigneeSnapshots(assignees, node);
         JSONArray array = new JSONArray();
@@ -1510,7 +1524,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
 
     private void addConfiguredAssigneeSnapshots(Map<Long, JSONObject> assignees, JSONObject node)
     {
-        // 多种选择方式在配置页同时生效；运行快照按稳定顺序合并并以用户ID去重。
+        // 运行快照只读取当前激活策略，配置页未保存的切换缓存不能参与待办生成。
         for (JSONObject config : orderedOperatorConfigs(node))
         {
             addAssigneeSnapshots(assignees, config);
@@ -1549,41 +1563,20 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
 
     private JSONObject activeOperatorConfig(JSONObject node)
     {
-        String strategy = StringUtils.defaultIfEmpty(trim(node.getString("operatorStrategy")), "role");
+        String strategy = operatorStrategy(node);
         JSONObject configs = node.getJSONObject("operatorConfigs");
         JSONObject config = configs == null ? null : configs.getJSONObject(strategy);
         return config == null ? node : config;
     }
 
+    private String operatorStrategy(JSONObject node)
+    {
+        return StringUtils.defaultIfEmpty(trim(node.getString("operatorStrategy")), "role");
+    }
+
     private List<JSONObject> orderedOperatorConfigs(JSONObject node)
     {
-        // 配置页会同时保存多种办理人来源；运行时按固定顺序合并，避免当前页签丢人。
-        JSONObject configs = node.getJSONObject("operatorConfigs");
-        if (configs == null || configs.isEmpty())
-        {
-            return List.of(activeOperatorConfig(node));
-        }
-        List<JSONObject> ordered = new ArrayList<>();
-        for (String strategy : OPERATOR_STRATEGY_ORDER)
-        {
-            JSONObject config = configs.getJSONObject(strategy);
-            if (config != null)
-            {
-                ordered.add(config);
-            }
-        }
-        for (String strategy : configs.keySet())
-        {
-            if (!OPERATOR_STRATEGY_ORDER.contains(strategy))
-            {
-                JSONObject config = configs.getJSONObject(strategy);
-                if (config != null)
-                {
-                    ordered.add(config);
-                }
-            }
-        }
-        return ordered;
+        return List.of(activeOperatorConfig(node));
     }
 
     private void addAssigneeValues(JSONObject config, List<String> assigneeIds, List<String> assigneeNames)
@@ -1601,6 +1594,77 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         }
         addArray(assigneeIds, config.getJSONArray("operatorUserIds"));
         addArray(assigneeNames, config.getJSONArray("operatorUsers"));
+    }
+
+    private void resolveInitiatorAssignees(JSONArray nodes, String createBy)
+    {
+        JSONArray initiatorAssignees = null;
+        for (int i = 0; i < nodes.size(); i++)
+        {
+            JSONObject node = nodes.getJSONObject(i);
+            if (!isEndNode(node) && OPERATOR_STRATEGY_INITIATOR.equals(operatorStrategy(node)))
+            {
+                if (initiatorAssignees == null)
+                {
+                    initiatorAssignees = resolveInitiatorAssigneeArray(createBy);
+                }
+                node.put("assignees", copyAssigneeArray(initiatorAssignees));
+            }
+        }
+    }
+
+    private void resolveInitiatorAssignees(JSONArray nodes, Long userId)
+    {
+        JSONArray initiatorAssignees = null;
+        for (int i = 0; i < nodes.size(); i++)
+        {
+            JSONObject node = nodes.getJSONObject(i);
+            if (!isEndNode(node) && OPERATOR_STRATEGY_INITIATOR.equals(operatorStrategy(node)))
+            {
+                if (initiatorAssignees == null)
+                {
+                    initiatorAssignees = resolveAssigneeArrayByUserId(userId);
+                }
+                node.put("assignees", copyAssigneeArray(initiatorAssignees));
+            }
+        }
+    }
+
+    private JSONArray resolveInitiatorAssigneeArray(String createBy)
+    {
+        SysUser user = StringUtils.isEmpty(trim(createBy)) ? null : userMapper.selectUserByUserName(createBy);
+        if (user == null || user.getUserId() == null)
+        {
+            throw new ServiceException("流程发起人办理人未解析到有效用户");
+        }
+        return resolveAssigneeArrayByUserId(user.getUserId());
+    }
+
+    private JSONArray resolveAssigneeArrayByUserId(Long userId)
+    {
+        if (userId == null)
+        {
+            throw new ServiceException("流程发起人办理人未解析到有效用户");
+        }
+        Map<Long, JSONObject> assignees = new LinkedHashMap<>();
+        addAssignees(assignees, List.of(userId), null);
+        if (assignees.isEmpty())
+        {
+            throw new ServiceException("流程发起人办理人未解析到正常启用用户");
+        }
+        JSONArray array = new JSONArray();
+        array.addAll(assignees.values());
+        return array;
+    }
+
+    private JSONArray copyAssigneeArray(JSONArray source)
+    {
+        JSONArray copy = new JSONArray();
+        for (int i = 0; i < source.size(); i++)
+        {
+            copy.add(JSON.parseObject(source.getJSONObject(i).toJSONString()));
+        }
+        return copy;
     }
 
     private void applyNodeAssigneeOverrides(JSONArray nodes, Map<Integer, List<Long>> nodeAssigneeOverrides)

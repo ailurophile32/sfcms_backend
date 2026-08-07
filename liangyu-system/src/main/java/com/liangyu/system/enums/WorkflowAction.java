@@ -10,8 +10,10 @@ public enum WorkflowAction
     SUBMIT("submit", "提交", true),
     /** 撤回。 */
     WITHDRAW("withdraw", "撤回", true),
-    /** 退回。 */
-    REJECT("reject", "退回", true),
+    /** 驳回。 */
+    REJECT("reject", "驳回", true),
+    /** 回退。 */
+    ROLLBACK("rollback", "回退", true),
     /** 转办。 */
     TRANSFER("transfer", "转办", true),
     /** 沟通。 */
