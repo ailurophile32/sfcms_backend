@@ -73,6 +73,9 @@ public class SfNuclearQualityPlan extends BaseEntity
     /** 仅用于本次流程动作，不落业务表。 */
     private String workflowOpinion;
 
+    /** 回退动作选择的目标节点编码，仅用于本次流程动作。 */
+    private String rollbackTargetNodeCode;
+
     /** 不同模板的业务表单内容，流程只控制其分阶段编辑和校验。 */
     private String formJson;
 

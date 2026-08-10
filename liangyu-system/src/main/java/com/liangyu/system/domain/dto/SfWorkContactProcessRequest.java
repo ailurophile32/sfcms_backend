@@ -31,6 +31,9 @@ public class SfWorkContactProcessRequest
     @Size(max = 1000, message = "办理意见不能超过1000字")
     private String opinion;
 
+    /** 回退动作选择的目标节点编码；仅 rollback 动作读取，驳回不接收目标。 */
+    private String rollbackTargetNodeCode;
+
     /** 业务部门回复附件元数据 JSON；项目经理节点不接收。 */
     private String businessReplyAttachmentJson;
 

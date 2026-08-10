@@ -128,4 +128,6 @@ public class SfWitnessNotice extends BaseEntity
     private String submitButtonText;
     private JSONArray workflowNodes;
     private String workflowOpinion;
+    /** 回退动作选择的目标节点编码，仅用于本次流程动作。 */
+    private String rollbackTargetNodeCode;
 }

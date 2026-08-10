@@ -144,13 +144,23 @@ public class SfCnncQualityPlanChangeController extends BaseController
                 hasDraftSubmitPermission()));
     }
 
-    /** 保存必填退回意见并退回上一节点。 */
-    @Log(title = "中核质量计划变更单退回", businessType = BusinessType.UPDATE)
+    /** 保存必填驳回意见并驳回上一节点。 */
+    @Log(title = "中核质量计划变更单驳回", businessType = BusinessType.UPDATE)
     @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).CNNC_QUALITY_PLAN_CHANGE.code())")
     @PostMapping("/{changeId}/reject")
     public AjaxResult reject(@PathVariable Long changeId, @RequestBody(required = false) SfCnncQualityPlanChange change)
     {
         return success(changeService.rejectCnncQualityPlanChange(changeId, change, getUsername(), SecurityUtils.getUserId()));
+    }
+
+    /** 按流程配置回退到指定历史节点。 */
+    @Log(title = "中核质量计划变更单回退", businessType = BusinessType.UPDATE)
+    @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).CNNC_QUALITY_PLAN_CHANGE.code())")
+    @PostMapping("/{changeId}/rollback")
+    public AjaxResult rollback(@PathVariable Long changeId, @RequestBody(required = false) SfCnncQualityPlanChange change)
+    {
+        return success(changeService.rollbackCnncQualityPlanChange(changeId, change, getUsername(),
+                SecurityUtils.getUserId()));
     }
 
     /** 撤回到上一已办理节点，仅上一节点实际办理人可执行。 */

@@ -300,6 +300,25 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
 
     @Override
     @Transactional(rollbackFor = Exception.class)
+    public SfInternalWitnessPlan rollbackInternalWitnessPlan(Long planId, SfInternalWitnessPlan request, String operName,
+            Long userId)
+    {
+        String opinion = request == null ? null : StringUtils.trimToEmpty(request.getWorkflowOpinion());
+        SfInternalWitnessPlan current = requireLockedExisting(planId);
+        requireStatus(current, SfInternalWitnessPlanStatus.ISSUED_CONFIRMING);
+        SysWorkflowInstance active = requireWorkflowInstance(current);
+        requireCurrentNodeHasAssignees(active, userId);
+        int nodeIndex = active.getCurrentNodeIndex() == null ? NODE_CONFIRM : active.getCurrentNodeIndex();
+        SysWorkflowInstance instance = workflowInstanceService.rollbackWorkflowInstance(active.getInstanceId(),
+                nodeIndex, request == null ? null : request.getRollbackTargetNodeCode(), userId, operName, opinion, operName);
+        applyWorkflow(current, instance);
+        current.setUpdateBy(operName);
+        updateWorkflowState(current, operName);
+        return selectInternalWitnessPlanById(planId, userId);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
     public SfInternalWitnessPlan generateInternalWitnessNotice(Long planId, SfInternalWitnessPlan request,
             String operName, Long userId)
     {
@@ -342,6 +361,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
                 || Integer.valueOf(WorkflowInstanceStatus.CANCELLED.getCode()).equals(instance.getInstanceStatus())
                 ? instance.getUpdateTime() : null);
         result.put("logs", workflowInstanceService.selectWorkflowLogsByInstanceId(instance.getInstanceId()));
+        result.put("messages", workflowInstanceService.selectWorkflowMessagesByInstanceId(instance.getInstanceId(), null));
         Map<Integer, JSONObject> grouped = new LinkedHashMap<>();
         List<SysWorkflowTask> tasks = workflowInstanceService.selectWorkflowTaskHistory(instance.getInstanceId());
         if (tasks != null)
@@ -1264,6 +1284,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             item.put("actions", node.getJSONArray("actions"));
             item.put("submitButtonText", node.getString("submitButtonText"));
             item.put("allowReject", Boolean.TRUE.equals(node.getBoolean("allowReject")));
+            item.put("rollbackRule", node.get("rollbackRule"));
             result.add(item);
         }
         return result;

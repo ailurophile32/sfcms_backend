@@ -211,6 +211,9 @@ public class SfInternalWitnessPlan extends BaseEntity
     /** Workflow action opinion, saved to workflow task/log records. */
     private String workflowOpinion;
 
+    /** 回退动作选择的目标节点编码，仅用于本次流程动作。 */
+    private String rollbackTargetNodeCode;
+
     /** Selected assignees for the next confirmation node when issuing the plan. */
     private List<Long> nextAssigneeUserIds;
 

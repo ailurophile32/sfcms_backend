@@ -136,6 +136,7 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
         result.put("instanceStartTime", instance.getCreateTime());
         result.put("instanceEndTime", instance.getUpdateTime());
         result.put("logs", workflowInstanceService.selectWorkflowLogsByInstanceId(instance.getInstanceId()));
+        result.put("messages", workflowInstanceService.selectWorkflowMessagesByInstanceId(instance.getInstanceId(), null));
         Map<Integer, JSONObject> grouped = new LinkedHashMap<>();
         List<SysWorkflowTask> tasks = workflowInstanceService.selectWorkflowTaskHistory(instance.getInstanceId());
         if (tasks != null)
@@ -298,6 +299,26 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
         }
         SysWorkflowInstance instance = workflowInstanceService.rollbackWorkflowInstance(active.getInstanceId(),
                 nodeIndex, nodeIndex - 1, "reject", userId, operName,
+                change == null ? null : change.getWorkflowOpinion(), operName);
+        applyWorkflow(current, instance);
+        current.setUpdateBy(operName);
+        changeMapper.updateCnncQualityPlanChange(current);
+        return selectCnncQualityPlanChangeById(current.getChangeId(), userId);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public SfCnncQualityPlanChange rollbackCnncQualityPlanChange(Long changeId, SfCnncQualityPlanChange change,
+            String operName, Long userId)
+    {
+        SfCnncQualityPlanChange current = requireLockedExisting(changeId);
+        requireEditable(current);
+        requireCanOperate(current, userId, "回退");
+        current = saveIncoming(current, change, operName);
+        SysWorkflowInstance active = requireWorkflowInstance(current);
+        int nodeIndex = active.getCurrentNodeIndex() == null ? 0 : active.getCurrentNodeIndex();
+        SysWorkflowInstance instance = workflowInstanceService.rollbackWorkflowInstance(active.getInstanceId(),
+                nodeIndex, change == null ? null : change.getRollbackTargetNodeCode(), userId, operName,
                 change == null ? null : change.getWorkflowOpinion(), operName);
         applyWorkflow(current, instance);
         current.setUpdateBy(operName);
@@ -1002,6 +1023,7 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
         node.put("sectionKeys", source.get("sectionKeys"));
         node.put("actions", source.get("actions"));
         node.put("allowReject", source.get("allowReject"));
+        node.put("rollbackRule", source.get("rollbackRule"));
         node.put("signMode", source.get("signMode"));
         if (StringUtils.isNotEmpty(signNameKey))
         {

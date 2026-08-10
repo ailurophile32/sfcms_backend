@@ -56,6 +56,12 @@ public class SysWorkflowTask extends BaseEntity
     private Date dueTime;
     private Boolean overdue;
     private String noticeContent;
+    private String noticeSource;
+    private Long noticeId;
+    private Long messageRecipientId;
+    private String senderUserName;
+    private String content;
+    private String attachmentJson;
     /** 当前待办由退回生成时，展示上一轮退回任务的办理意见。 */
     private String returnReason;
     /** 页面查询范围：todo 待办、notice 通知、done 已办。 */

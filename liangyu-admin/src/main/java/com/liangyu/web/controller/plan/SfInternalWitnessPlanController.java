@@ -148,12 +148,22 @@ public class SfInternalWitnessPlanController extends BaseController
                 SecurityUtils.getUserId()));
     }
 
-    @Log(title = "Internal witness plan reject", businessType = BusinessType.UPDATE)
+    @Log(title = "厂内见证计划驳回", businessType = BusinessType.UPDATE)
     @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).INTERNAL_WITNESS_PLAN.code())")
     @PostMapping("/{planId}/reject")
     public AjaxResult rejectOne(@PathVariable Long planId, @RequestBody SfInternalWitnessPlan plan)
     {
         return success(internalWitnessPlanService.rejectInternalWitnessPlan(planId, plan, getUsername(),
+                SecurityUtils.getUserId()));
+    }
+
+    /** 按流程配置回退到指定历史节点。 */
+    @Log(title = "厂内见证计划回退", businessType = BusinessType.UPDATE)
+    @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).INTERNAL_WITNESS_PLAN.code())")
+    @PostMapping("/{planId}/rollback")
+    public AjaxResult rollbackOne(@PathVariable Long planId, @RequestBody(required = false) SfInternalWitnessPlan plan)
+    {
+        return success(internalWitnessPlanService.rollbackInternalWitnessPlan(planId, plan, getUsername(),
                 SecurityUtils.getUserId()));
     }
 

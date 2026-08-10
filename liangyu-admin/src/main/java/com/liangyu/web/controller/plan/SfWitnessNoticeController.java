@@ -140,13 +140,22 @@ public class SfWitnessNoticeController extends BaseController
                 SecurityUtils.getUserId(), hasDraftSubmitPermission()));
     }
 
-    /** 保存退回意见，并按实例快照退回上一节点。 */
-    @Log(title = "见证通知退回", businessType = BusinessType.UPDATE)
+    /** 保存驳回意见，并按实例快照驳回上一节点。 */
+    @Log(title = "见证通知驳回", businessType = BusinessType.UPDATE)
     @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
     @PostMapping("/{noticeId}/reject")
     public AjaxResult reject(@PathVariable Long noticeId, @RequestBody(required = false) SfWitnessNotice notice)
     {
         return success(witnessNoticeService.rejectWitnessNotice(noticeId, notice, getUsername(), SecurityUtils.getUserId()));
+    }
+
+    /** 按流程配置回退到指定历史节点。 */
+    @Log(title = "见证通知回退", businessType = BusinessType.UPDATE)
+    @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
+    @PostMapping("/{noticeId}/rollback")
+    public AjaxResult rollback(@PathVariable Long noticeId, @RequestBody(required = false) SfWitnessNotice notice)
+    {
+        return success(witnessNoticeService.rollbackWitnessNotice(noticeId, notice, getUsername(), SecurityUtils.getUserId()));
     }
 
     /** 撤回到上一已办理节点，仅上一节点实际办理人可执行。 */

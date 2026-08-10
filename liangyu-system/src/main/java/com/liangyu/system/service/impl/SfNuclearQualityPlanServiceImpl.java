@@ -183,6 +183,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
                 || Integer.valueOf(3).equals(instance.getInstanceStatus())
                 ? instance.getUpdateTime() : null);
         result.put("logs", workflowInstanceService.selectWorkflowLogsByInstanceId(instance.getInstanceId()));
+        result.put("messages", workflowInstanceService.selectWorkflowMessagesByInstanceId(instance.getInstanceId(), null));
         Map<Integer, JSONObject> grouped = new LinkedHashMap<>();
         List<SysWorkflowTask> tasks = workflowInstanceService.selectWorkflowTaskHistory(instance.getInstanceId());
         if (tasks != null)
@@ -596,6 +597,26 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         }
         SysWorkflowInstance instance = workflowInstanceService.rollbackWorkflowInstance(
                 requireInstanceId(current), stage - 1, stage - 2, "reject", userId, operName, workflowOpinion, operName);
+        applyWorkflow(current, instance);
+        current.setUpdateBy(operName);
+        planMapper.updateNuclearQualityPlan(current);
+        return selectNuclearQualityPlanById(current.getPlanId(), userId);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public SfNuclearQualityPlan rollbackNuclearQualityPlan(Long planId, SfNuclearQualityPlan plan, String operName,
+            Long userId)
+    {
+        String workflowOpinion = plan == null ? null : plan.getWorkflowOpinion();
+        SfNuclearQualityPlan current = requireLockedExisting(planId);
+        requireExpectedStage(current, plan);
+        requireCanOperate(current, userId, "回退");
+        current = saveIncoming(current, plan, operName, false);
+        int nodeIndex = (current.getStage() == null ? STAGE_IMPORT_DISTRIBUTION : current.getStage()) - 1;
+        SysWorkflowInstance instance = workflowInstanceService.rollbackWorkflowInstance(
+                requireInstanceId(current), nodeIndex, plan == null ? null : plan.getRollbackTargetNodeCode(),
+                userId, operName, workflowOpinion, operName);
         applyWorkflow(current, instance);
         current.setUpdateBy(operName);
         planMapper.updateNuclearQualityPlan(current);
@@ -2390,6 +2411,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             node.put("sectionKeys", source.get("sectionKeys"));
             node.put("actions", source.get("actions"));
             node.put("allowReject", source.get("allowReject"));
+            node.put("rollbackRule", source.get("rollbackRule"));
             node.put("signMode", source.get("signMode"));
             applyReviewNodeMetadata(node, nodeCode);
             values.add(node);

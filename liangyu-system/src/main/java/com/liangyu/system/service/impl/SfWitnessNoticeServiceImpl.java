@@ -168,6 +168,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         result.put("instanceStartTime", instance.getCreateTime());
         result.put("instanceEndTime", instance.getUpdateTime());
         result.put("logs", workflowInstanceService.selectWorkflowLogsByInstanceId(instance.getInstanceId()));
+        result.put("messages", workflowInstanceService.selectWorkflowMessagesByInstanceId(instance.getInstanceId(), null));
         Map<Integer, JSONObject> grouped = new LinkedHashMap<>();
         List<SysWorkflowTask> tasks = workflowInstanceService.selectWorkflowTaskHistory(instance.getInstanceId());
         if (tasks != null)
@@ -351,6 +352,30 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         String opinion = trim(incoming == null ? null : incoming.getWorkflowOpinion());
         SysWorkflowInstance instance = workflowInstanceService.rollbackWorkflowInstance(
                 active.getInstanceId(), nodeIndex, nodeIndex - 1, "reject", userId, operName, opinion, operName);
+        applyWorkflow(current, instance);
+        current.setUpdateBy(operName);
+        witnessNoticeMapper.updateWitnessNotice(current);
+        return selectWitnessNoticeById(current.getNoticeId(), userId);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public SfWitnessNotice rollbackWitnessNotice(Long noticeId, SfWitnessNotice incoming, String operName, Long userId)
+    {
+        SfWitnessNotice current = requireLockedExisting(noticeId);
+        requireEditable(current);
+        requireExpectedStage(current, incoming);
+        requireCanOperate(current, userId, "回退");
+        if (current.getWorkflowInstanceId() == null)
+        {
+            throw new ServiceException("流程尚未启动，不能回退");
+        }
+        current = saveIncoming(current, incoming, operName);
+        SysWorkflowInstance active = requireWorkflowInstance(current);
+        int nodeIndex = active.getCurrentNodeIndex() == null ? 0 : active.getCurrentNodeIndex();
+        SysWorkflowInstance instance = workflowInstanceService.rollbackWorkflowInstance(
+                active.getInstanceId(), nodeIndex, incoming == null ? null : incoming.getRollbackTargetNodeCode(),
+                userId, operName, trim(incoming == null ? null : incoming.getWorkflowOpinion()), operName);
         applyWorkflow(current, instance);
         current.setUpdateBy(operName);
         witnessNoticeMapper.updateWitnessNotice(current);
@@ -1244,6 +1269,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
             node.put("sectionKeys", source.get("sectionKeys"));
             node.put("actions", source.get("actions"));
             node.put("allowReject", source.get("allowReject"));
+            node.put("rollbackRule", source.get("rollbackRule"));
             node.put("signMode", source.get("signMode"));
             values.add(node);
         }

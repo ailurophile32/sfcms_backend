@@ -36,6 +36,12 @@
         <result property="dueTime" column="due_time"/>
         <result property="overdue" column="overdue"/>
         <result property="noticeContent" column="notice_content"/>
+        <result property="noticeSource" column="notice_source"/>
+        <result property="noticeId" column="notice_id"/>
+        <result property="messageRecipientId" column="message_recipient_id"/>
+        <result property="senderUserName" column="sender_user_name"/>
+        <result property="content" column="content"/>
+        <result property="attachmentJson" column="attachment_json"/>
         <result property="returnReason" column="return_reason"/>
         <result property="todoTotal" column="todo_total"/>
         <result property="unreadTotal" column="unread_total"/>
@@ -64,6 +70,12 @@
 
     <sql id="taskNoticeBase">
         select base.*,
+               'workflowTask' as notice_source,
+               base.task_id as notice_id,
+               null as message_recipient_id,
+               null as sender_user_name,
+               null as content,
+               null as attachment_json,
                <!-- 退回到当前节点后，新轮次待办展示上一轮退回意见，不额外落库冗余字段。 -->
                case when base.record_type = #{taskRecordType} and base.task_status = #{pendingStatus}
                     then (
@@ -249,6 +261,90 @@
         </choose>
     </select>
 
+
+    <select id="selectWorkflowNoticePage" resultMap="SysWorkflowTaskResult">
+        select * from (
+            select task_notice.* from (
+                <include refid="taskNoticeBase"/>
+                where base.record_type = #{ccNoticeRecordType}
+                  and base.task_status = #{pendingStatus}
+            ) task_notice
+            union all
+            select null as task_id,
+                   r.instance_id,
+                   3 as record_type,
+                   m.node_round,
+                   m.node_index,
+                   m.node_code,
+                   coalesce(i.current_node_name, m.node_name) as node_name,
+                   null as sign_mode,
+                   r.recipient_user_id as assignee_user_id,
+                   r.recipient_user_name as assignee_user_name,
+                   null as assignee_role_id,
+                   null as assignee_role_name,
+                   #{pendingStatus} as task_status,
+                   null as action_code,
+                   null as opinion,
+                   null as to_node_code,
+                   null as to_node_name,
+                   null as operate_time,
+                   r.notify_time,
+                   r.read_status,
+                   r.read_time,
+                   m.form_key,
+                   null as due_time,
+                   null as remark,
+                   m.create_time,
+                   null as update_by,
+                   null as update_time,
+                   r.del_flag,
+                   i.flow_name,
+                   i.business_id,
+                   i.business_no,
+                   i.create_by,
+                   menu.menu_name as form_name,
+                   menu.path as form_path,
+                   menu.component as form_component,
+                   menu.perms as form_perms,
+                   p.project_name,
+                   c.quality_plan_name,
+                   null as job_no,
+                   'workflowMessage' as notice_source,
+                   r.recipient_id as notice_id,
+                   r.recipient_id as message_recipient_id,
+                   m.sender_user_name,
+                   m.content,
+                   m.attachment_json,
+                   null as return_reason,
+                   0 as overdue,
+                   concat(ifnull(m.sender_user_name, 'workflow member'), ' left a message: ', left(ifnull(m.content, ''), 80)) as notice_content
+            from sys_workflow_message_recipient r
+            inner join sys_workflow_message m on m.message_id = r.message_id and m.del_flag = '0'
+            inner join sys_workflow_instance i on i.instance_id = r.instance_id and i.del_flag = '0'
+            left join sys_menu menu on menu.menu_id = i.form_type
+            left join sf_nuclear_quality_plan p on i.form_key = #{nuclearQualityPlanFormKey}
+                 and p.plan_id = i.business_id and p.del_flag = '0'
+            left join sf_cnnc_quality_plan_change c on i.form_key = #{cnncQualityPlanChangeFormKey}
+                 and c.change_id = i.business_id and c.del_flag = '0'
+            where r.recipient_user_id = #{userId}
+              and r.del_flag = '0'
+        ) base
+        <where>
+            <if test="query.formKey != null">and base.form_key = #{query.formKey}</if>
+            <if test="query.unreadOnly != null and query.unreadOnly">and base.read_status = #{unreadStatus}</if>
+            <if test="query.filter != null and query.filter != ''">
+                and (
+                    base.form_name like concat('%', #{query.filter}, '%')
+                    or base.notice_content like concat('%', #{query.filter}, '%')
+                    or base.business_no like concat('%', #{query.filter}, '%')
+                    or base.project_name like concat('%', #{query.filter}, '%')
+                    or base.quality_plan_name like concat('%', #{query.filter}, '%')
+                    or base.sender_user_name like concat('%', #{query.filter}, '%')
+                )
+            </if>
+        </where>
+        order by base.notify_time desc, base.notice_id desc
+    </select>
     <select id="selectWorkflowTaskSummary" resultMap="SysWorkflowTaskResult">
         <!-- 工作台统计只走任务表冗余字段和组合索引，避免列表查询的菜单/业务表 join 与 JSON 解析拖慢首页。 -->
         select coalesce(todo_total, 0) as todo_total,

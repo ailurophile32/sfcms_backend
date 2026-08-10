@@ -263,6 +263,24 @@ public class SfWorkContactController extends BaseController
         return success(summary);
     }
 
+    /** 回退到当前节点配置允许的历史节点，目标节点由后端快照最终校验。 */
+    @Log(title = "工作联系单回退", businessType = BusinessType.UPDATE)
+    @PreAuthorize("@ss.hasPermi('workContact:internalContact:query')"
+            + " or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).WORK_CONTACT.code())")
+    @PostMapping("/{contactId}/rollback")
+    public AjaxResult rollback(@PathVariable Long contactId,
+            @Validated @RequestBody SfWorkContactProcessRequest request)
+    {
+        SysWorkflowInstance instance = workContactService.rollbackCurrentNode(
+                contactId, request, getUsername(), SecurityUtils.getUserId());
+        Map<String, Object> summary = new LinkedHashMap<>();
+        summary.put("instanceId", instance.getInstanceId());
+        summary.put("currentNodeIndex", instance.getCurrentNodeIndex());
+        summary.put("currentNodeName", instance.getCurrentNodeName());
+        summary.put("revision", request.getExpectedRevision() + 1);
+        return success(summary);
+    }
+
     /** 撤回到上一已办理节点，仅上一节点实际办理人可执行。 */
     @Log(title = "工作联系单撤回", businessType = BusinessType.UPDATE)
     @PreAuthorize("@ss.hasPermi('workContact:internalContact:query')"

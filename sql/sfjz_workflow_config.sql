@@ -1,4 +1,4 @@
-﻿set names utf8mb4;
+set names utf8mb4;
 
 -- 回滚（按需手工执行，sys_workflow_instance 与原有任务历史不受影响）：
 -- delete from sys_role_menu where menu_id in (select menu_id from sys_menu where perms = 'system:workflowLog:list');
@@ -54,6 +54,7 @@ create table if not exists sys_workflow_instance (
   current_action varchar(50) default '' comment '最近动作',
   instance_status tinyint unsigned not null default 0 comment '实例状态（0运行中 1已完成 2已拒绝 3异常终止 4已取消）',
   config_snapshot longtext comment '流程配置快照JSON',
+  rollback_context_json longtext null comment '当前有效回退上下文JSON',
   del_flag char(1) not null default '0' comment '删除标志 0存在 2删除',
   create_by varchar(64) default '' comment '创建者',
   create_time datetime comment '创建时间',
@@ -251,7 +252,7 @@ alter table sys_workflow_instance
   modify current_assignee varchar(500) default '' comment '当前办理人编码快照',
   modify current_assignee_name varchar(500) default '' comment '当前办理人名称快照',
   modify current_action varchar(50) default '' comment '最近动作',
-  modify instance_status tinyint unsigned not null default 0 comment '实例状态（0运行中 1已完成 2已拒绝 3异常终止）',
+  modify instance_status tinyint unsigned not null default 0 comment '实例状态（0运行中 1已完成 2已拒绝 3异常终止 4已取消）',
   modify config_snapshot longtext comment '流程配置快照JSON',
   modify del_flag char(1) not null default '0' comment '删除标志 0存在 2删除',
   modify create_by varchar(64) default '' comment '创建者',
@@ -260,6 +261,33 @@ alter table sys_workflow_instance
   modify update_time datetime comment '更新时间',
   modify remark varchar(500) default '' comment '备注',
   comment='流程实例表';
+
+set @ddl := if((select count(*) from information_schema.columns where table_schema = database() and table_name = 'sys_workflow_instance' and column_name = 'rollback_context_json') = 0,
+  'alter table sys_workflow_instance add column rollback_context_json longtext null comment ''当前有效回退上下文JSON'' after config_snapshot',
+  'select 1');
+prepare stmt from @ddl; execute stmt; deallocate prepare stmt;
+
+-- 回退是独立于驳回(reject)的流程动作，业务页与通用流程均按 rollback 按钮权限校验。
+insert into sys_menu(menu_name, parent_id, order_num, path, component, query, route_name,
+  is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark)
+select concat(parent.menu_name, '回退'), parent.menu_id, 90, '#', '', '', '',
+  1, 0, 'F', '0', '0', concat(seed.perm_prefix, ':rollback'), '#', 'admin', sysdate(), '', null, ''
+from (
+  select 153 menu_id, 'planManagement:nuclearQualityPlan' perm_prefix union all
+  select 221, 'workContact:internalContact' union all
+  select 157, 'planManagement:witnessNotice' union all
+  select 158, 'planManagement:internalWitnessPlan' union all
+  select 189, 'planManagement:cnncQualityPlanChange'
+) seed
+inner join sys_menu parent on parent.menu_id = seed.menu_id
+where parent.menu_type in ('M', 'C')
+  and parent.del_flag = '0'
+  and not exists (
+    select 1 from sys_menu child
+    where child.parent_id = parent.menu_id
+      and child.perms = concat(seed.perm_prefix, ':rollback')
+      and child.del_flag = '0'
+  );
 
 -- 业务表主键统一为 bigint；仅当历史 business_id 全为数字时执行转换，避免破坏异常旧数据。
 set @ddl := if((select count(*) from information_schema.columns where table_schema = database() and table_name = 'sys_workflow_instance' and column_name = 'business_id') = 1
@@ -721,3 +749,44 @@ where c.status = 0
   and c.del_flag = '0'
 group by c.form_type, m.menu_name
 having count(*) > 1;
+
+create table if not exists sys_workflow_message (
+  message_id bigint not null auto_increment comment 'message id',
+  instance_id bigint not null comment 'workflow instance id',
+  config_id bigint null comment 'workflow config id',
+  form_key int null comment 'business form key',
+  business_id bigint null comment 'business primary id',
+  business_no varchar(100) null comment 'business no',
+  node_round int null comment 'node round',
+  node_index int null comment 'node index',
+  node_code varchar(100) null comment 'node code',
+  node_name varchar(100) null comment 'node name',
+  sender_user_id bigint null comment 'sender user id',
+  sender_user_name varchar(100) null comment 'sender user name',
+  content varchar(1000) not null comment 'message content',
+  attachment_json longtext null comment 'attachment json',
+  del_flag char(1) default '0' comment 'delete flag 0 normal 2 deleted',
+  create_by varchar(64) default '' comment 'created by',
+  create_time datetime comment 'created time',
+  primary key (message_id),
+  key idx_wf_message_instance_time (instance_id, create_time, message_id),
+  key idx_wf_message_business_time (form_key, business_id, create_time),
+  key idx_wf_message_sender_time (sender_user_id, create_time)
+) engine=InnoDB auto_increment=1 default charset=utf8mb4 comment='workflow communication message';
+
+create table if not exists sys_workflow_message_recipient (
+  recipient_id bigint not null auto_increment comment 'message recipient id',
+  message_id bigint not null comment 'message id',
+  instance_id bigint not null comment 'workflow instance id',
+  recipient_user_id bigint not null comment 'recipient user id',
+  recipient_user_name varchar(100) null comment 'recipient user name',
+  read_status tinyint default 0 comment 'read status 0 unread 1 read',
+  notify_time datetime comment 'notify time',
+  read_time datetime null comment 'read time',
+  del_flag char(1) default '0' comment 'delete flag 0 normal 2 deleted',
+  create_time datetime comment 'created time',
+  primary key (recipient_id),
+  unique key uk_wf_message_recipient_user (message_id, recipient_user_id),
+  key idx_wf_message_recipient_unread (recipient_user_id, read_status, notify_time),
+  key idx_wf_message_recipient_instance (instance_id, recipient_user_id, notify_time)
+) engine=InnoDB auto_increment=1 default charset=utf8mb4 comment='workflow communication message recipient';

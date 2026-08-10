@@ -10,6 +10,8 @@ import com.liangyu.system.domain.SysWorkflowConfig;
 import com.liangyu.system.domain.SysWorkflowConfigSnapshot;
 import com.liangyu.system.domain.SysWorkflowInstance;
 import com.liangyu.system.domain.SysWorkflowLog;
+import com.liangyu.system.domain.SysWorkflowMessage;
+import com.liangyu.system.domain.SysWorkflowMessageRecipient;
 import com.liangyu.system.domain.SysWorkflowTask;
 import com.liangyu.system.enums.WorkflowConfigStatus;
 import com.liangyu.system.enums.WorkflowInstanceStatus;
@@ -20,10 +22,12 @@ import com.liangyu.system.enums.WorkflowLogResultType;
 import com.liangyu.system.enums.WorkflowTaskStatus;
 import com.liangyu.system.enums.BusinessFormKey;
 import com.liangyu.system.mapper.SysUserMapper;
+import com.liangyu.system.mapper.SysWorkflowBusinessScopeMapper;
 import com.liangyu.system.mapper.SysWorkflowConfigSnapshotMapper;
 import com.liangyu.system.mapper.SysWorkflowConfigMapper;
 import com.liangyu.system.mapper.SysWorkflowInstanceMapper;
 import com.liangyu.system.mapper.SysWorkflowLogMapper;
+import com.liangyu.system.mapper.SysWorkflowMessageMapper;
 import com.liangyu.system.mapper.SysWorkflowTaskMapper;
 import com.liangyu.system.service.ISysWorkflowInstanceService;
 import java.util.ArrayList;
@@ -52,6 +56,16 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     private static final int READ_STATUS_UNREAD = 0;
     private static final String OPERATOR_STRATEGY_ALL = "all";
     private static final String OPERATOR_STRATEGY_INITIATOR = "initiator";
+    private static final String OPERATOR_STRATEGY_DEPARTMENT_ASSIGNEE = "departmentAssignee";
+    private static final String OPERATOR_STRATEGY_WORK_AREA_ASSIGNEE = "workAreaAssignee";
+    private static final String WORKFLOW_ACTION_SUBMIT = "submit";
+    private static final String WORKFLOW_ACTION_REJECT = "reject";
+    private static final String WORKFLOW_ACTION_ROLLBACK = "rollback";
+    private static final String WORKFLOW_ACTION_COMMUNICATE = "communicate";
+    private static final String ROLLBACK_RANGE_ALL_PREVIOUS = "allPrevious";
+    private static final String ROLLBACK_RANGE_PREVIOUS = "previous";
+    private static final String ROLLBACK_RANGE_SPECIFIED = "specified";
+    private static final String ROLLBACK_RESUBMIT_DIRECT_CURRENT = "directCurrent";
 
     private final SysWorkflowConfigMapper workflowConfigMapper;
 
@@ -65,10 +79,16 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
 
     private final SysWorkflowLogMapper workflowLogMapper;
 
+    private final SysWorkflowMessageMapper workflowMessageMapper;
+
+    private final SysWorkflowBusinessScopeMapper workflowBusinessScopeMapper;
+
     @Autowired
     public SysWorkflowInstanceServiceImpl(SysWorkflowConfigMapper workflowConfigMapper,
             SysWorkflowInstanceMapper workflowInstanceMapper, SysWorkflowConfigSnapshotMapper workflowConfigSnapshotMapper,
-            SysUserMapper userMapper, SysWorkflowTaskMapper workflowTaskMapper, SysWorkflowLogMapper workflowLogMapper)
+            SysUserMapper userMapper, SysWorkflowTaskMapper workflowTaskMapper, SysWorkflowLogMapper workflowLogMapper,
+            SysWorkflowMessageMapper workflowMessageMapper,
+            SysWorkflowBusinessScopeMapper workflowBusinessScopeMapper)
     {
         this.workflowConfigMapper = workflowConfigMapper;
         this.workflowInstanceMapper = workflowInstanceMapper;
@@ -76,6 +96,8 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         this.userMapper = userMapper;
         this.workflowTaskMapper = workflowTaskMapper;
         this.workflowLogMapper = workflowLogMapper;
+        this.workflowMessageMapper = workflowMessageMapper;
+        this.workflowBusinessScopeMapper = workflowBusinessScopeMapper;
     }
 
     @Override
@@ -465,6 +487,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         instance.setBusinessNo(trim(businessNo));
         instance.setConfigSnapshot(configSnapshot.toJSONString());
         instance.setCurrentAction(null);
+        instance.setRollbackContextJson(null);
         instance.setInstanceStatus(WorkflowInstanceStatus.RUNNING.getCode());
         instance.setRemark(trim(createBy));
         instance.setUpdateBy(createBy);
@@ -542,7 +565,11 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
                     WorkflowTaskStatus.CANCELLED.getCode(), WorkflowTaskStatus.PENDING.getCode(),
                     "节点已由" + operator + "办理", updateBy);
         }
-        int nextIndex = (instance.getCurrentNodeIndex() == null ? 0 : instance.getCurrentNodeIndex()) + 1;
+        int currentNodeIndex = instance.getCurrentNodeIndex() == null ? 0 : instance.getCurrentNodeIndex();
+        JSONObject rollbackContext = activeRollbackContext(instance);
+        int nextIndex = nextNodeIndexForAdvance(instance, rollbackContext, currentNodeIndex);
+        boolean consumeRollbackContext = rollbackContext != null
+                && currentNodeIndex == rollbackContext.getIntValue("toNodeIndex");
         if (nextIndex >= nodes.size() || isEndNode(nodes.getJSONObject(nextIndex)))
         {
             if (nextIndex < nodes.size())
@@ -552,6 +579,10 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
                 updateTaskTarget(instance, task);
             }
             instance.setInstanceStatus(WorkflowInstanceStatus.COMPLETED.getCode());
+            if (consumeRollbackContext)
+            {
+                instance.setRollbackContextJson(null);
+            }
             workflowInstanceMapper.updateWorkflowInstance(instance);
             insertLog(instance, logTask, WorkflowLogEventType.fromAction(action), WorkflowLogResultType.ADVANCED,
                     0, operatorUserId, operator, WorkflowLogEventType.fromAction(action).getLabel(), normalizedOpinion);
@@ -560,12 +591,18 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
                     1, null, "系统", "流程自动办结", null);
             return instance;
         }
+        JSONObject nextNode = nodes.getJSONObject(nextIndex);
+        prepareNodeEntryAssignees(instance, nextNode, nextIndex, shouldUseHistoricalAllAssignees(rollbackContext, currentNodeIndex, nextNode));
         applyNode(instance, nodes, nextIndex);
+        if (consumeRollbackContext)
+        {
+            instance.setRollbackContextJson(null);
+        }
         setTaskTarget(logTask, instance);
         updateTaskTarget(instance, task);
         workflowInstanceMapper.updateWorkflowInstance(instance);
-        createNodeTasks(instance, nodes.getJSONObject(nextIndex));
-        createCcNotificationTasks(instance, nodes.getJSONObject(nextIndex));
+        createNodeTasks(instance, nextNode);
+        createCcNotificationTasks(instance, nextNode);
         insertLog(instance, logTask, WorkflowLogEventType.fromAction(action), WorkflowLogResultType.ADVANCED,
                 0, operatorUserId, operator, WorkflowLogEventType.fromAction(action).getLabel(), normalizedOpinion);
         insertCancelledLogs(instance, logTask, cancelledTasks, operator);
@@ -590,7 +627,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             {
                 throw new ServiceException("当前节点不允许执行该动作");
             }
-            return previewAdvanceTarget(nodes, 0);
+            return previewAdvanceTarget(nodes, 0, formKey, businessId);
         }
         if (!formKey.equals(normalizeInstanceFormKey(instance)))
         {
@@ -620,10 +657,10 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
                 return previewStayOnCurrentNode(current, currentIndex, pending, userId);
             }
         }
-        return previewAdvanceTarget(nodes, currentIndex);
+        return previewAdvanceTarget(instance, nodes, currentIndex);
     }
 
-    private JSONObject previewAdvanceTarget(JSONArray nodes, int currentIndex)
+    private JSONObject previewAdvanceTarget(JSONArray nodes, int currentIndex, Integer formKey, Long businessId)
     {
         JSONObject current = nodes.getJSONObject(currentIndex);
         int targetIndex = currentIndex + 1;
@@ -639,6 +676,38 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         preview.put("targetNodeCode", nodeCode(target, targetIndex));
         preview.put("targetNodeName", target.getString("name"));
         preview.put("completed", isEndNode(target));
+        resolveNodeEntryAssignees(target, formKey, businessId);
+        JSONArray assignees = isEndNode(target) ? new JSONArray() : previewAssignees(target);
+        preview.put("assignees", assignees);
+        if (!isEndNode(target) && assignees.isEmpty())
+        {
+            preview.put("emptyReason", "流程节点「" + target.getString("name") + "」未解析到可用办理人");
+        }
+        return preview;
+    }
+
+    private JSONObject previewAdvanceTarget(SysWorkflowInstance instance, JSONArray nodes, int currentIndex)
+    {
+        JSONObject rollbackContext = activeRollbackContext(instance);
+        int targetIndex = nextNodeIndexForAdvance(instance, rollbackContext, currentIndex);
+        JSONObject current = nodes.getJSONObject(currentIndex);
+        JSONObject preview = previewBase(current, currentIndex, false);
+        if (targetIndex >= nodes.size())
+        {
+            preview.put("completed", true);
+            preview.put("targetNodeName", "流程办结");
+            preview.put("assignees", new JSONArray());
+            return preview;
+        }
+        JSONObject target = nodes.getJSONObject(targetIndex);
+        preview.put("targetNodeCode", nodeCode(target, targetIndex));
+        preview.put("targetNodeName", target.getString("name"));
+        preview.put("completed", isEndNode(target));
+        if (!isEndNode(target))
+        {
+            prepareNodeEntryAssignees(instance, target, targetIndex,
+                    shouldUseHistoricalAllAssignees(rollbackContext, currentIndex, target));
+        }
         JSONArray assignees = isEndNode(target) ? new JSONArray() : previewAssignees(target);
         preview.put("assignees", assignees);
         if (!isEndNode(target) && assignees.isEmpty())
@@ -711,33 +780,33 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     public SysWorkflowInstance rollbackWorkflowInstance(Long instanceId, int expectedNodeIndex, int targetNodeIndex, String action,
             Long operatorUserId, String operator, String opinion, String updateBy)
     {
-        // 退回仅允许上一节点，并无条件取消同轮其他办理人的待办。
+        // 历史 reject 契约保留为驳回上一节点，新的跨节点回退走 rollback 专用入口。
         String normalizedOpinion = normalizeOpinion(opinion);
         if (StringUtils.isEmpty(normalizedOpinion))
         {
-            throw new ServiceException("退回意见不能为空");
+            throw new ServiceException("驳回意见不能为空");
         }
         SysWorkflowInstance instance = requireLocked(instanceId);
         requireExpectedNode(instance, expectedNodeIndex);
         if (!Integer.valueOf(WorkflowInstanceStatus.RUNNING.getCode()).equals(instance.getInstanceStatus()))
         {
-            throw new ServiceException("流程实例已结束，不能退回");
+            throw new ServiceException("流程实例已结束，不能驳回");
         }
         JSONArray nodes = readNodes(instance.getConfigSnapshot());
         action = trim(action);
         JSONObject current = nodes.getJSONObject(instance.getCurrentNodeIndex() == null ? 0 : instance.getCurrentNodeIndex());
         if (StringUtils.isEmpty(action) || !hasAction(current, action))
         {
-            throw new ServiceException("当前节点不允许执行该退回动作");
+            throw new ServiceException("当前节点不允许执行该驳回动作");
         }
         int currentNodeIndex = instance.getCurrentNodeIndex() == null ? 0 : instance.getCurrentNodeIndex();
         if (targetNodeIndex != currentNodeIndex - 1)
         {
-            throw new ServiceException("只能退回上一节点");
+            throw new ServiceException("只能驳回上一节点");
         }
         if (targetNodeIndex < 0 || targetNodeIndex >= nodes.size() || isEndNode(nodes.getJSONObject(targetNodeIndex)))
         {
-            throw new ServiceException("退回节点不正确");
+            throw new ServiceException("驳回节点不正确");
         }
         SysWorkflowTask task = requirePendingTask(instance, operatorUserId);
         List<SysWorkflowTask> cancelledTasks = workflowTaskMapper.selectPendingWorkflowTasks(instanceId,
@@ -754,6 +823,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         instance.setCurrentAction(action);
         instance.setRemark(trim(operator));
         instance.setUpdateBy(updateBy);
+        instance.setRollbackContextJson(null);
         applyNode(instance, nodes, targetNodeIndex);
         task.setToNodeCode(instance.getCurrentNodeCode());
         task.setToNodeName(instance.getCurrentNodeName());
@@ -764,6 +834,66 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         createCcNotificationTasks(instance, nodes.getJSONObject(targetNodeIndex));
         insertLog(instance, task, WorkflowLogEventType.fromAction(action), WorkflowLogResultType.REJECTED,
                 0, operatorUserId, operator, WorkflowLogEventType.fromAction(action).getLabel(), normalizedOpinion);
+        insertCancelledLogs(instance, task, cancelledTasks, operator);
+        return instance;
+    }
+
+    @Override
+    @Transactional
+    public SysWorkflowInstance rollbackWorkflowInstance(Long instanceId, int expectedNodeIndex, String targetNodeCode,
+            Long operatorUserId, String operator, String opinion, String updateBy)
+    {
+        // 回退允许跨历史节点，但目标、重新提交方式和所有人待办来源均只信任实例快照。
+        String normalizedOpinion = normalizeOpinion(opinion);
+        if (StringUtils.isEmpty(normalizedOpinion))
+        {
+            throw new ServiceException("回退原因不能为空");
+        }
+        SysWorkflowInstance instance = requireLocked(instanceId);
+        requireExpectedNode(instance, expectedNodeIndex);
+        if (!Integer.valueOf(WorkflowInstanceStatus.RUNNING.getCode()).equals(instance.getInstanceStatus()))
+        {
+            throw new ServiceException("流程实例已结束，不能回退");
+        }
+        JSONArray nodes = readNodes(instance.getConfigSnapshot());
+        int currentNodeIndex = instance.getCurrentNodeIndex() == null ? 0 : instance.getCurrentNodeIndex();
+        JSONObject current = nodes.getJSONObject(currentNodeIndex);
+        if (!hasAction(current, WORKFLOW_ACTION_ROLLBACK))
+        {
+            throw new ServiceException("当前节点不允许执行回退");
+        }
+        requireWorkflowActionButtonPermission(instance, WORKFLOW_ACTION_ROLLBACK, operatorUserId);
+        int targetNodeIndex = resolveRollbackTargetIndex(nodes, currentNodeIndex, targetNodeCode);
+        JSONObject targetNode = nodes.getJSONObject(targetNodeIndex);
+        prepareNodeEntryAssignees(instance, targetNode, targetNodeIndex, OPERATOR_STRATEGY_ALL.equals(operatorStrategy(targetNode)));
+        SysWorkflowTask task = requirePendingTask(instance, operatorUserId);
+        List<SysWorkflowTask> cancelledTasks = workflowTaskMapper.selectPendingWorkflowTasks(instanceId,
+                instance.getCurrentNodeRound(), RECORD_TYPE_TASK, WorkflowTaskStatus.PENDING.getCode());
+        JSONObject context = buildRollbackContext(instance, current, currentNodeIndex, targetNode, targetNodeIndex,
+                task, operatorUserId, operator);
+        task.setTaskStatus(WorkflowTaskStatus.REJECTED.getCode());
+        task.setActionCode(WORKFLOW_ACTION_ROLLBACK);
+        task.setOpinion(normalizedOpinion);
+        task.setUpdateBy(updateBy);
+        workflowTaskMapper.updateWorkflowTask(task);
+        workflowTaskMapper.cancelPendingWorkflowTasks(instanceId, instance.getCurrentNodeRound(), task.getTaskId(),
+                WorkflowTaskStatus.CANCELLED.getCode(), WorkflowTaskStatus.PENDING.getCode(), "节点已回退", updateBy);
+        workflowTaskMapper.cancelPendingWorkflowNotices(instanceId, instance.getCurrentNodeRound(),
+                WorkflowTaskStatus.CANCELLED.getCode(), WorkflowTaskStatus.PENDING.getCode(), "节点已回退", updateBy);
+        instance.setCurrentAction(WORKFLOW_ACTION_ROLLBACK);
+        instance.setRemark(trim(operator));
+        instance.setUpdateBy(updateBy);
+        instance.setRollbackContextJson(context.toJSONString());
+        applyNode(instance, nodes, targetNodeIndex);
+        task.setToNodeCode(instance.getCurrentNodeCode());
+        task.setToNodeName(instance.getCurrentNodeName());
+        workflowTaskMapper.updateWorkflowTask(task);
+        updateCancelledTaskTarget(instance, task);
+        workflowInstanceMapper.updateWorkflowInstance(instance);
+        createNodeTasks(instance, targetNode);
+        createCcNotificationTasks(instance, targetNode);
+        insertLog(instance, task, WorkflowLogEventType.ROLLBACK, WorkflowLogResultType.ROLLED_BACK,
+                0, operatorUserId, operator, WorkflowLogEventType.ROLLBACK.getLabel(), normalizedOpinion);
         insertCancelledLogs(instance, task, cancelledTasks, operator);
         return instance;
     }
@@ -794,6 +924,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         workflowTaskMapper.cancelPendingWorkflowNotices(instanceId, instance.getCurrentNodeRound(),
                 WorkflowTaskStatus.CANCELLED.getCode(), WorkflowTaskStatus.PENDING.getCode(), "流程已终止", updateBy);
         instance.setCurrentAction("terminate");
+        instance.setRollbackContextJson(null);
         instance.setInstanceStatus(WorkflowInstanceStatus.TERMINATED.getCode());
         instance.setRemark(trim(operator));
         instance.setUpdateBy(updateBy);
@@ -841,6 +972,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
                 WorkflowTaskStatus.CANCELLED.getCode(), WorkflowTaskStatus.PENDING.getCode(), "流程已撤回", updateBy);
         SysWorkflowTask logTask = transientTask(instance);
         instance.setCurrentAction("withdraw");
+        instance.setRollbackContextJson(null);
         instance.setRemark(trim(operator));
         instance.setUpdateBy(updateBy);
         if (currentNodeIndex <= 0)
@@ -926,17 +1058,100 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         return workflowTaskMapper.selectWorkflowTaskHistory(instanceId);
     }
 
+
+    @Override
+    @Transactional
+    public SysWorkflowMessage communicateWorkflowInstance(Long instanceId, int expectedNodeIndex, List<Long> recipientUserIds,
+            String content, String attachmentJson, Long operatorUserId, String operator, String updateBy)
+    {
+        SysWorkflowInstance instance = requireLocked(instanceId);
+        requireExpectedNode(instance, expectedNodeIndex);
+        if (!Integer.valueOf(WorkflowInstanceStatus.RUNNING.getCode()).equals(instance.getInstanceStatus()))
+        {
+            throw new ServiceException("\u6d41\u7a0b\u5b9e\u4f8b\u5df2\u7ed3\u675f\uff0c\u4e0d\u80fd\u7ee7\u7eed\u6c9f\u901a");
+        }
+        JSONArray nodes = readNodes(instance.getConfigSnapshot());
+        JSONObject current = nodes.getJSONObject(instance.getCurrentNodeIndex() == null ? 0 : instance.getCurrentNodeIndex());
+        if (!hasAction(current, WORKFLOW_ACTION_COMMUNICATE))
+        {
+            throw new ServiceException("\u5f53\u524d\u8282\u70b9\u672a\u914d\u7f6e\u6c9f\u901a\u6309\u94ae");
+        }
+        SysWorkflowTask task = requirePendingTask(instance, operatorUserId);
+        requireWorkflowActionButtonPermission(instance, WORKFLOW_ACTION_COMMUNICATE, operatorUserId);
+        String normalizedContent = normalizeMessageContent(content);
+        List<SysUser> recipients = resolveMessageRecipients(recipientUserIds);
+
+        SysWorkflowMessage message = new SysWorkflowMessage();
+        message.setInstanceId(instance.getInstanceId());
+        message.setConfigId(instance.getConfigId());
+        message.setFormKey(instance.getFormKey());
+        message.setBusinessId(instance.getBusinessId());
+        message.setBusinessNo(instance.getBusinessNo());
+        message.setNodeRound(instance.getCurrentNodeRound());
+        message.setNodeIndex(instance.getCurrentNodeIndex());
+        message.setNodeCode(instance.getCurrentNodeCode());
+        message.setNodeName(instance.getCurrentNodeName());
+        message.setSenderUserId(operatorUserId);
+        message.setSenderUserName(trim(operator));
+        message.setContent(normalizedContent);
+        message.setAttachmentJson(trim(attachmentJson));
+        message.setDelFlag(DEL_FLAG_NORMAL);
+        message.setCreateBy(updateBy);
+        workflowMessageMapper.insertWorkflowMessage(message);
+
+        List<SysWorkflowMessageRecipient> rows = new ArrayList<>();
+        for (SysUser recipientUser : recipients)
+        {
+            SysWorkflowMessageRecipient row = new SysWorkflowMessageRecipient();
+            row.setMessageId(message.getMessageId());
+            row.setInstanceId(instance.getInstanceId());
+            row.setRecipientUserId(recipientUser.getUserId());
+            row.setRecipientUserName(displayUserName(recipientUser));
+            row.setReadStatus(READ_STATUS_UNREAD);
+            row.setDelFlag(DEL_FLAG_NORMAL);
+            rows.add(row);
+        }
+        workflowMessageMapper.insertWorkflowMessageRecipients(rows);
+        insertLog(instance, task, WorkflowLogEventType.COMMUNICATE, WorkflowLogResultType.HANDLED,
+                0, operatorUserId, operator, "\u53d1\u9001\u6c9f\u901a\u7559\u8a00\u7ed9" + messageRecipientSummary(recipients), normalizedContent);
+        return message;
+    }
+
+    @Override
+    public List<SysWorkflowMessage> selectWorkflowMessagesByInstanceId(Long instanceId, Long userId)
+    {
+        SysWorkflowInstance instance = requireExisting(instanceId);
+        if (userId != null && !workflowMessageMapper.existsWorkflowMessageViewer(instanceId, userId)
+                && !isWorkflowManager(instance.getFormKey(), userId))
+        {
+            throw new ServiceException("\u5f53\u524d\u7528\u6237\u65e0\u6743\u67e5\u770b\u6d41\u7a0b\u7559\u8a00");
+        }
+        return workflowMessageMapper.selectWorkflowMessagesByInstanceId(instanceId, userId);
+    }
+
     @Override
     public List<SysWorkflowTask> selectPendingTaskNotices(Long userId)
     {
         if (userId == null) throw new ServiceException("用户ID不能为空");
-        return workflowTaskMapper.selectPendingTaskNotices(userId, WorkflowTaskStatus.PENDING.getCode(),
+        List<SysWorkflowTask> notices = new ArrayList<>(workflowTaskMapper.selectPendingTaskNotices(userId, WorkflowTaskStatus.PENDING.getCode(),
                 RECORD_TYPE_TASK, RECORD_TYPE_CC_NOTICE, WorkflowTaskStatus.REJECTED.getCode(),
                 WorkflowInstanceStatus.COMPLETED.getCode(), WorkflowInstanceStatus.TERMINATED.getCode(),
                 WorkflowInstanceStatus.CANCELLED.getCode(), WorkflowInstanceStatus.COMPLETED.getTaskNodeLabel(),
                 WorkflowInstanceStatus.TERMINATED.getTaskNodeLabel(), WorkflowInstanceStatus.CANCELLED.getTaskNodeLabel(),
                 BusinessFormKey.NUCLEAR_QUALITY_PLAN.code(),
-                BusinessFormKey.CNNC_QUALITY_PLAN_CHANGE.code());
+                BusinessFormKey.CNNC_QUALITY_PLAN_CHANGE.code()));
+        notices.addAll(workflowMessageMapper.selectPendingMessageNotices(userId, READ_STATUS_UNREAD,
+                BusinessFormKey.NUCLEAR_QUALITY_PLAN.code(),
+                BusinessFormKey.CNNC_QUALITY_PLAN_CHANGE.code()));
+        notices.sort((left, right) -> {
+            Date leftTime = left.getNotifyTime();
+            Date rightTime = right.getNotifyTime();
+            if (leftTime == null && rightTime == null) return 0;
+            if (leftTime == null) return 1;
+            if (rightTime == null) return -1;
+            return rightTime.compareTo(leftTime);
+        });
+        return notices;
     }
 
     @Override
@@ -947,6 +1162,17 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         normalizeWorkflowTaskPageScope(safeQuery);
         safeQuery.setFilter(trimToNull(safeQuery.getFilter()));
         safeQuery.setPriority(normalizeWorkbenchPriority(safeQuery.getPriority()));
+        if ("notice".equals(safeQuery.getScope()))
+        {
+            return workflowTaskMapper.selectWorkflowNoticePage(userId, safeQuery, WorkflowTaskStatus.PENDING.getCode(),
+                WorkflowTaskStatus.DONE.getCode(), RECORD_TYPE_TASK, RECORD_TYPE_CC_NOTICE,
+                WorkflowTaskStatus.REJECTED.getCode(), READ_STATUS_UNREAD,
+                WorkflowInstanceStatus.COMPLETED.getCode(), WorkflowInstanceStatus.TERMINATED.getCode(),
+                WorkflowInstanceStatus.CANCELLED.getCode(), WorkflowInstanceStatus.COMPLETED.getTaskNodeLabel(),
+                WorkflowInstanceStatus.TERMINATED.getTaskNodeLabel(), WorkflowInstanceStatus.CANCELLED.getTaskNodeLabel(),
+                BusinessFormKey.NUCLEAR_QUALITY_PLAN.code(),
+                BusinessFormKey.CNNC_QUALITY_PLAN_CHANGE.code());
+        }
         return workflowTaskMapper.selectWorkflowTaskPage(userId, safeQuery, WorkflowTaskStatus.PENDING.getCode(),
                 WorkflowTaskStatus.DONE.getCode(), RECORD_TYPE_TASK, RECORD_TYPE_CC_NOTICE,
                 WorkflowTaskStatus.REJECTED.getCode(), READ_STATUS_UNREAD,
@@ -968,7 +1194,10 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
                 BusinessFormKey.RCA.code(), BusinessFormKey.WITNESS_NOTICE.code(),
                 BusinessFormKey.INTERNAL_WITNESS_PLAN.code(), dayStart(-1), todayStart, dayStart(1),
                 monthStart(-1), monthStart(0), monthStart(1));
-        return summary == null ? new SysWorkflowTask() : summary;
+        SysWorkflowTask safeSummary = summary == null ? new SysWorkflowTask() : summary;
+        safeSummary.setUnreadTotal((safeSummary.getUnreadTotal() == null ? 0 : safeSummary.getUnreadTotal())
+                + workflowMessageMapper.countUnreadWorkflowMessageRecipients(userId, READ_STATUS_UNREAD));
+        return safeSummary;
     }
 
     /** 统一列表 tab 参数，避免前端大小写或空格导致“已办”误落到待办查询。 */
@@ -1016,11 +1245,33 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         return workflowTaskMapper.markWorkflowTasksRead(taskIds, userId, WorkflowTaskStatus.PENDING.getCode());
     }
 
+
+    @Override
+    public int markWorkflowMessageNoticeRead(Long recipientId, Long userId)
+    {
+        if (recipientId == null || userId == null) throw new ServiceException("閫氱煡鍜岀敤鎴稩D涓嶈兘涓虹┖");
+        return workflowMessageMapper.markWorkflowMessageRecipientRead(recipientId, userId);
+    }
+
+    @Override
+    public int markWorkflowMessageNoticeUnread(Long recipientId, Long userId)
+    {
+        if (recipientId == null || userId == null) throw new ServiceException("閫氱煡鍜岀敤鎴稩D涓嶈兘涓虹┖");
+        return workflowMessageMapper.markWorkflowMessageRecipientUnread(recipientId, userId);
+    }
+
+    @Override
+    public int markWorkflowMessageNoticesRead(Long[] recipientIds, Long userId)
+    {
+        if (recipientIds == null || recipientIds.length == 0 || userId == null) throw new ServiceException("閫氱煡鍜岀敤鎴稩D涓嶈兘涓虹┖");
+        return workflowMessageMapper.markWorkflowMessageRecipientsRead(recipientIds, userId);
+    }
     @Override
     public int markAllWorkflowTasksRead(Long userId)
     {
         if (userId == null) throw new ServiceException("用户ID不能为空");
-        return workflowTaskMapper.markAllWorkflowTasksRead(userId, WorkflowTaskStatus.PENDING.getCode());
+        return workflowTaskMapper.markAllWorkflowTasksRead(userId, WorkflowTaskStatus.PENDING.getCode())
+                + workflowMessageMapper.markAllWorkflowMessageRecipientsRead(userId);
     }
 
     @Override
@@ -1104,6 +1355,69 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         return value;
     }
 
+    private String normalizeMessageContent(String content)
+    {
+        String value = trim(content);
+        if (StringUtils.isEmpty(value))
+        {
+            throw new ServiceException("\u7559\u8a00\u5185\u5bb9\u4e0d\u80fd\u4e3a\u7a7a");
+        }
+        if (value.length() > 1000)
+        {
+            throw new ServiceException("\u7559\u8a00\u5185\u5bb9\u4e0d\u80fd\u8d85\u8fc71000\u5b57");
+        }
+        return value;
+    }
+
+    private List<SysUser> resolveMessageRecipients(List<Long> recipientUserIds)
+    {
+        if (recipientUserIds == null || recipientUserIds.isEmpty())
+        {
+            throw new ServiceException("\u8bf7\u9009\u62e9\u7559\u8a00\u5bf9\u8c61");
+        }
+        LinkedHashSet<Long> userIds = new LinkedHashSet<>();
+        for (Long userId : recipientUserIds)
+        {
+            if (userId != null)
+            {
+                userIds.add(userId);
+            }
+        }
+        if (userIds.isEmpty())
+        {
+            throw new ServiceException("\u8bf7\u9009\u62e9\u7559\u8a00\u5bf9\u8c61");
+        }
+        List<SysUser> users = new ArrayList<>();
+        for (Long userId : userIds)
+        {
+            SysUser user = userMapper.selectUserById(userId);
+            if (user == null || user.getUserId() == null)
+            {
+                throw new ServiceException("\u7559\u8a00\u5bf9\u8c61\u4e0d\u5b58\u5728\u6216\u5df2\u505c\u7528\uff1a" + userId);
+            }
+            users.add(user);
+        }
+        return users;
+    }
+
+    private String displayUserName(SysUser user)
+    {
+        if (user == null) return "";
+        String nickName = trim(user.getNickName());
+        if (!StringUtils.isEmpty(nickName)) return nickName;
+        String userName = trim(user.getUserName());
+        if (!StringUtils.isEmpty(userName)) return userName;
+        return user.getUserId() == null ? "" : String.valueOf(user.getUserId());
+    }
+    private String messageRecipientSummary(List<SysUser> recipients)
+    {
+        List<String> names = new ArrayList<>();
+        for (SysUser user : recipients)
+        {
+            names.add(displayUserName(user));
+        }
+        return String.join(", ", names);
+    }
     private void updateCancelledTaskTarget(SysWorkflowInstance instance, SysWorkflowTask task)
     {
         workflowTaskMapper.updateCancelledWorkflowTaskTarget(task.getInstanceId(), task.getNodeRound(),
@@ -1111,9 +1425,244 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
                 RECORD_TYPE_TASK);
     }
 
+    private void requireWorkflowActionButtonPermission(SysWorkflowInstance instance, String action, Long userId)
+    {
+        BusinessFormKey form = BusinessFormKey.fromCode(instance.getFormKey());
+        if (form == null || form.legacyMenuId() == null || userId == null)
+        {
+            throw new ServiceException("当前用户无" + workflowActionLabel(action) + "按钮权限");
+        }
+        List<SysUser> users = userMapper.selectWorkflowActionAssignees(form.legacyMenuId(), List.of(action));
+        boolean matched = users != null && users.stream().anyMatch(user -> userId.equals(user.getUserId()));
+        if (!matched)
+        {
+            throw new ServiceException("当前用户无" + workflowActionLabel(action) + "按钮权限");
+        }
+    }
+
+    private String workflowActionLabel(String action)
+    {
+        return WORKFLOW_ACTION_ROLLBACK.equals(action) ? "\u56de\u9000"
+                : WORKFLOW_ACTION_REJECT.equals(action) ? "\u9a73\u56de"
+                : WORKFLOW_ACTION_COMMUNICATE.equals(action) ? "\u6c9f\u901a" : "\u6d41\u7a0b";
+    }
+
+    private int nextNodeIndexForAdvance(SysWorkflowInstance instance, JSONObject rollbackContext, int currentNodeIndex)
+    {
+        if (rollbackContext != null
+                && currentNodeIndex == rollbackContext.getIntValue("toNodeIndex")
+                && ROLLBACK_RESUBMIT_DIRECT_CURRENT.equals(trim(rollbackContext.getString("resubmitMode"))))
+        {
+            return rollbackContext.getIntValue("fromNodeIndex");
+        }
+        return currentNodeIndex + 1;
+    }
+
+    private boolean shouldUseHistoricalAllAssignees(JSONObject rollbackContext, int currentNodeIndex, JSONObject targetNode)
+    {
+        return rollbackContext != null
+                && currentNodeIndex == rollbackContext.getIntValue("toNodeIndex")
+                && ROLLBACK_RESUBMIT_DIRECT_CURRENT.equals(trim(rollbackContext.getString("resubmitMode")))
+                && OPERATOR_STRATEGY_ALL.equals(operatorStrategy(targetNode));
+    }
+
+    private JSONObject activeRollbackContext(SysWorkflowInstance instance)
+    {
+        String value = trim(instance == null ? null : instance.getRollbackContextJson());
+        if (StringUtils.isEmpty(value))
+        {
+            return null;
+        }
+        try
+        {
+            JSONObject context = JSON.parseObject(value);
+            return Boolean.FALSE.equals(context.getBoolean("active")) ? null : context;
+        }
+        catch (Exception e)
+        {
+            throw new ServiceException("流程回退上下文格式不正确，请联系管理员");
+        }
+    }
+
+    private JSONObject buildRollbackContext(SysWorkflowInstance instance, JSONObject current, int currentNodeIndex,
+            JSONObject target, int targetNodeIndex, SysWorkflowTask task, Long operatorUserId, String operator)
+    {
+        JSONObject rule = rollbackRule(current);
+        JSONObject context = new JSONObject();
+        context.put("active", true);
+        context.put("fromNodeIndex", currentNodeIndex);
+        context.put("fromNodeCode", nodeCode(current, currentNodeIndex));
+        context.put("fromNodeName", current.getString("name"));
+        context.put("fromNodeRound", instance.getCurrentNodeRound());
+        context.put("toNodeIndex", targetNodeIndex);
+        context.put("toNodeCode", nodeCode(target, targetNodeIndex));
+        context.put("toNodeName", target.getString("name"));
+        context.put("rollbackTaskId", task == null ? null : task.getTaskId());
+        context.put("rollbackByUserId", operatorUserId);
+        context.put("rollbackByName", trim(operator));
+        context.put("resubmitMode", StringUtils.defaultIfEmpty(trim(rule.getString("resubmitMode")), "normal"));
+        context.put("createdAt", new Date());
+        return context;
+    }
+
+    private int resolveRollbackTargetIndex(JSONArray nodes, int currentNodeIndex, String targetNodeCode)
+    {
+        JSONObject current = nodes.getJSONObject(currentNodeIndex);
+        JSONObject rule = rollbackRule(current);
+        String range = StringUtils.defaultIfEmpty(trim(rule.getString("range")), ROLLBACK_RANGE_ALL_PREVIOUS);
+        List<Integer> previous = previousNonEndNodeIndexes(nodes, currentNodeIndex);
+        if (previous.isEmpty())
+        {
+            throw new ServiceException("当前节点前无可回退节点");
+        }
+        if (ROLLBACK_RANGE_PREVIOUS.equals(range))
+        {
+            return previous.get(previous.size() - 1);
+        }
+        if (ROLLBACK_RANGE_SPECIFIED.equals(range))
+        {
+            String configured = trim(rule.getString("targetNodeCode"));
+            int target = findPreviousNodeIndexByCode(nodes, currentNodeIndex, configured);
+            if (target < 0)
+            {
+                throw new ServiceException("当前节点回退配置的指定节点不正确");
+            }
+            String requested = trim(targetNodeCode);
+            if (!StringUtils.isEmpty(requested) && !nodeCode(nodes.getJSONObject(target), target).equals(requested.toUpperCase(Locale.ROOT)))
+            {
+                throw new ServiceException("回退目标节点不符合当前节点配置");
+            }
+            return target;
+        }
+        if (ROLLBACK_RANGE_ALL_PREVIOUS.equals(range))
+        {
+            String requested = trim(targetNodeCode);
+            if (StringUtils.isEmpty(requested))
+            {
+                throw new ServiceException("请选择回退目标节点");
+            }
+            int target = findPreviousNodeIndexByCode(nodes, currentNodeIndex, requested);
+            if (target < 0)
+            {
+                throw new ServiceException("回退目标节点必须是当前节点之前的非结束节点");
+            }
+            return target;
+        }
+        throw new ServiceException("当前节点回退范围配置不合法");
+    }
+
+    private JSONObject rollbackRule(JSONObject node)
+    {
+        JSONObject rule = node == null ? null : node.getJSONObject("rollbackRule");
+        if (rule == null)
+        {
+            throw new ServiceException("当前节点未配置回退规则");
+        }
+        return rule;
+    }
+
+    private List<Integer> previousNonEndNodeIndexes(JSONArray nodes, int beforeIndex)
+    {
+        List<Integer> indexes = new ArrayList<>();
+        for (int i = 0; i < beforeIndex; i++)
+        {
+            if (!isEndNode(nodes.getJSONObject(i)))
+            {
+                indexes.add(i);
+            }
+        }
+        return indexes;
+    }
+
+    private int findPreviousNodeIndexByCode(JSONArray nodes, int beforeIndex, String targetNodeCode)
+    {
+        String expected = trim(targetNodeCode);
+        if (StringUtils.isEmpty(expected))
+        {
+            return -1;
+        }
+        expected = expected.toUpperCase(Locale.ROOT);
+        for (int i = 0; i < beforeIndex; i++)
+        {
+            JSONObject node = nodes.getJSONObject(i);
+            if (!isEndNode(node) && expected.equals(nodeCode(node, i)))
+            {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private void prepareNodeEntryAssignees(SysWorkflowInstance instance, JSONObject node, int nodeIndex,
+            boolean useHistoricalAllAssignees)
+    {
+        if (useHistoricalAllAssignees && OPERATOR_STRATEGY_ALL.equals(operatorStrategy(node)))
+        {
+            node.put("assignees", resolveHistoricalAssigneeArray(instance, nodeIndex, node));
+            return;
+        }
+        resolveNodeEntryAssignees(node, instance.getFormKey(), instance.getBusinessId());
+    }
+
+    private JSONArray resolveHistoricalAssigneeArray(SysWorkflowInstance instance, int nodeIndex, JSONObject node)
+    {
+        List<SysWorkflowTask> history = workflowTaskMapper.selectWorkflowTaskHistory(instance.getInstanceId());
+        int latestRound = -1;
+        for (SysWorkflowTask item : history)
+        {
+            if (isHistoricalHandledTask(item, nodeIndex))
+            {
+                latestRound = Math.max(latestRound, item.getNodeRound() == null ? -1 : item.getNodeRound());
+            }
+        }
+        Map<Long, JSONObject> assignees = new LinkedHashMap<>();
+        for (SysWorkflowTask item : history)
+        {
+            if (isHistoricalHandledTask(item, nodeIndex)
+                    && Integer.valueOf(latestRound).equals(item.getNodeRound()))
+            {
+                addHistoricalAssignee(assignees, item);
+            }
+        }
+        if (assignees.isEmpty())
+        {
+            throw new ServiceException("流程节点「" + node.getString("name") + "」未找到历史实际办理人，不能回退到所有人节点");
+        }
+        JSONArray array = new JSONArray();
+        array.addAll(assignees.values());
+        return array;
+    }
+
+    private boolean isHistoricalHandledTask(SysWorkflowTask task, int nodeIndex)
+    {
+        if (task == null || !Integer.valueOf(RECORD_TYPE_TASK).equals(task.getRecordType())
+                || !Integer.valueOf(nodeIndex).equals(task.getNodeIndex()))
+        {
+            return false;
+        }
+        return Integer.valueOf(WorkflowTaskStatus.DONE.getCode()).equals(task.getTaskStatus())
+                || Integer.valueOf(WorkflowTaskStatus.REJECTED.getCode()).equals(task.getTaskStatus());
+    }
+
+    private void addHistoricalAssignee(Map<Long, JSONObject> assignees, SysWorkflowTask task)
+    {
+        Long userId = task.getAssigneeUserId();
+        if (userId == null || assignees.containsKey(userId))
+        {
+            return;
+        }
+        JSONObject item = new JSONObject();
+        item.put("userId", userId);
+        item.put("userName", task.getAssigneeUserName());
+        item.put("nickName", task.getAssigneeUserName());
+        item.put("roleId", task.getAssigneeRoleId());
+        item.put("roleName", task.getAssigneeRoleName());
+        assignees.put(userId, item);
+    }
+
     private boolean isStarterSubmitWithoutTask(SysWorkflowInstance instance, String action)
     {
-        return "submit".equals(action)
+        return WORKFLOW_ACTION_SUBMIT.equals(action)
                 && (instance.getCurrentNodeIndex() == null || Integer.valueOf(0).equals(instance.getCurrentNodeIndex()));
     }
 
@@ -1245,6 +1794,10 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     {
         // 每位明确用户一条任务，角色和部门快照仅用于展示，不参与运行时再次匹配。
         if (isEndNode(node)) return;
+        if (shouldResolveNodeEntryAssignees(node))
+        {
+            resolveNodeEntryAssignees(instance, node);
+        }
         JSONArray assignees = node.getJSONArray("assignees");
         if (assignees == null || assignees.isEmpty())
         {
@@ -1466,21 +2019,14 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         {
             throw new ServiceException("流程配置未包含节点");
         }
-        boolean firstNonEndNodeSeen = false;
         for (int i = 0; i < nodes.size(); i++)
         {
             JSONObject node = nodes.getJSONObject(i);
             if (!isEndNode(node))
             {
-                boolean firstNonEndNode = !firstNonEndNodeSeen;
-                firstNonEndNodeSeen = true;
                 String strategy = operatorStrategy(node);
-                if (OPERATOR_STRATEGY_ALL.equals(strategy) && !firstNonEndNode)
-                {
-                    throw new ServiceException("流程节点「" + node.getString("name") + "」不能选择所有人办理人");
-                }
                 JSONArray assignees = resolveAssigneeSnapshots(node);
-                if (!OPERATOR_STRATEGY_ALL.equals(strategy) && !OPERATOR_STRATEGY_INITIATOR.equals(strategy) && assignees.isEmpty())
+                if (requiresPublishedAssignees(strategy) && assignees.isEmpty())
                 {
                     throw new ServiceException("流程节点「" + node.getString("name") + "」未解析到可用办理人");
                 }
@@ -1511,7 +2057,8 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     private JSONArray resolveAssigneeSnapshots(JSONObject node)
     {
         String strategy = operatorStrategy(node);
-        if (OPERATOR_STRATEGY_ALL.equals(strategy) || OPERATOR_STRATEGY_INITIATOR.equals(strategy))
+        if (OPERATOR_STRATEGY_ALL.equals(strategy) || OPERATOR_STRATEGY_INITIATOR.equals(strategy)
+                || isScopeOperatorStrategy(strategy))
         {
             return new JSONArray();
         }
@@ -1594,6 +2141,182 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         }
         addArray(assigneeIds, config.getJSONArray("operatorUserIds"));
         addArray(assigneeNames, config.getJSONArray("operatorUsers"));
+    }
+
+    private void resolveNodeEntryAssignees(SysWorkflowInstance instance, JSONObject node)
+    {
+        resolveNodeEntryAssignees(node, instance.getFormKey(), instance.getBusinessId());
+    }
+
+    private boolean shouldResolveNodeEntryAssignees(JSONObject node)
+    {
+        // 正常前进已在更新实例前解析；这里兜底处理退回、撤回等直接创建待办的入口。
+        String strategy = operatorStrategy(node);
+        JSONArray assignees = node.getJSONArray("assignees");
+        return !Boolean.TRUE.equals(node.getBoolean("assigneesOverridden"))
+                && (OPERATOR_STRATEGY_ALL.equals(strategy) || isScopeOperatorStrategy(strategy))
+                && (assignees == null || assignees.isEmpty());
+    }
+
+    private void resolveNodeEntryAssignees(JSONObject node, Integer formKey, Long businessId)
+    {
+        // 动态办理人在节点进入/预览时按当前按钮权限或业务记录范围解析，并写回本次运行上下文。
+        if (isEndNode(node) || Boolean.TRUE.equals(node.getBoolean("assigneesOverridden")))
+        {
+            return;
+        }
+        String strategy = operatorStrategy(node);
+        BusinessFormKey form = BusinessFormKey.fromCode(formKey);
+        if (OPERATOR_STRATEGY_ALL.equals(strategy))
+        {
+            node.put("assignees", resolveAllAssigneeArray(form, node));
+            return;
+        }
+        if (isScopeOperatorStrategy(strategy))
+        {
+            node.put("assignees", resolveScopeAssigneeArray(node, strategy, selectBusinessScope(form, businessId)));
+        }
+    }
+
+    private boolean isScopeOperatorStrategy(String strategy)
+    {
+        return OPERATOR_STRATEGY_DEPARTMENT_ASSIGNEE.equals(strategy)
+                || OPERATOR_STRATEGY_WORK_AREA_ASSIGNEE.equals(strategy);
+    }
+
+    private JSONArray resolveAllAssigneeArray(BusinessFormKey form, JSONObject node)
+    {
+        if (form == null || form.legacyMenuId() == null)
+        {
+            throw new ServiceException("流程节点「" + node.getString("name") + "」未配置可用业务菜单，不能选择所有人办理");
+        }
+        Map<Long, JSONObject> assignees = new LinkedHashMap<>();
+        List<SysUser> users = userMapper.selectWorkflowActionAssignees(form.legacyMenuId(), toStringList(node.getJSONArray("actions")));
+        if (users != null)
+        {
+            addResolvedAssignees(assignees, users, null, null);
+        }
+        if (assignees.isEmpty())
+        {
+            throw new ServiceException("流程节点「" + node.getString("name") + "」未解析到拥有流程按钮权限的办理人");
+        }
+        JSONArray array = new JSONArray();
+        array.addAll(assignees.values());
+        return array;
+    }
+
+    private boolean requiresPublishedAssignees(String strategy)
+    {
+        return !OPERATOR_STRATEGY_ALL.equals(strategy) && !OPERATOR_STRATEGY_INITIATOR.equals(strategy)
+                && !isScopeOperatorStrategy(strategy);
+    }
+
+    private Map<String, Object> selectBusinessScope(BusinessFormKey form, Long businessId)
+    {
+        // 表名和主键列只接受 BusinessFormKey 白名单，避免把外部参数拼入动态 SQL。
+        if (workflowBusinessScopeMapper == null || form == null || businessId == null || StringUtils.isEmpty(form.businessTable())
+                || StringUtils.isEmpty(form.businessIdColumn()))
+        {
+            throw new ServiceException("当前流程关联表单未配置部门/工区办理人业务表");
+        }
+        boolean hasDeptId = hasBusinessColumn(form, "dept_id");
+        boolean hasWorkArea = hasBusinessColumn(form, "work_area");
+        Map<String, Object> scope = workflowBusinessScopeMapper.selectBusinessScope(
+                form.businessTable(), form.businessIdColumn(), businessId, hasDeptId, hasWorkArea);
+        if (scope == null)
+        {
+            throw new ServiceException("未找到流程关联业务数据，不能匹配部门/工区办理人");
+        }
+        return scope;
+    }
+
+    private boolean hasBusinessColumn(BusinessFormKey form, String columnName)
+    {
+        return workflowBusinessScopeMapper != null && form != null && !StringUtils.isEmpty(form.businessTable())
+                && workflowBusinessScopeMapper.countBusinessTableColumn(form.businessTable(), columnName) > 0;
+    }
+
+    private JSONArray resolveScopeAssigneeArray(JSONObject node, String strategy, Map<String, Object> scope)
+    {
+        Object target = OPERATOR_STRATEGY_DEPARTMENT_ASSIGNEE.equals(strategy)
+                ? scopeValue(scope, "deptId", "dept_id", "DEPTID")
+                : scopeValue(scope, "workArea", "work_area", "WORKAREA");
+        String targetText = trim(String.valueOf(target));
+        if (StringUtils.isEmpty(targetText) || "null".equalsIgnoreCase(targetText))
+        {
+            throw new ServiceException("流程节点「" + node.getString("name") + "」未读取到业务"
+                    + scopeLabel(strategy) + "，不能匹配办理人");
+        }
+        Map<Long, JSONObject> assignees = new LinkedHashMap<>();
+        JSONObject config = activeOperatorConfig(node);
+        JSONArray rules = getOperatorRules(config);
+        if (rules != null)
+        {
+            for (int i = 0; i < rules.size(); i++)
+            {
+                JSONObject rule = rules.getJSONObject(i);
+                if (scopeRuleMatches(strategy, rule, targetText))
+                {
+                    addAssignees(assignees, toLongList(rule.getJSONArray("staffIds")), null, null);
+                }
+            }
+        }
+        if (assignees.isEmpty())
+        {
+            throw new ServiceException("流程节点「" + node.getString("name") + "」未匹配到"
+                    + scopeLabel(strategy) + "办理人：" + targetText);
+        }
+        JSONArray array = new JSONArray();
+        array.addAll(assignees.values());
+        return array;
+    }
+
+    private Object scopeValue(Map<String, Object> scope, String... keys)
+    {
+        for (String key : keys)
+        {
+            if (scope.containsKey(key))
+            {
+                return scope.get(key);
+            }
+        }
+        return null;
+    }
+
+    private boolean scopeRuleMatches(String strategy, JSONObject rule, String target)
+    {
+        if (rule == null || StringUtils.isEmpty(target))
+        {
+            return false;
+        }
+        if (OPERATOR_STRATEGY_DEPARTMENT_ASSIGNEE.equals(strategy))
+        {
+            return target.equals(trim(String.valueOf(rule.get("scopeId")))) || target.equals(trim(rule.getString("scope")));
+        }
+        return target.equals(trim(rule.getString("scope"))) || target.equals(trim(String.valueOf(rule.get("scopeId"))));
+    }
+
+    private String scopeLabel(String strategy)
+    {
+        return OPERATOR_STRATEGY_DEPARTMENT_ASSIGNEE.equals(strategy) ? "部门" : "工区";
+    }
+
+    private List<String> toStringList(JSONArray values)
+    {
+        List<String> result = new ArrayList<>();
+        if (values == null)
+        {
+            return result;
+        }
+        for (int i = 0; i < values.size(); i++)
+        {
+            String value = trim(values.getString(i));
+            if (!StringUtils.isEmpty(value) && !"cc".equals(value))
+            {
+                result.add(value);
+            }
+        }
+        return result;
     }
 
     private void resolveInitiatorAssignees(JSONArray nodes, String createBy)
@@ -1691,6 +2414,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             JSONArray overridden = new JSONArray();
             overridden.addAll(assignees.values());
             node.put("assignees", overridden);
+            node.put("assigneesOverridden", true);
         }
     }
 

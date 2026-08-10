@@ -47,6 +47,10 @@ public interface ISfCnncQualityPlanChangeService
     SfCnncQualityPlanChange rejectCnncQualityPlanChange(Long changeId, SfCnncQualityPlanChange change, String operName,
             Long userId);
 
+    /** 按当前节点回退配置回退到指定历史节点。 */
+    SfCnncQualityPlanChange rollbackCnncQualityPlanChange(Long changeId, SfCnncQualityPlanChange change, String operName,
+            Long userId);
+
     /** Withdraws the running workflow to the previous node when the current user handled that previous node. */
     SfCnncQualityPlanChange withdrawCnncQualityPlanChange(Long changeId, SfCnncQualityPlanChange change,
             String operName, Long userId);

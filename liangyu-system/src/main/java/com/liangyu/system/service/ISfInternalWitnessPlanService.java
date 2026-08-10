@@ -42,6 +42,9 @@ public interface ISfInternalWitnessPlanService
     /** Rejects the current workflow node back to the previous node with a required reason. */
     SfInternalWitnessPlan rejectInternalWitnessPlan(Long planId, SfInternalWitnessPlan plan, String operName, Long userId);
 
+    /** Rolls the current workflow node back to a configured historical node. */
+    SfInternalWitnessPlan rollbackInternalWitnessPlan(Long planId, SfInternalWitnessPlan plan, String operName, Long userId);
+
     /** Completes the notice node and returns the refreshed workflow summary. */
     SfInternalWitnessPlan generateInternalWitnessNotice(Long planId, SfInternalWitnessPlan plan, String operName,
             Long userId);

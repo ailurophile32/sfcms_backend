@@ -5,6 +5,7 @@ import com.liangyu.system.domain.SysWorkflowConfig;
 import com.liangyu.system.domain.SysWorkflowConfigSnapshot;
 import com.liangyu.system.domain.SysWorkflowTask;
 import com.liangyu.system.domain.SysWorkflowLog;
+import com.liangyu.system.domain.SysWorkflowMessage;
 import com.alibaba.fastjson2.JSONObject;
 import java.util.List;
 import java.util.Map;
@@ -72,8 +73,12 @@ public interface ISysWorkflowInstanceService
     /** Checks whether the user is the actual previous-node handler allowed to withdraw this running instance. */
     boolean canWithdrawWorkflowInstance(Long instanceId, Long userId);
 
-    /** 将当前节点退回上一节点，并取消同轮其他待办。 */
+    /** 将当前节点驳回上一节点，并取消同轮其他待办。 */
     SysWorkflowInstance rollbackWorkflowInstance(Long instanceId, int expectedNodeIndex, int targetNodeIndex, String action,
+            Long operatorUserId, String operator, String opinion, String updateBy);
+
+    /** 按节点回退配置退回到指定历史节点，并保存重新提交上下文。 */
+    SysWorkflowInstance rollbackWorkflowInstance(Long instanceId, int expectedNodeIndex, String targetNodeCode,
             Long operatorUserId, String operator, String opinion, String updateBy);
 
     /** 由当前启用配置的流程管理员终止运行中实例，并取消当前待办。 */
@@ -88,6 +93,13 @@ public interface ISysWorkflowInstanceService
 
     /** 查询实例的任务办理历史。 */
     List<SysWorkflowTask> selectWorkflowTaskHistory(Long instanceId);
+
+    /** Sends a workflow communication message without advancing the instance. */
+    SysWorkflowMessage communicateWorkflowInstance(Long instanceId, int expectedNodeIndex, List<Long> recipientUserIds,
+            String content, String attachmentJson, Long operatorUserId, String operator, String updateBy);
+
+    /** Lists communication messages for an instance. */
+    List<SysWorkflowMessage> selectWorkflowMessagesByInstanceId(Long instanceId, Long userId);
 
     /** 查询当前用户的流程待办通知。 */
     List<SysWorkflowTask> selectPendingTaskNotices(Long userId);
@@ -106,6 +118,15 @@ public interface ISysWorkflowInstanceService
 
     /** 批量标记当前用户自己的指定待办为已读。 */
     int markWorkflowTasksRead(Long[] taskIds, Long userId);
+
+    /** Marks a workflow communication notice as read. */
+    int markWorkflowMessageNoticeRead(Long recipientId, Long userId);
+
+    /** Marks a workflow communication notice as unread. */
+    int markWorkflowMessageNoticeUnread(Long recipientId, Long userId);
+
+    /** Batch marks workflow communication notices as read. */
+    int markWorkflowMessageNoticesRead(Long[] recipientIds, Long userId);
 
     /** 标记当前用户自己的全部待办为已读。 */
     int markAllWorkflowTasksRead(Long userId);

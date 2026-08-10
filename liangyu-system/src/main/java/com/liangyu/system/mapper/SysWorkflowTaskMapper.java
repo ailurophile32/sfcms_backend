@@ -69,7 +69,22 @@ public interface SysWorkflowTaskMapper
             @Param("nuclearQualityPlanFormKey") Integer nuclearQualityPlanFormKey,
             @Param("cnncQualityPlanChangeFormKey") Integer cnncQualityPlanChangeFormKey);
 
-    /** 按枚举编码和时间边界统计指定用户通知待办页顶部指标。 */
+
+    /** Queries task and communication notices in a single pageable result set. */
+    List<SysWorkflowTask> selectWorkflowNoticePage(@Param("userId") Long userId, @Param("query") SysWorkflowTask query,
+            @Param("pendingStatus") Integer pendingStatus, @Param("doneStatus") Integer doneStatus,
+            @Param("taskRecordType") Integer taskRecordType, @Param("ccNoticeRecordType") Integer ccNoticeRecordType,
+            @Param("rejectedStatus") Integer rejectedStatus,
+            @Param("unreadStatus") Integer unreadStatus,
+            @Param("workflowCompletedStatus") Integer workflowCompletedStatus,
+            @Param("workflowTerminatedStatus") Integer workflowTerminatedStatus,
+            @Param("workflowCancelledStatus") Integer workflowCancelledStatus,
+            @Param("workflowCompletedLabel") String workflowCompletedLabel,
+            @Param("workflowTerminatedLabel") String workflowTerminatedLabel,
+            @Param("workflowCancelledLabel") String workflowCancelledLabel,
+            @Param("nuclearQualityPlanFormKey") Integer nuclearQualityPlanFormKey,
+            @Param("cnncQualityPlanChangeFormKey") Integer cnncQualityPlanChangeFormKey);
+    /** Workflow task summary. */
     SysWorkflowTask selectWorkflowTaskSummary(@Param("userId") Long userId,
             @Param("pendingStatus") Integer pendingStatus, @Param("doneStatus") Integer doneStatus,
             @Param("taskRecordType") Integer taskRecordType, @Param("ccNoticeRecordType") Integer ccNoticeRecordType,

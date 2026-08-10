@@ -77,6 +77,10 @@ public interface ISfWorkContactService
     SysWorkflowInstance rejectCurrentNode(Long contactId, SfWorkContactProcessRequest request,
             String operName, Long currentUserId);
 
+    /** 按流程配置回退当前联系单节点到指定历史节点。 */
+    SysWorkflowInstance rollbackCurrentNode(Long contactId, SfWorkContactProcessRequest request,
+            String operName, Long currentUserId);
+
     /** Withdraws the running workflow to the previous node; permission comes from the previous submit log. */
     SysWorkflowInstance withdrawCurrentNode(Long contactId, SfWorkContactProcessRequest request,
             String operName, Long currentUserId);
