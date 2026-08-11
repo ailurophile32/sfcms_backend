@@ -481,6 +481,39 @@ insert into sys_menu values('187', '核电质量计划导出', '153', '6', '#', 
 on duplicate key update menu_name = values(menu_name), parent_id = values(parent_id), order_num = values(order_num), perms = values(perms), status = values(status);
 insert into sys_menu values('188', '核电质量计划复制', '153', '7', '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:nuclearQualityPlan:copy', '#', 'admin', sysdate(), '', null, '')
 on duplicate key update menu_name = values(menu_name), parent_id = values(parent_id), order_num = values(order_num), perms = values(perms), status = values(status);
+
+set @next_menu_id := (select coalesce(max(menu_id), 0) from sys_menu);
+insert into sys_menu(menu_id, menu_name, parent_id, order_num, path, component, query, route_name, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark)
+select @next_menu_id := @next_menu_id + 1, seed.menu_name, @wf_menu_hd_quality, seed.order_num, '#', '', '', '', 1, 0, 'F', '0', '0', seed.perms, '#', 'admin', sysdate(), '', null, ''
+from (
+  select '核电质量计划提交' menu_name, 80 order_num, 'planManagement:nuclearQualityPlan:submit' perms union all
+  select '核电质量计划撤回', 81, 'planManagement:nuclearQualityPlan:withdraw' union all
+  select '核电质量计划驳回', 82, 'planManagement:nuclearQualityPlan:reject' union all
+  select '核电质量计划回退', 83, 'planManagement:nuclearQualityPlan:rollback' union all
+  select '核电质量计划转办', 84, 'planManagement:nuclearQualityPlan:transfer' union all
+  select '核电质量计划沟通', 85, 'planManagement:nuclearQualityPlan:communicate'
+) seed
+where not exists (
+  select 1 from sys_menu existed
+  where existed.parent_id = @wf_menu_hd_quality
+    and existed.perms = seed.perms
+);
+update sys_menu m
+join (
+  select '核电质量计划提交' menu_name, 80 order_num, 'planManagement:nuclearQualityPlan:submit' perms union all
+  select '核电质量计划撤回', 81, 'planManagement:nuclearQualityPlan:withdraw' union all
+  select '核电质量计划驳回', 82, 'planManagement:nuclearQualityPlan:reject' union all
+  select '核电质量计划回退', 83, 'planManagement:nuclearQualityPlan:rollback' union all
+  select '核电质量计划转办', 84, 'planManagement:nuclearQualityPlan:transfer' union all
+  select '核电质量计划沟通', 85, 'planManagement:nuclearQualityPlan:communicate'
+) seed on seed.perms = m.perms
+set m.menu_name = seed.menu_name,
+    m.parent_id = @wf_menu_hd_quality,
+    m.order_num = seed.order_num,
+    m.menu_type = 'F',
+    m.visible = '0',
+    m.status = '0'
+where m.parent_id = @wf_menu_hd_quality;
 insert into sys_menu(menu_name, parent_id, order_num, path, component, query, route_name, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark)
 select '工作联系单', 0, 2, 'work-contact', 'system/WorkflowConfig/index', '', '', 1, 0, 'C', '1', '0', '', 'form', 'admin', sysdate(), '', null, '工作流关联业务菜单'
 where @wf_menu_work_contact is null;

@@ -62,6 +62,16 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     private static final String WORKFLOW_ACTION_REJECT = "reject";
     private static final String WORKFLOW_ACTION_ROLLBACK = "rollback";
     private static final String WORKFLOW_ACTION_COMMUNICATE = "communicate";
+    private static final String WORKFLOW_ACTION_WITHDRAW = "withdraw";
+    private static final String WORKFLOW_ACTION_TRANSFER = "transfer";
+    private static final String WORKFLOW_ACTION_GENERATE_NOTICE = "generateNotice";
+    private static final String WORKFLOW_ACTION_TERMINATE = "terminate";
+    private static final String WORKFLOW_ACTION_PLACEMENT_MORE = "more";
+    private static final String WORKFLOW_ACTION_PLACEMENT_PRIMARY = "primary";
+    private static final String WORKFLOW_ACTION_VARIANT_DEFAULT = "default";
+    private static final String WORKFLOW_ACTION_VARIANT_PRIMARY = "primary";
+    private static final String WORKFLOW_ACTION_VARIANT_DANGER = "danger";
+    private static final String WORKFLOW_ACTION_SCENE_LIST_MORE = "listMore";
     private static final String ROLLBACK_RANGE_ALL_PREVIOUS = "allPrevious";
     private static final String ROLLBACK_RANGE_PREVIOUS = "previous";
     private static final String ROLLBACK_RANGE_SPECIFIED = "specified";
@@ -660,6 +670,251 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         return previewAdvanceTarget(instance, nodes, currentIndex);
     }
 
+    @Override
+    public JSONObject selectWorkflowRuntimeActions(Integer formKey, Long businessId, Long instanceId,
+            String scene, Long userId)
+    {
+        formKey = requireFormKey(formKey);
+        SysWorkflowInstance instance = resolveRuntimeActionInstance(formKey, businessId, instanceId);
+        JSONArray nodes = instance == null
+                ? readNodes(ensureEnabledWorkflowSnapshot(formKey, null).getConfigSnapshot())
+                : readNodes(instance.getConfigSnapshot());
+        int currentIndex = runtimeCurrentNodeIndex(instance, nodes);
+        JSONObject current = nodes.getJSONObject(currentIndex);
+        boolean listMore = WORKFLOW_ACTION_SCENE_LIST_MORE.equals(trim(scene));
+        boolean running = instance != null
+                && Integer.valueOf(WorkflowInstanceStatus.RUNNING.getCode()).equals(instance.getInstanceStatus());
+        boolean pendingAssignee = running && hasPendingTask(instance, userId);
+        boolean starterSubmit = running && isStarterSubmitWithoutTask(instance, WORKFLOW_ACTION_SUBMIT);
+
+        JSONObject result = new JSONObject();
+        result.put("formKey", formKey);
+        result.put("businessId", instance == null ? businessId : instance.getBusinessId());
+        result.put("instanceId", instance == null ? instanceId : instance.getInstanceId());
+        result.put("scene", StringUtils.defaultIfEmpty(trim(scene), "detail"));
+        result.put("currentNodeIndex", currentIndex);
+        result.put("currentNodeCode", nodeCode(current, currentIndex));
+        result.put("currentNodeName", current.getString("name"));
+
+        JSONArray actions = new JSONArray();
+        appendSubmitRuntimeAction(actions, current, instance, listMore, pendingAssignee || starterSubmit);
+        appendPendingRuntimeAction(actions, current, WORKFLOW_ACTION_COMMUNICATE,
+                workflowActionLabel(WORKFLOW_ACTION_COMMUNICATE), running, pendingAssignee,
+                WORKFLOW_ACTION_VARIANT_DEFAULT);
+        appendPendingRuntimeAction(actions, current, WORKFLOW_ACTION_REJECT,
+                workflowActionLabel(WORKFLOW_ACTION_REJECT), running, pendingAssignee,
+                WORKFLOW_ACTION_VARIANT_DANGER);
+        appendRollbackRuntimeAction(actions, nodes, current, currentIndex, running, pendingAssignee);
+        appendWithdrawRuntimeAction(actions, nodes, currentIndex, instance, userId, running);
+        appendPendingRuntimeAction(actions, current, WORKFLOW_ACTION_GENERATE_NOTICE, "建通知单",
+                running, pendingAssignee, WORKFLOW_ACTION_VARIANT_DEFAULT);
+        appendTransferRuntimeAction(actions, current, running, pendingAssignee);
+        appendTerminateRuntimeAction(actions, current, currentIndex, formKey, userId, running);
+        result.put("actions", actions);
+        return result;
+    }
+
+    private SysWorkflowInstance resolveRuntimeActionInstance(Integer formKey, Long businessId, Long instanceId)
+    {
+        SysWorkflowInstance instance = null;
+        if (instanceId != null)
+        {
+            instance = workflowInstanceMapper.selectWorkflowInstanceById(instanceId);
+            if (instance == null)
+            {
+                throw new ServiceException("流程实例不存在");
+            }
+        }
+        else if (businessId != null)
+        {
+            instance = workflowInstanceMapper.selectWorkflowInstanceByBusiness(formKey, businessId);
+        }
+        if (instance != null && !formKey.equals(normalizeInstanceFormKey(instance)))
+        {
+            throw new ServiceException("流程实例与业务表单不匹配");
+        }
+        return instance;
+    }
+
+    private int runtimeCurrentNodeIndex(SysWorkflowInstance instance, JSONArray nodes)
+    {
+        int currentIndex = instance == null || instance.getCurrentNodeIndex() == null
+                ? 0 : instance.getCurrentNodeIndex();
+        if (currentIndex < 0 || currentIndex >= nodes.size())
+        {
+            throw new ServiceException("流程实例当前节点不正确");
+        }
+        return currentIndex;
+    }
+
+    private boolean hasPendingTask(SysWorkflowInstance instance, Long userId)
+    {
+        return userId != null && instance != null && workflowTaskMapper.selectPendingWorkflowTask(
+                instance.getInstanceId(), instance.getCurrentNodeRound(), userId, RECORD_TYPE_TASK,
+                WorkflowTaskStatus.PENDING.getCode()) != null;
+    }
+
+    private void appendSubmitRuntimeAction(JSONArray actions, JSONObject current, SysWorkflowInstance instance,
+            boolean listMore, boolean canHandle)
+    {
+        if (!hasAction(current, WORKFLOW_ACTION_SUBMIT))
+        {
+            return;
+        }
+        boolean running = instance != null
+                && Integer.valueOf(WorkflowInstanceStatus.RUNNING.getCode()).equals(instance.getInstanceStatus());
+        boolean draft = instance == null;
+        String reason = draft || running ? (canHandle || draft ? "" : "当前用户不是该节点办理人") : "流程实例已结束";
+        appendRuntimeAction(actions, WORKFLOW_ACTION_SUBMIT,
+                StringUtils.defaultIfEmpty(trim(current.getString("submitButtonText")), workflowActionLabel(WORKFLOW_ACTION_SUBMIT)),
+                draft || (running && canHandle), reason,
+                listMore ? WORKFLOW_ACTION_PLACEMENT_MORE : WORKFLOW_ACTION_PLACEMENT_PRIMARY,
+                WORKFLOW_ACTION_VARIANT_PRIMARY, null);
+    }
+
+    private void appendPendingRuntimeAction(JSONArray actions, JSONObject current, String action, String label,
+            boolean running, boolean pendingAssignee, String variant)
+    {
+        if (!hasAction(current, action))
+        {
+            return;
+        }
+        appendRuntimeAction(actions, action, label, running && pendingAssignee,
+                running ? (pendingAssignee ? "" : "当前用户不是该节点办理人") : "请先发起流程后再操作",
+                WORKFLOW_ACTION_PLACEMENT_MORE, variant, null);
+    }
+
+    private void appendRollbackRuntimeAction(JSONArray actions, JSONArray nodes, JSONObject current, int currentIndex,
+            boolean running, boolean pendingAssignee)
+    {
+        if (!hasAction(current, WORKFLOW_ACTION_ROLLBACK))
+        {
+            return;
+        }
+        JSONArray targets = new JSONArray();
+        String reason = "";
+        try
+        {
+            targets = rollbackRuntimeTargets(nodes, currentIndex);
+            if (targets.isEmpty())
+            {
+                reason = "当前节点无可回退目标";
+            }
+        }
+        catch (ServiceException e)
+        {
+            reason = e.getMessage();
+        }
+        boolean enabled = running && pendingAssignee && StringUtils.isEmpty(reason);
+        if (!running)
+        {
+            reason = "请先发起流程后再操作";
+        }
+        else if (!pendingAssignee)
+        {
+            reason = "当前用户不是该节点办理人";
+        }
+        appendRuntimeAction(actions, WORKFLOW_ACTION_ROLLBACK, workflowActionLabel(WORKFLOW_ACTION_ROLLBACK),
+                enabled, reason, WORKFLOW_ACTION_PLACEMENT_MORE, WORKFLOW_ACTION_VARIANT_DANGER, targets);
+    }
+
+    private JSONArray rollbackRuntimeTargets(JSONArray nodes, int currentIndex)
+    {
+        JSONObject current = nodes.getJSONObject(currentIndex);
+        JSONObject rule = rollbackRule(current);
+        String range = StringUtils.defaultIfEmpty(trim(rule.getString("range")), ROLLBACK_RANGE_ALL_PREVIOUS);
+        List<Integer> previous = previousNonEndNodeIndexes(nodes, currentIndex);
+        if (previous.isEmpty())
+        {
+            return new JSONArray();
+        }
+        if (ROLLBACK_RANGE_PREVIOUS.equals(range))
+        {
+            return runtimeTargetOptions(nodes, List.of(previous.get(previous.size() - 1)));
+        }
+        if (ROLLBACK_RANGE_SPECIFIED.equals(range))
+        {
+            int target = findPreviousNodeIndexByCode(nodes, currentIndex, trim(rule.getString("targetNodeCode")));
+            return target < 0 ? new JSONArray() : runtimeTargetOptions(nodes, List.of(target));
+        }
+        if (ROLLBACK_RANGE_ALL_PREVIOUS.equals(range))
+        {
+            return runtimeTargetOptions(nodes, previous);
+        }
+        throw new ServiceException("当前节点回退范围配置不合法");
+    }
+
+    private JSONArray runtimeTargetOptions(JSONArray nodes, List<Integer> indexes)
+    {
+        JSONArray values = new JSONArray();
+        for (Integer index : indexes)
+        {
+            JSONObject node = nodes.getJSONObject(index);
+            JSONObject item = new JSONObject();
+            item.put("nodeIndex", index);
+            item.put("nodeCode", nodeCode(node, index));
+            item.put("nodeName", node.getString("name"));
+            item.put("label", node.getString("name"));
+            item.put("value", nodeCode(node, index));
+            values.add(item);
+        }
+        return values;
+    }
+
+    private void appendWithdrawRuntimeAction(JSONArray actions, JSONArray nodes, int currentIndex,
+            SysWorkflowInstance instance, Long userId, boolean running)
+    {
+        if (currentIndex <= 0 || !hasAction(nodes.getJSONObject(currentIndex - 1), WORKFLOW_ACTION_WITHDRAW))
+        {
+            return;
+        }
+        boolean enabled = running && canWithdrawWorkflowInstance(instance, userId);
+        appendRuntimeAction(actions, WORKFLOW_ACTION_WITHDRAW, workflowActionLabel(WORKFLOW_ACTION_WITHDRAW),
+                enabled, enabled ? "" : "仅上一节点实际提交人可撤回",
+                WORKFLOW_ACTION_PLACEMENT_MORE, WORKFLOW_ACTION_VARIANT_DEFAULT, null);
+    }
+
+    private void appendTransferRuntimeAction(JSONArray actions, JSONObject current, boolean running, boolean pendingAssignee)
+    {
+        if (!hasAction(current, WORKFLOW_ACTION_TRANSFER))
+        {
+            return;
+        }
+        appendRuntimeAction(actions, WORKFLOW_ACTION_TRANSFER, workflowActionLabel(WORKFLOW_ACTION_TRANSFER),
+                false, running && pendingAssignee ? "转办功能暂未实现" : "当前用户不是该节点办理人",
+                WORKFLOW_ACTION_PLACEMENT_MORE, WORKFLOW_ACTION_VARIANT_DEFAULT, null);
+    }
+
+    private void appendTerminateRuntimeAction(JSONArray actions, JSONObject current, int currentIndex,
+            Integer formKey, Long userId, boolean running)
+    {
+        boolean manager = running && currentIndex > 0 && !isEndNode(current) && isWorkflowManager(formKey, userId);
+        if (!manager)
+        {
+            return;
+        }
+        appendRuntimeAction(actions, WORKFLOW_ACTION_TERMINATE, "终止流程", true, "",
+                WORKFLOW_ACTION_PLACEMENT_MORE, WORKFLOW_ACTION_VARIANT_DANGER, null);
+    }
+
+    private void appendRuntimeAction(JSONArray actions, String code, String label, boolean enabled,
+            String disabledReason, String placement, String variant, JSONArray targetOptions)
+    {
+        JSONObject item = new JSONObject();
+        item.put("code", code);
+        item.put("label", label);
+        item.put("visible", true);
+        item.put("enabled", enabled);
+        item.put("disabledReason", enabled ? "" : StringUtils.defaultIfEmpty(trim(disabledReason), "当前状态不可操作"));
+        item.put("placement", placement);
+        item.put("variant", variant);
+        if (targetOptions != null)
+        {
+            item.put("targetOptions", targetOptions);
+        }
+        actions.add(item);
+    }
+
     private JSONObject previewAdvanceTarget(JSONArray nodes, int currentIndex, Integer formKey, Long businessId)
     {
         JSONObject current = nodes.getJSONObject(currentIndex);
@@ -862,11 +1117,10 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         {
             throw new ServiceException("当前节点不允许执行回退");
         }
-        requireWorkflowActionButtonPermission(instance, WORKFLOW_ACTION_ROLLBACK, operatorUserId);
+        SysWorkflowTask task = requirePendingTask(instance, operatorUserId);
         int targetNodeIndex = resolveRollbackTargetIndex(nodes, currentNodeIndex, targetNodeCode);
         JSONObject targetNode = nodes.getJSONObject(targetNodeIndex);
         prepareNodeEntryAssignees(instance, targetNode, targetNodeIndex, OPERATOR_STRATEGY_ALL.equals(operatorStrategy(targetNode)));
-        SysWorkflowTask task = requirePendingTask(instance, operatorUserId);
         List<SysWorkflowTask> cancelledTasks = workflowTaskMapper.selectPendingWorkflowTasks(instanceId,
                 instance.getCurrentNodeRound(), RECORD_TYPE_TASK, WorkflowTaskStatus.PENDING.getCode());
         JSONObject context = buildRollbackContext(instance, current, currentNodeIndex, targetNode, targetNodeIndex,
@@ -1077,7 +1331,6 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             throw new ServiceException("\u5f53\u524d\u8282\u70b9\u672a\u914d\u7f6e\u6c9f\u901a\u6309\u94ae");
         }
         SysWorkflowTask task = requirePendingTask(instance, operatorUserId);
-        requireWorkflowActionButtonPermission(instance, WORKFLOW_ACTION_COMMUNICATE, operatorUserId);
         String normalizedContent = normalizeMessageContent(content);
         List<SysUser> recipients = resolveMessageRecipients(recipientUserIds);
 
@@ -1425,26 +1678,14 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
                 RECORD_TYPE_TASK);
     }
 
-    private void requireWorkflowActionButtonPermission(SysWorkflowInstance instance, String action, Long userId)
-    {
-        BusinessFormKey form = BusinessFormKey.fromCode(instance.getFormKey());
-        if (form == null || form.legacyMenuId() == null || userId == null)
-        {
-            throw new ServiceException("当前用户无" + workflowActionLabel(action) + "按钮权限");
-        }
-        List<SysUser> users = userMapper.selectWorkflowActionAssignees(form.legacyMenuId(), List.of(action));
-        boolean matched = users != null && users.stream().anyMatch(user -> userId.equals(user.getUserId()));
-        if (!matched)
-        {
-            throw new ServiceException("当前用户无" + workflowActionLabel(action) + "按钮权限");
-        }
-    }
-
     private String workflowActionLabel(String action)
     {
         return WORKFLOW_ACTION_ROLLBACK.equals(action) ? "\u56de\u9000"
                 : WORKFLOW_ACTION_REJECT.equals(action) ? "\u9a73\u56de"
-                : WORKFLOW_ACTION_COMMUNICATE.equals(action) ? "\u6c9f\u901a" : "\u6d41\u7a0b";
+                : WORKFLOW_ACTION_COMMUNICATE.equals(action) ? "\u6c9f\u901a"
+                : WORKFLOW_ACTION_WITHDRAW.equals(action) ? "\u64a4\u56de"
+                : WORKFLOW_ACTION_TRANSFER.equals(action) ? "\u8f6c\u529e"
+                : WORKFLOW_ACTION_SUBMIT.equals(action) ? "\u63d0\u4ea4" : "\u6d41\u7a0b";
     }
 
     private int nextNodeIndexForAdvance(SysWorkflowInstance instance, JSONObject rollbackContext, int currentNodeIndex)
@@ -1626,11 +1867,28 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         }
         if (assignees.isEmpty())
         {
+            if (isFirstNonEndNode(instance, nodeIndex))
+            {
+                return resolveInitiatorAssigneeArray(instance.getCreateBy());
+            }
             throw new ServiceException("流程节点「" + node.getString("name") + "」未找到历史实际办理人，不能回退到所有人节点");
         }
         JSONArray array = new JSONArray();
         array.addAll(assignees.values());
         return array;
+    }
+
+    private boolean isFirstNonEndNode(SysWorkflowInstance instance, int nodeIndex)
+    {
+        JSONArray nodes = readNodes(instance.getConfigSnapshot());
+        for (int i = 0; i < nodes.size(); i++)
+        {
+            if (!isEndNode(nodes.getJSONObject(i)))
+            {
+                return i == nodeIndex;
+            }
+        }
+        return false;
     }
 
     private boolean isHistoricalHandledTask(SysWorkflowTask task, int nodeIndex)

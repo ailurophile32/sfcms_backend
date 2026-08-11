@@ -70,6 +70,9 @@ public interface ISysWorkflowInstanceService
     /** 预览提交后将到达的待办节点和办理人，不改变业务单、实例或任务状态。 */
     JSONObject previewSubmit(Integer formKey, Long businessId, Long userId);
 
+    /** 查询当前业务记录在指定页面场景下可展示、可点击的流程运行时动作。 */
+    JSONObject selectWorkflowRuntimeActions(Integer formKey, Long businessId, Long instanceId, String scene, Long userId);
+
     /** Checks whether the user is the actual previous-node handler allowed to withdraw this running instance. */
     boolean canWithdrawWorkflowInstance(Long instanceId, Long userId);
 

@@ -703,8 +703,8 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
                 normalizeNodeType(node, i + 1);
                 normalizeNodeIdentity(node, i);
                 normalizeSubmitButtonText(node);
-                normalizeNodeActions(node);
                 boolean firstNonEndNode = !isEndNode(trim(node.getString("type"))) && !firstNonEndNodeSeen;
+                normalizeNodeActions(node, firstNonEndNode);
                 normalizeNodeOperatorConfig(node, firstNonEndNode);
                 if (!isEndNode(trim(node.getString("type"))))
                 {
@@ -747,6 +747,11 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
 
     private void normalizeNodeActions(JSONObject node)
     {
+        normalizeNodeActions(node, false);
+    }
+
+    private void normalizeNodeActions(JSONObject node, boolean firstNonEndNode)
+    {
         String type = trim(node.getString("type"));
         if (isEndNode(type))
         {
@@ -785,6 +790,13 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         else
         {
             unique.remove(WorkflowAction.CC.getCode());
+        }
+        if (firstNonEndNode)
+        {
+            unique.remove(WorkflowAction.REJECT.getCode());
+            unique.remove(WorkflowAction.ROLLBACK.getCode());
+            node.remove("rollbackRule");
+            node.put("allowReject", false);
         }
         JSONArray actions = new JSONArray();
         actions.addAll(unique);
@@ -1103,16 +1115,22 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         {
             return;
         }
+        boolean firstNonEndNodeSeen = false;
         for (int i = 0; i < nodes.size(); i++)
         {
             JSONObject node = nodes.getJSONObject(i);
             JSONArray actions = node.getJSONArray("actions");
-            validateRequiredActions(node, i + 1);
+            boolean firstNonEndNode = !isEndNode(trim(node.getString("type"))) && !firstNonEndNodeSeen;
+            validateRequiredActions(node, i + 1, firstNonEndNode);
             if (actions != null && !actions.isEmpty())
             {
                 validateActions(actions, i + 1);
             }
             validateRollbackRule(nodes, i);
+            if (firstNonEndNode)
+            {
+                firstNonEndNodeSeen = true;
+            }
         }
     }
 
@@ -1142,8 +1160,12 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         }
         String strategy = StringUtils.defaultIfEmpty(trim(node.getString("operatorStrategy")),
                 firstNonEndNode ? OPERATOR_STRATEGY_ALL : "role");
+        if (firstNonEndNode && OPERATOR_STRATEGY_INITIATOR.equals(strategy))
+        {
+            throw new ServiceException("第" + index + "个节点不能选择流程发起人办理");
+        }
         JSONArray actions = node.getJSONArray("actions");
-        validateRequiredActions(node, index);
+        validateRequiredActions(node, index, firstNonEndNode);
         if (!hasEffectiveValue(actions))
         {
             throw new ServiceException("第" + index + "个节点动作不能为空");
@@ -1151,7 +1173,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         validateActions(actions, index);
         validateRollbackRuleInNode(node, index, null);
         validateScopeAssigneeModeAvailable(formKey, strategy, index);
-        validateAllAssigneeMode(formKey, node, strategy, index);
+        validateAllAssigneeMode(formKey, strategy, index);
         if (requiresExplicitAssignee(strategy) && !hasCompleteOperatorRule(node, strategy))
         {
             throw new ServiceException("第" + index + "个节点办理人规则不完整");
@@ -1162,21 +1184,17 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         }
     }
 
-    private void validateAllAssigneeMode(Integer formKey, JSONObject node, String strategy, int index)
+    private void validateAllAssigneeMode(Integer formKey, String strategy, int index)
     {
-        if (!OPERATOR_STRATEGY_ALL.equals(strategy) || userMapper == null)
+        if (!OPERATOR_STRATEGY_ALL.equals(strategy))
         {
             return;
         }
+        // 所有人模式的具体办理人随角色按钮权限变化，发布时只校验业务菜单映射，运行时进入节点再解析启用用户。
         BusinessFormKey form = BusinessFormKey.fromCode(formKey);
         if (form == null || form.legacyMenuId() == null)
         {
             throw new ServiceException("第" + index + "个节点未配置可用业务菜单，不能选择所有人办理");
-        }
-        List<SysUser> users = userMapper.selectWorkflowActionAssignees(form.legacyMenuId(), actionCodes(node.getJSONArray("actions")));
-        if (users == null || users.isEmpty())
-        {
-            throw new ServiceException("第" + index + "个节点未解析到拥有流程按钮权限的办理人");
         }
     }
 
@@ -1293,7 +1311,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         }
     }
 
-    private void validateRequiredActions(JSONObject node, int nodeIndex)
+    private void validateRequiredActions(JSONObject node, int nodeIndex, boolean firstNonEndNode)
     {
         // 保存和发布都必须显式校验必选动作，防止绕过前端写入坏配置。
         String type = trim(node.getString("type"));
@@ -1306,7 +1324,15 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         {
             throw new ServiceException("第" + nodeIndex + "个节点必须勾选提交");
         }
-        if (isApprovalNode(type) && !containsAction(actions, WorkflowAction.REJECT.getCode()))
+        if (firstNonEndNode && containsAction(actions, WorkflowAction.ROLLBACK.getCode()))
+        {
+            throw new ServiceException("第" + nodeIndex + "个节点为首个办理节点，不能配置回退");
+        }
+        if (firstNonEndNode && containsAction(actions, WorkflowAction.REJECT.getCode()))
+        {
+            throw new ServiceException("第" + nodeIndex + "个节点为首个办理节点，不能配置驳回");
+        }
+        if (!firstNonEndNode && isApprovalNode(type) && !containsAction(actions, WorkflowAction.REJECT.getCode()))
         {
             throw new ServiceException("第" + nodeIndex + "个节点为审批节点，必须勾选驳回");
         }

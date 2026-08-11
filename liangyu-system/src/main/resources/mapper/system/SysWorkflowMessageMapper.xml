@@ -58,7 +58,7 @@
         left join sys_workflow_message_recipient r on r.message_id = m.message_id and r.del_flag = '0'
         where m.instance_id = #{instanceId} and m.del_flag = '0'
         group by m.message_id
-        order by m.create_time asc, m.message_id asc
+        order by m.create_time desc, m.message_id desc
     </select>
 
     <select id="existsWorkflowMessageViewer" resultType="boolean">
