@@ -621,7 +621,23 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
             saveProcessingRevision(contact, operName);
         }
         return workflowInstanceService.advanceWorkflowInstance(instance.getInstanceId(), nodeIndex, action,
-                currentUserId, operName, opinion, operName);
+                currentUserId, operName, opinion, operName, request.getAdditionalTargetAssigneeIds());
+    }
+
+    @Override
+    public JSONObject previewWorkContactSubmit(Long contactId, Long currentUserId)
+    {
+        SfWorkContact contact = workContactMapper.selectWorkContactById(contactId);
+        if (contact == null)
+        {
+            throw new ServiceException("工作联系单不存在或已删除");
+        }
+        SysWorkflowInstance instance = workflowInstanceService.selectWorkflowInstanceByBusiness(
+                BusinessFormKey.WORK_CONTACT.code(), contactId);
+        int nodeIndex = requireProcessableNode(instance, instance == null ? null : instance.getCurrentNodeIndex());
+        requireSnapshotAction(instance.getConfigSnapshot(), nodeIndex, processAction(nodeIndex));
+        requireCurrentAssignee(instance, currentUserId);
+        return workflowInstanceService.previewSubmit(BusinessFormKey.WORK_CONTACT.code(), contactId, currentUserId);
     }
 
     /**

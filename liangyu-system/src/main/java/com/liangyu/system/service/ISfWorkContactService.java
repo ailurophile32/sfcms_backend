@@ -70,6 +70,9 @@ public interface ISfWorkContactService
     SysWorkflowInstance processCurrentNode(Long contactId, SfWorkContactProcessRequest request,
             String operName, Long currentUserId);
 
+    /** Preview the submit target node and assignees before processing the current workflow node. */
+    JSONObject previewWorkContactSubmit(Long contactId, Long currentUserId);
+
     /**
      * 退回当前联系单节点；输入版本、节点与退回意见，输出退回后的流程实例。
      * 约束：目标节点仅由冻结快照中的上一节点确定，客户端不得指定目标人员或部门。

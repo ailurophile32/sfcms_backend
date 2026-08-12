@@ -513,6 +513,14 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     public SysWorkflowInstance advanceWorkflowInstance(Long instanceId, int expectedNodeIndex, String action, Long operatorUserId,
             String operator, String opinion, String updateBy)
     {
+        return advanceWorkflowInstance(instanceId, expectedNodeIndex, action, operatorUserId, operator, opinion, updateBy, null);
+    }
+
+    @Override
+    @Transactional
+    public SysWorkflowInstance advanceWorkflowInstance(Long instanceId, int expectedNodeIndex, String action, Long operatorUserId,
+            String operator, String opinion, String updateBy, List<Long> additionalTargetAssigneeIds)
+    {
         // 行锁与 expectedNodeIndex 双重拦截重复提交；任务状态决定操作者是否仍可办理。
         SysWorkflowInstance instance = requireLocked(instanceId);
         requireExpectedNode(instance, expectedNodeIndex);
@@ -582,6 +590,10 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
                 && currentNodeIndex == rollbackContext.getIntValue("toNodeIndex");
         if (nextIndex >= nodes.size() || isEndNode(nodes.getJSONObject(nextIndex)))
         {
+            if (additionalTargetAssigneeIds != null && !additionalTargetAssigneeIds.isEmpty())
+            {
+                throw new ServiceException("流程办结节点无需指定办理人");
+            }
             if (nextIndex < nodes.size())
             {
                 applyNode(instance, nodes, nextIndex);
@@ -603,6 +615,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         }
         JSONObject nextNode = nodes.getJSONObject(nextIndex);
         prepareNodeEntryAssignees(instance, nextNode, nextIndex, shouldUseHistoricalAllAssignees(rollbackContext, currentNodeIndex, nextNode));
+        appendAdditionalTargetAssignees(nextNode, additionalTargetAssigneeIds);
         applyNode(instance, nodes, nextIndex);
         if (consumeRollbackContext)
         {
@@ -2718,6 +2731,55 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             }
             target.put(user.getUserId(), item);
         }
+    }
+
+    private void appendAdditionalTargetAssignees(JSONObject node, List<Long> additionalTargetAssigneeIds)
+    {
+        if (additionalTargetAssigneeIds == null || additionalTargetAssigneeIds.isEmpty())
+        {
+            return;
+        }
+        if (isEndNode(node))
+        {
+            throw new ServiceException("流程办结节点无需指定办理人");
+        }
+        Map<Long, JSONObject> assignees = new LinkedHashMap<>();
+        JSONArray existing = node.getJSONArray("assignees");
+        if (existing != null)
+        {
+            for (int i = 0; i < existing.size(); i++)
+            {
+                JSONObject item = existing.getJSONObject(i);
+                Long userId = getLong(item, "userId");
+                if (userId != null && !assignees.containsKey(userId))
+                {
+                    assignees.put(userId, item);
+                }
+            }
+        }
+        List<Long> extraIds = new ArrayList<>();
+        LinkedHashSet<Long> seenExtraIds = new LinkedHashSet<>();
+        for (Long userId : additionalTargetAssigneeIds)
+        {
+            if (userId == null || assignees.containsKey(userId) || !seenExtraIds.add(userId))
+            {
+                continue;
+            }
+            extraIds.add(userId);
+        }
+        if (extraIds.isEmpty())
+        {
+            return;
+        }
+        List<SysUser> users = userMapper.selectWorkflowAssignees(extraIds);
+        if (users == null || users.size() != extraIds.size())
+        {
+            throw new ServiceException("指定办理人无效或不可用");
+        }
+        addResolvedAssignees(assignees, users, null, null);
+        JSONArray merged = new JSONArray();
+        merged.addAll(assignees.values());
+        node.put("assignees", merged);
     }
 
     private boolean hasAction(JSONObject node, String action)

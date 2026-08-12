@@ -36,6 +36,9 @@ public interface ISfWitnessNoticeService
     SfWitnessNotice submitWitnessNotice(Long noticeId, SfWitnessNotice notice, String operName, Long userId,
             boolean hasDraftSubmitPermission);
 
+    /** Previews the target node and assignees before submitting the current witness notice node. */
+    JSONObject previewWitnessNoticeSubmit(Long noticeId, Long userId, boolean hasDraftSubmitPermission);
+
     /** Saves the current form and rolls an allowed approval node back to its immediate predecessor. */
     SfWitnessNotice rejectWitnessNotice(Long noticeId, SfWitnessNotice notice, String operName, Long userId);
 

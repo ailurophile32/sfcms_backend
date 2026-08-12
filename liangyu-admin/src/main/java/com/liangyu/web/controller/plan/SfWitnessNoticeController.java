@@ -140,6 +140,15 @@ public class SfWitnessNoticeController extends BaseController
                 SecurityUtils.getUserId(), hasDraftSubmitPermission()));
     }
 
+    /** 预览提交后将到达的待办节点和办理人。 */
+    @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code()) or @ss.hasAnyPermi('planManagement:witnessNotice:add,planManagement:witnessNotice:edit')")
+    @GetMapping("/{noticeId}/submitPreview")
+    public AjaxResult submitPreview(@PathVariable Long noticeId)
+    {
+        return success(witnessNoticeService.previewWitnessNoticeSubmit(noticeId, SecurityUtils.getUserId(),
+                hasDraftSubmitPermission()));
+    }
+
     /** 保存驳回意见，并按实例快照驳回上一节点。 */
     @Log(title = "见证通知驳回", businessType = BusinessType.UPDATE)
     @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")

@@ -247,13 +247,14 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
         requireCanOperate(current, userId, "提交/审批", hasDraftSubmitPermission);
         current = saveIncoming(current, change, operName);
         String opinion = change == null ? null : change.getWorkflowOpinion();
+        List<Long> additionalTargetAssigneeIds = change == null ? null : change.getAdditionalTargetAssigneeIds();
         SysWorkflowInstance instance;
         if (current.getWorkflowInstanceId() == null)
         {
             validateChangeApply(current);
             instance = workflowInstanceService.startWorkflowInstance(FORM_KEY, current.getChangeId(), current.getChangeNo(), operName);
             instance = workflowInstanceService.advanceWorkflowInstance(instance.getInstanceId(), 0, "submit",
-                    userId, operName, opinion, operName);
+                    userId, operName, opinion, operName, additionalTargetAssigneeIds);
         }
         else
         {
@@ -261,7 +262,7 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
             int nodeIndex = active.getCurrentNodeIndex() == null ? 0 : active.getCurrentNodeIndex();
             validateNodeSubmit(current, trim(active.getCurrentNodeCode()).toUpperCase());
             instance = workflowInstanceService.advanceWorkflowInstance(active.getInstanceId(), nodeIndex, "submit",
-                    userId, operName, opinion, operName);
+                    userId, operName, opinion, operName, additionalTargetAssigneeIds);
         }
         applyWorkflow(current, instance);
         current.setUpdateBy(operName);

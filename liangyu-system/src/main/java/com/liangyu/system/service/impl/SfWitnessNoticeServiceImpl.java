@@ -302,6 +302,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         current = saveIncoming(current, incoming, operName);
         validateCurrentStage(current);
         String opinion = incoming == null ? null : incoming.getWorkflowOpinion();
+        List<Long> additionalTargetAssigneeIds = incoming == null ? null : incoming.getAdditionalTargetAssigneeIds();
         SysWorkflowInstance instance;
         boolean firstSubmit = current.getWorkflowInstanceId() == null;
         Integer stageBeforeSubmit = current.getStage();
@@ -309,7 +310,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         {
             instance = workflowInstanceService.startWorkflowInstance(FORM_KEY, current.getNoticeId(), current.getNoticeNo(), operName);
             instance = workflowInstanceService.advanceWorkflowInstance(instance.getInstanceId(), 0, primaryAction(instance),
-                    userId, operName, opinion, operName);
+                    userId, operName, opinion, operName, additionalTargetAssigneeIds);
             if (Integer.valueOf(SfWitnessNoticeYesNo.NO.getCode()).equals(current.getCustomerWitness()))
             {
                 instance = workflowInstanceService.advanceWorkflowInstance(instance.getInstanceId(), 1, primaryAction(instance),
@@ -321,7 +322,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
             SysWorkflowInstance active = requireWorkflowInstance(current);
             int nodeIndex = active.getCurrentNodeIndex() == null ? 0 : active.getCurrentNodeIndex();
             instance = workflowInstanceService.advanceWorkflowInstance(active.getInstanceId(), nodeIndex, primaryAction(active),
-                    userId, operName, opinion, operName);
+                    userId, operName, opinion, operName, additionalTargetAssigneeIds);
         }
         applyWorkflow(current, instance);
         syncInternalPlanAfterSubmit(current, firstSubmit, stageBeforeSubmit, instance, operName);
@@ -380,6 +381,16 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         current.setUpdateBy(operName);
         witnessNoticeMapper.updateWitnessNotice(current);
         return selectWitnessNoticeById(current.getNoticeId(), userId);
+    }
+
+    @Override
+    public JSONObject previewWitnessNoticeSubmit(Long noticeId, Long userId, boolean hasDraftSubmitPermission)
+    {
+        SfWitnessNotice current = requireExisting(noticeId);
+        requireEditable(current);
+        requireCanOperate(current, userId, "提交", hasDraftSubmitPermission);
+        requireLinkedSourceBeforeStart(current);
+        return workflowInstanceService.previewSubmit(FORM_KEY, current.getNoticeId(), userId);
     }
 
     @Override

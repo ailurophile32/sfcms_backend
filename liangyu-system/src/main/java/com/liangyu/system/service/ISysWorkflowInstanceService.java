@@ -68,6 +68,10 @@ public interface ISysWorkflowInstanceService
             String operator, String opinion, String updateBy);
 
     /** 预览提交后将到达的待办节点和办理人，不改变业务单、实例或任务状态。 */
+    /** Advances workflow and appends submit-preview selected assignees to the target node task list. */
+    SysWorkflowInstance advanceWorkflowInstance(Long instanceId, int expectedNodeIndex, String action, Long operatorUserId,
+            String operator, String opinion, String updateBy, List<Long> additionalTargetAssigneeIds);
+
     JSONObject previewSubmit(Integer formKey, Long businessId, Long userId);
 
     /** 查询当前业务记录在指定页面场景下可展示、可点击的流程运行时动作。 */

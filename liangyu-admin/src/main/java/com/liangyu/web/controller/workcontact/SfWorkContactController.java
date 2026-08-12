@@ -240,6 +240,15 @@ public class SfWorkContactController extends BaseController
         return success(summary);
     }
 
+    /** 预览当前办理提交后的目标节点和办理人。 */
+    @PreAuthorize("@ss.hasPermi('workContact:internalContact:query')"
+            + " or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).WORK_CONTACT.code())")
+    @GetMapping("/{contactId}/submitPreview")
+    public AjaxResult submitPreview(@PathVariable Long contactId)
+    {
+        return success(workContactService.previewWorkContactSubmit(contactId, SecurityUtils.getUserId()));
+    }
+
     /**
      * 退回当前工作联系单节点至冻结快照中的上一节点。
      * 输入：联系单ID、详情版本、当前节点和退回意见。

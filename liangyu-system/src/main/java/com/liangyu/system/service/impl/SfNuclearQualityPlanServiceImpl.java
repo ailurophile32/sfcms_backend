@@ -500,6 +500,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     {
         // 首次提交创建实例，后续提交只推进现有实例；两条路径共用阶段并发校验。
         String workflowOpinion = plan == null ? null : plan.getWorkflowOpinion();
+        List<Long> additionalTargetAssigneeIds = plan == null ? null : plan.getAdditionalTargetAssigneeIds();
         SfNuclearQualityPlan current = requireLockedExisting(planId);
         requireExpectedStage(current, plan);
         requireCanOperate(current, userId, "提交/审批", hasDraftSubmitPermission);
@@ -523,7 +524,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             }
             int nodeIndex = instance.getCurrentNodeIndex() == null ? 0 : instance.getCurrentNodeIndex();
             instance = workflowInstanceService.advanceWorkflowInstance(instance.getInstanceId(), nodeIndex, "submit",
-                    userId, operName, workflowOpinion, operName);
+                    userId, operName, workflowOpinion, operName, additionalTargetAssigneeIds);
             applyWorkflow(current, instance);
         }
         else if (stage == STAGE_PROCESS_PREPARATION)
@@ -531,7 +532,8 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             validateProcessRows(current, form);
             recordCoverOperator(current, form, COVER_CHECKED_BY, userId, operatorDisplayName, operName);
             SysWorkflowInstance instance = workflowInstanceService.advanceWorkflowInstance(
-                    requireInstanceId(current), stage - 1, "submit", userId, operName, workflowOpinion, operName);
+                    requireInstanceId(current), stage - 1, "submit", userId, operName, workflowOpinion, operName,
+                    additionalTargetAssigneeIds);
             applyWorkflow(current, instance);
         }
         else if (isProcessInternalReviewNode(stage, nodeCode))
@@ -539,7 +541,8 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             validateProcessInternalReview(form);
             recordCoverOperator(current, form, COVER_REVIEWED_BY, userId, operatorDisplayName, operName);
             SysWorkflowInstance instance = workflowInstanceService.advanceWorkflowInstance(
-                    requireInstanceId(current), stage - 1, "submit", userId, operName, workflowOpinion, operName);
+                    requireInstanceId(current), stage - 1, "submit", userId, operName, workflowOpinion, operName,
+                    additionalTargetAssigneeIds);
             applyWorkflow(current, instance);
         }
         else if (isProcessInternalApprovalNode(stage, nodeCode))
@@ -547,14 +550,16 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             validateProcessInternalApproval(form);
             recordCoverOperator(current, form, COVER_APPROVED_BY, userId, operatorDisplayName, operName);
             SysWorkflowInstance instance = workflowInstanceService.advanceWorkflowInstance(
-                    requireInstanceId(current), stage - 1, "submit", userId, operName, workflowOpinion, operName);
+                    requireInstanceId(current), stage - 1, "submit", userId, operName, workflowOpinion, operName,
+                    additionalTargetAssigneeIds);
             applyWorkflow(current, instance);
         }
         else if (isQualityCountersignNode(stage, nodeCode))
         {
             validateQualityReview(form);
             SysWorkflowInstance instance = workflowInstanceService.advanceWorkflowInstance(
-                    requireInstanceId(current), stage - 1, "submit", userId, operName, workflowOpinion, operName);
+                    requireInstanceId(current), stage - 1, "submit", userId, operName, workflowOpinion, operName,
+                    additionalTargetAssigneeIds);
             applyWorkflow(current, instance);
         }
         else
