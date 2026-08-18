@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.liangyu.system.mapper.SysTableColumnPreferenceMapper">
+
+    <resultMap id="TableColumnOverrideResult" type="SysTableColumnOverride">
+        <id property="id" column="id" />
+        <result property="userId" column="user_id" />
+        <result property="tableName" column="table_name" />
+        <result property="columnKey" column="column_key" />
+        <result property="columnWidth" column="column_width" />
+        <result property="columnVisible" column="column_visible" />
+        <result property="columnPosition" column="column_position" />
+        <result property="columnOrder" column="column_order" />
+        <result property="createBy" column="create_by" />
+        <result property="createTime" column="create_time" />
+        <result property="updateBy" column="update_by" />
+        <result property="updateTime" column="update_time" />
+    </resultMap>
+
+    <sql id="overrideColumns">
+        id, table_name, column_key, column_width, column_visible,
+        column_position, column_order, create_by, create_time, update_by, update_time
+    </sql>
+
+    <select id="selectDefaultOverrides" resultMap="TableColumnOverrideResult">
+        select <include refid="overrideColumns" />
+        from sys_table_column_default
+        where table_name = #{tableName}
+        order by column_order is null, column_order, id
+    </select>
+
+    <select id="selectUserOverrides" resultMap="TableColumnOverrideResult">
+        select id, user_id, table_name, column_key, column_width, column_visible,
+               column_position, column_order, create_by, create_time, update_by, update_time
+        from sys_user_table_column_preference
+        where user_id = #{userId}
+          and table_name = #{tableName}
+        order by column_order is null, column_order, id
+    </select>
+
+    <insert id="upsertUserWidths">
+        insert into sys_user_table_column_preference
+        (user_id, table_name, column_key, column_width, create_by, create_time, update_by, update_time)
+        values
+        <foreach collection="overrides" item="item" separator=",">
+            (#{item.userId}, #{item.tableName}, #{item.columnKey}, #{item.columnWidth},
+             #{item.createBy}, sysdate(), #{item.updateBy}, sysdate())
+        </foreach>
+        on duplicate key update
+            column_width = values(column_width),
+            update_by = values(update_by),
+            update_time = values(update_time)
+    </insert>
+
+    <delete id="deleteUserOverrides">
+        delete from sys_user_table_column_preference
+        where user_id = #{userId}
+          and table_name = #{tableName}
+    </delete>
+
+</mapper>

@@ -1,0 +1,61 @@
+package com.liangyu.web.controller.system;
+
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import com.liangyu.system.domain.dto.SysTableColumnPreferenceRequest;
+import com.liangyu.system.service.ISysTableColumnPreferenceService;
+
+/**
+ * 表格列偏好控制器用户作用域契约测试。
+ *
+ * 功能职责：验证查询、保存和重置入口始终使用服务端登录上下文中的用户。
+ * 输入：不包含用户 ID 的公开控制器方法参数。
+ * 输出：Service 收到控制器登录上下文中的用户 ID 和用户名。
+ * 约束：不启动 Web 容器，不验证应用服务内部合并逻辑。
+ */
+class SysTableColumnControllerTest
+{
+    @Test
+    void allPreferenceEndpointsUseAuthenticatedUserScope()
+    {
+        ISysTableColumnPreferenceService service = mock(ISysTableColumnPreferenceService.class);
+        SysTableColumnController controller = new TestSysTableColumnController(service);
+        SysTableColumnPreferenceRequest request = new SysTableColumnPreferenceRequest();
+        request.setMode("WIDTH");
+        request.setColumns(List.of());
+
+        controller.getPreference("system-user");
+        controller.savePreference("system-user", request);
+        controller.resetPreference("system-user");
+
+        verify(service).selectEffectivePreference("system-user", 7L);
+        verify(service).savePreference("system-user", 7L, "tester", request);
+        verify(service).resetPreference("system-user", 7L);
+    }
+
+    /**
+     * 用固定登录上下文替代安全框架，测试公开控制器边界而不依赖静态安全工具。
+     */
+    private static class TestSysTableColumnController extends SysTableColumnController
+    {
+        TestSysTableColumnController(ISysTableColumnPreferenceService service)
+        {
+            super(service);
+        }
+
+        @Override
+        public Long getUserId()
+        {
+            return 7L;
+        }
+
+        @Override
+        public String getUsername()
+        {
+            return "tester";
+        }
+    }
+}
