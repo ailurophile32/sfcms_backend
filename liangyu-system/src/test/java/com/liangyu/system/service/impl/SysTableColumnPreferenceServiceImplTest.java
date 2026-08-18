@@ -8,6 +8,7 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.times;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -16,6 +17,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.system.domain.SysTableColumnOverride;
+import com.liangyu.system.domain.dto.SysTableColumnDefaultRequest;
 import com.liangyu.system.domain.dto.SysTableColumnPreferenceRequest;
 import com.liangyu.system.domain.dto.SysTableColumnPreferenceItem;
 import com.liangyu.system.domain.vo.SysTableColumnPreferenceLayersVo;
@@ -32,6 +34,62 @@ import com.liangyu.system.mapper.SysTableColumnPreferenceMapper;
  */
 class SysTableColumnPreferenceServiceImplTest
 {
+    @Test
+    void administratorDefaultReplacementDeletesThenUpsertsSparseOverrides()
+    {
+        SysTableColumnPreferenceMapper mapper = mock(SysTableColumnPreferenceMapper.class);
+        SysTableColumnPreferenceServiceImpl service = new SysTableColumnPreferenceServiceImpl(mapper);
+        SysTableColumnPreferenceItem item = settingItem("userName", "0", "left", 0);
+        item.setColumnWidth(168);
+        SysTableColumnDefaultRequest request = new SysTableColumnDefaultRequest();
+        request.setColumns(List.of(item));
+
+        service.replaceDefaults("system-user", "admin", request);
+
+        InOrder order = inOrder(mapper);
+        order.verify(mapper).deleteDefaultOverrides("system-user");
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<SysTableColumnOverride>> captor = ArgumentCaptor.forClass(List.class);
+        order.verify(mapper).upsertDefaultOverrides(captor.capture());
+        SysTableColumnOverride saved = captor.getValue().get(0);
+        assertEquals("system-user", saved.getTableName());
+        assertEquals("userName", saved.getColumnKey());
+        assertEquals(168, saved.getColumnWidth());
+        assertEquals("0", saved.getColumnVisible());
+        assertEquals("left", saved.getColumnPosition());
+        assertEquals(0, saved.getColumnOrder());
+        assertEquals("admin", saved.getCreateBy());
+        assertEquals("admin", saved.getUpdateBy());
+    }
+
+    @Test
+    void administratorEmptyDefaultReplacementOnlyDeletesSystemScope()
+    {
+        SysTableColumnPreferenceMapper mapper = mock(SysTableColumnPreferenceMapper.class);
+        SysTableColumnPreferenceServiceImpl service = new SysTableColumnPreferenceServiceImpl(mapper);
+        SysTableColumnDefaultRequest request = new SysTableColumnDefaultRequest();
+        request.setColumns(List.of());
+
+        service.replaceDefaults("system-user", "admin", request);
+
+        verify(mapper).deleteDefaultOverrides("system-user");
+        verify(mapper, never()).upsertDefaultOverrides(anyList());
+        verify(mapper, never()).deleteUserOverrides(org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.anyString());
+    }
+
+    @Test
+    void administratorDefaultResetDoesNotDeleteUserPreferences()
+    {
+        SysTableColumnPreferenceMapper mapper = mock(SysTableColumnPreferenceMapper.class);
+        when(mapper.deleteDefaultOverrides("system-user")).thenReturn(2);
+        SysTableColumnPreferenceServiceImpl service = new SysTableColumnPreferenceServiceImpl(mapper);
+
+        assertEquals(2, service.resetDefaults("system-user"));
+
+        verify(mapper).deleteDefaultOverrides("system-user");
+        verify(mapper, never()).deleteUserOverrides(org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.anyString());
+    }
+
     @Test
     void userWidthOverridesDefaultWithoutDiscardingOtherDefaultFields()
     {

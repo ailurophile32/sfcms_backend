@@ -24,12 +24,42 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         column_position, column_order, create_by, create_time, update_by, update_time
     </sql>
 
+    <select id="selectAllDefaultOverrides" resultMap="TableColumnOverrideResult">
+        select <include refid="overrideColumns" />
+        from sys_table_column_default
+        order by table_name, column_order is null, column_order, id
+    </select>
+
     <select id="selectDefaultOverrides" resultMap="TableColumnOverrideResult">
         select <include refid="overrideColumns" />
         from sys_table_column_default
         where table_name = #{tableName}
         order by column_order is null, column_order, id
     </select>
+
+    <insert id="upsertDefaultOverrides">
+        insert into sys_table_column_default
+        (table_name, column_key, column_width, column_visible, column_position, column_order,
+         create_by, create_time, update_by, update_time)
+        values
+        <foreach collection="overrides" item="item" separator=",">
+            (#{item.tableName}, #{item.columnKey}, #{item.columnWidth}, #{item.columnVisible},
+             #{item.columnPosition}, #{item.columnOrder}, #{item.createBy}, sysdate(),
+             #{item.updateBy}, sysdate())
+        </foreach>
+        on duplicate key update
+            column_width = values(column_width),
+            column_visible = values(column_visible),
+            column_position = values(column_position),
+            column_order = values(column_order),
+            update_by = values(update_by),
+            update_time = values(update_time)
+    </insert>
+
+    <delete id="deleteDefaultOverrides">
+        delete from sys_table_column_default
+        where table_name = #{tableName}
+    </delete>
 
     <select id="selectUserOverrides" resultMap="TableColumnOverrideResult">
         select id, user_id, table_name, column_key, column_width, column_visible,

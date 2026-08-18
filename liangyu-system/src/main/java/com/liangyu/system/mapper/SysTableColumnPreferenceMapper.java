@@ -14,8 +14,17 @@ import com.liangyu.system.domain.SysTableColumnOverride;
  */
 public interface SysTableColumnPreferenceMapper
 {
+    /** 查询全部表格的系统默认覆盖，供管理员列表按表格汇总。 */
+    List<SysTableColumnOverride> selectAllDefaultOverrides();
+
     /** 查询指定表格的系统默认覆盖。 */
     List<SysTableColumnOverride> selectDefaultOverrides(@Param("tableName") String tableName);
+
+    /** 批量新增或更新指定表格的系统默认覆盖。 */
+    int upsertDefaultOverrides(@Param("overrides") List<SysTableColumnOverride> overrides);
+
+    /** 物理删除指定表格的全部系统默认覆盖。 */
+    int deleteDefaultOverrides(@Param("tableName") String tableName);
 
     /** 查询当前用户指定表格的个人覆盖。 */
     List<SysTableColumnOverride> selectUserOverrides(@Param("userId") Long userId,

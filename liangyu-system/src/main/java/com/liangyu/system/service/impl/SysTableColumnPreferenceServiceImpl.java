@@ -12,8 +12,10 @@ import org.springframework.transaction.annotation.Transactional;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.StringUtils;
 import com.liangyu.system.domain.SysTableColumnOverride;
+import com.liangyu.system.domain.dto.SysTableColumnDefaultRequest;
 import com.liangyu.system.domain.dto.SysTableColumnPreferenceRequest;
 import com.liangyu.system.domain.dto.SysTableColumnPreferenceItem;
+import com.liangyu.system.domain.vo.SysTableColumnDefaultSummaryVo;
 import com.liangyu.system.domain.vo.SysTableColumnPreferenceLayersVo;
 import com.liangyu.system.domain.vo.SysTableColumnPreferenceVo;
 import com.liangyu.system.mapper.SysTableColumnPreferenceMapper;
@@ -48,6 +50,87 @@ public class SysTableColumnPreferenceServiceImpl implements ISysTableColumnPrefe
     public SysTableColumnPreferenceServiceImpl(SysTableColumnPreferenceMapper preferenceMapper)
     {
         this.preferenceMapper = preferenceMapper;
+    }
+
+    /** 查询全部已配置表格的系统默认摘要。 */
+    @Override
+    public List<SysTableColumnDefaultSummaryVo> selectDefaultSummaries()
+    {
+        Map<String, SysTableColumnDefaultSummaryVo> summaries = new LinkedHashMap<>();
+        for (SysTableColumnOverride item : safeList(preferenceMapper.selectAllDefaultOverrides()))
+        {
+            SysTableColumnDefaultSummaryVo summary = summaries.computeIfAbsent(item.getTableName(), key ->
+            {
+                SysTableColumnDefaultSummaryVo value = new SysTableColumnDefaultSummaryVo();
+                value.setTableName(key);
+                value.setColumns(new ArrayList<>());
+                return value;
+            });
+            summary.getColumns().add(toVo(item));
+            if (summary.getUpdateTime() == null || item.getUpdateTime() != null
+                    && item.getUpdateTime().after(summary.getUpdateTime()))
+            {
+                summary.setUpdateBy(StringUtils.isNotBlank(item.getUpdateBy())
+                        ? item.getUpdateBy() : item.getCreateBy());
+                summary.setUpdateTime(item.getUpdateTime() == null
+                        ? item.getCreateTime() : item.getUpdateTime());
+            }
+        }
+        return new ArrayList<>(summaries.values());
+    }
+
+    /** 事务性替换指定表格的系统默认稀疏差异。 */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void replaceDefaults(String tableName, String username,
+            SysTableColumnDefaultRequest request)
+    {
+        String normalizedTableName = validateTableName(tableName);
+        if (request == null || request.getColumns() == null)
+        {
+            throw new ServiceException("列默认设置不能为空");
+        }
+        if (request.getColumns().size() > MAX_BATCH_SIZE)
+        {
+            throw new ServiceException("单次最多保存200列");
+        }
+        List<SysTableColumnOverride> overrides = new ArrayList<>();
+        Set<String> columnKeys = new HashSet<>();
+        for (SysTableColumnPreferenceItem item : request.getColumns())
+        {
+            String columnKey = validateColumnKey(item);
+            validateDuplicateColumnKey(columnKeys, columnKey);
+            if (item.getColumnWidth() != null)
+            {
+                validateWidth(item.getColumnWidth());
+            }
+            validateSettings(item);
+            if (item.getColumnWidth() == null && item.getColumnVisible() == null
+                    && item.getColumnPosition() == null && item.getColumnOrder() == null)
+            {
+                continue;
+            }
+            SysTableColumnOverride override = createOverride(normalizedTableName, null, username,
+                    columnKey);
+            override.setColumnWidth(item.getColumnWidth());
+            override.setColumnVisible(item.getColumnVisible());
+            override.setColumnPosition(item.getColumnPosition());
+            override.setColumnOrder(item.getColumnOrder());
+            overrides.add(override);
+        }
+        preferenceMapper.deleteDefaultOverrides(normalizedTableName);
+        if (!overrides.isEmpty())
+        {
+            preferenceMapper.upsertDefaultOverrides(overrides);
+        }
+    }
+
+    /** 物理删除系统默认覆盖，不影响任何用户个人偏好。 */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public int resetDefaults(String tableName)
+    {
+        return preferenceMapper.deleteDefaultOverrides(validateTableName(tableName));
     }
 
     /** 查询并逐字段合并系统默认与当前用户个人覆盖。 */
@@ -189,6 +272,12 @@ public class SysTableColumnPreferenceServiceImpl implements ISysTableColumnPrefe
         {
             throw new ServiceException("当前用户不能为空");
         }
+        return validateTableName(tableName);
+    }
+
+    /** 校验并规范化稳定表格标识。 */
+    private String validateTableName(String tableName)
+    {
         if (StringUtils.isBlank(tableName))
         {
             throw new ServiceException("表格标识不能为空");

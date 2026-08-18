@@ -5,6 +5,7 @@ import static org.mockito.Mockito.verify;
 
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import com.liangyu.system.domain.dto.SysTableColumnDefaultRequest;
 import com.liangyu.system.domain.dto.SysTableColumnPreferenceRequest;
 import com.liangyu.system.service.ISysTableColumnPreferenceService;
 
@@ -27,11 +28,20 @@ class SysTableColumnControllerTest
         request.setMode("WIDTH");
         request.setColumns(List.of());
 
+        SysTableColumnDefaultRequest defaultRequest = new SysTableColumnDefaultRequest();
+        defaultRequest.setColumns(List.of());
+        controller.getDefaults();
+        controller.saveDefaults("system-user", defaultRequest);
+        controller.resetDefaults("system-user");
+
         controller.getPreference("system-user");
         controller.getPreferenceLayers("system-user");
         controller.savePreference("system-user", request);
         controller.resetPreference("system-user");
 
+        verify(service).selectDefaultSummaries();
+        verify(service).replaceDefaults("system-user", "tester", defaultRequest);
+        verify(service).resetDefaults("system-user");
         verify(service).selectEffectivePreference("system-user", 7L);
         verify(service).selectPreferenceLayers("system-user", 7L);
         verify(service).savePreference("system-user", 7L, "tester", request);
