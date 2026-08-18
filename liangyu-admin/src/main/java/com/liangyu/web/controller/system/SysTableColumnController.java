@@ -42,7 +42,14 @@ public class SysTableColumnController extends BaseController
         return success(preferenceService.selectEffectivePreference(tableName, getUserId()));
     }
 
-    /** 保存当前用户指定表格的个人列宽覆盖。 */
+    /** 查询当前用户指定表格的系统默认、个人偏好和有效覆盖。 */
+    @GetMapping("/preference/{tableName}/layers")
+    public AjaxResult getPreferenceLayers(@PathVariable String tableName)
+    {
+        return success(preferenceService.selectPreferenceLayers(tableName, getUserId()));
+    }
+
+    /** 保存当前用户指定表格的个人列偏好覆盖。 */
     @PutMapping("/preference/{tableName}")
     public AjaxResult savePreference(@PathVariable String tableName,
             @Valid @RequestBody SysTableColumnPreferenceRequest request)

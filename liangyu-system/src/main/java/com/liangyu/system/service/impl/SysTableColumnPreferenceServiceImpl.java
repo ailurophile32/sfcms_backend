@@ -14,6 +14,7 @@ import com.liangyu.common.utils.StringUtils;
 import com.liangyu.system.domain.SysTableColumnOverride;
 import com.liangyu.system.domain.dto.SysTableColumnPreferenceRequest;
 import com.liangyu.system.domain.dto.SysTableColumnPreferenceItem;
+import com.liangyu.system.domain.vo.SysTableColumnPreferenceLayersVo;
 import com.liangyu.system.domain.vo.SysTableColumnPreferenceVo;
 import com.liangyu.system.mapper.SysTableColumnPreferenceMapper;
 import com.liangyu.system.service.ISysTableColumnPreferenceService;
@@ -53,20 +54,36 @@ public class SysTableColumnPreferenceServiceImpl implements ISysTableColumnPrefe
     @Override
     public List<SysTableColumnPreferenceVo> selectEffectivePreference(String tableName, Long userId)
     {
+        return selectPreferenceLayers(tableName, userId).getEffectivePreferences();
+    }
+
+    /** 单次读取并返回系统默认、当前用户和最终有效三层安全覆盖。 */
+    @Override
+    public SysTableColumnPreferenceLayersVo selectPreferenceLayers(String tableName, Long userId)
+    {
         String normalizedTableName = validateScope(tableName, userId);
+        List<SysTableColumnOverride> systemOverrides = safeList(
+                preferenceMapper.selectDefaultOverrides(normalizedTableName));
+        List<SysTableColumnOverride> userOverrides = safeList(
+                preferenceMapper.selectUserOverrides(userId, normalizedTableName));
+        List<SysTableColumnPreferenceVo> systemDefaults = toVoList(systemOverrides);
+        List<SysTableColumnPreferenceVo> userPreferences = toVoList(userOverrides);
         Map<String, SysTableColumnPreferenceVo> merged = new LinkedHashMap<>();
-        for (SysTableColumnOverride systemDefault : safeList(
-                preferenceMapper.selectDefaultOverrides(normalizedTableName)))
+        for (SysTableColumnPreferenceVo systemDefault : systemDefaults)
         {
-            merged.put(systemDefault.getColumnKey(), toVo(systemDefault));
+            merged.put(systemDefault.getColumnKey(), copyVo(systemDefault));
         }
-        for (SysTableColumnOverride userPreference : safeList(
-                preferenceMapper.selectUserOverrides(userId, normalizedTableName)))
+        for (SysTableColumnOverride userPreference : userOverrides)
         {
             merged.compute(userPreference.getColumnKey(), (columnKey, inherited) ->
                     merge(inherited, userPreference));
         }
-        return new ArrayList<>(merged.values());
+
+        SysTableColumnPreferenceLayersVo result = new SysTableColumnPreferenceLayersVo();
+        result.setSystemDefaults(systemDefaults);
+        result.setUserPreferences(userPreferences);
+        result.setEffectivePreferences(new ArrayList<>(merged.values()));
+        return result;
     }
 
     /** 按 WIDTH 或 SETTINGS 模式保存当前用户稀疏覆盖。 */
@@ -133,11 +150,6 @@ public class SysTableColumnPreferenceServiceImpl implements ISysTableColumnPrefe
             override.setColumnPosition(item.getColumnPosition());
             override.setColumnOrder(item.getColumnOrder());
             overrides.add(override);
-        }
-        if (!columns.isEmpty() && columns.stream()
-                .allMatch(item -> "0".equals(item.getColumnVisible())))
-        {
-            throw new ServiceException("至少保留一个可见业务列");
         }
         preferenceMapper.clearUserSettings(userId, tableName, username);
         if (!overrides.isEmpty())
@@ -269,8 +281,31 @@ public class SysTableColumnPreferenceServiceImpl implements ISysTableColumnPrefe
         return overrides == null ? Collections.emptyList() : overrides;
     }
 
+    /** 将数据库覆盖列表转换为互相独立的安全响应对象。 */
+    private List<SysTableColumnPreferenceVo> toVoList(List<SysTableColumnOverride> overrides)
+    {
+        List<SysTableColumnPreferenceVo> result = new ArrayList<>(overrides.size());
+        for (SysTableColumnOverride override : overrides)
+        {
+            result.add(toVo(override));
+        }
+        return result;
+    }
+
     /** 将数据库稀疏覆盖转换为安全响应，不暴露主键、用户和审计字段。 */
     private SysTableColumnPreferenceVo toVo(SysTableColumnOverride source)
+    {
+        SysTableColumnPreferenceVo target = new SysTableColumnPreferenceVo();
+        target.setColumnKey(source.getColumnKey());
+        target.setColumnWidth(source.getColumnWidth());
+        target.setColumnVisible(source.getColumnVisible());
+        target.setColumnPosition(source.getColumnPosition());
+        target.setColumnOrder(source.getColumnOrder());
+        return target;
+    }
+
+    /** 复制安全覆盖，避免有效层合并时修改系统原始层。 */
+    private SysTableColumnPreferenceVo copyVo(SysTableColumnPreferenceVo source)
     {
         SysTableColumnPreferenceVo target = new SysTableColumnPreferenceVo();
         target.setColumnKey(source.getColumnKey());
@@ -285,7 +320,8 @@ public class SysTableColumnPreferenceServiceImpl implements ISysTableColumnPrefe
     private SysTableColumnPreferenceVo merge(SysTableColumnPreferenceVo inherited,
             SysTableColumnOverride personal)
     {
-        SysTableColumnPreferenceVo target = inherited == null ? new SysTableColumnPreferenceVo() : inherited;
+        SysTableColumnPreferenceVo target = inherited == null
+                ? new SysTableColumnPreferenceVo() : copyVo(inherited);
         target.setColumnKey(personal.getColumnKey());
         if (personal.getColumnWidth() != null)
         {

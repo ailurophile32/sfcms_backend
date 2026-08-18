@@ -18,6 +18,7 @@ import com.liangyu.common.exception.ServiceException;
 import com.liangyu.system.domain.SysTableColumnOverride;
 import com.liangyu.system.domain.dto.SysTableColumnPreferenceRequest;
 import com.liangyu.system.domain.dto.SysTableColumnPreferenceItem;
+import com.liangyu.system.domain.vo.SysTableColumnPreferenceLayersVo;
 import com.liangyu.system.domain.vo.SysTableColumnPreferenceVo;
 import com.liangyu.system.mapper.SysTableColumnPreferenceMapper;
 
@@ -49,6 +50,34 @@ class SysTableColumnPreferenceServiceImplTest
         assertEquals("1", result.get(0).getColumnVisible());
         assertEquals("left", result.get(0).getColumnPosition());
         assertEquals(0, result.get(0).getColumnOrder());
+    }
+
+    @Test
+    void preferenceLayersKeepRawLayersAndMergeOnlyNonNullUserFields()
+    {
+        SysTableColumnPreferenceMapper mapper = mock(SysTableColumnPreferenceMapper.class);
+        SysTableColumnOverride systemDefault = override("userName", 120, "1", "left", 0);
+        SysTableColumnOverride userPreference = override("userName", 180, null, null, null);
+        SysTableColumnOverride personalOnly = override("nickName", null, "0", null, 1);
+        when(mapper.selectDefaultOverrides("system-user")).thenReturn(List.of(systemDefault));
+        when(mapper.selectUserOverrides(7L, "system-user"))
+                .thenReturn(List.of(userPreference, personalOnly));
+        SysTableColumnPreferenceServiceImpl service = new SysTableColumnPreferenceServiceImpl(mapper);
+
+        SysTableColumnPreferenceLayersVo result = service.selectPreferenceLayers("system-user", 7L);
+
+        assertEquals(1, result.getSystemDefaults().size());
+        assertEquals(120, result.getSystemDefaults().get(0).getColumnWidth());
+        assertEquals(2, result.getUserPreferences().size());
+        assertEquals(null, result.getUserPreferences().get(0).getColumnVisible());
+        assertEquals(2, result.getEffectivePreferences().size());
+        SysTableColumnPreferenceVo effectiveUserName = result.getEffectivePreferences().get(0);
+        assertEquals(180, effectiveUserName.getColumnWidth());
+        assertEquals("1", effectiveUserName.getColumnVisible());
+        assertEquals("left", effectiveUserName.getColumnPosition());
+        assertEquals(0, effectiveUserName.getColumnOrder());
+        assertEquals("nickName", result.getEffectivePreferences().get(1).getColumnKey());
+        assertEquals("0", result.getEffectivePreferences().get(1).getColumnVisible());
     }
 
     @Test
@@ -176,17 +205,22 @@ class SysTableColumnPreferenceServiceImplTest
     }
 
     @Test
-    void settingsRejectsHidingAllSubmittedBusinessColumns()
+    void settingsAllowSingleHiddenSparseDifference()
     {
-        SysTableColumnPreferenceServiceImpl service = serviceWithMockMapper();
+        SysTableColumnPreferenceMapper mapper = mock(SysTableColumnPreferenceMapper.class);
+        SysTableColumnPreferenceServiceImpl service = new SysTableColumnPreferenceServiceImpl(mapper);
 
-        ServiceException error = assertThrows(ServiceException.class,
-                () -> service.savePreference("system-user", 7L, "tester",
-                        settingsRequest(
-                                settingItem("userName", "0", "none", 0),
-                                settingItem("nickName", "0", "none", 1))));
+        service.savePreference("system-user", 7L, "tester",
+                settingsRequest(settingItem("userName", "0", null, null)));
 
-        assertEquals("至少保留一个可见业务列", error.getMessage());
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<SysTableColumnOverride>> captor = ArgumentCaptor.forClass(List.class);
+        verify(mapper).upsertUserSettings(captor.capture());
+        SysTableColumnOverride saved = captor.getValue().get(0);
+        assertEquals("0", saved.getColumnVisible());
+        assertEquals(null, saved.getColumnPosition());
+        assertEquals(null, saved.getColumnOrder());
+        assertEquals(null, saved.getColumnWidth());
     }
 
     @Test

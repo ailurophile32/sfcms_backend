@@ -2,6 +2,7 @@ package com.liangyu.system.service;
 
 import java.util.List;
 import com.liangyu.system.domain.dto.SysTableColumnPreferenceRequest;
+import com.liangyu.system.domain.vo.SysTableColumnPreferenceLayersVo;
 import com.liangyu.system.domain.vo.SysTableColumnPreferenceVo;
 
 /**
@@ -17,7 +18,10 @@ public interface ISysTableColumnPreferenceService
     /** 查询系统默认与当前用户个人偏好合并后的有效覆盖。 */
     List<SysTableColumnPreferenceVo> selectEffectivePreference(String tableName, Long userId);
 
-    /** 保存当前用户指定表格的个人列宽覆盖。 */
+    /** 查询系统默认原始层、当前用户原始层和最终有效覆盖。 */
+    SysTableColumnPreferenceLayersVo selectPreferenceLayers(String tableName, Long userId);
+
+    /** 保存当前用户指定表格的个人列偏好覆盖。 */
     void savePreference(String tableName, Long userId, String username,
             SysTableColumnPreferenceRequest request);
 

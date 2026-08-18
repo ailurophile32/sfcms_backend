@@ -28,10 +28,12 @@ class SysTableColumnControllerTest
         request.setColumns(List.of());
 
         controller.getPreference("system-user");
+        controller.getPreferenceLayers("system-user");
         controller.savePreference("system-user", request);
         controller.resetPreference("system-user");
 
         verify(service).selectEffectivePreference("system-user", 7L);
+        verify(service).selectPreferenceLayers("system-user", 7L);
         verify(service).savePreference("system-user", 7L, "tester", request);
         verify(service).resetPreference("system-user", 7L);
     }
