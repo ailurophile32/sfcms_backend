@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -11,10 +13,11 @@ import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.system.domain.SysTableColumnOverride;
 import com.liangyu.system.domain.dto.SysTableColumnPreferenceRequest;
-import com.liangyu.system.domain.dto.SysTableColumnWidthItem;
+import com.liangyu.system.domain.dto.SysTableColumnPreferenceItem;
 import com.liangyu.system.domain.vo.SysTableColumnPreferenceVo;
 import com.liangyu.system.mapper.SysTableColumnPreferenceMapper;
 
@@ -104,7 +107,7 @@ class SysTableColumnPreferenceServiceImplTest
         SysTableColumnPreferenceServiceImpl service = serviceWithMockMapper();
         SysTableColumnPreferenceRequest request = new SysTableColumnPreferenceRequest();
         request.setMode("WIDTH");
-        List<SysTableColumnWidthItem> columns = new ArrayList<>();
+        List<SysTableColumnPreferenceItem> columns = new ArrayList<>();
         for (int index = 0; index < 201; index++)
         {
             columns.add(widthItem("column-" + index, 120));
@@ -122,12 +125,88 @@ class SysTableColumnPreferenceServiceImplTest
     {
         SysTableColumnPreferenceServiceImpl service = serviceWithMockMapper();
         SysTableColumnPreferenceRequest request = widthRequest("userName", 120);
-        request.setMode("SETTINGS");
+        request.setMode("OTHER");
 
         ServiceException error = assertThrows(ServiceException.class,
                 () -> service.savePreference("system-user", 7L, "tester", request));
 
-        assertEquals("当前仅支持WIDTH保存模式", error.getMessage());
+        assertEquals("保存模式只能使用WIDTH或SETTINGS", error.getMessage());
+    }
+
+    @Test
+    void settingsSaveReplacesSettingsWithoutWritingColumnWidth()
+    {
+        SysTableColumnPreferenceMapper mapper = mock(SysTableColumnPreferenceMapper.class);
+        SysTableColumnPreferenceServiceImpl service = new SysTableColumnPreferenceServiceImpl(mapper);
+        SysTableColumnPreferenceRequest request = settingsRequest(
+                settingItem("userName", "1", "left", 0),
+                settingItem("nickName", "0", "none", 1));
+
+        service.savePreference("system-user", 7L, "tester", request);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<SysTableColumnOverride>> captor = ArgumentCaptor.forClass(List.class);
+        InOrder ordered = inOrder(mapper);
+        ordered.verify(mapper).clearUserSettings(7L, "system-user", "tester");
+        ordered.verify(mapper).upsertUserSettings(captor.capture());
+        ordered.verify(mapper).deleteEmptyUserOverrides(7L, "system-user");
+        assertEquals(2, captor.getValue().size());
+        SysTableColumnOverride saved = captor.getValue().get(0);
+        assertEquals(null, saved.getColumnWidth());
+        assertEquals("1", saved.getColumnVisible());
+        assertEquals("left", saved.getColumnPosition());
+        assertEquals(0, saved.getColumnOrder());
+    }
+
+    @Test
+    void emptySettingsClearsSettingsButDoesNotDeleteWidths()
+    {
+        SysTableColumnPreferenceMapper mapper = mock(SysTableColumnPreferenceMapper.class);
+        SysTableColumnPreferenceServiceImpl service = new SysTableColumnPreferenceServiceImpl(mapper);
+        SysTableColumnPreferenceRequest request = new SysTableColumnPreferenceRequest();
+        request.setMode("SETTINGS");
+        request.setColumns(List.of());
+
+        service.savePreference("system-user", 7L, "tester", request);
+
+        InOrder ordered = inOrder(mapper);
+        ordered.verify(mapper).clearUserSettings(7L, "system-user", "tester");
+        ordered.verify(mapper).deleteEmptyUserOverrides(7L, "system-user");
+        verify(mapper, never()).upsertUserSettings(anyList());
+    }
+
+    @Test
+    void settingsRejectsHidingAllSubmittedBusinessColumns()
+    {
+        SysTableColumnPreferenceServiceImpl service = serviceWithMockMapper();
+
+        ServiceException error = assertThrows(ServiceException.class,
+                () -> service.savePreference("system-user", 7L, "tester",
+                        settingsRequest(
+                                settingItem("userName", "0", "none", 0),
+                                settingItem("nickName", "0", "none", 1))));
+
+        assertEquals("至少保留一个可见业务列", error.getMessage());
+    }
+
+    @Test
+    void settingsRejectInvalidVisiblePositionAndOrder()
+    {
+        SysTableColumnPreferenceServiceImpl service = serviceWithMockMapper();
+
+        ServiceException visibleError = assertThrows(ServiceException.class,
+                () -> service.savePreference("system-user", 7L, "tester",
+                        settingsRequest(settingItem("userName", "2", "none", 0))));
+        ServiceException positionError = assertThrows(ServiceException.class,
+                () -> service.savePreference("system-user", 7L, "tester",
+                        settingsRequest(settingItem("userName", "1", "center", 0))));
+        ServiceException orderError = assertThrows(ServiceException.class,
+                () -> service.savePreference("system-user", 7L, "tester",
+                        settingsRequest(settingItem("userName", "1", "none", -1))));
+
+        assertEquals("列显隐只能使用1、0或空值", visibleError.getMessage());
+        assertEquals("列固定位置只能使用left、none、right或空值", positionError.getMessage());
+        assertEquals("列顺序必须为非负整数", orderError.getMessage());
     }
 
     @Test
@@ -162,12 +241,33 @@ class SysTableColumnPreferenceServiceImplTest
         return request;
     }
 
+    /** 构造 SETTINGS 保存请求。 */
+    private SysTableColumnPreferenceRequest settingsRequest(SysTableColumnPreferenceItem... items)
+    {
+        SysTableColumnPreferenceRequest request = new SysTableColumnPreferenceRequest();
+        request.setMode("SETTINGS");
+        request.setColumns(List.of(items));
+        return request;
+    }
+
+    /** 构造 SETTINGS 列项。 */
+    private SysTableColumnPreferenceItem settingItem(String columnKey, String visible,
+            String position, Integer order)
+    {
+        SysTableColumnPreferenceItem item = new SysTableColumnPreferenceItem();
+        item.setColumnKey(columnKey);
+        item.setColumnVisible(visible);
+        item.setColumnPosition(position);
+        item.setColumnOrder(order);
+        return item;
+    }
+
     /**
      * 构造列宽保存项。
      */
-    private SysTableColumnWidthItem widthItem(String columnKey, Integer width)
+    private SysTableColumnPreferenceItem widthItem(String columnKey, Integer width)
     {
-        SysTableColumnWidthItem item = new SysTableColumnWidthItem();
+        SysTableColumnPreferenceItem item = new SysTableColumnPreferenceItem();
         item.setColumnKey(columnKey);
         item.setColumnWidth(width);
         return item;

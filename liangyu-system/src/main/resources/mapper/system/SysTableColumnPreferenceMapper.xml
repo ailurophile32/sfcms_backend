@@ -54,6 +54,45 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             update_time = values(update_time)
     </insert>
 
+    <update id="clearUserSettings">
+        update sys_user_table_column_preference
+        set column_visible = null,
+            column_position = null,
+            column_order = null,
+            update_by = #{updateBy},
+            update_time = sysdate()
+        where user_id = #{userId}
+          and table_name = #{tableName}
+    </update>
+
+    <insert id="upsertUserSettings">
+        insert into sys_user_table_column_preference
+        (user_id, table_name, column_key, column_visible, column_position, column_order,
+         create_by, create_time, update_by, update_time)
+        values
+        <foreach collection="overrides" item="item" separator=",">
+            (#{item.userId}, #{item.tableName}, #{item.columnKey}, #{item.columnVisible},
+             #{item.columnPosition}, #{item.columnOrder}, #{item.createBy}, sysdate(),
+             #{item.updateBy}, sysdate())
+        </foreach>
+        on duplicate key update
+            column_visible = values(column_visible),
+            column_position = values(column_position),
+            column_order = values(column_order),
+            update_by = values(update_by),
+            update_time = values(update_time)
+    </insert>
+
+    <delete id="deleteEmptyUserOverrides">
+        delete from sys_user_table_column_preference
+        where user_id = #{userId}
+          and table_name = #{tableName}
+          and column_width is null
+          and column_visible is null
+          and column_position is null
+          and column_order is null
+    </delete>
+
     <delete id="deleteUserOverrides">
         delete from sys_user_table_column_preference
         where user_id = #{userId}

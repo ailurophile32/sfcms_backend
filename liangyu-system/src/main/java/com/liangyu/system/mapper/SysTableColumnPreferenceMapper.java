@@ -24,6 +24,17 @@ public interface SysTableColumnPreferenceMapper
     /** 批量新增或更新当前用户列宽，SQL 只更新列宽和审计字段。 */
     int upsertUserWidths(@Param("overrides") List<SysTableColumnOverride> overrides);
 
+    /** 清空当前用户指定表格的显隐、顺序和固定位置，保留列宽。 */
+    int clearUserSettings(@Param("userId") Long userId, @Param("tableName") String tableName,
+            @Param("updateBy") String updateBy);
+
+    /** 批量新增或更新当前用户设置，SQL 不修改列宽。 */
+    int upsertUserSettings(@Param("overrides") List<SysTableColumnOverride> overrides);
+
+    /** 删除当前作用域内所有覆盖字段均为空的占位记录。 */
+    int deleteEmptyUserOverrides(@Param("userId") Long userId,
+            @Param("tableName") String tableName);
+
     /** 物理删除当前用户指定表格的全部个人覆盖。 */
     int deleteUserOverrides(@Param("userId") Long userId, @Param("tableName") String tableName);
 }

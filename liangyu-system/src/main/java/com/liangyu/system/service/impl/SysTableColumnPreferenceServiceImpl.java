@@ -13,7 +13,7 @@ import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.StringUtils;
 import com.liangyu.system.domain.SysTableColumnOverride;
 import com.liangyu.system.domain.dto.SysTableColumnPreferenceRequest;
-import com.liangyu.system.domain.dto.SysTableColumnWidthItem;
+import com.liangyu.system.domain.dto.SysTableColumnPreferenceItem;
 import com.liangyu.system.domain.vo.SysTableColumnPreferenceVo;
 import com.liangyu.system.mapper.SysTableColumnPreferenceMapper;
 import com.liangyu.system.service.ISysTableColumnPreferenceService;
@@ -22,7 +22,7 @@ import com.liangyu.system.service.ISysTableColumnPreferenceService;
  * 表格列偏好应用服务实现。
  *
  * 功能职责：按照“系统默认后、个人偏好先”的优先级逐字段合并并保存稀疏覆盖。
- * 输入：系统默认记录、当前用户个人记录和 WIDTH 保存请求。
+ * 输入：系统默认记录、当前用户个人记录，以及 WIDTH 或 SETTINGS 保存请求。
  * 输出：当前用户有效覆盖，或严格限制在当前用户作用域的写入与重置。
  * 约束：本服务不接收客户端用户 ID，不处理代码静态列渲染或权限约束。
  */
@@ -30,6 +30,8 @@ import com.liangyu.system.service.ISysTableColumnPreferenceService;
 public class SysTableColumnPreferenceServiceImpl implements ISysTableColumnPreferenceService
 {
     private static final String WIDTH_MODE = "WIDTH";
+
+    private static final String SETTINGS_MODE = "SETTINGS";
 
     private static final int MAX_NAME_LENGTH = 128;
 
@@ -67,33 +69,95 @@ public class SysTableColumnPreferenceServiceImpl implements ISysTableColumnPrefe
         return new ArrayList<>(merged.values());
     }
 
-    /** 将 WIDTH 请求转换为只含宽度的个人覆盖并批量写入。 */
+    /** 按 WIDTH 或 SETTINGS 模式保存当前用户稀疏覆盖。 */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void savePreference(String tableName, Long userId, String username,
             SysTableColumnPreferenceRequest request)
     {
         String normalizedTableName = validateScope(tableName, userId);
-        List<SysTableColumnWidthItem> columns = validateWidthRequest(request);
+        validateRequest(request);
+        if (WIDTH_MODE.equals(request.getMode()))
+        {
+            saveWidths(normalizedTableName, userId, username, request.getColumns());
+            return;
+        }
+        if (SETTINGS_MODE.equals(request.getMode()))
+        {
+            replaceSettings(normalizedTableName, userId, username, request.getColumns());
+            return;
+        }
+        throw new ServiceException("保存模式只能使用WIDTH或SETTINGS");
+    }
+
+    /** WIDTH 模式只写入宽度，不改变显隐、顺序和固定位置。 */
+    private void saveWidths(String tableName, Long userId, String username,
+            List<SysTableColumnPreferenceItem> columns)
+    {
+        if (columns.isEmpty())
+        {
+            throw new ServiceException("列偏好不能为空");
+        }
         List<SysTableColumnOverride> overrides = new ArrayList<>(columns.size());
         Set<String> columnKeys = new HashSet<>();
-        for (SysTableColumnWidthItem item : columns)
+        for (SysTableColumnPreferenceItem item : columns)
         {
-            String columnKey = validateColumn(item);
-            if (!columnKeys.add(columnKey))
-            {
-                throw new ServiceException("同一请求中的列标识不能重复");
-            }
-            SysTableColumnOverride override = new SysTableColumnOverride();
-            override.setUserId(userId);
-            override.setTableName(normalizedTableName);
-            override.setColumnKey(columnKey);
+            String columnKey = validateColumnKey(item);
+            validateDuplicateColumnKey(columnKeys, columnKey);
+            validateWidth(item.getColumnWidth());
+            SysTableColumnOverride override = createOverride(tableName, userId, username, columnKey);
             override.setColumnWidth(item.getColumnWidth());
-            override.setCreateBy(username);
-            override.setUpdateBy(username);
             overrides.add(override);
         }
         preferenceMapper.upsertUserWidths(overrides);
+    }
+
+    /** SETTINGS 模式事务性替换设置字段，同时保留已有个人列宽。 */
+    private void replaceSettings(String tableName, Long userId, String username,
+            List<SysTableColumnPreferenceItem> columns)
+    {
+        List<SysTableColumnOverride> overrides = new ArrayList<>(columns.size());
+        Set<String> columnKeys = new HashSet<>();
+        for (SysTableColumnPreferenceItem item : columns)
+        {
+            String columnKey = validateColumnKey(item);
+            validateDuplicateColumnKey(columnKeys, columnKey);
+            validateSettings(item);
+            if (item.getColumnVisible() == null && item.getColumnPosition() == null
+                    && item.getColumnOrder() == null)
+            {
+                continue;
+            }
+            SysTableColumnOverride override = createOverride(tableName, userId, username, columnKey);
+            override.setColumnVisible(item.getColumnVisible());
+            override.setColumnPosition(item.getColumnPosition());
+            override.setColumnOrder(item.getColumnOrder());
+            overrides.add(override);
+        }
+        if (!columns.isEmpty() && columns.stream()
+                .allMatch(item -> "0".equals(item.getColumnVisible())))
+        {
+            throw new ServiceException("至少保留一个可见业务列");
+        }
+        preferenceMapper.clearUserSettings(userId, tableName, username);
+        if (!overrides.isEmpty())
+        {
+            preferenceMapper.upsertUserSettings(overrides);
+        }
+        preferenceMapper.deleteEmptyUserOverrides(userId, tableName);
+    }
+
+    /** 创建只包含用户作用域和审计信息的稀疏覆盖。 */
+    private SysTableColumnOverride createOverride(String tableName, Long userId, String username,
+            String columnKey)
+    {
+        SysTableColumnOverride override = new SysTableColumnOverride();
+        override.setUserId(userId);
+        override.setTableName(tableName);
+        override.setColumnKey(columnKey);
+        override.setCreateBy(username);
+        override.setUpdateBy(username);
+        return override;
     }
 
     /**
@@ -125,18 +189,18 @@ public class SysTableColumnPreferenceServiceImpl implements ISysTableColumnPrefe
         return normalized;
     }
 
-    /** 校验 WIDTH 请求的模式、空值和批量上限。 */
-    private List<SysTableColumnWidthItem> validateWidthRequest(SysTableColumnPreferenceRequest request)
+    /** 校验请求空值和批量上限，具体字段由保存模式继续校验。 */
+    private void validateRequest(SysTableColumnPreferenceRequest request)
     {
         if (request == null)
         {
             throw new ServiceException("列偏好请求不能为空");
         }
-        if (!WIDTH_MODE.equals(request.getMode()))
+        if (StringUtils.isBlank(request.getMode()))
         {
-            throw new ServiceException("当前仅支持WIDTH保存模式");
+            throw new ServiceException("保存模式不能为空");
         }
-        if (request.getColumns() == null || request.getColumns().isEmpty())
+        if (request.getColumns() == null)
         {
             throw new ServiceException("列偏好不能为空");
         }
@@ -144,11 +208,10 @@ public class SysTableColumnPreferenceServiceImpl implements ISysTableColumnPrefe
         {
             throw new ServiceException("单次最多保存200列");
         }
-        return request.getColumns();
     }
 
-    /** 校验单列稳定标识和宽度范围。 */
-    private String validateColumn(SysTableColumnWidthItem item)
+    /** 校验单列稳定标识。 */
+    private String validateColumnKey(SysTableColumnPreferenceItem item)
     {
         if (item == null || StringUtils.isBlank(item.getColumnKey()))
         {
@@ -159,12 +222,45 @@ public class SysTableColumnPreferenceServiceImpl implements ISysTableColumnPrefe
         {
             throw new ServiceException("列标识长度不能超过128个字符");
         }
-        Integer width = item.getColumnWidth();
+        return columnKey;
+    }
+
+    /** 校验同一请求中的列标识唯一。 */
+    private void validateDuplicateColumnKey(Set<String> columnKeys, String columnKey)
+    {
+        if (!columnKeys.add(columnKey))
+        {
+            throw new ServiceException("同一请求中的列标识不能重复");
+        }
+    }
+
+    /** 校验 WIDTH 模式列宽范围。 */
+    private void validateWidth(Integer width)
+    {
         if (width == null || width < MIN_COLUMN_WIDTH || width > MAX_COLUMN_WIDTH)
         {
             throw new ServiceException("列宽必须在80到2000之间");
         }
-        return columnKey;
+    }
+
+    /** 校验 SETTINGS 模式的显隐、固定位置和顺序枚举。 */
+    private void validateSettings(SysTableColumnPreferenceItem item)
+    {
+        String visible = item.getColumnVisible();
+        if (visible != null && !"1".equals(visible) && !"0".equals(visible))
+        {
+            throw new ServiceException("列显隐只能使用1、0或空值");
+        }
+        String position = item.getColumnPosition();
+        if (position != null && !"left".equals(position) && !"none".equals(position)
+                && !"right".equals(position))
+        {
+            throw new ServiceException("列固定位置只能使用left、none、right或空值");
+        }
+        if (item.getColumnOrder() != null && item.getColumnOrder() < 0)
+        {
+            throw new ServiceException("列顺序必须为非负整数");
+        }
     }
 
     /** 防止模拟 Mapper 或非标准实现返回 null 破坏查询降级。 */

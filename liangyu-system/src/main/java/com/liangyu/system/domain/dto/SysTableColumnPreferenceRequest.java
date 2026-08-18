@@ -3,17 +3,17 @@ package com.liangyu.system.domain.dto;
 import java.util.List;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
 
 /**
  * 用户表格列偏好保存请求。
  *
- * 功能职责：区分列宽保存与后续完整设置保存模式。
+ * 功能职责：区分列宽保存与显隐、顺序、固定位置设置替换。
  * 输入：保存模式和本次需要写入的列覆盖。
- * 输出：由应用服务按模式执行不破坏其他字段的稀疏更新。
- * 约束：工单 01 只接受 WIDTH，SETTINGS 留给后续工单扩展。
+ * 输出：由应用服务按模式执行互不破坏的稀疏更新。
+ * 约束：WIDTH 至少包含一列；SETTINGS 允许空列表以清除设置但保留列宽。
  */
 @Data
 public class SysTableColumnPreferenceRequest
@@ -22,7 +22,7 @@ public class SysTableColumnPreferenceRequest
     private String mode;
 
     @Valid
-    @NotEmpty(message = "列偏好不能为空")
+    @NotNull(message = "列偏好不能为空")
     @Size(max = 200, message = "单次最多保存200列")
-    private List<SysTableColumnWidthItem> columns;
+    private List<SysTableColumnPreferenceItem> columns;
 }
