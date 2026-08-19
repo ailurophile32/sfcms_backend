@@ -89,6 +89,19 @@ public class SfInternalWitnessPlanController extends BaseController
         return success(internalWitnessPlanService.selectWorkflowHistory(planId));
     }
 
+    /** 查询下达弹窗中当前工区可通知的质量员远程候选。 */
+    @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:query') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).INTERNAL_WITNESS_PLAN.code())")
+    @GetMapping("/issue-assignee-options")
+    public AjaxResult issueAssigneeOptions(@RequestParam(required = false) String workArea,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) Integer pageNum,
+            @RequestParam(required = false) Integer pageSize,
+            @RequestParam(required = false) String selectedValue)
+    {
+        return success(internalWitnessPlanService.selectIssueAssigneeOptions(workArea, keyword, selectedValue, pageNum,
+                pageSize));
+    }
+
     @Log(title = "厂内见证计划", businessType = BusinessType.INSERT)
     @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:add')")
     @PostMapping

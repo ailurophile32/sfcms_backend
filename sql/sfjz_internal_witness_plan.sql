@@ -73,7 +73,7 @@ SET @sf_wpt_table_exists := (
 );
 SET @sf_wpt_selector_index_sql := IF(
   @sf_wpt_table_exists > 0 AND @sf_wpt_selector_index_exists = 0,
-  'ALTER TABLE `sf_witness_point_template` ADD INDEX `idx_sf_wpt_selector` (`status`, `work_area`, `component_name`, `plan_process`, `template_id`)',
+  'ALTER TABLE `sf_witness_point_template` ADD INDEX `idx_sf_wpt_selector` (`work_area`, `component_name`, `plan_process`, `template_id`)',
   'SELECT 1'
 );
 PREPARE sf_wpt_selector_index_stmt FROM @sf_wpt_selector_index_sql;

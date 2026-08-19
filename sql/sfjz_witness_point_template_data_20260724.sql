@@ -275,7 +275,7 @@ INNER JOIN `tmp_wpt_work_area_map_20260724` `work_area`
 
 INSERT INTO `sf_witness_point_template`
   (`product_type`, `is_nuclear`, `work_area`, `component_name`, `witness_point`,
-   `plan_process`, `match_offset`, `status`, `create_by`, `create_time`, `remark`)
+   `plan_process`, `match_offset`, `create_by`, `create_time`, `remark`)
 SELECT
   `source`.`product_type`,
   'N',
@@ -284,7 +284,6 @@ SELECT
   `source`.`witness_point`,
   `source`.`plan_process`,
   0,
-  '0',
   @wpt_operator,
   NOW(),
   @wpt_task_tag

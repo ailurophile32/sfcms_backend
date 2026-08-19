@@ -21,6 +21,8 @@ import com.liangyu.system.enums.WorkflowLogEventType;
 import com.liangyu.system.enums.WorkflowLogResultType;
 import com.liangyu.system.enums.WorkflowTaskStatus;
 import com.liangyu.system.enums.BusinessFormKey;
+import com.liangyu.system.enums.SfInternalWitnessPlanStatus;
+import com.liangyu.system.enums.SfWitnessNoticeStatus;
 import com.liangyu.system.mapper.SysUserMapper;
 import com.liangyu.system.mapper.SysWorkflowBusinessScopeMapper;
 import com.liangyu.system.mapper.SysWorkflowConfigSnapshotMapper;
@@ -698,6 +700,8 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         boolean running = instance != null
                 && Integer.valueOf(WorkflowInstanceStatus.RUNNING.getCode()).equals(instance.getInstanceStatus());
         boolean pendingAssignee = running && hasPendingTask(instance, userId);
+        boolean messageRecipient = instance != null
+                && hasWorkflowMessageRecipient(instance.getInstanceId(), userId);
         boolean starterSubmit = running && isStarterSubmitWithoutTask(instance, WORKFLOW_ACTION_SUBMIT);
 
         JSONObject result = new JSONObject();
@@ -711,9 +715,8 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
 
         JSONArray actions = new JSONArray();
         appendSubmitRuntimeAction(actions, current, instance, listMore, pendingAssignee || starterSubmit);
-        appendPendingRuntimeAction(actions, current, WORKFLOW_ACTION_COMMUNICATE,
-                workflowActionLabel(WORKFLOW_ACTION_COMMUNICATE), running, pendingAssignee,
-                WORKFLOW_ACTION_VARIANT_DEFAULT);
+        appendCommunicateRuntimeAction(actions, current, instance != null, running, pendingAssignee || messageRecipient,
+                messageRecipient);
         appendPendingRuntimeAction(actions, current, WORKFLOW_ACTION_REJECT,
                 workflowActionLabel(WORKFLOW_ACTION_REJECT), running, pendingAssignee,
                 WORKFLOW_ACTION_VARIANT_DANGER);
@@ -767,6 +770,12 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
                 WorkflowTaskStatus.PENDING.getCode()) != null;
     }
 
+    private boolean hasWorkflowMessageRecipient(Long instanceId, Long userId)
+    {
+        return instanceId != null && userId != null
+                && workflowMessageMapper.existsWorkflowMessageRecipientByInstanceId(instanceId, userId);
+    }
+
     private void appendSubmitRuntimeAction(JSONArray actions, JSONObject current, SysWorkflowInstance instance,
             boolean listMore, boolean canHandle)
     {
@@ -795,6 +804,21 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         appendRuntimeAction(actions, action, label, running && pendingAssignee,
                 running ? (pendingAssignee ? "" : "当前用户不是该节点办理人") : "请先发起流程后再操作",
                 WORKFLOW_ACTION_PLACEMENT_MORE, variant, null);
+    }
+
+    private void appendCommunicateRuntimeAction(JSONArray actions, JSONObject current, boolean hasInstance, boolean running,
+            boolean canCommunicate, boolean messageRecipient)
+    {
+        if (!hasAction(current, WORKFLOW_ACTION_COMMUNICATE) && !messageRecipient)
+        {
+            return;
+        }
+        // 草稿未创建实例与实例终态都不可沟通，但提示要分别说明真实阻断原因。
+        appendRuntimeAction(actions, WORKFLOW_ACTION_COMMUNICATE, workflowActionLabel(WORKFLOW_ACTION_COMMUNICATE),
+                running && canCommunicate,
+                running ? (canCommunicate ? "" : "当前用户不是该节点办理人")
+                        : hasInstance ? "流程实例已结束，不能继续沟通" : "请先发起流程后再沟通",
+                WORKFLOW_ACTION_PLACEMENT_MORE, WORKFLOW_ACTION_VARIANT_DEFAULT, null);
     }
 
     private void appendRollbackRuntimeAction(JSONArray actions, JSONArray nodes, JSONObject current, int currentIndex,
@@ -1328,8 +1352,9 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
 
     @Override
     @Transactional
-    public SysWorkflowMessage communicateWorkflowInstance(Long instanceId, int expectedNodeIndex, List<Long> recipientUserIds,
-            String content, String attachmentJson, Long operatorUserId, String operator, String updateBy)
+    public SysWorkflowMessage communicateWorkflowInstance(Long instanceId, int expectedNodeIndex, Long replyToMessageId,
+            List<Long> recipientUserIds, String content, String attachmentJson, Long operatorUserId, String operator,
+            String updateBy)
     {
         SysWorkflowInstance instance = requireLocked(instanceId);
         requireExpectedNode(instance, expectedNodeIndex);
@@ -1343,9 +1368,16 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         {
             throw new ServiceException("\u5f53\u524d\u8282\u70b9\u672a\u914d\u7f6e\u6c9f\u901a\u6309\u94ae");
         }
-        SysWorkflowTask task = requirePendingTask(instance, operatorUserId);
+        SysWorkflowTask task = workflowTaskMapper.selectPendingWorkflowTask(instance.getInstanceId(),
+                instance.getCurrentNodeRound(), operatorUserId, RECORD_TYPE_TASK,
+                WorkflowTaskStatus.PENDING.getCode());
+        if (task == null && !hasWorkflowMessageRecipient(instance.getInstanceId(), operatorUserId))
+        {
+            throw new ServiceException("当前用户不是该节点办理人，也不是该流程沟通接收人");
+        }
         String normalizedContent = normalizeMessageContent(content);
         List<SysUser> recipients = resolveMessageRecipients(recipientUserIds);
+        SysWorkflowMessage replyToMessage = resolveReplyToMessage(instance.getInstanceId(), replyToMessageId);
 
         SysWorkflowMessage message = new SysWorkflowMessage();
         message.setInstanceId(instance.getInstanceId());
@@ -1359,11 +1391,18 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         message.setNodeName(instance.getCurrentNodeName());
         message.setSenderUserId(operatorUserId);
         message.setSenderUserName(trim(operator));
+        message.setRootMessageId(replyToMessage == null ? null : effectiveRootMessageId(replyToMessage));
+        message.setReplyToMessageId(replyToMessage == null ? null : replyToMessage.getMessageId());
         message.setContent(normalizedContent);
         message.setAttachmentJson(trim(attachmentJson));
         message.setDelFlag(DEL_FLAG_NORMAL);
         message.setCreateBy(updateBy);
         workflowMessageMapper.insertWorkflowMessage(message);
+        if (message.getRootMessageId() == null)
+        {
+            message.setRootMessageId(message.getMessageId());
+            workflowMessageMapper.updateWorkflowMessageRoot(message.getMessageId(), message.getRootMessageId());
+        }
 
         List<SysWorkflowMessageRecipient> rows = new ArrayList<>();
         for (SysUser recipientUser : recipients)
@@ -1381,6 +1420,28 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         insertLog(instance, task, WorkflowLogEventType.COMMUNICATE, WorkflowLogResultType.HANDLED,
                 0, operatorUserId, operator, "\u53d1\u9001\u6c9f\u901a\u7559\u8a00\u7ed9" + messageRecipientSummary(recipients), normalizedContent);
         return message;
+    }
+
+    /** Validates a reply target and returns it so replies stay under the original communication thread. */
+    private SysWorkflowMessage resolveReplyToMessage(Long instanceId, Long replyToMessageId)
+    {
+        if (replyToMessageId == null) return null;
+        SysWorkflowMessage message = workflowMessageMapper.selectWorkflowMessageById(replyToMessageId);
+        if (message == null || !replyToMessageId.equals(message.getMessageId()))
+        {
+            throw new ServiceException("回复的沟通留言不存在");
+        }
+        if (!instanceId.equals(message.getInstanceId()))
+        {
+            throw new ServiceException("回复的沟通留言不属于当前流程实例");
+        }
+        return message;
+    }
+
+    /** Old records have no root column; treating their own message id as root avoids unsafe historical merging. */
+    private Long effectiveRootMessageId(SysWorkflowMessage message)
+    {
+        return message.getRootMessageId() == null ? message.getMessageId() : message.getRootMessageId();
     }
 
     @Override
@@ -1458,7 +1519,9 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
                 WorkflowTaskStatus.PENDING.getCode(), WorkflowTaskStatus.DONE.getCode(),
                 RECORD_TYPE_TASK, RECORD_TYPE_CC_NOTICE, READ_STATUS_UNREAD,
                 BusinessFormKey.RCA.code(), BusinessFormKey.WITNESS_NOTICE.code(),
-                BusinessFormKey.INTERNAL_WITNESS_PLAN.code(), dayStart(-1), todayStart, dayStart(1),
+                BusinessFormKey.INTERNAL_WITNESS_PLAN.code(), SfInternalWitnessPlanStatus.COMPLETED.getCode(),
+                SfInternalWitnessPlanStatus.WITHDRAWN.getCode(), SfWitnessNoticeStatus.CLOSED.getCode(),
+                SfWitnessNoticeStatus.TERMINATED.getCode(), dayStart(-1), todayStart, dayStart(1),
                 monthStart(-1), monthStart(0), monthStart(1));
         SysWorkflowTask safeSummary = summary == null ? new SysWorkflowTask() : summary;
         safeSummary.setUnreadTotal((safeSummary.getUnreadTotal() == null ? 0 : safeSummary.getUnreadTotal())
@@ -1515,21 +1578,21 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     @Override
     public int markWorkflowMessageNoticeRead(Long recipientId, Long userId)
     {
-        if (recipientId == null || userId == null) throw new ServiceException("閫氱煡鍜岀敤鎴稩D涓嶈兘涓虹┖");
+        if (recipientId == null || userId == null) throw new ServiceException("通知和用户ID不能为空");
         return workflowMessageMapper.markWorkflowMessageRecipientRead(recipientId, userId);
     }
 
     @Override
     public int markWorkflowMessageNoticeUnread(Long recipientId, Long userId)
     {
-        if (recipientId == null || userId == null) throw new ServiceException("閫氱煡鍜岀敤鎴稩D涓嶈兘涓虹┖");
+        if (recipientId == null || userId == null) throw new ServiceException("通知和用户ID不能为空");
         return workflowMessageMapper.markWorkflowMessageRecipientUnread(recipientId, userId);
     }
 
     @Override
     public int markWorkflowMessageNoticesRead(Long[] recipientIds, Long userId)
     {
-        if (recipientIds == null || recipientIds.length == 0 || userId == null) throw new ServiceException("閫氱煡鍜岀敤鎴稩D涓嶈兘涓虹┖");
+        if (recipientIds == null || recipientIds.length == 0 || userId == null) throw new ServiceException("通知和用户ID不能为空");
         return workflowMessageMapper.markWorkflowMessageRecipientsRead(recipientIds, userId);
     }
     @Override

@@ -1197,6 +1197,10 @@ public class ExcelUtil<T>
         cell.setCellValue(attr.name());
         setDataValidation(attr, row, column);
         cell.setCellStyle(styles.get(StringUtils.format("header_{}_{}", attr.headerColor(), attr.headerBackgroundColor())));
+        if (Type.IMPORT.equals(type))
+        {
+            addCellComment(cell, attr.comment());
+        }
         if (isSubList())
         {
             // 填充默认样式，防止合并单元格样式失效
@@ -1207,6 +1211,30 @@ public class ExcelUtil<T>
             }
         }
         return cell;
+    }
+
+    /**
+     * 给模板表头追加 Excel 批注，供公共注解模板和手工模板复用同一套 POI 写法。
+     *
+     * @param cell 表头单元格
+     * @param commentContent 批注内容，空白时不写批注
+     */
+    public static void addCellComment(Cell cell, String commentContent)
+    {
+        if (cell == null || StringUtils.isBlank(commentContent))
+        {
+            return;
+        }
+        Sheet targetSheet = cell.getSheet();
+        Workbook targetWorkbook = targetSheet.getWorkbook();
+        ClientAnchor anchor = targetWorkbook.getCreationHelper().createClientAnchor();
+        anchor.setCol1(cell.getColumnIndex());
+        anchor.setCol2(cell.getColumnIndex() + 3);
+        anchor.setRow1(cell.getRowIndex());
+        anchor.setRow2(cell.getRowIndex() + 4);
+        org.apache.poi.ss.usermodel.Comment comment = getDrawingPatriarch(targetSheet).createCellComment(anchor);
+        comment.setString(targetWorkbook.getCreationHelper().createRichTextString(commentContent));
+        cell.setCellComment(comment);
     }
 
     /**

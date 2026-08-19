@@ -119,14 +119,14 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             config_fingerprint, del_flag,
             <if test="remark != null">remark,</if>
             <if test="createBy != null and createBy != ''">create_by,</if>
-            create_time
+            create_time, update_time
         ) values (
             #{flowCode}, #{flowName}, #{formType}, #{formKey}, #{version},
             #{managerUserId}, #{managerUserName}, #{status}, #{configJson},
             #{configFingerprint}, #{delFlag},
             <if test="remark != null">#{remark},</if>
             <if test="createBy != null and createBy != ''">#{createBy},</if>
-            sysdate()
+            sysdate(), sysdate()
         )
     </insert>
 

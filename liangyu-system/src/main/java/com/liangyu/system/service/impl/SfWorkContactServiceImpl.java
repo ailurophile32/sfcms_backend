@@ -83,6 +83,7 @@ import com.liangyu.system.mapper.SfWorkContactAttachmentReceiptMapper;
 import com.liangyu.system.mapper.SysDeptMapper;
 import com.liangyu.system.service.ISfWorkContactService;
 import com.liangyu.system.service.ISysWorkflowInstanceService;
+import com.liangyu.system.utils.OptionSearchUtils;
 
 /**
  * 工作联系单草稿服务实现。
@@ -762,6 +763,22 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
     public List<SfWorkContact> selectInternalProjectOptions(String filter)
     {
         return workContactMapper.selectInternalProjectOptions(StringUtils.trimToNull(filter));
+    }
+
+    /**
+     * 获取厂内见证计划的项目远程候选。
+     * 输入：兼容过滤词、远程搜索词、当前选中值和分页参数。
+     * 输出：最多 20 条去重项目工号和项目名称，当前选中项优先补回。
+     * 约束：仅返回未删除、未撤回计划，不改变项目合法性校验口径。
+     */
+    @Override
+    public List<SfWorkContact> selectInternalProjectOptions(String filter, String keyword, String selectedValue,
+            Integer pageNum, Integer pageSize)
+    {
+        String normalized = OptionSearchUtils.normalizeKeyword(StringUtils.defaultIfBlank(keyword, filter));
+        return workContactMapper.selectInternalProjectOptionPage(StringUtils.trimToNull(normalized),
+                StringUtils.trimToNull(selectedValue), OptionSearchUtils.pageOffset(pageNum, pageSize),
+                OptionSearchUtils.normalizePageSize(pageSize));
     }
 
     /**

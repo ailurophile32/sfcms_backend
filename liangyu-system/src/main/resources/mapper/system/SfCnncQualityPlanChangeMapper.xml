@@ -166,14 +166,14 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             category_process, category_standard, category_control_point, sign_json,
             status, stage, workflow_instance_id, form_json, attachment_json, del_flag, remark,
             <if test="createBy != null and createBy != ''">create_by,</if>
-            create_time
+            create_time, update_time
         ) values (
             #{sourcePlanId}, #{changeNo}, #{qualityPlanName}, #{qualityPlanNo}, #{version}, #{supplierName},
             #{qaGrade}, #{specGrade}, #{contractNo}, #{equipmentName}, #{partName}, #{reasonDesc},
             #{categoryProcess}, #{categoryStandard}, #{categoryControlPoint}, #{signJson},
             #{status}, #{stage}, #{workflowInstanceId}, #{formJson}, #{attachmentJson}, #{delFlag}, #{remark},
             <if test="createBy != null and createBy != ''">#{createBy},</if>
-            sysdate()
+            sysdate(), sysdate()
         )
     </insert>
 

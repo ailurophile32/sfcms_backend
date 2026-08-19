@@ -1,0 +1,68 @@
+package com.liangyu.system.service;
+
+import com.alibaba.fastjson2.JSONObject;
+import com.liangyu.system.domain.SfQualityMonitorRelease;
+import com.liangyu.system.domain.vo.SfQualityMonitorReleaseExportVo;
+import jakarta.servlet.http.HttpServletResponse;
+import java.util.List;
+import org.springframework.web.multipart.MultipartFile;
+
+/** 质量监装放行业务服务，负责节点校验、导入导出及通用流程衔接。 */
+public interface ISfQualityMonitorReleaseService
+{
+    /** 查询质量监装放行列表并补充当前流程摘要。 */
+    List<SfQualityMonitorRelease> selectQualityMonitorReleaseList(SfQualityMonitorRelease release);
+
+    /** 查询质量监装放行导出列表。 */
+    List<SfQualityMonitorReleaseExportVo> selectQualityMonitorReleaseExportList(SfQualityMonitorRelease release);
+
+    /** 查询详情并计算当前用户是否可办理。 */
+    SfQualityMonitorRelease selectQualityMonitorReleaseById(Long releaseId, Long userId);
+
+    /** 查询任务历史和只追加流程日志。 */
+    JSONObject selectWorkflowHistory(Long releaseId);
+
+    /** 返回状态、阶段、结论和流程节点选项。 */
+    JSONObject selectQualityMonitorReleaseOptions(Long userId);
+
+    /** 新增草稿并执行基础字段校验。 */
+    SfQualityMonitorRelease insertQualityMonitorRelease(SfQualityMonitorRelease release, String operName, Long userId);
+
+    /** 更新当前用户有权编辑的质量监装放行单。 */
+    int updateQualityMonitorRelease(SfQualityMonitorRelease release, String operName, Long userId);
+
+    /** 复制为不带流程实例的新草稿。 */
+    SfQualityMonitorRelease copyQualityMonitorRelease(Long releaseId, String operName, Long userId);
+
+    /** 保存本阶段内容并发起或推进通用流程。 */
+    SfQualityMonitorRelease submitQualityMonitorRelease(Long releaseId, SfQualityMonitorRelease release,
+            String operName, String operatorDisplayName, Long userId, boolean hasDraftSubmitPermission);
+
+    /** 预览提交后将到达的待办节点和办理人。 */
+    JSONObject previewQualityMonitorReleaseSubmit(Long releaseId, Long userId, boolean hasDraftSubmitPermission);
+
+    /** 保存退回意见并将流程退回上一节点。 */
+    SfQualityMonitorRelease rejectQualityMonitorRelease(Long releaseId, SfQualityMonitorRelease release,
+            String operName, Long userId);
+
+    /** 按当前节点回退配置回退到指定历史节点。 */
+    SfQualityMonitorRelease rollbackQualityMonitorRelease(Long releaseId, SfQualityMonitorRelease release,
+            String operName, Long userId);
+
+    /** 当前用户作为上一节点实际办理人时撤回运行中流程。 */
+    SfQualityMonitorRelease withdrawQualityMonitorRelease(Long releaseId, SfQualityMonitorRelease release,
+            String operName, Long userId);
+
+    /** 流程管理员填写原因后终止运行中的质量监装放行流程。 */
+    SfQualityMonitorRelease terminateQualityMonitorRelease(Long releaseId, SfQualityMonitorRelease release,
+            String operName, Long userId);
+
+    /** 导入基础单据并保存为草稿。 */
+    JSONObject importQualityMonitorReleaseDrafts(MultipartFile file, String operName, Long userId);
+
+    /** 输出质量监装放行导入模板。 */
+    void writeImportTemplate(HttpServletResponse response);
+
+    /** 仅允许逻辑删除草稿或已正常关闭的质量监装放行单。 */
+    int deleteQualityMonitorReleaseByIds(Long[] releaseIds);
+}

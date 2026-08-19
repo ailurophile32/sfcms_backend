@@ -8,6 +8,7 @@ import lombok.Data;
 public class SysWorkflowCommunicateRequest
 {
     private Integer expectedNodeIndex;
+    private Long replyToMessageId;
     private List<Long> recipientUserIds;
     private String content;
     private String attachmentJson;

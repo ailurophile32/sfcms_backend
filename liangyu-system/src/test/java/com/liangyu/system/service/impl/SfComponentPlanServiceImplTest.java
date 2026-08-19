@@ -229,6 +229,18 @@ class SfComponentPlanServiceImplTest
         service.writeImportTemplate(response);
 
         assertTrue(response.getHeader("Content-Disposition").contains(encodedTemplateName("部套件计划")));
+        try (Workbook workbook = WorkbookFactory.create(new ByteArrayInputStream(response.getContentAsByteArray())))
+        {
+            Row header = workbook.getSheet("部套件计划").getRow(0);
+            assertCommentContains(header, 0, "必填");
+            assertCommentContains(header, 2, "系统维护");
+            assertCommentContains(header, 3, "yyyy-MM-dd");
+            assertCommentContains(header, 5, "系统维护");
+        }
+        catch (Exception e)
+        {
+            throw new AssertionError(e);
+        }
     }
 
     @Test
@@ -381,5 +393,10 @@ class SfComponentPlanServiceImplTest
     {
         return URLEncoder.encode(businessName + "_导入模板_" + DateUtils.dateTime() + ".xlsx", StandardCharsets.UTF_8)
             .replace("+", "%20");
+    }
+
+    private void assertCommentContains(Row header, int columnIndex, String expected)
+    {
+        assertTrue(header.getCell(columnIndex).getCellComment().getString().getString().contains(expected));
     }
 }

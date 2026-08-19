@@ -11,12 +11,23 @@ public interface SysWorkflowMessageMapper
 {
     int insertWorkflowMessage(SysWorkflowMessage message);
 
+    int updateWorkflowMessageRoot(@Param("messageId") Long messageId, @Param("rootMessageId") Long rootMessageId);
+
+    SysWorkflowMessage selectWorkflowMessageById(@Param("messageId") Long messageId);
+
     int insertWorkflowMessageRecipients(List<SysWorkflowMessageRecipient> recipients);
 
     List<SysWorkflowMessage> selectWorkflowMessagesByInstanceId(@Param("instanceId") Long instanceId,
             @Param("userId") Long userId);
 
     boolean existsWorkflowMessageViewer(@Param("instanceId") Long instanceId, @Param("userId") Long userId);
+
+    /** 判断用户是否曾接收过指定实例的流程沟通消息。 */
+    boolean existsWorkflowMessageRecipientByInstanceId(@Param("instanceId") Long instanceId,
+            @Param("userId") Long userId);
+
+    /** 判断用户是否曾接收过指定业务单据的流程沟通消息。 */
+    boolean existsWorkflowMessageRecipientByFormKey(@Param("formKey") Integer formKey, @Param("userId") Long userId);
 
     List<SysWorkflowTask> selectPendingMessageNotices(@Param("userId") Long userId,
             @Param("unreadStatus") Integer unreadStatus,

@@ -194,8 +194,9 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
         change.setStage(STAGE_CHANGE_DRAFT);
         change.setDelFlag("0");
         change.setCreateBy(operName);
+        change.setUpdateBy(operName);
         changeMapper.insertCnncQualityPlanChange(change);
-        return change;
+        return selectCnncQualityPlanChangeById(change.getChangeId(), userId);
     }
 
     @Override

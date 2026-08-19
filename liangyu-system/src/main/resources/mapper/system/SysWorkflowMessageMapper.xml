@@ -12,6 +12,8 @@
         <result property="nodeIndex" column="node_index"/>
         <result property="nodeCode" column="node_code"/>
         <result property="nodeName" column="node_name"/>
+        <result property="rootMessageId" column="root_message_id"/>
+        <result property="replyToMessageId" column="reply_to_message_id"/>
         <result property="senderUserId" column="sender_user_id"/>
         <result property="senderUserName" column="sender_user_name"/>
         <result property="content" column="content"/>
@@ -30,11 +32,23 @@
     <insert id="insertWorkflowMessage" useGeneratedKeys="true" keyProperty="messageId">
         insert into sys_workflow_message(instance_id, config_id, form_key, business_id, business_no,
             node_round, node_index, node_code, node_name, sender_user_id, sender_user_name,
-            content, attachment_json, del_flag, create_by, create_time)
+            root_message_id, reply_to_message_id, content, attachment_json, del_flag, create_by, create_time)
         values(#{instanceId}, #{configId}, #{formKey}, #{businessId}, #{businessNo},
             #{nodeRound}, #{nodeIndex}, #{nodeCode}, #{nodeName}, #{senderUserId}, #{senderUserName},
-            #{content}, #{attachmentJson}, #{delFlag}, #{createBy}, sysdate())
+            #{rootMessageId}, #{replyToMessageId}, #{content}, #{attachmentJson}, #{delFlag}, #{createBy}, sysdate())
     </insert>
+
+    <update id="updateWorkflowMessageRoot">
+        update sys_workflow_message
+        set root_message_id = #{rootMessageId}
+        where message_id = #{messageId} and del_flag = '0'
+    </update>
+
+    <select id="selectWorkflowMessageById" resultMap="SysWorkflowMessageResult">
+        select *
+        from sys_workflow_message
+        where message_id = #{messageId} and del_flag = '0'
+    </select>
 
     <insert id="insertWorkflowMessageRecipients">
         insert into sys_workflow_message_recipient(message_id, instance_id, recipient_user_id, recipient_user_name,
@@ -75,6 +89,28 @@
         )
     </select>
 
+    <select id="existsWorkflowMessageRecipientByInstanceId" resultType="boolean">
+        select exists(
+            select 1
+            from sys_workflow_message_recipient r
+            inner join sys_workflow_message m on m.message_id = r.message_id and m.del_flag = '0'
+            where r.instance_id = #{instanceId}
+              and r.recipient_user_id = #{userId}
+              and r.del_flag = '0'
+        )
+    </select>
+
+    <select id="existsWorkflowMessageRecipientByFormKey" resultType="boolean">
+        select exists(
+            select 1
+            from sys_workflow_message_recipient r
+            inner join sys_workflow_message m on m.message_id = r.message_id and m.del_flag = '0'
+            where m.form_key = #{formKey}
+              and r.recipient_user_id = #{userId}
+              and r.del_flag = '0'
+        )
+    </select>
+
     <select id="selectPendingMessageNotices" resultType="com.liangyu.system.domain.SysWorkflowTask">
         select null as taskId,
                r.instance_id as instanceId,
@@ -106,7 +142,8 @@
                m.sender_user_name as senderUserName,
                m.content as content,
                m.attachment_json as attachmentJson,
-               concat(ifnull(m.sender_user_name, 'workflow member'), ' left a message: ', left(ifnull(m.content, ''), 80)) as noticeContent
+               concat(ifnull(m.sender_user_name, '某人'), '发给', ifnull(r.recipient_user_name, '您'), '：',
+                      left(ifnull(m.content, ''), 80)) as noticeContent
         from sys_workflow_message_recipient r
         inner join sys_workflow_message m on m.message_id = r.message_id and m.del_flag = '0'
         inner join sys_workflow_instance i on i.instance_id = r.instance_id and i.del_flag = '0'
@@ -123,8 +160,10 @@
 
     <select id="countUnreadWorkflowMessageRecipients" resultType="int">
         select count(*)
-        from sys_workflow_message_recipient
-        where recipient_user_id = #{userId} and read_status = #{unreadStatus} and del_flag = '0'
+        from sys_workflow_message_recipient r
+        inner join sys_workflow_message m on m.message_id = r.message_id and m.del_flag = '0'
+        inner join sys_workflow_instance i on i.instance_id = r.instance_id and i.del_flag = '0'
+        where r.recipient_user_id = #{userId} and r.read_status = #{unreadStatus} and r.del_flag = '0'
     </select>
 
     <update id="markWorkflowMessageRecipientRead">

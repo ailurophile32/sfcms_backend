@@ -32,6 +32,7 @@ public class SysWorkflowInstanceController extends BaseController
     {
         workflowInstanceService.communicateWorkflowInstance(instanceId,
                 request == null || request.getExpectedNodeIndex() == null ? -1 : request.getExpectedNodeIndex(),
+                request == null ? null : request.getReplyToMessageId(),
                 request == null ? null : request.getRecipientUserIds(),
                 request == null ? null : request.getContent(),
                 request == null ? null : request.getAttachmentJson(),

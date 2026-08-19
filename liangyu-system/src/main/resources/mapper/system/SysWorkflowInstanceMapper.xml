@@ -119,7 +119,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             config_snapshot, rollback_context_json, del_flag,
             <if test="remark != null">remark,</if>
             <if test="createBy != null and createBy != ''">create_by,</if>
-            create_time
+            create_time, update_time
         ) values (
             #{configId}, #{flowCode}, #{flowName}, #{formType}, #{formKey}, #{version}, #{businessId}, #{businessNo},
             #{currentNodeIndex}, #{currentNodeCode}, #{currentNodeRound}, #{currentNodeName}, #{currentNodeType}, #{currentNodeRole},
@@ -127,7 +127,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             #{configSnapshot}, #{rollbackContextJson}, #{delFlag},
             <if test="remark != null">#{remark},</if>
             <if test="createBy != null and createBy != ''">#{createBy},</if>
-            sysdate()
+            sysdate(), sysdate()
         )
     </insert>
 

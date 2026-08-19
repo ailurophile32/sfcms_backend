@@ -49,6 +49,7 @@
         <result property="todayWitnessTotal" column="today_witness_total"/>
         <result property="todayOnsiteWitnessTotal" column="today_onsite_witness_total"/>
         <result property="doneThisMonth" column="done_this_month"/>
+        <result property="doneTotal" column="done_total"/>
         <result property="completionRate" column="completion_rate"/>
         <result property="witnessCompletionRate" column="witness_completion_rate"/>
         <result property="witnessCompletionRateMom" column="witness_completion_rate_mom"/>
@@ -317,7 +318,8 @@
                    m.attachment_json,
                    null as return_reason,
                    0 as overdue,
-                   concat(ifnull(m.sender_user_name, 'workflow member'), ' left a message: ', left(ifnull(m.content, ''), 80)) as notice_content
+                   concat(ifnull(m.sender_user_name, '某人'), '发给', ifnull(r.recipient_user_name, '您'), '：',
+                          left(ifnull(m.content, ''), 80)) as notice_content
             from sys_workflow_message_recipient r
             inner join sys_workflow_message m on m.message_id = r.message_id and m.del_flag = '0'
             inner join sys_workflow_instance i on i.instance_id = r.instance_id and i.del_flag = '0'
@@ -346,49 +348,91 @@
         order by base.notify_time desc, base.notice_id desc
     </select>
     <select id="selectWorkflowTaskSummary" resultMap="SysWorkflowTaskResult">
-        <!-- 工作台统计只走任务表冗余字段和组合索引，避免列表查询的菜单/业务表 join 与 JSON 解析拖慢首页。 -->
-        select coalesce(todo_total, 0) as todo_total,
-               coalesce(unread_total, 0) as unread_total,
-               coalesce(overdue_total, 0) as overdue_total,
-               coalesce(today_witness_total, 0) as today_witness_total,
-               coalesce(today_onsite_witness_total, 0) as today_onsite_witness_total,
-               coalesce(done_this_month, 0) as done_this_month,
-               cast(coalesce(round(100.0 * done_this_month / nullif(done_this_month + todo_this_month, 0)), 0) as signed) as completion_rate,
-               cast(coalesce(round(100.0 * witness_done_this_month / nullif(witness_done_this_month + witness_todo_total, 0)), 0) as signed) as witness_completion_rate,
-               cast(coalesce(round(100.0 * witness_done_this_month / nullif(witness_done_this_month + witness_todo_total, 0)), 0) as signed)
-                   - cast(coalesce(round(100.0 * witness_done_last_month / nullif(witness_done_last_month + witness_todo_last_month, 0)), 0) as signed)
+        <!-- 待办/已办走流程任务列表同口径；见证卡片按业务表计划见证日期和业务状态聚合。 -->
+        select coalesce(task_summary.todo_total, 0) as todo_total,
+               coalesce(task_summary.unread_total, 0) as unread_total,
+               coalesce(task_summary.overdue_total, 0) as overdue_total,
+               coalesce(witness_summary.today_witness_total, 0) as today_witness_total,
+               coalesce(witness_summary.today_onsite_witness_total, 0) as today_onsite_witness_total,
+               coalesce(task_summary.done_this_month, 0) as done_this_month,
+               coalesce(task_summary.done_total, 0) as done_total,
+               cast(coalesce(round(100.0 * task_summary.done_this_month / nullif(task_summary.done_this_month + task_summary.todo_this_month, 0)), 0) as signed) as completion_rate,
+               cast(coalesce(round(100.0 * witness_summary.witness_done_this_month / nullif(witness_summary.witness_total_this_month, 0)), 0) as signed) as witness_completion_rate,
+               cast(coalesce(round(100.0 * witness_summary.witness_done_this_month / nullif(witness_summary.witness_total_this_month, 0)), 0) as signed)
+                   - cast(coalesce(round(100.0 * witness_summary.witness_done_last_month / nullif(witness_summary.witness_total_last_month, 0)), 0) as signed)
                    as witness_completion_rate_mom,
-               coalesce(open_rca_total, 0) as open_rca_total,
-               coalesce(today_new_todo_total, 0) - coalesce(yesterday_new_todo_total, 0) as todo_new_delta_yesterday
+               coalesce(task_summary.open_rca_total, 0) as open_rca_total,
+               coalesce(task_summary.today_new_todo_total, 0) - coalesce(task_summary.yesterday_new_todo_total, 0) as todo_new_delta_yesterday
         from (
             select
-                sum(case when record_type = #{taskRecordType} and task_status = #{pendingStatus} then 1 else 0 end) as todo_total,
-                sum(case when record_type = #{ccNoticeRecordType} and task_status = #{pendingStatus} and read_status = #{unreadStatus} then 1 else 0 end) as unread_total,
-                sum(case when record_type = #{taskRecordType} and task_status = #{pendingStatus} and due_time is not null and due_time &lt; sysdate() then 1 else 0 end) as overdue_total,
-                sum(case when record_type = #{taskRecordType} and task_status = #{pendingStatus} and form_key in (#{witnessNoticeFormKey}, #{internalWitnessPlanFormKey})
-                    and notify_time >= #{todayStart} and notify_time &lt; #{tomorrowStart} then 1 else 0 end) as today_witness_total,
-                sum(case when record_type = #{taskRecordType} and task_status = #{pendingStatus} and form_key = #{witnessNoticeFormKey}
-                    and notify_time >= #{todayStart} and notify_time &lt; #{tomorrowStart} then 1 else 0 end) as today_onsite_witness_total,
-                sum(case when record_type = #{taskRecordType} and task_status = #{doneStatus} and operate_time >= #{monthStart} and operate_time &lt; #{nextMonthStart} then 1 else 0 end) as done_this_month,
-                sum(case when record_type = #{taskRecordType} and task_status = #{pendingStatus} and notify_time >= #{monthStart} and notify_time &lt; #{nextMonthStart} then 1 else 0 end) as todo_this_month,
-                sum(case when record_type = #{taskRecordType} and task_status = #{doneStatus} and form_key in (#{witnessNoticeFormKey}, #{internalWitnessPlanFormKey})
-                    and operate_time >= #{monthStart} and operate_time &lt; #{nextMonthStart} then 1 else 0 end) as witness_done_this_month,
-                sum(case when record_type = #{taskRecordType} and task_status = #{pendingStatus} and form_key in (#{witnessNoticeFormKey}, #{internalWitnessPlanFormKey}) then 1 else 0 end) as witness_todo_total,
-                sum(case when record_type = #{taskRecordType} and task_status = #{doneStatus} and form_key in (#{witnessNoticeFormKey}, #{internalWitnessPlanFormKey})
-                    and operate_time >= #{lastMonthStart} and operate_time &lt; #{monthStart} then 1 else 0 end) as witness_done_last_month,
-                sum(case when record_type = #{taskRecordType} and task_status = #{pendingStatus} and form_key in (#{witnessNoticeFormKey}, #{internalWitnessPlanFormKey})
-                    and notify_time >= #{lastMonthStart} and notify_time &lt; #{monthStart} then 1 else 0 end) as witness_todo_last_month,
-                sum(case when record_type = #{taskRecordType} and task_status = #{pendingStatus} and form_key = #{rcaFormKey} then 1 else 0 end) as open_rca_total,
-                sum(case when record_type = #{taskRecordType} and task_status = #{pendingStatus} and notify_time >= #{todayStart} and notify_time &lt; #{tomorrowStart} then 1 else 0 end) as today_new_todo_total,
-                sum(case when record_type = #{taskRecordType} and task_status = #{pendingStatus} and notify_time >= #{yesterdayStart} and notify_time &lt; #{todayStart} then 1 else 0 end) as yesterday_new_todo_total
-            from sys_workflow_task
-            where assignee_user_id = #{userId}
-              and del_flag = '0'
+                sum(case when t.record_type = #{taskRecordType} and t.task_status = #{pendingStatus} then 1 else 0 end) as todo_total,
+                sum(case when t.record_type = #{ccNoticeRecordType} and t.task_status = #{pendingStatus} and t.read_status = #{unreadStatus} then 1 else 0 end) as unread_total,
+                sum(case when t.record_type = #{taskRecordType} and t.task_status = #{pendingStatus} and t.due_time is not null and t.due_time &lt; sysdate() then 1 else 0 end) as overdue_total,
+                sum(case when t.record_type = #{taskRecordType} and t.task_status = #{doneStatus} then 1 else 0 end) as done_total,
+                sum(case when t.record_type = #{taskRecordType} and t.task_status = #{doneStatus} and t.operate_time >= #{monthStart} and t.operate_time &lt; #{nextMonthStart} then 1 else 0 end) as done_this_month,
+                sum(case when t.record_type = #{taskRecordType} and t.task_status = #{pendingStatus} and t.notify_time >= #{monthStart} and t.notify_time &lt; #{nextMonthStart} then 1 else 0 end) as todo_this_month,
+                sum(case when t.record_type = #{taskRecordType} and t.task_status = #{pendingStatus} and t.form_key = #{rcaFormKey} then 1 else 0 end) as open_rca_total,
+                sum(case when t.record_type = #{taskRecordType} and t.task_status = #{pendingStatus} and t.notify_time >= #{todayStart} and t.notify_time &lt; #{tomorrowStart} then 1 else 0 end) as today_new_todo_total,
+                sum(case when t.record_type = #{taskRecordType} and t.task_status = #{pendingStatus} and t.notify_time >= #{yesterdayStart} and t.notify_time &lt; #{todayStart} then 1 else 0 end) as yesterday_new_todo_total
+            from sys_workflow_task t
+            inner join sys_workflow_instance i on i.instance_id = t.instance_id and i.del_flag = '0'
+            where t.assignee_user_id = #{userId}
+              and t.del_flag = '0'
               and (
-                  (record_type in (#{taskRecordType}, #{ccNoticeRecordType}) and task_status = #{pendingStatus})
-                  or (record_type = #{taskRecordType} and task_status = #{doneStatus} and operate_time >= #{lastMonthStart} and operate_time &lt; #{nextMonthStart})
+                  (t.record_type in (#{taskRecordType}, #{ccNoticeRecordType}) and t.task_status = #{pendingStatus})
+                  or (t.record_type = #{taskRecordType} and t.task_status = #{doneStatus})
               )
-        ) summary
+        ) task_summary
+        cross join (
+            select
+                sum(case when witness.pending_flag = 1 and witness.planned_witness_date >= #{todayStart} and witness.planned_witness_date &lt; #{tomorrowStart} then 1 else 0 end) as today_witness_total,
+                sum(case when witness.onsite_flag = 1 and witness.pending_flag = 1 and witness.planned_witness_date >= #{todayStart} and witness.planned_witness_date &lt; #{tomorrowStart} then 1 else 0 end) as today_onsite_witness_total,
+                sum(case when witness.completed_flag = 1 and witness.planned_witness_date >= #{monthStart} and witness.planned_witness_date &lt; #{nextMonthStart} then 1 else 0 end) as witness_done_this_month,
+                sum(case when witness.excluded_flag = 0 and witness.planned_witness_date >= #{monthStart} and witness.planned_witness_date &lt; #{nextMonthStart} then 1 else 0 end) as witness_total_this_month,
+                sum(case when witness.completed_flag = 1 and witness.planned_witness_date >= #{lastMonthStart} and witness.planned_witness_date &lt; #{monthStart} then 1 else 0 end) as witness_done_last_month,
+                sum(case when witness.excluded_flag = 0 and witness.planned_witness_date >= #{lastMonthStart} and witness.planned_witness_date &lt; #{monthStart} then 1 else 0 end) as witness_total_last_month
+            from (
+                select p.plan_id as business_id,
+                       p.planned_witness_date,
+                       case when p.plan_status = #{internalWitnessCompletedStatus} then 1 else 0 end as completed_flag,
+                       case when p.plan_status = #{internalWitnessWithdrawnStatus} then 1 else 0 end as excluded_flag,
+                       case when p.plan_status not in (#{internalWitnessCompletedStatus}, #{internalWitnessWithdrawnStatus}) then 1 else 0 end as pending_flag,
+                       0 as onsite_flag
+                from sf_internal_witness_plan p
+                inner join sys_workflow_instance i
+                    on i.form_key = #{internalWitnessPlanFormKey}
+                   and i.business_id = p.plan_id
+                   and i.del_flag = '0'
+                where p.del_flag = '0'
+                  and exists (
+                      select 1 from sys_workflow_task wt
+                      where wt.instance_id = i.instance_id
+                        and wt.assignee_user_id = #{userId}
+                        and wt.record_type = #{taskRecordType}
+                        and wt.del_flag = '0'
+                  )
+                union all
+                select n.notice_id as business_id,
+                       n.planned_witness_date,
+                       case when n.status = #{witnessNoticeClosedStatus} then 1 else 0 end as completed_flag,
+                       case when n.status = #{witnessNoticeTerminatedStatus} then 1 else 0 end as excluded_flag,
+                       case when n.status not in (#{witnessNoticeClosedStatus}, #{witnessNoticeTerminatedStatus}) then 1 else 0 end as pending_flag,
+                       1 as onsite_flag
+                from sf_witness_notice n
+                inner join sys_workflow_instance i
+                    on i.form_key = #{witnessNoticeFormKey}
+                   and i.business_id = n.notice_id
+                   and i.del_flag = '0'
+                where n.del_flag = '0'
+                  and exists (
+                      select 1 from sys_workflow_task wt
+                      where wt.instance_id = i.instance_id
+                        and wt.assignee_user_id = #{userId}
+                        and wt.record_type = #{taskRecordType}
+                        and wt.del_flag = '0'
+                  )
+            ) witness
+        ) witness_summary
     </select>
 
     <select id="countPendingWorkflowTasks" resultType="int">
@@ -401,13 +445,13 @@
         insert into sys_workflow_task(instance_id, record_type, node_round, node_index, node_code, node_name,
             sign_mode, assignee_user_id, assignee_user_name, assignee_role_id, assignee_role_name,
             task_status, action_code, opinion, to_node_code, to_node_name,
-            notify_time, read_status, form_key, due_time, remark, create_time, del_flag)
+            notify_time, read_status, form_key, due_time, remark, create_time, update_time, del_flag)
         values
         <foreach collection="list" item="task" separator=",">
             (#{task.instanceId}, #{task.recordType}, #{task.nodeRound}, #{task.nodeIndex}, #{task.nodeCode}, #{task.nodeName},
              #{task.signMode}, #{task.assigneeUserId}, #{task.assigneeUserName}, #{task.assigneeRoleId}, #{task.assigneeRoleName},
              #{task.taskStatus}, #{task.actionCode}, #{task.opinion}, #{task.toNodeCode}, #{task.toNodeName},
-             sysdate(), 0, #{task.formKey}, #{task.dueTime}, #{task.remark}, sysdate(), #{task.delFlag})
+             sysdate(), 0, #{task.formKey}, #{task.dueTime}, #{task.remark}, sysdate(), sysdate(), #{task.delFlag})
         </foreach>
     </insert>
 

@@ -312,6 +312,13 @@ class SfDispatchPlanServiceImplTest
             assertEquals(5, workbook.getNumberOfSheets());
             assertTrue(List.of("制造作业计划", "行动项跟踪", "外部服务", "设备修理", "人员能力").stream()
                 .allMatch(sheetName -> workbook.getSheet(sheetName) != null));
+            Row header = workbook.getSheet("制造作业计划").getRow(0);
+            assertCommentContains(header, 0, "必填");
+            assertCommentContains(header, 3, "系统维护");
+            assertCommentContains(header, 4, "yyyy-MM-dd");
+            assertCommentContains(header, 6, "是、否");
+            assertCommentContains(header, 7, "系统维护");
+            assertNull(workbook.getSheet("行动项跟踪").getRow(0));
         }
     }
 
@@ -1106,5 +1113,10 @@ class SfDispatchPlanServiceImplTest
     {
         return URLEncoder.encode(businessName + "_导入模板_" + DateUtils.dateTime() + ".xlsx", StandardCharsets.UTF_8)
             .replace("+", "%20");
+    }
+
+    private void assertCommentContains(Row header, int columnIndex, String expected)
+    {
+        assertTrue(header.getCell(columnIndex).getCellComment().getString().getString().contains(expected));
     }
 }

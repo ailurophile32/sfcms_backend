@@ -111,13 +111,13 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             workflow_instance_id, form_json, attachment_json,
             del_flag, remark,
             <if test="createBy != null and createBy != ''">create_by,</if>
-            create_time
+            create_time, update_time
         ) values (
             #{templateType}, #{projectName}, #{planTitle}, #{planNo}, #{subject}, #{revision}, #{status}, #{stage},
             #{workflowInstanceId}, #{formJson}, #{attachmentJson},
             #{delFlag}, #{remark},
             <if test="createBy != null and createBy != ''">#{createBy},</if>
-            sysdate()
+            sysdate(), sysdate()
         )
     </insert>
 

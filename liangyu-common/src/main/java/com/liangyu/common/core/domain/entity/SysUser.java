@@ -32,27 +32,27 @@ public class SysUser extends BaseEntity
     private Long deptId;
 
     /** 部门名称（仅用户导入模板使用，导入时解析为部门ID） */
-    @Excel(name = "部门", sort = 9)
+    @Excel(name = "部门", sort = 9, comment = "必填，填写系统部门管理中已维护的部门名称。")
     private String deptName;
 
     /** 工号 */
-    @Excel(name = "工号", sort = 1)
+    @Excel(name = "工号", sort = 1, comment = "必填，填写系统登录工号，导入覆盖时按工号匹配用户。")
     private String userName;
 
     /** 用户昵称 */
-    @Excel(name = "员工名", sort = 2)
+    @Excel(name = "员工名", sort = 2, comment = "必填，填写员工姓名。")
     private String nickName;
 
     /** 用户类型（00内部 01外部） */
-    @Excel(name = "用户类型", readConverterExp = "00=内部,01=外部", sort = 7)
+    @Excel(name = "用户类型", readConverterExp = "00=内部,01=外部", sort = 7, comment = "仅可填写：内部、外部。")
     private String userType;
 
     /** 角色名称 */
-    @Excel(name = "角色", sort = 4)
+    @Excel(name = "角色", sort = 4, comment = "填写角色管理中已维护的角色名称。")
     private String roleName;
 
     /** 公司名称 */
-    @Excel(name = "公司", sort = 8)
+    @Excel(name = "公司", sort = 8, comment = "填写系统维护的公司名称；外部用户按实际公司填写。")
     private String companyName;
 
     /** External company name */
@@ -65,18 +65,18 @@ public class SysUser extends BaseEntity
     private String filter;
 
     /** 用户邮箱 */
-    @Excel(name = "Email", sort = 6)
+    @Excel(name = "Email", sort = 6, comment = "填写邮箱格式，例如 user@example.com。")
     private String email;
 
     /** 手机号码 */
-    @Excel(name = "手机号", cellType = ColumnType.TEXT, sort = 5)
+    @Excel(name = "手机号", cellType = ColumnType.TEXT, sort = 5, comment = "填写11位手机号。")
     private String phonenumber;
 
     /** 电话分机号 */
     private String telephoneExtension;
 
     /** 用户性别 */
-    @Excel(name = "性别", readConverterExp = "0=男,1=女,2=未知", sort = 3)
+    @Excel(name = "性别", readConverterExp = "0=男,1=女,2=未知", sort = 3, comment = "仅可填写：男、女、未知。")
     private String sex;
 
     /** 用户头像 */
@@ -90,7 +90,7 @@ public class SysUser extends BaseEntity
     private String status;
 
     /** 是否激活（Y是 N否） */
-    @Excel(name = "激活", readConverterExp = "Y=是,N=否", sort = 10)
+    @Excel(name = "激活", readConverterExp = "Y=是,N=否", sort = 10, comment = "仅可填写：是、否。")
     private String activeFlag;
 
     /** 删除标志（0代表存在 2代表删除） */

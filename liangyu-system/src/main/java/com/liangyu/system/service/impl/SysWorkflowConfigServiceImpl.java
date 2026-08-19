@@ -533,6 +533,58 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
                     new JSONArray(), new JSONArray(), false, 0));
             return nodes;
         }
+        if (businessForm == BusinessFormKey.WORK_CONTACT)
+        {
+            nodes.add(node("信息录入", "填报", "监造工程师", "department",
+                    array("stage1_info"), array("submit", "withdraw", "transfer", "communicate", "upload", "cc"), false, 0, false, null, new JSONArray()));
+            nodes.add(node("项目经理协调", "审批", "项目经理", "role",
+                    array("stage2_pm"), array("submit", "reject", "transfer", "communicate", "cc"), true, 2, false, null, new JSONArray()));
+            nodes.add(node("业务部门处理", "填报", "部门负责人", "department",
+                    array("stage3_biz"), array("submit", "withdraw", "transfer", "communicate", "upload", "cc"), false, 5, false, null, new JSONArray()));
+            nodes.add(node("审核", "审批", "监造工程师", "department",
+                    array("stage4_audit"), array("submit", "reject", "communicate", "print", "cc", "close"), true, 3, false, null, new JSONArray()));
+            nodes.add(node("COMPLETED", "完成", "结束", "系统", "role",
+                    new JSONArray(), new JSONArray(), false, 0));
+            return nodes;
+        }
+        if (businessForm == BusinessFormKey.QUALITY_RELEASE)
+        {
+            nodes.add(node("物流发起", "填报", "物流部", "department",
+                    array("logistics_basic"), array("submit", "withdraw", "transfer", "communicate", "upload", "cc"), false, 0, false, null, new JSONArray()));
+            nodes.add(node("放行准备", "填报", "监造专员", "department",
+                    array("prep_files"), array("submit", "withdraw", "transfer", "communicate", "upload", "cc"), false, 3, false, null, new JSONArray()));
+            nodes.add(node("外检执行", "填报", "外检现场", "role",
+                    array("external_files"), array("submit", "withdraw", "transfer", "communicate", "upload", "download"), false, 5, false, null, new JSONArray()));
+            nodes.add(node("审批关闭", "审批", "监造专员", "department",
+                    array("approval_parallel"), array("submit", "reject", "communicate", "upload", "print", "cc", "close"), true, 3, false, null, new JSONArray()));
+            nodes.add(node("监装准备", "填报", "监造专员", "department",
+                    array("monitor_prep"), array("submit", "withdraw", "upload", "cc"), false, 0, false, null, new JSONArray()));
+            nodes.add(node("回传", "填报", "外检现场", "role",
+                    array("monitor_return"), array("submit", "withdraw", "upload", "download"), false, 3, false, null, new JSONArray()));
+            nodes.add(node("监装审批关闭", "审批", "监造专员", "department",
+                    array("monitor_approval"), array("submit", "reject", "upload", "print"), true, 3, false, null, new JSONArray()));
+            nodes.add(node("COMPLETED", "完成", "结束", "系统", "role",
+                    new JSONArray(), new JSONArray(), false, 0));
+            return nodes;
+        }
+        if (businessForm == BusinessFormKey.RCA)
+        {
+            nodes.add(node("问题登记", "填报", "监造工程师", "role",
+                    array("problem"), array("submit", "withdraw", "transfer", "communicate", "upload", "cc"), false, 0, false, null, new JSONArray()));
+            nodes.add(node("组织原因分析", "填报", "监造工程师", "department",
+                    array("analysis"), array("submit", "withdraw", "transfer", "communicate", "upload", "cc"), false, 7, false, null, new JSONArray()));
+            nodes.add(node("原因审核", "审批", "监造专员", "department",
+                    array("cause_review"), array("submit", "reject", "transfer", "communicate", "cc"), true, 3, false, null, new JSONArray()));
+            nodes.add(node("责任判定", "填报", "监造专员", "role",
+                    array("duty"), array("submit", "withdraw", "transfer", "communicate", "cc"), false, 3, false, null, new JSONArray()));
+            nodes.add(node("纠正措施", "填报", "监造专员", "role",
+                    array("measure"), array("submit", "withdraw", "transfer", "communicate", "cc"), false, 14, false, null, new JSONArray()));
+            nodes.add(node("关闭验证", "审批", "监造专员", "role",
+                    array("close_verify"), array("submit", "reject", "communicate", "print", "cc", "close"), true, 3, false, null, new JSONArray()));
+            nodes.add(node("COMPLETED", "完成", "结束", "系统", "role",
+                    new JSONArray(), new JSONArray(), false, 0));
+            return nodes;
+        }
         if (businessForm == BusinessFormKey.WITNESS_NOTICE)
         {
             nodes.add(node("见证通知信息录入", "填报", "监造工程师", "role",

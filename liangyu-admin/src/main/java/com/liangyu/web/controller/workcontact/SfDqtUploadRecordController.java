@@ -119,18 +119,27 @@ public class SfDqtUploadRecordController extends BaseController
     /** 查询专员人工筛选的既有工作联系单候选；不根据来源项目名称自动绑定。 */
     @PreAuthorize("@ss.hasPermi('workContact:dqtUpload:handle')")
     @GetMapping("/contactCandidates")
-    public AjaxResult contactCandidates(@RequestParam Integer contactScope, @RequestParam String jobNo)
+    public AjaxResult contactCandidates(@RequestParam Integer contactScope, @RequestParam String jobNo,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) Integer pageNum,
+            @RequestParam(required = false) Integer pageSize,
+            @RequestParam(required = false) String selectedValue)
     {
         validateInternalScope(contactScope);
-        return success(uploadRecordService.selectContactCandidates(contactScope, jobNo));
+        return success(uploadRecordService.selectContactCandidates(contactScope, jobNo, keyword, selectedValue, pageNum,
+                pageSize));
     }
 
     /** 查询人工关联既有联系单可选择的工号，不读取见证计划状态。 */
     @PreAuthorize("@ss.hasPermi('workContact:dqtUpload:handle')")
     @GetMapping("/linkJobOptions")
-    public AjaxResult linkJobOptions(@RequestParam(required = false) String filter)
+    public AjaxResult linkJobOptions(@RequestParam(required = false) String filter,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) Integer pageNum,
+            @RequestParam(required = false) Integer pageSize,
+            @RequestParam(required = false) String selectedValue)
     {
-        return success(uploadRecordService.selectLinkJobOptions(filter));
+        return success(uploadRecordService.selectLinkJobOptions(filter, keyword, selectedValue, pageNum, pageSize));
     }
 
     /**

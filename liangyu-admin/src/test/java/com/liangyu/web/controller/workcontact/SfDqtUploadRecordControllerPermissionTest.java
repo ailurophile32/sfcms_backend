@@ -47,7 +47,8 @@ class SfDqtUploadRecordControllerPermissionTest
     void draftMetadataAndProjectOptionsAllowDqtHandler() throws Exception
     {
         Method meta = SfWorkContactController.class.getMethod("meta");
-        Method options = SfWorkContactController.class.getMethod("internalProjectOptions", String.class);
+        Method options = SfWorkContactController.class.getMethod("internalProjectOptions", String.class,
+                String.class, Integer.class, Integer.class, String.class);
 
         assertTrue(meta.getAnnotation(PreAuthorize.class).value().contains("workContact:dqtUpload:handle"));
         assertTrue(options.getAnnotation(PreAuthorize.class).value().contains("workContact:dqtUpload:handle"));
@@ -57,7 +58,8 @@ class SfDqtUploadRecordControllerPermissionTest
     void linkAndIgnoreEndpointsRequireDqtHandlePermission() throws Exception
     {
         Method candidates = SfDqtUploadRecordController.class.getMethod(
-                "contactCandidates", Integer.class, String.class);
+                "contactCandidates", Integer.class, String.class, String.class, Integer.class, Integer.class,
+                String.class);
         Method link = SfDqtUploadRecordController.class.getMethod(
                 "linkExisting", Long.class, Integer.class, SfDqtUploadLinkRequest.class);
         Method ignore = SfDqtUploadRecordController.class.getMethod(
@@ -76,7 +78,7 @@ class SfDqtUploadRecordControllerPermissionTest
     {
         SfDqtUploadRecordController controller = new SfDqtUploadRecordController();
         ServiceException candidateError = assertThrows(ServiceException.class,
-                () -> controller.contactCandidates(0, "J-001"));
+                () -> controller.contactCandidates(0, "J-001", null, null, null, null));
         assertEquals("当前仅支持厂内联系单范围", candidateError.getMessage());
 
         SfDqtUploadLinkRequest request = new SfDqtUploadLinkRequest();

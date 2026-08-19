@@ -120,9 +120,13 @@ public class SfWorkContactController extends BaseController
      */
     @PreAuthorize("@ss.hasAnyPermi('workContact:internalContact:add,workContact:internalContact:edit,workContact:dqtUpload:handle')")
     @GetMapping("/internalProjectOptions")
-    public AjaxResult internalProjectOptions(@RequestParam(required = false) String filter)
+    public AjaxResult internalProjectOptions(@RequestParam(required = false) String filter,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) Integer pageNum,
+            @RequestParam(required = false) Integer pageSize,
+            @RequestParam(required = false) String selectedValue)
     {
-        return success(workContactService.selectInternalProjectOptions(filter));
+        return success(workContactService.selectInternalProjectOptions(filter, keyword, selectedValue, pageNum, pageSize));
     }
 
     /** 上传当前用户可引用的工作联系单附件；业务保存时仍会再次校验回执归属。 */

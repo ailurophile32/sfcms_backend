@@ -7,8 +7,8 @@ public enum BusinessFormKey
     NUCLEAR_QUALITY_PLAN(0, "核电质量计划", 153L, "sf_nuclear_quality_plan", "plan_id"),
     /** 工作联系单。 */
     WORK_CONTACT(1, "工作联系单", 221L, "sf_work_contact", "contact_id"),
-    /** 质量监督放行。 */
-    QUALITY_RELEASE(2, "质量监督放行", 155L, null, null),
+    /** 质量监装放行。 */
+    QUALITY_RELEASE(2, "质量监装放行", 155L, "sf_quality_monitor_release", "release_id"),
     /** RCA。 */
     RCA(3, "RCA", 156L, null, null),
     /** 见证通知管理。 */

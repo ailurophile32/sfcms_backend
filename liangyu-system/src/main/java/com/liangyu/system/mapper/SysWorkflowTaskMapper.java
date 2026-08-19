@@ -91,6 +91,10 @@ public interface SysWorkflowTaskMapper
             @Param("unreadStatus") Integer unreadStatus,
             @Param("rcaFormKey") Integer rcaFormKey, @Param("witnessNoticeFormKey") Integer witnessNoticeFormKey,
             @Param("internalWitnessPlanFormKey") Integer internalWitnessPlanFormKey,
+            @Param("internalWitnessCompletedStatus") Integer internalWitnessCompletedStatus,
+            @Param("internalWitnessWithdrawnStatus") Integer internalWitnessWithdrawnStatus,
+            @Param("witnessNoticeClosedStatus") Integer witnessNoticeClosedStatus,
+            @Param("witnessNoticeTerminatedStatus") Integer witnessNoticeTerminatedStatus,
             @Param("yesterdayStart") Date yesterdayStart, @Param("todayStart") Date todayStart,
             @Param("tomorrowStart") Date tomorrowStart, @Param("lastMonthStart") Date lastMonthStart,
             @Param("monthStart") Date monthStart, @Param("nextMonthStart") Date nextMonthStart);

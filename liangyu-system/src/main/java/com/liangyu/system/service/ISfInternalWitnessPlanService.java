@@ -126,4 +126,8 @@ public interface ISfInternalWitnessPlanService
     /** 按级联条件和关键词远程查询模板见证点，并优先返回当前选中项。 */
     List<Map<String, Object>> selectTemplateWitnessPointOptions(String workArea, String componentName,
             String planProcess, String keyword, String selectedValue, Integer pageNum, Integer pageSize);
+
+    /** 按工区分页查询下达通知可选择的质量员，并优先返回当前选中人员。 */
+    List<Map<String, Object>> selectIssueAssigneeOptions(String workArea, String keyword, String selectedValue,
+            Integer pageNum, Integer pageSize);
 }

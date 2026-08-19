@@ -98,6 +98,10 @@ public interface ISfWorkContactService
     /** 查询厂内项目候选；输入过滤词，输出有效见证计划项目，约束为排除删除和撤回记录。 */
     List<SfWorkContact> selectInternalProjectOptions(String filter);
 
+    /** 查询项目远程下拉候选，支持分页搜索并优先补回当前选中项。 */
+    List<SfWorkContact> selectInternalProjectOptions(String filter, String keyword, String selectedValue,
+            Integer pageNum, Integer pageSize);
+
     /** 上传工作联系单附件并返回当前用户专属回执。 */
     Map<String, Object> uploadAttachment(MultipartFile file, String operName, Long userId);
 

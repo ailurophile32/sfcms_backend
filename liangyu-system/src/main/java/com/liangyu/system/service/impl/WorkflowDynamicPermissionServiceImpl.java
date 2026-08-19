@@ -7,6 +7,7 @@ import com.liangyu.common.utils.SecurityUtils;
 import com.liangyu.common.utils.StringUtils;
 import com.liangyu.system.enums.BusinessFormKey;
 import com.liangyu.system.enums.WorkflowTaskStatus;
+import com.liangyu.system.mapper.SysWorkflowMessageMapper;
 import com.liangyu.system.mapper.SysWorkflowTaskMapper;
 import com.liangyu.system.service.ISysMenuService;
 import com.liangyu.system.service.ISysWorkflowInstanceService;
@@ -27,7 +28,7 @@ import org.springframework.stereotype.Service;
 /**
  * 流程动态菜单与权限服务。
  *
- * 功能职责：将流程配置人员及冻结实例历史参与人映射为现有菜单路由和查询权限。
+ * 功能职责：将流程配置人员、冻结实例历史参与人和沟通接收人映射为现有菜单路由和查询权限。
  * 输入：业务表单编码、用户 ID 以及系统菜单树。
  * 输出：动态权限集合、合并后的菜单树或单项权限判断结果。
  * 约束：任务与实例未删除期间，历史任务与抄送参与人保留对应单据的查看入口；办理权限仍按当前流程规则单独判断。
@@ -45,14 +46,17 @@ public class WorkflowDynamicPermissionServiceImpl implements IWorkflowDynamicPer
 
     private final ISysWorkflowInstanceService workflowInstanceService;
     private final ISysMenuService menuService;
+    private final SysWorkflowMessageMapper workflowMessageMapper;
     private final SysWorkflowTaskMapper workflowTaskMapper;
 
     @Autowired
     public WorkflowDynamicPermissionServiceImpl(ISysWorkflowInstanceService workflowInstanceService,
-            ISysMenuService menuService, SysWorkflowTaskMapper workflowTaskMapper)
+            ISysMenuService menuService, SysWorkflowMessageMapper workflowMessageMapper,
+            SysWorkflowTaskMapper workflowTaskMapper)
     {
         this.workflowInstanceService = workflowInstanceService;
         this.menuService = menuService;
+        this.workflowMessageMapper = workflowMessageMapper;
         this.workflowTaskMapper = workflowTaskMapper;
     }
 
@@ -165,6 +169,10 @@ public class WorkflowDynamicPermissionServiceImpl implements IWorkflowDynamicPer
         }
         if (workflowTaskMapper.existsWorkflowParticipant(
                 formKey, userId, RECORD_TYPE_TASK, RECORD_TYPE_CC_NOTICE))
+        {
+            return true;
+        }
+        if (workflowMessageMapper.existsWorkflowMessageRecipientByFormKey(formKey, userId))
         {
             return true;
         }

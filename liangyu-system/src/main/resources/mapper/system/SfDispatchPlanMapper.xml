@@ -109,7 +109,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             del_flag,
             <if test="remark != null">remark,</if>
             <if test="createBy != null and createBy != ''">create_by,</if>
-            create_time
+            create_time, update_time
         ) values (
             #{planCycle}, #{meetingTitle}, #{meetingDate}, #{sourceFileName}, ifnull(#{manufacturingPlanCount}, 0),
             ifnull(#{actionItemCount}, 0), ifnull(#{externalServiceCount}, 0),
@@ -117,7 +117,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             '0',
             <if test="remark != null">#{remark},</if>
             <if test="createBy != null and createBy != ''">#{createBy},</if>
-            sysdate()
+            sysdate(), sysdate()
         )
     </insert>
 
@@ -207,14 +207,14 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             plan_finish_date, witness_plan_status, is_supervised, work_area, del_flag,
             <if test="remark != null">remark,</if>
             <if test="createBy != null and createBy != ''">create_by,</if>
-            create_time
+            create_time, update_time
         ) values (
             #{planId}, #{jobNo}, #{productType}, #{productionLine}, #{processName}, #{processValue}, #{planStartDate},
             #{planFinishDate}, #{witnessPlanStatus},
             #{isSupervised}, #{workArea}, '0',
             <if test="remark != null">#{remark},</if>
             <if test="createBy != null and createBy != ''">#{createBy},</if>
-            sysdate()
+            sysdate(), sysdate()
         )
     </insert>
 

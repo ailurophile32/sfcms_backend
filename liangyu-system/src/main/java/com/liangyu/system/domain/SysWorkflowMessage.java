@@ -22,6 +22,8 @@ public class SysWorkflowMessage extends BaseEntity
     private Integer nodeIndex;
     private String nodeCode;
     private String nodeName;
+    private Long rootMessageId;
+    private Long replyToMessageId;
     private Long senderUserId;
     private String senderUserName;
     private String content;

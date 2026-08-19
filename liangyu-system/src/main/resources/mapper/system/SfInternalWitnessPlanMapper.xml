@@ -48,6 +48,10 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="remark"             column="remark"              />
     </resultMap>
 
+    <resultMap type="com.liangyu.system.domain.SfInternalWitnessPlan" id="SfInternalWitnessNuclearPlanOptionResult" extends="SfInternalWitnessPlanResult">
+        <result property="sourceFormJson"     column="source_form_json"    />
+    </resultMap>
+
     <sql id="selectInternalWitnessPlanVo">
         select p.plan_id, p.source_type, p.source_plan_id, p.source_detail_id, p.source_row_key,
                p.template_id, p.workflow_instance_id, p.active_key, p.job_no, p.project_name,
@@ -123,7 +127,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             reason, serial_no, witness_notice_date, ncr_no, linked_notice_no, linked_work_order_no, attachment_json,
             match_status, del_flag, remark,
             <if test="createBy != null and createBy != ''">create_by,</if>
-            create_time
+            create_time, update_time
         ) values (
             #{sourceType}, #{sourcePlanId}, #{sourceDetailId}, #{sourceRowKey}, #{templateId}, #{workflowInstanceId},
             #{activeKey}, #{jobNo}, #{projectName}, #{planBasis}, #{componentName}, #{planProcess}, #{witnessPoint},
@@ -132,7 +136,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             #{reason}, #{serialNo}, #{witnessNoticeDate}, #{ncrNo}, #{linkedNoticeNo}, #{linkedWorkOrderNo}, #{attachmentJson},
             #{matchStatus}, '0', #{remark},
             <if test="createBy != null and createBy != ''">#{createBy},</if>
-            sysdate()
+            sysdate(), sysdate()
         )
     </insert>
 
@@ -238,9 +242,9 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
           </if>
     </select>
 
-    <select id="selectNuclearPlanOptions" resultMap="SfInternalWitnessPlanResult">
+    <select id="selectNuclearPlanOptions" resultMap="SfInternalWitnessNuclearPlanOptionResult">
         select p.plan_id as source_plan_id, 0 as source_type, p.project_name,
-               p.plan_no as job_no
+               p.plan_no as job_no, p.form_json as source_form_json
         from sf_nuclear_quality_plan p
         where p.del_flag = '0'
           and (
@@ -291,6 +295,16 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                             a.agreement_id desc
                    limit 1
                ) as owner_name
+               , case when exists (
+                   select 1
+                   from sf_dispatch_plan_detail dm
+                   inner join sf_witness_point_template tm
+                     on tm.plan_process = dm.process_value
+                   where dm.del_flag = '0'
+                     and dm.is_supervised = 1
+                     and dm.job_no = d.job_no
+                   limit 1
+               ) then 1 else 0 end as match_status
         from sf_dispatch_plan_detail d
         where d.del_flag = '0'
           and d.is_supervised = 1
@@ -332,7 +346,6 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         from sf_dispatch_plan_detail d
         inner join sf_witness_point_template t
           on t.plan_process = d.process_value
-         and t.status = '0'
         where d.del_flag = '0'
           and d.is_supervised = 1
           and d.job_no = #{jobNo}

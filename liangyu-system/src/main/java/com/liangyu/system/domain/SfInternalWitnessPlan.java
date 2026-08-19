@@ -2,6 +2,7 @@ package com.liangyu.system.domain;
 
 import java.util.Date;
 import java.util.List;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.alibaba.fastjson2.JSONArray;
 import com.liangyu.common.annotation.Excel;
 import com.liangyu.common.annotation.Excel.Type;
@@ -198,6 +199,10 @@ public class SfInternalWitnessPlan extends BaseEntity
     /** 计划匹配状态展示文本，仅用于导出。 */
     @Excel(name = "计划匹配状态")
     private String matchStatusLabel;
+
+    /** 来源计划表单 JSON，仅用于选取弹窗服务端计算候选点状态，不输出给前端。 */
+    @JsonIgnore
+    private String sourceFormJson;
 
     /** 删除标志（0存在 2删除） */
     private String delFlag;

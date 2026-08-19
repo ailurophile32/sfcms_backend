@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.system.domain.SfCnncQualityPlanChange;
 import com.liangyu.system.domain.SfNuclearQualityPlan;
+import com.liangyu.system.domain.SysWorkflowConfigSnapshot;
 import com.liangyu.system.domain.SysWorkflowInstance;
 import com.liangyu.system.enums.CnncQualityPlanChangeStatus;
 import com.liangyu.system.enums.NuclearQualityPlanStatus;
@@ -223,6 +224,41 @@ class SfQualityPlanDeletionServiceTest
 
         assertEquals("中核质量计划变更单【BG-003】流程已撤回或被系统取消，不能删除", error.getMessage());
         verify(mapper, never()).deleteCnncQualityPlanChangeByIds(any(Long[].class));
+    }
+
+    @Test
+    void insertsCnncQualityPlanChangeDraftWithUpdateAuditAndReloadsRecord()
+    {
+        SfCnncQualityPlanChangeMapper mapper = mock(SfCnncQualityPlanChangeMapper.class);
+        ISysWorkflowInstanceService workflowService = mock(ISysWorkflowInstanceService.class);
+        SfCnncQualityPlanChangeServiceImpl service = new SfCnncQualityPlanChangeServiceImpl();
+        ReflectionTestUtils.setField(service, "changeMapper", mapper);
+        ReflectionTestUtils.setField(service, "workflowInstanceService", workflowService);
+        SfCnncQualityPlanChange draft = new SfCnncQualityPlanChange();
+        draft.setQualityPlanName("中核演示计划");
+        draft.setQualityPlanNo("HDQP-001");
+        draft.setVersion("1");
+        SfCnncQualityPlanChange reloaded = new SfCnncQualityPlanChange();
+        reloaded.setChangeId(2L);
+        reloaded.setChangeNo("HDQP-001-BG-0001");
+        SysWorkflowConfigSnapshot snapshot = new SysWorkflowConfigSnapshot();
+        snapshot.setConfigSnapshot("{}");
+        when(workflowService.ensureEnabledWorkflowSnapshot(any(Integer.class), any())).thenReturn(snapshot);
+        when(mapper.insertCnncQualityPlanChange(any(SfCnncQualityPlanChange.class))).thenAnswer(invocation -> {
+            SfCnncQualityPlanChange saved = invocation.getArgument(0);
+            saved.setChangeId(2L);
+            return 1;
+        });
+        when(mapper.selectCnncQualityPlanChangeById(2L)).thenReturn(reloaded);
+
+        SfCnncQualityPlanChange result = service.insertCnncQualityPlanChange(draft, "admin", 88L);
+
+        ArgumentCaptor<SfCnncQualityPlanChange> captor = ArgumentCaptor.forClass(SfCnncQualityPlanChange.class);
+        verify(mapper).insertCnncQualityPlanChange(captor.capture());
+        assertEquals("admin", captor.getValue().getCreateBy());
+        assertEquals("admin", captor.getValue().getUpdateBy());
+        assertEquals(2L, result.getChangeId());
+        assertEquals("HDQP-001-BG-0001", result.getChangeNo());
     }
 
     private static SysWorkflowInstance workflowInstance(Long instanceId, WorkflowInstanceStatus status)

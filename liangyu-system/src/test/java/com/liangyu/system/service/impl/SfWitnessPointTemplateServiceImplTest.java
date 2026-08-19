@@ -14,6 +14,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.io.ByteArrayOutputStream;
+import java.io.ByteArrayInputStream;
 import java.lang.reflect.Field;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -22,6 +23,7 @@ import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
+import org.apache.poi.ss.usermodel.WorkbookFactory;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.AfterEach;
@@ -236,6 +238,25 @@ class SfWitnessPointTemplateServiceImplTest
         verify(templateMapper, never()).insertWitnessPointTemplate(any(SfWitnessPointTemplate.class));
     }
 
+    @Test
+    void importTemplateWritesHeaderComments() throws Exception
+    {
+        org.springframework.mock.web.MockHttpServletResponse response =
+            new org.springframework.mock.web.MockHttpServletResponse();
+
+        service.writeImportTemplate(response);
+
+        try (Workbook workbook = WorkbookFactory.create(new ByteArrayInputStream(response.getContentAsByteArray())))
+        {
+            Row header = workbook.getSheet("见证点模板").getRow(0);
+            assertCommentContains(header, 0, "必填");
+            assertCommentContains(header, 1, "是、否");
+            assertCommentContains(header, 2, "系统维护");
+            assertCommentContains(header, 4, "系统维护");
+            assertCommentContains(header, 6, "-30至30");
+        }
+    }
+
     private void assertErrorsContain(Map<String, Object> result, String... fields)
     {
         @SuppressWarnings("unchecked")
@@ -330,5 +351,10 @@ class SfWitnessPointTemplateServiceImplTest
         Field field = SfWitnessPointTemplateServiceImpl.class.getDeclaredField(fieldName);
         field.setAccessible(true);
         field.set(service, value);
+    }
+
+    private void assertCommentContains(Row header, int columnIndex, String expected)
+    {
+        assertTrue(header.getCell(columnIndex).getCellComment().getString().getString().contains(expected));
     }
 }

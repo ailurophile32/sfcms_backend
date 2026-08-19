@@ -85,6 +85,11 @@ public @interface Excel
     public String prompt() default "";
 
     /**
+     * 导入模板表头批注，用于说明关键列填写口径。
+     */
+    public String comment() default "";
+
+    /**
      * 是否允许内容换行 
      */
     public boolean wrapText() default false;

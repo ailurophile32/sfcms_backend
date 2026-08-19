@@ -80,9 +80,11 @@ public class SysWorkflowTask extends BaseEntity
     private Integer todayWitnessTotal;
     private Integer todayOnsiteWitnessTotal;
     private Integer doneThisMonth;
+    /** 全部已办数，与我的已办列表总数保持同一统计口径。 */
+    private Integer doneTotal;
     /** 本月完成率：本月已办 /（本月已办 + 本月待办）的整数百分比。 */
     private Integer completionRate;
-    /** 见证完成率：本月见证已办 /（本月见证已办 + 当前见证待办）的整数百分比。 */
+    /** 见证完成率：本月已完成见证业务记录 / 本月有效见证业务记录的整数百分比。 */
     private Integer witnessCompletionRate;
     /** 本月见证完成率减上月见证完成率的百分点差。 */
     private Integer witnessCompletionRateMom;

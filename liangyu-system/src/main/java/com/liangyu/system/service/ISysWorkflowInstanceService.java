@@ -102,8 +102,9 @@ public interface ISysWorkflowInstanceService
     List<SysWorkflowTask> selectWorkflowTaskHistory(Long instanceId);
 
     /** Sends a workflow communication message without advancing the instance. */
-    SysWorkflowMessage communicateWorkflowInstance(Long instanceId, int expectedNodeIndex, List<Long> recipientUserIds,
-            String content, String attachmentJson, Long operatorUserId, String operator, String updateBy);
+    SysWorkflowMessage communicateWorkflowInstance(Long instanceId, int expectedNodeIndex, Long replyToMessageId,
+            List<Long> recipientUserIds, String content, String attachmentJson, Long operatorUserId, String operator,
+            String updateBy);
 
     /** Lists communication messages for an instance. */
     List<SysWorkflowMessage> selectWorkflowMessagesByInstanceId(Long instanceId, Long userId);

@@ -31,6 +31,7 @@ import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.DateUtils;
 import com.liangyu.common.utils.SecurityUtils;
 import com.liangyu.common.utils.file.FileUtils;
+import com.liangyu.common.utils.poi.ExcelUtil;
 import com.liangyu.system.domain.SfDictData;
 import com.liangyu.system.domain.SfDictType;
 import com.liangyu.system.domain.SfWitnessPointTemplate;
@@ -78,6 +79,8 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
     private static final int DEFAULT_MATCH_OFFSET = 0;
 
     private static final Map<String, List<String>> IMPORT_HEADERS = createImportHeaders();
+
+    private static final Map<String, String> IMPORT_HEADER_COMMENTS = createImportHeaderComments();
 
     private static final List<String> UNIQUE_FIELDS =
         List.of("productType", "workArea", "componentName", "planProcess");
@@ -170,9 +173,11 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
             Sheet sheet = workbook.createSheet(SHEET_NAME);
             Row header = sheet.createRow(0);
             int columnIndex = 0;
-            for (List<String> aliases : IMPORT_HEADERS.values())
+            for (Map.Entry<String, List<String>> entry : IMPORT_HEADERS.entrySet())
             {
-                header.createCell(columnIndex++).setCellValue(aliases.get(0));
+                Cell cell = header.createCell(columnIndex++);
+                cell.setCellValue(entry.getValue().get(0));
+                ExcelUtil.addCellComment(cell, IMPORT_HEADER_COMMENTS.get(entry.getKey()));
             }
             workbook.write(response.getOutputStream());
         }
@@ -525,6 +530,18 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
      *
      * @return 有序表头元数据
      */
+    private static Map<String, String> createImportHeaderComments()
+    {
+        Map<String, String> comments = new LinkedHashMap<>();
+        comments.put("productType", "必填，填写产品类型名称。");
+        comments.put("isNuclear", "必填，仅可填写：是、否。");
+        comments.put("workArea", "必填，仅可填写系统维护的工区。");
+        comments.put("witnessPoint", "必填，仅可填写系统维护的见证点；缺失时按导入规则自动补充启用字典项。");
+        comments.put("planProcess", "必填，仅可填写系统维护的作业计划工序；缺失时按导入规则自动补充启用字典项。");
+        comments.put("matchOffset", "必填，填写-30至30之间的整数，默认0。");
+        return comments;
+    }
+
     private List<Map<String, Object>> buildHeaderMeta()
     {
         List<Map<String, Object>> headers = new ArrayList<>();
@@ -535,6 +552,7 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
             header.put("label", entry.getValue().get(0));
             header.put("aliases", entry.getValue());
             header.put("required", true);
+            header.put("comment", IMPORT_HEADER_COMMENTS.get(entry.getKey()));
             headers.add(header);
         }
         return headers;

@@ -69,6 +69,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     private static final int NODE_NOTICE = 2;
     private static final int TASK_RECORD_TYPE = 0;
     private static final int NOTICE_RECORD_TYPE = 2;
+    private static final String SOURCE_OPTION_UNMATCHED_LABEL = "无见证点";
     private static final int TASK_STATUS_PENDING = 0;
     private static final int TASK_STATUS_DONE = 1;
     private static final int DEADLOCK_RETRY_ATTEMPTS = 3;
@@ -793,8 +794,52 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     @Override
     public List<SfInternalWitnessPlan> selectNuclearPlanOptions(String filter, Integer pageNum, Integer pageSize)
     {
-        return internalWitnessPlanMapper.selectNuclearPlanOptions(filter,
+        List<SfInternalWitnessPlan> plans = internalWitnessPlanMapper.selectNuclearPlanOptions(filter,
                 OptionSearchUtils.normalizePageSize(pageSize), OptionSearchUtils.pageOffset(pageNum, pageSize));
+        plans.forEach(this::fillNuclearPlanMatchLabel);
+        return plans;
+    }
+
+    /** 核电计划下拉只标记没有 R/W/H 候选点的计划，普通计划不增加展示标签。 */
+    private void fillNuclearPlanMatchLabel(SfInternalWitnessPlan plan)
+    {
+        if (plan == null)
+        {
+            return;
+        }
+        boolean hasSelectablePoint = hasNuclearSelectablePoint(plan.getSourceFormJson());
+        plan.setSourceFormJson(null);
+        if (hasSelectablePoint)
+        {
+            plan.setMatchStatus(SfInternalWitnessMatchStatus.MATCHED.getCode());
+            return;
+        }
+        plan.setMatchStatus(SfInternalWitnessMatchStatus.UNMATCHED.getCode());
+        plan.setMatchStatusLabel(SOURCE_OPTION_UNMATCHED_LABEL);
+    }
+
+    /** 与核电见证点列表解析保持同一口径，避免下拉标签和下一步候选表判断不一致。 */
+    private boolean hasNuclearSelectablePoint(String formJson)
+    {
+        return hasNuclearSelectablePoint(parseFormRows(formJson, "processRows"),
+                "notificationPoint1", "notificationPoint2")
+                || hasNuclearSelectablePoint(parseFormRows(formJson, "qualityRows"), "pointA", "pointB", "pointC");
+    }
+
+    private boolean hasNuclearSelectablePoint(JSONArray rows, String... pointKeys)
+    {
+        for (int i = 0; i < rows.size(); i++)
+        {
+            JSONObject row = rows.getJSONObject(i);
+            for (String pointKey : pointKeys)
+            {
+                if (StringUtils.isNotBlank(normalizeWitnessPoint(row.getString(pointKey))))
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     @Override
@@ -828,8 +873,20 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     @Override
     public List<SfInternalWitnessPlan> selectDispatchJobOptions(String filter, Integer pageNum, Integer pageSize)
     {
-        return internalWitnessPlanMapper.selectDispatchJobOptions(filter,
+        List<SfInternalWitnessPlan> jobs = internalWitnessPlanMapper.selectDispatchJobOptions(filter,
                 OptionSearchUtils.normalizePageSize(pageSize), OptionSearchUtils.pageOffset(pageNum, pageSize));
+        jobs.forEach(this::fillDispatchJobMatchLabel);
+        return jobs;
+    }
+
+    /** 调度工号下拉只标记没有可选见证点的工号，匹配项保持原下拉文案干净。 */
+    private void fillDispatchJobMatchLabel(SfInternalWitnessPlan plan)
+    {
+        if (plan == null || !Objects.equals(plan.getMatchStatus(), SfInternalWitnessMatchStatus.UNMATCHED.getCode()))
+        {
+            return;
+        }
+        plan.setMatchStatusLabel(SOURCE_OPTION_UNMATCHED_LABEL);
     }
 
     @Override
@@ -1234,8 +1291,9 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     private void enrichIssueAssignees(SfInternalWitnessPlan plan, JSONArray nodes)
     {
         List<SfWorkAreaStaffUser> workAreaUsers = issueWorkAreaUsers(plan);
-        plan.setDefaultIssueAssigneeUserIds(defaultIssueAssigneeIds(plan, nodes, workAreaUsers));
-        plan.setIssueAssigneeOptions(assigneeOptions(workAreaUsers));
+        List<Long> defaultIds = defaultIssueAssigneeIds(plan, nodes, workAreaUsers);
+        plan.setDefaultIssueAssigneeUserIds(defaultIds);
+        plan.setIssueAssigneeOptions(assigneeOptions(workAreaUsers, defaultIds));
     }
 
     private JSONArray readEnabledNodes()
@@ -1430,6 +1488,106 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         return defaultIssueAssigneeIds(plan, nodes, issueWorkAreaUsers(plan));
     }
 
+    /**
+     * 查询下达通知可选质量员远程候选。
+     * 输入：工区、搜索词、当前已选用户和分页参数。
+     * 输出：当前工区配置人员中的分页候选项。
+     * 约束：仅改变下拉加载方式，不扩大下达通知可选人员范围。
+     */
+    @Override
+    public List<Map<String, Object>> selectIssueAssigneeOptions(String workArea, String keyword, String selectedValue,
+            Integer pageNum, Integer pageSize)
+    {
+        String normalizedWorkArea = StringUtils.trimToEmpty(workArea);
+        if (StringUtils.isBlank(normalizedWorkArea))
+        {
+            return List.of();
+        }
+        SfInternalWitnessPlan plan = new SfInternalWitnessPlan();
+        plan.setWorkArea(normalizedWorkArea);
+        List<Long> selectedIds = OptionSearchUtils.parseIds(selectedValue);
+        String normalizedKeyword = OptionSearchUtils.normalizeKeyword(keyword);
+        List<SfWorkAreaStaffUser> candidates = new ArrayList<>();
+        Map<Long, SfWorkAreaStaffUser> seen = new LinkedHashMap<>();
+        for (SfWorkAreaStaffUser user : issueWorkAreaUsers(plan))
+        {
+            Long userId = user.getUserId();
+            if (userId == null || seen.containsKey(userId))
+            {
+                continue;
+            }
+            if (selectedIds.contains(userId) || matchesIssueAssigneeKeyword(user, normalizedKeyword))
+            {
+                seen.put(userId, user);
+                candidates.add(user);
+            }
+        }
+        candidates.sort((left, right) -> {
+            int selectedCompare = Boolean.compare(!selectedIds.contains(left.getUserId()),
+                    !selectedIds.contains(right.getUserId()));
+            if (selectedCompare != 0)
+            {
+                return selectedCompare;
+            }
+            int rankCompare = Integer.compare(issueAssigneeRank(left, normalizedKeyword),
+                    issueAssigneeRank(right, normalizedKeyword));
+            if (rankCompare != 0)
+            {
+                return rankCompare;
+            }
+            return Long.compare(left.getUserId(), right.getUserId());
+        });
+        int size = OptionSearchUtils.normalizePageSize(pageSize);
+        long offset = OptionSearchUtils.pageOffset(pageNum, pageSize);
+        int from = offset >= candidates.size() ? candidates.size() : (int) offset;
+        int to = Math.min(from + size, candidates.size());
+        return candidates.subList(from, to).stream().map(this::toIssueAssigneeOption).toList();
+    }
+
+    private boolean matchesIssueAssigneeKeyword(SfWorkAreaStaffUser user, String keyword)
+    {
+        if (StringUtils.isBlank(keyword))
+        {
+            return true;
+        }
+        return optionText(user.getNickName()).contains(keyword) || optionText(user.getUserName()).contains(keyword)
+                || optionText(user.getDeptName()).contains(keyword);
+    }
+
+    private int issueAssigneeRank(SfWorkAreaStaffUser user, String keyword)
+    {
+        if (StringUtils.isBlank(keyword))
+        {
+            return 0;
+        }
+        for (String text : List.of(optionText(user.getNickName()), optionText(user.getUserName())))
+        {
+            if (keyword.equals(text))
+            {
+                return 0;
+            }
+            if (text.startsWith(keyword))
+            {
+                return 1;
+            }
+        }
+        return 2;
+    }
+
+    private String optionText(String value)
+    {
+        return StringUtils.trimToEmpty(value);
+    }
+
+    private Map<String, Object> toIssueAssigneeOption(SfWorkAreaStaffUser user)
+    {
+        Map<String, Object> option = new LinkedHashMap<>();
+        Long userId = user.getUserId();
+        option.put("value", userId);
+        option.put("label", firstNotBlank(user.getNickName(), user.getUserName(), String.valueOf(userId)));
+        return option;
+    }
+
     private List<Long> defaultIssueAssigneeIds(SfInternalWitnessPlan plan, JSONArray nodes,
             List<SfWorkAreaStaffUser> workAreaUsers)
     {
@@ -1502,11 +1660,20 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
 
     private JSONArray assigneeOptions(List<SfWorkAreaStaffUser> users)
     {
+        return assigneeOptions(users, List.of());
+    }
+
+    private JSONArray assigneeOptions(List<SfWorkAreaStaffUser> users, List<Long> allowedIds)
+    {
         JSONArray options = new JSONArray();
         for (SfWorkAreaStaffUser user : users)
         {
             Long userId = user.getUserId();
             if (userId == null)
+            {
+                continue;
+            }
+            if (allowedIds != null && !allowedIds.isEmpty() && !allowedIds.contains(userId))
             {
                 continue;
             }
