@@ -123,7 +123,7 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
         Map<String, List<String>> headers = new LinkedHashMap<>();
         headers.put("jobNo", List.of("工号"));
         headers.put("componentName", List.of("名称"));
-        headers.put("processName", List.of("工序"));
+        headers.put("processName", List.of("工序", "工序简述"));
         headers.put("startDate", List.of("开工日期"));
         headers.put("finishDate", List.of("完工日期"));
         headers.put("workArea", List.of("工区"));

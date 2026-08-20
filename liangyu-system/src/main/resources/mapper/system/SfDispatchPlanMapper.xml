@@ -34,7 +34,6 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="planStartDate"     column="plan_start_date"     />
         <result property="planFinishDate"    column="plan_finish_date"    />
         <result property="witnessPlanStatus" column="witness_plan_status" />
-        <result property="isSupervised"      column="is_supervised"       />
         <result property="workArea"          column="work_area"           />
         <result property="delFlag"           column="del_flag"            />
         <result property="createBy"          column="create_by"           />
@@ -53,7 +52,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <sql id="selectDispatchPlanDetailVo">
         select detail_id, plan_id, job_no, product_type, production_line, process_name, process_value,
-               plan_start_date, plan_finish_date, witness_plan_status, is_supervised,
+               plan_start_date, plan_finish_date, witness_plan_status,
                work_area, del_flag, create_by, create_time, update_by, update_time, remark
         from sf_dispatch_plan_detail
     </sql>
@@ -174,9 +173,6 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="witnessPlanStatus != null">
                 AND witness_plan_status = #{witnessPlanStatus}
             </if>
-            <if test="isSupervised != null">
-                AND is_supervised = #{isSupervised}
-            </if>
             <if test="workArea != null and workArea != ''">
                 AND work_area = #{workArea}
             </if>
@@ -204,14 +200,14 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <insert id="insertDispatchPlanDetail" parameterType="com.liangyu.system.domain.SfDispatchPlanDetail" useGeneratedKeys="true" keyProperty="detailId">
         insert into sf_dispatch_plan_detail(
             plan_id, job_no, product_type, production_line, process_name, process_value, plan_start_date,
-            plan_finish_date, witness_plan_status, is_supervised, work_area, del_flag,
+            plan_finish_date, witness_plan_status, work_area, del_flag,
             <if test="remark != null">remark,</if>
             <if test="createBy != null and createBy != ''">create_by,</if>
             create_time, update_time
         ) values (
             #{planId}, #{jobNo}, #{productType}, #{productionLine}, #{processName}, #{processValue}, #{planStartDate},
             #{planFinishDate}, #{witnessPlanStatus},
-            #{isSupervised}, #{workArea}, '0',
+            #{workArea}, '0',
             <if test="remark != null">#{remark},</if>
             <if test="createBy != null and createBy != ''">#{createBy},</if>
             sysdate(), sysdate()
@@ -229,7 +225,6 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             plan_start_date = #{planStartDate},
             plan_finish_date = #{planFinishDate},
             witness_plan_status = #{witnessPlanStatus},
-            is_supervised = #{isSupervised},
             work_area = #{workArea},
             <if test="remark != null">remark = #{remark},</if>
             <if test="updateBy != null and updateBy != ''">update_by = #{updateBy},</if>

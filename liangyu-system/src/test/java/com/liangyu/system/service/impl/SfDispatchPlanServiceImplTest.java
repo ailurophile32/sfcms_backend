@@ -47,7 +47,6 @@ import com.liangyu.system.domain.SfDispatchPlan;
 import com.liangyu.system.domain.SfDispatchPlanDetail;
 import com.liangyu.system.domain.vo.SfDispatchImportErrorVo;
 import com.liangyu.system.domain.vo.SfDispatchPlanExportRequest;
-import com.liangyu.system.enums.BusinessYesNo;
 import com.liangyu.system.mapper.SfDispatchImportLogMapper;
 import com.liangyu.system.mapper.SfDispatchPlanMapper;
 import com.liangyu.system.service.ISfDictDataService;
@@ -57,7 +56,7 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * 生产调度计划元数据治理回归测试。
  *
- * 功能职责：验证工区和是否监造字典映射、工作表契约、历史别名及导入状态反馈。
+ * 功能职责：验证工区字典映射、工作表契约、历史别名及导入状态反馈。
  * 输入：模拟生产调度明细、系统/业务字典和内存 Excel。
  * 输出：Mapper 保存参数、导入统计和错误明细断言。
  * 约束：不连接数据库；错误文件仅写入 JUnit 临时目录并由测试框架清理。
@@ -289,17 +288,6 @@ class SfDispatchPlanServiceImplTest
     }
 
     @Test
-    void metaProvidesBusinessYesNoOptionsForSupervision()
-    {
-        Map<String, Object> meta = service.selectDispatchPlanMeta();
-        @SuppressWarnings("unchecked")
-        List<BusinessYesNo.Option> options = (List<BusinessYesNo.Option>) meta.get("isSupervisedOptions");
-
-        assertEquals(List.of(0, 1), options.stream().map(BusinessYesNo.Option::value).toList());
-        assertEquals(List.of("否", "是"), options.stream().map(BusinessYesNo.Option::label).toList());
-    }
-
-    @Test
     void importTemplateKeepsAllFiveSheets() throws Exception
     {
         MockHttpServletResponse response = new MockHttpServletResponse();
@@ -338,7 +326,7 @@ class SfDispatchPlanServiceImplTest
     }
 
     @Test
-    void importRecognizesMonthSheetAndMapsAgreementAndWorkArea() throws Exception
+    void importRecognizesMonthSheetAndMapsWorkArea() throws Exception
     {
         Map<String, Object> result = service.importDispatchPlan(
             monthNamedDispatchExcel(),
@@ -358,7 +346,6 @@ class SfDispatchPlanServiceImplTest
         ArgumentCaptor<SfDispatchPlanDetail> detailCaptor = ArgumentCaptor.forClass(SfDispatchPlanDetail.class);
         verify(mapper, times(2)).insertDispatchPlanDetail(detailCaptor.capture());
         List<SfDispatchPlanDetail> details = detailCaptor.getAllValues();
-        assertEquals(List.of(0, 1), details.stream().map(SfDispatchPlanDetail::getIsSupervised).toList());
         assertEquals(List.of("1", "2"), details.stream().map(SfDispatchPlanDetail::getWorkArea).toList());
         assertTrue(details.stream().allMatch(detail -> detail.getWitnessPlanStatus() == 0));
     }
@@ -461,7 +448,7 @@ class SfDispatchPlanServiceImplTest
         assertEquals(0, result.get("success"));
         assertEquals(4, importErrors(result).size());
         assertTrue(importErrors(result).stream()
-            .allMatch(error -> error.getReason().contains("计划完工日期格式不正确")));
+            .allMatch(error -> error.getMessage().contains("计划完工日期格式不正确")));
         verify(mapper, never()).insertDispatchPlan(any(SfDispatchPlan.class));
         verify(mapper, never()).insertDispatchPlanDetail(any(SfDispatchPlanDetail.class));
     }
@@ -509,7 +496,6 @@ class SfDispatchPlanServiceImplTest
         assertEquals(List.of(3, 6), errors.stream().map(SfDispatchImportErrorVo::getColumnIndex).toList());
         assertEquals("计划开始日期", errors.get(0).getColumnName());
         assertEquals("错误日期", errors.get(0).getOriginalValue());
-        assertEquals("PS-002", errors.get(0).getJobNo());
 
         String errorFileName = String.valueOf(result.get("errorFileName"));
         assertTrue(errorFileName.endsWith("_dispatch-errors_错误标注.xlsx"), errorFileName);
@@ -597,7 +583,7 @@ class SfDispatchPlanServiceImplTest
 
         assertEquals(Boolean.TRUE, result.get("failed"));
         assertTrue(importErrors(result).stream()
-            .anyMatch(error -> String.valueOf(error.getReason()).contains("行动项跟踪")));
+            .anyMatch(error -> String.valueOf(error.getMessage()).contains("行动项跟踪")));
     }
 
     @Test
@@ -708,7 +694,6 @@ class SfDispatchPlanServiceImplTest
         SfDispatchPlanExportRequest request = new SfDispatchPlanExportRequest();
         request.setPlanId(1L);
         request.setPlanIds(new Long[] {2L, 1L});
-        request.setIds(new Long[] {3L});
         MockHttpServletResponse response = new MockHttpServletResponse();
 
         service.exportDispatchPlan(response, request);
@@ -1065,7 +1050,6 @@ class SfDispatchPlanServiceImplTest
         detail.setPlanStartDate(new Date(planId * 1000));
         detail.setPlanFinishDate(new Date(planId * 1000 + 500));
         detail.setWitnessPlanStatus(0);
-        detail.setIsSupervised("Y");
         detail.setWorkArea("1");
         return detail;
     }
@@ -1082,7 +1066,6 @@ class SfDispatchPlanServiceImplTest
         detail.setProcessName("装配");
         detail.setPlanStartDate(new Date());
         detail.setPlanFinishDate(new Date());
-        detail.setIsSupervised("Y");
         detail.setWorkArea(workArea);
         return detail;
     }
