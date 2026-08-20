@@ -729,7 +729,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         workflowConfig.setVersion(trim(workflowConfig.getVersion()));
         workflowConfig.setManagerUserName(StringUtils.defaultString(trim(workflowConfig.getManagerUserName())));
         workflowConfig.setStatus(STATUS_DISABLED.equals(workflowConfig.getStatus()) ? STATUS_DISABLED : STATUS_ENABLED);
-        String configJson = normalizeConfigJson(trim(workflowConfig.getConfigJson()));
+        String configJson = normalizeConfigJson(trim(workflowConfig.getConfigJson()), businessForm);
         if (businessForm == BusinessFormKey.CNNC_QUALITY_PLAN_CHANGE)
         {
             configJson = JSON.toJSONString(removeCnncPrepareNode(parseConfigJson(configJson)));
@@ -737,7 +737,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         workflowConfig.setConfigJson(configJson);
     }
 
-    private String normalizeConfigJson(String configJson)
+    private String normalizeConfigJson(String configJson, BusinessFormKey businessForm)
     {
         // 保存和发布共用同一归一化入口，避免前端不同操作产生两种 JSON 契约。
         if (StringUtils.isEmpty(configJson))
@@ -756,7 +756,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
                 normalizeNodeIdentity(node, i);
                 normalizeSubmitButtonText(node);
                 boolean firstNonEndNode = !isEndNode(trim(node.getString("type"))) && !firstNonEndNodeSeen;
-                normalizeNodeActions(node, firstNonEndNode);
+                normalizeNodeActions(node, firstNonEndNode, businessForm);
                 normalizeNodeOperatorConfig(node, firstNonEndNode);
                 if (!isEndNode(trim(node.getString("type"))))
                 {
@@ -799,10 +799,10 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
 
     private void normalizeNodeActions(JSONObject node)
     {
-        normalizeNodeActions(node, false);
+        normalizeNodeActions(node, false, null);
     }
 
-    private void normalizeNodeActions(JSONObject node, boolean firstNonEndNode)
+    private void normalizeNodeActions(JSONObject node, boolean firstNonEndNode, BusinessFormKey businessForm)
     {
         String type = trim(node.getString("type"));
         if (isEndNode(type))
@@ -850,6 +850,11 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
             node.remove("rollbackRule");
             node.put("allowReject", false);
         }
+        if (isInternalWitnessNoticeReadyNode(node, businessForm))
+        {
+            // 厂内见证计划“待发通知单”待办创建通知单后，会以该动作推进来源计划流程快照。
+            unique.add(WorkflowAction.GENERATE_NOTICE.getCode());
+        }
         JSONArray actions = new JSONArray();
         actions.addAll(unique);
         node.put("actions", actions);
@@ -860,6 +865,21 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
             node.put("ccTargets", new JSONArray());
             node.put("ccTargetIds", new JSONArray());
         }
+    }
+
+    /** 判断当前节点是否是厂内见证计划创建见证通知单的固定流程节点。 */
+    private boolean isInternalWitnessNoticeReadyNode(JSONObject node, BusinessFormKey businessForm)
+    {
+        if (businessForm != BusinessFormKey.INTERNAL_WITNESS_PLAN)
+        {
+            return false;
+        }
+        if ("待发通知单".equals(trim(node.getString("name"))))
+        {
+            return true;
+        }
+        JSONArray sectionKeys = node.getJSONArray("sectionKeys");
+        return sectionKeys != null && sectionKeys.contains("notice_ready");
     }
 
     private void normalizeNodeOperatorConfig(JSONObject node, boolean firstNonEndNode)

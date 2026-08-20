@@ -3,15 +3,16 @@ package com.liangyu.system.enums;
 import java.util.Arrays;
 import java.util.List;
 
-/** 厂内见证计划下达和确认状态。 */
+/** 厂内见证计划从下达到见证通知执行完毕的业务状态。 */
 public enum SfInternalWitnessPlanStatus
 {
     TO_ISSUE(0, "待下达"),
     ISSUED_CONFIRMING(1, "已下达待确认"),
     NOTICE_READY(2, "待发通知单"),
     WAIT_EXECUTION(3, "待执行"),
-    COMPLETED(4, "已完成"),
-    WITHDRAWN(5, "已撤回");
+    EXECUTING(4, "执行中"),
+    EXECUTION_DONE(5, "执行完毕"),
+    CANCELLED(6, "已取消");
 
     private final int code;
 

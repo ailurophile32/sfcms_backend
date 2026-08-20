@@ -52,6 +52,7 @@ public interface SysWorkflowTaskMapper
             @Param("workflowTerminatedLabel") String workflowTerminatedLabel,
             @Param("workflowCancelledLabel") String workflowCancelledLabel,
             @Param("nuclearQualityPlanFormKey") Integer nuclearQualityPlanFormKey,
+            @Param("internalWitnessPlanFormKey") Integer internalWitnessPlanFormKey,
             @Param("cnncQualityPlanChangeFormKey") Integer cnncQualityPlanChangeFormKey);
 
     /** 按传入业务编码查询指定用户通知待办页的任务列表。 */
@@ -67,6 +68,7 @@ public interface SysWorkflowTaskMapper
             @Param("workflowTerminatedLabel") String workflowTerminatedLabel,
             @Param("workflowCancelledLabel") String workflowCancelledLabel,
             @Param("nuclearQualityPlanFormKey") Integer nuclearQualityPlanFormKey,
+            @Param("internalWitnessPlanFormKey") Integer internalWitnessPlanFormKey,
             @Param("cnncQualityPlanChangeFormKey") Integer cnncQualityPlanChangeFormKey);
 
 
@@ -83,6 +85,7 @@ public interface SysWorkflowTaskMapper
             @Param("workflowTerminatedLabel") String workflowTerminatedLabel,
             @Param("workflowCancelledLabel") String workflowCancelledLabel,
             @Param("nuclearQualityPlanFormKey") Integer nuclearQualityPlanFormKey,
+            @Param("internalWitnessPlanFormKey") Integer internalWitnessPlanFormKey,
             @Param("cnncQualityPlanChangeFormKey") Integer cnncQualityPlanChangeFormKey);
     /** Workflow task summary. */
     SysWorkflowTask selectWorkflowTaskSummary(@Param("userId") Long userId,

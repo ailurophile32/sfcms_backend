@@ -134,8 +134,9 @@
                menu.path as formPath,
                menu.component as formComponent,
                menu.perms as formPerms,
-               p.project_name as projectName,
+               coalesce(p.project_name, iwp.project_name) as projectName,
                c.quality_plan_name as qualityPlanName,
+               iwp.job_no as jobNo,
                'workflowMessage' as noticeSource,
                r.recipient_id as noticeId,
                r.recipient_id as messageRecipientId,
@@ -150,6 +151,8 @@
         left join sys_menu menu on menu.menu_id = i.form_type
         left join sf_nuclear_quality_plan p on i.form_key = #{nuclearQualityPlanFormKey}
              and p.plan_id = i.business_id and p.del_flag = '0'
+        left join sf_internal_witness_plan iwp on i.form_key = #{internalWitnessPlanFormKey}
+             and iwp.plan_id = i.business_id and iwp.del_flag = '0'
         left join sf_cnnc_quality_plan_change c on i.form_key = #{cnncQualityPlanChangeFormKey}
              and c.change_id = i.business_id and c.del_flag = '0'
         where r.recipient_user_id = #{userId}

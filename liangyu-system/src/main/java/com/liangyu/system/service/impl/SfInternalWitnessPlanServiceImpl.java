@@ -201,7 +201,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         {
             throw new ServiceException("Current internal witness plan cannot be issued");
         }
-        requireCanIssue(userId, hasDraftSubmitPermission);
+        requireCanIssue(existed, userId, hasDraftSubmitPermission);
         // 工区设置只限定下达通知接收人；流程审批办理人始终来自实例冻结快照。
         List<SfWorkAreaStaffUser> workAreaUsers = issueWorkAreaUsers(current);
         List<Long> allowedIds = workAreaUserIds(workAreaUsers);
@@ -209,7 +209,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         {
             throw new ServiceException("该工区未维护可用质检员，请先在工区设置中维护");
         }
-        List<Long> noticeUserIds = request == null ? List.of() : normalizeIds(request.getNextAssigneeUserIds());
+        List<Long> noticeUserIds = request == null ? List.of() : issueNoticeUserIds(request);
         if (noticeUserIds.isEmpty())
         {
             noticeUserIds = defaultIssueAssigneeIds(current, readEnabledNodes(), workAreaUsers);
@@ -240,6 +240,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         }
         instance = workflowInstanceService.advanceWorkflowInstance(instance.getInstanceId(), NODE_ISSUE, "submit",
                 userId, operName, opinion, operName);
+        requireIssueNextNodePendingTasks(instance);
         createIssueNoticeTasks(instance, noticeUserIds, workAreaUsers);
         applyWorkflow(current, instance);
         current.setUpdateBy(operName);
@@ -283,7 +284,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             throw new ServiceException("Reject reason is required");
         }
         SfInternalWitnessPlan current = requireLockedExisting(planId);
-        requireStatus(current, SfInternalWitnessPlanStatus.ISSUED_CONFIRMING);
+        requireNodeActionStatus(current);
         SysWorkflowInstance active = requireWorkflowInstance(current);
         requireCurrentNodeHasAssignees(active, userId);
         int nodeIndex = active.getCurrentNodeIndex() == null ? NODE_CONFIRM : active.getCurrentNodeIndex();
@@ -306,7 +307,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     {
         String opinion = request == null ? null : StringUtils.trimToEmpty(request.getWorkflowOpinion());
         SfInternalWitnessPlan current = requireLockedExisting(planId);
-        requireStatus(current, SfInternalWitnessPlanStatus.ISSUED_CONFIRMING);
+        requireNodeActionStatus(current);
         SysWorkflowInstance active = requireWorkflowInstance(current);
         requireCurrentNodeHasAssignees(active, userId);
         int nodeIndex = active.getCurrentNodeIndex() == null ? NODE_CONFIRM : active.getCurrentNodeIndex();
@@ -332,12 +333,8 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         {
             throw new ServiceException("Current workflow node cannot generate notice");
         }
-        SysWorkflowInstance instance = workflowInstanceService.advanceWorkflowInstance(active.getInstanceId(), nodeIndex,
-                "generateNotice", userId, operName, request == null ? null : request.getWorkflowOpinion(), operName);
-        applyWorkflow(current, instance);
-        current.setUpdateBy(operName);
-        updateWorkflowState(current, operName);
-        return selectInternalWitnessPlanById(planId, userId);
+        // 节点3“建通知单”必须由见证通知创建接口完成，避免只推进计划流程却没有通知单事实记录。
+        throw new ServiceException("请通过见证通知管理创建见证通知单");
     }
 
     @Override
@@ -448,7 +445,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         }
         if (workflowStatus == WorkflowInstanceStatus.COMPLETED.getCode())
         {
-            if (Objects.equals(status, SfInternalWitnessPlanStatus.COMPLETED.getCode()))
+            if (Objects.equals(status, SfInternalWitnessPlanStatus.EXECUTION_DONE.getCode()))
             {
                 return;
             }
@@ -456,12 +453,15 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             {
                 throw new ServiceException(label + "流程虽已完成，但业务仍处于“待执行”，不能删除");
             }
+            if (Objects.equals(status, SfInternalWitnessPlanStatus.EXECUTING.getCode()))
+            {
+                throw new ServiceException(label + "流程虽已完成，但业务仍处于“执行中”，不能删除");
+            }
             throw new ServiceException(label + "业务状态“" + businessStatus.getLabel()
                     + "”与流程状态“已完成”不一致，不能删除");
         }
         if (workflowStatus == WorkflowInstanceStatus.TERMINATED.getCode()
-                && !Objects.equals(status, SfInternalWitnessPlanStatus.WITHDRAWN.getCode())
-                && !Objects.equals(status, SfInternalWitnessPlanStatus.COMPLETED.getCode()))
+                && Objects.equals(status, SfInternalWitnessPlanStatus.CANCELLED.getCode()))
         {
             return;
         }
@@ -560,14 +560,15 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         for (Long planId : planIds)
         {
             SfInternalWitnessPlan current = requireLockedExisting(planId);
-            requireStatus(current, SfInternalWitnessPlanStatus.ISSUED_CONFIRMING);
+            requireNodeActionStatus(current);
             SysWorkflowInstance active = requireWorkflowInstance(current);
             if (!Integer.valueOf(WorkflowInstanceStatus.RUNNING.getCode()).equals(active.getInstanceStatus()))
             {
                 throw new ServiceException("流程实例已结束，不能撤回");
             }
-            workflowInstanceService.withdrawWorkflowInstance(active.getInstanceId(), userId, operName, operName);
-            current.setPlanStatus(SfInternalWitnessPlanStatus.TO_ISSUE.getCode());
+            SysWorkflowInstance instance = workflowInstanceService.withdrawWorkflowInstance(active.getInstanceId(), userId,
+                    operName, operName);
+            applyWorkflow(current, instance);
             current.setUpdateBy(operName);
             updateWorkflowState(current, operName);
             rows++;
@@ -1102,6 +1103,17 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         }
     }
 
+    /** 驳回、回退、撤回按当前人工节点配置展示，厂内计划只允许在待确认和待发通知单阶段执行。 */
+    private void requireNodeActionStatus(SfInternalWitnessPlan plan)
+    {
+        Integer status = plan.getPlanStatus();
+        if (!Objects.equals(status, SfInternalWitnessPlanStatus.ISSUED_CONFIRMING.getCode())
+                && !Objects.equals(status, SfInternalWitnessPlanStatus.NOTICE_READY.getCode()))
+        {
+            throw new ServiceException("Current internal witness plan status cannot perform this action");
+        }
+    }
+
     private SysWorkflowInstance requireWorkflowInstance(SfInternalWitnessPlan plan)
     {
         if (plan.getWorkflowInstanceId() == null)
@@ -1414,6 +1426,12 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         }
         if (Objects.equals(plan.getPlanStatus(), SfInternalWitnessPlanStatus.TO_ISSUE.getCode()))
         {
+            SysWorkflowInstance instance = plan.getWorkflowInstanceId() == null ? null
+                    : workflowInstanceService.selectWorkflowInstanceById(plan.getWorkflowInstanceId());
+            if (hasCurrentPendingWorkflowTasks(instance))
+            {
+                return workflowInstanceService.isCurrentAssignee(FORM_KEY, instance.getInstanceId(), userId);
+            }
             return canCreateIssue(userId);
         }
         return workflowInstanceService.isCurrentAssignee(FORM_KEY, plan.getWorkflowInstanceId(), userId);
@@ -1424,13 +1442,22 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         return userId != null && workflowInstanceService.isFirstNodeAssignee(FORM_KEY, userId);
     }
 
-    private void requireCanIssue(Long userId, boolean hasDraftSubmitPermission)
+    private void requireCanIssue(SysWorkflowInstance instance, Long userId, boolean hasDraftSubmitPermission)
     {
-        // 下达是首节点提交：有办理人认办理人，无办理人才认新增/编辑菜单兜底。
         if (userId == null)
         {
             throw new ServiceException("当前用户没有办理人权限，不能下达");
         }
+        if (hasCurrentPendingWorkflowTasks(instance))
+        {
+            // 撤回回到首节点后已有真实待办，必须按实例当前轮次办理人判断，不能再按最新流程配置重算。
+            if (!workflowInstanceService.isCurrentAssignee(FORM_KEY, instance.getInstanceId(), userId))
+            {
+                throw new ServiceException("当前用户没有办理人权限，不能下达");
+            }
+            return;
+        }
+        // 首次下达没有真实首节点待办：有配置办理人认配置，无办理人才认新增/编辑菜单兜底。
         if (workflowInstanceService.hasFirstNodeAssignees(FORM_KEY))
         {
             if (!workflowInstanceService.isFirstNodeAssignee(FORM_KEY, userId))
@@ -1445,6 +1472,29 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         }
     }
 
+    private boolean hasCurrentPendingWorkflowTasks(SysWorkflowInstance instance)
+    {
+        if (instance == null || instance.getInstanceId() == null || instance.getCurrentNodeRound() == null)
+        {
+            return false;
+        }
+        List<SysWorkflowTask> tasks = workflowInstanceService.selectWorkflowTaskHistory(instance.getInstanceId());
+        if (tasks == null)
+        {
+            return false;
+        }
+        for (SysWorkflowTask task : tasks)
+        {
+            if (Objects.equals(task.getNodeRound(), instance.getCurrentNodeRound())
+                    && Objects.equals(task.getRecordType(), TASK_RECORD_TYPE)
+                    && Objects.equals(task.getTaskStatus(), TASK_STATUS_PENDING))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private boolean firstNodeHasAssignees(JSONArray nodes)
     {
         return nodes != null && !nodes.isEmpty() && hasAssignees(nodes.getJSONObject(NODE_ISSUE));
@@ -1454,6 +1504,23 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     {
         JSONArray assignees = node == null ? null : node.getJSONArray("assignees");
         return assignees != null && !assignees.isEmpty();
+    }
+
+    private void requireIssueNextNodePendingTasks(SysWorkflowInstance instance)
+    {
+        // 下达完成后必须已经为“待确认”等非结束节点生成办理待办，否则业务状态不能先行推进。
+        if (instance == null || instance.getInstanceId() == null || instance.getCurrentNodeRound() == null
+                || Integer.valueOf(WorkflowInstanceStatus.COMPLETED.getCode()).equals(instance.getInstanceStatus()))
+        {
+            return;
+        }
+        List<SysWorkflowTask> tasks = workflowTaskMapper.selectPendingWorkflowTasks(instance.getInstanceId(),
+                instance.getCurrentNodeRound(), TASK_RECORD_TYPE, TASK_STATUS_PENDING);
+        if (tasks == null || tasks.isEmpty())
+        {
+            throw new ServiceException("厂内见证计划下达后未生成「" + instance.getCurrentNodeName()
+                    + "」办理待办，请检查该节点办理人配置");
+        }
     }
 
     private void requireCurrentNodeHasAssignees(SysWorkflowInstance instance, Long userId)
@@ -1820,6 +1887,13 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             }
         }
         return result;
+    }
+
+    private List<Long> issueNoticeUserIds(SfInternalWitnessPlan request)
+    {
+        // 新契约明确下达弹窗选择的是通知接收人；旧字段只作为历史调用兼容，不参与流程办理人解析。
+        List<Long> noticeIds = normalizeIds(request.getNoticeUserIds());
+        return noticeIds.isEmpty() ? normalizeIds(request.getNextAssigneeUserIds()) : noticeIds;
     }
 
     private String nodeCode(JSONObject node, int index)

@@ -120,14 +120,16 @@
                    t.create_time, t.update_by, t.update_time, t.del_flag,
                    i.flow_name, i.business_id, i.business_no, i.create_by,
                    m.menu_name as form_name, m.path as form_path, m.component as form_component, m.perms as form_perms,
-                   p.project_name,
+                   coalesce(p.project_name, iwp.project_name) as project_name,
                    c.quality_plan_name,
-                   null as job_no
+                   iwp.job_no as job_no
             from sys_workflow_task t
             inner join sys_workflow_instance i on i.instance_id = t.instance_id and i.del_flag = '0'
             left join sys_menu m on m.menu_id = i.form_type
             left join sf_nuclear_quality_plan p on i.form_key = #{nuclearQualityPlanFormKey}
                  and p.plan_id = i.business_id and p.del_flag = '0'
+            left join sf_internal_witness_plan iwp on i.form_key = #{internalWitnessPlanFormKey}
+                 and iwp.plan_id = i.business_id and iwp.del_flag = '0'
             left join sf_cnnc_quality_plan_change c on i.form_key = #{cnncQualityPlanChangeFormKey}
                  and c.change_id = i.business_id and c.del_flag = '0'
             where t.assignee_user_id = #{userId}
@@ -240,6 +242,7 @@
                             or base.business_no like concat('%', #{query.filter}, '%')
                             or base.project_name like concat('%', #{query.filter}, '%')
                             or base.quality_plan_name like concat('%', #{query.filter}, '%')
+                            or base.job_no like concat('%', #{query.filter}, '%')
                         )
                     </when>
                     <otherwise>
@@ -248,6 +251,7 @@
                             or base.business_no like concat('%', #{query.filter}, '%')
                             or base.project_name like concat('%', #{query.filter}, '%')
                             or base.quality_plan_name like concat('%', #{query.filter}, '%')
+                            or base.job_no like concat('%', #{query.filter}, '%')
                             or base.node_name like concat('%', #{query.filter}, '%')
                             or base.create_by like concat('%', #{query.filter}, '%')
                         )
@@ -307,9 +311,9 @@
                    menu.path as form_path,
                    menu.component as form_component,
                    menu.perms as form_perms,
-                   p.project_name,
+                   coalesce(p.project_name, iwp.project_name) as project_name,
                    c.quality_plan_name,
-                   null as job_no,
+                   iwp.job_no as job_no,
                    'workflowMessage' as notice_source,
                    r.recipient_id as notice_id,
                    r.recipient_id as message_recipient_id,
@@ -326,6 +330,8 @@
             left join sys_menu menu on menu.menu_id = i.form_type
             left join sf_nuclear_quality_plan p on i.form_key = #{nuclearQualityPlanFormKey}
                  and p.plan_id = i.business_id and p.del_flag = '0'
+            left join sf_internal_witness_plan iwp on i.form_key = #{internalWitnessPlanFormKey}
+                 and iwp.plan_id = i.business_id and iwp.del_flag = '0'
             left join sf_cnnc_quality_plan_change c on i.form_key = #{cnncQualityPlanChangeFormKey}
                  and c.change_id = i.business_id and c.del_flag = '0'
             where r.recipient_user_id = #{userId}
@@ -341,6 +347,7 @@
                     or base.business_no like concat('%', #{query.filter}, '%')
                     or base.project_name like concat('%', #{query.filter}, '%')
                     or base.quality_plan_name like concat('%', #{query.filter}, '%')
+                    or base.job_no like concat('%', #{query.filter}, '%')
                     or base.sender_user_name like concat('%', #{query.filter}, '%')
                 )
             </if>

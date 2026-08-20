@@ -219,7 +219,11 @@ public class SfInternalWitnessPlan extends BaseEntity
     /** 回退动作选择的目标节点编码，仅用于本次流程动作。 */
     private String rollbackTargetNodeCode;
 
-    /** Selected assignees for the next confirmation node when issuing the plan. */
+    /** 下达弹窗选择的通知接收人，只生成系统通知，不作为下一节点流程办理人。 */
+    private List<Long> noticeUserIds;
+
+    /** Legacy request field for issue notice recipients; not next workflow assignees. */
+    @Deprecated
     private List<Long> nextAssigneeUserIds;
 
     /** Runtime workflow node list for frontend display. */

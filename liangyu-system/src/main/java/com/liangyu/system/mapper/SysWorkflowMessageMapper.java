@@ -32,6 +32,7 @@ public interface SysWorkflowMessageMapper
     List<SysWorkflowTask> selectPendingMessageNotices(@Param("userId") Long userId,
             @Param("unreadStatus") Integer unreadStatus,
             @Param("nuclearQualityPlanFormKey") Integer nuclearQualityPlanFormKey,
+            @Param("internalWitnessPlanFormKey") Integer internalWitnessPlanFormKey,
             @Param("cnncQualityPlanChangeFormKey") Integer cnncQualityPlanChangeFormKey);
 
     int countUnreadWorkflowMessageRecipients(@Param("userId") Long userId, @Param("unreadStatus") Integer unreadStatus);
