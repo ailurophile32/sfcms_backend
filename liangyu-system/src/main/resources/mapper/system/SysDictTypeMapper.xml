@@ -23,6 +23,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 	<select id="selectDictTypeList" parameterType="com.liangyu.common.core.domain.entity.SysDictType" resultMap="SysDictTypeResult">
 	    <include refid="selectDictTypeVo"/>
 		<where>
+			<if test="params.exportDictIds != null and params.exportDictIds.size() > 0">
+				AND dict_id in
+				<foreach collection="params.exportDictIds" item="exportDictId" open="(" separator="," close=")">
+					#{exportDictId}
+				</foreach>
+			</if>
 		    <if test="dictName != null and dictName != ''">
 				AND dict_name like concat('%', #{dictName}, '%')
 			</if>
