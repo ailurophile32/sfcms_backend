@@ -21,13 +21,13 @@ import com.liangyu.common.core.controller.BaseController;
 import com.liangyu.common.core.domain.AjaxResult;
 import com.liangyu.common.core.page.TableDataInfo;
 import com.liangyu.common.enums.BusinessType;
+import com.liangyu.common.constant.HttpStatus;
+import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils;
 import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ErrorDetail;
 import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ImportSummary;
-import com.liangyu.common.utils.poi.ExcelUtil;
-import com.liangyu.system.domain.SfDictData;
 import com.liangyu.system.domain.SfWitnessPointTemplate;
-import com.liangyu.system.service.ISfDictDataService;
+import com.liangyu.system.domain.vo.SfWitnessPointTemplateCurrentViewExportRequest;
 import com.liangyu.system.service.ISfWitnessPointTemplateService;
 
 /**
@@ -44,17 +44,9 @@ import com.liangyu.system.service.ISfWitnessPointTemplateService;
 @RequestMapping("/basicSettings/witnessTemplate")
 public class SfWitnessPointTemplateController extends BaseController
 {
-    private static final String WORK_AREA_DICT = "work_area";
-
-    private static final String WITNESS_POINT_DICT = "witness_point";
-
-    private static final String PLAN_PROCESS_DICT = "plan_process";
-
     @Autowired
     private ISfWitnessPointTemplateService templateService;
 
-    @Autowired
-    private ISfDictDataService dictDataService;
 
     /**
      * 查询见证点模板模块元数据。
@@ -84,20 +76,36 @@ public class SfWitnessPointTemplateController extends BaseController
     }
 
     /**
-     * 导出见证点模板明细。
+     * 使用原导出路径按见证点模板当前最终可见列导出。
      *
-     * @param response HTTP 响应
-     * @param template 查询条件
+     * @param response HTTP响应
+     * @param request 严格JSON当前视图请求
+     * @return 参数或文件生成错误；成功时文件已写入响应并返回null
      */
     @Log(title = "见证点模板", businessType = BusinessType.EXPORT)
     @PreAuthorize("@ss.hasPermi('basicSettings:witnessTemplate:export')")
     @PostMapping("/export")
-    public void export(HttpServletResponse response, SfWitnessPointTemplate template)
+    public Object export(HttpServletResponse response,
+            @RequestBody(required = false) SfWitnessPointTemplateCurrentViewExportRequest request)
     {
-        List<SfWitnessPointTemplate> list = templateService.selectWitnessPointTemplateList(template);
-        fillExportDictLabels(list);
-        ExcelUtil<SfWitnessPointTemplate> util = new ExcelUtil<SfWitnessPointTemplate>(SfWitnessPointTemplate.class);
-        util.exportExcel(response, list, "见证点模板明细");
+        try
+        {
+            if (request == null)
+            {
+                throw new ServiceException("导出参数不能为空", HttpStatus.BAD_REQUEST);
+            }
+            request.assertNoUnknownFields();
+            templateService.exportCurrentView(new SfWitnessPointTemplate(), response, request);
+            return null;
+        }
+        catch (ServiceException exception)
+        {
+            int status = Integer.valueOf(HttpStatus.BAD_REQUEST).equals(exception.getCode())
+                ? HttpStatus.BAD_REQUEST : HttpStatus.ERROR;
+            response.reset();
+            response.setStatus(status);
+            return AjaxResult.error(status, exception.getMessage());
+        }
     }
 
     /**
@@ -184,47 +192,6 @@ public class SfWitnessPointTemplateController extends BaseController
     public AjaxResult remove(@PathVariable Long[] templateIds)
     {
         return toAjax(templateService.deleteWitnessPointTemplateByIds(templateIds));
-    }
-
-    /**
-     * 导出前将业务字典存储值转换为显示名称。
-     *
-     * @param list 待导出的模板明细列表
-     */
-    private void fillExportDictLabels(List<SfWitnessPointTemplate> list)
-    {
-        List<SfDictData> workAreas = dictDataService.selectDictDataByDictType(WORK_AREA_DICT);
-        List<SfDictData> witnessPoints = dictDataService.selectDictDataByDictType(WITNESS_POINT_DICT);
-        List<SfDictData> planProcesses = dictDataService.selectDictDataByDictType(PLAN_PROCESS_DICT);
-        for (SfWitnessPointTemplate item : list)
-        {
-            item.setWorkArea(toDictLabel(workAreas, item.getWorkArea()));
-            item.setWitnessPoint(toDictLabel(witnessPoints, item.getWitnessPoint()));
-            item.setPlanProcess(toDictLabel(planProcesses, item.getPlanProcess()));
-        }
-    }
-
-    /**
-     * 根据业务字典项匹配显示名称。
-     *
-     * @param options 字典项列表
-     * @param value 存储值或显示名称
-     * @return 匹配到的显示名称，未匹配时返回原值
-     */
-    private String toDictLabel(List<SfDictData> options, String value)
-    {
-        if (value == null || options == null)
-        {
-            return value;
-        }
-        for (SfDictData option : options)
-        {
-            if (value.equals(option.getDictValue()) || value.equals(option.getDictLabel()))
-            {
-                return option.getDictLabel();
-            }
-        }
-        return value;
     }
 
     /**
