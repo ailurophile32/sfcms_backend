@@ -98,6 +98,12 @@ public class SfWorkContact extends BaseEntity
     /** 批量导出的主键ID数组。 */
     private Long[] contactIds;
 
+    /** 列表和当前视图导出的受控排序字段，仅用于查询。 */
+    private String orderByColumn;
+
+    /** 列表和当前视图导出的受控排序方向，仅用于查询。 */
+    private String isAsc;
+
     /** 当前流程节点序号，仅用于接口展示。 */
     private Integer currentNodeIndex;
 
