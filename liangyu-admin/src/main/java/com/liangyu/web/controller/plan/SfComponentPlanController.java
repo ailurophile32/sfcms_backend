@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import com.liangyu.common.annotation.Log;
+import com.liangyu.common.constant.HttpStatus;
 import com.liangyu.common.core.controller.BaseController;
 import com.liangyu.common.core.domain.AjaxResult;
 import com.liangyu.common.core.page.TableDataInfo;
@@ -24,6 +25,7 @@ import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.SecurityUtils;
 import com.liangyu.system.domain.SfComponentPlan;
 import com.liangyu.system.domain.SfComponentPlanDetail;
+import com.liangyu.system.domain.vo.SfComponentPlanCurrentViewExportRequest;
 import com.liangyu.system.domain.vo.SfComponentPlanExportRequest;
 import com.liangyu.system.service.ISfComponentPlanService;
 import com.liangyu.system.service.ISfDictDataService;
@@ -157,6 +159,39 @@ public class SfComponentPlanController extends BaseController
     public void export(HttpServletResponse response, SfComponentPlanExportRequest request)
     {
         componentPlanService.exportComponentPlan(response, request);
+    }
+
+    /**
+     * 按当前主列表或工序明细视图导出 Excel。
+     *
+     * @param response HTTP 响应
+     * @param request 强类型当前视图请求
+     * @return 参数错误响应；成功时文件已写入响应并返回 null
+     */
+    @Log(title = "部套件计划当前视图", businessType = BusinessType.EXPORT)
+    @PreAuthorize("@ss.hasPermi('planManagement:componentPlan:export')")
+    @PostMapping("/export/current-view")
+    public Object exportCurrentView(HttpServletResponse response,
+            @RequestBody(required = false) SfComponentPlanCurrentViewExportRequest request)
+    {
+        try
+        {
+            if (request == null)
+            {
+                throw new ServiceException("导出参数不能为空", HttpStatus.BAD_REQUEST);
+            }
+            request.assertNoUnknownFields();
+            componentPlanService.exportCurrentView(response, request);
+            return null;
+        }
+        catch (ServiceException exception)
+        {
+            int status = Integer.valueOf(HttpStatus.BAD_REQUEST).equals(exception.getCode())
+                ? HttpStatus.BAD_REQUEST : HttpStatus.ERROR;
+            response.reset();
+            response.setStatus(status);
+            return AjaxResult.error(status, exception.getMessage());
+        }
     }
 
     @PreAuthorize("@ss.hasPermi('planManagement:componentPlan:query')")

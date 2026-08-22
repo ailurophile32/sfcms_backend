@@ -16,7 +16,9 @@ import java.util.LinkedHashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang3.StringUtils;
@@ -32,6 +34,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
+import com.liangyu.common.constant.HttpStatus;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.exception.UtilException;
 import com.liangyu.common.utils.DateUtils;
@@ -40,10 +43,14 @@ import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils;
 import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ErrorDetail;
 import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ErrorMark;
 import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ImportSummary;
+import com.liangyu.common.utils.poi.CurrentViewExcelExporter;
 import com.liangyu.common.utils.poi.ExcelUtil;
 import com.liangyu.system.domain.SfComponentPlan;
 import com.liangyu.system.domain.SfComponentPlanDetail;
 import com.liangyu.system.domain.SfDictData;
+import com.liangyu.system.domain.vo.CurrentViewExportScope;
+import com.liangyu.system.domain.vo.ExportViewColumn;
+import com.liangyu.system.domain.vo.SfComponentPlanCurrentViewExportRequest;
 import com.liangyu.system.domain.vo.SfComponentPlanExportRequest;
 import com.liangyu.system.domain.vo.SfComponentPlanExportVo;
 import com.liangyu.system.mapper.SfComponentPlanMapper;
@@ -76,6 +83,8 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
     private static final String PLAN_MONTH_DISPLAY_FORMAT = "YYYY年MM月";
 
     private static final DateTimeFormatter PLAN_MONTH_FORMATTER = DateTimeFormatter.ofPattern("uuuu-MM");
+
+    private static final DateTimeFormatter PLAN_MONTH_EXPORT_FORMATTER = DateTimeFormatter.ofPattern("uuuu年MM月");
 
     private static final int MAX_ERROR_ROWS = 50;
 
@@ -255,36 +264,48 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
         {
             SfComponentPlan query = new SfComponentPlan();
             query.setPlanMonth(StringUtils.trimToNull(request.getPlanMonth()));
+            query.setSourceFileName(StringUtils.trimToNull(request.getSourceFileName()));
+            query.setRemark(StringUtils.trimToNull(request.getRemark()));
             query.setFilter(StringUtils.trimToNull(request.getFilter()));
             List<SfComponentPlan> plans = new ArrayList<>(componentPlanMapper.selectComponentPlanList(query));
             plans.sort(exportPlanComparator(request.getOrderByColumn(), request.getIsAsc()));
             return plans;
         }
 
-        LinkedHashSet<Long> planIds = new LinkedHashSet<>();
+        List<Long> planIds = new ArrayList<>();
         if (request.getPlanId() != null)
         {
-            planIds.add(request.getPlanId());
+            planIds.addAll(normalizeSelectedIds(List.of(request.getPlanId()), "部套件计划"));
         }
-        if (request.getPlanIds() != null)
+        if (request.getPlanIds() != null && request.getPlanIds().length > 0)
         {
+            List<Long> multiplePlanIds = new ArrayList<>();
             for (Long planId : request.getPlanIds())
             {
-                if (planId != null)
+                multiplePlanIds.add(planId);
+            }
+            for (Long planId : normalizeSelectedIds(multiplePlanIds, "部套件计划"))
+            {
+                if (!planIds.contains(planId))
                 {
                     planIds.add(planId);
                 }
             }
+        }
+        if (planIds.isEmpty())
+        {
+            throw badRequest("请选择要导出的部套件计划");
         }
 
         List<SfComponentPlan> plans = new ArrayList<>();
         for (Long planId : planIds)
         {
             SfComponentPlan plan = componentPlanMapper.selectComponentPlanById(planId);
-            if (plan != null)
+            if (plan == null)
             {
-                plans.add(plan);
+                throw badRequest("部套件计划ID " + planId + " 不存在或已失效");
             }
+            plans.add(plan);
         }
         return plans;
     }
@@ -337,6 +358,329 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
             }
         }
         return rows;
+    }
+
+    /**
+     * 按当前用户提交的受控列表视图导出部套件计划主表或工序明细。
+     *
+     * @param response HTTP 响应
+     * @param request 当前视图、范围、筛选和排序参数
+     */
+    @Override
+    public void exportCurrentView(HttpServletResponse response, SfComponentPlanCurrentViewExportRequest request)
+    {
+        validateCurrentViewRequest(request);
+        String tableName = request.getView().getTableName();
+        if ("plan-component-plan".equals(tableName))
+        {
+            List<CurrentViewExcelExporter.Column<SfComponentPlan>> columns = resolveCurrentViewColumns(
+                request.getView().getColumns(), mainCurrentViewRegistry());
+            List<SfComponentPlan> rows = resolveCurrentViewPlans(request);
+            if (rows.isEmpty())
+            {
+                throw badRequest(CurrentViewExportScope.ALL.equals(request.getScope())
+                    ? "当前筛选条件下没有可导出的部套件计划" : "请选择要导出的部套件计划");
+            }
+            CurrentViewExcelExporter.export(response, rows, columns, "部套件计划当前列表", "部套件计划当前列表.xlsx");
+            return;
+        }
+
+        Map<String, String> workAreaLabels = dictDataService.selectDictDataByDictType(WORK_AREA_DICT).stream()
+            .collect(Collectors.toMap(SfDictData::getDictValue, SfDictData::getDictLabel,
+                (left, right) -> left, LinkedHashMap::new));
+        List<CurrentViewExcelExporter.Column<SfComponentPlanDetail>> columns = resolveCurrentViewColumns(
+            request.getView().getColumns(), detailCurrentViewRegistry(workAreaLabels));
+        List<SfComponentPlanDetail> rows = resolveCurrentViewDetails(request);
+        if (rows.isEmpty())
+        {
+            throw badRequest(CurrentViewExportScope.ALL.equals(request.getScope())
+                ? "当前筛选条件下没有可导出的部套件计划明细" : "请选择要导出的部套件计划明细");
+        }
+        CurrentViewExcelExporter.export(response, rows, columns, "部套件计划当前明细", "部套件计划当前明细.xlsx");
+    }
+
+    private void validateCurrentViewRequest(SfComponentPlanCurrentViewExportRequest request)
+    {
+        if (request == null)
+        {
+            throw badRequest("导出参数不能为空");
+        }
+        request.assertNoUnknownFields();
+        if (request.getScope() == null)
+        {
+            throw badRequest("导出范围必须为 ALL 或 SELECTED");
+        }
+        if (request.getView() == null || StringUtils.isBlank(request.getView().getTableName()))
+        {
+            throw badRequest("当前视图表格标识不能为空");
+        }
+        String tableName = request.getView().getTableName();
+        if (!"plan-component-plan".equals(tableName)
+            && !"plan-component-plan-detail".equals(tableName))
+        {
+            throw badRequest("当前接口不支持表格标识：" + tableName);
+        }
+        if (request.getView().getColumns() == null || request.getView().getColumns().isEmpty())
+        {
+            throw badRequest("当前视图至少保留一个可导出业务列");
+        }
+    }
+
+    private List<SfComponentPlan> resolveCurrentViewPlans(SfComponentPlanCurrentViewExportRequest request)
+    {
+        if (CurrentViewExportScope.SELECTED.equals(request.getScope()))
+        {
+            List<Long> planIds = normalizeSelectedIds(request.getPlanIds(), "部套件计划");
+            List<SfComponentPlan> plans = new ArrayList<>();
+            for (Long planId : planIds)
+            {
+                SfComponentPlan plan = componentPlanMapper.selectComponentPlanById(planId);
+                if (plan == null)
+                {
+                    throw badRequest("部套件计划ID " + planId + " 不存在或已失效");
+                }
+                plans.add(plan);
+            }
+            if (StringUtils.isNotBlank(request.getOrderByColumn()))
+            {
+                plans.sort(currentViewPlanComparator(request.getOrderByColumn(), request.getIsAsc()));
+            }
+            return plans;
+        }
+
+        SfComponentPlan query = new SfComponentPlan();
+        query.setPlanMonth(StringUtils.trimToNull(request.getPlanMonth()));
+        query.setSourceFileName(StringUtils.trimToNull(request.getSourceFileName()));
+        query.setRemark(StringUtils.trimToNull(request.getRemark()));
+        query.setFilter(StringUtils.trimToNull(request.getFilter()));
+        List<SfComponentPlan> plans = new ArrayList<>(componentPlanMapper.selectComponentPlanList(query));
+        if (StringUtils.isNotBlank(request.getOrderByColumn()))
+        {
+            plans.sort(currentViewPlanComparator(request.getOrderByColumn(), request.getIsAsc()));
+        }
+        return plans;
+    }
+
+    private List<SfComponentPlanDetail> resolveCurrentViewDetails(SfComponentPlanCurrentViewExportRequest request)
+    {
+        Long planId = request.getPlanId();
+        if (planId == null || planId <= 0 || componentPlanMapper.selectComponentPlanById(planId) == null)
+        {
+            throw badRequest("部套件计划不存在或已失效");
+        }
+        if (CurrentViewExportScope.SELECTED.equals(request.getScope()))
+        {
+            List<Long> detailIds = normalizeSelectedIds(request.getDetailIds(), "部套件计划明细");
+            List<SfComponentPlanDetail> details = new ArrayList<>();
+            for (Long detailId : detailIds)
+            {
+                SfComponentPlanDetail detail = componentPlanMapper.selectComponentPlanDetailById(detailId);
+                if (detail == null)
+                {
+                    throw badRequest("部套件计划明细ID " + detailId + " 不存在或已失效");
+                }
+                if (!Objects.equals(planId, detail.getPlanId()))
+                {
+                    throw badRequest("部套件计划明细ID " + detailId + " 不属于当前部套件计划");
+                }
+                details.add(detail);
+            }
+            if (StringUtils.isNotBlank(request.getOrderByColumn()))
+            {
+                details.sort(currentViewDetailComparator(request.getOrderByColumn(), request.getIsAsc()));
+            }
+            return details;
+        }
+
+        SfComponentPlanDetail query = new SfComponentPlanDetail();
+        query.setPlanId(planId);
+        query.setJobNo(StringUtils.trimToNull(request.getJobNo()));
+        query.setComponentName(StringUtils.trimToNull(request.getComponentName()));
+        query.setProcessName(StringUtils.trimToNull(request.getProcessName()));
+        query.setWorkArea(StringUtils.trimToNull(request.getWorkArea()));
+        query.setFilter(StringUtils.trimToNull(request.getFilter()));
+        List<SfComponentPlanDetail> details = new ArrayList<>(componentPlanMapper.selectComponentPlanDetailList(query));
+        if (StringUtils.isNotBlank(request.getOrderByColumn()))
+        {
+            details.sort(currentViewDetailComparator(request.getOrderByColumn(), request.getIsAsc()));
+        }
+        return details;
+    }
+
+    private List<Long> normalizeSelectedIds(List<Long> ids, String businessName)
+    {
+        if (ids == null || ids.isEmpty())
+        {
+            throw badRequest("请选择要导出的" + businessName);
+        }
+        LinkedHashSet<Long> normalized = new LinkedHashSet<>();
+        for (Long id : ids)
+        {
+            if (id == null || id <= 0)
+            {
+                throw badRequest(businessName + "ID必须为正整数");
+            }
+            if (!normalized.add(id))
+            {
+                throw badRequest(businessName + "ID存在重复值：" + id);
+            }
+        }
+        return new ArrayList<>(normalized);
+    }
+
+    private Map<String, CurrentViewExcelExporter.Column<SfComponentPlan>> mainCurrentViewRegistry()
+    {
+        Map<String, CurrentViewExcelExporter.Column<SfComponentPlan>> registry = new LinkedHashMap<>();
+        registry.put("planMonth", registeredColumn("planMonth", "计划年月", 150,
+            plan -> formatPlanMonth(plan.getPlanMonth())));
+        registry.put("detailCount", registeredColumn("detailCount", "明细条数", 120,
+            SfComponentPlan::getDetailCount));
+        registry.put("jobNoCount", registeredColumn("jobNoCount", "工号数", 120,
+            SfComponentPlan::getJobNoCount));
+        registry.put("sourceFileName", registeredColumn("sourceFileName", "来源文件", 260,
+            SfComponentPlan::getSourceFileName));
+        registry.put("remark", registeredColumn("remark", "备注", 200, SfComponentPlan::getRemark));
+        registry.put("updateTime", registeredColumn("updateTime", "更新时间", 180,
+            plan -> formatDate(plan.getUpdateTime(), "yyyy-MM-dd HH:mm:ss")));
+        return registry;
+    }
+
+    private Map<String, CurrentViewExcelExporter.Column<SfComponentPlanDetail>> detailCurrentViewRegistry(
+        Map<String, String> workAreaLabels)
+    {
+        Map<String, CurrentViewExcelExporter.Column<SfComponentPlanDetail>> registry = new LinkedHashMap<>();
+        registry.put("jobNo", registeredColumn("jobNo", "工号", 160, SfComponentPlanDetail::getJobNo));
+        registry.put("componentName", registeredColumn("componentName", "名称", 180,
+            SfComponentPlanDetail::getComponentName));
+        registry.put("processName", registeredColumn("processName", "工序", 260,
+            SfComponentPlanDetail::getProcessName));
+        registry.put("startDate", registeredColumn("startDate", "开工日期", 140,
+            detail -> formatDate(detail.getStartDate(), "yyyy-MM-dd")));
+        registry.put("finishDate", registeredColumn("finishDate", "完工日期", 140,
+            detail -> formatDate(detail.getFinishDate(), "yyyy-MM-dd")));
+        registry.put("workArea", registeredColumn("workArea", "工区", 140,
+            detail -> workAreaLabels.getOrDefault(detail.getWorkArea(), detail.getWorkArea())));
+        return registry;
+    }
+
+    private <T> CurrentViewExcelExporter.Column<T> registeredColumn(String key, String title, int width,
+        Function<T, Object> extractor)
+    {
+        return new CurrentViewExcelExporter.Column<>(key, title, width, extractor);
+    }
+
+    private <T> List<CurrentViewExcelExporter.Column<T>> resolveCurrentViewColumns(List<ExportViewColumn> requested,
+        Map<String, CurrentViewExcelExporter.Column<T>> registry)
+    {
+        List<CurrentViewExcelExporter.Column<T>> resolved = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (ExportViewColumn requestColumn : requested)
+        {
+            if (requestColumn == null || StringUtils.isBlank(requestColumn.getColumnKey()))
+            {
+                throw badRequest("当前视图存在空列标识");
+            }
+            String columnKey = requestColumn.getColumnKey().trim();
+            if (!seen.add(columnKey))
+            {
+                throw badRequest("当前视图存在重复列：" + columnKey);
+            }
+            CurrentViewExcelExporter.Column<T> registered = registry.get(columnKey);
+            if (registered == null)
+            {
+                throw badRequest("当前视图包含未注册或不可导出的列：" + columnKey);
+            }
+            Integer requestedWidth = requestColumn.getWidth();
+            if (requestedWidth != null && (requestedWidth < 80 || requestedWidth > 2000))
+            {
+                throw badRequest("列宽必须在80到2000像素之间：" + columnKey);
+            }
+            int width = requestedWidth == null ? registered.width() : requestedWidth;
+            resolved.add(new CurrentViewExcelExporter.Column<>(registered.key(), registered.title(), width,
+                registered.valueExtractor()));
+        }
+        return resolved;
+    }
+
+    private Comparator<SfComponentPlan> currentViewPlanComparator(String orderByColumn, String isAsc)
+    {
+        Comparator<SfComponentPlan> comparator = switch (StringUtils.defaultString(orderByColumn))
+        {
+            case "planMonth" -> Comparator.comparing(SfComponentPlan::getPlanMonth,
+                Comparator.nullsLast(String::compareTo));
+            case "detailCount" -> Comparator.comparing(SfComponentPlan::getDetailCount,
+                Comparator.nullsLast(Integer::compareTo));
+            case "jobNoCount" -> Comparator.comparing(SfComponentPlan::getJobNoCount,
+                Comparator.nullsLast(Integer::compareTo));
+            case "sourceFileName" -> Comparator.comparing(SfComponentPlan::getSourceFileName,
+                Comparator.nullsLast(String::compareTo));
+            case "remark" -> Comparator.comparing(SfComponentPlan::getRemark,
+                Comparator.nullsLast(String::compareTo));
+            case "updateTime" -> Comparator.comparing(SfComponentPlan::getUpdateTime,
+                Comparator.nullsLast(Date::compareTo));
+            default -> throw badRequest("当前主列表不支持排序字段：" + orderByColumn);
+        };
+        if (isDescending(isAsc))
+        {
+            comparator = comparator.reversed();
+        }
+        return comparator.thenComparing(SfComponentPlan::getPlanId, Comparator.nullsLast(Long::compareTo));
+    }
+
+    private Comparator<SfComponentPlanDetail> currentViewDetailComparator(String orderByColumn, String isAsc)
+    {
+        Comparator<SfComponentPlanDetail> comparator = switch (StringUtils.defaultString(orderByColumn))
+        {
+            case "jobNo" -> Comparator.comparing(SfComponentPlanDetail::getJobNo,
+                Comparator.nullsLast(String::compareTo));
+            case "componentName" -> Comparator.comparing(SfComponentPlanDetail::getComponentName,
+                Comparator.nullsLast(String::compareTo));
+            case "processName" -> Comparator.comparing(SfComponentPlanDetail::getProcessName,
+                Comparator.nullsLast(String::compareTo));
+            case "startDate" -> Comparator.comparing(SfComponentPlanDetail::getStartDate,
+                Comparator.nullsLast(Date::compareTo));
+            case "finishDate" -> Comparator.comparing(SfComponentPlanDetail::getFinishDate,
+                Comparator.nullsLast(Date::compareTo));
+            case "workArea" -> Comparator.comparing(SfComponentPlanDetail::getWorkArea,
+                Comparator.nullsLast(String::compareTo));
+            default -> throw badRequest("当前明细不支持排序字段：" + orderByColumn);
+        };
+        if (isDescending(isAsc))
+        {
+            comparator = comparator.reversed();
+        }
+        return comparator.thenComparing(SfComponentPlanDetail::getDetailId, Comparator.nullsLast(Long::compareTo));
+    }
+
+    private boolean isDescending(String isAsc)
+    {
+        return "descending".equalsIgnoreCase(isAsc) || "desc".equalsIgnoreCase(isAsc);
+    }
+
+    private String formatDate(Date value, String pattern)
+    {
+        return value == null ? "" : DateUtils.parseDateToStr(pattern, value);
+    }
+
+    private String formatPlanMonth(String planMonth)
+    {
+        if (StringUtils.isBlank(planMonth))
+        {
+            return "";
+        }
+        try
+        {
+            return YearMonth.parse(planMonth, PLAN_MONTH_FORMATTER).format(PLAN_MONTH_EXPORT_FORMATTER);
+        }
+        catch (DateTimeParseException exception)
+        {
+            return planMonth;
+        }
+    }
+
+    private ServiceException badRequest(String message)
+    {
+        return new ServiceException(message, HttpStatus.BAD_REQUEST);
     }
 
     @Override

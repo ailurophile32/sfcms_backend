@@ -244,6 +244,8 @@ class SfComponentPlanServiceImplTest
         SfComponentPlanExportRequest request = new SfComponentPlanExportRequest();
         request.setAll(true);
         request.setPlanMonth("2026-08");
+        request.setSourceFileName("计划来源.xlsx");
+        request.setRemark("重点计划");
         request.setFilter("部套件");
         request.setOrderByColumn("planMonth");
         request.setIsAsc("ascending");
@@ -254,6 +256,8 @@ class SfComponentPlanServiceImplTest
         ArgumentCaptor<SfComponentPlan> queryCaptor = ArgumentCaptor.forClass(SfComponentPlan.class);
         verify(mapper).selectComponentPlanList(queryCaptor.capture());
         assertEquals("2026-08", queryCaptor.getValue().getPlanMonth());
+        assertEquals("计划来源.xlsx", queryCaptor.getValue().getSourceFileName());
+        assertEquals("重点计划", queryCaptor.getValue().getRemark());
         assertEquals("部套件", queryCaptor.getValue().getFilter());
         try (Workbook workbook = WorkbookFactory.create(new ByteArrayInputStream(response.getContentAsByteArray())))
         {
@@ -261,6 +265,35 @@ class SfComponentPlanServiceImplTest
             assertEquals(8D, sheet.getRow(1).getCell(0).getNumericCellValue());
             assertEquals(9D, sheet.getRow(2).getCell(0).getNumericCellValue());
         }
+    }
+
+    @Test
+    void exportSelectedFailsAtomicallyWhenAnyPlanIdIsMissing()
+    {
+        when(mapper.selectComponentPlanById(7L)).thenReturn(plan(7L, "2026-08"));
+        SfComponentPlanExportRequest request = new SfComponentPlanExportRequest();
+        request.setPlanIds(new Long[] {7L, 9L});
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        ServiceException error = assertThrows(ServiceException.class,
+            () -> service.exportComponentPlan(response, request));
+
+        assertTrue(error.getMessage().contains("9"));
+        assertEquals(0, response.getContentAsByteArray().length);
+        verify(mapper, never()).selectComponentPlanDetailList(any(SfComponentPlanDetail.class));
+    }
+
+    @Test
+    void exportSelectedRejectsDuplicatePlanIds()
+    {
+        SfComponentPlanExportRequest request = new SfComponentPlanExportRequest();
+        request.setPlanIds(new Long[] {7L, 7L});
+
+        ServiceException error = assertThrows(ServiceException.class,
+            () -> service.exportComponentPlan(new MockHttpServletResponse(), request));
+
+        assertTrue(error.getMessage().contains("重复"));
+        verify(mapper, never()).selectComponentPlanById(any());
     }
 
     @Test
