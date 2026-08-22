@@ -3,12 +3,18 @@ package com.liangyu.system.service.impl;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.liangyu.common.constant.HttpStatus;
 import com.liangyu.common.exception.ServiceException;
+import com.liangyu.common.utils.DateUtils;
 import com.liangyu.common.utils.StringUtils;
+import com.liangyu.common.utils.poi.CurrentViewExcelExporter;
 import com.liangyu.system.domain.SfCnncQualityPlanChange;
 import com.liangyu.system.domain.SfNuclearQualityPlan;
 import com.liangyu.system.domain.SysWorkflowInstance;
 import com.liangyu.system.domain.SysWorkflowTask;
+import com.liangyu.system.domain.vo.CurrentViewExportScope;
+import com.liangyu.system.domain.vo.ExportViewColumn;
+import com.liangyu.system.domain.vo.SfCnncQualityPlanChangeCurrentViewExportRequest;
 import com.liangyu.system.domain.vo.SfCnncQualityPlanChangeExportVo;
 import com.liangyu.system.enums.BusinessFormKey;
 import com.liangyu.system.enums.CnncQualityPlanChangeStage;
@@ -22,10 +28,17 @@ import com.liangyu.system.mapper.SfCnncQualityPlanChangeMapper;
 import com.liangyu.system.mapper.SfNuclearQualityPlanMapper;
 import com.liangyu.system.service.ISfCnncQualityPlanChangeService;
 import com.liangyu.system.service.ISysWorkflowInstanceService;
+import jakarta.servlet.http.HttpServletResponse;
 import java.util.ArrayList;
+import java.util.Date;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -68,6 +81,11 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
     @Autowired
     private ISysWorkflowInstanceService workflowInstanceService;
 
+    public void setChangeMapper(SfCnncQualityPlanChangeMapper changeMapper)
+    {
+        this.changeMapper = changeMapper;
+    }
+
     @Override
     public List<SfCnncQualityPlanChange> selectCnncQualityPlanChangeList(SfCnncQualityPlanChange change)
     {
@@ -93,6 +111,229 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
             rows.add(row);
         }
         return rows;
+    }
+
+    /**
+     * 按中核质量计划变更单当前可见列导出全部匹配或所选记录。
+     *
+     * @param response HTTP响应
+     * @param request 当前视图、范围、筛选和排序参数
+     */
+    @Override
+    public void exportCurrentView(HttpServletResponse response,
+            SfCnncQualityPlanChangeCurrentViewExportRequest request)
+    {
+        validateCurrentViewRequest(request);
+        List<CurrentViewExcelExporter.Column<SfCnncQualityPlanChange>> columns = resolveCurrentViewColumns(
+            request.getView().getColumns(), currentViewRegistry());
+        List<SfCnncQualityPlanChange> rows = resolveCurrentViewChanges(request);
+        if (rows.isEmpty())
+        {
+            throw badRequest(CurrentViewExportScope.ALL.equals(request.getScope())
+                ? "当前筛选条件下没有可导出的中核质量计划变更单" : "请选择要导出的中核质量计划变更单");
+        }
+        CurrentViewExcelExporter.export(response, rows, columns, "中核质量计划变更单当前列表",
+            "中核质量计划变更单当前列表.xlsx");
+    }
+
+    /** 校验变更单当前视图的结构、表格标识、筛选枚举和排序参数。 */
+    private void validateCurrentViewRequest(SfCnncQualityPlanChangeCurrentViewExportRequest request)
+    {
+        if (request == null)
+        {
+            throw badRequest("导出参数不能为空");
+        }
+        request.assertNoUnknownFields();
+        if (request.getScope() == null)
+        {
+            throw badRequest("导出范围必须为 ALL 或 SELECTED");
+        }
+        if (request.getView() == null || StringUtils.isBlank(trimToNull(request.getView().getTableName())))
+        {
+            throw badRequest("当前视图表格标识不能为空");
+        }
+        if (!"plan-cnnc-quality-plan-change".equals(request.getView().getTableName().trim()))
+        {
+            throw badRequest("当前接口不支持表格标识：" + request.getView().getTableName());
+        }
+        if (request.getView().getColumns() == null || request.getView().getColumns().isEmpty())
+        {
+            throw badRequest("当前视图至少保留一个可导出业务列");
+        }
+        if (request.getStatus() != null
+                && (request.getStatus() < STATUS_DRAFT || request.getStatus() > STATUS_TERMINATED))
+        {
+            throw badRequest("状态筛选值不正确");
+        }
+        if (StringUtils.isBlank(trimToNull(request.getOrderByColumn()))
+                && StringUtils.isNotBlank(trimToNull(request.getIsAsc())))
+        {
+            throw badRequest("排序方向必须与排序字段同时提交");
+        }
+    }
+
+    /** 按全部或所选范围查询变更单，并保留 Mapper 返回的当前列表数据库排序。 */
+    private List<SfCnncQualityPlanChange> resolveCurrentViewChanges(
+            SfCnncQualityPlanChangeCurrentViewExportRequest request)
+    {
+        SfCnncQualityPlanChange query = new SfCnncQualityPlanChange();
+        List<Long> selectedIds = List.of();
+        if (CurrentViewExportScope.SELECTED.equals(request.getScope()))
+        {
+            selectedIds = normalizeSelectedChangeIds(request.getChangeIds());
+            query.setChangeIds(selectedIds.stream().map(String::valueOf).collect(Collectors.joining(",")));
+        }
+        else
+        {
+            query.setChangeNo(trimToNull(request.getChangeNo()));
+            query.setQualityPlanName(trimToNull(request.getQualityPlanName()));
+            query.setQualityPlanNo(trimToNull(request.getQualityPlanNo()));
+            query.setStatus(request.getStatus());
+            query.setFilter(trimToNull(request.getFilter()));
+        }
+        applyCurrentViewOrder(query, request.getOrderByColumn(), request.getIsAsc());
+
+        List<SfCnncQualityPlanChange> queried = selectCnncQualityPlanChangeList(query);
+        List<SfCnncQualityPlanChange> changes = queried == null ? new ArrayList<>() : new ArrayList<>(queried);
+        if (CurrentViewExportScope.SELECTED.equals(request.getScope()))
+        {
+            Set<Long> foundIds = new HashSet<>();
+            for (SfCnncQualityPlanChange change : changes)
+            {
+                if (change != null && change.getChangeId() != null)
+                {
+                    foundIds.add(change.getChangeId());
+                }
+            }
+            for (Long changeId : selectedIds)
+            {
+                if (!foundIds.contains(changeId))
+                {
+                    throw badRequest("中核质量计划变更单ID " + changeId + " 不存在或不可导出");
+                }
+            }
+        }
+        return changes;
+    }
+
+    /** 校验当前列表排序字段和方向，并写入仅供 Mapper 使用的固定白名单参数。 */
+    private void applyCurrentViewOrder(SfCnncQualityPlanChange query, String orderByColumn, String isAsc)
+    {
+        String requestedColumn = trimToNull(orderByColumn);
+        if (requestedColumn == null)
+        {
+            return;
+        }
+        String normalizedColumn = switch (requestedColumn)
+        {
+            case "changeNo", "qualityPlanName", "qualityPlanNo", "version", "status", "updateTime" ->
+                requestedColumn;
+            default -> throw badRequest("当前列表不支持排序字段：" + orderByColumn);
+        };
+
+        String direction = trimToNull(isAsc);
+        boolean descending = "descending".equalsIgnoreCase(direction) || "desc".equalsIgnoreCase(direction);
+        if (direction != null && !descending && !"ascending".equalsIgnoreCase(direction)
+                && !"asc".equalsIgnoreCase(direction))
+        {
+            throw badRequest("当前列表不支持排序方向：" + isAsc);
+        }
+        query.getParams().put("exportOrderByColumn", normalizedColumn);
+        query.getParams().put("exportDescending", descending);
+    }
+
+    /** 校验并规范化所选变更单ID，禁止空值、非正数和重复值。 */
+    private List<Long> normalizeSelectedChangeIds(List<Long> changeIds)
+    {
+        if (changeIds == null || changeIds.isEmpty())
+        {
+            throw badRequest("请选择要导出的中核质量计划变更单");
+        }
+        LinkedHashSet<Long> normalized = new LinkedHashSet<>();
+        for (Long changeId : changeIds)
+        {
+            if (changeId == null || changeId <= 0)
+            {
+                throw badRequest("中核质量计划变更单ID必须为正整数");
+            }
+            if (!normalized.add(changeId))
+            {
+                throw badRequest("中核质量计划变更单ID存在重复值：" + changeId);
+            }
+        }
+        return new ArrayList<>(normalized);
+    }
+
+    /** 注册中核质量计划变更单当前列表允许导出的六个业务列及页面显示值。 */
+    private Map<String, CurrentViewExcelExporter.Column<SfCnncQualityPlanChange>> currentViewRegistry()
+    {
+        Map<String, CurrentViewExcelExporter.Column<SfCnncQualityPlanChange>> registry = new LinkedHashMap<>();
+        registry.put("changeNo", registeredColumn("changeNo", "变更单编号", 260,
+            SfCnncQualityPlanChange::getChangeNo));
+        registry.put("qualityPlanName", registeredColumn("qualityPlanName", "质量计划名称", 300,
+            SfCnncQualityPlanChange::getQualityPlanName));
+        registry.put("qualityPlanNo", registeredColumn("qualityPlanNo", "质量计划编号", 260,
+            SfCnncQualityPlanChange::getQualityPlanNo));
+        registry.put("version", registeredColumn("version", "版本", 120, SfCnncQualityPlanChange::getVersion));
+        registry.put("status", registeredColumn("status", "状态", 140,
+            change -> statusLabel(change.getStatus())));
+        registry.put("updateTime", registeredColumn("updateTime", "更新时间", 180,
+            change -> formatCurrentViewDate(change.getUpdateTime())));
+        return registry;
+    }
+
+    /** 创建服务端固定标题、默认宽度和值提取函数绑定的注册列。 */
+    private <T> CurrentViewExcelExporter.Column<T> registeredColumn(String key, String title, int width,
+            Function<T, Object> extractor)
+    {
+        return new CurrentViewExcelExporter.Column<>(key, title, width, extractor);
+    }
+
+    /** 按前端最终列顺序解析白名单列，并校验重复列和列宽。 */
+    private <T> List<CurrentViewExcelExporter.Column<T>> resolveCurrentViewColumns(
+            List<ExportViewColumn> requested, Map<String, CurrentViewExcelExporter.Column<T>> registry)
+    {
+        List<CurrentViewExcelExporter.Column<T>> resolved = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (ExportViewColumn requestColumn : requested)
+        {
+            if (requestColumn == null || StringUtils.isBlank(trimToNull(requestColumn.getColumnKey())))
+            {
+                throw badRequest("当前视图存在空列标识");
+            }
+            String columnKey = requestColumn.getColumnKey().trim();
+            if (!seen.add(columnKey))
+            {
+                throw badRequest("当前视图存在重复列：" + columnKey);
+            }
+            CurrentViewExcelExporter.Column<T> registered = registry.get(columnKey);
+            if (registered == null)
+            {
+                throw badRequest("当前视图包含未注册或不可导出的列：" + columnKey);
+            }
+            Integer requestedWidth = requestColumn.getWidth();
+            if (requestedWidth != null && (requestedWidth < 80 || requestedWidth > 2000))
+            {
+                throw badRequest("列宽必须在80到2000像素之间：" + columnKey);
+            }
+            int width = requestedWidth == null ? registered.width() : requestedWidth;
+            resolved.add(new CurrentViewExcelExporter.Column<>(registered.key(), registered.title(), width,
+                registered.valueExtractor()));
+        }
+        return resolved;
+    }
+
+
+    /** 将更新时间转换为页面当前列表沿用的格式。 */
+    private String formatCurrentViewDate(Date value)
+    {
+        return value == null ? "-" : DateUtils.parseDateToStr("yyyy-MM-dd HH:mm:ss", value);
+    }
+
+    /** 创建统一的HTTP 400导出参数异常。 */
+    private ServiceException badRequest(String message)
+    {
+        return new ServiceException(message, HttpStatus.BAD_REQUEST);
     }
 
     @Override
@@ -1188,6 +1429,16 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
             }
         }
         return "";
+    }
+
+    /** 将可选文本筛选去除首尾空格，空白值归一化为null。 */
+    private String trimToNull(String value)
+    {
+        if (value == null || value.trim().isEmpty())
+        {
+            return null;
+        }
+        return value.trim();
     }
 
     private String trim(String value)

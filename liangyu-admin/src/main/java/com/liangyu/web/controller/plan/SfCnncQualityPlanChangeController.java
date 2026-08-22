@@ -1,19 +1,20 @@
 package com.liangyu.web.controller.plan;
 
 import com.liangyu.common.annotation.Log;
+import com.liangyu.common.constant.HttpStatus;
 import com.liangyu.common.core.controller.BaseController;
 import com.liangyu.common.core.domain.AjaxResult;
 import com.liangyu.common.core.page.PageDomain;
 import com.liangyu.common.core.page.TableDataInfo;
 import com.liangyu.common.core.page.TableSupport;
 import com.liangyu.common.enums.BusinessType;
+import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.PageUtils;
 import com.liangyu.common.utils.SecurityUtils;
-import com.liangyu.common.utils.poi.ExcelUtil;
 import com.liangyu.framework.web.service.PermissionService;
 import com.liangyu.system.domain.SfCnncQualityPlanChange;
 import com.liangyu.system.domain.SfNuclearQualityPlan;
-import com.liangyu.system.domain.vo.SfCnncQualityPlanChangeExportVo;
+import com.liangyu.system.domain.vo.SfCnncQualityPlanChangeCurrentViewExportRequest;
 import com.liangyu.system.service.ISfCnncQualityPlanChangeService;
 import com.liangyu.system.utils.SfCnncQualityPlanChangeOrderBy;
 import com.github.pagehelper.PageHelper;
@@ -173,16 +174,37 @@ public class SfCnncQualityPlanChangeController extends BaseController
                 SecurityUtils.getUserId()));
     }
 
-    /** Export the current CNNC quality plan change query. */
+    /**
+     * 使用原导出路径按中核质量计划变更单当前最终可见列导出。
+     *
+     * @param response HTTP响应
+     * @param request 严格JSON当前视图请求
+     * @return 参数或文件生成错误；成功时文件已写入响应并返回null
+     */
     @Log(title = "中核质量计划变更单", businessType = BusinessType.EXPORT)
     @PreAuthorize("@ss.hasPermi('planManagement:cnncQualityPlanChange:export')")
     @PostMapping("/export")
-    public void export(HttpServletResponse response, SfCnncQualityPlanChange change)
+    public Object export(HttpServletResponse response,
+            @RequestBody(required = false) SfCnncQualityPlanChangeCurrentViewExportRequest request)
     {
-        List<SfCnncQualityPlanChangeExportVo> list = changeService.selectCnncQualityPlanChangeExportList(change);
-        ExcelUtil<SfCnncQualityPlanChangeExportVo> util = new ExcelUtil<SfCnncQualityPlanChangeExportVo>(
-                SfCnncQualityPlanChangeExportVo.class);
-        util.exportExcel(response, list, "中核质量计划变更单");
+        try
+        {
+            if (request == null)
+            {
+                throw new ServiceException("导出参数不能为空", HttpStatus.BAD_REQUEST);
+            }
+            request.assertNoUnknownFields();
+            changeService.exportCurrentView(response, request);
+            return null;
+        }
+        catch (ServiceException exception)
+        {
+            int status = Integer.valueOf(HttpStatus.BAD_REQUEST).equals(exception.getCode())
+                ? HttpStatus.BAD_REQUEST : HttpStatus.ERROR;
+            response.reset();
+            response.setStatus(status);
+            return AjaxResult.error(status, exception.getMessage());
+        }
     }
 
     /** 逻辑删除未关闭且未异常终止的中核质量计划变更单。 */

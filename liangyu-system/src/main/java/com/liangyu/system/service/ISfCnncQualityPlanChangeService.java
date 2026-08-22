@@ -3,7 +3,9 @@ package com.liangyu.system.service;
 import com.alibaba.fastjson2.JSONObject;
 import com.liangyu.system.domain.SfCnncQualityPlanChange;
 import com.liangyu.system.domain.SfNuclearQualityPlan;
+import com.liangyu.system.domain.vo.SfCnncQualityPlanChangeCurrentViewExportRequest;
 import com.liangyu.system.domain.vo.SfCnncQualityPlanChangeExportVo;
+import jakarta.servlet.http.HttpServletResponse;
 import java.util.List;
 
 /** 中核质量计划变更单业务服务，负责源计划继承、表单保存和通用流程衔接。 */
@@ -14,6 +16,14 @@ public interface ISfCnncQualityPlanChangeService
 
     /** Export the current change-list query as spreadsheet rows. */
     List<SfCnncQualityPlanChangeExportVo> selectCnncQualityPlanChangeExportList(SfCnncQualityPlanChange change);
+
+    /**
+     * 按当前可见列导出全部匹配或所选中核质量计划变更单。
+     *
+     * @param response HTTP响应
+     * @param request 当前视图、范围、筛选和排序参数
+     */
+    void exportCurrentView(HttpServletResponse response, SfCnncQualityPlanChangeCurrentViewExportRequest request);
 
     /** 查询可选中核质量计划来源。 */
     List<SfNuclearQualityPlan> selectCnncSourcePlanList(SfNuclearQualityPlan plan);

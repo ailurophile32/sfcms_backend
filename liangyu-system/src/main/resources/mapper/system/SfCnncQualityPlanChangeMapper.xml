@@ -97,7 +97,25 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                 )
             </if>
         </where>
-        order by c.change_id desc
+        order by
+        <choose>
+            <when test="params.exportOrderByColumn == 'changeNo'">c.change_no</when>
+            <when test="params.exportOrderByColumn == 'qualityPlanName'">c.quality_plan_name</when>
+            <when test="params.exportOrderByColumn == 'qualityPlanNo'">c.quality_plan_no</when>
+            <when test="params.exportOrderByColumn == 'version'">c.version</when>
+            <when test="params.exportOrderByColumn == 'status'">c.status</when>
+            <when test="params.exportOrderByColumn == 'updateTime'">c.update_time</when>
+            <otherwise>c.change_id</otherwise>
+        </choose>
+        <choose>
+            <when test="params.exportOrderByColumn != null">
+                <choose>
+                    <when test="params.exportDescending == true">desc</when>
+                    <otherwise>asc</otherwise>
+                </choose>
+            </when>
+            <otherwise>desc</otherwise>
+        </choose>
     </select>
 
     <select id="selectCnncSourcePlanList" parameterType="com.liangyu.system.domain.SfNuclearQualityPlan" resultMap="CnncSourcePlanResult">
