@@ -7,13 +7,14 @@ import com.liangyu.common.core.page.PageDomain;
 import com.liangyu.common.core.page.TableDataInfo;
 import com.liangyu.common.core.page.TableSupport;
 import com.liangyu.common.enums.BusinessType;
+import com.liangyu.common.constant.HttpStatus;
+import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.PageUtils;
 import com.liangyu.common.utils.SecurityUtils;
 import com.liangyu.common.utils.StringUtils;
-import com.liangyu.common.utils.poi.ExcelUtil;
 import com.liangyu.framework.web.service.PermissionService;
 import com.liangyu.system.domain.SfNuclearQualityPlan;
-import com.liangyu.system.domain.vo.SfNuclearQualityPlanExportVo;
+import com.liangyu.system.domain.vo.SfNuclearQualityPlanCurrentViewExportRequest;
 import com.liangyu.system.service.ISfNuclearQualityPlanService;
 import com.liangyu.system.utils.SfNuclearQualityPlanOrderBy;
 import jakarta.servlet.http.HttpServletResponse;
@@ -158,16 +159,37 @@ public class SfNuclearQualityPlanController extends BaseController
         return success(planService.terminateNuclearQualityPlan(planId, plan, getUsername(), SecurityUtils.getUserId()));
     }
 
-    /** 导出当前筛选条件下的核电质量计划列表。 */
+    /**
+     * 使用原导出路径按核电质量计划当前最终可见列导出。
+     *
+     * @param response HTTP响应
+     * @param request 严格JSON当前视图请求
+     * @return 参数或文件生成错误；成功时文件已写入响应并返回null
+     */
     @Log(title = "核电质量计划", businessType = BusinessType.EXPORT)
     @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:export')")
     @PostMapping("/export")
-    public void export(HttpServletResponse response, SfNuclearQualityPlan plan)
+    public Object export(HttpServletResponse response,
+            @RequestBody(required = false) SfNuclearQualityPlanCurrentViewExportRequest request)
     {
-        List<SfNuclearQualityPlanExportVo> list = planService.selectNuclearQualityPlanExportList(plan);
-        ExcelUtil<SfNuclearQualityPlanExportVo> util = new ExcelUtil<SfNuclearQualityPlanExportVo>(
-                SfNuclearQualityPlanExportVo.class);
-        util.exportExcel(response, list, "核电质量计划");
+        try
+        {
+            if (request == null)
+            {
+                throw new ServiceException("导出参数不能为空", HttpStatus.BAD_REQUEST);
+            }
+            request.assertNoUnknownFields();
+            planService.exportCurrentView(response, request);
+            return null;
+        }
+        catch (ServiceException exception)
+        {
+            int status = Integer.valueOf(HttpStatus.BAD_REQUEST).equals(exception.getCode())
+                ? HttpStatus.BAD_REQUEST : HttpStatus.ERROR;
+            response.reset();
+            response.setStatus(status);
+            return AjaxResult.error(status, exception.getMessage());
+        }
     }
 
     /** 导入并校验质量计划明细，不直接保存业务单。 */

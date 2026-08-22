@@ -2,6 +2,8 @@ package com.liangyu.system.service;
 
 import com.liangyu.system.domain.SfNuclearQualityPlan;
 import com.liangyu.system.domain.vo.SfNuclearQualityPlanExportVo;
+import com.liangyu.system.domain.vo.SfNuclearQualityPlanCurrentViewExportRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import com.alibaba.fastjson2.JSONObject;
 import org.springframework.web.multipart.MultipartFile;
 import java.util.List;
@@ -14,6 +16,9 @@ public interface ISfNuclearQualityPlanService
 
     /** 查询核电质量计划导出列表。 */
     List<SfNuclearQualityPlanExportVo> selectNuclearQualityPlanExportList(SfNuclearQualityPlan plan);
+
+    /** 按当前可见列导出全部匹配或所选核电质量计划。 */
+    void exportCurrentView(HttpServletResponse response, SfNuclearQualityPlanCurrentViewExportRequest request);
 
     /** 查询详情并计算当前用户是否可办理。 */
     SfNuclearQualityPlan selectNuclearQualityPlanById(Long planId, Long userId);
