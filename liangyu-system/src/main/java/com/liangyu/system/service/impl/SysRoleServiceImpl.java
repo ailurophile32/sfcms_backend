@@ -2,10 +2,17 @@ package com.liangyu.system.service.impl;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
+import java.util.Date;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Validator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -14,16 +21,22 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.liangyu.common.annotation.DataScope;
 import com.liangyu.common.constant.Constants;
+import com.liangyu.common.constant.HttpStatus;
 import com.liangyu.common.constant.UserConstants;
 import com.liangyu.common.core.domain.entity.SysRole;
 import com.liangyu.common.exception.ServiceException;
+import com.liangyu.common.utils.DateUtils;
 import com.liangyu.common.utils.SecurityUtils;
 import com.liangyu.common.utils.StringUtils;
 import com.liangyu.common.utils.bean.BeanValidators;
+import com.liangyu.common.utils.poi.CurrentViewExcelExporter;
 import com.liangyu.common.utils.spring.SpringUtils;
 import com.liangyu.system.domain.SysRoleDept;
 import com.liangyu.system.domain.SysRoleMenu;
 import com.liangyu.system.domain.SysUserRole;
+import com.liangyu.system.domain.vo.CurrentViewExportScope;
+import com.liangyu.system.domain.vo.ExportViewColumn;
+import com.liangyu.system.domain.vo.SysRoleCurrentViewExportRequest;
 import com.liangyu.system.mapper.SysRoleDeptMapper;
 import com.liangyu.system.mapper.SysRoleMapper;
 import com.liangyu.system.mapper.SysRoleMenuMapper;
@@ -67,6 +80,249 @@ public class SysRoleServiceImpl implements ISysRoleService
     public List<SysRole> selectRoleList(SysRole role)
     {
         return roleMapper.selectRoleList(role);
+    }
+
+    /**
+     * 按角色管理当前可见列导出全部匹配或所选角色。
+     *
+     * @param query 数据权限和数据库筛选载体，必须作为首个参数供 DataScope 注入
+     * @param response HTTP响应
+     * @param request 当前视图、范围、筛选和排序参数
+     */
+    @Override
+    @DataScope(deptAlias = "d")
+    public void exportCurrentView(SysRole query, HttpServletResponse response,
+            SysRoleCurrentViewExportRequest request)
+    {
+        validateCurrentViewRequest(request);
+        List<CurrentViewExcelExporter.Column<SysRole>> columns = resolveCurrentViewColumns(
+            request.getView().getColumns(), currentViewRegistry());
+        List<SysRole> rows = resolveCurrentViewRoles(query, request);
+        if (rows.isEmpty())
+        {
+            throw badRequest(CurrentViewExportScope.ALL.equals(request.getScope())
+                ? "当前筛选条件下没有可导出的角色" : "请选择要导出的角色");
+        }
+        CurrentViewExcelExporter.export(response, rows, columns, "角色管理当前列表", "角色管理当前列表.xlsx");
+    }
+
+    /** 校验角色管理当前视图的结构、表格标识和排序参数。 */
+    private void validateCurrentViewRequest(SysRoleCurrentViewExportRequest request)
+    {
+        if (request == null)
+        {
+            throw badRequest("导出参数不能为空");
+        }
+        request.assertNoUnknownFields();
+        if (request.getScope() == null)
+        {
+            throw badRequest("导出范围必须为 ALL 或 SELECTED");
+        }
+        if (request.getView() == null || StringUtils.isEmpty(trimToNull(request.getView().getTableName())))
+        {
+            throw badRequest("当前视图表格标识不能为空");
+        }
+        if (!"system-role".equals(request.getView().getTableName().trim()))
+        {
+            throw badRequest("当前接口不支持表格标识：" + request.getView().getTableName());
+        }
+        if (request.getView().getColumns() == null || request.getView().getColumns().isEmpty())
+        {
+            throw badRequest("当前视图至少保留一个可导出业务列");
+        }
+        if (StringUtils.isEmpty(trimToNull(request.getOrderByColumn()))
+                && StringUtils.isNotEmpty(trimToNull(request.getIsAsc())))
+        {
+            throw badRequest("排序方向必须与排序字段同时提交");
+        }
+    }
+
+    /** 按全部或所选范围批量查询角色，并应用当前显式排序。 */
+    private List<SysRole> resolveCurrentViewRoles(SysRole query, SysRoleCurrentViewExportRequest request)
+    {
+        SysRole effectiveQuery = query == null ? new SysRole() : query;
+        List<Long> selectedIds = List.of();
+        if (CurrentViewExportScope.SELECTED.equals(request.getScope()))
+        {
+            selectedIds = normalizeSelectedRoleIds(request.getRoleIds());
+            effectiveQuery.getParams().put("exportRoleIds", selectedIds);
+        }
+        else
+        {
+            effectiveQuery.setRoleName(trimToNull(request.getRoleName()));
+            effectiveQuery.setStatus(trimToNull(request.getStatus()));
+            effectiveQuery.setFilter(trimToNull(request.getFilter()));
+        }
+
+        List<SysRole> roles = new ArrayList<>(roleMapper.selectRoleList(effectiveQuery));
+        if (CurrentViewExportScope.SELECTED.equals(request.getScope()))
+        {
+            Map<Long, SysRole> rolesById = roles.stream().collect(Collectors.toMap(SysRole::getRoleId,
+                Function.identity(), (left, right) -> left, LinkedHashMap::new));
+            roles = new ArrayList<>();
+            for (Long roleId : selectedIds)
+            {
+                SysRole role = rolesById.get(roleId);
+                if (role == null)
+                {
+                    throw badRequest("角色ID " + roleId + " 不存在、已删除或无权访问");
+                }
+                roles.add(role);
+            }
+        }
+        if (StringUtils.isNotEmpty(trimToNull(request.getOrderByColumn())))
+        {
+            roles.sort(currentViewComparator(request.getOrderByColumn().trim(), request.getIsAsc()));
+        }
+        return roles;
+    }
+
+    /** 校验所选角色 ID，任一非法或重复值都会终止整次导出。 */
+    private List<Long> normalizeSelectedRoleIds(List<Long> roleIds)
+    {
+        if (roleIds == null || roleIds.isEmpty())
+        {
+            throw badRequest("请选择要导出的角色");
+        }
+        LinkedHashSet<Long> normalized = new LinkedHashSet<>();
+        for (Long roleId : roleIds)
+        {
+            if (roleId == null || roleId <= 0)
+            {
+                throw badRequest("角色ID必须为正整数");
+            }
+            if (!normalized.add(roleId))
+            {
+                throw badRequest("角色ID存在重复值：" + roleId);
+            }
+        }
+        return new ArrayList<>(normalized);
+    }
+
+    /** 注册角色管理页面允许导出的五个业务列及其页面显示值。 */
+    private Map<String, CurrentViewExcelExporter.Column<SysRole>> currentViewRegistry()
+    {
+        Map<String, CurrentViewExcelExporter.Column<SysRole>> registry = new LinkedHashMap<>();
+        registry.put("roleName", registeredColumn("roleName", "角色名称", 180, SysRole::getRoleName));
+        registry.put("userCount", registeredColumn("userCount", "关联用户", 120,
+            role -> String.valueOf(role.getUserCount() == null ? 0 : role.getUserCount()) + " 人"));
+        registry.put("remark", registeredColumn("remark", "描述", 240, SysRole::getRemark));
+        registry.put("updateTime", registeredColumn("updateTime", "更新时间", 170, this::formatRoleTime));
+        registry.put("status", registeredColumn("status", "状态", 120, role -> statusLabel(role.getStatus())));
+        return registry;
+    }
+
+    /** 创建一个代码注册的角色管理当前视图导出列。 */
+    private <T> CurrentViewExcelExporter.Column<T> registeredColumn(String key, String title, int width,
+            Function<T, Object> extractor)
+    {
+        return new CurrentViewExcelExporter.Column<>(key, title, width, extractor);
+    }
+
+    /** 按前端最终列顺序解析白名单列，并校验重复列和列宽。 */
+    private <T> List<CurrentViewExcelExporter.Column<T>> resolveCurrentViewColumns(
+            List<ExportViewColumn> requested, Map<String, CurrentViewExcelExporter.Column<T>> registry)
+    {
+        List<CurrentViewExcelExporter.Column<T>> resolved = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (ExportViewColumn requestColumn : requested)
+        {
+            if (requestColumn == null || StringUtils.isEmpty(trimToNull(requestColumn.getColumnKey())))
+            {
+                throw badRequest("当前视图存在空列标识");
+            }
+            String columnKey = requestColumn.getColumnKey().trim();
+            if (!seen.add(columnKey))
+            {
+                throw badRequest("当前视图存在重复列：" + columnKey);
+            }
+            CurrentViewExcelExporter.Column<T> registered = registry.get(columnKey);
+            if (registered == null)
+            {
+                throw badRequest("当前视图包含未注册或不可导出的列：" + columnKey);
+            }
+            Integer requestedWidth = requestColumn.getWidth();
+            if (requestedWidth != null && (requestedWidth < 80 || requestedWidth > 2000))
+            {
+                throw badRequest("列宽必须在80到2000像素之间：" + columnKey);
+            }
+            int width = requestedWidth == null ? registered.width() : requestedWidth;
+            resolved.add(new CurrentViewExcelExporter.Column<>(registered.key(), registered.title(), width,
+                registered.valueExtractor()));
+        }
+        return resolved;
+    }
+
+    /** 按角色列表排序白名单构造稳定排序，并确保升降序均保持空值后置。 */
+    private Comparator<SysRole> currentViewComparator(String orderByColumn, String isAsc)
+    {
+        boolean descending = "descending".equalsIgnoreCase(isAsc);
+        if (StringUtils.isNotEmpty(trimToNull(isAsc)) && !descending
+                && !"ascending".equalsIgnoreCase(isAsc))
+        {
+            throw badRequest("当前列表不支持排序方向：" + isAsc);
+        }
+        Comparator<SysRole> comparator = switch (orderByColumn)
+        {
+            case "roleName" -> stringComparator(SysRole::getRoleName, descending);
+            case "userCount" -> Comparator.comparing(SysRole::getUserCount,
+                nullableValueComparator(descending));
+            case "remark" -> stringComparator(SysRole::getRemark, descending);
+            case "updateTime" -> Comparator.comparing(this::effectiveRoleTime,
+                nullableValueComparator(descending));
+            case "status" -> stringComparator(SysRole::getStatus, descending);
+            default -> throw badRequest("当前列表不支持排序字段：" + orderByColumn);
+        };
+        return comparator.thenComparing(SysRole::getRoleId, Comparator.nullsLast(Long::compareTo));
+    }
+
+    /** 创建升降序均空值后置的字段比较器。 */
+    private <T extends Comparable<? super T>> Comparator<T> nullableValueComparator(boolean descending)
+    {
+        Comparator<T> comparator = Comparator.naturalOrder();
+        return Comparator.nullsLast(descending ? comparator.reversed() : comparator);
+    }
+
+    /** 创建空值后置的字符串字段比较器。 */
+    private Comparator<SysRole> stringComparator(Function<SysRole, String> extractor, boolean descending)
+    {
+        return Comparator.comparing(extractor, nullableValueComparator(descending));
+    }
+
+    /** 返回页面显示使用的更新时间，缺少更新时间时回退创建时间。 */
+    private Date effectiveRoleTime(SysRole role)
+    {
+        return role.getUpdateTime() == null ? role.getCreateTime() : role.getUpdateTime();
+    }
+
+    /** 将角色时间转换为页面格式，无时间时显示占位符。 */
+    private String formatRoleTime(SysRole role)
+    {
+        Date value = effectiveRoleTime(role);
+        return value == null ? "-" : DateUtils.parseDateToStr("yyyy-MM-dd HH:mm:ss", value);
+    }
+
+    /** 将角色状态编码转换为页面文本，未知历史值原样保留。 */
+    private String statusLabel(String value)
+    {
+        return value == null || "0".equals(value) ? "启用" : "停用";
+    }
+
+    /** 清理查询文本两端空白，空文本不下传数据库。 */
+    private String trimToNull(String value)
+    {
+        if (value == null)
+        {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    /** 创建统一的 HTTP 400 业务异常。 */
+    private ServiceException badRequest(String message)
+    {
+        return new ServiceException(message, HttpStatus.BAD_REQUEST);
     }
 
     /**

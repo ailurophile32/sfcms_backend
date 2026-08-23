@@ -2,8 +2,10 @@ package com.liangyu.system.service;
 
 import java.util.List;
 import java.util.Set;
+import jakarta.servlet.http.HttpServletResponse;
 import com.liangyu.common.core.domain.entity.SysRole;
 import com.liangyu.system.domain.SysUserRole;
+import com.liangyu.system.domain.vo.SysRoleCurrentViewExportRequest;
 
 /**
  * 角色业务层
@@ -19,6 +21,16 @@ public interface ISysRoleService
      * @return 角色数据集合信息
      */
     public List<SysRole> selectRoleList(SysRole role);
+
+    /**
+     * 按角色管理当前最终可见列导出全部匹配或所选角色。
+     *
+     * @param query 数据权限和数据库筛选载体
+     * @param response HTTP响应
+     * @param request 当前视图、范围、筛选和排序参数
+     */
+    public void exportCurrentView(SysRole query, HttpServletResponse response,
+        SysRoleCurrentViewExportRequest request);
 
     /**
      * 查询远程下拉候选角色，并补齐已选角色回显。
