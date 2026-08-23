@@ -3,12 +3,18 @@ package com.liangyu.system.service.impl;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.liangyu.common.constant.HttpStatus;
 import com.liangyu.common.exception.ServiceException;
+import com.liangyu.common.utils.DateUtils;
 import com.liangyu.common.utils.StringUtils;
+import com.liangyu.common.utils.poi.CurrentViewExcelExporter;
 import com.liangyu.system.domain.SfInternalWitnessPlan;
 import com.liangyu.system.domain.SfWitnessNotice;
 import com.liangyu.system.domain.SysWorkflowInstance;
 import com.liangyu.system.domain.SysWorkflowTask;
+import com.liangyu.system.domain.vo.CurrentViewExportScope;
+import com.liangyu.system.domain.vo.ExportViewColumn;
+import com.liangyu.system.domain.vo.SfWitnessNoticeCurrentViewExportRequest;
 import com.liangyu.system.domain.vo.SfWitnessNoticeExportVo;
 import com.liangyu.system.enums.BusinessFormKey;
 import com.liangyu.system.enums.SfInternalWitnessPlanStatus;
@@ -24,10 +30,16 @@ import com.liangyu.system.service.ISfWitnessNoticeService;
 import com.liangyu.system.service.ISysFormCodeService;
 import com.liangyu.system.service.ISysWorkflowInstanceService;
 import java.util.ArrayList;
+import jakarta.servlet.http.HttpServletResponse;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -124,6 +136,249 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
             rows.add(row);
         }
         return rows;
+    }
+
+    /**
+     * 按见证通知当前可见列导出全部匹配或所选记录。
+     *
+     * @param response HTTP响应
+     * @param request 当前视图、范围、筛选和排序参数
+     */
+    @Override
+    public void exportCurrentView(HttpServletResponse response, SfWitnessNoticeCurrentViewExportRequest request)
+    {
+        validateCurrentViewRequest(request);
+        List<CurrentViewExcelExporter.Column<SfWitnessNotice>> columns = resolveCurrentViewColumns(
+            request.getView().getColumns(), currentViewRegistry());
+        List<SfWitnessNotice> rows = resolveCurrentViewNotices(request);
+        if (rows.isEmpty())
+        {
+            throw badRequest(CurrentViewExportScope.ALL.equals(request.getScope())
+                ? "当前筛选条件下没有可导出的见证通知" : "请选择要导出的见证通知");
+        }
+        CurrentViewExcelExporter.export(response, rows, columns, "见证通知当前列表",
+            "见证通知当前列表.xlsx");
+    }
+
+    /** 校验见证通知当前视图的结构、表格标识、筛选枚举和排序参数。 */
+    private void validateCurrentViewRequest(SfWitnessNoticeCurrentViewExportRequest request)
+    {
+        if (request == null)
+        {
+            throw badRequest("导出参数不能为空");
+        }
+        request.assertNoUnknownFields();
+        if (request.getScope() == null)
+        {
+            throw badRequest("导出范围必须为 ALL 或 SELECTED");
+        }
+        if (request.getView() == null || StringUtils.isBlank(trimToNull(request.getView().getTableName())))
+        {
+            throw badRequest("当前视图表格标识不能为空");
+        }
+        if (!"plan-witness-notice".equals(request.getView().getTableName().trim()))
+        {
+            throw badRequest("当前接口不支持表格标识：" + request.getView().getTableName());
+        }
+        if (request.getView().getColumns() == null || request.getView().getColumns().isEmpty())
+        {
+            throw badRequest("当前视图至少保留一个可导出业务列");
+        }
+        validateRange(request.getCustomerWitness(), 0, 1, "客户见证筛选值不正确");
+        validateRange(request.getIsNuclear(), 0, 1, "是否核电筛选值不正确");
+        validateRange(request.getStage(), STAGE_ENTRY, STAGE_CLOSE, "阶段筛选值不正确");
+        validateRange(request.getStatus(), STATUS_DRAFT, STATUS_TERMINATED, "状态筛选值不正确");
+        if (StringUtils.isBlank(trimToNull(request.getOrderByColumn()))
+                && StringUtils.isNotBlank(trimToNull(request.getIsAsc())))
+        {
+            throw badRequest("排序方向必须与排序字段同时提交");
+        }
+    }
+
+    /** 按全部或所选范围查询见证通知，并保留 Mapper 返回的当前列表数据库排序。 */
+    private List<SfWitnessNotice> resolveCurrentViewNotices(SfWitnessNoticeCurrentViewExportRequest request)
+    {
+        SfWitnessNotice query = new SfWitnessNotice();
+        List<Long> selectedIds = List.of();
+        if (CurrentViewExportScope.SELECTED.equals(request.getScope()))
+        {
+            selectedIds = normalizeSelectedNoticeIds(request.getNoticeIds());
+            query.setNoticeIds(selectedIds.stream().map(String::valueOf).collect(Collectors.joining(",")));
+        }
+        else
+        {
+            query.setNoticeNo(trimToNull(request.getNoticeNo()));
+            query.setComponentName(trimToNull(request.getComponentName()));
+            query.setSupplierName(trimToNull(request.getSupplierName()));
+            query.setCustomerWitness(request.getCustomerWitness());
+            query.setIsNuclear(request.getIsNuclear());
+            query.setStage(request.getStage());
+            query.setStatus(request.getStatus());
+            query.setFilter(trimToNull(request.getFilter()));
+        }
+        applyCurrentViewOrder(query, request.getOrderByColumn(), request.getIsAsc());
+
+        List<SfWitnessNotice> queried = selectWitnessNoticeList(query);
+        List<SfWitnessNotice> notices = queried == null ? new ArrayList<>() : new ArrayList<>(queried);
+        if (CurrentViewExportScope.SELECTED.equals(request.getScope()))
+        {
+            Set<Long> foundNoticeIds = new HashSet<>();
+            for (SfWitnessNotice notice : notices)
+            {
+                if (notice != null && notice.getNoticeId() != null)
+                {
+                    foundNoticeIds.add(notice.getNoticeId());
+                }
+            }
+            for (Long noticeId : selectedIds)
+            {
+                if (!foundNoticeIds.contains(noticeId))
+                {
+                    throw badRequest("见证通知ID " + noticeId + " 不存在或不可导出");
+                }
+            }
+        }
+        return notices;
+    }
+
+    /** 校验当前列表排序字段和方向，并写入仅供 Mapper 使用的固定白名单参数。 */
+    private void applyCurrentViewOrder(SfWitnessNotice query, String orderByColumn, String isAsc)
+    {
+        String requestedColumn = trimToNull(orderByColumn);
+        if (requestedColumn == null)
+        {
+            return;
+        }
+        String normalizedColumn = switch (requestedColumn)
+        {
+            case "noticeNo", "categoryType", "productType", "componentName", "supplierName",
+                    "customerWitness", "isNuclear", "witnessDate", "progress", "stage" -> requestedColumn;
+            default -> throw badRequest("当前列表不支持排序字段：" + orderByColumn);
+        };
+
+        String direction = trimToNull(isAsc);
+        boolean descending = "descending".equalsIgnoreCase(direction) || "desc".equalsIgnoreCase(direction);
+        if (direction != null && !descending && !"ascending".equalsIgnoreCase(direction)
+                && !"asc".equalsIgnoreCase(direction))
+        {
+            throw badRequest("当前列表不支持排序方向：" + isAsc);
+        }
+        query.getParams().put("exportOrderByColumn", normalizedColumn);
+        query.getParams().put("exportDescending", descending);
+    }
+
+    /** 校验并规范化所选见证通知ID，禁止空值、非正数和重复值。 */
+    private List<Long> normalizeSelectedNoticeIds(List<Long> noticeIds)
+    {
+        if (noticeIds == null || noticeIds.isEmpty())
+        {
+            throw badRequest("请选择要导出的见证通知");
+        }
+        LinkedHashSet<Long> normalized = new LinkedHashSet<>();
+        for (Long noticeId : noticeIds)
+        {
+            if (noticeId == null || noticeId <= 0)
+            {
+                throw badRequest("见证通知ID必须为正整数");
+            }
+            if (!normalized.add(noticeId))
+            {
+                throw badRequest("见证通知ID存在重复值：" + noticeId);
+            }
+        }
+        return new ArrayList<>(normalized);
+    }
+
+    /** 注册见证通知当前列表允许导出的十个业务列及页面显示值。 */
+    private Map<String, CurrentViewExcelExporter.Column<SfWitnessNotice>> currentViewRegistry()
+    {
+        Map<String, CurrentViewExcelExporter.Column<SfWitnessNotice>> registry = new LinkedHashMap<>();
+        registry.put("noticeNo", registeredColumn("noticeNo", "通知单编号", 190, SfWitnessNotice::getNoticeNo));
+        registry.put("categoryType", registeredColumn("categoryType", "大分类", 120,
+            SfWitnessNotice::getCategoryTypeLabel));
+        registry.put("productType", registeredColumn("productType", "产品类型", 120,
+            SfWitnessNotice::getProductTypeLabel));
+        registry.put("componentName", registeredColumn("componentName", "见证部件", 180,
+            SfWitnessNotice::getComponentName));
+        registry.put("supplierName", registeredColumn("supplierName", "供方名称", 180,
+            SfWitnessNotice::getSupplierName));
+        registry.put("customerWitness", registeredColumn("customerWitness", "客户见证", 110,
+            notice -> currentViewText(notice.getCustomerWitnessLabel())));
+        registry.put("isNuclear", registeredColumn("isNuclear", "是否核电", 110,
+            notice -> currentViewText(notice.getIsNuclearLabel())));
+        registry.put("witnessDate", registeredColumn("witnessDate", "见证日期", 130,
+            notice -> formatCurrentViewDate(notice.getWitnessDate())));
+        registry.put("progress", registeredColumn("progress", "进度", 160, SfWitnessNotice::getProgress));
+        registry.put("stage", registeredColumn("stage", "当前阶段", 190, SfWitnessNotice::getStageLabel));
+        return registry;
+    }
+
+    /** 创建服务端固定标题、默认宽度和值提取函数绑定的注册列。 */
+    private <T> CurrentViewExcelExporter.Column<T> registeredColumn(String key, String title, int width,
+            Function<T, Object> extractor)
+    {
+        return new CurrentViewExcelExporter.Column<>(key, title, width, extractor);
+    }
+
+    /** 按前端最终列顺序解析白名单列，并校验重复列和列宽。 */
+    private <T> List<CurrentViewExcelExporter.Column<T>> resolveCurrentViewColumns(
+            List<ExportViewColumn> requested, Map<String, CurrentViewExcelExporter.Column<T>> registry)
+    {
+        List<CurrentViewExcelExporter.Column<T>> resolved = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (ExportViewColumn requestColumn : requested)
+        {
+            if (requestColumn == null || StringUtils.isBlank(trimToNull(requestColumn.getColumnKey())))
+            {
+                throw badRequest("当前视图存在空列标识");
+            }
+            String columnKey = requestColumn.getColumnKey().trim();
+            if (!seen.add(columnKey))
+            {
+                throw badRequest("当前视图存在重复列：" + columnKey);
+            }
+            CurrentViewExcelExporter.Column<T> registered = registry.get(columnKey);
+            if (registered == null)
+            {
+                throw badRequest("当前视图包含未注册或不可导出的列：" + columnKey);
+            }
+            Integer requestedWidth = requestColumn.getWidth();
+            if (requestedWidth != null && (requestedWidth < 80 || requestedWidth > 2000))
+            {
+                throw badRequest("列宽必须在80到2000像素之间：" + columnKey);
+            }
+            int width = requestedWidth == null ? registered.width() : requestedWidth;
+            resolved.add(new CurrentViewExcelExporter.Column<>(registered.key(), registered.title(), width,
+                registered.valueExtractor()));
+        }
+        return resolved;
+    }
+
+    /** 校验可选整数筛选范围。 */
+    private void validateRange(Integer value, int min, int max, String message)
+    {
+        if (value != null && (value < min || value > max))
+        {
+            throw badRequest(message);
+        }
+    }
+
+    /** 将页面以短横线展示的空文本转换为相同导出值。 */
+    private String currentViewText(String value)
+    {
+        return StringUtils.isEmpty(value) ? "-" : value;
+    }
+
+    /** 将见证日期转换为当前列表使用的日期格式。 */
+    private String formatCurrentViewDate(Date value)
+    {
+        return value == null ? "-" : DateUtils.parseDateToStr("yyyy-MM-dd", value);
+    }
+
+    /** 创建统一的HTTP 400导出参数异常。 */
+    private ServiceException badRequest(String message)
+    {
+        return new ServiceException(message, HttpStatus.BAD_REQUEST);
     }
 
     @Override
@@ -1389,6 +1644,16 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         {
             throw new ServiceException("见证通知不能为空");
         }
+    }
+
+    /** 将可选文本筛选去除首尾空格，空白值归一化为null。 */
+    private String trimToNull(String value)
+    {
+        if (value == null || value.trim().isEmpty())
+        {
+            return null;
+        }
+        return value.trim();
     }
 
     private String trim(String value)
