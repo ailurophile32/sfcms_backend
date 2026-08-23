@@ -687,6 +687,7 @@ class SfDispatchPlanServiceImplTest
         SfDispatchPlanExportRequest request = new SfDispatchPlanExportRequest();
         request.setPlanId(1L);
         request.setPlanIds(new Long[] {2L, 1L});
+        request.setIds(new Long[] {3L, 2L});
         MockHttpServletResponse response = new MockHttpServletResponse();
 
         service.exportDispatchPlan(response, request);

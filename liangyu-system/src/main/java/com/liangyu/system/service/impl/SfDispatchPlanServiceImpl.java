@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Function;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.poi.ss.usermodel.Cell;
@@ -29,6 +30,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
+import com.liangyu.common.constant.HttpStatus;
 import com.liangyu.common.constant.UserConstants;
 import com.liangyu.common.config.serializer.FlexibleDateDeserializer;
 import com.liangyu.common.exception.ServiceException;
@@ -39,13 +41,17 @@ import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils;
 import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ErrorDetail;
 import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ErrorMark;
 import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ImportSummary;
+import com.liangyu.common.utils.poi.CurrentViewExcelExporter;
 import com.liangyu.common.utils.poi.ExcelUtil;
 import com.liangyu.system.domain.SfDictData;
 import com.liangyu.system.domain.SfDispatchImportLog;
 import com.liangyu.system.domain.SfDispatchImportLogError;
 import com.liangyu.system.domain.SfDispatchPlan;
 import com.liangyu.system.domain.SfDispatchPlanDetail;
+import com.liangyu.system.domain.vo.CurrentViewExportScope;
+import com.liangyu.system.domain.vo.ExportViewColumn;
 import com.liangyu.system.domain.vo.SfDispatchImportErrorVo;
+import com.liangyu.system.domain.vo.SfDispatchPlanCurrentViewExportRequest;
 import com.liangyu.system.domain.vo.SfDispatchPlanExportRequest;
 import com.liangyu.system.domain.vo.SfDispatchPlanExportVo;
 import com.liangyu.system.enums.SfDispatchImportStatus;
@@ -72,6 +78,8 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
     private static final String MANUFACTURING_SHEET_NAME = "制造作业计划";
 
     private static final String ACTION_ITEM_SHEET_NAME = "行动项跟踪";
+
+    private static final String LEGACY_ACTION_ITEM_SHEET_NAME = "行动项";
 
     private static final String EXTERNAL_SERVICE_SHEET_KEY = "外部服务";
 
@@ -222,7 +230,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
     {
         Map<String, List<String>> sheets = new LinkedHashMap<>();
         sheets.put(MANUFACTURING_SHEET_NAME, List.of(MANUFACTURING_SHEET_NAME));
-        sheets.put(ACTION_ITEM_SHEET_NAME, List.of(ACTION_ITEM_SHEET_NAME));
+        sheets.put(ACTION_ITEM_SHEET_NAME, List.of(ACTION_ITEM_SHEET_NAME, LEGACY_ACTION_ITEM_SHEET_NAME));
         sheets.put(EXTERNAL_SERVICE_SHEET_KEY, List.of(EXTERNAL_SERVICE_SHEET_KEY));
         sheets.put(EQUIPMENT_REPAIR_SHEET_KEY, List.of(EQUIPMENT_REPAIR_SHEET_KEY));
         sheets.put(STAFF_CAPABILITY_SHEET_KEY, List.of(STAFF_CAPABILITY_SHEET_KEY));
@@ -560,6 +568,335 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
     }
 
     /**
+     * 按当前用户提交的受控列表视图导出生产调度主表或制造作业计划明细。
+     *
+     * @param response HTTP 响应
+     * @param request 当前视图、范围、筛选和排序参数
+     */
+    @Override
+    public void exportCurrentView(HttpServletResponse response, SfDispatchPlanCurrentViewExportRequest request)
+    {
+        validateCurrentViewRequest(request);
+        String tableName = request.getView().getTableName();
+        if ("plan-production-schedule".equals(tableName))
+        {
+            List<CurrentViewExcelExporter.Column<SfDispatchPlan>> columns = resolveCurrentViewColumns(
+                request.getView().getColumns(), mainCurrentViewRegistry());
+            List<SfDispatchPlan> rows = resolveCurrentViewPlans(request);
+            if (rows.isEmpty())
+            {
+                throw badRequest(CurrentViewExportScope.ALL.equals(request.getScope())
+                    ? "当前筛选条件下没有可导出的生产调度计划" : "请选择要导出的生产调度计划");
+            }
+            CurrentViewExcelExporter.export(response, rows, columns, "生产调度计划当前列表", "生产调度计划当前列表.xlsx");
+            return;
+        }
+
+        Map<String, String> workAreaLabels = loadWorkAreaDicts().stream()
+            .collect(java.util.stream.Collectors.toMap(SfDictData::getDictValue, SfDictData::getDictLabel,
+                (left, right) -> left, LinkedHashMap::new));
+        List<CurrentViewExcelExporter.Column<SfDispatchPlanDetail>> columns = resolveCurrentViewColumns(
+            request.getView().getColumns(), detailCurrentViewRegistry(workAreaLabels));
+        List<SfDispatchPlanDetail> rows = resolveCurrentViewDetails(request);
+        if (rows.isEmpty())
+        {
+            throw badRequest(CurrentViewExportScope.ALL.equals(request.getScope())
+                ? "当前筛选条件下没有可导出的制造作业计划明细" : "请选择要导出的制造作业计划明细");
+        }
+        CurrentViewExcelExporter.export(response, rows, columns, "制造作业计划当前明细", "制造作业计划当前明细.xlsx");
+    }
+
+    /** 校验导出范围、表格标识和非空列快照，拒绝未声明字段与不支持的表格。 */
+    private void validateCurrentViewRequest(SfDispatchPlanCurrentViewExportRequest request)
+    {
+        if (request == null)
+        {
+            throw badRequest("导出参数不能为空");
+        }
+        request.assertNoUnknownFields();
+        if (request.getScope() == null)
+        {
+            throw badRequest("导出范围必须为 ALL 或 SELECTED");
+        }
+        if (request.getView() == null || StringUtils.isBlank(request.getView().getTableName()))
+        {
+            throw badRequest("当前视图表格标识不能为空");
+        }
+        String tableName = request.getView().getTableName();
+        if (!"plan-production-schedule".equals(tableName)
+            && !"plan-production-schedule-detail".equals(tableName))
+        {
+            throw badRequest("当前接口不支持表格标识：" + tableName);
+        }
+        if (request.getView().getColumns() == null || request.getView().getColumns().isEmpty())
+        {
+            throw badRequest("当前视图至少保留一个可导出业务列");
+        }
+        if (StringUtils.isBlank(request.getOrderByColumn()) && StringUtils.isNotBlank(request.getIsAsc()))
+        {
+            throw badRequest("排序方向必须与排序字段同时提交");
+        }
+    }
+
+    /** 按全部或所选范围读取主列表数据，并应用请求中的受控排序。 */
+    private List<SfDispatchPlan> resolveCurrentViewPlans(SfDispatchPlanCurrentViewExportRequest request)
+    {
+        if (CurrentViewExportScope.SELECTED.equals(request.getScope()))
+        {
+            List<Long> planIds = normalizeSelectedIds(request.getPlanIds(), "生产调度计划");
+            List<SfDispatchPlan> plans = new ArrayList<>();
+            for (Long planId : planIds)
+            {
+                SfDispatchPlan plan = dispatchPlanMapper.selectDispatchPlanById(planId);
+                if (plan == null)
+                {
+                    throw badRequest("生产调度计划ID " + planId + " 不存在或已失效");
+                }
+                plans.add(plan);
+            }
+            if (StringUtils.isNotBlank(request.getOrderByColumn()))
+            {
+                plans.sort(currentViewPlanComparator(request.getOrderByColumn(), request.getIsAsc()));
+            }
+            return plans;
+        }
+
+        SfDispatchPlan query = new SfDispatchPlan();
+        query.setPlanCycle(StringUtils.trimToNull(request.getPlanCycle()));
+        query.setMeetingTitle(StringUtils.trimToNull(request.getMeetingTitle()));
+        query.setSourceFileName(StringUtils.trimToNull(request.getSourceFileName()));
+        query.setFilter(StringUtils.trimToNull(request.getFilter()));
+        List<SfDispatchPlan> plans = new ArrayList<>(dispatchPlanMapper.selectDispatchPlanList(query));
+        if (StringUtils.isNotBlank(request.getOrderByColumn()))
+        {
+            plans.sort(currentViewPlanComparator(request.getOrderByColumn(), request.getIsAsc()));
+        }
+        return plans;
+    }
+
+    /** 按当前计划读取全部或所选明细，并在写文件前完成归属及排序校验。 */
+    private List<SfDispatchPlanDetail> resolveCurrentViewDetails(SfDispatchPlanCurrentViewExportRequest request)
+    {
+        Long planId = request.getPlanId();
+        if (planId == null || planId <= 0 || dispatchPlanMapper.selectDispatchPlanById(planId) == null)
+        {
+            throw badRequest("生产调度计划不存在或已失效");
+        }
+        if (CurrentViewExportScope.SELECTED.equals(request.getScope()))
+        {
+            List<Long> detailIds = normalizeSelectedIds(request.getDetailIds(), "制造作业计划明细");
+            List<SfDispatchPlanDetail> details = new ArrayList<>();
+            for (Long detailId : detailIds)
+            {
+                SfDispatchPlanDetail detail = dispatchPlanMapper.selectDispatchPlanDetailById(detailId);
+                if (detail == null)
+                {
+                    throw badRequest("制造作业计划明细ID " + detailId + " 不存在或已失效");
+                }
+                if (!Objects.equals(planId, detail.getPlanId()))
+                {
+                    throw badRequest("制造作业计划明细ID " + detailId + " 不属于当前生产调度计划");
+                }
+                details.add(detail);
+            }
+            if (StringUtils.isNotBlank(request.getOrderByColumn()))
+            {
+                details.sort(currentViewDetailComparator(request.getOrderByColumn(), request.getIsAsc()));
+            }
+            return details;
+        }
+
+        SfDispatchPlanDetail query = new SfDispatchPlanDetail();
+        query.setPlanId(planId);
+        query.setJobNo(StringUtils.trimToNull(request.getJobNo()));
+        query.setProductType(StringUtils.trimToNull(request.getProductType()));
+        query.setProductionLine(StringUtils.trimToNull(request.getProductionLine()));
+        query.setProcessName(StringUtils.trimToNull(request.getProcessName()));
+        query.setWitnessPlanStatus(request.getWitnessPlanStatus());
+        query.setWorkArea(StringUtils.trimToNull(request.getWorkArea()));
+        query.setFilter(StringUtils.trimToNull(request.getFilter()));
+        List<SfDispatchPlanDetail> details = new ArrayList<>(dispatchPlanMapper.selectDispatchPlanDetailList(query));
+        if (StringUtils.isNotBlank(request.getOrderByColumn()))
+        {
+            details.sort(currentViewDetailComparator(request.getOrderByColumn(), request.getIsAsc()));
+        }
+        return details;
+    }
+
+    /** 校验所选主键非空、为正数且不重复，返回保持请求顺序的安全副本。 */
+    private List<Long> normalizeSelectedIds(List<Long> ids, String businessName)
+    {
+        if (ids == null || ids.isEmpty())
+        {
+            throw badRequest("请选择要导出的" + businessName);
+        }
+        LinkedHashSet<Long> normalized = new LinkedHashSet<>();
+        for (Long id : ids)
+        {
+            if (id == null || id <= 0)
+            {
+                throw badRequest(businessName + "ID必须为正整数");
+            }
+            if (!normalized.add(id))
+            {
+                throw badRequest(businessName + "ID存在重复值：" + id);
+            }
+        }
+        return new ArrayList<>(normalized);
+    }
+
+    /** 注册生产调度主列表允许导出的字段、服务端标题、默认宽度和值转换。 */
+    private Map<String, CurrentViewExcelExporter.Column<SfDispatchPlan>> mainCurrentViewRegistry()
+    {
+        Map<String, CurrentViewExcelExporter.Column<SfDispatchPlan>> registry = new LinkedHashMap<>();
+        registry.put("planCycle", registeredColumn("planCycle", "调度日期", 140, SfDispatchPlan::getPlanCycle));
+        registry.put("meetingTitle", registeredColumn("meetingTitle", "纪要标题", 300, SfDispatchPlan::getMeetingTitle));
+        registry.put("sourceFileName", registeredColumn("sourceFileName", "来源文件", 240,
+            SfDispatchPlan::getSourceFileName));
+        registry.put("manufacturingPlanCount", registeredColumn("manufacturingPlanCount", "计划条目", 110,
+            SfDispatchPlan::getManufacturingPlanCount));
+        registry.put("createTime", registeredColumn("createTime", "导入时间", 180,
+            plan -> formatDate(plan.getCreateTime(), "yyyy-MM-dd HH:mm:ss")));
+        return registry;
+    }
+
+    /** 注册制造作业计划明细允许导出的字段、服务端标题、默认宽度和值转换。 */
+    private Map<String, CurrentViewExcelExporter.Column<SfDispatchPlanDetail>> detailCurrentViewRegistry(
+        Map<String, String> workAreaLabels)
+    {
+        Map<String, CurrentViewExcelExporter.Column<SfDispatchPlanDetail>> registry = new LinkedHashMap<>();
+        registry.put("jobNo", registeredColumn("jobNo", "工号", 150, SfDispatchPlanDetail::getJobNo));
+        registry.put("productType", registeredColumn("productType", "产品类型", 140,
+            SfDispatchPlanDetail::getProductType));
+        registry.put("productionLine", registeredColumn("productionLine", "条线", 120,
+            SfDispatchPlanDetail::getProductionLine));
+        registry.put("processName", registeredColumn("processName", "工序", 240,
+            SfDispatchPlanDetail::getProcessName));
+        registry.put("planStartDate", registeredColumn("planStartDate", "计划开始日期", 140,
+            detail -> formatDate(detail.getPlanStartDate(), "yyyy-MM-dd")));
+        registry.put("planFinishDate", registeredColumn("planFinishDate", "计划完工日期", 240,
+            detail -> formatDate(detail.getPlanFinishDate(), "yyyy-MM-dd")));
+        registry.put("witnessPlanStatus", registeredColumn("witnessPlanStatus", "见证状态", 120,
+            detail -> witnessPlanStatusLabel(detail.getWitnessPlanStatus())));
+        registry.put("workArea", registeredColumn("workArea", "执行工区", 140,
+            detail -> workAreaLabels.getOrDefault(detail.getWorkArea(), detail.getWorkArea())));
+        return registry;
+    }
+
+    /** 创建绑定稳定列标识、标题、默认宽度和值提取函数的服务端注册列。 */
+    private <T> CurrentViewExcelExporter.Column<T> registeredColumn(String key, String title, int width,
+        Function<T, Object> extractor)
+    {
+        return new CurrentViewExcelExporter.Column<>(key, title, width, extractor);
+    }
+
+    /** 按前端最终顺序解析白名单列，并校验空列、重复列、未知列及宽度范围。 */
+    private <T> List<CurrentViewExcelExporter.Column<T>> resolveCurrentViewColumns(List<ExportViewColumn> requested,
+        Map<String, CurrentViewExcelExporter.Column<T>> registry)
+    {
+        List<CurrentViewExcelExporter.Column<T>> resolved = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (ExportViewColumn requestColumn : requested)
+        {
+            if (requestColumn == null || StringUtils.isBlank(requestColumn.getColumnKey()))
+            {
+                throw badRequest("当前视图存在空列标识");
+            }
+            String columnKey = requestColumn.getColumnKey().trim();
+            if (!seen.add(columnKey))
+            {
+                throw badRequest("当前视图存在重复列：" + columnKey);
+            }
+            CurrentViewExcelExporter.Column<T> registered = registry.get(columnKey);
+            if (registered == null)
+            {
+                throw badRequest("当前视图包含未注册或不可导出的列：" + columnKey);
+            }
+            Integer requestedWidth = requestColumn.getWidth();
+            if (requestedWidth != null && (requestedWidth < 80 || requestedWidth > 2000))
+            {
+                throw badRequest("列宽必须在80到2000像素之间：" + columnKey);
+            }
+            int width = requestedWidth == null ? registered.width() : requestedWidth;
+            resolved.add(new CurrentViewExcelExporter.Column<>(registered.key(), registered.title(), width,
+                registered.valueExtractor()));
+        }
+        return resolved;
+    }
+
+    /** 将主列表允许的排序字段和方向转换为不含动态 SQL 的内存比较器。 */
+    private Comparator<SfDispatchPlan> currentViewPlanComparator(String orderByColumn, String isAsc)
+    {
+        boolean descending = isDescending(isAsc);
+        Comparator<SfDispatchPlan> comparator = switch (StringUtils.defaultString(orderByColumn))
+        {
+            case "planCycle" -> comparingCurrentView(SfDispatchPlan::getPlanCycle, String::compareTo, descending);
+            case "meetingTitle" -> comparingCurrentView(SfDispatchPlan::getMeetingTitle, String::compareTo, descending);
+            case "sourceFileName" -> comparingCurrentView(SfDispatchPlan::getSourceFileName, String::compareTo, descending);
+            case "manufacturingPlanCount" -> comparingCurrentView(SfDispatchPlan::getManufacturingPlanCount,
+                Integer::compareTo, descending);
+            case "createTime" -> comparingCurrentView(SfDispatchPlan::getCreateTime, Date::compareTo, descending);
+            default -> throw badRequest("当前主列表不支持排序字段：" + orderByColumn);
+        };
+        return comparator.thenComparing(SfDispatchPlan::getPlanId, Comparator.nullsLast(Long::compareTo));
+    }
+
+    /** 将明细允许的排序字段和方向转换为不含动态 SQL 的内存比较器。 */
+    private Comparator<SfDispatchPlanDetail> currentViewDetailComparator(String orderByColumn, String isAsc)
+    {
+        boolean descending = isDescending(isAsc);
+        Comparator<SfDispatchPlanDetail> comparator = switch (StringUtils.defaultString(orderByColumn))
+        {
+            case "jobNo" -> comparingCurrentView(SfDispatchPlanDetail::getJobNo, String::compareTo, descending);
+            case "productType" -> comparingCurrentView(SfDispatchPlanDetail::getProductType, String::compareTo, descending);
+            case "productionLine" -> comparingCurrentView(SfDispatchPlanDetail::getProductionLine, String::compareTo, descending);
+            case "processName" -> comparingCurrentView(SfDispatchPlanDetail::getProcessName, String::compareTo, descending);
+            case "planStartDate" -> comparingCurrentView(SfDispatchPlanDetail::getPlanStartDate, Date::compareTo, descending);
+            case "planFinishDate" -> comparingCurrentView(SfDispatchPlanDetail::getPlanFinishDate, Date::compareTo, descending);
+            case "witnessPlanStatus" -> comparingCurrentView(SfDispatchPlanDetail::getWitnessPlanStatus,
+                Integer::compareTo, descending);
+            case "workArea" -> comparingCurrentView(SfDispatchPlanDetail::getWorkArea, String::compareTo, descending);
+            default -> throw badRequest("当前明细不支持排序字段：" + orderByColumn);
+        };
+        return comparator.thenComparing(SfDispatchPlanDetail::getDetailId, Comparator.nullsLast(Long::compareTo));
+    }
+
+    /** 创建始终保持空值后置的升降序比较器。 */
+    private <T, U> Comparator<T> comparingCurrentView(Function<T, U> extractor, Comparator<U> valueComparator,
+        boolean descending)
+    {
+        Comparator<U> orderedValues = descending ? valueComparator.reversed() : valueComparator;
+        return Comparator.comparing(extractor, Comparator.nullsLast(orderedValues));
+    }
+
+    /** 校验并解析前端排序方向。 */
+    private boolean isDescending(String isAsc)
+    {
+        String direction = StringUtils.trimToNull(isAsc);
+        if (direction == null || "ascending".equalsIgnoreCase(direction) || "asc".equalsIgnoreCase(direction))
+        {
+            return false;
+        }
+        if ("descending".equalsIgnoreCase(direction) || "desc".equalsIgnoreCase(direction))
+        {
+            return true;
+        }
+        throw badRequest("当前列表不支持排序方向：" + isAsc);
+    }
+
+    /** 按给定格式输出日期，空值保持为空字符串。 */
+    private String formatDate(Date value, String pattern)
+    {
+        return value == null ? "" : DateUtils.parseDateToStr(pattern, value);
+    }
+
+    /** 创建统一的 HTTP 400 当前视图导出参数异常。 */
+    private ServiceException badRequest(String message)
+    {
+        return new ServiceException(message, HttpStatus.BAD_REQUEST);
+    }
+
+    /**
      * 统一导出单计划、多选计划或当前筛选范围，避免前端循环请求产生多个文件和权限口径漂移。
      *
      * @param response HTTP 响应
@@ -615,6 +952,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         LinkedHashSet<Long> selectedIds = new LinkedHashSet<>();
         addExportIds(selectedIds, request.getPlanId() == null ? null : new Long[] {request.getPlanId()});
         addExportIds(selectedIds, request.getPlanIds());
+        addExportIds(selectedIds, request.getIds());
         List<SfDispatchPlan> plans = new ArrayList<>();
         for (Long planId : selectedIds)
         {
