@@ -49,6 +49,10 @@ public interface ISfNuclearQualityPlanService
     SfNuclearQualityPlan rejectNuclearQualityPlan(Long planId, SfNuclearQualityPlan plan, String operName,
             Long userId);
 
+    /** 按当前节点回退配置回退到指定历史节点。 */
+    SfNuclearQualityPlan rollbackNuclearQualityPlan(Long planId, SfNuclearQualityPlan plan, String operName,
+            Long userId);
+
     /** Withdraws the running workflow to the previous node when the current user handled that previous node. */
     SfNuclearQualityPlan withdrawNuclearQualityPlan(Long planId, SfNuclearQualityPlan plan, String operName,
             Long userId);

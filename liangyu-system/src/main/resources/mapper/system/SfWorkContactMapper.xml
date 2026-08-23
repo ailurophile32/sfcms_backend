@@ -311,6 +311,45 @@
         order by p.job_no, p.project_name
     </select>
 
+    <select id="selectInternalProjectOptionPage" resultType="com.liangyu.system.domain.SfWorkContact">
+        select candidate.jobNo, candidate.projectName
+        from (
+            select p.job_no as jobNo, p.project_name as projectName, max(p.plan_id) as latestId
+            from sf_internal_witness_plan p
+            where p.del_flag = '0'
+              and p.plan_status &lt;&gt; 5
+            group by p.job_no, p.project_name
+        ) candidate
+        where
+        <choose>
+            <when test="filter != null and filter != ''">
+                (
+                    candidate.jobNo like concat('%', #{filter}, '%')
+                    or candidate.projectName like concat('%', #{filter}, '%')
+                    <if test="selectedValue != null and selectedValue != ''">
+                        or concat(candidate.jobNo, '::', candidate.projectName) = #{selectedValue}
+                    </if>
+                )
+            </when>
+            <otherwise>
+                1 = 1
+            </otherwise>
+        </choose>
+        order by
+        <if test="selectedValue != null and selectedValue != ''">
+            case when concat(candidate.jobNo, '::', candidate.projectName) = #{selectedValue} then 0 else 1 end,
+        </if>
+        <if test="filter != null and filter != ''">
+            case
+                when candidate.jobNo = #{filter} or candidate.projectName = #{filter} then 0
+                when candidate.jobNo like concat(#{filter}, '%') or candidate.projectName like concat(#{filter}, '%') then 1
+                else 2
+            end,
+        </if>
+        candidate.latestId desc
+        limit #{offset}, #{pageSize}
+    </select>
+
     <select id="selectContactCandidates" resultType="com.liangyu.system.domain.vo.SfWorkContactCandidate">
         select c.contact_id as contactId,
                c.contact_no as contactNo,
@@ -332,6 +371,63 @@
         order by c.contact_id desc
     </select>
 
+    <select id="selectContactCandidateOptions" resultType="com.liangyu.system.domain.vo.SfWorkContactCandidate">
+        select c.contact_id as contactId,
+               c.contact_no as contactNo,
+               c.subject,
+               case
+                   when i.instance_id is null then #{workflowDraftLabel}
+                   when i.instance_status = #{workflowRunningStatus} and coalesce(i.current_node_index, 0) &lt;= 0 then #{workflowDraftLabel}
+                   when i.instance_status = #{workflowRunningStatus} then #{workflowProcessingLabel}
+                   when i.instance_status = #{workflowCompletedStatus} then #{workflowClosedLabel}
+                   when i.instance_status in (#{workflowTerminatedStatus}, #{workflowCancelledStatus}) then #{workflowTerminatedLabel}
+                   else #{workflowProcessingLabel}
+               end as workflowStatus
+        from sf_work_contact c
+        left join sys_workflow_instance i
+          on i.form_key = 1 and i.business_id = c.contact_id and i.del_flag = '0'
+        where c.del_flag = '0'
+          and c.contact_scope = #{contactScope}
+          and c.job_no = #{jobNo}
+          and
+          <choose>
+              <when test="keyword != null and keyword != ''">
+                  (
+                      c.contact_no like concat('%', #{keyword}, '%')
+                      or c.subject like concat('%', #{keyword}, '%')
+                      <if test="selectedIds != null and selectedIds.size() > 0">
+                          or c.contact_id in
+                          <foreach collection="selectedIds" item="contactId" open="(" separator="," close=")">
+                              #{contactId}
+                          </foreach>
+                      </if>
+                  )
+              </when>
+              <otherwise>
+                  1 = 1
+              </otherwise>
+          </choose>
+        order by
+        <if test="selectedIds != null and selectedIds.size() > 0">
+            case
+                when c.contact_id in
+                <foreach collection="selectedIds" item="contactId" open="(" separator="," close=")">
+                    #{contactId}
+                </foreach>
+                then 0 else 1
+            end,
+        </if>
+        <if test="keyword != null and keyword != ''">
+            case
+                when c.contact_no = #{keyword} or c.subject = #{keyword} then 0
+                when c.contact_no like concat(#{keyword}, '%') or c.subject like concat(#{keyword}, '%') then 1
+                else 2
+            end,
+        </if>
+        c.contact_id desc
+        limit #{offset}, #{pageSize}
+    </select>
+
     <select id="selectDqtLinkJobOptions" resultType="com.liangyu.system.domain.SfWorkContact">
         select distinct c.job_no as jobNo, c.project_name as projectName
         from sf_work_contact c
@@ -341,5 +437,44 @@
               and (c.job_no like concat('%', #{filter}, '%') or c.project_name like concat('%', #{filter}, '%'))
           </if>
         order by c.job_no, c.project_name
+    </select>
+
+    <select id="selectDqtLinkJobOptionPage" resultType="com.liangyu.system.domain.SfWorkContact">
+        select candidate.jobNo, candidate.projectName
+        from (
+            select c.job_no as jobNo, c.project_name as projectName, max(c.contact_id) as latestId
+            from sf_work_contact c
+            where c.del_flag = '0'
+              and c.contact_scope = 1
+            group by c.job_no, c.project_name
+        ) candidate
+        where
+        <choose>
+            <when test="filter != null and filter != ''">
+                (
+                    candidate.jobNo like concat('%', #{filter}, '%')
+                    or candidate.projectName like concat('%', #{filter}, '%')
+                    <if test="selectedValue != null and selectedValue != ''">
+                        or candidate.jobNo = #{selectedValue}
+                    </if>
+                )
+            </when>
+            <otherwise>
+                1 = 1
+            </otherwise>
+        </choose>
+        order by
+        <if test="selectedValue != null and selectedValue != ''">
+            case when candidate.jobNo = #{selectedValue} then 0 else 1 end,
+        </if>
+        <if test="filter != null and filter != ''">
+            case
+                when candidate.jobNo = #{filter} or candidate.projectName = #{filter} then 0
+                when candidate.jobNo like concat(#{filter}, '%') or candidate.projectName like concat(#{filter}, '%') then 1
+                else 2
+            end,
+        </if>
+        candidate.latestId desc
+        limit #{offset}, #{pageSize}
     </select>
 </mapper>

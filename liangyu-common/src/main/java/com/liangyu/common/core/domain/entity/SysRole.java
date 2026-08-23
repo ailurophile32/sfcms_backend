@@ -26,7 +26,7 @@ public class SysRole extends BaseEntity
     private Long roleId;
 
     /** 角色名称 */
-    @Excel(name = "角色名称", sort = 1)
+    @Excel(name = "角色名称", sort = 1, comment = "必填，角色名称长度不能超过30个字符。")
     @NotBlank(message = "角色名称不能为空")
     @Size(min = 0, max = 30, message = "角色名称长度不能超过30个字符")
     private String roleName;
@@ -53,7 +53,7 @@ public class SysRole extends BaseEntity
     private boolean deptCheckStrictly;
 
     /** 角色状态（0正常 1停用） */
-    @Excel(name = "状态", readConverterExp = "0=启用,1=停用", sort = 3)
+    @Excel(name = "状态", readConverterExp = "0=启用,1=停用", sort = 3, comment = "仅可填写：启用、停用；空白按启用处理。")
     private String status;
 
     /** 删除标志（0代表存在 2代表删除） */

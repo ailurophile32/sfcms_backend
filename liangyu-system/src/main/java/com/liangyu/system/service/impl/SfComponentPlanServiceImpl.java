@@ -90,6 +90,8 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
 
     private static final Map<String, List<String>> IMPORT_HEADERS = createImportHeaders();
 
+    private static final Map<String, String> IMPORT_HEADER_COMMENTS = createImportHeaderComments();
+
     @Autowired
     private SfComponentPlanMapper componentPlanMapper;
 
@@ -142,6 +144,17 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
      *
      * @return 有序表头元数据
      */
+    private static Map<String, String> createImportHeaderComments()
+    {
+        Map<String, String> comments = new LinkedHashMap<>();
+        comments.put("jobNo", "必填，填写部套件计划对应工号。");
+        comments.put("processName", "必填，仅可填写系统维护的作业计划工序。");
+        comments.put("startDate", "必填，填写日期格式 yyyy-MM-dd。");
+        comments.put("finishDate", "必填，填写日期格式 yyyy-MM-dd，且不能早于开工日期。");
+        comments.put("workArea", "必填，仅可填写系统维护的工区。");
+        return comments;
+    }
+
     private List<Map<String, Object>> buildHeaderMeta()
     {
         List<Map<String, Object>> headers = new ArrayList<>();
@@ -152,6 +165,7 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
             header.put("label", entry.getValue().get(0));
             header.put("aliases", entry.getValue());
             header.put("required", true);
+            header.put("comment", IMPORT_HEADER_COMMENTS.get(entry.getKey()));
             headers.add(header);
         }
         return headers;
@@ -906,10 +920,14 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
             Sheet sheet = workbook.createSheet(SHEET_NAME);
             List<String> headers = standardHeaderLabels();
             Row headerRow = sheet.createRow(0);
-            for (int i = 0; i < headers.size(); i++)
+            int columnIndex = 0;
+            for (Map.Entry<String, List<String>> entry : IMPORT_HEADERS.entrySet())
             {
-                headerRow.createCell(i).setCellValue(headers.get(i));
-                sheet.setColumnWidth(i, 20 * 256);
+                Cell cell = headerRow.createCell(columnIndex);
+                cell.setCellValue(entry.getValue().get(0));
+                ExcelUtil.addCellComment(cell, IMPORT_HEADER_COMMENTS.get(entry.getKey()));
+                sheet.setColumnWidth(columnIndex, 20 * 256);
+                columnIndex++;
             }
             response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
             FileUtils.setImportTemplateResponseHeader(response, "部套件计划");

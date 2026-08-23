@@ -92,6 +92,19 @@ public class SfInternalWitnessPlanController extends BaseController
         return success(internalWitnessPlanService.selectWorkflowHistory(planId));
     }
 
+    /** 查询下达弹窗中当前工区可通知的质量员远程候选。 */
+    @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:query') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).INTERNAL_WITNESS_PLAN.code())")
+    @GetMapping("/issue-assignee-options")
+    public AjaxResult issueAssigneeOptions(@RequestParam(required = false) String workArea,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) Integer pageNum,
+            @RequestParam(required = false) Integer pageSize,
+            @RequestParam(required = false) String selectedValue)
+    {
+        return success(internalWitnessPlanService.selectIssueAssigneeOptions(workArea, keyword, selectedValue, pageNum,
+                pageSize));
+    }
+
     @Log(title = "厂内见证计划", businessType = BusinessType.INSERT)
     @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:add')")
     @PostMapping
@@ -151,12 +164,22 @@ public class SfInternalWitnessPlanController extends BaseController
                 SecurityUtils.getUserId()));
     }
 
-    @Log(title = "Internal witness plan reject", businessType = BusinessType.UPDATE)
+    @Log(title = "厂内见证计划驳回", businessType = BusinessType.UPDATE)
     @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).INTERNAL_WITNESS_PLAN.code())")
     @PostMapping("/{planId}/reject")
     public AjaxResult rejectOne(@PathVariable Long planId, @RequestBody SfInternalWitnessPlan plan)
     {
         return success(internalWitnessPlanService.rejectInternalWitnessPlan(planId, plan, getUsername(),
+                SecurityUtils.getUserId()));
+    }
+
+    /** 按流程配置回退到指定历史节点。 */
+    @Log(title = "厂内见证计划回退", businessType = BusinessType.UPDATE)
+    @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).INTERNAL_WITNESS_PLAN.code())")
+    @PostMapping("/{planId}/rollback")
+    public AjaxResult rollbackOne(@PathVariable Long planId, @RequestBody(required = false) SfInternalWitnessPlan plan)
+    {
+        return success(internalWitnessPlanService.rollbackInternalWitnessPlan(planId, plan, getUsername(),
                 SecurityUtils.getUserId()));
     }
 

@@ -4,7 +4,7 @@ import com.liangyu.common.core.domain.entity.SysMenu;
 import java.util.List;
 import java.util.Set;
 
-/** Grants workflow participants the minimum dynamic menu and button permissions required by their workflow identity. */
+/** Grants workflow participants and communication recipients the minimum dynamic menu permissions they need. */
 public interface IWorkflowDynamicPermissionService
 {
     /** Returns extra permission strings granted by published workflow snapshots. */

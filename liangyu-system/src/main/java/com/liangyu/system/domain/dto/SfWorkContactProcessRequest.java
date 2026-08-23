@@ -6,6 +6,7 @@ import jakarta.validation.constraints.Size;
 import jakarta.validation.Valid;
 import lombok.Data;
 import com.liangyu.system.domain.SfWorkContact;
+import java.util.List;
 
 /**
  * 工作联系单当前节点办理请求。
@@ -30,6 +31,12 @@ public class SfWorkContactProcessRequest
     @NotBlank(message = "办理意见不能为空")
     @Size(max = 1000, message = "办理意见不能超过1000字")
     private String opinion;
+
+    /** Additional next-node assignees selected from submit preview; not persisted to business table. */
+    private List<Long> additionalTargetAssigneeIds;
+
+    /** 回退动作选择的目标节点编码；仅 rollback 动作读取，驳回不接收目标。 */
+    private String rollbackTargetNodeCode;
 
     /** 业务部门回复附件元数据 JSON；项目经理节点不接收。 */
     private String businessReplyAttachmentJson;

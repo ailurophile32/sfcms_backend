@@ -35,6 +35,7 @@ import com.liangyu.system.domain.vo.SfWorkContactCandidate;
 import com.liangyu.system.enums.SfDqtUploadProcessStatus;
 import com.liangyu.system.enums.SfWorkContactWorkflowStatus;
 import com.liangyu.system.enums.WorkflowInstanceStatus;
+import com.liangyu.system.utils.OptionSearchUtils;
 
 /**
  * 电气通上传记录服务实现。
@@ -295,11 +296,47 @@ public class SfDqtUploadRecordServiceImpl implements ISfDqtUploadRecordService
                 SfWorkContactWorkflowStatus.CLOSED.getLabel(), SfWorkContactWorkflowStatus.TERMINATED.getLabel());
     }
 
+    /**
+     * 查询人工关联候选远程下拉。
+     * 输入：联系单范围、正式工号、搜索词、当前选中联系单和分页参数。
+     * 输出：未删除联系单的编号、主题和流程状态。
+     * 约束：不依据电气通来源文本自动匹配，也不读取候选单正文。
+     */
+    @Override
+    public List<SfWorkContactCandidate> selectContactCandidates(Integer contactScope, String jobNo, String keyword,
+            String selectedValue, Integer pageNum, Integer pageSize)
+    {
+        validateContactScopeAndJobNo(contactScope, jobNo);
+        return workContactMapper.selectContactCandidateOptions(contactScope, StringUtils.trim(jobNo),
+                OptionSearchUtils.normalizeKeyword(keyword), OptionSearchUtils.parseIds(selectedValue),
+                OptionSearchUtils.pageOffset(pageNum, pageSize), OptionSearchUtils.normalizePageSize(pageSize),
+                WorkflowInstanceStatus.RUNNING.getCode(), WorkflowInstanceStatus.COMPLETED.getCode(),
+                WorkflowInstanceStatus.TERMINATED.getCode(), WorkflowInstanceStatus.CANCELLED.getCode(),
+                SfWorkContactWorkflowStatus.DRAFT.getLabel(), SfWorkContactWorkflowStatus.PROCESSING.getLabel(),
+                SfWorkContactWorkflowStatus.CLOSED.getLabel(), SfWorkContactWorkflowStatus.TERMINATED.getLabel());
+    }
+
     /** 关联工号只从已存在的厂内联系单读取，不受见证计划状态限制。 */
     @Override
     public List<SfWorkContact> selectLinkJobOptions(String filter)
     {
         return workContactMapper.selectDqtLinkJobOptions(StringUtils.trimToNull(filter));
+    }
+
+    /**
+     * 查询人工关联工号远程下拉。
+     * 输入：兼容过滤词、远程搜索词、当前选中工号和分页参数。
+     * 输出：既有厂内联系单中的去重工号和项目名称。
+     * 约束：只从已存在的厂内联系单读取，不受见证计划状态限制。
+     */
+    @Override
+    public List<SfWorkContact> selectLinkJobOptions(String filter, String keyword, String selectedValue,
+            Integer pageNum, Integer pageSize)
+    {
+        String normalized = OptionSearchUtils.normalizeKeyword(StringUtils.defaultIfBlank(keyword, filter));
+        return workContactMapper.selectDqtLinkJobOptionPage(StringUtils.trimToNull(normalized),
+                StringUtils.trimToNull(selectedValue), OptionSearchUtils.pageOffset(pageNum, pageSize),
+                OptionSearchUtils.normalizePageSize(pageSize));
     }
 
     /**

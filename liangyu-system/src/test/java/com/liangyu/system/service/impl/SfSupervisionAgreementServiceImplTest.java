@@ -36,6 +36,8 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.web.multipart.MultipartFile;
 import com.liangyu.common.config.LiangYuConfig;
+import com.liangyu.common.core.domain.entity.SysRole;
+import com.liangyu.common.core.domain.entity.SysUser;
 import com.liangyu.common.core.domain.entity.SysMenu;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.DateUtils;
@@ -108,6 +110,61 @@ class SfSupervisionAgreementServiceImplTest
         new ExcelUtil<>(SfSupervisionAgreement.class).importTemplateExcel(response, "监造协议台账");
 
         assertTrue(response.getHeader("Content-Disposition").contains(encodedTemplateName("监造协议台账")));
+        try (Workbook workbook = WorkbookFactory.create(new java.io.ByteArrayInputStream(response.getContentAsByteArray())))
+        {
+            org.apache.poi.ss.usermodel.Row header = workbook.getSheet("监造协议台账").getRow(0);
+            assertCommentContains(header, 0, "必填");
+            assertCommentContains(header, 1, "yyyy-MM-dd");
+            assertCommentContains(header, 3, "模板下拉值");
+            assertCommentContains(header, 5, "系统用户");
+            assertCommentContains(header, 9, "不能小于0");
+        }
+        catch (Exception e)
+        {
+            throw new AssertionError(e);
+        }
+    }
+
+    @Test
+    void commonExcelImportTemplatesWriteHeaderComments()
+    {
+        MockHttpServletResponse userResponse = new MockHttpServletResponse();
+        ExcelUtil<SysUser> userUtil = new ExcelUtil<>(SysUser.class);
+        userUtil.showColumn("userName", "nickName", "sex", "roleName", "phonenumber", "email",
+            "userType", "companyName", "deptName", "activeFlag");
+
+        userUtil.importTemplateExcel(userResponse, "用户数据");
+
+        try (Workbook workbook = WorkbookFactory.create(new java.io.ByteArrayInputStream(userResponse.getContentAsByteArray())))
+        {
+            org.apache.poi.ss.usermodel.Row header = workbook.getSheet("用户数据").getRow(0);
+            assertCommentContains(header, 0, "必填");
+            assertCommentContains(header, 2, "男、女、未知");
+            assertCommentContains(header, 3, "角色管理");
+            assertCommentContains(header, 8, "部门管理");
+        }
+        catch (Exception e)
+        {
+            throw new AssertionError(e);
+        }
+
+        MockHttpServletResponse roleResponse = new MockHttpServletResponse();
+        ExcelUtil<SysRole> roleUtil = new ExcelUtil<>(SysRole.class);
+        roleUtil.showColumn("roleName", "remark", "status");
+
+        roleUtil.importTemplateExcel(roleResponse, "角色数据");
+
+        try (Workbook workbook = WorkbookFactory.create(new java.io.ByteArrayInputStream(roleResponse.getContentAsByteArray())))
+        {
+            org.apache.poi.ss.usermodel.Row header = workbook.getSheet("角色数据").getRow(0);
+            assertCommentContains(header, 0, "必填");
+            assertNull(header.getCell(1).getCellComment());
+            assertCommentContains(header, 2, "启用、停用");
+        }
+        catch (Exception e)
+        {
+            throw new AssertionError(e);
+        }
     }
 
     @Test
@@ -448,5 +505,10 @@ class SfSupervisionAgreementServiceImplTest
     {
         return URLEncoder.encode(businessName + "_导入模板_" + DateUtils.dateTime() + ".xlsx", StandardCharsets.UTF_8)
             .replace("+", "%20");
+    }
+
+    private void assertCommentContains(org.apache.poi.ss.usermodel.Row header, int columnIndex, String expected)
+    {
+        assertTrue(header.getCell(columnIndex).getCellComment().getString().getString().contains(expected));
     }
 }

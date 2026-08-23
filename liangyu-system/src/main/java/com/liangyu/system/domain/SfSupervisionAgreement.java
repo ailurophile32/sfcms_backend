@@ -32,32 +32,32 @@ public class SfSupervisionAgreement extends BaseEntity
     private Long agreementId;
 
     /** 厂内工号及容量 */
-    @Excel(name = "厂内工号及容量")
+    @Excel(name = "厂内工号及容量", comment = "必填，与项目名称共同作为导入覆盖的唯一识别口径。")
     @NotBlank(message = "厂内工号及容量不能为空")
     @Size(max = 100, message = "厂内工号及容量长度不能超过100个字符")
     private String factoryJobNoCapacity;
 
     /** 排产情况（P1） */
-    @Excel(name = "排产情况（P1）", dateFormat = "yyyy-MM-dd")
+    @Excel(name = "排产情况（P1）", dateFormat = "yyyy-MM-dd", comment = "填写日期格式 yyyy-MM-dd。")
     private Date scheduleP1;
 
     /** 项目名称 */
-    @Excel(name = "项目名称")
+    @Excel(name = "项目名称", comment = "必填，与厂内工号及容量共同作为导入覆盖的唯一识别口径。")
     @NotBlank(message = "项目名称不能为空")
     @Size(max = 200, message = "项目名称长度不能超过200个字符")
     private String projectName;
 
     /** 监造协议/ITP/MQCP签订情况 */
-    @Excel(name = "监造协议/ITP/MQCP签订情况", readConverterExp = "0=监造协议已签订,1=监造协议待签订,2=监造协议洽谈中,3=无监造,4=核电MQCP,5=项目MPP，由服务事业部负责,6=预投工号，事业部负责")
+    @Excel(name = "监造协议/ITP/MQCP签订情况", readConverterExp = "0=监造协议已签订,1=监造协议待签订,2=监造协议洽谈中,3=无监造,4=核电MQCP,5=项目MPP，由服务事业部负责,6=预投工号，事业部负责", comment = "仅可填写模板下拉值；导入时按系统协议状态字典校验。")
     private Integer agreementStatus;
 
     /** 监理方 */
-    @Excel(name = "监理方")
+    @Excel(name = "监理方", comment = "仅可填写系统维护的监理方字典值。")
     @Size(max = 100, message = "监理方长度不能超过100个字符")
     private String supervisorParty;
 
     /** 监理人员userId列表，多userId用/分隔；前端选人时写入userId，后端翻译为姓名展示 */
-    @Excel(name = "监理")
+    @Excel(name = "监理", comment = "填写系统用户姓名，多个用/分隔；不存在或重名会导入失败。")
     @Size(max = 500, message = "监理长度不能超过500个字符")
     private String supervisors;
 
@@ -65,11 +65,11 @@ public class SfSupervisionAgreement extends BaseEntity
     private String supervisorNames;
 
     /** 见证计划分解情况 */
-    @Excel(name = "见证计划分解情况", readConverterExp = "0=未分解,1=部分分解,2=已分解")
+    @Excel(name = "见证计划分解情况", readConverterExp = "0=未分解,1=部分分解,2=已分解", comment = "仅可填写模板下拉值：未分解、部分分解、已分解。")
     private String decomposeStatus;
 
     /** 负责人userId列表，多userId用/分隔；前端选人时写入userId，后端翻译为姓名展示 */
-    @Excel(name = "负责人")
+    @Excel(name = "负责人", comment = "填写系统用户姓名，多个用/分隔；不存在或重名会导入失败。")
     @Size(max = 500, message = "负责人长度不能超过500个字符")
     private String ownerNames;
 
@@ -77,17 +77,17 @@ public class SfSupervisionAgreement extends BaseEntity
     private String ownerDisplayNames;
 
     /** 是否含A、B类见证点（0否 1是） */
-    @Excel(name = "含A、B类见证点", readConverterExp = "0=否,1=是")
+    @Excel(name = "含A、B类见证点", readConverterExp = "0=否,1=是", comment = "仅可填写：是、否。")
     @Min(value = 0, message = "含A、B类见证点只能为0或1")
     @Max(value = 1, message = "含A、B类见证点只能为0或1")
     private Integer hasAbWitness;
 
     /** 厂内见证点数（不含R点） */
-    @Excel(name = "厂内见证点数（不含R点）", cellType = ColumnType.NUMERIC)
+    @Excel(name = "厂内见证点数（不含R点）", cellType = ColumnType.NUMERIC, comment = "填写非负整数，不能小于0。")
     private Integer internalWitnessCount;
 
     /** 供方见证点数 */
-    @Excel(name = "供方见证点数", cellType = ColumnType.NUMERIC)
+    @Excel(name = "供方见证点数", cellType = ColumnType.NUMERIC, comment = "填写非负整数，不能小于0。")
     private Integer supplierWitnessCount;
 
     /** 需重点关注内容 */
@@ -104,7 +104,7 @@ public class SfSupervisionAgreement extends BaseEntity
     private String sourceFileName;
 
     /** 提醒状态：0未提醒 1已提醒 2已处理 */
-    @Excel(name = "提醒状态", readConverterExp = "0=未提醒,1=已提醒,2=已处理")
+    @Excel(name = "提醒状态", readConverterExp = "0=未提醒,1=已提醒,2=已处理", comment = "仅可填写：未提醒、已提醒、已处理。")
     private String remindStatus;
 
     /** 删除标志（0代表存在 2代表删除） */

@@ -122,9 +122,13 @@ public class SfWorkContactController extends BaseController
      */
     @PreAuthorize("@ss.hasAnyPermi('workContact:internalContact:add,workContact:internalContact:edit,workContact:dqtUpload:handle')")
     @GetMapping("/internalProjectOptions")
-    public AjaxResult internalProjectOptions(@RequestParam(required = false) String filter)
+    public AjaxResult internalProjectOptions(@RequestParam(required = false) String filter,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) Integer pageNum,
+            @RequestParam(required = false) Integer pageSize,
+            @RequestParam(required = false) String selectedValue)
     {
-        return success(workContactService.selectInternalProjectOptions(filter));
+        return success(workContactService.selectInternalProjectOptions(filter, keyword, selectedValue, pageNum, pageSize));
     }
 
     /** 上传当前用户可引用的工作联系单附件；业务保存时仍会再次校验回执归属。 */
@@ -257,6 +261,15 @@ public class SfWorkContactController extends BaseController
         return success(summary);
     }
 
+    /** 预览当前办理提交后的目标节点和办理人。 */
+    @PreAuthorize("@ss.hasPermi('workContact:internalContact:query')"
+            + " or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).WORK_CONTACT.code())")
+    @GetMapping("/{contactId}/submitPreview")
+    public AjaxResult submitPreview(@PathVariable Long contactId)
+    {
+        return success(workContactService.previewWorkContactSubmit(contactId, SecurityUtils.getUserId()));
+    }
+
     /**
      * 退回当前工作联系单节点至冻结快照中的上一节点。
      * 输入：联系单ID、详情版本、当前节点和退回意见。
@@ -271,6 +284,24 @@ public class SfWorkContactController extends BaseController
             @Validated @RequestBody SfWorkContactProcessRequest request)
     {
         SysWorkflowInstance instance = workContactService.rejectCurrentNode(
+                contactId, request, getUsername(), SecurityUtils.getUserId());
+        Map<String, Object> summary = new LinkedHashMap<>();
+        summary.put("instanceId", instance.getInstanceId());
+        summary.put("currentNodeIndex", instance.getCurrentNodeIndex());
+        summary.put("currentNodeName", instance.getCurrentNodeName());
+        summary.put("revision", request.getExpectedRevision() + 1);
+        return success(summary);
+    }
+
+    /** 回退到当前节点配置允许的历史节点，目标节点由后端快照最终校验。 */
+    @Log(title = "工作联系单回退", businessType = BusinessType.UPDATE)
+    @PreAuthorize("@ss.hasPermi('workContact:internalContact:query')"
+            + " or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).WORK_CONTACT.code())")
+    @PostMapping("/{contactId}/rollback")
+    public AjaxResult rollback(@PathVariable Long contactId,
+            @Validated @RequestBody SfWorkContactProcessRequest request)
+    {
+        SysWorkflowInstance instance = workContactService.rollbackCurrentNode(
                 contactId, request, getUsername(), SecurityUtils.getUserId());
         Map<String, Object> summary = new LinkedHashMap<>();
         summary.put("instanceId", instance.getInstanceId());

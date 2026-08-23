@@ -1,0 +1,220 @@
+package com.liangyu.web.controller.plan;
+
+import com.liangyu.common.annotation.Log;
+import com.liangyu.common.core.controller.BaseController;
+import com.liangyu.common.core.domain.AjaxResult;
+import com.liangyu.common.core.page.PageDomain;
+import com.liangyu.common.core.page.TableDataInfo;
+import com.liangyu.common.core.page.TableSupport;
+import com.liangyu.common.enums.BusinessType;
+import com.liangyu.common.utils.PageUtils;
+import com.liangyu.common.utils.SecurityUtils;
+import com.liangyu.common.utils.StringUtils;
+import com.liangyu.common.utils.poi.ExcelUtil;
+import com.liangyu.framework.web.service.PermissionService;
+import com.liangyu.system.domain.SfQualityMonitorRelease;
+import com.liangyu.system.domain.vo.SfQualityMonitorReleaseExportVo;
+import com.liangyu.system.service.ISfQualityMonitorReleaseService;
+import com.liangyu.system.utils.SfQualityMonitorReleaseOrderBy;
+import jakarta.servlet.http.HttpServletResponse;
+import java.util.List;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+
+/** 质量监装放行业务接口，流程流转统一委托通用工作流服务。 */
+@RestController
+@RequestMapping("/planManagement/qualityMonitorRelease")
+public class SfQualityMonitorReleaseController extends BaseController
+{
+    @Autowired
+    private ISfQualityMonitorReleaseService releaseService;
+
+    @Autowired
+    private PermissionService permissionService;
+
+    /** 分页查询质量监装放行并返回当前流程摘要。 */
+    @PreAuthorize("@ss.hasPermi('planManagement:qualityMonitorRelease:list') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).QUALITY_RELEASE.code())")
+    @GetMapping("/list")
+    public TableDataInfo list(SfQualityMonitorRelease release)
+    {
+        startQualityMonitorReleaseListPage();
+        List<SfQualityMonitorRelease> list = releaseService.selectQualityMonitorReleaseList(release);
+        return getDataTable(list);
+    }
+
+    private void startQualityMonitorReleaseListPage()
+    {
+        PageDomain pageDomain = TableSupport.buildPageRequest();
+        String orderBy = SfQualityMonitorReleaseOrderBy.resolveListOrderBy(
+                pageDomain.getOrderByColumn(), pageDomain.getIsAsc());
+        PageUtils.startPage(orderBy);
+    }
+
+    /** 返回质量监装放行页面所需业务选项。 */
+    @PreAuthorize("@ss.hasPermi('planManagement:qualityMonitorRelease:list') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).QUALITY_RELEASE.code())")
+    @GetMapping("/options")
+    public AjaxResult options()
+    {
+        return success(releaseService.selectQualityMonitorReleaseOptions(SecurityUtils.getUserId()));
+    }
+
+    /** 查询详情并计算当前登录用户的办理权限。 */
+    @PreAuthorize("@ss.hasPermi('planManagement:qualityMonitorRelease:query') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).QUALITY_RELEASE.code())")
+    @GetMapping("/{releaseId}")
+    public AjaxResult getInfo(@PathVariable Long releaseId)
+    {
+        return success(releaseService.selectQualityMonitorReleaseById(releaseId, SecurityUtils.getUserId()));
+    }
+
+    /** 查询任务历史和不可变流程日志。 */
+    @PreAuthorize("@ss.hasPermi('planManagement:qualityMonitorRelease:query') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).QUALITY_RELEASE.code())")
+    @GetMapping("/{releaseId}/workflowHistory")
+    public AjaxResult workflowHistory(@PathVariable Long releaseId)
+    {
+        return success(releaseService.selectWorkflowHistory(releaseId));
+    }
+
+    /** 新增质量监装放行草稿。 */
+    @Log(title = "质量监装放行", businessType = BusinessType.INSERT)
+    @PreAuthorize("@ss.hasPermi('planManagement:qualityMonitorRelease:add')")
+    @PostMapping
+    public AjaxResult add(@RequestBody SfQualityMonitorRelease release)
+    {
+        return success(releaseService.insertQualityMonitorRelease(release, getUsername(), SecurityUtils.getUserId()));
+    }
+
+    /** 更新当前用户有权编辑的质量监装放行单。 */
+    @Log(title = "质量监装放行", businessType = BusinessType.UPDATE)
+    @PreAuthorize("@ss.hasPermi('planManagement:qualityMonitorRelease:edit')")
+    @PutMapping
+    public AjaxResult edit(@RequestBody SfQualityMonitorRelease release)
+    {
+        return toAjax(releaseService.updateQualityMonitorRelease(release, getUsername(), SecurityUtils.getUserId()));
+    }
+
+    /** 复制为不带流程实例的新草稿。 */
+    @Log(title = "质量监装放行复制", businessType = BusinessType.INSERT)
+    @PreAuthorize("@ss.hasPermi('planManagement:qualityMonitorRelease:copy')")
+    @PostMapping("/{releaseId}/copy")
+    public AjaxResult copy(@PathVariable Long releaseId)
+    {
+        return success(releaseService.copyQualityMonitorRelease(releaseId, getUsername(), SecurityUtils.getUserId()));
+    }
+
+    /** 保存本阶段内容并发起或推进流程。 */
+    @Log(title = "质量监装放行办理", businessType = BusinessType.UPDATE)
+    @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).QUALITY_RELEASE.code()) or @ss.hasAnyPermi('planManagement:qualityMonitorRelease:add,planManagement:qualityMonitorRelease:edit')")
+    @PostMapping("/{releaseId}/submit")
+    public AjaxResult submit(@PathVariable Long releaseId, @RequestBody(required = false) SfQualityMonitorRelease release)
+    {
+        return success(releaseService.submitQualityMonitorRelease(releaseId, release, getUsername(), operatorDisplayName(),
+                SecurityUtils.getUserId(), hasDraftSubmitPermission()));
+    }
+
+    /** 预览提交后将到达的待办节点和办理人。 */
+    @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).QUALITY_RELEASE.code()) or @ss.hasAnyPermi('planManagement:qualityMonitorRelease:add,planManagement:qualityMonitorRelease:edit')")
+    @GetMapping("/{releaseId}/submitPreview")
+    public AjaxResult submitPreview(@PathVariable Long releaseId)
+    {
+        return success(releaseService.previewQualityMonitorReleaseSubmit(releaseId, SecurityUtils.getUserId(),
+                hasDraftSubmitPermission()));
+    }
+
+    /** 保存必填驳回意见并驳回上一节点。 */
+    @Log(title = "质量监装放行驳回", businessType = BusinessType.UPDATE)
+    @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).QUALITY_RELEASE.code())")
+    @PostMapping("/{releaseId}/reject")
+    public AjaxResult reject(@PathVariable Long releaseId, @RequestBody(required = false) SfQualityMonitorRelease release)
+    {
+        return success(releaseService.rejectQualityMonitorRelease(releaseId, release, getUsername(), SecurityUtils.getUserId()));
+    }
+
+    /** 按流程配置回退到指定历史节点。 */
+    @Log(title = "质量监装放行回退", businessType = BusinessType.UPDATE)
+    @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).QUALITY_RELEASE.code())")
+    @PostMapping("/{releaseId}/rollback")
+    public AjaxResult rollback(@PathVariable Long releaseId, @RequestBody(required = false) SfQualityMonitorRelease release)
+    {
+        return success(releaseService.rollbackQualityMonitorRelease(releaseId, release, getUsername(), SecurityUtils.getUserId()));
+    }
+
+    /** 撤回到上一已办理节点，仅上一节点实际办理人可执行。 */
+    @Log(title = "质量监装放行撤回", businessType = BusinessType.UPDATE)
+    @PreAuthorize("@ss.hasPermi('planManagement:qualityMonitorRelease:query') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).QUALITY_RELEASE.code())")
+    @PostMapping("/{releaseId}/withdraw")
+    public AjaxResult withdraw(@PathVariable Long releaseId, @RequestBody(required = false) SfQualityMonitorRelease release)
+    {
+        return success(releaseService.withdrawQualityMonitorRelease(releaseId, release, getUsername(), SecurityUtils.getUserId()));
+    }
+
+    /** 流程管理员填写原因后终止运行中的质量监装放行流程。 */
+    @Log(title = "质量监装放行终止流程", businessType = BusinessType.UPDATE)
+    @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowTerminatePermission(T(com.liangyu.system.enums.BusinessFormKey).QUALITY_RELEASE.code())")
+    @PostMapping("/{releaseId}/terminate")
+    public AjaxResult terminate(@PathVariable Long releaseId, @RequestBody(required = false) SfQualityMonitorRelease release)
+    {
+        return success(releaseService.terminateQualityMonitorRelease(releaseId, release, getUsername(), SecurityUtils.getUserId()));
+    }
+
+    /** 导出当前筛选条件下的质量监装放行列表。 */
+    @Log(title = "质量监装放行", businessType = BusinessType.EXPORT)
+    @PreAuthorize("@ss.hasPermi('planManagement:qualityMonitorRelease:export')")
+    @PostMapping("/export")
+    public void export(HttpServletResponse response, SfQualityMonitorRelease release)
+    {
+        List<SfQualityMonitorReleaseExportVo> list = releaseService.selectQualityMonitorReleaseExportList(release);
+        ExcelUtil<SfQualityMonitorReleaseExportVo> util = new ExcelUtil<>(SfQualityMonitorReleaseExportVo.class);
+        util.exportExcel(response, list, "质量监装放行");
+    }
+
+    /** 导入基础单据并保存为草稿，流程资料仍按节点上传。 */
+    @Log(title = "质量监装放行导入", businessType = BusinessType.IMPORT)
+    @PreAuthorize("@ss.hasPermi('planManagement:qualityMonitorRelease:import')")
+    @PostMapping("/importData")
+    public AjaxResult importData(@RequestParam("file") MultipartFile file)
+    {
+        return success(releaseService.importQualityMonitorReleaseDrafts(file, getUsername(), SecurityUtils.getUserId()));
+    }
+
+    /** 下载质量监装放行导入模板。 */
+    @Log(title = "质量监装放行导入模板", businessType = BusinessType.EXPORT)
+    @PreAuthorize("@ss.hasPermi('planManagement:qualityMonitorRelease:import')")
+    @PostMapping("/importTemplate")
+    public void importTemplate(HttpServletResponse response)
+    {
+        releaseService.writeImportTemplate(response);
+    }
+
+    /** 逻辑删除未启动流程或已正常关闭的质量监装放行单。 */
+    @Log(title = "质量监装放行", businessType = BusinessType.DELETE)
+    @PreAuthorize("@ss.hasPermi('planManagement:qualityMonitorRelease:remove')")
+    @DeleteMapping("/{releaseIds}")
+    public AjaxResult remove(@PathVariable Long[] releaseIds)
+    {
+        return toAjax(releaseService.deleteQualityMonitorReleaseByIds(releaseIds));
+    }
+
+    /** 首节点无办理人提交兜底只认新增/编辑菜单权限。 */
+    private boolean hasDraftSubmitPermission()
+    {
+        return permissionService.hasAnyPermi(
+                "planManagement:qualityMonitorRelease:add,planManagement:qualityMonitorRelease:edit");
+    }
+
+    /** 返回流程操作人展示快照，优先使用员工名，缺失时回退工号。 */
+    private String operatorDisplayName()
+    {
+        String nickName = getLoginUser().getUser() == null ? null : getLoginUser().getUser().getNickName();
+        return StringUtils.isEmpty(nickName) ? getUsername() : nickName;
+    }
+}

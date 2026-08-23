@@ -8,7 +8,7 @@ public enum WorkflowLogEventType
     START(0, null, "发起"),
     SUBMIT(1, "submit", "提交"),
     APPROVE(2, "approve", "审批"),
-    REJECT(3, "reject", "退回"),
+    REJECT(3, "reject", "驳回"),
     WITHDRAW(4, "withdraw", "撤回"),
     TRANSFER(5, "transfer", "转办"),
     ADD_SIGN(6, "addSign", "加签"),
@@ -21,7 +21,8 @@ public enum WorkflowLogEventType
     CLOSE(13, "close", "关闭"),
     SYSTEM_CANCEL(14, null, "系统取消"),
     SYSTEM_COMPLETE(15, null, "系统办结"),
-    TERMINATE(16, "terminate", "终止");
+    TERMINATE(16, "terminate", "终止"),
+    ROLLBACK(17, "rollback", "回退");
 
     private final int code;
     private final String action;

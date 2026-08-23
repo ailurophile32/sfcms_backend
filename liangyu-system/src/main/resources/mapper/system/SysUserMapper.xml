@@ -332,6 +332,40 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 		order by u.user_id
 	</select>
 
+	<select id="selectWorkflowActionAssignees" resultMap="SysUserResult">
+		<include refid="selectUserVo"/>
+		where u.del_flag = '0'
+		  and u.status = '0'
+		  and u.active_flag = 'Y'
+		  and #{menuId} is not null
+		  and exists (
+			  select 1
+			  from sys_user_role action_ur
+			  inner join sys_role action_r on action_r.role_id = action_ur.role_id and action_r.status = '0'
+			  inner join sys_role_menu action_rm on action_rm.role_id = action_ur.role_id
+			  inner join sys_menu action_m on action_m.menu_id = action_rm.menu_id
+			  where action_ur.user_id = u.user_id
+			    and action_m.parent_id = #{menuId}
+			    and action_m.menu_type = 'F'
+			    and action_m.status = '0'
+			    and action_m.perms is not null
+			    and action_m.perms != ''
+			    <choose>
+				    <when test="actions != null and actions.size() > 0">
+					    and (
+					    <foreach collection="actions" item="action" separator=" or ">
+						    action_m.perms = #{action} or action_m.perms like concat('%:', #{action})
+					    </foreach>
+					    )
+				    </when>
+				    <otherwise>
+					    and 1 = 0
+				    </otherwise>
+			    </choose>
+		  )
+		order by u.user_id
+	</select>
+
 	<select id="checkUserNameUnique" parameterType="String" resultMap="SysUserResult">
 		select user_id, user_name from sys_user where user_name = #{userName} and del_flag = '0' limit 1
 	</select>
@@ -364,7 +398,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
  			<if test="pwdUpdateDate != null">pwd_update_date,</if>
  			<if test="createBy != null and createBy != ''">create_by,</if>
  			<if test="remark != null and remark != ''">remark,</if>
- 			create_time
+			create_time, update_time
  		)values(
  			<if test="userId != null and userId != ''">#{userId},</if>
  			<if test="deptId != null and deptId != ''">#{deptId},</if>
@@ -384,7 +418,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
  			<if test="pwdUpdateDate != null">#{pwdUpdateDate},</if>
  			<if test="createBy != null and createBy != ''">#{createBy},</if>
  			<if test="remark != null and remark != ''">#{remark},</if>
- 			sysdate()
+			sysdate(), sysdate()
  		)
 	</insert>
 	

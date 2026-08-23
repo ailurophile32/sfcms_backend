@@ -1,0 +1,199 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.liangyu.system.mapper.SysWorkflowMessageMapper">
+    <resultMap type="com.liangyu.system.domain.SysWorkflowMessage" id="SysWorkflowMessageResult">
+        <id property="messageId" column="message_id"/>
+        <result property="instanceId" column="instance_id"/>
+        <result property="configId" column="config_id"/>
+        <result property="formKey" column="form_key"/>
+        <result property="businessId" column="business_id"/>
+        <result property="businessNo" column="business_no"/>
+        <result property="nodeRound" column="node_round"/>
+        <result property="nodeIndex" column="node_index"/>
+        <result property="nodeCode" column="node_code"/>
+        <result property="nodeName" column="node_name"/>
+        <result property="rootMessageId" column="root_message_id"/>
+        <result property="replyToMessageId" column="reply_to_message_id"/>
+        <result property="senderUserId" column="sender_user_id"/>
+        <result property="senderUserName" column="sender_user_name"/>
+        <result property="content" column="content"/>
+        <result property="attachmentJson" column="attachment_json"/>
+        <result property="recipientUserIds" column="recipient_user_ids"/>
+        <result property="recipientUserNames" column="recipient_user_names"/>
+        <result property="currentUserRecipientId" column="current_user_recipient_id"/>
+        <result property="currentUserReadStatus" column="current_user_read_status"/>
+        <result property="notifyTime" column="notify_time"/>
+        <result property="readTime" column="read_time"/>
+        <result property="createBy" column="create_by"/>
+        <result property="createTime" column="create_time"/>
+        <result property="delFlag" column="del_flag"/>
+    </resultMap>
+
+    <insert id="insertWorkflowMessage" useGeneratedKeys="true" keyProperty="messageId">
+        insert into sys_workflow_message(instance_id, config_id, form_key, business_id, business_no,
+            node_round, node_index, node_code, node_name, sender_user_id, sender_user_name,
+            root_message_id, reply_to_message_id, content, attachment_json, del_flag, create_by, create_time)
+        values(#{instanceId}, #{configId}, #{formKey}, #{businessId}, #{businessNo},
+            #{nodeRound}, #{nodeIndex}, #{nodeCode}, #{nodeName}, #{senderUserId}, #{senderUserName},
+            #{rootMessageId}, #{replyToMessageId}, #{content}, #{attachmentJson}, #{delFlag}, #{createBy}, sysdate())
+    </insert>
+
+    <update id="updateWorkflowMessageRoot">
+        update sys_workflow_message
+        set root_message_id = #{rootMessageId}
+        where message_id = #{messageId} and del_flag = '0'
+    </update>
+
+    <select id="selectWorkflowMessageById" resultMap="SysWorkflowMessageResult">
+        select *
+        from sys_workflow_message
+        where message_id = #{messageId} and del_flag = '0'
+    </select>
+
+    <insert id="insertWorkflowMessageRecipients">
+        insert into sys_workflow_message_recipient(message_id, instance_id, recipient_user_id, recipient_user_name,
+            read_status, notify_time, del_flag, create_time)
+        values
+        <foreach collection="list" item="recipient" separator=",">
+            (#{recipient.messageId}, #{recipient.instanceId}, #{recipient.recipientUserId}, #{recipient.recipientUserName},
+             #{recipient.readStatus}, sysdate(), #{recipient.delFlag}, sysdate())
+        </foreach>
+    </insert>
+
+    <select id="selectWorkflowMessagesByInstanceId" resultMap="SysWorkflowMessageResult">
+        select m.*,
+               group_concat(r.recipient_user_id order by r.recipient_id separator ',') as recipient_user_ids,
+               group_concat(r.recipient_user_name order by r.recipient_id separator ',') as recipient_user_names,
+               max(case when r.recipient_user_id = #{userId} then r.recipient_id else null end) as current_user_recipient_id,
+               max(case when r.recipient_user_id = #{userId} then r.read_status else null end) as current_user_read_status,
+               max(case when r.recipient_user_id = #{userId} then r.notify_time else null end) as notify_time,
+               max(case when r.recipient_user_id = #{userId} then r.read_time else null end) as read_time
+        from sys_workflow_message m
+        left join sys_workflow_message_recipient r on r.message_id = m.message_id and r.del_flag = '0'
+        where m.instance_id = #{instanceId} and m.del_flag = '0'
+        group by m.message_id
+        order by m.create_time desc, m.message_id desc
+    </select>
+
+    <select id="existsWorkflowMessageViewer" resultType="boolean">
+        select exists(
+            select 1
+            from sys_workflow_message m
+            left join sys_workflow_message_recipient r
+                on r.message_id = m.message_id and r.recipient_user_id = #{userId} and r.del_flag = '0'
+            left join sys_workflow_task t
+                on t.instance_id = m.instance_id and t.assignee_user_id = #{userId} and t.del_flag = '0'
+            where m.instance_id = #{instanceId}
+              and m.del_flag = '0'
+              and (m.sender_user_id = #{userId} or r.recipient_id is not null or t.task_id is not null)
+        )
+    </select>
+
+    <select id="existsWorkflowMessageRecipientByInstanceId" resultType="boolean">
+        select exists(
+            select 1
+            from sys_workflow_message_recipient r
+            inner join sys_workflow_message m on m.message_id = r.message_id and m.del_flag = '0'
+            where r.instance_id = #{instanceId}
+              and r.recipient_user_id = #{userId}
+              and r.del_flag = '0'
+        )
+    </select>
+
+    <select id="existsWorkflowMessageRecipientByFormKey" resultType="boolean">
+        select exists(
+            select 1
+            from sys_workflow_message_recipient r
+            inner join sys_workflow_message m on m.message_id = r.message_id and m.del_flag = '0'
+            where m.form_key = #{formKey}
+              and r.recipient_user_id = #{userId}
+              and r.del_flag = '0'
+        )
+    </select>
+
+    <select id="selectPendingMessageNotices" resultType="com.liangyu.system.domain.SysWorkflowTask">
+        select null as taskId,
+               r.instance_id as instanceId,
+               3 as recordType,
+               m.node_round as nodeRound,
+               m.node_index as nodeIndex,
+               m.node_code as nodeCode,
+               coalesce(i.current_node_name, m.node_name) as nodeName,
+               r.recipient_user_id as assigneeUserId,
+               r.recipient_user_name as assigneeUserName,
+               0 as taskStatus,
+               r.notify_time as notifyTime,
+               r.read_status as readStatus,
+               r.read_time as readTime,
+               m.form_key as formKey,
+               i.flow_name as flowName,
+               i.business_id as businessId,
+               i.business_no as businessNo,
+               i.create_by as createBy,
+               menu.menu_name as formName,
+               menu.path as formPath,
+               menu.component as formComponent,
+               menu.perms as formPerms,
+               coalesce(p.project_name, iwp.project_name) as projectName,
+               c.quality_plan_name as qualityPlanName,
+               iwp.job_no as jobNo,
+               'workflowMessage' as noticeSource,
+               r.recipient_id as noticeId,
+               r.recipient_id as messageRecipientId,
+               m.sender_user_name as senderUserName,
+               m.content as content,
+               m.attachment_json as attachmentJson,
+               concat(ifnull(m.sender_user_name, '某人'), '发给', ifnull(r.recipient_user_name, '您'), '：',
+                      left(ifnull(m.content, ''), 80)) as noticeContent
+        from sys_workflow_message_recipient r
+        inner join sys_workflow_message m on m.message_id = r.message_id and m.del_flag = '0'
+        inner join sys_workflow_instance i on i.instance_id = r.instance_id and i.del_flag = '0'
+        left join sys_menu menu on menu.menu_id = i.form_type
+        left join sf_nuclear_quality_plan p on i.form_key = #{nuclearQualityPlanFormKey}
+             and p.plan_id = i.business_id and p.del_flag = '0'
+        left join sf_internal_witness_plan iwp on i.form_key = #{internalWitnessPlanFormKey}
+             and iwp.plan_id = i.business_id and iwp.del_flag = '0'
+        left join sf_cnnc_quality_plan_change c on i.form_key = #{cnncQualityPlanChangeFormKey}
+             and c.change_id = i.business_id and c.del_flag = '0'
+        where r.recipient_user_id = #{userId}
+          and r.read_status = #{unreadStatus}
+          and r.del_flag = '0'
+        order by r.notify_time desc, r.recipient_id desc
+    </select>
+
+    <select id="countUnreadWorkflowMessageRecipients" resultType="int">
+        select count(*)
+        from sys_workflow_message_recipient r
+        inner join sys_workflow_message m on m.message_id = r.message_id and m.del_flag = '0'
+        inner join sys_workflow_instance i on i.instance_id = r.instance_id and i.del_flag = '0'
+        where r.recipient_user_id = #{userId} and r.read_status = #{unreadStatus} and r.del_flag = '0'
+    </select>
+
+    <update id="markWorkflowMessageRecipientRead">
+        update sys_workflow_message_recipient
+        set read_status = 1, read_time = sysdate()
+        where recipient_id = #{recipientId} and recipient_user_id = #{userId} and del_flag = '0'
+    </update>
+
+    <update id="markWorkflowMessageRecipientUnread">
+        update sys_workflow_message_recipient
+        set read_status = 0, read_time = null
+        where recipient_id = #{recipientId} and recipient_user_id = #{userId} and del_flag = '0'
+    </update>
+
+    <update id="markWorkflowMessageRecipientsRead">
+        update sys_workflow_message_recipient
+        set read_status = 1, read_time = sysdate()
+        where recipient_user_id = #{userId} and del_flag = '0'
+          and recipient_id in
+        <foreach collection="recipientIds" item="recipientId" open="(" separator="," close=")">
+            #{recipientId}
+        </foreach>
+    </update>
+
+    <update id="markAllWorkflowMessageRecipientsRead">
+        update sys_workflow_message_recipient
+        set read_status = 1, read_time = sysdate()
+        where recipient_user_id = #{userId} and read_status = 0 and del_flag = '0'
+    </update>
+</mapper>

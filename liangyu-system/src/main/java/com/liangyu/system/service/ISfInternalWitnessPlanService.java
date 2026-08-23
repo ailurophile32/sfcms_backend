@@ -47,6 +47,9 @@ public interface ISfInternalWitnessPlanService
     /** Rejects the current workflow node back to the previous node with a required reason. */
     SfInternalWitnessPlan rejectInternalWitnessPlan(Long planId, SfInternalWitnessPlan plan, String operName, Long userId);
 
+    /** Rolls the current workflow node back to a configured historical node. */
+    SfInternalWitnessPlan rollbackInternalWitnessPlan(Long planId, SfInternalWitnessPlan plan, String operName, Long userId);
+
     /** Completes the notice node and returns the refreshed workflow summary. */
     SfInternalWitnessPlan generateInternalWitnessNotice(Long planId, SfInternalWitnessPlan plan, String operName,
             Long userId);
@@ -128,4 +131,8 @@ public interface ISfInternalWitnessPlanService
     /** 按级联条件和关键词远程查询模板见证点，并优先返回当前选中项。 */
     List<Map<String, Object>> selectTemplateWitnessPointOptions(String workArea, String componentName,
             String planProcess, String keyword, String selectedValue, Integer pageNum, Integer pageSize);
+
+    /** 按工区分页查询下达通知可选择的质量员，并优先返回当前选中人员。 */
+    List<Map<String, Object>> selectIssueAssigneeOptions(String workArea, String keyword, String selectedValue,
+            Integer pageNum, Integer pageSize);
 }

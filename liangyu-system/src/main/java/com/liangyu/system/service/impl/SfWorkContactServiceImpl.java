@@ -90,6 +90,7 @@ import com.liangyu.system.mapper.SfWorkContactAttachmentReceiptMapper;
 import com.liangyu.system.mapper.SysDeptMapper;
 import com.liangyu.system.service.ISfWorkContactService;
 import com.liangyu.system.service.ISysWorkflowInstanceService;
+import com.liangyu.system.utils.OptionSearchUtils;
 
 /**
  * 工作联系单草稿服务实现。
@@ -585,6 +586,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         result.put("instanceStartTime", instance.getCreateTime());
         result.put("instanceEndTime", isEndedInstance(instance) ? instance.getUpdateTime() : null);
         result.put("logs", workflowInstanceService.selectWorkflowLogsByInstanceId(instance.getInstanceId()));
+        result.put("messages", workflowInstanceService.selectWorkflowMessagesByInstanceId(instance.getInstanceId(), null));
         Map<Integer, JSONObject> grouped = new LinkedHashMap<>();
         List<SysWorkflowTask> tasks = workflowInstanceService.selectWorkflowTaskHistory(instance.getInstanceId());
         if (tasks != null)
@@ -866,7 +868,23 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
             saveProcessingRevision(contact, operName);
         }
         return workflowInstanceService.advanceWorkflowInstance(instance.getInstanceId(), nodeIndex, action,
-                currentUserId, operName, opinion, operName);
+                currentUserId, operName, opinion, operName, request.getAdditionalTargetAssigneeIds());
+    }
+
+    @Override
+    public JSONObject previewWorkContactSubmit(Long contactId, Long currentUserId)
+    {
+        SfWorkContact contact = workContactMapper.selectWorkContactById(contactId);
+        if (contact == null)
+        {
+            throw new ServiceException("工作联系单不存在或已删除");
+        }
+        SysWorkflowInstance instance = workflowInstanceService.selectWorkflowInstanceByBusiness(
+                BusinessFormKey.WORK_CONTACT.code(), contactId);
+        int nodeIndex = requireProcessableNode(instance, instance == null ? null : instance.getCurrentNodeIndex());
+        requireSnapshotAction(instance.getConfigSnapshot(), nodeIndex, processAction(nodeIndex));
+        requireCurrentAssignee(instance, currentUserId);
+        return workflowInstanceService.previewSubmit(BusinessFormKey.WORK_CONTACT.code(), contactId, currentUserId);
     }
 
     /**
@@ -899,6 +917,29 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         saveProcessingRevision(contact, operName);
         return workflowInstanceService.rollbackWorkflowInstance(instance.getInstanceId(), nodeIndex,
                 nodeIndex - 1, "reject", currentUserId, operName, opinion, operName);
+    }
+
+    /** 回退按当前节点 rollbackRule 校验目标范围，业务层不解析目标办理人。 */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public SysWorkflowInstance rollbackCurrentNode(Long contactId, SfWorkContactProcessRequest request,
+            String operName, Long currentUserId)
+    {
+        if (request == null)
+        {
+            throw new ServiceException("回退请求不能为空");
+        }
+        SfWorkContact contact = requireRunningContactForUpdate(
+                contactId, request.getExpectedRevision());
+        SysWorkflowInstance instance = workflowInstanceService.selectWorkflowInstanceByBusiness(
+                BusinessFormKey.WORK_CONTACT.code(), contactId);
+        int nodeIndex = requireProcessableNode(instance, request.getExpectedNodeIndex());
+        requireSnapshotAction(instance.getConfigSnapshot(), nodeIndex, "rollback");
+        requireCurrentAssignee(instance, currentUserId);
+        String opinion = requireOpinion(request.getOpinion(), "回退原因");
+        saveProcessingRevision(contact, operName);
+        return workflowInstanceService.rollbackWorkflowInstance(instance.getInstanceId(), nodeIndex,
+                request.getRollbackTargetNodeCode(), currentUserId, operName, opinion, operName);
     }
 
     /** 撤回按上一节点实际提交日志判权，当前节点只用作并发校验。 */
@@ -968,6 +1009,22 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
     public List<SfWorkContact> selectInternalProjectOptions(String filter)
     {
         return workContactMapper.selectInternalProjectOptions(StringUtils.trimToNull(filter));
+    }
+
+    /**
+     * 获取厂内见证计划的项目远程候选。
+     * 输入：兼容过滤词、远程搜索词、当前选中值和分页参数。
+     * 输出：最多 20 条去重项目工号和项目名称，当前选中项优先补回。
+     * 约束：仅返回未删除、未撤回计划，不改变项目合法性校验口径。
+     */
+    @Override
+    public List<SfWorkContact> selectInternalProjectOptions(String filter, String keyword, String selectedValue,
+            Integer pageNum, Integer pageSize)
+    {
+        String normalized = OptionSearchUtils.normalizeKeyword(StringUtils.defaultIfBlank(keyword, filter));
+        return workContactMapper.selectInternalProjectOptionPage(StringUtils.trimToNull(normalized),
+                StringUtils.trimToNull(selectedValue), OptionSearchUtils.pageOffset(pageNum, pageSize),
+                OptionSearchUtils.normalizePageSize(pageSize));
     }
 
     /**
@@ -2832,6 +2889,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
             node.put("actions", source.getJSONArray("actions"));
             node.put("allowReject", Boolean.TRUE.equals(source.getBoolean("allowReject")));
             node.put("submitButtonText", StringUtils.trimToEmpty(source.getString("submitButtonText")));
+            node.put("rollbackRule", source.get("rollbackRule"));
             node.put("stage", i + 1);
             result.add(node);
         }

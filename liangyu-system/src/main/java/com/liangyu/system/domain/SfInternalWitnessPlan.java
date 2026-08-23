@@ -2,6 +2,7 @@ package com.liangyu.system.domain;
 
 import java.util.Date;
 import java.util.List;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.alibaba.fastjson2.JSONArray;
 import com.liangyu.common.annotation.Excel;
 import com.liangyu.common.annotation.Excel.Type;
@@ -199,6 +200,10 @@ public class SfInternalWitnessPlan extends BaseEntity
     @Excel(name = "计划匹配状态")
     private String matchStatusLabel;
 
+    /** 来源计划表单 JSON，仅用于选取弹窗服务端计算候选点状态，不输出给前端。 */
+    @JsonIgnore
+    private String sourceFormJson;
+
     /** 删除标志（0存在 2删除） */
     private String delFlag;
 
@@ -211,7 +216,14 @@ public class SfInternalWitnessPlan extends BaseEntity
     /** Workflow action opinion, saved to workflow task/log records. */
     private String workflowOpinion;
 
-    /** Selected assignees for the next confirmation node when issuing the plan. */
+    /** 回退动作选择的目标节点编码，仅用于本次流程动作。 */
+    private String rollbackTargetNodeCode;
+
+    /** 下达弹窗选择的通知接收人，只生成系统通知，不作为下一节点流程办理人。 */
+    private List<Long> noticeUserIds;
+
+    /** Legacy request field for issue notice recipients; not next workflow assignees. */
+    @Deprecated
     private List<Long> nextAssigneeUserIds;
 
     /** Runtime workflow node list for frontend display. */

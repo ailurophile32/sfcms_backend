@@ -172,8 +172,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <select id="selectTemplateWorkAreaOptions" resultMap="SfWitnessPointTemplateResult">
         select min(template_id) as template_id, work_area
         from sf_witness_point_template
-        where status = '0'
-          and work_area is not null
+        where work_area is not null
           and work_area != ''
         group by work_area
         order by work_area asc
@@ -182,8 +181,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <select id="selectTemplateComponentOptions" resultMap="SfWitnessPointTemplateResult">
         select min(template_id) as template_id, min(work_area) as work_area, component_name
         from sf_witness_point_template
-        where status = '0'
-          and work_area is not null
+        where work_area is not null
           and work_area != ''
           and component_name is not null
           and component_name != ''
@@ -207,8 +205,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <select id="selectTemplateProcessOptions" resultMap="SfWitnessPointTemplateResult">
         select min(template_id) as template_id, work_area, component_name, plan_process
         from sf_witness_point_template
-        where status = '0'
-          and work_area = #{workArea}
+        where work_area = #{workArea}
           and component_name = #{componentName}
           and plan_process is not null
           and plan_process != ''
@@ -220,8 +217,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         select min(template_id) as template_id, work_area, component_name, plan_process,
                min(match_offset) as match_offset
         from sf_witness_point_template
-        where status = '0'
-          and component_name = #{componentName}
+        where component_name = #{componentName}
           and work_area is not null
           and work_area != ''
           and plan_process is not null
@@ -258,13 +254,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <select id="selectTemplateWitnessPointOptions" resultMap="SfWitnessPointTemplateResult">
         select t.template_id, t.work_area, t.component_name, t.witness_point, t.plan_process,
-               t.match_offset, t.status, t.create_by
+               t.match_offset, t.create_by
         from sf_witness_point_template t
         inner join (
             select min(template_id) as template_id
             from sf_witness_point_template
-            where status = '0'
-              and work_area = #{workArea}
+            where work_area = #{workArea}
               and component_name = #{componentName}
               and plan_process = #{planProcess}
               and witness_point is not null
@@ -310,7 +305,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="remark != null">remark,</if>
             <if test="createUserId != null">create_user_id,</if>
             <if test="createBy != null and createBy != ''">create_by,</if>
-            create_time
+            create_time, update_time
         ) values (
             <if test="templateId != null and templateId != 0">#{templateId},</if>
             #{productType}, #{isNuclear}, #{workArea}, #{componentName}, #{witnessPoint},
@@ -318,7 +313,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="remark != null">#{remark},</if>
             <if test="createUserId != null">#{createUserId},</if>
             <if test="createBy != null and createBy != ''">#{createBy},</if>
-            sysdate()
+            sysdate(), sysdate()
         )
     </insert>
 

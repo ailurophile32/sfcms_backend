@@ -52,6 +52,7 @@ public interface SysWorkflowTaskMapper
             @Param("workflowTerminatedLabel") String workflowTerminatedLabel,
             @Param("workflowCancelledLabel") String workflowCancelledLabel,
             @Param("nuclearQualityPlanFormKey") Integer nuclearQualityPlanFormKey,
+            @Param("internalWitnessPlanFormKey") Integer internalWitnessPlanFormKey,
             @Param("cnncQualityPlanChangeFormKey") Integer cnncQualityPlanChangeFormKey);
 
     /** 按传入业务编码查询指定用户通知待办页的任务列表。 */
@@ -67,15 +68,36 @@ public interface SysWorkflowTaskMapper
             @Param("workflowTerminatedLabel") String workflowTerminatedLabel,
             @Param("workflowCancelledLabel") String workflowCancelledLabel,
             @Param("nuclearQualityPlanFormKey") Integer nuclearQualityPlanFormKey,
+            @Param("internalWitnessPlanFormKey") Integer internalWitnessPlanFormKey,
             @Param("cnncQualityPlanChangeFormKey") Integer cnncQualityPlanChangeFormKey);
 
-    /** 按枚举编码和时间边界统计指定用户通知待办页顶部指标。 */
+
+    /** Queries task and communication notices in a single pageable result set. */
+    List<SysWorkflowTask> selectWorkflowNoticePage(@Param("userId") Long userId, @Param("query") SysWorkflowTask query,
+            @Param("pendingStatus") Integer pendingStatus, @Param("doneStatus") Integer doneStatus,
+            @Param("taskRecordType") Integer taskRecordType, @Param("ccNoticeRecordType") Integer ccNoticeRecordType,
+            @Param("rejectedStatus") Integer rejectedStatus,
+            @Param("unreadStatus") Integer unreadStatus,
+            @Param("workflowCompletedStatus") Integer workflowCompletedStatus,
+            @Param("workflowTerminatedStatus") Integer workflowTerminatedStatus,
+            @Param("workflowCancelledStatus") Integer workflowCancelledStatus,
+            @Param("workflowCompletedLabel") String workflowCompletedLabel,
+            @Param("workflowTerminatedLabel") String workflowTerminatedLabel,
+            @Param("workflowCancelledLabel") String workflowCancelledLabel,
+            @Param("nuclearQualityPlanFormKey") Integer nuclearQualityPlanFormKey,
+            @Param("internalWitnessPlanFormKey") Integer internalWitnessPlanFormKey,
+            @Param("cnncQualityPlanChangeFormKey") Integer cnncQualityPlanChangeFormKey);
+    /** Workflow task summary. */
     SysWorkflowTask selectWorkflowTaskSummary(@Param("userId") Long userId,
             @Param("pendingStatus") Integer pendingStatus, @Param("doneStatus") Integer doneStatus,
             @Param("taskRecordType") Integer taskRecordType, @Param("ccNoticeRecordType") Integer ccNoticeRecordType,
             @Param("unreadStatus") Integer unreadStatus,
             @Param("rcaFormKey") Integer rcaFormKey, @Param("witnessNoticeFormKey") Integer witnessNoticeFormKey,
             @Param("internalWitnessPlanFormKey") Integer internalWitnessPlanFormKey,
+            @Param("internalWitnessCompletedStatus") Integer internalWitnessCompletedStatus,
+            @Param("internalWitnessWithdrawnStatus") Integer internalWitnessWithdrawnStatus,
+            @Param("witnessNoticeClosedStatus") Integer witnessNoticeClosedStatus,
+            @Param("witnessNoticeTerminatedStatus") Integer witnessNoticeTerminatedStatus,
             @Param("yesterdayStart") Date yesterdayStart, @Param("todayStart") Date todayStart,
             @Param("tomorrowStart") Date tomorrowStart, @Param("lastMonthStart") Date lastMonthStart,
             @Param("monthStart") Date monthStart, @Param("nextMonthStart") Date nextMonthStart);

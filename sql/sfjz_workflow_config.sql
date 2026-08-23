@@ -1,4 +1,4 @@
-﻿set names utf8mb4;
+set names utf8mb4;
 
 -- 回滚（按需手工执行，sys_workflow_instance 与原有任务历史不受影响）：
 -- delete from sys_role_menu where menu_id in (select menu_id from sys_menu where perms = 'system:workflowLog:list');
@@ -54,6 +54,7 @@ create table if not exists sys_workflow_instance (
   current_action varchar(50) default '' comment '最近动作',
   instance_status tinyint unsigned not null default 0 comment '实例状态（0运行中 1已完成 2已拒绝 3异常终止 4已取消）',
   config_snapshot longtext comment '流程配置快照JSON',
+  rollback_context_json longtext null comment '当前有效回退上下文JSON',
   del_flag char(1) not null default '0' comment '删除标志 0存在 2删除',
   create_by varchar(64) default '' comment '创建者',
   create_time datetime comment '创建时间',
@@ -251,7 +252,7 @@ alter table sys_workflow_instance
   modify current_assignee varchar(500) default '' comment '当前办理人编码快照',
   modify current_assignee_name varchar(500) default '' comment '当前办理人名称快照',
   modify current_action varchar(50) default '' comment '最近动作',
-  modify instance_status tinyint unsigned not null default 0 comment '实例状态（0运行中 1已完成 2已拒绝 3异常终止）',
+  modify instance_status tinyint unsigned not null default 0 comment '实例状态（0运行中 1已完成 2已拒绝 3异常终止 4已取消）',
   modify config_snapshot longtext comment '流程配置快照JSON',
   modify del_flag char(1) not null default '0' comment '删除标志 0存在 2删除',
   modify create_by varchar(64) default '' comment '创建者',
@@ -260,6 +261,33 @@ alter table sys_workflow_instance
   modify update_time datetime comment '更新时间',
   modify remark varchar(500) default '' comment '备注',
   comment='流程实例表';
+
+set @ddl := if((select count(*) from information_schema.columns where table_schema = database() and table_name = 'sys_workflow_instance' and column_name = 'rollback_context_json') = 0,
+  'alter table sys_workflow_instance add column rollback_context_json longtext null comment ''当前有效回退上下文JSON'' after config_snapshot',
+  'select 1');
+prepare stmt from @ddl; execute stmt; deallocate prepare stmt;
+
+-- 回退是独立于驳回(reject)的流程动作，业务页与通用流程均按 rollback 按钮权限校验。
+insert into sys_menu(menu_name, parent_id, order_num, path, component, query, route_name,
+  is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark)
+select concat(parent.menu_name, '回退'), parent.menu_id, 90, '#', '', '', '',
+  1, 0, 'F', '0', '0', concat(seed.perm_prefix, ':rollback'), '#', 'admin', sysdate(), '', null, ''
+from (
+  select 153 menu_id, 'planManagement:nuclearQualityPlan' perm_prefix union all
+  select 221, 'workContact:internalContact' union all
+  select 157, 'planManagement:witnessNotice' union all
+  select 158, 'planManagement:internalWitnessPlan' union all
+  select 189, 'planManagement:cnncQualityPlanChange'
+) seed
+inner join sys_menu parent on parent.menu_id = seed.menu_id
+where parent.menu_type in ('M', 'C')
+  and parent.del_flag = '0'
+  and not exists (
+    select 1 from sys_menu child
+    where child.parent_id = parent.menu_id
+      and child.perms = concat(seed.perm_prefix, ':rollback')
+      and child.del_flag = '0'
+  );
 
 -- 业务表主键统一为 bigint；仅当历史 business_id 全为数字时执行转换，避免破坏异常旧数据。
 set @ddl := if((select count(*) from information_schema.columns where table_schema = database() and table_name = 'sys_workflow_instance' and column_name = 'business_id') = 1
@@ -453,6 +481,39 @@ insert into sys_menu values('187', '核电质量计划导出', '153', '6', '#', 
 on duplicate key update menu_name = values(menu_name), parent_id = values(parent_id), order_num = values(order_num), perms = values(perms), status = values(status);
 insert into sys_menu values('188', '核电质量计划复制', '153', '7', '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:nuclearQualityPlan:copy', '#', 'admin', sysdate(), '', null, '')
 on duplicate key update menu_name = values(menu_name), parent_id = values(parent_id), order_num = values(order_num), perms = values(perms), status = values(status);
+
+set @next_menu_id := (select coalesce(max(menu_id), 0) from sys_menu);
+insert into sys_menu(menu_id, menu_name, parent_id, order_num, path, component, query, route_name, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark)
+select @next_menu_id := @next_menu_id + 1, seed.menu_name, @wf_menu_hd_quality, seed.order_num, '#', '', '', '', 1, 0, 'F', '0', '0', seed.perms, '#', 'admin', sysdate(), '', null, ''
+from (
+  select '核电质量计划提交' menu_name, 80 order_num, 'planManagement:nuclearQualityPlan:submit' perms union all
+  select '核电质量计划撤回', 81, 'planManagement:nuclearQualityPlan:withdraw' union all
+  select '核电质量计划驳回', 82, 'planManagement:nuclearQualityPlan:reject' union all
+  select '核电质量计划回退', 83, 'planManagement:nuclearQualityPlan:rollback' union all
+  select '核电质量计划转办', 84, 'planManagement:nuclearQualityPlan:transfer' union all
+  select '核电质量计划沟通', 85, 'planManagement:nuclearQualityPlan:communicate'
+) seed
+where not exists (
+  select 1 from sys_menu existed
+  where existed.parent_id = @wf_menu_hd_quality
+    and existed.perms = seed.perms
+);
+update sys_menu m
+join (
+  select '核电质量计划提交' menu_name, 80 order_num, 'planManagement:nuclearQualityPlan:submit' perms union all
+  select '核电质量计划撤回', 81, 'planManagement:nuclearQualityPlan:withdraw' union all
+  select '核电质量计划驳回', 82, 'planManagement:nuclearQualityPlan:reject' union all
+  select '核电质量计划回退', 83, 'planManagement:nuclearQualityPlan:rollback' union all
+  select '核电质量计划转办', 84, 'planManagement:nuclearQualityPlan:transfer' union all
+  select '核电质量计划沟通', 85, 'planManagement:nuclearQualityPlan:communicate'
+) seed on seed.perms = m.perms
+set m.menu_name = seed.menu_name,
+    m.parent_id = @wf_menu_hd_quality,
+    m.order_num = seed.order_num,
+    m.menu_type = 'F',
+    m.visible = '0',
+    m.status = '0'
+where m.parent_id = @wf_menu_hd_quality;
 insert into sys_menu(menu_name, parent_id, order_num, path, component, query, route_name, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark)
 select '工作联系单', 0, 2, 'work-contact', 'system/WorkflowConfig/index', '', '', 1, 0, 'C', '1', '0', '', 'form', 'admin', sysdate(), '', null, '工作流关联业务菜单'
 where @wf_menu_work_contact is null;
@@ -576,25 +637,56 @@ where t.task_status in (1, 2, 3) and t.del_flag = '0'
 
 insert into sys_workflow_config(flow_code, flow_name, form_type, form_key, version, manager_user_id, manager_user_name, status, config_json, config_fingerprint, del_flag, create_by, create_time, update_by, update_time, remark)
 values('WF_LXD', '工作联系单审批流', @wf_menu_work_contact, 1, 'v1.1', null, '', 0,
-'{"sections":[{"key":"stage1_info","name":"信息录入","required":true},{"key":"stage2_pm","name":"项目经理协调","required":true},{"key":"stage3_biz","name":"业务部门处理","required":true},{"key":"stage4_audit","name":"审核","required":true}],"nodes":[{"name":"信息录入","type":0,"role":"监造工程师","operatorStrategy":"department","operatorRules":[{"scope":"质控部","role":"监造管理专员","staff":["张工","李监造"]}],"sectionKeys":["stage1_info"],"actions":["submit","withdraw","transfer","communicate","upload","cc"],"allowReject":false,"deadlineDays":0},{"name":"项目经理协调","type":1,"role":"项目经理","operatorStrategy":"role","sectionKeys":["stage2_pm"],"actions":["submit","reject","transfer","communicate","cc"],"allowReject":true,"deadlineDays":2},{"name":"业务部门处理","type":0,"role":"部门负责人","operatorStrategy":"department","operatorRules":[{"scope":"业务部门","role":"处理人","staff":["张工"]}],"sectionKeys":["stage3_biz"],"actions":["submit","withdraw","transfer","communicate","upload","cc"],"allowReject":false,"deadlineDays":5},{"name":"审核","type":1,"role":"监造工程师","operatorStrategy":"department","operatorRules":[{"scope":"质控部","role":"监造管理专员","staff":["张工","李监造"]}],"sectionKeys":["stage4_audit"],"actions":["submit","reject","communicate","print","cc","close"],"allowReject":true,"deadlineDays":3}],"areaQualityMap":[]}',
-'', '0', 'admin', sysdate(), '张工', '2026-06-05 10:00:00', '信息录入 → 项目经理协调（2天）→ 业务部门处理（5天）→ 审核关闭；与「工作联系单」业务页四节点一致。')
-on duplicate key update flow_name = values(flow_name), form_type = values(form_type), form_key = values(form_key), version = values(version), status = values(status), config_json = values(config_json), update_by = values(update_by), update_time = values(update_time), remark = values(remark);
+'{"sections":[{"key":"stage1_info","name":"信息录入","required":true},{"key":"stage2_pm","name":"项目经理协调","required":true},{"key":"stage3_biz","name":"业务部门处理","required":true},{"key":"stage4_audit","name":"审核","required":true}],"nodes":[{"name":"信息录入","type":0,"role":"监造工程师","operatorStrategy":"department","operatorRules":[{"scope":"质控部","role":"监造管理专员","staff":["张工","李监造"]}],"sectionKeys":["stage1_info"],"actions":["submit","withdraw","transfer","communicate","upload","cc"],"allowReject":false,"deadlineDays":0},{"name":"项目经理协调","type":1,"role":"项目经理","operatorStrategy":"role","sectionKeys":["stage2_pm"],"actions":["submit","reject","transfer","communicate","cc"],"allowReject":true,"deadlineDays":2},{"name":"业务部门处理","type":0,"role":"部门负责人","operatorStrategy":"department","operatorRules":[{"scope":"业务部门","role":"处理人","staff":["张工"]}],"sectionKeys":["stage3_biz"],"actions":["submit","withdraw","transfer","communicate","upload","cc"],"allowReject":false,"deadlineDays":5},{"name":"审核","type":1,"role":"监造工程师","operatorStrategy":"department","operatorRules":[{"scope":"质控部","role":"监造管理专员","staff":["张工","李监造"]}],"sectionKeys":["stage4_audit"],"actions":["submit","reject","communicate","print","cc","close"],"allowReject":true,"deadlineDays":3},{"nodeCode":"COMPLETED","name":"完成","type":3,"role":"系统","operatorStrategy":"role","sectionKeys":[],"actions":[],"allowReject":false,"deadlineDays":0}],"areaQualityMap":[]}',
+'', '0', 'admin', sysdate(), '张工', '2026-06-05 10:00:00', '信息录入 → 项目经理协调（2天）→ 业务部门处理（5天）→ 审核关闭 → 完成；与「工作联系单」业务页四个业务节点一致。')
+on duplicate key update flow_name = values(flow_name), form_type = values(form_type), form_key = values(form_key), version = if(sys_workflow_config.version is null or sys_workflow_config.version = '', values(version), sys_workflow_config.version), status = values(status), config_json = values(config_json), update_by = values(update_by), update_time = values(update_time), remark = values(remark);
 
 insert into sys_workflow_config(flow_code, flow_name, form_type, form_key, version, manager_user_id, manager_user_name, status, config_json, config_fingerprint, del_flag, create_by, create_time, update_by, update_time, remark)
 values('WF_QMJZ', '质量监装放行审批流', @wf_menu_quality_release, 2, 'v1.4', null, '', 0,
-'{"sections":[{"key":"logistics_basic","name":"物流发起","required":true},{"key":"prep_files","name":"放行准备","required":true},{"key":"external_files","name":"外检执行","required":true},{"key":"approval_parallel","name":"审批关闭","required":true},{"key":"monitor_prep","name":"监装准备","required":false},{"key":"monitor_return","name":"回传","required":false},{"key":"monitor_approval","name":"监装审批关闭","required":false}],"nodes":[{"name":"物流发起","type":0,"role":"物流部","operatorStrategy":"department","operatorRules":[{"scope":"物流部","role":"物流专员","staff":["物流部"]}],"sectionKeys":["logistics_basic"],"actions":["submit","withdraw","transfer","communicate","upload","cc"],"allowReject":false,"deadlineDays":0},{"name":"放行准备","type":0,"role":"监造专员","operatorStrategy":"department","operatorRules":[{"scope":"质控部","role":"监造工程师","staff":["张工","李监造"]}],"sectionKeys":["prep_files"],"actions":["submit","withdraw","transfer","communicate","upload","cc"],"allowReject":false,"deadlineDays":3},{"name":"外检执行","type":0,"role":"外检现场","operatorStrategy":"role","sectionKeys":["external_files"],"actions":["submit","withdraw","transfer","communicate","upload","download"],"allowReject":false,"deadlineDays":5},{"name":"审批关闭","type":1,"role":"监造专员","operatorStrategy":"department","operatorRules":[{"scope":"质控部","role":"监造工程师","staff":["张工"]}],"sectionKeys":["approval_parallel"],"parallelRoles":[{"role":"项目经理","sectionKeys":["approval_parallel"],"required":false}],"actions":["submit","reject","communicate","upload","print","cc","close"],"allowReject":true,"deadlineDays":3},{"name":"监装准备","type":0,"role":"监造专员","operatorStrategy":"department","operatorRules":[{"scope":"质控部","role":"监造工程师","staff":["张工"]}],"sectionKeys":["monitor_prep"],"actions":["submit","withdraw","upload","cc"],"allowReject":false,"deadlineDays":0,"optional":true},{"name":"回传","type":0,"role":"外检现场","operatorStrategy":"role","sectionKeys":["monitor_return"],"actions":["submit","withdraw","upload","download"],"allowReject":false,"deadlineDays":3,"optional":true},{"name":"监装审批关闭","type":1,"role":"监造专员","operatorStrategy":"department","operatorRules":[{"scope":"质控部","role":"监造工程师","staff":["张工"]}],"sectionKeys":["monitor_approval"],"parallelRoles":[{"role":"项目经理","sectionKeys":["monitor_approval"],"required":false}],"actions":["submit","close","upload","print"],"allowReject":true,"deadlineDays":3,"optional":true}],"areaQualityMap":[]}',
-'', '0', 'admin', sysdate(), '张工', '2026-06-14 10:00:00', '物流发起 → 放行准备 → 外检执行 → 审批关闭（项目经理并行上传选填）；可选开启监装放行后追加：监装准备 → 回传 → 监装审批关闭；与「质量监装放行」业务页一致。')
-on duplicate key update flow_name = values(flow_name), form_type = values(form_type), form_key = values(form_key), version = values(version), status = values(status), config_json = values(config_json), update_by = values(update_by), update_time = values(update_time), remark = values(remark);
+'{"sections":[{"key":"logistics_basic","name":"物流发起","required":true},{"key":"prep_files","name":"放行准备","required":true},{"key":"external_files","name":"外检执行","required":true},{"key":"approval_parallel","name":"审批关闭","required":true},{"key":"monitor_prep","name":"监装准备","required":false},{"key":"monitor_return","name":"回传","required":false},{"key":"monitor_approval","name":"监装审批关闭","required":false}],"nodes":[{"name":"物流发起","type":0,"role":"物流部","operatorStrategy":"department","operatorRules":[{"scope":"物流部","role":"物流专员","staff":["物流部"]}],"sectionKeys":["logistics_basic"],"actions":["submit","withdraw","transfer","communicate","upload","cc"],"allowReject":false,"deadlineDays":0},{"name":"放行准备","type":0,"role":"监造专员","operatorStrategy":"department","operatorRules":[{"scope":"质控部","role":"监造工程师","staff":["张工","李监造"]}],"sectionKeys":["prep_files"],"actions":["submit","withdraw","transfer","communicate","upload","cc"],"allowReject":false,"deadlineDays":3},{"name":"外检执行","type":0,"role":"外检现场","operatorStrategy":"role","sectionKeys":["external_files"],"actions":["submit","withdraw","transfer","communicate","upload","download"],"allowReject":false,"deadlineDays":5},{"name":"审批关闭","type":1,"role":"监造专员","operatorStrategy":"department","operatorRules":[{"scope":"质控部","role":"监造工程师","staff":["张工"]}],"sectionKeys":["approval_parallel"],"parallelRoles":[{"role":"项目经理","sectionKeys":["approval_parallel"],"required":false}],"actions":["submit","reject","communicate","upload","print","cc","close"],"allowReject":true,"deadlineDays":3},{"name":"监装准备","type":0,"role":"监造专员","operatorStrategy":"department","operatorRules":[{"scope":"质控部","role":"监造工程师","staff":["张工"]}],"sectionKeys":["monitor_prep"],"actions":["submit","withdraw","upload","cc"],"allowReject":false,"deadlineDays":0,"optional":true},{"name":"回传","type":0,"role":"外检现场","operatorStrategy":"role","sectionKeys":["monitor_return"],"actions":["submit","withdraw","upload","download"],"allowReject":false,"deadlineDays":3,"optional":true},{"name":"监装审批关闭","type":1,"role":"监造专员","operatorStrategy":"department","operatorRules":[{"scope":"质控部","role":"监造工程师","staff":["张工"]}],"sectionKeys":["monitor_approval"],"parallelRoles":[{"role":"项目经理","sectionKeys":["monitor_approval"],"required":false}],"actions":["submit","close","upload","print"],"allowReject":true,"deadlineDays":3,"optional":true},{"nodeCode":"COMPLETED","name":"完成","type":3,"role":"系统","operatorStrategy":"role","sectionKeys":[],"actions":[],"allowReject":false,"deadlineDays":0}],"areaQualityMap":[]}',
+'', '0', 'admin', sysdate(), '张工', '2026-06-14 10:00:00', '物流发起 → 放行准备 → 外检执行 → 审批关闭（项目经理并行上传选填）；可选开启监装放行后追加：监装准备 → 回传 → 监装审批关闭 → 完成；与「质量监装放行」业务页一致。')
+on duplicate key update flow_name = values(flow_name), form_type = values(form_type), form_key = values(form_key), version = if(sys_workflow_config.version is null or sys_workflow_config.version = '', values(version), sys_workflow_config.version), status = values(status), config_json = values(config_json), update_by = values(update_by), update_time = values(update_time), remark = values(remark);
 
 insert into sys_workflow_config(flow_code, flow_name, form_type, form_key, version, manager_user_id, manager_user_name, status, config_json, config_fingerprint, del_flag, create_by, create_time, update_by, update_time, remark)
 values('WF_RCA', 'RCA 处理流程', @wf_menu_rca, 3, 'v1.1', null, '', 0,
-'{"sections":[{"key":"problem","name":"问题登记","required":true},{"key":"analysis","name":"组织原因分析","required":true},{"key":"cause_review","name":"原因审核","required":true},{"key":"duty","name":"责任判定","required":true},{"key":"measure","name":"纠正措施","required":true},{"key":"close_verify","name":"关闭验证","required":true}],"nodes":[{"name":"问题登记","type":0,"role":"监造工程师","operatorStrategy":"role","sectionKeys":["problem"],"actions":["submit","withdraw","transfer","communicate","upload","cc"],"allowReject":false,"deadlineDays":0},{"name":"组织原因分析","type":0,"role":"监造工程师","operatorStrategy":"department","operatorRules":[{"scope":"质控部","role":"监造工程师","staff":["张工","李监造"]}],"sectionKeys":["analysis"],"actions":["submit","withdraw","transfer","communicate","upload","cc"],"allowReject":false,"deadlineDays":7},{"name":"原因审核","type":1,"role":"监造专员","operatorStrategy":"department","operatorRules":[{"scope":"质控部","role":"监造专员","staff":["张工"]}],"sectionKeys":["cause_review"],"actions":["submit","reject","transfer","communicate","cc"],"allowReject":true,"deadlineDays":3},{"name":"责任判定","type":0,"role":"监造专员","operatorStrategy":"role","sectionKeys":["duty"],"actions":["submit","withdraw","transfer","communicate","cc"],"allowReject":false,"deadlineDays":3},{"name":"纠正措施","type":0,"role":"监造专员","operatorStrategy":"role","sectionKeys":["measure"],"actions":["submit","withdraw","transfer","communicate","cc"],"allowReject":false,"deadlineDays":14},{"name":"关闭验证","type":1,"role":"监造专员","operatorStrategy":"role","sectionKeys":["close_verify"],"actions":["submit","reject","communicate","print","cc","close"],"allowReject":true,"deadlineDays":3}],"areaQualityMap":[]}',
-'', '0', 'admin', sysdate(), '李监造', '2026-06-05 10:00:00', '问题登记 → 组织原因分析 → 原因审核 → 责任判定 → 纠正措施 → 关闭验证；与「RCA」业务页六节点一致。')
-on duplicate key update flow_name = values(flow_name), form_type = values(form_type), form_key = values(form_key), version = values(version), status = values(status), config_json = values(config_json), update_by = values(update_by), update_time = values(update_time), remark = values(remark);
+'{"sections":[{"key":"problem","name":"问题登记","required":true},{"key":"analysis","name":"组织原因分析","required":true},{"key":"cause_review","name":"原因审核","required":true},{"key":"duty","name":"责任判定","required":true},{"key":"measure","name":"纠正措施","required":true},{"key":"close_verify","name":"关闭验证","required":true}],"nodes":[{"name":"问题登记","type":0,"role":"监造工程师","operatorStrategy":"role","sectionKeys":["problem"],"actions":["submit","withdraw","transfer","communicate","upload","cc"],"allowReject":false,"deadlineDays":0},{"name":"组织原因分析","type":0,"role":"监造工程师","operatorStrategy":"department","operatorRules":[{"scope":"质控部","role":"监造工程师","staff":["张工","李监造"]}],"sectionKeys":["analysis"],"actions":["submit","withdraw","transfer","communicate","upload","cc"],"allowReject":false,"deadlineDays":7},{"name":"原因审核","type":1,"role":"监造专员","operatorStrategy":"department","operatorRules":[{"scope":"质控部","role":"监造专员","staff":["张工"]}],"sectionKeys":["cause_review"],"actions":["submit","reject","transfer","communicate","cc"],"allowReject":true,"deadlineDays":3},{"name":"责任判定","type":0,"role":"监造专员","operatorStrategy":"role","sectionKeys":["duty"],"actions":["submit","withdraw","transfer","communicate","cc"],"allowReject":false,"deadlineDays":3},{"name":"纠正措施","type":0,"role":"监造专员","operatorStrategy":"role","sectionKeys":["measure"],"actions":["submit","withdraw","transfer","communicate","cc"],"allowReject":false,"deadlineDays":14},{"name":"关闭验证","type":1,"role":"监造专员","operatorStrategy":"role","sectionKeys":["close_verify"],"actions":["submit","reject","communicate","print","cc","close"],"allowReject":true,"deadlineDays":3},{"nodeCode":"COMPLETED","name":"完成","type":3,"role":"系统","operatorStrategy":"role","sectionKeys":[],"actions":[],"allowReject":false,"deadlineDays":0}],"areaQualityMap":[]}',
+'', '0', 'admin', sysdate(), '李监造', '2026-06-05 10:00:00', '问题登记 → 组织原因分析 → 原因审核 → 责任判定 → 纠正措施 → 关闭验证 → 完成；与「RCA」业务页六个业务节点一致。')
+on duplicate key update flow_name = values(flow_name), form_type = values(form_type), form_key = values(form_key), version = if(sys_workflow_config.version is null or sys_workflow_config.version = '', values(version), sys_workflow_config.version), status = values(status), config_json = values(config_json), update_by = values(update_by), update_time = values(update_time), remark = values(remark);
+
+-- 幂等补齐：历史现场若已存在这三条流程配置，只在缺少完成节点时追加；不改已有版本号，避免把现场高版本降级。
+update sys_workflow_config
+set config_json = json_set(
+      config_json,
+      '$.nodes',
+      json_array_append(
+        json_extract(config_json, '$.nodes'),
+        '$',
+        json_object(
+          'nodeCode','COMPLETED',
+          'name','完成',
+          'type',3,
+          'role','系统',
+          'operatorStrategy','role',
+          'sectionKeys',json_array(),
+          'actions',json_array(),
+          'allowReject',false,
+          'deadlineDays',0
+        )
+      )
+    ),
+    update_by = 'admin',
+    update_time = sysdate(),
+    remark = concat(coalesce(remark, ''), if(coalesce(remark, '') = '', '', '；'), '已补齐尾部完成节点')
+where flow_code in ('WF_LXD', 'WF_QMJZ', 'WF_RCA')
+  and del_flag = '0'
+  and json_valid(config_json) = 1
+  and json_extract(config_json, '$.nodes') is not null
+  and json_search(config_json, 'one', 'COMPLETED', null, '$.nodes[*].nodeCode') is null
+  and json_search(config_json, 'one', '完成', null, '$.nodes[*].name') is null;
 
 insert into sys_workflow_config(flow_code, flow_name, form_type, form_key, version, manager_user_id, manager_user_name, status, config_json, config_fingerprint, del_flag, create_by, create_time, update_by, update_time, remark)
 values('WF_JZTZ', '见证通知审批流', @wf_menu_witness_notice, 4, 'v1.1', null, '', 0,
-'{"sections":[{"key":"notice_entry","name":"见证通知信息录入","required":true},{"key":"cust_attend","name":"客户出席人员安排","required":true},{"key":"int_attend","name":"内部出席人员安排","required":true},{"key":"exec_entry","name":"见证执行信息录入","required":true},{"key":"notice_close","name":"审核关闭","required":true}],"nodes":[{"name":"见证通知信息录入","note":"（工区填写）","type":0,"role":"监造工程师","operatorStrategy":"role","sectionKeys":["notice_entry"],"actions":["submit","withdraw","transfer","communicate","upload"],"allowReject":false,"deadlineDays":0},{"name":"客户出席人员安排","note":"（质控监造填写 · 同步外部监理）","type":1,"role":"监造工程师","operatorStrategy":"role","sectionKeys":["cust_attend"],"actions":["submit","reject","transfer","communicate","cc"],"allowReject":true,"deadlineDays":3},{"name":"内部出席人员安排","note":"（制造质控填写）","type":1,"role":"制造质控","operatorStrategy":"role","sectionKeys":["int_attend"],"actions":["submit","reject","transfer","communicate","cc"],"allowReject":true,"deadlineDays":3},{"name":"见证执行信息录入","note":"（制造质控填写 · 现场结束后）","type":0,"role":"制造质控","operatorStrategy":"role","sectionKeys":["exec_entry"],"actions":["submit","withdraw","transfer","communicate","upload"],"allowReject":false,"deadlineDays":5},{"name":"审核关闭","note":"（监造管理 · 关闭后抄送相关人员）","type":1,"role":"监造工程师","operatorStrategy":"role","sectionKeys":["notice_close"],"actions":["submit","reject","communicate","print","cc","close"],"allowReject":true,"deadlineDays":3},{"name":"完成","type":3,"role":"系统","operatorStrategy":"role","sectionKeys":[],"actions":[],"allowReject":false,"deadlineDays":0}],"areaQualityMap":[]}',
+'{"sections":[{"key":"notice_entry","name":"见证通知信息录入","required":true},{"key":"cust_attend","name":"客户出席人员安排","required":true},{"key":"int_attend","name":"内部出席人员安排","required":true},{"key":"exec_entry","name":"见证执行信息录入","required":true},{"key":"notice_close","name":"审核关闭","required":true}],"nodes":[{"name":"见证通知信息录入","note":"（工区填写）","type":0,"role":"监造工程师","operatorStrategy":"role","sectionKeys":["notice_entry"],"actions":["submit","withdraw","transfer","communicate","upload"],"allowReject":false,"deadlineDays":0},{"name":"客户出席人员安排","note":"（质控监造填写 · 同步外部监理）","type":0,"role":"监造工程师","operatorStrategy":"role","sectionKeys":["cust_attend"],"actions":["submit","withdraw","transfer","communicate","cc"],"allowReject":false,"deadlineDays":3},{"name":"内部出席人员安排","note":"（制造质控填写）","type":0,"role":"制造质控","operatorStrategy":"role","sectionKeys":["int_attend"],"actions":["submit","withdraw","transfer","communicate","cc"],"allowReject":false,"deadlineDays":3},{"name":"见证执行信息录入","note":"（制造质控填写 · 现场结束后）","type":0,"role":"制造质控","operatorStrategy":"role","sectionKeys":["exec_entry"],"actions":["submit","withdraw","transfer","communicate","upload"],"allowReject":false,"deadlineDays":5},{"name":"审核关闭","note":"（监造管理 · 关闭后抄送相关人员）","type":1,"role":"监造工程师","operatorStrategy":"role","sectionKeys":["notice_close"],"actions":["submit","reject","communicate","print","cc","close"],"allowReject":true,"deadlineDays":3},{"name":"完成","type":3,"role":"系统","operatorStrategy":"role","sectionKeys":[],"actions":[],"allowReject":false,"deadlineDays":0}],"areaQualityMap":[]}',
 '', '0', 'admin', sysdate(), '张工', '2026-06-05 10:00:00', '见证通知信息录入 → 客户出席人员安排 → 内部出席人员安排 → 见证执行信息录入 → 审核关闭 → 完成；与「见证通知管理」业务页五节点一致；首次提交后关联见证计划台账切为「待执行」，审核关闭后切为「已完成」。')
 on duplicate key update flow_name = values(flow_name), form_type = values(form_type), form_key = values(form_key), version = values(version), status = values(status), config_json = values(config_json), update_by = values(update_by), update_time = values(update_time), remark = values(remark);
 
@@ -721,3 +813,47 @@ where c.status = 0
   and c.del_flag = '0'
 group by c.form_type, m.menu_name
 having count(*) > 1;
+
+create table if not exists sys_workflow_message (
+  message_id bigint not null auto_increment comment 'message id',
+  instance_id bigint not null comment 'workflow instance id',
+  config_id bigint null comment 'workflow config id',
+  form_key int null comment 'business form key',
+  business_id bigint null comment 'business primary id',
+  business_no varchar(100) null comment 'business no',
+  node_round int null comment 'node round',
+  node_index int null comment 'node index',
+  node_code varchar(100) null comment 'node code',
+  node_name varchar(100) null comment 'node name',
+  root_message_id bigint null comment 'root communication message id',
+  reply_to_message_id bigint null comment 'reply target message id',
+  sender_user_id bigint null comment 'sender user id',
+  sender_user_name varchar(100) null comment 'sender user name',
+  content varchar(1000) not null comment 'message content',
+  attachment_json longtext null comment 'attachment json',
+  del_flag char(1) default '0' comment 'delete flag 0 normal 2 deleted',
+  create_by varchar(64) default '' comment 'created by',
+  create_time datetime comment 'created time',
+  primary key (message_id),
+  key idx_wf_message_instance_time (instance_id, create_time, message_id),
+  key idx_wf_message_root_time (root_message_id, create_time, message_id),
+  key idx_wf_message_business_time (form_key, business_id, create_time),
+  key idx_wf_message_sender_time (sender_user_id, create_time)
+) engine=InnoDB auto_increment=1 default charset=utf8mb4 comment='workflow communication message';
+
+create table if not exists sys_workflow_message_recipient (
+  recipient_id bigint not null auto_increment comment 'message recipient id',
+  message_id bigint not null comment 'message id',
+  instance_id bigint not null comment 'workflow instance id',
+  recipient_user_id bigint not null comment 'recipient user id',
+  recipient_user_name varchar(100) null comment 'recipient user name',
+  read_status tinyint default 0 comment 'read status 0 unread 1 read',
+  notify_time datetime comment 'notify time',
+  read_time datetime null comment 'read time',
+  del_flag char(1) default '0' comment 'delete flag 0 normal 2 deleted',
+  create_time datetime comment 'created time',
+  primary key (recipient_id),
+  unique key uk_wf_message_recipient_user (message_id, recipient_user_id),
+  key idx_wf_message_recipient_unread (recipient_user_id, read_status, notify_time),
+  key idx_wf_message_recipient_instance (instance_id, recipient_user_id, notify_time)
+) engine=InnoDB auto_increment=1 default charset=utf8mb4 comment='workflow communication message recipient';

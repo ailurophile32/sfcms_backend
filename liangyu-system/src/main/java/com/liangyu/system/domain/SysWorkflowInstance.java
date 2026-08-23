@@ -56,6 +56,9 @@ public class SysWorkflowInstance extends BaseEntity
     /** 启动时冻结的流程运行配置，不再读取实时配置表。 */
     private String configSnapshot;
 
+    /** 当前有效回退上下文；仅用于回退后重新提交的流向和历史办理人解析。 */
+    private String rollbackContextJson;
+
     private String delFlag;
 
     private String filter;

@@ -95,6 +95,8 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
 
     private static final Map<String, List<String>> MANUFACTURING_HEADERS = createManufacturingHeaders();
 
+    private static final Map<String, String> MANUFACTURING_HEADER_COMMENTS = createManufacturingHeaderComments();
+
     private static final List<String> REQUIRED_MANUFACTURING_FIELDS =
         List.of("jobNo", "processName", "planStartDate", "planFinishDate");
 
@@ -178,11 +180,12 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
                     Row header = sheet.createRow(0);
                     header.setHeightInPoints(24);
                     int columnIndex = 0;
-                    for (List<String> aliases : MANUFACTURING_HEADERS.values())
+                    for (Map.Entry<String, List<String>> entry : MANUFACTURING_HEADERS.entrySet())
                     {
                         Cell cell = header.createCell(columnIndex++);
-                        cell.setCellValue(aliases.get(0));
+                        cell.setCellValue(entry.getValue().get(0));
                         cell.setCellStyle(headerStyle);
+                        ExcelUtil.addCellComment(cell, MANUFACTURING_HEADER_COMMENTS.get(entry.getKey()));
                     }
                     for (int i = 0; i < columnIndex; i++)
                     {
@@ -226,6 +229,18 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
      *
      * @return 正式工作表名称的有序映射
      */
+    private static Map<String, String> createManufacturingHeaderComments()
+    {
+        Map<String, String> comments = new LinkedHashMap<>();
+        comments.put("jobNo", "必填，填写制造作业计划对应工号。");
+        comments.put("processName", "必填，仅可填写系统维护的作业计划工序。");
+        comments.put("planStartDate", "必填，填写日期格式 yyyy-MM-dd。");
+        comments.put("planFinishDate", "必填，填写日期格式 yyyy-MM-dd，且不能早于计划开始日期。");
+        comments.put("isSupervised", "必填，仅可填写：是、否。");
+        comments.put("workArea", "仅可填写系统维护的工区；空白时不绑定执行工区。");
+        return comments;
+    }
+
     private static Map<String, List<String>> createImportSheets()
     {
         Map<String, List<String>> sheets = new LinkedHashMap<>();
@@ -273,6 +288,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
             header.put("label", entry.getValue().get(0));
             header.put("aliases", entry.getValue());
             header.put("required", REQUIRED_MANUFACTURING_FIELDS.contains(entry.getKey()));
+            header.put("comment", MANUFACTURING_HEADER_COMMENTS.get(entry.getKey()));
             headers.add(header);
         }
         return headers;

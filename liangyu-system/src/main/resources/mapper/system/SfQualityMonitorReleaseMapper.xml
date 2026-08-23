@@ -1,0 +1,167 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.liangyu.system.mapper.SfQualityMonitorReleaseMapper">
+
+    <resultMap type="com.liangyu.system.domain.SfQualityMonitorRelease" id="SfQualityMonitorReleaseResult">
+        <id     property="releaseId"           column="release_id"           />
+        <result property="releaseNo"           column="release_no"           />
+        <result property="projectName"         column="project_name"         />
+        <result property="contractNo"          column="contract_no"          />
+        <result property="purchasePackageNo"   column="purchase_package_no"  />
+        <result property="boxNo"               column="box_no"               />
+        <result property="supplier"            column="supplier"             />
+        <result property="manufacturer"        column="manufacturer"         />
+        <result property="initiator"           column="initiator"            />
+        <result property="releaseConclusion"   column="release_conclusion"   />
+        <result property="enableMonitor"       column="enable_monitor"       />
+        <result property="monitorStatus"       column="monitor_status"       />
+        <result property="status"              column="status"               />
+        <result property="stage"               column="stage"                />
+        <result property="workflowInstanceId"  column="workflow_instance_id" />
+        <result property="currentNodeCode"     column="current_node_code"    />
+        <result property="currentNodeName"     column="current_node_name"    />
+        <result property="currentAssigneeName" column="current_assignee_name"/>
+        <result property="formJson"            column="form_json"            />
+        <result property="attachmentJson"      column="attachment_json"      />
+        <result property="delFlag"             column="del_flag"             />
+        <result property="createBy"            column="create_by"            />
+        <result property="createTime"          column="create_time"          />
+        <result property="updateBy"            column="update_by"            />
+        <result property="updateTime"          column="update_time"          />
+        <result property="remark"              column="remark"               />
+    </resultMap>
+
+    <sql id="selectQualityMonitorReleaseVo">
+        select r.release_id, r.release_no, r.project_name, r.contract_no, r.purchase_package_no,
+               r.box_no, r.supplier, r.manufacturer, r.initiator, r.release_conclusion,
+               r.enable_monitor, r.monitor_status, r.status, r.stage, r.workflow_instance_id,
+               i.current_node_code, i.current_node_name, i.current_assignee_name,
+               r.form_json, r.attachment_json, r.del_flag, r.create_by, r.create_time,
+               r.update_by, r.update_time, r.remark
+        from sf_quality_monitor_release r
+        left join sys_workflow_instance i on i.instance_id = r.workflow_instance_id and i.del_flag = '0'
+    </sql>
+
+    <select id="selectQualityMonitorReleaseList" parameterType="com.liangyu.system.domain.SfQualityMonitorRelease" resultMap="SfQualityMonitorReleaseResult">
+        <include refid="selectQualityMonitorReleaseVo"/>
+        <where>
+            r.del_flag = '0'
+            <if test="status != null">AND r.status = #{status}</if>
+            <if test="enableMonitor != null">AND r.enable_monitor = #{enableMonitor}</if>
+            <if test="projectName != null and projectName != ''">AND r.project_name like concat('%', #{projectName}, '%')</if>
+            <if test="contractNo != null and contractNo != ''">AND r.contract_no like concat('%', #{contractNo}, '%')</if>
+            <if test="purchasePackageNo != null and purchasePackageNo != ''">AND r.purchase_package_no like concat('%', #{purchasePackageNo}, '%')</if>
+            <if test="boxNo != null and boxNo != ''">AND r.box_no like concat('%', #{boxNo}, '%')</if>
+            <if test="supplier != null and supplier != ''">AND r.supplier like concat('%', #{supplier}, '%')</if>
+            <if test="releaseConclusion != null and releaseConclusion != ''">AND r.release_conclusion = #{releaseConclusion}</if>
+            <if test="releaseIds != null and releaseIds.length > 0">
+                AND r.release_id in
+                <foreach collection="releaseIds" item="releaseId" open="(" separator="," close=")">
+                    #{releaseId}
+                </foreach>
+            </if>
+            <if test="filter != null and filter != ''">
+                AND (
+                    r.release_no like concat('%', #{filter}, '%')
+                    OR r.project_name like concat('%', #{filter}, '%')
+                    OR r.contract_no like concat('%', #{filter}, '%')
+                    OR r.purchase_package_no like concat('%', #{filter}, '%')
+                    OR r.box_no like concat('%', #{filter}, '%')
+                    OR r.supplier like concat('%', #{filter}, '%')
+                    OR r.manufacturer like concat('%', #{filter}, '%')
+                    OR r.initiator like concat('%', #{filter}, '%')
+                    OR r.release_conclusion like concat('%', #{filter}, '%')
+                    OR case r.enable_monitor when 1 then '是' else '否' end like concat('%', #{filter}, '%')
+                    OR cast(r.status as char) like concat('%', #{filter}, '%')
+                    <if test="params.filterStatusCodes != null and params.filterStatusCodes.size() > 0">
+                        OR r.status in
+                        <foreach collection="params.filterStatusCodes" item="status" open="(" separator="," close=")">
+                            #{status}
+                        </foreach>
+                    </if>
+                    OR cast(r.stage as char) like concat('%', #{filter}, '%')
+                    OR i.current_node_name like concat('%', #{filter}, '%')
+                    OR i.current_assignee_name like concat('%', #{filter}, '%')
+                    OR date_format(r.update_time, '%Y-%m-%d %H:%i:%s') like concat('%', #{filter}, '%')
+                )
+            </if>
+        </where>
+        order by r.release_id desc
+    </select>
+
+    <select id="selectQualityMonitorReleaseById" parameterType="Long" resultMap="SfQualityMonitorReleaseResult">
+        <include refid="selectQualityMonitorReleaseVo"/>
+        where r.release_id = #{releaseId}
+          and r.del_flag = '0'
+    </select>
+
+    <select id="selectQualityMonitorReleaseByIdForUpdate" parameterType="Long" resultMap="SfQualityMonitorReleaseResult">
+        select release_id, release_no, project_name, contract_no, purchase_package_no, box_no,
+               supplier, manufacturer, initiator, release_conclusion, enable_monitor, monitor_status,
+               status, stage, workflow_instance_id, form_json, attachment_json, del_flag,
+               create_by, create_time, update_by, update_time, remark
+        from sf_quality_monitor_release
+        where release_id = #{releaseId} and del_flag = '0'
+        for update
+    </select>
+
+    <select id="selectQualityMonitorReleaseByNo" parameterType="String" resultMap="SfQualityMonitorReleaseResult">
+        <include refid="selectQualityMonitorReleaseVo"/>
+        where r.release_no = #{releaseNo}
+          and r.del_flag = '0'
+        limit 1
+    </select>
+
+    <insert id="insertQualityMonitorRelease" parameterType="com.liangyu.system.domain.SfQualityMonitorRelease" useGeneratedKeys="true" keyProperty="releaseId">
+        insert into sf_quality_monitor_release(
+            release_no, project_name, contract_no, purchase_package_no, box_no,
+            supplier, manufacturer, initiator, release_conclusion, enable_monitor, monitor_status,
+            status, stage, workflow_instance_id, form_json, attachment_json, del_flag, remark,
+            <if test="createBy != null and createBy != ''">create_by,</if>
+            create_time, update_time
+        ) values (
+            #{releaseNo}, #{projectName}, #{contractNo}, #{purchasePackageNo}, #{boxNo},
+            #{supplier}, #{manufacturer}, #{initiator}, #{releaseConclusion}, #{enableMonitor}, #{monitorStatus},
+            #{status}, #{stage}, #{workflowInstanceId}, #{formJson}, #{attachmentJson}, #{delFlag}, #{remark},
+            <if test="createBy != null and createBy != ''">#{createBy},</if>
+            sysdate(), sysdate()
+        )
+    </insert>
+
+    <update id="updateQualityMonitorRelease" parameterType="com.liangyu.system.domain.SfQualityMonitorRelease">
+        update sf_quality_monitor_release
+        <set>
+            release_no = #{releaseNo},
+            project_name = #{projectName},
+            contract_no = #{contractNo},
+            purchase_package_no = #{purchasePackageNo},
+            box_no = #{boxNo},
+            supplier = #{supplier},
+            manufacturer = #{manufacturer},
+            initiator = #{initiator},
+            release_conclusion = #{releaseConclusion},
+            enable_monitor = #{enableMonitor},
+            monitor_status = #{monitorStatus},
+            status = #{status},
+            stage = #{stage},
+            workflow_instance_id = #{workflowInstanceId},
+            form_json = #{formJson},
+            attachment_json = #{attachmentJson},
+            remark = #{remark},
+            <if test="updateBy != null and updateBy != ''">update_by = #{updateBy},</if>
+            update_time = sysdate()
+        </set>
+        where release_id = #{releaseId}
+          and del_flag = '0'
+    </update>
+
+    <delete id="deleteQualityMonitorReleaseByIds" parameterType="Long">
+        update sf_quality_monitor_release set del_flag = '2' where release_id in
+        <foreach collection="array" item="releaseId" open="(" separator="," close=")">
+            #{releaseId}
+        </foreach>
+    </delete>
+
+</mapper>

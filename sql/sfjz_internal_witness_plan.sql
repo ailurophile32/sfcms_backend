@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS `sf_internal_witness_plan` (
   `notice_date` date DEFAULT NULL COMMENT '提前通知时间',
   `owner_user_id` bigint DEFAULT NULL COMMENT '负责人用户ID',
   `owner_name` varchar(64) NOT NULL DEFAULT '' COMMENT '负责人姓名快照',
-  `plan_status` tinyint unsigned NOT NULL DEFAULT 0 COMMENT '计划状态（0待下达 1已下达待确认 2待发通知单 3待执行 4已完成 5已撤回）',
+  `plan_status` tinyint unsigned NOT NULL DEFAULT 0 COMMENT '计划状态（0待下达 1已下达待确认 2待发通知单 3待执行 4执行中 5执行完毕 6已取消）',
   `witness_result` tinyint unsigned DEFAULT NULL COMMENT '见证状态（0未见证 1一次通过 2未通过）',
   `is_ab` tinyint unsigned NOT NULL DEFAULT 0 COMMENT '是否AB类（0否 1是）',
   `work_area` varchar(100) NOT NULL DEFAULT '' COMMENT '工区字典值',
@@ -73,7 +73,7 @@ SET @sf_wpt_table_exists := (
 );
 SET @sf_wpt_selector_index_sql := IF(
   @sf_wpt_table_exists > 0 AND @sf_wpt_selector_index_exists = 0,
-  'ALTER TABLE `sf_witness_point_template` ADD INDEX `idx_sf_wpt_selector` (`status`, `work_area`, `component_name`, `plan_process`, `template_id`)',
+  'ALTER TABLE `sf_witness_point_template` ADD INDEX `idx_sf_wpt_selector` (`work_area`, `component_name`, `plan_process`, `template_id`)',
   'SELECT 1'
 );
 PREPARE sf_wpt_selector_index_stmt FROM @sf_wpt_selector_index_sql;

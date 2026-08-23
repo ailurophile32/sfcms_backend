@@ -10,8 +10,10 @@ public enum WorkflowAction
     SUBMIT("submit", "提交", true),
     /** 撤回。 */
     WITHDRAW("withdraw", "撤回", true),
-    /** 退回。 */
-    REJECT("reject", "退回", true),
+    /** 驳回。 */
+    REJECT("reject", "驳回", true),
+    /** 回退。 */
+    ROLLBACK("rollback", "回退", true),
     /** 转办。 */
     TRANSFER("transfer", "转办", true),
     /** 沟通。 */
@@ -80,7 +82,8 @@ public enum WorkflowAction
         {
             if (action.code.equals(code))
             {
-                return action.configurable || action == CC;
+                // generateNotice 是厂内见证计划节点3的系统动作，只允许保留在配置 JSON 中，不进入通用编辑器选项。
+                return action.configurable || action == CC || action == GENERATE_NOTICE;
             }
         }
         return false;

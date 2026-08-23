@@ -14,30 +14,30 @@ import lombok.Data;
 @Data
 public class SfWorkContactImportVo
 {
-    @Excel(name = "联系单范围")
+    @Excel(name = "联系单范围", comment = "必填，当前仅支持填写厂内。")
     private String contactScope;
 
-    @Excel(name = "项目工号")
+    @Excel(name = "项目工号", comment = "必填，填写有效厂内见证计划中的项目工号。")
     private String jobNo;
 
-    @Excel(name = "项目名称")
+    @Excel(name = "项目名称", comment = "同一项目工号存在多个项目名称时必填，必须精确匹配有效厂内见证计划候选。")
     private String projectName;
 
-    @Excel(name = "问题分类")
+    @Excel(name = "问题分类", comment = "必填，仅可填写：质量、技术、管理、其他。")
     private String problemCategory;
 
-    @Excel(name = "是否涉及厂内NCR")
+    @Excel(name = "是否涉及厂内NCR", comment = "可填写：是、否；空白按否处理。")
     private String involvesFactoryNcr;
 
-    @Excel(name = "厂内NCR编号")
+    @Excel(name = "厂内NCR编号", comment = "涉及厂内NCR时必填，长度不能超过100个字符。")
     private String factoryNcrNo;
 
-    @Excel(name = "主题")
+    @Excel(name = "主题", comment = "可填；空白时按项目工号生成默认主题，长度不能超过255个字符。")
     private String subject;
 
-    @Excel(name = "涉及事业部")
+    @Excel(name = "涉及事业部", comment = "填写系统启用事业部名称，多个用中文顿号分隔；不存在或重名会导入失败。")
     private String involvedDepartments;
 
-    @Excel(name = "监造意见")
+    @Excel(name = "监造意见", comment = "必填，长度不能超过4000个字符。")
     private String supervisionOpinion;
 }

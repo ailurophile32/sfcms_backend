@@ -61,6 +61,12 @@ public class SfCnncQualityPlanChange extends BaseEntity
     /** 仅用于本次流程动作，不落业务表。 */
     private String workflowOpinion;
 
+    /** Additional next-node assignees selected from submit preview; not persisted to business table. */
+    private List<Long> additionalTargetAssigneeIds;
+
+    /** 回退动作选择的目标节点编码，仅用于本次流程动作。 */
+    private String rollbackTargetNodeCode;
+
     private String formJson;
     private String attachmentJson;
     private String delFlag;

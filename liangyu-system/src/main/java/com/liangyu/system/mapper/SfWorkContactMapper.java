@@ -56,6 +56,10 @@ public interface SfWorkContactMapper
     /** 查询项目候选；输入过滤词，输出去重工号与项目名，约束为允许已完成计划。 */
     List<SfWorkContact> selectInternalProjectOptions(@Param("filter") String filter);
 
+    /** 查询项目远程候选；输入搜索词、已选值和分页，输出去重工号与项目名。 */
+    List<SfWorkContact> selectInternalProjectOptionPage(@Param("filter") String filter,
+            @Param("selectedValue") String selectedValue, @Param("offset") long offset, @Param("pageSize") int pageSize);
+
     /** 查询可供电气通记录人工关联的既有联系单；仅返回未删除记录的最小辨识信息。 */
     List<SfWorkContactCandidate> selectContactCandidates(@Param("contactScope") Integer contactScope,
             @Param("jobNo") String jobNo, @Param("workflowRunningStatus") Integer workflowRunningStatus,
@@ -67,6 +71,23 @@ public interface SfWorkContactMapper
             @Param("workflowClosedLabel") String workflowClosedLabel,
             @Param("workflowTerminatedLabel") String workflowTerminatedLabel);
 
+    /** 查询电气通人工关联的既有联系单远程候选，按工号限定并支持分页搜索。 */
+    List<SfWorkContactCandidate> selectContactCandidateOptions(@Param("contactScope") Integer contactScope,
+            @Param("jobNo") String jobNo, @Param("keyword") String keyword,
+            @Param("selectedIds") List<Long> selectedIds, @Param("offset") long offset, @Param("pageSize") int pageSize,
+            @Param("workflowRunningStatus") Integer workflowRunningStatus,
+            @Param("workflowCompletedStatus") Integer workflowCompletedStatus,
+            @Param("workflowTerminatedStatus") Integer workflowTerminatedStatus,
+            @Param("workflowCancelledStatus") Integer workflowCancelledStatus,
+            @Param("workflowDraftLabel") String workflowDraftLabel,
+            @Param("workflowProcessingLabel") String workflowProcessingLabel,
+            @Param("workflowClosedLabel") String workflowClosedLabel,
+            @Param("workflowTerminatedLabel") String workflowTerminatedLabel);
+
     /** 查询电气通人工关联可选择的既有厂内单项目工号。 */
     List<SfWorkContact> selectDqtLinkJobOptions(@Param("filter") String filter);
+
+    /** 查询电气通人工关联可选择的既有厂内单项目工号远程候选。 */
+    List<SfWorkContact> selectDqtLinkJobOptionPage(@Param("filter") String filter,
+            @Param("selectedValue") String selectedValue, @Param("offset") long offset, @Param("pageSize") int pageSize);
 }

@@ -128,4 +128,10 @@ public class SfWitnessNotice extends BaseEntity
     private String submitButtonText;
     private JSONArray workflowNodes;
     private String workflowOpinion;
+    /** Additional next-node assignees selected from submit preview; not persisted to business table. */
+    private List<Long> additionalTargetAssigneeIds;
+    /** 回退动作选择的目标节点编码，仅用于本次流程动作。 */
+    private String rollbackTargetNodeCode;
+    /** 从厂内见证计划待办进入时返回给前端的幂等处理提示，不持久化到业务表。 */
+    private String workflowTaskMessage;
 }

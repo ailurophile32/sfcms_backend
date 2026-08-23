@@ -72,6 +72,15 @@ public interface SysUserMapper
     public List<SysUser> selectWorkflowAssignees(@Param("userIds") List<Long> userIds);
 
     /**
+     * 查询拥有指定业务菜单流程动作按钮权限的可用用户，用于“所有人”节点生成待办。
+     *
+     * @param menuId 业务菜单 ID，必须来自 BusinessFormKey 白名单
+     * @param actions 当前节点动作编码集合
+     * @return 可生成流程待办的用户集合
+     */
+    public List<SysUser> selectWorkflowActionAssignees(@Param("menuId") Long menuId, @Param("actions") List<String> actions);
+
+    /**
      * 新增用户信息
      * 
      * @param user 用户信息

@@ -3,6 +3,7 @@ package com.liangyu.system.service.impl;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.liangyu.common.core.domain.entity.SysDept;
 import com.liangyu.common.core.domain.entity.SysUser;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.StringUtils;
@@ -14,6 +15,8 @@ import com.liangyu.system.enums.WorkflowAction;
 import com.liangyu.system.enums.WorkflowCcTiming;
 import com.liangyu.system.enums.WorkflowNodeType;
 import com.liangyu.system.enums.WorkflowSignMode;
+import com.liangyu.system.mapper.SysDeptMapper;
+import com.liangyu.system.mapper.SysWorkflowBusinessScopeMapper;
 import com.liangyu.system.mapper.SysWorkflowConfigMapper;
 import com.liangyu.system.mapper.SysWorkflowConfigSnapshotMapper;
 import com.liangyu.system.mapper.SysUserMapper;
@@ -26,6 +29,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -49,7 +53,11 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
     private static final long WORKFLOW_CONFIG_MENU_ID = 151L;
     private static final Pattern FLOW_CODE_PATTERN = Pattern.compile("^[A-Z][A-Z0-9_]{2,31}$");
     private static final Pattern NODE_CODE_PATTERN = Pattern.compile("^[A-Z][A-Z0-9_]{1,63}$");
-    private static final List<String> OPERATOR_STRATEGY_ORDER = List.of("role", "workArea", "department", "externalCompany");
+    private static final String OPERATOR_STRATEGY_ALL = "all";
+    private static final String OPERATOR_STRATEGY_INITIATOR = "initiator";
+    private static final String OPERATOR_STRATEGY_DEPARTMENT_ASSIGNEE = "departmentAssignee";
+    private static final String OPERATOR_STRATEGY_WORK_AREA_ASSIGNEE = "workAreaAssignee";
+    private static final List<String> SPECIFIED_OPERATOR_STRATEGIES = List.of("role", "workArea", "department", "externalCompany");
 
     private final SysWorkflowConfigMapper workflowConfigMapper;
 
@@ -57,17 +65,31 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
 
     private final SysUserMapper userMapper;
 
+    private final SysDeptMapper deptMapper;
+
     private final SysWorkflowConfigSnapshotMapper workflowConfigSnapshotMapper;
+
+    private final SysWorkflowBusinessScopeMapper workflowBusinessScopeMapper;
 
     @Autowired
     public SysWorkflowConfigServiceImpl(SysWorkflowConfigMapper workflowConfigMapper,
             ISysWorkflowInstanceService workflowInstanceService, SysUserMapper userMapper,
-            SysWorkflowConfigSnapshotMapper workflowConfigSnapshotMapper)
+            SysDeptMapper deptMapper, SysWorkflowConfigSnapshotMapper workflowConfigSnapshotMapper,
+            SysWorkflowBusinessScopeMapper workflowBusinessScopeMapper)
     {
         this.workflowConfigMapper = workflowConfigMapper;
         this.workflowInstanceService = workflowInstanceService;
         this.userMapper = userMapper;
+        this.deptMapper = deptMapper;
         this.workflowConfigSnapshotMapper = workflowConfigSnapshotMapper;
+        this.workflowBusinessScopeMapper = workflowBusinessScopeMapper;
+    }
+
+    public SysWorkflowConfigServiceImpl(SysWorkflowConfigMapper workflowConfigMapper,
+            ISysWorkflowInstanceService workflowInstanceService, SysUserMapper userMapper,
+            SysWorkflowConfigSnapshotMapper workflowConfigSnapshotMapper)
+    {
+        this(workflowConfigMapper, workflowInstanceService, userMapper, null, workflowConfigSnapshotMapper, null);
     }
 
     @Override
@@ -104,6 +126,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
             formTypes.add(option);
         }
         meta.put("formTypes", formTypes);
+        meta.put("formScopeCapabilities", formScopeCapabilities());
         List<Map<String, Object>> nodeTypes = new ArrayList<>();
         for (WorkflowNodeType type : WorkflowNodeType.values())
         {
@@ -111,6 +134,12 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         }
         meta.put("nodeTypes", nodeTypes);
         meta.put("flowEditorNodeTypes", flowEditorNodeTypes());
+        meta.put("operatorAssigneeModes", options(
+                option("所有人", OPERATOR_STRATEGY_ALL),
+                option("指定办理人", "specified"),
+                option("流程发起人", OPERATOR_STRATEGY_INITIATOR),
+                option("指定部门办理人", OPERATOR_STRATEGY_DEPARTMENT_ASSIGNEE),
+                option("指定工区办理人", OPERATOR_STRATEGY_WORK_AREA_ASSIGNEE)));
         meta.put("operatorStrategies", options(
                 option("按角色", "role"),
                 option("按工区", "workArea"),
@@ -156,6 +185,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         normalize(workflowConfig);
         validateBase(workflowConfig);
         validateConfigActions(workflowConfig.getConfigJson());
+        validateConfigJson(workflowConfig.getConfigJson(), workflowConfig.getFormKey());
         workflowConfig.setDelFlag(DEL_FLAG_NORMAL);
         workflowConfig.setConfigFingerprint(null);
         return workflowConfigMapper.insertWorkflowConfig(workflowConfig);
@@ -172,6 +202,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         normalize(workflowConfig);
         validateBase(workflowConfig);
         validateConfigActions(workflowConfig.getConfigJson());
+        validateConfigJson(workflowConfig.getConfigJson(), workflowConfig.getFormKey());
         return workflowConfigMapper.updateWorkflowConfig(workflowConfig);
     }
 
@@ -272,6 +303,31 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         return option;
     }
 
+    private List<Map<String, Object>> formScopeCapabilities()
+    {
+        List<Map<String, Object>> values = new ArrayList<>();
+        for (BusinessFormKey form : BusinessFormKey.values())
+        {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("formKey", form.code());
+            item.put("formType", form.legacyMenuId());
+            item.put("hasDeptId", hasBusinessColumn(form, "dept_id"));
+            item.put("hasWorkArea", hasBusinessColumn(form, "work_area"));
+            values.add(item);
+        }
+        return values;
+    }
+
+    private boolean hasBusinessColumn(BusinessFormKey form, String columnName)
+    {
+        if (workflowBusinessScopeMapper == null || form == null
+                || StringUtils.isEmpty(form.businessTable()) || StringUtils.isEmpty(columnName))
+        {
+            return false;
+        }
+        return workflowBusinessScopeMapper.countBusinessTableColumn(form.businessTable(), columnName) > 0;
+    }
+
     private List<Map<String, Object>> flowEditorNodeTypes()
     {
         return options(
@@ -312,9 +368,24 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         // 默认配置只作为新建草稿起点，保存和发布时仍执行完整校验。
         JSONObject config = new JSONObject();
         config.put("sections", defaultSections(businessForm));
-        config.put("nodes", defaultNodes(businessForm));
+        config.put("nodes", applyDefaultFirstAssigneeMode(defaultNodes(businessForm)));
         config.put("areaQualityMap", businessForm == BusinessFormKey.INTERNAL_WITNESS_PLAN ? defaultAreaQualityMap() : new JSONArray());
         return config;
+    }
+
+    private JSONArray applyDefaultFirstAssigneeMode(JSONArray nodes)
+    {
+        for (int i = 0; i < nodes.size(); i++)
+        {
+            JSONObject node = nodes.getJSONObject(i);
+            if (!isEndNode(trim(node.getString("type"))))
+            {
+                node.put("operatorStrategy", OPERATOR_STRATEGY_ALL);
+                node.put("operatorConfigs", new JSONObject());
+                return nodes;
+            }
+        }
+        return nodes;
     }
 
     private SysWorkflowConfig normalizeWorkflowConfigForDisplay(SysWorkflowConfig workflowConfig)
@@ -462,6 +533,73 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
                     new JSONArray(), new JSONArray(), false, 0));
             return nodes;
         }
+        if (businessForm == BusinessFormKey.WORK_CONTACT)
+        {
+            nodes.add(node("信息录入", "填报", "监造工程师", "department",
+                    array("stage1_info"), array("submit", "withdraw", "transfer", "communicate", "upload", "cc"), false, 0, false, null, new JSONArray()));
+            nodes.add(node("项目经理协调", "审批", "项目经理", "role",
+                    array("stage2_pm"), array("submit", "reject", "transfer", "communicate", "cc"), true, 2, false, null, new JSONArray()));
+            nodes.add(node("业务部门处理", "填报", "部门负责人", "department",
+                    array("stage3_biz"), array("submit", "withdraw", "transfer", "communicate", "upload", "cc"), false, 5, false, null, new JSONArray()));
+            nodes.add(node("审核", "审批", "监造工程师", "department",
+                    array("stage4_audit"), array("submit", "reject", "communicate", "print", "cc", "close"), true, 3, false, null, new JSONArray()));
+            nodes.add(node("COMPLETED", "完成", "结束", "系统", "role",
+                    new JSONArray(), new JSONArray(), false, 0));
+            return nodes;
+        }
+        if (businessForm == BusinessFormKey.QUALITY_RELEASE)
+        {
+            nodes.add(node("物流发起", "填报", "物流部", "department",
+                    array("logistics_basic"), array("submit", "withdraw", "transfer", "communicate", "upload", "cc"), false, 0, false, null, new JSONArray()));
+            nodes.add(node("放行准备", "填报", "监造专员", "department",
+                    array("prep_files"), array("submit", "withdraw", "transfer", "communicate", "upload", "cc"), false, 3, false, null, new JSONArray()));
+            nodes.add(node("外检执行", "填报", "外检现场", "role",
+                    array("external_files"), array("submit", "withdraw", "transfer", "communicate", "upload", "download"), false, 5, false, null, new JSONArray()));
+            nodes.add(node("审批关闭", "审批", "监造专员", "department",
+                    array("approval_parallel"), array("submit", "reject", "communicate", "upload", "print", "cc", "close"), true, 3, false, null, new JSONArray()));
+            nodes.add(node("监装准备", "填报", "监造专员", "department",
+                    array("monitor_prep"), array("submit", "withdraw", "upload", "cc"), false, 0, false, null, new JSONArray()));
+            nodes.add(node("回传", "填报", "外检现场", "role",
+                    array("monitor_return"), array("submit", "withdraw", "upload", "download"), false, 3, false, null, new JSONArray()));
+            nodes.add(node("监装审批关闭", "审批", "监造专员", "department",
+                    array("monitor_approval"), array("submit", "reject", "upload", "print"), true, 3, false, null, new JSONArray()));
+            nodes.add(node("COMPLETED", "完成", "结束", "系统", "role",
+                    new JSONArray(), new JSONArray(), false, 0));
+            return nodes;
+        }
+        if (businessForm == BusinessFormKey.RCA)
+        {
+            nodes.add(node("问题登记", "填报", "监造工程师", "role",
+                    array("problem"), array("submit", "withdraw", "transfer", "communicate", "upload", "cc"), false, 0, false, null, new JSONArray()));
+            nodes.add(node("组织原因分析", "填报", "监造工程师", "department",
+                    array("analysis"), array("submit", "withdraw", "transfer", "communicate", "upload", "cc"), false, 7, false, null, new JSONArray()));
+            nodes.add(node("原因审核", "审批", "监造专员", "department",
+                    array("cause_review"), array("submit", "reject", "transfer", "communicate", "cc"), true, 3, false, null, new JSONArray()));
+            nodes.add(node("责任判定", "填报", "监造专员", "role",
+                    array("duty"), array("submit", "withdraw", "transfer", "communicate", "cc"), false, 3, false, null, new JSONArray()));
+            nodes.add(node("纠正措施", "填报", "监造专员", "role",
+                    array("measure"), array("submit", "withdraw", "transfer", "communicate", "cc"), false, 14, false, null, new JSONArray()));
+            nodes.add(node("关闭验证", "审批", "监造专员", "role",
+                    array("close_verify"), array("submit", "reject", "communicate", "print", "cc", "close"), true, 3, false, null, new JSONArray()));
+            nodes.add(node("COMPLETED", "完成", "结束", "系统", "role",
+                    new JSONArray(), new JSONArray(), false, 0));
+            return nodes;
+        }
+        if (businessForm == BusinessFormKey.WITNESS_NOTICE)
+        {
+            nodes.add(node("见证通知信息录入", "填报", "监造工程师", "role",
+                    array("notice_entry"), array("submit", "withdraw", "transfer", "communicate", "upload"), false, 0, false, null, new JSONArray()));
+            nodes.add(node("客户出席人员安排", "填报", "监造工程师", "role",
+                    array("cust_attend"), array("submit", "withdraw", "transfer", "communicate", "cc"), false, 3, false, null, new JSONArray()));
+            nodes.add(node("内部出席人员安排", "填报", "制造质控", "role",
+                    array("int_attend"), array("submit", "withdraw", "transfer", "communicate", "cc"), false, 3, false, null, new JSONArray()));
+            nodes.add(node("见证执行信息录入", "填报", "制造质控", "role",
+                    array("exec_entry"), array("submit", "withdraw", "transfer", "communicate", "upload"), false, 5, false, null, new JSONArray()));
+            nodes.add(node("审核关闭", "审批", "监造工程师", "role",
+                    array("notice_close"), array("submit", "reject", "communicate", "print", "cc", "close"), true, 3, false, null, new JSONArray()));
+            nodes.add(node("完成", "结束", "系统", "role", new JSONArray(), new JSONArray(), false, 0, false, null, new JSONArray()));
+            return nodes;
+        }
         if (businessForm == BusinessFormKey.INTERNAL_WITNESS_PLAN)
         {
             nodes.add(node("提交", "填报", "监造工程师", "role", array("plan_basic"), array("submit", "withdraw", "upload", "print"), false, 0, false, null, new JSONArray()));
@@ -591,7 +729,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         workflowConfig.setVersion(trim(workflowConfig.getVersion()));
         workflowConfig.setManagerUserName(StringUtils.defaultString(trim(workflowConfig.getManagerUserName())));
         workflowConfig.setStatus(STATUS_DISABLED.equals(workflowConfig.getStatus()) ? STATUS_DISABLED : STATUS_ENABLED);
-        String configJson = normalizeConfigJson(trim(workflowConfig.getConfigJson()));
+        String configJson = normalizeConfigJson(trim(workflowConfig.getConfigJson()), businessForm);
         if (businessForm == BusinessFormKey.CNNC_QUALITY_PLAN_CHANGE)
         {
             configJson = JSON.toJSONString(removeCnncPrepareNode(parseConfigJson(configJson)));
@@ -599,7 +737,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         workflowConfig.setConfigJson(configJson);
     }
 
-    private String normalizeConfigJson(String configJson)
+    private String normalizeConfigJson(String configJson, BusinessFormKey businessForm)
     {
         // 保存和发布共用同一归一化入口，避免前端不同操作产生两种 JSON 契约。
         if (StringUtils.isEmpty(configJson))
@@ -610,14 +748,20 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         JSONArray nodes = config.getJSONArray("nodes");
         if (nodes != null)
         {
+            boolean firstNonEndNodeSeen = false;
             for (int i = 0; i < nodes.size(); i++)
             {
                 JSONObject node = nodes.getJSONObject(i);
                 normalizeNodeType(node, i + 1);
                 normalizeNodeIdentity(node, i);
                 normalizeSubmitButtonText(node);
-                normalizeNodeActions(node);
-                normalizeNodeOperatorConfig(node);
+                boolean firstNonEndNode = !isEndNode(trim(node.getString("type"))) && !firstNonEndNodeSeen;
+                normalizeNodeActions(node, firstNonEndNode, businessForm);
+                normalizeNodeOperatorConfig(node, firstNonEndNode);
+                if (!isEndNode(trim(node.getString("type"))))
+                {
+                    firstNonEndNodeSeen = true;
+                }
                 normalizeCcTiming(node, i + 1);
             }
         }
@@ -654,6 +798,11 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
     }
 
     private void normalizeNodeActions(JSONObject node)
+    {
+        normalizeNodeActions(node, false, null);
+    }
+
+    private void normalizeNodeActions(JSONObject node, boolean firstNonEndNode, BusinessFormKey businessForm)
     {
         String type = trim(node.getString("type"));
         if (isEndNode(type))
@@ -694,6 +843,18 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         {
             unique.remove(WorkflowAction.CC.getCode());
         }
+        if (firstNonEndNode)
+        {
+            unique.remove(WorkflowAction.REJECT.getCode());
+            unique.remove(WorkflowAction.ROLLBACK.getCode());
+            node.remove("rollbackRule");
+            node.put("allowReject", false);
+        }
+        if (isInternalWitnessNoticeReadyNode(node, businessForm))
+        {
+            // 厂内见证计划“待发通知单”待办创建通知单后，会以该动作推进来源计划流程快照。
+            unique.add(WorkflowAction.GENERATE_NOTICE.getCode());
+        }
         JSONArray actions = new JSONArray();
         actions.addAll(unique);
         node.put("actions", actions);
@@ -706,9 +867,24 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         }
     }
 
-    private void normalizeNodeOperatorConfig(JSONObject node)
+    /** 判断当前节点是否是厂内见证计划创建见证通知单的固定流程节点。 */
+    private boolean isInternalWitnessNoticeReadyNode(JSONObject node, BusinessFormKey businessForm)
     {
-        // 每种办理人策略独立保存；当前 tab 只决定展示，不能丢弃其他策略的已选用户。
+        if (businessForm != BusinessFormKey.INTERNAL_WITNESS_PLAN)
+        {
+            return false;
+        }
+        if ("待发通知单".equals(trim(node.getString("name"))))
+        {
+            return true;
+        }
+        JSONArray sectionKeys = node.getJSONArray("sectionKeys");
+        return sectionKeys != null && sectionKeys.contains("notice_ready");
+    }
+
+    private void normalizeNodeOperatorConfig(JSONObject node, boolean firstNonEndNode)
+    {
+        // 运行契约只保存当前激活办理人策略；前端未保存的切换缓存不能进入快照。
         if (isEndNode(trim(node.getString("type"))))
         {
             return;
@@ -716,7 +892,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         String strategy = trim(node.getString("operatorStrategy"));
         if (StringUtils.isEmpty(strategy))
         {
-            strategy = "role";
+            strategy = firstNonEndNode ? OPERATOR_STRATEGY_ALL : "role";
             node.put("operatorStrategy", strategy);
         }
         JSONObject operatorConfigs = normalizeOperatorConfigs(node, strategy);
@@ -729,21 +905,15 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
     private JSONObject normalizeOperatorConfigs(JSONObject node, String currentStrategy)
     {
         JSONObject configs = new JSONObject();
-        JSONObject source = node.getJSONObject("operatorConfigs");
-        if (source != null)
+        if (!isOperatorSelectionStrategy(currentStrategy))
         {
-            for (String strategy : source.keySet())
-            {
-                Object value = source.get(strategy);
-                if (value instanceof JSONObject)
-                {
-                    configs.put(strategy, normalizeOperatorConfig(strategy, (JSONObject) value));
-                }
-            }
+            return configs;
         }
-        if (!configs.containsKey(currentStrategy))
+        JSONObject source = node.getJSONObject("operatorConfigs");
+        JSONObject current = source == null ? null : source.getJSONObject(currentStrategy);
+        if (current == null)
         {
-            JSONObject current = new JSONObject();
+            current = new JSONObject();
             current.put("role", trim(node.getString("role")));
             if (node.get("roleId") != null)
             {
@@ -752,8 +922,8 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
             current.put("operatorUsers", copyArray(node.getJSONArray("operatorUsers")));
             current.put("operatorUserIds", copyArray(node.getJSONArray("operatorUserIds")));
             current.put("operatorRules", normalizeOperatorRules(getOperatorRules(node)));
-            configs.put(currentStrategy, normalizeOperatorConfig(currentStrategy, current));
         }
+        configs.put(currentStrategy, normalizeOperatorConfig(currentStrategy, current));
         return configs;
     }
 
@@ -776,8 +946,30 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
             normalized.put("operatorUsers", new JSONArray());
             normalized.put("operatorUserIds", new JSONArray());
             normalized.put("operatorRules", normalizeOperatorRules(getOperatorRules(config)));
+            if (isSimpleOperatorRuleStrategy(strategy))
+            {
+                normalized.put("role", "");
+                normalized.remove("roleId");
+                for (int i = 0; i < normalized.getJSONArray("operatorRules").size(); i++)
+                {
+                    JSONObject rule = normalized.getJSONArray("operatorRules").getJSONObject(i);
+                    rule.remove("role");
+                    rule.remove("roleId");
+                }
+            }
         }
         return normalized;
+    }
+
+    private boolean isOperatorSelectionStrategy(String strategy)
+    {
+        return SPECIFIED_OPERATOR_STRATEGIES.contains(strategy) || isSimpleOperatorRuleStrategy(strategy);
+    }
+
+    private boolean isSimpleOperatorRuleStrategy(String strategy)
+    {
+        return OPERATOR_STRATEGY_DEPARTMENT_ASSIGNEE.equals(strategy)
+                || OPERATOR_STRATEGY_WORK_AREA_ASSIGNEE.equals(strategy);
     }
 
     private JSONArray normalizeOperatorRules(JSONArray rules)
@@ -909,7 +1101,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
                 throw new ServiceException("流程节点编码不能重复：" + nodeCode);
             }
             boolean firstNonEndNode = !isEndNode(trim(node.getString("type"))) && !firstNonEndNodeSeen;
-            validateNode(node, i + 1, firstNonEndNode);
+            validateNode(node, i + 1, firstNonEndNode, formKey);
             if (firstNonEndNode)
             {
                 firstNonEndNodeSeen = true;
@@ -995,19 +1187,26 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         {
             return;
         }
+        boolean firstNonEndNodeSeen = false;
         for (int i = 0; i < nodes.size(); i++)
         {
             JSONObject node = nodes.getJSONObject(i);
             JSONArray actions = node.getJSONArray("actions");
-            validateRequiredActions(node, i + 1);
+            boolean firstNonEndNode = !isEndNode(trim(node.getString("type"))) && !firstNonEndNodeSeen;
+            validateRequiredActions(node, i + 1, firstNonEndNode);
             if (actions != null && !actions.isEmpty())
             {
                 validateActions(actions, i + 1);
             }
+            validateRollbackRule(nodes, i);
+            if (firstNonEndNode)
+            {
+                firstNonEndNodeSeen = true;
+            }
         }
     }
 
-    private void validateNode(JSONObject node, int index, boolean firstNonEndNode)
+    private void validateNode(JSONObject node, int index, boolean firstNonEndNode, Integer formKey)
     {
         // 结束节点禁止人工办理配置；普通节点必须具备动作和明确用户ID。
         String name = trim(node.getString("name"));
@@ -1031,21 +1230,120 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
             }
             return;
         }
-        if (!firstNonEndNode && !hasOperatorRule(node))
+        String strategy = StringUtils.defaultIfEmpty(trim(node.getString("operatorStrategy")),
+                firstNonEndNode ? OPERATOR_STRATEGY_ALL : "role");
+        if (firstNonEndNode && OPERATOR_STRATEGY_INITIATOR.equals(strategy))
         {
-            throw new ServiceException("第" + index + "个节点办理人规则不完整");
+            throw new ServiceException("第" + index + "个节点不能选择流程发起人办理");
         }
         JSONArray actions = node.getJSONArray("actions");
-        validateRequiredActions(node, index);
+        validateRequiredActions(node, index, firstNonEndNode);
         if (!hasEffectiveValue(actions))
         {
             throw new ServiceException("第" + index + "个节点动作不能为空");
         }
         validateActions(actions, index);
-        if (!firstNonEndNode)
+        validateRollbackRuleInNode(node, index, null);
+        validateScopeAssigneeModeAvailable(formKey, strategy, index);
+        validateAllAssigneeMode(formKey, strategy, index);
+        if (requiresExplicitAssignee(strategy) && !hasCompleteOperatorRule(node, strategy))
+        {
+            throw new ServiceException("第" + index + "个节点办理人规则不完整");
+        }
+        if (requiresExplicitAssignee(strategy))
         {
             validateAssigneeIds(node, index);
         }
+    }
+
+    private void validateAllAssigneeMode(Integer formKey, String strategy, int index)
+    {
+        if (!OPERATOR_STRATEGY_ALL.equals(strategy))
+        {
+            return;
+        }
+        // 所有人模式的具体办理人随角色按钮权限变化，发布时只校验业务菜单映射，运行时进入节点再解析启用用户。
+        BusinessFormKey form = BusinessFormKey.fromCode(formKey);
+        if (form == null || form.legacyMenuId() == null)
+        {
+            throw new ServiceException("第" + index + "个节点未配置可用业务菜单，不能选择所有人办理");
+        }
+    }
+
+    private void validateScopeAssigneeModeAvailable(Integer formKey, String strategy, int index)
+    {
+        BusinessFormKey form = BusinessFormKey.fromCode(formKey);
+        if (OPERATOR_STRATEGY_DEPARTMENT_ASSIGNEE.equals(strategy) && !hasBusinessColumn(form, "dept_id"))
+        {
+            throw new ServiceException("第" + index + "个节点不能选择指定部门办理人，关联表单缺少dept_id字段");
+        }
+        if (OPERATOR_STRATEGY_WORK_AREA_ASSIGNEE.equals(strategy) && !hasBusinessColumn(form, "work_area"))
+        {
+            throw new ServiceException("第" + index + "个节点不能选择指定工区办理人，关联表单缺少work_area字段");
+        }
+    }
+
+    private boolean requiresExplicitAssignee(String strategy)
+    {
+        return !OPERATOR_STRATEGY_ALL.equals(strategy) && !OPERATOR_STRATEGY_INITIATOR.equals(strategy);
+    }
+
+    private boolean hasCompleteOperatorRule(JSONObject node, String strategy)
+    {
+        JSONObject config = activeOperatorConfig(node);
+        if (isSimpleOperatorRuleStrategy(strategy))
+        {
+            JSONArray rules = getOperatorRules(config);
+            if (rules == null)
+            {
+                return false;
+            }
+            for (int i = 0; i < rules.size(); i++)
+            {
+                JSONObject rule = rules.getJSONObject(i);
+                if (hasScopeValue(strategy, rule) && hasEffectiveValue(rule.getJSONArray("staffIds")))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+        return hasOperatorAssignee(config);
+    }
+
+    private boolean hasScopeValue(String strategy, JSONObject rule)
+    {
+        if (rule == null)
+        {
+            return false;
+        }
+        if (OPERATOR_STRATEGY_DEPARTMENT_ASSIGNEE.equals(strategy))
+        {
+            return rule.get("scopeId") != null || !StringUtils.isEmpty(trim(rule.getString("scope")));
+        }
+        if (OPERATOR_STRATEGY_WORK_AREA_ASSIGNEE.equals(strategy))
+        {
+            return !StringUtils.isEmpty(trim(rule.getString("scope"))) || rule.get("scopeId") != null;
+        }
+        return true;
+    }
+
+    private List<String> actionCodes(JSONArray actions)
+    {
+        List<String> values = new ArrayList<>();
+        if (actions == null)
+        {
+            return values;
+        }
+        for (int i = 0; i < actions.size(); i++)
+        {
+            String action = trim(actions.getString(i));
+            if (!StringUtils.isEmpty(action) && !"cc".equals(action))
+            {
+                values.add(action);
+            }
+        }
+        return values;
     }
 
     private void validateDeadlineDays(JSONObject node, int index)
@@ -1085,7 +1383,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         }
     }
 
-    private void validateRequiredActions(JSONObject node, int nodeIndex)
+    private void validateRequiredActions(JSONObject node, int nodeIndex, boolean firstNonEndNode)
     {
         // 保存和发布都必须显式校验必选动作，防止绕过前端写入坏配置。
         String type = trim(node.getString("type"));
@@ -1098,9 +1396,17 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         {
             throw new ServiceException("第" + nodeIndex + "个节点必须勾选提交");
         }
-        if (isApprovalNode(type) && !containsAction(actions, WorkflowAction.REJECT.getCode()))
+        if (firstNonEndNode && containsAction(actions, WorkflowAction.ROLLBACK.getCode()))
         {
-            throw new ServiceException("第" + nodeIndex + "个节点为审批节点，必须勾选退回");
+            throw new ServiceException("第" + nodeIndex + "个节点为首个办理节点，不能配置回退");
+        }
+        if (firstNonEndNode && containsAction(actions, WorkflowAction.REJECT.getCode()))
+        {
+            throw new ServiceException("第" + nodeIndex + "个节点为首个办理节点，不能配置驳回");
+        }
+        if (!firstNonEndNode && isApprovalNode(type) && !containsAction(actions, WorkflowAction.REJECT.getCode()))
+        {
+            throw new ServiceException("第" + nodeIndex + "个节点为审批节点，必须勾选驳回");
         }
     }
 
@@ -1203,9 +1509,11 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
     private void validateAssigneeIds(JSONObject node, int index)
     {
         // 发布后的最终办理人只认显式用户ID，角色和部门仅用于配置时筛选。
+        String strategy = StringUtils.defaultIfEmpty(trim(node.getString("operatorStrategy")), "role");
         for (JSONObject config : orderedOperatorConfigs(node))
         {
             validateOperatorConfigIds(config, index);
+            validateDepartmentScopeHierarchy(strategy, config, index);
         }
         if (isEnabled(node.get("ccEnabled")))
         {
@@ -1215,33 +1523,90 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
 
     private List<JSONObject> orderedOperatorConfigs(JSONObject node)
     {
-        // 发布校验必须和运行快照同口径，遍历配置页保存的全部办理人来源。
-        JSONObject configs = node.getJSONObject("operatorConfigs");
-        if (configs == null || configs.isEmpty())
+        return List.of(activeOperatorConfig(node));
+    }
+
+    private void validateRollbackRule(JSONArray nodes, int nodeIndex)
+    {
+        validateRollbackRuleInNode(nodes.getJSONObject(nodeIndex), nodeIndex + 1, nodes);
+    }
+
+    private void validateRollbackRuleInNode(JSONObject node, int index, JSONArray nodes)
+    {
+        JSONArray actions = node.getJSONArray("actions");
+        if (isEndNode(trim(node.getString("type"))) || !containsAction(actions, WorkflowAction.ROLLBACK.getCode()))
         {
-            return List.of(activeOperatorConfig(node));
+            return;
         }
-        List<JSONObject> ordered = new ArrayList<>();
-        for (String strategy : OPERATOR_STRATEGY_ORDER)
+        JSONObject rule = node.getJSONObject("rollbackRule");
+        if (rule == null)
         {
-            JSONObject config = configs.getJSONObject(strategy);
-            if (config != null)
+            throw new ServiceException("第" + index + "个节点回退规则不能为空");
+        }
+        String range = trim(rule.getString("range"));
+        if (!"allPrevious".equals(range) && !"previous".equals(range) && !"specified".equals(range))
+        {
+            throw new ServiceException("第" + index + "个节点回退范围不合法");
+        }
+        String resubmitMode = trim(rule.getString("resubmitMode"));
+        if (!StringUtils.isEmpty(resubmitMode) && !"normal".equals(resubmitMode) && !"directCurrent".equals(resubmitMode))
+        {
+            throw new ServiceException("第" + index + "个节点回退后重新提交方式不合法");
+        }
+        if (nodes == null)
+        {
+            return;
+        }
+        int previousCount = previousNonEndNodeIndexes(nodes, index - 1).size();
+        if (previousCount == 0)
+        {
+            throw new ServiceException("第" + index + "个节点前无可回退节点");
+        }
+        if ("specified".equals(range))
+        {
+            String targetNodeCode = trim(rule.getString("targetNodeCode"));
+            if (StringUtils.isEmpty(targetNodeCode))
             {
-                ordered.add(config);
+                throw new ServiceException("第" + index + "个节点回退范围为指定节点时必须选择回退目标");
+            }
+            if (findPreviousNodeIndexByCode(nodes, index - 1, targetNodeCode) < 0)
+            {
+                throw new ServiceException("第" + index + "个节点回退目标必须是当前节点之前的非结束节点");
             }
         }
-        for (String strategy : configs.keySet())
+    }
+
+    private List<Integer> previousNonEndNodeIndexes(JSONArray nodes, int beforeIndex)
+    {
+        List<Integer> indexes = new ArrayList<>();
+        for (int i = 0; i < beforeIndex; i++)
         {
-            if (!OPERATOR_STRATEGY_ORDER.contains(strategy))
+            if (!isEndNode(trim(nodes.getJSONObject(i).getString("type"))))
             {
-                JSONObject config = configs.getJSONObject(strategy);
-                if (config != null)
-                {
-                    ordered.add(config);
-                }
+                indexes.add(i);
             }
         }
-        return ordered;
+        return indexes;
+    }
+
+    private int findPreviousNodeIndexByCode(JSONArray nodes, int beforeIndex, String targetNodeCode)
+    {
+        String expected = trim(targetNodeCode).toUpperCase(Locale.ROOT);
+        for (int i = 0; i < beforeIndex; i++)
+        {
+            JSONObject node = nodes.getJSONObject(i);
+            if (!isEndNode(trim(node.getString("type"))) && expected.equals(nodeCode(node, i)))
+            {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private String nodeCode(JSONObject node, int index)
+    {
+        String code = trim(node.getString("nodeCode"));
+        return StringUtils.isEmpty(code) ? "NODE_" + (index + 1) : code.toUpperCase(Locale.ROOT);
     }
 
     private JSONObject activeOperatorConfig(JSONObject node)
@@ -1266,6 +1631,71 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
             JSONObject rule = rules.getJSONObject(i);
             validateUserIds(toLongList(rule.getJSONArray("staffIds")), "第" + index + "个节点办理人无效");
         }
+    }
+
+    private void validateDepartmentScopeHierarchy(String strategy, JSONObject config, int index)
+    {
+        if (!"department".equals(strategy) && !OPERATOR_STRATEGY_DEPARTMENT_ASSIGNEE.equals(strategy))
+        {
+            return;
+        }
+        JSONArray rules = getOperatorRules(config);
+        if (rules == null)
+        {
+            return;
+        }
+        List<SysDept> departments = new ArrayList<>();
+        for (int i = 0; i < rules.size(); i++)
+        {
+            Long deptId = toLong(rules.getJSONObject(i).get("scopeId"));
+            if (deptId == null)
+            {
+                continue;
+            }
+            if (deptMapper == null)
+            {
+                throw new ServiceException("部门办理人校验缺少部门数据源");
+            }
+            SysDept dept = deptMapper.selectDeptById(deptId);
+            if (dept == null || dept.getDeptId() == null)
+            {
+                throw new ServiceException("第" + index + "个节点部门办理人无效");
+            }
+            departments.add(dept);
+        }
+        for (int i = 0; i < departments.size(); i++)
+        {
+            for (int j = i + 1; j < departments.size(); j++)
+            {
+                if (isAncestorRelation(departments.get(i), departments.get(j)))
+                {
+                    throw new ServiceException("第" + index + "个节点已选部门不能存在上下级关系");
+                }
+            }
+        }
+    }
+
+    private boolean isAncestorRelation(SysDept left, SysDept right)
+    {
+        String leftId = String.valueOf(left.getDeptId());
+        String rightId = String.valueOf(right.getDeptId());
+        return containsAncestor(left.getAncestors(), rightId) || containsAncestor(right.getAncestors(), leftId);
+    }
+
+    private boolean containsAncestor(String ancestors, String deptId)
+    {
+        if (StringUtils.isEmpty(ancestors) || StringUtils.isEmpty(deptId))
+        {
+            return false;
+        }
+        for (String ancestor : ancestors.split(","))
+        {
+            if (deptId.equals(trim(ancestor)))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void validateUserIds(List<Long> userIds, String message)

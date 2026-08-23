@@ -94,6 +94,27 @@ public class SysWorkflowTaskController extends BaseController
         return toAjax(workflowInstanceService.markWorkflowTasksRead(taskIds, SecurityUtils.getUserId()));
     }
 
+    /** 标记当前用户自己的沟通通知为已读。 */
+    @PutMapping("/notices/message/{recipientId}/read")
+    public AjaxResult readMessageNotice(@PathVariable Long recipientId)
+    {
+        return toAjax(workflowInstanceService.markWorkflowMessageNoticeRead(recipientId, SecurityUtils.getUserId()));
+    }
+
+    /** 标记当前用户自己的沟通通知为未读。 */
+    @PutMapping("/notices/message/{recipientId}/unread")
+    public AjaxResult unreadMessageNotice(@PathVariable Long recipientId)
+    {
+        return toAjax(workflowInstanceService.markWorkflowMessageNoticeUnread(recipientId, SecurityUtils.getUserId()));
+    }
+
+    /** 批量标记当前用户自己的沟通通知为已读。 */
+    @PutMapping("/notices/message/read")
+    public AjaxResult readMessageNotices(@RequestBody Long[] recipientIds)
+    {
+        return toAjax(workflowInstanceService.markWorkflowMessageNoticesRead(recipientIds, SecurityUtils.getUserId()));
+    }
+
     /** 标记当前用户自己的全部待办通知为已读。 */
     @PutMapping("/notices/read-all")
     public AjaxResult readAllNotices()
