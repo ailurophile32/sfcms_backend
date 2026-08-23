@@ -29,10 +29,12 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import com.liangyu.common.annotation.Log;
 import com.liangyu.common.config.LiangYuConfig;
+import com.liangyu.common.constant.HttpStatus;
 import com.liangyu.common.core.controller.BaseController;
 import com.liangyu.common.core.domain.AjaxResult;
 import com.liangyu.common.core.page.TableDataInfo;
 import com.liangyu.common.enums.BusinessType;
+import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.DateUtils;
 import com.liangyu.common.utils.file.FileUploadUtils;
 import com.liangyu.common.utils.file.FileUtils;
@@ -44,7 +46,7 @@ import com.liangyu.framework.config.ServerConfig;
 import com.liangyu.system.domain.SfDictData;
 import com.liangyu.system.domain.SfSupervisionAgreement;
 import com.liangyu.system.domain.vo.SfSupervisionAgreementExportRequest;
-import com.liangyu.system.enums.SfSupervisionAgreementDecomposeStatus;
+import com.liangyu.system.domain.vo.SfSupervisionAgreementCurrentViewExportRequest;
 import com.liangyu.system.service.ISfDictDataService;
 import com.liangyu.system.service.ISfSupervisionAgreementService;
 import com.liangyu.system.service.ISfSupervisionAgreementService.ImportRowContext;
@@ -113,9 +115,48 @@ public class SfSupervisionAgreementController extends BaseController
     public void export(HttpServletResponse response, SfSupervisionAgreementExportRequest request)
     {
         List<SfSupervisionAgreement> list = resolveExportList(request);
-        fillExportDictLabels(list);
+        if (list.isEmpty())
+        {
+            throw new ServiceException(Boolean.TRUE.equals(request.getAll())
+                ? "当前筛选条件下没有可导出的监造协议台账" : "请选择要导出的监造协议台账",
+                HttpStatus.BAD_REQUEST);
+        }
+        fillExportDisplayValues(list);
         ExcelUtil<SfSupervisionAgreement> util = new ExcelUtil<SfSupervisionAgreement>(SfSupervisionAgreement.class);
         util.exportExcel(response, list, "监造协议台账");
+    }
+
+    /**
+     * 按当前列表最终可见列导出监造协议台账。
+     *
+     * @param response HTTP响应
+     * @param request 强类型当前视图请求
+     * @return 参数或文件生成错误；成功时文件已写入响应并返回null
+     */
+    @Log(title = "监造协议台账当前视图", businessType = BusinessType.EXPORT)
+    @PreAuthorize("@ss.hasPermi('basicSettings:supervisionAgreement:export')")
+    @PostMapping("/export/current-view")
+    public Object exportCurrentView(HttpServletResponse response,
+            @RequestBody(required = false) SfSupervisionAgreementCurrentViewExportRequest request)
+    {
+        try
+        {
+            if (request == null)
+            {
+                throw new ServiceException("导出参数不能为空", HttpStatus.BAD_REQUEST);
+            }
+            request.assertNoUnknownFields();
+            agreementService.exportCurrentView(response, request);
+            return null;
+        }
+        catch (ServiceException exception)
+        {
+            int status = Integer.valueOf(HttpStatus.BAD_REQUEST).equals(exception.getCode())
+                ? HttpStatus.BAD_REQUEST : HttpStatus.ERROR;
+            response.reset();
+            response.setStatus(status);
+            return AjaxResult.error(status, exception.getMessage());
+        }
     }
 
     /**
@@ -123,13 +164,13 @@ public class SfSupervisionAgreementController extends BaseController
      *
      * 输入：全部导出的筛选条件或所选台账 ID。
      * 输出：用于单个 Excel 文件的台账集合。
-     * 约束：所选导出按用户选择顺序去重；不存在或已删除记录不纳入结果。
+     * 约束：所选导出保持用户选择顺序；非法、重复或不存在ID均整次失败。
      */
     private List<SfSupervisionAgreement> resolveExportList(SfSupervisionAgreementExportRequest request)
     {
         if (request == null)
         {
-            return Collections.emptyList();
+            throw new ServiceException("导出参数不能为空", HttpStatus.BAD_REQUEST);
         }
         if (Boolean.TRUE.equals(request.getAll()))
         {
@@ -146,22 +187,38 @@ public class SfSupervisionAgreementController extends BaseController
 
         if (request.getAgreementIds() == null || request.getAgreementIds().length == 0)
         {
-            return Collections.emptyList();
+            throw new ServiceException("请选择要导出的监造协议台账", HttpStatus.BAD_REQUEST);
         }
-        List<SfSupervisionAgreement> list = new java.util.ArrayList<>();
-        java.util.Set<Long> ids = new java.util.LinkedHashSet<>();
-        Collections.addAll(ids, request.getAgreementIds());
-        for (Long agreementId : ids)
+        List<Long> selectedIds = new ArrayList<>();
+        java.util.Set<Long> seen = new java.util.LinkedHashSet<>();
+        for (Long agreementId : request.getAgreementIds())
         {
-            if (agreementId == null)
+            if (agreementId == null || agreementId <= 0)
             {
-                continue;
+                throw new ServiceException("监造协议台账ID必须为正整数", HttpStatus.BAD_REQUEST);
             }
-            SfSupervisionAgreement agreement = agreementService.selectSupervisionAgreementById(agreementId);
-            if (agreement != null)
+            if (!seen.add(agreementId))
             {
-                list.add(agreement);
+                throw new ServiceException("监造协议台账ID存在重复值：" + agreementId,
+                    HttpStatus.BAD_REQUEST);
             }
+            selectedIds.add(agreementId);
+        }
+        Map<Long, SfSupervisionAgreement> agreementsById = new LinkedHashMap<>();
+        for (SfSupervisionAgreement agreement : agreementService.selectSupervisionAgreementByIds(selectedIds))
+        {
+            agreementsById.put(agreement.getAgreementId(), agreement);
+        }
+        List<SfSupervisionAgreement> list = new ArrayList<>();
+        for (Long agreementId : selectedIds)
+        {
+            SfSupervisionAgreement agreement = agreementsById.get(agreementId);
+            if (agreement == null)
+            {
+                throw new ServiceException("监造协议台账ID " + agreementId + " 不存在或已失效",
+                    HttpStatus.BAD_REQUEST);
+            }
+            list.add(agreement);
         }
         return list;
     }
@@ -316,31 +373,21 @@ public class SfSupervisionAgreementController extends BaseController
     }
 
     /**
-     * 导出前将监理方业务字典和分解状态编码转换为显示标签。
+     * 导出前补齐完整台账的人员和字典显示值。
      *
      * @param list 待导出的监造协议台账
+     * 约束：分解状态保留编码交给 @Excel 转换，避免中文标签被二次转换为空。
      */
-    private void fillExportDictLabels(List<SfSupervisionAgreement> list)
+    private void fillExportDisplayValues(List<SfSupervisionAgreement> list)
     {
         List<SfDictData> supervisorParties = dictDataService.selectDictDataByDictType(SUPERVISOR_PARTY_DICT);
         for (SfSupervisionAgreement item : list)
         {
             item.setSupervisorParty(toDictLabel(supervisorParties, item.getSupervisorParty()));
-            item.setDecomposeStatus(toDecomposeStatusLabel(item.getDecomposeStatus()));
+            item.setSupervisors(StringUtils.defaultIfBlank(item.getSupervisorNames(), item.getSupervisors()));
+            item.setOwnerNames(StringUtils.defaultIfBlank(item.getOwnerDisplayNames(), item.getOwnerNames()));
+            item.setDecomposeStatus(StringUtils.defaultIfBlank(item.getDecomposeStatus(), "0"));
         }
-    }
-
-    /**
-     * 将分解状态编码转换为固定枚举标签，未知值保留原值用于追溯。
-     *
-     * @param value 分解状态编码
-     * @return 枚举标签或原值
-     */
-    private String toDecomposeStatusLabel(String value)
-    {
-        SfSupervisionAgreementDecomposeStatus status =
-            SfSupervisionAgreementDecomposeStatus.fromCode(value);
-        return status == null ? value : status.getLabel();
     }
 
     /**

@@ -2,8 +2,10 @@ package com.liangyu.system.service;
 
 import java.util.List;
 import java.util.Map;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.multipart.MultipartFile;
 import com.liangyu.system.domain.SfSupervisionAgreement;
+import com.liangyu.system.domain.vo.SfSupervisionAgreementCurrentViewExportRequest;
 
 /**
  * 监造协议台账 Service。
@@ -39,6 +41,22 @@ public interface ISfSupervisionAgreementService
      * @return 监造协议台账
      */
     SfSupervisionAgreement selectSupervisionAgreementById(Long agreementId);
+
+    /**
+     * 根据ID集合批量查询有效监造协议台账。
+     *
+     * @param agreementIds 台账ID集合
+     * @return 已注入人员展示姓名的台账列表，不保证返回顺序
+     */
+    List<SfSupervisionAgreement> selectSupervisionAgreementByIds(List<Long> agreementIds);
+
+    /**
+     * 按当前列表最终可见列导出监造协议台账。
+     *
+     * @param response HTTP响应
+     * @param request 当前视图、范围、筛选和排序参数
+     */
+    void exportCurrentView(HttpServletResponse response, SfSupervisionAgreementCurrentViewExportRequest request);
 
     /**
      * 新增监造协议台账。

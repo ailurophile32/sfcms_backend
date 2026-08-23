@@ -34,6 +34,14 @@ public interface SfSupervisionAgreementMapper
     SfSupervisionAgreement selectSupervisionAgreementById(Long agreementId);
 
     /**
+     * 根据ID集合批量查询有效监造协议台账。
+     *
+     * @param agreementIds 台账ID集合
+     * @return 命中的有效监造协议台账，不保证返回顺序
+     */
+    List<SfSupervisionAgreement> selectSupervisionAgreementByIds(@Param("agreementIds") List<Long> agreementIds);
+
+    /**
      * 根据厂内工号及容量和项目名称查询有效监造协议台账。
      *
      * @param factoryJobNoCapacity 厂内工号及容量
