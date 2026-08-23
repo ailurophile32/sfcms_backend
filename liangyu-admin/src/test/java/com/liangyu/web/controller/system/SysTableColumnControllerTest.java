@@ -7,7 +7,9 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import com.liangyu.system.domain.dto.SysTableColumnDefaultRequest;
 import com.liangyu.system.domain.dto.SysTableColumnPreferenceRequest;
+import com.liangyu.system.domain.dto.SysTableFormDefaultRequest;
 import com.liangyu.system.service.ISysTableColumnPreferenceService;
+import com.liangyu.system.service.ISysTableConfigurationService;
 
 /**
  * 表格列偏好控制器用户作用域契约测试。
@@ -23,7 +25,10 @@ class SysTableColumnControllerTest
     void allPreferenceEndpointsUseAuthenticatedUserScope()
     {
         ISysTableColumnPreferenceService service = mock(ISysTableColumnPreferenceService.class);
-        SysTableColumnController controller = new TestSysTableColumnController(service);
+        ISysTableConfigurationService configurationService =
+                mock(ISysTableConfigurationService.class);
+        SysTableColumnController controller =
+                new TestSysTableColumnController(service, configurationService);
         SysTableColumnPreferenceRequest request = new SysTableColumnPreferenceRequest();
         request.setMode("WIDTH");
         request.setColumns(List.of());
@@ -48,14 +53,44 @@ class SysTableColumnControllerTest
         verify(service).resetPreference("system-user", 7L);
     }
 
+    @Test
+    void deepConfigurationEndpointsDelegateToRegisteredServices()
+    {
+        ISysTableColumnPreferenceService preferenceService =
+                mock(ISysTableColumnPreferenceService.class);
+        ISysTableConfigurationService configurationService =
+                mock(ISysTableConfigurationService.class);
+        SysTableColumnController controller =
+                new TestSysTableColumnController(preferenceService, configurationService);
+        SysTableFormDefaultRequest request = new SysTableFormDefaultRequest();
+        request.setFields(List.of());
+
+        controller.getRegistrations();
+        controller.getRegistration("plan-production-schedule-detail");
+        controller.getDefaultOverrides("plan-production-schedule-detail");
+        controller.getFormDefaults("plan-production-schedule-detail");
+        controller.saveFormDefaults("plan-production-schedule-detail", request);
+        controller.resetFormDefaults("plan-production-schedule-detail");
+
+        verify(configurationService).selectRegistrations();
+        verify(configurationService).selectRegistration("plan-production-schedule-detail");
+        verify(preferenceService).selectDefaultOverrides("plan-production-schedule-detail");
+        verify(configurationService).selectFormDefaults("plan-production-schedule-detail");
+        verify(configurationService).replaceFormDefaults(
+                "plan-production-schedule-detail", "tester", request);
+        verify(configurationService).resetFormDefaults("plan-production-schedule-detail");
+    }
+
     /**
      * 用固定登录上下文替代安全框架，测试公开控制器边界而不依赖静态安全工具。
      */
     private static class TestSysTableColumnController extends SysTableColumnController
     {
-        TestSysTableColumnController(ISysTableColumnPreferenceService service)
+        TestSysTableColumnController(
+                ISysTableColumnPreferenceService preferenceService,
+                ISysTableConfigurationService configurationService)
         {
-            super(service);
+            super(preferenceService, configurationService);
         }
 
         @Override

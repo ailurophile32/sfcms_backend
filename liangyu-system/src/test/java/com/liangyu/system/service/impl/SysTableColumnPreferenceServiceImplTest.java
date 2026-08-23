@@ -18,9 +18,11 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.system.domain.SysTableColumnOverride;
+import com.liangyu.system.domain.dto.SysTableColumnDefaultItem;
 import com.liangyu.system.domain.dto.SysTableColumnDefaultRequest;
 import com.liangyu.system.domain.dto.SysTableColumnPreferenceRequest;
 import com.liangyu.system.domain.dto.SysTableColumnPreferenceItem;
+import com.liangyu.system.domain.vo.SysTableColumnDefaultVo;
 import com.liangyu.system.domain.vo.SysTableColumnPreferenceLayersVo;
 import com.liangyu.system.domain.vo.SysTableColumnPreferenceVo;
 import com.liangyu.system.mapper.SysTableColumnPreferenceMapper;
@@ -40,8 +42,10 @@ class SysTableColumnPreferenceServiceImplTest
     {
         SysTableColumnPreferenceMapper mapper = mock(SysTableColumnPreferenceMapper.class);
         SysTableColumnPreferenceServiceImpl service = new SysTableColumnPreferenceServiceImpl(mapper);
-        SysTableColumnPreferenceItem item = settingItem("userName", "0", "left", 0);
+        SysTableColumnDefaultItem item = defaultItem("userName", "0", "left", 0);
         item.setColumnWidth(168);
+        item.setDisplayName(" 用户名称 ");
+        item.setUserCustomizable("0");
         SysTableColumnDefaultRequest request = new SysTableColumnDefaultRequest();
         request.setColumns(List.of(item));
 
@@ -59,6 +63,8 @@ class SysTableColumnPreferenceServiceImplTest
         assertEquals("0", saved.getColumnVisible());
         assertEquals("left", saved.getColumnPosition());
         assertEquals(0, saved.getColumnOrder());
+        assertEquals("用户名称", saved.getDisplayName());
+        assertEquals("0", saved.getUserCustomizable());
         assertEquals("admin", saved.getCreateBy());
         assertEquals("admin", saved.getUpdateBy());
     }
@@ -76,6 +82,70 @@ class SysTableColumnPreferenceServiceImplTest
         verify(mapper).deleteDefaultOverrides("system-user");
         verify(mapper, never()).upsertDefaultOverrides(anyList());
         verify(mapper, never()).deleteUserOverrides(org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.anyString());
+    }
+
+    @Test
+    void administratorCanReadOneRegisteredTableDefaultLayer()
+    {
+        SysTableColumnPreferenceMapper mapper = mock(SysTableColumnPreferenceMapper.class);
+        SysTableColumnOverride valid = override("userName", 120, "1", "left", 0);
+        valid.setDisplayName("用户名称");
+        valid.setUserCustomizable("0");
+        SysTableColumnOverride retired = override("retiredColumn", 180, "0", null, 1);
+        when(mapper.selectDefaultOverrides("system-user")).thenReturn(List.of(valid, retired));
+        SysTableColumnPreferenceServiceImpl service = new SysTableColumnPreferenceServiceImpl(mapper);
+
+        List<SysTableColumnDefaultVo> result = service.selectDefaultOverrides("system-user");
+
+        assertEquals(1, result.size());
+        assertEquals("userName", result.get(0).getColumnKey());
+        assertEquals("用户名称", result.get(0).getDisplayName());
+        assertEquals("0", result.get(0).getUserCustomizable());
+    }
+
+    @Test
+    void administratorCannotHideEveryRegisteredBusinessColumn()
+    {
+        SysTableColumnPreferenceMapper mapper = mock(SysTableColumnPreferenceMapper.class);
+        SysTableColumnPreferenceServiceImpl service = new SysTableColumnPreferenceServiceImpl(mapper);
+        SysTableColumnDefaultRequest request = new SysTableColumnDefaultRequest();
+        request.setColumns(List.of(
+                defaultItem("planCycle", "0", null, null),
+                defaultItem("meetingTitle", "0", null, null),
+                defaultItem("sourceFileName", "0", null, null),
+                defaultItem("manufacturingPlanCount", "0", null, null),
+                defaultItem("createTime", "0", null, null)));
+
+        ServiceException error = assertThrows(ServiceException.class,
+                () -> service.replaceDefaults("plan-production-schedule", "admin", request));
+
+        assertEquals("至少保留一个可见业务列", error.getMessage());
+        verifyNoInteractions(mapper);
+    }
+    @Test
+    void administratorCannotHideEveryWhitelistOnlyBusinessColumn()
+    {
+        SysTableColumnPreferenceMapper mapper = mock(SysTableColumnPreferenceMapper.class);
+        SysTableColumnPreferenceServiceImpl service = new SysTableColumnPreferenceServiceImpl(mapper);
+        SysTableColumnDefaultRequest request = new SysTableColumnDefaultRequest();
+        request.setColumns(List.of(
+                defaultItem("tableLineNo", "0", null, null),
+                defaultItem("userName", "0", null, null),
+                defaultItem("nickName", "0", null, null),
+                defaultItem("sex", "0", null, null),
+                defaultItem("roleName", "0", null, null),
+                defaultItem("phonenumber", "0", null, null),
+                defaultItem("email", "0", null, null),
+                defaultItem("userType", "0", null, null),
+                defaultItem("companyName", "0", null, null),
+                defaultItem("deptName", "0", null, null),
+                defaultItem("activeFlag", "0", null, null)));
+
+        ServiceException error = assertThrows(ServiceException.class,
+                () -> service.replaceDefaults("system-user", "admin", request));
+
+        assertEquals("至少保留一个可见业务列", error.getMessage());
+        verifyNoInteractions(mapper);
     }
 
     @Test
@@ -321,7 +391,7 @@ class SysTableColumnPreferenceServiceImplTest
         SysTableColumnPreferenceMapper mapper = mock(SysTableColumnPreferenceMapper.class);
         SysTableColumnPreferenceServiceImpl service = new SysTableColumnPreferenceServiceImpl(mapper);
         SysTableColumnDefaultRequest defaults = new SysTableColumnDefaultRequest();
-        defaults.setColumns(List.of(settingItem("userName", "1", "none", 0)));
+        defaults.setColumns(List.of(defaultItem("userName", "1", "none", 0)));
 
         assertThrows(ServiceException.class,
                 () -> service.replaceDefaults("unknown-table", "admin", defaults));
@@ -344,7 +414,7 @@ class SysTableColumnPreferenceServiceImplTest
         SysTableColumnPreferenceMapper mapper = mock(SysTableColumnPreferenceMapper.class);
         SysTableColumnPreferenceServiceImpl service = new SysTableColumnPreferenceServiceImpl(mapper);
         SysTableColumnDefaultRequest defaults = new SysTableColumnDefaultRequest();
-        defaults.setColumns(List.of(settingItem("unknownColumn", "1", "none", 0)));
+        defaults.setColumns(List.of(defaultItem("unknownColumn", "1", "none", 0)));
 
         ServiceException defaultError = assertThrows(ServiceException.class,
                 () -> service.replaceDefaults("system-user", "admin", defaults));
@@ -402,7 +472,7 @@ class SysTableColumnPreferenceServiceImplTest
         assertEquals(1, result.size());
         assertEquals("system-user", result.get(0).getTableName());
         assertEquals(List.of("userName"), result.get(0).getColumns().stream()
-                .map(SysTableColumnPreferenceVo::getColumnKey).toList());
+                .map(SysTableColumnDefaultVo::getColumnKey).toList());
     }
     /**
      * 构造只依赖模拟 Mapper 的服务。
@@ -430,6 +500,18 @@ class SysTableColumnPreferenceServiceImplTest
         request.setMode("SETTINGS");
         request.setColumns(List.of(items));
         return request;
+    }
+
+    /** 构造管理员系统默认列项。 */
+    private SysTableColumnDefaultItem defaultItem(String columnKey, String visible,
+            String position, Integer order)
+    {
+        SysTableColumnDefaultItem item = new SysTableColumnDefaultItem();
+        item.setColumnKey(columnKey);
+        item.setColumnVisible(visible);
+        item.setColumnPosition(position);
+        item.setColumnOrder(order);
+        return item;
     }
 
     /** 构造 SETTINGS 列项。 */

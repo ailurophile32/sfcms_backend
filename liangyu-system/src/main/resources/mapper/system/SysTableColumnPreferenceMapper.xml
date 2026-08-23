@@ -9,10 +9,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="userId" column="user_id" />
         <result property="tableName" column="table_name" />
         <result property="columnKey" column="column_key" />
+        <result property="displayName" column="display_name" />
         <result property="columnWidth" column="column_width" />
         <result property="columnVisible" column="column_visible" />
         <result property="columnPosition" column="column_position" />
         <result property="columnOrder" column="column_order" />
+        <result property="userCustomizable" column="user_customizable" />
         <result property="createBy" column="create_by" />
         <result property="createTime" column="create_time" />
         <result property="updateBy" column="update_by" />
@@ -20,8 +22,9 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </resultMap>
 
     <sql id="overrideColumns">
-        id, table_name, column_key, column_width, column_visible,
-        column_position, column_order, create_by, create_time, update_by, update_time
+        id, table_name, column_key, display_name, column_width, column_visible,
+        column_position, column_order, user_customizable,
+        create_by, create_time, update_by, update_time
     </sql>
 
     <select id="selectAllDefaultOverrides" resultMap="TableColumnOverrideResult">
@@ -39,19 +42,21 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <insert id="upsertDefaultOverrides">
         insert into sys_table_column_default
-        (table_name, column_key, column_width, column_visible, column_position, column_order,
-         create_by, create_time, update_by, update_time)
+        (table_name, column_key, display_name, column_width, column_visible, column_position,
+         column_order, user_customizable, create_by, create_time, update_by, update_time)
         values
         <foreach collection="overrides" item="item" separator=",">
-            (#{item.tableName}, #{item.columnKey}, #{item.columnWidth}, #{item.columnVisible},
-             #{item.columnPosition}, #{item.columnOrder}, #{item.createBy}, sysdate(),
-             #{item.updateBy}, sysdate())
+            (#{item.tableName}, #{item.columnKey}, #{item.displayName}, #{item.columnWidth},
+             #{item.columnVisible}, #{item.columnPosition}, #{item.columnOrder},
+             #{item.userCustomizable}, #{item.createBy}, sysdate(), #{item.updateBy}, sysdate())
         </foreach>
         on duplicate key update
+            display_name = values(display_name),
             column_width = values(column_width),
             column_visible = values(column_visible),
             column_position = values(column_position),
             column_order = values(column_order),
+            user_customizable = values(user_customizable),
             update_by = values(update_by),
             update_time = values(update_time)
     </insert>

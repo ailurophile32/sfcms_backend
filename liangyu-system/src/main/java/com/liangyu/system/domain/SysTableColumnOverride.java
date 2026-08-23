@@ -10,7 +10,7 @@ import lombok.EqualsAndHashCode;
  * 功能职责：承载系统默认层或用户个人层对代码静态列展示属性的覆盖值。
  * 输入：稳定表格标识、稳定列标识以及本层实际覆盖的字段。
  * 输出：供 Mapper 持久化并由应用服务逐字段合并。
- * 约束：字段为空表示当前层没有覆盖，不承载列标题、渲染器或权限元数据。
+ * 约束：字段为空表示当前层没有覆盖；显示名称和用户可定制性仅允许系统默认层使用，不承载渲染器或权限元数据。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
@@ -30,6 +30,9 @@ public class SysTableColumnOverride extends BaseEntity
     /** 同一表格内稳定且唯一的列标识。 */
     private String columnKey;
 
+    /** 系统显示名称；用户个人层始终为空。 */
+    private String displayName;
+
     /** 列宽像素值。 */
     private Integer columnWidth;
 
@@ -41,4 +44,7 @@ public class SysTableColumnOverride extends BaseEntity
 
     /** 列顺序覆盖，非负整数。 */
     private Integer columnOrder;
+
+    /** 是否允许普通用户自定义；用户个人层始终为空。 */
+    private String userCustomizable;
 }

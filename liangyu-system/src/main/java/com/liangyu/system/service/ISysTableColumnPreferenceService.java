@@ -4,6 +4,7 @@ import java.util.List;
 import com.liangyu.system.domain.dto.SysTableColumnDefaultRequest;
 import com.liangyu.system.domain.dto.SysTableColumnPreferenceRequest;
 import com.liangyu.system.domain.vo.SysTableColumnDefaultSummaryVo;
+import com.liangyu.system.domain.vo.SysTableColumnDefaultVo;
 import com.liangyu.system.domain.vo.SysTableColumnPreferenceLayersVo;
 import com.liangyu.system.domain.vo.SysTableColumnPreferenceVo;
 
@@ -20,6 +21,8 @@ public interface ISysTableColumnPreferenceService
     /** 查询全部已配置表格的系统默认摘要。 */
     List<SysTableColumnDefaultSummaryVo> selectDefaultSummaries();
 
+    /** 查询指定已注册表格的系统默认原始稀疏覆盖。 */
+    List<SysTableColumnDefaultVo> selectDefaultOverrides(String tableName);
     /** 事务性替换指定表格的系统默认稀疏差异。 */
     void replaceDefaults(String tableName, String username, SysTableColumnDefaultRequest request);
 

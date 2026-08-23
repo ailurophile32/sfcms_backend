@@ -16,15 +16,17 @@ import com.liangyu.common.core.domain.AjaxResult;
 import com.liangyu.common.enums.BusinessType;
 import com.liangyu.system.domain.dto.SysTableColumnDefaultRequest;
 import com.liangyu.system.domain.dto.SysTableColumnPreferenceRequest;
+import com.liangyu.system.domain.dto.SysTableFormDefaultRequest;
 import com.liangyu.system.service.ISysTableColumnPreferenceService;
+import com.liangyu.system.service.ISysTableConfigurationService;
 
 /**
- * 表格系统默认与当前用户个人偏好接口。
+ * 表格深度配置、系统默认与当前用户个人偏好接口。
  *
- * 功能职责：提供管理员系统默认管理和登录用户个人偏好查询、保存、重置入口。
+ * 功能职责：提供显式注册元数据、列表与表单系统默认，以及登录用户个人偏好入口。
  * 输入：稳定表格标识以及不包含用户 ID 的默认或偏好请求。
  * 输出：统一 AjaxResult 响应。
- * 约束：管理员接口强制校验权限；个人作用域始终来自登录上下文。
+ * 约束：管理员接口复用既有权限；个人作用域始终来自登录上下文。
  */
 @Validated
 @RestController
@@ -33,10 +35,31 @@ public class SysTableColumnController extends BaseController
 {
     private final ISysTableColumnPreferenceService preferenceService;
 
-    /** 创建表格列配置控制器。 */
-    public SysTableColumnController(ISysTableColumnPreferenceService preferenceService)
+    private final ISysTableConfigurationService configurationService;
+
+    /** 创建表格深度配置控制器。 */
+    public SysTableColumnController(
+            ISysTableColumnPreferenceService preferenceService,
+            ISysTableConfigurationService configurationService)
     {
         this.preferenceService = preferenceService;
+        this.configurationService = configurationService;
+    }
+
+    /** 查询全部代码显式注册表格的配置能力摘要。 */
+    @PreAuthorize("@ss.hasPermi('system:tableColumn:list')")
+    @GetMapping("/registrations")
+    public AjaxResult getRegistrations()
+    {
+        return success(configurationService.selectRegistrations());
+    }
+
+    /** 查询指定代码显式注册表格的完整配置允许范围。 */
+    @PreAuthorize("@ss.hasPermi('system:tableColumn:list')")
+    @GetMapping("/registrations/{tableName}")
+    public AjaxResult getRegistration(@PathVariable String tableName)
+    {
+        return success(configurationService.selectRegistration(tableName));
     }
 
     /** 查询全部已配置表格的系统默认覆盖摘要。 */
@@ -45,6 +68,14 @@ public class SysTableColumnController extends BaseController
     public AjaxResult getDefaults()
     {
         return success(preferenceService.selectDefaultSummaries());
+    }
+
+    /** 查询指定表格的列表系统默认原始稀疏覆盖。 */
+    @PreAuthorize("@ss.hasPermi('system:tableColumn:list')")
+    @GetMapping("/defaults/{tableName}")
+    public AjaxResult getDefaultOverrides(@PathVariable String tableName)
+    {
+        return success(preferenceService.selectDefaultOverrides(tableName));
     }
 
     /** 事务性替换指定表格的系统默认稀疏差异。 */
@@ -65,6 +96,35 @@ public class SysTableColumnController extends BaseController
     public AjaxResult resetDefaults(@PathVariable String tableName)
     {
         preferenceService.resetDefaults(tableName);
+        return success();
+    }
+
+    /** 查询指定表格的表单系统默认原始稀疏覆盖。 */
+    @PreAuthorize("@ss.hasPermi('system:tableColumn:list')")
+    @GetMapping("/form-defaults/{tableName}")
+    public AjaxResult getFormDefaults(@PathVariable String tableName)
+    {
+        return success(configurationService.selectFormDefaults(tableName));
+    }
+
+    /** 事务性替换指定表格的表单系统默认稀疏覆盖。 */
+    @PreAuthorize("@ss.hasPermi('system:tableColumn:edit')")
+    @Log(title = "表单默认设置", businessType = BusinessType.UPDATE)
+    @PutMapping("/form-defaults/{tableName}")
+    public AjaxResult saveFormDefaults(@PathVariable String tableName,
+            @Valid @RequestBody SysTableFormDefaultRequest request)
+    {
+        configurationService.replaceFormDefaults(tableName, getUsername(), request);
+        return success();
+    }
+
+    /** 恢复指定表格的代码表单默认，不影响列表默认和个人偏好。 */
+    @PreAuthorize("@ss.hasPermi('system:tableColumn:reset')")
+    @Log(title = "表单默认设置", businessType = BusinessType.DELETE)
+    @DeleteMapping("/form-defaults/{tableName}")
+    public AjaxResult resetFormDefaults(@PathVariable String tableName)
+    {
+        configurationService.resetFormDefaults(tableName);
         return success();
     }
 

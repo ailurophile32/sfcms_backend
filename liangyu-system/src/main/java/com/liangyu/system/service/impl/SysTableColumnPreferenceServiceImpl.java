@@ -12,10 +12,12 @@ import org.springframework.transaction.annotation.Transactional;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.StringUtils;
 import com.liangyu.system.domain.SysTableColumnOverride;
+import com.liangyu.system.domain.dto.SysTableColumnDefaultItem;
 import com.liangyu.system.domain.dto.SysTableColumnDefaultRequest;
 import com.liangyu.system.domain.dto.SysTableColumnPreferenceRequest;
 import com.liangyu.system.domain.dto.SysTableColumnPreferenceItem;
 import com.liangyu.system.domain.vo.SysTableColumnDefaultSummaryVo;
+import com.liangyu.system.domain.vo.SysTableColumnDefaultVo;
 import com.liangyu.system.domain.vo.SysTableColumnPreferenceLayersVo;
 import com.liangyu.system.domain.vo.SysTableColumnPreferenceVo;
 import com.liangyu.system.mapper.SysTableColumnPreferenceMapper;
@@ -71,7 +73,7 @@ public class SysTableColumnPreferenceServiceImpl implements ISysTableColumnPrefe
                 value.setColumns(new ArrayList<>());
                 return value;
             });
-            summary.getColumns().add(toVo(item));
+            summary.getColumns().add(toDefaultVo(item));
             if (summary.getUpdateTime() == null || item.getUpdateTime() != null
                     && item.getUpdateTime().after(summary.getUpdateTime()))
             {
@@ -84,6 +86,14 @@ public class SysTableColumnPreferenceServiceImpl implements ISysTableColumnPrefe
         return new ArrayList<>(summaries.values());
     }
 
+    /** 查询指定表格的系统默认原始稀疏覆盖。 */
+    @Override
+    public List<SysTableColumnDefaultVo> selectDefaultOverrides(String tableName)
+    {
+        String normalizedTableName = validateTableName(tableName);
+        return toDefaultVoList(filterRegisteredOverrides(normalizedTableName,
+                safeList(preferenceMapper.selectDefaultOverrides(normalizedTableName))));
+    }
     /** 事务性替换指定表格的系统默认稀疏差异。 */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -101,28 +111,35 @@ public class SysTableColumnPreferenceServiceImpl implements ISysTableColumnPrefe
         }
         List<SysTableColumnOverride> overrides = new ArrayList<>();
         Set<String> columnKeys = new HashSet<>();
-        for (SysTableColumnPreferenceItem item : request.getColumns())
+        Map<String, String> visibilityOverrides = new LinkedHashMap<>();
+        for (SysTableColumnDefaultItem item : request.getColumns())
         {
             String columnKey = validateColumnKey(normalizedTableName, item);
             validateDuplicateColumnKey(columnKeys, columnKey);
+            visibilityOverrides.put(columnKey, item.getColumnVisible());
             if (item.getColumnWidth() != null)
             {
                 validateWidth(item.getColumnWidth());
             }
-            validateSettings(item);
-            if (item.getColumnWidth() == null && item.getColumnVisible() == null
-                    && item.getColumnPosition() == null && item.getColumnOrder() == null)
+            validateDefaultSettings(item);
+            String displayName = normalizeDisplayName(item.getDisplayName());
+            if (displayName == null && item.getColumnWidth() == null
+                    && item.getColumnVisible() == null && item.getColumnPosition() == null
+                    && item.getColumnOrder() == null && item.getUserCustomizable() == null)
             {
                 continue;
             }
             SysTableColumnOverride override = createOverride(normalizedTableName, null, username,
                     columnKey);
+            override.setDisplayName(displayName);
             override.setColumnWidth(item.getColumnWidth());
             override.setColumnVisible(item.getColumnVisible());
             override.setColumnPosition(item.getColumnPosition());
             override.setColumnOrder(item.getColumnOrder());
+            override.setUserCustomizable(item.getUserCustomizable());
             overrides.add(override);
         }
+        validateAtLeastOneVisibleColumn(normalizedTableName, visibilityOverrides);
         preferenceMapper.deleteDefaultOverrides(normalizedTableName);
         if (!overrides.isEmpty())
         {
@@ -205,6 +222,7 @@ public class SysTableColumnPreferenceServiceImpl implements ISysTableColumnPrefe
         }
         List<SysTableColumnOverride> overrides = new ArrayList<>(columns.size());
         Set<String> columnKeys = new HashSet<>();
+        Map<String, String> visibilityOverrides = new LinkedHashMap<>();
         for (SysTableColumnPreferenceItem item : columns)
         {
             String columnKey = validateColumnKey(tableName, item);
@@ -223,6 +241,7 @@ public class SysTableColumnPreferenceServiceImpl implements ISysTableColumnPrefe
     {
         List<SysTableColumnOverride> overrides = new ArrayList<>(columns.size());
         Set<String> columnKeys = new HashSet<>();
+        Map<String, String> visibilityOverrides = new LinkedHashMap<>();
         for (SysTableColumnPreferenceItem item : columns)
         {
             String columnKey = validateColumnKey(tableName, item);
@@ -316,6 +335,20 @@ public class SysTableColumnPreferenceServiceImpl implements ISysTableColumnPrefe
         }
     }
 
+    /** 校验管理员默认列标识且确认字段属于指定正式表格。 */
+    private String validateColumnKey(String tableName, SysTableColumnDefaultItem item)
+    {
+        if (item == null || StringUtils.isBlank(item.getColumnKey()))
+        {
+            throw new ServiceException("列标识不能为空");
+        }
+        String columnKey = item.getColumnKey().trim();
+        if (columnKey.length() > MAX_NAME_LENGTH)
+        {
+            throw new ServiceException("列标识长度不能超过128个字符");
+        }
+        return TableConfigurationRegistry.requireColumn(tableName, columnKey);
+    }
     /** 校验单列稳定标识且确认字段属于指定正式表格。 */
     private String validateColumnKey(String tableName, SysTableColumnPreferenceItem item)
     {
@@ -349,26 +382,80 @@ public class SysTableColumnPreferenceServiceImpl implements ISysTableColumnPrefe
         }
     }
 
+    /** 校验管理员系统默认扩展属性。 */
+    private void validateDefaultSettings(SysTableColumnDefaultItem item)
+    {
+        validateSettingsValues(item.getColumnVisible(), item.getColumnPosition(), item.getColumnOrder());
+        String userCustomizable = item.getUserCustomizable();
+        if (userCustomizable != null && !"1".equals(userCustomizable)
+                && !"0".equals(userCustomizable))
+        {
+            throw new ServiceException("是否允许用户自定义只能使用1、0或空值");
+        }
+    }
+
+    /** 将空白系统显示名称规范化为空覆盖。 */
+    private String normalizeDisplayName(String displayName)
+    {
+        if (StringUtils.isBlank(displayName))
+        {
+            return null;
+        }
+        String normalizedDisplayName = displayName.trim();
+        if (normalizedDisplayName.length() > MAX_NAME_LENGTH)
+        {
+            throw new ServiceException("系统显示名称长度不能超过128个字符");
+        }
+        return normalizedDisplayName;
+    }
     /** 校验 SETTINGS 模式的显隐、固定位置和顺序枚举。 */
     private void validateSettings(SysTableColumnPreferenceItem item)
     {
-        String visible = item.getColumnVisible();
+        validateSettingsValues(item.getColumnVisible(), item.getColumnPosition(), item.getColumnOrder());
+    }
+
+    /** 校验显隐、固定位置和顺序的公共取值。 */
+    private void validateSettingsValues(String visible, String position, Integer order)
+    {
         if (visible != null && !"1".equals(visible) && !"0".equals(visible))
         {
             throw new ServiceException("列显隐只能使用1、0或空值");
         }
-        String position = item.getColumnPosition();
         if (position != null && !"left".equals(position) && !"none".equals(position)
                 && !"right".equals(position))
         {
             throw new ServiceException("列固定位置只能使用left、none、right或空值");
         }
-        if (item.getColumnOrder() != null && item.getColumnOrder() < 0)
+        if (order != null && order < 0)
         {
             throw new ServiceException("列顺序必须为非负整数");
         }
     }
-
+    /** 确保系统默认合并代码默认后至少保留一个可见业务列。 */
+    private void validateAtLeastOneVisibleColumn(
+            String tableName, Map<String, String> visibilityOverrides)
+    {
+        TableConfigurationRegistry.TableDefinition table =
+                TableConfigurationRegistry.requireDefinition(tableName);
+        for (String columnKey : table.listColumnKeys())
+        {
+            String visibleOverride = visibilityOverrides.get(columnKey);
+            if ("1".equals(visibleOverride))
+            {
+                return;
+            }
+            if (!"0".equals(visibleOverride))
+            {
+                TableConfigurationRegistry.ColumnDefinition column =
+                        table.listColumns().get(columnKey);
+                if (column == null || column.defaultVisible())
+                {
+                    return;
+                }
+            }
+        }
+        throw new ServiceException("至少保留一个可见业务列");
+    }
     /** 判断数据库历史覆盖是否仍属于当前代码注册清单。 */
     private boolean isRegisteredOverride(SysTableColumnOverride override)
     {
@@ -401,6 +488,17 @@ public class SysTableColumnPreferenceServiceImpl implements ISysTableColumnPrefe
         return overrides == null ? Collections.emptyList() : overrides;
     }
 
+    /** 将系统默认覆盖列表转换为互相独立的管理员响应。 */
+    private List<SysTableColumnDefaultVo> toDefaultVoList(
+            List<SysTableColumnOverride> overrides)
+    {
+        List<SysTableColumnDefaultVo> result = new ArrayList<>(overrides.size());
+        for (SysTableColumnOverride override : overrides)
+        {
+            result.add(toDefaultVo(override));
+        }
+        return result;
+    }
     /** 将数据库覆盖列表转换为互相独立的安全响应对象。 */
     private List<SysTableColumnPreferenceVo> toVoList(List<SysTableColumnOverride> overrides)
     {
@@ -412,6 +510,19 @@ public class SysTableColumnPreferenceServiceImpl implements ISysTableColumnPrefe
         return result;
     }
 
+    /** 将系统默认覆盖转换为管理员安全响应。 */
+    private SysTableColumnDefaultVo toDefaultVo(SysTableColumnOverride source)
+    {
+        SysTableColumnDefaultVo target = new SysTableColumnDefaultVo();
+        target.setColumnKey(source.getColumnKey());
+        target.setDisplayName(source.getDisplayName());
+        target.setColumnWidth(source.getColumnWidth());
+        target.setColumnVisible(source.getColumnVisible());
+        target.setColumnPosition(source.getColumnPosition());
+        target.setColumnOrder(source.getColumnOrder());
+        target.setUserCustomizable(source.getUserCustomizable());
+        return target;
+    }
     /** 将数据库稀疏覆盖转换为安全响应，不暴露主键、用户和审计字段。 */
     private SysTableColumnPreferenceVo toVo(SysTableColumnOverride source)
     {

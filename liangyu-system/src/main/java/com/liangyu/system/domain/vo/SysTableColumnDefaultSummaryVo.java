@@ -16,7 +16,7 @@ import lombok.Data;
 public class SysTableColumnDefaultSummaryVo
 {
     private String tableName;
-    private List<SysTableColumnPreferenceVo> columns;
+    private List<SysTableColumnDefaultVo> columns;
     private String updateBy;
     private Date updateTime;
 }
