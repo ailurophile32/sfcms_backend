@@ -114,6 +114,18 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 		<if test="userName != null and userName != ''">
 			AND u.user_name like concat('%', #{userName}, '%')
 		</if>
+		<if test="nickName != null and nickName != ''">
+			AND u.nick_name like concat('%', #{nickName}, '%')
+		</if>
+		<if test="companyName != null and companyName != ''">
+			AND case when u.user_type = '01' then u.external_company else coalesce(top_dept.dept_name, d.dept_name) end like concat('%', #{companyName}, '%')
+		</if>
+		<if test="deptName != null and deptName != ''">
+			AND case when u.user_type = '01' then u.external_dept else d.dept_name end like concat('%', #{deptName}, '%')
+		</if>
+		<if test="roleName != null and roleName != ''">
+			AND role_info.role_name like concat('%', #{roleName}, '%')
+		</if>
 		<if test="userType != null and userType != ''">
 			AND u.user_type = #{userType}
 		</if>
@@ -154,6 +166,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 		</if>
 		<if test="deptId != null and deptId != 0">
 			AND (u.dept_id = #{deptId} OR u.dept_id IN ( SELECT t.dept_id FROM sys_dept t WHERE find_in_set(#{deptId}, ancestors) ))
+		</if>
+		<if test="params.exportUserIds != null and params.exportUserIds.size() > 0">
+			AND u.user_id in
+			<foreach collection="params.exportUserIds" item="exportUserId" open="(" separator="," close=")">
+				#{exportUserId}
+			</foreach>
 		</if>
 		<!-- 数据范围过滤 -->
 		${params.dataScope}

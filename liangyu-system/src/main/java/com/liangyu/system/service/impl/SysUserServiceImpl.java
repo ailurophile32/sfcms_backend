@@ -3,8 +3,15 @@ package com.liangyu.system.service.impl;
 import java.util.Date;
 import java.util.List;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Validator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -13,6 +20,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
 import com.liangyu.common.annotation.DataScope;
+import com.liangyu.common.constant.HttpStatus;
 import com.liangyu.common.constant.UserConstants;
 import com.liangyu.common.core.domain.entity.SysRole;
 import com.liangyu.common.core.domain.entity.SysUser;
@@ -20,11 +28,17 @@ import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.SecurityUtils;
 import com.liangyu.common.utils.StringUtils;
 import com.liangyu.common.utils.bean.BeanValidators;
+import com.liangyu.common.utils.poi.CurrentViewExcelExporter;
 import com.liangyu.common.utils.spring.SpringUtils;
+import com.liangyu.system.domain.SfDictData;
 import com.liangyu.system.domain.SysUserRole;
+import com.liangyu.system.domain.vo.CurrentViewExportScope;
+import com.liangyu.system.domain.vo.ExportViewColumn;
+import com.liangyu.system.domain.vo.SysUserCurrentViewExportRequest;
 import com.liangyu.system.mapper.SysRoleMapper;
 import com.liangyu.system.mapper.SysUserMapper;
 import com.liangyu.system.mapper.SysUserRoleMapper;
+import com.liangyu.system.service.ISfDictDataService;
 import com.liangyu.system.service.ISysDeptService;
 import com.liangyu.system.service.ISysUserService;
 import com.liangyu.system.utils.OptionSearchUtils;
@@ -39,6 +53,9 @@ public class SysUserServiceImpl implements ISysUserService
 {
     private static final Logger log = LoggerFactory.getLogger(SysUserServiceImpl.class);
     private static final String DEFAULT_USER_PASSWORD = "sfjz@123";
+    private static final long USER_MANAGEMENT_MENU_ID = 100L;
+    private static final String EXTERNAL_COMPANY_DICT = "external_company";
+    private static final String EXTERNAL_DEPT_DICT = "external_dept";
 
     @Autowired
     private SysUserMapper userMapper;
@@ -56,6 +73,9 @@ public class SysUserServiceImpl implements ISysUserService
     private ISysDeptService deptService;
 
     @Autowired
+    private ISfDictDataService dictDataService;
+
+    @Autowired
     protected Validator validator;
 
     /**
@@ -69,6 +89,331 @@ public class SysUserServiceImpl implements ISysUserService
     public List<SysUser> selectUserList(SysUser user)
     {
         return userMapper.selectUserList(user);
+    }
+
+
+    /**
+     * 按用户管理当前可见列导出全部匹配或所选用户。
+     *
+     * @param query 数据权限和数据库筛选载体，必须作为首个参数供 DataScope 注入
+     * @param response HTTP响应
+     * @param request 当前视图、范围、筛选和排序参数
+     */
+    @Override
+    @DataScope(deptAlias = "d", userAlias = "u")
+    public void exportCurrentView(SysUser query, HttpServletResponse response,
+            SysUserCurrentViewExportRequest request)
+    {
+        validateCurrentViewRequest(request);
+        Map<String, String> externalCompanyLabels = dictLabelMap(EXTERNAL_COMPANY_DICT);
+        Map<String, String> externalDeptLabels = dictLabelMap(EXTERNAL_DEPT_DICT);
+        List<CurrentViewExcelExporter.Column<SysUser>> columns = resolveCurrentViewColumns(
+            request.getView().getColumns(), currentViewRegistry(externalCompanyLabels, externalDeptLabels));
+        List<SysUser> rows = resolveCurrentViewUsers(query, request);
+        if (rows.isEmpty())
+        {
+            throw badRequest(CurrentViewExportScope.ALL.equals(request.getScope())
+                ? "当前筛选条件下没有可导出的用户" : "请选择要导出的用户");
+        }
+        CurrentViewExcelExporter.export(response, rows, columns, "用户管理当前列表", "用户管理当前列表.xlsx");
+    }
+
+    /** 校验用户管理当前视图的结构、表格标识和排序参数。 */
+    private void validateCurrentViewRequest(SysUserCurrentViewExportRequest request)
+    {
+        if (request == null)
+        {
+            throw badRequest("导出参数不能为空");
+        }
+        request.assertNoUnknownFields();
+        if (request.getScope() == null)
+        {
+            throw badRequest("导出范围必须为 ALL 或 SELECTED");
+        }
+        if (request.getView() == null || StringUtils.isEmpty(trimToNull(request.getView().getTableName())))
+        {
+            throw badRequest("当前视图表格标识不能为空");
+        }
+        if (!"system-user".equals(request.getView().getTableName().trim()))
+        {
+            throw badRequest("当前接口不支持表格标识：" + request.getView().getTableName());
+        }
+        if (request.getView().getColumns() == null || request.getView().getColumns().isEmpty())
+        {
+            throw badRequest("当前视图至少保留一个可导出业务列");
+        }
+        if (StringUtils.isEmpty(trimToNull(request.getOrderByColumn()))
+                && StringUtils.isNotEmpty(trimToNull(request.getIsAsc())))
+        {
+            throw badRequest("排序方向必须与排序字段同时提交");
+        }
+    }
+
+    /** 按全部或所选范围批量查询用户，并应用当前显式排序。 */
+    private List<SysUser> resolveCurrentViewUsers(SysUser query, SysUserCurrentViewExportRequest request)
+    {
+        SysUser effectiveQuery = query == null ? new SysUser() : query;
+        List<Long> selectedIds = List.of();
+        if (CurrentViewExportScope.SELECTED.equals(request.getScope()))
+        {
+            selectedIds = normalizeSelectedUserIds(request.getUserIds());
+            effectiveQuery.getParams().put("exportUserIds", selectedIds);
+        }
+        else
+        {
+            effectiveQuery.setUserName(trimToNull(request.getUserName()));
+            effectiveQuery.setNickName(trimToNull(request.getNickName()));
+            effectiveQuery.setCompanyName(trimToNull(request.getCompanyName()));
+            effectiveQuery.setDeptName(trimToNull(request.getDeptName()));
+            effectiveQuery.setRoleName(trimToNull(request.getRoleName()));
+            effectiveQuery.setUserType(trimToNull(request.getUserType()));
+            effectiveQuery.setActiveFlag(trimToNull(request.getActiveFlag()));
+            effectiveQuery.setStatus(trimToNull(request.getStatus()));
+            effectiveQuery.setPhonenumber(trimToNull(request.getPhonenumber()));
+            effectiveQuery.setTelephoneExtension(trimToNull(request.getTelephoneExtension()));
+            effectiveQuery.setDeptId(request.getDeptId());
+            effectiveQuery.setFilter(trimToNull(request.getFilter()));
+        }
+
+        List<SysUser> users = new ArrayList<>(userMapper.selectUserList(effectiveQuery));
+        if (CurrentViewExportScope.SELECTED.equals(request.getScope()))
+        {
+            Map<Long, SysUser> usersById = users.stream().collect(Collectors.toMap(SysUser::getUserId,
+                Function.identity(), (left, right) -> left, LinkedHashMap::new));
+            users = new ArrayList<>();
+            for (Long userId : selectedIds)
+            {
+                SysUser user = usersById.get(userId);
+                if (user == null)
+                {
+                    throw badRequest("用户ID " + userId + " 不存在、已删除或无权访问");
+                }
+                users.add(user);
+            }
+        }
+        if (StringUtils.isNotEmpty(trimToNull(request.getOrderByColumn())))
+        {
+            users.sort(currentViewComparator(request.getOrderByColumn().trim(), request.getIsAsc()));
+        }
+        return users;
+    }
+
+    /** 校验所选用户 ID，任一非法或重复值都会终止整次导出。 */
+    private List<Long> normalizeSelectedUserIds(List<Long> userIds)
+    {
+        if (userIds == null || userIds.isEmpty())
+        {
+            throw badRequest("请选择要导出的用户");
+        }
+        LinkedHashSet<Long> normalized = new LinkedHashSet<>();
+        for (Long userId : userIds)
+        {
+            if (userId == null || userId <= 0)
+            {
+                throw badRequest("用户ID必须为正整数");
+            }
+            if (!normalized.add(userId))
+            {
+                throw badRequest("用户ID存在重复值：" + userId);
+            }
+        }
+        return new ArrayList<>(normalized);
+    }
+
+    /** 注册用户管理页面允许导出的十个业务列及其页面显示值。 */
+    private Map<String, CurrentViewExcelExporter.Column<SysUser>> currentViewRegistry(
+            Map<String, String> externalCompanyLabels, Map<String, String> externalDeptLabels)
+    {
+        Map<String, CurrentViewExcelExporter.Column<SysUser>> registry = new LinkedHashMap<>();
+        registry.put("userName", registeredColumn("userName", "工号", 120, SysUser::getUserName));
+        registry.put("nickName", registeredColumn("nickName", "员工名", 130, SysUser::getNickName));
+        registry.put("sex", registeredColumn("sex", "性别", 90, user -> sexLabel(user.getSex())));
+        registry.put("roleName", registeredColumn("roleName", "角色", 160, this::roleDisplayValue));
+        registry.put("phonenumber", registeredColumn("phonenumber", "手机号", 140, SysUser::getPhonenumber));
+        registry.put("email", registeredColumn("email", "Email", 180, SysUser::getEmail));
+        registry.put("userType", registeredColumn("userType", "用户类型", 110,
+            user -> userTypeLabel(user.getUserType())));
+        registry.put("companyName", registeredColumn("companyName", "公司", 160,
+            user -> organizationDisplayValue(user, externalCompanyLabels, user.getCompanyName())));
+        registry.put("deptName", registeredColumn("deptName", "部门", 160,
+            user -> organizationDisplayValue(user, externalDeptLabels, user.getDeptName())));
+        registry.put("activeFlag", registeredColumn("activeFlag", "激活", 100,
+            user -> activeFlagLabel(user.getActiveFlag())));
+        return registry;
+    }
+
+    /** 创建一个代码注册的用户管理当前视图导出列。 */
+    private <T> CurrentViewExcelExporter.Column<T> registeredColumn(String key, String title, int width,
+            Function<T, Object> extractor)
+    {
+        return new CurrentViewExcelExporter.Column<>(key, title, width, extractor);
+    }
+
+    /** 按前端最终列顺序解析白名单列，并校验重复列和列宽。 */
+    private <T> List<CurrentViewExcelExporter.Column<T>> resolveCurrentViewColumns(
+            List<ExportViewColumn> requested, Map<String, CurrentViewExcelExporter.Column<T>> registry)
+    {
+        List<CurrentViewExcelExporter.Column<T>> resolved = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (ExportViewColumn requestColumn : requested)
+        {
+            if (requestColumn == null || StringUtils.isEmpty(trimToNull(requestColumn.getColumnKey())))
+            {
+                throw badRequest("当前视图存在空列标识");
+            }
+            String columnKey = requestColumn.getColumnKey().trim();
+            if (!seen.add(columnKey))
+            {
+                throw badRequest("当前视图存在重复列：" + columnKey);
+            }
+            CurrentViewExcelExporter.Column<T> registered = registry.get(columnKey);
+            if (registered == null)
+            {
+                throw badRequest("当前视图包含未注册或不可导出的列：" + columnKey);
+            }
+            Integer requestedWidth = requestColumn.getWidth();
+            if (requestedWidth != null && (requestedWidth < 80 || requestedWidth > 2000))
+            {
+                throw badRequest("列宽必须在80到2000像素之间：" + columnKey);
+            }
+            int width = requestedWidth == null ? registered.width() : requestedWidth;
+            resolved.add(new CurrentViewExcelExporter.Column<>(registered.key(), registered.title(), width,
+                registered.valueExtractor()));
+        }
+        return resolved;
+    }
+
+    /** 按用户列表排序白名单构造稳定排序。 */
+    private Comparator<SysUser> currentViewComparator(String orderByColumn, String isAsc)
+    {
+        Comparator<SysUser> comparator = switch (orderByColumn)
+        {
+            case "userName" -> stringComparator(SysUser::getUserName);
+            case "nickName" -> stringComparator(SysUser::getNickName);
+            case "sex" -> stringComparator(SysUser::getSex);
+            case "roleName" -> stringComparator(SysUser::getRoleName);
+            case "phonenumber" -> stringComparator(SysUser::getPhonenumber);
+            case "email" -> stringComparator(SysUser::getEmail);
+            case "userType" -> stringComparator(SysUser::getUserType);
+            case "companyName" -> stringComparator(SysUser::getCompanyName);
+            case "deptName" -> stringComparator(SysUser::getDeptName);
+            case "activeFlag" -> stringComparator(SysUser::getActiveFlag);
+            default -> throw badRequest("当前列表不支持排序字段：" + orderByColumn);
+        };
+        if ("descending".equalsIgnoreCase(isAsc) || "desc".equalsIgnoreCase(isAsc))
+        {
+            comparator = comparator.reversed();
+        }
+        else if (StringUtils.isNotEmpty(trimToNull(isAsc)) && !"ascending".equalsIgnoreCase(isAsc)
+                && !"asc".equalsIgnoreCase(isAsc))
+        {
+            throw badRequest("当前列表不支持排序方向：" + isAsc);
+        }
+        return comparator.thenComparing(SysUser::getUserId, Comparator.nullsLast(Long::compareTo));
+    }
+
+    /** 创建空值后置的字符串字段比较器。 */
+    private Comparator<SysUser> stringComparator(Function<SysUser, String> extractor)
+    {
+        return Comparator.comparing(extractor, Comparator.nullsLast(String::compareTo));
+    }
+
+    /** 读取启用业务字典项形成存储值到显示名称的映射。 */
+    private Map<String, String> dictLabelMap(String dictType)
+    {
+        Map<String, String> labels = new LinkedHashMap<>();
+        List<SfDictData> dataList = dictDataService.selectDictDataByType(USER_MANAGEMENT_MENU_ID, dictType);
+        if (dataList != null)
+        {
+            for (SfDictData data : dataList)
+            {
+                labels.put(data.getDictValue(), data.getDictLabel());
+            }
+        }
+        return labels;
+    }
+
+    /** 返回页面使用的角色名称，主查询字段为空时回退角色集合。 */
+    private String roleDisplayValue(SysUser user)
+    {
+        if (StringUtils.isNotEmpty(trimToNull(user.getRoleName())))
+        {
+            return user.getRoleName();
+        }
+        if (user.getRoles() == null)
+        {
+            return "";
+        }
+        return user.getRoles().stream().map(SysRole::getRoleName).filter(StringUtils::isNotEmpty)
+            .collect(Collectors.joining(", "));
+    }
+
+    /** 外部组织代码转换为业务字典标签，内部组织直接使用查询展示值。 */
+    private String organizationDisplayValue(SysUser user, Map<String, String> labels, String storedValue)
+    {
+        String displayValue = storedValue;
+        if ("01".equals(user.getUserType()))
+        {
+            displayValue = labels.getOrDefault(StringUtils.defaultString(storedValue), storedValue);
+        }
+        return pageDisplayText(displayValue);
+    }
+
+    /** 将性别编码转换为页面文本，未知历史值原样保留。 */
+    private String sexLabel(String value)
+    {
+        return switch (StringUtils.defaultString(value))
+        {
+            case "0" -> "男";
+            case "1" -> "女";
+            case "2" -> "未知";
+            default -> pageDisplayText(value);
+        };
+    }
+
+    /** 将用户类型编码转换为页面文本，未知历史值原样保留。 */
+    private String userTypeLabel(String value)
+    {
+        return switch (StringUtils.defaultString(value))
+        {
+            case "00" -> "内部";
+            case "01" -> "外部";
+            default -> pageDisplayText(value);
+        };
+    }
+
+    /** 将激活编码转换为页面文本，未知历史值原样保留。 */
+    private String activeFlagLabel(String value)
+    {
+        return switch (StringUtils.defaultString(value))
+        {
+            case "Y" -> "是";
+            case "N" -> "否";
+            default -> pageDisplayText(value);
+        };
+    }
+
+    /** 将页面空值占位符用于所见即所得导出。 */
+    private String pageDisplayText(String value)
+    {
+        return StringUtils.isEmpty(value) ? "-" : value;
+    }
+
+    /** 清理查询文本两端空白，空文本不下传数据库。 */
+    private String trimToNull(String value)
+    {
+        if (value == null)
+        {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    /** 创建统一的 HTTP 400 业务异常。 */
+    private ServiceException badRequest(String message)
+    {
+        return new ServiceException(message, HttpStatus.BAD_REQUEST);
     }
 
     /**
