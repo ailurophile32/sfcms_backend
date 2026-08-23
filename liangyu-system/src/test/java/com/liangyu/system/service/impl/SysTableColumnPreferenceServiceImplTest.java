@@ -7,6 +7,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.times;
 
@@ -314,6 +315,95 @@ class SysTableColumnPreferenceServiceImplTest
         verify(mapper).deleteUserOverrides(7L, "system-user");
     }
 
+    @Test
+    void registeredScopeIsRequiredBeforeAnyReadWriteOrResetMapperCall()
+    {
+        SysTableColumnPreferenceMapper mapper = mock(SysTableColumnPreferenceMapper.class);
+        SysTableColumnPreferenceServiceImpl service = new SysTableColumnPreferenceServiceImpl(mapper);
+        SysTableColumnDefaultRequest defaults = new SysTableColumnDefaultRequest();
+        defaults.setColumns(List.of(settingItem("userName", "1", "none", 0)));
+
+        assertThrows(ServiceException.class,
+                () -> service.replaceDefaults("unknown-table", "admin", defaults));
+        assertThrows(ServiceException.class,
+                () -> service.savePreference("unknown-table", 7L, "tester",
+                        widthRequest("userName", 180)));
+        assertThrows(ServiceException.class,
+                () -> service.selectPreferenceLayers("unknown-table", 7L));
+        assertThrows(ServiceException.class,
+                () -> service.resetDefaults("unknown-table"));
+        assertThrows(ServiceException.class,
+                () -> service.resetPreference("unknown-table", 7L));
+
+        verifyNoInteractions(mapper);
+    }
+
+    @Test
+    void unregisteredColumnIsRejectedBeforeDefaultOrPersonalMapperMutation()
+    {
+        SysTableColumnPreferenceMapper mapper = mock(SysTableColumnPreferenceMapper.class);
+        SysTableColumnPreferenceServiceImpl service = new SysTableColumnPreferenceServiceImpl(mapper);
+        SysTableColumnDefaultRequest defaults = new SysTableColumnDefaultRequest();
+        defaults.setColumns(List.of(settingItem("unknownColumn", "1", "none", 0)));
+
+        ServiceException defaultError = assertThrows(ServiceException.class,
+                () -> service.replaceDefaults("system-user", "admin", defaults));
+        ServiceException preferenceError = assertThrows(ServiceException.class,
+                () -> service.savePreference("system-user", 7L, "tester",
+                        widthRequest("unknownColumn", 180)));
+
+        assertEquals("列未在表格代码注册中心登记：system-user.unknownColumn",
+                defaultError.getMessage());
+        assertEquals(defaultError.getMessage(), preferenceError.getMessage());
+        verifyNoInteractions(mapper);
+    }
+
+    @Test
+    void preferenceReadIgnoresRetiredColumnsWithoutDeletingHistory()
+    {
+        SysTableColumnPreferenceMapper mapper = mock(SysTableColumnPreferenceMapper.class);
+        SysTableColumnOverride validDefault = override("userName", 120, "1", "left", 0);
+        SysTableColumnOverride retiredDefault = override("retiredColumn", 200, "0", null, 1);
+        SysTableColumnOverride wrongTableDefault = override("userName", 160, "0", null, 2);
+        wrongTableDefault.setTableName("system-role");
+        SysTableColumnOverride retiredPersonal = override("retiredColumn", 220, null, null, null);
+        when(mapper.selectDefaultOverrides("system-user"))
+                .thenReturn(List.of(validDefault, retiredDefault, wrongTableDefault));
+        when(mapper.selectUserOverrides(7L, "system-user"))
+                .thenReturn(List.of(retiredPersonal));
+        SysTableColumnPreferenceServiceImpl service = new SysTableColumnPreferenceServiceImpl(mapper);
+
+        SysTableColumnPreferenceLayersVo result = service.selectPreferenceLayers("system-user", 7L);
+
+        assertEquals(List.of("userName"), result.getSystemDefaults().stream()
+                .map(SysTableColumnPreferenceVo::getColumnKey).toList());
+        assertEquals(List.of(), result.getUserPreferences());
+        assertEquals(List.of("userName"), result.getEffectivePreferences().stream()
+                .map(SysTableColumnPreferenceVo::getColumnKey).toList());
+        verify(mapper, never()).deleteDefaultOverrides("system-user");
+        verify(mapper, never()).deleteUserOverrides(7L, "system-user");
+    }
+
+    @Test
+    void defaultSummaryReadIgnoresUnregisteredTablesAndRetiredColumns()
+    {
+        SysTableColumnPreferenceMapper mapper = mock(SysTableColumnPreferenceMapper.class);
+        SysTableColumnOverride valid = override("userName", 120, "1", "left", 0);
+        SysTableColumnOverride retired = override("retiredColumn", 200, "0", null, 1);
+        SysTableColumnOverride unknownTable = override("userName", 180, "1", null, 0);
+        unknownTable.setTableName("unknown-table");
+        when(mapper.selectAllDefaultOverrides())
+                .thenReturn(List.of(valid, retired, unknownTable));
+        SysTableColumnPreferenceServiceImpl service = new SysTableColumnPreferenceServiceImpl(mapper);
+
+        List<com.liangyu.system.domain.vo.SysTableColumnDefaultSummaryVo> result =
+                service.selectDefaultSummaries();
+
+        assertEquals(1, result.size());
+        assertEquals("system-user", result.get(0).getTableName());
+        assertEquals(List.of("userName"), result.get(0).getColumns().stream()
+                .map(SysTableColumnPreferenceVo::getColumnKey).toList());
+    }
     /**
      * 构造只依赖模拟 Mapper 的服务。
      */

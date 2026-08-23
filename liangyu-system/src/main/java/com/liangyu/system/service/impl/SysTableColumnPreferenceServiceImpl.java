@@ -19,6 +19,7 @@ import com.liangyu.system.domain.vo.SysTableColumnDefaultSummaryVo;
 import com.liangyu.system.domain.vo.SysTableColumnPreferenceLayersVo;
 import com.liangyu.system.domain.vo.SysTableColumnPreferenceVo;
 import com.liangyu.system.mapper.SysTableColumnPreferenceMapper;
+import com.liangyu.system.registry.TableConfigurationRegistry;
 import com.liangyu.system.service.ISysTableColumnPreferenceService;
 
 /**
@@ -59,6 +60,10 @@ public class SysTableColumnPreferenceServiceImpl implements ISysTableColumnPrefe
         Map<String, SysTableColumnDefaultSummaryVo> summaries = new LinkedHashMap<>();
         for (SysTableColumnOverride item : safeList(preferenceMapper.selectAllDefaultOverrides()))
         {
+            if (!isRegisteredOverride(item))
+            {
+                continue;
+            }
             SysTableColumnDefaultSummaryVo summary = summaries.computeIfAbsent(item.getTableName(), key ->
             {
                 SysTableColumnDefaultSummaryVo value = new SysTableColumnDefaultSummaryVo();
@@ -98,7 +103,7 @@ public class SysTableColumnPreferenceServiceImpl implements ISysTableColumnPrefe
         Set<String> columnKeys = new HashSet<>();
         for (SysTableColumnPreferenceItem item : request.getColumns())
         {
-            String columnKey = validateColumnKey(item);
+            String columnKey = validateColumnKey(normalizedTableName, item);
             validateDuplicateColumnKey(columnKeys, columnKey);
             if (item.getColumnWidth() != null)
             {
@@ -145,10 +150,10 @@ public class SysTableColumnPreferenceServiceImpl implements ISysTableColumnPrefe
     public SysTableColumnPreferenceLayersVo selectPreferenceLayers(String tableName, Long userId)
     {
         String normalizedTableName = validateScope(tableName, userId);
-        List<SysTableColumnOverride> systemOverrides = safeList(
-                preferenceMapper.selectDefaultOverrides(normalizedTableName));
-        List<SysTableColumnOverride> userOverrides = safeList(
-                preferenceMapper.selectUserOverrides(userId, normalizedTableName));
+        List<SysTableColumnOverride> systemOverrides = filterRegisteredOverrides(normalizedTableName,
+                safeList(preferenceMapper.selectDefaultOverrides(normalizedTableName)));
+        List<SysTableColumnOverride> userOverrides = filterRegisteredOverrides(normalizedTableName,
+                safeList(preferenceMapper.selectUserOverrides(userId, normalizedTableName)));
         List<SysTableColumnPreferenceVo> systemDefaults = toVoList(systemOverrides);
         List<SysTableColumnPreferenceVo> userPreferences = toVoList(userOverrides);
         Map<String, SysTableColumnPreferenceVo> merged = new LinkedHashMap<>();
@@ -202,7 +207,7 @@ public class SysTableColumnPreferenceServiceImpl implements ISysTableColumnPrefe
         Set<String> columnKeys = new HashSet<>();
         for (SysTableColumnPreferenceItem item : columns)
         {
-            String columnKey = validateColumnKey(item);
+            String columnKey = validateColumnKey(tableName, item);
             validateDuplicateColumnKey(columnKeys, columnKey);
             validateWidth(item.getColumnWidth());
             SysTableColumnOverride override = createOverride(tableName, userId, username, columnKey);
@@ -220,7 +225,7 @@ public class SysTableColumnPreferenceServiceImpl implements ISysTableColumnPrefe
         Set<String> columnKeys = new HashSet<>();
         for (SysTableColumnPreferenceItem item : columns)
         {
-            String columnKey = validateColumnKey(item);
+            String columnKey = validateColumnKey(tableName, item);
             validateDuplicateColumnKey(columnKeys, columnKey);
             validateSettings(item);
             if (item.getColumnVisible() == null && item.getColumnPosition() == null
@@ -287,7 +292,7 @@ public class SysTableColumnPreferenceServiceImpl implements ISysTableColumnPrefe
         {
             throw new ServiceException("表格标识长度不能超过128个字符");
         }
-        return normalized;
+        return TableConfigurationRegistry.requireTable(normalized);
     }
 
     /** 校验请求空值和批量上限，具体字段由保存模式继续校验。 */
@@ -311,8 +316,8 @@ public class SysTableColumnPreferenceServiceImpl implements ISysTableColumnPrefe
         }
     }
 
-    /** 校验单列稳定标识。 */
-    private String validateColumnKey(SysTableColumnPreferenceItem item)
+    /** 校验单列稳定标识且确认字段属于指定正式表格。 */
+    private String validateColumnKey(String tableName, SysTableColumnPreferenceItem item)
     {
         if (item == null || StringUtils.isBlank(item.getColumnKey()))
         {
@@ -323,7 +328,7 @@ public class SysTableColumnPreferenceServiceImpl implements ISysTableColumnPrefe
         {
             throw new ServiceException("列标识长度不能超过128个字符");
         }
-        return columnKey;
+        return TableConfigurationRegistry.requireColumn(tableName, columnKey);
     }
 
     /** 校验同一请求中的列标识唯一。 */
@@ -362,6 +367,32 @@ public class SysTableColumnPreferenceServiceImpl implements ISysTableColumnPrefe
         {
             throw new ServiceException("列顺序必须为非负整数");
         }
+    }
+
+    /** 判断数据库历史覆盖是否仍属于当前代码注册清单。 */
+    private boolean isRegisteredOverride(SysTableColumnOverride override)
+    {
+        return override != null
+                && TableConfigurationRegistry.isRegisteredTable(override.getTableName())
+                && TableConfigurationRegistry.isRegisteredColumn(
+                        override.getTableName(), override.getColumnKey());
+    }
+
+    /** 读取时忽略已废弃字段，但不删除任何历史覆盖记录。 */
+    private List<SysTableColumnOverride> filterRegisteredOverrides(String tableName,
+            List<SysTableColumnOverride> overrides)
+    {
+        List<SysTableColumnOverride> result = new ArrayList<>(overrides.size());
+        for (SysTableColumnOverride override : overrides)
+        {
+            if (override != null && tableName.equals(override.getTableName())
+                    && TableConfigurationRegistry.isRegisteredColumn(
+                            tableName, override.getColumnKey()))
+            {
+                result.add(override);
+            }
+        }
+        return result;
     }
 
     /** 防止模拟 Mapper 或非标准实现返回 null 破坏查询降级。 */
