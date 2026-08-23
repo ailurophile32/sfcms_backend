@@ -2,10 +2,12 @@ package com.liangyu.system.service;
 
 import java.util.List;
 import java.util.Map;
+import jakarta.servlet.http.HttpServletResponse;
 import com.alibaba.fastjson2.JSONObject;
 import com.liangyu.system.domain.SfInternalWitnessPlan;
 import com.liangyu.system.domain.dto.SfInternalWitnessBackTemplateRequest;
 import com.liangyu.system.domain.vo.SfInternalWitnessBackTemplateResult;
+import com.liangyu.system.domain.vo.SfInternalWitnessPlanCurrentViewExportRequest;
 
 /**
  * 厂内见证计划 Service。
@@ -26,6 +28,9 @@ public interface ISfInternalWitnessPlanService
 
     /** Compatibility overload; list rows include the current user's withdraw visibility flag. */
     List<SfInternalWitnessPlan> selectInternalWitnessPlanList(SfInternalWitnessPlan plan, Long userId);
+
+    /** 按当前用户最终可见列、筛选、排序和选择范围导出厂内见证计划列表。 */
+    void exportCurrentView(HttpServletResponse response, SfInternalWitnessPlanCurrentViewExportRequest request);
 
     SfInternalWitnessPlan selectInternalWitnessPlanById(Long planId);
 

@@ -5,12 +5,18 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.Comparator;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.function.Function;
 import java.util.function.Supplier;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DeadlockLoserDataAccessException;
 import org.springframework.stereotype.Service;
@@ -19,16 +25,22 @@ import org.springframework.transaction.support.TransactionTemplate;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.liangyu.common.constant.HttpStatus;
 import com.liangyu.common.core.domain.entity.SysUser;
 import com.liangyu.common.exception.ServiceException;
+import com.liangyu.common.utils.DateUtils;
 import com.liangyu.common.utils.StringUtils;
+import com.liangyu.common.utils.poi.CurrentViewExcelExporter;
 import com.liangyu.system.domain.SfDictData;
 import com.liangyu.system.domain.SfInternalWitnessPlan;
 import com.liangyu.system.domain.SfWorkAreaStaff;
 import com.liangyu.system.domain.SfWorkAreaStaffUser;
 import com.liangyu.system.domain.SfWitnessPointTemplate;
 import com.liangyu.system.domain.dto.SfInternalWitnessBackTemplateRequest;
+import com.liangyu.system.domain.vo.CurrentViewExportScope;
+import com.liangyu.system.domain.vo.ExportViewColumn;
 import com.liangyu.system.domain.vo.SfInternalWitnessBackTemplateResult;
+import com.liangyu.system.domain.vo.SfInternalWitnessPlanCurrentViewExportRequest;
 import com.liangyu.system.domain.SysWorkflowInstance;
 import com.liangyu.system.domain.SysWorkflowTask;
 import com.liangyu.system.enums.BusinessFormKey;
@@ -155,6 +167,264 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             enrichWithdrawPermission(item, userId);
         }
         return list;
+    }
+
+    /**
+     * 按当前用户提交的受控列表视图导出厂内见证计划。
+     *
+     * @param response HTTP响应
+     * @param request 当前视图、范围、筛选和排序参数
+     */
+    @Override
+    public void exportCurrentView(HttpServletResponse response, SfInternalWitnessPlanCurrentViewExportRequest request)
+    {
+        validateCurrentViewRequest(request);
+        Map<String, String> planBasisLabels = dictLabelMap(PLAN_BASIS_DICT);
+        Map<String, String> processLabels = dictLabelMap(PLAN_PROCESS_DICT);
+        Map<String, String> witnessPointLabels = dictLabelMap(WITNESS_POINT_DICT);
+        List<CurrentViewExcelExporter.Column<SfInternalWitnessPlan>> columns = resolveCurrentViewColumns(
+            request.getView().getColumns(), currentViewRegistry(planBasisLabels, processLabels, witnessPointLabels));
+        List<SfInternalWitnessPlan> rows = resolveCurrentViewPlans(request);
+        if (rows.isEmpty())
+        {
+            throw badRequest(CurrentViewExportScope.ALL.equals(request.getScope())
+                ? "当前筛选条件下没有可导出的厂内见证计划" : "请选择要导出的厂内见证计划");
+        }
+        CurrentViewExcelExporter.export(response, rows, columns, "厂内见证计划当前列表",
+            "厂内见证计划当前列表.xlsx");
+    }
+
+    private void validateCurrentViewRequest(SfInternalWitnessPlanCurrentViewExportRequest request)
+    {
+        if (request == null)
+        {
+            throw badRequest("导出参数不能为空");
+        }
+        request.assertNoUnknownFields();
+        if (request.getScope() == null)
+        {
+            throw badRequest("导出范围必须为 ALL 或 SELECTED");
+        }
+        if (request.getView() == null || StringUtils.isBlank(request.getView().getTableName()))
+        {
+            throw badRequest("当前视图表格标识不能为空");
+        }
+        if (!"plan-internal-witness-plan".equals(request.getView().getTableName()))
+        {
+            throw badRequest("当前接口不支持表格标识：" + request.getView().getTableName());
+        }
+        if (request.getView().getColumns() == null || request.getView().getColumns().isEmpty())
+        {
+            throw badRequest("当前视图至少保留一个可导出业务列");
+        }
+        if (StringUtils.isBlank(request.getOrderByColumn()) && StringUtils.isNotBlank(request.getIsAsc()))
+        {
+            throw badRequest("排序方向必须与排序字段同时提交");
+        }
+    }
+
+    private List<SfInternalWitnessPlan> resolveCurrentViewPlans(
+            SfInternalWitnessPlanCurrentViewExportRequest request)
+    {
+        List<SfInternalWitnessPlan> plans;
+        if (CurrentViewExportScope.SELECTED.equals(request.getScope()))
+        {
+            List<Long> selectedIds = normalizeSelectedIds(request.getPlanIds());
+            SfInternalWitnessPlan query = new SfInternalWitnessPlan();
+            query.setPlanIds(selectedIds.toArray(new Long[0]));
+            Map<Long, SfInternalWitnessPlan> plansById = new LinkedHashMap<>();
+            for (SfInternalWitnessPlan plan : selectInternalWitnessPlanList(query))
+            {
+                plansById.put(plan.getPlanId(), plan);
+            }
+            plans = new ArrayList<>();
+            for (Long planId : selectedIds)
+            {
+                SfInternalWitnessPlan plan = plansById.get(planId);
+                if (plan == null)
+                {
+                    throw badRequest("厂内见证计划ID " + planId + " 不存在或已失效");
+                }
+                plans.add(plan);
+            }
+        }
+        else
+        {
+            SfInternalWitnessPlan query = new SfInternalWitnessPlan();
+            query.setSourceType(request.getSourceType());
+            query.setPlanStatus(request.getPlanStatus());
+            query.setJobNo(StringUtils.trimToNull(request.getJobNo()));
+            query.setProjectName(StringUtils.trimToNull(request.getProjectName()));
+            query.setWorkArea(StringUtils.trimToNull(request.getWorkArea()));
+            query.setOwnerName(StringUtils.trimToNull(request.getOwnerName()));
+            query.setFilter(StringUtils.trimToNull(request.getFilter()));
+            plans = new ArrayList<>(selectInternalWitnessPlanList(query));
+        }
+        if (StringUtils.isNotBlank(request.getOrderByColumn()))
+        {
+            plans.sort(currentViewComparator(request.getOrderByColumn(), request.getIsAsc()));
+        }
+        return plans;
+    }
+
+    private List<Long> normalizeSelectedIds(List<Long> ids)
+    {
+        if (ids == null || ids.isEmpty())
+        {
+            throw badRequest("请选择要导出的厂内见证计划");
+        }
+        LinkedHashSet<Long> normalized = new LinkedHashSet<>();
+        for (Long id : ids)
+        {
+            if (id == null || id <= 0)
+            {
+                throw badRequest("厂内见证计划ID必须为正整数");
+            }
+            if (!normalized.add(id))
+            {
+                throw badRequest("厂内见证计划ID存在重复值：" + id);
+            }
+        }
+        return new ArrayList<>(normalized);
+    }
+
+    private Map<String, CurrentViewExcelExporter.Column<SfInternalWitnessPlan>> currentViewRegistry(
+            Map<String, String> planBasisLabels, Map<String, String> processLabels,
+            Map<String, String> witnessPointLabels)
+    {
+        Map<String, CurrentViewExcelExporter.Column<SfInternalWitnessPlan>> registry = new LinkedHashMap<>();
+        registry.put("jobNo", registeredColumn("jobNo", "工号", 150, SfInternalWitnessPlan::getJobNo));
+        registry.put("projectName", registeredColumn("projectName", "项目", 140,
+            SfInternalWitnessPlan::getProjectName));
+        registry.put("planBasis", registeredColumn("planBasis", "计划依据类型", 130,
+            plan -> dictLabel(planBasisLabels, plan.getPlanBasis())));
+        registry.put("componentName", registeredColumn("componentName", "部件名称", 160,
+            SfInternalWitnessPlan::getComponentName));
+        registry.put("planProcess", registeredColumn("planProcess", "工序", 180,
+            plan -> dictLabel(processLabels, plan.getPlanProcess())));
+        registry.put("witnessPoint", registeredColumn("witnessPoint", "见证点", 320,
+            plan -> dictLabel(witnessPointLabels, plan.getWitnessPoint())));
+        registry.put("plannedWitnessDate", registeredColumn("plannedWitnessDate", "计划见证日期", 140,
+            plan -> formatExportDate(plan.getPlannedWitnessDate())));
+        registry.put("noticeWorkDays", registeredColumn("noticeWorkDays", "提前通知工作日", 140,
+            SfInternalWitnessPlan::getNoticeWorkDays));
+        registry.put("noticeDate", registeredColumn("noticeDate", "提前通知时间", 150,
+            plan -> formatExportDate(plan.getNoticeDate())));
+        registry.put("ownerName", registeredColumn("ownerName", "负责人", 110,
+            SfInternalWitnessPlan::getOwnerName));
+        registry.put("sourceType", registeredColumn("sourceType", "来源类型", 110,
+            plan -> sourceTypeLabel(plan.getSourceType())));
+        registry.put("planStatus", registeredColumn("planStatus", "状态", 140,
+            SfInternalWitnessPlan::getPlanStatusLabel));
+        return registry;
+    }
+
+    private <T> CurrentViewExcelExporter.Column<T> registeredColumn(String key, String title, int width,
+            Function<T, Object> extractor)
+    {
+        return new CurrentViewExcelExporter.Column<>(key, title, width, extractor);
+    }
+
+    private <T> List<CurrentViewExcelExporter.Column<T>> resolveCurrentViewColumns(
+            List<ExportViewColumn> requested, Map<String, CurrentViewExcelExporter.Column<T>> registry)
+    {
+        List<CurrentViewExcelExporter.Column<T>> resolved = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (ExportViewColumn requestColumn : requested)
+        {
+            if (requestColumn == null || StringUtils.isBlank(requestColumn.getColumnKey()))
+            {
+                throw badRequest("当前视图存在空列标识");
+            }
+            String columnKey = requestColumn.getColumnKey().trim();
+            if (!seen.add(columnKey))
+            {
+                throw badRequest("当前视图存在重复列：" + columnKey);
+            }
+            CurrentViewExcelExporter.Column<T> registered = registry.get(columnKey);
+            if (registered == null)
+            {
+                throw badRequest("当前视图包含未注册或不可导出的列：" + columnKey);
+            }
+            Integer requestedWidth = requestColumn.getWidth();
+            if (requestedWidth != null && (requestedWidth < 80 || requestedWidth > 2000))
+            {
+                throw badRequest("列宽必须在80到2000像素之间：" + columnKey);
+            }
+            int width = requestedWidth == null ? registered.width() : requestedWidth;
+            resolved.add(new CurrentViewExcelExporter.Column<>(registered.key(), registered.title(), width,
+                registered.valueExtractor()));
+        }
+        return resolved;
+    }
+
+    private Comparator<SfInternalWitnessPlan> currentViewComparator(String orderByColumn, String isAsc)
+    {
+        Comparator<SfInternalWitnessPlan> comparator = switch (StringUtils.defaultString(orderByColumn))
+        {
+            case "jobNo" -> Comparator.comparing(SfInternalWitnessPlan::getJobNo,
+                Comparator.nullsLast(String::compareTo));
+            case "projectName" -> Comparator.comparing(SfInternalWitnessPlan::getProjectName,
+                Comparator.nullsLast(String::compareTo));
+            case "planBasis" -> Comparator.comparing(SfInternalWitnessPlan::getPlanBasis,
+                Comparator.nullsLast(Integer::compareTo));
+            case "componentName" -> Comparator.comparing(SfInternalWitnessPlan::getComponentName,
+                Comparator.nullsLast(String::compareTo));
+            case "planProcess" -> Comparator.comparing(SfInternalWitnessPlan::getPlanProcess,
+                Comparator.nullsLast(String::compareTo));
+            case "witnessPoint" -> Comparator.comparing(SfInternalWitnessPlan::getWitnessPoint,
+                Comparator.nullsLast(String::compareTo));
+            case "plannedWitnessDate" -> Comparator.comparing(SfInternalWitnessPlan::getPlannedWitnessDate,
+                Comparator.nullsLast(Date::compareTo));
+            case "noticeWorkDays" -> Comparator.comparing(SfInternalWitnessPlan::getNoticeWorkDays,
+                Comparator.nullsLast(Integer::compareTo));
+            case "noticeDate" -> Comparator.comparing(SfInternalWitnessPlan::getNoticeDate,
+                Comparator.nullsLast(Date::compareTo));
+            case "ownerName" -> Comparator.comparing(SfInternalWitnessPlan::getOwnerName,
+                Comparator.nullsLast(String::compareTo));
+            case "sourceType" -> Comparator.comparing(SfInternalWitnessPlan::getSourceType,
+                Comparator.nullsLast(Integer::compareTo));
+            case "planStatus" -> Comparator.comparing(SfInternalWitnessPlan::getPlanStatus,
+                Comparator.nullsLast(Integer::compareTo));
+            default -> throw badRequest("当前列表不支持排序字段：" + orderByColumn);
+        };
+        if (isDescending(isAsc))
+        {
+            comparator = comparator.reversed();
+        }
+        else if (StringUtils.isNotBlank(isAsc) && !"ascending".equalsIgnoreCase(isAsc)
+                && !"asc".equalsIgnoreCase(isAsc))
+        {
+            throw badRequest("当前列表不支持排序方向：" + isAsc);
+        }
+        return comparator.thenComparing(SfInternalWitnessPlan::getPlanId, Comparator.nullsLast(Long::compareTo));
+    }
+
+    private boolean isDescending(String isAsc)
+    {
+        return "descending".equalsIgnoreCase(isAsc) || "desc".equalsIgnoreCase(isAsc);
+    }
+
+    private String formatExportDate(Date value)
+    {
+        return value == null ? "" : DateUtils.parseDateToStr("yyyy-MM-dd", value);
+    }
+
+    private String dictLabel(Map<String, String> labels, Object value)
+    {
+        String key = value == null ? "" : String.valueOf(value);
+        return labels.getOrDefault(key, key);
+    }
+
+    private String sourceTypeLabel(Integer sourceType)
+    {
+        SfInternalWitnessPlanSourceType type = SfInternalWitnessPlanSourceType.fromCode(sourceType);
+        return type == null ? text(sourceType) : type.getLabel();
+    }
+
+    private ServiceException badRequest(String message)
+    {
+        return new ServiceException(message, HttpStatus.BAD_REQUEST);
     }
 
     @Override

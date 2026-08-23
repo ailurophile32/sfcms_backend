@@ -16,18 +16,21 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import com.liangyu.common.annotation.Log;
+import com.liangyu.common.constant.HttpStatus;
 import com.liangyu.common.core.controller.BaseController;
 import com.liangyu.common.core.domain.AjaxResult;
 import com.liangyu.common.core.page.PageDomain;
 import com.liangyu.common.core.page.TableDataInfo;
 import com.liangyu.common.core.page.TableSupport;
 import com.liangyu.common.enums.BusinessType;
+import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.PageUtils;
 import com.liangyu.common.utils.SecurityUtils;
 import com.liangyu.common.utils.poi.ExcelUtil;
 import com.liangyu.framework.web.service.PermissionService;
 import com.liangyu.system.domain.SfInternalWitnessPlan;
 import com.liangyu.system.domain.dto.SfInternalWitnessBackTemplateRequest;
+import com.liangyu.system.domain.vo.SfInternalWitnessPlanCurrentViewExportRequest;
 import com.liangyu.system.enums.BusinessFormKey;
 import com.liangyu.system.service.ISfInternalWitnessPlanService;
 import com.liangyu.system.utils.SfInternalWitnessPlanOrderBy;
@@ -347,6 +350,39 @@ public class SfInternalWitnessPlanController extends BaseController
         List<SfInternalWitnessPlan> list = internalWitnessPlanService.selectInternalWitnessPlanList(plan);
         ExcelUtil<SfInternalWitnessPlan> util = new ExcelUtil<SfInternalWitnessPlan>(SfInternalWitnessPlan.class);
         util.exportExcel(response, list, BusinessFormKey.INTERNAL_WITNESS_PLAN.formName(), "上发厂客户质量见证计划（厂内）");
+    }
+
+    /**
+     * 按当前列表最终可见列导出厂内见证计划。
+     *
+     * @param response HTTP响应
+     * @param request 强类型当前视图请求
+     * @return 参数或文件生成错误；成功时文件已写入响应并返回null
+     */
+    @Log(title = "厂内见证计划当前视图", businessType = BusinessType.EXPORT)
+    @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:export')")
+    @PostMapping("/export/current-view")
+    public Object exportCurrentView(HttpServletResponse response,
+            @RequestBody(required = false) SfInternalWitnessPlanCurrentViewExportRequest request)
+    {
+        try
+        {
+            if (request == null)
+            {
+                throw new ServiceException("导出参数不能为空", HttpStatus.BAD_REQUEST);
+            }
+            request.assertNoUnknownFields();
+            internalWitnessPlanService.exportCurrentView(response, request);
+            return null;
+        }
+        catch (ServiceException exception)
+        {
+            int status = Integer.valueOf(HttpStatus.BAD_REQUEST).equals(exception.getCode())
+                ? HttpStatus.BAD_REQUEST : HttpStatus.ERROR;
+            response.reset();
+            response.setStatus(status);
+            return AjaxResult.error(status, exception.getMessage());
+        }
     }
 
     /** 首节点无办理人下达兜底只认新增/编辑菜单权限。 */
