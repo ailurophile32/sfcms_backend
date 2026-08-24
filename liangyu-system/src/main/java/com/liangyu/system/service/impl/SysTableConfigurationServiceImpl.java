@@ -1,8 +1,8 @@
 package com.liangyu.system.service.impl;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -274,7 +274,7 @@ public class SysTableConfigurationServiceImpl implements ISysTableConfigurationS
         {
             return objectMapper.writeValueAsString(normalizedProperties);
         }
-        catch (JsonProcessingException exception)
+        catch (JacksonException exception)
         {
             throw new ServiceException("表单控件附加属性无法序列化");
         }
@@ -498,7 +498,7 @@ public class SysTableConfigurationServiceImpl implements ISysTableConfigurationS
         {
             return objectMapper.readValue(json, PROPERTIES_TYPE);
         }
-        catch (JsonProcessingException exception)
+        catch (JacksonException exception)
         {
             throw new ServiceException("表单控件附加属性配置无法解析");
         }
