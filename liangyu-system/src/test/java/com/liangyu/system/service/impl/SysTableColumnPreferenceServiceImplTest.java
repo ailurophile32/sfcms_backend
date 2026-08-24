@@ -474,6 +474,61 @@ class SysTableColumnPreferenceServiceImplTest
         assertEquals(List.of("userName"), result.get(0).getColumns().stream()
                 .map(SysTableColumnDefaultVo::getColumnKey).toList());
     }
+    @Test
+    void administratorDefaultReplacementRejectsWidthOutsideSupportedRangeBeforeWriting()
+    {
+        for (Integer width : List.of(79, 2001))
+        {
+            SysTableColumnPreferenceMapper mapper = mock(SysTableColumnPreferenceMapper.class);
+            SysTableColumnPreferenceServiceImpl service = new SysTableColumnPreferenceServiceImpl(mapper);
+            SysTableColumnDefaultItem item = defaultItem("userName", "1", "none", 0);
+            item.setColumnWidth(width);
+            SysTableColumnDefaultRequest request = new SysTableColumnDefaultRequest();
+            request.setColumns(List.of(item));
+
+            ServiceException error = assertThrows(ServiceException.class,
+                    () -> service.replaceDefaults("system-user", "admin", request));
+
+            assertEquals("列宽必须在80到2000之间", error.getMessage());
+            verifyNoInteractions(mapper);
+        }
+    }
+
+    @Test
+    void administratorDefaultReplacementRejectsInvalidUserCustomizableBeforeWriting()
+    {
+        SysTableColumnPreferenceMapper mapper = mock(SysTableColumnPreferenceMapper.class);
+        SysTableColumnPreferenceServiceImpl service = new SysTableColumnPreferenceServiceImpl(mapper);
+        SysTableColumnDefaultItem item = defaultItem("userName", "1", "none", 0);
+        item.setUserCustomizable("2");
+        SysTableColumnDefaultRequest request = new SysTableColumnDefaultRequest();
+        request.setColumns(List.of(item));
+
+        ServiceException error = assertThrows(ServiceException.class,
+                () -> service.replaceDefaults("system-user", "admin", request));
+
+        assertEquals("是否允许用户自定义只能使用1、0或空值", error.getMessage());
+        verifyNoInteractions(mapper);
+    }
+
+    @Test
+    void administratorDefaultReplacementValidatesWholeBatchBeforeDeletingExistingDefaults()
+    {
+        SysTableColumnPreferenceMapper mapper = mock(SysTableColumnPreferenceMapper.class);
+        SysTableColumnPreferenceServiceImpl service = new SysTableColumnPreferenceServiceImpl(mapper);
+        SysTableColumnDefaultItem valid = defaultItem("userName", "1", "none", 0);
+        valid.setColumnWidth(160);
+        SysTableColumnDefaultItem invalid = defaultItem("nickName", "1", "none", 1);
+        invalid.setColumnWidth(79);
+        SysTableColumnDefaultRequest request = new SysTableColumnDefaultRequest();
+        request.setColumns(List.of(valid, invalid));
+
+        assertThrows(ServiceException.class,
+                () -> service.replaceDefaults("system-user", "admin", request));
+
+        verifyNoInteractions(mapper);
+    }
+
     /**
      * 构造只依赖模拟 Mapper 的服务。
      */
