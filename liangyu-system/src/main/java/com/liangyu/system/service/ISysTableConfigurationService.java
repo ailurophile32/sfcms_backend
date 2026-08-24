@@ -3,6 +3,7 @@ package com.liangyu.system.service;
 import java.util.List;
 import com.liangyu.system.domain.dto.SysTableFormDefaultRequest;
 import com.liangyu.system.domain.vo.SysTableFormDefaultVo;
+import com.liangyu.system.domain.vo.SysTableFormRuntimeConfigurationVo;
 import com.liangyu.system.domain.vo.SysTableRegistrationDetailVo;
 import com.liangyu.system.domain.vo.SysTableRegistrationSummaryVo;
 
@@ -24,6 +25,9 @@ public interface ISysTableConfigurationService
 
     /** 查询指定表格的表单系统默认原始稀疏覆盖。 */
     List<SysTableFormDefaultVo> selectFormDefaults(String tableName);
+
+    /** 查询业务页面运行时所需的注册约束和表单系统默认。 */
+    SysTableFormRuntimeConfigurationVo selectRuntimeFormConfiguration(String tableName);
 
     /** 事务性替换指定表格的表单系统默认稀疏覆盖。 */
     void replaceFormDefaults(String tableName, String username,

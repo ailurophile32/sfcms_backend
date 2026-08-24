@@ -69,6 +69,7 @@ class SysTableColumnControllerTest
         controller.getRegistration("plan-production-schedule-detail");
         controller.getDefaultOverrides("plan-production-schedule-detail");
         controller.getFormDefaults("plan-production-schedule-detail");
+        controller.getRuntimeFormConfiguration("plan-production-schedule-detail");
         controller.saveFormDefaults("plan-production-schedule-detail", request);
         controller.resetFormDefaults("plan-production-schedule-detail");
 
@@ -76,6 +77,8 @@ class SysTableColumnControllerTest
         verify(configurationService).selectRegistration("plan-production-schedule-detail");
         verify(preferenceService).selectDefaultOverrides("plan-production-schedule-detail");
         verify(configurationService).selectFormDefaults("plan-production-schedule-detail");
+        verify(configurationService).selectRuntimeFormConfiguration(
+                "plan-production-schedule-detail");
         verify(configurationService).replaceFormDefaults(
                 "plan-production-schedule-detail", "tester", request);
         verify(configurationService).resetFormDefaults("plan-production-schedule-detail");

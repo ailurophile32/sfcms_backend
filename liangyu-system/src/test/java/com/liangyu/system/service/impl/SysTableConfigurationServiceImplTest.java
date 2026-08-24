@@ -26,6 +26,7 @@ import com.liangyu.system.domain.dto.SysTableFormDefaultItem;
 import com.liangyu.system.domain.dto.SysTableFormDefaultRequest;
 import com.liangyu.system.domain.vo.SysTableColumnDefaultSummaryVo;
 import com.liangyu.system.domain.vo.SysTableFormDefaultVo;
+import com.liangyu.system.domain.vo.SysTableFormRuntimeConfigurationVo;
 import com.liangyu.system.domain.vo.SysTableRegistrationDetailVo;
 import com.liangyu.system.domain.vo.SysTableRegistrationSummaryVo;
 import com.liangyu.system.mapper.SysTableFormFieldDefaultMapper;
@@ -122,15 +123,63 @@ class SysTableConfigurationServiceImplTest
     }
 
     @Test
+    void runtimeFormConfigurationCombinesRegisteredMetadataAndFilteredDefaults()
+    {
+        SysTableFormFieldDefaultMapper mapper = mock(SysTableFormFieldDefaultMapper.class);
+        SysTableFormFieldDefault valid = new SysTableFormFieldDefault();
+        valid.setTableName("plan-production-schedule-detail");
+        valid.setColumnKey("jobNo");
+        valid.setAddVisible("0");
+        SysTableFormFieldDefault retired = new SysTableFormFieldDefault();
+        retired.setTableName("plan-production-schedule-detail");
+        retired.setColumnKey("retiredColumn");
+        retired.setAddVisible("1");
+        when(mapper.selectFormDefaults("plan-production-schedule-detail"))
+                .thenReturn(List.of(valid, retired));
+        SysTableConfigurationServiceImpl service = service(
+                mock(ISysTableColumnPreferenceService.class), mapper);
+
+        SysTableFormRuntimeConfigurationVo result = service
+                .selectRuntimeFormConfiguration("plan-production-schedule-detail");
+
+        assertEquals("plan-production-schedule-detail",
+                result.getRegistration().getTableName());
+        assertTrue(result.getRegistration().isSupportsAddForm());
+        assertEquals(List.of("jobNo"), result.getDefaults().stream()
+                .map(SysTableFormDefaultVo::getColumnKey).toList());
+        verify(mapper).selectFormDefaults("plan-production-schedule-detail");
+    }
+
+    @Test
+    void runtimeFormConfigurationForTableWithoutFormsReturnsEmptyDefaults()
+    {
+        SysTableFormFieldDefaultMapper mapper = mock(SysTableFormFieldDefaultMapper.class);
+        SysTableConfigurationServiceImpl service = service(
+                mock(ISysTableColumnPreferenceService.class), mapper);
+
+        SysTableFormRuntimeConfigurationVo result =
+                service.selectRuntimeFormConfiguration("system-user");
+
+        assertEquals("system-user", result.getRegistration().getTableName());
+        assertFalse(result.getRegistration().isSupportsAddForm());
+        assertFalse(result.getRegistration().isSupportsEditForm());
+        assertTrue(result.getRegistration().getRegions().isEmpty());
+        assertTrue(result.getRegistration().getAddFields().isEmpty());
+        assertTrue(result.getRegistration().getEditFields().isEmpty());
+        assertTrue(result.getDefaults().isEmpty());
+        verifyNoInteractions(mapper);
+    }
+
+    @Test
     void formDefaultReplacementValidatesThenReplacesBothStages() throws Exception
     {
         SysTableFormFieldDefaultMapper mapper = mock(SysTableFormFieldDefaultMapper.class);
         SysTableConfigurationServiceImpl service = service(
                 mock(ISysTableColumnPreferenceService.class), mapper);
         SysTableFormDefaultItem item = new SysTableFormDefaultItem();
-        item.setColumnKey("jobNo");
+        item.setColumnKey("productType");
         item.setAddVisible("1");
-        item.setAddOrder(1);
+        item.setAddOrder(9);
         item.setAddRequired("1");
         item.setAddRegionKey("manufacturing-plan-detail");
         item.setAddComponent("input");
@@ -139,7 +188,7 @@ class SysTableConfigurationServiceImplTest
         addProps.put("maxLength", 64);
         item.setAddProps(addProps);
         item.setEditVisible("0");
-        item.setEditOrder(1);
+        item.setEditOrder(9);
         item.setEditRequired("0");
         item.setEditRegionKey("manufacturing-plan-detail");
         item.setEditComponent("input");
@@ -157,7 +206,7 @@ class SysTableConfigurationServiceImplTest
         order.verify(mapper).upsertFormDefaults(captor.capture());
         SysTableFormFieldDefault saved = captor.getValue().get(0);
         assertEquals("plan-production-schedule-detail", saved.getTableName());
-        assertEquals("jobNo", saved.getColumnKey());
+        assertEquals("productType", saved.getColumnKey());
         assertEquals("1", saved.getAddRequired());
         assertEquals("0", saved.getEditVisible());
         assertEquals("请输入工号",
@@ -332,6 +381,29 @@ class SysTableConfigurationServiceImplTest
                         "plan-production-schedule-detail", "admin", request(item)));
 
         assertEquals("编辑表单附加必填只能使用1、0或空值", error.getMessage());
+        verifyNoInteractions(mapper);
+    }
+
+    @Test
+    void codeRequiredFieldCannotBeHiddenOrMadeOptional()
+    {
+        SysTableFormFieldDefaultMapper mapper = mock(SysTableFormFieldDefaultMapper.class);
+        SysTableConfigurationServiceImpl service = service(
+                mock(ISysTableColumnPreferenceService.class), mapper);
+        SysTableFormDefaultItem hidden = item("jobNo");
+        hidden.setAddVisible("0");
+        SysTableFormDefaultItem optional = item("jobNo");
+        optional.setAddRequired("0");
+
+        ServiceException hiddenError = assertThrows(ServiceException.class,
+                () -> service.replaceFormDefaults(
+                        "plan-production-schedule-detail", "admin", request(hidden)));
+        ServiceException optionalError = assertThrows(ServiceException.class,
+                () -> service.replaceFormDefaults(
+                        "plan-production-schedule-detail", "admin", request(optional)));
+
+        assertEquals("新增表单代码硬必填字段不能隐藏：jobNo", hiddenError.getMessage());
+        assertEquals("新增表单不能取消代码硬必填：jobNo", optionalError.getMessage());
         verifyNoInteractions(mapper);
     }
 

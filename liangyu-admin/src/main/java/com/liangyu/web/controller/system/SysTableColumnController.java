@@ -128,6 +128,13 @@ public class SysTableColumnController extends BaseController
         return success();
     }
 
+    /** 查询已登录业务用户运行时所需的表单代码约束和系统默认。 */
+    @GetMapping("/preference/{tableName}/form")
+    public AjaxResult getRuntimeFormConfiguration(@PathVariable String tableName)
+    {
+        return success(configurationService.selectRuntimeFormConfiguration(tableName));
+    }
+
     /** 查询当前用户指定表格的有效列覆盖。 */
     @GetMapping("/preference/{tableName}")
     public AjaxResult getPreference(@PathVariable String tableName)

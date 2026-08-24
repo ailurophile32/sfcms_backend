@@ -19,6 +19,7 @@ import com.liangyu.system.domain.dto.SysTableFormDefaultItem;
 import com.liangyu.system.domain.dto.SysTableFormDefaultRequest;
 import com.liangyu.system.domain.vo.SysTableColumnDefaultSummaryVo;
 import com.liangyu.system.domain.vo.SysTableFormDefaultVo;
+import com.liangyu.system.domain.vo.SysTableFormRuntimeConfigurationVo;
 import com.liangyu.system.domain.vo.SysTableRegistrationDetailVo;
 import com.liangyu.system.domain.vo.SysTableRegistrationDetailVo.FormFieldVo;
 import com.liangyu.system.domain.vo.SysTableRegistrationDetailVo.FormRegionVo;
@@ -150,6 +151,20 @@ public class SysTableConfigurationServiceImpl implements ISysTableConfigurationS
         return result;
     }
 
+    /** 查询业务页面运行时所需的注册约束和表单系统默认。 */
+    @Override
+    public SysTableFormRuntimeConfigurationVo selectRuntimeFormConfiguration(String tableName)
+    {
+        TableDefinition table = TableConfigurationRegistry.requireDefinition(tableName);
+        SysTableFormRuntimeConfigurationVo result = new SysTableFormRuntimeConfigurationVo();
+        result.setRegistration(selectRegistration(table.tableName()));
+        result.setDefaults(table.supportsFormStage(FormStage.ADD)
+                || table.supportsFormStage(FormStage.EDIT)
+                        ? selectFormDefaults(table.tableName())
+                        : Collections.emptyList());
+        return result;
+    }
+
     /** 事务性替换指定表格的表单系统默认稀疏覆盖。 */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -215,9 +230,12 @@ public class SysTableConfigurationServiceImpl implements ISysTableConfigurationS
         {
             FormFieldDefinition field = TableConfigurationRegistry.requireFormField(
                     table.tableName(), FormStage.ADD, columnKey);
-            value.setAddVisible(validateFlag(item.getAddVisible(), "新增表单显隐"));
+            String addVisible = validateFlag(item.getAddVisible(), "新增表单显隐");
+            String addRequired = validateFlag(item.getAddRequired(), "新增表单附加必填");
+            validateHardRequiredOverrides(field, "新增表单", addVisible, addRequired);
+            value.setAddVisible(addVisible);
             value.setAddOrder(validateOrder(item.getAddOrder(), "新增表单顺序"));
-            value.setAddRequired(validateFlag(item.getAddRequired(), "新增表单附加必填"));
+            value.setAddRequired(addRequired);
             value.setAddRegionKey(validateRegion(
                     table.tableName(), FormStage.ADD, item.getAddRegionKey()));
             value.setAddComponent(validateComponent(
@@ -231,9 +249,12 @@ public class SysTableConfigurationServiceImpl implements ISysTableConfigurationS
         {
             FormFieldDefinition field = TableConfigurationRegistry.requireFormField(
                     table.tableName(), FormStage.EDIT, columnKey);
-            value.setEditVisible(validateFlag(item.getEditVisible(), "编辑表单显隐"));
+            String editVisible = validateFlag(item.getEditVisible(), "编辑表单显隐");
+            String editRequired = validateFlag(item.getEditRequired(), "编辑表单附加必填");
+            validateHardRequiredOverrides(field, "编辑表单", editVisible, editRequired);
+            value.setEditVisible(editVisible);
             value.setEditOrder(validateOrder(item.getEditOrder(), "编辑表单顺序"));
-            value.setEditRequired(validateFlag(item.getEditRequired(), "编辑表单附加必填"));
+            value.setEditRequired(editRequired);
             value.setEditRegionKey(validateRegion(
                     table.tableName(), FormStage.EDIT, item.getEditRegionKey()));
             value.setEditComponent(validateComponent(
@@ -243,6 +264,26 @@ public class SysTableConfigurationServiceImpl implements ISysTableConfigurationS
                     item.getEditProps()));
         }
         return value;
+    }
+
+    /** 拒绝隐藏代码硬必填字段或取消其必填约束。 */
+    private void validateHardRequiredOverrides(
+            FormFieldDefinition field, String stageName, String visible, String required)
+    {
+        if (!field.codeRequired())
+        {
+            return;
+        }
+        if ("0".equals(visible))
+        {
+            throw new ServiceException(stageName + "代码硬必填字段不能隐藏："
+                    + field.columnKey());
+        }
+        if ("0".equals(required))
+        {
+            throw new ServiceException(stageName + "不能取消代码硬必填："
+                    + field.columnKey());
+        }
     }
 
     /** 校验并序列化控件附加属性。 */
