@@ -79,7 +79,7 @@ public class SfComponentPlanController extends BaseController
     @Log(title = "部套件计划", businessType = BusinessType.UPDATE)
     @PreAuthorize("@ss.hasPermi('planManagement:componentPlan:edit')")
     @PutMapping
-    public AjaxResult edit(@RequestBody SfComponentPlan plan)
+    public AjaxResult edit(@Validated @RequestBody SfComponentPlan plan)
     {
         plan.setUpdateBy(getUsername());
         return toAjax(componentPlanService.updateComponentPlan(plan));

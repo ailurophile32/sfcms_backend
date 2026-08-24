@@ -110,7 +110,8 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
     @Override
     public SysWorkflowConfig selectWorkflowConfigById(Long configId)
     {
-        return normalizeWorkflowConfigForDisplay(workflowConfigMapper.selectWorkflowConfigById(configId));
+        SysWorkflowConfig workflowConfig = workflowConfigMapper.selectWorkflowConfigById(configId);
+        return normalizeWorkflowConfigForDisplay(workflowConfig);
     }
 
     @Override
@@ -471,10 +472,8 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
                 sections.add(section("logistics_basic", "物流发起", true));
                 sections.add(section("prep_files", "放行准备", true));
                 sections.add(section("external_files", "外检执行", true));
-                sections.add(section("approval_parallel", "审批关闭", true));
-                sections.add(section("monitor_prep", "监装准备", false));
-                sections.add(section("monitor_return", "回传", false));
-                sections.add(section("monitor_approval", "监装审批关闭", false));
+                sections.add(section("approval_parallel", "项目经理审批", true));
+                sections.add(section("monitor_approval", "监造专员审批", true));
                 break;
             case RCA:
                 sections.add(section("problem", "问题登记", true));
@@ -555,14 +554,10 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
                     array("prep_files"), array("submit", "withdraw", "transfer", "communicate", "upload", "cc"), false, 3, false, null, new JSONArray()));
             nodes.add(node("外检执行", "填报", "外检现场", "role",
                     array("external_files"), array("submit", "withdraw", "transfer", "communicate", "upload", "download"), false, 5, false, null, new JSONArray()));
-            nodes.add(node("审批关闭", "审批", "监造专员", "department",
+            nodes.add(node("项目经理审批", "审批", "项目经理", "role",
                     array("approval_parallel"), array("submit", "reject", "communicate", "upload", "print", "cc", "close"), true, 3, false, null, new JSONArray()));
-            nodes.add(node("监装准备", "填报", "监造专员", "department",
-                    array("monitor_prep"), array("submit", "withdraw", "upload", "cc"), false, 0, false, null, new JSONArray()));
-            nodes.add(node("回传", "填报", "外检现场", "role",
-                    array("monitor_return"), array("submit", "withdraw", "upload", "download"), false, 3, false, null, new JSONArray()));
-            nodes.add(node("监装审批关闭", "审批", "监造专员", "department",
-                    array("monitor_approval"), array("submit", "reject", "upload", "print"), true, 3, false, null, new JSONArray()));
+            nodes.add(node("监造专员审批", "审批", "监造专员", "department",
+                    array("monitor_approval"), array("submit", "reject", "communicate", "upload", "print", "cc", "close"), true, 3, false, null, new JSONArray()));
             nodes.add(node("COMPLETED", "完成", "结束", "系统", "role",
                     new JSONArray(), new JSONArray(), false, 0));
             return nodes;

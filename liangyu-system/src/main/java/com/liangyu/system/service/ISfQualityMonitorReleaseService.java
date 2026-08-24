@@ -25,14 +25,16 @@ public interface ISfQualityMonitorReleaseService
     /** 返回状态、阶段、结论和流程节点选项。 */
     JSONObject selectQualityMonitorReleaseOptions(Long userId);
 
-    /** 新增草稿并执行基础字段校验。 */
-    SfQualityMonitorRelease insertQualityMonitorRelease(SfQualityMonitorRelease release, String operName, Long userId);
+    /** 新增草稿，发起人使用当前创建人的展示快照，不能由请求体覆盖。 */
+    SfQualityMonitorRelease insertQualityMonitorRelease(SfQualityMonitorRelease release, String operName,
+            String initiatorName, Long userId);
 
     /** 更新当前用户有权编辑的质量监装放行单。 */
     int updateQualityMonitorRelease(SfQualityMonitorRelease release, String operName, Long userId);
 
-    /** 复制为不带流程实例的新草稿。 */
-    SfQualityMonitorRelease copyQualityMonitorRelease(Long releaseId, String operName, Long userId);
+    /** 复制为不带流程实例的新草稿，发起人使用复制操作人。 */
+    SfQualityMonitorRelease copyQualityMonitorRelease(Long releaseId, String operName, String initiatorName,
+            Long userId);
 
     /** 保存本阶段内容并发起或推进通用流程。 */
     SfQualityMonitorRelease submitQualityMonitorRelease(Long releaseId, SfQualityMonitorRelease release,

@@ -94,7 +94,7 @@ public class SfQualityMonitorRelease extends BaseEntity
     /** 各节点表单内容，业务服务按阶段校验。 */
     private String formJson;
 
-    /** 附件 JSON；物流发起阶段只允许一个放行附件入口。 */
+    /** 物流发起阶段的放行附件 JSON，可保存多个附件。 */
     private String attachmentJson;
 
     private String delFlag;

@@ -67,6 +67,7 @@ public class SysRole extends BaseEntity
 
     /** 角色描述（用于角色列表和导入模板的“描述”列） */
     @Excel(name = "描述", sort = 2)
+    @Size(max = 500, message = "备注长度不能超过500个字符")
     private String remark;
 
     /** 列表通用搜索 */

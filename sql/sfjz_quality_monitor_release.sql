@@ -14,7 +14,7 @@ create table if not exists sf_quality_monitor_release (
   enable_monitor tinyint not null default 0 comment '是否开启监装放行：0否 1是',
   monitor_status tinyint not null default 0 comment '监装状态：0未开启 1办理中 2已关闭',
   status tinyint not null default 0 comment '业务状态：0草稿 1审批中 2质量放行已关闭 3监装中 4已归档 5异常终止',
-  stage tinyint not null default 1 comment '业务阶段：1物流发起 2放行准备 3外检执行 4审批关闭 5监装准备 6资料回传 7监装审批关闭 8完成',
+  stage tinyint not null default 1 comment '业务阶段：1物流发起 2放行准备 3外检执行 4项目经理审批 5监造专员审批 6完成',
   workflow_instance_id bigint default null comment '通用流程实例ID',
   form_json json default null comment '节点表单JSON',
   attachment_json json default null comment '物流发起放行附件JSON',
@@ -50,47 +50,160 @@ on duplicate key update menu_name = values(menu_name),
                         update_by = 'admin',
                         update_time = sysdate();
 
+-- 修复历史库中按钮权限已存在但父菜单、类型或状态异常，导致角色勾选后运行时权限缺失的问题。
+set @qmr_query_menu_id := null;
+select menu_id into @qmr_query_menu_id from sys_menu where perms = 'planManagement:qualityMonitorRelease:query' limit 1;
 insert into sys_menu(menu_name, parent_id, order_num, path, component, is_frame, is_cache, menu_type,
                      visible, status, perms, icon, create_by, create_time)
 select '质量监装放行查询', @quality_monitor_release_menu_id, 1, '#', '', 1, 0, 'F', '0', '0',
        'planManagement:qualityMonitorRelease:query', '#', 'admin', sysdate()
-where not exists (select 1 from sys_menu where perms = 'planManagement:qualityMonitorRelease:query');
+where @qmr_query_menu_id is null;
+set @qmr_query_menu_id := coalesce(@qmr_query_menu_id, last_insert_id());
+update sys_menu
+set menu_name = '质量监装放行查询',
+    parent_id = @quality_monitor_release_menu_id,
+    order_num = 1,
+    path = '#',
+    component = '',
+    menu_type = 'F',
+    visible = '0',
+    status = '0',
+    icon = '#',
+    update_by = 'admin',
+    update_time = sysdate()
+where menu_id = @qmr_query_menu_id;
 
+set @qmr_add_menu_id := null;
+select menu_id into @qmr_add_menu_id from sys_menu where perms = 'planManagement:qualityMonitorRelease:add' limit 1;
 insert into sys_menu(menu_name, parent_id, order_num, path, component, is_frame, is_cache, menu_type,
                      visible, status, perms, icon, create_by, create_time)
 select '质量监装放行新增', @quality_monitor_release_menu_id, 2, '#', '', 1, 0, 'F', '0', '0',
        'planManagement:qualityMonitorRelease:add', '#', 'admin', sysdate()
-where not exists (select 1 from sys_menu where perms = 'planManagement:qualityMonitorRelease:add');
+where @qmr_add_menu_id is null;
+set @qmr_add_menu_id := coalesce(@qmr_add_menu_id, last_insert_id());
+update sys_menu
+set menu_name = '质量监装放行新增',
+    parent_id = @quality_monitor_release_menu_id,
+    order_num = 2,
+    path = '#',
+    component = '',
+    menu_type = 'F',
+    visible = '0',
+    status = '0',
+    icon = '#',
+    update_by = 'admin',
+    update_time = sysdate()
+where menu_id = @qmr_add_menu_id;
 
+set @qmr_edit_menu_id := null;
+select menu_id into @qmr_edit_menu_id from sys_menu where perms = 'planManagement:qualityMonitorRelease:edit' limit 1;
 insert into sys_menu(menu_name, parent_id, order_num, path, component, is_frame, is_cache, menu_type,
                      visible, status, perms, icon, create_by, create_time)
 select '质量监装放行修改', @quality_monitor_release_menu_id, 3, '#', '', 1, 0, 'F', '0', '0',
        'planManagement:qualityMonitorRelease:edit', '#', 'admin', sysdate()
-where not exists (select 1 from sys_menu where perms = 'planManagement:qualityMonitorRelease:edit');
+where @qmr_edit_menu_id is null;
+set @qmr_edit_menu_id := coalesce(@qmr_edit_menu_id, last_insert_id());
+update sys_menu
+set menu_name = '质量监装放行修改',
+    parent_id = @quality_monitor_release_menu_id,
+    order_num = 3,
+    path = '#',
+    component = '',
+    menu_type = 'F',
+    visible = '0',
+    status = '0',
+    icon = '#',
+    update_by = 'admin',
+    update_time = sysdate()
+where menu_id = @qmr_edit_menu_id;
 
+set @qmr_remove_menu_id := null;
+select menu_id into @qmr_remove_menu_id from sys_menu where perms = 'planManagement:qualityMonitorRelease:remove' limit 1;
 insert into sys_menu(menu_name, parent_id, order_num, path, component, is_frame, is_cache, menu_type,
                      visible, status, perms, icon, create_by, create_time)
 select '质量监装放行删除', @quality_monitor_release_menu_id, 4, '#', '', 1, 0, 'F', '0', '0',
        'planManagement:qualityMonitorRelease:remove', '#', 'admin', sysdate()
-where not exists (select 1 from sys_menu where perms = 'planManagement:qualityMonitorRelease:remove');
+where @qmr_remove_menu_id is null;
+set @qmr_remove_menu_id := coalesce(@qmr_remove_menu_id, last_insert_id());
+update sys_menu
+set menu_name = '质量监装放行删除',
+    parent_id = @quality_monitor_release_menu_id,
+    order_num = 4,
+    path = '#',
+    component = '',
+    menu_type = 'F',
+    visible = '0',
+    status = '0',
+    icon = '#',
+    update_by = 'admin',
+    update_time = sysdate()
+where menu_id = @qmr_remove_menu_id;
 
+set @qmr_export_menu_id := null;
+select menu_id into @qmr_export_menu_id from sys_menu where perms = 'planManagement:qualityMonitorRelease:export' limit 1;
 insert into sys_menu(menu_name, parent_id, order_num, path, component, is_frame, is_cache, menu_type,
                      visible, status, perms, icon, create_by, create_time)
 select '质量监装放行导出', @quality_monitor_release_menu_id, 5, '#', '', 1, 0, 'F', '0', '0',
        'planManagement:qualityMonitorRelease:export', '#', 'admin', sysdate()
-where not exists (select 1 from sys_menu where perms = 'planManagement:qualityMonitorRelease:export');
+where @qmr_export_menu_id is null;
+set @qmr_export_menu_id := coalesce(@qmr_export_menu_id, last_insert_id());
+update sys_menu
+set menu_name = '质量监装放行导出',
+    parent_id = @quality_monitor_release_menu_id,
+    order_num = 5,
+    path = '#',
+    component = '',
+    menu_type = 'F',
+    visible = '0',
+    status = '0',
+    icon = '#',
+    update_by = 'admin',
+    update_time = sysdate()
+where menu_id = @qmr_export_menu_id;
 
+set @qmr_import_menu_id := null;
+select menu_id into @qmr_import_menu_id from sys_menu where perms = 'planManagement:qualityMonitorRelease:import' limit 1;
 insert into sys_menu(menu_name, parent_id, order_num, path, component, is_frame, is_cache, menu_type,
                      visible, status, perms, icon, create_by, create_time)
 select '质量监装放行导入', @quality_monitor_release_menu_id, 6, '#', '', 1, 0, 'F', '0', '0',
        'planManagement:qualityMonitorRelease:import', '#', 'admin', sysdate()
-where not exists (select 1 from sys_menu where perms = 'planManagement:qualityMonitorRelease:import');
+where @qmr_import_menu_id is null;
+set @qmr_import_menu_id := coalesce(@qmr_import_menu_id, last_insert_id());
+update sys_menu
+set menu_name = '质量监装放行导入',
+    parent_id = @quality_monitor_release_menu_id,
+    order_num = 6,
+    path = '#',
+    component = '',
+    menu_type = 'F',
+    visible = '0',
+    status = '0',
+    icon = '#',
+    update_by = 'admin',
+    update_time = sysdate()
+where menu_id = @qmr_import_menu_id;
 
+set @qmr_copy_menu_id := null;
+select menu_id into @qmr_copy_menu_id from sys_menu where perms = 'planManagement:qualityMonitorRelease:copy' limit 1;
 insert into sys_menu(menu_name, parent_id, order_num, path, component, is_frame, is_cache, menu_type,
                      visible, status, perms, icon, create_by, create_time)
 select '质量监装放行复制', @quality_monitor_release_menu_id, 7, '#', '', 1, 0, 'F', '0', '0',
        'planManagement:qualityMonitorRelease:copy', '#', 'admin', sysdate()
-where not exists (select 1 from sys_menu where perms = 'planManagement:qualityMonitorRelease:copy');
+where @qmr_copy_menu_id is null;
+set @qmr_copy_menu_id := coalesce(@qmr_copy_menu_id, last_insert_id());
+update sys_menu
+set menu_name = '质量监装放行复制',
+    parent_id = @quality_monitor_release_menu_id,
+    order_num = 7,
+    path = '#',
+    component = '',
+    menu_type = 'F',
+    visible = '0',
+    status = '0',
+    icon = '#',
+    update_by = 'admin',
+    update_time = sysdate()
+where menu_id = @qmr_copy_menu_id;
 
 update sys_workflow_config
 set form_type = @quality_monitor_release_menu_id,

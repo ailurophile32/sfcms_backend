@@ -20,6 +20,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -88,16 +89,17 @@ public class SfQualityMonitorReleaseController extends BaseController
     @Log(title = "质量监装放行", businessType = BusinessType.INSERT)
     @PreAuthorize("@ss.hasPermi('planManagement:qualityMonitorRelease:add')")
     @PostMapping
-    public AjaxResult add(@RequestBody SfQualityMonitorRelease release)
+    public AjaxResult add(@Validated @RequestBody SfQualityMonitorRelease release)
     {
-        return success(releaseService.insertQualityMonitorRelease(release, getUsername(), SecurityUtils.getUserId()));
+        return success(releaseService.insertQualityMonitorRelease(release, getUsername(), operatorDisplayName(),
+                SecurityUtils.getUserId()));
     }
 
     /** 更新当前用户有权编辑的质量监装放行单。 */
     @Log(title = "质量监装放行", businessType = BusinessType.UPDATE)
     @PreAuthorize("@ss.hasPermi('planManagement:qualityMonitorRelease:edit')")
     @PutMapping
-    public AjaxResult edit(@RequestBody SfQualityMonitorRelease release)
+    public AjaxResult edit(@Validated @RequestBody SfQualityMonitorRelease release)
     {
         return toAjax(releaseService.updateQualityMonitorRelease(release, getUsername(), SecurityUtils.getUserId()));
     }
@@ -108,14 +110,16 @@ public class SfQualityMonitorReleaseController extends BaseController
     @PostMapping("/{releaseId}/copy")
     public AjaxResult copy(@PathVariable Long releaseId)
     {
-        return success(releaseService.copyQualityMonitorRelease(releaseId, getUsername(), SecurityUtils.getUserId()));
+        return success(releaseService.copyQualityMonitorRelease(releaseId, getUsername(), operatorDisplayName(),
+                SecurityUtils.getUserId()));
     }
 
     /** 保存本阶段内容并发起或推进流程。 */
     @Log(title = "质量监装放行办理", businessType = BusinessType.UPDATE)
     @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).QUALITY_RELEASE.code()) or @ss.hasAnyPermi('planManagement:qualityMonitorRelease:add,planManagement:qualityMonitorRelease:edit')")
     @PostMapping("/{releaseId}/submit")
-    public AjaxResult submit(@PathVariable Long releaseId, @RequestBody(required = false) SfQualityMonitorRelease release)
+    public AjaxResult submit(@PathVariable Long releaseId,
+            @Validated @RequestBody(required = false) SfQualityMonitorRelease release)
     {
         return success(releaseService.submitQualityMonitorRelease(releaseId, release, getUsername(), operatorDisplayName(),
                 SecurityUtils.getUserId(), hasDraftSubmitPermission()));
@@ -134,7 +138,8 @@ public class SfQualityMonitorReleaseController extends BaseController
     @Log(title = "质量监装放行驳回", businessType = BusinessType.UPDATE)
     @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).QUALITY_RELEASE.code())")
     @PostMapping("/{releaseId}/reject")
-    public AjaxResult reject(@PathVariable Long releaseId, @RequestBody(required = false) SfQualityMonitorRelease release)
+    public AjaxResult reject(@PathVariable Long releaseId,
+            @Validated @RequestBody(required = false) SfQualityMonitorRelease release)
     {
         return success(releaseService.rejectQualityMonitorRelease(releaseId, release, getUsername(), SecurityUtils.getUserId()));
     }
@@ -143,7 +148,8 @@ public class SfQualityMonitorReleaseController extends BaseController
     @Log(title = "质量监装放行回退", businessType = BusinessType.UPDATE)
     @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).QUALITY_RELEASE.code())")
     @PostMapping("/{releaseId}/rollback")
-    public AjaxResult rollback(@PathVariable Long releaseId, @RequestBody(required = false) SfQualityMonitorRelease release)
+    public AjaxResult rollback(@PathVariable Long releaseId,
+            @Validated @RequestBody(required = false) SfQualityMonitorRelease release)
     {
         return success(releaseService.rollbackQualityMonitorRelease(releaseId, release, getUsername(), SecurityUtils.getUserId()));
     }
@@ -152,7 +158,8 @@ public class SfQualityMonitorReleaseController extends BaseController
     @Log(title = "质量监装放行撤回", businessType = BusinessType.UPDATE)
     @PreAuthorize("@ss.hasPermi('planManagement:qualityMonitorRelease:query') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).QUALITY_RELEASE.code())")
     @PostMapping("/{releaseId}/withdraw")
-    public AjaxResult withdraw(@PathVariable Long releaseId, @RequestBody(required = false) SfQualityMonitorRelease release)
+    public AjaxResult withdraw(@PathVariable Long releaseId,
+            @Validated @RequestBody(required = false) SfQualityMonitorRelease release)
     {
         return success(releaseService.withdrawQualityMonitorRelease(releaseId, release, getUsername(), SecurityUtils.getUserId()));
     }
@@ -161,7 +168,8 @@ public class SfQualityMonitorReleaseController extends BaseController
     @Log(title = "质量监装放行终止流程", businessType = BusinessType.UPDATE)
     @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowTerminatePermission(T(com.liangyu.system.enums.BusinessFormKey).QUALITY_RELEASE.code())")
     @PostMapping("/{releaseId}/terminate")
-    public AjaxResult terminate(@PathVariable Long releaseId, @RequestBody(required = false) SfQualityMonitorRelease release)
+    public AjaxResult terminate(@PathVariable Long releaseId,
+            @Validated @RequestBody(required = false) SfQualityMonitorRelease release)
     {
         return success(releaseService.terminateQualityMonitorRelease(releaseId, release, getUsername(), SecurityUtils.getUserId()));
     }
