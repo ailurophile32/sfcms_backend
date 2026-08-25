@@ -143,6 +143,16 @@ public class SysTableColumnController extends BaseController
         return success(preferenceService.selectUserPreferenceSummaries(getUserId()));
     }
 
+    /** 将当前用户全部有效列表覆盖原子应用为系统默认。 */
+    @PreAuthorize("@ss.hasPermi('system:tableColumn:edit')")
+    @Log(title = "列表视图配置", businessType = BusinessType.UPDATE)
+    @PutMapping("/defaults/apply-current-user/all")
+    public AjaxResult applyAllCurrentUserPreferencesAsDefault()
+    {
+        return success(preferenceService.applyAllCurrentUserPreferencesAsDefault(
+                getUserId(), getUsername()));
+    }
+
     /** 将当前用户指定表格的有效列表覆盖应用为系统默认。 */
     @PreAuthorize("@ss.hasPermi('system:tableColumn:edit')")
     @Log(title = "列表视图配置", businessType = BusinessType.UPDATE)

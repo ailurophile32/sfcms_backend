@@ -24,6 +24,7 @@ import com.liangyu.system.domain.dto.SysTableColumnDefaultRequest;
 import com.liangyu.system.domain.dto.SysTableColumnPreferenceRequest;
 import com.liangyu.system.domain.dto.SysTableColumnPreferenceItem;
 import com.liangyu.system.domain.vo.SysTableColumnApplyDefaultResultVo;
+import com.liangyu.system.domain.vo.SysTableColumnApplyAllDefaultResultVo;
 import com.liangyu.system.domain.vo.SysTableColumnDefaultVo;
 import com.liangyu.system.domain.vo.SysTableColumnPreferenceLayersVo;
 import com.liangyu.system.domain.vo.SysTableColumnPreferenceVo;
@@ -557,6 +558,89 @@ class SysTableColumnPreferenceServiceImplTest
     }
 
     @Test
+    void applyingAllCurrentUserPreferencesPublishesEveryMenuAfterValidation()
+    {
+        SysTableColumnPreferenceMapper mapper = mock(SysTableColumnPreferenceMapper.class);
+        SysTableColumnOverride userPreference = overrideForTable(
+                "system-user", "userName", 180, null, null, null);
+        SysTableColumnOverride rolePreference = overrideForTable(
+                "system-role", "roleName", 190, null, null, null);
+        when(mapper.selectAllUserOverrides(7L))
+                .thenReturn(List.of(userPreference, rolePreference));
+        when(mapper.selectDefaultOverrides("system-user")).thenReturn(List.of());
+        when(mapper.selectDefaultOverrides("system-role")).thenReturn(List.of());
+        SysTableColumnPreferenceServiceImpl service = new SysTableColumnPreferenceServiceImpl(mapper);
+
+        SysTableColumnApplyAllDefaultResultVo result =
+                service.applyAllCurrentUserPreferencesAsDefault(7L, "tester");
+
+        assertEquals(2, result.getAffectedMenuCount());
+        assertEquals(2, result.getAffectedColumnCount());
+        InOrder order = inOrder(mapper);
+        order.verify(mapper).selectAllUserOverrides(7L);
+        order.verify(mapper).selectDefaultOverrides("system-user");
+        order.verify(mapper).selectDefaultOverrides("system-role");
+        order.verify(mapper).deleteDefaultOverrides("system-user");
+        order.verify(mapper).upsertDefaultOverrides(anyList());
+        order.verify(mapper).deleteDefaultOverrides("system-role");
+        order.verify(mapper).upsertDefaultOverrides(anyList());
+        verify(mapper, never()).deleteUserOverrides(7L, "system-user");
+        verify(mapper, never()).deleteUserOverrides(7L, "system-role");
+    }
+
+    @Test
+    void applyingAllCurrentUserPreferencesRejectsAnyInvalidMenuBeforeWriting()
+    {
+        SysTableColumnPreferenceMapper mapper = mock(SysTableColumnPreferenceMapper.class);
+        SysTableColumnOverride valid = overrideForTable(
+                "system-user", "userName", 180, null, null, null);
+        SysTableColumnOverride invalid = overrideForTable(
+                "retired-table", "retiredColumn", 180, null, null, null);
+        when(mapper.selectAllUserOverrides(7L)).thenReturn(List.of(valid, invalid));
+        SysTableColumnPreferenceServiceImpl service = new SysTableColumnPreferenceServiceImpl(mapper);
+
+        ServiceException error = assertThrows(ServiceException.class, () ->
+                service.applyAllCurrentUserPreferencesAsDefault(7L, "tester"));
+
+        assertEquals("表格未在代码注册中心登记：retired-table", error.getMessage());
+        verify(mapper, never()).selectDefaultOverrides("system-user");
+        verify(mapper, never()).deleteDefaultOverrides("system-user");
+        verify(mapper, never()).upsertDefaultOverrides(anyList());
+    }
+
+    @Test
+    void applyingAllCurrentUserPreferencesIncludesMenuNameForValidationFailure()
+    {
+        SysTableColumnPreferenceMapper mapper = mock(SysTableColumnPreferenceMapper.class);
+        SysTableColumnOverride invalid = overrideForTable(
+                "system-role", "roleName", 79, null, null, null);
+        when(mapper.selectAllUserOverrides(7L)).thenReturn(List.of(invalid));
+        SysTableColumnPreferenceServiceImpl service = new SysTableColumnPreferenceServiceImpl(mapper);
+
+        ServiceException error = assertThrows(ServiceException.class, () ->
+                service.applyAllCurrentUserPreferencesAsDefault(7L, "tester"));
+
+        assertEquals("“角色管理”应用失败：列宽必须在80到2000之间", error.getMessage());
+        verify(mapper, never()).deleteDefaultOverrides(org.mockito.ArgumentMatchers.anyString());
+        verify(mapper, never()).upsertDefaultOverrides(anyList());
+    }
+
+    @Test
+    void applyingAllCurrentUserPreferencesRejectsEmptyScopeWithoutWriting()
+    {
+        SysTableColumnPreferenceMapper mapper = mock(SysTableColumnPreferenceMapper.class);
+        when(mapper.selectAllUserOverrides(7L)).thenReturn(List.of());
+        SysTableColumnPreferenceServiceImpl service = new SysTableColumnPreferenceServiceImpl(mapper);
+
+        ServiceException error = assertThrows(ServiceException.class, () ->
+                service.applyAllCurrentUserPreferencesAsDefault(7L, "tester"));
+
+        assertEquals("当前用户没有可应用的个人列设置", error.getMessage());
+        verify(mapper, never()).deleteDefaultOverrides(org.mockito.ArgumentMatchers.anyString());
+        verify(mapper, never()).upsertDefaultOverrides(anyList());
+    }
+
+    @Test
     void applyingCurrentUserPreferencePreservesSystemOnlyMetadataAndPersonalLayer()
     {
         SysTableColumnPreferenceMapper mapper = mock(SysTableColumnPreferenceMapper.class);
@@ -687,19 +771,28 @@ class SysTableColumnPreferenceServiceImplTest
         return item;
     }
 
+    /** 构造指定表格的单层稀疏覆盖。 */
+    private SysTableColumnOverride overrideForTable(String tableName, String columnKey,
+            Integer width, String visible, String position, Integer order)
+    {
+        SysTableColumnOverride override = new SysTableColumnOverride();
+        override.setTableName(tableName);
+        override.setColumnKey(columnKey);
+        override.setColumnWidth(width);
+        override.setColumnVisible(visible);
+        override.setColumnPosition(position);
+        override.setColumnOrder(order);
+        return override;
+    }
+
     /**
      * 构造单层稀疏覆盖，未提供的字段保持为空以验证逐字段继承。
      */
     private SysTableColumnOverride override(String columnKey, Integer width, String visible,
             String position, Integer order)
     {
-        SysTableColumnOverride override = new SysTableColumnOverride();
-        override.setTableName("system-user");
-        override.setColumnKey(columnKey);
-        override.setColumnWidth(width);
-        override.setColumnVisible(visible);
-        override.setColumnPosition(position);
-        override.setColumnOrder(order);
+        SysTableColumnOverride override = overrideForTable(
+                "system-user", columnKey, width, visible, position, order);
         return override;
     }
 }

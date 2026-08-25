@@ -18,6 +18,7 @@ import com.liangyu.system.domain.dto.SysTableColumnDefaultItem;
 import com.liangyu.system.domain.dto.SysTableColumnDefaultRequest;
 import com.liangyu.system.domain.dto.SysTableColumnPreferenceRequest;
 import com.liangyu.system.domain.dto.SysTableColumnPreferenceItem;
+import com.liangyu.system.domain.vo.SysTableColumnApplyAllDefaultResultVo;
 import com.liangyu.system.domain.vo.SysTableColumnApplyDefaultResultVo;
 import com.liangyu.system.domain.vo.SysTableColumnDefaultSummaryVo;
 import com.liangyu.system.domain.vo.SysTableColumnDefaultVo;
@@ -229,6 +230,91 @@ public class SysTableColumnPreferenceServiceImpl implements ISysTableColumnPrefe
                     ? "APPLIED" : "PENDING");
             result.add(summary);
         }
+        return result;
+    }
+
+    /**
+     * 将当前用户全部有效列表覆盖原子应用为系统默认。
+     *
+     * 输入：登录用户标识和审计用户名。
+     * 输出：本次处理菜单数量和实际改变字段数量。
+     * 约束：全部菜单完成预校验后才写入，任一异常由事务整批回滚。
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public SysTableColumnApplyAllDefaultResultVo applyAllCurrentUserPreferencesAsDefault(
+            Long userId, String username)
+    {
+        if (userId == null)
+        {
+            throw new ServiceException("当前用户不能为空");
+        }
+        Map<String, List<SysTableColumnOverride>> rawPreferencesByTable =
+                new LinkedHashMap<>();
+        for (SysTableColumnOverride value : safeList(
+                preferenceMapper.selectAllUserOverrides(userId)))
+        {
+            String tableName = TableConfigurationRegistry.requireTable(
+                    value == null ? null : value.getTableName());
+            rawPreferencesByTable.computeIfAbsent(tableName, key -> new ArrayList<>())
+                    .add(value);
+        }
+
+        Map<String, List<SysTableColumnOverride>> mergedByTable = new LinkedHashMap<>();
+        int affectedColumnCount = 0;
+        for (String tableName : TableConfigurationRegistry.getRegisteredTableNames())
+        {
+            List<SysTableColumnOverride> rawPreferences = rawPreferencesByTable.get(tableName);
+            if (rawPreferences == null || rawPreferences.isEmpty())
+            {
+                continue;
+            }
+            try
+            {
+                List<SysTableColumnOverride> preferences = validatePublishablePreferences(
+                        tableName, rawPreferences);
+                if (preferences.isEmpty())
+                {
+                    continue;
+                }
+                List<SysTableColumnOverride> defaults = filterRegisteredOverrides(tableName,
+                        safeList(preferenceMapper.selectDefaultOverrides(tableName)));
+                Map<String, SysTableColumnOverride> merged = mergePublishableOverrides(
+                        tableName, defaults, preferences, username);
+                Map<String, String> visibilityOverrides = new LinkedHashMap<>();
+                merged.forEach((columnKey, value) ->
+                        visibilityOverrides.put(columnKey, value.getColumnVisible()));
+                validateAtLeastOneVisibleColumn(tableName, visibilityOverrides);
+                affectedColumnCount += countChangedPublishedColumns(
+                        defaults, merged, preferences);
+                mergedByTable.put(tableName, new ArrayList<>(merged.values()));
+            }
+            catch (ServiceException error)
+            {
+                String menuName = TableConfigurationRegistry
+                        .requireDefinition(tableName).menuName();
+                throw new ServiceException("“" + menuName + "”应用失败："
+                        + error.getMessage());
+            }
+        }
+        if (mergedByTable.isEmpty())
+        {
+            throw new ServiceException("当前用户没有可应用的个人列设置");
+        }
+
+        for (Map.Entry<String, List<SysTableColumnOverride>> entry
+                : mergedByTable.entrySet())
+        {
+            preferenceMapper.deleteDefaultOverrides(entry.getKey());
+            if (!entry.getValue().isEmpty())
+            {
+                preferenceMapper.upsertDefaultOverrides(entry.getValue());
+            }
+        }
+        SysTableColumnApplyAllDefaultResultVo result =
+                new SysTableColumnApplyAllDefaultResultVo();
+        result.setAffectedMenuCount(mergedByTable.size());
+        result.setAffectedColumnCount(affectedColumnCount);
         return result;
     }
 
