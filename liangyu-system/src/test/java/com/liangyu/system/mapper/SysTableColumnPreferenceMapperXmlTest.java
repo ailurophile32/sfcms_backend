@@ -40,6 +40,9 @@ class SysTableColumnPreferenceMapperXmlTest
         String selectSql = sql(configuration,
                 "com.liangyu.system.mapper.SysTableColumnPreferenceMapper.selectUserOverrides",
                 Map.of("userId", 7L, "tableName", "system-user"));
+        String allSelectSql = sql(configuration,
+                "com.liangyu.system.mapper.SysTableColumnPreferenceMapper.selectAllUserOverrides",
+                Map.of("userId", 7L));
         String widthSql = sql(configuration,
                 "com.liangyu.system.mapper.SysTableColumnPreferenceMapper.upsertUserWidths",
                 parameters);
@@ -47,7 +50,7 @@ class SysTableColumnPreferenceMapperXmlTest
                 "com.liangyu.system.mapper.SysTableColumnPreferenceMapper.upsertUserSettings",
                 parameters);
 
-        for (String userSql : List.of(selectSql, widthSql, settingsSql))
+        for (String userSql : List.of(selectSql, allSelectSql, widthSql, settingsSql))
         {
             assertFalse(userSql.contains("display_name"));
             assertFalse(userSql.contains("user_customizable"));

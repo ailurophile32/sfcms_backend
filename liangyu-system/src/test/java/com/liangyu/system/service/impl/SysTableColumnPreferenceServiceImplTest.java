@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.times;
 
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -22,9 +23,12 @@ import com.liangyu.system.domain.dto.SysTableColumnDefaultItem;
 import com.liangyu.system.domain.dto.SysTableColumnDefaultRequest;
 import com.liangyu.system.domain.dto.SysTableColumnPreferenceRequest;
 import com.liangyu.system.domain.dto.SysTableColumnPreferenceItem;
+import com.liangyu.system.domain.vo.SysTableColumnApplyDefaultResultVo;
 import com.liangyu.system.domain.vo.SysTableColumnDefaultVo;
 import com.liangyu.system.domain.vo.SysTableColumnPreferenceLayersVo;
 import com.liangyu.system.domain.vo.SysTableColumnPreferenceVo;
+import com.liangyu.system.domain.vo.SysTableColumnUserSummaryVo;
+import com.liangyu.system.registry.TableConfigurationRegistry;
 import com.liangyu.system.mapper.SysTableColumnPreferenceMapper;
 
 /**
@@ -527,6 +531,97 @@ class SysTableColumnPreferenceServiceImplTest
                 () -> service.replaceDefaults("system-user", "admin", request));
 
         verifyNoInteractions(mapper);
+    }
+
+    @Test
+    void userSummaryOnlyIncludesRegisteredTablesWithExplicitPreferences()
+    {
+        SysTableColumnPreferenceMapper mapper = mock(SysTableColumnPreferenceMapper.class);
+        SysTableColumnOverride valid = override("userName", 160, null, null, null);
+        valid.setUpdateTime(new Date(2000L));
+        SysTableColumnOverride retired = override("retiredColumn", 180, null, null, null);
+        SysTableColumnOverride unknownTable = override("userName", 180, null, null, null);
+        unknownTable.setTableName("unknown-table");
+        when(mapper.selectAllUserOverrides(7L))
+                .thenReturn(List.of(valid, retired, unknownTable));
+        when(mapper.selectAllDefaultOverrides()).thenReturn(List.of());
+        SysTableColumnPreferenceServiceImpl service = new SysTableColumnPreferenceServiceImpl(mapper);
+
+        List<SysTableColumnUserSummaryVo> result = service.selectUserPreferenceSummaries(7L);
+
+        assertEquals(1, result.size());
+        assertEquals("system-user", result.get(0).getTableName());
+        assertEquals("用户管理", result.get(0).getMenuName());
+        assertEquals(1, result.get(0).getPreferenceCount());
+        assertEquals("PENDING", result.get(0).getStatus());
+    }
+
+    @Test
+    void applyingCurrentUserPreferencePreservesSystemOnlyMetadataAndPersonalLayer()
+    {
+        SysTableColumnPreferenceMapper mapper = mock(SysTableColumnPreferenceMapper.class);
+        SysTableColumnOverride system = override("userName", 120, "1", "none", 0);
+        system.setDisplayName("系统用户名称");
+        system.setUserCustomizable("0");
+        SysTableColumnOverride userName = override("userName", 180, null, null, null);
+        SysTableColumnOverride nickName = override("nickName", null, "0", "right", 1);
+        SysTableColumnOverride saved = override("userName", 180, "1", "none", 0);
+        saved.setUpdateTime(new Date(3000L));
+        when(mapper.selectUserOverrides(7L, "system-user"))
+                .thenReturn(List.of(userName, nickName));
+        when(mapper.selectDefaultOverrides("system-user"))
+                .thenReturn(List.of(system), List.of(saved));
+        SysTableColumnPreferenceServiceImpl service = new SysTableColumnPreferenceServiceImpl(mapper);
+
+        SysTableColumnApplyDefaultResultVo result =
+                service.applyCurrentUserPreferenceAsDefault("system-user", 7L, "tester");
+
+        assertEquals(2, result.getAffectedColumnCount());
+        assertEquals(new Date(3000L), result.getDefaultUpdateTime());
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<SysTableColumnOverride>> captor = ArgumentCaptor.forClass(List.class);
+        verify(mapper).upsertDefaultOverrides(captor.capture());
+        SysTableColumnOverride publishedUserName = captor.getValue().stream()
+                .filter(value -> "userName".equals(value.getColumnKey()))
+                .findFirst().orElseThrow();
+        assertEquals(180, publishedUserName.getColumnWidth());
+        assertEquals("系统用户名称", publishedUserName.getDisplayName());
+        assertEquals("0", publishedUserName.getUserCustomizable());
+        verify(mapper, never()).deleteUserOverrides(7L, "system-user");
+    }
+
+    @Test
+    void applyingCurrentUserPreferenceRejectsUnknownPersonalColumnBeforeWriting()
+    {
+        SysTableColumnPreferenceMapper mapper = mock(SysTableColumnPreferenceMapper.class);
+        when(mapper.selectUserOverrides(7L, "system-user"))
+                .thenReturn(List.of(override("retiredColumn", 180, null, null, null)));
+        SysTableColumnPreferenceServiceImpl service = new SysTableColumnPreferenceServiceImpl(mapper);
+
+        ServiceException error = assertThrows(ServiceException.class, () ->
+                service.applyCurrentUserPreferenceAsDefault("system-user", 7L, "tester"));
+
+        assertEquals("个人列设置包含未注册字段：retiredColumn", error.getMessage());
+        verify(mapper, never()).deleteDefaultOverrides("system-user");
+    }
+
+    @Test
+    void applyingCurrentUserPreferenceRejectsHidingAllRegisteredBusinessColumns()
+    {
+        SysTableColumnPreferenceMapper mapper = mock(SysTableColumnPreferenceMapper.class);
+        List<SysTableColumnOverride> preferences = TableConfigurationRegistry
+                .requireDefinition("system-user").listColumnKeys().stream()
+                .map(columnKey -> override(columnKey, null, "0", null, null))
+                .toList();
+        when(mapper.selectUserOverrides(7L, "system-user")).thenReturn(preferences);
+        when(mapper.selectDefaultOverrides("system-user")).thenReturn(List.of());
+        SysTableColumnPreferenceServiceImpl service = new SysTableColumnPreferenceServiceImpl(mapper);
+
+        ServiceException error = assertThrows(ServiceException.class, () ->
+                service.applyCurrentUserPreferenceAsDefault("system-user", 7L, "tester"));
+
+        assertEquals("至少保留一个可见业务列", error.getMessage());
+        verify(mapper, never()).deleteDefaultOverrides("system-user");
     }
 
     /**

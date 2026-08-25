@@ -135,6 +135,24 @@ public class SysTableColumnController extends BaseController
         return success(configurationService.selectRuntimeFormConfiguration(tableName));
     }
 
+    /** 查询当前用户存在明确个人覆盖的已注册表格摘要。 */
+    @PreAuthorize("@ss.hasPermi('system:tableColumn:list')")
+    @GetMapping("/preference/mine/summaries")
+    public AjaxResult getMyPreferenceSummaries()
+    {
+        return success(preferenceService.selectUserPreferenceSummaries(getUserId()));
+    }
+
+    /** 将当前用户指定表格的有效列表覆盖应用为系统默认。 */
+    @PreAuthorize("@ss.hasPermi('system:tableColumn:edit')")
+    @Log(title = "列表视图配置", businessType = BusinessType.UPDATE)
+    @PutMapping("/defaults/{tableName}/apply-current-user")
+    public AjaxResult applyCurrentUserPreferenceAsDefault(@PathVariable String tableName)
+    {
+        return success(preferenceService.applyCurrentUserPreferenceAsDefault(
+                tableName, getUserId(), getUsername()));
+    }
+
     /** 查询当前用户指定表格的有效列覆盖。 */
     @GetMapping("/preference/{tableName}")
     public AjaxResult getPreference(@PathVariable String tableName)

@@ -2,10 +2,12 @@ package com.liangyu.system.service.impl;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Date;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,10 +18,12 @@ import com.liangyu.system.domain.dto.SysTableColumnDefaultItem;
 import com.liangyu.system.domain.dto.SysTableColumnDefaultRequest;
 import com.liangyu.system.domain.dto.SysTableColumnPreferenceRequest;
 import com.liangyu.system.domain.dto.SysTableColumnPreferenceItem;
+import com.liangyu.system.domain.vo.SysTableColumnApplyDefaultResultVo;
 import com.liangyu.system.domain.vo.SysTableColumnDefaultSummaryVo;
 import com.liangyu.system.domain.vo.SysTableColumnDefaultVo;
 import com.liangyu.system.domain.vo.SysTableColumnPreferenceLayersVo;
 import com.liangyu.system.domain.vo.SysTableColumnPreferenceVo;
+import com.liangyu.system.domain.vo.SysTableColumnUserSummaryVo;
 import com.liangyu.system.mapper.SysTableColumnPreferenceMapper;
 import com.liangyu.system.registry.TableConfigurationRegistry;
 import com.liangyu.system.service.ISysTableColumnPreferenceService;
@@ -188,6 +192,85 @@ public class SysTableColumnPreferenceServiceImpl implements ISysTableColumnPrefe
         result.setSystemDefaults(systemDefaults);
         result.setUserPreferences(userPreferences);
         result.setEffectivePreferences(new ArrayList<>(merged.values()));
+        return result;
+    }
+
+    /** 查询当前用户存在明确个人覆盖的已注册表格摘要。 */
+    @Override
+    public List<SysTableColumnUserSummaryVo> selectUserPreferenceSummaries(Long userId)
+    {
+        if (userId == null)
+        {
+            throw new ServiceException("当前用户不能为空");
+        }
+        Map<String, List<SysTableColumnOverride>> defaultsByTable = groupRegisteredOverrides(
+                safeList(preferenceMapper.selectAllDefaultOverrides()), false);
+        Map<String, List<SysTableColumnOverride>> preferencesByTable = groupRegisteredOverrides(
+                safeList(preferenceMapper.selectAllUserOverrides(userId)), true);
+        List<SysTableColumnUserSummaryVo> result = new ArrayList<>();
+        for (String tableName : TableConfigurationRegistry.getRegisteredTableNames())
+        {
+            List<SysTableColumnOverride> preferences = preferencesByTable.get(tableName);
+            if (preferences == null || preferences.isEmpty())
+            {
+                continue;
+            }
+            List<SysTableColumnOverride> defaults = defaultsByTable.getOrDefault(
+                    tableName, Collections.emptyList());
+            Map<String, SysTableColumnOverride> effective = mergePublishableOverrides(
+                    tableName, defaults, preferences, null);
+            SysTableColumnUserSummaryVo summary = new SysTableColumnUserSummaryVo();
+            summary.setMenuName(TableConfigurationRegistry.requireDefinition(tableName).menuName());
+            summary.setTableName(tableName);
+            summary.setPreferenceCount(preferences.size());
+            summary.setPreferenceUpdateTime(latestUpdateTime(preferences));
+            summary.setDefaultUpdateTime(latestUpdateTime(defaults));
+            summary.setStatus(publishedSettingsEqual(defaults, effective)
+                    ? "APPLIED" : "PENDING");
+            result.add(summary);
+        }
+        return result;
+    }
+
+    /**
+     * 将当前用户有效列表覆盖事务性应用为系统默认。
+     *
+     * 只发布列宽、显隐、顺序和固定位置；系统显示名称及允许用户自定义原值保留。
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public SysTableColumnApplyDefaultResultVo applyCurrentUserPreferenceAsDefault(
+            String tableName, Long userId, String username)
+    {
+        String normalizedTableName = validateScope(tableName, userId);
+        List<SysTableColumnOverride> rawPreferences = safeList(
+                preferenceMapper.selectUserOverrides(userId, normalizedTableName));
+        List<SysTableColumnOverride> preferences = validatePublishablePreferences(
+                normalizedTableName, rawPreferences);
+        if (preferences.isEmpty())
+        {
+            throw new ServiceException("当前菜单没有可应用的个人列设置");
+        }
+        List<SysTableColumnOverride> defaults = filterRegisteredOverrides(normalizedTableName,
+                safeList(preferenceMapper.selectDefaultOverrides(normalizedTableName)));
+        Map<String, SysTableColumnOverride> merged = mergePublishableOverrides(
+                normalizedTableName, defaults, preferences, username);
+        Map<String, String> visibilityOverrides = new LinkedHashMap<>();
+        merged.forEach((columnKey, value) ->
+                visibilityOverrides.put(columnKey, value.getColumnVisible()));
+        validateAtLeastOneVisibleColumn(normalizedTableName, visibilityOverrides);
+
+        int affectedColumnCount = countChangedPublishedColumns(defaults, merged, preferences);
+        preferenceMapper.deleteDefaultOverrides(normalizedTableName);
+        if (!merged.isEmpty())
+        {
+            preferenceMapper.upsertDefaultOverrides(new ArrayList<>(merged.values()));
+        }
+        Date defaultUpdateTime = latestUpdateTime(filterRegisteredOverrides(normalizedTableName,
+                safeList(preferenceMapper.selectDefaultOverrides(normalizedTableName))));
+        SysTableColumnApplyDefaultResultVo result = new SysTableColumnApplyDefaultResultVo();
+        result.setAffectedColumnCount(affectedColumnCount);
+        result.setDefaultUpdateTime(defaultUpdateTime == null ? new Date() : defaultUpdateTime);
         return result;
     }
 
@@ -456,6 +539,188 @@ public class SysTableColumnPreferenceServiceImpl implements ISysTableColumnPrefe
         }
         throw new ServiceException("至少保留一个可见业务列");
     }
+    /** 按表格汇总已注册且包含明确列表属性的覆盖。 */
+    private Map<String, List<SysTableColumnOverride>> groupRegisteredOverrides(
+            List<SysTableColumnOverride> overrides, boolean requirePublishableValue)
+    {
+        Map<String, List<SysTableColumnOverride>> result = new LinkedHashMap<>();
+        for (SysTableColumnOverride override : overrides)
+        {
+            if (!isRegisteredOverride(override)
+                    || requirePublishableValue && !hasPublishableValue(override))
+            {
+                continue;
+            }
+            result.computeIfAbsent(override.getTableName(), key -> new ArrayList<>())
+                    .add(override);
+        }
+        return result;
+    }
+
+    /** 校验个人数据库记录仍属于当前注册清单且属性值可安全发布。 */
+    private List<SysTableColumnOverride> validatePublishablePreferences(
+            String tableName, List<SysTableColumnOverride> preferences)
+    {
+        List<SysTableColumnOverride> result = new ArrayList<>();
+        for (SysTableColumnOverride preference : preferences)
+        {
+            if (preference == null || !tableName.equals(preference.getTableName())
+                    || !TableConfigurationRegistry.isRegisteredColumn(
+                            tableName, preference.getColumnKey()))
+            {
+                String columnKey = preference == null ? "null" : preference.getColumnKey();
+                throw new ServiceException("个人列设置包含未注册字段：" + columnKey);
+            }
+            if (preference.getColumnWidth() != null)
+            {
+                validateWidth(preference.getColumnWidth());
+            }
+            validateSettingsValues(preference.getColumnVisible(),
+                    preference.getColumnPosition(), preference.getColumnOrder());
+            if (hasPublishableValue(preference))
+            {
+                result.add(preference);
+            }
+        }
+        return result;
+    }
+
+    /** 合并系统默认与个人四类发布属性，并保留系统层专属元数据。 */
+    private Map<String, SysTableColumnOverride> mergePublishableOverrides(
+            String tableName, List<SysTableColumnOverride> defaults,
+            List<SysTableColumnOverride> preferences, String username)
+    {
+        Map<String, SysTableColumnOverride> result = new LinkedHashMap<>();
+        for (SysTableColumnOverride value : defaults)
+        {
+            result.put(value.getColumnKey(), copyDefaultOverride(value, username));
+        }
+        for (SysTableColumnOverride preference : preferences)
+        {
+            SysTableColumnOverride target = result.computeIfAbsent(
+                    preference.getColumnKey(), columnKey ->
+                            createOverride(tableName, null, username, columnKey));
+            if (preference.getColumnWidth() != null)
+            {
+                target.setColumnWidth(preference.getColumnWidth());
+            }
+            if (preference.getColumnVisible() != null)
+            {
+                target.setColumnVisible(preference.getColumnVisible());
+            }
+            if (preference.getColumnPosition() != null)
+            {
+                target.setColumnPosition(preference.getColumnPosition());
+            }
+            if (preference.getColumnOrder() != null)
+            {
+                target.setColumnOrder(preference.getColumnOrder());
+            }
+        }
+        result.entrySet().removeIf(entry -> !hasAnyDefaultValue(entry.getValue()));
+        return result;
+    }
+
+    /** 复制系统默认并统一本次发布审计人，不复制数据库主键。 */
+    private SysTableColumnOverride copyDefaultOverride(
+            SysTableColumnOverride source, String username)
+    {
+        SysTableColumnOverride target = createOverride(
+                source.getTableName(), null, username, source.getColumnKey());
+        target.setDisplayName(source.getDisplayName());
+        target.setColumnWidth(source.getColumnWidth());
+        target.setColumnVisible(source.getColumnVisible());
+        target.setColumnPosition(source.getColumnPosition());
+        target.setColumnOrder(source.getColumnOrder());
+        target.setUserCustomizable(source.getUserCustomizable());
+        return target;
+    }
+
+    /** 计算本次实际改变系统默认四类列表属性的字段数量。 */
+    private int countChangedPublishedColumns(List<SysTableColumnOverride> defaults,
+            Map<String, SysTableColumnOverride> merged,
+            List<SysTableColumnOverride> preferences)
+    {
+        Map<String, SysTableColumnOverride> current = new LinkedHashMap<>();
+        defaults.forEach(value -> current.put(value.getColumnKey(), value));
+        Set<String> preferenceKeys = new HashSet<>();
+        preferences.forEach(value -> preferenceKeys.add(value.getColumnKey()));
+        int count = 0;
+        for (String columnKey : preferenceKeys)
+        {
+            if (!publishedValuesEqual(current.get(columnKey), merged.get(columnKey)))
+            {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    /** 判断当前系统默认四类属性是否已与用户有效层一致。 */
+    private boolean publishedSettingsEqual(List<SysTableColumnOverride> defaults,
+            Map<String, SysTableColumnOverride> effective)
+    {
+        Map<String, SysTableColumnOverride> current = new LinkedHashMap<>();
+        defaults.forEach(value -> current.put(value.getColumnKey(), value));
+        Set<String> keys = new HashSet<>(current.keySet());
+        keys.addAll(effective.keySet());
+        for (String columnKey : keys)
+        {
+            if (!publishedValuesEqual(current.get(columnKey), effective.get(columnKey)))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** 比较两个覆盖的四类可发布属性，忽略系统显示名称和允许自定义。 */
+    private boolean publishedValuesEqual(SysTableColumnOverride left,
+            SysTableColumnOverride right)
+    {
+        return Objects.equals(left == null ? null : left.getColumnWidth(),
+                right == null ? null : right.getColumnWidth())
+                && Objects.equals(left == null ? null : left.getColumnVisible(),
+                        right == null ? null : right.getColumnVisible())
+                && Objects.equals(left == null ? null : left.getColumnPosition(),
+                        right == null ? null : right.getColumnPosition())
+                && Objects.equals(left == null ? null : left.getColumnOrder(),
+                        right == null ? null : right.getColumnOrder());
+    }
+
+    /** 判断个人记录是否至少包含一项可发布列表属性。 */
+    private boolean hasPublishableValue(SysTableColumnOverride value)
+    {
+        return value != null && (value.getColumnWidth() != null
+                || value.getColumnVisible() != null
+                || value.getColumnPosition() != null
+                || value.getColumnOrder() != null);
+    }
+
+    /** 判断系统默认记录是否仍包含任一需要持久化的属性。 */
+    private boolean hasAnyDefaultValue(SysTableColumnOverride value)
+    {
+        return value != null && (StringUtils.isNotBlank(value.getDisplayName())
+                || hasPublishableValue(value)
+                || value.getUserCustomizable() != null);
+    }
+
+    /** 返回覆盖列表中最新的数据库更新时间，缺失时回退创建时间。 */
+    private Date latestUpdateTime(List<SysTableColumnOverride> overrides)
+    {
+        Date latest = null;
+        for (SysTableColumnOverride value : overrides)
+        {
+            Date candidate = value.getUpdateTime() == null
+                    ? value.getCreateTime() : value.getUpdateTime();
+            if (candidate != null && (latest == null || candidate.after(latest)))
+            {
+                latest = candidate;
+            }
+        }
+        return latest;
+    }
+
     /** 判断数据库历史覆盖是否仍属于当前代码注册清单。 */
     private boolean isRegisteredOverride(SysTableColumnOverride override)
     {

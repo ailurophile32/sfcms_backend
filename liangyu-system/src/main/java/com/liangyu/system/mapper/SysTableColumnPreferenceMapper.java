@@ -30,6 +30,9 @@ public interface SysTableColumnPreferenceMapper
     List<SysTableColumnOverride> selectUserOverrides(@Param("userId") Long userId,
             @Param("tableName") String tableName);
 
+    /** 查询当前用户全部个人覆盖，供已调整菜单摘要使用。 */
+    List<SysTableColumnOverride> selectAllUserOverrides(@Param("userId") Long userId);
+
     /** 批量新增或更新当前用户列宽，SQL 只更新列宽和审计字段。 */
     int upsertUserWidths(@Param("overrides") List<SysTableColumnOverride> overrides);
 

@@ -3,10 +3,12 @@ package com.liangyu.system.service;
 import java.util.List;
 import com.liangyu.system.domain.dto.SysTableColumnDefaultRequest;
 import com.liangyu.system.domain.dto.SysTableColumnPreferenceRequest;
+import com.liangyu.system.domain.vo.SysTableColumnApplyDefaultResultVo;
 import com.liangyu.system.domain.vo.SysTableColumnDefaultSummaryVo;
 import com.liangyu.system.domain.vo.SysTableColumnDefaultVo;
 import com.liangyu.system.domain.vo.SysTableColumnPreferenceLayersVo;
 import com.liangyu.system.domain.vo.SysTableColumnPreferenceVo;
+import com.liangyu.system.domain.vo.SysTableColumnUserSummaryVo;
 
 /**
  * 表格列偏好应用服务。
@@ -34,6 +36,13 @@ public interface ISysTableColumnPreferenceService
 
     /** 查询系统默认原始层、当前用户原始层和最终有效覆盖。 */
     SysTableColumnPreferenceLayersVo selectPreferenceLayers(String tableName, Long userId);
+
+    /** 查询当前用户存在明确个人覆盖的已注册表格摘要。 */
+    List<SysTableColumnUserSummaryVo> selectUserPreferenceSummaries(Long userId);
+
+    /** 将当前用户指定表格的有效列表覆盖应用为系统默认。 */
+    SysTableColumnApplyDefaultResultVo applyCurrentUserPreferenceAsDefault(
+            String tableName, Long userId, String username);
 
     /** 保存当前用户指定表格的个人列偏好覆盖。 */
     void savePreference(String tableName, Long userId, String username,

@@ -39,6 +39,8 @@ class SysTableColumnControllerTest
         controller.saveDefaults("system-user", defaultRequest);
         controller.resetDefaults("system-user");
 
+        controller.getMyPreferenceSummaries();
+        controller.applyCurrentUserPreferenceAsDefault("system-user");
         controller.getPreference("system-user");
         controller.getPreferenceLayers("system-user");
         controller.savePreference("system-user", request);
@@ -47,6 +49,8 @@ class SysTableColumnControllerTest
         verify(service).selectDefaultSummaries();
         verify(service).replaceDefaults("system-user", "tester", defaultRequest);
         verify(service).resetDefaults("system-user");
+        verify(service).selectUserPreferenceSummaries(7L);
+        verify(service).applyCurrentUserPreferenceAsDefault("system-user", 7L, "tester");
         verify(service).selectEffectivePreference("system-user", 7L);
         verify(service).selectPreferenceLayers("system-user", 7L);
         verify(service).savePreference("system-user", 7L, "tester", request);

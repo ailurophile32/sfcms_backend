@@ -75,6 +75,14 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         order by column_order is null, column_order, id
     </select>
 
+    <select id="selectAllUserOverrides" resultMap="TableColumnOverrideResult">
+        select id, user_id, table_name, column_key, column_width, column_visible,
+               column_position, column_order, create_by, create_time, update_by, update_time
+        from sys_user_table_column_preference
+        where user_id = #{userId}
+        order by table_name, column_order is null, column_order, id
+    </select>
+
     <insert id="upsertUserWidths">
         insert into sys_user_table_column_preference
         (user_id, table_name, column_key, column_width, create_by, create_time, update_by, update_time)
