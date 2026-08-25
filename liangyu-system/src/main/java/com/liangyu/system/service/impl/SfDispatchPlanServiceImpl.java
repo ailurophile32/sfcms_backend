@@ -105,6 +105,9 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
     private static final Set<String> REQUIRED_SHEET_NAMES = Set.of(ACTION_ITEM_SHEET_NAME);
 
     @Autowired
+    private CurrentViewExportColumnTitleResolver currentViewExportColumnTitleResolver;
+
+    @Autowired
     private SfDispatchPlanMapper dispatchPlanMapper;
 
     @Autowired
@@ -598,6 +601,8 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         {
             List<CurrentViewExcelExporter.Column<SfDispatchPlan>> columns = resolveCurrentViewColumns(
                 request.getView().getColumns(), mainCurrentViewRegistry());
+            columns = currentViewExportColumnTitleResolver.resolve(
+                request.getView().getTableName(), columns);
             List<SfDispatchPlan> rows = resolveCurrentViewPlans(request);
             if (rows.isEmpty())
             {
@@ -613,6 +618,8 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
                 (left, right) -> left, LinkedHashMap::new));
         List<CurrentViewExcelExporter.Column<SfDispatchPlanDetail>> columns = resolveCurrentViewColumns(
             request.getView().getColumns(), detailCurrentViewRegistry(workAreaLabels));
+        columns = currentViewExportColumnTitleResolver.resolve(
+            request.getView().getTableName(), columns);
         List<SfDispatchPlanDetail> rows = resolveCurrentViewDetails(request);
         if (rows.isEmpty())
         {

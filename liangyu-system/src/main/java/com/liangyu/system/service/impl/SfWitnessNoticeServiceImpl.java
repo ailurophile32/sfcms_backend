@@ -70,6 +70,9 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
     private static final int STAGE_CLOSE = SfWitnessNoticeStage.CLOSE.getCode();
 
     @Autowired
+    private CurrentViewExportColumnTitleResolver currentViewExportColumnTitleResolver;
+
+    @Autowired
     private SfWitnessNoticeMapper witnessNoticeMapper;
 
     @Autowired
@@ -159,6 +162,8 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         validateCurrentViewRequest(request);
         List<CurrentViewExcelExporter.Column<SfWitnessNotice>> columns = resolveCurrentViewColumns(
             request.getView().getColumns(), currentViewRegistry());
+        columns = currentViewExportColumnTitleResolver.resolve(
+            request.getView().getTableName(), columns);
         List<SfWitnessNotice> rows = resolveCurrentViewNotices(request);
         if (rows.isEmpty())
         {

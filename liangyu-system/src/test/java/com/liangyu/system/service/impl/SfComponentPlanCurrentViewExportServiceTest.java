@@ -42,10 +42,16 @@ class SfComponentPlanCurrentViewExportServiceTest
 
     private SfComponentPlanMapper mapper;
 
+    private com.liangyu.system.service.ISysTableColumnPreferenceService preferenceService;
+
     @BeforeEach
     void setUp() throws Exception
     {
         service = new SfComponentPlanServiceImpl();
+        preferenceService = mock(com.liangyu.system.service.ISysTableColumnPreferenceService.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(service,
+            "currentViewExportColumnTitleResolver",
+            new CurrentViewExportColumnTitleResolver(preferenceService));
         mapper = mock(SfComponentPlanMapper.class);
         ISfDictDataService dictService = mock(ISfDictDataService.class);
         setField("componentPlanMapper", mapper);
@@ -67,6 +73,8 @@ class SfComponentPlanCurrentViewExportServiceTest
         plan.setRemark("月计划");
         plan.setUpdateTime(new Date(1_700_000_000_000L));
         when(mapper.selectComponentPlanList(any(SfComponentPlan.class))).thenReturn(List.of(plan));
+        when(preferenceService.selectDefaultOverrides("plan-component-plan"))
+            .thenReturn(List.of(defaultColumn("sourceFileName", "原始文件")));
         SfComponentPlanCurrentViewExportRequest request = request(CurrentViewExportScope.ALL,
             "plan-component-plan", List.of(column("sourceFileName", 260), column("planMonth", 150)));
         request.setPlanMonth("2026-08");
@@ -77,12 +85,13 @@ class SfComponentPlanCurrentViewExportServiceTest
         try (Workbook workbook = WorkbookFactory.create(new ByteArrayInputStream(response.getContentAsByteArray())))
         {
             Sheet sheet = workbook.getSheet("部套件计划当前列表");
-            assertEquals("来源文件", sheet.getRow(0).getCell(0).getStringCellValue());
+            assertEquals("原始文件", sheet.getRow(0).getCell(0).getStringCellValue());
             assertEquals("计划年月", sheet.getRow(0).getCell(1).getStringCellValue());
             assertEquals("component.xlsx", sheet.getRow(1).getCell(0).getStringCellValue());
             assertEquals("2026年08月", sheet.getRow(1).getCell(1).getStringCellValue());
             assertTrue(sheet.getColumnWidth(0) > sheet.getColumnWidth(1));
         }
+        org.mockito.Mockito.verify(preferenceService).selectDefaultOverrides("plan-component-plan");
     }
 
     @Test
@@ -91,6 +100,8 @@ class SfComponentPlanCurrentViewExportServiceTest
         when(mapper.selectComponentPlanById(7L)).thenReturn(plan(7L, "2026-08"));
         when(mapper.selectComponentPlanDetailById(71L)).thenReturn(detail(71L, 7L, "B-002"));
         when(mapper.selectComponentPlanDetailById(72L)).thenReturn(detail(72L, 7L, "A-001"));
+        when(preferenceService.selectDefaultOverrides("plan-component-plan-detail"))
+            .thenReturn(List.of(defaultColumn("jobNo", "生产工号")));
         SfComponentPlanCurrentViewExportRequest request = request(CurrentViewExportScope.SELECTED,
             "plan-component-plan-detail", List.of(column("jobNo", 160), column("workArea", 140)));
         request.setPlanId(7L);
@@ -104,10 +115,13 @@ class SfComponentPlanCurrentViewExportServiceTest
         try (Workbook workbook = WorkbookFactory.create(new ByteArrayInputStream(response.getContentAsByteArray())))
         {
             Sheet sheet = workbook.getSheet("部套件计划当前明细");
+            assertEquals("生产工号", sheet.getRow(0).getCell(0).getStringCellValue());
             assertEquals("A-001", sheet.getRow(1).getCell(0).getStringCellValue());
             assertEquals("装配工区", sheet.getRow(1).getCell(1).getStringCellValue());
             assertEquals("B-002", sheet.getRow(2).getCell(0).getStringCellValue());
         }
+        org.mockito.Mockito.verify(preferenceService)
+            .selectDefaultOverrides("plan-component-plan-detail");
     }
 
     @Test
@@ -178,6 +192,15 @@ class SfComponentPlanCurrentViewExportServiceTest
         ExportViewColumn column = new ExportViewColumn();
         column.setColumnKey(key);
         column.setWidth(width);
+        return column;
+    }
+
+    private com.liangyu.system.domain.vo.SysTableColumnDefaultVo defaultColumn(String key, String displayName)
+    {
+        com.liangyu.system.domain.vo.SysTableColumnDefaultVo column =
+            new com.liangyu.system.domain.vo.SysTableColumnDefaultVo();
+        column.setColumnKey(key);
+        column.setDisplayName(displayName);
         return column;
     }
 

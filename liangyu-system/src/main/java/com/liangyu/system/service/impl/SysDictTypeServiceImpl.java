@@ -44,6 +44,9 @@ public class SysDictTypeServiceImpl implements ISysDictTypeService
             "sys_notice_status");
 
     @Autowired
+    private CurrentViewExportColumnTitleResolver currentViewExportColumnTitleResolver;
+
+    @Autowired
     private SysDictTypeMapper dictTypeMapper;
 
     @Autowired
@@ -84,6 +87,8 @@ public class SysDictTypeServiceImpl implements ISysDictTypeService
         validateCurrentViewRequest(request);
         List<CurrentViewExcelExporter.Column<SysDictType>> columns = resolveCurrentViewColumns(
             request.getView().getColumns(), currentViewRegistry());
+        columns = currentViewExportColumnTitleResolver.resolve(
+            request.getView().getTableName(), columns);
         List<SysDictType> rows = resolveCurrentViewDictTypes(query, request);
         if (rows.isEmpty())
         {

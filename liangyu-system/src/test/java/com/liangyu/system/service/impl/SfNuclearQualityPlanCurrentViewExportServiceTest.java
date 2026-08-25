@@ -49,6 +49,10 @@ class SfNuclearQualityPlanCurrentViewExportServiceTest
     void setUp() throws Exception
     {
         service = new SfNuclearQualityPlanServiceImpl();
+        org.springframework.test.util.ReflectionTestUtils.setField(service,
+            "currentViewExportColumnTitleResolver",
+            new CurrentViewExportColumnTitleResolver(mock(
+                com.liangyu.system.service.ISysTableColumnPreferenceService.class)));
         mapper = mock(SfNuclearQualityPlanMapper.class);
         Field field = SfNuclearQualityPlanServiceImpl.class.getDeclaredField("planMapper");
         field.setAccessible(true);

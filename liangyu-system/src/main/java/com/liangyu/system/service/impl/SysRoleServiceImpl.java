@@ -55,6 +55,9 @@ public class SysRoleServiceImpl implements ISysRoleService
     private static final Logger log = LoggerFactory.getLogger(SysRoleServiceImpl.class);
 
     @Autowired
+    private CurrentViewExportColumnTitleResolver currentViewExportColumnTitleResolver;
+
+    @Autowired
     private SysRoleMapper roleMapper;
 
     @Autowired
@@ -97,6 +100,8 @@ public class SysRoleServiceImpl implements ISysRoleService
         validateCurrentViewRequest(request);
         List<CurrentViewExcelExporter.Column<SysRole>> columns = resolveCurrentViewColumns(
             request.getView().getColumns(), currentViewRegistry());
+        columns = currentViewExportColumnTitleResolver.resolve(
+            request.getView().getTableName(), columns);
         List<SysRole> rows = resolveCurrentViewRoles(query, request);
         if (rows.isEmpty())
         {

@@ -93,6 +93,9 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
     private static final Map<String, String> IMPORT_HEADER_COMMENTS = createImportHeaderComments();
 
     @Autowired
+    private CurrentViewExportColumnTitleResolver currentViewExportColumnTitleResolver;
+
+    @Autowired
     private SfComponentPlanMapper componentPlanMapper;
 
     @Autowired
@@ -389,6 +392,8 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
         {
             List<CurrentViewExcelExporter.Column<SfComponentPlan>> columns = resolveCurrentViewColumns(
                 request.getView().getColumns(), mainCurrentViewRegistry());
+            columns = currentViewExportColumnTitleResolver.resolve(
+                request.getView().getTableName(), columns);
             List<SfComponentPlan> rows = resolveCurrentViewPlans(request);
             if (rows.isEmpty())
             {
@@ -404,6 +409,8 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
                 (left, right) -> left, LinkedHashMap::new));
         List<CurrentViewExcelExporter.Column<SfComponentPlanDetail>> columns = resolveCurrentViewColumns(
             request.getView().getColumns(), detailCurrentViewRegistry(workAreaLabels));
+        columns = currentViewExportColumnTitleResolver.resolve(
+            request.getView().getTableName(), columns);
         List<SfComponentPlanDetail> rows = resolveCurrentViewDetails(request);
         if (rows.isEmpty())
         {

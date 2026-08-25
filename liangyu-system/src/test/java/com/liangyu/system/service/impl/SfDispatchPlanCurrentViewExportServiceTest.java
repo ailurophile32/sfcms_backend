@@ -47,6 +47,10 @@ class SfDispatchPlanCurrentViewExportServiceTest
     void setUp() throws Exception
     {
         service = new SfDispatchPlanServiceImpl();
+        org.springframework.test.util.ReflectionTestUtils.setField(service,
+            "currentViewExportColumnTitleResolver",
+            new CurrentViewExportColumnTitleResolver(mock(
+                com.liangyu.system.service.ISysTableColumnPreferenceService.class)));
         mapper = mock(SfDispatchPlanMapper.class);
         ISfDictDataService dictService = mock(ISfDictDataService.class);
         setField("dispatchPlanMapper", mapper);

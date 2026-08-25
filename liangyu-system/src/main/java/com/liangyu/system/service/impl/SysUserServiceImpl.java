@@ -58,6 +58,9 @@ public class SysUserServiceImpl implements ISysUserService
     private static final String EXTERNAL_DEPT_DICT = "external_dept";
 
     @Autowired
+    private CurrentViewExportColumnTitleResolver currentViewExportColumnTitleResolver;
+
+    @Autowired
     private SysUserMapper userMapper;
 
     @Autowired
@@ -109,6 +112,8 @@ public class SysUserServiceImpl implements ISysUserService
         Map<String, String> externalDeptLabels = dictLabelMap(EXTERNAL_DEPT_DICT);
         List<CurrentViewExcelExporter.Column<SysUser>> columns = resolveCurrentViewColumns(
             request.getView().getColumns(), currentViewRegistry(externalCompanyLabels, externalDeptLabels));
+        columns = currentViewExportColumnTitleResolver.resolve(
+            request.getView().getTableName(), columns);
         List<SysUser> rows = resolveCurrentViewUsers(query, request);
         if (rows.isEmpty())
         {

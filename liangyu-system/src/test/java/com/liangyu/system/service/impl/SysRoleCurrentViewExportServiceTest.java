@@ -50,6 +50,10 @@ class SysRoleCurrentViewExportServiceTest
     void setUp() throws Exception
     {
         service = new SysRoleServiceImpl();
+        org.springframework.test.util.ReflectionTestUtils.setField(service,
+            "currentViewExportColumnTitleResolver",
+            new CurrentViewExportColumnTitleResolver(mock(
+                com.liangyu.system.service.ISysTableColumnPreferenceService.class)));
         mapper = mock(SysRoleMapper.class);
         setField("roleMapper", mapper);
     }

@@ -95,6 +95,9 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         List.of("productType", "workArea", "componentName", "planProcess");
 
     @Autowired
+    private CurrentViewExportColumnTitleResolver currentViewExportColumnTitleResolver;
+
+    @Autowired
     private SfWitnessPointTemplateMapper templateMapper;
 
     @Autowired
@@ -219,6 +222,8 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         ExportLabelContext labels = loadExportLabelContext();
         List<CurrentViewExcelExporter.Column<SfWitnessPointTemplate>> columns = resolveCurrentViewColumns(
             request.getView().getColumns(), currentViewRegistry(labels));
+        columns = currentViewExportColumnTitleResolver.resolve(
+            request.getView().getTableName(), columns);
         List<SfWitnessPointTemplate> rows = resolveCurrentViewTemplates(query, request, labels);
         if (rows.isEmpty())
         {

@@ -47,6 +47,9 @@ public class SfDictTypeServiceImpl implements ISfDictTypeService
         "external_company", "外部公司",
         "external_dept", "外部部门");
     @Autowired
+    private CurrentViewExportColumnTitleResolver currentViewExportColumnTitleResolver;
+
+    @Autowired
     private SfDictTypeMapper dictTypeMapper;
 
     @Autowired
@@ -74,6 +77,8 @@ public class SfDictTypeServiceImpl implements ISfDictTypeService
         validateCurrentViewRequest(request);
         List<CurrentViewExcelExporter.Column<SfDictType>> columns = resolveCurrentViewColumns(
             request.getView().getColumns(), currentViewRegistry());
+        columns = currentViewExportColumnTitleResolver.resolve(
+            request.getView().getTableName(), columns);
         List<SfDictType> rows = resolveCurrentViewDictTypes(query, request);
         if (rows.isEmpty())
         {

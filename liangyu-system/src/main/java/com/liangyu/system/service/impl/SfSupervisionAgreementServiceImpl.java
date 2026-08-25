@@ -95,6 +95,9 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
     private static final long ATTACHMENT_MAX_TOTAL_SIZE = 100 * BYTES_PER_MB;
 
     @Autowired
+    private CurrentViewExportColumnTitleResolver currentViewExportColumnTitleResolver;
+
+    @Autowired
     private SfSupervisionAgreementMapper agreementMapper;
 
     @Autowired
@@ -209,6 +212,8 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
         Map<String, String> supervisorPartyLabels = dictLabelMap(SUPERVISOR_PARTY_DICT);
         List<CurrentViewExcelExporter.Column<SfSupervisionAgreement>> columns = resolveCurrentViewColumns(
             request.getView().getColumns(), currentViewRegistry(agreementStatusLabels, supervisorPartyLabels));
+        columns = currentViewExportColumnTitleResolver.resolve(
+            request.getView().getTableName(), columns);
         List<SfSupervisionAgreement> rows = resolveCurrentViewAgreements(request);
         if (rows.isEmpty())
         {

@@ -52,6 +52,10 @@ class SfSupervisionAgreementCurrentViewExportServiceTest
     void setUp() throws Exception
     {
         service = new SfSupervisionAgreementServiceImpl();
+        org.springframework.test.util.ReflectionTestUtils.setField(service,
+            "currentViewExportColumnTitleResolver",
+            new CurrentViewExportColumnTitleResolver(mock(
+                com.liangyu.system.service.ISysTableColumnPreferenceService.class)));
         mapper = mock(SfSupervisionAgreementMapper.class);
         dictService = mock(ISfDictDataService.class);
         userMapper = mock(SysUserMapper.class);

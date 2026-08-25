@@ -47,10 +47,16 @@ class SysUserCurrentViewExportServiceTest
 
     private ISfDictDataService dictService;
 
+    private com.liangyu.system.service.ISysTableColumnPreferenceService preferenceService;
+
     @BeforeEach
     void setUp() throws Exception
     {
         service = new SysUserServiceImpl();
+        preferenceService = mock(com.liangyu.system.service.ISysTableColumnPreferenceService.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(service,
+            "currentViewExportColumnTitleResolver",
+            new CurrentViewExportColumnTitleResolver(preferenceService));
         mapper = mock(SysUserMapper.class);
         dictService = mock(ISfDictDataService.class);
         setField("userMapper", mapper);
@@ -74,6 +80,9 @@ class SysUserCurrentViewExportServiceTest
         user.setDeptName("D01");
         user.setActiveFlag("Y");
         when(mapper.selectUserList(any(SysUser.class))).thenReturn(List.of(user));
+        when(preferenceService.selectDefaultOverrides("system-user")).thenReturn(List.of(
+            defaultColumn("nickName", "姓名"), defaultColumn("sex", "   "),
+            defaultColumn("email", "电子邮箱")));
 
         SysUserCurrentViewExportRequest request = request(CurrentViewExportScope.ALL, List.of(
             column("nickName", 240), column("sex", 90), column("roleName", 160),
@@ -87,7 +96,9 @@ class SysUserCurrentViewExportServiceTest
         try (Workbook workbook = WorkbookFactory.create(new ByteArrayInputStream(response.getContentAsByteArray())))
         {
             Sheet sheet = workbook.getSheet("用户管理当前列表");
-            assertEquals("员工名", sheet.getRow(0).getCell(0).getStringCellValue());
+            assertEquals("姓名", sheet.getRow(0).getCell(0).getStringCellValue());
+            assertEquals("性别", sheet.getRow(0).getCell(1).getStringCellValue());
+            assertEquals(7, sheet.getRow(0).getLastCellNum());
             assertEquals("张三", sheet.getRow(1).getCell(0).getStringCellValue());
             assertEquals("男", sheet.getRow(1).getCell(1).getStringCellValue());
             assertEquals("项目经理", sheet.getRow(1).getCell(2).getStringCellValue());
@@ -97,6 +108,7 @@ class SysUserCurrentViewExportServiceTest
             assertEquals("是", sheet.getRow(1).getCell(6).getStringCellValue());
             assertTrue(sheet.getColumnWidth(0) > sheet.getColumnWidth(1));
         }
+        org.mockito.Mockito.verify(preferenceService).selectDefaultOverrides("system-user");
     }
 
     @Test
@@ -245,6 +257,15 @@ class SysUserCurrentViewExportServiceTest
         user.setUserName(userName);
         user.setNickName(nickName);
         return user;
+    }
+
+    private com.liangyu.system.domain.vo.SysTableColumnDefaultVo defaultColumn(String key, String displayName)
+    {
+        com.liangyu.system.domain.vo.SysTableColumnDefaultVo column =
+            new com.liangyu.system.domain.vo.SysTableColumnDefaultVo();
+        column.setColumnKey(key);
+        column.setDisplayName(displayName);
+        return column;
     }
 
     private SfDictData dict(String value, String label)

@@ -98,6 +98,9 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     private static final String BACK_RESULT_FAILED = "failed";
 
     @Autowired
+    private CurrentViewExportColumnTitleResolver currentViewExportColumnTitleResolver;
+
+    @Autowired
     private SfInternalWitnessPlanMapper internalWitnessPlanMapper;
 
     @Autowired
@@ -185,6 +188,8 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         Map<String, String> witnessPointLabels = dictLabelMap(WITNESS_POINT_DICT);
         List<CurrentViewExcelExporter.Column<SfInternalWitnessPlan>> columns = resolveCurrentViewColumns(
             request.getView().getColumns(), currentViewRegistry(planBasisLabels, processLabels, witnessPointLabels));
+        columns = currentViewExportColumnTitleResolver.resolve(
+            request.getView().getTableName(), columns);
         List<SfInternalWitnessPlan> rows = resolveCurrentViewPlans(request);
         if (rows.isEmpty())
         {

@@ -48,6 +48,10 @@ class SfWitnessNoticeCurrentViewExportServiceTest
     void setUp()
     {
         service = new SfWitnessNoticeServiceImpl();
+        org.springframework.test.util.ReflectionTestUtils.setField(service,
+            "currentViewExportColumnTitleResolver",
+            new CurrentViewExportColumnTitleResolver(mock(
+                com.liangyu.system.service.ISysTableColumnPreferenceService.class)));
         mapper = mock(SfWitnessNoticeMapper.class);
         service.setWitnessNoticeMapper(mapper);
     }

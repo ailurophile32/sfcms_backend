@@ -45,6 +45,10 @@ class SfInternalWitnessPlanCurrentViewExportServiceTest
     void setUp() throws Exception
     {
         service = new SfInternalWitnessPlanServiceImpl();
+        org.springframework.test.util.ReflectionTestUtils.setField(service,
+            "currentViewExportColumnTitleResolver",
+            new CurrentViewExportColumnTitleResolver(mock(
+                com.liangyu.system.service.ISysTableColumnPreferenceService.class)));
         mapper = mock(SfInternalWitnessPlanMapper.class);
         ISfDictDataService dictService = mock(ISfDictDataService.class);
         setField("internalWitnessPlanMapper", mapper);

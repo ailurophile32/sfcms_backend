@@ -46,6 +46,10 @@ class SysDictTypeCurrentViewExportServiceTest
     void setUp() throws Exception
     {
         service = new SysDictTypeServiceImpl();
+        org.springframework.test.util.ReflectionTestUtils.setField(service,
+            "currentViewExportColumnTitleResolver",
+            new CurrentViewExportColumnTitleResolver(mock(
+                com.liangyu.system.service.ISysTableColumnPreferenceService.class)));
         mapper = mock(SysDictTypeMapper.class);
         setField("dictTypeMapper", mapper);
     }

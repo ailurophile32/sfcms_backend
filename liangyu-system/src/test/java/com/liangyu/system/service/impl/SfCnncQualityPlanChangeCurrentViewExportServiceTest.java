@@ -48,6 +48,10 @@ class SfCnncQualityPlanChangeCurrentViewExportServiceTest
     void setUp()
     {
         service = new SfCnncQualityPlanChangeServiceImpl();
+        org.springframework.test.util.ReflectionTestUtils.setField(service,
+            "currentViewExportColumnTitleResolver",
+            new CurrentViewExportColumnTitleResolver(mock(
+                com.liangyu.system.service.ISysTableColumnPreferenceService.class)));
         mapper = mock(SfCnncQualityPlanChangeMapper.class);
         service.setChangeMapper(mapper);
     }

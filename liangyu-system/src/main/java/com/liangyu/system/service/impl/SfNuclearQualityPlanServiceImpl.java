@@ -97,6 +97,9 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     };
 
     @Autowired
+    private CurrentViewExportColumnTitleResolver currentViewExportColumnTitleResolver;
+
+    @Autowired
     private SfNuclearQualityPlanMapper planMapper;
 
     @Autowired
@@ -143,6 +146,8 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         validateCurrentViewRequest(request);
         List<CurrentViewExcelExporter.Column<SfNuclearQualityPlan>> columns = resolveCurrentViewColumns(
             request.getView().getColumns(), currentViewRegistry());
+        columns = currentViewExportColumnTitleResolver.resolve(
+            request.getView().getTableName(), columns);
         List<SfNuclearQualityPlan> rows = resolveCurrentViewPlans(request);
         if (rows.isEmpty())
         {

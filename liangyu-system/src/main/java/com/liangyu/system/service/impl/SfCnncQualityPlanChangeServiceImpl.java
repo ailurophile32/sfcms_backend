@@ -73,6 +73,9 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
     private static final String NODE_SUPERVISION_CONFIRM = "SUPERVISION_CONFIRM";
 
     @Autowired
+    private CurrentViewExportColumnTitleResolver currentViewExportColumnTitleResolver;
+
+    @Autowired
     private SfCnncQualityPlanChangeMapper changeMapper;
 
     @Autowired
@@ -126,6 +129,8 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
         validateCurrentViewRequest(request);
         List<CurrentViewExcelExporter.Column<SfCnncQualityPlanChange>> columns = resolveCurrentViewColumns(
             request.getView().getColumns(), currentViewRegistry());
+        columns = currentViewExportColumnTitleResolver.resolve(
+            request.getView().getTableName(), columns);
         List<SfCnncQualityPlanChange> rows = resolveCurrentViewChanges(request);
         if (rows.isEmpty())
         {

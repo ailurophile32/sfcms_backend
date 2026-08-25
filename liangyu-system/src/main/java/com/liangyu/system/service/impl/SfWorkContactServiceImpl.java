@@ -166,6 +166,9 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         "质量", 0, "技术", 1, "管理", 2, "其他", 3);
 
     @Autowired
+    private CurrentViewExportColumnTitleResolver currentViewExportColumnTitleResolver;
+
+    @Autowired
     private SfWorkContactMapper workContactMapper;
 
     @Autowired
@@ -317,6 +320,8 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         validateCurrentViewRequest(request);
         List<CurrentViewExcelExporter.Column<SfWorkContact>> columns = resolveCurrentViewColumns(
             request.getView().getColumns(), currentViewRegistry());
+        columns = currentViewExportColumnTitleResolver.resolve(
+            request.getView().getTableName(), columns);
         List<SfWorkContact> rows = resolveCurrentViewContacts(request, currentUsername, currentUserId);
         if (rows.isEmpty())
         {

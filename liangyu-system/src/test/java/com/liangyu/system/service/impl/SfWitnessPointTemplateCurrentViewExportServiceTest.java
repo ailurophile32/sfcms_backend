@@ -46,6 +46,10 @@ class SfWitnessPointTemplateCurrentViewExportServiceTest
     void setUp() throws Exception
     {
         service = new SfWitnessPointTemplateServiceImpl();
+        org.springframework.test.util.ReflectionTestUtils.setField(service,
+            "currentViewExportColumnTitleResolver",
+            new CurrentViewExportColumnTitleResolver(mock(
+                com.liangyu.system.service.ISysTableColumnPreferenceService.class)));
         mapper = mock(SfWitnessPointTemplateMapper.class);
         dictDataService = mock(ISfDictDataService.class);
         setField("templateMapper", mapper);
