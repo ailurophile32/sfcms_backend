@@ -22,6 +22,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -108,7 +109,7 @@ public class SfWitnessNoticeController extends BaseController
     @Log(title = "见证通知", businessType = BusinessType.UPDATE)
     @PreAuthorize("@ss.hasPermi('planManagement:witnessNotice:edit')")
     @PutMapping("/{noticeId}")
-    public AjaxResult edit(@PathVariable Long noticeId, @RequestBody SfWitnessNotice notice)
+    public AjaxResult edit(@PathVariable Long noticeId, @Validated @RequestBody SfWitnessNotice notice)
     {
         notice.setNoticeId(noticeId);
         return toAjax(witnessNoticeService.updateWitnessNotice(notice, getUsername(), SecurityUtils.getUserId(),
@@ -135,7 +136,8 @@ public class SfWitnessNoticeController extends BaseController
     @Log(title = "见证通知办理", businessType = BusinessType.UPDATE)
     @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code()) or @ss.hasAnyPermi('planManagement:witnessNotice:add,planManagement:witnessNotice:edit')")
     @PostMapping("/{noticeId}/submit")
-    public AjaxResult submit(@PathVariable Long noticeId, @RequestBody(required = false) SfWitnessNotice notice)
+    public AjaxResult submit(@PathVariable Long noticeId,
+            @Validated @RequestBody(required = false) SfWitnessNotice notice)
     {
         return success(witnessNoticeService.submitWitnessNotice(noticeId, notice, getUsername(),
                 SecurityUtils.getUserId(), hasDraftSubmitPermission()));
@@ -154,7 +156,8 @@ public class SfWitnessNoticeController extends BaseController
     @Log(title = "见证通知驳回", businessType = BusinessType.UPDATE)
     @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
     @PostMapping("/{noticeId}/reject")
-    public AjaxResult reject(@PathVariable Long noticeId, @RequestBody(required = false) SfWitnessNotice notice)
+    public AjaxResult reject(@PathVariable Long noticeId,
+            @Validated @RequestBody(required = false) SfWitnessNotice notice)
     {
         return success(witnessNoticeService.rejectWitnessNotice(noticeId, notice, getUsername(), SecurityUtils.getUserId()));
     }
@@ -163,7 +166,8 @@ public class SfWitnessNoticeController extends BaseController
     @Log(title = "见证通知回退", businessType = BusinessType.UPDATE)
     @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
     @PostMapping("/{noticeId}/rollback")
-    public AjaxResult rollback(@PathVariable Long noticeId, @RequestBody(required = false) SfWitnessNotice notice)
+    public AjaxResult rollback(@PathVariable Long noticeId,
+            @Validated @RequestBody(required = false) SfWitnessNotice notice)
     {
         return success(witnessNoticeService.rollbackWitnessNotice(noticeId, notice, getUsername(), SecurityUtils.getUserId()));
     }
@@ -172,7 +176,8 @@ public class SfWitnessNoticeController extends BaseController
     @Log(title = "见证通知撤回", businessType = BusinessType.UPDATE)
     @PreAuthorize("@ss.hasPermi('planManagement:witnessNotice:query') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
     @PostMapping("/{noticeId}/withdraw")
-    public AjaxResult withdraw(@PathVariable Long noticeId, @RequestBody(required = false) SfWitnessNotice notice)
+    public AjaxResult withdraw(@PathVariable Long noticeId,
+            @Validated @RequestBody(required = false) SfWitnessNotice notice)
     {
         return success(witnessNoticeService.withdrawWitnessNotice(noticeId, notice, getUsername(), SecurityUtils.getUserId()));
     }
@@ -180,7 +185,8 @@ public class SfWitnessNoticeController extends BaseController
     @Log(title = "见证通知终止", businessType = BusinessType.UPDATE)
     @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowTerminatePermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
     @PostMapping("/{noticeId}/terminate")
-    public AjaxResult terminate(@PathVariable Long noticeId, @RequestBody(required = false) SfWitnessNotice notice)
+    public AjaxResult terminate(@PathVariable Long noticeId,
+            @Validated @RequestBody(required = false) SfWitnessNotice notice)
     {
         return success(witnessNoticeService.terminateWitnessNotice(noticeId, notice, getUsername(), SecurityUtils.getUserId()));
     }

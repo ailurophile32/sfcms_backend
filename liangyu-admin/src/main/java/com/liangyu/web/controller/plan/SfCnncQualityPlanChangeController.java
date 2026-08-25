@@ -22,6 +22,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -103,7 +104,7 @@ public class SfCnncQualityPlanChangeController extends BaseController
     @Log(title = "中核质量计划变更单", businessType = BusinessType.INSERT)
     @PreAuthorize("@ss.hasPermi('planManagement:cnncQualityPlanChange:add')")
     @PostMapping
-    public AjaxResult add(@RequestBody SfCnncQualityPlanChange change)
+    public AjaxResult add(@Validated @RequestBody SfCnncQualityPlanChange change)
     {
         return success(changeService.insertCnncQualityPlanChange(change, getUsername(), SecurityUtils.getUserId()));
     }
@@ -112,7 +113,7 @@ public class SfCnncQualityPlanChangeController extends BaseController
     @Log(title = "中核质量计划变更单", businessType = BusinessType.UPDATE)
     @PreAuthorize("@ss.hasPermi('planManagement:cnncQualityPlanChange:edit')")
     @PutMapping
-    public AjaxResult edit(@RequestBody SfCnncQualityPlanChange change)
+    public AjaxResult edit(@Validated @RequestBody SfCnncQualityPlanChange change)
     {
         return toAjax(changeService.updateCnncQualityPlanChange(change, getUsername(), SecurityUtils.getUserId()));
     }
@@ -130,7 +131,8 @@ public class SfCnncQualityPlanChangeController extends BaseController
     @Log(title = "中核质量计划变更单办理", businessType = BusinessType.UPDATE)
     @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).CNNC_QUALITY_PLAN_CHANGE.code()) or @ss.hasAnyPermi('planManagement:cnncQualityPlanChange:add,planManagement:cnncQualityPlanChange:edit')")
     @PostMapping("/{changeId}/submit")
-    public AjaxResult submit(@PathVariable Long changeId, @RequestBody(required = false) SfCnncQualityPlanChange change)
+    public AjaxResult submit(@PathVariable Long changeId,
+            @Validated @RequestBody(required = false) SfCnncQualityPlanChange change)
     {
         return success(changeService.submitCnncQualityPlanChange(changeId, change, getUsername(),
                 SecurityUtils.getUserId(), hasDraftSubmitPermission()));
@@ -149,7 +151,8 @@ public class SfCnncQualityPlanChangeController extends BaseController
     @Log(title = "中核质量计划变更单驳回", businessType = BusinessType.UPDATE)
     @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).CNNC_QUALITY_PLAN_CHANGE.code())")
     @PostMapping("/{changeId}/reject")
-    public AjaxResult reject(@PathVariable Long changeId, @RequestBody(required = false) SfCnncQualityPlanChange change)
+    public AjaxResult reject(@PathVariable Long changeId,
+            @Validated @RequestBody(required = false) SfCnncQualityPlanChange change)
     {
         return success(changeService.rejectCnncQualityPlanChange(changeId, change, getUsername(), SecurityUtils.getUserId()));
     }
@@ -158,7 +161,8 @@ public class SfCnncQualityPlanChangeController extends BaseController
     @Log(title = "中核质量计划变更单回退", businessType = BusinessType.UPDATE)
     @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).CNNC_QUALITY_PLAN_CHANGE.code())")
     @PostMapping("/{changeId}/rollback")
-    public AjaxResult rollback(@PathVariable Long changeId, @RequestBody(required = false) SfCnncQualityPlanChange change)
+    public AjaxResult rollback(@PathVariable Long changeId,
+            @Validated @RequestBody(required = false) SfCnncQualityPlanChange change)
     {
         return success(changeService.rollbackCnncQualityPlanChange(changeId, change, getUsername(),
                 SecurityUtils.getUserId()));
@@ -168,7 +172,8 @@ public class SfCnncQualityPlanChangeController extends BaseController
     @Log(title = "中核质量计划变更单撤回", businessType = BusinessType.UPDATE)
     @PreAuthorize("@ss.hasPermi('planManagement:cnncQualityPlanChange:query') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).CNNC_QUALITY_PLAN_CHANGE.code())")
     @PostMapping("/{changeId}/withdraw")
-    public AjaxResult withdraw(@PathVariable Long changeId, @RequestBody(required = false) SfCnncQualityPlanChange change)
+    public AjaxResult withdraw(@PathVariable Long changeId,
+            @Validated @RequestBody(required = false) SfCnncQualityPlanChange change)
     {
         return success(changeService.withdrawCnncQualityPlanChange(changeId, change, getUsername(),
                 SecurityUtils.getUserId()));
@@ -178,7 +183,8 @@ public class SfCnncQualityPlanChangeController extends BaseController
     @Log(title = "中核质量计划变更单终止流程", businessType = BusinessType.UPDATE)
     @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowTerminatePermission(T(com.liangyu.system.enums.BusinessFormKey).CNNC_QUALITY_PLAN_CHANGE.code())")
     @PostMapping("/{changeId}/terminate")
-    public AjaxResult terminate(@PathVariable Long changeId, @RequestBody(required = false) SfCnncQualityPlanChange change)
+    public AjaxResult terminate(@PathVariable Long changeId,
+            @Validated @RequestBody(required = false) SfCnncQualityPlanChange change)
     {
         return success(changeService.terminateCnncQualityPlanChange(changeId, change, getUsername(),
                 SecurityUtils.getUserId()));

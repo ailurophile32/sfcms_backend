@@ -20,6 +20,7 @@ import com.liangyu.system.utils.SfNuclearQualityPlanOrderBy;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -90,7 +91,7 @@ public class SfNuclearQualityPlanController extends BaseController
     @Log(title = "核电质量计划", businessType = BusinessType.INSERT)
     @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:add')")
     @PostMapping
-    public AjaxResult add(@RequestBody SfNuclearQualityPlan plan)
+    public AjaxResult add(@Validated @RequestBody SfNuclearQualityPlan plan)
     {
         return success(planService.insertNuclearQualityPlan(plan, getUsername(), SecurityUtils.getUserId()));
     }
@@ -99,7 +100,7 @@ public class SfNuclearQualityPlanController extends BaseController
     @Log(title = "核电质量计划", businessType = BusinessType.UPDATE)
     @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:edit')")
     @PutMapping
-    public AjaxResult edit(@RequestBody SfNuclearQualityPlan plan)
+    public AjaxResult edit(@Validated @RequestBody SfNuclearQualityPlan plan)
     {
         return toAjax(planService.updateNuclearQualityPlan(plan, getUsername(), SecurityUtils.getUserId()));
     }
@@ -117,7 +118,8 @@ public class SfNuclearQualityPlanController extends BaseController
     @Log(title = "核电质量计划办理", businessType = BusinessType.UPDATE)
     @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).NUCLEAR_QUALITY_PLAN.code()) or @ss.hasAnyPermi('planManagement:nuclearQualityPlan:add,planManagement:nuclearQualityPlan:edit')")
     @PostMapping("/{planId}/submit")
-    public AjaxResult submit(@PathVariable Long planId, @RequestBody(required = false) SfNuclearQualityPlan plan)
+    public AjaxResult submit(@PathVariable Long planId,
+            @Validated @RequestBody(required = false) SfNuclearQualityPlan plan)
     {
         return success(planService.submitNuclearQualityPlan(planId, plan, getUsername(), operatorDisplayName(),
                 SecurityUtils.getUserId(), hasDraftSubmitPermission()));
@@ -136,7 +138,8 @@ public class SfNuclearQualityPlanController extends BaseController
     @Log(title = "核电质量计划驳回", businessType = BusinessType.UPDATE)
     @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).NUCLEAR_QUALITY_PLAN.code())")
     @PostMapping("/{planId}/reject")
-    public AjaxResult reject(@PathVariable Long planId, @RequestBody(required = false) SfNuclearQualityPlan plan)
+    public AjaxResult reject(@PathVariable Long planId,
+            @Validated @RequestBody(required = false) SfNuclearQualityPlan plan)
     {
         return success(planService.rejectNuclearQualityPlan(planId, plan, getUsername(), SecurityUtils.getUserId()));
     }
@@ -145,7 +148,8 @@ public class SfNuclearQualityPlanController extends BaseController
     @Log(title = "核电质量计划回退", businessType = BusinessType.UPDATE)
     @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).NUCLEAR_QUALITY_PLAN.code())")
     @PostMapping("/{planId}/rollback")
-    public AjaxResult rollback(@PathVariable Long planId, @RequestBody(required = false) SfNuclearQualityPlan plan)
+    public AjaxResult rollback(@PathVariable Long planId,
+            @Validated @RequestBody(required = false) SfNuclearQualityPlan plan)
     {
         return success(planService.rollbackNuclearQualityPlan(planId, plan, getUsername(), SecurityUtils.getUserId()));
     }
@@ -154,7 +158,8 @@ public class SfNuclearQualityPlanController extends BaseController
     @Log(title = "核电质量计划撤回", businessType = BusinessType.UPDATE)
     @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:query') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).NUCLEAR_QUALITY_PLAN.code())")
     @PostMapping("/{planId}/withdraw")
-    public AjaxResult withdraw(@PathVariable Long planId, @RequestBody(required = false) SfNuclearQualityPlan plan)
+    public AjaxResult withdraw(@PathVariable Long planId,
+            @Validated @RequestBody(required = false) SfNuclearQualityPlan plan)
     {
         return success(planService.withdrawNuclearQualityPlan(planId, plan, getUsername(), SecurityUtils.getUserId()));
     }
@@ -163,7 +168,8 @@ public class SfNuclearQualityPlanController extends BaseController
     @Log(title = "核电质量计划终止流程", businessType = BusinessType.UPDATE)
     @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowTerminatePermission(T(com.liangyu.system.enums.BusinessFormKey).NUCLEAR_QUALITY_PLAN.code())")
     @PostMapping("/{planId}/terminate")
-    public AjaxResult terminate(@PathVariable Long planId, @RequestBody(required = false) SfNuclearQualityPlan plan)
+    public AjaxResult terminate(@PathVariable Long planId,
+            @Validated @RequestBody(required = false) SfNuclearQualityPlan plan)
     {
         return success(planService.terminateNuclearQualityPlan(planId, plan, getUsername(), SecurityUtils.getUserId()));
     }

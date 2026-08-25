@@ -164,6 +164,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <update id="updateWorkflowConfigPublishInfo" parameterType="com.liangyu.system.domain.SysWorkflowConfig">
         update sys_workflow_config
         set status = #{status},
+            version = #{version},
             form_type = #{formType},
             form_key = #{formKey},
             manager_user_id = #{managerUserId},
