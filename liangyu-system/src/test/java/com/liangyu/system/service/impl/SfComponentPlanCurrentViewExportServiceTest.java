@@ -103,7 +103,8 @@ class SfComponentPlanCurrentViewExportServiceTest
         when(preferenceService.selectDefaultOverrides("plan-component-plan-detail"))
             .thenReturn(List.of(defaultColumn("jobNo", "生产工号")));
         SfComponentPlanCurrentViewExportRequest request = request(CurrentViewExportScope.SELECTED,
-            "plan-component-plan-detail", List.of(column("jobNo", 160), column("workArea", 140)));
+            "plan-component-plan-detail", List.of(column("jobNo", 160), column("refDrawingNo", 180),
+                column("workArea", 140)));
         request.setPlanId(7L);
         request.setDetailIds(List.of(71L, 72L));
         request.setOrderByColumn("jobNo");
@@ -117,7 +118,8 @@ class SfComponentPlanCurrentViewExportServiceTest
             Sheet sheet = workbook.getSheet("部套件计划当前明细");
             assertEquals("生产工号", sheet.getRow(0).getCell(0).getStringCellValue());
             assertEquals("A-001", sheet.getRow(1).getCell(0).getStringCellValue());
-            assertEquals("装配工区", sheet.getRow(1).getCell(1).getStringCellValue());
+            assertEquals("REF-A-001", sheet.getRow(1).getCell(1).getStringCellValue());
+            assertEquals("装配工区", sheet.getRow(1).getCell(2).getStringCellValue());
             assertEquals("B-002", sheet.getRow(2).getCell(0).getStringCellValue());
         }
         org.mockito.Mockito.verify(preferenceService)
@@ -218,6 +220,7 @@ class SfComponentPlanCurrentViewExportServiceTest
         detail.setDetailId(detailId);
         detail.setPlanId(planId);
         detail.setJobNo(jobNo);
+        detail.setRefDrawingNo("REF-" + jobNo);
         detail.setComponentName("部套A");
         detail.setProcessName("装配");
         detail.setStartDate(new Date(1_700_000_000_000L));

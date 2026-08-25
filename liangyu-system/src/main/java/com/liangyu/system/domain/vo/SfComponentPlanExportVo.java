@@ -27,6 +27,9 @@ public class SfComponentPlanExportVo
     @Excel(name = "工号")
     private String jobNo;
 
+    @Excel(name = "参考图号")
+    private String refDrawingNo;
+
     @Excel(name = "名称")
     private String componentName;
 

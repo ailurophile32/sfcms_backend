@@ -1,7 +1,7 @@
 -- ----------------------------
 -- 部套件计划表、菜单权限与工区字典引用
 -- 说明：维护月度部套件作业计划和工序明细，为厂内见证计划联动提供前序计划数据。
--- 约束：计划年月每月唯一；同一计划下工号、名称、工序、工区构成明细唯一口径。
+-- 约束：计划年月每月唯一；同一计划下工号、参考图号、名称、工序、开工日期构成明细唯一口径。
 -- ----------------------------
 
 CREATE TABLE IF NOT EXISTS `sf_component_plan` (
@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS `sf_component_plan_detail` (
   `detail_id` bigint NOT NULL AUTO_INCREMENT COMMENT '部套件计划明细ID',
   `plan_id` bigint NOT NULL COMMENT '部套件计划ID',
   `job_no` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL DEFAULT '' COMMENT '工号',
+  `ref_drawing_no` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL DEFAULT '' COMMENT '参考图号',
   `component_name` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL DEFAULT '' COMMENT '名称',
   `process_name` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL DEFAULT '' COMMENT '工序',
   `process_value` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL DEFAULT '' COMMENT '工序业务字典值，匹配plan_process字典value',
@@ -38,7 +39,7 @@ CREATE TABLE IF NOT EXISTS `sf_component_plan_detail` (
   `update_time` datetime NULL DEFAULT NULL COMMENT '更新时间',
   `remark` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '备注',
   PRIMARY KEY (`detail_id`) USING BTREE,
-  UNIQUE KEY `uk_sf_cpd_unique` (`plan_id`, `job_no`, `component_name`, `process_name`, `work_area`) USING BTREE,
+  UNIQUE KEY `uk_sf_cpd_unique` (`plan_id`, `job_no`, `ref_drawing_no`, `component_name`, `process_name`, `start_date`) USING BTREE,
   KEY `idx_sf_cpd_plan` (`plan_id`) USING BTREE,
   KEY `idx_sf_cpd_process_value` (`process_value`) USING BTREE,
   KEY `idx_sf_cpd_plan_del` (`plan_id`, `del_flag`) USING BTREE,

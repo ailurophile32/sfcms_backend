@@ -22,6 +22,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <id     property="detailId"      column="detail_id"      />
         <result property="planId"        column="plan_id"        />
         <result property="jobNo"         column="job_no"         />
+        <result property="refDrawingNo"   column="ref_drawing_no" />
         <result property="componentName" column="component_name" />
         <result property="processName"   column="process_name"   />
         <result property="processValue"  column="process_value"  />
@@ -43,7 +44,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </sql>
 
     <sql id="selectComponentPlanDetailVo">
-        select detail_id, plan_id, job_no, component_name, process_name, process_value, start_date,
+        select detail_id, plan_id, job_no, ref_drawing_no, component_name, process_name, process_value, start_date,
                finish_date, work_area, del_flag, create_by, create_time, update_by, update_time, remark
         from sf_component_plan_detail
     </sql>
@@ -143,6 +144,9 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="jobNo != null and jobNo != ''">
                 AND job_no like concat('%', #{jobNo}, '%')
             </if>
+            <if test="refDrawingNo != null and refDrawingNo != ''">
+                AND ref_drawing_no like concat('%', #{refDrawingNo}, '%')
+            </if>
             <if test="componentName != null and componentName != ''">
                 AND component_name like concat('%', #{componentName}, '%')
             </if>
@@ -155,6 +159,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="filter != null and filter != ''">
                 AND (
                     job_no like concat('%', #{filter}, '%')
+                    OR ref_drawing_no like concat('%', #{filter}, '%')
                     OR component_name like concat('%', #{filter}, '%')
                     OR process_name like concat('%', #{filter}, '%')
                     OR exists (
@@ -184,20 +189,21 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <include refid="selectComponentPlanDetailVo"/>
         where plan_id = #{planId}
           and job_no = #{jobNo}
+          and ref_drawing_no = #{refDrawingNo}
           and component_name = #{componentName}
           and process_name = #{processName}
-          and work_area = #{workArea}
+          and start_date = #{startDate}
         limit 1
     </select>
 
     <insert id="insertComponentPlanDetail" parameterType="com.liangyu.system.domain.SfComponentPlanDetail" useGeneratedKeys="true" keyProperty="detailId">
         insert into sf_component_plan_detail(
-            plan_id, job_no, component_name, process_name, process_value, start_date, finish_date, work_area, del_flag,
+            plan_id, job_no, ref_drawing_no, component_name, process_name, process_value, start_date, finish_date, work_area, del_flag,
             <if test="remark != null">remark,</if>
             <if test="createBy != null and createBy != ''">create_by,</if>
             create_time, update_time
         ) values (
-            #{planId}, #{jobNo}, #{componentName}, #{processName}, #{processValue}, #{startDate}, #{finishDate}, #{workArea}, '0',
+            #{planId}, #{jobNo}, #{refDrawingNo}, #{componentName}, #{processName}, #{processValue}, #{startDate}, #{finishDate}, #{workArea}, '0',
             <if test="remark != null">#{remark},</if>
             <if test="createBy != null and createBy != ''">#{createBy},</if>
             sysdate(), sysdate()
@@ -208,6 +214,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         update sf_component_plan_detail
         <set>
             job_no = #{jobNo},
+            ref_drawing_no = #{refDrawingNo},
             component_name = #{componentName},
             process_name = #{processName},
             process_value = #{processValue},
@@ -224,9 +231,14 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <update id="restoreComponentPlanDetail" parameterType="com.liangyu.system.domain.SfComponentPlanDetail">
         update sf_component_plan_detail
-        set process_value = #{processValue},
+        set job_no = #{jobNo},
+            ref_drawing_no = #{refDrawingNo},
+            component_name = #{componentName},
+            process_name = #{processName},
+            process_value = #{processValue},
             start_date = #{startDate},
             finish_date = #{finishDate},
+            work_area = #{workArea},
             del_flag = '0',
             update_by = #{updateBy},
             update_time = sysdate()

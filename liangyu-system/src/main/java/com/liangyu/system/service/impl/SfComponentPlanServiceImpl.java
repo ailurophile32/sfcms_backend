@@ -134,8 +134,9 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
     {
         Map<String, List<String>> headers = new LinkedHashMap<>();
         headers.put("jobNo", List.of("工号"));
+        headers.put("refDrawingNo", List.of("参考图号", "图号"));
         headers.put("componentName", List.of("名称"));
-        headers.put("processName", List.of("工序", "工序简述"));
+        headers.put("processName", List.of("工序简述", "工序"));
         headers.put("startDate", List.of("开工日期"));
         headers.put("finishDate", List.of("完工日期"));
         headers.put("workArea", List.of("工区"));
@@ -151,6 +152,8 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
     {
         Map<String, String> comments = new LinkedHashMap<>();
         comments.put("jobNo", "必填，填写部套件计划对应工号。");
+        comments.put("refDrawingNo", "必填，填写部套件对应参考图号。");
+        comments.put("componentName", "必填，填写部套件名称。");
         comments.put("processName", "必填，仅可填写系统维护的作业计划工序。");
         comments.put("startDate", "必填，填写日期格式 yyyy-MM-dd。");
         comments.put("finishDate", "必填，填写日期格式 yyyy-MM-dd，且不能早于开工日期。");
@@ -366,6 +369,7 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
                 row.setPlanId(plan.getPlanId());
                 row.setPlanMonth(plan.getPlanMonth());
                 row.setJobNo(detail.getJobNo());
+                row.setRefDrawingNo(detail.getRefDrawingNo());
                 row.setComponentName(detail.getComponentName());
                 row.setProcessName(detail.getProcessName());
                 row.setStartDate(detail.getStartDate());
@@ -516,6 +520,7 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
         SfComponentPlanDetail query = new SfComponentPlanDetail();
         query.setPlanId(planId);
         query.setJobNo(StringUtils.trimToNull(request.getJobNo()));
+        query.setRefDrawingNo(StringUtils.trimToNull(request.getRefDrawingNo()));
         query.setComponentName(StringUtils.trimToNull(request.getComponentName()));
         query.setProcessName(StringUtils.trimToNull(request.getProcessName()));
         query.setWorkArea(StringUtils.trimToNull(request.getWorkArea()));
@@ -571,6 +576,8 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
     {
         Map<String, CurrentViewExcelExporter.Column<SfComponentPlanDetail>> registry = new LinkedHashMap<>();
         registry.put("jobNo", registeredColumn("jobNo", "工号", 160, SfComponentPlanDetail::getJobNo));
+        registry.put("refDrawingNo", registeredColumn("refDrawingNo", "参考图号", 180,
+            SfComponentPlanDetail::getRefDrawingNo));
         registry.put("componentName", registeredColumn("componentName", "名称", 180,
             SfComponentPlanDetail::getComponentName));
         registry.put("processName", registeredColumn("processName", "工序", 260,
@@ -654,6 +661,8 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
         {
             case "jobNo" -> Comparator.comparing(SfComponentPlanDetail::getJobNo,
                 Comparator.nullsLast(String::compareTo));
+            case "refDrawingNo" -> Comparator.comparing(SfComponentPlanDetail::getRefDrawingNo,
+                Comparator.nullsLast(String::compareTo));
             case "componentName" -> Comparator.comparing(SfComponentPlanDetail::getComponentName,
                 Comparator.nullsLast(String::compareTo));
             case "processName" -> Comparator.comparing(SfComponentPlanDetail::getProcessName,
@@ -733,7 +742,7 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
         validateDetail(detail);
         if (!checkDetailUnique(detail))
         {
-            throw new ServiceException("保存失败：工号、名称、工序和工区已存在");
+            throw new ServiceException("保存失败：" + buildDetailDuplicateReason(detail));
         }
         detail.setUpdateBy(operName);
         int rows = componentPlanMapper.updateComponentPlanDetail(detail);
@@ -847,11 +856,10 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
         {
             detail.setPlanId(plan.getPlanId());
             SfComponentPlanDetail existed = componentPlanMapper.selectComponentPlanDetailByUniqueKeyForRestore(detail);
-            if (existed != null && !replace && "0".equals(existed.getDelFlag()))
+            if (existed != null && "0".equals(existed.getDelFlag()))
             {
                 parseResult.skippedRows++;
-                String reason = "工号[" + detail.getJobNo() + "]、名称[" + detail.getComponentName()
-                    + "]、工序[" + detail.getProcessName() + "]、工区[" + detail.getWorkArea() + "]已存在";
+                String reason = buildDetailDuplicateReason(detail);
                 ImportRowLocation location = parseResult.validRowLocations.get(detail);
                 addError(parseResult.errors, location == null ? -1 : location.rowIndex + 1, reason);
                 if (location != null)
@@ -860,16 +868,29 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
                 }
                 continue;
             }
+            int affectedRows;
             if (existed == null)
             {
                 detail.setCreateBy(operName);
-                componentPlanMapper.insertComponentPlanDetail(detail);
+                affectedRows = componentPlanMapper.insertComponentPlanDetail(detail);
             }
             else
             {
                 detail.setDetailId(existed.getDetailId());
                 detail.setUpdateBy(operName);
-                componentPlanMapper.restoreComponentPlanDetail(detail);
+                affectedRows = componentPlanMapper.restoreComponentPlanDetail(detail);
+            }
+            if (affectedRows <= 0)
+            {
+                parseResult.skippedRows++;
+                String reason = "明细状态已变化，请重新导入：" + buildDetailDuplicateReason(detail);
+                ImportRowLocation location = parseResult.validRowLocations.get(detail);
+                addError(parseResult.errors, location == null ? -1 : location.rowIndex + 1, reason);
+                if (location != null)
+                {
+                    parseResult.errorMarks.add(location.toErrorMark(reason));
+                }
+                continue;
             }
             successRows++;
         }
@@ -903,8 +924,7 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
                 continue;
             }
             parseResult.skippedRows++;
-            String reason = "工号[" + detail.getJobNo() + "]、名称[" + detail.getComponentName()
-                + "]、工序[" + detail.getProcessName() + "]、工区[" + detail.getWorkArea() + "]已存在";
+            String reason = buildDetailDuplicateReason(detail);
             ImportRowLocation location = parseResult.validRowLocations.get(detail);
             addError(parseResult.errors, location == null ? -1 : location.rowIndex + 1, reason);
             if (location != null)
@@ -1059,7 +1079,7 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
                     String key = buildDetailKey(detail);
                     if (!importKeys.add(key))
                     {
-                        throw new ServiceException("文件内存在重复明细");
+                        throw new ServiceException("文件内存在重复明细：" + buildDetailDuplicateReason(detail));
                     }
                     result.validRows.add(detail);
                     result.validRowLocations.put(detail, new ImportRowLocation(sheet.getSheetName(), i,
@@ -1095,8 +1115,9 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
      */
     private int resolveErrorColumnIndex(String reason, Map<String, Integer> header)
     {
-        String columnKey = StringUtils.startsWith(reason, "名称") ? "componentName"
-            : StringUtils.startsWith(reason, "工序") ? "processName"
+        String columnKey = StringUtils.startsWith(reason, "参考图号") ? "refDrawingNo"
+            : StringUtils.startsWith(reason, "名称") ? "componentName"
+                : StringUtils.startsWith(reason, "工序") ? "processName"
                 : StringUtils.startsWith(reason, "开工日期") ? "startDate"
                     : StringUtils.startsWith(reason, "完工日期") ? "finishDate"
                         : StringUtils.startsWith(reason, "工区") ? "workArea" : "jobNo";
@@ -1153,6 +1174,7 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
     {
         SfComponentPlanDetail detail = new SfComponentPlanDetail();
         detail.setJobNo(readText(row, header.get("jobNo")));
+        detail.setRefDrawingNo(readText(row, header.get("refDrawingNo")));
         detail.setComponentName(readText(row, header.get("componentName")));
         SfDictData matchedProcess = matchPlanProcessDict(readText(row, header.get("processName")), planProcesses);
         detail.setProcessValue(matchedProcess.getDictValue());
@@ -1167,6 +1189,7 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
     {
         return StringUtils.isAllBlank(
             readText(row, header.get("jobNo")),
+            readText(row, header.get("refDrawingNo")),
             readText(row, header.get("componentName")),
             readText(row, header.get("processName")),
             readText(row, header.get("startDate")),
@@ -1227,9 +1250,23 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
     private void normalizeDetail(SfComponentPlanDetail detail)
     {
         detail.setJobNo(StringUtils.trimToEmpty(detail.getJobNo()));
+        detail.setRefDrawingNo(StringUtils.trimToEmpty(detail.getRefDrawingNo()));
         detail.setComponentName(StringUtils.trimToEmpty(detail.getComponentName()));
         detail.setProcessName(StringUtils.trimToEmpty(detail.getProcessName()));
+        detail.setStartDate(normalizeDate(detail.getStartDate()));
+        detail.setFinishDate(normalizeDate(detail.getFinishDate()));
         detail.setWorkArea(StringUtils.trimToEmpty(detail.getWorkArea()));
+    }
+
+    /**
+     * 将数据库 DATE 字段统一归一化到日精度。
+     *
+     * @param value 接口或 Excel 解析得到的日期
+     * @return 去除时分秒后的日期；输入为空时返回空
+     */
+    private Date normalizeDate(Date value)
+    {
+        return value == null ? null : DateUtils.dateTime("yyyy-MM-dd", formatDate(value, "yyyy-MM-dd"));
     }
 
     private void validateDetail(SfComponentPlanDetail detail)
@@ -1237,6 +1274,10 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
         if (StringUtils.isBlank(detail.getJobNo()))
         {
             throw new ServiceException("工号不能为空");
+        }
+        if (StringUtils.isBlank(detail.getRefDrawingNo()))
+        {
+            throw new ServiceException("参考图号不能为空");
         }
         if (StringUtils.isBlank(detail.getComponentName()))
         {
@@ -1262,6 +1303,19 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
         {
             throw new ServiceException("完工日期不能早于开工日期");
         }
+    }
+
+    /**
+     * 构造与数据库唯一索引一致的明细重复提示。
+     *
+     * @param detail 已归一化且完成必填校验的明细
+     * @return 面向导入和编辑场景的重复原因
+     */
+    private String buildDetailDuplicateReason(SfComponentPlanDetail detail)
+    {
+        return "工号[" + detail.getJobNo() + "]、参考图号[" + detail.getRefDrawingNo() + "]、名称["
+            + detail.getComponentName() + "]、工序简述[" + detail.getProcessName() + "]、开工日期["
+            + formatDate(detail.getStartDate(), "yyyy-MM-dd") + "]已存在";
     }
 
     private boolean checkDetailUnique(SfComponentPlanDetail detail)
@@ -1358,7 +1412,8 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
 
     private String buildDetailKey(SfComponentPlanDetail detail)
     {
-        return detail.getJobNo() + "|" + detail.getComponentName() + "|" + detail.getProcessName() + "|" + detail.getWorkArea();
+        return detail.getJobNo() + "|" + detail.getRefDrawingNo() + "|" + detail.getComponentName()
+            + "|" + detail.getProcessName() + "|" + formatDate(detail.getStartDate(), "yyyy-MM-dd");
     }
 
     private void addError(List<Map<String, Object>> errors, int rowNumber, String reason)
