@@ -327,8 +327,9 @@ public class SysTableConfigurationServiceImpl implements ISysTableConfigurationS
         return switch (propertyKey)
         {
             case "placeholder" -> validatePlaceholder(value);
-            case "maxLength" -> validatePositiveInteger(value, propertyKey);
-            case "allowClear", "showSearch" -> validateBoolean(value, propertyKey);
+            case "maxLength", "rows" -> validatePositiveInteger(value, propertyKey);
+            case "allowClear", "showSearch", "showCount" ->
+                    validateBoolean(value, propertyKey);
             default -> throw new ServiceException("未知表单控件属性：" + propertyKey);
         };
     }

@@ -95,12 +95,12 @@ class TableConfigurationRegistryTest
     }
 
     @Test
-    void productionScheduleRegistersCompleteListAndEditFormMetadata()
+    void productionScheduleRegistersCompleteListAddAndEditFormMetadata()
     {
         TableConfigurationRegistry.TableDefinition table =
                 TableConfigurationRegistry.requireDefinition("plan-production-schedule");
 
-        assertFalse(table.supportsFormStage(TableConfigurationRegistry.FormStage.ADD));
+        assertTrue(table.supportsFormStage(TableConfigurationRegistry.FormStage.ADD));
         assertTrue(table.supportsFormStage(TableConfigurationRegistry.FormStage.EDIT));
         assertEquals("生产调度计划", table.menuName());
         assertEquals(Set.of(
@@ -109,6 +109,13 @@ class TableConfigurationRegistryTest
                 "sourceFileName",
                 "manufacturingPlanCount",
                 "createTime"), table.listColumnKeys());
+        assertEquals(Set.of(
+                "planCycle",
+                "meetingTitle",
+                "meetingDate",
+                "sourceFileName",
+                "remark"), table.formFields()
+                        .get(TableConfigurationRegistry.FormStage.ADD).keySet());
         assertEquals(Set.of(
                 "planCycle",
                 "meetingDate",
@@ -149,10 +156,25 @@ class TableConfigurationRegistryTest
         assertEquals(TableConfigurationRegistry.FormComponent.READ_ONLY,
                 createTime.defaultComponent());
 
-        assertThrows(ServiceException.class,
-                () -> TableConfigurationRegistry.requireFormStage(
+        TableConfigurationRegistry.FormFieldDefinition meetingTitle =
+                TableConfigurationRegistry.requireFormField(
                         "plan-production-schedule",
-                        TableConfigurationRegistry.FormStage.ADD));
+                        TableConfigurationRegistry.FormStage.ADD,
+                        "meetingTitle");
+        assertTrue(meetingTitle.codeRequired());
+        assertEquals(TableConfigurationRegistry.FormComponent.INPUT,
+                meetingTitle.defaultComponent());
+
+        TableConfigurationRegistry.FormFieldDefinition remark =
+                TableConfigurationRegistry.requireFormField(
+                        "plan-production-schedule",
+                        TableConfigurationRegistry.FormStage.ADD,
+                        "remark");
+        assertEquals(TableConfigurationRegistry.FormComponent.TEXTAREA,
+                remark.defaultComponent());
+        assertEquals(Set.of("placeholder", "maxLength", "rows", "showCount"),
+                remark.allowedProperties().get(
+                        TableConfigurationRegistry.FormComponent.TEXTAREA));
         assertThrows(ServiceException.class,
                 () -> TableConfigurationRegistry.requireFormField(
                         "plan-production-schedule",

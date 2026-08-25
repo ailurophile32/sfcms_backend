@@ -64,7 +64,7 @@ class SysTableConfigurationServiceImplTest
         assertEquals("生产调度计划", production.getMenuName());
         assertEquals(5, production.getListColumnCount());
         assertTrue(production.isListMetadataComplete());
-        assertFalse(production.isSupportsAddForm());
+        assertTrue(production.isSupportsAddForm());
         assertTrue(production.isSupportsEditForm());
         assertTrue(production.isListConfigured());
         assertFalse(production.isFormConfigured());
@@ -110,7 +110,7 @@ class SysTableConfigurationServiceImplTest
         assertEquals("调度日期", production.getListColumns().get(0).getCodeDisplayName());
         assertEquals(1, production.getRegions().size());
         assertEquals(4, production.getEditFields().size());
-        assertTrue(production.getAddFields().isEmpty());
+        assertEquals(5, production.getAddFields().size());
 
         SysTableRegistrationDetailVo users = service.selectRegistration("system-user");
         assertFalse(users.isListMetadataComplete());
@@ -218,6 +218,33 @@ class SysTableConfigurationServiceImplTest
     }
 
     @Test
+    void textareaPropertiesAreValidatedAndPersisted() throws Exception
+    {
+        SysTableFormFieldDefaultMapper mapper = mock(SysTableFormFieldDefaultMapper.class);
+        SysTableConfigurationServiceImpl service = service(
+                mock(ISysTableColumnPreferenceService.class), mapper);
+        SysTableFormDefaultItem item = new SysTableFormDefaultItem();
+        item.setColumnKey("remark");
+        item.setAddComponent("textarea");
+        item.setAddProps(Map.of("rows", 6, "showCount", false, "maxLength", 300));
+        SysTableFormDefaultRequest request = new SysTableFormDefaultRequest();
+        request.setFields(List.of(item));
+
+        service.replaceFormDefaults("plan-production-schedule", "admin", request);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<SysTableFormFieldDefault>> captor =
+                ArgumentCaptor.forClass(List.class);
+        verify(mapper).upsertFormDefaults(captor.capture());
+        SysTableFormFieldDefault saved = captor.getValue().get(0);
+        assertEquals("textarea", saved.getAddComponent());
+        assertEquals(6, objectMapper.readTree(saved.getAddPropsJson()).get("rows").asInt());
+        assertFalse(objectMapper.readTree(saved.getAddPropsJson()).get("showCount").asBoolean());
+        assertEquals(300,
+                objectMapper.readTree(saved.getAddPropsJson()).get("maxLength").asInt());
+    }
+
+    @Test
     void invalidFormPropertyTypeFailsBeforeAnyMapperMutation()
     {
         SysTableFormFieldDefaultMapper mapper = mock(SysTableFormFieldDefaultMapper.class);
@@ -239,21 +266,21 @@ class SysTableConfigurationServiceImplTest
     }
 
     @Test
-    void unsupportedFormStageFailsBeforeAnyMapperMutation()
+    void tableWithoutFormConfigurationFailsBeforeAnyMapperMutation()
     {
         SysTableFormFieldDefaultMapper mapper = mock(SysTableFormFieldDefaultMapper.class);
         SysTableConfigurationServiceImpl service = service(
                 mock(ISysTableColumnPreferenceService.class), mapper);
         SysTableFormDefaultItem item = new SysTableFormDefaultItem();
-        item.setColumnKey("planCycle");
+        item.setColumnKey("userName");
         item.setAddVisible("1");
         SysTableFormDefaultRequest request = new SysTableFormDefaultRequest();
         request.setFields(List.of(item));
 
         ServiceException error = assertThrows(ServiceException.class,
-                () -> service.replaceFormDefaults("plan-production-schedule", "admin", request));
+                () -> service.replaceFormDefaults("system-user", "admin", request));
 
-        assertEquals("表格未开放新增表单配置：plan-production-schedule", error.getMessage());
+        assertEquals("表格未开放表单配置：system-user", error.getMessage());
         verifyNoInteractions(mapper);
     }
 

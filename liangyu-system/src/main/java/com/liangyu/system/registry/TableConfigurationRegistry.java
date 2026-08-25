@@ -50,6 +50,7 @@ public final class TableConfigurationRegistry
     public enum FormComponent
     {
         INPUT("input"),
+        TEXTAREA("textarea"),
         DATE_PICKER("date-picker"),
         SELECT("select"),
         READ_ONLY("read-only");
@@ -467,7 +468,7 @@ public final class TableConfigurationRegistry
         return Collections.unmodifiableMap(tables);
     }
 
-    /** 构造生产调度主列表及编辑表单的完整代码元数据。 */
+    /** 构造生产调度主列表及新增、编辑表单的完整代码元数据。 */
     private static TableDefinition createProductionScheduleDefinition()
     {
         Map<String, ColumnDefinition> columns = orderedColumns(
@@ -478,7 +479,19 @@ public final class TableConfigurationRegistry
                 listColumn("createTime", "导入时间", 180, 5));
 
         FormRegionDefinition basicRegion = region(
-                "plan-basic-info", "计划基本信息", 1, FormStage.EDIT);
+                "plan-basic-info", "计划基本信息", 1,
+                FormStage.ADD, FormStage.EDIT);
+        Map<String, FormFieldDefinition> addFields = orderedFormFields(
+                formField("planCycle", "调度日期", 1, true, false,
+                        basicRegion.regionKey(), FormComponent.INPUT),
+                formField("meetingTitle", "纪要标题", 2, true, false,
+                        basicRegion.regionKey(), FormComponent.INPUT),
+                formField("meetingDate", "会议日期", 3, true, false,
+                        basicRegion.regionKey(), FormComponent.DATE_PICKER),
+                formField("sourceFileName", "来源文件", 4, false, false,
+                        basicRegion.regionKey(), FormComponent.INPUT),
+                formField("remark", "备注", 5, false, false,
+                        basicRegion.regionKey(), FormComponent.TEXTAREA));
         Map<String, FormFieldDefinition> editFields = orderedFormFields(
                 formField("planCycle", "调度日期", 1, true, false,
                         basicRegion.regionKey(), FormComponent.INPUT),
@@ -491,6 +504,7 @@ public final class TableConfigurationRegistry
 
         Map<FormStage, Map<String, FormFieldDefinition>> formFields =
                 new EnumMap<>(FormStage.class);
+        formFields.put(FormStage.ADD, addFields);
         formFields.put(FormStage.EDIT, editFields);
         return new TableDefinition(
                 "plan-production-schedule",
@@ -581,6 +595,8 @@ public final class TableConfigurationRegistry
         return switch (component)
         {
             case INPUT -> Map.of(FormComponent.INPUT, Set.of("placeholder", "maxLength"));
+            case TEXTAREA -> Map.of(FormComponent.TEXTAREA,
+                    Set.of("placeholder", "maxLength", "rows", "showCount"));
             case DATE_PICKER -> Map.of(FormComponent.DATE_PICKER, Set.of("allowClear"));
             case SELECT -> Map.of(FormComponent.SELECT, Set.of("allowClear", "showSearch"));
             case READ_ONLY -> Collections.emptyMap();
