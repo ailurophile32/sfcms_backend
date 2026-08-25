@@ -304,8 +304,8 @@ class SfDispatchPlanServiceImplTest
             assertCommentContains(header, 0, "必填");
             assertCommentContains(header, 3, "系统维护");
             assertCommentContains(header, 4, "yyyy-MM-dd");
-            assertCommentContains(header, 6, "是、否");
-            assertCommentContains(header, 7, "系统维护");
+            assertCommentContains(header, 6, "系统维护");
+            assertEquals(7, header.getLastCellNum());
             assertNull(workbook.getSheet("行动项跟踪").getRow(0));
         }
     }

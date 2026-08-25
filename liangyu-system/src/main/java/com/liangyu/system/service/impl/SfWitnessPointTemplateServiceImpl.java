@@ -57,7 +57,7 @@ import com.liangyu.system.service.ISysDictTypeService;
  * 功能职责：实现见证点模板明细查询、保存、删除和导入校验。
  * 输入：Controller 传入的页面表单、筛选条件、Excel 明细和当前操作人。
  * 输出：模板明细数据、数据库影响行数或导入结果提示。
- * 约束：产品类型、工区、部件名称和作业计划工序必须保持唯一；是否核电和状态来自系统字典；
+ * 约束：产品类型、工区、部件名称和作业计划工序必须保持唯一；是否核电来自系统字典；
  * 导入仅自动新增缺失的见证点和作业计划工序字典项。
  *
  * @author codex
@@ -74,8 +74,6 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
     private static final String WITNESS_POINT_DICT = "witness_point";
 
     private static final String PLAN_PROCESS_DICT = "plan_process";
-
-    private static final String NORMAL_DISABLE_DICT = "sys_normal_disable";
 
     private static final long WITNESS_TEMPLATE_MENU_ID = 144L;
 

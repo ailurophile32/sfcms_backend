@@ -52,6 +52,11 @@ BEGIN
           AND perms IN ('system:tableColumn:edit', 'system:tableColumn:reset')
           AND remark = '表格默认设置工单04';
 
+        IF EXISTS (SELECT 1 FROM sys_menu WHERE parent_id = table_column_menu_id) THEN
+            SIGNAL SQLSTATE '45000'
+                SET MESSAGE_TEXT = '表格默认设置菜单下存在非本工单子菜单，回滚已中止';
+        END IF;
+
         DELETE FROM sys_menu
         WHERE menu_id = table_column_menu_id
           AND remark = '表格默认设置工单04';

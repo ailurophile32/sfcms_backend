@@ -239,7 +239,6 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         comments.put("processName", "必填，仅可填写系统维护的作业计划工序。");
         comments.put("planStartDate", "必填，填写日期格式 yyyy-MM-dd。");
         comments.put("planFinishDate", "必填，填写日期格式 yyyy-MM-dd，且不能早于计划开始日期。");
-        comments.put("isSupervised", "必填，仅可填写：是、否。");
         comments.put("workArea", "仅可填写系统维护的工区；空白时不绑定执行工区。");
         return comments;
     }
