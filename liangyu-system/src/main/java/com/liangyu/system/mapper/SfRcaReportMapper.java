@@ -1,0 +1,43 @@
+package com.liangyu.system.mapper;
+
+import com.liangyu.system.domain.SfRcaReport;
+import com.liangyu.system.domain.SfDictData;
+import com.liangyu.system.domain.vo.SfRcaSourcePlanOptionVo;
+import java.util.List;
+import org.apache.ibatis.annotations.Param;
+
+/** RCA 报告主表和来源计划下拉的数据访问接口。 */
+public interface SfRcaReportMapper
+{
+    /** 按完整结果集查询 RCA 列表，分页由 Controller 在 SQL 前启动。 */
+    List<SfRcaReport> selectRcaReportList(SfRcaReport report);
+
+    /** 按主键读取未删除 RCA 报告。 */
+    SfRcaReport selectRcaReportById(Long reportId);
+
+    /** 流程动作前加业务行锁，和实例行锁共同阻断并发推进。 */
+    SfRcaReport selectRcaReportByIdForUpdate(Long reportId);
+
+    /** 按报告编号查询未删除记录，用于唯一校验。 */
+    SfRcaReport selectRcaReportByNo(String reportNo);
+
+    /** 按稳定主键和字典类型读取启用项，业务名称只采用服务端快照。 */
+    SfDictData selectEnabledRcaDictData(@Param("dictCode") Long dictCode, @Param("dictType") String dictType);
+
+    /** 新增 RCA 草稿并回填主键。 */
+    int insertRcaReport(SfRcaReport report);
+
+    /** 更新 RCA 业务字段、流程摘要和分阶段 JSON。 */
+    int updateRcaReport(SfRcaReport report);
+
+    /** 批量逻辑删除服务层已经校验可删除的 RCA。 */
+    int deleteRcaReportByIds(Long[] reportIds);
+
+    /** 远程检索厂内见证计划，稳定 planId 作为下拉值。 */
+    List<SfRcaSourcePlanOptionVo> selectSourcePlanOptions(@Param("keyword") String keyword,
+            @Param("selectedValue") Long selectedValue, @Param("offset") long offset, @Param("pageSize") int pageSize);
+
+    /** 远程检索工作联系单，稳定 contactId 作为下拉值。 */
+    List<SfRcaSourcePlanOptionVo> selectWorkContactOptions(@Param("keyword") String keyword,
+            @Param("selectedValue") Long selectedValue, @Param("offset") long offset, @Param("pageSize") int pageSize);
+}

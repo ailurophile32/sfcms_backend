@@ -112,6 +112,13 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         limit 1
     </select>
 
+    <select id="selectEnabledWorkflowConfigs" resultMap="SysWorkflowConfigResult">
+        <include refid="selectWorkflowConfigVo"/>
+        where c.status = 0
+          and c.del_flag = '0'
+          and c.form_key is not null
+    </select>
+
     <insert id="insertWorkflowConfig" parameterType="com.liangyu.system.domain.SysWorkflowConfig" useGeneratedKeys="true" keyProperty="configId">
         insert into sys_workflow_config(
             flow_code, flow_name, form_type, form_key, version,

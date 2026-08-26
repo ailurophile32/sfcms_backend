@@ -479,8 +479,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
                 sections.add(section("problem", "问题登记", true));
                 sections.add(section("analysis", "组织原因分析", true));
                 sections.add(section("cause_review", "原因审核", true));
-                sections.add(section("duty", "责任判定", true));
-                sections.add(section("measure", "纠正措施", true));
+                sections.add(section("duty_measure", "责任判定与纠正措施", true));
                 sections.add(section("close_verify", "关闭验证", true));
                 break;
             case WITNESS_NOTICE:
@@ -564,20 +563,21 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         }
         if (businessForm == BusinessFormKey.RCA)
         {
-            nodes.add(node("问题登记", "填报", "监造工程师", "role",
-                    array("problem"), array("submit", "withdraw", "transfer", "communicate", "upload", "cc"), false, 0, false, null, new JSONArray()));
-            nodes.add(node("组织原因分析", "填报", "监造工程师", "department",
-                    array("analysis"), array("submit", "withdraw", "transfer", "communicate", "upload", "cc"), false, 7, false, null, new JSONArray()));
-            nodes.add(node("原因审核", "审批", "监造专员", "department",
-                    array("cause_review"), array("submit", "reject", "transfer", "communicate", "cc"), true, 3, false, null, new JSONArray()));
-            nodes.add(node("责任判定", "填报", "监造专员", "role",
-                    array("duty"), array("submit", "withdraw", "transfer", "communicate", "cc"), false, 3, false, null, new JSONArray()));
-            nodes.add(node("纠正措施", "填报", "监造专员", "role",
-                    array("measure"), array("submit", "withdraw", "transfer", "communicate", "cc"), false, 14, false, null, new JSONArray()));
-            nodes.add(node("关闭验证", "审批", "监造专员", "role",
-                    array("close_verify"), array("submit", "reject", "communicate", "print", "cc", "close"), true, 3, false, null, new JSONArray()));
-            nodes.add(node("COMPLETED", "完成", "结束", "系统", "role",
-                    new JSONArray(), new JSONArray(), false, 0));
+            nodes.add(node("PROBLEM", "问题登记", "填报", "监造工程师", "role",
+                    array("problem"), array("submit", "withdraw", "transfer", "communicate", "upload", "cc"), false, 0, "提交至组织原因分析"));
+            JSONObject analysis = node("ANALYSIS", "组织原因分析", "填报", "监造专员", "role",
+                    array("analysis"), array("submit", "withdraw", "transfer", "communicate", "upload", "cc"), false, 7, "提交至原因审核");
+            analysis.put("signMode", 1);
+            nodes.add(analysis);
+            nodes.add(node("CAUSE_REVIEW", "原因审核", "审批", "监造专员", "department",
+                    array("cause_review"), array("submit", "reject", "transfer", "communicate", "cc"), true, 3, "提交至责任判定与纠正措施"));
+            JSONObject combined = node("DUTY_MEASURE", "责任判定与纠正措施", "填报", "监造专员", "role",
+                    array("duty_measure"), array("submit", "withdraw", "transfer", "communicate", "cc"), false, 14, "提交至关闭验证");
+            combined.put("signMode", 1);
+            nodes.add(combined);
+            nodes.add(node("CLOSE_VERIFY", "关闭验证", "填报", "监造专员", "role",
+                    array("close_verify"), array("submit", "reject", "communicate", "print", "cc", "close"), true, 3, "提交"));
+            nodes.add(node("COMPLETED", "完成", "结束", "系统", "role", new JSONArray(), new JSONArray(), false, 0));
             return nodes;
         }
         if (businessForm == BusinessFormKey.WITNESS_NOTICE)

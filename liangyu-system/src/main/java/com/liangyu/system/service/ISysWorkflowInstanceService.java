@@ -72,6 +72,18 @@ public interface ISysWorkflowInstanceService
     SysWorkflowInstance advanceWorkflowInstance(Long instanceId, int expectedNodeIndex, String action, Long operatorUserId,
             String operator, String opinion, String updateBy, List<Long> additionalTargetAssigneeIds);
 
+    /**
+     * 为当前会签节点幂等追加办理人。
+     *
+     * 仅原节点办理人可邀请启用用户；新增任务沿用当前实例轮次且不完成邀请人的任务、不推进节点。
+     */
+    SysWorkflowInstance appendCurrentNodeAssignees(Long instanceId, int expectedNodeIndex, List<Long> userIds,
+            Long operatorUserId, String updateBy);
+
+    /** 当前待办人将本人任务转给启用用户，节点和轮次保持不变。 */
+    SysWorkflowInstance transferCurrentWorkflowTask(Long instanceId, int expectedNodeIndex, Long targetUserId,
+            Long operatorUserId, String operator, String opinion, String updateBy);
+
     JSONObject previewSubmit(Integer formKey, Long businessId, Long userId);
 
     /** 查询当前业务记录在指定页面场景下可展示、可点击的流程运行时动作。 */

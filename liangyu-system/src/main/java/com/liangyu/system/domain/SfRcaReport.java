@@ -1,0 +1,84 @@
+package com.liangyu.system.domain;
+
+import com.alibaba.fastjson2.JSONArray;
+import com.liangyu.common.core.domain.BaseEntity;
+import java.util.Date;
+import java.util.List;
+import lombok.Data;
+import lombok.EqualsAndHashCode;
+
+/** RCA 报告主实体；分阶段表格保存在 formJson，关联用户和字典均以稳定 ID 为权限事实。 */
+@Data
+@EqualsAndHashCode(callSuper = true)
+public class SfRcaReport extends BaseEntity
+{
+    private static final long serialVersionUID = 1L;
+    private Long reportId;
+    private String reportNo;
+    private Long sourcePlanId;
+    private String projectName;
+    private String jobNo;
+    private String componentName;
+    private String productType;
+    private Integer issueCategory;
+    private Integer issueLevel;
+    private Integer hasNcr;
+    private String ncrNo;
+    private Long workContactId;
+    private String workContactNo;
+    private Long compilerUserId;
+    private String compilerUserName;
+    private Date compileDate;
+    private String problemDescription;
+    private Long processDictId;
+    private String processName;
+    private Long witnessPointDictId;
+    private String witnessPointName;
+    private Integer status;
+    private Integer stage;
+    private Long workflowInstanceId;
+    private String formJson;
+    private String attachmentJson;
+    private String delFlag;
+
+    private String currentNodeCode;
+    private String currentNodeName;
+    private Integer currentNodeType;
+    private List<Long> currentAssigneeIds;
+    private String currentAssigneeName;
+    private Integer signMode;
+    private Integer completedAssigneeCount;
+    private Integer totalAssigneeCount;
+    private Boolean canOperate;
+    private Boolean canTerminate;
+    private Boolean canReject;
+    private Boolean canWithdraw;
+    private Boolean canInviteExecutors;
+    private Boolean measureExecutor;
+    private Integer pendingExecutorCount;
+    private Boolean canEditBasic;
+    private Boolean canEditAnalysisRoster;
+    private Boolean canEditAnalysisResponse;
+    private Boolean canEditAnalysisCause;
+    private Boolean canEditResponsibilities;
+    private Boolean canEditMeasureAssignments;
+    private Boolean canEditMeasureExecution;
+    private Boolean canInviteMeasures;
+    private Boolean measureInvited;
+    private Boolean canEditCloseVerify;
+    private String submitButtonText;
+    private JSONArray workflowNodes;
+    private Integer progress;
+
+    /** 以下字段只承载本次查询或流程动作，不落业务表。 */
+    private String workflowOpinion;
+    private List<Long> additionalTargetAssigneeIds;
+    private List<Long> executorUserIds;
+    private String rollbackTargetNodeCode;
+    private Long[] reportIds;
+    private String filter;
+    private String equipmentKeyword;
+    private String compilerKeyword;
+    private Date beginCompileDate;
+    private Date endCompileDate;
+}

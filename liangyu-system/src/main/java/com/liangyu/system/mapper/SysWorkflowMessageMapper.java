@@ -29,9 +29,13 @@ public interface SysWorkflowMessageMapper
     /** 判断用户是否曾接收过指定业务单据的流程沟通消息。 */
     boolean existsWorkflowMessageRecipientByFormKey(@Param("formKey") Integer formKey, @Param("userId") Long userId);
 
+    /** 批量查询用户曾接收沟通消息的业务表单编码，用于登录和动态菜单接口避免逐表单 exists。 */
+    List<Integer> selectWorkflowMessageRecipientFormKeys(@Param("userId") Long userId);
+
     List<SysWorkflowTask> selectPendingMessageNotices(@Param("userId") Long userId,
             @Param("unreadStatus") Integer unreadStatus,
             @Param("nuclearQualityPlanFormKey") Integer nuclearQualityPlanFormKey,
+            @Param("rcaFormKey") Integer rcaFormKey,
             @Param("internalWitnessPlanFormKey") Integer internalWitnessPlanFormKey,
             @Param("cnncQualityPlanChangeFormKey") Integer cnncQualityPlanChangeFormKey);
 

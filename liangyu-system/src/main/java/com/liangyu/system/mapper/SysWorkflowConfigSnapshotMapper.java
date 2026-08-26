@@ -16,6 +16,9 @@ public interface SysWorkflowConfigSnapshotMapper
     /** 按稳定业务表单编码查询最新快照。 */
     SysWorkflowConfigSnapshot selectLatestWorkflowConfigSnapshotByFormKey(@Param("formKey") Integer formKey);
 
+    /** 批量查询每个业务表单的最新发布快照，用于登录和动态菜单接口避免逐表单读取/发布快照。 */
+    List<SysWorkflowConfigSnapshot> selectLatestWorkflowConfigSnapshots();
+
     /** 追加发布快照。 */
     int insertWorkflowConfigSnapshot(SysWorkflowConfigSnapshot snapshot);
 }

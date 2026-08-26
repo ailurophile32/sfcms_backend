@@ -111,6 +111,15 @@
         )
     </select>
 
+    <select id="selectWorkflowMessageRecipientFormKeys" resultType="Integer">
+        select distinct m.form_key
+        from sys_workflow_message_recipient r
+        inner join sys_workflow_message m on m.message_id = r.message_id and m.del_flag = '0'
+        where r.recipient_user_id = #{userId}
+          and r.del_flag = '0'
+          and m.form_key is not null
+    </select>
+
     <select id="selectPendingMessageNotices" resultType="com.liangyu.system.domain.SysWorkflowTask">
         select null as taskId,
                r.instance_id as instanceId,
@@ -134,9 +143,9 @@
                menu.path as formPath,
                menu.component as formComponent,
                menu.perms as formPerms,
-               coalesce(p.project_name, iwp.project_name) as projectName,
+               coalesce(p.project_name, rca.project_name, iwp.project_name) as projectName,
                c.quality_plan_name as qualityPlanName,
-               iwp.job_no as jobNo,
+               coalesce(rca.job_no, iwp.job_no) as jobNo,
                'workflowMessage' as noticeSource,
                r.recipient_id as noticeId,
                r.recipient_id as messageRecipientId,
@@ -151,6 +160,8 @@
         left join sys_menu menu on menu.menu_id = i.form_type
         left join sf_nuclear_quality_plan p on i.form_key = #{nuclearQualityPlanFormKey}
              and p.plan_id = i.business_id and p.del_flag = '0'
+        left join sf_rca_report rca on i.form_key = #{rcaFormKey}
+             and rca.report_id = i.business_id and rca.del_flag = '0'
         left join sf_internal_witness_plan iwp on i.form_key = #{internalWitnessPlanFormKey}
              and iwp.plan_id = i.business_id and iwp.del_flag = '0'
         left join sf_cnnc_quality_plan_change c on i.form_key = #{cnncQualityPlanChangeFormKey}

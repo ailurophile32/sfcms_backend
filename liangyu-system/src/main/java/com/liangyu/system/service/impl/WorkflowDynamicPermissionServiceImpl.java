@@ -1,12 +1,19 @@
 package com.liangyu.system.service.impl;
 
+import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
 import com.liangyu.common.constant.UserConstants;
 import com.liangyu.common.core.domain.entity.SysMenu;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.SecurityUtils;
 import com.liangyu.common.utils.StringUtils;
+import com.liangyu.system.domain.SysWorkflowConfig;
+import com.liangyu.system.domain.SysWorkflowConfigSnapshot;
 import com.liangyu.system.enums.BusinessFormKey;
 import com.liangyu.system.enums.WorkflowTaskStatus;
+import com.liangyu.system.mapper.SysWorkflowConfigMapper;
+import com.liangyu.system.mapper.SysWorkflowConfigSnapshotMapper;
 import com.liangyu.system.mapper.SysWorkflowMessageMapper;
 import com.liangyu.system.mapper.SysWorkflowTaskMapper;
 import com.liangyu.system.service.ISysMenuService;
@@ -44,18 +51,26 @@ public class WorkflowDynamicPermissionServiceImpl implements IWorkflowDynamicPer
 
     private static final Long WORKFLOW_TASK_MENU_ID = 1981L;
 
+    private static final String OPERATOR_STRATEGY_ROLE = "role";
+
     private final ISysWorkflowInstanceService workflowInstanceService;
     private final ISysMenuService menuService;
+    private final SysWorkflowConfigMapper workflowConfigMapper;
+    private final SysWorkflowConfigSnapshotMapper workflowConfigSnapshotMapper;
     private final SysWorkflowMessageMapper workflowMessageMapper;
     private final SysWorkflowTaskMapper workflowTaskMapper;
 
     @Autowired
     public WorkflowDynamicPermissionServiceImpl(ISysWorkflowInstanceService workflowInstanceService,
-            ISysMenuService menuService, SysWorkflowMessageMapper workflowMessageMapper,
+            ISysMenuService menuService, SysWorkflowConfigMapper workflowConfigMapper,
+            SysWorkflowConfigSnapshotMapper workflowConfigSnapshotMapper,
+            SysWorkflowMessageMapper workflowMessageMapper,
             SysWorkflowTaskMapper workflowTaskMapper)
     {
         this.workflowInstanceService = workflowInstanceService;
         this.menuService = menuService;
+        this.workflowConfigMapper = workflowConfigMapper;
+        this.workflowConfigSnapshotMapper = workflowConfigSnapshotMapper;
         this.workflowMessageMapper = workflowMessageMapper;
         this.workflowTaskMapper = workflowTaskMapper;
     }
@@ -67,16 +82,17 @@ public class WorkflowDynamicPermissionServiceImpl implements IWorkflowDynamicPer
         {
             return Collections.emptySet();
         }
+        DynamicPermissionSnapshot snapshot = buildDynamicPermissionSnapshot(userId);
         Set<String> permissions = new LinkedHashSet<>();
         boolean hasWorkflowEntry = false;
         for (BusinessFormKey form : BusinessFormKey.values())
         {
-            SysMenu menu = enabledRouteMenu(form.legacyMenuId());
-            if (!hasWorkflowViewPermission(form.code(), userId))
+            if (!snapshot.canView(form.code()))
             {
                 continue;
             }
             hasWorkflowEntry = true;
+            SysMenu menu = enabledRouteMenu(form.legacyMenuId());
             if (menu == null)
             {
                 continue;
@@ -90,7 +106,7 @@ public class WorkflowDynamicPermissionServiceImpl implements IWorkflowDynamicPer
                     addQueryPermissions(permissions, child.getPerms());
                 }
             }
-            if (hasWorkflowActionPermission(form.code(), userId))
+            if (snapshot.canHandle(form.code()))
             {
                 for (SysMenu child : children)
                 {
@@ -100,7 +116,7 @@ public class WorkflowDynamicPermissionServiceImpl implements IWorkflowDynamicPer
                     }
                 }
             }
-            if (hasWorkflowTerminatePermission(form.code(), userId))
+            if (snapshot.canTerminate(form.code()))
             {
                 for (SysMenu child : children)
                 {
@@ -129,10 +145,11 @@ public class WorkflowDynamicPermissionServiceImpl implements IWorkflowDynamicPer
         }
         Map<Long, SysMenu> menuById = new LinkedHashMap<>();
         indexMenus(merged, menuById);
+        DynamicPermissionSnapshot snapshot = buildDynamicPermissionSnapshot(userId);
         boolean hasWorkflowEntry = false;
         for (BusinessFormKey form : BusinessFormKey.values())
         {
-            if (hasWorkflowViewPermission(form.code(), userId))
+            if (snapshot.canView(form.code()))
             {
                 hasWorkflowEntry = true;
                 mergeMenuChain(merged, menuById, form.legacyMenuId());
@@ -266,6 +283,308 @@ public class WorkflowDynamicPermissionServiceImpl implements IWorkflowDynamicPer
         {
             return false;
         }
+    }
+
+    /**
+     * 构建当前用户动态流程权限快照。
+     *
+     * 慢接口链路只需要知道“哪些业务表单可看/可办/可终止”，不需要逐表单发布快照和实例服务完整解析。
+     * 这里把历史任务、待办、沟通接收和当前启用配置一次性读出，再在内存判定，避免 getInfo/getRouters
+     * 对每个 BusinessFormKey 重复执行 exists/config/menu 查询。
+     */
+    private DynamicPermissionSnapshot buildDynamicPermissionSnapshot(Long userId)
+    {
+        DynamicPermissionSnapshot snapshot = new DynamicPermissionSnapshot();
+        if (userId == null)
+        {
+            return snapshot;
+        }
+        snapshot.viewFormKeys.addAll(safeFormKeys(workflowTaskMapper.selectWorkflowParticipantFormKeys(
+                userId, RECORD_TYPE_TASK, RECORD_TYPE_CC_NOTICE)));
+        snapshot.viewFormKeys.addAll(safeFormKeys(workflowMessageMapper.selectWorkflowMessageRecipientFormKeys(userId)));
+        snapshot.actionFormKeys.addAll(safeFormKeys(workflowTaskMapper.selectPendingWorkflowAssigneeFormKeys(
+                userId, RECORD_TYPE_TASK, WorkflowTaskStatus.PENDING.getCode())));
+        List<SysWorkflowConfig> configs = workflowConfigMapper.selectEnabledWorkflowConfigs();
+        if (configs == null)
+        {
+            return snapshot;
+        }
+        Map<Integer, SysWorkflowConfigSnapshot> snapshotByFormKey = latestSnapshotByFormKey();
+        for (SysWorkflowConfig config : configs)
+        {
+            applyConfigPermissionSnapshot(snapshot, config, snapshotByFormKey.get(config.getFormKey()), userId);
+        }
+        return snapshot;
+    }
+
+    private Map<Integer, SysWorkflowConfigSnapshot> latestSnapshotByFormKey()
+    {
+        Map<Integer, SysWorkflowConfigSnapshot> result = new LinkedHashMap<>();
+        List<SysWorkflowConfigSnapshot> snapshots = workflowConfigSnapshotMapper.selectLatestWorkflowConfigSnapshots();
+        if (snapshots == null)
+        {
+            return result;
+        }
+        for (SysWorkflowConfigSnapshot snapshot : snapshots)
+        {
+            if (snapshot != null && snapshot.getFormKey() != null)
+            {
+                result.put(snapshot.getFormKey(), snapshot);
+            }
+        }
+        return result;
+    }
+
+    private Set<Integer> safeFormKeys(List<Integer> formKeys)
+    {
+        Set<Integer> result = new LinkedHashSet<>();
+        if (formKeys == null)
+        {
+            return result;
+        }
+        for (Integer formKey : formKeys)
+        {
+            if (formKey != null)
+            {
+                result.add(formKey);
+            }
+        }
+        return result;
+    }
+
+    private void applyConfigPermissionSnapshot(DynamicPermissionSnapshot snapshot, SysWorkflowConfig config,
+            SysWorkflowConfigSnapshot publishedSnapshot, Long userId)
+    {
+        if (config == null || config.getFormKey() == null)
+        {
+            return;
+        }
+        Integer formKey = config.getFormKey();
+        if (userId.equals(config.getManagerUserId()))
+        {
+            snapshot.viewFormKeys.add(formKey);
+            snapshot.managerFormKeys.add(formKey);
+        }
+        try
+        {
+            if (canUsePublishedSnapshot(config, publishedSnapshot)
+                    && applyPublishedSnapshotPermission(snapshot, formKey, publishedSnapshot, userId))
+            {
+                return;
+            }
+            JSONArray nodes = readConfigNodes(config.getConfigJson());
+            if (containsConfiguredAssignee(nodes, userId))
+            {
+                snapshot.viewFormKeys.add(formKey);
+                snapshot.actionFormKeys.add(formKey);
+            }
+            if (containsConfiguredCcRecipient(nodes, userId))
+            {
+                snapshot.viewFormKeys.add(formKey);
+            }
+        }
+        catch (Exception ignored)
+        {
+            // 动态权限查询不能因为单条未发布或历史异常配置拖慢/打断登录；业务办理接口仍会严格校验配置。
+        }
+    }
+
+    private boolean canUsePublishedSnapshot(SysWorkflowConfig config, SysWorkflowConfigSnapshot publishedSnapshot)
+    {
+        if (config == null || publishedSnapshot == null)
+        {
+            return false;
+        }
+        if (config.getConfigId() == null || !config.getConfigId().equals(publishedSnapshot.getConfigId()))
+        {
+            return false;
+        }
+        return config.getConfigFingerprint() == null
+                || config.getConfigFingerprint().equals(publishedSnapshot.getConfigFingerprint());
+    }
+
+    private boolean applyPublishedSnapshotPermission(DynamicPermissionSnapshot snapshot, Integer formKey,
+            SysWorkflowConfigSnapshot publishedSnapshot, Long userId)
+    {
+        if (publishedSnapshot == null || StringUtils.isEmpty(publishedSnapshot.getConfigSnapshot()))
+        {
+            return false;
+        }
+        JSONArray nodes = readConfigNodes(publishedSnapshot.getConfigSnapshot());
+        if (containsPublishedAssignee(nodes, userId))
+        {
+            snapshot.viewFormKeys.add(formKey);
+            snapshot.actionFormKeys.add(formKey);
+        }
+        if (containsPublishedCcRecipient(nodes, userId))
+        {
+            snapshot.viewFormKeys.add(formKey);
+        }
+        return true;
+    }
+
+    private JSONArray readConfigNodes(String configJson)
+    {
+        if (StringUtils.isEmpty(configJson))
+        {
+            return new JSONArray();
+        }
+        JSONArray nodes = JSON.parseObject(configJson).getJSONArray("nodes");
+        return nodes == null ? new JSONArray() : nodes;
+    }
+
+    private boolean containsConfiguredAssignee(JSONArray nodes, Long userId)
+    {
+        for (int i = 0; i < nodes.size(); i++)
+        {
+            JSONObject node = nodes.getJSONObject(i);
+            for (JSONObject config : orderedOperatorConfigs(node))
+            {
+                if (containsUserId(config.getJSONArray("operatorUserIds"), userId)
+                        || containsRuleStaff(config, userId))
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private boolean containsConfiguredCcRecipient(JSONArray nodes, Long userId)
+    {
+        for (int i = 0; i < nodes.size(); i++)
+        {
+            JSONObject node = nodes.getJSONObject(i);
+            if (isEnabled(node.get("ccEnabled")) && containsUserId(node.getJSONArray("ccTargetIds"), userId))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean containsPublishedAssignee(JSONArray nodes, Long userId)
+    {
+        for (int i = 0; i < nodes.size(); i++)
+        {
+            if (containsAssigneeUserId(nodes.getJSONObject(i).getJSONArray("assignees"), userId))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean containsPublishedCcRecipient(JSONArray nodes, Long userId)
+    {
+        for (int i = 0; i < nodes.size(); i++)
+        {
+            if (containsAssigneeUserId(nodes.getJSONObject(i).getJSONArray("ccAssignees"), userId))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private List<JSONObject> orderedOperatorConfigs(JSONObject node)
+    {
+        JSONObject active = activeOperatorConfig(node);
+        return active == null ? Collections.emptyList() : List.of(active);
+    }
+
+    private JSONObject activeOperatorConfig(JSONObject node)
+    {
+        if (node == null)
+        {
+            return null;
+        }
+        String strategy = StringUtils.defaultIfEmpty(StringUtils.trim(node.getString("operatorStrategy")),
+                OPERATOR_STRATEGY_ROLE);
+        JSONObject configs = node.getJSONObject("operatorConfigs");
+        JSONObject config = configs == null ? null : configs.getJSONObject(strategy);
+        return config == null ? node : config;
+    }
+
+    private boolean containsRuleStaff(JSONObject config, Long userId)
+    {
+        JSONArray rules = getOperatorRules(config);
+        if (rules == null)
+        {
+            return false;
+        }
+        for (int i = 0; i < rules.size(); i++)
+        {
+            if (containsUserId(rules.getJSONObject(i).getJSONArray("staffIds"), userId))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private JSONArray getOperatorRules(JSONObject node)
+    {
+        if (node == null)
+        {
+            return null;
+        }
+        Object value = node.get("operatorRules");
+        if (value instanceof JSONArray)
+        {
+            return (JSONArray) value;
+        }
+        if (value instanceof JSONObject)
+        {
+            JSONArray array = new JSONArray();
+            array.add(value);
+            return array;
+        }
+        return null;
+    }
+
+    private boolean containsUserId(JSONArray values, Long userId)
+    {
+        if (values == null || userId == null)
+        {
+            return false;
+        }
+        for (int i = 0; i < values.size(); i++)
+        {
+            Long value = values.getLong(i);
+            if (userId.equals(value))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean containsAssigneeUserId(JSONArray assignees, Long userId)
+    {
+        if (assignees == null || userId == null)
+        {
+            return false;
+        }
+        for (int i = 0; i < assignees.size(); i++)
+        {
+            JSONObject assignee = assignees.getJSONObject(i);
+            if (assignee != null && userId.equals(assignee.getLong("userId")))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean isEnabled(Object value)
+    {
+        if (value instanceof Boolean)
+        {
+            return Boolean.TRUE.equals(value);
+        }
+        String text = StringUtils.trim(String.valueOf(value));
+        return "1".equals(text) || "是".equals(text) || "true".equalsIgnoreCase(text) || "yes".equalsIgnoreCase(text);
     }
 
     private void mergeMenuChain(List<SysMenu> roots, Map<Long, SysMenu> menuById, Long menuId)
@@ -443,6 +762,29 @@ public class WorkflowDynamicPermissionServiceImpl implements IWorkflowDynamicPer
         for (SysMenu menu : menus)
         {
             sortMenus(menu.getChildren());
+        }
+    }
+
+    /** 当前用户动态流程入口权限快照，只服务登录权限和动态菜单构建这类只读慢链路。 */
+    private static class DynamicPermissionSnapshot
+    {
+        private final Set<Integer> viewFormKeys = new LinkedHashSet<>();
+        private final Set<Integer> actionFormKeys = new LinkedHashSet<>();
+        private final Set<Integer> managerFormKeys = new LinkedHashSet<>();
+
+        private boolean canView(Integer formKey)
+        {
+            return viewFormKeys.contains(formKey);
+        }
+
+        private boolean canHandle(Integer formKey)
+        {
+            return actionFormKeys.contains(formKey);
+        }
+
+        private boolean canTerminate(Integer formKey)
+        {
+            return managerFormKeys.contains(formKey);
         }
     }
 }

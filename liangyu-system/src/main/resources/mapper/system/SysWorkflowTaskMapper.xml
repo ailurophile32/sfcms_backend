@@ -120,14 +120,16 @@
                    t.create_time, t.update_by, t.update_time, t.del_flag,
                    i.flow_name, i.business_id, i.business_no, i.create_by,
                    m.menu_name as form_name, m.path as form_path, m.component as form_component, m.perms as form_perms,
-                   coalesce(p.project_name, iwp.project_name) as project_name,
+                   coalesce(p.project_name, rca.project_name, iwp.project_name) as project_name,
                    c.quality_plan_name,
-                   iwp.job_no as job_no
+                   coalesce(rca.job_no, iwp.job_no) as job_no
             from sys_workflow_task t
             inner join sys_workflow_instance i on i.instance_id = t.instance_id and i.del_flag = '0'
             left join sys_menu m on m.menu_id = i.form_type
             left join sf_nuclear_quality_plan p on i.form_key = #{nuclearQualityPlanFormKey}
                  and p.plan_id = i.business_id and p.del_flag = '0'
+            left join sf_rca_report rca on i.form_key = #{rcaFormKey}
+                 and rca.report_id = i.business_id and rca.del_flag = '0'
             left join sf_internal_witness_plan iwp on i.form_key = #{internalWitnessPlanFormKey}
                  and iwp.plan_id = i.business_id and iwp.del_flag = '0'
             left join sf_cnnc_quality_plan_change c on i.form_key = #{cnncQualityPlanChangeFormKey}
@@ -152,6 +154,13 @@
         order by task_id desc
     </select>
 
+    <select id="selectWorkflowTasksByRound" resultMap="SysWorkflowTaskResult">
+        select <include refid="taskColumns"/> from sys_workflow_task
+        where instance_id = #{instanceId} and node_round = #{nodeRound}
+          and record_type = #{recordType} and del_flag = '0'
+        order by task_id desc
+    </select>
+
     <select id="selectWorkflowTaskHistory" resultMap="SysWorkflowTaskResult">
         select <include refid="taskColumns"/> from sys_workflow_task
         where instance_id = #{instanceId} and del_flag = '0'
@@ -172,6 +181,18 @@
         )
     </select>
 
+    <select id="selectWorkflowParticipantFormKeys" resultType="Integer">
+        select distinct i.form_key
+        from sys_workflow_task t
+        inner join sys_workflow_instance i
+            on i.instance_id = t.instance_id
+           and i.del_flag = '0'
+        where t.assignee_user_id = #{userId}
+          and t.record_type in (#{taskRecordType}, #{ccNoticeRecordType})
+          and t.del_flag = '0'
+          and i.form_key is not null
+    </select>
+
     <select id="existsPendingWorkflowAssignee" resultType="boolean">
         select exists(
             select 1
@@ -185,6 +206,19 @@
               and t.task_status = #{pendingStatus}
               and t.del_flag = '0'
         )
+    </select>
+
+    <select id="selectPendingWorkflowAssigneeFormKeys" resultType="Integer">
+        select distinct i.form_key
+        from sys_workflow_task t
+        inner join sys_workflow_instance i
+            on i.instance_id = t.instance_id
+           and i.del_flag = '0'
+        where t.assignee_user_id = #{userId}
+          and t.record_type = #{taskRecordType}
+          and t.task_status = #{pendingStatus}
+          and t.del_flag = '0'
+          and i.form_key is not null
     </select>
 
     <select id="existsAnyPendingWorkflowAssignee" resultType="boolean">

@@ -4,6 +4,7 @@ import com.liangyu.common.core.controller.BaseController;
 import com.liangyu.common.core.domain.AjaxResult;
 import com.liangyu.common.utils.SecurityUtils;
 import com.liangyu.system.domain.dto.SysWorkflowCommunicateRequest;
+import com.liangyu.system.domain.dto.SysWorkflowTransferRequest;
 import com.liangyu.system.service.ISysWorkflowInstanceService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -37,6 +38,17 @@ public class SysWorkflowInstanceController extends BaseController
                 request == null ? null : request.getContent(),
                 request == null ? null : request.getAttachmentJson(),
                 SecurityUtils.getUserId(), SecurityUtils.getUsername(), SecurityUtils.getUsername());
+        return success();
+    }
+
+    /** 转办只操作当前登录用户自己的待办，目标用户由服务端校验有效性。 */
+    @PostMapping("/{instanceId}/transfer")
+    public AjaxResult transfer(@PathVariable Long instanceId, @RequestBody SysWorkflowTransferRequest request)
+    {
+        workflowInstanceService.transferCurrentWorkflowTask(instanceId,
+                request == null || request.getExpectedNodeIndex() == null ? -1 : request.getExpectedNodeIndex(),
+                request == null ? null : request.getTargetUserId(), SecurityUtils.getUserId(),
+                SecurityUtils.getUsername(), request == null ? null : request.getOpinion(), SecurityUtils.getUsername());
         return success();
     }
 }

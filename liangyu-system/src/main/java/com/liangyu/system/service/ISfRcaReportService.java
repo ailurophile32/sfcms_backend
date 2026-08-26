@@ -1,0 +1,58 @@
+package com.liangyu.system.service;
+
+import com.alibaba.fastjson2.JSONObject;
+import com.liangyu.system.domain.SfRcaReport;
+import com.liangyu.system.domain.vo.SfRcaReportExportVo;
+import com.liangyu.system.domain.vo.SfRcaSourcePlanOptionVo;
+import jakarta.servlet.http.HttpServletResponse;
+import java.util.List;
+import org.springframework.web.multipart.MultipartFile;
+
+/** RCA 报告业务服务，负责五阶段表单、动态执行人会签、导入导出和通用流程衔接。 */
+public interface ISfRcaReportService
+{
+    /** 查询 RCA 列表并派生流程进度。 */
+    List<SfRcaReport> selectRcaReportList(SfRcaReport report);
+    /** 查询导出行，展示文案全部由后端枚举转换。 */
+    List<SfRcaReportExportVo> selectRcaReportExportList(SfRcaReport report);
+    /** 查询详情并计算当前用户的流程与合并节点角色能力。 */
+    SfRcaReport selectRcaReportById(Long reportId, Long userId);
+
+    /** 查询详情时融合首节点静态菜单权限，避免草稿展示不可执行的假动作。 */
+    SfRcaReport selectRcaReportById(Long reportId, Long userId, boolean hasDraftSubmitPermission);
+    /** 查询流程任务、日志和沟通历史。 */
+    JSONObject selectWorkflowHistory(Long reportId);
+    /** 返回枚举、流程节点和当前用户元数据。 */
+    JSONObject selectRcaOptions(Long userId, String userName, String nickName);
+    /** 远程查询厂内见证计划来源项。 */
+    List<SfRcaSourcePlanOptionVo> selectSourcePlanOptions(String keyword, int pageNum, int pageSize, Long selectedValue);
+    /** 远程查询既有工作联系单，返回稳定 contactId 和编号快照。 */
+    List<SfRcaSourcePlanOptionVo> selectWorkContactOptions(String keyword, int pageNum, int pageSize, Long selectedValue);
+    /** 新增 RCA 草稿，编制人稳定 ID 和名称快照由登录态覆盖。 */
+    SfRcaReport insertRcaReport(SfRcaReport report, String operName, String operatorDisplayName, Long userId);
+    /** 更新未结束且当前用户有权编辑的 RCA。 */
+    int updateRcaReport(SfRcaReport report, String operName, Long userId);
+    /** 复制为无流程实例的新草稿。 */
+    SfRcaReport copyRcaReport(Long reportId, String operName, String operatorDisplayName, Long userId);
+    /** 保存当前阶段并发起或办理流程；合并节点执行人只合并自己的措施行。 */
+    SfRcaReport submitRcaReport(Long reportId, SfRcaReport incoming, String operName,
+            String operatorDisplayName, Long userId, boolean hasDraftSubmitPermission);
+    /** 协调人保存责任/措施表并幂等邀请当前会签节点执行人。 */
+    SfRcaReport inviteMeasureExecutors(Long reportId, SfRcaReport incoming, String operName, Long userId);
+    /** 预览通用流程下一节点和办理人。 */
+    JSONObject previewRcaSubmit(Long reportId, Long userId, boolean hasDraftSubmitPermission);
+    /** 退回上一业务节点。 */
+    SfRcaReport rejectRcaReport(Long reportId, SfRcaReport incoming, String operName, Long userId);
+    /** 按冻结快照回退规则回退历史节点。 */
+    SfRcaReport rollbackRcaReport(Long reportId, SfRcaReport incoming, String operName, Long userId);
+    /** 上一节点实际办理人撤回流程。 */
+    SfRcaReport withdrawRcaReport(Long reportId, SfRcaReport incoming, String operName, Long userId);
+    /** 流程管理员填写原因后终止流程。 */
+    SfRcaReport terminateRcaReport(Long reportId, SfRcaReport incoming, String operName, Long userId);
+    /** 原子导入基础字段并统一创建草稿，不启动流程。 */
+    JSONObject importRcaDrafts(MultipartFile file, String operName, String operatorDisplayName, Long userId);
+    /** 输出 RCA 草稿导入模板。 */
+    void writeImportTemplate(HttpServletResponse response);
+    /** 逻辑删除草稿或已正常关闭 RCA。 */
+    int deleteRcaReportByIds(Long[] reportIds);
+}

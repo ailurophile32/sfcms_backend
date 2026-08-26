@@ -18,6 +18,10 @@ public interface SysWorkflowTaskMapper
             @Param("nodeRound") Integer nodeRound, @Param("recordType") Integer recordType,
             @Param("taskStatus") Integer taskStatus);
 
+    /** 查询实例指定轮次的全部任务状态，用于当前节点追加办理人时做稳定去重。 */
+    List<SysWorkflowTask> selectWorkflowTasksByRound(@Param("instanceId") Long instanceId,
+            @Param("nodeRound") Integer nodeRound, @Param("recordType") Integer recordType);
+
     /** 查询实例全部任务历史。 */
     List<SysWorkflowTask> selectWorkflowTaskHistory(Long instanceId);
 
@@ -32,8 +36,17 @@ public interface SysWorkflowTaskMapper
             @Param("taskRecordType") Integer taskRecordType,
             @Param("ccNoticeRecordType") Integer ccNoticeRecordType);
 
+    /** 批量查询用户参与过的业务表单编码，用于登录和动态菜单接口避免逐表单 exists。 */
+    List<Integer> selectWorkflowParticipantFormKeys(@Param("userId") Long userId,
+            @Param("taskRecordType") Integer taskRecordType,
+            @Param("ccNoticeRecordType") Integer ccNoticeRecordType);
+
     /** 判断用户是否仍有指定业务表单的冻结办理待办，避免流程重新发布后在途实例失去办理入口。 */
     boolean existsPendingWorkflowAssignee(@Param("formKey") Integer formKey, @Param("userId") Long userId,
+            @Param("taskRecordType") Integer taskRecordType, @Param("pendingStatus") Integer pendingStatus);
+
+    /** 批量查询用户当前仍有待办的业务表单编码，用于登录和动态菜单接口避免逐表单 exists。 */
+    List<Integer> selectPendingWorkflowAssigneeFormKeys(@Param("userId") Long userId,
             @Param("taskRecordType") Integer taskRecordType, @Param("pendingStatus") Integer pendingStatus);
 
     /** 判断用户是否仍有任意业务表单的未处理办理待办，用于删除、停用和失活前阻断用户失效。 */
@@ -52,6 +65,7 @@ public interface SysWorkflowTaskMapper
             @Param("workflowTerminatedLabel") String workflowTerminatedLabel,
             @Param("workflowCancelledLabel") String workflowCancelledLabel,
             @Param("nuclearQualityPlanFormKey") Integer nuclearQualityPlanFormKey,
+            @Param("rcaFormKey") Integer rcaFormKey,
             @Param("internalWitnessPlanFormKey") Integer internalWitnessPlanFormKey,
             @Param("cnncQualityPlanChangeFormKey") Integer cnncQualityPlanChangeFormKey);
 
@@ -68,6 +82,7 @@ public interface SysWorkflowTaskMapper
             @Param("workflowTerminatedLabel") String workflowTerminatedLabel,
             @Param("workflowCancelledLabel") String workflowCancelledLabel,
             @Param("nuclearQualityPlanFormKey") Integer nuclearQualityPlanFormKey,
+            @Param("rcaFormKey") Integer rcaFormKey,
             @Param("internalWitnessPlanFormKey") Integer internalWitnessPlanFormKey,
             @Param("cnncQualityPlanChangeFormKey") Integer cnncQualityPlanChangeFormKey);
 
@@ -85,6 +100,7 @@ public interface SysWorkflowTaskMapper
             @Param("workflowTerminatedLabel") String workflowTerminatedLabel,
             @Param("workflowCancelledLabel") String workflowCancelledLabel,
             @Param("nuclearQualityPlanFormKey") Integer nuclearQualityPlanFormKey,
+            @Param("rcaFormKey") Integer rcaFormKey,
             @Param("internalWitnessPlanFormKey") Integer internalWitnessPlanFormKey,
             @Param("cnncQualityPlanChangeFormKey") Integer cnncQualityPlanChangeFormKey);
     /** Workflow task summary. */

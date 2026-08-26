@@ -63,6 +63,18 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         limit 1
     </select>
 
+    <select id="selectLatestWorkflowConfigSnapshots" resultMap="SysWorkflowConfigSnapshotResult">
+        <include refid="selectWorkflowConfigSnapshotVo"/>
+        inner join (
+            select form_key, max(snapshot_id) as snapshot_id
+            from sys_workflow_config_snapshot
+            where del_flag = '0'
+              and form_key is not null
+            group by form_key
+        ) latest on latest.snapshot_id = s.snapshot_id
+        where s.del_flag = '0'
+    </select>
+
     <insert id="insertWorkflowConfigSnapshot" parameterType="com.liangyu.system.domain.SysWorkflowConfigSnapshot" useGeneratedKeys="true" keyProperty="snapshotId">
         insert into sys_workflow_config_snapshot(
             config_id, flow_code, flow_name, form_type, form_key, version,

@@ -22,6 +22,9 @@ public interface SysWorkflowConfigMapper
     /** 按业务表单编码查询唯一启用配置。 */
     SysWorkflowConfig selectEnabledWorkflowConfigByFormKey(@Param("formKey") Integer formKey, @Param("excludeConfigId") Long excludeConfigId);
 
+    /** 查询全部启用流程配置，用于登录和动态菜单接口一次性计算动态权限。 */
+    List<SysWorkflowConfig> selectEnabledWorkflowConfigs();
+
     /** 新增配置。 */
     int insertWorkflowConfig(SysWorkflowConfig workflowConfig);
 

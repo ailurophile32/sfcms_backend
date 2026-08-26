@@ -1,19 +1,22 @@
 package com.liangyu.web.controller.system;
 
+import com.liangyu.common.constant.UserConstants;
 import com.liangyu.common.core.controller.BaseController;
 import com.liangyu.common.core.domain.AjaxResult;
 import com.liangyu.common.core.domain.entity.SysMenu;
+import com.liangyu.common.core.domain.model.LoginUser;
 import com.liangyu.common.core.page.TableDataInfo;
 import com.liangyu.common.utils.SecurityUtils;
+import com.liangyu.common.utils.StringUtils;
 import com.liangyu.system.domain.SysWorkflowTask;
 import com.liangyu.system.enums.BusinessFormKey;
 import com.liangyu.system.service.ISysMenuService;
 import com.liangyu.system.service.ISysWorkflowInstanceService;
-import com.liangyu.system.service.IWorkflowDynamicPermissionService;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -32,9 +35,6 @@ public class SysWorkflowTaskController extends BaseController
 
     @Autowired
     private ISysMenuService menuService;
-
-    @Autowired
-    private IWorkflowDynamicPermissionService workflowDynamicPermissionService;
 
     /** 查询当前用户仍处于待办状态的顶部通知。 */
     @GetMapping("/notices")
@@ -63,13 +63,11 @@ public class SysWorkflowTaskController extends BaseController
     @GetMapping("/workbench-meta")
     public AjaxResult workbenchMeta()
     {
-        Long userId = SecurityUtils.getUserId();
-        List<SysMenu> userMenus = workflowDynamicPermissionService.mergeDynamicMenus(
-                menuService.selectMenuTreeByUserId(userId), userId);
+        LoginUser loginUser = SecurityUtils.getLoginUser();
         Map<String, Object> meta = new LinkedHashMap<>();
         meta.put("businessOptions", businessOptions());
         meta.put("priorityOptions", priorityOptions());
-        meta.put("quickEntries", quickEntries(userMenus));
+        meta.put("quickEntries", quickEntries(loginUser.getPermissions()));
         return success(meta);
     }
 
@@ -142,38 +140,64 @@ public class SysWorkflowTaskController extends BaseController
         return options;
     }
 
-    private List<Map<String, Object>> quickEntries(List<SysMenu> userMenus)
+    private List<Map<String, Object>> quickEntries(Set<String> permissions)
     {
         List<Map<String, Object>> entries = new ArrayList<>();
         for (BusinessFormKey form : BusinessFormKey.values())
         {
             SysMenu menu = menuService.selectMenuById(form.legacyMenuId());
-            boolean enabled = menu != null && containsMenu(userMenus, form.legacyMenuId());
             Map<String, Object> entry = new LinkedHashMap<>();
             entry.put("formKey", form.code());
             entry.put("label", form.formName());
             entry.put("component", menu == null ? "" : menu.getComponent());
             entry.put("perms", menu == null ? "" : menu.getPerms());
-            entry.put("enabled", enabled);
+            entry.put("enabled", canUseQuickEntry(menu, permissions));
             entries.add(entry);
         }
         return entries;
     }
 
-    private boolean containsMenu(List<SysMenu> menus, Long menuId)
+    /** 判断工作台快捷入口能否展示为可跳转入口，复用登录态权限，避免重新构建整棵菜单树。 */
+    private boolean canUseQuickEntry(SysMenu menu, Set<String> permissions)
     {
-        if (menus == null || menuId == null)
+        if (menu == null || permissions == null)
         {
             return false;
         }
-        for (SysMenu menu : menus)
+        if (!UserConstants.NORMAL.equals(menu.getStatus()))
         {
-            if (menuId.equals(menu.getMenuId()) || containsMenu(menu.getChildren(), menuId))
+            return false;
+        }
+        if (!UserConstants.TYPE_DIR.equals(menu.getMenuType()) && !UserConstants.TYPE_MENU.equals(menu.getMenuType()))
+        {
+            return false;
+        }
+        for (String perm : splitPerms(menu.getPerms()))
+        {
+            if (SecurityUtils.hasPermi(permissions, perm))
             {
                 return true;
             }
         }
         return false;
+    }
+
+    private List<String> splitPerms(String perms)
+    {
+        List<String> result = new ArrayList<>();
+        if (StringUtils.isEmpty(perms))
+        {
+            return result;
+        }
+        for (String perm : perms.split(","))
+        {
+            String value = StringUtils.trim(perm);
+            if (StringUtils.isNotEmpty(value))
+            {
+                result.add(value);
+            }
+        }
+        return result;
     }
 
     private Map<String, Object> option(String label, Object value)

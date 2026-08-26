@@ -74,6 +74,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     private static final String WORKFLOW_ACTION_VARIANT_PRIMARY = "primary";
     private static final String WORKFLOW_ACTION_VARIANT_DANGER = "danger";
     private static final String WORKFLOW_ACTION_SCENE_LIST_MORE = "listMore";
+    private static final String CURRENT_NODE_ADDED_ASSIGNEE_REMARK = "当前节点追加办理人";
     private static final String ROLLBACK_RANGE_ALL_PREVIOUS = "allPrevious";
     private static final String ROLLBACK_RANGE_PREVIOUS = "previous";
     private static final String ROLLBACK_RANGE_SPECIFIED = "specified";
@@ -634,6 +635,161 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         return instance;
     }
 
+    /**
+     * 在实例行锁内为当前会签轮次追加真实用户任务。
+     *
+     * 邀请人的原任务必须保持待办，后续由所有追加执行人分别办理，最后仍由邀请人提交并触发节点推进。
+     */
+    @Override
+    @Transactional
+    public SysWorkflowInstance appendCurrentNodeAssignees(Long instanceId, int expectedNodeIndex, List<Long> userIds,
+            Long operatorUserId, String updateBy)
+    {
+        SysWorkflowInstance instance = requireLocked(instanceId);
+        requireExpectedNode(instance, expectedNodeIndex);
+        if (!Integer.valueOf(WorkflowInstanceStatus.RUNNING.getCode()).equals(instance.getInstanceStatus()))
+        {
+            throw new ServiceException("流程实例已结束，不能追加办理人");
+        }
+        SysWorkflowTask inviterTask = requirePendingTask(instance, operatorUserId);
+        if (CURRENT_NODE_ADDED_ASSIGNEE_REMARK.equals(inviterTask.getRemark()))
+        {
+            throw new ServiceException("追加执行人无权继续邀请办理人");
+        }
+        JSONArray nodes = readNodes(instance.getConfigSnapshot());
+        JSONObject current = nodes.getJSONObject(instance.getCurrentNodeIndex());
+        if (WorkflowSignMode.fromCode(current.getInteger("signMode")) != WorkflowSignMode.ALL_SIGN)
+        {
+            throw new ServiceException("只有会签节点允许追加当前办理人");
+        }
+        LinkedHashSet<Long> requested = new LinkedHashSet<>();
+        if (userIds != null)
+        {
+            for (Long userId : userIds)
+            {
+                if (userId != null && userId > 0)
+                {
+                    requested.add(userId);
+                }
+            }
+        }
+        if (requested.isEmpty())
+        {
+            throw new ServiceException("追加办理人不能为空");
+        }
+        List<SysWorkflowTask> roundTasks = workflowTaskMapper.selectWorkflowTasksByRound(
+                instanceId, instance.getCurrentNodeRound(), RECORD_TYPE_TASK);
+        if (roundTasks != null)
+        {
+            for (SysWorkflowTask task : roundTasks)
+            {
+                if (task != null)
+                {
+                    requested.remove(task.getAssigneeUserId());
+                }
+            }
+        }
+        if (requested.isEmpty())
+        {
+            return instance;
+        }
+        List<SysUser> users = userMapper.selectWorkflowAssignees(new ArrayList<>(requested));
+        if (users == null || users.size() != requested.size())
+        {
+            throw new ServiceException("追加办理人包含不存在、停用或已删除的用户");
+        }
+        List<SysWorkflowTask> tasks = new ArrayList<>();
+        for (SysUser user : users)
+        {
+            SysWorkflowTask task = new SysWorkflowTask();
+            task.setInstanceId(instanceId);
+            task.setRecordType(RECORD_TYPE_TASK);
+            task.setNodeRound(instance.getCurrentNodeRound());
+            task.setNodeIndex(instance.getCurrentNodeIndex());
+            task.setNodeCode(instance.getCurrentNodeCode());
+            task.setNodeName(instance.getCurrentNodeName());
+            task.setSignMode(WorkflowSignMode.ALL_SIGN.getCode());
+            task.setAssigneeUserId(user.getUserId());
+            task.setAssigneeUserName(StringUtils.isEmpty(user.getNickName()) ? user.getUserName() : user.getNickName());
+            task.setTaskStatus(WorkflowTaskStatus.PENDING.getCode());
+            task.setFormKey(instance.getFormKey());
+            task.setDueTime(resolveDueTime(current));
+            task.setRemark(CURRENT_NODE_ADDED_ASSIGNEE_REMARK);
+            task.setDelFlag(DEL_FLAG_NORMAL);
+            tasks.add(task);
+        }
+        workflowTaskMapper.insertWorkflowTasks(tasks);
+        refreshAssigneeSummary(instance);
+        instance.setUpdateBy(updateBy);
+        workflowInstanceMapper.updateWorkflowInstance(instance);
+        return instance;
+    }
+
+    /** 转办创建同轮新待办并关闭原任务，保留原办理人和转办意见的审计事实。 */
+    @Override
+    @Transactional
+    public SysWorkflowInstance transferCurrentWorkflowTask(Long instanceId, int expectedNodeIndex, Long targetUserId,
+            Long operatorUserId, String operator, String opinion, String updateBy)
+    {
+        SysWorkflowInstance instance = requireLocked(instanceId);
+        requireExpectedNode(instance, expectedNodeIndex);
+        if (!Integer.valueOf(WorkflowInstanceStatus.RUNNING.getCode()).equals(instance.getInstanceStatus()))
+            throw new ServiceException("流程实例已结束，不能转办");
+        JSONArray nodes = readNodes(instance.getConfigSnapshot());
+        JSONObject current = nodes.getJSONObject(instance.getCurrentNodeIndex());
+        if (!hasAction(current, WORKFLOW_ACTION_TRANSFER)) throw new ServiceException("当前节点不允许转办");
+        if (targetUserId == null) throw new ServiceException("请选择转办目标用户");
+        if (targetUserId.equals(operatorUserId)) throw new ServiceException("不能转办给本人");
+        SysWorkflowTask source = requirePendingTask(instance, operatorUserId);
+        if (isRcaDynamicPersonalTask(instance, source))
+            throw new ServiceException("RCA 动态分析人或措施执行人必须本人填报，不能转办");
+        for (SysWorkflowTask task : workflowTaskMapper.selectWorkflowTasksByRound(
+                instanceId, instance.getCurrentNodeRound(), RECORD_TYPE_TASK))
+        {
+            if (targetUserId.equals(task.getAssigneeUserId())
+                    && Integer.valueOf(WorkflowTaskStatus.PENDING.getCode()).equals(task.getTaskStatus()))
+                throw new ServiceException("目标用户已拥有当前节点待办");
+        }
+        List<SysUser> users = userMapper.selectWorkflowAssignees(List.of(targetUserId));
+        if (users == null || users.size() != 1) throw new ServiceException("转办目标用户不存在、停用或已删除");
+        SysUser target = users.get(0);
+        String normalizedOpinion = normalizeOpinion(opinion);
+        source.setTaskStatus(WorkflowTaskStatus.DONE.getCode());
+        source.setActionCode(WORKFLOW_ACTION_TRANSFER);
+        source.setOpinion(normalizedOpinion);
+        source.setUpdateBy(updateBy);
+        workflowTaskMapper.updateWorkflowTask(source);
+
+        SysWorkflowTask transferred = new SysWorkflowTask();
+        transferred.setInstanceId(instanceId);
+        transferred.setRecordType(RECORD_TYPE_TASK);
+        transferred.setNodeRound(instance.getCurrentNodeRound());
+        transferred.setNodeIndex(instance.getCurrentNodeIndex());
+        transferred.setNodeCode(instance.getCurrentNodeCode());
+        transferred.setNodeName(instance.getCurrentNodeName());
+        transferred.setSignMode(source.getSignMode());
+        transferred.setAssigneeUserId(targetUserId);
+        transferred.setAssigneeUserName(StringUtils.isEmpty(target.getNickName()) ? target.getUserName() : target.getNickName());
+        transferred.setAssigneeRoleId(source.getAssigneeRoleId());
+        transferred.setAssigneeRoleName(source.getAssigneeRoleName());
+        transferred.setTaskStatus(WorkflowTaskStatus.PENDING.getCode());
+        transferred.setFormKey(instance.getFormKey());
+        transferred.setDueTime(source.getDueTime());
+        transferred.setRemark("由" + operator + "转办");
+        transferred.setDelFlag(DEL_FLAG_NORMAL);
+        workflowTaskMapper.insertWorkflowTasks(List.of(transferred));
+
+        instance.setCurrentAction(WORKFLOW_ACTION_TRANSFER);
+        instance.setRemark(trim(operator));
+        instance.setUpdateBy(updateBy);
+        refreshAssigneeSummary(instance);
+        workflowInstanceMapper.updateWorkflowInstance(instance);
+        insertLog(instance, source, WorkflowLogEventType.fromAction(WORKFLOW_ACTION_TRANSFER),
+                WorkflowLogResultType.HANDLED, 0, operatorUserId, operator, "转办至" + transferred.getAssigneeUserName(),
+                normalizedOpinion);
+        return instance;
+    }
+
     @Override
     public JSONObject previewSubmit(Integer formKey, Long businessId, Long userId)
     {
@@ -699,7 +855,8 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         boolean listMore = WORKFLOW_ACTION_SCENE_LIST_MORE.equals(trim(scene));
         boolean running = instance != null
                 && Integer.valueOf(WorkflowInstanceStatus.RUNNING.getCode()).equals(instance.getInstanceStatus());
-        boolean pendingAssignee = running && hasPendingTask(instance, userId);
+        SysWorkflowTask pendingTask = running ? selectPendingTask(instance, userId) : null;
+        boolean pendingAssignee = pendingTask != null;
         boolean messageRecipient = instance != null
                 && hasWorkflowMessageRecipient(instance.getInstanceId(), userId);
         boolean starterSubmit = running && isStarterSubmitWithoutTask(instance, WORKFLOW_ACTION_SUBMIT);
@@ -714,7 +871,10 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         result.put("currentNodeName", current.getString("name"));
 
         JSONArray actions = new JSONArray();
-        appendSubmitRuntimeAction(actions, current, instance, listMore, pendingAssignee || starterSubmit);
+        if (!shouldSuppressDraftSubmit(formKey, instance))
+        {
+            appendSubmitRuntimeAction(actions, current, instance, listMore, pendingAssignee || starterSubmit);
+        }
         appendCommunicateRuntimeAction(actions, current, instance != null, running, pendingAssignee || messageRecipient,
                 messageRecipient);
         appendPendingRuntimeAction(actions, current, WORKFLOW_ACTION_REJECT,
@@ -724,7 +884,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         appendWithdrawRuntimeAction(actions, current, instance, userId, running);
         appendPendingRuntimeAction(actions, current, WORKFLOW_ACTION_GENERATE_NOTICE, "建通知单",
                 running, pendingAssignee, WORKFLOW_ACTION_VARIANT_DEFAULT);
-        appendTransferRuntimeAction(actions, current, running, pendingAssignee);
+        appendTransferRuntimeAction(actions, current, instance, pendingTask, running);
         appendTerminateRuntimeAction(actions, current, currentIndex, formKey, userId, running);
         result.put("actions", actions);
         return result;
@@ -763,11 +923,11 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         return currentIndex;
     }
 
-    private boolean hasPendingTask(SysWorkflowInstance instance, Long userId)
+    private SysWorkflowTask selectPendingTask(SysWorkflowInstance instance, Long userId)
     {
-        return userId != null && instance != null && workflowTaskMapper.selectPendingWorkflowTask(
+        return userId == null || instance == null ? null : workflowTaskMapper.selectPendingWorkflowTask(
                 instance.getInstanceId(), instance.getCurrentNodeRound(), userId, RECORD_TYPE_TASK,
-                WorkflowTaskStatus.PENDING.getCode()) != null;
+                WorkflowTaskStatus.PENDING.getCode());
     }
 
     private boolean hasWorkflowMessageRecipient(Long instanceId, Long userId)
@@ -912,15 +1072,47 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
                 WORKFLOW_ACTION_PLACEMENT_MORE, WORKFLOW_ACTION_VARIANT_DEFAULT, null);
     }
 
-    private void appendTransferRuntimeAction(JSONArray actions, JSONObject current, boolean running, boolean pendingAssignee)
+    private void appendTransferRuntimeAction(JSONArray actions, JSONObject current, SysWorkflowInstance instance,
+            SysWorkflowTask pendingTask, boolean running)
     {
         if (!hasAction(current, WORKFLOW_ACTION_TRANSFER))
         {
             return;
         }
+        boolean dynamicPersonalTask = isRcaDynamicPersonalTask(instance, pendingTask);
+        boolean enabled = running && pendingTask != null && !dynamicPersonalTask;
+        String reason = "";
+        if (!running)
+        {
+            reason = "请先发起流程后再操作";
+        }
+        else if (pendingTask == null)
+        {
+            reason = "当前用户不是该节点办理人";
+        }
+        else if (dynamicPersonalTask)
+        {
+            reason = "RCA 动态分析人或措施执行人必须本人填报，不能转办";
+        }
         appendRuntimeAction(actions, WORKFLOW_ACTION_TRANSFER, workflowActionLabel(WORKFLOW_ACTION_TRANSFER),
-                false, running && pendingAssignee ? "转办功能暂未实现" : "当前用户不是该节点办理人",
+                enabled, reason,
                 WORKFLOW_ACTION_PLACEMENT_MORE, WORKFLOW_ACTION_VARIANT_DEFAULT, null);
+    }
+
+    static boolean shouldSuppressDraftSubmit(Integer formKey, SysWorkflowInstance instance)
+    {
+        return instance == null && BusinessFormKey.RCA.code().equals(formKey);
+    }
+
+    static boolean isRcaDynamicPersonalTask(SysWorkflowInstance instance, SysWorkflowTask task)
+    {
+        if (instance == null || task == null || !BusinessFormKey.RCA.code().equals(instance.getFormKey()))
+        {
+            return false;
+        }
+        boolean dynamicAnalysisParticipant = "ANALYSIS".equalsIgnoreCase(instance.getCurrentNodeCode())
+                && task.getAssigneeRoleId() == null && StringUtils.isEmpty(task.getAssigneeRoleName());
+        return dynamicAnalysisParticipant || CURRENT_NODE_ADDED_ASSIGNEE_REMARK.equals(task.getRemark());
     }
 
     private void appendTerminateRuntimeAction(JSONArray actions, JSONObject current, int currentIndex,
@@ -1506,10 +1698,12 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
                 WorkflowInstanceStatus.CANCELLED.getCode(), WorkflowInstanceStatus.COMPLETED.getTaskNodeLabel(),
                 WorkflowInstanceStatus.TERMINATED.getTaskNodeLabel(), WorkflowInstanceStatus.CANCELLED.getTaskNodeLabel(),
                 BusinessFormKey.NUCLEAR_QUALITY_PLAN.code(),
+                BusinessFormKey.RCA.code(),
                 BusinessFormKey.INTERNAL_WITNESS_PLAN.code(),
                 BusinessFormKey.CNNC_QUALITY_PLAN_CHANGE.code()));
         notices.addAll(workflowMessageMapper.selectPendingMessageNotices(userId, READ_STATUS_UNREAD,
                 BusinessFormKey.NUCLEAR_QUALITY_PLAN.code(),
+                BusinessFormKey.RCA.code(),
                 BusinessFormKey.INTERNAL_WITNESS_PLAN.code(),
                 BusinessFormKey.CNNC_QUALITY_PLAN_CHANGE.code()));
         notices.sort((left, right) -> {
@@ -1540,6 +1734,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
                 WorkflowInstanceStatus.CANCELLED.getCode(), WorkflowInstanceStatus.COMPLETED.getTaskNodeLabel(),
                 WorkflowInstanceStatus.TERMINATED.getTaskNodeLabel(), WorkflowInstanceStatus.CANCELLED.getTaskNodeLabel(),
                 BusinessFormKey.NUCLEAR_QUALITY_PLAN.code(),
+                BusinessFormKey.RCA.code(),
                 BusinessFormKey.INTERNAL_WITNESS_PLAN.code(),
                 BusinessFormKey.CNNC_QUALITY_PLAN_CHANGE.code());
         }
@@ -1550,6 +1745,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
                 WorkflowInstanceStatus.CANCELLED.getCode(), WorkflowInstanceStatus.COMPLETED.getTaskNodeLabel(),
                 WorkflowInstanceStatus.TERMINATED.getTaskNodeLabel(), WorkflowInstanceStatus.CANCELLED.getTaskNodeLabel(),
                 BusinessFormKey.NUCLEAR_QUALITY_PLAN.code(),
+                BusinessFormKey.RCA.code(),
                 BusinessFormKey.INTERNAL_WITNESS_PLAN.code(),
                 BusinessFormKey.CNNC_QUALITY_PLAN_CHANGE.code());
     }
