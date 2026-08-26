@@ -652,7 +652,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
     {
         JSONObject node = new JSONObject();
         node.put("name", name);
-        node.put("type", WorkflowNodeType.fromValue(type).getCode());
+        node.put("type", defaultNodeType(type).getCode());
         node.put("role", role);
         node.put("operatorStrategy", operatorStrategy);
         node.put("sectionKeys", sectionKeys);
@@ -666,6 +666,25 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
             node.put("ccTargets", ccTargets);
         }
         return node;
+    }
+
+    /**
+     * 解析服务端默认模板使用的节点类型展示值。
+     * 输入：默认模板内部的节点类型标签或数值编码。
+     * 输出：统一节点类型枚举。
+     * 约束：仅兼容服务端模板，外部配置 JSON 仍由 normalizeNodeType 强制转换为数值编码。
+     */
+    private WorkflowNodeType defaultNodeType(String type)
+    {
+        String value = trim(type);
+        for (WorkflowNodeType candidate : WorkflowNodeType.values())
+        {
+            if (candidate.getLabel().equals(value))
+            {
+                return candidate;
+            }
+        }
+        return WorkflowNodeType.fromValue(value);
     }
 
     private JSONArray defaultAreaQualityMap()
@@ -1053,7 +1072,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
 
     private void validateConfigJson(String configJson, Integer formKey)
     {
-        // 先校验通用节点结构，再追加核电质量计划的固定阶段约束。
+        // 固定业务流程先校验节点契约，再执行通用节点结构校验。
         if (StringUtils.isEmpty(configJson))
         {
             throw new ServiceException("流程配置不能为空");
@@ -1079,6 +1098,10 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         if (BusinessFormKey.CNNC_QUALITY_PLAN_CHANGE.code().equals(formKey))
         {
             validateCnncQualityPlanChangeNodes(nodes);
+        }
+        if (BusinessFormKey.WORK_CONTACT.code().equals(formKey))
+        {
+            validateWorkContactNodes(nodes);
         }
         validateSections(config, nodes);
         Set<String> nodeCodes = new LinkedHashSet<>();
@@ -1775,6 +1798,54 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
     private void normalizeSubmitButtonText(JSONObject node)
     {
         node.put("submitButtonText", StringUtils.defaultString(trim(node.getString("submitButtonText"))));
+    }
+
+    /**
+     * 校验工作联系单固定业务节点契约。
+     * 输入：已完成类型归一化的流程节点数组。
+     * 输出：无返回值。
+     * 约束：兼容历史四业务节点配置；结束节点可省略，存在时只能唯一且位于末尾。
+     */
+    private void validateWorkContactNodes(JSONArray nodes)
+    {
+        JSONArray businessNodes = new JSONArray();
+        boolean endNodeSeen = false;
+        for (int i = 0; i < nodes.size(); i++)
+        {
+            JSONObject node = nodes.getJSONObject(i);
+            if (!isEndNode(trim(node.getString("type"))))
+            {
+                businessNodes.add(node);
+                continue;
+            }
+            if (endNodeSeen || i != nodes.size() - 1)
+            {
+                throw new ServiceException("工作联系单流程结束节点只能配置一个且必须位于最后");
+            }
+            endNodeSeen = true;
+        }
+
+        String[] sections = { "stage1_info", "stage2_pm", "stage3_biz", "stage4_audit" };
+        if (businessNodes.size() != sections.length)
+        {
+            throw new ServiceException("工作联系单流程配置必须恰好包含四个业务节点");
+        }
+        for (int i = 0; i < sections.length; i++)
+        {
+            JSONArray sectionKeys = businessNodes.getJSONObject(i).getJSONArray("sectionKeys");
+            if (sectionKeys == null || sectionKeys.size() != 1
+                    || !Objects.equals(sectionKeys.getString(0), sections[i]))
+            {
+                throw new ServiceException("工作联系单流程第" + (i + 1)
+                        + "节点只能映射「" + sections[i] + "」业务分块");
+            }
+        }
+
+        Integer signMode = businessNodes.getJSONObject(0).getInteger("signMode");
+        if (signMode != null && signMode != SIGN_MODE_OR)
+        {
+            throw new ServiceException("工作联系单流程首节点必须使用系统默认、或签或单人办理");
+        }
     }
 
     private void validateNuclearQualityPlanNodes(JSONArray nodes)

@@ -82,6 +82,7 @@ import com.liangyu.system.domain.vo.SfWorkContactImportVo;
 import com.liangyu.system.enums.BusinessFormKey;
 import com.liangyu.system.enums.SfWorkContactWorkflowStatus;
 import com.liangyu.system.enums.WorkflowInstanceStatus;
+import com.liangyu.system.enums.WorkflowNodeType;
 import com.liangyu.system.enums.WorkflowSignMode;
 import com.liangyu.system.enums.WorkflowTaskStatus;
 import com.liangyu.system.mapper.SfDqtUploadRecordMapper;
@@ -2709,19 +2710,19 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
      * 校验实例快照仍映射四个固定业务分块。
      * 输入：实例冻结的配置 JSON。
      * 输出：无返回值。
-     * 约束：页面字段固定，配置只能决定办理人和动作，不能移除或改序业务分块。
+     * 约束：兼容历史四业务节点快照和末尾带唯一结束节点的当前快照，不能移除或改序业务分块。
      */
     private void requireWorkContactSnapshot(String configSnapshot)
     {
-        JSONArray nodes = readNodes(configSnapshot);
+        JSONArray businessNodes = workContactBusinessNodes(readNodes(configSnapshot));
         String[] sections = { "stage1_info", "stage2_pm", "stage3_biz", "stage4_audit" };
-        if (nodes.size() != sections.length)
+        if (businessNodes.size() != sections.length)
         {
             throw new ServiceException("工作联系单流程配置必须恰好包含四个业务节点");
         }
         for (int i = 0; i < sections.length; i++)
         {
-            JSONArray sectionKeys = nodes.getJSONObject(i).getJSONArray("sectionKeys");
+            JSONArray sectionKeys = businessNodes.getJSONObject(i).getJSONArray("sectionKeys");
             if (sectionKeys == null || sectionKeys.size() != 1
                     || !Objects.equals(sectionKeys.getString(0), sections[i]))
             {
@@ -2729,7 +2730,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
                         + "节点只能映射「" + sections[i] + "」业务分块");
             }
         }
-        JSONObject firstNode = nodes.getJSONObject(0);
+        JSONObject firstNode = businessNodes.getJSONObject(0);
         Integer signMode = firstNode.getInteger("signMode");
         if (signMode != null && signMode != WorkflowSignMode.OR_SIGN.getCode())
         {
@@ -2739,6 +2740,51 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         if (actions == null || !actions.contains("submit"))
         {
             throw new ServiceException("工作联系单流程首节点必须配置提交动作");
+        }
+    }
+
+    /**
+     * 提取工作联系单业务节点并校验结束节点位置。
+     * 输入：实例快照中的完整节点数组。
+     * 输出：保持原顺序的非结束业务节点数组。
+     * 约束：不改写冻结快照；结束节点可省略，存在时只能唯一且位于末尾。
+     */
+    private JSONArray workContactBusinessNodes(JSONArray nodes)
+    {
+        JSONArray businessNodes = new JSONArray();
+        boolean endNodeSeen = false;
+        for (int i = 0; i < nodes.size(); i++)
+        {
+            JSONObject node = nodes.getJSONObject(i);
+            if (!isEndWorkflowNode(node))
+            {
+                businessNodes.add(node);
+                continue;
+            }
+            if (endNodeSeen || i != nodes.size() - 1)
+            {
+                throw new ServiceException("工作联系单流程结束节点只能配置一个且必须位于最后");
+            }
+            endNodeSeen = true;
+        }
+        return businessNodes;
+    }
+
+    /**
+     * 按统一节点类型编码识别流程结束节点。
+     * 输入：流程快照节点。
+     * 输出：节点类型是否为 END。
+     * 约束：未知类型按非结束节点处理，后续业务节点契约继续负责拦截。
+     */
+    private boolean isEndWorkflowNode(JSONObject node)
+    {
+        try
+        {
+            return node != null && WorkflowNodeType.END == WorkflowNodeType.fromValue(node.get("type"));
+        }
+        catch (IllegalArgumentException e)
+        {
+            return false;
         }
     }
 
