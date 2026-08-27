@@ -4,24 +4,34 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.transaction.annotation.Transactional;
 import com.liangyu.common.exception.ServiceException;
+import com.liangyu.system.domain.SfDictData;
 import com.liangyu.system.domain.SfDictType;
+import com.liangyu.system.domain.dto.SfBusinessDictSaveRequest;
 import com.liangyu.system.mapper.SfDictTypeMapper;
+import com.liangyu.system.service.ISfDictDataService;
 
 /**
- * 业务字典类型唯一性回归测试。
+ * 业务字典类型与聚合保存回归测试。
  *
- * 功能职责：验证字典启用前会校验稳定 dictType 的全局唯一性。
- * 输入：模拟字典类型、重复类型和状态更新请求。
- * 输出：重复类型被拒绝，唯一类型正常启用。
+ * 功能职责：验证稳定 dictType 唯一性，以及类型、引用页面和字典项的聚合保存规则。
+ * 输入：模拟字典类型、最终字典项集合和状态更新请求。
+ * 输出：非法请求在写入前被拒绝，有效请求只写入最终集合差异。
  * 约束：不连接数据库，仅验证 Service 层保护逻辑。
  */
 class SfDictTypeServiceImplTest
@@ -29,6 +39,8 @@ class SfDictTypeServiceImplTest
     private SfDictTypeServiceImpl service;
 
     private SfDictTypeMapper mapper;
+
+    private ISfDictDataService dictDataService;
 
     /**
      * 初始化待测服务及 Mapper 模拟对象。
@@ -43,6 +55,10 @@ class SfDictTypeServiceImplTest
         Field field = SfDictTypeServiceImpl.class.getDeclaredField("dictTypeMapper");
         field.setAccessible(true);
         field.set(service, mapper);
+        dictDataService = mock(ISfDictDataService.class);
+        Field dataServiceField = SfDictTypeServiceImpl.class.getDeclaredField("dictDataService");
+        dataServiceField.setAccessible(true);
+        dataServiceField.set(service, dictDataService);
     }
 
     /**
@@ -77,6 +93,162 @@ class SfDictTypeServiceImplTest
     }
 
     /**
+     * 聚合新增会先生成字典编号，再用同一编号保存全部字典项并返回保存结果。
+     */
+    @Test
+    void aggregateInsertUsesGeneratedDictIdForEveryItem()
+    {
+        SfDictType dict = dictType(null, "agreement_status");
+        dict.setDictName("协议状态");
+        dict.setMenuId(10L);
+        SfDictData first = dictData(null, null, "待执行", "0", 1L);
+        SfDictData second = dictData(null, null, "执行中", "1", 2L);
+        SfBusinessDictSaveRequest request = saveRequest(dict, Arrays.asList(first, second));
+        when(mapper.insertDictType(dict)).thenAnswer(invocation -> {
+            dict.setDictId(21L);
+            return 1;
+        });
+        when(dictDataService.checkDictDataUnique(any(SfDictData.class))).thenReturn(true);
+
+        SfDictType saved = service.insertDictWithItems(request, "tester");
+
+        assertEquals(21L, saved.getDictId());
+        verify(dictDataService, times(2)).insertDictData(argThat(item -> Long.valueOf(21L).equals(item.getDictId())));
+        verify(dictDataService, never()).updateDictData(any(SfDictData.class));
+        verify(dictDataService, never()).deleteDictDataByIds(any(Long[].class));
+    }
+
+    /**
+     * 聚合修改只写入实际变化项，并根据最终集合新增和删除字典项。
+     */
+    @Test
+    void aggregateUpdateAppliesMixedDiffAndSkipsUnchangedItems()
+    {
+        SfDictType dict = dictType(7L, "agreement_status");
+        dict.setDictName("协议状态");
+        dict.setMenuId(10L);
+        SfDictData unchanged = dictData(1L, 7L, "待执行", "0", 1L);
+        SfDictData changed = dictData(2L, 7L, "执行中", "1", 2L);
+        SfDictData deleted = dictData(3L, 7L, "已完成", "2", 3L);
+        SfDictData changedPayload = dictData(2L, 7L, "执行进行中", "1", 2L);
+        SfDictData added = dictData(null, null, "已暂停", "3", 4L);
+        when(mapper.selectDictTypeById(7L)).thenReturn(dict);
+        when(mapper.updateDictType(dict)).thenReturn(1);
+        when(dictDataService.selectDictDataList(any(SfDictData.class)))
+            .thenReturn(Arrays.asList(unchanged, changed, deleted));
+        when(dictDataService.checkDictDataUnique(any(SfDictData.class))).thenReturn(true);
+
+        service.updateDictWithItems(saveRequest(dict, Arrays.asList(unchanged, changedPayload, added)), "tester");
+
+        verify(dictDataService).updateDictData(argThat(item -> Long.valueOf(2L).equals(item.getDictCode())
+            && "执行进行中".equals(item.getDictLabel())));
+        verify(dictDataService, never()).updateDictData(argThat(item -> Long.valueOf(1L).equals(item.getDictCode())));
+        verify(dictDataService).insertDictData(argThat(item -> Long.valueOf(7L).equals(item.getDictId())
+            && "3".equals(item.getDictValue())));
+        verify(dictDataService).deleteDictDataByIds(argThat(ids -> ids.length == 1 && Long.valueOf(3L).equals(ids[0])));
+    }
+
+    /**
+     * 空字典项数组代表清空，现有字典项全部进入删除校验和删除流程。
+     */
+    @Test
+    void emptyItemsClearAllExistingItems()
+    {
+        SfDictType dict = dictType(7L, "agreement_status");
+        dict.setDictName("协议状态");
+        dict.setMenuId(10L);
+        when(mapper.selectDictTypeById(7L)).thenReturn(dict);
+        when(mapper.updateDictType(dict)).thenReturn(1);
+        when(dictDataService.selectDictDataList(any(SfDictData.class)))
+            .thenReturn(Arrays.asList(
+                dictData(1L, 7L, "待执行", "0", 1L),
+                dictData(2L, 7L, "执行中", "1", 2L)));
+
+        service.updateDictWithItems(saveRequest(dict, Collections.emptyList()), "tester");
+
+        verify(dictDataService).deleteDictDataByIds(argThat(ids -> Arrays.equals(ids, new Long[] {1L, 2L})));
+        verify(dictDataService, never()).insertDictData(any(SfDictData.class));
+        verify(dictDataService, never()).updateDictData(any(SfDictData.class));
+    }
+
+    /**
+     * items 缺失时拒绝请求，防止把客户端漏传误解释为清空。
+     */
+    @Test
+    void nullItemsAreRejectedBeforeAnyWrite()
+    {
+        SfBusinessDictSaveRequest request = saveRequest(dictType(null, "agreement_status"), null);
+
+        assertThrows(ServiceException.class, () -> service.insertDictWithItems(request, "tester"));
+
+        verify(mapper, never()).insertDictType(any(SfDictType.class));
+    }
+
+    /**
+     * 最终集合内存储值重复时整次保存失败，不执行任何类型或字典项写入。
+     */
+    @Test
+    void duplicateValuesAreRejectedBeforeAnyWrite()
+    {
+        SfDictType dict = dictType(null, "agreement_status");
+        List<SfDictData> items = Arrays.asList(
+            dictData(null, null, "待执行", "same", 1L),
+            dictData(null, null, "执行中", "same", 2L));
+
+        assertThrows(ServiceException.class,
+            () -> service.insertDictWithItems(saveRequest(dict, items), "tester"));
+
+        verify(mapper, never()).insertDictType(any(SfDictType.class));
+        verify(dictDataService, never()).insertDictData(any(SfDictData.class));
+    }
+
+    /**
+     * 修改请求携带其他字典的 dictCode 时拒绝，不能越权改写跨字典数据。
+     */
+    @Test
+    void foreignDictCodeIsRejected()
+    {
+        SfDictType dict = dictType(7L, "agreement_status");
+        dict.setDictName("协议状态");
+        dict.setMenuId(10L);
+        when(mapper.selectDictTypeById(7L)).thenReturn(dict);
+        when(dictDataService.selectDictDataList(any(SfDictData.class)))
+            .thenReturn(Collections.singletonList(dictData(1L, 7L, "待执行", "0", 1L)));
+
+        assertThrows(ServiceException.class, () -> service.updateDictWithItems(
+            saveRequest(dict, Collections.singletonList(dictData(99L, 7L, "伪造", "9", 1L))), "tester"));
+
+        verify(mapper, never()).updateDictType(any(SfDictType.class));
+        verify(dictDataService, never()).updateDictData(any(SfDictData.class));
+    }
+
+    /**
+     * 字典项写入异常必须向外传播，交由聚合事务整体回滚。
+     */
+    @Test
+    void itemFailurePropagatesFromTransactionalSave() throws Exception
+    {
+        SfDictType dict = dictType(null, "agreement_status");
+        dict.setDictName("协议状态");
+        dict.setMenuId(10L);
+        SfDictData item = dictData(null, null, "待执行", "0", 1L);
+        when(mapper.insertDictType(dict)).thenAnswer(invocation -> {
+            dict.setDictId(21L);
+            return 1;
+        });
+        when(dictDataService.checkDictDataUnique(any(SfDictData.class))).thenReturn(true);
+        when(dictDataService.insertDictData(any(SfDictData.class))).thenThrow(new ServiceException("字典项保存失败"));
+
+        assertThrows(ServiceException.class,
+            () -> service.insertDictWithItems(saveRequest(dict, Collections.singletonList(item)), "tester"));
+
+        Method method = SfDictTypeServiceImpl.class.getMethod(
+            "insertDictWithItems", SfBusinessDictSaveRequest.class, String.class);
+        Transactional transactional = method.getAnnotation(Transactional.class);
+        assertEquals(Exception.class, transactional.rollbackFor()[0]);
+    }
+
+    /**
      * 构造测试所需的最小字典类型对象。
      *
      * @param dictId 字典主键
@@ -89,5 +261,26 @@ class SfDictTypeServiceImplTest
         type.setDictId(dictId);
         type.setDictType(dictType);
         return type;
+    }
+
+    private SfDictData dictData(Long dictCode, Long dictId, String label, String value, Long sort)
+    {
+        SfDictData data = new SfDictData();
+        data.setDictCode(dictCode);
+        data.setDictId(dictId);
+        data.setDictLabel(label);
+        data.setDictValue(value);
+        data.setDictSort(sort);
+        data.setIsDefault(0);
+        data.setStatus("0");
+        return data;
+    }
+
+    private SfBusinessDictSaveRequest saveRequest(SfDictType dict, List<SfDictData> items)
+    {
+        SfBusinessDictSaveRequest request = new SfBusinessDictSaveRequest();
+        request.setDict(dict);
+        request.setItems(items);
+        return request;
     }
 }

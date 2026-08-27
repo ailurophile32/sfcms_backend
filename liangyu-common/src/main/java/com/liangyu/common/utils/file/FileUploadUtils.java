@@ -5,6 +5,8 @@ import java.io.IOException;
 import java.nio.file.Paths;
 import java.util.Objects;
 import org.apache.commons.io.FilenameUtils;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDDocumentInformation;
 import org.springframework.web.multipart.MultipartFile;
 import com.liangyu.common.config.LiangYuConfig;
 import com.liangyu.common.constant.Constants;
@@ -37,6 +39,11 @@ public class FileUploadUtils
      * 默认上传的地址
      */
     private static String defaultBaseDir = LiangYuConfig.getProfile();
+
+    /**
+     * PDF 预览副本目录。副本与原件同日目录保存，但独立放置，避免改变上传原件。
+     */
+    private static final String PDF_PREVIEW_DIR = "_preview";
 
     public static void setDefaultBaseDir(String defaultBaseDir)
     {
@@ -139,6 +146,30 @@ public class FileUploadUtils
     }
 
     /**
+     * 使用原始文件名保存业务附件，并为 PDF 生成标题回填为文件名的预览副本。
+     * 输入：上传目录、文件和扩展名白名单。
+     * 输出：原件静态资源路径，PDF 额外返回预览副本静态资源路径。
+     * 约束：仅供业务附件接口显式调用；不会改变通用 upload 的历史命名行为。
+     */
+    public static final UploadedFile uploadOriginalNameWithPreview(String baseDir, MultipartFile file,
+            String[] allowedExtension) throws FileSizeLimitExceededException, IOException,
+            FileNameLengthLimitExceededException, InvalidExtensionException
+    {
+        int fileNameLength = Objects.requireNonNull(file.getOriginalFilename()).length();
+        if (fileNameLength > FileUploadUtils.DEFAULT_FILE_NAME_LENGTH)
+        {
+            throw new FileNameLengthLimitExceededException(FileUploadUtils.DEFAULT_FILE_NAME_LENGTH);
+        }
+        assertAllowed(file, allowedExtension);
+        String fileName = resolveAvailableOriginalNameFilename(baseDir, originalNameFilename(file));
+        File absoluteFile = getAbsoluteFile(baseDir, fileName);
+        file.transferTo(Paths.get(absoluteFile.getAbsolutePath()));
+        String pathFileName = getPathFileName(baseDir, fileName);
+        String previewFileName = createPdfPreviewFile(baseDir, fileName, file.getOriginalFilename(), absoluteFile);
+        return new UploadedFile(pathFileName, previewFileName);
+    }
+
+    /**
      * 编码文件名(日期格式目录 + 原文件名 + 序列值 + 后缀)
      */
     public static final String extractFilename(MultipartFile file)
@@ -152,6 +183,107 @@ public class FileUploadUtils
     public static final String uuidFilename(MultipartFile file)
     {
         return StringUtils.format("{}/{}.{}", DateUtils.datePath(), IdUtils.fastSimpleUUID(), getExtension(file));
+    }
+
+    /**
+     * 根据原件路径生成 PDF 预览副本路径；非 PDF 返回空字符串。
+     */
+    public static final String buildPdfPreviewFileName(String fileName)
+    {
+        String normalized = StringUtils.defaultString(fileName).replace('\\', '/');
+        boolean resourcePath = normalized.startsWith(Constants.RESOURCE_PREFIX + "/");
+        String relativePath = resourcePath ? normalized.substring((Constants.RESOURCE_PREFIX + "/").length()) : normalized;
+        if (!"pdf".equalsIgnoreCase(FilenameUtils.getExtension(relativePath)))
+        {
+            return "";
+        }
+        int splitIndex = relativePath.lastIndexOf('/');
+        String directory = splitIndex >= 0 ? relativePath.substring(0, splitIndex) : "";
+        String name = splitIndex >= 0 ? relativePath.substring(splitIndex + 1) : relativePath;
+        String previewPath = StringUtils.isBlank(directory)
+                ? PDF_PREVIEW_DIR + "/" + name
+                : directory + "/" + PDF_PREVIEW_DIR + "/" + name;
+        return resourcePath ? Constants.RESOURCE_PREFIX + "/" + previewPath : previewPath;
+    }
+
+    private static String originalNameFilename(MultipartFile file)
+    {
+        String originalFilename = FilenameUtils.getName(file.getOriginalFilename());
+        if (StringUtils.isBlank(originalFilename) || originalFilename.contains(".."))
+        {
+            throw new IllegalArgumentException("文件名不合法");
+        }
+        String extension = getExtension(file);
+        if (StringUtils.isBlank(FilenameUtils.getExtension(originalFilename)) && !StringUtils.isBlank(extension))
+        {
+            originalFilename = originalFilename + "." + extension;
+        }
+        return StringUtils.format("{}/{}", DateUtils.datePath(), originalFilename);
+    }
+
+    /**
+     * 为业务附件选择可落盘的原名路径；同日目录已有同名文件时追加序号，避免跨单据物理文件撞名。
+     */
+    private static String resolveAvailableOriginalNameFilename(String baseDir, String fileName) throws IOException
+    {
+        if (!getAbsoluteFile(baseDir, fileName).exists())
+        {
+            return fileName;
+        }
+        String normalized = StringUtils.defaultString(fileName).replace('\\', '/');
+        int splitIndex = normalized.lastIndexOf('/');
+        String directory = splitIndex >= 0 ? normalized.substring(0, splitIndex) : "";
+        String name = splitIndex >= 0 ? normalized.substring(splitIndex + 1) : normalized;
+        String baseName = FilenameUtils.getBaseName(name);
+        String extension = FilenameUtils.getExtension(name);
+        for (int index = 1; index < 10000; index++)
+        {
+            String candidateName = baseName + "_" + index
+                    + (StringUtils.isBlank(extension) ? "" : "." + extension);
+            String candidate = StringUtils.isBlank(directory) ? candidateName : directory + "/" + candidateName;
+            if (!getAbsoluteFile(baseDir, candidate).exists())
+            {
+                return candidate;
+            }
+        }
+        String fallbackName = baseName + "_" + IdUtils.fastSimpleUUID()
+                + (StringUtils.isBlank(extension) ? "" : "." + extension);
+        return StringUtils.isBlank(directory) ? fallbackName : directory + "/" + fallbackName;
+    }
+
+    /**
+     * 复制 PDF 并只改副本 Title，让 Chrome 原生预览标题显示业务文件名，避免污染原件。
+     */
+    private static String createPdfPreviewFile(String baseDir, String fileName, String displayName, File sourceFile)
+            throws IOException
+    {
+        String previewFileName = buildPdfPreviewFileName(fileName);
+        if (StringUtils.isBlank(previewFileName))
+        {
+            return "";
+        }
+        File previewFile = getAbsoluteFile(baseDir, previewFileName);
+        if (previewFile.exists())
+        {
+            previewFileName = resolveAvailableOriginalNameFilename(baseDir, previewFileName);
+            previewFile = getAbsoluteFile(baseDir, previewFileName);
+        }
+        try (PDDocument document = PDDocument.load(sourceFile))
+        {
+            PDDocumentInformation information = document.getDocumentInformation();
+            if (information == null)
+            {
+                information = new PDDocumentInformation();
+            }
+            information.setTitle(FilenameUtils.getName(StringUtils.defaultIfBlank(displayName, fileName)));
+            document.setDocumentInformation(information);
+            document.save(previewFile);
+        }
+        catch (IOException e)
+        {
+            throw new IOException("PDF预览副本生成失败，请检查文件是否受保护或已损坏", e);
+        }
+        return getPathFileName(baseDir, previewFileName);
     }
 
     public static final File getAbsoluteFile(String uploadDir, String fileName) throws IOException
@@ -256,5 +388,31 @@ public class FileUploadUtils
             extension = MimeTypeUtils.getExtension(Objects.requireNonNull(file.getContentType()));
         }
         return extension;
+    }
+
+    /**
+     * 上传结果快照：fileName 指向原件，previewFileName 指向仅供预览的 PDF 副本。
+     */
+    public static class UploadedFile
+    {
+        private final String fileName;
+
+        private final String previewFileName;
+
+        public UploadedFile(String fileName, String previewFileName)
+        {
+            this.fileName = fileName;
+            this.previewFileName = previewFileName;
+        }
+
+        public String getFileName()
+        {
+            return fileName;
+        }
+
+        public String getPreviewFileName()
+        {
+            return previewFileName;
+        }
     }
 }

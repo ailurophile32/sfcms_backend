@@ -24,6 +24,7 @@ import com.liangyu.common.core.page.TableDataInfo;
 import com.liangyu.common.enums.BusinessType;
 import com.liangyu.common.utils.poi.ExcelUtil;
 import com.liangyu.system.domain.SfDictType;
+import com.liangyu.system.domain.dto.SfBusinessDictSaveRequest;
 import com.liangyu.system.service.ISfDictTypeService;
 import com.liangyu.system.service.ISysMenuService;
 
@@ -98,6 +99,28 @@ public class SfDictTypeController extends BaseController
         }
         dict.setUpdateBy(getUsername());
         return toAjax(dictTypeService.updateDictType(dict));
+    }
+
+    /**
+     * 新增字典类型、引用页面和最终字典项集合。
+     */
+    @PreAuthorize("@ss.hasPermi('system:businessDict:add')")
+    @Log(title = "业务数据字典", businessType = BusinessType.INSERT)
+    @PostMapping("/save")
+    public AjaxResult saveAdd(@Validated @RequestBody SfBusinessDictSaveRequest request)
+    {
+        return success(dictTypeService.insertDictWithItems(request, getUsername()));
+    }
+
+    /**
+     * 修改字典类型、引用页面和最终字典项集合。
+     */
+    @PreAuthorize("@ss.hasPermi('system:businessDict:edit')")
+    @Log(title = "业务数据字典", businessType = BusinessType.UPDATE)
+    @PutMapping("/save")
+    public AjaxResult saveEdit(@Validated @RequestBody SfBusinessDictSaveRequest request)
+    {
+        return success(dictTypeService.updateDictWithItems(request, getUsername()));
     }
 
     @PreAuthorize("@ss.hasPermi('system:businessDict:edit')")

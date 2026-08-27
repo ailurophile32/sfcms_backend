@@ -1,11 +1,13 @@
 package com.liangyu.system.domain;
 
 import com.alibaba.fastjson2.JSONArray;
+import com.liangyu.common.config.serializer.FlexibleDateDeserializer;
 import com.liangyu.common.core.domain.BaseEntity;
 import java.util.Date;
 import java.util.List;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
+import tools.jackson.databind.annotation.JsonDeserialize;
 
 /** RCA 报告主实体；分阶段表格保存在 formJson，关联用户和字典均以稳定 ID 为权限事实。 */
 @Data
@@ -28,6 +30,7 @@ public class SfRcaReport extends BaseEntity
     private String workContactNo;
     private Long compilerUserId;
     private String compilerUserName;
+    @JsonDeserialize(using = FlexibleDateDeserializer.class)
     private Date compileDate;
     private String problemDescription;
     private Long processDictId;
@@ -53,6 +56,7 @@ public class SfRcaReport extends BaseEntity
     private Boolean canTerminate;
     private Boolean canReject;
     private Boolean canWithdraw;
+    private Boolean canInviteAnalysis;
     private Boolean canInviteExecutors;
     private Boolean measureExecutor;
     private Integer pendingExecutorCount;
@@ -60,6 +64,7 @@ public class SfRcaReport extends BaseEntity
     private Boolean canEditAnalysisRoster;
     private Boolean canEditAnalysisResponse;
     private Boolean canEditAnalysisCause;
+    private Boolean analysisInvited;
     private Boolean canEditResponsibilities;
     private Boolean canEditMeasureAssignments;
     private Boolean canEditMeasureExecution;

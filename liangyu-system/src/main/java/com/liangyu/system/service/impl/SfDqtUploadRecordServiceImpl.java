@@ -565,6 +565,11 @@ public class SfDqtUploadRecordServiceImpl implements ISfDqtUploadRecordService
         Map<String, Object> normalized = new LinkedHashMap<>();
         normalized.put("name", name);
         normalized.put("fileName", fileName);
+        String previewFileName = FileUploadUtils.buildPdfPreviewFileName(fileName);
+        if (StringUtils.isNotBlank(previewFileName))
+        {
+            normalized.put("previewFileName", previewFileName);
+        }
         normalized.put("size", size);
         return JSON.toJSONString(normalized);
     }

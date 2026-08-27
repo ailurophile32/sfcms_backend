@@ -18,6 +18,7 @@ import com.liangyu.common.core.domain.AjaxResult;
 import com.liangyu.common.utils.StringUtils;
 import com.liangyu.common.utils.file.FileUploadUtils;
 import com.liangyu.common.utils.file.FileUtils;
+import com.liangyu.common.utils.file.MimeTypeUtils;
 import com.liangyu.framework.config.ServerConfig;
 
 /**
@@ -109,6 +110,34 @@ public class CommonController
             AjaxResult ajax = AjaxResult.success();
             ajax.put("url", url);
             ajax.put("fileName", fileName);
+            ajax.put("newFileName", FileUtils.getName(fileName));
+            ajax.put("originalFilename", file.getOriginalFilename());
+            ajax.put("size", file.getSize());
+            return ajax;
+        }
+        catch (Exception e)
+        {
+            return AjaxResult.error(e.getMessage());
+        }
+    }
+
+    /**
+     * 业务附件上传请求（单个）。
+     * 约束：仅附件入口使用原始文件名保存；PDF 额外生成不改动原件的预览副本。
+     */
+    @PostMapping("/upload/attachment")
+    public AjaxResult uploadAttachmentFile(MultipartFile file) throws Exception
+    {
+        try
+        {
+            String filePath = LiangYuConfig.getUploadPath();
+            FileUploadUtils.UploadedFile uploadedFile = FileUploadUtils
+                    .uploadOriginalNameWithPreview(filePath, file, MimeTypeUtils.DEFAULT_ALLOWED_EXTENSION);
+            String fileName = uploadedFile.getFileName();
+            AjaxResult ajax = AjaxResult.success();
+            ajax.put("url", serverConfig.getUrl() + fileName);
+            ajax.put("fileName", fileName);
+            ajax.put("previewFileName", uploadedFile.getPreviewFileName());
             ajax.put("newFileName", FileUtils.getName(fileName));
             ajax.put("originalFilename", file.getOriginalFilename());
             ajax.put("size", file.getSize());

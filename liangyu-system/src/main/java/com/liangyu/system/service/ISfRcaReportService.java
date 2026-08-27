@@ -2,6 +2,7 @@ package com.liangyu.system.service;
 
 import com.alibaba.fastjson2.JSONObject;
 import com.liangyu.system.domain.SfRcaReport;
+import com.liangyu.system.domain.dto.SfRcaAnalysisAutosaveRequest;
 import com.liangyu.system.domain.vo.SfRcaReportExportVo;
 import com.liangyu.system.domain.vo.SfRcaSourcePlanOptionVo;
 import jakarta.servlet.http.HttpServletResponse;
@@ -37,6 +38,10 @@ public interface ISfRcaReportService
     /** 保存当前阶段并发起或办理流程；合并节点执行人只合并自己的措施行。 */
     SfRcaReport submitRcaReport(Long reportId, SfRcaReport incoming, String operName,
             String operatorDisplayName, Long userId, boolean hasDraftSubmitPermission);
+    /** 自动保存组织原因分析文本字段，不推进工作流或生成流程日志。 */
+    SfRcaReport autosaveAnalysis(Long reportId, SfRcaAnalysisAutosaveRequest request, String operName, Long userId);
+    /** 分析协调人保存名单并幂等邀请当前分析轮次的分析人员。 */
+    SfRcaReport inviteAnalysisParticipants(Long reportId, SfRcaReport incoming, String operName, Long userId);
     /** 协调人保存责任/措施表并幂等邀请当前会签节点执行人。 */
     SfRcaReport inviteMeasureExecutors(Long reportId, SfRcaReport incoming, String operName, Long userId);
     /** 预览通用流程下一节点和办理人。 */

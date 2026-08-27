@@ -156,6 +156,12 @@ public interface SysWorkflowTaskMapper
             @Param("remark") String remark,
             @Param("updateBy") String updateBy);
 
+    /** 归档 RCA 分析协填人员的历史办理型待办，保留通知和历史但不再阻塞协调人确认。 */
+    int finishRcaAnalysisParticipantTasks(@Param("instanceId") Long instanceId,
+            @Param("nodeRound") Integer nodeRound, @Param("participantIds") List<Long> participantIds,
+            @Param("doneStatus") Integer doneStatus, @Param("pendingStatus") Integer pendingStatus,
+            @Param("remark") String remark, @Param("updateBy") String updateBy);
+
     /** 为已取消任务补充与实际办理任务一致的流转目标。 */
     int updateCancelledWorkflowTaskTarget(@Param("instanceId") Long instanceId,
             @Param("nodeRound") Integer nodeRound, @Param("toNodeCode") String toNodeCode,

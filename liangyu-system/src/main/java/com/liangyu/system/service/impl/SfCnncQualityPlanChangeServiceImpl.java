@@ -4,6 +4,7 @@ import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.liangyu.common.exception.ServiceException;
+import com.liangyu.common.utils.DateUtils;
 import com.liangyu.common.utils.StringUtils;
 import com.liangyu.system.domain.SfCnncQualityPlanChange;
 import com.liangyu.system.domain.SfNuclearQualityPlan;
@@ -261,7 +262,9 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
         {
             SysWorkflowInstance active = requireWorkflowInstance(current);
             int nodeIndex = active.getCurrentNodeIndex() == null ? 0 : active.getCurrentNodeIndex();
-            validateNodeSubmit(current, trim(active.getCurrentNodeCode()).toUpperCase());
+            String nodeCode = trim(active.getCurrentNodeCode()).toUpperCase();
+            backfillCurrentSignSnapshot(current, nodeCode, operName);
+            validateNodeSubmit(current, nodeCode);
             instance = workflowInstanceService.advanceWorkflowInstance(active.getInstanceId(), nodeIndex, "submit",
                     userId, operName, opinion, operName, additionalTargetAssigneeIds);
         }
@@ -731,7 +734,7 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
 
     private void validateSupervisionConfirm(SfCnncQualityPlanChange change)
     {
-        validateSignField(change, "supervisorName", "请填写监造人员");
+        signJson(change);
     }
 
     private void validateNodeSubmit(SfCnncQualityPlanChange change, String nodeCode)
@@ -744,12 +747,12 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
         }
         if (NODE_SUPPLIER_REVIEW.equals(nodeCode))
         {
-            validateSignField(change, "reviewerName", "请填写审核人");
+            signJson(change);
             return;
         }
         if (NODE_SUPPLIER_APPROVAL.equals(nodeCode))
         {
-            validateSignField(change, "approverName", "请填写批准人");
+            signJson(change);
             return;
         }
         if (NODE_SUPERVISION_CONFIRM.equals(nodeCode))
@@ -760,13 +763,19 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
         throw new ServiceException("当前节点不能提交");
     }
 
-    private void validateSignField(SfCnncQualityPlanChange change, String field, String message)
+    /** 当前节点签字字段是办理快照，服务端以实际流程办理人覆盖客户端传值。 */
+    private void backfillCurrentSignSnapshot(SfCnncQualityPlanChange change, String nodeCode, String operName)
     {
-        JSONObject sign = signJson(change);
-        if (StringUtils.isEmpty(trim(sign.getString(field))))
+        String signNameKey = signNameKey(nodeCode);
+        String signDateKey = signDateKey(nodeCode);
+        if (StringUtils.isEmpty(signNameKey) || StringUtils.isEmpty(signDateKey))
         {
-            throw new ServiceException(message);
+            return;
         }
+        JSONObject sign = signJson(change);
+        sign.put(signNameKey, trim(operName));
+        sign.put(signDateKey, DateUtils.dateTime());
+        change.setSignJson(sign.toJSONString());
     }
 
     private JSONObject signJson(SfCnncQualityPlanChange change)

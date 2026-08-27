@@ -63,6 +63,44 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         order by d.dict_sort asc, d.dict_code asc
     </select>
 
+    <select id="selectRemoteDictOptions" resultMap="SfDictDataResult">
+        select d.dict_code, d.dict_id, d.dict_sort, d.dict_label, d.dict_value, d.css_class, d.list_class,
+               d.is_default, d.status, d.create_by, d.create_time, d.update_by, d.update_time, d.remark
+        from sf_dict_data d
+        inner join sf_dict_type t on d.dict_id = t.dict_id
+        where t.dict_type = #{dictType}
+          and t.status = '0'
+          and d.status = '0'
+          and (
+              t.menu_id = #{menuId}
+              or exists (
+                  select 1
+                  from sf_dict_ref r
+                  where r.dict_id = t.dict_id
+                    and r.menu_id = #{menuId}
+              )
+          )
+        <if test="keyword != null and keyword != ''">
+          and (
+              d.dict_label like concat('%', #{keyword}, '%')
+              or d.dict_value like concat('%', #{keyword}, '%')
+          )
+        </if>
+        order by
+        <if test="selectedValue != null">
+          case when d.dict_code = #{selectedValue} then 0 else 1 end,
+        </if>
+        <if test="keyword != null and keyword != ''">
+          case
+            when d.dict_label = #{keyword} or d.dict_value = #{keyword} then 0
+            when d.dict_label like concat(#{keyword}, '%') or d.dict_value like concat(#{keyword}, '%') then 1
+            else 2
+          end,
+        </if>
+        d.dict_sort asc, d.dict_code asc
+        limit #{offset}, #{pageSize}
+    </select>
+
     <select id="selectDictDataByDictType" parameterType="String" resultMap="SfDictDataResult">
         select d.dict_code, d.dict_id, d.dict_sort, d.dict_label, d.dict_value, d.css_class, d.list_class,
                d.is_default, d.status, d.create_by, d.create_time, d.update_by, d.update_time, d.remark

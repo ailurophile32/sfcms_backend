@@ -36,6 +36,7 @@ import com.liangyu.common.enums.BusinessType;
 import com.liangyu.common.utils.DateUtils;
 import com.liangyu.common.utils.file.FileUploadUtils;
 import com.liangyu.common.utils.file.FileUtils;
+import com.liangyu.common.utils.file.MimeTypeUtils;
 import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils;
 import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ErrorDetail;
 import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ImportSummary;
@@ -231,10 +232,13 @@ public class SfSupervisionAgreementController extends BaseController
     public AjaxResult uploadAttachment(@RequestParam("file") MultipartFile file) throws Exception
     {
         agreementService.validateAttachmentFile(file);
-        String fileName = FileUploadUtils.upload(LiangYuConfig.getUploadPath(), file);
+        FileUploadUtils.UploadedFile uploadedFile = FileUploadUtils
+            .uploadOriginalNameWithPreview(LiangYuConfig.getUploadPath(), file, MimeTypeUtils.DEFAULT_ALLOWED_EXTENSION);
+        String fileName = uploadedFile.getFileName();
         AjaxResult result = AjaxResult.success();
         result.put("url", serverConfig.getUrl() + fileName);
         result.put("fileName", fileName);
+        result.put("previewFileName", uploadedFile.getPreviewFileName());
         result.put("newFileName", FileUtils.getName(fileName));
         result.put("originalFilename", file.getOriginalFilename());
         result.put("size", file.getSize());

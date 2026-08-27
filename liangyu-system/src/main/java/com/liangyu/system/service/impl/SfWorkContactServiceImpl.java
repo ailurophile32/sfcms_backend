@@ -60,6 +60,7 @@ import com.liangyu.common.utils.DateUtils;
 import com.liangyu.common.utils.SecurityUtils;
 import com.liangyu.common.utils.file.FileUtils;
 import com.liangyu.common.utils.file.FileUploadUtils;
+import com.liangyu.common.utils.file.MimeTypeUtils;
 import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils;
 import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ErrorMark;
 import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ImportSummary;
@@ -797,7 +798,9 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         }
         try
         {
-            String fileName = FileUploadUtils.upload(LiangYuConfig.getUploadPath(), file);
+            FileUploadUtils.UploadedFile uploadedFile = FileUploadUtils
+                    .uploadOriginalNameWithPreview(LiangYuConfig.getUploadPath(), file, MimeTypeUtils.DEFAULT_ALLOWED_EXTENSION);
+            String fileName = uploadedFile.getFileName();
             SfWorkContactAttachmentReceipt receipt = new SfWorkContactAttachmentReceipt();
             receipt.setFileName(fileName);
             receipt.setOriginalName(StringUtils.defaultIfBlank(file.getOriginalFilename(), "附件"));
@@ -815,6 +818,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
             result.put("name", receipt.getOriginalName());
             result.put("originalFilename", receipt.getOriginalName());
             result.put("fileName", receipt.getFileName());
+            result.put("previewFileName", uploadedFile.getPreviewFileName());
             result.put("url", receipt.getFileName());
             result.put("size", receipt.getFileSize());
             result.put("uploadBy", receipt.getUploaderName());
@@ -2230,6 +2234,11 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
             normalizedAttachment.put("receiptId", receipt.getReceiptId());
             normalizedAttachment.put("name", receipt.getOriginalName());
             normalizedAttachment.put("fileName", receipt.getFileName());
+            String previewFileName = FileUploadUtils.buildPdfPreviewFileName(receipt.getFileName());
+            if (StringUtils.isNotBlank(previewFileName))
+            {
+                normalizedAttachment.put("previewFileName", previewFileName);
+            }
             normalizedAttachment.put("url", receipt.getFileName());
             normalizedAttachment.put("size", receipt.getFileSize());
             normalizedAttachment.put("uploadBy", receipt.getUploaderName());

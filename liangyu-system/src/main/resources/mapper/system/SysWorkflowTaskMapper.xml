@@ -550,6 +550,19 @@
           and record_type = 2 and task_status = #{pendingStatus} and del_flag = '0'
     </update>
 
+    <update id="finishRcaAnalysisParticipantTasks">
+        update sys_workflow_task
+        set task_status = #{doneStatus}, action_code = 'analysisFill',
+            operate_time = sysdate(), update_by = #{updateBy}, update_time = sysdate()
+        where instance_id = #{instanceId} and node_round = #{nodeRound}
+          and record_type = 0 and task_status = #{pendingStatus} and del_flag = '0'
+          and upper(node_code) = 'ANALYSIS' and remark = #{remark}
+          and assignee_user_id in
+        <foreach collection="participantIds" item="participantId" open="(" separator="," close=")">
+            #{participantId}
+        </foreach>
+    </update>
+
     <update id="updateCancelledWorkflowTaskTarget">
         update sys_workflow_task
         set to_node_code = #{toNodeCode}, to_node_name = #{toNodeName}, update_time = sysdate()

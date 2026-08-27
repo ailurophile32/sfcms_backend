@@ -4,6 +4,7 @@ import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.liangyu.common.exception.ServiceException;
+import com.liangyu.common.utils.DateUtils;
 import com.liangyu.common.utils.StringUtils;
 import com.liangyu.system.domain.SfInternalWitnessPlan;
 import com.liangyu.system.domain.SfWitnessNotice;
@@ -322,6 +323,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         requireCanOperate(current, userId, "提交", hasDraftSubmitPermission);
         requireLinkedSourceBeforeStart(current);
         current = saveIncoming(current, incoming, operName);
+        backfillCloseAuditSnapshot(current, operName);
         validateCurrentStage(current);
         String opinion = incoming == null ? null : incoming.getWorkflowOpinion();
         List<Long> additionalTargetAssigneeIds = incoming == null ? null : incoming.getAdditionalTargetAssigneeIds();
@@ -1074,10 +1076,21 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         }
         if (stage == STAGE_CLOSE)
         {
-            JSONObject data = parseJsonObject(notice.getAuditJson(), "审核信息");
-            requireText(data.getString("reviewer"), "审核人员");
-            requireText(data.getString("reviewDate"), "审核日期");
+            parseJsonObject(notice.getAuditJson(), "审核信息");
         }
+    }
+
+    /** 审核关闭签字来自本次流程实际办理人，避免客户端伪造或被要求手工填写。 */
+    private void backfillCloseAuditSnapshot(SfWitnessNotice notice, String operName)
+    {
+        if (notice == null || !Integer.valueOf(STAGE_CLOSE).equals(notice.getStage()))
+        {
+            return;
+        }
+        JSONObject data = parseJsonObject(notice.getAuditJson(), "审核信息");
+        data.put("reviewer", trim(operName));
+        data.put("reviewDate", DateUtils.dateTime());
+        notice.setAuditJson(data.toJSONString());
     }
 
     private void validateAttend(JSONObject data, String peopleLabel, String waiverLabel)

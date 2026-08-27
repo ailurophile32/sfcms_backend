@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 
 import java.io.InputStream;
 import java.lang.reflect.Field;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import com.liangyu.common.exception.ServiceException;
@@ -109,6 +110,35 @@ class SfDictDataServiceImplTest
             assertTrue(!dispatchSql.contains("'ITP' as plan_basis"));
             assertTrue(xml.contains("regexp '^[0-6]$' then cast(p.plan_basis as unsigned) else null end as plan_basis"));
         }
+    }
+
+    @Test
+    void remoteOptionsQueryKeepsMenuScopeSearchRankingAndPaging() throws Exception
+    {
+        try (InputStream input = getClass().getClassLoader()
+            .getResourceAsStream("mapper/system/SfDictDataMapper.xml"))
+        {
+            String xml = new String(input.readAllBytes(), UTF_8).replaceAll("\\s+", " ");
+            assertTrue(xml.contains("<select id=\"selectRemoteDictOptions\""));
+            assertTrue(xml.contains("t.menu_id = #{menuId}"));
+            assertTrue(xml.contains("r.menu_id = #{menuId}"));
+            assertTrue(xml.contains("d.dict_label like concat('%', #{keyword}, '%')"));
+            assertTrue(xml.contains("d.dict_value like concat('%', #{keyword}, '%')"));
+            assertTrue(xml.contains("d.dict_code = #{selectedValue}"));
+            assertTrue(xml.contains("limit #{offset}, #{pageSize}"));
+        }
+    }
+
+    @Test
+    void remoteOptionsNormalizeKeywordAndClampPaging()
+    {
+        List<SfDictData> rows = List.of(dictData());
+        when(mapper.selectRemoteDictOptions(156L, "plan_process", "焊接", 8L, 0, 20))
+            .thenReturn(rows);
+
+        assertEquals(rows,
+            service.selectRemoteDictOptions(156L, "plan_process", "  焊接  ", 0, 100, 8L));
+        verify(mapper).selectRemoteDictOptions(156L, "plan_process", "焊接", 8L, 0, 20);
     }
 
     private SfDictData dictData()

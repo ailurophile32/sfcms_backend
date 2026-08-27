@@ -35,6 +35,26 @@ on duplicate key update menu_name=values(menu_name),parent_id=values(parent_id),
   component=values(component),query=values(query),is_frame=values(is_frame),is_cache=values(is_cache),menu_type=values(menu_type),
   visible=values(visible),status=values(status),perms=values(perms),icon=values(icon),update_by='admin',update_time=sysdate(),remark=values(remark);
 
+-- RCA 远程字典接口按菜单拥有/引用关系过滤；部署时必须同步建立两类跨菜单字典引用。
+set @rca_plan_process_dict_id := (
+  select min(dict_id) from sf_dict_type where dict_type='plan_process' and status='0'
+);
+set @rca_witness_point_dict_id := (
+  select min(dict_id) from sf_dict_type where dict_type='witness_point' and status='0'
+);
+insert into sf_dict_ref(dict_id,menu_id,create_by,create_time)
+select @rca_plan_process_dict_id,@rca_menu_id,'admin',sysdate()
+where @rca_plan_process_dict_id is not null
+  and not exists(
+    select 1 from sf_dict_ref where dict_id=@rca_plan_process_dict_id and menu_id=@rca_menu_id
+  );
+insert into sf_dict_ref(dict_id,menu_id,create_by,create_time)
+select @rca_witness_point_dict_id,@rca_menu_id,'admin',sysdate()
+where @rca_witness_point_dict_id is not null
+  and not exists(
+    select 1 from sf_dict_ref where dict_id=@rca_witness_point_dict_id and menu_id=@rca_menu_id
+  );
+
 -- 历史库可能存在重复权限；保留最小 menu_id，将其余重复项停用并清空权限字符串，避免运行时重复授权。
 create temporary table if not exists tmp_rca_duplicate_menu_ids (menu_id bigint not null primary key);
 truncate table tmp_rca_duplicate_menu_ids;

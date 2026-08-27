@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import com.liangyu.common.annotation.Log;
 import com.liangyu.common.core.controller.BaseController;
@@ -50,6 +51,18 @@ public class SfDictDataController extends BaseController
     public AjaxResult dictType(@PathVariable Long menuId, @PathVariable String dictType)
     {
         return success(dictDataService.selectDictDataByType(menuId, dictType));
+    }
+
+    /** 菜单页大型业务字典远程选项，不要求字典管理权限。 */
+    @GetMapping(value = "/options/{menuId}/{dictType}")
+    public AjaxResult remoteOptions(@PathVariable Long menuId, @PathVariable String dictType,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(defaultValue = "1") int pageNum,
+            @RequestParam(defaultValue = "20") int pageSize,
+            @RequestParam(required = false) Long selectedValue)
+    {
+        return success(dictDataService.selectRemoteDictOptions(menuId, dictType, keyword,
+                pageNum, pageSize, selectedValue));
     }
 
     @GetMapping(value = "/type/{dictType}")

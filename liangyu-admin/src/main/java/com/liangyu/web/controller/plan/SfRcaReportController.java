@@ -13,6 +13,7 @@ import com.liangyu.common.utils.StringUtils;
 import com.liangyu.common.utils.poi.ExcelUtil;
 import com.liangyu.framework.web.service.PermissionService;
 import com.liangyu.system.domain.SfRcaReport;
+import com.liangyu.system.domain.dto.SfRcaAnalysisAutosaveRequest;
 import com.liangyu.system.domain.vo.SfRcaReportExportVo;
 import com.liangyu.system.service.ISfRcaReportService;
 import com.liangyu.system.utils.SfRcaReportOrderBy;
@@ -105,6 +106,21 @@ public class SfRcaReportController extends BaseController
     @PostMapping("/{reportId}/submit")
     public AjaxResult submit(@PathVariable Long reportId, @RequestBody(required = false) SfRcaReport report)
     { return success(rcaService.submitRcaReport(reportId, report, getUsername(), operatorDisplayName(), SecurityUtils.getUserId(), hasDraftSubmitPermission())); }
+
+    /** 自动保存原因分析文本字段；只落当前节点表单 JSON，不推进流程也不写流程日志。 */
+    @Log(title = "RCA原因分析自动保存", businessType = BusinessType.UPDATE)
+    @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).RCA.code())")
+    @PostMapping("/{reportId}/analysisAutosave")
+    public AjaxResult analysisAutosave(@PathVariable Long reportId,
+            @RequestBody(required = false) SfRcaAnalysisAutosaveRequest request)
+    { return success(rcaService.autosaveAnalysis(reportId, request, getUsername(), SecurityUtils.getUserId())); }
+
+    /** 分析名单只在分析节点由当前协调人保存并追加本轮真实待办。 */
+    @Log(title = "RCA邀请分析人员", businessType = BusinessType.UPDATE)
+    @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).RCA.code())")
+    @PostMapping("/{reportId}/analysisInvitations")
+    public AjaxResult analysisInvitations(@PathVariable Long reportId, @RequestBody SfRcaReport report)
+    { return AjaxResult.success("分析人员邀请成功", rcaService.inviteAnalysisParticipants(reportId, report, getUsername(), SecurityUtils.getUserId())); }
 
     /** 邀请在当前会签轮次追加真实待办，重复请求不会重复建任务。 */
     @Log(title = "RCA邀请措施执行人", businessType = BusinessType.UPDATE)

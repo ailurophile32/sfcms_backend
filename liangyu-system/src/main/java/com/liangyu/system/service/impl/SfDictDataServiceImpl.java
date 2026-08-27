@@ -32,6 +32,18 @@ public class SfDictDataServiceImpl implements ISfDictDataService
         return dictDataMapper.selectDictDataByType(menuId, dictType);
     }
 
+    /** 远程字典统一限制单页 20 条，避免业务页借参数重新退化为全量加载。 */
+    @Override
+    public List<SfDictData> selectRemoteDictOptions(Long menuId, String dictType, String keyword,
+            int pageNum, int pageSize, Long selectedValue)
+    {
+        int safePageSize = Math.min(Math.max(pageSize, 1), 20);
+        int safePageNum = Math.max(pageNum, 1);
+        String normalizedKeyword = StringUtils.trimToNull(keyword);
+        return dictDataMapper.selectRemoteDictOptions(menuId, dictType, normalizedKeyword, selectedValue,
+                (safePageNum - 1) * safePageSize, safePageSize);
+    }
+
     @Override
     public List<SfDictData> selectDictDataByDictType(String dictType)
     {
