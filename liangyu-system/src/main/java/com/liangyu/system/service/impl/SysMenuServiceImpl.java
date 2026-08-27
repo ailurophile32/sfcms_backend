@@ -282,7 +282,10 @@ public class SysMenuServiceImpl implements ISysMenuService
     @Override
     public SysMenu selectMenuById(Long menuId)
     {
-        if (REMOVED_MENU_IDS.contains(menuId))
+        // 菜单 ID 为空时直接返回空：REMOVED_MENU_IDS 为 Set.of() 不可变集合，对其执行 contains(null)
+        // 会触发 Objects.requireNonNull 抛出 NPE；部分业务表单（如问题知识库）无历史菜单 ID，
+        // 会以 null 进入本方法，需在此优雅拦截，交由调用方按“查不到菜单”处理。
+        if (menuId == null || REMOVED_MENU_IDS.contains(menuId))
         {
             return null;
         }
