@@ -819,7 +819,8 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
         {
             result.put("success", 0);
             result.put("skipped", 0);
-            result.put("errorCount", parseResult.errors.size());
+            // 失败总数取真实跳过行数，不受接口 errors 的 MAX_ERROR_ROWS 上限影响
+            result.put("errorCount", parseResult.skippedRows);
             result.put("failed", true);
             result.put("failedCount", parseResult.totalRows);
             attachErrorFile(result, workbookBytes, file.getOriginalFilename(), parseResult.errorMarks,
@@ -835,7 +836,8 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
             {
                 result.put("success", 0);
                 result.put("skipped", 0);
-                result.put("errorCount", parseResult.errors.size());
+                // 失败总数取真实跳过行数，不受接口 errors 的 MAX_ERROR_ROWS 上限影响
+                result.put("errorCount", parseResult.skippedRows);
                 result.put("failed", true);
                 result.put("failedCount", parseResult.totalRows);
                 attachErrorFile(result, workbookBytes, file.getOriginalFilename(), parseResult.errorMarks,
@@ -990,15 +992,28 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
      * 输入：导入结果、原始工作簿及错误坐标。
      * 输出：在结果中补充错误文件名和标注模式。
      * 约束：错误文件生成失败不得覆盖原始导入错误信息。
+     * 为什么按 errorMarks 生成明细：接口返回的 errors 受 MAX_ERROR_ROWS 上限截断（仅用于控制响应体大小），
+     *      而 errorMarks 收集了全部出错行坐标；有行级坐标时优先用它生成错误明细页，保证下载文件可核对
+     *      全部出错行，而不是只有前 50 条；文件级致命错误没有行坐标，退回用 errors 中的文件级说明生成明细。
      */
     private void attachErrorFile(Map<String, Object> result, byte[] workbookBytes, String originalFilename,
         List<ErrorMark> errorMarks, int total, int success, int failed, int skipped)
     {
         try
         {
-            List<ErrorDetail> errorDetails = ExcelImportErrorFileUtils.errorDetailsFrom(result.get("errors"));
-            String errorFileName = ExcelImportErrorFileUtils.markAndSave(workbookBytes, originalFilename, errorMarks,
-                new ImportSummary(total, success, failed, skipped, null), errorDetails);
+            ImportSummary summary = new ImportSummary(total, success, failed, skipped, null);
+            String errorFileName;
+            if (errorMarks != null && !errorMarks.isEmpty())
+            {
+                errorFileName = ExcelImportErrorFileUtils.markAndSave(workbookBytes, originalFilename,
+                    errorMarks, summary);
+            }
+            else
+            {
+                List<ErrorDetail> errorDetails = ExcelImportErrorFileUtils.errorDetailsFrom(result.get("errors"));
+                errorFileName = ExcelImportErrorFileUtils.markAndSave(workbookBytes, originalFilename,
+                    errorMarks, summary, errorDetails);
+            }
             result.put("errorFileName", errorFileName);
             result.put("errorWorkbookMode", errorMarks.isEmpty() ? "file_summary" : "row_marked");
         }
