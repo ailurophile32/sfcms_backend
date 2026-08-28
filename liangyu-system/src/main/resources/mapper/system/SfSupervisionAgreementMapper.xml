@@ -99,6 +99,15 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
           and del_flag = '0'
     </select>
 
+    <select id="selectSupervisionAgreementByIds" resultMap="SfSupervisionAgreementResult">
+        <include refid="selectSupervisionAgreementVo"/>
+        where del_flag = '0'
+          and agreement_id in
+        <foreach collection="agreementIds" item="agreementId" open="(" separator="," close=")">
+            #{agreementId}
+        </foreach>
+    </select>
+
     <select id="selectSupervisionAgreementByBusinessKey" resultMap="SfSupervisionAgreementResult">
         <include refid="selectSupervisionAgreementVo"/>
         where factory_job_no_capacity = #{factoryJobNoCapacity}

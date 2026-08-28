@@ -1,0 +1,308 @@
+package com.liangyu.system.service.impl;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import java.io.ByteArrayInputStream;
+import java.lang.reflect.Field;
+import java.text.SimpleDateFormat;
+import java.util.List;
+import org.apache.poi.ss.usermodel.Workbook;
+import org.apache.poi.ss.usermodel.WorkbookFactory;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.mock.web.MockHttpServletResponse;
+import com.liangyu.common.exception.ServiceException;
+import com.liangyu.system.domain.SfDictData;
+import com.liangyu.system.domain.SfWitnessPointTemplate;
+import com.liangyu.system.domain.vo.CurrentViewExportScope;
+import com.liangyu.system.domain.vo.ExportViewColumn;
+import com.liangyu.system.domain.vo.ExportViewSnapshot;
+import com.liangyu.system.domain.vo.SfWitnessPointTemplateCurrentViewExportRequest;
+import com.liangyu.system.mapper.SfWitnessPointTemplateMapper;
+import com.liangyu.system.service.ISfDictDataService;
+
+/**
+ * 见证点模板当前视图导出 Service 测试。
+ *
+ * 功能职责：验证筛选、列顺序、页面显示值、所选原子失败和非法列校验。
+ * 输入：模板查询结果、业务字典和当前视图请求。
+ * 输出：动态 Excel 或明确 ServiceException。
+ * 约束：不连接数据库，不改变固定导入模板和导入解析契约。
+ */
+class SfWitnessPointTemplateCurrentViewExportServiceTest
+{
+    private SfWitnessPointTemplateServiceImpl service;
+
+    private SfWitnessPointTemplateMapper mapper;
+
+    private ISfDictDataService dictDataService;
+
+    @BeforeEach
+    void setUp() throws Exception
+    {
+        service = new SfWitnessPointTemplateServiceImpl();
+        org.springframework.test.util.ReflectionTestUtils.setField(service,
+            "currentViewExportColumnTitleResolver",
+            new CurrentViewExportColumnTitleResolver(mock(
+                com.liangyu.system.service.ISysTableColumnPreferenceService.class)));
+        mapper = mock(SfWitnessPointTemplateMapper.class);
+        dictDataService = mock(ISfDictDataService.class);
+        setField("templateMapper", mapper);
+        setField("dictDataService", dictDataService);
+        when(dictDataService.selectDictDataByDictType("work_area"))
+            .thenReturn(List.of(dict("电装（试装）", "area-a")));
+        when(dictDataService.selectDictDataByDictType("witness_point"))
+            .thenReturn(List.of(dict("交流阻抗的测定", "1")));
+        when(dictDataService.selectDictDataByDictType("plan_process"))
+            .thenReturn(List.of(dict("已有工序", "3")));
+    }
+
+    @Test
+    void allExportUsesFiltersAndPageDisplayValues() throws Exception
+    {
+        SfWitnessPointTemplateCurrentViewExportRequest request = request(CurrentViewExportScope.ALL, List.of(
+            column("productType", 130), column("isNuclear", 100), column("workArea", 120),
+            column("componentName", 150), column("witnessPoint", 190), column("planProcess", 220),
+            column("matchOffset", 100), column("updateTime", 160)));
+        request.setProductType("1000MW");
+        request.setWorkArea("area-a");
+        request.setComponentName("转子");
+        request.setWitnessPoint("1");
+        request.setIsNuclear(1);
+        request.setFilter("工序");
+
+        SfWitnessPointTemplate row = template(7L, "1000MW水氢冷", "转子装配");
+        row.setIsNuclear(1);
+        row.setWorkArea("area-a");
+        row.setWitnessPoint("1");
+        row.setPlanProcess("3");
+        row.setMatchOffset(3);
+        row.setUpdateTime(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").parse("2026-08-21 09:30:00"));
+        when(mapper.selectWitnessPointTemplateList(any(SfWitnessPointTemplate.class))).thenReturn(List.of(row));
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        service.exportCurrentView(new SfWitnessPointTemplate(), response, request);
+
+        ArgumentCaptor<SfWitnessPointTemplate> captor = ArgumentCaptor.forClass(SfWitnessPointTemplate.class);
+        org.mockito.Mockito.verify(mapper).selectWitnessPointTemplateList(captor.capture());
+        SfWitnessPointTemplate query = captor.getValue();
+        assertEquals("1000MW", query.getProductType());
+        assertEquals("area-a", query.getWorkArea());
+        assertEquals("转子", query.getComponentName());
+        assertEquals("1", query.getWitnessPoint());
+        assertEquals(1, query.getIsNuclear());
+        assertEquals("工序", query.getFilter());
+
+        try (Workbook workbook = WorkbookFactory.create(
+                new ByteArrayInputStream(response.getContentAsByteArray())))
+        {
+            var sheet = workbook.getSheetAt(0);
+            assertEquals("产品类型", sheet.getRow(0).getCell(0).getStringCellValue());
+            assertEquals("是否核电", sheet.getRow(0).getCell(1).getStringCellValue());
+            assertEquals("工区", sheet.getRow(0).getCell(2).getStringCellValue());
+            assertEquals("1000MW水氢冷", sheet.getRow(1).getCell(0).getStringCellValue());
+            assertEquals("是", sheet.getRow(1).getCell(1).getStringCellValue());
+            assertEquals("电装（试装）", sheet.getRow(1).getCell(2).getStringCellValue());
+            assertEquals("转子装配", sheet.getRow(1).getCell(3).getStringCellValue());
+            assertEquals("交流阻抗的测定", sheet.getRow(1).getCell(4).getStringCellValue());
+            assertEquals("已有工序", sheet.getRow(1).getCell(5).getStringCellValue());
+            assertEquals("3 天", sheet.getRow(1).getCell(6).getStringCellValue());
+            assertEquals("2026-08-21 09:30:00", sheet.getRow(1).getCell(7).getStringCellValue());
+        }
+    }
+
+    @Test
+    void selectedExportUsesOneBatchQueryAndMissingIdFailsWholeExport() throws Exception
+    {
+        SfWitnessPointTemplateCurrentViewExportRequest request = request(CurrentViewExportScope.SELECTED,
+            List.of(column("productType", 130)));
+        request.setTemplateIds(List.of(9L, 7L));
+        SfWitnessPointTemplate first = template(7L, "第一类", "部件A");
+        SfWitnessPointTemplate second = template(9L, "第二类", "部件B");
+        when(mapper.selectWitnessPointTemplateList(any(SfWitnessPointTemplate.class)))
+            .thenReturn(List.of(first, second));
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        service.exportCurrentView(new SfWitnessPointTemplate(), response, request);
+
+        ArgumentCaptor<SfWitnessPointTemplate> captor = ArgumentCaptor.forClass(SfWitnessPointTemplate.class);
+        org.mockito.Mockito.verify(mapper).selectWitnessPointTemplateList(captor.capture());
+        assertEquals(List.of(9L, 7L), captor.getValue().getParams().get("exportTemplateIds"));
+        try (Workbook workbook = WorkbookFactory.create(
+                new ByteArrayInputStream(response.getContentAsByteArray())))
+        {
+            var sheet = workbook.getSheetAt(0);
+            assertEquals("第二类", sheet.getRow(1).getCell(0).getStringCellValue());
+            assertEquals("第一类", sheet.getRow(2).getCell(0).getStringCellValue());
+        }
+
+        when(mapper.selectWitnessPointTemplateList(any(SfWitnessPointTemplate.class))).thenReturn(List.of(first));
+        ServiceException missing = assertThrows(ServiceException.class,
+            () -> service.exportCurrentView(new SfWitnessPointTemplate(), new MockHttpServletResponse(), request));
+        assertEquals("见证点模板ID 9 不存在或不可导出", missing.getMessage());
+    }
+
+    @Test
+    void matchOffsetDescendingUsesPageTextAndRejectsInvalidOrdering() throws Exception
+    {
+        SfWitnessPointTemplateCurrentViewExportRequest request = request(CurrentViewExportScope.ALL,
+            List.of(column("matchOffset", 100)));
+        request.setOrderByColumn("matchOffset");
+        request.setIsAsc("descending");
+        SfWitnessPointTemplate positive = template(7L, "正偏移", "部件A");
+        positive.setMatchOffset(3);
+        SfWitnessPointTemplate empty = template(8L, "空偏移", "部件B");
+        SfWitnessPointTemplate negative = template(9L, "负偏移", "部件C");
+        negative.setMatchOffset(-3);
+        when(mapper.selectWitnessPointTemplateList(any(SfWitnessPointTemplate.class)))
+            .thenReturn(List.of(negative, empty, positive));
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        service.exportCurrentView(new SfWitnessPointTemplate(), response, request);
+
+        try (Workbook workbook = WorkbookFactory.create(
+                new ByteArrayInputStream(response.getContentAsByteArray())))
+        {
+            var sheet = workbook.getSheetAt(0);
+            assertEquals("3 天", sheet.getRow(1).getCell(0).getStringCellValue());
+            assertEquals("0 天", sheet.getRow(2).getCell(0).getStringCellValue());
+            assertEquals("-3 天", sheet.getRow(3).getCell(0).getStringCellValue());
+        }
+
+        request.setOrderByColumn("templateId");
+        ServiceException invalidColumn = assertThrows(ServiceException.class,
+            () -> service.exportCurrentView(new SfWitnessPointTemplate(), new MockHttpServletResponse(), request));
+        assertEquals("当前列表不支持排序字段：templateId", invalidColumn.getMessage());
+
+        request.setOrderByColumn("matchOffset");
+        request.setIsAsc("sideways");
+        ServiceException invalidDirection = assertThrows(ServiceException.class,
+            () -> service.exportCurrentView(new SfWitnessPointTemplate(), new MockHttpServletResponse(), request));
+        assertEquals("当前列表不支持排序方向：sideways", invalidDirection.getMessage());
+    }
+
+    @Test
+    void invalidSelectedIdsFailWholeExport()
+    {
+        SfWitnessPointTemplateCurrentViewExportRequest request = request(CurrentViewExportScope.SELECTED,
+            List.of(column("productType", 130)));
+        request.setTemplateIds(List.of(7L, 7L));
+
+        ServiceException duplicate = assertThrows(ServiceException.class,
+            () -> service.exportCurrentView(new SfWitnessPointTemplate(), new MockHttpServletResponse(), request));
+        assertEquals("见证点模板ID存在重复值：7", duplicate.getMessage());
+
+        request.setTemplateIds(List.of(0L));
+        ServiceException invalid = assertThrows(ServiceException.class,
+            () -> service.exportCurrentView(new SfWitnessPointTemplate(), new MockHttpServletResponse(), request));
+        assertEquals("见证点模板ID必须为正整数", invalid.getMessage());
+    }
+
+    @Test
+    void invalidColumnsAndWidthsAreRejected()
+    {
+        for (String key : List.of("templateId", "action", "remark", "unknown"))
+        {
+            SfWitnessPointTemplateCurrentViewExportRequest request = request(CurrentViewExportScope.ALL,
+                List.of(column(key, 120)));
+            ServiceException error = assertThrows(ServiceException.class,
+                () -> service.exportCurrentView(new SfWitnessPointTemplate(), new MockHttpServletResponse(), request));
+            assertEquals("当前视图包含未注册或不可导出的列：" + key, error.getMessage());
+        }
+
+        SfWitnessPointTemplateCurrentViewExportRequest duplicate = request(CurrentViewExportScope.ALL,
+            List.of(column("productType", 130), column("productType", 140)));
+        assertThrows(ServiceException.class,
+            () -> service.exportCurrentView(new SfWitnessPointTemplate(), new MockHttpServletResponse(), duplicate));
+
+        SfWitnessPointTemplateCurrentViewExportRequest width = request(CurrentViewExportScope.ALL,
+            List.of(column("productType", 79)));
+        assertThrows(ServiceException.class,
+            () -> service.exportCurrentView(new SfWitnessPointTemplate(), new MockHttpServletResponse(), width));
+    }
+
+    @Test
+    void fixedImportTemplateKeepsSevenOriginalColumns() throws Exception
+    {
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        service.writeImportTemplate(response);
+
+        try (Workbook workbook = WorkbookFactory.create(
+                new ByteArrayInputStream(response.getContentAsByteArray())))
+        {
+            var header = workbook.getSheetAt(0).getRow(0);
+            assertEquals(7, header.getLastCellNum());
+            assertEquals("产品类型", header.getCell(0).getStringCellValue());
+            assertEquals("是否核电", header.getCell(1).getStringCellValue());
+            assertEquals("工区", header.getCell(2).getStringCellValue());
+            assertEquals("部件名称", header.getCell(3).getStringCellValue());
+            assertEquals("见证点", header.getCell(4).getStringCellValue());
+            assertEquals("作业计划工序", header.getCell(5).getStringCellValue());
+            assertEquals("匹配修正", header.getCell(6).getStringCellValue());
+        }
+    }
+
+    @Test
+    void emptyResultDoesNotGenerateWorkbook()
+    {
+        SfWitnessPointTemplateCurrentViewExportRequest request = request(CurrentViewExportScope.ALL,
+            List.of(column("productType", 130)));
+        when(mapper.selectWitnessPointTemplateList(any(SfWitnessPointTemplate.class))).thenReturn(List.of());
+
+        ServiceException error = assertThrows(ServiceException.class,
+            () -> service.exportCurrentView(new SfWitnessPointTemplate(), new MockHttpServletResponse(), request));
+
+        assertEquals("当前筛选条件下没有可导出的见证点模板", error.getMessage());
+    }
+
+    private SfWitnessPointTemplateCurrentViewExportRequest request(CurrentViewExportScope scope,
+            List<ExportViewColumn> columns)
+    {
+        SfWitnessPointTemplateCurrentViewExportRequest request = new SfWitnessPointTemplateCurrentViewExportRequest();
+        request.setScope(scope);
+        ExportViewSnapshot view = new ExportViewSnapshot();
+        view.setTableName("basic-witness-template");
+        view.setColumns(columns);
+        request.setView(view);
+        return request;
+    }
+
+    private ExportViewColumn column(String key, int width)
+    {
+        ExportViewColumn column = new ExportViewColumn();
+        column.setColumnKey(key);
+        column.setWidth(width);
+        return column;
+    }
+
+    private SfWitnessPointTemplate template(Long id, String productType, String componentName)
+    {
+        SfWitnessPointTemplate template = new SfWitnessPointTemplate();
+        template.setTemplateId(id);
+        template.setProductType(productType);
+        template.setComponentName(componentName);
+        return template;
+    }
+
+    private SfDictData dict(String label, String value)
+    {
+        SfDictData data = new SfDictData();
+        data.setDictLabel(label);
+        data.setDictValue(value);
+        data.setStatus("0");
+        return data;
+    }
+
+    private void setField(String name, Object value) throws Exception
+    {
+        Field field = SfWitnessPointTemplateServiceImpl.class.getDeclaredField(name);
+        field.setAccessible(true);
+        field.set(service, value);
+    }
+}

@@ -1,0 +1,196 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.liangyu.system.mapper.SfKnowledgeDocumentMapper">
+
+    <resultMap type="com.liangyu.system.domain.SfKnowledgeDocument" id="KnowledgeDocumentResult">
+        <id property="documentId" column="document_id"/>
+        <result property="documentNo" column="document_no"/>
+        <result property="title" column="title"/>
+        <result property="documentTypeValue" column="document_type_value"/>
+        <result property="documentTypeLabel" column="document_type_label"/>
+        <result property="businessVersion" column="business_version"/>
+        <result property="deptId" column="dept_id"/>
+        <result property="deptName" column="dept_name"/>
+        <result property="publishDate" column="publish_date"/>
+        <result property="summary" column="summary"/>
+        <result property="content" column="content"/>
+        <result property="productType" column="product_type"/>
+        <result property="jobNo" column="job_no"/>
+        <result property="witnessPoint" column="witness_point"/>
+        <result property="workArea" column="work_area"/>
+        <result property="componentName" column="component_name"/>
+        <result property="currentRevisionNo" column="current_revision_no"/>
+        <result property="viewCount" column="view_count"/>
+        <result property="authorId" column="author_id"/>
+        <result property="authorName" column="author_name"/>
+        <result property="lastModifiedById" column="last_modified_by_id"/>
+        <result property="lastModifiedByName" column="last_modified_by_name"/>
+        <result property="delFlag" column="del_flag"/>
+        <result property="deletedById" column="deleted_by_id"/>
+        <result property="deletedByName" column="deleted_by_name"/>
+        <result property="deleteReason" column="delete_reason"/>
+        <result property="createBy" column="create_by"/>
+        <result property="createTime" column="create_time"/>
+        <result property="updateBy" column="update_by"/>
+        <result property="updateTime" column="update_time"/>
+        <result property="tagsJson" column="tags_json"/>
+    </resultMap>
+
+    <sql id="documentColumns">
+        d.document_id, d.document_no, d.title, d.document_type_value, d.document_type_label,
+        d.business_version, d.dept_id, d.dept_name, d.publish_date, d.summary, d.content,
+        d.product_type, d.job_no, d.witness_point, d.work_area, d.component_name,
+        d.current_revision_no, d.view_count, d.author_id, d.author_name,
+        d.last_modified_by_id, d.last_modified_by_name, d.del_flag,
+        d.deleted_by_id, d.deleted_by_name, d.delete_reason,
+        d.create_by, d.create_time, d.update_by, d.update_time
+    </sql>
+
+    <sql id="documentListColumns">
+        d.document_id, d.document_no, d.title, d.document_type_value, d.document_type_label,
+        d.business_version, d.dept_id, d.dept_name, d.publish_date, d.summary,
+        d.product_type, d.job_no, d.witness_point, d.work_area, d.component_name,
+        d.current_revision_no, d.view_count, d.author_id, d.author_name,
+        d.last_modified_by_id, d.last_modified_by_name, d.create_by, d.create_time,
+        d.update_by, d.update_time,
+        (select json_arrayagg(t.tag_name) from sf_kb_document_tag t
+         where t.document_id = d.document_id and t.del_flag = '0') as tags_json
+    </sql>
+
+    <select id="selectKnowledgeDocumentList" parameterType="com.liangyu.system.domain.SfKnowledgeDocument" resultMap="KnowledgeDocumentResult">
+        select <include refid="documentListColumns"/>
+        from sf_kb_document d
+        <where>
+            d.del_flag = '0'
+            <if test="documentTypeValue != null and documentTypeValue != ''">
+                and d.document_type_value = #{documentTypeValue}
+            </if>
+            <if test="productType != null and productType != ''">
+                and d.product_type = #{productType}
+            </if>
+            <if test="tag != null and tag != ''">
+                and exists (select 1 from sf_kb_document_tag t
+                    where t.document_id = d.document_id and t.tag_name = #{tag} and t.del_flag = '0')
+            </if>
+            <choose>
+                <when test="timeRange == '7d'">and d.publish_date &gt;= date_sub(curdate(), interval 7 day)</when>
+                <when test="timeRange == '30d'">and d.publish_date &gt;= date_sub(curdate(), interval 30 day)</when>
+                <when test="timeRange == '1y'">and d.publish_date &gt;= date_sub(curdate(), interval 1 year)</when>
+            </choose>
+            <if test="filter != null and filter != ''">
+                <choose>
+                    <when test="searchScope == 'title'">
+                        and d.title like concat('%', #{filter}, '%')
+                    </when>
+                    <when test="searchScope == 'attachment'">
+                        and exists (select 1 from sf_kb_attachment a
+                            where a.document_id = d.document_id and a.bind_status = 1 and a.del_flag = '0'
+                              and (a.original_name like concat('%', #{filter}, '%')
+                                   or a.description like concat('%', #{filter}, '%')))
+                    </when>
+                    <otherwise>
+                        and (
+                            d.title like concat('%', #{filter}, '%')
+                            or d.summary like concat('%', #{filter}, '%')
+                            or d.content like concat('%', #{filter}, '%')
+                            or d.document_no like concat('%', #{filter}, '%')
+                            or d.document_type_label like concat('%', #{filter}, '%')
+                            or d.business_version like concat('%', #{filter}, '%')
+                            or d.dept_name like concat('%', #{filter}, '%')
+                            or d.product_type like concat('%', #{filter}, '%')
+                            or d.job_no like concat('%', #{filter}, '%')
+                            or d.witness_point like concat('%', #{filter}, '%')
+                            or d.work_area like concat('%', #{filter}, '%')
+                            or d.component_name like concat('%', #{filter}, '%')
+                            or exists (select 1 from sf_kb_document_tag t
+                                where t.document_id = d.document_id and t.del_flag = '0'
+                                  and t.tag_name like concat('%', #{filter}, '%'))
+                        )
+                    </otherwise>
+                </choose>
+            </if>
+        </where>
+        order by
+        <choose>
+            <when test="sortMode == 'latest'">d.publish_date desc, d.document_id desc</when>
+            <when test="sortMode == 'hot'">d.view_count desc, d.update_time desc, d.document_id desc</when>
+            <otherwise>d.update_time desc, d.document_id desc</otherwise>
+        </choose>
+    </select>
+
+    <select id="selectKnowledgeDocumentById" parameterType="Long" resultMap="KnowledgeDocumentResult">
+        select <include refid="documentColumns"/> from sf_kb_document d
+        where d.document_id = #{documentId} and d.del_flag = '0'
+    </select>
+
+    <select id="selectKnowledgeDocumentByIdForUpdate" parameterType="Long" resultMap="KnowledgeDocumentResult">
+        select <include refid="documentColumns"/> from sf_kb_document d
+        where d.document_id = #{documentId} and d.del_flag = '0' for update
+    </select>
+
+    <insert id="insertKnowledgeDocument" parameterType="com.liangyu.system.domain.SfKnowledgeDocument" useGeneratedKeys="true" keyProperty="documentId">
+        insert into sf_kb_document(
+            document_no, title, document_type_value, document_type_label, business_version,
+            dept_id, dept_name, publish_date, summary, content, product_type, job_no,
+            witness_point, work_area, component_name, current_revision_no, view_count,
+            author_id, author_name, last_modified_by_id, last_modified_by_name,
+            del_flag, create_by, create_time, update_by, update_time
+        ) values (
+            #{documentNo}, #{title}, #{documentTypeValue}, #{documentTypeLabel}, #{businessVersion},
+            #{deptId}, #{deptName}, #{publishDate}, #{summary}, #{content}, #{productType}, #{jobNo},
+            #{witnessPoint}, #{workArea}, #{componentName}, #{currentRevisionNo}, 0,
+            #{authorId}, #{authorName}, #{lastModifiedById}, #{lastModifiedByName},
+            '0', #{createBy}, sysdate(), #{updateBy}, sysdate()
+        )
+    </insert>
+
+    <update id="updateKnowledgeDocument">
+        update sf_kb_document
+        set title = #{document.title}, document_type_value = #{document.documentTypeValue},
+            document_type_label = #{document.documentTypeLabel}, business_version = #{document.businessVersion},
+            dept_id = #{document.deptId}, dept_name = #{document.deptName}, publish_date = #{document.publishDate},
+            summary = #{document.summary}, content = #{document.content}, product_type = #{document.productType},
+            job_no = #{document.jobNo}, witness_point = #{document.witnessPoint}, work_area = #{document.workArea},
+            component_name = #{document.componentName}, current_revision_no = #{document.currentRevisionNo},
+            last_modified_by_id = #{document.lastModifiedById}, last_modified_by_name = #{document.lastModifiedByName},
+            update_by = #{document.updateBy}, update_time = sysdate()
+        where document_id = #{document.documentId} and del_flag = '0'
+          and current_revision_no = #{expectedRevisionNo}
+    </update>
+
+    <update id="incrementViewCount" parameterType="Long">
+        update sf_kb_document set view_count = view_count + 1
+        where document_id = #{documentId} and del_flag = '0'
+    </update>
+
+    <update id="softDeleteKnowledgeDocuments">
+        update sf_kb_document
+        set del_flag = '2', deleted_by_id = #{actorId}, deleted_by_name = #{actorName},
+            delete_reason = #{reason}, deleted_time = sysdate(), update_by = #{username}, update_time = sysdate()
+        where document_id in
+        <foreach collection="documentIds" item="documentId" open="(" separator="," close=")">#{documentId}</foreach>
+          and del_flag = '0'
+    </update>
+
+    <select id="selectDocumentTags" parameterType="Long" resultType="String">
+        select tag_name from sf_kb_document_tag
+        where document_id = #{documentId} and del_flag = '0'
+        order by tag_id
+    </select>
+
+    <update id="retireDocumentTags">
+        update sf_kb_document_tag set del_flag = '2', update_by = #{username}, update_time = sysdate()
+        where document_id = #{documentId} and del_flag = '0'
+    </update>
+
+    <insert id="insertDocumentTag">
+        insert into sf_kb_document_tag(document_id, tag_name, del_flag, create_by, create_time)
+        values(#{documentId}, #{tagName}, '0', #{username}, sysdate())
+    </insert>
+
+    <select id="selectProductTypeOptions" resultType="String">
+        select distinct product_type from sf_kb_document
+        where del_flag = '0' and product_type is not null and product_type != ''
+        order by product_type
+    </select>
+</mapper>

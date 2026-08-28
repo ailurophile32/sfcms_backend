@@ -3,11 +3,17 @@ package com.liangyu.system.service.impl;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.liangyu.common.constant.HttpStatus;
 import com.liangyu.common.exception.ServiceException;
+import com.liangyu.common.utils.DateUtils;
 import com.liangyu.common.utils.StringUtils;
+import com.liangyu.common.utils.poi.CurrentViewExcelExporter;
 import com.liangyu.system.domain.SfNuclearQualityPlan;
 import com.liangyu.system.domain.SysWorkflowInstance;
 import com.liangyu.system.domain.SysWorkflowTask;
+import com.liangyu.system.domain.vo.CurrentViewExportScope;
+import com.liangyu.system.domain.vo.ExportViewColumn;
+import com.liangyu.system.domain.vo.SfNuclearQualityPlanCurrentViewExportRequest;
 import com.liangyu.system.domain.vo.SfNuclearQualityPlanExportVo;
 import com.liangyu.system.enums.NuclearQualityPlanStage;
 import com.liangyu.system.enums.NuclearQualityPlanStatus;
@@ -36,16 +42,22 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
+import jakarta.servlet.http.HttpServletResponse;
 
 import java.io.BufferedReader;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -85,6 +97,9 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     };
 
     @Autowired
+    private CurrentViewExportColumnTitleResolver currentViewExportColumnTitleResolver;
+
+    @Autowired
     private SfNuclearQualityPlanMapper planMapper;
 
     @Autowired
@@ -117,6 +132,247 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             rows.add(row);
         }
         return rows;
+    }
+
+    /**
+     * 按核电质量计划当前可见列导出全部匹配或所选记录。
+     *
+     * @param response HTTP响应
+     * @param request 当前视图、范围、筛选和排序参数
+     */
+    @Override
+    public void exportCurrentView(HttpServletResponse response, SfNuclearQualityPlanCurrentViewExportRequest request)
+    {
+        validateCurrentViewRequest(request);
+        List<CurrentViewExcelExporter.Column<SfNuclearQualityPlan>> columns = resolveCurrentViewColumns(
+            request.getView().getColumns(), currentViewRegistry());
+        columns = currentViewExportColumnTitleResolver.resolve(
+            request.getView().getTableName(), columns);
+        List<SfNuclearQualityPlan> rows = resolveCurrentViewPlans(request);
+        if (rows.isEmpty())
+        {
+            throw badRequest(CurrentViewExportScope.ALL.equals(request.getScope())
+                ? "当前筛选条件下没有可导出的核电质量计划" : "请选择要导出的核电质量计划");
+        }
+        CurrentViewExcelExporter.export(response, rows, columns, "核电质量计划当前列表",
+            "核电质量计划当前列表.xlsx");
+    }
+
+    /** 校验核电质量计划当前视图的结构、表格标识、筛选枚举和排序参数。 */
+    private void validateCurrentViewRequest(SfNuclearQualityPlanCurrentViewExportRequest request)
+    {
+        if (request == null)
+        {
+            throw badRequest("导出参数不能为空");
+        }
+        request.assertNoUnknownFields();
+        if (request.getScope() == null)
+        {
+            throw badRequest("导出范围必须为 ALL 或 SELECTED");
+        }
+        if (request.getView() == null || StringUtils.isBlank(trimToNull(request.getView().getTableName())))
+        {
+            throw badRequest("当前视图表格标识不能为空");
+        }
+        if (!"plan-nuclear-quality-plan".equals(request.getView().getTableName().trim()))
+        {
+            throw badRequest("当前接口不支持表格标识：" + request.getView().getTableName());
+        }
+        if (request.getView().getColumns() == null || request.getView().getColumns().isEmpty())
+        {
+            throw badRequest("当前视图至少保留一个可导出业务列");
+        }
+        if (request.getTemplateType() != null
+                && request.getTemplateType() != TEMPLATE_CGN && request.getTemplateType() != TEMPLATE_CNNC)
+        {
+            throw badRequest("模板筛选值只能为0或1");
+        }
+        if (request.getStatus() != null
+                && (request.getStatus() < STATUS_DRAFT || request.getStatus() > STATUS_TERMINATED))
+        {
+            throw badRequest("状态筛选值不正确");
+        }
+        if (StringUtils.isBlank(trimToNull(request.getOrderByColumn()))
+                && StringUtils.isNotBlank(trimToNull(request.getIsAsc())))
+        {
+            throw badRequest("排序方向必须与排序字段同时提交");
+        }
+    }
+
+    /** 按全部或所选范围查询核电质量计划，并保留数据库当前列表排序。 */
+    private List<SfNuclearQualityPlan> resolveCurrentViewPlans(SfNuclearQualityPlanCurrentViewExportRequest request)
+    {
+        SfNuclearQualityPlan query = new SfNuclearQualityPlan();
+        List<Long> selectedIds = List.of();
+        if (CurrentViewExportScope.SELECTED.equals(request.getScope()))
+        {
+            selectedIds = normalizeSelectedPlanIds(request.getPlanIds());
+            query.setPlanIds(selectedIds.toArray(Long[]::new));
+        }
+        else
+        {
+            query.setTemplateType(request.getTemplateType());
+            query.setProjectName(trimToNull(request.getProjectName()));
+            query.setPlanTitle(trimToNull(request.getPlanTitle()));
+            query.setPlanNo(trimToNull(request.getPlanNo()));
+            query.setSubject(trimToNull(request.getSubject()));
+            query.setStatus(request.getStatus());
+            query.setFilter(trimToNull(request.getFilter()));
+        }
+        applyCurrentViewOrder(query, request.getOrderByColumn(), request.getIsAsc());
+
+        List<SfNuclearQualityPlan> queried = selectNuclearQualityPlanList(query);
+        List<SfNuclearQualityPlan> plans = queried == null ? new ArrayList<>() : new ArrayList<>(queried);
+        if (CurrentViewExportScope.SELECTED.equals(request.getScope()))
+        {
+            Set<Long> foundPlanIds = new HashSet<>();
+            for (SfNuclearQualityPlan plan : plans)
+            {
+                if (plan != null && plan.getPlanId() != null)
+                {
+                    foundPlanIds.add(plan.getPlanId());
+                }
+            }
+            for (Long planId : selectedIds)
+            {
+                if (!foundPlanIds.contains(planId))
+                {
+                    throw badRequest("核电质量计划ID " + planId + " 不存在或不可导出");
+                }
+            }
+        }
+        return plans;
+    }
+
+    /** 校验当前列表排序字段和方向，并写入仅供 Mapper 使用的固定白名单参数。 */
+    private void applyCurrentViewOrder(SfNuclearQualityPlan query, String orderByColumn, String isAsc)
+    {
+        String requestedColumn = trimToNull(orderByColumn);
+        if (requestedColumn == null)
+        {
+            return;
+        }
+        String normalizedColumn = switch (requestedColumn)
+        {
+            case "template", "templateType" -> "templateType";
+            case "projectName", "planTitle", "planNo", "subject", "revision", "status", "updateTime" ->
+                requestedColumn;
+            default -> throw badRequest("当前列表不支持排序字段：" + orderByColumn);
+        };
+
+        String direction = trimToNull(isAsc);
+        boolean descending = "descending".equalsIgnoreCase(direction) || "desc".equalsIgnoreCase(direction);
+        if (direction != null && !descending && !"ascending".equalsIgnoreCase(direction)
+                && !"asc".equalsIgnoreCase(direction))
+        {
+            throw badRequest("当前列表不支持排序方向：" + isAsc);
+        }
+        query.getParams().put("exportOrderByColumn", normalizedColumn);
+        query.getParams().put("exportDescending", descending);
+    }
+
+    /** 校验所选核电质量计划ID，任一非法或重复值都会终止整次导出。 */
+    private List<Long> normalizeSelectedPlanIds(List<Long> planIds)
+    {
+        if (planIds == null || planIds.isEmpty())
+        {
+            throw badRequest("请选择要导出的核电质量计划");
+        }
+        LinkedHashSet<Long> normalized = new LinkedHashSet<>();
+        for (Long planId : planIds)
+        {
+            if (planId == null || planId <= 0)
+            {
+                throw badRequest("核电质量计划ID必须为正整数");
+            }
+            if (!normalized.add(planId))
+            {
+                throw badRequest("核电质量计划ID存在重复值：" + planId);
+            }
+        }
+        return new ArrayList<>(normalized);
+    }
+
+    /** 注册核电质量计划当前列表允许导出的八个业务列及页面显示值。 */
+    private Map<String, CurrentViewExcelExporter.Column<SfNuclearQualityPlan>> currentViewRegistry()
+    {
+        Map<String, CurrentViewExcelExporter.Column<SfNuclearQualityPlan>> registry = new LinkedHashMap<>();
+        registry.put("template", registeredColumn("template", "模板", 90,
+            plan -> templateLabel(plan.getTemplateType())));
+        registry.put("projectName", registeredColumn("projectName", "项目名称", 180,
+            SfNuclearQualityPlan::getProjectName));
+        registry.put("planTitle", registeredColumn("planTitle", "计划名称", 260,
+            SfNuclearQualityPlan::getPlanTitle));
+        registry.put("planNo", registeredColumn("planNo", "质量计划编号", 180,
+            SfNuclearQualityPlan::getPlanNo));
+        registry.put("subject", registeredColumn("subject", "制造工序/物料", 220,
+            SfNuclearQualityPlan::getSubject));
+        registry.put("revision", registeredColumn("revision", "版本 Rev", 120,
+            SfNuclearQualityPlan::getRevision));
+        registry.put("status", registeredColumn("status", "状态", 150,
+            plan -> statusLabel(plan.getStatus())));
+        registry.put("updateTime", registeredColumn("updateTime", "更新时间", 180,
+            plan -> formatCurrentViewDate(displayUpdateTime(plan))));
+        return registry;
+    }
+
+    /** 创建服务端固定标题、默认宽度和值提取函数绑定的注册列。 */
+    private <T> CurrentViewExcelExporter.Column<T> registeredColumn(String key, String title, int width,
+            Function<T, Object> extractor)
+    {
+        return new CurrentViewExcelExporter.Column<>(key, title, width, extractor);
+    }
+
+    /** 按前端最终列顺序解析白名单列，并校验重复列和列宽。 */
+    private <T> List<CurrentViewExcelExporter.Column<T>> resolveCurrentViewColumns(
+            List<ExportViewColumn> requested, Map<String, CurrentViewExcelExporter.Column<T>> registry)
+    {
+        List<CurrentViewExcelExporter.Column<T>> resolved = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (ExportViewColumn requestColumn : requested)
+        {
+            if (requestColumn == null || StringUtils.isBlank(trimToNull(requestColumn.getColumnKey())))
+            {
+                throw badRequest("当前视图存在空列标识");
+            }
+            String columnKey = requestColumn.getColumnKey().trim();
+            if (!seen.add(columnKey))
+            {
+                throw badRequest("当前视图存在重复列：" + columnKey);
+            }
+            CurrentViewExcelExporter.Column<T> registered = registry.get(columnKey);
+            if (registered == null)
+            {
+                throw badRequest("当前视图包含未注册或不可导出的列：" + columnKey);
+            }
+            Integer requestedWidth = requestColumn.getWidth();
+            if (requestedWidth != null && (requestedWidth < 80 || requestedWidth > 2000))
+            {
+                throw badRequest("列宽必须在80到2000像素之间：" + columnKey);
+            }
+            int width = requestedWidth == null ? registered.width() : requestedWidth;
+            resolved.add(new CurrentViewExcelExporter.Column<>(registered.key(), registered.title(), width,
+                registered.valueExtractor()));
+        }
+        return resolved;
+    }
+
+    /** 返回列表显示使用的更新时间，未更新时回退创建时间。 */
+    private Date displayUpdateTime(SfNuclearQualityPlan plan)
+    {
+        return plan.getUpdateTime() == null ? plan.getCreateTime() : plan.getUpdateTime();
+    }
+
+    /** 将更新时间转换为页面和固定导出沿用的格式。 */
+    private String formatCurrentViewDate(Date value)
+    {
+        return value == null ? "-" : DateUtils.parseDateToStr("yyyy-MM-dd HH:mm:ss", value);
+    }
+
+    /** 创建统一的HTTP 400导出参数异常。 */
+    private ServiceException badRequest(String message)
+    {
+        return new ServiceException(message, HttpStatus.BAD_REQUEST);
     }
 
     @Override
@@ -1001,7 +1257,9 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         }
         validateStatus(plan.getStatus());
         plan.setProjectName(trimToNull(plan.getProjectName()));
+        plan.setPlanTitle(trimToNull(plan.getPlanTitle()));
         plan.setPlanNo(trimToNull(plan.getPlanNo()));
+        plan.setSubject(trimToNull(plan.getSubject()));
         plan.setFilter(trimToNull(plan.getFilter()));
         plan.getParams().put("filterStatusCodes", NuclearQualityPlanStatus.matchingCodes(plan.getFilter()));
     }

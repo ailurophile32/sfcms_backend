@@ -14,12 +14,15 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import com.liangyu.common.annotation.Log;
+import com.liangyu.common.constant.HttpStatus;
 import com.liangyu.common.core.controller.BaseController;
 import com.liangyu.common.core.domain.AjaxResult;
 import com.liangyu.common.core.domain.entity.SysDictType;
 import com.liangyu.common.core.page.TableDataInfo;
 import com.liangyu.common.enums.BusinessType;
+import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.poi.ExcelUtil;
+import com.liangyu.system.domain.vo.SysDictTypeCurrentViewExportRequest;
 import com.liangyu.system.service.ISysDictTypeService;
 
 /**
@@ -43,14 +46,37 @@ public class SysDictTypeController extends BaseController
         return getDataTable(list);
     }
 
+    /**
+     * 使用原导出路径按数据字典类型主列表当前最终可见列导出。
+     *
+     * @param response HTTP响应
+     * @param request 严格JSON当前视图请求
+     * @return 参数或文件生成错误；成功时文件已写入响应并返回null
+     */
     @Log(title = "字典类型", businessType = BusinessType.EXPORT)
     @PreAuthorize("@ss.hasPermi('system:dict:export')")
     @PostMapping("/export")
-    public void export(HttpServletResponse response, SysDictType dictType)
+    public Object export(HttpServletResponse response,
+            @RequestBody(required = false) SysDictTypeCurrentViewExportRequest request)
     {
-        List<SysDictType> list = dictTypeService.selectDictTypeList(dictType);
-        ExcelUtil<SysDictType> util = new ExcelUtil<SysDictType>(SysDictType.class);
-        util.exportExcel(response, list, "字典类型");
+        try
+        {
+            if (request == null)
+            {
+                throw new ServiceException("导出参数不能为空", HttpStatus.BAD_REQUEST);
+            }
+            request.assertNoUnknownFields();
+            dictTypeService.exportCurrentView(new SysDictType(), response, request);
+            return null;
+        }
+        catch (ServiceException exception)
+        {
+            int status = Integer.valueOf(HttpStatus.BAD_REQUEST).equals(exception.getCode())
+                ? HttpStatus.BAD_REQUEST : HttpStatus.ERROR;
+            response.reset();
+            response.setStatus(status);
+            return AjaxResult.error(status, exception.getMessage());
+        }
     }
 
     /**

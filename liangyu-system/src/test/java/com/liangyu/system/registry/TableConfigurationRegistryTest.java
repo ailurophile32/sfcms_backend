@@ -1,0 +1,338 @@
+package com.liangyu.system.registry;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+import com.liangyu.common.exception.ServiceException;
+
+/**
+ * 表格与表单配置显式注册中心回归测试。
+ *
+ * 功能职责：验证正式表格、列表字段白名单及生产调度表单元数据完整且不可变。
+ * 输入：代码约定的表格、列、表单阶段、区域、控件和属性标识。
+ * 输出：只允许显式注册的列表与表单配置范围通过校验。
+ * 约束：不扫描 Controller、实体、数据库或前端路由推导注册项。
+ */
+class TableConfigurationRegistryTest
+{
+    @Test
+    void registryContainsExactlyTwentyThreeExplicitTables()
+    {
+        List<String> expectedTableNames = List.of(
+                "system-user",
+                "system-table-column",
+                "system-role",
+                "system-dict",
+                "system-business-dict",
+                "system-form-code",
+                "system-workflow-config",
+                "basic-work-area-staff",
+                "basic-witness-template",
+                "basic-supervision-agreement",
+                "plan-nuclear-quality-plan",
+                "plan-witness-notice",
+                "plan-internal-witness-plan",
+                "plan-cnnc-quality-plan-change",
+                "plan-component-plan",
+                "plan-production-schedule",
+                "plan-production-schedule-detail",
+                "work-contact-internal-contact",
+                "system-menu",
+                "system-workflow-task-todo",
+                "system-workflow-task-notice",
+                "system-workflow-task-done",
+                "system-workflow-log");
+
+        assertEquals(expectedTableNames, TableConfigurationRegistry.getRegisteredTableNames());
+        assertEquals(23, TableConfigurationRegistry.getRegisteredTableNames().size());
+    }
+
+    @Test
+    void productionScheduleDetailRegistersOnlyEightBusinessColumns()
+    {
+        Set<String> expectedColumnKeys = Set.of(
+                "jobNo",
+                "productType",
+                "productionLine",
+                "processName",
+                "planStartDate",
+                "planFinishDate",
+                "witnessPlanStatus",
+                "workArea");
+
+        assertEquals(expectedColumnKeys,
+                TableConfigurationRegistry.getRegisteredColumnKeys(
+                        "plan-production-schedule-detail"));
+        assertFalse(TableConfigurationRegistry.isRegisteredTable(
+                "plan-production-schedule-detail-edit"));
+        assertFalse(TableConfigurationRegistry.isRegisteredColumn(
+                "plan-production-schedule-detail", "action"));
+        assertFalse(TableConfigurationRegistry.isRegisteredColumn(
+                "plan-production-schedule-detail", "__sfj_table_filler__"));
+    }
+
+    @Test
+    void registryRejectsUnknownTablesAndColumns()
+    {
+        ServiceException tableError = assertThrows(ServiceException.class,
+                () -> TableConfigurationRegistry.requireTable("unknown-table"));
+        ServiceException columnError = assertThrows(ServiceException.class,
+                () -> TableConfigurationRegistry.requireColumn(
+                        "system-user", "unknownColumn"));
+
+        assertEquals("表格未在代码注册中心登记：unknown-table", tableError.getMessage());
+        assertEquals("列未在表格代码注册中心登记：system-user.unknownColumn",
+                columnError.getMessage());
+        assertTrue(TableConfigurationRegistry.isRegisteredTable("system-user"));
+        assertTrue(TableConfigurationRegistry.isRegisteredColumn(
+                "system-user", "userName"));
+    }
+
+    @Test
+    void productionScheduleRegistersCompleteListAddAndEditFormMetadata()
+    {
+        TableConfigurationRegistry.TableDefinition table =
+                TableConfigurationRegistry.requireDefinition("plan-production-schedule");
+
+        assertTrue(table.supportsFormStage(TableConfigurationRegistry.FormStage.ADD));
+        assertTrue(table.supportsFormStage(TableConfigurationRegistry.FormStage.EDIT));
+        assertEquals("生产调度计划", table.menuName());
+        assertEquals(Set.of(
+                "planCycle",
+                "meetingTitle",
+                "sourceFileName",
+                "manufacturingPlanCount",
+                "createTime"), table.listColumnKeys());
+        assertEquals(Set.of(
+                "planCycle",
+                "meetingTitle",
+                "meetingDate",
+                "sourceFileName",
+                "remark"), table.formFields()
+                        .get(TableConfigurationRegistry.FormStage.ADD).keySet());
+        assertEquals(Set.of(
+                "planCycle",
+                "meetingDate",
+                "sourceFileName",
+                "createTime"), table.formFields()
+                        .get(TableConfigurationRegistry.FormStage.EDIT).keySet());
+
+        TableConfigurationRegistry.ColumnDefinition planCycle =
+                TableConfigurationRegistry.requireListColumn(
+                        "plan-production-schedule", "planCycle");
+        assertEquals("调度日期", planCycle.codeDisplayName());
+        assertEquals(140, planCycle.defaultWidth());
+        assertEquals(1, planCycle.defaultOrder());
+        assertEquals(TableConfigurationRegistry.FixedPosition.NONE,
+                planCycle.defaultPosition());
+        assertTrue(planCycle.defaultVisible());
+        assertTrue(planCycle.userCustomizable());
+        assertFalse(TableConfigurationRegistry.isRegisteredColumn(
+                "plan-production-schedule", "meetingDate"));
+
+        TableConfigurationRegistry.FormFieldDefinition meetingDate =
+                TableConfigurationRegistry.requireFormField(
+                        "plan-production-schedule",
+                        TableConfigurationRegistry.FormStage.EDIT,
+                        "meetingDate");
+        assertEquals("会议日期", meetingDate.displayName());
+        assertEquals("plan-basic-info", meetingDate.regionKey());
+        assertTrue(meetingDate.codeRequired());
+        assertEquals(TableConfigurationRegistry.FormComponent.DATE_PICKER,
+                meetingDate.defaultComponent());
+
+        TableConfigurationRegistry.FormFieldDefinition createTime =
+                TableConfigurationRegistry.requireFormField(
+                        "plan-production-schedule",
+                        TableConfigurationRegistry.FormStage.EDIT,
+                        "createTime");
+        assertTrue(createTime.readOnly());
+        assertEquals(TableConfigurationRegistry.FormComponent.READ_ONLY,
+                createTime.defaultComponent());
+
+        TableConfigurationRegistry.FormFieldDefinition meetingTitle =
+                TableConfigurationRegistry.requireFormField(
+                        "plan-production-schedule",
+                        TableConfigurationRegistry.FormStage.ADD,
+                        "meetingTitle");
+        assertTrue(meetingTitle.codeRequired());
+        assertEquals(TableConfigurationRegistry.FormComponent.INPUT,
+                meetingTitle.defaultComponent());
+
+        TableConfigurationRegistry.FormFieldDefinition remark =
+                TableConfigurationRegistry.requireFormField(
+                        "plan-production-schedule",
+                        TableConfigurationRegistry.FormStage.ADD,
+                        "remark");
+        assertEquals(TableConfigurationRegistry.FormComponent.TEXTAREA,
+                remark.defaultComponent());
+        assertEquals(Set.of("placeholder", "maxLength", "rows", "showCount"),
+                remark.allowedProperties().get(
+                        TableConfigurationRegistry.FormComponent.TEXTAREA));
+        assertThrows(ServiceException.class,
+                () -> TableConfigurationRegistry.requireFormField(
+                        "plan-production-schedule",
+                        TableConfigurationRegistry.FormStage.EDIT,
+                        "meetingTitle"));
+    }
+
+    @Test
+    void productionScheduleDetailRestrictsRegionsComponentsAndProperties()
+    {
+        TableConfigurationRegistry.TableDefinition table =
+                TableConfigurationRegistry.requireDefinition(
+                        "plan-production-schedule-detail");
+
+        assertTrue(table.supportsFormStage(TableConfigurationRegistry.FormStage.ADD));
+        assertTrue(table.supportsFormStage(TableConfigurationRegistry.FormStage.EDIT));
+        assertEquals(1, table.regions().size());
+        Set<String> expectedFormFields = Set.of(
+                "jobNo",
+                "productType",
+                "productionLine",
+                "processName",
+                "planStartDate",
+                "planFinishDate",
+                "witnessPlanStatus",
+                "workArea");
+        assertEquals(expectedFormFields, table.formFields()
+                .get(TableConfigurationRegistry.FormStage.ADD).keySet());
+        assertEquals(expectedFormFields, table.formFields()
+                .get(TableConfigurationRegistry.FormStage.EDIT).keySet());
+
+        TableConfigurationRegistry.FormFieldDefinition jobNo =
+                TableConfigurationRegistry.requireFormField(
+                        "plan-production-schedule-detail",
+                        TableConfigurationRegistry.FormStage.ADD,
+                        "jobNo");
+        assertTrue(jobNo.codeRequired());
+        assertEquals(TableConfigurationRegistry.FormComponent.INPUT,
+                jobNo.defaultComponent());
+
+        TableConfigurationRegistry.FormFieldDefinition workArea =
+                TableConfigurationRegistry.requireFormField(
+                        "plan-production-schedule-detail",
+                        TableConfigurationRegistry.FormStage.EDIT,
+                        "workArea");
+        assertFalse(workArea.codeRequired());
+        assertEquals(TableConfigurationRegistry.FormComponent.SELECT,
+                workArea.defaultComponent());
+
+        assertEquals("manufacturing-plan-detail",
+                TableConfigurationRegistry.requireRegion(
+                        "plan-production-schedule-detail",
+                        TableConfigurationRegistry.FormStage.EDIT,
+                        "manufacturing-plan-detail").regionKey());
+        assertEquals(TableConfigurationRegistry.FormComponent.SELECT,
+                TableConfigurationRegistry.requireComponent(
+                        "plan-production-schedule-detail",
+                        TableConfigurationRegistry.FormStage.EDIT,
+                        "workArea",
+                        "select"));
+        assertEquals("allowClear",
+                TableConfigurationRegistry.requireProperty(
+                        "plan-production-schedule-detail",
+                        TableConfigurationRegistry.FormStage.EDIT,
+                        "workArea",
+                        "select",
+                        "allowClear"));
+
+        assertThrows(ServiceException.class,
+                () -> TableConfigurationRegistry.requireRegion(
+                        "plan-production-schedule-detail",
+                        TableConfigurationRegistry.FormStage.EDIT,
+                        "unknown-region"));
+        assertThrows(ServiceException.class,
+                () -> TableConfigurationRegistry.requireComponent(
+                        "plan-production-schedule-detail",
+                        TableConfigurationRegistry.FormStage.EDIT,
+                        "workArea",
+                        "input"));
+        assertThrows(ServiceException.class,
+                () -> TableConfigurationRegistry.requireProperty(
+                        "plan-production-schedule-detail",
+                        TableConfigurationRegistry.FormStage.EDIT,
+                        "workArea",
+                        "select",
+                        "requestUrl"));
+    }
+
+    @Test
+    void nonTrialTablesKeepWhitelistButDoNotExposeFormConfiguration()
+    {
+        TableConfigurationRegistry.TableDefinition table =
+                TableConfigurationRegistry.requireDefinition("system-user");
+
+        assertFalse(table.supportsFormStage(TableConfigurationRegistry.FormStage.ADD));
+        assertFalse(table.supportsFormStage(TableConfigurationRegistry.FormStage.EDIT));
+        assertTrue(table.regions().isEmpty());
+        assertThrows(ServiceException.class,
+                () -> TableConfigurationRegistry.requireFormField(
+                        "system-user",
+                        TableConfigurationRegistry.FormStage.EDIT,
+                        "userName"));
+    }
+
+    @Test
+    void registryDefinitionsAreDeeplyImmutable()
+    {
+        TableConfigurationRegistry.TableDefinition table =
+                TableConfigurationRegistry.requireDefinition(
+                        "plan-production-schedule-detail");
+        TableConfigurationRegistry.FormFieldDefinition workArea =
+                TableConfigurationRegistry.requireFormField(
+                        "plan-production-schedule-detail",
+                        TableConfigurationRegistry.FormStage.EDIT,
+                        "workArea");
+
+        assertThrows(UnsupportedOperationException.class,
+                () -> table.listColumnKeys().add("unknown"));
+        assertThrows(UnsupportedOperationException.class,
+                () -> table.listColumns().clear());
+        assertThrows(UnsupportedOperationException.class,
+                () -> table.regions().clear());
+        assertThrows(UnsupportedOperationException.class,
+                () -> table.formFields()
+                        .get(TableConfigurationRegistry.FormStage.EDIT).clear());
+        assertThrows(UnsupportedOperationException.class,
+                () -> workArea.allowedProperties()
+                        .get(TableConfigurationRegistry.FormComponent.SELECT)
+                        .add("requestUrl"));
+    }
+
+    @Test
+    void registryDefinitionsRejectInconsistentKeysAndReadOnlyControls()
+    {
+        TableConfigurationRegistry.ColumnDefinition column =
+                new TableConfigurationRegistry.ColumnDefinition(
+                        "actualKey", "字段", 120, true, 1,
+                        TableConfigurationRegistry.FixedPosition.NONE, true);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> new TableConfigurationRegistry.TableDefinition(
+                        "test-table",
+                        "测试表格",
+                        Set.of("actualKey"),
+                        Map.of("wrongKey", column),
+                        List.of(),
+                        Map.of()));
+        assertThrows(IllegalArgumentException.class,
+                () -> new TableConfigurationRegistry.FormFieldDefinition(
+                        "fieldKey",
+                        "字段",
+                        true,
+                        1,
+                        false,
+                        false,
+                        "region",
+                        TableConfigurationRegistry.FormComponent.READ_ONLY,
+                        Set.of(TableConfigurationRegistry.FormComponent.READ_ONLY),
+                        Map.of()));
+    }
+}

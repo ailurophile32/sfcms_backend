@@ -991,6 +991,75 @@ class SfWorkContactServiceImplTest
     }
 
     @Test
+    void acceptsSnapshotWithFourBusinessNodesAndEndNode()
+    {
+        SysWorkflowInstance started = startableWorkflowInstance();
+        JSONObject snapshot = JSON.parseObject(started.getConfigSnapshot());
+        snapshot.getJSONArray("nodes").add(workflowEndNode());
+        started.setConfigSnapshot(snapshot.toJSONString());
+        prepareSuccessfulStart(started);
+
+        service.startWorkflow(8L, 0, "tester", 10L, true, false);
+
+        verify(workflowInstanceService).advanceWorkflowInstance(
+                88L, 0, "submit", 10L, "tester", null, "tester");
+    }
+
+    @Test
+    void rejectsSnapshotWithEndNodeBeforeBusinessNodes()
+    {
+        SysWorkflowInstance started = startableWorkflowInstance();
+        JSONObject snapshot = JSON.parseObject(started.getConfigSnapshot());
+        snapshot.getJSONArray("nodes").add(2, workflowEndNode());
+        started.setConfigSnapshot(snapshot.toJSONString());
+        prepareSuccessfulStart(started);
+
+        ServiceException error = assertThrows(ServiceException.class,
+                () -> service.startWorkflow(8L, 0, "tester", 10L, true, false));
+
+        assertEquals("工作联系单流程结束节点只能配置一个且必须位于最后", error.getMessage());
+        verify(workflowInstanceService, never()).advanceWorkflowInstance(
+                eq(88L), eq(0), eq("submit"), eq(10L), eq("tester"), eq(null), eq("tester"));
+    }
+
+    @Test
+    void rejectsSnapshotWithMultipleEndNodes()
+    {
+        SysWorkflowInstance started = startableWorkflowInstance();
+        JSONObject snapshot = JSON.parseObject(started.getConfigSnapshot());
+        snapshot.getJSONArray("nodes").add(workflowEndNode());
+        snapshot.getJSONArray("nodes").add(workflowEndNode());
+        started.setConfigSnapshot(snapshot.toJSONString());
+        prepareSuccessfulStart(started);
+
+        ServiceException error = assertThrows(ServiceException.class,
+                () -> service.startWorkflow(8L, 0, "tester", 10L, true, false));
+
+        assertEquals("工作联系单流程结束节点只能配置一个且必须位于最后", error.getMessage());
+        verify(workflowInstanceService, never()).advanceWorkflowInstance(
+                eq(88L), eq(0), eq("submit"), eq(10L), eq("tester"), eq(null), eq("tester"));
+    }
+
+    @Test
+    void rejectsSnapshotWithEndNodeAndMisplacedSection()
+    {
+        SysWorkflowInstance started = startableWorkflowInstance();
+        JSONObject snapshot = JSON.parseObject(started.getConfigSnapshot());
+        snapshot.getJSONArray("nodes").getJSONObject(1)
+                .put("sectionKeys", JSON.parseArray("[\"stage3_biz\"]"));
+        snapshot.getJSONArray("nodes").add(workflowEndNode());
+        started.setConfigSnapshot(snapshot.toJSONString());
+        prepareSuccessfulStart(started);
+
+        ServiceException error = assertThrows(ServiceException.class,
+                () -> service.startWorkflow(8L, 0, "tester", 10L, true, false));
+
+        assertEquals("工作联系单流程第2节点只能映射「stage2_pm」业务分块", error.getMessage());
+        verify(workflowInstanceService, never()).advanceWorkflowInstance(
+                eq(88L), eq(0), eq("submit"), eq(10L), eq("tester"), eq(null), eq("tester"));
+    }
+
+    @Test
     void rejectsSnapshotWhoseFirstNodeUsesAllSign()
     {
         SysWorkflowInstance started = startableWorkflowInstance();
@@ -1020,6 +1089,19 @@ class SfWorkContactServiceImplTest
         assertEquals("工作联系单流程首节点必须配置提交动作", error.getMessage());
         verify(workflowInstanceService, never()).advanceWorkflowInstance(
                 eq(88L), eq(0), eq("submit"), eq(10L), eq("tester"), eq(null), eq("tester"));
+    }
+
+    /**
+     * 构造流程快照中的标准结束节点。
+     * 输入：无。
+     * 输出：type=END 且无业务分块的节点 JSON。
+     * 约束：仅用于测试，不参与生产配置生成。
+     */
+    private JSONObject workflowEndNode()
+    {
+        return JSON.parseObject("""
+                {"nodeCode":"COMPLETED","name":"完成","type":3,"role":"系统","actions":[],"sectionKeys":[]}
+                """);
     }
 
     private SysWorkflowInstance workflowInstance(int nodeIndex, String nodeName)

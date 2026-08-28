@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
 import java.util.Deque;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -22,6 +23,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
@@ -53,6 +55,7 @@ import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.liangyu.common.config.LiangYuConfig;
+import com.liangyu.common.constant.HttpStatus;
 import com.liangyu.common.core.domain.entity.SysDept;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.exception.UtilException;
@@ -61,6 +64,7 @@ import com.liangyu.common.utils.SecurityUtils;
 import com.liangyu.common.utils.file.FileUtils;
 import com.liangyu.common.utils.file.FileUploadUtils;
 import com.liangyu.common.utils.file.MimeTypeUtils;
+import com.liangyu.common.utils.poi.CurrentViewExcelExporter;
 import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils;
 import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ErrorMark;
 import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ImportSummary;
@@ -71,11 +75,15 @@ import com.liangyu.system.domain.SysWorkflowInstance;
 import com.liangyu.system.domain.SysWorkflowTask;
 import com.liangyu.system.domain.dto.SfWorkContactProcessRequest;
 import com.liangyu.system.domain.dto.SfWorkContactTerminateRequest;
+import com.liangyu.system.domain.vo.CurrentViewExportScope;
+import com.liangyu.system.domain.vo.ExportViewColumn;
+import com.liangyu.system.domain.vo.SfWorkContactCurrentViewExportRequest;
 import com.liangyu.system.domain.vo.SfWorkContactExportVo;
 import com.liangyu.system.domain.vo.SfWorkContactImportVo;
 import com.liangyu.system.enums.BusinessFormKey;
 import com.liangyu.system.enums.SfWorkContactWorkflowStatus;
 import com.liangyu.system.enums.WorkflowInstanceStatus;
+import com.liangyu.system.enums.WorkflowNodeType;
 import com.liangyu.system.enums.WorkflowSignMode;
 import com.liangyu.system.enums.WorkflowTaskStatus;
 import com.liangyu.system.mapper.SfDqtUploadRecordMapper;
@@ -158,6 +166,9 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
 
     private static final Map<String, Integer> PROBLEM_CATEGORIES = Map.of(
         "质量", 0, "技术", 1, "管理", 2, "其他", 3);
+
+    @Autowired
+    private CurrentViewExportColumnTitleResolver currentViewExportColumnTitleResolver;
 
     @Autowired
     private SfWorkContactMapper workContactMapper;
@@ -251,6 +262,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         contact.setCurrentUserId(currentUserId);
         contact.setCurrentUserAdmin(SecurityUtils.isAdmin(currentUserId));
         fillWorkflowQueryParams(contact);
+        applyCurrentViewOrder(contact, contact.getOrderByColumn(), contact.getIsAsc());
         List<SfWorkContact> rows = workContactMapper.selectWorkContactList(contact);
         rows.forEach(this::fillListDisplay);
         return rows;
@@ -295,6 +307,246 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
                 .map(this::toExportRow).toList();
     }
 
+    /**
+     * 按工作联系单当前可见列导出全部匹配或所选记录。
+     *
+     * @param response HTTP响应
+     * @param request 当前视图、范围、筛选和排序参数
+     * @param currentUsername 当前登录用户名
+     * @param currentUserId 当前登录用户ID
+     */
+    @Override
+    public void exportCurrentView(HttpServletResponse response, SfWorkContactCurrentViewExportRequest request,
+            String currentUsername, Long currentUserId)
+    {
+        validateCurrentViewRequest(request);
+        List<CurrentViewExcelExporter.Column<SfWorkContact>> columns = resolveCurrentViewColumns(
+            request.getView().getColumns(), currentViewRegistry());
+        columns = currentViewExportColumnTitleResolver.resolve(
+            request.getView().getTableName(), columns);
+        List<SfWorkContact> rows = resolveCurrentViewContacts(request, currentUsername, currentUserId);
+        if (rows.isEmpty())
+        {
+            throw badRequest(CurrentViewExportScope.ALL.equals(request.getScope())
+                ? "当前筛选条件下没有可导出的工作联系单" : "请选择要导出的工作联系单");
+        }
+        CurrentViewExcelExporter.export(response, rows, columns, "工作联系单台账", "工作联系单台账.xlsx");
+    }
+
+    /** 校验工作联系单当前视图的结构、表格标识、筛选枚举和排序参数。 */
+    private void validateCurrentViewRequest(SfWorkContactCurrentViewExportRequest request)
+    {
+        if (request == null)
+        {
+            throw badRequest("导出参数不能为空");
+        }
+        request.assertNoUnknownFields();
+        if (request.getScope() == null)
+        {
+            throw badRequest("导出范围必须为 ALL 或 SELECTED");
+        }
+        if (request.getView() == null || StringUtils.isBlank(StringUtils.trimToNull(request.getView().getTableName())))
+        {
+            throw badRequest("当前视图表格标识不能为空");
+        }
+        if (!"work-contact-internal-contact".equals(request.getView().getTableName().trim()))
+        {
+            throw badRequest("当前接口不支持表格标识：" + request.getView().getTableName());
+        }
+        if (request.getView().getColumns() == null || request.getView().getColumns().isEmpty())
+        {
+            throw badRequest("当前视图至少保留一个可导出业务列");
+        }
+        if (request.getProblemCategory() != null
+                && (request.getProblemCategory() < 0 || request.getProblemCategory() > 3))
+        {
+            throw badRequest("问题分类筛选值不正确");
+        }
+        String workflowStatus = StringUtils.trimToNull(request.getWorkflowStatus());
+        if (workflowStatus != null && !Set.of(
+                SfWorkContactWorkflowStatus.DRAFT.getLabel(),
+                SfWorkContactWorkflowStatus.PROCESSING.getLabel(),
+                SfWorkContactWorkflowStatus.CLOSED.getLabel(),
+                SfWorkContactWorkflowStatus.TERMINATED.getLabel()).contains(workflowStatus))
+        {
+            throw badRequest("流程状态筛选值不正确");
+        }
+        if (StringUtils.isBlank(StringUtils.trimToNull(request.getOrderByColumn()))
+                && StringUtils.isNotBlank(StringUtils.trimToNull(request.getIsAsc())))
+        {
+            throw badRequest("排序方向必须与排序字段同时提交");
+        }
+    }
+
+    /** 按全部或所选范围查询联系单，并保持与页面一致的数据权限和数据库排序。 */
+    private List<SfWorkContact> resolveCurrentViewContacts(SfWorkContactCurrentViewExportRequest request,
+            String currentUsername, Long currentUserId)
+    {
+        SfWorkContact query = new SfWorkContact();
+        List<Long> selectedIds = List.of();
+        if (CurrentViewExportScope.SELECTED.equals(request.getScope()))
+        {
+            selectedIds = normalizeSelectedContactIds(request.getContactIds());
+            query.setContactIds(selectedIds.toArray(Long[]::new));
+        }
+        else
+        {
+            query.setFilter(StringUtils.trimToNull(request.getFilter()));
+            query.setJobNo(StringUtils.trimToNull(request.getJobNo()));
+            query.setSubject(StringUtils.trimToNull(request.getSubject()));
+            query.setProblemCategory(request.getProblemCategory());
+            query.setWorkflowStatus(StringUtils.trimToNull(request.getWorkflowStatus()));
+            query.setCurrentNode(StringUtils.trimToNull(request.getCurrentNode()));
+            query.setCreateBy(StringUtils.trimToNull(request.getCreateBy()));
+        }
+        query.setOrderByColumn(StringUtils.trimToNull(request.getOrderByColumn()));
+        query.setIsAsc(StringUtils.trimToNull(request.getIsAsc()));
+
+        List<SfWorkContact> rows = selectWorkContactList(query, currentUsername, currentUserId);
+        if (CurrentViewExportScope.SELECTED.equals(request.getScope()))
+        {
+            Set<Long> foundIds = new HashSet<>();
+            for (SfWorkContact contact : rows)
+            {
+                if (contact != null && contact.getContactId() != null)
+                {
+                    foundIds.add(contact.getContactId());
+                }
+            }
+            for (Long contactId : selectedIds)
+            {
+                if (!foundIds.contains(contactId))
+                {
+                    throw badRequest("工作联系单ID " + contactId + " 不存在或不可导出");
+                }
+            }
+        }
+        return rows;
+    }
+
+    /** 校验列表排序并写入 Mapper 固定白名单参数，避免前端字段进入原始 SQL。 */
+    private void applyCurrentViewOrder(SfWorkContact query, String orderByColumn, String isAsc)
+    {
+        String requestedColumn = StringUtils.trimToNull(orderByColumn);
+        if (requestedColumn == null)
+        {
+            return;
+        }
+        String normalizedColumn = switch (requestedColumn)
+        {
+            case "contactNo", "subject", "contactScope", "jobNo", "projectName", "problemCategory",
+                    "currentNode", "workflowStatus", "createBy", "createTime" -> requestedColumn;
+            default -> throw badRequest("当前列表不支持排序字段：" + orderByColumn);
+        };
+
+        String direction = StringUtils.trimToNull(isAsc);
+        boolean descending = "descending".equalsIgnoreCase(direction) || "desc".equalsIgnoreCase(direction);
+        if (direction != null && !descending && !"ascending".equalsIgnoreCase(direction)
+                && !"asc".equalsIgnoreCase(direction))
+        {
+            throw badRequest("当前列表不支持排序方向：" + isAsc);
+        }
+        query.getParams().put("exportOrderByColumn", normalizedColumn);
+        query.getParams().put("exportDescending", descending);
+    }
+
+    /** 校验并规范化所选工作联系单ID，禁止空值、非正数和重复值。 */
+    private List<Long> normalizeSelectedContactIds(List<Long> contactIds)
+    {
+        if (contactIds == null || contactIds.isEmpty())
+        {
+            throw badRequest("请选择要导出的工作联系单");
+        }
+        LinkedHashSet<Long> normalized = new LinkedHashSet<>();
+        for (Long contactId : contactIds)
+        {
+            if (contactId == null || contactId <= 0)
+            {
+                throw badRequest("工作联系单ID必须为正整数");
+            }
+            if (!normalized.add(contactId))
+            {
+                throw badRequest("工作联系单ID存在重复值：" + contactId);
+            }
+        }
+        return new ArrayList<>(normalized);
+    }
+
+    /** 注册工作联系单当前列表允许导出的十个业务列及页面显示值。 */
+    private Map<String, CurrentViewExcelExporter.Column<SfWorkContact>> currentViewRegistry()
+    {
+        Map<String, CurrentViewExcelExporter.Column<SfWorkContact>> registry = new LinkedHashMap<>();
+        registry.put("contactNo", registeredColumn("contactNo", "联系单编号", 180, SfWorkContact::getContactNo));
+        registry.put("subject", registeredColumn("subject", "主题", 260, SfWorkContact::getSubject));
+        registry.put("contactScope", registeredColumn("contactScope", "联系单范围", 110,
+            contact -> Objects.equals(contact.getContactScope(), FACTORY_SCOPE) ? "厂内" : "供方"));
+        registry.put("jobNo", registeredColumn("jobNo", "项目工号", 150, SfWorkContact::getJobNo));
+        registry.put("projectName", registeredColumn("projectName", "项目名称", 180,
+            SfWorkContact::getProjectName));
+        registry.put("problemCategory", registeredColumn("problemCategory", "问题分类", 110,
+            contact -> problemCategoryName(contact.getProblemCategory())));
+        registry.put("currentNode", registeredColumn("currentNode", "当前节点", 130,
+            SfWorkContact::getCurrentNode));
+        registry.put("workflowStatus", registeredColumn("workflowStatus", "状态", 100,
+            SfWorkContact::getWorkflowStatus));
+        registry.put("createBy", registeredColumn("createBy", "发起人", 110, SfWorkContact::getCreateBy));
+        registry.put("createTime", registeredColumn("createTime", "发起时间", 180,
+            contact -> formatCurrentViewDate(contact.getCreateTime())));
+        return registry;
+    }
+
+    /** 创建服务端固定标题、默认宽度和值提取函数绑定的注册列。 */
+    private <T> CurrentViewExcelExporter.Column<T> registeredColumn(String key, String title, int width,
+            Function<T, Object> extractor)
+    {
+        return new CurrentViewExcelExporter.Column<>(key, title, width, extractor);
+    }
+
+    /** 按前端最终列顺序解析白名单列，并校验重复列和列宽。 */
+    private <T> List<CurrentViewExcelExporter.Column<T>> resolveCurrentViewColumns(
+            List<ExportViewColumn> requested, Map<String, CurrentViewExcelExporter.Column<T>> registry)
+    {
+        List<CurrentViewExcelExporter.Column<T>> resolved = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (ExportViewColumn requestColumn : requested)
+        {
+            if (requestColumn == null || StringUtils.isBlank(StringUtils.trimToNull(requestColumn.getColumnKey())))
+            {
+                throw badRequest("当前视图存在空列标识");
+            }
+            String columnKey = requestColumn.getColumnKey().trim();
+            if (!seen.add(columnKey))
+            {
+                throw badRequest("当前视图存在重复列：" + columnKey);
+            }
+            CurrentViewExcelExporter.Column<T> registered = registry.get(columnKey);
+            if (registered == null)
+            {
+                throw badRequest("当前视图包含未注册或不可导出的列：" + columnKey);
+            }
+            Integer requestedWidth = requestColumn.getWidth();
+            if (requestedWidth != null && (requestedWidth < 80 || requestedWidth > 2000))
+            {
+                throw badRequest("列宽必须在80到2000像素之间：" + columnKey);
+            }
+            int width = requestedWidth == null ? registered.width() : requestedWidth;
+            resolved.add(new CurrentViewExcelExporter.Column<>(registered.key(), registered.title(), width,
+                registered.valueExtractor()));
+        }
+        return resolved;
+    }
+
+    /** 将发起时间转换为页面当前列表沿用的格式。 */
+    private String formatCurrentViewDate(Date value)
+    {
+        return value == null ? "-" : DateUtils.parseDateToStr("yyyy-MM-dd HH:mm:ss", value);
+    }
+
+    /** 创建统一的HTTP 400导出参数异常。 */
+    private ServiceException badRequest(String message)
+    {
+        return new ServiceException(message, HttpStatus.BAD_REQUEST);
+    }
     /**
      * 查询草稿详情并判断当前用户是否可编辑。
      * 输入：联系单主键和当前用户名。
@@ -2467,19 +2719,19 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
      * 校验实例快照仍映射四个固定业务分块。
      * 输入：实例冻结的配置 JSON。
      * 输出：无返回值。
-     * 约束：页面字段固定，配置只能决定办理人和动作，不能移除或改序业务分块。
+     * 约束：兼容历史四业务节点快照和末尾带唯一结束节点的当前快照，不能移除或改序业务分块。
      */
     private void requireWorkContactSnapshot(String configSnapshot)
     {
-        JSONArray nodes = readNodes(configSnapshot);
+        JSONArray businessNodes = workContactBusinessNodes(readNodes(configSnapshot));
         String[] sections = { "stage1_info", "stage2_pm", "stage3_biz", "stage4_audit" };
-        if (nodes.size() != sections.length)
+        if (businessNodes.size() != sections.length)
         {
             throw new ServiceException("工作联系单流程配置必须恰好包含四个业务节点");
         }
         for (int i = 0; i < sections.length; i++)
         {
-            JSONArray sectionKeys = nodes.getJSONObject(i).getJSONArray("sectionKeys");
+            JSONArray sectionKeys = businessNodes.getJSONObject(i).getJSONArray("sectionKeys");
             if (sectionKeys == null || sectionKeys.size() != 1
                     || !Objects.equals(sectionKeys.getString(0), sections[i]))
             {
@@ -2487,7 +2739,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
                         + "节点只能映射「" + sections[i] + "」业务分块");
             }
         }
-        JSONObject firstNode = nodes.getJSONObject(0);
+        JSONObject firstNode = businessNodes.getJSONObject(0);
         Integer signMode = firstNode.getInteger("signMode");
         if (signMode != null && signMode != WorkflowSignMode.OR_SIGN.getCode())
         {
@@ -2497,6 +2749,51 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         if (actions == null || !actions.contains("submit"))
         {
             throw new ServiceException("工作联系单流程首节点必须配置提交动作");
+        }
+    }
+
+    /**
+     * 提取工作联系单业务节点并校验结束节点位置。
+     * 输入：实例快照中的完整节点数组。
+     * 输出：保持原顺序的非结束业务节点数组。
+     * 约束：不改写冻结快照；结束节点可省略，存在时只能唯一且位于末尾。
+     */
+    private JSONArray workContactBusinessNodes(JSONArray nodes)
+    {
+        JSONArray businessNodes = new JSONArray();
+        boolean endNodeSeen = false;
+        for (int i = 0; i < nodes.size(); i++)
+        {
+            JSONObject node = nodes.getJSONObject(i);
+            if (!isEndWorkflowNode(node))
+            {
+                businessNodes.add(node);
+                continue;
+            }
+            if (endNodeSeen || i != nodes.size() - 1)
+            {
+                throw new ServiceException("工作联系单流程结束节点只能配置一个且必须位于最后");
+            }
+            endNodeSeen = true;
+        }
+        return businessNodes;
+    }
+
+    /**
+     * 按统一节点类型编码识别流程结束节点。
+     * 输入：流程快照节点。
+     * 输出：节点类型是否为 END。
+     * 约束：未知类型按非结束节点处理，后续业务节点契约继续负责拦截。
+     */
+    private boolean isEndWorkflowNode(JSONObject node)
+    {
+        try
+        {
+            return node != null && WorkflowNodeType.END == WorkflowNodeType.fromValue(node.get("type"));
+        }
+        catch (IllegalArgumentException e)
+        {
+            return false;
         }
     }
 

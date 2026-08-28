@@ -1,8 +1,10 @@
 package com.liangyu.system.service;
 
 import java.util.List;
+import jakarta.servlet.http.HttpServletResponse;
 import com.liangyu.common.core.domain.entity.SysDictData;
 import com.liangyu.common.core.domain.entity.SysDictType;
+import com.liangyu.system.domain.vo.SysDictTypeCurrentViewExportRequest;
 
 /**
  * 字典 业务层
@@ -18,6 +20,16 @@ public interface ISysDictTypeService
      * @return 字典类型集合信息
      */
     public List<SysDictType> selectDictTypeList(SysDictType dictType);
+
+    /**
+     * 按数据字典类型主列表当前最终可见列导出全部匹配或所选记录。
+     *
+     * @param query 数据库筛选载体
+     * @param response HTTP响应
+     * @param request 当前视图、范围、筛选和排序参数
+     */
+    public void exportCurrentView(SysDictType query, HttpServletResponse response,
+        SysDictTypeCurrentViewExportRequest request);
 
     /**
      * 根据所有字典类型

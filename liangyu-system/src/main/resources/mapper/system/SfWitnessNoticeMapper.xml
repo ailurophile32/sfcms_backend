@@ -126,7 +126,29 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                 )
             </if>
         </where>
-        order by n.notice_id desc
+        order by
+        <choose>
+            <when test="params.exportOrderByColumn == 'noticeNo'">n.notice_no</when>
+            <when test="params.exportOrderByColumn == 'categoryType'">n.category_type</when>
+            <when test="params.exportOrderByColumn == 'productType'">n.product_type</when>
+            <when test="params.exportOrderByColumn == 'componentName'">n.component_name</when>
+            <when test="params.exportOrderByColumn == 'supplierName'">n.supplier_name</when>
+            <when test="params.exportOrderByColumn == 'customerWitness'">n.customer_witness</when>
+            <when test="params.exportOrderByColumn == 'isNuclear'">n.is_nuclear</when>
+            <when test="params.exportOrderByColumn == 'witnessDate'">n.witness_date</when>
+            <when test="params.exportOrderByColumn == 'progress'">n.progress</when>
+            <when test="params.exportOrderByColumn == 'stage'">n.stage</when>
+            <otherwise>n.notice_id</otherwise>
+        </choose>
+        <choose>
+            <when test="params.exportOrderByColumn != null">
+                <choose>
+                    <when test="params.exportDescending == true">desc</when>
+                    <otherwise>asc</otherwise>
+                </choose>
+            </when>
+            <otherwise>desc</otherwise>
+        </choose>
     </select>
 
     <select id="selectCandidateInternalWitnessPlanList" parameterType="com.liangyu.system.domain.SfInternalWitnessPlan" resultMap="CandidatePlanResult">

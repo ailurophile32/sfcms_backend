@@ -2,19 +2,20 @@ package com.liangyu.web.controller.plan;
 
 import com.github.pagehelper.PageHelper;
 import com.liangyu.common.annotation.Log;
+import com.liangyu.common.constant.HttpStatus;
 import com.liangyu.common.core.controller.BaseController;
 import com.liangyu.common.core.domain.AjaxResult;
 import com.liangyu.common.core.page.PageDomain;
 import com.liangyu.common.core.page.TableDataInfo;
 import com.liangyu.common.core.page.TableSupport;
 import com.liangyu.common.enums.BusinessType;
+import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.PageUtils;
 import com.liangyu.common.utils.SecurityUtils;
-import com.liangyu.common.utils.poi.ExcelUtil;
 import com.liangyu.framework.web.service.PermissionService;
 import com.liangyu.system.domain.SfInternalWitnessPlan;
 import com.liangyu.system.domain.SfWitnessNotice;
-import com.liangyu.system.domain.vo.SfWitnessNoticeExportVo;
+import com.liangyu.system.domain.vo.SfWitnessNoticeCurrentViewExportRequest;
 import com.liangyu.system.service.ISfWitnessNoticeService;
 import com.liangyu.system.utils.SfWitnessNoticeOrderBy;
 import jakarta.servlet.http.HttpServletResponse;
@@ -197,14 +198,37 @@ public class SfWitnessNoticeController extends BaseController
         return success(witnessNoticeService.selectWitnessNoticeById(noticeId, SecurityUtils.getUserId()));
     }
 
+    /**
+     * 使用原导出路径按见证通知当前最终可见列导出。
+     *
+     * @param response HTTP响应
+     * @param request 严格JSON当前视图请求
+     * @return 参数或文件生成错误；成功时文件已写入响应并返回null
+     */
     @Log(title = "见证通知", businessType = BusinessType.EXPORT)
     @PreAuthorize("@ss.hasPermi('planManagement:witnessNotice:export')")
     @PostMapping("/export")
-    public void export(HttpServletResponse response, SfWitnessNotice notice)
+    public Object export(HttpServletResponse response,
+            @RequestBody(required = false) SfWitnessNoticeCurrentViewExportRequest request)
     {
-        List<SfWitnessNoticeExportVo> list = witnessNoticeService.selectWitnessNoticeExportList(notice);
-        ExcelUtil<SfWitnessNoticeExportVo> util = new ExcelUtil<SfWitnessNoticeExportVo>(SfWitnessNoticeExportVo.class);
-        util.exportExcel(response, list, "见证通知");
+        try
+        {
+            if (request == null)
+            {
+                throw new ServiceException("导出参数不能为空", HttpStatus.BAD_REQUEST);
+            }
+            request.assertNoUnknownFields();
+            witnessNoticeService.exportCurrentView(response, request);
+            return null;
+        }
+        catch (ServiceException exception)
+        {
+            int status = Integer.valueOf(HttpStatus.BAD_REQUEST).equals(exception.getCode())
+                ? HttpStatus.BAD_REQUEST : HttpStatus.ERROR;
+            response.reset();
+            response.setStatus(status);
+            return AjaxResult.error(status, exception.getMessage());
+        }
     }
 
     @Log(title = "见证通知", businessType = BusinessType.DELETE)

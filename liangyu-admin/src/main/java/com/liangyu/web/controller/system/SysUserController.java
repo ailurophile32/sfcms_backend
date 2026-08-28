@@ -36,6 +36,7 @@ import com.liangyu.common.core.domain.AjaxResult;
 import com.liangyu.common.core.domain.entity.SysDept;
 import com.liangyu.common.core.domain.entity.SysRole;
 import com.liangyu.common.core.domain.entity.SysUser;
+import com.liangyu.common.constant.HttpStatus;
 import com.liangyu.common.core.page.PageDomain;
 import com.liangyu.common.core.page.TableDataInfo;
 import com.liangyu.common.core.page.TableSupport;
@@ -48,6 +49,7 @@ import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils;
 import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ErrorDetail;
 import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ImportSummary;
 import com.liangyu.common.utils.poi.ExcelUtil;
+import com.liangyu.system.domain.vo.SysUserCurrentViewExportRequest;
 import com.liangyu.system.mapper.SysDeptMapper;
 import com.liangyu.system.service.ISysDeptService;
 import com.liangyu.system.service.ISysRoleService;
@@ -159,14 +161,37 @@ public class SysUserController extends BaseController
         return StringUtils.isEmpty(roleIds) ? AjaxResult.error("用户角色不能为空") : null;
     }
 
+    /**
+     * 使用原导出路径按用户管理当前最终可见列导出。
+     *
+     * @param response HTTP响应
+     * @param request 严格JSON当前视图请求
+     * @return 参数或文件生成错误；成功时文件已写入响应并返回null
+     */
     @Log(title = "用户管理", businessType = BusinessType.EXPORT)
     @PreAuthorize("@ss.hasPermi('system:user:export')")
     @PostMapping("/export")
-    public void export(HttpServletResponse response, SysUser user)
+    public Object export(HttpServletResponse response,
+            @RequestBody(required = false) SysUserCurrentViewExportRequest request)
     {
-        List<SysUser> list = userService.selectUserList(user);
-        ExcelUtil<SysUser> util = userExcelUtil();
-        util.exportExcel(response, list, "用户数据");
+        try
+        {
+            if (request == null)
+            {
+                throw new ServiceException("导出参数不能为空", HttpStatus.BAD_REQUEST);
+            }
+            request.assertNoUnknownFields();
+            userService.exportCurrentView(new SysUser(), response, request);
+            return null;
+        }
+        catch (ServiceException exception)
+        {
+            int status = Integer.valueOf(HttpStatus.BAD_REQUEST).equals(exception.getCode())
+                ? HttpStatus.BAD_REQUEST : HttpStatus.ERROR;
+            response.reset();
+            response.setStatus(status);
+            return AjaxResult.error(status, exception.getMessage());
+        }
     }
 
     @Log(title = "用户管理", businessType = BusinessType.IMPORT)

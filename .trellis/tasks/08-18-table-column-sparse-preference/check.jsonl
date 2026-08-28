@@ -1,0 +1,4 @@
+{"type":"task_created","at":"2026-08-18","task":"table-column-sparse-preference"}{"type":"tdd_red","at":"2026-08-18","task":"table-column-sparse-preference","summary":"后端分层查询与稀疏 SETTINGS、前端分层加载与稀疏差异测试先失败"}
+{"type":"tdd_green","at":"2026-08-18","task":"table-column-sparse-preference","summary":"后端 13 项聚焦测试、前端 36 项相关测试通过"}
+{"type":"review","at":"2026-08-18","task":"table-column-sparse-preference","summary":"修复不完整分层响应禁写和新代码列分组追加问题；最终 Standards 复核无发现"}
+{"type":"validation","at":"2026-08-18","task":"table-column-sparse-preference","summary":"JDK21 package 与 Umi build 通过；后端全量测试存在既有失败"}

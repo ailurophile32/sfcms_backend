@@ -7,15 +7,18 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,14 +29,19 @@ import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.liangyu.common.config.LiangYuConfig;
+import com.liangyu.common.constant.HttpStatus;
 import com.liangyu.common.constant.UserConstants;
 import com.liangyu.common.core.domain.entity.SysMenu;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.DateUtils;
 import com.liangyu.common.utils.file.FileUtils;
+import com.liangyu.common.utils.poi.CurrentViewExcelExporter;
 import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ErrorDetail;
 import com.liangyu.system.domain.SfDictData;
 import com.liangyu.system.domain.SfSupervisionAgreement;
+import com.liangyu.system.domain.vo.CurrentViewExportScope;
+import com.liangyu.system.domain.vo.ExportViewColumn;
+import com.liangyu.system.domain.vo.SfSupervisionAgreementCurrentViewExportRequest;
 import com.liangyu.system.enums.BusinessYesNo;
 import com.liangyu.system.enums.SfSupervisionAgreementDecomposeStatus;
 import com.liangyu.system.mapper.SfSupervisionAgreementMapper;
@@ -85,6 +93,9 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
     private static final int ATTACHMENT_MAX_COUNT = 20;
 
     private static final long ATTACHMENT_MAX_TOTAL_SIZE = 100 * BYTES_PER_MB;
+
+    @Autowired
+    private CurrentViewExportColumnTitleResolver currentViewExportColumnTitleResolver;
 
     @Autowired
     private SfSupervisionAgreementMapper agreementMapper;
@@ -167,6 +178,313 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
             translatePersonFields(List.of(agreement));
         }
         return agreement;
+    }
+
+    /**
+     * 根据ID集合批量查询有效监造协议台账。
+     *
+     * @param agreementIds 台账ID集合
+     * @return 已注入人员展示姓名的台账列表，不保证返回顺序
+     */
+    @Override
+    public List<SfSupervisionAgreement> selectSupervisionAgreementByIds(List<Long> agreementIds)
+    {
+        if (agreementIds == null || agreementIds.isEmpty())
+        {
+            return List.of();
+        }
+        List<SfSupervisionAgreement> list = agreementMapper.selectSupervisionAgreementByIds(agreementIds);
+        translatePersonFields(list);
+        return list;
+    }
+
+    /**
+     * 按当前用户提交的受控列表视图导出监造协议台账。
+     *
+     * @param response HTTP响应
+     * @param request 当前视图、范围、筛选和排序参数
+     */
+    @Override
+    public void exportCurrentView(HttpServletResponse response, SfSupervisionAgreementCurrentViewExportRequest request)
+    {
+        validateCurrentViewRequest(request);
+        Map<String, String> agreementStatusLabels = dictLabelMap(AGREEMENT_STATUS_DICT);
+        Map<String, String> supervisorPartyLabels = dictLabelMap(SUPERVISOR_PARTY_DICT);
+        List<CurrentViewExcelExporter.Column<SfSupervisionAgreement>> columns = resolveCurrentViewColumns(
+            request.getView().getColumns(), currentViewRegistry(agreementStatusLabels, supervisorPartyLabels));
+        columns = currentViewExportColumnTitleResolver.resolve(
+            request.getView().getTableName(), columns);
+        List<SfSupervisionAgreement> rows = resolveCurrentViewAgreements(request);
+        if (rows.isEmpty())
+        {
+            throw badRequest(CurrentViewExportScope.ALL.equals(request.getScope())
+                ? "当前筛选条件下没有可导出的监造协议台账" : "请选择要导出的监造协议台账");
+        }
+        CurrentViewExcelExporter.export(response, rows, columns, "监造协议台账当前列表",
+            "监造协议台账当前列表.xlsx");
+    }
+
+    /** 校验当前视图导出请求结构、表格标识和排序参数。 */
+    private void validateCurrentViewRequest(SfSupervisionAgreementCurrentViewExportRequest request)
+    {
+        if (request == null)
+        {
+            throw badRequest("导出参数不能为空");
+        }
+        request.assertNoUnknownFields();
+        if (request.getScope() == null)
+        {
+            throw badRequest("导出范围必须为 ALL 或 SELECTED");
+        }
+        if (request.getView() == null || StringUtils.isBlank(request.getView().getTableName()))
+        {
+            throw badRequest("当前视图表格标识不能为空");
+        }
+        if (!"basic-supervision-agreement".equals(request.getView().getTableName()))
+        {
+            throw badRequest("当前接口不支持表格标识：" + request.getView().getTableName());
+        }
+        if (request.getView().getColumns() == null || request.getView().getColumns().isEmpty())
+        {
+            throw badRequest("当前视图至少保留一个可导出业务列");
+        }
+        if (StringUtils.isBlank(request.getOrderByColumn()) && StringUtils.isNotBlank(request.getIsAsc()))
+        {
+            throw badRequest("排序方向必须与排序字段同时提交");
+        }
+    }
+
+    /** 按导出范围查询数据，并保持选择顺序或应用当前显式排序。 */
+    private List<SfSupervisionAgreement> resolveCurrentViewAgreements(
+            SfSupervisionAgreementCurrentViewExportRequest request)
+    {
+        List<SfSupervisionAgreement> agreements;
+        if (CurrentViewExportScope.SELECTED.equals(request.getScope()))
+        {
+            List<Long> selectedIds = normalizeSelectedAgreementIds(request.getAgreementIds());
+            Map<Long, SfSupervisionAgreement> agreementsById = new LinkedHashMap<>();
+            for (SfSupervisionAgreement agreement : selectSupervisionAgreementByIds(selectedIds))
+            {
+                agreementsById.put(agreement.getAgreementId(), agreement);
+            }
+            agreements = new ArrayList<>();
+            for (Long agreementId : selectedIds)
+            {
+                SfSupervisionAgreement agreement = agreementsById.get(agreementId);
+                if (agreement == null)
+                {
+                    throw badRequest("监造协议台账ID " + agreementId + " 不存在或已失效");
+                }
+                agreements.add(agreement);
+            }
+        }
+        else
+        {
+            SfSupervisionAgreement query = new SfSupervisionAgreement();
+            query.setFactoryJobNoCapacity(StringUtils.trimToNull(request.getFactoryJobNoCapacity()));
+            query.setProjectName(StringUtils.trimToNull(request.getProjectName()));
+            query.setAgreementStatus(request.getAgreementStatus());
+            query.setSupervisorParty(StringUtils.trimToNull(request.getSupervisorParty()));
+            query.setOwnerNames(StringUtils.trimToNull(request.getOwnerNames()));
+            query.setHasAbWitness(request.getHasAbWitness());
+            query.setFilter(StringUtils.trimToNull(request.getFilter()));
+            agreements = new ArrayList<>(selectSupervisionAgreementList(query));
+        }
+        if (StringUtils.isNotBlank(request.getOrderByColumn()))
+        {
+            agreements.sort(currentViewComparator(request.getOrderByColumn(), request.getIsAsc()));
+        }
+        return agreements;
+    }
+
+    /** 校验所选台账ID，任一非法或重复值都会终止整次导出。 */
+    private List<Long> normalizeSelectedAgreementIds(List<Long> agreementIds)
+    {
+        if (agreementIds == null || agreementIds.isEmpty())
+        {
+            throw badRequest("请选择要导出的监造协议台账");
+        }
+        LinkedHashSet<Long> normalized = new LinkedHashSet<>();
+        for (Long agreementId : agreementIds)
+        {
+            if (agreementId == null || agreementId <= 0)
+            {
+                throw badRequest("监造协议台账ID必须为正整数");
+            }
+            if (!normalized.add(agreementId))
+            {
+                throw badRequest("监造协议台账ID存在重复值：" + agreementId);
+            }
+        }
+        return new ArrayList<>(normalized);
+    }
+
+    /** 注册监造协议台账页面允许导出的业务列及显示值转换。 */
+    private Map<String, CurrentViewExcelExporter.Column<SfSupervisionAgreement>> currentViewRegistry(
+            Map<String, String> agreementStatusLabels, Map<String, String> supervisorPartyLabels)
+    {
+        Map<String, CurrentViewExcelExporter.Column<SfSupervisionAgreement>> registry = new LinkedHashMap<>();
+        registry.put("factoryJobNoCapacity", registeredColumn("factoryJobNoCapacity", "厂内工号及容量", 170,
+            SfSupervisionAgreement::getFactoryJobNoCapacity));
+        registry.put("scheduleP1", registeredColumn("scheduleP1", "排产情况（P1）", 140,
+            agreement -> agreement.getScheduleP1() == null ? ""
+                : DateUtils.parseDateToStr("yyyy-MM-dd", agreement.getScheduleP1())));
+        registry.put("projectName", registeredColumn("projectName", "项目名称", 180,
+            SfSupervisionAgreement::getProjectName));
+        registry.put("agreementStatus", registeredColumn("agreementStatus", "监造协议/ITP/MQCP签订情况", 220,
+            agreement -> dictLabel(agreementStatusLabels, agreement.getAgreementStatus())));
+        registry.put("supervisorParty", registeredColumn("supervisorParty", "监理方", 150,
+            agreement -> dictLabel(supervisorPartyLabels, agreement.getSupervisorParty())));
+        registry.put("supervisors", registeredColumn("supervisors", "监理", 130,
+            agreement -> personDisplayValue(agreement.getSupervisorNames(), agreement.getSupervisors())));
+        registry.put("decomposeStatus", registeredColumn("decomposeStatus", "见证计划分解情况", 150,
+            agreement -> decomposeStatusLabel(agreement.getDecomposeStatus())));
+        registry.put("ownerNames", registeredColumn("ownerNames", "负责人", 150,
+            agreement -> personDisplayValue(agreement.getOwnerDisplayNames(), agreement.getOwnerNames())));
+        registry.put("hasAbWitness", registeredColumn("hasAbWitness", "含A、B类见证点", 130,
+            agreement -> yesNoLabel(agreement.getHasAbWitness())));
+        registry.put("focusContent", registeredColumn("focusContent", "需重点关注内容", 220,
+            SfSupervisionAgreement::getFocusContent));
+        registry.put("internalWitnessCount", registeredColumn("internalWitnessCount", "厂内见证点数", 130,
+            SfSupervisionAgreement::getInternalWitnessCount));
+        registry.put("supplierWitnessCount", registeredColumn("supplierWitnessCount", "供方见证点数", 130,
+            SfSupervisionAgreement::getSupplierWitnessCount));
+        return registry;
+    }
+
+    /** 创建一个代码注册的当前视图导出列。 */
+    private <T> CurrentViewExcelExporter.Column<T> registeredColumn(String key, String title, int width,
+            Function<T, Object> extractor)
+    {
+        return new CurrentViewExcelExporter.Column<>(key, title, width, extractor);
+    }
+
+    /** 按前端最终列顺序解析白名单列，并校验重复列和列宽。 */
+    private <T> List<CurrentViewExcelExporter.Column<T>> resolveCurrentViewColumns(
+            List<ExportViewColumn> requested, Map<String, CurrentViewExcelExporter.Column<T>> registry)
+    {
+        List<CurrentViewExcelExporter.Column<T>> resolved = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (ExportViewColumn requestColumn : requested)
+        {
+            if (requestColumn == null || StringUtils.isBlank(requestColumn.getColumnKey()))
+            {
+                throw badRequest("当前视图存在空列标识");
+            }
+            String columnKey = requestColumn.getColumnKey().trim();
+            if (!seen.add(columnKey))
+            {
+                throw badRequest("当前视图存在重复列：" + columnKey);
+            }
+            CurrentViewExcelExporter.Column<T> registered = registry.get(columnKey);
+            if (registered == null)
+            {
+                throw badRequest("当前视图包含未注册或不可导出的列：" + columnKey);
+            }
+            Integer requestedWidth = requestColumn.getWidth();
+            if (requestedWidth != null && (requestedWidth < 80 || requestedWidth > 2000))
+            {
+                throw badRequest("列宽必须在80到2000像素之间：" + columnKey);
+            }
+            int width = requestedWidth == null ? registered.width() : requestedWidth;
+            resolved.add(new CurrentViewExcelExporter.Column<>(registered.key(), registered.title(), width,
+                registered.valueExtractor()));
+        }
+        return resolved;
+    }
+
+    /** 按当前页面允许的字段和方向构造稳定排序。 */
+    private Comparator<SfSupervisionAgreement> currentViewComparator(String orderByColumn, String isAsc)
+    {
+        Comparator<SfSupervisionAgreement> comparator = switch (StringUtils.defaultString(orderByColumn))
+        {
+            case "factoryJobNoCapacity" -> Comparator.comparing(SfSupervisionAgreement::getFactoryJobNoCapacity,
+                Comparator.nullsLast(String::compareTo));
+            case "scheduleP1" -> Comparator.comparing(SfSupervisionAgreement::getScheduleP1,
+                Comparator.nullsLast(Comparator.naturalOrder()));
+            case "projectName" -> Comparator.comparing(SfSupervisionAgreement::getProjectName,
+                Comparator.nullsLast(String::compareTo));
+            case "agreementStatus" -> Comparator.comparing(SfSupervisionAgreement::getAgreementStatus,
+                Comparator.nullsLast(Integer::compareTo));
+            case "supervisorParty" -> Comparator.comparing(SfSupervisionAgreement::getSupervisorParty,
+                Comparator.nullsLast(String::compareTo));
+            case "supervisors" -> Comparator.comparing(SfSupervisionAgreement::getSupervisors,
+                Comparator.nullsLast(String::compareTo));
+            case "decomposeStatus" -> Comparator.comparing(SfSupervisionAgreement::getDecomposeStatus,
+                Comparator.nullsLast(String::compareTo));
+            case "ownerNames" -> Comparator.comparing(SfSupervisionAgreement::getOwnerNames,
+                Comparator.nullsLast(String::compareTo));
+            case "hasAbWitness" -> Comparator.comparing(SfSupervisionAgreement::getHasAbWitness,
+                Comparator.nullsLast(Integer::compareTo));
+            case "focusContent" -> Comparator.comparing(SfSupervisionAgreement::getFocusContent,
+                Comparator.nullsLast(String::compareTo));
+            case "internalWitnessCount" -> Comparator.comparing(SfSupervisionAgreement::getInternalWitnessCount,
+                Comparator.nullsLast(Integer::compareTo));
+            case "supplierWitnessCount" -> Comparator.comparing(SfSupervisionAgreement::getSupplierWitnessCount,
+                Comparator.nullsLast(Integer::compareTo));
+            default -> throw badRequest("当前列表不支持排序字段：" + orderByColumn);
+        };
+        if ("descending".equalsIgnoreCase(isAsc) || "desc".equalsIgnoreCase(isAsc))
+        {
+            comparator = comparator.reversed();
+        }
+        else if (StringUtils.isNotBlank(isAsc) && !"ascending".equalsIgnoreCase(isAsc)
+                && !"asc".equalsIgnoreCase(isAsc))
+        {
+            throw badRequest("当前列表不支持排序方向：" + isAsc);
+        }
+        return comparator.thenComparing(SfSupervisionAgreement::getAgreementId, Comparator.nullsLast(Long::compareTo));
+    }
+
+    /** 读取启用字典项形成存储值到显示名称的映射。 */
+    private Map<String, String> dictLabelMap(String dictType)
+    {
+        Map<String, String> labels = new LinkedHashMap<>();
+        List<SfDictData> dataList = dictDataService.selectDictDataByDictType(dictType);
+        if (dataList != null)
+        {
+            for (SfDictData data : dataList)
+            {
+                labels.put(data.getDictValue(), data.getDictLabel());
+            }
+        }
+        return labels;
+    }
+
+    /** 将字典存储值转换为显示名称，无法匹配时保留原值用于追溯。 */
+    private String dictLabel(Map<String, String> labels, Object value)
+    {
+        String key = value == null ? "" : String.valueOf(value);
+        return labels.getOrDefault(key, key);
+    }
+
+    /** 将分解状态转换为页面显示名称，历史空值按未分解展示。 */
+    private String decomposeStatusLabel(String value)
+    {
+        String code = StringUtils.defaultIfBlank(value,
+            SfSupervisionAgreementDecomposeStatus.UNDECOMPOSED.getCode()).trim();
+        SfSupervisionAgreementDecomposeStatus status = SfSupervisionAgreementDecomposeStatus.fromCode(code);
+        return status == null ? code : status.getLabel();
+    }
+
+    /** 将人员展示姓名回退到原存储值，确保历史姓名串和无法翻译的ID可追溯。 */
+    private String personDisplayValue(String displayNames, String storedValue)
+    {
+        return StringUtils.isNotBlank(displayNames) ? displayNames : StringUtils.defaultString(storedValue);
+    }
+
+    /** 将0/1业务值转换为页面显示的是/否。 */
+    private String yesNoLabel(Integer value)
+    {
+        Integer code = BusinessYesNo.parseCode(value);
+        return code == null ? (value == null ? "" : String.valueOf(value))
+            : Integer.valueOf(1).equals(code) ? "是" : "否";
+    }
+
+    /** 构造HTTP 400语义的可修正导出错误。 */
+    private ServiceException badRequest(String message)
+    {
+        return new ServiceException(message, HttpStatus.BAD_REQUEST);
     }
 
     /**
@@ -828,6 +1146,10 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
                 String name = idToNickName.get(uid);
                 // 已能翻译则用姓名，否则保留 userId 数字以便后续排查
                 names.add(name != null ? name : token);
+            }
+            else
+            {
+                names.add(token);
             }
         }
         return String.join("/", names);

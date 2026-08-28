@@ -45,7 +45,9 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="templateType != null">AND p.template_type = #{templateType}</if>
             <if test="status != null">AND p.status = #{status}</if>
             <if test="projectName != null and projectName != ''">AND p.project_name like concat('%', #{projectName}, '%')</if>
+            <if test="planTitle != null and planTitle != ''">AND p.plan_title like concat('%', #{planTitle}, '%')</if>
             <if test="planNo != null and planNo != ''">AND p.plan_no like concat('%', #{planNo}, '%')</if>
+            <if test="subject != null and subject != ''">AND p.subject like concat('%', #{subject}, '%')</if>
             <if test="planIds != null and planIds.length > 0">
                 AND p.plan_id in
                 <foreach collection="planIds" item="planId" open="(" separator="," close=")">
@@ -75,7 +77,27 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                 )
             </if>
         </where>
-        order by p.plan_id desc
+        order by
+        <choose>
+            <when test="params.exportOrderByColumn == 'templateType'">p.template_type</when>
+            <when test="params.exportOrderByColumn == 'projectName'">p.project_name</when>
+            <when test="params.exportOrderByColumn == 'planTitle'">p.plan_title</when>
+            <when test="params.exportOrderByColumn == 'planNo'">p.plan_no</when>
+            <when test="params.exportOrderByColumn == 'subject'">p.subject</when>
+            <when test="params.exportOrderByColumn == 'revision'">p.revision</when>
+            <when test="params.exportOrderByColumn == 'status'">p.status</when>
+            <when test="params.exportOrderByColumn == 'updateTime'">p.update_time</when>
+            <otherwise>p.plan_id</otherwise>
+        </choose>
+        <choose>
+            <when test="params.exportOrderByColumn != null">
+                <choose>
+                    <when test="params.exportDescending == true">desc</when>
+                    <otherwise>asc</otherwise>
+                </choose>
+            </when>
+            <otherwise>desc</otherwise>
+        </choose>
     </select>
 
     <select id="selectNuclearQualityPlanById" parameterType="Long" resultMap="SfNuclearQualityPlanResult">

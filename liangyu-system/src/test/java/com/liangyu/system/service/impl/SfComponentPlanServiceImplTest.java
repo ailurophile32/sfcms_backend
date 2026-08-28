@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -75,6 +76,8 @@ class SfComponentPlanServiceImplTest
             .thenReturn(List.of(dict("试装", "1"), dict("线圈", "2")));
         when(dictService.selectDictDataByDictType("plan_process"))
             .thenReturn(List.of(dict("下料", "cut")));
+        when(mapper.insertComponentPlanDetail(any())).thenReturn(1);
+        when(mapper.restoreComponentPlanDetail(any())).thenReturn(1);
     }
 
     @org.junit.jupiter.api.AfterEach
@@ -99,7 +102,7 @@ class SfComponentPlanServiceImplTest
             Workbook errorWorkbook = WorkbookFactory.create(inputStream))
         {
             Sheet errorSheet = errorWorkbook.getSheet("部套件计划");
-            assertTrue(errorSheet.getRow(1).getCell(6).getStringCellValue().contains("工序[未知工序]"));
+            assertTrue(errorSheet.getRow(1).getCell(7).getStringCellValue().contains("工序[未知工序]"));
         }
     }
 
@@ -144,6 +147,79 @@ class SfComponentPlanServiceImplTest
     }
 
     @Test
+    void importUsesReferenceDrawingAndStartDateForFileDuplicateDetection() throws Exception
+    {
+        when(mapper.selectComponentPlanByMonthForRestore("2026-08")).thenReturn(plan(7L, "2026-08"));
+
+        Map<String, Object> result = service.importComponentPlan(uniqueKeyExcel(false), "2026-08", false, "tester");
+
+        assertEquals(3, result.get("success"));
+        assertEquals(0, result.get("errorCount"));
+        verify(mapper, times(3)).insertComponentPlanDetail(any());
+    }
+
+    @Test
+    void importRejectsExactDuplicateUsingNewUniqueKey() throws Exception
+    {
+        when(mapper.selectComponentPlanByMonthForRestore("2026-08")).thenReturn(plan(7L, "2026-08"));
+
+        Map<String, Object> result = service.importComponentPlan(uniqueKeyExcel(true), "2026-08", false, "tester");
+
+        assertEquals(0, result.get("success"));
+        assertEquals(1, result.get("errorCount"));
+        assertTrue(result.get("errors").toString().contains("参考图号[CT-001]"));
+        assertTrue(result.get("errors").toString().contains("开工日期[2026-08-01]"));
+        verify(mapper, never()).insertComponentPlanDetail(any());
+    }
+
+    @Test
+    void replaceImportReportsDatabaseCollationDuplicateInsteadOfCountingFalseSuccess() throws Exception
+    {
+        SfComponentPlan plan = plan(7L, "2026-08");
+        plan.setDelFlag("0");
+        when(mapper.selectComponentPlanByMonthForRestore("2026-08")).thenReturn(plan);
+        SfComponentPlanDetail deleted = new SfComponentPlanDetail();
+        deleted.setDetailId(11L);
+        deleted.setDelFlag("2");
+        SfComponentPlanDetail active = new SfComponentPlanDetail();
+        active.setDetailId(11L);
+        active.setDelFlag("0");
+        when(mapper.selectComponentPlanDetailByUniqueKeyForRestore(any())).thenReturn(deleted, active);
+
+        Map<String, Object> result = service.importComponentPlan(
+            collationEquivalentExcel(), "2026-08", true, "tester");
+
+        assertEquals(1, result.get("success"));
+        assertEquals(1, result.get("skipped"));
+        assertEquals(1, result.get("errorCount"));
+        assertTrue(result.get("errors").toString().contains("参考图号[CT-001]"));
+        verify(mapper, times(1)).restoreComponentPlanDetail(any());
+        verify(mapper, never()).insertComponentPlanDetail(any());
+    }
+
+    @Test
+    void replaceImportDoesNotCountZeroRowRestoreAsSuccess() throws Exception
+    {
+        SfComponentPlan plan = plan(7L, "2026-08");
+        plan.setDelFlag("0");
+        when(mapper.selectComponentPlanByMonthForRestore("2026-08")).thenReturn(plan);
+        SfComponentPlanDetail deleted = new SfComponentPlanDetail();
+        deleted.setDetailId(11L);
+        deleted.setDelFlag("2");
+        when(mapper.selectComponentPlanDetailByUniqueKeyForRestore(any())).thenReturn(deleted);
+        when(mapper.restoreComponentPlanDetail(any())).thenReturn(0);
+
+        Map<String, Object> result = service.importComponentPlan(excel(), "2026-08", true, "tester");
+
+        assertEquals(0, result.get("success"));
+        assertEquals(1, result.get("skipped"));
+        assertEquals(1, result.get("errorCount"));
+        assertTrue(result.get("errors").toString().contains("明细状态已变化，请重新导入"));
+        verify(mapper, times(1)).restoreComponentPlanDetail(any());
+        verify(mapper, never()).insertComponentPlanDetail(any());
+    }
+
+    @Test
     void updateDetailAcceptsLabelAndStoresValue()
     {
         SfComponentPlanDetail oldDetail = detail();
@@ -162,6 +238,7 @@ class SfComponentPlanServiceImplTest
         assertEquals("1", captor.getValue().getWorkArea());
         assertEquals("cut", captor.getValue().getProcessValue());
         assertEquals("下料", captor.getValue().getProcessName());
+        assertEquals("00:00:00", DateUtils.parseDateToStr("HH:mm:ss", captor.getValue().getStartDate()));
     }
 
     @Test
@@ -217,7 +294,7 @@ class SfComponentPlanServiceImplTest
             assertEquals(1D, sheet.getRow(1).getCell(0).getNumericCellValue());
             assertEquals("2026-08", sheet.getRow(1).getCell(1).getStringCellValue());
             assertEquals(2D, sheet.getRow(2).getCell(0).getNumericCellValue());
-            assertEquals("试装", sheet.getRow(2).getCell(7).getStringCellValue());
+            assertEquals("试装", sheet.getRow(2).getCell(8).getStringCellValue());
         }
     }
 
@@ -232,10 +309,15 @@ class SfComponentPlanServiceImplTest
         try (Workbook workbook = WorkbookFactory.create(new ByteArrayInputStream(response.getContentAsByteArray())))
         {
             Row header = workbook.getSheet("部套件计划").getRow(0);
+            assertEquals("工号", header.getCell(0).getStringCellValue());
+            assertEquals("参考图号", header.getCell(1).getStringCellValue());
+            assertEquals("名称", header.getCell(2).getStringCellValue());
+            assertEquals("工序简述", header.getCell(3).getStringCellValue());
             assertCommentContains(header, 0, "必填");
-            assertCommentContains(header, 2, "系统维护");
-            assertCommentContains(header, 3, "yyyy-MM-dd");
-            assertCommentContains(header, 5, "系统维护");
+            assertCommentContains(header, 1, "必填");
+            assertCommentContains(header, 3, "系统维护");
+            assertCommentContains(header, 4, "yyyy-MM-dd");
+            assertCommentContains(header, 6, "系统维护");
         }
         catch (Exception e)
         {
@@ -256,6 +338,8 @@ class SfComponentPlanServiceImplTest
         SfComponentPlanExportRequest request = new SfComponentPlanExportRequest();
         request.setAll(true);
         request.setPlanMonth("2026-08");
+        request.setSourceFileName("计划来源.xlsx");
+        request.setRemark("重点计划");
         request.setFilter("部套件");
         request.setOrderByColumn("planMonth");
         request.setIsAsc("ascending");
@@ -266,6 +350,8 @@ class SfComponentPlanServiceImplTest
         ArgumentCaptor<SfComponentPlan> queryCaptor = ArgumentCaptor.forClass(SfComponentPlan.class);
         verify(mapper).selectComponentPlanList(queryCaptor.capture());
         assertEquals("2026-08", queryCaptor.getValue().getPlanMonth());
+        assertEquals("计划来源.xlsx", queryCaptor.getValue().getSourceFileName());
+        assertEquals("重点计划", queryCaptor.getValue().getRemark());
         assertEquals("部套件", queryCaptor.getValue().getFilter());
         try (Workbook workbook = WorkbookFactory.create(new ByteArrayInputStream(response.getContentAsByteArray())))
         {
@@ -273,6 +359,35 @@ class SfComponentPlanServiceImplTest
             assertEquals(8D, sheet.getRow(1).getCell(0).getNumericCellValue());
             assertEquals(9D, sheet.getRow(2).getCell(0).getNumericCellValue());
         }
+    }
+
+    @Test
+    void exportSelectedFailsAtomicallyWhenAnyPlanIdIsMissing()
+    {
+        when(mapper.selectComponentPlanById(7L)).thenReturn(plan(7L, "2026-08"));
+        SfComponentPlanExportRequest request = new SfComponentPlanExportRequest();
+        request.setPlanIds(new Long[] {7L, 9L});
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        ServiceException error = assertThrows(ServiceException.class,
+            () -> service.exportComponentPlan(response, request));
+
+        assertTrue(error.getMessage().contains("9"));
+        assertEquals(0, response.getContentAsByteArray().length);
+        verify(mapper, never()).selectComponentPlanDetailList(any(SfComponentPlanDetail.class));
+    }
+
+    @Test
+    void exportSelectedRejectsDuplicatePlanIds()
+    {
+        SfComponentPlanExportRequest request = new SfComponentPlanExportRequest();
+        request.setPlanIds(new Long[] {7L, 7L});
+
+        ServiceException error = assertThrows(ServiceException.class,
+            () -> service.exportComponentPlan(new MockHttpServletResponse(), request));
+
+        assertTrue(error.getMessage().contains("重复"));
+        verify(mapper, never()).selectComponentPlanById(any());
     }
 
     @Test
@@ -286,6 +401,7 @@ class SfComponentPlanServiceImplTest
     {
         SfComponentPlanDetail detail = new SfComponentPlanDetail();
         detail.setJobNo("GJ-001");
+        detail.setRefDrawingNo("CT-001");
         detail.setComponentName("部套A");
         detail.setProcessName("下料");
         detail.setStartDate(new Date());
@@ -331,26 +447,101 @@ class SfComponentPlanServiceImplTest
         {
             Sheet sheet = workbook.createSheet("部套件计划");
             Row header = sheet.createRow(0);
-            String[] headers = {"工号", "名称", "工序简述", "开工日期", "完工日期", "工区"};
+            String[] headers = {"工号", "参考图号", "名称", "工序简述", "开工日期", "完工日期", "工区"};
             for (int i = 0; i < headers.length; i++)
             {
                 header.createCell(i).setCellValue(headers[i]);
             }
             Row row = sheet.createRow(1);
             row.createCell(0).setCellValue("GJ-001");
-            row.createCell(1).setCellValue("部套A");
-            row.createCell(2).setCellValue(processName);
+            row.createCell(1).setCellValue("CT-001");
+            row.createCell(2).setCellValue("部套A");
+            row.createCell(3).setCellValue(processName);
             org.apache.poi.ss.usermodel.CellStyle dateStyle = workbook.createCellStyle();
             dateStyle.setDataFormat(workbook.getCreationHelper().createDataFormat().getFormat("yyyy-MM-dd"));
-            row.createCell(3).setCellValue(java.sql.Date.valueOf("2026-08-01"));
-            row.getCell(3).setCellStyle(dateStyle);
-            row.createCell(4).setCellValue(java.sql.Date.valueOf("2026-08-05"));
+            row.createCell(4).setCellValue(java.sql.Date.valueOf("2026-08-01"));
             row.getCell(4).setCellStyle(dateStyle);
-            row.createCell(5).setCellValue("试装");
+            row.createCell(5).setCellValue(java.sql.Date.valueOf("2026-08-05"));
+            row.getCell(5).setCellStyle(dateStyle);
+            row.createCell(6).setCellValue("试装");
             workbook.write(output);
         }
         return new MockMultipartFile("file", "component.xlsx",
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", output.toByteArray());
+    }
+
+    /**
+     * 构造仅工号大小写不同的两行，用于模拟数据库不区分大小写的唯一键冲突。
+     *
+     * @return 内存 Excel 文件
+     */
+    private MockMultipartFile collationEquivalentExcel() throws Exception
+    {
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        try (Workbook workbook = new XSSFWorkbook())
+        {
+            Sheet sheet = workbook.createSheet("部套件计划");
+            Row header = sheet.createRow(0);
+            String[] headers = {"工号", "参考图号", "名称", "工序简述", "开工日期", "完工日期", "工区"};
+            for (int i = 0; i < headers.length; i++)
+            {
+                header.createCell(i).setCellValue(headers[i]);
+            }
+            CellStyle dateStyle = workbook.createCellStyle();
+            dateStyle.setDataFormat(workbook.getCreationHelper().createDataFormat().getFormat("yyyy-MM-dd"));
+            appendUniqueKeyRow(sheet, 1, "GJ-001", "CT-001", "2026-08-01", dateStyle);
+            appendUniqueKeyRow(sheet, 2, "gj-001", "CT-001", "2026-08-01", dateStyle);
+            workbook.write(output);
+        }
+        return new MockMultipartFile("file", "component-collation.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", output.toByteArray());
+    }
+
+    /**
+     * 构造新判重口径测试文件。
+     *
+     * @param exactDuplicate true 时第二行与第一行完全重复；false 时分别改变参考图号和开工日期
+     * @return 内存 Excel 文件
+     */
+    private MockMultipartFile uniqueKeyExcel(boolean exactDuplicate) throws Exception
+    {
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        try (Workbook workbook = new XSSFWorkbook())
+        {
+            Sheet sheet = workbook.createSheet("部套件计划");
+            Row header = sheet.createRow(0);
+            String[] headers = {"工号", "参考图号", "名称", "工序简述", "开工日期", "完工日期", "工区"};
+            for (int i = 0; i < headers.length; i++)
+            {
+                header.createCell(i).setCellValue(headers[i]);
+            }
+            CellStyle dateStyle = workbook.createCellStyle();
+            dateStyle.setDataFormat(workbook.getCreationHelper().createDataFormat().getFormat("yyyy-MM-dd"));
+            appendUniqueKeyRow(sheet, 1, "GJ-001", "CT-001", "2026-08-01", dateStyle);
+            appendUniqueKeyRow(sheet, 2, "GJ-001", exactDuplicate ? "CT-001" : "CT-002", "2026-08-01", dateStyle);
+            if (!exactDuplicate)
+            {
+                appendUniqueKeyRow(sheet, 3, "GJ-001", "CT-001", "2026-08-02", dateStyle);
+            }
+            workbook.write(output);
+        }
+        return new MockMultipartFile("file", "component-unique-key.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", output.toByteArray());
+    }
+
+    private void appendUniqueKeyRow(Sheet sheet, int rowIndex, String jobNo, String refDrawingNo,
+        String startDate, CellStyle dateStyle)
+    {
+        Row row = sheet.createRow(rowIndex);
+        row.createCell(0).setCellValue(jobNo);
+        row.createCell(1).setCellValue(refDrawingNo);
+        row.createCell(2).setCellValue("部套A");
+        row.createCell(3).setCellValue("下料");
+        row.createCell(4).setCellValue(java.sql.Date.valueOf(startDate));
+        row.getCell(4).setCellStyle(dateStyle);
+        row.createCell(5).setCellValue(java.sql.Date.valueOf("2026-08-05"));
+        row.getCell(5).setCellStyle(dateStyle);
+        row.createCell(6).setCellValue("试装");
     }
 
     private MockMultipartFile localizedDateExcel() throws Exception
@@ -360,7 +551,7 @@ class SfComponentPlanServiceImplTest
         {
             Sheet sheet = workbook.createSheet("部套件计划");
             Row header = sheet.createRow(0);
-            String[] headers = {"工号", "名称", "工序简述", "开工日期", "完工日期", "工区"};
+            String[] headers = {"工号", "参考图号", "名称", "工序简述", "开工日期", "完工日期", "工区"};
             for (int i = 0; i < headers.length; i++)
             {
                 header.createCell(i).setCellValue(headers[i]);
@@ -369,13 +560,14 @@ class SfComponentPlanServiceImplTest
             dateStyle.setDataFormat((short) 31);
             Row row = sheet.createRow(1);
             row.createCell(0).setCellValue("GJ-LOCALIZED-DATE");
-            row.createCell(1).setCellValue("部套A");
-            row.createCell(2).setCellValue("下料");
-            row.createCell(3).setCellValue(46668D);
-            row.getCell(3).setCellStyle(dateStyle);
-            row.createCell(4).setCellValue(46669D);
+            row.createCell(1).setCellValue("CT-LOCALIZED-DATE");
+            row.createCell(2).setCellValue("部套A");
+            row.createCell(3).setCellValue("下料");
+            row.createCell(4).setCellValue(46668D);
             row.getCell(4).setCellStyle(dateStyle);
-            row.createCell(5).setCellValue("试装");
+            row.createCell(5).setCellValue(46669D);
+            row.getCell(5).setCellStyle(dateStyle);
+            row.createCell(6).setCellValue("试装");
             workbook.write(output);
         }
         return new MockMultipartFile("file", "component-localized-date.xls", "application/vnd.ms-excel",

@@ -2,7 +2,9 @@ package com.liangyu.system.service;
 
 import java.util.Date;
 import java.util.List;
+import jakarta.servlet.http.HttpServletResponse;
 import com.liangyu.common.core.domain.entity.SysUser;
+import com.liangyu.system.domain.vo.SysUserCurrentViewExportRequest;
 
 /**
  * 用户 业务层
@@ -18,6 +20,16 @@ public interface ISysUserService
      * @return 用户信息集合信息
      */
     public List<SysUser> selectUserList(SysUser user);
+
+    /**
+     * 按用户管理当前视图导出全部匹配或所选用户。
+     *
+     * @param query 数据权限和数据库筛选载体
+     * @param response HTTP响应
+     * @param request 当前视图、范围、筛选和排序参数
+     */
+    public void exportCurrentView(SysUser query, HttpServletResponse response,
+        SysUserCurrentViewExportRequest request);
 
     /**
      * 查询远程下拉候选用户，并补齐已选用户回显。

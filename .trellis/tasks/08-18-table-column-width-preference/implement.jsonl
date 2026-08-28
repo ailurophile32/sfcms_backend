@@ -1,0 +1,2 @@
+{"_example": "Fill with {\"file\": \"<path>\", \"reason\": \"<why>\"}. Put spec/research files only — no code paths. Run `python .trellis/scripts/get_context.py --mode packages` to list available specs. Delete this line once real entries are added."}
+{"time":"2026-08-18","status":"completed","summary":"列宽偏好首条链路已核验关闭，代码由后续列偏好工单继续覆盖"}

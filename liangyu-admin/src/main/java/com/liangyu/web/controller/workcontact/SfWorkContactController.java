@@ -19,18 +19,20 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import com.liangyu.common.annotation.Log;
+import com.liangyu.common.constant.HttpStatus;
+import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.core.controller.BaseController;
 import com.liangyu.common.core.domain.AjaxResult;
 import com.liangyu.common.core.page.TableDataInfo;
 import com.liangyu.common.enums.BusinessType;
+import com.liangyu.common.utils.PageUtils;
 import com.liangyu.common.utils.SecurityUtils;
-import com.liangyu.common.utils.poi.ExcelUtil;
 import com.liangyu.framework.web.service.PermissionService;
 import com.liangyu.system.domain.SfWorkContact;
 import com.liangyu.system.domain.SysWorkflowInstance;
 import com.liangyu.system.domain.dto.SfWorkContactProcessRequest;
 import com.liangyu.system.domain.dto.SfWorkContactTerminateRequest;
-import com.liangyu.system.domain.vo.SfWorkContactExportVo;
+import com.liangyu.system.domain.vo.SfWorkContactCurrentViewExportRequest;
 import com.liangyu.system.service.ISfWorkContactService;
 
 /**
@@ -76,7 +78,7 @@ public class SfWorkContactController extends BaseController
     @GetMapping("/list")
     public TableDataInfo list(SfWorkContact contact)
     {
-        startPage();
+        PageUtils.startPage("");
         List<SfWorkContact> list = workContactService.selectWorkContactList(
                 contact, getUsername(), SecurityUtils.getUserId());
         return getDataTable(list);
@@ -184,22 +186,37 @@ public class SfWorkContactController extends BaseController
     }
 
     /**
-     * 导出当前筛选条件下的工作联系单台账。
-     * 输入：与列表一致的筛选字段。
-     * 输出：Excel 文件。
-     * 约束：不读取软删除记录，当前节点与流程状态仍由流程实例推导。
+     * 使用原导出路径按工作联系单当前最终可见列导出。
+     *
+     * @param response HTTP响应
+     * @param request 严格JSON当前视图请求
+     * @return 参数或文件生成错误；成功时文件已写入响应并返回null
      */
     @Log(title = "工作联系单", businessType = BusinessType.EXPORT)
     @PreAuthorize("@ss.hasPermi('workContact:internalContact:export')")
     @PostMapping("/export")
-    public void export(HttpServletResponse response, SfWorkContact contact)
+    public Object export(HttpServletResponse response,
+            @RequestBody(required = false) SfWorkContactCurrentViewExportRequest request)
     {
-        List<SfWorkContactExportVo> list = workContactService.selectWorkContactExportList(
-                contact, getUsername(), SecurityUtils.getUserId());
-        ExcelUtil<SfWorkContactExportVo> util = new ExcelUtil<SfWorkContactExportVo>(SfWorkContactExportVo.class);
-        util.exportExcel(response, list, "工作联系单台账");
+        try
+        {
+            if (request == null)
+            {
+                throw new ServiceException("导出参数不能为空", HttpStatus.BAD_REQUEST);
+            }
+            request.assertNoUnknownFields();
+            workContactService.exportCurrentView(response, request, getUsername(), SecurityUtils.getUserId());
+            return null;
+        }
+        catch (ServiceException exception)
+        {
+            int status = Integer.valueOf(HttpStatus.BAD_REQUEST).equals(exception.getCode())
+                ? HttpStatus.BAD_REQUEST : HttpStatus.ERROR;
+            response.reset();
+            response.setStatus(status);
+            return AjaxResult.error(status, exception.getMessage());
+        }
     }
-
     /**
      * 发起工作联系单流程并进入项目经理协调。
      * 输入：当前创建人的草稿主键及读取详情时的版本号。

@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.liangyu.system.mapper.SfKnowledgeAttachmentMapper">
+    <resultMap type="com.liangyu.system.domain.SfKnowledgeAttachment" id="KnowledgeAttachmentResult">
+        <id property="attachmentId" column="attachment_id"/>
+        <result property="documentId" column="document_id"/>
+        <result property="originalName" column="original_name"/>
+        <result property="storageName" column="storage_name"/>
+        <result property="physicalPath" column="physical_path"/>
+        <result property="extension" column="extension"/>
+        <result property="mimeType" column="mime_type"/>
+        <result property="fileSize" column="file_size"/>
+        <result property="description" column="description"/>
+        <result property="bindStatus" column="bind_status"/>
+        <result property="uploadedById" column="uploaded_by_id"/>
+        <result property="uploadedByName" column="uploaded_by_name"/>
+        <result property="delFlag" column="del_flag"/>
+        <result property="createBy" column="create_by"/>
+        <result property="createTime" column="create_time"/>
+        <result property="updateBy" column="update_by"/>
+        <result property="updateTime" column="update_time"/>
+    </resultMap>
+
+    <sql id="attachmentColumns">
+        attachment_id, document_id, original_name, storage_name, physical_path, extension,
+        mime_type, file_size, description, bind_status, uploaded_by_id, uploaded_by_name,
+        del_flag, create_by, create_time, update_by, update_time
+    </sql>
+
+    <insert id="insertKnowledgeAttachment" parameterType="com.liangyu.system.domain.SfKnowledgeAttachment" useGeneratedKeys="true" keyProperty="attachmentId">
+        insert into sf_kb_attachment(document_id, original_name, storage_name, physical_path, extension,
+            mime_type, file_size, description, bind_status, uploaded_by_id, uploaded_by_name,
+            del_flag, create_by, create_time)
+        values(null, #{originalName}, #{storageName}, #{physicalPath}, #{extension}, #{mimeType},
+            #{fileSize}, #{description}, 0, #{uploadedById}, #{uploadedByName}, '0', #{createBy}, sysdate())
+    </insert>
+
+    <select id="selectKnowledgeAttachmentById" parameterType="Long" resultMap="KnowledgeAttachmentResult">
+        select <include refid="attachmentColumns"/> from sf_kb_attachment where attachment_id = #{attachmentId}
+    </select>
+
+    <select id="selectCurrentAttachments" parameterType="Long" resultMap="KnowledgeAttachmentResult">
+        select <include refid="attachmentColumns"/> from sf_kb_attachment
+        where document_id = #{documentId} and bind_status = 1 and del_flag = '0'
+        order by attachment_id
+    </select>
+
+    <select id="selectAttachmentsByIds" resultMap="KnowledgeAttachmentResult">
+        select <include refid="attachmentColumns"/> from sf_kb_attachment
+        where attachment_id in
+        <foreach collection="attachmentIds" item="attachmentId" open="(" separator="," close=")">#{attachmentId}</foreach>
+    </select>
+
+    <update id="bindAttachment">
+        update sf_kb_attachment set document_id = #{documentId}, bind_status = 1,
+            update_by = #{username}, update_time = sysdate()
+        where attachment_id = #{attachmentId} and bind_status = 0 and del_flag = '0'
+    </update>
+
+    <update id="retireCurrentAttachments">
+        update sf_kb_attachment set del_flag = '2', update_by = #{username}, update_time = sysdate()
+        where document_id = #{documentId} and bind_status = 1 and del_flag = '0'
+        <if test="keepAttachmentIds != null and keepAttachmentIds.size() > 0">
+            and attachment_id not in
+            <foreach collection="keepAttachmentIds" item="attachmentId" open="(" separator="," close=")">#{attachmentId}</foreach>
+        </if>
+    </update>
+
+    <select id="selectExpiredTemporaryAttachments" resultMap="KnowledgeAttachmentResult">
+        select <include refid="attachmentColumns"/> from sf_kb_attachment
+        where bind_status = 0
+          and ((del_flag = '0' and create_time &lt; date_sub(sysdate(), interval #{hours} hour)) or del_flag = '2')
+        order by attachment_id limit 200
+    </select>
+
+    <update id="retireTemporaryAttachment">
+        update sf_kb_attachment set del_flag = '2', update_by = #{username}, update_time = sysdate()
+        where attachment_id = #{attachmentId} and uploaded_by_id = #{uploadedById}
+          and bind_status = 0 and del_flag = '0'
+    </update>
+
+    <delete id="deleteTemporaryAttachment">
+        delete from sf_kb_attachment where attachment_id = #{attachmentId} and bind_status = 0 and del_flag = '2'
+    </delete>
+
+    <insert id="insertAccessAudit">
+        insert into sf_kb_attachment_access_audit(document_id, revision_no, attachment_id,
+            operator_id, operator_name, operation_type, result_code, result_message, operate_time)
+        values(#{documentId}, #{revisionNo}, #{attachmentId}, #{operatorId}, #{operatorName},
+            #{operationType}, #{resultCode}, #{resultMessage}, sysdate())
+    </insert>
+</mapper>

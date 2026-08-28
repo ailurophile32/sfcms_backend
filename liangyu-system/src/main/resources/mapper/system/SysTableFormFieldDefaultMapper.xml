@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.liangyu.system.mapper.SysTableFormFieldDefaultMapper">
+
+    <resultMap id="TableFormFieldDefaultResult" type="SysTableFormFieldDefault">
+        <id property="id" column="id" />
+        <result property="tableName" column="table_name" />
+        <result property="columnKey" column="column_key" />
+        <result property="addVisible" column="add_visible" />
+        <result property="addOrder" column="add_order" />
+        <result property="addRequired" column="add_required" />
+        <result property="addRegionKey" column="add_region_key" />
+        <result property="addComponent" column="add_component" />
+        <result property="addPropsJson" column="add_props_json" />
+        <result property="editVisible" column="edit_visible" />
+        <result property="editOrder" column="edit_order" />
+        <result property="editRequired" column="edit_required" />
+        <result property="editRegionKey" column="edit_region_key" />
+        <result property="editComponent" column="edit_component" />
+        <result property="editPropsJson" column="edit_props_json" />
+        <result property="createBy" column="create_by" />
+        <result property="createTime" column="create_time" />
+        <result property="updateBy" column="update_by" />
+        <result property="updateTime" column="update_time" />
+    </resultMap>
+
+    <sql id="formDefaultColumns">
+        id, table_name, column_key, add_visible, add_order, add_required,
+        add_region_key, add_component, add_props_json, edit_visible, edit_order,
+        edit_required, edit_region_key, edit_component, edit_props_json,
+        create_by, create_time, update_by, update_time
+    </sql>
+
+    <select id="selectConfiguredTableNames" resultType="String">
+        select distinct table_name
+        from sys_table_form_field_default
+        order by table_name
+    </select>
+
+    <select id="selectFormDefaults" resultMap="TableFormFieldDefaultResult">
+        select <include refid="formDefaultColumns" />
+        from sys_table_form_field_default
+        where table_name = #{tableName}
+        order by
+            case when add_order is null then 1 else 0 end,
+            add_order,
+            case when edit_order is null then 1 else 0 end,
+            edit_order,
+            id
+    </select>
+
+    <insert id="upsertFormDefaults">
+        insert into sys_table_form_field_default
+        (table_name, column_key, add_visible, add_order, add_required, add_region_key,
+         add_component, add_props_json, edit_visible, edit_order, edit_required,
+         edit_region_key, edit_component, edit_props_json,
+         create_by, create_time, update_by, update_time)
+        values
+        <foreach collection="defaults" item="item" separator=",">
+            (#{item.tableName}, #{item.columnKey}, #{item.addVisible}, #{item.addOrder},
+             #{item.addRequired}, #{item.addRegionKey}, #{item.addComponent},
+             #{item.addPropsJson}, #{item.editVisible}, #{item.editOrder},
+             #{item.editRequired}, #{item.editRegionKey}, #{item.editComponent},
+             #{item.editPropsJson}, #{item.createBy}, sysdate(), #{item.updateBy}, sysdate())
+        </foreach>
+        on duplicate key update
+            add_visible = values(add_visible),
+            add_order = values(add_order),
+            add_required = values(add_required),
+            add_region_key = values(add_region_key),
+            add_component = values(add_component),
+            add_props_json = values(add_props_json),
+            edit_visible = values(edit_visible),
+            edit_order = values(edit_order),
+            edit_required = values(edit_required),
+            edit_region_key = values(edit_region_key),
+            edit_component = values(edit_component),
+            edit_props_json = values(edit_props_json),
+            update_by = values(update_by),
+            update_time = values(update_time)
+    </insert>
+
+    <delete id="deleteFormDefaults">
+        delete from sys_table_form_field_default
+        where table_name = #{tableName}
+    </delete>
+
+</mapper>

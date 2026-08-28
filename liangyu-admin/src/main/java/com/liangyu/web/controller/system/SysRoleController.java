@@ -30,6 +30,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import com.liangyu.common.annotation.Log;
+import com.liangyu.common.constant.HttpStatus;
 import com.liangyu.common.constant.UserConstants;
 import com.liangyu.common.core.controller.BaseController;
 import com.liangyu.common.core.domain.AjaxResult;
@@ -46,6 +47,7 @@ import com.liangyu.common.utils.poi.ExcelUtil;
 import com.liangyu.framework.web.service.SysPermissionService;
 import com.liangyu.framework.web.service.TokenService;
 import com.liangyu.system.domain.SysUserRole;
+import com.liangyu.system.domain.vo.SysRoleCurrentViewExportRequest;
 import com.liangyu.system.service.ISysDeptService;
 import com.liangyu.system.service.ISysRoleService;
 import com.liangyu.system.service.ISysUserService;
@@ -85,14 +87,37 @@ public class SysRoleController extends BaseController
         return getDataTable(list);
     }
 
+    /**
+     * 使用原导出路径按角色管理当前最终可见列导出。
+     *
+     * @param response HTTP响应
+     * @param request 严格JSON当前视图请求
+     * @return 参数或文件生成错误；成功时文件已写入响应并返回null
+     */
     @Log(title = "角色管理", businessType = BusinessType.EXPORT)
     @PreAuthorize("@ss.hasPermi('system:role:export')")
     @PostMapping("/export")
-    public void export(HttpServletResponse response, SysRole role)
+    public Object export(HttpServletResponse response,
+            @RequestBody(required = false) SysRoleCurrentViewExportRequest request)
     {
-        List<SysRole> list = roleService.selectRoleList(role);
-        ExcelUtil<SysRole> util = roleExcelUtil();
-        util.exportExcel(response, list, "角色数据");
+        try
+        {
+            if (request == null)
+            {
+                throw new ServiceException("导出参数不能为空", HttpStatus.BAD_REQUEST);
+            }
+            request.assertNoUnknownFields();
+            roleService.exportCurrentView(new SysRole(), response, request);
+            return null;
+        }
+        catch (ServiceException exception)
+        {
+            int status = Integer.valueOf(HttpStatus.BAD_REQUEST).equals(exception.getCode())
+                ? HttpStatus.BAD_REQUEST : HttpStatus.ERROR;
+            response.reset();
+            response.setStatus(status);
+            return AjaxResult.error(status, exception.getMessage());
+        }
     }
 
     @Log(title = "角色管理", businessType = BusinessType.IMPORT)

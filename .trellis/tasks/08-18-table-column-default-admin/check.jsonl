@@ -1,0 +1,2 @@
+{"time":"2026-08-18","type":"validation","result":"backend focused tests passed; frontend 11 tests passed; Umi build passed"}
+{"time":"2026-08-18","type":"final_validation","result":"backend 16 focused tests passed; frontend 13 tests passed; Umi build passed; MySQL 8 upgrade/idempotency/rollback passed; diff check passed"}

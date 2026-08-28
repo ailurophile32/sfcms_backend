@@ -6,6 +6,7 @@ import java.util.Map;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.multipart.MultipartFile;
 import com.liangyu.system.domain.SfWitnessPointTemplate;
+import com.liangyu.system.domain.vo.SfWitnessPointTemplateCurrentViewExportRequest;
 
 /**
  * 见证点模板明细 Service。
@@ -41,6 +42,16 @@ public interface ISfWitnessPointTemplateService
      * @return 见证点模板明细列表
      */
     List<SfWitnessPointTemplate> selectWitnessPointTemplateList(SfWitnessPointTemplate template);
+
+    /**
+     * 按当前最终可见列导出全部匹配或所选见证点模板。
+     *
+     * @param query 数据库筛选载体
+     * @param response HTTP响应
+     * @param request 当前视图、范围、筛选和排序参数
+     */
+    void exportCurrentView(SfWitnessPointTemplate query, HttpServletResponse response,
+            SfWitnessPointTemplateCurrentViewExportRequest request);
 
     /**
      * 根据ID查询见证点模板明细。

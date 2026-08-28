@@ -90,6 +90,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="isNuclear != null">
                 AND is_nuclear = #{isNuclear}
             </if>
+            <if test="params.exportTemplateIds != null and params.exportTemplateIds.size() > 0">
+                AND template_id in
+                <foreach collection="params.exportTemplateIds" item="templateId" open="(" separator="," close=")">
+                    #{templateId}
+                </foreach>
+            </if>
             <if test="filter != null and filter != ''">
                 AND (
                     product_type like concat('%', #{filter}, '%')

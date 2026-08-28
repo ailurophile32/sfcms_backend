@@ -3,12 +3,16 @@ package com.liangyu.system.service.impl;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.poi.ss.usermodel.Cell;
@@ -25,6 +29,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
+import com.liangyu.common.constant.HttpStatus;
 import com.liangyu.common.constant.UserConstants;
 import com.liangyu.common.core.domain.entity.SysDictData;
 import com.liangyu.common.exception.ServiceException;
@@ -32,9 +37,13 @@ import com.liangyu.common.utils.DateUtils;
 import com.liangyu.common.utils.SecurityUtils;
 import com.liangyu.common.utils.file.FileUtils;
 import com.liangyu.common.utils.poi.ExcelUtil;
+import com.liangyu.common.utils.poi.CurrentViewExcelExporter;
 import com.liangyu.system.domain.SfDictData;
 import com.liangyu.system.domain.SfDictType;
 import com.liangyu.system.domain.SfWitnessPointTemplate;
+import com.liangyu.system.domain.vo.CurrentViewExportScope;
+import com.liangyu.system.domain.vo.ExportViewColumn;
+import com.liangyu.system.domain.vo.SfWitnessPointTemplateCurrentViewExportRequest;
 import com.liangyu.system.enums.BusinessYesNo;
 import com.liangyu.system.mapper.SfDictTypeMapper;
 import com.liangyu.system.mapper.SfWitnessPointTemplateMapper;
@@ -48,8 +57,8 @@ import com.liangyu.system.service.ISysDictTypeService;
  * 功能职责：实现见证点模板明细查询、保存、删除和导入校验。
  * 输入：Controller 传入的页面表单、筛选条件、Excel 明细和当前操作人。
  * 输出：模板明细数据、数据库影响行数或导入结果提示。
- * 约束：产品类型、工区、部件名称和作业计划工序必须保持唯一；是否核电和状态来自系统字典；
- * 导入仅自动新增缺失的见证点和作业计划工序字典项。
+ * 约束：产品类型、工区、部件名称和作业计划工序必须保持唯一；是否核电来自系统字典；
+ * 导入仅在整批校验成功后自动新增缺失的见证点和作业计划工序字典项。
  *
  * @author codex
  */
@@ -65,8 +74,6 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
     private static final String WITNESS_POINT_DICT = "witness_point";
 
     private static final String PLAN_PROCESS_DICT = "plan_process";
-
-    private static final String NORMAL_DISABLE_DICT = "sys_normal_disable";
 
     private static final long WITNESS_TEMPLATE_MENU_ID = 144L;
 
@@ -84,6 +91,9 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
 
     private static final List<String> UNIQUE_FIELDS =
         List.of("productType", "workArea", "componentName", "planProcess");
+
+    @Autowired
+    private CurrentViewExportColumnTitleResolver currentViewExportColumnTitleResolver;
 
     @Autowired
     private SfWitnessPointTemplateMapper templateMapper;
@@ -196,6 +206,341 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
     }
 
     /**
+     * 按见证点模板当前可见列导出全部匹配或所选记录。
+     *
+     * @param query 数据库筛选载体
+     * @param response HTTP响应
+     * @param request 当前视图、范围、筛选和排序参数
+     */
+    @Override
+    public void exportCurrentView(SfWitnessPointTemplate query, HttpServletResponse response,
+            SfWitnessPointTemplateCurrentViewExportRequest request)
+    {
+        validateCurrentViewRequest(request);
+        ExportLabelContext labels = loadExportLabelContext();
+        List<CurrentViewExcelExporter.Column<SfWitnessPointTemplate>> columns = resolveCurrentViewColumns(
+            request.getView().getColumns(), currentViewRegistry(labels));
+        columns = currentViewExportColumnTitleResolver.resolve(
+            request.getView().getTableName(), columns);
+        List<SfWitnessPointTemplate> rows = resolveCurrentViewTemplates(query, request, labels);
+        if (rows.isEmpty())
+        {
+            throw badRequest(CurrentViewExportScope.ALL.equals(request.getScope())
+                ? "当前筛选条件下没有可导出的见证点模板" : "请选择要导出的见证点模板");
+        }
+        CurrentViewExcelExporter.export(response, rows, columns, "见证点模板当前列表",
+            "见证点模板当前列表.xlsx");
+    }
+
+    /** 校验见证点模板当前视图的结构、表格标识、筛选枚举和排序参数。 */
+    private void validateCurrentViewRequest(SfWitnessPointTemplateCurrentViewExportRequest request)
+    {
+        if (request == null)
+        {
+            throw badRequest("导出参数不能为空");
+        }
+        request.assertNoUnknownFields();
+        if (request.getScope() == null)
+        {
+            throw badRequest("导出范围必须为 ALL 或 SELECTED");
+        }
+        if (request.getView() == null || StringUtils.isBlank(trimToNull(request.getView().getTableName())))
+        {
+            throw badRequest("当前视图表格标识不能为空");
+        }
+        if (!"basic-witness-template".equals(request.getView().getTableName().trim()))
+        {
+            throw badRequest("当前接口不支持表格标识：" + request.getView().getTableName());
+        }
+        if (request.getView().getColumns() == null || request.getView().getColumns().isEmpty())
+        {
+            throw badRequest("当前视图至少保留一个可导出业务列");
+        }
+        if (request.getIsNuclear() != null && request.getIsNuclear() != 0 && request.getIsNuclear() != 1)
+        {
+            throw badRequest("是否核电筛选值只能为0或1");
+        }
+        if (StringUtils.isBlank(trimToNull(request.getOrderByColumn()))
+                && StringUtils.isNotBlank(trimToNull(request.getIsAsc())))
+        {
+            throw badRequest("排序方向必须与排序字段同时提交");
+        }
+    }
+
+    /** 按全部或所选范围批量查询见证点模板，并应用当前显式排序。 */
+    private List<SfWitnessPointTemplate> resolveCurrentViewTemplates(SfWitnessPointTemplate query,
+            SfWitnessPointTemplateCurrentViewExportRequest request, ExportLabelContext labels)
+    {
+        SfWitnessPointTemplate effectiveQuery = query == null ? new SfWitnessPointTemplate() : query;
+        List<Long> selectedIds = List.of();
+        if (CurrentViewExportScope.SELECTED.equals(request.getScope()))
+        {
+            selectedIds = normalizeSelectedTemplateIds(request.getTemplateIds());
+            effectiveQuery.getParams().put("exportTemplateIds", selectedIds);
+        }
+        else
+        {
+            effectiveQuery.setProductType(trimToNull(request.getProductType()));
+            effectiveQuery.setWorkArea(trimToNull(request.getWorkArea()));
+            effectiveQuery.setComponentName(trimToNull(request.getComponentName()));
+            effectiveQuery.setWitnessPoint(trimToNull(request.getWitnessPoint()));
+            effectiveQuery.setIsNuclear(request.getIsNuclear());
+            effectiveQuery.setFilter(trimToNull(request.getFilter()));
+        }
+
+        List<SfWitnessPointTemplate> queried = selectWitnessPointTemplateList(effectiveQuery);
+        List<SfWitnessPointTemplate> templates = queried == null ? new ArrayList<>() : new ArrayList<>(queried);
+        if (CurrentViewExportScope.SELECTED.equals(request.getScope()))
+        {
+            Map<Long, SfWitnessPointTemplate> templatesById = new LinkedHashMap<>();
+            for (SfWitnessPointTemplate template : templates)
+            {
+                if (template != null && template.getTemplateId() != null)
+                {
+                    templatesById.put(template.getTemplateId(), template);
+                }
+            }
+            templates.clear();
+            for (Long templateId : selectedIds)
+            {
+                SfWitnessPointTemplate template = templatesById.get(templateId);
+                if (template == null)
+                {
+                    throw badRequest("见证点模板ID " + templateId + " 不存在或不可导出");
+                }
+                templates.add(template);
+            }
+        }
+        if (StringUtils.isNotBlank(trimToNull(request.getOrderByColumn())))
+        {
+            templates.sort(currentViewComparator(request.getOrderByColumn().trim(), request.getIsAsc(), labels));
+        }
+        return templates;
+    }
+
+    /** 校验所选见证点模板ID，任一非法或重复值都会终止整次导出。 */
+    private List<Long> normalizeSelectedTemplateIds(List<Long> templateIds)
+    {
+        if (templateIds == null || templateIds.isEmpty())
+        {
+            throw badRequest("请选择要导出的见证点模板");
+        }
+        LinkedHashSet<Long> normalized = new LinkedHashSet<>();
+        for (Long templateId : templateIds)
+        {
+            if (templateId == null || templateId <= 0)
+            {
+                throw badRequest("见证点模板ID必须为正整数");
+            }
+            if (!normalized.add(templateId))
+            {
+                throw badRequest("见证点模板ID存在重复值：" + templateId);
+            }
+        }
+        return new ArrayList<>(normalized);
+    }
+
+    /** 注册见证点模板当前列表允许导出的八个业务列及页面显示值。 */
+    private Map<String, CurrentViewExcelExporter.Column<SfWitnessPointTemplate>> currentViewRegistry(
+            ExportLabelContext labels)
+    {
+        Map<String, CurrentViewExcelExporter.Column<SfWitnessPointTemplate>> registry = new LinkedHashMap<>();
+        registry.put("productType", registeredColumn("productType", "产品类型", 130,
+            SfWitnessPointTemplate::getProductType));
+        registry.put("isNuclear", registeredColumn("isNuclear", "是否核电", 100,
+            template -> isNuclearLabel(template.getIsNuclear())));
+        registry.put("workArea", registeredColumn("workArea", "工区", 120,
+            template -> dictLabel(labels.workAreas(), template.getWorkArea())));
+        registry.put("componentName", registeredColumn("componentName", "部件名称", 150,
+            SfWitnessPointTemplate::getComponentName));
+        registry.put("witnessPoint", registeredColumn("witnessPoint", "见证点", 190,
+            template -> dictLabel(labels.witnessPoints(), template.getWitnessPoint())));
+        registry.put("planProcess", registeredColumn("planProcess", "作业计划工序", 220,
+            template -> dictLabel(labels.planProcesses(), template.getPlanProcess())));
+        registry.put("matchOffset", registeredColumn("matchOffset", "匹配修正", 100,
+            template -> matchOffsetLabel(template.getMatchOffset())));
+        registry.put("updateTime", registeredColumn("updateTime", "更新时间", 160,
+            template -> formatDate(template.getUpdateTime())));
+        return registry;
+    }
+
+    /** 创建一个代码注册的见证点模板当前视图导出列。 */
+    private <T> CurrentViewExcelExporter.Column<T> registeredColumn(String key, String title, int width,
+            Function<T, Object> extractor)
+    {
+        return new CurrentViewExcelExporter.Column<>(key, title, width, extractor);
+    }
+
+    /** 按前端最终列顺序解析白名单列，并校验重复列和列宽。 */
+    private <T> List<CurrentViewExcelExporter.Column<T>> resolveCurrentViewColumns(
+            List<ExportViewColumn> requested, Map<String, CurrentViewExcelExporter.Column<T>> registry)
+    {
+        List<CurrentViewExcelExporter.Column<T>> resolved = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (ExportViewColumn requestColumn : requested)
+        {
+            if (requestColumn == null || StringUtils.isBlank(trimToNull(requestColumn.getColumnKey())))
+            {
+                throw badRequest("当前视图存在空列标识");
+            }
+            String columnKey = requestColumn.getColumnKey().trim();
+            if (!seen.add(columnKey))
+            {
+                throw badRequest("当前视图存在重复列：" + columnKey);
+            }
+            CurrentViewExcelExporter.Column<T> registered = registry.get(columnKey);
+            if (registered == null)
+            {
+                throw badRequest("当前视图包含未注册或不可导出的列：" + columnKey);
+            }
+            Integer requestedWidth = requestColumn.getWidth();
+            if (requestedWidth != null && (requestedWidth < 80 || requestedWidth > 2000))
+            {
+                throw badRequest("列宽必须在80到2000像素之间：" + columnKey);
+            }
+            int width = requestedWidth == null ? registered.width() : requestedWidth;
+            resolved.add(new CurrentViewExcelExporter.Column<>(registered.key(), registered.title(), width,
+                registered.valueExtractor()));
+        }
+        return resolved;
+    }
+
+    /** 按见证点模板当前列表排序白名单构造稳定排序。 */
+    private Comparator<SfWitnessPointTemplate> currentViewComparator(String orderByColumn, String isAsc,
+            ExportLabelContext labels)
+    {
+        String direction = trimToNull(isAsc);
+        boolean descending = "descending".equalsIgnoreCase(direction) || "desc".equalsIgnoreCase(direction);
+        if (direction != null && !descending && !"ascending".equalsIgnoreCase(direction)
+                && !"asc".equalsIgnoreCase(direction))
+        {
+            throw badRequest("当前列表不支持排序方向：" + isAsc);
+        }
+        Comparator<SfWitnessPointTemplate> comparator = switch (orderByColumn)
+        {
+            case "productType" -> valueComparator(SfWitnessPointTemplate::getProductType, descending);
+            case "isNuclear" -> valueComparator(SfWitnessPointTemplate::getIsNuclear, descending);
+            case "workArea" -> valueComparator(
+                template -> dictLabel(labels.workAreas(), template.getWorkArea()), descending);
+            case "componentName" -> valueComparator(SfWitnessPointTemplate::getComponentName, descending);
+            case "witnessPoint" -> valueComparator(
+                template -> dictLabel(labels.witnessPoints(), template.getWitnessPoint()), descending);
+            case "planProcess" -> valueComparator(
+                template -> dictLabel(labels.planProcesses(), template.getPlanProcess()), descending);
+            case "matchOffset" -> valueComparator(template -> offsetValue(template.getMatchOffset()), descending);
+            case "updateTime" -> valueComparator(SfWitnessPointTemplate::getUpdateTime, descending);
+            default -> throw badRequest("当前列表不支持排序字段：" + orderByColumn);
+        };
+        return comparator.thenComparing(SfWitnessPointTemplate::getTemplateId,
+            Comparator.nullsLast(Long::compareTo));
+    }
+
+    /** 创建空值后置且支持升降序的可比较字段比较器。 */
+    private <V extends Comparable<? super V>> Comparator<SfWitnessPointTemplate> valueComparator(
+            Function<SfWitnessPointTemplate, V> extractor, boolean descending)
+    {
+        Comparator<V> valueComparator = Comparator.naturalOrder();
+        if (descending)
+        {
+            valueComparator = valueComparator.reversed();
+        }
+        return Comparator.comparing(extractor, Comparator.nullsLast(valueComparator));
+    }
+
+    /** 一次加载三个业务字典的存储值与显示名称映射。 */
+    private ExportLabelContext loadExportLabelContext()
+    {
+        return new ExportLabelContext(dictLabelMap(dictDataService.selectDictDataByDictType(WORK_AREA_DICT)),
+            dictLabelMap(dictDataService.selectDictDataByDictType(WITNESS_POINT_DICT)),
+            dictLabelMap(dictDataService.selectDictDataByDictType(PLAN_PROCESS_DICT)));
+    }
+
+    /** 将业务字典列表转换为同时兼容存储值和显示名称的标签映射。 */
+    private Map<String, String> dictLabelMap(List<SfDictData> items)
+    {
+        Map<String, String> labels = new HashMap<>();
+        if (items == null)
+        {
+            return labels;
+        }
+        for (SfDictData item : items)
+        {
+            if (item == null || StringUtils.isBlank(item.getDictLabel()))
+            {
+                continue;
+            }
+            if (StringUtils.isNotBlank(item.getDictValue()))
+            {
+                labels.put(item.getDictValue(), item.getDictLabel());
+            }
+            labels.put(item.getDictLabel(), item.getDictLabel());
+        }
+        return labels;
+    }
+
+    /** 按页面规则读取业务字典显示名称，未匹配时保留原值。 */
+    private String dictLabel(Map<String, String> labels, String value)
+    {
+        String normalized = trimToNull(value);
+        return normalized == null ? "" : labels.getOrDefault(normalized, normalized);
+    }
+
+    /** 将是否核电编码转换为页面文本。 */
+    private String isNuclearLabel(Integer value)
+    {
+        if (Integer.valueOf(1).equals(value))
+        {
+            return "是";
+        }
+        if (Integer.valueOf(0).equals(value))
+        {
+            return "否";
+        }
+        return value == null ? "" : String.valueOf(value);
+    }
+
+    /** 按已确认的所见即所出规则为匹配修正增加天数单位。 */
+    private String matchOffsetLabel(Integer value)
+    {
+        return offsetValue(value) + " 天";
+    }
+
+    /** 页面将空匹配修正显示为零天。 */
+    private Integer offsetValue(Integer value)
+    {
+        return value == null ? DEFAULT_MATCH_OFFSET : value;
+    }
+
+    /** 将更新时间转换为页面格式，无时间时显示占位符。 */
+    private String formatDate(Date value)
+    {
+        return value == null ? "-" : DateUtils.parseDateToStr("yyyy-MM-dd HH:mm:ss", value);
+    }
+
+    /** 清理查询文本两端空白，空文本不下传数据库。 */
+    private String trimToNull(String value)
+    {
+        if (value == null)
+        {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    /** 创建统一的HTTP 400业务异常。 */
+    private ServiceException badRequest(String message)
+    {
+        return new ServiceException(message, HttpStatus.BAD_REQUEST);
+    }
+
+    /** 见证点模板导出所需的三个业务字典标签映射。 */
+    private record ExportLabelContext(Map<String, String> workAreas, Map<String, String> witnessPoints,
+        Map<String, String> planProcesses)
+    {
+    }
+
+    /**
      * 根据ID查询见证点模板明细。
      *
      * @param templateId 模板明细ID
@@ -277,7 +622,8 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         Map<String, Object> result = new HashMap<>();
         result.put("total", parseResult.totalRows);
         result.put("skipped", parseResult.skippedRows);
-        result.put("createdDicts", parseResult.createdDicts);
+        result.put("createdDicts", 0);
+        result.put("createdDictItems", List.of());
         result.put("errors", parseResult.errors);
 
         // 全有或全无：如果有任何错误，拒绝整个导入
@@ -288,6 +634,11 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
             return result;
         }
 
+        // 全部校验通过后才写入自动补充的字典项，避免失败导入产生字典副作用。
+        List<Map<String, Object>> createdDictItems = insertPendingDictItems(parseResult.pendingDictItems);
+        result.put("createdDicts", createdDictItems.size());
+        result.put("createdDictItems", createdDictItems);
+
         // 全部校验通过，批量导入
         int successRows = 0;
         for (SfWitnessPointTemplate template : parseResult.validRows)
@@ -295,7 +646,10 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
             template.setCreateBy(operName);
             template.setCreateTime(DateUtils.getNowDate());
             template.setCreateUserId(SecurityUtils.getUserId());
-            templateMapper.insertWitnessPointTemplate(template);
+            if (templateMapper.insertWitnessPointTemplate(template) <= 0)
+            {
+                throw new ServiceException("见证点模板导入失败：模板明细未成功写入");
+            }
             successRows++;
         }
         result.put("success", successRows);
@@ -815,10 +1169,39 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         created.setStatus(UserConstants.DICT_NORMAL);
         created.setIsDefault(DICT_NOT_DEFAULT);
         created.setCreateBy(operName);
-        dictDataService.insertDictData(created);
         context.items.add(created);
-        result.createdDicts++;
+        result.pendingDictItems.add(new PendingDictItem(context.dictType, fieldName, created));
         return created.getDictValue();
+    }
+
+    /**
+     * 写入整批校验成功后待自动补充的字典项。
+     *
+     * @param pendingDictItems 解析阶段生成且已参与本批次匹配的待创建字典项
+     * @return 本次实际创建的字典类型、名称、标签和编码汇总
+     * @throws ServiceException 任一字典项未成功写入时抛出异常并回滚整个导入事务
+     */
+    private List<Map<String, Object>> insertPendingDictItems(List<PendingDictItem> pendingDictItems)
+    {
+        List<Map<String, Object>> createdItems = new ArrayList<>();
+        for (PendingDictItem pendingItem : pendingDictItems)
+        {
+            SfDictData dictData = pendingItem.dictData;
+            Date now = DateUtils.getNowDate();
+            dictData.setCreateTime(now);
+            dictData.setUpdateTime(now);
+            if (dictDataService.insertDictData(dictData) <= 0)
+            {
+                throw new ServiceException("自动创建" + pendingItem.dictName + "字典项[" + dictData.getDictLabel() + "]失败");
+            }
+            Map<String, Object> createdItem = new LinkedHashMap<>();
+            createdItem.put("dictType", pendingItem.dictType);
+            createdItem.put("dictName", pendingItem.dictName);
+            createdItem.put("dictLabel", dictData.getDictLabel());
+            createdItem.put("dictValue", dictData.getDictValue());
+            createdItems.add(createdItem);
+        }
+        return createdItems;
     }
 
     private SfDictData findDict(String input, List<SfDictData> items)
@@ -862,7 +1245,7 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         SfDictData queryData = new SfDictData();
         queryData.setDictId(type.getDictId());
         List<SfDictData> items = dictDataService.selectDictDataList(queryData);
-        return new DictContext(type.getDictId(), items == null ? new ArrayList<>() : new ArrayList<>(items));
+        return new DictContext(dictType, type.getDictId(), items == null ? new ArrayList<>() : new ArrayList<>(items));
     }
 
     /**
@@ -1011,14 +1394,40 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
 
     private static class DictContext
     {
+        private final String dictType;
+
         private final Long dictId;
 
         private final List<SfDictData> items;
 
-        private DictContext(Long dictId, List<SfDictData> items)
+        private DictContext(String dictType, Long dictId, List<SfDictData> items)
         {
+            this.dictType = dictType;
             this.dictId = dictId;
             this.items = items;
+        }
+    }
+
+    /**
+     * 导入解析阶段待创建的字典项。
+     *
+     * 输入：稳定字典类型、页面业务名称和已分配编码的字典对象。
+     * 输出：供整批校验成功后的统一写入和结果汇总使用。
+     * 约束：解析阶段只保存在内存中，不得提前写入数据库。
+     */
+    private static class PendingDictItem
+    {
+        private final String dictType;
+
+        private final String dictName;
+
+        private final SfDictData dictData;
+
+        private PendingDictItem(String dictType, String dictName, SfDictData dictData)
+        {
+            this.dictType = dictType;
+            this.dictName = dictName;
+            this.dictData = dictData;
         }
     }
 
@@ -1028,9 +1437,9 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
 
         private int skippedRows;
 
-        private int createdDicts;
-
         private final List<SfWitnessPointTemplate> validRows = new ArrayList<>();
+
+        private final List<PendingDictItem> pendingDictItems = new ArrayList<>();
 
         private final List<Map<String, Object>> errors = new ArrayList<>();
 

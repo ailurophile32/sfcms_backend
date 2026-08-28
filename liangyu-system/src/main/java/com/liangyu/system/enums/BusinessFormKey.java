@@ -16,7 +16,9 @@ public enum BusinessFormKey
     /** 厂内见证计划。 */
     INTERNAL_WITNESS_PLAN(5, "厂内见证计划", 158L, "sf_internal_witness_plan", "plan_id"),
     /** 中核质量计划变更单。 */
-    CNNC_QUALITY_PLAN_CHANGE(6, "中核质量计划变更单", 189L, "sf_cnnc_quality_plan_change", "change_id");
+    CNNC_QUALITY_PLAN_CHANGE(6, "中核质量计划变更单", 189L, "sf_cnnc_quality_plan_change", "change_id"),
+    /** 问题知识库。 */
+    KNOWLEDGE_BASE(7, "问题知识库", null, "sf_kb_document", "document_id");
 
     /** 数据库存储的稳定数值编码。 */
     private final Integer code;
@@ -98,7 +100,7 @@ public enum BusinessFormKey
         }
         for (BusinessFormKey item : values())
         {
-            if (item.legacyMenuId.equals(menuId))
+            if (item.legacyMenuId != null && item.legacyMenuId.equals(menuId))
             {
                 return item;
             }

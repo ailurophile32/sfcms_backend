@@ -17,12 +17,15 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import com.liangyu.common.annotation.Log;
+import com.liangyu.common.constant.HttpStatus;
 import com.liangyu.common.core.controller.BaseController;
 import com.liangyu.common.core.domain.AjaxResult;
 import com.liangyu.common.core.page.TableDataInfo;
 import com.liangyu.common.enums.BusinessType;
+import com.liangyu.common.exception.ServiceException;
 import com.liangyu.system.domain.SfDispatchPlan;
 import com.liangyu.system.domain.SfDispatchPlanDetail;
+import com.liangyu.system.domain.vo.SfDispatchPlanCurrentViewExportRequest;
 import com.liangyu.system.domain.vo.SfDispatchPlanExportRequest;
 import com.liangyu.system.service.ISfDictDataService;
 import com.liangyu.system.service.ISfDispatchPlanService;
@@ -154,6 +157,39 @@ public class SfDispatchPlanController extends BaseController
     public void export(HttpServletResponse response, SfDispatchPlanExportRequest request)
     {
         dispatchPlanService.exportDispatchPlan(response, request);
+    }
+
+    /**
+     * 按当前主列表或制造作业计划明细视图导出 Excel。
+     *
+     * @param response HTTP 响应
+     * @param request 强类型当前视图请求
+     * @return 参数错误响应；成功时文件已写入响应并返回 null
+     */
+    @Log(title = "生产调度计划当前视图", businessType = BusinessType.EXPORT)
+    @PreAuthorize("@ss.hasPermi('planManagement:productionSchedule:export')")
+    @PostMapping("/export/current-view")
+    public Object exportCurrentView(HttpServletResponse response,
+            @RequestBody(required = false) SfDispatchPlanCurrentViewExportRequest request)
+    {
+        try
+        {
+            if (request == null)
+            {
+                throw new ServiceException("导出参数不能为空", HttpStatus.BAD_REQUEST);
+            }
+            request.assertNoUnknownFields();
+            dispatchPlanService.exportCurrentView(response, request);
+            return null;
+        }
+        catch (ServiceException exception)
+        {
+            int status = Integer.valueOf(HttpStatus.BAD_REQUEST).equals(exception.getCode())
+                ? HttpStatus.BAD_REQUEST : HttpStatus.ERROR;
+            response.reset();
+            response.setStatus(status);
+            return AjaxResult.error(status, exception.getMessage());
+        }
     }
 
     @PreAuthorize("@ss.hasPermi('planManagement:productionSchedule:import')")

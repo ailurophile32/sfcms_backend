@@ -6,6 +6,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.multipart.MultipartFile;
 import com.liangyu.system.domain.SfComponentPlan;
 import com.liangyu.system.domain.SfComponentPlanDetail;
+import com.liangyu.system.domain.vo.SfComponentPlanCurrentViewExportRequest;
 import com.liangyu.system.domain.vo.SfComponentPlanExportRequest;
 
 /**
@@ -53,4 +54,12 @@ public interface ISfComponentPlanService
     void writeImportTemplate(HttpServletResponse response);
 
     void exportComponentPlan(HttpServletResponse response, SfComponentPlanExportRequest request);
+
+    /**
+     * 按当前主列表或工序明细视图导出 Excel。
+     *
+     * @param response HTTP 响应
+     * @param request 当前视图、范围、筛选和排序参数
+     */
+    void exportCurrentView(HttpServletResponse response, SfComponentPlanCurrentViewExportRequest request);
 }

@@ -3,7 +3,9 @@ package com.liangyu.system.service;
 import com.alibaba.fastjson2.JSONObject;
 import com.liangyu.system.domain.SfInternalWitnessPlan;
 import com.liangyu.system.domain.SfWitnessNotice;
+import com.liangyu.system.domain.vo.SfWitnessNoticeCurrentViewExportRequest;
 import com.liangyu.system.domain.vo.SfWitnessNoticeExportVo;
+import jakarta.servlet.http.HttpServletResponse;
 import java.util.List;
 
 public interface ISfWitnessNoticeService
@@ -13,6 +15,14 @@ public interface ISfWitnessNoticeService
     List<SfWitnessNotice> selectWitnessNoticeList(SfWitnessNotice notice);
 
     List<SfWitnessNoticeExportVo> selectWitnessNoticeExportList(SfWitnessNotice notice);
+
+    /**
+     * 按当前可见列导出全部匹配或所选见证通知。
+     *
+     * @param response HTTP响应
+     * @param request 当前视图、范围、筛选和排序参数
+     */
+    void exportCurrentView(HttpServletResponse response, SfWitnessNoticeCurrentViewExportRequest request);
 
     List<SfInternalWitnessPlan> selectCandidateInternalWitnessPlanList(SfInternalWitnessPlan plan);
 

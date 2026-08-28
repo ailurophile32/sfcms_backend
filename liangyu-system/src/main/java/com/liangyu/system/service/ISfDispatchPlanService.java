@@ -7,6 +7,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.multipart.MultipartFile;
 import com.liangyu.system.domain.SfDispatchPlan;
 import com.liangyu.system.domain.SfDispatchPlanDetail;
+import com.liangyu.system.domain.vo.SfDispatchPlanCurrentViewExportRequest;
 import com.liangyu.system.domain.vo.SfDispatchPlanExportRequest;
 
 /**
@@ -63,6 +64,14 @@ public interface ISfDispatchPlanService
      * @param request 导出参数
      */
     void exportDispatchPlan(HttpServletResponse response, SfDispatchPlanExportRequest request);
+
+    /**
+     * 按当前主列表或制造作业计划明细视图导出 Excel。
+     *
+     * @param response HTTP 响应
+     * @param request 强类型当前视图请求
+     */
+    void exportCurrentView(HttpServletResponse response, SfDispatchPlanCurrentViewExportRequest request);
 
     Map<String, Object> importDispatchPlan(MultipartFile file, String planCycle, String meetingTitle, String operName);
 }

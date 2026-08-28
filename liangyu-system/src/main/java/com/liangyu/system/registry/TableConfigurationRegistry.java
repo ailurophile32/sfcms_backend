@@ -1,0 +1,817 @@
+package com.liangyu.system.registry;
+
+import java.util.Collections;
+import java.util.EnumMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import com.liangyu.common.exception.ServiceException;
+
+/**
+ * 表格与表单配置静态显式注册中心。
+ *
+ * 功能职责：集中声明允许配置的正式表格、列表业务列，以及生产调度试点的表单阶段、区域、控件和属性白名单。
+ * 输入：稳定的 tableName、columnKey、表单阶段、区域、控件和附加属性标识。
+ * 输出：不可变注册定义及写入前白名单校验结果。
+ * 约束：仅维护显式代码清单，不扫描 Controller、实体、数据库或前端路由，不包含操作列等辅助列。
+ */
+public final class TableConfigurationRegistry
+{
+    private static final Map<String, TableDefinition> REGISTERED_TABLES = createRegistry();
+
+    private TableConfigurationRegistry()
+    {
+    }
+
+    /** 表单配置阶段。 */
+    public enum FormStage
+    {
+        ADD("新增"),
+        EDIT("编辑");
+
+        private final String label;
+
+        FormStage(String label)
+        {
+            this.label = label;
+        }
+
+        /** 返回用于业务错误信息的阶段名称。 */
+        public String getLabel()
+        {
+            return label;
+        }
+    }
+
+    /** 受注册中心约束的表单控件类型。 */
+    public enum FormComponent
+    {
+        INPUT("input"),
+        TEXTAREA("textarea"),
+        DATE_PICKER("date-picker"),
+        SELECT("select"),
+        READ_ONLY("read-only");
+
+        private final String code;
+
+        FormComponent(String code)
+        {
+            this.code = code;
+        }
+
+        /** 返回持久化和接口使用的稳定控件标识。 */
+        public String getCode()
+        {
+            return code;
+        }
+
+        /** 按稳定标识解析控件类型，未知标识返回空。 */
+        private static FormComponent fromCode(String componentCode)
+        {
+            String normalizedCode = normalize(componentCode).toLowerCase(Locale.ROOT);
+            for (FormComponent component : values())
+            {
+                if (component.code.equals(normalizedCode))
+                {
+                    return component;
+                }
+            }
+            return null;
+        }
+    }
+
+    /** 列表代码默认固定位置。 */
+    public enum FixedPosition
+    {
+        LEFT,
+        NONE,
+        RIGHT
+    }
+
+    /**
+     * 完整列表列元数据。
+     *
+     * 约束：只描述页面代码已经存在的业务列，辅助列不允许创建该定义。
+     */
+    public record ColumnDefinition(
+            String columnKey,
+            String codeDisplayName,
+            int defaultWidth,
+            boolean defaultVisible,
+            int defaultOrder,
+            FixedPosition defaultPosition,
+            boolean userCustomizable)
+    {
+        public ColumnDefinition
+        {
+            columnKey = requireNonBlank(columnKey, "列表字段标识");
+            codeDisplayName = requireNonBlank(codeDisplayName, "列表字段显示名称");
+            if (defaultWidth <= 0)
+            {
+                throw new IllegalArgumentException("列表字段默认宽度必须大于0：" + columnKey);
+            }
+            if (defaultOrder <= 0)
+            {
+                throw new IllegalArgumentException("列表字段默认顺序必须大于0：" + columnKey);
+            }
+            if (defaultPosition == null)
+            {
+                throw new IllegalArgumentException("列表字段默认固定位置不能为空：" + columnKey);
+            }
+        }
+    }
+
+    /**
+     * 表单字段阶段定义。
+     *
+     * 约束：代码硬必填和只读属性只能由代码声明；允许控件及其附加属性均为显式白名单。
+     */
+    public record FormFieldDefinition(
+            String columnKey,
+            String displayName,
+            boolean visible,
+            int order,
+            boolean codeRequired,
+            boolean readOnly,
+            String regionKey,
+            FormComponent defaultComponent,
+            Set<FormComponent> allowedComponents,
+            Map<FormComponent, Set<String>> allowedProperties)
+    {
+        public FormFieldDefinition
+        {
+            columnKey = requireNonBlank(columnKey, "表单字段标识");
+            displayName = requireNonBlank(displayName, "表单字段显示名称");
+            regionKey = requireNonBlank(regionKey, "表单字段区域标识");
+            if (order <= 0)
+            {
+                throw new IllegalArgumentException("表单字段顺序必须大于0：" + columnKey);
+            }
+            if (defaultComponent == null)
+            {
+                throw new IllegalArgumentException("表单字段默认控件不能为空：" + columnKey);
+            }
+            allowedComponents = immutableSet(allowedComponents);
+            if (!allowedComponents.contains(defaultComponent))
+            {
+                throw new IllegalArgumentException("表单字段默认控件未加入允许清单：" + columnKey);
+            }
+            if (readOnly != (defaultComponent == FormComponent.READ_ONLY))
+            {
+                throw new IllegalArgumentException("只读标识必须与只读控件一致：" + columnKey);
+            }
+            allowedProperties = immutablePropertyMap(allowedProperties);
+            if (!allowedComponents.containsAll(allowedProperties.keySet()))
+            {
+                throw new IllegalArgumentException("表单字段属性白名单包含未允许控件：" + columnKey);
+            }
+        }
+    }
+
+    /**
+     * 表单区域定义。
+     *
+     * 约束：区域只能由代码注册，并明确允许使用的新增或编辑阶段。
+     */
+    public record FormRegionDefinition(
+            String regionKey,
+            String regionName,
+            int order,
+            Set<FormStage> supportedStages)
+    {
+        public FormRegionDefinition
+        {
+            regionKey = requireNonBlank(regionKey, "表单区域标识");
+            regionName = requireNonBlank(regionName, "表单区域名称");
+            if (order <= 0)
+            {
+                throw new IllegalArgumentException("表单区域顺序必须大于0：" + regionKey);
+            }
+            supportedStages = immutableSet(supportedStages);
+            if (supportedStages.isEmpty())
+            {
+                throw new IllegalArgumentException("表单区域至少支持一个阶段：" + regionKey);
+            }
+        }
+
+        /** 判断区域是否允许在指定表单阶段使用。 */
+        public boolean supports(FormStage stage)
+        {
+            return stage != null && supportedStages.contains(stage);
+        }
+    }
+
+    /**
+     * 单张正式表格的不可变注册定义。
+     *
+     * 约束：全部表格至少提供列表字段白名单；只有完成试点登记的表格才提供完整列和表单元数据。
+     */
+    public record TableDefinition(
+            String tableName,
+            String menuName,
+            Set<String> listColumnKeys,
+            Map<String, ColumnDefinition> listColumns,
+            List<FormRegionDefinition> regions,
+            Map<FormStage, Map<String, FormFieldDefinition>> formFields)
+    {
+        public TableDefinition
+        {
+            tableName = requireNonBlank(tableName, "表格标识");
+            menuName = requireNonBlank(menuName, "菜单名称");
+            listColumnKeys = immutableSet(listColumnKeys);
+            if (listColumnKeys.isEmpty())
+            {
+                throw new IllegalArgumentException("表格至少注册一个业务列：" + tableName);
+            }
+            listColumns = immutableMap(listColumns);
+            if (!listColumnKeys.containsAll(listColumns.keySet()))
+            {
+                throw new IllegalArgumentException("完整列表元数据包含未注册字段：" + tableName);
+            }
+            validateListDefinitions(tableName, listColumns);
+            regions = List.copyOf(regions == null ? List.of() : regions);
+            formFields = immutableFormFields(formFields);
+            validateFormDefinitions(tableName, regions, formFields);
+        }
+
+        /** 判断当前表格是否支持指定表单配置阶段。 */
+        public boolean supportsFormStage(FormStage stage)
+        {
+            return stage != null && formFields.containsKey(stage);
+        }
+    }
+
+    /** 返回按代码声明顺序排列的正式表格标识副本。 */
+    public static List<String> getRegisteredTableNames()
+    {
+        return List.copyOf(REGISTERED_TABLES.keySet());
+    }
+
+    /** 返回指定正式表格的不可变列表业务字段集合，未注册表格返回空集合。 */
+    public static Set<String> getRegisteredColumnKeys(String tableName)
+    {
+        TableDefinition definition = REGISTERED_TABLES.get(normalize(tableName));
+        return definition == null ? Collections.emptySet() : definition.listColumnKeys();
+    }
+
+    /** 判断表格是否属于静态显式注册清单。 */
+    public static boolean isRegisteredTable(String tableName)
+    {
+        return REGISTERED_TABLES.containsKey(normalize(tableName));
+    }
+
+    /** 判断列是否属于指定正式表格的列表业务字段清单。 */
+    public static boolean isRegisteredColumn(String tableName, String columnKey)
+    {
+        return getRegisteredColumnKeys(tableName).contains(normalize(columnKey));
+    }
+
+    /** 校验并返回规范化后的正式表格标识。 */
+    public static String requireTable(String tableName)
+    {
+        String normalizedTableName = normalize(tableName);
+        if (!REGISTERED_TABLES.containsKey(normalizedTableName))
+        {
+            throw new ServiceException("表格未在代码注册中心登记：" + normalizedTableName);
+        }
+        return normalizedTableName;
+    }
+
+    /** 校验并返回指定正式表格的完整注册定义。 */
+    public static TableDefinition requireDefinition(String tableName)
+    {
+        return REGISTERED_TABLES.get(requireTable(tableName));
+    }
+
+    /** 校验并返回属于指定正式表格的规范化列表字段标识。 */
+    public static String requireColumn(String tableName, String columnKey)
+    {
+        String normalizedTableName = requireTable(tableName);
+        String normalizedColumnKey = normalize(columnKey);
+        if (!REGISTERED_TABLES.get(normalizedTableName).listColumnKeys()
+                .contains(normalizedColumnKey))
+        {
+            throw new ServiceException("列未在表格代码注册中心登记："
+                    + normalizedTableName + "." + normalizedColumnKey);
+        }
+        return normalizedColumnKey;
+    }
+
+    /** 校验并返回具有完整代码默认元数据的列表业务列。 */
+    public static ColumnDefinition requireListColumn(String tableName, String columnKey)
+    {
+        TableDefinition table = requireDefinition(tableName);
+        String normalizedColumnKey = requireColumn(table.tableName(), columnKey);
+        ColumnDefinition column = table.listColumns().get(normalizedColumnKey);
+        if (column == null)
+        {
+            throw new ServiceException("列表列尚未登记完整代码元数据："
+                    + table.tableName() + "." + normalizedColumnKey);
+        }
+        return column;
+    }
+
+    /** 校验表格已开放指定表单配置阶段。 */
+    public static TableDefinition requireFormStage(String tableName, FormStage stage)
+    {
+        TableDefinition table = requireDefinition(tableName);
+        if (stage == null || !table.supportsFormStage(stage))
+        {
+            String stageLabel = stage == null ? "未知" : stage.getLabel();
+            throw new ServiceException("表格未开放" + stageLabel + "表单配置：" + table.tableName());
+        }
+        return table;
+    }
+
+    /** 校验并返回指定阶段已经代码注册的表单字段。 */
+    public static FormFieldDefinition requireFormField(
+            String tableName, FormStage stage, String columnKey)
+    {
+        TableDefinition table = requireFormStage(tableName, stage);
+        String normalizedColumnKey = normalize(columnKey);
+        FormFieldDefinition field = table.formFields().get(stage).get(normalizedColumnKey);
+        if (field == null)
+        {
+            throw new ServiceException("字段未在表格" + stage.getLabel() + "表单注册："
+                    + table.tableName() + "." + normalizedColumnKey);
+        }
+        return field;
+    }
+
+    /** 校验并返回指定阶段允许使用的代码注册区域。 */
+    public static FormRegionDefinition requireRegion(
+            String tableName, FormStage stage, String regionKey)
+    {
+        TableDefinition table = requireFormStage(tableName, stage);
+        String normalizedRegionKey = normalize(regionKey);
+        for (FormRegionDefinition region : table.regions())
+        {
+            if (region.regionKey().equals(normalizedRegionKey) && region.supports(stage))
+            {
+                return region;
+            }
+        }
+        throw new ServiceException("区域未在表格" + stage.getLabel() + "表单注册："
+                + table.tableName() + "." + normalizedRegionKey);
+    }
+
+    /** 校验并返回指定表单字段允许使用的控件。 */
+    public static FormComponent requireComponent(
+            String tableName, FormStage stage, String columnKey, String componentCode)
+    {
+        FormFieldDefinition field = requireFormField(tableName, stage, columnKey);
+        FormComponent component = FormComponent.fromCode(componentCode);
+        if (component == null || !field.allowedComponents().contains(component))
+        {
+            throw new ServiceException("控件未在表格" + stage.getLabel() + "表单字段白名单登记："
+                    + normalize(tableName) + "." + field.columnKey() + "."
+                    + normalize(componentCode));
+        }
+        return component;
+    }
+
+    /** 校验并返回指定控件允许保存的附加属性标识。 */
+    public static String requireProperty(
+            String tableName, FormStage stage, String columnKey,
+            String componentCode, String propertyKey)
+    {
+        FormFieldDefinition field = requireFormField(tableName, stage, columnKey);
+        FormComponent component = requireComponent(
+                tableName, stage, columnKey, componentCode);
+        String normalizedPropertyKey = normalize(propertyKey);
+        Set<String> allowedProperties = field.allowedProperties()
+                .getOrDefault(component, Collections.emptySet());
+        if (!allowedProperties.contains(normalizedPropertyKey))
+        {
+            throw new ServiceException("属性未在表格" + stage.getLabel() + "表单字段白名单登记："
+                    + normalize(tableName) + "." + field.columnKey() + "."
+                    + component.getCode() + "." + normalizedPropertyKey);
+        }
+        return normalizedPropertyKey;
+    }
+
+    /** 构造全部正式表格的静态显式注册定义。 */
+    private static Map<String, TableDefinition> createRegistry()
+    {
+        Map<String, TableDefinition> tables = new LinkedHashMap<>();
+        registerWhitelist(tables, "system-user", "用户管理",
+                "tableLineNo", "userName", "nickName", "sex", "roleName",
+                "phonenumber", "email", "userType", "companyName", "deptName",
+                "activeFlag");
+        registerWhitelist(tables, "system-table-column", "表格默认设置",
+                "menuName", "tableName", "menuStatusText", "columnCount",
+                "configStatusText", "updateBy", "updateTime");
+        registerWhitelist(tables, "system-role", "角色管理",
+                "roleName", "userCount", "remark", "updateTime", "status");
+        registerWhitelist(tables, "system-dict", "数据字典",
+                "dictId", "dictName", "dictType", "status", "remark", "createTime");
+        registerWhitelist(tables, "system-business-dict", "业务数据字典",
+                "dictName", "dictType", "refPages", "dataCountText", "status",
+                "updateTime");
+        registerWhitelist(tables, "system-form-code", "表单编码",
+                "ruleCode", "ruleName", "formType", "template", "nextCodePreview",
+                "resetCycle", "status", "updateTime");
+        registerWhitelist(tables, "system-workflow-config", "流程配置",
+                "flowCode", "flowName", "formType", "version", "nodeCount",
+                "sectionCount", "status", "updateTime");
+        registerWhitelist(tables, "basic-work-area-staff", "工区设置",
+                "workArea", "staffNames", "staffCount", "status", "updateTime");
+        registerWhitelist(tables, "basic-witness-template", "见证点模板",
+                "productType", "isNuclear", "workArea", "componentName",
+                "witnessPoint", "planProcess", "matchOffset", "updateTime");
+        registerWhitelist(tables, "basic-supervision-agreement", "监造协议台账",
+                "tableLineNo", "factoryJobNoCapacity", "scheduleP1", "projectName",
+                "agreementStatus", "supervisorParty", "supervisors", "decomposeStatus",
+                "ownerNames", "hasAbWitness", "focusContent", "internalWitnessCount",
+                "supplierWitnessCount");
+        registerWhitelist(tables, "plan-nuclear-quality-plan", "核电质量计划",
+                "template", "projectName", "planTitle", "planNo", "subject",
+                "revision", "status", "updateTime");
+        registerWhitelist(tables, "plan-witness-notice", "见证通知管理",
+                "noticeNo", "categoryType", "productType", "componentName",
+                "supplierName", "customerWitness", "isNuclear", "witnessDate",
+                "progress", "stage");
+        registerWhitelist(tables, "plan-internal-witness-plan", "厂内见证计划",
+                "jobNo", "projectName", "planBasis", "componentName", "planProcess",
+                "witnessPoint", "plannedWitnessDate", "noticeWorkDays", "noticeDate",
+                "ownerName", "sourceType", "planStatus");
+        registerWhitelist(tables, "plan-cnnc-quality-plan-change", "中核质量计划变更单",
+                "changeNo", "qualityPlanName", "qualityPlanNo", "version", "status",
+                "updateTime");
+        registerWhitelist(tables, "plan-component-plan", "部套件计划",
+                "planMonth", "detailCount", "jobNoCount", "sourceFileName", "remark",
+                "updateTime");
+        register(tables, createProductionScheduleDefinition());
+        register(tables, createProductionScheduleDetailDefinition());
+        registerWhitelist(tables, "work-contact-internal-contact", "工作联系单",
+                "contactNo", "subject", "contactScope", "jobNo", "projectName",
+                "problemCategory", "currentNode", "workflowStatus", "createBy",
+                "createTime");
+        registerWhitelist(tables, "system-menu", "菜单管理",
+                "menuName", "icon", "orderNum", "component", "perms", "status");
+        registerWhitelist(tables, "system-workflow-task-todo", "我的待办",
+                "formName", "businessNo", "jobNo", "projectName", "nodeName",
+                "createBy", "notifyTime");
+        registerWhitelist(tables, "system-workflow-task-notice", "系统通知",
+                "formName", "noticeContent", "businessNo", "projectName", "notifyTime",
+                "readStatus");
+        registerWhitelist(tables, "system-workflow-task-done", "我的已办",
+                "formName", "businessNo", "jobNo", "projectName", "nodeName",
+                "createBy", "operateTime");
+        registerWhitelist(tables, "system-workflow-log", "工作流日志",
+                "businessNo", "flowName", "nodeName", "operatorUserName",
+                "operatorRoleName", "eventType", "resultType", "toNodeName",
+                "processContent", "opinion", "operateTime");
+        register(tables, createKnowledgeDocumentDefinition());
+        return Collections.unmodifiableMap(tables);
+    }
+
+    /** 构造问题知识库表格视图的代码默认列，操作列不进入个人配置。 */
+    private static TableDefinition createKnowledgeDocumentDefinition()
+    {
+        Map<String, ColumnDefinition> columns = orderedColumns(
+                listColumn("documentNo", "文档编号", 150, 1),
+                listColumn("title", "标题", 240, 2),
+                listColumn("documentTypeLabel", "文档类型", 120, 3),
+                listColumn("productType", "产品类型", 130, 4),
+                listColumn("businessVersion", "业务版本", 100, 5),
+                listColumn("deptName", "所属部门", 150, 6),
+                listColumn("publishDate", "发布日期", 120, 7),
+                listColumn("tags", "标签", 200, 8),
+                listColumn("viewCount", "浏览次数", 100, 9),
+                listColumn("lastModifiedByName", "最近修改人", 120, 10),
+                listColumn("updateTime", "最近修改时间", 180, 11));
+        return new TableDefinition(
+                "knowledge-base-documents",
+                "问题知识库",
+                columns.keySet(),
+                columns,
+                List.of(),
+                Collections.emptyMap());
+    }
+
+    /** 构造生产调度主列表及新增、编辑表单的完整代码元数据。 */
+    private static TableDefinition createProductionScheduleDefinition()
+    {
+        Map<String, ColumnDefinition> columns = orderedColumns(
+                listColumn("planCycle", "调度日期", 140, 1),
+                listColumn("meetingTitle", "纪要标题", 300, 2),
+                listColumn("sourceFileName", "来源文件", 240, 3),
+                listColumn("manufacturingPlanCount", "计划条目", 110, 4),
+                listColumn("createTime", "导入时间", 180, 5));
+
+        FormRegionDefinition basicRegion = region(
+                "plan-basic-info", "计划基本信息", 1,
+                FormStage.ADD, FormStage.EDIT);
+        Map<String, FormFieldDefinition> addFields = orderedFormFields(
+                formField("planCycle", "调度日期", 1, true, false,
+                        basicRegion.regionKey(), FormComponent.INPUT),
+                formField("meetingTitle", "纪要标题", 2, true, false,
+                        basicRegion.regionKey(), FormComponent.INPUT),
+                formField("meetingDate", "会议日期", 3, true, false,
+                        basicRegion.regionKey(), FormComponent.DATE_PICKER),
+                formField("sourceFileName", "来源文件", 4, false, false,
+                        basicRegion.regionKey(), FormComponent.INPUT),
+                formField("remark", "备注", 5, false, false,
+                        basicRegion.regionKey(), FormComponent.TEXTAREA));
+        Map<String, FormFieldDefinition> editFields = orderedFormFields(
+                formField("planCycle", "调度日期", 1, true, false,
+                        basicRegion.regionKey(), FormComponent.INPUT),
+                formField("meetingDate", "会议日期", 2, true, false,
+                        basicRegion.regionKey(), FormComponent.DATE_PICKER),
+                formField("sourceFileName", "来源文件", 3, false, false,
+                        basicRegion.regionKey(), FormComponent.INPUT),
+                formField("createTime", "导入时间", 4, false, true,
+                        basicRegion.regionKey(), FormComponent.READ_ONLY));
+
+        Map<FormStage, Map<String, FormFieldDefinition>> formFields =
+                new EnumMap<>(FormStage.class);
+        formFields.put(FormStage.ADD, addFields);
+        formFields.put(FormStage.EDIT, editFields);
+        return new TableDefinition(
+                "plan-production-schedule",
+                "生产调度计划",
+                columns.keySet(),
+                columns,
+                List.of(basicRegion),
+                formFields);
+    }
+
+    /** 构造制造作业计划明细列表及新增、编辑表单的完整代码元数据。 */
+    private static TableDefinition createProductionScheduleDetailDefinition()
+    {
+        Map<String, ColumnDefinition> columns = orderedColumns(
+                listColumn("jobNo", "工号", 150, 1),
+                listColumn("productType", "产品类型", 140, 2),
+                listColumn("productionLine", "条线", 120, 3),
+                listColumn("processName", "工序", 240, 4),
+                listColumn("planStartDate", "计划开始日期", 140, 5),
+                listColumn("planFinishDate", "计划完工日期", 240, 6),
+                listColumn("witnessPlanStatus", "见证状态", 120, 7),
+                listColumn("workArea", "执行工区", 140, 8));
+
+        FormRegionDefinition detailRegion = region(
+                "manufacturing-plan-detail", "制造作业计划明细", 1,
+                FormStage.ADD, FormStage.EDIT);
+        Map<String, FormFieldDefinition> fields = orderedFormFields(
+                formField("jobNo", "工号", 1, true, false,
+                        detailRegion.regionKey(), FormComponent.INPUT),
+                formField("productType", "产品类型", 2, false, false,
+                        detailRegion.regionKey(), FormComponent.INPUT),
+                formField("productionLine", "条线", 3, false, false,
+                        detailRegion.regionKey(), FormComponent.INPUT),
+                formField("processName", "工序", 4, true, false,
+                        detailRegion.regionKey(), FormComponent.INPUT),
+                formField("planStartDate", "计划开始日期", 5, true, false,
+                        detailRegion.regionKey(), FormComponent.DATE_PICKER),
+                formField("planFinishDate", "计划完工日期", 6, true, false,
+                        detailRegion.regionKey(), FormComponent.DATE_PICKER),
+                formField("witnessPlanStatus", "见证状态", 7, false, false,
+                        detailRegion.regionKey(), FormComponent.SELECT),
+                formField("workArea", "执行工区", 8, false, false,
+                        detailRegion.regionKey(), FormComponent.SELECT));
+
+        Map<FormStage, Map<String, FormFieldDefinition>> formFields =
+                new EnumMap<>(FormStage.class);
+        formFields.put(FormStage.ADD, fields);
+        formFields.put(FormStage.EDIT, fields);
+        return new TableDefinition(
+                "plan-production-schedule-detail",
+                "生产调度计划（制造作业计划明细）",
+                columns.keySet(),
+                columns,
+                List.of(detailRegion),
+                formFields);
+    }
+
+    /** 构造一项完整列表代码默认定义。 */
+    private static ColumnDefinition listColumn(
+            String columnKey, String displayName, int width, int order)
+    {
+        return new ColumnDefinition(
+                columnKey, displayName, width, true, order,
+                FixedPosition.NONE, true);
+    }
+
+    /** 构造一项表单字段代码定义及其严格控件属性白名单。 */
+    private static FormFieldDefinition formField(
+            String columnKey, String displayName, int order, boolean codeRequired,
+            boolean readOnly, String regionKey, FormComponent component)
+    {
+        return new FormFieldDefinition(
+                columnKey,
+                displayName,
+                true,
+                order,
+                codeRequired,
+                readOnly,
+                regionKey,
+                component,
+                Set.of(component),
+                propertiesFor(component));
+    }
+
+    /** 返回指定控件允许配置的附加属性白名单。 */
+    private static Map<FormComponent, Set<String>> propertiesFor(FormComponent component)
+    {
+        return switch (component)
+        {
+            case INPUT -> Map.of(FormComponent.INPUT, Set.of("placeholder", "maxLength"));
+            case TEXTAREA -> Map.of(FormComponent.TEXTAREA,
+                    Set.of("placeholder", "maxLength", "rows", "showCount"));
+            case DATE_PICKER -> Map.of(FormComponent.DATE_PICKER, Set.of("allowClear"));
+            case SELECT -> Map.of(FormComponent.SELECT, Set.of("allowClear", "showSearch"));
+            case READ_ONLY -> Collections.emptyMap();
+        };
+    }
+
+    /** 构造一个代码注册表单区域。 */
+    private static FormRegionDefinition region(
+            String regionKey, String regionName, int order, FormStage... stages)
+    {
+        return new FormRegionDefinition(regionKey, regionName, order, Set.of(stages));
+    }
+
+    /** 注册仅具备列表字段白名单、尚未开放表单配置的正式表格。 */
+    private static void registerWhitelist(
+            Map<String, TableDefinition> tables, String tableName, String menuName,
+            String... columnKeys)
+    {
+        LinkedHashSet<String> columns = new LinkedHashSet<>(List.of(columnKeys));
+        if (columns.size() != columnKeys.length)
+        {
+            throw new IllegalStateException("表格注册字段重复：" + tableName);
+        }
+        register(tables, new TableDefinition(
+                tableName,
+                menuName,
+                columns,
+                Collections.emptyMap(),
+                List.of(),
+                Collections.emptyMap()));
+    }
+
+    /** 向注册中心加入一张表并在启动时拒绝重复表格。 */
+    private static void register(
+            Map<String, TableDefinition> tables, TableDefinition definition)
+    {
+        if (tables.putIfAbsent(definition.tableName(), definition) != null)
+        {
+            throw new IllegalStateException("表格重复注册：" + definition.tableName());
+        }
+    }
+
+    /** 将按声明顺序提供的列表列定义转换为不可变键值表。 */
+    private static Map<String, ColumnDefinition> orderedColumns(
+            ColumnDefinition... definitions)
+    {
+        Map<String, ColumnDefinition> result = new LinkedHashMap<>();
+        for (ColumnDefinition definition : definitions)
+        {
+            if (result.putIfAbsent(definition.columnKey(), definition) != null)
+            {
+                throw new IllegalStateException("列表注册字段重复：" + definition.columnKey());
+            }
+        }
+        return Collections.unmodifiableMap(result);
+    }
+
+    /** 将按声明顺序提供的表单字段定义转换为不可变键值表。 */
+    private static Map<String, FormFieldDefinition> orderedFormFields(
+            FormFieldDefinition... definitions)
+    {
+        Map<String, FormFieldDefinition> result = new LinkedHashMap<>();
+        for (FormFieldDefinition definition : definitions)
+        {
+            if (result.putIfAbsent(definition.columnKey(), definition) != null)
+            {
+                throw new IllegalStateException("表单注册字段重复：" + definition.columnKey());
+            }
+        }
+        return Collections.unmodifiableMap(result);
+    }
+
+    /** 验证完整列表元数据的键和顺序均无冲突。 */
+    private static void validateListDefinitions(
+            String tableName, Map<String, ColumnDefinition> listColumns)
+    {
+        Set<Integer> orders = new LinkedHashSet<>();
+        for (Map.Entry<String, ColumnDefinition> entry : listColumns.entrySet())
+        {
+            if (!entry.getKey().equals(entry.getValue().columnKey()))
+            {
+                throw new IllegalArgumentException("列表元数据键与字段标识不一致："
+                        + tableName + "." + entry.getKey());
+            }
+            if (!orders.add(entry.getValue().defaultOrder()))
+            {
+                throw new IllegalArgumentException("列表字段默认顺序重复：" + tableName);
+            }
+        }
+    }
+
+    /** 验证表单字段引用的区域和阶段均已显式注册。 */
+    private static void validateFormDefinitions(
+            String tableName,
+            List<FormRegionDefinition> regions,
+            Map<FormStage, Map<String, FormFieldDefinition>> formFields)
+    {
+        Set<String> regionKeys = new LinkedHashSet<>();
+        for (FormRegionDefinition region : regions)
+        {
+            if (!regionKeys.add(region.regionKey()))
+            {
+                throw new IllegalArgumentException("表单区域重复注册："
+                        + tableName + "." + region.regionKey());
+            }
+        }
+        for (Map.Entry<FormStage, Map<String, FormFieldDefinition>> stageEntry
+                : formFields.entrySet())
+        {
+            FormStage stage = stageEntry.getKey();
+            Set<Integer> orders = new LinkedHashSet<>();
+            for (Map.Entry<String, FormFieldDefinition> fieldEntry
+                    : stageEntry.getValue().entrySet())
+            {
+                FormFieldDefinition field = fieldEntry.getValue();
+                if (!fieldEntry.getKey().equals(field.columnKey()))
+                {
+                    throw new IllegalArgumentException("表单元数据键与字段标识不一致："
+                            + tableName + "." + stage + "." + fieldEntry.getKey());
+                }
+                if (!orders.add(field.order()))
+                {
+                    throw new IllegalArgumentException("表单字段阶段顺序重复："
+                            + tableName + "." + stage);
+                }
+                boolean registeredRegion = regions.stream().anyMatch(region ->
+                        region.regionKey().equals(field.regionKey()) && region.supports(stage));
+                if (!registeredRegion)
+                {
+                    throw new IllegalArgumentException("表单字段引用未注册区域："
+                            + tableName + "." + field.columnKey() + "." + field.regionKey());
+                }
+            }
+        }
+    }
+
+    /** 创建不可变且保持声明顺序的集合。 */
+    private static <T> Set<T> immutableSet(Set<T> values)
+    {
+        return Collections.unmodifiableSet(new LinkedHashSet<>(
+                values == null ? Collections.emptySet() : values));
+    }
+
+    /** 创建不可变且保持声明顺序的键值表。 */
+    private static <K, V> Map<K, V> immutableMap(Map<K, V> values)
+    {
+        return Collections.unmodifiableMap(new LinkedHashMap<>(
+                values == null ? Collections.emptyMap() : values));
+    }
+
+    /** 创建控件附加属性的深不可变白名单。 */
+    private static Map<FormComponent, Set<String>> immutablePropertyMap(
+            Map<FormComponent, Set<String>> values)
+    {
+        Map<FormComponent, Set<String>> result = new EnumMap<>(FormComponent.class);
+        if (values != null)
+        {
+            values.forEach((component, properties) ->
+                    result.put(component, immutableSet(properties)));
+        }
+        return Collections.unmodifiableMap(result);
+    }
+
+    /** 创建表单阶段字段定义的深不可变副本。 */
+    private static Map<FormStage, Map<String, FormFieldDefinition>> immutableFormFields(
+            Map<FormStage, Map<String, FormFieldDefinition>> values)
+    {
+        Map<FormStage, Map<String, FormFieldDefinition>> result =
+                new EnumMap<>(FormStage.class);
+        if (values != null)
+        {
+            values.forEach((stage, fields) -> result.put(stage, immutableMap(fields)));
+        }
+        return Collections.unmodifiableMap(result);
+    }
+
+    /** 校验并返回非空白注册值。 */
+    private static String requireNonBlank(String value, String fieldName)
+    {
+        String normalizedValue = normalize(value);
+        if (normalizedValue.isEmpty())
+        {
+            throw new IllegalArgumentException(fieldName + "不能为空");
+        }
+        return normalizedValue;
+    }
+
+    /** 统一去除注册查询输入两端空白。 */
+    private static String normalize(String value)
+    {
+        return value == null ? "" : value.trim();
+    }
+}

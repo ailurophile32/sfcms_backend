@@ -10,6 +10,7 @@ import com.liangyu.system.domain.SfWorkContact;
 import com.liangyu.system.domain.SysWorkflowInstance;
 import com.liangyu.system.domain.dto.SfWorkContactProcessRequest;
 import com.liangyu.system.domain.dto.SfWorkContactTerminateRequest;
+import com.liangyu.system.domain.vo.SfWorkContactCurrentViewExportRequest;
 import com.liangyu.system.domain.vo.SfWorkContactExportVo;
 
 /**
@@ -30,6 +31,10 @@ public interface ISfWorkContactService
 
     /** 导出当前筛选条件下的工作联系单台账；输入查询条件，输出归档展示字段，约束为不分页且不维护独立状态。 */
     List<SfWorkContactExportVo> selectWorkContactExportList(SfWorkContact contact,
+            String currentUsername, Long currentUserId);
+
+    /** 按当前最终可见业务列导出全部匹配或所选工作联系单，并复用列表数据边界。 */
+    void exportCurrentView(HttpServletResponse response, SfWorkContactCurrentViewExportRequest request,
             String currentUsername, Long currentUserId);
 
     /** 查询草稿详情；输入主键和当前用户，输出详情及编辑权限，约束为已删除记录不可读取。 */
