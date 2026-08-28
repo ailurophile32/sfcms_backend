@@ -128,6 +128,9 @@ public interface SysWorkflowTaskMapper
     /** 更新单个任务的办理结果。 */
     int updateWorkflowTask(SysWorkflowTask task);
 
+    /** 撤回后重邀时复用同轮同人的协填任务，并恢复为新的待办通知。 */
+    int reactivateWorkflowTask(SysWorkflowTask task);
+
     /** 仅允许任务办理人将自己的待办通知标记为已读。 */
     int markWorkflowTaskRead(@Param("taskId") Long taskId, @Param("userId") Long userId,
             @Param("pendingStatus") Integer pendingStatus);
@@ -161,6 +164,13 @@ public interface SysWorkflowTaskMapper
             @Param("nodeRound") Integer nodeRound, @Param("participantIds") List<Long> participantIds,
             @Param("doneStatus") Integer doneStatus, @Param("pendingStatus") Integer pendingStatus,
             @Param("remark") String remark, @Param("updateBy") String updateBy);
+
+    /** 归档 RCA 协填通知型待办，并兼容历史追加办理人任务。 */
+    int finishRcaAssistFillTasks(@Param("instanceId") Long instanceId,
+            @Param("nodeRound") Integer nodeRound, @Param("userIds") List<Long> userIds,
+            @Param("actionCode") String actionCode, @Param("noticeRemark") String noticeRemark,
+            @Param("legacyRemark") String legacyRemark, @Param("doneStatus") Integer doneStatus,
+            @Param("pendingStatus") Integer pendingStatus, @Param("updateBy") String updateBy);
 
     /** 为已取消任务补充与实际办理任务一致的流转目标。 */
     int updateCancelledWorkflowTaskTarget(@Param("instanceId") Long instanceId,

@@ -57,6 +57,7 @@ public class SfRcaReport extends BaseEntity
     private Boolean canReject;
     private Boolean canWithdraw;
     private Boolean canInviteAnalysis;
+    private Boolean canWithdrawAnalysisInvitation;
     private Boolean canInviteExecutors;
     private Boolean measureExecutor;
     private Integer pendingExecutorCount;
@@ -69,6 +70,7 @@ public class SfRcaReport extends BaseEntity
     private Boolean canEditMeasureAssignments;
     private Boolean canEditMeasureExecution;
     private Boolean canInviteMeasures;
+    private Boolean canWithdrawMeasureInvitation;
     private Boolean measureInvited;
     private Boolean canEditCloseVerify;
     private String submitButtonText;

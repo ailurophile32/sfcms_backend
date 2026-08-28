@@ -3,6 +3,7 @@ package com.liangyu.system.service;
 import com.alibaba.fastjson2.JSONObject;
 import com.liangyu.system.domain.SfRcaReport;
 import com.liangyu.system.domain.dto.SfRcaAnalysisAutosaveRequest;
+import com.liangyu.system.domain.dto.SfRcaMeasureExecutionAutosaveRequest;
 import com.liangyu.system.domain.vo.SfRcaReportExportVo;
 import com.liangyu.system.domain.vo.SfRcaSourcePlanOptionVo;
 import jakarta.servlet.http.HttpServletResponse;
@@ -40,10 +41,21 @@ public interface ISfRcaReportService
             String operatorDisplayName, Long userId, boolean hasDraftSubmitPermission);
     /** 自动保存组织原因分析文本字段，不推进工作流或生成流程日志。 */
     SfRcaReport autosaveAnalysis(Long reportId, SfRcaAnalysisAutosaveRequest request, String operName, Long userId);
+    /** 判断当前用户是否持有当前轮原因分析协填待办。 */
+    boolean canAutosaveAnalysis(Long reportId, Long userId);
+    /** 自动保存当前执行人的纠正措施执行字段，不推进工作流或生成流程日志。 */
+    SfRcaReport autosaveMeasureExecution(Long reportId, SfRcaMeasureExecutionAutosaveRequest request,
+            String operName, Long userId);
+    /** 判断当前用户是否持有当前轮纠正措施协填待办。 */
+    boolean canAutosaveMeasureExecution(Long reportId, Long userId);
     /** 分析协调人保存名单并幂等邀请当前分析轮次的分析人员。 */
     SfRcaReport inviteAnalysisParticipants(Long reportId, SfRcaReport incoming, String operName, Long userId);
+    /** 分析协调人撤回已发协填邀请，保留名单并清空协填内容。 */
+    SfRcaReport withdrawAnalysisInvitation(Long reportId, String operName, Long userId);
     /** 协调人保存责任/措施表并幂等邀请当前会签节点执行人。 */
     SfRcaReport inviteMeasureExecutors(Long reportId, SfRcaReport incoming, String operName, Long userId);
+    /** 协调人撤回措施执行人邀请，保留分派并清空执行人填写内容。 */
+    SfRcaReport withdrawMeasureInvitation(Long reportId, String operName, Long userId);
     /** 预览通用流程下一节点和办理人。 */
     JSONObject previewRcaSubmit(Long reportId, Long userId, boolean hasDraftSubmitPermission);
     /** 退回上一业务节点。 */

@@ -14,6 +14,7 @@ import com.liangyu.common.utils.poi.ExcelUtil;
 import com.liangyu.framework.web.service.PermissionService;
 import com.liangyu.system.domain.SfRcaReport;
 import com.liangyu.system.domain.dto.SfRcaAnalysisAutosaveRequest;
+import com.liangyu.system.domain.dto.SfRcaMeasureExecutionAutosaveRequest;
 import com.liangyu.system.domain.vo.SfRcaReportExportVo;
 import com.liangyu.system.service.ISfRcaReportService;
 import com.liangyu.system.utils.SfRcaReportOrderBy;
@@ -109,11 +110,19 @@ public class SfRcaReportController extends BaseController
 
     /** 自动保存原因分析文本字段；只落当前节点表单 JSON，不推进流程也不写流程日志。 */
     @Log(title = "RCA原因分析自动保存", businessType = BusinessType.UPDATE)
-    @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).RCA.code())")
+    @PreAuthorize("@sfRcaReportServiceImpl.canAutosaveAnalysis(#reportId, T(com.liangyu.common.utils.SecurityUtils).getUserId())")
     @PostMapping("/{reportId}/analysisAutosave")
     public AjaxResult analysisAutosave(@PathVariable Long reportId,
             @RequestBody(required = false) SfRcaAnalysisAutosaveRequest request)
     { return success(rcaService.autosaveAnalysis(reportId, request, getUsername(), SecurityUtils.getUserId())); }
+
+    /** 自动保存纠正措施执行字段；只落当前执行人本人措施行，不推进流程也不写流程日志。 */
+    @Log(title = "RCA纠正措施自动保存", businessType = BusinessType.UPDATE)
+    @PreAuthorize("@sfRcaReportServiceImpl.canAutosaveMeasureExecution(#reportId, T(com.liangyu.common.utils.SecurityUtils).getUserId())")
+    @PostMapping("/{reportId}/measureExecutionAutosave")
+    public AjaxResult measureExecutionAutosave(@PathVariable Long reportId,
+            @RequestBody(required = false) SfRcaMeasureExecutionAutosaveRequest request)
+    { return success(rcaService.autosaveMeasureExecution(reportId, request, getUsername(), SecurityUtils.getUserId())); }
 
     /** 分析名单只在分析节点由当前协调人保存并追加本轮真实待办。 */
     @Log(title = "RCA邀请分析人员", businessType = BusinessType.UPDATE)
@@ -122,12 +131,26 @@ public class SfRcaReportController extends BaseController
     public AjaxResult analysisInvitations(@PathVariable Long reportId, @RequestBody SfRcaReport report)
     { return AjaxResult.success("分析人员邀请成功", rcaService.inviteAnalysisParticipants(reportId, report, getUsername(), SecurityUtils.getUserId())); }
 
+    /** 撤回当前分析轮协填邀请，保留名单并取消待办。 */
+    @Log(title = "RCA撤回分析人员邀请", businessType = BusinessType.UPDATE)
+    @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).RCA.code())")
+    @PostMapping("/{reportId}/analysisInvitations/withdraw")
+    public AjaxResult withdrawAnalysisInvitations(@PathVariable Long reportId)
+    { return AjaxResult.success("分析人员邀请已撤回", rcaService.withdrawAnalysisInvitation(reportId, getUsername(), SecurityUtils.getUserId())); }
+
     /** 邀请在当前会签轮次追加真实待办，重复请求不会重复建任务。 */
     @Log(title = "RCA邀请措施执行人", businessType = BusinessType.UPDATE)
     @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).RCA.code())")
     @PostMapping("/{reportId}/measureInvitations")
     public AjaxResult measureInvitations(@PathVariable Long reportId, @RequestBody SfRcaReport report)
     { return AjaxResult.success("纠正措施执行人邀请成功", rcaService.inviteMeasureExecutors(reportId, report, getUsername(), SecurityUtils.getUserId())); }
+
+    /** 撤回当前措施执行人邀请，保留责任/执行人分派并取消追加待办。 */
+    @Log(title = "RCA撤回措施执行人邀请", businessType = BusinessType.UPDATE)
+    @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).RCA.code())")
+    @PostMapping("/{reportId}/measureInvitations/withdraw")
+    public AjaxResult withdrawMeasureInvitations(@PathVariable Long reportId)
+    { return AjaxResult.success("纠正措施执行人邀请已撤回", rcaService.withdrawMeasureInvitation(reportId, getUsername(), SecurityUtils.getUserId())); }
 
     /** 提交预览复用服务端办理人解析，避免前端猜测后继节点。 */
     @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).RCA.code()) or @ss.hasAnyPermi('planManagement:rca:add,planManagement:rca:edit')")

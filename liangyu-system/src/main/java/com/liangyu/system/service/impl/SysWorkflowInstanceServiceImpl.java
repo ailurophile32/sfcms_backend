@@ -75,6 +75,9 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     private static final String WORKFLOW_ACTION_VARIANT_DANGER = "danger";
     private static final String WORKFLOW_ACTION_SCENE_LIST_MORE = "listMore";
     private static final String CURRENT_NODE_ADDED_ASSIGNEE_REMARK = "当前节点追加办理人";
+    private static final String RCA_ACTION_ANALYSIS_FILL = "analysisFill";
+    private static final String RCA_ACTION_MEASURE_FILL = "measureFill";
+    private static final String RCA_INVITATION_WITHDRAWN_REMARK = "邀请已撤回";
     private static final String ROLLBACK_RANGE_ALL_PREVIOUS = "allPrevious";
     private static final String ROLLBACK_RANGE_PREVIOUS = "previous";
     private static final String ROLLBACK_RANGE_SPECIFIED = "specified";
@@ -693,13 +696,24 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         }
         List<SysWorkflowTask> roundTasks = workflowTaskMapper.selectWorkflowTasksByRound(
                 instanceId, instance.getCurrentNodeRound(), RECORD_TYPE_TASK);
+        Map<Long, SysWorkflowTask> reusableTasks = new LinkedHashMap<>();
         if (roundTasks != null)
         {
             for (SysWorkflowTask task : roundTasks)
             {
-                if (task != null)
+                if (task == null || task.getAssigneeUserId() == null)
+                {
+                    continue;
+                }
+                if (Integer.valueOf(WorkflowTaskStatus.PENDING.getCode()).equals(task.getTaskStatus()))
                 {
                     requested.remove(task.getAssigneeUserId());
+                    continue;
+                }
+                if (Integer.valueOf(WorkflowTaskStatus.CANCELLED.getCode()).equals(task.getTaskStatus())
+                        && CURRENT_NODE_ADDED_ASSIGNEE_REMARK.equals(trim(task.getRemark())))
+                {
+                    reusableTasks.putIfAbsent(task.getAssigneeUserId(), task);
                 }
             }
         }
@@ -713,8 +727,18 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             throw new ServiceException("追加办理人包含不存在、停用或已删除的用户");
         }
         List<SysWorkflowTask> tasks = new ArrayList<>();
+        boolean changed = false;
         for (SysUser user : users)
         {
+            SysWorkflowTask reusableTask = reusableTasks.get(user.getUserId());
+            if (reusableTask != null)
+            {
+                reactivateCurrentNodeTask(reusableTask, instance, user, WorkflowSignMode.ALL_SIGN.getCode(),
+                        null, CURRENT_NODE_ADDED_ASSIGNEE_REMARK, resolveDueTime(current), updateBy);
+                workflowTaskMapper.reactivateWorkflowTask(reusableTask);
+                changed = true;
+                continue;
+            }
             SysWorkflowTask task = new SysWorkflowTask();
             task.setInstanceId(instanceId);
             task.setRecordType(RECORD_TYPE_TASK);
@@ -732,16 +756,23 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             task.setDelFlag(DEL_FLAG_NORMAL);
             tasks.add(task);
         }
-        workflowTaskMapper.insertWorkflowTasks(tasks);
-        refreshAssigneeSummary(instance);
-        instance.setUpdateBy(updateBy);
-        workflowInstanceMapper.updateWorkflowInstance(instance);
+        if (!tasks.isEmpty())
+        {
+            workflowTaskMapper.insertWorkflowTasks(tasks);
+            changed = true;
+        }
+        if (changed)
+        {
+            refreshAssigneeSummary(instance);
+            instance.setUpdateBy(updateBy);
+            workflowInstanceMapper.updateWorkflowInstance(instance);
+        }
         return instance;
     }
 
     /**
-     * Adds notification-only records on the current node; these records keep inbox visibility but never satisfy handler
-     * checks used by submit, reject, communicate, transfer, rollback, withdraw or terminate.
+     * Adds current-round non-handler task records; RCA assist-fill records appear in user todo/done lists but never
+     * satisfy handler checks used by submit, reject, communicate, transfer, rollback, withdraw or terminate.
      */
     @Override
     @Transactional
@@ -760,15 +791,43 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         {
             throw new ServiceException("通知人员不能为空");
         }
-        List<SysWorkflowTask> existing = workflowTaskMapper.selectWorkflowTasksByRound(
-                instanceId, instance.getCurrentNodeRound(), RECORD_TYPE_CC_NOTICE);
+        boolean rcaAssistNotice = isRcaAssistNotice(instance, actionCode);
+        List<SysWorkflowTask> existing = new ArrayList<>(safeTasks(workflowTaskMapper.selectWorkflowTasksByRound(
+                instanceId, instance.getCurrentNodeRound(), RECORD_TYPE_CC_NOTICE)));
+        if (rcaAssistNotice)
+        {
+            existing.addAll(safeTasks(workflowTaskMapper.selectWorkflowTasksByRound(
+                    instanceId, instance.getCurrentNodeRound(), RECORD_TYPE_TASK)));
+        }
+        Map<Long, SysWorkflowTask> reusableTasks = new LinkedHashMap<>();
         if (existing != null)
         {
             for (SysWorkflowTask task : existing)
             {
-                if (task != null && StringUtils.equals(trim(task.getRemark()), trim(remark)))
+                if (task == null || task.getAssigneeUserId() == null)
+                {
+                    continue;
+                }
+                if (rcaAssistNotice && isCurrentNodeSnapshotAssignee(instance, task))
+                {
+                    if (requested.contains(task.getAssigneeUserId()))
+                    {
+                        throw new ServiceException("RCA协填人员不能包含当前节点办理人");
+                    }
+                    continue;
+                }
+                if (Integer.valueOf(WorkflowTaskStatus.PENDING.getCode()).equals(task.getTaskStatus())
+                        && (!rcaAssistNotice || isRcaAssistFillTask(task, actionCode, remark)))
                 {
                     requested.remove(task.getAssigneeUserId());
+                    continue;
+                }
+                if ((rcaAssistNotice && isRecoverableRcaAssistFillTask(task, actionCode, remark))
+                        || (!rcaAssistNotice
+                            && Integer.valueOf(WorkflowTaskStatus.CANCELLED.getCode()).equals(task.getTaskStatus())
+                            && StringUtils.equals(trim(task.getActionCode()), trim(actionCode))))
+                {
+                    reusableTasks.putIfAbsent(task.getAssigneeUserId(), task);
                 }
             }
         }
@@ -784,6 +843,15 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         List<SysWorkflowTask> tasks = new ArrayList<>();
         for (SysUser user : users)
         {
+            SysWorkflowTask reusableTask = reusableTasks.get(user.getUserId());
+            if (reusableTask != null)
+            {
+                reusableTask.setRecordType(RECORD_TYPE_CC_NOTICE);
+                reactivateCurrentNodeTask(reusableTask, instance, user, WorkflowSignMode.OR_SIGN.getCode(),
+                        trim(actionCode), trim(remark), null, updateBy);
+                workflowTaskMapper.reactivateWorkflowTask(reusableTask);
+                continue;
+            }
             SysWorkflowTask task = new SysWorkflowTask();
             task.setInstanceId(instanceId);
             task.setRecordType(RECORD_TYPE_CC_NOTICE);
@@ -801,8 +869,150 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             task.setDelFlag(DEL_FLAG_NORMAL);
             tasks.add(task);
         }
-        workflowTaskMapper.insertWorkflowTasks(tasks);
+        if (!tasks.isEmpty())
+        {
+            workflowTaskMapper.insertWorkflowTasks(tasks);
+        }
         return instance;
+    }
+
+    /**
+     * RCA 撤回重邀复用当前轮唯一槽位，避免同一用户再次 insert 撞任务唯一键。
+     */
+    private void reactivateCurrentNodeTask(SysWorkflowTask task, SysWorkflowInstance instance, SysUser user,
+            Integer signMode, String actionCode, String remark, Date dueTime, String updateBy)
+    {
+        task.setNodeIndex(instance.getCurrentNodeIndex());
+        task.setNodeCode(instance.getCurrentNodeCode());
+        task.setNodeName(instance.getCurrentNodeName());
+        task.setSignMode(signMode);
+        task.setAssigneeUserName(userDisplayName(user));
+        task.setTaskStatus(WorkflowTaskStatus.PENDING.getCode());
+        task.setActionCode(actionCode);
+        task.setOpinion(null);
+        task.setToNodeCode(null);
+        task.setToNodeName(null);
+        task.setReadStatus(READ_STATUS_UNREAD);
+        task.setReadTime(null);
+        task.setOperateTime(null);
+        task.setFormKey(instance.getFormKey());
+        task.setDueTime(dueTime);
+        task.setRemark(remark);
+        task.setDelFlag(DEL_FLAG_NORMAL);
+        task.setUpdateBy(updateBy);
+    }
+
+    /** Cancels current-round notification tasks that exactly match the RCA invitation marker. */
+    @Override
+    @Transactional
+    public int cancelCurrentNodeNotices(Long instanceId, int expectedNodeIndex, String actionCode, String remark,
+            String cancelRemark, String updateBy)
+    {
+        SysWorkflowInstance instance = requireLocked(instanceId);
+        requireExpectedNode(instance, expectedNodeIndex);
+        if (!Integer.valueOf(WorkflowInstanceStatus.RUNNING.getCode()).equals(instance.getInstanceStatus()))
+        {
+            throw new ServiceException("流程实例已结束，不能撤回邀请");
+        }
+        List<SysWorkflowTask> tasks = workflowTaskMapper.selectPendingWorkflowTasks(
+                instanceId, instance.getCurrentNodeRound(), RECORD_TYPE_CC_NOTICE,
+                WorkflowTaskStatus.PENDING.getCode());
+        int count = 0;
+        if (tasks != null)
+        {
+            for (SysWorkflowTask task : tasks)
+            {
+                if (task == null
+                        || !StringUtils.equals(trim(actionCode), trim(task.getActionCode()))
+                        || !StringUtils.equals(trim(remark), trim(task.getRemark())))
+                {
+                    continue;
+                }
+                count += cancelTask(task, cancelRemark, updateBy);
+            }
+        }
+        return count;
+    }
+
+    /**
+     * RCA 撤回邀请要让未办和已办协填任务都退出当前有效办理范围，重新邀请时再按当前表格人员恢复。
+     */
+    @Override
+    @Transactional
+    public int cancelCurrentNodeRcaAssistFillTasks(Long instanceId, int expectedNodeIndex, String actionCode,
+            String noticeRemark, String legacyRemark, String cancelRemark, String updateBy)
+    {
+        SysWorkflowInstance instance = requireLocked(instanceId);
+        requireExpectedNode(instance, expectedNodeIndex);
+        if (!Integer.valueOf(WorkflowInstanceStatus.RUNNING.getCode()).equals(instance.getInstanceStatus()))
+        {
+            throw new ServiceException("流程实例已结束，不能撤回邀请");
+        }
+        List<SysWorkflowTask> tasks = new ArrayList<>(safeTasks(workflowTaskMapper.selectWorkflowTasksByRound(
+                instanceId, instance.getCurrentNodeRound(), RECORD_TYPE_CC_NOTICE)));
+        tasks.addAll(safeTasks(workflowTaskMapper.selectWorkflowTasksByRound(
+                instanceId, instance.getCurrentNodeRound(), RECORD_TYPE_TASK)));
+        int count = 0;
+        boolean legacyChanged = false;
+        for (SysWorkflowTask task : tasks)
+        {
+            if (task == null || isCurrentNodeSnapshotAssignee(instance, task)
+                    || !isActiveRcaAssistFillTask(task, actionCode, noticeRemark, legacyRemark))
+            {
+                continue;
+            }
+            count += cancelTask(task, cancelRemark, updateBy);
+            legacyChanged |= Integer.valueOf(RECORD_TYPE_TASK).equals(task.getRecordType());
+        }
+        if (legacyChanged)
+        {
+            refreshAssigneeSummary(instance);
+            instance.setUpdateBy(updateBy);
+            workflowInstanceMapper.updateWorkflowInstance(instance);
+        }
+        return count;
+    }
+
+    /** Cancels only dynamically added pending assignee tasks and refreshes the visible current assignee summary. */
+    @Override
+    @Transactional
+    public int cancelCurrentNodeAddedAssigneeTasks(Long instanceId, int expectedNodeIndex,
+            String cancelRemark, String updateBy)
+    {
+        SysWorkflowInstance instance = requireLocked(instanceId);
+        requireExpectedNode(instance, expectedNodeIndex);
+        if (!Integer.valueOf(WorkflowInstanceStatus.RUNNING.getCode()).equals(instance.getInstanceStatus()))
+        {
+            throw new ServiceException("流程实例已结束，不能撤回邀请");
+        }
+        List<SysWorkflowTask> tasks = workflowTaskMapper.selectPendingWorkflowTasks(
+                instanceId, instance.getCurrentNodeRound(), RECORD_TYPE_TASK,
+                WorkflowTaskStatus.PENDING.getCode());
+        int count = 0;
+        if (tasks != null)
+        {
+            for (SysWorkflowTask task : tasks)
+            {
+                if (task == null || !CURRENT_NODE_ADDED_ASSIGNEE_REMARK.equals(task.getRemark())) continue;
+                count += cancelTask(task, cancelRemark, updateBy);
+            }
+        }
+        if (count > 0)
+        {
+            refreshAssigneeSummary(instance);
+            instance.setUpdateBy(updateBy);
+            workflowInstanceMapper.updateWorkflowInstance(instance);
+        }
+        return count;
+    }
+
+    private int cancelTask(SysWorkflowTask task, String cancelRemark, String updateBy)
+    {
+        task.setTaskStatus(WorkflowTaskStatus.CANCELLED.getCode());
+        task.setOperateTime(new Date());
+        task.setRemark(trim(cancelRemark));
+        task.setUpdateBy(updateBy);
+        return workflowTaskMapper.updateWorkflowTask(task);
     }
 
     /** RCA analysis participants are fill collaborators; legacy pending tasks are archived before coordinator confirm. */
@@ -811,14 +1021,80 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     public int finishRcaAnalysisParticipantTasks(Long instanceId, Integer nodeRound, List<Long> participantIds,
             String updateBy)
     {
-        LinkedHashSet<Long> requested = normalizePositiveIds(participantIds);
+        return finishRcaAssistFillTasks(instanceId, nodeRound, participantIds,
+                "analysisFill", "原因分析协填通知", CURRENT_NODE_ADDED_ASSIGNEE_REMARK, updateBy);
+    }
+
+    @Override
+    @Transactional
+    public int finishRcaAssistFillTasks(Long instanceId, Integer nodeRound, List<Long> userIds,
+            String actionCode, String noticeRemark, String legacyRemark, String updateBy)
+    {
+        LinkedHashSet<Long> requested = normalizePositiveIds(userIds);
         if (instanceId == null || nodeRound == null || requested.isEmpty())
         {
             return 0;
         }
-        return workflowTaskMapper.finishRcaAnalysisParticipantTasks(instanceId, nodeRound, new ArrayList<>(requested),
-                WorkflowTaskStatus.DONE.getCode(), WorkflowTaskStatus.PENDING.getCode(),
-                CURRENT_NODE_ADDED_ASSIGNEE_REMARK, updateBy);
+        return workflowTaskMapper.finishRcaAssistFillTasks(instanceId, nodeRound, new ArrayList<>(requested),
+                trim(actionCode), trim(noticeRemark), trim(legacyRemark),
+                WorkflowTaskStatus.DONE.getCode(), WorkflowTaskStatus.PENDING.getCode(), updateBy);
+    }
+
+    private boolean isRcaAssistNotice(SysWorkflowInstance instance, String actionCode)
+    {
+        return instance != null && BusinessFormKey.RCA.code().equals(instance.getFormKey())
+                && (RCA_ACTION_ANALYSIS_FILL.equals(trim(actionCode))
+                    || RCA_ACTION_MEASURE_FILL.equals(trim(actionCode)));
+    }
+
+    private boolean isRecoverableRcaAssistFillTask(SysWorkflowTask task, String actionCode, String noticeRemark)
+    {
+        return isRcaAssistFillTask(task, actionCode, noticeRemark)
+                && (Integer.valueOf(WorkflowTaskStatus.CANCELLED.getCode()).equals(task.getTaskStatus())
+                    || Integer.valueOf(WorkflowTaskStatus.DONE.getCode()).equals(task.getTaskStatus()));
+    }
+
+    private boolean isActiveRcaAssistFillTask(SysWorkflowTask task, String actionCode, String noticeRemark,
+            String legacyRemark)
+    {
+        return isRcaAssistFillTask(task, actionCode, noticeRemark, legacyRemark)
+                && (Integer.valueOf(WorkflowTaskStatus.PENDING.getCode()).equals(task.getTaskStatus())
+                    || Integer.valueOf(WorkflowTaskStatus.DONE.getCode()).equals(task.getTaskStatus()));
+    }
+
+    private boolean isRcaAssistFillTask(SysWorkflowTask task, String actionCode, String noticeRemark)
+    {
+        return isRcaAssistFillTask(task, actionCode, noticeRemark, CURRENT_NODE_ADDED_ASSIGNEE_REMARK);
+    }
+
+    private boolean isRcaAssistFillTask(SysWorkflowTask task, String actionCode, String noticeRemark,
+            String legacyRemark)
+    {
+        if (task == null)
+        {
+            return false;
+        }
+        if (Integer.valueOf(RECORD_TYPE_CC_NOTICE).equals(task.getRecordType()))
+        {
+            return StringUtils.equals(trim(actionCode), trim(task.getActionCode()));
+        }
+        if (!Integer.valueOf(RECORD_TYPE_TASK).equals(task.getRecordType()))
+        {
+            return false;
+        }
+        String nodeCode = trim(task.getNodeCode());
+        boolean nodeMatchesAction = RCA_ACTION_ANALYSIS_FILL.equals(trim(actionCode))
+                ? "ANALYSIS".equalsIgnoreCase(nodeCode)
+                : "DUTY_MEASURE".equalsIgnoreCase(nodeCode);
+        return nodeMatchesAction
+                && (StringUtils.equals(trim(legacyRemark), trim(task.getRemark()))
+                    || StringUtils.equals(trim(actionCode), trim(task.getActionCode()))
+                    || StringUtils.equals(RCA_INVITATION_WITHDRAWN_REMARK, trim(task.getRemark())));
+    }
+
+    private List<SysWorkflowTask> safeTasks(List<SysWorkflowTask> tasks)
+    {
+        return tasks == null ? List.of() : tasks;
     }
 
     /** 转办创建同轮新待办并关闭原任务，保留原办理人和转办意见的审计事实。 */
@@ -1022,12 +1298,12 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         SysWorkflowTask task = userId == null || instance == null ? null : workflowTaskMapper.selectPendingWorkflowTask(
                 instance.getInstanceId(), instance.getCurrentNodeRound(), userId, RECORD_TYPE_TASK,
                 WorkflowTaskStatus.PENDING.getCode());
-        return isRcaAnalysisFillTask(instance, task) ? null : task;
+        return isRcaAssistFillTask(instance, task) ? null : task;
     }
 
     private List<SysWorkflowTask> selectEffectivePendingWorkflowTasks(SysWorkflowInstance instance)
     {
-        // 流程办理判断只看真实办理任务；历史 RCA 分析协填任务保留为待办/审计数据但不参与会签和节点推进。
+        // 流程办理判断只看真实办理任务；RCA 协填任务保留为待办/审计数据但不参与会签和节点推进。
         if (instance == null || instance.getInstanceId() == null || instance.getCurrentNodeRound() == null)
         {
             return List.of();
@@ -1041,7 +1317,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         List<SysWorkflowTask> effective = new ArrayList<>();
         for (SysWorkflowTask task : tasks)
         {
-            if (!isRcaAnalysisFillTask(instance, task))
+            if (!isRcaAssistFillTask(instance, task))
             {
                 effective.add(task);
             }
@@ -2020,15 +2296,38 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     }
 
     /**
-     * Legacy RCA analysis-fill tasks were stored as added assignees, but they are notifications rather than handlers.
+     * Legacy RCA assist-fill tasks were stored as added assignees, but they are field-fill todos rather than handlers.
      */
-    private boolean isRcaAnalysisFillTask(SysWorkflowInstance instance, SysWorkflowTask task)
+    private boolean isRcaAssistFillTask(SysWorkflowInstance instance, SysWorkflowTask task)
     {
         String nodeCode = StringUtils.defaultIfEmpty(trim(instance == null ? null : instance.getCurrentNodeCode()),
                 trim(task == null ? null : task.getNodeCode()));
         return instance != null && task != null && BusinessFormKey.RCA.code().equals(instance.getFormKey())
-                && "ANALYSIS".equalsIgnoreCase(nodeCode)
+                && !isCurrentNodeSnapshotAssignee(instance, task)
+                && ("ANALYSIS".equalsIgnoreCase(nodeCode) || "DUTY_MEASURE".equalsIgnoreCase(nodeCode))
                 && CURRENT_NODE_ADDED_ASSIGNEE_REMARK.equals(trim(task.getRemark()));
+    }
+
+    private boolean isCurrentNodeSnapshotAssignee(SysWorkflowInstance instance, SysWorkflowTask task)
+    {
+        if (instance == null || task == null || !Integer.valueOf(RECORD_TYPE_TASK).equals(task.getRecordType())
+                || task.getAssigneeUserId() == null)
+        {
+            return false;
+        }
+        JSONObject current = currentSnapshotNode(instance);
+        return current != null && containsAssignee(current.getJSONArray("assignees"), task.getAssigneeUserId());
+    }
+
+    private JSONObject currentSnapshotNode(SysWorkflowInstance instance)
+    {
+        if (instance == null || instance.getCurrentNodeIndex() == null)
+        {
+            return null;
+        }
+        JSONArray nodes = readNodes(instance.getConfigSnapshot());
+        int index = instance.getCurrentNodeIndex();
+        return index >= 0 && index < nodes.size() ? nodes.getJSONObject(index) : null;
     }
 
     private void requireExpectedNode(SysWorkflowInstance instance, int expectedNodeIndex)

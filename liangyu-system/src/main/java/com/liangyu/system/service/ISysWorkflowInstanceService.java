@@ -84,8 +84,23 @@ public interface ISysWorkflowInstanceService
     SysWorkflowInstance appendCurrentNodeNotices(Long instanceId, int expectedNodeIndex, List<Long> userIds,
             String actionCode, String remark, Long operatorUserId, String updateBy);
 
+    /** Cancels matching pending current-round notification records without touching real handler tasks. */
+    int cancelCurrentNodeNotices(Long instanceId, int expectedNodeIndex, String actionCode, String remark,
+            String cancelRemark, String updateBy);
+
+    /** Cancels current-round RCA assist-fill records even when the collaborator already finished their fill task. */
+    int cancelCurrentNodeRcaAssistFillTasks(Long instanceId, int expectedNodeIndex, String actionCode,
+            String noticeRemark, String legacyRemark, String cancelRemark, String updateBy);
+
+    /** Cancels pending current-round dynamically added handler tasks while preserving original node assignees. */
+    int cancelCurrentNodeAddedAssigneeTasks(Long instanceId, int expectedNodeIndex, String cancelRemark, String updateBy);
+
     /** Archives legacy RCA analysis participant tasks so coordinator confirmation is not blocked by fill notices. */
     int finishRcaAnalysisParticipantTasks(Long instanceId, Integer nodeRound, List<Long> participantIds, String updateBy);
+
+    /** Archives RCA assist-fill notice tasks and compatible legacy added-assignee rows. */
+    int finishRcaAssistFillTasks(Long instanceId, Integer nodeRound, List<Long> userIds,
+            String actionCode, String noticeRemark, String legacyRemark, String updateBy);
 
     /** 当前待办人将本人任务转给启用用户，节点和轮次保持不变。 */
     SysWorkflowInstance transferCurrentWorkflowTask(Long instanceId, int expectedNodeIndex, Long targetUserId,
