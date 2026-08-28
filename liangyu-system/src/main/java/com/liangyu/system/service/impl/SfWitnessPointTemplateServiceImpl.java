@@ -58,7 +58,7 @@ import com.liangyu.system.service.ISysDictTypeService;
  * 输入：Controller 传入的页面表单、筛选条件、Excel 明细和当前操作人。
  * 输出：模板明细数据、数据库影响行数或导入结果提示。
  * 约束：产品类型、工区、部件名称和作业计划工序必须保持唯一；是否核电来自系统字典；
- * 导入仅自动新增缺失的见证点和作业计划工序字典项。
+ * 导入仅在整批校验成功后自动新增缺失的见证点和作业计划工序字典项。
  *
  * @author codex
  */
@@ -622,7 +622,8 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         Map<String, Object> result = new HashMap<>();
         result.put("total", parseResult.totalRows);
         result.put("skipped", parseResult.skippedRows);
-        result.put("createdDicts", parseResult.createdDicts);
+        result.put("createdDicts", 0);
+        result.put("createdDictItems", List.of());
         result.put("errors", parseResult.errors);
 
         // 全有或全无：如果有任何错误，拒绝整个导入
@@ -633,6 +634,11 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
             return result;
         }
 
+        // 全部校验通过后才写入自动补充的字典项，避免失败导入产生字典副作用。
+        List<Map<String, Object>> createdDictItems = insertPendingDictItems(parseResult.pendingDictItems);
+        result.put("createdDicts", createdDictItems.size());
+        result.put("createdDictItems", createdDictItems);
+
         // 全部校验通过，批量导入
         int successRows = 0;
         for (SfWitnessPointTemplate template : parseResult.validRows)
@@ -640,7 +646,10 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
             template.setCreateBy(operName);
             template.setCreateTime(DateUtils.getNowDate());
             template.setCreateUserId(SecurityUtils.getUserId());
-            templateMapper.insertWitnessPointTemplate(template);
+            if (templateMapper.insertWitnessPointTemplate(template) <= 0)
+            {
+                throw new ServiceException("见证点模板导入失败：模板明细未成功写入");
+            }
             successRows++;
         }
         result.put("success", successRows);
@@ -1160,10 +1169,39 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         created.setStatus(UserConstants.DICT_NORMAL);
         created.setIsDefault(DICT_NOT_DEFAULT);
         created.setCreateBy(operName);
-        dictDataService.insertDictData(created);
         context.items.add(created);
-        result.createdDicts++;
+        result.pendingDictItems.add(new PendingDictItem(context.dictType, fieldName, created));
         return created.getDictValue();
+    }
+
+    /**
+     * 写入整批校验成功后待自动补充的字典项。
+     *
+     * @param pendingDictItems 解析阶段生成且已参与本批次匹配的待创建字典项
+     * @return 本次实际创建的字典类型、名称、标签和编码汇总
+     * @throws ServiceException 任一字典项未成功写入时抛出异常并回滚整个导入事务
+     */
+    private List<Map<String, Object>> insertPendingDictItems(List<PendingDictItem> pendingDictItems)
+    {
+        List<Map<String, Object>> createdItems = new ArrayList<>();
+        for (PendingDictItem pendingItem : pendingDictItems)
+        {
+            SfDictData dictData = pendingItem.dictData;
+            Date now = DateUtils.getNowDate();
+            dictData.setCreateTime(now);
+            dictData.setUpdateTime(now);
+            if (dictDataService.insertDictData(dictData) <= 0)
+            {
+                throw new ServiceException("自动创建" + pendingItem.dictName + "字典项[" + dictData.getDictLabel() + "]失败");
+            }
+            Map<String, Object> createdItem = new LinkedHashMap<>();
+            createdItem.put("dictType", pendingItem.dictType);
+            createdItem.put("dictName", pendingItem.dictName);
+            createdItem.put("dictLabel", dictData.getDictLabel());
+            createdItem.put("dictValue", dictData.getDictValue());
+            createdItems.add(createdItem);
+        }
+        return createdItems;
     }
 
     private SfDictData findDict(String input, List<SfDictData> items)
@@ -1207,7 +1245,7 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         SfDictData queryData = new SfDictData();
         queryData.setDictId(type.getDictId());
         List<SfDictData> items = dictDataService.selectDictDataList(queryData);
-        return new DictContext(type.getDictId(), items == null ? new ArrayList<>() : new ArrayList<>(items));
+        return new DictContext(dictType, type.getDictId(), items == null ? new ArrayList<>() : new ArrayList<>(items));
     }
 
     /**
@@ -1356,14 +1394,40 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
 
     private static class DictContext
     {
+        private final String dictType;
+
         private final Long dictId;
 
         private final List<SfDictData> items;
 
-        private DictContext(Long dictId, List<SfDictData> items)
+        private DictContext(String dictType, Long dictId, List<SfDictData> items)
         {
+            this.dictType = dictType;
             this.dictId = dictId;
             this.items = items;
+        }
+    }
+
+    /**
+     * 导入解析阶段待创建的字典项。
+     *
+     * 输入：稳定字典类型、页面业务名称和已分配编码的字典对象。
+     * 输出：供整批校验成功后的统一写入和结果汇总使用。
+     * 约束：解析阶段只保存在内存中，不得提前写入数据库。
+     */
+    private static class PendingDictItem
+    {
+        private final String dictType;
+
+        private final String dictName;
+
+        private final SfDictData dictData;
+
+        private PendingDictItem(String dictType, String dictName, SfDictData dictData)
+        {
+            this.dictType = dictType;
+            this.dictName = dictName;
+            this.dictData = dictData;
         }
     }
 
@@ -1373,9 +1437,9 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
 
         private int skippedRows;
 
-        private int createdDicts;
-
         private final List<SfWitnessPointTemplate> validRows = new ArrayList<>();
+
+        private final List<PendingDictItem> pendingDictItems = new ArrayList<>();
 
         private final List<Map<String, Object>> errors = new ArrayList<>();
 

@@ -1,6 +1,7 @@
 package com.liangyu.system.service.impl;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -45,7 +46,7 @@ import com.liangyu.system.service.ISysDictTypeService;
 /**
  * 见证点模板导入服务测试。
  *
- * 功能职责：验证 Excel 导入的逐行校验、错误整批拒绝、错误明细和缺失字典自动补充。
+ * 功能职责：验证 Excel 导入的逐行校验、错误整批拒绝、错误明细和校验成功后的缺失字典自动补充。
  * 输入：内存构造的见证点模板 Excel 与模拟的业务字典、模板 Mapper。
  * 输出：导入统计、行级错误、模板插入约束和新增字典调用。
  * 约束：不连接数据库，不依赖真实文件系统。
@@ -186,7 +187,7 @@ class SfWitnessPointTemplateServiceImplTest
     }
 
     @Test
-    void importWitnessPointTemplateRejectsAllRowsAndCreatesMissingDicts() throws Exception
+    void importWitnessPointTemplateRejectsAllRowsWithoutCreatingMissingDicts() throws Exception
     {
         MockMultipartFile file = excelFile("见证点模板明细", List.of(headerRow(),
             List.of("1000MW水氢冷", "是", "电装（试装）", "转子装配", "交流阻抗的测定", "已有工序", 2),
@@ -202,17 +203,63 @@ class SfWitnessPointTemplateServiceImplTest
         assertEquals(0, result.get("success"));
         assertEquals(6, result.get("failed"));
         assertEquals(4, result.get("skipped"));
-        assertEquals(2, result.get("createdDicts"));
+        assertEquals(0, result.get("createdDicts"));
+        assertEquals(List.of(), result.get("createdDictItems"));
         assertErrorsContain(result, "见证点", "工区", "唯一口径", "匹配修正");
 
         verify(templateMapper, never()).insertWitnessPointTemplate(any(SfWitnessPointTemplate.class));
+        verify(dictDataService, never()).insertDictData(any(SfDictData.class));
+    }
+
+    @Test
+    void importWitnessPointTemplateCreatesMissingDictsAfterValidationSucceeds() throws Exception
+    {
+        MockMultipartFile file = excelFile("见证点模板明细", List.of(headerRow(),
+            List.of("1000MW水氢冷", "是", "电装（试装）", "定子装配", "新增见证点", "新增工序", 0)));
+
+        Map<String, Object> result = service.importWitnessPointTemplate(file, "tester");
+
+        assertEquals(1, result.get("total"));
+        assertEquals(1, result.get("success"));
+        assertEquals(0, result.get("failed"));
+        assertEquals(2, result.get("createdDicts"));
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> createdDictItems = (List<Map<String, Object>>) result.get("createdDictItems");
+        assertEquals(2, createdDictItems.size());
+        assertTrue(createdDictItems.stream().anyMatch(item ->
+            "witness_point".equals(item.get("dictType")) && "新增见证点".equals(item.get("dictLabel"))
+                && "10".equals(item.get("dictValue"))));
+        assertTrue(createdDictItems.stream().anyMatch(item ->
+            "plan_process".equals(item.get("dictType")) && "新增工序".equals(item.get("dictLabel"))
+                && "4".equals(item.get("dictValue"))));
 
         ArgumentCaptor<SfDictData> dictCaptor = ArgumentCaptor.forClass(SfDictData.class);
         verify(dictDataService, times(2)).insertDictData(dictCaptor.capture());
         List<SfDictData> createdDicts = dictCaptor.getAllValues();
         assertTrue(createdDicts.stream().anyMatch(item -> "新增见证点".equals(item.getDictLabel()) && "10".equals(item.getDictValue())));
         assertTrue(createdDicts.stream().anyMatch(item -> "新增工序".equals(item.getDictLabel()) && "4".equals(item.getDictValue())));
-        assertTrue(createdDicts.stream().noneMatch(item -> "无效新工序".equals(item.getDictLabel())));
+        createdDicts.forEach(item -> {
+            assertNotNull(item.getCreateTime());
+            assertNotNull(item.getUpdateTime());
+            assertEquals(item.getCreateTime(), item.getUpdateTime());
+        });
+        verify(templateMapper).insertWitnessPointTemplate(argThat(template ->
+            "10".equals(template.getWitnessPoint()) && "4".equals(template.getPlanProcess())));
+    }
+
+    @Test
+    void importWitnessPointTemplateThrowsWhenTemplateInsertReturnsZero() throws Exception
+    {
+        MockMultipartFile file = excelFile("见证点模板明细", List.of(headerRow(),
+            List.of("1000MW水氢冷", "是", "电装（试装）", "定子装配", "新增见证点", "新增工序", 0)));
+        when(templateMapper.insertWitnessPointTemplate(any(SfWitnessPointTemplate.class))).thenReturn(0);
+
+        ServiceException exception = assertThrows(ServiceException.class,
+            () -> service.importWitnessPointTemplate(file, "tester"));
+
+        assertEquals("见证点模板导入失败：模板明细未成功写入", exception.getMessage());
+        verify(dictDataService, times(2)).insertDictData(any(SfDictData.class));
     }
 
     @Test
