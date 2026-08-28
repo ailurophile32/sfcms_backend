@@ -26,6 +26,9 @@ public class LiangYuConfig
     /** 上传路径 */
     private static String profile;
 
+    /** 知识库私有附件路径，不得位于 profile 静态资源目录内 */
+    private static String knowledgeBasePrivatePath;
+
     /** 获取地址开关 */
     private static boolean addressEnabled;
 
@@ -41,6 +44,16 @@ public class LiangYuConfig
     public void setProfile(String profile)
     {
         LiangYuConfig.profile = profile;
+    }
+
+    public static String getKnowledgeBasePrivatePath()
+    {
+        return knowledgeBasePrivatePath;
+    }
+
+    public void setKnowledgeBasePrivatePath(String knowledgeBasePrivatePath)
+    {
+        LiangYuConfig.knowledgeBasePrivatePath = knowledgeBasePrivatePath;
     }
 
     public static boolean isAddressEnabled()

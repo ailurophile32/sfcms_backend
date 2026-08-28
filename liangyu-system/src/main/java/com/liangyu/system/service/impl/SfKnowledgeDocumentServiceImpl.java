@@ -1,0 +1,510 @@
+package com.liangyu.system.service.impl;
+
+import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
+import com.liangyu.common.core.domain.entity.SysDept;
+import com.liangyu.common.exception.ServiceException;
+import com.liangyu.system.domain.SfDictData;
+import com.liangyu.system.domain.SfKnowledgeAttachment;
+import com.liangyu.system.domain.SfKnowledgeDocument;
+import com.liangyu.system.domain.SfKnowledgeRevision;
+import com.liangyu.system.domain.dto.SfKnowledgeActor;
+import com.liangyu.system.domain.dto.SfKnowledgeDocumentSaveRequest;
+import com.liangyu.system.enums.BusinessFormKey;
+import com.liangyu.system.mapper.SfKnowledgeDocumentMapper;
+import com.liangyu.system.mapper.SfKnowledgeRevisionMapper;
+import com.liangyu.system.service.ISfDictDataService;
+import com.liangyu.system.service.ISfKnowledgeAttachmentService;
+import com.liangyu.system.service.ISfKnowledgeDocumentService;
+import com.liangyu.system.service.ISysDeptService;
+import com.liangyu.system.service.ISysFormCodeService;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * 知识文档领域服务实现。
+ *
+ * 功能职责：维护当前态聚合根，并在创建和统一保存时追加不可变完整快照。
+ * 约束：作者只在创建时确定；编辑使用当前修订号作为并发令牌；RCA 类型在来源模块落地前拒绝创建。
+ */
+@Slf4j
+@Service
+public class SfKnowledgeDocumentServiceImpl implements ISfKnowledgeDocumentService
+{
+    public static final String DOCUMENT_TYPE_DICT = "knowledge_document_type";
+    public static final String RCA_DOCUMENT_TYPE_VALUE = "0";
+
+    private static final Map<String, String> SNAPSHOT_FIELD_LABELS = Map.ofEntries(
+            Map.entry("title", "标题"), Map.entry("documentTypeValue", "文档类型"),
+            Map.entry("businessVersion", "业务版本号"), Map.entry("deptName", "所属部门"),
+            Map.entry("publishDate", "发布日期"), Map.entry("summary", "摘要"),
+            Map.entry("content", "正文"), Map.entry("productType", "产品类型"),
+            Map.entry("jobNo", "工号"), Map.entry("witnessPoint", "见证点"),
+            Map.entry("workArea", "工区"), Map.entry("componentName", "部件名称"),
+            Map.entry("tags", "标签"), Map.entry("attachments", "附件"));
+
+    private final SfKnowledgeDocumentMapper documentMapper;
+    private final SfKnowledgeRevisionMapper revisionMapper;
+    private final ISfKnowledgeAttachmentService attachmentService;
+    private final ISfDictDataService dictDataService;
+    private final ISysDeptService deptService;
+    private final ISysFormCodeService formCodeService;
+
+    public SfKnowledgeDocumentServiceImpl(SfKnowledgeDocumentMapper documentMapper,
+            SfKnowledgeRevisionMapper revisionMapper, ISfKnowledgeAttachmentService attachmentService,
+            ISfDictDataService dictDataService, ISysDeptService deptService,
+            ISysFormCodeService formCodeService)
+    {
+        this.documentMapper = documentMapper;
+        this.revisionMapper = revisionMapper;
+        this.attachmentService = attachmentService;
+        this.dictDataService = dictDataService;
+        this.deptService = deptService;
+        this.formCodeService = formCodeService;
+    }
+
+    @Override
+    public List<SfKnowledgeDocument> selectKnowledgeDocumentList(SfKnowledgeDocument query)
+    {
+        normalizeQuery(query);
+        List<SfKnowledgeDocument> result = documentMapper.selectKnowledgeDocumentList(query);
+        result.forEach(document -> document.setTags(document.getTagsJson() == null
+                ? List.of() : JSON.parseArray(document.getTagsJson(), String.class)));
+        return result;
+    }
+
+    /**
+     * 查询当前详情；只有显式打开或刷新详情的调用才累计浏览次数。
+     */
+    @Override
+    public SfKnowledgeDocument selectKnowledgeDocumentById(Long documentId, boolean countView)
+    {
+        SfKnowledgeDocument document = requireActiveDocument(documentId);
+        hydrateCurrentRelations(document);
+        if (countView)
+        {
+            try
+            {
+                if (documentMapper.incrementViewCount(documentId) == 1)
+                {
+                    document.setViewCount(document.getViewCount() + 1);
+                }
+            }
+            catch (Exception exception)
+            {
+                log.warn("知识文档浏览次数累计失败 documentId={}", documentId, exception);
+            }
+        }
+        return document;
+    }
+
+    /**
+     * 在同一事务内生成文档编号、写入当前态、绑定附件和创建首个修订。
+     */
+    @Override
+    @Transactional
+    public SfKnowledgeDocument createKnowledgeDocument(SfKnowledgeDocumentSaveRequest request,
+            SfKnowledgeActor actor)
+    {
+        ValidatedDocument validated = validateAndNormalize(request);
+        SfKnowledgeDocument document = toDocument(validated, request, actor);
+        document.setDocumentNo(formCodeService.nextCode(BusinessFormKey.KNOWLEDGE_BASE.code(), actor.username()));
+        document.setCurrentRevisionNo(1);
+        document.setAuthorId(actor.userId());
+        document.setAuthorName(actor.displayName());
+        document.setLastModifiedById(actor.userId());
+        document.setLastModifiedByName(actor.displayName());
+        document.setCreateBy(actor.username());
+        document.setUpdateBy(actor.username());
+        documentMapper.insertKnowledgeDocument(document);
+        replaceTags(document.getDocumentId(), validated.tags(), actor.username());
+        document.setTags(validated.tags());
+        document.setAttachments(attachmentService.replaceCurrentAttachments(
+                document.getDocumentId(), validated.attachmentIds(), actor));
+        appendRevision(document, "创建文档", request.getChangeNote(), actor);
+        return selectKnowledgeDocumentById(document.getDocumentId(), false);
+    }
+
+    /**
+     * 使用行锁和 expectedRevisionNo 双重校验并发，避免后保存请求静默覆盖。
+     */
+    @Override
+    @Transactional
+    public SfKnowledgeDocument updateKnowledgeDocument(SfKnowledgeDocumentSaveRequest request,
+            SfKnowledgeActor actor)
+    {
+        if (request.getDocumentId() == null || request.getExpectedRevisionNo() == null)
+        {
+            throw new ServiceException("编辑请求缺少文档标识或当前修订号");
+        }
+        SfKnowledgeDocument current = documentMapper.selectKnowledgeDocumentByIdForUpdate(request.getDocumentId());
+        if (current == null)
+        {
+            throw new ServiceException("知识文档不存在或已删除");
+        }
+        if (!Objects.equals(current.getCurrentRevisionNo(), request.getExpectedRevisionNo()))
+        {
+            throw new ServiceException("文档已被其他用户修改，请保留当前内容并刷新后重新提交");
+        }
+        if (RCA_DOCUMENT_TYPE_VALUE.equals(current.getDocumentTypeValue())
+                || RCA_DOCUMENT_TYPE_VALUE.equals(request.getDocumentTypeValue()))
+        {
+            throw new ServiceException("涉及 RCA 案例的类型转换需等待 RCA 业务模块接入");
+        }
+
+        JSONObject previousSnapshot = selectRevisionSnapshot(current.getDocumentId(), current.getCurrentRevisionNo());
+        ValidatedDocument validated = validateAndNormalize(request);
+        SfKnowledgeDocument updated = toDocument(validated, request, actor);
+        updated.setDocumentId(current.getDocumentId());
+        updated.setDocumentNo(current.getDocumentNo());
+        updated.setCurrentRevisionNo(current.getCurrentRevisionNo() + 1);
+        updated.setViewCount(current.getViewCount());
+        updated.setAuthorId(current.getAuthorId());
+        updated.setAuthorName(current.getAuthorName());
+        updated.setLastModifiedById(actor.userId());
+        updated.setLastModifiedByName(actor.displayName());
+        updated.setUpdateBy(actor.username());
+        if (documentMapper.updateKnowledgeDocument(updated, request.getExpectedRevisionNo()) != 1)
+        {
+            throw new ServiceException("文档已被其他用户修改，请刷新后重试");
+        }
+        replaceTags(updated.getDocumentId(), validated.tags(), actor.username());
+        updated.setTags(validated.tags());
+        updated.setAttachments(attachmentService.replaceCurrentAttachments(
+                updated.getDocumentId(), validated.attachmentIds(), actor));
+        JSONObject nextSnapshot = snapshot(updated);
+        appendRevision(updated, diffSummary(previousSnapshot, nextSnapshot), request.getChangeNote(), actor);
+        return selectKnowledgeDocumentById(updated.getDocumentId(), false);
+    }
+
+    /**
+     * 普通软删除只改变业务可见状态；修订和已绑定附件继续保留。
+     */
+    @Override
+    @Transactional
+    public int softDeleteKnowledgeDocuments(Long[] documentIds, SfKnowledgeActor actor)
+    {
+        if (documentIds == null || documentIds.length == 0)
+        {
+            throw new ServiceException("请选择需要删除的知识文档");
+        }
+        for (Long documentId : documentIds)
+        {
+            requireActiveDocument(documentId);
+        }
+        return documentMapper.softDeleteKnowledgeDocuments(documentIds, actor.userId(), actor.displayName(),
+                actor.username(), "普通软删除");
+    }
+
+    @Override
+    public List<SfKnowledgeRevision> selectRevisionList(Long documentId)
+    {
+        requireActiveDocument(documentId);
+        return revisionMapper.selectKnowledgeRevisionList(documentId);
+    }
+
+    @Override
+    public JSONObject selectRevisionSnapshot(Long documentId, Integer revisionNo)
+    {
+        requireActiveDocument(documentId);
+        SfKnowledgeRevision revision = revisionMapper.selectKnowledgeRevision(documentId, revisionNo);
+        if (revision == null)
+        {
+            throw new ServiceException("指定修订不存在");
+        }
+        return JSONObject.parseObject(revision.getSnapshotJson());
+    }
+
+    @Override
+    public Map<String, Object> compareRevisions(Long documentId, Integer leftRevisionNo, Integer rightRevisionNo)
+    {
+        JSONObject left = selectRevisionSnapshot(documentId, leftRevisionNo);
+        JSONObject right = selectRevisionSnapshot(documentId, rightRevisionNo);
+        List<Map<String, Object>> changes = new ArrayList<>();
+        for (Map.Entry<String, String> entry : SNAPSHOT_FIELD_LABELS.entrySet())
+        {
+            Object leftValue = normalizedSnapshotValue(left.get(entry.getKey()));
+            Object rightValue = normalizedSnapshotValue(right.get(entry.getKey()));
+            if (!Objects.equals(leftValue, rightValue))
+            {
+                changes.add(Map.of("field", entry.getKey(), "label", entry.getValue(),
+                        "left", leftValue == null ? "" : leftValue,
+                        "right", rightValue == null ? "" : rightValue));
+            }
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("leftRevisionNo", leftRevisionNo);
+        result.put("rightRevisionNo", rightRevisionNo);
+        result.put("changes", changes);
+        return result;
+    }
+
+    @Override
+    public Map<String, Object> selectKnowledgeMeta()
+    {
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("documentTypes", selectDocumentTypeOptions().stream()
+                .filter(item -> !RCA_DOCUMENT_TYPE_VALUE.equals(item.getDictValue())).toList());
+        result.put("productTypes", documentMapper.selectProductTypeOptions());
+        SysDept deptQuery = new SysDept();
+        deptQuery.setStatus("0");
+        result.put("departments", deptService.selectDeptList(deptQuery).stream()
+                .map(dept -> Map.of("value", dept.getDeptId(), "label", dept.getDeptName())).toList());
+        result.put("searchScopes", List.of(
+                Map.of("value", "full", "label", "全文检索"),
+                Map.of("value", "title", "label", "仅标题"),
+                Map.of("value", "attachment", "label", "附件名称")));
+        result.put("timeRanges", List.of(
+                Map.of("value", "", "label", "全部"),
+                Map.of("value", "7d", "label", "近7天"),
+                Map.of("value", "30d", "label", "近30天"),
+                Map.of("value", "1y", "label", "近一年")));
+        result.put("pageSizes", List.of(12, 24, 48));
+        result.put("attachment", Map.of("maxFileSizeMb", 10, "maxCount", 20,
+                "maxTotalSizeMb", 100, "previewExtensions", List.of("pdf"),
+                "extensions", List.of("pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "jpg", "jpeg", "png")));
+        result.put("rcaAvailable", false);
+        return result;
+    }
+
+    @Override
+    public List<SfDictData> selectDocumentTypeOptions()
+    {
+        return dictDataService.selectDictDataByDictType(DOCUMENT_TYPE_DICT);
+    }
+
+    private ValidatedDocument validateAndNormalize(SfKnowledgeDocumentSaveRequest request)
+    {
+        if (request.getPublishDate() == null)
+        {
+            request.setPublishDate(LocalDate.now());
+        }
+        if (request.getPublishDate() != null && request.getPublishDate().isAfter(LocalDate.now()))
+        {
+            throw new ServiceException("发布日期不能晚于今天");
+        }
+        SfDictData documentType = selectDocumentTypeOptions().stream()
+                .filter(item -> request.getDocumentTypeValue().trim().equals(item.getDictValue()))
+                .findFirst().orElseThrow(() -> new ServiceException("文档类型不存在或已停用"));
+        if (RCA_DOCUMENT_TYPE_VALUE.equals(documentType.getDictValue()))
+        {
+            throw new ServiceException("RCA 菜单尚未实现，暂不能创建 RCA 案例");
+        }
+        String deptName = trimToNull(request.getDeptName());
+        if (request.getDeptId() != null)
+        {
+            SysDept dept = deptService.selectDeptById(request.getDeptId());
+            if (dept == null || !"0".equals(dept.getStatus()))
+            {
+                throw new ServiceException("所属部门不存在或已停用");
+            }
+            deptName = dept.getDeptName();
+        }
+        List<String> tags = normalizeTags(request.getTags());
+        List<Long> attachmentIds = request.getAttachmentIds() == null ? List.of() : request.getAttachmentIds();
+        return new ValidatedDocument(documentType.getDictValue(), documentType.getDictLabel(), deptName,
+                tags, attachmentIds);
+    }
+
+    private SfKnowledgeDocument toDocument(ValidatedDocument validated, SfKnowledgeDocumentSaveRequest request,
+            SfKnowledgeActor actor)
+    {
+        SfKnowledgeDocument document = new SfKnowledgeDocument();
+        document.setTitle(request.getTitle().trim());
+        document.setDocumentTypeValue(validated.documentTypeValue());
+        document.setDocumentTypeLabel(validated.documentTypeLabel());
+        document.setBusinessVersion(request.getBusinessVersion().trim());
+        document.setDeptId(request.getDeptId());
+        document.setDeptName(validated.deptName());
+        document.setPublishDate(request.getPublishDate());
+        document.setSummary(request.getSummary().trim());
+        document.setContent(trimToEmpty(request.getContent()));
+        document.setProductType(trimToNull(request.getProductType()));
+        document.setJobNo(trimToNull(request.getJobNo()));
+        document.setWitnessPoint(trimToNull(request.getWitnessPoint()));
+        document.setWorkArea(trimToNull(request.getWorkArea()));
+        document.setComponentName(trimToNull(request.getComponentName()));
+        document.setLastModifiedById(actor.userId());
+        document.setLastModifiedByName(actor.displayName());
+        return document;
+    }
+
+    private void replaceTags(Long documentId, List<String> tags, String username)
+    {
+        documentMapper.retireDocumentTags(documentId, username);
+        for (String tag : tags)
+        {
+            documentMapper.insertDocumentTag(documentId, tag, username);
+        }
+    }
+
+    private void appendRevision(SfKnowledgeDocument document, String diffSummary, String changeNote,
+            SfKnowledgeActor actor)
+    {
+        SfKnowledgeRevision revision = new SfKnowledgeRevision();
+        revision.setDocumentId(document.getDocumentId());
+        revision.setRevisionNo(document.getCurrentRevisionNo());
+        revision.setBusinessVersion(document.getBusinessVersion());
+        revision.setSnapshotJson(snapshot(document).toJSONString());
+        revision.setDiffSummary(diffSummary);
+        revision.setChangeNote(trimToNull(changeNote));
+        revision.setRevisedById(actor.userId());
+        revision.setRevisedByName(actor.displayName());
+        revision.setCreateBy(actor.username());
+        revisionMapper.insertKnowledgeRevision(revision);
+    }
+
+    /**
+     * 快照只保存附件稳定引用和展示元数据，禁止把服务器物理路径写入历史 JSON。
+     */
+    private JSONObject snapshot(SfKnowledgeDocument document)
+    {
+        Map<String, Object> values = new LinkedHashMap<>();
+        values.put("documentId", document.getDocumentId());
+        values.put("documentNo", document.getDocumentNo());
+        values.put("title", document.getTitle());
+        values.put("documentTypeValue", document.getDocumentTypeValue());
+        values.put("documentTypeLabel", document.getDocumentTypeLabel());
+        values.put("businessVersion", document.getBusinessVersion());
+        values.put("deptId", document.getDeptId());
+        values.put("deptName", document.getDeptName());
+        values.put("publishDate", document.getPublishDate() == null ? null : document.getPublishDate().toString());
+        values.put("summary", document.getSummary());
+        values.put("content", document.getContent());
+        values.put("productType", document.getProductType());
+        values.put("jobNo", document.getJobNo());
+        values.put("witnessPoint", document.getWitnessPoint());
+        values.put("workArea", document.getWorkArea());
+        values.put("componentName", document.getComponentName());
+        values.put("authorId", document.getAuthorId());
+        values.put("authorName", document.getAuthorName());
+        values.put("tags", document.getTags() == null ? List.of() : document.getTags());
+        List<Map<String, Object>> attachmentRefs = (document.getAttachments() == null ? List.<SfKnowledgeAttachment>of() : document.getAttachments())
+                .stream().map(attachment -> {
+                    Map<String, Object> ref = new LinkedHashMap<>();
+                    ref.put("attachmentId", attachment.getAttachmentId());
+                    ref.put("originalName", attachment.getOriginalName());
+                    ref.put("description", attachment.getDescription());
+                    ref.put("extension", attachment.getExtension());
+                    ref.put("mimeType", attachment.getMimeType());
+                    ref.put("fileSize", attachment.getFileSize());
+                    return ref;
+                }).toList();
+        values.put("attachments", attachmentRefs);
+        return new JSONObject(values);
+    }
+
+    private String diffSummary(JSONObject previous, JSONObject next)
+    {
+        List<String> changed = SNAPSHOT_FIELD_LABELS.entrySet().stream()
+                .filter(entry -> !Objects.equals(normalizedSnapshotValue(previous.get(entry.getKey())),
+                        normalizedSnapshotValue(next.get(entry.getKey()))))
+                .map(Map.Entry::getValue).toList();
+        return changed.isEmpty() ? "保存文档（无业务字段变化）" : "修改：" + String.join("、", changed);
+    }
+
+    private Object normalizedSnapshotValue(Object value)
+    {
+        if (value instanceof JSONArray array)
+        {
+            List<String> normalized = array.stream().map(JSON::toJSONString).sorted().toList();
+            return normalized;
+        }
+        return value;
+    }
+
+    private void hydrateCurrentRelations(SfKnowledgeDocument document)
+    {
+        document.setTags(documentMapper.selectDocumentTags(document.getDocumentId()));
+        document.setAttachments(attachmentService.selectCurrentAttachments(document.getDocumentId()));
+    }
+
+    private SfKnowledgeDocument requireActiveDocument(Long documentId)
+    {
+        if (documentId == null)
+        {
+            throw new ServiceException("文档标识不能为空");
+        }
+        SfKnowledgeDocument document = documentMapper.selectKnowledgeDocumentById(documentId);
+        if (document == null)
+        {
+            throw new ServiceException("知识文档不存在或已删除");
+        }
+        return document;
+    }
+
+    private void normalizeQuery(SfKnowledgeDocument query)
+    {
+        query.setFilter(trimToNull(query.getFilter()));
+        query.setDocumentTypeValue(trimToNull(query.getDocumentTypeValue()));
+        query.setProductType(trimToNull(query.getProductType()));
+        query.setTag(trimToNull(query.getTag()));
+        query.setSearchScope(switch (trimToEmpty(query.getSearchScope()))
+        {
+            case "title", "attachment" -> query.getSearchScope().trim();
+            default -> "full";
+        });
+        query.setSortMode(switch (trimToEmpty(query.getSortMode()))
+        {
+            case "latest", "hot" -> query.getSortMode().trim();
+            default -> "updated";
+        });
+        query.setTimeRange(switch (trimToEmpty(query.getTimeRange()))
+        {
+            case "7d", "30d", "1y" -> query.getTimeRange().trim();
+            default -> "";
+        });
+    }
+
+    private List<String> normalizeTags(List<String> input)
+    {
+        if (input == null)
+        {
+            return List.of();
+        }
+        LinkedHashSet<String> values = new LinkedHashSet<>();
+        for (String tag : input)
+        {
+            String normalized = trimToNull(tag);
+            if (normalized == null)
+            {
+                continue;
+            }
+            if (normalized.length() > 30)
+            {
+                throw new ServiceException("单个标签长度不能超过30个字符");
+            }
+            values.add(normalized);
+        }
+        if (values.size() > 20)
+        {
+            throw new ServiceException("每篇文档最多维护20个标签");
+        }
+        return new ArrayList<>(values);
+    }
+
+    private String trimToNull(String value)
+    {
+        String trimmed = value == null ? null : value.trim();
+        return trimmed == null || trimmed.isEmpty() ? null : trimmed;
+    }
+
+    private String trimToEmpty(String value)
+    {
+        return value == null ? "" : value.trim();
+    }
+
+    private record ValidatedDocument(String documentTypeValue, String documentTypeLabel,
+            String deptName, List<String> tags, List<Long> attachmentIds)
+    {
+    }
+}

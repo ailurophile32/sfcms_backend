@@ -122,6 +122,10 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         List<Map<String, Object>> formTypes = new ArrayList<>();
         for (BusinessFormKey form : BusinessFormKey.values())
         {
+            if (form.legacyMenuId() == null)
+            {
+                continue;
+            }
             Map<String, Object> option = option(form.formName(), form.legacyMenuId());
             option.put("formKey", form.code());
             formTypes.add(option);

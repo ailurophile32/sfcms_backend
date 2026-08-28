@@ -465,7 +465,32 @@ public final class TableConfigurationRegistry
                 "businessNo", "flowName", "nodeName", "operatorUserName",
                 "operatorRoleName", "eventType", "resultType", "toNodeName",
                 "processContent", "opinion", "operateTime");
+        register(tables, createKnowledgeDocumentDefinition());
         return Collections.unmodifiableMap(tables);
+    }
+
+    /** 构造问题知识库表格视图的代码默认列，操作列不进入个人配置。 */
+    private static TableDefinition createKnowledgeDocumentDefinition()
+    {
+        Map<String, ColumnDefinition> columns = orderedColumns(
+                listColumn("documentNo", "文档编号", 150, 1),
+                listColumn("title", "标题", 240, 2),
+                listColumn("documentTypeLabel", "文档类型", 120, 3),
+                listColumn("productType", "产品类型", 130, 4),
+                listColumn("businessVersion", "业务版本", 100, 5),
+                listColumn("deptName", "所属部门", 150, 6),
+                listColumn("publishDate", "发布日期", 120, 7),
+                listColumn("tags", "标签", 200, 8),
+                listColumn("viewCount", "浏览次数", 100, 9),
+                listColumn("lastModifiedByName", "最近修改人", 120, 10),
+                listColumn("updateTime", "最近修改时间", 180, 11));
+        return new TableDefinition(
+                "knowledge-base-documents",
+                "问题知识库",
+                columns.keySet(),
+                columns,
+                List.of(),
+                Collections.emptyMap());
     }
 
     /** 构造生产调度主列表及新增、编辑表单的完整代码元数据。 */

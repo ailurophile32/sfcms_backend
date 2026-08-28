@@ -1,0 +1,44 @@
+package com.liangyu.system.config;
+
+import com.liangyu.system.service.ISfKnowledgeAttachmentService;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.scheduling.annotation.EnableScheduling;
+import org.springframework.scheduling.annotation.Scheduled;
+
+/**
+ * 知识库临时附件清理调度。
+ *
+ * 功能职责：每天清理超过24小时且从未绑定业务文档的临时文件。
+ * 约束：已绑定附件及历史修订引用附件永不进入该清理路径。
+ */
+@Slf4j
+@Configuration
+@EnableScheduling
+public class KnowledgeBaseSchedulingConfiguration
+{
+    private final ISfKnowledgeAttachmentService attachmentService;
+
+    public KnowledgeBaseSchedulingConfiguration(ISfKnowledgeAttachmentService attachmentService)
+    {
+        this.attachmentService = attachmentService;
+    }
+
+    /** 每日02:30执行未绑定临时附件补偿清理。 */
+    @Scheduled(cron = "0 30 2 * * *")
+    public void cleanupExpiredTemporaryAttachments()
+    {
+        try
+        {
+            int cleaned = attachmentService.cleanupExpiredTemporaryAttachments();
+            if (cleaned > 0)
+            {
+                log.info("知识库过期临时附件清理完成 count={}", cleaned);
+            }
+        }
+        catch (Exception exception)
+        {
+            log.error("知识库过期临时附件清理失败", exception);
+        }
+    }
+}
