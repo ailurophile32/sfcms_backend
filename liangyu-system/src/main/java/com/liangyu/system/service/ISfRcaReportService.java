@@ -3,7 +3,9 @@ package com.liangyu.system.service;
 import com.alibaba.fastjson2.JSONObject;
 import com.liangyu.system.domain.SfRcaReport;
 import com.liangyu.system.domain.dto.SfRcaAnalysisAutosaveRequest;
+import com.liangyu.system.domain.dto.SfRcaAnalysisFillSaveRequest;
 import com.liangyu.system.domain.dto.SfRcaMeasureExecutionAutosaveRequest;
+import com.liangyu.system.domain.dto.SfRcaMeasureFillSaveRequest;
 import com.liangyu.system.domain.vo.SfRcaReportExportVo;
 import com.liangyu.system.domain.vo.SfRcaSourcePlanOptionVo;
 import jakarta.servlet.http.HttpServletResponse;
@@ -39,6 +41,17 @@ public interface ISfRcaReportService
     /** 保存当前阶段并发起或办理流程；合并节点执行人只合并自己的措施行。 */
     SfRcaReport submitRcaReport(Long reportId, SfRcaReport incoming, String operName,
             String operatorDisplayName, Long userId, boolean hasDraftSubmitPermission);
+    /** 当前节点真实流程办理人暂存当前节点表单字段，不推进工作流或生成流程日志。 */
+    SfRcaReport saveRcaDraft(Long reportId, SfRcaReport incoming, String operName, Long userId,
+            boolean hasDraftSubmitPermission);
+    /** 分析协填人通过抽屉保存本人授权字段，不推进工作流或生成流程日志。 */
+    SfRcaReport saveAnalysisFill(Long reportId, SfRcaAnalysisFillSaveRequest request, String operName, Long userId);
+    /** 判断当前用户是否持有当前轮原因分析协填待办，可用于 Controller 权限。 */
+    boolean canSaveAnalysisFill(Long reportId, Long userId);
+    /** 措施执行人通过抽屉保存本人所有措施行执行字段，不推进工作流或生成流程日志。 */
+    SfRcaReport saveMeasureFill(Long reportId, SfRcaMeasureFillSaveRequest request, String operName, Long userId);
+    /** 判断当前用户是否持有当前轮纠正措施协填待办，可用于 Controller 权限。 */
+    boolean canSaveMeasureFill(Long reportId, Long userId);
     /** 自动保存组织原因分析文本字段，不推进工作流或生成流程日志。 */
     SfRcaReport autosaveAnalysis(Long reportId, SfRcaAnalysisAutosaveRequest request, String operName, Long userId);
     /** 判断当前用户是否持有当前轮原因分析协填待办。 */

@@ -14,7 +14,9 @@ import com.liangyu.common.utils.poi.ExcelUtil;
 import com.liangyu.framework.web.service.PermissionService;
 import com.liangyu.system.domain.SfRcaReport;
 import com.liangyu.system.domain.dto.SfRcaAnalysisAutosaveRequest;
+import com.liangyu.system.domain.dto.SfRcaAnalysisFillSaveRequest;
 import com.liangyu.system.domain.dto.SfRcaMeasureExecutionAutosaveRequest;
+import com.liangyu.system.domain.dto.SfRcaMeasureFillSaveRequest;
 import com.liangyu.system.domain.vo.SfRcaReportExportVo;
 import com.liangyu.system.service.ISfRcaReportService;
 import com.liangyu.system.utils.SfRcaReportOrderBy;
@@ -108,7 +110,30 @@ public class SfRcaReportController extends BaseController
     public AjaxResult submit(@PathVariable Long reportId, @RequestBody(required = false) SfRcaReport report)
     { return success(rcaService.submitRcaReport(reportId, report, getUsername(), operatorDisplayName(), SecurityUtils.getUserId(), hasDraftSubmitPermission())); }
 
-    /** 自动保存原因分析文本字段；只落当前节点表单 JSON，不推进流程也不写流程日志。 */
+    /** 当前节点真实办理人暂存当前节点表单字段，不推进流程也不写流程日志。 */
+    @Log(title = "RCA暂存", businessType = BusinessType.UPDATE)
+    @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).RCA.code()) or @ss.hasAnyPermi('planManagement:rca:add,planManagement:rca:edit')")
+    @PostMapping("/{reportId}/draft")
+    public AjaxResult draft(@PathVariable Long reportId, @RequestBody(required = false) SfRcaReport report)
+    { return success(rcaService.saveRcaDraft(reportId, report, getUsername(), SecurityUtils.getUserId(), hasDraftSubmitPermission())); }
+
+    /** 原因分析协填抽屉保存本人字段，不推进流程也不写流程日志。 */
+    @Log(title = "RCA原因分析协填保存", businessType = BusinessType.UPDATE)
+    @PreAuthorize("@sfRcaReportServiceImpl.canSaveAnalysisFill(#reportId, T(com.liangyu.common.utils.SecurityUtils).getUserId())")
+    @PostMapping("/{reportId}/analysisFill")
+    public AjaxResult analysisFill(@PathVariable Long reportId,
+            @RequestBody(required = false) SfRcaAnalysisFillSaveRequest request)
+    { return success(rcaService.saveAnalysisFill(reportId, request, getUsername(), SecurityUtils.getUserId())); }
+
+    /** 纠正措施协填抽屉保存本人措施字段，不推进流程也不写流程日志。 */
+    @Log(title = "RCA纠正措施协填保存", businessType = BusinessType.UPDATE)
+    @PreAuthorize("@sfRcaReportServiceImpl.canSaveMeasureFill(#reportId, T(com.liangyu.common.utils.SecurityUtils).getUserId())")
+    @PostMapping("/{reportId}/measureFill")
+    public AjaxResult measureFill(@PathVariable Long reportId,
+            @RequestBody(required = false) SfRcaMeasureFillSaveRequest request)
+    { return success(rcaService.saveMeasureFill(reportId, request, getUsername(), SecurityUtils.getUserId())); }
+
+    /** 兼容旧原因分析失焦保存；新前端只调用 analysisFill。 */
     @Log(title = "RCA原因分析自动保存", businessType = BusinessType.UPDATE)
     @PreAuthorize("@sfRcaReportServiceImpl.canAutosaveAnalysis(#reportId, T(com.liangyu.common.utils.SecurityUtils).getUserId())")
     @PostMapping("/{reportId}/analysisAutosave")
@@ -116,7 +141,7 @@ public class SfRcaReportController extends BaseController
             @RequestBody(required = false) SfRcaAnalysisAutosaveRequest request)
     { return success(rcaService.autosaveAnalysis(reportId, request, getUsername(), SecurityUtils.getUserId())); }
 
-    /** 自动保存纠正措施执行字段；只落当前执行人本人措施行，不推进流程也不写流程日志。 */
+    /** 兼容旧纠正措施失焦保存；新前端只调用 measureFill。 */
     @Log(title = "RCA纠正措施自动保存", businessType = BusinessType.UPDATE)
     @PreAuthorize("@sfRcaReportServiceImpl.canAutosaveMeasureExecution(#reportId, T(com.liangyu.common.utils.SecurityUtils).getUserId())")
     @PostMapping("/{reportId}/measureExecutionAutosave")
