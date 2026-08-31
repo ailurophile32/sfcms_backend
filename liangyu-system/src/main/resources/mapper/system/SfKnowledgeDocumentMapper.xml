@@ -19,6 +19,10 @@
         <result property="witnessPoint" column="witness_point"/>
         <result property="workArea" column="work_area"/>
         <result property="componentName" column="component_name"/>
+        <result property="rcaReportId" column="rca_report_id"/>
+        <result property="rcaNo" column="rca_no"/>
+        <result property="ncrNo" column="ncr_no"/>
+        <result property="rcaStatus" column="rca_status"/>
         <result property="currentRevisionNo" column="current_revision_no"/>
         <result property="viewCount" column="view_count"/>
         <result property="authorId" column="author_id"/>
@@ -40,6 +44,7 @@
         d.document_id, d.document_no, d.title, d.document_type_value, d.document_type_label,
         d.business_version, d.dept_id, d.dept_name, d.publish_date, d.summary, d.content,
         d.product_type, d.job_no, d.witness_point, d.work_area, d.component_name,
+        d.rca_report_id, d.rca_no, d.ncr_no, d.rca_status,
         d.current_revision_no, d.view_count, d.author_id, d.author_name,
         d.last_modified_by_id, d.last_modified_by_name, d.del_flag,
         d.deleted_by_id, d.deleted_by_name, d.delete_reason,
@@ -50,6 +55,7 @@
         d.document_id, d.document_no, d.title, d.document_type_value, d.document_type_label,
         d.business_version, d.dept_id, d.dept_name, d.publish_date, d.summary,
         d.product_type, d.job_no, d.witness_point, d.work_area, d.component_name,
+        d.rca_report_id, d.rca_no, d.ncr_no, d.rca_status,
         d.current_revision_no, d.view_count, d.author_id, d.author_name,
         d.last_modified_by_id, d.last_modified_by_name, d.create_by, d.create_time,
         d.update_by, d.update_time,
@@ -102,6 +108,8 @@
                             or d.witness_point like concat('%', #{filter}, '%')
                             or d.work_area like concat('%', #{filter}, '%')
                             or d.component_name like concat('%', #{filter}, '%')
+                            or d.rca_no like concat('%', #{filter}, '%')
+                            or d.ncr_no like concat('%', #{filter}, '%')
                             or exists (select 1 from sf_kb_document_tag t
                                 where t.document_id = d.document_id and t.del_flag = '0'
                                   and t.tag_name like concat('%', #{filter}, '%'))
@@ -132,13 +140,15 @@
         insert into sf_kb_document(
             document_no, title, document_type_value, document_type_label, business_version,
             dept_id, dept_name, publish_date, summary, content, product_type, job_no,
-            witness_point, work_area, component_name, current_revision_no, view_count,
+            witness_point, work_area, component_name, rca_report_id, rca_no, ncr_no, rca_status,
+            current_revision_no, view_count,
             author_id, author_name, last_modified_by_id, last_modified_by_name,
             del_flag, create_by, create_time, update_by, update_time
         ) values (
             #{documentNo}, #{title}, #{documentTypeValue}, #{documentTypeLabel}, #{businessVersion},
             #{deptId}, #{deptName}, #{publishDate}, #{summary}, #{content}, #{productType}, #{jobNo},
-            #{witnessPoint}, #{workArea}, #{componentName}, #{currentRevisionNo}, 0,
+            #{witnessPoint}, #{workArea}, #{componentName}, #{rcaReportId}, #{rcaNo}, #{ncrNo}, #{rcaStatus},
+            #{currentRevisionNo}, 0,
             #{authorId}, #{authorName}, #{lastModifiedById}, #{lastModifiedByName},
             '0', #{createBy}, sysdate(), #{updateBy}, sysdate()
         )
@@ -151,7 +161,9 @@
             dept_id = #{document.deptId}, dept_name = #{document.deptName}, publish_date = #{document.publishDate},
             summary = #{document.summary}, content = #{document.content}, product_type = #{document.productType},
             job_no = #{document.jobNo}, witness_point = #{document.witnessPoint}, work_area = #{document.workArea},
-            component_name = #{document.componentName}, current_revision_no = #{document.currentRevisionNo},
+            component_name = #{document.componentName}, rca_report_id = #{document.rcaReportId},
+            rca_no = #{document.rcaNo}, ncr_no = #{document.ncrNo}, rca_status = #{document.rcaStatus},
+            current_revision_no = #{document.currentRevisionNo},
             last_modified_by_id = #{document.lastModifiedById}, last_modified_by_name = #{document.lastModifiedByName},
             update_by = #{document.updateBy}, update_time = sysdate()
         where document_id = #{document.documentId} and del_flag = '0'
