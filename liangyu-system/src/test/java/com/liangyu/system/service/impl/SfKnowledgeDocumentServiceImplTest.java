@@ -72,6 +72,37 @@ class SfKnowledgeDocumentServiceImplTest
     }
 
     @Test
+    void keepsWhitelistedListSortBeforeMapperQuery()
+    {
+        SfKnowledgeDocument query = new SfKnowledgeDocument();
+        query.setSortField("title");
+        query.setSortOrder("ascend");
+        when(documentMapper.selectKnowledgeDocumentList(query)).thenReturn(List.of());
+
+        service.selectKnowledgeDocumentList(query);
+
+        assertEquals("title", query.getSortField());
+        assertEquals("ascend", query.getSortOrder());
+        verify(documentMapper).selectKnowledgeDocumentList(query);
+    }
+
+    @Test
+    void dropsUnknownListSortAndKeepsExistingSortMode()
+    {
+        SfKnowledgeDocument query = new SfKnowledgeDocument();
+        query.setSortField("title desc");
+        query.setSortOrder("ascend");
+        query.setSortMode("hot");
+        when(documentMapper.selectKnowledgeDocumentList(query)).thenReturn(List.of());
+
+        service.selectKnowledgeDocumentList(query);
+
+        assertEquals(null, query.getSortField());
+        assertEquals(null, query.getSortOrder());
+        assertEquals("hot", query.getSortMode());
+    }
+
+    @Test
     void rejectsFuturePublishDateBeforeWritingDocument()
     {
         ServiceException exception = assertThrows(ServiceException.class,

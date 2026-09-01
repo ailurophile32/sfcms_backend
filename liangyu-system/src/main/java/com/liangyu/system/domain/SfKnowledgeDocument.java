@@ -62,8 +62,12 @@ public class SfKnowledgeDocument extends BaseEntity
     private String filter;
     /** full/title/attachment，仅参与查询。 */
     private String searchScope;
-    /** updated/latest/hot，仅参与查询。 */
+    /** updated/latest/hot，仅参与卡片查询默认排序。 */
     private String sortMode;
+    /** 列表表头排序字段，仅允许服务层白名单值。 */
+    private String sortField;
+    /** ascend/descend，仅在 sortField 有效时参与查询。 */
+    private String sortOrder;
     /** 7d/30d/1y，仅参与查询。 */
     private String timeRange;
     /** 单标签筛选，仅参与查询。 */

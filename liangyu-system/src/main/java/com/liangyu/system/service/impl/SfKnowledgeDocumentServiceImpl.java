@@ -477,6 +477,16 @@ public class SfKnowledgeDocumentServiceImpl implements ISfKnowledgeDocumentServi
             case "latest", "hot" -> query.getSortMode().trim();
             default -> "updated";
         });
+        // 表头排序字段必须在服务层收敛为白名单，Mapper 只消费稳定值，禁止请求值进入 SQL 标识符。
+        String sortField = switch (trimToEmpty(query.getSortField()))
+        {
+            case "documentNo", "title", "documentTypeLabel", "productType", "businessVersion", "deptName",
+                    "publishDate", "viewCount", "lastModifiedByName", "updateTime" -> query.getSortField().trim();
+            default -> null;
+        };
+        query.setSortField(sortField);
+        query.setSortOrder(sortField == null ? null
+                : "ascend".equals(trimToEmpty(query.getSortOrder())) ? "ascend" : "descend");
         query.setTimeRange(switch (trimToEmpty(query.getTimeRange()))
         {
             case "7d", "30d", "1y" -> query.getTimeRange().trim();

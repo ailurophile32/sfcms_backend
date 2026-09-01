@@ -120,9 +120,32 @@
         </where>
         order by
         <choose>
-            <when test="sortMode == 'latest'">d.publish_date desc, d.document_id desc</when>
-            <when test="sortMode == 'hot'">d.view_count desc, d.update_time desc, d.document_id desc</when>
-            <otherwise>d.update_time desc, d.document_id desc</otherwise>
+            <!-- 列表表头排序只映射服务层白名单字段，不使用 ${} 动态拼接列名。 -->
+            <when test="sortField != null and sortField != ''">
+                <choose>
+                    <when test="sortField == 'documentNo'">d.document_no</when>
+                    <when test="sortField == 'title'">d.title</when>
+                    <when test="sortField == 'documentTypeLabel'">d.document_type_label</when>
+                    <when test="sortField == 'productType'">d.product_type</when>
+                    <when test="sortField == 'businessVersion'">d.business_version</when>
+                    <when test="sortField == 'deptName'">d.dept_name</when>
+                    <when test="sortField == 'publishDate'">d.publish_date</when>
+                    <when test="sortField == 'viewCount'">d.view_count</when>
+                    <when test="sortField == 'lastModifiedByName'">d.last_modified_by_name</when>
+                    <otherwise>d.update_time</otherwise>
+                </choose>
+                <choose>
+                    <when test="sortOrder == 'ascend'">asc</when>
+                    <otherwise>desc</otherwise>
+                </choose>, d.document_id desc
+            </when>
+            <otherwise>
+                <choose>
+                    <when test="sortMode == 'latest'">d.publish_date desc, d.document_id desc</when>
+                    <when test="sortMode == 'hot'">d.view_count desc, d.update_time desc, d.document_id desc</when>
+                    <otherwise>d.update_time desc, d.document_id desc</otherwise>
+                </choose>
+            </otherwise>
         </choose>
     </select>
 
