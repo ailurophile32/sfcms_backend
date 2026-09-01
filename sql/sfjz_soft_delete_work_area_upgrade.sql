@@ -71,15 +71,15 @@ DROP PROCEDURE `sp_sfjz_plan_ledger_upgrade_check`$$
 DELIMITER ;
 
 ALTER TABLE `sf_component_plan`
-  ADD COLUMN `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL DEFAULT '0' COMMENT '删除标志（0代表存在 2代表删除）' AFTER `job_no_count`,
+  ADD COLUMN `del_flag` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL DEFAULT '0' COMMENT '删除标记：0未删除，删除后写入本行自增主键值' AFTER `job_no_count`,
   ADD INDEX `idx_sf_cp_del_flag` (`del_flag`) USING BTREE;
 
 ALTER TABLE `sf_component_plan_detail`
-  ADD COLUMN `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL DEFAULT '0' COMMENT '删除标志（0代表存在 2代表删除）' AFTER `work_area`,
+  ADD COLUMN `del_flag` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL DEFAULT '0' COMMENT '删除标记：0未删除，删除后写入本行自增主键值' AFTER `work_area`,
   ADD INDEX `idx_sf_cpd_plan_del` (`plan_id`, `del_flag`) USING BTREE;
 
 ALTER TABLE `sf_supervision_agreement`
-  ADD COLUMN `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL DEFAULT '0' COMMENT '删除标志（0代表存在 2代表删除）' AFTER `remind_status`,
+  ADD COLUMN `del_flag` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL DEFAULT '0' COMMENT '删除标记：0未删除，删除后写入本行自增主键值' AFTER `remind_status`,
   ADD INDEX `idx_sf_sa_del_flag` (`del_flag`) USING BTREE;
 
 UPDATE `sf_dict_data` dict_data

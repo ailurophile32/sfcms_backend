@@ -13,6 +13,11 @@ public interface SfKnowledgeDocumentMapper
 
     SfKnowledgeDocument selectKnowledgeDocumentByIdForUpdate(Long documentId);
 
+    SfKnowledgeDocument selectKnowledgeDocumentByRcaReportIdForUpdate(Long rcaReportId);
+
+    /** 查询 RCA 删除会影响的有效知识库文档，用于提示和级联软删除。 */
+    List<SfKnowledgeDocument> selectKnowledgeDocumentsByRcaReportIds(@Param("rcaReportIds") Long[] rcaReportIds);
+
     int insertKnowledgeDocument(SfKnowledgeDocument document);
 
     int updateKnowledgeDocument(@Param("document") SfKnowledgeDocument document,

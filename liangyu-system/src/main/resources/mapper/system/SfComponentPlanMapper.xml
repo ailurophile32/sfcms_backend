@@ -114,7 +114,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <update id="softDeleteComponentPlanByIds">
         update sf_component_plan
-        set del_flag = '2',
+        set del_flag = cast(plan_id as char),
             update_by = #{updateBy},
             update_time = sysdate()
         where del_flag = '0'
@@ -131,7 +131,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             update_by = #{updateBy},
             update_time = sysdate()
         where plan_id = #{planId}
-          and del_flag = '2'
+          and del_flag &lt;&gt; '0'
     </update>
 
     <select id="selectComponentPlanDetailList" parameterType="com.liangyu.system.domain.SfComponentPlanDetail" resultMap="SfComponentPlanDetailResult">
@@ -243,12 +243,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             update_by = #{updateBy},
             update_time = sysdate()
         where detail_id = #{detailId}
-          and del_flag = '2'
+          and del_flag &lt;&gt; '0'
     </update>
 
     <update id="softDeleteComponentPlanDetailByIds">
         update sf_component_plan_detail
-        set del_flag = '2',
+        set del_flag = cast(detail_id as char),
             update_by = #{updateBy},
             update_time = sysdate()
         where del_flag = '0'
@@ -260,7 +260,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <update id="softDeleteComponentPlanDetailByPlanIds">
         update sf_component_plan_detail
-        set del_flag = '2',
+        set del_flag = cast(detail_id as char),
             update_by = #{updateBy},
             update_time = sysdate()
         where del_flag = '0'
@@ -272,7 +272,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <update id="softDeleteComponentPlanDetailByPlanId">
         update sf_component_plan_detail
-        set del_flag = '2',
+        set del_flag = cast(detail_id as char),
             update_by = #{updateBy},
             update_time = sysdate()
         where plan_id = #{planId}

@@ -103,7 +103,7 @@ public class SysLoginService
         {
             throw new ServiceException("工号" + userName + "不存在");
         }
-        if (UserStatus.DELETED.getCode().equals(user.getDelFlag()))
+        if (!UserStatus.OK.getCode().equals(user.getDelFlag()))
         {
             throw new ServiceException("SSO user deleted");
         }

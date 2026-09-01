@@ -12,6 +12,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="dictName"   column="dict_name"   />
         <result property="dictType"   column="dict_type"   />
         <result property="status"     column="status"      />
+        <result property="delFlag"    column="del_flag"    />
         <result property="dataCount"  column="data_count"  />
         <result property="enabledDataCount" column="enabled_data_count" />
         <result property="createBy"   column="create_by"   />
@@ -35,9 +36,9 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                   from sf_dict_ref r
                   left join sys_menu rm on r.menu_id = rm.menu_id
                  where r.dict_id = d.dict_id) as ref_pages,
-               d.dict_name, d.dict_type, d.status,
-               (select count(1) from sf_dict_data dd where dd.dict_id = d.dict_id) as data_count,
-               (select count(1) from sf_dict_data dd where dd.dict_id = d.dict_id and dd.status = '0') as enabled_data_count,
+               d.dict_name, d.dict_type, d.status, d.del_flag,
+               (select count(1) from sf_dict_data dd where dd.dict_id = d.dict_id and dd.del_flag = '0') as data_count,
+               (select count(1) from sf_dict_data dd where dd.dict_id = d.dict_id and dd.del_flag = '0' and dd.status = '0') as enabled_data_count,
                d.create_by, d.create_time, d.update_by, d.update_time, d.remark
         from sf_dict_type d
         left join sys_menu m on d.menu_id = m.menu_id
@@ -46,6 +47,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <select id="selectDictTypeList" parameterType="com.liangyu.system.domain.SfDictType" resultMap="SfDictTypeResult">
         <include refid="selectDictTypeVo"/>
         <where>
+            d.del_flag = '0'
             <if test="params.exportDictIds != null and params.exportDictIds.size() > 0">
                 AND d.dict_id in
                 <foreach collection="params.exportDictIds" item="exportDictId" open="(" separator="," close=")">
@@ -97,17 +99,18 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <select id="selectDictTypeById" parameterType="Long" resultMap="SfDictTypeResult">
         <include refid="selectDictTypeVo"/>
-        where d.dict_id = #{dictId}
+        where d.dict_id = #{dictId} and d.del_flag = '0'
     </select>
 
     <select id="selectDictTypeByType" parameterType="String" resultMap="SfDictTypeResult">
         <include refid="selectDictTypeVo"/>
-        where d.dict_type = #{dictType}
+        where d.dict_type = #{dictType} and d.del_flag = '0'
     </select>
 
     <select id="selectDictTypeByMenuIdAndType" parameterType="com.liangyu.system.domain.SfDictType" resultMap="SfDictTypeResult">
         <include refid="selectDictTypeVo"/>
         where d.dict_type = #{dictType}
+          and d.del_flag = '0'
           and (
               d.menu_id = #{menuId}
               or exists (select 1 from sf_dict_ref r where r.dict_id = d.dict_id and r.menu_id = #{menuId})
@@ -117,6 +120,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <select id="checkDictTypeUnique" parameterType="com.liangyu.system.domain.SfDictType" resultMap="SfDictTypeResult">
         <include refid="selectDictTypeVo"/>
         where d.dict_type = #{dictType}
+        and d.del_flag = '0'
         <if test="dictId != null">
             and d.dict_id != #{dictId}
         </if>
@@ -147,6 +151,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         from sf_dict_type t
         inner join sf_dict_ref r on r.dict_id = t.dict_id
         where t.dict_type = #{dictType}
+        and t.del_flag = '0'
         <if test="dictId != null">
             and t.dict_id != #{dictId}
         </if>
@@ -165,7 +170,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             </foreach>
         ) selected_ref
         left join sys_menu m on selected_ref.menu_id = m.menu_id
-        where m.menu_id is null or m.menu_type != 'C'
+        where m.menu_id is null or m.menu_type != 'C' or m.del_flag &lt;&gt; '0'
     </select>
 
     <select id="countDictTypeUsage" parameterType="Long" resultType="Integer">
@@ -173,6 +178,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         from sf_dict_type t
         inner join sf_dict_data d on t.dict_id = d.dict_id
         where t.dict_id = #{dictId}
+          and t.del_flag = '0'
+          and d.del_flag = '0'
           and (
             (t.dict_type = 'external_company' and exists (
                 select 1 from sys_user u
@@ -184,39 +191,39 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             ))
             or (t.dict_type = 'work_area' and exists (
                 select 1 from sf_witness_point_template w
-                where w.work_area = d.dict_value or w.work_area = d.dict_label
+                where w.del_flag = '0' and (w.work_area = d.dict_value or w.work_area = d.dict_label)
             ))
             or (t.dict_type = 'work_area' and exists (
                 select 1 from sf_component_plan_detail c
-                where c.work_area = d.dict_value or c.work_area = d.dict_label
+                where c.del_flag = '0' and (c.work_area = d.dict_value or c.work_area = d.dict_label)
             ))
             or (t.dict_type = 'work_area' and exists (
                 select 1 from sf_dispatch_plan_detail p
-                where p.work_area = d.dict_value or p.work_area = d.dict_label
+                where p.del_flag = '0' and (p.work_area = d.dict_value or p.work_area = d.dict_label)
             ))
             or (t.dict_type = 'work_area' and exists (
                 select 1 from sf_work_area_staff w
-                where w.work_area = d.dict_value or w.work_area = d.dict_label
+                where w.del_flag = '0' and (w.work_area = d.dict_value or w.work_area = d.dict_label)
             ))
             or (t.dict_type = 'agreement_status' and exists (
                 select 1 from sf_supervision_agreement a
-                where cast(a.agreement_status as char) = d.dict_value
+                where a.del_flag = '0' and cast(a.agreement_status as char) = d.dict_value
             ))
             or (t.dict_type = 'supervisor_party' and exists (
                 select 1 from sf_supervision_agreement a
-                where a.supervisor_party = d.dict_value or a.supervisor_party = d.dict_label
+                where a.del_flag = '0' and (a.supervisor_party = d.dict_value or a.supervisor_party = d.dict_label)
             ))
             or (t.dict_type = 'sf_decompose_status' and exists (
                 select 1 from sf_supervision_agreement a
-                where a.decompose_status = d.dict_value or a.decompose_status = d.dict_label
+                where a.del_flag = '0' and (a.decompose_status = d.dict_value or a.decompose_status = d.dict_label)
             ))
             or (t.dict_type = 'witness_point' and exists (
                 select 1 from sf_witness_point_template w
-                where w.witness_point = d.dict_value
+                where w.del_flag = '0' and w.witness_point = d.dict_value
             ))
             or (t.dict_type = 'plan_process' and exists (
                 select 1 from sf_witness_point_template w
-                where w.plan_process = d.dict_value
+                where w.del_flag = '0' and w.plan_process = d.dict_value
             ))
           )
     </select>
@@ -248,7 +255,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="updateBy != null and updateBy != ''">update_by = #{updateBy},</if>
             update_time = sysdate()
         </set>
-        where dict_id = #{dictId}
+        where dict_id = #{dictId} and del_flag = '0'
     </update>
 
     <insert id="insertRefs">
@@ -273,13 +280,13 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="updateBy != null and updateBy != ''">update_by = #{updateBy},</if>
             update_time = sysdate()
         </set>
-        where dict_id in
+        where del_flag = '0' and dict_id in
         <foreach collection="dictIds" item="dictId" open="(" separator="," close=")">
             #{dictId}
         </foreach>
     </update>
 
     <delete id="deleteDictTypeById" parameterType="Long">
-        delete from sf_dict_type where dict_id = #{dictId}
+        update sf_dict_type set del_flag = cast(dict_id as char), update_time = sysdate() where dict_id = #{dictId} and del_flag = '0'
     </delete>
 </mapper>

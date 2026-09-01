@@ -47,7 +47,8 @@ ALTER TABLE `sf_component_plan_detail`
     `ref_drawing_no`,
     `component_name`,
     `process_name`,
-    `start_date`
+    `start_date`,
+    `del_flag`
   ) USING BTREE;
 
 -- 验证结果：应返回新六列唯一索引，参考图号列应为 varchar(100)、NOT NULL、默认空字符串。

@@ -93,7 +93,7 @@ public class SysUser extends BaseEntity
     @Excel(name = "激活", readConverterExp = "Y=是,N=否", sort = 10, comment = "仅可填写：是、否。")
     private String activeFlag;
 
-    /** 删除标志（0代表存在 2代表删除） */
+    /** 删除标记：0未删除，删除后写入本行用户ID */
     private String delFlag;
 
     /** 最后登录IP */

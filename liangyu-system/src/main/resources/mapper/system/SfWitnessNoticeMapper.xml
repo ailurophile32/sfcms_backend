@@ -295,11 +295,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <delete id="deleteWitnessNoticeByIds">
         update sf_witness_notice
-        set del_flag = '2',
+        set del_flag = cast(notice_id as char),
             active_key = null,
             update_by = #{updateBy},
             update_time = sysdate()
-        where notice_id in
+        where del_flag = '0'
+          and notice_id in
         <foreach collection="noticeIds" item="noticeId" open="(" separator="," close=")">
             #{noticeId}
         </foreach>

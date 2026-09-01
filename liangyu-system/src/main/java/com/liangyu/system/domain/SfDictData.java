@@ -57,6 +57,9 @@ public class SfDictData extends BaseEntity
     @Excel(name = "状态", readConverterExp = "0=启用,1=停用")
     private String status;
 
+    /** 删除标记：0未删除，删除后写入本行字典数据主键 */
+    private String delFlag;
+
     public boolean getDefault()
     {
         return Integer.valueOf(1).equals(this.isDefault);

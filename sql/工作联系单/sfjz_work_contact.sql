@@ -14,7 +14,7 @@ CREATE TABLE IF NOT EXISTS `sf_work_contact` (
   `involved_dept_json` text COMMENT '涉及事业部快照JSON（部门ID和名称）',
   `supervision_opinion` text NOT NULL COMMENT '监造意见',
   `feedback_attachment_json` text COMMENT '反馈附件元数据JSON',
-  `del_flag` char(1) NOT NULL DEFAULT '0' COMMENT '删除标志（0存在 2删除）',
+  `del_flag` varchar(20) NOT NULL DEFAULT '0' COMMENT '删除标记：0未删除，删除后写入本行自增主键值',
   `revision` int unsigned NOT NULL DEFAULT 0 COMMENT '乐观并发版本号',
   `remark` varchar(500) DEFAULT NULL COMMENT '备注',
   `create_by` varchar(64) DEFAULT '' COMMENT '创建者',
@@ -22,7 +22,7 @@ CREATE TABLE IF NOT EXISTS `sf_work_contact` (
   `update_by` varchar(64) DEFAULT '' COMMENT '更新者',
   `update_time` datetime DEFAULT NULL COMMENT '更新时间',
   PRIMARY KEY (`contact_id`),
-  UNIQUE KEY `uk_sf_work_contact_no` (`contact_no`),
+  UNIQUE KEY `uk_sf_work_contact_no` (`contact_no`, `del_flag`),
   KEY `idx_sf_work_contact_list` (`del_flag`, `contact_id`),
   KEY `idx_sf_work_contact_project` (`del_flag`, `contact_scope`, `job_no`, `project_name`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='工作联系单';

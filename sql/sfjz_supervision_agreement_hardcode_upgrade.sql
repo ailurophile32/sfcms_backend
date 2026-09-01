@@ -10,6 +10,7 @@ HAVING COUNT(*) > 1;
 -- dictType 是业务字典的稳定标识，必须全局唯一；如有结果，先合并字典及引用关系。
 SELECT dict_type, COUNT(*) AS duplicate_count
 FROM sf_dict_type
+WHERE del_flag = '0'
 GROUP BY dict_type
 HAVING COUNT(*) > 1;
 
@@ -30,7 +31,7 @@ SET has_ab_witness = CASE
 END;
 
 ALTER TABLE sf_dict_type
-  ADD UNIQUE INDEX uk_sf_dict_type_type (dict_type);
+  ADD UNIQUE INDEX uk_sf_dict_type_type (dict_type, del_flag);
 
 ALTER TABLE sf_supervision_agreement
   ADD COLUMN active_unique_flag tinyint
@@ -53,7 +54,8 @@ ALTER TABLE sf_supervision_agreement
 
 UPDATE sf_dict_type
 SET status = '1'
-WHERE dict_type = 'sf_decompose_status';
+WHERE dict_type = 'sf_decompose_status'
+  AND del_flag = '0';
 
 UPDATE sf_dict_data d
 JOIN sf_dict_type t ON t.dict_id = d.dict_id
@@ -62,4 +64,6 @@ SET d.is_default = 0,
     d.update_by = 'admin',
     d.update_time = sysdate()
 WHERE m.perms = 'basicSettings:supervisionAgreement:list'
-  AND t.dict_type = 'agreement_status';
+  AND t.dict_type = 'agreement_status'
+  AND t.del_flag = '0'
+  AND d.del_flag = '0';

@@ -25,7 +25,7 @@ CREATE TABLE IF NOT EXISTS `sf_cnnc_quality_plan_change` (
   `workflow_instance_id` bigint DEFAULT NULL COMMENT '通用流程实例ID',
   `form_json` longtext COMMENT '表单内容JSON',
   `attachment_json` longtext COMMENT '附件JSON',
-  `del_flag` char(1) NOT NULL DEFAULT '0' COMMENT '删除标志（0代表存在 2代表删除）',
+  `del_flag` varchar(20) NOT NULL DEFAULT '0' COMMENT '删除标记：0未删除，删除后写入本行自增主键值',
   `create_by` varchar(64) DEFAULT '' COMMENT '创建者',
   `create_time` datetime DEFAULT NULL COMMENT '创建时间',
   `update_by` varchar(64) DEFAULT '' COMMENT '更新者',
@@ -125,5 +125,5 @@ ON DUPLICATE KEY UPDATE flow_name = VALUES(flow_name), form_type = VALUES(form_t
 -- 回滚 SQL
 -- DELETE FROM sys_role_menu WHERE menu_id IN (189, 190, 191, 192, 193, 194, 195);
 -- DELETE FROM sys_menu WHERE menu_id IN (189, 190, 191, 192, 193, 194, 195);
--- UPDATE sys_workflow_config SET del_flag = '2', status = 1 WHERE flow_code = 'WF_ZHZLBGD';
+-- UPDATE sys_workflow_config SET del_flag = CAST(config_id AS CHAR), status = 1 WHERE flow_code = 'WF_ZHZLBGD';
 -- DROP TABLE IF EXISTS sf_cnnc_quality_plan_change;

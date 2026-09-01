@@ -12,6 +12,7 @@ import com.liangyu.system.domain.SfKnowledgeRevision;
 import com.liangyu.system.domain.SfRcaReport;
 import com.liangyu.system.domain.dto.SfKnowledgeActor;
 import com.liangyu.system.domain.dto.SfKnowledgeDocumentSaveRequest;
+import com.liangyu.system.domain.dto.SfKnowledgeRcaArchiveRequest;
 import com.liangyu.system.enums.BusinessFormKey;
 import com.liangyu.system.enums.SfRcaStage;
 import com.liangyu.system.enums.SfRcaStatus;
@@ -188,6 +189,32 @@ public class SfKnowledgeDocumentServiceImpl implements ISfKnowledgeDocumentServi
     }
 
     /**
+     * 将已保存 RCA 的最新表单沉淀到唯一知识文档；重复归档只追加修订，不新增重复文档。
+     */
+    @Override
+    @Transactional
+    public SfKnowledgeDocument archiveRcaDocument(SfKnowledgeRcaArchiveRequest request, SfKnowledgeActor actor)
+    {
+        if (request == null || request.getRcaReportId() == null)
+        {
+            throw new ServiceException("关联 RCA 不能为空");
+        }
+        SfRcaReport rca = rcaReportMapper.selectRcaReportByIdForUpdate(request.getRcaReportId());
+        if (rca == null)
+        {
+            throw new ServiceException("关联 RCA 不存在或已删除");
+        }
+        SfDictData documentType = requireRcaDocumentType();
+        List<String> tags = normalizeTags(request.getTags());
+        SfKnowledgeDocument current = documentMapper.selectKnowledgeDocumentByRcaReportIdForUpdate(rca.getReportId());
+        if (current == null)
+        {
+            return createRcaArchiveDocument(request, rca, documentType, tags, actor);
+        }
+        return updateRcaArchiveDocument(request, rca, documentType, tags, current, actor);
+    }
+
+    /**
      * 普通软删除只改变业务可见状态；修订和已绑定附件继续保留。
      */
     @Override
@@ -351,6 +378,116 @@ public class SfKnowledgeDocumentServiceImpl implements ISfKnowledgeDocumentServi
         document.setLastModifiedById(actor.userId());
         document.setLastModifiedByName(actor.displayName());
         return document;
+    }
+
+    private SfKnowledgeDocument createRcaArchiveDocument(SfKnowledgeRcaArchiveRequest request, SfRcaReport rca,
+            SfDictData documentType, List<String> tags, SfKnowledgeActor actor)
+    {
+        SfKnowledgeDocument document = toRcaArchiveDocument(request, rca, documentType, null, actor);
+        document.setDocumentNo(formCodeService.nextCode(BusinessFormKey.KNOWLEDGE_BASE.code(), actor.username()));
+        document.setCurrentRevisionNo(1);
+        document.setViewCount(0L);
+        document.setAuthorId(actor.userId());
+        document.setAuthorName(actor.displayName());
+        document.setLastModifiedById(actor.userId());
+        document.setLastModifiedByName(actor.displayName());
+        document.setCreateBy(actor.username());
+        document.setUpdateBy(actor.username());
+        documentMapper.insertKnowledgeDocument(document);
+        replaceTags(document.getDocumentId(), tags, actor.username());
+        document.setTags(tags);
+        document.setAttachments(List.of());
+        appendRevision(document, "RCA 表单归档", null, actor);
+        return selectKnowledgeDocumentById(document.getDocumentId(), false);
+    }
+
+    private SfKnowledgeDocument updateRcaArchiveDocument(SfKnowledgeRcaArchiveRequest request, SfRcaReport rca,
+            SfDictData documentType, List<String> tags, SfKnowledgeDocument current, SfKnowledgeActor actor)
+    {
+        hydrateCurrentRelations(current);
+        JSONObject previousSnapshot = snapshot(current);
+        SfKnowledgeDocument updated = toRcaArchiveDocument(request, rca, documentType, current, actor);
+        updated.setDocumentId(current.getDocumentId());
+        updated.setDocumentNo(current.getDocumentNo());
+        updated.setCurrentRevisionNo(current.getCurrentRevisionNo() + 1);
+        updated.setViewCount(current.getViewCount());
+        updated.setAuthorId(current.getAuthorId());
+        updated.setAuthorName(current.getAuthorName());
+        updated.setLastModifiedById(actor.userId());
+        updated.setLastModifiedByName(actor.displayName());
+        updated.setUpdateBy(actor.username());
+        if (documentMapper.updateKnowledgeDocument(updated, current.getCurrentRevisionNo()) != 1)
+        {
+            throw new ServiceException("文档已被其他用户修改，请刷新后重试");
+        }
+        replaceTags(updated.getDocumentId(), tags, actor.username());
+        updated.setTags(tags);
+        updated.setAttachments(current.getAttachments() == null ? List.of() : current.getAttachments());
+        JSONObject nextSnapshot = snapshot(updated);
+        appendRevision(updated, diffSummary(previousSnapshot, nextSnapshot), null, actor);
+        return selectKnowledgeDocumentById(updated.getDocumentId(), false);
+    }
+
+    private SfKnowledgeDocument toRcaArchiveDocument(SfKnowledgeRcaArchiveRequest request, SfRcaReport rca,
+            SfDictData documentType, SfKnowledgeDocument current, SfKnowledgeActor actor)
+    {
+        SfKnowledgeDocument document = new SfKnowledgeDocument();
+        document.setTitle(requiredText(request.getTitle(), "知识库文档标题不能为空"));
+        document.setDocumentTypeValue(documentType.getDictValue());
+        document.setDocumentTypeLabel(documentType.getDictLabel());
+        document.setBusinessVersion(current != null && trimToNull(current.getBusinessVersion()) != null
+                ? current.getBusinessVersion() : "V1.0");
+        document.setDeptId(current == null ? null : current.getDeptId());
+        document.setDeptName(current == null ? null : current.getDeptName());
+        document.setPublishDate(LocalDate.now());
+        document.setSummary(requiredText(request.getSummary(), "摘要不能为空"));
+        document.setContent(trimToEmpty(rca.getProblemDescription()));
+        document.setProductType(trimToNull(rca.getProductType()));
+        document.setJobNo(trimToNull(rca.getJobNo()));
+        document.setWitnessPoint(trimToNull(rca.getWitnessPointName()));
+        document.setWorkArea(current == null ? null : trimToNull(current.getWorkArea()));
+        document.setComponentName(trimToNull(rca.getComponentName()));
+        document.setRcaReportId(rca.getReportId());
+        document.setRcaNo(trimToNull(rca.getReportNo()));
+        document.setNcrNo(trimToNull(request.getNcrNo()) == null ? trimToNull(rca.getNcrNo())
+                : trimToNull(request.getNcrNo()));
+        document.setRcaStatus(rcaStatusLabel(rca));
+        document.setLastModifiedById(actor.userId());
+        document.setLastModifiedByName(actor.displayName());
+        return document;
+    }
+
+    private SfDictData requireRcaDocumentType()
+    {
+        return selectDocumentTypeOptions().stream()
+                .filter(item -> RCA_DOCUMENT_TYPE_VALUE.equals(item.getDictValue()))
+                .findFirst().orElseThrow(() -> new ServiceException("RCA 知识文档类型不存在或已停用"));
+    }
+
+    private String requiredText(String value, String message)
+    {
+        String normalized = trimToNull(value);
+        if (normalized == null)
+        {
+            throw new ServiceException(message);
+        }
+        return normalized;
+    }
+
+    private String rcaStatusLabel(SfRcaReport rca)
+    {
+        if (rca.getStatus() == null)
+        {
+            return null;
+        }
+        try
+        {
+            return SfRcaStatus.fromCode(rca.getStatus()).getLabel();
+        }
+        catch (IllegalArgumentException ignored)
+        {
+            return null;
+        }
     }
 
     private void replaceTags(Long documentId, List<String> tags, String username)

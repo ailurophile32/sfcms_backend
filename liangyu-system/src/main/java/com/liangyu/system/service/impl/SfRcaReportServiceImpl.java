@@ -14,6 +14,7 @@ import com.liangyu.common.utils.poi.ExcelUtil;
 import com.liangyu.system.domain.SfRcaReport;
 import com.liangyu.system.domain.SfDictData;
 import com.liangyu.system.domain.SfInternalWitnessPlan;
+import com.liangyu.system.domain.SfKnowledgeDocument;
 import com.liangyu.system.domain.SfWorkContact;
 import com.liangyu.system.domain.SysWorkflowInstance;
 import com.liangyu.system.domain.SysWorkflowConfig;
@@ -37,6 +38,7 @@ import com.liangyu.system.enums.WorkflowNodeType;
 import com.liangyu.system.enums.WorkflowTaskStatus;
 import com.liangyu.system.mapper.SfRcaReportMapper;
 import com.liangyu.system.mapper.SfInternalWitnessPlanMapper;
+import com.liangyu.system.mapper.SfKnowledgeDocumentMapper;
 import com.liangyu.system.mapper.SfWorkContactMapper;
 import com.liangyu.system.mapper.SysUserMapper;
 import com.liangyu.system.service.ISfRcaReportService;
@@ -91,6 +93,7 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
     private static final String SECTION_CLOSE_VERIFY = "close_verify";
 
     @Autowired private SfRcaReportMapper reportMapper;
+    @Autowired private SfKnowledgeDocumentMapper knowledgeDocumentMapper;
     @Autowired private SfWorkContactMapper workContactMapper;
     @Autowired private SfInternalWitnessPlanMapper internalWitnessPlanMapper;
     @Autowired private SysUserMapper userMapper;
@@ -780,12 +783,51 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
     }
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
-    public int deleteRcaReportByIds(Long[] reportIds)
+    public JSONObject selectRcaDeleteImpact(Long[] reportIds)
     {
-        if (reportIds == null || reportIds.length == 0) throw new ServiceException("请选择要删除的 RCA 报告");
-        for (Long reportId : reportIds) requireDeletable(requireLockedExisting(reportId));
-        return reportMapper.deleteRcaReportByIds(reportIds);
+        Long[] validReportIds = requireReportIds(reportIds);
+        List<SfKnowledgeDocument> documents = knowledgeDocumentMapper.selectKnowledgeDocumentsByRcaReportIds(validReportIds);
+        JSONObject result = new JSONObject();
+        JSONArray items = new JSONArray();
+        Map<Long, JSONObject> byReport = new LinkedHashMap<>();
+        int total = 0;
+        if (documents != null)
+        {
+            for (SfKnowledgeDocument document : documents)
+            {
+                if (document.getRcaReportId() == null) continue;
+                JSONObject item = byReport.computeIfAbsent(document.getRcaReportId(), reportId -> {
+                    JSONObject value = new JSONObject();
+                    value.put("reportId", reportId);
+                    value.put("rcaNo", document.getRcaNo());
+                    value.put("documents", new JSONArray());
+                    items.add(value);
+                    return value;
+                });
+                JSONArray affectedDocuments = item.getJSONArray("documents");
+                JSONObject affected = new JSONObject();
+                affected.put("documentId", document.getDocumentId());
+                affected.put("documentNo", document.getDocumentNo());
+                affected.put("title", document.getTitle());
+                affectedDocuments.add(affected);
+                item.put("knowledgeCount", affectedDocuments.size());
+                total++;
+            }
+        }
+        result.put("affectedRcaCount", items.size());
+        result.put("totalKnowledgeDocuments", total);
+        result.put("items", items);
+        return result;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public int deleteRcaReportByIds(Long[] reportIds, String operName, String operatorDisplayName, Long userId)
+    {
+        Long[] validReportIds = requireReportIds(reportIds);
+        for (Long reportId : validReportIds) requireDeletable(requireLockedExisting(reportId));
+        softDeleteLinkedKnowledgeDocuments(validReportIds, operName, operatorDisplayName, userId);
+        return reportMapper.deleteRcaReportByIds(validReportIds);
     }
 
     /** 发起阶段只保存问题登记字段；未来分析节点内容不得由请求提前写入。 */
@@ -2316,6 +2358,29 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
         }
         if (isClosedReportDeletable(report.getStatus(), report.getWorkflowInstanceId(), instanceStatus)) return;
         throw new ServiceException("只能删除未发起草稿或已正常关闭的 RCA 报告");
+    }
+
+    private Long[] requireReportIds(Long[] reportIds)
+    {
+        if (reportIds == null || reportIds.length == 0) throw new ServiceException("请选择要删除的 RCA 报告");
+        Set<Long> seen = new LinkedHashSet<>();
+        for (Long reportId : reportIds) if (reportId != null) seen.add(reportId);
+        if (seen.isEmpty()) throw new ServiceException("请选择要删除的 RCA 报告");
+        return seen.toArray(new Long[0]);
+    }
+
+    /** RCA 删除是主业务入口；关联知识库必须在同一事务内软删除，防止留下可见孤儿文档。 */
+    private void softDeleteLinkedKnowledgeDocuments(Long[] reportIds, String operName, String operatorDisplayName, Long userId)
+    {
+        List<SfKnowledgeDocument> documents = knowledgeDocumentMapper.selectKnowledgeDocumentsByRcaReportIds(reportIds);
+        if (documents == null || documents.isEmpty()) return;
+        Set<Long> documentIds = new LinkedHashSet<>();
+        for (SfKnowledgeDocument document : documents)
+            if (document.getDocumentId() != null) documentIds.add(document.getDocumentId());
+        if (documentIds.isEmpty()) return;
+        String displayName = StringUtils.isEmpty(operatorDisplayName) ? operName : operatorDisplayName;
+        knowledgeDocumentMapper.softDeleteKnowledgeDocuments(documentIds.toArray(new Long[0]),
+                userId, displayName, operName, "RCA删除同步软删除");
     }
 
     private void requireCanOperate(SfRcaReport report, Long userId, String operation, boolean draftPermission)

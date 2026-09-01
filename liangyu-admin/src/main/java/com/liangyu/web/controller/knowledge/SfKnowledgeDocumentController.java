@@ -10,6 +10,7 @@ import com.liangyu.system.domain.SfKnowledgeAttachment;
 import com.liangyu.system.domain.SfKnowledgeDocument;
 import com.liangyu.system.domain.dto.SfKnowledgeActor;
 import com.liangyu.system.domain.dto.SfKnowledgeDocumentSaveRequest;
+import com.liangyu.system.domain.dto.SfKnowledgeRcaArchiveRequest;
 import com.liangyu.system.service.ISfKnowledgeAttachmentService;
 import com.liangyu.system.service.ISfKnowledgeDocumentService;
 import com.github.pagehelper.PageHelper;
@@ -105,6 +106,17 @@ public class SfKnowledgeDocumentController extends BaseController
     public AjaxResult add(@Valid @RequestBody SfKnowledgeDocumentSaveRequest request)
     {
         return success(documentService.createKnowledgeDocument(request, currentActor()));
+    }
+
+    /** 从 RCA 编辑页归档到唯一 RCA 知识文档，存在则更新并追加修订。 */
+    @Log(title = "问题知识库", businessType = BusinessType.INSERT)
+    @PreAuthorize("@ss.hasPermi('knowledgeBase:document:add') and "
+            + "(@ss.hasAnyPermi('planManagement:rca:list,planManagement:rca:query') or "
+            + "@workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).RCA.code()))")
+    @PostMapping("/archive-rca")
+    public AjaxResult archiveRca(@Valid @RequestBody SfKnowledgeRcaArchiveRequest request)
+    {
+        return success(documentService.archiveRcaDocument(request, currentActor()));
     }
 
     /** 统一保存文档当前态并追加一个不可变修订。 */

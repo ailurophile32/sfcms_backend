@@ -6,7 +6,7 @@ CREATE TABLE IF NOT EXISTS `sf_work_contact_dqt_source` (
   `upload_id` bigint NOT NULL COMMENT '电气通上传记录ID',
   `contact_id` bigint NOT NULL COMMENT '内部联系单ID',
   `relation_type` tinyint unsigned NOT NULL COMMENT '关系类型（1据此创建；其他类型由后续话题扩展）',
-  `del_flag` char(1) NOT NULL DEFAULT '0' COMMENT '删除标志（0存在 2删除）',
+  `del_flag` varchar(20) NOT NULL DEFAULT '0' COMMENT '删除标记：0未删除，删除后写入本行自增主键值',
   `active_upload_id` bigint GENERATED ALWAYS AS (
     CASE WHEN `del_flag` = '0' THEN `upload_id` ELSE NULL END
   ) STORED COMMENT '有效上传记录唯一键',

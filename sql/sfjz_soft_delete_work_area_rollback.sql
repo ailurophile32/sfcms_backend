@@ -6,9 +6,9 @@ DELIMITER $$
 DROP PROCEDURE IF EXISTS `sp_sfjz_plan_ledger_rollback_check`$$
 CREATE PROCEDURE `sp_sfjz_plan_ledger_rollback_check`()
 BEGIN
-    IF EXISTS (SELECT 1 FROM `sf_component_plan` WHERE del_flag = '2')
-       OR EXISTS (SELECT 1 FROM `sf_component_plan_detail` WHERE del_flag = '2')
-       OR EXISTS (SELECT 1 FROM `sf_supervision_agreement` WHERE del_flag = '2') THEN
+    IF EXISTS (SELECT 1 FROM `sf_component_plan` WHERE del_flag <> '0')
+       OR EXISTS (SELECT 1 FROM `sf_component_plan_detail` WHERE del_flag <> '0')
+       OR EXISTS (SELECT 1 FROM `sf_supervision_agreement` WHERE del_flag <> '0') THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '回滚中止：已存在软删除数据，请先明确恢复或清理策略';
     END IF;
 END$$

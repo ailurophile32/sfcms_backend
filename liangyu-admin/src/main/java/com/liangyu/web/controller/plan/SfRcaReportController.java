@@ -54,6 +54,12 @@ public class SfRcaReportController extends BaseController
     @GetMapping("/options")
     public AjaxResult options() { return success(rcaService.selectRcaOptions(SecurityUtils.getUserId(), getUsername(), operatorDisplayName())); }
 
+    /** 删除确认前查询关联知识库影响；真正软删除仍由删除事务兜底。 */
+    @PreAuthorize("@ss.hasPermi('planManagement:rca:remove')")
+    @GetMapping("/delete-impact")
+    public AjaxResult deleteImpact(@RequestParam Long[] reportIds)
+    { return success(rcaService.selectRcaDeleteImpact(reportIds)); }
+
     /** 候选接口只返回稳定计划 ID，名称等字段作为快照元数据。 */
     @PreAuthorize("@ss.hasAnyPermi('planManagement:rca:add,planManagement:rca:edit')")
     @GetMapping("/sourcePlanOptions")
@@ -230,7 +236,8 @@ public class SfRcaReportController extends BaseController
     @Log(title = "RCA", businessType = BusinessType.DELETE)
     @PreAuthorize("@ss.hasPermi('planManagement:rca:remove')")
     @DeleteMapping("/{reportIds}")
-    public AjaxResult remove(@PathVariable Long[] reportIds) { return toAjax(rcaService.deleteRcaReportByIds(reportIds)); }
+    public AjaxResult remove(@PathVariable Long[] reportIds)
+    { return toAjax(rcaService.deleteRcaReportByIds(reportIds, getUsername(), operatorDisplayName(), SecurityUtils.getUserId())); }
 
     /** 首节点提交兜底仅认可新增或编辑菜单权限。 */
     private boolean hasDraftSubmitPermission() { return permissionService.hasAnyPermi("planManagement:rca:add,planManagement:rca:edit"); }

@@ -11,7 +11,7 @@ CREATE TABLE IF NOT EXISTS `sf_dqt_upload_record` (
   `uploader_user_id` bigint NOT NULL COMMENT '上传人用户ID',
   `uploader_name` varchar(100) NOT NULL COMMENT '上传人名称快照',
   `revision` int unsigned NOT NULL DEFAULT 0 COMMENT '乐观并发版本号',
-  `del_flag` char(1) NOT NULL DEFAULT '0' COMMENT '删除标志（0存在 2删除）',
+  `del_flag` varchar(20) NOT NULL DEFAULT '0' COMMENT '删除标记：0未删除，删除后写入本行自增主键值',
   `remark` varchar(500) DEFAULT NULL COMMENT '备注',
   `create_by` varchar(64) DEFAULT '' COMMENT '创建者',
   `create_time` datetime DEFAULT NULL COMMENT '上传时间',

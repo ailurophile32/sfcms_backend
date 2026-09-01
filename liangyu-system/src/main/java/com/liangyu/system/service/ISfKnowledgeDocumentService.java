@@ -7,6 +7,7 @@ import com.liangyu.system.domain.SfKnowledgeRevision;
 import com.liangyu.system.domain.SfRcaReport;
 import com.liangyu.system.domain.dto.SfKnowledgeActor;
 import com.liangyu.system.domain.dto.SfKnowledgeDocumentSaveRequest;
+import com.liangyu.system.domain.dto.SfKnowledgeRcaArchiveRequest;
 import java.util.List;
 import java.util.Map;
 
@@ -20,6 +21,8 @@ public interface ISfKnowledgeDocumentService
     SfKnowledgeDocument createKnowledgeDocument(SfKnowledgeDocumentSaveRequest request, SfKnowledgeActor actor);
 
     SfKnowledgeDocument updateKnowledgeDocument(SfKnowledgeDocumentSaveRequest request, SfKnowledgeActor actor);
+
+    SfKnowledgeDocument archiveRcaDocument(SfKnowledgeRcaArchiveRequest request, SfKnowledgeActor actor);
 
     int softDeleteKnowledgeDocuments(Long[] documentIds, SfKnowledgeActor actor);
 

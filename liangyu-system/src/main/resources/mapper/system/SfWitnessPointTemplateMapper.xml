@@ -14,6 +14,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="planProcess"    column="plan_process"   />
         <result property="matchOffset"    column="match_offset"   />
         <result property="createUserId"   column="create_user_id" />
+        <result property="delFlag"        column="del_flag"       />
         <result property="createBy"       column="create_by"      />
         <result property="createTime"     column="create_time"    />
         <result property="updateBy"       column="update_by"      />
@@ -23,7 +24,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <sql id="selectWitnessPointTemplateVo">
         select template_id, product_type, is_nuclear, work_area, component_name, witness_point,
-               plan_process, match_offset, create_user_id, create_by, create_time, update_by, update_time, remark
+               plan_process, match_offset, create_user_id, del_flag, create_by, create_time, update_by, update_time, remark
         from sf_witness_point_template
     </sql>
 
@@ -38,6 +39,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         </foreach>
           and t.status = '0'
           and d.status = '0'
+          and t.del_flag = '0'
+          and d.del_flag = '0'
           and (
               t.menu_id = #{menuId}
               or exists (
@@ -54,6 +57,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         select product_type as label, product_type as value
         from sf_witness_point_template
         where product_type is not null
+          and del_flag = '0'
           and product_type != ''
           <if test="keyword != null and keyword != ''">
               and (
@@ -75,6 +79,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <select id="selectWitnessPointTemplateList" parameterType="com.liangyu.system.domain.SfWitnessPointTemplate" resultMap="SfWitnessPointTemplateResult">
         <include refid="selectWitnessPointTemplateVo"/>
         <where>
+            del_flag = '0'
             <if test="productType != null and productType != ''">
                 AND product_type like concat('%', #{productType}, '%')
             </if>
@@ -107,6 +112,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                         from sf_dict_data d
                         inner join sf_dict_type t on d.dict_id = t.dict_id
                         where t.dict_type = 'work_area'
+                          and t.del_flag = '0'
+                          and d.del_flag = '0'
                           and (
                               sf_witness_point_template.work_area = d.dict_value
                               or sf_witness_point_template.work_area = d.dict_label
@@ -123,6 +130,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                         from sf_dict_data d
                         inner join sf_dict_type t on d.dict_id = t.dict_id
                         where t.dict_type = 'witness_point'
+                          and t.del_flag = '0'
+                          and d.del_flag = '0'
                           and (
                               sf_witness_point_template.witness_point = d.dict_value
                               or sf_witness_point_template.witness_point = d.dict_label
@@ -138,6 +147,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                         from sf_dict_data d
                         inner join sf_dict_type t on d.dict_id = t.dict_id
                         where t.dict_type = 'plan_process'
+                          and t.del_flag = '0'
+                          and d.del_flag = '0'
                           and (
                               sf_witness_point_template.plan_process = d.dict_value
                               or sf_witness_point_template.plan_process = d.dict_label
@@ -157,12 +168,13 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <select id="selectWitnessPointTemplateById" parameterType="Long" resultMap="SfWitnessPointTemplateResult">
         <include refid="selectWitnessPointTemplateVo"/>
-        where template_id = #{templateId}
+        where template_id = #{templateId} and del_flag = '0'
     </select>
 
     <select id="selectWitnessPointTemplateByMatchKey" parameterType="com.liangyu.system.domain.SfWitnessPointTemplate" resultMap="SfWitnessPointTemplateResult">
         <include refid="selectWitnessPointTemplateVo"/>
         where product_type = #{productType}
+          and del_flag = '0'
           and work_area = #{workArea}
           and component_name = #{componentName}
           and plan_process = #{planProcess}
@@ -173,6 +185,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         select min(template_id) as template_id, work_area
         from sf_witness_point_template
         where work_area is not null
+          and del_flag = '0'
           and work_area != ''
         group by work_area
         order by work_area asc
@@ -182,6 +195,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         select min(template_id) as template_id, min(work_area) as work_area, component_name
         from sf_witness_point_template
         where work_area is not null
+          and del_flag = '0'
           and work_area != ''
           and component_name is not null
           and component_name != ''
@@ -206,6 +220,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         select min(template_id) as template_id, work_area, component_name, plan_process
         from sf_witness_point_template
         where work_area = #{workArea}
+          and del_flag = '0'
           and component_name = #{componentName}
           and plan_process is not null
           and plan_process != ''
@@ -218,6 +233,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                min(match_offset) as match_offset
         from sf_witness_point_template
         where component_name = #{componentName}
+          and del_flag = '0'
           and work_area is not null
           and work_area != ''
           and plan_process is not null
@@ -260,6 +276,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             select min(template_id) as template_id
             from sf_witness_point_template
             where work_area = #{workArea}
+              and del_flag = '0'
               and component_name = #{componentName}
               and plan_process = #{planProcess}
               and witness_point is not null
@@ -331,11 +348,11 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="updateBy != null and updateBy != ''">update_by = #{updateBy},</if>
             update_time = sysdate()
         </set>
-        where template_id = #{templateId}
+        where template_id = #{templateId} and del_flag = '0'
     </update>
 
     <delete id="deleteWitnessPointTemplateByIds" parameterType="Long">
-        delete from sf_witness_point_template where template_id in
+        update sf_witness_point_template set del_flag = cast(template_id as char), update_time = sysdate() where del_flag = '0' and template_id in
         <foreach collection="array" item="templateId" open="(" separator="," close=")">
             #{templateId}
         </foreach>

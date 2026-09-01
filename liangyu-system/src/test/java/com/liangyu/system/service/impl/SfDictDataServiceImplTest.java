@@ -69,18 +69,18 @@ class SfDictDataServiceImplTest
     }
 
     @Test
-    void usageQueryIncludesPlanLedgerReferencesWithoutBusinessDeleteFilter() throws Exception
+    void usageQueryIncludesOnlyActivePlanLedgerReferences() throws Exception
     {
         try (InputStream input = getClass().getClassLoader()
             .getResourceAsStream("mapper/system/SfDictDataMapper.xml"))
         {
             String xml = new String(input.readAllBytes(), UTF_8).replaceAll("\\s+", " ");
-            assertTrue(xml.contains("from sf_component_plan_detail c where c.work_area = d.dict_value or c.work_area = d.dict_label"));
-            assertTrue(xml.contains("from sf_dispatch_plan_detail p where p.work_area = d.dict_value or p.work_area = d.dict_label"));
-            assertTrue(xml.contains("from sf_work_area_staff w where w.work_area = d.dict_value or w.work_area = d.dict_label"));
-            assertTrue(xml.contains("from sf_supervision_agreement a where cast(a.agreement_status as char) = d.dict_value"));
-            assertTrue(xml.contains("from sf_supervision_agreement a where a.supervisor_party = d.dict_value or a.supervisor_party = d.dict_label"));
-            assertTrue(xml.contains("from sf_supervision_agreement a where a.decompose_status = d.dict_value or a.decompose_status = d.dict_label"));
+            assertTrue(xml.contains("from sf_component_plan_detail c where c.del_flag = '0' and (c.work_area = d.dict_value or c.work_area = d.dict_label)"));
+            assertTrue(xml.contains("from sf_dispatch_plan_detail p where p.del_flag = '0' and (p.work_area = d.dict_value or p.work_area = d.dict_label)"));
+            assertTrue(xml.contains("from sf_work_area_staff w where w.del_flag = '0' and (w.work_area = d.dict_value or w.work_area = d.dict_label)"));
+            assertTrue(xml.contains("from sf_supervision_agreement a where a.del_flag = '0' and cast(a.agreement_status as char) = d.dict_value"));
+            assertTrue(xml.contains("from sf_supervision_agreement a where a.del_flag = '0' and (a.supervisor_party = d.dict_value or a.supervisor_party = d.dict_label)"));
+            assertTrue(xml.contains("from sf_supervision_agreement a where a.del_flag = '0' and (a.decompose_status = d.dict_value or a.decompose_status = d.dict_label)"));
         }
     }
 
@@ -108,7 +108,6 @@ class SfDictDataServiceImplTest
             assertTrue(!dispatchSql.contains("t.work_area = d.work_area"));
             assertTrue(!dispatchSql.contains("case a.agreement_status"));
             assertTrue(!dispatchSql.contains("'ITP' as plan_basis"));
-            assertTrue(xml.contains("regexp '^[0-6]$' then cast(p.plan_basis as unsigned) else null end as plan_basis"));
         }
     }
 

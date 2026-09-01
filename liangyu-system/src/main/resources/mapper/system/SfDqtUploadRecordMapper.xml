@@ -123,7 +123,7 @@
 
     <update id="softDeleteCreatedContactSources">
         update sf_work_contact_dqt_source
-        set del_flag = '2',
+        set del_flag = cast(relation_id as char),
             update_by = #{updateBy},
             update_time = sysdate()
         where contact_id = #{contactId}

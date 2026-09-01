@@ -12,9 +12,11 @@ import static org.mockito.Mockito.when;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.system.domain.SfDictData;
 import com.liangyu.system.domain.SfKnowledgeDocument;
+import com.liangyu.system.domain.SfKnowledgeRevision;
 import com.liangyu.system.domain.SfRcaReport;
 import com.liangyu.system.domain.dto.SfKnowledgeActor;
 import com.liangyu.system.domain.dto.SfKnowledgeDocumentSaveRequest;
+import com.liangyu.system.domain.dto.SfKnowledgeRcaArchiveRequest;
 import com.liangyu.system.enums.SfRcaStage;
 import com.liangyu.system.enums.SfRcaStatus;
 import com.liangyu.system.mapper.SfKnowledgeDocumentMapper;
@@ -40,6 +42,7 @@ class SfKnowledgeDocumentServiceImplTest
 {
     private SfKnowledgeDocumentServiceImpl service;
     private SfKnowledgeDocumentMapper documentMapper;
+    private SfKnowledgeRevisionMapper revisionMapper;
     private ISfDictDataService dictDataService;
     private SfRcaReportMapper rcaReportMapper;
     private ISfKnowledgeAttachmentService attachmentService;
@@ -49,12 +52,13 @@ class SfKnowledgeDocumentServiceImplTest
     void setUp()
     {
         documentMapper = mock(SfKnowledgeDocumentMapper.class);
+        revisionMapper = mock(SfKnowledgeRevisionMapper.class);
         dictDataService = mock(ISfDictDataService.class);
         rcaReportMapper = mock(SfRcaReportMapper.class);
         attachmentService = mock(ISfKnowledgeAttachmentService.class);
         formCodeService = mock(ISysFormCodeService.class);
         service = new SfKnowledgeDocumentServiceImpl(documentMapper,
-                mock(SfKnowledgeRevisionMapper.class), attachmentService,
+                revisionMapper, attachmentService,
                 dictDataService, mock(ISysDeptService.class), formCodeService,
                 rcaReportMapper);
     }
@@ -185,6 +189,70 @@ class SfKnowledgeDocumentServiceImplTest
         assertEquals("JOB-009", created.getJobNo());
         assertEquals("H点", created.getWitnessPoint());
         assertEquals("定子", created.getComponentName());
+    }
+
+    @Test
+    void archivesExistingRcaDocumentWithoutCreatingDuplicate()
+    {
+        when(dictDataService.selectDictDataByDictType("knowledge_document_type"))
+                .thenReturn(List.of(dict("RCA案例", "0")));
+        SfRcaReport processing = new SfRcaReport();
+        processing.setReportId(9L);
+        processing.setReportNo("RCA-NEW-087");
+        processing.setNcrNo("NCR-GEN-2024-0088");
+        processing.setProductType("发电机");
+        processing.setJobNo("PSJH-2026-001");
+        processing.setWitnessPointName("H点 18");
+        processing.setComponentName("定子绕组");
+        processing.setProblemDescription("局放测试值高于工艺控制要求");
+        processing.setStatus(SfRcaStatus.PROCESSING.getCode());
+        processing.setStage(SfRcaStage.PROBLEM.getCode());
+        when(rcaReportMapper.selectRcaReportByIdForUpdate(9L)).thenReturn(processing);
+        SfKnowledgeDocument existing = new SfKnowledgeDocument();
+        existing.setDocumentId(77L);
+        existing.setDocumentNo("KB-2026-00077");
+        existing.setCurrentRevisionNo(3);
+        existing.setViewCount(5L);
+        existing.setAuthorId(2L);
+        existing.setAuthorName("原作者");
+        existing.setRcaReportId(9L);
+        when(documentMapper.selectKnowledgeDocumentByRcaReportIdForUpdate(9L)).thenReturn(existing);
+        when(documentMapper.selectKnowledgeDocumentById(77L)).thenAnswer(invocation -> existing);
+        when(documentMapper.selectDocumentTags(77L)).thenReturn(List.of("RCA-NEW-087", "发电机"));
+        when(attachmentService.selectCurrentAttachments(77L)).thenReturn(List.of());
+        when(attachmentService.replaceCurrentAttachments(77L, List.of(), actor())).thenReturn(List.of());
+        when(documentMapper.updateKnowledgeDocument(any(), any())).thenAnswer(invocation -> {
+            SfKnowledgeDocument updated = invocation.getArgument(0);
+            existing.setTitle(updated.getTitle());
+            existing.setSummary(updated.getSummary());
+            existing.setContent(updated.getContent());
+            existing.setRcaNo(updated.getRcaNo());
+            existing.setNcrNo(updated.getNcrNo());
+            existing.setProductType(updated.getProductType());
+            existing.setJobNo(updated.getJobNo());
+            existing.setWitnessPoint(updated.getWitnessPoint());
+            existing.setComponentName(updated.getComponentName());
+            existing.setCurrentRevisionNo(updated.getCurrentRevisionNo());
+            return 1;
+        });
+        SfKnowledgeRevision previousRevision = new SfKnowledgeRevision();
+        previousRevision.setSnapshotJson("{}");
+        when(revisionMapper.selectKnowledgeRevision(77L, 3)).thenReturn(previousRevision);
+        SfKnowledgeRcaArchiveRequest request = new SfKnowledgeRcaArchiveRequest();
+        request.setRcaReportId(9L);
+        request.setTitle("发电机 RCA（进行中）");
+        request.setNcrNo("NCR-GEN-2024-0088");
+        request.setSummary("归档摘要");
+        request.setTags(List.of("RCA-NEW-087", "发电机"));
+
+        SfKnowledgeDocument archived = service.archiveRcaDocument(request, actor());
+
+        verify(documentMapper, times(0)).insertKnowledgeDocument(any());
+        assertEquals(77L, archived.getDocumentId());
+        assertEquals(4, archived.getCurrentRevisionNo());
+        assertEquals("局放测试值高于工艺控制要求", archived.getContent());
+        assertEquals("RCA-NEW-087", archived.getRcaNo());
+        assertEquals("NCR-GEN-2024-0088", archived.getNcrNo());
     }
 
     @Test

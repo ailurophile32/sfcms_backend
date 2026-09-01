@@ -267,7 +267,7 @@ public class SfKnowledgeAttachmentServiceImpl implements ISfKnowledgeAttachmentS
         int cleaned = 0;
         for (SfKnowledgeAttachment attachment : expired)
         {
-            boolean retired = "2".equals(attachment.getDelFlag())
+            boolean retired = !"0".equals(attachment.getDelFlag())
                     || attachmentMapper.retireTemporaryAttachment(attachment.getAttachmentId(),
                             attachment.getUploadedById(), "system") == 1;
             if (retired && deleteQuietly(resolvePrivatePath(attachment.getPhysicalPath())))

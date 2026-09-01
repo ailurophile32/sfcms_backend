@@ -59,6 +59,8 @@ public class SysDictData extends BaseEntity
     @Excel(name = "状态", readConverterExp = "0=正常,1=停用")
     private String status;
 
+    /** 删除标记：0未删除，删除后写入本行字典编码 */
+    private String delFlag;
 
     public boolean getDefault()
     {

@@ -14,19 +14,19 @@ create table if not exists sys_form_code (
   legacy_enabled char(1) not null default 'N' comment '是否兼容历史 Y/N',
   legacy_template varchar(255) default '' comment '历史编码模板',
   status char(1) not null default '0' comment '状态 0启用 1停用',
-  del_flag char(1) not null default '0' comment '删除标志 0存在 2删除',
+  del_flag varchar(20) not null default '0' comment '删除标记：0未删除，删除后写入本行自增主键值',
   create_by varchar(64) default '' comment '创建者',
   create_time datetime comment '创建时间',
   update_by varchar(64) default '' comment '更新者',
   update_time datetime comment '更新时间',
   remark varchar(500) default '' comment '备注',
   primary key (rule_id),
-  unique key uk_sys_form_code_rule_code (rule_code),
+  unique key uk_sys_form_code_rule_code (rule_code, del_flag),
   key idx_sys_form_code_type_status (form_type, status, del_flag)
 ) engine=innodb auto_increment=100 comment='表单编码规则表';
 
-delete from sys_dict_data where dict_type = 'sys_form_code_type';
-delete from sys_dict_type where dict_type = 'sys_form_code_type';
+update sys_dict_data set del_flag = cast(dict_code as char) where dict_type = 'sys_form_code_type' and del_flag = '0';
+update sys_dict_type set del_flag = cast(dict_id as char) where dict_type = 'sys_form_code_type' and del_flag = '0';
 
 update sys_form_code
 set form_type = case cast(form_type as char)
@@ -58,17 +58,17 @@ values('RCA_CODE', 'RCA 报告编号', 3, '{PREFIX}-GEN-{SEQ:3}', 'RCA', 3, '不
 on duplicate key update rule_name = values(rule_name), form_type = values(form_type);
 
 delete from sys_role_menu where menu_id in (1030, 1031, 1032, 1033);
-delete from sys_menu where menu_id in (1030, 1031, 1032, 1033);
+update sys_menu set del_flag = cast(menu_id as char) where menu_id in (1030, 1031, 1032, 1033) and del_flag = '0';
 
-insert into sys_menu values('105', '编码管理', '1', '7', 'form-code', 'system/FormCode/index', '', '', 1, 0, 'C', '0', '0', 'system:formCode:list', 'dict', 'admin', sysdate(), '', null, '编码管理菜单')
+insert into sys_menu (`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`) values('105', '编码管理', '1', '7', 'form-code', 'system/FormCode/index', '', '', 1, 0, 'C', '0', '0', 'system:formCode:list', 'dict', 'admin', sysdate(), '', null, '编码管理菜单')
 on duplicate key update menu_name = values(menu_name), component = values(component), perms = values(perms);
-insert into sys_menu values('132', '编码管理查询', '105', '1', '#', '', '', '', 1, 0, 'F', '0', '0', 'system:formCode:query', '#', 'admin', sysdate(), '', null, '')
+insert into sys_menu (`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`) values('132', '编码管理查询', '105', '1', '#', '', '', '', 1, 0, 'F', '0', '0', 'system:formCode:query', '#', 'admin', sysdate(), '', null, '')
 on duplicate key update menu_name = values(menu_name), perms = values(perms);
-insert into sys_menu values('133', '编码管理新增', '105', '2', '#', '', '', '', 1, 0, 'F', '0', '0', 'system:formCode:add', '#', 'admin', sysdate(), '', null, '')
+insert into sys_menu (`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`) values('133', '编码管理新增', '105', '2', '#', '', '', '', 1, 0, 'F', '0', '0', 'system:formCode:add', '#', 'admin', sysdate(), '', null, '')
 on duplicate key update menu_name = values(menu_name), perms = values(perms);
-insert into sys_menu values('134', '编码管理修改', '105', '3', '#', '', '', '', 1, 0, 'F', '0', '0', 'system:formCode:edit', '#', 'admin', sysdate(), '', null, '')
+insert into sys_menu (`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`) values('134', '编码管理修改', '105', '3', '#', '', '', '', 1, 0, 'F', '0', '0', 'system:formCode:edit', '#', 'admin', sysdate(), '', null, '')
 on duplicate key update menu_name = values(menu_name), perms = values(perms);
-insert into sys_menu values('135', '编码管理删除', '105', '4', '#', '', '', '', 1, 0, 'F', '0', '0', 'system:formCode:remove', '#', 'admin', sysdate(), '', null, '')
+insert into sys_menu (`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`) values('135', '编码管理删除', '105', '4', '#', '', '', '', 1, 0, 'F', '0', '0', 'system:formCode:remove', '#', 'admin', sysdate(), '', null, '')
 on duplicate key update menu_name = values(menu_name), perms = values(perms);
 
 insert ignore into sys_role_menu(role_id, menu_id)

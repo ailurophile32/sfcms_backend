@@ -166,7 +166,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </update>
 
     <delete id="deleteNuclearQualityPlanByIds" parameterType="Long">
-        update sf_nuclear_quality_plan set del_flag = '2' where plan_id in
+        update sf_nuclear_quality_plan set del_flag = cast(plan_id as char) where del_flag = '0' and plan_id in
         <foreach collection="array" item="planId" open="(" separator="," close=")">
             #{planId}
         </foreach>

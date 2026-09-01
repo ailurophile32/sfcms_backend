@@ -76,6 +76,9 @@ public class SfWitnessPointTemplate extends BaseEntity
     /** 创建人用户ID */
     private Long createUserId;
 
+    /** 删除标记：0未删除，删除后写入本行模板明细ID */
+    private String delFlag;
+
     /** 列表通用搜索关键字，仅用于查询，不持久化。 */
     private String filter;
 

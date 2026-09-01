@@ -8,7 +8,7 @@ CREATE TABLE IF NOT EXISTS sf_work_contact_attachment_receipt (
   file_size bigint unsigned NOT NULL COMMENT '文件大小（字节）',
   uploader_user_id bigint NOT NULL COMMENT '上传用户ID',
   uploader_name varchar(100) NOT NULL DEFAULT '' COMMENT '上传人名称快照',
-  del_flag char(1) NOT NULL DEFAULT '0' COMMENT '删除标志 0存在 2删除',
+  del_flag varchar(20) not null default '0' comment '删除标记：0未删除，删除后写入本行自增主键值',
   create_by varchar(64) NOT NULL DEFAULT '' COMMENT '创建者',
   create_time datetime NOT NULL COMMENT '创建时间',
   PRIMARY KEY (receipt_id),

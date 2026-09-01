@@ -204,7 +204,7 @@ public class SfInternalWitnessPlan extends BaseEntity
     @JsonIgnore
     private String sourceFormJson;
 
-    /** 删除标志（0存在 2删除） */
+    /** 删除标记：0未删除，删除后写入本行计划ID */
     private String delFlag;
 
     /** 列表通用搜索关键字，仅用于查询。 */

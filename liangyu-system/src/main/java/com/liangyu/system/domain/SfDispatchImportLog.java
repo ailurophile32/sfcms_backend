@@ -56,7 +56,7 @@ public class SfDispatchImportLog implements Serializable
     /** 导入时间 */
     private Date importTime;
 
-    /** 删除标志（0代表存在 2代表删除） */
+    /** 删除标记：0未删除，删除后写入本行日志ID */
     private String delFlag;
 
     /** 备注 */

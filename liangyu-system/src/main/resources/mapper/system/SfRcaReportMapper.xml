@@ -173,7 +173,7 @@
     </update>
 
     <update id="deleteRcaReportByIds">
-        update sf_rca_report set del_flag = '2', update_time = sysdate()
+        update sf_rca_report set del_flag = cast(report_id as char), update_time = sysdate()
         where report_id in
         <foreach collection="array" item="reportId" open="(" separator="," close=")">#{reportId}</foreach>
           and del_flag = '0'

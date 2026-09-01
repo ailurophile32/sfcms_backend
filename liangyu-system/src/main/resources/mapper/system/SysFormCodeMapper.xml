@@ -156,7 +156,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </update>
 
     <delete id="deleteFormCodeByIds" parameterType="Long">
-        update sys_form_code set del_flag = '2' where rule_id in
+        update sys_form_code set del_flag = cast(rule_id as char) where del_flag = '0' and rule_id in
         <foreach collection="array" item="ruleId" open="(" separator="," close=")">
             #{ruleId}
         </foreach>

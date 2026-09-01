@@ -2,7 +2,7 @@ set names utf8mb4;
 
 -- 回滚（按需手工执行，sys_workflow_instance 与原有任务历史不受影响）：
 -- delete from sys_role_menu where menu_id in (select menu_id from sys_menu where perms = 'system:workflowLog:list');
--- delete from sys_menu where perms = 'system:workflowLog:list';
+-- update sys_menu set del_flag = cast(menu_id as char) where perms = 'system:workflowLog:list' and del_flag = '0';
 -- drop table if exists sys_workflow_log;
 -- alter table sys_workflow_config drop column manager_user_name, drop column manager_user_id;
 -- alter table sys_workflow_config_snapshot drop column manager_user_name, drop column manager_user_id;
@@ -22,14 +22,14 @@ create table if not exists sys_workflow_config (
   status tinyint unsigned not null default 1 comment '状态（0启用 1停用）',
   config_json longtext comment '流程运行配置JSON',
   config_fingerprint varchar(255) default '' comment '配置指纹',
-  del_flag char(1) not null default '0' comment '删除标志 0存在 2删除',
+  del_flag varchar(20) not null default '0' comment '删除标记：0未删除，删除后写入本行自增主键值',
   create_by varchar(64) default '' comment '创建者',
   create_time datetime comment '创建时间',
   update_by varchar(64) default '' comment '更新者',
   update_time datetime comment '更新时间',
   remark varchar(1000) default '' comment '备注',
   primary key (config_id),
-  unique key uk_sys_workflow_config_flow_code (flow_code),
+  unique key uk_sys_workflow_config_flow_code (flow_code, del_flag),
   key idx_sys_workflow_config_form_status (form_key, status, del_flag)
 ) engine=innodb auto_increment=100 comment='流程配置表';
 
@@ -55,7 +55,7 @@ create table if not exists sys_workflow_instance (
   instance_status tinyint unsigned not null default 0 comment '实例状态（0运行中 1已完成 2已拒绝 3异常终止 4已取消）',
   config_snapshot longtext comment '流程配置快照JSON',
   rollback_context_json longtext null comment '当前有效回退上下文JSON',
-  del_flag char(1) not null default '0' comment '删除标志 0存在 2删除',
+  del_flag varchar(20) not null default '0' comment '删除标记：0未删除，删除后写入本行自增主键值',
   create_by varchar(64) default '' comment '创建者',
   create_time datetime comment '创建时间',
   update_by varchar(64) default '' comment '更新者',
@@ -95,7 +95,7 @@ create table if not exists sys_workflow_task (
   create_time datetime comment '创建时间',
   update_by varchar(64) default '' comment '更新者',
   update_time datetime comment '更新时间',
-  del_flag char(1) not null default '0' comment '删除标志 0存在 2删除',
+  del_flag varchar(20) not null default '0' comment '删除标记：0未删除，删除后写入本行自增主键值',
   primary key (task_id),
   unique key uk_sys_workflow_task_user (instance_id, node_round, record_type, assignee_user_id),
   key idx_sys_workflow_task_assignee (assignee_user_id, task_status, instance_id),
@@ -137,7 +137,7 @@ create table if not exists sys_workflow_log (
   record_type tinyint unsigned not null default 0 comment '记录来源（0实时记录 1历史迁移）',
   operate_time datetime not null comment '处理时间',
   create_time datetime not null comment '日志入库时间',
-  del_flag char(1) not null default '0' comment '删除标志 0存在 2删除',
+  del_flag varchar(20) not null default '0' comment '删除标记：0未删除，删除后写入本行自增主键值',
   primary key (log_id),
   key idx_workflow_log_instance (instance_id, operate_time, log_id),
   key idx_workflow_log_business (form_key, business_id, operate_time),
@@ -254,7 +254,7 @@ alter table sys_workflow_instance
   modify current_action varchar(50) default '' comment '最近动作',
   modify instance_status tinyint unsigned not null default 0 comment '实例状态（0运行中 1已完成 2已拒绝 3异常终止 4已取消）',
   modify config_snapshot longtext comment '流程配置快照JSON',
-  modify del_flag char(1) not null default '0' comment '删除标志 0存在 2删除',
+  modify del_flag varchar(20) not null default '0' comment '删除标记：0未删除，删除后写入本行自增主键值',
   modify create_by varchar(64) default '' comment '创建者',
   modify create_time datetime comment '创建时间',
   modify update_by varchar(64) default '' comment '更新者',
@@ -333,7 +333,7 @@ create table if not exists sys_workflow_config_snapshot (
   manager_user_name varchar(100) not null default '' comment '流程管理员姓名快照',
   config_fingerprint varchar(255) default '' comment '配置指纹',
   config_snapshot longtext comment '流程配置快照JSON',
-  del_flag char(1) not null default '0' comment '删除标志 0存在 2删除',
+  del_flag varchar(20) not null default '0' comment '删除标记：0未删除，删除后写入本行自增主键值',
   create_by varchar(64) default '' comment '创建者',
   create_time datetime comment '创建时间',
   remark varchar(1000) default '' comment '备注',
@@ -343,8 +343,8 @@ create table if not exists sys_workflow_config_snapshot (
   key idx_sys_workflow_snapshot_flow (flow_code, version)
 ) engine=innodb auto_increment=100 comment='流程配置发布快照表';
 
-delete from sys_dict_data where dict_type = 'sys_form_code_type';
-delete from sys_dict_type where dict_type = 'sys_form_code_type';
+update sys_dict_data set del_flag = cast(dict_code as char) where dict_type = 'sys_form_code_type' and del_flag = '0';
+update sys_dict_type set del_flag = cast(dict_id as char) where dict_type = 'sys_form_code_type' and del_flag = '0';
 
 
 insert into sys_role(role_name, role_key, role_sort, data_scope, menu_check_strictly, dept_check_strictly, status, del_flag, create_by, create_time, remark)
@@ -376,15 +376,15 @@ where not exists (
     and (role_check.role_name = seed.role_name or role_check.role_key = seed.role_key)
 );
 
-insert into sys_menu values('151', '流程配置', '1', '8', 'workflow-config', 'system/WorkflowConfig/index', '', '', 1, 0, 'C', '0', '0', 'system:workflowConfig:list', 'tree-table', 'admin', sysdate(), '', null, '流程配置菜单')
+insert into sys_menu (`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`) values('151', '流程配置', '1', '8', 'workflow-config', 'system/WorkflowConfig/index', '', '', 1, 0, 'C', '0', '0', 'system:workflowConfig:list', 'tree-table', 'admin', sysdate(), '', null, '流程配置菜单')
 on duplicate key update menu_name = values(menu_name), parent_id = values(parent_id), order_num = values(order_num), path = values(path), component = values(component), perms = values(perms);
-insert into sys_menu values('137', '流程配置查询', '151', '1', '#', '', '', '', 1, 0, 'F', '0', '0', 'system:workflowConfig:query', '#', 'admin', sysdate(), '', null, '')
+insert into sys_menu (`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`) values('137', '流程配置查询', '151', '1', '#', '', '', '', 1, 0, 'F', '0', '0', 'system:workflowConfig:query', '#', 'admin', sysdate(), '', null, '')
 on duplicate key update menu_name = values(menu_name), parent_id = values(parent_id), order_num = values(order_num), perms = values(perms);
-insert into sys_menu values('138', '流程配置新增', '151', '2', '#', '', '', '', 1, 0, 'F', '0', '0', 'system:workflowConfig:add', '#', 'admin', sysdate(), '', null, '')
+insert into sys_menu (`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`) values('138', '流程配置新增', '151', '2', '#', '', '', '', 1, 0, 'F', '0', '0', 'system:workflowConfig:add', '#', 'admin', sysdate(), '', null, '')
 on duplicate key update menu_name = values(menu_name), parent_id = values(parent_id), order_num = values(order_num), perms = values(perms);
-insert into sys_menu values('139', '流程配置修改', '151', '3', '#', '', '', '', 1, 0, 'F', '0', '0', 'system:workflowConfig:edit', '#', 'admin', sysdate(), '', null, '')
+insert into sys_menu (`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`) values('139', '流程配置修改', '151', '3', '#', '', '', '', 1, 0, 'F', '0', '0', 'system:workflowConfig:edit', '#', 'admin', sysdate(), '', null, '')
 on duplicate key update menu_name = values(menu_name), parent_id = values(parent_id), order_num = values(order_num), perms = values(perms);
-insert into sys_menu values('140', '流程配置删除', '151', '4', '#', '', '', '', 1, 0, 'F', '0', '0', 'system:workflowConfig:remove', '#', 'admin', sysdate(), '', null, '')
+insert into sys_menu (`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`) values('140', '流程配置删除', '151', '4', '#', '', '', '', 1, 0, 'F', '0', '0', 'system:workflowConfig:remove', '#', 'admin', sysdate(), '', null, '')
 on duplicate key update menu_name = values(menu_name), parent_id = values(parent_id), order_num = values(order_num), perms = values(perms);
 set @workflow_log_menu := (select menu_id from sys_menu where perms = 'system:workflowLog:list' or component = 'system/WorkflowLog/index' order by menu_id limit 1);
 insert into sys_menu(menu_name, parent_id, order_num, path, component, query, route_name, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark)
@@ -465,21 +465,21 @@ set @wf_menu_rca := 156;
 set @wf_menu_witness_notice := 157;
 set @wf_menu_internal_witness := 158;
 
-insert into sys_menu values('153', '核电质量计划', '0', '1', 'nuclear-quality-plan', 'planManagement/nuclearQualityPlan/index', '', '', 1, 0, 'C', '0', '0', 'planManagement:nuclearQualityPlan:list', 'form', 'admin', sysdate(), '', null, '核电质量计划业务菜单')
+insert into sys_menu (`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`) values('153', '核电质量计划', '0', '1', 'nuclear-quality-plan', 'planManagement/nuclearQualityPlan/index', '', '', 1, 0, 'C', '0', '0', 'planManagement:nuclearQualityPlan:list', 'form', 'admin', sysdate(), '', null, '核电质量计划业务菜单')
 on duplicate key update menu_name = values(menu_name), parent_id = values(parent_id), order_num = values(order_num), path = values(path), component = values(component), visible = values(visible), status = values(status), perms = values(perms), icon = values(icon), remark = values(remark);
-insert into sys_menu values('182', '核电质量计划查询', '153', '1', '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:nuclearQualityPlan:query', '#', 'admin', sysdate(), '', null, '')
+insert into sys_menu (`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`) values('182', '核电质量计划查询', '153', '1', '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:nuclearQualityPlan:query', '#', 'admin', sysdate(), '', null, '')
 on duplicate key update menu_name = values(menu_name), parent_id = values(parent_id), order_num = values(order_num), perms = values(perms), status = values(status);
-insert into sys_menu values('183', '核电质量计划新增', '153', '2', '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:nuclearQualityPlan:add', '#', 'admin', sysdate(), '', null, '')
+insert into sys_menu (`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`) values('183', '核电质量计划新增', '153', '2', '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:nuclearQualityPlan:add', '#', 'admin', sysdate(), '', null, '')
 on duplicate key update menu_name = values(menu_name), parent_id = values(parent_id), order_num = values(order_num), perms = values(perms), status = values(status);
-insert into sys_menu values('184', '核电质量计划修改', '153', '3', '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:nuclearQualityPlan:edit', '#', 'admin', sysdate(), '', null, '')
+insert into sys_menu (`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`) values('184', '核电质量计划修改', '153', '3', '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:nuclearQualityPlan:edit', '#', 'admin', sysdate(), '', null, '')
 on duplicate key update menu_name = values(menu_name), parent_id = values(parent_id), order_num = values(order_num), perms = values(perms), status = values(status);
-insert into sys_menu values('185', '核电质量计划删除', '153', '4', '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:nuclearQualityPlan:remove', '#', 'admin', sysdate(), '', null, '')
+insert into sys_menu (`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`) values('185', '核电质量计划删除', '153', '4', '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:nuclearQualityPlan:remove', '#', 'admin', sysdate(), '', null, '')
 on duplicate key update menu_name = values(menu_name), parent_id = values(parent_id), order_num = values(order_num), perms = values(perms), status = values(status);
-insert into sys_menu values('186', '核电质量计划导入', '153', '5', '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:nuclearQualityPlan:import', '#', 'admin', sysdate(), '', null, '')
+insert into sys_menu (`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`) values('186', '核电质量计划导入', '153', '5', '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:nuclearQualityPlan:import', '#', 'admin', sysdate(), '', null, '')
 on duplicate key update menu_name = values(menu_name), parent_id = values(parent_id), order_num = values(order_num), perms = values(perms), status = values(status);
-insert into sys_menu values('187', '核电质量计划导出', '153', '6', '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:nuclearQualityPlan:export', '#', 'admin', sysdate(), '', null, '')
+insert into sys_menu (`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`) values('187', '核电质量计划导出', '153', '6', '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:nuclearQualityPlan:export', '#', 'admin', sysdate(), '', null, '')
 on duplicate key update menu_name = values(menu_name), parent_id = values(parent_id), order_num = values(order_num), perms = values(perms), status = values(status);
-insert into sys_menu values('188', '核电质量计划复制', '153', '7', '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:nuclearQualityPlan:copy', '#', 'admin', sysdate(), '', null, '')
+insert into sys_menu (`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`) values('188', '核电质量计划复制', '153', '7', '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:nuclearQualityPlan:copy', '#', 'admin', sysdate(), '', null, '')
 on duplicate key update menu_name = values(menu_name), parent_id = values(parent_id), order_num = values(order_num), perms = values(perms), status = values(status);
 
 set @next_menu_id := (select coalesce(max(menu_id), 0) from sys_menu);
@@ -518,13 +518,13 @@ insert into sys_menu(menu_name, parent_id, order_num, path, component, query, ro
 select '工作联系单', 0, 2, 'work-contact', 'system/WorkflowConfig/index', '', '', 1, 0, 'C', '1', '0', '', 'form', 'admin', sysdate(), '', null, '工作流关联业务菜单'
 where @wf_menu_work_contact is null;
 set @wf_menu_work_contact := coalesce(@wf_menu_work_contact, last_insert_id());
-insert into sys_menu values('155', '质量监督放行', '0', '3', 'quality-release', 'system/WorkflowConfig/index', '', '', 1, 0, 'C', '1', '0', '', 'form', 'admin', sysdate(), '', null, '工作流关联业务菜单')
+insert into sys_menu (`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`) values('155', '质量监督放行', '0', '3', 'quality-release', 'system/WorkflowConfig/index', '', '', 1, 0, 'C', '1', '0', '', 'form', 'admin', sysdate(), '', null, '工作流关联业务菜单')
 on duplicate key update menu_name = values(menu_name), parent_id = values(parent_id), order_num = values(order_num), path = values(path), component = values(component), visible = values(visible), status = values(status), remark = values(remark);
-insert into sys_menu values('156', 'RCA', '0', '4', 'rca', 'system/WorkflowConfig/index', '', '', 1, 0, 'C', '1', '0', '', 'form', 'admin', sysdate(), '', null, '工作流关联业务菜单')
+insert into sys_menu (`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`) values('156', 'RCA', '0', '4', 'rca', 'system/WorkflowConfig/index', '', '', 1, 0, 'C', '1', '0', '', 'form', 'admin', sysdate(), '', null, '工作流关联业务菜单')
 on duplicate key update menu_name = values(menu_name), parent_id = values(parent_id), order_num = values(order_num), path = values(path), component = values(component), visible = values(visible), status = values(status), remark = values(remark);
-insert into sys_menu values('157', '见证通知管理', '0', '5', 'witness-notice', 'system/WorkflowConfig/index', '', '', 1, 0, 'C', '1', '0', '', 'form', 'admin', sysdate(), '', null, '工作流关联业务菜单')
+insert into sys_menu (`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`) values('157', '见证通知管理', '0', '5', 'witness-notice', 'system/WorkflowConfig/index', '', '', 1, 0, 'C', '1', '0', '', 'form', 'admin', sysdate(), '', null, '工作流关联业务菜单')
 on duplicate key update menu_name = values(menu_name), parent_id = values(parent_id), order_num = values(order_num), path = values(path), component = values(component), visible = values(visible), status = values(status), remark = values(remark);
-insert into sys_menu values('158', '厂内见证计划', '0', '6', 'internal-witness-plan', 'system/WorkflowConfig/index', '', '', 1, 0, 'C', '1', '0', '', 'form', 'admin', sysdate(), '', null, '工作流关联业务菜单')
+insert into sys_menu (`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`) values('158', '厂内见证计划', '0', '6', 'internal-witness-plan', 'system/WorkflowConfig/index', '', '', 1, 0, 'C', '1', '0', '', 'form', 'admin', sysdate(), '', null, '工作流关联业务菜单')
 on duplicate key update menu_name = values(menu_name), parent_id = values(parent_id), order_num = values(order_num), path = values(path), component = values(component), visible = values(visible), status = values(status), remark = values(remark);
 
 set @ddl := if((select count(*) from information_schema.columns where table_schema = database() and table_name = 'sys_workflow_config' and column_name = 'form_key') = 0,
@@ -847,7 +847,7 @@ create table if not exists sys_workflow_message (
   sender_user_name varchar(100) null comment 'sender user name',
   content varchar(1000) not null comment 'message content',
   attachment_json longtext null comment 'attachment json',
-  del_flag char(1) default '0' comment 'delete flag 0 normal 2 deleted',
+  del_flag varchar(20) default '0' comment '删除标记：0未删除，删除后写入本行自增主键值',
   create_by varchar(64) default '' comment 'created by',
   create_time datetime comment 'created time',
   primary key (message_id),
@@ -866,7 +866,7 @@ create table if not exists sys_workflow_message_recipient (
   read_status tinyint default 0 comment 'read status 0 unread 1 read',
   notify_time datetime comment 'notify time',
   read_time datetime null comment 'read time',
-  del_flag char(1) default '0' comment 'delete flag 0 normal 2 deleted',
+  del_flag varchar(20) default '0' comment '删除标记：0未删除，删除后写入本行自增主键值',
   create_time datetime comment 'created time',
   primary key (recipient_id),
   unique key uk_wf_message_recipient_user (message_id, recipient_user_id),

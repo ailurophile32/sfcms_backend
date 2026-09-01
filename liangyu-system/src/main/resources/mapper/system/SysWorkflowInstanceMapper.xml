@@ -160,7 +160,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </update>
 
     <delete id="deleteWorkflowInstanceByIds" parameterType="Long">
-        update sys_workflow_instance set del_flag = '2' where instance_id in
+        update sys_workflow_instance set del_flag = cast(instance_id as char) where del_flag = '0' and instance_id in
         <foreach collection="array" item="instanceId" open="(" separator="," close=")">
             #{instanceId}
         </foreach>

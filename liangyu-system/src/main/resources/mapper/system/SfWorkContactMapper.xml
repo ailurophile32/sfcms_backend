@@ -273,7 +273,7 @@
 
     <update id="softDeleteWorkContact" parameterType="com.liangyu.system.domain.SfWorkContact">
         update sf_work_contact
-        set del_flag = '2',
+        set del_flag = cast(contact_id as char),
             revision = #{revision},
             update_by = #{updateBy},
             update_time = sysdate()

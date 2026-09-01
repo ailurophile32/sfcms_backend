@@ -83,6 +83,10 @@ public interface ISfRcaReportService
     JSONObject importRcaDrafts(MultipartFile file, String operName, String operatorDisplayName, Long userId);
     /** 输出 RCA 草稿导入模板。 */
     void writeImportTemplate(HttpServletResponse response);
+
+    /** 查询 RCA 删除会同步影响的知识库文档摘要。 */
+    JSONObject selectRcaDeleteImpact(Long[] reportIds);
+
     /** 逻辑删除草稿或已正常关闭 RCA。 */
-    int deleteRcaReportByIds(Long[] reportIds);
+    int deleteRcaReportByIds(Long[] reportIds, String operName, String operatorDisplayName, Long userId);
 }

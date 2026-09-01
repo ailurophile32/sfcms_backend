@@ -40,6 +40,9 @@ public class SfWorkAreaStaff extends BaseEntity
     /** 创建人用户ID */
     private Long createUserId;
 
+    /** 删除标记：0未删除，删除后写入本行工区人员配置ID */
+    private String delFlag;
+
     /** 关联人员ID列表 */
     private List<Long> staffUserIds;
 

@@ -74,7 +74,7 @@ public class SfComponentPlanDetail extends BaseEntity
     @Size(max = 100, message = "工区长度不能超过100个字符")
     private String workArea;
 
-    /** 删除标志（0代表存在 2代表删除） */
+    /** 删除标记：0未删除，删除后写入本行明细ID */
     private String delFlag;
 
     /** 明细通用搜索 */

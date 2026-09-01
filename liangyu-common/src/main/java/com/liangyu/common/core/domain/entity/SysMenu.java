@@ -66,6 +66,9 @@ public class SysMenu extends BaseEntity
     /** 菜单状态（0正常 1停用） */
     private String status;
 
+    /** 删除标记：0未删除，删除后写入本行菜单ID */
+    private String delFlag;
+
     /** 权限字符串 */
     @Size(min = 0, max = 100, message = "权限标识长度不能超过100个字符")
     private String perms;

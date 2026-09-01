@@ -54,6 +54,9 @@ public class SfDictType extends BaseEntity
     @Excel(name = "状态", readConverterExp = "0=启用,1=停用")
     private String status;
 
+    /** 删除标记：0未删除，删除后写入本行字典主键 */
+    private String delFlag;
+
     /** 字典项数量 */
     private Integer dataCount;
 

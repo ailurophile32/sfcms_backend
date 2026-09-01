@@ -159,6 +159,22 @@
         where d.document_id = #{documentId} and d.del_flag = '0' for update
     </select>
 
+    <select id="selectKnowledgeDocumentByRcaReportIdForUpdate" parameterType="Long" resultMap="KnowledgeDocumentResult">
+        select <include refid="documentColumns"/> from sf_kb_document d
+        where d.rca_report_id = #{rcaReportId} and d.del_flag = '0'
+        order by d.document_id desc
+        limit 1
+        for update
+    </select>
+
+    <select id="selectKnowledgeDocumentsByRcaReportIds" resultMap="KnowledgeDocumentResult">
+        select <include refid="documentColumns"/> from sf_kb_document d
+        where d.rca_report_id in
+        <foreach collection="rcaReportIds" item="rcaReportId" open="(" separator="," close=")">#{rcaReportId}</foreach>
+          and d.del_flag = '0'
+        order by d.rca_report_id, d.document_id desc
+    </select>
+
     <insert id="insertKnowledgeDocument" parameterType="com.liangyu.system.domain.SfKnowledgeDocument" useGeneratedKeys="true" keyProperty="documentId">
         insert into sf_kb_document(
             document_no, title, document_type_value, document_type_label, business_version,
@@ -200,7 +216,7 @@
 
     <update id="softDeleteKnowledgeDocuments">
         update sf_kb_document
-        set del_flag = '2', deleted_by_id = #{actorId}, deleted_by_name = #{actorName},
+        set del_flag = cast(document_id as char), deleted_by_id = #{actorId}, deleted_by_name = #{actorName},
             delete_reason = #{reason}, deleted_time = sysdate(), update_by = #{username}, update_time = sysdate()
         where document_id in
         <foreach collection="documentIds" item="documentId" open="(" separator="," close=")">#{documentId}</foreach>
@@ -214,7 +230,7 @@
     </select>
 
     <update id="retireDocumentTags">
-        update sf_kb_document_tag set del_flag = '2', update_by = #{username}, update_time = sysdate()
+        update sf_kb_document_tag set del_flag = cast(tag_id as char), update_by = #{username}, update_time = sysdate()
         where document_id = #{documentId} and del_flag = '0'
     </update>
 

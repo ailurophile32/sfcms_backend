@@ -39,6 +39,9 @@ public class SysDictType extends BaseEntity
     @Excel(name = "状态", readConverterExp = "0=正常,1=停用")
     private String status;
 
+    /** 删除标记：0未删除，删除后写入本行字典主键 */
+    private String delFlag;
+
     /** 列表通用搜索 */
     private String filter;
 

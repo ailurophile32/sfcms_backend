@@ -13,10 +13,10 @@ create table if not exists sf_rca_report (
   witness_point_name varchar(100) default null comment '见证点名称快照', status tinyint not null default 0 comment '业务状态：0草稿 1处理中 2已关闭 3异常终止',
   stage tinyint not null default 0 comment '阶段：0问题登记 1组织原因分析 2原因审核 3责任判定与纠正措施 4关闭验证 5完成',
   workflow_instance_id bigint default null comment '通用流程实例ID', form_json json default null comment '分阶段表单JSON',
-  attachment_json json default null comment '附件JSON', del_flag char(1) not null default '0' comment '删除标志：0存在 2删除',
+  attachment_json json default null comment '附件JSON', del_flag varchar(20) not null default '0' comment '删除标记：0未删除，删除后写入本行自增主键值',
   create_by varchar(64) default '' comment '创建者', create_time datetime default null comment '创建时间',
   update_by varchar(64) default '' comment '更新者', update_time datetime default null comment '更新时间',
-  remark varchar(500) default null comment '备注', primary key (report_id), unique key uk_rca_report_no (report_no),
+  remark varchar(500) default null comment '备注', primary key (report_id), unique key uk_rca_report_no (report_no, del_flag),
   key idx_rca_project (project_name), key idx_rca_status_stage (status, stage), key idx_rca_compile_date (compile_date),
   key idx_rca_compiler (compiler_user_id), key idx_rca_source_plan (source_plan_id), key idx_rca_work_contact (work_contact_id),
   key idx_rca_workflow_instance (workflow_instance_id)

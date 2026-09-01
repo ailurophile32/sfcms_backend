@@ -8,7 +8,7 @@
 -- 1) 清理本脚本产生的活跃测试数据，使用软删除避免破坏审计痕迹。
 UPDATE `sf_dispatch_plan_detail` d
 JOIN `sf_dispatch_plan` p ON p.plan_id = d.plan_id
-SET d.del_flag = '2',
+SET d.del_flag = CAST(d.detail_id AS CHAR),
     d.update_by = 'admin',
     d.update_time = NOW()
 WHERE p.plan_cycle IN ('2026-07-M03-T01', '2026-07-M03-T02')
@@ -16,13 +16,13 @@ WHERE p.plan_cycle IN ('2026-07-M03-T01', '2026-07-M03-T02')
   AND d.del_flag = '0';
 
 UPDATE `sf_dispatch_import_log`
-SET del_flag = '2'
+SET del_flag = CAST(log_id AS CHAR)
 WHERE plan_cycle IN ('2026-07-M03-T01', '2026-07-M03-T02')
   AND meeting_title LIKE 'M-03测试-%'
   AND del_flag = '0';
 
 UPDATE `sf_dispatch_plan`
-SET del_flag = '2',
+SET del_flag = CAST(plan_id AS CHAR),
     update_by = 'admin',
     update_time = NOW()
 WHERE plan_cycle IN ('2026-07-M03-T01', '2026-07-M03-T02')
@@ -123,19 +123,19 @@ VALUES
 -- ----------------------------
 -- UPDATE `sf_dispatch_plan_detail` d
 -- JOIN `sf_dispatch_plan` p ON p.plan_id = d.plan_id
--- SET d.del_flag = '2',
+-- SET d.del_flag = CAST(d.detail_id AS CHAR),
 --     d.update_by = 'admin',
 --     d.update_time = NOW()
 -- WHERE p.plan_cycle IN ('2026-07-M03-T01', '2026-07-M03-T02')
 --   AND p.meeting_title LIKE 'M-03测试-%';
 --
 -- UPDATE `sf_dispatch_import_log`
--- SET del_flag = '2'
+-- SET del_flag = CAST(log_id AS CHAR)
 -- WHERE plan_cycle IN ('2026-07-M03-T01', '2026-07-M03-T02')
 --   AND meeting_title LIKE 'M-03测试-%';
 --
 -- UPDATE `sf_dispatch_plan`
--- SET del_flag = '2',
+-- SET del_flag = CAST(plan_id AS CHAR),
 --     update_by = 'admin',
 --     update_time = NOW()
 -- WHERE plan_cycle IN ('2026-07-M03-T01', '2026-07-M03-T02')

@@ -913,7 +913,7 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
 
     private void collectExistingDetailConflicts(SfComponentPlan plan, ImportParseResult parseResult)
     {
-        if (plan == null || "2".equals(plan.getDelFlag()))
+        if (plan == null || !"0".equals(plan.getDelFlag()))
         {
             return;
         }
@@ -1028,7 +1028,7 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
         SfComponentPlan plan = componentPlanMapper.selectComponentPlanByMonthForRestore(planMonth);
         if (plan != null)
         {
-            if ("2".equals(plan.getDelFlag()))
+            if (!"0".equals(plan.getDelFlag()))
             {
                 componentPlanMapper.restoreComponentPlan(plan.getPlanId(), fileName, operName);
                 plan.setDelFlag("0");

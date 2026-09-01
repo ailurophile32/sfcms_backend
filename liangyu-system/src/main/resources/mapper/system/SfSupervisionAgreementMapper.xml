@@ -214,7 +214,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <update id="softDeleteSupervisionAgreementByIds">
         update sf_supervision_agreement
-        set del_flag = '2',
+        set del_flag = cast(agreement_id as char),
             update_by = #{updateBy},
             update_time = sysdate()
         where del_flag = '0'
