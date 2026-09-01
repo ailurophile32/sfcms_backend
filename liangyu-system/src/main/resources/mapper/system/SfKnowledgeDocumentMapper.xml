@@ -107,6 +107,16 @@
                             or d.job_no like concat('%', #{filter}, '%')
                             or d.witness_point like concat('%', #{filter}, '%')
                             or d.work_area like concat('%', #{filter}, '%')
+                            or exists (select 1 from sf_dict_data witness_dict
+                                inner join sf_dict_type witness_type on witness_type.dict_id = witness_dict.dict_id
+                                where witness_type.dict_type = 'witness_point'
+                                  and witness_dict.dict_value = d.witness_point
+                                  and witness_dict.dict_label like concat('%', #{filter}, '%'))
+                            or exists (select 1 from sf_dict_data area_dict
+                                inner join sf_dict_type area_type on area_type.dict_id = area_dict.dict_id
+                                where area_type.dict_type = 'work_area'
+                                  and area_dict.dict_value = d.work_area
+                                  and area_dict.dict_label like concat('%', #{filter}, '%'))
                             or d.component_name like concat('%', #{filter}, '%')
                             or d.rca_no like concat('%', #{filter}, '%')
                             or d.ncr_no like concat('%', #{filter}, '%')

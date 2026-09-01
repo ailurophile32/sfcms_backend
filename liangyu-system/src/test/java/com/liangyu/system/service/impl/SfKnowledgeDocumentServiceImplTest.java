@@ -68,11 +68,91 @@ class SfKnowledgeDocumentServiceImplTest
     {
         when(dictDataService.selectDictDataByDictType("knowledge_document_type"))
                 .thenReturn(List.of(dict("RCA案例", "0")));
+        when(dictDataService.selectDictDataByDictType("work_area"))
+                .thenReturn(List.of(dict("临港工区", "6")));
+        when(dictDataService.selectDictDataByDictType("witness_point"))
+                .thenReturn(List.of(dict("H点", "18")));
 
         var meta = service.selectKnowledgeMeta();
 
         assertTrue((Boolean) meta.get("rcaAvailable"));
         assertEquals(List.of(dict("RCA案例", "0")), meta.get("documentTypes"));
+        assertEquals(List.of(dict("临港工区", "6")), meta.get("workAreas"));
+        assertEquals(List.of(dict("H点", "18")), meta.get("witnessPoints"));
+    }
+
+    @Test
+    void rejectsUnknownKnowledgeDictionaryValuesBeforeWritingDocument()
+    {
+        when(dictDataService.selectDictDataByDictType("knowledge_document_type"))
+                .thenReturn(List.of(dict("技术文件", "1")));
+        when(dictDataService.selectDictDataByDictType("work_area"))
+                .thenReturn(List.of(dict("临港工区", "6")));
+        when(dictDataService.selectDictDataByDictType("witness_point"))
+                .thenReturn(List.of(dict("H点", "18")));
+        SfKnowledgeDocumentSaveRequest request = validRequest("1", LocalDate.now());
+        request.setWorkArea("不存在的工区");
+        request.setWitnessPoint("18");
+
+        ServiceException exception = assertThrows(ServiceException.class,
+                () -> service.createKnowledgeDocument(request, actor()));
+
+        assertEquals("工区不存在或已停用", exception.getMessage());
+        verify(documentMapper, times(0)).insertKnowledgeDocument(any());
+    }
+
+    @Test
+    void rejectsUnknownWitnessPointBeforeWritingDocument()
+    {
+        when(dictDataService.selectDictDataByDictType("knowledge_document_type"))
+                .thenReturn(List.of(dict("技术文件", "1")));
+        when(dictDataService.selectDictDataByDictType("work_area"))
+                .thenReturn(List.of(dict("临港工区", "6")));
+        when(dictDataService.selectDictDataByDictType("witness_point"))
+                .thenReturn(List.of(dict("H点", "18")));
+        SfKnowledgeDocumentSaveRequest request = validRequest("1", LocalDate.now());
+        request.setWorkArea("6");
+        request.setWitnessPoint("不存在的见证点");
+
+        ServiceException exception = assertThrows(ServiceException.class,
+                () -> service.createKnowledgeDocument(request, actor()));
+
+        assertEquals("见证点不存在或已停用", exception.getMessage());
+        verify(documentMapper, times(0)).insertKnowledgeDocument(any());
+    }
+
+    @Test
+    void keepsUnchangedDictionaryValuesAfterItemsAreDisabled()
+    {
+        SfKnowledgeDocument current = new SfKnowledgeDocument();
+        current.setDocumentId(7L);
+        current.setDocumentNo("KB-2026-00007");
+        current.setCurrentRevisionNo(1);
+        current.setViewCount(0L);
+        current.setWitnessPoint("18");
+        current.setWorkArea("6");
+        when(documentMapper.selectKnowledgeDocumentByIdForUpdate(7L)).thenReturn(current);
+        when(documentMapper.selectKnowledgeDocumentById(7L)).thenReturn(current);
+        when(documentMapper.updateKnowledgeDocument(any(), any())).thenReturn(1);
+        when(documentMapper.selectDocumentTags(7L)).thenReturn(List.of());
+        when(attachmentService.replaceCurrentAttachments(any(), any(), any())).thenReturn(List.of());
+        when(attachmentService.selectCurrentAttachments(7L)).thenReturn(List.of());
+        when(dictDataService.selectDictDataByDictType("knowledge_document_type"))
+                .thenReturn(List.of(dict("技术文件", "1")));
+        when(dictDataService.selectDictDataByDictType("work_area")).thenReturn(List.of());
+        when(dictDataService.selectDictDataByDictType("witness_point")).thenReturn(List.of());
+        SfKnowledgeRevision revision = new SfKnowledgeRevision();
+        revision.setSnapshotJson("{}");
+        when(revisionMapper.selectKnowledgeRevision(7L, 1)).thenReturn(revision);
+        SfKnowledgeDocumentSaveRequest request = validRequest("1", LocalDate.now());
+        request.setDocumentId(7L);
+        request.setExpectedRevisionNo(1);
+        request.setWitnessPoint("18");
+        request.setWorkArea("6");
+
+        service.updateKnowledgeDocument(request, actor());
+
+        verify(documentMapper).updateKnowledgeDocument(any(), any());
     }
 
     @Test

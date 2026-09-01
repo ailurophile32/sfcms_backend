@@ -47,6 +47,8 @@ public class SfKnowledgeDocumentServiceImpl implements ISfKnowledgeDocumentServi
 {
     public static final String DOCUMENT_TYPE_DICT = "knowledge_document_type";
     public static final String RCA_DOCUMENT_TYPE_VALUE = "0";
+    private static final String WORK_AREA_DICT = "work_area";
+    private static final String WITNESS_POINT_DICT = "witness_point";
 
     private static final Map<String, String> SNAPSHOT_FIELD_LABELS = Map.ofEntries(
             Map.entry("title", "标题"), Map.entry("documentTypeValue", "文档类型"),
@@ -282,6 +284,8 @@ public class SfKnowledgeDocumentServiceImpl implements ISfKnowledgeDocumentServi
         Map<String, Object> result = new LinkedHashMap<>();
         List<SfDictData> documentTypes = selectDocumentTypeOptions();
         result.put("documentTypes", documentTypes);
+        result.put("workAreas", dictDataService.selectDictDataByDictType(WORK_AREA_DICT));
+        result.put("witnessPoints", dictDataService.selectDictDataByDictType(WITNESS_POINT_DICT));
         result.put("productTypes", documentMapper.selectProductTypeOptions());
         SysDept deptQuery = new SysDept();
         deptQuery.setStatus("0");
@@ -682,9 +686,13 @@ public class SfKnowledgeDocumentServiceImpl implements ISfKnowledgeDocumentServi
             {
                 throw new ServiceException("普通文档不能关联 RCA");
             }
+            String witnessPoint = validateOptionalDictionaryValue(WITNESS_POINT_DICT, "见证点",
+                    request.getWitnessPoint(), current == null ? null : current.getWitnessPoint());
+            String workArea = validateOptionalDictionaryValue(WORK_AREA_DICT, "工区",
+                    request.getWorkArea(), current == null ? null : current.getWorkArea());
             return new SourceSnapshot(null, null, null, null,
                     trimToNull(request.getProductType()), trimToNull(request.getJobNo()),
-                    trimToNull(request.getWitnessPoint()), trimToNull(request.getWorkArea()),
+                    witnessPoint, workArea,
                     trimToNull(request.getComponentName()));
         }
         if (current != null)
@@ -714,6 +722,37 @@ public class SfKnowledgeDocumentServiceImpl implements ISfKnowledgeDocumentServi
         return new SourceSnapshot(rca.getReportId(), rca.getReportNo(), rca.getNcrNo(),
                 SfRcaStatus.CLOSED.getLabel(), trimToNull(rca.getProductType()), trimToNull(rca.getJobNo()),
                 trimToNull(rca.getWitnessPointName()), null, trimToNull(rca.getComponentName()));
+    }
+
+    /**
+     * 校验知识库可选字典字段并返回规范化后的字典值。
+     *
+     * @param dictType 字典类型
+     * @param fieldLabel 业务字段名称
+     * @param requestedValue 本次提交值
+     * @param currentValue 当前已保存值
+     * @return 去除首尾空白后的字典值，空输入返回 {@code null}
+     */
+    private String validateOptionalDictionaryValue(String dictType, String fieldLabel,
+            String requestedValue, String currentValue)
+    {
+        String normalized = trimToNull(requestedValue);
+        if (normalized == null)
+        {
+            return null;
+        }
+        // 字典项后续停用时，允许原值随无关字段编辑继续保存，避免历史文档被锁死。
+        if (Objects.equals(normalized, trimToNull(currentValue)))
+        {
+            return normalized;
+        }
+        boolean enabled = dictDataService.selectDictDataByDictType(dictType).stream()
+                .anyMatch(item -> Objects.equals(normalized, trimToNull(item.getDictValue())));
+        if (!enabled)
+        {
+            throw new ServiceException(fieldLabel + "不存在或已停用");
+        }
+        return normalized;
     }
 
     private record ValidatedDocument(String documentTypeValue, String documentTypeLabel,
