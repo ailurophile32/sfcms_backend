@@ -4,6 +4,7 @@ import com.alibaba.fastjson2.JSONObject;
 import com.liangyu.system.domain.SfDictData;
 import com.liangyu.system.domain.SfKnowledgeDocument;
 import com.liangyu.system.domain.SfKnowledgeRevision;
+import com.liangyu.system.domain.SfRcaReport;
 import com.liangyu.system.domain.dto.SfKnowledgeActor;
 import com.liangyu.system.domain.dto.SfKnowledgeDocumentSaveRequest;
 import java.util.List;
@@ -31,4 +32,6 @@ public interface ISfKnowledgeDocumentService
     Map<String, Object> selectKnowledgeMeta();
 
     List<SfDictData> selectDocumentTypeOptions();
+
+    List<SfRcaReport> selectRcaCandidates(String keyword, Long selectedValue, int pageNum, int pageSize);
 }

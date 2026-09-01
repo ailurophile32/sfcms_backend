@@ -39,7 +39,7 @@ import org.springframework.web.multipart.MultipartFile;
  * 功能职责：提供普通文档列表、详情、统一保存、修订、私有附件和 PDF 流接口。
  * 输入：列表查询参数、文档保存请求、临时附件和修订标识。
  * 输出：标准分页结果、知识文档聚合、历史快照或受权限保护的文件字节流。
- * 约束：所有接口均由后端权限校验；RCA 业务接缝在 RCA 菜单落地前不暴露。
+ * 约束：所有接口均由后端权限校验；RCA 候选只返回正常关闭且流程完成的记录。
  */
 @RestController
 @RequestMapping("/knowledgeBase/document")
@@ -61,6 +61,19 @@ public class SfKnowledgeDocumentController extends BaseController
     public AjaxResult meta()
     {
         return success(documentService.selectKnowledgeMeta());
+    }
+
+    /** 远程查询允许沉淀为知识案例的已关闭 RCA。 */
+    @PreAuthorize("@ss.hasPermi('knowledgeBase:document:add') and "
+            + "(@ss.hasAnyPermi('planManagement:rca:list,planManagement:rca:query') or "
+            + "@workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).RCA.code()))")
+    @GetMapping("/rca-options")
+    public AjaxResult rcaOptions(@RequestParam(required = false) String keyword,
+            @RequestParam(required = false) Long selectedValue,
+            @RequestParam(defaultValue = "1") int pageNum,
+            @RequestParam(defaultValue = "20") int pageSize)
+    {
+        return success(documentService.selectRcaCandidates(keyword, selectedValue, pageNum, pageSize));
     }
 
     /** 按统一搜索、筛选和排序条件查询有效文档。 */

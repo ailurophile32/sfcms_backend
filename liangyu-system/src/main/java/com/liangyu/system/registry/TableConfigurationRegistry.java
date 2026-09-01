@@ -444,6 +444,9 @@ public final class TableConfigurationRegistry
         registerWhitelist(tables, "plan-component-plan", "部套件计划",
                 "planMonth", "detailCount", "jobNoCount", "sourceFileName", "remark",
                 "updateTime");
+        registerWhitelist(tables, "plan-rca", "RCA",
+                "reportNo", "projectName", "issueCategory", "issueLevel", "stage",
+                "progress", "compilerUserName", "compileDate");
         register(tables, createProductionScheduleDefinition());
         register(tables, createProductionScheduleDetailDefinition());
         registerWhitelist(tables, "work-contact-internal-contact", "工作联系单",

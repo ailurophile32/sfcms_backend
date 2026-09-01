@@ -13,7 +13,7 @@ import lombok.EqualsAndHashCode;
  * 功能职责：承载知识库列表、详情和当前可编辑状态；不可变历史由修订表单独保存。
  * 输入：页面查询条件或服务层规范化后的文档字段。
  * 输出：列表、详情及修订快照的稳定业务数据。
- * 约束：RCA 类型值 0 在 RCA 业务源接入前不得通过普通文档接口创建。
+ * 约束：RCA 案例永久绑定一条已关闭 RCA，并保留来源编号和主字段快照。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
@@ -37,6 +37,10 @@ public class SfKnowledgeDocument extends BaseEntity
     private String witnessPoint;
     private String workArea;
     private String componentName;
+    private Long rcaReportId;
+    private String rcaNo;
+    private String ncrNo;
+    private String rcaStatus;
     private Integer currentRevisionNo;
     private Long viewCount;
     private Long authorId;
@@ -58,8 +62,12 @@ public class SfKnowledgeDocument extends BaseEntity
     private String filter;
     /** full/title/attachment，仅参与查询。 */
     private String searchScope;
-    /** updated/latest/hot，仅参与查询。 */
+    /** updated/latest/hot，仅参与卡片查询默认排序。 */
     private String sortMode;
+    /** 列表表头排序字段，仅允许服务层白名单值。 */
+    private String sortField;
+    /** ascend/descend，仅在 sortField 有效时参与查询。 */
+    private String sortOrder;
     /** 7d/30d/1y，仅参与查询。 */
     private String timeRange;
     /** 单标签筛选，仅参与查询。 */

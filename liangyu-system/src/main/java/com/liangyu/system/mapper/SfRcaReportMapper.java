@@ -21,6 +21,11 @@ public interface SfRcaReportMapper
     /** 按报告编号查询未删除记录，用于唯一校验。 */
     SfRcaReport selectRcaReportByNo(String reportNo);
 
+    /** 查询可归档到知识库的已关闭 RCA，selectedValue 用于编辑回显。 */
+    List<SfRcaReport> selectKnowledgeCandidates(@Param("keyword") String keyword,
+            @Param("selectedValue") Long selectedValue, @Param("offset") long offset,
+            @Param("pageSize") int pageSize);
+
     /** 按稳定主键和字典类型读取启用项，业务名称只采用服务端快照。 */
     SfDictData selectEnabledRcaDictData(@Param("dictCode") Long dictCode, @Param("dictType") String dictType);
 

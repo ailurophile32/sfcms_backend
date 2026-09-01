@@ -54,6 +54,9 @@ public class SfKnowledgeDocumentSaveRequest
     @Size(max = 200, message = "部件名称长度不能超过200个字符")
     private String componentName;
 
+    /** RCA 案例的稳定来源标识；普通文档必须为空。 */
+    private Long rcaReportId;
+
     private List<String> tags;
     private List<Long> attachmentIds;
 

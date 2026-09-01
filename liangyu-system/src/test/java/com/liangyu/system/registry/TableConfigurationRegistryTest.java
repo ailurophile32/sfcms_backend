@@ -22,7 +22,7 @@ import com.liangyu.common.exception.ServiceException;
 class TableConfigurationRegistryTest
 {
     @Test
-    void registryContainsExactlyTwentyThreeExplicitTables()
+    void registryContainsExactlyTwentyFiveExplicitTables()
     {
         List<String> expectedTableNames = List.of(
                 "system-user",
@@ -40,6 +40,7 @@ class TableConfigurationRegistryTest
                 "plan-internal-witness-plan",
                 "plan-cnnc-quality-plan-change",
                 "plan-component-plan",
+                "plan-rca",
                 "plan-production-schedule",
                 "plan-production-schedule-detail",
                 "work-contact-internal-contact",
@@ -47,10 +48,29 @@ class TableConfigurationRegistryTest
                 "system-workflow-task-todo",
                 "system-workflow-task-notice",
                 "system-workflow-task-done",
-                "system-workflow-log");
+                "system-workflow-log",
+                "knowledge-base-documents");
 
         assertEquals(expectedTableNames, TableConfigurationRegistry.getRegisteredTableNames());
-        assertEquals(23, TableConfigurationRegistry.getRegisteredTableNames().size());
+        assertEquals(25, TableConfigurationRegistry.getRegisteredTableNames().size());
+    }
+
+    @Test
+    void rcaRegistersOnlyEightListBusinessColumns()
+    {
+        Set<String> expectedColumnKeys = Set.of(
+                "reportNo",
+                "projectName",
+                "issueCategory",
+                "issueLevel",
+                "stage",
+                "progress",
+                "compilerUserName",
+                "compileDate");
+
+        assertEquals(expectedColumnKeys,
+                TableConfigurationRegistry.getRegisteredColumnKeys("plan-rca"));
+        assertFalse(TableConfigurationRegistry.isRegisteredColumn("plan-rca", "action"));
     }
 
     @Test

@@ -9,11 +9,15 @@ import com.liangyu.system.domain.SfDictData;
 import com.liangyu.system.domain.SfKnowledgeAttachment;
 import com.liangyu.system.domain.SfKnowledgeDocument;
 import com.liangyu.system.domain.SfKnowledgeRevision;
+import com.liangyu.system.domain.SfRcaReport;
 import com.liangyu.system.domain.dto.SfKnowledgeActor;
 import com.liangyu.system.domain.dto.SfKnowledgeDocumentSaveRequest;
 import com.liangyu.system.enums.BusinessFormKey;
+import com.liangyu.system.enums.SfRcaStage;
+import com.liangyu.system.enums.SfRcaStatus;
 import com.liangyu.system.mapper.SfKnowledgeDocumentMapper;
 import com.liangyu.system.mapper.SfKnowledgeRevisionMapper;
+import com.liangyu.system.mapper.SfRcaReportMapper;
 import com.liangyu.system.service.ISfDictDataService;
 import com.liangyu.system.service.ISfKnowledgeAttachmentService;
 import com.liangyu.system.service.ISfKnowledgeDocumentService;
@@ -34,7 +38,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 知识文档领域服务实现。
  *
  * 功能职责：维护当前态聚合根，并在创建和统一保存时追加不可变完整快照。
- * 约束：作者只在创建时确定；编辑使用当前修订号作为并发令牌；RCA 类型在来源模块落地前拒绝创建。
+ * 约束：作者只在创建时确定；编辑使用当前修订号作为并发令牌；RCA 来源关联建立后不可更换。
  */
 @Slf4j
 @Service
@@ -50,6 +54,7 @@ public class SfKnowledgeDocumentServiceImpl implements ISfKnowledgeDocumentServi
             Map.entry("content", "正文"), Map.entry("productType", "产品类型"),
             Map.entry("jobNo", "工号"), Map.entry("witnessPoint", "见证点"),
             Map.entry("workArea", "工区"), Map.entry("componentName", "部件名称"),
+            Map.entry("rcaNo", "关联 RCA"),
             Map.entry("tags", "标签"), Map.entry("attachments", "附件"));
 
     private final SfKnowledgeDocumentMapper documentMapper;
@@ -58,11 +63,12 @@ public class SfKnowledgeDocumentServiceImpl implements ISfKnowledgeDocumentServi
     private final ISfDictDataService dictDataService;
     private final ISysDeptService deptService;
     private final ISysFormCodeService formCodeService;
+    private final SfRcaReportMapper rcaReportMapper;
 
     public SfKnowledgeDocumentServiceImpl(SfKnowledgeDocumentMapper documentMapper,
             SfKnowledgeRevisionMapper revisionMapper, ISfKnowledgeAttachmentService attachmentService,
             ISfDictDataService dictDataService, ISysDeptService deptService,
-            ISysFormCodeService formCodeService)
+            ISysFormCodeService formCodeService, SfRcaReportMapper rcaReportMapper)
     {
         this.documentMapper = documentMapper;
         this.revisionMapper = revisionMapper;
@@ -70,6 +76,7 @@ public class SfKnowledgeDocumentServiceImpl implements ISfKnowledgeDocumentServi
         this.dictDataService = dictDataService;
         this.deptService = deptService;
         this.formCodeService = formCodeService;
+        this.rcaReportMapper = rcaReportMapper;
     }
 
     @Override
@@ -115,7 +122,7 @@ public class SfKnowledgeDocumentServiceImpl implements ISfKnowledgeDocumentServi
     public SfKnowledgeDocument createKnowledgeDocument(SfKnowledgeDocumentSaveRequest request,
             SfKnowledgeActor actor)
     {
-        ValidatedDocument validated = validateAndNormalize(request);
+        ValidatedDocument validated = validateAndNormalize(request, null);
         SfKnowledgeDocument document = toDocument(validated, request, actor);
         document.setDocumentNo(formCodeService.nextCode(BusinessFormKey.KNOWLEDGE_BASE.code(), actor.username()));
         document.setCurrentRevisionNo(1);
@@ -155,14 +162,8 @@ public class SfKnowledgeDocumentServiceImpl implements ISfKnowledgeDocumentServi
         {
             throw new ServiceException("文档已被其他用户修改，请保留当前内容并刷新后重新提交");
         }
-        if (RCA_DOCUMENT_TYPE_VALUE.equals(current.getDocumentTypeValue())
-                || RCA_DOCUMENT_TYPE_VALUE.equals(request.getDocumentTypeValue()))
-        {
-            throw new ServiceException("涉及 RCA 案例的类型转换需等待 RCA 业务模块接入");
-        }
-
         JSONObject previousSnapshot = selectRevisionSnapshot(current.getDocumentId(), current.getCurrentRevisionNo());
-        ValidatedDocument validated = validateAndNormalize(request);
+        ValidatedDocument validated = validateAndNormalize(request, current);
         SfKnowledgeDocument updated = toDocument(validated, request, actor);
         updated.setDocumentId(current.getDocumentId());
         updated.setDocumentNo(current.getDocumentNo());
@@ -252,8 +253,8 @@ public class SfKnowledgeDocumentServiceImpl implements ISfKnowledgeDocumentServi
     public Map<String, Object> selectKnowledgeMeta()
     {
         Map<String, Object> result = new LinkedHashMap<>();
-        result.put("documentTypes", selectDocumentTypeOptions().stream()
-                .filter(item -> !RCA_DOCUMENT_TYPE_VALUE.equals(item.getDictValue())).toList());
+        List<SfDictData> documentTypes = selectDocumentTypeOptions();
+        result.put("documentTypes", documentTypes);
         result.put("productTypes", documentMapper.selectProductTypeOptions());
         SysDept deptQuery = new SysDept();
         deptQuery.setStatus("0");
@@ -272,7 +273,8 @@ public class SfKnowledgeDocumentServiceImpl implements ISfKnowledgeDocumentServi
         result.put("attachment", Map.of("maxFileSizeMb", 10, "maxCount", 20,
                 "maxTotalSizeMb", 100, "previewExtensions", List.of("pdf"),
                 "extensions", List.of("pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "jpg", "jpeg", "png")));
-        result.put("rcaAvailable", false);
+        result.put("rcaAvailable", documentTypes.stream()
+                .anyMatch(item -> RCA_DOCUMENT_TYPE_VALUE.equals(item.getDictValue())));
         return result;
     }
 
@@ -282,7 +284,17 @@ public class SfKnowledgeDocumentServiceImpl implements ISfKnowledgeDocumentServi
         return dictDataService.selectDictDataByDictType(DOCUMENT_TYPE_DICT);
     }
 
-    private ValidatedDocument validateAndNormalize(SfKnowledgeDocumentSaveRequest request)
+    @Override
+    public List<SfRcaReport> selectRcaCandidates(String keyword, Long selectedValue, int pageNum, int pageSize)
+    {
+        int normalizedPage = Math.max(pageNum, 1);
+        int normalizedSize = Math.min(Math.max(pageSize, 1), 50);
+        return rcaReportMapper.selectKnowledgeCandidates(trimToNull(keyword), selectedValue,
+                (long) (normalizedPage - 1) * normalizedSize, normalizedSize);
+    }
+
+    private ValidatedDocument validateAndNormalize(SfKnowledgeDocumentSaveRequest request,
+            SfKnowledgeDocument current)
     {
         if (request.getPublishDate() == null)
         {
@@ -295,10 +307,8 @@ public class SfKnowledgeDocumentServiceImpl implements ISfKnowledgeDocumentServi
         SfDictData documentType = selectDocumentTypeOptions().stream()
                 .filter(item -> request.getDocumentTypeValue().trim().equals(item.getDictValue()))
                 .findFirst().orElseThrow(() -> new ServiceException("文档类型不存在或已停用"));
-        if (RCA_DOCUMENT_TYPE_VALUE.equals(documentType.getDictValue()))
-        {
-            throw new ServiceException("RCA 菜单尚未实现，暂不能创建 RCA 案例");
-        }
+        boolean rcaType = RCA_DOCUMENT_TYPE_VALUE.equals(documentType.getDictValue());
+        SourceSnapshot source = validateSource(request, current, rcaType);
         String deptName = trimToNull(request.getDeptName());
         if (request.getDeptId() != null)
         {
@@ -312,7 +322,7 @@ public class SfKnowledgeDocumentServiceImpl implements ISfKnowledgeDocumentServi
         List<String> tags = normalizeTags(request.getTags());
         List<Long> attachmentIds = request.getAttachmentIds() == null ? List.of() : request.getAttachmentIds();
         return new ValidatedDocument(documentType.getDictValue(), documentType.getDictLabel(), deptName,
-                tags, attachmentIds);
+                tags, attachmentIds, source);
     }
 
     private SfKnowledgeDocument toDocument(ValidatedDocument validated, SfKnowledgeDocumentSaveRequest request,
@@ -328,11 +338,16 @@ public class SfKnowledgeDocumentServiceImpl implements ISfKnowledgeDocumentServi
         document.setPublishDate(request.getPublishDate());
         document.setSummary(request.getSummary().trim());
         document.setContent(trimToEmpty(request.getContent()));
-        document.setProductType(trimToNull(request.getProductType()));
-        document.setJobNo(trimToNull(request.getJobNo()));
-        document.setWitnessPoint(trimToNull(request.getWitnessPoint()));
-        document.setWorkArea(trimToNull(request.getWorkArea()));
-        document.setComponentName(trimToNull(request.getComponentName()));
+        SourceSnapshot source = validated.source();
+        document.setProductType(source.productType());
+        document.setJobNo(source.jobNo());
+        document.setWitnessPoint(source.witnessPoint());
+        document.setWorkArea(source.workArea());
+        document.setComponentName(source.componentName());
+        document.setRcaReportId(source.rcaReportId());
+        document.setRcaNo(source.rcaNo());
+        document.setNcrNo(source.ncrNo());
+        document.setRcaStatus(source.rcaStatus());
         document.setLastModifiedById(actor.userId());
         document.setLastModifiedByName(actor.displayName());
         return document;
@@ -385,6 +400,10 @@ public class SfKnowledgeDocumentServiceImpl implements ISfKnowledgeDocumentServi
         values.put("witnessPoint", document.getWitnessPoint());
         values.put("workArea", document.getWorkArea());
         values.put("componentName", document.getComponentName());
+        values.put("rcaReportId", document.getRcaReportId());
+        values.put("rcaNo", document.getRcaNo());
+        values.put("ncrNo", document.getNcrNo());
+        values.put("rcaStatus", document.getRcaStatus());
         values.put("authorId", document.getAuthorId());
         values.put("authorName", document.getAuthorName());
         values.put("tags", document.getTags() == null ? List.of() : document.getTags());
@@ -458,6 +477,16 @@ public class SfKnowledgeDocumentServiceImpl implements ISfKnowledgeDocumentServi
             case "latest", "hot" -> query.getSortMode().trim();
             default -> "updated";
         });
+        // 表头排序字段必须在服务层收敛为白名单，Mapper 只消费稳定值，禁止请求值进入 SQL 标识符。
+        String sortField = switch (trimToEmpty(query.getSortField()))
+        {
+            case "documentNo", "title", "documentTypeLabel", "productType", "businessVersion", "deptName",
+                    "publishDate", "viewCount", "lastModifiedByName", "updateTime" -> query.getSortField().trim();
+            default -> null;
+        };
+        query.setSortField(sortField);
+        query.setSortOrder(sortField == null ? null
+                : "ascend".equals(trimToEmpty(query.getSortOrder())) ? "ascend" : "descend");
         query.setTimeRange(switch (trimToEmpty(query.getTimeRange()))
         {
             case "7d", "30d", "1y" -> query.getTimeRange().trim();
@@ -503,8 +532,60 @@ public class SfKnowledgeDocumentServiceImpl implements ISfKnowledgeDocumentServi
         return value == null ? "" : value.trim();
     }
 
+    private SourceSnapshot validateSource(SfKnowledgeDocumentSaveRequest request,
+            SfKnowledgeDocument current, boolean rcaType)
+    {
+        if (!rcaType)
+        {
+            if (current != null && RCA_DOCUMENT_TYPE_VALUE.equals(current.getDocumentTypeValue()))
+            {
+                throw new ServiceException("RCA 案例不能转换为普通文档");
+            }
+            if (request.getRcaReportId() != null)
+            {
+                throw new ServiceException("普通文档不能关联 RCA");
+            }
+            return new SourceSnapshot(null, null, null, null,
+                    trimToNull(request.getProductType()), trimToNull(request.getJobNo()),
+                    trimToNull(request.getWitnessPoint()), trimToNull(request.getWorkArea()),
+                    trimToNull(request.getComponentName()));
+        }
+        if (current != null)
+        {
+            if (!RCA_DOCUMENT_TYPE_VALUE.equals(current.getDocumentTypeValue()))
+            {
+                throw new ServiceException("普通文档不能通过编辑转换为 RCA 案例，请新建 RCA 案例");
+            }
+            if (!Objects.equals(current.getRcaReportId(), request.getRcaReportId()))
+            {
+                throw new ServiceException("RCA 案例的来源关联建立后不可更换或解除");
+            }
+            return new SourceSnapshot(current.getRcaReportId(), current.getRcaNo(), current.getNcrNo(),
+                    current.getRcaStatus(), current.getProductType(), current.getJobNo(),
+                    current.getWitnessPoint(), current.getWorkArea(), current.getComponentName());
+        }
+        if (request.getRcaReportId() == null)
+        {
+            throw new ServiceException("请选择关联的已关闭 RCA");
+        }
+        SfRcaReport rca = rcaReportMapper.selectRcaReportById(request.getRcaReportId());
+        if (rca == null || !Integer.valueOf(SfRcaStatus.CLOSED.getCode()).equals(rca.getStatus())
+                || !Integer.valueOf(SfRcaStage.COMPLETED.getCode()).equals(rca.getStage()))
+        {
+            throw new ServiceException("关联 RCA 不存在、未关闭或流程尚未完成");
+        }
+        return new SourceSnapshot(rca.getReportId(), rca.getReportNo(), rca.getNcrNo(),
+                SfRcaStatus.CLOSED.getLabel(), trimToNull(rca.getProductType()), trimToNull(rca.getJobNo()),
+                trimToNull(rca.getWitnessPointName()), null, trimToNull(rca.getComponentName()));
+    }
+
     private record ValidatedDocument(String documentTypeValue, String documentTypeLabel,
-            String deptName, List<String> tags, List<Long> attachmentIds)
+            String deptName, List<String> tags, List<Long> attachmentIds, SourceSnapshot source)
+    {
+    }
+
+    private record SourceSnapshot(Long rcaReportId, String rcaNo, String ncrNo, String rcaStatus,
+            String productType, String jobNo, String witnessPoint, String workArea, String componentName)
     {
     }
 }

@@ -113,6 +113,23 @@
         where r.report_no = #{reportNo} and r.del_flag = '0' limit 1
     </select>
 
+    <select id="selectKnowledgeCandidates" resultMap="SfRcaReportResult">
+        select r.report_id, r.report_no, r.project_name, r.job_no, r.component_name,
+               r.product_type, r.ncr_no, r.problem_description, r.witness_point_name,
+               r.status, r.stage, r.del_flag
+        from sf_rca_report r
+        where r.del_flag = '0' and r.status = 2 and r.stage = 5
+          and (<if test="selectedValue != null">r.report_id = #{selectedValue} or</if>
+               #{keyword} is null or #{keyword} = ''
+               or r.report_no like concat('%', #{keyword}, '%')
+               or r.project_name like concat('%', #{keyword}, '%')
+               or r.job_no like concat('%', #{keyword}, '%')
+               or r.component_name like concat('%', #{keyword}, '%'))
+        order by <if test="selectedValue != null">case when r.report_id = #{selectedValue} then 0 else 1 end,</if>
+                 r.report_id desc
+        limit #{offset}, #{pageSize}
+    </select>
+
     <select id="selectEnabledRcaDictData" resultType="com.liangyu.system.domain.SfDictData">
         select d.dict_code as dictCode, d.dict_id as dictId, d.dict_label as dictLabel,
                d.dict_value as dictValue, d.status
