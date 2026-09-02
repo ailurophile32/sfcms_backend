@@ -8,6 +8,7 @@ import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.DateUtils;
 import com.liangyu.common.utils.StringUtils;
 import com.liangyu.common.utils.poi.CurrentViewExcelExporter;
+import com.liangyu.system.domain.SfDictData;
 import com.liangyu.system.domain.SfInternalWitnessPlan;
 import com.liangyu.system.domain.SfWitnessNotice;
 import com.liangyu.system.domain.SysWorkflowInstance;
@@ -28,6 +29,7 @@ import com.liangyu.system.enums.WorkflowSignMode;
 import com.liangyu.system.enums.WorkflowTaskStatus;
 import com.liangyu.system.mapper.SfWitnessNoticeMapper;
 import com.liangyu.system.mapper.SysWorkflowTaskMapper;
+import com.liangyu.system.service.ISfDictDataService;
 import com.liangyu.system.service.ISfWitnessNoticeService;
 import com.liangyu.system.service.ISysFormCodeService;
 import com.liangyu.system.service.ISysWorkflowInstanceService;
@@ -68,6 +70,9 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
     private static final int STAGE_INTERNAL = SfWitnessNoticeStage.INTERNAL_ATTEND.getCode();
     private static final int STAGE_EXECUTION = SfWitnessNoticeStage.EXECUTION.getCode();
     private static final int STAGE_CLOSE = SfWitnessNoticeStage.CLOSE.getCode();
+    private static final String WORK_AREA_DICT = "work_area";
+    private static final String WITNESS_POINT_DICT = "witness_point";
+    private static final String PLAN_PROCESS_DICT = "plan_process";
 
     @Autowired
     private CurrentViewExportColumnTitleResolver currentViewExportColumnTitleResolver;
@@ -83,6 +88,9 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
 
     @Autowired
     private ISysFormCodeService formCodeService;
+
+    @Autowired
+    private ISfDictDataService dictDataService;
 
     public void setWitnessNoticeMapper(SfWitnessNoticeMapper witnessNoticeMapper)
     {
@@ -105,6 +113,9 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         data.put("firstNodeHasAssignees", workflowInstanceService.hasFirstNodeAssignees(FORM_KEY));
         data.put("categoryTypeOptions", options(new Object[][] { { "厂内见证", 0 } }));
         data.put("productTypeOptions", options(new Object[][] { { "常规", 0 }, { "核电", 1 } }));
+        data.put("planProcessOptions", dictOptions(PLAN_PROCESS_DICT));
+        data.put("witnessPointOptions", dictOptions(WITNESS_POINT_DICT));
+        data.put("workAreaOptions", dictOptions(WORK_AREA_DICT));
         data.put("witnessResultOptions", options(new Object[][] { { "合格", 1 }, { "不合格", 2 }, { "待处理", 3 } }));
         data.put("auditResultOptions", options(new Object[][] { { "通过", 1 }, { "退回", 2 } }));
         if (includeWorkflow)
@@ -1310,15 +1321,19 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         if (stage == STAGE_CUSTOMER)
         {
             JSONObject data = parseJsonObject(notice.getCustomerAttendJson(), "客户出席信息");
-            validateAttend(data, "客户出席人员", "放弃依据");
-            requireValue(notice.getCustomerAttendDate(), "客户出席计划日期");
+            if (!validateAttend(data, "客户出席人员", "放弃依据"))
+            {
+                requireValue(notice.getCustomerAttendDate(), "客户出席计划日期");
+            }
             return;
         }
         if (stage == STAGE_INTERNAL)
         {
             JSONObject data = parseJsonObject(notice.getInternalAttendJson(), "内部出席信息");
-            validateAttend(data, "内部出席人员", "放弃原因");
-            requireText(data.getString("confirmedDate"), "内部出席确认日期");
+            if (!validateAttend(data, "内部出席人员", "放弃原因"))
+            {
+                requireText(data.getString("confirmedDate"), "内部出席确认日期");
+            }
             return;
         }
         if (stage == STAGE_EXECUTION)
@@ -1352,17 +1367,19 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         notice.setAuditJson(data.toJSONString());
     }
 
-    private void validateAttend(JSONObject data, String peopleLabel, String waiverLabel)
+    /** Returns true when the node chose waiver, so attendance-only fields stay optional. */
+    private boolean validateAttend(JSONObject data, String peopleLabel, String waiverLabel)
     {
         Integer participate = data.getInteger("participate");
         requireValue(participate, "见证参与 / 放弃");
         if (Integer.valueOf(0).equals(participate))
         {
             requireText(data.getString("waiverReason"), waiverLabel);
-            return;
+            return true;
         }
         requirePeople(data.getJSONArray("attendees"), peopleLabel);
         requireText(data.getString("coordinator"), "经办人员");
+        return false;
     }
 
     private void requirePeople(JSONArray people, String label)
@@ -1591,7 +1608,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         addText(parts, StringUtils.isEmpty(trim(source.getProjectName()))
                 ? source.getJobNo() : source.getProjectName());
         addText(parts, source.getComponentName());
-        addText(parts, source.getWitnessPoint());
+        addText(parts, dictLabel(dictLabelMap(WITNESS_POINT_DICT), source.getWitnessPoint()));
         notice.setSourcePlanText(String.join(" · ", parts));
     }
 
@@ -1721,6 +1738,52 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
             options.add(option);
         }
         return options;
+    }
+
+    private JSONArray dictOptions(String dictType)
+    {
+        JSONArray options = new JSONArray();
+        if (dictDataService == null)
+        {
+            return options;
+        }
+        List<SfDictData> rows = dictDataService.selectDictDataByDictType(dictType);
+        if (rows == null)
+        {
+            return options;
+        }
+        for (SfDictData row : rows)
+        {
+            JSONObject option = new JSONObject();
+            option.put("label", row.getDictLabel());
+            option.put("value", row.getDictValue());
+            options.add(option);
+        }
+        return options;
+    }
+
+    private Map<String, String> dictLabelMap(String dictType)
+    {
+        Map<String, String> labels = new LinkedHashMap<>();
+        if (dictDataService == null)
+        {
+            return labels;
+        }
+        List<SfDictData> rows = dictDataService.selectDictDataByDictType(dictType);
+        if (rows == null)
+        {
+            return labels;
+        }
+        for (SfDictData row : rows)
+        {
+            labels.put(row.getDictValue(), row.getDictLabel());
+        }
+        return labels;
+    }
+
+    private String dictLabel(Map<String, String> labels, String value)
+    {
+        return labels.getOrDefault(value, value);
     }
 
     private String defaultJsonObject(String value)
