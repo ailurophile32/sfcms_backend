@@ -408,6 +408,9 @@ public final class TableConfigurationRegistry
                 "roleName", "userCount", "remark", "updateTime", "status");
         registerWhitelist(tables, "system-dict", "数据字典",
                 "dictId", "dictName", "dictType", "status", "remark", "createTime");
+        registerWhitelist(tables, "system-dict-data", "字典数据",
+                "dictCode", "dictLabel", "dictValue", "dictSort", "status",
+                "remark", "createTime");
         registerWhitelist(tables, "system-business-dict", "业务数据字典",
                 "dictName", "dictType", "refPages", "dataCountText", "status",
                 "updateTime");

@@ -22,13 +22,14 @@ import com.liangyu.common.exception.ServiceException;
 class TableConfigurationRegistryTest
 {
     @Test
-    void registryContainsExactlyTwentyFiveExplicitTables()
+    void registryContainsExactlyTwentySixExplicitTables()
     {
         List<String> expectedTableNames = List.of(
                 "system-user",
                 "system-table-column",
                 "system-role",
                 "system-dict",
+                "system-dict-data",
                 "system-business-dict",
                 "system-form-code",
                 "system-workflow-config",
@@ -52,7 +53,27 @@ class TableConfigurationRegistryTest
                 "knowledge-base-documents");
 
         assertEquals(expectedTableNames, TableConfigurationRegistry.getRegisteredTableNames());
-        assertEquals(25, TableConfigurationRegistry.getRegisteredTableNames().size());
+        assertEquals(26, TableConfigurationRegistry.getRegisteredTableNames().size());
+    }
+
+    @Test
+    void dictDataRegistersOnlySevenListBusinessColumns()
+    {
+        Set<String> expectedColumnKeys = Set.of(
+                "dictCode",
+                "dictLabel",
+                "dictValue",
+                "dictSort",
+                "status",
+                "remark",
+                "createTime");
+
+        assertEquals(expectedColumnKeys,
+                TableConfigurationRegistry.getRegisteredColumnKeys("system-dict-data"));
+        assertFalse(TableConfigurationRegistry.isRegisteredColumn(
+                "system-dict-data", "dictType"));
+        assertFalse(TableConfigurationRegistry.isRegisteredColumn(
+                "system-dict-data", "action"));
     }
 
     @Test
