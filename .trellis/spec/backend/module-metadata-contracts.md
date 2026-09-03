@@ -103,9 +103,9 @@ failed = true
   `failed` remains a required boolean compatibility field. A limited `errors` array may describe only the first errors, but its length must not replace the full `failedCount`.
 - Row-level error workbooks are generated from a copy of the uploaded workbook. Preserve the original sheets, values, order, and business columns; mark the whole error row light yellow, mark the concrete error cells with red font, and append an `错误说明` column at the end of each affected detail sheet.
 - When one workbook contains multiple plans, use one detail sheet and add an explicit plan-identifier column. Do not split equivalent detail structures into one sheet per plan.
-- A fatal template error that cannot be mapped to reliable row/cell coordinates returns a copy of the original workbook with exactly one final `导入说明` sheet appended. Do not rename, delete, reorder, clear, or rebuild the original sheets.
+- A fatal template error that cannot be mapped to reliable row/cell coordinates returns a copy of the original workbook with exactly one final `导入错误标注` sheet appended. Do not rename, delete, reorder, clear, or rebuild the original sheets.
 - Structured error locations are transient technical feedback for the response and error-file generation. They are not persisted to business tables or newly introduced database columns/tables.
-- An error workbook must remain importable after the user corrects the business values. Import parsing must explicitly ignore the appended `错误说明` column and final `导入说明` sheet under this compatibility contract.
+- An error workbook must remain importable after the user corrects the business values. Import parsing must explicitly ignore the appended `错误说明` column and final `导入错误标注` sheet under this compatibility contract.
 - Error files are exposed through the existing temporary download identifier/lifecycle; clients must not receive or construct a server physical path.
 - `componentPlan/meta` returns:
   - API/picker/display month formats;
@@ -156,7 +156,7 @@ pdf, doc, docx, xls, xlsx, jpg, jpeg, png
 | Any production-schedule business row is invalid | Roll back all business writes; return `success=0`, `skipped=0`, `failedCount=total`, and `failed=true` |
 | Row-level errors have reliable coordinates | Copy the original workbook, mark error rows light yellow and concrete error cells red, then append `错误说明` as the last column of each affected detail sheet |
 | One workbook contains multiple plans | Keep one detail sheet and use an explicit plan-identifier column; do not create one detail sheet per plan |
-| Fatal template error has no reliable row/cell coordinate | Copy the original workbook and append one final `导入说明` sheet without changing the original sheets |
+| Fatal template error has no reliable row/cell coordinate | Copy the original workbook and append one final `导入错误标注` sheet without changing the original sheets |
 | Structured row/cell locations are produced | Use them in the response and error-file generation only; do not persist them as business data |
 | User corrects and re-uploads an error workbook | Ignore the compatible explanation column/sheet and import the corrected business data normally |
 | Client downloads an error workbook | Return the existing temporary download identifier; never expose a server physical path |
@@ -180,14 +180,14 @@ pdf, doc, docx, xls, xlsx, jpg, jpeg, png
 - Good: one invalid production row causes zero writes and returns `success=0`, `skipped=0`, `failedCount=total`, and `failed=true` even when only part of the structured error list is returned.
 - Good: preserve the uploaded workbook, append `错误说明` after the business columns, mark the row light yellow and only the concrete error cells red, then allow the corrected file to be imported again.
 - Good: for a multi-plan workbook, keep one detail sheet and identify each row with a plan-identifier column.
-- Good: for a fatal missing-sheet/header error, preserve every original sheet and append `导入说明` as the final sheet.
+- Good: for a fatal missing-sheet/header error, preserve every original sheet and append `导入错误标注` as the final sheet.
 - Bad: infer `planCycle` or `meetingTitle` from workbook text instead of using modal request values.
 - Bad: treat a nonblank `监造协议` cell as a yes/no literal and reject values such as `已签订`.
 - Bad: check agreement uniqueness only by `factoryJobNoCapacity`.
 - Bad: report partial success or retain successful rows when any production-schedule row fails an atomic import.
 - Bad: set `failedCount` to a truncated `errors.size()` or drop the compatibility field `failed`.
 - Bad: generate a new workbook containing only invalid rows, overwrite original values, insert the explanation column between business columns, or create one detail sheet per plan.
-- Bad: rebuild or replace the user's workbook for a fatal template error, rename/reorder original sheets, or put `导入说明` before the original sheets.
+- Bad: rebuild or replace the user's workbook for a fatal template error, rename/reorder original sheets, or put `导入错误标注` before the original sheets.
 - Bad: persist structured row/cell coordinates as new business-table fields or expose a server physical download path.
 - Bad: show hard-coded yes/no or status options after a dictionary request fails.
 - Bad: trust attachment size or extension supplied only by the browser.
@@ -214,7 +214,7 @@ pdf, doc, docx, xls, xlsx, jpg, jpeg, png
 - Service test: a truncated structured error list does not reduce `failedCount`.
 - Service test: row-level error output preserves original workbook data, marks error rows light yellow and concrete error cells red, and appends `错误说明` after all business columns.
 - Service test: a multi-plan workbook keeps one detail sheet and includes a plan-identifier column.
-- Service test: a fatal template error preserves all original sheets and appends exactly one final `导入说明` sheet.
+- Service test: a fatal template error preserves all original sheets and appends exactly one final `导入错误标注` sheet.
 - Service test: structured error coordinates are not persisted, and the returned error file uses the existing temporary download identifier rather than a physical path.
 - Service test: after correcting the marked values, the generated error workbook can be imported again; the compatible explanation column/sheet is ignored.
 - Frontend check: selected upload keeps its explicit `name`, and the result modal displays response `fileName` and `remark`.
