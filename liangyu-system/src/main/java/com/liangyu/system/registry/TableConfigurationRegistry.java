@@ -447,9 +447,15 @@ public final class TableConfigurationRegistry
         registerWhitelist(tables, "plan-component-plan", "部套件计划",
                 "planMonth", "detailCount", "jobNoCount", "sourceFileName", "remark",
                 "updateTime");
+        registerWhitelist(tables, "plan-component-plan-detail", "部套件计划（工序明细）",
+                "jobNo", "refDrawingNo", "componentName", "processName", "startDate",
+                "finishDate", "workArea");
         registerWhitelist(tables, "plan-rca", "RCA",
                 "reportNo", "projectName", "issueCategory", "issueLevel", "stage",
                 "progress", "compilerUserName", "compileDate");
+        registerWhitelist(tables, "plan-quality-monitor-release", "质量监装放行",
+                "releaseNo", "projectName", "contractNo", "purchasePackageNo",
+                "boxNo", "supplier", "releaseConclusion", "enableMonitor", "updateTime", "status");
         register(tables, createProductionScheduleDefinition());
         register(tables, createProductionScheduleDetailDefinition());
         registerWhitelist(tables, "work-contact-internal-contact", "工作联系单",
@@ -664,6 +670,10 @@ public final class TableConfigurationRegistry
     private static void register(
             Map<String, TableDefinition> tables, TableDefinition definition)
     {
+        if (definition.listColumnKeys().contains("__table_preference__"))
+        {
+            throw new IllegalStateException("表格级偏好保留键不能作为业务列注册");
+        }
         if (tables.putIfAbsent(definition.tableName(), definition) != null)
         {
             throw new IllegalStateException("表格重复注册：" + definition.tableName());

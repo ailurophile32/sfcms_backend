@@ -26,6 +26,9 @@ public interface SysTableColumnPreferenceMapper
     /** 物理删除指定表格的全部系统默认覆盖。 */
     int deleteDefaultOverrides(@Param("tableName") String tableName);
 
+    /** 替换列配置时仅清理业务列，保留旧请求没有提交的默认滚动值。 */
+    int deleteDefaultColumnOverrides(@Param("tableName") String tableName);
+
     /** 查询当前用户指定表格的个人覆盖。 */
     List<SysTableColumnOverride> selectUserOverrides(@Param("userId") Long userId,
             @Param("tableName") String tableName);
@@ -35,6 +38,9 @@ public interface SysTableColumnPreferenceMapper
 
     /** 批量新增或更新当前用户列宽，SQL 只更新列宽和审计字段。 */
     int upsertUserWidths(@Param("overrides") List<SysTableColumnOverride> overrides);
+
+    /** 只更新当前账号、当前表格保留记录的滚动模式，不影响真实列。 */
+    int upsertUserScrollMode(SysTableColumnOverride override);
 
     /** 清空当前用户指定表格的显隐、顺序和固定位置，保留列宽。 */
     int clearUserSettings(@Param("userId") Long userId, @Param("tableName") String tableName,

@@ -16,6 +16,8 @@ import lombok.Data;
 public class SysTableColumnDefaultSummaryVo
 {
     private String tableName;
+    /** 表格级默认滚动，未配置为 null，不计入业务列集合。 */
+    private Integer scrollMode;
     private List<SysTableColumnDefaultVo> columns;
     private String updateBy;
     private Date updateTime;

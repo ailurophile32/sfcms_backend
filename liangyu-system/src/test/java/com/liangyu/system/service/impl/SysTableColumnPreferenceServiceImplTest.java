@@ -42,6 +42,192 @@ import com.liangyu.system.mapper.SysTableColumnPreferenceMapper;
  */
 class SysTableColumnPreferenceServiceImplTest
 {
+    /** 个人明确值优先，未配置账号继承菜单默认；保留记录不进入列集合。 */
+    @Test
+    void scrollDefaultsAreInheritedUntilPersonalOverrideAndAfterReset()
+    {
+        SysTableColumnPreferenceMapper mapper = mock(SysTableColumnPreferenceMapper.class);
+        SysTableColumnPreferenceServiceImpl service = new SysTableColumnPreferenceServiceImpl(mapper);
+        SysTableColumnOverride defaults = override("__table_preference__", null, null, null, null);
+        defaults.setScrollMode(1);
+        when(mapper.selectDefaultOverrides("system-user")).thenReturn(List.of(defaults));
+        SysTableColumnPreferenceLayersVo inherited = service.selectPreferenceLayers("system-user", 8L);
+        assertEquals(1, inherited.getScrollMode());
+        assertEquals(1, inherited.getSystemScrollMode());
+        assertEquals(null, inherited.getUserScrollMode());
+        assertEquals(List.of(), inherited.getSystemDefaults());
+        assertEquals(List.of(), service.selectDefaultOverrides("system-user"));
+        SysTableColumnOverride personal = override("__table_preference__", null, null, null, null);
+        personal.setScrollMode(0);
+        when(mapper.selectUserOverrides(7L, "system-user")).thenReturn(List.of(personal));
+        assertEquals(0, service.selectPreferenceLayers("system-user", 7L).getScrollMode());
+        assertEquals(0, service.selectPreferenceLayers("system-user", 7L).getUserScrollMode());
+        service.resetPreference("system-user", 7L);
+        verify(mapper).deleteUserOverrides(7L, "system-user");
+        when(mapper.selectUserOverrides(7L, "system-user")).thenReturn(List.of());
+        assertEquals(1, service.selectPreferenceLayers("system-user", 7L).getScrollMode());
+        personal.setScrollMode(9);
+        when(mapper.selectUserOverrides(7L, "system-user")).thenReturn(List.of(personal));
+        assertEquals(1, service.selectPreferenceLayers("system-user", 7L).getScrollMode());
+    }
+
+    /** 仅滚动默认也必须被摘要识别，管理员旧请求不清理该值。 */
+    @Test
+    void administratorCanSaveScrollDefaultAndRejectInvalidOrExcludedModes()
+    {
+        SysTableColumnPreferenceMapper mapper = mock(SysTableColumnPreferenceMapper.class);
+        SysTableColumnPreferenceServiceImpl service = new SysTableColumnPreferenceServiceImpl(mapper);
+        SysTableColumnDefaultRequest request = new SysTableColumnDefaultRequest();
+        request.setColumns(List.of());
+        request.setScrollMode(1);
+        service.replaceDefaults("system-user", "admin", request);
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<SysTableColumnOverride>> captor = ArgumentCaptor.forClass(List.class);
+        verify(mapper).upsertDefaultOverrides(captor.capture());
+        SysTableColumnOverride saved = captor.getValue().get(0);
+        assertEquals("__table_preference__", saved.getColumnKey());
+        assertEquals(1, saved.getScrollMode());
+        assertEquals(null, saved.getUserId());
+        when(mapper.selectAllDefaultOverrides()).thenReturn(captor.getValue());
+        assertEquals(1, service.selectDefaultSummaries().size());
+        assertEquals(1, service.selectDefaultSummaries().get(0).getScrollMode());
+        assertEquals(List.of(), service.selectDefaultSummaries().get(0).getColumns());
+        request.setScrollMode(null);
+        service.replaceDefaults("system-user", "admin", request);
+        verify(mapper, times(1)).upsertDefaultOverrides(anyList());
+        verify(mapper, never()).deleteDefaultOverrides("system-user");
+        request.setScrollMode(2);
+        assertThrows(ServiceException.class, () -> service.replaceDefaults("system-user", "admin", request));
+        request.setScrollMode(1);
+        assertThrows(ServiceException.class, () -> service.replaceDefaults("system-dict-data", "admin", request));
+    }
+
+    /** 只保存滚动的菜单可批量发布，发布后状态变化且不计入字段数量。 */
+    @Test
+    void scrollOnlyPreferenceAppearsInSummaryAndCanBePublished()
+    {
+        SysTableColumnPreferenceMapper mapper = mock(SysTableColumnPreferenceMapper.class);
+        SysTableColumnPreferenceServiceImpl service = new SysTableColumnPreferenceServiceImpl(mapper);
+        SysTableColumnOverride personal = override("__table_preference__", null, null, null, null);
+        personal.setScrollMode(1);
+        when(mapper.selectAllUserOverrides(7L)).thenReturn(List.of(personal));
+        assertEquals(1, service.selectUserPreferenceSummaries(7L).get(0).getPreferenceCount());
+        assertEquals("PENDING", service.selectUserPreferenceSummaries(7L).get(0).getStatus());
+        SysTableColumnApplyAllDefaultResultVo result =
+                service.applyAllCurrentUserPreferencesAsDefault(7L, "admin");
+        assertEquals(1, result.getAffectedMenuCount());
+        assertEquals(0, result.getAffectedColumnCount());
+        assertEquals(1, result.getAffectedScrollModeCount());
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<SysTableColumnOverride>> captor = ArgumentCaptor.forClass(List.class);
+        verify(mapper).upsertDefaultOverrides(captor.capture());
+        when(mapper.selectAllDefaultOverrides()).thenReturn(captor.getValue());
+        when(mapper.selectDefaultOverrides("system-user")).thenReturn(captor.getValue());
+        assertEquals("APPLIED", service.selectUserPreferenceSummaries(7L).get(0).getStatus());
+        assertEquals(0, service.applyAllCurrentUserPreferencesAsDefault(7L, "admin").getAffectedScrollModeCount());
+        verify(mapper, never()).deleteUserOverrides(org.mockito.ArgumentMatchers.anyLong(),
+                org.mockito.ArgumentMatchers.anyString());
+    }
+
+    /** 单表只发布列时保留既有默认滚动，不会为用户凭空创建个人覆盖。 */
+    @Test
+    void columnOnlyPublicationPreservesSystemScrollDefault()
+    {
+        SysTableColumnPreferenceMapper mapper = mock(SysTableColumnPreferenceMapper.class);
+        SysTableColumnPreferenceServiceImpl service = new SysTableColumnPreferenceServiceImpl(mapper);
+        SysTableColumnOverride defaults = override("__table_preference__", null, null, null, null);
+        defaults.setScrollMode(1);
+        when(mapper.selectDefaultOverrides("system-user")).thenReturn(List.of(defaults));
+        when(mapper.selectUserOverrides(7L, "system-user")).thenReturn(
+                List.of(override("userName", 180, null, null, null)));
+        assertEquals(0, service.applyCurrentUserPreferenceAsDefault(
+                "system-user", 7L, "admin").getAffectedScrollModeCount());
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<SysTableColumnOverride>> captor = ArgumentCaptor.forClass(List.class);
+        verify(mapper).upsertDefaultOverrides(captor.capture());
+        assertEquals(1, captor.getValue().get(0).getScrollMode());
+        verify(mapper, never()).upsertUserScrollMode(org.mockito.ArgumentMatchers.any());
+    }
+
+    /** 滚动保留记录只成为表格属性，不泄漏到三层业务列。 */
+    @Test
+    void scrollPreferenceIsAccountScopedAndExcludedFromColumns()
+    {
+        SysTableColumnPreferenceMapper mapper = mock(SysTableColumnPreferenceMapper.class);
+        SysTableColumnPreferenceServiceImpl service = new SysTableColumnPreferenceServiceImpl(mapper);
+        SysTableColumnOverride scroll = override("__table_preference__", null, null, null, null);
+        scroll.setScrollMode(1);
+        when(mapper.selectUserOverrides(7L, "system-user")).thenReturn(List.of(scroll));
+        SysTableColumnPreferenceLayersVo layers = service.selectPreferenceLayers("system-user", 7L);
+        assertEquals(1, layers.getScrollMode());
+        assertEquals(List.of(), layers.getUserPreferences());
+        assertEquals(List.of(), layers.getEffectivePreferences());
+        assertEquals(0, service.selectPreferenceLayers("system-user", 8L).getScrollMode());
+        assertEquals(0, service.selectPreferenceLayers("system-role", 7L).getScrollMode());
+        scroll.setScrollMode(9);
+        assertEquals(0, service.selectPreferenceLayers("system-user", 7L).getScrollMode());
+    }
+
+    /** SETTINGS 的列覆盖和滚动值共用服务事务；旧客户端省略滚动值时不覆盖。 */
+    @Test
+    void settingsWritesReservedScrollRowAndLegacySettingsPreserveIt()
+    {
+        SysTableColumnPreferenceMapper mapper = mock(SysTableColumnPreferenceMapper.class);
+        SysTableColumnPreferenceServiceImpl service = new SysTableColumnPreferenceServiceImpl(mapper);
+        SysTableColumnPreferenceRequest request = settingsRequest();
+        request.setScrollMode(1);
+        service.savePreference("system-user", 7L, "tester", request);
+        ArgumentCaptor<SysTableColumnOverride> captor = ArgumentCaptor.forClass(SysTableColumnOverride.class);
+        verify(mapper).upsertUserScrollMode(captor.capture());
+        assertEquals(7L, captor.getValue().getUserId());
+        assertEquals("system-user", captor.getValue().getTableName());
+        assertEquals("__table_preference__", captor.getValue().getColumnKey());
+        assertEquals(1, captor.getValue().getScrollMode());
+        service.savePreference("system-user", 7L, "tester", settingsRequest());
+        verify(mapper, times(1)).upsertUserScrollMode(org.mockito.ArgumentMatchers.any());
+        service.resetPreference("system-user", 7L);
+        verify(mapper).deleteUserOverrides(7L, "system-user");
+    }
+
+    /** 非法模式、列保留键及未确认子页不能借偏好接口写入。 */
+    @Test
+    void rejectsInvalidScrollWritesAndReservedBusinessKeys()
+    {
+        SysTableColumnPreferenceServiceImpl service = serviceWithMockMapper();
+        SysTableColumnPreferenceRequest request = settingsRequest();
+        request.setScrollMode(2);
+        assertThrows(ServiceException.class, () -> service.savePreference("system-user", 7L, "tester", request));
+        request.setScrollMode(1);
+        assertThrows(ServiceException.class, () -> service.savePreference("system-dict-data", 7L, "tester", request));
+        SysTableColumnPreferenceRequest width = widthRequest("userName", 180);
+        width.setScrollMode(1);
+        assertThrows(ServiceException.class, () -> service.savePreference("system-user", 7L, "tester", width));
+        assertThrows(ServiceException.class, () -> service.savePreference("system-user", 7L, "tester",
+                settingsRequest(settingItem("__table_preference__", "1", null, null))));
+    }
+
+    /** 发布滚动和真实列，滚动不能增加业务字段计数。 */
+    @Test
+    void publishingDefaultsIncludesIndependentScrollRow()
+    {
+        SysTableColumnPreferenceMapper mapper = mock(SysTableColumnPreferenceMapper.class);
+        SysTableColumnPreferenceServiceImpl service = new SysTableColumnPreferenceServiceImpl(mapper);
+        SysTableColumnOverride scroll = override("__table_preference__", null, null, null, null);
+        scroll.setScrollMode(1);
+        when(mapper.selectUserOverrides(7L, "system-user")).thenReturn(List.of(
+                scroll, override("userName", 180, null, null, null)));
+        SysTableColumnApplyDefaultResultVo result =
+                service.applyCurrentUserPreferenceAsDefault("system-user", 7L, "tester");
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<SysTableColumnOverride>> captor = ArgumentCaptor.forClass(List.class);
+        verify(mapper).upsertDefaultOverrides(captor.capture());
+        assertEquals(List.of("__table_preference__", "userName"),
+                captor.getValue().stream().map(SysTableColumnOverride::getColumnKey).toList());
+        assertEquals(1, captor.getValue().get(0).getScrollMode());
+        assertEquals(1, result.getAffectedColumnCount());
+        assertEquals(1, result.getAffectedScrollModeCount());
+    }
+
     @Test
     void administratorDefaultReplacementDeletesThenUpsertsSparseOverrides()
     {
@@ -57,7 +243,7 @@ class SysTableColumnPreferenceServiceImplTest
         service.replaceDefaults("system-user", "admin", request);
 
         InOrder order = inOrder(mapper);
-        order.verify(mapper).deleteDefaultOverrides("system-user");
+        order.verify(mapper).deleteDefaultColumnOverrides("system-user");
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<SysTableColumnOverride>> captor = ArgumentCaptor.forClass(List.class);
         order.verify(mapper).upsertDefaultOverrides(captor.capture());
@@ -84,7 +270,8 @@ class SysTableColumnPreferenceServiceImplTest
 
         service.replaceDefaults("system-user", "admin", request);
 
-        verify(mapper).deleteDefaultOverrides("system-user");
+        verify(mapper).deleteDefaultColumnOverrides("system-user");
+        verify(mapper, never()).deleteDefaultOverrides("system-user");
         verify(mapper, never()).upsertDefaultOverrides(anyList());
         verify(mapper, never()).deleteUserOverrides(org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.anyString());
     }

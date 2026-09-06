@@ -30,6 +30,9 @@ public class SysTableColumnOverride extends BaseEntity
     /** 同一表格内稳定且唯一的列标识。 */
     private String columnKey;
 
+    /** 仅表格级保留记录使用：0表格内滚动，1页面整体滚动。 */
+    private Integer scrollMode;
+
     /** 系统显示名称；用户个人层始终为空。 */
     private String displayName;
 

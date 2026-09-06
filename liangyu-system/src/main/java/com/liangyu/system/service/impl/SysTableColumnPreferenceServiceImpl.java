@@ -44,6 +44,9 @@ public class SysTableColumnPreferenceServiceImpl implements ISysTableColumnPrefe
 
     private static final String SETTINGS_MODE = "SETTINGS";
 
+    /** 表格级保留键可承载默认或个人滚动，但不能进入真实业务列集合。 */
+    public static final String TABLE_PREFERENCE_KEY = "__table_preference__";
+
     private static final int MAX_NAME_LENGTH = 128;
 
     private static final int MAX_BATCH_SIZE = 200;
@@ -67,7 +70,7 @@ public class SysTableColumnPreferenceServiceImpl implements ISysTableColumnPrefe
         Map<String, SysTableColumnDefaultSummaryVo> summaries = new LinkedHashMap<>();
         for (SysTableColumnOverride item : safeList(preferenceMapper.selectAllDefaultOverrides()))
         {
-            if (!isRegisteredOverride(item))
+            if (!isRegisteredOverride(item) && !isScrollOverride(item))
             {
                 continue;
             }
@@ -78,7 +81,14 @@ public class SysTableColumnPreferenceServiceImpl implements ISysTableColumnPrefe
                 value.setColumns(new ArrayList<>());
                 return value;
             });
-            summary.getColumns().add(toDefaultVo(item));
+            if (isScrollOverride(item))
+            {
+                summary.setScrollMode(item.getScrollMode());
+            }
+            else
+            {
+                summary.getColumns().add(toDefaultVo(item));
+            }
             if (summary.getUpdateTime() == null || item.getUpdateTime() != null
                     && item.getUpdateTime().after(summary.getUpdateTime()))
             {
@@ -145,7 +155,16 @@ public class SysTableColumnPreferenceServiceImpl implements ISysTableColumnPrefe
             overrides.add(override);
         }
         validateAtLeastOneVisibleColumn(normalizedTableName, visibilityOverrides);
-        preferenceMapper.deleteDefaultOverrides(normalizedTableName);
+        validateScrollMode(normalizedTableName, request.getScrollMode());
+        if (request.getScrollMode() != null)
+        {
+            SysTableColumnOverride scroll = createOverride(
+                    normalizedTableName, null, username, TABLE_PREFERENCE_KEY);
+            scroll.setScrollMode(request.getScrollMode());
+            overrides.add(scroll);
+        }
+        // 旧客户端只提交列配置时不能误删已有菜单滚动默认。
+        preferenceMapper.deleteDefaultColumnOverrides(normalizedTableName);
         if (!overrides.isEmpty())
         {
             preferenceMapper.upsertDefaultOverrides(overrides);
@@ -172,10 +191,14 @@ public class SysTableColumnPreferenceServiceImpl implements ISysTableColumnPrefe
     public SysTableColumnPreferenceLayersVo selectPreferenceLayers(String tableName, Long userId)
     {
         String normalizedTableName = validateScope(tableName, userId);
-        List<SysTableColumnOverride> systemOverrides = filterRegisteredOverrides(normalizedTableName,
-                safeList(preferenceMapper.selectDefaultOverrides(normalizedTableName)));
+        List<SysTableColumnOverride> rawSystemOverrides = safeList(
+                preferenceMapper.selectDefaultOverrides(normalizedTableName));
+        List<SysTableColumnOverride> systemOverrides = filterRegisteredOverrides(
+                normalizedTableName, rawSystemOverrides);
+        List<SysTableColumnOverride> rawUserOverrides = safeList(
+                preferenceMapper.selectUserOverrides(userId, normalizedTableName));
         List<SysTableColumnOverride> userOverrides = filterRegisteredOverrides(normalizedTableName,
-                safeList(preferenceMapper.selectUserOverrides(userId, normalizedTableName)));
+                rawUserOverrides);
         List<SysTableColumnPreferenceVo> systemDefaults = toVoList(systemOverrides);
         List<SysTableColumnPreferenceVo> userPreferences = toVoList(userOverrides);
         Map<String, SysTableColumnPreferenceVo> merged = new LinkedHashMap<>();
@@ -190,6 +213,12 @@ public class SysTableColumnPreferenceServiceImpl implements ISysTableColumnPrefe
         }
 
         SysTableColumnPreferenceLayersVo result = new SysTableColumnPreferenceLayersVo();
+        Integer systemScrollMode = findScrollMode(normalizedTableName, rawSystemOverrides);
+        Integer userScrollMode = findScrollMode(normalizedTableName, rawUserOverrides);
+        result.setSystemScrollMode(systemScrollMode);
+        result.setUserScrollMode(userScrollMode);
+        result.setScrollMode(userScrollMode != null ? userScrollMode
+                : systemScrollMode != null ? systemScrollMode : 0);
         result.setSystemDefaults(systemDefaults);
         result.setUserPreferences(userPreferences);
         result.setEffectivePreferences(new ArrayList<>(merged.values()));
@@ -262,6 +291,7 @@ public class SysTableColumnPreferenceServiceImpl implements ISysTableColumnPrefe
 
         Map<String, List<SysTableColumnOverride>> mergedByTable = new LinkedHashMap<>();
         int affectedColumnCount = 0;
+        int affectedScrollModeCount = 0;
         for (String tableName : TableConfigurationRegistry.getRegisteredTableNames())
         {
             List<SysTableColumnOverride> rawPreferences = rawPreferencesByTable.get(tableName);
@@ -277,7 +307,7 @@ public class SysTableColumnPreferenceServiceImpl implements ISysTableColumnPrefe
                 {
                     continue;
                 }
-                List<SysTableColumnOverride> defaults = filterRegisteredOverrides(tableName,
+                List<SysTableColumnOverride> defaults = filterDefaultOverrides(tableName,
                         safeList(preferenceMapper.selectDefaultOverrides(tableName)));
                 Map<String, SysTableColumnOverride> merged = mergePublishableOverrides(
                         tableName, defaults, preferences, username);
@@ -287,6 +317,7 @@ public class SysTableColumnPreferenceServiceImpl implements ISysTableColumnPrefe
                 validateAtLeastOneVisibleColumn(tableName, visibilityOverrides);
                 affectedColumnCount += countChangedPublishedColumns(
                         defaults, merged, preferences);
+                affectedScrollModeCount += countChangedScrollMode(tableName, defaults, merged);
                 mergedByTable.put(tableName, new ArrayList<>(merged.values()));
             }
             catch (ServiceException error)
@@ -315,13 +346,14 @@ public class SysTableColumnPreferenceServiceImpl implements ISysTableColumnPrefe
                 new SysTableColumnApplyAllDefaultResultVo();
         result.setAffectedMenuCount(mergedByTable.size());
         result.setAffectedColumnCount(affectedColumnCount);
+        result.setAffectedScrollModeCount(affectedScrollModeCount);
         return result;
     }
 
     /**
      * 将当前用户有效列表覆盖事务性应用为系统默认。
      *
-     * 只发布列宽、显隐、顺序和固定位置；系统显示名称及允许用户自定义原值保留。
+     * 发布列宽、显隐、顺序、固定位置和个人明确滚动；系统专属列元数据保留。
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -337,7 +369,7 @@ public class SysTableColumnPreferenceServiceImpl implements ISysTableColumnPrefe
         {
             throw new ServiceException("当前菜单没有可应用的个人列设置");
         }
-        List<SysTableColumnOverride> defaults = filterRegisteredOverrides(normalizedTableName,
+        List<SysTableColumnOverride> defaults = filterDefaultOverrides(normalizedTableName,
                 safeList(preferenceMapper.selectDefaultOverrides(normalizedTableName)));
         Map<String, SysTableColumnOverride> merged = mergePublishableOverrides(
                 normalizedTableName, defaults, preferences, username);
@@ -347,15 +379,17 @@ public class SysTableColumnPreferenceServiceImpl implements ISysTableColumnPrefe
         validateAtLeastOneVisibleColumn(normalizedTableName, visibilityOverrides);
 
         int affectedColumnCount = countChangedPublishedColumns(defaults, merged, preferences);
+        int affectedScrollModeCount = countChangedScrollMode(normalizedTableName, defaults, merged);
         preferenceMapper.deleteDefaultOverrides(normalizedTableName);
         if (!merged.isEmpty())
         {
             preferenceMapper.upsertDefaultOverrides(new ArrayList<>(merged.values()));
         }
-        Date defaultUpdateTime = latestUpdateTime(filterRegisteredOverrides(normalizedTableName,
+        Date defaultUpdateTime = latestUpdateTime(filterDefaultOverrides(normalizedTableName,
                 safeList(preferenceMapper.selectDefaultOverrides(normalizedTableName))));
         SysTableColumnApplyDefaultResultVo result = new SysTableColumnApplyDefaultResultVo();
         result.setAffectedColumnCount(affectedColumnCount);
+        result.setAffectedScrollModeCount(affectedScrollModeCount);
         result.setDefaultUpdateTime(defaultUpdateTime == null ? new Date() : defaultUpdateTime);
         return result;
     }
@@ -368,6 +402,13 @@ public class SysTableColumnPreferenceServiceImpl implements ISysTableColumnPrefe
     {
         String normalizedTableName = validateScope(tableName, userId);
         validateRequest(request);
+        if (request.getScrollMode() != null
+                && (!SETTINGS_MODE.equals(request.getMode())
+                    || request.getScrollMode() < 0 || request.getScrollMode() > 1
+                    || "system-dict-data".equals(normalizedTableName)))
+        {
+            throw new ServiceException("当前表格滚动模式只支持SETTINGS保存0或1");
+        }
         if (WIDTH_MODE.equals(request.getMode()))
         {
             saveWidths(normalizedTableName, userId, username, request.getColumns());
@@ -376,6 +417,14 @@ public class SysTableColumnPreferenceServiceImpl implements ISysTableColumnPrefe
         if (SETTINGS_MODE.equals(request.getMode()))
         {
             replaceSettings(normalizedTableName, userId, username, request.getColumns());
+            // 与列设置处于同一事务，任何写入失败都不能留下部分成功的个人偏好。
+            if (request.getScrollMode() != null)
+            {
+                SysTableColumnOverride scrollPreference = createOverride(
+                        normalizedTableName, userId, username, TABLE_PREFERENCE_KEY);
+                scrollPreference.setScrollMode(request.getScrollMode());
+                preferenceMapper.upsertUserScrollMode(scrollPreference);
+            }
             return;
         }
         throw new ServiceException("保存模式只能使用WIDTH或SETTINGS");
@@ -632,7 +681,7 @@ public class SysTableColumnPreferenceServiceImpl implements ISysTableColumnPrefe
         Map<String, List<SysTableColumnOverride>> result = new LinkedHashMap<>();
         for (SysTableColumnOverride override : overrides)
         {
-            if (!isRegisteredOverride(override)
+            if ((!isRegisteredOverride(override) && !isScrollOverride(override))
                     || requirePublishableValue && !hasPublishableValue(override))
             {
                 continue;
@@ -650,6 +699,20 @@ public class SysTableColumnPreferenceServiceImpl implements ISysTableColumnPrefe
         List<SysTableColumnOverride> result = new ArrayList<>();
         for (SysTableColumnOverride preference : preferences)
         {
+            // 保留记录只发布滚动值，不允许混入业务列属性或绕过滚动范围校验。
+            if (preference != null && tableName.equals(preference.getTableName())
+                    && TABLE_PREFERENCE_KEY.equals(preference.getColumnKey()))
+            {
+                validateScrollMode(tableName, preference.getScrollMode());
+                if (preference.getScrollMode() != null)
+                {
+                    SysTableColumnOverride scroll = createOverride(
+                            tableName, null, null, TABLE_PREFERENCE_KEY);
+                    scroll.setScrollMode(preference.getScrollMode());
+                    result.add(scroll);
+                }
+                continue;
+            }
             if (preference == null || !tableName.equals(preference.getTableName())
                     || !TableConfigurationRegistry.isRegisteredColumn(
                             tableName, preference.getColumnKey()))
@@ -671,7 +734,7 @@ public class SysTableColumnPreferenceServiceImpl implements ISysTableColumnPrefe
         return result;
     }
 
-    /** 合并系统默认与个人四类发布属性，并保留系统层专属元数据。 */
+    /** 合并系统默认与个人可发布属性，滚动保留记录始终与业务列分离。 */
     private Map<String, SysTableColumnOverride> mergePublishableOverrides(
             String tableName, List<SysTableColumnOverride> defaults,
             List<SysTableColumnOverride> preferences, String username)
@@ -686,6 +749,11 @@ public class SysTableColumnPreferenceServiceImpl implements ISysTableColumnPrefe
             SysTableColumnOverride target = result.computeIfAbsent(
                     preference.getColumnKey(), columnKey ->
                             createOverride(tableName, null, username, columnKey));
+            if (TABLE_PREFERENCE_KEY.equals(preference.getColumnKey()))
+            {
+                target.setScrollMode(preference.getScrollMode());
+                continue;
+            }
             if (preference.getColumnWidth() != null)
             {
                 target.setColumnWidth(preference.getColumnWidth());
@@ -719,6 +787,7 @@ public class SysTableColumnPreferenceServiceImpl implements ISysTableColumnPrefe
         target.setColumnPosition(source.getColumnPosition());
         target.setColumnOrder(source.getColumnOrder());
         target.setUserCustomizable(source.getUserCustomizable());
+        target.setScrollMode(isScrollOverride(source) ? source.getScrollMode() : null);
         return target;
     }
 
@@ -730,7 +799,8 @@ public class SysTableColumnPreferenceServiceImpl implements ISysTableColumnPrefe
         Map<String, SysTableColumnOverride> current = new LinkedHashMap<>();
         defaults.forEach(value -> current.put(value.getColumnKey(), value));
         Set<String> preferenceKeys = new HashSet<>();
-        preferences.forEach(value -> preferenceKeys.add(value.getColumnKey()));
+        preferences.stream().filter(value -> !TABLE_PREFERENCE_KEY.equals(value.getColumnKey()))
+                .forEach(value -> preferenceKeys.add(value.getColumnKey()));
         int count = 0;
         for (String columnKey : preferenceKeys)
         {
@@ -760,10 +830,16 @@ public class SysTableColumnPreferenceServiceImpl implements ISysTableColumnPrefe
         return true;
     }
 
-    /** 比较两个覆盖的四类可发布属性，忽略系统显示名称和允许自定义。 */
+    /** 比较可发布属性；表级滚动独立比较，不受列显示名称和可定制性影响。 */
     private boolean publishedValuesEqual(SysTableColumnOverride left,
             SysTableColumnOverride right)
     {
+        if (left != null && TABLE_PREFERENCE_KEY.equals(left.getColumnKey())
+                || right != null && TABLE_PREFERENCE_KEY.equals(right.getColumnKey()))
+        {
+            return Objects.equals(left == null ? null : left.getScrollMode(),
+                    right == null ? null : right.getScrollMode());
+        }
         return Objects.equals(left == null ? null : left.getColumnWidth(),
                 right == null ? null : right.getColumnWidth())
                 && Objects.equals(left == null ? null : left.getColumnVisible(),
@@ -777,7 +853,7 @@ public class SysTableColumnPreferenceServiceImpl implements ISysTableColumnPrefe
     /** 判断个人记录是否至少包含一项可发布列表属性。 */
     private boolean hasPublishableValue(SysTableColumnOverride value)
     {
-        return value != null && (value.getColumnWidth() != null
+        return isScrollOverride(value) || value != null && (value.getColumnWidth() != null
                 || value.getColumnVisible() != null
                 || value.getColumnPosition() != null
                 || value.getColumnOrder() != null);
@@ -805,6 +881,51 @@ public class SysTableColumnPreferenceServiceImpl implements ISysTableColumnPrefe
             }
         }
         return latest;
+    }
+
+    /** 校验表格级滚动值；不向未确认接入的字典数据子表开放配置。 */
+    private void validateScrollMode(String tableName, Integer scrollMode)
+    {
+        if (scrollMode != null && (scrollMode < 0 || scrollMode > 1
+                || "system-dict-data".equals(tableName)))
+        {
+            throw new ServiceException("当前表格滚动模式只支持0表格内滚动或1页面滚动");
+        }
+    }
+
+    /** 只识别已接入表格的合法保留记录，历史脏值不能成为默认继承来源。 */
+    private boolean isScrollOverride(SysTableColumnOverride value)
+    {
+        return value != null && TABLE_PREFERENCE_KEY.equals(value.getColumnKey())
+                && TableConfigurationRegistry.isRegisteredTable(value.getTableName())
+                && !"system-dict-data".equals(value.getTableName())
+                && (Integer.valueOf(0).equals(value.getScrollMode())
+                        || Integer.valueOf(1).equals(value.getScrollMode()));
+    }
+
+    /** 读取指定表格的明确滚动覆盖，null 保留“未设置”的继承语义。 */
+    private Integer findScrollMode(String tableName, List<SysTableColumnOverride> overrides)
+    {
+        return overrides.stream().filter(this::isScrollOverride)
+                .filter(value -> tableName.equals(value.getTableName()))
+                .map(SysTableColumnOverride::getScrollMode).findFirst().orElse(null);
+    }
+
+    /** 发布内部保留业务默认及独立滚动记录，对外列响应仍使用纯业务列过滤。 */
+    private List<SysTableColumnOverride> filterDefaultOverrides(
+            String tableName, List<SysTableColumnOverride> overrides)
+    {
+        return overrides.stream().filter(value -> isRegisteredOverride(value) || isScrollOverride(value))
+                .filter(value -> tableName.equals(value.getTableName())).toList();
+    }
+
+    /** 表级改变单独计数，不能把滚动记录冒充为一个业务字段。 */
+    private int countChangedScrollMode(String tableName, List<SysTableColumnOverride> defaults,
+            Map<String, SysTableColumnOverride> merged)
+    {
+        SysTableColumnOverride scroll = merged.get(TABLE_PREFERENCE_KEY);
+        return Objects.equals(findScrollMode(tableName, defaults),
+                scroll == null ? null : scroll.getScrollMode()) ? 0 : 1;
     }
 
     /** 判断数据库历史覆盖是否仍属于当前代码注册清单。 */

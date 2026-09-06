@@ -18,4 +18,7 @@ public class SysTableColumnApplyAllDefaultResultVo
 
     /** 本次实际改变系统默认列表属性的字段数量。 */
     private Integer affectedColumnCount;
+
+    /** 实际改变的表格级滚动配置数量，不计入业务字段数。 */
+    private Integer affectedScrollModeCount;
 }

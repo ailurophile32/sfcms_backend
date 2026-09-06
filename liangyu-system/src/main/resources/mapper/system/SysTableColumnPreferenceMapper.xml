@@ -9,6 +9,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="userId" column="user_id" />
         <result property="tableName" column="table_name" />
         <result property="columnKey" column="column_key" />
+        <result property="scrollMode" column="scroll_mode" />
         <result property="displayName" column="display_name" />
         <result property="columnWidth" column="column_width" />
         <result property="columnVisible" column="column_visible" />
@@ -22,7 +23,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </resultMap>
 
     <sql id="overrideColumns">
-        id, table_name, column_key, display_name, column_width, column_visible,
+        id, table_name, column_key, scroll_mode, display_name, column_width, column_visible,
         column_position, column_order, user_customizable,
         create_by, create_time, update_by, update_time
     </sql>
@@ -42,15 +43,16 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <insert id="upsertDefaultOverrides">
         insert into sys_table_column_default
-        (table_name, column_key, display_name, column_width, column_visible, column_position,
+        (table_name, column_key, scroll_mode, display_name, column_width, column_visible, column_position,
          column_order, user_customizable, create_by, create_time, update_by, update_time)
         values
         <foreach collection="overrides" item="item" separator=",">
-            (#{item.tableName}, #{item.columnKey}, #{item.displayName}, #{item.columnWidth},
+            (#{item.tableName}, #{item.columnKey}, #{item.scrollMode}, #{item.displayName}, #{item.columnWidth},
              #{item.columnVisible}, #{item.columnPosition}, #{item.columnOrder},
              #{item.userCustomizable}, #{item.createBy}, sysdate(), #{item.updateBy}, sysdate())
         </foreach>
         on duplicate key update
+            scroll_mode = values(scroll_mode),
             display_name = values(display_name),
             column_width = values(column_width),
             column_visible = values(column_visible),
@@ -66,8 +68,14 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         where table_name = #{tableName}
     </delete>
 
+    <delete id="deleteDefaultColumnOverrides">
+        delete from sys_table_column_default
+        where table_name = #{tableName}
+          and column_key != '__table_preference__'
+    </delete>
+
     <select id="selectUserOverrides" resultMap="TableColumnOverrideResult">
-        select id, user_id, table_name, column_key, column_width, column_visible,
+        select id, user_id, table_name, column_key, scroll_mode, column_width, column_visible,
                column_position, column_order, create_by, create_time, update_by, update_time
         from sys_user_table_column_preference
         where user_id = #{userId}
@@ -76,7 +84,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </select>
 
     <select id="selectAllUserOverrides" resultMap="TableColumnOverrideResult">
-        select id, user_id, table_name, column_key, column_width, column_visible,
+        select id, user_id, table_name, column_key, scroll_mode, column_width, column_visible,
                column_position, column_order, create_by, create_time, update_by, update_time
         from sys_user_table_column_preference
         where user_id = #{userId}
@@ -97,6 +105,14 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             update_time = values(update_time)
     </insert>
 
+    <insert id="upsertUserScrollMode">
+        insert into sys_user_table_column_preference
+        (user_id, table_name, column_key, scroll_mode, create_by, create_time, update_by, update_time)
+        values (#{userId}, #{tableName}, #{columnKey}, #{scrollMode}, #{createBy}, sysdate(), #{updateBy}, sysdate())
+        on duplicate key update scroll_mode = values(scroll_mode),
+            update_by = values(update_by), update_time = values(update_time)
+    </insert>
+
     <update id="clearUserSettings">
         update sys_user_table_column_preference
         set column_visible = null,
@@ -106,6 +122,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             update_time = sysdate()
         where user_id = #{userId}
           and table_name = #{tableName}
+          and column_key != '__table_preference__'
     </update>
 
     <insert id="upsertUserSettings">
@@ -134,6 +151,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
           and column_visible is null
           and column_position is null
           and column_order is null
+          and scroll_mode is null
+          and column_key != '__table_preference__'
     </delete>
 
     <delete id="deleteUserOverrides">

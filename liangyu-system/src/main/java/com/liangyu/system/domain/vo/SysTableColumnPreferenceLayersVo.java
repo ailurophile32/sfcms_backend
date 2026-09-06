@@ -14,6 +14,15 @@ import lombok.Data;
 @Data
 public class SysTableColumnPreferenceLayersVo
 {
+    /** 表格级有效滚动模式：0表格内、1整页；保留记录不进入任何列集合。 */
+    private Integer scrollMode;
+
+    /** 系统默认滚动；未配置时为 null，由有效值回退表格内滚动。 */
+    private Integer systemScrollMode;
+
+    /** 个人明确滚动；null 表示继续继承系统默认。 */
+    private Integer userScrollMode;
+
     /** 管理员系统默认原始稀疏覆盖。 */
     private List<SysTableColumnPreferenceVo> systemDefaults;
 

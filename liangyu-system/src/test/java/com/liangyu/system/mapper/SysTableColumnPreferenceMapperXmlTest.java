@@ -2,6 +2,7 @@ package com.liangyu.system.mapper;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.InputStream;
 import java.util.List;
@@ -22,6 +23,53 @@ import com.liangyu.system.domain.SysTableColumnOverride;
  */
 class SysTableColumnPreferenceMapperXmlTest
 {
+    /** 默认滚动随保留记录持久化，替换业务列与整体重置的删除范围不同。 */
+    @Test
+    void defaultScrollIsPersistedAndSurvivesColumnOnlyReplacement() throws Exception
+    {
+        Configuration configuration = mapperConfiguration();
+        String prefix = "com.liangyu.system.mapper.SysTableColumnPreferenceMapper.";
+        Map<String, Object> scope = Map.of("tableName", "system-user");
+        assertTrue(sql(configuration, prefix + "selectDefaultOverrides", scope).contains("scroll_mode"));
+        assertTrue(sql(configuration, prefix + "selectAllDefaultOverrides", scope).contains("scroll_mode"));
+        assertTrue(sql(configuration, prefix + "deleteDefaultColumnOverrides", scope)
+                .contains("column_key != '__table_preference__'"));
+        assertFalse(sql(configuration, prefix + "deleteDefaultOverrides", scope).contains("column_key"));
+        SysTableColumnOverride scroll = new SysTableColumnOverride();
+        scroll.setTableName("system-user");
+        scroll.setColumnKey("__table_preference__");
+        scroll.setScrollMode(1);
+        assertTrue(sql(configuration, prefix + "upsertDefaultOverrides", Map.of("overrides", List.of(scroll)))
+                .contains("scroll_mode = values(scroll_mode)"));
+    }
+
+    /** 清理列设置不能误删滚动行，整表个人重置必须同时删除它。 */
+    @Test
+    void scrollRowHasDedicatedUpsertAndIsProtectedFromColumnCleanup() throws Exception
+    {
+        Configuration configuration = mapperConfiguration();
+        String prefix = "com.liangyu.system.mapper.SysTableColumnPreferenceMapper.";
+        Map<String, Object> scope = Map.of("userId", 7L, "tableName", "system-user", "updateBy", "tester");
+        for (String name : List.of("clearUserSettings", "deleteEmptyUserOverrides"))
+        {
+            String cleanup = sql(configuration, prefix + name, scope);
+            assertTrue(cleanup.contains("__table_preference__"));
+            assertTrue(cleanup.contains("user_id = ?"));
+            assertTrue(cleanup.contains("table_name = ?"));
+        }
+        String reset = sql(configuration, prefix + "deleteUserOverrides", scope);
+        assertFalse(reset.contains("column_key"));
+        SysTableColumnOverride scroll = new SysTableColumnOverride();
+        scroll.setUserId(7L);
+        scroll.setTableName("system-user");
+        scroll.setColumnKey("__table_preference__");
+        scroll.setScrollMode(1);
+        String upsert = sql(configuration, prefix + "upsertUserScrollMode", scroll);
+        assertTrue(upsert.contains("scroll_mode"));
+        assertFalse(upsert.contains("column_width"));
+        assertFalse(upsert.contains("display_name"));
+    }
+
     /** 验证个人偏好SQL不引用系统显示名称和用户可定制性字段。 */
     @Test
     void userPreferenceSqlExcludesSystemDefaultOnlyColumns() throws Exception

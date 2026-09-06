@@ -21,6 +21,9 @@ public class SysTableColumnPreferenceRequest
     @NotBlank(message = "保存模式不能为空")
     private String mode;
 
+    /** SETTINGS 的表格级滚动偏好：0表格内、1整页；缺省保留原值，兼容旧客户端。 */
+    private Integer scrollMode;
+
     @Valid
     @NotNull(message = "列偏好不能为空")
     @Size(max = 200, message = "单次最多保存200列")

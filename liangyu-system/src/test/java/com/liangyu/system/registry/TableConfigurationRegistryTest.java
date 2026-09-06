@@ -22,7 +22,7 @@ import com.liangyu.common.exception.ServiceException;
 class TableConfigurationRegistryTest
 {
     @Test
-    void registryContainsExactlyTwentySixExplicitTables()
+    void registryContainsExactlyTwentyEightExplicitTables()
     {
         List<String> expectedTableNames = List.of(
                 "system-user",
@@ -41,7 +41,9 @@ class TableConfigurationRegistryTest
                 "plan-internal-witness-plan",
                 "plan-cnnc-quality-plan-change",
                 "plan-component-plan",
+                "plan-component-plan-detail",
                 "plan-rca",
+                "plan-quality-monitor-release",
                 "plan-production-schedule",
                 "plan-production-schedule-detail",
                 "work-contact-internal-contact",
@@ -53,7 +55,17 @@ class TableConfigurationRegistryTest
                 "knowledge-base-documents");
 
         assertEquals(expectedTableNames, TableConfigurationRegistry.getRegisteredTableNames());
-        assertEquals(26, TableConfigurationRegistry.getRegisteredTableNames().size());
+        assertEquals(28, TableConfigurationRegistry.getRegisteredTableNames().size());
+    }
+
+    /** 两个重点明细使用稳定表名，部套件工序只允许真实业务字段。 */
+    @Test
+    void componentDetailRegistersOnlyBusinessColumns()
+    {
+        assertEquals(Set.of("jobNo", "refDrawingNo", "componentName", "processName", "startDate", "finishDate", "workArea"),
+                TableConfigurationRegistry.requireDefinition("plan-component-plan-detail").listColumnKeys());
+        assertFalse(TableConfigurationRegistry.requireDefinition("plan-component-plan-detail").listColumnKeys().contains("action"));
+        assertFalse(TableConfigurationRegistry.requireDefinition("plan-component-plan-detail").listColumnKeys().contains("__table_preference__"));
     }
 
     @Test
@@ -92,6 +104,23 @@ class TableConfigurationRegistryTest
         assertEquals(expectedColumnKeys,
                 TableConfigurationRegistry.getRegisteredColumnKeys("plan-rca"));
         assertFalse(TableConfigurationRegistry.isRegisteredColumn("plan-rca", "action"));
+    }
+
+    @Test
+    void qualityMonitorReleaseRegistersOnlyListBusinessColumns()
+    {
+        String tableName = "plan-quality-monitor-release";
+        assertEquals(Set.of("releaseNo", "projectName", "contractNo", "purchasePackageNo",
+                "boxNo", "supplier", "releaseConclusion", "enableMonitor", "updateTime", "status"),
+                TableConfigurationRegistry.getRegisteredColumnKeys(tableName));
+        for (String excluded : List.of("action", "__sfj_table_filler__", "manufacturer", "initiator"))
+        {
+            assertFalse(TableConfigurationRegistry.isRegisteredColumn(tableName, excluded));
+        }
+        TableConfigurationRegistry.TableDefinition table =
+                TableConfigurationRegistry.requireDefinition(tableName);
+        assertFalse(table.supportsFormStage(TableConfigurationRegistry.FormStage.ADD));
+        assertFalse(table.supportsFormStage(TableConfigurationRegistry.FormStage.EDIT));
     }
 
     @Test

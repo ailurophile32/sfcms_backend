@@ -59,7 +59,12 @@ class SysTableConfigurationServiceImplTest
 
         List<SysTableRegistrationSummaryVo> result = service.selectRegistrations();
 
-        assertEquals(25, result.size());
+        assertEquals(28, result.size());
+        SysTableRegistrationSummaryVo release = find(result, "plan-quality-monitor-release");
+        assertEquals("质量监装放行", release.getMenuName());
+        assertEquals(10, release.getListColumnCount());
+        assertFalse(release.isSupportsAddForm());
+        assertFalse(release.isSupportsEditForm());
         SysTableRegistrationSummaryVo production = find(result, "plan-production-schedule");
         assertEquals("生产调度计划", production.getMenuName());
         assertEquals(5, production.getListColumnCount());
