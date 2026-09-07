@@ -794,27 +794,33 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         }
         else if (isProcessInternalReviewNode(stage, nodeCode))
         {
-            validateProcessInternalReview(form);
+            String reviewOpinion = validateProcessInternalReview(form);
+            recordReviewOperator(current, form, "checkedBy", "checkedAt", userId, operatorDisplayName, operName);
             recordCoverOperator(current, form, COVER_REVIEWED_BY, userId, operatorDisplayName, operName);
             SysWorkflowInstance instance = workflowInstanceService.advanceWorkflowInstance(
-                    requireInstanceId(current), stage - 1, "submit", userId, operName, workflowOpinion, operName,
+                    requireInstanceId(current), stage - 1, "submit", userId, operName,
+                    first(workflowOpinion, reviewOpinion), operName,
                     additionalTargetAssigneeIds);
             applyWorkflow(current, instance);
         }
         else if (isProcessInternalApprovalNode(stage, nodeCode))
         {
-            validateProcessInternalApproval(form);
+            String approvalOpinion = validateProcessInternalApproval(form);
+            recordReviewOperator(current, form, "approvedBy", "approvedAt", userId, operatorDisplayName, operName);
             recordCoverOperator(current, form, COVER_APPROVED_BY, userId, operatorDisplayName, operName);
             SysWorkflowInstance instance = workflowInstanceService.advanceWorkflowInstance(
-                    requireInstanceId(current), stage - 1, "submit", userId, operName, workflowOpinion, operName,
+                    requireInstanceId(current), stage - 1, "submit", userId, operName,
+                    first(workflowOpinion, approvalOpinion), operName,
                     additionalTargetAssigneeIds);
             applyWorkflow(current, instance);
         }
         else if (isQualityCountersignNode(stage, nodeCode))
         {
-            validateQualityReview(form);
+            String qualityOpinion = validateQualityReview(form);
+            recordReviewOperator(current, form, "qcBy", "qcAt", userId, operatorDisplayName, operName);
             SysWorkflowInstance instance = workflowInstanceService.advanceWorkflowInstance(
-                    requireInstanceId(current), stage - 1, "submit", userId, operName, workflowOpinion, operName,
+                    requireInstanceId(current), stage - 1, "submit", userId, operName,
+                    first(workflowOpinion, qualityOpinion), operName,
                     additionalTargetAssigneeIds);
             applyWorkflow(current, instance);
         }
@@ -1385,22 +1391,14 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         validateProcessInternalApproval(form);
     }
 
-    private void validateProcessInternalReview(JSONObject form)
+    private String validateProcessInternalReview(JSONObject form)
     {
-        JSONObject review = review(form);
-        if (StringUtils.isEmpty(review.getString("checkedOpinion")) || StringUtils.isEmpty(review.getString("checkedBy")))
-        {
-            throw new ServiceException("请填写审核意见与审核人");
-        }
+        return requireReviewOpinion(form, "checkedOpinion", "请填写审核意见");
     }
 
-    private void validateProcessInternalApproval(JSONObject form)
+    private String validateProcessInternalApproval(JSONObject form)
     {
-        JSONObject review = review(form);
-        if (StringUtils.isEmpty(review.getString("approvedOpinion")) || StringUtils.isEmpty(review.getString("approvedBy")))
-        {
-            throw new ServiceException("请填写批准意见与批准人");
-        }
+        return requireReviewOpinion(form, "approvedOpinion", "请填写批准意见");
     }
 
     private String currentNodeCode(SfNuclearQualityPlan plan)
@@ -1433,13 +1431,21 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
                 || isQualityCountersignNode(stage, nodeCode);
     }
 
-    private void validateQualityReview(JSONObject form)
+    private String validateQualityReview(JSONObject form)
     {
-        JSONObject review = review(form);
-        if (StringUtils.isEmpty(review.getString("qcOpinion")) || StringUtils.isEmpty(review.getString("qcBy")))
+        return requireReviewOpinion(form, "qcOpinion", "请填写质控会签意见");
+    }
+
+    private String requireReviewOpinion(JSONObject form, String opinionKey, String message)
+    {
+        // 提交预览只采集意见；签字人和签字时间在提交事务中按真实办理人另行回填。
+        JSONObject review = form.getJSONObject("review");
+        String opinion = review == null ? null : trim(review.getString(opinionKey));
+        if (StringUtils.isEmpty(opinion))
         {
-            throw new ServiceException("请填写质控会签意见与会签人");
+            throw new ServiceException(message);
         }
+        return opinion;
     }
 
     private JSONObject review(JSONObject form)
@@ -2538,6 +2544,19 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         JSONObject data = formData(form);
         data.put(nameKey + "Id", userId);
         data.put(nameKey, first(operatorDisplayName, operName, userId == null ? null : String.valueOf(userId)));
+        plan.setFormJson(JSON.toJSONString(form));
+    }
+
+    /**
+     * 评审签字事实由流程提交动作回填，避免前端在提交前伪造审核人、批准人或会签人。
+     */
+    private void recordReviewOperator(SfNuclearQualityPlan plan, JSONObject form, String personKey, String dateKey,
+            Long userId, String operatorDisplayName, String operName)
+    {
+        JSONObject review = review(form);
+        review.put(personKey + "Id", userId);
+        review.put(personKey, first(operatorDisplayName, operName, userId == null ? null : String.valueOf(userId)));
+        review.put(dateKey, DateUtils.parseDateToStr("yyyy-MM-dd HH:mm:ss", DateUtils.getNowDate()));
         plan.setFormJson(JSON.toJSONString(form));
     }
 
