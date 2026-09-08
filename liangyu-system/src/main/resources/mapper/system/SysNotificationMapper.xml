@@ -1,0 +1,697 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.liangyu.system.mapper.SysNotificationMapper">
+
+    <resultMap id="NotificationRuleResult" type="com.liangyu.system.domain.SysNotificationRule">
+        <id property="ruleId" column="rule_id"/>
+        <result property="ruleCode" column="rule_code"/>
+        <result property="ruleName" column="rule_name"/>
+        <result property="ruleType" column="rule_type"/>
+        <result property="enabledFlag" column="enabled_flag"/>
+        <result property="advanceDays" column="advance_days"/>
+        <result property="dayMode" column="day_mode"/>
+        <result property="sendTime" column="send_time"/>
+        <result property="nuclearDays" column="nuclear_days"/>
+        <result property="conventionalDays" column="conventional_days"/>
+        <result property="version" column="version"/>
+        <result property="createBy" column="create_by"/>
+        <result property="createTime" column="create_time"/>
+        <result property="updateBy" column="update_by"/>
+        <result property="updateTime" column="update_time"/>
+        <result property="remark" column="remark"/>
+    </resultMap>
+
+    <resultMap id="RuleRecipientResult" type="com.liangyu.system.domain.SysNotificationRuleRecipient">
+        <id property="recipientId" column="recipient_id"/>
+        <result property="ruleId" column="rule_id"/>
+        <result property="userId" column="user_id"/>
+        <result property="userNameSnapshot" column="user_name_snapshot"/>
+        <result property="activeFlag" column="active_flag"/>
+        <result property="userActiveFlag" column="user_active_flag"/>
+    </resultMap>
+
+    <resultMap id="BusinessNotificationResult" type="com.liangyu.system.domain.SysBusinessNotification">
+        <id property="notificationId" column="notification_id"/>
+        <result property="ruleCode" column="rule_code"/>
+        <result property="businessType" column="business_type"/>
+        <result property="businessId" column="business_id"/>
+        <result property="businessKey" column="business_key"/>
+        <result property="formKey" column="form_key"/>
+        <result property="recipientUserId" column="recipient_user_id"/>
+        <result property="recipientNameSnapshot" column="recipient_name_snapshot"/>
+        <result property="title" column="title"/>
+        <result property="content" column="content"/>
+        <result property="priority" column="priority"/>
+        <result property="payloadJson" column="payload_json"/>
+        <result property="triggerTime" column="trigger_time"/>
+        <result property="notificationStatus" column="notification_status"/>
+        <result property="closeReason" column="close_reason"/>
+        <result property="activeTime" column="active_time"/>
+        <result property="closeTime" column="close_time"/>
+        <result property="readStatus" column="read_status"/>
+        <result property="readTime" column="read_time"/>
+        <result property="revision" column="revision"/>
+    </resultMap>
+
+    <resultMap id="SyncJobResult" type="com.liangyu.system.domain.SysNotificationSyncJob">
+        <id property="syncJobId" column="sync_job_id"/>
+        <result property="jobType" column="job_type"/>
+        <result property="ruleVersion" column="rule_version"/>
+        <result property="jobStatus" column="job_status"/>
+        <result property="totalCount" column="total_count"/>
+        <result property="processedCount" column="processed_count"/>
+        <result property="failureMessage" column="failure_message"/>
+        <result property="retryCount" column="retry_count"/>
+        <result property="startedTime" column="started_time"/>
+        <result property="finishedTime" column="finished_time"/>
+        <result property="createBy" column="create_by"/>
+        <result property="createTime" column="create_time"/>
+        <result property="updateTime" column="update_time"/>
+    </resultMap>
+
+    <select id="selectRules" resultMap="NotificationRuleResult">
+        SELECT rule_id, rule_code, rule_name, rule_type, enabled_flag, advance_days, day_mode,
+               DATE_FORMAT(send_time, '%H:%i') send_time, nuclear_days, conventional_days, version,
+               create_by, create_time, update_by, update_time, remark
+        FROM sys_notification_rule
+        ORDER BY rule_id
+    </select>
+
+    <select id="selectRulesForUpdate" resultMap="NotificationRuleResult">
+        SELECT rule_id, rule_code, rule_name, rule_type, enabled_flag, advance_days, day_mode,
+               DATE_FORMAT(send_time, '%H:%i') send_time, nuclear_days, conventional_days, version,
+               create_by, create_time, update_by, update_time, remark
+        FROM sys_notification_rule
+        ORDER BY rule_id
+        FOR UPDATE
+    </select>
+
+    <select id="selectRuleByCode" resultMap="NotificationRuleResult">
+        SELECT rule_id, rule_code, rule_name, rule_type, enabled_flag, advance_days, day_mode,
+               DATE_FORMAT(send_time, '%H:%i') send_time, nuclear_days, conventional_days, version,
+               create_by, create_time, update_by, update_time, remark
+        FROM sys_notification_rule WHERE rule_code = #{ruleCode} LIMIT 1
+    </select>
+
+    <select id="selectRuleRecipients" resultMap="RuleRecipientResult">
+        SELECT r.recipient_id, r.rule_id, r.user_id, r.user_name_snapshot, r.active_flag,
+               IF(u.user_id IS NOT NULL AND u.status = '0' AND u.del_flag = '0', 1, 0) user_active_flag
+        FROM sys_notification_rule_recipient r
+        LEFT JOIN sys_user u ON u.user_id = r.user_id
+        WHERE r.active_flag = 1
+        ORDER BY r.rule_id, r.recipient_id
+    </select>
+
+    <update id="updateRule">
+        UPDATE sys_notification_rule
+        SET enabled_flag = #{enabledFlag}, advance_days = #{advanceDays}, day_mode = #{dayMode},
+            send_time = #{sendTime}, nuclear_days = #{nuclearDays}, conventional_days = #{conventionalDays},
+            version = #{version}, update_by = #{updateBy}, update_time = NOW()
+        WHERE rule_id = #{ruleId}
+    </update>
+
+    <update id="deactivateRuleRecipients">
+        UPDATE sys_notification_rule_recipient
+        SET active_flag = 0, update_by = #{updateBy}, update_time = NOW()
+        WHERE rule_id = #{ruleId} AND active_flag = 1
+    </update>
+
+    <insert id="upsertRuleRecipient" useGeneratedKeys="true" keyProperty="recipientId">
+        INSERT INTO sys_notification_rule_recipient
+            (rule_id, user_id, user_name_snapshot, active_flag, create_by, create_time, update_by, update_time)
+        VALUES
+            (#{ruleId}, #{userId}, #{userNameSnapshot}, 1, #{createBy}, NOW(), #{updateBy}, NOW())
+        ON DUPLICATE KEY UPDATE
+            user_name_snapshot = VALUES(user_name_snapshot), active_flag = 1,
+            update_by = VALUES(update_by), update_time = NOW()
+    </insert>
+
+    <insert id="insertSyncJob" useGeneratedKeys="true" keyProperty="syncJobId">
+        INSERT INTO sys_notification_sync_job
+            (job_type, rule_version, job_status, total_count, processed_count, retry_count,
+             create_by, create_time, update_by, update_time)
+        VALUES
+            (#{jobType}, #{ruleVersion}, #{jobStatus}, #{totalCount}, #{processedCount}, #{retryCount},
+             #{createBy}, NOW(), #{updateBy}, NOW())
+    </insert>
+
+    <select id="selectLatestSyncJob" resultMap="SyncJobResult">
+        SELECT * FROM sys_notification_sync_job ORDER BY sync_job_id DESC LIMIT 1
+    </select>
+
+    <select id="selectPendingSyncJob" resultMap="SyncJobResult">
+        SELECT * FROM sys_notification_sync_job
+        WHERE job_status IN (0, 3) AND retry_count &lt; 3
+        ORDER BY sync_job_id LIMIT 1
+    </select>
+
+    <update id="claimSyncJob">
+        UPDATE sys_notification_sync_job
+        SET job_status = 1, retry_count = retry_count + 1, started_time = NOW(),
+            failure_message = NULL, update_time = NOW()
+        WHERE sync_job_id = #{syncJobId} AND job_status IN (0, 3) AND retry_count &lt; 3
+    </update>
+
+    <update id="updateSyncJobProgress">
+        UPDATE sys_notification_sync_job
+        SET processed_count = #{processedCount}, total_count = #{totalCount}, update_time = NOW()
+        WHERE sync_job_id = #{syncJobId} AND job_status = 1
+    </update>
+
+    <update id="finishSyncJob">
+        UPDATE sys_notification_sync_job
+        SET job_status = #{jobStatus}, failure_message = #{failureMessage}, finished_time = NOW(), update_time = NOW()
+        WHERE sync_job_id = #{syncJobId}
+    </update>
+
+    <select id="selectUserState" resultType="com.liangyu.system.domain.SysNotificationUserState">
+        SELECT s.user_id, s.content_version, s.attention_version, s.dismissed_attention_version,
+               s.dismissed_level, s.dismissed_time,
+               COALESCE(n.highest_level, 0) highest_level,
+               COALESCE(n.active_count, 0) active_count,
+               COALESCE(n.unread_count, 0) unread_count
+        FROM sys_notification_user_state s
+        LEFT JOIN (
+            SELECT user_id, MAX(priority) highest_level, SUM(active_count) active_count,
+                   SUM(unread_count) unread_count
+            FROM (
+                SELECT recipient_user_id user_id, priority, COUNT(*) active_count,
+                       SUM(CASE WHEN read_status = 0 THEN 1 ELSE 0 END) unread_count
+                FROM sys_business_notification
+                WHERE recipient_user_id = #{userId} AND notification_status = 1
+                GROUP BY recipient_user_id, priority
+                UNION ALL
+                SELECT assignee_user_id user_id,
+                       CASE WHEN deadline_remind_stage = 2 THEN 3
+                            WHEN deadline_remind_stage = 1 THEN 1 ELSE 0 END priority,
+                       COUNT(*) active_count,
+                       SUM(CASE WHEN read_status = 0 THEN 1 ELSE 0 END) unread_count
+                FROM sys_workflow_task
+                WHERE assignee_user_id = #{userId} AND task_status = 0 AND notify_status = 1 AND del_flag = '0'
+                GROUP BY assignee_user_id,
+                         CASE WHEN deadline_remind_stage = 2 THEN 3
+                              WHEN deadline_remind_stage = 1 THEN 1 ELSE 0 END
+            ) notice_totals
+            GROUP BY user_id
+        ) n ON n.user_id = s.user_id
+        WHERE s.user_id = #{userId}
+    </select>
+
+    <insert id="ensureUserState">
+        INSERT IGNORE INTO sys_notification_user_state
+            (user_id, content_version, attention_version, create_time, update_time)
+        VALUES (#{userId}, 0, 0, NOW(), NOW())
+    </insert>
+
+    <insert id="touchUserState">
+        INSERT INTO sys_notification_user_state
+            (user_id, content_version, attention_version, create_time, update_time)
+        VALUES (#{userId}, 1, #{attentionIncrement}, NOW(), NOW())
+        ON DUPLICATE KEY UPDATE
+            content_version = content_version + 1,
+            attention_version = attention_version + #{attentionIncrement},
+            update_time = NOW()
+    </insert>
+
+    <insert id="dismissBanner">
+        INSERT INTO sys_notification_user_state
+            (user_id, content_version, attention_version, dismissed_attention_version,
+             dismissed_level, dismissed_time, create_time, update_time)
+        VALUES (#{userId}, 0, 0, #{attentionVersion}, #{level}, NOW(), NOW(), NOW())
+        ON DUPLICATE KEY UPDATE
+            dismissed_attention_version = GREATEST(dismissed_attention_version, #{attentionVersion}),
+            dismissed_level = #{level}, dismissed_time = NOW(), update_time = NOW()
+    </insert>
+
+    <select id="selectBusinessNotificationPage" resultMap="BusinessNotificationResult">
+        SELECT * FROM sys_business_notification
+        WHERE recipient_user_id = #{userId} AND notification_status = 1
+        <if test="unreadOnly != null and unreadOnly">
+            AND read_status = 0
+        </if>
+        ORDER BY priority DESC, active_time DESC, notification_id DESC
+        LIMIT #{limit}
+    </select>
+
+    <update id="activateDueNotifications">
+        UPDATE sys_business_notification n
+        SET n.notification_status = 1, n.active_time = NOW(), n.close_reason = NULL,
+            n.close_time = NULL, n.revision = n.revision + 1, n.update_time = NOW()
+        WHERE n.notification_status = 0 AND n.trigger_time &lt;= NOW()
+          AND EXISTS (
+            SELECT 1 FROM sys_notification_rule r
+            WHERE r.rule_code = n.rule_code AND r.enabled_flag = 1
+          )
+          AND (
+            (n.rule_code = 'WITNESS_ADVANCE_INTERNAL' AND EXISTS (
+              SELECT 1
+              FROM sf_internal_witness_plan p
+              INNER JOIN sys_user u ON u.user_id = n.recipient_user_id AND u.status = '0' AND u.del_flag = '0'
+              WHERE p.plan_id = n.business_id AND p.del_flag = '0' AND p.plan_status IN (1, 2)
+                AND p.notice_date IS NOT NULL
+                AND (p.owner_user_id = n.recipient_user_id OR EXISTS (
+                  SELECT 1 FROM sys_workflow_log l
+                  WHERE l.instance_id = p.workflow_instance_id AND l.node_index = 0
+                    AND l.event_type = 1 AND l.result_type = 1 AND l.del_flag = '0'
+                    AND l.operator_user_id = n.recipient_user_id
+                    AND l.log_id = (
+                      SELECT MAX(l2.log_id) FROM sys_workflow_log l2
+                      WHERE l2.instance_id = p.workflow_instance_id AND l2.node_index = 0
+                        AND l2.event_type = 1 AND l2.result_type = 1 AND l2.del_flag = '0'
+                    )
+                ))
+            ))
+            OR (n.rule_code = 'IWP_UNLINKED_NOTICE' AND EXISTS (
+              SELECT 1
+              FROM sf_internal_witness_plan p
+              INNER JOIN sys_workflow_instance i ON i.instance_id = p.workflow_instance_id AND i.del_flag = '0'
+              INNER JOIN sys_workflow_task t ON t.instance_id = i.instance_id AND t.node_round = i.current_node_round
+                AND t.record_type = 0 AND t.task_status = 0 AND t.del_flag = '0'
+              INNER JOIN sys_user u ON u.user_id = t.assignee_user_id AND u.status = '0' AND u.del_flag = '0'
+              WHERE p.plan_id = n.business_id AND p.del_flag = '0' AND p.plan_status = 2
+                AND (p.linked_notice_no IS NULL OR p.linked_notice_no = '')
+                AND t.assignee_user_id = n.recipient_user_id
+            ))
+            OR n.rule_code NOT IN ('WITNESS_ADVANCE_INTERNAL', 'IWP_UNLINKED_NOTICE')
+          )
+        ORDER BY n.trigger_time, n.notification_id
+        LIMIT #{limit}
+    </update>
+
+    <update id="markBusinessNotificationRead">
+        UPDATE sys_business_notification
+        SET read_status = #{readStatus}, read_time = IF(#{readStatus} = 1, NOW(), NULL), update_time = NOW()
+        WHERE notification_id = #{notificationId} AND recipient_user_id = #{userId}
+          AND notification_status = 1 AND read_status != #{readStatus}
+    </update>
+
+    <update id="markAllBusinessNotificationsRead">
+        UPDATE sys_business_notification
+        SET read_status = 1, read_time = NOW(), update_time = NOW()
+        WHERE recipient_user_id = #{userId} AND notification_status = 1 AND read_status = 0
+    </update>
+
+    <insert id="upsertBusinessNotification" useGeneratedKeys="true" keyProperty="notificationId">
+        INSERT INTO sys_business_notification
+            (rule_code, business_type, business_id, business_key, form_key, recipient_user_id,
+             recipient_name_snapshot, title, content, priority, payload_json, trigger_time,
+             notification_status, active_time, read_status, revision, create_by, create_time, update_by, update_time)
+        VALUES
+            (#{ruleCode}, #{businessType}, #{businessId}, #{businessKey}, #{formKey}, #{recipientUserId},
+             #{recipientNameSnapshot}, #{title}, #{content}, #{priority}, #{payloadJson}, #{triggerTime},
+             #{notificationStatus}, #{activeTime}, 0, 0, #{createBy}, NOW(), #{updateBy}, NOW())
+        <include refid="businessNotificationUpsert"/>
+    </insert>
+
+    <select id="selectSourceRecipientIds" resultType="long">
+        SELECT recipient_user_id FROM sys_business_notification
+        WHERE rule_code = #{ruleCode} AND business_type = #{businessType} AND business_id = #{businessId}
+          AND notification_status IN (0, 1)
+    </select>
+
+    <select id="selectActiveUnreadSourceRecipientIds" resultType="long">
+        SELECT recipient_user_id FROM sys_business_notification
+        WHERE rule_code = #{ruleCode} AND business_type = #{businessType} AND business_id = #{businessId}
+          AND notification_status = 1 AND read_status = 0
+    </select>
+
+    <update id="closeBusinessNotifications">
+        UPDATE sys_business_notification
+        SET notification_status = #{status}, close_reason = #{reason}, close_time = NOW(), update_time = NOW()
+        WHERE rule_code = #{ruleCode} AND business_type = #{businessType} AND business_id = #{businessId}
+          AND notification_status IN (0, 1)
+        <if test="keepRecipientIds != null and keepRecipientIds.size() > 0">
+            AND recipient_user_id NOT IN
+            <foreach collection="keepRecipientIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+        </if>
+    </update>
+
+    <select id="selectInternalWitnessPlanIds" resultType="long">
+        SELECT plan_id FROM sf_internal_witness_plan
+        WHERE plan_id &gt; #{afterId} AND del_flag = '0'
+        ORDER BY plan_id LIMIT #{limit}
+    </select>
+
+    <select id="selectAgreementIds" resultType="long">
+        SELECT agreement_id FROM sf_supervision_agreement
+        WHERE agreement_id &gt; #{afterId} AND del_flag = '0'
+        ORDER BY agreement_id LIMIT #{limit}
+    </select>
+
+    <select id="selectDqtUploadIds" resultType="long">
+        SELECT upload_id FROM sf_dqt_upload_record
+        WHERE upload_id &gt; #{afterId} AND del_flag = '0'
+        ORDER BY upload_id LIMIT #{limit}
+    </select>
+
+    <select id="countReconcileSources" resultType="int">
+        SELECT
+          (SELECT COUNT(*) FROM sf_internal_witness_plan WHERE del_flag = '0') +
+          (SELECT COUNT(*) FROM sf_supervision_agreement WHERE del_flag = '0') +
+          (SELECT COUNT(*) FROM sf_dqt_upload_record WHERE del_flag = '0')
+    </select>
+
+    <sql id="materialNotificationChange">
+        notification_status IN (2, 3)
+        OR NOT (title &lt;=&gt; VALUES(title))
+        OR NOT (content &lt;=&gt; VALUES(content))
+        OR NOT (trigger_time &lt;=&gt; VALUES(trigger_time))
+        OR priority != VALUES(priority)
+        OR notification_status != VALUES(notification_status)
+    </sql>
+
+    <sql id="businessNotificationUpsert">
+        ON DUPLICATE KEY UPDATE
+          update_time = IF(<include refid="materialNotificationChange"/>, NOW(), update_time),
+          revision = revision + IF(<include refid="materialNotificationChange"/>, 1, 0),
+          read_status = IF(<include refid="materialNotificationChange"/>, 0, read_status),
+          read_time = IF(<include refid="materialNotificationChange"/>, NULL, read_time),
+          title = VALUES(title), content = VALUES(content), priority = VALUES(priority),
+          payload_json = VALUES(payload_json), trigger_time = VALUES(trigger_time),
+          active_time = IF(VALUES(notification_status) = 1,
+            IF(notification_status IN (2, 3), NOW(), COALESCE(active_time, NOW())), NULL),
+          notification_status = VALUES(notification_status),
+          close_reason = NULL, close_time = NULL, update_by = 'reconcile'
+    </sql>
+
+    <sql id="internalAdvanceTriggerTime">
+        TIMESTAMP(
+          DATE_SUB(DATE(p.notice_date), INTERVAL
+            CASE DAYOFWEEK(p.notice_date) WHEN 1 THEN 2 WHEN 7 THEN 1 ELSE 0 END DAY),
+          COALESCE(r.send_time, '08:00:00')
+        )
+    </sql>
+
+    <sql id="unlinkedAdvanceDays">
+        IF(p.source_type = 0 OR COALESCE(p.project_name, '') LIKE '%核电%'
+          OR COALESCE(p.project_name, '') LIKE '%广核%'
+          OR COALESCE(p.project_name, '') LIKE '%中核%'
+          OR COALESCE(p.project_name, '') LIKE '%华龙%',
+          r.nuclear_days, r.conventional_days)
+    </sql>
+
+    <sql id="areaConfirmTriggerTime">
+        CASE
+          WHEN COALESCE(a.advance_days, 0) = 0 THEN NOW()
+          ELSE TIMESTAMP(
+            DATE_SUB(
+              DATE_SUB(DATE(p.notice_date), INTERVAL
+                CASE DAYOFWEEK(p.notice_date) WHEN 1 THEN 2 WHEN 7 THEN 1 ELSE 0 END DAY),
+              INTERVAL (
+                a.advance_days + 2 * FLOOR((a.advance_days + 4 - WEEKDAY(
+                  DATE_SUB(DATE(p.notice_date), INTERVAL
+                    CASE DAYOFWEEK(p.notice_date) WHEN 1 THEN 2 WHEN 7 THEN 1 ELSE 0 END DAY)
+                )) / 5)
+              ) DAY
+            ),
+            COALESCE(w.send_time, '00:00:00')
+          )
+        END
+    </sql>
+
+    <insert id="reconcileInternalAdvance">
+        INSERT INTO sys_business_notification
+          (rule_code, business_type, business_id, business_key, form_key, recipient_user_id,
+           recipient_name_snapshot, title, content, priority, payload_json, trigger_time,
+           notification_status, active_time, read_status, revision, create_by, create_time, update_by, update_time)
+        SELECT r.rule_code, 'INTERNAL_WITNESS_PLAN', p.plan_id, CAST(p.plan_id AS CHAR), 5,
+               recipient.user_id, COALESCE(u.nick_name, ''), '见证计划提前通知',
+               CONCAT('工号 ', COALESCE(p.job_no, '-'), ' 的厂内见证计划即将到达通知时刻。'),
+               0, JSON_OBJECT('planId', p.plan_id, 'jobNo', p.job_no, 'projectName', p.project_name),
+               <include refid="internalAdvanceTriggerTime"/>,
+               IF(<include refid="internalAdvanceTriggerTime"/> &lt;= NOW(), 1, 0),
+               IF(<include refid="internalAdvanceTriggerTime"/> &lt;= NOW(), NOW(), NULL),
+               0, 0, 'reconcile', NOW(), 'reconcile', NOW()
+        FROM sf_internal_witness_plan p
+        INNER JOIN sys_notification_rule r ON r.rule_code = 'WITNESS_ADVANCE_INTERNAL' AND r.enabled_flag = 1
+        INNER JOIN (
+          SELECT owner.plan_id, owner.owner_user_id user_id
+          FROM sf_internal_witness_plan owner
+          WHERE owner.owner_user_id IS NOT NULL
+          <if test="businessId != null">AND owner.plan_id = #{businessId}</if>
+          UNION
+          SELECT issued.plan_id, log.operator_user_id user_id
+          FROM sf_internal_witness_plan issued
+          INNER JOIN sys_workflow_log log ON log.instance_id = issued.workflow_instance_id
+            AND log.node_index = 0 AND log.event_type = 1 AND log.result_type = 1 AND log.del_flag = '0'
+          WHERE log.operator_user_id IS NOT NULL
+            AND log.log_id = (
+              SELECT MAX(latest.log_id) FROM sys_workflow_log latest
+              WHERE latest.instance_id = issued.workflow_instance_id AND latest.node_index = 0
+                AND latest.event_type = 1 AND latest.result_type = 1 AND latest.del_flag = '0'
+            )
+          <if test="businessId != null">AND issued.plan_id = #{businessId}</if>
+        ) recipient ON recipient.plan_id = p.plan_id
+        INNER JOIN sys_user u ON u.user_id = recipient.user_id AND u.status = '0' AND u.del_flag = '0'
+        WHERE p.del_flag = '0' AND p.plan_status IN (1, 2) AND p.notice_date IS NOT NULL
+        <if test="businessId != null">AND p.plan_id = #{businessId}</if>
+        <include refid="businessNotificationUpsert"/>
+    </insert>
+
+    <update id="closeInvalidInternalAdvance">
+        UPDATE sys_business_notification n
+        LEFT JOIN sf_internal_witness_plan p ON p.plan_id = n.business_id AND p.del_flag = '0'
+        LEFT JOIN sys_notification_rule r ON r.rule_code = n.rule_code
+        SET n.notification_status = 3, n.close_reason = '计划状态或通知条件已变化',
+            n.close_time = NOW(), n.update_time = NOW()
+        WHERE n.rule_code = 'WITNESS_ADVANCE_INTERNAL' AND n.notification_status IN (0, 1)
+          <if test="businessId != null">AND n.business_id = #{businessId}</if>
+          AND (r.enabled_flag != 1 OR p.plan_id IS NULL OR p.plan_status NOT IN (1, 2)
+               OR p.notice_date IS NULL OR NOT (
+                 p.owner_user_id = n.recipient_user_id OR EXISTS (
+                   SELECT 1 FROM sys_workflow_log l
+                   WHERE l.instance_id = p.workflow_instance_id AND l.node_index = 0
+                     AND l.event_type = 1 AND l.result_type = 1 AND l.del_flag = '0'
+                     AND l.operator_user_id = n.recipient_user_id
+                     AND l.log_id = (
+                       SELECT MAX(l2.log_id) FROM sys_workflow_log l2
+                       WHERE l2.instance_id = p.workflow_instance_id AND l2.node_index = 0
+                         AND l2.event_type = 1 AND l2.result_type = 1 AND l2.del_flag = '0'
+                     )
+                 )
+               )
+               OR NOT EXISTS (SELECT 1 FROM sys_user u WHERE u.user_id = n.recipient_user_id
+                              AND u.status = '0' AND u.del_flag = '0'))
+    </update>
+
+    <insert id="reconcileUnlinkedNotice">
+        INSERT INTO sys_business_notification
+          (rule_code, business_type, business_id, business_key, form_key, recipient_user_id,
+           recipient_name_snapshot, title, content, priority, payload_json, trigger_time,
+           notification_status, active_time, read_status, revision, create_by, create_time, update_by, update_time)
+        SELECT r.rule_code, 'INTERNAL_WITNESS_PLAN', p.plan_id, CAST(p.plan_id AS CHAR), 5,
+               t.assignee_user_id, t.assignee_user_name, '未关联通知单预警',
+               CONCAT('工号 ', COALESCE(p.job_no, '-'), ' 的厂内见证计划尚未关联通知单。'),
+               2, JSON_OBJECT('planId', p.plan_id, 'jobNo', p.job_no, 'projectName', p.project_name),
+               TIMESTAMP(DATE_SUB(DATE(p.planned_witness_date), INTERVAL
+                 <include refid="unlinkedAdvanceDays"/> DAY), COALESCE(w.send_time, '08:00:00')),
+               IF(TIMESTAMP(DATE_SUB(DATE(p.planned_witness_date), INTERVAL
+                 <include refid="unlinkedAdvanceDays"/> DAY), COALESCE(w.send_time, '08:00:00')) &lt;= NOW(), 1, 0),
+               IF(TIMESTAMP(DATE_SUB(DATE(p.planned_witness_date), INTERVAL
+                 <include refid="unlinkedAdvanceDays"/> DAY), COALESCE(w.send_time, '08:00:00')) &lt;= NOW(), NOW(), NULL),
+               0, 0, 'reconcile', NOW(), 'reconcile', NOW()
+        FROM sf_internal_witness_plan p
+        INNER JOIN sys_notification_rule r ON r.rule_code = 'IWP_UNLINKED_NOTICE' AND r.enabled_flag = 1
+        LEFT JOIN sys_notification_rule w ON w.rule_code = 'WITNESS_ADVANCE_INTERNAL'
+        INNER JOIN sys_workflow_instance i ON i.instance_id = p.workflow_instance_id AND i.del_flag = '0'
+        INNER JOIN sys_workflow_task t ON t.instance_id = i.instance_id AND t.node_round = i.current_node_round
+          AND t.record_type = 0 AND t.task_status = 0 AND t.del_flag = '0'
+        WHERE p.del_flag = '0' AND p.plan_status = 2 AND p.planned_witness_date IS NOT NULL
+          AND (p.linked_notice_no IS NULL OR p.linked_notice_no = '')
+        <if test="businessId != null">AND p.plan_id = #{businessId}</if>
+        <include refid="businessNotificationUpsert"/>
+    </insert>
+
+    <update id="closeInvalidUnlinkedNotice">
+        UPDATE sys_business_notification n
+        LEFT JOIN sf_internal_witness_plan p ON p.plan_id = n.business_id AND p.del_flag = '0'
+        LEFT JOIN sys_notification_rule r ON r.rule_code = n.rule_code
+        SET n.notification_status = 2, n.close_reason = '通知单已关联或计划状态已变化',
+            n.close_time = NOW(), n.update_time = NOW()
+        WHERE n.rule_code = 'IWP_UNLINKED_NOTICE' AND n.notification_status IN (0, 1)
+          <if test="businessId != null">AND n.business_id = #{businessId}</if>
+          AND (r.enabled_flag != 1 OR p.plan_id IS NULL OR p.plan_status != 2
+               OR (p.linked_notice_no IS NOT NULL AND p.linked_notice_no != '')
+               OR NOT EXISTS (
+                 SELECT 1 FROM sys_workflow_instance wi
+                 INNER JOIN sys_workflow_task wt ON wt.instance_id = wi.instance_id
+                   AND wt.node_round = wi.current_node_round AND wt.record_type = 0
+                   AND wt.task_status = 0 AND wt.del_flag = '0'
+                 WHERE wi.instance_id = p.workflow_instance_id AND wi.del_flag = '0'
+                   AND wt.assignee_user_id = n.recipient_user_id
+               ))
+    </update>
+
+    <insert id="reconcileAgreementUnsigned">
+        INSERT INTO sys_business_notification
+          (rule_code, business_type, business_id, business_key, form_key, recipient_user_id,
+           recipient_name_snapshot, title, content, priority, payload_json, trigger_time,
+           notification_status, active_time, read_status, revision, create_by, create_time, update_by, update_time)
+        SELECT r.rule_code, 'SUPERVISION_AGREEMENT', a.agreement_id, CAST(a.agreement_id AS CHAR), NULL,
+               rr.user_id, COALESCE(u.nick_name, rr.user_name_snapshot), '监造协议未签订预警',
+               CONCAT('工号 ', COALESCE(a.factory_job_no_capacity, '-'), ' 的监造协议尚未完成签订。'),
+               2, JSON_OBJECT('agreementId', a.agreement_id, 'projectName', a.project_name),
+               NOW(), 1, NOW(), 0, 0, 'reconcile', NOW(), 'reconcile', NOW()
+        FROM sf_supervision_agreement a
+        INNER JOIN sys_notification_rule r ON r.rule_code = 'AGREEMENT_UNSIGNED' AND r.enabled_flag = 1
+        INNER JOIN sys_notification_rule_recipient rr ON rr.rule_id = r.rule_id AND rr.active_flag = 1
+        INNER JOIN sys_user u ON u.user_id = rr.user_id AND u.status = '0' AND u.del_flag = '0'
+        WHERE a.del_flag = '0' AND a.decompose_status IN ('1', '2')
+          <if test="businessId != null">AND a.agreement_id = #{businessId}</if>
+          AND EXISTS (
+            SELECT 1 FROM sys_dict_data d
+            WHERE d.dict_type = 'sf_agreement_risk_status' AND d.status = '0'
+              AND d.del_flag = '0' AND CAST(d.dict_value AS UNSIGNED) = a.agreement_status
+          )
+        <include refid="businessNotificationUpsert"/>
+    </insert>
+
+    <update id="closeInvalidAgreementUnsigned">
+        UPDATE sys_business_notification n
+        LEFT JOIN sf_supervision_agreement a ON a.agreement_id = n.business_id AND a.del_flag = '0'
+        LEFT JOIN sys_notification_rule r ON r.rule_code = n.rule_code
+        SET n.notification_status = 2, n.close_reason = '协议已签订或风险条件已消失',
+            n.close_time = NOW(), n.update_time = NOW()
+        WHERE n.rule_code = 'AGREEMENT_UNSIGNED' AND n.notification_status IN (0, 1)
+          <if test="businessId != null">AND n.business_id = #{businessId}</if>
+          AND (r.enabled_flag != 1 OR a.agreement_id IS NULL OR a.decompose_status NOT IN ('1', '2')
+               OR NOT EXISTS (
+                 SELECT 1 FROM sys_notification_rule_recipient rr
+                 INNER JOIN sys_user u ON u.user_id = rr.user_id AND u.status = '0' AND u.del_flag = '0'
+                 WHERE rr.rule_id = r.rule_id AND rr.active_flag = 1
+                   AND rr.user_id = n.recipient_user_id
+               )
+               OR NOT EXISTS (
+                 SELECT 1 FROM sys_dict_data d WHERE d.dict_type = 'sf_agreement_risk_status'
+                   AND d.status = '0' AND d.del_flag = '0'
+                   AND CAST(d.dict_value AS UNSIGNED) = a.agreement_status
+               ))
+    </update>
+
+    <insert id="reconcileDqtUpload">
+        INSERT INTO sys_business_notification
+          (rule_code, business_type, business_id, business_key, form_key, recipient_user_id,
+           recipient_name_snapshot, title, content, priority, payload_json, trigger_time,
+           notification_status, active_time, read_status, revision, create_by, create_time, update_by, update_time)
+        SELECT r.rule_code, 'DQT_UPLOAD', d.upload_id, CAST(d.upload_id AS CHAR), 1,
+               rr.user_id, COALESCE(u.nick_name, rr.user_name_snapshot), '电气通上传提醒',
+               CONCAT('项目 ', COALESCE(d.source_project_name, '-'), ' 有新的电气通资料待处理。'),
+               0, JSON_OBJECT('uploadId', d.upload_id, 'sourceProjectName', d.source_project_name),
+               COALESCE(d.create_time, NOW()), 1, COALESCE(d.create_time, NOW()), 0, 0,
+               'reconcile', NOW(), 'reconcile', NOW()
+        FROM sf_dqt_upload_record d
+        INNER JOIN sys_notification_rule r ON r.rule_code = 'DQT_UPLOAD' AND r.enabled_flag = 1
+        INNER JOIN sys_notification_rule_recipient rr ON rr.rule_id = r.rule_id AND rr.active_flag = 1
+        INNER JOIN sys_user u ON u.user_id = rr.user_id AND u.status = '0' AND u.del_flag = '0'
+        WHERE d.del_flag = '0' AND d.process_status = 0
+        <if test="businessId != null">AND d.upload_id = #{businessId}</if>
+        <include refid="businessNotificationUpsert"/>
+    </insert>
+
+    <update id="closeInvalidDqtUpload">
+        UPDATE sys_business_notification n
+        LEFT JOIN sf_dqt_upload_record d ON d.upload_id = n.business_id AND d.del_flag = '0'
+        LEFT JOIN sys_notification_rule r ON r.rule_code = n.rule_code
+        SET n.notification_status = 2, n.close_reason = '上传记录已处理',
+            n.close_time = NOW(), n.update_time = NOW()
+        WHERE n.rule_code = 'DQT_UPLOAD' AND n.notification_status IN (0, 1)
+          <if test="businessId != null">AND n.business_id = #{businessId}</if>
+          AND (r.enabled_flag != 1 OR d.upload_id IS NULL OR d.process_status != 0
+              OR NOT EXISTS (
+                SELECT 1 FROM sys_notification_rule_recipient rr
+                INNER JOIN sys_user u ON u.user_id = rr.user_id AND u.status = '0' AND u.del_flag = '0'
+                WHERE rr.rule_id = r.rule_id AND rr.active_flag = 1
+                  AND rr.user_id = n.recipient_user_id
+              ))
+    </update>
+
+    <update id="syncAgreementRemindStatus">
+        UPDATE sf_supervision_agreement a
+        LEFT JOIN (
+          SELECT DISTINCT business_id
+          FROM sys_business_notification
+          WHERE rule_code = 'AGREEMENT_UNSIGNED' AND notification_status = 1
+        ) n ON n.business_id = a.agreement_id
+        SET a.remind_status = CASE
+              WHEN n.business_id IS NOT NULL THEN '1'
+              WHEN COALESCE(a.remind_status, '0') = '1' THEN '2'
+              ELSE COALESCE(a.remind_status, '0')
+            END,
+            a.update_time = NOW()
+        WHERE a.del_flag = '0'
+          <if test="businessId != null">AND a.agreement_id = #{businessId}</if>
+          AND COALESCE(a.remind_status, '0') != CASE
+                WHEN n.business_id IS NOT NULL THEN '1'
+                WHEN COALESCE(a.remind_status, '0') = '1' THEN '2'
+                ELSE COALESCE(a.remind_status, '0')
+              END
+    </update>
+
+    <select id="selectChangedRecipientIds" resultType="long">
+        SELECT DISTINCT recipient_user_id FROM sys_business_notification WHERE update_time &gt;= #{since}
+    </select>
+
+    <select id="selectChangedAttentionRecipientIds" resultType="long">
+        SELECT DISTINCT recipient_user_id FROM sys_business_notification
+        WHERE update_time &gt;= #{since} AND notification_status = 1 AND read_status = 0
+    </select>
+
+    <update id="scheduleAreaConfirmTasks">
+        UPDATE sys_workflow_task
+        SET notify_time = #{notifyTime}, notify_status = #{notifyStatus}, update_time = NOW()
+        WHERE instance_id = #{instanceId} AND node_round = #{nodeRound}
+          AND record_type = 0 AND task_status = 0 AND del_flag = '0'
+    </update>
+
+    <!-- 规则保存后只重算当前确认节点中尚未展示的待办，避免改写已激活和历史任务。 -->
+    <update id="reconcilePendingAreaConfirmTasks">
+        UPDATE sys_workflow_task t
+        INNER JOIN sys_workflow_instance i ON i.instance_id = t.instance_id
+          AND i.current_node_index = 1 AND i.current_node_round = t.node_round AND i.del_flag = '0'
+        INNER JOIN sf_internal_witness_plan p ON p.workflow_instance_id = i.instance_id
+          AND p.plan_status = 1 AND p.notice_date IS NOT NULL AND p.del_flag = '0'
+        INNER JOIN sys_notification_rule a ON a.rule_code = 'IWP_AREA_CONFIRM_LEAD'
+          AND a.enabled_flag = 1
+        LEFT JOIN sys_notification_rule w ON w.rule_code = 'WITNESS_ADVANCE_INTERNAL'
+        SET t.notify_time = <include refid="areaConfirmTriggerTime"/>,
+            t.notify_status = IF(<include refid="areaConfirmTriggerTime"/> &lt;= NOW(), 1, 0),
+            t.update_time = NOW()
+        WHERE t.node_index = 1 AND t.record_type = 0 AND t.task_status = 0
+          AND t.notify_status = 0 AND t.del_flag = '0'
+    </update>
+
+    <update id="activateDueWorkflowTasks">
+        UPDATE sys_workflow_task
+        SET notify_status = 1, update_time = NOW()
+        WHERE notify_status = 0 AND task_status = 0 AND notify_time &lt;= NOW() AND del_flag = '0'
+        ORDER BY notify_time, task_id
+        LIMIT #{limit}
+    </update>
+
+    <update id="updateDeadlineReminderStages">
+        UPDATE sys_workflow_task t
+        SET t.deadline_remind_stage = CASE
+              WHEN t.due_time &lt; NOW() THEN 2
+              WHEN t.due_time &lt; TIMESTAMPADD(DAY, COALESCE(
+                   (SELECT advance_days + 1 FROM sys_notification_rule
+                    WHERE rule_code = 'TODO_DUE_SOON' AND enabled_flag = 1), 0), CURDATE()) THEN 1
+              ELSE 0 END,
+            t.update_time = NOW()
+        WHERE t.task_id IN (
+          SELECT task_id FROM (
+            SELECT wt.task_id
+            FROM sys_workflow_task wt
+            INNER JOIN sys_notification_rule r
+              ON r.rule_code = 'TODO_DUE_SOON' AND r.enabled_flag = 1
+            WHERE wt.notify_status = 1 AND wt.task_status = 0 AND wt.record_type = 0
+              AND wt.del_flag = '0' AND wt.due_time IS NOT NULL
+              AND wt.deadline_remind_stage != CASE
+                    WHEN wt.due_time &lt; NOW() THEN 2
+                    WHEN wt.due_time &lt; TIMESTAMPADD(DAY, r.advance_days + 1, CURDATE()) THEN 1
+                    ELSE 0 END
+            ORDER BY wt.due_time, wt.task_id
+            LIMIT #{limit}
+          ) due_tasks
+        )
+    </update>
+</mapper>

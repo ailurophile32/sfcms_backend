@@ -42,6 +42,12 @@
             <scope>test</scope>
         </dependency>
 
+        <!-- 数据库持久化定时派发与夜间校准，不为单条通知创建 Trigger -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-quartz</artifactId>
+        </dependency>
+
     </dependencies>
 
     <build>

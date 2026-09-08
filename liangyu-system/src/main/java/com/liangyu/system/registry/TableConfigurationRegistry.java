@@ -477,6 +477,9 @@ public final class TableConfigurationRegistry
                 "businessNo", "flowName", "nodeName", "operatorUserName",
                 "operatorRoleName", "eventType", "resultType", "toNodeName",
                 "processContent", "opinion", "operateTime");
+        registerWhitelist(tables, "knowledge-base-document-archive", "资料归档管理",
+                "jobNo", "projectType", "projectName", "witnessPointSummary",
+                "fileCountText");
         register(tables, createKnowledgeDocumentDefinition());
         return Collections.unmodifiableMap(tables);
     }

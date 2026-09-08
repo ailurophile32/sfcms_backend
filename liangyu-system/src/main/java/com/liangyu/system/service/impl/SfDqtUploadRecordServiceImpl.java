@@ -29,6 +29,7 @@ import com.liangyu.system.mapper.SfDqtUploadRecordMapper;
 import com.liangyu.system.mapper.SfWorkContactMapper;
 import com.liangyu.system.service.ISfDqtUploadRecordService;
 import com.liangyu.system.service.ISfWorkContactService;
+import com.liangyu.system.service.ISysNotificationService;
 import com.liangyu.system.domain.vo.SfDqtUploadIgnoreRequest;
 import com.liangyu.system.domain.vo.SfDqtUploadLinkRequest;
 import com.liangyu.system.domain.vo.SfWorkContactCandidate;
@@ -63,6 +64,9 @@ public class SfDqtUploadRecordServiceImpl implements ISfDqtUploadRecordService
 
     @Autowired
     private ISfWorkContactService workContactService;
+
+    @Autowired
+    private ISysNotificationService notificationService;
 
     /**
      * 查询上传记录列表。
@@ -132,7 +136,12 @@ public class SfDqtUploadRecordServiceImpl implements ISfDqtUploadRecordService
         record.setUpdateBy(username);
         record.setRevision(0);
         record.setDelFlag("0");
-        return uploadRecordMapper.insertUploadRecord(record);
+        int rows = uploadRecordMapper.insertUploadRecord(record);
+        if (rows > 0)
+        {
+            notificationService.syncDqtUpload(record.getUploadId());
+        }
+        return rows;
     }
 
     /**
@@ -178,7 +187,12 @@ public class SfDqtUploadRecordServiceImpl implements ISfDqtUploadRecordService
         record.setUpdateBy(username);
         record.setRevision(existing.getRevision() + 1);
         record.getParams().put("pendingStatus", SfDqtUploadProcessStatus.PENDING.getCode());
-        return uploadRecordMapper.updateUploadRecord(record);
+        int rows = uploadRecordMapper.updateUploadRecord(record);
+        if (rows > 0)
+        {
+            notificationService.syncDqtUpload(record.getUploadId());
+        }
+        return rows;
     }
 
     /**
@@ -276,6 +290,7 @@ public class SfDqtUploadRecordServiceImpl implements ISfDqtUploadRecordService
             throw new ServiceException("电气通上传记录已被更新，请刷新后重试");
         }
         source.setProcessStatus(SfDqtUploadProcessStatus.CREATED_INTERNAL_DRAFT.getCode());
+        notificationService.syncDqtUpload(uploadId);
         return draft;
     }
 
@@ -384,6 +399,7 @@ public class SfDqtUploadRecordServiceImpl implements ISfDqtUploadRecordService
         {
             throw new ServiceException("电气通上传记录已被更新，请刷新后重试");
         }
+        notificationService.syncDqtUpload(uploadId);
     }
 
     /**
@@ -413,6 +429,7 @@ public class SfDqtUploadRecordServiceImpl implements ISfDqtUploadRecordService
         {
             throw new ServiceException("电气通上传记录已被更新，请刷新后重试");
         }
+        notificationService.syncDqtUpload(uploadId);
     }
 
     /** 实时统计待处理记录，不新建第二套普通通知表。 */

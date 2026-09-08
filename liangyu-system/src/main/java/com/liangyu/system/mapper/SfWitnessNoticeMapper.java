@@ -1,6 +1,7 @@
 package com.liangyu.system.mapper;
 
 import com.liangyu.system.domain.SfInternalWitnessPlan;
+import com.liangyu.system.domain.SfSupplierWitnessPlan;
 import com.liangyu.system.domain.SfWitnessNotice;
 import java.util.Date;
 import java.util.List;
@@ -17,6 +18,10 @@ public interface SfWitnessNoticeMapper
     SfWitnessNotice selectWitnessNoticeByIdForUpdate(Long noticeId);
 
     SfWitnessNotice selectActiveWitnessNoticeByInternalPlanId(Long internalPlanId);
+
+    SfWitnessNotice selectActiveWitnessNoticeBySupplierPlanId(Long supplierPlanId);
+
+    SfSupplierWitnessPlan selectSupplierWitnessPlanById(Long planId);
 
     /** 查询通知单关联的厂内见证计划实时展示信息。 */
     SfInternalWitnessPlan selectInternalWitnessPlanById(Long planId);

@@ -1,0 +1,200 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.liangyu.system.mapper.SfSupplierWitnessPlanMapper">
+
+    <resultMap id="SupplierWitnessPlanResult" type="com.liangyu.system.domain.SfSupplierWitnessPlan">
+        <id property="planId" column="plan_id"/>
+        <result property="activeKey" column="active_key"/>
+        <result property="jobNo" column="job_no"/>
+        <result property="projectName" column="project_name"/>
+        <result property="planBasis" column="plan_basis"/>
+        <result property="componentName" column="component_name"/>
+        <result property="planProcess" column="plan_process"/>
+        <result property="witnessPoint" column="witness_point"/>
+        <result property="plannedWitnessDate" column="planned_witness_date"/>
+        <result property="noticeWorkDays" column="notice_work_days"/>
+        <result property="noticeDate" column="notice_date"/>
+        <result property="ownerName" column="owner_name"/>
+        <result property="witnessResult" column="witness_result"/>
+        <result property="supplierName" column="supplier_name"/>
+        <result property="supplierContact" column="supplier_contact"/>
+        <result property="supplierPhone" column="supplier_phone"/>
+        <result property="supervisionUnit" column="supervision_unit"/>
+        <result property="supervisionRepresentative" column="supervision_representative"/>
+        <result property="supervisionPhone" column="supervision_phone"/>
+        <result property="purchaseOwnerName" column="purchase_owner_name"/>
+        <result property="productStorageDate" column="product_storage_date"/>
+        <result property="mqcpFlag" column="mqcp_flag"/>
+        <result property="isNuclear" column="is_nuclear"/>
+        <result property="planStatus" column="plan_status"/>
+        <result property="currentNoticeId" column="current_notice_id"/>
+        <result property="currentNoticeNo" column="current_notice_no"/>
+        <result property="noticeVersion" column="notice_version"/>
+        <result property="actualWitnessDate" column="actual_witness_date"/>
+        <result property="exceptionNote" column="exception_note"/>
+        <result property="version" column="version"/>
+        <result property="delFlag" column="del_flag"/>
+        <result property="editable" column="editable"/>
+        <result property="readonlyReason" column="readonly_reason"/>
+        <result property="createBy" column="create_by"/>
+        <result property="createTime" column="create_time"/>
+        <result property="updateBy" column="update_by"/>
+        <result property="updateTime" column="update_time"/>
+        <result property="remark" column="remark"/>
+    </resultMap>
+
+    <resultMap id="SupplierWitnessPlanLogResult" type="com.liangyu.system.domain.SfSupplierWitnessPlanLog">
+        <id property="logId" column="log_id"/>
+        <result property="planId" column="plan_id"/>
+        <result property="actionType" column="action_type"/>
+        <result property="beforeStatus" column="before_status"/>
+        <result property="afterStatus" column="after_status"/>
+        <result property="planVersion" column="plan_version"/>
+        <result property="opinion" column="opinion"/>
+        <result property="noticeId" column="notice_id"/>
+        <result property="noticeVersion" column="notice_version"/>
+        <result property="operatorUserId" column="operator_user_id"/>
+        <result property="operatorName" column="operator_name"/>
+        <result property="createTime" column="create_time"/>
+    </resultMap>
+
+    <sql id="selectSupplierWitnessPlanVo">
+        select p.*, case when p.current_notice_id is null then 1 else 0 end as editable,
+               case when p.current_notice_id is null then null else '存在有效见证通知单，请先终止或作废通知单后再修改计划' end as readonly_reason
+        from sf_supplier_witness_plan p
+    </sql>
+
+    <select id="selectSupplierWitnessPlanList" parameterType="com.liangyu.system.domain.SfSupplierWitnessPlan" resultMap="SupplierWitnessPlanResult">
+        <include refid="selectSupplierWitnessPlanVo"/>
+        <where>
+            p.del_flag = '0'
+            <if test="jobNo != null and jobNo != ''">and p.job_no like concat('%', #{jobNo}, '%')</if>
+            <if test="projectName != null and projectName != ''">and p.project_name like concat('%', #{projectName}, '%')</if>
+            <if test="componentName != null and componentName != ''">and p.component_name = #{componentName}</if>
+            <if test="witnessPoint != null and witnessPoint != ''">and p.witness_point = #{witnessPoint}</if>
+            <if test="supplierName != null and supplierName != ''">and p.supplier_name like concat('%', #{supplierName}, '%')</if>
+            <if test="planStatus != null">and p.plan_status = #{planStatus}</if>
+            <if test="planIds != null and planIds.length > 0">
+                and p.plan_id in
+                <foreach collection="planIds" item="planId" open="(" separator="," close=")">#{planId}</foreach>
+            </if>
+            <if test="filter != null and filter != ''">
+                and (p.job_no like concat('%', #{filter}, '%')
+                    or p.project_name like concat('%', #{filter}, '%')
+                    or p.component_name like concat('%', #{filter}, '%')
+                    or p.plan_process like concat('%', #{filter}, '%')
+                    or p.witness_point like concat('%', #{filter}, '%'))
+            </if>
+        </where>
+        order by p.plan_id desc
+    </select>
+
+    <select id="selectSupplierWitnessPlanById" parameterType="Long" resultMap="SupplierWitnessPlanResult">
+        <include refid="selectSupplierWitnessPlanVo"/>
+        where p.plan_id = #{planId} and p.del_flag = '0'
+    </select>
+
+    <select id="selectSupplierWitnessPlanByIdForUpdate" parameterType="Long" resultMap="SupplierWitnessPlanResult">
+        <include refid="selectSupplierWitnessPlanVo"/>
+        where p.plan_id = #{planId} and p.del_flag = '0' for update
+    </select>
+
+    <select id="selectSupplierWitnessPlanByActiveKey" parameterType="String" resultMap="SupplierWitnessPlanResult">
+        <include refid="selectSupplierWitnessPlanVo"/>
+        where p.active_key = #{activeKey} and p.del_flag = '0' limit 1
+    </select>
+
+    <insert id="insertSupplierWitnessPlan" parameterType="com.liangyu.system.domain.SfSupplierWitnessPlan" useGeneratedKeys="true" keyProperty="planId">
+        insert into sf_supplier_witness_plan(
+            active_key, job_no, project_name, plan_basis, component_name, plan_process, witness_point,
+            planned_witness_date, notice_work_days, notice_date, owner_name, witness_result, supplier_name,
+            supplier_contact, supplier_phone, supervision_unit, supervision_representative, supervision_phone,
+            purchase_owner_name, product_storage_date, mqcp_flag, is_nuclear, plan_status, notice_version,
+            version, del_flag, create_by, create_time, update_time, remark
+        ) values (
+            #{activeKey}, #{jobNo}, #{projectName}, #{planBasis}, #{componentName}, #{planProcess}, #{witnessPoint},
+            #{plannedWitnessDate}, #{noticeWorkDays}, #{noticeDate}, #{ownerName}, #{witnessResult}, #{supplierName},
+            #{supplierContact}, #{supplierPhone}, #{supervisionUnit}, #{supervisionRepresentative}, #{supervisionPhone},
+            #{purchaseOwnerName}, #{productStorageDate}, #{mqcpFlag}, #{isNuclear}, #{planStatus}, #{noticeVersion},
+            #{version}, '0', #{createBy}, sysdate(), sysdate(), #{remark}
+        )
+    </insert>
+
+    <update id="updateSupplierWitnessPlan" parameterType="com.liangyu.system.domain.SfSupplierWitnessPlan">
+        update sf_supplier_witness_plan set
+            active_key = #{activeKey}, job_no = #{jobNo}, project_name = #{projectName}, plan_basis = #{planBasis},
+            component_name = #{componentName}, plan_process = #{planProcess}, witness_point = #{witnessPoint},
+            planned_witness_date = #{plannedWitnessDate}, notice_work_days = #{noticeWorkDays}, notice_date = #{noticeDate},
+            owner_name = #{ownerName}, witness_result = #{witnessResult}, supplier_name = #{supplierName},
+            supplier_contact = #{supplierContact}, supplier_phone = #{supplierPhone}, supervision_unit = #{supervisionUnit},
+            supervision_representative = #{supervisionRepresentative}, supervision_phone = #{supervisionPhone},
+            purchase_owner_name = #{purchaseOwnerName}, product_storage_date = #{productStorageDate},
+            mqcp_flag = #{mqcpFlag}, is_nuclear = #{isNuclear}, plan_status = #{planStatus},
+            version = version + 1, update_by = #{updateBy}, update_time = sysdate(), remark = #{remark}
+        where plan_id = #{planId} and del_flag = '0' and version = #{version} and current_notice_id is null
+    </update>
+
+    <update id="updateSupplierWitnessPlanState" parameterType="com.liangyu.system.domain.SfSupplierWitnessPlan">
+        update sf_supplier_witness_plan set
+            plan_status = #{planStatus}, current_notice_id = #{currentNoticeId}, current_notice_no = #{currentNoticeNo},
+            notice_version = #{noticeVersion}, actual_witness_date = #{actualWitnessDate}, exception_note = #{exceptionNote},
+            witness_result = #{witnessResult}, update_by = #{updateBy}, update_time = sysdate()
+        where plan_id = #{planId} and del_flag = '0' and version = #{version}
+    </update>
+
+    <update id="softDeleteSupplierWitnessPlan">
+        update sf_supplier_witness_plan set active_key = null, del_flag = cast(plan_id as char),
+            version = version + 1, update_by = #{updateBy}, update_time = sysdate()
+        where plan_id = #{planId} and del_flag = '0' and version = #{version} and current_notice_id is null
+    </update>
+
+    <insert id="insertSupplierWitnessPlanLog" parameterType="com.liangyu.system.domain.SfSupplierWitnessPlanLog" useGeneratedKeys="true" keyProperty="logId">
+        insert into sf_supplier_witness_plan_log(plan_id, action_type, before_status, after_status, plan_version,
+            opinion, notice_id, notice_version, operator_user_id, operator_name, create_time)
+        values(#{planId}, #{actionType}, #{beforeStatus}, #{afterStatus}, #{planVersion}, #{opinion},
+            #{noticeId}, #{noticeVersion}, #{operatorUserId}, #{operatorName}, sysdate())
+    </insert>
+
+    <select id="selectSupplierWitnessPlanLogs" parameterType="Long" resultMap="SupplierWitnessPlanLogResult">
+        select * from sf_supplier_witness_plan_log where plan_id = #{planId} order by log_id desc
+    </select>
+
+    <select id="countTemplateMatch" resultType="int">
+        select count(1) from sf_witness_point_template
+        where del_flag = '0' and component_name = #{componentName} and witness_point = #{witnessPoint}
+        <if test="planProcess != null and planProcess != ''">and plan_process = #{planProcess}</if>
+    </select>
+
+    <select id="selectComponentOptions" resultType="java.util.HashMap">
+        select component_name as label, component_name as value
+        from sf_witness_point_template
+        where del_flag = '0' and component_name is not null and component_name != ''
+        <if test="keyword != null and keyword != ''">and (component_name like concat('%', #{keyword}, '%') or component_name = #{selectedValue})</if>
+        group by component_name
+        order by <if test="selectedValue != null and selectedValue != ''">case when component_name = #{selectedValue} then 0 else 1 end,</if> component_name
+        limit #{offset}, #{pageSize}
+    </select>
+
+    <select id="selectProcessOptions" resultType="java.util.HashMap">
+        select plan_process as label, plan_process as value
+        from sf_witness_point_template
+        where del_flag = '0' and component_name = #{componentName} and plan_process is not null and plan_process != ''
+        <if test="keyword != null and keyword != ''">and (plan_process like concat('%', #{keyword}, '%') or plan_process = #{selectedValue})</if>
+        group by plan_process
+        order by <if test="selectedValue != null and selectedValue != ''">case when plan_process = #{selectedValue} then 0 else 1 end,</if> plan_process
+        limit #{offset}, #{pageSize}
+    </select>
+
+    <select id="selectWitnessPointOptions" resultType="java.util.HashMap">
+        select witness_point as label, witness_point as value
+        from sf_witness_point_template
+        where del_flag = '0'
+        <if test="componentName != null and componentName != ''">and component_name = #{componentName}</if>
+        and witness_point is not null and witness_point != ''
+        <if test="planProcess != null and planProcess != ''">and plan_process = #{planProcess}</if>
+        <if test="keyword != null and keyword != ''">and (witness_point like concat('%', #{keyword}, '%') or witness_point = #{selectedValue})</if>
+        group by witness_point
+        order by <if test="selectedValue != null and selectedValue != ''">case when witness_point = #{selectedValue} then 0 else 1 end,</if> witness_point
+        limit #{offset}, #{pageSize}
+    </select>
+</mapper>

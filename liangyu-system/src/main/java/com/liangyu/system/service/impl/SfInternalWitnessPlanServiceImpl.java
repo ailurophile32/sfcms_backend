@@ -62,6 +62,7 @@ import com.liangyu.system.mapper.SysWorkflowTaskMapper;
 import com.liangyu.system.service.ISfDictDataService;
 import com.liangyu.system.service.ISfInternalWitnessPlanService;
 import com.liangyu.system.service.ISysWorkflowInstanceService;
+import com.liangyu.system.service.ISysNotificationService;
 import com.liangyu.system.utils.OptionSearchUtils;
 
 /**
@@ -75,6 +76,8 @@ import com.liangyu.system.utils.OptionSearchUtils;
 @Service
 public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanService
 {
+    @Autowired
+    private ISysNotificationService notificationService;
     private static final Integer FORM_KEY = BusinessFormKey.INTERNAL_WITNESS_PLAN.code();
     private static final int NODE_ISSUE = 0;
     private static final int NODE_CONFIRM = 1;
@@ -452,13 +455,15 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     public SfInternalWitnessPlan issueInternalWitnessPlan(Long planId, SfInternalWitnessPlan request, String operName,
             Long userId, boolean hasDraftSubmitPermission)
     {
+        boolean aggregateEnabled = notificationService.isRuleEnabled("IWP_JOB_AGGREGATE");
         return executeIssueWithDeadlockRetry(() -> executeIssueTransaction(
                 () -> issueInternalWitnessPlanInTransaction(planId, request, operName, userId,
-                        hasDraftSubmitPermission)));
+                        hasDraftSubmitPermission, aggregateEnabled, null)));
     }
 
     private SfInternalWitnessPlan issueInternalWitnessPlanInTransaction(Long planId, SfInternalWitnessPlan request,
-            String operName, Long userId, boolean hasDraftSubmitPermission)
+            String operName, Long userId, boolean hasDraftSubmitPermission,
+            boolean aggregateEnabled, List<IssueNotificationContext> aggregateCollector)
     {
         SfInternalWitnessPlan current = requireLockedExisting(planId);
         if (!Objects.equals(current.getPlanStatus(), SfInternalWitnessPlanStatus.TO_ISSUE.getCode()))
@@ -516,10 +521,30 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         instance = workflowInstanceService.advanceWorkflowInstance(instance.getInstanceId(), NODE_ISSUE, "submit",
                 userId, operName, opinion, operName);
         requireIssueNextNodePendingTasks(instance);
-        createIssueNoticeTasks(instance, noticeUserIds, workAreaUsers);
+        if (!aggregateEnabled)
+        {
+            createIssueNoticeTasks(instance, noticeUserIds, workAreaUsers);
+        }
+        notificationService.scheduleAreaConfirmTasks(instance.getInstanceId(), instance.getCurrentNodeRound(),
+                current.getNoticeDate());
         applyWorkflow(current, instance);
         current.setUpdateBy(operName);
         updateWorkflowState(current, operName);
+        notificationService.syncInternalWitnessPlan(planId);
+        if (aggregateEnabled)
+        {
+            IssueNotificationContext aggregate = new IssueNotificationContext(current.getJobNo(), planId,
+                    instance.getCurrentNodeRound() == null ? 0 : instance.getCurrentNodeRound(), noticeUserIds);
+            if (aggregateCollector == null)
+            {
+                notificationService.publishJobAggregate(aggregate.jobNo(), List.of(aggregate.planId()),
+                        aggregate.nodeRound(), aggregate.recipientUserIds(), operName);
+            }
+            else
+            {
+                aggregateCollector.add(aggregate);
+            }
+        }
         return selectInternalWitnessPlanById(planId, userId);
     }
 
@@ -545,6 +570,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         applyWorkflow(current, instance);
         current.setUpdateBy(operName);
         updateWorkflowState(current, operName, writeWitnessDate);
+        notificationService.syncInternalWitnessPlan(planId);
         return selectInternalWitnessPlanById(planId, userId);
     }
 
@@ -572,6 +598,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         applyWorkflow(current, instance);
         current.setUpdateBy(operName);
         updateWorkflowState(current, operName);
+        notificationService.syncInternalWitnessPlan(planId);
         return selectInternalWitnessPlanById(planId, userId);
     }
 
@@ -591,6 +618,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         applyWorkflow(current, instance);
         current.setUpdateBy(operName);
         updateWorkflowState(current, operName);
+        notificationService.syncInternalWitnessPlan(planId);
         return selectInternalWitnessPlanById(planId, userId);
     }
 
@@ -656,7 +684,12 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     {
         prepareForSave(plan, operName, true);
         assertActiveKeyAvailable(plan);
-        return internalWitnessPlanMapper.insertInternalWitnessPlan(plan);
+        int rows = internalWitnessPlanMapper.insertInternalWitnessPlan(plan);
+        if (rows > 0)
+        {
+            notificationService.syncInternalWitnessPlan(plan.getPlanId());
+        }
+        return rows;
     }
 
     @Override
@@ -667,13 +700,23 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         {
             throw new ServiceException("请选择要编辑的厂内见证计划");
         }
+        SfInternalWitnessPlan current = requireLockedExisting(plan.getPlanId());
+        requireEditableForUpdate(current);
+        // 普通编辑不得覆盖由工作流和见证通知联动维护的服务端状态。
+        plan.setPlanStatus(current.getPlanStatus());
+        plan.setWorkflowInstanceId(current.getWorkflowInstanceId());
         prepareForSave(plan, operName, false);
         SfInternalWitnessPlan existed = internalWitnessPlanMapper.selectInternalWitnessPlanByActiveKey(plan.getActiveKey());
         if (existed != null && !Objects.equals(existed.getPlanId(), plan.getPlanId()))
         {
             throw new ServiceException("厂内见证计划已存在，请勿重复创建");
         }
-        return internalWitnessPlanMapper.updateInternalWitnessPlan(plan);
+        int rows = internalWitnessPlanMapper.updateInternalWitnessPlan(plan);
+        if (rows > 0)
+        {
+            notificationService.syncInternalWitnessPlan(plan.getPlanId());
+        }
+        return rows;
     }
 
     @Override
@@ -687,6 +730,10 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             validateDeleteState(plan);
         }
         int rows = internalWitnessPlanMapper.softDeleteInternalWitnessPlanByIds(planIds, operName);
+        for (Long planId : planIds)
+        {
+            notificationService.syncInternalWitnessPlan(planId);
+        }
         return rows;
     }
 
@@ -781,13 +828,36 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             boolean hasDraftSubmitPermission)
     {
         int rows = 0;
+        List<IssueNotificationContext> aggregates = new ArrayList<>();
+        boolean aggregateEnabled = notificationService.isRuleEnabled("IWP_JOB_AGGREGATE");
         for (Long planId : planIds)
         {
             issueInternalWitnessPlanInTransaction(planId, new SfInternalWitnessPlan(), operName, userId,
-                    hasDraftSubmitPermission);
+                    hasDraftSubmitPermission, aggregateEnabled, aggregates);
             rows++;
         }
+        Map<AggregateNotificationKey, List<Long>> groupedPlanIds = new LinkedHashMap<>();
+        for (IssueNotificationContext aggregate : aggregates)
+        {
+            for (Long recipientUserId : aggregate.recipientUserIds())
+            {
+                AggregateNotificationKey key = new AggregateNotificationKey(aggregate.jobNo(),
+                        aggregate.nodeRound(), recipientUserId);
+                groupedPlanIds.computeIfAbsent(key, ignored -> new ArrayList<>()).add(aggregate.planId());
+            }
+        }
+        groupedPlanIds.forEach((key, ids) -> notificationService.publishJobAggregate(key.jobNo(), ids,
+                key.nodeRound(), List.of(key.recipientUserId()), operName));
         return rows;
+    }
+
+    private record IssueNotificationContext(String jobNo, Long planId, int nodeRound,
+            List<Long> recipientUserIds)
+    {
+    }
+
+    private record AggregateNotificationKey(String jobNo, int nodeRound, Long recipientUserId)
+    {
     }
 
     private <T> T executeIssueWithDeadlockRetry(Supplier<T> action)
@@ -823,8 +893,13 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     public int confirmInternalWitnessPlanByIds(Long[] planIds, String operName)
     {
         requireIds(planIds, "请选择要确认的厂内见证计划");
-        return internalWitnessPlanMapper.updatePlanStatusByIds(planIds,
+        int rows = internalWitnessPlanMapper.updatePlanStatusByIds(planIds,
                 SfInternalWitnessPlanStatus.NOTICE_READY.getCode(), operName);
+        for (Long planId : planIds)
+        {
+            notificationService.syncInternalWitnessPlan(planId);
+        }
+        return rows;
     }
 
     @Override
@@ -846,6 +921,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             applyWorkflow(current, instance);
             current.setUpdateBy(operName);
             updateWorkflowState(current, operName);
+            notificationService.syncInternalWitnessPlan(planId);
             rows++;
         }
         return rows;
@@ -1375,6 +1451,30 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         if (!Objects.equals(plan.getPlanStatus(), status.getCode()))
         {
             throw new ServiceException("Current internal witness plan status cannot perform this action");
+        }
+    }
+
+    /**
+     * 使用加锁后的数据库状态校验普通编辑，避免旧页面或伪造请求绕过通知单生成后的只读边界。
+     */
+    private void requireEditableForUpdate(SfInternalWitnessPlan plan)
+    {
+        SfInternalWitnessPlanStatus status = SfInternalWitnessPlanStatus.fromCode(
+                plan == null ? null : plan.getPlanStatus());
+        if (status == null)
+        {
+            throw new ServiceException("厂内见证计划状态异常，不能直接编辑");
+        }
+        switch (status)
+        {
+            case TO_ISSUE, ISSUED_CONFIRMING, NOTICE_READY:
+                return;
+            case WAIT_EXECUTION, EXECUTING:
+                throw new ServiceException("厂内见证计划已发起见证通知单，不能直接编辑");
+            case EXECUTION_DONE, CANCELLED:
+                throw new ServiceException("厂内见证计划已终态，不能直接编辑");
+            default:
+                throw new ServiceException("厂内见证计划状态异常，不能直接编辑");
         }
     }
 
@@ -2516,6 +2616,11 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             {
                 remaining--;
             }
+        }
+        while (calendar.get(Calendar.DAY_OF_WEEK) == Calendar.SATURDAY
+                || calendar.get(Calendar.DAY_OF_WEEK) == Calendar.SUNDAY)
+        {
+            calendar.add(Calendar.DAY_OF_MONTH, -1);
         }
         return calendar.getTime();
     }

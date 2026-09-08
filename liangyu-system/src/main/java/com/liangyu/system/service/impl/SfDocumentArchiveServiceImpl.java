@@ -1,0 +1,677 @@
+package com.liangyu.system.service.impl;
+
+import com.liangyu.common.config.LiangYuConfig;
+import com.liangyu.common.exception.ServiceException;
+import com.liangyu.common.utils.DateUtils;
+import com.liangyu.common.utils.file.FileUtils;
+import com.liangyu.common.utils.poi.ExcelUtil;
+import com.liangyu.system.domain.SfDictData;
+import com.liangyu.system.domain.SfDocumentArchiveAttachment;
+import com.liangyu.system.domain.SfDocumentArchivePackage;
+import com.liangyu.system.domain.SfDocumentArchivePoint;
+import com.liangyu.system.domain.SfInternalWitnessPlan;
+import com.liangyu.system.domain.vo.SfDocumentArchiveCandidatePlan;
+import com.liangyu.system.enums.SfDocumentArchiveAttachmentCategory;
+import com.liangyu.system.enums.SfDocumentArchivePackageStatus;
+import com.liangyu.system.enums.SfDocumentArchivePointStatus;
+import com.liangyu.system.enums.SfDocumentArchiveProjectType;
+import com.liangyu.system.mapper.SfDocumentArchiveMapper;
+import com.liangyu.system.service.ISfDocumentArchiveService;
+import com.liangyu.system.service.ISfDictDataService;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.DayOfWeek;
+import java.time.LocalDate;
+import java.util.Date;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * 资料归档管理领域服务实现。
+ *
+ * 功能职责：从厂内见证计划生成唯一资料包，维护见证点目录、附件元数据、完成度和交付文件。
+ * 约束：文件二进制由通用上传服务先行完成，本服务只在文件成功后保存可追溯元数据。
+ */
+@Service
+public class SfDocumentArchiveServiceImpl implements ISfDocumentArchiveService
+{
+    private static final String PLAN_PROCESS_DICT = "plan_process";
+    private static final String WITNESS_POINT_DICT = "witness_point";
+    private static final Pattern WITNESS_POINT_TYPE_PATTERN = Pattern.compile(
+            "(^|[\\s（(])([HWR])\\s*点?([\\s）)]|$)", Pattern.CASE_INSENSITIVE);
+
+    private static final Set<String> ALLOWED_EXTENSIONS = Set.of("bmp", "gif", "jpg", "jpeg", "png", "doc",
+            "docx", "xls", "xlsx", "ppt", "pptx", "txt", "rar", "zip", "gz", "bz2", "mp4", "avi",
+            "rmvb", "pdf");
+
+    private final SfDocumentArchiveMapper archiveMapper;
+    private final ISfDictDataService dictDataService;
+
+    public SfDocumentArchiveServiceImpl(SfDocumentArchiveMapper archiveMapper, ISfDictDataService dictDataService)
+    {
+        this.archiveMapper = archiveMapper;
+        this.dictDataService = dictDataService;
+    }
+
+    @Override
+    public Map<String, Object> selectMeta()
+    {
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("projectTypeOptions", SfDocumentArchiveProjectType.options());
+        result.put("packageStatusOptions", SfDocumentArchivePackageStatus.options());
+        result.put("pointStatusOptions", SfDocumentArchivePointStatus.options());
+        result.put("attachmentCategoryOptions", SfDocumentArchiveAttachmentCategory.options());
+        result.put("timeRangeOptions", List.of(
+                Map.of("value", "year", "label", "今年"),
+                Map.of("value", "recent30", "label", "近30天"),
+                Map.of("value", "recent90", "label", "近90天")));
+        result.put("equipmentTypeOptions", equipmentOptions());
+        return result;
+    }
+
+    @Override
+    public List<SfDocumentArchivePackage> selectPackageList(SfDocumentArchivePackage query)
+    {
+        normalizeQuery(query);
+        List<SfDocumentArchivePackage> list = archiveMapper.selectPackageList(query);
+        list.forEach(this::hydratePackageDisplay);
+        return list;
+    }
+
+    @Override
+    public SfDocumentArchivePackage selectPackageById(Long packageId)
+    {
+        SfDocumentArchivePackage archivePackage = requireActivePackage(packageId);
+        List<SfDocumentArchivePoint> points = archiveMapper.selectPointsByPackageId(packageId);
+        List<SfDocumentArchiveAttachment> attachments = archiveMapper.selectAttachmentsByPackageId(packageId);
+        Map<Long, List<SfDocumentArchiveAttachment>> attachmentMap = attachments.stream()
+                .filter(item -> item.getPointId() != null)
+                .collect(Collectors.groupingBy(SfDocumentArchiveAttachment::getPointId));
+        Map<String, String> witnessPointLabels = witnessPointLabels();
+        Map<String, String> planProcessLabels = planProcessLabels();
+        points.forEach(point -> {
+            hydratePointDisplay(point, witnessPointLabels, planProcessLabels);
+            point.setStatusLabel(SfDocumentArchivePointStatus.labelOf(point.getStatus()));
+            point.setAttachmentList(attachmentMap.getOrDefault(point.getPointId(), List.of()));
+        });
+        archivePackage.setHPointCount(countPointType(points, "H"));
+        archivePackage.setWPointCount(countPointType(points, "W"));
+        archivePackage.setRPointCount(countPointType(points, "R"));
+        archivePackage.setPointList(points);
+        archivePackage.setOtherAttachments(attachments.stream().filter(item -> item.getPointId() == null).toList());
+        hydratePackageDisplay(archivePackage);
+        return archivePackage;
+    }
+
+    @Override
+    public List<SfDocumentArchiveCandidatePlan> selectCandidatePlans(String filter)
+    {
+        List<SfDocumentArchiveCandidatePlan> plans = archiveMapper.selectCandidatePlans(trimToNull(filter));
+        plans.forEach(plan -> {
+            plan.setProjectTypeLabel(SfDocumentArchiveProjectType.labelOf(plan.getProjectType()));
+            plan.setPlanDateRange(dateRange(plan.getPlanStartDate(), plan.getPlanEndDate()));
+        });
+        return plans;
+    }
+
+    /**
+     * 创建资料包必须在一个事务中完成主表和目录写入；唯一键兜底并发重复创建。
+     */
+    @Override
+    @Transactional
+    public SfDocumentArchivePackage createFromInternalPlan(Long planId, Long actorId, String username,
+            String displayName)
+    {
+        if (planId == null)
+        {
+            throw new ServiceException("请选择厂内见证计划工号");
+        }
+        SfInternalWitnessPlan selectedPlan = archiveMapper.selectInternalPlanSnapshot(planId);
+        if (selectedPlan == null)
+        {
+            throw new ServiceException("来源厂内见证计划不存在或已失效");
+        }
+        if (archiveMapper.countActivePackageByInternalPlanId(planId) > 0
+                || archiveMapper.countActivePackageByJobNo(selectedPlan.getJobNo()) > 0)
+        {
+            throw new ServiceException("该工号已存在资料包，请勿重复创建");
+        }
+        List<SfInternalWitnessPlan> sourceRows = archiveMapper.selectInternalPlansByJobNo(selectedPlan.getJobNo());
+        if (sourceRows.isEmpty())
+        {
+            throw new ServiceException("来源厂内见证计划没有可归档见证点");
+        }
+
+        SfDocumentArchivePackage archivePackage = buildPackage(selectedPlan, sourceRows, username);
+        archiveMapper.insertPackage(archivePackage);
+        Map<String, String> witnessPointLabels = witnessPointLabels();
+        Map<String, String> planProcessLabels = planProcessLabels();
+        for (int index = 0; index < sourceRows.size(); index++)
+        {
+            archiveMapper.insertPoint(buildPoint(archivePackage.getPackageId(), sourceRows.get(index), index,
+                    username, witnessPointLabels, planProcessLabels));
+        }
+        archiveMapper.recalculatePackage(archivePackage.getPackageId());
+        return selectPackageById(archivePackage.getPackageId());
+    }
+
+    @Override
+    public int updatePackage(Long packageId, SfDocumentArchivePackage request, String username)
+    {
+        SfDocumentArchivePackage current = requireActivePackage(packageId);
+        current.setEquipmentType(trimToNull(request == null ? null : request.getEquipmentType()));
+        current.setRemark(trimToNull(request == null ? null : request.getRemark()));
+        current.setUpdateBy(username);
+        return archiveMapper.updatePackage(current);
+    }
+
+    /**
+     * 资料包删除按三张业务表同步软删除，释放唯一键并保留历史数据边界。
+     */
+    @Override
+    @Transactional
+    public int deletePackages(Long[] packageIds, String username)
+    {
+        if (packageIds == null || packageIds.length == 0)
+        {
+            throw new ServiceException("请选择需要删除的资料包");
+        }
+        for (Long packageId : packageIds)
+        {
+            requireActivePackage(packageId);
+        }
+        archiveMapper.softDeleteAttachmentsByPackageIds(packageIds, username);
+        archiveMapper.softDeletePointsByPackageIds(packageIds, username);
+        return archiveMapper.softDeletePackages(packageIds, username);
+    }
+
+    @Override
+    @Transactional
+    public SfDocumentArchiveAttachment addPointAttachment(Long packageId, Long pointId,
+            SfDocumentArchiveAttachment request, Long actorId, String username, String displayName)
+    {
+        requirePointInPackage(packageId, pointId);
+        SfDocumentArchiveAttachment attachment = buildAttachment(packageId, pointId,
+                SfDocumentArchiveAttachmentCategory.WITNESS_POINT.getCode(), request, actorId, username, displayName);
+        archiveMapper.insertAttachment(attachment);
+        archiveMapper.recalculatePoint(pointId);
+        archiveMapper.recalculatePackage(packageId);
+        return archiveMapper.selectAttachmentById(attachment.getAttachmentId());
+    }
+
+    @Override
+    @Transactional
+    public SfDocumentArchiveAttachment addOtherAttachment(Long packageId, SfDocumentArchiveAttachment request,
+            Long actorId, String username, String displayName)
+    {
+        requireActivePackage(packageId);
+        SfDocumentArchiveAttachment attachment = buildAttachment(packageId, null,
+                SfDocumentArchiveAttachmentCategory.OTHER.getCode(), request, actorId, username, displayName);
+        archiveMapper.insertAttachment(attachment);
+        archiveMapper.recalculatePackage(packageId);
+        return archiveMapper.selectAttachmentById(attachment.getAttachmentId());
+    }
+
+    @Override
+    @Transactional
+    public int deleteAttachment(Long attachmentId, String username)
+    {
+        SfDocumentArchiveAttachment attachment = archiveMapper.selectAttachmentById(attachmentId);
+        if (attachment == null)
+        {
+            throw new ServiceException("附件记录不存在或已删除");
+        }
+        int rows = archiveMapper.softDeleteAttachment(attachmentId, username);
+        if (attachment.getPointId() != null)
+        {
+            archiveMapper.recalculatePoint(attachment.getPointId());
+        }
+        archiveMapper.recalculatePackage(attachment.getPackageId());
+        return rows;
+    }
+
+    @Override
+    public void exportPackages(HttpServletResponse response, SfDocumentArchivePackage query, Long[] ids,
+            String username)
+    {
+        SfDocumentArchivePackage exportQuery = query == null ? new SfDocumentArchivePackage() : query;
+        if (ids != null && ids.length > 0)
+        {
+            exportQuery = new SfDocumentArchivePackage();
+            exportQuery.setPackageIds(ids);
+        }
+        List<SfDocumentArchivePackage> list = selectPackageList(exportQuery);
+        updateExportTime(list, username);
+        ExcelUtil<SfDocumentArchivePackage> util = new ExcelUtil<>(SfDocumentArchivePackage.class);
+        util.exportExcel(response, list, "资料归档清单");
+    }
+
+    /**
+     * 打包下载以资料包清单为最小可追溯交付物，文件存在于当前 profile 时再加入 zip。
+     */
+    @Override
+    public void downloadPackages(HttpServletResponse response, Long[] packageIds, String username)
+    {
+        if (packageIds == null || packageIds.length == 0)
+        {
+            throw new ServiceException("请选择需要打包下载的资料包");
+        }
+        SfDocumentArchivePackage query = new SfDocumentArchivePackage();
+        query.setPackageIds(packageIds);
+        List<SfDocumentArchivePackage> packages = selectPackageList(query);
+        if (packages.isEmpty())
+        {
+            throw new ServiceException("所选资料包不存在、已删除或无权限下载");
+        }
+        archiveMapper.updatePackageDownloadTime(packageIds, username, new Date());
+        writeZip(response, packages);
+    }
+
+    private List<Map<String, Object>> equipmentOptions()
+    {
+        // 设备类型筛选按资料归档管理原型固定展示，查询值沿用 equipment_type 原始值。
+        return List.of(
+                Map.of("value", "", "label", "全部设备类型"),
+                Map.of("value", "核电主设备", "label", "核电主设备"),
+                Map.of("value", "反应堆压力容器", "label", "反应堆压力容器"),
+                Map.of("value", "蒸汽发生器", "label", "蒸汽发生器"));
+    }
+
+    private void normalizeQuery(SfDocumentArchivePackage query)
+    {
+        if (query == null)
+        {
+            return;
+        }
+        query.setFilter(trimToNull(query.getFilter()));
+        query.setEquipmentType(trimToNull(query.getEquipmentType()));
+        query.setQuickFilter(trimToNull(query.getQuickFilter()));
+        query.setTimeRange(trimToNull(query.getTimeRange()));
+        query.setCreateTimeStart(resolveCreateTimeStart(query.getTimeRange(), query.getQuickFilter()));
+    }
+
+    private Date resolveCreateTimeStart(String timeRange, String quickFilter)
+    {
+        LocalDate today = LocalDate.now();
+        LocalDate start;
+        if ("week".equals(quickFilter))
+        {
+            start = today.with(DayOfWeek.MONDAY);
+        }
+        else if ("recent30".equals(timeRange))
+        {
+            start = today.minusDays(29);
+        }
+        else if ("recent90".equals(timeRange))
+        {
+            start = today.minusDays(89);
+        }
+        else
+        {
+            start = today.withDayOfYear(1);
+        }
+        return DateUtils.toDate(start);
+    }
+
+    private SfDocumentArchivePackage requireActivePackage(Long packageId)
+    {
+        if (packageId == null)
+        {
+            throw new ServiceException("资料包标识不能为空");
+        }
+        SfDocumentArchivePackage archivePackage = archiveMapper.selectPackageById(packageId);
+        if (archivePackage == null)
+        {
+            throw new ServiceException("资料包不存在、已删除或无权限访问");
+        }
+        return archivePackage;
+    }
+
+    private void requirePointInPackage(Long packageId, Long pointId)
+    {
+        requireActivePackage(packageId);
+        boolean exists = archiveMapper.selectPointsByPackageId(packageId).stream()
+                .anyMatch(point -> Objects.equals(point.getPointId(), pointId));
+        if (!exists)
+        {
+            throw new ServiceException("见证点目录不存在、已删除或不属于当前资料包");
+        }
+    }
+
+    private SfDocumentArchivePackage buildPackage(SfInternalWitnessPlan selectedPlan,
+            List<SfInternalWitnessPlan> sourceRows, String username)
+    {
+        SfDocumentArchivePackage archivePackage = new SfDocumentArchivePackage();
+        String projectName = firstNonBlankSnapshot(sourceRows, SfInternalWitnessPlan::getProjectName,
+                selectedPlan.getProjectName());
+        String componentName = firstNonBlankSnapshot(sourceRows, SfInternalWitnessPlan::getComponentName,
+                selectedPlan.getComponentName());
+        archivePackage.setInternalPlanId(selectedPlan.getPlanId());
+        archivePackage.setJobNo(selectedPlan.getJobNo());
+        archivePackage.setProjectName(projectName);
+        archivePackage.setProjectType(projectTypeFromSource(selectedPlan.getSourceType()));
+        archivePackage.setEquipmentType(componentName);
+        archivePackage.setComponentName(componentName);
+        archivePackage.setPlanStartDate(sourceRows.stream().map(SfInternalWitnessPlan::getPlannedWitnessDate)
+                .filter(Objects::nonNull).min(Date::compareTo).orElse(null));
+        archivePackage.setPlanEndDate(sourceRows.stream().map(SfInternalWitnessPlan::getPlannedWitnessDate)
+                .filter(Objects::nonNull).max(Date::compareTo).orElse(null));
+        archivePackage.setWitnessPointCount(sourceRows.size());
+        archivePackage.setExpectedFileCount(sourceRows.size());
+        archivePackage.setUploadedFileCount(0);
+        archivePackage.setCompletionRate(BigDecimal.ZERO);
+        archivePackage.setMissingItemCount(sourceRows.size());
+        archivePackage.setStatus(SfDocumentArchivePackageStatus.ARCHIVING.getCode());
+        archivePackage.setCreateBy(username);
+        archivePackage.setUpdateBy(username);
+        return archivePackage;
+    }
+
+    private SfDocumentArchivePoint buildPoint(Long packageId, SfInternalWitnessPlan source, int index, String username,
+            Map<String, String> witnessPointLabels, Map<String, String> planProcessLabels)
+    {
+        SfDocumentArchivePoint point = new SfDocumentArchivePoint();
+        String witnessPointValue = trimToEmpty(source.getWitnessPoint());
+        String planProcessValue = trimToEmpty(source.getPlanProcess());
+        point.setPackageId(packageId);
+        point.setInternalPlanId(source.getPlanId());
+        point.setWitnessPointCode(witnessPointValue);
+        point.setWitnessPointName(dictLabel(witnessPointLabels, witnessPointValue));
+        point.setPlanProcess(dictLabel(planProcessLabels, planProcessValue));
+        point.setPlannedWitnessDate(source.getPlannedWitnessDate());
+        point.setExpectedFileCount(1);
+        point.setUploadedFileCount(0);
+        point.setMissingItemsNote("缺少 1 项见证点资料");
+        point.setSortOrder(index + 1);
+        point.setStatus(SfDocumentArchivePointStatus.PENDING.getCode());
+        point.setCreateBy(username);
+        point.setUpdateBy(username);
+        return point;
+    }
+
+    private SfDocumentArchiveAttachment buildAttachment(Long packageId, Long pointId, Integer category,
+            SfDocumentArchiveAttachment request, Long actorId, String username, String displayName)
+    {
+        if (request == null || trimToNull(request.getStorageName()) == null)
+        {
+            throw new ServiceException("附件上传失败，缺少文件服务返回信息");
+        }
+        String originalName = trimToNull(request.getOriginalName());
+        if (originalName == null)
+        {
+            originalName = trimToNull(request.getStorageName());
+        }
+        String extension = extensionOf(originalName);
+        if (!ALLOWED_EXTENSIONS.contains(extension))
+        {
+            throw new ServiceException("附件类型不符合归档限制");
+        }
+        SfDocumentArchiveAttachment attachment = new SfDocumentArchiveAttachment();
+        attachment.setPackageId(packageId);
+        attachment.setPointId(pointId);
+        attachment.setAttachmentCategory(category);
+        attachment.setOriginalName(originalName);
+        attachment.setStorageName(trimToNull(request.getStorageName()));
+        attachment.setPreviewFileName(trimToNull(request.getPreviewFileName()));
+        attachment.setExtension(extension);
+        attachment.setMimeType(trimToNull(request.getMimeType()));
+        attachment.setFileSize(request.getFileSize());
+        attachment.setUploadUserId(actorId);
+        attachment.setUploadUserName(displayName);
+        attachment.setUploadStatus(1);
+        attachment.setCreateBy(username);
+        attachment.setUpdateBy(username);
+        return attachment;
+    }
+
+    private void hydratePackageDisplay(SfDocumentArchivePackage archivePackage)
+    {
+        archivePackage.setProjectTypeLabel(SfDocumentArchiveProjectType.labelOf(archivePackage.getProjectType()));
+        archivePackage.setStatusLabel(SfDocumentArchivePackageStatus.labelOf(archivePackage.getStatus()));
+        archivePackage.setPlanDateRange(dateRange(archivePackage.getPlanStartDate(), archivePackage.getPlanEndDate()));
+        archivePackage.setWitnessPointSummary(String.format("%s (H%s/W%s/R%s)",
+                nvl(archivePackage.getWitnessPointCount()), nvl(archivePackage.getHPointCount()),
+                nvl(archivePackage.getWPointCount()), nvl(archivePackage.getRPointCount())));
+        archivePackage.setFileCountText(nvl(archivePackage.getUploadedFileCount()) + " / "
+                + nvl(archivePackage.getExpectedFileCount()));
+    }
+
+    /**
+     * 归档点保存的是来源快照；旧数据可能只保存了字典值，详情返回时补成可读标签给抽屉展示。
+     */
+    private void hydratePointDisplay(SfDocumentArchivePoint point, Map<String, String> witnessPointLabels,
+            Map<String, String> planProcessLabels)
+    {
+        String witnessPointCode = trimToEmpty(point.getWitnessPointCode());
+        String witnessPointName = trimToEmpty(point.getWitnessPointName());
+        if (witnessPointName.isEmpty() || witnessPointName.equals(witnessPointCode))
+        {
+            point.setWitnessPointName(dictLabel(witnessPointLabels, witnessPointCode));
+        }
+        point.setPlanProcess(dictLabel(planProcessLabels, trimToEmpty(point.getPlanProcess())));
+    }
+
+    private Integer countPointType(List<SfDocumentArchivePoint> points, String typeCode)
+    {
+        return (int) points.stream().filter(point -> typeCode.equals(pointTypeCode(point))).count();
+    }
+
+    private String pointTypeCode(SfDocumentArchivePoint point)
+    {
+        String text = String.join(" ", trimToEmpty(point.getWitnessPointName()),
+                trimToEmpty(point.getWitnessPointCode()), trimToEmpty(point.getPlanProcess())).toUpperCase();
+        if (Set.of("H", "W", "R").contains(text))
+        {
+            return text;
+        }
+        Matcher matcher = WITNESS_POINT_TYPE_PATTERN.matcher(text);
+        return matcher.find() ? matcher.group(2).toUpperCase() : "";
+    }
+
+    private void updateExportTime(List<SfDocumentArchivePackage> list, String username)
+    {
+        Long[] ids = list.stream().map(SfDocumentArchivePackage::getPackageId).filter(Objects::nonNull)
+                .toArray(Long[]::new);
+        if (ids.length > 0)
+        {
+            archiveMapper.updatePackageExportTime(ids, username, new Date());
+        }
+    }
+
+    private void writeZip(HttpServletResponse response, List<SfDocumentArchivePackage> packages)
+    {
+        String fileName = "资料包打包_" + System.currentTimeMillis() + ".zip";
+        response.reset();
+        response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+        response.setContentType("application/zip");
+        response.setHeader("Content-Disposition", "attachment; filename*=UTF-8''"
+                + URLEncoder.encode(fileName, StandardCharsets.UTF_8));
+        try (ZipOutputStream zip = new ZipOutputStream(response.getOutputStream(), StandardCharsets.UTF_8))
+        {
+            zip.putNextEntry(new ZipEntry("资料包清单.txt"));
+            zip.write(buildManifest(packages).getBytes(StandardCharsets.UTF_8));
+            zip.closeEntry();
+            for (SfDocumentArchivePackage archivePackage : packages)
+            {
+                for (SfDocumentArchiveAttachment attachment : archiveMapper.selectAttachmentsByPackageId(
+                        archivePackage.getPackageId()))
+                {
+                    addAttachmentToZip(zip, archivePackage, attachment);
+                }
+            }
+        }
+        catch (IOException exception)
+        {
+            throw new ServiceException("资料包打包下载失败：" + exception.getMessage());
+        }
+    }
+
+    private String buildManifest(List<SfDocumentArchivePackage> packages)
+    {
+        StringBuilder builder = new StringBuilder();
+        builder.append("资料归档管理打包清单\n");
+        for (SfDocumentArchivePackage item : packages)
+        {
+            builder.append("\n工号：").append(item.getJobNo())
+                    .append("\n项目：").append(item.getProjectName())
+                    .append("\n部件：").append(item.getComponentName())
+                    .append("\n见证点：").append(item.getWitnessPointSummary())
+                    .append("\n资料数：").append(item.getFileCountText())
+                    .append("\n完成度：").append(item.getCompletionRate()).append("%\n");
+        }
+        return builder.toString();
+    }
+
+    private void addAttachmentToZip(ZipOutputStream zip, SfDocumentArchivePackage archivePackage,
+            SfDocumentArchiveAttachment attachment) throws IOException
+    {
+        Path filePath = resolveProfileFile(attachment.getStorageName());
+        if (filePath == null || !Files.isRegularFile(filePath))
+        {
+            return;
+        }
+        String entryName = safeName(archivePackage.getJobNo()) + "/" + attachment.getAttachmentId() + "_"
+                + safeName(attachment.getOriginalName());
+        zip.putNextEntry(new ZipEntry(entryName));
+        Files.copy(filePath, zip);
+        zip.closeEntry();
+    }
+
+    private Path resolveProfileFile(String resource)
+    {
+        String normalized = trimToNull(resource);
+        if (normalized == null)
+        {
+            return null;
+        }
+        Path profile = Path.of(LiangYuConfig.getProfile()).normalize();
+        Path candidate = profile.resolve(FileUtils.stripPrefix(normalized)).normalize();
+        return candidate.startsWith(profile) ? candidate : null;
+    }
+
+    private Integer projectTypeFromSource(Integer sourceType)
+    {
+        return Integer.valueOf(0).equals(sourceType)
+                ? SfDocumentArchiveProjectType.NUCLEAR.getCode()
+                : SfDocumentArchiveProjectType.NORMAL.getCode();
+    }
+
+    /**
+     * 资料包按工号聚合创建，入口 planId 所在行可能缺少快照字段，需要优先从同工号来源行中取可用值。
+     */
+    private String firstNonBlankSnapshot(List<SfInternalWitnessPlan> rows,
+            Function<SfInternalWitnessPlan, String> valueGetter, String fallback)
+    {
+        if (rows != null)
+        {
+            for (SfInternalWitnessPlan row : rows)
+            {
+                if (row == null)
+                {
+                    continue;
+                }
+                String value = trimToNull(valueGetter.apply(row));
+                if (value != null)
+                {
+                    return value;
+                }
+            }
+        }
+        return trimToEmpty(fallback);
+    }
+
+    private String dateRange(Date start, Date end)
+    {
+        String startText = start == null ? "" : DateUtils.parseDateToStr("yyyy-MM-dd", start);
+        String endText = end == null ? "" : DateUtils.parseDateToStr("yyyy-MM-dd", end);
+        if (startText.isEmpty() && endText.isEmpty())
+        {
+            return "";
+        }
+        return startText + " ~ " + endText;
+    }
+
+    private String extensionOf(String fileName)
+    {
+        int index = fileName == null ? -1 : fileName.lastIndexOf('.');
+        return index >= 0 && index < fileName.length() - 1 ? fileName.substring(index + 1).toLowerCase() : "";
+    }
+
+    private String safeName(String name)
+    {
+        return trimToNull(name) == null ? "-" : name.replaceAll("[\\\\/:*?\"<>|]", "_");
+    }
+
+    private String trimToNull(String value)
+    {
+        if (value == null)
+        {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    private String trimToEmpty(String value)
+    {
+        String trimmed = trimToNull(value);
+        return trimmed == null ? "" : trimmed;
+    }
+
+    private Map<String, String> witnessPointLabels()
+    {
+        return dictLabelMap(WITNESS_POINT_DICT);
+    }
+
+    private Map<String, String> planProcessLabels()
+    {
+        return dictLabelMap(PLAN_PROCESS_DICT);
+    }
+
+    private Map<String, String> dictLabelMap(String dictType)
+    {
+        if (dictDataService == null)
+        {
+            return Map.of();
+        }
+        List<SfDictData> rows = dictDataService.selectDictDataByDictType(dictType);
+        if (rows == null)
+        {
+            return Map.of();
+        }
+        return rows.stream()
+                .filter(row -> row != null && trimToNull(row.getDictValue()) != null)
+                .collect(Collectors.toMap(row -> trimToEmpty(row.getDictValue()),
+                        row -> trimToEmpty(row.getDictLabel()), (left, right) -> left));
+    }
+
+    private String dictLabel(Map<String, String> labels, String value)
+    {
+        if (value == null)
+        {
+            return "";
+        }
+        return labels.getOrDefault(value, value);
+    }
+
+    private int nvl(Integer value)
+    {
+        return value == null ? 0 : value;
+    }
+}

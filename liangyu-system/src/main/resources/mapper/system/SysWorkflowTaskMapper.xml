@@ -21,6 +21,7 @@
         <result property="toNodeName" column="to_node_name"/>
         <result property="operateTime" column="operate_time"/>
         <result property="notifyTime" column="notify_time"/>
+        <result property="notifyStatus" column="notify_status"/>
         <result property="readStatus" column="read_status"/>
         <result property="readTime" column="read_time"/>
         <result property="flowName" column="flow_name"/>
@@ -34,6 +35,7 @@
         <result property="projectName" column="project_name"/>
         <result property="jobNo" column="job_no"/>
         <result property="dueTime" column="due_time"/>
+        <result property="deadlineRemindStage" column="deadline_remind_stage"/>
         <result property="overdue" column="overdue"/>
         <result property="noticeContent" column="notice_content"/>
         <result property="noticeSource" column="notice_source"/>
@@ -66,7 +68,7 @@
     <sql id="taskColumns">task_id, instance_id, record_type, node_round, node_index, node_code, node_name,
         sign_mode, assignee_user_id, assignee_user_name, assignee_role_id, assignee_role_name,
         task_status, action_code, opinion, to_node_code, to_node_name, operate_time,
-        notify_time, read_status, read_time, form_key, due_time, remark,
+        notify_time, notify_status, read_status, read_time, form_key, due_time, deadline_remind_stage, remark,
         create_time, update_by, update_time, del_flag</sql>
 
     <sql id="taskNoticeBase">
@@ -129,7 +131,8 @@
                    end as node_name,
                    t.sign_mode, t.assignee_user_id, t.assignee_user_name, t.assignee_role_id, t.assignee_role_name,
                    t.task_status, t.action_code, t.opinion, t.to_node_code, t.to_node_name, t.operate_time,
-                   t.notify_time, t.read_status, t.read_time, t.form_key, t.due_time,
+                   t.notify_time, t.notify_status, t.read_status, t.read_time, t.form_key, t.due_time,
+                   t.deadline_remind_stage,
                    t.remark,
                    t.create_time, t.update_by, t.update_time, t.del_flag,
                    i.flow_name, i.business_id, i.business_no, i.create_by,
@@ -151,6 +154,7 @@
             where t.assignee_user_id = #{userId}
               and t.record_type in (#{taskRecordType}, #{ccNoticeRecordType})
               and t.del_flag = '0'
+              and (t.task_status != #{pendingStatus} or coalesce(t.notify_status, 1) = 1)
         ) base
     </sql>
 
@@ -158,6 +162,7 @@
         select <include refid="taskColumns"/> from sys_workflow_task
         where instance_id = #{instanceId} and node_round = #{nodeRound}
           and assignee_user_id = #{userId} and record_type = #{recordType} and task_status = #{taskStatus} and del_flag = '0'
+          and (task_status != 0 or coalesce(notify_status, 1) = 1)
         limit 1
     </select>
 
@@ -192,6 +197,7 @@
               and t.assignee_user_id = #{userId}
               and t.record_type in (#{taskRecordType}, #{ccNoticeRecordType})
               and t.del_flag = '0'
+              and (t.task_status != #{pendingStatus} or coalesce(t.notify_status, 1) = 1)
         )
     </select>
 
@@ -358,10 +364,12 @@
                    null as to_node_name,
                    null as operate_time,
                    r.notify_time,
+                   1 as notify_status,
                    r.read_status,
                    r.read_time,
                    m.form_key,
                    null as due_time,
+                   0 as deadline_remind_stage,
                    null as remark,
                    m.create_time,
                    null as update_by,
@@ -400,6 +408,59 @@
                  and c.change_id = i.business_id and c.del_flag = '0'
             where r.recipient_user_id = #{userId}
               and r.del_flag = '0'
+            union all
+            select null as task_id,
+                   null as instance_id,
+                   4 as record_type,
+                   null as node_round,
+                   null as node_index,
+                   n.rule_code as node_code,
+                   n.title as node_name,
+                   null as sign_mode,
+                   n.recipient_user_id as assignee_user_id,
+                   n.recipient_name_snapshot as assignee_user_name,
+                   null as assignee_role_id,
+                   null as assignee_role_name,
+                   #{pendingStatus} as task_status,
+                   null as action_code,
+                   null as opinion,
+                   null as to_node_code,
+                   null as to_node_name,
+                   null as operate_time,
+                   coalesce(n.active_time, n.trigger_time) as notify_time,
+                   1 as notify_status,
+                   n.read_status,
+                   n.read_time,
+                   n.form_key,
+                   null as due_time,
+                   case when n.priority = 3 then 2 when n.priority = 1 then 1 else 0 end as deadline_remind_stage,
+                   n.remark,
+                   n.create_time,
+                   n.update_by,
+                   n.update_time,
+                   '0' as del_flag,
+                   null as flow_name,
+                   n.business_id,
+                   n.business_key as business_no,
+                   n.create_by,
+                   n.title as form_name,
+                   null as form_path,
+                   null as form_component,
+                   null as form_perms,
+                   json_unquote(json_extract(n.payload_json, '$.projectName')) as project_name,
+                   null as quality_plan_name,
+                   json_unquote(json_extract(n.payload_json, '$.jobNo')) as job_no,
+                   'businessNotification' as notice_source,
+                   n.notification_id as notice_id,
+                   null as message_recipient_id,
+                   null as sender_user_name,
+                   n.content,
+                   null as attachment_json,
+                   null as return_reason,
+                   case when n.priority = 3 then 1 else 0 end as overdue,
+                   n.content as notice_content
+            from sys_business_notification n
+            where n.recipient_user_id = #{userId} and n.notification_status = 1
         ) base
         <where>
             <if test="query.formKey != null">and base.form_key = #{query.formKey}</if>
@@ -421,7 +482,10 @@
     <select id="selectWorkflowTaskSummary" resultMap="SysWorkflowTaskResult">
         <!-- 待办/已办走流程任务列表同口径；见证卡片按业务表计划见证日期和业务状态聚合。 -->
         select coalesce(task_summary.todo_total, 0) as todo_total,
-               coalesce(task_summary.unread_total, 0) as unread_total,
+               coalesce(task_summary.unread_total, 0) +
+                 (select count(*) from sys_business_notification bn
+                  where bn.recipient_user_id = #{userId} and bn.notification_status = 1 and bn.read_status = #{unreadStatus})
+                 as unread_total,
                coalesce(task_summary.overdue_total, 0) as overdue_total,
                coalesce(witness_summary.today_witness_total, 0) as today_witness_total,
                coalesce(witness_summary.today_onsite_witness_total, 0) as today_onsite_witness_total,

@@ -1,0 +1,191 @@
+package com.liangyu.web.controller.knowledge;
+
+import com.liangyu.common.annotation.Log;
+import com.liangyu.common.core.controller.BaseController;
+import com.liangyu.common.core.domain.AjaxResult;
+import com.liangyu.common.core.domain.model.LoginUser;
+import com.liangyu.common.core.page.PageDomain;
+import com.liangyu.common.core.page.TableDataInfo;
+import com.liangyu.common.core.page.TableSupport;
+import com.liangyu.common.enums.BusinessType;
+import com.liangyu.common.utils.PageUtils;
+import com.liangyu.common.utils.SecurityUtils;
+import com.liangyu.system.domain.SfDocumentArchiveAttachment;
+import com.liangyu.system.domain.SfDocumentArchivePackage;
+import com.liangyu.system.domain.dto.SfDocumentArchiveExportRequest;
+import com.liangyu.system.service.ISfDocumentArchiveService;
+import com.liangyu.system.utils.SfDocumentArchiveOrderBy;
+import jakarta.servlet.http.HttpServletResponse;
+import java.util.List;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * 资料归档管理控制器。
+ *
+ * 功能职责：提供资料包列表、详情、厂内计划来源创建、附件元数据绑定、批量导出和打包下载接口。
+ * 约束：文件二进制上传仍由通用文件服务完成，本控制器只在成功上传后登记归档记录。
+ */
+@RestController
+@RequestMapping("/knowledgeBase/documentArchive")
+public class SfDocumentArchiveController extends BaseController
+{
+    private final ISfDocumentArchiveService documentArchiveService;
+
+    public SfDocumentArchiveController(ISfDocumentArchiveService documentArchiveService)
+    {
+        this.documentArchiveService = documentArchiveService;
+    }
+
+    /** 查询页面筛选项、状态和时间范围元数据。 */
+    @PreAuthorize("@ss.hasPermi('knowledgeBase:documentArchive:list')")
+    @GetMapping("/meta")
+    public AjaxResult meta()
+    {
+        return success(documentArchiveService.selectMeta());
+    }
+
+    /** 按项目类型、设备类型、期间、关键字和快捷筛选查询资料包。 */
+    @PreAuthorize("@ss.hasPermi('knowledgeBase:documentArchive:list')")
+    @GetMapping("/list")
+    public TableDataInfo list(SfDocumentArchivePackage query)
+    {
+        startDocumentArchivePage();
+        List<SfDocumentArchivePackage> list = documentArchiveService.selectPackageList(query);
+        return getDataTable(list);
+    }
+
+    /** 查询仍可归档的厂内见证计划工号。 */
+    @PreAuthorize("@ss.hasPermi('knowledgeBase:documentArchive:add')")
+    @GetMapping("/candidate-plans")
+    public TableDataInfo candidatePlans(@RequestParam(required = false) String filter)
+    {
+        PageUtils.startPage();
+        return getDataTable(documentArchiveService.selectCandidatePlans(filter));
+    }
+
+    /** 查看资料包详情、见证点目录和附件列表。 */
+    @PreAuthorize("@ss.hasPermi('knowledgeBase:documentArchive:query')")
+    @GetMapping("/{packageId}")
+    public AjaxResult getInfo(@PathVariable Long packageId)
+    {
+        return success(documentArchiveService.selectPackageById(packageId));
+    }
+
+    /** 从厂内见证计划工号创建唯一资料包骨架。 */
+    @Log(title = "资料归档管理", businessType = BusinessType.INSERT)
+    @PreAuthorize("@ss.hasPermi('knowledgeBase:documentArchive:add')")
+    @PostMapping("/from-internal-plan/{planId}")
+    public AjaxResult createFromInternalPlan(@PathVariable Long planId)
+    {
+        LoginUser actor = getLoginUser();
+        return success(documentArchiveService.createFromInternalPlan(planId, actor.getUserId(),
+                actor.getUsername(), displayName(actor)));
+    }
+
+    /** 编辑资料包基础信息。 */
+    @Log(title = "资料归档管理", businessType = BusinessType.UPDATE)
+    @PreAuthorize("@ss.hasPermi('knowledgeBase:documentArchive:edit')")
+    @PutMapping("/{packageId}")
+    public AjaxResult edit(@PathVariable Long packageId, @RequestBody SfDocumentArchivePackage request)
+    {
+        return toAjax(documentArchiveService.updatePackage(packageId, request, getUsername()));
+    }
+
+    /** 批量逻辑删除资料包及其目录、附件记录。 */
+    @Log(title = "资料归档管理", businessType = BusinessType.DELETE)
+    @PreAuthorize("@ss.hasPermi('knowledgeBase:documentArchive:remove')")
+    @DeleteMapping("/{packageIds}")
+    public AjaxResult remove(@PathVariable Long[] packageIds)
+    {
+        return toAjax(documentArchiveService.deletePackages(packageIds, getUsername()));
+    }
+
+    /** 绑定一次通用文件服务成功上传为见证点资料。 */
+    @Log(title = "资料归档附件", businessType = BusinessType.INSERT)
+    @PreAuthorize("@ss.hasPermi('knowledgeBase:documentArchive:upload')")
+    @PostMapping("/{packageId}/points/{pointId}/attachments")
+    public AjaxResult addPointAttachment(@PathVariable Long packageId, @PathVariable Long pointId,
+            @RequestBody SfDocumentArchiveAttachment request)
+    {
+        LoginUser actor = getLoginUser();
+        return success(documentArchiveService.addPointAttachment(packageId, pointId, request,
+                actor.getUserId(), actor.getUsername(), displayName(actor)));
+    }
+
+    /** 绑定一次通用文件服务成功上传为其他资料。 */
+    @Log(title = "资料归档附件", businessType = BusinessType.INSERT)
+    @PreAuthorize("@ss.hasPermi('knowledgeBase:documentArchive:upload')")
+    @PostMapping("/{packageId}/attachments")
+    public AjaxResult addOtherAttachment(@PathVariable Long packageId,
+            @RequestBody SfDocumentArchiveAttachment request)
+    {
+        LoginUser actor = getLoginUser();
+        return success(documentArchiveService.addOtherAttachment(packageId, request,
+                actor.getUserId(), actor.getUsername(), displayName(actor)));
+    }
+
+    /** 删除附件元数据并重新计算资料包完成度。 */
+    @Log(title = "资料归档附件", businessType = BusinessType.DELETE)
+    @PreAuthorize("@ss.hasPermi('knowledgeBase:documentArchive:upload')")
+    @DeleteMapping("/attachments/{attachmentId}")
+    public AjaxResult removeAttachment(@PathVariable Long attachmentId)
+    {
+        return toAjax(documentArchiveService.deleteAttachment(attachmentId, getUsername()));
+    }
+
+    /** 按当前查询或所选资料包导出归档清单。 */
+    @Log(title = "资料归档清单", businessType = BusinessType.EXPORT)
+    @PreAuthorize("@ss.hasPermi('knowledgeBase:documentArchive:export')")
+    @PostMapping("/export")
+    public void export(HttpServletResponse response,
+            @RequestBody(required = false) SfDocumentArchiveExportRequest request)
+    {
+        SfDocumentArchiveExportRequest exportRequest = request == null ? new SfDocumentArchiveExportRequest()
+                : request;
+        documentArchiveService.exportPackages(response, exportRequest.getQuery(), exportRequest.getIds(),
+                getUsername());
+    }
+
+    /** POST 打包下载入口，供后续 fetch blob 调用保持接口契约。 */
+    @Log(title = "资料包打包下载", businessType = BusinessType.EXPORT)
+    @PreAuthorize("@ss.hasPermi('knowledgeBase:documentArchive:download')")
+    @PostMapping("/download")
+    public void download(@RequestBody Long[] packageIds, HttpServletResponse response)
+    {
+        documentArchiveService.downloadPackages(response, packageIds, getUsername());
+    }
+
+    /** GET 打包下载入口，兼容现有公共 zip 下载工具。 */
+    @Log(title = "资料包打包下载", businessType = BusinessType.EXPORT)
+    @PreAuthorize("@ss.hasPermi('knowledgeBase:documentArchive:download')")
+    @GetMapping("/download")
+    public void downloadByQuery(@RequestParam Long[] ids, HttpServletResponse response)
+    {
+        documentArchiveService.downloadPackages(response, ids, getUsername());
+    }
+
+    private void startDocumentArchivePage()
+    {
+        PageDomain pageDomain = TableSupport.buildPageRequest();
+        PageUtils.startPage(SfDocumentArchiveOrderBy.resolveListOrderBy(
+                pageDomain.getOrderByColumn(), pageDomain.getIsAsc()));
+    }
+
+    private String displayName(LoginUser actor)
+    {
+        if (actor.getUser() != null && actor.getUser().getNickName() != null)
+        {
+            return actor.getUser().getNickName();
+        }
+        return SecurityUtils.getUsername();
+    }
+}

@@ -97,6 +97,14 @@ public class SfWitnessNoticeController extends BaseController
         return success(witnessNoticeService.createFromInternalPlan(planId, getUsername(), SecurityUtils.getUserId()));
     }
 
+    @Log(title = "供方见证通知", businessType = BusinessType.INSERT)
+    @PreAuthorize("@ss.hasPermi('planManagement:supplierWitnessPlan:notice')")
+    @PostMapping("/from-supplier-plan/{planId}")
+    public AjaxResult createFromSupplierPlan(@PathVariable Long planId)
+    {
+        return success(witnessNoticeService.createFromSupplierPlan(planId, getUsername(), SecurityUtils.getUserId()));
+    }
+
     @Log(title = "见证通知", businessType = BusinessType.INSERT)
     @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).INTERNAL_WITNESS_PLAN.code())")
     @PostMapping("/from-internal-plan/{planId}/workflow-task")
@@ -236,7 +244,7 @@ public class SfWitnessNoticeController extends BaseController
     @DeleteMapping("/{noticeIds}")
     public AjaxResult remove(@PathVariable Long[] noticeIds)
     {
-        return toAjax(witnessNoticeService.deleteWitnessNoticeByIds(noticeIds, getUsername()));
+        return toAjax(witnessNoticeService.deleteWitnessNoticeByIds(noticeIds, getUsername(), SecurityUtils.getUserId()));
     }
 
     private void startWitnessNoticeListPage()
