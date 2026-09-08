@@ -36,6 +36,7 @@ import com.liangyu.framework.web.service.SysLoginService;
 import com.liangyu.framework.web.service.SysPermissionService;
 import com.liangyu.framework.web.service.SsoTicketService;
 import com.liangyu.framework.web.service.TokenService;
+import com.liangyu.framework.web.service.AuthAuditRecorder;
 import com.liangyu.system.domain.vo.RouterVo;
 import com.liangyu.system.service.ISysDeptService;
 import com.liangyu.system.service.ISysMenuService;
@@ -77,6 +78,9 @@ public class SysLoginController
 
     @Autowired
     private RedisCache redisCache;
+
+    @Autowired
+    private AuthAuditRecorder auditRecorder;
 
     @Value("${sso.iis-check-url:}")
     private String iisCheckUrl;
@@ -127,11 +131,13 @@ public class SysLoginController
     {
         if (StringUtils.isEmpty(iisCheckUrl))
         {
+            auditRecorder.ssoStageFailure("单点登录服务未配置");
             response.sendRedirect(failedLoginUrl("SSO not configured"));
             return;
         }
         if (!canConnectIis())
         {
+            auditRecorder.ssoStageFailure("单点登录服务无法连接");
             response.sendRedirect(failedLoginUrl("SSO服务无法连接"));
             return;
         }
@@ -146,16 +152,23 @@ public class SysLoginController
             @RequestParam(value = "redirect", required = false) String redirect,
             HttpServletResponse response) throws IOException
     {
+        boolean authenticationStarted = false;
+        boolean authenticated = false;
         try
         {
             String userName = ssoTicketService.parseUserName(ticket);
+            authenticationStarted = true;
             String token = loginService.ssoLogin(userName);
+            authenticated = true;
             String code = IdUtils.fastSimpleUUID();
             redisCache.setCacheObject(SSO_CODE_PREFIX + code, token, 2, TimeUnit.MINUTES);
             response.sendRedirect(successLoginUrl(code, safeRedirect(redirect)));
         }
         catch (Exception e)
         {
+            // 用户认证异常已由服务记录；这里只补充边界阶段，避免同一次异常双写。
+            if (!authenticationStarted) auditRecorder.ssoStageFailure("单点登录票据校验失败");
+            else if (authenticated) auditRecorder.ssoStageFailure("单点登录凭证交接失败");
             response.sendRedirect(failedLoginUrl(e.getMessage()));
         }
     }
@@ -163,10 +176,22 @@ public class SysLoginController
     @PostMapping("/sso/exchange")
     public AjaxResult ssoExchange(@RequestParam("code") String code)
     {
+        try {
+            return exchangeSsoCode(code);
+        } catch (RuntimeException failure) {
+            auditRecorder.ssoStageFailure("单点登录凭证交换处理失败");
+            throw failure;
+        }
+    }
+
+    /** 保持原凭证交换返回行为，外层仅补记存储读取/消费失败，不泄露 code。 */
+    private AjaxResult exchangeSsoCode(String code)
+    {
         String key = SSO_CODE_PREFIX + StringUtils.trim(code);
         String token = redisCache.getCacheObject(key);
         if (StringUtils.isEmpty(token))
         {
+            auditRecorder.ssoStageFailure("单点登录交换凭证已失效");
             return AjaxResult.error("SSO login expired");
         }
         redisCache.deleteObject(key);

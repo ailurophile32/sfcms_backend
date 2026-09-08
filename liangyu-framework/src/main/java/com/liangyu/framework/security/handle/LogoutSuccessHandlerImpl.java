@@ -15,6 +15,7 @@ import com.liangyu.common.utils.MessageUtils;
 import com.liangyu.common.utils.ServletUtils;
 import com.liangyu.common.utils.StringUtils;
 import com.liangyu.framework.web.service.TokenService;
+import com.liangyu.framework.web.service.AuthAuditRecorder;
 
 /**
  * 自定义退出处理类 返回成功
@@ -26,6 +27,9 @@ public class LogoutSuccessHandlerImpl implements LogoutSuccessHandler
 {
     @Autowired
     private TokenService tokenService;
+
+    @Autowired
+    private AuthAuditRecorder auditRecorder;
 
     /**
      * 退出处理
@@ -39,8 +43,13 @@ public class LogoutSuccessHandlerImpl implements LogoutSuccessHandler
         LoginUser loginUser = tokenService.getLoginUser(request);
         if (StringUtils.isNotNull(loginUser))
         {
-            // 删除用户缓存记录
-            tokenService.delLoginUser(loginUser.getToken());
+            try {
+                tokenService.delLoginUser(loginUser.getToken());
+            } catch (RuntimeException failure) {
+                auditRecorder.logout(loginUser, false);
+                throw failure;
+            }
+            auditRecorder.logout(loginUser, true);
         }
         ServletUtils.renderString(response, JSON.toJSONString(AjaxResult.success(MessageUtils.message("user.logout.success"))));
     }
