@@ -20,7 +20,7 @@ public class SysAuthAudit
     private Integer status;
     private String ipAddress;
     private String clientInfo;
-    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss.SSS")
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime occurredAt;
     private String failureReason;
     private String detail;

@@ -133,7 +133,7 @@ public class SysAuthAuditService
         add(columns, "ipAddress", "IP 地址", 150, SysAuthAudit::getIpAddress);
         add(columns, "clientInfo", "终端信息", 220, SysAuthAudit::getClientInfo);
         add(columns, "occurredAt", "发生时间", 200, r -> r.getOccurredAt() == null ? "" :
-            r.getOccurredAt().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS")));
+            r.getOccurredAt().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")));
         add(columns, "status", "状态", 100, SysAuthAudit::getStatusLabel);
         return columns;
     }
