@@ -73,7 +73,7 @@ public class AuthAuditRecorder
                 HttpServletRequest request = attributes.getRequest();
                 row.setIpAddress(clean(IpUtils.getIpAddr(request),64));
                 String agent = request.getHeader("User-Agent");
-                row.setClientInfo(clean(UserAgentUtils.getBrowser(agent) + " / " + UserAgentUtils.getOperatingSystem(agent),500));
+                row.setClientInfo(clean(UserAgentUtils.getBrowser(agent) + " / " + UserAgentUtils.getOperatingSystem(request),500));
             }
             audit.append(row);
         } catch (Exception failure) {

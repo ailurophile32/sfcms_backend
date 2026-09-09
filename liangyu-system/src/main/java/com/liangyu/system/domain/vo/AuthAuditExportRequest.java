@@ -6,13 +6,21 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 import com.liangyu.common.exception.ServiceException;
 
-/** 仅所选审计导出契约；拒绝未知字段及嵌套视图参数，不支持 ALL。 */
+/** 全部/所选审计当前视图导出契约；未传范围兼容已有仅所选客户端。 */
 @Data
 @EqualsAndHashCode(callSuper = false)
 public class AuthAuditExportRequest extends StrictJsonRequest
 {
     private static final long serialVersionUID = 1L;
     private List<Long> auditIds;
+    private CurrentViewExportScope scope = CurrentViewExportScope.SELECTED;
+    private String filter;
+    private String operator;
+    private Integer eventType;
+    private Integer loginMethod;
+    private Integer status;
+    private String beginDate;
+    private String endDate;
     private String orderByColumn;
     private String isAsc;
     private ExportViewSnapshot view;

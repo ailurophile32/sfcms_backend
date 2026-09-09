@@ -48,7 +48,7 @@ public class SysAuthAuditController extends BaseController
     @GetMapping("/options")
     public AjaxResult options() { return AjaxResult.success(service.options()); }
 
-    /** 仅所选当前视图 Excel 导出。 */
+    /** 全部/所选当前视图 Excel 导出，均受查看与导出权限约束。 */
     @PreAuthorize("@ss.hasPermi('system:authAudit:list') and @ss.hasPermi('system:authAudit:export')")
     @PostMapping("/export")
     public void export(HttpServletResponse response, @RequestBody(required=false) AuthAuditExportRequest request)

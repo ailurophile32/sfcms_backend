@@ -120,6 +120,53 @@ class SysAuthAuditControllerTest
     }
 
     @Test
+    void allExportUsesFullFilteredQueryWithoutIdsOrPagination() throws Exception
+    {
+        when(mapper.selectList(any())).thenAnswer(invocation -> {
+            assertNull(com.github.pagehelper.PageHelper.getLocalPage());
+            var row = new SysAuthAudit();
+            row.setAuditId(1L);
+            row.setStatus(0);
+            return List.of(row);
+        });
+        byte[] content = mvc.perform(post("/system/auth-audit/export").contentType(MediaType.APPLICATION_JSON)
+            .content("""
+                {"scope":"ALL","filter":"Chrome","operator":"tom","status":0,"eventType":1,"loginMethod":0,
+                "beginDate":"2026-09-08","endDate":"2026-09-08","orderByColumn":"occurredAt","isAsc":"ascending",
+                "view":{"tableName":"system-auth-audit","columns":[{"columnKey":"status"}]}}
+                """)).andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+        var captured = org.mockito.ArgumentCaptor.forClass(com.liangyu.system.domain.vo.AuthAuditQuery.class);
+        verify(mapper).selectList(captured.capture());
+        var query = captured.getValue();
+        assertNull(query.getAuditIds());
+        assertEquals("Chrome",query.getFilter());
+        assertEquals("tom",query.getOperator());
+        assertEquals(0,query.getStatus());
+        assertEquals(1,query.getEventType());
+        assertEquals(0,query.getLoginMethod());
+        assertEquals(LocalDateTime.of(2026,9,9,0,0),query.getEndExclusive());
+        assertEquals("occurred_at ASC, audit_id DESC",query.getOrderClause());
+        try (var book = new XSSFWorkbook(new ByteArrayInputStream(content))) {
+            assertEquals("状态",book.getSheetAt(0).getRow(0).getCell(0).getStringCellValue());
+            assertEquals(1,book.getSheetAt(0).getLastRowNum());
+            assertEquals("成功",book.getSheetAt(0).getRow(1).getCell(0).getStringCellValue());
+        }
+    }
+
+    @Test
+    void emptyAllExportReturnsMessageInsteadOfWorkbook() throws Exception
+    {
+        when(mapper.selectList(any())).thenReturn(List.of());
+        mvc.perform(post("/system/auth-audit/export").contentType(MediaType.APPLICATION_JSON)
+            .content("""
+                {"scope":"ALL","view":{"tableName":"system-auth-audit","columns":[{"columnKey":"status"}]}}
+                """))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.msg").value("当前筛选条件下没有可导出的日志"))
+            .andExpect(header().doesNotExist("Content-Disposition"));
+    }
+
+    @Test
     void unknownFieldsAndMissingSelectedRowsRejectWholeExport() throws Exception
     {
         mvc.perform(post("/system/auth-audit/export").contentType(MediaType.APPLICATION_JSON)

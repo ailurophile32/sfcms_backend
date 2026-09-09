@@ -23,6 +23,30 @@ import com.liangyu.system.domain.SysAuthAudit;
 class AuthAuditAuthenticationTest
 {
     @Test
+    void clientHintsDistinguishWindows11AndDoNotGuessWithoutVersion()
+    {
+        var audit = mock(SysAuthAuditService.class);
+        var recorder = new AuthAuditRecorder(audit,mock(ISysUserService.class));
+        var request = new MockHttpServletRequest();
+        request.addHeader("User-Agent","Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.0.0 Safari/537.36");
+        request.addHeader("Sec-CH-UA-Platform","\"Windows\"");
+        request.addHeader("Sec-CH-UA-Platform-Version","\"13.0.0\"");
+        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
+        try {
+            recorder.ssoStageFailure("测试");
+            request.removeHeader("Sec-CH-UA-Platform-Version");
+            recorder.ssoStageFailure("测试");
+            request.addHeader("X-Client-Platform-Version","10.0.0");
+            recorder.ssoStageFailure("测试");
+            var events = org.mockito.ArgumentCaptor.forClass(SysAuthAudit.class);
+            verify(audit,times(3)).append(events.capture());
+            assertTrue(events.getAllValues().get(0).getClientInfo().endsWith("Windows 11"));
+            assertTrue(events.getAllValues().get(1).getClientInfo().endsWith("Windows（版本未识别）"));
+            assertTrue(events.getAllValues().get(2).getClientInfo().endsWith("Windows 10"));
+        } finally { RequestContextHolder.resetRequestAttributes(); }
+    }
+
+    @Test
     void databaseFailureDoesNotBlockLoginOrLogout() throws Exception
     {
         SysAuthAuditService audit = mock(SysAuthAuditService.class);

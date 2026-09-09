@@ -74,15 +74,18 @@ public class SysAuthAuditService
             "statuses", AuthAuditStatus.options(), "unknownLabel", "未识别");
     }
 
-    /** 仅导出全部已选择记录的当前可见列，任何非法 ID/列均原子失败。 */
+    /** 按当前筛选全量或所选 ID 导出可见列，不携带分页；非法范围/ID/列均原子失败。 */
     public void export(HttpServletResponse response, AuthAuditExportRequest request)
     {
         if (request == null) throw bad("导出参数不能为空");
         request.assertNoUnknownFields();
         List<Long> ids = request.getAuditIds();
-        if (ids == null || ids.isEmpty()) throw bad("请先选择日志");
+        if (request.getScope() == null) throw bad("不支持的导出范围");
+        boolean selected = request.getScope() == CurrentViewExportScope.SELECTED;
+        if (selected && (ids == null || ids.isEmpty())) throw bad("请先选择日志");
+        if (!selected && ids != null && !ids.isEmpty()) throw bad("导出全部不能同时指定所选日志");
         Set<Long> uniqueIds = new HashSet<>();
-        for (Long id : ids) {
+        for (Long id : ids == null ? List.<Long>of() : ids) {
             if (id == null || id <= 0 || !uniqueIds.add(id)) throw bad("日志ID必须为不重复的正整数");
         }
         var view = request.getView();
@@ -101,13 +104,21 @@ public class SysAuthAuditService
                 width == null ? registered.width() : width, registered.valueExtractor()));
         }
         AuthAuditQuery query = new AuthAuditQuery();
-        query.setAuditIds(ids);
+        query.setAuditIds(selected ? ids : null);
+        query.setFilter(request.getFilter());
+        query.setOperator(request.getOperator());
+        query.setEventType(request.getEventType());
+        query.setLoginMethod(request.getLoginMethod());
+        query.setStatus(request.getStatus());
+        query.setBeginDate(request.getBeginDate());
+        query.setEndDate(request.getEndDate());
         query.setOrderByColumn(request.getOrderByColumn());
         query.setIsAsc(request.getIsAsc());
         List<SysAuthAudit> rows = list(query);
+        if (!selected && rows.isEmpty()) throw bad("当前筛选条件下没有可导出的日志");
         Set<Long> returned = new HashSet<>();
         rows.forEach(row -> returned.add(row.getAuditId()));
-        if (!returned.equals(uniqueIds)) throw bad("所选日志不存在或已不可查，请刷新后重试");
+        if (selected && !returned.equals(uniqueIds)) throw bad("所选日志不存在或已不可查，请刷新后重试");
         columns = titles.resolve(TABLE_NAME, columns);
         CurrentViewExcelExporter.export(response, rows, columns, "认证审计日志", "认证审计日志.xlsx");
     }
