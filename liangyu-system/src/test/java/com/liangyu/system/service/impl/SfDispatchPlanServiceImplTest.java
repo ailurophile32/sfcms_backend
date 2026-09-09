@@ -279,7 +279,7 @@ class SfDispatchPlanServiceImplTest
     }
 
     @Test
-    void metaMarksOnlyActionItemSheetAsRequired()
+    void metaDoesNotRequireAuxiliarySheets()
     {
         Map<String, Object> meta = service.selectDispatchPlanMeta();
         @SuppressWarnings("unchecked")
@@ -289,14 +289,12 @@ class SfDispatchPlanServiceImplTest
 
         assertEquals(List.of("制造作业计划", "行动项跟踪", "外部服务", "设备修理", "人员能力"),
             sheets.stream().map(sheet -> String.valueOf(sheet.get("name"))).toList());
-        assertEquals(List.of("行动项跟踪"), sheets.stream()
-            .filter(sheet -> Boolean.TRUE.equals(sheet.get("required")))
-            .map(sheet -> String.valueOf(sheet.get("name")))
-            .toList());
+        assertTrue(sheets.stream()
+            .noneMatch(sheet -> Boolean.TRUE.equals(sheet.get("required"))));
     }
 
     @Test
-    void importTemplateKeepsAllFiveSheets() throws Exception
+    void importTemplateProducesExpectedSheetsAndHeaderComments() throws Exception
     {
         MockHttpServletResponse response = new MockHttpServletResponse();
 
@@ -305,16 +303,20 @@ class SfDispatchPlanServiceImplTest
         assertTrue(response.getHeader("Content-Disposition").contains(encodedTemplateName("生产调度计划")));
         try (Workbook workbook = new XSSFWorkbook(new ByteArrayInputStream(response.getContentAsByteArray())))
         {
-            assertEquals(7, workbook.getNumberOfSheets());
-            assertTrue(List.of("制造作业计划", "行动项跟踪", "外部服务", "设备修理", "人员能力").stream()
-                .allMatch(sheetName -> workbook.getSheet(sheetName) != null));
+            assertEquals(2, workbook.getNumberOfSheets());
+            assertEquals("制造作业计划", workbook.getSheetName(0));
+            assertEquals("填写说明", workbook.getSheetName(1));
+            assertNull(workbook.getSheet("行动项跟踪"));
+            assertNull(workbook.getSheet("外部服务"));
+            assertNull(workbook.getSheet("设备修理"));
+            assertNull(workbook.getSheet("人员能力"));
+            assertNull(workbook.getSheet("字典参考"));
             Row header = workbook.getSheet("制造作业计划").getRow(0);
             assertCommentContains(header, 0, "必填");
             assertCommentContains(header, 3, "系统维护");
             assertCommentContains(header, 4, "yyyy-MM-dd");
             assertCommentContains(header, 6, "系统维护");
             assertEquals(7, header.getLastCellNum());
-            assertNull(workbook.getSheet("行动项跟踪").getRow(0));
         }
     }
 
@@ -581,17 +583,35 @@ class SfDispatchPlanServiceImplTest
     }
 
     @Test
-    void importRejectsSheetNamesThatOnlyContainRequiredName() throws Exception
+    void importAllowsWorkbookWithoutActionItemSheet() throws Exception
     {
-        Map<String, Object> result = service.importDispatchPlan(
-            dispatchExcel(true, "行动项跟踪备份"),
-            "2026-09",
-            "九月调度会",
-            "tester");
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        try (Workbook workbook = new XSSFWorkbook())
+        {
+            Sheet manufacturing = workbook.createSheet("制造作业计划");
+            Row header = manufacturing.createRow(0);
+            String[] headers = {"工号", "工序", "计划开始日期", "计划完工日期", "是否监造"};
+            for (int i = 0; i < headers.length; i++)
+            {
+                header.createCell(i).setCellValue(headers[i]);
+            }
+            Row row = manufacturing.createRow(1);
+            row.createCell(0).setCellValue("PS-001");
+            row.createCell(1).setCellValue("装配");
+            row.createCell(2).setCellValue("2026-07-01");
+            row.createCell(3).setCellValue("2026-07-05");
+            row.createCell(4).setCellValue("是");
+            workbook.write(output);
+        }
+        MockMultipartFile file = new MockMultipartFile(
+            "file",
+            "dispatch.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            output.toByteArray());
 
-        assertEquals(Boolean.TRUE, result.get("failed"));
-        assertTrue(importErrors(result).stream()
-            .anyMatch(error -> String.valueOf(error.getMessage()).contains("行动项跟踪")));
+        Map<String, Object> result = service.importDispatchPlan(file, "2026-09", "九月调度会", "tester");
+        assertEquals(Boolean.FALSE, result.get("failed"), String.valueOf(result));
+        assertEquals(1, result.get("success"));
     }
 
     @Test
@@ -621,8 +641,28 @@ class SfDispatchPlanServiceImplTest
     @Test
     void fatalTemplateErrorOnlyAppendsFinalResultSheet() throws Exception
     {
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        try (Workbook workbook = new XSSFWorkbook())
+        {
+            Sheet manufacturing = workbook.createSheet("制造作业计划");
+            Row header = manufacturing.createRow(0);
+            String[] headers = {"工号", "未识别列1", "未识别列2", "未识别列3", "未识别列4"};
+            for (int i = 0; i < headers.length; i++)
+            {
+                header.createCell(i).setCellValue(headers[i]);
+            }
+            Row row = manufacturing.createRow(1);
+            row.createCell(0).setCellValue("PS-001");
+            workbook.write(output);
+        }
+        MockMultipartFile file = new MockMultipartFile(
+            "file",
+            "dispatch.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            output.toByteArray());
+
         Map<String, Object> result = service.importDispatchPlan(
-            dispatchExcel(true, "行动项跟踪备份"),
+            file,
             "2027-02",
             "二月调度会",
             "tester");

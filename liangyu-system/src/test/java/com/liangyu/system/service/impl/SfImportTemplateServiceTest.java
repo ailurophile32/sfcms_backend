@@ -96,9 +96,11 @@ class SfImportTemplateServiceTest
         dispatch.writeImportTemplate(response);
         try (Workbook workbook = WorkbookFactory.create(new ByteArrayInputStream(response.getContentAsByteArray())))
         {
-            assertEquals(List.of("制造作业计划", "行动项跟踪", "外部服务", "设备修理", "人员能力"),
-                java.util.stream.IntStream.range(0, 5).mapToObj(workbook::getSheetName).toList());
-            assertEquals("填写说明", workbook.getSheetName(5));
+            assertEquals(2, workbook.getNumberOfSheets());
+            assertEquals(List.of("制造作业计划", "填写说明"),
+                java.util.stream.IntStream.range(0, 2).mapToObj(workbook::getSheetName).toList());
+            assertNull(workbook.getSheet("字典参考"));
+            assertNull(workbook.getSheet("行动项跟踪"));
         }
     }
 

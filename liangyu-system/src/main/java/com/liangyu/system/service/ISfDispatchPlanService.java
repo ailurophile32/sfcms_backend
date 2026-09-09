@@ -30,7 +30,7 @@ public interface ISfDispatchPlanService
     Map<String, Object> selectDispatchPlanMeta();
 
     /**
-     * 下载包含五个必需工作表的导入模板。
+     * 下载包含制造作业计划及填写说明的导入模板。
      *
      * @param response HTTP 响应
      * @throws IOException 文件写出异常

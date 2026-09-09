@@ -62,11 +62,9 @@ public class SfImportTemplateService
                 rules.put("工号", "必填，填写真实工号，例如 A123；按文本保留前导零。");
             }
             case "dispatch" -> {
-                note = "弹窗调度日期、纪要标题是本批归属。制造作业计划填写固定七列；其余四个既有 Sheet 按原业务内容填写，不要删除。日期示例：2026-09-08。";
+                note = "弹窗调度日期、纪要标题是本批归属。制造作业计划填写固定七列。日期示例：2026-09-08。";
                 rules.put("产品类型", "可填，填写产品类型名称。");
                 rules.put("条线", "可填，填写所属条线。");
-                businessOptions(options, menuId, "执行工区", "work_area");
-                businessOptions(options, menuId, "工序", "plan_process");
             }
             case "contact" -> {
                 note = "仅创建厂内工作联系单草稿，不自动发起流程。项目工号来自有效厂内见证计划；同工号多项目时填写项目名称消歧。多个事业部用顿号分隔。";

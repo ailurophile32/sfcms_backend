@@ -69,7 +69,7 @@ import com.liangyu.system.service.ISfDispatchPlanService;
  * 功能职责：实现生产调度计划查询、建账、复制草稿、软删除、明细维护、Excel 导入和导入日志落库。
  * 输入：页面表单、查询条件、Excel 文件、调度周期、纪要标题和当前操作人。
  * 输出：计划台账、制造作业计划明细、原子导入反馈、错误标注文件和数据库影响行数。
- * 约束：M-03 只维护前序计划数据；五个模板工作表按正式名称或明确别名匹配；
+ * 约束：M-03 只维护前序计划数据；制造作业计划为核心业务表；
  * 厂内见证计划状态为可编辑的手工标记且默认“-”；计划日期必须为合法日期。
  *
  * @author codex
@@ -107,7 +107,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
 
     private static final Map<String, List<String>> IMPORT_SHEETS = createImportSheets();
 
-    private static final Set<String> REQUIRED_SHEET_NAMES = Set.of(ACTION_ITEM_SHEET_NAME);
+    private static final Set<String> REQUIRED_SHEET_NAMES = Set.of();
 
     @Autowired
     private CurrentViewExportColumnTitleResolver currentViewExportColumnTitleResolver;
@@ -147,7 +147,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
     }
 
     /**
-     * 下载包含五个工作表的导入模板。
+     * 下载包含制造作业计划及填写说明的导入模板。
      *
      * @param response HTTP 响应
      * @throws IOException 文件写出异常
@@ -182,35 +182,29 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
             dataStyle.setBorderTop(org.apache.poi.ss.usermodel.BorderStyle.THIN);
             dataStyle.setBorderBottom(org.apache.poi.ss.usermodel.BorderStyle.THIN);
 
-            for (String sheetName : IMPORT_SHEETS.keySet())
+            Sheet sheet = workbook.createSheet(MANUFACTURING_SHEET_NAME);
+            sheet.setDisplayGridlines(true);
+            Row header = sheet.createRow(0);
+            header.setHeightInPoints(24);
+            int columnIndex = 0;
+            for (Map.Entry<String, List<String>> entry : MANUFACTURING_HEADERS.entrySet())
             {
-                Sheet sheet = workbook.createSheet(sheetName);
-                sheet.setDisplayGridlines(true);
-                if (MANUFACTURING_SHEET_NAME.equals(sheetName))
+                Cell cell = header.createCell(columnIndex++);
+                cell.setCellValue(entry.getValue().get(0));
+                cell.setCellStyle(headerStyle);
+                ExcelUtil.addCellComment(cell, MANUFACTURING_HEADER_COMMENTS.get(entry.getKey()));
+            }
+            for (int i = 0; i < columnIndex; i++)
+            {
+                sheet.setColumnWidth(i, 18 * 256);
+            }
+            for (int rowIndex = 1; rowIndex <= 30; rowIndex++)
+            {
+                Row dataRow = sheet.createRow(rowIndex);
+                for (int colIndex = 0; colIndex < columnIndex; colIndex++)
                 {
-                    Row header = sheet.createRow(0);
-                    header.setHeightInPoints(24);
-                    int columnIndex = 0;
-                    for (Map.Entry<String, List<String>> entry : MANUFACTURING_HEADERS.entrySet())
-                    {
-                        Cell cell = header.createCell(columnIndex++);
-                        cell.setCellValue(entry.getValue().get(0));
-                        cell.setCellStyle(headerStyle);
-                        ExcelUtil.addCellComment(cell, MANUFACTURING_HEADER_COMMENTS.get(entry.getKey()));
-                    }
-                    for (int i = 0; i < columnIndex; i++)
-                    {
-                        sheet.setColumnWidth(i, 18 * 256);
-                    }
-                    for (int rowIndex = 1; rowIndex <= 30; rowIndex++)
-                    {
-                        Row dataRow = sheet.createRow(rowIndex);
-                        for (int colIndex = 0; colIndex < columnIndex; colIndex++)
-                        {
-                            Cell cell = dataRow.createCell(colIndex);
-                            cell.setCellStyle(dataStyle);
-                        }
-                    }
+                    Cell cell = dataRow.createCell(colIndex);
+                    cell.setCellStyle(dataStyle);
                 }
             }
             importTemplateService.decorate(workbook, "dispatch");
@@ -1452,6 +1446,11 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
      */
     private Sheet locateManufacturingSheet(Workbook workbook)
     {
+        Sheet exact = workbook.getSheet(MANUFACTURING_SHEET_NAME);
+        if (exact != null)
+        {
+            return exact;
+        }
         for (int i = 0; i < workbook.getNumberOfSheets(); i++)
         {
             Sheet sheet = workbook.getSheetAt(i);
