@@ -118,9 +118,10 @@ public class SfWitnessPointTemplateController extends BaseController
     @Log(title = "见证点模板", businessType = BusinessType.IMPORT)
     @PreAuthorize("@ss.hasPermi('basicSettings:witnessTemplate:import')")
     @PostMapping("/importData")
-    public AjaxResult importData(MultipartFile file) throws Exception
+    public AjaxResult importData(MultipartFile file,
+        @org.springframework.web.bind.annotation.RequestParam(required = false) String confirmationToken) throws Exception
     {
-        Map<String, Object> result = templateService.importWitnessPointTemplate(file, getUsername());
+        Map<String, Object> result = templateService.importWitnessPointTemplate(file, getUsername(), confirmationToken);
         attachImportErrorFile(result, file, "见证点模板导入存在错误，请修正后重新导入。");
         return success(result);
     }
@@ -209,9 +210,9 @@ public class SfWitnessPointTemplateController extends BaseController
             int total = intValue(result.get("total"));
             int success = intValue(result.get("success"));
             int skipped = intValue(result.get("skipped"));
-            int failed = Math.max(details.size(), intValue(result.get("failedCount")));
+            int failed = total;
             result.put("failedCount", failed);
-            result.put("errorCount", failed);
+            result.put("errorCount", details.size());
             result.put("errorFileName", ExcelImportErrorFileUtils.markAndSaveDetails(file.getBytes(),
                 file.getOriginalFilename(), new ImportSummary(total, success, failed, skipped, null,
                     message, null, null), details));

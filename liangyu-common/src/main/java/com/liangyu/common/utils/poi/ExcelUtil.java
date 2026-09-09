@@ -96,6 +96,25 @@ import com.liangyu.common.utils.reflect.ReflectUtils;
  */
 public class ExcelUtil<T>
 {
+    private final List<Integer> importedRowNumbers = new ArrayList<>();
+    private final Map<String, Map<String, String>> importValueMappings = new HashMap<>();
+
+    /** 为导入字段指定本次实时标签到编码映射，覆盖注解中的静态转换。 */
+    public void setImportValueMapping(String fieldName, Map<String, String> values)
+    {
+        importValueMappings.put(fieldName, Map.copyOf(values));
+    }
+
+    /** 返回与解析结果一一对应的 Excel 行号，保留空行间隔供错误文件定位。 */
+    public List<Integer> getImportedRowNumbers()
+    {
+        return List.copyOf(importedRowNumbers);
+    }
+
+    public String getImportedSheetName()
+    {
+        return sheet.getSheetName();
+    }
     private static final Logger log = LoggerFactory.getLogger(ExcelUtil.class);
 
     public static final String SEPARATOR = ",";
@@ -366,9 +385,11 @@ public class ExcelUtil<T>
     {
         this.type = Type.IMPORT;
         this.wb = WorkbookFactory.create(is);
+        importedRowNumbers.clear();
         List<T> list = new ArrayList<T>();
         // 如果指定sheet名,则取指定sheet中的内容 否则默认指向第1个sheet
         Sheet sheet = StringUtils.isNotEmpty(sheetName) ? wb.getSheet(sheetName) : wb.getSheetAt(0);
+        this.sheet = sheet;
         if (sheet == null)
         {
             throw new IOException("文件sheet不存在");
@@ -500,7 +521,14 @@ public class ExcelUtil<T>
                         {
                             propertyName = field.getName() + "." + attr.targetAttr();
                         }
-                        if (StringUtils.isNotEmpty(attr.readConverterExp()))
+                        if (importValueMappings.containsKey(field.getName()))
+                        {
+                            String input = Convert.toStr(val).trim();
+                            val = input.isEmpty() ? null : importValueMappings.get(field.getName()).get(input);
+                            if (!input.isEmpty() && val == null)
+                                throw new UtilException("第" + (i + 1) + "行：" + attr.name() + "[" + input + "]不是有效字典值");
+                        }
+                        else if (StringUtils.isNotEmpty(attr.readConverterExp()))
                         {
                             val = reverseByExp(Convert.toStr(val), attr.readConverterExp(), attr.separator());
                         }
@@ -533,6 +561,7 @@ public class ExcelUtil<T>
                     }
                 }
                 list.add(entity);
+                importedRowNumbers.add(i + 1);
             }
         }
         return list;
@@ -815,6 +844,30 @@ public class ExcelUtil<T>
     public void importTemplateExcel(HttpServletResponse response, String sheetName)
     {
         importTemplateExcel(response, sheetName, StringUtils.EMPTY);
+    }
+
+    /** 只增强本次导入模板；装饰器在固定表头生成后追加说明和实时参考，不影响导出。 */
+    public void importTemplateExcel(HttpServletResponse response, String sheetName,
+        java.util.function.Consumer<Workbook> decorator)
+    {
+        response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+        response.setCharacterEncoding("utf-8");
+        FileUtils.setImportTemplateResponseHeader(response, sheetName);
+        this.init(null, sheetName, StringUtils.EMPTY, Type.IMPORT);
+        try
+        {
+            writeSheet();
+            decorator.accept(wb);
+            wb.write(response.getOutputStream());
+        }
+        catch (Exception e)
+        {
+            throw new UtilException("生成导入模板失败：" + e.getMessage());
+        }
+        finally
+        {
+            IOUtils.closeQuietly(wb);
+        }
     }
 
     /**

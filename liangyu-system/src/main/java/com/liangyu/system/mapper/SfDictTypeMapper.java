@@ -22,6 +22,9 @@ public interface SfDictTypeMapper
      */
     SfDictType selectDictTypeByType(String dictType);
 
+    /** 导入确认在独立事务内锁定字典类型，串行分配新增编码。 */
+    SfDictType selectDictTypeByTypeForUpdate(String dictType);
+
     SfDictType selectDictTypeByMenuIdAndType(SfDictType dictType);
 
     SfDictType checkDictTypeUnique(SfDictType dictType);

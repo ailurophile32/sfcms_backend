@@ -107,6 +107,11 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         where d.dict_type = #{dictType} and d.del_flag = '0'
     </select>
 
+    <select id="selectDictTypeByTypeForUpdate" parameterType="String" resultMap="SfDictTypeResult">
+        <include refid="selectDictTypeVo"/>
+        where d.dict_type = #{dictType} and d.del_flag = '0' for update
+    </select>
+
     <select id="selectDictTypeByMenuIdAndType" parameterType="com.liangyu.system.domain.SfDictType" resultMap="SfDictTypeResult">
         <include refid="selectDictTypeVo"/>
         where d.dict_type = #{dictType}

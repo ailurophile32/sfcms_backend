@@ -627,6 +627,7 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
         result.put("failed", errors.isEmpty() ? 0 : agreementList.size());
         result.put("failedCount", errors.isEmpty() ? 0 : agreementList.size());
         result.put("errorCount", errors.size());
+        result.put("errorRowCount", com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.countErrorRows(errors));
         result.put("errors", errors);
         result.put("warnings", warnings);
         result.put("warningCount", warnings.size());
@@ -648,7 +649,7 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
             {
                 agreement.setCreateBy(operName);
                 agreement.setCreateTime(DateUtils.getNowDate());
-                agreementMapper.insertSupervisionAgreement(agreement);
+                if (agreementMapper.insertSupervisionAgreement(agreement) <= 0) throw new ServiceException("协议未成功写入");
                 inserted++;
             }
             else
@@ -657,7 +658,7 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
                 preserveAttachments(agreement, existed);
                 agreement.setUpdateBy(operName);
                 agreement.setUpdateTime(DateUtils.getNowDate());
-                agreementMapper.updateSupervisionAgreement(agreement);
+                if (agreementMapper.updateSupervisionAgreement(agreement) <= 0) throw new ServiceException("协议未成功更新");
                 updated++;
             }
         }

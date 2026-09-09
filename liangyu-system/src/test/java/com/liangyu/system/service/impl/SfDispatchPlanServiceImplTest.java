@@ -83,6 +83,14 @@ class SfDispatchPlanServiceImplTest
         setField("dispatchPlanMapper", mapper);
         setField("importLogMapper", importLogMapper);
         setField("dictDataService", dictService);
+        org.springframework.transaction.PlatformTransactionManager manager = mock(org.springframework.transaction.PlatformTransactionManager.class);
+        when(manager.getTransaction(any())).thenAnswer(invocation -> new org.springframework.transaction.support.SimpleTransactionStatus());
+        setField("transactionManager", manager);
+        SfImportTemplateService templates = new SfImportTemplateService();
+        org.springframework.test.util.ReflectionTestUtils.setField(templates, "menuMapper", mock(com.liangyu.system.mapper.SysMenuMapper.class));
+        org.springframework.test.util.ReflectionTestUtils.setField(templates, "dictDataService", dictService);
+        setField("importTemplateService", templates);
+        when(mapper.insertDispatchPlanDetail(any())).thenReturn(1);
         when(dictService.selectDictDataByDictType("work_area"))
             .thenReturn(List.of(dict("试装", "1"), dict("线圈", "2")));
         when(dictService.selectDictDataByDictType("plan_process"))
@@ -297,7 +305,7 @@ class SfDispatchPlanServiceImplTest
         assertTrue(response.getHeader("Content-Disposition").contains(encodedTemplateName("生产调度计划")));
         try (Workbook workbook = new XSSFWorkbook(new ByteArrayInputStream(response.getContentAsByteArray())))
         {
-            assertEquals(5, workbook.getNumberOfSheets());
+            assertEquals(7, workbook.getNumberOfSheets());
             assertTrue(List.of("制造作业计划", "行动项跟踪", "外部服务", "设备修理", "人员能力").stream()
                 .allMatch(sheetName -> workbook.getSheet(sheetName) != null));
             Row header = workbook.getSheet("制造作业计划").getRow(0);

@@ -54,6 +54,9 @@ class SfWitnessPointTemplateCurrentViewExportServiceTest
         dictDataService = mock(ISfDictDataService.class);
         setField("templateMapper", mapper);
         setField("dictDataService", dictDataService);
+        SfImportTemplateService templates = new SfImportTemplateService();
+        org.springframework.test.util.ReflectionTestUtils.setField(templates, "dictDataService", dictDataService);
+        setField("importTemplateService", templates);
         when(dictDataService.selectDictDataByDictType("work_area"))
             .thenReturn(List.of(dict("电装（试装）", "area-a")));
         when(dictDataService.selectDictDataByDictType("witness_point"))

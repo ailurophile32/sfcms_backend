@@ -12,6 +12,11 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
+import java.util.Objects;
+import java.util.HexFormat;
+import java.security.MessageDigest;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang3.StringUtils;
@@ -28,6 +33,9 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 import com.liangyu.common.constant.HttpStatus;
 import com.liangyu.common.constant.UserConstants;
@@ -58,13 +66,16 @@ import com.liangyu.system.service.ISysDictTypeService;
  * 输入：Controller 传入的页面表单、筛选条件、Excel 明细和当前操作人。
  * 输出：模板明细数据、数据库影响行数或导入结果提示。
  * 约束：产品类型、工区、部件名称和作业计划工序必须保持唯一；是否核电来自系统字典；
- * 导入仅在整批校验成功后自动新增缺失的见证点和作业计划工序字典项。
+ * 导入仅在整批校验成功且用户确认后新增本批字典；字典独立提交，明细整批提交。
  *
  * @author codex
  */
 @Service
 public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplateService
 {
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.liangyu.system.service.impl.SfImportTemplateService importTemplateService;
+
     private static final Logger logger = LoggerFactory.getLogger(SfWitnessPointTemplateServiceImpl.class);
 
     private static final String SHEET_NAME = "见证点模板明细";
@@ -106,6 +117,13 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
 
     @Autowired
     private ISysDictTypeService sysDictTypeService;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
+    private final Map<String, ImportConfirmation> importConfirmations = new ConcurrentHashMap<>();
+
+    private static final long CONFIRMATION_TTL_MILLIS = 15 * 60 * 1000L;
 
     /**
      * 查询见证点模板模块元数据。
@@ -189,6 +207,7 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
                 cell.setCellValue(entry.getValue().get(0));
                 ExcelUtil.addCellComment(cell, IMPORT_HEADER_COMMENTS.get(entry.getKey()));
             }
+            importTemplateService.decorate(workbook, "witness");
             workbook.write(response.getOutputStream());
         }
     }
@@ -615,46 +634,196 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
      * @return 导入结果统计和错误明细
      */
     @Override
-    @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> importWitnessPointTemplate(MultipartFile file, String operName)
     {
-        ImportParseResult parseResult = parseImportFile(file, operName);
-        Map<String, Object> result = new HashMap<>();
-        result.put("total", parseResult.totalRows);
-        result.put("skipped", parseResult.skippedRows);
-        result.put("createdDicts", 0);
-        result.put("createdDictItems", List.of());
-        result.put("errors", parseResult.errors);
+        return importWitnessPointTemplate(file, operName, null);
+    }
 
-        // 全有或全无：如果有任何错误，拒绝整个导入
-        if (!parseResult.errors.isEmpty())
+    /**
+     * 完整校验后签发用户及文件绑定的短期确认；同一确认重复提交只返回既有结果。
+     * 缓存沿用当前单实例部署边界，重启或过期后要求全文件重新预校验，不恢复旧确认。
+     */
+    @Override
+    public Map<String, Object> importWitnessPointTemplate(MultipartFile file, String operName, String confirmationToken)
+    {
+        validateImportFile(file);
+        String digest;
+        try
         {
-            result.put("success", 0);
-            result.put("failed", parseResult.totalRows);
+            digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(file.getBytes()));
+        }
+        catch (Exception e)
+        {
+            throw new ServiceException("读取导入文件失败，请重新选择完整文件");
+        }
+        Long userId = SecurityUtils.getUserId();
+        importConfirmations.entrySet().removeIf(entry -> entry.getValue().expiresAt < System.currentTimeMillis());
+        if (StringUtils.isNotBlank(confirmationToken))
+        {
+            ImportConfirmation confirmation = importConfirmations.get(confirmationToken);
+            if (confirmation == null || !Objects.equals(userId, confirmation.userId)
+                || !digest.equals(confirmation.digest))
+            {
+                throw new ServiceException("导入确认已失效或文件已更换，请重新导入完整文件");
+            }
+            synchronized (confirmation)
+            {
+                if (confirmation.result != null) return new HashMap<>(confirmation.result);
+                Map<String, Object> result = executeImport(file, operName, confirmation, null);
+                confirmation.result = new HashMap<>(result);
+                return result;
+            }
+        }
+        ImportParseResult parseResult;
+        try
+        {
+            parseResult = parseImportFile(file, operName);
+        }
+        catch (ServiceException e)
+        {
+            return failImport(new HashMap<>(Map.of("total", 0, "createdDicts", 0, "createdDictItems", List.of(),
+                "errorCount", 1, "failureStage", "validation")), e.getMessage());
+        }
+        if (parseResult.errors.isEmpty() && !parseResult.pendingDictItems.isEmpty())
+        {
+            if (importConfirmations.size() >= 1000)
+                throw new ServiceException("待确认导入较多，请稍后重新导入完整文件");
+            String token = UUID.randomUUID().toString();
+            Set<String> pendingKeys = new HashSet<>();
+            List<Map<String, Object>> pendingItems = new ArrayList<>();
+            for (PendingDictItem item : parseResult.pendingDictItems)
+            {
+                pendingKeys.add(pendingKey(item));
+                Map<String, Object> pending = describeDictItem(item);
+                pending.put("rowNumbers", item.rowNumbers);
+                pending.put("occurrenceCount", item.rowNumbers.size());
+                pendingItems.add(pending);
+            }
+            importConfirmations.put(token, new ImportConfirmation(userId, digest, pendingKeys));
+            return new HashMap<>(Map.of("status", "confirmation_required", "total", parseResult.totalRows,
+                "confirmationToken", token, "pendingDictItems", pendingItems));
+        }
+        return executeImport(file, operName, null, parseResult);
+    }
+
+    private Map<String, Object> executeImport(MultipartFile file, String operName, ImportConfirmation confirmation,
+        ImportParseResult prechecked)
+    {
+        Map<String, Object> result = new HashMap<>();
+        result.put("total", 0);
+        result.put("success", 0);
+        result.put("skipped", 0);
+        result.put("createdDicts", 0);
+        result.put("failureStage", "validation");
+        List<Map<String, Object>> createdItems = new ArrayList<>();
+        result.put("createdDictItems", createdItems);
+        try
+        {
+            ImportParseResult parsed = prechecked == null ? parseImportFile(file, operName) : prechecked;
+            result.put("total", parsed.totalRows);
+            result.put("errors", parsed.errors);
+            result.put("errorRowCount", parsed.skippedRows);
+            result.put("errorCount", parsed.errors.size());
+            if (!parsed.errors.isEmpty()) return failImport(result, "校验未通过，请修正后重新导入完整文件");
+            if (parsed.totalRows == 0) throw new ServiceException("文件中没有可导入的数据，请填写后重新导入");
+            if (!parsed.pendingDictItems.isEmpty() && (confirmation == null ||
+                parsed.pendingDictItems.stream().anyMatch(item -> !confirmation.pendingKeys.contains(pendingKey(item)))))
+                throw new ServiceException("字典状态已变化，存在尚未确认的新项，请重新导入完整文件");
+            TransactionTemplate dictionaryTransaction = new TransactionTemplate(transactionManager);
+            dictionaryTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+            result.put("failureStage", "dictionary");
+            for (PendingDictItem pending : parsed.pendingDictItems)
+            {
+                Map<String, Object> created = dictionaryTransaction.execute(status -> createConfirmedDictItem(pending, operName));
+                if (created != null) createdItems.add(created);
+                result.put("createdDicts", createdItems.size());
+            }
+            // 重新读取实际编码和启用状态，不能将预检时暂分配的编码写入业务明细。
+            result.put("failureStage", "business");
+            ImportParseResult ready = parsed.pendingDictItems.isEmpty() ? parsed : parseImportFile(file, operName);
+            if (!ready.errors.isEmpty() || !ready.pendingDictItems.isEmpty())
+            {
+                result.put("errors", ready.errors);
+                result.put("errorRowCount", ready.skippedRows);
+                return failImport(result, "字典或模板状态已变化，请重新导入完整文件");
+            }
+            new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+                for (SfWitnessPointTemplate template : ready.validRows)
+                {
+                    template.setCreateBy(operName);
+                    template.setCreateTime(DateUtils.getNowDate());
+                    template.setCreateUserId(SecurityUtils.getUserId());
+                    if (templateMapper.insertWitnessPointTemplate(template) <= 0)
+                        throw new ServiceException("模板明细未成功写入");
+                }
+            });
+            result.put("success", ready.totalRows);
+            result.put("failed", 0);
+            result.put("status", "success");
+            result.remove("failureStage");
             return result;
         }
-
-        // 全部校验通过后才写入自动补充的字典项，避免失败导入产生字典副作用。
-        List<Map<String, Object>> createdDictItems = insertPendingDictItems(parseResult.pendingDictItems);
-        result.put("createdDicts", createdDictItems.size());
-        result.put("createdDictItems", createdDictItems);
-
-        // 全部校验通过，批量导入
-        int successRows = 0;
-        for (SfWitnessPointTemplate template : parseResult.validRows)
+        catch (Exception e)
         {
-            template.setCreateBy(operName);
-            template.setCreateTime(DateUtils.getNowDate());
-            template.setCreateUserId(SecurityUtils.getUserId());
-            if (templateMapper.insertWitnessPointTemplate(template) <= 0)
-            {
-                throw new ServiceException("见证点模板导入失败：模板明细未成功写入");
-            }
-            successRows++;
+            logger.warn("见证点模板导入失败", e);
+            String reason = e instanceof ServiceException ? e.getMessage() : "写入失败，请核对数据后重新导入完整文件";
+            return failImport(result, reason);
         }
-        result.put("success", successRows);
-        result.put("failed", 0);
+    }
+
+    private Map<String, Object> failImport(Map<String, Object> result, String reason)
+    {
+        result.put("status", "failed");
+        result.put("success", 0);
+        result.put("failed", result.get("total"));
+        result.put("failedCount", result.get("total"));
+        result.put("message", reason + "；业务明细均未导入，已成功新增的字典项保留。");
+        if (!(result.get("errors") instanceof List<?> errors) || errors.isEmpty())
+            result.put("errors", List.of(Map.of("reason", reason)));
         return result;
+    }
+
+    private String pendingKey(PendingDictItem item)
+    {
+        return item.dictType + ":" + normalizeText(item.dictData.getDictLabel());
+    }
+
+    private Map<String, Object> describeDictItem(PendingDictItem item)
+    {
+        Map<String, Object> description = new LinkedHashMap<>();
+        description.put("dictType", item.dictType);
+        description.put("dictName", item.dictName);
+        description.put("dictLabel", item.dictData.getDictLabel());
+        description.put("dictValue", item.dictData.getDictValue());
+        return description;
+    }
+
+    private Map<String, Object> createConfirmedDictItem(PendingDictItem item, String operName)
+    {
+        if (!Set.of(WITNESS_POINT_DICT, PLAN_PROCESS_DICT).contains(item.dictType))
+            throw new ServiceException("本次确认不允许新增此字典类型");
+        SfDictType locked = dictTypeMapper.selectDictTypeByTypeForUpdate(item.dictType);
+        if (locked == null || !UserConstants.DICT_NORMAL.equals(locked.getStatus()))
+            throw new ServiceException(item.dictName + "字典类型已停用或不存在");
+        DictContext current = loadDictContext(item.dictType, item.dictName);
+        SfDictData existing = current.items.stream().filter(candidate -> normalizeText(candidate.getDictLabel())
+            .equals(normalizeText(item.dictData.getDictLabel()))).findFirst().orElse(null);
+        if (existing != null)
+        {
+            assertImportDictNotDisabled(item.dictData.getDictLabel(), current, item.dictName);
+            return null;
+        }
+        SfDictData data = item.dictData;
+        data.setDictId(current.dictId);
+        data.setDictValue(nextDictValue(current.items));
+        data.setDictSort(nextDictSort(current.items));
+        data.setCreateBy(operName);
+        Date now = DateUtils.getNowDate();
+        data.setCreateTime(now);
+        data.setUpdateTime(now);
+        if (dictDataService.insertDictData(data) <= 0)
+            throw new ServiceException("新增" + item.dictName + "[" + data.getDictLabel() + "]失败，请重新导入完整文件");
+        return describeDictItem(item);
     }
 
     /**
@@ -788,6 +957,12 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
                     }
                     template.setWitnessPoint(resolveImportDictValue(witnessInput, witnessPoints, "见证点", operName, result));
                     result.validRows.add(template);
+                    for (PendingDictItem pending : result.pendingDictItems)
+                    {
+                        String usedValue = WITNESS_POINT_DICT.equals(pending.dictType)
+                            ? template.getWitnessPoint() : template.getPlanProcess();
+                        if (pending.dictData.getDictValue().equals(usedValue)) pending.rowNumbers.add(i + 1);
+                    }
                 }
                 catch (ImportRowException e)
                 {
@@ -890,8 +1065,8 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         comments.put("productType", "必填，填写产品类型名称。");
         comments.put("isNuclear", "必填，仅可填写：是、否。");
         comments.put("workArea", "必填，仅可填写系统维护的工区。");
-        comments.put("witnessPoint", "必填，仅可填写系统维护的见证点；缺失时按导入规则自动补充启用字典项。");
-        comments.put("planProcess", "必填，仅可填写系统维护的作业计划工序；缺失时按导入规则自动补充启用字典项。");
+        comments.put("witnessPoint", "必填，仅可填写系统维护的见证点；可手填新名称，整批校验通过并确认后新增。");
+        comments.put("planProcess", "必填，仅可填写系统维护的作业计划工序；可手填新名称，整批校验通过并确认后新增。");
         comments.put("matchOffset", "必填，填写-30至30之间的整数，默认0。");
         return comments;
     }
@@ -1164,7 +1339,8 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         SfDictData created = new SfDictData();
         created.setDictId(context.dictId);
         created.setDictLabel(value);
-        created.setDictValue(nextDictValue(context.items));
+        // 预检占位值不能占用真实数字编码，否则后续同名数字输入会误命中待新增项。
+        created.setDictValue("__pending__:" + java.util.UUID.randomUUID());
         created.setDictSort(nextDictSort(context.items));
         created.setStatus(UserConstants.DICT_NORMAL);
         created.setIsDefault(DICT_NOT_DEFAULT);
@@ -1174,52 +1350,22 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         return created.getDictValue();
     }
 
-    /**
-     * 写入整批校验成功后待自动补充的字典项。
-     *
-     * @param pendingDictItems 解析阶段生成且已参与本批次匹配的待创建字典项
-     * @return 本次实际创建的字典类型、名称、标签和编码汇总
-     * @throws ServiceException 任一字典项未成功写入时抛出异常并回滚整个导入事务
-     */
-    private List<Map<String, Object>> insertPendingDictItems(List<PendingDictItem> pendingDictItems)
-    {
-        List<Map<String, Object>> createdItems = new ArrayList<>();
-        for (PendingDictItem pendingItem : pendingDictItems)
-        {
-            SfDictData dictData = pendingItem.dictData;
-            Date now = DateUtils.getNowDate();
-            dictData.setCreateTime(now);
-            dictData.setUpdateTime(now);
-            if (dictDataService.insertDictData(dictData) <= 0)
-            {
-                throw new ServiceException("自动创建" + pendingItem.dictName + "字典项[" + dictData.getDictLabel() + "]失败");
-            }
-            Map<String, Object> createdItem = new LinkedHashMap<>();
-            createdItem.put("dictType", pendingItem.dictType);
-            createdItem.put("dictName", pendingItem.dictName);
-            createdItem.put("dictLabel", dictData.getDictLabel());
-            createdItem.put("dictValue", dictData.getDictValue());
-            createdItems.add(createdItem);
-        }
-        return createdItems;
-    }
-
     private SfDictData findDict(String input, List<SfDictData> items)
     {
         String normalizedInput = normalizeText(input);
+        // 名称优先，避免数字名称被另一字典项的存储编码遮蔽。
         for (SfDictData dict : items)
         {
-            String normalizedValue = normalizeText(StringUtils.defaultString(dict.getDictValue()));
-            String normalizedLabel = normalizeText(StringUtils.defaultString(dict.getDictLabel()));
-            if (normalizedInput.equalsIgnoreCase(normalizedValue)
-                || normalizedInput.equals(normalizedLabel))
-            {
+            if (normalizedInput.equals(normalizeText(StringUtils.defaultString(dict.getDictLabel()))))
                 return dict;
-            }
+        }
+        for (SfDictData dict : items)
+        {
+            if (normalizedInput.equalsIgnoreCase(normalizeText(StringUtils.defaultString(dict.getDictValue()))))
+                return dict;
         }
         return null;
     }
-
     /**
      * 仅按字典实际存储值查找字典项。
      *
@@ -1423,11 +1569,29 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
 
         private final SfDictData dictData;
 
+        private final List<Integer> rowNumbers = new ArrayList<>();
+
         private PendingDictItem(String dictType, String dictName, SfDictData dictData)
         {
             this.dictType = dictType;
             this.dictName = dictName;
             this.dictData = dictData;
+        }
+    }
+
+    private static class ImportConfirmation
+    {
+        private final Long userId;
+        private final String digest;
+        private final Set<String> pendingKeys;
+        private final long expiresAt = System.currentTimeMillis() + CONFIRMATION_TTL_MILLIS;
+        private Map<String, Object> result;
+
+        private ImportConfirmation(Long userId, String digest, Set<String> pendingKeys)
+        {
+            this.userId = userId;
+            this.digest = digest;
+            this.pendingKeys = Set.copyOf(pendingKeys);
         }
     }
 

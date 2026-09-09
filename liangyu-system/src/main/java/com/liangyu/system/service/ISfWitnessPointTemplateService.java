@@ -94,6 +94,9 @@ public interface ISfWitnessPointTemplateService
      */
     Map<String, Object> importWitnessPointTemplate(MultipartFile file, String operName);
 
+    /** 预校验或确认同一文件；令牌只授权本批已展示的见证点、作业计划工序。 */
+    Map<String, Object> importWitnessPointTemplate(MultipartFile file, String operName, String confirmationToken);
+
     /**
      * 检查唯一口径是否未被占用。
      *

@@ -6,6 +6,14 @@ import com.alibaba.fastjson2.JSONObject;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.StringUtils;
 import com.liangyu.common.utils.poi.ExcelUtil;
+import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils;
+import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ErrorDetail;
+import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ImportSummary;
+import java.io.ByteArrayInputStream;
+import java.util.HashSet;
+import java.util.Set;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import com.liangyu.system.domain.SfQualityMonitorRelease;
 import com.liangyu.system.domain.SysWorkflowInstance;
 import com.liangyu.system.domain.SysWorkflowTask;
@@ -33,6 +41,9 @@ import org.springframework.web.multipart.MultipartFile;
 @Service
 public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorReleaseService
 {
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.liangyu.system.service.impl.SfImportTemplateService importTemplateService;
+
     private static final Integer FORM_KEY = BusinessFormKey.QUALITY_RELEASE.code();
     private static final int STATUS_DRAFT = QualityMonitorReleaseStatus.DRAFT.getCode();
     private static final int STATUS_PROCESSING = QualityMonitorReleaseStatus.PROCESSING.getCode();
@@ -55,6 +66,9 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
 
     @Autowired
     private ISysWorkflowInstanceService workflowInstanceService;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     @Override
     public List<SfQualityMonitorRelease> selectQualityMonitorReleaseList(SfQualityMonitorRelease release)
@@ -224,7 +238,8 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
         release.setMonitorStatus(0);
         release.setDelFlag("0");
         release.setCreateBy(operName);
-        releaseMapper.insertQualityMonitorRelease(release);
+        if (releaseMapper.insertQualityMonitorRelease(release) <= 0)
+            throw new ServiceException("质量监装放行未成功写入");
         return selectQualityMonitorReleaseById(release.getReleaseId(), userId);
     }
 
@@ -413,55 +428,88 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
         return selectQualityMonitorReleaseById(current.getReleaseId(), userId);
     }
 
+    /** 全文件校验后在独立事务内创建草稿，失败返回原工作簿错误标注且业务零写入。 */
     @Override
-    @Transactional(rollbackFor = Exception.class)
     public JSONObject importQualityMonitorReleaseDrafts(MultipartFile file, String operName, Long userId)
     {
-        if (file == null || file.isEmpty())
-        {
-            throw new ServiceException("请选择要导入的文件");
-        }
+        if (file == null || file.isEmpty()) throw new ServiceException("请选择要导入的文件");
+        JSONObject result = new JSONObject();
+        result.put("total", 0);
+        result.put("success", 0);
+        JSONArray errors = new JSONArray();
+        result.put("errors", errors);
+        byte[] bytes = null;
+        List<ErrorDetail> details = new ArrayList<>();
         try
         {
+            bytes = file.getBytes();
             ExcelUtil<SfQualityMonitorReleaseExportVo> util = new ExcelUtil<>(SfQualityMonitorReleaseExportVo.class);
-            List<SfQualityMonitorReleaseExportVo> rows = util.importExcel(file.getInputStream());
-            int success = 0;
-            JSONArray errors = new JSONArray();
+            List<SfQualityMonitorReleaseExportVo> rows = util.importExcel(new ByteArrayInputStream(bytes));
+            result.put("total", rows.size());
+            if (rows.isEmpty()) throw new ServiceException("文件中没有可导入的数据");
+            List<SfQualityMonitorRelease> drafts = new ArrayList<>();
+            Set<String> releaseNos = new HashSet<>();
             for (int i = 0; i < rows.size(); i++)
             {
-                SfQualityMonitorRelease draft = fromImportRow(rows.get(i));
                 try
                 {
+                    SfQualityMonitorRelease draft = fromImportRow(rows.get(i));
+                    normalize(draft);
                     validateBasicFields(draft);
-                    insertQualityMonitorRelease(draft, operName, draft.getInitiator(), userId);
-                    success++;
+                    ensureReleaseNoUnique(draft);
+                    if (draft.getReleaseNo() != null && !releaseNos.add(draft.getReleaseNo()))
+                        throw new ServiceException("文件内单据编号重复");
+                    drafts.add(draft);
                 }
                 catch (ServiceException e)
                 {
-                    JSONObject error = new JSONObject();
-                    error.put("row", i + 2);
-                    error.put("message", e.getMessage());
-                    errors.add(error);
+                    int rowNumber = util.getImportedRowNumbers().get(i);
+                    errors.add(Map.of("sheetName", util.getImportedSheetName(), "rowNumber", rowNumber, "message", e.getMessage()));
+                    details.add(new ErrorDetail(util.getImportedSheetName(), rowNumber, null, e.getMessage()));
                 }
             }
-            JSONObject result = new JSONObject();
-            result.put("total", rows.size());
-            result.put("success", success);
-            result.put("failed", errors.size());
-            result.put("errors", errors);
-            return result;
+            result.put("errorRowCount", errors.size());
+            if (errors.isEmpty())
+            {
+                new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+                    for (SfQualityMonitorRelease draft : drafts)
+                        insertQualityMonitorRelease(draft, operName, draft.getInitiator(), userId);
+                });
+                result.put("success", drafts.size());
+                result.put("failed", 0);
+                return result;
+            }
         }
         catch (Exception e)
         {
-            throw new ServiceException("导入质量监装放行失败：" + e.getMessage());
+            String reason = e instanceof ServiceException || e instanceof com.liangyu.common.exception.UtilException
+                ? e.getMessage() : "写入失败，本批业务数据已回滚，请重新导入完整文件";
+            errors.add(Map.of("message", reason));
+            details.add(new ErrorDetail(null, null, null, reason));
         }
+        int total = result.getIntValue("total");
+        result.put("failed", true);
+        result.put("failedCount", total);
+        result.put("errorCount", errors.size());
+        result.put("message", "导入失败，本批业务数据均未导入，请按错误标注修正后重新导入完整文件");
+        try
+        {
+            result.put("errorFileName", ExcelImportErrorFileUtils.markAndSaveDetails(bytes, file.getOriginalFilename(),
+                new ImportSummary(total, 0, total, 0, null), details));
+            result.put("errorWorkbookMode", details.stream().anyMatch(item -> item.rowNumber() != null) ? "row_marked" : "file_summary");
+        }
+        catch (Exception e)
+        {
+            result.put("errorWorkbookMode", "unavailable");
+            result.put("message", errors.isEmpty() ? "文件无法解析，请检查后重新导入" : errors.get(0).toString());
+        }
+        return result;
     }
-
     @Override
     public void writeImportTemplate(HttpServletResponse response)
     {
         ExcelUtil<SfQualityMonitorReleaseExportVo> util = new ExcelUtil<>(SfQualityMonitorReleaseExportVo.class);
-        util.importTemplateExcel(response, "质量监装放行");
+        util.importTemplateExcel(response, "质量监装放行", workbook -> importTemplateService.decorate(workbook, "release"));
     }
 
     @Override
@@ -801,6 +849,9 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
 
     private SfQualityMonitorRelease fromImportRow(SfQualityMonitorReleaseExportVo row)
     {
+        String monitor = trim(row.getEnableMonitor());
+        if (!monitor.isEmpty() && !List.of("是", "否", "0", "1", "true", "false").contains(monitor.toLowerCase(java.util.Locale.ROOT)))
+            throw new ServiceException("监装放行只能填写：是、否；空白按否处理");
         SfQualityMonitorRelease release = new SfQualityMonitorRelease();
         release.setReleaseNo(trimToNull(row.getReleaseNo()));
         release.setProjectName(row.getProjectName());

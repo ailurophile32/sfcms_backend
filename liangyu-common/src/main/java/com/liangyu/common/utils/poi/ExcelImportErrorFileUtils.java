@@ -110,6 +110,14 @@ public final class ExcelImportErrorFileUtils
             || DETAIL_SHEET_NAME.equals(sheetName) || LEGACY_DETAIL_SHEET_NAME.equals(sheetName);
     }
 
+    /** 对完整错误集合按工作表与实际行号去重，文件级错误不虚构行数。 */
+    public static long countErrorRows(List<ErrorDetail> details)
+    {
+        return details.stream().filter(detail -> detail.rowNumber() != null && detail.rowNumber() > 0
+            && StringUtils.isNotBlank(detail.sheetName()))
+            .map(detail -> detail.sheetName() + ":" + detail.rowNumber()).distinct().count();
+    }
+
     /**
      * 从原始工作簿副本生成错误文件。
      *
@@ -328,7 +336,7 @@ public final class ExcelImportErrorFileUtils
     }
 
     /**
-     * 只有后端已给出 Sheet、Excel 行号和 Excel 列号时才标原单元格；文本错误不猜列。
+     * 有真实行号时标整行；只有提供列号才额外标具体单元格，文本错误不猜位置。
      */
     private static List<ErrorMark> errorMarksFromDetails(Workbook workbook, List<ErrorDetail> errorDetails)
     {
@@ -340,14 +348,13 @@ public final class ExcelImportErrorFileUtils
         for (ErrorDetail detail : errorDetails)
         {
             if (detail == null || StringUtils.isBlank(detail.sheetName()) || StringUtils.isBlank(detail.message())
-                || detail.rowNumber() == null || detail.rowNumber() <= 0
-                || detail.columnIndex() == null || detail.columnIndex() <= 0)
+                || detail.rowNumber() == null || detail.rowNumber() <= 0)
             {
                 continue;
             }
             Sheet sheet = workbook.getSheet(detail.sheetName());
             int rowIndex = detail.rowNumber() - 1;
-            int columnIndex = detail.columnIndex() - 1;
+            int columnIndex = detail.columnIndex() == null ? -1 : detail.columnIndex() - 1;
             Row row = sheet == null ? null : sheet.getRow(rowIndex);
             if (row == null)
             {

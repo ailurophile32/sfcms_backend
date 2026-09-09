@@ -66,6 +66,9 @@ import com.liangyu.system.service.ISfSupervisionAgreementService.ImportRowContex
 @RequestMapping("/basicSettings/supervisionAgreement")
 public class SfSupervisionAgreementController extends BaseController
 {
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.liangyu.system.service.impl.SfImportTemplateService importTemplateService;
+
     private static final String SUPERVISOR_PARTY_DICT = "supervisor_party";
 
     @Autowired
@@ -242,6 +245,15 @@ public class SfSupervisionAgreementController extends BaseController
         try
         {
             ExcelUtil<SfSupervisionAgreement> util = new ExcelUtil<SfSupervisionAgreement>(SfSupervisionAgreement.class);
+            Map<String, String> statusValues = new LinkedHashMap<>();
+            List<SfDictData> statuses = dictDataService.selectDictDataByDictType("agreement_status");
+            if (statuses != null) for (SfDictData status : statuses)
+            {
+                if (!"0".equals(status.getStatus())) continue;
+                statusValues.put(status.getDictLabel(), status.getDictValue());
+                statusValues.put(status.getDictValue(), status.getDictValue());
+            }
+            util.setImportValueMapping("agreementStatus", statusValues);
             List<SfSupervisionAgreement> agreementList = util.importExcel(new ByteArrayInputStream(workbookBytes));
             List<ImportRowContext> rowContexts = readImportRowContexts(workbookBytes);
             Map<String, Object> result =
@@ -273,7 +285,7 @@ public class SfSupervisionAgreementController extends BaseController
     public void importTemplate(HttpServletResponse response)
     {
         ExcelUtil<SfSupervisionAgreement> util = new ExcelUtil<SfSupervisionAgreement>(SfSupervisionAgreement.class);
-        util.importTemplateExcel(response, "监造协议台账");
+        util.importTemplateExcel(response, "监造协议台账", workbook -> importTemplateService.decorate(workbook, "agreement"));
     }
 
     /**
@@ -499,9 +511,10 @@ public class SfSupervisionAgreementController extends BaseController
         {
             int total = intValue(result.get("total"));
             int success = intValue(result.get("success"));
-            int failed = Math.max(details.size(), intValue(result.get("failed")));
+            int failed = total;
             result.put("failedCount", failed);
-            result.put("errorCount", failed);
+            result.put("errorCount", details.size());
+            result.put("errorRowCount", ExcelImportErrorFileUtils.countErrorRows(details));
             result.put("errorFileName", ExcelImportErrorFileUtils.markAndSaveDetails(workbookBytes,
                 originalFilename, new ImportSummary(total, success, failed, 0, null, message, null, null),
                 details));

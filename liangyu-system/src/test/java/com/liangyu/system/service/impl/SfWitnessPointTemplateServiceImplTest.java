@@ -62,6 +62,7 @@ class SfWitnessPointTemplateServiceImplTest
     private ISfDictDataService dictDataService;
 
     private MockedStatic<SecurityUtils> securityUtils;
+    private org.springframework.transaction.PlatformTransactionManager transactionManager;
 
     @BeforeEach
     void setUp() throws Exception
@@ -77,6 +78,13 @@ class SfWitnessPointTemplateServiceImplTest
         setField("dictTypeMapper", dictTypeMapper);
         setField("dictDataService", dictDataService);
         setField("sysDictTypeService", sysDictTypeService);
+        transactionManager = mock(org.springframework.transaction.PlatformTransactionManager.class);
+        when(transactionManager.getTransaction(any())).thenAnswer(invocation -> new org.springframework.transaction.support.SimpleTransactionStatus());
+        setField("transactionManager", transactionManager);
+        SfImportTemplateService templates = new SfImportTemplateService();
+        org.springframework.test.util.ReflectionTestUtils.setField(templates, "dictDataService", dictDataService);
+        setField("importTemplateService", templates);
+        when(dictTypeMapper.selectDictTypeByTypeForUpdate(any())).thenAnswer(invocation -> dictTypeMapper.selectDictTypeByType(invocation.getArgument(0)));
 
         when(sysDictTypeService.selectDictDataByType("sys_yes_no"))
             .thenReturn(List.of(systemDict("是", "Y", "Y"), systemDict("否", "N", "N")));
@@ -100,14 +108,20 @@ class SfWitnessPointTemplateServiceImplTest
             return type;
         });
         when(dictDataService.selectDictDataList(argThat(query -> query != null && Long.valueOf(1L).equals(query.getDictId()))))
-            .thenReturn(List.of(dict(1L, "电装（试装）", "area-a", "0", 1L)));
+            .thenReturn(new java.util.ArrayList<>(List.of(dict(1L, "电装（试装）", "area-a", "0", 1L))));
         when(dictDataService.selectDictDataList(argThat(query -> query != null && Long.valueOf(2L).equals(query.getDictId()))))
-            .thenReturn(List.of(dict(2L, "交流阻抗的测定", "1", "0", 1L), dict(2L, "停用见证点", "9", "1", 9L)));
+            .thenReturn(new java.util.ArrayList<>(List.of(dict(2L, "交流阻抗的测定", "1", "0", 1L), dict(2L, "停用见证点", "9", "1", 9L))));
         when(dictDataService.selectDictDataList(argThat(query -> query != null && Long.valueOf(3L).equals(query.getDictId()))))
-            .thenReturn(List.of(dict(3L, "已有工序", "3", "0", 3L)));
+            .thenReturn(new java.util.ArrayList<>(List.of(dict(3L, "已有工序", "3", "0", 3L))));
         when(templateMapper.selectWitnessPointTemplateByMatchKey(any(SfWitnessPointTemplate.class))).thenReturn(null);
         when(templateMapper.insertWitnessPointTemplate(any(SfWitnessPointTemplate.class))).thenReturn(1);
-        when(dictDataService.insertDictData(any(SfDictData.class))).thenReturn(1);
+        when(dictDataService.insertDictData(any(SfDictData.class))).thenAnswer(invocation -> {
+            SfDictData item = invocation.getArgument(0);
+            SfDictData query = new SfDictData();
+            query.setDictId(item.getDictId());
+            dictDataService.selectDictDataList(query).add(item);
+            return 1;
+        });
     }
 
     @AfterEach
@@ -202,7 +216,7 @@ class SfWitnessPointTemplateServiceImplTest
         assertEquals(6, result.get("total"));
         assertEquals(0, result.get("success"));
         assertEquals(6, result.get("failed"));
-        assertEquals(4, result.get("skipped"));
+        assertEquals(4, result.get("errorRowCount"));
         assertEquals(0, result.get("createdDicts"));
         assertEquals(List.of(), result.get("createdDictItems"));
         assertErrorsContain(result, "见证点", "工区", "唯一口径", "匹配修正");
@@ -217,7 +231,12 @@ class SfWitnessPointTemplateServiceImplTest
         MockMultipartFile file = excelFile("见证点模板明细", List.of(headerRow(),
             List.of("1000MW水氢冷", "是", "电装（试装）", "定子装配", "新增见证点", "新增工序", 0)));
 
-        Map<String, Object> result = service.importWitnessPointTemplate(file, "tester");
+        Map<String, Object> preview = service.importWitnessPointTemplate(file, "tester");
+        assertEquals("confirmation_required", preview.get("status"));
+        verify(dictDataService, never()).insertDictData(any());
+        verify(templateMapper, never()).insertWitnessPointTemplate(any());
+        Map<String, Object> result = service.importWitnessPointTemplate(file, "tester", (String) preview.get("confirmationToken"));
+        assertEquals(result, service.importWitnessPointTemplate(file, "tester", (String) preview.get("confirmationToken")));
 
         assertEquals(1, result.get("total"));
         assertEquals(1, result.get("success"));
@@ -255,10 +274,13 @@ class SfWitnessPointTemplateServiceImplTest
             List.of("1000MW水氢冷", "是", "电装（试装）", "定子装配", "新增见证点", "新增工序", 0)));
         when(templateMapper.insertWitnessPointTemplate(any(SfWitnessPointTemplate.class))).thenReturn(0);
 
-        ServiceException exception = assertThrows(ServiceException.class,
-            () -> service.importWitnessPointTemplate(file, "tester"));
-
-        assertEquals("见证点模板导入失败：模板明细未成功写入", exception.getMessage());
+        Map<String, Object> preview = service.importWitnessPointTemplate(file, "tester");
+        Map<String, Object> result = service.importWitnessPointTemplate(file, "tester", (String) preview.get("confirmationToken"));
+        assertEquals("failed", result.get("status"));
+        assertEquals(0, result.get("success"));
+        assertEquals(2, result.get("createdDicts"));
+        verify(transactionManager, times(2)).commit(any());
+        verify(transactionManager).rollback(any());
         verify(dictDataService, times(2)).insertDictData(any(SfDictData.class));
     }
 
@@ -289,9 +311,52 @@ class SfWitnessPointTemplateServiceImplTest
             assertCommentContains(header, 0, "必填");
             assertCommentContains(header, 1, "是、否");
             assertCommentContains(header, 2, "系统维护");
-            assertCommentContains(header, 4, "系统维护");
-            assertCommentContains(header, 6, "-30至30");
+            assertCommentContains(header, 4, "确认后新增");
+            assertCommentContains(header, 6, "-30 至 30");
+            assertEquals("见证点模板明细", workbook.getSheetName(0));
+            assertNotNull(workbook.getSheet("填写说明"));
+            assertNotNull(workbook.getSheet("字典参考"));
         }
+    }
+
+    @Test
+    void confirmationIsBoundToUserAndFileAndCountsReferences() throws Exception
+    {
+        MockMultipartFile file = excelFile("见证点模板明细", List.of(headerRow(),
+            List.of("产品", "是", "电装（试装）", "部件甲", "新见证", "新工序", 0),
+            List.of("产品", "是", "电装（试装）", "部件乙", "新见证", "新工序", 0)));
+        Map<String, Object> preview = service.importWitnessPointTemplate(file, "tester");
+        String token = (String) preview.get("confirmationToken");
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> items = (List<Map<String, Object>>) preview.get("pendingDictItems");
+        assertEquals(2, items.size());
+        assertEquals(List.of(2, 3), items.get(0).get("rowNumbers"));
+        assertEquals(2, items.get(0).get("occurrenceCount"));
+        securityUtils.when(SecurityUtils::getUserId).thenReturn(102L);
+        assertThrows(ServiceException.class, () -> service.importWitnessPointTemplate(file, "tester", token));
+        securityUtils.when(SecurityUtils::getUserId).thenReturn(101L);
+        MockMultipartFile changed = excelFile("见证点模板明细", List.of(headerRow()));
+        assertThrows(ServiceException.class, () -> service.importWitnessPointTemplate(changed, "tester", token));
+        verify(dictDataService, never()).insertDictData(any());
+        verify(templateMapper, never()).insertWitnessPointTemplate(any());
+    }
+
+    @Test
+    void dictionaryFailureEndsRunAndFullReimportConfirmsOnlyRemainingItems() throws Exception
+    {
+        MockMultipartFile file = excelFile("见证点模板明细", List.of(headerRow(),
+            List.of("产品", "是", "电装（试装）", "部件甲", "新见证", "新工序", 0)));
+        when(dictDataService.insertDictData(argThat(item -> item != null && "新见证".equals(item.getDictLabel())))).thenReturn(0);
+        Map<String, Object> preview = service.importWitnessPointTemplate(file, "tester");
+        Map<String, Object> failed = service.importWitnessPointTemplate(file, "tester", (String) preview.get("confirmationToken"));
+        assertEquals("failed", failed.get("status"));
+        assertEquals(1, failed.get("createdDicts"));
+        verify(templateMapper, never()).insertWitnessPointTemplate(any());
+        verify(transactionManager).commit(any());
+        verify(transactionManager).rollback(any());
+        Map<String, Object> next = service.importWitnessPointTemplate(file, "tester");
+        assertEquals("confirmation_required", next.get("status"));
+        assertEquals(1, ((List<?>) next.get("pendingDictItems")).size());
     }
 
     private void assertErrorsContain(Map<String, Object> result, String... fields)
@@ -303,6 +368,20 @@ class SfWitnessPointTemplateServiceImplTest
         {
             assertTrue(errors.stream().anyMatch(error -> field.equals(error.get("field"))));
         }
+    }
+
+    @Test
+    void numericNewLabelCannotBeMistakenForAnotherPendingItemsCode() throws Exception
+    {
+        MockMultipartFile file = excelFile("见证点模板明细", List.of(headerRow(),
+            List.of("1000MW水氢冷", "是", "电装（试装）", "部件一", "新名称", "已有工序", 0),
+            List.of("1000MW水氢冷", "是", "电装（试装）", "部件二", "10", "已有工序", 0)));
+        Map<String, Object> preview = service.importWitnessPointTemplate(file, "tester");
+        assertEquals(2, ((List<?>) preview.get("pendingDictItems")).size());
+        Map<String, Object> result = service.importWitnessPointTemplate(file, "tester", (String) preview.get("confirmationToken"));
+        assertEquals(2, result.get("createdDicts"));
+        assertEquals(2, result.get("success"));
+        verify(templateMapper).insertWitnessPointTemplate(argThat(row -> "部件二".equals(row.getComponentName()) && "11".equals(row.getWitnessPoint())));
     }
 
     private MockMultipartFile excelFile(String sheetName, List<List<Object>> rows) throws Exception

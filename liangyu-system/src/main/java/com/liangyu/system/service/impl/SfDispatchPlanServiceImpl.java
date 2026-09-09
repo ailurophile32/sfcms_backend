@@ -29,6 +29,8 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 import com.liangyu.common.constant.HttpStatus;
 import com.liangyu.common.constant.UserConstants;
@@ -75,6 +77,9 @@ import com.liangyu.system.service.ISfDispatchPlanService;
 @Service
 public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
 {
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.liangyu.system.service.impl.SfImportTemplateService importTemplateService;
+
     private static final String MANUFACTURING_SHEET_NAME = "制造作业计划";
 
     private static final String ACTION_ITEM_SHEET_NAME = "行动项跟踪";
@@ -115,6 +120,9 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
 
     @Autowired
     private ISfDictDataService dictDataService;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     /**
      * 查询生产调度计划元数据。
@@ -205,6 +213,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
                     }
                 }
             }
+            importTemplateService.decorate(workbook, "dispatch");
             workbook.write(response.getOutputStream());
         }
     }
@@ -457,7 +466,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         {
             if (detail.getDetailId() == null)
             {
-                dispatchPlanMapper.insertDispatchPlanDetail(detail);
+                if (dispatchPlanMapper.insertDispatchPlanDetail(detail) <= 0) throw new ServiceException("调度计划明细未成功写入");
             }
             else
             {
@@ -1071,7 +1080,6 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
     }
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> importDispatchPlan(MultipartFile file, String planCycle, String meetingTitle, String operName)
     {
         String normalizedCycle = StringUtils.trimToEmpty(planCycle);
@@ -1141,7 +1149,8 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
                 parseResult.totalRows, 0, parseResult.totalRows, 0, SfDispatchImportStatus.FAILED.getCode(),
                 "数据校验失败，未导入任何数据；请下载错误文件修改后重新上传", parseResult.logErrors, operName);
             failedResult.put("errors", parseResult.responseErrors);
-            failedResult.put("errorCount", parseResult.responseErrors.size());
+            failedResult.put("errorCount", parseResult.logErrors.size());
+            failedResult.put("errorRowCount", parseResult.errorMarks.stream().map(mark -> mark.sheetName() + ":" + mark.rowIndex()).distinct().count());
             attachErrorFile(failedResult, workbookBytes, fileName, parseResult.errorMarks,
                 parseResult.totalRows, 0, parseResult.totalRows, 0);
             return failedResult;
@@ -1166,10 +1175,24 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         plan.setEquipmentRepairCount(parseResult.equipmentRepairCount);
         plan.setStaffCapabilityCount(parseResult.staffCapabilityCount);
         plan.setDetails(parseResult.validRows);
-        insertDispatchPlan(plan, operName);
-
-        return writeImportLog(plan.getPlanId(), normalizedCycle, normalizedTitle, fileName, parseResult.totalRows,
-            parseResult.validRows.size(), 0, 0, SfDispatchImportStatus.SUCCESS.getCode(), null, parseResult.logErrors, operName);
+        try
+        {
+            return new TransactionTemplate(transactionManager).execute(status -> {
+                if (insertDispatchPlan(plan, operName) <= 0) throw new ServiceException("调度计划未成功写入");
+                return writeImportLog(plan.getPlanId(), normalizedCycle, normalizedTitle, fileName, parseResult.totalRows,
+                    parseResult.validRows.size(), 0, 0, SfDispatchImportStatus.SUCCESS.getCode(), null, parseResult.logErrors, operName);
+            });
+        }
+        catch (Exception e)
+        {
+            String reason = e instanceof ServiceException ? e.getMessage() : "写入失败，请重新导入完整文件";
+            addError(setupErrors, 0, null, reason);
+            Map<String, Object> result = writeImportLog(null, normalizedCycle, normalizedTitle, fileName,
+                parseResult.totalRows, 0, parseResult.totalRows, 0, SfDispatchImportStatus.FAILED.getCode(),
+                "本批业务数据已回滚；" + reason, setupErrors, operName);
+            attachErrorFile(result, workbookBytes, fileName, List.of(), parseResult.totalRows, 0, parseResult.totalRows, 0);
+            return result;
+        }
     }
 
     /**
@@ -1256,7 +1279,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         {
             detail.setPlanId(plan.getPlanId());
             prepareDetailForSave(detail, workAreas, planProcesses, true, operName);
-            dispatchPlanMapper.insertDispatchPlanDetail(detail);
+            if (dispatchPlanMapper.insertDispatchPlanDetail(detail) <= 0) throw new ServiceException("调度计划明细未成功写入");
         }
     }
 

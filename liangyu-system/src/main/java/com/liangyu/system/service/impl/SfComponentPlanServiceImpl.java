@@ -33,6 +33,8 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 import com.liangyu.common.constant.HttpStatus;
 import com.liangyu.common.exception.ServiceException;
@@ -70,6 +72,9 @@ import com.liangyu.system.service.ISfDictDataService;
 @Service
 public class SfComponentPlanServiceImpl implements ISfComponentPlanService
 {
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.liangyu.system.service.impl.SfImportTemplateService importTemplateService;
+
     private static final String SHEET_NAME = "部套件计划";
 
     private static final String WORK_AREA_DICT = "work_area";
@@ -100,6 +105,9 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
 
     @Autowired
     private ISfDictDataService dictDataService;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     /**
      * 查询部套件计划元数据。
@@ -777,7 +785,6 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
     }
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> importComponentPlan(MultipartFile file, String planMonth, boolean replace, String operName)
     {
         String normalizedMonth = normalizePlanMonth(planMonth);
@@ -797,6 +804,7 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
             failedResult.put("success", 0);
             failedResult.put("skipped", 0);
             failedResult.put("errorCount", 1);
+            failedResult.put("failed", true);
             failedResult.put("errors", errors);
             attachErrorFile(failedResult, workbookBytes, file.getOriginalFilename(), List.of(), 0, 0, 0, 0);
             return failedResult;
@@ -809,6 +817,7 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
             result.put("success", 0);
             result.put("skipped", parseResult.skippedRows);
             result.put("errorCount", parseResult.skippedRows);
+            result.put("errorRowCount", parseResult.skippedRows);
             result.put("failed", true);
             result.put("failedCount", parseResult.totalRows);
             attachErrorFile(result, workbookBytes, file.getOriginalFilename(), parseResult.errorMarks,
@@ -821,6 +830,7 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
             result.put("skipped", 0);
             // 失败总数取真实跳过行数，不受接口 errors 的 MAX_ERROR_ROWS 上限影响
             result.put("errorCount", parseResult.skippedRows);
+            result.put("errorRowCount", parseResult.skippedRows);
             result.put("failed", true);
             result.put("failedCount", parseResult.totalRows);
             attachErrorFile(result, workbookBytes, file.getOriginalFilename(), parseResult.errorMarks,
@@ -838,6 +848,7 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
                 result.put("skipped", 0);
                 // 失败总数取真实跳过行数，不受接口 errors 的 MAX_ERROR_ROWS 上限影响
                 result.put("errorCount", parseResult.skippedRows);
+            result.put("errorRowCount", parseResult.skippedRows);
                 result.put("failed", true);
                 result.put("failedCount", parseResult.totalRows);
                 attachErrorFile(result, workbookBytes, file.getOriginalFilename(), parseResult.errorMarks,
@@ -846,7 +857,38 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
             }
         }
 
-        SfComponentPlan plan = ensurePlan(normalizedMonth, file.getOriginalFilename(), operName);
+        try
+        {
+            int success = new TransactionTemplate(transactionManager).execute(status ->
+                writeImportedPlan(parseResult, normalizedMonth, replace, file.getOriginalFilename(), operName));
+            result.put("success", success);
+            result.put("failed", false);
+            result.put("failedCount", 0);
+            result.put("skipped", 0);
+            result.put("errorCount", 0);
+        }
+        catch (Exception e)
+        {
+            String reason = e instanceof ServiceException ? e.getMessage() : "写入失败，请重新导入完整文件";
+            if (parseResult.errors.isEmpty()) addError(parseResult.errors, -1, reason);
+            result.put("success", 0);
+            result.put("failed", true);
+            result.put("failedCount", parseResult.totalRows);
+            result.put("skipped", 0);
+            result.put("errorRowCount", parseResult.skippedRows);
+            result.put("errorCount", parseResult.errors.size());
+            result.put("message", "本批业务数据已回滚；" + reason);
+            attachErrorFile(result, workbookBytes, file.getOriginalFilename(), parseResult.errorMarks,
+                parseResult.totalRows, 0, parseResult.totalRows, 0);
+        }
+        return result;
+    }
+
+    /** 在单一事务中建立/恢复月计划、替换明细和刷新统计，任一步失败均回滚。 */
+    private int writeImportedPlan(ImportParseResult parseResult, String normalizedMonth, boolean replace,
+        String originalFilename, String operName)
+    {
+        SfComponentPlan plan = ensurePlan(normalizedMonth, originalFilename, operName);
         if (replace)
         {
             assertPlanNotReferenced(plan.getPlanId());
@@ -868,7 +910,7 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
                 {
                     parseResult.errorMarks.add(location.toErrorMark(reason));
                 }
-                continue;
+                throw new ServiceException(reason);
             }
             int affectedRows;
             if (existed == null)
@@ -892,23 +934,15 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
                 {
                     parseResult.errorMarks.add(location.toErrorMark(reason));
                 }
-                continue;
+                throw new ServiceException(reason);
             }
             successRows++;
         }
         if (successRows > 0)
         {
-            refreshPlanAfterImport(plan, file.getOriginalFilename(), operName);
+            refreshPlanAfterImport(plan, originalFilename, operName);
         }
-        result.put("success", successRows);
-        result.put("skipped", parseResult.skippedRows);
-        result.put("errorCount", parseResult.skippedRows);
-        if (parseResult.skippedRows > 0)
-        {
-            attachErrorFile(result, workbookBytes, file.getOriginalFilename(), parseResult.errorMarks,
-                parseResult.totalRows, successRows, 0, parseResult.skippedRows);
-        }
-        return result;
+        return successRows;
     }
 
     private void collectExistingDetailConflicts(SfComponentPlan plan, ImportParseResult parseResult)
@@ -960,6 +994,7 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
             }
             response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
             FileUtils.setImportTemplateResponseHeader(response, "部套件计划");
+            importTemplateService.decorate(workbook, "component");
             workbook.write(response.getOutputStream());
         }
         catch (IOException e)
