@@ -188,20 +188,31 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         limit 1
     </select>
 
-    <select id="selectNuclearTemplateWitnessPointCandidates" resultMap="SfWitnessPointTemplateResult">
+    <select id="selectTemplateWitnessPointCandidatesByComponentProcess" resultMap="SfWitnessPointTemplateResult">
         select min(template_id) as template_id,
                min(product_type) as product_type,
+               min(work_area_value) as work_area_value,
+               max(work_area_name) as work_area_name,
+               component_name,
                witness_point_value,
                max(witness_point_name) as witness_point_name,
-               plan_process_value,
-               max(plan_process_name) as plan_process_name
+               min(plan_process_value) as plan_process_value,
+               max(plan_process_name) as plan_process_name,
+               min(match_offset) as match_offset
         from sf_witness_point_template
-        where product_type = #{productType}
-          and del_flag = '0'
-          and plan_process_value = #{planProcess}
+        where del_flag = '0'
+          and component_name = #{componentName}
+          <choose>
+              <when test="planProcessValue != null and planProcessValue != ''">
+                  and plan_process_value = #{planProcessValue}
+              </when>
+              <otherwise>
+                  and plan_process_name = #{planProcessName}
+              </otherwise>
+          </choose>
           and witness_point_value is not null
           and witness_point_value != ''
-        group by witness_point_value, plan_process_value
+        group by component_name, witness_point_value
         order by min(template_id) asc
     </select>
 
@@ -268,10 +279,10 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
           <if test="workArea != null and workArea != ''">
               and work_area_value = #{workArea}
           </if>
-          <if test="optionValues != null">
+          <if test="optionValues != null or (selectedValue != null and selectedValue != '')">
               and (
                   <choose>
-                      <when test="optionValues.size() > 0">
+                      <when test="optionValues != null and optionValues.size() > 0">
                           plan_process_value in
                           <foreach collection="optionValues" item="value" open="(" separator="," close=")">
                               #{value}
@@ -283,13 +294,16 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                   </choose>
                   <if test="selectedValue != null and selectedValue != ''">
                       or concat(work_area_value, '::', plan_process_value) = #{selectedValue}
+                      or plan_process_value = #{selectedValue}
                   </if>
               )
           </if>
         group by work_area_value, component_name, plan_process_value
         order by
           <if test="selectedValue != null and selectedValue != ''">
-              case when concat(work_area_value, '::', plan_process_value) = #{selectedValue} then 0 else 1 end,
+              case when concat(work_area_value, '::', plan_process_value) = #{selectedValue}
+                     or plan_process_value = #{selectedValue}
+                   then 0 else 1 end,
           </if>
           plan_process_value asc, work_area_value asc
         limit #{offset}, #{pageSize}
@@ -305,16 +319,15 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         inner join (
             select min(template_id) as template_id
             from sf_witness_point_template
-            where work_area_value = #{workArea}
-              and del_flag = '0'
+            where del_flag = '0'
               and component_name = #{componentName}
               and plan_process_value = #{planProcess}
               and witness_point_value is not null
               and witness_point_value != ''
-              <if test="optionValues != null">
+              <if test="optionValues != null or (selectedValue != null and selectedValue != '')">
                   and (
                       <choose>
-                          <when test="optionValues.size() > 0">
+                          <when test="optionValues != null and optionValues.size() > 0">
                               witness_point_value in
                               <foreach collection="optionValues" item="value" open="(" separator="," close=")">
                                   #{value}

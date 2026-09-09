@@ -56,9 +56,10 @@ public interface SfWitnessPointTemplateMapper
      */
     SfWitnessPointTemplate selectWitnessPointTemplateByMatchKey(SfWitnessPointTemplate template);
 
-    /** 按核电质量计划产品类型和工序查询模板见证点候选，用于来源创建时唯一命中后回填见证点。 */
-    List<SfWitnessPointTemplate> selectNuclearTemplateWitnessPointCandidates(@Param("productType") String productType,
-            @Param("planProcess") String planProcess);
+    /** 按部件和工序查询模板见证点候选，用于质量计划来源创建时唯一命中后回填见证点。 */
+    List<SfWitnessPointTemplate> selectTemplateWitnessPointCandidatesByComponentProcess(
+            @Param("componentName") String componentName, @Param("planProcessValue") String planProcessValue,
+            @Param("planProcessName") String planProcessName);
 
     /** 查询启用模板中的工区去重选项。 */
     List<SfWitnessPointTemplate> selectTemplateWorkAreaOptions();
@@ -78,7 +79,7 @@ public interface SfWitnessPointTemplateMapper
             @Param("selectedValue") String selectedValue, @Param("pageSize") Integer pageSize,
             @Param("offset") Long offset);
 
-    /** 按级联条件、字典值和当前选中项限量查询启用模板中的见证点候选。 */
+    /** 按部件、工序、字典值和当前选中项限量查询启用模板中的见证点候选。 */
     List<SfWitnessPointTemplate> selectTemplateWitnessPointOptions(@Param("workArea") String workArea,
             @Param("componentName") String componentName, @Param("planProcess") String planProcess,
             @Param("optionValues") List<String> optionValues, @Param("selectedValue") String selectedValue,

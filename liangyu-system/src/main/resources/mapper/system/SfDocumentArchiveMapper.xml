@@ -43,6 +43,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="internalPlanId" column="internal_plan_id"/>
         <result property="witnessPointCode" column="witness_point_code"/>
         <result property="witnessPointName" column="witness_point_name"/>
+        <result property="witnessPointType" column="witness_point_type"/>
         <result property="planProcess" column="plan_process"/>
         <result property="plannedWitnessDate" column="planned_witness_date"/>
         <result property="expectedFileCount" column="expected_file_count"/>
@@ -100,8 +101,11 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="jobNo" column="job_no"/>
         <result property="projectName" column="project_name"/>
         <result property="componentName" column="component_name"/>
-        <result property="planProcess" column="plan_process"/>
-        <result property="witnessPoint" column="witness_point"/>
+        <result property="planProcessValue" column="plan_process_value"/>
+        <result property="planProcessName" column="plan_process_name"/>
+        <result property="witnessPointValue" column="witness_point_value"/>
+        <result property="witnessPointName" column="witness_point_name"/>
+        <result property="witnessPointType" column="witness_point_type"/>
         <result property="plannedWitnessDate" column="planned_witness_date"/>
     </resultMap>
 
@@ -119,9 +123,9 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         from sf_document_archive_package p
         left join (
             select package_id,
-                   sum(case when upper(ifnull(witness_point_name, '')) like 'H%' then 1 else 0 end) as h_point_count,
-                   sum(case when upper(ifnull(witness_point_name, '')) like 'W%' then 1 else 0 end) as w_point_count,
-                   sum(case when upper(ifnull(witness_point_name, '')) like 'R%' then 1 else 0 end) as r_point_count
+                   sum(length(upper(ifnull(witness_point_type, ''))) - length(replace(upper(ifnull(witness_point_type, '')), 'H', ''))) as h_point_count,
+                   sum(length(upper(ifnull(witness_point_type, ''))) - length(replace(upper(ifnull(witness_point_type, '')), 'W', ''))) as w_point_count,
+                   sum(length(upper(ifnull(witness_point_type, ''))) - length(replace(upper(ifnull(witness_point_type, '')), 'R', ''))) as r_point_count
             from sf_document_archive_point
             where del_flag = '0'
             group by package_id
@@ -263,7 +267,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <select id="selectPointsByPackageId" parameterType="Long" resultMap="ArchivePointResult">
         select point_id, package_id, internal_plan_id, witness_point_code, witness_point_name,
-               plan_process, planned_witness_date, expected_file_count, uploaded_file_count,
+               witness_point_type, plan_process, planned_witness_date, expected_file_count, uploaded_file_count,
                missing_item_note, sort_order, status, del_flag, create_by, create_time,
                update_by, update_time, remark
         from sf_document_archive_point
@@ -273,11 +277,11 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <insert id="insertPoint" parameterType="com.liangyu.system.domain.SfDocumentArchivePoint" useGeneratedKeys="true" keyProperty="pointId">
         insert into sf_document_archive_point(
-            package_id, internal_plan_id, witness_point_code, witness_point_name, plan_process,
+            package_id, internal_plan_id, witness_point_code, witness_point_name, witness_point_type, plan_process,
             planned_witness_date, expected_file_count, uploaded_file_count, missing_item_note,
             sort_order, status, del_flag, create_by, create_time, update_by, update_time, remark
         ) values (
-            #{packageId}, #{internalPlanId}, #{witnessPointCode}, #{witnessPointName}, #{planProcess},
+            #{packageId}, #{internalPlanId}, #{witnessPointCode}, #{witnessPointName}, #{witnessPointType}, #{planProcess},
             #{plannedWitnessDate}, #{expectedFileCount}, #{uploadedFileCount}, #{missingItemsNote},
             #{sortOrder}, #{status}, '0', #{createBy}, sysdate(), #{updateBy}, sysdate(), #{remark}
         )
@@ -310,6 +314,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         update sf_document_archive_package p
         left join (
             select package_id,
+                   count(1) as witness_count,
                    sum(expected_file_count) as expected_count,
                    sum(uploaded_file_count) as point_uploaded_count,
                    sum(greatest(expected_file_count - uploaded_file_count, 0)) as missing_count
@@ -323,7 +328,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             where del_flag = '0' and upload_status = 1
             group by package_id
         ) att on att.package_id = p.package_id
-        set p.expected_file_count = ifnull(ps.expected_count, 0),
+        set p.witness_point_count = ifnull(ps.witness_count, 0),
+            p.expected_file_count = ifnull(ps.expected_count, 0),
             p.uploaded_file_count = ifnull(att.attachment_count, 0),
             p.completion_rate = case
                 when ifnull(ps.expected_count, 0) = 0 then 0
@@ -383,7 +389,11 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                min(p.planned_witness_date) as plan_start_date,
                max(p.planned_witness_date) as plan_end_date,
                count(1) as witness_point_count,
-               count(1) as expected_file_count
+               sum(greatest(1,
+                   length(upper(ifnull(p.witness_point_type, ''))) - length(replace(upper(ifnull(p.witness_point_type, '')), 'H', ''))
+                 + length(upper(ifnull(p.witness_point_type, ''))) - length(replace(upper(ifnull(p.witness_point_type, '')), 'W', ''))
+                 + length(upper(ifnull(p.witness_point_type, ''))) - length(replace(upper(ifnull(p.witness_point_type, '')), 'R', ''))
+               )) as expected_file_count
         from sf_internal_witness_plan p
         where p.del_flag = '0'
           and p.job_no is not null
@@ -407,14 +417,16 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <select id="selectInternalPlanSnapshot" parameterType="Long" resultMap="InternalWitnessPlanSnapshotResult">
         select p.plan_id, p.source_type, p.job_no, p.project_name,
-               p.component_name, p.plan_process, p.witness_point, p.planned_witness_date
+               p.component_name, p.plan_process_value, p.plan_process_name,
+               p.witness_point_value, p.witness_point_name, p.witness_point_type, p.planned_witness_date
         from sf_internal_witness_plan p
         where p.plan_id = #{planId} and p.del_flag = '0'
     </select>
 
     <select id="selectInternalPlansByJobNo" parameterType="String" resultMap="InternalWitnessPlanSnapshotResult">
         select p.plan_id, p.source_type, p.job_no, p.project_name,
-               p.component_name, p.plan_process, p.witness_point, p.planned_witness_date
+               p.component_name, p.plan_process_value, p.plan_process_name,
+               p.witness_point_value, p.witness_point_name, p.witness_point_type, p.planned_witness_date
         from sf_internal_witness_plan p
         where p.job_no = #{jobNo} and p.del_flag = '0'
         order by p.planned_witness_date asc, p.plan_id asc

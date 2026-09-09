@@ -34,8 +34,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -53,8 +51,6 @@ public class SfDocumentArchiveServiceImpl implements ISfDocumentArchiveService
 {
     private static final String PLAN_PROCESS_DICT = "plan_process";
     private static final String WITNESS_POINT_DICT = "witness_point";
-    private static final Pattern WITNESS_POINT_TYPE_PATTERN = Pattern.compile(
-            "(^|[\\s（(])([HWR])\\s*点?([\\s）)]|$)", Pattern.CASE_INSENSITIVE);
 
     private static final Set<String> ALLOWED_EXTENSIONS = Set.of("bmp", "gif", "jpg", "jpeg", "png", "doc",
             "docx", "xls", "xlsx", "ppt", "pptx", "txt", "rar", "zip", "gz", "bz2", "mp4", "avi",
@@ -372,11 +368,12 @@ public class SfDocumentArchiveServiceImpl implements ISfDocumentArchiveService
                 .filter(Objects::nonNull).min(Date::compareTo).orElse(null));
         archivePackage.setPlanEndDate(sourceRows.stream().map(SfInternalWitnessPlan::getPlannedWitnessDate)
                 .filter(Objects::nonNull).max(Date::compareTo).orElse(null));
+        int expectedFileCount = sourceRows.stream().mapToInt(this::expectedArchiveFileCount).sum();
         archivePackage.setWitnessPointCount(sourceRows.size());
-        archivePackage.setExpectedFileCount(sourceRows.size());
+        archivePackage.setExpectedFileCount(expectedFileCount);
         archivePackage.setUploadedFileCount(0);
         archivePackage.setCompletionRate(BigDecimal.ZERO);
-        archivePackage.setMissingItemCount(sourceRows.size());
+        archivePackage.setMissingItemCount(expectedFileCount);
         archivePackage.setStatus(SfDocumentArchivePackageStatus.ARCHIVING.getCode());
         archivePackage.setCreateBy(username);
         archivePackage.setUpdateBy(username);
@@ -389,15 +386,18 @@ public class SfDocumentArchiveServiceImpl implements ISfDocumentArchiveService
         SfDocumentArchivePoint point = new SfDocumentArchivePoint();
         String witnessPointValue = trimToEmpty(source.getWitnessPointValue());
         String planProcessValue = trimToEmpty(source.getPlanProcessValue());
+        String witnessPointType = normalizeWitnessPointType(source.getWitnessPointType());
+        int expectedFileCount = expectedArchiveFileCount(source);
         point.setPackageId(packageId);
         point.setInternalPlanId(source.getPlanId());
         point.setWitnessPointCode(witnessPointValue);
         point.setWitnessPointName(firstNotBlank(source.getWitnessPointName(), dictLabel(witnessPointLabels, witnessPointValue)));
+        point.setWitnessPointType(witnessPointType);
         point.setPlanProcess(firstNotBlank(source.getPlanProcessName(), dictLabel(planProcessLabels, planProcessValue)));
         point.setPlannedWitnessDate(source.getPlannedWitnessDate());
-        point.setExpectedFileCount(1);
+        point.setExpectedFileCount(expectedFileCount);
         point.setUploadedFileCount(0);
-        point.setMissingItemsNote("缺少 1 项见证点资料");
+        point.setMissingItemsNote("缺少 " + expectedFileCount + " 项见证点资料");
         point.setSortOrder(index + 1);
         point.setStatus(SfDocumentArchivePointStatus.PENDING.getCode());
         point.setCreateBy(username);
@@ -445,7 +445,7 @@ public class SfDocumentArchiveServiceImpl implements ISfDocumentArchiveService
         archivePackage.setProjectTypeLabel(SfDocumentArchiveProjectType.labelOf(archivePackage.getProjectType()));
         archivePackage.setStatusLabel(SfDocumentArchivePackageStatus.labelOf(archivePackage.getStatus()));
         archivePackage.setPlanDateRange(dateRange(archivePackage.getPlanStartDate(), archivePackage.getPlanEndDate()));
-        archivePackage.setWitnessPointSummary(String.format("%s (H%s/W%s/R%s)",
+        archivePackage.setWitnessPointSummary(String.format("%s 个见证点（H%s/W%s/R%s）",
                 nvl(archivePackage.getWitnessPointCount()), nvl(archivePackage.getHPointCount()),
                 nvl(archivePackage.getWPointCount()), nvl(archivePackage.getRPointCount())));
         archivePackage.setFileCountText(nvl(archivePackage.getUploadedFileCount()) + " / "
@@ -462,26 +462,50 @@ public class SfDocumentArchiveServiceImpl implements ISfDocumentArchiveService
         String witnessPointName = trimToEmpty(point.getWitnessPointName());
         if (witnessPointName.isEmpty() || witnessPointName.equals(witnessPointCode))
         {
-            point.setWitnessPointName(dictLabel(witnessPointLabels, witnessPointCode));
+            point.setWitnessPointName(firstNotBlank(dictLabel(witnessPointLabels, witnessPointCode), witnessPointName));
         }
-        point.setPlanProcess(dictLabel(planProcessLabels, trimToEmpty(point.getPlanProcess())));
+        String planProcess = trimToEmpty(point.getPlanProcess());
+        point.setPlanProcess(firstNotBlank(dictLabel(planProcessLabels, planProcess), planProcess));
     }
 
     private Integer countPointType(List<SfDocumentArchivePoint> points, String typeCode)
     {
-        return (int) points.stream().filter(point -> typeCode.equals(pointTypeCode(point))).count();
+        return points.stream().mapToInt(point -> countControlPointType(point.getWitnessPointType(), typeCode)).sum();
     }
 
-    private String pointTypeCode(SfDocumentArchivePoint point)
+    /**
+     * 资料归档的见证点目录按厂内计划行保存，但应上传资料按核电控制点串中的实际 H/W/R 数量计算。
+     */
+    private int expectedArchiveFileCount(SfInternalWitnessPlan source)
     {
-        String text = String.join(" ", trimToEmpty(point.getWitnessPointName()),
-                trimToEmpty(point.getWitnessPointCode()), trimToEmpty(point.getPlanProcess())).toUpperCase();
-        if (Set.of("H", "W", "R").contains(text))
+        int controlPointCount = controlPointCount(source == null ? null : source.getWitnessPointType());
+        return controlPointCount > 0 ? controlPointCount : 1;
+    }
+
+    private int controlPointCount(String witnessPointType)
+    {
+        return countControlPointType(witnessPointType, "H") + countControlPointType(witnessPointType, "W")
+                + countControlPointType(witnessPointType, "R");
+    }
+
+    private int countControlPointType(String witnessPointType, String typeCode)
+    {
+        String normalized = normalizeWitnessPointType(witnessPointType);
+        char expected = typeCode.charAt(0);
+        int count = 0;
+        for (int index = 0; index < normalized.length(); index++)
         {
-            return text;
+            if (normalized.charAt(index) == expected)
+            {
+                count++;
+            }
         }
-        Matcher matcher = WITNESS_POINT_TYPE_PATTERN.matcher(text);
-        return matcher.find() ? matcher.group(2).toUpperCase() : "";
+        return count;
+    }
+
+    private String normalizeWitnessPointType(String witnessPointType)
+    {
+        return trimToEmpty(witnessPointType).toUpperCase();
     }
 
     private void updateExportTime(List<SfDocumentArchivePackage> list, String username)

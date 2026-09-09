@@ -1313,13 +1313,12 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         SfInternalWitnessPlan snapshot = internalWitnessPlanMapper.selectNuclearPlanSnapshot(sourcePlanId);
         String formJson = internalWitnessPlanMapper.selectNuclearPlanFormJson(sourcePlanId);
         String componentName = extractNuclearComponentName(formJson);
-        String productType = extractNuclearProductType(formJson);
         List<SfInternalWitnessPlan> values = new ArrayList<>();
         JSONArray processRows = parseFormRows(formJson, "processRows");
         for (int i = 0; i < processRows.size(); i++)
         {
             JSONObject row = processRows.getJSONObject(i);
-            addNuclearPoint(values, snapshot, componentName, productType, row, i, "processRows",
+            addNuclearPoint(values, snapshot, componentName, row, i, "processRows",
                     new String[] { "notificationPoint1", "notificationPoint2" },
                     new String[] { "通知点I", "通知点II" }, "desc");
         }
@@ -1327,7 +1326,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         for (int i = 0; i < qualityRows.size(); i++)
         {
             JSONObject row = qualityRows.getJSONObject(i);
-            addNuclearPoint(values, snapshot, componentName, productType, row, i, "qualityRows",
+            addNuclearPoint(values, snapshot, componentName, row, i, "qualityRows",
                     new String[] { "pointA", "pointB", "pointC" },
                     new String[] { "A点", "B点", "C点" }, "procedure");
         }
@@ -1510,7 +1509,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     public List<Map<String, Object>> selectTemplateWitnessPointOptions(String workArea, String componentName,
             String planProcess, String keyword, String selectedValue, Integer pageNum, Integer pageSize)
     {
-        if (StringUtils.isBlank(workArea) || StringUtils.isBlank(componentName) || StringUtils.isBlank(planProcess))
+        if (StringUtils.isBlank(componentName) || StringUtils.isBlank(planProcess))
         {
             return List.of();
         }
@@ -2591,9 +2590,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         boolean nuclearSource = Objects.equals(plan.getSourceType(), SfInternalWitnessPlanSourceType.NUCLEAR_PLAN.getCode());
         if (insert && nuclearSource)
         {
-            applyNuclearTemplateWitnessPoint(plan, extractNuclearProductType(
-                    internalWitnessPlanMapper.selectNuclearPlanFormJson(plan.getSourcePlanId())),
-                    plan.getPlanProcessValue());
+            applyNuclearTemplateWitnessPoint(plan);
             plan.setMatchStatus(StringUtils.isBlank(plan.getWitnessPointValue())
                     ? SfInternalWitnessMatchStatus.UNMATCHED.getCode() : SfInternalWitnessMatchStatus.MATCHED.getCode());
         }
@@ -2779,7 +2776,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
      * 核电质量计划按明细行生成厂内见证候选，A/B/C 或 I/II 的列位用合并控制点串保留下来。
      */
     private void addNuclearPoint(List<SfInternalWitnessPlan> values, SfInternalWitnessPlan snapshot,
-            String componentName, String productType, JSONObject row, int rowIndex, String rowGroup, String[] pointKeys,
+            String componentName, JSONObject row, int rowIndex, String rowGroup, String[] pointKeys,
             String[] pointNames, String processKey)
     {
         String pointType = buildNuclearPointType(row, pointKeys);
@@ -2806,7 +2803,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         plan.setWitnessPointType(pointType);
         plan.setSourcePointName(String.join("/", pointNames));
         plan.setSourcePointType(pointType);
-        applyNuclearTemplateWitnessPoint(plan, productType, processSnapshot.value());
+        applyNuclearTemplateWitnessPoint(plan);
         plan.setBasisFileNo(firstText(row, "appDocNo", "docNo", "basisFileNo"));
         plan.setVersion(firstText(row, "appRev", "docRev", "version", "rev"));
         plan.setRecordNo(firstText(row, "recordNo"));
@@ -2817,9 +2814,9 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     }
 
     /**
-     * 核电来源创建时见证点只允许来自模板唯一命中；未命中或多个不同见证点时留空交给编辑页补录。
+     * 质量计划来源创建时，见证点只允许来自当前部件和工序的模板唯一命中。
      */
-    private void applyNuclearTemplateWitnessPoint(SfInternalWitnessPlan plan, String productType, String planProcessValue)
+    private void applyNuclearTemplateWitnessPoint(SfInternalWitnessPlan plan)
     {
         if (plan == null)
         {
@@ -2828,14 +2825,16 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         plan.setTemplateId(null);
         plan.setWitnessPointValue("");
         plan.setWitnessPointName("");
-        String product = StringUtils.trimToEmpty(productType);
-        String process = StringUtils.trimToEmpty(planProcessValue);
-        if (StringUtils.isBlank(product) || StringUtils.isBlank(process))
+        String componentName = StringUtils.trimToEmpty(plan.getComponentName());
+        String processValue = StringUtils.trimToEmpty(plan.getPlanProcessValue());
+        String processName = StringUtils.trimToEmpty(plan.getPlanProcessName());
+        if (StringUtils.isBlank(componentName) || (StringUtils.isBlank(processValue) && StringUtils.isBlank(processName)))
         {
             return;
         }
         SfWitnessPointTemplate template = uniqueNuclearTemplateWitnessPoint(
-                witnessPointTemplateMapper.selectNuclearTemplateWitnessPointCandidates(product, process));
+                witnessPointTemplateMapper.selectTemplateWitnessPointCandidatesByComponentProcess(
+                        componentName, processValue, processName));
         if (template == null)
         {
             return;

@@ -64,8 +64,10 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="projectName" column="project_name"/>
         <result property="planBasis" column="plan_basis"/>
         <result property="componentName" column="component_name"/>
-        <result property="planProcess" column="plan_process"/>
-        <result property="witnessPoint" column="witness_point"/>
+        <result property="planProcessValue" column="plan_process_value"/>
+        <result property="planProcessName" column="plan_process_name"/>
+        <result property="witnessPointValue" column="witness_point_value"/>
+        <result property="witnessPointName" column="witness_point_name"/>
         <result property="plannedWitnessDate" column="planned_witness_date"/>
         <result property="noticeWorkDays" column="notice_work_days"/>
         <result property="noticeDate" column="notice_date"/>
@@ -73,7 +75,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="ownerName" column="owner_name"/>
         <result property="planStatus" column="plan_status"/>
         <result property="isAb" column="is_ab"/>
-        <result property="workArea" column="work_area"/>
+        <result property="workAreaValue" column="work_area_value"/>
+        <result property="workAreaName" column="work_area_name"/>
         <result property="matchOffset" column="match_offset"/>
         <result property="serialNo" column="serial_no"/>
         <result property="witnessNoticeDate" column="witness_notice_date"/>
@@ -155,9 +158,10 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </select>
 
     <select id="selectCandidateInternalWitnessPlanList" parameterType="com.liangyu.system.domain.SfInternalWitnessPlan" resultMap="CandidatePlanResult">
-        select p.plan_id, p.job_no, p.project_name, p.plan_basis, p.component_name, p.plan_process,
-               p.witness_point, p.planned_witness_date, p.notice_work_days, p.notice_date,
-               p.owner_user_id, p.owner_name, p.plan_status, p.is_ab, p.work_area,
+        select p.plan_id, p.job_no, p.project_name, p.plan_basis, p.component_name,
+               p.plan_process_value, p.plan_process_name, p.witness_point_value, p.witness_point_name,
+               p.planned_witness_date, p.notice_work_days, p.notice_date,
+               p.owner_user_id, p.owner_name, p.plan_status, p.is_ab, p.work_area_value, p.work_area_name,
                p.match_offset, p.serial_no, p.witness_notice_date, p.linked_notice_no,
                p.attachment_json, p.del_flag
         from sf_internal_witness_plan p
@@ -170,14 +174,19 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             )
             <if test="jobNo != null and jobNo != ''">AND p.job_no like concat('%', #{jobNo}, '%')</if>
             <if test="componentName != null and componentName != ''">AND p.component_name like concat('%', #{componentName}, '%')</if>
-            <if test="witnessPoint != null and witnessPoint != ''">AND p.witness_point like concat('%', #{witnessPoint}, '%')</if>
+            <if test="witnessPointValue != null and witnessPointValue != ''">
+                AND (p.witness_point_value like concat('%', #{witnessPointValue}, '%')
+                     OR p.witness_point_name like concat('%', #{witnessPointValue}, '%'))
+            </if>
             <if test="filter != null and filter != ''">
                 AND (
                     p.job_no like concat('%', #{filter}, '%')
                     OR p.project_name like concat('%', #{filter}, '%')
                     OR p.component_name like concat('%', #{filter}, '%')
-                    OR p.plan_process like concat('%', #{filter}, '%')
-                    OR p.witness_point like concat('%', #{filter}, '%')
+                    OR p.plan_process_value like concat('%', #{filter}, '%')
+                    OR p.plan_process_name like concat('%', #{filter}, '%')
+                    OR p.witness_point_value like concat('%', #{filter}, '%')
+                    OR p.witness_point_name like concat('%', #{filter}, '%')
                 )
             </if>
         </where>
@@ -219,9 +228,10 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </select>
 
     <select id="selectInternalWitnessPlanById" parameterType="Long" resultMap="CandidatePlanResult">
-        select p.plan_id, p.job_no, p.project_name, p.plan_basis, p.component_name, p.plan_process,
-               p.witness_point, p.planned_witness_date, p.notice_work_days, p.notice_date,
-               p.owner_user_id, p.owner_name, p.plan_status, p.is_ab, p.work_area,
+        select p.plan_id, p.job_no, p.project_name, p.plan_basis, p.component_name,
+               p.plan_process_value, p.plan_process_name, p.witness_point_value, p.witness_point_name,
+               p.planned_witness_date, p.notice_work_days, p.notice_date,
+               p.owner_user_id, p.owner_name, p.plan_status, p.is_ab, p.work_area_value, p.work_area_name,
                p.match_offset, p.serial_no, p.witness_notice_date, p.linked_notice_no,
                p.attachment_json, p.del_flag
         from sf_internal_witness_plan p
@@ -229,9 +239,10 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </select>
 
     <select id="selectInternalWitnessPlanByIdForUpdate" parameterType="Long" resultMap="CandidatePlanResult">
-        select p.plan_id, p.job_no, p.project_name, p.plan_basis, p.component_name, p.plan_process,
-               p.witness_point, p.planned_witness_date, p.notice_work_days, p.notice_date,
-               p.owner_user_id, p.owner_name, p.plan_status, p.is_ab, p.work_area,
+        select p.plan_id, p.job_no, p.project_name, p.plan_basis, p.component_name,
+               p.plan_process_value, p.plan_process_name, p.witness_point_value, p.witness_point_name,
+               p.planned_witness_date, p.notice_work_days, p.notice_date,
+               p.owner_user_id, p.owner_name, p.plan_status, p.is_ab, p.work_area_value, p.work_area_name,
                p.match_offset, p.serial_no, p.witness_notice_date, p.linked_notice_no,
                p.attachment_json, p.del_flag
         from sf_internal_witness_plan p
