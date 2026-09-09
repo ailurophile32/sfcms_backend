@@ -3,6 +3,7 @@ package com.liangyu.common.config.serializer;
 import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.ResolverStyle;
@@ -23,8 +24,14 @@ import tools.jackson.databind.ValueDeserializer;
  */
 public class FlexibleDateDeserializer extends ValueDeserializer<Date>
 {
+    private static final Pattern COMPACT_DATE_PATTERN =
+        Pattern.compile("^(\\d{4})(\\d{2})(\\d{2})$");
+
     private static final Pattern DATE_ONLY_PATTERN =
         Pattern.compile("^(\\d{2}|\\d{4})[-/.](\\d{1,2})[-/.](\\d{1,2})$");
+
+    private static final Pattern DATE_TIME_PATTERN =
+        Pattern.compile("^(\\d{2}|\\d{4})[-/.](\\d{1,2})[-/.](\\d{1,2})[ T](\\d{1,2}):(\\d{1,2})(?::(\\d{1,2}))?$");
 
     private static final DateTimeFormatter LEGACY_DATE_TIME_FORMATTER =
         DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss").withResolverStyle(ResolverStyle.STRICT);
@@ -50,7 +57,24 @@ public class FlexibleDateDeserializer extends ValueDeserializer<Date>
         }
 
         ZoneId effectiveZoneId = zoneId == null ? ZoneId.systemDefault() : zoneId;
-        String normalized = text.replace('年', '-').replace('月', '-').replace("日", "");
+
+        // 兼容 8 位紧凑纯数字：20260531
+        Matcher compactMatcher = COMPACT_DATE_PATTERN.matcher(text);
+        if (compactMatcher.matches())
+        {
+            int year = Integer.parseInt(compactMatcher.group(1));
+            int month = Integer.parseInt(compactMatcher.group(2));
+            int day = Integer.parseInt(compactMatcher.group(3));
+            LocalDate date = LocalDate.of(year, month, day);
+            return Date.from(date.atStartOfDay(effectiveZoneId).toInstant());
+        }
+
+        // 中文单位与分隔符混排归一化，支持如 2026年/5月/31日、26年/5月/31日、2026年5月31日
+        String normalized = text.replace("日", "");
+        normalized = normalized.replaceAll("年[/._-]?", "-");
+        normalized = normalized.replaceAll("月[/._-]?", "-");
+        normalized = normalized.replaceAll("-+", "-");
+
         Matcher matcher = DATE_ONLY_PATTERN.matcher(normalized);
         if (matcher.matches())
         {
@@ -66,8 +90,57 @@ public class FlexibleDateDeserializer extends ValueDeserializer<Date>
             return Date.from(date.atStartOfDay(effectiveZoneId).toInstant());
         }
 
+        Matcher dateTimeMatcher = DATE_TIME_PATTERN.matcher(normalized);
+        if (dateTimeMatcher.matches())
+        {
+            int year = Integer.parseInt(dateTimeMatcher.group(1));
+            if (dateTimeMatcher.group(1).length() == 2)
+            {
+                year += 2000;
+            }
+            LocalDate date = LocalDate.of(
+                year,
+                Integer.parseInt(dateTimeMatcher.group(2)),
+                Integer.parseInt(dateTimeMatcher.group(3)));
+            int hour = Integer.parseInt(dateTimeMatcher.group(4));
+            int minute = Integer.parseInt(dateTimeMatcher.group(5));
+            String secondStr = dateTimeMatcher.group(6);
+            int second = secondStr != null ? Integer.parseInt(secondStr) : 0;
+            LocalTime time = java.time.LocalTime.of(hour, minute, second);
+            return Date.from(LocalDateTime.of(date, time).atZone(effectiveZoneId).toInstant());
+        }
+
         LocalDateTime dateTime = LocalDateTime.parse(text, LEGACY_DATE_TIME_FORMATTER);
         return Date.from(dateTime.atZone(effectiveZoneId).toInstant());
+    }
+
+    /**
+     * 判断文本是否符合年月日/日期时间的基础结构（用于区分结构匹配但日历非法的输入与非日期输入）。
+     *
+     * @param value 待检测的字符串
+     * @return 若符合紧凑纯数字、分隔符或中文年月日格式返回 true，否则返回 false
+     */
+    public static boolean isDatePatternMatched(String value)
+    {
+        if (value == null)
+        {
+            return false;
+        }
+        String text = value.trim();
+        if (text.isEmpty())
+        {
+            return false;
+        }
+        if (COMPACT_DATE_PATTERN.matcher(text).matches())
+        {
+            return true;
+        }
+        String normalized = text.replace("日", "");
+        normalized = normalized.replaceAll("年[/._-]?", "-");
+        normalized = normalized.replaceAll("月[/._-]?", "-");
+        normalized = normalized.replaceAll("-+", "-");
+        return DATE_ONLY_PATTERN.matcher(normalized).matches()
+            || DATE_TIME_PATTERN.matcher(normalized).matches();
     }
 
     /**
