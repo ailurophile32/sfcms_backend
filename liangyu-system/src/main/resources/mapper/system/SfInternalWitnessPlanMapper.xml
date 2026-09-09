@@ -17,8 +17,11 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="projectName"        column="project_name"        />
         <result property="planBasis"          column="plan_basis"          />
         <result property="componentName"      column="component_name"      />
-        <result property="planProcess"        column="plan_process"        />
-        <result property="witnessPoint"       column="witness_point"       />
+        <result property="planProcessValue"   column="plan_process_value"  />
+        <result property="planProcessName"    column="plan_process_name"   />
+        <result property="witnessPointValue"  column="witness_point_value" />
+        <result property="witnessPointName"   column="witness_point_name"  />
+        <result property="witnessPointType"   column="witness_point_type"  />
         <result property="plannedWitnessDate" column="planned_witness_date"/>
         <result property="noticeWorkDays"     column="notice_work_days"    />
         <result property="noticeDate"         column="notice_date"         />
@@ -28,7 +31,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="witnessResult"      column="witness_result"      />
         <result property="isAb"               column="is_ab"               />
         <result property="isAbLabel"          column="is_ab_label"         />
-        <result property="workArea"           column="work_area"           />
+        <result property="workAreaValue"      column="work_area_value"     />
+        <result property="workAreaName"       column="work_area_name"      />
         <result property="matchOffset"        column="match_offset"        />
         <result property="onlineFlowFlag"     column="online_flow_flag"    />
         <result property="responsibleAreaJson" column="responsible_area_json"/>
@@ -56,9 +60,11 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         select p.plan_id, p.source_type, p.source_plan_id, p.source_detail_id, p.source_row_key,
                p.template_id, p.workflow_instance_id, p.active_key, p.job_no, p.project_name,
                p.plan_basis,
-               p.component_name, p.plan_process, p.witness_point,
+               p.component_name, p.plan_process_value, p.plan_process_name,
+               p.witness_point_value, p.witness_point_name, p.witness_point_type,
                p.planned_witness_date, p.notice_work_days, p.notice_date, p.owner_user_id, p.owner_name,
-               p.plan_status, p.witness_result, p.is_ab, p.work_area, p.match_offset, p.online_flow_flag,
+               p.plan_status, p.witness_result, p.is_ab, p.work_area_value, p.work_area_name,
+               p.match_offset, p.online_flow_flag,
                p.responsible_area_json, p.reason, p.serial_no, p.witness_notice_date, p.ncr_no,
                p.linked_notice_no, p.linked_work_order_no, p.attachment_json, p.match_status, p.del_flag,
                p.create_by, p.create_time, p.update_by, p.update_time, p.remark
@@ -74,7 +80,9 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="planStatus != null">AND p.plan_status = #{planStatus}</if>
             <if test="jobNo != null and jobNo != ''">AND p.job_no like concat('%', #{jobNo}, '%')</if>
             <if test="projectName != null and projectName != ''">AND p.project_name like concat('%', #{projectName}, '%')</if>
-            <if test="workArea != null and workArea != ''">AND p.work_area = #{workArea}</if>
+            <if test="workAreaValue != null and workAreaValue != ''">
+                AND p.work_area_value = #{workAreaValue}
+            </if>
             <if test="ownerName != null and ownerName != ''">AND p.owner_name like concat('%', #{ownerName}, '%')</if>
             <if test="planIds != null and planIds.length > 0">
                 AND p.plan_id in
@@ -88,10 +96,14 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                     OR p.project_name like concat('%', #{filter}, '%')
                     OR cast(p.plan_basis as char) like concat('%', #{filter}, '%')
                     OR p.component_name like concat('%', #{filter}, '%')
-                    OR p.plan_process like concat('%', #{filter}, '%')
-                    OR p.witness_point like concat('%', #{filter}, '%')
+                    OR p.plan_process_value like concat('%', #{filter}, '%')
+                    OR p.plan_process_name like concat('%', #{filter}, '%')
+                    OR p.witness_point_value like concat('%', #{filter}, '%')
+                    OR p.witness_point_name like concat('%', #{filter}, '%')
+                    OR p.witness_point_type like concat('%', #{filter}, '%')
                     OR p.owner_name like concat('%', #{filter}, '%')
-                    OR p.work_area like concat('%', #{filter}, '%')
+                    OR p.work_area_value like concat('%', #{filter}, '%')
+                    OR p.work_area_name like concat('%', #{filter}, '%')
                     OR p.reason like concat('%', #{filter}, '%')
                     OR date_format(p.planned_witness_date, '%Y-%m-%d') like concat('%', #{filter}, '%')
                     OR date_format(p.notice_date, '%Y-%m-%d') like concat('%', #{filter}, '%')
@@ -121,18 +133,24 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <insert id="insertInternalWitnessPlan" parameterType="com.liangyu.system.domain.SfInternalWitnessPlan" useGeneratedKeys="true" keyProperty="planId">
         insert into sf_internal_witness_plan(
             source_type, source_plan_id, source_detail_id, source_row_key, template_id, workflow_instance_id,
-            active_key, job_no, project_name, plan_basis, component_name, plan_process, witness_point,
+            active_key, job_no, project_name, plan_basis, component_name,
+            plan_process_value, plan_process_name,
+            witness_point_value, witness_point_name, witness_point_type,
             planned_witness_date, notice_work_days, notice_date, owner_user_id, owner_name,
-            plan_status, witness_result, is_ab, work_area, match_offset, online_flow_flag, responsible_area_json,
+            plan_status, witness_result, is_ab, work_area_value, work_area_name,
+            match_offset, online_flow_flag, responsible_area_json,
             reason, serial_no, witness_notice_date, ncr_no, linked_notice_no, linked_work_order_no, attachment_json,
             match_status, del_flag, remark,
             <if test="createBy != null and createBy != ''">create_by,</if>
             create_time, update_time
         ) values (
             #{sourceType}, #{sourcePlanId}, #{sourceDetailId}, #{sourceRowKey}, #{templateId}, #{workflowInstanceId},
-            #{activeKey}, #{jobNo}, #{projectName}, #{planBasis}, #{componentName}, #{planProcess}, #{witnessPoint},
+            #{activeKey}, #{jobNo}, #{projectName}, #{planBasis}, #{componentName},
+            #{planProcessValue}, #{planProcessName},
+            #{witnessPointValue}, #{witnessPointName}, #{witnessPointType},
             #{plannedWitnessDate}, #{noticeWorkDays}, #{noticeDate}, #{ownerUserId}, #{ownerName},
-            #{planStatus}, #{witnessResult}, #{isAb}, #{workArea}, #{matchOffset}, #{onlineFlowFlag}, #{responsibleAreaJson},
+            #{planStatus}, #{witnessResult}, #{isAb}, #{workAreaValue}, #{workAreaName},
+            #{matchOffset}, #{onlineFlowFlag}, #{responsibleAreaJson},
             #{reason}, #{serialNo}, #{witnessNoticeDate}, #{ncrNo}, #{linkedNoticeNo}, #{linkedWorkOrderNo}, #{attachmentJson},
             #{matchStatus}, '0', #{remark},
             <if test="createBy != null and createBy != ''">#{createBy},</if>
@@ -154,8 +172,11 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             project_name = #{projectName},
             plan_basis = #{planBasis},
             component_name = #{componentName},
-            plan_process = #{planProcess},
-            witness_point = #{witnessPoint},
+            plan_process_value = #{planProcessValue},
+            plan_process_name = #{planProcessName},
+            witness_point_value = #{witnessPointValue},
+            witness_point_name = #{witnessPointName},
+            witness_point_type = #{witnessPointType},
             planned_witness_date = #{plannedWitnessDate},
             notice_work_days = #{noticeWorkDays},
             notice_date = #{noticeDate},
@@ -164,7 +185,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             plan_status = #{planStatus},
             witness_result = #{witnessResult},
             is_ab = #{isAb},
-            work_area = #{workArea},
+            work_area_value = #{workAreaValue},
+            work_area_name = #{workAreaName},
             match_offset = #{matchOffset},
             online_flow_flag = #{onlineFlowFlag},
             responsible_area_json = #{responsibleAreaJson},
@@ -299,7 +321,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                    select 1
                    from sf_dispatch_plan_detail dm
                    inner join sf_witness_point_template tm
-                     on tm.plan_process = dm.process_value
+                     on tm.plan_process_value = dm.process_value
                    where dm.del_flag = '0'
                      and tm.del_flag = '0'
                      and dm.is_supervised = 1
@@ -321,8 +343,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                d.job_no, ifnull(d.product_type, '') as project_name,
                null as plan_basis,
                ifnull(t.component_name, '') as component_name,
-               t.plan_process as plan_process,
-               t.template_id, t.witness_point as witness_point,
+               t.plan_process_value, t.plan_process_name,
+               t.template_id, t.witness_point_value, t.witness_point_name,
                d.plan_finish_date as planned_witness_date,
                0 as is_ab, '否' as is_ab_label,
                (
@@ -341,10 +363,10 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                    limit 1
                ) as owner_name,
                ifnull(t.match_offset, 0) as match_offset,
-               t.work_area, 1 as match_status
+               t.work_area_value, t.work_area_name, 1 as match_status
         from sf_dispatch_plan_detail d
         inner join sf_witness_point_template t
-          on t.plan_process = d.process_value
+          on t.plan_process_value = d.process_value
         where d.del_flag = '0'
           and t.del_flag = '0'
           and d.job_no = #{jobNo}

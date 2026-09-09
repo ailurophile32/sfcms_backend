@@ -3,6 +3,7 @@ package com.liangyu.system.service.impl;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -18,12 +19,14 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletResponse;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.system.domain.SfDictData;
+import com.liangyu.system.domain.SfDictType;
 import com.liangyu.system.domain.SfWitnessPointTemplate;
 import com.liangyu.system.domain.vo.CurrentViewExportScope;
 import com.liangyu.system.domain.vo.ExportViewColumn;
 import com.liangyu.system.domain.vo.ExportViewSnapshot;
 import com.liangyu.system.domain.vo.SfWitnessPointTemplateCurrentViewExportRequest;
 import com.liangyu.system.mapper.SfWitnessPointTemplateMapper;
+import com.liangyu.system.mapper.SfDictTypeMapper;
 import com.liangyu.system.service.ISfDictDataService;
 
 /**
@@ -42,6 +45,8 @@ class SfWitnessPointTemplateCurrentViewExportServiceTest
 
     private ISfDictDataService dictDataService;
 
+    private SfDictTypeMapper dictTypeMapper;
+
     @BeforeEach
     void setUp() throws Exception
     {
@@ -51,9 +56,31 @@ class SfWitnessPointTemplateCurrentViewExportServiceTest
             new CurrentViewExportColumnTitleResolver(mock(
                 com.liangyu.system.service.ISysTableColumnPreferenceService.class)));
         mapper = mock(SfWitnessPointTemplateMapper.class);
+        dictTypeMapper = mock(SfDictTypeMapper.class);
         dictDataService = mock(ISfDictDataService.class);
         setField("templateMapper", mapper);
+        setField("dictTypeMapper", dictTypeMapper);
         setField("dictDataService", dictDataService);
+        when(dictTypeMapper.selectDictTypeByType(any())).thenAnswer(invocation -> {
+            String dictType = invocation.getArgument(0);
+            SfDictType type = new SfDictType();
+            type.setDictType(dictType);
+            type.setStatus("0");
+            type.setDictId(switch (dictType)
+            {
+                case "work_area" -> 1L;
+                case "witness_point" -> 2L;
+                case "plan_process" -> 3L;
+                default -> 99L;
+            });
+            return type;
+        });
+        when(dictDataService.selectDictDataList(argThat(query -> query != null && Long.valueOf(1L).equals(query.getDictId()))))
+            .thenReturn(List.of(dict("电装（试装）", "area-a")));
+        when(dictDataService.selectDictDataList(argThat(query -> query != null && Long.valueOf(2L).equals(query.getDictId()))))
+            .thenReturn(List.of(dict("交流阻抗的测定", "1")));
+        when(dictDataService.selectDictDataList(argThat(query -> query != null && Long.valueOf(3L).equals(query.getDictId()))))
+            .thenReturn(List.of(dict("已有工序", "3")));
         when(dictDataService.selectDictDataByDictType("work_area"))
             .thenReturn(List.of(dict("电装（试装）", "area-a")));
         when(dictDataService.selectDictDataByDictType("witness_point"))
@@ -66,21 +93,21 @@ class SfWitnessPointTemplateCurrentViewExportServiceTest
     void allExportUsesFiltersAndPageDisplayValues() throws Exception
     {
         SfWitnessPointTemplateCurrentViewExportRequest request = request(CurrentViewExportScope.ALL, List.of(
-            column("productType", 130), column("isNuclear", 100), column("workArea", 120),
-            column("componentName", 150), column("witnessPoint", 190), column("planProcess", 220),
+            column("productType", 130), column("isNuclear", 100), column("workAreaValue", 120),
+            column("componentName", 150), column("witnessPointValue", 190), column("planProcessValue", 220),
             column("matchOffset", 100), column("updateTime", 160)));
         request.setProductType("1000MW");
-        request.setWorkArea("area-a");
+        request.setWorkAreaValue("area-a");
         request.setComponentName("转子");
-        request.setWitnessPoint("1");
+        request.setWitnessPointValue("1");
         request.setIsNuclear(1);
         request.setFilter("工序");
 
         SfWitnessPointTemplate row = template(7L, "1000MW水氢冷", "转子装配");
         row.setIsNuclear(1);
-        row.setWorkArea("area-a");
-        row.setWitnessPoint("1");
-        row.setPlanProcess("3");
+        row.setWorkAreaValue("area-a");
+        row.setWitnessPointValue("1");
+        row.setPlanProcessValue("3");
         row.setMatchOffset(3);
         row.setUpdateTime(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").parse("2026-08-21 09:30:00"));
         when(mapper.selectWitnessPointTemplateList(any(SfWitnessPointTemplate.class))).thenReturn(List.of(row));
@@ -92,9 +119,9 @@ class SfWitnessPointTemplateCurrentViewExportServiceTest
         org.mockito.Mockito.verify(mapper).selectWitnessPointTemplateList(captor.capture());
         SfWitnessPointTemplate query = captor.getValue();
         assertEquals("1000MW", query.getProductType());
-        assertEquals("area-a", query.getWorkArea());
+        assertEquals("area-a", query.getWorkAreaValue());
         assertEquals("转子", query.getComponentName());
-        assertEquals("1", query.getWitnessPoint());
+        assertEquals("1", query.getWitnessPointValue());
         assertEquals(1, query.getIsNuclear());
         assertEquals("工序", query.getFilter());
 

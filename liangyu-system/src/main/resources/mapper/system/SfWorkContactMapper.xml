@@ -78,7 +78,7 @@
             where t.instance_id = i.instance_id
               and t.node_round = i.current_node_round
               and t.assignee_user_id = #{currentUserId}
-              and t.record_type = 0
+              and t.record_type = #{params.workflowTaskRecordType}
               and t.task_status = #{params.workflowPendingTaskStatus}
               and t.del_flag = '0'
         )
@@ -97,7 +97,10 @@
                   and visible_i.business_id = c.contact_id
                   and visible_i.del_flag = '0'
                   and visible_t.assignee_user_id = #{currentUserId}
-                  and visible_t.record_type in (0, 2)
+                  and visible_t.record_type in
+                  <foreach collection="params.visibleWorkflowRecordTypes" item="recordType" open="(" separator="," close=")">
+                      #{recordType}
+                  </foreach>
                   and visible_t.del_flag = '0'
             )
         )

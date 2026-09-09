@@ -68,8 +68,8 @@ class SfInternalWitnessPlanCurrentViewExportServiceTest
         plan.setPlanId(7L);
         plan.setJobNo("GJ-001");
         plan.setPlanBasis(0);
-        plan.setPlanProcess("assembly");
-        plan.setWitnessPoint("W");
+        plan.setPlanProcessValue("assembly");
+        plan.setWitnessPointValue("W");
         plan.setPlannedWitnessDate(new Date(1_700_000_000_000L));
         plan.setSourceType(1);
         plan.setPlanStatus(2);
@@ -82,8 +82,8 @@ class SfInternalWitnessPlanCurrentViewExportServiceTest
         view.setColumns(List.of(
             column("sourceType", 240),
             column("planBasis", 180),
-            column("planProcess", 160),
-            column("witnessPoint", 140),
+            column("planProcessValue", 160),
+            column("witnessPointValue", 140),
             column("plannedWitnessDate", 130),
             column("planStatus", 120)));
         request.setView(view);

@@ -140,21 +140,27 @@ class SfWitnessPointTemplateServiceImplTest
 
         service.insertWitnessPointTemplate(template);
 
-        assertEquals("area-a", template.getWorkArea());
-        assertEquals("1", template.getWitnessPoint());
-        assertEquals("3", template.getPlanProcess());
+        assertEquals("area-a", template.getWorkAreaValue());
+        assertEquals("电装（试装）", template.getWorkAreaName());
+        assertEquals("1", template.getWitnessPointValue());
+        assertEquals("交流阻抗的测定", template.getWitnessPointName());
+        assertEquals("3", template.getPlanProcessValue());
+        assertEquals("已有工序", template.getPlanProcessName());
         assertEquals(101L, template.getCreateUserId());
         verify(templateMapper).insertWitnessPointTemplate(template);
     }
 
     @Test
-    void insertWitnessPointTemplateRejectsDictLabels()
+    void insertWitnessPointTemplateNormalizesDictLabels()
     {
         SfWitnessPointTemplate template = template("电装（试装）", "交流阻抗的测定", "已有工序");
 
-        assertThrows(ServiceException.class, () -> service.insertWitnessPointTemplate(template));
+        service.insertWitnessPointTemplate(template);
 
-        verify(templateMapper, never()).insertWitnessPointTemplate(any(SfWitnessPointTemplate.class));
+        assertEquals("area-a", template.getWorkAreaValue());
+        assertEquals("1", template.getWitnessPointValue());
+        assertEquals("3", template.getPlanProcessValue());
+        verify(templateMapper).insertWitnessPointTemplate(template);
     }
 
     @Test
@@ -245,7 +251,7 @@ class SfWitnessPointTemplateServiceImplTest
             assertEquals(item.getCreateTime(), item.getUpdateTime());
         });
         verify(templateMapper).insertWitnessPointTemplate(argThat(template ->
-            "10".equals(template.getWitnessPoint()) && "4".equals(template.getPlanProcess())));
+            "10".equals(template.getWitnessPointValue()) && "4".equals(template.getPlanProcessValue())));
     }
 
     @Test
@@ -345,10 +351,10 @@ class SfWitnessPointTemplateServiceImplTest
         SfWitnessPointTemplate template = new SfWitnessPointTemplate();
         template.setProductType("1000MW水氢冷");
         template.setIsNuclear("N");
-        template.setWorkArea(workArea);
+        template.setWorkAreaValue(workArea);
         template.setComponentName("转子装配");
-        template.setWitnessPoint(witnessPoint);
-        template.setPlanProcess(planProcess);
+        template.setWitnessPointValue(witnessPoint);
+        template.setPlanProcessValue(planProcess);
         template.setMatchOffset(0);
         return template;
     }

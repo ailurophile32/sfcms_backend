@@ -27,6 +27,7 @@ import com.liangyu.system.enums.SfWitnessNoticeYesNo;
 import com.liangyu.system.enums.WorkflowInstanceStatus;
 import com.liangyu.system.enums.WorkflowNodeType;
 import com.liangyu.system.enums.WorkflowSignMode;
+import com.liangyu.system.enums.WorkflowTaskRecordType;
 import com.liangyu.system.enums.WorkflowTaskStatus;
 import com.liangyu.system.mapper.SfWitnessNoticeMapper;
 import com.liangyu.system.mapper.SysWorkflowTaskMapper;
@@ -61,7 +62,8 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
     private static final Integer SOURCE_EXECUTING = SfInternalWitnessPlanStatus.EXECUTING.getCode();
     private static final Integer SOURCE_EXECUTION_DONE = SfInternalWitnessPlanStatus.EXECUTION_DONE.getCode();
     private static final int INTERNAL_NOTICE_NODE = 2;
-    private static final int RECORD_TYPE_TASK = 0;
+    private static final int RECORD_TYPE_TASK = WorkflowTaskRecordType.TASK.getCode();
+    private static final int NOTIFY_STATUS_ACTIVE = 1;
     private static final String ACTION_GENERATE_NOTICE = "generateNotice";
     private static final String NOTICE_TASK_ARCHIVED_MESSAGE = "该计划已生成见证通知单，已为您完成原待办事项";
     private static final int STATUS_DRAFT = SfWitnessNoticeStatus.DRAFT.getCode();
@@ -1020,7 +1022,8 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
             }
         }
         SysWorkflowTask task = workflowTaskMapper.selectPendingWorkflowTask(instance.getInstanceId(),
-                instance.getCurrentNodeRound(), userId, RECORD_TYPE_TASK, WorkflowTaskStatus.PENDING.getCode());
+                instance.getCurrentNodeRound(), userId, RECORD_TYPE_TASK, WorkflowTaskStatus.PENDING.getCode(),
+                NOTIFY_STATUS_ACTIVE);
         if (task == null)
         {
             return false;
@@ -1032,7 +1035,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         workflowTaskMapper.updateWorkflowTask(task);
         workflowTaskMapper.cancelPendingWorkflowTasks(instance.getInstanceId(), instance.getCurrentNodeRound(),
                 task.getTaskId(), WorkflowTaskStatus.CANCELLED.getCode(), WorkflowTaskStatus.PENDING.getCode(),
-                NOTICE_TASK_ARCHIVED_MESSAGE, operName);
+                NOTICE_TASK_ARCHIVED_MESSAGE, operName, RECORD_TYPE_TASK);
         return true;
     }
 
@@ -1093,13 +1096,13 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         notice.setProjectName(source.getProjectName());
         notice.setPlanBasis(source.getPlanBasis());
         notice.setComponentName(source.getComponentName());
-        notice.setPlanProcess(source.getPlanProcess());
-        notice.setWitnessPoint(source.getWitnessPoint());
+        notice.setPlanProcess(source.getPlanProcessValue());
+        notice.setWitnessPoint(source.getWitnessPointValue());
         notice.setPlannedWitnessDate(source.getPlannedWitnessDate());
         notice.setWitnessDate(source.getPlannedWitnessDate());
         notice.setNoticeWorkDays(source.getNoticeWorkDays());
         notice.setNoticeDate(source.getNoticeDate());
-        notice.setWorkArea(source.getWorkArea());
+        notice.setWorkArea(source.getWorkAreaValue());
         notice.setSerialNo(source.getSerialNo());
         notice.setIsAb(source.getIsAb());
         notice.setMatchOffset(source.getMatchOffset());
@@ -1727,7 +1730,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         }
         plan.setJobNo(trim(plan.getJobNo()));
         plan.setComponentName(trim(plan.getComponentName()));
-        plan.setWitnessPoint(trim(plan.getWitnessPoint()));
+        plan.setWitnessPointValue(trim(plan.getWitnessPointValue()));
         plan.setFilter(trim(plan.getFilter()));
     }
 
@@ -1785,7 +1788,8 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         addText(parts, StringUtils.isEmpty(trim(source.getProjectName()))
                 ? source.getJobNo() : source.getProjectName());
         addText(parts, source.getComponentName());
-        addText(parts, dictLabel(dictLabelMap(WITNESS_POINT_DICT), source.getWitnessPoint()));
+        addText(parts, firstNotBlank(source.getWitnessPointName(),
+                dictLabel(dictLabelMap(WITNESS_POINT_DICT), source.getWitnessPointValue())));
         notice.setSourcePlanText(String.join(" · ", parts));
     }
 
@@ -1961,6 +1965,18 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
     private String dictLabel(Map<String, String> labels, String value)
     {
         return labels.getOrDefault(value, value);
+    }
+
+    private String firstNotBlank(String... values)
+    {
+        for (String value : values)
+        {
+            if (StringUtils.isNotBlank(value))
+            {
+                return value;
+            }
+        }
+        return null;
     }
 
     private String defaultJsonObject(String value)

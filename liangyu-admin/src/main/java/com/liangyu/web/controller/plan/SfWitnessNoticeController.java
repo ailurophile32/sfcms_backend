@@ -17,6 +17,7 @@ import com.liangyu.system.domain.SfInternalWitnessPlan;
 import com.liangyu.system.domain.SfWitnessNotice;
 import com.liangyu.system.domain.vo.SfWitnessNoticeCurrentViewExportRequest;
 import com.liangyu.system.service.ISfWitnessNoticeService;
+import com.liangyu.system.utils.OptionSearchUtils;
 import com.liangyu.system.utils.SfWitnessNoticeOrderBy;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.List;
@@ -69,7 +70,7 @@ public class SfWitnessNoticeController extends BaseController
         if (!unpaged)
         {
             int safePageNum = pageNum == null ? 1 : Math.max(pageNum, 1);
-            int safePageSize = pageSize == null ? 20 : Math.min(Math.max(pageSize, 1), 20);
+            int safePageSize = OptionSearchUtils.normalizePageSize(pageSize);
             PageHelper.startPage(safePageNum, safePageSize).setReasonable(true);
         }
         return getDataTable(witnessNoticeService.selectCandidateInternalWitnessPlanList(plan));

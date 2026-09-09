@@ -44,11 +44,13 @@ public class SfWitnessPointTemplate extends BaseEntity
     @Max(value = 1, message = "是否核电只能为0或1")
     private Integer isNuclear;
 
-    /** 工区 */
+    /** 工区字典值。 */
+    private String workAreaValue;
+
+    /** 工区名称快照。 */
     @Excel(name = "工区")
-    @NotBlank(message = "工区不能为空")
-    @Size(max = 100, message = "工区长度不能超过100个字符")
-    private String workArea;
+    @Size(max = 100, message = "工区名称长度不能超过100个字符")
+    private String workAreaName;
 
     /** 部件名称 */
     @Excel(name = "部件名称")
@@ -56,17 +58,21 @@ public class SfWitnessPointTemplate extends BaseEntity
     @Size(max = 100, message = "部件名称长度不能超过100个字符")
     private String componentName;
 
-    /** 见证点 */
-    @Excel(name = "见证点")
-    @NotBlank(message = "见证点不能为空")
-    @Size(max = 100, message = "见证点长度不能超过100个字符")
-    private String witnessPoint;
+    /** 见证点字典值。 */
+    private String witnessPointValue;
 
-    /** 作业计划工序 */
+    /** 见证点名称快照。 */
+    @Excel(name = "见证点")
+    @Size(max = 255, message = "见证点名称长度不能超过255个字符")
+    private String witnessPointName;
+
+    /** 作业计划工序字典值。 */
+    private String planProcessValue;
+
+    /** 作业计划工序名称快照。 */
     @Excel(name = "作业计划工序")
-    @NotBlank(message = "作业计划工序不能为空")
-    @Size(max = 100, message = "作业计划工序长度不能超过100个字符")
-    private String planProcess;
+    @Size(max = 255, message = "作业计划工序名称长度不能超过255个字符")
+    private String planProcessName;
 
     /** 匹配修正天数 */
     @Excel(name = "匹配修正", cellType = ColumnType.NUMERIC)

@@ -11,7 +11,8 @@ public interface SysWorkflowTaskMapper
     /** 按传入任务类型和状态查询用户在实例当前轮次的唯一待办。 */
     SysWorkflowTask selectPendingWorkflowTask(@Param("instanceId") Long instanceId,
             @Param("nodeRound") Integer nodeRound, @Param("userId") Long userId,
-            @Param("recordType") Integer recordType, @Param("taskStatus") Integer taskStatus);
+            @Param("recordType") Integer recordType, @Param("taskStatus") Integer taskStatus,
+            @Param("activeNotifyStatus") Integer activeNotifyStatus);
 
     /** 按传入任务类型和状态查询节点轮次尚未处理的全部任务。 */
     List<SysWorkflowTask> selectPendingWorkflowTasks(@Param("instanceId") Long instanceId,
@@ -102,7 +103,8 @@ public interface SysWorkflowTaskMapper
             @Param("nuclearQualityPlanFormKey") Integer nuclearQualityPlanFormKey,
             @Param("rcaFormKey") Integer rcaFormKey,
             @Param("internalWitnessPlanFormKey") Integer internalWitnessPlanFormKey,
-            @Param("cnncQualityPlanChangeFormKey") Integer cnncQualityPlanChangeFormKey);
+            @Param("cnncQualityPlanChangeFormKey") Integer cnncQualityPlanChangeFormKey,
+            @Param("activeBusinessNotificationStatus") Integer activeBusinessNotificationStatus);
     /** Workflow task summary. */
     SysWorkflowTask selectWorkflowTaskSummary(@Param("userId") Long userId,
             @Param("pendingStatus") Integer pendingStatus, @Param("doneStatus") Integer doneStatus,
@@ -116,7 +118,8 @@ public interface SysWorkflowTaskMapper
             @Param("witnessNoticeTerminatedStatus") Integer witnessNoticeTerminatedStatus,
             @Param("yesterdayStart") Date yesterdayStart, @Param("todayStart") Date todayStart,
             @Param("tomorrowStart") Date tomorrowStart, @Param("lastMonthStart") Date lastMonthStart,
-            @Param("monthStart") Date monthStart, @Param("nextMonthStart") Date nextMonthStart);
+            @Param("monthStart") Date monthStart, @Param("nextMonthStart") Date nextMonthStart,
+            @Param("activeBusinessNotificationStatus") Integer activeBusinessNotificationStatus);
 
     /** 按传入任务类型和状态统计会签节点仍未完成的任务数。 */
     int countPendingWorkflowTasks(@Param("instanceId") Long instanceId, @Param("nodeRound") Integer nodeRound,
@@ -133,44 +136,50 @@ public interface SysWorkflowTaskMapper
 
     /** 仅允许任务办理人将自己的待办通知标记为已读。 */
     int markWorkflowTaskRead(@Param("taskId") Long taskId, @Param("userId") Long userId,
-            @Param("pendingStatus") Integer pendingStatus);
+            @Param("pendingStatus") Integer pendingStatus, @Param("readStatus") Integer readStatus);
 
     /** 仅允许任务办理人将自己的待办通知标记为未读。 */
     int markWorkflowTaskUnread(@Param("taskId") Long taskId, @Param("userId") Long userId,
-            @Param("pendingStatus") Integer pendingStatus);
+            @Param("pendingStatus") Integer pendingStatus, @Param("unreadStatus") Integer unreadStatus);
 
     /** 批量标记当前用户自己的待办通知为已读。 */
     int markWorkflowTasksRead(@Param("taskIds") Long[] taskIds, @Param("userId") Long userId,
-            @Param("pendingStatus") Integer pendingStatus);
+            @Param("pendingStatus") Integer pendingStatus, @Param("readStatus") Integer readStatus);
 
     /** 将当前用户全部待办通知标记为已读。 */
-    int markAllWorkflowTasksRead(@Param("userId") Long userId, @Param("pendingStatus") Integer pendingStatus);
+    int markAllWorkflowTasksRead(@Param("userId") Long userId, @Param("pendingStatus") Integer pendingStatus,
+            @Param("readStatus") Integer readStatus);
 
     /** 或签完成或退回时取消同轮其他待办并保留历史。 */
     int cancelPendingWorkflowTasks(@Param("instanceId") Long instanceId, @Param("nodeRound") Integer nodeRound,
             @Param("excludeTaskId") Long excludeTaskId, @Param("taskStatus") Integer taskStatus,
             @Param("pendingStatus") Integer pendingStatus,
             @Param("remark") String remark,
-            @Param("updateBy") String updateBy);
+            @Param("updateBy") String updateBy,
+            @Param("taskRecordType") Integer taskRecordType);
 
     /** 取消同一实例轮次下尚未处理的通知记录。 */
     int cancelPendingWorkflowNotices(@Param("instanceId") Long instanceId, @Param("nodeRound") Integer nodeRound,
             @Param("taskStatus") Integer taskStatus, @Param("pendingStatus") Integer pendingStatus,
             @Param("remark") String remark,
-            @Param("updateBy") String updateBy);
+            @Param("updateBy") String updateBy,
+            @Param("ccNoticeRecordType") Integer ccNoticeRecordType);
 
     /** 归档 RCA 分析协填人员的历史办理型待办，保留通知和历史但不再阻塞协调人确认。 */
     int finishRcaAnalysisParticipantTasks(@Param("instanceId") Long instanceId,
             @Param("nodeRound") Integer nodeRound, @Param("participantIds") List<Long> participantIds,
             @Param("doneStatus") Integer doneStatus, @Param("pendingStatus") Integer pendingStatus,
-            @Param("remark") String remark, @Param("updateBy") String updateBy);
+            @Param("remark") String remark, @Param("updateBy") String updateBy,
+            @Param("taskRecordType") Integer taskRecordType);
 
     /** 归档 RCA 协填通知型待办，并兼容历史追加办理人任务。 */
     int finishRcaAssistFillTasks(@Param("instanceId") Long instanceId,
             @Param("nodeRound") Integer nodeRound, @Param("userIds") List<Long> userIds,
             @Param("actionCode") String actionCode, @Param("noticeRemark") String noticeRemark,
             @Param("legacyRemark") String legacyRemark, @Param("doneStatus") Integer doneStatus,
-            @Param("pendingStatus") Integer pendingStatus, @Param("updateBy") String updateBy);
+            @Param("pendingStatus") Integer pendingStatus, @Param("updateBy") String updateBy,
+            @Param("taskRecordType") Integer taskRecordType,
+            @Param("ccNoticeRecordType") Integer ccNoticeRecordType);
 
     /** 为已取消任务补充与实际办理任务一致的流转目标。 */
     int updateCancelledWorkflowTaskTarget(@Param("instanceId") Long instanceId,

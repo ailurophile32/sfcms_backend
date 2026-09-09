@@ -56,6 +56,10 @@ public interface SfWitnessPointTemplateMapper
      */
     SfWitnessPointTemplate selectWitnessPointTemplateByMatchKey(SfWitnessPointTemplate template);
 
+    /** 按核电质量计划产品类型和工序查询模板见证点候选，用于来源创建时唯一命中后回填见证点。 */
+    List<SfWitnessPointTemplate> selectNuclearTemplateWitnessPointCandidates(@Param("productType") String productType,
+            @Param("planProcess") String planProcess);
+
     /** 查询启用模板中的工区去重选项。 */
     List<SfWitnessPointTemplate> selectTemplateWorkAreaOptions();
 

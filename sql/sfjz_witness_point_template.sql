@@ -8,10 +8,13 @@ CREATE TABLE IF NOT EXISTS `sf_witness_point_template` (
   `template_id` bigint NOT NULL AUTO_INCREMENT COMMENT '模板明细ID',
   `product_type` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL DEFAULT '' COMMENT '产品类型',
   `is_nuclear` tinyint unsigned NOT NULL DEFAULT 0 COMMENT '是否核电（0否 1是）',
-  `work_area` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL DEFAULT '' COMMENT '工区',
+  `work_area_value` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL DEFAULT '' COMMENT '工区字典值',
+  `work_area_name` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL DEFAULT '' COMMENT '工区名称快照',
   `component_name` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL DEFAULT '' COMMENT '部件名称',
-  `witness_point` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL DEFAULT '' COMMENT '见证点',
-  `plan_process` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL DEFAULT '' COMMENT '作业计划工序',
+  `witness_point_value` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL DEFAULT '' COMMENT '见证点字典值',
+  `witness_point_name` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL DEFAULT '' COMMENT '见证点名称快照',
+  `plan_process_value` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL DEFAULT '' COMMENT '作业计划工序字典值',
+  `plan_process_name` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL DEFAULT '' COMMENT '作业计划工序名称快照',
   `match_offset` int NOT NULL DEFAULT 0 COMMENT '匹配修正天数',
   `create_user_id` bigint NULL DEFAULT NULL COMMENT '创建人用户ID',
   `del_flag` varchar(20) NOT NULL DEFAULT '0' COMMENT '删除标记：0未删除，删除后写入本行自增主键值',
@@ -21,11 +24,11 @@ CREATE TABLE IF NOT EXISTS `sf_witness_point_template` (
   `update_time` datetime NULL DEFAULT NULL COMMENT '更新时间',
   `remark` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '备注',
   PRIMARY KEY (`template_id`) USING BTREE,
-  UNIQUE INDEX `uk_sf_wpt_match` (`product_type`, `work_area`, `component_name`, `plan_process`, `del_flag`) USING BTREE COMMENT '模板匹配唯一口径',
-  INDEX `idx_sf_wpt_query` (`product_type`, `work_area`, `component_name`, `witness_point`, `is_nuclear`) USING BTREE,
-  INDEX `idx_sf_witness_point_template_plan_process` (`plan_process`) USING BTREE,
+  UNIQUE INDEX `uk_sf_wpt_match` (`product_type`, `work_area_value`, `component_name`, `plan_process_value`, `del_flag`) USING BTREE COMMENT '模板匹配唯一口径',
+  INDEX `idx_sf_wpt_query` (`product_type`, `work_area_value`, `component_name`, `witness_point_value`, `is_nuclear`) USING BTREE,
+  INDEX `idx_sf_witness_point_template_plan_process` (`plan_process_value`) USING BTREE,
   INDEX `idx_sf_wpt_create_user_id` (`create_user_id`) USING BTREE,
-  INDEX `idx_sf_wpt_relation` (`work_area`, `component_name`, `plan_process`, `witness_point`) USING BTREE
+  INDEX `idx_sf_wpt_relation_value` (`work_area_value`, `component_name`, `plan_process_value`, `witness_point_value`) USING BTREE
 ) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '见证点模板明细表' ROW_FORMAT = Dynamic;
 
 -- ----------------------------

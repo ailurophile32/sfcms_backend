@@ -162,7 +162,7 @@
         select <include refid="taskColumns"/> from sys_workflow_task
         where instance_id = #{instanceId} and node_round = #{nodeRound}
           and assignee_user_id = #{userId} and record_type = #{recordType} and task_status = #{taskStatus} and del_flag = '0'
-          and (task_status != 0 or coalesce(notify_status, 1) = 1)
+          and (task_status != #{taskStatus} or coalesce(notify_status, #{activeNotifyStatus}) = #{activeNotifyStatus})
         limit 1
     </select>
 
@@ -460,7 +460,8 @@
                    case when n.priority = 3 then 1 else 0 end as overdue,
                    n.content as notice_content
             from sys_business_notification n
-            where n.recipient_user_id = #{userId} and n.notification_status = 1
+            where n.recipient_user_id = #{userId}
+              and n.notification_status = #{activeBusinessNotificationStatus}
         ) base
         <where>
             <if test="query.formKey != null">and base.form_key = #{query.formKey}</if>
@@ -484,7 +485,9 @@
         select coalesce(task_summary.todo_total, 0) as todo_total,
                coalesce(task_summary.unread_total, 0) +
                  (select count(*) from sys_business_notification bn
-                  where bn.recipient_user_id = #{userId} and bn.notification_status = 1 and bn.read_status = #{unreadStatus})
+                  where bn.recipient_user_id = #{userId}
+                    and bn.notification_status = #{activeBusinessNotificationStatus}
+                    and bn.read_status = #{unreadStatus})
                  as unread_total,
                coalesce(task_summary.overdue_total, 0) as overdue_total,
                coalesce(witness_summary.today_witness_total, 0) as today_witness_total,
@@ -646,21 +649,21 @@
     <update id="markWorkflowTaskRead">
         <!-- userId 参与更新条件，禁止通过猜测 taskId 修改其他用户的通知。 -->
         update sys_workflow_task
-        set read_status = 1, read_time = sysdate(), update_time = sysdate()
+        set read_status = #{readStatus}, read_time = sysdate(), update_time = sysdate()
         where task_id = #{taskId} and assignee_user_id = #{userId}
           and task_status = #{pendingStatus} and del_flag = '0'
     </update>
 
     <update id="markWorkflowTaskUnread">
         update sys_workflow_task
-        set read_status = 0, read_time = null, update_time = sysdate()
+        set read_status = #{unreadStatus}, read_time = null, update_time = sysdate()
         where task_id = #{taskId} and assignee_user_id = #{userId}
           and task_status = #{pendingStatus} and del_flag = '0'
     </update>
 
     <update id="markWorkflowTasksRead">
         update sys_workflow_task
-        set read_status = 1, read_time = sysdate(), update_time = sysdate()
+        set read_status = #{readStatus}, read_time = sysdate(), update_time = sysdate()
         where assignee_user_id = #{userId} and task_status = #{pendingStatus} and del_flag = '0'
           and task_id in
         <foreach collection="taskIds" item="taskId" open="(" separator="," close=")">
@@ -670,7 +673,7 @@
 
     <update id="markAllWorkflowTasksRead">
         update sys_workflow_task
-        set read_status = 1, read_time = sysdate(), update_time = sysdate()
+        set read_status = #{readStatus}, read_time = sysdate(), update_time = sysdate()
         where assignee_user_id = #{userId} and task_status = #{pendingStatus} and del_flag = '0'
     </update>
 
@@ -678,7 +681,7 @@
         update sys_workflow_task
         set task_status = #{taskStatus}, operate_time = sysdate(), remark = #{remark}, update_by = #{updateBy}, update_time = sysdate()
         where instance_id = #{instanceId} and node_round = #{nodeRound}
-          and record_type = 0 and task_status = #{pendingStatus} and del_flag = '0'
+          and record_type = #{taskRecordType} and task_status = #{pendingStatus} and del_flag = '0'
         <if test="excludeTaskId != null">and task_id != #{excludeTaskId}</if>
     </update>
 
@@ -686,7 +689,7 @@
         update sys_workflow_task
         set task_status = #{taskStatus}, operate_time = sysdate(), remark = #{remark}, update_by = #{updateBy}, update_time = sysdate()
         where instance_id = #{instanceId} and node_round = #{nodeRound}
-          and record_type = 2 and task_status = #{pendingStatus} and del_flag = '0'
+          and record_type = #{ccNoticeRecordType} and task_status = #{pendingStatus} and del_flag = '0'
     </update>
 
     <update id="finishRcaAnalysisParticipantTasks">
@@ -694,7 +697,7 @@
         set task_status = #{doneStatus}, action_code = 'analysisFill',
             operate_time = sysdate(), update_by = #{updateBy}, update_time = sysdate()
         where instance_id = #{instanceId} and node_round = #{nodeRound}
-          and record_type = 0 and task_status = #{pendingStatus} and del_flag = '0'
+          and record_type = #{taskRecordType} and task_status = #{pendingStatus} and del_flag = '0'
           and upper(node_code) = 'ANALYSIS' and remark = #{remark}
           and assignee_user_id in
         <foreach collection="participantIds" item="participantId" open="(" separator="," close=")">
@@ -709,8 +712,8 @@
         where instance_id = #{instanceId} and node_round = #{nodeRound}
           and task_status = #{pendingStatus} and del_flag = '0'
           and (
-              (record_type = 2 and action_code = #{actionCode} and remark = #{noticeRemark})
-              or (record_type = 0 and remark = #{legacyRemark})
+              (record_type = #{ccNoticeRecordType} and action_code = #{actionCode} and remark = #{noticeRemark})
+              or (record_type = #{taskRecordType} and remark = #{legacyRemark})
           )
           and assignee_user_id in
         <foreach collection="userIds" item="userId" open="(" separator="," close=")">

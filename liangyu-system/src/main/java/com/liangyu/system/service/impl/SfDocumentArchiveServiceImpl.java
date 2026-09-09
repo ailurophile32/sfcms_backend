@@ -387,13 +387,13 @@ public class SfDocumentArchiveServiceImpl implements ISfDocumentArchiveService
             Map<String, String> witnessPointLabels, Map<String, String> planProcessLabels)
     {
         SfDocumentArchivePoint point = new SfDocumentArchivePoint();
-        String witnessPointValue = trimToEmpty(source.getWitnessPoint());
-        String planProcessValue = trimToEmpty(source.getPlanProcess());
+        String witnessPointValue = trimToEmpty(source.getWitnessPointValue());
+        String planProcessValue = trimToEmpty(source.getPlanProcessValue());
         point.setPackageId(packageId);
         point.setInternalPlanId(source.getPlanId());
         point.setWitnessPointCode(witnessPointValue);
-        point.setWitnessPointName(dictLabel(witnessPointLabels, witnessPointValue));
-        point.setPlanProcess(dictLabel(planProcessLabels, planProcessValue));
+        point.setWitnessPointName(firstNotBlank(source.getWitnessPointName(), dictLabel(witnessPointLabels, witnessPointValue)));
+        point.setPlanProcess(firstNotBlank(source.getPlanProcessName(), dictLabel(planProcessLabels, planProcessValue)));
         point.setPlannedWitnessDate(source.getPlannedWitnessDate());
         point.setExpectedFileCount(1);
         point.setUploadedFileCount(0);
@@ -668,6 +668,19 @@ public class SfDocumentArchiveServiceImpl implements ISfDocumentArchiveService
             return "";
         }
         return labels.getOrDefault(value, value);
+    }
+
+    private String firstNotBlank(String... values)
+    {
+        for (String value : values)
+        {
+            String text = trimToEmpty(value);
+            if (!text.isEmpty())
+            {
+                return text;
+            }
+        }
+        return "";
     }
 
     private int nvl(Integer value)

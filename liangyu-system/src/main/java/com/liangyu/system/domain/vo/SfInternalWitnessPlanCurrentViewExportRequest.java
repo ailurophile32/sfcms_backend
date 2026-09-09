@@ -33,7 +33,7 @@ public class SfInternalWitnessPlanCurrentViewExportRequest extends StrictJsonReq
 
     private String projectName;
 
-    private String workArea;
+    private String workAreaValue;
 
     private String ownerName;
 

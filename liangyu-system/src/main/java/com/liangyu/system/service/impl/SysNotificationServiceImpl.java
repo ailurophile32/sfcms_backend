@@ -9,7 +9,14 @@ import com.liangyu.system.domain.SysNotificationRuleRecipient;
 import com.liangyu.system.domain.SysNotificationSyncJob;
 import com.liangyu.system.domain.SysNotificationUserState;
 import com.liangyu.system.domain.dto.SysNotificationSettingSaveRequest;
+import com.liangyu.system.enums.SfDqtUploadProcessStatus;
+import com.liangyu.system.enums.SfInternalWitnessPlanStatus;
+import com.liangyu.system.enums.SfSupervisionAgreementDecomposeStatus;
+import com.liangyu.system.enums.SysBusinessNotificationStatus;
 import com.liangyu.system.enums.SysNotificationRuleCode;
+import com.liangyu.system.enums.SysNotificationSyncJobStatus;
+import com.liangyu.system.enums.WorkflowTaskRecordType;
+import com.liangyu.system.enums.WorkflowTaskStatus;
 import com.liangyu.system.mapper.SysNotificationMapper;
 import com.liangyu.system.mapper.SysUserMapper;
 import com.liangyu.system.service.ISysNotificationService;
@@ -40,15 +47,23 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 public class SysNotificationServiceImpl implements ISysNotificationService
 {
     private static final int MAX_DAYS = 365;
-    private static final int SYNC_PENDING = 0;
-    private static final int SYNC_RUNNING = 1;
-    private static final int SYNC_COMPLETED = 2;
-    private static final int SYNC_FAILED = 3;
-    private static final int NOTICE_PENDING = 0;
-    private static final int NOTICE_ACTIVE = 1;
-    private static final int NOTICE_RESOLVED = 2;
-    private static final int NOTICE_CANCELLED = 3;
     private static final int BATCH_SIZE = 500;
+    private static final int READ_STATUS_UNREAD = 0;
+    private static final int READ_STATUS_READ = 1;
+    private static final int NOTIFY_STATUS_WAITING = 0;
+    private static final int NOTIFY_STATUS_ACTIVE = 1;
+    private static final int DEADLINE_STAGE_NORMAL = 0;
+    private static final int DEADLINE_STAGE_SOON = 1;
+    private static final int DEADLINE_STAGE_OVERDUE = 2;
+    private static final String AGREEMENT_REMIND_PENDING = "0";
+    private static final String AGREEMENT_REMIND_SENT = "1";
+    private static final String AGREEMENT_REMIND_HANDLED = "2";
+    private static final List<Integer> INTERNAL_ADVANCE_PLAN_STATUSES = List.of(
+            SfInternalWitnessPlanStatus.ISSUED_CONFIRMING.getCode(),
+            SfInternalWitnessPlanStatus.NOTICE_READY.getCode());
+    private static final List<String> AGREEMENT_RISK_DECOMPOSE_STATUSES = List.of(
+            SfSupervisionAgreementDecomposeStatus.PARTIALLY_DECOMPOSED.getCode(),
+            SfSupervisionAgreementDecomposeStatus.DECOMPOSED.getCode());
     private static final DateTimeFormatter TIME_FORMATTER = DateTimeFormatter.ofPattern("HH:mm");
 
     private final SysNotificationMapper notificationMapper;
@@ -183,7 +198,10 @@ public class SysNotificationServiceImpl implements ISysNotificationService
     public SysNotificationUserState getUserState(Long userId)
     {
         notificationMapper.ensureUserState(userId);
-        SysNotificationUserState state = notificationMapper.selectUserState(userId);
+        SysNotificationUserState state = notificationMapper.selectUserState(userId,
+                SysBusinessNotificationStatus.ACTIVE.getCode(), READ_STATUS_UNREAD,
+                WorkflowTaskStatus.PENDING.getCode(), NOTIFY_STATUS_ACTIVE,
+                DEADLINE_STAGE_OVERDUE, DEADLINE_STAGE_SOON, DEADLINE_STAGE_NORMAL);
         state.setBannerVisible(state.getActiveCount() != null && state.getActiveCount() > 0
                 && (state.getAttentionVersion() > state.getDismissedAttentionVersion()
                     || state.getHighestLevel() > state.getDismissedLevel()));
@@ -210,14 +228,18 @@ public class SysNotificationServiceImpl implements ISysNotificationService
     @Override
     public List<SysBusinessNotification> listBusinessNotifications(Long userId, Boolean unreadOnly, int limit)
     {
-        return notificationMapper.selectBusinessNotificationPage(userId, unreadOnly, Math.max(1, Math.min(limit, 100)));
+        return notificationMapper.selectBusinessNotificationPage(userId, unreadOnly,
+                SysBusinessNotificationStatus.ACTIVE.getCode(), READ_STATUS_UNREAD,
+                Math.max(1, Math.min(limit, 100)));
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
     public int markBusinessNotificationRead(Long notificationId, Long userId, boolean read)
     {
-        int rows = notificationMapper.markBusinessNotificationRead(notificationId, userId, read ? 1 : 0);
+        int rows = notificationMapper.markBusinessNotificationRead(notificationId, userId,
+                read ? READ_STATUS_READ : READ_STATUS_UNREAD, SysBusinessNotificationStatus.ACTIVE.getCode(),
+                READ_STATUS_READ);
         if (rows > 0)
         {
             notificationMapper.touchUserState(userId, 0);
@@ -229,7 +251,8 @@ public class SysNotificationServiceImpl implements ISysNotificationService
     @Transactional(rollbackFor = Exception.class)
     public int markAllBusinessNotificationsRead(Long userId)
     {
-        int rows = notificationMapper.markAllBusinessNotificationsRead(userId);
+        int rows = notificationMapper.markAllBusinessNotificationsRead(userId,
+                SysBusinessNotificationStatus.ACTIVE.getCode(), READ_STATUS_UNREAD, READ_STATUS_READ);
         if (rows > 0)
         {
             notificationMapper.touchUserState(userId, 0);
@@ -246,16 +269,19 @@ public class SysNotificationServiceImpl implements ISysNotificationService
             throw new ServiceException("业务通知缺少触发时间或接收人");
         }
         notification.setNotificationStatus(notification.getTriggerTime().getTime() <= System.currentTimeMillis()
-                ? NOTICE_ACTIVE : NOTICE_PENDING);
-        if (notification.getNotificationStatus() == NOTICE_ACTIVE)
+                ? SysBusinessNotificationStatus.ACTIVE.getCode() : SysBusinessNotificationStatus.PENDING.getCode());
+        if (notification.getNotificationStatus() == SysBusinessNotificationStatus.ACTIVE.getCode())
         {
             notification.setActiveTime(new java.util.Date());
         }
+        notification.getParams().put("closedNotificationStatuses", SysBusinessNotificationStatus.closedCodes());
+        notification.getParams().put("activeNotificationStatus", SysBusinessNotificationStatus.ACTIVE.getCode());
+        notification.getParams().put("unreadReadStatus", READ_STATUS_UNREAD);
         int rows = notificationMapper.upsertBusinessNotification(notification);
         if (rows > 0)
         {
             notificationMapper.touchUserState(notification.getRecipientUserId(),
-                    notification.getNotificationStatus() == NOTICE_ACTIVE ? 1 : 0);
+                    notification.getNotificationStatus() == SysBusinessNotificationStatus.ACTIVE.getCode() ? 1 : 0);
         }
     }
 
@@ -264,9 +290,12 @@ public class SysNotificationServiceImpl implements ISysNotificationService
     public void closeBusinessNotifications(String ruleCode, String businessType, Long businessId,
             List<Long> keepRecipientIds, boolean resolved, String reason)
     {
-        List<Long> affected = notificationMapper.selectSourceRecipientIds(ruleCode, businessType, businessId);
+        List<Long> affected = notificationMapper.selectSourceRecipientIds(ruleCode, businessType, businessId,
+                SysBusinessNotificationStatus.openCodes());
         int rows = notificationMapper.closeBusinessNotifications(ruleCode, businessType, businessId,
-                keepRecipientIds, resolved ? NOTICE_RESOLVED : NOTICE_CANCELLED, reason);
+                keepRecipientIds, resolved ? SysBusinessNotificationStatus.RESOLVED.getCode()
+                        : SysBusinessNotificationStatus.CANCELLED.getCode(), reason,
+                SysBusinessNotificationStatus.openCodes());
         if (rows > 0)
         {
             touchUsers(affected, false);
@@ -277,10 +306,16 @@ public class SysNotificationServiceImpl implements ISysNotificationService
     @Transactional(rollbackFor = Exception.class)
     public void dispatchDueNotifications()
     {
-        notificationMapper.activateDueWorkflowTasks(BATCH_SIZE);
-        notificationMapper.updateDeadlineReminderStages(BATCH_SIZE);
+        notificationMapper.activateDueWorkflowTasks(BATCH_SIZE, NOTIFY_STATUS_WAITING, NOTIFY_STATUS_ACTIVE,
+                WorkflowTaskStatus.PENDING.getCode());
+        notificationMapper.updateDeadlineReminderStages(BATCH_SIZE, NOTIFY_STATUS_ACTIVE,
+                WorkflowTaskStatus.PENDING.getCode(), WorkflowTaskRecordType.TASK.getCode(), DEADLINE_STAGE_OVERDUE,
+                DEADLINE_STAGE_SOON, DEADLINE_STAGE_NORMAL);
         java.util.Date started = new java.util.Date(System.currentTimeMillis() - 1000L);
-        notificationMapper.activateDueNotifications(BATCH_SIZE);
+        notificationMapper.activateDueNotifications(BATCH_SIZE, SysBusinessNotificationStatus.PENDING.getCode(),
+                SysBusinessNotificationStatus.ACTIVE.getCode(), INTERNAL_ADVANCE_PLAN_STATUSES,
+                SfInternalWitnessPlanStatus.NOTICE_READY.getCode(), WorkflowTaskRecordType.TASK.getCode(),
+                WorkflowTaskStatus.PENDING.getCode());
         touchChangedUsers(started);
         processPendingSyncJobs();
     }
@@ -299,8 +334,9 @@ public class SysNotificationServiceImpl implements ISysNotificationService
     @Override
     public void processPendingSyncJobs()
     {
-        SysNotificationSyncJob job = notificationMapper.selectPendingSyncJob();
-        if (job == null || notificationMapper.claimSyncJob(job.getSyncJobId()) == 0)
+        SysNotificationSyncJob job = notificationMapper.selectPendingSyncJob(SysNotificationSyncJobStatus.retryableCodes());
+        if (job == null || notificationMapper.claimSyncJob(job.getSyncJobId(),
+                SysNotificationSyncJobStatus.RUNNING.getCode(), SysNotificationSyncJobStatus.retryableCodes()) == 0)
         {
             return;
         }
@@ -308,27 +344,29 @@ public class SysNotificationServiceImpl implements ISysNotificationService
         {
             java.util.Date started = new java.util.Date();
             int total = notificationMapper.countReconcileSources();
-            notificationMapper.reconcilePendingAreaConfirmTasks();
-            notificationMapper.reconcileInternalAdvance(null);
-            notificationMapper.closeInvalidInternalAdvance(null);
-            notificationMapper.reconcileUnlinkedNotice(null);
-            notificationMapper.closeInvalidUnlinkedNotice(null);
-            notificationMapper.reconcileAgreementUnsigned(null);
-            notificationMapper.closeInvalidAgreementUnsigned(null);
-            notificationMapper.syncAgreementRemindStatus(null);
-            notificationMapper.reconcileDqtUpload(null);
-            notificationMapper.closeInvalidDqtUpload(null);
-            Set<Long> attentionUsers = new HashSet<>(notificationMapper.selectChangedAttentionRecipientIds(started));
+            reconcilePendingAreaConfirmTasks();
+            reconcileInternalAdvance(null);
+            closeInvalidInternalAdvance(null);
+            reconcileUnlinkedNotice(null);
+            closeInvalidUnlinkedNotice(null);
+            reconcileAgreementUnsigned(null);
+            closeInvalidAgreementUnsigned(null);
+            syncAgreementRemindStatus(null);
+            reconcileDqtUpload(null);
+            closeInvalidDqtUpload(null);
+            Set<Long> attentionUsers = new HashSet<>(notificationMapper.selectChangedAttentionRecipientIds(started,
+                    SysBusinessNotificationStatus.ACTIVE.getCode(), READ_STATUS_UNREAD));
             for (Long userId : notificationMapper.selectChangedRecipientIds(started))
             {
                 notificationMapper.touchUserState(userId, attentionUsers.contains(userId) ? 1 : 0);
             }
-            notificationMapper.updateSyncJobProgress(job.getSyncJobId(), total, total);
-            notificationMapper.finishSyncJob(job.getSyncJobId(), SYNC_COMPLETED, null);
+            notificationMapper.updateSyncJobProgress(job.getSyncJobId(), total, total,
+                    SysNotificationSyncJobStatus.RUNNING.getCode());
+            notificationMapper.finishSyncJob(job.getSyncJobId(), SysNotificationSyncJobStatus.COMPLETED.getCode(), null);
         }
         catch (Exception ex)
         {
-            notificationMapper.finishSyncJob(job.getSyncJobId(), SYNC_FAILED,
+            notificationMapper.finishSyncJob(job.getSyncJobId(), SysNotificationSyncJobStatus.FAILED.getCode(),
                     StringUtils.substring(ex.getMessage(), 0, 1000));
         }
     }
@@ -339,10 +377,10 @@ public class SysNotificationServiceImpl implements ISysNotificationService
     {
         Set<Long> affected = sourceRecipients("WITNESS_ADVANCE_INTERNAL", "INTERNAL_WITNESS_PLAN", planId);
         affected.addAll(sourceRecipients("IWP_UNLINKED_NOTICE", "INTERNAL_WITNESS_PLAN", planId));
-        int changes = notificationMapper.reconcileInternalAdvance(planId)
-                + notificationMapper.closeInvalidInternalAdvance(planId)
-                + notificationMapper.reconcileUnlinkedNotice(planId)
-                + notificationMapper.closeInvalidUnlinkedNotice(planId);
+        int changes = reconcileInternalAdvance(planId)
+                + closeInvalidInternalAdvance(planId)
+                + reconcileUnlinkedNotice(planId)
+                + closeInvalidUnlinkedNotice(planId);
         affected.addAll(sourceRecipients("WITNESS_ADVANCE_INTERNAL", "INTERNAL_WITNESS_PLAN", planId));
         affected.addAll(sourceRecipients("IWP_UNLINKED_NOTICE", "INTERNAL_WITNESS_PLAN", planId));
         Set<Long> attention = activeSourceRecipients("WITNESS_ADVANCE_INTERNAL", "INTERNAL_WITNESS_PLAN", planId);
@@ -355,9 +393,9 @@ public class SysNotificationServiceImpl implements ISysNotificationService
     public void syncSupervisionAgreement(Long agreementId)
     {
         Set<Long> affected = sourceRecipients("AGREEMENT_UNSIGNED", "SUPERVISION_AGREEMENT", agreementId);
-        int changes = notificationMapper.reconcileAgreementUnsigned(agreementId)
-                + notificationMapper.closeInvalidAgreementUnsigned(agreementId);
-        notificationMapper.syncAgreementRemindStatus(agreementId);
+        int changes = reconcileAgreementUnsigned(agreementId)
+                + closeInvalidAgreementUnsigned(agreementId);
+        syncAgreementRemindStatus(agreementId);
         affected.addAll(sourceRecipients("AGREEMENT_UNSIGNED", "SUPERVISION_AGREEMENT", agreementId));
         touchSourceUsers(changes, affected,
                 activeSourceRecipients("AGREEMENT_UNSIGNED", "SUPERVISION_AGREEMENT", agreementId));
@@ -368,8 +406,8 @@ public class SysNotificationServiceImpl implements ISysNotificationService
     public void syncDqtUpload(Long uploadId)
     {
         Set<Long> affected = sourceRecipients("DQT_UPLOAD", "DQT_UPLOAD", uploadId);
-        int changes = notificationMapper.reconcileDqtUpload(uploadId)
-                + notificationMapper.closeInvalidDqtUpload(uploadId);
+        int changes = reconcileDqtUpload(uploadId)
+                + closeInvalidDqtUpload(uploadId);
         affected.addAll(sourceRecipients("DQT_UPLOAD", "DQT_UPLOAD", uploadId));
         touchSourceUsers(changes, affected, activeSourceRecipients("DQT_UPLOAD", "DQT_UPLOAD", uploadId));
     }
@@ -391,7 +429,8 @@ public class SysNotificationServiceImpl implements ISysNotificationService
                 areaRule.getAdvanceDays() == null ? 0 : areaRule.getAdvanceDays(), sendTime);
         java.util.Date notifyTime = java.util.Date.from(trigger.atZone(java.time.ZoneId.systemDefault()).toInstant());
         notificationMapper.scheduleAreaConfirmTasks(instanceId, nodeRound, notifyTime,
-                notifyTime.getTime() <= System.currentTimeMillis() ? 1 : 0);
+                notifyTime.getTime() <= System.currentTimeMillis() ? NOTIFY_STATUS_ACTIVE : NOTIFY_STATUS_WAITING,
+                WorkflowTaskRecordType.TASK.getCode(), WorkflowTaskStatus.PENDING.getCode());
     }
 
     @Override
@@ -451,7 +490,8 @@ public class SysNotificationServiceImpl implements ISysNotificationService
 
     private void touchChangedUsers(java.util.Date started)
     {
-        Set<Long> attentionUsers = new HashSet<>(notificationMapper.selectChangedAttentionRecipientIds(started));
+        Set<Long> attentionUsers = new HashSet<>(notificationMapper.selectChangedAttentionRecipientIds(started,
+                SysBusinessNotificationStatus.ACTIVE.getCode(), READ_STATUS_UNREAD));
         for (Long userId : notificationMapper.selectChangedRecipientIds(started))
         {
             notificationMapper.touchUserState(userId, attentionUsers.contains(userId) ? 1 : 0);
@@ -460,12 +500,82 @@ public class SysNotificationServiceImpl implements ISysNotificationService
 
     private Set<Long> sourceRecipients(String ruleCode, String businessType, Long businessId)
     {
-        return new HashSet<>(notificationMapper.selectSourceRecipientIds(ruleCode, businessType, businessId));
+        return new HashSet<>(notificationMapper.selectSourceRecipientIds(ruleCode, businessType, businessId,
+                SysBusinessNotificationStatus.openCodes()));
     }
 
     private Set<Long> activeSourceRecipients(String ruleCode, String businessType, Long businessId)
     {
-        return new HashSet<>(notificationMapper.selectActiveUnreadSourceRecipientIds(ruleCode, businessType, businessId));
+        return new HashSet<>(notificationMapper.selectActiveUnreadSourceRecipientIds(ruleCode, businessType, businessId,
+                SysBusinessNotificationStatus.ACTIVE.getCode(), READ_STATUS_UNREAD));
+    }
+
+    private int reconcileInternalAdvance(Long businessId)
+    {
+        return notificationMapper.reconcileInternalAdvance(businessId, SysBusinessNotificationStatus.ACTIVE.getCode(),
+                SysBusinessNotificationStatus.PENDING.getCode(), READ_STATUS_UNREAD,
+                SysBusinessNotificationStatus.closedCodes(), INTERNAL_ADVANCE_PLAN_STATUSES);
+    }
+
+    private int closeInvalidInternalAdvance(Long businessId)
+    {
+        return notificationMapper.closeInvalidInternalAdvance(businessId, SysBusinessNotificationStatus.CANCELLED.getCode(),
+                SysBusinessNotificationStatus.openCodes(), INTERNAL_ADVANCE_PLAN_STATUSES);
+    }
+
+    private int reconcileUnlinkedNotice(Long businessId)
+    {
+        return notificationMapper.reconcileUnlinkedNotice(businessId, SysBusinessNotificationStatus.ACTIVE.getCode(),
+                SysBusinessNotificationStatus.PENDING.getCode(), READ_STATUS_UNREAD,
+                SysBusinessNotificationStatus.closedCodes(),
+                SfInternalWitnessPlanStatus.NOTICE_READY.getCode(), WorkflowTaskRecordType.TASK.getCode(),
+                WorkflowTaskStatus.PENDING.getCode());
+    }
+
+    private int closeInvalidUnlinkedNotice(Long businessId)
+    {
+        return notificationMapper.closeInvalidUnlinkedNotice(businessId, SysBusinessNotificationStatus.RESOLVED.getCode(),
+                SysBusinessNotificationStatus.openCodes(), SfInternalWitnessPlanStatus.NOTICE_READY.getCode(),
+                WorkflowTaskRecordType.TASK.getCode(), WorkflowTaskStatus.PENDING.getCode());
+    }
+
+    private int reconcileAgreementUnsigned(Long businessId)
+    {
+        return notificationMapper.reconcileAgreementUnsigned(businessId, SysBusinessNotificationStatus.ACTIVE.getCode(),
+                READ_STATUS_UNREAD, SysBusinessNotificationStatus.closedCodes(), AGREEMENT_RISK_DECOMPOSE_STATUSES);
+    }
+
+    private int closeInvalidAgreementUnsigned(Long businessId)
+    {
+        return notificationMapper.closeInvalidAgreementUnsigned(businessId,
+                SysBusinessNotificationStatus.RESOLVED.getCode(), SysBusinessNotificationStatus.openCodes(),
+                AGREEMENT_RISK_DECOMPOSE_STATUSES);
+    }
+
+    private int syncAgreementRemindStatus(Long businessId)
+    {
+        return notificationMapper.syncAgreementRemindStatus(businessId, SysBusinessNotificationStatus.ACTIVE.getCode(),
+                AGREEMENT_REMIND_PENDING, AGREEMENT_REMIND_SENT, AGREEMENT_REMIND_HANDLED);
+    }
+
+    private int reconcileDqtUpload(Long businessId)
+    {
+        return notificationMapper.reconcileDqtUpload(businessId, SysBusinessNotificationStatus.ACTIVE.getCode(),
+                READ_STATUS_UNREAD, SysBusinessNotificationStatus.closedCodes(),
+                SfDqtUploadProcessStatus.PENDING.getCode());
+    }
+
+    private int closeInvalidDqtUpload(Long businessId)
+    {
+        return notificationMapper.closeInvalidDqtUpload(businessId, SysBusinessNotificationStatus.RESOLVED.getCode(),
+                SysBusinessNotificationStatus.openCodes(), SfDqtUploadProcessStatus.PENDING.getCode());
+    }
+
+    private int reconcilePendingAreaConfirmTasks()
+    {
+        return notificationMapper.reconcilePendingAreaConfirmTasks(
+                SfInternalWitnessPlanStatus.ISSUED_CONFIRMING.getCode(), WorkflowTaskRecordType.TASK.getCode(),
+                WorkflowTaskStatus.PENDING.getCode(), NOTIFY_STATUS_WAITING, NOTIFY_STATUS_ACTIVE);
     }
 
     private void touchSourceUsers(int changes, Set<Long> affected, Set<Long> attention)
@@ -589,7 +699,7 @@ public class SysNotificationServiceImpl implements ISysNotificationService
         SysNotificationSyncJob job = new SysNotificationSyncJob();
         job.setJobType("RULE_RECONCILE");
         job.setRuleVersion(version);
-        job.setJobStatus(SYNC_PENDING);
+        job.setJobStatus(SysNotificationSyncJobStatus.PENDING.getCode());
         job.setTotalCount(0);
         job.setProcessedCount(0);
         job.setRetryCount(0);

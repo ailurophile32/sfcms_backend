@@ -26,11 +26,11 @@ public class SfWitnessPointTemplateCurrentViewExportRequest extends StrictJsonRe
 
     private String productType;
 
-    private String workArea;
+    private String workAreaValue;
 
     private String componentName;
 
-    private String witnessPoint;
+    private String witnessPointValue;
 
     private Integer isNuclear;
 

@@ -13,8 +13,11 @@ CREATE TABLE IF NOT EXISTS `sf_internal_witness_plan` (
   `project_name` varchar(100) NOT NULL DEFAULT '' COMMENT '项目',
   `plan_basis` tinyint unsigned NULL DEFAULT NULL COMMENT '签订情况（取监造协议agreement_status：0监造协议已签订 1监造协议待签订 2监造协议洽谈中 3无监造 4核电MQCP 5项目MPP由服务事业部负责 6预投工号事业部负责）',
   `component_name` varchar(100) NOT NULL DEFAULT '' COMMENT '部件名称',
-  `plan_process` varchar(100) NOT NULL DEFAULT '' COMMENT '作业计划工序字典值',
-  `witness_point` varchar(100) NOT NULL DEFAULT '' COMMENT '见证点字典值',
+  `plan_process_value` varchar(100) NOT NULL DEFAULT '' COMMENT '作业计划工序字典值',
+  `plan_process_name` varchar(255) NOT NULL DEFAULT '' COMMENT '作业计划工序名称快照',
+  `witness_point_value` varchar(100) NOT NULL DEFAULT '' COMMENT '见证点字典值',
+  `witness_point_name` varchar(255) NOT NULL DEFAULT '' COMMENT '见证点名称快照',
+  `witness_point_type` varchar(10) NOT NULL DEFAULT '' COMMENT '核电来源控制点串；广核两位，中核三位，空列用-占位',
   `planned_witness_date` date DEFAULT NULL COMMENT '计划见证日期',
   `notice_work_days` int NOT NULL DEFAULT 0 COMMENT '提前通知工作日',
   `notice_date` date DEFAULT NULL COMMENT '提前通知时间',
@@ -23,7 +26,8 @@ CREATE TABLE IF NOT EXISTS `sf_internal_witness_plan` (
   `plan_status` tinyint unsigned NOT NULL DEFAULT 0 COMMENT '计划状态（0待下达 1已下达待确认 2待发通知单 3待执行 4执行中 5执行完毕 6已取消）',
   `witness_result` tinyint unsigned DEFAULT NULL COMMENT '见证状态（0未见证 1一次通过 2未通过）',
   `is_ab` tinyint unsigned NOT NULL DEFAULT 0 COMMENT '是否AB类（0否 1是）',
-  `work_area` varchar(100) NOT NULL DEFAULT '' COMMENT '工区字典值',
+  `work_area_value` varchar(100) NOT NULL DEFAULT '' COMMENT '工区字典值',
+  `work_area_name` varchar(100) NOT NULL DEFAULT '' COMMENT '工区名称快照',
   `match_offset` int NOT NULL DEFAULT 0 COMMENT '匹配修正天数',
   `online_flow_flag` tinyint unsigned NOT NULL DEFAULT 1 COMMENT '启动网上见证流程（0否 1是）',
   `responsible_area_json` text DEFAULT NULL COMMENT '责任工区/处室JSON',
@@ -49,7 +53,7 @@ CREATE TABLE IF NOT EXISTS `sf_internal_witness_plan` (
   KEY `idx_sf_iwp_workflow` (`workflow_instance_id`, `del_flag`),
   KEY `i安吉下idx_sf_iwp_source` (`source_type`, `source_plan_id`, `source_detail_id`),
   KEY `idx_sf_iwp_template` (`template_id`),
-  KEY `idx_sf_iwp_template_relation` (`del_flag`, `work_area`, `component_name`, `plan_process`, `witness_point`)
+  KEY `idx_sf_iwp_template_relation_value` (`del_flag`, `work_area_value`, `component_name`, `plan_process_value`, `witness_point_value`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='厂内见证计划';
 
 -- 补齐原型新增开关字段注释，保持既有列不新增业务字段。
@@ -73,7 +77,7 @@ SET @sf_wpt_table_exists := (
 );
 SET @sf_wpt_selector_index_sql := IF(
   @sf_wpt_table_exists > 0 AND @sf_wpt_selector_index_exists = 0,
-  'ALTER TABLE `sf_witness_point_template` ADD INDEX `idx_sf_wpt_selector` (`work_area`, `component_name`, `plan_process`, `template_id`)',
+  'ALTER TABLE `sf_witness_point_template` ADD INDEX `idx_sf_wpt_selector` (`work_area_value`, `component_name`, `plan_process_value`, `template_id`)',
   'SELECT 1'
 );
 PREPARE sf_wpt_selector_index_stmt FROM @sf_wpt_selector_index_sql;

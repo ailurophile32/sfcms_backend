@@ -8,10 +8,13 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <id     property="templateId"     column="template_id"    />
         <result property="productType"    column="product_type"   />
         <result property="isNuclear"      column="is_nuclear"     />
-        <result property="workArea"       column="work_area"      />
+        <result property="workAreaValue"  column="work_area_value"/>
+        <result property="workAreaName"   column="work_area_name" />
         <result property="componentName"  column="component_name" />
-        <result property="witnessPoint"   column="witness_point"  />
-        <result property="planProcess"    column="plan_process"   />
+        <result property="witnessPointValue" column="witness_point_value"/>
+        <result property="witnessPointName"  column="witness_point_name" />
+        <result property="planProcessValue" column="plan_process_value"/>
+        <result property="planProcessName"  column="plan_process_name" />
         <result property="matchOffset"    column="match_offset"   />
         <result property="createUserId"   column="create_user_id" />
         <result property="delFlag"        column="del_flag"       />
@@ -23,8 +26,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </resultMap>
 
     <sql id="selectWitnessPointTemplateVo">
-        select template_id, product_type, is_nuclear, work_area, component_name, witness_point,
-               plan_process, match_offset, create_user_id, del_flag, create_by, create_time, update_by, update_time, remark
+        select template_id, product_type, is_nuclear,
+               work_area_value, work_area_name,
+               component_name,
+               witness_point_value, witness_point_name,
+               plan_process_value, plan_process_name,
+               match_offset, create_user_id, del_flag, create_by, create_time, update_by, update_time, remark
         from sf_witness_point_template
     </sql>
 
@@ -83,14 +90,14 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="productType != null and productType != ''">
                 AND product_type like concat('%', #{productType}, '%')
             </if>
-            <if test="workArea != null and workArea != ''">
-                AND work_area = #{workArea}
+            <if test="workAreaValue != null and workAreaValue != ''">
+                AND work_area_value = #{workAreaValue}
             </if>
             <if test="componentName != null and componentName != ''">
                 AND component_name like concat('%', #{componentName}, '%')
             </if>
-            <if test="witnessPoint != null and witnessPoint != ''">
-                AND witness_point = #{witnessPoint}
+            <if test="witnessPointValue != null and witnessPointValue != ''">
+                AND witness_point_value = #{witnessPointValue}
             </if>
             <if test="isNuclear != null">
                 AND is_nuclear = #{isNuclear}
@@ -106,7 +113,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                     product_type like concat('%', #{filter}, '%')
                     OR cast(is_nuclear as char) like concat('%', #{filter}, '%')
                     OR case is_nuclear when 1 then '是' when 0 then '否' else '' end like concat('%', #{filter}, '%')
-                    OR work_area like concat('%', #{filter}, '%')
+                    OR work_area_value like concat('%', #{filter}, '%')
+                    OR work_area_name like concat('%', #{filter}, '%')
                     OR exists (
                         select 1
                         from sf_dict_data d
@@ -115,8 +123,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                           and t.del_flag = '0'
                           and d.del_flag = '0'
                           and (
-                              sf_witness_point_template.work_area = d.dict_value
-                              or sf_witness_point_template.work_area = d.dict_label
+                              sf_witness_point_template.work_area_value = d.dict_value
                           )
                           and (
                               d.dict_label like concat('%', #{filter}, '%')
@@ -124,7 +131,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                           )
                     )
                     OR component_name like concat('%', #{filter}, '%')
-                    OR witness_point like concat('%', #{filter}, '%')
+                    OR witness_point_value like concat('%', #{filter}, '%')
+                    OR witness_point_name like concat('%', #{filter}, '%')
                     OR exists (
                         select 1
                         from sf_dict_data d
@@ -133,15 +141,15 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                           and t.del_flag = '0'
                           and d.del_flag = '0'
                           and (
-                              sf_witness_point_template.witness_point = d.dict_value
-                              or sf_witness_point_template.witness_point = d.dict_label
+                              sf_witness_point_template.witness_point_value = d.dict_value
                           )
                           and (
                               d.dict_label like concat('%', #{filter}, '%')
                               or d.dict_value like concat('%', #{filter}, '%')
                           )
                     )
-                    OR plan_process like concat('%', #{filter}, '%')
+                    OR plan_process_value like concat('%', #{filter}, '%')
+                    OR plan_process_name like concat('%', #{filter}, '%')
                     OR exists (
                         select 1
                         from sf_dict_data d
@@ -150,8 +158,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                           and t.del_flag = '0'
                           and d.del_flag = '0'
                           and (
-                              sf_witness_point_template.plan_process = d.dict_value
-                              or sf_witness_point_template.plan_process = d.dict_label
+                              sf_witness_point_template.plan_process_value = d.dict_value
                           )
                           and (
                               d.dict_label like concat('%', #{filter}, '%')
@@ -175,28 +182,46 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <include refid="selectWitnessPointTemplateVo"/>
         where product_type = #{productType}
           and del_flag = '0'
-          and work_area = #{workArea}
+          and work_area_value = #{workAreaValue}
           and component_name = #{componentName}
-          and plan_process = #{planProcess}
+          and plan_process_value = #{planProcessValue}
         limit 1
     </select>
 
-    <select id="selectTemplateWorkAreaOptions" resultMap="SfWitnessPointTemplateResult">
-        select min(template_id) as template_id, work_area
+    <select id="selectNuclearTemplateWitnessPointCandidates" resultMap="SfWitnessPointTemplateResult">
+        select min(template_id) as template_id,
+               min(product_type) as product_type,
+               witness_point_value,
+               max(witness_point_name) as witness_point_name,
+               plan_process_value,
+               max(plan_process_name) as plan_process_name
         from sf_witness_point_template
-        where work_area is not null
+        where product_type = #{productType}
           and del_flag = '0'
-          and work_area != ''
-        group by work_area
-        order by work_area asc
+          and plan_process_value = #{planProcess}
+          and witness_point_value is not null
+          and witness_point_value != ''
+        group by witness_point_value, plan_process_value
+        order by min(template_id) asc
+    </select>
+
+    <select id="selectTemplateWorkAreaOptions" resultMap="SfWitnessPointTemplateResult">
+        select min(template_id) as template_id, work_area_value, max(work_area_name) as work_area_name
+        from sf_witness_point_template
+        where work_area_value is not null
+          and del_flag = '0'
+          and work_area_value != ''
+        group by work_area_value
+        order by work_area_value asc
     </select>
 
     <select id="selectTemplateComponentOptions" resultMap="SfWitnessPointTemplateResult">
-        select min(template_id) as template_id, min(work_area) as work_area, component_name
+        select min(template_id) as template_id, min(work_area_value) as work_area_value,
+               max(work_area_name) as work_area_name, component_name
         from sf_witness_point_template
-        where work_area is not null
+        where work_area_value is not null
           and del_flag = '0'
-          and work_area != ''
+          and work_area_value != ''
           and component_name is not null
           and component_name != ''
           <if test="keyword != null and keyword != ''">
@@ -217,35 +242,37 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </select>
 
     <select id="selectTemplateProcessOptions" resultMap="SfWitnessPointTemplateResult">
-        select min(template_id) as template_id, work_area, component_name, plan_process
+        select min(template_id) as template_id, work_area_value, max(work_area_name) as work_area_name,
+               component_name, plan_process_value, max(plan_process_name) as plan_process_name
         from sf_witness_point_template
-        where work_area = #{workArea}
+        where work_area_value = #{workArea}
           and del_flag = '0'
           and component_name = #{componentName}
-          and plan_process is not null
-          and plan_process != ''
-        group by work_area, component_name, plan_process
-        order by plan_process asc
+          and plan_process_value is not null
+          and plan_process_value != ''
+        group by work_area_value, component_name, plan_process_value
+        order by plan_process_value asc
     </select>
 
     <select id="selectTemplateProcessOptionsByComponent" resultMap="SfWitnessPointTemplateResult">
-        select min(template_id) as template_id, work_area, component_name, plan_process,
+        select min(template_id) as template_id, work_area_value, max(work_area_name) as work_area_name,
+               component_name, plan_process_value, max(plan_process_name) as plan_process_name,
                min(match_offset) as match_offset
         from sf_witness_point_template
         where component_name = #{componentName}
           and del_flag = '0'
-          and work_area is not null
-          and work_area != ''
-          and plan_process is not null
-          and plan_process != ''
+          and work_area_value is not null
+          and work_area_value != ''
+          and plan_process_value is not null
+          and plan_process_value != ''
           <if test="workArea != null and workArea != ''">
-              and work_area = #{workArea}
+              and work_area_value = #{workArea}
           </if>
           <if test="optionValues != null">
               and (
                   <choose>
                       <when test="optionValues.size() > 0">
-                          plan_process in
+                          plan_process_value in
                           <foreach collection="optionValues" item="value" open="(" separator="," close=")">
                               #{value}
                           </foreach>
@@ -255,37 +282,40 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                       </otherwise>
                   </choose>
                   <if test="selectedValue != null and selectedValue != ''">
-                      or concat(work_area, '::', plan_process) = #{selectedValue}
+                      or concat(work_area_value, '::', plan_process_value) = #{selectedValue}
                   </if>
               )
           </if>
-        group by work_area, component_name, plan_process
+        group by work_area_value, component_name, plan_process_value
         order by
           <if test="selectedValue != null and selectedValue != ''">
-              case when concat(work_area, '::', plan_process) = #{selectedValue} then 0 else 1 end,
+              case when concat(work_area_value, '::', plan_process_value) = #{selectedValue} then 0 else 1 end,
           </if>
-          plan_process asc, work_area asc
+          plan_process_value asc, work_area_value asc
         limit #{offset}, #{pageSize}
     </select>
 
     <select id="selectTemplateWitnessPointOptions" resultMap="SfWitnessPointTemplateResult">
-        select t.template_id, t.work_area, t.component_name, t.witness_point, t.plan_process,
+        select t.template_id, t.work_area_value, t.work_area_name,
+               t.component_name,
+               t.witness_point_value, t.witness_point_name,
+               t.plan_process_value, t.plan_process_name,
                t.match_offset, t.create_by
         from sf_witness_point_template t
         inner join (
             select min(template_id) as template_id
             from sf_witness_point_template
-            where work_area = #{workArea}
+            where work_area_value = #{workArea}
               and del_flag = '0'
               and component_name = #{componentName}
-              and plan_process = #{planProcess}
-              and witness_point is not null
-              and witness_point != ''
+              and plan_process_value = #{planProcess}
+              and witness_point_value is not null
+              and witness_point_value != ''
               <if test="optionValues != null">
                   and (
                       <choose>
                           <when test="optionValues.size() > 0">
-                              witness_point in
+                              witness_point_value in
                               <foreach collection="optionValues" item="value" open="(" separator="," close=")">
                                   #{value}
                               </foreach>
@@ -295,38 +325,44 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                           </otherwise>
                       </choose>
                       <if test="selectedValue != null and selectedValue != ''">
-                          or witness_point = #{selectedValue}
+                          or witness_point_value = #{selectedValue}
                       </if>
                   )
               </if>
-            group by witness_point
+            group by witness_point_value
             order by
               <if test="selectedValue != null and selectedValue != ''">
-                  case when witness_point = #{selectedValue} then 0 else 1 end,
+                  case when witness_point_value = #{selectedValue} then 0 else 1 end,
               </if>
-              witness_point asc
+              witness_point_value asc
             limit #{offset}, #{pageSize}
         ) picked on picked.template_id = t.template_id
         order by
           <if test="selectedValue != null and selectedValue != ''">
-              case when t.witness_point = #{selectedValue} then 0 else 1 end,
+              case when t.witness_point_value = #{selectedValue} then 0 else 1 end,
           </if>
-          t.witness_point asc, t.template_id asc
+          t.witness_point_value asc, t.template_id asc
     </select>
 
     <insert id="insertWitnessPointTemplate" parameterType="com.liangyu.system.domain.SfWitnessPointTemplate" useGeneratedKeys="true" keyProperty="templateId">
         insert into sf_witness_point_template(
             <if test="templateId != null and templateId != 0">template_id,</if>
-            product_type, is_nuclear, work_area, component_name, witness_point,
-            plan_process, match_offset,
+            product_type, is_nuclear, work_area_value, work_area_name,
+            component_name,
+            witness_point_value, witness_point_name,
+            plan_process_value, plan_process_name,
+            match_offset,
             <if test="remark != null">remark,</if>
             <if test="createUserId != null">create_user_id,</if>
             <if test="createBy != null and createBy != ''">create_by,</if>
             create_time, update_time
         ) values (
             <if test="templateId != null and templateId != 0">#{templateId},</if>
-            #{productType}, #{isNuclear}, #{workArea}, #{componentName}, #{witnessPoint},
-            #{planProcess}, #{matchOffset},
+            #{productType}, #{isNuclear}, #{workAreaValue}, #{workAreaName},
+            #{componentName},
+            #{witnessPointValue}, #{witnessPointName},
+            #{planProcessValue}, #{planProcessName},
+            #{matchOffset},
             <if test="remark != null">#{remark},</if>
             <if test="createUserId != null">#{createUserId},</if>
             <if test="createBy != null and createBy != ''">#{createBy},</if>
@@ -339,10 +375,13 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <set>
             product_type = #{productType},
             is_nuclear = #{isNuclear},
-            work_area = #{workArea},
+            work_area_value = #{workAreaValue},
+            work_area_name = #{workAreaName},
             component_name = #{componentName},
-            witness_point = #{witnessPoint},
-            plan_process = #{planProcess},
+            witness_point_value = #{witnessPointValue},
+            witness_point_name = #{witnessPointName},
+            plan_process_value = #{planProcessValue},
+            plan_process_name = #{planProcessName},
             match_offset = #{matchOffset},
             <if test="remark != null">remark = #{remark},</if>
             <if test="updateBy != null and updateBy != ''">update_by = #{updateBy},</if>

@@ -132,12 +132,12 @@ class SfDictDataServiceImplTest
     void remoteOptionsNormalizeKeywordAndClampPaging()
     {
         List<SfDictData> rows = List.of(dictData());
-        when(mapper.selectRemoteDictOptions(156L, "plan_process", "焊接", 8L, 0, 20))
+        when(mapper.selectRemoteDictOptions(156L, "plan_process", "焊接", 8L, 0, 50))
             .thenReturn(rows);
 
         assertEquals(rows,
             service.selectRemoteDictOptions(156L, "plan_process", "  焊接  ", 0, 100, 8L));
-        verify(mapper).selectRemoteDictOptions(156L, "plan_process", "焊接", 8L, 0, 20);
+        verify(mapper).selectRemoteDictOptions(156L, "plan_process", "焊接", 8L, 0, 50);
     }
 
     private SfDictData dictData()

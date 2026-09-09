@@ -74,19 +74,30 @@ public class SfInternalWitnessPlan extends BaseEntity
     @Size(max = 100, message = "部件名称长度不能超过100个字符")
     private String componentName;
 
-    /** 作业计划工序字典值 */
-    @Excel(name = "工序")
-    @Size(max = 100, message = "作业计划工序长度不能超过100个字符")
-    private String planProcess;
+    /** 作业计划工序字典值。 */
+    private String planProcessValue;
 
-    /** 见证点字典值 */
+    /** 作业计划工序名称快照。 */
+    @Excel(name = "工序")
+    @Size(max = 255, message = "作业计划工序名称长度不能超过255个字符")
+    private String planProcessName;
+
+    /** 见证点字典值。 */
+    private String witnessPointValue;
+
+    /** 见证点名称快照。 */
     @Excel(name = "见证点")
-    @Size(max = 100, message = "见证点长度不能超过100个字符")
-    @NotBlank(message = "见证点不能为空")
-    private String witnessPoint;
+    @Size(max = 255, message = "见证点名称长度不能超过255个字符")
+    private String witnessPointName;
+
+    /** 核电来源控制点串；广核两位，中核三位，空列用 - 占位。 */
+    private String witnessPointType;
 
     /** 核电质量计划候选点位名称，仅用于选取弹窗展示。 */
     private String sourcePointName;
+
+    /** 核电质量计划候选控制点串，仅用于选取弹窗筛选和展示。 */
+    private String sourcePointType;
 
     /** 核电质量计划候选作业依据文件编号，仅用于选取弹窗展示。 */
     private String basisFileNo;
@@ -140,10 +151,13 @@ public class SfInternalWitnessPlan extends BaseEntity
     @Excel(name = "是否AB")
     private String isAbLabel;
 
-    /** 工区字典值 */
+    /** 工区字典值。 */
+    private String workAreaValue;
+
+    /** 工区名称快照。 */
     @Excel(name = "工区")
-    @Size(max = 100, message = "工区长度不能超过100个字符")
-    private String workArea;
+    @Size(max = 100, message = "工区名称长度不能超过100个字符")
+    private String workAreaName;
 
     /** 匹配修正天数 */
     @Excel(name = "匹配修正")
