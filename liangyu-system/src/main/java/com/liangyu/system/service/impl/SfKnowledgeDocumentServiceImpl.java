@@ -719,9 +719,11 @@ public class SfKnowledgeDocumentServiceImpl implements ISfKnowledgeDocumentServi
         {
             throw new ServiceException("关联 RCA 不存在、未关闭或流程尚未完成");
         }
+        // RCA 来源不提供工区，新建时使用用户选择的有效工区并纳入文档快照。
+        String workArea = validateOptionalDictionaryValue(WORK_AREA_DICT, "工区", request.getWorkArea(), null);
         return new SourceSnapshot(rca.getReportId(), rca.getReportNo(), rca.getNcrNo(),
                 SfRcaStatus.CLOSED.getLabel(), trimToNull(rca.getProductType()), trimToNull(rca.getJobNo()),
-                trimToNull(rca.getWitnessPointName()), null, trimToNull(rca.getComponentName()));
+                trimToNull(rca.getWitnessPointName()), workArea, trimToNull(rca.getComponentName()));
     }
 
     /**

@@ -31,6 +31,9 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * 知识文档一期核心规则测试。
@@ -228,8 +231,10 @@ class SfKnowledgeDocumentServiceImplTest
         verify(documentMapper, times(0)).insertKnowledgeDocument(any());
     }
 
-    @Test
-    void createsRcaKnowledgeDocumentFromClosedSourceSnapshot()
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"6", " 6 ", ""})
+    void createsRcaKnowledgeDocumentFromClosedSourceSnapshot(String workArea)
     {
         when(dictDataService.selectDictDataByDictType("knowledge_document_type"))
                 .thenReturn(List.of(dict("RCA案例", "0")));
@@ -244,6 +249,8 @@ class SfKnowledgeDocumentServiceImplTest
         closed.setStatus(SfRcaStatus.CLOSED.getCode());
         closed.setStage(SfRcaStage.COMPLETED.getCode());
         when(rcaReportMapper.selectRcaReportById(9L)).thenReturn(closed);
+        when(dictDataService.selectDictDataByDictType("work_area"))
+                .thenReturn(List.of(dict("临港工区", "6")));
         when(formCodeService.nextCode(any(), any())).thenReturn("KB-2026-00009");
         when(attachmentService.replaceCurrentAttachments(any(), any(), any())).thenReturn(List.of());
         when(attachmentService.selectCurrentAttachments(99L)).thenReturn(List.of());
@@ -258,6 +265,7 @@ class SfKnowledgeDocumentServiceImplTest
         when(documentMapper.selectDocumentTags(99L)).thenReturn(List.of());
         SfKnowledgeDocumentSaveRequest request = validRequest("0", LocalDate.now());
         request.setRcaReportId(9L);
+        request.setWorkArea(workArea);
 
         SfKnowledgeDocument created = service.createKnowledgeDocument(request, actor());
 
@@ -269,6 +277,33 @@ class SfKnowledgeDocumentServiceImplTest
         assertEquals("JOB-009", created.getJobNo());
         assertEquals("H点", created.getWitnessPoint());
         assertEquals("定子", created.getComponentName());
+        assertEquals(workArea == null || workArea.isBlank() ? null : "6", created.getWorkArea());
+        verify(revisionMapper).insertKnowledgeRevision(org.mockito.ArgumentMatchers.argThat(revision ->
+                java.util.Objects.equals(created.getWorkArea(),
+                        com.alibaba.fastjson2.JSON.parseObject(revision.getSnapshotJson()).getString("workArea"))));
+    }
+
+    @Test
+    void rejectsUnknownWorkAreaForNewRcaDocument()
+    {
+        when(dictDataService.selectDictDataByDictType("knowledge_document_type"))
+                .thenReturn(List.of(dict("RCA案例", "0")));
+        when(dictDataService.selectDictDataByDictType("work_area"))
+                .thenReturn(List.of(dict("临港工区", "6")));
+        SfRcaReport closed = new SfRcaReport();
+        closed.setReportId(9L);
+        closed.setStatus(SfRcaStatus.CLOSED.getCode());
+        closed.setStage(SfRcaStage.COMPLETED.getCode());
+        when(rcaReportMapper.selectRcaReportById(9L)).thenReturn(closed);
+        SfKnowledgeDocumentSaveRequest request = validRequest("0", LocalDate.now());
+        request.setRcaReportId(9L);
+        request.setWorkArea("不存在的工区");
+
+        ServiceException exception = assertThrows(ServiceException.class,
+                () -> service.createKnowledgeDocument(request, actor()));
+
+        assertEquals("工区不存在或已停用", exception.getMessage());
+        verify(documentMapper, times(0)).insertKnowledgeDocument(any());
     }
 
     @Test
