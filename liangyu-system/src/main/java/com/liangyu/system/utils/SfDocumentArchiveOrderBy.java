@@ -1,5 +1,6 @@
 package com.liangyu.system.utils;
 
+import com.liangyu.common.utils.StringUtils;
 import java.util.Map;
 
 /**
@@ -10,6 +11,8 @@ import java.util.Map;
  */
 public final class SfDocumentArchiveOrderBy
 {
+    private static final String DEFAULT_ORDER_BY = "p.create_time desc, p.package_id desc";
+
     private static final Map<String, String> SORT_COLUMNS = Map.ofEntries(
             Map.entry("packageId", "p.package_id"),
             Map.entry("jobNo", "p.job_no"),
@@ -25,10 +28,14 @@ public final class SfDocumentArchiveOrderBy
     /** 返回 PageHelper 可消费的安全排序表达式。 */
     public static String resolveListOrderBy(String orderByColumn, String isAsc)
     {
+        if (StringUtils.isEmpty(orderByColumn))
+        {
+            return DEFAULT_ORDER_BY;
+        }
         String column = SORT_COLUMNS.get(orderByColumn);
         if (column == null)
         {
-            return "p.create_time desc, p.package_id desc";
+            return DEFAULT_ORDER_BY;
         }
         String direction = "ascending".equalsIgnoreCase(isAsc) || "asc".equalsIgnoreCase(isAsc) ? "asc" : "desc";
         return column + " " + direction + ", p.package_id desc";

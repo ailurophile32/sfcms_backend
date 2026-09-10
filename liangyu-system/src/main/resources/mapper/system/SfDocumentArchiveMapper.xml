@@ -139,6 +139,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="projectType != null">AND p.project_type = #{projectType}</if>
             <if test="equipmentType != null and equipmentType != ''">AND p.equipment_type = #{equipmentType}</if>
             <if test="createTimeStart != null">AND p.create_time &gt;= #{createTimeStart}</if>
+            <if test="createTimeEnd != null">AND p.create_time &lt; #{createTimeEnd}</if>
             <if test="packageIds != null and packageIds.length > 0">
                 AND p.package_id in
                 <foreach collection="packageIds" item="packageId" open="(" separator="," close=")">
@@ -164,9 +165,15 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         where p.package_id = #{packageId} and p.del_flag = '0'
     </select>
 
+    <!-- 附件写入前只锁资料包主行，不复用详情聚合查询，避免串行化保护本身扩大锁范围。 -->
     <select id="selectPackageByIdForUpdate" parameterType="Long" resultMap="ArchivePackageResult">
-        <include refid="selectArchivePackageVo"/>
-        where p.package_id = #{packageId} and p.del_flag = '0'
+        select package_id, internal_plan_id, job_no, project_name, project_type, equipment_type, component_name,
+               plan_start_date, plan_end_date, witness_point_count, expected_file_count, uploaded_file_count,
+               completion_rate, missing_item_count, status, last_upload_time, last_package_time, last_export_time,
+               delivered_time, delivered_by_id, delivered_by_name, del_flag, create_by, create_time,
+               update_by, update_time, remark
+        from sf_document_archive_package
+        where package_id = #{packageId} and del_flag = '0'
         for update
     </select>
 
@@ -287,12 +294,16 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         )
     </insert>
 
+    <!-- 上传/删除后只重算当前见证点，避免全表聚合在并发上传事务中扩大 InnoDB 锁范围。 -->
     <update id="recalculatePoint" parameterType="Long">
         update sf_document_archive_point p
         left join (
             select point_id, count(1) as uploaded_count
             from sf_document_archive_attachment
-            where del_flag = '0' and upload_status = 1 and attachment_category = 0
+            where point_id = #{pointId}
+              and del_flag = '0'
+              and upload_status = 1
+              and attachment_category = 0
             group by point_id
         ) a on a.point_id = p.point_id
         set p.uploaded_file_count = ifnull(a.uploaded_count, 0),
@@ -310,6 +321,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         where p.point_id = #{pointId} and p.del_flag = '0'
     </update>
 
+    <!-- 上传/删除后只重算当前资料包，降低同表并发写入时的扫描和锁竞争。 -->
     <update id="recalculatePackage" parameterType="Long">
         update sf_document_archive_package p
         left join (
@@ -319,13 +331,16 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                    sum(uploaded_file_count) as point_uploaded_count,
                    sum(greatest(expected_file_count - uploaded_file_count, 0)) as missing_count
             from sf_document_archive_point
-            where del_flag = '0'
+            where package_id = #{packageId}
+              and del_flag = '0'
             group by package_id
         ) ps on ps.package_id = p.package_id
         left join (
             select package_id, count(1) as attachment_count, max(uploaded_time) as last_upload_time
             from sf_document_archive_attachment
-            where del_flag = '0' and upload_status = 1
+            where package_id = #{packageId}
+              and del_flag = '0'
+              and upload_status = 1
             group by package_id
         ) att on att.package_id = p.package_id
         set p.witness_point_count = ifnull(ps.witness_count, 0),
@@ -349,6 +364,19 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         from sf_document_archive_attachment
         where package_id = #{packageId} and del_flag = '0'
         order by uploaded_time desc, attachment_id desc
+    </select>
+
+    <select id="selectAttachmentsByPackageIds" resultMap="ArchiveAttachmentResult">
+        select attachment_id, package_id, point_id, attachment_category, original_name, storage_name,
+               preview_file_name, extension, mime_type, file_size, uploaded_by_id, uploaded_by_name,
+               uploaded_time, upload_status, del_flag, create_by, create_time, update_by, update_time, remark
+        from sf_document_archive_attachment
+        where del_flag = '0'
+          and package_id in
+        <foreach collection="packageIds" item="packageId" open="(" separator="," close=")">
+            #{packageId}
+        </foreach>
+        order by package_id asc, attachment_id asc
     </select>
 
     <select id="selectAttachmentById" parameterType="Long" resultMap="ArchiveAttachmentResult">

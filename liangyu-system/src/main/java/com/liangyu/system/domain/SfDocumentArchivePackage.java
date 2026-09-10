@@ -76,6 +76,8 @@ public class SfDocumentArchivePackage extends BaseEntity
     private String quickFilter;
     /** 查询起始创建时间，由服务层按 timeRange/quickFilter 计算。 */
     private Date createTimeStart;
+    /** 查询结束创建时间，半开区间上界，仅用于本周等快捷筛选。 */
+    private Date createTimeEnd;
     /** 批量导出或下载的资料包ID集合。 */
     private Long[] packageIds;
     /** 前端展示用的计划日期范围。 */

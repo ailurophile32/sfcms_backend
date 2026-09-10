@@ -3,6 +3,8 @@ package com.liangyu.system.service.impl;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -11,14 +13,20 @@ import static org.mockito.Mockito.when;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.liangyu.common.core.domain.entity.SysDept;
+import com.liangyu.common.core.domain.entity.SysUser;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.system.domain.SysWorkflowConfig;
 import com.liangyu.system.enums.BusinessFormKey;
 import com.liangyu.system.enums.WorkflowConfigStatus;
+import com.liangyu.system.mapper.SysDeptMapper;
+import com.liangyu.system.mapper.SysWorkflowBusinessScopeMapper;
 import com.liangyu.system.mapper.SysWorkflowConfigMapper;
 import com.liangyu.system.mapper.SysWorkflowConfigSnapshotMapper;
 import com.liangyu.system.mapper.SysUserMapper;
 import com.liangyu.system.service.ISysWorkflowInstanceService;
+import java.util.LinkedHashSet;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -33,17 +41,35 @@ import org.junit.jupiter.api.Test;
 class SysWorkflowConfigServiceImplTest
 {
     private SysWorkflowConfigMapper workflowConfigMapper;
+    private SysUserMapper userMapper;
+    private SysDeptMapper deptMapper;
+    private SysWorkflowBusinessScopeMapper workflowBusinessScopeMapper;
     private SysWorkflowConfigServiceImpl service;
 
     @BeforeEach
     void setUp()
     {
         workflowConfigMapper = mock(SysWorkflowConfigMapper.class);
+        userMapper = mock(SysUserMapper.class);
+        deptMapper = mock(SysDeptMapper.class);
+        workflowBusinessScopeMapper = mock(SysWorkflowBusinessScopeMapper.class);
         service = new SysWorkflowConfigServiceImpl(
                 workflowConfigMapper,
                 mock(ISysWorkflowInstanceService.class),
-                mock(SysUserMapper.class),
-                mock(SysWorkflowConfigSnapshotMapper.class));
+                userMapper,
+                deptMapper,
+                mock(SysWorkflowConfigSnapshotMapper.class),
+                workflowBusinessScopeMapper);
+        when(userMapper.selectWorkflowAssignees(any())).thenAnswer(invocation -> {
+            @SuppressWarnings("unchecked")
+            List<Long> userIds = invocation.getArgument(0, List.class);
+            return new LinkedHashSet<>(userIds).stream().map(this::user).toList();
+        });
+        when(deptMapper.selectDeptById(1L)).thenReturn(dept(1L, "0"));
+        when(deptMapper.selectDeptById(2L)).thenReturn(dept(2L, "0,1"));
+        when(deptMapper.selectDeptById(3L)).thenReturn(dept(3L, "0"));
+        when(workflowBusinessScopeMapper.countBusinessTableColumn(anyString(), eq("dept_id"))).thenReturn(1);
+        when(workflowBusinessScopeMapper.countBusinessTableColumn(anyString(), eq("work_area"))).thenReturn(1);
     }
 
     @Test
@@ -169,6 +195,90 @@ class SysWorkflowConfigServiceImplTest
         verify(workflowConfigMapper, never()).insertWorkflowConfig(any(SysWorkflowConfig.class));
     }
 
+    @Test
+    void allowsDuplicateDepartmentFilterForSpecifiedAssignee()
+    {
+        SysWorkflowConfig config = validWorkContactConfig();
+        useRuleStrategy(config, 1, "department", """
+                [
+                  {"scopeId":1,"scope":"测试部门","roleId":1,"role":"核电","staffIds":[1],"staff":["核电T1"]},
+                  {"scopeId":1,"scope":"测试部门","roleId":1,"role":"核电","staffIds":[2],"staff":["核电T2"]}
+                ]
+                """);
+        when(workflowConfigMapper.insertWorkflowConfig(any(SysWorkflowConfig.class))).thenReturn(1);
+
+        assertEquals(1, service.insertWorkflowConfig(config));
+
+        verify(workflowConfigMapper).insertWorkflowConfig(config);
+    }
+
+    @Test
+    void rejectsDuplicateDepartmentForDepartmentAssignee()
+    {
+        SysWorkflowConfig config = validWorkContactConfig();
+        useRuleStrategy(config, 1, "departmentAssignee", """
+                [
+                  {"scopeId":1,"scope":"测试部门","staffIds":[1],"staff":["核电T1"]},
+                  {"scopeId":1,"scope":"测试部门","staffIds":[2],"staff":["核电T2"]}
+                ]
+                """);
+
+        ServiceException error = assertThrows(ServiceException.class,
+                () -> service.insertWorkflowConfig(config));
+
+        assertEquals("第2个节点部门不能重复配置", error.getMessage());
+        verify(workflowConfigMapper, never()).insertWorkflowConfig(any(SysWorkflowConfig.class));
+    }
+
+    @Test
+    void rejectsParentAndChildDepartmentForDepartmentAssignee()
+    {
+        SysWorkflowConfig config = validWorkContactConfig();
+        useRuleStrategy(config, 1, "departmentAssignee", """
+                [
+                  {"scopeId":1,"scope":"测试部门","staffIds":[1],"staff":["核电T1"]},
+                  {"scopeId":2,"scope":"测试子部门","staffIds":[2],"staff":["核电T2"]}
+                ]
+                """);
+
+        ServiceException error = assertThrows(ServiceException.class,
+                () -> service.insertWorkflowConfig(config));
+
+        assertEquals("第2个节点已选部门不能存在上下级关系", error.getMessage());
+        verify(workflowConfigMapper, never()).insertWorkflowConfig(any(SysWorkflowConfig.class));
+    }
+
+    @Test
+    void rejectsDuplicateWorkAreaForWorkAreaAssignee()
+    {
+        SysWorkflowConfig config = validWorkContactConfig();
+        useRuleStrategy(config, 1, "workAreaAssignee", """
+                [
+                  {"scope":"一工区","staffIds":[1],"staff":["核电T1"]},
+                  {"scope":"一工区","staffIds":[2],"staff":["核电T2"]}
+                ]
+                """);
+
+        ServiceException error = assertThrows(ServiceException.class,
+                () -> service.insertWorkflowConfig(config));
+
+        assertEquals("第2个节点工区不能重复配置", error.getMessage());
+        verify(workflowConfigMapper, never()).insertWorkflowConfig(any(SysWorkflowConfig.class));
+    }
+
+    @Test
+    void rejectsDuplicateFinalAssignee()
+    {
+        SysWorkflowConfig config = validWorkContactConfig();
+        useDirectRoleAssignee(config, 1, "[1,1]", "[\"核电T1\",\"核电T1\"]");
+
+        ServiceException error = assertThrows(ServiceException.class,
+                () -> service.insertWorkflowConfig(config));
+
+        assertEquals("第2个节点办理人不能重复：1", error.getMessage());
+        verify(workflowConfigMapper, never()).insertWorkflowConfig(any(SysWorkflowConfig.class));
+    }
+
     /**
      * 构造可通过通用校验的工作联系单流程配置。
      * 输入：无。
@@ -207,5 +317,54 @@ class SysWorkflowConfigServiceImplTest
                 }
                 """);
         return config;
+    }
+
+    private void useRuleStrategy(SysWorkflowConfig config, int nodeIndex, String strategy, String rulesJson)
+    {
+        JSONObject configJson = JSON.parseObject(config.getConfigJson());
+        JSONObject node = configJson.getJSONArray("nodes").getJSONObject(nodeIndex);
+        node.put("operatorStrategy", strategy);
+        JSONObject operatorConfig = new JSONObject();
+        operatorConfig.put("role", "");
+        operatorConfig.put("operatorUsers", new JSONArray());
+        operatorConfig.put("operatorUserIds", new JSONArray());
+        operatorConfig.put("operatorRules", JSON.parseArray(rulesJson));
+        JSONObject operatorConfigs = new JSONObject();
+        operatorConfigs.put(strategy, operatorConfig);
+        node.put("operatorConfigs", operatorConfigs);
+        config.setConfigJson(configJson.toJSONString());
+    }
+
+    private void useDirectRoleAssignee(SysWorkflowConfig config, int nodeIndex, String userIdsJson, String namesJson)
+    {
+        JSONObject configJson = JSON.parseObject(config.getConfigJson());
+        JSONObject node = configJson.getJSONArray("nodes").getJSONObject(nodeIndex);
+        node.put("operatorStrategy", "role");
+        JSONObject operatorConfig = new JSONObject();
+        operatorConfig.put("role", "核电");
+        operatorConfig.put("roleId", 1);
+        operatorConfig.put("operatorUsers", JSON.parseArray(namesJson));
+        operatorConfig.put("operatorUserIds", JSON.parseArray(userIdsJson));
+        operatorConfig.put("operatorRules", new JSONArray());
+        JSONObject operatorConfigs = new JSONObject();
+        operatorConfigs.put("role", operatorConfig);
+        node.put("operatorConfigs", operatorConfigs);
+        config.setConfigJson(configJson.toJSONString());
+    }
+
+    private SysUser user(Long userId)
+    {
+        SysUser user = new SysUser(userId);
+        user.setNickName("核电T" + userId);
+        return user;
+    }
+
+    private SysDept dept(Long deptId, String ancestors)
+    {
+        SysDept dept = new SysDept();
+        dept.setDeptId(deptId);
+        dept.setAncestors(ancestors);
+        dept.setDeptName("部门" + deptId);
+        return dept;
     }
 }

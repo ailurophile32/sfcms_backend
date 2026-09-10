@@ -6,6 +6,7 @@ import com.liangyu.system.domain.vo.SfDocumentArchiveCandidatePlan;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.List;
 import java.util.Map;
+import org.springframework.web.multipart.MultipartFile;
 
 /** 资料归档管理服务，提供资料包、目录、附件、导出和下载的业务闭环。 */
 public interface ISfDocumentArchiveService
@@ -23,6 +24,14 @@ public interface ISfDocumentArchiveService
     int updatePackage(Long packageId, SfDocumentArchivePackage request, String username);
 
     int deletePackages(Long[] packageIds, String username);
+
+    /** 上传并登记见证点资料附件。 */
+    SfDocumentArchiveAttachment uploadPointAttachment(Long packageId, Long pointId, MultipartFile file,
+            Long actorId, String username, String displayName);
+
+    /** 上传并登记其他资料附件。 */
+    SfDocumentArchiveAttachment uploadOtherAttachment(Long packageId, MultipartFile file, Long actorId,
+            String username, String displayName);
 
     SfDocumentArchiveAttachment addPointAttachment(Long packageId, Long pointId, SfDocumentArchiveAttachment request,
             Long actorId, String username, String displayName);

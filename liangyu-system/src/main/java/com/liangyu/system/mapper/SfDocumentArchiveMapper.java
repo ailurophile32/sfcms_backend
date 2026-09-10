@@ -53,6 +53,8 @@ public interface SfDocumentArchiveMapper
 
     List<SfDocumentArchiveAttachment> selectAttachmentsByPackageId(Long packageId);
 
+    List<SfDocumentArchiveAttachment> selectAttachmentsByPackageIds(@Param("packageIds") Long[] packageIds);
+
     SfDocumentArchiveAttachment selectAttachmentById(Long attachmentId);
 
     int insertAttachment(SfDocumentArchiveAttachment attachment);

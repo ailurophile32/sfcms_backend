@@ -1,9 +1,10 @@
 package com.liangyu.system.service.impl;
 
 import com.liangyu.common.config.LiangYuConfig;
+import com.liangyu.common.constant.Constants;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.DateUtils;
-import com.liangyu.common.utils.file.FileUtils;
+import com.liangyu.common.utils.file.FileUploadUtils;
 import com.liangyu.common.utils.poi.ExcelUtil;
 import com.liangyu.system.domain.SfDictData;
 import com.liangyu.system.domain.SfDocumentArchiveAttachment;
@@ -23,10 +24,12 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.DirectoryNotEmptyException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.util.Arrays;
 import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -37,24 +40,35 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
+import org.apache.commons.io.FilenameUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
 /**
  * 资料归档管理领域服务实现。
  *
- * 功能职责：从厂内见证计划生成唯一资料包，维护见证点目录、附件元数据、完成度和交付文件。
- * 约束：文件二进制由通用上传服务先行完成，本服务只在文件成功后保存可追溯元数据。
+ * 功能职责：从厂内见证计划生成唯一资料包，维护见证点目录、附件专属存储、完成度和交付文件。
+ * 约束：新附件必须落入 documentArchive 专属目录，历史资源删除时仍按 profile 内路径清理。
  */
 @Service
 public class SfDocumentArchiveServiceImpl implements ISfDocumentArchiveService
 {
     private static final String PLAN_PROCESS_DICT = "plan_process";
     private static final String WITNESS_POINT_DICT = "witness_point";
+    private static final String ARCHIVE_UPLOAD_DIR = "documentArchive";
+    private static final String ARCHIVE_OTHER_FOLDER = "其他资料";
+    private static final String ARCHIVE_RESOURCE_PREFIX = "/profile/" + ARCHIVE_UPLOAD_DIR + "/";
+    private static final String DUPLICATE_ARCHIVE_ATTACHMENT_MESSAGE = "同一目录下已存在同名资料，请先删除后再上传";
+    private static final int PACKAGE_JOB_SEGMENT_LENGTH = 40;
+    private static final int POINT_NAME_SEGMENT_LENGTH = 30;
 
-    private static final Set<String> ALLOWED_EXTENSIONS = Set.of("bmp", "gif", "jpg", "jpeg", "png", "doc",
-            "docx", "xls", "xlsx", "ppt", "pptx", "txt", "rar", "zip", "gz", "bz2", "mp4", "avi",
-            "rmvb", "pdf");
+    private static final String[] ALLOWED_EXTENSION_ARRAY = {"doc", "docx", "xls", "xlsx", "ppt", "pptx",
+            "pdf", "txt", "csv", "xml", "json", "ofd", "bmp", "gif", "jpg", "jpeg", "png", "rar",
+            "zip", "7z", "tar", "gz", "bz2", "mp4", "mov", "avi", "rmvb", "mp3", "wav", "wma",
+            "wmv", "mpg", "asf"};
+    private static final Set<String> ALLOWED_EXTENSIONS = Arrays.stream(ALLOWED_EXTENSION_ARRAY)
+            .collect(Collectors.toUnmodifiableSet());
 
     private final SfDocumentArchiveMapper archiveMapper;
     private final ISfDictDataService dictDataService;
@@ -188,13 +202,38 @@ public class SfDocumentArchiveServiceImpl implements ISfDocumentArchiveService
         {
             throw new ServiceException("请选择需要删除的资料包");
         }
-        for (Long packageId : packageIds)
-        {
-            requireActivePackage(packageId);
-        }
+        lockPackagesForArchiveMutation(packageIds);
+        List<SfDocumentArchiveAttachment> attachments = archiveMapper.selectAttachmentsByPackageIds(packageIds);
         archiveMapper.softDeleteAttachmentsByPackageIds(packageIds, username);
         archiveMapper.softDeletePointsByPackageIds(packageIds, username);
-        return archiveMapper.softDeletePackages(packageIds, username);
+        int rows = archiveMapper.softDeletePackages(packageIds, username);
+        deleteAttachmentFiles(attachments);
+        return rows;
+    }
+
+    /**
+     * 上传见证点资料时先落入稳定目录，再登记附件元数据并重算完成度。
+     */
+    @Override
+    @Transactional
+    public SfDocumentArchiveAttachment uploadPointAttachment(Long packageId, Long pointId, MultipartFile file,
+            Long actorId, String username, String displayName)
+    {
+        SfDocumentArchivePackage archivePackage = requireActivePackage(packageId);
+        SfDocumentArchivePoint point = requirePointInPackage(packageId, pointId);
+        return uploadArchiveAttachment(archivePackage, point, file, actorId, username, displayName);
+    }
+
+    /**
+     * 上传其他资料时使用资料包下的“其他资料”目录，目录结构与元数据保持一致。
+     */
+    @Override
+    @Transactional
+    public SfDocumentArchiveAttachment uploadOtherAttachment(Long packageId, MultipartFile file, Long actorId,
+            String username, String displayName)
+    {
+        SfDocumentArchivePackage archivePackage = requireActivePackage(packageId);
+        return uploadArchiveAttachment(archivePackage, null, file, actorId, username, displayName);
     }
 
     @Override
@@ -203,8 +242,10 @@ public class SfDocumentArchiveServiceImpl implements ISfDocumentArchiveService
             SfDocumentArchiveAttachment request, Long actorId, String username, String displayName)
     {
         requirePointInPackage(packageId, pointId);
+        lockPackageForArchiveMutation(packageId);
         SfDocumentArchiveAttachment attachment = buildAttachment(packageId, pointId,
                 SfDocumentArchiveAttachmentCategory.WITNESS_POINT.getCode(), request, actorId, username, displayName);
+        ensureNoDuplicateAttachmentName(packageId, pointId, attachment.getOriginalName());
         archiveMapper.insertAttachment(attachment);
         archiveMapper.recalculatePoint(pointId);
         archiveMapper.recalculatePackage(packageId);
@@ -216,9 +257,10 @@ public class SfDocumentArchiveServiceImpl implements ISfDocumentArchiveService
     public SfDocumentArchiveAttachment addOtherAttachment(Long packageId, SfDocumentArchiveAttachment request,
             Long actorId, String username, String displayName)
     {
-        requireActivePackage(packageId);
+        lockPackageForArchiveMutation(packageId);
         SfDocumentArchiveAttachment attachment = buildAttachment(packageId, null,
                 SfDocumentArchiveAttachmentCategory.OTHER.getCode(), request, actorId, username, displayName);
+        ensureNoDuplicateAttachmentName(packageId, null, attachment.getOriginalName());
         archiveMapper.insertAttachment(attachment);
         archiveMapper.recalculatePackage(packageId);
         return archiveMapper.selectAttachmentById(attachment.getAttachmentId());
@@ -233,13 +275,91 @@ public class SfDocumentArchiveServiceImpl implements ISfDocumentArchiveService
         {
             throw new ServiceException("附件记录不存在或已删除");
         }
+        lockPackageForArchiveMutation(attachment.getPackageId());
         int rows = archiveMapper.softDeleteAttachment(attachmentId, username);
         if (attachment.getPointId() != null)
         {
             archiveMapper.recalculatePoint(attachment.getPointId());
         }
         archiveMapper.recalculatePackage(attachment.getPackageId());
+        deleteAttachmentFiles(List.of(attachment));
         return rows;
+    }
+
+    private SfDocumentArchiveAttachment uploadArchiveAttachment(SfDocumentArchivePackage archivePackage,
+            SfDocumentArchivePoint point, MultipartFile file, Long actorId, String username, String displayName)
+    {
+        if (file == null || file.isEmpty())
+        {
+            throw new ServiceException("请选择需要上传的附件");
+        }
+        lockPackageForArchiveMutation(archivePackage.getPackageId());
+        String originalName = archiveOriginalName(file);
+        Long pointId = point == null ? null : point.getPointId();
+        ensureNoDuplicateAttachmentName(archivePackage.getPackageId(), pointId, originalName);
+        FileUploadUtils.UploadedFile uploadedFile = storeArchiveFile(archivePackage, point, file);
+        SfDocumentArchiveAttachment request = new SfDocumentArchiveAttachment();
+        request.setOriginalName(originalName);
+        request.setStorageName(uploadedFile.getFileName());
+        request.setPreviewFileName("");
+        request.setMimeType(file.getContentType());
+        request.setFileSize(file.getSize());
+        try
+        {
+            if (point == null)
+            {
+                return addOtherAttachment(archivePackage.getPackageId(), request, actorId, username, displayName);
+            }
+            return addPointAttachment(archivePackage.getPackageId(), point.getPointId(), request, actorId, username,
+                    displayName);
+        }
+        catch (RuntimeException exception)
+        {
+            deleteAttachmentFiles(uploadedFile.getFileName(), uploadedFile.getPreviewFileName());
+            throw exception;
+        }
+    }
+
+    private FileUploadUtils.UploadedFile storeArchiveFile(SfDocumentArchivePackage archivePackage,
+            SfDocumentArchivePoint point, MultipartFile file)
+    {
+        try
+        {
+            return FileUploadUtils.uploadOriginalNameOnly(archiveUploadDirectory(archivePackage, point),
+                    file, ALLOWED_EXTENSION_ARRAY, false);
+        }
+        catch (Exception exception)
+        {
+            if ("同名文件已存在".equals(exception.getMessage()))
+            {
+                throw new ServiceException(DUPLICATE_ARCHIVE_ATTACHMENT_MESSAGE);
+            }
+            throw new ServiceException("资料归档附件上传失败：" + exception.getMessage());
+        }
+    }
+
+    private String archiveOriginalName(MultipartFile file)
+    {
+        String originalName = trimToNull(FilenameUtils.getName(file.getOriginalFilename()));
+        if (originalName == null)
+        {
+            throw new ServiceException("附件上传失败，缺少原文件名");
+        }
+        return originalName;
+    }
+
+    /**
+     * 资料归档同一目录内必须保持一份同名资料，避免自动改名后目录事实与业务记录不一致。
+     */
+    private void ensureNoDuplicateAttachmentName(Long packageId, Long pointId, String originalName)
+    {
+        boolean exists = archiveMapper.selectAttachmentsByPackageId(packageId).stream()
+                .anyMatch(attachment -> Objects.equals(attachment.getPointId(), pointId)
+                        && originalName.equalsIgnoreCase(trimToEmpty(attachment.getOriginalName())));
+        if (exists)
+        {
+            throw new ServiceException(DUPLICATE_ARCHIVE_ATTACHMENT_MESSAGE);
+        }
     }
 
     @Override
@@ -300,6 +420,7 @@ public class SfDocumentArchiveServiceImpl implements ISfDocumentArchiveService
         query.setQuickFilter(trimToNull(query.getQuickFilter()));
         query.setTimeRange(trimToNull(query.getTimeRange()));
         query.setCreateTimeStart(resolveCreateTimeStart(query.getTimeRange(), query.getQuickFilter()));
+        query.setCreateTimeEnd(resolveCreateTimeEnd(query.getQuickFilter()));
     }
 
     private Date resolveCreateTimeStart(String timeRange, String quickFilter)
@@ -325,6 +446,16 @@ public class SfDocumentArchiveServiceImpl implements ISfDocumentArchiveService
         return DateUtils.toDate(start);
     }
 
+    private Date resolveCreateTimeEnd(String quickFilter)
+    {
+        if (!"week".equals(quickFilter))
+        {
+            return null;
+        }
+        // 本周统计使用 [周一 00:00:00, 下周一 00:00:00) 半开区间，避免周日 23:59:59 精度误差。
+        return DateUtils.toDate(LocalDate.now().with(DayOfWeek.MONDAY).plusWeeks(1));
+    }
+
     private SfDocumentArchivePackage requireActivePackage(Long packageId)
     {
         if (packageId == null)
@@ -339,15 +470,42 @@ public class SfDocumentArchiveServiceImpl implements ISfDocumentArchiveService
         return archivePackage;
     }
 
-    private void requirePointInPackage(Long packageId, Long pointId)
+    /**
+     * 同一资料包的附件写入和完成度重算按主包行串行化，避免多文件或多用户并发上传同时更新目录统计时触发 InnoDB 死锁。
+     */
+    private SfDocumentArchivePackage lockPackageForArchiveMutation(Long packageId)
+    {
+        if (packageId == null)
+        {
+            throw new ServiceException("资料包标识不能为空");
+        }
+        SfDocumentArchivePackage archivePackage = archiveMapper.selectPackageByIdForUpdate(packageId);
+        if (archivePackage == null)
+        {
+            throw new ServiceException("资料包不存在、已删除或无权限访问");
+        }
+        return archivePackage;
+    }
+
+    /**
+     * 批量删除按资料包主键固定顺序加锁，避免多个删除事务因入参顺序不同形成互等。
+     */
+    private void lockPackagesForArchiveMutation(Long[] packageIds)
+    {
+        if (Arrays.stream(packageIds).anyMatch(Objects::isNull))
+        {
+            throw new ServiceException("资料包标识不能为空");
+        }
+        Arrays.stream(packageIds).distinct().sorted().forEach(this::lockPackageForArchiveMutation);
+    }
+
+    private SfDocumentArchivePoint requirePointInPackage(Long packageId, Long pointId)
     {
         requireActivePackage(packageId);
-        boolean exists = archiveMapper.selectPointsByPackageId(packageId).stream()
-                .anyMatch(point -> Objects.equals(point.getPointId(), pointId));
-        if (!exists)
-        {
-            throw new ServiceException("见证点目录不存在、已删除或不属于当前资料包");
-        }
+        return archiveMapper.selectPointsByPackageId(packageId).stream()
+                .filter(point -> Objects.equals(point.getPointId(), pointId))
+                .findFirst()
+                .orElseThrow(() -> new ServiceException("见证点目录不存在、已删除或不属于当前资料包"));
     }
 
     private SfDocumentArchivePackage buildPackage(SfInternalWitnessPlan selectedPlan,
@@ -412,10 +570,12 @@ public class SfDocumentArchiveServiceImpl implements ISfDocumentArchiveService
         {
             throw new ServiceException("附件上传失败，缺少文件服务返回信息");
         }
+        String storageName = trimToNull(request.getStorageName());
+        ensureDocumentArchiveResource(storageName);
         String originalName = trimToNull(request.getOriginalName());
         if (originalName == null)
         {
-            originalName = trimToNull(request.getStorageName());
+            originalName = storageName;
         }
         String extension = extensionOf(originalName);
         if (!ALLOWED_EXTENSIONS.contains(extension))
@@ -427,7 +587,7 @@ public class SfDocumentArchiveServiceImpl implements ISfDocumentArchiveService
         attachment.setPointId(pointId);
         attachment.setAttachmentCategory(category);
         attachment.setOriginalName(originalName);
-        attachment.setStorageName(trimToNull(request.getStorageName()));
+        attachment.setStorageName(storageName);
         attachment.setPreviewFileName(trimToNull(request.getPreviewFileName()));
         attachment.setExtension(extension);
         attachment.setMimeType(trimToNull(request.getMimeType()));
@@ -577,6 +737,82 @@ public class SfDocumentArchiveServiceImpl implements ISfDocumentArchiveService
         zip.closeEntry();
     }
 
+    private String archiveUploadDirectory(SfDocumentArchivePackage archivePackage, SfDocumentArchivePoint point)
+    {
+        Path base = Path.of(LiangYuConfig.getDocumentArchivePath()).normalize();
+        String packageFolder = safeName(archivePackage.getJobNo(), PACKAGE_JOB_SEGMENT_LENGTH) + "_"
+                + archivePackage.getPackageId();
+        String attachmentFolder = point == null ? ARCHIVE_OTHER_FOLDER
+                : point.getPointId() + "_" + safeName(pointFolderDisplayName(point), POINT_NAME_SEGMENT_LENGTH);
+        Path target = base.resolve(packageFolder).resolve(attachmentFolder).normalize();
+        if (!target.startsWith(base))
+        {
+            throw new ServiceException("资料归档附件目录不合法");
+        }
+        return target.toString();
+    }
+
+    private String pointFolderDisplayName(SfDocumentArchivePoint point)
+    {
+        return firstNotBlank(point.getWitnessPointName(), point.getPlanProcess(), point.getWitnessPointCode(),
+                "见证点资料");
+    }
+
+    private void ensureDocumentArchiveResource(String storageName)
+    {
+        String normalized = trimToEmpty(storageName).replace('\\', '/');
+        if (!normalized.startsWith(ARCHIVE_RESOURCE_PREFIX))
+        {
+            throw new ServiceException("请通过资料归档专属上传接口上传附件");
+        }
+    }
+
+    private void deleteAttachmentFiles(List<SfDocumentArchiveAttachment> attachments)
+    {
+        for (SfDocumentArchiveAttachment attachment : attachments)
+        {
+            deleteAttachmentFiles(attachment.getStorageName(), attachment.getPreviewFileName());
+        }
+    }
+
+    private void deleteAttachmentFiles(String... resources)
+    {
+        for (String resource : resources)
+        {
+            Path filePath = resolveProfileFile(resource);
+            if (filePath == null)
+            {
+                continue;
+            }
+            try
+            {
+                Files.deleteIfExists(filePath);
+                deleteEmptyPreviewDirectory(filePath);
+            }
+            catch (IOException exception)
+            {
+                throw new ServiceException("本地附件删除失败：" + safeName(resource));
+            }
+        }
+    }
+
+    private void deleteEmptyPreviewDirectory(Path deletedFilePath) throws IOException
+    {
+        Path parent = deletedFilePath.getParent();
+        if (parent == null || !"_preview".equals(parent.getFileName().toString()))
+        {
+            return;
+        }
+        try
+        {
+            Files.deleteIfExists(parent);
+        }
+        catch (DirectoryNotEmptyException ignored)
+        {
+            // 只清理空的历史预览目录，目录内还有其它预览副本时保留。
+        }
+    }
+
     private Path resolveProfileFile(String resource)
     {
         String normalized = trimToNull(resource);
@@ -585,8 +821,34 @@ public class SfDocumentArchiveServiceImpl implements ISfDocumentArchiveService
             return null;
         }
         Path profile = Path.of(LiangYuConfig.getProfile()).normalize();
-        Path candidate = profile.resolve(FileUtils.stripPrefix(normalized)).normalize();
-        return candidate.startsWith(profile) ? candidate : null;
+        String relativeResource = profileRelativeResource(normalized);
+        if (trimToNull(relativeResource) == null)
+        {
+            throw new ServiceException("附件路径不合法：" + safeName(resource));
+        }
+        Path candidate = profile.resolve(relativeResource).normalize();
+        if (!candidate.startsWith(profile))
+        {
+            throw new ServiceException("附件路径不在本地存储目录内：" + safeName(resource));
+        }
+        return candidate;
+    }
+
+    /**
+     * 数据库存储的是 /profile/... 静态资源路径，物理删除前必须转成 profile 下的相对路径。
+     */
+    private String profileRelativeResource(String resource)
+    {
+        String normalized = resource.replace('\\', '/');
+        if (normalized.equals(Constants.RESOURCE_PREFIX) || normalized.startsWith(Constants.RESOURCE_PREFIX + "/"))
+        {
+            normalized = normalized.substring(Constants.RESOURCE_PREFIX.length());
+        }
+        while (normalized.startsWith("/"))
+        {
+            normalized = normalized.substring(1);
+        }
+        return normalized;
     }
 
     private Integer projectTypeFromSource(Integer sourceType)
@@ -640,6 +902,12 @@ public class SfDocumentArchiveServiceImpl implements ISfDocumentArchiveService
     private String safeName(String name)
     {
         return trimToNull(name) == null ? "-" : name.replaceAll("[\\\\/:*?\"<>|]", "_");
+    }
+
+    private String safeName(String name, int maxLength)
+    {
+        String safe = safeName(name);
+        return safe.length() > maxLength ? safe.substring(0, maxLength) : safe;
     }
 
     private String trimToNull(String value)

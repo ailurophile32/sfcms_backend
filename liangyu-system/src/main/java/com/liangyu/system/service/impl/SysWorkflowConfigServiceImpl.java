@@ -1535,7 +1535,9 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         for (JSONObject config : orderedOperatorConfigs(node))
         {
             validateOperatorConfigIds(config, index);
+            validateDistinctOperatorAssignees(config, index);
             validateDepartmentScopeHierarchy(strategy, config, index);
+            validateWorkAreaScopeDuplicates(strategy, config, index);
         }
         if (isEnabled(node.get("ccEnabled")))
         {
@@ -1655,9 +1657,46 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         }
     }
 
+    private void validateDistinctOperatorAssignees(JSONObject config, int index)
+    {
+        // 最终办理人按用户 ID 去重；部门、工区、角色等筛选范围不参与唯一性判断。
+        Set<Long> seen = new LinkedHashSet<>();
+        Long duplicate = firstDuplicateAssignee(seen, toLongListKeepingDuplicates(config.getJSONArray("operatorUserIds")));
+        if (duplicate != null)
+        {
+            throw new ServiceException("第" + index + "个节点办理人不能重复：" + duplicate);
+        }
+        JSONArray rules = getOperatorRules(config);
+        if (rules == null)
+        {
+            return;
+        }
+        for (int i = 0; i < rules.size(); i++)
+        {
+            JSONObject rule = rules.getJSONObject(i);
+            duplicate = firstDuplicateAssignee(seen, toLongListKeepingDuplicates(rule.getJSONArray("staffIds")));
+            if (duplicate != null)
+            {
+                throw new ServiceException("第" + index + "个节点办理人不能重复：" + duplicate);
+            }
+        }
+    }
+
+    private Long firstDuplicateAssignee(Set<Long> seen, List<Long> userIds)
+    {
+        for (Long userId : userIds)
+        {
+            if (!seen.add(userId))
+            {
+                return userId;
+            }
+        }
+        return null;
+    }
+
     private void validateDepartmentScopeHierarchy(String strategy, JSONObject config, int index)
     {
-        if (!"department".equals(strategy) && !OPERATOR_STRATEGY_DEPARTMENT_ASSIGNEE.equals(strategy))
+        if (!OPERATOR_STRATEGY_DEPARTMENT_ASSIGNEE.equals(strategy))
         {
             return;
         }
@@ -1667,12 +1706,17 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
             return;
         }
         List<SysDept> departments = new ArrayList<>();
+        Set<Long> selectedDeptIds = new LinkedHashSet<>();
         for (int i = 0; i < rules.size(); i++)
         {
             Long deptId = toLong(rules.getJSONObject(i).get("scopeId"));
             if (deptId == null)
             {
                 continue;
+            }
+            if (!selectedDeptIds.add(deptId))
+            {
+                throw new ServiceException("第" + index + "个节点部门不能重复配置");
             }
             if (deptMapper == null)
             {
@@ -1693,6 +1737,38 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
                 {
                     throw new ServiceException("第" + index + "个节点已选部门不能存在上下级关系");
                 }
+            }
+        }
+    }
+
+    private void validateWorkAreaScopeDuplicates(String strategy, JSONObject config, int index)
+    {
+        // 指定工区办理人按业务记录 work_area 动态匹配，配置范围必须唯一。
+        if (!OPERATOR_STRATEGY_WORK_AREA_ASSIGNEE.equals(strategy))
+        {
+            return;
+        }
+        JSONArray rules = getOperatorRules(config);
+        if (rules == null)
+        {
+            return;
+        }
+        Set<String> selectedWorkAreas = new LinkedHashSet<>();
+        for (int i = 0; i < rules.size(); i++)
+        {
+            JSONObject rule = rules.getJSONObject(i);
+            String key = trim(rule.getString("scope"));
+            if (StringUtils.isEmpty(key) && rule.get("scopeId") != null)
+            {
+                key = trim(String.valueOf(rule.get("scopeId")));
+            }
+            if (StringUtils.isEmpty(key))
+            {
+                continue;
+            }
+            if (!selectedWorkAreas.add(key))
+            {
+                throw new ServiceException("第" + index + "个节点工区不能重复配置");
             }
         }
     }
@@ -1755,6 +1831,25 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         {
             Long value = toLong(source.get(i));
             if (value != null && !values.contains(value))
+            {
+                values.add(value);
+            }
+        }
+        return values;
+    }
+
+    private List<Long> toLongListKeepingDuplicates(JSONArray source)
+    {
+        // 重复办理人校验需要保留同一数组内的重复 ID，不能复用通用去重解析。
+        List<Long> values = new ArrayList<>();
+        if (source == null)
+        {
+            return values;
+        }
+        for (int i = 0; i < source.size(); i++)
+        {
+            Long value = toLong(source.get(i));
+            if (value != null)
             {
                 values.add(value);
             }

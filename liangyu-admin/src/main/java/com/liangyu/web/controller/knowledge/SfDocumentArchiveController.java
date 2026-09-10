@@ -27,12 +27,13 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 /**
  * 资料归档管理控制器。
  *
- * 功能职责：提供资料包列表、详情、厂内计划来源创建、附件元数据绑定、批量导出和打包下载接口。
- * 约束：文件二进制上传仍由通用文件服务完成，本控制器只在成功上传后登记归档记录。
+ * 功能职责：提供资料包列表、详情、厂内计划来源创建、资料归档专属附件上传、批量导出和打包下载接口。
+ * 约束：附件二进制写入 documentArchive 专属目录，旧元数据绑定接口仅兼容归档专属资源。
  */
 @RestController
 @RequestMapping("/knowledgeBase/documentArchive")
@@ -109,7 +110,30 @@ public class SfDocumentArchiveController extends BaseController
         return toAjax(documentArchiveService.deletePackages(packageIds, getUsername()));
     }
 
-    /** 绑定一次通用文件服务成功上传为见证点资料。 */
+    /** 上传并登记见证点资料附件。 */
+    @Log(title = "资料归档附件", businessType = BusinessType.INSERT)
+    @PreAuthorize("@ss.hasPermi('knowledgeBase:documentArchive:upload')")
+    @PostMapping("/{packageId}/points/{pointId}/attachments/upload")
+    public AjaxResult uploadPointAttachment(@PathVariable Long packageId, @PathVariable Long pointId,
+            @RequestParam("file") MultipartFile file)
+    {
+        LoginUser actor = getLoginUser();
+        return success(documentArchiveService.uploadPointAttachment(packageId, pointId, file,
+                actor.getUserId(), actor.getUsername(), displayName(actor)));
+    }
+
+    /** 上传并登记其他资料附件。 */
+    @Log(title = "资料归档附件", businessType = BusinessType.INSERT)
+    @PreAuthorize("@ss.hasPermi('knowledgeBase:documentArchive:upload')")
+    @PostMapping("/{packageId}/attachments/upload")
+    public AjaxResult uploadOtherAttachment(@PathVariable Long packageId, @RequestParam("file") MultipartFile file)
+    {
+        LoginUser actor = getLoginUser();
+        return success(documentArchiveService.uploadOtherAttachment(packageId, file,
+                actor.getUserId(), actor.getUsername(), displayName(actor)));
+    }
+
+    /** 绑定一次资料归档专属资源为见证点资料。 */
     @Log(title = "资料归档附件", businessType = BusinessType.INSERT)
     @PreAuthorize("@ss.hasPermi('knowledgeBase:documentArchive:upload')")
     @PostMapping("/{packageId}/points/{pointId}/attachments")
@@ -121,7 +145,7 @@ public class SfDocumentArchiveController extends BaseController
                 actor.getUserId(), actor.getUsername(), displayName(actor)));
     }
 
-    /** 绑定一次通用文件服务成功上传为其他资料。 */
+    /** 绑定一次资料归档专属资源为其他资料。 */
     @Log(title = "资料归档附件", businessType = BusinessType.INSERT)
     @PreAuthorize("@ss.hasPermi('knowledgeBase:documentArchive:upload')")
     @PostMapping("/{packageId}/attachments")
