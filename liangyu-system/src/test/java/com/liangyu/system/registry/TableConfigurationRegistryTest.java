@@ -22,7 +22,7 @@ import com.liangyu.common.exception.ServiceException;
 class TableConfigurationRegistryTest
 {
     @Test
-    void registryContainsExactlyTwentyNineExplicitTables()
+    void registryContainsExactlyThirtyExplicitTables()
     {
         List<String> expectedTableNames = List.of(
                 "system-user",
@@ -47,6 +47,7 @@ class TableConfigurationRegistryTest
                 "plan-production-schedule",
                 "plan-production-schedule-detail",
                 "work-contact-internal-contact",
+                "work-contact-dqt-upload",
                 "system-menu",
                 "system-workflow-task-todo",
                 "system-workflow-task-notice",
@@ -56,7 +57,16 @@ class TableConfigurationRegistryTest
                 "knowledge-base-documents");
 
         assertEquals(expectedTableNames, TableConfigurationRegistry.getRegisteredTableNames());
-        assertEquals(29, TableConfigurationRegistry.getRegisteredTableNames().size());
+        assertEquals(30, TableConfigurationRegistry.getRegisteredTableNames().size());
+    }
+
+    @Test
+    void dqtUploadRegistersExactlyBusinessColumns()
+    {
+        assertEquals(Set.of("externalSupervisorName", "sourceProjectName", "problemDescription",
+                "mainDocumentJson", "uploaderName", "createTime", "processStatus", "linkedContactNo"),
+            TableConfigurationRegistry.getRegisteredColumnKeys("work-contact-dqt-upload"));
+        assertFalse(TableConfigurationRegistry.isRegisteredColumn("work-contact-dqt-upload", "action"));
     }
 
     @Test
