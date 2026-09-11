@@ -60,28 +60,25 @@
                     when i.instance_status in (#{params.workflowTerminatedStatus}, #{params.workflowCancelledStatus}) then #{params.workflowTerminatedLabel}
                    else #{params.workflowProcessingLabel}
                end as workflow_status,
-               case
-                   when i.instance_id is null then c.create_by = #{currentUsername}
-                   else <include refid="currentUserPendingTask" />
+                case
+                    when i.instance_id is null then c.create_by = #{currentUsername}
+                    else pending_user_task.instance_id is not null
                end as can_edit,
-               case when i.instance_id is not null then <include refid="currentUserPendingTask" /> else 0 end as can_operate,
+               case when i.instance_id is not null and pending_user_task.instance_id is not null then 1 else 0 end as can_operate,
                case when i.instance_id is null and c.create_by = #{currentUsername} then 1 else 0 end as can_start
         from sf_work_contact c
         left join sys_workflow_instance i
           on i.form_key = 1 and i.business_id = c.contact_id and i.del_flag = '0'
-    </sql>
-
-    <sql id="currentUserPendingTask">
-        exists (
-            select 1
+        left join (
+            select distinct t.instance_id, t.node_round
             from sys_workflow_task t
-            where t.instance_id = i.instance_id
-              and t.node_round = i.current_node_round
-              and t.assignee_user_id = #{currentUserId}
+            where t.assignee_user_id = #{currentUserId}
+              and t.del_flag = '0'
               and t.record_type = #{params.workflowTaskRecordType}
               and t.task_status = #{params.workflowPendingTaskStatus}
-              and t.del_flag = '0'
-        )
+        ) pending_user_task
+          on pending_user_task.instance_id = i.instance_id
+         and pending_user_task.node_round = i.current_node_round
     </sql>
 
     <!-- 台账、详情、历史和导出共用的行级可见性；菜单权限只决定是否可进入功能。 -->

@@ -19,6 +19,9 @@ public interface SfDocumentArchiveMapper
 {
     List<SfDocumentArchivePackage> selectPackageList(SfDocumentArchivePackage query);
 
+    /** 按资料包批量聚合控制点数量，避免列表分页前扫描整张见证点目录表。 */
+    List<SfDocumentArchivePackage> selectPointTypeCountsByPackageIds(@Param("packageIds") Long[] packageIds);
+
     SfDocumentArchivePackage selectPackageById(Long packageId);
 
     SfDocumentArchivePackage selectPackageByIdForUpdate(Long packageId);

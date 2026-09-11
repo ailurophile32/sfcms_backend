@@ -49,6 +49,7 @@ public class SfKnowledgeDocumentServiceImpl implements ISfKnowledgeDocumentServi
     public static final String RCA_DOCUMENT_TYPE_VALUE = "0";
     private static final String WORK_AREA_DICT = "work_area";
     private static final String WITNESS_POINT_DICT = "witness_point";
+    private static final int QUERY_BATCH_SIZE = 500;
 
     private static final Map<String, String> SNAPSHOT_FIELD_LABELS = Map.ofEntries(
             Map.entry("title", "标题"), Map.entry("documentTypeValue", "文档类型"),
@@ -87,9 +88,42 @@ public class SfKnowledgeDocumentServiceImpl implements ISfKnowledgeDocumentServi
     {
         normalizeQuery(query);
         List<SfKnowledgeDocument> result = documentMapper.selectKnowledgeDocumentList(query);
-        result.forEach(document -> document.setTags(document.getTagsJson() == null
-                ? List.of() : JSON.parseArray(document.getTagsJson(), String.class)));
+        hydrateListTags(result);
         return result;
+    }
+
+    /**
+     * 列表标签按已命中的文档 ID 分批聚合，分页查询不再为每一行执行相关子查询。
+     */
+    private void hydrateListTags(List<SfKnowledgeDocument> documents)
+    {
+        if (documents == null || documents.isEmpty())
+        {
+            return;
+        }
+        documents.forEach(document -> document.setTags(List.of()));
+        Map<Long, SfKnowledgeDocument> documentMap = new LinkedHashMap<>();
+        for (SfKnowledgeDocument document : documents)
+        {
+            if (document.getDocumentId() != null)
+            {
+                documentMap.putIfAbsent(document.getDocumentId(), document);
+            }
+        }
+        List<Long> documentIds = List.copyOf(documentMap.keySet());
+        for (int offset = 0; offset < documentIds.size(); offset += QUERY_BATCH_SIZE)
+        {
+            int end = Math.min(offset + QUERY_BATCH_SIZE, documentIds.size());
+            Long[] batchIds = documentIds.subList(offset, end).toArray(Long[]::new);
+            for (SfKnowledgeDocument tagRow : documentMapper.selectDocumentTagsByDocumentIds(batchIds))
+            {
+                SfKnowledgeDocument target = documentMap.get(tagRow.getDocumentId());
+                if (target != null && tagRow.getTagsJson() != null)
+                {
+                    target.setTags(JSON.parseArray(tagRow.getTagsJson(), String.class));
+                }
+            }
+        }
     }
 
     /**

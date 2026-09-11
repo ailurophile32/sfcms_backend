@@ -11,6 +11,7 @@ import com.liangyu.system.domain.SysNotificationUserState;
 import com.liangyu.system.domain.dto.SysNotificationSettingSaveRequest;
 import com.liangyu.system.enums.SfDqtUploadProcessStatus;
 import com.liangyu.system.enums.SfInternalWitnessPlanStatus;
+import com.liangyu.system.enums.SfSupplierWitnessPlanStatus;
 import com.liangyu.system.enums.SfSupervisionAgreementDecomposeStatus;
 import com.liangyu.system.enums.SysBusinessNotificationStatus;
 import com.liangyu.system.enums.SysNotificationRuleCode;
@@ -37,6 +38,8 @@ import java.util.Set;
 import java.util.concurrent.Executor;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -46,6 +49,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @Service
 public class SysNotificationServiceImpl implements ISysNotificationService
 {
+    private static final Logger LOG = LoggerFactory.getLogger(SysNotificationServiceImpl.class);
     private static final int MAX_DAYS = 365;
     private static final int BATCH_SIZE = 500;
     private static final int READ_STATUS_UNREAD = 0;
@@ -61,6 +65,9 @@ public class SysNotificationServiceImpl implements ISysNotificationService
     private static final List<Integer> INTERNAL_ADVANCE_PLAN_STATUSES = List.of(
             SfInternalWitnessPlanStatus.ISSUED_CONFIRMING.getCode(),
             SfInternalWitnessPlanStatus.NOTICE_READY.getCode());
+    private static final List<Integer> SUPPLIER_ADVANCE_PLAN_STATUSES = List.of(
+            SfSupplierWitnessPlanStatus.ISSUED_CONFIRMING.getCode(),
+            SfSupplierWitnessPlanStatus.NOTICE_READY.getCode());
     private static final List<String> AGREEMENT_RISK_DECOMPOSE_STATUSES = List.of(
             SfSupervisionAgreementDecomposeStatus.PARTIALLY_DECOMPOSED.getCode(),
             SfSupervisionAgreementDecomposeStatus.DECOMPOSED.getCode());
@@ -313,6 +320,8 @@ public class SysNotificationServiceImpl implements ISysNotificationService
                 WorkflowTaskStatus.PENDING.getCode(), WorkflowTaskRecordType.TASK.getCode(), DEADLINE_STAGE_OVERDUE,
                 DEADLINE_STAGE_SOON, DEADLINE_STAGE_NORMAL);
         java.util.Date started = new java.util.Date(System.currentTimeMillis() - 1000L);
+        closeInvalidInternalDueSoon(null);
+        closeInvalidSupplierDueSoon(null);
         notificationMapper.activateDueNotifications(BATCH_SIZE, SysBusinessNotificationStatus.PENDING.getCode(),
                 SysBusinessNotificationStatus.ACTIVE.getCode(), INTERNAL_ADVANCE_PLAN_STATUSES,
                 SfInternalWitnessPlanStatus.NOTICE_READY.getCode(), WorkflowTaskRecordType.TASK.getCode(),
@@ -345,9 +354,16 @@ public class SysNotificationServiceImpl implements ISysNotificationService
         {
             java.util.Date started = new java.util.Date();
             int total = notificationMapper.countReconcileSources();
+            logSupplierRecipientIssues();
             reconcilePendingAreaConfirmTasks();
             reconcileInternalAdvance(null);
             closeInvalidInternalAdvance(null);
+            reconcileSupplierAdvance(null);
+            closeInvalidSupplierAdvance(null);
+            reconcileInternalDueSoon(null);
+            closeInvalidInternalDueSoon(null);
+            reconcileSupplierDueSoon(null);
+            closeInvalidSupplierDueSoon(null);
             reconcileUnlinkedNotice(null);
             closeInvalidUnlinkedNotice(null);
             reconcileAgreementUnsigned(null);
@@ -372,21 +388,82 @@ public class SysNotificationServiceImpl implements ISysNotificationService
         }
     }
 
+    /** 全量规则重算时批量记录存量供方计划的联系人匹配异常。 */
+    private void logSupplierRecipientIssues()
+    {
+        for (Map<String, Object> issue : notificationMapper.selectSupplierRecipientIssues(
+                SUPPLIER_ADVANCE_PLAN_STATUSES, SfSupplierWitnessPlanStatus.EXECUTION_DONE.getCode()))
+        {
+            LOG.warn("供方见证计划通知跳过：planId={}，联系人={}，有效用户精确匹配数={}",
+                    issue.get("planId"), issue.get("supplierContact"), issue.get("matchCount"));
+        }
+    }
+
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void syncInternalWitnessPlan(Long planId)
     {
         Set<Long> affected = sourceRecipients("WITNESS_ADVANCE_INTERNAL", "INTERNAL_WITNESS_PLAN", planId);
         affected.addAll(sourceRecipients("IWP_UNLINKED_NOTICE", "INTERNAL_WITNESS_PLAN", planId));
+        affected.addAll(sourceRecipients("TODO_DUE_SOON", "INTERNAL_WITNESS_PLAN", planId));
         int changes = reconcileInternalAdvance(planId)
                 + closeInvalidInternalAdvance(planId)
+                + reconcileInternalDueSoon(planId)
+                + closeInvalidInternalDueSoon(planId)
                 + reconcileUnlinkedNotice(planId)
                 + closeInvalidUnlinkedNotice(planId);
         affected.addAll(sourceRecipients("WITNESS_ADVANCE_INTERNAL", "INTERNAL_WITNESS_PLAN", planId));
         affected.addAll(sourceRecipients("IWP_UNLINKED_NOTICE", "INTERNAL_WITNESS_PLAN", planId));
+        affected.addAll(sourceRecipients("TODO_DUE_SOON", "INTERNAL_WITNESS_PLAN", planId));
         Set<Long> attention = activeSourceRecipients("WITNESS_ADVANCE_INTERNAL", "INTERNAL_WITNESS_PLAN", planId);
         attention.addAll(activeSourceRecipients("IWP_UNLINKED_NOTICE", "INTERNAL_WITNESS_PLAN", planId));
+        attention.addAll(activeSourceRecipients("TODO_DUE_SOON", "INTERNAL_WITNESS_PLAN", planId));
         touchSourceUsers(changes, affected, attention);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void syncSupplierWitnessPlan(Long planId)
+    {
+        logSupplierRecipientIssue(planId);
+        Set<Long> affected = sourceRecipients("WITNESS_ADVANCE_SUPPLIER", "SUPPLIER_WITNESS_PLAN", planId);
+        affected.addAll(sourceRecipients("TODO_DUE_SOON", "SUPPLIER_WITNESS_PLAN", planId));
+        int changes = reconcileSupplierAdvance(planId)
+                + closeInvalidSupplierAdvance(planId)
+                + reconcileSupplierDueSoon(planId)
+                + closeInvalidSupplierDueSoon(planId);
+        affected.addAll(sourceRecipients("WITNESS_ADVANCE_SUPPLIER", "SUPPLIER_WITNESS_PLAN", planId));
+        affected.addAll(sourceRecipients("TODO_DUE_SOON", "SUPPLIER_WITNESS_PLAN", planId));
+        Set<Long> attention = activeSourceRecipients("WITNESS_ADVANCE_SUPPLIER", "SUPPLIER_WITNESS_PLAN", planId);
+        attention.addAll(activeSourceRecipients("TODO_DUE_SOON", "SUPPLIER_WITNESS_PLAN", planId));
+        touchSourceUsers(changes, affected, attention);
+    }
+
+    /** 供方联系人无法唯一定位时保留可检索日志，不向相似姓名或兜底人员误发。 */
+    private void logSupplierRecipientIssue(Long planId)
+    {
+        if (planId == null)
+        {
+            return;
+        }
+        String contact = StringUtils.trim(notificationMapper.selectSupplierContactByPlanId(planId));
+        if (StringUtils.isEmpty(contact))
+        {
+            LOG.warn("供方见证计划通知跳过：planId={}，供方联系人为空", planId);
+            return;
+        }
+        SysUser query = new SysUser();
+        query.setNickName(contact);
+        query.setStatus("0");
+        query.setActiveFlag("Y");
+        long matches = userMapper.selectUserList(query).stream()
+                .filter(user -> contact.equals(StringUtils.trim(user.getNickName())))
+                .count();
+        if (matches != 1)
+        {
+            LOG.warn("供方见证计划通知跳过：planId={}，联系人={}，有效用户精确匹配数={}",
+                    planId, contact, matches);
+        }
     }
 
     @Override
@@ -423,15 +500,14 @@ public class SysNotificationServiceImpl implements ISysNotificationService
         {
             return;
         }
-        java.time.LocalDate base = noticeDate.toInstant().atZone(java.time.ZoneId.systemDefault()).toLocalDate();
         java.time.LocalTime sendTime = StringUtils.isEmpty(timeRule == null ? null : timeRule.getSendTime())
                 ? java.time.LocalTime.MIDNIGHT : java.time.LocalTime.parse(timeRule.getSendTime(), TIME_FORMATTER);
-        java.time.LocalDateTime trigger = SysNotificationRuleEngine.areaConfirmTrigger(base,
-                areaRule.getAdvanceDays() == null ? 0 : areaRule.getAdvanceDays(), sendTime);
+        java.time.LocalDate base = noticeDate.toInstant().atZone(java.time.ZoneId.systemDefault()).toLocalDate();
+        java.time.LocalDateTime trigger = base.atTime(sendTime);
         java.util.Date notifyTime = java.util.Date.from(trigger.atZone(java.time.ZoneId.systemDefault()).toInstant());
         notificationMapper.scheduleAreaConfirmTasks(instanceId, nodeRound, notifyTime,
                 notifyTime.getTime() <= System.currentTimeMillis() ? NOTIFY_STATUS_ACTIVE : NOTIFY_STATUS_WAITING,
-                WorkflowTaskRecordType.TASK.getCode(), WorkflowTaskStatus.PENDING.getCode());
+                WorkflowTaskRecordType.CC_NOTICE.getCode(), WorkflowTaskStatus.PENDING.getCode());
     }
 
     @Override
@@ -489,6 +565,13 @@ public class SysNotificationServiceImpl implements ISysNotificationService
         return rule != null && Integer.valueOf(1).equals(rule.getEnabledFlag());
     }
 
+    @Override
+    public int getRuleAdvanceDays(String ruleCode, int defaultValue)
+    {
+        SysNotificationRule rule = notificationMapper.selectRuleByCode(ruleCode);
+        return rule == null || rule.getAdvanceDays() == null ? defaultValue : rule.getAdvanceDays();
+    }
+
     private void touchChangedUsers(java.util.Date started)
     {
         Set<Long> attentionUsers = new HashSet<>(notificationMapper.selectChangedAttentionRecipientIds(started,
@@ -522,6 +605,50 @@ public class SysNotificationServiceImpl implements ISysNotificationService
     {
         return notificationMapper.closeInvalidInternalAdvance(businessId, SysBusinessNotificationStatus.CANCELLED.getCode(),
                 SysBusinessNotificationStatus.openCodes(), INTERNAL_ADVANCE_PLAN_STATUSES);
+    }
+
+    private int reconcileSupplierAdvance(Long businessId)
+    {
+        return notificationMapper.reconcileSupplierAdvance(businessId,
+                SysBusinessNotificationStatus.ACTIVE.getCode(), SysBusinessNotificationStatus.PENDING.getCode(),
+                READ_STATUS_UNREAD, SysBusinessNotificationStatus.closedCodes(), SUPPLIER_ADVANCE_PLAN_STATUSES);
+    }
+
+    private int closeInvalidSupplierAdvance(Long businessId)
+    {
+        return notificationMapper.closeInvalidSupplierAdvance(businessId,
+                SysBusinessNotificationStatus.CANCELLED.getCode(), SysBusinessNotificationStatus.openCodes(),
+                SUPPLIER_ADVANCE_PLAN_STATUSES);
+    }
+
+    private int reconcileInternalDueSoon(Long businessId)
+    {
+        return notificationMapper.reconcileInternalDueSoon(businessId,
+                SysBusinessNotificationStatus.ACTIVE.getCode(), SysBusinessNotificationStatus.PENDING.getCode(),
+                READ_STATUS_UNREAD, SysBusinessNotificationStatus.closedCodes(),
+                SfInternalWitnessPlanStatus.EXECUTION_DONE.getCode(), SfInternalWitnessPlanStatus.CANCELLED.getCode());
+    }
+
+    private int closeInvalidInternalDueSoon(Long businessId)
+    {
+        return notificationMapper.closeInvalidInternalDueSoon(businessId,
+                SysBusinessNotificationStatus.RESOLVED.getCode(), SysBusinessNotificationStatus.openCodes(),
+                SfInternalWitnessPlanStatus.EXECUTION_DONE.getCode(), SfInternalWitnessPlanStatus.CANCELLED.getCode());
+    }
+
+    private int reconcileSupplierDueSoon(Long businessId)
+    {
+        return notificationMapper.reconcileSupplierDueSoon(businessId,
+                SysBusinessNotificationStatus.ACTIVE.getCode(), SysBusinessNotificationStatus.PENDING.getCode(),
+                READ_STATUS_UNREAD, SysBusinessNotificationStatus.closedCodes(),
+                SfSupplierWitnessPlanStatus.EXECUTION_DONE.getCode());
+    }
+
+    private int closeInvalidSupplierDueSoon(Long businessId)
+    {
+        return notificationMapper.closeInvalidSupplierDueSoon(businessId,
+                SysBusinessNotificationStatus.RESOLVED.getCode(), SysBusinessNotificationStatus.openCodes(),
+                SfSupplierWitnessPlanStatus.EXECUTION_DONE.getCode());
     }
 
     private int reconcileUnlinkedNotice(Long businessId)
@@ -575,7 +702,7 @@ public class SysNotificationServiceImpl implements ISysNotificationService
     private int reconcilePendingAreaConfirmTasks()
     {
         return notificationMapper.reconcilePendingAreaConfirmTasks(
-                SfInternalWitnessPlanStatus.ISSUED_CONFIRMING.getCode(), WorkflowTaskRecordType.TASK.getCode(),
+                SfInternalWitnessPlanStatus.ISSUED_CONFIRMING.getCode(), WorkflowTaskRecordType.CC_NOTICE.getCode(),
                 WorkflowTaskStatus.PENDING.getCode(), NOTIFY_STATUS_WAITING, NOTIFY_STATUS_ACTIVE);
     }
 

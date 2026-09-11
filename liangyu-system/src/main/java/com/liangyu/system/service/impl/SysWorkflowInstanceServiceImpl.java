@@ -2135,6 +2135,12 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         normalizeWorkflowTaskPageScope(safeQuery);
         safeQuery.setFilter(trimToNull(safeQuery.getFilter()));
         safeQuery.setPriority(normalizeWorkbenchPriority(safeQuery.getPriority()));
+        normalizeDeadlineFilter(safeQuery);
+        if ("todo".equals(safeQuery.getScope()) && "dueSoon".equals(safeQuery.getDeadlineFilter()))
+        {
+            return workflowTaskMapper.selectWitnessDueSoonPage(userId, safeQuery,
+                    SysBusinessNotificationStatus.ACTIVE.getCode());
+        }
         if ("notice".equals(safeQuery.getScope()))
         {
             return workflowTaskMapper.selectWorkflowNoticePage(userId, safeQuery, WorkflowTaskStatus.PENDING.getCode(),
@@ -2159,6 +2165,52 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
                 BusinessFormKey.RCA.code(),
                 BusinessFormKey.INTERNAL_WITNESS_PLAN.code(),
                 BusinessFormKey.CNNC_QUALITY_PLAN_CHANGE.code());
+    }
+
+    /** 兼容旧 overdueOnly 参数，并保证临期、逾期筛选互斥。 */
+    private void normalizeDeadlineFilter(SysWorkflowTask query)
+    {
+        if (!"todo".equals(query.getScope()))
+        {
+            query.setDeadlineFilter(null);
+            query.setOverdueOnly(false);
+            return;
+        }
+        String filter = trimToNull(query.getDeadlineFilter());
+        if (filter != null)
+        {
+            filter = filter.trim();
+        }
+        if ("dueSoon".equalsIgnoreCase(filter))
+        {
+            query.setDeadlineFilter("dueSoon");
+            query.setOverdueOnly(false);
+            return;
+        }
+        if ("overdue".equalsIgnoreCase(filter) || Boolean.TRUE.equals(query.getOverdueOnly()))
+        {
+            query.setDeadlineFilter("overdue");
+            query.setOverdueOnly(true);
+            return;
+        }
+        query.setDeadlineFilter(null);
+        query.setOverdueOnly(false);
+    }
+
+    @Override
+    public List<SysWorkflowTask> selectWorkflowTaskDynamics(Long userId, Integer limit)
+    {
+        if (userId == null) throw new ServiceException("用户ID不能为空");
+        int safeLimit = Math.max(1, Math.min(limit == null ? 4 : limit, 20));
+        return workflowTaskMapper.selectWorkflowTaskDynamics(userId, new SysWorkflowTask(), safeLimit,
+                WorkflowTaskStatus.PENDING.getCode(), WorkflowTaskStatus.DONE.getCode(),
+                RECORD_TYPE_TASK, RECORD_TYPE_CC_NOTICE, WorkflowTaskStatus.REJECTED.getCode(), READ_STATUS_UNREAD,
+                WorkflowInstanceStatus.COMPLETED.getCode(), WorkflowInstanceStatus.TERMINATED.getCode(),
+                WorkflowInstanceStatus.CANCELLED.getCode(), WorkflowInstanceStatus.COMPLETED.getTaskNodeLabel(),
+                WorkflowInstanceStatus.TERMINATED.getTaskNodeLabel(), WorkflowInstanceStatus.CANCELLED.getTaskNodeLabel(),
+                BusinessFormKey.NUCLEAR_QUALITY_PLAN.code(), BusinessFormKey.RCA.code(),
+                BusinessFormKey.INTERNAL_WITNESS_PLAN.code(), BusinessFormKey.CNNC_QUALITY_PLAN_CHANGE.code(),
+                SysBusinessNotificationStatus.ACTIVE.getCode());
     }
 
     @Override

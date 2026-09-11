@@ -54,6 +54,7 @@ import org.springframework.web.multipart.MultipartFile;
 @Service
 public class SfDocumentArchiveServiceImpl implements ISfDocumentArchiveService
 {
+    private static final int QUERY_BATCH_SIZE = 500;
     private static final String PLAN_PROCESS_DICT = "plan_process";
     private static final String WITNESS_POINT_DICT = "witness_point";
     private static final String ARCHIVE_UPLOAD_DIR = "documentArchive";
@@ -100,8 +101,45 @@ public class SfDocumentArchiveServiceImpl implements ISfDocumentArchiveService
     {
         normalizeQuery(query);
         List<SfDocumentArchivePackage> list = archiveMapper.selectPackageList(query);
+        hydratePointTypeCounts(list);
         list.forEach(this::hydratePackageDisplay);
         return list;
+    }
+
+    /**
+     * 只聚合本次列表已经命中的资料包，避免分页 count 和主列表查询扫描全部见证点。
+     */
+    private void hydratePointTypeCounts(List<SfDocumentArchivePackage> packages)
+    {
+        if (packages == null || packages.isEmpty())
+        {
+            return;
+        }
+        packages.forEach(item -> {
+            item.setHPointCount(0);
+            item.setWPointCount(0);
+            item.setRPointCount(0);
+        });
+        Map<Long, SfDocumentArchivePackage> packageMap = packages.stream()
+                .filter(item -> item.getPackageId() != null)
+                .collect(Collectors.toMap(SfDocumentArchivePackage::getPackageId, Function.identity(),
+                        (left, right) -> left, LinkedHashMap::new));
+        List<Long> packageIds = List.copyOf(packageMap.keySet());
+        for (int offset = 0; offset < packageIds.size(); offset += QUERY_BATCH_SIZE)
+        {
+            int end = Math.min(offset + QUERY_BATCH_SIZE, packageIds.size());
+            Long[] batchIds = packageIds.subList(offset, end).toArray(Long[]::new);
+            for (SfDocumentArchivePackage counts : archiveMapper.selectPointTypeCountsByPackageIds(batchIds))
+            {
+                SfDocumentArchivePackage target = packageMap.get(counts.getPackageId());
+                if (target != null)
+                {
+                    target.setHPointCount(counts.getHPointCount());
+                    target.setWPointCount(counts.getWPointCount());
+                    target.setRPointCount(counts.getRPointCount());
+                }
+            }
+        }
     }
 
     @Override

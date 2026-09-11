@@ -44,6 +44,9 @@ public interface ISysNotificationService
 
     void syncInternalWitnessPlan(Long planId);
 
+    /** 按供方计划当前状态、通知日期和联系人重算待发送提醒。 */
+    void syncSupplierWitnessPlan(Long planId);
+
     void syncSupervisionAgreement(Long agreementId);
 
     void syncDqtUpload(Long uploadId);
@@ -54,4 +57,7 @@ public interface ISysNotificationService
             Collection<Long> recipientUserIds, String operator);
 
     boolean isRuleEnabled(String ruleCode);
+
+    /** 读取规则提前天数；规则不存在或未配置时返回调用方给定默认值。 */
+    int getRuleAdvanceDays(String ruleCode, int defaultValue);
 }

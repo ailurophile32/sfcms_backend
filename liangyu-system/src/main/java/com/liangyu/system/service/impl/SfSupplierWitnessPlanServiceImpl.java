@@ -28,6 +28,7 @@ import com.liangyu.system.mapper.SfSupplierWitnessPlanMapper;
 import com.liangyu.system.mapper.SysMenuMapper;
 import com.liangyu.system.service.ISfDictDataService;
 import com.liangyu.system.service.ISfSupplierWitnessPlanService;
+import com.liangyu.system.service.ISysNotificationService;
 import com.liangyu.system.utils.OptionSearchUtils;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.ByteArrayInputStream;
@@ -38,6 +39,7 @@ import java.security.NoSuchAlgorithmException;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.Comparator;
 import java.util.Date;
 import java.util.HashMap;
@@ -102,6 +104,9 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
     @Autowired
     private SysMenuMapper menuMapper;
 
+    @Autowired
+    private ISysNotificationService notificationService;
+
     @Override
     public Map<String, Object> selectMeta()
     {
@@ -115,6 +120,8 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
                 { "核电MQCP", 4 }, { "项目MPP，由服务事业部负责", 5 }, { "预投工号，事业部负责", 6 }
         }));
         meta.put("yesNoOptions", options(new Object[][] { { "否", 0 }, { "是", 1 } }));
+        meta.put("defaultNoticeWorkDays",
+                notificationService.getRuleAdvanceDays("IWP_AREA_CONFIRM_LEAD", 0));
         return meta;
     }
 
@@ -199,6 +206,7 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
         plan.setCreateBy(operName);
         int rows = supplierWitnessPlanMapper.insertSupplierWitnessPlan(plan);
         appendLog(plan, action, null, plan.getPlanStatus(), null, null, userId, operName);
+        notificationService.syncSupplierWitnessPlan(plan.getPlanId());
         return rows;
     }
 
@@ -226,6 +234,7 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
         current.setVersion(defaultInt(current.getVersion(), 0) + 1);
         appendLog(current, SfSupplierWitnessPlanAction.UPDATE, beforeStatus, current.getPlanStatus(), null, null,
                 userId, operName);
+        notificationService.syncSupplierWitnessPlan(current.getPlanId());
         return rows;
     }
 
@@ -249,6 +258,7 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
             plan.setVersion(defaultInt(plan.getVersion(), 0) + 1);
             appendLog(plan, SfSupplierWitnessPlanAction.DELETE, plan.getPlanStatus(), plan.getPlanStatus(), null, null,
                     userId, operName);
+            notificationService.syncSupplierWitnessPlan(plan.getPlanId());
         }
         return locked.size();
     }
@@ -321,6 +331,7 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
             requireAffected(supplierWitnessPlanMapper.updateSupplierWitnessPlanState(plan),
                     "计划状态已变化，请刷新后重试");
             appendLog(plan, action, before, target.getCode(), opinion, null, userId, operName);
+            notificationService.syncSupplierWitnessPlan(plan.getPlanId());
         }
         return plans.size();
     }
@@ -415,6 +426,7 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
                 supplierWitnessPlanMapper.insertSupplierWitnessPlan(plan);
                 appendLog(plan, SfSupplierWitnessPlanAction.IMPORT_CREATE, null, plan.getPlanStatus(),
                         "Excel导入", null, userId, operName);
+                notificationService.syncSupplierWitnessPlan(plan.getPlanId());
                 inserted++;
             }
             else
@@ -427,6 +439,7 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
                 existing.setVersion(defaultInt(existing.getVersion(), 0) + 1);
                 appendLog(existing, SfSupplierWitnessPlanAction.IMPORT_UPDATE, existing.getPlanStatus(),
                         existing.getPlanStatus(), "Excel导入", null, userId, operName);
+                notificationService.syncSupplierWitnessPlan(existing.getPlanId());
                 updated++;
             }
         }
@@ -627,6 +640,7 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
         requireAffected(supplierWitnessPlanMapper.updateSupplierWitnessPlanState(plan), "计划状态已变化，请刷新后重试");
         appendLog(plan, SfSupplierWitnessPlanAction.NOTICE_CREATE, before, plan.getPlanStatus(), null, noticeId,
                 userId, operName);
+        notificationService.syncSupplierWitnessPlan(plan.getPlanId());
     }
 
     @Override
@@ -670,6 +684,7 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
         requireAffected(supplierWitnessPlanMapper.updateSupplierWitnessPlanState(plan), "计划状态已变化，请刷新后重试");
         appendLog(plan, SfSupplierWitnessPlanAction.NOTICE_INVALIDATE, before, plan.getPlanStatus(), reason,
                 notice.getNoticeId(), userId, operName);
+        notificationService.syncSupplierWitnessPlan(plan.getPlanId());
     }
 
     private void syncNoticeStatus(SfWitnessNotice notice, SfSupplierWitnessPlanStatus target,
@@ -696,6 +711,7 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
         plan.setUpdateBy(operName);
         requireAffected(supplierWitnessPlanMapper.updateSupplierWitnessPlanState(plan), "计划状态已变化，请刷新后重试");
         appendLog(plan, action, before, plan.getPlanStatus(), opinion, notice.getNoticeId(), userId, operName);
+        notificationService.syncSupplierWitnessPlan(plan.getPlanId());
     }
 
     private void prepareForSave(SfSupplierWitnessPlan plan, Long selfId)
@@ -728,6 +744,7 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
         {
             throw new ServiceException("提前通知工作日必须在0到365之间");
         }
+        plan.setNoticeDate(calculateNoticeDate(plan.getPlannedWitnessDate(), plan.getNoticeWorkDays()));
         validatePhone(plan.getSupplierPhone(), "供方联系电话");
         validatePhone(plan.getSupervisionPhone(), "监理联系电话");
         validateSupplierDictionaries(plan);
@@ -777,9 +794,38 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
         plan.setSupervisionPhone(trim(plan.getSupervisionPhone()));
         plan.setPurchaseOwnerName(trim(plan.getPurchaseOwnerName()));
         plan.setRemark(trim(plan.getRemark()));
-        plan.setNoticeWorkDays(defaultInt(plan.getNoticeWorkDays(), 0));
+        plan.setNoticeWorkDays(plan.getNoticeWorkDays() == null
+                ? notificationService.getRuleAdvanceDays("IWP_AREA_CONFIRM_LEAD", 0)
+                : plan.getNoticeWorkDays());
         plan.setWitnessResult(defaultInt(plan.getWitnessResult(), SfInternalWitnessResult.NOT_WITNESSED.getCode()));
         plan.setMqcpFlag(defaultInt(plan.getMqcpFlag(), 0));
+    }
+
+    /** 按计划自身提前工作日重算通知日期，保存后不再受全局默认值追溯覆盖。 */
+    private Date calculateNoticeDate(Date plannedDate, Integer workDays)
+    {
+        if (plannedDate == null)
+        {
+            return null;
+        }
+        Calendar calendar = Calendar.getInstance();
+        calendar.setTime(plannedDate);
+        int remaining = Math.max(workDays == null ? 0 : workDays, 0);
+        while (remaining > 0)
+        {
+            calendar.add(Calendar.DAY_OF_MONTH, -1);
+            int day = calendar.get(Calendar.DAY_OF_WEEK);
+            if (day != Calendar.SATURDAY && day != Calendar.SUNDAY)
+            {
+                remaining--;
+            }
+        }
+        while (calendar.get(Calendar.DAY_OF_WEEK) == Calendar.SATURDAY
+                || calendar.get(Calendar.DAY_OF_WEEK) == Calendar.SUNDAY)
+        {
+            calendar.add(Calendar.DAY_OF_MONTH, -1);
+        }
+        return calendar.getTime();
     }
 
     private void normalizeQuery(SfSupplierWitnessPlan query)

@@ -115,14 +115,33 @@ CREATE TABLE IF NOT EXISTS sys_notification_sync_job (
 INSERT IGNORE INTO sys_notification_rule
   (rule_code, rule_name, rule_type, enabled_flag, advance_days, day_mode, send_time, nuclear_days, conventional_days, remark)
 VALUES
-  ('TODO_DUE_SOON', '待办临期提醒', 0, 1, 2, 0, NULL, NULL, NULL, '计划办结日前自然日提醒'),
+  ('TODO_DUE_SOON', '待办临期提醒', 0, 1, 2, 0, NULL, NULL, NULL, '厂内和供方见证计划按计划见证日期自然日提醒'),
   ('WITNESS_ADVANCE_INTERNAL', '厂内见证计划提前通知', 1, 1, NULL, 0, '08:00:00', NULL, NULL, '排除周末后发送'),
-  ('WITNESS_ADVANCE_SUPPLIER', '供方见证计划提前通知', 1, 0, NULL, 0, '08:00:00', NULL, NULL, '本期仅保存配置'),
-  ('IWP_AREA_CONFIRM_LEAD', '工区确认待办提前量', 0, 1, 0, 1, NULL, NULL, NULL, '复用厂内见证发送时刻'),
-  ('IWP_JOB_AGGREGATE', '工号聚合下达消息', 1, 1, NULL, 0, NULL, NULL, NULL, '按工号和接收人聚合'),
+  ('WITNESS_ADVANCE_SUPPLIER', '供方见证计划提前通知', 1, 1, NULL, 0, '08:00:00', NULL, NULL, '按计划通知日期发送给唯一匹配联系人'),
+  ('IWP_AREA_CONFIRM_LEAD', '工区确认待办提前量', 0, 1, 0, 1, NULL, NULL, NULL, '作为新建厂内和供方见证计划的提前工作日默认值'),
+  ('IWP_JOB_AGGREGATE', '工号聚合下达消息', 1, 0, NULL, 0, NULL, NULL, NULL, '已停用，每条见证计划分别通知'),
   ('AGREEMENT_UNSIGNED', '监造协议未签订提醒', 2, 0, NULL, 0, NULL, NULL, NULL, '固定人员接收'),
   ('DQT_UPLOAD', '电气通上传提醒', 1, 0, NULL, 0, NULL, NULL, NULL, '固定人员接收'),
   ('IWP_UNLINKED_NOTICE', '未关联通知单预警', 2, 1, NULL, 0, NULL, 3, 1, '核电与常规项目分别配置');
+
+-- 已有环境同步启用供方按计划提醒并永久停用工号聚合，保留其它管理员配置。
+UPDATE sys_notification_rule
+SET enabled_flag = 1, remark = '按计划通知日期发送给唯一匹配联系人', update_time = NOW()
+WHERE rule_code = 'WITNESS_ADVANCE_SUPPLIER';
+UPDATE sys_notification_rule
+SET enabled_flag = 0, remark = '已停用，每条见证计划分别通知', update_time = NOW()
+WHERE rule_code = 'IWP_JOB_AGGREGATE';
+
+INSERT INTO sys_notification_sync_job
+  (job_type, rule_version, job_status, total_count, processed_count, retry_count,
+   create_by, create_time, update_by, update_time)
+SELECT 'RULE_RECONCILE', COALESCE(MAX(version), 0), 0, 0, 0, 0,
+       'upgrade', NOW(), 'upgrade', NOW()
+FROM sys_notification_rule
+WHERE NOT EXISTS (
+  SELECT 1 FROM sys_notification_sync_job
+  WHERE job_type = 'RULE_RECONCILE' AND job_status IN (0, 1)
+);
 
 -- 2. 工作流待办增加延迟激活状态、临期阶段和到期扫描索引
 SET @task_notify_status_exists := (

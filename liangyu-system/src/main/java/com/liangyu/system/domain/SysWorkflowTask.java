@@ -78,6 +78,16 @@ public class SysWorkflowTask extends BaseEntity
     private Boolean unreadOnly;
     /** 是否只查询逾期待办。 */
     private Boolean overdueOnly;
+    /** 截止状态筛选：dueSoon 临期、overdue 逾期。 */
+    private String deadlineFilter;
+    /** 见证计划临期列表中的部件名称。 */
+    private String componentName;
+    /** 见证计划临期列表中的计划见证日期。 */
+    private Date plannedWitnessDate;
+    /** 见证计划临期列表中的提前通知日期，仅展示，不参与临期判断。 */
+    private Date noticeDate;
+    private String planStatusLabel;
+    private String ownerName;
     private Integer todoTotal;
     private Integer unreadTotal;
     private Integer overdueTotal;

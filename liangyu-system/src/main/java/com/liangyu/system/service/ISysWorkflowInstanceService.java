@@ -149,6 +149,9 @@ public interface ISysWorkflowInstanceService
     /** 查询当前用户通知待办页的任务列表。 */
     List<SysWorkflowTask> selectWorkflowTaskPage(Long userId, SysWorkflowTask query);
 
+    /** 查询当前用户跨待办、已办和通知来源的最近动态，不计算分页总数。 */
+    List<SysWorkflowTask> selectWorkflowTaskDynamics(Long userId, Integer limit);
+
     /** 查询当前用户通知待办页顶部统计。 */
     SysWorkflowTask selectWorkflowTaskSummary(Long userId);
 

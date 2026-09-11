@@ -93,6 +93,38 @@
         FROM sys_notification_rule WHERE rule_code = #{ruleCode} LIMIT 1
     </select>
 
+    <select id="selectSupplierContactByPlanId" resultType="string">
+        SELECT TRIM(supplier_contact) FROM sf_supplier_witness_plan
+        WHERE plan_id = #{planId} AND del_flag = '0' LIMIT 1
+    </select>
+
+    <select id="selectSupplierRecipientIssues" resultType="java.util.HashMap">
+        SELECT p.plan_id AS planId,
+               TRIM(COALESCE(p.supplier_contact, '')) AS supplierContact,
+               (SELECT COUNT(*) FROM sys_user u
+                WHERE TRIM(u.nick_name) = TRIM(p.supplier_contact)
+                  AND u.status = '0' AND u.active_flag = 'Y' AND u.del_flag = '0') AS matchCount
+        FROM sf_supplier_witness_plan p
+        WHERE p.del_flag = '0'
+          AND (
+            (p.plan_status IN
+              <foreach collection="supplierAdvancePlanStatuses" item="status" open="(" separator="," close=")">#{status}</foreach>
+             AND p.notice_date IS NOT NULL
+             AND EXISTS (SELECT 1 FROM sys_notification_rule r
+                         WHERE r.rule_code = 'WITNESS_ADVANCE_SUPPLIER' AND r.enabled_flag = 1))
+            OR
+            (p.plan_status != #{supplierCompletedStatus} AND p.planned_witness_date IS NOT NULL
+             AND DATE(p.planned_witness_date) &gt;= CURDATE()
+             AND EXISTS (SELECT 1 FROM sys_notification_rule r
+                         WHERE r.rule_code = 'TODO_DUE_SOON' AND r.enabled_flag = 1
+                           AND r.advance_days &gt; 0))
+          )
+          AND (SELECT COUNT(*) FROM sys_user matched
+               WHERE TRIM(matched.nick_name) = TRIM(p.supplier_contact)
+                 AND matched.status = '0' AND matched.active_flag = 'Y' AND matched.del_flag = '0') != 1
+        ORDER BY p.plan_id
+    </select>
+
     <select id="selectRuleRecipients" resultMap="RuleRecipientResult">
         SELECT r.recipient_id, r.rule_id, r.user_id, r.user_name_snapshot, r.active_flag,
                IF(u.user_id IS NOT NULL AND u.status = '0' AND u.del_flag = '0', 1, 0) user_active_flag
@@ -342,6 +374,12 @@
         ORDER BY plan_id LIMIT #{limit}
     </select>
 
+    <select id="selectSupplierWitnessPlanIds" resultType="long">
+        SELECT plan_id FROM sf_supplier_witness_plan
+        WHERE plan_id &gt; #{afterId} AND del_flag = '0'
+        ORDER BY plan_id LIMIT #{limit}
+    </select>
+
     <select id="selectAgreementIds" resultType="long">
         SELECT agreement_id FROM sf_supervision_agreement
         WHERE agreement_id &gt; #{afterId} AND del_flag = '0'
@@ -357,6 +395,7 @@
     <select id="countReconcileSources" resultType="int">
         SELECT
           (SELECT COUNT(*) FROM sf_internal_witness_plan WHERE del_flag = '0') +
+          (SELECT COUNT(*) FROM sf_supplier_witness_plan WHERE del_flag = '0') +
           (SELECT COUNT(*) FROM sf_supervision_agreement WHERE del_flag = '0') +
           (SELECT COUNT(*) FROM sf_dqt_upload_record WHERE del_flag = '0')
     </select>
@@ -421,6 +460,14 @@
         )
     </sql>
 
+    <sql id="supplierAdvanceTriggerTime">
+        TIMESTAMP(DATE(p.notice_date), COALESCE(r.send_time, '08:00:00'))
+    </sql>
+
+    <sql id="dueSoonTriggerTime">
+        TIMESTAMP(DATE_SUB(DATE(p.planned_witness_date), INTERVAL r.advance_days DAY), '00:00:00')
+    </sql>
+
     <sql id="unlinkedAdvanceDays">
         IF(p.source_type = 0 OR COALESCE(p.project_name, '') LIKE '%核电%'
           OR COALESCE(p.project_name, '') LIKE '%广核%'
@@ -430,22 +477,7 @@
     </sql>
 
     <sql id="areaConfirmTriggerTime">
-        CASE
-          WHEN COALESCE(a.advance_days, 0) = 0 THEN NOW()
-          ELSE TIMESTAMP(
-            DATE_SUB(
-              DATE_SUB(DATE(p.notice_date), INTERVAL
-                CASE DAYOFWEEK(p.notice_date) WHEN 1 THEN 2 WHEN 7 THEN 1 ELSE 0 END DAY),
-              INTERVAL (
-                a.advance_days + 2 * FLOOR((a.advance_days + 4 - WEEKDAY(
-                  DATE_SUB(DATE(p.notice_date), INTERVAL
-                    CASE DAYOFWEEK(p.notice_date) WHEN 1 THEN 2 WHEN 7 THEN 1 ELSE 0 END DAY)
-                )) / 5)
-              ) DAY
-            ),
-            COALESCE(w.send_time, '00:00:00')
-          )
-        END
+        TIMESTAMP(DATE(p.notice_date), COALESCE(w.send_time, '00:00:00'))
     </sql>
 
     <insert id="reconcileInternalAdvance">
@@ -516,6 +548,184 @@
                )
                OR NOT EXISTS (SELECT 1 FROM sys_user u WHERE u.user_id = n.recipient_user_id
                               AND u.status = '0' AND u.del_flag = '0'))
+    </update>
+
+    <insert id="reconcileSupplierAdvance">
+        INSERT INTO sys_business_notification
+          (rule_code, business_type, business_id, business_key, form_key, recipient_user_id,
+           recipient_name_snapshot, title, content, priority, payload_json, trigger_time,
+           notification_status, active_time, read_status, revision, create_by, create_time, update_by, update_time)
+        SELECT r.rule_code, 'SUPPLIER_WITNESS_PLAN', p.plan_id, CONCAT('SUPPLIER:', p.plan_id), NULL,
+               u.user_id, u.nick_name, '供方见证计划提前通知',
+               CONCAT('工号 ', COALESCE(p.job_no, '-'), ' 的供方见证计划即将到达通知时刻。'),
+               0, JSON_OBJECT('planId', p.plan_id, 'planType', 'supplier', 'jobNo', p.job_no,
+                   'projectName', p.project_name, 'componentName', p.component_name,
+                   'plannedWitnessDate', p.planned_witness_date, 'noticeDate', p.notice_date,
+                   'ownerName', p.owner_name),
+               <include refid="supplierAdvanceTriggerTime"/>,
+               IF(<include refid="supplierAdvanceTriggerTime"/> &lt;= NOW(),
+                 #{activeNotificationStatus}, #{pendingNotificationStatus}),
+               IF(<include refid="supplierAdvanceTriggerTime"/> &lt;= NOW(), NOW(), NULL),
+               #{unreadReadStatus}, 0, 'reconcile', NOW(), 'reconcile', NOW()
+        FROM sf_supplier_witness_plan p
+        INNER JOIN sys_notification_rule r ON r.rule_code = 'WITNESS_ADVANCE_SUPPLIER' AND r.enabled_flag = 1
+        INNER JOIN sys_user u ON TRIM(u.nick_name) = TRIM(p.supplier_contact)
+          AND u.status = '0' AND u.active_flag = 'Y' AND u.del_flag = '0'
+        WHERE p.del_flag = '0' AND p.plan_status IN
+          <foreach collection="supplierAdvancePlanStatuses" item="status" open="(" separator="," close=")">#{status}</foreach>
+          AND p.notice_date IS NOT NULL AND TRIM(COALESCE(p.supplier_contact, '')) != ''
+          AND (SELECT COUNT(*) FROM sys_user matched
+               WHERE TRIM(matched.nick_name) = TRIM(p.supplier_contact)
+                 AND matched.status = '0' AND matched.active_flag = 'Y' AND matched.del_flag = '0') = 1
+        <if test="businessId != null">AND p.plan_id = #{businessId}</if>
+        <include refid="businessNotificationUpsert"/>
+    </insert>
+
+    <update id="closeInvalidSupplierAdvance">
+        UPDATE sys_business_notification n
+        LEFT JOIN sf_supplier_witness_plan p ON p.plan_id = n.business_id AND p.del_flag = '0'
+        LEFT JOIN sys_notification_rule r ON r.rule_code = n.rule_code
+        SET n.notification_status = #{cancelledNotificationStatus}, n.close_reason = '计划状态、联系人或通知条件已变化',
+            n.close_time = NOW(), n.update_time = NOW()
+        WHERE n.rule_code = 'WITNESS_ADVANCE_SUPPLIER' AND n.notification_status IN
+          <foreach collection="openNotificationStatuses" item="status" open="(" separator="," close=")">#{status}</foreach>
+          <if test="businessId != null">AND n.business_id = #{businessId}</if>
+          AND (r.enabled_flag != 1 OR p.plan_id IS NULL OR p.plan_status NOT IN
+               <foreach collection="supplierAdvancePlanStatuses" item="status" open="(" separator="," close=")">#{status}</foreach>
+               OR p.notice_date IS NULL OR NOT EXISTS (
+                 SELECT 1 FROM sys_user u
+                 WHERE u.user_id = n.recipient_user_id AND u.status = '0' AND u.active_flag = 'Y' AND u.del_flag = '0'
+                   AND TRIM(u.nick_name) = TRIM(p.supplier_contact)
+                   AND (SELECT COUNT(*) FROM sys_user matched
+                        WHERE TRIM(matched.nick_name) = TRIM(p.supplier_contact)
+                          AND matched.status = '0' AND matched.active_flag = 'Y' AND matched.del_flag = '0') = 1
+               ))
+    </update>
+
+    <insert id="reconcileInternalDueSoon">
+        INSERT INTO sys_business_notification
+          (rule_code, business_type, business_id, business_key, form_key, recipient_user_id,
+           recipient_name_snapshot, title, content, priority, payload_json, trigger_time,
+           notification_status, active_time, read_status, revision, create_by, create_time, update_by, update_time)
+        SELECT r.rule_code, 'INTERNAL_WITNESS_PLAN', p.plan_id, CONCAT('INTERNAL:', p.plan_id), 5,
+               recipient.user_id, COALESCE(u.nick_name, ''), '厂内见证计划临期提醒',
+               CONCAT('工号 ', COALESCE(p.job_no, '-'), ' 的厂内见证计划已临期，计划见证日期为 ',
+                      DATE_FORMAT(p.planned_witness_date, '%Y-%m-%d'), '。'),
+               1, JSON_OBJECT('planId', p.plan_id, 'planType', 'internal', 'jobNo', p.job_no,
+                   'projectName', p.project_name, 'componentName', p.component_name,
+                   'plannedWitnessDate', p.planned_witness_date, 'noticeDate', p.notice_date,
+                   'ownerName', p.owner_name),
+               <include refid="dueSoonTriggerTime"/>,
+               IF(<include refid="dueSoonTriggerTime"/> &lt;= NOW() AND DATE(p.planned_witness_date) &gt;= CURDATE(),
+                 #{activeNotificationStatus}, #{pendingNotificationStatus}),
+               IF(<include refid="dueSoonTriggerTime"/> &lt;= NOW() AND DATE(p.planned_witness_date) &gt;= CURDATE(), NOW(), NULL),
+               #{unreadReadStatus}, 0, 'reconcile', NOW(), 'reconcile', NOW()
+        FROM sf_internal_witness_plan p
+        INNER JOIN sys_notification_rule r ON r.rule_code = 'TODO_DUE_SOON'
+          AND r.enabled_flag = 1 AND r.advance_days &gt; 0
+        INNER JOIN (
+          SELECT owner.plan_id, owner.owner_user_id user_id
+          FROM sf_internal_witness_plan owner
+          WHERE owner.owner_user_id IS NOT NULL
+          <if test="businessId != null">AND owner.plan_id = #{businessId}</if>
+          UNION
+          SELECT issued.plan_id, log.operator_user_id user_id
+          FROM sf_internal_witness_plan issued
+          INNER JOIN sys_workflow_log log ON log.instance_id = issued.workflow_instance_id
+            AND log.node_index = 0 AND log.event_type = 1 AND log.result_type = 1 AND log.del_flag = '0'
+          WHERE log.operator_user_id IS NOT NULL
+            AND log.log_id = (
+              SELECT MAX(latest.log_id) FROM sys_workflow_log latest
+              WHERE latest.instance_id = issued.workflow_instance_id AND latest.node_index = 0
+                AND latest.event_type = 1 AND latest.result_type = 1 AND latest.del_flag = '0'
+            )
+          <if test="businessId != null">AND issued.plan_id = #{businessId}</if>
+        ) recipient ON recipient.plan_id = p.plan_id
+        INNER JOIN sys_user u ON u.user_id = recipient.user_id AND u.status = '0' AND u.del_flag = '0'
+        WHERE p.del_flag = '0' AND p.plan_status NOT IN (#{internalCompletedStatus}, #{internalCancelledStatus})
+          AND p.planned_witness_date IS NOT NULL
+        <if test="businessId != null">AND p.plan_id = #{businessId}</if>
+        <include refid="businessNotificationUpsert"/>
+    </insert>
+
+    <update id="closeInvalidInternalDueSoon">
+        UPDATE sys_business_notification n
+        LEFT JOIN sf_internal_witness_plan p ON p.plan_id = n.business_id AND p.del_flag = '0'
+        LEFT JOIN sys_notification_rule r ON r.rule_code = n.rule_code
+        SET n.notification_status = #{resolvedNotificationStatus}, n.close_reason = '计划已逾期或临期条件已变化',
+            n.close_time = NOW(), n.update_time = NOW()
+        WHERE n.rule_code = 'TODO_DUE_SOON' AND n.business_type = 'INTERNAL_WITNESS_PLAN'
+          AND n.notification_status IN
+          <foreach collection="openNotificationStatuses" item="status" open="(" separator="," close=")">#{status}</foreach>
+          <if test="businessId != null">AND n.business_id = #{businessId}</if>
+          AND (r.enabled_flag != 1 OR COALESCE(r.advance_days, 0) = 0 OR p.plan_id IS NULL
+               OR p.plan_status IN (#{internalCompletedStatus}, #{internalCancelledStatus})
+               OR p.planned_witness_date IS NULL OR DATE(p.planned_witness_date) &lt; CURDATE()
+               OR NOT EXISTS (SELECT 1 FROM sys_user u
+                   WHERE u.user_id = n.recipient_user_id AND u.status = '0' AND u.del_flag = '0')
+               OR NOT (p.owner_user_id = n.recipient_user_id OR EXISTS (
+                   SELECT 1 FROM sys_workflow_log l
+                   WHERE l.instance_id = p.workflow_instance_id AND l.node_index = 0
+                     AND l.event_type = 1 AND l.result_type = 1 AND l.del_flag = '0'
+                     AND l.operator_user_id = n.recipient_user_id
+                     AND l.log_id = (SELECT MAX(l2.log_id) FROM sys_workflow_log l2
+                         WHERE l2.instance_id = p.workflow_instance_id AND l2.node_index = 0
+                           AND l2.event_type = 1 AND l2.result_type = 1 AND l2.del_flag = '0')
+               )))
+    </update>
+
+    <insert id="reconcileSupplierDueSoon">
+        INSERT INTO sys_business_notification
+          (rule_code, business_type, business_id, business_key, form_key, recipient_user_id,
+           recipient_name_snapshot, title, content, priority, payload_json, trigger_time,
+           notification_status, active_time, read_status, revision, create_by, create_time, update_by, update_time)
+        SELECT r.rule_code, 'SUPPLIER_WITNESS_PLAN', p.plan_id, CONCAT('SUPPLIER:', p.plan_id), NULL,
+               u.user_id, u.nick_name, '供方见证计划临期提醒',
+               CONCAT('工号 ', COALESCE(p.job_no, '-'), ' 的供方见证计划已临期，计划见证日期为 ',
+                      DATE_FORMAT(p.planned_witness_date, '%Y-%m-%d'), '。'),
+               1, JSON_OBJECT('planId', p.plan_id, 'planType', 'supplier', 'jobNo', p.job_no,
+                   'projectName', p.project_name, 'componentName', p.component_name,
+                   'plannedWitnessDate', p.planned_witness_date, 'noticeDate', p.notice_date,
+                   'ownerName', p.owner_name),
+               <include refid="dueSoonTriggerTime"/>,
+               IF(<include refid="dueSoonTriggerTime"/> &lt;= NOW() AND DATE(p.planned_witness_date) &gt;= CURDATE(),
+                 #{activeNotificationStatus}, #{pendingNotificationStatus}),
+               IF(<include refid="dueSoonTriggerTime"/> &lt;= NOW() AND DATE(p.planned_witness_date) &gt;= CURDATE(), NOW(), NULL),
+               #{unreadReadStatus}, 0, 'reconcile', NOW(), 'reconcile', NOW()
+        FROM sf_supplier_witness_plan p
+        INNER JOIN sys_notification_rule r ON r.rule_code = 'TODO_DUE_SOON'
+          AND r.enabled_flag = 1 AND r.advance_days &gt; 0
+        INNER JOIN sys_user u ON TRIM(u.nick_name) = TRIM(p.supplier_contact)
+          AND u.status = '0' AND u.active_flag = 'Y' AND u.del_flag = '0'
+        WHERE p.del_flag = '0' AND p.plan_status != #{supplierCompletedStatus}
+          AND p.planned_witness_date IS NOT NULL AND TRIM(COALESCE(p.supplier_contact, '')) != ''
+          AND (SELECT COUNT(*) FROM sys_user matched
+               WHERE TRIM(matched.nick_name) = TRIM(p.supplier_contact)
+                 AND matched.status = '0' AND matched.active_flag = 'Y' AND matched.del_flag = '0') = 1
+        <if test="businessId != null">AND p.plan_id = #{businessId}</if>
+        <include refid="businessNotificationUpsert"/>
+    </insert>
+
+    <update id="closeInvalidSupplierDueSoon">
+        UPDATE sys_business_notification n
+        LEFT JOIN sf_supplier_witness_plan p ON p.plan_id = n.business_id AND p.del_flag = '0'
+        LEFT JOIN sys_notification_rule r ON r.rule_code = n.rule_code
+        SET n.notification_status = #{resolvedNotificationStatus}, n.close_reason = '计划已逾期、完成或联系人不唯一',
+            n.close_time = NOW(), n.update_time = NOW()
+        WHERE n.rule_code = 'TODO_DUE_SOON' AND n.business_type = 'SUPPLIER_WITNESS_PLAN'
+          AND n.notification_status IN
+          <foreach collection="openNotificationStatuses" item="status" open="(" separator="," close=")">#{status}</foreach>
+          <if test="businessId != null">AND n.business_id = #{businessId}</if>
+          AND (r.enabled_flag != 1 OR COALESCE(r.advance_days, 0) = 0 OR p.plan_id IS NULL
+               OR p.plan_status = #{supplierCompletedStatus} OR p.planned_witness_date IS NULL
+               OR DATE(p.planned_witness_date) &lt; CURDATE() OR NOT EXISTS (
+                 SELECT 1 FROM sys_user u
+                 WHERE u.user_id = n.recipient_user_id AND u.status = '0' AND u.active_flag = 'Y' AND u.del_flag = '0'
+                   AND TRIM(u.nick_name) = TRIM(p.supplier_contact)
+                   AND (SELECT COUNT(*) FROM sys_user matched
+                        WHERE TRIM(matched.nick_name) = TRIM(p.supplier_contact)
+                          AND matched.status = '0' AND matched.active_flag = 'Y' AND matched.del_flag = '0') = 1
+               ))
     </update>
 
     <insert id="reconcileUnlinkedNotice">
@@ -694,7 +904,8 @@
         UPDATE sys_workflow_task
         SET notify_time = #{notifyTime}, notify_status = #{notifyStatus}, update_time = NOW()
         WHERE instance_id = #{instanceId} AND node_round = #{nodeRound}
-          AND record_type = #{taskRecordType} AND task_status = #{pendingTaskStatus} AND del_flag = '0'
+          AND record_type = #{taskRecordType} AND action_code = 'issueNotice'
+          AND task_status = #{pendingTaskStatus} AND del_flag = '0'
     </update>
 
     <!-- 规则保存后只重算当前确认节点中尚未展示的待办，避免改写已激活和历史任务。 -->
@@ -704,14 +915,14 @@
           AND i.current_node_index = 1 AND i.current_node_round = t.node_round AND i.del_flag = '0'
         INNER JOIN sf_internal_witness_plan p ON p.workflow_instance_id = i.instance_id
           AND p.plan_status = #{confirmingPlanStatus} AND p.notice_date IS NOT NULL AND p.del_flag = '0'
-        INNER JOIN sys_notification_rule a ON a.rule_code = 'IWP_AREA_CONFIRM_LEAD'
-          AND a.enabled_flag = 1
+        INNER JOIN sys_notification_rule a ON a.rule_code = 'IWP_AREA_CONFIRM_LEAD' AND a.enabled_flag = 1
         LEFT JOIN sys_notification_rule w ON w.rule_code = 'WITNESS_ADVANCE_INTERNAL'
         SET t.notify_time = <include refid="areaConfirmTriggerTime"/>,
             t.notify_status = IF(<include refid="areaConfirmTriggerTime"/> &lt;= NOW(),
                 #{activeNotifyStatus}, #{waitingNotifyStatus}),
             t.update_time = NOW()
-        WHERE t.node_index = 1 AND t.record_type = #{taskRecordType} AND t.task_status = #{pendingTaskStatus}
+        WHERE t.node_index = 1 AND t.record_type = #{taskRecordType} AND t.action_code = 'issueNotice'
+          AND t.task_status = #{pendingTaskStatus}
           AND t.notify_status = #{waitingNotifyStatus} AND t.del_flag = '0'
     </update>
 
@@ -728,23 +939,17 @@
         UPDATE sys_workflow_task t
         SET t.deadline_remind_stage = CASE
               WHEN t.due_time &lt; NOW() THEN #{deadlineStageOverdue}
-              WHEN t.due_time &lt; TIMESTAMPADD(DAY, COALESCE(
-                   (SELECT advance_days + 1 FROM sys_notification_rule
-                    WHERE rule_code = 'TODO_DUE_SOON' AND enabled_flag = 1), 0), CURDATE()) THEN #{deadlineStageSoon}
               ELSE #{deadlineStageNormal} END,
             t.update_time = NOW()
         WHERE t.task_id IN (
           SELECT task_id FROM (
             SELECT wt.task_id
             FROM sys_workflow_task wt
-            INNER JOIN sys_notification_rule r
-              ON r.rule_code = 'TODO_DUE_SOON' AND r.enabled_flag = 1
             WHERE wt.notify_status = #{activeNotifyStatus} AND wt.task_status = #{pendingTaskStatus}
               AND wt.record_type = #{taskRecordType}
               AND wt.del_flag = '0' AND wt.due_time IS NOT NULL
               AND wt.deadline_remind_stage != CASE
                     WHEN wt.due_time &lt; NOW() THEN #{deadlineStageOverdue}
-                    WHEN wt.due_time &lt; TIMESTAMPADD(DAY, r.advance_days + 1, CURDATE()) THEN #{deadlineStageSoon}
                     ELSE #{deadlineStageNormal} END
             ORDER BY wt.due_time, wt.task_id
             LIMIT #{limit}

@@ -5,9 +5,9 @@ public enum SysNotificationRuleCode
 {
     TODO_DUE_SOON("待办临期提醒", 0, true, 2, 0, null, null, false, true),
     WITNESS_ADVANCE_INTERNAL("厂内见证计划提前通知", 1, true, null, 0, null, null, false, true),
-    WITNESS_ADVANCE_SUPPLIER("供方见证计划提前通知", 1, false, null, 0, null, null, false, false),
+    WITNESS_ADVANCE_SUPPLIER("供方见证计划提前通知", 1, true, null, 0, null, null, false, true),
     IWP_AREA_CONFIRM_LEAD("工区确认待办提前量", 0, true, 0, 1, null, null, false, true),
-    IWP_JOB_AGGREGATE("工号聚合下达消息", 1, true, null, 0, null, null, false, true),
+    IWP_JOB_AGGREGATE("工号聚合下达消息", 1, false, null, 0, null, null, false, false),
     AGREEMENT_UNSIGNED("监造协议未签订提醒", 2, false, null, 0, null, null, true, true),
     DQT_UPLOAD("电气通上传提醒", 1, false, null, 0, null, null, true, true),
     IWP_UNLINKED_NOTICE("未关联通知单预警", 2, true, null, 0, 3, 1, false, true);

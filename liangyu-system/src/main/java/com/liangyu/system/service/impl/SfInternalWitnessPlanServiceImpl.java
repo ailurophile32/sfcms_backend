@@ -144,6 +144,8 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         meta.put("planProcessOptions", dictOptions(PLAN_PROCESS_DICT, false));
         meta.put("witnessPointOptions", dictOptions(WITNESS_POINT_DICT, false));
         meta.put("witnessResultOptions", dictOptions(WITNESS_RESULT_DICT, true));
+        meta.put("defaultNoticeWorkDays",
+                notificationService.getRuleAdvanceDays("IWP_AREA_CONFIRM_LEAD", 0));
         JSONArray nodes = readEnabledNodesOrEmpty();
         meta.put("workflowNodes", workflowNodes(nodes));
         meta.put("firstNodeHasAssignees", firstNodeHasAssignees(nodes));
@@ -459,7 +461,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     public SfInternalWitnessPlan issueInternalWitnessPlan(Long planId, SfInternalWitnessPlan request, String operName,
             Long userId, boolean hasDraftSubmitPermission)
     {
-        boolean aggregateEnabled = notificationService.isRuleEnabled("IWP_JOB_AGGREGATE");
+        boolean aggregateEnabled = false;
         return executeIssueWithDeadlockRetry(() -> executeIssueTransaction(
                 () -> issueInternalWitnessPlanInTransaction(planId, request, operName, userId,
                         hasDraftSubmitPermission, aggregateEnabled, null)));
@@ -525,7 +527,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         instance = workflowInstanceService.advanceWorkflowInstance(instance.getInstanceId(), NODE_ISSUE, "submit",
                 userId, operName, opinion, operName);
         requireIssueNextNodePendingTasks(instance);
-        if (!aggregateEnabled)
+        if (!aggregateEnabled && notificationService.isRuleEnabled("IWP_AREA_CONFIRM_LEAD"))
         {
             createIssueNoticeTasks(instance, noticeUserIds, workAreaUsers);
         }
@@ -833,7 +835,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     {
         int rows = 0;
         List<IssueNotificationContext> aggregates = new ArrayList<>();
-        boolean aggregateEnabled = notificationService.isRuleEnabled("IWP_JOB_AGGREGATE");
+        boolean aggregateEnabled = false;
         for (Long planId : planIds)
         {
             issueInternalWitnessPlanInTransaction(planId, new SfInternalWitnessPlan(), operName, userId,
@@ -2284,15 +2286,9 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
                 usersById.put(user.getUserId(), user);
             }
         }
-        List<SysWorkflowTask> currentTasks = workflowTaskMapper.selectPendingWorkflowTasks(instance.getInstanceId(),
-                instance.getCurrentNodeRound(), TASK_RECORD_TYPE, TASK_STATUS_PENDING);
         List<SysWorkflowTask> tasks = new ArrayList<>();
         for (Long userId : noticeUserIds)
         {
-            if (hasAssignee(currentTasks, userId))
-            {
-                continue;
-            }
             SfWorkAreaStaffUser user = usersById.get(userId);
             if (user == null)
             {
@@ -2319,22 +2315,6 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         {
             workflowTaskMapper.insertWorkflowTasks(tasks);
         }
-    }
-
-    private boolean hasAssignee(List<SysWorkflowTask> tasks, Long userId)
-    {
-        if (tasks == null || userId == null)
-        {
-            return false;
-        }
-        for (SysWorkflowTask task : tasks)
-        {
-            if (userId.equals(task.getAssigneeUserId()))
-            {
-                return true;
-            }
-        }
-        return false;
     }
 
     private List<SfWorkAreaStaffUser> issueWorkAreaUsers(SfInternalWitnessPlan plan)
@@ -2636,7 +2616,9 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             plan.setMatchStatus(plan.getSourceType() == SfInternalWitnessPlanSourceType.MANUAL.getCode()
                     ? SfInternalWitnessMatchStatus.MANUAL.getCode() : SfInternalWitnessMatchStatus.MATCHED.getCode());
         }
-        plan.setNoticeWorkDays(plan.getNoticeWorkDays() == null ? 0 : plan.getNoticeWorkDays());
+        plan.setNoticeWorkDays(plan.getNoticeWorkDays() == null
+                ? notificationService.getRuleAdvanceDays("IWP_AREA_CONFIRM_LEAD", 0)
+                : plan.getNoticeWorkDays());
         plan.setNoticeDate(calculateNoticeDate(plan.getPlannedWitnessDate(), plan.getNoticeWorkDays()));
         plan.setIsAb(plan.getIsAb() == null ? 0 : plan.getIsAb());
         plan.setMatchOffset(plan.getMatchOffset() == null ? 0 : plan.getMatchOffset());

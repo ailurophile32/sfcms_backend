@@ -100,6 +100,13 @@ public class SysWorkflowTaskController extends BaseController
         return getDataTable(list);
     }
 
+    /** 查询工作台最近流程动态；使用限量查询，不触发分页总数统计。 */
+    @GetMapping("/dynamics")
+    public AjaxResult dynamics(@RequestParam(defaultValue = "4") Integer limit)
+    {
+        return success(workflowInstanceService.selectWorkflowTaskDynamics(SecurityUtils.getUserId(), limit));
+    }
+
     /** 查询个人工作台筛选项和快捷入口，菜单路径仍由前端按当前路由树解析。 */
     @GetMapping("/workbench-meta")
     public AjaxResult workbenchMeta()

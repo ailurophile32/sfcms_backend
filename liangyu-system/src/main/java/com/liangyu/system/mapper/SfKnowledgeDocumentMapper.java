@@ -9,6 +9,9 @@ public interface SfKnowledgeDocumentMapper
 {
     List<SfKnowledgeDocument> selectKnowledgeDocumentList(SfKnowledgeDocument query);
 
+    /** 按文档批量聚合标签，避免列表查询为每一行执行相关子查询。 */
+    List<SfKnowledgeDocument> selectDocumentTagsByDocumentIds(@Param("documentIds") Long[] documentIds);
+
     SfKnowledgeDocument selectKnowledgeDocumentById(Long documentId);
 
     SfKnowledgeDocument selectKnowledgeDocumentByIdForUpdate(Long documentId);

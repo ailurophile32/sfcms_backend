@@ -87,6 +87,11 @@ public interface SysWorkflowTaskMapper
             @Param("internalWitnessPlanFormKey") Integer internalWitnessPlanFormKey,
             @Param("cnncQualityPlanChangeFormKey") Integer cnncQualityPlanChangeFormKey);
 
+    /** 查询当前用户收到的厂内、供方见证计划临期提醒。 */
+    List<SysWorkflowTask> selectWitnessDueSoonPage(@Param("userId") Long userId,
+            @Param("query") SysWorkflowTask query,
+            @Param("activeBusinessNotificationStatus") Integer activeBusinessNotificationStatus);
+
 
     /** Queries task and communication notices in a single pageable result set. */
     List<SysWorkflowTask> selectWorkflowNoticePage(@Param("userId") Long userId, @Param("query") SysWorkflowTask query,
@@ -94,6 +99,24 @@ public interface SysWorkflowTaskMapper
             @Param("taskRecordType") Integer taskRecordType, @Param("ccNoticeRecordType") Integer ccNoticeRecordType,
             @Param("rejectedStatus") Integer rejectedStatus,
             @Param("unreadStatus") Integer unreadStatus,
+            @Param("workflowCompletedStatus") Integer workflowCompletedStatus,
+            @Param("workflowTerminatedStatus") Integer workflowTerminatedStatus,
+            @Param("workflowCancelledStatus") Integer workflowCancelledStatus,
+            @Param("workflowCompletedLabel") String workflowCompletedLabel,
+            @Param("workflowTerminatedLabel") String workflowTerminatedLabel,
+            @Param("workflowCancelledLabel") String workflowCancelledLabel,
+            @Param("nuclearQualityPlanFormKey") Integer nuclearQualityPlanFormKey,
+            @Param("rcaFormKey") Integer rcaFormKey,
+            @Param("internalWitnessPlanFormKey") Integer internalWitnessPlanFormKey,
+            @Param("cnncQualityPlanChangeFormKey") Integer cnncQualityPlanChangeFormKey,
+            @Param("activeBusinessNotificationStatus") Integer activeBusinessNotificationStatus);
+
+    /** 查询跨待办、已办和通知来源的最近动态，调用方不启用分页插件。 */
+    List<SysWorkflowTask> selectWorkflowTaskDynamics(@Param("userId") Long userId,
+            @Param("query") SysWorkflowTask query, @Param("limit") Integer limit,
+            @Param("pendingStatus") Integer pendingStatus, @Param("doneStatus") Integer doneStatus,
+            @Param("taskRecordType") Integer taskRecordType, @Param("ccNoticeRecordType") Integer ccNoticeRecordType,
+            @Param("rejectedStatus") Integer rejectedStatus, @Param("unreadStatus") Integer unreadStatus,
             @Param("workflowCompletedStatus") Integer workflowCompletedStatus,
             @Param("workflowTerminatedStatus") Integer workflowTerminatedStatus,
             @Param("workflowCancelledStatus") Integer workflowCancelledStatus,
