@@ -387,7 +387,7 @@ class SfWitnessPointTemplateServiceImplTest
         Map<String, Object> result = service.importWitnessPointTemplate(file, "tester", (String) preview.get("confirmationToken"));
         assertEquals(2, result.get("createdDicts"));
         assertEquals(2, result.get("success"));
-        verify(templateMapper).insertWitnessPointTemplate(argThat(row -> "部件二".equals(row.getComponentName()) && "11".equals(row.getWitnessPoint())));
+        verify(templateMapper).insertWitnessPointTemplate(argThat(row -> "部件二".equals(row.getComponentName()) && "11".equals(row.getWitnessPointValue())));
     }
 
     private MockMultipartFile excelFile(String sheetName, List<List<Object>> rows) throws Exception

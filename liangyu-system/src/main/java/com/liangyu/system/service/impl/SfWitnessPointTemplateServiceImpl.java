@@ -992,7 +992,7 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
                     for (PendingDictItem pending : result.pendingDictItems)
                     {
                         String usedValue = WITNESS_POINT_DICT.equals(pending.dictType)
-                            ? template.getWitnessPoint() : template.getPlanProcess();
+                            ? template.getWitnessPointValue() : template.getPlanProcessValue();
                         if (pending.dictData.getDictValue().equals(usedValue)) pending.rowNumbers.add(i + 1);
                     }
                 }
