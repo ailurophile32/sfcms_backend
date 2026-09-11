@@ -123,6 +123,8 @@ public class SfWitnessNotice extends BaseEntity
     private Integer currentNodeType;
     private List<Long> currentAssigneeIds;
     private String currentAssigneeName;
+    /** 创建人展示名，仅用于响应展示；createBy 仍保存登录名。 */
+    private String createByName;
     private Integer signMode;
     private Integer completedAssigneeCount;
     private Integer totalAssigneeCount;

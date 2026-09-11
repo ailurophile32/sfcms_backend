@@ -52,6 +52,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="currentNodeName" column="current_node_name"/>
         <result property="currentAssigneeName" column="current_assignee_name"/>
         <result property="createBy" column="create_by"/>
+        <result property="createByName" column="create_by_name"/>
         <result property="createTime" column="create_time"/>
         <result property="updateBy" column="update_by"/>
         <result property="updateTime" column="update_time"/>
@@ -97,9 +98,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                n.execution_json, n.witness_result, n.audit_json, n.audit_result,
                n.form_json, n.attachment_json, n.stage, n.progress, n.status, n.version,
                n.del_flag, i.current_node_code, i.current_node_name, i.current_assignee_name,
-               n.create_by, n.create_time, n.update_by, n.update_time, n.remark
+               n.create_by,
+               coalesce(nullif(cu.nick_name, ''), cu.user_name, n.create_by) as create_by_name,
+               n.create_time, n.update_by, n.update_time, n.remark
         from sf_witness_notice n
         left join sys_workflow_instance i on i.instance_id = n.workflow_instance_id and i.del_flag = '0'
+        left join sys_user cu on cu.user_name = n.create_by and cu.del_flag = '0'
     </sql>
 
     <select id="selectWitnessNoticeList" parameterType="com.liangyu.system.domain.SfWitnessNotice" resultMap="SfWitnessNoticeResult">

@@ -593,7 +593,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         copy.setSupplierPlanId(null);
         copy.setSupplierPlanVersion(null);
         copy.setActiveKey(null);
-        copy.setCustomerWitness(null);
+        copy.setCustomerWitness(defaultCustomerWitness());
         copy.setSupplierWitness(null);
         copy.setWorkflowInstanceId(null);
         copy.setStage(STAGE_ENTRY);
@@ -1045,6 +1045,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         notice.setCategoryType(0);
         notice.setProductType(0);
         applySource(notice, source);
+        notice.setCustomerWitness(defaultCustomerWitness());
         notice.setIsNuclear(SfWitnessNoticeYesNo.NO.getCode());
         notice.setSupplierWitness(SfWitnessNoticeYesNo.NO.getCode());
         notice.setStage(STAGE_ENTRY);
@@ -1074,6 +1075,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         notice.setWitnessDate(source.getPlannedWitnessDate());
         notice.setNoticeWorkDays(source.getNoticeWorkDays());
         notice.setNoticeDate(source.getNoticeDate());
+        notice.setCustomerWitness(defaultCustomerWitness());
         notice.setIsNuclear(source.getIsNuclear());
         notice.setSupplierWitness(SfWitnessNoticeYesNo.YES.getCode());
         notice.setSupplierContact(source.getSupplierContact());
@@ -1087,6 +1089,12 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         notice.setRemark(source.getRemark());
         normalize(notice);
         return notice;
+    }
+
+    /** 通知草稿先按数据库默认口径初始化，客户出席节点办理后再按“参与/放弃”覆盖。 */
+    private Integer defaultCustomerWitness()
+    {
+        return SfWitnessNoticeYesNo.YES.getCode();
     }
 
     /** 将厂内计划快照写入通知单灰色来源字段，复制草稿重新选点时使用同一口径。 */
@@ -1140,13 +1148,8 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
             target.setCustomerWitness(previousCustomerWitness);
             return;
         }
-        JSONObject data = parseJsonObject(target.getCustomerAttendJson(), "客户出席信息");
+        JSONObject data = parseAttendJsonObject(target.getCustomerAttendJson(), "客户出席信息");
         Integer participate = data.getInteger("participate");
-        if (participate == null)
-        {
-            target.setCustomerWitness(previousCustomerWitness);
-            return;
-        }
         int customerWitness = Integer.valueOf(SfWitnessNoticeParticipation.WAIVE.getCode()).equals(participate)
                 ? SfWitnessNoticeYesNo.NO.getCode()
                 : SfWitnessNoticeYesNo.YES.getCode();
@@ -1478,7 +1481,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         }
         if (stage == STAGE_CUSTOMER)
         {
-            JSONObject data = parseJsonObject(notice.getCustomerAttendJson(), "客户出席信息");
+            JSONObject data = parseAttendJsonObject(notice.getCustomerAttendJson(), "客户出席信息");
             if (!validateAttend(data, "客户出席人员", "放弃依据"))
             {
                 requireValue(notice.getCustomerAttendDate(), "客户出席计划日期");
@@ -1487,7 +1490,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         }
         if (stage == STAGE_INTERNAL)
         {
-            JSONObject data = parseJsonObject(notice.getInternalAttendJson(), "内部出席信息");
+            JSONObject data = parseAttendJsonObject(notice.getInternalAttendJson(), "内部出席信息");
             if (!validateAttend(data, "内部出席人员", "放弃原因"))
             {
                 requireText(data.getString("confirmedDate"), "内部出席确认日期");
@@ -1696,8 +1699,8 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         notice.setSerialNo(trim(notice.getSerialNo()));
         notice.setSupplierContact(trim(notice.getSupplierContact()));
         notice.setSupplierPhone(trim(notice.getSupplierPhone()));
-        notice.setCustomerAttendJson(normalizeJsonObject(notice.getCustomerAttendJson(), "客户出席信息"));
-        notice.setInternalAttendJson(normalizeJsonObject(notice.getInternalAttendJson(), "内部出席信息"));
+        notice.setCustomerAttendJson(normalizeAttendJsonObject(notice.getCustomerAttendJson(), "客户出席信息"));
+        notice.setInternalAttendJson(normalizeAttendJsonObject(notice.getInternalAttendJson(), "内部出席信息"));
         notice.setExecutionJson(normalizeJsonObject(notice.getExecutionJson(), "见证执行信息"));
         notice.setAuditJson(normalizeJsonObject(notice.getAuditJson(), "审核信息"));
         notice.setFormJson(normalizeJsonObject(notice.getFormJson(), "见证通知表单"));
@@ -2014,6 +2017,23 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
     private String normalizeJsonObject(String value, String label)
     {
         return parseJsonObject(value, label).toJSONString();
+    }
+
+    /** 出席节点页面默认显示参与；保存和校验时补齐该值，避免展示默认值未落入 JSON。 */
+    private JSONObject parseAttendJsonObject(String value, String label)
+    {
+        JSONObject data = parseJsonObject(value, label);
+        Object participate = data.get("participate");
+        if (participate == null || StringUtils.isEmpty(trim(String.valueOf(participate))))
+        {
+            data.put("participate", SfWitnessNoticeParticipation.PARTICIPATE.getCode());
+        }
+        return data;
+    }
+
+    private String normalizeAttendJsonObject(String value, String label)
+    {
+        return parseAttendJsonObject(value, label).toJSONString();
     }
 
     private String normalizeJsonArray(String value, String label)

@@ -202,7 +202,8 @@ public class SysNotificationServiceImpl implements ISysNotificationService
                 SysBusinessNotificationStatus.ACTIVE.getCode(), READ_STATUS_UNREAD,
                 WorkflowTaskStatus.PENDING.getCode(), NOTIFY_STATUS_ACTIVE,
                 DEADLINE_STAGE_OVERDUE, DEADLINE_STAGE_SOON, DEADLINE_STAGE_NORMAL);
-        state.setBannerVisible(state.getActiveCount() != null && state.getActiveCount() > 0
+        state = normalizeUserState(state, userId);
+        state.setBannerVisible(state.getActiveCount() > 0
                 && (state.getAttentionVersion() > state.getDismissedAttentionVersion()
                     || state.getHighestLevel() > state.getDismissedLevel()));
         return state;
@@ -588,6 +589,31 @@ public class SysNotificationServiceImpl implements ISysNotificationService
         {
             notificationMapper.touchUserState(userId, attention.contains(userId) ? 1 : 0);
         }
+    }
+
+    /** 版本探测是高频接口，用户状态行缺失或历史字段为空时返回稳定的“无通知”状态。 */
+    private SysNotificationUserState normalizeUserState(SysNotificationUserState state, Long userId)
+    {
+        SysNotificationUserState normalized = state == null ? new SysNotificationUserState() : state;
+        normalized.setUserId(normalized.getUserId() == null ? userId : normalized.getUserId());
+        normalized.setContentVersion(defaultLong(normalized.getContentVersion()));
+        normalized.setAttentionVersion(defaultLong(normalized.getAttentionVersion()));
+        normalized.setDismissedAttentionVersion(defaultLong(normalized.getDismissedAttentionVersion()));
+        normalized.setDismissedLevel(defaultInt(normalized.getDismissedLevel()));
+        normalized.setHighestLevel(defaultInt(normalized.getHighestLevel()));
+        normalized.setActiveCount(defaultInt(normalized.getActiveCount()));
+        normalized.setUnreadCount(defaultInt(normalized.getUnreadCount()));
+        return normalized;
+    }
+
+    private long defaultLong(Long value)
+    {
+        return value == null ? 0L : value;
+    }
+
+    private int defaultInt(Integer value)
+    {
+        return value == null ? 0 : value;
     }
 
     private void validateRule(SysNotificationRuleCode code, SysNotificationSettingSaveRequest.Rule rule)

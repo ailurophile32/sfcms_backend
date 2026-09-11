@@ -1389,7 +1389,20 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     @Override
     public List<Map<String, Object>> selectTemplateWorkAreaOptions()
     {
-        return dictOptions(WORK_AREA_DICT, false);
+        List<Map<String, Object>> options = new ArrayList<>();
+        Set<String> values = new LinkedHashSet<>();
+        for (SfWitnessPointTemplate row : witnessPointTemplateMapper.selectTemplateWorkAreaOptions())
+        {
+            String workArea = StringUtils.trimToEmpty(row.getWorkAreaValue());
+            appendWorkAreaOption(options, values, workArea,
+                    firstNotBlank(row.getWorkAreaName(), dictName(WORK_AREA_DICT, workArea), workArea));
+        }
+        for (Map<String, Object> option : dictOptions(WORK_AREA_DICT, false))
+        {
+            appendWorkAreaOption(options, values, StringUtils.trimToEmpty(Objects.toString(option.get("value"), "")),
+                    StringUtils.trimToEmpty(Objects.toString(option.get("label"), "")));
+        }
+        return options;
     }
 
     @Override
@@ -2482,6 +2495,21 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         return option;
     }
 
+    /** 厂内见证计划工区下拉需要同时覆盖有效字典和模板快照，保证历史/模板值能回显。 */
+    private void appendWorkAreaOption(List<Map<String, Object>> options, Set<String> values, String value, String label)
+    {
+        if (StringUtils.isBlank(value) || !values.add(value))
+        {
+            return;
+        }
+        String name = firstNotBlank(label, value);
+        Map<String, Object> option = option(name, value);
+        option.put("workAreaValue", value);
+        option.put("workAreaName", name);
+        option.put("workAreaLabel", name);
+        options.add(option);
+    }
+
     private void fillOwner(Map<String, Object> option, String createBy)
     {
         if (StringUtils.isBlank(createBy))
@@ -2814,7 +2842,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     }
 
     /**
-     * 质量计划来源创建时，见证点只允许来自当前部件和工序的模板唯一命中。
+     * 质量计划来源创建时，见证点和工区只允许来自当前部件与工序下的唯一模板命中。
      */
     private void applyNuclearTemplateWitnessPoint(SfInternalWitnessPlan plan)
     {
@@ -2825,6 +2853,9 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         plan.setTemplateId(null);
         plan.setWitnessPointValue("");
         plan.setWitnessPointName("");
+        plan.setWorkAreaValue("");
+        plan.setWorkAreaName("");
+        plan.setMatchOffset(null);
         String componentName = StringUtils.trimToEmpty(plan.getComponentName());
         String processValue = StringUtils.trimToEmpty(plan.getPlanProcessValue());
         String processName = StringUtils.trimToEmpty(plan.getPlanProcessName());
@@ -2845,9 +2876,22 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             return;
         }
         plan.setTemplateId(template.getTemplateId());
+        // 核电质量计划只提供工序名，稳定的工序 value 以唯一命中的模板快照为准。
+        String templateProcessValue = StringUtils.trimToEmpty(template.getPlanProcessValue());
+        plan.setPlanProcessValue(templateProcessValue);
+        plan.setPlanProcessName(firstNotBlank(template.getPlanProcessName(), dictName(PLAN_PROCESS_DICT, templateProcessValue),
+                plan.getPlanProcessName(), templateProcessValue));
         plan.setWitnessPointValue(witnessValue);
         plan.setWitnessPointName(firstNotBlank(template.getWitnessPointName(), dictName(WITNESS_POINT_DICT, witnessValue),
                 witnessValue));
+        String workAreaValue = StringUtils.trimToEmpty(template.getWorkAreaValue());
+        plan.setWorkAreaValue(workAreaValue);
+        plan.setWorkAreaName(firstNotBlank(template.getWorkAreaName(), dictName(WORK_AREA_DICT, workAreaValue),
+                workAreaValue));
+        if (template.getMatchOffset() != null)
+        {
+            plan.setMatchOffset(template.getMatchOffset());
+        }
     }
 
     private SfWitnessPointTemplate uniqueNuclearTemplateWitnessPoint(List<SfWitnessPointTemplate> templates)
@@ -2856,25 +2900,21 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         {
             return null;
         }
-        String uniqueValue = "";
         SfWitnessPointTemplate matched = null;
+        int validCount = 0;
         for (SfWitnessPointTemplate template : templates)
         {
             String value = template == null ? "" : StringUtils.trimToEmpty(template.getWitnessPointValue());
-            if (StringUtils.isBlank(value))
+            if (StringUtils.isBlank(value) || StringUtils.isBlank(StringUtils.trimToEmpty(template.getWorkAreaValue())))
             {
                 continue;
             }
-            if (StringUtils.isBlank(uniqueValue))
-            {
-                uniqueValue = value;
-                matched = template;
-                continue;
-            }
-            if (!uniqueValue.equals(value))
+            validCount++;
+            if (validCount > 1)
             {
                 return null;
             }
+            matched = template;
         }
         return matched;
     }
