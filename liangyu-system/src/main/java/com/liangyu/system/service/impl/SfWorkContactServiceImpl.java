@@ -106,6 +106,9 @@ import com.liangyu.system.utils.OptionSearchUtils;
 @Service
 public class SfWorkContactServiceImpl implements ISfWorkContactService
 {
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.liangyu.system.service.impl.SfImportTemplateService importTemplateService;
+
     private static final int FACTORY_SCOPE = 1;
 
     private static final int NO = 0;
@@ -1166,7 +1169,8 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
     @Override
     public void writeImportTemplate(HttpServletResponse response) throws IOException
     {
-        new ExcelUtil<>(SfWorkContactImportVo.class).importTemplateExcel(response, IMPORT_SHEET_NAME);
+        new ExcelUtil<>(SfWorkContactImportVo.class).importTemplateExcel(response, IMPORT_SHEET_NAME,
+            workbook -> importTemplateService.decorate(workbook, "contact"));
     }
 
     private void validateImportFile(MultipartFile file)
@@ -1989,6 +1993,10 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         @SuppressWarnings("unchecked")
         Map<String, Object> currentResult = (Map<String, Object>) result.get("currentResult");
         currentResult.put("errorCount", errorCount);
+        long errorRowCount = marks == null ? 0 : marks.stream().filter(mark -> mark.rowIndex() >= 0)
+            .map(mark -> mark.sheetName() + ":" + mark.rowIndex()).distinct().count();
+        result.put("errorRowCount", errorRowCount);
+        currentResult.put("errorRowCount", errorRowCount);
         currentResult.put("errors", errors);
         result.put("errorWorkbookMode", "unavailable");
         currentResult.put("errorWorkbookMode", "unavailable");

@@ -61,6 +61,9 @@ import com.liangyu.system.service.ISysUserService;
 @RequestMapping("/system/role")
 public class SysRoleController extends BaseController
 {
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.liangyu.system.service.impl.SfImportTemplateService importTemplateService;
+
     private static final String[] ROLE_EXCEL_FIELDS = { "roleName", "remark", "status" };
 
     @Autowired
@@ -161,11 +164,12 @@ public class SysRoleController extends BaseController
         }
     }
 
+    @PreAuthorize("@ss.hasPermi('system:role:import')")
     @PostMapping("/importTemplate")
     public void importTemplate(HttpServletResponse response)
     {
         ExcelUtil<SysRole> util = roleExcelUtil();
-        util.importTemplateExcel(response, "角色数据");
+        util.importTemplateExcel(response, "角色数据", workbook -> importTemplateService.decorate(workbook, "role"));
     }
 
     private static ExcelUtil<SysRole> roleExcelUtil()
@@ -579,6 +583,7 @@ public class SysRoleController extends BaseController
         result.put("failedCount", total);
         result.put("errorCount", failed);
         result.put("errors", details);
+        result.put("errorRowCount", ExcelImportErrorFileUtils.countErrorRows(details));
         result.put("message", message);
         try
         {
@@ -603,14 +608,15 @@ public class SysRoleController extends BaseController
         result.put("total", total);
         result.put("success", 0);
         result.put("failed", true);
-        result.put("failedCount", Math.max(total, failed));
+        result.put("failedCount", total);
         result.put("errorCount", failed);
         result.put("errors", details);
+        result.put("errorRowCount", ExcelImportErrorFileUtils.countErrorRows(details));
         result.put("message", message);
         try
         {
             result.put("errorFileName", ExcelImportErrorFileUtils.markAndSaveDetails(workbookBytes,
-                originalFilename, new ImportSummary(total, 0, failed, 0, null, message, null, null),
+                originalFilename, new ImportSummary(total, 0, total, 0, null, message, null, null),
                 details));
             result.put("errorWorkbookMode", details.stream().anyMatch(detail -> detail.rowNumber() != null)
                 ? "row_marked" : "file_summary");

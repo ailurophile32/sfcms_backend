@@ -91,6 +91,9 @@ public class SecurityConfig
             // 禁用HTTP响应标头
             .headers((headersCustomizer) -> {
                 headersCustomizer.cacheControl(cache -> cache.disable()).frameOptions(options -> options.sameOrigin());
+                // 让支持 Client Hints 的浏览器在 SSO 跳转回调等后续请求携带平台版本。
+                headersCustomizer.addHeaderWriter((request, response) ->
+                    response.setHeader("Accept-CH", "Sec-CH-UA-Platform, Sec-CH-UA-Platform-Version"));
             })
             // 认证失败处理类
             .exceptionHandling(exception -> exception.authenticationEntryPoint(unauthorizedHandler))

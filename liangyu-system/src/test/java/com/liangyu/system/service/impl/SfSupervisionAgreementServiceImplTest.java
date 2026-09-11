@@ -82,6 +82,7 @@ class SfSupervisionAgreementServiceImplTest
     {
         service = new SfSupervisionAgreementServiceImpl();
         mapper = mock(SfSupervisionAgreementMapper.class);
+        when(mapper.updateSupervisionAgreement(any())).thenReturn(1);
         dictService = mock(ISfDictDataService.class);
         menuMapper = mock(SysMenuMapper.class);
         sysUserMapper = mock(SysUserMapper.class);

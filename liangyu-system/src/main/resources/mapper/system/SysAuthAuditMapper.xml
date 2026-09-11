@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.liangyu.system.mapper.SysAuthAuditMapper">
+    <resultMap id="Audit" type="com.liangyu.system.domain.SysAuthAudit">
+        <id property="auditId" column="audit_id"/>
+        <result property="userId" column="user_id"/>
+        <result property="userName" column="user_name"/>
+        <result property="nickName" column="nick_name"/>
+        <result property="eventType" column="event_type"/>
+        <result property="loginMethod" column="login_method"/>
+        <result property="status" column="status"/>
+        <result property="ipAddress" column="ip_address"/>
+        <result property="clientInfo" column="client_info"/>
+        <result property="occurredAt" column="occurred_at"/>
+        <result property="failureReason" column="failure_reason"/>
+        <result property="detail" column="detail"/>
+    </resultMap>
+    <sql id="Columns">audit_id,user_id,user_name,nick_name,event_type,login_method,status,ip_address,client_info,occurred_at,failure_reason,detail</sql>
+    <select id="selectById" resultMap="Audit">
+        SELECT <include refid="Columns"/> FROM sys_auth_audit WHERE audit_id=#{auditId}
+    </select>
+    <select id="selectList" resultMap="Audit">
+        SELECT <include refid="Columns"/> FROM sys_auth_audit
+        <where>
+            <if test="filter != null and filter != ''">
+                AND (LOCATE(#{filter},COALESCE(user_name,'')) &gt; 0 OR LOCATE(#{filter},COALESCE(nick_name,'')) &gt; 0
+                OR LOCATE(#{filter},COALESCE(ip_address,'')) &gt; 0 OR LOCATE(#{filter},COALESCE(client_info,'')) &gt; 0
+                OR LOCATE(#{filter},COALESCE(failure_reason,'')) &gt; 0 OR LOCATE(#{filter},COALESCE(detail,'')) &gt; 0)
+            </if>
+            <if test="operator != null and operator != ''">
+                AND (LOCATE(#{operator},COALESCE(user_name,'')) &gt; 0 OR LOCATE(#{operator},COALESCE(nick_name,'')) &gt; 0)
+            </if>
+            <if test="eventType != null">AND event_type=#{eventType}</if>
+            <if test="loginMethod != null">AND login_method=#{loginMethod}</if>
+            <if test="status != null">AND status=#{status}</if>
+            <if test="beginInclusive != null">AND occurred_at &gt;= #{beginInclusive}</if>
+            <if test="endExclusive != null">AND occurred_at &lt; #{endExclusive}</if>
+            <if test="auditIds != null">
+                AND audit_id IN <foreach collection="auditIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+            </if>
+        </where>
+        <!-- orderClause 仅由 Service 从固定字段映射和方向白名单生成，禁止直接透传请求。 -->
+        ORDER BY ${orderClause}
+    </select>
+    <insert id="insert" useGeneratedKeys="true" keyProperty="auditId">
+        INSERT INTO sys_auth_audit(user_id,user_name,nick_name,event_type,login_method,status,ip_address,client_info,occurred_at,failure_reason,detail)
+        VALUES(#{userId},#{userName},#{nickName},#{eventType},#{loginMethod},#{status},#{ipAddress},#{clientInfo},#{occurredAt},#{failureReason},#{detail})
+    </insert>
+</mapper>

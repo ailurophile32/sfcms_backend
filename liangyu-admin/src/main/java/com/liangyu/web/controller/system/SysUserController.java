@@ -65,6 +65,9 @@ import com.liangyu.system.utils.SysUserOrderBy;
 @RequestMapping("/system/user")
 public class SysUserController extends BaseController
 {
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.liangyu.system.service.impl.SfImportTemplateService importTemplateService;
+
     private static final String DEFAULT_USER_PASSWORD = "sfjz@123";
     private static final String USER_IMPORT_FAILURE_MESSAGE = "导入失败，请下载导入文件[含错误标注]查看";
     private static final String[] USER_IMPORT_REQUIRED_HEADERS = { "工号", "员工名", "部门" };
@@ -229,11 +232,12 @@ public class SysUserController extends BaseController
         }
     }
 
+    @PreAuthorize("@ss.hasPermi('system:user:import')")
     @PostMapping("/importTemplate")
     public void importTemplate(HttpServletResponse response)
     {
         ExcelUtil<SysUser> util = userExcelUtil();
-        util.importTemplateExcel(response, "用户数据");
+        util.importTemplateExcel(response, "用户数据", workbook -> importTemplateService.decorate(workbook, "user"));
     }
 
     private static ExcelUtil<SysUser> userExcelUtil()
@@ -766,14 +770,15 @@ public class SysUserController extends BaseController
         result.put("total", total);
         result.put("success", 0);
         result.put("failed", failed);
-        result.put("failedCount", failed);
+        result.put("failedCount", total);
         result.put("errorCount", failed);
         result.put("errors", details);
+        result.put("errorRowCount", ExcelImportErrorFileUtils.countErrorRows(details));
         result.put("message", message);
         try
         {
             result.put("errorFileName", ExcelImportErrorFileUtils.markAndSaveDetails(workbookBytes,
-                originalFilename, new ImportSummary(total, 0, failed, 0, null, message, null, null),
+                originalFilename, new ImportSummary(total, 0, total, 0, null, message, null, null),
                 details));
             result.put("errorWorkbookMode", hasCellMarks(details) ? "row_marked" : "file_summary");
         }

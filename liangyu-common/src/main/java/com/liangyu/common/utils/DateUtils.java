@@ -32,7 +32,8 @@ public class DateUtils extends org.apache.commons.lang3.time.DateUtils
     private static String[] parsePatterns = {
             "yyyy-MM-dd", "yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd HH:mm", "yyyy-MM", 
             "yyyy/MM/dd", "yyyy/MM/dd HH:mm:ss", "yyyy/MM/dd HH:mm", "yyyy/MM",
-            "yyyy.MM.dd", "yyyy.MM.dd HH:mm:ss", "yyyy.MM.dd HH:mm", "yyyy.MM"};
+            "yyyy.MM.dd", "yyyy.MM.dd HH:mm:ss", "yyyy.MM.dd HH:mm", "yyyy.MM",
+            "yyyy年MM月dd日", "yyyy年M月d日", "yyyy年MM月", "yyyy年M月", "yyyyMMdd", "yyyyMM"};
 
     /**
      * 获取当前Date型日期
@@ -110,7 +111,12 @@ public class DateUtils extends org.apache.commons.lang3.time.DateUtils
     }
 
     /**
-     * 日期型字符串转化为日期 格式
+     * 日期型字符串转化为日期 格式。
+     *
+     * 功能职责：增强支持两位年份（2000~2099）、中文混排（如 2026年/5月/31日）、单数字月日、8位紧凑数字及常见带时间格式。
+     * 输入：任意表示日期的 Object（String、Date 等）；
+     * 输出：转换后的 Date 对象，格式非法或日期无效时返回 null。
+     * 约束：遵循年-月-日大端序，不猜测欧美日月年；严格校验真实公历日历。
      */
     public static Date parseDate(Object str)
     {
@@ -118,9 +124,34 @@ public class DateUtils extends org.apache.commons.lang3.time.DateUtils
         {
             return null;
         }
+        if (str instanceof Date)
+        {
+            return (Date) str;
+        }
+        String text = str.toString().trim();
+        if (text.isEmpty())
+        {
+            return null;
+        }
         try
         {
-            return parseDate(str.toString(), parsePatterns);
+            Date date = com.liangyu.common.config.serializer.FlexibleDateDeserializer.parse(text, ZoneId.systemDefault());
+            if (date != null)
+            {
+                return date;
+            }
+        }
+        catch (java.time.DateTimeException e)
+        {
+            // 若符合年月日/日期时间基础结构但日期数值非法（如平年2月29日、小月31日、非法月份），严格拦截为非法日期返回 null
+            if (com.liangyu.common.config.serializer.FlexibleDateDeserializer.isDatePatternMatched(text))
+            {
+                return null;
+            }
+        }
+        try
+        {
+            return parseDateStrictly(text, parsePatterns);
         }
         catch (ParseException e)
         {

@@ -29,6 +29,8 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 import com.liangyu.common.constant.HttpStatus;
 import com.liangyu.common.constant.UserConstants;
@@ -67,7 +69,7 @@ import com.liangyu.system.service.ISfDispatchPlanService;
  * 功能职责：实现生产调度计划查询、建账、复制草稿、软删除、明细维护、Excel 导入和导入日志落库。
  * 输入：页面表单、查询条件、Excel 文件、调度周期、纪要标题和当前操作人。
  * 输出：计划台账、制造作业计划明细、原子导入反馈、错误标注文件和数据库影响行数。
- * 约束：M-03 只维护前序计划数据；五个模板工作表按正式名称或明确别名匹配；
+ * 约束：M-03 只维护前序计划数据；制造作业计划为核心业务表；
  * 厂内见证计划状态为可编辑的手工标记且默认“-”；计划日期必须为合法日期。
  *
  * @author codex
@@ -75,6 +77,9 @@ import com.liangyu.system.service.ISfDispatchPlanService;
 @Service
 public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
 {
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.liangyu.system.service.impl.SfImportTemplateService importTemplateService;
+
     private static final String MANUFACTURING_SHEET_NAME = "制造作业计划";
 
     private static final String ACTION_ITEM_SHEET_NAME = "行动项跟踪";
@@ -102,7 +107,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
 
     private static final Map<String, List<String>> IMPORT_SHEETS = createImportSheets();
 
-    private static final Set<String> REQUIRED_SHEET_NAMES = Set.of(ACTION_ITEM_SHEET_NAME);
+    private static final Set<String> REQUIRED_SHEET_NAMES = Set.of();
 
     @Autowired
     private CurrentViewExportColumnTitleResolver currentViewExportColumnTitleResolver;
@@ -115,6 +120,9 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
 
     @Autowired
     private ISfDictDataService dictDataService;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     /**
      * 查询生产调度计划元数据。
@@ -139,7 +147,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
     }
 
     /**
-     * 下载包含五个工作表的导入模板。
+     * 下载包含制造作业计划及填写说明的导入模板。
      *
      * @param response HTTP 响应
      * @throws IOException 文件写出异常
@@ -174,37 +182,32 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
             dataStyle.setBorderTop(org.apache.poi.ss.usermodel.BorderStyle.THIN);
             dataStyle.setBorderBottom(org.apache.poi.ss.usermodel.BorderStyle.THIN);
 
-            for (String sheetName : IMPORT_SHEETS.keySet())
+            Sheet sheet = workbook.createSheet(MANUFACTURING_SHEET_NAME);
+            sheet.setDisplayGridlines(true);
+            Row header = sheet.createRow(0);
+            header.setHeightInPoints(24);
+            int columnIndex = 0;
+            for (Map.Entry<String, List<String>> entry : MANUFACTURING_HEADERS.entrySet())
             {
-                Sheet sheet = workbook.createSheet(sheetName);
-                sheet.setDisplayGridlines(true);
-                if (MANUFACTURING_SHEET_NAME.equals(sheetName))
+                Cell cell = header.createCell(columnIndex++);
+                cell.setCellValue(entry.getValue().get(0));
+                cell.setCellStyle(headerStyle);
+                ExcelUtil.addCellComment(cell, MANUFACTURING_HEADER_COMMENTS.get(entry.getKey()));
+            }
+            for (int i = 0; i < columnIndex; i++)
+            {
+                sheet.setColumnWidth(i, 18 * 256);
+            }
+            for (int rowIndex = 1; rowIndex <= 30; rowIndex++)
+            {
+                Row dataRow = sheet.createRow(rowIndex);
+                for (int colIndex = 0; colIndex < columnIndex; colIndex++)
                 {
-                    Row header = sheet.createRow(0);
-                    header.setHeightInPoints(24);
-                    int columnIndex = 0;
-                    for (Map.Entry<String, List<String>> entry : MANUFACTURING_HEADERS.entrySet())
-                    {
-                        Cell cell = header.createCell(columnIndex++);
-                        cell.setCellValue(entry.getValue().get(0));
-                        cell.setCellStyle(headerStyle);
-                        ExcelUtil.addCellComment(cell, MANUFACTURING_HEADER_COMMENTS.get(entry.getKey()));
-                    }
-                    for (int i = 0; i < columnIndex; i++)
-                    {
-                        sheet.setColumnWidth(i, 18 * 256);
-                    }
-                    for (int rowIndex = 1; rowIndex <= 30; rowIndex++)
-                    {
-                        Row dataRow = sheet.createRow(rowIndex);
-                        for (int colIndex = 0; colIndex < columnIndex; colIndex++)
-                        {
-                            Cell cell = dataRow.createCell(colIndex);
-                            cell.setCellStyle(dataStyle);
-                        }
-                    }
+                    Cell cell = dataRow.createCell(colIndex);
+                    cell.setCellStyle(dataStyle);
                 }
             }
+            importTemplateService.decorate(workbook, "dispatch");
             workbook.write(response.getOutputStream());
         }
     }
@@ -457,7 +460,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         {
             if (detail.getDetailId() == null)
             {
-                dispatchPlanMapper.insertDispatchPlanDetail(detail);
+                if (dispatchPlanMapper.insertDispatchPlanDetail(detail) <= 0) throw new ServiceException("调度计划明细未成功写入");
             }
             else
             {
@@ -1071,7 +1074,6 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
     }
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> importDispatchPlan(MultipartFile file, String planCycle, String meetingTitle, String operName)
     {
         String normalizedCycle = StringUtils.trimToEmpty(planCycle);
@@ -1141,7 +1143,8 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
                 parseResult.totalRows, 0, parseResult.totalRows, 0, SfDispatchImportStatus.FAILED.getCode(),
                 "数据校验失败，未导入任何数据；请下载错误文件修改后重新上传", parseResult.logErrors, operName);
             failedResult.put("errors", parseResult.responseErrors);
-            failedResult.put("errorCount", parseResult.responseErrors.size());
+            failedResult.put("errorCount", parseResult.logErrors.size());
+            failedResult.put("errorRowCount", parseResult.errorMarks.stream().map(mark -> mark.sheetName() + ":" + mark.rowIndex()).distinct().count());
             attachErrorFile(failedResult, workbookBytes, fileName, parseResult.errorMarks,
                 parseResult.totalRows, 0, parseResult.totalRows, 0);
             return failedResult;
@@ -1166,10 +1169,24 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         plan.setEquipmentRepairCount(parseResult.equipmentRepairCount);
         plan.setStaffCapabilityCount(parseResult.staffCapabilityCount);
         plan.setDetails(parseResult.validRows);
-        insertDispatchPlan(plan, operName);
-
-        return writeImportLog(plan.getPlanId(), normalizedCycle, normalizedTitle, fileName, parseResult.totalRows,
-            parseResult.validRows.size(), 0, 0, SfDispatchImportStatus.SUCCESS.getCode(), null, parseResult.logErrors, operName);
+        try
+        {
+            return new TransactionTemplate(transactionManager).execute(status -> {
+                if (insertDispatchPlan(plan, operName) <= 0) throw new ServiceException("调度计划未成功写入");
+                return writeImportLog(plan.getPlanId(), normalizedCycle, normalizedTitle, fileName, parseResult.totalRows,
+                    parseResult.validRows.size(), 0, 0, SfDispatchImportStatus.SUCCESS.getCode(), null, parseResult.logErrors, operName);
+            });
+        }
+        catch (Exception e)
+        {
+            String reason = e instanceof ServiceException ? e.getMessage() : "写入失败，请重新导入完整文件";
+            addError(setupErrors, 0, null, reason);
+            Map<String, Object> result = writeImportLog(null, normalizedCycle, normalizedTitle, fileName,
+                parseResult.totalRows, 0, parseResult.totalRows, 0, SfDispatchImportStatus.FAILED.getCode(),
+                "本批业务数据已回滚；" + reason, setupErrors, operName);
+            attachErrorFile(result, workbookBytes, fileName, List.of(), parseResult.totalRows, 0, parseResult.totalRows, 0);
+            return result;
+        }
     }
 
     /**
@@ -1256,7 +1273,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         {
             detail.setPlanId(plan.getPlanId());
             prepareDetailForSave(detail, workAreas, planProcesses, true, operName);
-            dispatchPlanMapper.insertDispatchPlanDetail(detail);
+            if (dispatchPlanMapper.insertDispatchPlanDetail(detail) <= 0) throw new ServiceException("调度计划明细未成功写入");
         }
     }
 
@@ -1429,6 +1446,11 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
      */
     private Sheet locateManufacturingSheet(Workbook workbook)
     {
+        Sheet exact = workbook.getSheet(MANUFACTURING_SHEET_NAME);
+        if (exact != null)
+        {
+            return exact;
+        }
         for (int i = 0; i < workbook.getNumberOfSheets(); i++)
         {
             Sheet sheet = workbook.getSheetAt(i);

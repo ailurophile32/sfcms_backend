@@ -22,7 +22,7 @@ import com.liangyu.common.exception.ServiceException;
 class TableConfigurationRegistryTest
 {
     @Test
-    void registryContainsExactlyTwentyEightExplicitTables()
+    void registryContainsExactlyTwentyNineExplicitTables()
     {
         List<String> expectedTableNames = List.of(
                 "system-user",
@@ -52,10 +52,20 @@ class TableConfigurationRegistryTest
                 "system-workflow-task-notice",
                 "system-workflow-task-done",
                 "system-workflow-log",
+                "system-auth-audit",
                 "knowledge-base-documents");
 
         assertEquals(expectedTableNames, TableConfigurationRegistry.getRegisteredTableNames());
-        assertEquals(28, TableConfigurationRegistry.getRegisteredTableNames().size());
+        assertEquals(29, TableConfigurationRegistry.getRegisteredTableNames().size());
+    }
+
+    @Test
+    void authAuditRegistersExactlyReadOnlyBusinessColumns()
+    {
+        assertEquals(Set.of("nickName", "eventType", "loginMethod", "ipAddress", "clientInfo", "occurredAt", "status"),
+            TableConfigurationRegistry.getRegisteredColumnKeys("system-auth-audit"));
+        assertFalse(TableConfigurationRegistry.isRegisteredColumn("system-auth-audit", "action"));
+        assertFalse(TableConfigurationRegistry.isRegisteredColumn("system-auth-audit", "failureReason"));
     }
 
     /** 两个重点明细使用稳定表名，部套件工序只允许真实业务字段。 */

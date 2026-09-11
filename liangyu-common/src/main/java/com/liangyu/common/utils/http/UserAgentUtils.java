@@ -2,6 +2,7 @@ package com.liangyu.common.utils.http;
 
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import jakarta.servlet.http.HttpServletRequest;
 import com.liangyu.common.utils.StringUtils;
 import nl.basjes.parse.useragent.UserAgent;
 import nl.basjes.parse.useragent.UserAgentAnalyzer;
@@ -63,6 +64,8 @@ public class UserAgentUtils
      */
     public static String getOperatingSystem(String userAgent)
     {
+        // Windows 11 仍使用 NT 10.0 的传统 UA，缺少 Client Hints 时不能断言为 Windows 10。
+        if (userAgent != null && userAgent.contains("Windows NT 10.0")) return "Windows（版本未识别）";
         UserAgent.ImmutableUserAgent iua = userAgentAnalyzer.parse(userAgent);
         String operatingSystemNameVersion = iua.get(UserAgent.OPERATING_SYSTEM_NAME_VERSION).getValue();
         if (StringUtils.isBlank(operatingSystemNameVersion) || operatingSystemNameVersion.contains("??"))
@@ -70,6 +73,28 @@ public class UserAgentUtils
             return formatOperatingSystem(userAgent);
         }
         return operatingSystemNameVersion;
+    }
+
+    /** 优先采用浏览器平台提示识别 Windows 10/11；仅作审计展示，不能作为身份或授权依据。 */
+    public static String getOperatingSystem(HttpServletRequest request)
+    {
+        String agent = request.getHeader("User-Agent");
+        String platform = clientHint(request,"Sec-CH-UA-Platform","X-Client-Platform");
+        String version = clientHint(request,"Sec-CH-UA-Platform-Version","X-Client-Platform-Version");
+        if ("Windows".equalsIgnoreCase(platform) && version.matches("\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}")) {
+            int major = Integer.parseInt(version.substring(0,version.indexOf('.')));
+            if (major >= 13) return "Windows 11";
+            if (major >= 1 && major <= 10) return "Windows 10";
+        }
+        return getOperatingSystem(agent);
+    }
+
+    private static String clientHint(HttpServletRequest request, String standard, String fallback)
+    {
+        String value = request.getHeader(standard);
+        if (StringUtils.isBlank(value)) value = request.getHeader(fallback);
+        if (value == null || value.length() > 32) return "";
+        return value.trim().replace("\"", "");
     }
 
     /**

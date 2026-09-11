@@ -37,6 +37,9 @@ public class LoginUser implements UserDetails
      */
     private String token;
 
+    /** 登录方式编码；旧会话缺失时为 null，不改变已有会话或 JWT 格式。 */
+    private Integer loginMethod;
+
     /**
      * 登录时间
      */

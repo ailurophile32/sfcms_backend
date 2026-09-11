@@ -56,6 +56,7 @@ class SfComponentPlanServiceImplTest
     private SfComponentPlanServiceImpl service;
 
     private SfComponentPlanMapper mapper;
+    private org.springframework.transaction.PlatformTransactionManager transactionManager;
 
     @TempDir
     Path tempDirectory;
@@ -72,6 +73,13 @@ class SfComponentPlanServiceImplTest
         ISfDictDataService dictService = mock(ISfDictDataService.class);
         setField("componentPlanMapper", mapper);
         setField("dictDataService", dictService);
+        transactionManager = mock(org.springframework.transaction.PlatformTransactionManager.class);
+        when(transactionManager.getTransaction(any())).thenAnswer(invocation -> new org.springframework.transaction.support.SimpleTransactionStatus());
+        setField("transactionManager", transactionManager);
+        SfImportTemplateService templates = new SfImportTemplateService();
+        org.springframework.test.util.ReflectionTestUtils.setField(templates, "menuMapper", mock(com.liangyu.system.mapper.SysMenuMapper.class));
+        org.springframework.test.util.ReflectionTestUtils.setField(templates, "dictDataService", dictService);
+        setField("importTemplateService", templates);
         when(dictService.selectDictDataByDictType("work_area"))
             .thenReturn(List.of(dict("试装", "1"), dict("线圈", "2")));
         when(dictService.selectDictDataByDictType("plan_process"))
@@ -189,8 +197,10 @@ class SfComponentPlanServiceImplTest
         Map<String, Object> result = service.importComponentPlan(
             collationEquivalentExcel(), "2026-08", true, "tester");
 
-        assertEquals(1, result.get("success"));
-        assertEquals(1, result.get("skipped"));
+        assertEquals(0, result.get("success"));
+        assertEquals(0, result.get("skipped"));
+        verify(transactionManager).rollback(any());
+        verify(transactionManager, never()).commit(any());
         assertEquals(1, result.get("errorCount"));
         assertTrue(result.get("errors").toString().contains("参考图号[CT-001]"));
         verify(mapper, times(1)).restoreComponentPlanDetail(any());
@@ -212,7 +222,8 @@ class SfComponentPlanServiceImplTest
         Map<String, Object> result = service.importComponentPlan(excel(), "2026-08", true, "tester");
 
         assertEquals(0, result.get("success"));
-        assertEquals(1, result.get("skipped"));
+        assertEquals(0, result.get("skipped"));
+        verify(transactionManager).rollback(any());
         assertEquals(1, result.get("errorCount"));
         assertTrue(result.get("errors").toString().contains("明细状态已变化，请重新导入"));
         verify(mapper, times(1)).restoreComponentPlanDetail(any());

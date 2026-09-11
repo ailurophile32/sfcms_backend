@@ -68,6 +68,9 @@ import org.springframework.web.multipart.MultipartFile;
 @Service
 public class SfRcaReportServiceImpl implements ISfRcaReportService
 {
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.liangyu.system.service.impl.SfImportTemplateService importTemplateService;
+
     private static final int TEXTAREA_MAX_LENGTH = 500;
     private static final Integer FORM_KEY = BusinessFormKey.RCA.code();
     private static final int RECORD_TYPE_TASK = 0;
@@ -701,11 +704,14 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
     {
         if (file == null || file.isEmpty()) throw new ServiceException("请选择要导入的文件");
         byte[] workbookBytes;
+        int parsedTotal = 0;
         try
         {
             workbookBytes = file.getBytes();
-            List<SfRcaReportExportVo> input = new ExcelUtil<>(SfRcaReportExportVo.class)
-                    .importExcel(new ByteArrayInputStream(workbookBytes));
+            ExcelUtil<SfRcaReportExportVo> util = new ExcelUtil<>(SfRcaReportExportVo.class);
+            List<SfRcaReportExportVo> input = util.importExcel(new ByteArrayInputStream(workbookBytes));
+            parsedTotal = input.size();
+            if (input.isEmpty()) throw new ServiceException("文件中没有可导入的数据");
             List<SfRcaReport> drafts = new ArrayList<>();
             JSONArray errors = new JSONArray();
             List<ErrorMark> marks = new ArrayList<>();
@@ -728,10 +734,10 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
                 {
                     JSONObject error = new JSONObject();
                     error.put("sheetName", sheetName);
-                    error.put("rowNumber", i + 2);
+                    error.put("rowNumber", util.getImportedRowNumbers().get(i));
                     error.put("reason", e.getMessage());
                     errors.add(error);
-                    marks.add(new ErrorMark(sheetName, i + 1, -1, 0, 11, e.getMessage()));
+                    marks.add(new ErrorMark(sheetName, util.getImportedRowNumbers().get(i) - 1, -1, 0, 11, e.getMessage()));
                 }
             }
             if (!errors.isEmpty())
@@ -763,11 +769,11 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
             {
                 workbookBytes = file.getBytes();
                 String message = "导入 RCA 失败：" + e.getMessage();
-                ImportSummary summary = new ImportSummary(0, 0, 0, 0, null,
+                ImportSummary summary = new ImportSummary(parsedTotal, 0, parsedTotal, 0, null,
                         message, "RCA报告导入模板", "请使用最新模板并保留标准表头");
                 String errorFileName = ExcelImportErrorFileUtils.markAndSaveDetails(workbookBytes,
                         file.getOriginalFilename(), summary, List.of(new ErrorDetail(null, null, null, message)));
-                return importFailureResult(file.getOriginalFilename(), 0, new JSONArray(), errorFileName, message);
+                return importFailureResult(file.getOriginalFilename(), parsedTotal, new JSONArray(), errorFileName, message);
             }
             catch (Exception errorFileException)
             {
@@ -779,7 +785,7 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
     @Override
     public void writeImportTemplate(HttpServletResponse response)
     {
-        new ExcelUtil<>(SfRcaReportExportVo.class).importTemplateExcel(response, "RCA报告导入模板");
+        new ExcelUtil<>(SfRcaReportExportVo.class).importTemplateExcel(response, "RCA报告导入模板", workbook -> importTemplateService.decorate(workbook, "rca"));
     }
 
     @Override
@@ -2321,7 +2327,7 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
         report.setWorkflowInstanceId(null);
         report.setDelFlag("0");
         report.setCreateBy(operName);
-        reportMapper.insertRcaReport(report);
+        if (reportMapper.insertRcaReport(report) <= 0) throw new ServiceException("RCA草稿未成功写入");
     }
 
     private int parseCategory(String label) { for (SfRcaIssueCategory value : SfRcaIssueCategory.values()) if (value.getLabel().equals(trim(label))) return value.getCode(); throw new ServiceException("问题归类只能填写：质量、技术、管理、其他"); }
@@ -2585,7 +2591,7 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
 
     private JSONArray yesNoOptions() { JSONArray rows = new JSONArray(); rows.add(new JSONObject().fluentPut("label", "否").fluentPut("value", 0).fluentPut("default", true).fluentPut("order", 0)); rows.add(new JSONObject().fluentPut("label", "是").fluentPut("value", 1).fluentPut("default", false).fluentPut("order", 1)); return rows; }
     private String firstSheetName(byte[] workbookBytes) throws Exception { try (Workbook workbook = WorkbookFactory.create(new ByteArrayInputStream(workbookBytes))) { return workbook.getNumberOfSheets() == 0 ? "Sheet1" : workbook.getSheetAt(0).getSheetName(); } }
-    private JSONObject importFailureResult(String fileName, int total, JSONArray errors, String errorFileName, String remark) { JSONObject result = new JSONObject(); result.put("fileName", fileName); result.put("total", total); result.put("success", 0); result.put("failedCount", total); result.put("skipped", 0); result.put("failed", true); result.put("errors", errors); result.put("errorFileName", errorFileName); result.put("remark", remark); result.put("draftOnly", true); return result; }
+    private JSONObject importFailureResult(String fileName, int total, JSONArray errors, String errorFileName, String remark) { JSONObject result = new JSONObject(); result.put("fileName", fileName); result.put("total", total); result.put("success", 0); result.put("failedCount", total); result.put("skipped", 0); result.put("failed", true); result.put("errors", errors); result.put("errorCount", errors.size()); result.put("errorRowCount", errors.size()); result.put("errorFileName", errorFileName); result.put("remark", remark); result.put("draftOnly", true); return result; }
     private int optionPageSize(int pageSize) { return Math.min(Math.max(pageSize, 1), 100); }
     private long optionOffset(int pageNum, int pageSize) { return (long) Math.max(pageNum - 1, 0) * optionPageSize(pageSize); }
     private List<SfRcaSourcePlanOptionVo> withOptionMeta(List<SfRcaSourcePlanOptionVo> rows) { if (rows == null) return List.of(); for (SfRcaSourcePlanOptionVo row : rows) row.setMeta(new JSONObject().fluentPut("projectName", row.getProjectName()).fluentPut("jobNo", row.getJobNo())); return rows; }

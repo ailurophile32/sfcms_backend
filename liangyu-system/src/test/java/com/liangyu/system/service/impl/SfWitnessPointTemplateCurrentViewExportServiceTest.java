@@ -81,6 +81,9 @@ class SfWitnessPointTemplateCurrentViewExportServiceTest
             .thenReturn(List.of(dict("交流阻抗的测定", "1")));
         when(dictDataService.selectDictDataList(argThat(query -> query != null && Long.valueOf(3L).equals(query.getDictId()))))
             .thenReturn(List.of(dict("已有工序", "3")));
+        SfImportTemplateService templates = new SfImportTemplateService();
+        org.springframework.test.util.ReflectionTestUtils.setField(templates, "dictDataService", dictDataService);
+        setField("importTemplateService", templates);
         when(dictDataService.selectDictDataByDictType("work_area"))
             .thenReturn(List.of(dict("电装（试装）", "area-a")));
         when(dictDataService.selectDictDataByDictType("witness_point"))

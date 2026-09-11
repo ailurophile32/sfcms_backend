@@ -13,6 +13,7 @@ import com.liangyu.common.core.domain.entity.SysUser;
 import com.liangyu.common.core.domain.model.LoginUser;
 import com.liangyu.common.core.redis.RedisCache;
 import com.liangyu.common.enums.UserStatus;
+import com.liangyu.common.enums.AuthLoginMethod;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.exception.user.BlackListException;
 import com.liangyu.common.exception.user.CaptchaException;
@@ -48,6 +49,9 @@ public class SysLoginService
     @Autowired
     private ISysUserService userService;
 
+    @Autowired
+    private AuthAuditRecorder auditRecorder;
+
     /**
      * 登录验证
      * 
@@ -58,6 +62,19 @@ public class SysLoginService
      * @return 结果
      */
     public String login(String username, String password, String code, String uuid)
+    {
+        try {
+            String token = authenticatePassword(username, password);
+            auditRecorder.login(username, AuthLoginMethod.PASSWORD, true, null);
+            return token;
+        } catch (RuntimeException failure) {
+            auditRecorder.login(username, AuthLoginMethod.PASSWORD, false, failure);
+            throw failure;
+        }
+    }
+
+    /** 保留现有认证、异常转换与签发行为，审计在外层覆盖前置校验失败。 */
+    private String authenticatePassword(String username, String password)
     {
         // 登录前置校验
         loginPreCheck(username, password);
@@ -86,12 +103,26 @@ public class SysLoginService
             AuthenticationContextHolder.clearContext();
         }
         LoginUser loginUser = (LoginUser) authentication.getPrincipal();
+        loginUser.setLoginMethod(AuthLoginMethod.PASSWORD.getCode());
         recordLoginInfo(loginUser.getUserId());
         // 生成token
         return tokenService.createToken(loginUser);
     }
 
+    /** SSO 直接登录和回调共用唯一认证记录点。 */
     public String ssoLogin(String username)
+    {
+        try {
+            String token = authenticateSso(username);
+            auditRecorder.login(username, AuthLoginMethod.SSO, true, null);
+            return token;
+        } catch (RuntimeException failure) {
+            auditRecorder.login(username, AuthLoginMethod.SSO, false, failure);
+            throw failure;
+        }
+    }
+
+    private String authenticateSso(String username)
     {
         String userName = StringUtils.trim(username);
         if (StringUtils.isEmpty(userName))
@@ -112,6 +143,7 @@ public class SysLoginService
             throw new ServiceException("SSO user disabled");
         }
         LoginUser loginUser = (LoginUser) userDetailsService.createLoginUser(user);
+        loginUser.setLoginMethod(AuthLoginMethod.SSO.getCode());
         recordLoginInfo(loginUser.getUserId());
         return tokenService.createToken(loginUser);
     }
