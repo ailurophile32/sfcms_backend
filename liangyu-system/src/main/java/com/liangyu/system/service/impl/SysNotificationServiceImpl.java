@@ -62,8 +62,8 @@ public class SysNotificationServiceImpl implements ISysNotificationService
     private static final String AGREEMENT_REMIND_PENDING = "0";
     private static final String AGREEMENT_REMIND_SENT = "1";
     private static final String AGREEMENT_REMIND_HANDLED = "2";
+    /** 厂内提前通知只面向通知准备节点，工区待确认阶段使用流程待办提醒。 */
     private static final List<Integer> INTERNAL_ADVANCE_PLAN_STATUSES = List.of(
-            SfInternalWitnessPlanStatus.ISSUED_CONFIRMING.getCode(),
             SfInternalWitnessPlanStatus.NOTICE_READY.getCode());
     private static final List<String> AGREEMENT_RISK_DECOMPOSE_STATUSES = List.of(
             SfSupervisionAgreementDecomposeStatus.PARTIALLY_DECOMPOSED.getCode(),
