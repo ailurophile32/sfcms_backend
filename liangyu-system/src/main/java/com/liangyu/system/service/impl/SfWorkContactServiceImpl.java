@@ -85,6 +85,7 @@ import com.liangyu.system.enums.SfWorkContactWorkflowStatus;
 import com.liangyu.system.enums.WorkflowInstanceStatus;
 import com.liangyu.system.enums.WorkflowNodeType;
 import com.liangyu.system.enums.WorkflowSignMode;
+import com.liangyu.system.enums.WorkflowTaskRecordType;
 import com.liangyu.system.enums.WorkflowTaskStatus;
 import com.liangyu.system.mapper.SfDqtUploadRecordMapper;
 import com.liangyu.system.mapper.SfWorkContactMapper;
@@ -279,6 +280,8 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         params.put("workflowTerminatedStatus", WorkflowInstanceStatus.TERMINATED.getCode());
         params.put("workflowCancelledStatus", WorkflowInstanceStatus.CANCELLED.getCode());
         params.put("workflowPendingTaskStatus", WorkflowTaskStatus.PENDING.getCode());
+        params.put("workflowTaskRecordType", WorkflowTaskRecordType.TASK.getCode());
+        params.put("visibleWorkflowRecordTypes", WorkflowTaskRecordType.visibleRecordTypes());
         params.put("workflowDraftLabel", SfWorkContactWorkflowStatus.DRAFT.getLabel());
         params.put("workflowProcessingLabel", SfWorkContactWorkflowStatus.PROCESSING.getLabel());
         params.put("workflowClosedLabel", SfWorkContactWorkflowStatus.CLOSED.getLabel());

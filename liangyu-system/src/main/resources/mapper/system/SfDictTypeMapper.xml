@@ -196,7 +196,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             ))
             or (t.dict_type = 'work_area' and exists (
                 select 1 from sf_witness_point_template w
-                where w.del_flag = '0' and (w.work_area = d.dict_value or w.work_area = d.dict_label)
+                where w.del_flag = '0' and (w.work_area_value = d.dict_value or w.work_area_name = d.dict_label)
             ))
             or (t.dict_type = 'work_area' and exists (
                 select 1 from sf_component_plan_detail c
@@ -224,11 +224,11 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             ))
             or (t.dict_type = 'witness_point' and exists (
                 select 1 from sf_witness_point_template w
-                where w.del_flag = '0' and w.witness_point = d.dict_value
+                where w.del_flag = '0' and w.witness_point_value = d.dict_value
             ))
             or (t.dict_type = 'plan_process' and exists (
                 select 1 from sf_witness_point_template w
-                where w.del_flag = '0' and w.plan_process = d.dict_value
+                where w.del_flag = '0' and w.plan_process_value = d.dict_value
             ))
           )
     </select>

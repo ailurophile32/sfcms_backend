@@ -1,0 +1,473 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.liangyu.system.mapper.SfDocumentArchiveMapper">
+
+    <resultMap id="ArchivePackageResult" type="com.liangyu.system.domain.SfDocumentArchivePackage">
+        <id property="packageId" column="package_id"/>
+        <result property="internalPlanId" column="internal_plan_id"/>
+        <result property="jobNo" column="job_no"/>
+        <result property="projectName" column="project_name"/>
+        <result property="projectType" column="project_type"/>
+        <result property="equipmentType" column="equipment_type"/>
+        <result property="componentName" column="component_name"/>
+        <result property="planStartDate" column="plan_start_date"/>
+        <result property="planEndDate" column="plan_end_date"/>
+        <result property="witnessPointCount" column="witness_point_count"/>
+        <result property="hPointCount" column="h_point_count"/>
+        <result property="wPointCount" column="w_point_count"/>
+        <result property="rPointCount" column="r_point_count"/>
+        <result property="expectedFileCount" column="expected_file_count"/>
+        <result property="uploadedFileCount" column="uploaded_file_count"/>
+        <result property="completionRate" column="completion_rate"/>
+        <result property="missingItemCount" column="missing_item_count"/>
+        <result property="status" column="status"/>
+        <result property="lastUploadTime" column="last_upload_time"/>
+        <result property="lastPackageTime" column="last_package_time"/>
+        <result property="lastExportTime" column="last_export_time"/>
+        <result property="deliveredTime" column="delivered_time"/>
+        <result property="deliveredById" column="delivered_by_id"/>
+        <result property="deliveredByName" column="delivered_by_name"/>
+        <result property="delFlag" column="del_flag"/>
+        <result property="createBy" column="create_by"/>
+        <result property="createTime" column="create_time"/>
+        <result property="updateBy" column="update_by"/>
+        <result property="updateTime" column="update_time"/>
+        <result property="remark" column="remark"/>
+    </resultMap>
+
+    <resultMap id="ArchivePointResult" type="com.liangyu.system.domain.SfDocumentArchivePoint">
+        <id property="pointId" column="point_id"/>
+        <result property="packageId" column="package_id"/>
+        <result property="internalPlanId" column="internal_plan_id"/>
+        <result property="witnessPointCode" column="witness_point_code"/>
+        <result property="witnessPointName" column="witness_point_name"/>
+        <result property="witnessPointType" column="witness_point_type"/>
+        <result property="planProcess" column="plan_process"/>
+        <result property="plannedWitnessDate" column="planned_witness_date"/>
+        <result property="expectedFileCount" column="expected_file_count"/>
+        <result property="uploadedFileCount" column="uploaded_file_count"/>
+        <result property="missingItemsNote" column="missing_item_note"/>
+        <result property="sortOrder" column="sort_order"/>
+        <result property="status" column="status"/>
+        <result property="delFlag" column="del_flag"/>
+        <result property="createBy" column="create_by"/>
+        <result property="createTime" column="create_time"/>
+        <result property="updateBy" column="update_by"/>
+        <result property="updateTime" column="update_time"/>
+        <result property="remark" column="remark"/>
+    </resultMap>
+
+    <resultMap id="ArchiveAttachmentResult" type="com.liangyu.system.domain.SfDocumentArchiveAttachment">
+        <id property="attachmentId" column="attachment_id"/>
+        <result property="packageId" column="package_id"/>
+        <result property="pointId" column="point_id"/>
+        <result property="attachmentCategory" column="attachment_category"/>
+        <result property="originalName" column="original_name"/>
+        <result property="storageName" column="storage_name"/>
+        <result property="previewFileName" column="preview_file_name"/>
+        <result property="extension" column="extension"/>
+        <result property="mimeType" column="mime_type"/>
+        <result property="fileSize" column="file_size"/>
+        <result property="uploadUserId" column="uploaded_by_id"/>
+        <result property="uploadUserName" column="uploaded_by_name"/>
+        <result property="uploadTime" column="uploaded_time"/>
+        <result property="uploadStatus" column="upload_status"/>
+        <result property="delFlag" column="del_flag"/>
+        <result property="createBy" column="create_by"/>
+        <result property="createTime" column="create_time"/>
+        <result property="updateBy" column="update_by"/>
+        <result property="updateTime" column="update_time"/>
+        <result property="remark" column="remark"/>
+    </resultMap>
+
+    <resultMap id="CandidatePlanResult" type="com.liangyu.system.domain.vo.SfDocumentArchiveCandidatePlan">
+        <result property="internalPlanId" column="internal_plan_id"/>
+        <result property="jobNo" column="job_no"/>
+        <result property="projectName" column="project_name"/>
+        <result property="projectType" column="project_type"/>
+        <result property="equipmentType" column="equipment_type"/>
+        <result property="componentName" column="component_name"/>
+        <result property="planStartDate" column="plan_start_date"/>
+        <result property="planEndDate" column="plan_end_date"/>
+        <result property="witnessPointCount" column="witness_point_count"/>
+        <result property="expectedFileCount" column="expected_file_count"/>
+    </resultMap>
+
+    <resultMap id="InternalWitnessPlanSnapshotResult" type="com.liangyu.system.domain.SfInternalWitnessPlan">
+        <id property="planId" column="plan_id"/>
+        <result property="sourceType" column="source_type"/>
+        <result property="jobNo" column="job_no"/>
+        <result property="projectName" column="project_name"/>
+        <result property="componentName" column="component_name"/>
+        <result property="planProcessValue" column="plan_process_value"/>
+        <result property="planProcessName" column="plan_process_name"/>
+        <result property="witnessPointValue" column="witness_point_value"/>
+        <result property="witnessPointName" column="witness_point_name"/>
+        <result property="witnessPointType" column="witness_point_type"/>
+        <result property="plannedWitnessDate" column="planned_witness_date"/>
+    </resultMap>
+
+    <sql id="selectArchivePackageVo">
+        select p.package_id, p.internal_plan_id, p.job_no, p.project_name, p.project_type,
+               p.equipment_type, p.component_name, p.plan_start_date, p.plan_end_date,
+               p.witness_point_count, p.expected_file_count, p.uploaded_file_count,
+               p.completion_rate, p.missing_item_count, p.status, p.last_upload_time,
+               p.last_package_time, p.last_export_time, p.delivered_time, p.delivered_by_id,
+               p.delivered_by_name, p.del_flag, p.create_by, p.create_time, p.update_by,
+               p.update_time, p.remark
+        from sf_document_archive_package p
+    </sql>
+
+    <select id="selectPackageList" parameterType="com.liangyu.system.domain.SfDocumentArchivePackage" resultMap="ArchivePackageResult">
+        <include refid="selectArchivePackageVo"/>
+        <where>
+            p.del_flag = '0'
+            <if test="projectType != null">AND p.project_type = #{projectType}</if>
+            <if test="equipmentType != null and equipmentType != ''">AND p.equipment_type = #{equipmentType}</if>
+            <if test="createTimeStart != null">AND p.create_time &gt;= #{createTimeStart}</if>
+            <if test="createTimeEnd != null">AND p.create_time &lt; #{createTimeEnd}</if>
+            <if test="packageIds != null and packageIds.length > 0">
+                AND p.package_id in
+                <foreach collection="packageIds" item="packageId" open="(" separator="," close=")">
+                    #{packageId}
+                </foreach>
+            </if>
+            <if test="filter != null and filter != ''">
+                AND (
+                    p.job_no like concat('%', #{filter}, '%')
+                    OR p.project_name like concat('%', #{filter}, '%')
+                    OR p.equipment_type like concat('%', #{filter}, '%')
+                    OR p.component_name like concat('%', #{filter}, '%')
+                    OR date_format(p.plan_start_date, '%Y-%m-%d') like concat('%', #{filter}, '%')
+                    OR date_format(p.plan_end_date, '%Y-%m-%d') like concat('%', #{filter}, '%')
+                )
+            </if>
+        </where>
+        order by p.create_time desc, p.package_id desc
+    </select>
+
+    <select id="selectPointTypeCountsByPackageIds" resultMap="ArchivePackageResult">
+        select package_id,
+               sum(length(upper(ifnull(witness_point_type, ''))) - length(replace(upper(ifnull(witness_point_type, '')), 'H', ''))) as h_point_count,
+               sum(length(upper(ifnull(witness_point_type, ''))) - length(replace(upper(ifnull(witness_point_type, '')), 'W', ''))) as w_point_count,
+               sum(length(upper(ifnull(witness_point_type, ''))) - length(replace(upper(ifnull(witness_point_type, '')), 'R', ''))) as r_point_count
+        from sf_document_archive_point
+        where del_flag = '0'
+          and package_id in
+        <foreach collection="packageIds" item="packageId" open="(" separator="," close=")">
+            #{packageId}
+        </foreach>
+        group by package_id
+    </select>
+
+    <select id="selectPackageById" parameterType="Long" resultMap="ArchivePackageResult">
+        <include refid="selectArchivePackageVo"/>
+        where p.package_id = #{packageId} and p.del_flag = '0'
+    </select>
+
+    <!-- 附件写入前只锁资料包主行，不复用详情聚合查询，避免串行化保护本身扩大锁范围。 -->
+    <select id="selectPackageByIdForUpdate" parameterType="Long" resultMap="ArchivePackageResult">
+        select package_id, internal_plan_id, job_no, project_name, project_type, equipment_type, component_name,
+               plan_start_date, plan_end_date, witness_point_count, expected_file_count, uploaded_file_count,
+               completion_rate, missing_item_count, status, last_upload_time, last_package_time, last_export_time,
+               delivered_time, delivered_by_id, delivered_by_name, del_flag, create_by, create_time,
+               update_by, update_time, remark
+        from sf_document_archive_package
+        where package_id = #{packageId} and del_flag = '0'
+        for update
+    </select>
+
+    <select id="countActivePackageByJobNo" resultType="int">
+        select count(1)
+        from sf_document_archive_package
+        where del_flag = '0' and job_no = #{jobNo}
+    </select>
+
+    <select id="countActivePackageByInternalPlanId" resultType="int">
+        select count(1)
+        from sf_document_archive_package
+        where del_flag = '0' and internal_plan_id = #{internalPlanId}
+    </select>
+
+    <insert id="insertPackage" parameterType="com.liangyu.system.domain.SfDocumentArchivePackage" useGeneratedKeys="true" keyProperty="packageId">
+        insert into sf_document_archive_package(
+            internal_plan_id, job_no, project_name, project_type, equipment_type, component_name,
+            plan_start_date, plan_end_date, witness_point_count, expected_file_count,
+            uploaded_file_count, completion_rate, missing_item_count, status, del_flag,
+            create_by, create_time, update_by, update_time, remark
+        ) values (
+            #{internalPlanId}, #{jobNo}, #{projectName}, #{projectType}, #{equipmentType}, #{componentName},
+            #{planStartDate}, #{planEndDate}, #{witnessPointCount}, #{expectedFileCount},
+            #{uploadedFileCount}, #{completionRate}, #{missingItemCount}, #{status}, '0',
+            #{createBy}, sysdate(), #{updateBy}, sysdate(), #{remark}
+        )
+    </insert>
+
+    <update id="updatePackage" parameterType="com.liangyu.system.domain.SfDocumentArchivePackage">
+        update sf_document_archive_package
+        set equipment_type = #{equipmentType},
+            remark = #{remark},
+            update_by = #{updateBy},
+            update_time = sysdate()
+        where package_id = #{packageId} and del_flag = '0'
+    </update>
+
+    <update id="updatePackageExportTime">
+        update sf_document_archive_package
+        set last_export_time = #{lastExportTime},
+            update_by = #{updateBy},
+            update_time = sysdate()
+        where del_flag = '0'
+          and package_id in
+        <foreach collection="packageIds" item="packageId" open="(" separator="," close=")">
+            #{packageId}
+        </foreach>
+    </update>
+
+    <update id="updatePackageDownloadTime">
+        update sf_document_archive_package
+        set last_package_time = #{lastPackageTime},
+            update_by = #{updateBy},
+            update_time = sysdate()
+        where del_flag = '0'
+          and package_id in
+        <foreach collection="packageIds" item="packageId" open="(" separator="," close=")">
+            #{packageId}
+        </foreach>
+    </update>
+
+    <update id="softDeletePackages">
+        update sf_document_archive_package
+        set del_flag = cast(package_id as char),
+            update_by = #{updateBy},
+            update_time = sysdate()
+        where del_flag = '0'
+          and package_id in
+        <foreach collection="packageIds" item="packageId" open="(" separator="," close=")">
+            #{packageId}
+        </foreach>
+    </update>
+
+    <update id="softDeletePointsByPackageIds">
+        update sf_document_archive_point
+        set del_flag = cast(point_id as char),
+            update_by = #{updateBy},
+            update_time = sysdate()
+        where del_flag = '0'
+          and package_id in
+        <foreach collection="packageIds" item="packageId" open="(" separator="," close=")">
+            #{packageId}
+        </foreach>
+    </update>
+
+    <update id="softDeleteAttachmentsByPackageIds">
+        update sf_document_archive_attachment
+        set del_flag = cast(attachment_id as char),
+            update_by = #{updateBy},
+            update_time = sysdate()
+        where del_flag = '0'
+          and package_id in
+        <foreach collection="packageIds" item="packageId" open="(" separator="," close=")">
+            #{packageId}
+        </foreach>
+    </update>
+
+    <select id="selectPointsByPackageId" parameterType="Long" resultMap="ArchivePointResult">
+        select point_id, package_id, internal_plan_id, witness_point_code, witness_point_name,
+               witness_point_type, plan_process, planned_witness_date, expected_file_count, uploaded_file_count,
+               missing_item_note, sort_order, status, del_flag, create_by, create_time,
+               update_by, update_time, remark
+        from sf_document_archive_point
+        where package_id = #{packageId} and del_flag = '0'
+        order by sort_order asc, point_id asc
+    </select>
+
+    <insert id="insertPoint" parameterType="com.liangyu.system.domain.SfDocumentArchivePoint" useGeneratedKeys="true" keyProperty="pointId">
+        insert into sf_document_archive_point(
+            package_id, internal_plan_id, witness_point_code, witness_point_name, witness_point_type, plan_process,
+            planned_witness_date, expected_file_count, uploaded_file_count, missing_item_note,
+            sort_order, status, del_flag, create_by, create_time, update_by, update_time, remark
+        ) values (
+            #{packageId}, #{internalPlanId}, #{witnessPointCode}, #{witnessPointName}, #{witnessPointType}, #{planProcess},
+            #{plannedWitnessDate}, #{expectedFileCount}, #{uploadedFileCount}, #{missingItemsNote},
+            #{sortOrder}, #{status}, '0', #{createBy}, sysdate(), #{updateBy}, sysdate(), #{remark}
+        )
+    </insert>
+
+    <!-- 上传/删除后只重算当前见证点，避免全表聚合在并发上传事务中扩大 InnoDB 锁范围。 -->
+    <update id="recalculatePoint" parameterType="Long">
+        update sf_document_archive_point p
+        left join (
+            select point_id, count(1) as uploaded_count
+            from sf_document_archive_attachment
+            where point_id = #{pointId}
+              and del_flag = '0'
+              and upload_status = 1
+              and attachment_category = 0
+            group by point_id
+        ) a on a.point_id = p.point_id
+        set p.uploaded_file_count = ifnull(a.uploaded_count, 0),
+            p.missing_item_note = case
+                when p.expected_file_count &gt; ifnull(a.uploaded_count, 0)
+                then concat('缺少 ', p.expected_file_count - ifnull(a.uploaded_count, 0), ' 项见证点资料')
+                else null
+            end,
+            p.status = case
+                when ifnull(a.uploaded_count, 0) = 0 then 0
+                when ifnull(a.uploaded_count, 0) &lt; p.expected_file_count then 1
+                else 2
+            end,
+            p.update_time = sysdate()
+        where p.point_id = #{pointId} and p.del_flag = '0'
+    </update>
+
+    <!-- 上传/删除后只重算当前资料包，降低同表并发写入时的扫描和锁竞争。 -->
+    <update id="recalculatePackage" parameterType="Long">
+        update sf_document_archive_package p
+        left join (
+            select package_id,
+                   count(1) as witness_count,
+                   sum(expected_file_count) as expected_count,
+                   sum(uploaded_file_count) as point_uploaded_count,
+                   sum(greatest(expected_file_count - uploaded_file_count, 0)) as missing_count
+            from sf_document_archive_point
+            where package_id = #{packageId}
+              and del_flag = '0'
+            group by package_id
+        ) ps on ps.package_id = p.package_id
+        left join (
+            select package_id, count(1) as attachment_count, max(uploaded_time) as last_upload_time
+            from sf_document_archive_attachment
+            where package_id = #{packageId}
+              and del_flag = '0'
+              and upload_status = 1
+            group by package_id
+        ) att on att.package_id = p.package_id
+        set p.witness_point_count = ifnull(ps.witness_count, 0),
+            p.expected_file_count = ifnull(ps.expected_count, 0),
+            p.uploaded_file_count = ifnull(att.attachment_count, 0),
+            p.completion_rate = case
+                when ifnull(ps.expected_count, 0) = 0 then 0
+                else least(100, round(ifnull(ps.point_uploaded_count, 0) * 100 / ps.expected_count, 0))
+            end,
+            p.missing_item_count = ifnull(ps.missing_count, 0),
+            p.status = case when ifnull(ps.expected_count, 0) &gt; 0 and ifnull(ps.missing_count, 0) = 0 then 1 else 0 end,
+            p.last_upload_time = att.last_upload_time,
+            p.update_time = sysdate()
+        where p.package_id = #{packageId} and p.del_flag = '0'
+    </update>
+
+    <select id="selectAttachmentsByPackageId" parameterType="Long" resultMap="ArchiveAttachmentResult">
+        select attachment_id, package_id, point_id, attachment_category, original_name, storage_name,
+               preview_file_name, extension, mime_type, file_size, uploaded_by_id, uploaded_by_name,
+               uploaded_time, upload_status, del_flag, create_by, create_time, update_by, update_time, remark
+        from sf_document_archive_attachment
+        where package_id = #{packageId} and del_flag = '0'
+        order by uploaded_time desc, attachment_id desc
+    </select>
+
+    <select id="selectAttachmentsByPackageIds" resultMap="ArchiveAttachmentResult">
+        select attachment_id, package_id, point_id, attachment_category, original_name, storage_name,
+               preview_file_name, extension, mime_type, file_size, uploaded_by_id, uploaded_by_name,
+               uploaded_time, upload_status, del_flag, create_by, create_time, update_by, update_time, remark
+        from sf_document_archive_attachment
+        where del_flag = '0'
+          and package_id in
+        <foreach collection="packageIds" item="packageId" open="(" separator="," close=")">
+            #{packageId}
+        </foreach>
+        order by package_id asc, attachment_id asc
+    </select>
+
+    <select id="selectAttachmentById" parameterType="Long" resultMap="ArchiveAttachmentResult">
+        select attachment_id, package_id, point_id, attachment_category, original_name, storage_name,
+               preview_file_name, extension, mime_type, file_size, uploaded_by_id, uploaded_by_name,
+               uploaded_time, upload_status, del_flag, create_by, create_time, update_by, update_time, remark
+        from sf_document_archive_attachment
+        where attachment_id = #{attachmentId} and del_flag = '0'
+    </select>
+
+    <insert id="insertAttachment" parameterType="com.liangyu.system.domain.SfDocumentArchiveAttachment" useGeneratedKeys="true" keyProperty="attachmentId">
+        insert into sf_document_archive_attachment(
+            package_id, point_id, attachment_category, original_name, storage_name, preview_file_name,
+            extension, mime_type, file_size, uploaded_by_id, uploaded_by_name, uploaded_time,
+            upload_status, del_flag, create_by, create_time, update_by, update_time, remark
+        ) values (
+            #{packageId}, #{pointId}, #{attachmentCategory}, #{originalName}, #{storageName}, #{previewFileName},
+            #{extension}, #{mimeType}, #{fileSize}, #{uploadUserId}, #{uploadUserName}, sysdate(),
+            #{uploadStatus}, '0', #{createBy}, sysdate(), #{updateBy}, sysdate(), #{remark}
+        )
+    </insert>
+
+    <update id="softDeleteAttachment">
+        update sf_document_archive_attachment
+        set del_flag = cast(attachment_id as char),
+            update_by = #{updateBy},
+            update_time = sysdate()
+        where attachment_id = #{attachmentId} and del_flag = '0'
+    </update>
+
+    <select id="selectCandidatePlans" resultMap="CandidatePlanResult">
+        select min(p.plan_id) as internal_plan_id,
+               p.job_no,
+               max(ifnull(p.project_name, '')) as project_name,
+               case when min(ifnull(p.source_type, 2)) = 0 then 1 else 0 end as project_type,
+               max(ifnull(p.component_name, '')) as equipment_type,
+               max(ifnull(p.component_name, '')) as component_name,
+               min(p.planned_witness_date) as plan_start_date,
+               max(p.planned_witness_date) as plan_end_date,
+               count(1) as witness_point_count,
+               sum(greatest(1,
+                   length(upper(ifnull(p.witness_point_type, ''))) - length(replace(upper(ifnull(p.witness_point_type, '')), 'H', ''))
+                 + length(upper(ifnull(p.witness_point_type, ''))) - length(replace(upper(ifnull(p.witness_point_type, '')), 'W', ''))
+                 + length(upper(ifnull(p.witness_point_type, ''))) - length(replace(upper(ifnull(p.witness_point_type, '')), 'R', ''))
+               )) as expected_file_count
+        from sf_internal_witness_plan p
+        where p.del_flag = '0'
+          and p.job_no is not null
+          and p.job_no != ''
+          and not exists (
+              select 1
+              from sf_document_archive_package ap
+              where ap.del_flag = '0'
+                and (ap.job_no = p.job_no or ap.internal_plan_id = p.plan_id)
+          )
+          <if test="filter != null and filter != ''">
+              and (
+                  p.job_no like concat('%', #{filter}, '%')
+                  or p.project_name like concat('%', #{filter}, '%')
+                  or p.component_name like concat('%', #{filter}, '%')
+              )
+          </if>
+        group by p.job_no
+        order by max(p.update_time) desc, max(p.plan_id) desc
+    </select>
+
+    <select id="selectInternalPlanSnapshot" parameterType="Long" resultMap="InternalWitnessPlanSnapshotResult">
+        select p.plan_id, p.source_type, p.job_no, p.project_name,
+               p.component_name, p.plan_process_value, p.plan_process_name,
+               p.witness_point_value, p.witness_point_name, p.witness_point_type, p.planned_witness_date
+        from sf_internal_witness_plan p
+        where p.plan_id = #{planId} and p.del_flag = '0'
+    </select>
+
+    <select id="selectInternalPlansByJobNo" parameterType="String" resultMap="InternalWitnessPlanSnapshotResult">
+        select p.plan_id, p.source_type, p.job_no, p.project_name,
+               p.component_name, p.plan_process_value, p.plan_process_name,
+               p.witness_point_value, p.witness_point_name, p.witness_point_type, p.planned_witness_date
+        from sf_internal_witness_plan p
+        where p.job_no = #{jobNo} and p.del_flag = '0'
+        order by p.planned_witness_date asc, p.plan_id asc
+    </select>
+
+    <select id="selectEquipmentTypeOptions" resultType="string">
+        select distinct equipment_type
+        from sf_document_archive_package
+        where del_flag = '0'
+          and equipment_type is not null
+          and equipment_type != ''
+        order by equipment_type asc
+    </select>
+</mapper>

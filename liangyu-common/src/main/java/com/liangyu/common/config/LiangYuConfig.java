@@ -105,4 +105,12 @@ public class LiangYuConfig
     {
         return getProfile() + "/upload";
     }
+
+    /**
+     * 获取资料归档专属上传路径
+     */
+    public static String getDocumentArchivePath()
+    {
+        return getProfile() + "/documentArchive";
+    }
 }

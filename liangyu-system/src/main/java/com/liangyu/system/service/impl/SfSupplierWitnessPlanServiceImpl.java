@@ -1,0 +1,1450 @@
+package com.liangyu.system.service.impl;
+
+import com.liangyu.common.constant.HttpStatus;
+import com.liangyu.common.exception.ServiceException;
+import com.liangyu.common.exception.UtilException;
+import com.liangyu.common.utils.StringUtils;
+import com.liangyu.common.utils.file.FileUtils;
+import com.liangyu.common.utils.poi.CurrentViewExcelExporter;
+import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils;
+import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ErrorDetail;
+import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ErrorMark;
+import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ImportSummary;
+import com.liangyu.common.utils.poi.ExcelUtil;
+import com.liangyu.common.core.domain.entity.SysMenu;
+import com.liangyu.system.domain.SfDictData;
+import com.liangyu.system.domain.SfSupplierWitnessPlan;
+import com.liangyu.system.domain.SfSupplierWitnessPlanLog;
+import com.liangyu.system.domain.SfWitnessNotice;
+import com.liangyu.system.domain.dto.SfSupplierWitnessPlanActionRequest;
+import com.liangyu.system.domain.vo.CurrentViewExportScope;
+import com.liangyu.system.domain.vo.ExportViewColumn;
+import com.liangyu.system.domain.vo.SfSupplierWitnessPlanCurrentViewExportRequest;
+import com.liangyu.system.enums.SfInternalWitnessResult;
+import com.liangyu.system.enums.SfSupplierWitnessPlanAction;
+import com.liangyu.system.enums.SfSupplierWitnessPlanStatus;
+import com.liangyu.system.mapper.SfSupervisionAgreementMapper;
+import com.liangyu.system.mapper.SfSupplierWitnessPlanMapper;
+import com.liangyu.system.mapper.SysMenuMapper;
+import com.liangyu.system.service.ISfDictDataService;
+import com.liangyu.system.service.ISfSupplierWitnessPlanService;
+import com.liangyu.system.service.ISysNotificationService;
+import com.liangyu.system.utils.OptionSearchUtils;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.text.ParseException;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.Comparator;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.function.Function;
+import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.CellType;
+import org.apache.poi.ss.usermodel.DataFormatter;
+import org.apache.poi.ss.usermodel.DateUtil;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.usermodel.Workbook;
+import org.apache.poi.ss.usermodel.WorkbookFactory;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
+
+/**
+ * 供方见证计划服务。
+ *
+ * 职责：维护独立台账、轻量状态机、原子 Excel 导入以及见证通知双向状态同步。
+ * 边界：不创建供方计划工作流；通知存在期间的只读判定只认当前有效通知关联。
+ */
+@Service
+public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanService
+{
+    private static final String TABLE_NAME = "plan-supplier-witness-plan";
+    private static final String SHEET_NAME = "供方见证计划";
+    private static final int MAX_NOTICE_WORK_DAYS = 365;
+    private static final int NUCLEAR_AGREEMENT_STATUS = 4;
+    private static final String LIST_PERMISSION = "planManagement:supplierWitnessPlan:list";
+    private static final String PROCESS_DICT = "customer_witness_process";
+    private static final String WITNESS_POINT_DICT = "customer_witness_point";
+    private static final String PHONE_PATTERN = "^[0-9+()\\-\\s]*$";
+    private static final List<String> IMPORT_HEADERS = List.of("工号", "项目", "计划依据类型", "部件名称", "工序",
+            "见证点", "计划见证日期", "提前通知工作日", "提前通知时间", "负责人", "见证结果", "备注", "供方",
+            "供方联系人", "供方联系电话", "监理单位", "监理方代表", "监理联系电话", "采购条线负责人", "产品入库期",
+            "是否已上MQCP平台");
+    private static final Set<String> REQUIRED_HEADERS = Set.of("工号", "部件名称", "见证点");
+    private static final String COPY_JOB_NO_SUFFIX = "_副本";
+
+    @Autowired
+    private SfSupplierWitnessPlanMapper supplierWitnessPlanMapper;
+
+    @Autowired
+    private SfSupervisionAgreementMapper supervisionAgreementMapper;
+
+    @Autowired
+    private CurrentViewExportColumnTitleResolver currentViewExportColumnTitleResolver;
+
+    @Autowired
+    private ISfDictDataService dictDataService;
+
+    @Autowired
+    private SysMenuMapper menuMapper;
+
+    @Autowired
+    private ISysNotificationService notificationService;
+
+    @Override
+    public Map<String, Object> selectMeta()
+    {
+        Map<String, Object> meta = new LinkedHashMap<>();
+        meta.put("menuId", supplierWitnessPlanMenuId());
+        meta.put("dictTypes", Map.of("planProcess", PROCESS_DICT, "witnessPoint", WITNESS_POINT_DICT));
+        meta.put("planStatusOptions", SfSupplierWitnessPlanStatus.options());
+        meta.put("witnessResultOptions", SfInternalWitnessResult.options());
+        meta.put("planBasisOptions", options(new Object[][] {
+                { "监造协议已签订", 0 }, { "监造协议待签订", 1 }, { "监造协议洽谈中", 2 }, { "无监造", 3 },
+                { "核电MQCP", 4 }, { "项目MPP，由服务事业部负责", 5 }, { "预投工号，事业部负责", 6 }
+        }));
+        meta.put("yesNoOptions", options(new Object[][] { { "否", 0 }, { "是", 1 } }));
+        meta.put("defaultNoticeWorkDays",
+                notificationService.getRuleAdvanceDays("IWP_AREA_CONFIRM_LEAD", 0));
+        return meta;
+    }
+
+    @Override
+    public List<SfSupplierWitnessPlan> selectList(SfSupplierWitnessPlan query)
+    {
+        normalizeQuery(query);
+        List<SfSupplierWitnessPlan> rows = supplierWitnessPlanMapper.selectSupplierWitnessPlanList(query);
+        Map<String, String> processLabels = dictLabelMap(PROCESS_DICT);
+        Map<String, String> witnessPointLabels = dictLabelMap(WITNESS_POINT_DICT);
+        rows.forEach(plan -> fillLabels(plan, processLabels, witnessPointLabels));
+        return rows;
+    }
+
+    @Override
+    public SfSupplierWitnessPlan selectById(Long planId)
+    {
+        SfSupplierWitnessPlan plan = supplierWitnessPlanMapper.selectSupplierWitnessPlanById(planId);
+        if (plan == null)
+        {
+            throw new ServiceException("供方见证计划不存在或已删除");
+        }
+        fillLabels(plan);
+        return plan;
+    }
+
+    @Override
+    public List<SfSupplierWitnessPlanLog> selectLogs(Long planId)
+    {
+        selectById(planId);
+        List<SfSupplierWitnessPlanLog> rows = supplierWitnessPlanMapper.selectSupplierWitnessPlanLogs(planId);
+        for (SfSupplierWitnessPlanLog row : rows)
+        {
+            row.setActionLabel(SfSupplierWitnessPlanAction.label(row.getActionType()));
+            row.setBeforeStatusLabel(statusLabel(row.getBeforeStatus()));
+            row.setAfterStatusLabel(statusLabel(row.getAfterStatus()));
+        }
+        return rows;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public int insert(SfSupplierWitnessPlan plan, String operName, Long userId)
+    {
+        return insertNew(plan, operName, userId, SfSupplierWitnessPlanAction.CREATE);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public int copy(SfSupplierWitnessPlan plan, String operName, Long userId)
+    {
+        prepareCopyFields(plan);
+        return insertNew(plan, operName, userId, SfSupplierWitnessPlanAction.COPY);
+    }
+
+    private void prepareCopyFields(SfSupplierWitnessPlan plan)
+    {
+        if (plan == null)
+        {
+            return;
+        }
+        String jobNo = trim(plan.getJobNo());
+        if (StringUtils.isNotEmpty(jobNo))
+        {
+            plan.setJobNo(jobNo + COPY_JOB_NO_SUFFIX);
+        }
+    }
+
+    private int insertNew(SfSupplierWitnessPlan plan, String operName, Long userId,
+            SfSupplierWitnessPlanAction action)
+    {
+        plan.setPlanId(null);
+        plan.setCurrentNoticeId(null);
+        plan.setCurrentNoticeNo(null);
+        plan.setActualWitnessDate(null);
+        plan.setExceptionNote(null);
+        prepareForSave(plan, null);
+        plan.setPlanStatus(SfSupplierWitnessPlanStatus.TO_ISSUE.getCode());
+        plan.setWitnessResult(defaultInt(plan.getWitnessResult(), SfInternalWitnessResult.NOT_WITNESSED.getCode()));
+        plan.setNoticeVersion(0);
+        plan.setVersion(0);
+        plan.setCreateBy(operName);
+        int rows = supplierWitnessPlanMapper.insertSupplierWitnessPlan(plan);
+        appendLog(plan, action, null, plan.getPlanStatus(), null, null, userId, operName);
+        notificationService.syncSupplierWitnessPlan(plan.getPlanId());
+        return rows;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public int update(SfSupplierWitnessPlan incoming, String operName, Long userId)
+    {
+        if (incoming == null || incoming.getPlanId() == null)
+        {
+            throw new ServiceException("供方见证计划ID不能为空");
+        }
+        SfSupplierWitnessPlan current = requireLocked(incoming.getPlanId());
+        requireVersion(current, incoming.getVersion());
+        requireEditable(current);
+        copyEditableFields(current, incoming);
+        int beforeStatus = current.getPlanStatus();
+        if (Integer.valueOf(SfSupplierWitnessPlanStatus.ISSUED_CONFIRMING.getCode()).equals(beforeStatus))
+        {
+            current.setPlanStatus(SfSupplierWitnessPlanStatus.TO_ISSUE.getCode());
+        }
+        prepareForSave(current, current.getPlanId());
+        current.setUpdateBy(operName);
+        int rows = supplierWitnessPlanMapper.updateSupplierWitnessPlan(current);
+        requireAffected(rows, "计划已被其他用户修改，请刷新后重试");
+        current.setVersion(defaultInt(current.getVersion(), 0) + 1);
+        appendLog(current, SfSupplierWitnessPlanAction.UPDATE, beforeStatus, current.getPlanStatus(), null, null,
+                userId, operName);
+        notificationService.syncSupplierWitnessPlan(current.getPlanId());
+        return rows;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public int delete(Long[] planIds, String operName, Long userId)
+    {
+        if (planIds == null || planIds.length == 0)
+        {
+            throw new ServiceException("请选择要删除的供方见证计划");
+        }
+        List<SfSupplierWitnessPlan> locked = lockDistinct(planIds);
+        for (SfSupplierWitnessPlan plan : locked)
+        {
+            requireEditable(plan);
+        }
+        for (SfSupplierWitnessPlan plan : locked)
+        {
+            requireAffected(supplierWitnessPlanMapper.softDeleteSupplierWitnessPlan(plan.getPlanId(), plan.getVersion(),
+                    operName), "计划已被其他用户修改，请刷新后重试");
+            plan.setVersion(defaultInt(plan.getVersion(), 0) + 1);
+            appendLog(plan, SfSupplierWitnessPlanAction.DELETE, plan.getPlanStatus(), plan.getPlanStatus(), null, null,
+                    userId, operName);
+            notificationService.syncSupplierWitnessPlan(plan.getPlanId());
+        }
+        return locked.size();
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public int issue(SfSupplierWitnessPlanActionRequest request, String operName, Long userId)
+    {
+        return transition(request, SfSupplierWitnessPlanStatus.TO_ISSUE,
+                SfSupplierWitnessPlanStatus.ISSUED_CONFIRMING, SfSupplierWitnessPlanAction.ISSUE, false,
+                operName, userId);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public int confirm(SfSupplierWitnessPlanActionRequest request, String operName, Long userId)
+    {
+        return transition(request, SfSupplierWitnessPlanStatus.ISSUED_CONFIRMING,
+                SfSupplierWitnessPlanStatus.NOTICE_READY, SfSupplierWitnessPlanAction.CONFIRM, false,
+                operName, userId);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public int reject(SfSupplierWitnessPlanActionRequest request, String operName, Long userId)
+    {
+        return transition(request, SfSupplierWitnessPlanStatus.ISSUED_CONFIRMING,
+                SfSupplierWitnessPlanStatus.TO_ISSUE, SfSupplierWitnessPlanAction.REJECT, true,
+                operName, userId);
+    }
+
+    /** 批量状态动作先锁定并验证全部记录，再逐条写状态和日志，保证全成或全败。 */
+    private int transition(SfSupplierWitnessPlanActionRequest request, SfSupplierWitnessPlanStatus expected,
+            SfSupplierWitnessPlanStatus target, SfSupplierWitnessPlanAction action, boolean opinionRequired,
+            String operName, Long userId)
+    {
+        List<Long> planIds = request == null ? null : request.getPlanIds();
+        if (planIds == null || planIds.isEmpty())
+        {
+            throw new ServiceException("请选择供方见证计划");
+        }
+        String opinion = trim(request.getOpinion());
+        if (opinionRequired && StringUtils.isEmpty(opinion))
+        {
+            throw new ServiceException("请填写退回意见");
+        }
+        List<SfSupplierWitnessPlan> plans = lockDistinct(planIds.toArray(Long[]::new));
+        for (SfSupplierWitnessPlan plan : plans)
+        {
+            requireEditable(plan);
+            if (!Integer.valueOf(expected.getCode()).equals(plan.getPlanStatus()))
+            {
+                throw new ServiceException("计划【" + plan.getJobNo() + " / " + plan.getComponentName() + " / "
+                        + plan.getWitnessPoint() + "】当前状态不是“" + expected.getLabel() + "”");
+            }
+            if (SfSupplierWitnessPlanAction.ISSUE.equals(action))
+            {
+                if (plan.getPlannedWitnessDate() == null)
+                {
+                    throw new ServiceException("计划【" + plan.getJobNo() + "】缺少计划见证日期，不能下达");
+                }
+                validateSupplierDictionaries(plan);
+            }
+        }
+        for (SfSupplierWitnessPlan plan : plans)
+        {
+            int before = plan.getPlanStatus();
+            plan.setPlanStatus(target.getCode());
+            plan.setUpdateBy(operName);
+            requireAffected(supplierWitnessPlanMapper.updateSupplierWitnessPlanState(plan),
+                    "计划状态已变化，请刷新后重试");
+            appendLog(plan, action, before, target.getCode(), opinion, null, userId, operName);
+            notificationService.syncSupplierWitnessPlan(plan.getPlanId());
+        }
+        return plans.size();
+    }
+
+    @Override
+    public List<Map<String, Object>> selectComponentOptions(String keyword, String selectedValue, Integer pageNum,
+            Integer pageSize)
+    {
+        return supplierWitnessPlanMapper.selectComponentOptions(OptionSearchUtils.normalizeKeyword(keyword),
+                trim(selectedValue), OptionSearchUtils.normalizePageSize(pageSize),
+                OptionSearchUtils.pageOffset(pageNum, pageSize));
+    }
+
+    @Override
+    public List<Map<String, Object>> selectProcessOptions(String componentName, String keyword, String selectedValue,
+            Integer pageNum, Integer pageSize)
+    {
+        if (StringUtils.isBlank(componentName))
+        {
+            return List.of();
+        }
+        return supplierWitnessPlanMapper.selectProcessOptions(trim(componentName),
+                OptionSearchUtils.normalizeKeyword(keyword), trim(selectedValue),
+                OptionSearchUtils.normalizePageSize(pageSize), OptionSearchUtils.pageOffset(pageNum, pageSize));
+    }
+
+    @Override
+    public List<Map<String, Object>> selectWitnessPointOptions(String componentName, String planProcess,
+            String keyword, String selectedValue, Integer pageNum, Integer pageSize)
+    {
+        return supplierWitnessPlanMapper.selectWitnessPointOptions(trim(componentName), trim(planProcess),
+                OptionSearchUtils.normalizeKeyword(keyword), trim(selectedValue),
+                OptionSearchUtils.normalizePageSize(pageSize), OptionSearchUtils.pageOffset(pageNum, pageSize));
+    }
+
+    @Override
+    public void writeImportTemplate(HttpServletResponse response)
+    {
+        try (Workbook workbook = new XSSFWorkbook())
+        {
+            Sheet sheet = workbook.createSheet(SHEET_NAME);
+            Row header = sheet.createRow(0);
+            for (int i = 0; i < IMPORT_HEADERS.size(); i++)
+            {
+                Cell cell = header.createCell(i);
+                String name = IMPORT_HEADERS.get(i);
+                cell.setCellValue(REQUIRED_HEADERS.contains(name) ? name + "*" : name);
+                sheet.setColumnWidth(i, 20 * 256);
+            }
+            response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+            FileUtils.setImportTemplateResponseHeader(response, "供方见证计划");
+            workbook.write(response.getOutputStream());
+        }
+        catch (IOException e)
+        {
+            throw new ServiceException("供方见证计划导入模板下载失败");
+        }
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> importData(MultipartFile file, String operName, Long userId)
+    {
+        validateImportFile(file);
+        byte[] bytes = readBytes(file);
+        ImportParseResult parsed;
+        try
+        {
+            parsed = parseWorkbook(bytes);
+            validateImportRows(parsed);
+        }
+        catch (ServiceException e)
+        {
+            return fatalImportResult(bytes, file.getOriginalFilename(), e.getMessage());
+        }
+        if (!parsed.errors.isEmpty())
+        {
+            return failedImportResult(bytes, file.getOriginalFilename(), parsed);
+        }
+        int inserted = 0;
+        int updated = 0;
+        for (ImportRow importRow : parsed.rows)
+        {
+            SfSupplierWitnessPlan plan = importRow.plan;
+            SfSupplierWitnessPlan existing = supplierWitnessPlanMapper.selectSupplierWitnessPlanByActiveKey(plan.getActiveKey());
+            if (existing == null)
+            {
+                plan.setPlanStatus(SfSupplierWitnessPlanStatus.TO_ISSUE.getCode());
+                plan.setVersion(0);
+                plan.setNoticeVersion(0);
+                plan.setCreateBy(operName);
+                supplierWitnessPlanMapper.insertSupplierWitnessPlan(plan);
+                appendLog(plan, SfSupplierWitnessPlanAction.IMPORT_CREATE, null, plan.getPlanStatus(),
+                        "Excel导入", null, userId, operName);
+                notificationService.syncSupplierWitnessPlan(plan.getPlanId());
+                inserted++;
+            }
+            else
+            {
+                copyEditableFields(existing, plan);
+                prepareForSave(existing, existing.getPlanId());
+                existing.setUpdateBy(operName);
+                requireAffected(supplierWitnessPlanMapper.updateSupplierWitnessPlan(existing),
+                        "计划已被其他用户修改，请重新导入");
+                existing.setVersion(defaultInt(existing.getVersion(), 0) + 1);
+                appendLog(existing, SfSupplierWitnessPlanAction.IMPORT_UPDATE, existing.getPlanStatus(),
+                        existing.getPlanStatus(), "Excel导入", null, userId, operName);
+                notificationService.syncSupplierWitnessPlan(existing.getPlanId());
+                updated++;
+            }
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("total", parsed.rows.size());
+        result.put("success", parsed.rows.size());
+        result.put("inserted", inserted);
+        result.put("updated", updated);
+        result.put("skipped", 0);
+        result.put("failedCount", 0);
+        result.put("failed", false);
+        result.put("errors", List.of());
+        return result;
+    }
+
+    /** 导入写库前完成表头、行内、业务字典、重复键和现有状态校验，实现真正的整批原子性。 */
+    private void validateImportRows(ImportParseResult parsed)
+    {
+        Set<String> seen = new HashSet<>();
+        for (ImportRow row : parsed.rows)
+        {
+            try
+            {
+                prepareBaseFields(row.plan);
+                if (!seen.add(row.plan.getActiveKey()))
+                {
+                    row.error("工号、部件名称、见证点在文件内重复", "工号");
+                }
+                SfSupplierWitnessPlan existing = supplierWitnessPlanMapper.selectSupplierWitnessPlanByActiveKey(
+                        row.plan.getActiveKey());
+                if (existing != null && (!Integer.valueOf(SfSupplierWitnessPlanStatus.TO_ISSUE.getCode())
+                        .equals(existing.getPlanStatus()) || existing.getCurrentNoticeId() != null))
+                {
+                    row.error("匹配计划不是待下达状态或存在有效通知，不能导入更新", "工号");
+                }
+            }
+            catch (ServiceException e)
+            {
+                row.error(e.getMessage(), guessColumn(e.getMessage()));
+            }
+            parsed.errors.addAll(row.errors);
+            parsed.marks.addAll(row.marks);
+        }
+    }
+
+    private ImportParseResult parseWorkbook(byte[] bytes)
+    {
+        try (Workbook workbook = WorkbookFactory.create(new ByteArrayInputStream(bytes)))
+        {
+            Sheet sheet = firstBusinessSheet(workbook);
+            Header header = findHeader(sheet);
+            ImportParseResult result = new ImportParseResult(sheet.getSheetName(), header.rowIndex,
+                    header.lastColumnIndex);
+            DataFormatter formatter = new DataFormatter();
+            for (int rowIndex = header.rowIndex + 1; rowIndex <= sheet.getLastRowNum(); rowIndex++)
+            {
+                Row excelRow = sheet.getRow(rowIndex);
+                if (excelRow == null || isBlankRow(excelRow, header.columns.values(), formatter))
+                {
+                    continue;
+                }
+                ImportRow row = new ImportRow(sheet.getSheetName(), rowIndex, header.rowIndex,
+                        header.lastColumnIndex, header.columns);
+                SfSupplierWitnessPlan plan = new SfSupplierWitnessPlan();
+                plan.setJobNo(text(excelRow, header, "工号", formatter));
+                plan.setProjectName(text(excelRow, header, "项目", formatter));
+                plan.setPlanBasis(parseOption(text(excelRow, header, "计划依据类型", formatter),
+                        planBasisValues(), row, "计划依据类型"));
+                plan.setComponentName(text(excelRow, header, "部件名称", formatter));
+                plan.setPlanProcess(text(excelRow, header, "工序", formatter));
+                plan.setWitnessPoint(text(excelRow, header, "见证点", formatter));
+                plan.setPlannedWitnessDate(parseDate(excelRow, header, "计划见证日期", formatter, row));
+                plan.setNoticeWorkDays(parseInteger(text(excelRow, header, "提前通知工作日", formatter), row,
+                        "提前通知工作日"));
+                plan.setNoticeDate(parseDate(excelRow, header, "提前通知时间", formatter, row));
+                plan.setOwnerName(text(excelRow, header, "负责人", formatter));
+                plan.setWitnessResult(parseOption(text(excelRow, header, "见证结果", formatter),
+                        witnessResultValues(), row, "见证结果"));
+                plan.setRemark(text(excelRow, header, "备注", formatter));
+                plan.setSupplierName(text(excelRow, header, "供方", formatter));
+                plan.setSupplierContact(text(excelRow, header, "供方联系人", formatter));
+                plan.setSupplierPhone(text(excelRow, header, "供方联系电话", formatter));
+                plan.setSupervisionUnit(text(excelRow, header, "监理单位", formatter));
+                plan.setSupervisionRepresentative(text(excelRow, header, "监理方代表", formatter));
+                plan.setSupervisionPhone(text(excelRow, header, "监理联系电话", formatter));
+                plan.setPurchaseOwnerName(text(excelRow, header, "采购条线负责人", formatter));
+                plan.setProductStorageDate(parseDate(excelRow, header, "产品入库期", formatter, row));
+                plan.setMqcpFlag(parseOption(text(excelRow, header, "是否已上MQCP平台", formatter),
+                        yesNoValues(), row, "是否已上MQCP平台"));
+                row.plan = plan;
+                result.rows.add(row);
+            }
+            if (result.rows.isEmpty())
+            {
+                throw new ServiceException("导入文件没有可处理的数据行");
+            }
+            return result;
+        }
+        catch (ServiceException e)
+        {
+            throw e;
+        }
+        catch (Exception e)
+        {
+            throw new ServiceException("导入文件无法读取，请确认文件未损坏且格式为.xlsx或.xls");
+        }
+    }
+
+    private Header findHeader(Sheet sheet)
+    {
+        DataFormatter formatter = new DataFormatter();
+        for (int rowIndex = 0; rowIndex <= Math.min(7, sheet.getLastRowNum()); rowIndex++)
+        {
+            Row row = sheet.getRow(rowIndex);
+            if (row == null)
+            {
+                continue;
+            }
+            Map<String, Integer> columns = new LinkedHashMap<>();
+            for (int columnIndex = 0; columnIndex < row.getLastCellNum(); columnIndex++)
+            {
+                String name = normalizeHeader(formatter.formatCellValue(row.getCell(columnIndex)));
+                if (IMPORT_HEADERS.contains(name))
+                {
+                    columns.putIfAbsent(name, columnIndex);
+                }
+            }
+            if (columns.containsKey("工号"))
+            {
+                List<String> missing = REQUIRED_HEADERS.stream().filter(name -> !columns.containsKey(name)).toList();
+                if (!missing.isEmpty())
+                {
+                    throw new ServiceException("导入表头缺少必填列：" + String.join("、", missing));
+                }
+                return new Header(rowIndex, Math.max(row.getLastCellNum() - 1, 0), columns);
+            }
+        }
+        throw new ServiceException("前8行未找到包含“工号”的有效表头");
+    }
+
+    @Override
+    public void exportCurrentView(HttpServletResponse response, SfSupplierWitnessPlanCurrentViewExportRequest request)
+    {
+        validateExportRequest(request);
+        List<SfSupplierWitnessPlan> rows = resolveExportRows(request);
+        if (rows.isEmpty())
+        {
+            throw badRequest(CurrentViewExportScope.ALL.equals(request.getScope())
+                    ? "当前筛选条件下没有可导出的供方见证计划" : "请选择要导出的供方见证计划");
+        }
+        List<CurrentViewExcelExporter.Column<SfSupplierWitnessPlan>> columns = resolveExportColumns(
+                request.getView().getColumns());
+        columns = currentViewExportColumnTitleResolver.resolve(request.getView().getTableName(), columns);
+        CurrentViewExcelExporter.export(response, rows, columns, "供方见证计划当前列表", "供方见证计划当前列表.xlsx");
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public SfSupplierWitnessPlan requireNoticeReadyForCreate(Long planId)
+    {
+        SfSupplierWitnessPlan plan = requireLocked(planId);
+        if (!Integer.valueOf(SfSupplierWitnessPlanStatus.NOTICE_READY.getCode()).equals(plan.getPlanStatus()))
+        {
+            throw new ServiceException("请选择待发通知单状态的供方见证计划");
+        }
+        requireEditable(plan);
+        if (plan.getPlannedWitnessDate() == null)
+        {
+            throw new ServiceException("计划见证日期不能为空");
+        }
+        validateSupplierDictionaries(plan);
+        return plan;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void bindCreatedNotice(Long planId, Long noticeId, String noticeNo, String operName, Long userId)
+    {
+        SfSupplierWitnessPlan plan = requireLocked(planId);
+        if (plan.getCurrentNoticeId() != null)
+        {
+            if (Objects.equals(plan.getCurrentNoticeId(), noticeId))
+            {
+                return;
+            }
+            throw new ServiceException("该计划已存在有效见证通知单");
+        }
+        if (!Integer.valueOf(SfSupplierWitnessPlanStatus.NOTICE_READY.getCode()).equals(plan.getPlanStatus()))
+        {
+            throw new ServiceException("计划状态已变化，请刷新后重试");
+        }
+        int before = plan.getPlanStatus();
+        plan.setCurrentNoticeId(noticeId);
+        plan.setCurrentNoticeNo(noticeNo);
+        plan.setNoticeVersion(defaultInt(plan.getNoticeVersion(), 0) + 1);
+        plan.setPlanStatus(SfSupplierWitnessPlanStatus.WAIT_EXECUTION.getCode());
+        plan.setUpdateBy(operName);
+        requireAffected(supplierWitnessPlanMapper.updateSupplierWitnessPlanState(plan), "计划状态已变化，请刷新后重试");
+        appendLog(plan, SfSupplierWitnessPlanAction.NOTICE_CREATE, before, plan.getPlanStatus(), null, noticeId,
+                userId, operName);
+        notificationService.syncSupplierWitnessPlan(plan.getPlanId());
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void markNoticeSubmitted(SfWitnessNotice notice, String operName, Long userId)
+    {
+        syncNoticeStatus(notice, SfSupplierWitnessPlanStatus.EXECUTING, SfSupplierWitnessPlanAction.NOTICE_SUBMIT,
+                null, operName, userId, false);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void markNoticeCompleted(SfWitnessNotice notice, String operName, Long userId)
+    {
+        syncNoticeStatus(notice, SfSupplierWitnessPlanStatus.EXECUTION_DONE,
+                SfSupplierWitnessPlanAction.NOTICE_COMPLETE, notice.getRemark(), operName, userId, true);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void invalidateNotice(SfWitnessNotice notice, String reason, String operName, Long userId)
+    {
+        if (notice == null || notice.getSupplierPlanId() == null)
+        {
+            return;
+        }
+        SfSupplierWitnessPlan plan = requireLocked(notice.getSupplierPlanId());
+        // 旧通知的迟到终止/删除回调不得释放后来版本的编辑锁。
+        if (!matchesCurrentNotice(plan, notice))
+        {
+            return;
+        }
+        int before = plan.getPlanStatus();
+        plan.setCurrentNoticeId(null);
+        plan.setCurrentNoticeNo(null);
+        plan.setPlanStatus(SfSupplierWitnessPlanStatus.NOTICE_READY.getCode());
+        plan.setActualWitnessDate(null);
+        plan.setWitnessResult(SfInternalWitnessResult.NOT_WITNESSED.getCode());
+        plan.setExceptionNote(trim(reason));
+        plan.setUpdateBy(operName);
+        requireAffected(supplierWitnessPlanMapper.updateSupplierWitnessPlanState(plan), "计划状态已变化，请刷新后重试");
+        appendLog(plan, SfSupplierWitnessPlanAction.NOTICE_INVALIDATE, before, plan.getPlanStatus(), reason,
+                notice.getNoticeId(), userId, operName);
+        notificationService.syncSupplierWitnessPlan(plan.getPlanId());
+    }
+
+    private void syncNoticeStatus(SfWitnessNotice notice, SfSupplierWitnessPlanStatus target,
+            SfSupplierWitnessPlanAction action, String opinion, String operName, Long userId, boolean completed)
+    {
+        if (notice == null || notice.getSupplierPlanId() == null)
+        {
+            return;
+        }
+        SfSupplierWitnessPlan plan = requireLocked(notice.getSupplierPlanId());
+        if (!matchesCurrentNotice(plan, notice))
+        {
+            return;
+        }
+        int before = plan.getPlanStatus();
+        plan.setPlanStatus(target.getCode());
+        if (completed)
+        {
+            plan.setActualWitnessDate(notice.getCustomerAttendDate() == null
+                    ? notice.getWitnessDate() : notice.getCustomerAttendDate());
+            plan.setWitnessResult(notice.getWitnessResult());
+            plan.setExceptionNote(trim(opinion));
+        }
+        plan.setUpdateBy(operName);
+        requireAffected(supplierWitnessPlanMapper.updateSupplierWitnessPlanState(plan), "计划状态已变化，请刷新后重试");
+        appendLog(plan, action, before, plan.getPlanStatus(), opinion, notice.getNoticeId(), userId, operName);
+        notificationService.syncSupplierWitnessPlan(plan.getPlanId());
+    }
+
+    private void prepareForSave(SfSupplierWitnessPlan plan, Long selfId)
+    {
+        prepareBaseFields(plan);
+        SfSupplierWitnessPlan duplicate = supplierWitnessPlanMapper.selectSupplierWitnessPlanByActiveKey(plan.getActiveKey());
+        if (duplicate != null && !Objects.equals(duplicate.getPlanId(), selfId))
+        {
+            throw new ServiceException("同一工号、部件名称和见证点的供方见证计划已存在");
+        }
+    }
+
+    /** 规范化并校验可写字段；导入预检需要先生成唯一键，再判断新增或更新。 */
+    private void prepareBaseFields(SfSupplierWitnessPlan plan)
+    {
+        normalize(plan);
+        if (StringUtils.isEmpty(plan.getJobNo()))
+        {
+            throw new ServiceException("工号不能为空");
+        }
+        if (StringUtils.isEmpty(plan.getComponentName()))
+        {
+            throw new ServiceException("部件名称不能为空");
+        }
+        if (StringUtils.isEmpty(plan.getWitnessPoint()))
+        {
+            throw new ServiceException("见证点不能为空");
+        }
+        if (plan.getNoticeWorkDays() < 0 || plan.getNoticeWorkDays() > MAX_NOTICE_WORK_DAYS)
+        {
+            throw new ServiceException("提前通知工作日必须在0到365之间");
+        }
+        plan.setNoticeDate(calculateNoticeDate(plan.getPlannedWitnessDate(), plan.getNoticeWorkDays()));
+        validatePhone(plan.getSupplierPhone(), "供方联系电话");
+        validatePhone(plan.getSupervisionPhone(), "监理联系电话");
+        validateSupplierDictionaries(plan);
+        Integer agreementStatus = supervisionAgreementMapper.selectAgreementStatusByJobNo(plan.getJobNo());
+        plan.setIsNuclear(Integer.valueOf(NUCLEAR_AGREEMENT_STATUS).equals(agreementStatus) ? 1 : 0);
+        if (plan.getPlanBasis() == null)
+        {
+            plan.setPlanBasis(agreementStatus);
+        }
+        if (StringUtils.isEmpty(plan.getProjectName()))
+        {
+            plan.setProjectName(trim(supervisionAgreementMapper.selectProjectNameByJobNo(plan.getJobNo())));
+        }
+        plan.setActiveKey(activeKey(plan));
+    }
+
+    /**
+     * 供方计划不再依赖见证点模板组合，保存和通知下发统一校验菜单授权的供方业务字典。
+     */
+    private void validateSupplierDictionaries(SfSupplierWitnessPlan plan)
+    {
+        Map<String, String> witnessPoints = dictLabelMap(WITNESS_POINT_DICT);
+        if (!witnessPoints.containsKey(trim(plan.getWitnessPoint())))
+        {
+            throw new ServiceException("见证点不在供方见证点字典中，请先维护数据字典");
+        }
+        if (StringUtils.isNotBlank(plan.getPlanProcess())
+                && !dictLabelMap(PROCESS_DICT).containsKey(trim(plan.getPlanProcess())))
+        {
+            throw new ServiceException("工序不在供方见证工序字典中，请先维护数据字典");
+        }
+    }
+
+    private void normalize(SfSupplierWitnessPlan plan)
+    {
+        plan.setJobNo(trim(plan.getJobNo()));
+        plan.setProjectName(trim(plan.getProjectName()));
+        plan.setComponentName(trim(plan.getComponentName()));
+        plan.setPlanProcess(trim(plan.getPlanProcess()));
+        plan.setWitnessPoint(trim(plan.getWitnessPoint()));
+        plan.setOwnerName(trim(plan.getOwnerName()));
+        plan.setSupplierName(trim(plan.getSupplierName()));
+        plan.setSupplierContact(trim(plan.getSupplierContact()));
+        plan.setSupplierPhone(trim(plan.getSupplierPhone()));
+        plan.setSupervisionUnit(trim(plan.getSupervisionUnit()));
+        plan.setSupervisionRepresentative(trim(plan.getSupervisionRepresentative()));
+        plan.setSupervisionPhone(trim(plan.getSupervisionPhone()));
+        plan.setPurchaseOwnerName(trim(plan.getPurchaseOwnerName()));
+        plan.setRemark(trim(plan.getRemark()));
+        plan.setNoticeWorkDays(plan.getNoticeWorkDays() == null
+                ? notificationService.getRuleAdvanceDays("IWP_AREA_CONFIRM_LEAD", 0)
+                : plan.getNoticeWorkDays());
+        plan.setWitnessResult(defaultInt(plan.getWitnessResult(), SfInternalWitnessResult.NOT_WITNESSED.getCode()));
+        plan.setMqcpFlag(defaultInt(plan.getMqcpFlag(), 0));
+    }
+
+    /** 按计划自身提前工作日重算通知日期，保存后不再受全局默认值追溯覆盖。 */
+    private Date calculateNoticeDate(Date plannedDate, Integer workDays)
+    {
+        if (plannedDate == null)
+        {
+            return null;
+        }
+        Calendar calendar = Calendar.getInstance();
+        calendar.setTime(plannedDate);
+        int remaining = Math.max(workDays == null ? 0 : workDays, 0);
+        while (remaining > 0)
+        {
+            calendar.add(Calendar.DAY_OF_MONTH, -1);
+            int day = calendar.get(Calendar.DAY_OF_WEEK);
+            if (day != Calendar.SATURDAY && day != Calendar.SUNDAY)
+            {
+                remaining--;
+            }
+        }
+        while (calendar.get(Calendar.DAY_OF_WEEK) == Calendar.SATURDAY
+                || calendar.get(Calendar.DAY_OF_WEEK) == Calendar.SUNDAY)
+        {
+            calendar.add(Calendar.DAY_OF_MONTH, -1);
+        }
+        return calendar.getTime();
+    }
+
+    private void normalizeQuery(SfSupplierWitnessPlan query)
+    {
+        if (query == null)
+        {
+            return;
+        }
+        query.setFilter(trim(query.getFilter()));
+        query.setJobNo(trim(query.getJobNo()));
+        query.setProjectName(trim(query.getProjectName()));
+        query.setComponentName(trim(query.getComponentName()));
+        query.setWitnessPoint(trim(query.getWitnessPoint()));
+        query.setSupplierName(trim(query.getSupplierName()));
+    }
+
+    private void copyEditableFields(SfSupplierWitnessPlan target, SfSupplierWitnessPlan source)
+    {
+        target.setJobNo(source.getJobNo());
+        target.setProjectName(source.getProjectName());
+        target.setPlanBasis(source.getPlanBasis());
+        target.setComponentName(source.getComponentName());
+        target.setPlanProcess(source.getPlanProcess());
+        target.setWitnessPoint(source.getWitnessPoint());
+        target.setPlannedWitnessDate(source.getPlannedWitnessDate());
+        target.setNoticeWorkDays(source.getNoticeWorkDays());
+        target.setNoticeDate(source.getNoticeDate());
+        target.setOwnerName(source.getOwnerName());
+        target.setWitnessResult(source.getWitnessResult());
+        target.setSupplierName(source.getSupplierName());
+        target.setSupplierContact(source.getSupplierContact());
+        target.setSupplierPhone(source.getSupplierPhone());
+        target.setSupervisionUnit(source.getSupervisionUnit());
+        target.setSupervisionRepresentative(source.getSupervisionRepresentative());
+        target.setSupervisionPhone(source.getSupervisionPhone());
+        target.setPurchaseOwnerName(source.getPurchaseOwnerName());
+        target.setProductStorageDate(source.getProductStorageDate());
+        target.setMqcpFlag(source.getMqcpFlag());
+        target.setRemark(source.getRemark());
+    }
+
+    private List<SfSupplierWitnessPlan> lockDistinct(Long[] planIds)
+    {
+        LinkedHashSet<Long> ids = new LinkedHashSet<>();
+        for (Long planId : planIds)
+        {
+            if (planId == null || planId <= 0 || !ids.add(planId))
+            {
+                throw new ServiceException("供方见证计划ID必须为不重复的正整数");
+            }
+        }
+        List<SfSupplierWitnessPlan> rows = new ArrayList<>();
+        ids.stream().sorted().forEach(planId -> rows.add(requireLocked(planId)));
+        return rows;
+    }
+
+    private SfSupplierWitnessPlan requireLocked(Long planId)
+    {
+        SfSupplierWitnessPlan plan = supplierWitnessPlanMapper.selectSupplierWitnessPlanByIdForUpdate(planId);
+        if (plan == null)
+        {
+            throw new ServiceException("供方见证计划不存在或已删除");
+        }
+        return plan;
+    }
+
+    private void requireEditable(SfSupplierWitnessPlan plan)
+    {
+        if (plan.getCurrentNoticeId() != null)
+        {
+            throw new ServiceException("存在有效见证通知单，请先终止或作废通知单后再修改计划");
+        }
+    }
+
+    private void requireVersion(SfSupplierWitnessPlan current, Integer requested)
+    {
+        if (requested == null || !Objects.equals(current.getVersion(), requested))
+        {
+            throw new ServiceException("计划已被其他用户修改，请刷新后重试");
+        }
+    }
+
+    /** 通知回写必须同时匹配当前通知ID及创建时的计划内容版本。 */
+    private boolean matchesCurrentNotice(SfSupplierWitnessPlan plan, SfWitnessNotice notice)
+    {
+        return Objects.equals(plan.getCurrentNoticeId(), notice.getNoticeId())
+                && Objects.equals(plan.getVersion(), notice.getSupplierPlanVersion());
+    }
+
+    private void appendLog(SfSupplierWitnessPlan plan, SfSupplierWitnessPlanAction action, Integer before,
+            Integer after, String opinion, Long noticeId, Long userId, String operName)
+    {
+        SfSupplierWitnessPlanLog log = new SfSupplierWitnessPlanLog();
+        log.setPlanId(plan.getPlanId());
+        log.setActionType(action.getCode());
+        log.setBeforeStatus(before);
+        log.setAfterStatus(after);
+        log.setPlanVersion(defaultInt(plan.getVersion(), 0));
+        log.setOpinion(trim(opinion));
+        log.setNoticeId(noticeId);
+        log.setNoticeVersion(plan.getNoticeVersion());
+        log.setOperatorUserId(userId);
+        log.setOperatorName(operName);
+        supplierWitnessPlanMapper.insertSupplierWitnessPlanLog(log);
+    }
+
+    private void fillLabels(SfSupplierWitnessPlan plan)
+    {
+        fillLabels(plan, dictLabelMap(PROCESS_DICT), dictLabelMap(WITNESS_POINT_DICT));
+    }
+
+    private void fillLabels(SfSupplierWitnessPlan plan, Map<String, String> processLabels,
+            Map<String, String> witnessPointLabels)
+    {
+        plan.setPlanProcessLabel(dictLabel(processLabels, plan.getPlanProcess()));
+        plan.setWitnessPointLabel(dictLabel(witnessPointLabels, plan.getWitnessPoint()));
+        plan.setPlanStatusLabel(statusLabel(plan.getPlanStatus()));
+        SfInternalWitnessResult result = SfInternalWitnessResult.fromCode(plan.getWitnessResult());
+        plan.setWitnessResultLabel(result == null ? "未知" : result.getLabel());
+        plan.setMqcpFlagLabel(Integer.valueOf(1).equals(plan.getMqcpFlag()) ? "是" : "否");
+        plan.setIsNuclearLabel(Integer.valueOf(1).equals(plan.getIsNuclear()) ? "是" : "否");
+        plan.setEditable(plan.getCurrentNoticeId() == null);
+        plan.setReadonlyReason(plan.getCurrentNoticeId() == null ? null : "存在有效见证通知单，请先终止或作废通知单后再修改计划");
+    }
+
+    /** 动态解析页面菜单，避免业务字典接口和部署 SQL 依赖历史菜单 ID。 */
+    private Long supplierWitnessPlanMenuId()
+    {
+        return menuMapper.selectMenuList(new SysMenu()).stream()
+                .filter(menu -> "C".equals(menu.getMenuType()))
+                .filter(menu -> LIST_PERMISSION.equals(menu.getPerms()))
+                .map(SysMenu::getMenuId)
+                .findFirst()
+                .orElse(null);
+    }
+
+    private Map<String, String> dictLabelMap(String dictType)
+    {
+        Long menuId = supplierWitnessPlanMenuId();
+        if (menuId == null)
+        {
+            return Map.of();
+        }
+        Map<String, String> labels = new LinkedHashMap<>();
+        for (SfDictData item : dictDataService.selectDictDataByType(menuId, dictType))
+        {
+            labels.put(trim(item.getDictValue()), trim(item.getDictLabel()));
+        }
+        return labels;
+    }
+
+    private String dictLabel(Map<String, String> labels, String value)
+    {
+        String normalized = trim(value);
+        return labels.getOrDefault(normalized, normalized);
+    }
+
+    private String statusLabel(Integer code)
+    {
+        SfSupplierWitnessPlanStatus status = SfSupplierWitnessPlanStatus.fromCode(code);
+        return status == null ? "未知" : status.getLabel();
+    }
+
+    private String activeKey(SfSupplierWitnessPlan plan)
+    {
+        String raw = String.join("\u001f", normalizeKeyPart(plan.getJobNo()), normalizeKeyPart(plan.getComponentName()),
+                normalizeKeyPart(plan.getWitnessPoint()));
+        try
+        {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(raw.getBytes(StandardCharsets.UTF_8));
+            StringBuilder hex = new StringBuilder();
+            for (byte value : digest)
+            {
+                hex.append(String.format("%02x", value));
+            }
+            return hex.toString();
+        }
+        catch (NoSuchAlgorithmException e)
+        {
+            throw new IllegalStateException("当前JVM不支持SHA-256", e);
+        }
+    }
+
+    private String normalizeKeyPart(String value)
+    {
+        return trim(value).replaceAll("\\s+", "").toLowerCase();
+    }
+
+    private void validatePhone(String value, String field)
+    {
+        if (StringUtils.isNotEmpty(value) && !value.matches(PHONE_PATTERN))
+        {
+            throw new ServiceException(field + "只能包含数字、空格、加号、括号和短横线");
+        }
+    }
+
+    private void requireAffected(int rows, String message)
+    {
+        if (rows != 1)
+        {
+            throw new ServiceException(message);
+        }
+    }
+
+    private List<Map<String, Object>> options(Object[][] values)
+    {
+        List<Map<String, Object>> rows = new ArrayList<>();
+        for (Object[] value : values)
+        {
+            Map<String, Object> option = new LinkedHashMap<>();
+            option.put("label", value[0]);
+            option.put("value", value[1]);
+            rows.add(option);
+        }
+        return rows;
+    }
+
+    private void validateImportFile(MultipartFile file)
+    {
+        if (file == null || file.isEmpty())
+        {
+            throw new ServiceException("请选择要导入的Excel文件");
+        }
+        String name = StringUtils.defaultString(file.getOriginalFilename()).toLowerCase();
+        if (!name.endsWith(".xlsx") && !name.endsWith(".xls"))
+        {
+            throw new ServiceException("仅支持.xlsx或.xls文件");
+        }
+    }
+
+    private byte[] readBytes(MultipartFile file)
+    {
+        try
+        {
+            return file.getBytes();
+        }
+        catch (IOException e)
+        {
+            throw new ServiceException("导入文件读取失败，请重新上传");
+        }
+    }
+
+    private Sheet firstBusinessSheet(Workbook workbook)
+    {
+        for (int i = 0; i < workbook.getNumberOfSheets(); i++)
+        {
+            Sheet sheet = workbook.getSheetAt(i);
+            if (!ExcelImportErrorFileUtils.isManagedSystemSheetName(sheet.getSheetName()))
+            {
+                return sheet;
+            }
+        }
+        throw new ServiceException("导入文件没有可识别的业务工作表");
+    }
+
+    private boolean isBlankRow(Row row, Iterable<Integer> indexes, DataFormatter formatter)
+    {
+        for (Integer index : indexes)
+        {
+            if (StringUtils.isNotBlank(formatter.formatCellValue(row.getCell(index))))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private String text(Row row, Header header, String name, DataFormatter formatter)
+    {
+        Integer index = header.columns.get(name);
+        return index == null ? "" : trim(formatter.formatCellValue(row.getCell(index)));
+    }
+
+    private Date parseDate(Row row, Header header, String name, DataFormatter formatter, ImportRow importRow)
+    {
+        Integer index = header.columns.get(name);
+        if (index == null)
+        {
+            return null;
+        }
+        Cell cell = row.getCell(index);
+        if (cell == null || cell.getCellType() == CellType.BLANK)
+        {
+            return null;
+        }
+        if (cell.getCellType() == CellType.NUMERIC && DateUtil.isCellDateFormatted(cell))
+        {
+            return cell.getDateCellValue();
+        }
+        String value = trim(formatter.formatCellValue(cell));
+        if (StringUtils.isEmpty(value))
+        {
+            return null;
+        }
+        for (String pattern : List.of("yyyy-MM-dd", "yyyy/M/d", "yyyy年M月d日"))
+        {
+            SimpleDateFormat format = new SimpleDateFormat(pattern);
+            format.setLenient(false);
+            try
+            {
+                return format.parse(value);
+            }
+            catch (ParseException ignored)
+            {
+                // 继续尝试下一个明确格式。
+            }
+        }
+        importRow.error(name + "格式非法，应为yyyy-MM-dd", name);
+        return null;
+    }
+
+    private Integer parseInteger(String value, ImportRow row, String name)
+    {
+        if (StringUtils.isEmpty(value))
+        {
+            return 0;
+        }
+        try
+        {
+            return Integer.valueOf(value.replace(".0", ""));
+        }
+        catch (NumberFormatException e)
+        {
+            row.error(name + "必须为整数", name);
+            return 0;
+        }
+    }
+
+    private Integer parseOption(String value, Map<String, Integer> values, ImportRow row, String name)
+    {
+        if (StringUtils.isEmpty(value))
+        {
+            return null;
+        }
+        Integer result = values.get(value);
+        if (result == null)
+        {
+            row.error(name + "不是有效选项", name);
+        }
+        return result;
+    }
+
+    private Map<String, Integer> planBasisValues()
+    {
+        return Map.ofEntries(Map.entry("监造协议已签订", 0), Map.entry("监造协议待签订", 1), Map.entry("监造协议洽谈中", 2),
+                Map.entry("无监造", 3), Map.entry("核电MQCP", 4), Map.entry("项目MPP，由服务事业部负责", 5),
+                Map.entry("预投工号，事业部负责", 6), Map.entry("0", 0), Map.entry("1", 1), Map.entry("2", 2),
+                Map.entry("3", 3), Map.entry("4", 4), Map.entry("5", 5), Map.entry("6", 6));
+    }
+
+    private Map<String, Integer> witnessResultValues()
+    {
+        Map<String, Integer> values = new HashMap<>();
+        for (SfInternalWitnessResult item : SfInternalWitnessResult.values())
+        {
+            values.put(item.getLabel(), item.getCode());
+            values.put(String.valueOf(item.getCode()), item.getCode());
+        }
+        return values;
+    }
+
+    private Map<String, Integer> yesNoValues()
+    {
+        return Map.of("否", 0, "是", 1, "0", 0, "1", 1);
+    }
+
+    private String normalizeHeader(String value)
+    {
+        String normalized = trim(value).replace("*", "").replace("＊", "");
+        return "见证状态".equals(normalized) ? "见证结果" : normalized;
+    }
+
+    private String guessColumn(String message)
+    {
+        for (String header : IMPORT_HEADERS)
+        {
+            if (message != null && message.contains(header))
+            {
+                return header;
+            }
+        }
+        return "工号";
+    }
+
+    private Map<String, Object> fatalImportResult(byte[] bytes, String fileName, String message)
+    {
+        ImportParseResult parsed = new ImportParseResult(SHEET_NAME, 0, 0);
+        parsed.errors.add(Map.of("rowNumber", 0, "columnName", "文件", "message", message));
+        Map<String, Object> result = failedResultBase(0, parsed.errors);
+        try
+        {
+            result.put("errorFileName", ExcelImportErrorFileUtils.markAndSaveDetails(bytes, fileName,
+                    new ImportSummary(0, 0, 0, 0, null, message, "前8行包含工号、部件名称、见证点表头",
+                            "请按模板修正后重新导入"),
+                    List.of(new ErrorDetail(null, null, "文件", message))));
+        }
+        catch (UtilException ignored)
+        {
+            result.put("message", message);
+        }
+        return result;
+    }
+
+    private Map<String, Object> failedImportResult(byte[] bytes, String fileName, ImportParseResult parsed)
+    {
+        Map<String, Object> result = failedResultBase(parsed.rows.size(), parsed.errors);
+        try
+        {
+            result.put("errorFileName", ExcelImportErrorFileUtils.markAndSave(bytes, fileName, parsed.marks,
+                    new ImportSummary(parsed.rows.size(), 0, parsed.rows.size(), 0, null)));
+            result.put("errorWorkbookMode", "row_marked");
+        }
+        catch (UtilException e)
+        {
+            result.put("message", "错误文件生成失败：" + e.getMessage());
+        }
+        return result;
+    }
+
+    private Map<String, Object> failedResultBase(int total, List<Map<String, Object>> errors)
+    {
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("total", total);
+        result.put("success", 0);
+        result.put("inserted", 0);
+        result.put("updated", 0);
+        result.put("skipped", 0);
+        result.put("failedCount", total);
+        result.put("failed", true);
+        result.put("errors", errors);
+        return result;
+    }
+
+    private void validateExportRequest(SfSupplierWitnessPlanCurrentViewExportRequest request)
+    {
+        if (request == null)
+        {
+            throw badRequest("导出参数不能为空");
+        }
+        request.assertNoUnknownFields();
+        if (request.getScope() == null || request.getView() == null || !TABLE_NAME.equals(request.getView().getTableName()))
+        {
+            throw badRequest("导出范围或当前视图表格标识无效");
+        }
+        if (request.getView().getColumns() == null || request.getView().getColumns().isEmpty())
+        {
+            throw badRequest("当前视图至少保留一个可导出业务列");
+        }
+    }
+
+    private List<SfSupplierWitnessPlan> resolveExportRows(SfSupplierWitnessPlanCurrentViewExportRequest request)
+    {
+        SfSupplierWitnessPlan query = new SfSupplierWitnessPlan();
+        if (CurrentViewExportScope.SELECTED.equals(request.getScope()))
+        {
+            if (request.getPlanIds() == null || request.getPlanIds().isEmpty())
+            {
+                throw badRequest("请选择要导出的供方见证计划");
+            }
+            query.setPlanIds(new LinkedHashSet<>(request.getPlanIds()).toArray(Long[]::new));
+        }
+        else
+        {
+            query.setFilter(request.getFilter());
+            query.setJobNo(request.getJobNo());
+            query.setProjectName(request.getProjectName());
+            query.setComponentName(request.getComponentName());
+            query.setWitnessPoint(request.getWitnessPoint());
+            query.setSupplierName(request.getSupplierName());
+            query.setPlanStatus(request.getPlanStatus());
+        }
+        List<SfSupplierWitnessPlan> rows = new ArrayList<>(selectList(query));
+        if (StringUtils.isNotBlank(request.getOrderByColumn()))
+        {
+            Comparator<SfSupplierWitnessPlan> comparator = exportComparator(request.getOrderByColumn());
+            if ("desc".equalsIgnoreCase(request.getIsAsc()))
+            {
+                comparator = comparator.reversed();
+            }
+            rows.sort(comparator);
+        }
+        return rows;
+    }
+
+    private Comparator<SfSupplierWitnessPlan> exportComparator(String field)
+    {
+        return switch (field)
+        {
+            case "jobNo" -> Comparator.comparing(SfSupplierWitnessPlan::getJobNo, Comparator.nullsLast(String::compareTo));
+            case "projectName" -> Comparator.comparing(SfSupplierWitnessPlan::getProjectName, Comparator.nullsLast(String::compareTo));
+            case "componentName" -> Comparator.comparing(SfSupplierWitnessPlan::getComponentName, Comparator.nullsLast(String::compareTo));
+            case "witnessPoint" -> Comparator.comparing(SfSupplierWitnessPlan::getWitnessPoint, Comparator.nullsLast(String::compareTo));
+            case "plannedWitnessDate" -> Comparator.comparing(SfSupplierWitnessPlan::getPlannedWitnessDate, Comparator.nullsLast(Date::compareTo));
+            case "planStatus" -> Comparator.comparing(SfSupplierWitnessPlan::getPlanStatus, Comparator.nullsLast(Integer::compareTo));
+            default -> throw badRequest("不支持的排序字段：" + field);
+        };
+    }
+
+    private List<CurrentViewExcelExporter.Column<SfSupplierWitnessPlan>> resolveExportColumns(List<ExportViewColumn> requested)
+    {
+        Map<String, CurrentViewExcelExporter.Column<SfSupplierWitnessPlan>> registry = exportRegistry();
+        List<CurrentViewExcelExporter.Column<SfSupplierWitnessPlan>> result = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (ExportViewColumn column : requested)
+        {
+            String key = column == null ? "" : trim(column.getColumnKey());
+            if (!seen.add(key) || !registry.containsKey(key))
+            {
+                throw badRequest("当前视图包含重复或不可导出的列：" + key);
+            }
+            CurrentViewExcelExporter.Column<SfSupplierWitnessPlan> registered = registry.get(key);
+            int width = column.getWidth() == null ? registered.width() : column.getWidth();
+            if (width < 80 || width > 2000)
+            {
+                throw badRequest("列宽必须在80到2000像素之间：" + key);
+            }
+            result.add(new CurrentViewExcelExporter.Column<>(registered.key(), registered.title(), width,
+                    registered.valueExtractor()));
+        }
+        return result;
+    }
+
+    private Map<String, CurrentViewExcelExporter.Column<SfSupplierWitnessPlan>> exportRegistry()
+    {
+        Map<String, CurrentViewExcelExporter.Column<SfSupplierWitnessPlan>> registry = new LinkedHashMap<>();
+        register(registry, "jobNo", "工号", 150, SfSupplierWitnessPlan::getJobNo);
+        register(registry, "projectName", "项目", 160, SfSupplierWitnessPlan::getProjectName);
+        register(registry, "planBasis", "计划依据类型", 130, SfSupplierWitnessPlan::getPlanBasis);
+        register(registry, "componentName", "部件名称", 160, SfSupplierWitnessPlan::getComponentName);
+        register(registry, "planProcess", "工序", 160, SfSupplierWitnessPlan::getPlanProcessLabel);
+        register(registry, "witnessPoint", "见证点", 220, SfSupplierWitnessPlan::getWitnessPointLabel);
+        register(registry, "plannedWitnessDate", "计划见证日期", 140, SfSupplierWitnessPlan::getPlannedWitnessDate);
+        register(registry, "noticeWorkDays", "提前通知工作日", 140, SfSupplierWitnessPlan::getNoticeWorkDays);
+        register(registry, "noticeDate", "提前通知时间", 140, SfSupplierWitnessPlan::getNoticeDate);
+        register(registry, "ownerName", "负责人", 120, SfSupplierWitnessPlan::getOwnerName);
+        register(registry, "witnessResult", "见证结果", 140, SfSupplierWitnessPlan::getWitnessResultLabel);
+        register(registry, "supplierName", "供方", 180, SfSupplierWitnessPlan::getSupplierName);
+        register(registry, "supplierContact", "供方联系人", 130, SfSupplierWitnessPlan::getSupplierContact);
+        register(registry, "supplierPhone", "供方联系电话", 150, SfSupplierWitnessPlan::getSupplierPhone);
+        register(registry, "supervisionUnit", "监理单位", 180, SfSupplierWitnessPlan::getSupervisionUnit);
+        register(registry, "supervisionRepresentative", "监理方代表", 130, SfSupplierWitnessPlan::getSupervisionRepresentative);
+        register(registry, "supervisionPhone", "监理联系电话", 150, SfSupplierWitnessPlan::getSupervisionPhone);
+        register(registry, "purchaseOwnerName", "采购条线负责人", 150, SfSupplierWitnessPlan::getPurchaseOwnerName);
+        register(registry, "productStorageDate", "产品入库期", 140, SfSupplierWitnessPlan::getProductStorageDate);
+        register(registry, "mqcpFlag", "是否已上MQCP平台", 150, SfSupplierWitnessPlan::getMqcpFlagLabel);
+        register(registry, "isNuclear", "是否核电", 110, SfSupplierWitnessPlan::getIsNuclearLabel);
+        register(registry, "planStatus", "计划状态", 140, SfSupplierWitnessPlan::getPlanStatusLabel);
+        register(registry, "remark", "备注", 220, SfSupplierWitnessPlan::getRemark);
+        return registry;
+    }
+
+    private void register(Map<String, CurrentViewExcelExporter.Column<SfSupplierWitnessPlan>> registry, String key,
+            String title, int width, Function<SfSupplierWitnessPlan, Object> extractor)
+    {
+        registry.put(key, new CurrentViewExcelExporter.Column<>(key, title, width, extractor));
+    }
+
+    private ServiceException badRequest(String message)
+    {
+        return new ServiceException(message, HttpStatus.BAD_REQUEST);
+    }
+
+    private int defaultInt(Integer value, int fallback)
+    {
+        return value == null ? fallback : value;
+    }
+
+    private String trim(String value)
+    {
+        return StringUtils.trimToEmpty(value);
+    }
+
+    private record Header(int rowIndex, int lastColumnIndex, Map<String, Integer> columns)
+    {
+    }
+
+    private static final class ImportParseResult
+    {
+        private final String sheetName;
+        private final int headerRow;
+        private final int lastColumn;
+        private final List<ImportRow> rows = new ArrayList<>();
+        private final List<Map<String, Object>> errors = new ArrayList<>();
+        private final List<ErrorMark> marks = new ArrayList<>();
+
+        private ImportParseResult(String sheetName, int headerRow, int lastColumn)
+        {
+            this.sheetName = sheetName;
+            this.headerRow = headerRow;
+            this.lastColumn = lastColumn;
+        }
+    }
+
+    private static final class ImportRow
+    {
+        private final String sheetName;
+        private final int rowIndex;
+        private final int headerRow;
+        private final int lastColumn;
+        private final Map<String, Integer> columns;
+        private final List<Map<String, Object>> errors = new ArrayList<>();
+        private final List<ErrorMark> marks = new ArrayList<>();
+        private SfSupplierWitnessPlan plan;
+
+        private ImportRow(String sheetName, int rowIndex, int headerRow, int lastColumn,
+                Map<String, Integer> columns)
+        {
+            this.sheetName = sheetName;
+            this.rowIndex = rowIndex;
+            this.headerRow = headerRow;
+            this.lastColumn = lastColumn;
+            this.columns = columns;
+        }
+
+        private void error(String message, String columnName)
+        {
+            int columnIndex = columns.getOrDefault(columnName, 0);
+            errors.add(Map.of("rowNumber", rowIndex + 1, "columnName", columnName, "message", message));
+            marks.add(new ErrorMark(sheetName, rowIndex, columnIndex, headerRow, lastColumn, message));
+        }
+    }
+}

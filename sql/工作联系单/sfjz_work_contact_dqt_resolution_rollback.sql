@@ -1,5 +1,7 @@
 -- 工作联系单第九话题回滚脚本。
 -- 安全约束：存在人工关联、忽略记录或忽略原因时中止，避免丢失来源处置结论。
+-- sf_dqt_upload_record.process_status：2=已关联已有单，3=已忽略。
+-- sf_work_contact_dqt_source.relation_type：2=人工关联来源关系。
 
 DELIMITER $$
 

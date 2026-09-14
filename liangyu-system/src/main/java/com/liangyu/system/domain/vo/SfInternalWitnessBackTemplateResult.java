@@ -29,10 +29,13 @@ public class SfInternalWitnessBackTemplateResult
         private Long planId;
         private Long templateId;
         private String productType;
-        private String workArea;
+        private String workAreaValue;
+        private String workAreaName;
         private String componentName;
-        private String witnessPoint;
-        private String planProcess;
+        private String witnessPointValue;
+        private String witnessPointName;
+        private String planProcessValue;
+        private String planProcessName;
         private Integer matchOffset;
         private String result;
         private String resultLabel;

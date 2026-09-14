@@ -18,6 +18,12 @@ public class SfWitnessNotice extends BaseEntity
 
     private Long noticeId;
     private Long internalPlanId;
+
+    /** 供方见证计划来源ID；与 internalPlanId 互斥。 */
+    private Long supplierPlanId;
+
+    /** 创建通知时的供方计划内容版本快照，用于审计及迟到回调保护。 */
+    private Integer supplierPlanVersion;
     private Long workflowInstanceId;
     private String activeKey;
 
@@ -117,6 +123,8 @@ public class SfWitnessNotice extends BaseEntity
     private Integer currentNodeType;
     private List<Long> currentAssigneeIds;
     private String currentAssigneeName;
+    /** 创建人展示名，仅用于响应展示；createBy 仍保存登录名。 */
+    private String createByName;
     private Integer signMode;
     private Integer completedAssigneeCount;
     private Integer totalAssigneeCount;

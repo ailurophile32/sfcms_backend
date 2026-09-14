@@ -16,6 +16,7 @@ import com.liangyu.system.domain.SfCnncQualityPlanChange;
 import com.liangyu.system.domain.SfNuclearQualityPlan;
 import com.liangyu.system.domain.vo.SfCnncQualityPlanChangeCurrentViewExportRequest;
 import com.liangyu.system.service.ISfCnncQualityPlanChangeService;
+import com.liangyu.system.utils.OptionSearchUtils;
 import com.liangyu.system.utils.SfCnncQualityPlanChangeOrderBy;
 import com.github.pagehelper.PageHelper;
 import jakarta.servlet.http.HttpServletResponse;
@@ -78,7 +79,7 @@ public class SfCnncQualityPlanChangeController extends BaseController
             @RequestParam(defaultValue = "20") Integer pageSize)
     {
         int safePageNum = pageNum == null ? 1 : Math.max(pageNum, 1);
-        int safePageSize = pageSize == null ? 20 : Math.min(Math.max(pageSize, 1), 20);
+        int safePageSize = OptionSearchUtils.normalizePageSize(pageSize);
         PageHelper.startPage(safePageNum, safePageSize).setReasonable(true);
         List<SfNuclearQualityPlan> list = changeService.selectCnncSourcePlanList(plan);
         return getDataTable(list);

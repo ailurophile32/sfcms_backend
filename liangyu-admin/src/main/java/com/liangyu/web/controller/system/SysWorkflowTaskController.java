@@ -11,6 +11,7 @@ import com.liangyu.common.utils.StringUtils;
 import com.liangyu.system.domain.SysWorkflowTask;
 import com.liangyu.system.enums.BusinessFormKey;
 import com.liangyu.system.service.ISysMenuService;
+import com.liangyu.system.service.ISysNotificationService;
 import com.liangyu.system.service.ISysWorkflowInstanceService;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -23,6 +24,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /** 当前登录用户的流程待办通知入口，只允许读取和更新本人的任务。 */
@@ -35,6 +37,45 @@ public class SysWorkflowTaskController extends BaseController
 
     @Autowired
     private ISysMenuService menuService;
+
+    @Autowired
+    private ISysNotificationService notificationService;
+
+    /** 前端高频点查版本；版本不变时无需刷新汇总和列表。 */
+    @GetMapping("/change-version")
+    public AjaxResult changeVersion()
+    {
+        return success(notificationService.getUserState(SecurityUtils.getUserId()));
+    }
+
+    /** 查询业务通知预览，通知中心按统一通知模型展示。 */
+    @GetMapping("/business-notices")
+    public AjaxResult businessNotices(@RequestParam(required = false) Boolean unreadOnly,
+            @RequestParam(defaultValue = "20") Integer limit)
+    {
+        return success(notificationService.listBusinessNotifications(SecurityUtils.getUserId(), unreadOnly, limit));
+    }
+
+    /** 持久化关闭公告条，仅有新增或等级升级时再次出现。 */
+    @PutMapping("/banner/dismiss")
+    public AjaxResult dismissBanner(@RequestBody Map<String, Number> request)
+    {
+        Number version = request.get("attentionVersion");
+        Number level = request.get("level");
+        if (version == null || level == null)
+        {
+            return error("公告状态参数不完整");
+        }
+        return toAjax(notificationService.dismissBanner(SecurityUtils.getUserId(), version.longValue(), level.intValue()));
+    }
+
+    /** 标记当前用户的一条业务通知为已读或未读。 */
+    @PutMapping("/business-notices/{notificationId}/{readStatus}")
+    public AjaxResult readBusinessNotice(@PathVariable Long notificationId, @PathVariable Integer readStatus)
+    {
+        return toAjax(notificationService.markBusinessNotificationRead(notificationId, SecurityUtils.getUserId(),
+                Integer.valueOf(1).equals(readStatus)));
+    }
 
     /** 查询当前用户仍处于待办状态的顶部通知。 */
     @GetMapping("/notices")
@@ -57,6 +98,13 @@ public class SysWorkflowTaskController extends BaseController
         startPage();
         List<SysWorkflowTask> list = workflowInstanceService.selectWorkflowTaskPage(SecurityUtils.getUserId(), query);
         return getDataTable(list);
+    }
+
+    /** 查询工作台最近流程动态；使用限量查询，不触发分页总数统计。 */
+    @GetMapping("/dynamics")
+    public AjaxResult dynamics(@RequestParam(defaultValue = "4") Integer limit)
+    {
+        return success(workflowInstanceService.selectWorkflowTaskDynamics(SecurityUtils.getUserId(), limit));
     }
 
     /** 查询个人工作台筛选项和快捷入口，菜单路径仍由前端按当前路由树解析。 */
@@ -117,7 +165,10 @@ public class SysWorkflowTaskController extends BaseController
     @PutMapping("/notices/read-all")
     public AjaxResult readAllNotices()
     {
-        return toAjax(workflowInstanceService.markAllWorkflowTasksRead(SecurityUtils.getUserId()));
+        Long userId = SecurityUtils.getUserId();
+        int rows = workflowInstanceService.markAllWorkflowTasksRead(userId)
+                + notificationService.markAllBusinessNotificationsRead(userId);
+        return toAjax(rows);
     }
 
     private List<Map<String, Object>> businessOptions()

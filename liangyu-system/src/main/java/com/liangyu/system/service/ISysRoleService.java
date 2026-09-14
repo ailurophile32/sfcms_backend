@@ -38,7 +38,7 @@ public interface ISysRoleService
      * @param role 角色查询对象，filter 承载搜索关键字
      * @param ids 已选角色ID，逗号分隔
      * @param pageNum 页码，默认1
-     * @param pageSize 候选条数，上限20
+     * @param pageSize 候选条数，默认20，上限50
      * @return 角色候选集合
      */
     public List<SysRole> selectRoleOptions(SysRole role, String ids, Integer pageNum, Integer pageSize);

@@ -1,5 +1,7 @@
 -- 监造协议台账硬编码治理升级 SQL。
 -- 执行顺序：先确认重复检查无结果，再执行 DDL 和字典默认项更新。
+-- sf_supervision_agreement.decompose_status：0=未分解，1=部分分解，2=已分解。
+-- sf_supervision_agreement.has_ab_witness：0/N=否，1/Y=是。
 
 SELECT factory_job_no_capacity, project_name, COUNT(*) AS duplicate_count
 FROM sf_supervision_agreement

@@ -48,6 +48,7 @@ import com.liangyu.system.mapper.SfSupervisionAgreementMapper;
 import com.liangyu.system.mapper.SysMenuMapper;
 import com.liangyu.system.service.ISfDictDataService;
 import com.liangyu.system.service.ISfSupervisionAgreementService;
+import com.liangyu.system.service.ISysNotificationService;
 import com.liangyu.common.core.domain.entity.SysUser;
 import com.liangyu.system.mapper.SysUserMapper;
 import com.liangyu.system.service.ISfSupervisionAgreementService.ImportRowContext;
@@ -67,6 +68,8 @@ import com.liangyu.system.service.ISfSupervisionAgreementService.ImportRowContex
 @Service
 public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreementService
 {
+    @Autowired
+    private ISysNotificationService notificationService;
     private static final String AGREEMENT_STATUS_DICT = "agreement_status";
 
     private static final String SUPERVISOR_PARTY_DICT = "supervisor_party";
@@ -494,6 +497,7 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
      * @return 数据库影响行数
      */
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public int insertSupervisionAgreement(SfSupervisionAgreement agreement)
     {
         normalize(agreement);
@@ -507,7 +511,12 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
         }
         normalizeAndValidateAttachments(agreement);
         agreement.setCreateTime(DateUtils.getNowDate());
-        return agreementMapper.insertSupervisionAgreement(agreement);
+        int rows = agreementMapper.insertSupervisionAgreement(agreement);
+        if (rows > 0)
+        {
+            notificationService.syncSupervisionAgreement(agreement.getAgreementId());
+        }
+        return rows;
     }
 
     /**
@@ -517,6 +526,7 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
      * @return 数据库影响行数
      */
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public int updateSupervisionAgreement(SfSupervisionAgreement agreement)
     {
         normalize(agreement);
@@ -527,7 +537,12 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
             throw new ServiceException("修改失败：厂内工号及容量和项目名称已存在");
         }
         agreement.setUpdateTime(DateUtils.getNowDate());
-        return agreementMapper.updateSupervisionAgreement(agreement);
+        int rows = agreementMapper.updateSupervisionAgreement(agreement);
+        if (rows > 0)
+        {
+            notificationService.syncSupervisionAgreement(agreement.getAgreementId());
+        }
+        return rows;
     }
 
     /**
@@ -537,13 +552,19 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
      * @return 数据库影响行数
      */
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public int deleteSupervisionAgreementByIds(Long[] agreementIds, String operName)
     {
         if (agreementIds == null || agreementIds.length == 0)
         {
             throw new ServiceException("请选择要删除的监造协议台账");
         }
-        return agreementMapper.softDeleteSupervisionAgreementByIds(agreementIds, operName);
+        int rows = agreementMapper.softDeleteSupervisionAgreementByIds(agreementIds, operName);
+        for (Long agreementId : agreementIds)
+        {
+            notificationService.syncSupervisionAgreement(agreementId);
+        }
+        return rows;
     }
 
     /**
@@ -665,6 +686,7 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
         result.put("success", inserted + updated);
         result.put("inserted", inserted);
         result.put("updated", updated);
+        notificationService.enqueueReconcile(operName);
         return result;
     }
 

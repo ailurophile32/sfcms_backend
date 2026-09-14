@@ -481,6 +481,9 @@ public final class TableConfigurationRegistry
                 "businessNo", "flowName", "nodeName", "operatorUserName",
                 "operatorRoleName", "eventType", "resultType", "toNodeName",
                 "processContent", "opinion", "operateTime");
+        registerWhitelist(tables, "knowledge-base-document-archive", "资料归档管理",
+                "jobNo", "projectType", "projectName", "witnessPointSummary",
+                "fileCountText");
         registerWhitelist(tables, "system-auth-audit", "日志管理",
                 "nickName", "eventType", "loginMethod", "ipAddress", "clientInfo", "occurredAt", "status");
         register(tables, createKnowledgeDocumentDefinition());

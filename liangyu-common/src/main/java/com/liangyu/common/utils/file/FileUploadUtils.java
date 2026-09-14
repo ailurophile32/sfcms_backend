@@ -155,18 +155,51 @@ public class FileUploadUtils
             String[] allowedExtension) throws FileSizeLimitExceededException, IOException,
             FileNameLengthLimitExceededException, InvalidExtensionException
     {
+        return uploadOriginalNameWithPreview(baseDir, file, allowedExtension, true);
+    }
+
+    /**
+     * 使用原始文件名保存业务附件，可由业务决定是否继续追加日期目录。
+     */
+    public static final UploadedFile uploadOriginalNameWithPreview(String baseDir, MultipartFile file,
+            String[] allowedExtension, boolean useDatePath) throws FileSizeLimitExceededException, IOException,
+            FileNameLengthLimitExceededException, InvalidExtensionException
+    {
         int fileNameLength = Objects.requireNonNull(file.getOriginalFilename()).length();
         if (fileNameLength > FileUploadUtils.DEFAULT_FILE_NAME_LENGTH)
         {
             throw new FileNameLengthLimitExceededException(FileUploadUtils.DEFAULT_FILE_NAME_LENGTH);
         }
         assertAllowed(file, allowedExtension);
-        String fileName = resolveAvailableOriginalNameFilename(baseDir, originalNameFilename(file));
+        String fileName = resolveAvailableOriginalNameFilename(baseDir, originalNameFilename(file, useDatePath));
         File absoluteFile = getAbsoluteFile(baseDir, fileName);
         file.transferTo(Paths.get(absoluteFile.getAbsolutePath()));
         String pathFileName = getPathFileName(baseDir, fileName);
         String previewFileName = createPdfPreviewFile(baseDir, fileName, file.getOriginalFilename(), absoluteFile);
         return new UploadedFile(pathFileName, previewFileName);
+    }
+
+    /**
+     * 使用原始文件名单份保存业务附件；同目录已有同名文件时直接失败，不生成预览副本或自动改名。
+     */
+    public static final UploadedFile uploadOriginalNameOnly(String baseDir, MultipartFile file,
+            String[] allowedExtension, boolean useDatePath) throws FileSizeLimitExceededException, IOException,
+            FileNameLengthLimitExceededException, InvalidExtensionException
+    {
+        int fileNameLength = Objects.requireNonNull(file.getOriginalFilename()).length();
+        if (fileNameLength > FileUploadUtils.DEFAULT_FILE_NAME_LENGTH)
+        {
+            throw new FileNameLengthLimitExceededException(FileUploadUtils.DEFAULT_FILE_NAME_LENGTH);
+        }
+        assertAllowed(file, allowedExtension);
+        String fileName = originalNameFilename(file, useDatePath);
+        File absoluteFile = getAbsoluteFile(baseDir, fileName);
+        if (absoluteFile.exists())
+        {
+            throw new IOException("同名文件已存在");
+        }
+        file.transferTo(Paths.get(absoluteFile.getAbsolutePath()));
+        return new UploadedFile(getPathFileName(baseDir, fileName), "");
     }
 
     /**
@@ -206,7 +239,7 @@ public class FileUploadUtils
         return resourcePath ? Constants.RESOURCE_PREFIX + "/" + previewPath : previewPath;
     }
 
-    private static String originalNameFilename(MultipartFile file)
+    private static String originalNameFilename(MultipartFile file, boolean useDatePath)
     {
         String originalFilename = FilenameUtils.getName(file.getOriginalFilename());
         if (StringUtils.isBlank(originalFilename) || originalFilename.contains(".."))
@@ -218,7 +251,7 @@ public class FileUploadUtils
         {
             originalFilename = originalFilename + "." + extension;
         }
-        return StringUtils.format("{}/{}", DateUtils.datePath(), originalFilename);
+        return useDatePath ? StringUtils.format("{}/{}", DateUtils.datePath(), originalFilename) : originalFilename;
     }
 
     /**
@@ -391,7 +424,7 @@ public class FileUploadUtils
     }
 
     /**
-     * 上传结果快照：fileName 指向原件，previewFileName 指向仅供预览的 PDF 副本。
+     * 上传结果快照：fileName 指向原件，previewFileName 在业务需要 PDF 预览副本时返回，否则为空。
      */
     public static class UploadedFile
     {

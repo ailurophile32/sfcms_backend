@@ -35,6 +35,8 @@ public class SysWorkflowTask extends BaseEntity
     private String toNodeName;
     private Date operateTime;
     private Date notifyTime;
+    /** 0 为等待通知时刻，1 为已激活并可在待办中展示。 */
+    private Integer notifyStatus;
     /** 顶部通知阅读状态：0 未读、1 已读。 */
     private Integer readStatus;
     private Date readTime;
@@ -54,6 +56,8 @@ public class SysWorkflowTask extends BaseEntity
     private String jobNo;
     /** 计划办结时间，按节点 deadlineDays 派生用于逾期统计。 */
     private Date dueTime;
+    /** 0 未临期、1 临期、2 逾期。 */
+    private Integer deadlineRemindStage;
     private Boolean overdue;
     private String noticeContent;
     private String noticeSource;
@@ -74,6 +78,16 @@ public class SysWorkflowTask extends BaseEntity
     private Boolean unreadOnly;
     /** 是否只查询逾期待办。 */
     private Boolean overdueOnly;
+    /** 截止状态筛选：dueSoon 临期、overdue 逾期。 */
+    private String deadlineFilter;
+    /** 见证计划临期列表中的部件名称。 */
+    private String componentName;
+    /** 见证计划临期列表中的计划见证日期。 */
+    private Date plannedWitnessDate;
+    /** 见证计划临期列表中的提前通知日期，仅展示，不参与临期判断。 */
+    private Date noticeDate;
+    private String planStatusLabel;
+    private String ownerName;
     private Integer todoTotal;
     private Integer unreadTotal;
     private Integer overdueTotal;

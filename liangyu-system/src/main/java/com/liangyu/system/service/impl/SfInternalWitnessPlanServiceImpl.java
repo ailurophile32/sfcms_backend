@@ -62,6 +62,7 @@ import com.liangyu.system.mapper.SysWorkflowTaskMapper;
 import com.liangyu.system.service.ISfDictDataService;
 import com.liangyu.system.service.ISfInternalWitnessPlanService;
 import com.liangyu.system.service.ISysWorkflowInstanceService;
+import com.liangyu.system.service.ISysNotificationService;
 import com.liangyu.system.utils.OptionSearchUtils;
 
 /**
@@ -75,6 +76,8 @@ import com.liangyu.system.utils.OptionSearchUtils;
 @Service
 public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanService
 {
+    @Autowired
+    private ISysNotificationService notificationService;
     private static final Integer FORM_KEY = BusinessFormKey.INTERNAL_WITNESS_PLAN.code();
     private static final int NODE_ISSUE = 0;
     private static final int NODE_CONFIRM = 1;
@@ -141,6 +144,8 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         meta.put("planProcessOptions", dictOptions(PLAN_PROCESS_DICT, false));
         meta.put("witnessPointOptions", dictOptions(WITNESS_POINT_DICT, false));
         meta.put("witnessResultOptions", dictOptions(WITNESS_RESULT_DICT, true));
+        meta.put("defaultNoticeWorkDays",
+                notificationService.getRuleAdvanceDays("IWP_AREA_CONFIRM_LEAD", 0));
         JSONArray nodes = readEnabledNodesOrEmpty();
         meta.put("workflowNodes", workflowNodes(nodes));
         meta.put("firstNodeHasAssignees", firstNodeHasAssignees(nodes));
@@ -261,7 +266,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             query.setPlanStatus(request.getPlanStatus());
             query.setJobNo(StringUtils.trimToNull(request.getJobNo()));
             query.setProjectName(StringUtils.trimToNull(request.getProjectName()));
-            query.setWorkArea(StringUtils.trimToNull(request.getWorkArea()));
+            query.setWorkAreaValue(StringUtils.trimToNull(request.getWorkAreaValue()));
             query.setOwnerName(StringUtils.trimToNull(request.getOwnerName()));
             query.setFilter(StringUtils.trimToNull(request.getFilter()));
             plans = new ArrayList<>(selectInternalWitnessPlanList(query));
@@ -306,10 +311,12 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             plan -> dictLabel(planBasisLabels, plan.getPlanBasis())));
         registry.put("componentName", registeredColumn("componentName", "部件名称", 160,
             SfInternalWitnessPlan::getComponentName));
-        registry.put("planProcess", registeredColumn("planProcess", "工序", 180,
-            plan -> dictLabel(processLabels, plan.getPlanProcess())));
-        registry.put("witnessPoint", registeredColumn("witnessPoint", "见证点", 320,
-            plan -> dictLabel(witnessPointLabels, plan.getWitnessPoint())));
+        registry.put("planProcessValue", registeredColumn("planProcessValue", "工序", 180,
+            plan -> firstNotBlank(plan.getPlanProcessName(), dictLabel(processLabels, planProcessValue(plan)))));
+        registry.put("witnessPointValue", registeredColumn("witnessPointValue", "见证点", 320,
+            plan -> firstNotBlank(plan.getWitnessPointName(), dictLabel(witnessPointLabels, witnessPointValue(plan)))));
+        registry.put("witnessPointType", registeredColumn("witnessPointType", "控制点", 100,
+            SfInternalWitnessPlan::getWitnessPointType));
         registry.put("plannedWitnessDate", registeredColumn("plannedWitnessDate", "计划见证日期", 140,
             plan -> formatExportDate(plan.getPlannedWitnessDate())));
         registry.put("noticeWorkDays", registeredColumn("noticeWorkDays", "提前通知工作日", 140,
@@ -376,9 +383,11 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
                 Comparator.nullsLast(Integer::compareTo));
             case "componentName" -> Comparator.comparing(SfInternalWitnessPlan::getComponentName,
                 Comparator.nullsLast(String::compareTo));
-            case "planProcess" -> Comparator.comparing(SfInternalWitnessPlan::getPlanProcess,
+            case "planProcessValue" -> Comparator.comparing(SfInternalWitnessPlan::getPlanProcessValue,
                 Comparator.nullsLast(String::compareTo));
-            case "witnessPoint" -> Comparator.comparing(SfInternalWitnessPlan::getWitnessPoint,
+            case "witnessPointValue" -> Comparator.comparing(SfInternalWitnessPlan::getWitnessPointValue,
+                Comparator.nullsLast(String::compareTo));
+            case "witnessPointType" -> Comparator.comparing(SfInternalWitnessPlan::getWitnessPointType,
                 Comparator.nullsLast(String::compareTo));
             case "plannedWitnessDate" -> Comparator.comparing(SfInternalWitnessPlan::getPlannedWitnessDate,
                 Comparator.nullsLast(Date::compareTo));
@@ -452,13 +461,15 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     public SfInternalWitnessPlan issueInternalWitnessPlan(Long planId, SfInternalWitnessPlan request, String operName,
             Long userId, boolean hasDraftSubmitPermission)
     {
+        boolean aggregateEnabled = false;
         return executeIssueWithDeadlockRetry(() -> executeIssueTransaction(
                 () -> issueInternalWitnessPlanInTransaction(planId, request, operName, userId,
-                        hasDraftSubmitPermission)));
+                        hasDraftSubmitPermission, aggregateEnabled, null)));
     }
 
     private SfInternalWitnessPlan issueInternalWitnessPlanInTransaction(Long planId, SfInternalWitnessPlan request,
-            String operName, Long userId, boolean hasDraftSubmitPermission)
+            String operName, Long userId, boolean hasDraftSubmitPermission,
+            boolean aggregateEnabled, List<IssueNotificationContext> aggregateCollector)
     {
         SfInternalWitnessPlan current = requireLockedExisting(planId);
         if (!Objects.equals(current.getPlanStatus(), SfInternalWitnessPlanStatus.TO_ISSUE.getCode()))
@@ -516,10 +527,30 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         instance = workflowInstanceService.advanceWorkflowInstance(instance.getInstanceId(), NODE_ISSUE, "submit",
                 userId, operName, opinion, operName);
         requireIssueNextNodePendingTasks(instance);
-        createIssueNoticeTasks(instance, noticeUserIds, workAreaUsers);
+        if (!aggregateEnabled && notificationService.isRuleEnabled("IWP_AREA_CONFIRM_LEAD"))
+        {
+            createIssueNoticeTasks(instance, noticeUserIds, workAreaUsers);
+        }
+        notificationService.scheduleAreaConfirmTasks(instance.getInstanceId(), instance.getCurrentNodeRound(),
+                current.getNoticeDate());
         applyWorkflow(current, instance);
         current.setUpdateBy(operName);
         updateWorkflowState(current, operName);
+        notificationService.syncInternalWitnessPlan(planId);
+        if (aggregateEnabled)
+        {
+            IssueNotificationContext aggregate = new IssueNotificationContext(current.getJobNo(), planId,
+                    instance.getCurrentNodeRound() == null ? 0 : instance.getCurrentNodeRound(), noticeUserIds);
+            if (aggregateCollector == null)
+            {
+                notificationService.publishJobAggregate(aggregate.jobNo(), List.of(aggregate.planId()),
+                        aggregate.nodeRound(), aggregate.recipientUserIds(), operName);
+            }
+            else
+            {
+                aggregateCollector.add(aggregate);
+            }
+        }
         return selectInternalWitnessPlanById(planId, userId);
     }
 
@@ -545,6 +576,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         applyWorkflow(current, instance);
         current.setUpdateBy(operName);
         updateWorkflowState(current, operName, writeWitnessDate);
+        notificationService.syncInternalWitnessPlan(planId);
         return selectInternalWitnessPlanById(planId, userId);
     }
 
@@ -572,6 +604,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         applyWorkflow(current, instance);
         current.setUpdateBy(operName);
         updateWorkflowState(current, operName);
+        notificationService.syncInternalWitnessPlan(planId);
         return selectInternalWitnessPlanById(planId, userId);
     }
 
@@ -591,6 +624,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         applyWorkflow(current, instance);
         current.setUpdateBy(operName);
         updateWorkflowState(current, operName);
+        notificationService.syncInternalWitnessPlan(planId);
         return selectInternalWitnessPlanById(planId, userId);
     }
 
@@ -656,7 +690,12 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     {
         prepareForSave(plan, operName, true);
         assertActiveKeyAvailable(plan);
-        return internalWitnessPlanMapper.insertInternalWitnessPlan(plan);
+        int rows = internalWitnessPlanMapper.insertInternalWitnessPlan(plan);
+        if (rows > 0)
+        {
+            notificationService.syncInternalWitnessPlan(plan.getPlanId());
+        }
+        return rows;
     }
 
     @Override
@@ -667,13 +706,23 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         {
             throw new ServiceException("请选择要编辑的厂内见证计划");
         }
+        SfInternalWitnessPlan current = requireLockedExisting(plan.getPlanId());
+        requireEditableForUpdate(current);
+        // 普通编辑不得覆盖由工作流和见证通知联动维护的服务端状态。
+        plan.setPlanStatus(current.getPlanStatus());
+        plan.setWorkflowInstanceId(current.getWorkflowInstanceId());
         prepareForSave(plan, operName, false);
         SfInternalWitnessPlan existed = internalWitnessPlanMapper.selectInternalWitnessPlanByActiveKey(plan.getActiveKey());
         if (existed != null && !Objects.equals(existed.getPlanId(), plan.getPlanId()))
         {
             throw new ServiceException("厂内见证计划已存在，请勿重复创建");
         }
-        return internalWitnessPlanMapper.updateInternalWitnessPlan(plan);
+        int rows = internalWitnessPlanMapper.updateInternalWitnessPlan(plan);
+        if (rows > 0)
+        {
+            notificationService.syncInternalWitnessPlan(plan.getPlanId());
+        }
+        return rows;
     }
 
     @Override
@@ -687,6 +736,10 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             validateDeleteState(plan);
         }
         int rows = internalWitnessPlanMapper.softDeleteInternalWitnessPlanByIds(planIds, operName);
+        for (Long planId : planIds)
+        {
+            notificationService.syncInternalWitnessPlan(planId);
+        }
         return rows;
     }
 
@@ -781,13 +834,36 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             boolean hasDraftSubmitPermission)
     {
         int rows = 0;
+        List<IssueNotificationContext> aggregates = new ArrayList<>();
+        boolean aggregateEnabled = false;
         for (Long planId : planIds)
         {
             issueInternalWitnessPlanInTransaction(planId, new SfInternalWitnessPlan(), operName, userId,
-                    hasDraftSubmitPermission);
+                    hasDraftSubmitPermission, aggregateEnabled, aggregates);
             rows++;
         }
+        Map<AggregateNotificationKey, List<Long>> groupedPlanIds = new LinkedHashMap<>();
+        for (IssueNotificationContext aggregate : aggregates)
+        {
+            for (Long recipientUserId : aggregate.recipientUserIds())
+            {
+                AggregateNotificationKey key = new AggregateNotificationKey(aggregate.jobNo(),
+                        aggregate.nodeRound(), recipientUserId);
+                groupedPlanIds.computeIfAbsent(key, ignored -> new ArrayList<>()).add(aggregate.planId());
+            }
+        }
+        groupedPlanIds.forEach((key, ids) -> notificationService.publishJobAggregate(key.jobNo(), ids,
+                key.nodeRound(), List.of(key.recipientUserId()), operName));
         return rows;
+    }
+
+    private record IssueNotificationContext(String jobNo, Long planId, int nodeRound,
+            List<Long> recipientUserIds)
+    {
+    }
+
+    private record AggregateNotificationKey(String jobNo, int nodeRound, Long recipientUserId)
+    {
     }
 
     private <T> T executeIssueWithDeadlockRetry(Supplier<T> action)
@@ -823,8 +899,13 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     public int confirmInternalWitnessPlanByIds(Long[] planIds, String operName)
     {
         requireIds(planIds, "请选择要确认的厂内见证计划");
-        return internalWitnessPlanMapper.updatePlanStatusByIds(planIds,
+        int rows = internalWitnessPlanMapper.updatePlanStatusByIds(planIds,
                 SfInternalWitnessPlanStatus.NOTICE_READY.getCode(), operName);
+        for (Long planId : planIds)
+        {
+            notificationService.syncInternalWitnessPlan(planId);
+        }
+        return rows;
     }
 
     @Override
@@ -846,6 +927,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             applyWorkflow(current, instance);
             current.setUpdateBy(operName);
             updateWorkflowState(current, operName);
+            notificationService.syncInternalWitnessPlan(planId);
             rows++;
         }
         return rows;
@@ -884,35 +966,40 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         Long[] planIds = request == null ? null : request.getPlanIds();
         requireIds(planIds, "请选择要反存到见证点模板的厂内见证计划");
         String productType = StringUtils.trimToEmpty(request.getProductType());
-        if (StringUtils.isBlank(productType))
-        {
-            throw new ServiceException("请选择产品类型");
-        }
         String conflictMode = StringUtils.defaultIfBlank(request.getConflictMode(), BACK_TEMPLATE_OVERWRITE);
         if (!BACK_TEMPLATE_SKIP.equals(conflictMode) && !BACK_TEMPLATE_OVERWRITE.equals(conflictMode))
         {
             throw new ServiceException("冲突处理方式无效");
         }
+        List<SfInternalWitnessPlan> sourcePlans = new ArrayList<>();
         SfInternalWitnessBackTemplateResult result = new SfInternalWitnessBackTemplateResult();
-        result.setTotal(planIds.length);
         for (Long planId : planIds)
         {
-            appendBackTemplateRow(result, planId, productType, conflictMode, planIds, write, operName);
+            SfInternalWitnessPlan plan = internalWitnessPlanMapper.selectInternalWitnessPlanById(planId);
+            if (plan == null)
+            {
+                addBackTemplateRow(result, null, null, BACK_RESULT_FAILED, "不可反存", "厂内见证计划不存在");
+                result.setFailed(result.getFailed() + 1);
+                continue;
+            }
+            sourcePlans.add(plan);
         }
+        productType = resolveBackTemplateProductType(productType, sourcePlans);
+        if (StringUtils.isBlank(productType))
+        {
+            throw new ServiceException("请选择产品类型");
+        }
+        for (BackTemplateCandidate candidate : buildBackTemplateCandidates(request, sourcePlans, productType))
+        {
+            appendBackTemplateRow(result, candidate.plan(), candidate.template(), conflictMode, planIds, write, operName);
+        }
+        result.setTotal(result.getRows().size());
         return result;
     }
 
-    private void appendBackTemplateRow(SfInternalWitnessBackTemplateResult result, Long planId, String productType,
-            String conflictMode, Long[] planIds, boolean write, String operName)
+    private void appendBackTemplateRow(SfInternalWitnessBackTemplateResult result, SfInternalWitnessPlan plan,
+            SfWitnessPointTemplate template, String conflictMode, Long[] planIds, boolean write, String operName)
     {
-        SfInternalWitnessPlan plan = internalWitnessPlanMapper.selectInternalWitnessPlanById(planId);
-        if (plan == null)
-        {
-            addBackTemplateRow(result, null, null, BACK_RESULT_FAILED, "不可反存", "厂内见证计划不存在");
-            result.setFailed(result.getFailed() + 1);
-            return;
-        }
-        SfWitnessPointTemplate template = buildBackTemplate(productType, plan);
         SfInternalWitnessBackTemplateResult.Row row = addBackTemplateRow(result, plan, template,
                 BACK_RESULT_FAILED, "不可反存", "");
         String missing = missingBackTemplateField(template);
@@ -981,23 +1068,117 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         result.setOverwritten(result.getOverwritten() + 1);
     }
 
-    private SfWitnessPointTemplate buildBackTemplate(String productType, SfInternalWitnessPlan plan)
+    /**
+     * 核电来源允许不手工选产品类型，但只能在同一核电质量计划内自动解析，避免混批反存串错模板口径。
+     */
+    private String resolveBackTemplateProductType(String requestedProductType, List<SfInternalWitnessPlan> plans)
+    {
+        if (StringUtils.isNotBlank(requestedProductType))
+        {
+            return StringUtils.trimToEmpty(requestedProductType);
+        }
+        Long sourcePlanId = null;
+        for (SfInternalWitnessPlan plan : plans)
+        {
+            if (plan == null || !Objects.equals(plan.getSourceType(), SfInternalWitnessPlanSourceType.NUCLEAR_PLAN.getCode())
+                    || plan.getSourcePlanId() == null)
+            {
+                return "";
+            }
+            if (sourcePlanId == null)
+            {
+                sourcePlanId = plan.getSourcePlanId();
+            }
+            else if (!Objects.equals(sourcePlanId, plan.getSourcePlanId()))
+            {
+                return "";
+            }
+        }
+        return sourcePlanId == null ? "" : extractNuclearProductType(internalWitnessPlanMapper.selectNuclearPlanFormJson(sourcePlanId));
+    }
+
+    /**
+     * 反存模板先按最终匹配口径去重；同一工序的 H/W/R 来源行只生成一条模板。
+     */
+    private List<BackTemplateCandidate> buildBackTemplateCandidates(SfInternalWitnessBackTemplateRequest request,
+            List<SfInternalWitnessPlan> plans, String productType)
+    {
+        Map<String, BackTemplateCandidate> candidates = new LinkedHashMap<>();
+        List<DictSnapshot> enabledWorkAreas = Boolean.TRUE.equals(request.getExpandWorkAreasFromDict())
+                ? enabledWorkAreaValues() : List.of();
+        for (SfInternalWitnessPlan plan : plans)
+        {
+            ensurePlanDictionarySnapshots(plan, false);
+            for (DictSnapshot workArea : backTemplateWorkAreas(request, plan, enabledWorkAreas))
+            {
+                SfWitnessPointTemplate template = buildBackTemplate(productType, plan, workArea);
+                candidates.putIfAbsent(backTemplateKey(template), new BackTemplateCandidate(plan, template));
+            }
+        }
+        return new ArrayList<>(candidates.values());
+    }
+
+    private List<DictSnapshot> backTemplateWorkAreas(SfInternalWitnessBackTemplateRequest request, SfInternalWitnessPlan plan,
+            List<DictSnapshot> enabledWorkAreas)
+    {
+        String workArea = workAreaValue(plan);
+        boolean expandNuclearWorkArea = Boolean.TRUE.equals(request.getExpandWorkAreasFromDict())
+                && Objects.equals(plan.getSourceType(), SfInternalWitnessPlanSourceType.NUCLEAR_PLAN.getCode())
+                && StringUtils.isBlank(workArea);
+        if (expandNuclearWorkArea && !enabledWorkAreas.isEmpty())
+        {
+            return enabledWorkAreas;
+        }
+        return List.of(new DictSnapshot(workArea, firstNotBlank(plan.getWorkAreaName(), dictName(WORK_AREA_DICT, workArea), workArea)));
+    }
+
+    private List<DictSnapshot> enabledWorkAreaValues()
+    {
+        List<DictSnapshot> values = new ArrayList<>();
+        List<SfDictData> dictRows = dictDataService.selectDictDataByDictType(WORK_AREA_DICT);
+        for (SfDictData data : dictRows == null ? List.<SfDictData>of() : dictRows)
+        {
+            String value = data == null ? "" : StringUtils.trimToEmpty(data.getDictValue());
+            if (StringUtils.isNotBlank(value) && (data.getStatus() == null || "0".equals(data.getStatus())))
+            {
+                values.add(new DictSnapshot(value, StringUtils.trimToEmpty(data.getDictLabel())));
+            }
+        }
+        return values;
+    }
+
+    private String backTemplateKey(SfWitnessPointTemplate template)
+    {
+        return String.join("|", text(template.getProductType()), text(template.getWorkAreaValue()),
+                text(template.getComponentName()), text(template.getPlanProcessValue()));
+    }
+
+    private SfWitnessPointTemplate buildBackTemplate(String productType, SfInternalWitnessPlan plan, DictSnapshot workArea)
     {
         SfWitnessPointTemplate template = new SfWitnessPointTemplate();
         template.setProductType(productType);
         template.setIsNuclear(plan.getSourceType() != null && plan.getSourceType() == 0 ? 1 : 0);
-        template.setWorkArea(StringUtils.trimToEmpty(plan.getWorkArea()));
+        template.setWorkAreaValue(StringUtils.trimToEmpty(workArea.value()));
+        template.setWorkAreaName(StringUtils.trimToEmpty(workArea.name()));
         template.setComponentName(StringUtils.trimToEmpty(plan.getComponentName()));
-        template.setWitnessPoint(StringUtils.trimToEmpty(plan.getWitnessPoint()));
-        template.setPlanProcess(StringUtils.trimToEmpty(plan.getPlanProcess()));
+        template.setPlanProcessValue(planProcessValue(plan));
+        template.setPlanProcessName(firstNotBlank(plan.getPlanProcessName(),
+                dictName(PLAN_PROCESS_DICT, template.getPlanProcessValue()), template.getPlanProcessValue()));
+        template.setWitnessPointValue(witnessPointValue(plan));
+        template.setWitnessPointName(templateWitnessPointName(plan));
         template.setMatchOffset(plan.getMatchOffset() == null ? 0 : plan.getMatchOffset());
+        normalizeTemplateStandardFields(template);
         return template;
+    }
+
+    private record BackTemplateCandidate(SfInternalWitnessPlan plan, SfWitnessPointTemplate template)
+    {
     }
 
     private String missingBackTemplateField(SfWitnessPointTemplate template)
     {
         List<String> missing = new ArrayList<>();
-        if (StringUtils.isBlank(template.getWorkArea()))
+        if (StringUtils.isBlank(template.getWorkAreaValue()))
         {
             missing.add("工区");
         }
@@ -1005,11 +1186,11 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         {
             missing.add("部件");
         }
-        if (StringUtils.isBlank(template.getWitnessPoint()))
+        if (StringUtils.isBlank(template.getWitnessPointValue()))
         {
             missing.add("见证点");
         }
-        if (StringUtils.isBlank(template.getPlanProcess()))
+        if (StringUtils.isBlank(template.getPlanProcessValue()))
         {
             missing.add("工序");
         }
@@ -1019,10 +1200,13 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     private boolean isSameBackTemplate(SfWitnessPointTemplate source, SfWitnessPointTemplate target)
     {
         return Objects.equals(source.getIsNuclear(), target.getIsNuclear())
-                && Objects.equals(source.getWorkArea(), target.getWorkArea())
+                && Objects.equals(source.getWorkAreaValue(), target.getWorkAreaValue())
+                && Objects.equals(source.getWorkAreaName(), target.getWorkAreaName())
                 && Objects.equals(source.getComponentName(), target.getComponentName())
-                && Objects.equals(source.getWitnessPoint(), target.getWitnessPoint())
-                && Objects.equals(source.getPlanProcess(), target.getPlanProcess())
+                && Objects.equals(source.getWitnessPointValue(), target.getWitnessPointValue())
+                && Objects.equals(source.getWitnessPointName(), target.getWitnessPointName())
+                && Objects.equals(source.getPlanProcessValue(), target.getPlanProcessValue())
+                && Objects.equals(source.getPlanProcessName(), target.getPlanProcessName())
                 && Objects.equals(source.getMatchOffset(), target.getMatchOffset());
     }
 
@@ -1033,10 +1217,13 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         SfInternalWitnessBackTemplateResult.Row row = new SfInternalWitnessBackTemplateResult.Row();
         row.setPlanId(plan == null ? null : plan.getPlanId());
         row.setProductType(template == null ? null : template.getProductType());
-        row.setWorkArea(template == null ? null : template.getWorkArea());
+        row.setWorkAreaValue(template == null ? null : template.getWorkAreaValue());
+        row.setWorkAreaName(template == null ? null : template.getWorkAreaName());
         row.setComponentName(template == null ? null : template.getComponentName());
-        row.setWitnessPoint(template == null ? null : template.getWitnessPoint());
-        row.setPlanProcess(template == null ? null : template.getPlanProcess());
+        row.setWitnessPointValue(template == null ? null : template.getWitnessPointValue());
+        row.setWitnessPointName(template == null ? null : template.getWitnessPointName());
+        row.setPlanProcessValue(template == null ? null : template.getPlanProcessValue());
+        row.setPlanProcessName(template == null ? null : template.getPlanProcessName());
         row.setMatchOffset(template == null ? null : template.getMatchOffset());
         row.setResult(rowResult);
         row.setResultLabel(resultLabel);
@@ -1127,21 +1314,23 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         }
         SfInternalWitnessPlan snapshot = internalWitnessPlanMapper.selectNuclearPlanSnapshot(sourcePlanId);
         String formJson = internalWitnessPlanMapper.selectNuclearPlanFormJson(sourcePlanId);
+        String componentName = extractNuclearComponentName(formJson);
         List<SfInternalWitnessPlan> values = new ArrayList<>();
         JSONArray processRows = parseFormRows(formJson, "processRows");
         for (int i = 0; i < processRows.size(); i++)
         {
             JSONObject row = processRows.getJSONObject(i);
-            addNuclearPoint(values, snapshot, row, i, "notificationPoint1", "通知点I", "desc");
-            addNuclearPoint(values, snapshot, row, i, "notificationPoint2", "通知点II", "desc");
+            addNuclearPoint(values, snapshot, componentName, row, i, "processRows",
+                    new String[] { "notificationPoint1", "notificationPoint2" },
+                    new String[] { "通知点I", "通知点II" }, "desc");
         }
         JSONArray qualityRows = parseFormRows(formJson, "qualityRows");
         for (int i = 0; i < qualityRows.size(); i++)
         {
             JSONObject row = qualityRows.getJSONObject(i);
-            addNuclearPoint(values, snapshot, row, i, "pointA", "A点", "procedure");
-            addNuclearPoint(values, snapshot, row, i, "pointB", "B点", "procedure");
-            addNuclearPoint(values, snapshot, row, i, "pointC", "C点", "procedure");
+            addNuclearPoint(values, snapshot, componentName, row, i, "qualityRows",
+                    new String[] { "pointA", "pointB", "pointC" },
+                    new String[] { "A点", "B点", "C点" }, "procedure");
         }
         return values;
     }
@@ -1202,7 +1391,20 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     @Override
     public List<Map<String, Object>> selectTemplateWorkAreaOptions()
     {
-        return dictOptions(WORK_AREA_DICT, false);
+        List<Map<String, Object>> options = new ArrayList<>();
+        Set<String> values = new LinkedHashSet<>();
+        for (SfWitnessPointTemplate row : witnessPointTemplateMapper.selectTemplateWorkAreaOptions())
+        {
+            String workArea = StringUtils.trimToEmpty(row.getWorkAreaValue());
+            appendWorkAreaOption(options, values, workArea,
+                    firstNotBlank(row.getWorkAreaName(), dictName(WORK_AREA_DICT, workArea), workArea));
+        }
+        for (Map<String, Object> option : dictOptions(WORK_AREA_DICT, false))
+        {
+            appendWorkAreaOption(options, values, StringUtils.trimToEmpty(Objects.toString(option.get("value"), "")),
+                    StringUtils.trimToEmpty(Objects.toString(option.get("label"), "")));
+        }
+        return options;
     }
 
     @Override
@@ -1229,10 +1431,13 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
                 OptionSearchUtils.normalizeKeyword(keyword), StringUtils.trimToEmpty(selectedValue),
                 OptionSearchUtils.normalizePageSize(pageSize), OptionSearchUtils.pageOffset(pageNum, pageSize)))
         {
-            String workArea = row.getWorkArea();
+            String workArea = StringUtils.trimToEmpty(row.getWorkAreaValue());
+            String workAreaName = firstNotBlank(row.getWorkAreaName(), dictName(WORK_AREA_DICT, workArea), workArea);
             String componentName = row.getComponentName();
             Map<String, Object> parent = tree.computeIfAbsent(workArea, value -> {
-                Map<String, Object> item = option(value, value);
+                Map<String, Object> item = option(workAreaName, value);
+                item.put("workAreaValue", value);
+                item.put("workAreaName", workAreaName);
                 item.put("children", new ArrayList<Map<String, Object>>());
                 return item;
             });
@@ -1255,10 +1460,12 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         Map<String, String> processLabels = dictLabelMap(PLAN_PROCESS_DICT);
         return witnessPointTemplateMapper.selectTemplateProcessOptions(workArea, componentName).stream()
                 .map(row -> {
-                    Map<String, Object> option = option(dictLabel(processLabels, row.getPlanProcess()),
-                            row.getPlanProcess());
+                    String planProcess = StringUtils.trimToEmpty(row.getPlanProcessValue());
+                    Map<String, Object> option = option(firstNotBlank(row.getPlanProcessName(),
+                                    dictLabel(processLabels, planProcess), planProcess), planProcess);
                     option.put("templateId", row.getTemplateId());
-                    option.put("planProcess", row.getPlanProcess());
+                    option.put("planProcessValue", planProcess);
+                    option.put("planProcessName", firstNotBlank(row.getPlanProcessName(), dictLabel(processLabels, planProcess)));
                     return option;
                 }).toList();
     }
@@ -1289,12 +1496,17 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
                 optionValues, StringUtils.trimToEmpty(selectedValue),
                 OptionSearchUtils.normalizePageSize(pageSize), OptionSearchUtils.pageOffset(pageNum, pageSize)).stream()
                 .map(row -> {
-                    Map<String, Object> option = option(dictLabel(processLabels, row.getPlanProcess()),
-                            row.getWorkArea() + "::" + row.getPlanProcess());
-                    option.put("planProcess", row.getPlanProcess());
-                    option.put("workArea", row.getWorkArea());
-                    option.put("workAreaLabel", dictLabel(workAreaLabels, row.getWorkArea()));
-                    option.put("sourceLabel", row.getWorkArea());
+                    String rowWorkArea = StringUtils.trimToEmpty(row.getWorkAreaValue());
+                    String rowProcess = StringUtils.trimToEmpty(row.getPlanProcessValue());
+                    String rowWorkAreaName = firstNotBlank(row.getWorkAreaName(), dictLabel(workAreaLabels, rowWorkArea));
+                    String rowProcessName = firstNotBlank(row.getPlanProcessName(), dictLabel(processLabels, rowProcess));
+                    Map<String, Object> option = option(rowProcessName, rowWorkArea + "::" + rowProcess);
+                    option.put("planProcessValue", rowProcess);
+                    option.put("planProcessName", rowProcessName);
+                    option.put("workAreaValue", rowWorkArea);
+                    option.put("workAreaName", rowWorkAreaName);
+                    option.put("workAreaLabel", rowWorkAreaName);
+                    option.put("sourceLabel", rowWorkArea);
                     option.put("templateId", row.getTemplateId());
                     option.put("matchOffset", row.getMatchOffset() == null ? 0 : row.getMatchOffset());
                     return option;
@@ -1312,7 +1524,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     public List<Map<String, Object>> selectTemplateWitnessPointOptions(String workArea, String componentName,
             String planProcess, String keyword, String selectedValue, Integer pageNum, Integer pageSize)
     {
-        if (StringUtils.isBlank(workArea) || StringUtils.isBlank(componentName) || StringUtils.isBlank(planProcess))
+        if (StringUtils.isBlank(componentName) || StringUtils.isBlank(planProcess))
         {
             return List.of();
         }
@@ -1327,12 +1539,18 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
                 workArea, componentName, planProcess, optionValues, StringUtils.trimToEmpty(selectedValue),
                 OptionSearchUtils.normalizePageSize(pageSize), OptionSearchUtils.pageOffset(pageNum, pageSize)))
         {
-            String label = dictLabel(witnessPointLabels, row.getWitnessPoint());
-            Map<String, Object> option = option(label, row.getWitnessPoint());
+            String rowWorkArea = StringUtils.trimToEmpty(row.getWorkAreaValue());
+            String rowProcess = StringUtils.trimToEmpty(row.getPlanProcessValue());
+            String rowWitness = StringUtils.trimToEmpty(row.getWitnessPointValue());
+            String rowWitnessName = firstNotBlank(row.getWitnessPointName(), dictLabel(witnessPointLabels, rowWitness));
+            Map<String, Object> option = option(rowWitnessName, rowWitness);
             option.put("templateId", row.getTemplateId());
-            option.put("planProcess", row.getPlanProcess());
-            option.put("witnessPoint", row.getWitnessPoint());
-            option.put("workArea", row.getWorkArea());
+            option.put("planProcessValue", rowProcess);
+            option.put("planProcessName", firstNotBlank(row.getPlanProcessName(), dictName(PLAN_PROCESS_DICT, rowProcess)));
+            option.put("witnessPointValue", rowWitness);
+            option.put("witnessPointName", rowWitnessName);
+            option.put("workAreaValue", rowWorkArea);
+            option.put("workAreaName", firstNotBlank(row.getWorkAreaName(), dictName(WORK_AREA_DICT, rowWorkArea)));
             option.put("componentName", row.getComponentName());
             option.put("matchOffset", row.getMatchOffset());
             option.put("createBy", row.getCreateBy());
@@ -1375,6 +1593,30 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         if (!Objects.equals(plan.getPlanStatus(), status.getCode()))
         {
             throw new ServiceException("Current internal witness plan status cannot perform this action");
+        }
+    }
+
+    /**
+     * 使用加锁后的数据库状态校验普通编辑，避免旧页面或伪造请求绕过通知单生成后的只读边界。
+     */
+    private void requireEditableForUpdate(SfInternalWitnessPlan plan)
+    {
+        SfInternalWitnessPlanStatus status = SfInternalWitnessPlanStatus.fromCode(
+                plan == null ? null : plan.getPlanStatus());
+        if (status == null)
+        {
+            throw new ServiceException("厂内见证计划状态异常，不能直接编辑");
+        }
+        switch (status)
+        {
+            case TO_ISSUE, ISSUED_CONFIRMING, NOTICE_READY:
+                return;
+            case WAIT_EXECUTION, EXECUTING:
+                throw new ServiceException("厂内见证计划已发起见证通知单，不能直接编辑");
+            case EXECUTION_DONE, CANCELLED:
+                throw new ServiceException("厂内见证计划已终态，不能直接编辑");
+            default:
+                throw new ServiceException("厂内见证计划状态异常，不能直接编辑");
         }
     }
 
@@ -1846,7 +2088,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             return List.of();
         }
         SfInternalWitnessPlan plan = new SfInternalWitnessPlan();
-        plan.setWorkArea(normalizedWorkArea);
+        plan.setWorkAreaValue(normalizedWorkArea);
         List<Long> selectedIds = OptionSearchUtils.parseIds(selectedValue);
         String normalizedKeyword = OptionSearchUtils.normalizeKeyword(keyword);
         List<SfWorkAreaStaffUser> candidates = new ArrayList<>();
@@ -1944,7 +2186,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         }
         JSONObject node = nodes.getJSONObject(NODE_CONFIRM);
         JSONArray rules = node.getJSONArray("operatorRules");
-        String workArea = StringUtils.trimToEmpty(plan.getWorkArea());
+        String workArea = StringUtils.trimToEmpty(plan.getWorkAreaValue());
         if (rules != null && StringUtils.isNotBlank(workArea))
         {
             for (int i = 0; i < rules.size(); i++)
@@ -2044,15 +2286,9 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
                 usersById.put(user.getUserId(), user);
             }
         }
-        List<SysWorkflowTask> currentTasks = workflowTaskMapper.selectPendingWorkflowTasks(instance.getInstanceId(),
-                instance.getCurrentNodeRound(), TASK_RECORD_TYPE, TASK_STATUS_PENDING);
         List<SysWorkflowTask> tasks = new ArrayList<>();
         for (Long userId : noticeUserIds)
         {
-            if (hasAssignee(currentTasks, userId))
-            {
-                continue;
-            }
             SfWorkAreaStaffUser user = usersById.get(userId);
             if (user == null)
             {
@@ -2081,29 +2317,13 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         }
     }
 
-    private boolean hasAssignee(List<SysWorkflowTask> tasks, Long userId)
-    {
-        if (tasks == null || userId == null)
-        {
-            return false;
-        }
-        for (SysWorkflowTask task : tasks)
-        {
-            if (userId.equals(task.getAssigneeUserId()))
-            {
-                return true;
-            }
-        }
-        return false;
-    }
-
     private List<SfWorkAreaStaffUser> issueWorkAreaUsers(SfInternalWitnessPlan plan)
     {
-        if (plan == null || StringUtils.isBlank(plan.getWorkArea()))
+        if (plan == null || StringUtils.isBlank(plan.getWorkAreaValue()))
         {
             return List.of();
         }
-        SfWorkAreaStaff config = workAreaStaffMapper.selectWorkAreaStaffByWorkArea(StringUtils.trimToEmpty(plan.getWorkArea()));
+        SfWorkAreaStaff config = workAreaStaffMapper.selectWorkAreaStaffByWorkArea(StringUtils.trimToEmpty(plan.getWorkAreaValue()));
         if (config == null || !"0".equals(config.getStatus()) || config.getConfigId() == null)
         {
             return List.of();
@@ -2255,6 +2475,21 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         return option;
     }
 
+    /** 厂内见证计划工区下拉需要同时覆盖有效字典和模板快照，保证历史/模板值能回显。 */
+    private void appendWorkAreaOption(List<Map<String, Object>> options, Set<String> values, String value, String label)
+    {
+        if (StringUtils.isBlank(value) || !values.add(value))
+        {
+            return;
+        }
+        String name = firstNotBlank(label, value);
+        Map<String, Object> option = option(name, value);
+        option.put("workAreaValue", value);
+        option.put("workAreaName", name);
+        option.put("workAreaLabel", name);
+        options.add(option);
+    }
+
     private void fillOwner(Map<String, Object> option, String createBy)
     {
         if (StringUtils.isBlank(createBy))
@@ -2285,7 +2520,8 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         for (SfInternalWitnessPlan plan : plans)
         {
             plan.setSourceType(sourceType);
-            if (sourceType != SfInternalWitnessPlanSourceType.DISPATCH_PLAN.getCode())
+            if (sourceType != SfInternalWitnessPlanSourceType.DISPATCH_PLAN.getCode()
+                    && sourceType != SfInternalWitnessPlanSourceType.NUCLEAR_PLAN.getCode())
             {
                 resetSourceTemplateRelation(plan);
             }
@@ -2302,8 +2538,6 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     private void resetSourceTemplateRelation(SfInternalWitnessPlan plan)
     {
         plan.setTemplateId(null);
-        plan.setPlanProcess("");
-        plan.setWitnessPoint("");
         plan.setMatchStatus(SfInternalWitnessMatchStatus.UNMATCHED.getCode());
     }
 
@@ -2355,11 +2589,20 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             throw new ServiceException("来源类型只能为0、1或2");
         }
         trimSnapshot(plan);
+        ensurePlanDictionarySnapshots(plan,
+                Objects.equals(plan.getSourceType(), SfInternalWitnessPlanSourceType.NUCLEAR_PLAN.getCode()));
         if (StringUtils.isBlank(plan.getJobNo()))
         {
             throw new ServiceException("工号不能为空");
         }
-        if (StringUtils.isBlank(plan.getWitnessPoint())
+        boolean nuclearSource = Objects.equals(plan.getSourceType(), SfInternalWitnessPlanSourceType.NUCLEAR_PLAN.getCode());
+        if (insert && nuclearSource)
+        {
+            applyNuclearTemplateWitnessPoint(plan);
+            plan.setMatchStatus(StringUtils.isBlank(plan.getWitnessPointValue())
+                    ? SfInternalWitnessMatchStatus.UNMATCHED.getCode() : SfInternalWitnessMatchStatus.MATCHED.getCode());
+        }
+        if (StringUtils.isBlank(plan.getWitnessPointValue())
                 && (!insert || plan.getSourceType() == SfInternalWitnessPlanSourceType.MANUAL.getCode()))
         {
             throw new ServiceException("见证点不能为空");
@@ -2373,7 +2616,9 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             plan.setMatchStatus(plan.getSourceType() == SfInternalWitnessPlanSourceType.MANUAL.getCode()
                     ? SfInternalWitnessMatchStatus.MANUAL.getCode() : SfInternalWitnessMatchStatus.MATCHED.getCode());
         }
-        plan.setNoticeWorkDays(plan.getNoticeWorkDays() == null ? 0 : plan.getNoticeWorkDays());
+        plan.setNoticeWorkDays(plan.getNoticeWorkDays() == null
+                ? notificationService.getRuleAdvanceDays("IWP_AREA_CONFIRM_LEAD", 0)
+                : plan.getNoticeWorkDays());
         plan.setNoticeDate(calculateNoticeDate(plan.getPlannedWitnessDate(), plan.getNoticeWorkDays()));
         plan.setIsAb(plan.getIsAb() == null ? 0 : plan.getIsAb());
         plan.setMatchOffset(plan.getMatchOffset() == null ? 0 : plan.getMatchOffset());
@@ -2394,10 +2639,114 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         plan.setJobNo(StringUtils.trimToEmpty(plan.getJobNo()));
         plan.setProjectName(StringUtils.trimToEmpty(plan.getProjectName()));
         plan.setComponentName(StringUtils.trimToEmpty(plan.getComponentName()));
-        plan.setPlanProcess(StringUtils.trimToEmpty(plan.getPlanProcess()));
-        plan.setWitnessPoint(StringUtils.trimToEmpty(plan.getWitnessPoint()));
+        plan.setPlanProcessValue(StringUtils.trimToEmpty(plan.getPlanProcessValue()));
+        plan.setPlanProcessName(StringUtils.trimToEmpty(plan.getPlanProcessName()));
+        plan.setWitnessPointValue(StringUtils.trimToEmpty(plan.getWitnessPointValue()));
+        plan.setWitnessPointName(StringUtils.trimToEmpty(plan.getWitnessPointName()));
+        plan.setWitnessPointType(normalizeNuclearPointType(firstNotBlank(plan.getWitnessPointType(), plan.getSourcePointType())));
         plan.setOwnerName(StringUtils.trimToEmpty(plan.getOwnerName()));
-        plan.setWorkArea(StringUtils.trimToEmpty(plan.getWorkArea()));
+        plan.setWorkAreaValue(StringUtils.trimToEmpty(plan.getWorkAreaValue()));
+        plan.setWorkAreaName(StringUtils.trimToEmpty(plan.getWorkAreaName()));
+    }
+
+    private void ensurePlanDictionarySnapshots(SfInternalWitnessPlan plan, boolean strict)
+    {
+        boolean nuclearSource = Objects.equals(plan.getSourceType(), SfInternalWitnessPlanSourceType.NUCLEAR_PLAN.getCode());
+        String workAreaInput = plan.getWorkAreaValue();
+        String processInput = plan.getPlanProcessValue();
+        String witnessInput = plan.getWitnessPointValue();
+        DictSnapshot workArea = resolvePlanSnapshot(WORK_AREA_DICT, workAreaInput,
+                plan.getWorkAreaName(), "工区", strict && StringUtils.isNotBlank(workAreaInput));
+        applyWorkAreaSnapshot(plan, workArea);
+        DictSnapshot process = resolvePlanSnapshot(PLAN_PROCESS_DICT, processInput, plan.getPlanProcessName(), "工序", strict);
+        applyPlanProcessSnapshot(plan, process);
+        boolean witnessStrict = strict && (!nuclearSource || StringUtils.isNotBlank(witnessInput));
+        DictSnapshot witness = resolvePlanSnapshot(WITNESS_POINT_DICT, witnessInput, plan.getWitnessPointName(),
+                "见证点", witnessStrict);
+        applyWitnessPointSnapshot(plan, witness);
+    }
+
+    private DictSnapshot resolvePlanSnapshot(String dictType, String input, String snapshotName, String fieldName,
+            boolean strict)
+    {
+        String raw = StringUtils.trimToEmpty(input);
+        if (StringUtils.isBlank(raw))
+        {
+            if (strict)
+            {
+                throw new ServiceException(fieldName + "不能为空");
+            }
+            return new DictSnapshot("", StringUtils.trimToEmpty(snapshotName));
+        }
+        SfDictData matched = findEnabledDictData(dictType, raw);
+        if (matched != null)
+        {
+            return new DictSnapshot(StringUtils.trimToEmpty(matched.getDictValue()), StringUtils.trimToEmpty(matched.getDictLabel()));
+        }
+        if (strict)
+        {
+            throw new ServiceException(fieldName + "[" + raw + "]在数据字典中不存在或已停用");
+        }
+        return new DictSnapshot(raw, firstNotBlank(snapshotName, raw));
+    }
+
+    private SfDictData findEnabledDictData(String dictType, String input)
+    {
+        String raw = StringUtils.trimToEmpty(input);
+        if (StringUtils.isBlank(raw))
+        {
+            return null;
+        }
+        List<SfDictData> dictRows = dictDataService.selectDictDataByDictType(dictType);
+        for (SfDictData data : dictRows == null ? List.<SfDictData>of() : dictRows)
+        {
+            if (data == null || (data.getStatus() != null && !"0".equals(data.getStatus())))
+            {
+                continue;
+            }
+            if (raw.equalsIgnoreCase(StringUtils.trimToEmpty(data.getDictValue())))
+            {
+                return data;
+            }
+        }
+        for (SfDictData data : dictRows == null ? List.<SfDictData>of() : dictRows)
+        {
+            if (data == null || (data.getStatus() != null && !"0".equals(data.getStatus())))
+            {
+                continue;
+            }
+            String value = StringUtils.trimToEmpty(data.getDictValue());
+            String label = StringUtils.trimToEmpty(data.getDictLabel());
+            if (raw.equals(label))
+            {
+                return data;
+            }
+        }
+        return null;
+    }
+
+    private String dictName(String dictType, String value)
+    {
+        SfDictData data = findEnabledDictData(dictType, value);
+        return data == null ? "" : StringUtils.trimToEmpty(data.getDictLabel());
+    }
+
+    private void applyWorkAreaSnapshot(SfInternalWitnessPlan plan, DictSnapshot snapshot)
+    {
+        plan.setWorkAreaValue(snapshot.value());
+        plan.setWorkAreaName(snapshot.name());
+    }
+
+    private void applyPlanProcessSnapshot(SfInternalWitnessPlan plan, DictSnapshot snapshot)
+    {
+        plan.setPlanProcessValue(snapshot.value());
+        plan.setPlanProcessName(snapshot.name());
+    }
+
+    private void applyWitnessPointSnapshot(SfInternalWitnessPlan plan, DictSnapshot snapshot)
+    {
+        plan.setWitnessPointValue(snapshot.value());
+        plan.setWitnessPointName(snapshot.name());
     }
 
     private void assertActiveKeyAvailable(SfInternalWitnessPlan plan)
@@ -2417,30 +2766,37 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         if (plan.getSourceType() == SfInternalWitnessPlanSourceType.NUCLEAR_PLAN.getCode())
         {
             raw = String.join("|", "0", text(plan.getSourcePlanId()), text(plan.getSourceRowKey()),
-                    text(plan.getJobNo()), text(plan.getPlanProcess()), text(plan.getWitnessPoint()));
+                    text(plan.getJobNo()), text(plan.getPlanProcessValue()), text(plan.getWitnessPointType()));
         }
         else if (plan.getSourceType() == SfInternalWitnessPlanSourceType.DISPATCH_PLAN.getCode())
         {
             raw = String.join("|", "1", text(plan.getSourceDetailId()), text(plan.getJobNo()),
-                    text(plan.getPlanProcess()), text(plan.getWitnessPoint()));
+                    text(plan.getPlanProcessValue()), text(plan.getWitnessPointValue()));
         }
         else
         {
             raw = String.join("|", "2", text(plan.getJobNo()), text(plan.getProjectName()),
-                    text(plan.getComponentName()), text(plan.getPlanProcess()), text(plan.getWitnessPoint()),
+                    text(plan.getComponentName()), text(plan.getPlanProcessValue()), text(plan.getWitnessPointValue()),
                     text(plan.getPlannedWitnessDate()));
         }
         return sha256(raw);
     }
 
-    private void addNuclearPoint(List<SfInternalWitnessPlan> values, SfInternalWitnessPlan snapshot, JSONObject row,
-            int rowIndex, String pointKey, String pointName, String processKey)
+    /**
+     * 核电质量计划按明细行生成厂内见证候选，A/B/C 或 I/II 的列位用合并控制点串保留下来。
+     */
+    private void addNuclearPoint(List<SfInternalWitnessPlan> values, SfInternalWitnessPlan snapshot,
+            String componentName, JSONObject row, int rowIndex, String rowGroup, String[] pointKeys,
+            String[] pointNames, String processKey)
     {
-        String pointType = normalizeWitnessPoint(row.getString(pointKey));
-        if (StringUtils.isBlank(pointType))
+        String pointType = buildNuclearPointType(row, pointKeys);
+        if (!hasNuclearWitnessPoint(pointType))
         {
             return;
         }
+        String process = firstText(row, processKey, "processName", "process", "processContent",
+                "processDescription", "procedureName", "operationName", "工序名称", "工序描述", "制造工序/物料");
+        DictSnapshot processSnapshot = resolvePlanSnapshot(PLAN_PROCESS_DICT, process, "", "工序", true);
         SfInternalWitnessPlan plan = new SfInternalWitnessPlan();
         if (snapshot != null)
         {
@@ -2450,23 +2806,166 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             plan.setPlanBasis(snapshot.getPlanBasis());
         }
         plan.setSourceType(SfInternalWitnessPlanSourceType.NUCLEAR_PLAN.getCode());
-        plan.setSourceRowKey(StringUtils.defaultIfBlank(firstText(row, "id", "key", "no"), String.valueOf(rowIndex + 1))
-                + ":" + pointKey);
-        plan.setPlanProcess(firstText(row, processKey, "processName", "process"));
-        plan.setWitnessPoint(pointType);
-        plan.setSourcePointName(pointName);
+        plan.setSourceRowKey(rowGroup + ":" + StringUtils.defaultIfBlank(firstText(row, "id", "key", "no"),
+                String.valueOf(rowIndex + 1)));
+        plan.setComponentName(componentName);
+        applyPlanProcessSnapshot(plan, processSnapshot);
+        plan.setWitnessPointType(pointType);
+        plan.setSourcePointName(String.join("/", pointNames));
+        plan.setSourcePointType(pointType);
+        applyNuclearTemplateWitnessPoint(plan);
         plan.setBasisFileNo(firstText(row, "appDocNo", "docNo", "basisFileNo"));
         plan.setVersion(firstText(row, "appRev", "docRev", "version", "rev"));
         plan.setRecordNo(firstText(row, "recordNo"));
         plan.setRemark(firstText(row, "annotation", "remark"));
-        plan.setMatchStatus(SfInternalWitnessMatchStatus.UNMATCHED.getCode());
+        plan.setMatchStatus(StringUtils.isBlank(plan.getWitnessPointValue())
+                ? SfInternalWitnessMatchStatus.UNMATCHED.getCode() : SfInternalWitnessMatchStatus.MATCHED.getCode());
         values.add(plan);
+    }
+
+    /**
+     * 质量计划来源创建时，见证点和工区只允许来自当前部件与工序下的唯一模板命中。
+     */
+    private void applyNuclearTemplateWitnessPoint(SfInternalWitnessPlan plan)
+    {
+        if (plan == null)
+        {
+            return;
+        }
+        plan.setTemplateId(null);
+        plan.setWitnessPointValue("");
+        plan.setWitnessPointName("");
+        plan.setWorkAreaValue("");
+        plan.setWorkAreaName("");
+        plan.setMatchOffset(null);
+        String componentName = StringUtils.trimToEmpty(plan.getComponentName());
+        String processValue = StringUtils.trimToEmpty(plan.getPlanProcessValue());
+        String processName = StringUtils.trimToEmpty(plan.getPlanProcessName());
+        if (StringUtils.isBlank(componentName) || (StringUtils.isBlank(processValue) && StringUtils.isBlank(processName)))
+        {
+            return;
+        }
+        SfWitnessPointTemplate template = uniqueNuclearTemplateWitnessPoint(
+                witnessPointTemplateMapper.selectTemplateWitnessPointCandidatesByComponentProcess(
+                        componentName, processValue, processName));
+        if (template == null)
+        {
+            return;
+        }
+        String witnessValue = StringUtils.trimToEmpty(template.getWitnessPointValue());
+        if (StringUtils.isBlank(witnessValue))
+        {
+            return;
+        }
+        plan.setTemplateId(template.getTemplateId());
+        // 核电质量计划只提供工序名，稳定的工序 value 以唯一命中的模板快照为准。
+        String templateProcessValue = StringUtils.trimToEmpty(template.getPlanProcessValue());
+        plan.setPlanProcessValue(templateProcessValue);
+        plan.setPlanProcessName(firstNotBlank(template.getPlanProcessName(), dictName(PLAN_PROCESS_DICT, templateProcessValue),
+                plan.getPlanProcessName(), templateProcessValue));
+        plan.setWitnessPointValue(witnessValue);
+        plan.setWitnessPointName(firstNotBlank(template.getWitnessPointName(), dictName(WITNESS_POINT_DICT, witnessValue),
+                witnessValue));
+        String workAreaValue = StringUtils.trimToEmpty(template.getWorkAreaValue());
+        plan.setWorkAreaValue(workAreaValue);
+        plan.setWorkAreaName(firstNotBlank(template.getWorkAreaName(), dictName(WORK_AREA_DICT, workAreaValue),
+                workAreaValue));
+        if (template.getMatchOffset() != null)
+        {
+            plan.setMatchOffset(template.getMatchOffset());
+        }
+    }
+
+    private SfWitnessPointTemplate uniqueNuclearTemplateWitnessPoint(List<SfWitnessPointTemplate> templates)
+    {
+        if (templates == null || templates.isEmpty())
+        {
+            return null;
+        }
+        SfWitnessPointTemplate matched = null;
+        int validCount = 0;
+        for (SfWitnessPointTemplate template : templates)
+        {
+            String value = template == null ? "" : StringUtils.trimToEmpty(template.getWitnessPointValue());
+            if (StringUtils.isBlank(value) || StringUtils.isBlank(StringUtils.trimToEmpty(template.getWorkAreaValue())))
+            {
+                continue;
+            }
+            validCount++;
+            if (validCount > 1)
+            {
+                return null;
+            }
+            matched = template;
+        }
+        return matched;
+    }
+
+    private String buildNuclearPointType(JSONObject row, String... pointKeys)
+    {
+        StringBuilder pointType = new StringBuilder();
+        for (String pointKey : pointKeys)
+        {
+            String value = normalizeWitnessPoint(row.getString(pointKey));
+            pointType.append(StringUtils.defaultIfBlank(value, "-"));
+        }
+        return pointType.toString();
+    }
+
+    private boolean hasNuclearWitnessPoint(String pointType)
+    {
+        return StringUtils.containsAny(pointType, "R", "W", "H");
+    }
+
+    private String extractNuclearComponentName(String formJson)
+    {
+        return firstNuclearFormText(formJson, "componentName", "component", "partName");
+    }
+
+    private String extractNuclearProductType(String formJson)
+    {
+        return firstNuclearFormText(formJson, "subject", "productType", "product_type");
+    }
+
+    private String firstNuclearFormText(String formJson, String... keys)
+    {
+        if (StringUtils.isBlank(formJson))
+        {
+            return "";
+        }
+        JSONObject root = JSON.parseObject(formJson);
+        String value = firstText(root, keys);
+        if (StringUtils.isNotBlank(value))
+        {
+            return value;
+        }
+        JSONObject data = root.getJSONObject("data");
+        return data == null ? "" : firstText(data, keys);
     }
 
     private String normalizeWitnessPoint(String value)
     {
         String point = StringUtils.trimToEmpty(value).toUpperCase();
         return "R".equals(point) || "W".equals(point) || "H".equals(point) ? point : "";
+    }
+
+    /** 保存阶段规范化质量控制点串；空列占位符不能被清掉。 */
+    private String normalizeNuclearPointType(String value)
+    {
+        String pointType = StringUtils.trimToEmpty(value).toUpperCase();
+        if (StringUtils.isBlank(pointType))
+        {
+            return "";
+        }
+        for (int i = 0; i < pointType.length(); i++)
+        {
+            char point = pointType.charAt(i);
+            if (point != 'R' && point != 'W' && point != 'H' && point != '-')
+            {
+                return normalizeWitnessPoint(pointType);
+            }
+        }
+        return hasNuclearWitnessPoint(pointType) ? pointType : "";
     }
 
     private JSONArray parseFormRows(String formJson, String key)
@@ -2517,6 +3016,11 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
                 remaining--;
             }
         }
+        while (calendar.get(Calendar.DAY_OF_WEEK) == Calendar.SATURDAY
+                || calendar.get(Calendar.DAY_OF_WEEK) == Calendar.SUNDAY)
+        {
+            calendar.add(Calendar.DAY_OF_MONTH, -1);
+        }
         return calendar.getTime();
     }
 
@@ -2526,6 +3030,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         {
             return;
         }
+        ensurePlanDictionarySnapshots(plan, false);
         SfInternalWitnessPlanStatus status = SfInternalWitnessPlanStatus.fromCode(plan.getPlanStatus());
         SfInternalWitnessResult result = SfInternalWitnessResult.fromCode(plan.getWitnessResult());
         SfInternalWitnessMatchStatus match = SfInternalWitnessMatchStatus.fromCode(plan.getMatchStatus());
@@ -2535,6 +3040,51 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         plan.setIsAbLabel(Objects.equals(plan.getIsAb(), 1) ? "是" : "否");
         plan.setOnlineFlowLabel(Objects.equals(plan.getOnlineFlowFlag(), 1) ? "是" : "否");
         plan.setResponsibleAreaLabel(StringUtils.defaultString(plan.getResponsibleAreaJson()));
+    }
+
+    private String workAreaValue(SfInternalWitnessPlan plan)
+    {
+        return plan == null ? "" : StringUtils.trimToEmpty(plan.getWorkAreaValue());
+    }
+
+    private String planProcessValue(SfInternalWitnessPlan plan)
+    {
+        return plan == null ? "" : StringUtils.trimToEmpty(plan.getPlanProcessValue());
+    }
+
+    private String witnessPointValue(SfInternalWitnessPlan plan)
+    {
+        return plan == null ? "" : StringUtils.trimToEmpty(plan.getWitnessPointValue());
+    }
+
+    private String templateWitnessPointName(SfInternalWitnessPlan plan)
+    {
+        String value = witnessPointValue(plan);
+        return firstNotBlank(plan == null ? "" : plan.getWitnessPointName(),
+                dictName(WITNESS_POINT_DICT, value), value);
+    }
+
+    private void normalizeTemplateStandardFields(SfWitnessPointTemplate template)
+    {
+        if (template == null)
+        {
+            return;
+        }
+        String workAreaValue = StringUtils.trimToEmpty(template.getWorkAreaValue());
+        String planProcessValue = StringUtils.trimToEmpty(template.getPlanProcessValue());
+        String witnessPointValue = StringUtils.trimToEmpty(template.getWitnessPointValue());
+        template.setWorkAreaValue(workAreaValue);
+        template.setWorkAreaName(firstNotBlank(template.getWorkAreaName(), dictName(WORK_AREA_DICT, workAreaValue), workAreaValue));
+        template.setPlanProcessValue(planProcessValue);
+        template.setPlanProcessName(firstNotBlank(template.getPlanProcessName(),
+                dictName(PLAN_PROCESS_DICT, planProcessValue), planProcessValue));
+        template.setWitnessPointValue(witnessPointValue);
+        template.setWitnessPointName(firstNotBlank(template.getWitnessPointName(),
+                dictName(WITNESS_POINT_DICT, witnessPointValue), witnessPointValue));
+    }
+
+    private record DictSnapshot(String value, String name)
+    {
     }
 
     private void requireIds(Long[] ids, String message)

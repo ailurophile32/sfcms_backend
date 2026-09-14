@@ -58,9 +58,7 @@
         d.rca_report_id, d.rca_no, d.ncr_no, d.rca_status,
         d.current_revision_no, d.view_count, d.author_id, d.author_name,
         d.last_modified_by_id, d.last_modified_by_name, d.create_by, d.create_time,
-        d.update_by, d.update_time,
-        (select json_arrayagg(t.tag_name) from sf_kb_document_tag t
-         where t.document_id = d.document_id and t.del_flag = '0') as tags_json
+        d.update_by, d.update_time
     </sql>
 
     <select id="selectKnowledgeDocumentList" parameterType="com.liangyu.system.domain.SfKnowledgeDocument" resultMap="KnowledgeDocumentResult">
@@ -157,6 +155,17 @@
                 </choose>
             </otherwise>
         </choose>
+    </select>
+
+    <select id="selectDocumentTagsByDocumentIds" resultMap="KnowledgeDocumentResult">
+        select t.document_id, json_arrayagg(t.tag_name) as tags_json
+        from sf_kb_document_tag t
+        where t.del_flag = '0'
+          and t.document_id in
+        <foreach collection="documentIds" item="documentId" open="(" separator="," close=")">
+            #{documentId}
+        </foreach>
+        group by t.document_id
     </select>
 
     <select id="selectKnowledgeDocumentById" parameterType="Long" resultMap="KnowledgeDocumentResult">

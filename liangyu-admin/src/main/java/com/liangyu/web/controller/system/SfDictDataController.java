@@ -4,6 +4,7 @@ import java.util.List;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
+import jakarta.validation.groups.Default;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -74,7 +75,7 @@ public class SfDictDataController extends BaseController
     @PreAuthorize("@ss.hasPermi('system:businessDict:add')")
     @Log(title = "业务数据字典项", businessType = BusinessType.INSERT)
     @PostMapping
-    public AjaxResult add(@Validated @RequestBody SfDictData dict)
+    public AjaxResult add(@Validated({Default.class, SfDictData.DirectSave.class}) @RequestBody SfDictData dict)
     {
         if (!dictDataService.checkDictDataUnique(dict))
         {
@@ -87,7 +88,7 @@ public class SfDictDataController extends BaseController
     @PreAuthorize("@ss.hasPermi('system:businessDict:edit')")
     @Log(title = "业务数据字典项", businessType = BusinessType.UPDATE)
     @PutMapping
-    public AjaxResult edit(@Validated @RequestBody SfDictData dict)
+    public AjaxResult edit(@Validated({Default.class, SfDictData.DirectSave.class}) @RequestBody SfDictData dict)
     {
         if (!dictDataService.checkDictDataUnique(dict))
         {

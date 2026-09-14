@@ -17,13 +17,18 @@ public class SfDictData extends BaseEntity
 {
     private static final long serialVersionUID = 1L;
 
+    /** 单独保存字典项时启用的校验组；聚合保存由服务端统一分配 dictId。 */
+    public interface DirectSave
+    {
+    }
+
     /** 字典数据主键 */
     @Excel(name = "字典数据主键", cellType = ColumnType.NUMERIC)
     private Long dictCode;
 
     /** 业务字典类型ID */
     @Excel(name = "字典类型ID", cellType = ColumnType.NUMERIC)
-    @NotNull(message = "字典类型不能为空")
+    @NotNull(message = "字典类型不能为空", groups = DirectSave.class)
     private Long dictId;
 
     /** 字典排序 */

@@ -38,7 +38,7 @@ public interface ISysUserService
      * @param ids 已选用户ID，逗号分隔
      * @param deptIds 部门ID集合，逗号分隔
      * @param pageNum 页码，默认1
-     * @param pageSize 候选条数，上限20
+     * @param pageSize 候选条数，默认20，上限50
      * @return 用户候选集合
      */
     public List<SysUser> selectUserOptions(SysUser user, String ids, String deptIds, Integer pageNum, Integer pageSize);

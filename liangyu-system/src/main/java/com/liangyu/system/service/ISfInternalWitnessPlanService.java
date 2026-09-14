@@ -124,11 +124,11 @@ public interface ISfInternalWitnessPlanService
     List<Map<String, Object>> selectTemplateProcessOptionsByComponent(String componentName, String workArea,
             String keyword, String selectedValue, Integer pageNum, Integer pageSize);
 
-    /** 按工区、部件和工序查询模板见证点选项，并携带负责人回填信息。 */
+    /** 按部件和工序查询模板见证点选项，并携带负责人回填信息。 */
     List<Map<String, Object>> selectTemplateWitnessPointOptions(String workArea, String componentName,
             String planProcess);
 
-    /** 按级联条件和关键词远程查询模板见证点，并优先返回当前选中项。 */
+    /** 按部件、工序和关键词远程查询模板见证点，并优先返回当前选中项。 */
     List<Map<String, Object>> selectTemplateWitnessPointOptions(String workArea, String componentName,
             String planProcess, String keyword, String selectedValue, Integer pageNum, Integer pageSize);
 
