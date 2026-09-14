@@ -7,7 +7,6 @@ import com.liangyu.system.domain.SysNotificationSyncJob;
 import com.liangyu.system.domain.SysNotificationUserState;
 import java.util.Date;
 import java.util.List;
-import java.util.Map;
 import org.apache.ibatis.annotations.Param;
 
 /** 通知配置、业务通知和用户轻量版本的统一数据访问接口。 */
@@ -18,14 +17,6 @@ public interface SysNotificationMapper
     List<SysNotificationRule> selectRulesForUpdate();
 
     SysNotificationRule selectRuleByCode(@Param("ruleCode") String ruleCode);
-
-    /** 查询供方计划联系人，用于记录唯一用户匹配失败日志。 */
-    String selectSupplierContactByPlanId(@Param("planId") Long planId);
-
-    /** 查询当前启用规则下无法唯一匹配有效用户的供方计划。 */
-    List<Map<String, Object>> selectSupplierRecipientIssues(
-            @Param("supplierAdvancePlanStatuses") List<Integer> supplierAdvancePlanStatuses,
-            @Param("supplierCompletedStatus") int supplierCompletedStatus);
 
     List<SysNotificationRuleRecipient> selectRuleRecipients();
 
@@ -118,6 +109,22 @@ public interface SysNotificationMapper
 
     int countReconcileSources();
 
+    int countWorkflowTaskColumn(@Param("columnName") String columnName);
+
+    int countWorkflowTaskIndex(@Param("indexName") String indexName);
+
+    /** 兼容未执行升级脚本的环境，补齐流程待办临期开始时间字段。 */
+    void addWorkflowTaskDueSoonTimeColumn();
+
+    /** 兼容未执行升级脚本的环境，补齐流程待办临期/逾期阶段字段。 */
+    void addWorkflowTaskDeadlineRemindStageColumn();
+
+    void addWorkflowTaskUserDeadlineIndex();
+
+    void addWorkflowTaskRefreshDueSoonIndex();
+
+    void addWorkflowTaskRefreshDueIndex();
+
     int reconcileInternalAdvance(@Param("businessId") Long businessId,
             @Param("activeNotificationStatus") int activeNotificationStatus,
             @Param("pendingNotificationStatus") int pendingNotificationStatus,
@@ -130,49 +137,15 @@ public interface SysNotificationMapper
             @Param("openNotificationStatuses") List<Integer> openNotificationStatuses,
             @Param("internalAdvancePlanStatuses") List<Integer> internalAdvancePlanStatuses);
 
-    /** 幂等生成或更新供方计划提前通知，仅接受唯一有效昵称匹配。 */
-    int reconcileSupplierAdvance(@Param("businessId") Long businessId,
-            @Param("activeNotificationStatus") int activeNotificationStatus,
-            @Param("pendingNotificationStatus") int pendingNotificationStatus,
-            @Param("unreadReadStatus") int unreadReadStatus,
-            @Param("closedNotificationStatuses") List<Integer> closedNotificationStatuses,
-            @Param("supplierAdvancePlanStatuses") List<Integer> supplierAdvancePlanStatuses);
-
-    /** 关闭规则停用、计划失效或联系人不再唯一匹配的供方提前通知。 */
-    int closeInvalidSupplierAdvance(@Param("businessId") Long businessId,
+    /** 关闭遗留供方提前通知开放消息；该规则不再生成新提醒。 */
+    int closeLegacySupplierAdvanceNotifications(@Param("businessId") Long businessId,
             @Param("cancelledNotificationStatus") int cancelledNotificationStatus,
-            @Param("openNotificationStatuses") List<Integer> openNotificationStatuses,
-            @Param("supplierAdvancePlanStatuses") List<Integer> supplierAdvancePlanStatuses);
+            @Param("openNotificationStatuses") List<Integer> openNotificationStatuses);
 
-    /** 幂等生成厂内见证计划临期提醒。 */
-    int reconcileInternalDueSoon(@Param("businessId") Long businessId,
-            @Param("activeNotificationStatus") int activeNotificationStatus,
-            @Param("pendingNotificationStatus") int pendingNotificationStatus,
-            @Param("unreadReadStatus") int unreadReadStatus,
-            @Param("closedNotificationStatuses") List<Integer> closedNotificationStatuses,
-            @Param("internalCompletedStatus") int internalCompletedStatus,
-            @Param("internalCancelledStatus") int internalCancelledStatus);
-
-    /** 关闭不再满足日期、状态或接收人条件的厂内临期提醒。 */
-    int closeInvalidInternalDueSoon(@Param("businessId") Long businessId,
-            @Param("resolvedNotificationStatus") int resolvedNotificationStatus,
-            @Param("openNotificationStatuses") List<Integer> openNotificationStatuses,
-            @Param("internalCompletedStatus") int internalCompletedStatus,
-            @Param("internalCancelledStatus") int internalCancelledStatus);
-
-    /** 幂等生成供方见证计划临期提醒，仅接受唯一有效昵称匹配。 */
-    int reconcileSupplierDueSoon(@Param("businessId") Long businessId,
-            @Param("activeNotificationStatus") int activeNotificationStatus,
-            @Param("pendingNotificationStatus") int pendingNotificationStatus,
-            @Param("unreadReadStatus") int unreadReadStatus,
-            @Param("closedNotificationStatuses") List<Integer> closedNotificationStatuses,
-            @Param("supplierCompletedStatus") int supplierCompletedStatus);
-
-    /** 关闭不再满足日期、状态或唯一联系人条件的供方临期提醒。 */
-    int closeInvalidSupplierDueSoon(@Param("businessId") Long businessId,
-            @Param("resolvedNotificationStatus") int resolvedNotificationStatus,
-            @Param("openNotificationStatuses") List<Integer> openNotificationStatuses,
-            @Param("supplierCompletedStatus") int supplierCompletedStatus);
+    /** 关闭遗留厂内/供方见证计划临期开放消息；临期现由流程待办字段承载。 */
+    int closeLegacyDueSoonBusinessNotifications(@Param("businessId") Long businessId,
+            @Param("cancelledNotificationStatus") int cancelledNotificationStatus,
+            @Param("openNotificationStatuses") List<Integer> openNotificationStatuses);
 
     int reconcileUnlinkedNotice(@Param("businessId") Long businessId,
             @Param("activeNotificationStatus") int activeNotificationStatus,
@@ -243,6 +216,13 @@ public interface SysNotificationMapper
 
     int updateDeadlineReminderStages(@Param("limit") int limit,
             @Param("activeNotifyStatus") int activeNotifyStatus,
+            @Param("pendingTaskStatus") int pendingTaskStatus,
+            @Param("taskRecordType") int taskRecordType,
+            @Param("deadlineStageOverdue") int deadlineStageOverdue,
+            @Param("deadlineStageSoon") int deadlineStageSoon,
+            @Param("deadlineStageNormal") int deadlineStageNormal);
+
+    int reconcileWorkflowTaskDeadlines(@Param("activeNotifyStatus") int activeNotifyStatus,
             @Param("pendingTaskStatus") int pendingTaskStatus,
             @Param("taskRecordType") int taskRecordType,
             @Param("deadlineStageOverdue") int deadlineStageOverdue,

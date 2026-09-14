@@ -87,12 +87,6 @@ public interface SysWorkflowTaskMapper
             @Param("internalWitnessPlanFormKey") Integer internalWitnessPlanFormKey,
             @Param("cnncQualityPlanChangeFormKey") Integer cnncQualityPlanChangeFormKey);
 
-    /** 查询当前用户收到的厂内、供方见证计划临期提醒。 */
-    List<SysWorkflowTask> selectWitnessDueSoonPage(@Param("userId") Long userId,
-            @Param("query") SysWorkflowTask query,
-            @Param("activeBusinessNotificationStatus") Integer activeBusinessNotificationStatus);
-
-
     /** Queries task and communication notices in a single pageable result set. */
     List<SysWorkflowTask> selectWorkflowNoticePage(@Param("userId") Long userId, @Param("query") SysWorkflowTask query,
             @Param("pendingStatus") Integer pendingStatus, @Param("doneStatus") Integer doneStatus,

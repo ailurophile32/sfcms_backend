@@ -76,14 +76,14 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
 {
     private static final String TABLE_NAME = "plan-supplier-witness-plan";
     private static final String SHEET_NAME = "供方见证计划";
-    private static final int MAX_NOTICE_WORK_DAYS = 365;
+    private static final int MAX_NOTICE_DAYS = 365;
     private static final int NUCLEAR_AGREEMENT_STATUS = 4;
     private static final String LIST_PERMISSION = "planManagement:supplierWitnessPlan:list";
     private static final String PROCESS_DICT = "customer_witness_process";
     private static final String WITNESS_POINT_DICT = "customer_witness_point";
     private static final String PHONE_PATTERN = "^[0-9+()\\-\\s]*$";
     private static final List<String> IMPORT_HEADERS = List.of("工号", "项目", "计划依据类型", "部件名称", "工序",
-            "见证点", "计划见证日期", "提前通知工作日", "提前通知时间", "负责人", "见证结果", "备注", "供方",
+            "见证点", "计划见证日期", "提前通知天数", "提前通知日期", "负责人", "见证结果", "备注", "供方",
             "供方联系人", "供方联系电话", "监理单位", "监理方代表", "监理联系电话", "采购条线负责人", "产品入库期",
             "是否已上MQCP平台");
     private static final Set<String> REQUIRED_HEADERS = Set.of("工号", "部件名称", "见证点");
@@ -120,8 +120,7 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
                 { "核电MQCP", 4 }, { "项目MPP，由服务事业部负责", 5 }, { "预投工号，事业部负责", 6 }
         }));
         meta.put("yesNoOptions", options(new Object[][] { { "否", 0 }, { "是", 1 } }));
-        meta.put("defaultNoticeWorkDays",
-                notificationService.getRuleAdvanceDays("IWP_AREA_CONFIRM_LEAD", 0));
+        meta.put("defaultNoticeDays", 0);
         return meta;
     }
 
@@ -512,9 +511,9 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
                 plan.setPlanProcess(text(excelRow, header, "工序", formatter));
                 plan.setWitnessPoint(text(excelRow, header, "见证点", formatter));
                 plan.setPlannedWitnessDate(parseDate(excelRow, header, "计划见证日期", formatter, row));
-                plan.setNoticeWorkDays(parseInteger(text(excelRow, header, "提前通知工作日", formatter), row,
-                        "提前通知工作日"));
-                plan.setNoticeDate(parseDate(excelRow, header, "提前通知时间", formatter, row));
+                plan.setNoticeDays(parseInteger(text(excelRow, header, "提前通知天数", formatter), row,
+                        "提前通知天数"));
+                plan.setNoticeDate(parseDate(excelRow, header, "提前通知日期", formatter, row));
                 plan.setOwnerName(text(excelRow, header, "负责人", formatter));
                 plan.setWitnessResult(parseOption(text(excelRow, header, "见证结果", formatter),
                         witnessResultValues(), row, "见证结果"));
@@ -740,11 +739,11 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
         {
             throw new ServiceException("见证点不能为空");
         }
-        if (plan.getNoticeWorkDays() < 0 || plan.getNoticeWorkDays() > MAX_NOTICE_WORK_DAYS)
+        if (plan.getNoticeDays() < 0 || plan.getNoticeDays() > MAX_NOTICE_DAYS)
         {
-            throw new ServiceException("提前通知工作日必须在0到365之间");
+            throw new ServiceException("提前通知天数必须在0到365之间");
         }
-        plan.setNoticeDate(calculateNoticeDate(plan.getPlannedWitnessDate(), plan.getNoticeWorkDays()));
+        plan.setNoticeDate(calculateNoticeDate(plan.getPlannedWitnessDate(), plan.getNoticeDays()));
         validatePhone(plan.getSupplierPhone(), "供方联系电话");
         validatePhone(plan.getSupervisionPhone(), "监理联系电话");
         validateSupplierDictionaries(plan);
@@ -794,15 +793,13 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
         plan.setSupervisionPhone(trim(plan.getSupervisionPhone()));
         plan.setPurchaseOwnerName(trim(plan.getPurchaseOwnerName()));
         plan.setRemark(trim(plan.getRemark()));
-        plan.setNoticeWorkDays(plan.getNoticeWorkDays() == null
-                ? notificationService.getRuleAdvanceDays("IWP_AREA_CONFIRM_LEAD", 0)
-                : plan.getNoticeWorkDays());
+        plan.setNoticeDays(plan.getNoticeDays() == null ? 0 : plan.getNoticeDays());
         plan.setWitnessResult(defaultInt(plan.getWitnessResult(), SfInternalWitnessResult.NOT_WITNESSED.getCode()));
         plan.setMqcpFlag(defaultInt(plan.getMqcpFlag(), 0));
     }
 
-    /** 按计划自身提前工作日重算通知日期，保存后不再受全局默认值追溯覆盖。 */
-    private Date calculateNoticeDate(Date plannedDate, Integer workDays)
+    /** 按计划自身提前自然日重算通知日期，保存后不再受全局默认值追溯覆盖。 */
+    private Date calculateNoticeDate(Date plannedDate, Integer noticeDays)
     {
         if (plannedDate == null)
         {
@@ -810,21 +807,7 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
         }
         Calendar calendar = Calendar.getInstance();
         calendar.setTime(plannedDate);
-        int remaining = Math.max(workDays == null ? 0 : workDays, 0);
-        while (remaining > 0)
-        {
-            calendar.add(Calendar.DAY_OF_MONTH, -1);
-            int day = calendar.get(Calendar.DAY_OF_WEEK);
-            if (day != Calendar.SATURDAY && day != Calendar.SUNDAY)
-            {
-                remaining--;
-            }
-        }
-        while (calendar.get(Calendar.DAY_OF_WEEK) == Calendar.SATURDAY
-                || calendar.get(Calendar.DAY_OF_WEEK) == Calendar.SUNDAY)
-        {
-            calendar.add(Calendar.DAY_OF_MONTH, -1);
-        }
+        calendar.add(Calendar.DAY_OF_MONTH, -Math.max(noticeDays == null ? 0 : noticeDays, 0));
         return calendar.getTime();
     }
 
@@ -851,7 +834,7 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
         target.setPlanProcess(source.getPlanProcess());
         target.setWitnessPoint(source.getWitnessPoint());
         target.setPlannedWitnessDate(source.getPlannedWitnessDate());
-        target.setNoticeWorkDays(source.getNoticeWorkDays());
+        target.setNoticeDays(source.getNoticeDays());
         target.setNoticeDate(source.getNoticeDate());
         target.setOwnerName(source.getOwnerName());
         target.setWitnessResult(source.getWitnessResult());
@@ -1358,8 +1341,8 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
         register(registry, "planProcess", "工序", 160, SfSupplierWitnessPlan::getPlanProcessLabel);
         register(registry, "witnessPoint", "见证点", 220, SfSupplierWitnessPlan::getWitnessPointLabel);
         register(registry, "plannedWitnessDate", "计划见证日期", 140, SfSupplierWitnessPlan::getPlannedWitnessDate);
-        register(registry, "noticeWorkDays", "提前通知工作日", 140, SfSupplierWitnessPlan::getNoticeWorkDays);
-        register(registry, "noticeDate", "提前通知时间", 140, SfSupplierWitnessPlan::getNoticeDate);
+        register(registry, "noticeDays", "提前通知天数", 140, SfSupplierWitnessPlan::getNoticeDays);
+        register(registry, "noticeDate", "提前通知日期", 140, SfSupplierWitnessPlan::getNoticeDate);
         register(registry, "ownerName", "负责人", 120, SfSupplierWitnessPlan::getOwnerName);
         register(registry, "witnessResult", "见证结果", 140, SfSupplierWitnessPlan::getWitnessResultLabel);
         register(registry, "supplierName", "供方", 180, SfSupplierWitnessPlan::getSupplierName);

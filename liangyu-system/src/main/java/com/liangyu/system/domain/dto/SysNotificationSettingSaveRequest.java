@@ -16,7 +16,6 @@ public class SysNotificationSettingSaveRequest
         private String ruleCode;
         private Boolean enabled;
         private Integer advanceDays;
-        private Integer dayMode;
         private String sendTime;
         private Integer nuclearDays;
         private Integer conventionalDays;

@@ -13,7 +13,7 @@ CREATE TABLE IF NOT EXISTS sf_supplier_witness_plan (
   plan_process varchar(100) NOT NULL DEFAULT '' COMMENT '工序，可空',
   witness_point varchar(100) NOT NULL COMMENT '见证点',
   planned_witness_date date DEFAULT NULL COMMENT '计划见证日期',
-  notice_work_days int unsigned NOT NULL DEFAULT 0 COMMENT '提前通知工作日',
+  notice_work_days int unsigned NOT NULL DEFAULT 0 COMMENT '提前通知天数',
   notice_date date DEFAULT NULL COMMENT '手工提前通知日期',
   owner_name varchar(64) NOT NULL DEFAULT '' COMMENT '负责人姓名快照',
   witness_result tinyint unsigned NOT NULL DEFAULT 0 COMMENT '见证结果（编码由后端元数据提供）',
@@ -47,6 +47,18 @@ CREATE TABLE IF NOT EXISTS sf_supplier_witness_plan (
   KEY idx_sf_swp_supplier (del_flag, supplier_name),
   KEY idx_sf_swp_current_notice (current_notice_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='供方见证计划';
+-- Java/前端接口字段为 noticeDays，数据库保留历史物理列 notice_work_days，避免老库升级前列表不可用。
+SET @sf_swp_notice_days_sql := IF(
+  EXISTS (SELECT 1 FROM information_schema.columns
+          WHERE table_schema = DATABASE() AND table_name = 'sf_supplier_witness_plan' AND column_name = 'notice_days')
+  AND NOT EXISTS (SELECT 1 FROM information_schema.columns
+          WHERE table_schema = DATABASE() AND table_name = 'sf_supplier_witness_plan' AND column_name = 'notice_work_days'),
+  'ALTER TABLE `sf_supplier_witness_plan` CHANGE COLUMN `notice_days` `notice_work_days` int unsigned NOT NULL DEFAULT 0 COMMENT ''提前通知天数''',
+  'SELECT 1'
+);
+PREPARE sf_swp_notice_days_stmt FROM @sf_swp_notice_days_sql;
+EXECUTE sf_swp_notice_days_stmt;
+DEALLOCATE PREPARE sf_swp_notice_days_stmt;
 
 CREATE TABLE IF NOT EXISTS sf_supplier_witness_plan_log (
   log_id bigint NOT NULL AUTO_INCREMENT,

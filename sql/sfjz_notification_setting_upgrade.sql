@@ -18,8 +18,7 @@ CREATE TABLE IF NOT EXISTS sys_notification_rule (
   rule_type TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '0待办 1通知 2预警',
   enabled_flag TINYINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '0停用 1启用',
   advance_days SMALLINT UNSIGNED DEFAULT NULL COMMENT '通用提前天数',
-  day_mode TINYINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '0自然日 1工作日',
-  send_time TIME DEFAULT NULL COMMENT '当日发送时刻',
+  send_time TIME DEFAULT NULL COMMENT '通知时间',
   nuclear_days SMALLINT UNSIGNED DEFAULT NULL COMMENT '核电类提前自然日',
   conventional_days SMALLINT UNSIGNED DEFAULT NULL COMMENT '常规类提前自然日',
   version INT UNSIGNED NOT NULL DEFAULT 0 COMMENT '乐观锁版本',
@@ -31,6 +30,16 @@ CREATE TABLE IF NOT EXISTS sys_notification_rule (
   PRIMARY KEY (rule_id),
   UNIQUE KEY uk_notification_rule_code (rule_code)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='通知预警规则配置';
+-- 历史版本曾使用 day_mode 区分日期口径；当前系统统一自然日，升级时移除该冗余列。
+SET @notification_rule_day_mode_drop_sql := IF(
+  EXISTS (SELECT 1 FROM information_schema.columns
+          WHERE table_schema = DATABASE() AND table_name = 'sys_notification_rule' AND column_name = 'day_mode'),
+  'ALTER TABLE sys_notification_rule DROP COLUMN day_mode',
+  'SELECT 1'
+);
+PREPARE notification_rule_day_mode_drop_stmt FROM @notification_rule_day_mode_drop_sql;
+EXECUTE notification_rule_day_mode_drop_stmt;
+DEALLOCATE PREPARE notification_rule_day_mode_drop_stmt;
 
 CREATE TABLE IF NOT EXISTS sys_notification_rule_recipient (
   recipient_id BIGINT NOT NULL AUTO_INCREMENT,
@@ -113,24 +122,46 @@ CREATE TABLE IF NOT EXISTS sys_notification_sync_job (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='通知存量校准任务';
 
 INSERT IGNORE INTO sys_notification_rule
-  (rule_code, rule_name, rule_type, enabled_flag, advance_days, day_mode, send_time, nuclear_days, conventional_days, remark)
+  (rule_code, rule_name, rule_type, enabled_flag, advance_days, send_time, nuclear_days, conventional_days, remark)
 VALUES
-  ('TODO_DUE_SOON', '待办临期提醒', 0, 1, 2, 0, NULL, NULL, NULL, '厂内和供方见证计划按计划见证日期自然日提醒'),
-  ('WITNESS_ADVANCE_INTERNAL', '厂内见证计划提前通知', 1, 1, NULL, 0, '08:00:00', NULL, NULL, '排除周末后发送'),
-  ('WITNESS_ADVANCE_SUPPLIER', '供方见证计划提前通知', 1, 1, NULL, 0, '08:00:00', NULL, NULL, '按计划通知日期发送给唯一匹配联系人'),
-  ('IWP_AREA_CONFIRM_LEAD', '工区确认待办提前量', 0, 1, 0, 1, NULL, NULL, NULL, '作为新建厂内和供方见证计划的提前工作日默认值'),
-  ('IWP_JOB_AGGREGATE', '工号聚合下达消息', 1, 0, NULL, 0, NULL, NULL, NULL, '已停用，每条见证计划分别通知'),
-  ('AGREEMENT_UNSIGNED', '监造协议未签订提醒', 2, 0, NULL, 0, NULL, NULL, NULL, '固定人员接收'),
-  ('DQT_UPLOAD', '电气通上传提醒', 1, 0, NULL, 0, NULL, NULL, NULL, '固定人员接收'),
-  ('IWP_UNLINKED_NOTICE', '未关联通知单预警', 2, 1, NULL, 0, NULL, 3, 1, '核电与常规项目分别配置');
+  ('TODO_DUE_SOON', '待办临期提醒', 0, 1, 2, NULL, NULL, NULL, '流程待办按节点办理时限自然日提醒'),
+  ('WITNESS_ADVANCE_INTERNAL', '厂内见证计划提前通知', 1, 1, NULL, '08:00:00', NULL, NULL, '按提前通知日期当天通知时间发送'),
+  ('IWP_AREA_CONFIRM_LEAD', '工区确认待办提前量', 0, 1, 0, NULL, NULL, NULL, '工区确认待办按提前通知日期减本天数触发'),
+  ('IWP_JOB_AGGREGATE', '工号聚合下达消息', 1, 0, NULL, NULL, NULL, NULL, '已停用，每条见证计划分别通知'),
+  ('AGREEMENT_UNSIGNED', '监造协议未签订提醒', 2, 0, NULL, NULL, NULL, NULL, '固定人员接收'),
+  ('DQT_UPLOAD', '电气通上传提醒', 1, 0, NULL, NULL, NULL, NULL, '固定人员接收'),
+  ('IWP_UNLINKED_NOTICE', '未关联通知单预警', 2, 1, NULL, NULL, 3, 1, '核电与常规项目分别配置');
 
--- 已有环境同步启用供方按计划提醒并永久停用工号聚合，保留其它管理员配置。
+-- 已有环境停用供方按计划提醒并永久停用工号聚合，保留其它管理员配置。
 UPDATE sys_notification_rule
-SET enabled_flag = 1, remark = '按计划通知日期发送给唯一匹配联系人', update_time = NOW()
+SET enabled_flag = 0, remark = '已停用，供方见证计划不再按提前通知日期推送提醒', update_time = NOW()
 WHERE rule_code = 'WITNESS_ADVANCE_SUPPLIER';
+UPDATE sys_notification_rule
+SET remark = '流程待办按节点办理时限自然日提醒', update_time = NOW()
+WHERE rule_code = 'TODO_DUE_SOON';
 UPDATE sys_notification_rule
 SET enabled_flag = 0, remark = '已停用，每条见证计划分别通知', update_time = NOW()
 WHERE rule_code = 'IWP_JOB_AGGREGATE';
+UPDATE sys_notification_rule
+SET remark = '工区确认待办按提前通知日期减本天数触发', update_time = NOW()
+WHERE rule_code = 'IWP_AREA_CONFIRM_LEAD';
+
+UPDATE sys_business_notification
+SET notification_status = 3,
+    close_reason = '供方提前通知规则已停用',
+    close_time = NOW(),
+    update_time = NOW()
+WHERE rule_code = 'WITNESS_ADVANCE_SUPPLIER'
+  AND notification_status IN (0, 1);
+
+UPDATE sys_business_notification
+SET notification_status = 3,
+    close_reason = '流程待办临期已改由任务字段计算',
+    close_time = NOW(),
+    update_time = NOW()
+WHERE rule_code = 'TODO_DUE_SOON'
+  AND business_type IN ('INTERNAL_WITNESS_PLAN', 'SUPPLIER_WITNESS_PLAN')
+  AND notification_status IN (0, 1);
 
 INSERT INTO sys_notification_sync_job
   (job_type, rule_version, job_status, total_count, processed_count, retry_count,
@@ -144,6 +175,16 @@ WHERE NOT EXISTS (
 );
 
 -- 2. 工作流待办增加延迟激活状态、临期阶段和到期扫描索引
+SET @task_due_time_comment_sql := IF(
+  EXISTS (SELECT 1 FROM information_schema.COLUMNS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sys_workflow_task' AND COLUMN_NAME = 'due_time'),
+  'ALTER TABLE sys_workflow_task MODIFY COLUMN due_time DATETIME DEFAULT NULL COMMENT ''逾期开始时间，按待办发出时间和节点办理时限派生''',
+  'SELECT 1'
+);
+PREPARE task_due_time_comment_stmt FROM @task_due_time_comment_sql;
+EXECUTE task_due_time_comment_stmt;
+DEALLOCATE PREPARE task_due_time_comment_stmt;
+
 SET @task_notify_status_exists := (
   SELECT COUNT(*) FROM information_schema.COLUMNS
   WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sys_workflow_task' AND COLUMN_NAME = 'notify_status'
@@ -155,12 +196,23 @@ PREPARE task_notify_status_stmt FROM @task_notify_status_sql;
 EXECUTE task_notify_status_stmt;
 DEALLOCATE PREPARE task_notify_status_stmt;
 
+SET @task_due_soon_time_exists := (
+  SELECT COUNT(*) FROM information_schema.COLUMNS
+  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sys_workflow_task' AND COLUMN_NAME = 'due_soon_time'
+);
+SET @task_due_soon_time_sql := IF(@task_due_soon_time_exists = 0,
+  'ALTER TABLE sys_workflow_task ADD COLUMN due_soon_time DATETIME DEFAULT NULL COMMENT ''临期开始时间，按待办发出时间、节点办理时限和临期提前天数派生'' AFTER due_time',
+  'SELECT 1');
+PREPARE task_due_soon_time_stmt FROM @task_due_soon_time_sql;
+EXECUTE task_due_soon_time_stmt;
+DEALLOCATE PREPARE task_due_soon_time_stmt;
+
 SET @task_remind_stage_exists := (
   SELECT COUNT(*) FROM information_schema.COLUMNS
   WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sys_workflow_task' AND COLUMN_NAME = 'deadline_remind_stage'
 );
 SET @task_remind_stage_sql := IF(@task_remind_stage_exists = 0,
-  'ALTER TABLE sys_workflow_task ADD COLUMN deadline_remind_stage TINYINT UNSIGNED NOT NULL DEFAULT 0 COMMENT ''0未临期 1临期 2逾期'' AFTER due_time',
+  'ALTER TABLE sys_workflow_task ADD COLUMN deadline_remind_stage TINYINT UNSIGNED NOT NULL DEFAULT 0 COMMENT ''0未临期 1临期 2逾期'' AFTER due_soon_time',
   'SELECT 1');
 PREPARE task_remind_stage_stmt FROM @task_remind_stage_sql;
 EXECUTE task_remind_stage_stmt;
@@ -176,6 +228,69 @@ SET @task_notify_index_sql := IF(@task_notify_index_exists = 0,
 PREPARE task_notify_index_stmt FROM @task_notify_index_sql;
 EXECUTE task_notify_index_stmt;
 DEALLOCATE PREPARE task_notify_index_stmt;
+
+SET @task_user_deadline_index_exists := (
+  SELECT COUNT(*) FROM information_schema.STATISTICS
+  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sys_workflow_task' AND INDEX_NAME = 'idx_workflow_task_user_deadline'
+);
+SET @task_user_deadline_index_sql := IF(@task_user_deadline_index_exists = 0,
+  'ALTER TABLE sys_workflow_task ADD INDEX idx_workflow_task_user_deadline (assignee_user_id, record_type, del_flag, task_status, notify_status, deadline_remind_stage, due_soon_time, due_time, task_id)',
+  'SELECT 1');
+PREPARE task_user_deadline_index_stmt FROM @task_user_deadline_index_sql;
+EXECUTE task_user_deadline_index_stmt;
+DEALLOCATE PREPARE task_user_deadline_index_stmt;
+
+SET @task_refresh_due_soon_index_exists := (
+  SELECT COUNT(*) FROM information_schema.STATISTICS
+  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sys_workflow_task' AND INDEX_NAME = 'idx_workflow_task_refresh_due_soon'
+);
+SET @task_refresh_due_soon_index_sql := IF(@task_refresh_due_soon_index_exists = 0,
+  'ALTER TABLE sys_workflow_task ADD INDEX idx_workflow_task_refresh_due_soon (notify_status, task_status, record_type, del_flag, due_soon_time, due_time, task_id)',
+  'SELECT 1');
+PREPARE task_refresh_due_soon_index_stmt FROM @task_refresh_due_soon_index_sql;
+EXECUTE task_refresh_due_soon_index_stmt;
+DEALLOCATE PREPARE task_refresh_due_soon_index_stmt;
+
+SET @task_refresh_due_index_exists := (
+  SELECT COUNT(*) FROM information_schema.STATISTICS
+  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sys_workflow_task' AND INDEX_NAME = 'idx_workflow_task_refresh_due'
+);
+SET @task_refresh_due_index_sql := IF(@task_refresh_due_index_exists = 0,
+  'ALTER TABLE sys_workflow_task ADD INDEX idx_workflow_task_refresh_due (notify_status, task_status, record_type, del_flag, due_time, task_id)',
+  'SELECT 1');
+PREPARE task_refresh_due_index_stmt FROM @task_refresh_due_index_sql;
+EXECUTE task_refresh_due_index_stmt;
+DEALLOCATE PREPARE task_refresh_due_index_stmt;
+
+UPDATE sys_workflow_task t
+LEFT JOIN sys_notification_rule r ON r.rule_code = 'TODO_DUE_SOON'
+SET t.due_soon_time = CASE
+      WHEN r.enabled_flag = 1 AND COALESCE(r.advance_days, 0) > 0
+           AND t.notify_time IS NOT NULL AND t.due_time IS NOT NULL
+      THEN CASE
+           WHEN r.advance_days >= GREATEST(DATEDIFF(DATE(t.due_time), DATE(t.notify_time)) - 1, 0)
+           THEN t.notify_time
+           ELSE TIMESTAMP(DATE_SUB(DATE(t.due_time), INTERVAL r.advance_days DAY))
+           END
+      ELSE NULL END,
+    t.deadline_remind_stage = CASE
+      WHEN t.due_time <= NOW() THEN 2
+      WHEN r.enabled_flag = 1 AND COALESCE(r.advance_days, 0) > 0
+           AND t.notify_time IS NOT NULL AND t.due_time IS NOT NULL
+           AND CASE
+               WHEN r.advance_days >= GREATEST(DATEDIFF(DATE(t.due_time), DATE(t.notify_time)) - 1, 0)
+               THEN t.notify_time
+               ELSE TIMESTAMP(DATE_SUB(DATE(t.due_time), INTERVAL r.advance_days DAY))
+               END <= NOW()
+           AND t.due_time > NOW()
+      THEN 1
+      ELSE 0 END,
+    t.update_time = NOW()
+WHERE t.record_type = 0
+  AND t.task_status = 0
+  AND COALESCE(t.notify_status, 1) = 1
+  AND t.del_flag = '0'
+  AND t.due_time IS NOT NULL;
 
 -- 3. 待办创建、激活、完成、转办、撤回和阅读变化时递增用户通知版本
 DROP TRIGGER IF EXISTS trg_workflow_task_notification_insert;
@@ -269,13 +384,12 @@ WHERE @notification_menu_id IS NOT NULL
   AND NOT EXISTS (SELECT 1 FROM sys_menu WHERE perms = 'system:notificationSetting:reset');
 
 -- 5. 执行结果核对
-SELECT rule_code, rule_name, rule_type, enabled_flag, advance_days, day_mode,
+SELECT rule_code, rule_name, rule_type, enabled_flag, advance_days,
        TIME_FORMAT(send_time, '%H:%i') AS send_time, nuclear_days, conventional_days, version
 FROM sys_notification_rule
 WHERE rule_code IN (
-  'TODO_DUE_SOON', 'WITNESS_ADVANCE_INTERNAL', 'WITNESS_ADVANCE_SUPPLIER',
-  'IWP_AREA_CONFIRM_LEAD', 'IWP_JOB_AGGREGATE', 'AGREEMENT_UNSIGNED',
-  'DQT_UPLOAD', 'IWP_UNLINKED_NOTICE'
+  'TODO_DUE_SOON', 'WITNESS_ADVANCE_INTERNAL', 'IWP_AREA_CONFIRM_LEAD',
+  'IWP_JOB_AGGREGATE', 'AGREEMENT_UNSIGNED', 'DQT_UPLOAD', 'IWP_UNLINKED_NOTICE'
 )
 ORDER BY rule_id;
 

@@ -12,7 +12,7 @@
         <result property="planProcess" column="plan_process"/>
         <result property="witnessPoint" column="witness_point"/>
         <result property="plannedWitnessDate" column="planned_witness_date"/>
-        <result property="noticeWorkDays" column="notice_work_days"/>
+        <result property="noticeDays" column="notice_days"/>
         <result property="noticeDate" column="notice_date"/>
         <result property="ownerName" column="owner_name"/>
         <result property="witnessResult" column="witness_result"/>
@@ -59,7 +59,8 @@
     </resultMap>
 
     <sql id="selectSupplierWitnessPlanVo">
-        select p.*, case when p.current_notice_id is null then 1 else 0 end as editable,
+        select p.*, p.notice_work_days as notice_days,
+               case when p.current_notice_id is null then 1 else 0 end as editable,
                case when p.current_notice_id is null then null else '存在有效见证通知单，请先终止或作废通知单后再修改计划' end as readonly_reason
         from sf_supplier_witness_plan p
     </sql>
@@ -113,7 +114,7 @@
             version, del_flag, create_by, create_time, update_time, remark
         ) values (
             #{activeKey}, #{jobNo}, #{projectName}, #{planBasis}, #{componentName}, #{planProcess}, #{witnessPoint},
-            #{plannedWitnessDate}, #{noticeWorkDays}, #{noticeDate}, #{ownerName}, #{witnessResult}, #{supplierName},
+            #{plannedWitnessDate}, #{noticeDays}, #{noticeDate}, #{ownerName}, #{witnessResult}, #{supplierName},
             #{supplierContact}, #{supplierPhone}, #{supervisionUnit}, #{supervisionRepresentative}, #{supervisionPhone},
             #{purchaseOwnerName}, #{productStorageDate}, #{mqcpFlag}, #{isNuclear}, #{planStatus}, #{noticeVersion},
             #{version}, '0', #{createBy}, sysdate(), sysdate(), #{remark}
@@ -124,7 +125,7 @@
         update sf_supplier_witness_plan set
             active_key = #{activeKey}, job_no = #{jobNo}, project_name = #{projectName}, plan_basis = #{planBasis},
             component_name = #{componentName}, plan_process = #{planProcess}, witness_point = #{witnessPoint},
-            planned_witness_date = #{plannedWitnessDate}, notice_work_days = #{noticeWorkDays}, notice_date = #{noticeDate},
+            planned_witness_date = #{plannedWitnessDate}, notice_work_days = #{noticeDays}, notice_date = #{noticeDate},
             owner_name = #{ownerName}, witness_result = #{witnessResult}, supplier_name = #{supplierName},
             supplier_contact = #{supplierContact}, supplier_phone = #{supplierPhone}, supervision_unit = #{supervisionUnit},
             supervision_representative = #{supervisionRepresentative}, supervision_phone = #{supervisionPhone},

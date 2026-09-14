@@ -97,7 +97,7 @@ class SfDictDataServiceImplTest
 
             assertTrue(dispatchSql.contains("from sf_supervision_agreement a"));
             assertTrue(dispatchSql.contains("as owner_name"));
-            assertTrue(dispatchSql.contains("as notice_work_days"));
+            assertTrue(dispatchSql.contains("as notice_days"));
             assertTrue(dispatchSql.contains("null as plan_basis"));
             assertTrue(dispatchSql.contains("0 as is_ab"));
             assertTrue(dispatchSql.contains("'否' as is_ab_label"));

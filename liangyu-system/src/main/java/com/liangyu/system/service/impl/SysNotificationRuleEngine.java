@@ -3,7 +3,6 @@ package com.liangyu.system.service.impl;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -14,51 +13,80 @@ import java.util.HexFormat;
 /**
  * 通知规则的确定性日期与幂等键计算器。
  *
- * <p>工作日按当前业务口径仅排除周六、周日；该类不访问数据库，供保存校准和Quartz派发共用。</p>
+ * <p>提前量统一按自然日扣减；该类不访问数据库，供保存校准和Quartz派发共用。</p>
  */
 public final class SysNotificationRuleEngine
 {
+    public static final int DEADLINE_STAGE_NORMAL = 0;
+    public static final int DEADLINE_STAGE_SOON = 1;
+    public static final int DEADLINE_STAGE_OVERDUE = 2;
+
     private SysNotificationRuleEngine()
     {
     }
 
-    /** 从基准日期向前扣减工作日；基准落在周末时先回退到最近工作日。 */
-    public static LocalDate subtractWeekdays(LocalDate baseDate, int workDays)
+    /** 从基准日期向前扣减自然日。 */
+    public static LocalDate subtractDays(LocalDate baseDate, int days)
     {
         if (baseDate == null)
         {
             return null;
         }
-        if (workDays < 0)
+        if (days < 0)
         {
-            throw new IllegalArgumentException("工作日提前量不能小于0");
+            throw new IllegalArgumentException("自然日提前量不能小于0");
         }
-        LocalDate result = baseDate;
-        while (isWeekend(result))
-        {
-            result = result.minusDays(1);
-        }
-        int remaining = workDays;
-        while (remaining > 0)
-        {
-            result = result.minusDays(1);
-            if (!isWeekend(result))
-            {
-                remaining--;
-            }
-        }
-        return result;
+        return baseDate.minusDays(days);
     }
 
-    /** 计算工区确认待办的可见时刻；0天表示调用时立即可见，其余按计划提前通知日期倒推。 */
-    public static LocalDateTime areaConfirmTrigger(LocalDate noticeDate, int workDays, LocalTime sendTime)
+    /** 计算工区确认待办的可见时刻；0天表示提前通知日期当天按规则通知时间可见。 */
+    public static LocalDateTime areaConfirmTrigger(LocalDate noticeDate, int days, LocalTime sendTime)
     {
-        if (noticeDate != null && workDays == 0)
-        {
-            return LocalDateTime.now();
-        }
-        LocalDate triggerDate = subtractWeekdays(noticeDate, workDays);
+        LocalDate triggerDate = subtractDays(noticeDate, days);
         return triggerDate == null ? null : triggerDate.atTime(sendTime == null ? LocalTime.MIDNIGHT : sendTime);
+    }
+
+    /** 计算流程待办逾期开始时间；待办发出当天不计入办理时限。 */
+    public static LocalDateTime workflowTaskDueTime(LocalDateTime notifyTime, int deadlineDays)
+    {
+        if (notifyTime == null || deadlineDays <= 0)
+        {
+            return null;
+        }
+        return notifyTime.toLocalDate().plusDays(deadlineDays + 1L).atStartOfDay();
+    }
+
+    /** 计算流程待办临期开始时间；N 大于等于办理时限时发出即临期。 */
+    public static LocalDateTime workflowTaskDueSoonTime(LocalDateTime notifyTime, LocalDateTime dueTime,
+            int deadlineDays, int advanceDays, boolean enabled)
+    {
+        if (!enabled || notifyTime == null || dueTime == null || deadlineDays <= 0 || advanceDays <= 0)
+        {
+            return null;
+        }
+        if (advanceDays >= deadlineDays)
+        {
+            return notifyTime;
+        }
+        return dueTime.minusDays(advanceDays);
+    }
+
+    /** 按当前时间、临期开始和逾期开始时间派生待办阶段。 */
+    public static int workflowTaskDeadlineStage(LocalDateTime now, LocalDateTime dueTime, LocalDateTime dueSoonTime)
+    {
+        if (now == null)
+        {
+            return DEADLINE_STAGE_NORMAL;
+        }
+        if (dueTime != null && !now.isBefore(dueTime))
+        {
+            return DEADLINE_STAGE_OVERDUE;
+        }
+        if (dueSoonTime != null && !now.isBefore(dueSoonTime))
+        {
+            return DEADLINE_STAGE_SOON;
+        }
+        return DEADLINE_STAGE_NORMAL;
     }
 
     /**
@@ -83,11 +111,5 @@ public final class SysNotificationRuleEngine
         {
             throw new IllegalStateException("SHA-256算法不可用", e);
         }
-    }
-
-    private static boolean isWeekend(LocalDate date)
-    {
-        DayOfWeek day = date.getDayOfWeek();
-        return day == DayOfWeek.SATURDAY || day == DayOfWeek.SUNDAY;
     }
 }

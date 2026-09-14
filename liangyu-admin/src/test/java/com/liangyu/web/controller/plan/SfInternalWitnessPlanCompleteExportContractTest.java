@@ -47,7 +47,7 @@ class SfInternalWitnessPlanCompleteExportContractTest
                 .mapToObj(index -> header.getCell(index).getStringCellValue()).toList();
             assertEquals(List.of(
                 "工号", "项目", "计划依据", "部件名称", "工序", "见证点", "计划见证日期",
-                "提前通知工作日", "提前通知时间", "负责人", "计划状态", "见证状态", "是否AB", "工区",
+                "提前通知天数", "提前通知日期", "负责人", "计划状态", "见证状态", "是否AB", "工区",
                 "匹配修正", "启动网上见证流程", "责任工区/处室", "原因", "序号", "见证通知日期",
                 "NCR/关联单号", "关联通知单", "关联工作联系单", "附件", "计划匹配状态"), actual);
         }

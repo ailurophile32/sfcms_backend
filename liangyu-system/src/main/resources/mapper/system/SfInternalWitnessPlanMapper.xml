@@ -23,7 +23,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="witnessPointName"   column="witness_point_name"  />
         <result property="witnessPointType"   column="witness_point_type"  />
         <result property="plannedWitnessDate" column="planned_witness_date"/>
-        <result property="noticeWorkDays"     column="notice_work_days"    />
+        <result property="noticeDays"         column="notice_days"        />
         <result property="noticeDate"         column="notice_date"         />
         <result property="ownerUserId"        column="owner_user_id"       />
         <result property="ownerName"          column="owner_name"          />
@@ -62,7 +62,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                p.plan_basis,
                p.component_name, p.plan_process_value, p.plan_process_name,
                p.witness_point_value, p.witness_point_name, p.witness_point_type,
-               p.planned_witness_date, p.notice_work_days, p.notice_date, p.owner_user_id, p.owner_name,
+               p.planned_witness_date, p.notice_work_days as notice_days, p.notice_date,
+               p.owner_user_id, p.owner_name,
                p.plan_status, p.witness_result, p.is_ab, p.work_area_value, p.work_area_name,
                p.match_offset, p.online_flow_flag,
                p.responsible_area_json, p.reason, p.serial_no, p.witness_notice_date, p.ncr_no,
@@ -148,7 +149,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             #{activeKey}, #{jobNo}, #{projectName}, #{planBasis}, #{componentName},
             #{planProcessValue}, #{planProcessName},
             #{witnessPointValue}, #{witnessPointName}, #{witnessPointType},
-            #{plannedWitnessDate}, #{noticeWorkDays}, #{noticeDate}, #{ownerUserId}, #{ownerName},
+            #{plannedWitnessDate}, #{noticeDays}, #{noticeDate}, #{ownerUserId}, #{ownerName},
             #{planStatus}, #{witnessResult}, #{isAb}, #{workAreaValue}, #{workAreaName},
             #{matchOffset}, #{onlineFlowFlag}, #{responsibleAreaJson},
             #{reason}, #{serialNo}, #{witnessNoticeDate}, #{ncrNo}, #{linkedNoticeNo}, #{linkedWorkOrderNo}, #{attachmentJson},
@@ -178,7 +179,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             witness_point_name = #{witnessPointName},
             witness_point_type = #{witnessPointType},
             planned_witness_date = #{plannedWitnessDate},
-            notice_work_days = #{noticeWorkDays},
+            notice_work_days = #{noticeDays},
             notice_date = #{noticeDate},
             owner_user_id = #{ownerUserId},
             owner_name = #{ownerName},
@@ -306,7 +307,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <select id="selectDispatchJobOptions" resultMap="SfInternalWitnessPlanResult">
         select min(d.plan_id) as source_plan_id, min(d.detail_id) as source_detail_id, 1 as source_type,
-               d.job_no, max(ifnull(d.product_type, '')) as project_name, count(1) as notice_work_days,
+               d.job_no, max(ifnull(d.product_type, '')) as project_name, count(1) as notice_days,
                null as plan_basis,
                (
                    select a.owner_names
@@ -352,7 +353,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                    from sf_dispatch_plan_detail dc
                    where dc.del_flag = '0'
                      and dc.job_no = d.job_no
-               ) as notice_work_days,
+               ) as notice_days,
                (
                    select a.owner_names
                    from sf_supervision_agreement a

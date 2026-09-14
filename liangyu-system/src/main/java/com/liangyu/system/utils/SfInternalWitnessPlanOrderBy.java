@@ -14,7 +14,7 @@ public final class SfInternalWitnessPlanOrderBy
             Map.entry("planProcessValue", "p.plan_process_value"),
             Map.entry("witnessPointValue", "p.witness_point_value"),
             Map.entry("plannedWitnessDate", "p.planned_witness_date"),
-            Map.entry("noticeWorkDays", "p.notice_work_days"),
+            Map.entry("noticeDays", "p.notice_work_days"),
             Map.entry("noticeDate", "p.notice_date"),
             Map.entry("ownerName", "p.owner_name"),
             Map.entry("planStatus", "p.plan_status"),

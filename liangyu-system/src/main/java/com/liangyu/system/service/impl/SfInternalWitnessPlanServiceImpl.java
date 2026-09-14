@@ -144,8 +144,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         meta.put("planProcessOptions", dictOptions(PLAN_PROCESS_DICT, false));
         meta.put("witnessPointOptions", dictOptions(WITNESS_POINT_DICT, false));
         meta.put("witnessResultOptions", dictOptions(WITNESS_RESULT_DICT, true));
-        meta.put("defaultNoticeWorkDays",
-                notificationService.getRuleAdvanceDays("IWP_AREA_CONFIRM_LEAD", 0));
+        meta.put("defaultNoticeDays", 0);
         JSONArray nodes = readEnabledNodesOrEmpty();
         meta.put("workflowNodes", workflowNodes(nodes));
         meta.put("firstNodeHasAssignees", firstNodeHasAssignees(nodes));
@@ -319,9 +318,9 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             SfInternalWitnessPlan::getWitnessPointType));
         registry.put("plannedWitnessDate", registeredColumn("plannedWitnessDate", "计划见证日期", 140,
             plan -> formatExportDate(plan.getPlannedWitnessDate())));
-        registry.put("noticeWorkDays", registeredColumn("noticeWorkDays", "提前通知工作日", 140,
-            SfInternalWitnessPlan::getNoticeWorkDays));
-        registry.put("noticeDate", registeredColumn("noticeDate", "提前通知时间", 150,
+        registry.put("noticeDays", registeredColumn("noticeDays", "提前通知天数", 140,
+            SfInternalWitnessPlan::getNoticeDays));
+        registry.put("noticeDate", registeredColumn("noticeDate", "提前通知日期", 150,
             plan -> formatExportDate(plan.getNoticeDate())));
         registry.put("ownerName", registeredColumn("ownerName", "负责人", 110,
             SfInternalWitnessPlan::getOwnerName));
@@ -391,7 +390,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
                 Comparator.nullsLast(String::compareTo));
             case "plannedWitnessDate" -> Comparator.comparing(SfInternalWitnessPlan::getPlannedWitnessDate,
                 Comparator.nullsLast(Date::compareTo));
-            case "noticeWorkDays" -> Comparator.comparing(SfInternalWitnessPlan::getNoticeWorkDays,
+            case "noticeDays" -> Comparator.comparing(SfInternalWitnessPlan::getNoticeDays,
                 Comparator.nullsLast(Integer::compareTo));
             case "noticeDate" -> Comparator.comparing(SfInternalWitnessPlan::getNoticeDate,
                 Comparator.nullsLast(Date::compareTo));
@@ -566,7 +565,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         if (writeWitnessDate)
         {
             current.setPlannedWitnessDate(request.getPlannedWitnessDate());
-            current.setNoticeDate(calculateNoticeDate(current.getPlannedWitnessDate(), current.getNoticeWorkDays()));
+            current.setNoticeDate(calculateNoticeDate(current.getPlannedWitnessDate(), current.getNoticeDays()));
         }
         SysWorkflowInstance active = requireWorkflowInstance(current);
         requireCurrentNodeHasAssignees(active, userId);
@@ -2616,10 +2615,8 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             plan.setMatchStatus(plan.getSourceType() == SfInternalWitnessPlanSourceType.MANUAL.getCode()
                     ? SfInternalWitnessMatchStatus.MANUAL.getCode() : SfInternalWitnessMatchStatus.MATCHED.getCode());
         }
-        plan.setNoticeWorkDays(plan.getNoticeWorkDays() == null
-                ? notificationService.getRuleAdvanceDays("IWP_AREA_CONFIRM_LEAD", 0)
-                : plan.getNoticeWorkDays());
-        plan.setNoticeDate(calculateNoticeDate(plan.getPlannedWitnessDate(), plan.getNoticeWorkDays()));
+        plan.setNoticeDays(plan.getNoticeDays() == null ? 0 : plan.getNoticeDays());
+        plan.setNoticeDate(calculateNoticeDate(plan.getPlannedWitnessDate(), plan.getNoticeDays()));
         plan.setIsAb(plan.getIsAb() == null ? 0 : plan.getIsAb());
         plan.setMatchOffset(plan.getMatchOffset() == null ? 0 : plan.getMatchOffset());
         plan.setOnlineFlowFlag(plan.getOnlineFlowFlag() == null ? 1 : plan.getOnlineFlowFlag());
@@ -2998,7 +2995,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         return "";
     }
 
-    private Date calculateNoticeDate(Date plannedDate, Integer workDays)
+    private Date calculateNoticeDate(Date plannedDate, Integer noticeDays)
     {
         if (plannedDate == null)
         {
@@ -3006,21 +3003,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         }
         Calendar calendar = Calendar.getInstance();
         calendar.setTime(plannedDate);
-        int remaining = Math.max(workDays == null ? 0 : workDays, 0);
-        while (remaining > 0)
-        {
-            calendar.add(Calendar.DAY_OF_MONTH, -1);
-            int dayOfWeek = calendar.get(Calendar.DAY_OF_WEEK);
-            if (dayOfWeek != Calendar.SATURDAY && dayOfWeek != Calendar.SUNDAY)
-            {
-                remaining--;
-            }
-        }
-        while (calendar.get(Calendar.DAY_OF_WEEK) == Calendar.SATURDAY
-                || calendar.get(Calendar.DAY_OF_WEEK) == Calendar.SUNDAY)
-        {
-            calendar.add(Calendar.DAY_OF_MONTH, -1);
-        }
+        calendar.add(Calendar.DAY_OF_MONTH, -Math.max(noticeDays == null ? 0 : noticeDays, 0));
         return calendar.getTime();
     }
 

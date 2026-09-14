@@ -54,8 +54,10 @@ public class SysWorkflowTask extends BaseEntity
     private String formPath;
     private String projectName;
     private String jobNo;
-    /** 计划办结时间，按节点 deadlineDays 派生用于逾期统计。 */
+    /** 逾期开始时间，按待办发出时间和节点 deadlineDays 派生。 */
     private Date dueTime;
+    /** 临期开始时间，按待办发出时间、节点 deadlineDays 和通知设置提前天数派生。 */
+    private Date dueSoonTime;
     /** 0 未临期、1 临期、2 逾期。 */
     private Integer deadlineRemindStage;
     private Boolean overdue;
