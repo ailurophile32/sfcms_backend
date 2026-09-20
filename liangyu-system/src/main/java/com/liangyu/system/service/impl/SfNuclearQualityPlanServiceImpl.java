@@ -91,6 +91,9 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     private static final String COVER_REVIEWED_BY = "reviewedBy";
     private static final String COVER_APPROVED_BY = "approvedBy";
     private static final Pattern CNNC_UNIT_PATTERN = Pattern.compile("\\d+\\s*号");
+    private static final Pattern CGN_SEQUENCE_PATTERN = Pattern.compile("\\d+(?:[.．。]\\d+)*");
+    private static final int CNNC_QUALITY_ROW_WIDTH = 13;
+    private static final Set<String> IMPORT_POINT_VALUES = Set.of("R", "W", "H");
     private static final String[] CNNC_HEADER_STOP_LABELS = new String[] {
             "机组号", "质量计划编号", "核安全等级", "版本", "质保等级", "规范等级", "图号", "内部编号",
             "零部件名称", "零部件材料", "符号说明"
@@ -1053,6 +1056,14 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         {
             throw new ServiceException("导入失败：未识别到工序明细");
         }
+        if (Integer.valueOf(TEMPLATE_CGN).equals(template))
+        {
+            validateCgnProcessRows(rows, true);
+        }
+        else if (Integer.valueOf(TEMPLATE_CNNC).equals(template))
+        {
+            validateCnncQualityRows(rows, true);
+        }
         JSONObject result = new JSONObject();
         result.put("templateType", template);
         result.put(Integer.valueOf(TEMPLATE_CGN).equals(template) ? "processRows" : "qualityRows", rows);
@@ -1070,6 +1081,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         {
             throw new ServiceException("导入失败：未识别到广核质量计划明细");
         }
+        validateCgnProcessRows(result.getJSONArray("processRows"), true);
         return result;
     }
 
@@ -1082,6 +1094,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         {
             throw new ServiceException("导入失败：未识别到中核质量计划明细");
         }
+        validateCnncQualityRows(result.getJSONArray("qualityRows"), true);
         return result;
     }
 
@@ -1371,16 +1384,15 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         {
             throw new ServiceException("请至少填写一条工序/质量控制点");
         }
-        for (int i = 0; i < rows.size(); i++)
+        if (Integer.valueOf(TEMPLATE_CGN).equals(plan.getTemplateType()))
         {
-            JSONObject row = rows.getJSONObject(i);
-            String text = Integer.valueOf(TEMPLATE_CGN).equals(plan.getTemplateType())
-                    ? first(row.getString("desc"), row.getString("appDocNo"))
-                    : first(row.getString("procedure"), row.getString("docNo"));
-            if (!StringUtils.isEmpty(text))
-            {
-                return;
-            }
+            validateCgnProcessRows(rows, false);
+            return;
+        }
+        if (Integer.valueOf(TEMPLATE_CNNC).equals(plan.getTemplateType()))
+        {
+            validateCnncQualityRows(rows, false);
+            return;
         }
         throw new ServiceException("请至少填写一条工序/质量控制点");
     }
@@ -2003,33 +2015,100 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     private JSONArray readCgnProcessRows(List<List<String>> table)
     {
         JSONArray rows = new JSONArray();
-        for (List<String> sourceRow : table)
+        int startRow = findCgnDetailStartRow(table);
+        if (startRow < 0)
         {
+            return rows;
+        }
+        for (int i = startRow; i < table.size(); i++)
+        {
+            List<String> sourceRow = table.get(i);
             List<String> cells = cleanCells(sourceRow);
             if (!isCgnWordDataRow(cells))
             {
                 continue;
             }
-            JSONObject row = new JSONObject();
-            row.put("no", get(cells, 0));
-            row.put("desc", get(cells, 1));
-            row.put("appDocNo", get(cells, 2));
-            row.put("appRev", get(cells, 3));
-            row.put("operator", get(cells, 4));
-            boolean dualNotification = cells.size() > 10;
-            row.put("notificationPoint1", get(cells, 5));
-            row.put("notificationPoint2", dualNotification ? get(cells, 6) : "");
-            int offset = dualNotification ? 1 : 0;
-            row.put("witnessI", get(cells, 6 + offset));
-            row.put("witnessII", get(cells, 7 + offset));
-            row.put("recordNo", get(cells, 8 + offset));
-            row.put("annotation", get(cells, 9 + offset));
+            JSONObject row = buildCgnProcessRow(cells);
             if (!isImportRowBlank(row, TEMPLATE_CGN))
             {
                 rows.add(row);
             }
         }
         return rows;
+    }
+
+    private int findCgnDetailStartRow(List<List<String>> table)
+    {
+        for (int i = 0; i < table.size(); i++)
+        {
+            String text = normalizeHeader(String.join("", cleanCells(table.get(i))));
+            if ((matches(text, "序号", "SL.No") || text.contains("sl.no"))
+                    && (matches(text, "工序描述", "Procedure Description") || text.contains("proceduredescription"))
+                    && (matches(text, "适用文件", "Applicable Document") || text.contains("applicabledocument")))
+            {
+                return i + 1;
+            }
+        }
+        return -1;
+    }
+
+    private boolean isCgnSubHeaderRow(List<String> cells)
+    {
+        String text = normalizeHeader(String.join("", cells));
+        return matches(text, "文件号", "Document No.", "版本", "Rev")
+                || matches(text, "通知点", "Notification point", "见证", "Witness")
+                // 广核 Word 表头可能继续拆出“I/II/代表/签名日期”等续行，不能计入明细行号。
+                || matches(text, "上发厂代表", "客户方代表", "供方代表", "客户代表", "签名", "Signature", "日期", "Date");
+    }
+
+    private JSONObject buildCgnProcessRow(List<String> cells)
+    {
+        List<String> normalized = normalizeCgnProcessCells(cells);
+        JSONObject row = new JSONObject();
+        row.put("no", get(normalized, 0));
+        row.put("desc", get(normalized, 1));
+        row.put("appDocNo", get(normalized, 2));
+        row.put("appRev", get(normalized, 3));
+        row.put("operator", get(normalized, 4));
+        boolean dualNotification = normalized.size() > 10;
+        row.put("notificationPoint1", get(normalized, 5));
+        row.put("notificationPoint2", dualNotification ? get(normalized, 6) : "");
+        int offset = dualNotification ? 1 : 0;
+        row.put("witnessI", get(normalized, 6 + offset));
+        row.put("witnessII", get(normalized, 7 + offset));
+        row.put("recordNo", get(normalized, 8 + offset));
+        row.put("annotation", get(normalized, 9 + offset));
+        return row;
+    }
+
+    private List<String> normalizeCgnProcessCells(List<String> cells)
+    {
+        int firstContentIndex = -1;
+        for (int i = 0; i < cells.size(); i++)
+        {
+            if (!StringUtils.isEmpty(trim(cells.get(i))))
+            {
+                firstContentIndex = i;
+                break;
+            }
+        }
+        if (firstContentIndex < 0)
+        {
+            return new ArrayList<>();
+        }
+        List<String> normalized = new ArrayList<>(cells.subList(firstContentIndex, cells.size()));
+        if (!isCgnSequenceNo(get(normalized, 0)))
+        {
+            // Word 可能省略空序号格或在行首保留空占位，需从首个业务内容重建列位。
+            normalized.add(0, "");
+        }
+        return normalized;
+    }
+
+    private boolean isCgnSequenceNo(String value)
+    {
+        String text = trim(value).replaceAll("\\s+", "");
+        return !StringUtils.isEmpty(text) && CGN_SEQUENCE_PATTERN.matcher(text).matches();
     }
 
     private boolean isCnncProcessTable(List<List<String>> table)
@@ -2044,35 +2123,162 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
 
     private JSONArray readCnncQualityRows(List<List<String>> table)
     {
-        // 中核明细按固定列位映射，保留空单元格位置，避免控制点和实施情况错位。
         JSONArray rows = new JSONArray();
-        for (List<String> sourceRow : table)
+        int startRow = findCnncDetailStartRow(table);
+        if (startRow < 0)
         {
+            return rows;
+        }
+        for (int i = startRow; i < table.size(); i++)
+        {
+            List<String> sourceRow = table.get(i);
             List<String> cells = cleanCells(sourceRow);
             if (!isCnncWordDataRow(cells))
             {
                 continue;
             }
-            JSONObject row = new JSONObject();
-            row.put("no", get(cells, 0));
-            row.put("procedure", get(cells, 1));
-            row.put("docNo", get(cells, 2));
-            row.put("docRev", get(cells, 3));
-            row.put("pointA", get(cells, 4));
-            row.put("pointB", get(cells, 5));
-            row.put("pointC", get(cells, 6));
-            row.put("operator", get(cells, 7));
-            row.put("implA", get(cells, 8));
-            row.put("implB", get(cells, 9));
-            row.put("implC", get(cells, 10));
-            row.put("recordNo", get(cells, 11));
-            row.put("remark", get(cells, 12));
+            JSONObject row = buildCnncQualityRow(cells);
             if (!isImportRowBlank(row, TEMPLATE_CNNC))
             {
                 rows.add(row);
             }
         }
         return rows;
+    }
+
+    private int findCnncDetailStartRow(List<List<String>> table)
+    {
+        for (int i = 0; i < table.size(); i++)
+        {
+            String text = normalizeHeader(String.join("", cleanCells(table.get(i))));
+            if (matches(text, "序号", "工序名称", "作业依据文件", "质量控制点"))
+            {
+                // 中核 Word 表格在明细主表头后还有一行“文件编号/版本/A/B/C”子表头。
+                return i + 2;
+            }
+        }
+        return -1;
+    }
+
+    private JSONObject buildCnncQualityRow(List<String> cells)
+    {
+        List<String> normalized = normalizeCnncQualityCells(cells);
+        JSONObject row = new JSONObject();
+        row.put("no", get(normalized, 0));
+        row.put("procedure", get(normalized, 1));
+        row.put("docNo", get(normalized, 2));
+        row.put("docRev", get(normalized, 3));
+        row.put("pointA", get(normalized, 4));
+        row.put("pointB", get(normalized, 5));
+        row.put("pointC", get(normalized, 6));
+        row.put("operator", get(normalized, 7));
+        row.put("implA", get(normalized, 8));
+        row.put("implB", get(normalized, 9));
+        row.put("implC", get(normalized, 10));
+        row.put("recordNo", get(normalized, 11));
+        row.put("remark", get(normalized, 12));
+        return row;
+    }
+
+    private List<String> normalizeCnncQualityCells(List<String> cells)
+    {
+        List<String> normalized = new ArrayList<>(cells);
+        // 少数 Word 合并列会在“作业依据文件”分组前保留空占位，先补齐文件编号真实列位。
+        while (normalized.size() > CNNC_QUALITY_ROW_WIDTH && StringUtils.isEmpty(get(normalized, 2)))
+        {
+            normalized.remove(2);
+        }
+        return normalized;
+    }
+
+    private void validateCgnProcessRows(JSONArray rows, boolean importMode)
+    {
+        // 广核模板按整行内容判定有效行，文件号不强制，通知点仅在填写时校验编码。
+        List<String> errors = new ArrayList<>();
+        int detailCount = 0;
+        for (int i = 0; i < rows.size(); i++)
+        {
+            JSONObject row = rows.getJSONObject(i);
+            if (isImportRowBlank(row, TEMPLATE_CGN))
+            {
+                continue;
+            }
+            detailCount++;
+            addRequiredImportRowError(errors, row, i, "no", "序号");
+            addRequiredImportRowError(errors, row, i, "desc", "工序描述");
+            addImportPointValueError(errors, row, i, "notificationPoint1", "通知点I");
+            addImportPointValueError(errors, row, i, "notificationPoint2", "通知点II");
+        }
+        if (detailCount == 0)
+        {
+            throw new ServiceException("请至少填写一条工序/质量控制点");
+        }
+        if (!errors.isEmpty())
+        {
+            throw new ServiceException(formatQualityValidationMessage(errors, importMode));
+        }
+    }
+
+    private void validateCnncQualityRows(JSONArray rows, boolean importMode)
+    {
+        // 中核模板的 A/B/C 控制点都可空；填写时才校验固定控制点编码。
+        List<String> errors = new ArrayList<>();
+        int detailCount = 0;
+        for (int i = 0; i < rows.size(); i++)
+        {
+            JSONObject row = rows.getJSONObject(i);
+            if (isImportRowBlank(row, TEMPLATE_CNNC))
+            {
+                continue;
+            }
+            detailCount++;
+            addRequiredImportRowError(errors, row, i, "no", "序号");
+            addRequiredImportRowError(errors, row, i, "procedure", "工序名称");
+            addRequiredImportRowError(errors, row, i, "docNo", "文件编号");
+            addImportPointValueError(errors, row, i, "pointA", "质量控制点A");
+            addImportPointValueError(errors, row, i, "pointB", "质量控制点B");
+            addImportPointValueError(errors, row, i, "pointC", "质量控制点C");
+        }
+        if (detailCount == 0)
+        {
+            throw new ServiceException("请至少填写一条工序/质量控制点");
+        }
+        if (!errors.isEmpty())
+        {
+            throw new ServiceException(formatQualityValidationMessage(errors, importMode));
+        }
+    }
+
+    private void addRequiredImportRowError(List<String> errors, JSONObject row, int index, String key, String label)
+    {
+        if (StringUtils.isEmpty(trim(row.getString(key))))
+        {
+            errors.add("第" + (index + 1) + "行 " + label + "不能为空");
+        }
+    }
+
+    private void addImportPointValueError(List<String> errors, JSONObject row, int index, String key, String label)
+    {
+        String value = trim(row.getString(key));
+        if (!StringUtils.isEmpty(value) && !isImportPointValue(value))
+        {
+            errors.add("第" + (index + 1) + "行 " + label + "只能填R、W、H之一");
+        }
+    }
+
+    private boolean isImportPointValue(String value)
+    {
+        return IMPORT_POINT_VALUES.contains(trim(value));
+    }
+
+    private String formatQualityValidationMessage(List<String> errors, boolean importMode)
+    {
+        // 导入和保存共用行校验，但用户引导文案需要区分下一步动作。
+        int limit = 5;
+        List<String> displayed = errors.size() > limit ? errors.subList(0, limit) : errors;
+        String suffix = errors.size() > limit ? "\n还有 " + (errors.size() - limit) + " 条错误" : "";
+        String heading = importMode ? "导入数据格式不正确，请修改表格后重新导入" : "质量计划明细格式不正确";
+        return heading + "\n" + String.join("\n", displayed) + suffix;
     }
 
     private List<String> cleanCells(List<String> cells)
@@ -2088,17 +2294,21 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
 
     private boolean isCgnWordDataRow(List<String> cells)
     {
-        if (cells.size() < 2)
+        if (cells.isEmpty())
         {
             return false;
         }
-        String first = trim(cells.get(0));
         String all = normalizeHeader(String.join("", cells));
         if (matches(all, "序号", "工序描述", "适用文件", "见证Witness"))
         {
             return false;
         }
-        return !StringUtils.isEmpty(first);
+        if (isCgnSubHeaderRow(cells))
+        {
+            return false;
+        }
+        // 广核明细按整行是否有业务内容判定有效，序号为空也要保留列位并进入必填校验。
+        return cells.stream().anyMatch(cell -> !StringUtils.isEmpty(trim(cell)));
     }
 
     private boolean isCnncWordDataRow(List<String> cells)
@@ -2109,11 +2319,13 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         }
         String all = normalizeHeader(String.join("", cells));
         if (matches(all, "序号", "工序名称", "作业依据文件", "质量控制点", "实施情况")
+                || matches(all, "文件编号", "版本", "操作者")
                 || matches(all, "符号说明"))
         {
             return false;
         }
-        return !StringUtils.isEmpty(trim(cells.get(0)));
+        // 中核明细按整行是否有业务内容判定有效，序号为空也要保留列位并进入必填校验。
+        return cells.stream().anyMatch(cell -> !StringUtils.isEmpty(trim(cell)));
     }
 
     private List<String> compactCells(List<String> cells)
@@ -2217,7 +2429,6 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             JSONObject row = buildImportRow(lines.get(i), header, templateType);
             if (!isImportRowBlank(row, templateType))
             {
-                fillDefaultSequenceNo(row, rows.size() + 1);
                 rows.add(row);
             }
         }
@@ -2373,7 +2584,6 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             JSONObject row = buildImportRow(sheetRow, header, templateType);
             if (!isImportRowBlank(row, templateType))
             {
-                fillDefaultSequenceNo(row, rows.size() + 1);
                 rows.add(row);
             }
         }
@@ -2388,14 +2598,6 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             row.put(key, readCell(sheetRow, header.get(key)));
         }
         return row;
-    }
-
-    private void fillDefaultSequenceNo(JSONObject row, int fallbackNo)
-    {
-        if (StringUtils.isEmpty(row.getString("no")))
-        {
-            row.put("no", String.valueOf(fallbackNo));
-        }
     }
 
     private JSONObject buildImportRow(String[] cells, Map<String, Integer> header, Integer templateType)
@@ -2424,8 +2626,15 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     private boolean isImportRowBlank(JSONObject row, Integer templateType)
     {
         return Integer.valueOf(TEMPLATE_CGN).equals(templateType)
-                ? StringUtils.isAllBlank(row.getString("desc"), row.getString("appDocNo"))
-                : StringUtils.isAllBlank(row.getString("procedure"), row.getString("docNo"));
+                ? StringUtils.isAllBlank(row.getString("no"), row.getString("desc"), row.getString("appDocNo"),
+                        row.getString("appRev"), row.getString("operator"), row.getString("notificationPoint1"),
+                        row.getString("notificationPoint2"), row.getString("witnessI"), row.getString("witnessII"),
+                        row.getString("recordNo"), row.getString("annotation"))
+                : StringUtils.isAllBlank(row.getString("no"), row.getString("procedure"), row.getString("docNo"),
+                        row.getString("docRev"), row.getString("pointA"), row.getString("pointB"),
+                        row.getString("pointC"), row.getString("operator"), row.getString("implA"),
+                        row.getString("implB"), row.getString("implC"), row.getString("recordNo"),
+                        row.getString("remark"));
     }
 
     private String readCell(Row row, Integer index)

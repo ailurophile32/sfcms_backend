@@ -439,7 +439,7 @@ public final class TableConfigurationRegistry
                 "progress", "stage");
         registerWhitelist(tables, "plan-internal-witness-plan", "厂内见证计划",
                 "jobNo", "projectName", "planBasis", "componentName", "planProcess",
-                "witnessPoint", "plannedWitnessDate", "noticeWorkDays", "noticeDate",
+                "witnessPoint", "plannedWitnessDate", "noticeDays", "noticeDate",
                 "ownerName", "sourceType", "planStatus");
         registerWhitelist(tables, "plan-cnnc-quality-plan-change", "中核质量计划变更单",
                 "changeNo", "qualityPlanName", "qualityPlanNo", "version", "status",

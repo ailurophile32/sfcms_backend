@@ -64,10 +64,10 @@ public class SfSupplierWitnessPlan extends BaseEntity
     @JsonDeserialize(using = FlexibleDateDeserializer.class)
     private Date plannedWitnessDate;
 
-    @Excel(name = "提前通知工作日")
-    private Integer noticeWorkDays;
+    @Excel(name = "提前通知天数")
+    private Integer noticeDays;
 
-    @Excel(name = "提前通知时间", dateFormat = "yyyy-MM-dd")
+    @Excel(name = "提前通知日期", dateFormat = "yyyy-MM-dd")
     @JsonDeserialize(using = FlexibleDateDeserializer.class)
     private Date noticeDate;
 

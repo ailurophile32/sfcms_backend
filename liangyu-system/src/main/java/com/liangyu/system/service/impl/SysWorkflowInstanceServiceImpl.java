@@ -12,6 +12,7 @@ import com.liangyu.system.domain.SysWorkflowInstance;
 import com.liangyu.system.domain.SysWorkflowLog;
 import com.liangyu.system.domain.SysWorkflowMessage;
 import com.liangyu.system.domain.SysWorkflowMessageRecipient;
+import com.liangyu.system.domain.SysNotificationRule;
 import com.liangyu.system.domain.SysWorkflowTask;
 import com.liangyu.system.enums.WorkflowConfigStatus;
 import com.liangyu.system.enums.WorkflowInstanceStatus;
@@ -24,6 +25,8 @@ import com.liangyu.system.enums.BusinessFormKey;
 import com.liangyu.system.enums.SfInternalWitnessPlanStatus;
 import com.liangyu.system.enums.SfWitnessNoticeStatus;
 import com.liangyu.system.enums.SysBusinessNotificationStatus;
+import com.liangyu.system.enums.SysNotificationRuleCode;
+import com.liangyu.system.mapper.SysNotificationMapper;
 import com.liangyu.system.mapper.SysUserMapper;
 import com.liangyu.system.enums.WorkflowTaskRecordType;
 import com.liangyu.system.mapper.SysWorkflowBusinessScopeMapper;
@@ -34,6 +37,8 @@ import com.liangyu.system.mapper.SysWorkflowLogMapper;
 import com.liangyu.system.mapper.SysWorkflowMessageMapper;
 import com.liangyu.system.mapper.SysWorkflowTaskMapper;
 import com.liangyu.system.service.ISysWorkflowInstanceService;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
@@ -60,6 +65,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     private static final int READ_STATUS_UNREAD = 0;
     private static final int READ_STATUS_READ = 1;
     private static final int NOTIFY_STATUS_ACTIVE = 1;
+    private static final ZoneId SYSTEM_ZONE = ZoneId.systemDefault();
     private static final String OPERATOR_STRATEGY_ALL = "all";
     private static final String OPERATOR_STRATEGY_INITIATOR = "initiator";
     private static final String OPERATOR_STRATEGY_DEPARTMENT_ASSIGNEE = "departmentAssignee";
@@ -97,6 +103,8 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
 
     private final SysWorkflowTaskMapper workflowTaskMapper;
 
+    private final SysNotificationMapper notificationMapper;
+
     private final SysWorkflowLogMapper workflowLogMapper;
 
     private final SysWorkflowMessageMapper workflowMessageMapper;
@@ -107,7 +115,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     public SysWorkflowInstanceServiceImpl(SysWorkflowConfigMapper workflowConfigMapper,
             SysWorkflowInstanceMapper workflowInstanceMapper, SysWorkflowConfigSnapshotMapper workflowConfigSnapshotMapper,
             SysUserMapper userMapper, SysWorkflowTaskMapper workflowTaskMapper, SysWorkflowLogMapper workflowLogMapper,
-            SysWorkflowMessageMapper workflowMessageMapper,
+            SysNotificationMapper notificationMapper, SysWorkflowMessageMapper workflowMessageMapper,
             SysWorkflowBusinessScopeMapper workflowBusinessScopeMapper)
     {
         this.workflowConfigMapper = workflowConfigMapper;
@@ -115,6 +123,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         this.workflowConfigSnapshotMapper = workflowConfigSnapshotMapper;
         this.userMapper = userMapper;
         this.workflowTaskMapper = workflowTaskMapper;
+        this.notificationMapper = notificationMapper;
         this.workflowLogMapper = workflowLogMapper;
         this.workflowMessageMapper = workflowMessageMapper;
         this.workflowBusinessScopeMapper = workflowBusinessScopeMapper;
@@ -730,6 +739,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         {
             throw new ServiceException("追加办理人包含不存在、停用或已删除的用户");
         }
+        WorkflowTaskDeadline deadline = resolveTaskDeadline(current, new Date());
         List<SysWorkflowTask> tasks = new ArrayList<>();
         boolean changed = false;
         for (SysUser user : users)
@@ -738,7 +748,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             if (reusableTask != null)
             {
                 reactivateCurrentNodeTask(reusableTask, instance, user, WorkflowSignMode.ALL_SIGN.getCode(),
-                        null, CURRENT_NODE_ADDED_ASSIGNEE_REMARK, resolveDueTime(current), updateBy);
+                        null, CURRENT_NODE_ADDED_ASSIGNEE_REMARK, deadline, updateBy);
                 workflowTaskMapper.reactivateWorkflowTask(reusableTask);
                 changed = true;
                 continue;
@@ -755,7 +765,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             task.setAssigneeUserName(StringUtils.isEmpty(user.getNickName()) ? user.getUserName() : user.getNickName());
             task.setTaskStatus(WorkflowTaskStatus.PENDING.getCode());
             task.setFormKey(instance.getFormKey());
-            task.setDueTime(resolveDueTime(current));
+            applyTaskDeadline(task, deadline);
             task.setRemark(CURRENT_NODE_ADDED_ASSIGNEE_REMARK);
             task.setDelFlag(DEL_FLAG_NORMAL);
             tasks.add(task);
@@ -844,6 +854,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         {
             throw new ServiceException("通知人员包含不存在、停用或已删除的用户");
         }
+        WorkflowTaskDeadline notificationDeadline = emptyTaskDeadline(new Date());
         List<SysWorkflowTask> tasks = new ArrayList<>();
         for (SysUser user : users)
         {
@@ -852,7 +863,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             {
                 reusableTask.setRecordType(RECORD_TYPE_CC_NOTICE);
                 reactivateCurrentNodeTask(reusableTask, instance, user, WorkflowSignMode.OR_SIGN.getCode(),
-                        trim(actionCode), trim(remark), null, updateBy);
+                        trim(actionCode), trim(remark), notificationDeadline, updateBy);
                 workflowTaskMapper.reactivateWorkflowTask(reusableTask);
                 continue;
             }
@@ -869,6 +880,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             task.setTaskStatus(WorkflowTaskStatus.PENDING.getCode());
             task.setActionCode(trim(actionCode));
             task.setFormKey(instance.getFormKey());
+            applyTaskDeadline(task, notificationDeadline);
             task.setRemark(trim(remark));
             task.setDelFlag(DEL_FLAG_NORMAL);
             tasks.add(task);
@@ -884,7 +896,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
      * RCA 撤回重邀复用当前轮唯一槽位，避免同一用户再次 insert 撞任务唯一键。
      */
     private void reactivateCurrentNodeTask(SysWorkflowTask task, SysWorkflowInstance instance, SysUser user,
-            Integer signMode, String actionCode, String remark, Date dueTime, String updateBy)
+            Integer signMode, String actionCode, String remark, WorkflowTaskDeadline deadline, String updateBy)
     {
         task.setNodeIndex(instance.getCurrentNodeIndex());
         task.setNodeCode(instance.getCurrentNodeCode());
@@ -900,7 +912,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         task.setReadTime(null);
         task.setOperateTime(null);
         task.setFormKey(instance.getFormKey());
-        task.setDueTime(dueTime);
+        applyTaskDeadline(task, deadline == null ? emptyTaskDeadline(new Date()) : deadline);
         task.setRemark(remark);
         task.setDelFlag(DEL_FLAG_NORMAL);
         task.setUpdateBy(updateBy);
@@ -1165,7 +1177,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         transferred.setAssigneeRoleName(source.getAssigneeRoleName());
         transferred.setTaskStatus(WorkflowTaskStatus.PENDING.getCode());
         transferred.setFormKey(instance.getFormKey());
-        transferred.setDueTime(source.getDueTime());
+        applyTaskDeadline(transferred, resolveTaskDeadline(currentSnapshotNode(instance), new Date()));
         transferred.setRemark("由" + operator + "转办");
         transferred.setDelFlag(DEL_FLAG_NORMAL);
         workflowTaskMapper.insertWorkflowTasks(List.of(transferred));
@@ -2136,11 +2148,6 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         safeQuery.setFilter(trimToNull(safeQuery.getFilter()));
         safeQuery.setPriority(normalizeWorkbenchPriority(safeQuery.getPriority()));
         normalizeDeadlineFilter(safeQuery);
-        if ("todo".equals(safeQuery.getScope()) && "dueSoon".equals(safeQuery.getDeadlineFilter()))
-        {
-            return workflowTaskMapper.selectWitnessDueSoonPage(userId, safeQuery,
-                    SysBusinessNotificationStatus.ACTIVE.getCode());
-        }
         if ("notice".equals(safeQuery.getScope()))
         {
             return workflowTaskMapper.selectWorkflowNoticePage(userId, safeQuery, WorkflowTaskStatus.PENDING.getCode(),
@@ -2925,13 +2932,14 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         {
             if (fallbackToCreator)
             {
-                SysWorkflowTask task = creatorFallbackTask(instance, node);
+                SysWorkflowTask task = creatorFallbackTask(instance, node, resolveTaskDeadline(node, new Date()));
                 workflowTaskMapper.insertWorkflowTasks(List.of(task));
                 return;
             }
             if (Integer.valueOf(0).equals(instance.getCurrentNodeIndex())) return;
             throw new ServiceException("流程节点「" + node.getString("name") + "」未解析到可用办理人");
         }
+        WorkflowTaskDeadline deadline = resolveTaskDeadline(node, new Date());
         List<SysWorkflowTask> tasks = new ArrayList<>();
         for (int i = 0; i < assignees.size(); i++)
         {
@@ -2951,14 +2959,14 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             task.setAssigneeRoleName(assignee.getString("roleName"));
             task.setTaskStatus(WorkflowTaskStatus.PENDING.getCode());
             task.setFormKey(instance.getFormKey());
-            task.setDueTime(resolveDueTime(node));
+            applyTaskDeadline(task, deadline);
             task.setDelFlag(DEL_FLAG_NORMAL);
             tasks.add(task);
         }
         workflowTaskMapper.insertWorkflowTasks(tasks);
     }
 
-    private SysWorkflowTask creatorFallbackTask(SysWorkflowInstance instance, JSONObject node)
+    private SysWorkflowTask creatorFallbackTask(SysWorkflowInstance instance, JSONObject node, WorkflowTaskDeadline deadline)
     {
         // 退回/撤回到未配置办理人的节点时，按业务规则把待办交回流程发起人。
         String createBy = trim(instance.getCreateBy());
@@ -2979,7 +2987,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         task.setAssigneeUserName(StringUtils.isEmpty(user.getNickName()) ? user.getUserName() : user.getNickName());
         task.setTaskStatus(WorkflowTaskStatus.PENDING.getCode());
         task.setFormKey(instance.getFormKey());
-        task.setDueTime(resolveDueTime(node));
+        applyTaskDeadline(task, deadline);
         task.setDelFlag(DEL_FLAG_NORMAL);
         return task;
     }
@@ -2996,6 +3004,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         {
             return;
         }
+        WorkflowTaskDeadline notificationDeadline = emptyTaskDeadline(new Date());
         List<SysWorkflowTask> tasks = new ArrayList<>();
         for (int i = 0; i < assignees.size(); i++)
         {
@@ -3021,6 +3030,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             task.setTaskStatus(WorkflowTaskStatus.PENDING.getCode());
             task.setActionCode("cc");
             task.setFormKey(instance.getFormKey());
+            applyTaskDeadline(task, notificationDeadline);
             task.setRemark("抄送通知");
             task.setDelFlag(DEL_FLAG_NORMAL);
             tasks.add(task);
@@ -3031,17 +3041,65 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         }
     }
 
-    /** 任务统计只按预计算截止时间过滤；节点未配置时限时不参与逾期索引查询。 */
-    private Date resolveDueTime(JSONObject node)
+    /** 任务统计只按预计算截止时间过滤；节点未配置时限时不参与临期/逾期索引查询。 */
+    private WorkflowTaskDeadline resolveTaskDeadline(JSONObject node, Date notifyTime)
     {
-        Integer deadlineDays = node.getInteger("deadlineDays");
+        Date safeNotifyTime = notifyTime == null ? new Date() : notifyTime;
+        Integer deadlineDays = node == null ? null : node.getInteger("deadlineDays");
         if (deadlineDays == null || deadlineDays <= 0)
         {
-            return null;
+            return emptyTaskDeadline(safeNotifyTime);
         }
-        Calendar calendar = Calendar.getInstance();
-        calendar.add(Calendar.DAY_OF_MONTH, deadlineDays);
-        return calendar.getTime();
+        int advanceDays = currentDueSoonAdvanceDays();
+        LocalDateTime notifyDateTime = toLocalDateTime(safeNotifyTime);
+        LocalDateTime dueTime = SysNotificationRuleEngine.workflowTaskDueTime(notifyDateTime, deadlineDays);
+        LocalDateTime dueSoonTime = SysNotificationRuleEngine.workflowTaskDueSoonTime(
+                notifyDateTime, dueTime, deadlineDays, advanceDays, advanceDays > 0);
+        int stage = SysNotificationRuleEngine.workflowTaskDeadlineStage(notifyDateTime, dueTime, dueSoonTime);
+        return new WorkflowTaskDeadline(safeNotifyTime, toDate(dueTime), toDate(dueSoonTime), stage);
+    }
+
+    private WorkflowTaskDeadline emptyTaskDeadline(Date notifyTime)
+    {
+        return new WorkflowTaskDeadline(notifyTime == null ? new Date() : notifyTime,
+                null, null, SysNotificationRuleEngine.DEADLINE_STAGE_NORMAL);
+    }
+
+    private int currentDueSoonAdvanceDays()
+    {
+        SysNotificationRule rule = notificationMapper.selectRuleByCode(SysNotificationRuleCode.TODO_DUE_SOON.name());
+        if (rule == null || !Integer.valueOf(1).equals(rule.getEnabledFlag()) || rule.getAdvanceDays() == null)
+        {
+            return 0;
+        }
+        return Math.max(0, rule.getAdvanceDays());
+    }
+
+    private void applyTaskDeadline(SysWorkflowTask task, WorkflowTaskDeadline deadline)
+    {
+        if (task == null || deadline == null)
+        {
+            return;
+        }
+        task.setNotifyTime(deadline.notifyTime());
+        task.setNotifyStatus(NOTIFY_STATUS_ACTIVE);
+        task.setDueTime(deadline.dueTime());
+        task.setDueSoonTime(deadline.dueSoonTime());
+        task.setDeadlineRemindStage(deadline.stage());
+    }
+
+    private LocalDateTime toLocalDateTime(Date value)
+    {
+        return LocalDateTime.ofInstant(value.toInstant(), SYSTEM_ZONE);
+    }
+
+    private Date toDate(LocalDateTime value)
+    {
+        return value == null ? null : Date.from(value.atZone(SYSTEM_ZONE).toInstant());
+    }
+
+    private record WorkflowTaskDeadline(Date notifyTime, Date dueTime, Date dueSoonTime, Integer stage)
+    {
     }
 
     private Date dayStart(int offsetDays)

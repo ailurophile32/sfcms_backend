@@ -18,7 +18,6 @@ public class SysNotificationRule extends BaseEntity
     private Integer ruleType;
     private Integer enabledFlag;
     private Integer advanceDays;
-    private Integer dayMode;
     private String sendTime;
     private Integer nuclearDays;
     private Integer conventionalDays;

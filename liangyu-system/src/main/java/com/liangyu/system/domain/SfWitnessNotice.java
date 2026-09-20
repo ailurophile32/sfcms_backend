@@ -68,8 +68,10 @@ public class SfWitnessNotice extends BaseEntity
     @JsonDeserialize(using = FlexibleDateDeserializer.class)
     private Date witnessDate;
 
-    private Integer noticeWorkDays;
+    /** 提前通知天数 */
+    private Integer noticeDays;
 
+    /** 提前通知日期 */
     @JsonDeserialize(using = FlexibleDateDeserializer.class)
     private Date noticeDate;
 

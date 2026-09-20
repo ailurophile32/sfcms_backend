@@ -1073,7 +1073,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         notice.setWitnessPoint(source.getWitnessPoint());
         notice.setPlannedWitnessDate(source.getPlannedWitnessDate());
         notice.setWitnessDate(source.getPlannedWitnessDate());
-        notice.setNoticeWorkDays(source.getNoticeWorkDays());
+        notice.setNoticeDays(source.getNoticeDays());
         notice.setNoticeDate(source.getNoticeDate());
         notice.setCustomerWitness(defaultCustomerWitness());
         notice.setIsNuclear(source.getIsNuclear());
@@ -1108,7 +1108,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         notice.setWitnessPoint(source.getWitnessPointValue());
         notice.setPlannedWitnessDate(source.getPlannedWitnessDate());
         notice.setWitnessDate(source.getPlannedWitnessDate());
-        notice.setNoticeWorkDays(source.getNoticeWorkDays());
+        notice.setNoticeDays(source.getNoticeDays());
         notice.setNoticeDate(source.getNoticeDate());
         notice.setWorkArea(source.getWorkAreaValue());
         notice.setSerialNo(source.getSerialNo());
@@ -1663,7 +1663,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         target.setWitnessPoint(source.getWitnessPoint());
         target.setPlannedWitnessDate(source.getPlannedWitnessDate());
         target.setWitnessDate(source.getWitnessDate());
-        target.setNoticeWorkDays(source.getNoticeWorkDays());
+        target.setNoticeDays(source.getNoticeDays());
         target.setNoticeDate(source.getNoticeDate());
         target.setWorkArea(source.getWorkArea());
         target.setSerialNo(source.getSerialNo());

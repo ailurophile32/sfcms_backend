@@ -23,7 +23,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="witnessPoint" column="witness_point"/>
         <result property="plannedWitnessDate" column="planned_witness_date"/>
         <result property="witnessDate" column="witness_date"/>
-        <result property="noticeWorkDays" column="notice_work_days"/>
+        <result property="noticeDays" column="notice_days"/>
         <result property="noticeDate" column="notice_date"/>
         <result property="workArea" column="work_area"/>
         <result property="serialNo" column="serial_no"/>
@@ -70,7 +70,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="witnessPointValue" column="witness_point_value"/>
         <result property="witnessPointName" column="witness_point_name"/>
         <result property="plannedWitnessDate" column="planned_witness_date"/>
-        <result property="noticeWorkDays" column="notice_work_days"/>
+        <result property="noticeDays" column="notice_days"/>
         <result property="noticeDate" column="notice_date"/>
         <result property="ownerUserId" column="owner_user_id"/>
         <result property="ownerName" column="owner_name"/>
@@ -91,7 +91,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                n.workflow_instance_id, n.active_key, n.notice_no,
                n.category_type, n.product_type, n.job_no, n.project_name, n.plan_basis,
                n.component_name, n.supplier_name, n.plan_process, n.witness_point,
-               n.planned_witness_date, n.witness_date, n.notice_work_days, n.notice_date,
+               n.planned_witness_date, n.witness_date, n.notice_work_days as notice_days, n.notice_date,
                n.work_area, n.serial_no, n.is_ab, n.match_offset, n.customer_witness,
                n.is_nuclear, n.supplier_witness, n.supplier_contact, n.supplier_phone,
                n.customer_attend_json, n.internal_attend_json, n.customer_attend_date,
@@ -164,7 +164,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <select id="selectCandidateInternalWitnessPlanList" parameterType="com.liangyu.system.domain.SfInternalWitnessPlan" resultMap="CandidatePlanResult">
         select p.plan_id, p.job_no, p.project_name, p.plan_basis, p.component_name,
                p.plan_process_value, p.plan_process_name, p.witness_point_value, p.witness_point_name,
-               p.planned_witness_date, p.notice_work_days, p.notice_date,
+               p.planned_witness_date, p.notice_work_days as notice_days, p.notice_date,
                p.owner_user_id, p.owner_name, p.plan_status, p.is_ab, p.work_area_value, p.work_area_name,
                p.match_offset, p.serial_no, p.witness_notice_date, p.linked_notice_no,
                p.attachment_json, p.del_flag
@@ -203,7 +203,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </select>
 
     <select id="selectWitnessNoticeByIdForUpdate" parameterType="Long" resultMap="SfWitnessNoticeResult">
-        select n.*
+        select n.*, n.notice_work_days as notice_days
         from sf_witness_notice n
         where n.notice_id = #{noticeId} and n.del_flag = '0'
         for update
@@ -224,7 +224,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <select id="selectSupplierWitnessPlanById" parameterType="Long" resultType="com.liangyu.system.domain.SfSupplierWitnessPlan">
         select plan_id as planId, job_no as jobNo, project_name as projectName, plan_basis as planBasis,
                component_name as componentName, plan_process as planProcess, witness_point as witnessPoint,
-               planned_witness_date as plannedWitnessDate, notice_work_days as noticeWorkDays,
+               planned_witness_date as plannedWitnessDate, notice_work_days as noticeDays,
                notice_date as noticeDate, supplier_name as supplierName, supplier_contact as supplierContact,
                supplier_phone as supplierPhone, is_nuclear as isNuclear, witness_result as witnessResult,
                current_notice_id as currentNoticeId, notice_version as noticeVersion, version
@@ -234,7 +234,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <select id="selectInternalWitnessPlanById" parameterType="Long" resultMap="CandidatePlanResult">
         select p.plan_id, p.job_no, p.project_name, p.plan_basis, p.component_name,
                p.plan_process_value, p.plan_process_name, p.witness_point_value, p.witness_point_name,
-               p.planned_witness_date, p.notice_work_days, p.notice_date,
+               p.planned_witness_date, p.notice_work_days as notice_days, p.notice_date,
                p.owner_user_id, p.owner_name, p.plan_status, p.is_ab, p.work_area_value, p.work_area_name,
                p.match_offset, p.serial_no, p.witness_notice_date, p.linked_notice_no,
                p.attachment_json, p.del_flag
@@ -245,7 +245,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <select id="selectInternalWitnessPlanByIdForUpdate" parameterType="Long" resultMap="CandidatePlanResult">
         select p.plan_id, p.job_no, p.project_name, p.plan_basis, p.component_name,
                p.plan_process_value, p.plan_process_name, p.witness_point_value, p.witness_point_name,
-               p.planned_witness_date, p.notice_work_days, p.notice_date,
+               p.planned_witness_date, p.notice_work_days as notice_days, p.notice_date,
                p.owner_user_id, p.owner_name, p.plan_status, p.is_ab, p.work_area_value, p.work_area_name,
                p.match_offset, p.serial_no, p.witness_notice_date, p.linked_notice_no,
                p.attachment_json, p.del_flag
@@ -270,7 +270,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             #{internalPlanId}, #{supplierPlanId}, #{supplierPlanVersion}, #{workflowInstanceId}, #{activeKey},
             #{noticeNo}, #{categoryType}, #{productType},
             #{jobNo}, #{projectName}, #{planBasis}, #{componentName}, #{supplierName}, #{planProcess}, #{witnessPoint},
-            #{plannedWitnessDate}, #{witnessDate}, #{noticeWorkDays}, #{noticeDate}, #{workArea}, #{serialNo},
+            #{plannedWitnessDate}, #{witnessDate}, #{noticeDays}, #{noticeDate}, #{workArea}, #{serialNo},
             #{isAb}, #{matchOffset}, #{customerWitness}, #{isNuclear}, #{supplierWitness}, #{supplierContact},
             #{supplierPhone}, #{customerAttendJson}, #{internalAttendJson}, #{customerAttendDate},
             #{executionJson}, #{witnessResult}, #{auditJson}, #{auditResult}, #{formJson}, #{attachmentJson},
@@ -300,7 +300,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             witness_point = #{witnessPoint},
             planned_witness_date = #{plannedWitnessDate},
             witness_date = #{witnessDate},
-            notice_work_days = #{noticeWorkDays},
+            notice_work_days = #{noticeDays},
             notice_date = #{noticeDate},
             work_area = #{workArea},
             serial_no = #{serialNo},

@@ -19,8 +19,8 @@ CREATE TABLE IF NOT EXISTS `sf_internal_witness_plan` (
   `witness_point_name` varchar(255) NOT NULL DEFAULT '' COMMENT '见证点名称快照',
   `witness_point_type` varchar(10) NOT NULL DEFAULT '' COMMENT '核电来源控制点串；广核两位，中核三位，空列用-占位',
   `planned_witness_date` date DEFAULT NULL COMMENT '计划见证日期',
-  `notice_work_days` int NOT NULL DEFAULT 0 COMMENT '提前通知工作日',
-  `notice_date` date DEFAULT NULL COMMENT '提前通知时间',
+  `notice_work_days` int NOT NULL DEFAULT 0 COMMENT '提前通知天数',
+  `notice_date` date DEFAULT NULL COMMENT '提前通知日期',
   `owner_user_id` bigint DEFAULT NULL COMMENT '负责人用户ID',
   `owner_name` varchar(64) NOT NULL DEFAULT '' COMMENT '负责人姓名快照',
   `plan_status` tinyint unsigned NOT NULL DEFAULT 0 COMMENT '计划状态（0待下达 1已下达待确认 2待发通知单 3待执行 4执行中 5执行完毕 6已取消）',
@@ -51,11 +51,96 @@ CREATE TABLE IF NOT EXISTS `sf_internal_witness_plan` (
   KEY `idx_sf_iwp_job` (`del_flag`, `job_no`),
   KEY `idx_sf_iwp_owner` (`owner_user_id`, `del_flag`),
   KEY `idx_sf_iwp_workflow` (`workflow_instance_id`, `del_flag`),
-  KEY `i安吉下idx_sf_iwp_source` (`source_type`, `source_plan_id`, `source_detail_id`),
+  KEY `idx_sf_iwp_source` (`source_type`, `source_plan_id`, `source_detail_id`),
   KEY `idx_sf_iwp_template` (`template_id`),
   KEY `idx_sf_iwp_template_relation_value` (`del_flag`, `work_area_value`, `component_name`, `plan_process_value`, `witness_point_value`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='厂内见证计划';
+-- Java/前端接口字段为 noticeDays，数据库保留历史物理列 notice_work_days，避免老库升级前列表不可用。
+SET @sf_iwp_notice_days_sql := IF(
+  EXISTS (SELECT 1 FROM information_schema.columns
+          WHERE table_schema = DATABASE() AND table_name = 'sf_internal_witness_plan' AND column_name = 'notice_days')
+  AND NOT EXISTS (SELECT 1 FROM information_schema.columns
+          WHERE table_schema = DATABASE() AND table_name = 'sf_internal_witness_plan' AND column_name = 'notice_work_days'),
+  'ALTER TABLE `sf_internal_witness_plan` CHANGE COLUMN `notice_days` `notice_work_days` int NOT NULL DEFAULT 0 COMMENT ''提前通知天数''',
+  'SELECT 1'
+);
+PREPARE sf_iwp_notice_days_stmt FROM @sf_iwp_notice_days_sql;
+EXECUTE sf_iwp_notice_days_stmt;
+DEALLOCATE PREPARE sf_iwp_notice_days_stmt;
 
+SET @sf_notice_notice_days_sql := IF(
+  EXISTS (SELECT 1 FROM information_schema.columns
+          WHERE table_schema = DATABASE() AND table_name = 'sf_witness_notice' AND column_name = 'notice_days')
+  AND NOT EXISTS (SELECT 1 FROM information_schema.columns
+          WHERE table_schema = DATABASE() AND table_name = 'sf_witness_notice' AND column_name = 'notice_work_days'),
+  'ALTER TABLE `sf_witness_notice` CHANGE COLUMN `notice_days` `notice_work_days` int NOT NULL DEFAULT 0 COMMENT ''提前通知天数''',
+  'SELECT 1'
+);
+PREPARE sf_notice_notice_days_stmt FROM @sf_notice_notice_days_sql;
+EXECUTE sf_notice_notice_days_stmt;
+DEALLOCATE PREPARE sf_notice_notice_days_stmt;
+-- 列设置和表单字段默认值同步迁移到 noticeDays，避免历史偏好继续引用旧字段键。
+SET @sf_column_default_notice_days_cleanup_sql := IF(
+  EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'sys_table_column_default'),
+  'DELETE old_col FROM sys_table_column_default old_col INNER JOIN sys_table_column_default new_col ON new_col.table_name = old_col.table_name AND new_col.column_key = ''noticeDays'' WHERE old_col.table_name IN (''plan-internal-witness-plan'', ''plan-supplier-witness-plan'') AND old_col.column_key = ''noticeWorkDays''',
+  'SELECT 1'
+);
+PREPARE sf_column_default_notice_days_cleanup_stmt FROM @sf_column_default_notice_days_cleanup_sql;
+EXECUTE sf_column_default_notice_days_cleanup_stmt;
+DEALLOCATE PREPARE sf_column_default_notice_days_cleanup_stmt;
+
+SET @sf_column_default_notice_days_update_sql := IF(
+  EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'sys_table_column_default'),
+  'UPDATE sys_table_column_default SET column_key = ''noticeDays'', update_by = ''migration'', update_time = NOW() WHERE table_name IN (''plan-internal-witness-plan'', ''plan-supplier-witness-plan'') AND column_key = ''noticeWorkDays''',
+  'SELECT 1'
+);
+PREPARE sf_column_default_notice_days_update_stmt FROM @sf_column_default_notice_days_update_sql;
+EXECUTE sf_column_default_notice_days_update_stmt;
+DEALLOCATE PREPARE sf_column_default_notice_days_update_stmt;
+
+SET @sf_user_column_notice_days_cleanup_sql := IF(
+  EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'sys_user_table_column_preference'),
+  'DELETE old_col FROM sys_user_table_column_preference old_col INNER JOIN sys_user_table_column_preference new_col ON new_col.user_id = old_col.user_id AND new_col.table_name = old_col.table_name AND new_col.column_key = ''noticeDays'' WHERE old_col.table_name IN (''plan-internal-witness-plan'', ''plan-supplier-witness-plan'') AND old_col.column_key = ''noticeWorkDays''',
+  'SELECT 1'
+);
+PREPARE sf_user_column_notice_days_cleanup_stmt FROM @sf_user_column_notice_days_cleanup_sql;
+EXECUTE sf_user_column_notice_days_cleanup_stmt;
+DEALLOCATE PREPARE sf_user_column_notice_days_cleanup_stmt;
+
+SET @sf_user_column_notice_days_update_sql := IF(
+  EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'sys_user_table_column_preference'),
+  'UPDATE sys_user_table_column_preference SET column_key = ''noticeDays'', update_by = ''migration'', update_time = NOW() WHERE table_name IN (''plan-internal-witness-plan'', ''plan-supplier-witness-plan'') AND column_key = ''noticeWorkDays''',
+  'SELECT 1'
+);
+PREPARE sf_user_column_notice_days_update_stmt FROM @sf_user_column_notice_days_update_sql;
+EXECUTE sf_user_column_notice_days_update_stmt;
+DEALLOCATE PREPARE sf_user_column_notice_days_update_stmt;
+
+SET @sf_form_default_notice_days_cleanup_sql := IF(
+  EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'sys_table_form_field_default'),
+  'DELETE old_col FROM sys_table_form_field_default old_col INNER JOIN sys_table_form_field_default new_col ON new_col.table_name = old_col.table_name AND new_col.column_key = ''noticeDays'' WHERE old_col.table_name IN (''plan-internal-witness-plan'', ''plan-supplier-witness-plan'') AND old_col.column_key = ''noticeWorkDays''',
+  'SELECT 1'
+);
+PREPARE sf_form_default_notice_days_cleanup_stmt FROM @sf_form_default_notice_days_cleanup_sql;
+EXECUTE sf_form_default_notice_days_cleanup_stmt;
+DEALLOCATE PREPARE sf_form_default_notice_days_cleanup_stmt;
+
+SET @sf_form_default_notice_days_update_sql := IF(
+  EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'sys_table_form_field_default'),
+  'UPDATE sys_table_form_field_default SET column_key = ''noticeDays'', update_by = ''migration'', update_time = NOW() WHERE table_name IN (''plan-internal-witness-plan'', ''plan-supplier-witness-plan'') AND column_key = ''noticeWorkDays''',
+  'SELECT 1'
+);
+PREPARE sf_form_default_notice_days_update_stmt FROM @sf_form_default_notice_days_update_sql;
+EXECUTE sf_form_default_notice_days_update_stmt;
+DEALLOCATE PREPARE sf_form_default_notice_days_update_stmt;
+SET @sf_column_default_notice_days_label_sql := IF(
+  EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'sys_table_column_default' AND column_name = 'display_name'),
+  'UPDATE sys_table_column_default SET display_name = ''提前通知天数'', update_by = ''migration'', update_time = NOW() WHERE table_name IN (''plan-internal-witness-plan'', ''plan-supplier-witness-plan'') AND column_key = ''noticeDays'' AND (display_name IS NULL OR display_name = '''' OR display_name = ''提前通知工作日'')',
+  'SELECT 1'
+);
+PREPARE sf_column_default_notice_days_label_stmt FROM @sf_column_default_notice_days_label_sql;
+EXECUTE sf_column_default_notice_days_label_stmt;
+DEALLOCATE PREPARE sf_column_default_notice_days_label_stmt;
 -- 补齐原型新增开关字段注释，保持既有列不新增业务字段。
 ALTER TABLE `sf_internal_witness_plan`
   MODIFY COLUMN `is_ab` tinyint unsigned NOT NULL DEFAULT 0 COMMENT '是否AB类（0否 1是）',
