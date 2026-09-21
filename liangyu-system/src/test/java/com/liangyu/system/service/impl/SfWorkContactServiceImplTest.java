@@ -49,9 +49,16 @@ import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.usermodel.WorkbookFactory;
 import org.apache.poi.xssf.usermodel.XSSFCellStyle;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
+import org.apache.pdfbox.pdmodel.PDPageContentStream;
+import org.apache.pdfbox.pdmodel.encryption.AccessPermission;
+import org.apache.pdfbox.pdmodel.encryption.StandardProtectionPolicy;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockMultipartFile;
 import com.liangyu.common.config.LiangYuConfig;
@@ -439,6 +446,63 @@ class SfWorkContactServiceImplTest
         assertFalse(stored.getString("uploadTime").isBlank());
         assertFalse(stored.containsKey("url"));
         assertFalse(stored.containsKey("extra"));
+    }
+
+    /** 普通和可直接打开的加密 PDF 均可上传；只修改预览副本，原件字节和保护状态不变。 */
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void uploadsPdfWithPreviewWithoutChangingOriginal(boolean encrypted) throws Exception
+    {
+        byte[] originalBytes;
+        try (PDDocument document = new PDDocument(); ByteArrayOutputStream output = new ByteArrayOutputStream())
+        {
+            PDPage page = new PDPage();
+            document.addPage(page);
+            document.getDocumentInformation().setTitle("原始标题");
+            try (PDPageContentStream content = new PDPageContentStream(document, page))
+            {
+                content.moveTo(10, 10);
+                content.lineTo(100, 100);
+                content.stroke();
+            }
+            if (encrypted)
+            {
+                AccessPermission permission = new AccessPermission();
+                permission.setCanModify(false);
+                StandardProtectionPolicy policy = new StandardProtectionPolicy("owner-password", "", permission);
+                policy.setEncryptionKeyLength(128);
+                document.protect(policy);
+            }
+            document.save(output);
+            originalBytes = output.toByteArray();
+        }
+        when(attachmentReceiptMapper.insertReceipt(any())).thenAnswer(invocation -> {
+            SfWorkContactAttachmentReceipt receipt = invocation.getArgument(0);
+            receipt.setReceiptId(12L);
+            return 1;
+        });
+
+        Map<String, Object> uploaded = service.uploadAttachment(new MockMultipartFile(
+                "file", "反馈附件.pdf", "application/pdf", originalBytes), "tester", 10L);
+
+        Path original = tempDirectory.resolve(uploaded.get("fileName").toString().substring("/profile/".length()));
+        Path preview = tempDirectory.resolve(uploaded.get("previewFileName").toString().substring("/profile/".length()));
+        assertFalse(original.equals(preview));
+        assertArrayEquals(originalBytes, Files.readAllBytes(original));
+        assertEquals(12L, uploaded.get("receiptId"));
+        try (PDDocument source = PDDocument.load(original.toFile());
+                PDDocument copy = PDDocument.load(preview.toFile()))
+        {
+            assertEquals(encrypted, source.isEncrypted());
+            assertEquals("原始标题", source.getDocumentInformation().getTitle());
+            assertFalse(copy.isEncrypted());
+            assertEquals("反馈附件.pdf", copy.getDocumentInformation().getTitle());
+            assertEquals(source.getNumberOfPages(), copy.getNumberOfPages());
+            try (var sourceContent = source.getPage(0).getContents(); var previewContent = copy.getPage(0).getContents())
+            {
+                assertArrayEquals(sourceContent.readAllBytes(), previewContent.readAllBytes());
+            }
+        }
     }
 
     @Test

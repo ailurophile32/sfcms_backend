@@ -285,7 +285,7 @@ public class FileUploadUtils
     }
 
     /**
-     * 复制 PDF 并只改副本 Title，让 Chrome 原生预览标题显示业务文件名，避免污染原件。
+     * 生成独立 PDF 预览副本并回填 Title；副本不保留加密设置，上传原件保持不变。
      */
     private static String createPdfPreviewFile(String baseDir, String fileName, String displayName, File sourceFile)
             throws IOException
@@ -303,6 +303,8 @@ public class FileUploadUtils
         }
         try (PDDocument document = PDDocument.load(sourceFile))
         {
+            // 可直接打开的 PDF 仍可能带权限加密；另存预览副本前需显式移除其加密字典。
+            document.setAllSecurityToBeRemoved(true);
             PDDocumentInformation information = document.getDocumentInformation();
             if (information == null)
             {
