@@ -2014,7 +2014,8 @@ class SfWorkContactServiceImplTest
         SfWorkContact contact = validFactoryDraft();
         contact.setContactId(8L);
         when(mapper.selectWorkContactById(8L)).thenReturn(contact);
-        when(mapper.countVisibleWorkContact(8L, "handler", 10L, false)).thenReturn(1);
+        when(mapper.countVisibleWorkContact(8L, "handler", 10L, false,
+                Map.of("visibleWorkflowRecordTypes", List.of(0, 2)))).thenReturn(1);
         when(workflowInstanceService.selectWorkflowInstanceByBusiness(
                 BusinessFormKey.WORK_CONTACT.code(), 8L)).thenReturn(workflowInstance(0, "信息录入"));
         when(workflowInstanceService.selectWorkflowTaskHistory(88L)).thenReturn(List.of());
