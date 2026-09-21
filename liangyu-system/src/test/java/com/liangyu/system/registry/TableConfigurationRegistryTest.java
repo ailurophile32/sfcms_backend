@@ -21,8 +21,24 @@ import com.liangyu.common.exception.ServiceException;
  */
 class TableConfigurationRegistryTest
 {
+    /** 供方见证计划只开放列表业务列，避免漏注册或误开放表单配置。 */
     @Test
-    void registryContainsExactlyThirtyExplicitTables()
+    void supplierWitnessPlanRegistersOnlyBusinessColumns()
+    {
+        String tableName = "plan-supplier-witness-plan";
+        assertEquals(Set.of("jobNo", "projectName", "planBasis", "componentName", "planProcess",
+                "witnessPoint", "plannedWitnessDate", "noticeDays", "noticeDate", "ownerName",
+                "supplierName", "planStatus"), TableConfigurationRegistry.getRegisteredColumnKeys(tableName));
+        assertFalse(TableConfigurationRegistry.isRegisteredColumn(tableName, "action"));
+        assertFalse(TableConfigurationRegistry.isRegisteredColumn(tableName, "__sfj_table_filler__"));
+        TableConfigurationRegistry.TableDefinition table = TableConfigurationRegistry.requireDefinition(tableName);
+        assertEquals("供方见证计划", table.menuName());
+        assertFalse(table.supportsFormStage(TableConfigurationRegistry.FormStage.ADD));
+        assertFalse(table.supportsFormStage(TableConfigurationRegistry.FormStage.EDIT));
+    }
+
+    @Test
+    void registryContainsExactlyExpectedExplicitTables()
     {
         List<String> expectedTableNames = List.of(
                 "system-user",
@@ -39,6 +55,7 @@ class TableConfigurationRegistryTest
                 "plan-nuclear-quality-plan",
                 "plan-witness-notice",
                 "plan-internal-witness-plan",
+                "plan-supplier-witness-plan",
                 "plan-cnnc-quality-plan-change",
                 "plan-component-plan",
                 "plan-component-plan-detail",
@@ -53,11 +70,12 @@ class TableConfigurationRegistryTest
                 "system-workflow-task-notice",
                 "system-workflow-task-done",
                 "system-workflow-log",
+                "knowledge-base-document-archive",
                 "system-auth-audit",
                 "knowledge-base-documents");
 
         assertEquals(expectedTableNames, TableConfigurationRegistry.getRegisteredTableNames());
-        assertEquals(30, TableConfigurationRegistry.getRegisteredTableNames().size());
+        assertEquals(expectedTableNames.size(), TableConfigurationRegistry.getRegisteredTableNames().size());
     }
 
     @Test
