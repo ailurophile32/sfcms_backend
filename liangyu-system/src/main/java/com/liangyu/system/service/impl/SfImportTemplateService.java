@@ -9,9 +9,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import com.liangyu.common.utils.poi.ExcelImportTemplateSupport;
 import com.liangyu.system.domain.SfDictData;
+import com.liangyu.system.enums.SfInternalWitnessResult;
 import com.liangyu.system.service.ISfDictDataService;
 
-/** 九个标准 Excel 菜单的填写提示；仅下载时查询有效字典，不改变字段或导入匹配规则。 */
+/** 十个标准 Excel 菜单的填写提示，并为模板和导入提供同一菜单范围的有效字典。 */
 @Service
 public class SfImportTemplateService
 {
@@ -65,6 +66,8 @@ public class SfImportTemplateService
                 note = "弹窗调度日期、纪要标题是本批归属。制造作业计划填写固定七列。日期示例：2026-09-08。";
                 rules.put("产品类型", "可填，填写产品类型名称。");
                 rules.put("条线", "可填，填写所属条线。");
+                businessOptions(options, menuId, "工序", "plan_process");
+                businessOptions(options, menuId, "执行工区", "work_area");
             }
             case "contact" -> {
                 note = "仅创建厂内工作联系单草稿，不自动发起流程。项目工号来自有效厂内见证计划；同工号多项目时填写项目名称消歧。多个事业部用顿号分隔。";
@@ -96,6 +99,16 @@ public class SfImportTemplateService
                 rules.put("监装放行", "可填，是或否；空白按否处理。");
                 options.put("监装放行", List.of("是", "否"));
             }
+            case "supplier" -> {
+                note = "按工号、部件名称和见证点匹配。字典和枚举列只填写显示名称，后端保存稳定编码。";
+                options.put("计划依据类型", List.of("监造协议已签订", "监造协议待签订", "监造协议洽谈中",
+                    "无监造", "核电MQCP", "项目MPP，由服务事业部负责", "预投工号，事业部负责"));
+                businessOptions(options, menuId, "工序", "customer_witness_process");
+                businessOptions(options, menuId, "见证点", "customer_witness_point");
+                options.put("见证结果", java.util.Arrays.stream(SfInternalWitnessResult.values())
+                    .map(SfInternalWitnessResult::getLabel).toList());
+                options.put("是否已上MQCP平台", List.of("是", "否"));
+            }
             case "role" -> {
                 note = "角色标识由角色名称补齐；默认不更新已存在角色。仅导入基本信息，不自动分配菜单权限。";
                 rules.put("描述", "可填，填写角色职责描述。");
@@ -122,6 +135,7 @@ public class SfImportTemplateService
             case "agreement" -> "basicSettings:supervisionAgreement:list";
             case "component" -> "planManagement:componentPlan:list";
             case "dispatch" -> "planManagement:productionSchedule:list";
+            case "supplier" -> "planManagement:supplierWitnessPlan:list";
             default -> null;
         };
         if (permission == null) return null;
@@ -129,6 +143,20 @@ public class SfImportTemplateService
             .filter(item -> "C".equals(item.getMenuType()) && permission.equals(item.getPerms()))
             .map(com.liangyu.common.core.domain.entity.SysMenu::getMenuId).findFirst().orElse(null);
     }
+    /**
+     * 返回当前菜单授权范围内可供 Excel 导入匹配的启用字典项。
+     *
+     * @param menu 标准导入菜单标识
+     * @param dictType 业务字典类型
+     * @return 当前菜单可用字典项；菜单或字典未配置时返回空集合
+     */
+    List<SfDictData> importDictionaryItems(String menu, String dictType)
+    {
+        Long menuId = dictionaryMenuId(menu);
+        List<SfDictData> data = menuId == null ? List.of() : dictDataService.selectDictDataByType(menuId, dictType);
+        return data == null ? List.of() : data;
+    }
+
     private void businessOptions(Map<String, List<String>> options, Long menuId, String field, String dictType)
     {
         List<SfDictData> data = menuId == null ? List.of() : dictDataService.selectDictDataByType(menuId, dictType);

@@ -58,6 +58,7 @@ import com.liangyu.system.mapper.SfWitnessPointTemplateMapper;
 import com.liangyu.system.service.ISfDictDataService;
 import com.liangyu.system.service.ISfWitnessPointTemplateService;
 import com.liangyu.system.service.ISysDictTypeService;
+import com.liangyu.system.utils.SfImportDictResolver;
 
 /**
  * 见证点模板明细 Service 实现。
@@ -1140,7 +1141,8 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
     {
         SfWitnessPointTemplate template = new SfWitnessPointTemplate();
         template.setProductType(readRequiredText(row, header.get("productType"), "产品类型"));
-        template.setIsNuclear(normalizeBusinessYesNo(readRequiredText(row, header.get("isNuclear"), "是否核电"), "是否核电"));
+        template.setIsNuclear(parseImportBusinessYesNo(
+            readRequiredText(row, header.get("isNuclear"), "是否核电"), "是否核电"));
         String workAreaValue =
             matchImportRequiredDictValue(readRequiredText(row, header.get("workArea"), "工区"), workAreas, "工区");
         template.setWorkAreaValue(workAreaValue);
@@ -1322,12 +1324,25 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         }
     }
 
+    private Integer parseImportBusinessYesNo(String input, String fieldName)
+    {
+        String label = StringUtils.trimToEmpty(input);
+        if ("是".equals(label))
+        {
+            return BusinessYesNo.YES.getCode();
+        }
+        if ("否".equals(label))
+        {
+            return BusinessYesNo.NO.getCode();
+        }
+        throw new ImportRowException(fieldName, fieldName + "[" + label + "]不是有效显示名称，可填写：是、否");
+    }
+
     private String matchImportRequiredDictValue(String input, DictContext context, String fieldName)
     {
         try
         {
-            SfDictData matched = findDict(StringUtils.trimToEmpty(input), context.items);
-            return matchRequiredDictValue(matched == null ? input : matched.getDictValue(), context, fieldName);
+            return SfImportDictResolver.resolveValueByLabel(input, context.items, fieldName, false);
         }
         catch (ServiceException e)
         {
@@ -1337,10 +1352,13 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
 
     private void assertImportDictNotDisabled(String input, DictContext context, String fieldName)
     {
-        SfDictData matched = findDict(StringUtils.trimToEmpty(input), context.items);
-        if (matched != null && !UserConstants.DICT_NORMAL.equals(matched.getStatus()))
+        try
         {
-            throw new ImportRowException(fieldName, fieldName + "[" + input + "]在数据字典中已被停用，请去数据字典进行维护");
+            SfImportDictResolver.findActiveItemByLabel(input, context.items, fieldName);
+        }
+        catch (ServiceException e)
+        {
+            throw new ImportRowException(fieldName, e.getMessage());
         }
     }
 
@@ -1367,14 +1385,23 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         ImportParseResult result)
     {
         String value = StringUtils.trimToEmpty(input);
-        SfDictData matched = findDict(value, context.items);
+        SfDictData matched;
+        try
+        {
+            matched = SfImportDictResolver.findActiveItemByLabel(value, context.items, fieldName);
+        }
+        catch (ServiceException e)
+        {
+            throw new ImportRowException(fieldName, e.getMessage());
+        }
         if (matched != null)
         {
-            if (!UserConstants.DICT_NORMAL.equals(matched.getStatus()))
-            {
-                throw new ImportRowException(fieldName, fieldName + "[" + value + "]在数据字典中已被停用，请去数据字典进行维护");
-            }
             return matched.getDictValue();
+        }
+        if (SfImportDictResolver.isExistingStoredValue(value, context.items))
+        {
+            throw new ImportRowException(fieldName, fieldName + "[" + value
+                + "]是数据库存储值，请填写对应显示名称");
         }
         SfDictData created = new SfDictData();
         created.setDictId(context.dictId);

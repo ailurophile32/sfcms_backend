@@ -58,6 +58,7 @@ import com.liangyu.system.domain.vo.SfComponentPlanExportVo;
 import com.liangyu.system.mapper.SfComponentPlanMapper;
 import com.liangyu.system.service.ISfComponentPlanService;
 import com.liangyu.system.service.ISfDictDataService;
+import com.liangyu.system.utils.SfImportDictResolver;
 
 /**
  * 部套件计划 Service 实现。
@@ -793,7 +794,8 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
         ImportParseResult parseResult;
         try
         {
-            parseResult = parseImportFile(workbookBytes, loadWorkAreaDicts(), loadPlanProcessDicts());
+            parseResult = parseImportFile(workbookBytes, loadImportDicts(WORK_AREA_DICT, "工区"),
+                loadImportDicts(PLAN_PROCESS_DICT, "工序"));
         }
         catch (ServiceException e)
         {
@@ -1226,12 +1228,14 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
         detail.setJobNo(readText(row, header.get("jobNo")));
         detail.setRefDrawingNo(readText(row, header.get("refDrawingNo")));
         detail.setComponentName(readText(row, header.get("componentName")));
-        SfDictData matchedProcess = matchPlanProcessDict(readText(row, header.get("processName")), planProcesses);
+        SfDictData matchedProcess = SfImportDictResolver.resolveItemByLabel(
+            readText(row, header.get("processName")), planProcesses, "工序", false);
         detail.setProcessValue(matchedProcess.getDictValue());
         detail.setProcessName(matchedProcess.getDictLabel());
         detail.setStartDate(readDate(row, header.get("startDate"), "开工日期"));
         detail.setFinishDate(readDate(row, header.get("finishDate"), "完工日期"));
-        detail.setWorkArea(matchWorkArea(readText(row, header.get("workArea")), workAreas));
+        detail.setWorkArea(SfImportDictResolver.resolveValueByLabel(
+            readText(row, header.get("workArea")), workAreas, "工区", true));
         return detail;
     }
 
@@ -1376,6 +1380,17 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
             return true;
         }
         return detail.getDetailId() != null && detail.getDetailId().equals(existed.getDetailId());
+    }
+
+    /** 导入只使用当前部套件计划菜单授权的启用字典项。 */
+    private List<SfDictData> loadImportDicts(String dictType, String fieldName)
+    {
+        List<SfDictData> items = importTemplateService.importDictionaryItems("component", dictType);
+        if (items.isEmpty())
+        {
+            throw new ServiceException(fieldName + "字典未配置、未启用或未授权给部套件计划菜单");
+        }
+        return items;
     }
 
     private List<SfDictData> loadWorkAreaDicts()

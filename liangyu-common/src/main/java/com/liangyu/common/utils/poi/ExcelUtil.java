@@ -80,6 +80,7 @@ import com.liangyu.common.annotation.Excels;
 import com.liangyu.common.config.LiangYuConfig;
 import com.liangyu.common.core.domain.AjaxResult;
 import com.liangyu.common.core.text.Convert;
+import com.liangyu.common.core.domain.entity.SysDictData;
 import com.liangyu.common.exception.UtilException;
 import com.liangyu.common.utils.DateUtils;
 import com.liangyu.common.utils.DictUtils;
@@ -530,16 +531,49 @@ public class ExcelUtil<T>
                         }
                         else if (StringUtils.isNotEmpty(attr.readConverterExp()))
                         {
-                            val = reverseByExp(Convert.toStr(val), attr.readConverterExp(), attr.separator());
+                            String input = Convert.toStr(val).trim();
+                            String normalizedInput = normalizeSeparatedLabels(input, attr.separator());
+                            if (StringUtils.isNotEmpty(input)
+                                    && !containsOnlyLabels(normalizedInput,
+                                            readConverterLabels(attr.readConverterExp()), attr.separator()))
+                            {
+                                throw new UtilException("第" + (i + 1) + "行：" + attr.name() + "[" + input
+                                        + "]不是有效显示名称或名称不唯一，可填写："
+                                        + StringUtils.join(readConverterLabels(attr.readConverterExp()), "、"));
+                            }
+                            val = reverseByExp(normalizedInput, attr.readConverterExp(), attr.separator());
+                            if (StringUtils.isNotEmpty(input) && StringUtils.isEmpty(Convert.toStr(val)))
+                            {
+                                throw new UtilException("第" + (i + 1) + "行：" + attr.name() + "[" + input
+                                        + "]不是有效显示名称，可填写："
+                                        + StringUtils.join(readConverterLabels(attr.readConverterExp()), "、"));
+                            }
                         }
                         else if (StringUtils.isNotEmpty(attr.dictType()))
                         {
-                            if (!sysDictMap.containsKey(attr.dictType() + val))
+                            String input = Convert.toStr(val).trim();
+                            String normalizedInput = normalizeSeparatedLabels(input, attr.separator());
+                            String[] labels = dictLabels(attr.dictType());
+                            if (StringUtils.isNotEmpty(input)
+                                    && !containsOnlyLabels(normalizedInput, labels, attr.separator()))
                             {
-                                String dictValue = reverseDictByExp(Convert.toStr(val), attr.dictType(), attr.separator());
-                                sysDictMap.put(attr.dictType() + val, dictValue);
+                                String suffix = labels.length == 0 ? "" : "，可填写：" + StringUtils.join(labels, "、");
+                                throw new UtilException("第" + (i + 1) + "行：" + attr.name() + "[" + input
+                                        + "]不是有效字典显示名称或名称不唯一" + suffix);
                             }
-                            val = sysDictMap.get(attr.dictType() + val);
+                            String cacheKey = attr.dictType() + normalizedInput;
+                            if (!sysDictMap.containsKey(cacheKey))
+                            {
+                                String dictValue = reverseDictByExp(normalizedInput, attr.dictType(), attr.separator());
+                                sysDictMap.put(cacheKey, dictValue);
+                            }
+                            val = sysDictMap.get(cacheKey);
+                            if (StringUtils.isNotEmpty(input) && StringUtils.isEmpty(Convert.toStr(val)))
+                            {
+                                String suffix = labels.length == 0 ? "" : "，可填写：" + StringUtils.join(labels, "、");
+                                throw new UtilException("第" + (i + 1) + "行：" + attr.name() + "[" + input
+                                        + "]不是有效字典显示名称" + suffix);
+                            }
                         }
                         else if (!attr.handler().equals(ExcelHandlerAdapter.class))
                         {
@@ -1417,6 +1451,31 @@ public class ExcelUtil<T>
                 setPromptOrValidation(sheet, comboArray, attr.prompt(), 1, 100, column, column);
             }
         }
+    }
+
+    /** 校验单值或分隔后的多值均能唯一匹配模板展示名称，避免歧义或部分转换。 */
+    private boolean containsOnlyLabels(String input, String[] labels, String separator)
+    {
+        List<String> allowed = Arrays.asList(labels);
+        String[] values = StringUtils.containsAny(input, separator) ? input.split(separator) : new String[] { input };
+        return Arrays.stream(values).allMatch(value ->
+            allowed.stream().filter(value::equals).count() == 1);
+    }
+
+    private String normalizeSeparatedLabels(String input, String separator)
+    {
+        if (!StringUtils.containsAny(input, separator))
+        {
+            return input.trim();
+        }
+        return Arrays.stream(input.split(separator)).map(String::trim).collect(Collectors.joining(separator));
+    }
+
+    private String[] dictLabels(String dictType)
+    {
+        List<SysDictData> items = DictUtils.getDictCache(dictType);
+        return items == null ? new String[0]
+                : items.stream().map(SysDictData::getDictLabel).toArray(String[]::new);
     }
 
     /**

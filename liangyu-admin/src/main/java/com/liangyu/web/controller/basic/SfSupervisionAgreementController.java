@@ -250,8 +250,13 @@ public class SfSupervisionAgreementController extends BaseController
             if (statuses != null) for (SfDictData status : statuses)
             {
                 if (!"0".equals(status.getStatus())) continue;
-                statusValues.put(status.getDictLabel(), status.getDictValue());
-                statusValues.put(status.getDictValue(), status.getDictValue());
+                String label = StringUtils.trimToEmpty(status.getDictLabel());
+                String oldValue = statusValues.putIfAbsent(label, status.getDictValue());
+                if (oldValue != null)
+                {
+                    throw new ServiceException("监造协议/ITP/MQCP签订情况显示名称[" + label
+                        + "]对应多个启用字典项，请先维护唯一显示名称");
+                }
             }
             util.setImportValueMapping("agreementStatus", statusValues);
             List<SfSupervisionAgreement> agreementList = util.importExcel(new ByteArrayInputStream(workbookBytes));

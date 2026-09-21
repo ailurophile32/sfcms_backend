@@ -2044,7 +2044,8 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         message.setNodeCode(instance.getCurrentNodeCode());
         message.setNodeName(instance.getCurrentNodeName());
         message.setSenderUserId(operatorUserId);
-        message.setSenderUserName(trim(operator));
+        message.setSenderUserName(StringUtils.defaultIfEmpty(
+                displayUserName(userMapper.selectUserById(operatorUserId)), trim(operator)));
         message.setRootMessageId(replyToMessage == null ? null : effectiveRootMessageId(replyToMessage));
         message.setReplyToMessageId(replyToMessage == null ? null : replyToMessage.getMessageId());
         message.setContent(normalizedContent);

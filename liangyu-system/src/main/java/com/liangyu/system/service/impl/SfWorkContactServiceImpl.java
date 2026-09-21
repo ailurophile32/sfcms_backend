@@ -1659,7 +1659,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         {
             result.addError("contactScope", "联系单范围不能为空");
         }
-        else if ("厂内".equals(scope) || "1".equals(scope))
+        else if ("厂内".equals(scope))
         {
             contact.setContactScope(FACTORY_SCOPE);
         }
@@ -1904,12 +1904,11 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
     private Integer parseYesNo(String text)
     {
         // “是否涉及厂内NCR”是可选导入值，空白按页面默认值“否”处理。
-        if (StringUtils.isBlank(text) || "否".equals(text) || "0".equals(text)
-            || "N".equalsIgnoreCase(text))
+        if (StringUtils.isBlank(text) || "否".equals(text))
         {
             return NO;
         }
-        if ("是".equals(text) || "1".equals(text) || "Y".equalsIgnoreCase(text))
+        if ("是".equals(text))
         {
             return YES;
         }

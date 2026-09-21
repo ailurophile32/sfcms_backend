@@ -30,6 +30,7 @@ import com.liangyu.system.service.ISfDictDataService;
 import com.liangyu.system.service.ISfSupplierWitnessPlanService;
 import com.liangyu.system.service.ISysNotificationService;
 import com.liangyu.system.utils.OptionSearchUtils;
+import com.liangyu.system.utils.SfImportDictResolver;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -106,6 +107,9 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
 
     @Autowired
     private ISysNotificationService notificationService;
+
+    @Autowired
+    private SfImportTemplateService importTemplateService;
 
     @Override
     public Map<String, Object> selectMeta()
@@ -380,6 +384,7 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
                 cell.setCellValue(REQUIRED_HEADERS.contains(name) ? name + "*" : name);
                 sheet.setColumnWidth(i, 20 * 256);
             }
+            importTemplateService.decorate(workbook, "supplier");
             response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
             FileUtils.setImportTemplateResponseHeader(response, "供方见证计划");
             workbook.write(response.getOutputStream());
@@ -454,14 +459,20 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
         return result;
     }
 
-    /** 导入写库前完成表头、行内、业务字典、重复键和现有状态校验，实现真正的整批原子性。 */
+    /** 导入写库前完成 label 转 value、业务校验、重复键和现有状态校验，实现真正的整批原子性。 */
     private void validateImportRows(ImportParseResult parsed)
     {
+        List<SfDictData> processes = supplierDictItems(PROCESS_DICT);
+        List<SfDictData> witnessPoints = supplierDictItems(WITNESS_POINT_DICT);
         Set<String> seen = new HashSet<>();
         for (ImportRow row : parsed.rows)
         {
             try
             {
+                row.plan.setPlanProcess(SfImportDictResolver.resolveValueByLabel(row.plan.getPlanProcess(),
+                        processes, "工序", true));
+                row.plan.setWitnessPoint(SfImportDictResolver.resolveValueByLabel(row.plan.getWitnessPoint(),
+                        witnessPoints, "见证点", false));
                 prepareBaseFields(row.plan);
                 if (!seen.add(row.plan.getActiveKey()))
                 {
@@ -945,15 +956,21 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
                 .orElse(null);
     }
 
-    private Map<String, String> dictLabelMap(String dictType)
+    private List<SfDictData> supplierDictItems(String dictType)
     {
         Long menuId = supplierWitnessPlanMenuId();
         if (menuId == null)
         {
-            return Map.of();
+            return List.of();
         }
+        List<SfDictData> items = dictDataService.selectDictDataByType(menuId, dictType);
+        return items == null ? List.of() : items;
+    }
+
+    private Map<String, String> dictLabelMap(String dictType)
+    {
         Map<String, String> labels = new LinkedHashMap<>();
-        for (SfDictData item : dictDataService.selectDictDataByType(menuId, dictType))
+        for (SfDictData item : supplierDictItems(dictType))
         {
             labels.put(trim(item.getDictValue()), trim(item.getDictLabel()));
         }
@@ -1146,33 +1163,32 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
         Integer result = values.get(value);
         if (result == null)
         {
-            row.error(name + "不是有效选项", name);
+            row.error(name + "[" + value + "]不是有效显示名称，可填写："
+                    + String.join("、", values.keySet()), name);
         }
         return result;
     }
 
     private Map<String, Integer> planBasisValues()
     {
-        return Map.ofEntries(Map.entry("监造协议已签订", 0), Map.entry("监造协议待签订", 1), Map.entry("监造协议洽谈中", 2),
-                Map.entry("无监造", 3), Map.entry("核电MQCP", 4), Map.entry("项目MPP，由服务事业部负责", 5),
-                Map.entry("预投工号，事业部负责", 6), Map.entry("0", 0), Map.entry("1", 1), Map.entry("2", 2),
-                Map.entry("3", 3), Map.entry("4", 4), Map.entry("5", 5), Map.entry("6", 6));
+        return Map.ofEntries(Map.entry("监造协议已签订", 0), Map.entry("监造协议待签订", 1),
+                Map.entry("监造协议洽谈中", 2), Map.entry("无监造", 3), Map.entry("核电MQCP", 4),
+                Map.entry("项目MPP，由服务事业部负责", 5), Map.entry("预投工号，事业部负责", 6));
     }
 
     private Map<String, Integer> witnessResultValues()
     {
-        Map<String, Integer> values = new HashMap<>();
+        Map<String, Integer> values = new LinkedHashMap<>();
         for (SfInternalWitnessResult item : SfInternalWitnessResult.values())
         {
             values.put(item.getLabel(), item.getCode());
-            values.put(String.valueOf(item.getCode()), item.getCode());
         }
         return values;
     }
 
     private Map<String, Integer> yesNoValues()
     {
-        return Map.of("否", 0, "是", 1, "0", 0, "1", 1);
+        return Map.of("否", 0, "是", 1);
     }
 
     private String normalizeHeader(String value)

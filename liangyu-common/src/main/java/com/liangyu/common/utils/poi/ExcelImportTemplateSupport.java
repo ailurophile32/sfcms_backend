@@ -29,14 +29,20 @@ public final class ExcelImportTemplateSupport
         write(instructions, 5, "参考值", "选项为下载时有效值，文件不会自动更新。导入时按最新状态复核；不自动恢复停用项。");
         write(instructions, 7, "工作表", "字段", "填写要求与示例");
         int instructionRow = 8;
-        Sheet reference = options.isEmpty() ? null : workbook.createSheet("字典参考");
+        Map<String, List<String>> activeOptions = new java.util.LinkedHashMap<>();
+        for (Map.Entry<String, List<String>> option : options.entrySet())
+        {
+            List<String> values = option.getValue().stream()
+                .filter(value -> value != null && !value.isBlank()).distinct().toList();
+            if (!values.isEmpty()) activeOptions.put(option.getKey(), values);
+        }
+        Sheet reference = activeOptions.isEmpty() ? null : workbook.createSheet("字典参考");
         if (reference != null) write(reference, 0, "字段", "当前有效名称");
         int referenceRow = 1;
         Map<String, String> ranges = new java.util.HashMap<>();
-        for (Map.Entry<String, List<String>> option : options.entrySet())
+        for (Map.Entry<String, List<String>> option : activeOptions.entrySet())
         {
-            List<String> values = option.getValue().stream().filter(value -> value != null && !value.isBlank()).distinct().toList();
-            if (values.isEmpty()) continue;
+            List<String> values = option.getValue();
             int first = referenceRow + 1;
             for (String value : values) write(reference, referenceRow++, option.getKey(), value);
             String name = "sf_import_option_" + ranges.size();
@@ -60,26 +66,30 @@ public final class ExcelImportTemplateSupport
             for (Cell cell : header)
             {
                 String field = cell.getStringCellValue();
+                String businessField = field.replace("*", "").replace("＊", "");
                 String existing = cell.getCellComment() == null ? "" : cell.getCellComment().getString().getString();
-                String rule = rules.getOrDefault(field, existing.isBlank() ? "按字段含义填写；文本请保留原值。" : existing);
-                if (options.containsKey(field)) rule += allowNew.contains(field)
+                String rule = rules.getOrDefault(businessField,
+                    existing.isBlank() ? "按字段含义填写；文本请保留原值。" : existing);
+                if (activeOptions.containsKey(businessField)) rule += allowNew.contains(businessField)
                     ? " 可选现有名称，也可手填新名称；新名称须确认后新增。"
                     : " 请填写当前有效参考名称；缺失或停用时先维护基础数据。";
                 if (cell.getCellComment() != null)
                     cell.getCellComment().setString(workbook.getCreationHelper().createRichTextString(rule));
                 else ExcelUtil.addCellComment(cell, rule);
                 write(instructions, instructionRow++, sheet.getSheetName(), field, rule);
-                if (ranges.containsKey(field))
+                if (ranges.containsKey(businessField))
                 {
                     DataValidationHelper helper = sheet.getDataValidationHelper();
-                    DataValidation validation = helper.createValidation(helper.createFormulaListConstraint(ranges.get(field)),
+                    DataValidation validation = helper.createValidation(
+                        helper.createFormulaListConstraint(ranges.get(businessField)),
                         new CellRangeAddressList(1, 5000, cell.getColumnIndex(), cell.getColumnIndex()));
                     validation.setEmptyCellAllowed(true);
-                    validation.setShowErrorBox(!allowNew.contains(field));
+                    validation.setShowErrorBox(!allowNew.contains(businessField));
                     validation.setErrorStyle(DataValidation.ErrorStyle.STOP);
                     validation.createErrorBox("请检查填写值", "请从当前有效参考值中选择，或重新下载模板。");
                     validation.setShowPromptBox(true);
-                    validation.createPromptBox("填写提示", allowNew.contains(field) ? "新名称可手填，导入时需确认新增。" : "参考值以导入时系统状态为准。");
+                    validation.createPromptBox("填写提示", allowNew.contains(businessField)
+                        ? "新名称可手填，导入时需确认新增。" : "参考值以导入时系统状态为准。");
                     sheet.addValidationData(validation);
                 }
                 if ("匹配修正".equals(field))

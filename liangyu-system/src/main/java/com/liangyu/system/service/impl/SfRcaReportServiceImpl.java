@@ -2332,7 +2332,7 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
 
     private int parseCategory(String label) { for (SfRcaIssueCategory value : SfRcaIssueCategory.values()) if (value.getLabel().equals(trim(label))) return value.getCode(); throw new ServiceException("问题归类只能填写：质量、技术、管理、其他"); }
     private int parseLevel(String label) { for (SfRcaIssueLevel value : SfRcaIssueLevel.values()) if (value.getLabel().equals(trim(label))) return value.getCode(); throw new ServiceException("问题等级只能填写：一般、重要"); }
-    private int parseYesNo(String label) { if ("是".equals(trim(label)) || "1".equals(trim(label))) return 1; if ("否".equals(trim(label)) || "0".equals(trim(label))) return 0; throw new ServiceException("是否有NCR只能填写：是、否"); }
+    private int parseYesNo(String label) { if ("是".equals(trim(label))) return 1; if ("否".equals(trim(label))) return 0; throw new ServiceException("是否有NCR只能填写：是、否"); }
     private String enumLabel(Integer code, boolean category) { if (code == null) return ""; return category ? SfRcaIssueCategory.fromCode(code).getLabel() : SfRcaIssueLevel.fromCode(code).getLabel(); }
 
     private void normalizeQuery(SfRcaReport report)

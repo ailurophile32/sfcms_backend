@@ -49,6 +49,7 @@ import com.liangyu.system.mapper.SysMenuMapper;
 import com.liangyu.system.service.ISfDictDataService;
 import com.liangyu.system.service.ISfSupervisionAgreementService;
 import com.liangyu.system.service.ISysNotificationService;
+import com.liangyu.system.utils.SfImportDictResolver;
 import com.liangyu.common.core.domain.entity.SysUser;
 import com.liangyu.system.mapper.SysUserMapper;
 import com.liangyu.system.service.ISfSupervisionAgreementService.ImportRowContext;
@@ -857,8 +858,8 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
         }
         try
         {
-            agreement.setSupervisorParty(matchBusinessDictValue(SUPERVISOR_PARTY_DICT, agreement.getSupervisorParty(),
-                "监理方", dictCache, true));
+            agreement.setSupervisorParty(matchImportBusinessDictValue(SUPERVISOR_PARTY_DICT,
+                agreement.getSupervisorParty(), "监理方", dictCache, true));
         }
         catch (ServiceException e)
         {
@@ -961,7 +962,21 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
     }
 
     /**
-     * 匹配启用业务字典项，允许用户输入字典标签或存储值。
+     * 导入仅按显示名称匹配启用业务字典项；页面保存继续使用既有 value 契约。
+     */
+    private String matchImportBusinessDictValue(String dictType, String input, String fieldName,
+        Map<String, List<SfDictData>> dictCache, boolean allowBlank)
+    {
+        List<SfDictData> dictItems = dictCache.computeIfAbsent("import:" + dictType, key -> {
+            Long menuId = supervisionAgreementMenuId();
+            List<SfDictData> items = menuId == null ? List.of() : dictDataService.selectDictDataByType(menuId, dictType);
+            return items == null ? List.of() : items;
+        });
+        return SfImportDictResolver.resolveValueByLabel(input, dictItems, fieldName, allowBlank);
+    }
+
+    /**
+     * 匹配启用业务字典项，允许页面提交字典标签或存储值。
      *
      * @param dictType 字典类型
      * @param input 输入值

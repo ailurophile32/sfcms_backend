@@ -62,6 +62,7 @@ import com.liangyu.system.mapper.SfDispatchImportLogMapper;
 import com.liangyu.system.mapper.SfDispatchPlanMapper;
 import com.liangyu.system.service.ISfDictDataService;
 import com.liangyu.system.service.ISfDispatchPlanService;
+import com.liangyu.system.utils.SfImportDictResolver;
 
 /**
  * 生产调度计划 Service 实现。
@@ -1305,8 +1306,8 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
     private ImportParseResult parseImportFile(byte[] workbookBytes)
     {
         ImportParseResult result = new ImportParseResult();
-        List<SfDictData> workAreas = loadWorkAreaDicts();
-        List<SfDictData> planProcesses = loadPlanProcessDicts();
+        List<SfDictData> workAreas = importTemplateService.importDictionaryItems("dispatch", WORK_AREA_DICT);
+        List<SfDictData> planProcesses = importTemplateService.importDictionaryItems("dispatch", PLAN_PROCESS_DICT);
         try (Workbook workbook = WorkbookFactory.create(new java.io.ByteArrayInputStream(workbookBytes)))
         {
             Map<String, Sheet> importSheets = new LinkedHashMap<>();
@@ -1606,7 +1607,8 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         }
         try
         {
-            detail.setWorkArea(matchWorkArea(readText(row, header.get("workArea")), workAreas));
+            detail.setWorkArea(SfImportDictResolver.resolveValueByLabel(
+                readText(row, header.get("workArea")), workAreas, "执行工区", true));
         }
         catch (ServiceException e)
         {
@@ -1616,7 +1618,8 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         normalizeDetail(detail);
         try
         {
-            detail.setProcessValue(matchPlanProcessValue(detail.getProcessName(), planProcesses));
+            detail.setProcessValue(SfImportDictResolver.resolveValueByLabel(
+                detail.getProcessName(), planProcesses, "工序", true));
         }
         catch (ServiceException e)
         {
