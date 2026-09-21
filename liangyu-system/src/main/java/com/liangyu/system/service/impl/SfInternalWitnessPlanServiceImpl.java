@@ -567,7 +567,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     {
         SfInternalWitnessPlan current = requireLockedExisting(planId);
         requireStatus(current, SfInternalWitnessPlanStatus.ISSUED_CONFIRMING);
-        // 工区确认允许校正计划见证日期；其他流程流转仍只写流程状态。
+        // 工区确认允许校正计划见证日期，并同步提前通知日期。
         boolean writeWitnessDate = request != null && request.getPlannedWitnessDate() != null;
         if (writeWitnessDate)
         {
@@ -586,6 +586,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         return selectInternalWitnessPlanById(planId, userId);
     }
 
+    /** 当前办理人驳回计划；仅确认节点可随原因保存日期，日期与流程回退在同一事务内写入。 */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public SfInternalWitnessPlan rejectInternalWitnessPlan(Long planId, SfInternalWitnessPlan request, String operName,
@@ -605,11 +606,18 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         {
             throw new ServiceException("Current node cannot be rejected");
         }
+        // 列表直接驳回不传日期，后续节点也不能借驳回覆盖已确认的日期。
+        boolean writeWitnessDate = nodeIndex == NODE_CONFIRM && request.getPlannedWitnessDate() != null;
+        if (writeWitnessDate)
+        {
+            current.setPlannedWitnessDate(request.getPlannedWitnessDate());
+            current.setNoticeDate(calculateNoticeDate(current.getPlannedWitnessDate(), current.getNoticeDays()));
+        }
         SysWorkflowInstance instance = workflowInstanceService.rollbackWorkflowInstance(active.getInstanceId(),
                 nodeIndex, nodeIndex - 1, "reject", userId, operName, opinion, operName);
         applyWorkflow(current, instance);
         current.setUpdateBy(operName);
-        updateWorkflowState(current, operName);
+        updateWorkflowState(current, operName, writeWitnessDate);
         notificationService.syncInternalWitnessPlan(planId);
         return selectInternalWitnessPlanById(planId, userId);
     }
