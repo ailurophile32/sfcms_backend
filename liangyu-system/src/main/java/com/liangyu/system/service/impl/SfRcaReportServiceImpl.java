@@ -237,6 +237,14 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
                 optionOffset(pageNum, pageSize), optionPageSize(pageSize)));
     }
 
+    /** 工号只作为可手输文本保存，不混用两类计划主键或改变原项目来源关联。 */
+    @Override
+    public List<JSONObject> selectJobNoOptions(String keyword, int pageNum, int pageSize)
+    {
+        return reportMapper.selectJobNoOptions(trimToNull(keyword), optionOffset(pageNum, pageSize), optionPageSize(pageSize))
+                .stream().map(jobNo -> new JSONObject().fluentPut("label", jobNo).fluentPut("value", jobNo)).toList();
+    }
+
     @Override
     public List<SfRcaSourcePlanOptionVo> selectWorkContactOptions(String keyword, int pageNum, int pageSize, Long selectedValue)
     {

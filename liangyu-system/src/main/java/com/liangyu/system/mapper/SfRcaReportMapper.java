@@ -42,6 +42,10 @@ public interface SfRcaReportMapper
     List<SfRcaSourcePlanOptionVo> selectSourcePlanOptions(@Param("keyword") String keyword,
             @Param("selectedValue") Long selectedValue, @Param("offset") long offset, @Param("pageSize") int pageSize);
 
+    /** 查询厂内、供方见证计划的非空工号，合并去重后再排序分页。 */
+    List<String> selectJobNoOptions(@Param("keyword") String keyword,
+            @Param("offset") long offset, @Param("pageSize") int pageSize);
+
     /** 远程检索工作联系单，稳定 contactId 作为下拉值。 */
     List<SfRcaSourcePlanOptionVo> selectWorkContactOptions(@Param("keyword") String keyword,
             @Param("selectedValue") Long selectedValue, @Param("offset") long offset, @Param("pageSize") int pageSize);

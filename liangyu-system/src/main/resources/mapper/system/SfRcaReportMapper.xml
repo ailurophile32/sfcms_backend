@@ -192,6 +192,28 @@
         limit #{offset}, #{pageSize}
     </select>
 
+    <!-- 两类计划可能共用同一工号；先合并去重再分页，避免前端去重造成漏页。 -->
+    <select id="selectJobNoOptions" resultType="java.lang.String">
+        select job_no
+        from (
+            select trim(job_no) as job_no
+            from sf_internal_witness_plan
+            where del_flag = '0' and trim(job_no) != ''
+            <if test="keyword != null and keyword != ''">
+                and job_no like concat('%', #{keyword}, '%')
+            </if>
+            union
+            select trim(job_no) as job_no
+            from sf_supplier_witness_plan
+            where del_flag = '0' and trim(job_no) != ''
+            <if test="keyword != null and keyword != ''">
+                and job_no like concat('%', #{keyword}, '%')
+            </if>
+        ) candidate
+        order by job_no
+        limit #{offset}, #{pageSize}
+    </select>
+
     <select id="selectWorkContactOptions" resultType="com.liangyu.system.domain.vo.SfRcaSourcePlanOptionVo">
         select contact_id as value, concat(contact_no, ' / ', coalesce(project_name, '')) as label,
                project_name, job_no

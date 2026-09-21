@@ -68,6 +68,13 @@ public class SfRcaReportController extends BaseController
             @RequestParam(required = false) Long selectedValue)
     { return success(rcaService.selectSourcePlanOptions(keyword, pageNum, pageSize, selectedValue)); }
 
+    /** RCA 工号候选合并两类见证计划；沿用新增、编辑权限，不要求见证计划菜单权限。 */
+    @PreAuthorize("@ss.hasAnyPermi('planManagement:rca:add,planManagement:rca:edit')")
+    @GetMapping("/jobNoOptions")
+    public AjaxResult jobNoOptions(@RequestParam(required = false) String keyword,
+            @RequestParam(defaultValue = "1") int pageNum, @RequestParam(defaultValue = "20") int pageSize)
+    { return success(rcaService.selectJobNoOptions(keyword, pageNum, pageSize)); }
+
     /** 工作联系单候选同样以稳定 ID 作为关联事实。 */
     @PreAuthorize("@ss.hasAnyPermi('planManagement:rca:add,planManagement:rca:edit')")
     @GetMapping("/workContactOptions")
