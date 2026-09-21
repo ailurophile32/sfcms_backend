@@ -161,6 +161,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     public List<SfInternalWitnessPlan> selectInternalWitnessPlanList(SfInternalWitnessPlan plan)
     {
         List<SfInternalWitnessPlan> list = internalWitnessPlanMapper.selectInternalWitnessPlanList(plan);
+        fillOwnerDisplayNames(list);
         list.forEach(this::fillDisplayLabels);
         return list;
     }
@@ -169,6 +170,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     public List<SfInternalWitnessPlan> selectInternalWitnessPlanList(SfInternalWitnessPlan plan, Long userId)
     {
         List<SfInternalWitnessPlan> list = internalWitnessPlanMapper.selectInternalWitnessPlanList(plan);
+        fillOwnerDisplayNames(list);
         for (SfInternalWitnessPlan item : list)
         {
             fillDisplayLabels(item);
@@ -323,7 +325,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         registry.put("noticeDate", registeredColumn("noticeDate", "提前通知日期", 150,
             plan -> formatExportDate(plan.getNoticeDate())));
         registry.put("ownerName", registeredColumn("ownerName", "负责人", 110,
-            SfInternalWitnessPlan::getOwnerName));
+            SfInternalWitnessPlan::getOwnerDisplayName));
         registry.put("sourceType", registeredColumn("sourceType", "来源类型", 110,
             plan -> sourceTypeLabel(plan.getSourceType())));
         registry.put("planStatus", registeredColumn("planStatus", "状态", 140,
@@ -451,6 +453,10 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     public SfInternalWitnessPlan selectInternalWitnessPlanById(Long planId, Long userId)
     {
         SfInternalWitnessPlan plan = internalWitnessPlanMapper.selectInternalWitnessPlanById(planId);
+        if (plan != null)
+        {
+            fillOwnerDisplayNames(List.of(plan));
+        }
         fillDisplayLabels(plan);
         enrichWorkflowSummary(plan, userId);
         return plan;
@@ -1339,6 +1345,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     {
         List<SfInternalWitnessPlan> jobs = internalWitnessPlanMapper.selectDispatchJobOptions(filter,
                 OptionSearchUtils.normalizePageSize(pageSize), OptionSearchUtils.pageOffset(pageNum, pageSize));
+        fillOwnerDisplayNames(jobs);
         jobs.forEach(this::fillDispatchJobMatchLabel);
         return jobs;
     }
@@ -1360,7 +1367,9 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         {
             return List.of();
         }
-        return internalWitnessPlanMapper.selectDispatchPointOptions(jobNo);
+        List<SfInternalWitnessPlan> points = internalWitnessPlanMapper.selectDispatchPointOptions(jobNo);
+        fillOwnerDisplayNames(points);
+        return points;
     }
 
     @Override
@@ -3005,6 +3014,70 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         calendar.setTime(plannedDate);
         calendar.add(Calendar.DAY_OF_MONTH, -Math.max(noticeDays == null ? 0 : noticeDays, 0));
         return calendar.getTime();
+    }
+
+    /** 只翻译展示字段，ownerName 保留原始ID供创建和编辑原样提交。 */
+    private void fillOwnerDisplayNames(List<SfInternalWitnessPlan> plans)
+    {
+        Set<Long> ids = new LinkedHashSet<>();
+        for (SfInternalWitnessPlan plan : plans)
+        {
+            for (String part : StringUtils.trimToEmpty(plan.getOwnerName()).split("/"))
+            {
+                Long id = ownerId(part.trim());
+                if (id != null)
+                {
+                    ids.add(id);
+                }
+            }
+        }
+        Map<Long, String> nickNames = new LinkedHashMap<>();
+        if (!ids.isEmpty())
+        {
+            List<SysUser> users = sysUserMapper.selectWorkflowAssignees(new ArrayList<>(ids));
+            if (users != null)
+            {
+                for (SysUser user : users)
+                {
+                    if (user.getUserId() != null && StringUtils.isNotBlank(user.getNickName()))
+                    {
+                        nickNames.put(user.getUserId(), user.getNickName());
+                    }
+                }
+            }
+        }
+        for (SfInternalWitnessPlan plan : plans)
+        {
+            List<String> labels = new ArrayList<>();
+            for (String part : StringUtils.trimToEmpty(plan.getOwnerName()).split("/"))
+            {
+                String token = part.trim();
+                if (StringUtils.isBlank(token))
+                {
+                    continue;
+                }
+                Long id = ownerId(token);
+                labels.add(id == null ? token : nickNames.getOrDefault(id, token));
+            }
+            plan.setOwnerDisplayName(String.join("/", labels));
+        }
+    }
+
+    /** 数字超出 Long 范围时仍按旧文本显示，避免读取列表失败。 */
+    private Long ownerId(String token)
+    {
+        if (!token.matches("\\d+"))
+        {
+            return null;
+        }
+        try
+        {
+            return Long.valueOf(token);
+        }
+        catch (NumberFormatException ex)
+        {
+            return null;
+        }
     }
 
     private void fillDisplayLabels(SfInternalWitnessPlan plan)

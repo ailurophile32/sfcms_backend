@@ -125,10 +125,13 @@ public class SfInternalWitnessPlan extends BaseEntity
     /** 负责人用户ID */
     private Long ownerUserId;
 
-    /** 负责人姓名快照 */
-    @Excel(name = "负责人")
+    /** 负责人原始值：新协议为用户ID，历史协议可能为姓名。 */
     @Size(max = 64, message = "负责人长度不能超过64个字符")
     private String ownerName;
+
+    /** 负责人展示值；用户ID按昵称翻译，历史姓名原样展示。 */
+    @Excel(name = "负责人")
+    private String ownerDisplayName;
 
     /** 计划状态 */
     private Integer planStatus;
