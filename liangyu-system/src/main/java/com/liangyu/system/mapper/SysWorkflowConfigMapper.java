@@ -13,6 +13,9 @@ public interface SysWorkflowConfigMapper
     /** 按主键查询配置。 */
     SysWorkflowConfig selectWorkflowConfigById(Long configId);
 
+    /** 发布快照前锁定配置行，串行化同一配置的版本去重。 */
+    Long selectWorkflowConfigIdForUpdate(Long configId);
+
     /** 按稳定流程编码查询配置。 */
     SysWorkflowConfig selectWorkflowConfigByFlowCode(String flowCode);
 

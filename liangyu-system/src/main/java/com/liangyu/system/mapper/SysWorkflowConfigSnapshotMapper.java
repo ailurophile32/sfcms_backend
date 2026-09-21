@@ -10,6 +10,9 @@ public interface SysWorkflowConfigSnapshotMapper
     /** 查询历史发布快照。 */
     List<SysWorkflowConfigSnapshot> selectWorkflowConfigSnapshotList(SysWorkflowConfigSnapshot snapshot);
 
+    /** 当前读检查全部历史快照，包括已逻辑删除记录，避免并发发布读取旧事务快照。 */
+    Long selectWorkflowConfigSnapshotIdByVersionForUpdate(@Param("configId") Long configId, @Param("version") String version);
+
     /** 兼容旧菜单ID查询最新快照。 */
     SysWorkflowConfigSnapshot selectLatestWorkflowConfigSnapshotByFormType(@Param("formType") Long formType);
 

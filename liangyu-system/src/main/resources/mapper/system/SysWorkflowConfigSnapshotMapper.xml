@@ -46,6 +46,15 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         order by s.snapshot_id desc
     </select>
 
+    <!-- 当前读确保等候配置行锁后可见新快照；不筛除逻辑删除历史，BINARY 保持文本精确相等。 -->
+    <select id="selectWorkflowConfigSnapshotIdByVersionForUpdate" resultType="java.lang.Long">
+        select s.snapshot_id from sys_workflow_config_snapshot s
+        where s.config_id = #{configId}
+          and binary trim(s.version) = binary #{version}
+        limit 1
+        for update
+    </select>
+
     <select id="selectLatestWorkflowConfigSnapshotByFormType" parameterType="Long" resultMap="SysWorkflowConfigSnapshotResult">
         <include refid="selectWorkflowConfigSnapshotVo"/>
         where s.form_type = #{formType}

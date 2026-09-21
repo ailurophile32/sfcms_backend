@@ -263,7 +263,6 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         validateBase(workflowConfig);
         validateConfigJson(workflowConfig.getConfigJson(), workflowConfig.getFormKey());
         String fingerprint = fingerprint(runtimeConfigJson(workflowConfig));
-        checkVersionIncrement(workflowConfig, fingerprint);
         workflowConfig.setConfigFingerprint(workflowConfig.getVersion() + ":" + fingerprint);
         workflowConfig.setUpdateBy(updateBy);
         int rows = workflowConfigMapper.updateWorkflowConfigPublishInfo(workflowConfig);
@@ -1998,67 +1997,6 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
     {
         return StringUtils.isEmpty(workflowConfig.getFormTypeName())
                 ? String.valueOf(workflowConfig.getFormType()) : workflowConfig.getFormTypeName();
-    }
-
-    private void checkVersionIncrement(SysWorkflowConfig workflowConfig, String currentHash)
-    {
-        String stored = workflowConfig.getConfigFingerprint();
-        if (StringUtils.isEmpty(stored))
-        {
-            return;
-        }
-        String storedVersion = null;
-        String storedHash = stored;
-        int split = stored.indexOf(':');
-        if (split > 0)
-        {
-            storedVersion = stored.substring(0, split);
-            storedHash = stored.substring(split + 1);
-        }
-        if (storedHash.equals(currentHash))
-        {
-            return;
-        }
-        if (storedVersion == null || compareVersion(workflowConfig.getVersion(), storedVersion) <= 0)
-        {
-            throw new ServiceException("流程运行配置已变化，请递增版本号后发布");
-        }
-    }
-
-    private int compareVersion(String left, String right)
-    {
-        int[] leftParts = parseVersion(left);
-        int[] rightParts = parseVersion(right);
-        int length = Math.max(leftParts.length, rightParts.length);
-        for (int i = 0; i < length; i++)
-        {
-            int leftValue = i < leftParts.length ? leftParts[i] : 0;
-            int rightValue = i < rightParts.length ? rightParts[i] : 0;
-            if (leftValue != rightValue)
-            {
-                return leftValue - rightValue;
-            }
-        }
-        return 0;
-    }
-
-    private int[] parseVersion(String version)
-    {
-        String text = StringUtils.defaultString(version).replaceFirst("^[vV]", "");
-        String[] pieces = text.split("\\.");
-        int[] values = new int[pieces.length];
-        for (int i = 0; i < pieces.length; i++)
-        {
-            try
-            {
-                values[i] = Integer.parseInt(pieces[i].replaceAll("[^0-9]", ""));
-            }
-            catch (NumberFormatException e)
-            {
-                values[i] = 0;
-            }
-        }
-        return values;
     }
 
     private String fingerprint(String configJson)
