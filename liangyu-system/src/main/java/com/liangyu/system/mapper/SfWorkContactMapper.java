@@ -1,6 +1,7 @@
 package com.liangyu.system.mapper;
 
 import java.util.List;
+import java.util.Map;
 import org.apache.ibatis.annotations.Param;
 import com.liangyu.system.domain.SfWorkContact;
 import com.liangyu.system.domain.vo.SfWorkContactCandidate;
@@ -24,11 +25,12 @@ public interface SfWorkContactMapper
     /** 锁定并查询草稿；输入主键，输出草稿，约束为调用方须处于事务中。 */
     SfWorkContact selectWorkContactByIdForUpdate(Long contactId);
 
-    /** 校验当前用户是否可读取指定联系单；输入身份快照，输出可见记录数。 */
+    /** 校验当前用户是否可读取指定联系单；输入身份快照及服务端可见性参数，输出可见记录数。 */
     int countVisibleWorkContact(@Param("contactId") Long contactId,
             @Param("currentUsername") String currentUsername,
             @Param("currentUserId") Long currentUserId,
-            @Param("currentUserAdmin") Boolean currentUserAdmin);
+            @Param("currentUserAdmin") Boolean currentUserAdmin,
+            @Param("params") Map<String, Object> params);
 
     /** 新增草稿；输入已完成校验的实体，输出受影响行数，约束为由数据库回填主键。 */
     int insertWorkContact(SfWorkContact contact);

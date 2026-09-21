@@ -2719,7 +2719,8 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
     private void assertVisible(Long contactId, String currentUsername, Long currentUserId)
     {
         if (workContactMapper.countVisibleWorkContact(contactId, currentUsername, currentUserId,
-                SecurityUtils.isAdmin(currentUserId)) < 1)
+                SecurityUtils.isAdmin(currentUserId),
+                Map.of("visibleWorkflowRecordTypes", WorkflowTaskRecordType.visibleRecordTypes())) < 1)
         {
             throw new ServiceException("无权查看该工作联系单");
         }

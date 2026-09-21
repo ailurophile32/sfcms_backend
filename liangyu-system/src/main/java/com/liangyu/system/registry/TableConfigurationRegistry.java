@@ -462,6 +462,10 @@ public final class TableConfigurationRegistry
                 "contactNo", "subject", "contactScope", "jobNo", "projectName",
                 "problemCategory", "currentNode", "workflowStatus", "createBy",
                 "createTime");
+        registerWhitelist(tables, "work-contact-dqt-upload", "工作联系单（电气通上传）",
+                "externalSupervisorName", "sourceProjectName", "problemDescription",
+                "mainDocumentJson", "uploaderName", "createTime", "processStatus",
+                "linkedContactNo");
         registerWhitelist(tables, "system-menu", "菜单管理",
                 "menuName", "icon", "orderNum", "component", "perms", "status");
         registerWhitelist(tables, "system-workflow-task-todo", "我的待办",
