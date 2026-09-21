@@ -1322,6 +1322,8 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         plan.setRevision(Integer.valueOf(TEMPLATE_CGN).equals(plan.getTemplateType())
                 ? first(plan.getRevision(), data.getString("qualityPlanRev"), data.getString("coverRev"))
                 : first(plan.getRevision(), lastRevision(form), data.getString("rev")));
+        // 两种模板的草稿均可留空项目名称；数据库非空列用空串保存，提交时仍按空值校验。
+        plan.setProjectName(StringUtils.defaultString(plan.getProjectName()));
         plan.setFormJson(JSON.toJSONString(form));
         plan.setStatus(plan.getStatus() == null ? STATUS_DRAFT : plan.getStatus());
         validateStatus(plan.getStatus());
