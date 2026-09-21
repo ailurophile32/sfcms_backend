@@ -123,6 +123,12 @@ public class SfWitnessNotice extends BaseEntity
     private String currentNodeCode;
     private String currentNodeName;
     private Integer currentNodeType;
+
+    /** 仅用于展示办理入口，实际可执行动作由工作流运行权限接口判定。 */
+    public String getWorkflowEntryLabel()
+    {
+        return com.liangyu.system.enums.WorkflowNodeType.entryLabel(currentNodeType, workflowInstanceId);
+    }
     private List<Long> currentAssigneeIds;
     private String currentAssigneeName;
     /** 创建人展示名，仅用于响应展示；createBy 仍保存登录名。 */

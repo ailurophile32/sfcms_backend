@@ -36,6 +36,8 @@ public class SfNuclearQualityPlanCurrentViewExportRequest extends StrictJsonRequ
 
     private Integer status;
 
+    private Integer displayStatus;
+
     private String filter;
 
     private String orderByColumn;

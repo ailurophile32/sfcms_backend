@@ -43,6 +43,12 @@ public class SfCnncQualityPlanChange extends BaseEntity
     private String currentNodeCode;
     private String currentNodeName;
     private Integer currentNodeType;
+
+    /** 仅用于展示办理入口，实际可执行动作由工作流运行权限接口判定。 */
+    public String getWorkflowEntryLabel()
+    {
+        return com.liangyu.system.enums.WorkflowNodeType.entryLabel(currentNodeType, workflowInstanceId);
+    }
     private List<Long> currentAssigneeIds;
     private String currentAssigneeName;
     private Integer signMode;

@@ -33,6 +33,14 @@ public enum WorkflowNodeType
         return label;
     }
 
+    /** 列表办理入口只按实例节点类型命名，不授予办理权限；尚未启动的业务草稿进入填报。 */
+    public static String entryLabel(Integer nodeType, Long instanceId)
+    {
+        if (Integer.valueOf(APPROVAL.code).equals(nodeType)) return "审批";
+        if (Integer.valueOf(FILL.code).equals(nodeType) || (nodeType == null && instanceId == null)) return "处理";
+        return null;
+    }
+
     public static WorkflowNodeType fromValue(Object value)
     {
         if (value instanceof Number)

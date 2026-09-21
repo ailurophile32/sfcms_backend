@@ -28,6 +28,7 @@
         <result property="stage" column="stage"/>
         <result property="workflowInstanceId" column="workflow_instance_id"/>
         <result property="currentNodeCode" column="current_node_code"/>
+        <result property="currentNodeType" column="current_node_type"/>
         <result property="currentNodeName" column="current_node_name"/>
         <result property="currentAssigneeName" column="current_assignee_name"/>
         <result property="formJson" column="form_json"/>
@@ -46,7 +47,7 @@
                r.ncr_no, r.work_contact_id, r.work_contact_no, r.compiler_user_id,
                r.compiler_user_name, r.compile_date, r.problem_description, r.process_dict_id,
                r.process_name, r.witness_point_dict_id, r.witness_point_name, r.status, r.stage,
-               r.workflow_instance_id, i.current_node_code, i.current_node_name,
+               r.workflow_instance_id, i.current_node_code, i.current_node_type, i.current_node_name,
                i.current_assignee_name, r.form_json, r.attachment_json, r.del_flag,
                r.create_by, r.create_time, r.update_by, r.update_time, r.remark
         from sf_rca_report r

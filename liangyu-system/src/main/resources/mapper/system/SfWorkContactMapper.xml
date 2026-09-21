@@ -26,6 +26,7 @@
         <result property="workflowInstanceId" column="workflow_instance_id" />
         <result property="currentNodeIndex" column="current_node_index" />
         <result property="currentNodeCode" column="current_node_code" />
+        <result property="currentNodeType" column="current_node_type" />
         <result property="currentNode" column="current_node" />
         <result property="currentAssigneeName" column="current_assignee_name" />
         <result property="instanceStatus" column="instance_status" />
@@ -49,7 +50,7 @@
                c.problem_category, c.involves_factory_ncr, c.factory_ncr_no, c.involved_dept_json,
                c.supervision_opinion, c.feedback_attachment_json, c.del_flag, c.revision,
                c.create_by, c.create_time, c.update_by, c.update_time, c.remark,
-               i.instance_id as workflow_instance_id, i.current_node_index, i.current_node_code,
+               i.instance_id as workflow_instance_id, i.current_node_index, i.current_node_code, i.current_node_type,
                coalesce(i.current_node_name, '信息录入') as current_node,
                 i.current_assignee_name, i.instance_status,
                 case

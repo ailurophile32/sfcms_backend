@@ -37,7 +37,7 @@ import com.liangyu.system.mapper.SfNuclearQualityPlanMapper;
  * 功能职责：验证筛选、列顺序、页面显示值、所选原子失败和非法列校验。
  * 输入：计划查询结果和当前视图请求。
  * 输出：动态 Excel 或明确 ServiceException。
- * 约束：不连接数据库，不修改三个既有导入接口与导入解析契约。
+ * 约束：仅使用内存数据库，不修改三个既有导入接口与导入解析契约。
  */
 class SfNuclearQualityPlanCurrentViewExportServiceTest
 {
@@ -71,7 +71,7 @@ class SfNuclearQualityPlanCurrentViewExportServiceTest
         request.setPlanTitle(" 主泵质量计划 ");
         request.setPlanNo(" NQP-001 ");
         request.setSubject(" 主泵 ");
-        request.setStatus(2);
+        request.setDisplayStatus(3);
         request.setFilter(" 核电 ");
 
         SfNuclearQualityPlan row = plan(7L, "主泵质量计划");
@@ -81,6 +81,7 @@ class SfNuclearQualityPlanCurrentViewExportServiceTest
         row.setSubject("主泵");
         row.setRevision("A");
         row.setStatus(2);
+        row.setDisplayStatus(3);
         row.setUpdateTime(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").parse("2026-08-21 09:30:00"));
         when(mapper.selectNuclearQualityPlanList(any(SfNuclearQualityPlan.class))).thenReturn(List.of(row));
         MockHttpServletResponse response = new MockHttpServletResponse();
@@ -95,7 +96,7 @@ class SfNuclearQualityPlanCurrentViewExportServiceTest
         assertEquals("主泵质量计划", query.getPlanTitle());
         assertEquals("NQP-001", query.getPlanNo());
         assertEquals("主泵", query.getSubject());
-        assertEquals(2, query.getStatus());
+        assertEquals(3, query.getDisplayStatus());
         assertEquals("核电", query.getFilter());
 
         try (Workbook workbook = WorkbookFactory.create(new ByteArrayInputStream(response.getContentAsByteArray())))
@@ -106,7 +107,7 @@ class SfNuclearQualityPlanCurrentViewExportServiceTest
             assertEquals("中核", sheet.getRow(1).getCell(0).getStringCellValue());
             assertEquals("示范项目", sheet.getRow(1).getCell(1).getStringCellValue());
             assertEquals("主泵质量计划", sheet.getRow(1).getCell(2).getStringCellValue());
-            assertEquals("审批中", sheet.getRow(1).getCell(6).getStringCellValue());
+            assertEquals("待工艺审核", sheet.getRow(1).getCell(6).getStringCellValue());
             assertEquals("2026-08-21 09:30:00", sheet.getRow(1).getCell(7).getStringCellValue());
         }
     }
@@ -260,6 +261,84 @@ class SfNuclearQualityPlanCurrentViewExportServiceTest
         assertEquals("当前筛选条件下没有可导出的核电质量计划",
             assertThrows(ServiceException.class,
                 () -> service.exportCurrentView(new MockHttpServletResponse(), request)).getMessage());
+    }
+
+    @Test
+    void derivedStatusQueryDetailSearchAndSortShareTheSameRules() throws Exception
+    {
+        var source = new org.h2.jdbcx.JdbcDataSource();
+        source.setURL("jdbc:h2:mem:nqp_display_status;MODE=MySQL;DB_CLOSE_DELAY=-1");
+        try (var connection = source.getConnection(); var ddl = connection.createStatement())
+        {
+            ddl.execute("drop all objects");
+            ddl.execute("create table sf_nuclear_quality_plan (plan_id bigint primary key, template_type int, "
+                + "project_name varchar, plan_title varchar, plan_no varchar, subject varchar, revision varchar, "
+                + "status int, stage int, workflow_instance_id bigint, form_json varchar, attachment_json varchar, "
+                + "del_flag varchar default '0', create_by varchar, create_time timestamp, update_by varchar, "
+                + "update_time timestamp, remark varchar)");
+            ddl.execute("create table sys_workflow_instance (instance_id bigint primary key, current_node_index int, "
+                + "current_node_type int, current_node_code varchar, current_node_name varchar, "
+                + "current_assignee_name varchar, del_flag varchar default '0')");
+            // H2 无 MySQL date_format；状态搜索用例只需要日期字段可空这一既有语义。
+            ddl.execute("create alias DATE_FORMAT as 'String dateFormat(java.sql.Timestamp value, String pattern) "
+                + "{ return value == null ? null : value.toString(); }'");
+            ddl.execute("insert into sys_workflow_instance(instance_id,current_node_index,current_node_type) "
+                + "values (2,0,0),(3,1,0),(4,2,1),(5,3,1),(6,4,1),(7,5,3),(8,2,1),(9,0,0)");
+            // stage 故意与实例不一致，确认运行中记录按实际当前节点判定；历史关闭优先于首节点。
+            ddl.execute("insert into sf_nuclear_quality_plan(plan_id,status,stage,workflow_instance_id) "
+                + "values (1,0,1,null),(2,0,1,2),(3,1,2,3),(4,2,1,4),(5,2,3,5),"
+                + "(6,2,4,6),(7,3,6,7),(8,5,3,8),(9,4,1,9)");
+        }
+        Configuration configuration = new Configuration(new org.apache.ibatis.mapping.Environment("test",
+            new org.apache.ibatis.transaction.jdbc.JdbcTransactionFactory(), source));
+        String resource = "mapper/system/SfNuclearQualityPlanMapper.xml";
+        try (InputStream input = getClass().getClassLoader().getResourceAsStream(resource))
+        {
+            new XMLMapperBuilder(input, configuration, resource, configuration.getSqlFragments()).parse();
+        }
+        try (var session = new org.apache.ibatis.session.SqlSessionFactoryBuilder().build(configuration).openSession())
+        {
+            var actualMapper = session.getMapper(SfNuclearQualityPlanMapper.class);
+            org.springframework.test.util.ReflectionTestUtils.setField(service, "planMapper", actualMapper);
+            List<String> labels = List.of("草稿", "待重新分发", "待工艺编制", "待工艺审核", "待工艺审批",
+                "待质控会签", "已完成", "异常终止", "已关闭");
+            for (int code = 0; code < labels.size(); code++)
+            {
+                SfNuclearQualityPlan query = new SfNuclearQualityPlan();
+                query.setDisplayStatus(code);
+                var rows = service.selectNuclearQualityPlanList(query);
+                assertEquals(1, rows.size(), labels.get(code));
+                assertEquals(code + 1L, rows.getFirst().getPlanId());
+                assertEquals(labels.get(code), rows.getFirst().getDisplayStatusLabel());
+                var detail = actualMapper.selectNuclearQualityPlanById(code + 1L);
+                assertEquals(rows.getFirst().getDisplayStatus(), detail.getDisplayStatus());
+                query = new SfNuclearQualityPlan();
+                query.setFilter(labels.get(code));
+                assertEquals(code + 1L, service.selectNuclearQualityPlanList(query).getFirst().getPlanId());
+            }
+            SfNuclearQualityPlan query = new SfNuclearQualityPlan();
+            query.getParams().put("exportOrderByColumn", "status");
+            query.getParams().put("exportDescending", false);
+            assertEquals(List.of(0,1,2,3,4,5,6,7,8), service.selectNuclearQualityPlanList(query).stream()
+                .map(SfNuclearQualityPlan::getDisplayStatus).toList());
+            query = new SfNuclearQualityPlan();
+            query.setStatus(2); // 保留其他模块使用旧持久化状态的查询契约。
+            assertEquals(3, service.selectNuclearQualityPlanList(query).size());
+            query.setDisplayStatus(99);
+            final SfNuclearQualityPlan invalid = query;
+            assertThrows(ServiceException.class, () -> service.selectNuclearQualityPlanList(invalid));
+        }
+    }
+
+    @Test
+    void workflowEntryUsesNodeTypeWithoutGrantingPermission()
+    {
+        assertEquals("处理", com.liangyu.system.enums.WorkflowNodeType.entryLabel(null, null));
+        assertEquals("处理", com.liangyu.system.enums.WorkflowNodeType.entryLabel(0, 1L));
+        assertEquals("审批", com.liangyu.system.enums.WorkflowNodeType.entryLabel(1, 1L));
+        org.junit.jupiter.api.Assertions.assertNull(com.liangyu.system.enums.WorkflowNodeType.entryLabel(2, 1L));
+        org.junit.jupiter.api.Assertions.assertNull(com.liangyu.system.enums.WorkflowNodeType.entryLabel(3, 1L));
+        org.junit.jupiter.api.Assertions.assertNull(com.liangyu.system.enums.WorkflowNodeType.entryLabel(null, 1L));
     }
 
     private SfNuclearQualityPlanCurrentViewExportRequest request(CurrentViewExportScope scope,

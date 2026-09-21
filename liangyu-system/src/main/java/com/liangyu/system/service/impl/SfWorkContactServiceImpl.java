@@ -2766,6 +2766,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         contact.setWorkflowInstanceId(instance.getInstanceId());
         contact.setCurrentNodeIndex(instance.getCurrentNodeIndex());
         contact.setCurrentNodeCode(instance.getCurrentNodeCode());
+        contact.setCurrentNodeType(instance.getCurrentNodeType());
         contact.setCurrentNode(instance.getCurrentNodeName());
         contact.setCurrentAssigneeName(instance.getCurrentAssigneeName());
         contact.setInstanceStatus(instance.getInstanceStatus());

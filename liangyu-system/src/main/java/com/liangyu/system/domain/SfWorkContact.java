@@ -110,6 +110,15 @@ public class SfWorkContact extends BaseEntity
     /** 当前流程节点编码，仅用于接口展示。 */
     private String currentNodeCode;
 
+    /** 实例当前节点类型，仅用于列表和详情入口展示，不落业务表。 */
+    private Integer currentNodeType;
+
+    /** 仅用于展示办理入口，实际可执行动作由工作流运行权限接口判定。 */
+    public String getWorkflowEntryLabel()
+    {
+        return com.liangyu.system.enums.WorkflowNodeType.entryLabel(currentNodeType, workflowInstanceId);
+    }
+
     /** 当前节点办理人名称快照，仅用于接口展示。 */
     private String currentAssigneeName;
 
