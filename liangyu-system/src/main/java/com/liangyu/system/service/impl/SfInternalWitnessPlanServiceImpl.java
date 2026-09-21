@@ -44,6 +44,7 @@ import com.liangyu.system.domain.vo.SfInternalWitnessPlanCurrentViewExportReques
 import com.liangyu.system.domain.SysWorkflowInstance;
 import com.liangyu.system.domain.SysWorkflowTask;
 import com.liangyu.system.enums.BusinessFormKey;
+import com.liangyu.system.enums.NuclearQualityPlanStatus;
 import com.liangyu.system.enums.SfDispatchPlanWitnessStatus;
 import com.liangyu.system.enums.SfInternalWitnessMatchStatus;
 import com.liangyu.system.enums.SfInternalWitnessPlanSourceType;
@@ -1263,7 +1264,8 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     public List<SfInternalWitnessPlan> selectNuclearPlanOptions(String filter, Integer pageNum, Integer pageSize)
     {
         List<SfInternalWitnessPlan> plans = internalWitnessPlanMapper.selectNuclearPlanOptions(filter,
-                OptionSearchUtils.normalizePageSize(pageSize), OptionSearchUtils.pageOffset(pageNum, pageSize));
+                NuclearQualityPlanStatus.COMPLETED.getCode(), OptionSearchUtils.normalizePageSize(pageSize),
+                OptionSearchUtils.pageOffset(pageNum, pageSize));
         plans.forEach(this::fillNuclearPlanMatchLabel);
         return plans;
     }
