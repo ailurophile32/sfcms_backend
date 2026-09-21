@@ -24,6 +24,15 @@
         )
     </insert>
 
+    <select id="selectReceiptByFileName" resultMap="ReceiptResult">
+        select receipt_id, file_name, original_name, file_size, uploader_user_id, uploader_name,
+               del_flag, create_time
+        from sf_work_contact_attachment_receipt
+        where file_name = #{fileName}
+        order by receipt_id desc
+        limit 1
+    </select>
+
     <select id="selectOwnedReceipt" resultMap="ReceiptResult">
         select receipt_id, file_name, original_name, file_size, uploader_user_id, uploader_name,
                del_flag, create_time

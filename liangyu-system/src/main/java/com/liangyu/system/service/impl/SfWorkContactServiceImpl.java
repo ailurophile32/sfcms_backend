@@ -110,6 +110,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
     private com.liangyu.system.service.impl.SfImportTemplateService importTemplateService;
 
     private static final int FACTORY_SCOPE = 1;
+    private static final int SUPPLIER_SCOPE = 0;
 
     private static final int NO = 0;
 
@@ -205,6 +206,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
     public Map<String, Object> selectWorkContactMeta()
     {
         Map<String, Object> meta = new LinkedHashMap<>();
+        meta.put("contactScopeOptions", List.of(option("厂内", FACTORY_SCOPE), option("供方", SUPPLIER_SCOPE)));
         meta.put("problemCategoryOptions", List.of(
                 option("质量", 0), option("技术", 1), option("管理", 2), option("其他", 3)));
         meta.put("departmentOptions", selectActiveDepartmentOptions());
@@ -1040,11 +1042,30 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
                 OptionSearchUtils.normalizePageSize(pageSize));
     }
 
+    /** 按范围隔离项目候选来源，供方执行完毕状态不等同于厂内撤回状态。 */
+    @Override
+    public List<SfWorkContact> selectProjectOptions(Integer contactScope, String filter, String keyword,
+            String selectedValue, Integer pageNum, Integer pageSize)
+    {
+        if (contactScope == null || Objects.equals(contactScope, FACTORY_SCOPE))
+        {
+            return selectInternalProjectOptions(filter, keyword, selectedValue, pageNum, pageSize);
+        }
+        if (!Objects.equals(contactScope, SUPPLIER_SCOPE))
+        {
+            throw new ServiceException("联系单范围只能为厂内或供方");
+        }
+        String normalized = OptionSearchUtils.normalizeKeyword(StringUtils.defaultIfBlank(keyword, filter));
+        return workContactMapper.selectSupplierProjectOptionPage(StringUtils.trimToNull(normalized),
+                StringUtils.trimToNull(selectedValue), OptionSearchUtils.pageOffset(pageNum, pageSize),
+                OptionSearchUtils.normalizePageSize(pageSize));
+    }
+
     /**
      * 上传工作联系单附件并创建归属回执。
      * 输入：文件、当前用户名和用户 ID。
      * 输出：仅包含服务器文件信息与回执 ID的附件快照。
-     * 约束：保存业务单时必须以回执重新校验上传归属。
+     * 约束：回执保留真实上传人；反馈附件可跨用户使用，业务回复附件仍核对办理人。
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -2227,7 +2248,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
      * 规范化草稿保存字段。
      * 输入：待保存草稿。
      * 输出：已清理的草稿字段和部门、附件快照。
-     * 约束：只接收厂内范围；业务必填项允许为空，但已填写的项目、部门和附件仍必须有效。
+     * 约束：业务必填项允许为空，但已填写的项目、部门和附件仍必须有效。
      */
     private void normalizeDraftForSave(SfWorkContact contact, String operName, Long currentUserId)
     {
@@ -2236,10 +2257,10 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         validateDraftCommonFields(contact);
         if (StringUtils.isNotBlank(contact.getJobNo()) && StringUtils.isNotBlank(contact.getProjectName()))
         {
-            validateActiveInternalProject(contact);
+            validateActiveProject(contact);
         }
         normalizeAndValidateDepartments(contact);
-        normalizeAndValidateAttachments(contact, operName, currentUserId);
+        normalizeAndValidateAttachments(contact);
     }
 
     /**
@@ -2252,7 +2273,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
     {
         validateDraftForSubmission(contact);
         normalizeAndValidateDepartments(contact);
-        normalizeAndValidateAttachments(contact, operName, currentUserId);
+        normalizeAndValidateAttachments(contact);
     }
 
     /**
@@ -2280,9 +2301,10 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         }
         if (StringUtils.isBlank(contact.getJobNo()) || StringUtils.isBlank(contact.getProjectName()))
         {
-            throw new ServiceException("请选择厂内见证计划项目工号");
+            throw new ServiceException(Objects.equals(contact.getContactScope(), SUPPLIER_SCOPE)
+                    ? "请选择供方见证计划项目工号" : "请选择厂内见证计划项目工号");
         }
-        validateActiveInternalProject(contact);
+        validateActiveProject(contact);
     }
 
     /**
@@ -2333,13 +2355,14 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
      * 校验草稿保存、发起和重新提交共用的枚举约束。
      * 输入：已完成文本规范化的工作联系单。
      * 输出：无返回值。
-     * 约束：不放宽厂内范围和枚举值，避免不完整草稿破坏数据边界。
+     * 约束：范围仅允许厂内、供方，其他枚举约束不变。
      */
     private void validateDraftCommonFields(SfWorkContact contact)
     {
-        if (!Objects.equals(contact.getContactScope(), FACTORY_SCOPE))
+        if (!Objects.equals(contact.getContactScope(), FACTORY_SCOPE)
+                && !Objects.equals(contact.getContactScope(), SUPPLIER_SCOPE))
         {
-            throw new ServiceException("当前仅支持厂内工作联系单草稿");
+            throw new ServiceException("联系单范围只能为厂内或供方");
         }
         if (contact.getProblemCategory() == null || contact.getProblemCategory() < 0 || contact.getProblemCategory() > 3)
         {
@@ -2356,18 +2379,21 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
     }
 
     /**
-     * 重新校验厂内项目快照仍有有效来源。
+     * 按联系单范围重新校验项目快照仍有有效来源。
      * 输入：工作联系单中的范围、项目工号和项目名称。
      * 输出：无返回值。
      * 约束：保存和发起共用同一校验，发起时不会信任草稿保存时的历史结果。
      */
-    private void validateActiveInternalProject(SfWorkContact contact)
+    private void validateActiveProject(SfWorkContact contact)
     {
-        if (!Objects.equals(contact.getContactScope(), FACTORY_SCOPE)
-                || StringUtils.isBlank(contact.getJobNo()) || StringUtils.isBlank(contact.getProjectName())
-                || workContactMapper.countActiveInternalProject(contact.getJobNo(), contact.getProjectName()) < 1)
+        boolean supplier = Objects.equals(contact.getContactScope(), SUPPLIER_SCOPE);
+        int count = supplier
+                ? workContactMapper.countActiveSupplierProject(contact.getJobNo(), contact.getProjectName())
+                : workContactMapper.countActiveInternalProject(contact.getJobNo(), contact.getProjectName());
+        if (StringUtils.isBlank(contact.getJobNo()) || StringUtils.isBlank(contact.getProjectName()) || count < 1)
         {
-            throw new ServiceException("所选项目工号不在有效厂内见证计划中");
+            throw new ServiceException(supplier ? "所选项目工号不在有效供方见证计划中"
+                    : "所选项目工号不在有效厂内见证计划中");
         }
     }
 
@@ -2410,19 +2436,63 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
      * 校验反馈附件元数据。
      * 输入：附件 JSON。
      * 输出：规范化后的附件 JSON。
-     * 约束：只接受系统上传目录中的文件引用。
+     * 约束：允许任意上传人；文件必须位于上传目录，审计信息只取回执或已存快照。
      */
-    private void normalizeAndValidateAttachments(SfWorkContact contact, String operName, Long currentUserId)
+    private void normalizeAndValidateAttachments(SfWorkContact contact)
     {
-        contact.setFeedbackAttachmentJson(
-                normalizeAttachmentJson(contact.getFeedbackAttachmentJson(), operName, "反馈附件", Map.of(), currentUserId));
+        Map<String, JSONObject> attachments = attachmentSnapshotsByFileName(
+                contact.getFeedbackAttachmentJson(), "反馈附件");
+        SfWorkContact stored = contact.getContactId() == null ? null
+                : workContactMapper.selectWorkContactById(contact.getContactId());
+        Map<String, JSONObject> snapshots = stored == null ? Map.of()
+                : attachmentSnapshotsByFileName(stored.getFeedbackAttachmentJson(), "反馈附件");
+        List<Map<String, Object>> normalizedAttachments = new ArrayList<>();
+        for (Map.Entry<String, JSONObject> entry : attachments.entrySet())
+        {
+            String fileName = entry.getKey();
+            Path filePath = resolveAttachmentFile(fileName, "反馈附件");
+            SfWorkContactAttachmentReceipt receipt = attachmentReceiptMapper.selectReceiptByFileName(fileName);
+            if (receipt != null && !"0".equals(receipt.getDelFlag()))
+            {
+                throw new ServiceException("反馈附件已失效，请重新上传");
+            }
+            JSONObject snapshot = snapshots.get(fileName);
+            Map<String, Object> normalized = new LinkedHashMap<>();
+            if (receipt != null)
+            {
+                normalized.put("receiptId", receipt.getReceiptId());
+                normalized.put("name", receipt.getOriginalName());
+                normalized.put("uploadBy", receipt.getUploaderName());
+                normalized.put("uploadTime", DateUtils.parseDateToStr(
+                        DateUtils.YYYY_MM_DD_HH_MM_SS, receipt.getCreateTime()));
+            }
+            else
+            {
+                // 旧上传接口没有回执；保留数据库中的审计信息，不把本次保存人冒充为上传人。
+                normalized.put("name", snapshot == null
+                        ? StringUtils.defaultIfBlank(entry.getValue().getString("name"), filePath.getFileName().toString())
+                        : snapshot.getString("name"));
+                normalized.put("uploadBy", snapshot == null ? "" : snapshot.getString("uploadBy"));
+                normalized.put("uploadTime", snapshot == null ? readAttachmentTime(filePath, "反馈附件")
+                        : snapshot.getString("uploadTime"));
+            }
+            normalized.put("fileName", fileName);
+            normalized.put("size", readAttachmentSize(filePath, "反馈附件"));
+            String previewFileName = FileUploadUtils.buildPdfPreviewFileName(fileName);
+            if (StringUtils.isNotBlank(previewFileName))
+            {
+                normalized.put("previewFileName", previewFileName);
+            }
+            normalizedAttachments.add(normalized);
+        }
+        contact.setFeedbackAttachmentJson(JSON.toJSONString(normalizedAttachments));
     }
 
     /**
      * 校验并生成附件服务器快照。
      * 输入：附件 JSON、操作人和业务字段名。
      * 输出：仅包含可信服务器文件信息的 JSON。
-     * 约束：反馈附件和业务回复附件共用同一信任边界。
+     * 约束：业务回复附件保持当前办理人的上传回执校验。
      */
     private String normalizeAttachmentJson(String value, String operName, String attachmentLabel)
     {

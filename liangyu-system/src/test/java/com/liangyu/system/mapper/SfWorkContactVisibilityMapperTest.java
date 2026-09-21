@@ -3,17 +3,21 @@ package com.liangyu.system.mapper;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.mockito.Mockito.mock;
 
 import java.io.InputStream;
 import java.sql.PreparedStatement;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.apache.ibatis.builder.xml.XMLMapperBuilder;
 import org.apache.ibatis.scripting.defaults.DefaultParameterHandler;
 import org.apache.ibatis.reflection.ParamNameResolver;
 import org.apache.ibatis.session.Configuration;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Answers;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -28,6 +32,45 @@ import com.liangyu.system.service.impl.SfWorkContactServiceImpl;
  */
 class SfWorkContactVisibilityMapperTest
 {
+    @Test
+    void supplierCandidatesBindScopeSpecificSqlIncludingCompletedPlans() throws Exception
+    {
+        Configuration configuration = new Configuration();
+        String resource = "mapper/system/SfWorkContactMapper.xml";
+        try (InputStream input = getClass().getClassLoader().getResourceAsStream(resource))
+        {
+            new XMLMapperBuilder(input, configuration, resource, configuration.getSqlFragments()).parse();
+        }
+        var statement = configuration.getMappedStatement(
+                SfWorkContactMapper.class.getName() + ".selectSupplierProjectOptionPage");
+        Map<String, Object> parameters = Map.of("filter", "S-001", "selectedValue", "S-001::项目",
+                "offset", 20L, "pageSize", 20);
+        var sql = statement.getBoundSql(parameters);
+        assertTrue(sql.getSql().contains("sf_supplier_witness_plan"));
+        assertFalse(sql.getSql().contains("sf_internal_witness_plan"));
+        assertFalse(sql.getSql().contains("plan_status"));
+        new DefaultParameterHandler(statement, parameters, sql).setParameters(mock(PreparedStatement.class));
+    }
+
+    @Test
+    void feedbackReceiptLookupKeepsDeletionStateWithoutUploaderRestriction() throws Exception
+    {
+        Configuration configuration = new Configuration();
+        String resource = "mapper/system/SfWorkContactAttachmentReceiptMapper.xml";
+        try (InputStream input = getClass().getClassLoader().getResourceAsStream(resource))
+        {
+            new XMLMapperBuilder(input, configuration, resource, configuration.getSqlFragments()).parse();
+        }
+        var statement = configuration.getMappedStatement(
+                SfWorkContactAttachmentReceiptMapper.class.getName() + ".selectReceiptByFileName");
+        Map<String, Object> parameters = Map.of("fileName", "/profile/upload/shared.txt");
+        var sql = statement.getBoundSql(parameters);
+        String where = sql.getSql().substring(sql.getSql().indexOf("where"));
+        assertFalse(where.contains("uploader_user_id"));
+        assertFalse(where.contains("del_flag"));
+        new DefaultParameterHandler(statement, parameters, sql).setParameters(mock(PreparedStatement.class));
+    }
+
     @ParameterizedTest
     @CsvSource({"false, 1", "false, 10", "true, 1", "true, 10"})
     void bindsVisibilityParametersBeforeRejectingInvisibleContact(boolean history, Long userId) throws Exception

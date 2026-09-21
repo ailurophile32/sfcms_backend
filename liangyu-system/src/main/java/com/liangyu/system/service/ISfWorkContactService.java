@@ -107,7 +107,11 @@ public interface ISfWorkContactService
     List<SfWorkContact> selectInternalProjectOptions(String filter, String keyword, String selectedValue,
             Integer pageNum, Integer pageSize);
 
-    /** 上传工作联系单附件并返回当前用户专属回执。 */
+    /** 按联系单范围查询项目候选；未传范围时兼容原厂内接口。 */
+    List<SfWorkContact> selectProjectOptions(Integer contactScope, String filter, String keyword,
+            String selectedValue, Integer pageNum, Integer pageSize);
+
+    /** 上传工作联系单附件并返回记录真实上传人的回执。 */
     Map<String, Object> uploadAttachment(MultipartFile file, String operName, Long userId);
 
     /** 导入厂内草稿；输入整份 Excel 和操作人，输出原子导入统计及错误文件引用。 */
