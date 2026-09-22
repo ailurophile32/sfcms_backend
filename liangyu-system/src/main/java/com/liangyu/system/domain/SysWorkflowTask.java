@@ -91,6 +91,8 @@ public class SysWorkflowTask extends BaseEntity
     private String planStatusLabel;
     private String ownerName;
     private Integer todoTotal;
+    /** 未读待办数，用于铃铛角标展示（已读待办不计入角标，但仍在待办列表中）。 */
+    private Integer unreadTodoTotal;
     private Integer unreadTotal;
     private Integer overdueTotal;
     private Integer todayWitnessTotal;

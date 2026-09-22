@@ -168,6 +168,7 @@ public class SysWorkflowTaskController extends BaseController
         Long userId = SecurityUtils.getUserId();
         int rows = workflowInstanceService.markAllWorkflowTasksRead(userId)
                 + notificationService.markAllBusinessNotificationsRead(userId);
+        notificationService.touchUsers(java.util.Collections.singletonList(userId), false);
         return toAjax(rows);
     }
 
