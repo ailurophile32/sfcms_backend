@@ -701,6 +701,7 @@
             from witness
         )
         select coalesce(task_summary.todo_total, 0) as todo_total,
+               coalesce(task_summary.unread_todo_total, 0) as unread_todo_total,
                coalesce(task_summary.unread_total, 0) +
                  (select count(*) from sys_business_notification bn
                   where bn.recipient_user_id = #{userId}
