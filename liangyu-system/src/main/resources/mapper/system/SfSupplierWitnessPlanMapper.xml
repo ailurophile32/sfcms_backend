@@ -84,7 +84,18 @@
                     or p.project_name like concat('%', #{filter}, '%')
                     or p.component_name like concat('%', #{filter}, '%')
                     or p.plan_process like concat('%', #{filter}, '%')
-                    or p.witness_point like concat('%', #{filter}, '%'))
+                    or p.witness_point like concat('%', #{filter}, '%')
+                    <!-- 见证点列表显示字典标签，主搜索同时匹配保存值和标签。 -->
+                    or exists (
+                        select 1 from sf_dict_data d
+                        inner join sf_dict_type t on t.dict_id = d.dict_id
+                        where t.dict_type = 'customer_witness_point'
+                          and t.status = '0' and t.del_flag = '0'
+                          and d.status = '0' and d.del_flag = '0'
+                          and trim(d.dict_value) = trim(p.witness_point)
+                          and d.dict_label like concat('%', #{filter}, '%')
+                    )
+                    or p.supplier_name like concat('%', #{filter}, '%'))
             </if>
         </where>
         order by p.plan_id desc

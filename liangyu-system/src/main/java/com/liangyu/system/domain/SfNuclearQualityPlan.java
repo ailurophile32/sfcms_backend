@@ -30,6 +30,18 @@ public class SfNuclearQualityPlan extends BaseEntity
     /** 业务状态使用 NuclearQualityPlanStatus 数值编码。 */
     private Integer status;
 
+    /** SQL 根据当前节点及流程是否已发起派生，同时作为独立筛选参数，不落业务表。 */
+    private Integer displayStatus;
+
+    public String getDisplayStatusLabel()
+    {
+        if (displayStatus != null)
+        {
+            return com.liangyu.system.enums.NuclearQualityPlanDisplayStatus.fromCode(displayStatus).getLabel();
+        }
+        return status == null ? "" : com.liangyu.system.enums.NuclearQualityPlanStatus.fromCode(status).getLabel();
+    }
+
     /** 当前业务阶段使用 NuclearQualityPlanStage 数值编码。 */
     private Integer stage;
 
@@ -42,6 +54,12 @@ public class SfNuclearQualityPlan extends BaseEntity
 
     /** 当前流程节点类型编码，仅用于前端按填报/审批/结束渲染按钮。 */
     private Integer currentNodeType;
+
+    /** 仅用于展示办理入口，实际可执行动作由工作流运行权限接口判定。 */
+    public String getWorkflowEntryLabel()
+    {
+        return com.liangyu.system.enums.WorkflowNodeType.entryLabel(currentNodeType, workflowInstanceId);
+    }
 
     private List<Long> currentAssigneeIds;
 

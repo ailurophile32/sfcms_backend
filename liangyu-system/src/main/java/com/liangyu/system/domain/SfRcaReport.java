@@ -47,6 +47,12 @@ public class SfRcaReport extends BaseEntity
     private String currentNodeCode;
     private String currentNodeName;
     private Integer currentNodeType;
+
+    /** 仅用于展示办理入口，协填身份与流程提交权限仍由详情接口分别判定。 */
+    public String getWorkflowEntryLabel()
+    {
+        return com.liangyu.system.enums.WorkflowNodeType.entryLabel(currentNodeType, workflowInstanceId);
+    }
     private List<Long> currentAssigneeIds;
     private String currentAssigneeName;
     private Integer signMode;

@@ -163,6 +163,20 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     @Transactional
     public SysWorkflowConfigSnapshot publishWorkflowConfigSnapshot(SysWorkflowConfig config, String createBy)
     {
+        // 同一配置的两条发布路径共用行锁和历史检查，避免并发写出重复版本。
+        if (workflowConfigMapper.selectWorkflowConfigIdForUpdate(config.getConfigId()) == null)
+        {
+            throw new ServiceException("流程配置不存在");
+        }
+        String version = config.getVersion() == null ? "" : config.getVersion().trim();
+        if (version.isEmpty())
+        {
+            throw new ServiceException("版本号不能为空");
+        }
+        if (workflowConfigSnapshotMapper.selectWorkflowConfigSnapshotIdByVersionForUpdate(config.getConfigId(), version) != null)
+        {
+            throw new ServiceException("版本号已在该流程历史发布中使用，请更换版本号");
+        }
         // 发布时把办理人和抄送人解析为用户快照，后续组织调整不影响已启动实例。
         String snapshot = freezeAssigneeSnapshot(config.getConfigJson());
         SysWorkflowConfigSnapshot published = new SysWorkflowConfigSnapshot();
@@ -171,7 +185,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         published.setFlowName(config.getFlowName());
         published.setFormKey(requireFormKey(config.getFormKey(), config.getFormType()));
         published.setFormType(config.getFormType());
-        published.setVersion(config.getVersion());
+        published.setVersion(version);
         published.setManagerUserId(config.getManagerUserId());
         published.setManagerUserName(config.getManagerUserName());
         published.setConfigFingerprint(config.getConfigFingerprint());
@@ -2044,7 +2058,8 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         message.setNodeCode(instance.getCurrentNodeCode());
         message.setNodeName(instance.getCurrentNodeName());
         message.setSenderUserId(operatorUserId);
-        message.setSenderUserName(trim(operator));
+        message.setSenderUserName(StringUtils.defaultIfEmpty(
+                displayUserName(userMapper.selectUserById(operatorUserId)), trim(operator)));
         message.setRootMessageId(replyToMessage == null ? null : effectiveRootMessageId(replyToMessage));
         message.setReplyToMessageId(replyToMessage == null ? null : replyToMessage.getMessageId());
         message.setContent(normalizedContent);

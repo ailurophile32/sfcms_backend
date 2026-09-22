@@ -26,6 +26,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="stage" column="stage"/>
         <result property="workflowInstanceId" column="workflow_instance_id"/>
         <result property="currentNodeCode" column="current_node_code"/>
+        <result property="currentNodeType" column="current_node_type"/>
         <result property="currentNodeName" column="current_node_name"/>
         <result property="currentAssigneeName" column="current_assignee_name"/>
         <result property="formJson" column="form_json"/>
@@ -57,7 +58,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                c.version, c.supplier_name, c.qa_grade, c.spec_grade, c.contract_no, c.equipment_name,
                c.part_name, c.reason_desc, c.category_process, c.category_standard,
                c.category_control_point, c.sign_json, c.status, c.stage, c.workflow_instance_id,
-               i.current_node_code, i.current_node_name, i.current_assignee_name,
+               i.current_node_code, i.current_node_type, i.current_node_name, i.current_assignee_name,
                c.form_json, c.attachment_json, c.del_flag, c.create_by, c.create_time,
                c.update_by, c.update_time, c.remark
         from sf_cnnc_quality_plan_change c

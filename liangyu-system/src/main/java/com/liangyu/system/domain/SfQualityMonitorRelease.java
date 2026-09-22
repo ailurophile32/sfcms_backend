@@ -55,6 +55,12 @@ public class SfQualityMonitorRelease extends BaseEntity
     /** 当前流程节点类型编码，仅用于前端按填报/审批/结束渲染按钮。 */
     private Integer currentNodeType;
 
+    /** 仅用于展示办理入口，实际可执行动作由工作流运行权限接口判定。 */
+    public String getWorkflowEntryLabel()
+    {
+        return com.liangyu.system.enums.WorkflowNodeType.entryLabel(currentNodeType, workflowInstanceId);
+    }
+
     private List<Long> currentAssigneeIds;
 
     private String currentAssigneeName;

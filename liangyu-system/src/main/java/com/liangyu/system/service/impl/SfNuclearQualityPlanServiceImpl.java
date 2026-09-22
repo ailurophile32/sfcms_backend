@@ -17,6 +17,7 @@ import com.liangyu.system.domain.vo.SfNuclearQualityPlanCurrentViewExportRequest
 import com.liangyu.system.domain.vo.SfNuclearQualityPlanExportVo;
 import com.liangyu.system.enums.NuclearQualityPlanStage;
 import com.liangyu.system.enums.NuclearQualityPlanStatus;
+import com.liangyu.system.enums.NuclearQualityPlanDisplayStatus;
 import com.liangyu.system.enums.NuclearTemplateType;
 import com.liangyu.system.enums.WorkflowAction;
 import com.liangyu.system.enums.WorkflowInstanceStatus;
@@ -130,7 +131,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             row.setPlanNo(item.getPlanNo());
             row.setSubject(item.getSubject());
             row.setRevision(item.getRevision());
-            row.setStatus(statusLabel(item.getStatus()));
+            row.setStatus(item.getDisplayStatusLabel());
             row.setUpdateTime(item.getUpdateTime() == null ? item.getCreateTime() : item.getUpdateTime());
             rows.add(row);
         }
@@ -220,6 +221,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             query.setPlanNo(trimToNull(request.getPlanNo()));
             query.setSubject(trimToNull(request.getSubject()));
             query.setStatus(request.getStatus());
+            query.setDisplayStatus(request.getDisplayStatus());
             query.setFilter(trimToNull(request.getFilter()));
         }
         applyCurrentViewOrder(query, request.getOrderByColumn(), request.getIsAsc());
@@ -313,7 +315,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         registry.put("revision", registeredColumn("revision", "版本 Rev", 120,
             SfNuclearQualityPlan::getRevision));
         registry.put("status", registeredColumn("status", "状态", 150,
-            plan -> statusLabel(plan.getStatus())));
+            SfNuclearQualityPlan::getDisplayStatusLabel));
         registry.put("updateTime", registeredColumn("updateTime", "更新时间", 180,
             plan -> formatCurrentViewDate(displayUpdateTime(plan))));
         return registry;
@@ -639,6 +641,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         JSONObject data = new JSONObject();
         data.put("templateOptions", NuclearTemplateType.options());
         data.put("statusOptions", NuclearQualityPlanStatus.options());
+        data.put("displayStatusOptions", NuclearQualityPlanDisplayStatus.options());
         data.put("terminalStatuses", NuclearQualityPlanStatus.terminalStatuses());
         data.put("deleteCandidateStatuses", NuclearQualityPlanStatus.deleteCandidateStatuses());
         JSONArray nodes = new JSONArray();
@@ -1275,12 +1278,23 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             plan.setTemplateType(normalizeTemplate(plan.getTemplateType()));
         }
         validateStatus(plan.getStatus());
+        if (plan.getDisplayStatus() != null)
+        {
+            try
+            {
+                NuclearQualityPlanDisplayStatus.fromCode(plan.getDisplayStatus());
+            }
+            catch (IllegalArgumentException e)
+            {
+                throw badRequest("办理状态筛选值不正确");
+            }
+        }
         plan.setProjectName(trimToNull(plan.getProjectName()));
         plan.setPlanTitle(trimToNull(plan.getPlanTitle()));
         plan.setPlanNo(trimToNull(plan.getPlanNo()));
         plan.setSubject(trimToNull(plan.getSubject()));
         plan.setFilter(trimToNull(plan.getFilter()));
-        plan.getParams().put("filterStatusCodes", NuclearQualityPlanStatus.matchingCodes(plan.getFilter()));
+        plan.getParams().put("filterStatusCodes", NuclearQualityPlanDisplayStatus.matchingCodes(plan.getFilter()));
     }
 
     private void normalize(SfNuclearQualityPlan plan)
@@ -1322,6 +1336,8 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         plan.setRevision(Integer.valueOf(TEMPLATE_CGN).equals(plan.getTemplateType())
                 ? first(plan.getRevision(), data.getString("qualityPlanRev"), data.getString("coverRev"))
                 : first(plan.getRevision(), lastRevision(form), data.getString("rev")));
+        // 两种模板的草稿均可留空项目名称；数据库非空列用空串保存，提交时仍按空值校验。
+        plan.setProjectName(StringUtils.defaultString(plan.getProjectName()));
         plan.setFormJson(JSON.toJSONString(form));
         plan.setStatus(plan.getStatus() == null ? STATUS_DRAFT : plan.getStatus());
         validateStatus(plan.getStatus());

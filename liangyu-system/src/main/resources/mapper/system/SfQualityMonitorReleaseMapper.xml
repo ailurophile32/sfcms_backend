@@ -21,6 +21,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="stage"               column="stage"                />
         <result property="workflowInstanceId"  column="workflow_instance_id" />
         <result property="currentNodeCode"     column="current_node_code"    />
+        <result property="currentNodeType"     column="current_node_type"    />
         <result property="currentNodeName"     column="current_node_name"    />
         <result property="currentAssigneeName" column="current_assignee_name"/>
         <result property="formJson"            column="form_json"            />
@@ -37,7 +38,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         select r.release_id, r.release_no, r.project_name, r.contract_no, r.purchase_package_no,
                r.box_no, r.supplier, r.manufacturer, r.initiator, r.release_conclusion,
                r.enable_monitor, r.monitor_status, r.status, r.stage, r.workflow_instance_id,
-               i.current_node_code, i.current_node_name, i.current_assignee_name,
+               i.current_node_code, i.current_node_type, i.current_node_name, i.current_assignee_name,
                r.form_json, r.attachment_json, r.del_flag, r.create_by, r.create_time,
                r.update_by, r.update_time, r.remark
         from sf_quality_monitor_release r

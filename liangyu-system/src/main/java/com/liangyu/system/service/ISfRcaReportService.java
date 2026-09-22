@@ -30,6 +30,8 @@ public interface ISfRcaReportService
     JSONObject selectRcaOptions(Long userId, String userName, String nickName);
     /** 远程查询厂内见证计划来源项。 */
     List<SfRcaSourcePlanOptionVo> selectSourcePlanOptions(String keyword, int pageNum, int pageSize, Long selectedValue);
+    /** 分页检索两类见证计划的去重工号，返回以工号文本为 label/value 的候选。 */
+    List<JSONObject> selectJobNoOptions(String keyword, int pageNum, int pageSize);
     /** 远程查询既有工作联系单，返回稳定 contactId 和编号快照。 */
     List<SfRcaSourcePlanOptionVo> selectWorkContactOptions(String keyword, int pageNum, int pageSize, Long selectedValue);
     /** 新增 RCA 草稿，编制人稳定 ID 和名称快照由登录态覆盖。 */

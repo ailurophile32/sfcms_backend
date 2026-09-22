@@ -81,6 +81,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         where c.config_id = #{configId} and c.del_flag = '0'
     </select>
 
+    <select id="selectWorkflowConfigIdForUpdate" parameterType="Long" resultType="java.lang.Long">
+        select config_id from sys_workflow_config
+        where config_id = #{configId} and del_flag = '0'
+        for update
+    </select>
+
     <select id="selectWorkflowConfigByFlowCode" parameterType="String" resultMap="SysWorkflowConfigResult">
         <include refid="selectWorkflowConfigVo"/>
         where c.flow_code = #{flowCode}

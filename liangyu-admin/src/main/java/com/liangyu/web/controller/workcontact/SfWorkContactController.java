@@ -41,7 +41,7 @@ import com.liangyu.system.service.ISfWorkContactService;
  * 功能职责：提供内部联系单的元数据、项目候选、列表、详情、草稿保存、流程发起和原子导入接口。
  * 输入：草稿查询条件、信息录入表单、项目候选搜索词及 Excel 文件。
  * 输出：统一 Ajax 响应、分页列表、导入结果或模板文件。
- * 约束：仅暴露厂内范围；项目经理协调和业务部门处理均严格按流程快照办理。
+ * 约束：厂内与供方按各自计划校验项目；节点办理均严格按流程快照鉴权。
  */
 @RestController
 @RequestMapping("/workContact/internalContact")
@@ -57,7 +57,7 @@ public class SfWorkContactController extends BaseController
      * 获取信息录入页面所需的固定选项和有效部门。
      * 输入：当前登录用户的查询权限。
      * 输出：问题分类及部门候选。
-     * 约束：不返回供方范围的数据来源。
+     * 约束：范围选项由后端统一提供，项目候选另行按范围查询。
      */
     @PreAuthorize("@ss.hasAnyPermi('workContact:internalContact:list,workContact:dqtUpload:handle')"
             + " or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).WORK_CONTACT.code())")
@@ -115,10 +115,10 @@ public class SfWorkContactController extends BaseController
     }
 
     /**
-     * 查询厂内见证计划项目候选。
+     * 按联系单范围查询见证计划项目候选，保留原接口路径兼容已有调用方。
      * 输入：可选的工号或项目名称过滤词。
      * 输出：去重后的工号和项目名称快照。
-     * 约束：排除已删除、已撤回计划，允许已完成计划。
+     * 约束：未传范围默认厂内；厂内排除撤回，供方允许执行完毕计划。
      */
     @PreAuthorize("@ss.hasAnyPermi('workContact:internalContact:add,workContact:internalContact:edit,workContact:dqtUpload:handle')")
     @GetMapping("/internalProjectOptions")
@@ -126,15 +126,15 @@ public class SfWorkContactController extends BaseController
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) Integer pageNum,
             @RequestParam(required = false) Integer pageSize,
-            @RequestParam(required = false) String selectedValue)
+            @RequestParam(required = false) String selectedValue,
+            @RequestParam(required = false) Integer contactScope)
     {
-        return success(workContactService.selectInternalProjectOptions(filter, keyword, selectedValue, pageNum, pageSize));
+        return success(workContactService.selectProjectOptions(contactScope, filter, keyword, selectedValue, pageNum, pageSize));
     }
 
-    /** 上传当前用户可引用的工作联系单附件；业务保存时仍会再次校验回执归属。 */
+    /** 所有登录用户均可上传联系单附件；保存和流程办理仍由各业务接口鉴权。 */
     @Log(title = "工作联系单附件上传", businessType = BusinessType.INSERT)
-    @PreAuthorize("@ss.hasAnyPermi('workContact:internalContact:add,workContact:internalContact:edit,workContact:internalContact:query')"
-            + " or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).WORK_CONTACT.code())")
+    @PreAuthorize("isAuthenticated()")
     @PostMapping("/attachment/upload")
     public AjaxResult uploadAttachment(@RequestParam("file") MultipartFile file)
     {

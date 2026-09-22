@@ -49,9 +49,16 @@ import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.usermodel.WorkbookFactory;
 import org.apache.poi.xssf.usermodel.XSSFCellStyle;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
+import org.apache.pdfbox.pdmodel.PDPageContentStream;
+import org.apache.pdfbox.pdmodel.encryption.AccessPermission;
+import org.apache.pdfbox.pdmodel.encryption.StandardProtectionPolicy;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockMultipartFile;
 import com.liangyu.common.config.LiangYuConfig;
@@ -71,6 +78,8 @@ import com.liangyu.system.domain.vo.SfWorkContactExportVo;
 import com.liangyu.system.enums.BusinessFormKey;
 import com.liangyu.system.enums.WorkflowInstanceStatus;
 import com.liangyu.system.mapper.SfWorkContactMapper;
+import com.liangyu.system.mapper.SfWorkContactAttachmentReceiptMapper;
+import com.liangyu.system.domain.SfWorkContactAttachmentReceipt;
 import com.liangyu.system.mapper.SfDqtUploadRecordMapper;
 import com.liangyu.system.mapper.SysDeptMapper;
 import com.liangyu.system.service.ISysFormCodeService;
@@ -93,6 +102,8 @@ class SfWorkContactServiceImplTest
 
     private SfWorkContactMapper mapper;
 
+    private SfWorkContactAttachmentReceiptMapper attachmentReceiptMapper;
+
     private SfDqtUploadRecordMapper dqtUploadRecordMapper;
 
     private ISysFormCodeService formCodeService;
@@ -109,12 +120,14 @@ class SfWorkContactServiceImplTest
         new LiangYuConfig().setProfile(tempDirectory.toString());
         service = new SfWorkContactServiceImpl();
         mapper = org.mockito.Mockito.mock(SfWorkContactMapper.class);
+        attachmentReceiptMapper = org.mockito.Mockito.mock(SfWorkContactAttachmentReceiptMapper.class);
         dqtUploadRecordMapper = org.mockito.Mockito.mock(SfDqtUploadRecordMapper.class);
         formCodeService = org.mockito.Mockito.mock(ISysFormCodeService.class);
         deptMapper = org.mockito.Mockito.mock(SysDeptMapper.class);
         workflowInstanceService = org.mockito.Mockito.mock(ISysWorkflowInstanceService.class);
         draftWriter = new SfWorkContactDraftWriter(mapper, formCodeService);
         setField("workContactMapper", mapper);
+        setField("attachmentReceiptMapper", attachmentReceiptMapper);
         setField("dqtUploadRecordMapper", dqtUploadRecordMapper);
         setField("deptMapper", deptMapper);
         setField("workflowInstanceService", workflowInstanceService);
@@ -222,15 +235,71 @@ class SfWorkContactServiceImplTest
     }
 
     @Test
-    void rejectsSupplierScopeEvenWhenItIsSubmittedDirectly()
+    void rejectsInvalidScopeEvenWhenItIsSubmittedDirectly()
     {
         SfWorkContact contact = validFactoryDraft();
-        contact.setContactScope(0);
+        contact.setContactScope(2);
 
         ServiceException error = assertThrows(ServiceException.class,
                 () -> service.addDraft(contact, "tester"));
 
-        assertEquals("当前仅支持厂内工作联系单草稿", error.getMessage());
+        assertEquals("联系单范围只能为厂内或供方", error.getMessage());
+    }
+
+    @Test
+    void savesSupplierDraftUsingSupplierProjectSource()
+    {
+        SfWorkContact contact = validFactoryDraft();
+        contact.setContactScope(0);
+        when(mapper.countActiveSupplierProject("J-001", "项目A")).thenReturn(1);
+        when(mapper.insertWorkContact(any())).thenReturn(1);
+
+        assertEquals(1, service.addDraft(contact, "tester", 10L));
+
+        verify(mapper).countActiveSupplierProject("J-001", "项目A");
+        verify(mapper, never()).countActiveInternalProject(anyString(), anyString());
+    }
+
+    @Test
+    void rejectsSupplierDraftWithoutMatchingSupplierProject()
+    {
+        SfWorkContact contact = validFactoryDraft();
+        contact.setContactScope(0);
+        ServiceException error = assertThrows(ServiceException.class,
+                () -> service.addDraft(contact, "tester", 10L));
+
+        assertEquals("所选项目工号不在有效供方见证计划中", error.getMessage());
+        verify(mapper, never()).countActiveInternalProject(anyString(), anyString());
+        verify(mapper, never()).insertWorkContact(any());
+    }
+
+    @Test
+    void revalidatesSupplierProjectBeforeWorkflowStart()
+    {
+        SfWorkContact contact = validFactoryDraft();
+        contact.setContactScope(0);
+        contact.setContactId(8L);
+        contact.setCreateBy("tester");
+        when(mapper.selectWorkContactByIdForUpdate(8L)).thenReturn(contact);
+
+        ServiceException error = assertThrows(ServiceException.class,
+                () -> service.startWorkflow(8L, 0, "tester", 10L, true, false));
+
+        assertEquals("所选项目工号不在有效供方见证计划中", error.getMessage());
+        verify(mapper).countActiveSupplierProject("J-001", "项目A");
+        verify(mapper, never()).countActiveInternalProject(anyString(), anyString());
+    }
+
+    @Test
+    void routesProjectCandidatesByScopeAndKeepsFactoryDefault()
+    {
+        service.selectProjectOptions(0, null, " J-001 ", "J-001::项目A", 2, 20);
+        service.selectProjectOptions(null, null, "J-002", null, 1, 20);
+
+        verify(mapper).selectSupplierProjectOptionPage("J-001", "J-001::项目A", 20L, 20);
+        verify(mapper).selectInternalProjectOptionPage("J-002", null, 0L, 20);
+        assertThrows(ServiceException.class,
+                () -> service.selectProjectOptions(2, null, null, null, 1, 20));
     }
 
     @Test
@@ -373,10 +442,168 @@ class SfWorkContactServiceImplTest
         assertEquals("说明.pdf", stored.getString("name"));
         assertEquals("/profile/upload/2026/07/25/a.pdf", stored.getString("fileName"));
         assertEquals(3L, stored.getLongValue("size"));
-        assertEquals("tester", stored.getString("uploadBy"));
+        assertEquals("", stored.getString("uploadBy"));
         assertFalse(stored.getString("uploadTime").isBlank());
         assertFalse(stored.containsKey("url"));
         assertFalse(stored.containsKey("extra"));
+    }
+
+    /** 普通和可直接打开的加密 PDF 均可上传；只修改预览副本，原件字节和保护状态不变。 */
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void uploadsPdfWithPreviewWithoutChangingOriginal(boolean encrypted) throws Exception
+    {
+        byte[] originalBytes;
+        try (PDDocument document = new PDDocument(); ByteArrayOutputStream output = new ByteArrayOutputStream())
+        {
+            PDPage page = new PDPage();
+            document.addPage(page);
+            document.getDocumentInformation().setTitle("原始标题");
+            try (PDPageContentStream content = new PDPageContentStream(document, page))
+            {
+                content.moveTo(10, 10);
+                content.lineTo(100, 100);
+                content.stroke();
+            }
+            if (encrypted)
+            {
+                AccessPermission permission = new AccessPermission();
+                permission.setCanModify(false);
+                StandardProtectionPolicy policy = new StandardProtectionPolicy("owner-password", "", permission);
+                policy.setEncryptionKeyLength(128);
+                document.protect(policy);
+            }
+            document.save(output);
+            originalBytes = output.toByteArray();
+        }
+        when(attachmentReceiptMapper.insertReceipt(any())).thenAnswer(invocation -> {
+            SfWorkContactAttachmentReceipt receipt = invocation.getArgument(0);
+            receipt.setReceiptId(12L);
+            return 1;
+        });
+
+        Map<String, Object> uploaded = service.uploadAttachment(new MockMultipartFile(
+                "file", "反馈附件.pdf", "application/pdf", originalBytes), "tester", 10L);
+
+        Path original = tempDirectory.resolve(uploaded.get("fileName").toString().substring("/profile/".length()));
+        Path preview = tempDirectory.resolve(uploaded.get("previewFileName").toString().substring("/profile/".length()));
+        assertFalse(original.equals(preview));
+        assertArrayEquals(originalBytes, Files.readAllBytes(original));
+        assertEquals(12L, uploaded.get("receiptId"));
+        try (PDDocument source = PDDocument.load(original.toFile());
+                PDDocument copy = PDDocument.load(preview.toFile()))
+        {
+            assertEquals(encrypted, source.isEncrypted());
+            assertEquals("原始标题", source.getDocumentInformation().getTitle());
+            assertFalse(copy.isEncrypted());
+            assertEquals("反馈附件.pdf", copy.getDocumentInformation().getTitle());
+            assertEquals(source.getNumberOfPages(), copy.getNumberOfPages());
+            try (var sourceContent = source.getPage(0).getContents(); var previewContent = copy.getPage(0).getContents())
+            {
+                assertArrayEquals(sourceContent.readAllBytes(), previewContent.readAllBytes());
+            }
+        }
+    }
+
+    @Test
+    void acceptsFeedbackUploadedByAnotherUserAndUsesReceiptAudit() throws Exception
+    {
+        Path attachment = tempDirectory.resolve("upload/feedback.txt");
+        Files.createDirectories(attachment.getParent());
+        Files.writeString(attachment, "abc");
+        SfWorkContactAttachmentReceipt receipt = new SfWorkContactAttachmentReceipt();
+        receipt.setReceiptId(12L);
+        receipt.setFileName("/profile/upload/feedback.txt");
+        receipt.setOriginalName("真实附件.txt");
+        receipt.setUploaderUserId(99L);
+        receipt.setUploaderName("other-user");
+        receipt.setCreateTime(java.util.Date.from(Instant.parse("2026-07-25T01:00:00Z")));
+        receipt.setDelFlag("0");
+        when(attachmentReceiptMapper.selectReceiptByFileName(receipt.getFileName())).thenReturn(receipt);
+        SfWorkContact contact = validFactoryDraft();
+        contact.setFeedbackAttachmentJson("""
+                [{"fileName":"/profile/upload/feedback.txt","name":"伪造名称.txt",
+                  "receiptId":999,"size":999,"uploadBy":"forged","uploadTime":"forged"}]
+                """);
+        when(mapper.countActiveInternalProject("J-001", "项目A")).thenReturn(1);
+
+        service.addDraft(contact, "tester", 10L);
+
+        JSONObject stored = JSON.parseArray(contact.getFeedbackAttachmentJson()).getJSONObject(0);
+        assertEquals(12L, stored.getLongValue("receiptId"));
+        assertEquals("真实附件.txt", stored.getString("name"));
+        assertEquals("other-user", stored.getString("uploadBy"));
+        assertEquals(3L, stored.getLongValue("size"));
+        assertFalse("forged".equals(stored.getString("uploadTime")));
+        verify(attachmentReceiptMapper, never()).selectOwnedReceipt(any(), any());
+    }
+
+    @Test
+    void preservesLegacyFeedbackAuditAndAllowsRemovingAttachment() throws Exception
+    {
+        Path attachment = tempDirectory.resolve("upload/legacy.txt");
+        Files.createDirectories(attachment.getParent());
+        Files.writeString(attachment, "abc");
+        SfWorkContact existing = validFactoryDraft();
+        existing.setContactId(8L);
+        existing.setCreateBy("tester");
+        existing.setFeedbackAttachmentJson("""
+                [{"fileName":"/profile/upload/legacy.txt","name":"旧附件.txt",
+                  "uploadBy":"original-user","uploadTime":"2026-07-25 09:00:00"},
+                 {"fileName":"/profile/upload/removed.txt","name":"要移除.txt"}]
+                """);
+        SfWorkContact input = validFactoryDraft();
+        input.setContactId(8L);
+        input.setRevision(0);
+        input.setFeedbackAttachmentJson("""
+                [{"fileName":"/profile/upload/legacy.txt","name":"篡改.txt","uploadBy":"forged"}]
+                """);
+        when(mapper.selectWorkContactByIdForUpdate(8L)).thenReturn(existing);
+        when(mapper.selectWorkContactById(8L)).thenReturn(existing);
+        when(mapper.countActiveInternalProject("J-001", "项目A")).thenReturn(1);
+
+        service.updateDraft(input, "tester", 10L);
+
+        JSONArray attachments = JSON.parseArray(input.getFeedbackAttachmentJson());
+        assertEquals(1, attachments.size());
+        assertEquals("旧附件.txt", attachments.getJSONObject(0).getString("name"));
+        assertEquals("original-user", attachments.getJSONObject(0).getString("uploadBy"));
+        assertEquals("2026-07-25 09:00:00", attachments.getJSONObject(0).getString("uploadTime"));
+    }
+
+    @Test
+    void rejectsDeletedFeedbackReceiptEvenWhenPhysicalFileExists() throws Exception
+    {
+        Path attachment = tempDirectory.resolve("upload/deleted.txt");
+        Files.createDirectories(attachment.getParent());
+        Files.writeString(attachment, "abc");
+        SfWorkContactAttachmentReceipt receipt = new SfWorkContactAttachmentReceipt();
+        receipt.setDelFlag("12");
+        when(attachmentReceiptMapper.selectReceiptByFileName("/profile/upload/deleted.txt")).thenReturn(receipt);
+        SfWorkContact contact = validFactoryDraft();
+        contact.setFeedbackAttachmentJson("[{\"fileName\":\"/profile/upload/deleted.txt\"}]");
+        when(mapper.countActiveInternalProject("J-001", "项目A")).thenReturn(1);
+
+        ServiceException error = assertThrows(ServiceException.class,
+                () -> service.addDraft(contact, "tester", 10L));
+
+        assertEquals("反馈附件已失效，请重新上传", error.getMessage());
+        verify(mapper, never()).insertWorkContact(any());
+    }
+
+    @Test
+    void rejectsFeedbackOutsideUploadDirectory() throws Exception
+    {
+        Files.writeString(tempDirectory.resolve("private.txt"), "private");
+        SfWorkContact contact = validFactoryDraft();
+        contact.setFeedbackAttachmentJson("[{\"fileName\":\"/profile/upload/../private.txt\"}]");
+        when(mapper.countActiveInternalProject("J-001", "项目A")).thenReturn(1);
+
+        ServiceException error = assertThrows(ServiceException.class,
+                () -> service.addDraft(contact, "tester", 10L));
+
+        assertEquals("反馈附件服务器文件不存在或路径非法", error.getMessage());
+        verify(mapper, never()).insertWorkContact(any());
     }
 
     @Test

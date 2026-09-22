@@ -49,6 +49,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="version" column="version"/>
         <result property="delFlag" column="del_flag"/>
         <result property="currentNodeCode" column="current_node_code"/>
+        <result property="currentNodeType" column="current_node_type"/>
         <result property="currentNodeName" column="current_node_name"/>
         <result property="currentAssigneeName" column="current_assignee_name"/>
         <result property="createBy" column="create_by"/>
@@ -97,7 +98,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                n.customer_attend_json, n.internal_attend_json, n.customer_attend_date,
                n.execution_json, n.witness_result, n.audit_json, n.audit_result,
                n.form_json, n.attachment_json, n.stage, n.progress, n.status, n.version,
-               n.del_flag, i.current_node_code, i.current_node_name, i.current_assignee_name,
+               n.del_flag, i.current_node_code, i.current_node_type, i.current_node_name, i.current_assignee_name,
                n.create_by,
                coalesce(nullif(cu.nick_name, ''), cu.user_name, n.create_by) as create_by_name,
                n.create_time, n.update_by, n.update_time, n.remark

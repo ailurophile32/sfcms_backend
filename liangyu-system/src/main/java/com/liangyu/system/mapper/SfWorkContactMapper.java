@@ -55,6 +55,13 @@ public interface SfWorkContactMapper
     /** 校验有效厂内项目；输入工号和项目名，输出匹配数量，约束为排除删除和撤回计划。 */
     int countActiveInternalProject(@Param("jobNo") String jobNo, @Param("projectName") String projectName);
 
+    /** 校验供方项目来源；未删除计划均有效，包括执行完毕的计划。 */
+    int countActiveSupplierProject(@Param("jobNo") String jobNo, @Param("projectName") String projectName);
+
+    /** 查询供方项目远程候选，按工号和项目名称去重、分页并优先补回已选值。 */
+    List<SfWorkContact> selectSupplierProjectOptionPage(@Param("filter") String filter,
+            @Param("selectedValue") String selectedValue, @Param("offset") long offset, @Param("pageSize") int pageSize);
+
     /** 查询项目候选；输入过滤词，输出去重工号与项目名，约束为允许已完成计划。 */
     List<SfWorkContact> selectInternalProjectOptions(@Param("filter") String filter);
 

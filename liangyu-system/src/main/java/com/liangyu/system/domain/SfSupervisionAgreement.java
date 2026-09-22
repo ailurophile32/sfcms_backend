@@ -52,7 +52,7 @@ public class SfSupervisionAgreement extends BaseEntity
     private Integer agreementStatus;
 
     /** 监理方 */
-    @Excel(name = "监理方", comment = "仅可填写系统维护的监理方字典值。")
+    @Excel(name = "监理方", comment = "仅可填写系统维护的监理方显示名称。")
     @Size(max = 100, message = "监理方长度不能超过100个字符")
     private String supervisorParty;
 

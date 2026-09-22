@@ -41,7 +41,8 @@ public interface SfInternalWitnessPlanMapper
     int countActivePlansByTemplateIdExcluding(@Param("templateId") Long templateId, @Param("planIds") Long[] planIds);
 
     List<SfInternalWitnessPlan> selectNuclearPlanOptions(@Param("filter") String filter,
-            @Param("pageSize") Integer pageSize, @Param("offset") Long offset);
+            @Param("completedStatus") Integer completedStatus, @Param("pageSize") Integer pageSize,
+            @Param("offset") Long offset);
 
     SfInternalWitnessPlan selectNuclearPlanSnapshot(@Param("sourcePlanId") Long sourcePlanId);
 

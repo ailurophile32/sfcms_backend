@@ -26,6 +26,7 @@
         <result property="workflowInstanceId" column="workflow_instance_id" />
         <result property="currentNodeIndex" column="current_node_index" />
         <result property="currentNodeCode" column="current_node_code" />
+        <result property="currentNodeType" column="current_node_type" />
         <result property="currentNode" column="current_node" />
         <result property="currentAssigneeName" column="current_assignee_name" />
         <result property="instanceStatus" column="instance_status" />
@@ -49,7 +50,7 @@
                c.problem_category, c.involves_factory_ncr, c.factory_ncr_no, c.involved_dept_json,
                c.supervision_opinion, c.feedback_attachment_json, c.del_flag, c.revision,
                c.create_by, c.create_time, c.update_by, c.update_time, c.remark,
-               i.instance_id as workflow_instance_id, i.current_node_index, i.current_node_code,
+               i.instance_id as workflow_instance_id, i.current_node_index, i.current_node_code, i.current_node_type,
                coalesce(i.current_node_name, '信息录入') as current_node,
                 i.current_assignee_name, i.instance_status,
                 case
@@ -81,7 +82,7 @@
          and pending_user_task.node_round = i.current_node_round
     </sql>
 
-    <!-- 台账、详情、历史和导出共用的行级可见性；菜单权限只决定是否可进入功能。 -->
+    <!-- 厂内与供方的台账、详情、历史和导出共用行级可见性；菜单权限只决定是否可进入功能。 -->
     <sql id="workContactVisible">
         (
             #{currentUserAdmin}
@@ -107,7 +108,7 @@
         <include refid="selectWorkContactListVo" />
         <where>
             c.del_flag = '0'
-            and c.contact_scope = 1
+            and c.contact_scope in (0, 1)
             and <include refid="workContactVisible" />
             <if test="contactIds != null and contactIds.length > 0">
                 and c.contact_id in
@@ -228,7 +229,7 @@
         from sf_work_contact c
         where c.contact_id = #{contactId}
           and c.del_flag = '0'
-          and c.contact_scope = 1
+          and c.contact_scope in (0, 1)
           and <include refid="workContactVisible" />
     </select>
 
@@ -298,6 +299,47 @@
           and p.plan_status &lt;&gt; 5
           and p.job_no = #{jobNo}
           and p.project_name = #{projectName}
+    </select>
+
+    <select id="countActiveSupplierProject" resultType="int">
+        select count(1)
+        from sf_supplier_witness_plan p
+        where p.del_flag = '0'
+          and p.job_no = #{jobNo}
+          and p.project_name = #{projectName}
+    </select>
+
+    <select id="selectSupplierProjectOptionPage" resultType="com.liangyu.system.domain.SfWorkContact">
+        select candidate.jobNo, candidate.projectName
+        from (
+            select p.job_no as jobNo, p.project_name as projectName, max(p.plan_id) as latestId
+            from sf_supplier_witness_plan p
+            where p.del_flag = '0'
+              and trim(p.job_no) != '' and trim(p.project_name) != ''
+            group by p.job_no, p.project_name
+        ) candidate
+        where 1 = 1
+        <if test="filter != null and filter != ''">
+            and (candidate.jobNo like concat('%', #{filter}, '%')
+                or candidate.projectName like concat('%', #{filter}, '%')
+                <if test="selectedValue != null and selectedValue != ''">
+                    or concat(candidate.jobNo, '::', candidate.projectName) = #{selectedValue}
+                </if>
+            )
+        </if>
+        order by
+        <if test="selectedValue != null and selectedValue != ''">
+            case when concat(candidate.jobNo, '::', candidate.projectName) = #{selectedValue} then 0 else 1 end,
+        </if>
+        <if test="filter != null and filter != ''">
+            case
+                when candidate.jobNo = #{filter} or candidate.projectName = #{filter} then 0
+                when candidate.jobNo like concat(#{filter}, '%') or candidate.projectName like concat(#{filter}, '%') then 1
+                else 2
+            end,
+        </if>
+        candidate.latestId desc
+        limit #{offset}, #{pageSize}
     </select>
 
     <select id="selectInternalProjectOptions" resultType="com.liangyu.system.domain.SfWorkContact">

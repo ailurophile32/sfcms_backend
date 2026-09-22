@@ -3,17 +3,26 @@ package com.liangyu.system.mapper;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.mockito.Mockito.mock;
 
 import java.io.InputStream;
 import java.sql.PreparedStatement;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.apache.ibatis.builder.xml.XMLMapperBuilder;
 import org.apache.ibatis.scripting.defaults.DefaultParameterHandler;
 import org.apache.ibatis.reflection.ParamNameResolver;
 import org.apache.ibatis.session.Configuration;
+import org.apache.ibatis.datasource.unpooled.UnpooledDataSource;
+import org.apache.ibatis.mapping.Environment;
+import org.apache.ibatis.session.SqlSessionFactoryBuilder;
+import org.apache.ibatis.transaction.jdbc.JdbcTransactionFactory;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Answers;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -28,6 +37,129 @@ import com.liangyu.system.service.impl.SfWorkContactServiceImpl;
  */
 class SfWorkContactVisibilityMapperTest
 {
+    /** 直接执行列表及详情鉴权 SQL，覆盖两个范围的创建人、管理员、流程参与人与无关用户。 */
+    @ParameterizedTest
+    @CsvSource({
+            "0, creator, 10, true", "1, creator, 10, true",
+            "0, admin, 1, true", "1, admin, 1, true",
+            "0, handler, 20, true", "1, handler, 20, true",
+            "0, notified, 30, false", "1, notified, 30, false",
+            "0, collaborator, 40, true", "1, collaborator, 40, true",
+            "0, unrelated, 50, false", "1, unrelated, 50, false"
+    })
+    void queriesBothScopesWithoutBypassingRowPermissions(int scope, String username, Long userId, boolean visible)
+            throws Exception
+    {
+        var dataSource = new UnpooledDataSource("org.h2.Driver",
+                "jdbc:h2:mem:workcontact_" + UUID.randomUUID() + ";MODE=MySQL", "sa", "");
+        Configuration configuration = new Configuration(new Environment("test", new JdbcTransactionFactory(), dataSource));
+        configuration.setMapUnderscoreToCamelCase(true);
+        String resource = "mapper/system/SfWorkContactMapper.xml";
+        try (InputStream input = getClass().getClassLoader().getResourceAsStream(resource))
+        {
+            new XMLMapperBuilder(input, configuration, resource, configuration.getSqlFragments()).parse();
+        }
+        try (var session = new SqlSessionFactoryBuilder().build(configuration).openSession(true);
+                var setup = session.getConnection().createStatement())
+        {
+            setup.execute("""
+                    create table sf_work_contact (
+                      contact_id bigint primary key, contact_no varchar(100), contact_scope int,
+                      job_no varchar(100), project_name varchar(200), subject varchar(255), problem_category int,
+                      involves_factory_ncr int, factory_ncr_no varchar(100), involved_dept_json varchar(200),
+                      supervision_opinion varchar(500), feedback_attachment_json varchar(200),
+                      del_flag varchar(20), revision int, create_by varchar(100), create_time timestamp,
+                      update_by varchar(100), update_time timestamp, remark varchar(500))
+                    """);
+            setup.execute("""
+                    create table sys_workflow_instance (
+                      instance_id bigint primary key, form_key int, business_id bigint, del_flag varchar(20),
+                      current_node_index int, current_node_code varchar(100), current_node_name varchar(100),
+                      current_assignee_name varchar(100), instance_status int, current_node_round int)
+                    """);
+            setup.execute("""
+                    create table sys_workflow_task (
+                      instance_id bigint, assignee_user_id bigint, record_type int, task_status int,
+                      node_round int, del_flag varchar(20))
+                    """);
+            try (var insert = session.getConnection().prepareStatement("""
+                    insert into sf_work_contact (contact_id, contact_no, contact_scope, create_by, del_flag)
+                    values (28, 'GZLX-28', ?, 'creator', '0'), (29, 'GZLX-29', ?, 'creator', '29')
+                    """))
+            {
+                insert.setInt(1, scope);
+                insert.setInt(2, scope);
+                insert.executeUpdate();
+            }
+            // 草稿阶段即验证保存后的读取入口；此时尚未生成任何流程实例。
+            SfWorkContactMapper mapper = session.getMapper(SfWorkContactMapper.class);
+            Map<String, Object> visibility = Map.of("visibleWorkflowRecordTypes", List.of(0, 2));
+            if ("creator".equals(username))
+            {
+                assertEquals(1, mapper.countVisibleWorkContact(28L, username, userId, false, visibility));
+            }
+            setup.execute("""
+                    insert into sys_workflow_instance (instance_id, form_key, business_id, del_flag,
+                      current_node_index, current_node_round, instance_status) values (88, 1, 28, '0', 1, 1, 0)
+                    """);
+            setup.execute("""
+                    insert into sys_workflow_task values (88, 20, 0, 0, 1, '0'),
+                      (88, 30, 1, 0, 1, '0'), (88, 40, 2, 0, 1, '0')
+                    """);
+            boolean admin = userId == 1L;
+            assertEquals(visible ? 1 : 0,
+                    mapper.countVisibleWorkContact(28L, username, userId, admin, visibility));
+            assertEquals(0, mapper.countVisibleWorkContact(29L, username, userId, admin, visibility));
+            SfWorkContactServiceImpl service = new SfWorkContactServiceImpl();
+            ReflectionTestUtils.setField(service, "workContactMapper", mapper);
+            List<SfWorkContact> rows = service.selectWorkContactList(new SfWorkContact(), username, userId);
+            assertEquals(visible ? List.of(28L) : List.of(), rows.stream().map(SfWorkContact::getContactId).toList());
+            if (visible)
+            {
+                assertEquals(scope, rows.getFirst().getContactScope());
+            }
+        }
+    }
+
+    @Test
+    void supplierCandidatesBindScopeSpecificSqlIncludingCompletedPlans() throws Exception
+    {
+        Configuration configuration = new Configuration();
+        String resource = "mapper/system/SfWorkContactMapper.xml";
+        try (InputStream input = getClass().getClassLoader().getResourceAsStream(resource))
+        {
+            new XMLMapperBuilder(input, configuration, resource, configuration.getSqlFragments()).parse();
+        }
+        var statement = configuration.getMappedStatement(
+                SfWorkContactMapper.class.getName() + ".selectSupplierProjectOptionPage");
+        Map<String, Object> parameters = Map.of("filter", "S-001", "selectedValue", "S-001::项目",
+                "offset", 20L, "pageSize", 20);
+        var sql = statement.getBoundSql(parameters);
+        assertTrue(sql.getSql().contains("sf_supplier_witness_plan"));
+        assertFalse(sql.getSql().contains("sf_internal_witness_plan"));
+        assertFalse(sql.getSql().contains("plan_status"));
+        new DefaultParameterHandler(statement, parameters, sql).setParameters(mock(PreparedStatement.class));
+    }
+
+    @Test
+    void feedbackReceiptLookupKeepsDeletionStateWithoutUploaderRestriction() throws Exception
+    {
+        Configuration configuration = new Configuration();
+        String resource = "mapper/system/SfWorkContactAttachmentReceiptMapper.xml";
+        try (InputStream input = getClass().getClassLoader().getResourceAsStream(resource))
+        {
+            new XMLMapperBuilder(input, configuration, resource, configuration.getSqlFragments()).parse();
+        }
+        var statement = configuration.getMappedStatement(
+                SfWorkContactAttachmentReceiptMapper.class.getName() + ".selectReceiptByFileName");
+        Map<String, Object> parameters = Map.of("fileName", "/profile/upload/shared.txt");
+        var sql = statement.getBoundSql(parameters);
+        String where = sql.getSql().substring(sql.getSql().indexOf("where"));
+        assertFalse(where.contains("uploader_user_id"));
+        assertFalse(where.contains("del_flag"));
+        new DefaultParameterHandler(statement, parameters, sql).setParameters(mock(PreparedStatement.class));
+    }
+
     @ParameterizedTest
     @CsvSource({"false, 1", "false, 10", "true, 1", "true, 10"})
     void bindsVisibilityParametersBeforeRejectingInvisibleContact(boolean history, Long userId) throws Exception

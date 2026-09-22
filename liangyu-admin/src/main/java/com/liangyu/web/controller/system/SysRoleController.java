@@ -462,7 +462,7 @@ public class SysRoleController extends BaseController
             {
                 addRoleError(errors, row, "角色名称", "角色名称在导入文件中重复");
             }
-            validateChoice(errors, row, "状态", Set.of("0", "1", "启用", "停用"),
+            validateChoice(errors, row, "状态", Set.of("启用", "停用"),
                 "状态只能填写：启用、停用");
         }
         return errors;

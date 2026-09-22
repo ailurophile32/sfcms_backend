@@ -30,6 +30,13 @@
             <scope>test</scope>
         </dependency>
 
+        <!-- 在内存数据库执行权限查询回归，不连接业务数据库。 -->
+        <dependency>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
+            <scope>test</scope>
+        </dependency>
+
     </dependencies>
 
 </project>

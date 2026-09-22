@@ -850,7 +850,7 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
     private SfQualityMonitorRelease fromImportRow(SfQualityMonitorReleaseExportVo row)
     {
         String monitor = trim(row.getEnableMonitor());
-        if (!monitor.isEmpty() && !List.of("是", "否", "0", "1", "true", "false").contains(monitor.toLowerCase(java.util.Locale.ROOT)))
+        if (!monitor.isEmpty() && !List.of("是", "否").contains(monitor))
             throw new ServiceException("监装放行只能填写：是、否；空白按否处理");
         SfQualityMonitorRelease release = new SfQualityMonitorRelease();
         release.setReleaseNo(trimToNull(row.getReleaseNo()));
@@ -1177,7 +1177,7 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
     private Integer parseYesNo(String value)
     {
         String text = trim(value);
-        if ("是".equals(text) || "1".equals(text) || "true".equalsIgnoreCase(text))
+        if ("是".equals(text))
         {
             return 1;
         }
