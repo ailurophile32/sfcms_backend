@@ -1163,13 +1163,14 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         for (SysWorkflowTask task : workflowTaskMapper.selectWorkflowTasksByRound(
                 instanceId, instance.getCurrentNodeRound(), RECORD_TYPE_TASK))
         {
-            if (targetUserId.equals(task.getAssigneeUserId())
-                    && Integer.valueOf(WorkflowTaskStatus.PENDING.getCode()).equals(task.getTaskStatus()))
-                throw new ServiceException("目标用户已拥有当前节点待办");
+            if (targetUserId.equals(task.getAssigneeUserId()))
+                throw new ServiceException("目标用户已参与当前节点本轮办理，不能重复转办");
         }
         List<SysUser> users = userMapper.selectWorkflowAssignees(List.of(targetUserId));
         if (users == null || users.size() != 1) throw new ServiceException("转办目标用户不存在、停用或已删除");
         SysUser target = users.get(0);
+        String sourceDisplayName = transferDisplayName(userMapper.selectUserById(operatorUserId), operatorUserId);
+        String targetDisplayName = transferDisplayName(target, targetUserId);
         String normalizedOpinion = normalizeOpinion(opinion);
         source.setTaskStatus(WorkflowTaskStatus.DONE.getCode());
         source.setActionCode(WORKFLOW_ACTION_TRANSFER);
@@ -1186,13 +1187,16 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         transferred.setNodeName(instance.getCurrentNodeName());
         transferred.setSignMode(source.getSignMode());
         transferred.setAssigneeUserId(targetUserId);
-        transferred.setAssigneeUserName(StringUtils.isEmpty(target.getNickName()) ? target.getUserName() : target.getNickName());
+        transferred.setAssigneeUserName(targetDisplayName);
         transferred.setAssigneeRoleId(source.getAssigneeRoleId());
         transferred.setAssigneeRoleName(source.getAssigneeRoleName());
         transferred.setTaskStatus(WorkflowTaskStatus.PENDING.getCode());
         transferred.setFormKey(instance.getFormKey());
-        applyTaskDeadline(transferred, resolveTaskDeadline(currentSnapshotNode(instance), new Date()));
-        transferred.setRemark("由" + operator + "转办");
+        // 转办仅更换办理人，不重置节点时限；新接收人的提醒阶段重新计算。
+        transferred.setDueTime(source.getDueTime());
+        transferred.setDueSoonTime(source.getDueSoonTime());
+        transferred.setDeadlineRemindStage(0);
+        transferred.setRemark("由" + sourceDisplayName + "转办");
         transferred.setDelFlag(DEL_FLAG_NORMAL);
         workflowTaskMapper.insertWorkflowTasks(List.of(transferred));
 
@@ -1201,9 +1205,12 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         instance.setUpdateBy(updateBy);
         refreshAssigneeSummary(instance);
         workflowInstanceMapper.updateWorkflowInstance(instance);
+        JSONObject transferDetail = new JSONObject();
+        transferDetail.put("targetUserId", targetUserId);
+        transferDetail.put("targetUserName", targetDisplayName);
         insertLog(instance, source, WorkflowLogEventType.fromAction(WORKFLOW_ACTION_TRANSFER),
-                WorkflowLogResultType.HANDLED, 0, operatorUserId, operator, "转办至" + transferred.getAssigneeUserName(),
-                normalizedOpinion);
+                WorkflowLogResultType.HANDLED, 0, operatorUserId, operator, "转办至" + targetDisplayName,
+                normalizedOpinion, transferDetail.toJSONString());
         return instance;
     }
 
@@ -2858,6 +2865,13 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             WorkflowLogResultType result, int operatorType, Long operatorUserId, String operator,
             String content, String opinion)
     {
+        insertLog(instance, task, event, result, operatorType, operatorUserId, operator, content, opinion, null);
+    }
+
+    private void insertLog(SysWorkflowInstance instance, SysWorkflowTask task, WorkflowLogEventType event,
+            WorkflowLogResultType result, int operatorType, Long operatorUserId, String operator,
+            String content, String opinion, String detailJson)
+    {
         // 所有快照与任务/实例状态在同一事务写入，避免流程成功但审计日志缺失。
         SysWorkflowLog log = new SysWorkflowLog();
         log.setInstanceId(instance.getInstanceId());
@@ -2879,7 +2893,9 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         SysUser operatorUser = workflowLogOperatorUser(operatorType, operatorUserId, operator);
         log.setOperatorType(operatorType);
         log.setOperatorUserId(operatorUserId == null && operatorUser != null ? operatorUser.getUserId() : operatorUserId);
-        log.setOperatorUserName(workflowLogOperatorName(operatorUser, operator));
+        log.setOperatorUserName(event == WorkflowLogEventType.TRANSFER
+                ? transferDisplayName(operatorUser, operatorUserId)
+                : workflowLogOperatorName(operatorUser, operator));
         log.setOperatorRoleId(task == null ? null : task.getAssigneeRoleId());
         log.setOperatorRoleName(task == null ? null : task.getAssigneeRoleName());
         log.setEventType(event.getCode());
@@ -2887,6 +2903,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         String target = task == null ? null : trim(task.getToNodeName());
         log.setProcessContent(StringUtils.isEmpty(target) ? content : content + "，流转至" + target);
         log.setOpinion(opinion);
+        log.setDetailJson(detailJson);
         log.setRecordType(RECORD_TYPE_TASK);
         log.setDelFlag(DEL_FLAG_NORMAL);
         workflowLogMapper.insertWorkflowLog(log);
@@ -2908,6 +2925,13 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         if (!StringUtils.isEmpty(nickName)) return nickName;
         String userName = trim(user.getUserName());
         return StringUtils.isEmpty(userName) ? trim(operator) : userName;
+    }
+
+    /** 转办审计只展示昵称；历史账号缺少昵称时保留可追溯的用户 ID。 */
+    private String transferDisplayName(SysUser user, Long userId)
+    {
+        String nickName = user == null ? "" : trim(user.getNickName());
+        return StringUtils.isEmpty(nickName) ? "未设置昵称（ID:" + userId + "）" : nickName;
     }
 
     private String userDisplayName(SysUser user)

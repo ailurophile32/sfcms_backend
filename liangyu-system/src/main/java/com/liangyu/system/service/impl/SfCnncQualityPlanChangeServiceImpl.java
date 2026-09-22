@@ -21,6 +21,7 @@ import com.liangyu.system.enums.CnncQualityPlanChangeStage;
 import com.liangyu.system.enums.CnncQualityPlanChangeStatus;
 import com.liangyu.system.enums.NuclearQualityPlanStatus;
 import com.liangyu.system.enums.NuclearTemplateType;
+import com.liangyu.system.enums.WorkflowAction;
 import com.liangyu.system.enums.WorkflowInstanceStatus;
 import com.liangyu.system.enums.WorkflowNodeType;
 import com.liangyu.system.enums.WorkflowSignMode;
@@ -825,7 +826,8 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
             for (SysWorkflowTask task : tasks)
             {
                 if (!Integer.valueOf(instance.getCurrentNodeRound()).equals(task.getNodeRound())
-                        || !Integer.valueOf(0).equals(task.getRecordType()))
+                        || !Integer.valueOf(0).equals(task.getRecordType())
+                        || WorkflowAction.TRANSFER.getCode().equals(task.getActionCode()))
                 {
                     continue;
                 }

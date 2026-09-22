@@ -525,7 +525,8 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             for (SysWorkflowTask task : tasks)
             {
                 if (!Integer.valueOf(instance.getCurrentNodeRound()).equals(task.getNodeRound())
-                        || !Integer.valueOf(0).equals(task.getRecordType()))
+                        || !Integer.valueOf(0).equals(task.getRecordType())
+                        || WorkflowAction.TRANSFER.getCode().equals(task.getActionCode()))
                 {
                     continue;
                 }

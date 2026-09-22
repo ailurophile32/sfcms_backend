@@ -247,6 +247,20 @@
           and i.form_key is not null
     </select>
 
+    <select id="existsPendingInternalNoticeTask" resultType="boolean">
+        select exists(
+            select 1
+            from sys_workflow_task t
+            inner join sys_workflow_instance i on i.instance_id = t.instance_id
+                and i.current_node_round = t.node_round and i.instance_status = 0 and i.del_flag = '0'
+            inner join sf_internal_witness_plan p on p.plan_id = i.business_id
+                and p.plan_status = #{planStatus} and p.del_flag = '0'
+            where t.assignee_user_id = #{userId} and i.form_key = #{formKey}
+                and t.record_type = 0 and t.task_status = #{pendingStatus}
+                and t.notify_status = 1 and t.del_flag = '0'
+        )
+    </select>
+
     <select id="existsAnyPendingWorkflowAssignee" resultType="boolean">
         select exists(
             select 1

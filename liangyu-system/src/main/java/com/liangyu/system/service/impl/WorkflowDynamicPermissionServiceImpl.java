@@ -11,6 +11,7 @@ import com.liangyu.common.utils.StringUtils;
 import com.liangyu.system.domain.SysWorkflowConfig;
 import com.liangyu.system.domain.SysWorkflowConfigSnapshot;
 import com.liangyu.system.enums.BusinessFormKey;
+import com.liangyu.system.enums.SfInternalWitnessPlanStatus;
 import com.liangyu.system.enums.WorkflowTaskStatus;
 import com.liangyu.system.mapper.SysWorkflowConfigMapper;
 import com.liangyu.system.mapper.SysWorkflowConfigSnapshotMapper;
@@ -184,6 +185,10 @@ public class WorkflowDynamicPermissionServiceImpl implements IWorkflowDynamicPer
         {
             return false;
         }
+        if (BusinessFormKey.WITNESS_NOTICE.code().equals(formKey) && hasInternalNoticeTask(userId))
+        {
+            return true;
+        }
         if (workflowTaskMapper.existsWorkflowParticipant(
                 formKey, userId, RECORD_TYPE_TASK, RECORD_TYPE_CC_NOTICE))
         {
@@ -304,6 +309,11 @@ public class WorkflowDynamicPermissionServiceImpl implements IWorkflowDynamicPer
         snapshot.viewFormKeys.addAll(safeFormKeys(workflowMessageMapper.selectWorkflowMessageRecipientFormKeys(userId)));
         snapshot.actionFormKeys.addAll(safeFormKeys(workflowTaskMapper.selectPendingWorkflowAssigneeFormKeys(
                 userId, RECORD_TYPE_TASK, WorkflowTaskStatus.PENDING.getCode())));
+        if (snapshot.actionFormKeys.contains(BusinessFormKey.INTERNAL_WITNESS_PLAN.code())
+                && hasInternalNoticeTask(userId))
+        {
+            snapshot.viewFormKeys.add(BusinessFormKey.WITNESS_NOTICE.code());
+        }
         List<SysWorkflowConfig> configs = workflowConfigMapper.selectEnabledWorkflowConfigs();
         if (configs == null)
         {
@@ -315,6 +325,13 @@ public class WorkflowDynamicPermissionServiceImpl implements IWorkflowDynamicPer
             applyConfigPermissionSnapshot(snapshot, config, snapshotByFormKey.get(config.getFormKey()), userId);
         }
         return snapshot;
+    }
+
+    private boolean hasInternalNoticeTask(Long userId)
+    {
+        return workflowTaskMapper.existsPendingInternalNoticeTask(userId,
+                BusinessFormKey.INTERNAL_WITNESS_PLAN.code(),
+                SfInternalWitnessPlanStatus.NOTICE_READY.getCode(), WorkflowTaskStatus.PENDING.getCode());
     }
 
     private Map<Integer, SysWorkflowConfigSnapshot> latestSnapshotByFormKey()

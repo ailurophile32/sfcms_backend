@@ -50,6 +50,7 @@ import com.liangyu.system.enums.SfInternalWitnessMatchStatus;
 import com.liangyu.system.enums.SfInternalWitnessPlanSourceType;
 import com.liangyu.system.enums.SfInternalWitnessPlanStatus;
 import com.liangyu.system.enums.SfInternalWitnessResult;
+import com.liangyu.system.enums.WorkflowAction;
 import com.liangyu.system.enums.WorkflowInstanceStatus;
 import com.liangyu.system.enums.WorkflowNodeType;
 import com.liangyu.system.enums.WorkflowSignMode;
@@ -1932,7 +1933,8 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             for (SysWorkflowTask task : tasks)
             {
                 if (!Objects.equals(task.getNodeRound(), instance.getCurrentNodeRound())
-                        || !Objects.equals(task.getRecordType(), TASK_RECORD_TYPE))
+                        || !Objects.equals(task.getRecordType(), TASK_RECORD_TYPE)
+                        || WorkflowAction.TRANSFER.getCode().equals(task.getActionCode()))
                 {
                     continue;
                 }

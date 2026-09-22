@@ -50,6 +50,11 @@ public interface SysWorkflowTaskMapper
     List<Integer> selectPendingWorkflowAssigneeFormKeys(@Param("userId") Long userId,
             @Param("taskRecordType") Integer taskRecordType, @Param("pendingStatus") Integer pendingStatus);
 
+    /** 厂内见证计划待发通知单办理人可临时进入见证通知页面，具体处理权仍由原待办校验。 */
+    boolean existsPendingInternalNoticeTask(@Param("userId") Long userId,
+            @Param("formKey") Integer formKey, @Param("planStatus") Integer planStatus,
+            @Param("pendingStatus") Integer pendingStatus);
+
     /** 判断用户是否仍有任意业务表单的未处理办理待办，用于删除、停用和失活前阻断用户失效。 */
     boolean existsAnyPendingWorkflowAssignee(@Param("userId") Long userId,
             @Param("taskRecordType") Integer taskRecordType, @Param("pendingStatus") Integer pendingStatus);
