@@ -1264,6 +1264,11 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
             throw new ServiceException("第" + index + "个节点动作不能为空");
         }
         validateActions(actions, index);
+        if ((WorkflowNodeType.FILL.getCode() == Integer.parseInt(type)
+                || WorkflowNodeType.APPROVAL.getCode() == Integer.parseInt(type)) && isEnabled(node.get("ccEnabled")))
+        {
+            validateCcTargets(node, index);
+        }
         validateRollbackRuleInNode(node, index, null);
         validateScopeAssigneeModeAvailable(formKey, strategy, index);
         validateAllAssigneeMode(formKey, strategy, index);
@@ -1538,10 +1543,40 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
             validateDepartmentScopeHierarchy(strategy, config, index);
             validateWorkAreaScopeDuplicates(strategy, config, index);
         }
-        if (isEnabled(node.get("ccEnabled")))
+        if (WorkflowNodeType.CC.getCode() == node.getIntValue("type") && isEnabled(node.get("ccEnabled")))
         {
             validateUserIds(toLongList(node.getJSONArray("ccTargetIds")), "第" + index + "个节点抄送对象无效");
         }
+    }
+
+    /**
+     * 抄送人必须使用原始数组中的稳定 ID；通用 toLongList 会丢弃非法项，不能用于输入校验。
+     */
+    private void validateCcTargets(JSONObject node, int index)
+    {
+        Object raw = node.get("ccTargetIds");
+        if (!(raw instanceof JSONArray) || ((JSONArray) raw).isEmpty())
+        {
+            throw new ServiceException("第" + index + "个节点抄送对象须选择有效用户ID");
+        }
+        List<Long> userIds = new ArrayList<>();
+        for (Object value : (JSONArray) raw)
+        {
+            String text = value == null ? "" : String.valueOf(value).trim();
+            if (!text.matches("[1-9][0-9]*"))
+            {
+                throw new ServiceException("第" + index + "个节点抄送对象包含非法用户ID");
+            }
+            try
+            {
+                userIds.add(Long.parseLong(text));
+            }
+            catch (NumberFormatException e)
+            {
+                throw new ServiceException("第" + index + "个节点抄送对象包含超出范围的用户ID");
+            }
+        }
+        validateUserIds(userIds, "第" + index + "个节点抄送对象包含不存在或已停用的用户");
     }
 
     private List<JSONObject> orderedOperatorConfigs(JSONObject node)

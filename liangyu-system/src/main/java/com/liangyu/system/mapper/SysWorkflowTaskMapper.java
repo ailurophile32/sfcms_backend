@@ -26,6 +26,10 @@ public interface SysWorkflowTaskMapper
     /** 查询实例全部任务历史。 */
     List<SysWorkflowTask> selectWorkflowTaskHistory(Long instanceId);
 
+    /** 抄送幂等校验包含软删除记录，因为唯一键仍覆盖这些历史行。 */
+    List<SysWorkflowTask> selectCcNotificationHistory(@Param("instanceId") Long instanceId,
+            @Param("recordType") Integer recordType);
+
     /**
      * 判断用户是否参与过指定业务表单的冻结流程实例。
      *
@@ -180,12 +184,13 @@ public interface SysWorkflowTaskMapper
             @Param("updateBy") String updateBy,
             @Param("taskRecordType") Integer taskRecordType);
 
-    /** 取消同一实例轮次下尚未处理的通知记录。 */
+    /** 取消同轮待处理通知；首节点提交时 preserveCc 保留已发送的抄送。 */
     int cancelPendingWorkflowNotices(@Param("instanceId") Long instanceId, @Param("nodeRound") Integer nodeRound,
             @Param("taskStatus") Integer taskStatus, @Param("pendingStatus") Integer pendingStatus,
             @Param("remark") String remark,
             @Param("updateBy") String updateBy,
-            @Param("ccNoticeRecordType") Integer ccNoticeRecordType);
+            @Param("ccNoticeRecordType") Integer ccNoticeRecordType,
+            @Param("preserveCc") boolean preserveCc);
 
     /** 归档 RCA 分析协填人员的历史办理型待办，保留通知和历史但不再阻塞协调人确认。 */
     int finishRcaAnalysisParticipantTasks(@Param("instanceId") Long instanceId,

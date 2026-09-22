@@ -19,6 +19,7 @@ import com.liangyu.system.enums.WorkflowInstanceStatus;
 import com.liangyu.system.enums.WorkflowSignMode;
 import com.liangyu.system.enums.WorkflowNodeType;
 import com.liangyu.system.enums.WorkflowLogEventType;
+import com.liangyu.system.enums.WorkflowCcTiming;
 import com.liangyu.system.enums.WorkflowLogResultType;
 import com.liangyu.system.enums.WorkflowTaskStatus;
 import com.liangyu.system.enums.BusinessFormKey;
@@ -506,6 +507,8 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         workflowInstanceMapper.insertWorkflowInstance(instance);
         insertLog(instance, null, WorkflowLogEventType.START, WorkflowLogResultType.ADVANCED,
                 0, null, createBy, createBy + "发起流程", null);
+        createCcNotificationTasks(instance, nodes.getJSONObject(0), 0, instance.getCurrentNodeRound(),
+                WorkflowCcTiming.NODE_ENTERED);
         return instance;
     }
 
@@ -554,6 +557,8 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         workflowInstanceMapper.updateWorkflowInstance(instance);
         insertLog(instance, null, WorkflowLogEventType.START, WorkflowLogResultType.ADVANCED,
                 0, null, createBy, createBy + "重新发起流程", null);
+        createCcNotificationTasks(instance, nodes.getJSONObject(0), 0, instance.getCurrentNodeRound(),
+                WorkflowCcTiming.NODE_ENTERED);
         return instance;
     }
 
@@ -620,8 +625,10 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         {
             cancelPendingWorkflowTasks(instanceId, instance.getCurrentNodeRound(), null,
                     WorkflowTaskStatus.CANCELLED.getCode(), WorkflowTaskStatus.PENDING.getCode(), "首节点已提交", updateBy);
+            // 首节点进入时的抄送仍应可读，但原有协填等通知按旧规则关闭。
             cancelPendingWorkflowNotices(instanceId, instance.getCurrentNodeRound(),
-                    WorkflowTaskStatus.CANCELLED.getCode(), WorkflowTaskStatus.PENDING.getCode(), "首节点已提交", updateBy);
+                    WorkflowTaskStatus.CANCELLED.getCode(), WorkflowTaskStatus.PENDING.getCode(),
+                    "首节点已提交", updateBy, true);
         }
         if (task != null && signMode == WorkflowSignMode.OR_SIGN)
         {
@@ -641,6 +648,8 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             {
                 throw new ServiceException("流程办结节点无需指定办理人");
             }
+            createCcNotificationTasks(instance, current, currentNodeIndex, instance.getCurrentNodeRound(),
+                    WorkflowCcTiming.NODE_COMPLETED);
             if (nextIndex < nodes.size())
             {
                 applyNode(instance, nodes, nextIndex);
@@ -658,11 +667,14 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             insertCancelledLogs(instance, logTask, cancelledTasks, operator);
             insertLog(instance, null, WorkflowLogEventType.SYSTEM_COMPLETE, WorkflowLogResultType.COMPLETED,
                     1, null, "系统", "流程自动办结", null);
+            createFlowFinishedCcNotifications(instance, nodes);
             return instance;
         }
         JSONObject nextNode = nodes.getJSONObject(nextIndex);
         prepareNodeEntryAssignees(instance, nextNode, nextIndex, shouldUseHistoricalAllAssignees(rollbackContext, currentNodeIndex, nextNode));
         appendAdditionalTargetAssignees(nextNode, additionalTargetAssigneeIds);
+        createCcNotificationTasks(instance, current, currentNodeIndex, instance.getCurrentNodeRound(),
+                WorkflowCcTiming.NODE_COMPLETED);
         applyNode(instance, nodes, nextIndex);
         if (consumeRollbackContext)
         {
@@ -672,7 +684,8 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         updateTaskTarget(instance, task);
         workflowInstanceMapper.updateWorkflowInstance(instance);
         createNodeTasks(instance, nextNode);
-        createCcNotificationTasks(instance, nextNode);
+        createCcNotificationTasks(instance, nextNode, nextIndex, instance.getCurrentNodeRound(),
+                WorkflowCcTiming.NODE_ENTERED);
         insertLog(instance, logTask, WorkflowLogEventType.fromAction(action), WorkflowLogResultType.ADVANCED,
                 0, operatorUserId, operator, WorkflowLogEventType.fromAction(action).getLabel(), normalizedOpinion);
         insertCancelledLogs(instance, logTask, cancelledTasks, operator);
@@ -1081,8 +1094,15 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     private int cancelPendingWorkflowNotices(Long instanceId, Integer nodeRound, Integer taskStatus,
             Integer pendingStatus, String remark, String updateBy)
     {
+        return cancelPendingWorkflowNotices(instanceId, nodeRound, taskStatus, pendingStatus, remark, updateBy, false);
+    }
+
+    /** 首节点提交仅关闭其它通知，进入节点时的抄送仍保留；反向流转沿用原取消规则。 */
+    private int cancelPendingWorkflowNotices(Long instanceId, Integer nodeRound, Integer taskStatus,
+            Integer pendingStatus, String remark, String updateBy, boolean preserveCc)
+    {
         return workflowTaskMapper.cancelPendingWorkflowNotices(instanceId, nodeRound, taskStatus, pendingStatus,
-                remark, updateBy, RECORD_TYPE_CC_NOTICE);
+                remark, updateBy, RECORD_TYPE_CC_NOTICE, preserveCc);
     }
 
     private boolean isRcaAssistNotice(SysWorkflowInstance instance, String actionCode)
@@ -1765,7 +1785,8 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         updateCancelledTaskTarget(instance, task);
         workflowInstanceMapper.updateWorkflowInstance(instance);
         createNodeTasks(instance, targetNode, true);
-        createCcNotificationTasks(instance, targetNode);
+        createCcNotificationTasks(instance, targetNode, targetNodeIndex, instance.getCurrentNodeRound(),
+                WorkflowCcTiming.NODE_ENTERED);
         insertLog(instance, task, WorkflowLogEventType.fromAction(action), WorkflowLogResultType.REJECTED,
                 0, operatorUserId, operator, WorkflowLogEventType.fromAction(action).getLabel(), normalizedOpinion);
         insertCancelledLogs(instance, task, cancelledTasks, operator);
@@ -1823,7 +1844,8 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         updateCancelledTaskTarget(instance, task);
         workflowInstanceMapper.updateWorkflowInstance(instance);
         createNodeTasks(instance, targetNode);
-        createCcNotificationTasks(instance, targetNode);
+        createCcNotificationTasks(instance, targetNode, targetNodeIndex, instance.getCurrentNodeRound(),
+                WorkflowCcTiming.NODE_ENTERED);
         insertLog(instance, task, WorkflowLogEventType.ROLLBACK, WorkflowLogResultType.ROLLED_BACK,
                 0, operatorUserId, operator, WorkflowLogEventType.ROLLBACK.getLabel(), normalizedOpinion);
         insertCancelledLogs(instance, task, cancelledTasks, operator);
@@ -1907,7 +1929,8 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         setTaskTarget(logTask, instance);
         workflowInstanceMapper.updateWorkflowInstance(instance);
         createNodeTasks(instance, targetNode, true);
-        createCcNotificationTasks(instance, targetNode);
+        createCcNotificationTasks(instance, targetNode, targetNodeIndex, instance.getCurrentNodeRound(),
+                WorkflowCcTiming.NODE_ENTERED);
         insertLog(instance, logTask, WorkflowLogEventType.WITHDRAW, WorkflowLogResultType.CANCELLED,
                 0, operatorUserId, operator, "流程已撤回", null);
         insertWithdrawCancelledLogs(instance, cancelledTasks);
@@ -1953,7 +1976,8 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         setTaskTarget(logTask, instance);
         workflowInstanceMapper.updateWorkflowInstance(instance);
         createNodeTasks(instance, nodes.getJSONObject(currentNodeIndex - 1), true);
-        createCcNotificationTasks(instance, nodes.getJSONObject(currentNodeIndex - 1));
+        createCcNotificationTasks(instance, nodes.getJSONObject(currentNodeIndex - 1), currentNodeIndex - 1,
+                instance.getCurrentNodeRound(), WorkflowCcTiming.NODE_ENTERED);
         insertLog(instance, logTask, WorkflowLogEventType.WITHDRAW, WorkflowLogResultType.CANCELLED,
                 0, operatorUserId, operator, "流程已撤回", null);
         insertWithdrawCancelledLogs(instance, cancelledTasks);
@@ -3031,10 +3055,58 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         return task;
     }
 
-    private void createCcNotificationTasks(SysWorkflowInstance instance, JSONObject node)
+    /**
+     * 正常办结时只取本次发起后真实出现于日志的节点，每个节点使用最近一次到达轮次。
+     * 重发起沿用实例 ID，因此以最近 START 轮次隔离旧生命周期。
+     */
+    private void createFlowFinishedCcNotifications(SysWorkflowInstance instance, JSONArray nodes)
     {
-        // 抄送只在到达审批节点时生成通知记录，不参与办理任务匹配或会签/或签流转。
-        if (!isApprovalNode(node))
+        List<SysWorkflowLog> logs = workflowLogMapper.selectWorkflowLogsByInstanceId(instance.getInstanceId());
+        if (logs == null || logs.isEmpty())
+        {
+            return;
+        }
+        int startRound = 1;
+        for (SysWorkflowLog log : logs)
+        {
+            if (Integer.valueOf(WorkflowLogEventType.START.getCode()).equals(log.getEventType())
+                    && log.getNodeRound() != null)
+            {
+                startRound = Math.max(startRound, log.getNodeRound());
+            }
+        }
+        Map<Integer, Integer> latestRounds = new LinkedHashMap<>();
+        for (SysWorkflowLog log : logs)
+        {
+            Integer index = log.getNodeIndex();
+            Integer round = log.getNodeRound();
+            if (index != null && index >= 0 && index < nodes.size() && round != null && round >= startRound)
+            {
+                latestRounds.merge(index, round, Math::max);
+            }
+        }
+        for (Map.Entry<Integer, Integer> entry : latestRounds.entrySet())
+        {
+            createCcNotificationTasks(instance, nodes.getJSONObject(entry.getKey()), entry.getKey(),
+                    entry.getValue(), WorkflowCcTiming.FLOW_FINISHED);
+        }
+    }
+
+    /**
+     * 抄送只写通知记录，不授予办理权。实例行锁及历史记录共同防止重试和旧实例提前发送造成重复。
+     */
+    private void createCcNotificationTasks(SysWorkflowInstance instance, JSONObject node, int nodeIndex,
+            Integer nodeRound, WorkflowCcTiming timing)
+    {
+        WorkflowNodeType nodeType = WorkflowNodeType.fromValue(node.get("type"));
+        if ((nodeType != WorkflowNodeType.FILL && nodeType != WorkflowNodeType.APPROVAL)
+                || !isEnabled(node.get("ccEnabled")))
+        {
+            return;
+        }
+        String configuredTiming = StringUtils.defaultIfEmpty(node.getString("ccTiming"),
+                WorkflowCcTiming.NODE_COMPLETED.getCode());
+        if (!timing.getCode().equals(configuredTiming))
         {
             return;
         }
@@ -3043,23 +3115,39 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         {
             return;
         }
+        String sourceCode = nodeCode(node, nodeIndex);
+        // 历史抄送无论已读、取消或已删除均保留唯一键，故不能只查待办。
+        List<SysWorkflowTask> existing = workflowTaskMapper.selectCcNotificationHistory(
+                instance.getInstanceId(), RECORD_TYPE_CC_NOTICE);
+        LinkedHashSet<Long> sentUserIds = new LinkedHashSet<>();
+        for (SysWorkflowTask old : existing == null ? List.<SysWorkflowTask>of() : existing)
+        {
+            // 进入和完成按轮次去重；办结只发送一次，旧版本提前生成的抄送也算已发送。
+            if (Integer.valueOf(RECORD_TYPE_CC_NOTICE).equals(old.getRecordType())
+                    && "cc".equals(old.getActionCode()) && Integer.valueOf(nodeIndex).equals(old.getNodeIndex())
+                    && sourceCode.equals(old.getNodeCode())
+                    && (timing == WorkflowCcTiming.FLOW_FINISHED || nodeRound.equals(old.getNodeRound())))
+            {
+                sentUserIds.add(old.getAssigneeUserId());
+            }
+        }
         WorkflowTaskDeadline notificationDeadline = emptyTaskDeadline(new Date());
         List<SysWorkflowTask> tasks = new ArrayList<>();
         for (int i = 0; i < assignees.size(); i++)
         {
             JSONObject assignee = assignees.getJSONObject(i);
             Long userId = assignee.getLong("userId");
-            if (userId == null)
+            if (userId == null || !sentUserIds.add(userId))
             {
                 continue;
             }
             SysWorkflowTask task = new SysWorkflowTask();
             task.setInstanceId(instance.getInstanceId());
             task.setRecordType(RECORD_TYPE_CC_NOTICE);
-            task.setNodeRound(instance.getCurrentNodeRound());
-            task.setNodeIndex(instance.getCurrentNodeIndex());
-            task.setNodeCode(instance.getCurrentNodeCode());
-            task.setNodeName(instance.getCurrentNodeName());
+            task.setNodeRound(nodeRound);
+            task.setNodeIndex(nodeIndex);
+            task.setNodeCode(sourceCode);
+            task.setNodeName(node.getString("name"));
             task.setSignMode(WorkflowSignMode.OR_SIGN.getCode());
             task.setAssigneeUserId(userId);
             task.setAssigneeUserName(StringUtils.isEmpty(assignee.getString("nickName"))
@@ -3070,7 +3158,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             task.setActionCode("cc");
             task.setFormKey(instance.getFormKey());
             applyTaskDeadline(task, notificationDeadline);
-            task.setRemark("抄送通知");
+            task.setRemark("cc:" + timing.getCode());
             task.setDelFlag(DEL_FLAG_NORMAL);
             tasks.add(task);
         }
@@ -3079,7 +3167,6 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             workflowTaskMapper.insertWorkflowTasks(tasks);
         }
     }
-
     /** 任务统计只按预计算截止时间过滤；节点未配置时限时不参与临期/逾期索引查询。 */
     private WorkflowTaskDeadline resolveTaskDeadline(JSONObject node, Date notifyTime)
     {
