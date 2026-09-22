@@ -52,6 +52,7 @@
         <result property="planStatusLabel" column="plan_status_label"/>
         <result property="ownerName" column="owner_name"/>
         <result property="todoTotal" column="todo_total"/>
+        <result property="unreadTodoTotal" column="unread_todo_total"/>
         <result property="unreadTotal" column="unread_total"/>
         <result property="overdueTotal" column="overdue_total"/>
         <result property="todayWitnessTotal" column="today_witness_total"/>
@@ -587,6 +588,12 @@
                                       and t.record_type = #{ccNoticeRecordType}
                                       and t.action_code in ('analysisFill', 'measureFill')))
                               and t.task_status = #{pendingStatus} then 1 else 0 end) as todo_total,
+                sum(case when (t.record_type = #{taskRecordType}
+                                  or (t.form_key = #{rcaFormKey}
+                                      and t.record_type = #{ccNoticeRecordType}
+                                      and t.action_code in ('analysisFill', 'measureFill')))
+                              and t.task_status = #{pendingStatus}
+                              and t.read_status = #{unreadStatus} then 1 else 0 end) as unread_todo_total,
                 sum(case when t.record_type = #{ccNoticeRecordType}
                                   and not (t.form_key = #{rcaFormKey}
                                       and t.action_code in ('analysisFill', 'measureFill'))
@@ -708,6 +715,7 @@
             from witness
         )
         select coalesce(task_summary.todo_total, 0) as todo_total,
+               coalesce(task_summary.unread_todo_total, 0) as unread_todo_total,
                coalesce(task_summary.unread_total, 0) +
                  (select count(*) from sys_business_notification bn
                   where bn.recipient_user_id = #{userId}

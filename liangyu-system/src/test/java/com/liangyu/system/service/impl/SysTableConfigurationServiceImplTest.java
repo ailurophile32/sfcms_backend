@@ -30,6 +30,7 @@ import com.liangyu.system.domain.vo.SysTableFormRuntimeConfigurationVo;
 import com.liangyu.system.domain.vo.SysTableRegistrationDetailVo;
 import com.liangyu.system.domain.vo.SysTableRegistrationSummaryVo;
 import com.liangyu.system.mapper.SysTableFormFieldDefaultMapper;
+import com.liangyu.system.registry.TableConfigurationRegistry;
 import com.liangyu.system.service.ISysTableColumnPreferenceService;
 
 /**
@@ -59,7 +60,8 @@ class SysTableConfigurationServiceImplTest
 
         List<SysTableRegistrationSummaryVo> result = service.selectRegistrations();
 
-        assertEquals(28, result.size());
+        assertEquals(TableConfigurationRegistry.getRegisteredTableNames(),
+                result.stream().map(SysTableRegistrationSummaryVo::getTableName).toList());
         SysTableRegistrationSummaryVo release = find(result, "plan-quality-monitor-release");
         assertEquals("质量监装放行", release.getMenuName());
         assertEquals(10, release.getListColumnCount());
@@ -80,6 +82,28 @@ class SysTableConfigurationServiceImplTest
         assertTrue(detail.isSupportsEditForm());
         assertFalse(detail.isListConfigured());
         assertTrue(detail.isFormConfigured());
+    }
+
+    /** 仅注册列表的供方见证计划也必须返回完整的运行时表单响应。 */
+    @Test
+    void supplierWitnessPlanRuntimeFormReturnsRegistrationWithoutFormOverrides()
+    {
+        SysTableFormFieldDefaultMapper formMapper = mock(SysTableFormFieldDefaultMapper.class);
+        SysTableConfigurationServiceImpl service = service(
+                mock(ISysTableColumnPreferenceService.class), formMapper);
+
+        SysTableFormRuntimeConfigurationVo result =
+                service.selectRuntimeFormConfiguration("plan-supplier-witness-plan");
+
+        assertEquals("plan-supplier-witness-plan", result.getRegistration().getTableName());
+        assertEquals(12, result.getRegistration().getListColumns().size());
+        assertFalse(result.getRegistration().isSupportsAddForm());
+        assertFalse(result.getRegistration().isSupportsEditForm());
+        assertEquals(List.of(), result.getRegistration().getRegions());
+        assertEquals(List.of(), result.getRegistration().getAddFields());
+        assertEquals(List.of(), result.getRegistration().getEditFields());
+        assertEquals(List.of(), result.getDefaults());
+        verifyNoInteractions(formMapper);
     }
 
     @Test
