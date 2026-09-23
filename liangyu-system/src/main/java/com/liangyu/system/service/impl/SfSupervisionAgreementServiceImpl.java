@@ -266,8 +266,11 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
         if (CurrentViewExportScope.SELECTED.equals(request.getScope()))
         {
             List<Long> selectedIds = normalizeSelectedAgreementIds(request.getAgreementIds());
+            SfSupervisionAgreement query = new SfSupervisionAgreement();
+            query.getParams().put("exportSummary", Boolean.TRUE);
+            query.getParams().put("exportAgreementIds", selectedIds);
             Map<Long, SfSupervisionAgreement> agreementsById = new LinkedHashMap<>();
-            for (SfSupervisionAgreement agreement : selectSupervisionAgreementByIds(selectedIds))
+            for (SfSupervisionAgreement agreement : selectSupervisionAgreementList(query))
             {
                 agreementsById.put(agreement.getAgreementId(), agreement);
             }
@@ -285,6 +288,7 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
         else
         {
             SfSupervisionAgreement query = new SfSupervisionAgreement();
+            query.getParams().put("exportSummary", Boolean.TRUE);
             query.setFactoryJobNoCapacity(StringUtils.trimToNull(request.getFactoryJobNoCapacity()));
             query.setProjectName(StringUtils.trimToNull(request.getProjectName()));
             query.setAgreementStatus(request.getAgreementStatus());

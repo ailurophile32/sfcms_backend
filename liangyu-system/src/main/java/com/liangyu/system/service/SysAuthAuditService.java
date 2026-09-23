@@ -114,7 +114,8 @@ public class SysAuthAuditService
         query.setEndDate(request.getEndDate());
         query.setOrderByColumn(request.getOrderByColumn());
         query.setIsAsc(request.getIsAsc());
-        List<SysAuthAudit> rows = list(query);
+        prepareQuery(query);
+        List<SysAuthAudit> rows = mapper.selectExportList(query);
         if (!selected && rows.isEmpty()) throw bad("当前筛选条件下没有可导出的日志");
         Set<Long> returned = new HashSet<>();
         rows.forEach(row -> returned.add(row.getAuditId()));

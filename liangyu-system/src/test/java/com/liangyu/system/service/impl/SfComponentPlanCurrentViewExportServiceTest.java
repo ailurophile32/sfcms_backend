@@ -98,8 +98,8 @@ class SfComponentPlanCurrentViewExportServiceTest
     void detailSelectedExportsCurrentPlanRowsUsingCurrentSort() throws Exception
     {
         when(mapper.selectComponentPlanById(7L)).thenReturn(plan(7L, "2026-08"));
-        when(mapper.selectComponentPlanDetailById(71L)).thenReturn(detail(71L, 7L, "B-002"));
-        when(mapper.selectComponentPlanDetailById(72L)).thenReturn(detail(72L, 7L, "A-001"));
+        when(mapper.selectComponentPlanDetailList(any(SfComponentPlanDetail.class)))
+            .thenReturn(List.of(detail(71L, 7L, "B-002"), detail(72L, 7L, "A-001")));
         when(preferenceService.selectDefaultOverrides("plan-component-plan-detail"))
             .thenReturn(List.of(defaultColumn("jobNo", "生产工号")));
         SfComponentPlanCurrentViewExportRequest request = request(CurrentViewExportScope.SELECTED,
@@ -130,8 +130,8 @@ class SfComponentPlanCurrentViewExportServiceTest
     void detailSelectedFailsAtomicallyWhenAnyIdBelongsToAnotherPlan()
     {
         when(mapper.selectComponentPlanById(7L)).thenReturn(plan(7L, "2026-08"));
-        when(mapper.selectComponentPlanDetailById(71L)).thenReturn(detail(71L, 7L, "A-001"));
-        when(mapper.selectComponentPlanDetailById(81L)).thenReturn(detail(81L, 8L, "B-002"));
+        when(mapper.selectComponentPlanDetailList(any(SfComponentPlanDetail.class)))
+            .thenReturn(List.of(detail(71L, 7L, "A-001"), detail(81L, 8L, "B-002")));
         SfComponentPlanCurrentViewExportRequest request = request(CurrentViewExportScope.SELECTED,
             "plan-component-plan-detail", List.of(column("jobNo", 160)));
         request.setPlanId(7L);

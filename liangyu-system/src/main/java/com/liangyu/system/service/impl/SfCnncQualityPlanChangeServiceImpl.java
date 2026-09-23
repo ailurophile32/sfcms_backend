@@ -183,6 +183,7 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
             SfCnncQualityPlanChangeCurrentViewExportRequest request)
     {
         SfCnncQualityPlanChange query = new SfCnncQualityPlanChange();
+        query.getParams().put("exportSummary", Boolean.TRUE);
         List<Long> selectedIds = List.of();
         if (CurrentViewExportScope.SELECTED.equals(request.getScope()))
         {

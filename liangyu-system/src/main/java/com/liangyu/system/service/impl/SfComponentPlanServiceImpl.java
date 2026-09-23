@@ -465,10 +465,17 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
         if (CurrentViewExportScope.SELECTED.equals(request.getScope()))
         {
             List<Long> planIds = normalizeSelectedIds(request.getPlanIds(), "部套件计划");
+            SfComponentPlan query = new SfComponentPlan();
+            query.getParams().put("exportPlanIds", planIds);
+            Map<Long, SfComponentPlan> plansById = new LinkedHashMap<>();
+            for (SfComponentPlan plan : componentPlanMapper.selectComponentPlanList(query))
+            {
+                plansById.put(plan.getPlanId(), plan);
+            }
             List<SfComponentPlan> plans = new ArrayList<>();
             for (Long planId : planIds)
             {
-                SfComponentPlan plan = componentPlanMapper.selectComponentPlanById(planId);
+                SfComponentPlan plan = plansById.get(planId);
                 if (plan == null)
                 {
                     throw badRequest("部套件计划ID " + planId + " 不存在或已失效");
@@ -505,10 +512,17 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
         if (CurrentViewExportScope.SELECTED.equals(request.getScope()))
         {
             List<Long> detailIds = normalizeSelectedIds(request.getDetailIds(), "部套件计划明细");
+            SfComponentPlanDetail query = new SfComponentPlanDetail();
+            query.getParams().put("exportDetailIds", detailIds);
+            Map<Long, SfComponentPlanDetail> detailsById = new LinkedHashMap<>();
+            for (SfComponentPlanDetail detail : componentPlanMapper.selectComponentPlanDetailList(query))
+            {
+                detailsById.put(detail.getDetailId(), detail);
+            }
             List<SfComponentPlanDetail> details = new ArrayList<>();
             for (Long detailId : detailIds)
             {
-                SfComponentPlanDetail detail = componentPlanMapper.selectComponentPlanDetailById(detailId);
+                SfComponentPlanDetail detail = detailsById.get(detailId);
                 if (detail == null)
                 {
                     throw badRequest("部套件计划明细ID " + detailId + " 不存在或已失效");

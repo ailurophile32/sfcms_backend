@@ -236,6 +236,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
     private List<SfWitnessNotice> resolveCurrentViewNotices(SfWitnessNoticeCurrentViewExportRequest request)
     {
         SfWitnessNotice query = new SfWitnessNotice();
+        query.getParams().put("exportSummary", Boolean.TRUE);
         List<Long> selectedIds = List.of();
         if (CurrentViewExportScope.SELECTED.equals(request.getScope()))
         {

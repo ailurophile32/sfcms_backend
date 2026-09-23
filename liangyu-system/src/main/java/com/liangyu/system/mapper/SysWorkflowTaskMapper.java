@@ -134,6 +134,7 @@ public interface SysWorkflowTaskMapper
     /** Workflow task summary. */
     SysWorkflowTask selectWorkflowTaskSummary(@Param("userId") Long userId,
             @Param("pendingStatus") Integer pendingStatus, @Param("doneStatus") Integer doneStatus,
+            @Param("rejectedStatus") Integer rejectedStatus,
             @Param("taskRecordType") Integer taskRecordType, @Param("ccNoticeRecordType") Integer ccNoticeRecordType,
             @Param("unreadStatus") Integer unreadStatus,
             @Param("rcaFormKey") Integer rcaFormKey, @Param("witnessNoticeFormKey") Integer witnessNoticeFormKey,

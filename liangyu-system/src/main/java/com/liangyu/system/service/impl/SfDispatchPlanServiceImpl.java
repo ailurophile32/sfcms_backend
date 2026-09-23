@@ -681,10 +681,17 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         if (CurrentViewExportScope.SELECTED.equals(request.getScope()))
         {
             List<Long> planIds = normalizeSelectedIds(request.getPlanIds(), "生产调度计划");
+            SfDispatchPlan query = new SfDispatchPlan();
+            query.getParams().put("exportPlanIds", planIds);
+            Map<Long, SfDispatchPlan> plansById = new LinkedHashMap<>();
+            for (SfDispatchPlan plan : dispatchPlanMapper.selectDispatchPlanList(query))
+            {
+                plansById.put(plan.getPlanId(), plan);
+            }
             List<SfDispatchPlan> plans = new ArrayList<>();
             for (Long planId : planIds)
             {
-                SfDispatchPlan plan = dispatchPlanMapper.selectDispatchPlanById(planId);
+                SfDispatchPlan plan = plansById.get(planId);
                 if (plan == null)
                 {
                     throw badRequest("生产调度计划ID " + planId + " 不存在或已失效");
@@ -722,10 +729,17 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         if (CurrentViewExportScope.SELECTED.equals(request.getScope()))
         {
             List<Long> detailIds = normalizeSelectedIds(request.getDetailIds(), "制造作业计划明细");
+            SfDispatchPlanDetail query = new SfDispatchPlanDetail();
+            query.getParams().put("exportDetailIds", detailIds);
+            Map<Long, SfDispatchPlanDetail> detailsById = new LinkedHashMap<>();
+            for (SfDispatchPlanDetail detail : dispatchPlanMapper.selectDispatchPlanDetailList(query))
+            {
+                detailsById.put(detail.getDetailId(), detail);
+            }
             List<SfDispatchPlanDetail> details = new ArrayList<>();
             for (Long detailId : detailIds)
             {
-                SfDispatchPlanDetail detail = dispatchPlanMapper.selectDispatchPlanDetailById(detailId);
+                SfDispatchPlanDetail detail = detailsById.get(detailId);
                 if (detail == null)
                 {
                     throw badRequest("制造作业计划明细ID " + detailId + " 不存在或已失效");

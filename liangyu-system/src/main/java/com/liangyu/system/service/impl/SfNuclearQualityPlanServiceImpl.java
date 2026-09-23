@@ -207,6 +207,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     private List<SfNuclearQualityPlan> resolveCurrentViewPlans(SfNuclearQualityPlanCurrentViewExportRequest request)
     {
         SfNuclearQualityPlan query = new SfNuclearQualityPlan();
+        query.getParams().put("exportSummary", Boolean.TRUE);
         List<Long> selectedIds = List.of();
         if (CurrentViewExportScope.SELECTED.equals(request.getScope()))
         {

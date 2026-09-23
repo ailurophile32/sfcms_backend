@@ -47,8 +47,11 @@
 
     <sql id="selectWorkContactListVo">
         select c.contact_id, c.contact_no, c.contact_scope, c.job_no, c.project_name, c.subject,
-               c.problem_category, c.involves_factory_ncr, c.factory_ncr_no, c.involved_dept_json,
-               c.supervision_opinion, c.feedback_attachment_json, c.del_flag, c.revision,
+               c.problem_category, c.involves_factory_ncr, c.factory_ncr_no,
+               <if test="params.exportSummary != true">
+                   c.involved_dept_json, c.supervision_opinion, c.feedback_attachment_json,
+               </if>
+               c.del_flag, c.revision,
                c.create_by, c.create_time, c.update_by, c.update_time, c.remark,
                i.instance_id as workflow_instance_id, i.current_node_index, i.current_node_code, i.current_node_type,
                coalesce(i.current_node_name, '信息录入') as current_node,

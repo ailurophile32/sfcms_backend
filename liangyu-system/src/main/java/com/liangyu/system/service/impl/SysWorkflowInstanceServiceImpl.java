@@ -2174,6 +2174,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
                 BusinessFormKey.RCA.code(),
                 BusinessFormKey.INTERNAL_WITNESS_PLAN.code(),
                 BusinessFormKey.CNNC_QUALITY_PLAN_CHANGE.code()));
+        applyWorkflowTaskActionLabels(notices);
         notices.sort((left, right) -> {
             Date leftTime = left.getNotifyTime();
             Date rightTime = right.getNotifyTime();
@@ -2196,7 +2197,8 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         normalizeDeadlineFilter(safeQuery);
         if ("notice".equals(safeQuery.getScope()))
         {
-            return workflowTaskMapper.selectWorkflowNoticePage(userId, safeQuery, WorkflowTaskStatus.PENDING.getCode(),
+            return applyWorkflowTaskActionLabels(workflowTaskMapper.selectWorkflowNoticePage(userId, safeQuery,
+                WorkflowTaskStatus.PENDING.getCode(),
                 WorkflowTaskStatus.DONE.getCode(), RECORD_TYPE_TASK, RECORD_TYPE_CC_NOTICE,
                 WorkflowTaskStatus.REJECTED.getCode(), READ_STATUS_UNREAD,
                 WorkflowInstanceStatus.COMPLETED.getCode(), WorkflowInstanceStatus.TERMINATED.getCode(),
@@ -2206,9 +2208,10 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
                 BusinessFormKey.RCA.code(),
                 BusinessFormKey.INTERNAL_WITNESS_PLAN.code(),
                 BusinessFormKey.CNNC_QUALITY_PLAN_CHANGE.code(),
-                SysBusinessNotificationStatus.ACTIVE.getCode());
+                SysBusinessNotificationStatus.ACTIVE.getCode()));
         }
-        return workflowTaskMapper.selectWorkflowTaskPage(userId, safeQuery, WorkflowTaskStatus.PENDING.getCode(),
+        return applyWorkflowTaskActionLabels(workflowTaskMapper.selectWorkflowTaskPage(userId, safeQuery,
+                WorkflowTaskStatus.PENDING.getCode(),
                 WorkflowTaskStatus.DONE.getCode(), RECORD_TYPE_TASK, RECORD_TYPE_CC_NOTICE,
                 WorkflowTaskStatus.REJECTED.getCode(), READ_STATUS_UNREAD,
                 WorkflowInstanceStatus.COMPLETED.getCode(), WorkflowInstanceStatus.TERMINATED.getCode(),
@@ -2217,7 +2220,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
                 BusinessFormKey.NUCLEAR_QUALITY_PLAN.code(),
                 BusinessFormKey.RCA.code(),
                 BusinessFormKey.INTERNAL_WITNESS_PLAN.code(),
-                BusinessFormKey.CNNC_QUALITY_PLAN_CHANGE.code());
+                BusinessFormKey.CNNC_QUALITY_PLAN_CHANGE.code()));
     }
 
     /** 兼容旧 overdueOnly 参数，并保证临期、逾期筛选互斥。 */
@@ -2255,7 +2258,8 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     {
         if (userId == null) throw new ServiceException("用户ID不能为空");
         int safeLimit = Math.max(1, Math.min(limit == null ? 4 : limit, 20));
-        return workflowTaskMapper.selectWorkflowTaskDynamics(userId, new SysWorkflowTask(), safeLimit,
+        return applyWorkflowTaskActionLabels(workflowTaskMapper.selectWorkflowTaskDynamics(
+                userId, new SysWorkflowTask(), safeLimit,
                 WorkflowTaskStatus.PENDING.getCode(), WorkflowTaskStatus.DONE.getCode(),
                 RECORD_TYPE_TASK, RECORD_TYPE_CC_NOTICE, WorkflowTaskStatus.REJECTED.getCode(), READ_STATUS_UNREAD,
                 WorkflowInstanceStatus.COMPLETED.getCode(), WorkflowInstanceStatus.TERMINATED.getCode(),
@@ -2263,7 +2267,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
                 WorkflowInstanceStatus.TERMINATED.getTaskNodeLabel(), WorkflowInstanceStatus.CANCELLED.getTaskNodeLabel(),
                 BusinessFormKey.NUCLEAR_QUALITY_PLAN.code(), BusinessFormKey.RCA.code(),
                 BusinessFormKey.INTERNAL_WITNESS_PLAN.code(), BusinessFormKey.CNNC_QUALITY_PLAN_CHANGE.code(),
-                SysBusinessNotificationStatus.ACTIVE.getCode());
+                SysBusinessNotificationStatus.ACTIVE.getCode()));
     }
 
     @Override
@@ -2273,6 +2277,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         Date todayStart = dayStart(0);
         SysWorkflowTask summary = workflowTaskMapper.selectWorkflowTaskSummary(userId,
                 WorkflowTaskStatus.PENDING.getCode(), WorkflowTaskStatus.DONE.getCode(),
+                WorkflowTaskStatus.REJECTED.getCode(),
                 RECORD_TYPE_TASK, RECORD_TYPE_CC_NOTICE, READ_STATUS_UNREAD,
                 BusinessFormKey.RCA.code(), BusinessFormKey.WITNESS_NOTICE.code(),
                 BusinessFormKey.INTERNAL_WITNESS_PLAN.code(), SfInternalWitnessPlanStatus.EXECUTION_DONE.getCode(),
@@ -2284,6 +2289,22 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         safeSummary.setUnreadTotal((safeSummary.getUnreadTotal() == null ? 0 : safeSummary.getUnreadTotal())
                 + workflowMessageMapper.countUnreadWorkflowMessageRecipients(userId, READ_STATUS_UNREAD));
         return safeSummary;
+    }
+
+    /** 为列表展示补充动作中文名；RCA 协填等非流程动作保持原有字段口径。 */
+    private List<SysWorkflowTask> applyWorkflowTaskActionLabels(List<SysWorkflowTask> tasks)
+    {
+        if (tasks == null) return List.of();
+        for (SysWorkflowTask task : tasks)
+        {
+            if (task == null) continue;
+            if (Integer.valueOf(RECORD_TYPE_TASK).equals(task.getRecordType()))
+            {
+                task.setActionLabel(workflowActionLabel(task.getActionCode()));
+            }
+            task.setReturnActionLabel(workflowActionLabel(task.getReturnActionCode()));
+        }
+        return tasks;
     }
 
     /** 统一列表 tab 参数，避免前端大小写或空格导致“已办”误落到待办查询。 */
@@ -2550,12 +2571,15 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
 
     private String workflowActionLabel(String action)
     {
-        return WORKFLOW_ACTION_ROLLBACK.equals(action) ? "\u56de\u9000"
-                : WORKFLOW_ACTION_REJECT.equals(action) ? "\u9a73\u56de"
-                : WORKFLOW_ACTION_COMMUNICATE.equals(action) ? "\u6c9f\u901a"
-                : WORKFLOW_ACTION_WITHDRAW.equals(action) ? "\u64a4\u56de"
-                : WORKFLOW_ACTION_TRANSFER.equals(action) ? "\u8f6c\u529e"
-                : WORKFLOW_ACTION_SUBMIT.equals(action) ? "\u63d0\u4ea4" : "\u6d41\u7a0b";
+        if (StringUtils.isEmpty(action)) return null;
+        try
+        {
+            return WorkflowLogEventType.fromAction(action).getLabel();
+        }
+        catch (ServiceException ignored)
+        {
+            return null;
+        }
     }
 
     private int nextNodeIndexForAdvance(SysWorkflowInstance instance, JSONObject rollbackContext, int currentNodeIndex)

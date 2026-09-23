@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import java.io.ByteArrayInputStream;
 import java.lang.reflect.Field;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.List;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.usermodel.WorkbookFactory;
@@ -275,6 +276,34 @@ class SfWitnessPointTemplateCurrentViewExportServiceTest
             assertEquals("见证点", header.getCell(4).getStringCellValue());
             assertEquals("作业计划工序", header.getCell(5).getStringCellValue());
             assertEquals("匹配修正", header.getCell(6).getStringCellValue());
+        }
+    }
+
+    @Test
+    void largeExportLoadsEachDictionaryOnceAndStreamsRows() throws Exception
+    {
+        List<SfWitnessPointTemplate> rows = new ArrayList<>();
+        for (long index = 1; index <= 600; index++)
+        {
+            rows.add(template(index, "产品" + index, "部件" + index));
+        }
+        when(mapper.selectWitnessPointTemplateList(any(SfWitnessPointTemplate.class))).thenReturn(rows);
+        SfWitnessPointTemplateCurrentViewExportRequest request = request(CurrentViewExportScope.ALL,
+            List.of(column("productType", 130)));
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        service.exportCurrentView(new SfWitnessPointTemplate(), response, request);
+
+        org.mockito.Mockito.verify(dictTypeMapper).selectDictTypeByType("work_area");
+        org.mockito.Mockito.verify(dictTypeMapper).selectDictTypeByType("witness_point");
+        org.mockito.Mockito.verify(dictTypeMapper).selectDictTypeByType("plan_process");
+        org.mockito.Mockito.verify(dictDataService, org.mockito.Mockito.times(3))
+            .selectDictDataList(any(SfDictData.class));
+        try (Workbook workbook = WorkbookFactory.create(
+                new ByteArrayInputStream(response.getContentAsByteArray())))
+        {
+            assertEquals(600, workbook.getSheetAt(0).getLastRowNum());
+            assertEquals("产品600", workbook.getSheetAt(0).getRow(600).getCell(0).getStringCellValue());
         }
     }
 

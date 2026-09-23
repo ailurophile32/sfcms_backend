@@ -1,9 +1,9 @@
 package com.liangyu.common.utils.poi;
 
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.List;
 import java.util.function.Function;
+import jakarta.servlet.ServletOutputStream;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellStyle;
@@ -15,7 +15,7 @@ import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.VerticalAlignment;
 import org.apache.poi.ss.usermodel.Workbook;
-import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.apache.poi.xssf.streaming.SXSSFWorkbook;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.file.FileUtils;
 
@@ -34,6 +34,8 @@ public final class CurrentViewExcelExporter
     private static final int MAX_WIDTH_PIXELS = 2000;
 
     private static final int MAX_EXCEL_WIDTH = 255 * 256;
+
+    private static final int ROW_ACCESS_WINDOW_SIZE = 500;
 
     private CurrentViewExcelExporter()
     {
@@ -57,7 +59,9 @@ public final class CurrentViewExcelExporter
     public static <T> void export(HttpServletResponse response, List<T> rows, List<Column<T>> columns,
         String sheetName, String fileName)
     {
-        try (Workbook workbook = new XSSFWorkbook(); ByteArrayOutputStream output = new ByteArrayOutputStream())
+        SXSSFWorkbook workbook = new SXSSFWorkbook(ROW_ACCESS_WINDOW_SIZE);
+        workbook.setCompressTempFiles(true);
+        try (workbook)
         {
             Sheet sheet = workbook.createSheet(sheetName);
             CellStyle headerStyle = createHeaderStyle(workbook);
@@ -81,15 +85,21 @@ public final class CurrentViewExcelExporter
                 }
             }
 
-            workbook.write(output);
             response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
             response.setCharacterEncoding("utf-8");
             FileUtils.setAttachmentResponseHeader(response, fileName);
-            response.getOutputStream().write(output.toByteArray());
+            ServletOutputStream output = response.getOutputStream();
+            workbook.write(output);
+            output.flush();
         }
         catch (IOException exception)
         {
             throw new ServiceException("当前视图导出文件生成失败").setDetailMessage(exception.getMessage());
+        }
+        finally
+        {
+            // SXSSF 使用磁盘临时文件承载已刷出的行，任何出口都必须主动清理。
+            workbook.dispose();
         }
     }
 

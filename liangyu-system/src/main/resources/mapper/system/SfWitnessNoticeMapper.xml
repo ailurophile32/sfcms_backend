@@ -107,8 +107,34 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         left join sys_user cu on cu.user_name = n.create_by and cu.del_flag = '0'
     </sql>
 
+    <sql id="selectWitnessNoticeVoExport">
+        select n.notice_id, n.internal_plan_id, n.supplier_plan_id, n.supplier_plan_version,
+               n.workflow_instance_id, n.active_key, n.notice_no,
+               n.category_type, n.product_type, n.job_no, n.project_name, n.plan_basis,
+               n.component_name, n.supplier_name, n.plan_process, n.witness_point,
+               n.planned_witness_date, n.witness_date, n.notice_work_days as notice_days, n.notice_date,
+               n.work_area, n.serial_no, n.is_ab, n.match_offset, n.customer_witness,
+               n.is_nuclear, n.supplier_witness, n.supplier_contact, n.supplier_phone,
+               n.customer_attend_date, n.witness_result, n.audit_result,
+               n.stage, n.progress, n.status, n.version,
+               n.del_flag, i.current_node_code, i.current_node_type, i.current_node_name, i.current_assignee_name,
+               n.create_by,
+               coalesce(nullif(cu.nick_name, ''), cu.user_name, n.create_by) as create_by_name,
+               n.create_time, n.update_by, n.update_time, n.remark
+        from sf_witness_notice n
+        left join sys_workflow_instance i on i.instance_id = n.workflow_instance_id and i.del_flag = '0'
+        left join sys_user cu on cu.user_name = n.create_by and cu.del_flag = '0'
+    </sql>
+
     <select id="selectWitnessNoticeList" parameterType="com.liangyu.system.domain.SfWitnessNotice" resultMap="SfWitnessNoticeResult">
-        <include refid="selectWitnessNoticeVo"/>
+        <choose>
+            <when test="params.exportSummary == true">
+                <include refid="selectWitnessNoticeVoExport"/>
+            </when>
+            <otherwise>
+                <include refid="selectWitnessNoticeVo"/>
+            </otherwise>
+        </choose>
         <where>
             n.del_flag = '0'
             <if test="noticeNo != null and noticeNo != ''">AND n.notice_no like concat('%', #{noticeNo}, '%')</if>
