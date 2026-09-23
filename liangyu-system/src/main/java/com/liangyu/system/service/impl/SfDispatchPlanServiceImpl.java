@@ -106,6 +106,8 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
     private static final List<String> REQUIRED_MANUFACTURING_FIELDS =
         List.of("jobNo", "processName", "planStartDate", "planFinishDate");
 
+    private static final Set<String> MANUFACTURING_DATE_FIELDS = Set.of("planStartDate", "planFinishDate");
+
     private static final Map<String, List<String>> IMPORT_SHEETS = createImportSheets();
 
     private static final Set<String> REQUIRED_SHEET_NAMES = Set.of();
@@ -182,14 +184,23 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
             dataStyle.setBorderRight(org.apache.poi.ss.usermodel.BorderStyle.THIN);
             dataStyle.setBorderTop(org.apache.poi.ss.usermodel.BorderStyle.THIN);
             dataStyle.setBorderBottom(org.apache.poi.ss.usermodel.BorderStyle.THIN);
+            org.apache.poi.ss.usermodel.CellStyle dateStyle = workbook.createCellStyle();
+            dateStyle.cloneStyleFrom(dataStyle);
+            dateStyle.setDataFormat(workbook.getCreationHelper().createDataFormat().getFormat("yyyy-MM-dd"));
 
             Sheet sheet = workbook.createSheet(MANUFACTURING_SHEET_NAME);
             sheet.setDisplayGridlines(true);
             Row header = sheet.createRow(0);
             header.setHeightInPoints(24);
+            Set<Integer> dateColumnIndexes = new HashSet<>();
             int columnIndex = 0;
             for (Map.Entry<String, List<String>> entry : MANUFACTURING_HEADERS.entrySet())
             {
+                if (MANUFACTURING_DATE_FIELDS.contains(entry.getKey()))
+                {
+                    dateColumnIndexes.add(columnIndex);
+                    sheet.setDefaultColumnStyle(columnIndex, dateStyle);
+                }
                 Cell cell = header.createCell(columnIndex++);
                 cell.setCellValue(entry.getValue().get(0));
                 cell.setCellStyle(headerStyle);
@@ -205,7 +216,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
                 for (int colIndex = 0; colIndex < columnIndex; colIndex++)
                 {
                     Cell cell = dataRow.createCell(colIndex);
-                    cell.setCellStyle(dataStyle);
+                    cell.setCellStyle(dateColumnIndexes.contains(colIndex) ? dateStyle : dataStyle);
                 }
             }
             importTemplateService.decorate(workbook, "dispatch");

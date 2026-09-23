@@ -101,6 +101,9 @@ public class SfImportTemplateService
             }
             case "supplier" -> {
                 note = "按工号、部件名称和见证点匹配。字典和枚举列只填写显示名称，后端保存稳定编码。";
+                rules.put("计划见证日期", "可填，日期格式 yyyy-MM-dd，例如 2026-09-08。");
+                rules.put("提前通知日期", "可填，日期格式 yyyy-MM-dd，例如 2026-09-08。");
+                rules.put("产品入库期", "可填，日期格式 yyyy-MM-dd，例如 2026-09-08。");
                 options.put("计划依据类型", List.of("监造协议已签订", "监造协议待签订", "监造协议洽谈中",
                     "无监造", "核电MQCP", "项目MPP，由服务事业部负责", "预投工号，事业部负责"));
                 businessOptions(options, menuId, "工序", "customer_witness_process");

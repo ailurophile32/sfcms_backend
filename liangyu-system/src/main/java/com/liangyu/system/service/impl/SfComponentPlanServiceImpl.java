@@ -983,6 +983,8 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
         try (Workbook workbook = new XSSFWorkbook())
         {
             Sheet sheet = workbook.createSheet(SHEET_NAME);
+            org.apache.poi.ss.usermodel.CellStyle dateStyle = workbook.createCellStyle();
+            dateStyle.setDataFormat(workbook.getCreationHelper().createDataFormat().getFormat("yyyy-MM-dd"));
             List<String> headers = standardHeaderLabels();
             Row headerRow = sheet.createRow(0);
             int columnIndex = 0;
@@ -992,6 +994,10 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
                 cell.setCellValue(entry.getValue().get(0));
                 ExcelUtil.addCellComment(cell, IMPORT_HEADER_COMMENTS.get(entry.getKey()));
                 sheet.setColumnWidth(columnIndex, 20 * 256);
+                if (Set.of("startDate", "finishDate").contains(entry.getKey()))
+                {
+                    sheet.setDefaultColumnStyle(columnIndex, dateStyle);
+                }
                 columnIndex++;
             }
             response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
