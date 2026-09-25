@@ -3,7 +3,6 @@ package com.liangyu.system.service;
 import java.util.List;
 import java.util.Map;
 import jakarta.servlet.http.HttpServletResponse;
-import com.alibaba.fastjson2.JSONObject;
 import com.liangyu.system.domain.SfInternalWitnessPlan;
 import com.liangyu.system.domain.dto.SfInternalWitnessBackTemplateRequest;
 import com.liangyu.system.domain.vo.SfInternalWitnessBackTemplateResult;
@@ -12,7 +11,7 @@ import com.liangyu.system.domain.vo.SfInternalWitnessPlanCurrentViewExportReques
 /**
  * 厂内见证计划 Service。
  *
- * 功能职责：封装厂内见证计划查询、手工建点、来源选取创建、状态流转、附件保存、模板反存和软删除。
+ * 功能职责：封装厂内见证计划查询、手工建点、来源选取创建、附件保存、模板反存和软删除。
  * 输入：页面查询条件、计划表单、来源候选快照、计划ID集合和当前操作人。
  * 输出：计划列表、详情、选项元数据、候选列表或数据库影响行数。
  * 约束：列表和导出只使用主表快照字段；来源表查询仅服务选取弹框和来源追溯。
@@ -21,54 +20,18 @@ public interface ISfInternalWitnessPlanService
 {
     Map<String, Object> selectInternalWitnessPlanMeta();
 
-    /** Returns list metadata; workflow operation flags are provided only by detail or submit paths. */
-    Map<String, Object> selectInternalWitnessPlanMeta(Long userId);
-
     List<SfInternalWitnessPlan> selectInternalWitnessPlanList(SfInternalWitnessPlan plan);
-
-    /** Compatibility overload; list rows include the current user's withdraw visibility flag. */
-    List<SfInternalWitnessPlan> selectInternalWitnessPlanList(SfInternalWitnessPlan plan, Long userId);
 
     /** 按当前用户最终可见列、筛选、排序和选择范围导出厂内见证计划列表。 */
     void exportCurrentView(HttpServletResponse response, SfInternalWitnessPlanCurrentViewExportRequest request);
 
     SfInternalWitnessPlan selectInternalWitnessPlanById(Long planId);
 
-    /** Returns plan detail with runtime workflow summary and operation flags. */
-    SfInternalWitnessPlan selectInternalWitnessPlanById(Long planId, Long userId);
-
-    /** Starts the workflow and submits the first node; selected users receive issue notices only. */
-    SfInternalWitnessPlan issueInternalWitnessPlan(Long planId, SfInternalWitnessPlan plan, String operName, Long userId,
-            boolean hasDraftSubmitPermission);
-
-    /** Confirms receipt at the current workflow node. */
-    SfInternalWitnessPlan confirmInternalWitnessPlan(Long planId, SfInternalWitnessPlan plan, String operName, Long userId);
-
-    /** Rejects the current workflow node back to the previous node with a required reason. */
-    SfInternalWitnessPlan rejectInternalWitnessPlan(Long planId, SfInternalWitnessPlan plan, String operName, Long userId);
-
-    /** Rolls the current workflow node back to a configured historical node. */
-    SfInternalWitnessPlan rollbackInternalWitnessPlan(Long planId, SfInternalWitnessPlan plan, String operName, Long userId);
-
-    /** Completes the notice node and returns the refreshed workflow summary. */
-    SfInternalWitnessPlan generateInternalWitnessNotice(Long planId, SfInternalWitnessPlan plan, String operName,
-            Long userId);
-
-    /** Returns immutable workflow logs and task history for the plan workflow instance. */
-    JSONObject selectWorkflowHistory(Long planId);
-
     int insertInternalWitnessPlan(SfInternalWitnessPlan plan, String operName);
 
     int updateInternalWitnessPlan(SfInternalWitnessPlan plan, String operName);
 
     int deleteInternalWitnessPlanByIds(Long[] planIds, String operName);
-
-    int issueInternalWitnessPlanByIds(Long[] planIds, String operName, Long userId,
-            boolean hasDraftSubmitPermission);
-
-    int confirmInternalWitnessPlanByIds(Long[] planIds, String operName);
-
-    int withdrawInternalWitnessPlanByIds(Long[] planIds, String operName, Long userId);
 
     int updateAttachmentJson(Long planId, String attachmentJson, String operName);
 
@@ -132,7 +95,4 @@ public interface ISfInternalWitnessPlanService
     List<Map<String, Object>> selectTemplateWitnessPointOptions(String workArea, String componentName,
             String planProcess, String keyword, String selectedValue, Integer pageNum, Integer pageSize);
 
-    /** 按工区分页查询下达通知可选择的质量员，并优先返回当前选中人员。 */
-    List<Map<String, Object>> selectIssueAssigneeOptions(String workArea, String keyword, String selectedValue,
-            Integer pageNum, Integer pageSize);
 }

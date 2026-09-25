@@ -400,7 +400,6 @@ public class SysNotificationServiceImpl implements ISysNotificationService
         {
             java.util.Date started = new java.util.Date();
             int total = notificationMapper.countReconcileSources();
-            reconcilePendingAreaConfirmTasks();
             reconcileWorkflowTaskDeadlines();
             reconcileInternalAdvance(null);
             closeInvalidInternalAdvance(null);
@@ -486,28 +485,6 @@ public class SysNotificationServiceImpl implements ISysNotificationService
                 + closeInvalidDqtUpload(uploadId);
         affected.addAll(sourceRecipients("DQT_UPLOAD", "DQT_UPLOAD", uploadId));
         touchSourceUsers(changes, affected, activeSourceRecipients("DQT_UPLOAD", "DQT_UPLOAD", uploadId));
-    }
-
-    @Override
-    @Transactional(rollbackFor = Exception.class)
-    public void scheduleAreaConfirmTasks(Long instanceId, Integer nodeRound, java.util.Date noticeDate)
-    {
-        SysNotificationRule areaRule = notificationMapper.selectRuleByCode("IWP_AREA_CONFIRM_LEAD");
-        SysNotificationRule timeRule = notificationMapper.selectRuleByCode("WITNESS_ADVANCE_INTERNAL");
-        if (areaRule == null || !Integer.valueOf(1).equals(areaRule.getEnabledFlag()) || noticeDate == null)
-        {
-            return;
-        }
-        java.time.LocalTime sendTime = StringUtils.isEmpty(timeRule == null ? null : timeRule.getSendTime())
-                ? java.time.LocalTime.MIDNIGHT : java.time.LocalTime.parse(timeRule.getSendTime(), TIME_FORMATTER);
-        java.time.LocalDate base = noticeDate.toInstant().atZone(java.time.ZoneId.systemDefault()).toLocalDate();
-        // 工区确认待办按 D2-M 预先可见，M=0 时仍等到 D2 当天的通知时间。
-        int advanceDays = Math.max(areaRule.getAdvanceDays() == null ? 0 : areaRule.getAdvanceDays(), 0);
-        java.time.LocalDateTime trigger = SysNotificationRuleEngine.areaConfirmTrigger(base, advanceDays, sendTime);
-        java.util.Date notifyTime = java.util.Date.from(trigger.atZone(java.time.ZoneId.systemDefault()).toInstant());
-        notificationMapper.scheduleAreaConfirmTasks(instanceId, nodeRound, notifyTime,
-                notifyTime.getTime() <= System.currentTimeMillis() ? NOTIFY_STATUS_ACTIVE : NOTIFY_STATUS_WAITING,
-                WorkflowTaskRecordType.CC_NOTICE.getCode(), WorkflowTaskStatus.PENDING.getCode());
     }
 
     @Override
@@ -675,13 +652,6 @@ public class SysNotificationServiceImpl implements ISysNotificationService
                 SysBusinessNotificationStatus.openCodes(), SfDqtUploadProcessStatus.PENDING.getCode());
     }
 
-    private int reconcilePendingAreaConfirmTasks()
-    {
-        return notificationMapper.reconcilePendingAreaConfirmTasks(
-                SfInternalWitnessPlanStatus.ISSUED_CONFIRMING.getCode(), WorkflowTaskRecordType.CC_NOTICE.getCode(),
-                WorkflowTaskStatus.PENDING.getCode(), NOTIFY_STATUS_WAITING, NOTIFY_STATUS_ACTIVE);
-    }
-
     private void touchSourceUsers(int changes, Set<Long> affected, Set<Long> attention)
     {
         if (changes <= 0)
@@ -721,8 +691,7 @@ public class SysNotificationServiceImpl implements ISysNotificationService
 
     private void validateRule(SysNotificationRuleCode code, SysNotificationSettingSaveRequest.Rule rule)
     {
-        if ((code == SysNotificationRuleCode.TODO_DUE_SOON
-                || code == SysNotificationRuleCode.IWP_AREA_CONFIRM_LEAD) && rule.getAdvanceDays() == null)
+        if (code == SysNotificationRuleCode.TODO_DUE_SOON && rule.getAdvanceDays() == null)
         {
             throw new ServiceException(code.getRuleName() + "的提前天数不能为空");
         }

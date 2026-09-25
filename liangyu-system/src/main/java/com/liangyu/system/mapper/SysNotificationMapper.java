@@ -197,18 +197,6 @@ public interface SysNotificationMapper
             @Param("activeNotificationStatus") int activeNotificationStatus,
             @Param("unreadReadStatus") int unreadReadStatus);
 
-    int scheduleAreaConfirmTasks(@Param("instanceId") Long instanceId, @Param("nodeRound") Integer nodeRound,
-            @Param("notifyTime") Date notifyTime, @Param("notifyStatus") int notifyStatus,
-            @Param("taskRecordType") int taskRecordType,
-            @Param("pendingTaskStatus") int pendingTaskStatus);
-
-    /** 按最新规则重算当前确认节点中尚未激活的工区待办。 */
-    int reconcilePendingAreaConfirmTasks(@Param("confirmingPlanStatus") int confirmingPlanStatus,
-            @Param("taskRecordType") int taskRecordType,
-            @Param("pendingTaskStatus") int pendingTaskStatus,
-            @Param("waitingNotifyStatus") int waitingNotifyStatus,
-            @Param("activeNotifyStatus") int activeNotifyStatus);
-
     int activateDueWorkflowTasks(@Param("limit") int limit,
             @Param("waitingNotifyStatus") int waitingNotifyStatus,
             @Param("activeNotifyStatus") int activeNotifyStatus,

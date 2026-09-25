@@ -106,15 +106,6 @@ public class SfWitnessNoticeController extends BaseController
         return success(witnessNoticeService.createFromSupplierPlan(planId, getUsername(), SecurityUtils.getUserId()));
     }
 
-    @Log(title = "见证通知", businessType = BusinessType.INSERT)
-    @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).INTERNAL_WITNESS_PLAN.code())")
-    @PostMapping("/from-internal-plan/{planId}/workflow-task")
-    public AjaxResult createFromInternalPlanWorkflowTask(@PathVariable Long planId)
-    {
-        return success(witnessNoticeService.createFromInternalPlanWorkflowTask(planId, getUsername(),
-                SecurityUtils.getUserId()));
-    }
-
     @Log(title = "见证通知", businessType = BusinessType.UPDATE)
     @PreAuthorize("@ss.hasPermi('planManagement:witnessNotice:edit')")
     @PutMapping("/{noticeId}")

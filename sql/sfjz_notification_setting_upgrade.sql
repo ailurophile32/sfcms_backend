@@ -126,7 +126,7 @@ INSERT IGNORE INTO sys_notification_rule
 VALUES
   ('TODO_DUE_SOON', '待办临期提醒', 0, 1, 2, NULL, NULL, NULL, '流程待办按节点办理时限自然日提醒'),
   ('WITNESS_ADVANCE_INTERNAL', '厂内见证计划提前通知', 1, 1, NULL, '08:00:00', NULL, NULL, '按提前通知日期当天通知时间发送'),
-  ('IWP_AREA_CONFIRM_LEAD', '工区确认待办提前量', 0, 1, 0, NULL, NULL, NULL, '工区确认待办按提前通知日期减本天数触发'),
+  ('IWP_AREA_CONFIRM_LEAD', '工区确认待办提前量', 0, 0, 0, NULL, NULL, NULL, '历史规则，厂内见证计划不再使用工区确认节点'),
   ('IWP_JOB_AGGREGATE', '工号聚合下达消息', 1, 0, NULL, NULL, NULL, NULL, '已停用，每条见证计划分别通知'),
   ('AGREEMENT_UNSIGNED', '监造协议未签订提醒', 2, 0, NULL, NULL, NULL, NULL, '固定人员接收'),
   ('DQT_UPLOAD', '电气通上传提醒', 1, 0, NULL, NULL, NULL, NULL, '固定人员接收'),
@@ -143,7 +143,7 @@ UPDATE sys_notification_rule
 SET enabled_flag = 0, remark = '已停用，每条见证计划分别通知', update_time = NOW()
 WHERE rule_code = 'IWP_JOB_AGGREGATE';
 UPDATE sys_notification_rule
-SET remark = '工区确认待办按提前通知日期减本天数触发', update_time = NOW()
+SET enabled_flag = 0, remark = '历史规则，厂内见证计划不再使用工区确认节点', update_time = NOW()
 WHERE rule_code = 'IWP_AREA_CONFIRM_LEAD';
 
 UPDATE sys_business_notification
