@@ -8,7 +8,8 @@ public enum SfInternalWitnessPlanSourceType
 {
     NUCLEAR_PLAN(0, "核电计划"),
     DISPATCH_PLAN(1, "调度计划"),
-    MANUAL(2, "手工建点");
+    MANUAL(2, "手工建点"),
+    SUPERVISION_AGREEMENT(3, "监造协议");
 
     private final int code;
 

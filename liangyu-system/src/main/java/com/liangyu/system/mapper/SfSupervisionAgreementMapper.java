@@ -53,6 +53,14 @@ public interface SfSupervisionAgreementMapper
         @Param("projectName") String projectName);
 
     /**
+     * 按工号查询全部有效监造协议。
+     *
+     * 约束：正常数据最多一条；返回列表用于在历史异常数据下做防御性阻断。
+     */
+    List<SfSupervisionAgreement> selectSupervisionAgreementsByJobNo(
+            @Param("factoryJobNoCapacity") String factoryJobNoCapacity);
+
+    /**
      * 按工号查询监造协议台账项目名称，优先精确匹配厂内工号及容量。
      *
      * @param jobNo 工号
@@ -75,6 +83,10 @@ public interface SfSupervisionAgreementMapper
      * @return 工号、选项值和来源标签
      */
     List<Map<String, Object>> selectAgreementJobOptions(@Param("filter") String filter,
+            @Param("pageSize") Integer pageSize, @Param("offset") Long offset);
+
+    /** 查询监造协议记录远程下拉选项，value 使用协议ID。 */
+    List<Map<String, Object>> selectAgreementRecordOptions(@Param("filter") String filter,
             @Param("pageSize") Integer pageSize, @Param("offset") Long offset);
 
     /**

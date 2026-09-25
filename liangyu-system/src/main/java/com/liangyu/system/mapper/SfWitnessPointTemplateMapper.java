@@ -32,6 +32,16 @@ public interface SfWitnessPointTemplateMapper
             @Param("selectedValue") String selectedValue, @Param("pageSize") Integer pageSize,
             @Param("offset") Long offset);
 
+    /** 精确检查产品类型是否仍存在于有效见证点模板中。 */
+    int countActiveTemplatesByProductType(@Param("productType") String productType);
+
+    /** 按产品类型查询全部有效模板，供监造协议来源选择独立见证点。 */
+    List<SfWitnessPointTemplate> selectTemplatesByProductType(@Param("productType") String productType);
+
+    /** 按产品类型和工序查询全部有效核电模板，不按部件过滤。 */
+    List<SfWitnessPointTemplate> selectNuclearTemplatesByProductTypeAndProcess(
+            @Param("productType") String productType, @Param("process") String process);
+
     /**
      * 查询见证点模板明细列表。
      *

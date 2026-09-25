@@ -45,11 +45,13 @@ import com.liangyu.system.domain.vo.SfSupervisionAgreementCurrentViewExportReque
 import com.liangyu.system.enums.BusinessYesNo;
 import com.liangyu.system.enums.SfSupervisionAgreementDecomposeStatus;
 import com.liangyu.system.mapper.SfSupervisionAgreementMapper;
+import com.liangyu.system.mapper.SfWitnessPointTemplateMapper;
 import com.liangyu.system.mapper.SysMenuMapper;
 import com.liangyu.system.service.ISfDictDataService;
 import com.liangyu.system.service.ISfSupervisionAgreementService;
 import com.liangyu.system.service.ISysNotificationService;
 import com.liangyu.system.utils.SfImportDictResolver;
+import com.liangyu.system.utils.OptionSearchUtils;
 import com.liangyu.common.core.domain.entity.SysUser;
 import com.liangyu.system.mapper.SysUserMapper;
 import com.liangyu.system.service.ISfSupervisionAgreementService.ImportRowContext;
@@ -60,7 +62,7 @@ import com.liangyu.system.service.ISfSupervisionAgreementService.ImportRowContex
  * 功能职责：实现监造协议台账查询、保存、删除、导入校验和协议风险识别。
  * 输入：Controller 传入的页面表单、筛选条件、Excel 明细、协议联合键列表和当前操作人。
  * 输出：台账数据、数据库影响行数、导入结果或风险识别结果。
- * 约束：有效记录按厂内工号及容量和项目名称保持唯一，可配置字段必须使用启用业务字典值，核心状态使用固定枚举值。
+ * 约束：有效记录按厂内工号及容量全局唯一，产品类型和可配置字段必须使用当前有效值。
  * 提醒触发扩展点：本实现不包含真实提醒触发逻辑。待通知设置、通知待办、厂内/供方见证计划模块落地后，
  * 在见证计划创建或下达流程中调用 selectAgreementRisks 识别风险，按通知配置发送待办并回写 remind_status。
  *
@@ -105,6 +107,9 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
     private SfSupervisionAgreementMapper agreementMapper;
 
     @Autowired
+    private SfWitnessPointTemplateMapper witnessPointTemplateMapper;
+
+    @Autowired
     private ISfDictDataService dictDataService;
 
     @Autowired
@@ -136,6 +141,16 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
         meta.put("dictTypes", dictTypes);
         meta.put("attachmentPolicy", attachmentPolicy);
         return meta;
+    }
+
+    /** 模块内远程查询产品类型，数据源只取当前有效见证点模板。 */
+    @Override
+    public List<Map<String, Object>> selectProductTypeOptions(String keyword, String selectedValue, Integer pageNum,
+            Integer pageSize)
+    {
+        return witnessPointTemplateMapper.selectTemplateProductTypeOptions(
+            OptionSearchUtils.normalizeKeyword(keyword), StringUtils.trimToEmpty(selectedValue),
+            OptionSearchUtils.normalizePageSize(pageSize), OptionSearchUtils.pageOffset(pageNum, pageSize));
     }
 
     /**
@@ -291,6 +306,7 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
             query.getParams().put("exportSummary", Boolean.TRUE);
             query.setFactoryJobNoCapacity(StringUtils.trimToNull(request.getFactoryJobNoCapacity()));
             query.setProjectName(StringUtils.trimToNull(request.getProjectName()));
+            query.setProductType(StringUtils.trimToNull(request.getProductType()));
             query.setAgreementStatus(request.getAgreementStatus());
             query.setSupervisorParty(StringUtils.trimToNull(request.getSupervisorParty()));
             query.setOwnerNames(StringUtils.trimToNull(request.getOwnerNames()));
@@ -337,6 +353,8 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
         registry.put("scheduleP1", registeredColumn("scheduleP1", "排产情况（P1）", 140,
             agreement -> agreement.getScheduleP1() == null ? ""
                 : DateUtils.parseDateToStr("yyyy-MM-dd", agreement.getScheduleP1())));
+        registry.put("productType", registeredColumn("productType", "产品类型", 140,
+            SfSupervisionAgreement::getProductType));
         registry.put("projectName", registeredColumn("projectName", "项目名称", 180,
             SfSupervisionAgreement::getProjectName));
         registry.put("agreementStatus", registeredColumn("agreementStatus", "监造协议/ITP/MQCP签订情况", 220,
@@ -410,6 +428,8 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
                 Comparator.nullsLast(String::compareTo));
             case "scheduleP1" -> Comparator.comparing(SfSupervisionAgreement::getScheduleP1,
                 Comparator.nullsLast(Comparator.naturalOrder()));
+            case "productType" -> Comparator.comparing(SfSupervisionAgreement::getProductType,
+                Comparator.nullsLast(String::compareTo));
             case "projectName" -> Comparator.comparing(SfSupervisionAgreement::getProjectName,
                 Comparator.nullsLast(String::compareTo));
             case "agreementStatus" -> Comparator.comparing(SfSupervisionAgreement::getAgreementStatus,
@@ -507,12 +527,9 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
     {
         normalize(agreement);
         validateAgreement(agreement, new HashMap<>());
-        SfSupervisionAgreement existed = agreementMapper
-            .selectSupervisionAgreementByBusinessKey(
-                agreement.getFactoryJobNoCapacity(), agreement.getProjectName());
-        if (existed != null)
+        if (!agreementMapper.selectSupervisionAgreementsByJobNo(agreement.getFactoryJobNoCapacity()).isEmpty())
         {
-            throw new ServiceException("新增失败：厂内工号及容量和项目名称已存在");
+            throw new ServiceException("新增失败：厂内工号及容量已存在");
         }
         normalizeAndValidateAttachments(agreement);
         agreement.setCreateTime(DateUtils.getNowDate());
@@ -539,7 +556,7 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
         normalizeAndValidateAttachments(agreement);
         if (!checkBusinessKeyUnique(agreement))
         {
-            throw new ServiceException("修改失败：厂内工号及容量和项目名称已存在");
+            throw new ServiceException("修改失败：厂内工号及容量已存在");
         }
         agreement.setUpdateTime(DateUtils.getNowDate());
         int rows = agreementMapper.updateSupervisionAgreement(agreement);
@@ -600,8 +617,8 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
         Map<String, Object> result = new LinkedHashMap<>();
         List<ErrorDetail> errors = new ArrayList<>();
         List<String> warnings = new ArrayList<>();
-        Set<AgreementBusinessKey> importKeys = new HashSet<>();
-        Map<AgreementBusinessKey, SfSupervisionAgreement> existingByKey = new HashMap<>();
+        Set<String> importKeys = new HashSet<>();
+        Map<String, SfSupervisionAgreement> existingByKey = new HashMap<>();
         Map<String, List<SfDictData>> dictCache = new HashMap<>();
 
         PersonLookup personLookup = buildPersonLookup();
@@ -620,25 +637,27 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
                 {
                     continue;
                 }
-                AgreementBusinessKey key = businessKey(agreement);
-                AgreementBusinessKey canonicalKey = canonicalBusinessKey(key);
+                String canonicalKey = canonicalBusinessKeyPart(agreement.getFactoryJobNoCapacity());
                 if (!importKeys.add(canonicalKey))
                 {
-                    addImportError(errors, rowContext, "厂内工号及容量", "厂内工号及容量和项目名称在导入文件中重复");
-                    addImportError(errors, rowContext, "项目名称", "厂内工号及容量和项目名称在导入文件中重复");
+                    addImportError(errors, rowContext, "厂内工号及容量", "厂内工号及容量在导入文件中重复");
                 }
                 else
                 {
-                    SfSupervisionAgreement existed = agreementMapper
-                        .selectSupervisionAgreementByBusinessKey(
-                            key.factoryJobNoCapacity(), key.projectName());
+                    List<SfSupervisionAgreement> matches = agreementMapper
+                        .selectSupervisionAgreementsByJobNo(agreement.getFactoryJobNoCapacity());
+                    if (matches.size() > 1)
+                    {
+                        addImportError(errors, rowContext, "厂内工号及容量",
+                            "厂内工号及容量存在多条有效历史数据，请先清理重复台账");
+                        continue;
+                    }
+                    SfSupervisionAgreement existed = matches.isEmpty() ? null : matches.get(0);
                     existingByKey.put(canonicalKey, existed);
                     if (existed != null && !overwriteExisting)
                     {
                         addImportError(errors, rowContext, "厂内工号及容量",
-                            "厂内工号及容量和项目名称已存在，如需更新请勾选覆盖已有数据");
-                        addImportError(errors, rowContext, "项目名称",
-                            "厂内工号及容量和项目名称已存在，如需更新请勾选覆盖已有数据");
+                            "厂内工号及容量已存在，如需更新请勾选覆盖已有数据");
                     }
                 }
                 collectSupplementWarnings(agreement, rowNumber, warnings);
@@ -670,7 +689,8 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
         int updated = 0;
         for (SfSupervisionAgreement agreement : agreementList)
         {
-            SfSupervisionAgreement existed = existingByKey.get(canonicalBusinessKey(businessKey(agreement)));
+            SfSupervisionAgreement existed = existingByKey.get(
+                canonicalBusinessKeyPart(agreement.getFactoryJobNoCapacity()));
             if (existed == null)
             {
                 agreement.setCreateBy(operName);
@@ -743,7 +763,7 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
     }
 
     /**
-     * 检查厂内工号及容量和项目名称联合键是否唯一。
+     * 检查有效厂内工号是否全局唯一。
      *
      * @param agreement 待检查台账
      * @return true 表示唯一，false 表示重复
@@ -751,14 +771,14 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
     @Override
     public boolean checkBusinessKeyUnique(SfSupervisionAgreement agreement)
     {
-        SfSupervisionAgreement existed = agreementMapper
-            .selectSupervisionAgreementByBusinessKey(
-                agreement.getFactoryJobNoCapacity(), agreement.getProjectName());
-        if (existed == null)
+        List<SfSupervisionAgreement> matches = agreementMapper
+            .selectSupervisionAgreementsByJobNo(agreement.getFactoryJobNoCapacity());
+        if (matches.isEmpty())
         {
             return true;
         }
-        return agreement.getAgreementId() != null && agreement.getAgreementId().equals(existed.getAgreementId());
+        return matches.size() == 1 && agreement.getAgreementId() != null
+            && agreement.getAgreementId().equals(matches.get(0).getAgreementId());
     }
 
     /**
@@ -807,6 +827,7 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
     private void normalize(SfSupervisionAgreement agreement)
     {
         agreement.setFactoryJobNoCapacity(StringUtils.trimToEmpty(agreement.getFactoryJobNoCapacity()));
+        agreement.setProductType(StringUtils.trimToEmpty(agreement.getProductType()));
         agreement.setProjectName(StringUtils.trimToEmpty(agreement.getProjectName()));
         agreement.setSupervisorParty(StringUtils.trimToEmpty(agreement.getSupervisorParty()));
         agreement.setSupervisors(StringUtils.trimToEmpty(agreement.getSupervisors()));
@@ -830,6 +851,7 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
     private void normalizeImportFields(SfSupervisionAgreement agreement)
     {
         agreement.setFactoryJobNoCapacity(StringUtils.trimToEmpty(agreement.getFactoryJobNoCapacity()));
+        agreement.setProductType(StringUtils.trimToEmpty(agreement.getProductType()));
         agreement.setProjectName(StringUtils.trimToEmpty(agreement.getProjectName()));
         agreement.setSupervisorParty(StringUtils.trimToEmpty(agreement.getSupervisorParty()));
         agreement.setSupervisors(StringUtils.trimToEmpty(agreement.getSupervisors()));
@@ -852,6 +874,7 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
         {
             addImportError(errors, rowContext, "项目名称", "项目名称不能为空");
         }
+        validateImportProductType(agreement, rowContext, errors);
         try
         {
             agreement.setAgreementStatus(matchAgreementStatus(agreement.getAgreementStatus(), dictCache));
@@ -930,6 +953,7 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
         {
             throw new ServiceException("项目名称不能为空");
         }
+        validateProductType(agreement.getProductType());
         agreement.setAgreementStatus(matchAgreementStatus(agreement.getAgreementStatus(), dictCache));
         agreement.setSupervisorParty(matchBusinessDictValue(SUPERVISOR_PARTY_DICT, agreement.getSupervisorParty(),
             "监理方", dictCache, true));
@@ -948,6 +972,34 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
             && !REMIND_STATUS_HANDLED.equals(agreement.getRemindStatus()))
         {
             throw new ServiceException("提醒状态只能为0、1或2");
+        }
+    }
+
+    /** 页面保存必须选择当前仍存在于有效模板中的精确产品类型。 */
+    private void validateProductType(String productType)
+    {
+        String value = StringUtils.trimToEmpty(productType);
+        if (StringUtils.isBlank(value))
+        {
+            throw new ServiceException("产品类型不能为空");
+        }
+        if (witnessPointTemplateMapper.countActiveTemplatesByProductType(value) <= 0)
+        {
+            throw new ServiceException("产品类型[" + value + "]在当前有效见证点模板中不存在");
+        }
+    }
+
+    /** 导入逐行记录产品类型错误，保证错误文件能定位到原始单元格。 */
+    private void validateImportProductType(SfSupervisionAgreement agreement, ImportRowContext rowContext,
+            List<ErrorDetail> errors)
+    {
+        try
+        {
+            validateProductType(agreement.getProductType());
+        }
+        catch (ServiceException exception)
+        {
+            addImportError(errors, rowContext, "产品类型", exception.getMessage());
         }
     }
 

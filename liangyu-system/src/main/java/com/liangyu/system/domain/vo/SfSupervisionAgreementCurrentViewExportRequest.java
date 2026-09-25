@@ -29,6 +29,8 @@ public class SfSupervisionAgreementCurrentViewExportRequest extends StrictJsonRe
 
     private String projectName;
 
+    private String productType;
+
     private Integer agreementStatus;
 
     private String supervisorParty;

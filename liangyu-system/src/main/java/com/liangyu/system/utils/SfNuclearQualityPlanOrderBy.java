@@ -12,6 +12,7 @@ public final class SfNuclearQualityPlanOrderBy
     private static final Map<String, String> ORDER_COLUMNS = Map.ofEntries(
             Map.entry("template", "template_type"),
             Map.entry("templateType", "template_type"),
+            Map.entry("productType", "p.product_type"),
             Map.entry("projectName", "p.project_name"),
             Map.entry("planTitle", "p.plan_title"),
             Map.entry("planNo", "p.plan_no"),

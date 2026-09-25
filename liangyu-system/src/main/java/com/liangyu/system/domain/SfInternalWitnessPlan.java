@@ -16,7 +16,7 @@ import tools.jackson.databind.annotation.JsonDeserialize;
  * 厂内见证计划对象 sf_internal_witness_plan。
  *
  * 功能职责：承载厂内见证计划列表、来源快照、通知关联状态、附件元数据和历史流程引用。
- * 输入：手工建点、核电质量计划选取、生产调度计划选取、列表筛选和导出操作。
+ * 输入：手工建点、核电质量计划选取、监造协议选取、历史生产调度计划来源、列表筛选和导出操作。
  * 输出：列表、详情和导出 Excel 行。
  * 约束：列表、排序和导出只使用本表快照字段，不实时 join 来源计划表。
  */
@@ -30,7 +30,7 @@ public class SfInternalWitnessPlan extends BaseEntity
     @Excel(name = "厂内见证计划ID", type = Type.IMPORT)
     private Long planId;
 
-    /** 来源类型（0核电计划 1调度计划 2手工建点） */
+    /** 来源类型（0核电计划 1历史调度计划 2手工建点 3监造协议） */
     private Integer sourceType;
 
     /** 来源计划ID */
@@ -91,11 +91,15 @@ public class SfInternalWitnessPlan extends BaseEntity
     /** 核电来源控制点串；广核两位，中核三位，空列用 - 占位。 */
     private String witnessPointType;
 
-    /** 核电质量计划候选点位名称，仅用于选取弹窗展示。 */
+    /** 客户来源快照，如 B / 客户名称、C / 客户名称、II / 客户方代表。 */
+    @Excel(name = "客户来源")
     private String sourcePointName;
 
     /** 核电质量计划候选控制点串，仅用于选取弹窗筛选和展示。 */
     private String sourcePointType;
+
+    /** 来源产品类型，仅用于候选选取和服务端一致性校验，不写入厂内计划表。 */
+    private String productType;
 
     /** 核电质量计划候选作业依据文件编号，仅用于选取弹窗展示。 */
     private String basisFileNo;

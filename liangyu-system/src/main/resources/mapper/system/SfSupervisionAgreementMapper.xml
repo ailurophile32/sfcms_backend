@@ -8,6 +8,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <id     property="agreementId"            column="agreement_id"             />
         <result property="factoryJobNoCapacity"   column="factory_job_no_capacity"  />
         <result property="scheduleP1"             column="schedule_p1"              />
+        <result property="productType"            column="product_type"             />
         <result property="projectName"            column="project_name"             />
         <result property="agreementStatus"        column="agreement_status"         />
         <result property="supervisorParty"        column="supervisor_party"         />
@@ -30,7 +31,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </resultMap>
 
     <sql id="selectSupervisionAgreementVo">
-        select agreement_id, factory_job_no_capacity, schedule_p1, project_name, agreement_status,
+        select agreement_id, factory_job_no_capacity, schedule_p1, product_type, project_name, agreement_status,
                supervisor_party, supervisors, decompose_status, owner_names, has_ab_witness,
                internal_witness_count, supplier_witness_count, focus_content, attachment_json,
                source_file_name, remind_status, del_flag, create_by, create_time, update_by, update_time, remark
@@ -38,7 +39,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </sql>
 
     <sql id="selectSupervisionAgreementVoExport">
-        select agreement_id, factory_job_no_capacity, schedule_p1, project_name, agreement_status,
+        select agreement_id, factory_job_no_capacity, schedule_p1, product_type, project_name, agreement_status,
                supervisor_party, supervisors, decompose_status, owner_names, has_ab_witness,
                internal_witness_count, supplier_witness_count, focus_content,
                source_file_name, remind_status, del_flag, create_by, create_time, update_by, update_time, remark
@@ -68,6 +69,9 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="projectName != null and projectName != ''">
                 AND project_name like concat('%', #{projectName}, '%')
             </if>
+            <if test="productType != null and productType != ''">
+                AND product_type = #{productType}
+            </if>
             <if test="agreementStatus != null">
                 AND agreement_status = #{agreementStatus}
             </if>
@@ -84,6 +88,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                 AND (
                     factory_job_no_capacity like concat('%', #{filter}, '%')
                     OR project_name like concat('%', #{filter}, '%')
+                    OR product_type like concat('%', #{filter}, '%')
                     OR cast(agreement_status as char) like concat('%', #{filter}, '%')
                     OR case agreement_status
                         when 0 then '监造协议已签订'
@@ -137,6 +142,13 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         limit 1
     </select>
 
+    <select id="selectSupervisionAgreementsByJobNo" resultMap="SfSupervisionAgreementResult">
+        <include refid="selectSupervisionAgreementVo"/>
+        where factory_job_no_capacity = #{factoryJobNoCapacity}
+          and del_flag = '0'
+        order by agreement_id asc
+    </select>
+
     <select id="selectProjectNameByJobNo" resultType="String">
         select project_name
         from sf_supervision_agreement
@@ -160,11 +172,10 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </select>
 
     <select id="selectAgreementJobOptions" resultType="map">
-        select concat(factory_job_no_capacity, ' / ',
-                      ifnull(nullif(substring_index(group_concat(ifnull(project_name, '')
-                          order by update_time desc, agreement_id desc separator '\n'), '\n', 1), ''), '-')) as label,
+        select concat(factory_job_no_capacity, ' / ', ifnull(nullif(max(project_name), ''), '-')) as label,
                factory_job_no_capacity as value,
-               '监造协议台账' as sourceLabel
+               '监造协议台账' as sourceLabel,
+               max(product_type) as productType
         from sf_supervision_agreement
         where del_flag = '0'
           and factory_job_no_capacity is not null
@@ -173,7 +184,28 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                or factory_job_no_capacity like concat('%', #{filter}, '%')
                or project_name like concat('%', #{filter}, '%'))
         group by factory_job_no_capacity
+        having count(*) = 1
         order by max(update_time) desc, max(agreement_id) desc
+        limit #{offset}, #{pageSize}
+    </select>
+
+    <select id="selectAgreementRecordOptions" resultType="map">
+        select concat(factory_job_no_capacity, ' / ', ifnull(nullif(project_name, ''), '-'),
+                      ' / ', ifnull(nullif(product_type, ''), '未维护产品类型')) as label,
+               agreement_id as value,
+               agreement_id as agreementId,
+               factory_job_no_capacity as jobNo,
+               project_name as projectName,
+               product_type as productType
+        from sf_supervision_agreement
+        where del_flag = '0'
+          and factory_job_no_capacity is not null
+          and factory_job_no_capacity != ''
+          and (#{filter} is null or #{filter} = ''
+               or factory_job_no_capacity like concat('%', #{filter}, '%')
+               or project_name like concat('%', #{filter}, '%')
+               or product_type like concat('%', #{filter}, '%'))
+        order by update_time desc, agreement_id desc
         limit #{offset}, #{pageSize}
     </select>
 
@@ -190,7 +222,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <insert id="insertSupervisionAgreement" parameterType="com.liangyu.system.domain.SfSupervisionAgreement" useGeneratedKeys="true" keyProperty="agreementId">
         insert into sf_supervision_agreement(
             <if test="agreementId != null and agreementId != 0">agreement_id,</if>
-            factory_job_no_capacity, schedule_p1, project_name, agreement_status, supervisor_party,
+            factory_job_no_capacity, schedule_p1, product_type, project_name, agreement_status, supervisor_party,
             supervisors, decompose_status, owner_names, has_ab_witness, internal_witness_count,
             supplier_witness_count, focus_content, attachment_json, source_file_name, remind_status, del_flag,
             <if test="remark != null">remark,</if>
@@ -198,7 +230,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             create_time, update_time
         ) values (
             <if test="agreementId != null and agreementId != 0">#{agreementId},</if>
-            #{factoryJobNoCapacity}, #{scheduleP1}, #{projectName}, #{agreementStatus}, #{supervisorParty},
+            #{factoryJobNoCapacity}, #{scheduleP1}, #{productType}, #{projectName}, #{agreementStatus}, #{supervisorParty},
             #{supervisors}, #{decomposeStatus}, #{ownerNames}, #{hasAbWitness}, #{internalWitnessCount},
             #{supplierWitnessCount}, #{focusContent}, #{attachmentJson}, #{sourceFileName}, #{remindStatus}, '0',
             <if test="remark != null">#{remark},</if>
@@ -212,6 +244,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <set>
             factory_job_no_capacity = #{factoryJobNoCapacity},
             schedule_p1 = #{scheduleP1},
+            product_type = #{productType},
             project_name = #{projectName},
             agreement_status = #{agreementStatus},
             supervisor_party = #{supervisorParty},

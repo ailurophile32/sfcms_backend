@@ -25,9 +25,11 @@ import com.liangyu.system.enums.WorkflowNodeType;
 import com.liangyu.system.enums.WorkflowSignMode;
 import com.liangyu.system.enums.BusinessFormKey;
 import com.liangyu.system.mapper.SfNuclearQualityPlanMapper;
+import com.liangyu.system.mapper.SfWitnessPointTemplateMapper;
 import com.liangyu.system.service.ISfNuclearQualityPlanService;
 import com.liangyu.system.service.ISysFormCodeService;
 import com.liangyu.system.service.ISysWorkflowInstanceService;
+import com.liangyu.system.utils.OptionSearchUtils;
 import org.apache.poi.hwpf.HWPFDocument;
 import org.apache.poi.hwpf.usermodel.*;
 import org.apache.poi.ss.usermodel.Cell;
@@ -105,6 +107,9 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
 
     @Autowired
     private SfNuclearQualityPlanMapper planMapper;
+
+    @Autowired
+    private SfWitnessPointTemplateMapper witnessPointTemplateMapper;
 
     @Autowired
     private ISysFormCodeService formCodeService;
@@ -217,6 +222,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         else
         {
             query.setTemplateType(request.getTemplateType());
+            query.setProductType(trimToNull(request.getProductType()));
             query.setProjectName(trimToNull(request.getProjectName()));
             query.setPlanTitle(trimToNull(request.getPlanTitle()));
             query.setPlanNo(trimToNull(request.getPlanNo()));
@@ -261,7 +267,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         String normalizedColumn = switch (requestedColumn)
         {
             case "template", "templateType" -> "templateType";
-            case "projectName", "planTitle", "planNo", "subject", "revision", "status", "updateTime" ->
+            case "productType", "projectName", "planTitle", "planNo", "subject", "revision", "status", "updateTime" ->
                 requestedColumn;
             default -> throw badRequest("当前列表不支持排序字段：" + orderByColumn);
         };
@@ -305,6 +311,8 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         Map<String, CurrentViewExcelExporter.Column<SfNuclearQualityPlan>> registry = new LinkedHashMap<>();
         registry.put("template", registeredColumn("template", "模板", 90,
             plan -> templateLabel(plan.getTemplateType())));
+        registry.put("productType", registeredColumn("productType", "产品类型", 140,
+            SfNuclearQualityPlan::getProductType));
         registry.put("projectName", registeredColumn("projectName", "项目名称", 180,
             SfNuclearQualityPlan::getProjectName));
         registry.put("planTitle", registeredColumn("planTitle", "计划名称", 260,
@@ -691,6 +699,16 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         return data;
     }
 
+    /** 模块内远程查询产品类型，数据源只取当前有效见证点模板。 */
+    @Override
+    public List<Map<String, Object>> selectProductTypeOptions(String keyword, String selectedValue, Integer pageNum,
+            Integer pageSize)
+    {
+        return witnessPointTemplateMapper.selectTemplateProductTypeOptions(
+                OptionSearchUtils.normalizeKeyword(keyword), trim(selectedValue),
+                OptionSearchUtils.normalizePageSize(pageSize), OptionSearchUtils.pageOffset(pageNum, pageSize));
+    }
+
     @Override
     @Transactional(rollbackFor = Exception.class)
     public SfNuclearQualityPlan insertNuclearQualityPlan(SfNuclearQualityPlan plan, String operName,
@@ -747,6 +765,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         SfNuclearQualityPlan old = requireExisting(planId);
         SfNuclearQualityPlan copy = new SfNuclearQualityPlan();
         copy.setTemplateType(old.getTemplateType());
+        copy.setProductType(old.getProductType());
         copy.setProjectName(old.getProjectName());
         copy.setPlanTitle(StringUtils.defaultString(old.getPlanTitle()) + " - 副本");
         copy.setSubject(old.getSubject());
@@ -1292,6 +1311,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             }
         }
         plan.setProjectName(trimToNull(plan.getProjectName()));
+        plan.setProductType(trimToNull(plan.getProductType()));
         plan.setPlanTitle(trimToNull(plan.getPlanTitle()));
         plan.setPlanNo(trimToNull(plan.getPlanNo()));
         plan.setSubject(trimToNull(plan.getSubject()));
@@ -1302,6 +1322,8 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     private void normalize(SfNuclearQualityPlan plan)
     {
         plan.setTemplateType(normalizeTemplate(plan.getTemplateType()));
+        plan.setProductType(trimToNull(plan.getProductType()));
+        validateProductType(plan.getProductType());
         JSONObject form = readForm(plan.getFormJson());
         JSONObject data = form.getJSONObject("data");
         if (data == null)
@@ -1345,6 +1367,19 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         validateStatus(plan.getStatus());
         plan.setStage(plan.getStage() == null ? STAGE_IMPORT_DISTRIBUTION : plan.getStage());
         plan.setAttachmentJson(StringUtils.isEmpty(plan.getAttachmentJson()) ? "[]" : plan.getAttachmentJson());
+    }
+
+    /** 核电质量计划只保存当前有效模板产品类型，不查询或关联监造协议。 */
+    private void validateProductType(String productType)
+    {
+        if (StringUtils.isEmpty(productType))
+        {
+            throw new ServiceException("产品类型不能为空");
+        }
+        if (witnessPointTemplateMapper.countActiveTemplatesByProductType(productType) <= 0)
+        {
+            throw new ServiceException("产品类型[" + productType + "]在当前有效见证点模板中不存在");
+        }
     }
 
     private Integer normalizeTemplate(Integer value)

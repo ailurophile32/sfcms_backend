@@ -26,6 +26,8 @@ public class SfNuclearQualityPlanCurrentViewExportRequest extends StrictJsonRequ
 
     private Integer templateType;
 
+    private String productType;
+
     private String projectName;
 
     private String planTitle;

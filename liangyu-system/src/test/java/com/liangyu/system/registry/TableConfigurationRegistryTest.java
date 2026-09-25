@@ -21,6 +21,19 @@ import com.liangyu.common.exception.ServiceException;
  */
 class TableConfigurationRegistryTest
 {
+    @Test
+    void witnessProductAndCustomerSourceColumnsAreRegistered()
+    {
+        assertTrue(TableConfigurationRegistry.isRegisteredColumn(
+                "basic-supervision-agreement", "productType"));
+        assertTrue(TableConfigurationRegistry.isRegisteredColumn(
+                "plan-nuclear-quality-plan", "productType"));
+        assertTrue(TableConfigurationRegistry.isRegisteredColumn(
+                "plan-internal-witness-plan", "sourcePointName"));
+        assertTrue(TableConfigurationRegistry.isRegisteredColumn(
+                "plan-internal-witness-plan", "witnessPointType"));
+    }
+
     /** 供方见证计划只开放列表业务列，避免漏注册或误开放表单配置。 */
     @Test
     void supplierWitnessPlanRegistersOnlyBusinessColumns()

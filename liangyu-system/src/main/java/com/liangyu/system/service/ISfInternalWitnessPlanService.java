@@ -5,6 +5,8 @@ import java.util.Map;
 import jakarta.servlet.http.HttpServletResponse;
 import com.liangyu.system.domain.SfInternalWitnessPlan;
 import com.liangyu.system.domain.dto.SfInternalWitnessBackTemplateRequest;
+import com.liangyu.system.domain.dto.SfInternalWitnessAgreementCreateRequest;
+import com.liangyu.system.domain.dto.SfInternalWitnessNuclearCreateRequest;
 import com.liangyu.system.domain.vo.SfInternalWitnessBackTemplateResult;
 import com.liangyu.system.domain.vo.SfInternalWitnessPlanCurrentViewExportRequest;
 
@@ -42,13 +44,22 @@ public interface ISfInternalWitnessPlanService
     SfInternalWitnessBackTemplateResult backToWitnessTemplate(SfInternalWitnessBackTemplateRequest request,
             String operName);
 
-    int createFromNuclearPlans(List<SfInternalWitnessPlan> plans, String operName);
+    int createFromNuclearPlans(SfInternalWitnessNuclearCreateRequest request, String operName);
+
+    /** 从监造协议及其产品类型的当前模板生成厂内见证计划。 */
+    int createFromAgreement(SfInternalWitnessAgreementCreateRequest request, String operName);
 
     int createFromDispatchPlans(List<SfInternalWitnessPlan> plans, String operName);
 
     List<SfInternalWitnessPlan> selectNuclearPlanOptions(String filter, Integer pageNum, Integer pageSize);
 
     List<SfInternalWitnessPlan> selectNuclearPointOptions(Long sourcePlanId);
+
+    /** 查询可供来源选择的监造协议记录。 */
+    List<Map<String, Object>> selectAgreementRecordOptions(String filter, Integer pageNum, Integer pageSize);
+
+    /** 按监造协议产品类型查询当前有效模板候选点。 */
+    List<SfInternalWitnessPlan> selectAgreementPointOptions(Long agreementId);
 
     List<SfInternalWitnessPlan> selectDispatchJobOptions(String filter, Integer pageNum, Integer pageSize);
 

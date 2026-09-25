@@ -28,6 +28,8 @@ import com.liangyu.common.utils.PageUtils;
 import com.liangyu.common.utils.poi.ExcelUtil;
 import com.liangyu.system.domain.SfInternalWitnessPlan;
 import com.liangyu.system.domain.dto.SfInternalWitnessBackTemplateRequest;
+import com.liangyu.system.domain.dto.SfInternalWitnessAgreementCreateRequest;
+import com.liangyu.system.domain.dto.SfInternalWitnessNuclearCreateRequest;
 import com.liangyu.system.domain.vo.SfInternalWitnessPlanCurrentViewExportRequest;
 import com.liangyu.system.enums.BusinessFormKey;
 import com.liangyu.system.service.ISfInternalWitnessPlanService;
@@ -132,9 +134,18 @@ public class SfInternalWitnessPlanController extends BaseController
     @Log(title = "从核电质量计划创建厂内见证计划", businessType = BusinessType.INSERT)
     @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:createFromNuclear')")
     @PostMapping("/createFromNuclear")
-    public AjaxResult createFromNuclear(@RequestBody List<SfInternalWitnessPlan> plans)
+    public AjaxResult createFromNuclear(@RequestBody SfInternalWitnessNuclearCreateRequest request)
     {
-        return toAjax(internalWitnessPlanService.createFromNuclearPlans(plans, getUsername()));
+        return toAjax(internalWitnessPlanService.createFromNuclearPlans(request, getUsername()));
+    }
+
+    /** 从一条监造协议及其产品类型下的当前模板生成厂内见证计划。 */
+    @Log(title = "从监造协议创建厂内见证计划", businessType = BusinessType.INSERT)
+    @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:createFromAgreement')")
+    @PostMapping("/createFromAgreement")
+    public AjaxResult createFromAgreement(@RequestBody SfInternalWitnessAgreementCreateRequest request)
+    {
+        return toAjax(internalWitnessPlanService.createFromAgreement(request, getUsername()));
     }
 
     @Log(title = "从生产调度计划创建厂内见证计划", businessType = BusinessType.INSERT)
@@ -195,6 +206,24 @@ public class SfInternalWitnessPlanController extends BaseController
             @RequestParam(required = false) Integer pageSize)
     {
         return success(internalWitnessPlanService.selectAgreementJobOptions(filter, pageNum, pageSize));
+    }
+
+    /** 查询可作为生成来源的唯一有效监造协议记录。 */
+    @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:createFromAgreement')")
+    @GetMapping("/agreement/records")
+    public AjaxResult agreementRecords(@RequestParam(required = false) String filter,
+            @RequestParam(required = false) Integer pageNum,
+            @RequestParam(required = false) Integer pageSize)
+    {
+        return success(internalWitnessPlanService.selectAgreementRecordOptions(filter, pageNum, pageSize));
+    }
+
+    /** 按监造协议产品类型加载当前有效见证点模板。 */
+    @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:createFromAgreement')")
+    @GetMapping("/agreement/{agreementId}/points")
+    public AjaxResult agreementPoints(@PathVariable Long agreementId)
+    {
+        return success(internalWitnessPlanService.selectAgreementPointOptions(agreementId));
     }
 
     /** 按工号查询监造协议台账项目名称。 */

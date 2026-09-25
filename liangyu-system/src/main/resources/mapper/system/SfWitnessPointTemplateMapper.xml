@@ -188,6 +188,32 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         limit 1
     </select>
 
+    <select id="countActiveTemplatesByProductType" resultType="int">
+        select count(1)
+        from sf_witness_point_template
+        where del_flag = '0'
+          and product_type = #{productType}
+    </select>
+
+    <select id="selectTemplatesByProductType" resultMap="SfWitnessPointTemplateResult">
+        <include refid="selectWitnessPointTemplateVo"/>
+        where del_flag = '0'
+          and product_type = #{productType}
+        order by plan_process_name asc, component_name asc, template_id asc
+    </select>
+
+    <select id="selectNuclearTemplatesByProductTypeAndProcess" resultMap="SfWitnessPointTemplateResult">
+        <include refid="selectWitnessPointTemplateVo"/>
+        where del_flag = '0'
+          and is_nuclear = 1
+          and product_type = #{productType}
+          and (
+              plan_process_value = #{process}
+              or plan_process_name = #{process}
+          )
+        order by component_name asc, witness_point_name asc, template_id asc
+    </select>
+
     <select id="selectTemplateWitnessPointCandidatesByComponentProcess" resultMap="SfWitnessPointTemplateResult">
         select template_id,
                product_type,

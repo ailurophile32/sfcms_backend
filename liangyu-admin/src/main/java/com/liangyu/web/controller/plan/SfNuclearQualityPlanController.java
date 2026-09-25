@@ -71,6 +71,17 @@ public class SfNuclearQualityPlanController extends BaseController
         return success(planService.selectNuclearQualityPlanOptions(SecurityUtils.getUserId()));
     }
 
+    /** 查询本模块可选的当前有效见证点模板产品类型。 */
+    @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:list')")
+    @GetMapping("/product-type-options")
+    public AjaxResult productTypeOptions(@RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String selectedValue,
+            @RequestParam(required = false) Integer pageNum,
+            @RequestParam(required = false) Integer pageSize)
+    {
+        return success(planService.selectProductTypeOptions(keyword, selectedValue, pageNum, pageSize));
+    }
+
     /** 查询详情并计算当前登录用户的办理权限。 */
     @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:query') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).NUCLEAR_QUALITY_PLAN.code())")
     @GetMapping("/{planId}")

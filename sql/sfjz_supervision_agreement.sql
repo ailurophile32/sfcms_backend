@@ -1,13 +1,14 @@
 -- ----------------------------
 -- 监造协议台账表、菜单权限和业务字典
 -- 说明：按原型左侧导航一级菜单“监造协议台账”建设协议台账维护能力。
--- 约束：有效记录按厂内工号及容量和项目名称联合唯一，软删除历史不参与唯一判断。
+-- 约束：有效记录按厂内工号及容量全局唯一，软删除历史不影响同工号重新创建。
 -- ----------------------------
 
 CREATE TABLE IF NOT EXISTS `sf_supervision_agreement` (
   `agreement_id` bigint NOT NULL AUTO_INCREMENT COMMENT '监造协议台账ID',
   `factory_job_no_capacity` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL COMMENT '厂内工号及容量',
   `schedule_p1` date NULL DEFAULT NULL COMMENT '排产情况（P1）',
+  `product_type` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '见证点模板产品类型；历史数据允许为空',
   `project_name` varchar(200) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL COMMENT '项目名称',
   `agreement_status` tinyint unsigned NULL DEFAULT NULL COMMENT '签订情况（0监造协议已签订 1监造协议待签订 2监造协议洽谈中 3无监造 4核电MQCP 5项目MPP由服务事业部负责 6预投工号事业部负责）',
   `supervisor_party` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '' COMMENT '监理方编码（0CNPEC监理 1电能北京 2西安热工院 3国家能源 4中核监理 5中煤工程咨询监理 6北京中唐电监理 7北京华电万方 8北京华电监理）',
@@ -22,14 +23,13 @@ CREATE TABLE IF NOT EXISTS `sf_supervision_agreement` (
   `source_file_name` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '' COMMENT '来源文件名称',
   `remind_status` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '提醒状态：0未提醒 1已提醒 2已处理',
   `del_flag` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL DEFAULT '0' COMMENT '删除标记：0未删除，删除后写入本行自增主键值',
-  `active_unique_flag` tinyint GENERATED ALWAYS AS (CASE WHEN `del_flag` = '0' THEN 1 ELSE NULL END) STORED COMMENT '有效记录唯一约束标记',
   `remark` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '备注',
   `create_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '' COMMENT '创建者',
   `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
   `update_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '' COMMENT '更新者',
   `update_time` datetime NULL DEFAULT NULL COMMENT '更新时间',
   PRIMARY KEY (`agreement_id`) USING BTREE,
-  UNIQUE INDEX `uk_sf_sa_active_job_project`(`factory_job_no_capacity` ASC, `project_name` ASC, `active_unique_flag` ASC) USING BTREE COMMENT '有效台账联合唯一识别口径',
+  UNIQUE INDEX `uk_sf_sa_job_del_flag`(`factory_job_no_capacity` ASC, `del_flag` ASC) USING BTREE COMMENT '同一工号只允许一条有效台账，逻辑删除后可重建',
   INDEX `idx_sf_sa_project_name`(`project_name` ASC) USING BTREE,
   INDEX `idx_sf_sa_agreement_status`(`agreement_status` ASC) USING BTREE,
   INDEX `idx_sf_sa_supervisor_party`(`supervisor_party` ASC) USING BTREE,

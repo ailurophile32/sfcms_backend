@@ -3,6 +3,7 @@ package com.liangyu.system.service.impl;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -198,6 +199,33 @@ class SfSupervisionAgreementCurrentViewExportServiceTest
 
         assertEquals("历史监理", result.get(0).getSupervisorNames());
         assertEquals("历史负责人", result.get(0).getOwnerDisplayNames());
+    }
+
+    @Test
+    void activeJobNumberIsGloballyUniqueAndEditExcludesOnlyItself()
+    {
+        SfSupervisionAgreement existing = agreement(7L, "项目A");
+        existing.setFactoryJobNoCapacity("GJ-001");
+        when(mapper.selectSupervisionAgreementsByJobNo("GJ-001"))
+            .thenReturn(List.of(existing));
+
+        SfSupervisionAgreement adding = agreement(null, "另一个项目");
+        adding.setFactoryJobNoCapacity("GJ-001");
+        assertFalse(service.checkBusinessKeyUnique(adding));
+
+        SfSupervisionAgreement editingSelf = agreement(7L, "已改项目");
+        editingSelf.setFactoryJobNoCapacity("GJ-001");
+        assertTrue(service.checkBusinessKeyUnique(editingSelf));
+
+        SfSupervisionAgreement editingOther = agreement(8L, "项目B");
+        editingOther.setFactoryJobNoCapacity("GJ-001");
+        assertFalse(service.checkBusinessKeyUnique(editingOther));
+
+        when(mapper.selectSupervisionAgreementsByJobNo("GJ-002"))
+            .thenReturn(List.of());
+        SfSupervisionAgreement newJob = agreement(null, "项目C");
+        newJob.setFactoryJobNoCapacity("GJ-002");
+        assertTrue(service.checkBusinessKeyUnique(newJob));
     }
 
     private SfSupervisionAgreementCurrentViewExportRequest request(CurrentViewExportScope scope,
