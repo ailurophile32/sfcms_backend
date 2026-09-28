@@ -370,7 +370,7 @@ class SfNuclearQualityPlanCurrentViewExportServiceTest
             when(workflow.ensureEnabledWorkflowSnapshot(any(), any())).thenThrow(new ServiceException("未配置流程"));
             org.springframework.test.util.ReflectionTestUtils.setField(service, "workflowInstanceService", workflow);
             var upgrade = new com.liangyu.system.domain.vo.SfNuclearQualityPlanUpgradeRequest();
-            upgrade.setRevision("B"); upgrade.setChangeContent("更改内容"); upgrade.setChangeReason("更改原因");
+            upgrade.setRevision("B"); upgrade.setChangeReason("升版原因");
             var next = service.upgradeNuclearQualityPlan(7L, upgrade, "admin", "操作人", 1L);
             assertEquals(7L, next.getVersionRootId());
             assertEquals(next.getPlanId(), actualMapper.selectNuclearQualityPlanByIdForUpdate(7L).getNextPlanId());

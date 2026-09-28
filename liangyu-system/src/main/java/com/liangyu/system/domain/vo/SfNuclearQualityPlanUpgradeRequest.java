@@ -7,6 +7,5 @@ import lombok.Data;
 public class SfNuclearQualityPlanUpgradeRequest
 {
     private String revision;
-    private String changeContent;
     private String changeReason;
 }

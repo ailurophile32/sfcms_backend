@@ -84,7 +84,7 @@ class SfQualityPlanDeletionServiceTest
             });
             when(mapper.linkNextVersion(any())).thenReturn(1);
             var request = new com.liangyu.system.domain.vo.SfNuclearQualityPlanUpgradeRequest();
-            request.setRevision(" B "); request.setChangeContent("调整工序"); request.setChangeReason("设计变更");
+            request.setRevision(" B "); request.setChangeReason(" 设计变更 ");
             var next = service.upgradeNuclearQualityPlan(1L, request, "operator", "操作人", 7L);
             assertEquals(1L, next.getVersionRootId()); assertEquals(1L, next.getPreviousPlanId());
             assertEquals(2L, source.getNextPlanId()); assertEquals("B", next.getRevision());
@@ -101,8 +101,10 @@ class SfQualityPlanDeletionServiceTest
             assertEquals("B", rows.getJSONObject(1).getString("rev"));
             assertEquals("操作人", rows.getJSONObject(1).getString("person"));
             assertEquals("设计变更", rows.getJSONObject(1).getString("reason"));
+            assertEquals("", rows.getJSONObject(1).getString("content"));
             assertEquals("B", form.getJSONObject("data").getString(template == 0 ? "qualityPlanRev" : "rev"));
             if (template == 0) {
+                assertEquals("升版原因：设计变更；更改人：操作人", rows.getJSONObject(1).getString("scope"));
                 org.junit.jupiter.api.Assertions.assertNull(form.getJSONObject("data").get("draftedBy"));
                 org.junit.jupiter.api.Assertions.assertNull(form.getJSONObject("data").get("coverDate"));
             }
@@ -119,7 +121,7 @@ class SfQualityPlanDeletionServiceTest
         SfNuclearQualityPlan source = new SfNuclearQualityPlan(); source.setPlanId(1L); source.setRevision("A");
         when(mapper.selectNuclearQualityPlanByIdForUpdate(1L)).thenReturn(source);
         var request = new com.liangyu.system.domain.vo.SfNuclearQualityPlanUpgradeRequest();
-        request.setRevision("B"); request.setChangeContent("内容"); request.setChangeReason("原因");
+        request.setRevision("B"); request.setChangeReason("原因");
         for (int status : new int[] { 0, 1, 2, 4, 5 }) {
             source.setStatus(status);
             assertThrows(ServiceException.class, () -> service.upgradeNuclearQualityPlan(1L, request, "u", "用户", 1L));
@@ -133,6 +135,29 @@ class SfQualityPlanDeletionServiceTest
         request.setRevision("B"); when(mapper.countVersionRevision(any())).thenReturn(1);
         assertThrows(ServiceException.class, () -> service.upgradeNuclearQualityPlan(1L, request, "u", "用户", 1L));
         verify(mapper, never()).insertNuclearQualityPlan(any());
+    }
+
+    @Test
+    void rejectsMissingBlankAndOversizedUpgradeReasonBeforeInsert()
+    {
+        SfNuclearQualityPlanMapper mapper = mock(SfNuclearQualityPlanMapper.class);
+        SfNuclearQualityPlanServiceImpl service = new SfNuclearQualityPlanServiceImpl();
+        ReflectionTestUtils.setField(service, "planMapper", mapper);
+        SfNuclearQualityPlan source = new SfNuclearQualityPlan();
+        source.setPlanId(1L); source.setRevision("A"); source.setStatus(3);
+        when(mapper.selectNuclearQualityPlanByIdForUpdate(1L)).thenReturn(source);
+        var request = new com.liangyu.system.domain.vo.SfNuclearQualityPlanUpgradeRequest();
+        request.setRevision("B");
+        for (String reason : new String[] { null, "", "   ", "原".repeat(2001) })
+        {
+            request.setChangeReason(reason);
+            ServiceException error = assertThrows(ServiceException.class,
+                () -> service.upgradeNuclearQualityPlan(1L, request, "u", "用户", 1L));
+            assertEquals(reason != null && reason.length() > 2000
+                ? "升版原因不能超过2000个字符" : "请填写升版原因", error.getMessage());
+        }
+        verify(mapper, never()).insertNuclearQualityPlan(any());
+        verify(mapper, never()).linkNextVersion(any());
     }
 
     @Test

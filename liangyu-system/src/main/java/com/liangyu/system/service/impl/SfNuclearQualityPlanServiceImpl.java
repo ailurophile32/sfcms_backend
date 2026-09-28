@@ -867,12 +867,10 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         SfNuclearQualityPlan old = requireLockedExisting(planId);
         if (!old.getCanUpgrade()) throw new ServiceException("仅最新版且已完成审批的质量计划可以升版");
         String revision = request == null ? null : trimToNull(request.getRevision());
-        String content = request == null ? null : trimToNull(request.getChangeContent());
         String reason = request == null ? null : trimToNull(request.getChangeReason());
         if (revision == null || revision.length() > 50) throw new ServiceException("新版本号必填且不能超过50个字符");
-        if (content == null || reason == null) throw new ServiceException("请填写更改内容和更改原因");
-        if (content.length() > 2000 || reason.length() > 2000)
-            throw new ServiceException("更改内容和更改原因不能超过2000个字符");
+        if (reason == null) throw new ServiceException("请填写升版原因");
+        if (reason.length() > 2000) throw new ServiceException("升版原因不能超过2000个字符");
         SfNuclearQualityPlan next = new SfNuclearQualityPlan();
         next.setVersionRootId(old.getVersionRootId() == null ? old.getPlanId() : old.getVersionRootId());
         next.setPreviousPlanId(old.getPlanId());
@@ -885,7 +883,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         next.setPlanTitle(old.getPlanTitle());
         next.setPlanNo(old.getPlanNo());
         next.setSubject(old.getSubject());
-        next.setFormJson(upgradeFormJson(old, revision, content, reason,
+        next.setFormJson(upgradeFormJson(old, revision, reason,
                 first(operatorDisplayName, operName)));
         next.setAttachmentJson(old.getAttachmentJson());
         next.setRemark(old.getRemark());
@@ -3014,7 +3012,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         return JSON.toJSONString(form);
     }
 
-    private String upgradeFormJson(SfNuclearQualityPlan old, String revision, String content, String reason, String operator)
+    private String upgradeFormJson(SfNuclearQualityPlan old, String revision, String reason, String operator)
     {
         JSONObject form = readForm(old.getFormJson());
         JSONObject data = formData(form);
@@ -3023,7 +3021,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         row.put("rev", revision);
         row.put("date", DateUtils.parseDateToStr("yyyy-MM-dd", DateUtils.getNowDate()));
         row.put("person", operator);
-        row.put("content", content);
+        row.put("content", "");
         row.put("reason", reason);
         String rowsKey;
         if (Integer.valueOf(TEMPLATE_CGN).equals(old.getTemplateType()))
@@ -3035,7 +3033,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             clearCoverOperator(data, COVER_CHECKED_BY);
             clearCoverOperator(data, COVER_REVIEWED_BY);
             clearCoverOperator(data, COVER_APPROVED_BY);
-            row.put("scope", "更改内容：" + content + "；更改原因：" + reason + "；更改人：" + operator);
+            row.put("scope", "升版原因：" + reason + "；更改人：" + operator);
             row.put("section", "");
             row.put("page", "");
             rowsKey = "modRows";
