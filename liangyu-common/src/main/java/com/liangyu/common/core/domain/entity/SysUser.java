@@ -5,6 +5,7 @@ import java.util.List;
 import jakarta.validation.constraints.*;
 import lombok.Data;
 import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.liangyu.common.annotation.Excel;
 import com.liangyu.common.annotation.Excel.ColumnType;
@@ -82,6 +83,10 @@ public class SysUser extends BaseEntity
 
     /** 用户头像 */
     private String avatar;
+
+    /** 个人电子签名私有文件标识，不通过用户资料接口暴露。 */
+    @JsonIgnore
+    private String signatureFileName;
 
     /** 密码 */
     private String password;

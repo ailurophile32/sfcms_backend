@@ -43,7 +43,7 @@ public interface ISfCnncQualityPlanChangeService
     /** 更新当前用户有权编辑的变更单。 */
     int updateCnncQualityPlanChange(SfCnncQualityPlanChange change, String operName, Long userId);
 
-    /** 复制为不带流程实例的新草稿。 */
+    /** 准备不带主键、编号、流程和审计信息的未落库复制草稿。 */
     SfCnncQualityPlanChange copyCnncQualityPlanChange(Long changeId, String operName, Long userId);
 
     /** 保存本阶段内容并发起或推进通用流程。 */

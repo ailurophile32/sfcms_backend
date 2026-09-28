@@ -2,7 +2,7 @@
 
 CREATE TABLE IF NOT EXISTS `sf_internal_witness_plan` (
   `plan_id` bigint NOT NULL AUTO_INCREMENT COMMENT '厂内见证计划ID',
-  `source_type` tinyint unsigned NOT NULL DEFAULT 2 COMMENT '来源类型（0核电计划 1调度计划 2手工建点）',
+  `source_type` tinyint unsigned NOT NULL DEFAULT 2 COMMENT '来源类型（0核电计划 1历史调度计划 2手工建点 3监造协议）',
   `source_plan_id` bigint DEFAULT NULL COMMENT '来源计划ID',
   `source_detail_id` bigint DEFAULT NULL COMMENT '来源明细ID，调度计划明细使用',
   `source_row_key` varchar(100) DEFAULT NULL COMMENT '核电质量计划JSON明细行标识',
@@ -11,19 +11,21 @@ CREATE TABLE IF NOT EXISTS `sf_internal_witness_plan` (
   `active_key` char(64) DEFAULT NULL COMMENT '未删除数据唯一键，删除时置空',
   `job_no` varchar(100) NOT NULL DEFAULT '' COMMENT '工号',
   `project_name` varchar(100) NOT NULL DEFAULT '' COMMENT '项目',
+  `product_type` varchar(100) NOT NULL DEFAULT '' COMMENT '产品类型快照',
   `plan_basis` tinyint unsigned NULL DEFAULT NULL COMMENT '签订情况（取监造协议agreement_status：0监造协议已签订 1监造协议待签订 2监造协议洽谈中 3无监造 4核电MQCP 5项目MPP由服务事业部负责 6预投工号事业部负责）',
   `component_name` varchar(100) NOT NULL DEFAULT '' COMMENT '部件名称',
   `plan_process_value` varchar(100) NOT NULL DEFAULT '' COMMENT '作业计划工序字典值',
   `plan_process_name` varchar(255) NOT NULL DEFAULT '' COMMENT '作业计划工序名称快照',
   `witness_point_value` varchar(100) NOT NULL DEFAULT '' COMMENT '见证点字典值',
   `witness_point_name` varchar(255) NOT NULL DEFAULT '' COMMENT '见证点名称快照',
-  `witness_point_type` varchar(10) NOT NULL DEFAULT '' COMMENT '核电来源控制点串；广核两位，中核三位，空列用-占位',
+  `witness_point_type` varchar(10) NOT NULL DEFAULT '' COMMENT '独立见证类型（W/H/R）；历史数据可能为合并串',
+  `source_point_name` varchar(255) NOT NULL DEFAULT '' COMMENT '客户来源代码，如B、C、II',
   `planned_witness_date` date DEFAULT NULL COMMENT '计划见证日期',
   `notice_work_days` int NOT NULL DEFAULT 0 COMMENT '提前通知天数',
   `notice_date` date DEFAULT NULL COMMENT '提前通知日期',
   `owner_user_id` bigint DEFAULT NULL COMMENT '负责人用户ID',
   `owner_name` varchar(64) NOT NULL DEFAULT '' COMMENT '负责人姓名快照',
-  `plan_status` tinyint unsigned NOT NULL DEFAULT 0 COMMENT '计划状态（0待下达 1已下达待确认 2待发通知单 3待执行 4执行中 5执行完毕 6已取消）',
+  `plan_status` tinyint unsigned NOT NULL DEFAULT 2 COMMENT '计划状态（0待下达 1已下达待确认 2待发通知单 3待执行 4执行中 5执行完毕 6已取消）',
   `witness_result` tinyint unsigned DEFAULT NULL COMMENT '见证状态（0未见证 1一次通过 2未通过）',
   `is_ab` tinyint unsigned NOT NULL DEFAULT 0 COMMENT '是否AB类（0否 1是）',
   `work_area_value` varchar(100) NOT NULL DEFAULT '' COMMENT '工区字典值',
@@ -246,69 +248,40 @@ WHERE `menu_id` = @internal_witness_menu_id;
 
 INSERT INTO `sys_menu`
 (`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`)
-(`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`)
 SELECT 208, '厂内见证计划查询', @internal_witness_menu_id, 1, '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:internalWitnessPlan:query', '#', 'admin', SYSDATE(), '', NULL, ''
 WHERE NOT EXISTS (SELECT 1 FROM `sys_menu` WHERE `perms` = 'planManagement:internalWitnessPlan:query');
 INSERT INTO `sys_menu`
-(`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`)
 (`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`)
 SELECT 209, '厂内见证计划新增', @internal_witness_menu_id, 2, '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:internalWitnessPlan:add', '#', 'admin', SYSDATE(), '', NULL, ''
 WHERE NOT EXISTS (SELECT 1 FROM `sys_menu` WHERE `perms` = 'planManagement:internalWitnessPlan:add');
 INSERT INTO `sys_menu`
 (`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`)
-(`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`)
 SELECT 210, '厂内见证计划修改', @internal_witness_menu_id, 3, '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:internalWitnessPlan:edit', '#', 'admin', SYSDATE(), '', NULL, ''
 WHERE NOT EXISTS (SELECT 1 FROM `sys_menu` WHERE `perms` = 'planManagement:internalWitnessPlan:edit');
 INSERT INTO `sys_menu`
-(`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`)
 (`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`)
 SELECT 211, '厂内见证计划删除', @internal_witness_menu_id, 4, '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:internalWitnessPlan:remove', '#', 'admin', SYSDATE(), '', NULL, ''
 WHERE NOT EXISTS (SELECT 1 FROM `sys_menu` WHERE `perms` = 'planManagement:internalWitnessPlan:remove');
 INSERT INTO `sys_menu`
 (`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`)
-(`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`)
 SELECT 212, '厂内见证计划导出', @internal_witness_menu_id, 5, '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:internalWitnessPlan:export', '#', 'admin', SYSDATE(), '', NULL, ''
 WHERE NOT EXISTS (SELECT 1 FROM `sys_menu` WHERE `perms` = 'planManagement:internalWitnessPlan:export');
 INSERT INTO `sys_menu`
-(`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`)
-(`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`)
-SELECT 213, '厂内见证计划下达', @internal_witness_menu_id, 6, '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:internalWitnessPlan:issue', '#', 'admin', SYSDATE(), '', NULL, ''
-WHERE NOT EXISTS (SELECT 1 FROM `sys_menu` WHERE `perms` = 'planManagement:internalWitnessPlan:issue');
-INSERT INTO `sys_menu`
-(`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`)
-(`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`)
-SELECT 214, '厂内见证计划确认', @internal_witness_menu_id, 7, '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:internalWitnessPlan:confirm', '#', 'admin', SYSDATE(), '', NULL, ''
-WHERE NOT EXISTS (SELECT 1 FROM `sys_menu` WHERE `perms` = 'planManagement:internalWitnessPlan:confirm');
-INSERT INTO `sys_menu`
-(`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`)
-(`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`)
-SELECT 220, '厂内见证计划退回', @internal_witness_menu_id, 8, '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:internalWitnessPlan:reject', '#', 'admin', SYSDATE(), '', NULL, ''
-WHERE NOT EXISTS (SELECT 1 FROM `sys_menu` WHERE `perms` = 'planManagement:internalWitnessPlan:reject');
-INSERT INTO `sys_menu`
-(`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`)
-(`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`)
-SELECT 215, '厂内见证计划撤回', @internal_witness_menu_id, 9, '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:internalWitnessPlan:withdraw', '#', 'admin', SYSDATE(), '', NULL, ''
-WHERE NOT EXISTS (SELECT 1 FROM `sys_menu` WHERE `perms` = 'planManagement:internalWitnessPlan:withdraw');
-INSERT INTO `sys_menu`
-(`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`)
 (`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`)
 SELECT 216, '厂内见证计划附件', @internal_witness_menu_id, 10, '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:internalWitnessPlan:attachment', '#', 'admin', SYSDATE(), '', NULL, ''
 WHERE NOT EXISTS (SELECT 1 FROM `sys_menu` WHERE `perms` = 'planManagement:internalWitnessPlan:attachment');
 INSERT INTO `sys_menu`
 (`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`)
-(`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`)
 SELECT 217, '反存到见证点模板', @internal_witness_menu_id, 11, '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:internalWitnessPlan:backTemplate', '#', 'admin', SYSDATE(), '', NULL, ''
 WHERE NOT EXISTS (SELECT 1 FROM `sys_menu` WHERE `perms` = 'planManagement:internalWitnessPlan:backTemplate');
 INSERT INTO `sys_menu`
-(`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`)
 (`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`)
 SELECT 218, '从核电质量计划选取', @internal_witness_menu_id, 12, '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:internalWitnessPlan:createFromNuclear', '#', 'admin', SYSDATE(), '', NULL, ''
 WHERE NOT EXISTS (SELECT 1 FROM `sys_menu` WHERE `perms` = 'planManagement:internalWitnessPlan:createFromNuclear');
 INSERT INTO `sys_menu`
 (`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`)
-(`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`)
-SELECT 219, '从调度计划选取', @internal_witness_menu_id, 13, '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:internalWitnessPlan:createFromDispatch', '#', 'admin', SYSDATE(), '', NULL, ''
-WHERE NOT EXISTS (SELECT 1 FROM `sys_menu` WHERE `perms` = 'planManagement:internalWitnessPlan:createFromDispatch');
+SELECT 219, '从监造协议选取', @internal_witness_menu_id, 13, '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:internalWitnessPlan:createFromAgreement', '#', 'admin', SYSDATE(), '', NULL, ''
+WHERE NOT EXISTS (SELECT 1 FROM `sys_menu` WHERE `perms` = 'planManagement:internalWitnessPlan:createFromAgreement');
 
 INSERT IGNORE INTO `sys_role_menu` (`role_id`, `menu_id`)
 SELECT DISTINCT rm.`role_id`, m.`menu_id`

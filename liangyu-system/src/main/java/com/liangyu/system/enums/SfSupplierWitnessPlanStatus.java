@@ -3,7 +3,7 @@ package com.liangyu.system.enums;
 import java.util.Arrays;
 import java.util.List;
 
-/** 供方见证计划从台账准备到见证执行完成的轻量业务状态。 */
+/** 供方见证计划状态；0/1 仅为历史兼容，新记录从待发通知单开始。 */
 public enum SfSupplierWitnessPlanStatus
 {
     TO_ISSUE(0, "待下达"),

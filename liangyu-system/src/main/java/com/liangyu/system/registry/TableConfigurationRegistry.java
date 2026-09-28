@@ -428,20 +428,21 @@ public final class TableConfigurationRegistry
                 "productType", "isNuclear", "workArea", "componentName",
                 "witnessPoint", "planProcess", "matchOffset", "updateTime");
         registerWhitelist(tables, "basic-supervision-agreement", "监造协议台账",
-                "tableLineNo", "factoryJobNoCapacity", "scheduleP1", "projectName",
+                "tableLineNo", "factoryJobNoCapacity", "scheduleP1", "productType", "projectName",
                 "agreementStatus", "supervisorParty", "supervisors", "decomposeStatus",
                 "ownerNames", "hasAbWitness", "focusContent", "internalWitnessCount",
                 "supplierWitnessCount");
         registerWhitelist(tables, "plan-nuclear-quality-plan", "核电质量计划",
-                "template", "projectName", "planTitle", "planNo", "subject",
-                "revision", "status", "updateTime");
+                "template", "productType", "projectName", "planTitle", "planNo", "subject",
+                "revision", "status", "updateTime", "hasChange", "relatedChangeNo");
         registerWhitelist(tables, "plan-witness-notice", "见证通知管理",
                 "noticeNo", "categoryType", "productType", "componentName",
                 "supplierName", "customerWitness", "isNuclear", "witnessDate",
                 "progress", "stage");
         registerWhitelist(tables, "plan-internal-witness-plan", "厂内见证计划",
-                "jobNo", "projectName", "planBasis", "componentName", "planProcessValue",
-                "witnessPointValue", "witnessPointType", "plannedWitnessDate", "noticeDays", "noticeDate",
+                "jobNo", "projectName", "productType", "planBasis", "componentName", "planProcessValue",
+                "witnessPointValue", "witnessPointType", "sourcePointName",
+                "plannedWitnessDate", "noticeDays", "noticeDate",
                 "ownerName", "sourceType", "planStatus");
         registerWhitelist(tables, "plan-supplier-witness-plan", "供方见证计划",
                 "jobNo", "projectName", "planBasis", "componentName", "planProcess",

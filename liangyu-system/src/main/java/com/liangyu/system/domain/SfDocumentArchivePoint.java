@@ -29,6 +29,8 @@ public class SfDocumentArchivePoint extends BaseEntity
     private String witnessPointName;
     @Excel(name = "控制点")
     private String witnessPointType;
+    @Excel(name = "客户来源")
+    private String sourcePointName;
     @Excel(name = "工序")
     private String planProcess;
     @Excel(name = "计划日期", dateFormat = "yyyy-MM-dd")

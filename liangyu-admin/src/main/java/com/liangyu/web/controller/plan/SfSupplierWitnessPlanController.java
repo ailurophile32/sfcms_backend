@@ -12,7 +12,6 @@ import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.PageUtils;
 import com.liangyu.common.utils.SecurityUtils;
 import com.liangyu.system.domain.SfSupplierWitnessPlan;
-import com.liangyu.system.domain.dto.SfSupplierWitnessPlanActionRequest;
 import com.liangyu.system.domain.vo.SfSupplierWitnessPlanCurrentViewExportRequest;
 import com.liangyu.system.service.ISfSupplierWitnessPlanService;
 import com.liangyu.system.utils.SfSupplierWitnessPlanOrderBy;
@@ -33,7 +32,7 @@ import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
-/** 供方见证计划独立台账、轻量状态动作和导入导出接口。 */
+/** 供方见证计划独立台账、通知联动和导入导出接口。 */
 @RestController
 @RequestMapping("/planManagement/supplierWitnessPlan")
 public class SfSupplierWitnessPlanController extends BaseController
@@ -78,9 +77,11 @@ public class SfSupplierWitnessPlanController extends BaseController
     @Log(title = "供方见证计划", businessType = BusinessType.INSERT)
     @PreAuthorize("@ss.hasPermi('planManagement:supplierWitnessPlan:add')")
     @PostMapping
-    public AjaxResult add(@Validated @RequestBody SfSupplierWitnessPlan plan)
+    public AjaxResult add(@Validated @RequestBody SfSupplierWitnessPlan plan,
+            @RequestParam(defaultValue = "false") boolean confirmDuplicate)
     {
-        return toAjax(supplierWitnessPlanService.insert(plan, getUsername(), SecurityUtils.getUserId()));
+        return toAjax(supplierWitnessPlanService.insert(plan, getUsername(), SecurityUtils.getUserId(),
+                confirmDuplicate));
     }
 
     @Log(title = "供方见证计划复制", businessType = BusinessType.INSERT)
@@ -105,30 +106,6 @@ public class SfSupplierWitnessPlanController extends BaseController
     public AjaxResult remove(@PathVariable Long[] planIds)
     {
         return toAjax(supplierWitnessPlanService.delete(planIds, getUsername(), SecurityUtils.getUserId()));
-    }
-
-    @Log(title = "供方见证计划下达", businessType = BusinessType.UPDATE)
-    @PreAuthorize("@ss.hasPermi('planManagement:supplierWitnessPlan:issue')")
-    @PostMapping("/issue")
-    public AjaxResult issue(@RequestBody SfSupplierWitnessPlanActionRequest request)
-    {
-        return toAjax(supplierWitnessPlanService.issue(request, getUsername(), SecurityUtils.getUserId()));
-    }
-
-    @Log(title = "供方见证计划确认", businessType = BusinessType.UPDATE)
-    @PreAuthorize("@ss.hasPermi('planManagement:supplierWitnessPlan:confirm')")
-    @PostMapping("/confirm")
-    public AjaxResult confirm(@RequestBody SfSupplierWitnessPlanActionRequest request)
-    {
-        return toAjax(supplierWitnessPlanService.confirm(request, getUsername(), SecurityUtils.getUserId()));
-    }
-
-    @Log(title = "供方见证计划退回", businessType = BusinessType.UPDATE)
-    @PreAuthorize("@ss.hasPermi('planManagement:supplierWitnessPlan:reject')")
-    @PostMapping("/reject")
-    public AjaxResult reject(@RequestBody SfSupplierWitnessPlanActionRequest request)
-    {
-        return toAjax(supplierWitnessPlanService.reject(request, getUsername(), SecurityUtils.getUserId()));
     }
 
     @PreAuthorize("@ss.hasAnyPermi('planManagement:supplierWitnessPlan:query,planManagement:supplierWitnessPlan:add,planManagement:supplierWitnessPlan:edit')")

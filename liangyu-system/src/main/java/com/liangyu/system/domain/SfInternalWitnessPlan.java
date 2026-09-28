@@ -1,9 +1,7 @@
 package com.liangyu.system.domain;
 
 import java.util.Date;
-import java.util.List;
 import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.alibaba.fastjson2.JSONArray;
 import com.liangyu.common.annotation.Excel;
 import com.liangyu.common.annotation.Excel.Type;
 import com.liangyu.common.config.serializer.FlexibleDateDeserializer;
@@ -17,9 +15,9 @@ import tools.jackson.databind.annotation.JsonDeserialize;
 /**
  * 厂内见证计划对象 sf_internal_witness_plan。
  *
- * 功能职责：承载厂内见证计划列表、来源快照、下达状态、附件元数据和流程引用。
- * 输入：手工建点、核电质量计划选取、生产调度计划选取、列表筛选和批量操作。
- * 输出：列表、详情、导出 Excel 行和流程业务单摘要。
+ * 功能职责：承载厂内见证计划列表、来源快照、通知关联状态、附件元数据和历史流程引用。
+ * 输入：手工建点、核电质量计划选取、监造协议选取、历史生产调度计划来源、列表筛选和导出操作。
+ * 输出：列表、详情和导出 Excel 行。
  * 约束：列表、排序和导出只使用本表快照字段，不实时 join 来源计划表。
  */
 @Data
@@ -32,7 +30,7 @@ public class SfInternalWitnessPlan extends BaseEntity
     @Excel(name = "厂内见证计划ID", type = Type.IMPORT)
     private Long planId;
 
-    /** 来源类型（0核电计划 1调度计划 2手工建点） */
+    /** 来源类型（0核电计划 1历史调度计划 2手工建点 3监造协议） */
     private Integer sourceType;
 
     /** 来源计划ID */
@@ -65,6 +63,11 @@ public class SfInternalWitnessPlan extends BaseEntity
     @Size(max = 100, message = "项目长度不能超过100个字符")
     private String projectName;
 
+    /** 产品类型快照。 */
+    @Excel(name = "产品类型")
+    @Size(max = 100, message = "产品类型长度不能超过100个字符")
+    private String productType;
+
     /** 签订情况（取监造协议agreement_status） */
     @Excel(name = "计划依据", readConverterExp = "0=监造协议已签订,1=监造协议待签订,2=监造协议洽谈中,3=无监造,4=核电MQCP,5=项目MPP，由服务事业部负责,6=预投工号，事业部负责")
     private Integer planBasis;
@@ -93,7 +96,7 @@ public class SfInternalWitnessPlan extends BaseEntity
     /** 核电来源控制点串；广核两位，中核三位，空列用 - 占位。 */
     private String witnessPointType;
 
-    /** 核电质量计划候选点位名称，仅用于选取弹窗展示。 */
+    /** 客户来源代码，如 B、C、II。 */
     private String sourcePointName;
 
     /** 核电质量计划候选控制点串，仅用于选取弹窗筛选和展示。 */
@@ -229,49 +232,4 @@ public class SfInternalWitnessPlan extends BaseEntity
 
     /** 批量导出或批量查询的计划ID集合。 */
     private Long[] planIds;
-
-    /** Workflow action opinion, saved to workflow task/log records. */
-    private String workflowOpinion;
-
-    /** 回退动作选择的目标节点编码，仅用于本次流程动作。 */
-    private String rollbackTargetNodeCode;
-
-    /** 下达弹窗选择的通知接收人，只生成系统通知，不作为下一节点流程办理人。 */
-    private List<Long> noticeUserIds;
-
-    /** Legacy request field for issue notice recipients; not next workflow assignees. */
-    @Deprecated
-    private List<Long> nextAssigneeUserIds;
-
-    /** Runtime workflow node list for frontend display. */
-    private JSONArray workflowNodes;
-
-    private String currentNodeCode;
-
-    private String currentNodeName;
-
-    private Integer currentNodeType;
-
-    private List<Long> currentAssigneeIds;
-
-    private String currentAssigneeName;
-
-    private Integer signMode;
-
-    private Integer completedAssigneeCount;
-
-    private Integer totalAssigneeCount;
-
-    private Boolean canOperate;
-
-    private Boolean canReject;
-
-    /** Whether the current user may withdraw the plan from the confirmation node. */
-    private Boolean canWithdraw;
-
-    private String submitButtonText;
-
-    private List<Long> defaultIssueAssigneeUserIds;
-
-    private JSONArray issueAssigneeOptions;
 }

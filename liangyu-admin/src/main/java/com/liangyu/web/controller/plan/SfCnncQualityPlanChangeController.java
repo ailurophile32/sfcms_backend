@@ -119,10 +119,9 @@ public class SfCnncQualityPlanChangeController extends BaseController
         return toAjax(changeService.updateCnncQualityPlanChange(change, getUsername(), SecurityUtils.getUserId()));
     }
 
-    /** 复制为不带流程实例的新草稿。 */
-    @Log(title = "中核质量计划变更单复制", businessType = BusinessType.INSERT)
-    @PreAuthorize("@ss.hasPermi('planManagement:cnncQualityPlanChange:copy')")
-    @PostMapping("/{changeId}/copy")
+    /** 准备未落库的复制草稿，最终新增仍由新增接口完成。 */
+    @PreAuthorize("@ss.hasPermi('planManagement:cnncQualityPlanChange:copy') and @ss.hasPermi('planManagement:cnncQualityPlanChange:add')")
+    @GetMapping("/{changeId}/copy")
     public AjaxResult copy(@PathVariable Long changeId)
     {
         return success(changeService.copyCnncQualityPlanChange(changeId, getUsername(), SecurityUtils.getUserId()));

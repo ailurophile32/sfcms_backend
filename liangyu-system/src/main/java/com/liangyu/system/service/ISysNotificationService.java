@@ -51,8 +51,6 @@ public interface ISysNotificationService
 
     void syncDqtUpload(Long uploadId);
 
-    void scheduleAreaConfirmTasks(Long instanceId, Integer nodeRound, java.util.Date noticeDate);
-
     void publishJobAggregate(String jobNo, Collection<Long> planIds, int nodeRound,
             Collection<Long> recipientUserIds, String operator);
 

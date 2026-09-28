@@ -9,6 +9,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import com.alibaba.fastjson2.JSONObject;
 import org.springframework.web.multipart.MultipartFile;
 import java.util.List;
+import java.util.Map;
 
 /** 核电质量计划业务服务，负责表单校验、导入及通用流程衔接。 */
 public interface ISfNuclearQualityPlanService
@@ -37,6 +38,10 @@ public interface ISfNuclearQualityPlanService
     /** 返回模板、状态、阶段和业务字典选项。 */
     JSONObject selectNuclearQualityPlanOptions(Long userId);
 
+    /** 按关键词远程查询当前有效模板产品类型。 */
+    List<Map<String, Object>> selectProductTypeOptions(String keyword, String selectedValue, Integer pageNum,
+            Integer pageSize);
+
     /** 新增草稿并执行模板和业务字段校验。 */
     SfNuclearQualityPlan insertNuclearQualityPlan(SfNuclearQualityPlan plan, String operName, Long userId);
 
@@ -49,6 +54,9 @@ public interface ISfNuclearQualityPlanService
 
     /** 查询指定计划所属系列的历史摘要；分页由控制器统一开启。 */
     List<SfNuclearQualityPlan> selectVersionHistory(Long planId);
+
+    /** 准备不带主键、编号、流程和审计信息的未落库复制草稿。 */
+    SfNuclearQualityPlan copyNuclearQualityPlan(Long planId, String operName, Long userId);
 
     /** 保存本阶段内容并发起或推进通用流程。 */
     SfNuclearQualityPlan submitNuclearQualityPlan(Long planId, SfNuclearQualityPlan plan, String operName,

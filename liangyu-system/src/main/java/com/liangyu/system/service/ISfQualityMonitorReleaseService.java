@@ -36,7 +36,7 @@ public interface ISfQualityMonitorReleaseService
     /** 更新当前用户有权编辑的质量监装放行单。 */
     int updateQualityMonitorRelease(SfQualityMonitorRelease release, String operName, Long userId);
 
-    /** 复制为不带流程实例的新草稿，发起人使用复制操作人。 */
+    /** 准备未落库复制草稿；清除主键、编号、流程和审计信息，发起人使用复制操作人。 */
     SfQualityMonitorRelease copyQualityMonitorRelease(Long releaseId, String operName, String initiatorName,
             Long userId);
 

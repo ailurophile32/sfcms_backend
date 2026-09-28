@@ -18,7 +18,7 @@ import lombok.Data;
  * 功能职责：承载厂内工号、项目、协议签订、监理方、见证点数量和附件来源等台账字段。
  * 输入：页面表单、列表筛选条件和 Excel 导入行数据。
  * 输出：台账列表、详情、导出 Excel 行数据和后续业务风险识别依据。
- * 约束：厂内工号及容量和项目名称共同构成台账及导入覆盖的唯一识别口径。
+ * 约束：有效台账按厂内工号及容量全局唯一，产品类型必须来自当前有效见证点模板。
  *
  * @author codex
  */
@@ -32,7 +32,7 @@ public class SfSupervisionAgreement extends BaseEntity
     private Long agreementId;
 
     /** 厂内工号及容量 */
-    @Excel(name = "厂内工号及容量", comment = "必填，与项目名称共同作为导入覆盖的唯一识别口径。")
+    @Excel(name = "厂内工号及容量", comment = "必填，作为有效监造协议和导入覆盖的唯一识别口径。")
     @NotBlank(message = "厂内工号及容量不能为空")
     @Size(max = 100, message = "厂内工号及容量长度不能超过100个字符")
     private String factoryJobNoCapacity;
@@ -41,8 +41,14 @@ public class SfSupervisionAgreement extends BaseEntity
     @Excel(name = "排产情况（P1）", dateFormat = "yyyy-MM-dd", comment = "填写日期格式 yyyy-MM-dd。")
     private Date scheduleP1;
 
+    /** 见证点模板产品类型 */
+    @Excel(name = "产品类型", comment = "必填，仅可填写当前有效见证点模板中的产品类型。")
+    @NotBlank(message = "产品类型不能为空")
+    @Size(max = 100, message = "产品类型长度不能超过100个字符")
+    private String productType;
+
     /** 项目名称 */
-    @Excel(name = "项目名称", comment = "必填，与厂内工号及容量共同作为导入覆盖的唯一识别口径。")
+    @Excel(name = "项目名称", comment = "必填。")
     @NotBlank(message = "项目名称不能为空")
     @Size(max = 200, message = "项目名称长度不能超过200个字符")
     private String projectName;

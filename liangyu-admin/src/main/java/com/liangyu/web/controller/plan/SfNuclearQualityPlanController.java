@@ -72,6 +72,17 @@ public class SfNuclearQualityPlanController extends BaseController
         return success(planService.selectNuclearQualityPlanOptions(SecurityUtils.getUserId()));
     }
 
+    /** 查询本模块可选的当前有效见证点模板产品类型。 */
+    @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:list')")
+    @GetMapping("/product-type-options")
+    public AjaxResult productTypeOptions(@RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String selectedValue,
+            @RequestParam(required = false) Integer pageNum,
+            @RequestParam(required = false) Integer pageSize)
+    {
+        return success(planService.selectProductTypeOptions(keyword, selectedValue, pageNum, pageSize));
+    }
+
     /** 查询详情并计算当前登录用户的办理权限。 */
     @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:query') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).NUCLEAR_QUALITY_PLAN.code())")
     @GetMapping("/{planId}")
@@ -129,6 +140,14 @@ public class SfNuclearQualityPlanController extends BaseController
             throw new ServiceException("当前用户没有草稿编辑权限");
         }
         return toAjax(planService.updateNuclearQualityPlan(plan, getUsername(), SecurityUtils.getUserId()));
+    }
+
+    /** 准备未落库的复制草稿，最终新增仍由新增接口完成。 */
+    @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:copy') and @ss.hasPermi('planManagement:nuclearQualityPlan:add')")
+    @GetMapping("/{planId}/copy")
+    public AjaxResult copy(@PathVariable Long planId)
+    {
+        return success(planService.copyNuclearQualityPlan(planId, getUsername(), SecurityUtils.getUserId()));
     }
 
     /** 升版为独立草稿，原版即时转为只读历史。 */

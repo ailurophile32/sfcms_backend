@@ -13,7 +13,7 @@ import com.liangyu.system.domain.vo.SfSupervisionAgreementCurrentViewExportReque
  * 功能职责：封装监造协议台账的查询、保存、删除、导入和后续业务风险识别。
  * 输入：页面表单、筛选条件、Excel 解析结果、协议联合键列表和当前操作人。
  * 输出：台账数据、数据库影响行数、导入结果或风险识别结果。
- * 约束：厂内工号及容量和项目名称共同保持唯一，字典项只允许使用启用值。
+ * 约束：有效台账按厂内工号及容量全局唯一，字典项和产品类型只允许使用当前有效值。
  *
  * @author codex
  */
@@ -25,6 +25,10 @@ public interface ISfSupervisionAgreementService
      * @return 字典类型和附件策略
      */
     Map<String, Object> selectSupervisionAgreementMeta();
+
+    /** 按关键词远程查询当前有效模板产品类型。 */
+    List<Map<String, Object>> selectProductTypeOptions(String keyword, String selectedValue, Integer pageNum,
+            Integer pageSize);
 
     /**
      * 查询监造协议台账列表。
@@ -86,7 +90,7 @@ public interface ISfSupervisionAgreementService
      * 导入监造协议台账。
      *
      * @param agreementList Excel 解析后的台账列表
-     * @param overwriteExisting 是否覆盖已存在联合键
+     * @param overwriteExisting 是否覆盖已存在工号
      * @param operName 操作人
      * @return 导入结果
      */
@@ -97,7 +101,7 @@ public interface ISfSupervisionAgreementService
      * 带 Excel 行列坐标上下文导入监造协议台账，用于生成字段级错误标注文件。
      *
      * @param agreementList Excel 解析后的台账列表
-     * @param overwriteExisting 是否覆盖已存在联合键
+     * @param overwriteExisting 是否覆盖已存在工号
      * @param operName 操作人
      * @param rowContexts 与 agreementList 顺序一致的 Excel 行列坐标
      * @return 导入结果
@@ -125,7 +129,7 @@ public interface ISfSupervisionAgreementService
     List<Map<String, Object>> selectAgreementRisks(List<SfSupervisionAgreement> agreementKeys);
 
     /**
-     * 检查厂内工号及容量和项目名称联合键是否唯一。
+     * 检查有效厂内工号是否全局唯一。
      *
      * @param agreement 待检查台账
      * @return true 表示唯一，false 表示重复

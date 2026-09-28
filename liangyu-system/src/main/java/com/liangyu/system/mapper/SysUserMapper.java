@@ -105,6 +105,10 @@ public interface SysUserMapper
      */
     public int updateUserAvatar(@Param("userId") Long userId, @Param("avatar") String avatar);
 
+    /** 仅更新当前用户的个人电子签名私有文件标识。 */
+    public int updateUserSignature(@Param("userId") Long userId,
+            @Param("signatureFileName") String signatureFileName);
+
     /**
      * 修改用户状态
      * 

@@ -26,14 +26,41 @@ class TableConfigurationRegistryTest
     void internalWitnessPlanRegistersCurrentBusinessColumns()
     {
         String tableName = "plan-internal-witness-plan";
-        assertEquals(Set.of("jobNo", "projectName", "planBasis", "componentName", "planProcessValue",
-                "witnessPointValue", "witnessPointType", "plannedWitnessDate", "noticeDays", "noticeDate",
+        assertEquals(Set.of("jobNo", "projectName", "productType", "planBasis", "componentName", "planProcessValue",
+                "witnessPointValue", "witnessPointType", "sourcePointName", "plannedWitnessDate", "noticeDays", "noticeDate",
                 "ownerName", "sourceType", "planStatus"), TableConfigurationRegistry.getRegisteredColumnKeys(tableName));
         assertFalse(TableConfigurationRegistry.isRegisteredColumn(tableName, "action"));
         assertFalse(TableConfigurationRegistry.isRegisteredColumn(tableName, "__sfj_table_filler__"));
         TableConfigurationRegistry.TableDefinition table = TableConfigurationRegistry.requireDefinition(tableName);
         assertFalse(table.supportsFormStage(TableConfigurationRegistry.FormStage.ADD));
         assertFalse(table.supportsFormStage(TableConfigurationRegistry.FormStage.EDIT));
+    }
+
+    @Test
+    void witnessProductAndCustomerSourceColumnsAreRegistered()
+    {
+        assertTrue(TableConfigurationRegistry.isRegisteredColumn(
+                "basic-supervision-agreement", "productType"));
+        assertTrue(TableConfigurationRegistry.isRegisteredColumn(
+                "plan-nuclear-quality-plan", "productType"));
+        assertTrue(TableConfigurationRegistry.isRegisteredColumn(
+                "plan-internal-witness-plan", "sourcePointName"));
+        assertTrue(TableConfigurationRegistry.isRegisteredColumn(
+                "plan-internal-witness-plan", "productType"));
+        assertTrue(TableConfigurationRegistry.isRegisteredColumn(
+                "plan-internal-witness-plan", "witnessPointType"));
+    }
+
+    /** 核电质量计划只注册列表业务列，并包含关联变更单派生列。 */
+    @Test
+    void nuclearQualityPlanRegistersChangeSummaryColumns()
+    {
+        String tableName = "plan-nuclear-quality-plan";
+        assertEquals(Set.of("template", "productType", "projectName", "planTitle", "planNo", "subject",
+                "revision", "status", "updateTime", "hasChange", "relatedChangeNo"),
+                TableConfigurationRegistry.getRegisteredColumnKeys(tableName));
+        assertFalse(TableConfigurationRegistry.isRegisteredColumn(tableName, "action"));
+        assertFalse(TableConfigurationRegistry.isRegisteredColumn(tableName, "__sfj_table_filler__"));
     }
 
     /** 供方见证计划只开放列表业务列，避免漏注册或误开放表单配置。 */

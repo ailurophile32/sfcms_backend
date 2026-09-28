@@ -9,10 +9,13 @@ public final class SfInternalWitnessPlanOrderBy
     private static final Map<String, String> ORDER_COLUMNS = Map.ofEntries(
             Map.entry("jobNo", "p.job_no"),
             Map.entry("projectName", "p.project_name"),
+            Map.entry("productType", "p.product_type"),
             Map.entry("planBasis", "p.plan_basis"),
             Map.entry("componentName", "p.component_name"),
             Map.entry("planProcessValue", "p.plan_process_value"),
             Map.entry("witnessPointValue", "p.witness_point_value"),
+            Map.entry("witnessPointType", "p.witness_point_type"),
+            Map.entry("sourcePointName", "p.source_point_name"),
             Map.entry("plannedWitnessDate", "p.planned_witness_date"),
             Map.entry("noticeDays", "p.notice_work_days"),
             Map.entry("noticeDate", "p.notice_date"),

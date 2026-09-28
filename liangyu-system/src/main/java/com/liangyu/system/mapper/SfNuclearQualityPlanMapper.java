@@ -1,6 +1,7 @@
 package com.liangyu.system.mapper;
 
 import com.liangyu.system.domain.SfNuclearQualityPlan;
+import com.liangyu.system.domain.SfCnncQualityPlanChange;
 import java.util.List;
 
 /** 核电质量计划业务表的数据访问接口。 */
@@ -8,6 +9,9 @@ public interface SfNuclearQualityPlanMapper
 {
     /** 查询质量计划列表。 */
     List<SfNuclearQualityPlan> selectNuclearQualityPlanList(SfNuclearQualityPlan plan);
+
+    /** 一次查询指定计划的全部未删除中核变更单，供列表批量补齐关联编号。 */
+    List<SfCnncQualityPlanChange> selectNuclearQualityPlanChangeLinks(Long[] planIds);
 
     /** 按主键查询质量计划。 */
     SfNuclearQualityPlan selectNuclearQualityPlanById(Long planId);

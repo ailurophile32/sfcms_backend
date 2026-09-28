@@ -44,6 +44,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="witnessPointCode" column="witness_point_code"/>
         <result property="witnessPointName" column="witness_point_name"/>
         <result property="witnessPointType" column="witness_point_type"/>
+        <result property="sourcePointName" column="source_point_name"/>
         <result property="planProcess" column="plan_process"/>
         <result property="plannedWitnessDate" column="planned_witness_date"/>
         <result property="expectedFileCount" column="expected_file_count"/>
@@ -106,6 +107,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="witnessPointValue" column="witness_point_value"/>
         <result property="witnessPointName" column="witness_point_name"/>
         <result property="witnessPointType" column="witness_point_type"/>
+        <result property="sourcePointName" column="source_point_name"/>
         <result property="plannedWitnessDate" column="planned_witness_date"/>
     </resultMap>
 
@@ -276,7 +278,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <select id="selectPointsByPackageId" parameterType="Long" resultMap="ArchivePointResult">
         select point_id, package_id, internal_plan_id, witness_point_code, witness_point_name,
-               witness_point_type, plan_process, planned_witness_date, expected_file_count, uploaded_file_count,
+               witness_point_type, source_point_name, plan_process, planned_witness_date, expected_file_count, uploaded_file_count,
                missing_item_note, sort_order, status, del_flag, create_by, create_time,
                update_by, update_time, remark
         from sf_document_archive_point
@@ -286,11 +288,11 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <insert id="insertPoint" parameterType="com.liangyu.system.domain.SfDocumentArchivePoint" useGeneratedKeys="true" keyProperty="pointId">
         insert into sf_document_archive_point(
-            package_id, internal_plan_id, witness_point_code, witness_point_name, witness_point_type, plan_process,
+            package_id, internal_plan_id, witness_point_code, witness_point_name, witness_point_type, source_point_name, plan_process,
             planned_witness_date, expected_file_count, uploaded_file_count, missing_item_note,
             sort_order, status, del_flag, create_by, create_time, update_by, update_time, remark
         ) values (
-            #{packageId}, #{internalPlanId}, #{witnessPointCode}, #{witnessPointName}, #{witnessPointType}, #{planProcess},
+            #{packageId}, #{internalPlanId}, #{witnessPointCode}, #{witnessPointName}, #{witnessPointType}, #{sourcePointName}, #{planProcess},
             #{plannedWitnessDate}, #{expectedFileCount}, #{uploadedFileCount}, #{missingItemsNote},
             #{sortOrder}, #{status}, '0', #{createBy}, sysdate(), #{updateBy}, sysdate(), #{remark}
         )
@@ -448,7 +450,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <select id="selectInternalPlanSnapshot" parameterType="Long" resultMap="InternalWitnessPlanSnapshotResult">
         select p.plan_id, p.source_type, p.job_no, p.project_name,
                p.component_name, p.plan_process_value, p.plan_process_name,
-               p.witness_point_value, p.witness_point_name, p.witness_point_type, p.planned_witness_date
+               p.witness_point_value, p.witness_point_name, p.witness_point_type, p.source_point_name, p.planned_witness_date
         from sf_internal_witness_plan p
         where p.plan_id = #{planId} and p.del_flag = '0'
     </select>
@@ -456,7 +458,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <select id="selectInternalPlansByJobNo" parameterType="String" resultMap="InternalWitnessPlanSnapshotResult">
         select p.plan_id, p.source_type, p.job_no, p.project_name,
                p.component_name, p.plan_process_value, p.plan_process_name,
-               p.witness_point_value, p.witness_point_name, p.witness_point_type, p.planned_witness_date
+               p.witness_point_value, p.witness_point_name, p.witness_point_type, p.source_point_name, p.planned_witness_date
         from sf_internal_witness_plan p
         where p.job_no = #{jobNo} and p.del_flag = '0'
         order by p.planned_witness_date asc, p.plan_id asc

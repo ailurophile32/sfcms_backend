@@ -65,7 +65,7 @@ SELECT '见证通知复制', @witness_notice_menu_id, 5, '#', '', '', '', 1, 0, 
 WHERE @witness_notice_conflict_menu_id IS NULL AND @witness_notice_menu_id IS NOT NULL
   AND NOT EXISTS (SELECT 1 FROM sys_menu WHERE perms = 'planManagement:witnessNotice:copy');
 INSERT INTO sys_menu (menu_name, parent_id, order_num, path, component, query, route_name, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark)
-SELECT '见证通知打印', @witness_notice_menu_id, 6, '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:witnessNotice:print', '#', 'admin', NOW(), '', NULL, '见证通知管理菜单'
+SELECT '见证通知单导出', @witness_notice_menu_id, 6, '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:witnessNotice:print', '#', 'admin', NOW(), '', NULL, '见证通知管理菜单'
 WHERE @witness_notice_conflict_menu_id IS NULL AND @witness_notice_menu_id IS NOT NULL
   AND NOT EXISTS (SELECT 1 FROM sys_menu WHERE perms = 'planManagement:witnessNotice:print');
 INSERT INTO sys_menu (menu_name, parent_id, order_num, path, component, query, route_name, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark)

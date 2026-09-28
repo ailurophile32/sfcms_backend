@@ -17,6 +17,9 @@ public interface SfSupplierWitnessPlanMapper
 
     SfSupplierWitnessPlan selectSupplierWitnessPlanByActiveKey(String activeKey);
 
+    /** 复用有效记录工号索引，四字段规范化比较由服务层完成。 */
+    List<SfSupplierWitnessPlan> selectActiveSupplierWitnessPlansByJobNo(String jobNo);
+
     int insertSupplierWitnessPlan(SfSupplierWitnessPlan plan);
 
     /** 使用 version 条件更新全部可编辑业务字段。 */

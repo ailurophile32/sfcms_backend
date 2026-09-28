@@ -35,34 +35,43 @@
         <result property="delFlag" column="del_flag"/>
     </resultMap>
 
-    <sql id="logColumns">log_id, instance_id, task_id, config_id, flow_code, flow_name, flow_version,
-        form_key, business_id, business_no, node_round, node_index, node_code, node_name, node_type,
-        to_node_code, to_node_name, operator_type, operator_user_id, operator_user_name,
-        operator_role_id, operator_role_name, event_type, result_type, process_content, opinion,
-        detail_json, record_type, operate_time, create_time, del_flag</sql>
+    <sql id="logColumns">l.log_id, l.instance_id, l.task_id, l.config_id, l.flow_code, l.flow_name, l.flow_version,
+        l.form_key, l.business_id, l.business_no, l.node_round, l.node_index, l.node_code, l.node_name, l.node_type,
+        l.to_node_code, l.to_node_name, l.operator_type, l.operator_user_id,
+        coalesce(nullif(u.nick_name, ''), nullif(u.user_name, ''), l.operator_user_name) as operator_user_name,
+        l.operator_role_id, l.operator_role_name, l.event_type, l.result_type, l.process_content, l.opinion,
+        l.detail_json, l.record_type, l.operate_time, l.create_time, l.del_flag</sql>
 
     <select id="selectWorkflowLogList" resultMap="SysWorkflowLogResult">
-        select <include refid="logColumns"/> from sys_workflow_log
+        select <include refid="logColumns"/>
+        from sys_workflow_log l
+        left join sys_user u on u.user_id = l.operator_user_id and u.del_flag = '0'
         <where>
-            del_flag = '0'
-            <if test="instanceId != null">and instance_id = #{instanceId}</if>
-            <if test="flowCode != null and flowCode != ''">and flow_code like concat('%', #{flowCode}, '%')</if>
-            <if test="flowName != null and flowName != ''">and flow_name like concat('%', #{flowName}, '%')</if>
-            <if test="formKey != null">and form_key = #{formKey}</if>
-            <if test="businessNo != null and businessNo != ''">and business_no like concat('%', #{businessNo}, '%')</if>
-            <if test="operatorUserId != null">and operator_user_id = #{operatorUserId}</if>
-            <if test="operatorUserName != null and operatorUserName != ''">and operator_user_name like concat('%', #{operatorUserName}, '%')</if>
-            <if test="eventType != null">and event_type = #{eventType}</if>
-            <if test="params.beginTime != null and params.beginTime != ''">and operate_time &gt;= #{params.beginTime}</if>
-            <if test="params.endTime != null and params.endTime != ''">and operate_time &lt;= #{params.endTime}</if>
+            l.del_flag = '0'
+            <if test="instanceId != null">and l.instance_id = #{instanceId}</if>
+            <if test="flowCode != null and flowCode != ''">and l.flow_code like concat('%', #{flowCode}, '%')</if>
+            <if test="flowName != null and flowName != ''">and l.flow_name like concat('%', #{flowName}, '%')</if>
+            <if test="formKey != null">and l.form_key = #{formKey}</if>
+            <if test="businessNo != null and businessNo != ''">and l.business_no like concat('%', #{businessNo}, '%')</if>
+            <if test="operatorUserId != null">and l.operator_user_id = #{operatorUserId}</if>
+            <if test="operatorUserName != null and operatorUserName != ''">
+                and (u.nick_name like concat('%', #{operatorUserName}, '%')
+                    or u.user_name like concat('%', #{operatorUserName}, '%')
+                    or l.operator_user_name like concat('%', #{operatorUserName}, '%'))
+            </if>
+            <if test="eventType != null">and l.event_type = #{eventType}</if>
+            <if test="params.beginTime != null and params.beginTime != ''">and l.operate_time &gt;= #{params.beginTime}</if>
+            <if test="params.endTime != null and params.endTime != ''">and l.operate_time &lt;= #{params.endTime}</if>
         </where>
-        order by operate_time desc, log_id desc
+        order by l.operate_time desc, l.log_id desc
     </select>
 
     <select id="selectWorkflowLogsByInstanceId" resultMap="SysWorkflowLogResult">
-        select <include refid="logColumns"/> from sys_workflow_log
-        where instance_id = #{instanceId} and del_flag = '0'
-        order by log_id desc
+        select <include refid="logColumns"/>
+        from sys_workflow_log l
+        left join sys_user u on u.user_id = l.operator_user_id and u.del_flag = '0'
+        where l.instance_id = #{instanceId} and l.del_flag = '0'
+        order by l.log_id desc
     </select>
 
     <insert id="insertWorkflowLog" useGeneratedKeys="true" keyProperty="logId">

@@ -25,20 +25,21 @@ import com.liangyu.common.core.page.TableSupport;
 import com.liangyu.common.enums.BusinessType;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.PageUtils;
-import com.liangyu.common.utils.SecurityUtils;
 import com.liangyu.common.utils.poi.ExcelUtil;
-import com.liangyu.framework.web.service.PermissionService;
 import com.liangyu.system.domain.SfInternalWitnessPlan;
 import com.liangyu.system.domain.dto.SfInternalWitnessBackTemplateRequest;
+import com.liangyu.system.domain.dto.SfInternalWitnessAgreementCreateRequest;
+import com.liangyu.system.domain.dto.SfInternalWitnessNuclearCreateRequest;
 import com.liangyu.system.domain.vo.SfInternalWitnessPlanCurrentViewExportRequest;
 import com.liangyu.system.enums.BusinessFormKey;
+import com.liangyu.system.enums.SfInternalWitnessPlanSourceType;
 import com.liangyu.system.service.ISfInternalWitnessPlanService;
 import com.liangyu.system.utils.SfInternalWitnessPlanOrderBy;
 
 /**
  * 厂内见证计划控制器。
  *
- * 功能职责：提供列表、详情、手工建点、来源选取创建、状态流转、附件保存、反存模板、导出和逻辑删除接口。
+ * 功能职责：提供列表、详情、手工建点、来源选取创建、通知单前置维护、附件保存、反存模板、导出和逻辑删除接口。
  * 输入：查询条件、计划表单、来源候选快照、计划ID集合和附件 JSON。
  * 输出：分页列表、候选列表、操作结果或 Excel 文件。
  * 约束：每个操作接口使用独立 @ss.hasPermi 权限，批量操作复用单条操作权限点。
@@ -50,17 +51,14 @@ public class SfInternalWitnessPlanController extends BaseController
     @Autowired
     private ISfInternalWitnessPlanService internalWitnessPlanService;
 
-    @Autowired
-    private PermissionService permissionService;
-
-    @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:list') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).INTERNAL_WITNESS_PLAN.code())")
+    @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:list')")
     @GetMapping("/meta")
     public AjaxResult meta()
     {
         return success(internalWitnessPlanService.selectInternalWitnessPlanMeta());
     }
 
-    @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:list') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).INTERNAL_WITNESS_PLAN.code())")
+    @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:list')")
     @GetMapping("/list")
     public TableDataInfo list(SfInternalWitnessPlan plan,
             @RequestParam(defaultValue = "false") boolean onlyMine)
@@ -68,8 +66,7 @@ public class SfInternalWitnessPlanController extends BaseController
         // 创建人来自登录会话，覆盖客户端查询上下文，避免伪造“仅自己”的归属。
         plan.getParams().put("ledgerCreator", onlyMine ? getUsername() : null);
         startInternalWitnessListPage();
-        List<SfInternalWitnessPlan> list = internalWitnessPlanService.selectInternalWitnessPlanList(plan,
-                SecurityUtils.getUserId());
+        List<SfInternalWitnessPlan> list = internalWitnessPlanService.selectInternalWitnessPlanList(plan);
         return getDataTable(list);
     }
 
@@ -81,39 +78,22 @@ public class SfInternalWitnessPlanController extends BaseController
         PageUtils.startPage(orderBy);
     }
 
-    @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:query') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).INTERNAL_WITNESS_PLAN.code())")
+    @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:query')")
     @GetMapping("/{planId}")
     public AjaxResult getInfo(@PathVariable Long planId)
     {
-        return success(internalWitnessPlanService.selectInternalWitnessPlanById(planId, SecurityUtils.getUserId()));
-    }
-
-    @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:query') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).INTERNAL_WITNESS_PLAN.code())")
-    @GetMapping("/{planId}/workflowHistory")
-    public AjaxResult workflowHistory(@PathVariable Long planId)
-    {
-        return success(internalWitnessPlanService.selectWorkflowHistory(planId));
-    }
-
-    /** 查询下达弹窗中当前工区可通知的质量员远程候选。 */
-    @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:query') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).INTERNAL_WITNESS_PLAN.code())")
-    @GetMapping("/issue-assignee-options")
-    public AjaxResult issueAssigneeOptions(@RequestParam(required = false) String workArea,
-            @RequestParam(required = false) String keyword,
-            @RequestParam(required = false) Integer pageNum,
-            @RequestParam(required = false) Integer pageSize,
-            @RequestParam(required = false) String selectedValue)
-    {
-        return success(internalWitnessPlanService.selectIssueAssigneeOptions(workArea, keyword, selectedValue, pageNum,
-                pageSize));
+        return success(internalWitnessPlanService.selectInternalWitnessPlanById(planId));
     }
 
     @Log(title = "厂内见证计划", businessType = BusinessType.INSERT)
     @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:add')")
     @PostMapping
-    public AjaxResult add(@Validated @RequestBody SfInternalWitnessPlan plan)
+    public AjaxResult add(@Validated @RequestBody SfInternalWitnessPlan plan,
+            @RequestParam(defaultValue = "false") boolean confirmDuplicate)
     {
-        return toAjax(internalWitnessPlanService.insertInternalWitnessPlan(plan, getUsername()));
+        // 普通新增接口只代表手工建点，自动来源必须走各自的服务端重建接口。
+        plan.setSourceType(SfInternalWitnessPlanSourceType.MANUAL.getCode());
+        return toAjax(internalWitnessPlanService.insertInternalWitnessPlan(plan, getUsername(), confirmDuplicate));
     }
 
     @Log(title = "厂内见证计划", businessType = BusinessType.UPDATE)
@@ -130,78 +110,6 @@ public class SfInternalWitnessPlanController extends BaseController
     public AjaxResult remove(@PathVariable Long[] planIds)
     {
         return toAjax(internalWitnessPlanService.deleteInternalWitnessPlanByIds(planIds, getUsername()));
-    }
-
-    @Log(title = "厂内见证计划下达", businessType = BusinessType.UPDATE)
-    @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).INTERNAL_WITNESS_PLAN.code()) or @ss.hasAnyPermi('planManagement:internalWitnessPlan:add,planManagement:internalWitnessPlan:edit')")
-    @PostMapping("/issue")
-    public AjaxResult issue(@RequestBody Long[] planIds)
-    {
-        return toAjax(internalWitnessPlanService.issueInternalWitnessPlanByIds(planIds, getUsername(),
-                SecurityUtils.getUserId(), hasDraftSubmitPermission()));
-    }
-
-    @Log(title = "Internal witness plan issue", businessType = BusinessType.UPDATE)
-    @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).INTERNAL_WITNESS_PLAN.code()) or @ss.hasAnyPermi('planManagement:internalWitnessPlan:add,planManagement:internalWitnessPlan:edit')")
-    @PostMapping("/{planId}/issue")
-    public AjaxResult issueOne(@PathVariable Long planId, @RequestBody SfInternalWitnessPlan plan)
-    {
-        return success(internalWitnessPlanService.issueInternalWitnessPlan(planId, plan, getUsername(),
-                SecurityUtils.getUserId(), hasDraftSubmitPermission()));
-    }
-
-    @Log(title = "厂内见证计划确认", businessType = BusinessType.UPDATE)
-    @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).INTERNAL_WITNESS_PLAN.code())")
-    @PostMapping("/confirm")
-    public AjaxResult confirm(@RequestBody Long[] planIds)
-    {
-        return toAjax(internalWitnessPlanService.confirmInternalWitnessPlanByIds(planIds, getUsername()));
-    }
-
-    @Log(title = "Internal witness plan confirm", businessType = BusinessType.UPDATE)
-    @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).INTERNAL_WITNESS_PLAN.code())")
-    @PostMapping("/{planId}/confirm")
-    public AjaxResult confirmOne(@PathVariable Long planId, @RequestBody(required = false) SfInternalWitnessPlan plan)
-    {
-        return success(internalWitnessPlanService.confirmInternalWitnessPlan(planId, plan, getUsername(),
-                SecurityUtils.getUserId()));
-    }
-
-    @Log(title = "厂内见证计划驳回", businessType = BusinessType.UPDATE)
-    @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).INTERNAL_WITNESS_PLAN.code())")
-    @PostMapping("/{planId}/reject")
-    public AjaxResult rejectOne(@PathVariable Long planId, @RequestBody SfInternalWitnessPlan plan)
-    {
-        return success(internalWitnessPlanService.rejectInternalWitnessPlan(planId, plan, getUsername(),
-                SecurityUtils.getUserId()));
-    }
-
-    /** 按流程配置回退到指定历史节点。 */
-    @Log(title = "厂内见证计划回退", businessType = BusinessType.UPDATE)
-    @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).INTERNAL_WITNESS_PLAN.code())")
-    @PostMapping("/{planId}/rollback")
-    public AjaxResult rollbackOne(@PathVariable Long planId, @RequestBody(required = false) SfInternalWitnessPlan plan)
-    {
-        return success(internalWitnessPlanService.rollbackInternalWitnessPlan(planId, plan, getUsername(),
-                SecurityUtils.getUserId()));
-    }
-
-    @Log(title = "厂内见证计划建通知单", businessType = BusinessType.UPDATE)
-    @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).INTERNAL_WITNESS_PLAN.code())")
-    @PostMapping("/{planId}/generateNotice")
-    public AjaxResult generateNotice(@PathVariable Long planId, @RequestBody(required = false) SfInternalWitnessPlan plan)
-    {
-        return success(internalWitnessPlanService.generateInternalWitnessNotice(planId, plan, getUsername(),
-                SecurityUtils.getUserId()));
-    }
-
-    @Log(title = "厂内见证计划撤回", businessType = BusinessType.UPDATE)
-    @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:query') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).INTERNAL_WITNESS_PLAN.code())")
-    @PostMapping("/withdraw")
-    public AjaxResult withdraw(@RequestBody Long[] planIds)
-    {
-        return toAjax(internalWitnessPlanService.withdrawInternalWitnessPlanByIds(planIds, getUsername(),
-                SecurityUtils.getUserId()));
     }
 
     @Log(title = "厂内见证计划附件", businessType = BusinessType.UPDATE)
@@ -233,9 +141,20 @@ public class SfInternalWitnessPlanController extends BaseController
     @Log(title = "从核电质量计划创建厂内见证计划", businessType = BusinessType.INSERT)
     @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:createFromNuclear')")
     @PostMapping("/createFromNuclear")
-    public AjaxResult createFromNuclear(@RequestBody List<SfInternalWitnessPlan> plans)
+    public AjaxResult createFromNuclear(@RequestBody SfInternalWitnessNuclearCreateRequest request,
+            @RequestParam(defaultValue = "false") boolean confirmDuplicate)
     {
-        return toAjax(internalWitnessPlanService.createFromNuclearPlans(plans, getUsername()));
+        return toAjax(internalWitnessPlanService.createFromNuclearPlans(request, getUsername(), confirmDuplicate));
+    }
+
+    /** 从一条监造协议及其产品类型下的当前模板生成厂内见证计划。 */
+    @Log(title = "从监造协议创建厂内见证计划", businessType = BusinessType.INSERT)
+    @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:createFromAgreement')")
+    @PostMapping("/createFromAgreement")
+    public AjaxResult createFromAgreement(@RequestBody SfInternalWitnessAgreementCreateRequest request,
+            @RequestParam(defaultValue = "false") boolean confirmDuplicate)
+    {
+        return toAjax(internalWitnessPlanService.createFromAgreement(request, getUsername(), confirmDuplicate));
     }
 
     @Log(title = "从生产调度计划创建厂内见证计划", businessType = BusinessType.INSERT)
@@ -279,7 +198,7 @@ public class SfInternalWitnessPlanController extends BaseController
     }
 
     /** 查询手工新建页工号远程下拉选项。 */
-    @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:list') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).INTERNAL_WITNESS_PLAN.code())")
+    @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:list')")
     @GetMapping("/job-options")
     public AjaxResult jobOptions(@RequestParam(required = false) String filter,
             @RequestParam(required = false) Integer pageNum,
@@ -298,15 +217,33 @@ public class SfInternalWitnessPlanController extends BaseController
         return success(internalWitnessPlanService.selectAgreementJobOptions(filter, pageNum, pageSize));
     }
 
+    /** 查询可作为生成来源的唯一有效监造协议记录。 */
+    @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:createFromAgreement')")
+    @GetMapping("/agreement/records")
+    public AjaxResult agreementRecords(@RequestParam(required = false) String filter,
+            @RequestParam(required = false) Integer pageNum,
+            @RequestParam(required = false) Integer pageSize)
+    {
+        return success(internalWitnessPlanService.selectAgreementRecordOptions(filter, pageNum, pageSize));
+    }
+
+    /** 按监造协议产品类型加载当前有效见证点模板。 */
+    @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:createFromAgreement')")
+    @GetMapping("/agreement/{agreementId}/points")
+    public AjaxResult agreementPoints(@PathVariable Long agreementId)
+    {
+        return success(internalWitnessPlanService.selectAgreementPointOptions(agreementId));
+    }
+
     /** 按工号查询监造协议台账项目名称。 */
-    @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:list') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).INTERNAL_WITNESS_PLAN.code())")
+    @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:list')")
     @GetMapping("/agreement-project")
     public AjaxResult agreementProject(@RequestParam String jobNo)
     {
         return success(internalWitnessPlanService.selectAgreementProjectName(jobNo));
     }
 
-    @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:list') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).INTERNAL_WITNESS_PLAN.code())")
+    @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:list')")
     @GetMapping("/template/work-areas")
     public AjaxResult templateWorkAreas()
     {
@@ -314,7 +251,7 @@ public class SfInternalWitnessPlanController extends BaseController
     }
 
     /** 查询反存见证点模板产品类型远程下拉选项。 */
-    @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:list') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).INTERNAL_WITNESS_PLAN.code())")
+    @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:list')")
     @GetMapping("/template/product-type-options")
     public AjaxResult templateProductTypes(@RequestParam(required = false) String keyword,
             @RequestParam(required = false) String selectedValue,
@@ -325,7 +262,7 @@ public class SfInternalWitnessPlanController extends BaseController
                 pageSize));
     }
 
-    @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:list') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).INTERNAL_WITNESS_PLAN.code())")
+    @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:list')")
     @GetMapping("/template/component-tree")
     public AjaxResult templateComponentTree(@RequestParam(required = false) String keyword,
             @RequestParam(required = false) String selectedValue,
@@ -335,7 +272,7 @@ public class SfInternalWitnessPlanController extends BaseController
         return success(internalWitnessPlanService.selectTemplateComponentTree(keyword, selectedValue, pageNum, pageSize));
     }
 
-    @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:list') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).INTERNAL_WITNESS_PLAN.code())")
+    @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:list')")
     @GetMapping("/template/process-options")
     public AjaxResult templateProcesses(@RequestParam String workArea, @RequestParam String componentName)
     {
@@ -343,7 +280,7 @@ public class SfInternalWitnessPlanController extends BaseController
     }
 
     /** 按部件返回模板工序和所属工区，供厂内见证计划级联下拉使用。 */
-    @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:list') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).INTERNAL_WITNESS_PLAN.code())")
+    @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:list')")
     @GetMapping("/template/process-options-by-component")
     public AjaxResult templateProcessesByComponent(@RequestParam String componentName,
             @RequestParam(required = false) String workArea,
@@ -356,7 +293,7 @@ public class SfInternalWitnessPlanController extends BaseController
                 keyword, selectedValue, pageNum, pageSize));
     }
 
-    @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:list') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).INTERNAL_WITNESS_PLAN.code())")
+    @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:list')")
     @GetMapping("/template/witness-point-options")
     public AjaxResult templateWitnessPoints(@RequestParam String workArea, @RequestParam String componentName,
             @RequestParam String planProcess, @RequestParam(required = false) String keyword,
@@ -411,10 +348,4 @@ public class SfInternalWitnessPlanController extends BaseController
         }
     }
 
-    /** 首节点无办理人下达兜底只认新增/编辑菜单权限。 */
-    private boolean hasDraftSubmitPermission()
-    {
-        return permissionService.hasAnyPermi(
-                "planManagement:internalWitnessPlan:add,planManagement:internalWitnessPlan:edit");
-    }
 }

@@ -37,4 +37,7 @@ public interface SfWitnessNoticeMapper
     int updateInternalWitnessNoticeLink(@Param("planId") Long planId, @Param("noticeDate") Date noticeDate,
             @Param("noticeNo") String noticeNo, @Param("planStatus") Integer planStatus,
             @Param("updateBy") String updateBy);
+
+    int clearInternalWitnessNoticeLink(@Param("planId") Long planId, @Param("planStatus") Integer planStatus,
+            @Param("updateBy") String updateBy);
 }

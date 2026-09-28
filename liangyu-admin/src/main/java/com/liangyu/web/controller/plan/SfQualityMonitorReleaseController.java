@@ -133,10 +133,9 @@ public class SfQualityMonitorReleaseController extends BaseController
         return toAjax(releaseService.updateQualityMonitorRelease(release, getUsername(), SecurityUtils.getUserId()));
     }
 
-    /** 复制为不带流程实例的新草稿。 */
-    @Log(title = "质量监装放行复制", businessType = BusinessType.INSERT)
-    @PreAuthorize("@ss.hasPermi('planManagement:qualityMonitorRelease:copy')")
-    @PostMapping("/{releaseId}/copy")
+    /** 准备未落库的复制草稿，最终新增仍由新增接口完成。 */
+    @PreAuthorize("@ss.hasPermi('planManagement:qualityMonitorRelease:copy') and @ss.hasPermi('planManagement:qualityMonitorRelease:add')")
+    @GetMapping("/{releaseId}/copy")
     public AjaxResult copy(@PathVariable Long releaseId)
     {
         return success(releaseService.copyQualityMonitorRelease(releaseId, getUsername(), operatorDisplayName(),

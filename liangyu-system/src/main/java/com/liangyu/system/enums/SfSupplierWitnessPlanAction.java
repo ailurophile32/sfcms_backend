@@ -1,6 +1,6 @@
 package com.liangyu.system.enums;
 
-/** 供方见证计划不可变操作日志的动作编码。 */
+/** 供方见证计划不可变操作日志的动作编码；2/3/4 仅用于解释历史流转记录。 */
 public enum SfSupplierWitnessPlanAction
 {
     CREATE(0, "新建"),

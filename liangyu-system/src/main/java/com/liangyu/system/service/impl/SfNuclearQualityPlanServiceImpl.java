@@ -14,6 +14,7 @@ import com.liangyu.system.domain.vo.SfNuclearQualityPlanUpgradeRequest;
 import com.liangyu.system.domain.SfNuclearQualityPlanEditRecord;
 import com.liangyu.system.mapper.SfNuclearQualityPlanEditRecordMapper;
 import com.liangyu.system.utils.SfNuclearQualityPlanSnapshot;
+import com.liangyu.system.domain.SfCnncQualityPlanChange;
 import com.liangyu.system.domain.SysWorkflowInstance;
 import com.liangyu.system.domain.SysWorkflowTask;
 import com.liangyu.system.domain.vo.CurrentViewExportScope;
@@ -30,9 +31,11 @@ import com.liangyu.system.enums.WorkflowNodeType;
 import com.liangyu.system.enums.WorkflowSignMode;
 import com.liangyu.system.enums.BusinessFormKey;
 import com.liangyu.system.mapper.SfNuclearQualityPlanMapper;
+import com.liangyu.system.mapper.SfWitnessPointTemplateMapper;
 import com.liangyu.system.service.ISfNuclearQualityPlanService;
 import com.liangyu.system.service.ISysFormCodeService;
 import com.liangyu.system.service.ISysWorkflowInstanceService;
+import com.liangyu.system.utils.OptionSearchUtils;
 import org.apache.poi.hwpf.HWPFDocument;
 import org.apache.poi.hwpf.usermodel.*;
 import org.apache.poi.ss.usermodel.Cell;
@@ -115,6 +118,9 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     private SfNuclearQualityPlanEditRecordMapper editRecordMapper;
 
     @Autowired
+    private SfWitnessPointTemplateMapper witnessPointTemplateMapper;
+
+    @Autowired
     private ISysFormCodeService formCodeService;
 
     @Autowired
@@ -124,7 +130,62 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     public List<SfNuclearQualityPlan> selectNuclearQualityPlanList(SfNuclearQualityPlan plan)
     {
         normalizeQuery(plan);
-        return planMapper.selectNuclearQualityPlanList(plan);
+        List<SfNuclearQualityPlan> rows = planMapper.selectNuclearQualityPlanList(plan);
+        enrichChangeSummaries(rows);
+        return rows;
+    }
+
+    /**
+     * 一次批量查询当前结果集的有效中核变更单，避免列表逐行访问数据库。
+     * 广核计划不参与查询，响应固定保持 null / “-”。
+     */
+    private void enrichChangeSummaries(List<SfNuclearQualityPlan> plans)
+    {
+        if (plans == null || plans.isEmpty())
+        {
+            return;
+        }
+        List<Long> cnncPlanIds = plans.stream()
+                .filter(plan -> plan != null && Integer.valueOf(TEMPLATE_CNNC).equals(plan.getTemplateType()))
+                .map(SfNuclearQualityPlan::getPlanId)
+                .filter(java.util.Objects::nonNull)
+                .distinct()
+                .toList();
+        Map<Long, List<SfNuclearQualityPlan.RelatedChange>> changesByPlan = new HashMap<>();
+        if (!cnncPlanIds.isEmpty())
+        {
+            List<SfCnncQualityPlanChange> links = planMapper.selectNuclearQualityPlanChangeLinks(
+                    cnncPlanIds.toArray(Long[]::new));
+            if (links != null)
+            {
+                for (SfCnncQualityPlanChange link : links)
+                {
+                    if (link == null || link.getSourcePlanId() == null || link.getChangeId() == null
+                            || StringUtils.isBlank(link.getChangeNo()))
+                    {
+                        continue;
+                    }
+                    changesByPlan.computeIfAbsent(link.getSourcePlanId(), key -> new ArrayList<>())
+                            .add(new SfNuclearQualityPlan.RelatedChange(link.getChangeId(), link.getChangeNo()));
+                }
+            }
+        }
+        for (SfNuclearQualityPlan plan : plans)
+        {
+            if (plan == null || !Integer.valueOf(TEMPLATE_CNNC).equals(plan.getTemplateType()))
+            {
+                if (plan != null)
+                {
+                    plan.setHasChange(null);
+                    plan.setRelatedChanges(List.of());
+                }
+                continue;
+            }
+            List<SfNuclearQualityPlan.RelatedChange> related = changesByPlan.getOrDefault(
+                    plan.getPlanId(), List.of());
+            plan.setRelatedChanges(related);
+            plan.setHasChange(related.isEmpty() ? 0 : 1);
+        }
     }
 
     @Override
@@ -225,6 +286,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         else
         {
             query.setTemplateType(request.getTemplateType());
+            query.setProductType(trimToNull(request.getProductType()));
             query.setProjectName(trimToNull(request.getProjectName()));
             query.setPlanTitle(trimToNull(request.getPlanTitle()));
             query.setPlanNo(trimToNull(request.getPlanNo()));
@@ -269,7 +331,8 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         String normalizedColumn = switch (requestedColumn)
         {
             case "template", "templateType" -> "templateType";
-            case "projectName", "planTitle", "planNo", "subject", "revision", "status", "updateTime" ->
+            case "productType", "projectName", "planTitle", "planNo", "subject", "revision", "status", "updateTime",
+                    "hasChange", "relatedChangeNo" ->
                 requestedColumn;
             default -> throw badRequest("当前列表不支持排序字段：" + orderByColumn);
         };
@@ -307,12 +370,14 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         return new ArrayList<>(normalized);
     }
 
-    /** 注册核电质量计划当前列表允许导出的八个业务列及页面显示值。 */
+    /** 注册核电质量计划当前列表允许导出的业务列及页面显示值。 */
     private Map<String, CurrentViewExcelExporter.Column<SfNuclearQualityPlan>> currentViewRegistry()
     {
         Map<String, CurrentViewExcelExporter.Column<SfNuclearQualityPlan>> registry = new LinkedHashMap<>();
         registry.put("template", registeredColumn("template", "模板", 90,
             plan -> templateLabel(plan.getTemplateType())));
+        registry.put("productType", registeredColumn("productType", "产品类型", 140,
+            SfNuclearQualityPlan::getProductType));
         registry.put("projectName", registeredColumn("projectName", "项目名称", 180,
             SfNuclearQualityPlan::getProjectName));
         registry.put("planTitle", registeredColumn("planTitle", "计划名称", 260,
@@ -327,6 +392,10 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             SfNuclearQualityPlan::getDisplayStatusLabel));
         registry.put("updateTime", registeredColumn("updateTime", "更新时间", 180,
             plan -> formatCurrentViewDate(displayUpdateTime(plan))));
+        registry.put("hasChange", registeredColumn("hasChange", "是否有变更", 120,
+            SfNuclearQualityPlan::getHasChangeLabel));
+        registry.put("relatedChangeNo", registeredColumn("relatedChangeNo", "关联变更单号", 300,
+            SfNuclearQualityPlan::getRelatedChangeNo));
         return registry;
     }
 
@@ -393,6 +462,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     public SfNuclearQualityPlan selectNuclearQualityPlanById(Long planId, Long userId)
     {
         SfNuclearQualityPlan plan = requireExisting(planId);
+        enrichChangeSummaries(List.of(plan));
         enrichWorkflowSummary(plan);
         plan.setCanOperate(canOperate(plan, userId));
         plan.setCanEditBody(Boolean.TRUE.equals(plan.getCanOperate()) && isBodyEditApproval(plan));
@@ -723,6 +793,16 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         return data;
     }
 
+    /** 模块内远程查询产品类型，数据源只取当前有效见证点模板。 */
+    @Override
+    public List<Map<String, Object>> selectProductTypeOptions(String keyword, String selectedValue, Integer pageNum,
+            Integer pageSize)
+    {
+        return witnessPointTemplateMapper.selectTemplateProductTypeOptions(
+                OptionSearchUtils.normalizeKeyword(keyword), trim(selectedValue),
+                OptionSearchUtils.normalizePageSize(pageSize), OptionSearchUtils.pageOffset(pageNum, pageSize));
+    }
+
     @Override
     @Transactional(rollbackFor = Exception.class)
     public SfNuclearQualityPlan insertNuclearQualityPlan(SfNuclearQualityPlan plan, String operName,
@@ -800,6 +880,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         if (revision.equalsIgnoreCase(StringUtils.trim(old.getRevision())) || planMapper.countVersionRevision(next) > 0)
             throw new ServiceException("同一质量计划的版本号不能重复");
         next.setTemplateType(old.getTemplateType());
+        next.setProductType(old.getProductType());
         next.setProjectName(old.getProjectName());
         next.setPlanTitle(old.getPlanTitle());
         next.setPlanNo(old.getPlanNo());
@@ -824,6 +905,24 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     public List<SfNuclearQualityPlan> selectVersionHistory(Long planId)
     {
         return planMapper.selectVersionHistory(planId);
+    }
+
+    @Override
+    public SfNuclearQualityPlan copyNuclearQualityPlan(Long planId, String operName, Long userId)
+    {
+        // 只准备前端可编辑草稿，不生成编号、不写库、不产生流程或审计痕迹。
+        SfNuclearQualityPlan old = requireExisting(planId);
+        SfNuclearQualityPlan copy = new SfNuclearQualityPlan();
+        copy.setTemplateType(old.getTemplateType());
+        copy.setProductType(old.getProductType());
+        copy.setProjectName(old.getProjectName());
+        copy.setPlanTitle(StringUtils.defaultString(old.getPlanTitle()) + " - 副本");
+        copy.setSubject(old.getSubject());
+        copy.setRevision(old.getRevision());
+        copy.setFormJson(copyFormJson(old, null, copy.getPlanTitle()));
+        copy.setAttachmentJson(old.getAttachmentJson());
+        copy.setRemark(old.getRemark());
+        return copy;
     }
 
     @Override
@@ -1436,6 +1535,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             }
         }
         plan.setProjectName(trimToNull(plan.getProjectName()));
+        plan.setProductType(trimToNull(plan.getProductType()));
         plan.setPlanTitle(trimToNull(plan.getPlanTitle()));
         plan.setPlanNo(trimToNull(plan.getPlanNo()));
         plan.setSubject(trimToNull(plan.getSubject()));
@@ -1446,6 +1546,8 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     private void normalize(SfNuclearQualityPlan plan)
     {
         plan.setTemplateType(normalizeTemplate(plan.getTemplateType()));
+        plan.setProductType(trimToNull(plan.getProductType()));
+        validateProductType(plan.getProductType());
         JSONObject form = readForm(plan.getFormJson());
         JSONObject data = form.getJSONObject("data");
         if (data == null)
@@ -1489,6 +1591,19 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         validateStatus(plan.getStatus());
         plan.setStage(plan.getStage() == null ? STAGE_IMPORT_DISTRIBUTION : plan.getStage());
         plan.setAttachmentJson(StringUtils.isEmpty(plan.getAttachmentJson()) ? "[]" : plan.getAttachmentJson());
+    }
+
+    /** 核电质量计划只保存当前有效模板产品类型，不查询或关联监造协议。 */
+    private void validateProductType(String productType)
+    {
+        if (StringUtils.isEmpty(productType))
+        {
+            throw new ServiceException("产品类型不能为空");
+        }
+        if (witnessPointTemplateMapper.countActiveTemplatesByProductType(productType) <= 0)
+        {
+            throw new ServiceException("产品类型[" + productType + "]在当前有效见证点模板中不存在");
+        }
     }
 
     private Integer normalizeTemplate(Integer value)
@@ -2870,6 +2985,35 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     }
 
     /** 为新版独立解析正文，保留历史版本表并清除本次重新审批所需的签名事实。 */
+    private String copyFormJson(SfNuclearQualityPlan old, String planNo, String planTitle)
+    {
+        // 复制保留业务内容但重置评审痕迹，并追加新的升版记录。
+        JSONObject form = readForm(old.getFormJson());
+        JSONObject data = form.getJSONObject("data");
+        if (data == null)
+        {
+            data = new JSONObject();
+            form.put("data", data);
+        }
+        data.put("planTitle", planTitle);
+        data.put("qualityPlanNo", planNo);
+        if (Integer.valueOf(TEMPLATE_CGN).equals(old.getTemplateType()))
+        {
+            data.put("internalFileNo", planNo);
+            clearCoverOperator(data, COVER_DRAFTED_BY);
+            clearCoverOperator(data, COVER_CHECKED_BY);
+            clearCoverOperator(data, COVER_REVIEWED_BY);
+            clearCoverOperator(data, COVER_APPROVED_BY);
+        }
+        else
+        {
+            data.put("fileNo", planNo);
+            data.put("internalNo", planNo);
+        }
+        form.put("review", new JSONObject());
+        return JSON.toJSONString(form);
+    }
+
     private String upgradeFormJson(SfNuclearQualityPlan old, String revision, String content, String reason, String operator)
     {
         JSONObject form = readForm(old.getFormJson());

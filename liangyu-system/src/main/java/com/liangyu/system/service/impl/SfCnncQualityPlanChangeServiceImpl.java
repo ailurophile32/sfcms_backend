@@ -464,9 +464,9 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
     }
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
     public SfCnncQualityPlanChange copyCnncQualityPlanChange(Long changeId, String operName, Long userId)
     {
+        // 只准备前端可编辑草稿，不生成编号、不写库、不产生流程或审计痕迹。
         SfCnncQualityPlanChange old = requireExisting(changeId);
         SfCnncQualityPlanChange copy = new SfCnncQualityPlanChange();
         copy.setSourcePlanId(old.getSourcePlanId());
@@ -483,7 +483,7 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
         copy.setFormJson(old.getFormJson());
         copy.setAttachmentJson(old.getAttachmentJson());
         copy.setRemark(old.getRemark());
-        return insertCnncQualityPlanChange(copy, operName, userId);
+        return copy;
     }
 
     @Override

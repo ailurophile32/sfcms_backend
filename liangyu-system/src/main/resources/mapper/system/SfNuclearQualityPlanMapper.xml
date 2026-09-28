@@ -7,6 +7,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <resultMap type="com.liangyu.system.domain.SfNuclearQualityPlan" id="SfNuclearQualityPlanResult">
         <id     property="planId"              column="plan_id"              />
         <result property="templateType"        column="template_type"        />
+        <result property="productType"         column="product_type"         />
         <result property="projectName"         column="project_name"         />
         <result property="planTitle"           column="plan_title"           />
         <result property="planNo"              column="plan_no"              />
@@ -33,6 +34,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="remark"              column="remark"               />
     </resultMap>
 
+    <resultMap type="com.liangyu.system.domain.SfCnncQualityPlanChange" id="SfNuclearQualityPlanChangeLinkResult">
+        <id property="changeId" column="change_id" />
+        <result property="sourcePlanId" column="source_plan_id" />
+        <result property="changeNo" column="change_no" />
+    </resultMap>
+
     <!-- 列表、精确筛选、全文搜索和导出复用同一状态表达式；历史已关闭优先保留。 -->
     <sql id="displayStatusExpression">
         case
@@ -49,10 +56,29 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         end
     </sql>
 
+    <!-- 中核计划按全部未删除变更单派生列表摘要；广核始终不参与关联。 -->
+    <sql id="hasChangeSortExpression">
+        case
+            when p.template_type != 1 then 0
+            when exists (
+                select 1 from sf_cnnc_quality_plan_change c
+                where c.source_plan_id = p.plan_id and c.del_flag = '0'
+            ) then 2
+            else 1
+        end
+    </sql>
+
+    <sql id="latestChangeIdExpression">
+        (select max(c.change_id) from sf_cnnc_quality_plan_change c
+         where p.template_type = 1 and c.source_plan_id = p.plan_id and c.del_flag = '0')
+    </sql>
+
     <sql id="selectNuclearQualityPlanVo">
-        select p.plan_id, p.version_root_id, p.previous_plan_id, p.next_plan_id, p.template_type,
+        select p.plan_id, p.version_root_id, p.previous_plan_id, p.next_plan_id, p.template_type, p.product_type,
                p.project_name, p.plan_title, p.plan_no, p.subject, p.revision,
                p.status, <include refid="displayStatusExpression"/> as display_status,
+               <include refid="hasChangeSortExpression"/> as has_change_sort,
+               <include refid="latestChangeIdExpression"/> as latest_change_id,
                p.stage, p.workflow_instance_id, i.current_node_code, i.current_node_type, i.current_node_name, i.current_assignee_name,
                p.form_json, p.attachment_json, p.del_flag, p.create_by, p.create_time, p.update_by, p.update_time, p.remark
         from sf_nuclear_quality_plan p
@@ -60,9 +86,11 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </sql>
 
     <sql id="selectNuclearQualityPlanVoExport">
-        select p.plan_id, p.version_root_id, p.previous_plan_id, p.next_plan_id, p.template_type,
+        select p.plan_id, p.version_root_id, p.previous_plan_id, p.next_plan_id, p.template_type, p.product_type,
                p.project_name, p.plan_title, p.plan_no, p.subject, p.revision,
                p.status, <include refid="displayStatusExpression"/> as display_status,
+               <include refid="hasChangeSortExpression"/> as has_change_sort,
+               <include refid="latestChangeIdExpression"/> as latest_change_id,
                p.stage, p.workflow_instance_id, i.current_node_code, i.current_node_type, i.current_node_name, i.current_assignee_name,
                p.del_flag, p.create_by, p.create_time, p.update_by, p.update_time, p.remark
         from sf_nuclear_quality_plan p
@@ -81,6 +109,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <where>
             p.del_flag = '0' AND p.next_plan_id is null
             <if test="templateType != null">AND p.template_type = #{templateType}</if>
+            <if test="productType != null and productType != ''">AND p.product_type = #{productType}</if>
             <if test="status != null">AND p.status = #{status}</if>
             <if test="displayStatus != null">AND (<include refid="displayStatusExpression"/>) = #{displayStatus}</if>
             <if test="projectName != null and projectName != ''">AND p.project_name like concat('%', #{projectName}, '%')</if>
@@ -98,6 +127,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                     cast(p.template_type as char) like concat('%', #{filter}, '%')
                     OR case p.template_type when 0 then '广核' when 1 then '中核' end like concat('%', #{filter}, '%')
                     OR p.project_name like concat('%', #{filter}, '%')
+                    OR p.product_type like concat('%', #{filter}, '%')
                     OR p.plan_title like concat('%', #{filter}, '%')
                     OR p.plan_no like concat('%', #{filter}, '%')
                     OR p.subject like concat('%', #{filter}, '%')
@@ -112,6 +142,20 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                     OR cast(p.stage as char) like concat('%', #{filter}, '%')
                     OR i.current_node_name like concat('%', #{filter}, '%')
                     OR i.current_assignee_name like concat('%', #{filter}, '%')
+                    OR case
+                        when p.template_type != 1 then '-'
+                        when exists (
+                            select 1 from sf_cnnc_quality_plan_change c
+                            where c.source_plan_id = p.plan_id and c.del_flag = '0'
+                        ) then '是'
+                        else '否'
+                    end like concat('%', #{filter}, '%')
+                    OR (p.template_type = 1 and exists (
+                        select 1 from sf_cnnc_quality_plan_change c
+                        where c.source_plan_id = p.plan_id
+                          and c.del_flag = '0'
+                          and c.change_no like concat('%', #{filter}, '%')
+                    ))
                     OR date_format(p.update_time, '%Y-%m-%d %H:%i:%s') like concat('%', #{filter}, '%')
                 )
             </if>
@@ -119,12 +163,15 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         order by
         <choose>
             <when test="params.exportOrderByColumn == 'templateType'">p.template_type</when>
+            <when test="params.exportOrderByColumn == 'productType'">p.product_type</when>
             <when test="params.exportOrderByColumn == 'projectName'">p.project_name</when>
             <when test="params.exportOrderByColumn == 'planTitle'">p.plan_title</when>
             <when test="params.exportOrderByColumn == 'planNo'">p.plan_no</when>
             <when test="params.exportOrderByColumn == 'subject'">p.subject</when>
             <when test="params.exportOrderByColumn == 'revision'">p.revision</when>
             <when test="params.exportOrderByColumn == 'status'">display_status</when>
+            <when test="params.exportOrderByColumn == 'hasChange'">has_change_sort</when>
+            <when test="params.exportOrderByColumn == 'relatedChangeNo'">latest_change_id</when>
             <when test="params.exportOrderByColumn == 'updateTime'">p.update_time</when>
             <otherwise>p.plan_id</otherwise>
         </choose>
@@ -137,6 +184,17 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             </when>
             <otherwise>desc</otherwise>
         </choose>
+    </select>
+
+    <select id="selectNuclearQualityPlanChangeLinks" parameterType="Long" resultMap="SfNuclearQualityPlanChangeLinkResult">
+        select c.source_plan_id, c.change_id, c.change_no
+        from sf_cnnc_quality_plan_change c
+        where c.del_flag = '0'
+          and c.source_plan_id in
+          <foreach collection="array" item="planId" open="(" separator="," close=")">
+              #{planId}
+          </foreach>
+        order by c.source_plan_id, c.change_id desc
     </select>
 
     <select id="selectNuclearQualityPlanById" parameterType="Long" resultMap="SfNuclearQualityPlanResult">
@@ -156,7 +214,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <!-- 流程办理时锁定业务单，防止旧阶段页面覆盖已推进状态。 -->
     <select id="selectNuclearQualityPlanByIdForUpdate" parameterType="Long" resultMap="SfNuclearQualityPlanResult">
-        select p.plan_id, p.version_root_id, p.previous_plan_id, p.next_plan_id, p.template_type,
+        select p.plan_id, p.version_root_id, p.previous_plan_id, p.next_plan_id, p.template_type, p.product_type,
                p.project_name, p.plan_title, p.plan_no, p.subject, p.revision,
                p.status, p.stage, p.workflow_instance_id,
                p.form_json, p.attachment_json, p.del_flag, p.create_by, p.create_time,
@@ -189,13 +247,13 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <insert id="insertNuclearQualityPlan" parameterType="com.liangyu.system.domain.SfNuclearQualityPlan" useGeneratedKeys="true" keyProperty="planId">
         insert into sf_nuclear_quality_plan(
             version_root_id, previous_plan_id,
-            template_type, project_name, plan_title, plan_no, subject, revision, status, stage,
+            template_type, product_type, project_name, plan_title, plan_no, subject, revision, status, stage,
             workflow_instance_id, form_json, attachment_json,
             del_flag, remark,
             <if test="createBy != null and createBy != ''">create_by,</if>
             create_time, update_time
         ) values (#{versionRootId}, #{previousPlanId},
-            #{templateType}, #{projectName}, #{planTitle}, #{planNo}, #{subject}, #{revision}, #{status}, #{stage},
+            #{templateType}, #{productType}, #{projectName}, #{planTitle}, #{planNo}, #{subject}, #{revision}, #{status}, #{stage},
             #{workflowInstanceId}, #{formJson}, #{attachmentJson},
             #{delFlag}, #{remark},
             <if test="createBy != null and createBy != ''">#{createBy},</if>
@@ -207,6 +265,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         update sf_nuclear_quality_plan
         <set>
             template_type = #{templateType},
+            product_type = #{productType},
             project_name = #{projectName},
             plan_title = #{planTitle},
             plan_no = #{planNo},

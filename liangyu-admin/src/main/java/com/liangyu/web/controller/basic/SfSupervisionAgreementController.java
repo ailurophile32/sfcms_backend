@@ -92,6 +92,17 @@ public class SfSupervisionAgreementController extends BaseController
         return success(agreementService.selectSupervisionAgreementMeta());
     }
 
+    /** 查询本模块可选的当前有效见证点模板产品类型。 */
+    @PreAuthorize("@ss.hasPermi('basicSettings:supervisionAgreement:list')")
+    @GetMapping("/product-type-options")
+    public AjaxResult productTypeOptions(@RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String selectedValue,
+            @RequestParam(required = false) Integer pageNum,
+            @RequestParam(required = false) Integer pageSize)
+    {
+        return success(agreementService.selectProductTypeOptions(keyword, selectedValue, pageNum, pageSize));
+    }
+
     /**
      * 查询监造协议台账列表。
      *

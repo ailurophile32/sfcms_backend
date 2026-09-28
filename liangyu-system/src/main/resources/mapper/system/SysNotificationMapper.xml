@@ -253,29 +253,19 @@
               WHERE p.plan_id = n.business_id AND p.del_flag = '0' AND p.plan_status IN
                 <foreach collection="internalAdvancePlanStatuses" item="status" open="(" separator="," close=")">#{status}</foreach>
                 AND p.notice_date IS NOT NULL
-                AND (p.owner_user_id = n.recipient_user_id OR EXISTS (
-                  SELECT 1 FROM sys_workflow_log l
-                  WHERE l.instance_id = p.workflow_instance_id AND l.node_index = 0
-                    AND l.event_type = 1 AND l.result_type = 1 AND l.del_flag = '0'
-                    AND l.operator_user_id = n.recipient_user_id
-                    AND l.log_id = (
-                      SELECT MAX(l2.log_id) FROM sys_workflow_log l2
-                      WHERE l2.instance_id = p.workflow_instance_id AND l2.node_index = 0
-                        AND l2.event_type = 1 AND l2.result_type = 1 AND l2.del_flag = '0'
-                    )
-                ))
+                AND p.owner_user_id = n.recipient_user_id
             ))
             OR (n.rule_code = 'IWP_UNLINKED_NOTICE' AND EXISTS (
               SELECT 1
               FROM sf_internal_witness_plan p
-              INNER JOIN sys_workflow_instance i ON i.instance_id = p.workflow_instance_id AND i.del_flag = '0'
-              INNER JOIN sys_workflow_task t ON t.instance_id = i.instance_id AND t.node_round = i.current_node_round
-                AND t.record_type = #{taskRecordType} AND t.task_status = #{pendingTaskStatus} AND t.del_flag = '0'
-              INNER JOIN sys_user u ON u.user_id = t.assignee_user_id AND u.status = '0' AND u.del_flag = '0'
+              INNER JOIN sys_user u ON u.user_id = p.owner_user_id AND u.status = '0' AND u.del_flag = '0'
               WHERE p.plan_id = n.business_id AND p.del_flag = '0'
                 AND p.plan_status = #{unlinkedNoticePlanStatus}
-                AND (p.linked_notice_no IS NULL OR p.linked_notice_no = '')
-                AND t.assignee_user_id = n.recipient_user_id
+                AND p.owner_user_id = n.recipient_user_id
+                AND NOT EXISTS (
+                  SELECT 1 FROM sf_witness_notice wn
+                  WHERE wn.internal_plan_id = p.plan_id AND wn.del_flag = '0' AND wn.status != 3
+                )
             ))
             OR n.rule_code NOT IN ('WITNESS_ADVANCE_INTERNAL', 'IWP_UNLINKED_NOTICE')
           )
@@ -523,7 +513,7 @@
            recipient_name_snapshot, title, content, priority, payload_json, trigger_time,
            notification_status, active_time, read_status, revision, create_by, create_time, update_by, update_time)
         SELECT r.rule_code, 'INTERNAL_WITNESS_PLAN', p.plan_id, CAST(p.plan_id AS CHAR), 5,
-               recipient.user_id, COALESCE(u.nick_name, ''), '见证计划提前通知',
+               p.owner_user_id, COALESCE(u.nick_name, ''), '见证计划提前通知',
                CONCAT('工号 ', COALESCE(p.job_no, '-'), ' 的厂内见证计划即将到达通知时刻。'),
                0, JSON_OBJECT('planId', p.plan_id, 'jobNo', p.job_no, 'projectName', p.project_name),
                <include refid="internalAdvanceTriggerTime"/>,
@@ -533,25 +523,7 @@
                #{unreadReadStatus}, 0, 'reconcile', NOW(), 'reconcile', NOW()
         FROM sf_internal_witness_plan p
         INNER JOIN sys_notification_rule r ON r.rule_code = 'WITNESS_ADVANCE_INTERNAL' AND r.enabled_flag = 1
-        INNER JOIN (
-          SELECT owner.plan_id, owner.owner_user_id user_id
-          FROM sf_internal_witness_plan owner
-          WHERE owner.owner_user_id IS NOT NULL
-          <if test="businessId != null">AND owner.plan_id = #{businessId}</if>
-          UNION
-          SELECT issued.plan_id, log.operator_user_id user_id
-          FROM sf_internal_witness_plan issued
-          INNER JOIN sys_workflow_log log ON log.instance_id = issued.workflow_instance_id
-            AND log.node_index = 0 AND log.event_type = 1 AND log.result_type = 1 AND log.del_flag = '0'
-          WHERE log.operator_user_id IS NOT NULL
-            AND log.log_id = (
-              SELECT MAX(latest.log_id) FROM sys_workflow_log latest
-              WHERE latest.instance_id = issued.workflow_instance_id AND latest.node_index = 0
-                AND latest.event_type = 1 AND latest.result_type = 1 AND latest.del_flag = '0'
-            )
-          <if test="businessId != null">AND issued.plan_id = #{businessId}</if>
-        ) recipient ON recipient.plan_id = p.plan_id
-        INNER JOIN sys_user u ON u.user_id = recipient.user_id AND u.status = '0' AND u.del_flag = '0'
+        INNER JOIN sys_user u ON u.user_id = p.owner_user_id AND u.status = '0' AND u.del_flag = '0'
         WHERE p.del_flag = '0' AND p.plan_status IN
         <foreach collection="internalAdvancePlanStatuses" item="status" open="(" separator="," close=")">#{status}</foreach>
           AND p.notice_date IS NOT NULL
@@ -570,19 +542,7 @@
           <if test="businessId != null">AND n.business_id = #{businessId}</if>
           AND (r.enabled_flag != 1 OR p.plan_id IS NULL OR p.plan_status NOT IN
                <foreach collection="internalAdvancePlanStatuses" item="status" open="(" separator="," close=")">#{status}</foreach>
-               OR p.notice_date IS NULL OR NOT (
-                 p.owner_user_id = n.recipient_user_id OR EXISTS (
-                   SELECT 1 FROM sys_workflow_log l
-                   WHERE l.instance_id = p.workflow_instance_id AND l.node_index = 0
-                     AND l.event_type = 1 AND l.result_type = 1 AND l.del_flag = '0'
-                     AND l.operator_user_id = n.recipient_user_id
-                     AND l.log_id = (
-                       SELECT MAX(l2.log_id) FROM sys_workflow_log l2
-                       WHERE l2.instance_id = p.workflow_instance_id AND l2.node_index = 0
-                         AND l2.event_type = 1 AND l2.result_type = 1 AND l2.del_flag = '0'
-                     )
-                 )
-               )
+               OR p.notice_date IS NULL OR NOT (p.owner_user_id &lt;=&gt; n.recipient_user_id)
                OR NOT EXISTS (SELECT 1 FROM sys_user u WHERE u.user_id = n.recipient_user_id
                               AND u.status = '0' AND u.del_flag = '0'))
     </update>
@@ -613,7 +573,7 @@
            recipient_name_snapshot, title, content, priority, payload_json, trigger_time,
            notification_status, active_time, read_status, revision, create_by, create_time, update_by, update_time)
         SELECT r.rule_code, 'INTERNAL_WITNESS_PLAN', p.plan_id, CAST(p.plan_id AS CHAR), 5,
-               t.assignee_user_id, t.assignee_user_name, '未关联通知单预警',
+               p.owner_user_id, COALESCE(u.nick_name, ''), '未关联通知单预警',
                CONCAT('工号 ', COALESCE(p.job_no, '-'), ' 的厂内见证计划尚未关联通知单。'),
                2, JSON_OBJECT('planId', p.plan_id, 'jobNo', p.job_no, 'projectName', p.project_name),
                TIMESTAMP(DATE_SUB(DATE(p.planned_witness_date), INTERVAL
@@ -627,11 +587,12 @@
         FROM sf_internal_witness_plan p
         INNER JOIN sys_notification_rule r ON r.rule_code = 'IWP_UNLINKED_NOTICE' AND r.enabled_flag = 1
         LEFT JOIN sys_notification_rule w ON w.rule_code = 'WITNESS_ADVANCE_INTERNAL'
-        INNER JOIN sys_workflow_instance i ON i.instance_id = p.workflow_instance_id AND i.del_flag = '0'
-        INNER JOIN sys_workflow_task t ON t.instance_id = i.instance_id AND t.node_round = i.current_node_round
-          AND t.record_type = #{taskRecordType} AND t.task_status = #{pendingTaskStatus} AND t.del_flag = '0'
+        INNER JOIN sys_user u ON u.user_id = p.owner_user_id AND u.status = '0' AND u.del_flag = '0'
         WHERE p.del_flag = '0' AND p.plan_status = #{unlinkedNoticePlanStatus} AND p.planned_witness_date IS NOT NULL
-          AND (p.linked_notice_no IS NULL OR p.linked_notice_no = '')
+          AND NOT EXISTS (
+            SELECT 1 FROM sf_witness_notice wn
+            WHERE wn.internal_plan_id = p.plan_id AND wn.del_flag = '0' AND wn.status != 3
+          )
         <if test="businessId != null">AND p.plan_id = #{businessId}</if>
         <include refid="businessNotificationUpsert"/>
     </insert>
@@ -646,14 +607,10 @@
           <foreach collection="openNotificationStatuses" item="status" open="(" separator="," close=")">#{status}</foreach>
           <if test="businessId != null">AND n.business_id = #{businessId}</if>
           AND (r.enabled_flag != 1 OR p.plan_id IS NULL OR p.plan_status != #{unlinkedNoticePlanStatus}
-               OR (p.linked_notice_no IS NOT NULL AND p.linked_notice_no != '')
-               OR NOT EXISTS (
-                 SELECT 1 FROM sys_workflow_instance wi
-                 INNER JOIN sys_workflow_task wt ON wt.instance_id = wi.instance_id
-                   AND wt.node_round = wi.current_node_round AND wt.record_type = #{taskRecordType}
-                   AND wt.task_status = #{pendingTaskStatus} AND wt.del_flag = '0'
-                 WHERE wi.instance_id = p.workflow_instance_id AND wi.del_flag = '0'
-                   AND wt.assignee_user_id = n.recipient_user_id
+               OR NOT (p.owner_user_id &lt;=&gt; n.recipient_user_id)
+               OR EXISTS (
+                 SELECT 1 FROM sf_witness_notice wn
+                 WHERE wn.internal_plan_id = p.plan_id AND wn.del_flag = '0' AND wn.status != 3
                ))
     </update>
 
@@ -778,64 +735,6 @@
         WHERE update_time &gt;= #{since} AND notification_status = #{activeNotificationStatus}
           AND read_status = #{unreadReadStatus}
     </select>
-
-    <update id="scheduleAreaConfirmTasks">
-        UPDATE sys_workflow_task t
-        LEFT JOIN sys_notification_rule r ON r.rule_code = 'TODO_DUE_SOON'
-        SET t.due_soon_time = <include refid="workflowTaskDueSoonFromParamNotify"/>,
-            t.deadline_remind_stage = CASE
-              WHEN t.notify_time IS NOT NULL AND t.due_time IS NOT NULL
-                   AND TIMESTAMP(DATE_ADD(DATE(#{notifyTime}),
-                         INTERVAL <include refid="workflowTaskDeadlineDays"/> + 1 DAY)) &lt;= NOW() THEN 2
-              WHEN <include refid="workflowTaskDueSoonFromParamNotify"/> IS NOT NULL
-                   AND <include refid="workflowTaskDueSoonFromParamNotify"/> &lt;= NOW()
-                   AND TIMESTAMP(DATE_ADD(DATE(#{notifyTime}),
-                         INTERVAL <include refid="workflowTaskDeadlineDays"/> + 1 DAY)) &gt; NOW() THEN 1
-              ELSE 0 END,
-            t.due_time = CASE
-              WHEN t.notify_time IS NOT NULL AND t.due_time IS NOT NULL
-              THEN TIMESTAMP(DATE_ADD(DATE(#{notifyTime}),
-                     INTERVAL <include refid="workflowTaskDeadlineDays"/> + 1 DAY))
-              ELSE t.due_time END,
-            t.notify_time = #{notifyTime}, t.notify_status = #{notifyStatus}, t.update_time = NOW()
-        WHERE t.instance_id = #{instanceId} AND t.node_round = #{nodeRound}
-          AND t.record_type = #{taskRecordType} AND t.action_code = 'issueNotice'
-          AND t.task_status = #{pendingTaskStatus} AND t.del_flag = '0'
-    </update>
-
-    <!-- 规则保存后只重算当前确认节点中尚未展示的待办，避免改写已激活和历史任务。 -->
-    <update id="reconcilePendingAreaConfirmTasks">
-        UPDATE sys_workflow_task t
-        INNER JOIN sys_workflow_instance i ON i.instance_id = t.instance_id
-          AND i.current_node_index = 1 AND i.current_node_round = t.node_round AND i.del_flag = '0'
-        INNER JOIN sf_internal_witness_plan p ON p.workflow_instance_id = i.instance_id
-          AND p.plan_status = #{confirmingPlanStatus} AND p.notice_date IS NOT NULL AND p.del_flag = '0'
-        INNER JOIN sys_notification_rule a ON a.rule_code = 'IWP_AREA_CONFIRM_LEAD' AND a.enabled_flag = 1
-        LEFT JOIN sys_notification_rule w ON w.rule_code = 'WITNESS_ADVANCE_INTERNAL'
-        LEFT JOIN sys_notification_rule r ON r.rule_code = 'TODO_DUE_SOON'
-        SET t.due_soon_time = <include refid="workflowTaskDueSoonFromAreaConfirm"/>,
-            t.deadline_remind_stage = CASE
-              WHEN t.notify_time IS NOT NULL AND t.due_time IS NOT NULL
-                   AND TIMESTAMP(DATE_ADD(DATE(<include refid="areaConfirmTriggerTime"/>),
-                         INTERVAL <include refid="workflowTaskDeadlineDays"/> + 1 DAY)) &lt;= NOW() THEN 2
-              WHEN <include refid="workflowTaskDueSoonFromAreaConfirm"/> IS NOT NULL
-                   AND <include refid="workflowTaskDueSoonFromAreaConfirm"/> &lt;= NOW()
-                   AND TIMESTAMP(DATE_ADD(DATE(<include refid="areaConfirmTriggerTime"/>),
-                         INTERVAL <include refid="workflowTaskDeadlineDays"/> + 1 DAY)) &gt; NOW() THEN 1
-              ELSE 0 END,
-            t.due_time = CASE
-              WHEN t.notify_time IS NOT NULL AND t.due_time IS NOT NULL
-              THEN TIMESTAMP(DATE_ADD(DATE(<include refid="areaConfirmTriggerTime"/>),
-                     INTERVAL <include refid="workflowTaskDeadlineDays"/> + 1 DAY))
-              ELSE t.due_time END,
-            t.notify_time = <include refid="areaConfirmTriggerTime"/>,
-            t.notify_status = IF(<include refid="areaConfirmTriggerTime"/> &lt;= NOW(),
-                #{activeNotifyStatus}, #{waitingNotifyStatus}),
-            t.update_time = NOW()
-        WHERE t.node_index = 1 AND t.record_type = #{taskRecordType} AND t.action_code = 'issueNotice'
-          AND t.task_status = #{pendingTaskStatus}
-          AND t.notify_status = #{waitingNotifyStatus} AND t.del_flag = '0'
-    </update>
 
     <update id="activateDueWorkflowTasks">
         UPDATE sys_workflow_task

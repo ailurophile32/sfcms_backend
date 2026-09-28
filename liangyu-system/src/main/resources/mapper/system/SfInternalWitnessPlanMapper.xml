@@ -22,6 +22,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="witnessPointValue"  column="witness_point_value" />
         <result property="witnessPointName"   column="witness_point_name"  />
         <result property="witnessPointType"   column="witness_point_type"  />
+        <result property="sourcePointName"    column="source_point_name"   />
+        <result property="productType"        column="product_type"        />
         <result property="plannedWitnessDate" column="planned_witness_date"/>
         <result property="noticeDays"         column="notice_days"        />
         <result property="noticeDate"         column="notice_date"         />
@@ -58,10 +60,10 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <sql id="selectInternalWitnessPlanVo">
         select p.plan_id, p.source_type, p.source_plan_id, p.source_detail_id, p.source_row_key,
-               p.template_id, p.workflow_instance_id, p.active_key, p.job_no, p.project_name,
+               p.template_id, p.workflow_instance_id, p.active_key, p.job_no, p.project_name, p.product_type,
                p.plan_basis,
                p.component_name, p.plan_process_value, p.plan_process_name,
-               p.witness_point_value, p.witness_point_name, p.witness_point_type,
+               p.witness_point_value, p.witness_point_name, p.witness_point_type, p.source_point_name,
                p.planned_witness_date, p.notice_work_days as notice_days, p.notice_date,
                p.owner_user_id, p.owner_name,
                p.plan_status, p.witness_result, p.is_ab, p.work_area_value, p.work_area_name,
@@ -74,10 +76,10 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <sql id="selectInternalWitnessPlanVoExport">
         select p.plan_id, p.source_type, p.source_plan_id, p.source_detail_id, p.source_row_key,
-               p.template_id, p.workflow_instance_id, p.active_key, p.job_no, p.project_name,
+               p.template_id, p.workflow_instance_id, p.active_key, p.job_no, p.project_name, p.product_type,
                p.plan_basis,
                p.component_name, p.plan_process_value, p.plan_process_name,
-               p.witness_point_value, p.witness_point_name, p.witness_point_type,
+               p.witness_point_value, p.witness_point_name, p.witness_point_type, p.source_point_name,
                p.planned_witness_date, p.notice_work_days as notice_days, p.notice_date,
                p.owner_user_id, p.owner_name,
                p.plan_status, p.witness_result, p.is_ab, p.work_area_value, p.work_area_name,
@@ -119,6 +121,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                 AND (
                     p.job_no like concat('%', #{filter}, '%')
                     OR p.project_name like concat('%', #{filter}, '%')
+                    OR p.product_type like concat('%', #{filter}, '%')
                     OR cast(p.plan_basis as char) like concat('%', #{filter}, '%')
                     OR p.component_name like concat('%', #{filter}, '%')
                     OR p.plan_process_value like concat('%', #{filter}, '%')
@@ -126,6 +129,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                     OR p.witness_point_value like concat('%', #{filter}, '%')
                     OR p.witness_point_name like concat('%', #{filter}, '%')
                     OR p.witness_point_type like concat('%', #{filter}, '%')
+                    OR p.source_point_name like concat('%', #{filter}, '%')
                     OR p.owner_name like concat('%', #{filter}, '%')
                     OR p.work_area_value like concat('%', #{filter}, '%')
                     OR p.work_area_name like concat('%', #{filter}, '%')
@@ -155,12 +159,19 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         limit 1
     </select>
 
+    <select id="selectActiveInternalWitnessPlansByJobNo" parameterType="String"
+            resultMap="SfInternalWitnessPlanResult">
+        <include refid="selectInternalWitnessPlanVo"/>
+        where p.del_flag = '0'
+          and p.job_no = #{jobNo}
+    </select>
+
     <insert id="insertInternalWitnessPlan" parameterType="com.liangyu.system.domain.SfInternalWitnessPlan" useGeneratedKeys="true" keyProperty="planId">
         insert into sf_internal_witness_plan(
             source_type, source_plan_id, source_detail_id, source_row_key, template_id, workflow_instance_id,
-            active_key, job_no, project_name, plan_basis, component_name,
+            active_key, job_no, project_name, product_type, plan_basis, component_name,
             plan_process_value, plan_process_name,
-            witness_point_value, witness_point_name, witness_point_type,
+            witness_point_value, witness_point_name, witness_point_type, source_point_name,
             planned_witness_date, notice_work_days, notice_date, owner_user_id, owner_name,
             plan_status, witness_result, is_ab, work_area_value, work_area_name,
             match_offset, online_flow_flag, responsible_area_json,
@@ -170,9 +181,9 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             create_time, update_time
         ) values (
             #{sourceType}, #{sourcePlanId}, #{sourceDetailId}, #{sourceRowKey}, #{templateId}, #{workflowInstanceId},
-            #{activeKey}, #{jobNo}, #{projectName}, #{planBasis}, #{componentName},
+            #{activeKey}, #{jobNo}, #{projectName}, #{productType}, #{planBasis}, #{componentName},
             #{planProcessValue}, #{planProcessName},
-            #{witnessPointValue}, #{witnessPointName}, #{witnessPointType},
+            #{witnessPointValue}, #{witnessPointName}, #{witnessPointType}, #{sourcePointName},
             #{plannedWitnessDate}, #{noticeDays}, #{noticeDate}, #{ownerUserId}, #{ownerName},
             #{planStatus}, #{witnessResult}, #{isAb}, #{workAreaValue}, #{workAreaName},
             #{matchOffset}, #{onlineFlowFlag}, #{responsibleAreaJson},
@@ -195,6 +206,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             active_key = #{activeKey},
             job_no = #{jobNo},
             project_name = #{projectName},
+            product_type = #{productType},
             plan_basis = #{planBasis},
             component_name = #{componentName},
             plan_process_value = #{planProcessValue},
@@ -202,6 +214,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             witness_point_value = #{witnessPointValue},
             witness_point_name = #{witnessPointName},
             witness_point_type = #{witnessPointType},
+            source_point_name = #{sourcePointName},
             planned_witness_date = #{plannedWitnessDate},
             notice_work_days = #{noticeDays},
             notice_date = #{noticeDate},
@@ -230,35 +243,10 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         where plan_id = #{planId} and del_flag = '0'
     </update>
 
-    <update id="updateWorkflowState" parameterType="com.liangyu.system.domain.SfInternalWitnessPlan">
-        update sf_internal_witness_plan
-        set workflow_instance_id = #{workflowInstanceId},
-            plan_status = #{planStatus},
-            <if test="plannedWitnessDate != null">
-            planned_witness_date = #{plannedWitnessDate},
-            notice_date = #{noticeDate},
-            </if>
-            update_by = #{updateBy},
-            update_time = sysdate()
-        where plan_id = #{planId} and del_flag = '0'
-    </update>
-
     <update id="softDeleteInternalWitnessPlanByIds">
         update sf_internal_witness_plan
         set del_flag = cast(plan_id as char),
             active_key = null,
-            update_by = #{updateBy},
-            update_time = sysdate()
-        where del_flag = '0'
-          and plan_id in
-        <foreach collection="planIds" item="planId" open="(" separator="," close=")">
-            #{planId}
-        </foreach>
-    </update>
-
-    <update id="updatePlanStatusByIds">
-        update sf_internal_witness_plan
-        set plan_status = #{planStatus},
             update_by = #{updateBy},
             update_time = sysdate()
         where del_flag = '0'
@@ -291,7 +279,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <select id="selectNuclearPlanOptions" resultMap="SfInternalWitnessNuclearPlanOptionResult">
         select p.plan_id as source_plan_id, 0 as source_type, p.project_name,
-               p.plan_no as job_no, p.form_json as source_form_json
+               p.product_type, p.plan_no as basis_file_no, p.form_json as source_form_json
         from sf_nuclear_quality_plan p
         where p.del_flag = '0'
           and p.status = #{completedStatus} and p.next_plan_id is null
@@ -307,7 +295,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <select id="selectNuclearPlanSnapshot" resultMap="SfInternalWitnessPlanResult">
         select p.plan_id as source_plan_id, 0 as source_type, p.project_name,
-               p.plan_no as job_no
+               p.product_type, p.plan_no as basis_file_no
         from sf_nuclear_quality_plan p
         where p.plan_id = #{sourcePlanId} and p.del_flag = '0'
     </select>

@@ -201,7 +201,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             AND p.plan_status = #{params.candidatePlanStatus}
             AND not exists (
                 select 1 from sf_witness_notice n
-                where n.internal_plan_id = p.plan_id and n.del_flag = '0'
+                 where n.internal_plan_id = p.plan_id and n.del_flag = '0' and n.status != 3
             )
             <if test="jobNo != null and jobNo != ''">AND p.job_no like concat('%', #{jobNo}, '%')</if>
             <if test="componentName != null and componentName != ''">AND p.component_name like concat('%', #{componentName}, '%')</if>
@@ -238,8 +238,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <select id="selectActiveWitnessNoticeByInternalPlanId" parameterType="Long" resultMap="SfWitnessNoticeResult">
         <include refid="selectWitnessNoticeVo"/>
-        where n.internal_plan_id = #{internalPlanId} and n.del_flag = '0'
-        limit 1
+        where n.internal_plan_id = #{internalPlanId} and n.del_flag = '0' and n.status != 3
+        order by n.notice_id desc limit 1
     </select>
 
     <select id="selectActiveWitnessNoticeBySupplierPlanId" parameterType="Long" resultMap="SfWitnessNoticeResult">
@@ -375,6 +375,16 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         update sf_internal_witness_plan
         set witness_notice_date = #{noticeDate},
             linked_notice_no = #{noticeNo},
+            plan_status = #{planStatus},
+            update_by = #{updateBy},
+            update_time = sysdate()
+        where plan_id = #{planId} and del_flag = '0'
+    </update>
+
+    <update id="clearInternalWitnessNoticeLink">
+        update sf_internal_witness_plan
+        set witness_notice_date = null,
+            linked_notice_no = null,
             plan_status = #{planStatus},
             update_by = #{updateBy},
             update_time = sysdate()

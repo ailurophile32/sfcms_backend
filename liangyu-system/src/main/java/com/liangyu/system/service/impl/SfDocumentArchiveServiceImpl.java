@@ -614,6 +614,7 @@ public class SfDocumentArchiveServiceImpl implements ISfDocumentArchiveService
         point.setWitnessPointCode(witnessPointValue);
         point.setWitnessPointName(firstNotBlank(source.getWitnessPointName(), dictLabel(witnessPointLabels, witnessPointValue)));
         point.setWitnessPointType(witnessPointType);
+        point.setSourcePointName(trimToEmpty(source.getSourcePointName()));
         point.setPlanProcess(firstNotBlank(source.getPlanProcessName(), dictLabel(planProcessLabels, planProcessValue)));
         point.setPlannedWitnessDate(source.getPlannedWitnessDate());
         point.setExpectedFileCount(expectedFileCount);
