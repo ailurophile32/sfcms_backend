@@ -7,7 +7,6 @@ import com.liangyu.common.utils.DateUtils;
 import com.liangyu.system.domain.vo.SysDictDataCurrentViewExportRequest;
 import java.util.List;
 import java.util.Set;
-import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import com.liangyu.common.core.domain.entity.SysDictData;
@@ -69,8 +68,7 @@ public class SysDictDataServiceImpl implements ISysDictDataService
     @Override
     public List<SysDictData> selectDictDataList(SysDictData dictData)
     {
-        return dictDataMapper.selectDictDataList(dictData).stream()
-                .filter(data -> !REMOVED_DICT_TYPES.contains(data.getDictType())).collect(Collectors.toList());
+        return dictDataMapper.selectDictDataList(dictData);
     }
 
     /**

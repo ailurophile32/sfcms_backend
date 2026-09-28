@@ -25,6 +25,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 	    <include refid="selectDictTypeVo"/>
 		<where>
 			AND del_flag = '0'
+			<!-- 废弃类型必须在分页前排除，保证每页条数与 count 使用相同范围。 -->
+			AND dict_type not in ('sys_job_status', 'sys_job_group', 'sys_notice_type', 'sys_notice_status')
 			<if test="params.exportDictIds != null and params.exportDictIds.size() > 0">
 				AND dict_id in
 				<foreach collection="params.exportDictIds" item="exportDictId" open="(" separator="," close=")">
