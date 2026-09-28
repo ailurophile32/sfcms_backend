@@ -406,6 +406,8 @@ public final class TableConfigurationRegistry
                 "configStatusText", "updateBy", "updateTime");
         registerWhitelist(tables, "system-role", "角色管理",
                 "roleName", "userCount", "remark", "updateTime", "status");
+        registerWhitelist(tables, "system-role-auth-user", "角色管理（授权用户）",
+                "userName", "nickName", "phonenumber", "createTime", "status");
         registerWhitelist(tables, "system-dict", "数据字典",
                 "dictId", "dictName", "dictType", "status", "remark", "createTime");
         registerWhitelist(tables, "system-dict-data", "字典数据",
@@ -473,6 +475,9 @@ public final class TableConfigurationRegistry
         registerWhitelist(tables, "system-menu", "菜单管理",
                 "menuName", "icon", "orderNum", "component", "perms", "status");
         registerWhitelist(tables, "system-workflow-task-todo", "我的待办",
+                "formName", "businessNo", "jobNo", "projectName", "nodeName",
+                "createBy", "notifyTime");
+        registerWhitelist(tables, "system-workflow-task-due-soon", "即将到期",
                 "formName", "businessNo", "jobNo", "projectName", "nodeName",
                 "createBy", "notifyTime");
         registerWhitelist(tables, "system-workflow-task-notice", "系统通知",

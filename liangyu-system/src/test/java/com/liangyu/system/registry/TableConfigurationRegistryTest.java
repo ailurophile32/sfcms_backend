@@ -59,6 +59,7 @@ class TableConfigurationRegistryTest
                 "system-user",
                 "system-table-column",
                 "system-role",
+                "system-role-auth-user",
                 "system-dict",
                 "system-dict-data",
                 "system-business-dict",
@@ -82,6 +83,7 @@ class TableConfigurationRegistryTest
                 "work-contact-dqt-upload",
                 "system-menu",
                 "system-workflow-task-todo",
+                "system-workflow-task-due-soon",
                 "system-workflow-task-notice",
                 "system-workflow-task-done",
                 "system-workflow-log",
@@ -457,5 +459,19 @@ class TableConfigurationRegistryTest
                         TableConfigurationRegistry.FormComponent.READ_ONLY,
                         Set.of(TableConfigurationRegistry.FormComponent.READ_ONLY),
                         Map.of()));
+    }
+    @Test
+    void roleAuthUserAndDueSoonRegisterOnlyListFields()
+    {
+        assertEquals(Set.of("userName", "nickName", "phonenumber", "createTime", "status"),
+                TableConfigurationRegistry.getRegisteredColumnKeys("system-role-auth-user"));
+        assertEquals(Set.of("formName", "businessNo", "jobNo", "projectName", "nodeName", "createBy", "notifyTime"),
+                TableConfigurationRegistry.getRegisteredColumnKeys("system-workflow-task-due-soon"));
+        for (String name : List.of("system-role-auth-user", "system-workflow-task-due-soon"))
+        {
+            assertFalse(TableConfigurationRegistry.isRegisteredColumn(name, "action"));
+            assertFalse(TableConfigurationRegistry.requireDefinition(name).supportsFormStage(TableConfigurationRegistry.FormStage.ADD));
+            assertFalse(TableConfigurationRegistry.requireDefinition(name).supportsFormStage(TableConfigurationRegistry.FormStage.EDIT));
+        }
     }
 }
