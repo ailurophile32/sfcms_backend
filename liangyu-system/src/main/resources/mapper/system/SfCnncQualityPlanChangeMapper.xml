@@ -147,6 +147,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         from sf_nuclear_quality_plan p
         <where>
             p.del_flag = '0'
+            AND p.next_plan_id is null
             AND p.template_type = #{templateType}
             AND p.status not in
             <foreach collection="params.excludedStatusCodes" item="status" open="(" separator="," close=")">

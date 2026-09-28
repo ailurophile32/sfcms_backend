@@ -18,6 +18,15 @@ public interface SfNuclearQualityPlanMapper
     /** 按项目、编号和版本查询未删除质量计划，用于唯一口径校验。 */
     SfNuclearQualityPlan selectNuclearQualityPlanByUniqueKey(SfNuclearQualityPlan plan);
 
+    /** 返回同系列历史摘要，不携带正文和附件。 */
+    List<SfNuclearQualityPlan> selectVersionHistory(Long planId);
+
+    /** 检查同系列版本号；由持有最新版行锁的升版事务调用。 */
+    int countVersionRevision(SfNuclearQualityPlan plan);
+
+    /** 只关联版本，不改动旧版正文、流程及更新时间。 */
+    int linkNextVersion(SfNuclearQualityPlan plan);
+
     /** 新增质量计划草稿。 */
     int insertNuclearQualityPlan(SfNuclearQualityPlan plan);
 

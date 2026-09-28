@@ -544,8 +544,12 @@ insert into sys_menu (`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, 
 on duplicate key update menu_name = values(menu_name), parent_id = values(parent_id), order_num = values(order_num), perms = values(perms), status = values(status);
 insert into sys_menu (`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`) values('187', '核电质量计划导出', '153', '6', '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:nuclearQualityPlan:export', '#', 'admin', sysdate(), '', null, '')
 on duplicate key update menu_name = values(menu_name), parent_id = values(parent_id), order_num = values(order_num), perms = values(perms), status = values(status);
-insert into sys_menu (`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`) values('188', '核电质量计划复制', '153', '7', '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:nuclearQualityPlan:copy', '#', 'admin', sysdate(), '', null, '')
-on duplicate key update menu_name = values(menu_name), parent_id = values(parent_id), order_num = values(order_num), perms = values(perms), status = values(status);
+-- 升版是独立权限，不复用或迁移旧复制授权；现有库使用 version_upgrade 脚本清理旧权限。
+set @nqp_upgrade_menu_id = (select coalesce(max(menu_id),0)+1 from sys_menu);
+insert into sys_menu(menu_id,menu_name,parent_id,order_num,path,menu_type,visible,status,perms,create_by,create_time)
+select @nqp_upgrade_menu_id,'核电质量计划升版',@wf_menu_hd_quality,7,'#','F','0','0',
+       'planManagement:nuclearQualityPlan:upgrade','admin',now()
+where not exists(select 1 from sys_menu where perms='planManagement:nuclearQualityPlan:upgrade');
 
 set @next_menu_id := (select coalesce(max(menu_id), 0) from sys_menu);
 insert into sys_menu(menu_id, menu_name, parent_id, order_num, path, component, query, route_name, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark)

@@ -11,6 +11,9 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="planTitle"           column="plan_title"           />
         <result property="planNo"              column="plan_no"              />
         <result property="subject"             column="subject"              />
+        <result property="versionRootId" column="version_root_id" />
+        <result property="previousPlanId" column="previous_plan_id" />
+        <result property="nextPlanId" column="next_plan_id" />
         <result property="revision"            column="revision"             />
         <result property="status"              column="status"               />
         <result property="displayStatus"       column="display_status"       />
@@ -47,7 +50,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </sql>
 
     <sql id="selectNuclearQualityPlanVo">
-        select p.plan_id, p.template_type,
+        select p.plan_id, p.version_root_id, p.previous_plan_id, p.next_plan_id, p.template_type,
                p.project_name, p.plan_title, p.plan_no, p.subject, p.revision,
                p.status, <include refid="displayStatusExpression"/> as display_status,
                p.stage, p.workflow_instance_id, i.current_node_code, i.current_node_type, i.current_node_name, i.current_assignee_name,
@@ -57,7 +60,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </sql>
 
     <sql id="selectNuclearQualityPlanVoExport">
-        select p.plan_id, p.template_type,
+        select p.plan_id, p.version_root_id, p.previous_plan_id, p.next_plan_id, p.template_type,
                p.project_name, p.plan_title, p.plan_no, p.subject, p.revision,
                p.status, <include refid="displayStatusExpression"/> as display_status,
                p.stage, p.workflow_instance_id, i.current_node_code, i.current_node_type, i.current_node_name, i.current_assignee_name,
@@ -76,7 +79,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             </otherwise>
         </choose>
         <where>
-            p.del_flag = '0'
+            p.del_flag = '0' AND p.next_plan_id is null
             <if test="templateType != null">AND p.template_type = #{templateType}</if>
             <if test="status != null">AND p.status = #{status}</if>
             <if test="displayStatus != null">AND (<include refid="displayStatusExpression"/>) = #{displayStatus}</if>
@@ -153,7 +156,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <!-- 流程办理时锁定业务单，防止旧阶段页面覆盖已推进状态。 -->
     <select id="selectNuclearQualityPlanByIdForUpdate" parameterType="Long" resultMap="SfNuclearQualityPlanResult">
-        select p.plan_id, p.template_type,
+        select p.plan_id, p.version_root_id, p.previous_plan_id, p.next_plan_id, p.template_type,
                p.project_name, p.plan_title, p.plan_no, p.subject, p.revision,
                p.status, p.stage, p.workflow_instance_id,
                p.form_json, p.attachment_json, p.del_flag, p.create_by, p.create_time,
@@ -163,14 +166,35 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         for update
     </select>
 
+    <select id="selectVersionHistory" resultMap="SfNuclearQualityPlanResult">
+        <include refid="selectNuclearQualityPlanVoExport"/>
+        where p.version_root_id = (select coalesce(version_root_id, plan_id)
+            from sf_nuclear_quality_plan where plan_id = #{planId} and del_flag = '0')
+          and p.next_plan_id is not null and p.del_flag = '0'
+        order by p.plan_id desc
+    </select>
+
+    <select id="countVersionRevision" resultType="int">
+        select count(*) from sf_nuclear_quality_plan
+        where (version_root_id = #{versionRootId} or plan_id = #{versionRootId}) and revision = #{revision}
+        <if test="planId != null">and plan_id != #{planId}</if>
+    </select>
+
+    <update id="linkNextVersion">
+        update sf_nuclear_quality_plan
+        set version_root_id = #{versionRootId}, next_plan_id = #{nextPlanId}
+        where plan_id = #{planId} and next_plan_id is null and del_flag = '0'
+    </update>
+
     <insert id="insertNuclearQualityPlan" parameterType="com.liangyu.system.domain.SfNuclearQualityPlan" useGeneratedKeys="true" keyProperty="planId">
         insert into sf_nuclear_quality_plan(
+            version_root_id, previous_plan_id,
             template_type, project_name, plan_title, plan_no, subject, revision, status, stage,
             workflow_instance_id, form_json, attachment_json,
             del_flag, remark,
             <if test="createBy != null and createBy != ''">create_by,</if>
             create_time, update_time
-        ) values (
+        ) values (#{versionRootId}, #{previousPlanId},
             #{templateType}, #{projectName}, #{planTitle}, #{planNo}, #{subject}, #{revision}, #{status}, #{stage},
             #{workflowInstanceId}, #{formJson}, #{attachmentJson},
             #{delFlag}, #{remark},

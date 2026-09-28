@@ -1,6 +1,7 @@
 package com.liangyu.system.service;
 
 import com.liangyu.system.domain.SfNuclearQualityPlan;
+import com.liangyu.system.domain.vo.SfNuclearQualityPlanUpgradeRequest;
 import com.liangyu.system.domain.SfNuclearQualityPlanEditRecord;
 import com.liangyu.system.domain.vo.SfNuclearQualityPlanExportVo;
 import com.liangyu.system.domain.vo.SfNuclearQualityPlanCurrentViewExportRequest;
@@ -42,8 +43,12 @@ public interface ISfNuclearQualityPlanService
     /** 更新当前用户有权编辑的质量计划。 */
     int updateNuclearQualityPlan(SfNuclearQualityPlan plan, String operName, Long userId);
 
-    /** 复制为不带流程实例的新草稿。 */
-    SfNuclearQualityPlan copyNuclearQualityPlan(Long planId, String operName, Long userId);
+    /** 升版为独立草稿，保留来源版本供只读追溯。 */
+    SfNuclearQualityPlan upgradeNuclearQualityPlan(Long planId, SfNuclearQualityPlanUpgradeRequest request,
+            String operName, String operatorDisplayName, Long userId);
+
+    /** 查询指定计划所属系列的历史摘要；分页由控制器统一开启。 */
+    List<SfNuclearQualityPlan> selectVersionHistory(Long planId);
 
     /** 保存本阶段内容并发起或推进通用流程。 */
     SfNuclearQualityPlan submitNuclearQualityPlan(Long planId, SfNuclearQualityPlan plan, String operName,

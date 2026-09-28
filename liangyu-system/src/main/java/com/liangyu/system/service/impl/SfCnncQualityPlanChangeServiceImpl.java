@@ -1045,8 +1045,8 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
         {
             throw new ServiceException("请选择中核质量计划");
         }
-        SfNuclearQualityPlan source = sourcePlanMapper.selectNuclearQualityPlanById(planId);
-        if (source == null
+        SfNuclearQualityPlan source = sourcePlanMapper.selectNuclearQualityPlanByIdForUpdate(planId);
+        if (source == null || source.getHistorical()
                 || !Integer.valueOf(TEMPLATE_CNNC).equals(source.getTemplateType())
                 || Integer.valueOf(SOURCE_STATUS_CLOSED).equals(source.getStatus())
                 || Integer.valueOf(SOURCE_STATUS_TERMINATED).equals(source.getStatus())

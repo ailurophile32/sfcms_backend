@@ -25,7 +25,7 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
- * 质量计划删除规则测试。
+ * 质量计划版本生命周期与删除规则测试。
  *
  * 功能职责：验证正常完成和管理员终止允许删除，其他流程状态或不一致数据被后端拦截。
  * 输入：不同业务状态的核电质量计划和中核质量计划变更单。
@@ -34,6 +34,124 @@ import org.springframework.test.util.ReflectionTestUtils;
  */
 class SfQualityPlanDeletionServiceTest
 {
+    @Test
+    void rejectsHistoricalSourceForNewWitnessPlansAndChangeOrders()
+    {
+        var sourceMapper = mock(SfNuclearQualityPlanMapper.class);
+        var historical = new SfNuclearQualityPlan();
+        historical.setPlanId(1L); historical.setTemplateType(1); historical.setStatus(3);
+        historical.setNextPlanId(2L); historical.setDelFlag("0");
+        when(sourceMapper.selectNuclearQualityPlanByIdForUpdate(1L)).thenReturn(historical);
+        when(sourceMapper.selectNuclearQualityPlanById(1L)).thenReturn(historical);
+        var witness = new SfInternalWitnessPlanServiceImpl();
+        ReflectionTestUtils.setField(witness, "nuclearQualityPlanMapper", sourceMapper);
+        var newWitness = new com.liangyu.system.domain.SfInternalWitnessPlan();
+        newWitness.setSourceType(0); newWitness.setSourcePlanId(1L);
+        assertThrows(ServiceException.class, () -> witness.insertInternalWitnessPlan(newWitness, "admin"));
+        assertThrows(ServiceException.class, () -> witness.selectNuclearPointOptions(1L));
+        newWitness.setSourceType(2);
+        assertThrows(ServiceException.class, () -> witness.insertInternalWitnessPlan(newWitness, "admin"));
+        newWitness.setSourceType(null);
+        assertThrows(ServiceException.class, () -> witness.insertInternalWitnessPlan(newWitness, "admin"));
+        var changes = new SfCnncQualityPlanChangeServiceImpl();
+        ReflectionTestUtils.setField(changes, "sourcePlanMapper", sourceMapper);
+        var change = new SfCnncQualityPlanChange(); change.setSourcePlanId(1L);
+        assertThrows(ServiceException.class, () -> changes.insertCnncQualityPlanChange(change, "admin", 1L));
+    }
+
+    @Test
+    void upgradesBothTemplatesWithoutChangingSourceContent()
+    {
+        for (int template : new int[] { 0, 1 })
+        {
+            SfNuclearQualityPlanMapper mapper = mock(SfNuclearQualityPlanMapper.class);
+            ISysWorkflowInstanceService workflow = mock(ISysWorkflowInstanceService.class);
+            when(workflow.ensureEnabledWorkflowSnapshot(any(), any())).thenThrow(new ServiceException("未配置流程"));
+            SfNuclearQualityPlanServiceImpl service = new SfNuclearQualityPlanServiceImpl();
+            ReflectionTestUtils.setField(service, "planMapper", mapper);
+            ReflectionTestUtils.setField(service, "workflowInstanceService", workflow);
+            SfNuclearQualityPlan source = new SfNuclearQualityPlan();
+            source.setPlanId(1L); source.setTemplateType(template); source.setStatus(3);
+            source.setPlanTitle("质量计划"); source.setPlanNo("QP-001"); source.setRevision("A");
+            source.setProjectName("项目"); source.setWorkflowInstanceId(10L);
+            source.setFormJson("{\"data\":{\"fileNo\":\"FILE-001\",\"internalFileNo\":\"FILE-002\",\"qualityPlanNo\":\"QP-001\",\"draftedBy\":\"旧签名\",\"draftedById\":7,\"coverDate\":\"2026-01-01\"},\"review\":{\"checkedBy\":\"审核人\",\"checkedAt\":\"2026-01-01\"},\"modRows\":[{\"rev\":\"A\"}],\"revisionRows\":[{\"rev\":\"A\"}],\"processRows\":[{\"desc\":\"工序\"}]}");
+            source.setAttachmentJson("[{\"url\":\"/old.pdf\"}]");
+            String original = source.getFormJson();
+            when(mapper.selectNuclearQualityPlanByIdForUpdate(1L)).thenReturn(source);
+            when(mapper.insertNuclearQualityPlan(any())).thenAnswer(call -> {
+                SfNuclearQualityPlan next = call.getArgument(0); next.setPlanId(2L);
+                when(mapper.selectNuclearQualityPlanById(2L)).thenReturn(next); return 1;
+            });
+            when(mapper.linkNextVersion(any())).thenReturn(1);
+            var request = new com.liangyu.system.domain.vo.SfNuclearQualityPlanUpgradeRequest();
+            request.setRevision(" B "); request.setChangeContent("调整工序"); request.setChangeReason("设计变更");
+            var next = service.upgradeNuclearQualityPlan(1L, request, "operator", "操作人", 7L);
+            assertEquals(1L, next.getVersionRootId()); assertEquals(1L, next.getPreviousPlanId());
+            assertEquals(2L, source.getNextPlanId()); assertEquals("B", next.getRevision());
+            assertEquals("QP-001", next.getPlanNo()); assertEquals("质量计划", next.getPlanTitle());
+            assertEquals(0, next.getStatus()); assertEquals(1, next.getStage());
+            org.junit.jupiter.api.Assertions.assertNull(next.getWorkflowInstanceId());
+            assertEquals(original, source.getFormJson()); assertEquals(source.getAttachmentJson(), next.getAttachmentJson());
+            var form = com.alibaba.fastjson2.JSON.parseObject(next.getFormJson());
+            assertEquals("FILE-001", form.getJSONObject("data").getString("fileNo"));
+            assertEquals("FILE-002", form.getJSONObject("data").getString("internalFileNo"));
+            assertEquals(0, form.getJSONObject("review").size());
+            var rows = form.getJSONArray(template == 0 ? "modRows" : "revisionRows");
+            assertEquals(2, rows.size()); assertEquals("A", rows.getJSONObject(0).getString("rev"));
+            assertEquals("B", rows.getJSONObject(1).getString("rev"));
+            assertEquals("操作人", rows.getJSONObject(1).getString("person"));
+            assertEquals("设计变更", rows.getJSONObject(1).getString("reason"));
+            assertEquals("B", form.getJSONObject("data").getString(template == 0 ? "qualityPlanRev" : "rev"));
+            if (template == 0) {
+                org.junit.jupiter.api.Assertions.assertNull(form.getJSONObject("data").get("draftedBy"));
+                org.junit.jupiter.api.Assertions.assertNull(form.getJSONObject("data").get("coverDate"));
+            }
+            assertThrows(ServiceException.class, () -> service.upgradeNuclearQualityPlan(1L, request, "operator", "操作人", 7L));
+        }
+    }
+
+    @Test
+    void rejectsPendingHistoricalBlankAndDuplicateUpgradesBeforeInsert()
+    {
+        SfNuclearQualityPlanMapper mapper = mock(SfNuclearQualityPlanMapper.class);
+        SfNuclearQualityPlanServiceImpl service = new SfNuclearQualityPlanServiceImpl();
+        ReflectionTestUtils.setField(service, "planMapper", mapper);
+        SfNuclearQualityPlan source = new SfNuclearQualityPlan(); source.setPlanId(1L); source.setRevision("A");
+        when(mapper.selectNuclearQualityPlanByIdForUpdate(1L)).thenReturn(source);
+        var request = new com.liangyu.system.domain.vo.SfNuclearQualityPlanUpgradeRequest();
+        request.setRevision("B"); request.setChangeContent("内容"); request.setChangeReason("原因");
+        for (int status : new int[] { 0, 1, 2, 4, 5 }) {
+            source.setStatus(status);
+            assertThrows(ServiceException.class, () -> service.upgradeNuclearQualityPlan(1L, request, "u", "用户", 1L));
+        }
+        source.setStatus(3); source.setNextPlanId(2L);
+        assertThrows(ServiceException.class, () -> service.upgradeNuclearQualityPlan(1L, request, "u", "用户", 1L));
+        source.setNextPlanId(null); request.setRevision(" ");
+        assertThrows(ServiceException.class, () -> service.upgradeNuclearQualityPlan(1L, request, "u", "用户", 1L));
+        request.setRevision("A");
+        assertThrows(ServiceException.class, () -> service.upgradeNuclearQualityPlan(1L, request, "u", "用户", 1L));
+        request.setRevision("B"); when(mapper.countVersionRevision(any())).thenReturn(1);
+        assertThrows(ServiceException.class, () -> service.upgradeNuclearQualityPlan(1L, request, "u", "用户", 1L));
+        verify(mapper, never()).insertNuclearQualityPlan(any());
+    }
+
+    @Test
+    void rejectsDeletionOfVersionedDraft()
+    {
+        SfNuclearQualityPlanMapper mapper = mock(SfNuclearQualityPlanMapper.class);
+        SfNuclearQualityPlanServiceImpl service = new SfNuclearQualityPlanServiceImpl();
+        ReflectionTestUtils.setField(service, "planMapper", mapper);
+        SfNuclearQualityPlan plan = new SfNuclearQualityPlan();
+        plan.setPlanId(2L);
+        plan.setVersionRootId(1L);
+        plan.setStatus(NuclearQualityPlanStatus.DRAFT.getCode());
+        when(mapper.selectNuclearQualityPlanByIdForUpdate(2L)).thenReturn(plan);
+
+        assertEquals("已形成版本关联的质量计划不能删除", assertThrows(ServiceException.class,
+                () -> service.deleteNuclearQualityPlanByIds(new Long[] { 2L })).getMessage());
+        verify(mapper, never()).deleteNuclearQualityPlanByIds(any(Long[].class));
+    }
+
     @Test
     void deletesCompletedNuclearQualityPlan()
     {

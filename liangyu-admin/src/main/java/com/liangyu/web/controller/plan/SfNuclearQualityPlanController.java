@@ -14,6 +14,7 @@ import com.liangyu.common.utils.SecurityUtils;
 import com.liangyu.common.utils.StringUtils;
 import com.liangyu.framework.web.service.PermissionService;
 import com.liangyu.system.domain.SfNuclearQualityPlan;
+import com.liangyu.system.domain.vo.SfNuclearQualityPlanUpgradeRequest;
 import com.liangyu.system.domain.vo.SfNuclearQualityPlanCurrentViewExportRequest;
 import com.liangyu.system.service.ISfNuclearQualityPlanService;
 import com.liangyu.system.utils.SfNuclearQualityPlanOrderBy;
@@ -130,13 +131,24 @@ public class SfNuclearQualityPlanController extends BaseController
         return toAjax(planService.updateNuclearQualityPlan(plan, getUsername(), SecurityUtils.getUserId()));
     }
 
-    /** 复制为不带流程实例的新草稿。 */
-    @Log(title = "核电质量计划复制", businessType = BusinessType.INSERT)
-    @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:copy')")
-    @PostMapping("/{planId}/copy")
-    public AjaxResult copy(@PathVariable Long planId)
+    /** 升版为独立草稿，原版即时转为只读历史。 */
+    @Log(title = "核电质量计划升版", businessType = BusinessType.INSERT)
+    @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:upgrade')")
+    @PostMapping("/{planId}/upgrade")
+    public AjaxResult upgrade(@PathVariable Long planId, @RequestBody SfNuclearQualityPlanUpgradeRequest request)
     {
-        return success(planService.copyNuclearQualityPlan(planId, getUsername(), SecurityUtils.getUserId()));
+        return success(planService.upgradeNuclearQualityPlan(planId, request, getUsername(),
+                operatorDisplayName(), SecurityUtils.getUserId()));
+    }
+
+    /** 历史摘要按需分页，查看沿用原详情权限。 */
+    @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:query') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).NUCLEAR_QUALITY_PLAN.code())")
+    @GetMapping("/{planId}/versions")
+    public TableDataInfo versions(@PathVariable Long planId)
+    {
+        planService.selectNuclearQualityPlanById(planId, SecurityUtils.getUserId());
+        startPage();
+        return getDataTable(planService.selectVersionHistory(planId));
     }
 
     /** 保存本阶段内容并发起或推进流程。 */

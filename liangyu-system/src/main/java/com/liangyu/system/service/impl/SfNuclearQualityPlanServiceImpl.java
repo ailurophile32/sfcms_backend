@@ -10,6 +10,7 @@ import com.liangyu.common.utils.StringUtils;
 import com.liangyu.common.utils.SecurityUtils;
 import com.liangyu.common.utils.poi.CurrentViewExcelExporter;
 import com.liangyu.system.domain.SfNuclearQualityPlan;
+import com.liangyu.system.domain.vo.SfNuclearQualityPlanUpgradeRequest;
 import com.liangyu.system.domain.SfNuclearQualityPlanEditRecord;
 import com.liangyu.system.mapper.SfNuclearQualityPlanEditRecordMapper;
 import com.liangyu.system.utils.SfNuclearQualityPlanSnapshot;
@@ -397,6 +398,14 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         plan.setCanEditBody(Boolean.TRUE.equals(plan.getCanOperate()) && isBodyEditApproval(plan));
         plan.setCanTerminate(canTerminate(plan, userId));
         plan.setCanWithdraw(canWithdraw(plan, userId));
+        if (plan.getHistorical())
+        {
+            plan.setCanOperate(false);
+            plan.setCanEditBody(false);
+            plan.setCanTerminate(false);
+            plan.setCanWithdraw(false);
+            plan.setCanReject(false);
+        }
         return plan;
     }
 
@@ -719,8 +728,13 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     public SfNuclearQualityPlan insertNuclearQualityPlan(SfNuclearQualityPlan plan, String operName,
             Long userId)
     {
-        // 新建只保存业务草稿，不提前创建流程实例。
         checkBody(plan);
+        // 版本身份只允许由独立升版事务创建，不能由普通新增请求伪造。
+        plan.setVersionRootId(null);
+        plan.setPreviousPlanId(null);
+        plan.setNextPlanId(null);
+        plan.setWorkflowInstanceId(null);
+        // 新建只保存业务草稿，不提前创建流程实例。
         if (plan.getStage() != null && plan.getStage() != STAGE_IMPORT_DISTRIBUTION)
         {
             throw new ServiceException("新增质量计划的流程阶段只能为1");
@@ -767,20 +781,49 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public SfNuclearQualityPlan copyNuclearQualityPlan(Long planId, String operName, Long userId)
+    public SfNuclearQualityPlan upgradeNuclearQualityPlan(Long planId,
+            SfNuclearQualityPlanUpgradeRequest request, String operName, String operatorDisplayName, Long userId)
     {
-        // 复制业务内容但清除实例、状态和审批痕迹，生成全新草稿。
-        SfNuclearQualityPlan old = requireExisting(planId);
-        SfNuclearQualityPlan copy = new SfNuclearQualityPlan();
-        copy.setTemplateType(old.getTemplateType());
-        copy.setProjectName(old.getProjectName());
-        copy.setPlanTitle(StringUtils.defaultString(old.getPlanTitle()) + " - 副本");
-        copy.setSubject(old.getSubject());
-        copy.setRevision(old.getRevision());
-        copy.setFormJson(copyFormJson(old, null, copy.getPlanTitle()));
-        copy.setAttachmentJson(old.getAttachmentJson());
-        copy.setRemark(old.getRemark());
-        return insertNuclearQualityPlan(copy, operName, userId);
+        SfNuclearQualityPlan old = requireLockedExisting(planId);
+        if (!old.getCanUpgrade()) throw new ServiceException("仅最新版且已完成审批的质量计划可以升版");
+        String revision = request == null ? null : trimToNull(request.getRevision());
+        String content = request == null ? null : trimToNull(request.getChangeContent());
+        String reason = request == null ? null : trimToNull(request.getChangeReason());
+        if (revision == null || revision.length() > 50) throw new ServiceException("新版本号必填且不能超过50个字符");
+        if (content == null || reason == null) throw new ServiceException("请填写更改内容和更改原因");
+        if (content.length() > 2000 || reason.length() > 2000)
+            throw new ServiceException("更改内容和更改原因不能超过2000个字符");
+        SfNuclearQualityPlan next = new SfNuclearQualityPlan();
+        next.setVersionRootId(old.getVersionRootId() == null ? old.getPlanId() : old.getVersionRootId());
+        next.setPreviousPlanId(old.getPlanId());
+        next.setRevision(revision);
+        if (revision.equalsIgnoreCase(StringUtils.trim(old.getRevision())) || planMapper.countVersionRevision(next) > 0)
+            throw new ServiceException("同一质量计划的版本号不能重复");
+        next.setTemplateType(old.getTemplateType());
+        next.setProjectName(old.getProjectName());
+        next.setPlanTitle(old.getPlanTitle());
+        next.setPlanNo(old.getPlanNo());
+        next.setSubject(old.getSubject());
+        next.setFormJson(upgradeFormJson(old, revision, content, reason,
+                first(operatorDisplayName, operName)));
+        next.setAttachmentJson(old.getAttachmentJson());
+        next.setRemark(old.getRemark());
+        next.setStatus(STATUS_DRAFT);
+        next.setStage(STAGE_IMPORT_DISTRIBUTION);
+        next.setDelFlag("0");
+        next.setCreateBy(operName);
+        ensurePlanUnique(next);
+        planMapper.insertNuclearQualityPlan(next);
+        old.setVersionRootId(next.getVersionRootId());
+        old.setNextPlanId(next.getPlanId());
+        if (planMapper.linkNextVersion(old) != 1) throw new ServiceException("计划已升版，请刷新后重试");
+        return selectNuclearQualityPlanById(next.getPlanId(), userId);
+    }
+
+    @Override
+    public List<SfNuclearQualityPlan> selectVersionHistory(Long planId)
+    {
+        return planMapper.selectVersionHistory(planId);
     }
 
     @Override
@@ -981,6 +1024,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
 
     private void requireDeletableNuclearQualityPlan(SfNuclearQualityPlan plan, List<Long> draftWorkflowInstanceIds)
     {
+        if (plan.getVersionRootId() != null) throw new ServiceException("已形成版本关联的质量计划不能删除");
         String number = StringUtils.isEmpty(plan.getPlanNo()) ? "ID=" + plan.getPlanId() : plan.getPlanNo();
         String label = "核电质量计划【" + number + "】";
         Integer status = plan.getStatus();
@@ -1291,6 +1335,9 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
 
     private void mergeStableFields(SfNuclearQualityPlan target, SfNuclearQualityPlan old)
     {
+        target.setVersionRootId(old.getVersionRootId());
+        target.setPreviousPlanId(old.getPreviousPlanId());
+        target.setNextPlanId(old.getNextPlanId());
         target.setStage(old.getStage());
         target.setStatus(old.getStatus());
         target.setWorkflowInstanceId(old.getWorkflowInstanceId());
@@ -1479,11 +1526,19 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
 
     private void ensurePlanUnique(SfNuclearQualityPlan plan)
     {
+        if (plan.getVersionRootId() != null)
+        {
+            if (StringUtils.isBlank(plan.getRevision()) || plan.getRevision().length() > 50)
+                throw new ServiceException("版本号必填且不能超过50个字符");
+            if (planMapper.countVersionRevision(plan) > 0)
+                throw new ServiceException("同一质量计划的版本号不能重复");
+        }
         if (StringUtils.isEmpty(plan.getProjectName()) || StringUtils.isEmpty(plan.getPlanNo())
                 || StringUtils.isEmpty(plan.getRevision()))
         {
             return;
         }
+
         SfNuclearQualityPlan existed = planMapper.selectNuclearQualityPlanByUniqueKey(plan);
         if (existed != null && (plan.getPlanId() == null || !plan.getPlanId().equals(existed.getPlanId())))
         {
@@ -2814,31 +2869,42 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         return cells.toArray(new String[0]);
     }
 
-    private String copyFormJson(SfNuclearQualityPlan old, String planNo, String planTitle)
+    /** 为新版独立解析正文，保留历史版本表并清除本次重新审批所需的签名事实。 */
+    private String upgradeFormJson(SfNuclearQualityPlan old, String revision, String content, String reason, String operator)
     {
-        // 复制保留业务内容但重置评审痕迹，并追加新的升版记录。
         JSONObject form = readForm(old.getFormJson());
-        JSONObject data = form.getJSONObject("data");
-        if (data == null)
-        {
-            data = new JSONObject();
-            form.put("data", data);
-        }
-        data.put("planTitle", planTitle);
-        data.put("qualityPlanNo", planNo);
+        JSONObject data = formData(form);
+        JSONObject row = new JSONObject();
+        row.put("id", java.util.UUID.randomUUID().toString());
+        row.put("rev", revision);
+        row.put("date", DateUtils.parseDateToStr("yyyy-MM-dd", DateUtils.getNowDate()));
+        row.put("person", operator);
+        row.put("content", content);
+        row.put("reason", reason);
+        String rowsKey;
         if (Integer.valueOf(TEMPLATE_CGN).equals(old.getTemplateType()))
         {
-            data.put("internalFileNo", planNo);
+            data.put("qualityPlanRev", revision);
+            data.put("coverRev", revision);
+            data.remove("coverDate");
             clearCoverOperator(data, COVER_DRAFTED_BY);
             clearCoverOperator(data, COVER_CHECKED_BY);
             clearCoverOperator(data, COVER_REVIEWED_BY);
             clearCoverOperator(data, COVER_APPROVED_BY);
+            row.put("scope", "更改内容：" + content + "；更改原因：" + reason + "；更改人：" + operator);
+            row.put("section", "");
+            row.put("page", "");
+            rowsKey = "modRows";
         }
         else
         {
-            data.put("fileNo", planNo);
-            data.put("internalNo", planNo);
+            data.put("rev", revision);
+            row.put("remark", "");
+            rowsKey = "revisionRows";
         }
+        JSONArray rows = form.getJSONArray(rowsKey);
+        if (rows == null) { rows = new JSONArray(); form.put(rowsKey, rows); }
+        rows.add(row);
         form.put("review", new JSONObject());
         return JSON.toJSONString(form);
     }
@@ -2969,6 +3035,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         {
             throw new ServiceException("核电质量计划不存在");
         }
+        if (plan.getHistorical()) throw new ServiceException("历史版本仅供追溯，不能修改或升版");
         return plan;
     }
 

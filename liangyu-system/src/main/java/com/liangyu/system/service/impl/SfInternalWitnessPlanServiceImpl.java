@@ -56,6 +56,8 @@ import com.liangyu.system.enums.WorkflowNodeType;
 import com.liangyu.system.enums.WorkflowSignMode;
 import com.liangyu.system.mapper.SfDispatchPlanMapper;
 import com.liangyu.system.mapper.SfInternalWitnessPlanMapper;
+import com.liangyu.system.mapper.SfNuclearQualityPlanMapper;
+import com.liangyu.system.domain.SfNuclearQualityPlan;
 import com.liangyu.system.mapper.SfSupervisionAgreementMapper;
 import com.liangyu.system.mapper.SfWorkAreaStaffMapper;
 import com.liangyu.system.mapper.SfWitnessPointTemplateMapper;
@@ -107,6 +109,9 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
 
     @Autowired
     private SfInternalWitnessPlanMapper internalWitnessPlanMapper;
+
+    @Autowired
+    private SfNuclearQualityPlanMapper nuclearQualityPlanMapper;
 
     @Autowired
     private SfDispatchPlanMapper dispatchPlanMapper;
@@ -723,6 +728,13 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     @Transactional(rollbackFor = Exception.class)
     public int insertInternalWitnessPlan(SfInternalWitnessPlan plan, String operName)
     {
+        if (plan != null && (plan.getSourceType() == null
+                || Objects.equals(plan.getSourceType(), SfInternalWitnessPlanSourceType.MANUAL.getCode()))
+                && (plan.getSourcePlanId() != null || plan.getSourceDetailId() != null
+                    || StringUtils.isNotBlank(plan.getSourceRowKey())))
+            throw new ServiceException("手工计划不能携带来源计划引用");
+        if (plan != null && Objects.equals(plan.getSourceType(), SfInternalWitnessPlanSourceType.NUCLEAR_PLAN.getCode()))
+            requireAvailableNuclearSource(plan.getSourcePlanId(), true);
         prepareForSave(plan, operName, true);
         assertActiveKeyAvailable(plan);
         int rows = internalWitnessPlanMapper.insertInternalWitnessPlan(plan);
@@ -743,6 +755,11 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         }
         SfInternalWitnessPlan current = requireLockedExisting(plan.getPlanId());
         requireEditableForUpdate(current);
+        // 已存在的来源引用保持稳定，质量计划升版后仍按原来源办理。
+        plan.setSourceType(current.getSourceType());
+        plan.setSourcePlanId(current.getSourcePlanId());
+        plan.setSourceDetailId(current.getSourceDetailId());
+        plan.setSourceRowKey(current.getSourceRowKey());
         // 普通编辑不得覆盖由工作流和见证通知联动维护的服务端状态。
         plan.setPlanStatus(current.getPlanStatus());
         plan.setWorkflowInstanceId(current.getWorkflowInstanceId());
@@ -1348,6 +1365,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         {
             return List.of();
         }
+        requireAvailableNuclearSource(sourcePlanId, false);
         SfInternalWitnessPlan snapshot = internalWitnessPlanMapper.selectNuclearPlanSnapshot(sourcePlanId);
         String formJson = internalWitnessPlanMapper.selectNuclearPlanFormJson(sourcePlanId);
         String componentName = extractNuclearComponentName(formJson);
@@ -2634,6 +2652,16 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             cache.put(trimmedJobNo, internalWitnessPlanMapper.selectAgreementOwnerNameByJobNo(trimmedJobNo));
         }
         plan.setOwnerName(StringUtils.trimToEmpty(cache.get(trimmedJobNo)));
+    }
+
+    /** 新引用与升版锁定同一来源行，避免校验后才被升版的竞态；已有引用不走此入口。 */
+    private void requireAvailableNuclearSource(Long sourcePlanId, boolean lock)
+    {
+        SfNuclearQualityPlan source = sourcePlanId == null ? null : lock
+                ? nuclearQualityPlanMapper.selectNuclearQualityPlanByIdForUpdate(sourcePlanId)
+                : nuclearQualityPlanMapper.selectNuclearQualityPlanById(sourcePlanId);
+        if (source == null || !source.getCanUpgrade())
+            throw new ServiceException("请选择已完成审批的最新版核电质量计划");
     }
 
     private void prepareForSave(SfInternalWitnessPlan plan, String operName, boolean insert)

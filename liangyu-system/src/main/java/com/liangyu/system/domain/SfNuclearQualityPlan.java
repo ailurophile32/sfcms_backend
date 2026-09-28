@@ -27,6 +27,19 @@ public class SfNuclearQualityPlan extends BaseEntity
 
     private String revision;
 
+    /** 升版系列及相邻版本，仅由升版事务维护。 */
+    private Long versionRootId;
+    private Long previousPlanId;
+    private Long nextPlanId;
+
+    public boolean getHistorical() { return nextPlanId != null; }
+    public boolean getHasHistory() { return previousPlanId != null; }
+    public boolean getCanUpgrade()
+    {
+        return !getHistorical() && Integer.valueOf(
+                com.liangyu.system.enums.NuclearQualityPlanStatus.COMPLETED.getCode()).equals(status);
+    }
+
     /** 业务状态使用 NuclearQualityPlanStatus 数值编码。 */
     private Integer status;
 
