@@ -14,6 +14,8 @@ import java.io.InputStream;
 import java.lang.reflect.Field;
 import java.text.SimpleDateFormat;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import org.apache.ibatis.builder.xml.XMLMapperBuilder;
 import org.apache.ibatis.mapping.MappedStatement;
 import org.apache.ibatis.session.Configuration;
@@ -24,6 +26,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletResponse;
 import com.liangyu.common.exception.ServiceException;
+import com.liangyu.system.domain.SfCnncQualityPlanChange;
 import com.liangyu.system.domain.SfNuclearQualityPlan;
 import com.liangyu.system.domain.vo.CurrentViewExportScope;
 import com.liangyu.system.domain.vo.ExportViewColumn;
@@ -65,7 +68,8 @@ class SfNuclearQualityPlanCurrentViewExportServiceTest
         SfNuclearQualityPlanCurrentViewExportRequest request = request(CurrentViewExportScope.ALL, List.of(
             column("template", 90), column("projectName", 180), column("planTitle", 260),
             column("planNo", 180), column("subject", 220), column("revision", 120),
-            column("status", 150), column("updateTime", 180)));
+            column("status", 150), column("updateTime", 180), column("hasChange", 120),
+            column("relatedChangeNo", 300)));
         request.setTemplateType(1);
         request.setProjectName(" 示范项目 ");
         request.setPlanTitle(" 主泵质量计划 ");
@@ -84,6 +88,9 @@ class SfNuclearQualityPlanCurrentViewExportServiceTest
         row.setDisplayStatus(3);
         row.setUpdateTime(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").parse("2026-08-21 09:30:00"));
         when(mapper.selectNuclearQualityPlanList(any(SfNuclearQualityPlan.class))).thenReturn(List.of(row));
+        SfCnncQualityPlanChange latest = changeLink(9L, 7L, "NQP-001-BG-0002");
+        SfCnncQualityPlanChange first = changeLink(8L, 7L, "NQP-001-BG-0001");
+        when(mapper.selectNuclearQualityPlanChangeLinks(any(Long[].class))).thenReturn(List.of(latest, first));
         MockHttpServletResponse response = new MockHttpServletResponse();
 
         service.exportCurrentView(response, request);
@@ -98,6 +105,9 @@ class SfNuclearQualityPlanCurrentViewExportServiceTest
         assertEquals("主泵", query.getSubject());
         assertEquals(3, query.getDisplayStatus());
         assertEquals("核电", query.getFilter());
+        ArgumentCaptor<Long[]> changeIds = ArgumentCaptor.forClass(Long[].class);
+        org.mockito.Mockito.verify(mapper).selectNuclearQualityPlanChangeLinks(changeIds.capture());
+        assertEquals(List.of(7L), List.of(changeIds.getValue()));
 
         try (Workbook workbook = WorkbookFactory.create(new ByteArrayInputStream(response.getContentAsByteArray())))
         {
@@ -109,6 +119,9 @@ class SfNuclearQualityPlanCurrentViewExportServiceTest
             assertEquals("主泵质量计划", sheet.getRow(1).getCell(2).getStringCellValue());
             assertEquals("待工艺审核", sheet.getRow(1).getCell(6).getStringCellValue());
             assertEquals("2026-08-21 09:30:00", sheet.getRow(1).getCell(7).getStringCellValue());
+            assertEquals("是", sheet.getRow(1).getCell(8).getStringCellValue());
+            assertEquals("NQP-001-BG-0002、NQP-001-BG-0001",
+                    sheet.getRow(1).getCell(9).getStringCellValue());
         }
     }
 
@@ -221,6 +234,11 @@ class SfNuclearQualityPlanCurrentViewExportServiceTest
         SfNuclearQualityPlan defaultQuery = new SfNuclearQualityPlan();
         String defaultSql = statement.getBoundSql(defaultQuery).getSql().replaceAll("\\s+", " ").trim();
         assertTrue(defaultSql.endsWith("order by p.plan_id desc"));
+        assertEquals("has_change_sort asc",
+                com.liangyu.system.utils.SfNuclearQualityPlanOrderBy.resolveListOrderBy("hasChange", "ascending"));
+        assertEquals("latest_change_id desc",
+                com.liangyu.system.utils.SfNuclearQualityPlanOrderBy.resolveListOrderBy(
+                        "relatedChangeNo", "descending"));
     }
 
     @Test
@@ -272,10 +290,13 @@ class SfNuclearQualityPlanCurrentViewExportServiceTest
         {
             ddl.execute("drop all objects");
             ddl.execute("create table sf_nuclear_quality_plan (plan_id bigint primary key, template_type int, "
-                + "project_name varchar, plan_title varchar, plan_no varchar, subject varchar, revision varchar, "
+                + "product_type varchar, project_name varchar, plan_title varchar, plan_no varchar, subject varchar, revision varchar, "
                 + "status int, stage int, workflow_instance_id bigint, form_json varchar, attachment_json varchar, "
                 + "del_flag varchar default '0', create_by varchar, create_time timestamp, update_by varchar, "
                 + "update_time timestamp, remark varchar)");
+            ddl.execute("create table sf_cnnc_quality_plan_change (change_id bigint primary key, source_plan_id bigint, "
+                + "change_no varchar, del_flag varchar default '0')");
+            ddl.execute("create index idx_sf_cqpc_source on sf_cnnc_quality_plan_change(source_plan_id, del_flag)");
             ddl.execute("create table sys_workflow_instance (instance_id bigint primary key, current_node_index int, "
                 + "current_node_type int, current_node_code varchar, current_node_name varchar, "
                 + "current_assignee_name varchar, del_flag varchar default '0')");
@@ -327,6 +348,67 @@ class SfNuclearQualityPlanCurrentViewExportServiceTest
             query.setDisplayStatus(99);
             final SfNuclearQualityPlan invalid = query;
             assertThrows(ServiceException.class, () -> service.selectNuclearQualityPlanList(invalid));
+
+            try (var changeData = session.getConnection().createStatement())
+            {
+                changeData.execute("insert into sf_nuclear_quality_plan(plan_id,template_type,status,stage) values "
+                    + "(10,0,0,1),(11,1,0,1),(12,1,0,1),(13,1,0,1),(14,1,0,1)");
+                changeData.execute("insert into sf_cnnc_quality_plan_change(change_id,source_plan_id,change_no,del_flag) "
+                    + "values (1201,12,'NQP-012-BG-0001','0'),(1202,12,'NQP-012-BG-0002','0'),"
+                    + "(1203,12,'NQP-012-BG-0003','1203'),(1301,13,'NQP-013-BG-0001','1301'),"
+                    + "(1101,14,'NQP-014-CHANGE-A','0')");
+            }
+            try (var explain = session.getConnection().createStatement();
+                    var result = explain.executeQuery("explain select source_plan_id,change_id,change_no "
+                            + "from sf_cnnc_quality_plan_change where del_flag='0' "
+                            + "and source_plan_id in (10,11,12,13,14) order by source_plan_id,change_id desc"))
+            {
+                assertTrue(result.next());
+                assertTrue(result.getString(1).toUpperCase().contains("IDX_SF_CQPC_SOURCE"));
+            }
+            query = new SfNuclearQualityPlan();
+            query.setPlanIds(new Long[] { 10L, 11L, 12L, 13L, 14L });
+            Map<Long, SfNuclearQualityPlan> summaries = service.selectNuclearQualityPlanList(query).stream()
+                    .collect(java.util.stream.Collectors.toMap(SfNuclearQualityPlan::getPlanId, value -> value));
+            org.junit.jupiter.api.Assertions.assertNull(summaries.get(10L).getHasChange());
+            assertEquals("-", summaries.get(10L).getHasChangeLabel());
+            assertEquals("-", summaries.get(10L).getRelatedChangeNo());
+            assertEquals(0, summaries.get(11L).getHasChange());
+            assertEquals("否", summaries.get(11L).getHasChangeLabel());
+            assertEquals(1, summaries.get(12L).getHasChange());
+            assertEquals("是", summaries.get(12L).getHasChangeLabel());
+            assertEquals(List.of("NQP-012-BG-0002", "NQP-012-BG-0001"), summaries.get(12L)
+                    .getRelatedChanges().stream().map(SfNuclearQualityPlan.RelatedChange::getChangeNo).toList());
+            assertEquals("否", summaries.get(13L).getHasChangeLabel());
+            assertEquals(List.of("NQP-014-CHANGE-A"), summaries.get(14L).getRelatedChanges().stream()
+                    .map(SfNuclearQualityPlan.RelatedChange::getChangeNo).toList());
+
+            query = new SfNuclearQualityPlan();
+            query.setPlanIds(new Long[] { 10L, 11L, 12L, 13L, 14L });
+            query.setFilter("BG-0001");
+            assertEquals(List.of(12L), service.selectNuclearQualityPlanList(query).stream()
+                    .map(SfNuclearQualityPlan::getPlanId).toList());
+            query.setFilter("BG-0003");
+            assertTrue(service.selectNuclearQualityPlanList(query).isEmpty());
+            query.setFilter("否");
+            assertEquals(Set.of(11L, 13L), service.selectNuclearQualityPlanList(query).stream()
+                    .map(SfNuclearQualityPlan::getPlanId).collect(java.util.stream.Collectors.toSet()));
+            query.setFilter("是");
+            assertEquals(Set.of(12L, 14L), service.selectNuclearQualityPlanList(query).stream()
+                    .map(SfNuclearQualityPlan::getPlanId).collect(java.util.stream.Collectors.toSet()));
+            query.setFilter("-");
+            assertTrue(service.selectNuclearQualityPlanList(query).stream()
+                    .map(SfNuclearQualityPlan::getPlanId).toList().contains(10L));
+
+            query = new SfNuclearQualityPlan();
+            query.setPlanIds(new Long[] { 10L, 11L, 12L, 13L, 14L });
+            query.getParams().put("exportOrderByColumn", "hasChange");
+            query.getParams().put("exportDescending", false);
+            assertEquals(List.of("-", "否", "否", "是", "是"), service.selectNuclearQualityPlanList(query).stream()
+                    .map(SfNuclearQualityPlan::getHasChangeLabel).toList());
+            query.getParams().put("exportOrderByColumn", "relatedChangeNo");
+            query.getParams().put("exportDescending", true);
+            assertEquals(12L, service.selectNuclearQualityPlanList(query).getFirst().getPlanId());
         }
     }
 
@@ -372,5 +454,14 @@ class SfNuclearQualityPlanCurrentViewExportServiceTest
         plan.setPlanId(id);
         plan.setPlanTitle(title);
         return plan;
+    }
+
+    private SfCnncQualityPlanChange changeLink(Long changeId, Long sourcePlanId, String changeNo)
+    {
+        SfCnncQualityPlanChange change = new SfCnncQualityPlanChange();
+        change.setChangeId(changeId);
+        change.setSourcePlanId(sourcePlanId);
+        change.setChangeNo(changeNo);
+        return change;
     }
 }

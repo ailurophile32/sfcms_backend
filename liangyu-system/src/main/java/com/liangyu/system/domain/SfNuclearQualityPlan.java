@@ -4,6 +4,7 @@ import com.liangyu.common.core.domain.BaseEntity;
 import com.alibaba.fastjson2.JSONArray;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
+import lombok.AllArgsConstructor;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import java.util.List;
@@ -115,4 +116,41 @@ public class SfNuclearQualityPlan extends BaseEntity
 
     /** 批量导出或批量查询的计划ID集合，不落业务表。 */
     private Long[] planIds;
+
+    /** 中核计划是否存在未删除变更单；广核计划保持 null。 */
+    private Integer hasChange;
+
+    /** 当前计划关联的未删除中核变更单，按变更单ID倒序。 */
+    private List<RelatedChange> relatedChanges = List.of();
+
+    /** 返回后端统一的是/否展示文案，广核计划固定为短横线。 */
+    public String getHasChangeLabel()
+    {
+        if (!Integer.valueOf(com.liangyu.system.enums.NuclearTemplateType.CNNC.getCode()).equals(templateType))
+        {
+            return "-";
+        }
+        return Integer.valueOf(1).equals(hasChange) ? "是" : "否";
+    }
+
+    /** 返回全部有效关联变更单编号，供列表搜索结果和当前视图导出复用。 */
+    public String getRelatedChangeNo()
+    {
+        if (relatedChanges == null || relatedChanges.isEmpty())
+        {
+            return "-";
+        }
+        return relatedChanges.stream().map(RelatedChange::getChangeNo)
+                .filter(value -> value != null && !value.isBlank())
+                .collect(java.util.stream.Collectors.joining("、"));
+    }
+
+    /** 核电计划列表跳转中核变更单详情所需的轻量关联对象。 */
+    @Data
+    @AllArgsConstructor
+    public static class RelatedChange
+    {
+        private Long changeId;
+        private String changeNo;
+    }
 }

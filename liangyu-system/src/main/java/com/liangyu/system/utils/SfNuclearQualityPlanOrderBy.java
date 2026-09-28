@@ -19,6 +19,8 @@ public final class SfNuclearQualityPlanOrderBy
             Map.entry("subject", "p.subject"),
             Map.entry("revision", "p.revision"),
             Map.entry("status", "display_status"),
+            Map.entry("hasChange", "has_change_sort"),
+            Map.entry("relatedChangeNo", "latest_change_id"),
             Map.entry("updateTime", "p.update_time"));
 
     private SfNuclearQualityPlanOrderBy()

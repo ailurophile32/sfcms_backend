@@ -34,6 +34,18 @@ class TableConfigurationRegistryTest
                 "plan-internal-witness-plan", "witnessPointType"));
     }
 
+    /** 核电质量计划只注册列表业务列，并包含关联变更单派生列。 */
+    @Test
+    void nuclearQualityPlanRegistersChangeSummaryColumns()
+    {
+        String tableName = "plan-nuclear-quality-plan";
+        assertEquals(Set.of("template", "productType", "projectName", "planTitle", "planNo", "subject",
+                "revision", "status", "updateTime", "hasChange", "relatedChangeNo"),
+                TableConfigurationRegistry.getRegisteredColumnKeys(tableName));
+        assertFalse(TableConfigurationRegistry.isRegisteredColumn(tableName, "action"));
+        assertFalse(TableConfigurationRegistry.isRegisteredColumn(tableName, "__sfj_table_filler__"));
+    }
+
     /** 供方见证计划只开放列表业务列，避免漏注册或误开放表单配置。 */
     @Test
     void supplierWitnessPlanRegistersOnlyBusinessColumns()

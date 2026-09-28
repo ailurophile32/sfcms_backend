@@ -432,7 +432,7 @@ public final class TableConfigurationRegistry
                 "supplierWitnessCount");
         registerWhitelist(tables, "plan-nuclear-quality-plan", "核电质量计划",
                 "template", "productType", "projectName", "planTitle", "planNo", "subject",
-                "revision", "status", "updateTime");
+                "revision", "status", "updateTime", "hasChange", "relatedChangeNo");
         registerWhitelist(tables, "plan-witness-notice", "见证通知管理",
                 "noticeNo", "categoryType", "productType", "componentName",
                 "supplierName", "customerWitness", "isNuclear", "witnessDate",

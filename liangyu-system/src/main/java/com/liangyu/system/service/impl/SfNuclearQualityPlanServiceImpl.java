@@ -9,6 +9,7 @@ import com.liangyu.common.utils.DateUtils;
 import com.liangyu.common.utils.StringUtils;
 import com.liangyu.common.utils.poi.CurrentViewExcelExporter;
 import com.liangyu.system.domain.SfNuclearQualityPlan;
+import com.liangyu.system.domain.SfCnncQualityPlanChange;
 import com.liangyu.system.domain.SysWorkflowInstance;
 import com.liangyu.system.domain.SysWorkflowTask;
 import com.liangyu.system.domain.vo.CurrentViewExportScope;
@@ -121,7 +122,62 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     public List<SfNuclearQualityPlan> selectNuclearQualityPlanList(SfNuclearQualityPlan plan)
     {
         normalizeQuery(plan);
-        return planMapper.selectNuclearQualityPlanList(plan);
+        List<SfNuclearQualityPlan> rows = planMapper.selectNuclearQualityPlanList(plan);
+        enrichChangeSummaries(rows);
+        return rows;
+    }
+
+    /**
+     * 一次批量查询当前结果集的有效中核变更单，避免列表逐行访问数据库。
+     * 广核计划不参与查询，响应固定保持 null / “-”。
+     */
+    private void enrichChangeSummaries(List<SfNuclearQualityPlan> plans)
+    {
+        if (plans == null || plans.isEmpty())
+        {
+            return;
+        }
+        List<Long> cnncPlanIds = plans.stream()
+                .filter(plan -> plan != null && Integer.valueOf(TEMPLATE_CNNC).equals(plan.getTemplateType()))
+                .map(SfNuclearQualityPlan::getPlanId)
+                .filter(java.util.Objects::nonNull)
+                .distinct()
+                .toList();
+        Map<Long, List<SfNuclearQualityPlan.RelatedChange>> changesByPlan = new HashMap<>();
+        if (!cnncPlanIds.isEmpty())
+        {
+            List<SfCnncQualityPlanChange> links = planMapper.selectNuclearQualityPlanChangeLinks(
+                    cnncPlanIds.toArray(Long[]::new));
+            if (links != null)
+            {
+                for (SfCnncQualityPlanChange link : links)
+                {
+                    if (link == null || link.getSourcePlanId() == null || link.getChangeId() == null
+                            || StringUtils.isBlank(link.getChangeNo()))
+                    {
+                        continue;
+                    }
+                    changesByPlan.computeIfAbsent(link.getSourcePlanId(), key -> new ArrayList<>())
+                            .add(new SfNuclearQualityPlan.RelatedChange(link.getChangeId(), link.getChangeNo()));
+                }
+            }
+        }
+        for (SfNuclearQualityPlan plan : plans)
+        {
+            if (plan == null || !Integer.valueOf(TEMPLATE_CNNC).equals(plan.getTemplateType()))
+            {
+                if (plan != null)
+                {
+                    plan.setHasChange(null);
+                    plan.setRelatedChanges(List.of());
+                }
+                continue;
+            }
+            List<SfNuclearQualityPlan.RelatedChange> related = changesByPlan.getOrDefault(
+                    plan.getPlanId(), List.of());
+            plan.setRelatedChanges(related);
+            plan.setHasChange(related.isEmpty() ? 0 : 1);
+        }
     }
 
     @Override
@@ -267,7 +323,8 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         String normalizedColumn = switch (requestedColumn)
         {
             case "template", "templateType" -> "templateType";
-            case "productType", "projectName", "planTitle", "planNo", "subject", "revision", "status", "updateTime" ->
+            case "productType", "projectName", "planTitle", "planNo", "subject", "revision", "status", "updateTime",
+                    "hasChange", "relatedChangeNo" ->
                 requestedColumn;
             default -> throw badRequest("当前列表不支持排序字段：" + orderByColumn);
         };
@@ -305,7 +362,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         return new ArrayList<>(normalized);
     }
 
-    /** 注册核电质量计划当前列表允许导出的八个业务列及页面显示值。 */
+    /** 注册核电质量计划当前列表允许导出的业务列及页面显示值。 */
     private Map<String, CurrentViewExcelExporter.Column<SfNuclearQualityPlan>> currentViewRegistry()
     {
         Map<String, CurrentViewExcelExporter.Column<SfNuclearQualityPlan>> registry = new LinkedHashMap<>();
@@ -327,6 +384,10 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             SfNuclearQualityPlan::getDisplayStatusLabel));
         registry.put("updateTime", registeredColumn("updateTime", "更新时间", 180,
             plan -> formatCurrentViewDate(displayUpdateTime(plan))));
+        registry.put("hasChange", registeredColumn("hasChange", "是否有变更", 120,
+            SfNuclearQualityPlan::getHasChangeLabel));
+        registry.put("relatedChangeNo", registeredColumn("relatedChangeNo", "关联变更单号", 300,
+            SfNuclearQualityPlan::getRelatedChangeNo));
         return registry;
     }
 
@@ -393,6 +454,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     public SfNuclearQualityPlan selectNuclearQualityPlanById(Long planId, Long userId)
     {
         SfNuclearQualityPlan plan = requireExisting(planId);
+        enrichChangeSummaries(List.of(plan));
         enrichWorkflowSummary(plan);
         plan.setCanOperate(canOperate(plan, userId));
         plan.setCanTerminate(canTerminate(plan, userId));
