@@ -1,5 +1,8 @@
 package com.liangyu.web.controller.knowledge;
 
+import com.liangyu.common.exception.ServiceException;
+import com.liangyu.common.constant.HttpStatus;
+import com.liangyu.system.domain.vo.SfDocumentArchiveCurrentViewExportRequest;
 import com.liangyu.common.annotation.Log;
 import com.liangyu.common.core.controller.BaseController;
 import com.liangyu.common.core.domain.AjaxResult;
@@ -39,6 +42,32 @@ import org.springframework.web.multipart.MultipartFile;
 @RequestMapping("/knowledgeBase/documentArchive")
 public class SfDocumentArchiveController extends BaseController
 {
+    /** 按当前页或勾选ID导出当前列表列，沿用菜单导出权限与审计日志。 */
+    @Log(title = "资料归档当前列表", businessType = BusinessType.EXPORT)
+    @PreAuthorize("@ss.hasPermi('knowledgeBase:documentArchive:export')")
+    @PostMapping("/export/current-view")
+    public Object exportCurrentView(HttpServletResponse response,
+            @RequestBody(required = false) SfDocumentArchiveCurrentViewExportRequest request)
+    {
+        try
+        {
+            if (request == null) throw new ServiceException("导出参数不能为空", HttpStatus.BAD_REQUEST);
+            documentArchiveService.exportCurrentView(response, request, getUsername());
+            return null;
+        }
+        catch (ServiceException exception)
+        {
+            int status = Integer.valueOf(HttpStatus.BAD_REQUEST).equals(exception.getCode())
+                ? HttpStatus.BAD_REQUEST : HttpStatus.ERROR;
+            if (!response.isCommitted())
+            {
+                response.reset();
+                response.setStatus(status);
+            }
+            return AjaxResult.error(status, exception.getMessage());
+        }
+    }
+
     private final ISfDocumentArchiveService documentArchiveService;
 
     public SfDocumentArchiveController(ISfDocumentArchiveService documentArchiveService)

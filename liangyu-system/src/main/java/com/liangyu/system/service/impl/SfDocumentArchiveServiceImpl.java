@@ -1,5 +1,8 @@
 package com.liangyu.system.service.impl;
 
+import com.liangyu.common.utils.poi.CurrentViewExcelExporter.Column;
+import com.liangyu.common.utils.poi.CurrentViewExcelExporter;
+import com.liangyu.system.domain.vo.SfDocumentArchiveCurrentViewExportRequest;
 import com.liangyu.common.config.LiangYuConfig;
 import com.liangyu.common.constant.Constants;
 import com.liangyu.common.exception.ServiceException;
@@ -54,6 +57,28 @@ import org.springframework.web.multipart.MultipartFile;
 @Service
 public class SfDocumentArchiveServiceImpl implements ISfDocumentArchiveService
 {
+    @org.springframework.beans.factory.annotation.Autowired
+    private SelectedCurrentViewExportSupport currentViewExport;
+
+    /** 使用现有列表查询与显式列白名单导出，范围固定为请求中的记录ID。 */
+    @Override
+    public void exportCurrentView(HttpServletResponse response, SfDocumentArchiveCurrentViewExportRequest request, String username)
+    {
+        request.assertNoUnknownFields();
+        List<Long> ids = currentViewExport.requireIds(request.getPackageIds());
+        List<Column<SfDocumentArchivePackage>> columns = currentViewExport.columns(request.getView(), "knowledge-base-document-archive", List.of(
+            new Column<SfDocumentArchivePackage>("jobNo", "工号", 160, SfDocumentArchivePackage::getJobNo),
+            new Column<SfDocumentArchivePackage>("projectType", "项目类型", 160, SfDocumentArchivePackage::getProjectTypeLabel),
+            new Column<SfDocumentArchivePackage>("projectName", "项目名称", 160, SfDocumentArchivePackage::getProjectName),
+            new Column<SfDocumentArchivePackage>("witnessPointSummary", "见证点", 160, SfDocumentArchivePackage::getWitnessPointSummary),
+            new Column<SfDocumentArchivePackage>("fileCountText", "资料数", 160, SfDocumentArchivePackage::getFileCountText)));
+        SfDocumentArchivePackage query = new SfDocumentArchivePackage();
+        query.setPackageIds(ids.toArray(new Long[0]));
+        List<SfDocumentArchivePackage> rows = currentViewExport.orderRows(ids, selectPackageList(query), SfDocumentArchivePackage::getPackageId);
+        updateExportTime(rows, username);
+        CurrentViewExcelExporter.export(response, rows, columns, "资料归档清单", "资料归档清单.xlsx");
+    }
+
     private static final int QUERY_BATCH_SIZE = 500;
     private static final String PLAN_PROCESS_DICT = "plan_process";
     private static final String WITNESS_POINT_DICT = "witness_point";

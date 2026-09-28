@@ -1,5 +1,6 @@
 package com.liangyu.system.service;
 
+import com.liangyu.system.domain.vo.SfRcaReportCurrentViewExportRequest;
 import com.alibaba.fastjson2.JSONObject;
 import com.liangyu.system.domain.SfRcaReport;
 import com.liangyu.system.domain.dto.SfRcaAnalysisAutosaveRequest;
@@ -15,6 +16,9 @@ import org.springframework.web.multipart.MultipartFile;
 /** RCA 报告业务服务，负责五阶段表单、动态执行人会签、导入导出和通用流程衔接。 */
 public interface ISfRcaReportService
 {
+    /** 按当前页或勾选ID导出可见业务列，任一记录不可用时整次失败。 */
+    void exportCurrentView(HttpServletResponse response, SfRcaReportCurrentViewExportRequest request);
+
     /** 查询 RCA 列表并派生流程进度。 */
     List<SfRcaReport> selectRcaReportList(SfRcaReport report);
     /** 查询导出行，展示文案全部由后端枚举转换。 */

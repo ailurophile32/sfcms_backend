@@ -1,5 +1,8 @@
 package com.liangyu.web.controller.system;
 
+import com.liangyu.common.exception.ServiceException;
+import com.liangyu.common.constant.HttpStatus;
+import com.liangyu.system.domain.vo.SysDictDataCurrentViewExportRequest;
 import java.util.ArrayList;
 import java.util.List;
 import jakarta.servlet.http.HttpServletResponse;
@@ -34,6 +37,32 @@ import com.liangyu.system.service.ISysDictTypeService;
 @RequestMapping("/system/dict/data")
 public class SysDictDataController extends BaseController
 {
+    /** 按当前页或勾选ID导出当前列表列，沿用菜单导出权限与审计日志。 */
+    @Log(title = "字典数据当前列表", businessType = BusinessType.EXPORT)
+    @PreAuthorize("@ss.hasPermi('system:dict:export')")
+    @PostMapping("/export/current-view")
+    public Object exportCurrentView(HttpServletResponse response,
+            @RequestBody(required = false) SysDictDataCurrentViewExportRequest request)
+    {
+        try
+        {
+            if (request == null) throw new ServiceException("导出参数不能为空", HttpStatus.BAD_REQUEST);
+            dictDataService.exportCurrentView(response, request);
+            return null;
+        }
+        catch (ServiceException exception)
+        {
+            int status = Integer.valueOf(HttpStatus.BAD_REQUEST).equals(exception.getCode())
+                ? HttpStatus.BAD_REQUEST : HttpStatus.ERROR;
+            if (!response.isCommitted())
+            {
+                response.reset();
+                response.setStatus(status);
+            }
+            return AjaxResult.error(status, exception.getMessage());
+        }
+    }
+
     @Autowired
     private ISysDictDataService dictDataService;
 

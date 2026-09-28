@@ -1,5 +1,6 @@
 package com.liangyu.system.service;
 
+import com.liangyu.system.domain.vo.SfDocumentArchiveCurrentViewExportRequest;
 import com.liangyu.system.domain.SfDocumentArchiveAttachment;
 import com.liangyu.system.domain.SfDocumentArchivePackage;
 import com.liangyu.system.domain.vo.SfDocumentArchiveCandidatePlan;
@@ -11,6 +12,9 @@ import org.springframework.web.multipart.MultipartFile;
 /** 资料归档管理服务，提供资料包、目录、附件、导出和下载的业务闭环。 */
 public interface ISfDocumentArchiveService
 {
+    /** 按当前页或勾选ID导出可见业务列，任一记录不可用时整次失败。 */
+    void exportCurrentView(HttpServletResponse response, SfDocumentArchiveCurrentViewExportRequest request, String username);
+
     Map<String, Object> selectMeta();
 
     List<SfDocumentArchivePackage> selectPackageList(SfDocumentArchivePackage query);

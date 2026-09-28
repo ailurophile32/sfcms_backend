@@ -1,5 +1,10 @@
 package com.liangyu.system.service.impl;
 
+import jakarta.servlet.http.HttpServletResponse;
+import com.liangyu.common.utils.poi.CurrentViewExcelExporter.Column;
+import com.liangyu.common.utils.poi.CurrentViewExcelExporter;
+import com.liangyu.common.utils.DateUtils;
+import com.liangyu.system.domain.vo.SysDictDataCurrentViewExportRequest;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -18,6 +23,37 @@ import com.liangyu.system.service.ISysDictDataService;
 @Service
 public class SysDictDataServiceImpl implements ISysDictDataService
 {
+    @org.springframework.beans.factory.annotation.Autowired
+    private SelectedCurrentViewExportSupport currentViewExport;
+
+    /** 使用现有列表查询与显式列白名单导出，范围固定为请求中的记录ID。 */
+    @Override
+    public void exportCurrentView(HttpServletResponse response, SysDictDataCurrentViewExportRequest request)
+    {
+        request.assertNoUnknownFields();
+        List<Long> ids = currentViewExport.requireIds(request.getDictCodes());
+        List<Column<SysDictData>> columns = currentViewExport.columns(request.getView(), "system-dict-data", List.of(
+            new Column<SysDictData>("dictCode", "字典编码", 160, SysDictData::getDictCode),
+            new Column<SysDictData>("dictLabel", "字典标签", 160, SysDictData::getDictLabel),
+            new Column<SysDictData>("dictValue", "字典键值", 160, SysDictData::getDictValue),
+            new Column<SysDictData>("dictSort", "字典排序", 160, SysDictData::getDictSort),
+            new Column<SysDictData>("status", "状态", 160, row -> selectDictLabel("sys_normal_disable", row.getStatus())),
+            new Column<SysDictData>("remark", "备注", 160, SysDictData::getRemark),
+            new Column<SysDictData>("createTime", "创建时间", 160, row -> row.getCreateTime() == null ? "" : DateUtils.parseDateToStr("yyyy-MM-dd HH:mm:ss", row.getCreateTime()))));
+        if (request.getDictType() == null || request.getDictType().isBlank())
+        {
+            throw new com.liangyu.common.exception.ServiceException("字典类型不能为空", 400);
+        }
+        List<SysDictData> candidates = new java.util.ArrayList<>();
+        for (Long id : ids)
+        {
+            SysDictData row = selectDictDataById(id);
+            if (row != null && request.getDictType().equals(row.getDictType())) candidates.add(row);
+        }
+        List<SysDictData> rows = currentViewExport.orderRows(ids, candidates, SysDictData::getDictCode);
+        CurrentViewExcelExporter.export(response, rows, columns, "字典数据", "字典数据.xlsx");
+    }
+
     private static final Set<String> REMOVED_DICT_TYPES = Set.of("sys_job_status", "sys_job_group", "sys_notice_type",
             "sys_notice_status");
 

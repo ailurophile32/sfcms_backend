@@ -1,5 +1,9 @@
 package com.liangyu.system.service.impl;
 
+import com.liangyu.common.utils.poi.CurrentViewExcelExporter.Column;
+import com.liangyu.common.utils.poi.CurrentViewExcelExporter;
+import com.liangyu.common.utils.DateUtils;
+import com.liangyu.system.domain.vo.SfQualityMonitorReleaseCurrentViewExportRequest;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
@@ -41,6 +45,32 @@ import org.springframework.web.multipart.MultipartFile;
 @Service
 public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorReleaseService
 {
+    @org.springframework.beans.factory.annotation.Autowired
+    private SelectedCurrentViewExportSupport currentViewExport;
+
+    /** 使用现有列表查询与显式列白名单导出，范围固定为请求中的记录ID。 */
+    @Override
+    public void exportCurrentView(HttpServletResponse response, SfQualityMonitorReleaseCurrentViewExportRequest request)
+    {
+        request.assertNoUnknownFields();
+        List<Long> ids = currentViewExport.requireIds(request.getReleaseIds());
+        List<Column<SfQualityMonitorRelease>> columns = currentViewExport.columns(request.getView(), "plan-quality-monitor-release", List.of(
+            new Column<SfQualityMonitorRelease>("releaseNo", "单据编号", 160, SfQualityMonitorRelease::getReleaseNo),
+            new Column<SfQualityMonitorRelease>("projectName", "项目名称", 160, SfQualityMonitorRelease::getProjectName),
+            new Column<SfQualityMonitorRelease>("contractNo", "合同号", 160, SfQualityMonitorRelease::getContractNo),
+            new Column<SfQualityMonitorRelease>("purchasePackageNo", "采购包号", 160, SfQualityMonitorRelease::getPurchasePackageNo),
+            new Column<SfQualityMonitorRelease>("boxNo", "箱号", 160, SfQualityMonitorRelease::getBoxNo),
+            new Column<SfQualityMonitorRelease>("supplier", "供应商", 160, SfQualityMonitorRelease::getSupplier),
+            new Column<SfQualityMonitorRelease>("releaseConclusion", "放行结论", 160, SfQualityMonitorRelease::getReleaseConclusion),
+            new Column<SfQualityMonitorRelease>("enableMonitor", "监装放行", 160, row -> yesNoLabel(row.getEnableMonitor())),
+            new Column<SfQualityMonitorRelease>("updateTime", "更新时间", 160, row -> { java.util.Date date = row.getUpdateTime() == null ? row.getCreateTime() : row.getUpdateTime(); return date == null ? "" : DateUtils.parseDateToStr("yyyy-MM-dd HH:mm:ss", date); }),
+            new Column<SfQualityMonitorRelease>("status", "状态", 160, row -> statusLabel(row.getStatus()))));
+        SfQualityMonitorRelease query = new SfQualityMonitorRelease();
+        query.setReleaseIds(ids.toArray(new Long[0]));
+        List<SfQualityMonitorRelease> rows = currentViewExport.orderRows(ids, selectQualityMonitorReleaseList(query), SfQualityMonitorRelease::getReleaseId);
+        CurrentViewExcelExporter.export(response, rows, columns, "质量监装放行", "质量监装放行.xlsx");
+    }
+
     @org.springframework.beans.factory.annotation.Autowired
     private com.liangyu.system.service.impl.SfImportTemplateService importTemplateService;
 

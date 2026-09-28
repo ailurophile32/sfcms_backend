@@ -1,5 +1,6 @@
 package com.liangyu.system.service;
 
+import com.liangyu.system.domain.vo.SfQualityMonitorReleaseCurrentViewExportRequest;
 import com.alibaba.fastjson2.JSONObject;
 import com.liangyu.system.domain.SfQualityMonitorRelease;
 import com.liangyu.system.domain.vo.SfQualityMonitorReleaseExportVo;
@@ -10,6 +11,9 @@ import org.springframework.web.multipart.MultipartFile;
 /** 质量监装放行业务服务，负责节点校验、导入导出及通用流程衔接。 */
 public interface ISfQualityMonitorReleaseService
 {
+    /** 按当前页或勾选ID导出可见业务列，任一记录不可用时整次失败。 */
+    void exportCurrentView(HttpServletResponse response, SfQualityMonitorReleaseCurrentViewExportRequest request);
+
     /** 查询质量监装放行列表并补充当前流程摘要。 */
     List<SfQualityMonitorRelease> selectQualityMonitorReleaseList(SfQualityMonitorRelease release);
 

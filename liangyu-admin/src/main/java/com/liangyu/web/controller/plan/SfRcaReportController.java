@@ -1,5 +1,8 @@
 package com.liangyu.web.controller.plan;
 
+import com.liangyu.common.exception.ServiceException;
+import com.liangyu.common.constant.HttpStatus;
+import com.liangyu.system.domain.vo.SfRcaReportCurrentViewExportRequest;
 import com.liangyu.common.annotation.Log;
 import com.liangyu.common.core.controller.BaseController;
 import com.liangyu.common.core.domain.AjaxResult;
@@ -33,6 +36,32 @@ import org.springframework.web.multipart.MultipartFile;
 @RequestMapping("/planManagement/rca")
 public class SfRcaReportController extends BaseController
 {
+    /** 按当前页或勾选ID导出当前列表列，沿用菜单导出权限与审计日志。 */
+    @Log(title = "RCA报告当前列表", businessType = BusinessType.EXPORT)
+    @PreAuthorize("@ss.hasPermi('planManagement:rca:export')")
+    @PostMapping("/export/current-view")
+    public Object exportCurrentView(HttpServletResponse response,
+            @RequestBody(required = false) SfRcaReportCurrentViewExportRequest request)
+    {
+        try
+        {
+            if (request == null) throw new ServiceException("导出参数不能为空", HttpStatus.BAD_REQUEST);
+            rcaService.exportCurrentView(response, request);
+            return null;
+        }
+        catch (ServiceException exception)
+        {
+            int status = Integer.valueOf(HttpStatus.BAD_REQUEST).equals(exception.getCode())
+                ? HttpStatus.BAD_REQUEST : HttpStatus.ERROR;
+            if (!response.isCommitted())
+            {
+                response.reset();
+                response.setStatus(status);
+            }
+            return AjaxResult.error(status, exception.getMessage());
+        }
+    }
+
     @Autowired
     private ISfRcaReportService rcaService;
 

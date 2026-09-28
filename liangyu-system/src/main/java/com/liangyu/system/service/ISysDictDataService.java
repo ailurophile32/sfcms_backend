@@ -1,5 +1,7 @@
 package com.liangyu.system.service;
 
+import jakarta.servlet.http.HttpServletResponse;
+import com.liangyu.system.domain.vo.SysDictDataCurrentViewExportRequest;
 import java.util.List;
 import com.liangyu.common.core.domain.entity.SysDictData;
 
@@ -10,6 +12,9 @@ import com.liangyu.common.core.domain.entity.SysDictData;
  */
 public interface ISysDictDataService
 {
+    /** 按当前页或勾选ID导出可见业务列，任一记录不可用时整次失败。 */
+    void exportCurrentView(HttpServletResponse response, SysDictDataCurrentViewExportRequest request);
+
     /**
      * 根据条件分页查询字典数据
      * 

@@ -1,5 +1,9 @@
 package com.liangyu.system.service.impl;
 
+import com.liangyu.common.utils.poi.CurrentViewExcelExporter.Column;
+import com.liangyu.common.utils.poi.CurrentViewExcelExporter;
+import com.liangyu.common.utils.DateUtils;
+import com.liangyu.system.domain.vo.SfRcaReportCurrentViewExportRequest;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
@@ -68,6 +72,30 @@ import org.springframework.web.multipart.MultipartFile;
 @Service
 public class SfRcaReportServiceImpl implements ISfRcaReportService
 {
+    @org.springframework.beans.factory.annotation.Autowired
+    private SelectedCurrentViewExportSupport currentViewExport;
+
+    /** 使用现有列表查询与显式列白名单导出，范围固定为请求中的记录ID。 */
+    @Override
+    public void exportCurrentView(HttpServletResponse response, SfRcaReportCurrentViewExportRequest request)
+    {
+        request.assertNoUnknownFields();
+        List<Long> ids = currentViewExport.requireIds(request.getReportIds());
+        List<Column<SfRcaReport>> columns = currentViewExport.columns(request.getView(), "plan-rca", List.of(
+            new Column<SfRcaReport>("reportNo", "报告编号", 160, SfRcaReport::getReportNo),
+            new Column<SfRcaReport>("projectName", "项目", 160, SfRcaReport::getProjectName),
+            new Column<SfRcaReport>("issueCategory", "归类", 160, row -> enumLabel(row.getIssueCategory(), true)),
+            new Column<SfRcaReport>("issueLevel", "等级", 160, row -> enumLabel(row.getIssueLevel(), false)),
+            new Column<SfRcaReport>("stage", "当前阶段", 160, row -> row.getStage() == null ? "" : SfRcaStage.fromCode(row.getStage()).getLabel()),
+            new Column<SfRcaReport>("progress", "流程进度", 160, row -> row.getProgress() == null ? "" : row.getProgress() + "%"),
+            new Column<SfRcaReport>("compilerUserName", "编制人", 160, SfRcaReport::getCompilerUserName),
+            new Column<SfRcaReport>("compileDate", "编制日期", 160, row -> row.getCompileDate() == null ? "" : DateUtils.parseDateToStr("yyyy-MM-dd", row.getCompileDate()))));
+        SfRcaReport query = new SfRcaReport();
+        query.setReportIds(ids.toArray(new Long[0]));
+        List<SfRcaReport> rows = currentViewExport.orderRows(ids, selectRcaReportList(query), SfRcaReport::getReportId);
+        CurrentViewExcelExporter.export(response, rows, columns, "RCA报告", "RCA报告.xlsx");
+    }
+
     @org.springframework.beans.factory.annotation.Autowired
     private com.liangyu.system.service.impl.SfImportTemplateService importTemplateService;
 
