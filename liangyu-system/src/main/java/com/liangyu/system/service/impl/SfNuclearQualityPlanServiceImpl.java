@@ -7,8 +7,12 @@ import com.liangyu.common.constant.HttpStatus;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.DateUtils;
 import com.liangyu.common.utils.StringUtils;
+import com.liangyu.common.utils.SecurityUtils;
 import com.liangyu.common.utils.poi.CurrentViewExcelExporter;
 import com.liangyu.system.domain.SfNuclearQualityPlan;
+import com.liangyu.system.domain.SfNuclearQualityPlanEditRecord;
+import com.liangyu.system.mapper.SfNuclearQualityPlanEditRecordMapper;
+import com.liangyu.system.utils.SfNuclearQualityPlanSnapshot;
 import com.liangyu.system.domain.SysWorkflowInstance;
 import com.liangyu.system.domain.SysWorkflowTask;
 import com.liangyu.system.domain.vo.CurrentViewExportScope;
@@ -105,6 +109,9 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
 
     @Autowired
     private SfNuclearQualityPlanMapper planMapper;
+
+    @Autowired
+    private SfNuclearQualityPlanEditRecordMapper editRecordMapper;
 
     @Autowired
     private ISysFormCodeService formCodeService;
@@ -387,9 +394,25 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         SfNuclearQualityPlan plan = requireExisting(planId);
         enrichWorkflowSummary(plan);
         plan.setCanOperate(canOperate(plan, userId));
+        plan.setCanEditBody(Boolean.TRUE.equals(plan.getCanOperate()) && isBodyEditApproval(plan));
         plan.setCanTerminate(canTerminate(plan, userId));
         plan.setCanWithdraw(canWithdraw(plan, userId));
         return plan;
+    }
+
+    @Override
+    public List<SfNuclearQualityPlanEditRecord> selectEditRecords(Long planId)
+    {
+        return editRecordMapper.selectEditRecords(planId);
+    }
+
+    @Override
+    public SfNuclearQualityPlanEditRecord selectEditRecord(Long planId, Long recordId)
+    {
+        requireExisting(planId);
+        SfNuclearQualityPlanEditRecord record = editRecordMapper.selectEditRecord(planId, recordId);
+        if (record == null) throw new ServiceException("修改记录不存在或不属于当前质量计划");
+        return record;
     }
 
     private String templateLabel(Integer code)
@@ -724,6 +747,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         // 已进入流程的业务单只能由当前节点办理人按阶段规则修改。
         checkBody(plan);
         SfNuclearQualityPlan old = requireLockedExisting(plan.getPlanId());
+        requireExpectedStage(old, plan);
         if (isFinished(old))
         {
             throw new ServiceException("质量计划已完成，不能修改");
@@ -736,7 +760,9 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         normalize(plan);
         ensurePlanUnique(plan);
         plan.setUpdateBy(operName);
-        return planMapper.updateNuclearQualityPlan(plan);
+        int rows = planMapper.updateNuclearQualityPlan(plan);
+        if (rows > 0) appendBodyEditRecord(old, plan, operName, userId);
+        return rows;
     }
 
     @Override
@@ -768,7 +794,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         SfNuclearQualityPlan current = requireLockedExisting(planId);
         requireExpectedStage(current, plan);
         requireCanOperate(current, userId, "提交/审批", hasDraftSubmitPermission);
-        current = saveIncoming(current, plan, operName, true);
+        current = saveIncoming(current, plan, operName, userId, true);
         int stage = current.getStage() == null ? STAGE_IMPORT_DISTRIBUTION : current.getStage();
         JSONObject form = readForm(current.getFormJson());
         String nodeCode = currentNodeCode(current);
@@ -863,7 +889,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         SfNuclearQualityPlan current = requireLockedExisting(planId);
         requireExpectedStage(current, plan);
         requireCanOperate(current, userId, "退回");
-        current = saveIncoming(current, plan, operName, false);
+        current = saveIncoming(current, plan, operName, userId, false);
         int stage = current.getStage() == null ? STAGE_IMPORT_DISTRIBUTION : current.getStage();
         String nodeCode = currentNodeCode(current);
         if (!canRejectCurrentNode(stage, nodeCode))
@@ -887,7 +913,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         SfNuclearQualityPlan current = requireLockedExisting(planId);
         requireExpectedStage(current, plan);
         requireCanOperate(current, userId, "回退");
-        current = saveIncoming(current, plan, operName, false);
+        current = saveIncoming(current, plan, operName, userId, false);
         int nodeIndex = (current.getStage() == null ? STAGE_IMPORT_DISTRIBUTION : current.getStage()) - 1;
         SysWorkflowInstance instance = workflowInstanceService.rollbackWorkflowInstance(
                 requireInstanceId(current), nodeIndex, plan == null ? null : plan.getRollbackTargetNodeCode(),
@@ -1103,8 +1129,8 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         return result;
     }
 
-    private SfNuclearQualityPlan saveIncoming(SfNuclearQualityPlan current, SfNuclearQualityPlan incoming, String operName,
-            boolean validateStageOne)
+    private SfNuclearQualityPlan saveIncoming(SfNuclearQualityPlan current, SfNuclearQualityPlan incoming, String operName, Long userId,
+            boolean validateSubmit)
     {
         // 只合并本次页面输入，流程身份、状态和阶段始终保留服务端锁定值。
         if (isFinished(current))
@@ -1116,13 +1142,19 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             incoming.setPlanId(current.getPlanId());
             mergeStableFields(incoming, current);
             normalize(incoming);
-            if (validateStageOne && (current.getStage() == null || current.getStage() == STAGE_IMPORT_DISTRIBUTION))
+            if (validateSubmit && (current.getStage() == null || current.getStage() == STAGE_IMPORT_DISTRIBUTION
+                    || isBodyEditApproval(current)))
             {
                 validateProjectAndPlanNo(incoming);
+            }
+            if (validateSubmit && isBodyEditApproval(current))
+            {
+                validateProcessRows(incoming, JSON.parseObject(incoming.getFormJson()));
             }
             ensurePlanUnique(incoming);
             incoming.setUpdateBy(operName);
             planMapper.updateNuclearQualityPlan(incoming);
+            appendBodyEditRecord(current, incoming, operName, userId);
             current = requireExisting(current.getPlanId());
         }
         return current;
@@ -1263,10 +1295,75 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         target.setStatus(old.getStatus());
         target.setWorkflowInstanceId(old.getWorkflowInstanceId());
         target.setDelFlag(old.getDelFlag());
+        if (old.getWorkflowInstanceId() != null)
+        {
+            target.setTemplateType(old.getTemplateType());
+            preserveWorkflowSignatures(target, old);
+        }
         if (StringUtils.isEmpty(target.getPlanNo()))
         {
             target.setPlanNo(old.getPlanNo());
         }
+    }
+
+    /** 只为本次开放的审批节点追加内容留痕；调用者已完成当前待办鉴权并持有业务行锁。 */
+    private void appendBodyEditRecord(SfNuclearQualityPlan before, SfNuclearQualityPlan after,
+            String operName, Long userId)
+    {
+        if (before.getWorkflowInstanceId() == null || !isBodyEditApproval(before)) return;
+        JSONObject previous = SfNuclearQualityPlanSnapshot.capture(before);
+        JSONObject next = SfNuclearQualityPlanSnapshot.capture(after);
+        if (previous.equals(next)) return;
+        SysWorkflowInstance instance = requireWorkflowInstance(before);
+        SfNuclearQualityPlanEditRecord record = new SfNuclearQualityPlanEditRecord();
+        record.setPlanId(before.getPlanId());
+        record.setWorkflowInstanceId(before.getWorkflowInstanceId());
+        record.setNodeCode(StringUtils.defaultString(instance.getCurrentNodeCode()));
+        record.setNodeName(StringUtils.defaultString(instance.getCurrentNodeName()));
+        record.setOperatorUserId(userId);
+        String nickname = SecurityUtils.getLoginUser().getUser().getNickName();
+        record.setOperatorUserName(first(nickname, operName));
+        record.setBeforeSnapshotJson(previous.toJSONString());
+        record.setAfterSnapshotJson(next.toJSONString());
+        if (editRecordMapper.insertEditRecord(record) != 1)
+        {
+            throw new ServiceException("修改记录保存失败，请重试");
+        }
+    }
+
+    /** 节点语义沿用现有审批流程判断，返回给前端作为前置字段编辑授权。 */
+    private boolean isBodyEditApproval(SfNuclearQualityPlan plan)
+    {
+        int stage = plan.getStage() == null ? STAGE_IMPORT_DISTRIBUTION : plan.getStage();
+        return canRejectCurrentNode(stage, currentNodeCode(plan));
+    }
+
+    /** 开放正文编辑时仍保护流程签字；只接受当前审批节点的意见，避免修改历史审批事实。 */
+    private void preserveWorkflowSignatures(SfNuclearQualityPlan incoming, SfNuclearQualityPlan current)
+    {
+        JSONObject oldForm = readForm(current.getFormJson());
+        JSONObject newForm = readForm(incoming.getFormJson());
+        JSONObject oldData = formData(oldForm);
+        JSONObject newData = formData(newForm);
+        for (String key : SfNuclearQualityPlanSnapshot.COVER_SIGNATURES)
+        {
+            newData.remove(key);
+            if (oldData.containsKey(key)) newData.put(key, oldData.get(key));
+        }
+        JSONObject oldReview = oldForm.getJSONObject("review");
+        JSONObject newReview = newForm.getJSONObject("review");
+        JSONObject preserved = oldReview == null ? new JSONObject() : new JSONObject(oldReview);
+        int stage = current.getStage() == null ? STAGE_IMPORT_DISTRIBUTION : current.getStage();
+        String nodeCode = currentNodeCode(current);
+        String opinionKey = isProcessInternalReviewNode(stage, nodeCode) ? "checkedOpinion"
+                : isProcessInternalApprovalNode(stage, nodeCode) ? "approvedOpinion"
+                : isQualityCountersignNode(stage, nodeCode) ? "qcOpinion" : null;
+        if (opinionKey != null && newReview != null && newReview.containsKey(opinionKey))
+        {
+            preserved.put(opinionKey, newReview.get(opinionKey));
+        }
+        newForm.put("review", preserved);
+        incoming.setFormJson(newForm.toJSONString());
     }
 
     private void normalizeQuery(SfNuclearQualityPlan plan)

@@ -87,6 +87,24 @@ public class SfNuclearQualityPlanController extends BaseController
         return success(planService.selectWorkflowHistory(planId));
     }
 
+    /** 修改记录按需分页，先校验计划再开启分页，避免详情查询消耗分页上下文。 */
+    @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:query') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).NUCLEAR_QUALITY_PLAN.code())")
+    @GetMapping("/{planId}/editRecords")
+    public TableDataInfo editRecords(@PathVariable Long planId)
+    {
+        planService.selectNuclearQualityPlanById(planId, SecurityUtils.getUserId());
+        startPage();
+        return getDataTable(planService.selectEditRecords(planId));
+    }
+
+    /** 查看同一计划的正文及附件前后快照，沿用详情查看权限。 */
+    @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:query') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).NUCLEAR_QUALITY_PLAN.code())")
+    @GetMapping("/{planId}/editRecords/{recordId}")
+    public AjaxResult editRecord(@PathVariable Long planId, @PathVariable Long recordId)
+    {
+        return success(planService.selectEditRecord(planId, recordId));
+    }
+
     /** 新增质量计划草稿。 */
     @Log(title = "核电质量计划", businessType = BusinessType.INSERT)
     @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:add')")
@@ -98,10 +116,17 @@ public class SfNuclearQualityPlanController extends BaseController
 
     /** 更新当前用户有权编辑的质量计划。 */
     @Log(title = "核电质量计划", businessType = BusinessType.UPDATE)
-    @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:edit')")
+    @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:edit') or @workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).NUCLEAR_QUALITY_PLAN.code())")
     @PutMapping
     public AjaxResult edit(@Validated @RequestBody SfNuclearQualityPlan plan)
     {
+        // 动态办理权限只补充运行中单据的暂存，不借此开放普通草稿维护权限。
+        if (!permissionService.hasPermi("planManagement:nuclearQualityPlan:edit")
+                && planService.selectNuclearQualityPlanById(plan.getPlanId(), SecurityUtils.getUserId())
+                        .getWorkflowInstanceId() == null)
+        {
+            throw new ServiceException("当前用户没有草稿编辑权限");
+        }
         return toAjax(planService.updateNuclearQualityPlan(plan, getUsername(), SecurityUtils.getUserId()));
     }
 

@@ -73,6 +73,9 @@ public class SfNuclearQualityPlan extends BaseEntity
 
     private Boolean canOperate;
 
+    /** 当前审批节点办理人可编辑前置正文和附件，仅由服务端计算，不落库。 */
+    private Boolean canEditBody;
+
     /** 当前用户是否为流程管理员且可终止运行中的流程。 */
     private Boolean canTerminate;
 

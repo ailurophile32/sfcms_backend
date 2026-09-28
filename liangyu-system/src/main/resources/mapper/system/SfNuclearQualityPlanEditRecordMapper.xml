@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.liangyu.system.mapper.SfNuclearQualityPlanEditRecordMapper">
+    <resultMap id="EditRecord" type="com.liangyu.system.domain.SfNuclearQualityPlanEditRecord">
+        <id property="recordId" column="record_id"/>
+        <result property="planId" column="plan_id"/>
+        <result property="workflowInstanceId" column="workflow_instance_id"/>
+        <result property="nodeCode" column="node_code"/>
+        <result property="nodeName" column="node_name"/>
+        <result property="operatorUserId" column="operator_user_id"/>
+        <result property="operatorUserName" column="operator_user_name"/>
+        <result property="beforeSnapshotJson" column="before_snapshot_json"/>
+        <result property="afterSnapshotJson" column="after_snapshot_json"/>
+        <result property="createTime" column="create_time"/>
+    </resultMap>
+    <sql id="summaryColumns">
+        record_id, plan_id, workflow_instance_id, node_code, node_name,
+        operator_user_id, operator_user_name, create_time
+    </sql>
+    <select id="selectEditRecords" resultMap="EditRecord">
+        select <include refid="summaryColumns"/>
+        from sf_nuclear_quality_plan_edit_record
+        where plan_id = #{planId} and del_flag = '0'
+        order by record_id desc
+    </select>
+    <select id="selectEditRecord" resultMap="EditRecord">
+        select <include refid="summaryColumns"/>, before_snapshot_json, after_snapshot_json
+        from sf_nuclear_quality_plan_edit_record
+        where plan_id = #{planId} and record_id = #{recordId} and del_flag = '0'
+    </select>
+    <insert id="insertEditRecord">
+        insert into sf_nuclear_quality_plan_edit_record
+            (plan_id, workflow_instance_id, node_code, node_name, operator_user_id,
+             operator_user_name, before_snapshot_json, after_snapshot_json, create_time)
+        values (#{planId}, #{workflowInstanceId}, #{nodeCode}, #{nodeName}, #{operatorUserId},
+                #{operatorUserName}, #{beforeSnapshotJson}, #{afterSnapshotJson}, sysdate())
+    </insert>
+</mapper>

@@ -1,6 +1,7 @@
 package com.liangyu.system.service;
 
 import com.liangyu.system.domain.SfNuclearQualityPlan;
+import com.liangyu.system.domain.SfNuclearQualityPlanEditRecord;
 import com.liangyu.system.domain.vo.SfNuclearQualityPlanExportVo;
 import com.liangyu.system.domain.vo.SfNuclearQualityPlanCurrentViewExportRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -25,6 +26,12 @@ public interface ISfNuclearQualityPlanService
 
     /** 查询任务历史和只追加流程日志。 */
     JSONObject selectWorkflowHistory(Long planId);
+
+    /** 查询修改记录摘要；调用方在开启分页前验证计划存在及详情访问权限。 */
+    List<SfNuclearQualityPlanEditRecord> selectEditRecords(Long planId);
+
+    /** 查询指定计划内的修改前后快照，不允许跨计划读取记录。 */
+    SfNuclearQualityPlanEditRecord selectEditRecord(Long planId, Long recordId);
 
     /** 返回模板、状态、阶段和业务字典选项。 */
     JSONObject selectNuclearQualityPlanOptions(Long userId);
