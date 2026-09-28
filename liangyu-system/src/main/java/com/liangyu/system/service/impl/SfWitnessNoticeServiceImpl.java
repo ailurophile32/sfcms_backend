@@ -1714,7 +1714,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         notice.setExecutionJson(normalizeJsonObject(notice.getExecutionJson(), "见证执行信息"));
         notice.setAuditJson(normalizeJsonObject(notice.getAuditJson(), "审核信息"));
         JSONObject form = parseJsonObject(notice.getFormJson(), "见证通知表单");
-        validateContactPhone(form.get("contactPhone"), "手机号");
+        validateContactPhone(form.get("contactPhone"), "联系方式");
         notice.setFormJson(form.toJSONString());
         notice.setAttachmentJson(normalizeJsonArray(notice.getAttachmentJson(), "附件信息"));
         if (notice.getVersion() == null)

@@ -287,7 +287,7 @@ public class SysUserController extends BaseController
         }
         else if (StringUtils.isNotEmpty(user.getPhonenumber()) && !userService.checkPhoneUnique(user))
         {
-            return error("新增用户'" + user.getUserName() + "'失败，手机号码已存在");
+            return error("新增用户'" + user.getUserName() + "'失败，联系方式已存在");
         }
         else if (StringUtils.isNotEmpty(user.getEmail()) && !userService.checkEmailUnique(user))
         {
@@ -321,7 +321,7 @@ public class SysUserController extends BaseController
         }
         else if (StringUtils.isNotEmpty(user.getPhonenumber()) && !userService.checkPhoneUnique(user))
         {
-            return error("修改用户'" + user.getUserName() + "'失败，手机号码已存在");
+            return error("修改用户'" + user.getUserName() + "'失败，联系方式已存在");
         }
         else if (StringUtils.isNotEmpty(user.getEmail()) && !userService.checkEmailUnique(user))
         {
@@ -464,7 +464,7 @@ public class SysUserController extends BaseController
                 markDuplicate(details, context, seenUserNames, markedDuplicateUserNames,
                     normalizeKey(user.getUserName()), "工号", "工号在导入文件中重复");
                 markDuplicate(details, context, seenPhones, markedDuplicatePhones,
-                    normalizeKey(user.getPhonenumber()), "手机号", "手机号在导入文件中重复");
+                    normalizeKey(user.getPhonenumber()), "手机号", "联系方式在导入文件中重复");
                 markDuplicate(details, context, seenEmails, markedDuplicateEmails,
                     normalizeKey(user.getEmail()), "Email", "Email在导入文件中重复");
             }
@@ -629,7 +629,7 @@ public class SysUserController extends BaseController
         probe.setPhonenumber(phone);
         if (!userService.checkPhoneUnique(probe))
         {
-            addUserImportError(details, context, "手机号", "手机号已存在");
+            addUserImportError(details, context, "手机号", "联系方式已存在");
         }
     }
 
