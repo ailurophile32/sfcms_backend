@@ -391,6 +391,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
             String currentUsername, Long currentUserId)
     {
         SfWorkContact query = new SfWorkContact();
+        query.getParams().put("exportSummary", Boolean.TRUE);
         List<Long> selectedIds = List.of();
         if (CurrentViewExportScope.SELECTED.equals(request.getScope()))
         {

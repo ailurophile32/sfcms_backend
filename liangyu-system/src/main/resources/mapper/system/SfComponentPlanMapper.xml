@@ -53,6 +53,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <include refid="selectComponentPlanVo"/>
         <where>
             AND del_flag = '0'
+            <if test="params.exportPlanIds != null and params.exportPlanIds.size() > 0">
+                AND plan_id in
+                <foreach collection="params.exportPlanIds" item="planId" open="(" separator="," close=")">
+                    #{planId}
+                </foreach>
+            </if>
             <if test="planMonth != null and planMonth != ''">
                 AND plan_month = #{planMonth}
             </if>
@@ -138,6 +144,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <include refid="selectComponentPlanDetailVo"/>
         <where>
             AND del_flag = '0'
+            <if test="params.exportDetailIds != null and params.exportDetailIds.size() > 0">
+                AND detail_id in
+                <foreach collection="params.exportDetailIds" item="detailId" open="(" separator="," close=")">
+                    #{detailId}
+                </foreach>
+            </if>
             <if test="planId != null">
                 AND plan_id = #{planId}
             </if>

@@ -45,6 +45,7 @@
         <result property="senderUserName" column="sender_user_name"/>
         <result property="content" column="content"/>
         <result property="attachmentJson" column="attachment_json"/>
+        <result property="returnActionCode" column="return_action_code"/>
         <result property="returnReason" column="return_reason"/>
         <result property="componentName" column="component_name"/>
         <result property="plannedWitnessDate" column="planned_witness_date"/>
@@ -86,23 +87,8 @@
                null as sender_user_name,
                null as content,
                null as attachment_json,
-               <!-- 退回到当前节点后，新轮次待办展示上一轮退回意见，不额外落库冗余字段。 -->
-               case when base.record_type = #{taskRecordType} and base.task_status = #{pendingStatus}
-                    then (
-                        select rejected.opinion
-                        from sys_workflow_task rejected
-                        where rejected.instance_id = base.instance_id
-                          and rejected.node_round = base.node_round - 1
-                          and rejected.record_type = #{taskRecordType}
-                          and rejected.task_status = #{rejectedStatus}
-                          and rejected.to_node_code = base.node_code
-                          and rejected.del_flag = '0'
-                          and rejected.opinion is not null
-                          and rejected.opinion != ''
-                        order by rejected.task_id desc
-                        limit 1
-                    )
-                    else null end as return_reason,
+               returned.action_code as return_action_code,
+               returned.opinion as return_reason,
                case when base.task_status = #{pendingStatus} and base.due_time is not null and base.due_time &lt;= sysdate()
                     then 1 else 0 end as overdue,
                <!-- RCA 协填用通知型记录承载字段权限，但用户入口按待办展示，不能走抄送文案。 -->
@@ -119,6 +105,22 @@
                     when base.form_key = #{rcaFormKey} and base.record_type = #{taskRecordType}
                          and base.remark = '当前节点追加办理人'
                     then concat(ifnull(base.business_no, ifnull(base.business_id, '')), '邀请填写「纠正措施」')
+                    <!-- base.node_name 展示实例现态；抄送时机文案需取任务保存的源节点名称。 -->
+                    when base.record_type = #{ccNoticeRecordType} and base.action_code = 'cc'
+                         and base.remark = 'cc:node_entered'
+                    then concat('抄送您查看 ', ifnull(base.form_name, ifnull(base.flow_name, '流程通知')), ' ',
+                                ifnull(base.business_no, ifnull(base.business_id, '')), ' 已进入「',
+                                ifnull((select source.node_name from sys_workflow_task source where source.task_id = base.task_id), '待查看'), '」')
+                    when base.record_type = #{ccNoticeRecordType} and base.action_code = 'cc'
+                         and base.remark = 'cc:node_completed'
+                    then concat('抄送您查看 ', ifnull(base.form_name, ifnull(base.flow_name, '流程通知')), ' ',
+                                ifnull(base.business_no, ifnull(base.business_id, '')), ' 「',
+                                ifnull((select source.node_name from sys_workflow_task source where source.task_id = base.task_id), '待查看'), '」节点已完成')
+                    when base.record_type = #{ccNoticeRecordType} and base.action_code = 'cc'
+                         and base.remark = 'cc:flow_finished'
+                    then concat('抄送您查看 ', ifnull(base.form_name, ifnull(base.flow_name, '流程通知')), ' ',
+                                ifnull(base.business_no, ifnull(base.business_id, '')), ' 流程已办结，曾经过「',
+                                ifnull((select source.node_name from sys_workflow_task source where source.task_id = base.task_id), '待查看'), '」')
                     when base.record_type = #{ccNoticeRecordType}
                     then concat('抄送您查看 ', ifnull(base.form_name, ifnull(base.flow_name, '流程通知')), ' ',
                                 ifnull(base.business_no, ifnull(base.business_id, '')), ' 已到达「',
@@ -163,6 +165,22 @@
               and t.del_flag = '0'
               and (t.task_status != #{pendingStatus} or coalesce(t.notify_status, 1) = 1)
         ) base
+        <!-- 驳回或回退生成的新轮次待办，关联上一轮最后一条状态 2 任务并复用其动作和意见。 -->
+        left join sys_workflow_task returned
+          on base.record_type = #{taskRecordType}
+         and base.task_status = #{pendingStatus}
+         and returned.task_id = (
+             select rejected.task_id
+             from sys_workflow_task rejected
+             where rejected.instance_id = base.instance_id
+               and rejected.node_round = base.node_round - 1
+               and rejected.record_type = #{taskRecordType}
+               and rejected.task_status = #{rejectedStatus}
+               and rejected.to_node_code = base.node_code
+               and rejected.del_flag = '0'
+             order by rejected.task_id desc
+             limit 1
+         )
     </sql>
 
     <select id="selectPendingWorkflowTask" resultMap="SysWorkflowTaskResult">
@@ -190,6 +208,12 @@
     <select id="selectWorkflowTaskHistory" resultMap="SysWorkflowTaskResult">
         select <include refid="taskColumns"/> from sys_workflow_task
         where instance_id = #{instanceId} and del_flag = '0'
+        order by node_round, task_id desc
+    </select>
+
+    <select id="selectCcNotificationHistory" resultMap="SysWorkflowTaskResult">
+        select <include refid="taskColumns"/> from sys_workflow_task
+        where instance_id = #{instanceId} and record_type = #{recordType} and action_code = 'cc'
         order by node_round, task_id desc
     </select>
 
@@ -248,6 +272,20 @@
           and i.form_key is not null
     </select>
 
+    <select id="existsPendingInternalNoticeTask" resultType="boolean">
+        select exists(
+            select 1
+            from sys_workflow_task t
+            inner join sys_workflow_instance i on i.instance_id = t.instance_id
+                and i.current_node_round = t.node_round and i.instance_status = 0 and i.del_flag = '0'
+            inner join sf_internal_witness_plan p on p.plan_id = i.business_id
+                and p.plan_status = #{planStatus} and p.del_flag = '0'
+            where t.assignee_user_id = #{userId} and i.form_key = #{formKey}
+                and t.record_type = 0 and t.task_status = #{pendingStatus}
+                and t.notify_status = 1 and t.del_flag = '0'
+        )
+    </select>
+
     <select id="existsAnyPendingWorkflowAssignee" resultType="boolean">
         select exists(
             select 1
@@ -274,10 +312,11 @@
         <where>
             <choose>
                 <when test="query.scope != null and query.scope.equals('done')">
-                    (base.record_type = #{taskRecordType}
+                    ((base.record_type = #{taskRecordType}
+                        and base.task_status in (#{doneStatus}, #{rejectedStatus}))
                         or (base.form_key = #{rcaFormKey} and base.record_type = #{ccNoticeRecordType}
-                            and base.action_code in ('analysisFill', 'measureFill')))
-                    and base.task_status = #{doneStatus}
+                            and base.action_code in ('analysisFill', 'measureFill')
+                            and base.task_status = #{doneStatus}))
                 </when>
                 <when test="query.scope != null and query.scope.equals('notice')">
                     base.record_type = #{ccNoticeRecordType} and base.task_status = #{pendingStatus}
@@ -405,6 +444,7 @@
                    m.sender_user_name,
                    m.content,
                    m.attachment_json,
+                   null as return_action_code,
                    null as return_reason,
                    0 as overdue,
                    concat(ifnull(m.sender_user_name, '某人'), '发给', ifnull(r.recipient_user_name, '您'), '：',
@@ -494,6 +534,7 @@
                    null as sender_user_name,
                    n.content,
                    null as attachment_json,
+                   null as return_action_code,
                    null as return_reason,
                    case when n.priority = 3 then 1 else 0 end as overdue,
                    n.content as notice_content
@@ -547,15 +588,16 @@
             select dynamic_task.* from (
                 <include refid="taskNoticeBase"/>
                 where base.task_status = #{pendingStatus}
-                   or (base.task_status = #{doneStatus}
-                       and (base.record_type = #{taskRecordType}
-                            or (base.form_key = #{rcaFormKey}
-                                and base.record_type = #{ccNoticeRecordType}
-                                and base.action_code in ('analysisFill', 'measureFill'))))
+                   or (base.record_type = #{taskRecordType}
+                       and base.task_status in (#{doneStatus}, #{rejectedStatus}))
+                   or (base.form_key = #{rcaFormKey}
+                       and base.record_type = #{ccNoticeRecordType}
+                       and base.action_code in ('analysisFill', 'measureFill')
+                       and base.task_status = #{doneStatus})
             ) dynamic_task
             <include refid="externalWorkflowNoticeRows"/>
         ) dynamics
-        order by dynamics.notify_time desc, dynamics.notice_id desc
+        order by coalesce(dynamics.operate_time, dynamics.notify_time) desc, dynamics.notice_id desc
         limit #{limit}
     </select>
     <select id="selectWorkflowTaskSummary" resultMap="SysWorkflowTaskResult">
@@ -592,15 +634,18 @@
                               and t.task_status = #{pendingStatus}
                               and t.due_time is not null and t.due_time &lt;= sysdate() then 1 else 0 end) as overdue_total,
                 sum(case when (t.record_type = #{taskRecordType}
+                                  and t.task_status in (#{doneStatus}, #{rejectedStatus}))
                                   or (t.form_key = #{rcaFormKey}
                                       and t.record_type = #{ccNoticeRecordType}
-                                      and t.action_code in ('analysisFill', 'measureFill')))
-                              and t.task_status = #{doneStatus} then 1 else 0 end) as done_total,
-                sum(case when (t.record_type = #{taskRecordType}
+                                      and t.action_code in ('analysisFill', 'measureFill')
+                                      and t.task_status = #{doneStatus})
+                              then 1 else 0 end) as done_total,
+                sum(case when ((t.record_type = #{taskRecordType}
+                                  and t.task_status in (#{doneStatus}, #{rejectedStatus}))
                                   or (t.form_key = #{rcaFormKey}
                                       and t.record_type = #{ccNoticeRecordType}
-                                      and t.action_code in ('analysisFill', 'measureFill')))
-                              and t.task_status = #{doneStatus}
+                                      and t.action_code in ('analysisFill', 'measureFill')
+                                      and t.task_status = #{doneStatus}))
                               and t.operate_time &gt;= #{monthStart}
                               and t.operate_time &lt; #{nextMonthStart} then 1 else 0 end) as done_this_month,
                 sum(case when (t.record_type = #{taskRecordType}
@@ -638,10 +683,11 @@
               and (
                   (t.record_type in (#{taskRecordType}, #{ccNoticeRecordType})
                       and t.task_status = #{pendingStatus})
-                  or ((t.record_type = #{taskRecordType}
-                          or (t.form_key = #{rcaFormKey}
-                              and t.record_type = #{ccNoticeRecordType}
-                              and t.action_code in ('analysisFill', 'measureFill')))
+                  or (t.record_type = #{taskRecordType}
+                      and t.task_status in (#{doneStatus}, #{rejectedStatus}))
+                  or (t.form_key = #{rcaFormKey}
+                      and t.record_type = #{ccNoticeRecordType}
+                      and t.action_code in ('analysisFill', 'measureFill')
                       and t.task_status = #{doneStatus})
               )
         ),
@@ -830,6 +876,8 @@
         set task_status = #{taskStatus}, operate_time = sysdate(), remark = #{remark}, update_by = #{updateBy}, update_time = sysdate()
         where instance_id = #{instanceId} and node_round = #{nodeRound}
           and record_type = #{ccNoticeRecordType} and task_status = #{pendingStatus} and del_flag = '0'
+        <!-- 首节点提交保留进入时抄送；反向流转仍取消本轮通知。 -->
+        <if test="preserveCc">and coalesce(action_code, '') != 'cc'</if>
     </update>
 
     <update id="finishRcaAnalysisParticipantTasks">

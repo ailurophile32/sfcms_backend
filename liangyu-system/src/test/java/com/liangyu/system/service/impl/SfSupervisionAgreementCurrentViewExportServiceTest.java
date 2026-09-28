@@ -121,7 +121,7 @@ class SfSupervisionAgreementCurrentViewExportServiceTest
     {
         SfSupervisionAgreement second = agreement(7L, "项目B");
         SfSupervisionAgreement first = agreement(8L, "项目A");
-        when(mapper.selectSupervisionAgreementByIds(any())).thenReturn(List.of(second, first));
+        when(mapper.selectSupervisionAgreementList(any(SfSupervisionAgreement.class))).thenReturn(List.of(second, first));
 
         SfSupervisionAgreementCurrentViewExportRequest request = request(CurrentViewExportScope.SELECTED,
             List.of(column("projectName", 180)));
@@ -140,7 +140,7 @@ class SfSupervisionAgreementCurrentViewExportServiceTest
         }
 
         request.setAgreementIds(List.of(7L, 99L));
-        when(mapper.selectSupervisionAgreementByIds(any())).thenReturn(List.of(second));
+        when(mapper.selectSupervisionAgreementList(any(SfSupervisionAgreement.class))).thenReturn(List.of(second));
         ServiceException exception = assertThrows(ServiceException.class,
             () -> service.exportCurrentView(new MockHttpServletResponse(), request));
         assertEquals("监造协议台账ID 99 不存在或已失效", exception.getMessage());

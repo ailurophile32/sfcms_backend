@@ -26,6 +26,10 @@ public interface SysWorkflowTaskMapper
     /** 查询实例全部任务历史。 */
     List<SysWorkflowTask> selectWorkflowTaskHistory(Long instanceId);
 
+    /** 抄送幂等校验包含软删除记录，因为唯一键仍覆盖这些历史行。 */
+    List<SysWorkflowTask> selectCcNotificationHistory(@Param("instanceId") Long instanceId,
+            @Param("recordType") Integer recordType);
+
     /**
      * 判断用户是否参与过指定业务表单的冻结流程实例。
      *
@@ -49,6 +53,11 @@ public interface SysWorkflowTaskMapper
     /** 批量查询用户当前仍有待办的业务表单编码，用于登录和动态菜单接口避免逐表单 exists。 */
     List<Integer> selectPendingWorkflowAssigneeFormKeys(@Param("userId") Long userId,
             @Param("taskRecordType") Integer taskRecordType, @Param("pendingStatus") Integer pendingStatus);
+
+    /** 厂内见证计划待发通知单办理人可临时进入见证通知页面，具体处理权仍由原待办校验。 */
+    boolean existsPendingInternalNoticeTask(@Param("userId") Long userId,
+            @Param("formKey") Integer formKey, @Param("planStatus") Integer planStatus,
+            @Param("pendingStatus") Integer pendingStatus);
 
     /** 判断用户是否仍有任意业务表单的未处理办理待办，用于删除、停用和失活前阻断用户失效。 */
     boolean existsAnyPendingWorkflowAssignee(@Param("userId") Long userId,
@@ -125,6 +134,7 @@ public interface SysWorkflowTaskMapper
     /** Workflow task summary. */
     SysWorkflowTask selectWorkflowTaskSummary(@Param("userId") Long userId,
             @Param("pendingStatus") Integer pendingStatus, @Param("doneStatus") Integer doneStatus,
+            @Param("rejectedStatus") Integer rejectedStatus,
             @Param("taskRecordType") Integer taskRecordType, @Param("ccNoticeRecordType") Integer ccNoticeRecordType,
             @Param("unreadStatus") Integer unreadStatus,
             @Param("rcaFormKey") Integer rcaFormKey, @Param("witnessNoticeFormKey") Integer witnessNoticeFormKey,
@@ -175,12 +185,13 @@ public interface SysWorkflowTaskMapper
             @Param("updateBy") String updateBy,
             @Param("taskRecordType") Integer taskRecordType);
 
-    /** 取消同一实例轮次下尚未处理的通知记录。 */
+    /** 取消同轮待处理通知；首节点提交时 preserveCc 保留已发送的抄送。 */
     int cancelPendingWorkflowNotices(@Param("instanceId") Long instanceId, @Param("nodeRound") Integer nodeRound,
             @Param("taskStatus") Integer taskStatus, @Param("pendingStatus") Integer pendingStatus,
             @Param("remark") String remark,
             @Param("updateBy") String updateBy,
-            @Param("ccNoticeRecordType") Integer ccNoticeRecordType);
+            @Param("ccNoticeRecordType") Integer ccNoticeRecordType,
+            @Param("preserveCc") boolean preserveCc);
 
     /** 归档 RCA 分析协填人员的历史办理型待办，保留通知和历史但不再阻塞协调人确认。 */
     int finishRcaAnalysisParticipantTasks(@Param("instanceId") Long instanceId,

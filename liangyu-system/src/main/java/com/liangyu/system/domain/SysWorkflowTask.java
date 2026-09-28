@@ -30,6 +30,8 @@ public class SysWorkflowTask extends BaseEntity
     /** 任务状态使用 WorkflowTaskStatus 数值编码。 */
     private Integer taskStatus;
     private String actionCode;
+    /** 动作中文名由服务层按流程动作枚举生成，不持久化。 */
+    private String actionLabel;
     private String opinion;
     private String toNodeCode;
     private String toNodeName;
@@ -68,7 +70,9 @@ public class SysWorkflowTask extends BaseEntity
     private String senderUserName;
     private String content;
     private String attachmentJson;
-    /** 当前待办由退回生成时，展示上一轮退回任务的办理意见。 */
+    /** 当前待办由驳回或回退生成时，展示上一轮操作的动作与办理意见。 */
+    private String returnActionCode;
+    private String returnActionLabel;
     private String returnReason;
     /** 页面查询范围：todo 待办、notice 通知、done 已办。 */
     private String scope;

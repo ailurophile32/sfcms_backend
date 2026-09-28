@@ -70,7 +70,7 @@ create table if not exists sys_workflow_instance (
 create table if not exists sys_workflow_task (
   task_id bigint not null auto_increment comment '流程任务ID',
   instance_id bigint not null comment '流程实例ID',
-  record_type tinyint unsigned not null default 0 comment '记录类型（0办理任务 1迁移基线 2抄送通知）',
+  record_type tinyint unsigned not null default 0 comment '记录类型（0办理任务 1迁移基线 2通知：抄送或协填）',
   node_round int not null comment '节点办理轮次',
   node_index int not null comment '节点序号',
   node_code varchar(64) not null comment '节点稳定编码',
@@ -82,6 +82,7 @@ create table if not exists sys_workflow_task (
   assignee_role_name varchar(100) default '' comment '办理角色名称快照',
   task_status tinyint unsigned not null default 0 comment '任务状态（0待办 1已办 2已退回 3已取消）',
   action_code varchar(50) default '' comment '办理动作编码',
+  notice_kind varchar(50) generated always as (case when record_type = 2 then coalesce(action_code, '') else '' end) stored comment '通知类型，区分同轮抄送和协填',
   opinion varchar(1000) default '' comment '独立办理意见',
   to_node_code varchar(64) default '' comment '流转目标节点编码',
   to_node_name varchar(100) default '' comment '流转目标节点名称快照',
@@ -100,7 +101,7 @@ create table if not exists sys_workflow_task (
   update_time datetime comment '更新时间',
   del_flag varchar(20) not null default '0' comment '删除标记：0未删除，删除后写入本行自增主键值',
   primary key (task_id),
-  unique key uk_sys_workflow_task_user (instance_id, node_round, record_type, assignee_user_id),
+  unique key uk_sys_workflow_task_user (instance_id, node_round, record_type, assignee_user_id, notice_kind),
   key idx_sys_workflow_task_assignee (assignee_user_id, task_status, instance_id),
   key idx_sys_workflow_task_instance (instance_id, node_round, task_id),
   key idx_workflow_task_notice (assignee_user_id, task_status, read_status, notify_time),
@@ -258,13 +259,21 @@ where t.record_type = 0 and t.task_status = 0 and coalesce(t.notify_status, 1) =
   and t.del_flag = '0' and t.due_time is not null;
 
 alter table sys_workflow_task
-  modify record_type tinyint unsigned not null default 0 comment '记录类型（0办理任务 1迁移基线 2抄送通知）',
+  modify record_type tinyint unsigned not null default 0 comment '记录类型（0办理任务 1迁移基线 2通知：抄送或协填）',
   modify task_status tinyint unsigned not null default 0 comment '任务状态（0待办 1已办 2已退回 3已取消）';
 
--- 抄送人可能同时是办理人，唯一键需纳入 record_type 才能同轮保留两类通知。
-set @ddl := if((select count(*) from information_schema.statistics where table_schema = database() and table_name = 'sys_workflow_task'
-    and index_name = 'uk_sys_workflow_task_user' and column_name = 'record_type') = 0,
-  'alter table sys_workflow_task drop index uk_sys_workflow_task_user, add unique key uk_sys_workflow_task_user (instance_id, node_round, record_type, assignee_user_id)', 'select 1');
+-- 已有库先补生成列，再扩唯一键；按列和索引元数据判定，重复执行无副作用。
+set @ddl := if((select count(*) from information_schema.columns where table_schema = database()
+    and table_name = 'sys_workflow_task' and column_name = 'notice_kind') = 0,
+  'alter table sys_workflow_task add column notice_kind varchar(50) generated always as (case when record_type = 2 then coalesce(action_code, '''') else '''' end) stored comment ''通知类型，区分同轮抄送和协填'' after action_code', 'select 1');
+prepare stmt from @ddl; execute stmt; deallocate prepare stmt;
+set @ddl := if((select count(*) from information_schema.statistics where table_schema = database()
+    and table_name = 'sys_workflow_task' and index_name = 'uk_sys_workflow_task_user' and column_name = 'notice_kind') = 0,
+  if((select count(*) from information_schema.statistics where table_schema = database()
+      and table_name = 'sys_workflow_task' and index_name = 'uk_sys_workflow_task_user') > 0,
+    'alter table sys_workflow_task drop index uk_sys_workflow_task_user, add unique key uk_sys_workflow_task_user (instance_id, node_round, record_type, assignee_user_id, notice_kind)',
+    'alter table sys_workflow_task add unique key uk_sys_workflow_task_user (instance_id, node_round, record_type, assignee_user_id, notice_kind)'),
+  'select 1');
 prepare stmt from @ddl; execute stmt; deallocate prepare stmt;
 
 alter table sys_workflow_log

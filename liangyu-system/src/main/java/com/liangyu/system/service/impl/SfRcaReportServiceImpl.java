@@ -37,6 +37,7 @@ import com.liangyu.system.enums.SfRcaMeasureStatus;
 import com.liangyu.system.enums.SfRcaResponsibilityWeight;
 import com.liangyu.system.enums.SfRcaStage;
 import com.liangyu.system.enums.SfRcaStatus;
+import com.liangyu.system.enums.WorkflowAction;
 import com.liangyu.system.enums.WorkflowInstanceStatus;
 import com.liangyu.system.enums.WorkflowNodeType;
 import com.liangyu.system.enums.WorkflowTaskStatus;
@@ -1750,7 +1751,8 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
         boolean pendingAddedExecutor = false;
         for (SysWorkflowTask task : currentRoundAllTasks(instance))
         {
-            if (Integer.valueOf(RECORD_TYPE_TASK).equals(task.getRecordType()) && !isAddedExecutorTask(task))
+            if (Integer.valueOf(RECORD_TYPE_TASK).equals(task.getRecordType()) && !isAddedExecutorTask(task)
+                    && !WorkflowAction.TRANSFER.getCode().equals(task.getActionCode()))
             {
                 total++;
                 if (!Integer.valueOf(WorkflowTaskStatus.PENDING.getCode()).equals(task.getTaskStatus())) completed++;

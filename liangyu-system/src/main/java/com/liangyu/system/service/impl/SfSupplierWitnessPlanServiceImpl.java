@@ -3,6 +3,7 @@ package com.liangyu.system.service.impl;
 import com.liangyu.common.constant.HttpStatus;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.exception.UtilException;
+import com.liangyu.common.utils.DateUtils;
 import com.liangyu.common.utils.StringUtils;
 import com.liangyu.common.utils.file.FileUtils;
 import com.liangyu.common.utils.poi.CurrentViewExcelExporter;
@@ -88,6 +89,7 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
             "供方联系人", "供方联系电话", "监理单位", "监理方代表", "监理联系电话", "采购条线负责人", "产品入库期",
             "是否已上MQCP平台");
     private static final Set<String> REQUIRED_HEADERS = Set.of("工号", "部件名称", "见证点");
+    private static final Set<String> DATE_HEADERS = Set.of("计划见证日期", "提前通知日期", "产品入库期");
     private static final String COPY_JOB_NO_SUFFIX = "_副本";
 
     @Autowired
@@ -376,6 +378,8 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
         try (Workbook workbook = new XSSFWorkbook())
         {
             Sheet sheet = workbook.createSheet(SHEET_NAME);
+            org.apache.poi.ss.usermodel.CellStyle dateStyle = workbook.createCellStyle();
+            dateStyle.setDataFormat(workbook.getCreationHelper().createDataFormat().getFormat("yyyy-MM-dd"));
             Row header = sheet.createRow(0);
             for (int i = 0; i < IMPORT_HEADERS.size(); i++)
             {
@@ -383,6 +387,10 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
                 String name = IMPORT_HEADERS.get(i);
                 cell.setCellValue(REQUIRED_HEADERS.contains(name) ? name + "*" : name);
                 sheet.setColumnWidth(i, 20 * 256);
+                if (DATE_HEADERS.contains(name))
+                {
+                    sheet.setDefaultColumnStyle(i, dateStyle);
+                }
             }
             importTemplateService.decorate(workbook, "supplier");
             response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
@@ -1356,9 +1364,10 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
         register(registry, "componentName", "部件名称", 160, SfSupplierWitnessPlan::getComponentName);
         register(registry, "planProcess", "工序", 160, SfSupplierWitnessPlan::getPlanProcessLabel);
         register(registry, "witnessPoint", "见证点", 220, SfSupplierWitnessPlan::getWitnessPointLabel);
-        register(registry, "plannedWitnessDate", "计划见证日期", 140, SfSupplierWitnessPlan::getPlannedWitnessDate);
+        register(registry, "plannedWitnessDate", "计划见证日期", 140,
+                plan -> formatDate(plan.getPlannedWitnessDate()));
         register(registry, "noticeDays", "提前通知天数", 140, SfSupplierWitnessPlan::getNoticeDays);
-        register(registry, "noticeDate", "提前通知日期", 140, SfSupplierWitnessPlan::getNoticeDate);
+        register(registry, "noticeDate", "提前通知日期", 140, plan -> formatDate(plan.getNoticeDate()));
         register(registry, "ownerName", "负责人", 120, SfSupplierWitnessPlan::getOwnerName);
         register(registry, "witnessResult", "见证结果", 140, SfSupplierWitnessPlan::getWitnessResultLabel);
         register(registry, "supplierName", "供方", 180, SfSupplierWitnessPlan::getSupplierName);
@@ -1368,7 +1377,8 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
         register(registry, "supervisionRepresentative", "监理方代表", 130, SfSupplierWitnessPlan::getSupervisionRepresentative);
         register(registry, "supervisionPhone", "监理联系电话", 150, SfSupplierWitnessPlan::getSupervisionPhone);
         register(registry, "purchaseOwnerName", "采购条线负责人", 150, SfSupplierWitnessPlan::getPurchaseOwnerName);
-        register(registry, "productStorageDate", "产品入库期", 140, SfSupplierWitnessPlan::getProductStorageDate);
+        register(registry, "productStorageDate", "产品入库期", 140,
+                plan -> formatDate(plan.getProductStorageDate()));
         register(registry, "mqcpFlag", "是否已上MQCP平台", 150, SfSupplierWitnessPlan::getMqcpFlagLabel);
         register(registry, "isNuclear", "是否核电", 110, SfSupplierWitnessPlan::getIsNuclearLabel);
         register(registry, "planStatus", "计划状态", 140, SfSupplierWitnessPlan::getPlanStatusLabel);
@@ -1395,6 +1405,11 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
     private String trim(String value)
     {
         return StringUtils.trimToEmpty(value);
+    }
+
+    private String formatDate(Date value)
+    {
+        return value == null ? "" : DateUtils.parseDateToStr("yyyy-MM-dd", value);
     }
 
     private record Header(int rowIndex, int lastColumnIndex, Map<String, Integer> columns)

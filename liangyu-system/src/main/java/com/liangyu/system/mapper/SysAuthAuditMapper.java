@@ -11,6 +11,8 @@ public interface SysAuthAuditMapper
     int insert(SysAuthAudit record);
     /** 按经过校验的条件查询记录。 */
     List<SysAuthAudit> selectList(AuthAuditQuery query);
+    /** 按相同条件查询导出摘要，详情文本不进入导出内存。 */
+    List<SysAuthAudit> selectExportList(AuthAuditQuery query);
     /** 按真实主键读取不可变详情。 */
     SysAuthAudit selectById(Long auditId);
 }

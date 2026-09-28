@@ -65,8 +65,27 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         left join sys_workflow_instance i on i.instance_id = c.workflow_instance_id and i.del_flag = '0'
     </sql>
 
+    <sql id="selectCnncQualityPlanChangeVoExport">
+        select c.change_id, c.source_plan_id, c.change_no, c.quality_plan_name, c.quality_plan_no,
+               c.version, c.supplier_name, c.qa_grade, c.spec_grade, c.contract_no, c.equipment_name,
+               c.part_name, c.reason_desc, c.category_process, c.category_standard,
+               c.category_control_point, c.status, c.stage, c.workflow_instance_id,
+               i.current_node_code, i.current_node_type, i.current_node_name, i.current_assignee_name,
+               c.del_flag, c.create_by, c.create_time,
+               c.update_by, c.update_time, c.remark
+        from sf_cnnc_quality_plan_change c
+        left join sys_workflow_instance i on i.instance_id = c.workflow_instance_id and i.del_flag = '0'
+    </sql>
+
     <select id="selectCnncQualityPlanChangeList" parameterType="com.liangyu.system.domain.SfCnncQualityPlanChange" resultMap="SfCnncQualityPlanChangeResult">
-        <include refid="selectCnncQualityPlanChangeVo"/>
+        <choose>
+            <when test="params.exportSummary == true">
+                <include refid="selectCnncQualityPlanChangeVoExport"/>
+            </when>
+            <otherwise>
+                <include refid="selectCnncQualityPlanChangeVo"/>
+            </otherwise>
+        </choose>
         <where>
             c.del_flag = '0'
             <if test="changeNo != null and changeNo != ''">AND c.change_no like concat('%', #{changeNo}, '%')</if>

@@ -72,9 +72,32 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         from sf_internal_witness_plan p
     </sql>
 
+    <sql id="selectInternalWitnessPlanVoExport">
+        select p.plan_id, p.source_type, p.source_plan_id, p.source_detail_id, p.source_row_key,
+               p.template_id, p.workflow_instance_id, p.active_key, p.job_no, p.project_name,
+               p.plan_basis,
+               p.component_name, p.plan_process_value, p.plan_process_name,
+               p.witness_point_value, p.witness_point_name, p.witness_point_type,
+               p.planned_witness_date, p.notice_work_days as notice_days, p.notice_date,
+               p.owner_user_id, p.owner_name,
+               p.plan_status, p.witness_result, p.is_ab, p.work_area_value, p.work_area_name,
+               p.match_offset, p.online_flow_flag,
+               p.reason, p.serial_no, p.witness_notice_date, p.ncr_no,
+               p.linked_notice_no, p.linked_work_order_no, p.match_status, p.del_flag,
+               p.create_by, p.create_time, p.update_by, p.update_time, p.remark
+        from sf_internal_witness_plan p
+    </sql>
+
     <select id="selectInternalWitnessPlanList" parameterType="com.liangyu.system.domain.SfInternalWitnessPlan" resultMap="SfInternalWitnessPlanResult">
         <!-- 列表只查主表快照字段，避免 source_type 多态引用导致来源表 join 慢查询。 -->
-        <include refid="selectInternalWitnessPlanVo"/>
+        <choose>
+            <when test="params.exportSummary == true">
+                <include refid="selectInternalWitnessPlanVoExport"/>
+            </when>
+            <otherwise>
+                <include refid="selectInternalWitnessPlanVo"/>
+            </otherwise>
+        </choose>
         <where>
             p.del_flag = '0'
             <if test="sourceType != null">AND p.source_type = #{sourceType}</if>

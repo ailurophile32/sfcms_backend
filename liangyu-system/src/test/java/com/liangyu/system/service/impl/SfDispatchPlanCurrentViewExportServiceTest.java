@@ -101,8 +101,7 @@ class SfDispatchPlanCurrentViewExportServiceTest
         first.setMeetingTitle("B计划");
         SfDispatchPlan second = plan(2L);
         second.setMeetingTitle("A计划");
-        when(mapper.selectDispatchPlanById(1L)).thenReturn(first);
-        when(mapper.selectDispatchPlanById(2L)).thenReturn(second);
+        when(mapper.selectDispatchPlanList(any(SfDispatchPlan.class))).thenReturn(List.of(first, second));
         SfDispatchPlanCurrentViewExportRequest request = request(
             CurrentViewExportScope.SELECTED,
             "plan-production-schedule",
@@ -130,9 +129,8 @@ class SfDispatchPlanCurrentViewExportServiceTest
         titleB.setMeetingTitle("B计划");
         SfDispatchPlan titleA = plan(3L);
         titleA.setMeetingTitle("A计划");
-        when(mapper.selectDispatchPlanById(1L)).thenReturn(nullTitle);
-        when(mapper.selectDispatchPlanById(2L)).thenReturn(titleB);
-        when(mapper.selectDispatchPlanById(3L)).thenReturn(titleA);
+        when(mapper.selectDispatchPlanList(any(SfDispatchPlan.class)))
+            .thenReturn(List.of(nullTitle, titleB, titleA));
         SfDispatchPlanCurrentViewExportRequest mainRequest = request(
             CurrentViewExportScope.SELECTED,
             "plan-production-schedule",
@@ -153,9 +151,9 @@ class SfDispatchPlanCurrentViewExportServiceTest
         }
 
         when(mapper.selectDispatchPlanById(7L)).thenReturn(plan(7L));
-        when(mapper.selectDispatchPlanDetailById(71L)).thenReturn(detail(71L, 7L, null));
-        when(mapper.selectDispatchPlanDetailById(72L)).thenReturn(detail(72L, 7L, "B-002"));
-        when(mapper.selectDispatchPlanDetailById(73L)).thenReturn(detail(73L, 7L, "A-001"));
+        when(mapper.selectDispatchPlanDetailList(any(SfDispatchPlanDetail.class)))
+            .thenReturn(List.of(detail(71L, 7L, null), detail(72L, 7L, "B-002"),
+                detail(73L, 7L, "A-001")));
         SfDispatchPlanCurrentViewExportRequest detailRequest = request(
             CurrentViewExportScope.SELECTED,
             "plan-production-schedule-detail",
@@ -229,8 +227,8 @@ class SfDispatchPlanCurrentViewExportServiceTest
     void detailSelectedExportsRowsUsingCurrentSort() throws Exception
     {
         when(mapper.selectDispatchPlanById(7L)).thenReturn(plan(7L));
-        when(mapper.selectDispatchPlanDetailById(71L)).thenReturn(detail(71L, 7L, "B-002"));
-        when(mapper.selectDispatchPlanDetailById(72L)).thenReturn(detail(72L, 7L, "A-001"));
+        when(mapper.selectDispatchPlanDetailList(any(SfDispatchPlanDetail.class)))
+            .thenReturn(List.of(detail(71L, 7L, "B-002"), detail(72L, 7L, "A-001")));
         SfDispatchPlanCurrentViewExportRequest request = request(
             CurrentViewExportScope.SELECTED,
             "plan-production-schedule-detail",
@@ -255,8 +253,8 @@ class SfDispatchPlanCurrentViewExportServiceTest
     void detailSelectedFailsAtomicallyWhenAnyIdBelongsToAnotherPlan()
     {
         when(mapper.selectDispatchPlanById(7L)).thenReturn(plan(7L));
-        when(mapper.selectDispatchPlanDetailById(71L)).thenReturn(detail(71L, 7L, "PS-001"));
-        when(mapper.selectDispatchPlanDetailById(81L)).thenReturn(detail(81L, 8L, "PS-002"));
+        when(mapper.selectDispatchPlanDetailList(any(SfDispatchPlanDetail.class)))
+            .thenReturn(List.of(detail(71L, 7L, "PS-001"), detail(81L, 8L, "PS-002")));
         SfDispatchPlanCurrentViewExportRequest request = request(
             CurrentViewExportScope.SELECTED,
             "plan-production-schedule-detail",

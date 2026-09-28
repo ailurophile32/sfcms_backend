@@ -37,10 +37,31 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         from sf_supervision_agreement
     </sql>
 
+    <sql id="selectSupervisionAgreementVoExport">
+        select agreement_id, factory_job_no_capacity, schedule_p1, project_name, agreement_status,
+               supervisor_party, supervisors, decompose_status, owner_names, has_ab_witness,
+               internal_witness_count, supplier_witness_count, focus_content,
+               source_file_name, remind_status, del_flag, create_by, create_time, update_by, update_time, remark
+        from sf_supervision_agreement
+    </sql>
+
     <select id="selectSupervisionAgreementList" parameterType="com.liangyu.system.domain.SfSupervisionAgreement" resultMap="SfSupervisionAgreementResult">
-        <include refid="selectSupervisionAgreementVo"/>
+        <choose>
+            <when test="params.exportSummary == true">
+                <include refid="selectSupervisionAgreementVoExport"/>
+            </when>
+            <otherwise>
+                <include refid="selectSupervisionAgreementVo"/>
+            </otherwise>
+        </choose>
         <where>
             AND del_flag = '0'
+            <if test="params.exportAgreementIds != null and params.exportAgreementIds.size() > 0">
+                AND agreement_id in
+                <foreach collection="params.exportAgreementIds" item="agreementId" open="(" separator="," close=")">
+                    #{agreementId}
+                </foreach>
+            </if>
             <if test="factoryJobNoCapacity != null and factoryJobNoCapacity != ''">
                 AND factory_job_no_capacity like concat('%', #{factoryJobNoCapacity}, '%')
             </if>

@@ -222,8 +222,15 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
     @Override
     public List<SfWitnessPointTemplate> selectWitnessPointTemplateList(SfWitnessPointTemplate template)
     {
+        return selectWitnessPointTemplateList(template, loadExportLabelContext());
+    }
+
+    /** 查询列表时复用同一份字典快照，避免按行重复访问三类业务字典。 */
+    private List<SfWitnessPointTemplate> selectWitnessPointTemplateList(SfWitnessPointTemplate template,
+            ExportLabelContext labels)
+    {
         List<SfWitnessPointTemplate> rows = templateMapper.selectWitnessPointTemplateList(template);
-        rows.forEach(this::fillTemplateNames);
+        rows.forEach(row -> fillTemplateNames(row, labels));
         return rows;
     }
 
@@ -310,7 +317,7 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
             effectiveQuery.setFilter(trimToNull(request.getFilter()));
         }
 
-        List<SfWitnessPointTemplate> queried = selectWitnessPointTemplateList(effectiveQuery);
+        List<SfWitnessPointTemplate> queried = selectWitnessPointTemplateList(effectiveQuery, labels);
         List<SfWitnessPointTemplate> templates = queried == null ? new ArrayList<>() : new ArrayList<>(queried);
         if (CurrentViewExportScope.SELECTED.equals(request.getScope()))
         {
@@ -472,9 +479,11 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
     /** 一次加载三个业务字典的存储值与显示名称映射。 */
     private ExportLabelContext loadExportLabelContext()
     {
-        return new ExportLabelContext(dictLabelMap(dictDataService.selectDictDataByDictType(WORK_AREA_DICT)),
-            dictLabelMap(dictDataService.selectDictDataByDictType(WITNESS_POINT_DICT)),
-            dictLabelMap(dictDataService.selectDictDataByDictType(PLAN_PROCESS_DICT)));
+        DictContext workAreas = loadDictContext(WORK_AREA_DICT, "工区");
+        DictContext witnessPoints = loadDictContext(WITNESS_POINT_DICT, "见证点");
+        DictContext planProcesses = loadDictContext(PLAN_PROCESS_DICT, "作业计划工序");
+        return new ExportLabelContext(dictLabelMap(workAreas.items), dictLabelMap(witnessPoints.items),
+            dictLabelMap(planProcesses.items));
     }
 
     /** 将业务字典列表转换为同时兼容存储值和显示名称的标签映射。 */
@@ -923,17 +932,23 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
 
     private void fillTemplateNames(SfWitnessPointTemplate template)
     {
+        fillTemplateNames(template, loadExportLabelContext());
+    }
+
+    /** 使用一次加载的字典标签补齐列表展示快照，已有名称始终优先。 */
+    private void fillTemplateNames(SfWitnessPointTemplate template, ExportLabelContext labels)
+    {
         if (template == null)
         {
             return;
         }
         normalize(template);
         template.setWorkAreaName(firstNotBlank(template.getWorkAreaName(),
-            dictLabel(loadDictContext(WORK_AREA_DICT, "工区"), template.getWorkAreaValue())));
+            dictLabel(labels.workAreas(), template.getWorkAreaValue())));
         template.setWitnessPointName(firstNotBlank(template.getWitnessPointName(),
-            dictLabel(loadDictContext(WITNESS_POINT_DICT, "见证点"), template.getWitnessPointValue())));
+            dictLabel(labels.witnessPoints(), template.getWitnessPointValue())));
         template.setPlanProcessName(firstNotBlank(template.getPlanProcessName(),
-            dictLabel(loadDictContext(PLAN_PROCESS_DICT, "作业计划工序"), template.getPlanProcessValue())));
+            dictLabel(labels.planProcesses(), template.getPlanProcessValue())));
     }
 
     /**

@@ -207,6 +207,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     private List<SfNuclearQualityPlan> resolveCurrentViewPlans(SfNuclearQualityPlanCurrentViewExportRequest request)
     {
         SfNuclearQualityPlan query = new SfNuclearQualityPlan();
+        query.getParams().put("exportSummary", Boolean.TRUE);
         List<Long> selectedIds = List.of();
         if (CurrentViewExportScope.SELECTED.equals(request.getScope()))
         {
@@ -525,7 +526,8 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             for (SysWorkflowTask task : tasks)
             {
                 if (!Integer.valueOf(instance.getCurrentNodeRound()).equals(task.getNodeRound())
-                        || !Integer.valueOf(0).equals(task.getRecordType()))
+                        || !Integer.valueOf(0).equals(task.getRecordType())
+                        || WorkflowAction.TRANSFER.getCode().equals(task.getActionCode()))
                 {
                     continue;
                 }
@@ -2237,7 +2239,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
 
     private void validateCnncQualityRows(JSONArray rows, boolean importMode)
     {
-        // 中核模板的 A/B/C 控制点都可空；填写时才校验固定控制点编码。
+        // 中核模板的文件编号和 A/B/C 控制点都可空；控制点填写时才校验固定编码。
         List<String> errors = new ArrayList<>();
         int detailCount = 0;
         for (int i = 0; i < rows.size(); i++)
@@ -2250,7 +2252,6 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             detailCount++;
             addRequiredImportRowError(errors, row, i, "no", "序号");
             addRequiredImportRowError(errors, row, i, "procedure", "工序名称");
-            addRequiredImportRowError(errors, row, i, "docNo", "文件编号");
             addImportPointValueError(errors, row, i, "pointA", "质量控制点A");
             addImportPointValueError(errors, row, i, "pointB", "质量控制点B");
             addImportPointValueError(errors, row, i, "pointC", "质量控制点C");

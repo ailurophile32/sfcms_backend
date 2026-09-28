@@ -50,6 +50,7 @@ import com.liangyu.system.enums.SfInternalWitnessMatchStatus;
 import com.liangyu.system.enums.SfInternalWitnessPlanSourceType;
 import com.liangyu.system.enums.SfInternalWitnessPlanStatus;
 import com.liangyu.system.enums.SfInternalWitnessResult;
+import com.liangyu.system.enums.WorkflowAction;
 import com.liangyu.system.enums.WorkflowInstanceStatus;
 import com.liangyu.system.enums.WorkflowNodeType;
 import com.liangyu.system.enums.WorkflowSignMode;
@@ -161,21 +162,29 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     @Override
     public List<SfInternalWitnessPlan> selectInternalWitnessPlanList(SfInternalWitnessPlan plan)
     {
-        List<SfInternalWitnessPlan> list = internalWitnessPlanMapper.selectInternalWitnessPlanList(plan);
-        fillOwnerDisplayNames(list);
-        list.forEach(this::fillDisplayLabels);
-        return list;
+        return selectInternalWitnessPlanList(plan, loadPlanDictionaryContext());
     }
 
     @Override
     public List<SfInternalWitnessPlan> selectInternalWitnessPlanList(SfInternalWitnessPlan plan, Long userId)
     {
+        List<SfInternalWitnessPlan> list = selectInternalWitnessPlanList(plan, loadPlanDictionaryContext());
+        for (SfInternalWitnessPlan item : list)
+        {
+            enrichWithdrawPermission(item, userId);
+        }
+        return list;
+    }
+
+    /** 列表查询复用请求级字典快照，避免按计划逐行重复读取字典。 */
+    private List<SfInternalWitnessPlan> selectInternalWitnessPlanList(SfInternalWitnessPlan plan,
+            PlanDictionaryContext dictionaries)
+    {
         List<SfInternalWitnessPlan> list = internalWitnessPlanMapper.selectInternalWitnessPlanList(plan);
         fillOwnerDisplayNames(list);
         for (SfInternalWitnessPlan item : list)
         {
-            fillDisplayLabels(item);
-            enrichWithdrawPermission(item, userId);
+            fillDisplayLabels(item, dictionaries);
         }
         return list;
     }
@@ -190,14 +199,15 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     public void exportCurrentView(HttpServletResponse response, SfInternalWitnessPlanCurrentViewExportRequest request)
     {
         validateCurrentViewRequest(request);
+        PlanDictionaryContext dictionaries = loadPlanDictionaryContext();
         Map<String, String> planBasisLabels = dictLabelMap(PLAN_BASIS_DICT);
-        Map<String, String> processLabels = dictLabelMap(PLAN_PROCESS_DICT);
-        Map<String, String> witnessPointLabels = dictLabelMap(WITNESS_POINT_DICT);
+        Map<String, String> processLabels = dictLabelMap(dictionaries.planProcesses());
+        Map<String, String> witnessPointLabels = dictLabelMap(dictionaries.witnessPoints());
         List<CurrentViewExcelExporter.Column<SfInternalWitnessPlan>> columns = resolveCurrentViewColumns(
             request.getView().getColumns(), currentViewRegistry(planBasisLabels, processLabels, witnessPointLabels));
         columns = currentViewExportColumnTitleResolver.resolve(
             request.getView().getTableName(), columns);
-        List<SfInternalWitnessPlan> rows = resolveCurrentViewPlans(request);
+        List<SfInternalWitnessPlan> rows = resolveCurrentViewPlans(request, dictionaries);
         if (rows.isEmpty())
         {
             throw badRequest(CurrentViewExportScope.ALL.equals(request.getScope())
@@ -237,16 +247,17 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     }
 
     private List<SfInternalWitnessPlan> resolveCurrentViewPlans(
-            SfInternalWitnessPlanCurrentViewExportRequest request)
+            SfInternalWitnessPlanCurrentViewExportRequest request, PlanDictionaryContext dictionaries)
     {
         List<SfInternalWitnessPlan> plans;
         if (CurrentViewExportScope.SELECTED.equals(request.getScope()))
         {
             List<Long> selectedIds = normalizeSelectedIds(request.getPlanIds());
             SfInternalWitnessPlan query = new SfInternalWitnessPlan();
+            query.getParams().put("exportSummary", Boolean.TRUE);
             query.setPlanIds(selectedIds.toArray(new Long[0]));
             Map<Long, SfInternalWitnessPlan> plansById = new LinkedHashMap<>();
-            for (SfInternalWitnessPlan plan : selectInternalWitnessPlanList(query))
+            for (SfInternalWitnessPlan plan : selectInternalWitnessPlanList(query, dictionaries))
             {
                 plansById.put(plan.getPlanId(), plan);
             }
@@ -264,6 +275,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         else
         {
             SfInternalWitnessPlan query = new SfInternalWitnessPlan();
+            query.getParams().put("exportSummary", Boolean.TRUE);
             query.setSourceType(request.getSourceType());
             query.setPlanStatus(request.getPlanStatus());
             query.setJobNo(StringUtils.trimToNull(request.getJobNo()));
@@ -271,7 +283,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             query.setWorkAreaValue(StringUtils.trimToNull(request.getWorkAreaValue()));
             query.setOwnerName(StringUtils.trimToNull(request.getOwnerName()));
             query.setFilter(StringUtils.trimToNull(request.getFilter()));
-            plans = new ArrayList<>(selectInternalWitnessPlanList(query));
+            plans = new ArrayList<>(selectInternalWitnessPlanList(query, dictionaries));
         }
         if (StringUtils.isNotBlank(request.getOrderByColumn()))
         {
@@ -1932,7 +1944,8 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             for (SysWorkflowTask task : tasks)
             {
                 if (!Objects.equals(task.getNodeRound(), instance.getCurrentNodeRound())
-                        || !Objects.equals(task.getRecordType(), TASK_RECORD_TYPE))
+                        || !Objects.equals(task.getRecordType(), TASK_RECORD_TYPE)
+                        || WorkflowAction.TRANSFER.getCode().equals(task.getActionCode()))
                 {
                     continue;
                 }
@@ -2458,12 +2471,34 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
 
     private Map<String, String> dictLabelMap(String dictType)
     {
+        return dictLabelMap(dictDataService.selectDictDataByDictType(dictType));
+    }
+
+    private Map<String, String> dictLabelMap(List<SfDictData> dictRows)
+    {
         Map<String, String> labels = new LinkedHashMap<>();
-        for (SfDictData data : dictDataService.selectDictDataByDictType(dictType))
+        for (SfDictData data : dictRows == null ? List.<SfDictData>of() : dictRows)
         {
-            labels.put(data.getDictValue(), data.getDictLabel());
+            if (data != null)
+            {
+                labels.put(data.getDictValue(), data.getDictLabel());
+            }
         }
         return labels;
+    }
+
+    /** 一次加载列表展示所需的工区、工序和见证点字典。 */
+    private PlanDictionaryContext loadPlanDictionaryContext()
+    {
+        return new PlanDictionaryContext(
+            safeDictRows(dictDataService.selectDictDataByDictType(WORK_AREA_DICT)),
+            safeDictRows(dictDataService.selectDictDataByDictType(PLAN_PROCESS_DICT)),
+            safeDictRows(dictDataService.selectDictDataByDictType(WITNESS_POINT_DICT)));
+    }
+
+    private List<SfDictData> safeDictRows(List<SfDictData> dictRows)
+    {
+        return dictRows == null ? List.of() : dictRows;
     }
 
     /** 将用户输入同时匹配字典存储值和展示名称；空关键词用 null 表示不追加 SQL 过滤。 */
@@ -2682,6 +2717,34 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         applyWitnessPointSnapshot(plan, witness);
     }
 
+    /** 列表展示使用已经批量加载的字典，不在每行解析时访问数据库。 */
+    private void ensurePlanDictionarySnapshots(SfInternalWitnessPlan plan, PlanDictionaryContext dictionaries)
+    {
+        String workAreaInput = plan.getWorkAreaValue();
+        String processInput = plan.getPlanProcessValue();
+        String witnessInput = plan.getWitnessPointValue();
+        applyWorkAreaSnapshot(plan, resolvePlanSnapshot(workAreaInput, plan.getWorkAreaName(),
+            dictionaries.workAreas()));
+        applyPlanProcessSnapshot(plan, resolvePlanSnapshot(processInput, plan.getPlanProcessName(),
+            dictionaries.planProcesses()));
+        applyWitnessPointSnapshot(plan, resolvePlanSnapshot(witnessInput, plan.getWitnessPointName(),
+            dictionaries.witnessPoints()));
+    }
+
+    private DictSnapshot resolvePlanSnapshot(String input, String snapshotName, List<SfDictData> dictRows)
+    {
+        String raw = StringUtils.trimToEmpty(input);
+        if (StringUtils.isBlank(raw))
+        {
+            return new DictSnapshot("", StringUtils.trimToEmpty(snapshotName));
+        }
+        SfDictData matched = findEnabledDictData(dictRows, raw);
+        return matched == null
+            ? new DictSnapshot(raw, firstNotBlank(snapshotName, raw))
+            : new DictSnapshot(StringUtils.trimToEmpty(matched.getDictValue()),
+                StringUtils.trimToEmpty(matched.getDictLabel()));
+    }
+
     private DictSnapshot resolvePlanSnapshot(String dictType, String input, String snapshotName, String fieldName,
             boolean strict)
     {
@@ -2708,12 +2771,16 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
 
     private SfDictData findEnabledDictData(String dictType, String input)
     {
+        return findEnabledDictData(dictDataService.selectDictDataByDictType(dictType), input);
+    }
+
+    private SfDictData findEnabledDictData(List<SfDictData> dictRows, String input)
+    {
         String raw = StringUtils.trimToEmpty(input);
         if (StringUtils.isBlank(raw))
         {
             return null;
         }
-        List<SfDictData> dictRows = dictDataService.selectDictDataByDictType(dictType);
         for (SfDictData data : dictRows == null ? List.<SfDictData>of() : dictRows)
         {
             if (data == null || (data.getStatus() != null && !"0".equals(data.getStatus())))
@@ -3092,11 +3159,16 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
 
     private void fillDisplayLabels(SfInternalWitnessPlan plan)
     {
+        fillDisplayLabels(plan, loadPlanDictionaryContext());
+    }
+
+    private void fillDisplayLabels(SfInternalWitnessPlan plan, PlanDictionaryContext dictionaries)
+    {
         if (plan == null)
         {
             return;
         }
-        ensurePlanDictionarySnapshots(plan, false);
+        ensurePlanDictionarySnapshots(plan, dictionaries);
         SfInternalWitnessPlanStatus status = SfInternalWitnessPlanStatus.fromCode(plan.getPlanStatus());
         SfInternalWitnessResult result = SfInternalWitnessResult.fromCode(plan.getWitnessResult());
         SfInternalWitnessMatchStatus match = SfInternalWitnessMatchStatus.fromCode(plan.getMatchStatus());
@@ -3150,6 +3222,12 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     }
 
     private record DictSnapshot(String value, String name)
+    {
+    }
+
+    /** 厂内计划列表单次请求共用的三类业务字典。 */
+    private record PlanDictionaryContext(List<SfDictData> workAreas, List<SfDictData> planProcesses,
+        List<SfDictData> witnessPoints)
     {
     }
 

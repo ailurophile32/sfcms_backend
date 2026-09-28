@@ -103,7 +103,7 @@ class SysAuthAuditControllerTest
         row.setNickName("测试人员");
         row.setEventType(1);
         row.setOccurredAt(LocalDateTime.of(2026, 9, 8, 10, 30));
-        when(mapper.selectList(any())).thenReturn(List.of(row));
+        when(mapper.selectExportList(any())).thenReturn(List.of(row));
         byte[] content = mvc.perform(post("/system/auth-audit/export").contentType(MediaType.APPLICATION_JSON)
             .content("""
                 {"auditIds":[7],"view":{"tableName":"system-auth-audit",
@@ -122,7 +122,7 @@ class SysAuthAuditControllerTest
     @Test
     void allExportUsesFullFilteredQueryWithoutIdsOrPagination() throws Exception
     {
-        when(mapper.selectList(any())).thenAnswer(invocation -> {
+        when(mapper.selectExportList(any())).thenAnswer(invocation -> {
             assertNull(com.github.pagehelper.PageHelper.getLocalPage());
             var row = new SysAuthAudit();
             row.setAuditId(1L);
@@ -136,7 +136,7 @@ class SysAuthAuditControllerTest
                 "view":{"tableName":"system-auth-audit","columns":[{"columnKey":"status"}]}}
                 """)).andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
         var captured = org.mockito.ArgumentCaptor.forClass(com.liangyu.system.domain.vo.AuthAuditQuery.class);
-        verify(mapper).selectList(captured.capture());
+        verify(mapper).selectExportList(captured.capture());
         var query = captured.getValue();
         assertNull(query.getAuditIds());
         assertEquals("Chrome",query.getFilter());
@@ -156,7 +156,7 @@ class SysAuthAuditControllerTest
     @Test
     void emptyAllExportReturnsMessageInsteadOfWorkbook() throws Exception
     {
-        when(mapper.selectList(any())).thenReturn(List.of());
+        when(mapper.selectExportList(any())).thenReturn(List.of());
         mvc.perform(post("/system/auth-audit/export").contentType(MediaType.APPLICATION_JSON)
             .content("""
                 {"scope":"ALL","view":{"tableName":"system-auth-audit","columns":[{"columnKey":"status"}]}}
@@ -171,7 +171,7 @@ class SysAuthAuditControllerTest
     {
         mvc.perform(post("/system/auth-audit/export").contentType(MediaType.APPLICATION_JSON)
             .content("{\"auditIds\":[7],\"scope\":\"ALL\"}")).andExpect(status().isBadRequest());
-        when(mapper.selectList(any())).thenReturn(List.of());
+        when(mapper.selectExportList(any())).thenReturn(List.of());
         mvc.perform(post("/system/auth-audit/export").contentType(MediaType.APPLICATION_JSON)
             .content("""
                 {"auditIds":[7],"view":{"tableName":"system-auth-audit","columns":[{"columnKey":"nickName"}]}}

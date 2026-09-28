@@ -1288,10 +1288,19 @@ public class ExcelUtil<T>
         {
             addCellComment(cell, attr.comment());
         }
+        if (Type.IMPORT.equals(type) || isSubList())
+        {
+            // 导入模板的空白单元格继承实体声明的日期显示格式。
+            CellStyle dataStyle = styles.get(StringUtils.format("data_{}_{}_{}_{}_{}", attr.align(), attr.color(),
+                    attr.backgroundColor(), attr.cellType(), attr.wrapText()));
+            if (StringUtils.isNotEmpty(attr.dateFormat()))
+            {
+                dataStyle = createCellStyle(dataStyle, attr.dateFormat());
+            }
+            sheet.setDefaultColumnStyle(column, dataStyle);
+        }
         if (isSubList())
         {
-            // 填充默认样式，防止合并单元格样式失效
-            sheet.setDefaultColumnStyle(column, styles.get(StringUtils.format("data_{}_{}_{}_{}_{}", attr.align(), attr.color(), attr.backgroundColor(), attr.cellType(), attr.wrapText())));
             if (attr.needMerge())
             {
                 sheet.addMergedRegion(new CellRangeAddress(rownum - 1, rownum, column, column));
