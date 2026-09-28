@@ -17,7 +17,6 @@ import com.liangyu.system.domain.SfDictData;
 import com.liangyu.system.domain.SfSupplierWitnessPlan;
 import com.liangyu.system.domain.SfSupplierWitnessPlanLog;
 import com.liangyu.system.domain.SfWitnessNotice;
-import com.liangyu.system.domain.dto.SfSupplierWitnessPlanActionRequest;
 import com.liangyu.system.domain.vo.CurrentViewExportScope;
 import com.liangyu.system.domain.vo.ExportViewColumn;
 import com.liangyu.system.domain.vo.SfSupplierWitnessPlanCurrentViewExportRequest;
@@ -49,9 +48,11 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Function;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellType;
@@ -63,6 +64,7 @@ import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.usermodel.WorkbookFactory;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -70,8 +72,8 @@ import org.springframework.web.multipart.MultipartFile;
 /**
  * 供方见证计划服务。
  *
- * 职责：维护独立台账、轻量状态机、原子 Excel 导入以及见证通知双向状态同步。
- * 边界：不创建供方计划工作流；通知存在期间的只读判定只认当前有效通知关联。
+ * 职责：维护独立台账、原子 Excel 导入以及见证通知双向状态同步。
+ * 边界：新计划直接进入待发通知单；历史待下达/待确认记录仅展示，不再参与编辑或流转。
  */
 @Service
 public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanService
@@ -91,6 +93,7 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
     private static final Set<String> REQUIRED_HEADERS = Set.of("工号", "部件名称", "见证点");
     private static final Set<String> DATE_HEADERS = Set.of("计划见证日期", "提前通知日期", "产品入库期");
     private static final String COPY_JOB_NO_SUFFIX = "_副本";
+    private static final String DUPLICATE_CONFIRM_MESSAGE = "系统中已存在相同的供方见证计划，是否确定创建？";
 
     @Autowired
     private SfSupplierWitnessPlanMapper supplierWitnessPlanMapper;
@@ -171,7 +174,14 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
     @Transactional(rollbackFor = Exception.class)
     public int insert(SfSupplierWitnessPlan plan, String operName, Long userId)
     {
-        return insertNew(plan, operName, userId, SfSupplierWitnessPlanAction.CREATE);
+        return insert(plan, operName, userId, false);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public int insert(SfSupplierWitnessPlan plan, String operName, Long userId, boolean confirmDuplicate)
+    {
+        return insertNew(plan, operName, userId, SfSupplierWitnessPlanAction.CREATE, confirmDuplicate, true);
     }
 
     @Override
@@ -179,7 +189,7 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
     public int copy(SfSupplierWitnessPlan plan, String operName, Long userId)
     {
         prepareCopyFields(plan);
-        return insertNew(plan, operName, userId, SfSupplierWitnessPlanAction.COPY);
+        return insertNew(plan, operName, userId, SfSupplierWitnessPlanAction.COPY, false, false);
     }
 
     private void prepareCopyFields(SfSupplierWitnessPlan plan)
@@ -196,20 +206,41 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
     }
 
     private int insertNew(SfSupplierWitnessPlan plan, String operName, Long userId,
-            SfSupplierWitnessPlanAction action)
+            SfSupplierWitnessPlanAction action, boolean confirmDuplicate, boolean duplicateConfirmationSupported)
     {
         plan.setPlanId(null);
         plan.setCurrentNoticeId(null);
         plan.setCurrentNoticeNo(null);
         plan.setActualWitnessDate(null);
         plan.setExceptionNote(null);
-        prepareForSave(plan, null);
-        plan.setPlanStatus(SfSupplierWitnessPlanStatus.TO_ISSUE.getCode());
+        prepareBaseFields(plan);
+        if (!confirmDuplicate && hasDuplicatePlan(plan, null))
+        {
+            if (duplicateConfirmationSupported)
+            {
+                throw duplicateConflict();
+            }
+            throw duplicatePlanError();
+        }
+        plan.setActiveKey(confirmDuplicate ? saltedActiveKey(plan) : activeKey(plan));
+        plan.setPlanStatus(SfSupplierWitnessPlanStatus.NOTICE_READY.getCode());
         plan.setWitnessResult(defaultInt(plan.getWitnessResult(), SfInternalWitnessResult.NOT_WITNESSED.getCode()));
         plan.setNoticeVersion(0);
         plan.setVersion(0);
         plan.setCreateBy(operName);
-        int rows = supplierWitnessPlanMapper.insertSupplierWitnessPlan(plan);
+        int rows;
+        try
+        {
+            rows = supplierWitnessPlanMapper.insertSupplierWitnessPlan(plan);
+        }
+        catch (DuplicateKeyException e)
+        {
+            if (duplicateConfirmationSupported && !confirmDuplicate)
+            {
+                throw duplicateConflict();
+            }
+            throw duplicatePlanError();
+        }
         appendLog(plan, action, null, plan.getPlanStatus(), null, null, userId, operName);
         notificationService.syncSupplierWitnessPlan(plan.getPlanId());
         return rows;
@@ -226,15 +257,29 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
         SfSupplierWitnessPlan current = requireLocked(incoming.getPlanId());
         requireVersion(current, incoming.getVersion());
         requireEditable(current);
+        String currentDuplicateKey = activeKey(current);
+        String currentActiveKey = current.getActiveKey();
         copyEditableFields(current, incoming);
         int beforeStatus = current.getPlanStatus();
-        if (Integer.valueOf(SfSupplierWitnessPlanStatus.ISSUED_CONFIRMING.getCode()).equals(beforeStatus))
+        prepareBaseFields(current);
+        if (hasDuplicatePlan(current, current.getPlanId()))
         {
-            current.setPlanStatus(SfSupplierWitnessPlanStatus.TO_ISSUE.getCode());
+            throw duplicatePlanError();
         }
-        prepareForSave(current, current.getPlanId());
+        if (Objects.equals(currentDuplicateKey, activeKey(current)))
+        {
+            current.setActiveKey(currentActiveKey);
+        }
         current.setUpdateBy(operName);
-        int rows = supplierWitnessPlanMapper.updateSupplierWitnessPlan(current);
+        int rows;
+        try
+        {
+            rows = supplierWitnessPlanMapper.updateSupplierWitnessPlan(current);
+        }
+        catch (DuplicateKeyException e)
+        {
+            throw duplicatePlanError();
+        }
         requireAffected(rows, "计划已被其他用户修改，请刷新后重试");
         current.setVersion(defaultInt(current.getVersion(), 0) + 1);
         appendLog(current, SfSupplierWitnessPlanAction.UPDATE, beforeStatus, current.getPlanStatus(), null, null,
@@ -266,79 +311,6 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
             notificationService.syncSupplierWitnessPlan(plan.getPlanId());
         }
         return locked.size();
-    }
-
-    @Override
-    @Transactional(rollbackFor = Exception.class)
-    public int issue(SfSupplierWitnessPlanActionRequest request, String operName, Long userId)
-    {
-        return transition(request, SfSupplierWitnessPlanStatus.TO_ISSUE,
-                SfSupplierWitnessPlanStatus.ISSUED_CONFIRMING, SfSupplierWitnessPlanAction.ISSUE, false,
-                operName, userId);
-    }
-
-    @Override
-    @Transactional(rollbackFor = Exception.class)
-    public int confirm(SfSupplierWitnessPlanActionRequest request, String operName, Long userId)
-    {
-        return transition(request, SfSupplierWitnessPlanStatus.ISSUED_CONFIRMING,
-                SfSupplierWitnessPlanStatus.NOTICE_READY, SfSupplierWitnessPlanAction.CONFIRM, false,
-                operName, userId);
-    }
-
-    @Override
-    @Transactional(rollbackFor = Exception.class)
-    public int reject(SfSupplierWitnessPlanActionRequest request, String operName, Long userId)
-    {
-        return transition(request, SfSupplierWitnessPlanStatus.ISSUED_CONFIRMING,
-                SfSupplierWitnessPlanStatus.TO_ISSUE, SfSupplierWitnessPlanAction.REJECT, true,
-                operName, userId);
-    }
-
-    /** 批量状态动作先锁定并验证全部记录，再逐条写状态和日志，保证全成或全败。 */
-    private int transition(SfSupplierWitnessPlanActionRequest request, SfSupplierWitnessPlanStatus expected,
-            SfSupplierWitnessPlanStatus target, SfSupplierWitnessPlanAction action, boolean opinionRequired,
-            String operName, Long userId)
-    {
-        List<Long> planIds = request == null ? null : request.getPlanIds();
-        if (planIds == null || planIds.isEmpty())
-        {
-            throw new ServiceException("请选择供方见证计划");
-        }
-        String opinion = trim(request.getOpinion());
-        if (opinionRequired && StringUtils.isEmpty(opinion))
-        {
-            throw new ServiceException("请填写退回意见");
-        }
-        List<SfSupplierWitnessPlan> plans = lockDistinct(planIds.toArray(Long[]::new));
-        for (SfSupplierWitnessPlan plan : plans)
-        {
-            requireEditable(plan);
-            if (!Integer.valueOf(expected.getCode()).equals(plan.getPlanStatus()))
-            {
-                throw new ServiceException("计划【" + plan.getJobNo() + " / " + plan.getComponentName() + " / "
-                        + plan.getWitnessPoint() + "】当前状态不是“" + expected.getLabel() + "”");
-            }
-            if (SfSupplierWitnessPlanAction.ISSUE.equals(action))
-            {
-                if (plan.getPlannedWitnessDate() == null)
-                {
-                    throw new ServiceException("计划【" + plan.getJobNo() + "】缺少计划见证日期，不能下达");
-                }
-                validateSupplierDictionaries(plan);
-            }
-        }
-        for (SfSupplierWitnessPlan plan : plans)
-        {
-            int before = plan.getPlanStatus();
-            plan.setPlanStatus(target.getCode());
-            plan.setUpdateBy(operName);
-            requireAffected(supplierWitnessPlanMapper.updateSupplierWitnessPlanState(plan),
-                    "计划状态已变化，请刷新后重试");
-            appendLog(plan, action, before, target.getCode(), opinion, null, userId, operName);
-            notificationService.syncSupplierWitnessPlan(plan.getPlanId());
-        }
-        return plans.size();
     }
 
     @Override
@@ -428,10 +400,10 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
         for (ImportRow importRow : parsed.rows)
         {
             SfSupplierWitnessPlan plan = importRow.plan;
-            SfSupplierWitnessPlan existing = supplierWitnessPlanMapper.selectSupplierWitnessPlanByActiveKey(plan.getActiveKey());
-            if (existing == null)
+            List<SfSupplierWitnessPlan> matches = duplicatePlans(plan);
+            if (matches.isEmpty())
             {
-                plan.setPlanStatus(SfSupplierWitnessPlanStatus.TO_ISSUE.getCode());
+                plan.setPlanStatus(SfSupplierWitnessPlanStatus.NOTICE_READY.getCode());
                 plan.setVersion(0);
                 plan.setNoticeVersion(0);
                 plan.setCreateBy(operName);
@@ -443,8 +415,15 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
             }
             else
             {
+                if (matches.size() > 1)
+                {
+                    throw new ServiceException("存在多条相同供方见证计划，无法确定更新对象，请手工处理");
+                }
+                SfSupplierWitnessPlan existing = matches.get(0);
+                String currentActiveKey = existing.getActiveKey();
                 copyEditableFields(existing, plan);
-                prepareForSave(existing, existing.getPlanId());
+                prepareBaseFields(existing);
+                existing.setActiveKey(currentActiveKey);
                 existing.setUpdateBy(operName);
                 requireAffected(supplierWitnessPlanMapper.updateSupplierWitnessPlan(existing),
                         "计划已被其他用户修改，请重新导入");
@@ -484,14 +463,19 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
                 prepareBaseFields(row.plan);
                 if (!seen.add(row.plan.getActiveKey()))
                 {
-                    row.error("工号、部件名称、见证点在文件内重复", "工号");
+                    row.error("工号、工序、部件名称、见证点在文件内重复", "工号");
                 }
-                SfSupplierWitnessPlan existing = supplierWitnessPlanMapper.selectSupplierWitnessPlanByActiveKey(
-                        row.plan.getActiveKey());
-                if (existing != null && (!Integer.valueOf(SfSupplierWitnessPlanStatus.TO_ISSUE.getCode())
-                        .equals(existing.getPlanStatus()) || existing.getCurrentNoticeId() != null))
+                List<SfSupplierWitnessPlan> matches = duplicatePlans(row.plan);
+                if (matches.size() > 1)
                 {
-                    row.error("匹配计划不是待下达状态或存在有效通知，不能导入更新", "工号");
+                    row.error("存在多条相同供方见证计划，无法确定更新对象，请手工处理", "工号");
+                }
+                else if (matches.size() == 1
+                        && (!Integer.valueOf(SfSupplierWitnessPlanStatus.NOTICE_READY.getCode())
+                                .equals(matches.get(0).getPlanStatus())
+                                || matches.get(0).getCurrentNoticeId() != null))
+                {
+                    row.error("匹配计划不是待发通知单状态或存在有效通知，不能导入更新", "工号");
                 }
             }
             catch (ServiceException e)
@@ -732,14 +716,31 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
         notificationService.syncSupplierWitnessPlan(plan.getPlanId());
     }
 
-    private void prepareForSave(SfSupplierWitnessPlan plan, Long selfId)
+    private List<SfSupplierWitnessPlan> duplicatePlans(SfSupplierWitnessPlan plan)
     {
-        prepareBaseFields(plan);
-        SfSupplierWitnessPlan duplicate = supplierWitnessPlanMapper.selectSupplierWitnessPlanByActiveKey(plan.getActiveKey());
-        if (duplicate != null && !Objects.equals(duplicate.getPlanId(), selfId))
+        List<SfSupplierWitnessPlan> matches = supplierWitnessPlanMapper
+                .selectActiveSupplierWitnessPlansByJobNo(plan.getJobNo());
+        if (matches == null)
         {
-            throw new ServiceException("同一工号、部件名称和见证点的供方见证计划已存在");
+            return List.of();
         }
+        String duplicateKey = activeKey(plan);
+        return matches.stream().filter(match -> Objects.equals(activeKey(match), duplicateKey)).toList();
+    }
+
+    private boolean hasDuplicatePlan(SfSupplierWitnessPlan plan, Long selfId)
+    {
+        return duplicatePlans(plan).stream().anyMatch(match -> !Objects.equals(match.getPlanId(), selfId));
+    }
+
+    private ServiceException duplicateConflict()
+    {
+        return new ServiceException(DUPLICATE_CONFIRM_MESSAGE, HttpStatus.CONFLICT);
+    }
+
+    private ServiceException duplicatePlanError()
+    {
+        return new ServiceException("同一工号、工序、部件名称和见证点的供方见证计划已存在");
     }
 
     /** 规范化并校验可写字段；导入预检需要先生成唯一键，再判断新增或更新。 */
@@ -896,6 +897,10 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
 
     private void requireEditable(SfSupplierWitnessPlan plan)
     {
+        if (!Integer.valueOf(SfSupplierWitnessPlanStatus.NOTICE_READY.getCode()).equals(plan.getPlanStatus()))
+        {
+            throw new ServiceException("当前供方见证计划不是待发通知单状态，不能修改或删除");
+        }
         if (plan.getCurrentNoticeId() != null)
         {
             throw new ServiceException("存在有效见证通知单，请先终止或作废通知单后再修改计划");
@@ -949,8 +954,12 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
         plan.setWitnessResultLabel(result == null ? "未知" : result.getLabel());
         plan.setMqcpFlagLabel(Integer.valueOf(1).equals(plan.getMqcpFlag()) ? "是" : "否");
         plan.setIsNuclearLabel(Integer.valueOf(1).equals(plan.getIsNuclear()) ? "是" : "否");
-        plan.setEditable(plan.getCurrentNoticeId() == null);
-        plan.setReadonlyReason(plan.getCurrentNoticeId() == null ? null : "存在有效见证通知单，请先终止或作废通知单后再修改计划");
+        boolean noticeReady = Integer.valueOf(SfSupplierWitnessPlanStatus.NOTICE_READY.getCode())
+                .equals(plan.getPlanStatus());
+        plan.setEditable(noticeReady && plan.getCurrentNoticeId() == null);
+        plan.setReadonlyReason(!noticeReady
+                ? "当前供方见证计划不是待发通知单状态，不能修改或删除"
+                : plan.getCurrentNoticeId() == null ? null : "存在有效见证通知单，请先终止或作废通知单后再修改计划");
     }
 
     /** 动态解析页面菜单，避免业务字典接口和部署 SQL 依赖历史菜单 ID。 */
@@ -999,15 +1008,30 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
 
     private String activeKey(SfSupplierWitnessPlan plan)
     {
-        String raw = String.join("\u001f", normalizeKeyPart(plan.getJobNo()), normalizeKeyPart(plan.getComponentName()),
-                normalizeKeyPart(plan.getWitnessPoint()));
+        String raw = String.join("\u001f", normalizeKeyPart(plan.getJobNo()), normalizeKeyPart(plan.getPlanProcess()),
+                normalizeKeyPart(plan.getComponentName()), normalizeKeyPart(plan.getWitnessPoint()));
+        return sha256(raw);
+    }
+
+    private String normalizeKeyPart(String value)
+    {
+        return trim(value).replaceAll("\\s+", "").toLowerCase(Locale.ROOT);
+    }
+
+    private String saltedActiveKey(SfSupplierWitnessPlan plan)
+    {
+        return sha256(activeKey(plan) + "\u001f" + UUID.randomUUID());
+    }
+
+    private String sha256(String value)
+    {
         try
         {
-            byte[] digest = MessageDigest.getInstance("SHA-256").digest(raw.getBytes(StandardCharsets.UTF_8));
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));
             StringBuilder hex = new StringBuilder();
-            for (byte value : digest)
+            for (byte item : digest)
             {
-                hex.append(String.format("%02x", value));
+                hex.append(String.format("%02x", item));
             }
             return hex.toString();
         }
@@ -1015,11 +1039,6 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
         {
             throw new IllegalStateException("当前JVM不支持SHA-256", e);
         }
-    }
-
-    private String normalizeKeyPart(String value)
-    {
-        return trim(value).replaceAll("\\s+", "").toLowerCase();
     }
 
     private void validatePhone(String value, String field)

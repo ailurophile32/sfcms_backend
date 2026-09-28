@@ -820,10 +820,9 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     }
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
     public SfNuclearQualityPlan copyNuclearQualityPlan(Long planId, String operName, Long userId)
     {
-        // 复制业务内容但清除实例、状态和审批痕迹，生成全新草稿。
+        // 只准备前端可编辑草稿，不生成编号、不写库、不产生流程或审计痕迹。
         SfNuclearQualityPlan old = requireExisting(planId);
         SfNuclearQualityPlan copy = new SfNuclearQualityPlan();
         copy.setTemplateType(old.getTemplateType());
@@ -835,7 +834,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         copy.setFormJson(copyFormJson(old, null, copy.getPlanTitle()));
         copy.setAttachmentJson(old.getAttachmentJson());
         copy.setRemark(old.getRemark());
-        return insertNuclearQualityPlan(copy, operName, userId);
+        return copy;
     }
 
     @Override

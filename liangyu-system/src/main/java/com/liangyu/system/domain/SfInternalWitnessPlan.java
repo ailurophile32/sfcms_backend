@@ -63,6 +63,11 @@ public class SfInternalWitnessPlan extends BaseEntity
     @Size(max = 100, message = "项目长度不能超过100个字符")
     private String projectName;
 
+    /** 产品类型快照。 */
+    @Excel(name = "产品类型")
+    @Size(max = 100, message = "产品类型长度不能超过100个字符")
+    private String productType;
+
     /** 签订情况（取监造协议agreement_status） */
     @Excel(name = "计划依据", readConverterExp = "0=监造协议已签订,1=监造协议待签订,2=监造协议洽谈中,3=无监造,4=核电MQCP,5=项目MPP，由服务事业部负责,6=预投工号，事业部负责")
     private Integer planBasis;
@@ -91,15 +96,11 @@ public class SfInternalWitnessPlan extends BaseEntity
     /** 核电来源控制点串；广核两位，中核三位，空列用 - 占位。 */
     private String witnessPointType;
 
-    /** 客户来源快照，如 B / 客户名称、C / 客户名称、II / 客户方代表。 */
-    @Excel(name = "客户来源")
+    /** 客户来源代码，如 B、C、II。 */
     private String sourcePointName;
 
     /** 核电质量计划候选控制点串，仅用于选取弹窗筛选和展示。 */
     private String sourcePointType;
-
-    /** 来源产品类型，仅用于候选选取和服务端一致性校验，不写入厂内计划表。 */
-    private String productType;
 
     /** 核电质量计划候选作业依据文件编号，仅用于选取弹窗展示。 */
     private String basisFileNo;

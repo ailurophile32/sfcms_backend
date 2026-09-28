@@ -32,6 +32,7 @@ import com.liangyu.system.domain.dto.SfInternalWitnessAgreementCreateRequest;
 import com.liangyu.system.domain.dto.SfInternalWitnessNuclearCreateRequest;
 import com.liangyu.system.domain.vo.SfInternalWitnessPlanCurrentViewExportRequest;
 import com.liangyu.system.enums.BusinessFormKey;
+import com.liangyu.system.enums.SfInternalWitnessPlanSourceType;
 import com.liangyu.system.service.ISfInternalWitnessPlanService;
 import com.liangyu.system.utils.SfInternalWitnessPlanOrderBy;
 
@@ -84,9 +85,12 @@ public class SfInternalWitnessPlanController extends BaseController
     @Log(title = "厂内见证计划", businessType = BusinessType.INSERT)
     @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:add')")
     @PostMapping
-    public AjaxResult add(@Validated @RequestBody SfInternalWitnessPlan plan)
+    public AjaxResult add(@Validated @RequestBody SfInternalWitnessPlan plan,
+            @RequestParam(defaultValue = "false") boolean confirmDuplicate)
     {
-        return toAjax(internalWitnessPlanService.insertInternalWitnessPlan(plan, getUsername()));
+        // 普通新增接口只代表手工建点，自动来源必须走各自的服务端重建接口。
+        plan.setSourceType(SfInternalWitnessPlanSourceType.MANUAL.getCode());
+        return toAjax(internalWitnessPlanService.insertInternalWitnessPlan(plan, getUsername(), confirmDuplicate));
     }
 
     @Log(title = "厂内见证计划", businessType = BusinessType.UPDATE)
@@ -134,18 +138,20 @@ public class SfInternalWitnessPlanController extends BaseController
     @Log(title = "从核电质量计划创建厂内见证计划", businessType = BusinessType.INSERT)
     @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:createFromNuclear')")
     @PostMapping("/createFromNuclear")
-    public AjaxResult createFromNuclear(@RequestBody SfInternalWitnessNuclearCreateRequest request)
+    public AjaxResult createFromNuclear(@RequestBody SfInternalWitnessNuclearCreateRequest request,
+            @RequestParam(defaultValue = "false") boolean confirmDuplicate)
     {
-        return toAjax(internalWitnessPlanService.createFromNuclearPlans(request, getUsername()));
+        return toAjax(internalWitnessPlanService.createFromNuclearPlans(request, getUsername(), confirmDuplicate));
     }
 
     /** 从一条监造协议及其产品类型下的当前模板生成厂内见证计划。 */
     @Log(title = "从监造协议创建厂内见证计划", businessType = BusinessType.INSERT)
     @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:createFromAgreement')")
     @PostMapping("/createFromAgreement")
-    public AjaxResult createFromAgreement(@RequestBody SfInternalWitnessAgreementCreateRequest request)
+    public AjaxResult createFromAgreement(@RequestBody SfInternalWitnessAgreementCreateRequest request,
+            @RequestParam(defaultValue = "false") boolean confirmDuplicate)
     {
-        return toAjax(internalWitnessPlanService.createFromAgreement(request, getUsername()));
+        return toAjax(internalWitnessPlanService.createFromAgreement(request, getUsername(), confirmDuplicate));
     }
 
     @Log(title = "从生产调度计划创建厂内见证计划", businessType = BusinessType.INSERT)

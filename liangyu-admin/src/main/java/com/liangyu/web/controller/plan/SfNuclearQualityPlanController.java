@@ -116,10 +116,9 @@ public class SfNuclearQualityPlanController extends BaseController
         return toAjax(planService.updateNuclearQualityPlan(plan, getUsername(), SecurityUtils.getUserId()));
     }
 
-    /** 复制为不带流程实例的新草稿。 */
-    @Log(title = "核电质量计划复制", businessType = BusinessType.INSERT)
-    @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:copy')")
-    @PostMapping("/{planId}/copy")
+    /** 准备未落库的复制草稿，最终新增仍由新增接口完成。 */
+    @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:copy') and @ss.hasPermi('planManagement:nuclearQualityPlan:add')")
+    @GetMapping("/{planId}/copy")
     public AjaxResult copy(@PathVariable Long planId)
     {
         return success(planService.copyNuclearQualityPlan(planId, getUsername(), SecurityUtils.getUserId()));

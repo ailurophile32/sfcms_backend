@@ -265,10 +265,10 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
     }
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
     public SfQualityMonitorRelease copyQualityMonitorRelease(Long releaseId, String operName, String initiatorName,
             Long userId)
     {
+        // 只准备前端可编辑草稿，不生成编号、不写库、不产生流程或审计痕迹。
         SfQualityMonitorRelease old = requireExisting(releaseId);
         SfQualityMonitorRelease copy = new SfQualityMonitorRelease();
         copyBusinessFields(copy, old);
@@ -279,7 +279,8 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
         copy.setFormJson(stripWorkflowData(old.getFormJson()));
         copy.setAttachmentJson(old.getAttachmentJson());
         copy.setRemark(old.getRemark());
-        return insertQualityMonitorRelease(copy, operName, initiatorName, userId);
+        copy.setInitiator(resolveInitiatorName(initiatorName, operName));
+        return copy;
     }
 
     @Override

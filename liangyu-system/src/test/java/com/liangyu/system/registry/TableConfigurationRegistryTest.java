@@ -31,6 +31,8 @@ class TableConfigurationRegistryTest
         assertTrue(TableConfigurationRegistry.isRegisteredColumn(
                 "plan-internal-witness-plan", "sourcePointName"));
         assertTrue(TableConfigurationRegistry.isRegisteredColumn(
+                "plan-internal-witness-plan", "productType"));
+        assertTrue(TableConfigurationRegistry.isRegisteredColumn(
                 "plan-internal-witness-plan", "witnessPointType"));
     }
 

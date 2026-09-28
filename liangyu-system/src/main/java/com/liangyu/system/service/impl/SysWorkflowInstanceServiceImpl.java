@@ -2941,9 +2941,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         SysUser operatorUser = workflowLogOperatorUser(operatorType, operatorUserId, operator);
         log.setOperatorType(operatorType);
         log.setOperatorUserId(operatorUserId == null && operatorUser != null ? operatorUser.getUserId() : operatorUserId);
-        log.setOperatorUserName(event == WorkflowLogEventType.TRANSFER
-                ? transferDisplayName(operatorUser, operatorUserId)
-                : workflowLogOperatorName(operatorUser, operator));
+        log.setOperatorUserName(workflowLogOperatorAccount(operatorUser, operator));
         log.setOperatorRoleId(task == null ? null : task.getAssigneeRoleId());
         log.setOperatorRoleName(task == null ? null : task.getAssigneeRoleName());
         log.setEventType(event.getCode());
@@ -2966,11 +2964,10 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         return StringUtils.isEmpty(userName) ? null : userMapper.selectUserByUserName(userName);
     }
 
-    private String workflowLogOperatorName(SysUser user, String operator)
+    /** 流程日志持久化账号；昵称仅在查询响应阶段解析，避免身份字段随昵称变化。 */
+    private String workflowLogOperatorAccount(SysUser user, String operator)
     {
         if (user == null) return trim(operator);
-        String nickName = trim(user.getNickName());
-        if (!StringUtils.isEmpty(nickName)) return nickName;
         String userName = trim(user.getUserName());
         return StringUtils.isEmpty(userName) ? trim(operator) : userName;
     }

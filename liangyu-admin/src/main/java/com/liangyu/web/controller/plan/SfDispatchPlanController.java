@@ -102,7 +102,7 @@ public class SfDispatchPlanController extends BaseController
         return toAjax(dispatchPlanService.deleteDispatchPlanByIds(planIds, getUsername()));
     }
 
-    @PreAuthorize("@ss.hasPermi('planManagement:productionSchedule:copy')")
+    @PreAuthorize("@ss.hasPermi('planManagement:productionSchedule:copy') and @ss.hasPermi('planManagement:productionSchedule:add')")
     @GetMapping("/copy/{planId}")
     public AjaxResult copy(@PathVariable Long planId)
     {

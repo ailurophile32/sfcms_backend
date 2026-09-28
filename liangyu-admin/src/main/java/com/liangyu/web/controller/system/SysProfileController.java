@@ -1,6 +1,10 @@
 package com.liangyu.web.controller.system;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Map;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -25,6 +29,8 @@ import com.liangyu.common.utils.file.FileUtils;
 import com.liangyu.common.utils.file.MimeTypeUtils;
 import com.liangyu.framework.web.service.TokenService;
 import com.liangyu.system.service.ISysUserService;
+import com.liangyu.system.service.SysUserSignatureService;
+import com.liangyu.system.domain.vo.SysUserSignatureRequest;
 
 /**
  * 个人信息 业务处理
@@ -40,6 +46,9 @@ public class SysProfileController extends BaseController
 
     @Autowired
     private TokenService tokenService;
+
+    @Autowired
+    private SysUserSignatureService userSignatureService;
 
     /**
      * 个人信息
@@ -145,5 +154,37 @@ public class SysProfileController extends BaseController
             }
         }
         return error("上传图片异常，请联系管理员");
+    }
+
+    /**
+     * 读取当前登录用户的私有电子签名；未设置或文件丢失时返回 204。
+     */
+    @GetMapping("/signature")
+    public void signature(HttpServletResponse response) throws IOException
+    {
+        Path signature = userSignatureService.findCurrentUserSignature(SecurityUtils.getUserId());
+        response.setHeader("Cache-Control", "no-store");
+        if (signature == null)
+        {
+            response.setStatus(HttpServletResponse.SC_NO_CONTENT);
+            return;
+        }
+        response.setContentType("image/png");
+        response.setContentLengthLong(Files.size(signature));
+        Files.copy(signature, response.getOutputStream());
+    }
+
+    /** 当前登录用户只能覆盖自己的电子签名，请求不接受任何用户身份字段。 */
+    @Log(title = "个人电子签名", businessType = BusinessType.UPDATE)
+    @PutMapping("/signature")
+    public AjaxResult updateSignature(@RequestBody SysUserSignatureRequest request)
+    {
+        if (request == null)
+        {
+            return error("电子签名不能为空");
+        }
+        request.assertNoUnknownFields();
+        userSignatureService.updateCurrentUserSignature(SecurityUtils.getUserId(), request.getSignatureDataUrl());
+        return success();
     }
 }

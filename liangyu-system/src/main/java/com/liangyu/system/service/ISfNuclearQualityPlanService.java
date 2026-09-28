@@ -40,7 +40,7 @@ public interface ISfNuclearQualityPlanService
     /** 更新当前用户有权编辑的质量计划。 */
     int updateNuclearQualityPlan(SfNuclearQualityPlan plan, String operName, Long userId);
 
-    /** 复制为不带流程实例的新草稿。 */
+    /** 准备不带主键、编号、流程和审计信息的未落库复制草稿。 */
     SfNuclearQualityPlan copyNuclearQualityPlan(Long planId, String operName, Long userId);
 
     /** 保存本阶段内容并发起或推进通用流程。 */

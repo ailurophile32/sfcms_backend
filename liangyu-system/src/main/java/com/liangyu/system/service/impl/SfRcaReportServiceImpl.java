@@ -304,9 +304,9 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
     }
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
     public SfRcaReport copyRcaReport(Long reportId, String operName, String operatorDisplayName, Long userId)
     {
+        // 只准备前端可编辑草稿，不生成编号、不写库、不产生流程或审计痕迹。
         SfRcaReport source = requireExisting(reportId);
         SfRcaReport copy = new SfRcaReport();
         copyMainFields(copy, source);
@@ -314,7 +314,10 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
         copy.setFormJson(emptyForm().toJSONString());
         copy.setAttachmentJson(source.getAttachmentJson());
         copy.setRemark(source.getRemark());
-        return insertRcaReport(copy, operName, operatorDisplayName, userId);
+        copy.setCompilerUserId(userId);
+        copy.setCompilerUserName(first(operatorDisplayName, operName));
+        copy.setCompileDate(new Date());
+        return copy;
     }
 
     @Override

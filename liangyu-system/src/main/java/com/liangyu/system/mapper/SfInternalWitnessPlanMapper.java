@@ -23,6 +23,9 @@ public interface SfInternalWitnessPlanMapper
 
     SfInternalWitnessPlan selectInternalWitnessPlanByActiveKey(String activeKey);
 
+    /** 复用有效记录工号索引，四字段规范化比较由服务层完成。 */
+    List<SfInternalWitnessPlan> selectActiveInternalWitnessPlansByJobNo(String jobNo);
+
     int insertInternalWitnessPlan(SfInternalWitnessPlan plan);
 
     int updateInternalWitnessPlan(SfInternalWitnessPlan plan);

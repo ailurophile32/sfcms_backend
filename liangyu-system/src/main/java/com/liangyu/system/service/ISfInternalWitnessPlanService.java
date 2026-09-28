@@ -31,6 +31,9 @@ public interface ISfInternalWitnessPlanService
 
     int insertInternalWitnessPlan(SfInternalWitnessPlan plan, String operName);
 
+    /** 手工建点；确认重复时保留业务记录并改用盐值唯一键。 */
+    int insertInternalWitnessPlan(SfInternalWitnessPlan plan, String operName, boolean confirmDuplicate);
+
     int updateInternalWitnessPlan(SfInternalWitnessPlan plan, String operName);
 
     int deleteInternalWitnessPlanByIds(Long[] planIds, String operName);
@@ -46,8 +49,16 @@ public interface ISfInternalWitnessPlanService
 
     int createFromNuclearPlans(SfInternalWitnessNuclearCreateRequest request, String operName);
 
+    /** 从核电质量计划整批创建，判重失败时不得产生部分写入。 */
+    int createFromNuclearPlans(SfInternalWitnessNuclearCreateRequest request, String operName,
+            boolean confirmDuplicate);
+
     /** 从监造协议及其产品类型的当前模板生成厂内见证计划。 */
     int createFromAgreement(SfInternalWitnessAgreementCreateRequest request, String operName);
+
+    /** 从监造协议整批创建，判重失败时不得产生部分写入。 */
+    int createFromAgreement(SfInternalWitnessAgreementCreateRequest request, String operName,
+            boolean confirmDuplicate);
 
     int createFromDispatchPlans(List<SfInternalWitnessPlan> plans, String operName);
 

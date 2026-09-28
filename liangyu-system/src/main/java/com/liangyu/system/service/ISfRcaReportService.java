@@ -38,7 +38,7 @@ public interface ISfRcaReportService
     SfRcaReport insertRcaReport(SfRcaReport report, String operName, String operatorDisplayName, Long userId);
     /** 更新未结束且当前用户有权编辑的 RCA。 */
     int updateRcaReport(SfRcaReport report, String operName, Long userId);
-    /** 复制为无流程实例的新草稿。 */
+    /** 准备不带主键、编号、流程和审计信息的未落库复制草稿。 */
     SfRcaReport copyRcaReport(Long reportId, String operName, String operatorDisplayName, Long userId);
     /** 保存当前阶段并发起或办理流程；合并节点执行人只合并自己的措施行。 */
     SfRcaReport submitRcaReport(Long reportId, SfRcaReport incoming, String operName,

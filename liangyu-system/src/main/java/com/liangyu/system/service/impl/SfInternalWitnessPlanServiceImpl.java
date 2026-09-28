@@ -11,12 +11,15 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Function;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.alibaba.fastjson2.JSON;
@@ -81,6 +84,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     private static final String BACK_RESULT_OVERWRITE = "overwrite";
     private static final String BACK_RESULT_SKIP = "skip";
     private static final String BACK_RESULT_FAILED = "failed";
+    private static final String DUPLICATE_CONFIRM_MESSAGE = "系统中已存在相同的厂内见证计划，是否确定创建？";
 
     @Autowired
     private CurrentViewExportColumnTitleResolver currentViewExportColumnTitleResolver;
@@ -281,6 +285,8 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         registry.put("jobNo", registeredColumn("jobNo", "工号", 150, SfInternalWitnessPlan::getJobNo));
         registry.put("projectName", registeredColumn("projectName", "项目", 140,
             SfInternalWitnessPlan::getProjectName));
+        registry.put("productType", registeredColumn("productType", "产品类型", 130,
+            SfInternalWitnessPlan::getProductType));
         registry.put("planBasis", registeredColumn("planBasis", "计划依据类型", 130,
             plan -> dictLabel(planBasisLabels, plan.getPlanBasis())));
         registry.put("componentName", registeredColumn("componentName", "部件名称", 160,
@@ -354,6 +360,8 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             case "jobNo" -> Comparator.comparing(SfInternalWitnessPlan::getJobNo,
                 Comparator.nullsLast(String::compareTo));
             case "projectName" -> Comparator.comparing(SfInternalWitnessPlan::getProjectName,
+                Comparator.nullsLast(String::compareTo));
+            case "productType" -> Comparator.comparing(SfInternalWitnessPlan::getProductType,
                 Comparator.nullsLast(String::compareTo));
             case "planBasis" -> Comparator.comparing(SfInternalWitnessPlan::getPlanBasis,
                 Comparator.nullsLast(Integer::compareTo));
@@ -437,8 +445,49 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     public int insertInternalWitnessPlan(SfInternalWitnessPlan plan, String operName)
     {
         prepareForSave(plan, operName, true);
-        assertActiveKeyAvailable(plan);
-        int rows = internalWitnessPlanMapper.insertInternalWitnessPlan(plan);
+        if (hasDuplicatePlan(plan))
+        {
+            throw new ServiceException("厂内见证计划已存在，请勿重复创建");
+        }
+        plan.setActiveKey(buildActiveKey(plan));
+        try
+        {
+            return insertPreparedPlan(plan, false);
+        }
+        catch (DuplicateKeyException e)
+        {
+            throw new ServiceException("厂内见证计划已存在，请勿重复创建");
+        }
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public int insertInternalWitnessPlan(SfInternalWitnessPlan plan, String operName, boolean confirmDuplicate)
+    {
+        prepareForSave(plan, operName, true);
+        if (!confirmDuplicate && hasDuplicatePlan(plan))
+        {
+            throw duplicateConflict();
+        }
+        plan.setActiveKey(confirmDuplicate ? buildSaltedActiveKey(plan) : buildActiveKey(plan));
+        return insertPreparedPlan(plan, !confirmDuplicate);
+    }
+
+    private int insertPreparedPlan(SfInternalWitnessPlan plan, boolean translateDuplicateConflict)
+    {
+        int rows;
+        try
+        {
+            rows = internalWitnessPlanMapper.insertInternalWitnessPlan(plan);
+        }
+        catch (DuplicateKeyException e)
+        {
+            if (translateDuplicateConflict)
+            {
+                throw duplicateConflict();
+            }
+            throw e;
+        }
         if (rows > 0)
         {
             notificationService.syncInternalWitnessPlan(plan.getPlanId());
@@ -459,13 +508,32 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         // 普通编辑不得覆盖历史流程引用和见证通知联动维护的服务端状态。
         plan.setPlanStatus(current.getPlanStatus());
         plan.setWorkflowInstanceId(current.getWorkflowInstanceId());
+        plan.setSourceType(current.getSourceType());
+        if (!Objects.equals(current.getSourceType(), SfInternalWitnessPlanSourceType.MANUAL.getCode()))
+        {
+            // 自动来源的产品类型是创建时快照，编辑接口不得改写；历史空值也保持为空。
+            plan.setProductType(current.getProductType());
+        }
+        String currentDuplicateKey = buildActiveKey(current);
+        String currentActiveKey = current.getActiveKey();
         prepareForSave(plan, operName, false);
-        SfInternalWitnessPlan existed = internalWitnessPlanMapper.selectInternalWitnessPlanByActiveKey(plan.getActiveKey());
-        if (existed != null && !Objects.equals(existed.getPlanId(), plan.getPlanId()))
+        if (hasOtherDuplicatePlan(plan, plan.getPlanId()))
         {
             throw new ServiceException("厂内见证计划已存在，请勿重复创建");
         }
-        int rows = internalWitnessPlanMapper.updateInternalWitnessPlan(plan);
+        if (Objects.equals(currentDuplicateKey, buildActiveKey(plan)))
+        {
+            plan.setActiveKey(currentActiveKey);
+        }
+        int rows;
+        try
+        {
+            rows = internalWitnessPlanMapper.updateInternalWitnessPlan(plan);
+        }
+        catch (DuplicateKeyException e)
+        {
+            throw new ServiceException("厂内见证计划已存在，请勿重复创建");
+        }
         if (rows > 0)
         {
             notificationService.syncInternalWitnessPlan(plan.getPlanId());
@@ -823,6 +891,24 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     @Transactional(rollbackFor = Exception.class)
     public int createFromNuclearPlans(SfInternalWitnessNuclearCreateRequest request, String operName)
     {
+        int rows = 0;
+        for (SfInternalWitnessPlan plan : buildNuclearCreatePlans(request))
+        {
+            rows += insertInternalWitnessPlan(plan, operName);
+        }
+        return rows;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public int createFromNuclearPlans(SfInternalWitnessNuclearCreateRequest request, String operName,
+            boolean confirmDuplicate)
+    {
+        return insertPlanBatch(buildNuclearCreatePlans(request), operName, confirmDuplicate);
+    }
+
+    private List<SfInternalWitnessPlan> buildNuclearCreatePlans(SfInternalWitnessNuclearCreateRequest request)
+    {
         if (request == null || request.getSourcePlanId() == null)
         {
             throw new ServiceException("请选择核电质量计划");
@@ -845,21 +931,39 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
 
         String productType = StringUtils.trimToEmpty(selected.get(0).getProductType());
         Map<String, SfSupervisionAgreement> agreements = validateNuclearTargetAgreements(jobNos, productType);
-        int rows = 0;
+        List<SfInternalWitnessPlan> plans = new ArrayList<>();
         for (String jobNo : jobNos)
         {
             SfSupervisionAgreement agreement = agreements.get(jobNo);
             for (SfInternalWitnessPlan candidate : selected)
             {
-                rows += insertInternalWitnessPlan(copyNuclearCandidate(candidate, agreement), operName);
+                plans.add(copyNuclearCandidate(candidate, agreement));
             }
+        }
+        return plans;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public int createFromAgreement(SfInternalWitnessAgreementCreateRequest request, String operName)
+    {
+        int rows = 0;
+        for (SfInternalWitnessPlan plan : buildAgreementCreatePlans(request))
+        {
+            rows += insertInternalWitnessPlan(plan, operName);
         }
         return rows;
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public int createFromAgreement(SfInternalWitnessAgreementCreateRequest request, String operName)
+    public int createFromAgreement(SfInternalWitnessAgreementCreateRequest request, String operName,
+            boolean confirmDuplicate)
+    {
+        return insertPlanBatch(buildAgreementCreatePlans(request), operName, confirmDuplicate);
+    }
+
+    private List<SfInternalWitnessPlan> buildAgreementCreatePlans(SfInternalWitnessAgreementCreateRequest request)
     {
         if (request == null || request.getAgreementId() == null)
         {
@@ -870,7 +974,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
                 .filter(item -> item.getTemplateId() != null)
                 .collect(java.util.stream.Collectors.toMap(SfInternalWitnessPlan::getTemplateId,
                         Function.identity(), (left, right) -> left, LinkedHashMap::new));
-        int rows = 0;
+        List<SfInternalWitnessPlan> plans = new ArrayList<>();
         for (Long templateId : templateIds)
         {
             SfInternalWitnessPlan candidate = candidates.get(templateId);
@@ -878,7 +982,31 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             {
                 throw new ServiceException("监造协议见证点模板已变化，请重新选择");
             }
-            rows += insertInternalWitnessPlan(candidate, operName);
+            plans.add(candidate);
+        }
+        return plans;
+    }
+
+    /** 先规范化并检查完整批次，再统一写入，避免部分成功后才发现重复。 */
+    private int insertPlanBatch(List<SfInternalWitnessPlan> plans, String operName, boolean confirmDuplicate)
+    {
+        Set<String> duplicateKeys = new HashSet<>();
+        boolean duplicateFound = false;
+        for (SfInternalWitnessPlan plan : plans)
+        {
+            prepareForSave(plan, operName, true);
+            String duplicateKey = buildActiveKey(plan);
+            duplicateFound |= !duplicateKeys.add(duplicateKey) || hasDuplicatePlan(plan);
+        }
+        if (duplicateFound && !confirmDuplicate)
+        {
+            throw duplicateConflict();
+        }
+        int rows = 0;
+        for (SfInternalWitnessPlan plan : plans)
+        {
+            plan.setActiveKey(confirmDuplicate ? buildSaltedActiveKey(plan) : buildActiveKey(plan));
+            rows += insertPreparedPlan(plan, !confirmDuplicate);
         }
         return rows;
     }
@@ -972,20 +1100,18 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             JSONObject row = processRows.getJSONObject(i);
             addNuclearPoints(values, snapshot, productType, row, i, "processRows",
                     templateCache,
-                    "notificationPoint2", "II", "客户方代表", "desc");
+                    "notificationPoint2", "II", "desc");
         }
         JSONArray qualityRows = parseFormRows(formJson, "qualityRows");
-        String partyB = firstNotBlank(firstNuclearFormText(formJson, "partyB"), "客户B");
-        String partyC = firstNotBlank(firstNuclearFormText(formJson, "partyC"), "客户C");
         for (int i = 0; i < qualityRows.size(); i++)
         {
             JSONObject row = qualityRows.getJSONObject(i);
             addNuclearPoints(values, snapshot, productType, row, i, "qualityRows",
                     templateCache,
-                    "pointB", "B", partyB, "procedure");
+                    "pointB", "B", "procedure");
             addNuclearPoints(values, snapshot, productType, row, i, "qualityRows",
                     templateCache,
-                    "pointC", "C", partyC, "procedure");
+                    "pointC", "C", "procedure");
         }
         return values;
     }
@@ -1529,6 +1655,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         plan.setTemplateId(source.getTemplateId());
         plan.setJobNo(agreement.getFactoryJobNoCapacity());
         plan.setProjectName(agreement.getProjectName());
+        plan.setProductType(source.getProductType());
         plan.setPlanBasis(agreement.getAgreementStatus());
         plan.setOwnerName(agreement.getOwnerNames());
         plan.setComponentName(source.getComponentName());
@@ -1683,6 +1810,10 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             throw new ServiceException("来源类型只能为0、1、2或3");
         }
         trimSnapshot(plan);
+        if (Objects.equals(plan.getSourceType(), SfInternalWitnessPlanSourceType.MANUAL.getCode()))
+        {
+            plan.setProductType(requireActiveProductType(plan.getProductType(), "手工建点"));
+        }
         ensurePlanDictionarySnapshots(plan,
                 Objects.equals(plan.getSourceType(), SfInternalWitnessPlanSourceType.NUCLEAR_PLAN.getCode()));
         if (StringUtils.isBlank(plan.getJobNo()))
@@ -1723,16 +1854,26 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     {
         plan.setJobNo(StringUtils.trimToEmpty(plan.getJobNo()));
         plan.setProjectName(StringUtils.trimToEmpty(plan.getProjectName()));
+        plan.setProductType(StringUtils.trimToEmpty(plan.getProductType()));
         plan.setComponentName(StringUtils.trimToEmpty(plan.getComponentName()));
         plan.setPlanProcessValue(StringUtils.trimToEmpty(plan.getPlanProcessValue()));
         plan.setPlanProcessName(StringUtils.trimToEmpty(plan.getPlanProcessName()));
         plan.setWitnessPointValue(StringUtils.trimToEmpty(plan.getWitnessPointValue()));
         plan.setWitnessPointName(StringUtils.trimToEmpty(plan.getWitnessPointName()));
         plan.setWitnessPointType(normalizeNuclearPointType(firstNotBlank(plan.getWitnessPointType(), plan.getSourcePointType())));
-        plan.setSourcePointName(StringUtils.trimToEmpty(plan.getSourcePointName()));
+        plan.setSourcePointName(normalizeSourcePointCode(plan.getSourcePointName()));
         plan.setOwnerName(StringUtils.trimToEmpty(plan.getOwnerName()));
         plan.setWorkAreaValue(StringUtils.trimToEmpty(plan.getWorkAreaValue()));
         plan.setWorkAreaName(StringUtils.trimToEmpty(plan.getWorkAreaName()));
+    }
+
+    /** 仅收敛已确认的客户来源快照格式，异常历史文本保持原样，避免误截断。 */
+    private String normalizeSourcePointCode(String sourcePointName)
+    {
+        String value = StringUtils.trimToEmpty(sourcePointName);
+        int separator = value.indexOf('/');
+        String code = StringUtils.trimToEmpty(separator < 0 ? value : value.substring(0, separator));
+        return "B".equals(code) || "C".equals(code) || "II".equals(code) ? code : value;
     }
 
     private void ensurePlanDictionarySnapshots(SfInternalWitnessPlan plan, boolean strict)
@@ -1867,42 +2008,45 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         plan.setWitnessPointName(snapshot.name());
     }
 
-    private void assertActiveKeyAvailable(SfInternalWitnessPlan plan)
+    private boolean hasDuplicatePlan(SfInternalWitnessPlan plan)
     {
-        if (internalWitnessPlanMapper.selectInternalWitnessPlanByActiveKey(plan.getActiveKey()) != null)
-        {
-            throw new ServiceException("厂内见证计划已存在，请勿重复创建");
-        }
+        return hasOtherDuplicatePlan(plan, null);
+    }
+
+    private boolean hasOtherDuplicatePlan(SfInternalWitnessPlan plan, Long selfId)
+    {
+        List<SfInternalWitnessPlan> duplicates = internalWitnessPlanMapper
+                .selectActiveInternalWitnessPlansByJobNo(plan.getJobNo());
+        String duplicateKey = buildActiveKey(plan);
+        return duplicates != null && duplicates.stream()
+                .anyMatch(duplicate -> !Objects.equals(duplicate.getPlanId(), selfId)
+                        && Objects.equals(buildActiveKey(duplicate), duplicateKey));
+    }
+
+    private ServiceException duplicateConflict()
+    {
+        return new ServiceException(DUPLICATE_CONFIRM_MESSAGE, HttpStatus.CONFLICT);
     }
 
     /**
-     * 构造未删除记录唯一键，确保三个来源各自按已确认口径防重。
+     * 四个判重字段统一生成未删除记录唯一键，供数据库并发兜底。
      */
     private String buildActiveKey(SfInternalWitnessPlan plan)
     {
-        String raw;
-        if (plan.getSourceType() == SfInternalWitnessPlanSourceType.NUCLEAR_PLAN.getCode())
-        {
-            raw = String.join("|", "0", text(plan.getSourcePlanId()), text(plan.getSourceRowKey()),
-                    text(plan.getJobNo()), text(plan.getPlanProcessValue()), text(plan.getWitnessPointType()));
-        }
-        else if (plan.getSourceType() == SfInternalWitnessPlanSourceType.DISPATCH_PLAN.getCode())
-        {
-            raw = String.join("|", "1", text(plan.getSourceDetailId()), text(plan.getJobNo()),
-                    text(plan.getPlanProcessValue()), text(plan.getWitnessPointValue()));
-        }
-        else if (plan.getSourceType() == SfInternalWitnessPlanSourceType.SUPERVISION_AGREEMENT.getCode())
-        {
-            raw = String.join("|", "3", text(plan.getSourcePlanId()), text(plan.getTemplateId()),
-                    text(plan.getJobNo()));
-        }
-        else
-        {
-            raw = String.join("|", "2", text(plan.getJobNo()), text(plan.getProjectName()),
-                    text(plan.getComponentName()), text(plan.getPlanProcessValue()), text(plan.getWitnessPointValue()),
-                    text(plan.getPlannedWitnessDate()));
-        }
-        return sha256(raw);
+        return sha256(String.join("\u001f", normalizeDuplicateKeyPart(plan.getJobNo()),
+                normalizeDuplicateKeyPart(plan.getPlanProcessValue()),
+                normalizeDuplicateKeyPart(plan.getComponentName()),
+                normalizeDuplicateKeyPart(plan.getWitnessPointValue())));
+    }
+
+    private String buildSaltedActiveKey(SfInternalWitnessPlan plan)
+    {
+        return sha256(buildActiveKey(plan) + "\u001f" + UUID.randomUUID());
+    }
+
+    private String normalizeDuplicateKeyPart(String value)
+    {
+        return StringUtils.trimToEmpty(value).replaceAll("\\s+", "").toLowerCase(Locale.ROOT);
     }
 
     /**
@@ -1911,7 +2055,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     private void addNuclearPoints(List<SfInternalWitnessPlan> values, SfInternalWitnessPlan snapshot,
             String productType, JSONObject row, int rowIndex, String rowGroup,
             Map<String, List<SfWitnessPointTemplate>> templateCache, String pointKey, String sourceCode,
-            String customerName, String processKey)
+            String processKey)
     {
         List<String> pointTypes = extractWitnessTypes(row.getString(pointKey));
         if (pointTypes.isEmpty())
@@ -1943,7 +2087,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
                 applyTemplateSnapshot(plan, template);
                 plan.setWitnessPointType(pointType);
                 plan.setSourcePointType(pointType);
-                plan.setSourcePointName(sourceCode + " / " + StringUtils.defaultIfBlank(customerName, "客户"));
+                plan.setSourcePointName(sourceCode);
                 plan.setBasisFileNo(firstText(row, "appDocNo", "docNo", "basisFileNo"));
                 plan.setVersion(firstText(row, "appRev", "docRev", "version", "rev"));
                 plan.setRecordNo(firstText(row, "recordNo"));

@@ -58,10 +58,15 @@
         <result property="createTime" column="create_time"/>
     </resultMap>
 
+    <!-- 0/1 仅保留历史展示；只有待发通知单且尚未绑定有效通知的记录可修改或删除。 -->
     <sql id="selectSupplierWitnessPlanVo">
         select p.*, p.notice_work_days as notice_days,
-               case when p.current_notice_id is null then 1 else 0 end as editable,
-               case when p.current_notice_id is null then null else '存在有效见证通知单，请先终止或作废通知单后再修改计划' end as readonly_reason
+               case when p.plan_status = 2 and p.current_notice_id is null then 1 else 0 end as editable,
+               case
+                   when p.plan_status &lt;&gt; 2 then '当前供方见证计划不是待发通知单状态，不能修改或删除'
+                   when p.current_notice_id is not null then '存在有效见证通知单，请先终止或作废通知单后再修改计划'
+                   else null
+               end as readonly_reason
         from sf_supplier_witness_plan p
     </sql>
 
@@ -114,6 +119,13 @@
     <select id="selectSupplierWitnessPlanByActiveKey" parameterType="String" resultMap="SupplierWitnessPlanResult">
         <include refid="selectSupplierWitnessPlanVo"/>
         where p.active_key = #{activeKey} and p.del_flag = '0' limit 1
+    </select>
+
+    <select id="selectActiveSupplierWitnessPlansByJobNo" parameterType="String"
+            resultMap="SupplierWitnessPlanResult">
+        <include refid="selectSupplierWitnessPlanVo"/>
+        where p.del_flag = '0'
+          and p.job_no = #{jobNo}
     </select>
 
     <insert id="insertSupplierWitnessPlan" parameterType="com.liangyu.system.domain.SfSupplierWitnessPlan" useGeneratedKeys="true" keyProperty="planId">

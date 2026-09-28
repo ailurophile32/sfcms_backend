@@ -69,6 +69,8 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
     private static final String WORK_AREA_DICT = "work_area";
     private static final String WITNESS_POINT_DICT = "witness_point";
     private static final String PLAN_PROCESS_DICT = "plan_process";
+    private static final String SUPPLIER_WITNESS_POINT_DICT = "customer_witness_point";
+    private static final String SUPPLIER_PLAN_PROCESS_DICT = "customer_witness_process";
 
     @Autowired
     private CurrentViewExportColumnTitleResolver currentViewExportColumnTitleResolver;
@@ -114,6 +116,8 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         data.put("productTypeOptions", options(new Object[][] { { "常规", 0 }, { "核电", 1 } }));
         data.put("planProcessOptions", dictOptions(PLAN_PROCESS_DICT));
         data.put("witnessPointOptions", dictOptions(WITNESS_POINT_DICT));
+        data.put("supplierPlanProcessOptions", dictOptions(SUPPLIER_PLAN_PROCESS_DICT));
+        data.put("supplierWitnessPointOptions", dictOptions(SUPPLIER_WITNESS_POINT_DICT));
         data.put("workAreaOptions", dictOptions(WORK_AREA_DICT));
         data.put("witnessResultOptions", options(new Object[][] { { "合格", 1 }, { "不合格", 2 }, { "待处理", 3 } }));
         data.put("auditResultOptions", options(new Object[][] { { "通过", 1 }, { "退回", 2 } }));
@@ -1663,7 +1667,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
                 addText(parts, StringUtils.isEmpty(trim(source.getProjectName()))
                         ? source.getJobNo() : source.getProjectName());
                 addText(parts, source.getComponentName());
-                addText(parts, source.getWitnessPoint());
+                addText(parts, dictLabel(dictLabelMap(SUPPLIER_WITNESS_POINT_DICT), source.getWitnessPoint()));
                 notice.setSourcePlanText(String.join(" · ", parts));
             }
             return;

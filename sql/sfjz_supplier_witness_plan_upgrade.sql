@@ -27,7 +27,7 @@ CREATE TABLE IF NOT EXISTS sf_supplier_witness_plan (
   product_storage_date date DEFAULT NULL COMMENT '产品入库期',
   mqcp_flag tinyint unsigned NOT NULL DEFAULT 0 COMMENT '是否已上MQCP平台（0否 1是）',
   is_nuclear tinyint unsigned NOT NULL DEFAULT 0 COMMENT '是否核电（0否 1是），由监造协议台账判定',
-  plan_status tinyint unsigned NOT NULL DEFAULT 0 COMMENT '计划状态（0待下达 1已下达待确认 2待发通知单 3待执行 4执行中 5执行完毕）',
+  plan_status tinyint unsigned NOT NULL DEFAULT 2 COMMENT '计划状态（0待下达 1已下达待确认 2待发通知单 3待执行 4执行中 5执行完毕）',
   current_notice_id bigint DEFAULT NULL COMMENT '当前有效见证通知ID',
   current_notice_no varchar(100) DEFAULT NULL COMMENT '当前有效见证通知编号',
   notice_version int unsigned NOT NULL DEFAULT 0 COMMENT '累计通知版本',
@@ -47,6 +47,11 @@ CREATE TABLE IF NOT EXISTS sf_supplier_witness_plan (
   KEY idx_sf_swp_supplier (del_flag, supplier_name),
   KEY idx_sf_swp_current_notice (current_notice_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='供方见证计划';
+
+-- 只修改新记录默认值，不迁移任何历史状态。
+ALTER TABLE sf_supplier_witness_plan
+  MODIFY COLUMN plan_status tinyint unsigned NOT NULL DEFAULT 2 COMMENT '计划状态（0待下达 1已下达待确认 2待发通知单 3待执行 4执行中 5执行完毕）';
+
 -- Java/前端接口字段为 noticeDays，数据库保留历史物理列 notice_work_days，避免老库升级前列表不可用。
 SET @sf_swp_notice_days_sql := IF(
   EXISTS (SELECT 1 FROM information_schema.columns
@@ -199,16 +204,7 @@ INSERT INTO sys_menu(menu_id,menu_name,parent_id,order_num,path,component,query,
 SELECT @next_menu_id,'供方见证计划导出',@supplier_menu_id,7,'#','','','',1,0,'F','0','0','planManagement:supplierWitnessPlan:export','#','admin',SYSDATE(),'',NULL,'' WHERE NOT EXISTS(SELECT 1 FROM sys_menu WHERE perms='planManagement:supplierWitnessPlan:export');
 SET @next_menu_id := (SELECT COALESCE(MAX(menu_id), 0) + 1 FROM sys_menu);
 INSERT INTO sys_menu(menu_id,menu_name,parent_id,order_num,path,component,query,route_name,is_frame,is_cache,menu_type,visible,status,perms,icon,create_by,create_time,update_by,update_time,remark)
-SELECT @next_menu_id,'供方见证计划下达',@supplier_menu_id,8,'#','','','',1,0,'F','0','0','planManagement:supplierWitnessPlan:issue','#','admin',SYSDATE(),'',NULL,'' WHERE NOT EXISTS(SELECT 1 FROM sys_menu WHERE perms='planManagement:supplierWitnessPlan:issue');
-SET @next_menu_id := (SELECT COALESCE(MAX(menu_id), 0) + 1 FROM sys_menu);
-INSERT INTO sys_menu(menu_id,menu_name,parent_id,order_num,path,component,query,route_name,is_frame,is_cache,menu_type,visible,status,perms,icon,create_by,create_time,update_by,update_time,remark)
-SELECT @next_menu_id,'供方见证计划确认',@supplier_menu_id,9,'#','','','',1,0,'F','0','0','planManagement:supplierWitnessPlan:confirm','#','admin',SYSDATE(),'',NULL,'' WHERE NOT EXISTS(SELECT 1 FROM sys_menu WHERE perms='planManagement:supplierWitnessPlan:confirm');
-SET @next_menu_id := (SELECT COALESCE(MAX(menu_id), 0) + 1 FROM sys_menu);
-INSERT INTO sys_menu(menu_id,menu_name,parent_id,order_num,path,component,query,route_name,is_frame,is_cache,menu_type,visible,status,perms,icon,create_by,create_time,update_by,update_time,remark)
-SELECT @next_menu_id,'供方见证计划退回',@supplier_menu_id,10,'#','','','',1,0,'F','0','0','planManagement:supplierWitnessPlan:reject','#','admin',SYSDATE(),'',NULL,'' WHERE NOT EXISTS(SELECT 1 FROM sys_menu WHERE perms='planManagement:supplierWitnessPlan:reject');
-SET @next_menu_id := (SELECT COALESCE(MAX(menu_id), 0) + 1 FROM sys_menu);
-INSERT INTO sys_menu(menu_id,menu_name,parent_id,order_num,path,component,query,route_name,is_frame,is_cache,menu_type,visible,status,perms,icon,create_by,create_time,update_by,update_time,remark)
-SELECT @next_menu_id,'供方见证计划下发通知单',@supplier_menu_id,11,'#','','','',1,0,'F','0','0','planManagement:supplierWitnessPlan:notice','#','admin',SYSDATE(),'',NULL,'' WHERE NOT EXISTS(SELECT 1 FROM sys_menu WHERE perms='planManagement:supplierWitnessPlan:notice');
+SELECT @next_menu_id,'供方见证计划下发通知单',@supplier_menu_id,8,'#','','','',1,0,'F','0','0','planManagement:supplierWitnessPlan:notice','#','admin',SYSDATE(),'',NULL,'' WHERE NOT EXISTS(SELECT 1 FROM sys_menu WHERE perms='planManagement:supplierWitnessPlan:notice');
 
 -- 重复执行时同步修正历史上已存在但父菜单、顺序或名称不正确的按钮权限。
 UPDATE sys_menu
@@ -221,9 +217,6 @@ SET parent_id = @supplier_menu_id,
       WHEN 'planManagement:supplierWitnessPlan:copy' THEN '供方见证计划复制'
       WHEN 'planManagement:supplierWitnessPlan:import' THEN '供方见证计划导入'
       WHEN 'planManagement:supplierWitnessPlan:export' THEN '供方见证计划导出'
-      WHEN 'planManagement:supplierWitnessPlan:issue' THEN '供方见证计划下达'
-      WHEN 'planManagement:supplierWitnessPlan:confirm' THEN '供方见证计划确认'
-      WHEN 'planManagement:supplierWitnessPlan:reject' THEN '供方见证计划退回'
       WHEN 'planManagement:supplierWitnessPlan:notice' THEN '供方见证计划下发通知单'
       ELSE menu_name
     END,
@@ -235,10 +228,7 @@ SET parent_id = @supplier_menu_id,
       WHEN 'planManagement:supplierWitnessPlan:copy' THEN 5
       WHEN 'planManagement:supplierWitnessPlan:import' THEN 6
       WHEN 'planManagement:supplierWitnessPlan:export' THEN 7
-      WHEN 'planManagement:supplierWitnessPlan:issue' THEN 8
-      WHEN 'planManagement:supplierWitnessPlan:confirm' THEN 9
-      WHEN 'planManagement:supplierWitnessPlan:reject' THEN 10
-      WHEN 'planManagement:supplierWitnessPlan:notice' THEN 11
+      WHEN 'planManagement:supplierWitnessPlan:notice' THEN 8
       ELSE order_num
     END,
     path = '#', component = '', query = '', route_name = '',
@@ -252,9 +242,6 @@ WHERE perms IN (
   'planManagement:supplierWitnessPlan:copy',
   'planManagement:supplierWitnessPlan:import',
   'planManagement:supplierWitnessPlan:export',
-  'planManagement:supplierWitnessPlan:issue',
-  'planManagement:supplierWitnessPlan:confirm',
-  'planManagement:supplierWitnessPlan:reject',
   'planManagement:supplierWitnessPlan:notice'
 );
 
@@ -276,7 +263,7 @@ COMMIT;
 -- EXPLAIN SELECT plan_id FROM sf_supplier_witness_plan
 -- WHERE del_flag='0' AND plan_status=2 ORDER BY plan_id DESC LIMIT 0,20;
 
--- 部署核对：应返回1个页面菜单和11个按钮权限。
+-- 部署核对：应返回1个页面菜单和8个按钮权限。
 SELECT menu_id, menu_name, parent_id, order_num, menu_type, perms, component
 FROM sys_menu
 WHERE menu_id = @supplier_menu_id OR parent_id = @supplier_menu_id

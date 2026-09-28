@@ -17,6 +17,7 @@ import com.liangyu.system.domain.SfInternalWitnessPlan;
 import com.liangyu.system.domain.SfWitnessNotice;
 import com.liangyu.system.domain.vo.SfWitnessNoticeCurrentViewExportRequest;
 import com.liangyu.system.service.ISfWitnessNoticeService;
+import com.liangyu.system.service.SfWitnessNoticeDocumentService;
 import com.liangyu.system.utils.OptionSearchUtils;
 import com.liangyu.system.utils.SfWitnessNoticeOrderBy;
 import jakarta.servlet.http.HttpServletResponse;
@@ -43,6 +44,9 @@ public class SfWitnessNoticeController extends BaseController
 
     @Autowired
     private PermissionService permissionService;
+
+    @Autowired
+    private SfWitnessNoticeDocumentService witnessNoticeDocumentService;
 
     @PreAuthorize("@ss.hasPermi('planManagement:witnessNotice:query') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
     @GetMapping("/meta")
@@ -196,6 +200,15 @@ public class SfWitnessNoticeController extends BaseController
     public AjaxResult print(@PathVariable Long noticeId)
     {
         return success(witnessNoticeService.selectWitnessNoticeById(noticeId, SecurityUtils.getUserId()));
+    }
+
+    /** 使用固定模板导出已完成的见证通知单，并在原签名区嵌入参加人个人签名。 */
+    @Log(title = "见证通知单导出", businessType = BusinessType.EXPORT)
+    @PreAuthorize("@ss.hasPermi('planManagement:witnessNotice:print')")
+    @GetMapping("/{noticeId}/export-document")
+    public void exportDocument(@PathVariable Long noticeId, HttpServletResponse response)
+    {
+        witnessNoticeDocumentService.exportDocument(noticeId, response);
     }
 
     /**

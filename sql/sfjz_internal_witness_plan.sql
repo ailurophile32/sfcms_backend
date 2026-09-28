@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS `sf_internal_witness_plan` (
   `active_key` char(64) DEFAULT NULL COMMENT '未删除数据唯一键，删除时置空',
   `job_no` varchar(100) NOT NULL DEFAULT '' COMMENT '工号',
   `project_name` varchar(100) NOT NULL DEFAULT '' COMMENT '项目',
+  `product_type` varchar(100) NOT NULL DEFAULT '' COMMENT '产品类型快照',
   `plan_basis` tinyint unsigned NULL DEFAULT NULL COMMENT '签订情况（取监造协议agreement_status：0监造协议已签订 1监造协议待签订 2监造协议洽谈中 3无监造 4核电MQCP 5项目MPP由服务事业部负责 6预投工号事业部负责）',
   `component_name` varchar(100) NOT NULL DEFAULT '' COMMENT '部件名称',
   `plan_process_value` varchar(100) NOT NULL DEFAULT '' COMMENT '作业计划工序字典值',
@@ -18,7 +19,7 @@ CREATE TABLE IF NOT EXISTS `sf_internal_witness_plan` (
   `witness_point_value` varchar(100) NOT NULL DEFAULT '' COMMENT '见证点字典值',
   `witness_point_name` varchar(255) NOT NULL DEFAULT '' COMMENT '见证点名称快照',
   `witness_point_type` varchar(10) NOT NULL DEFAULT '' COMMENT '独立见证类型（W/H/R）；历史数据可能为合并串',
-  `source_point_name` varchar(255) NOT NULL DEFAULT '' COMMENT '客户来源快照，如B / 客户名称、C / 客户名称、II / 客户方代表',
+  `source_point_name` varchar(255) NOT NULL DEFAULT '' COMMENT '客户来源代码，如B、C、II',
   `planned_witness_date` date DEFAULT NULL COMMENT '计划见证日期',
   `notice_work_days` int NOT NULL DEFAULT 0 COMMENT '提前通知天数',
   `notice_date` date DEFAULT NULL COMMENT '提前通知日期',
@@ -265,14 +266,6 @@ INSERT INTO `sys_menu`
 (`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`)
 SELECT 212, '厂内见证计划导出', @internal_witness_menu_id, 5, '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:internalWitnessPlan:export', '#', 'admin', SYSDATE(), '', NULL, ''
 WHERE NOT EXISTS (SELECT 1 FROM `sys_menu` WHERE `perms` = 'planManagement:internalWitnessPlan:export');
-INSERT INTO `sys_menu`
-(`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`)
-SELECT 220, '厂内见证计划退回', @internal_witness_menu_id, 8, '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:internalWitnessPlan:reject', '#', 'admin', SYSDATE(), '', NULL, ''
-WHERE NOT EXISTS (SELECT 1 FROM `sys_menu` WHERE `perms` = 'planManagement:internalWitnessPlan:reject');
-INSERT INTO `sys_menu`
-(`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`)
-SELECT 215, '厂内见证计划撤回', @internal_witness_menu_id, 9, '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:internalWitnessPlan:withdraw', '#', 'admin', SYSDATE(), '', NULL, ''
-WHERE NOT EXISTS (SELECT 1 FROM `sys_menu` WHERE `perms` = 'planManagement:internalWitnessPlan:withdraw');
 INSERT INTO `sys_menu`
 (`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`)
 SELECT 216, '厂内见证计划附件', @internal_witness_menu_id, 10, '#', '', '', '', 1, 0, 'F', '0', '0', 'planManagement:internalWitnessPlan:attachment', '#', 'admin', SYSDATE(), '', NULL, ''

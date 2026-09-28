@@ -109,10 +109,9 @@ public class SfRcaReportController extends BaseController
     public AjaxResult edit(@Validated @RequestBody SfRcaReport report)
     { return toAjax(rcaService.updateRcaReport(report, getUsername(), SecurityUtils.getUserId())); }
 
-    /** 复制会清除流程实例并重新生成报告编号。 */
-    @Log(title = "RCA复制", businessType = BusinessType.INSERT)
-    @PreAuthorize("@ss.hasPermi('planManagement:rca:copy')")
-    @PostMapping("/{reportId}/copy")
+    /** 准备未落库的复制草稿，最终新增仍由新增接口完成。 */
+    @PreAuthorize("@ss.hasPermi('planManagement:rca:copy') and @ss.hasPermi('planManagement:rca:add')")
+    @GetMapping("/{reportId}/copy")
     public AjaxResult copy(@PathVariable Long reportId)
     { return success(rcaService.copyRcaReport(reportId, getUsername(), operatorDisplayName(), SecurityUtils.getUserId())); }
 
