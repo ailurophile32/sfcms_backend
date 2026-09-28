@@ -68,8 +68,9 @@ public class SysUser extends BaseEntity
     @Excel(name = "Email", sort = 6, comment = "填写邮箱格式，例如 user@example.com。")
     private String email;
 
-    /** 手机号码 */
-    @Excel(name = "手机号", cellType = ColumnType.TEXT, sort = 5, comment = "填写11位手机号。")
+    /** 联系号码按文本保存，支持手机号、座机、短号及分机说明。 */
+    @Excel(name = "手机号", cellType = ColumnType.TEXT, sort = 5, comment = "按文本填写手机号、座机或短号，最多50个字符，保留前导零和符号。")
+    @Size(max = 50, message = "联系号码长度不能超过50个字符")
     private String phonenumber;
 
     /** 电话分机号 */

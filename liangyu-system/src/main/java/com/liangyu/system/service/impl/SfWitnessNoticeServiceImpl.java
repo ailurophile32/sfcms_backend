@@ -1651,6 +1651,14 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         target.setCreateBy(old.getCreateBy());
         target.setCreateTime(old.getCreateTime());
         target.setDelFlag(old.getDelFlag());
+        // 兼容未携带新字段的旧客户端；显式空字符串仍表示清空号码。
+        JSONObject form = parseJsonObject(target.getFormJson(), "见证通知表单");
+        JSONObject oldForm = parseJsonObject(old.getFormJson(), "见证通知表单");
+        if (!form.containsKey("contactPhone") && oldForm.containsKey("contactPhone"))
+        {
+            form.put("contactPhone", oldForm.get("contactPhone"));
+        }
+        target.setFormJson(form.toJSONString());
     }
 
     private void copyEditableFields(SfWitnessNotice target, SfWitnessNotice source)
@@ -1701,12 +1709,13 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         notice.setWorkArea(trim(notice.getWorkArea()));
         notice.setSerialNo(trim(notice.getSerialNo()));
         notice.setSupplierContact(trim(notice.getSupplierContact()));
-        notice.setSupplierPhone(trim(notice.getSupplierPhone()));
         notice.setCustomerAttendJson(normalizeAttendJsonObject(notice.getCustomerAttendJson(), "客户出席信息"));
         notice.setInternalAttendJson(normalizeAttendJsonObject(notice.getInternalAttendJson(), "内部出席信息"));
         notice.setExecutionJson(normalizeJsonObject(notice.getExecutionJson(), "见证执行信息"));
         notice.setAuditJson(normalizeJsonObject(notice.getAuditJson(), "审核信息"));
-        notice.setFormJson(normalizeJsonObject(notice.getFormJson(), "见证通知表单"));
+        JSONObject form = parseJsonObject(notice.getFormJson(), "见证通知表单");
+        validateContactPhone(form.get("contactPhone"), "手机号");
+        notice.setFormJson(form.toJSONString());
         notice.setAttachmentJson(normalizeJsonArray(notice.getAttachmentJson(), "附件信息"));
         if (notice.getVersion() == null)
         {
@@ -2032,6 +2041,23 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
             data.put("participate", SfWitnessNoticeParticipation.PARTICIPATE.getCode());
         }
         return data;
+    }
+
+    /** JSON 联系号码必须保持字符串，避免数值转换丢失前导零；不限制号码格式。 */
+    private void validateContactPhone(Object value, String label)
+    {
+        if (value == null)
+        {
+            return;
+        }
+        if (!(value instanceof String))
+        {
+            throw new ServiceException(label + "必须为文本");
+        }
+        if (((String) value).length() > 50)
+        {
+            throw new ServiceException(label + "长度不能超过50个字符");
+        }
     }
 
     private String normalizeAttendJsonObject(String value, String label)

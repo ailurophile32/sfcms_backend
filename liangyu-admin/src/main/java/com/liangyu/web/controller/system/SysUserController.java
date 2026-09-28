@@ -74,7 +74,6 @@ public class SysUserController extends BaseController
     private static final String[] USER_EXCEL_FIELDS = { "userName", "nickName", "sex", "roleName", "phonenumber",
         "email", "userType", "companyName", "deptName", "activeFlag" };
     private static final Pattern EMAIL_PATTERN = Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
-    private static final Pattern MOBILE_PATTERN = Pattern.compile("^\\d{11}$");
     private static final Pattern CONTROL_CHAR_PATTERN = Pattern.compile("\\p{Cntrl}");
     private static final Pattern HTML_PATTERN = Pattern.compile("<[^>]*>");
 
@@ -459,6 +458,8 @@ public class SysUserController extends BaseController
                 SysUser user = entityIndex < userList.size() ? userList.get(entityIndex) : new SysUser();
                 entityIndex++;
                 UserImportRow context = new UserImportRow(sheet.getSheetName(), rowIndex + 1, row, header, formatter);
+                // 联系号码直接读取原单元格，避免通用数值转换改写文本中的 .0 或前导零。
+                user.setPhonenumber(context.rawValue("手机号"));
                 validateUserImportRow(details, context, user, updateSupport);
                 markDuplicate(details, context, seenUserNames, markedDuplicateUserNames,
                     normalizeKey(user.getUserName()), "工号", "工号在导入文件中重复");
@@ -613,14 +614,14 @@ public class SysUserController extends BaseController
     private void validateOptionalPhone(List<ErrorDetail> details, UserImportRow context, SysUser user,
         SysUser existing)
     {
-        String phone = trim(user.getPhonenumber());
+        String phone = user.getPhonenumber();
         if (StringUtils.isEmpty(phone))
         {
             return;
         }
-        if (!MOBILE_PATTERN.matcher(phone).matches())
+        if (phone.length() > 50)
         {
-            addUserImportError(details, context, "手机号", "手机号必须为11位数字");
+            addUserImportError(details, context, "手机号", "联系号码长度不能超过50个字符");
             return;
         }
         SysUser probe = new SysUser();
@@ -738,8 +739,14 @@ public class SysUserController extends BaseController
     {
         private String value(String columnName)
         {
+            return rawValue(columnName).trim();
+        }
+
+        /** 文本联系号码保留原单元格字符，其他业务字段继续使用原有去空格规则。 */
+        private String rawValue(String columnName)
+        {
             Integer columnIndex = header.get(columnName);
-            return columnIndex == null ? "" : formatter.formatCellValue(row.getCell(columnIndex)).trim();
+            return columnIndex == null ? "" : formatter.formatCellValue(row.getCell(columnIndex));
         }
 
         private boolean hasValue(String columnName)

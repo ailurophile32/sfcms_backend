@@ -83,7 +83,6 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
     private static final String LIST_PERMISSION = "planManagement:supplierWitnessPlan:list";
     private static final String PROCESS_DICT = "customer_witness_process";
     private static final String WITNESS_POINT_DICT = "customer_witness_point";
-    private static final String PHONE_PATTERN = "^[0-9+()\\-\\s]*$";
     private static final List<String> IMPORT_HEADERS = List.of("工号", "项目", "计划依据类型", "部件名称", "工序",
             "见证点", "计划见证日期", "提前通知天数", "提前通知日期", "负责人", "见证结果", "备注", "供方",
             "供方联系人", "供方联系电话", "监理单位", "监理方代表", "监理联系电话", "采购条线负责人", "产品入库期",
@@ -380,6 +379,8 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
             Sheet sheet = workbook.createSheet(SHEET_NAME);
             org.apache.poi.ss.usermodel.CellStyle dateStyle = workbook.createCellStyle();
             dateStyle.setDataFormat(workbook.getCreationHelper().createDataFormat().getFormat("yyyy-MM-dd"));
+            org.apache.poi.ss.usermodel.CellStyle phoneStyle = workbook.createCellStyle();
+            phoneStyle.setDataFormat(workbook.getCreationHelper().createDataFormat().getFormat("@"));
             Row header = sheet.createRow(0);
             for (int i = 0; i < IMPORT_HEADERS.size(); i++)
             {
@@ -387,6 +388,10 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
                 String name = IMPORT_HEADERS.get(i);
                 cell.setCellValue(REQUIRED_HEADERS.contains(name) ? name + "*" : name);
                 sheet.setColumnWidth(i, 20 * 256);
+                if ("供方联系电话".equals(name) || "监理联系电话".equals(name))
+                {
+                    sheet.setDefaultColumnStyle(i, phoneStyle);
+                }
                 if (DATE_HEADERS.contains(name))
                 {
                     sheet.setDefaultColumnStyle(i, dateStyle);
@@ -539,10 +544,10 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
                 plan.setRemark(text(excelRow, header, "备注", formatter));
                 plan.setSupplierName(text(excelRow, header, "供方", formatter));
                 plan.setSupplierContact(text(excelRow, header, "供方联系人", formatter));
-                plan.setSupplierPhone(text(excelRow, header, "供方联系电话", formatter));
+                plan.setSupplierPhone(rawText(excelRow, header, "供方联系电话", formatter));
                 plan.setSupervisionUnit(text(excelRow, header, "监理单位", formatter));
                 plan.setSupervisionRepresentative(text(excelRow, header, "监理方代表", formatter));
-                plan.setSupervisionPhone(text(excelRow, header, "监理联系电话", formatter));
+                plan.setSupervisionPhone(rawText(excelRow, header, "监理联系电话", formatter));
                 plan.setPurchaseOwnerName(text(excelRow, header, "采购条线负责人", formatter));
                 plan.setProductStorageDate(parseDate(excelRow, header, "产品入库期", formatter, row));
                 plan.setMqcpFlag(parseOption(text(excelRow, header, "是否已上MQCP平台", formatter),
@@ -806,10 +811,10 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
         plan.setOwnerName(trim(plan.getOwnerName()));
         plan.setSupplierName(trim(plan.getSupplierName()));
         plan.setSupplierContact(trim(plan.getSupplierContact()));
-        plan.setSupplierPhone(trim(plan.getSupplierPhone()));
+        plan.setSupplierPhone(plan.getSupplierPhone() == null ? "" : plan.getSupplierPhone());
         plan.setSupervisionUnit(trim(plan.getSupervisionUnit()));
         plan.setSupervisionRepresentative(trim(plan.getSupervisionRepresentative()));
-        plan.setSupervisionPhone(trim(plan.getSupervisionPhone()));
+        plan.setSupervisionPhone(plan.getSupervisionPhone() == null ? "" : plan.getSupervisionPhone());
         plan.setPurchaseOwnerName(trim(plan.getPurchaseOwnerName()));
         plan.setRemark(trim(plan.getRemark()));
         plan.setNoticeDays(plan.getNoticeDays() == null ? 0 : plan.getNoticeDays());
@@ -1022,11 +1027,12 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
         return trim(value).replaceAll("\\s+", "").toLowerCase();
     }
 
+    /** 联系号码按普通文本处理，只校验存储容量，供手工录入和导入共用。 */
     private void validatePhone(String value, String field)
     {
-        if (StringUtils.isNotEmpty(value) && !value.matches(PHONE_PATTERN))
+        if (value != null && value.length() > 50)
         {
-            throw new ServiceException(field + "只能包含数字、空格、加号、括号和短横线");
+            throw new ServiceException(field + "长度不能超过50个字符");
         }
     }
 
@@ -1103,8 +1109,14 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
 
     private String text(Row row, Header header, String name, DataFormatter formatter)
     {
+        return trim(rawText(row, header, name, formatter));
+    }
+
+    /** 联系号码保留单元格的前导零、空格和符号，避免按数字或普通名称规范化。 */
+    private String rawText(Row row, Header header, String name, DataFormatter formatter)
+    {
         Integer index = header.columns.get(name);
-        return index == null ? "" : trim(formatter.formatCellValue(row.getCell(index)));
+        return index == null ? "" : formatter.formatCellValue(row.getCell(index));
     }
 
     private Date parseDate(Row row, Header header, String name, DataFormatter formatter, ImportRow importRow)
