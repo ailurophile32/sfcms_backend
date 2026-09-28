@@ -62,8 +62,11 @@ public class SfInternalWitnessPlanController extends BaseController
 
     @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:list') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).INTERNAL_WITNESS_PLAN.code())")
     @GetMapping("/list")
-    public TableDataInfo list(SfInternalWitnessPlan plan)
+    public TableDataInfo list(SfInternalWitnessPlan plan,
+            @RequestParam(defaultValue = "false") boolean onlyMine)
     {
+        // 创建人来自登录会话，覆盖客户端查询上下文，避免伪造“仅自己”的归属。
+        plan.getParams().put("ledgerCreator", onlyMine ? getUsername() : null);
         startInternalWitnessListPage();
         List<SfInternalWitnessPlan> list = internalWitnessPlanService.selectInternalWitnessPlanList(plan,
                 SecurityUtils.getUserId());

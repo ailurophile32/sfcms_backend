@@ -438,8 +438,8 @@ public final class TableConfigurationRegistry
                 "supplierName", "customerWitness", "isNuclear", "witnessDate",
                 "progress", "stage");
         registerWhitelist(tables, "plan-internal-witness-plan", "厂内见证计划",
-                "jobNo", "projectName", "planBasis", "componentName", "planProcess",
-                "witnessPoint", "plannedWitnessDate", "noticeDays", "noticeDate",
+                "jobNo", "projectName", "planBasis", "componentName", "planProcessValue",
+                "witnessPointValue", "witnessPointType", "plannedWitnessDate", "noticeDays", "noticeDate",
                 "ownerName", "sourceType", "planStatus");
         registerWhitelist(tables, "plan-supplier-witness-plan", "供方见证计划",
                 "jobNo", "projectName", "planBasis", "componentName", "planProcess",

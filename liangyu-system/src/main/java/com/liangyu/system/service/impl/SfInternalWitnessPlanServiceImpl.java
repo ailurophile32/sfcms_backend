@@ -162,13 +162,16 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     @Override
     public List<SfInternalWitnessPlan> selectInternalWitnessPlanList(SfInternalWitnessPlan plan)
     {
-        return selectInternalWitnessPlanList(plan, loadPlanDictionaryContext());
+        // PageHelper 只作用于下一条查询，必须先查台账，再读取展示字典。
+        List<SfInternalWitnessPlan> list = internalWitnessPlanMapper.selectInternalWitnessPlanList(plan);
+        fillListDisplayLabels(list, loadPlanDictionaryContext());
+        return list;
     }
 
     @Override
     public List<SfInternalWitnessPlan> selectInternalWitnessPlanList(SfInternalWitnessPlan plan, Long userId)
     {
-        List<SfInternalWitnessPlan> list = selectInternalWitnessPlanList(plan, loadPlanDictionaryContext());
+        List<SfInternalWitnessPlan> list = selectInternalWitnessPlanList(plan);
         for (SfInternalWitnessPlan item : list)
         {
             enrichWithdrawPermission(item, userId);
@@ -181,12 +184,18 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             PlanDictionaryContext dictionaries)
     {
         List<SfInternalWitnessPlan> list = internalWitnessPlanMapper.selectInternalWitnessPlanList(plan);
+        fillListDisplayLabels(list, dictionaries);
+        return list;
+    }
+
+    /** 原地补齐展示字段，保留 PageHelper 返回对象中的分页总数。 */
+    private void fillListDisplayLabels(List<SfInternalWitnessPlan> list, PlanDictionaryContext dictionaries)
+    {
         fillOwnerDisplayNames(list);
         for (SfInternalWitnessPlan item : list)
         {
             fillDisplayLabels(item, dictionaries);
         }
-        return list;
     }
 
     /**

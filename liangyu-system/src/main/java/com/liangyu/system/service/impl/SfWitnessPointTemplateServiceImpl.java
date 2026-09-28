@@ -222,7 +222,11 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
     @Override
     public List<SfWitnessPointTemplate> selectWitnessPointTemplateList(SfWitnessPointTemplate template)
     {
-        return selectWitnessPointTemplateList(template, loadExportLabelContext());
+        // PageHelper 只作用于下一条查询，先查模板再加载字典，保留原分页对象和总数。
+        List<SfWitnessPointTemplate> rows = templateMapper.selectWitnessPointTemplateList(template);
+        ExportLabelContext labels = loadExportLabelContext();
+        rows.forEach(row -> fillTemplateNames(row, labels));
+        return rows;
     }
 
     /** 查询列表时复用同一份字典快照，避免按行重复访问三类业务字典。 */

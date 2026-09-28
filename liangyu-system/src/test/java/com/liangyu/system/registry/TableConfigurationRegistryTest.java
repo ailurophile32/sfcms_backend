@@ -21,6 +21,21 @@ import com.liangyu.common.exception.ServiceException;
  */
 class TableConfigurationRegistryTest
 {
+    /** 厂内列键与页面共享定义保持一致，只开放真实业务列。 */
+    @Test
+    void internalWitnessPlanRegistersCurrentBusinessColumns()
+    {
+        String tableName = "plan-internal-witness-plan";
+        assertEquals(Set.of("jobNo", "projectName", "planBasis", "componentName", "planProcessValue",
+                "witnessPointValue", "witnessPointType", "plannedWitnessDate", "noticeDays", "noticeDate",
+                "ownerName", "sourceType", "planStatus"), TableConfigurationRegistry.getRegisteredColumnKeys(tableName));
+        assertFalse(TableConfigurationRegistry.isRegisteredColumn(tableName, "action"));
+        assertFalse(TableConfigurationRegistry.isRegisteredColumn(tableName, "__sfj_table_filler__"));
+        TableConfigurationRegistry.TableDefinition table = TableConfigurationRegistry.requireDefinition(tableName);
+        assertFalse(table.supportsFormStage(TableConfigurationRegistry.FormStage.ADD));
+        assertFalse(table.supportsFormStage(TableConfigurationRegistry.FormStage.EDIT));
+    }
+
     /** 供方见证计划只开放列表业务列，避免漏注册或误开放表单配置。 */
     @Test
     void supplierWitnessPlanRegistersOnlyBusinessColumns()

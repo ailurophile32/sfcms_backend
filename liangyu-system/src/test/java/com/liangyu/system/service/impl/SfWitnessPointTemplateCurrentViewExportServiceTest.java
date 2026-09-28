@@ -1,6 +1,7 @@
 package com.liangyu.system.service.impl;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -12,6 +13,16 @@ import java.lang.reflect.Field;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Properties;
+import org.apache.ibatis.builder.StaticSqlSource;
+import org.apache.ibatis.datasource.unpooled.UnpooledDataSource;
+import org.apache.ibatis.mapping.Environment;
+import org.apache.ibatis.mapping.MappedStatement;
+import org.apache.ibatis.mapping.ResultMap;
+import org.apache.ibatis.mapping.SqlCommandType;
+import org.apache.ibatis.session.Configuration;
+import org.apache.ibatis.session.SqlSessionFactoryBuilder;
+import org.apache.ibatis.transaction.jdbc.JdbcTransactionFactory;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.usermodel.WorkbookFactory;
 import org.junit.jupiter.api.BeforeEach;
@@ -19,6 +30,9 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletResponse;
 import com.liangyu.common.exception.ServiceException;
+import com.github.pagehelper.Page;
+import com.github.pagehelper.PageHelper;
+import com.github.pagehelper.PageInterceptor;
 import com.liangyu.system.domain.SfDictData;
 import com.liangyu.system.domain.SfDictType;
 import com.liangyu.system.domain.SfWitnessPointTemplate;
@@ -31,15 +45,65 @@ import com.liangyu.system.mapper.SfDictTypeMapper;
 import com.liangyu.system.service.ISfDictDataService;
 
 /**
- * 见证点模板当前视图导出 Service 测试。
+ * 见证点模板列表分页与当前视图导出 Service 测试。
  *
  * 功能职责：验证筛选、列顺序、页面显示值、所选原子失败和非法列校验。
  * 输入：模板查询结果、业务字典和当前视图请求。
  * 输出：动态 Excel 或明确 ServiceException。
- * 约束：不连接数据库，不改变固定导入模板和导入解析契约。
+ * 约束：分页使用内存数据库，不连接业务数据库，不改变固定导入模板和导入解析契约。
  */
 class SfWitnessPointTemplateCurrentViewExportServiceTest
 {
+    /** 真实分页拦截器必须作用于模板主查询，字典查询不能提前消耗分页上下文。 */
+    @Test
+    void listPaginatesTemplatesBeforeLoadingDictionaryLabels() throws Exception
+    {
+        var dataSource = new UnpooledDataSource("org.h2.Driver", "jdbc:h2:mem:witness_template_paging", "sa", "");
+        Configuration config = new Configuration(new Environment("test", new JdbcTransactionFactory(), dataSource));
+        config.setMapUnderscoreToCamelCase(true);
+        PageInterceptor interceptor = new PageInterceptor();
+        Properties properties = new Properties();
+        properties.setProperty("helperDialect", "h2");
+        interceptor.setProperties(properties);
+        config.addInterceptor(interceptor);
+        config.addMapper(SfWitnessPointTemplateMapper.class);
+        String listId = SfWitnessPointTemplateMapper.class.getName() + ".selectWitnessPointTemplateList";
+        config.addMappedStatement(new MappedStatement.Builder(config, listId,
+            new StaticSqlSource(config, "select x as template_id, 'area-a' as work_area_value from system_range(1, 34) order by x"),
+            SqlCommandType.SELECT).resultMaps(List.of(new ResultMap.Builder(config, "templates",
+                SfWitnessPointTemplate.class, List.of()).build())).build());
+        config.addMappedStatement(new MappedStatement.Builder(config, "test.dictionaryType",
+            new StaticSqlSource(config, "select 1 as dict_id, '0' as status"), SqlCommandType.SELECT)
+            .resultMaps(List.of(new ResultMap.Builder(config, "dictionaryType", SfDictType.class, List.of()).build())).build());
+        try (var session = new SqlSessionFactoryBuilder().build(config).openSession())
+        {
+            setField("templateMapper", session.getMapper(SfWitnessPointTemplateMapper.class));
+            org.mockito.Mockito.doAnswer(invocation -> session.selectOne("test.dictionaryType"))
+                .when(dictTypeMapper).selectDictTypeByType(any());
+            try
+            {
+                PageHelper.startPage(1, 10);
+                var first = service.selectWitnessPointTemplateList(new SfWitnessPointTemplate());
+                assertEquals(10, first.size(), "每页10条不能返回全部34条模板");
+                assertEquals(34, assertInstanceOf(Page.class, first).getTotal());
+                assertEquals("电装（试装）", first.getFirst().getWorkAreaName());
+                PageHelper.startPage(2, 10);
+                var second = service.selectWitnessPointTemplateList(new SfWitnessPointTemplate());
+                assertEquals(10, second.size());
+                assertEquals(11L, second.getFirst().getTemplateId());
+                PageHelper.startPage(4, 10);
+                var last = service.selectWitnessPointTemplateList(new SfWitnessPointTemplate());
+                assertEquals(4, last.size());
+                assertEquals(34, assertInstanceOf(Page.class, last).getTotal());
+                assertEquals(34, service.selectWitnessPointTemplateList(new SfWitnessPointTemplate()).size());
+            }
+            finally
+            {
+                PageHelper.clearPage();
+            }
+        }
+    }
+
     private SfWitnessPointTemplateServiceImpl service;
 
     private SfWitnessPointTemplateMapper mapper;

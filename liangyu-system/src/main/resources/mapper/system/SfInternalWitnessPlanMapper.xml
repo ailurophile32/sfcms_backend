@@ -100,6 +100,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         </choose>
         <where>
             p.del_flag = '0'
+            <if test="params.ledgerCreator != null">AND p.create_by = #{params.ledgerCreator}</if>
             <if test="sourceType != null">AND p.source_type = #{sourceType}</if>
             <if test="planStatus != null">AND p.plan_status = #{planStatus}</if>
             <if test="jobNo != null and jobNo != ''">AND p.job_no like concat('%', #{jobNo}, '%')</if>

@@ -50,8 +50,11 @@ public class SfSupplierWitnessPlanController extends BaseController
 
     @PreAuthorize("@ss.hasPermi('planManagement:supplierWitnessPlan:list')")
     @GetMapping("/list")
-    public TableDataInfo list(SfSupplierWitnessPlan query)
+    public TableDataInfo list(SfSupplierWitnessPlan query,
+            @RequestParam(defaultValue = "false") boolean onlyMine)
     {
+        // 创建人来自登录会话，覆盖客户端查询上下文，避免伪造“仅自己”的归属。
+        query.getParams().put("ledgerCreator", onlyMine ? getUsername() : null);
         PageDomain page = TableSupport.buildPageRequest();
         PageUtils.startPage(SfSupplierWitnessPlanOrderBy.resolve(page.getOrderByColumn(), page.getIsAsc()));
         List<SfSupplierWitnessPlan> rows = supplierWitnessPlanService.selectList(query);
