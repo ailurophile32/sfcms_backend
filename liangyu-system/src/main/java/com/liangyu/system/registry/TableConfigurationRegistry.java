@@ -497,6 +497,93 @@ public final class TableConfigurationRegistry
         registerWhitelist(tables, "system-auth-audit", "日志管理",
                 "nickName", "eventType", "loginMethod", "ipAddress", "clientInfo", "occurredAt", "status");
         register(tables, createKnowledgeDocumentDefinition());
+        registerListTable(tables, "overlay-nuclear-witness-candidates", "厂内见证计划（核电候选见证点）",
+                listColumn("componentName", "部件", 170, 1),
+                listColumn("planProcessValue", "工序名称", 230, 2),
+                listColumn("sourcePointName", "客户来源", 130, 3),
+                listColumn("sourcePointType", "见证类型", 120, 4),
+                listColumn("witnessPointName", "见证点", 220, 5),
+                listColumn("basisFileNo", "作业依据文件编号", 160, 6),
+                listColumn("version", "版本", 90, 7),
+                listColumn("recordNo", "记录编号", 130, 8),
+                listColumn("remark", "备注", 130, 9));
+        registerListTable(tables, "overlay-nuclear-witness-preview", "厂内见证计划（核电创建预览）",
+                listColumn("componentName", "部件", 170, 1),
+                listColumn("planProcessValue", "工序名称", 230, 2),
+                listColumn("sourcePointName", "客户来源", 130, 3),
+                listColumn("sourcePointType", "见证类型", 120, 4),
+                listColumn("witnessPointName", "见证点", 220, 5));
+        registerListTable(tables, "overlay-agreement-witness-candidates", "厂内见证计划（协议候选见证点）",
+                listColumn("workAreaValue", "工区", 80, 1),
+                listColumn("componentName", "部件名称", 130, 2),
+                listColumn("witnessPointValue", "见证点", 200, 3),
+                listColumn("planProcessValue", "作业计划工序", 160, 4),
+                listColumn("matchOffset", "匹配修正天数", 120, 5),
+                listColumn("planFinishDate", "计划完工日期", 125, 6),
+                listColumn("plannedWitnessDate", "见证日期（匹配计划）", 190, 7));
+        registerListTable(tables, "overlay-nuclear-quality-versions", "核电质量计划（历史版本）",
+                listColumn("revision", "版本", 110, 1),
+                listColumn("planTitle", "计划名称", 300, 2),
+                listColumn("createBy", "创建人", 110, 3),
+                listColumn("createTime", "创建时间", 180, 4));
+        registerListTable(tables, "overlay-nuclear-quality-cnnc-revisions", "核电质量计划（中核升版记录）",
+                listColumn("rev", "版次", 100, 1),
+                listColumn("date", "更改时间", 150, 2),
+                listColumn("content", "更改内容", 260, 3),
+                listColumn("reason", "更改原因", 200, 4),
+                listColumn("person", "更改人", 120, 5),
+                listColumn("remark", "备注", 170, 6));
+        registerListTable(tables, "overlay-nuclear-quality-cgn-revisions", "核电质量计划（中广核升版记录）",
+                listColumn("rev", "版本", 100, 1),
+                listColumn("date", "日期", 150, 2),
+                listColumn("section", "章节", 130, 3),
+                listColumn("page", "页码", 100, 4),
+                listColumn("scope", "修改范围及依据", 420, 5));
+        registerListTable(tables, "overlay-nuclear-quality-edits", "核电质量计划（修改记录）",
+                listColumn("createTime", "修改时间", 190, 1),
+                listColumn("nodeName", "节点", 250, 2),
+                listColumn("operatorUserName", "修改人", 150, 3));
+        registerListTable(tables, "overlay-nuclear-quality-diff", "核电质量计划（修改对比）",
+                listColumn("label", "对比项", 260, 1),
+                listColumn("changed", "变化", 80, 2),
+                listColumn("before", "修改前", 380, 3),
+                listColumn("after", "修改后", 380, 4));
+        registerListTable(tables, "overlay-agreement-dictionary", "监造协议台账（快捷字典）",
+                listColumn("dictLabel", "选项名称", 300, 1),
+                listColumn("status", "状态", 82, 2));
+        registerListTable(tables, "overlay-archive-candidates", "资料归档管理（选择工号）",
+                listColumn("jobNo", "工号", 150, 1),
+                listColumn("projectName", "项目名称", 230, 2),
+                listColumn("componentName", "部件", 160, 3),
+                listColumn("witnessPointCount", "见证点", 100, 4),
+                listColumn("planDateRange", "计划日期", 220, 5));
+        registerListTable(tables, "overlay-knowledge-diff", "知识库（修订差异）",
+                listColumn("label", "字段", 120, 1),
+                listColumn("left", "对比版本", 340, 2),
+                listColumn("right", "目标版本", 340, 3));
+        registerListTable(tables, "overlay-statistics-contacts", "统计分析（工作联系单明细）",
+                listColumn("contactNo", "联系单编号", 160, 1),
+                listColumn("jobNo", "工号", 110, 2),
+                listColumn("projectName", "项目", 150, 3),
+                listColumn("subject", "问题主题", 230, 4),
+                listColumn("currentNode", "当前节点", 110, 5),
+                listColumn("currentAssigneeName", "当前办理人", 110, 6),
+                listColumn("workflowStatus", "流程状态", 110, 7));
+        registerListTable(tables, "overlay-statistics-witness", "统计分析（见证明细）",
+                listColumn("jobNo", "工号", 140, 1),
+                listColumn("projectName", "项目", 170, 2),
+                listColumn("componentName", "部件", 140, 3),
+                listColumn("witnessPoint", "见证点", 130, 4),
+                listColumn("resultLabel", "见证结果", 130, 5),
+                listColumn("executionDate", "实际执行日期", 120, 6));
+        registerListTable(tables, "overlay-statistics-date-issues", "统计分析（日期异常明细）",
+                listColumn("jobNo", "工号", 140, 1),
+                listColumn("dateIssue", "日期说明", 230, 2),
+                listColumn("projectName", "项目", 170, 3),
+                listColumn("componentName", "部件", 140, 4),
+                listColumn("witnessPoint", "见证点", 130, 5),
+                listColumn("resultLabel", "见证结果", 130, 6),
+                listColumn("executionDate", "实际执行日期", 120, 7));
         return Collections.unmodifiableMap(tables);
     }
 
@@ -664,6 +751,16 @@ public final class TableConfigurationRegistry
             String regionKey, String regionName, int order, FormStage... stages)
     {
         return new FormRegionDefinition(regionKey, regionName, order, Set.of(stages));
+    }
+
+    /** 注册弹层独立列表的完整默认列；不开放新增或编辑表单配置。 */
+    private static void registerListTable(
+            Map<String, TableDefinition> tables, String tableName, String menuName,
+            ColumnDefinition... definitions)
+    {
+        Map<String, ColumnDefinition> columns = orderedColumns(definitions);
+        register(tables, new TableDefinition(tableName, menuName, columns.keySet(),
+                columns, List.of(), Collections.emptyMap()));
     }
 
     /** 注册仅具备列表字段白名单、尚未开放表单配置的正式表格。 */
