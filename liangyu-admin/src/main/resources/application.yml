@@ -7,9 +7,7 @@ liangyu:
   # 版权年份
   copyrightYear: 2026
   # 文件路径 示例（ Windows配置D:/liangyu/uploadPath，Linux配置 /home/liangyu/uploadPath）
-  profile: D:/liangyu/uploadPath
-  # 知识库私有附件路径，必须位于 profile 公开静态资源目录之外
-  knowledgeBasePrivatePath: D:/liangyu/knowledgeBasePrivate
+  profile: D:/liangyu-sfjzcms/uploadPath
   # 获取ip地址开关
   addressEnabled: false
   # 验证码类型 math 数字计算 char 字符验证

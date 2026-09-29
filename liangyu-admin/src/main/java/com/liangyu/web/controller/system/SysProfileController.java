@@ -175,7 +175,16 @@ public class SysProfileController extends BaseController
         Files.copy(signature, response.getOutputStream());
     }
 
-    /** 当前登录用户只能覆盖自己的电子签名，请求不接受任何用户身份字段。 */
+    /** 当前登录用户上传浏览器处理后的 PNG 签名，请求不接受任何用户身份字段。 */
+    @Log(title = "个人电子签名", businessType = BusinessType.UPDATE)
+    @PostMapping("/signature")
+    public AjaxResult uploadSignature(@RequestParam("signatureFile") MultipartFile signatureFile)
+    {
+        userSignatureService.updateCurrentUserSignature(SecurityUtils.getUserId(), signatureFile);
+        return success();
+    }
+
+    /** 兼容旧版前端的 Base64 签名入口，后续版本可移除。 */
     @Log(title = "个人电子签名", businessType = BusinessType.UPDATE)
     @PutMapping("/signature")
     public AjaxResult updateSignature(@RequestBody SysUserSignatureRequest request)

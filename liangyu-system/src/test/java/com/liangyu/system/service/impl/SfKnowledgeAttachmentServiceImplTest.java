@@ -36,17 +36,14 @@ class SfKnowledgeAttachmentServiceImplTest
     Path tempDirectory;
 
     private String originalProfile;
-    private String originalPrivatePath;
     private SfKnowledgeAttachmentServiceImpl service;
 
     @BeforeEach
     void setUp()
     {
         originalProfile = LiangYuConfig.getProfile();
-        originalPrivatePath = LiangYuConfig.getKnowledgeBasePrivatePath();
         LiangYuConfig config = new LiangYuConfig();
         config.setProfile(tempDirectory.resolve("public-profile").toString());
-        config.setKnowledgeBasePrivatePath(tempDirectory.resolve("private-kb").toString());
         SfKnowledgeAttachmentMapper attachmentMapper = mock(SfKnowledgeAttachmentMapper.class);
         doAnswer(invocation -> {
             SfKnowledgeAttachment attachment = invocation.getArgument(0);
@@ -62,7 +59,6 @@ class SfKnowledgeAttachmentServiceImplTest
     {
         LiangYuConfig config = new LiangYuConfig();
         config.setProfile(originalProfile);
-        config.setKnowledgeBasePrivatePath(originalPrivatePath);
     }
 
     @Test
@@ -72,7 +68,7 @@ class SfKnowledgeAttachmentServiceImplTest
         MockMultipartFile file = new MockMultipartFile("file", "manual.pdf", "application/pdf", content);
 
         SfKnowledgeAttachment attachment = service.uploadTemporary(file, "说明", actor());
-        Path stored = tempDirectory.resolve("private-kb").resolve(attachment.getPhysicalPath());
+        Path stored = tempDirectory.resolve("knowledgeBasePrivate").resolve(attachment.getPhysicalPath());
 
         assertTrue(Files.exists(stored));
         assertFalse(stored.startsWith(tempDirectory.resolve("public-profile")));
