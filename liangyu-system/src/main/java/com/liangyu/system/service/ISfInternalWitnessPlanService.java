@@ -29,6 +29,9 @@ public interface ISfInternalWitnessPlanService
 
     SfInternalWitnessPlan selectInternalWitnessPlanById(Long planId);
 
+    /** 准备未落库的复制草稿；只保留可复用业务字段和附件。 */
+    SfInternalWitnessPlan copyInternalWitnessPlan(Long planId);
+
     int insertInternalWitnessPlan(SfInternalWitnessPlan plan, String operName);
 
     /** 手工建点；确认重复时保留业务记录并改用盐值唯一键。 */

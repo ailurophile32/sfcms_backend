@@ -85,6 +85,14 @@ public class SfInternalWitnessPlanController extends BaseController
         return success(internalWitnessPlanService.selectInternalWitnessPlanById(planId));
     }
 
+    /** 准备未落库的复制草稿，最终新增仍由新增接口完成。 */
+    @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:copy') and @ss.hasPermi('planManagement:internalWitnessPlan:add')")
+    @GetMapping("/{planId}/copy")
+    public AjaxResult copy(@PathVariable Long planId)
+    {
+        return success(internalWitnessPlanService.copyInternalWitnessPlan(planId));
+    }
+
     @Log(title = "厂内见证计划", businessType = BusinessType.INSERT)
     @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:add')")
     @PostMapping
