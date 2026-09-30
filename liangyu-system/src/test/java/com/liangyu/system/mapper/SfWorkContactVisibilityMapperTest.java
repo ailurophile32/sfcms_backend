@@ -74,7 +74,7 @@ class SfWorkContactVisibilityMapperTest
             setup.execute("""
                     create table sys_workflow_instance (
                       instance_id bigint primary key, form_key int, business_id bigint, del_flag varchar(20),
-                      current_node_index int, current_node_code varchar(100), current_node_name varchar(100),
+                      current_node_index int, current_node_code varchar(100), current_node_type int, current_node_name varchar(100),
                       current_assignee_name varchar(100), instance_status int, current_node_round int)
                     """);
             setup.execute("""
@@ -118,6 +118,13 @@ class SfWorkContactVisibilityMapperTest
             {
                 assertEquals(scope, rows.getFirst().getContactScope());
             }
+            SfWorkContact subjectQuery = new SfWorkContact();
+            subjectQuery.setContactScope(scope);
+            assertEquals(visible ? 1 : 0, service.selectWorkContactList(subjectQuery, username, userId).size());
+            subjectQuery.setContactScope(1 - scope);
+            assertTrue(service.selectWorkContactList(subjectQuery, username, userId).isEmpty());
+            subjectQuery.setContactScope(2);
+            assertTrue(service.selectWorkContactList(subjectQuery, username, userId).isEmpty());
         }
     }
 
