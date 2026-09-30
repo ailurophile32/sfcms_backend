@@ -516,6 +516,17 @@ public class SfDictTypeServiceImpl implements ISfDictTypeService
         }
         List<SfDictData> finalItems = new ArrayList<>(retained.values());
         finalItems.addAll(inserts);
+        if (request.getDict() != null)
+        {
+            if (!request.getDictId().equals(request.getDict().getDictId()))
+            {
+                throw new ServiceException("字典基本信息与字典项归属不一致");
+            }
+            // 先校验本批数据，再在原事务中保存基本信息，避免分开请求造成部分成功。
+            normalizeAndValidateItems(request.getDictId(), existing, finalItems, false);
+            request.getDict().setUpdateBy(operator);
+            updateDictType(request.getDict());
+        }
         syncDictItems(request.getDictId(), existing, finalItems, operator);
     }
 

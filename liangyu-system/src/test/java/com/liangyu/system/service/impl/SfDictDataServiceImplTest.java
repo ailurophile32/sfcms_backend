@@ -57,6 +57,35 @@ class SfDictDataServiceImplTest
         verify(mapper, never()).deleteDictDataByIds(ids);
     }
 
+    /** 执行真实聚合SQL，覆盖跨页规模、停用项、软删、文本值与超出JS精度的数字。 */
+    @Test
+    void defaultsAggregateWholeDictionaryWithoutLoadingRows() throws Exception
+    {
+        var source = new org.apache.ibatis.datasource.unpooled.UnpooledDataSource("org.h2.Driver",
+            "jdbc:h2:mem:dict_defaults;MODE=MySQL", "sa", "");
+        var config = new org.apache.ibatis.session.Configuration(new org.apache.ibatis.mapping.Environment(
+            "test", new org.apache.ibatis.transaction.jdbc.JdbcTransactionFactory(), source));
+        String resource = "mapper/system/SfDictDataMapper.xml";
+        try (var input = getClass().getClassLoader().getResourceAsStream(resource))
+        {
+            new org.apache.ibatis.builder.xml.XMLMapperBuilder(input, config, resource, config.getSqlFragments()).parse();
+        }
+        try (var session = new org.apache.ibatis.session.SqlSessionFactoryBuilder().build(config).openSession(true);
+             var statement = session.getConnection().createStatement())
+        {
+            statement.execute("create table sf_dict_data(dict_id bigint, dict_value varchar(100), del_flag varchar(20), status varchar(1))");
+            statement.execute("insert into sf_dict_data select 7, cast(x as varchar), '0', '0' from system_range(1,117)");
+            statement.execute("insert into sf_dict_data values (7,'9007199254740993','0','1'), (7,'text','0','0'), (7,'9999999999999999','1','0'), (8,'9999999999999999','0','0')");
+            var actualMapper = session.getMapper(SfDictDataMapper.class);
+            var summary = actualMapper.selectDictDataDefaults(7L);
+            assertEquals(119L, ((Number) summary.get("itemCount")).longValue());
+            assertEquals("9007199254740993", new java.math.BigInteger((String) summary.get("maxValue")).toString());
+            var empty = actualMapper.selectDictDataDefaults(99L);
+            assertEquals(0L, ((Number) empty.get("itemCount")).longValue());
+            assertEquals("0", empty.get("maxValue"));
+        }
+    }
+
     @Test
     void unreferencedItemCanBeDeleted()
     {

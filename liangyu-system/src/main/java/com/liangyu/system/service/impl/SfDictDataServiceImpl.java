@@ -28,6 +28,13 @@ public class SfDictDataServiceImpl implements ISfDictDataService
     }
 
     @Override
+    public java.util.Map<String, Object> selectDictDataDefaults(Long dictId)
+    {
+        if (dictId == null || dictId <= 0) throw new ServiceException("字典编号必须为正整数");
+        return dictDataMapper.selectDictDataDefaults(dictId);
+    }
+
+    @Override
     public List<SfDictData> selectDictDataByType(Long menuId, String dictType)
     {
         return dictDataMapper.selectDictDataByType(menuId, dictType);

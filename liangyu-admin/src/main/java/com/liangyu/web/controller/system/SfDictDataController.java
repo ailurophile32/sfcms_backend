@@ -45,7 +45,7 @@ public class SfDictDataController extends BaseController
     @PutMapping("/batch")
     public AjaxResult saveBatch(@Validated @RequestBody SfBusinessDictDataBatchRequest request)
     {
-        if (request.getItems().stream().anyMatch(item -> item.getDictCode() != null)
+        if ((request.getDict() != null || request.getItems().stream().anyMatch(item -> item.getDictCode() != null))
                 && !SecurityUtils.hasPermi("system:businessDict:edit"))
         {
             throw new AccessDeniedException("没有修改字典项权限");
@@ -65,11 +65,18 @@ public class SfDictDataController extends BaseController
 
     @PreAuthorize("@ss.hasPermi('system:businessDict:list')")
     @GetMapping("/list")
-    public TableDataInfo list(SfDictData dictData)
+    public AjaxResult list(SfDictData dictData,
+            @RequestParam(defaultValue = "false") boolean includeDefaults)
     {
         startPage();
         List<SfDictData> list = dictDataService.selectDictDataList(dictData);
-        return getDataTable(list);
+        TableDataInfo page = getDataTable(list);
+        AjaxResult result = success().put("rows", page.getRows()).put("total", page.getTotal());
+        if (includeDefaults)
+        {
+            result.put("defaults", dictDataService.selectDictDataDefaults(dictData.getDictId()));
+        }
+        return result;
     }
 
     @PreAuthorize("@ss.hasPermi('system:businessDict:query')")

@@ -28,6 +28,15 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         from sf_dict_data
     </sql>
 
+    <!-- 存储值最长100字符；补零后比较避免字符串顺序错误和大整数转换溢出。 -->
+    <select id="selectDictDataDefaults" resultType="java.util.HashMap">
+        select count(*) as "itemCount",
+               coalesce(max(case when trim(dict_value) regexp '^[0-9]+$'
+                   then lpad(trim(dict_value), 100, '0') end), '0') as "maxValue"
+        from sf_dict_data
+        where dict_id = #{dictId} and del_flag = '0'
+    </select>
+
     <select id="selectDictDataList" parameterType="com.liangyu.system.domain.SfDictData" resultMap="SfDictDataResult">
         <include refid="selectDictDataVo"/>
         <where>

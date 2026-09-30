@@ -299,6 +299,26 @@ class SfDictTypeServiceImplTest
         return type;
     }
 
+    /** 合并编辑只更新同一字典的基本信息，仍在增量保存事务中保留未提交页。 */
+    @Test
+    void pagedBatchSavesDictionaryMetadataAndRejectsMismatchedId()
+    {
+        when(mapper.selectDictTypeById(7L)).thenReturn(dictType(7L, "test"));
+        when(dictDataService.selectDictDataList(any(SfDictData.class))).thenReturn(List.of());
+        SfBusinessDictDataBatchRequest request = new SfBusinessDictDataBatchRequest();
+        request.setDictId(7L);
+        SfDictType dict = dictType(7L, "test");
+        dict.setDictName("测试字典");
+        dict.setMenuId(10L);
+        request.setDict(dict);
+        service.saveDictDataBatch(request, "tester");
+        verify(mapper).updateDictType(dict);
+        assertEquals("tester", dict.getUpdateBy());
+        dict.setDictId(8L);
+        assertThrows(ServiceException.class, () -> service.saveDictDataBatch(request, "tester"));
+        verify(mapper, times(1)).updateDictType(any());
+    }
+
     private SfDictData dictData(Long dictCode, Long dictId, String label, String value, Long sort)
     {
         SfDictData data = new SfDictData();

@@ -11,6 +11,9 @@ public interface SfDictDataMapper
 {
     List<SfDictData> selectDictDataList(SfDictData dictData);
 
+    /** 当前字典全部未删除项的数量与最大非负整数存储值，不套用分页或搜索条件。 */
+    java.util.Map<String, Object> selectDictDataDefaults(Long dictId);
+
     List<SfDictData> selectDictDataByType(@Param("menuId") Long menuId, @Param("dictType") String dictType);
 
     List<SfDictData> selectRemoteDictOptions(@Param("menuId") Long menuId,

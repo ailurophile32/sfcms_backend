@@ -10,6 +10,9 @@ public interface ISfDictDataService
 {
     List<SfDictData> selectDictDataList(SfDictData dictData);
 
+    /** 查询新增项默认值基线，只返回全字典汇总，不返回明细。 */
+    java.util.Map<String, Object> selectDictDataDefaults(Long dictId);
+
     List<SfDictData> selectDictDataByType(Long menuId, String dictType);
 
     /** 查询菜单授权范围内的远程业务字典选项。 */
