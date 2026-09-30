@@ -21,6 +21,15 @@ import com.liangyu.common.exception.ServiceException;
  */
 class TableConfigurationRegistryTest
 {
+    @Test
+    void businessDictItemsRegistersOnlyDetailColumns()
+    {
+        assertEquals(Set.of("dictLabel", "dictValue", "dictSort", "status", "isDefault"),
+            TableConfigurationRegistry.getRegisteredColumnKeys("system-business-dict-items"));
+        assertFalse(TableConfigurationRegistry.isRegisteredColumn("system-business-dict-items", "action"));
+        assertFalse(TableConfigurationRegistry.isRegisteredColumn("system-business-dict-items", "index"));
+    }
+
     /** 厂内列键与页面共享定义保持一致，只开放真实业务列。 */
     @Test
     void internalWitnessPlanRegistersCurrentBusinessColumns()
@@ -90,6 +99,7 @@ class TableConfigurationRegistryTest
                 "system-dict",
                 "system-dict-data",
                 "system-business-dict",
+                "system-business-dict-items",
                 "system-form-code",
                 "system-workflow-config",
                 "basic-work-area-staff",

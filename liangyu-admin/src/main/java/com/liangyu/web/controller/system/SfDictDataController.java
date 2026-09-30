@@ -21,6 +21,10 @@ import com.liangyu.common.core.page.TableDataInfo;
 import com.liangyu.common.enums.BusinessType;
 import com.liangyu.system.domain.SfDictData;
 import com.liangyu.system.service.ISfDictDataService;
+import com.liangyu.system.service.ISfDictTypeService;
+import com.liangyu.system.domain.dto.SfBusinessDictDataBatchRequest;
+import com.liangyu.common.utils.SecurityUtils;
+import org.springframework.security.access.AccessDeniedException;
 
 /**
  * 业务数据字典项。
@@ -31,6 +35,33 @@ public class SfDictDataController extends BaseController
 {
     @Autowired
     private ISfDictDataService dictDataService;
+
+    @Autowired
+    private ISfDictTypeService dictTypeService;
+
+    /** 分页增量保存；新增、删除分别校验既有按钮权限，任一失败回滚整批。 */
+    @PreAuthorize("@ss.hasPermi('system:businessDict:edit') or @ss.hasPermi('system:businessDict:add') or @ss.hasPermi('system:businessDict:remove')")
+    @Log(title = "业务数据字典项批量保存", businessType = BusinessType.UPDATE)
+    @PutMapping("/batch")
+    public AjaxResult saveBatch(@Validated @RequestBody SfBusinessDictDataBatchRequest request)
+    {
+        if (request.getItems().stream().anyMatch(item -> item.getDictCode() != null)
+                && !SecurityUtils.hasPermi("system:businessDict:edit"))
+        {
+            throw new AccessDeniedException("没有修改字典项权限");
+        }
+        if (request.getItems().stream().anyMatch(item -> item.getDictCode() == null)
+                && !SecurityUtils.hasPermi("system:businessDict:add"))
+        {
+            throw new AccessDeniedException("没有新增字典项权限");
+        }
+        if (!request.getDeletedCodes().isEmpty() && !SecurityUtils.hasPermi("system:businessDict:remove"))
+        {
+            throw new AccessDeniedException("没有删除字典项权限");
+        }
+        dictTypeService.saveDictDataBatch(request, getUsername());
+        return success();
+    }
 
     @PreAuthorize("@ss.hasPermi('system:businessDict:list')")
     @GetMapping("/list")

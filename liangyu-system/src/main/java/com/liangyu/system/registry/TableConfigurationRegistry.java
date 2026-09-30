@@ -416,6 +416,8 @@ public final class TableConfigurationRegistry
         registerWhitelist(tables, "system-business-dict", "业务数据字典",
                 "dictName", "dictType", "refPages", "dataCountText", "status",
                 "updateTime");
+        registerWhitelist(tables, "system-business-dict-items", "业务数据字典（字典项）",
+                "dictLabel", "dictValue", "dictSort", "status", "isDefault");
         registerWhitelist(tables, "system-form-code", "表单编码",
                 "ruleCode", "ruleName", "formType", "template", "nextCodePreview",
                 "resetCycle", "status", "updateTime");

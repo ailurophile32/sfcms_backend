@@ -23,6 +23,7 @@ import com.liangyu.common.exception.ServiceException;
 import com.liangyu.system.domain.SfDictData;
 import com.liangyu.system.domain.SfDictType;
 import com.liangyu.system.domain.dto.SfBusinessDictSaveRequest;
+import com.liangyu.system.domain.dto.SfBusinessDictDataBatchRequest;
 import com.liangyu.system.mapper.SfDictTypeMapper;
 import com.liangyu.system.service.ISfDictDataService;
 
@@ -255,6 +256,41 @@ class SfDictTypeServiceImplTest
      * @param dictType 稳定字典类型编码
      * @return 字典类型对象
      */
+    @Test
+    void pagedBatchPreservesUnsubmittedPagesAndWritesOnlyChanges() throws Exception
+    {
+        when(mapper.selectDictTypeById(7L)).thenReturn(dictType(7L, "test"));
+        when(dictDataService.selectDictDataList(any(SfDictData.class))).thenReturn(List.of(
+            dictData(1L, 7L, "其他页", "A", 1L), dictData(2L, 7L, "本页", "B", 2L)));
+        SfBusinessDictDataBatchRequest request = new SfBusinessDictDataBatchRequest();
+        request.setDictId(7L);
+        request.setItems(List.of(dictData(2L, 99L, "本页已修改", "B", 2L)));
+        service.saveDictDataBatch(request, "tester");
+        verify(dictDataService).updateDictData(argThat(item -> item.getDictCode() == 2L
+            && item.getDictId() == 7L && "本页已修改".equals(item.getDictLabel())));
+        verify(dictDataService, never()).deleteDictDataByIds(any(Long[].class));
+        verify(dictDataService, never()).updateDictData(argThat(item -> item.getDictCode() == 1L));
+        assertEquals(Exception.class, SfDictTypeServiceImpl.class.getMethod("saveDictDataBatch",
+            SfBusinessDictDataBatchRequest.class, String.class).getAnnotation(Transactional.class).rollbackFor()[0]);
+    }
+
+    @Test
+    void pagedBatchRejectsDuplicateValuesAgainstOtherPagesBeforeWriting()
+    {
+        when(mapper.selectDictTypeById(7L)).thenReturn(dictType(7L, "test"));
+        when(dictDataService.selectDictDataList(any(SfDictData.class))).thenReturn(List.of(
+            dictData(1L, 7L, "其他页", "A", 1L), dictData(2L, 7L, "本页", "B", 2L)));
+        SfBusinessDictDataBatchRequest request = new SfBusinessDictDataBatchRequest();
+        request.setDictId(7L);
+        request.setItems(List.of(dictData(2L, 7L, "重复值", "A", 2L)));
+        assertThrows(ServiceException.class, () -> service.saveDictDataBatch(request, "tester"));
+        verify(dictDataService, never()).updateDictData(any(SfDictData.class));
+        request.setItems(Collections.emptyList());
+        request.setDeletedCodes(List.of(99L));
+        assertThrows(ServiceException.class, () -> service.saveDictDataBatch(request, "tester"));
+        verify(dictDataService, never()).deleteDictDataByIds(any(Long[].class));
+    }
+
     private SfDictType dictType(Long dictId, String dictType)
     {
         SfDictType type = new SfDictType();
