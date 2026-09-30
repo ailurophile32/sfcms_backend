@@ -26,6 +26,7 @@ import com.liangyu.system.domain.SfDictData;
 import com.liangyu.system.domain.SfDictRef;
 import com.liangyu.system.domain.SfDictType;
 import com.liangyu.system.domain.dto.SfBusinessDictSaveRequest;
+import com.liangyu.system.domain.dto.SfBusinessDictDataBatchRequest;
 import com.liangyu.common.utils.poi.CurrentViewExcelExporter;
 import com.liangyu.system.domain.vo.CurrentViewExportScope;
 import com.liangyu.system.domain.vo.ExportViewColumn;
@@ -447,6 +448,75 @@ public class SfDictTypeServiceImpl implements ISfDictTypeService
         updateDictType(dictType);
         syncDictItems(dictType.getDictId(), existingItems, request.getItems(), updateBy);
         return dictType;
+    }
+
+    /**
+     * 分页客户端只传变更项；在事务内合并数据库当前集合后复用原有差异写入和引用校验。
+     * 未加载页不能按全量覆盖接口的“缺失即删除”处理。
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void saveDictDataBatch(SfBusinessDictDataBatchRequest request, String operator)
+    {
+        if (request == null || request.getDictId() == null || request.getItems() == null
+                || request.getDeletedCodes() == null)
+        {
+            throw new ServiceException("字典编号、修改项和删除项不能为空");
+        }
+        if (request.getItems().size() + request.getDeletedCodes().size() > 50)
+        {
+            throw new ServiceException("每次最多保存50个字典项变更");
+        }
+        if (dictTypeMapper.selectDictTypeById(request.getDictId()) == null)
+        {
+            throw new ServiceException("字典不存在");
+        }
+        List<SfDictData> existing = selectDictItems(request.getDictId());
+        Map<Long, SfDictData> retained = new LinkedHashMap<>();
+        existing.forEach(item -> retained.put(item.getDictCode(), item));
+        Set<Long> changedCodes = new HashSet<>();
+        for (Long code : request.getDeletedCodes())
+        {
+            if (code == null || !changedCodes.add(code) || retained.remove(code) == null)
+            {
+                throw new ServiceException("删除项重复或不属于当前字典，请刷新后重试");
+            }
+        }
+        List<SfDictData> inserts = new ArrayList<>();
+        for (SfDictData item : request.getItems())
+        {
+            if (item == null || StringUtils.isBlank(item.getDictLabel()) || StringUtils.isBlank(item.getDictValue()))
+            {
+                throw new ServiceException("显示名称和存储值不能为空");
+            }
+            if (item.getDictLabel().length() > 100 || item.getDictValue().length() > 100
+                    || (item.getRemark() != null && item.getRemark().length() > 500))
+            {
+                throw new ServiceException("显示名称和存储值不能超过100个字符，备注不能超过500个字符");
+            }
+            if (item.getDictSort() == null || item.getDictSort() < 0
+                    || (!"0".equals(item.getStatus()) && !"1".equals(item.getStatus()))
+                    || (item.getIsDefault() == null || (item.getIsDefault() != 0 && item.getIsDefault() != 1)))
+            {
+                throw new ServiceException("字典项排序、状态或默认值不正确");
+            }
+            Long code = item.getDictCode();
+            if (code == null)
+            {
+                inserts.add(item);
+            }
+            else
+            {
+                if (!changedCodes.add(code) || !retained.containsKey(code))
+                {
+                    throw new ServiceException("字典项重复或不属于当前字典，请刷新后重试");
+                }
+                retained.put(code, item);
+            }
+        }
+        List<SfDictData> finalItems = new ArrayList<>(retained.values());
+        finalItems.addAll(inserts);
+        syncDictItems(request.getDictId(), existing, finalItems, operator);
     }
 
     private void validateSaveRequest(SfBusinessDictSaveRequest request, boolean insert)

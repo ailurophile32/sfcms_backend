@@ -4,6 +4,7 @@ import java.util.List;
 import jakarta.servlet.http.HttpServletResponse;
 import com.liangyu.system.domain.SfDictType;
 import com.liangyu.system.domain.dto.SfBusinessDictSaveRequest;
+import com.liangyu.system.domain.dto.SfBusinessDictDataBatchRequest;
 import com.liangyu.system.domain.vo.SfDictTypeCurrentViewExportRequest;
 
 /**
@@ -46,6 +47,9 @@ public interface ISfDictTypeService
      * @return 保存后的字典类型
      */
     SfDictType updateDictWithItems(SfBusinessDictSaveRequest request, String updateBy);
+
+    /** 原子保存当前页的增量；保留未提交项，沿用引用保护和软删除规则。 */
+    void saveDictDataBatch(SfBusinessDictDataBatchRequest request, String operator);
 
     int updateDictTypeStatus(Long[] dictIds, String status, String updateBy);
 

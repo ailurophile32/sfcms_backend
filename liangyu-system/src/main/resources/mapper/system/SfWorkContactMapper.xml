@@ -113,6 +113,9 @@
             c.del_flag = '0'
             and c.contact_scope in (0, 1)
             and <include refid="workContactVisible" />
+            <if test="contactScope != null">
+                and c.contact_scope = #{contactScope}
+            </if>
             <if test="contactIds != null and contactIds.length > 0">
                 and c.contact_id in
                 <foreach collection="contactIds" item="contactId" open="(" separator="," close=")">

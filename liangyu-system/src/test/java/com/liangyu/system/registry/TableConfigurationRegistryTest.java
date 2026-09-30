@@ -21,6 +21,15 @@ import com.liangyu.common.exception.ServiceException;
  */
 class TableConfigurationRegistryTest
 {
+    @Test
+    void businessDictItemsRegistersOnlyDetailColumns()
+    {
+        assertEquals(Set.of("dictLabel", "dictValue", "dictSort", "status", "isDefault"),
+            TableConfigurationRegistry.getRegisteredColumnKeys("system-business-dict-items"));
+        assertFalse(TableConfigurationRegistry.isRegisteredColumn("system-business-dict-items", "action"));
+        assertFalse(TableConfigurationRegistry.isRegisteredColumn("system-business-dict-items", "index"));
+    }
+
     /** 厂内列键与页面共享定义保持一致，只开放真实业务列。 */
     @Test
     void internalWitnessPlanRegistersCurrentBusinessColumns()
@@ -90,6 +99,7 @@ class TableConfigurationRegistryTest
                 "system-dict",
                 "system-dict-data",
                 "system-business-dict",
+                "system-business-dict-items",
                 "system-form-code",
                 "system-workflow-config",
                 "basic-work-area-staff",
@@ -116,7 +126,21 @@ class TableConfigurationRegistryTest
                 "system-workflow-log",
                 "knowledge-base-document-archive",
                 "system-auth-audit",
-                "knowledge-base-documents");
+                "knowledge-base-documents",
+                "overlay-nuclear-witness-candidates",
+                "overlay-nuclear-witness-preview",
+                "overlay-agreement-witness-candidates",
+                "overlay-nuclear-quality-versions",
+                "overlay-nuclear-quality-cnnc-revisions",
+                "overlay-nuclear-quality-cgn-revisions",
+                "overlay-nuclear-quality-edits",
+                "overlay-nuclear-quality-diff",
+                "overlay-agreement-dictionary",
+                "overlay-archive-candidates",
+                "overlay-knowledge-diff",
+                "overlay-statistics-contacts",
+                "overlay-statistics-witness",
+                "overlay-statistics-date-issues");
 
         assertEquals(expectedTableNames, TableConfigurationRegistry.getRegisteredTableNames());
         assertEquals(expectedTableNames.size(), TableConfigurationRegistry.getRegisteredTableNames().size());
@@ -499,6 +523,61 @@ class TableConfigurationRegistryTest
             assertFalse(TableConfigurationRegistry.isRegisteredColumn(name, "action"));
             assertFalse(TableConfigurationRegistry.requireDefinition(name).supportsFormStage(TableConfigurationRegistry.FormStage.ADD));
             assertFalse(TableConfigurationRegistry.requireDefinition(name).supportsFormStage(TableConfigurationRegistry.FormStage.EDIT));
+        }
+    }
+
+    /** 弹层仅开放显式业务列，完整默认元数据可用于个人配置与管理员设置。 */
+    @Test
+    void overlayTablesHaveCompleteListMetadataWithoutAuxiliaryColumnsOrForms()
+    {
+        assertEquals(Set.of("componentName", "planProcessValue", "sourcePointName", "sourcePointType", "witnessPointName", "basisFileNo", "version", "recordNo", "remark"),
+                TableConfigurationRegistry.getRegisteredColumnKeys("overlay-nuclear-witness-candidates"));
+        assertEquals(Set.of("componentName", "planProcessValue", "sourcePointName", "sourcePointType", "witnessPointName"),
+                TableConfigurationRegistry.getRegisteredColumnKeys("overlay-nuclear-witness-preview"));
+        assertEquals(Set.of("workAreaValue", "componentName", "witnessPointValue", "planProcessValue", "matchOffset", "planFinishDate", "plannedWitnessDate"),
+                TableConfigurationRegistry.getRegisteredColumnKeys("overlay-agreement-witness-candidates"));
+        assertEquals(Set.of("revision", "planTitle", "createBy", "createTime"),
+                TableConfigurationRegistry.getRegisteredColumnKeys("overlay-nuclear-quality-versions"));
+        assertEquals(Set.of("rev", "date", "content", "reason", "person", "remark"),
+                TableConfigurationRegistry.getRegisteredColumnKeys("overlay-nuclear-quality-cnnc-revisions"));
+        assertEquals(Set.of("rev", "date", "section", "page", "scope"),
+                TableConfigurationRegistry.getRegisteredColumnKeys("overlay-nuclear-quality-cgn-revisions"));
+        assertEquals(Set.of("createTime", "nodeName", "operatorUserName"),
+                TableConfigurationRegistry.getRegisteredColumnKeys("overlay-nuclear-quality-edits"));
+        assertEquals(Set.of("label", "changed", "before", "after"),
+                TableConfigurationRegistry.getRegisteredColumnKeys("overlay-nuclear-quality-diff"));
+        assertEquals(Set.of("dictLabel", "status"),
+                TableConfigurationRegistry.getRegisteredColumnKeys("overlay-agreement-dictionary"));
+        assertEquals(Set.of("jobNo", "projectName", "componentName", "witnessPointCount", "planDateRange"),
+                TableConfigurationRegistry.getRegisteredColumnKeys("overlay-archive-candidates"));
+        assertEquals(Set.of("label", "left", "right"),
+                TableConfigurationRegistry.getRegisteredColumnKeys("overlay-knowledge-diff"));
+        assertEquals(Set.of("contactNo", "jobNo", "projectName", "subject", "currentNode", "currentAssigneeName", "workflowStatus"),
+                TableConfigurationRegistry.getRegisteredColumnKeys("overlay-statistics-contacts"));
+        assertEquals(Set.of("jobNo", "projectName", "componentName", "witnessPoint", "resultLabel", "executionDate"),
+                TableConfigurationRegistry.getRegisteredColumnKeys("overlay-statistics-witness"));
+        assertEquals(Set.of("jobNo", "dateIssue", "projectName", "componentName", "witnessPoint", "resultLabel", "executionDate"),
+                TableConfigurationRegistry.getRegisteredColumnKeys("overlay-statistics-date-issues"));
+        for (String name : TableConfigurationRegistry.getRegisteredTableNames())
+        {
+            if (!name.startsWith("overlay-")) continue;
+            var table = TableConfigurationRegistry.requireDefinition(name);
+            assertEquals(table.listColumnKeys(), table.listColumns().keySet());
+            assertFalse(table.supportsFormStage(TableConfigurationRegistry.FormStage.ADD));
+            assertFalse(table.supportsFormStage(TableConfigurationRegistry.FormStage.EDIT));
+            for (String key : List.of("action", "select", "rowNo", "index", "source", "__sfj_table_filler__"))
+            {
+                assertFalse(table.listColumnKeys().contains(key));
+            }
+            int order = 1;
+            for (var column : table.listColumns().values())
+            {
+                assertEquals(order++, column.defaultOrder());
+                assertTrue(column.defaultWidth() >= 80 && column.defaultWidth() <= 2000);
+                assertTrue(column.defaultVisible());
+                assertTrue(column.userCustomizable());
+                assertEquals(TableConfigurationRegistry.FixedPosition.NONE, column.defaultPosition());
+            }
         }
     }
 }
