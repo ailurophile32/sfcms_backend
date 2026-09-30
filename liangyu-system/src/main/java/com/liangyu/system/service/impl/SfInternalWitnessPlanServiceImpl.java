@@ -446,6 +446,43 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     }
 
     @Override
+    public SfInternalWitnessPlan copyInternalWitnessPlan(Long planId)
+    {
+        // 只准备前端可编辑草稿，不写库，也不复制来源、流程、关联单据和审计状态。
+        SfInternalWitnessPlan source = requireExisting(planId);
+        SfInternalWitnessPlan copy = new SfInternalWitnessPlan();
+        copy.setSourceType(SfInternalWitnessPlanSourceType.MANUAL.getCode());
+        copy.setTemplateId(source.getTemplateId());
+        copy.setJobNo(source.getJobNo());
+        copy.setProjectName(source.getProjectName());
+        copy.setProductType(source.getProductType());
+        copy.setPlanBasis(source.getPlanBasis());
+        copy.setComponentName(source.getComponentName());
+        copy.setPlanProcessValue(source.getPlanProcessValue());
+        copy.setPlanProcessName(source.getPlanProcessName());
+        copy.setWitnessPointValue(source.getWitnessPointValue());
+        copy.setWitnessPointName(source.getWitnessPointName());
+        copy.setWitnessPointType(source.getWitnessPointType());
+        copy.setSourcePointName(source.getSourcePointName());
+        copy.setPlannedWitnessDate(source.getPlannedWitnessDate());
+        copy.setNoticeDays(source.getNoticeDays());
+        copy.setOwnerUserId(source.getOwnerUserId());
+        copy.setOwnerName(source.getOwnerName());
+        copy.setWitnessResult(source.getWitnessResult());
+        copy.setIsAb(source.getIsAb());
+        copy.setWorkAreaValue(source.getWorkAreaValue());
+        copy.setWorkAreaName(source.getWorkAreaName());
+        copy.setMatchOffset(source.getMatchOffset());
+        copy.setOnlineFlowFlag(source.getOnlineFlowFlag());
+        copy.setResponsibleAreaJson(source.getResponsibleAreaJson());
+        copy.setReason(source.getReason());
+        copy.setAttachmentJson(source.getAttachmentJson());
+        copy.setRemark(source.getRemark());
+        fillOwnerDisplayNames(List.of(copy));
+        return copy;
+    }
+
+    @Override
     @Transactional(rollbackFor = Exception.class)
     public int insertInternalWitnessPlan(SfInternalWitnessPlan plan, String operName)
     {

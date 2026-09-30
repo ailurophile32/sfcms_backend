@@ -101,6 +101,8 @@ public class SecurityConfig
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             // 注解标记允许匿名访问的url
             .authorizeHttpRequests((requests) -> {
+                // 电子签名只能通过当前登录用户接口读取，优先于所有静态资源放行规则。
+                requests.requestMatchers("/profile/electronicSignature/**").denyAll();
                 permitAllUrl.getUrls().forEach(url -> requests.requestMatchers(url).permitAll());
                 // 对于登录login 注册register 验证码captchaImage 允许匿名访问
                 requests.requestMatchers("/login", "/sso/login", "/sso/start", "/sso/callback", "/sso/exchange", "/register", "/captchaImage").permitAll()

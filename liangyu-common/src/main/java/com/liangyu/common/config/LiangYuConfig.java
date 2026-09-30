@@ -1,5 +1,6 @@
 package com.liangyu.common.config;
 
+import java.nio.file.Path;
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
@@ -26,9 +27,6 @@ public class LiangYuConfig
     /** 上传路径 */
     private static String profile;
 
-    /** 知识库私有附件路径，不得位于 profile 静态资源目录内 */
-    private static String knowledgeBasePrivatePath;
-
     /** 获取地址开关 */
     private static boolean addressEnabled;
 
@@ -44,16 +42,6 @@ public class LiangYuConfig
     public void setProfile(String profile)
     {
         LiangYuConfig.profile = profile;
-    }
-
-    public static String getKnowledgeBasePrivatePath()
-    {
-        return knowledgeBasePrivatePath;
-    }
-
-    public void setKnowledgeBasePrivatePath(String knowledgeBasePrivatePath)
-    {
-        LiangYuConfig.knowledgeBasePrivatePath = knowledgeBasePrivatePath;
     }
 
     public static boolean isAddressEnabled()
@@ -107,10 +95,26 @@ public class LiangYuConfig
     }
 
     /**
+     * 获取知识库私有附件路径（与公开 profile 目录同级）
+     */
+    public static String getKnowledgeBasePrivatePath()
+    {
+        return Path.of(getProfile()).resolveSibling("knowledgeBasePrivate").toString();
+    }
+
+    /**
      * 获取资料归档专属上传路径
      */
     public static String getDocumentArchivePath()
     {
         return getProfile() + "/documentArchive";
+    }
+
+    /**
+     * 获取电子签名专属上传路径
+     */
+    public static String getElectronicSignaturePath()
+    {
+        return getProfile() + "/electronicSignature";
     }
 }
