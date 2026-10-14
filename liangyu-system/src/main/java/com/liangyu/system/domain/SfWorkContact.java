@@ -1,5 +1,6 @@
 package com.liangyu.system.domain;
 
+import java.util.Date;
 import java.util.List;
 import com.alibaba.fastjson2.JSONArray;
 import com.liangyu.common.core.domain.BaseEntity;
@@ -97,6 +98,12 @@ public class SfWorkContact extends BaseEntity
 
     /** 批量导出的主键ID数组。 */
     private Long[] contactIds;
+
+    /** 流程发起日期起（含），统计下钻按发起月份归属；设置后草稿（无流程实例）不命中。 */
+    private Date beginSubmitDate;
+
+    /** 流程发起日期止（含当天）。 */
+    private Date endSubmitDate;
 
     /** 列表和当前视图导出的受控排序字段，仅用于查询。 */
     private String orderByColumn;

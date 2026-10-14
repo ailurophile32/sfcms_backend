@@ -140,7 +140,8 @@ class TableConfigurationRegistryTest
                 "overlay-knowledge-diff",
                 "overlay-statistics-contacts",
                 "overlay-statistics-witness",
-                "overlay-statistics-date-issues");
+                "overlay-statistics-date-issues",
+                "overlay-statistics-rca");
 
         assertEquals(expectedTableNames, TableConfigurationRegistry.getRegisteredTableNames());
         assertEquals(expectedTableNames.size(), TableConfigurationRegistry.getRegisteredTableNames().size());
@@ -554,10 +555,15 @@ class TableConfigurationRegistryTest
                 TableConfigurationRegistry.getRegisteredColumnKeys("overlay-knowledge-diff"));
         assertEquals(Set.of("contactNo", "jobNo", "projectName", "subject", "currentNode", "currentAssigneeName", "workflowStatus"),
                 TableConfigurationRegistry.getRegisteredColumnKeys("overlay-statistics-contacts"));
-        assertEquals(Set.of("jobNo", "projectName", "componentName", "witnessPoint", "resultLabel", "executionDate"),
+        assertEquals(Set.of("jobNo", "projectName", "componentName", "witnessPoint", "productClassLabel", "productType",
+                "resultLabel", "executionDate"),
                 TableConfigurationRegistry.getRegisteredColumnKeys("overlay-statistics-witness"));
-        assertEquals(Set.of("jobNo", "dateIssue", "projectName", "componentName", "witnessPoint", "resultLabel", "executionDate"),
+        assertEquals(Set.of("jobNo", "dateIssue", "projectName", "componentName", "witnessPoint", "productClassLabel",
+                "productType", "resultLabel", "executionDate"),
                 TableConfigurationRegistry.getRegisteredColumnKeys("overlay-statistics-date-issues"));
+        assertEquals(Set.of("reportNo", "jobNo", "projectName", "componentName", "issueCategory", "compileDate",
+                "compilerUserName", "currentNodeName", "currentAssigneeName"),
+                TableConfigurationRegistry.getRegisteredColumnKeys("overlay-statistics-rca"));
         for (String name : TableConfigurationRegistry.getRegisteredTableNames())
         {
             if (!name.startsWith("overlay-")) continue;

@@ -577,7 +577,9 @@ public final class TableConfigurationRegistry
                 listColumn("componentName", "部件", 140, 3),
                 listColumn("witnessPoint", "见证点", 130, 4),
                 listColumn("resultLabel", "见证结果", 130, 5),
-                listColumn("executionDate", "实际执行日期", 120, 6));
+                listColumn("executionDate", "实际执行日期", 120, 6),
+                listColumn("productClassLabel", "产品分类", 90, 7),
+                listColumn("productType", "产品类型", 130, 8));
         registerListTable(tables, "overlay-statistics-date-issues", "统计分析（日期异常明细）",
                 listColumn("jobNo", "工号", 140, 1),
                 listColumn("dateIssue", "日期说明", 230, 2),
@@ -585,7 +587,19 @@ public final class TableConfigurationRegistry
                 listColumn("componentName", "部件", 140, 4),
                 listColumn("witnessPoint", "见证点", 130, 5),
                 listColumn("resultLabel", "见证结果", 130, 6),
-                listColumn("executionDate", "实际执行日期", 120, 7));
+                listColumn("executionDate", "实际执行日期", 120, 7),
+                listColumn("productClassLabel", "产品分类", 90, 8),
+                listColumn("productType", "产品类型", 130, 9));
+        registerListTable(tables, "overlay-statistics-rca", "统计分析（RCA明细）",
+                listColumn("reportNo", "RCA编号", 150, 1),
+                listColumn("jobNo", "工号", 110, 2),
+                listColumn("projectName", "项目", 160, 3),
+                listColumn("componentName", "部件", 130, 4),
+                listColumn("issueCategory", "问题归类", 90, 5),
+                listColumn("compileDate", "编制日期", 110, 6),
+                listColumn("compilerUserName", "编制人", 100, 7),
+                listColumn("currentNodeName", "当前节点", 130, 8),
+                listColumn("currentAssigneeName", "当前办理人", 110, 9));
         return Collections.unmodifiableMap(tables);
     }
 

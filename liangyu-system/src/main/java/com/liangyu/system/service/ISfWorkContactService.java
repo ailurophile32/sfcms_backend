@@ -8,6 +8,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.multipart.MultipartFile;
 import com.liangyu.system.domain.SfWorkContact;
 import com.liangyu.system.domain.SysWorkflowInstance;
+import com.liangyu.system.domain.vo.SfStatisticsCategoryCount;
 import com.liangyu.system.domain.dto.SfWorkContactProcessRequest;
 import com.liangyu.system.domain.dto.SfWorkContactTerminateRequest;
 import com.liangyu.system.domain.vo.SfWorkContactCurrentViewExportRequest;
@@ -28,6 +29,12 @@ public interface ISfWorkContactService
 
     /** 查询草稿列表；输入查询条件和当前用户，输出推导状态后的未删除草稿，约束为不启动流程。 */
     List<SfWorkContact> selectWorkContactList(SfWorkContact contact, String currentUsername, Long currentUserId);
+
+    /**
+     * 统计看板按年份汇总当前用户可见、已发起的联系单。
+     * 输出：主体、问题分类、发起月份三维计数；行级可见性与台账一致。
+     */
+    List<SfStatisticsCategoryCount> selectSubmitCounts(int year, String currentUsername, Long currentUserId);
 
     /** 导出当前筛选条件下的工作联系单台账；输入查询条件，输出归档展示字段，约束为不分页且不维护独立状态。 */
     List<SfWorkContactExportVo> selectWorkContactExportList(SfWorkContact contact,

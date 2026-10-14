@@ -15,4 +15,8 @@ public class SfWitnessStatisticsRow
     private Long noticeId;
     private String noticeNo;
     private String executionJson;
+    /** 关联通知的产品分类编码（0常规 1核电）；无通知时为空。 */
+    private Integer productClass;
+    /** 产品类型文本：厂内取计划快照，供方取监造协议台账当前值。 */
+    private String productType;
 }

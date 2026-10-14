@@ -75,7 +75,8 @@ class SfWorkContactVisibilityMapperTest
                     create table sys_workflow_instance (
                       instance_id bigint primary key, form_key int, business_id bigint, del_flag varchar(20),
                       current_node_index int, current_node_code varchar(100), current_node_type int, current_node_name varchar(100),
-                      current_assignee_name varchar(100), instance_status int, current_node_round int)
+                      current_assignee_name varchar(100), instance_status int, current_node_round int,
+                      create_time timestamp)
                     """);
             setup.execute("""
                     create table sys_workflow_task (
@@ -125,6 +126,26 @@ class SfWorkContactVisibilityMapperTest
             assertTrue(service.selectWorkContactList(subjectQuery, username, userId).isEmpty());
             subjectQuery.setContactScope(2);
             assertTrue(service.selectWorkContactList(subjectQuery, username, userId).isEmpty());
+
+            // 统计按流程发起时间归月，计数与台账可见范围一致。
+            setup.execute("update sys_workflow_instance set create_time = timestamp '2026-09-30 18:00:00' where instance_id = 88");
+            session.clearCache();
+            var counts = service.selectSubmitCounts(2026, username, userId);
+            assertEquals(visible ? 1 : 0, counts.size());
+            if (visible)
+            {
+                assertEquals(scope, counts.getFirst().getScope());
+                assertEquals(9, counts.getFirst().getMonth());
+                assertEquals(1, counts.getFirst().getTotal());
+            }
+            assertTrue(service.selectSubmitCounts(2025, username, userId).isEmpty());
+            SfWorkContact submitted = new SfWorkContact();
+            submitted.setBeginSubmitDate(java.sql.Date.valueOf("2026-09-01"));
+            submitted.setEndSubmitDate(java.sql.Date.valueOf("2026-09-30"));
+            assertEquals(visible ? 1 : 0, service.selectWorkContactList(submitted, username, userId).size());
+            submitted.setBeginSubmitDate(java.sql.Date.valueOf("2026-10-01"));
+            submitted.setEndSubmitDate(java.sql.Date.valueOf("2026-10-31"));
+            assertTrue(service.selectWorkContactList(submitted, username, userId).isEmpty());
         }
     }
 

@@ -3,6 +3,7 @@ package com.liangyu.system.service;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.system.domain.vo.SfWitnessStatisticsRow;
 import com.liangyu.system.enums.SfInternalWitnessResult;
+import com.liangyu.system.enums.SfWitnessProductClass;
 import com.liangyu.system.enums.SfWitnessNoticeStatus;
 import com.liangyu.system.mapper.SfWitnessStatisticsMapper;
 import com.liangyu.system.utils.SfWitnessExecutionDate;
@@ -10,9 +11,13 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
+import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.TreeSet;
 import java.util.function.Consumer;
 import org.springframework.stereotype.Service;
@@ -69,16 +74,27 @@ public class SfWitnessStatisticsService
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Details details(Subject subject, int year, Integer month, boolean issuesOnly, int pageNum, int pageSize)
     {
-        validatePeriod(year, month);
+        return details(subject, new Filter(year, month, subject, null), null, issuesOnly, pageNum, pageSize);
+    }
+
+    /**
+     * 看板下钻分页：与 board 使用同一筛选和产品分类判定，保证点开的记录数等于卡片数字。
+     * productType 为空表示不限；“未填写”匹配空产品类型，与看板分组文案一致。
+     */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public Details details(Subject subject, Filter filter, String productType, boolean issuesOnly,
+            int pageNum, int pageSize)
+    {
+        validatePeriod(filter.year(), filter.month());
         if (pageNum < 1 || pageSize < 1 || pageSize > 100)
             throw new ServiceException("页码必须大于0，每页条数必须为1至100");
         long offset = ((long) pageNum - 1) * pageSize;
         long[] total = new long[1];
         List<Detail> rows = new ArrayList<>();
         forEachPlan(subject, row -> {
-            boolean matched = issuesOnly ? row.executionDate() == null
-                    : row.executionDate() != null && row.executionDate().getYear() == year
-                    && (month == null || row.executionDate().getMonthValue() == month);
+            if (!filter.accepts(row) || productType != null && !productType.equals(productTypeLabel(row.productType())))
+                return;
+            boolean matched = issuesOnly ? row.executionDate() == null : filter.inPeriod(row.executionDate());
             if (matched)
             {
                 long position = total[0]++;
@@ -87,6 +103,83 @@ public class SfWitnessStatisticsService
         });
         return new Details(rows, total[0]);
     }
+
+    /**
+     * 看板见证部分：每个主体只遍历一次来源，同时累计期间数量、结果构成、全年趋势、产品分类与产品类型分组，
+     * 避免卡片、图表和导出各自扫描导致数字来自不同快照。
+     */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public WitnessBoard board(Filter filter)
+    {
+        validatePeriod(filter.year(), filter.month());
+        Acc total = new Acc();
+        Map<Subject, Acc> subjects = new EnumMap<>(Subject.class);
+        Map<Subject, long[]> trend = new EnumMap<>(Subject.class);
+        // LinkedHashMap 允许 null 键，null 表示未分类；固定顺序保证页面与PDF分类排列一致。
+        Map<SfWitnessProductClass, ClassAcc> classes = new LinkedHashMap<>();
+        for (SfWitnessProductClass value : SfWitnessProductClass.values()) classes.put(value, new ClassAcc());
+        classes.put(null, new ClassAcc());
+        for (Subject subject : filter.subjects())
+        {
+            subjects.put(subject, new Acc());
+            trend.put(subject, new long[12]);
+            forEachPlan(subject, row -> {
+                if (!filter.accepts(row)) return;
+                ClassAcc group = classes.get(SfWitnessProductClass.fromCode(row.productClass()));
+                LocalDate date = row.executionDate();
+                if (date != null && date.getYear() == filter.year())
+                {
+                    trend.get(subject)[date.getMonthValue() - 1]++;
+                    group.trend.computeIfAbsent(subject, ignored -> new long[12])[date.getMonthValue() - 1]++;
+                }
+                if (date != null && !filter.inPeriod(date)) return;
+                total.add(row);
+                subjects.get(subject).add(row);
+                group.total.add(row);
+                group.subjects.computeIfAbsent(subject, ignored -> new Acc()).add(row);
+                group.productTypes.computeIfAbsent(productTypeLabel(row.productType()), ignored -> new Acc()).add(row);
+            });
+        }
+        List<ClassBoard> classBoards = new ArrayList<>();
+        classes.forEach((productClass, group) -> classBoards.add(new ClassBoard(
+                productClass == null ? null : productClass.getCode(),
+                productClass == null ? SfWitnessProductClass.UNCLASSIFIED_LABEL : productClass.getLabel(),
+                group.total.freeze(), subjectCounts(filter, group.subjects), months(filter, group.trend),
+                group.productTypes.entrySet().stream()
+                        .map(entry -> new ProductTypeCounts(entry.getKey(), entry.getValue().freeze()))
+                        .sorted(Comparator.comparingLong((ProductTypeCounts item) -> item.counts().witnessCount())
+                                .thenComparingLong(item -> item.counts().dateIssueCount()).reversed()
+                                .thenComparing(ProductTypeCounts::productType))
+                        .toList())));
+        return new WitnessBoard(total.freeze(), subjectCounts(filter, subjects), months(filter, trend), classBoards);
+    }
+
+    /** 被筛掉的主体返回 null 而不是 0，前端据此显示“—”，不把未统计伪装成零。 */
+    private static SubjectCounts subjectCounts(Filter filter, Map<Subject, Acc> values)
+    {
+        List<Subject> included = filter.subjects();
+        return new SubjectCounts(
+                included.contains(Subject.INTERNAL) ? values.getOrDefault(Subject.INTERNAL, new Acc()).freeze() : null,
+                included.contains(Subject.SUPPLIER) ? values.getOrDefault(Subject.SUPPLIER, new Acc()).freeze() : null);
+    }
+
+    private static List<MonthCount> months(Filter filter, Map<Subject, long[]> values)
+    {
+        long[] internal = values.getOrDefault(Subject.INTERNAL, new long[12]);
+        long[] supplier = values.getOrDefault(Subject.SUPPLIER, new long[12]);
+        List<MonthCount> rows = new ArrayList<>();
+        for (int m = 1; m <= 12; m++) rows.add(new MonthCount(m, internal[m - 1], supplier[m - 1]));
+        return rows;
+    }
+
+    /** 产品类型为自由文本，空值统一归为“未填写”，下钻按同一文案匹配。 */
+    private static String productTypeLabel(String productType)
+    {
+        return productType == null || productType.isBlank() ? PRODUCT_TYPE_EMPTY : productType.trim();
+    }
+
+    /** 产品类型为空时的分组文案。 */
+    public static final String PRODUCT_TYPE_EMPTY = "未填写";
 
     /** 总览在同一只读事务中读取两个主体，保持同一查询条件与数据库快照。 */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -175,8 +268,15 @@ public class SfWitnessStatisticsService
         LocalDate date = dates.size() == 1 ? dates.first() : null;
         if (date != null) issue = null;
         SfInternalWitnessResult result = SfInternalWitnessResult.fromCode(plan.getWitnessResult());
+        // 行按通知ID倒序，取最新有效通知的产品分类；无通知的计划没有分类来源，归入未分类。
+        Integer productClass = rows.stream().filter(row -> row.getNoticeId() != null)
+                .map(SfWitnessStatisticsRow::getProductClass).findFirst().orElse(null);
+        SfWitnessProductClass resolvedClass = SfWitnessProductClass.fromCode(productClass);
         return new Detail(plan.getPlanId(), plan.getJobNo(), plan.getProjectName(), plan.getComponentName(),
-                plan.getWitnessPoint(), result == null ? null : result.getLabel(), date, issue, notices);
+                plan.getWitnessPoint(), plan.getWitnessResult(), result == null ? null : result.getLabel(),
+                resolvedClass == null ? null : resolvedClass.getCode(),
+                resolvedClass == null ? SfWitnessProductClass.UNCLASSIFIED_LABEL : resolvedClass.getLabel(),
+                productTypeLabel(plan.getProductType()), date, issue, notices);
     }
 
     /** 对外汇总：只包含数字和期间，不暴露业务明细。 */
@@ -186,12 +286,101 @@ public class SfWitnessStatisticsService
     public record Trend(int month, long count) { }
     /** 计划级下钻行，不因多份通知重复。 */
     public record Detail(Long planId, String jobNo, String projectName, String componentName,
-            String witnessPoint, String resultLabel, LocalDate executionDate, String dateIssue,
-            List<Notice> notices) { }
+            String witnessPoint, Integer resultCode, String resultLabel, Integer productClass,
+            String productClassLabel, String productType, LocalDate executionDate, String dateIssue,
+            List<Notice> notices)
+    {
+        /** 无通知查询权限时裁掉通知编号和ID，其余计划字段仍按计划授权返回。 */
+        public Detail withoutNotices()
+        {
+            return new Detail(planId, jobNo, projectName, componentName, witnessPoint, resultCode, resultLabel,
+                    productClass, productClassLabel, productType, executionDate, dateIssue, List.of());
+        }
+    }
     /** 通知定位信息；打开来源仍调用来源自己的详情与权限接口。 */
     public record Notice(Long noticeId, String noticeNo, LocalDate executionDate, String dateIssue) { }
     /** 分页明细及同集合总数。 */
     public record Details(List<Detail> rows, long total) { }
+
+    /**
+     * 看板与下钻共用筛选：主体或产品分类为空表示全部；指定产品分类时未分类记录不计入，
+     * 日期缺口不归属任何年月，只受主体和产品分类约束。
+     */
+    public record Filter(int year, Integer month, Subject subject, SfWitnessProductClass productClass)
+    {
+        List<Subject> subjects()
+        {
+            return subject == null ? List.of(Subject.INTERNAL, Subject.SUPPLIER) : List.of(subject);
+        }
+
+        boolean accepts(Detail row)
+        {
+            return productClass == null || Objects.equals(productClass.getCode(), row.productClass());
+        }
+
+        boolean inPeriod(LocalDate date)
+        {
+            return date != null && date.getYear() == year && (month == null || date.getMonthValue() == month);
+        }
+    }
+
+    /**
+     * 期间见证量及结果构成。一次通过率 = 一次通过 /（一次通过 + 非一次通过 + 不通过整改中），
+     * 越点没有实际见证，不进分子分母而单列；分母为0时通过率为空，避免显示伪造的0%。
+     */
+    public record Counts(long witnessCount, long firstPassCount, long nonFirstPassCount, long rectifyingCount,
+            long skippedCount, long judgedCount, Double passRate, long dateIssueCount) { }
+    /** 两主体拆分；被筛掉的主体为 null。 */
+    public record SubjectCounts(Counts internal, Counts supplier) { }
+    /** 所选年份某月两主体的见证量。 */
+    public record MonthCount(int month, long internal, long supplier) { }
+    /** 产品类型分组。 */
+    public record ProductTypeCounts(String productType, Counts counts) { }
+    /** 常规/核电/未分类分组；productClass 为 null 表示未分类。 */
+    public record ClassBoard(Integer productClass, String label, Counts total, SubjectCounts subjects,
+            List<MonthCount> trend, List<ProductTypeCounts> productTypes) { }
+    /** 看板见证部分。 */
+    public record WitnessBoard(Counts total, SubjectCounts subjects, List<MonthCount> trend, List<ClassBoard> classes) { }
+
+    /** 单次遍历内的可变累加器，只在 board 内部使用，对外统一冻结为不可变 Counts。 */
+    private static final class Acc
+    {
+        private long witness;
+        private long firstPass;
+        private long nonFirstPass;
+        private long rectifying;
+        private long skipped;
+        private long issues;
+
+        void add(Detail row)
+        {
+            if (row.executionDate() == null)
+            {
+                issues++;
+                return;
+            }
+            witness++;
+            SfInternalWitnessResult result = SfInternalWitnessResult.fromCode(row.resultCode());
+            if (result == SfInternalWitnessResult.FIRST_PASS) firstPass++;
+            else if (result == SfInternalWitnessResult.NON_FIRST_PASS) nonFirstPass++;
+            else if (result == SfInternalWitnessResult.RECTIFYING) rectifying++;
+            else if (result == SfInternalWitnessResult.SKIPPED) skipped++;
+        }
+
+        Counts freeze()
+        {
+            long judged = firstPass + nonFirstPass + rectifying;
+            return new Counts(witness, firstPass, nonFirstPass, rectifying, skipped, judged,
+                    judged == 0 ? null : (double) firstPass / judged, issues);
+        }
+    }
+
+    /** 产品分类分组的累加器。 */
+    private static final class ClassAcc
+    {
+        private final Acc total = new Acc();
+        private final Map<Subject, Acc> subjects = new EnumMap<>(Subject.class);
+        private final Map<Subject, long[]> trend = new EnumMap<>(Subject.class);
+        private final Map<String, Acc> productTypes = new HashMap<>();
+    }
 }
-
-
