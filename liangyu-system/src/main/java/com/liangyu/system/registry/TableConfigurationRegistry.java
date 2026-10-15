@@ -600,6 +600,49 @@ public final class TableConfigurationRegistry
                 listColumn("compilerUserName", "编制人", 100, 7),
                 listColumn("currentNodeName", "当前节点", 130, 8),
                 listColumn("currentAssigneeName", "当前办理人", 110, 9));
+        registerListTable(tables, "overlay-dispatch-witness-candidates", "厂内见证计划（调度候选见证点）",
+                listColumn("isAb", "是否AB类", 90, 1),
+                listColumn("workAreaValue", "工区", 80, 2),
+                listColumn("componentName", "部件名称", 130, 3),
+                listColumn("witnessPointValue", "见证点", 200, 4),
+                listColumn("planProcessValue", "作业计划工序", 160, 5),
+                listColumn("matchOffset", "匹配修正天数", 120, 6),
+                listColumn("planFinishDate", "计划完工日期", 125, 7),
+                listColumn("witnessDate", "见证日期（匹配计划）", 190, 8));
+        registerListTable(tables, "overlay-dispatch-witness-preview", "厂内见证计划（调度创建预览）",
+                listColumn("witnessPointValue", "见证点", 240, 1),
+                listColumn("planProcessValue", "工序", 220, 2),
+                listColumn("planFinishDate", "计划完工", 130, 3),
+                listColumn("matchOffset", "匹配修正天数", 130, 4),
+                listColumn("witnessDate", "见证日期（匹配计划）", 170, 5));
+        registerListTable(tables, "overlay-back-template-preview", "厂内见证计划（反存模板预检）",
+                listColumn("workAreaValue", "工区", 80, 1),
+                listColumn("componentName", "部件", 90, 2),
+                listColumn("witnessPointValue", "见证点", 170, 3),
+                listColumn("planProcessValue", "工序", 120, 4),
+                listColumn("matchOffset", "匹配修正天数", 120, 5),
+                listColumn("resultLabel", "结果", 104, 6),
+                listColumn("message", "说明", 120, 7));
+        registerListTable(tables, "overlay-witness-notice-candidates", "见证通知单（选择厂内见证计划见证点）",
+                listColumn("jobNo", "工号", 140, 1),
+                listColumn("projectName", "项目", 180, 2),
+                listColumn("componentName", "见证部件", 180, 3),
+                listColumn("planProcess", "工序", 160, 4),
+                listColumn("witnessPoint", "见证点", 160, 5),
+                listColumn("plannedWitnessDate", "计划见证日期", 140, 6),
+                listColumn("ownerName", "负责人", 120, 7));
+        registerListTable(tables, "overlay-role-user-selector", "角色管理（选择用户）",
+                listColumn("userName", "用户账号", 140, 1),
+                listColumn("nickName", "用户昵称", 140, 2),
+                listColumn("phonenumber", "手机号码", 140, 3),
+                listColumn("createTime", "创建时间", 170, 4),
+                listColumn("status", "账号状态", 110, 5));
+        registerListTable(tables, "overlay-document-templates", "工作联系单（选择导出模板）",
+                listColumn("name", "模板文件", 260, 1),
+                listColumn("size", "大小", 100, 2),
+                listColumn("lastModified", "修改时间", 180, 3),
+                listColumn("compatible", "预检状态", 110, 4),
+                listColumn("issues", "问题提示", 300, 5));
         return Collections.unmodifiableMap(tables);
     }
 

@@ -141,7 +141,13 @@ class TableConfigurationRegistryTest
                 "overlay-statistics-contacts",
                 "overlay-statistics-witness",
                 "overlay-statistics-date-issues",
-                "overlay-statistics-rca");
+                "overlay-statistics-rca",
+                "overlay-dispatch-witness-candidates",
+                "overlay-dispatch-witness-preview",
+                "overlay-back-template-preview",
+                "overlay-witness-notice-candidates",
+                "overlay-role-user-selector",
+                "overlay-document-templates");
 
         assertEquals(expectedTableNames, TableConfigurationRegistry.getRegisteredTableNames());
         assertEquals(expectedTableNames.size(), TableConfigurationRegistry.getRegisteredTableNames().size());
@@ -564,6 +570,21 @@ class TableConfigurationRegistryTest
         assertEquals(Set.of("reportNo", "jobNo", "projectName", "componentName", "issueCategory", "compileDate",
                 "compilerUserName", "currentNodeName", "currentAssigneeName"),
                 TableConfigurationRegistry.getRegisteredColumnKeys("overlay-statistics-rca"));
+        assertEquals(Set.of("isAb", "workAreaValue", "componentName", "witnessPointValue", "planProcessValue",
+                "matchOffset", "planFinishDate", "witnessDate"),
+                TableConfigurationRegistry.getRegisteredColumnKeys("overlay-dispatch-witness-candidates"));
+        assertEquals(Set.of("witnessPointValue", "planProcessValue", "planFinishDate", "matchOffset", "witnessDate"),
+                TableConfigurationRegistry.getRegisteredColumnKeys("overlay-dispatch-witness-preview"));
+        assertEquals(Set.of("workAreaValue", "componentName", "witnessPointValue", "planProcessValue", "matchOffset",
+                "resultLabel", "message"),
+                TableConfigurationRegistry.getRegisteredColumnKeys("overlay-back-template-preview"));
+        assertEquals(Set.of("jobNo", "projectName", "componentName", "planProcess", "witnessPoint",
+                "plannedWitnessDate", "ownerName"),
+                TableConfigurationRegistry.getRegisteredColumnKeys("overlay-witness-notice-candidates"));
+        assertEquals(Set.of("userName", "nickName", "phonenumber", "createTime", "status"),
+                TableConfigurationRegistry.getRegisteredColumnKeys("overlay-role-user-selector"));
+        assertEquals(Set.of("name", "size", "lastModified", "compatible", "issues"),
+                TableConfigurationRegistry.getRegisteredColumnKeys("overlay-document-templates"));
         for (String name : TableConfigurationRegistry.getRegisteredTableNames())
         {
             if (!name.startsWith("overlay-")) continue;
