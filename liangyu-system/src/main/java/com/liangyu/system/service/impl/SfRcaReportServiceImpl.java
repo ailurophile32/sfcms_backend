@@ -10,6 +10,7 @@ import com.alibaba.fastjson2.JSONObject;
 import com.liangyu.common.core.domain.entity.SysUser;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.StringUtils;
+import com.liangyu.common.utils.SecurityUtils;
 import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils;
 import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ErrorDetail;
 import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ErrorMark;
@@ -41,6 +42,7 @@ import com.liangyu.system.enums.WorkflowAction;
 import com.liangyu.system.enums.WorkflowInstanceStatus;
 import com.liangyu.system.enums.WorkflowNodeType;
 import com.liangyu.system.enums.WorkflowTaskStatus;
+import com.liangyu.system.enums.WorkflowTaskRecordType;
 import com.liangyu.system.mapper.SfRcaReportMapper;
 import com.liangyu.system.mapper.SfInternalWitnessPlanMapper;
 import com.liangyu.system.mapper.SfKnowledgeDocumentMapper;
@@ -224,7 +226,12 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
         data.put("stageOptions", SfRcaStage.options());
         data.put("issueCategoryOptions", SfRcaIssueCategory.options());
         data.put("issueLevelOptions", SfRcaIssueLevel.options());
-        data.put("yesNoOptions", yesNoOptions());
+        JSONArray ncrOptions = yesNoOptions();
+        ncrOptions.forEach(item -> {
+            JSONObject option = (JSONObject) item;
+            option.put("meta", new JSONObject().fluentPut("requiresNcrNo", Integer.valueOf(1).equals(option.getInteger("value"))));
+        });
+        data.put("yesNoOptions", ncrOptions);
         data.put("leadOptions", yesNoOptions());
         data.put("responsibilityWeightOptions", SfRcaResponsibilityWeight.options());
         data.put("measureStatusOptions", SfRcaMeasureStatus.options());
@@ -277,8 +284,14 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
     @Override
     public List<SfRcaSourcePlanOptionVo> selectWorkContactOptions(String keyword, int pageNum, int pageSize, Long selectedValue)
     {
+        Long userId = SecurityUtils.getUserId();
+        Map<String, Object> params = Map.of(
+                "workContactFormKey", BusinessFormKey.WORK_CONTACT.code(),
+                "workflowRunningStatus", WorkflowInstanceStatus.RUNNING.getCode(),
+                "visibleWorkflowRecordTypes", WorkflowTaskRecordType.visibleRecordTypes());
         return withOptionMeta(reportMapper.selectWorkContactOptions(trimToNull(keyword), selectedValue,
-                optionOffset(pageNum, pageSize), optionPageSize(pageSize)));
+                optionOffset(pageNum, pageSize), optionPageSize(pageSize), SecurityUtils.getUsername(), userId,
+                SecurityUtils.isAdmin(userId), params));
     }
 
     @Override
@@ -291,7 +304,7 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
         report.setCompilerUserName(first(operatorDisplayName, operName));
         if (report.getCompileDate() == null) report.setCompileDate(new Date());
         resolveReferenceSnapshots(report);
-        resolveWorkContactSnapshot(report);
+        resolveWorkContactSnapshot(report, operName, userId);
         validateMainFields(report);
         report.setFormJson(emptyForm().toJSONString());
         if (StringUtils.isEmpty(report.getReportNo())) report.setReportNo(formCodeService.nextCode(FORM_KEY, operName));
@@ -324,7 +337,7 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
         normalize(current);
         resolveReferenceSnapshots(current, previousProcessDictId, previousProcessName,
                 previousWitnessPointDictId, previousWitnessPointName);
-        resolveWorkContactSnapshot(current);
+        resolveWorkContactSnapshot(current, operName, userId);
         validateMainFields(current);
         ensureReportNoUnique(current);
         current.setUpdateBy(operName);
@@ -359,7 +372,7 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
         int stage = current.getStage() == null ? 0 : current.getStage();
         if (stage == SfRcaStage.PROBLEM.getCode())
         {
-            saveProblem(current, incoming, operName);
+            saveProblem(current, incoming, operName, userId);
         }
         else if (stage == SfRcaStage.ANALYSIS.getCode())
         {
@@ -486,7 +499,7 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
         List<Long> additionalTargetAssigneeIds = incoming == null ? null : incoming.getAdditionalTargetAssigneeIds();
         if (stage == SfRcaStage.PROBLEM.getCode())
         {
-            saveProblem(current, incoming, operName);
+            saveProblem(current, incoming, operName, userId);
             if (Integer.valueOf(1).equals(current.getHasNcr()))
             {
                 if (!hasDraftSubmitPermission) throw new ServiceException("当前用户没有提交权限，不能关闭 RCA");
@@ -877,7 +890,7 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
     }
 
     /** 发起阶段只保存问题登记字段；未来分析节点内容不得由请求提前写入。 */
-    private void saveProblem(SfRcaReport current, SfRcaReport incoming, String operName)
+    private void saveProblem(SfRcaReport current, SfRcaReport incoming, String operName, Long userId)
     {
         if (incoming == null) return;
         Long previousProcessDictId = current.getProcessDictId();
@@ -890,7 +903,7 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
         normalize(current);
         resolveReferenceSnapshots(current, previousProcessDictId, previousProcessName,
                 previousWitnessPointDictId, previousWitnessPointName);
-        resolveWorkContactSnapshot(current);
+        resolveWorkContactSnapshot(current, operName, userId);
         reportMapper.updateRcaReport(stampUpdate(current, operName));
     }
 
@@ -1927,7 +1940,8 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
         requireTextareaLength(report.getProblemDescription(), "问题描述");
     }
 
-    private void resolveWorkContactSnapshot(SfRcaReport report)
+    /** 关联 ID 必须对应可见的非草稿联系单；历史手工编号仍按只读快照兼容。 */
+    private void resolveWorkContactSnapshot(SfRcaReport report, String operName, Long userId)
     {
         if (report.getWorkContactId() == null)
         {
@@ -1938,6 +1952,15 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
         }
         SfWorkContact contact = workContactMapper.selectWorkContactById(report.getWorkContactId());
         if (contact == null) throw new ServiceException("关联工作联系单不存在或已删除");
+        if (workContactMapper.countVisibleWorkContact(contact.getContactId(), operName, userId,
+                SecurityUtils.isAdmin(userId),
+                Map.of("visibleWorkflowRecordTypes", WorkflowTaskRecordType.visibleRecordTypes())) < 1)
+            throw new ServiceException("无权关联该工作联系单，请取消关联或重新选择");
+        SysWorkflowInstance instance = workflowInstanceService.selectWorkflowInstanceByBusiness(
+                BusinessFormKey.WORK_CONTACT.code(), contact.getContactId());
+        if (instance == null || (Integer.valueOf(WorkflowInstanceStatus.RUNNING.getCode()).equals(instance.getInstanceStatus())
+                && (instance.getCurrentNodeIndex() == null || instance.getCurrentNodeIndex() <= 0)))
+            throw new ServiceException("不能关联草稿状态的工作联系单，请取消关联或重新选择");
         report.setWorkContactNo(contact.getContactNo());
     }
 
@@ -2635,7 +2658,7 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
     private JSONObject importFailureResult(String fileName, int total, JSONArray errors, String errorFileName, String remark) { JSONObject result = new JSONObject(); result.put("fileName", fileName); result.put("total", total); result.put("success", 0); result.put("failedCount", total); result.put("skipped", 0); result.put("failed", true); result.put("errors", errors); result.put("errorCount", errors.size()); result.put("errorRowCount", errors.size()); result.put("errorFileName", errorFileName); result.put("remark", remark); result.put("draftOnly", true); return result; }
     private int optionPageSize(int pageSize) { return Math.min(Math.max(pageSize, 1), 100); }
     private long optionOffset(int pageNum, int pageSize) { return (long) Math.max(pageNum - 1, 0) * optionPageSize(pageSize); }
-    private List<SfRcaSourcePlanOptionVo> withOptionMeta(List<SfRcaSourcePlanOptionVo> rows) { if (rows == null) return List.of(); for (SfRcaSourcePlanOptionVo row : rows) row.setMeta(new JSONObject().fluentPut("projectName", row.getProjectName()).fluentPut("jobNo", row.getJobNo())); return rows; }
+    private List<SfRcaSourcePlanOptionVo> withOptionMeta(List<SfRcaSourcePlanOptionVo> rows) { if (rows == null) return List.of(); for (SfRcaSourcePlanOptionVo row : rows) row.setMeta(new JSONObject().fluentPut("projectName", row.getProjectName()).fluentPut("jobNo", row.getJobNo()).fluentPut("workContactNo", row.getWorkContactNo())); return rows; }
     private JSONArray array(JSONObject object, String key) { if (object == null) return new JSONArray(); JSONArray rows = object.getJSONArray(key); if (rows == null) { rows = new JSONArray(); object.put(key, rows); } return rows; }
     private int requiredInt(JSONObject row, String key, String message) { Integer value = row.getInteger(key); if (value == null) throw new ServiceException(message); return value; }
     private void enrichProgress(SfRcaReport report) { int stage = report.getStage() == null ? 0 : report.getStage(); report.setProgress(SfRcaStage.fromCode(stage).getProgress()); }

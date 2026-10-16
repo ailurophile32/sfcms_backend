@@ -216,14 +216,19 @@
     </select>
 
     <select id="selectWorkContactOptions" resultType="com.liangyu.system.domain.vo.SfRcaSourcePlanOptionVo">
-        select contact_id as value, concat(contact_no, ' / ', coalesce(project_name, '')) as label,
-               project_name, job_no
-        from sf_work_contact
-        where del_flag = '0'
-          and (<if test="selectedValue != null">contact_id = #{selectedValue} or</if>
-               #{keyword} is null or #{keyword} = '' or contact_no like concat('%', #{keyword}, '%')
-               or job_no like concat('%', #{keyword}, '%') or project_name like concat('%', #{keyword}, '%'))
-        order by <if test="selectedValue != null">case when contact_id = #{selectedValue} then 0 else 1 end,</if> contact_id desc
+        select c.contact_id as value, concat(c.contact_no, ' / ', coalesce(c.project_name, '')) as label,
+               c.project_name, c.job_no, c.contact_no as work_contact_no
+        from sf_work_contact c
+        join sys_workflow_instance i
+          on i.form_key = #{params.workContactFormKey} and i.business_id = c.contact_id and i.del_flag = '0'
+        where c.del_flag = '0' and c.contact_scope in (0, 1)
+          and (i.instance_status is null or i.instance_status &lt;&gt; #{params.workflowRunningStatus}
+               or coalesce(i.current_node_index, 0) &gt; 0)
+          and <include refid="com.liangyu.system.mapper.SfWorkContactMapper.workContactVisible" />
+          and (<if test="selectedValue != null">c.contact_id = #{selectedValue} or</if>
+               #{keyword} is null or #{keyword} = '' or c.contact_no like concat('%', #{keyword}, '%')
+               or c.job_no like concat('%', #{keyword}, '%') or c.project_name like concat('%', #{keyword}, '%'))
+        order by <if test="selectedValue != null">case when c.contact_id = #{selectedValue} then 0 else 1 end,</if> c.contact_id desc
         limit #{offset}, #{pageSize}
     </select>
 </mapper>

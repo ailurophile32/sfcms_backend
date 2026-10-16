@@ -4,6 +4,7 @@ import com.liangyu.system.domain.SfRcaReport;
 import com.liangyu.system.domain.SfDictData;
 import com.liangyu.system.domain.vo.SfRcaSourcePlanOptionVo;
 import java.util.List;
+import java.util.Map;
 import org.apache.ibatis.annotations.Param;
 
 /** RCA 报告主表和来源计划下拉的数据访问接口。 */
@@ -46,7 +47,9 @@ public interface SfRcaReportMapper
     List<String> selectJobNoOptions(@Param("keyword") String keyword,
             @Param("offset") long offset, @Param("pageSize") int pageSize);
 
-    /** 远程检索工作联系单，稳定 contactId 作为下拉值。 */
+    /** 检索当前用户可见的非草稿联系单；分页和已选回显均受同一状态及权限约束。 */
     List<SfRcaSourcePlanOptionVo> selectWorkContactOptions(@Param("keyword") String keyword,
-            @Param("selectedValue") Long selectedValue, @Param("offset") long offset, @Param("pageSize") int pageSize);
+            @Param("selectedValue") Long selectedValue, @Param("offset") long offset, @Param("pageSize") int pageSize,
+            @Param("currentUsername") String currentUsername, @Param("currentUserId") Long currentUserId,
+            @Param("currentUserAdmin") boolean currentUserAdmin, @Param("params") Map<String, Object> params);
 }
