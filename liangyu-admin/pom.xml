@@ -79,4 +79,17 @@
         <finalName>${project.artifactId}</finalName>
     </build>
 
+    <profiles>
+        <profile>
+            <id>desktop</id>
+            <dependencies>
+                <!-- 桌面构建才打入授权门禁；服务器构建不解析该运行时依赖。 -->
+                <dependency>
+                    <groupId>com.liangyu.licensing</groupId>
+                    <artifactId>liangyu-license-runtime-starter</artifactId>
+                </dependency>
+            </dependencies>
+        </profile>
+    </profiles>
+
 </project>
