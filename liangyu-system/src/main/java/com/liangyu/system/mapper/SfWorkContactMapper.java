@@ -5,6 +5,7 @@ import java.util.Map;
 import org.apache.ibatis.annotations.Param;
 import com.liangyu.system.domain.SfWorkContact;
 import com.liangyu.system.domain.vo.SfWorkContactCandidate;
+import com.liangyu.system.domain.vo.SfStatisticsCategoryCount;
 
 /**
  * 工作联系单 Mapper。
@@ -18,6 +19,9 @@ public interface SfWorkContactMapper
 {
     /** 查询未删除草稿列表；输入搜索条件，输出台账行，约束为不读取软删除数据。 */
     List<SfWorkContact> selectWorkContactList(SfWorkContact contact);
+
+    /** 统计看板：发起日期区间内按主体、问题分类、发起月份分组的可见联系单数量。 */
+    List<SfStatisticsCategoryCount> selectWorkContactSubmitCounts(SfWorkContact contact);
 
     /** 查询草稿详情；输入主键，输出草稿，约束为不读取软删除数据。 */
     SfWorkContact selectWorkContactById(Long contactId);

@@ -19,11 +19,13 @@ import com.liangyu.system.domain.vo.ExportViewColumn;
 import com.liangyu.system.domain.vo.SfWitnessNoticeCurrentViewExportRequest;
 import com.liangyu.system.domain.vo.SfWitnessNoticeExportVo;
 import com.liangyu.system.enums.BusinessFormKey;
+import com.liangyu.system.enums.SfInternalWitnessPlanSourceType;
 import com.liangyu.system.enums.SfInternalWitnessPlanStatus;
 import com.liangyu.system.enums.SfWitnessNoticeStage;
 import com.liangyu.system.enums.SfWitnessNoticeStatus;
 import com.liangyu.system.enums.SfWitnessNoticeParticipation;
 import com.liangyu.system.enums.SfWitnessNoticeYesNo;
+import com.liangyu.system.enums.SfWitnessProductClass;
 import com.liangyu.system.enums.WorkflowAction;
 import com.liangyu.system.enums.WorkflowInstanceStatus;
 import com.liangyu.system.enums.WorkflowNodeType;
@@ -43,6 +45,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -57,6 +60,8 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
     private static final Integer SOURCE_READY = SfInternalWitnessPlanStatus.NOTICE_READY.getCode();
     private static final Integer SOURCE_EXECUTING = SfInternalWitnessPlanStatus.EXECUTING.getCode();
     private static final Integer SOURCE_EXECUTION_DONE = SfInternalWitnessPlanStatus.EXECUTION_DONE.getCode();
+    /** 签订情况“核电MQCP”编码（监造协议 agreement_status / 计划 plan_basis 同源）。 */
+    private static final int NUCLEAR_PLAN_BASIS = 4;
     private static final int STATUS_DRAFT = SfWitnessNoticeStatus.DRAFT.getCode();
     private static final int STATUS_PROCESSING = SfWitnessNoticeStatus.PROCESSING.getCode();
     private static final int STATUS_CLOSED = SfWitnessNoticeStatus.CLOSED.getCode();
@@ -926,10 +931,12 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
     {
         SfWitnessNotice notice = new SfWitnessNotice();
         notice.setCategoryType(0);
-        notice.setProductType(0);
+        // 统计看板按通知产品分类区分常规/核电；原先固定写常规会让核电来源的点被算成常规，发起人仍可在通知页修改。
+        boolean nuclear = isNuclearSource(source);
+        notice.setProductType(nuclear ? SfWitnessProductClass.NUCLEAR.getCode() : SfWitnessProductClass.REGULAR.getCode());
         applySource(notice, source);
         notice.setCustomerWitness(defaultCustomerWitness());
-        notice.setIsNuclear(SfWitnessNoticeYesNo.NO.getCode());
+        notice.setIsNuclear(nuclear ? SfWitnessNoticeYesNo.YES.getCode() : SfWitnessNoticeYesNo.NO.getCode());
         notice.setSupplierWitness(SfWitnessNoticeYesNo.NO.getCode());
         notice.setStage(STAGE_ENTRY);
         notice.setProgress(SfWitnessNoticeStage.NOTICE_ENTRY.getProgress());
@@ -938,6 +945,13 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         notice.setDelFlag("0");
         normalize(notice);
         return notice;
+    }
+
+    /** 核电质量计划来源，或签订情况为核电MQCP（与供方计划判定核电同一编码）的厂内计划视为核电。 */
+    private static boolean isNuclearSource(SfInternalWitnessPlan source)
+    {
+        return Objects.equals(source.getSourceType(), SfInternalWitnessPlanSourceType.NUCLEAR_PLAN.getCode())
+                || Objects.equals(source.getPlanBasis(), NUCLEAR_PLAN_BASIS);
     }
 
     /** 将供方计划当前版本复制成通知草稿快照；通知表后续编辑不反向覆盖计划内容。 */

@@ -75,6 +75,7 @@ import com.liangyu.system.domain.SysWorkflowInstance;
 import com.liangyu.system.domain.SysWorkflowTask;
 import com.liangyu.system.domain.dto.SfWorkContactProcessRequest;
 import com.liangyu.system.domain.dto.SfWorkContactTerminateRequest;
+import com.liangyu.system.domain.vo.SfStatisticsCategoryCount;
 import com.liangyu.system.domain.vo.CurrentViewExportScope;
 import com.liangyu.system.domain.vo.ExportViewColumn;
 import com.liangyu.system.domain.vo.SfWorkContactCurrentViewExportRequest;
@@ -274,6 +275,24 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         return rows;
     }
 
+    /**
+     * 统计看板按年份汇总可见且已发起的联系单。
+     * 约束：可见性参数与台账列表同源设置，统计数字不得多于用户在台账能看到的记录。
+     */
+    @Override
+    public List<SfStatisticsCategoryCount> selectSubmitCounts(int year, String currentUsername, Long currentUserId)
+    {
+        SfWorkContact query = new SfWorkContact();
+        query.setCurrentUsername(currentUsername);
+        query.setCurrentUserId(currentUserId);
+        query.setCurrentUserAdmin(SecurityUtils.isAdmin(currentUserId));
+        query.getParams().put("visibleWorkflowRecordTypes", WorkflowTaskRecordType.visibleRecordTypes());
+        query.setBeginSubmitDate(java.sql.Date.valueOf(java.time.LocalDate.of(year, 1, 1)));
+        query.setEndSubmitDate(java.sql.Date.valueOf(java.time.LocalDate.of(year, 12, 31)));
+        fillSubmitRangeParams(query);
+        return workContactMapper.selectWorkContactSubmitCounts(query);
+    }
+
     private void fillWorkflowQueryParams(SfWorkContact contact)
     {
         Map<String, Object> params = contact.getParams();
@@ -299,6 +318,17 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         params.put("workflowStatusProcessing", SfWorkContactWorkflowStatus.PROCESSING.getLabel().equals(workflowStatus));
         params.put("workflowStatusClosed", SfWorkContactWorkflowStatus.CLOSED.getLabel().equals(workflowStatus));
         params.put("workflowStatusTerminated", SfWorkContactWorkflowStatus.TERMINATED.getLabel().equals(workflowStatus));
+        fillSubmitRangeParams(contact);
+    }
+
+    /** 发起日期止为“含当天”，SQL 用次日零点做开区间，避免依赖数据库日期函数且不漏当天下午的记录。 */
+    private static void fillSubmitRangeParams(SfWorkContact contact)
+    {
+        if (contact.getEndSubmitDate() != null)
+        {
+            contact.getParams().put("submitEndExclusive", new java.sql.Date(contact.getEndSubmitDate().getTime())
+                    .toLocalDate().plusDays(1));
+        }
     }
 
     /**

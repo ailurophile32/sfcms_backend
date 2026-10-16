@@ -23,14 +23,16 @@
         <result property="noticeId" column="notice_id"/>
         <result property="noticeNo" column="notice_no"/>
         <result property="executionJson" column="execution_json"/>
+        <result property="productClass" column="product_class"/>
+        <result property="productType" column="product_type"/>
     </resultMap>
     <!-- 先按计划键分批再关联，不能对关联行 LIMIT，否则一点多通知会跨页而重复计数。 -->
     <select id="selectInternalSources" resultMap="WitnessSourceResult">
         select p.plan_id, p.job_no, p.project_name, p.component_name,
-               p.witness_point_name as witness_point, p.witness_result,
-               n.notice_id, n.notice_no, n.execution_json
+               p.witness_point_name as witness_point, p.witness_result, p.product_type,
+               n.notice_id, n.notice_no, n.execution_json, n.product_type as product_class
         from (
-            select plan_id, job_no, project_name, component_name, witness_point_name, witness_result
+            select plan_id, job_no, project_name, component_name, witness_point_name, witness_result, product_type
             from sf_internal_witness_plan
             where del_flag = '0' and plan_id &lt; #{beforePlanId}
               and witness_result in
@@ -44,8 +46,8 @@
     </select>
     <select id="selectSupplierSources" resultMap="WitnessSourceResult">
         select p.plan_id, p.job_no, p.project_name, p.component_name,
-               p.witness_point, p.witness_result,
-               n.notice_id, n.notice_no, n.execution_json
+               p.witness_point, p.witness_result, a.product_type,
+               n.notice_id, n.notice_no, n.execution_json, n.product_type as product_class
         from (
             select plan_id, job_no, project_name, component_name, witness_point, witness_result
             from sf_supplier_witness_plan
@@ -57,6 +59,22 @@
         ) p
         left join sf_witness_notice n on n.supplier_plan_id = p.plan_id
             and n.internal_plan_id is null and n.del_flag = '0' and n.status != #{terminatedStatus}
+        <!-- 供方计划无产品类型快照，取监造协议台账当前值；有效台账按工号+项目唯一，不会放大计划行。 -->
+        left join sf_supervision_agreement a on a.factory_job_no_capacity = p.job_no
+            and a.project_name = p.project_name and a.del_flag = '0'
         order by p.plan_id desc, n.notice_id desc
+    </select>
+    <resultMap id="StatisticsCategoryCount" type="com.liangyu.system.domain.vo.SfStatisticsCategoryCount">
+        <result property="scope" column="scope"/>
+        <result property="category" column="category"/>
+        <result property="month" column="stat_month"/>
+        <result property="total" column="total"/>
+    </resultMap>
+    <!-- RCA按编制日期归月、按问题归类分组；与RCA台账一致只排除软删，不叠加行级可见性。 -->
+    <select id="selectRcaMonthlyCounts" resultMap="StatisticsCategoryCount">
+        select issue_category as category, month(compile_date) as stat_month, count(*) as total
+        from sf_rca_report
+        where del_flag = '0' and compile_date &gt;= #{begin} and compile_date &lt; #{end}
+        group by issue_category, month(compile_date)
     </select>
 </mapper>

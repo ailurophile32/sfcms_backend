@@ -1,7 +1,9 @@
 package com.liangyu.system.mapper;
 
+import com.liangyu.system.domain.vo.SfStatisticsCategoryCount;
 import com.liangyu.system.domain.vo.SfWitnessStatisticsRow;
 import com.liangyu.system.domain.vo.SfWitnessResultCount;
+import java.time.LocalDate;
 import java.util.List;
 import org.apache.ibatis.annotations.Param;
 
@@ -13,7 +15,12 @@ public interface SfWitnessStatisticsMapper
 
     /** 返回下一批有结果的有效计划及其通知，不取预填日期，不更改来源记录。 */
     List<SfWitnessStatisticsRow> selectInternalSources(@Param("beforePlanId") long beforePlanId,
-            @Param("results") List<Integer> results, @Param("terminatedStatus") int terminatedStatus);    /** 供方计划使用独立主键空间，仅关联供方来源通知。 */
+            @Param("results") List<Integer> results, @Param("terminatedStatus") int terminatedStatus);
+
+    /** 供方计划使用独立主键空间，仅关联供方来源通知。 */
     List<SfWitnessStatisticsRow> selectSupplierSources(@Param("beforePlanId") long beforePlanId,
             @Param("results") List<Integer> results, @Param("terminatedStatus") int terminatedStatus);
+
+    /** 指定日期区间内按问题归类、编制月份分组的RCA数量，区间左闭右开。 */
+    List<SfStatisticsCategoryCount> selectRcaMonthlyCounts(@Param("begin") LocalDate begin, @Param("end") LocalDate end);
 }

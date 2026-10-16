@@ -107,6 +107,28 @@
         )
     </sql>
 
+    <resultMap id="StatisticsCategoryCount" type="com.liangyu.system.domain.vo.SfStatisticsCategoryCount">
+        <result property="scope" column="scope"/>
+        <result property="category" column="category"/>
+        <result property="month" column="stat_month"/>
+        <result property="total" column="total"/>
+    </resultMap>
+    <!-- 统计看板：按流程发起月份、主体和问题分类计数；复用台账行级可见性，草稿未发起不计入。 -->
+    <select id="selectWorkContactSubmitCounts" parameterType="com.liangyu.system.domain.SfWorkContact"
+            resultMap="StatisticsCategoryCount">
+        select c.contact_scope as scope, c.problem_category as category, month(i.create_time) as stat_month,
+               count(*) as total
+        from sf_work_contact c
+        join sys_workflow_instance i
+          on i.form_key = 1 and i.business_id = c.contact_id and i.del_flag = '0'
+        where c.del_flag = '0'
+          and c.contact_scope in (0, 1)
+          and <include refid="workContactVisible" />
+          and i.create_time &gt;= #{beginSubmitDate}
+          and i.create_time &lt; #{params.submitEndExclusive}
+        group by c.contact_scope, c.problem_category, month(i.create_time)
+    </select>
+
     <select id="selectWorkContactList" parameterType="com.liangyu.system.domain.SfWorkContact" resultMap="SfWorkContactResult">
         <include refid="selectWorkContactListVo" />
         <where>
@@ -192,6 +214,12 @@
             </if>
             <if test="createBy != null and createBy != ''">
                 and c.create_by like concat('%', #{createBy}, '%')
+            </if>
+            <if test="beginSubmitDate != null">
+                and i.instance_id is not null and i.create_time &gt;= #{beginSubmitDate}
+            </if>
+            <if test="endSubmitDate != null">
+                and i.instance_id is not null and i.create_time &lt; #{params.submitEndExclusive}
             </if>
         </where>
         order by
