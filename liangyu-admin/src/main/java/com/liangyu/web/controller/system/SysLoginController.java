@@ -88,6 +88,9 @@ public class SysLoginController
     @Value("${sso.frontend-login-path:/user/login}")
     private String frontendLoginPath;
 
+    @Value("${sso.enabled:true}")
+    private boolean ssoEnabled = true;
+
     private static final String SSO_CODE_PREFIX = "sso_login_code:";
 
     /**
@@ -119,6 +122,7 @@ public class SysLoginController
     @PostMapping("/sso/login")
     public AjaxResult ssoLogin(@CookieValue(value = "AUTH_USER", required = false) String authUser)
     {
+        if (!ssoEnabled) return AjaxResult.error("SSO is disabled");
         AjaxResult ajax = AjaxResult.success();
         String token = loginService.ssoLogin(authUser);
         ajax.put(Constants.TOKEN, token);
@@ -129,6 +133,11 @@ public class SysLoginController
     public void ssoStart(@RequestParam(value = "redirect", required = false) String redirect,
             HttpServletRequest request, HttpServletResponse response) throws IOException
     {
+        if (!ssoEnabled)
+        {
+            response.sendRedirect(failedLoginUrl("SSO is disabled"));
+            return;
+        }
         if (StringUtils.isEmpty(iisCheckUrl))
         {
             auditRecorder.ssoStageFailure("单点登录服务未配置");
@@ -152,6 +161,11 @@ public class SysLoginController
             @RequestParam(value = "redirect", required = false) String redirect,
             HttpServletResponse response) throws IOException
     {
+        if (!ssoEnabled)
+        {
+            response.sendRedirect(failedLoginUrl("SSO is disabled"));
+            return;
+        }
         boolean authenticationStarted = false;
         boolean authenticated = false;
         try
@@ -176,6 +190,7 @@ public class SysLoginController
     @PostMapping("/sso/exchange")
     public AjaxResult ssoExchange(@RequestParam("code") String code)
     {
+        if (!ssoEnabled) return AjaxResult.error("SSO is disabled");
         try {
             return exchangeSsoCode(code);
         } catch (RuntimeException failure) {

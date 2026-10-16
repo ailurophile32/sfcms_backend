@@ -36,7 +36,7 @@ import org.springframework.web.multipart.MultipartFile;
 @RequestMapping("/planManagement/rca")
 public class SfRcaReportController extends BaseController
 {
-    /** 按当前页或勾选ID导出当前列表列，沿用菜单导出权限与审计日志。 */
+    /** 按完整筛选结果或勾选 ID 导出当前可见列，沿用菜单导出权限与审计日志。 */
     @Log(title = "RCA报告当前列表", businessType = BusinessType.EXPORT)
     @PreAuthorize("@ss.hasPermi('planManagement:rca:export')")
     @PostMapping("/export/current-view")
@@ -97,12 +97,22 @@ public class SfRcaReportController extends BaseController
             @RequestParam(required = false) Long selectedValue)
     { return success(rcaService.selectSourcePlanOptions(keyword, pageNum, pageSize, selectedValue)); }
 
-    /** RCA 工号候选合并两类见证计划；沿用新增、编辑权限，不要求见证计划菜单权限。 */
+    /** RCA 项目候选取自厂内见证计划并去重；项目只能选择不能自由新增。 */
+    @PreAuthorize("@ss.hasAnyPermi('planManagement:rca:add,planManagement:rca:edit')")
+    @GetMapping("/projectOptions")
+    public AjaxResult projectOptions(@RequestParam(required = false) String keyword,
+            @RequestParam(defaultValue = "1") int pageNum, @RequestParam(defaultValue = "20") int pageSize,
+            @RequestParam(required = false) String selectedValue)
+    { return success(rcaService.selectProjectOptions(keyword, pageNum, pageSize, selectedValue)); }
+
+    /** RCA 工号候选必须限定到已选项目；沿用新增、编辑权限，不要求见证计划菜单权限。 */
     @PreAuthorize("@ss.hasAnyPermi('planManagement:rca:add,planManagement:rca:edit')")
     @GetMapping("/jobNoOptions")
-    public AjaxResult jobNoOptions(@RequestParam(required = false) String keyword,
-            @RequestParam(defaultValue = "1") int pageNum, @RequestParam(defaultValue = "20") int pageSize)
-    { return success(rcaService.selectJobNoOptions(keyword, pageNum, pageSize)); }
+    public AjaxResult jobNoOptions(@RequestParam String projectName,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(defaultValue = "1") int pageNum, @RequestParam(defaultValue = "20") int pageSize,
+            @RequestParam(required = false) String selectedValue)
+    { return success(rcaService.selectJobNoOptions(projectName, keyword, pageNum, pageSize, selectedValue)); }
 
     /** 工作联系单候选同样以稳定 ID 作为关联事实。 */
     @PreAuthorize("@ss.hasAnyPermi('planManagement:rca:add,planManagement:rca:edit')")

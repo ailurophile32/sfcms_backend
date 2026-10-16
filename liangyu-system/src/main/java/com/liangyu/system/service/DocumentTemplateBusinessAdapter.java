@@ -32,6 +32,12 @@ public interface DocumentTemplateBusinessAdapter
         return List.of();
     }
 
+    /** 返回以“图片区 + 编号标题区”为样式锚点的动态图片组定义。 */
+    default List<ImageGalleryDefinition> imageGalleries()
+    {
+        return List.of();
+    }
+
     /**
      * 按当前登录用户重新加载已保存业务详情。
      *
@@ -46,14 +52,26 @@ public interface DocumentTemplateBusinessAdapter
     enum FieldType
     {
         TEXT,
+        /** 标签和值同段时，有值在冒号后换行并缩进每个内容行；保留同一单元格中的后续模板段落。 */
+        TEXT_AREA,
+        /** 标签和值同段时，有值在冒号后换行并缩进每个内容行，同时清理下一个已注册字段前的模板旧正文。 */
+        TEXT_BLOCK,
+        /** 标签所在段落输出一张电子签名和同一流程任务的办理日期。 */
+        SIGNATURE_DATE,
         IMAGES,
         /** 只参与预检识别，导出时保留模板原文和相邻固定内容。 */
         STATIC
     }
 
     /** 一个允许在模板中出现的字段定义。 */
-    record FieldDefinition(String key, String label, List<String> aliases, FieldType type)
+    record FieldDefinition(String key, String label, List<String> aliases, FieldType type, int occurrence)
     {
+        /** 默认作用于模板中的全部同名标签。 */
+        public FieldDefinition(String key, String label, List<String> aliases, FieldType type)
+        {
+            this(key, label, aliases, type, 0);
+        }
+
         /** 固化别名集合，避免运行期修改字段词典。 */
         public FieldDefinition
         {
@@ -63,6 +81,11 @@ public interface DocumentTemplateBusinessAdapter
 
     /** 按“标签前缀 + 连续编号”解析的可重复字段定义。 */
     record IndexedFieldDefinition(String keyPrefix, String labelPrefix, int startIndex, FieldType type)
+    {
+    }
+
+    /** 动态图片组定义；模板提供一组样式锚点，渲染器按列数复制或删除成对的图片行和标题行。 */
+    record ImageGalleryDefinition(String key, String labelPrefix, int startIndex, int columns)
     {
     }
 

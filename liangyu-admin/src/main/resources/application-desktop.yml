@@ -1,0 +1,80 @@
+# 桌面单机版配置；安装器通过环境变量覆盖端口、目录和原型阶段凭据。
+liangyu:
+  profile: ${SFJ_DATA_DIR:C:/ProgramData/LiangYu/SFJZCMS/files}
+  desktop-license:
+    product-code: ${SFJ_PRODUCT_CODE:SFJZCMS}
+    product-version: ${SFJ_PRODUCT_VERSION}
+    lease-file: ${SFJ_RUNTIME_LEASE_FILE}
+    install-identity-file: ${SFJ_INSTALL_IDENTITY_FILE}
+    check-interval-seconds: 60
+
+server:
+  address: 127.0.0.1
+  port: ${SFJ_BACKEND_PORT:18081}
+
+logging:
+  level:
+    com.liangyu: info
+    org.springframework: warn
+
+spring:
+  datasource:
+    type: com.alibaba.druid.pool.DruidDataSource
+    driverClassName: com.mysql.cj.jdbc.Driver
+    druid:
+      master:
+        url: jdbc:mysql://${SFJ_DB_HOST:127.0.0.1}:${SFJ_DB_PORT:13306}/${SFJ_DB_NAME:sfjzcms_dev}?useUnicode=true&characterEncoding=utf8&zeroDateTimeBehavior=convertToNull&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=GMT%2B8
+        username: ${SFJ_DB_USERNAME:sfjzcms}
+        password: ${SFJ_DB_PASSWORD:sfjzcms-desktop-prototype}
+      slave:
+        enabled: false
+        url:
+        username:
+        password:
+      initialSize: 1
+      minIdle: 1
+      maxActive: 10
+      maxWait: 3000
+      connectTimeout: 3000
+      socketTimeout: 5000
+      timeBetweenEvictionRunsMillis: 60000
+      minEvictableIdleTimeMillis: 300000
+      maxEvictableIdleTimeMillis: 900000
+      validationQuery: SELECT 1 FROM DUAL
+      testWhileIdle: true
+      testOnBorrow: false
+      testOnReturn: false
+      webStatFilter:
+        enabled: false
+      statViewServlet:
+        enabled: false
+      filter:
+        stat:
+          enabled: true
+          log-slow-sql: true
+          slow-sql-millis: 1000
+          merge-sql: true
+        wall:
+          config:
+            multi-statement-allow: true
+  devtools:
+    restart:
+      enabled: false
+  quartz:
+    properties:
+      org:
+        quartz:
+          scheduler:
+            instanceName: sfjzDesktopScheduler
+            instanceId: NON_CLUSTERED
+          jobStore:
+            isClustered: false
+
+token:
+  secret: ${SFJ_TOKEN_SECRET:sfjzcms-desktop-prototype-secret-change-before-release}
+
+sso:
+  enabled: false
+  iis-check-url:
+  ticket-secret:
+  frontend-login-path: http://127.0.0.1:${SFJ_FRONTEND_PORT:18080}/user/login

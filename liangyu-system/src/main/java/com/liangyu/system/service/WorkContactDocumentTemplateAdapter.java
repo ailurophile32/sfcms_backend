@@ -44,6 +44,7 @@ import com.liangyu.system.service.DocumentTemplateBusinessAdapter.BusinessDocume
 import com.liangyu.system.service.DocumentTemplateBusinessAdapter.FieldDefinition;
 import com.liangyu.system.service.DocumentTemplateBusinessAdapter.FieldType;
 import com.liangyu.system.service.DocumentTemplateBusinessAdapter.FieldValue;
+import com.liangyu.system.service.DocumentTemplateBusinessAdapter.ImageGalleryDefinition;
 import com.liangyu.system.service.DocumentTemplateBusinessAdapter.ImageValue;
 import com.liangyu.system.service.DocumentTemplateBusinessAdapter.IndexedFieldDefinition;
 
@@ -64,12 +65,13 @@ public class WorkContactDocumentTemplateAdapter implements DocumentTemplateBusin
     private final SysUserMapper userMapper;
     private final SysWorkflowConfigMapper workflowConfigMapper;
     private final ISysWorkflowInstanceService workflowInstanceService;
+    private final SysUserSignatureService userSignatureService;
 
     /** 注入现有详情、台账、字典、用户和流程服务，复用当前数据权限与业务快照。 */
     public WorkContactDocumentTemplateAdapter(ISfWorkContactService workContactService,
             SfSupervisionAgreementMapper supervisionAgreementMapper, ISfDictDataService dictDataService,
             SysUserMapper userMapper, SysWorkflowConfigMapper workflowConfigMapper,
-            ISysWorkflowInstanceService workflowInstanceService)
+            ISysWorkflowInstanceService workflowInstanceService, SysUserSignatureService userSignatureService)
     {
         this.workContactService = workContactService;
         this.supervisionAgreementMapper = supervisionAgreementMapper;
@@ -77,6 +79,7 @@ public class WorkContactDocumentTemplateAdapter implements DocumentTemplateBusin
         this.userMapper = userMapper;
         this.workflowConfigMapper = workflowConfigMapper;
         this.workflowInstanceService = workflowInstanceService;
+        this.userSignatureService = userSignatureService;
     }
 
     /** {@inheritDoc} */
@@ -112,7 +115,7 @@ public class WorkContactDocumentTemplateAdapter implements DocumentTemplateBusin
     public List<FieldDefinition> fields()
     {
         return List.of(
-                text("contactNo", "联系单编号", "工作联系单编号", "联系单号", "单据编号"),
+                text("contactNo", "联系单编号", "工作联系单编号", "联系单号", "单据编号", "通知单编号"),
                 text("contactScope", "联系单范围"),
                 text("jobNo", "项目工号", "工号", "项目编号"),
                 text("projectName", "项目名称", "工程名称"),
@@ -126,16 +129,17 @@ public class WorkContactDocumentTemplateAdapter implements DocumentTemplateBusin
                 text("involvesFactoryNcr", "质量问题是否涉及厂内 NCR", "是否涉及厂内 NCR", "是否涉及厂内NCR"),
                 text("factoryNcrNo", "厂内 NCR 编号", "厂内NCR编号"),
                 text("involvedDepartments", "涉及事业部", "单位或主管部门盖章"),
-                text("supervisionOpinion", "监造意见", "致上海电气电站设备有限公司上海发电机厂"),
+                textBlock("supervisionOpinion", "监造意见", "问题情况要点", "致上海电气电站设备有限公司上海发电机厂"),
                 images("feedbackAttachments", "反馈单附件", "反馈附件"),
-                text("projectManagerOpinion", "项目经理意见"),
+                textArea("projectManagerOpinion", "项目经理意见"),
                 text("projectManagerAssignee", "项目经理办理人", "项目经理"),
                 text("projectManagerTime", "项目经理办理日期", "项目经理办理时间"),
-                text("businessOpinion", "处理意见", "业务部门处理意见"),
+                textArea("businessOpinion", "处理意见", "业务部门处理意见"),
+                textBlock("businessOpinion", "设备专工意见"),
                 text("businessAssignee", "业务办理人", "业务部门办理人"),
                 text("businessTime", "业务办理日期", "业务办理时间", "业务部门办理时间"),
                 images("businessReplyAttachments", "回复附件", "业务回复附件"),
-                text("auditOpinion", "审核意见", "主送单位签收意见"),
+                textArea("auditOpinion", "审核意见", "主送单位签收意见"),
                 text("auditAssignee", "审核人"),
                 text("auditTime", "审核日期", "审核时间"),
                 text("workflowStatus", "流程状态"),
@@ -145,6 +149,14 @@ public class WorkContactDocumentTemplateAdapter implements DocumentTemplateBusin
                 text("createTime", "创建时间"),
                 text("updateBy", "更新人"),
                 text("updateTime", "更新时间"),
+                staticField("fixedManufacturer", "制造企业"),
+                signatureDate("projectManagerSignatureDate", "监理人员（签字）", 1),
+                signatureDate("finalSupervisorSignatureDate", "监理人员（签字）", 2),
+                signatureDate("businessSignatureDate", "专工签字", 0),
+                text("manufacturerReceiverSignature", "制造厂接收人签字"),
+                text("manufacturerReceiveDate", "日期"),
+                textBlock("causeAnalysis", "原因分析及处理措施"),
+                textBlock("problemResult", "问题处理结果"),
                 staticField("fixedCopy", "抄送", "抄送1"),
                 staticField("fixedNote", "注"));
     }
@@ -154,6 +166,13 @@ public class WorkContactDocumentTemplateAdapter implements DocumentTemplateBusin
     public List<IndexedFieldDefinition> indexedFields()
     {
         return List.of(new IndexedFieldDefinition("ccCompany", "抄送", 2, FieldType.TEXT));
+    }
+
+    /** 监理通知单按模板中的两列附图样式扩展节点1反馈图片。 */
+    @Override
+    public List<ImageGalleryDefinition> imageGalleries()
+    {
+        return List.of(new ImageGalleryDefinition("feedbackAttachments", "附图", 1, 2));
     }
 
     /** 按当前用户的数据边界读取详情，不接受前端表单字段。 */
@@ -191,10 +210,13 @@ public class WorkContactDocumentTemplateAdapter implements DocumentTemplateBusin
         values.put("supervisionOpinion", value(contact.getSupervisionOpinion()));
         values.put("feedbackAttachments", FieldValue.images(
                 imageAttachments(contact.getFeedbackAttachmentJson(), "反馈单附件", warnings)));
-        putWorkflowValues(values, contact.getWorkflowTaskHistory(), 1,
+        SysWorkflowTask projectManagerTask = putWorkflowValues(values, contact.getWorkflowTaskHistory(), 1,
                 "projectManagerOpinion", "projectManagerAssignee", "projectManagerTime");
-        putWorkflowValues(values, contact.getWorkflowTaskHistory(), 2,
+        values.put("projectManagerSignatureDate",
+                signatureDateValue(projectManagerTask, "项目经理协调", warnings));
+        SysWorkflowTask businessTask = putWorkflowValues(values, contact.getWorkflowTaskHistory(), 2,
                 "businessOpinion", "businessAssignee", "businessTime");
+        values.put("businessSignatureDate", signatureDateValue(businessTask, "业务部门处理", warnings));
         values.put("businessReplyAttachments", FieldValue.images(
                 imageAttachments(contact.getBusinessReplyAttachmentJson(), "回复附件", warnings)));
         putWorkflowValues(values, contact.getWorkflowTaskHistory(), 3,
@@ -206,6 +228,11 @@ public class WorkContactDocumentTemplateAdapter implements DocumentTemplateBusin
         values.put("createTime", value(formatDate(contact.getCreateTime())));
         values.put("updateBy", value(contact.getUpdateBy()));
         values.put("updateTime", value(formatDate(contact.getUpdateTime())));
+        values.put("finalSupervisorSignatureDate", new FieldValue("", List.of()));
+        values.put("manufacturerReceiverSignature", value(""));
+        values.put("manufacturerReceiveDate", value(""));
+        values.put("causeAnalysis", value(""));
+        values.put("problemResult", value(""));
         putCopyCompanyValues(values, contactId, warnings);
         return new BusinessDocument(contact.getContactNo(), values, warnings);
     }
@@ -407,13 +434,67 @@ public class WorkContactDocumentTemplateAdapter implements DocumentTemplateBusin
                 || "yes".equalsIgnoreCase(text) || "on".equalsIgnoreCase(text);
     }
 
-    private void putWorkflowValues(Map<String, FieldValue> values, List<SysWorkflowTask> history, int nodeIndex,
+    private SysWorkflowTask putWorkflowValues(Map<String, FieldValue> values, List<SysWorkflowTask> history,
+            int nodeIndex,
             String opinionKey, String assigneeKey, String timeKey)
     {
         SysWorkflowTask task = latestFinishedTask(history, nodeIndex);
         values.put(opinionKey, value(task == null ? "" : task.getOpinion()));
         values.put(assigneeKey, value(task == null ? "" : task.getAssigneeUserName()));
         values.put(timeKey, value(task == null ? "" : formatDate(task.getOperateTime())));
+        return task;
+    }
+
+    /** 电子签名和中文日期始终取自同一条最新已完成正常任务。 */
+    private FieldValue signatureDateValue(SysWorkflowTask task, String nodeName, List<String> warnings)
+    {
+        String date = task == null ? "" : formatDocumentDate(task.getOperateTime());
+        if (task == null)
+        {
+            return new FieldValue(date, List.of());
+        }
+        String assigneeName = StringUtils.defaultIfBlank(task.getAssigneeUserName(), nodeName + "办理人");
+        if (task.getAssigneeUserId() == null)
+        {
+            warnings.add(nodeName + "办理人「" + assigneeName + "」未关联系统用户，电子签名留空");
+            return new FieldValue(date, List.of());
+        }
+        SysUser user = userMapper.selectUserById(task.getAssigneeUserId());
+        if (user == null)
+        {
+            warnings.add(nodeName + "办理人「" + assigneeName + "」的用户记录不存在，电子签名留空");
+            return new FieldValue(date, List.of());
+        }
+        String fileName = StringUtils.defaultString(user.getSignatureFileName()).trim();
+        if (fileName.isEmpty())
+        {
+            warnings.add(nodeName + "办理人「" + assigneeName + "」未维护电子签名，签名留空");
+            return new FieldValue(date, List.of());
+        }
+        Path signature = userSignatureService.resolveStoredSignature(fileName);
+        if (signature == null)
+        {
+            warnings.add(nodeName + "办理人「" + assigneeName + "」的电子签名文件缺失，签名留空");
+            return new FieldValue(date, List.of());
+        }
+        try
+        {
+            byte[] bytes = Files.readAllBytes(signature);
+            BufferedImage image = ImageIO.read(new ByteArrayInputStream(bytes));
+            if (image == null)
+            {
+                warnings.add(nodeName + "办理人「" + assigneeName + "」的电子签名文件无效，签名留空");
+                return new FieldValue(date, List.of());
+            }
+            ImageValue value = new ImageValue(fileName, bytes, Document.PICTURE_TYPE_PNG,
+                    image.getWidth(), image.getHeight());
+            return new FieldValue(date, List.of(value));
+        }
+        catch (IOException e)
+        {
+            warnings.add(nodeName + "办理人「" + assigneeName + "」的电子签名文件无法读取，签名留空");
+            return new FieldValue(date, List.of());
+        }
     }
 
     private SysWorkflowTask latestFinishedTask(List<SysWorkflowTask> history, int nodeIndex)
@@ -595,6 +676,11 @@ public class WorkContactDocumentTemplateAdapter implements DocumentTemplateBusin
         return date == null ? "" : DateUtils.parseDateToStr(DateUtils.YYYY_MM_DD_HH_MM_SS, date);
     }
 
+    private String formatDocumentDate(Date date)
+    {
+        return date == null ? "" : DateUtils.parseDateToStr("yyyy年MM月dd日", date);
+    }
+
     private FieldValue value(String value)
     {
         return FieldValue.text(StringUtils.defaultString(value));
@@ -605,9 +691,24 @@ public class WorkContactDocumentTemplateAdapter implements DocumentTemplateBusin
         return new FieldDefinition(key, label, List.of(aliases), FieldType.TEXT);
     }
 
+    private FieldDefinition textBlock(String key, String label, String... aliases)
+    {
+        return new FieldDefinition(key, label, List.of(aliases), FieldType.TEXT_BLOCK);
+    }
+
+    private FieldDefinition textArea(String key, String label, String... aliases)
+    {
+        return new FieldDefinition(key, label, List.of(aliases), FieldType.TEXT_AREA);
+    }
+
     private FieldDefinition images(String key, String label, String... aliases)
     {
         return new FieldDefinition(key, label, List.of(aliases), FieldType.IMAGES);
+    }
+
+    private FieldDefinition signatureDate(String key, String label, int occurrence)
+    {
+        return new FieldDefinition(key, label, List.of(), FieldType.SIGNATURE_DATE, occurrence);
     }
 
     private FieldDefinition staticField(String key, String label, String... aliases)
