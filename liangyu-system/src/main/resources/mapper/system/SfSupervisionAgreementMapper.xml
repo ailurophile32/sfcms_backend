@@ -125,6 +125,15 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
           and del_flag = '0'
     </select>
 
+    <!-- 厂内见证候选加载专用：只取生成快照需要的列，避免读取 attachment_json、focus_content 等大字段。 -->
+    <select id="selectAgreementCandidateSourceById" parameterType="Long" resultMap="SfSupervisionAgreementResult">
+        select agreement_id, factory_job_no_capacity, schedule_p1, product_type, project_name,
+               agreement_status, owner_names
+        from sf_supervision_agreement
+        where agreement_id = #{agreementId}
+          and del_flag = '0'
+    </select>
+
     <select id="selectSupervisionAgreementByIds" resultMap="SfSupervisionAgreementResult">
         <include refid="selectSupervisionAgreementVo"/>
         where del_flag = '0'
