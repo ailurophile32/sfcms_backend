@@ -488,6 +488,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         {
             throw new ServiceException("Workflow config has no nodes");
         }
+        requireExplicitSignModes(nodes);
         resolveInitiatorAssignees(nodes, createBy);
         applyNodeAssigneeOverrides(nodes, nodeAssigneeOverrides);
         SysWorkflowInstance instance = new SysWorkflowInstance();
@@ -539,6 +540,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         {
             throw new ServiceException("Workflow config has no nodes");
         }
+        requireExplicitSignModes(nodes);
         resolveInitiatorAssignees(nodes, createBy);
         applyNodeAssigneeOverrides(nodes, nodeAssigneeOverrides);
         instance.setConfigId(published.getConfigId());
@@ -3859,6 +3861,19 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             throw new ServiceException("流程配置未包含节点");
         }
         return nodes;
+    }
+
+    /** 新实例只接受快照中显式的合法模式，避免旧配置在运行时被隐式解释为或签。 */
+    private void requireExplicitSignModes(JSONArray nodes)
+    {
+        for (int i = 0; i < nodes.size(); i++)
+        {
+            JSONObject node = nodes.getJSONObject(i);
+            if (isEndNode(node)) continue;
+            Integer signMode = node.getInteger("signMode");
+            if (!WorkflowSignMode.isValid(signMode))
+                throw new ServiceException("第" + (i + 1) + "个节点必须明确配置或签或会签模式");
+        }
     }
 
     private JSONArray getOperatorRules(JSONObject node)

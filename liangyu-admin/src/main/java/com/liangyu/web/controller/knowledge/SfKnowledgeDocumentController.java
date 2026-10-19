@@ -99,6 +99,31 @@ public class SfKnowledgeDocumentController extends BaseController
         return success(documentService.selectKnowledgeDocumentById(documentId, countView));
     }
 
+    /** 知识库权限下读取文档真实绑定的完整 RCA，只读且不接受任意 RCA ID。 */
+    @PreAuthorize("@ss.hasPermi('knowledgeBase:document:query')")
+    @GetMapping("/{documentId}/rca-detail")
+    public AjaxResult rcaDetail(@PathVariable Long documentId)
+    {
+        return success(documentService.selectLinkedRcaDetail(documentId));
+    }
+
+    /** 知识库权限下预览文档绑定 RCA 的附件，附件索引仍由服务端校验归属。 */
+    @PreAuthorize("@ss.hasPermi('knowledgeBase:document:query') and @ss.hasPermi('knowledgeBase:attachment:preview')")
+    @GetMapping("/{documentId}/rca-attachment/{attachmentIndex}/preview")
+    public ResponseEntity<byte[]> previewRcaAttachment(@PathVariable Long documentId,
+            @PathVariable int attachmentIndex)
+    {
+        ISfKnowledgeDocumentService.RcaAttachmentContent content =
+                documentService.loadLinkedRcaAttachment(documentId, attachmentIndex);
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.parseMediaType(content.mimeType()));
+        headers.setContentDisposition(ContentDisposition.inline()
+                .filename(content.originalName(), StandardCharsets.UTF_8).build());
+        headers.setContentLength(content.bytes().length);
+        headers.setCacheControl("no-store, no-cache, must-revalidate");
+        return ResponseEntity.ok().headers(headers).body(content.bytes());
+    }
+
     /** 新建正式知识文档并生成首个系统修订。 */
     @Log(title = "问题知识库", businessType = BusinessType.INSERT)
     @PreAuthorize("@ss.hasPermi('knowledgeBase:document:add')")

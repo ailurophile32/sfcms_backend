@@ -18,6 +18,12 @@ public interface ISfKnowledgeDocumentService
 
     SfKnowledgeDocument selectKnowledgeDocumentById(Long documentId, boolean countView);
 
+    /** 通过知识文档绑定关系读取完整只读 RCA 表单、选项和流程历史。 */
+    JSONObject selectLinkedRcaDetail(Long documentId);
+
+    /** 通过知识文档绑定关系读取 RCA 附件，禁止任意文件路径查询。 */
+    RcaAttachmentContent loadLinkedRcaAttachment(Long documentId, int attachmentIndex);
+
     SfKnowledgeDocument createKnowledgeDocument(SfKnowledgeDocumentSaveRequest request, SfKnowledgeActor actor);
 
     SfKnowledgeDocument updateKnowledgeDocument(SfKnowledgeDocumentSaveRequest request, SfKnowledgeActor actor);
@@ -37,4 +43,7 @@ public interface ISfKnowledgeDocumentService
     List<SfDictData> selectDocumentTypeOptions();
 
     List<SfRcaReport> selectRcaCandidates(String keyword, Long selectedValue, int pageNum, int pageSize);
+
+    /** 知识库专用 RCA 附件响应内容。 */
+    record RcaAttachmentContent(byte[] bytes, String originalName, String mimeType) {}
 }

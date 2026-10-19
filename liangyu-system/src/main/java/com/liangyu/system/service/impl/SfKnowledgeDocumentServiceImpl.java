@@ -5,25 +5,35 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.liangyu.common.core.domain.entity.SysDept;
 import com.liangyu.common.exception.ServiceException;
+import com.liangyu.common.config.LiangYuConfig;
+import com.liangyu.common.utils.StringUtils;
+import com.liangyu.common.utils.file.FileUtils;
 import com.liangyu.system.domain.SfDictData;
 import com.liangyu.system.domain.SfKnowledgeAttachment;
 import com.liangyu.system.domain.SfKnowledgeDocument;
 import com.liangyu.system.domain.SfKnowledgeRevision;
 import com.liangyu.system.domain.SfRcaReport;
+import com.liangyu.system.domain.SysWorkflowInstance;
 import com.liangyu.system.domain.dto.SfKnowledgeActor;
 import com.liangyu.system.domain.dto.SfKnowledgeDocumentSaveRequest;
 import com.liangyu.system.domain.dto.SfKnowledgeRcaArchiveRequest;
 import com.liangyu.system.enums.BusinessFormKey;
 import com.liangyu.system.enums.SfRcaStage;
 import com.liangyu.system.enums.SfRcaStatus;
+import com.liangyu.system.enums.WorkflowInstanceStatus;
 import com.liangyu.system.mapper.SfKnowledgeDocumentMapper;
 import com.liangyu.system.mapper.SfKnowledgeRevisionMapper;
 import com.liangyu.system.mapper.SfRcaReportMapper;
 import com.liangyu.system.service.ISfDictDataService;
 import com.liangyu.system.service.ISfKnowledgeAttachmentService;
 import com.liangyu.system.service.ISfKnowledgeDocumentService;
+import com.liangyu.system.service.ISfRcaReportService;
 import com.liangyu.system.service.ISysDeptService;
 import com.liangyu.system.service.ISysFormCodeService;
+import com.liangyu.system.service.ISysWorkflowInstanceService;
+import java.net.URLConnection;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -68,11 +78,14 @@ public class SfKnowledgeDocumentServiceImpl implements ISfKnowledgeDocumentServi
     private final ISysDeptService deptService;
     private final ISysFormCodeService formCodeService;
     private final SfRcaReportMapper rcaReportMapper;
+    private final ISfRcaReportService rcaReportService;
+    private final ISysWorkflowInstanceService workflowInstanceService;
 
     public SfKnowledgeDocumentServiceImpl(SfKnowledgeDocumentMapper documentMapper,
             SfKnowledgeRevisionMapper revisionMapper, ISfKnowledgeAttachmentService attachmentService,
             ISfDictDataService dictDataService, ISysDeptService deptService,
-            ISysFormCodeService formCodeService, SfRcaReportMapper rcaReportMapper)
+            ISysFormCodeService formCodeService, SfRcaReportMapper rcaReportMapper,
+            ISfRcaReportService rcaReportService, ISysWorkflowInstanceService workflowInstanceService)
     {
         this.documentMapper = documentMapper;
         this.revisionMapper = revisionMapper;
@@ -81,6 +94,8 @@ public class SfKnowledgeDocumentServiceImpl implements ISfKnowledgeDocumentServi
         this.deptService = deptService;
         this.formCodeService = formCodeService;
         this.rcaReportMapper = rcaReportMapper;
+        this.rcaReportService = rcaReportService;
+        this.workflowInstanceService = workflowInstanceService;
     }
 
     @Override
@@ -149,6 +164,62 @@ public class SfKnowledgeDocumentServiceImpl implements ISfKnowledgeDocumentServi
             }
         }
         return document;
+    }
+
+    /** 知识库权限入口先校验文档真实绑定，再复用 RCA 领域服务组装只读聚合。 */
+    @Override
+    public JSONObject selectLinkedRcaDetail(Long documentId)
+    {
+        SfKnowledgeDocument document = requireActiveDocument(documentId);
+        if (document.getRcaReportId() == null) throw new ServiceException("当前知识文档未关联 RCA");
+        SfRcaReport report = rcaReportService.selectRcaReportById(document.getRcaReportId(), null, false);
+        JSONObject result = new JSONObject();
+        result.put("report", report);
+        result.put("options", rcaReportService.selectRcaOptions(null, null, null));
+        result.put("history", rcaReportService.selectWorkflowHistory(report.getReportId()));
+        return result;
+    }
+
+    /** 附件索引只在已绑定 RCA 的 attachment_json 内解析，随后再做 profile 根目录约束。 */
+    @Override
+    public RcaAttachmentContent loadLinkedRcaAttachment(Long documentId, int attachmentIndex)
+    {
+        SfKnowledgeDocument document = requireActiveDocument(documentId);
+        if (document.getRcaReportId() == null) throw new ServiceException("当前知识文档未关联 RCA");
+        SfRcaReport report = rcaReportMapper.selectRcaReportById(document.getRcaReportId());
+        if (report == null) throw new ServiceException("关联 RCA 不存在或已删除");
+        JSONArray attachments;
+        try
+        {
+            attachments = JSON.parseArray(report.getAttachmentJson());
+        }
+        catch (Exception exception)
+        {
+            throw new ServiceException("关联 RCA 附件信息格式不正确");
+        }
+        if (attachments == null || attachmentIndex < 0 || attachmentIndex >= attachments.size())
+            throw new ServiceException("关联 RCA 附件不存在");
+        JSONObject attachment = attachments.getJSONObject(attachmentIndex);
+        String resource = trimToNull(attachment.getString("previewFileName"));
+        if (resource == null) resource = trimToNull(attachment.getString("fileName"));
+        if (resource == null || !FileUtils.checkAllowDownload(resource))
+            throw new ServiceException("关联 RCA 附件路径无效");
+        Path profile = Path.of(LiangYuConfig.getProfile()).toAbsolutePath().normalize();
+        Path file = Path.of(LiangYuConfig.getProfile() + FileUtils.stripPrefix(resource)).toAbsolutePath().normalize();
+        if (!file.startsWith(profile) || !Files.isRegularFile(file))
+            throw new ServiceException("关联 RCA 附件不存在");
+        try
+        {
+            String originalName = first(attachment.getString("originalFilename"), attachment.getString("name"),
+                    file.getFileName().toString());
+            String mimeType = URLConnection.guessContentTypeFromName(originalName);
+            return new RcaAttachmentContent(Files.readAllBytes(file), originalName,
+                    StringUtils.defaultIfEmpty(mimeType, "application/octet-stream"));
+        }
+        catch (Exception exception)
+        {
+            throw new ServiceException("读取关联 RCA 附件失败");
+        }
     }
 
     /**
@@ -240,6 +311,7 @@ public class SfKnowledgeDocumentServiceImpl implements ISfKnowledgeDocumentServi
         {
             throw new ServiceException("关联 RCA 不存在或已删除");
         }
+        requireArchivableRca(rca);
         SfDictData documentType = requireRcaDocumentType();
         List<String> tags = normalizeTags(request.getTags());
         SfKnowledgeDocument current = documentMapper.selectKnowledgeDocumentByRcaReportIdForUpdate(rca.getReportId());
@@ -356,6 +428,18 @@ public class SfKnowledgeDocumentServiceImpl implements ISfKnowledgeDocumentServi
         int normalizedSize = Math.min(Math.max(pageSize, 1), 50);
         return rcaReportMapper.selectKnowledgeCandidates(trimToNull(keyword), selectedValue,
                 (long) (normalizedPage - 1) * normalizedSize, normalizedSize);
+    }
+
+    /** 归档事实只读取工作流实例和 RCA 持久状态，不接受前端进度值。 */
+    private void requireArchivableRca(SfRcaReport rca)
+    {
+        SysWorkflowInstance instance = rca.getWorkflowInstanceId() == null ? null
+                : workflowInstanceService.selectWorkflowInstanceById(rca.getWorkflowInstanceId());
+        if (instance == null || !Integer.valueOf(WorkflowInstanceStatus.COMPLETED.getCode()).equals(
+                        instance.getInstanceStatus())
+                || !Integer.valueOf(SfRcaStatus.CLOSED.getCode()).equals(rca.getStatus())
+                || !Integer.valueOf(SfRcaStage.COMPLETED.getCode()).equals(rca.getStage()))
+            throw new ServiceException("仅流程已完成、状态已关闭且阶段已完成的 RCA 可以归档");
     }
 
     private ValidatedDocument validateAndNormalize(SfKnowledgeDocumentSaveRequest request,
@@ -707,6 +791,13 @@ public class SfKnowledgeDocumentServiceImpl implements ISfKnowledgeDocumentServi
         return value == null ? "" : value.trim();
     }
 
+    private String first(String... values)
+    {
+        for (String value : values)
+            if (value != null && !value.isBlank()) return value.trim();
+        return null;
+    }
+
     private SourceSnapshot validateSource(SfKnowledgeDocumentSaveRequest request,
             SfKnowledgeDocument current, boolean rcaType)
     {
@@ -748,11 +839,11 @@ public class SfKnowledgeDocumentServiceImpl implements ISfKnowledgeDocumentServi
             throw new ServiceException("请选择关联的已关闭 RCA");
         }
         SfRcaReport rca = rcaReportMapper.selectRcaReportById(request.getRcaReportId());
-        if (rca == null || !Integer.valueOf(SfRcaStatus.CLOSED.getCode()).equals(rca.getStatus())
-                || !Integer.valueOf(SfRcaStage.COMPLETED.getCode()).equals(rca.getStage()))
+        if (rca == null)
         {
-            throw new ServiceException("关联 RCA 不存在、未关闭或流程尚未完成");
+            throw new ServiceException("关联 RCA 不存在或已删除");
         }
+        requireArchivableRca(rca);
         // RCA 来源不提供工区，新建时使用用户选择的有效工区并纳入文档快照。
         String workArea = validateOptionalDictionaryValue(WORK_AREA_DICT, "工区", request.getWorkArea(), null);
         return new SourceSnapshot(rca.getReportId(), rca.getReportNo(), rca.getNcrNo(),

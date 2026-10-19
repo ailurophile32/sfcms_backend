@@ -34,6 +34,15 @@ public interface SfSupervisionAgreementMapper
     SfSupervisionAgreement selectSupervisionAgreementById(Long agreementId);
 
     /**
+     * 根据ID查询生成厂内见证候选所需的协议字段。
+     * 候选加载只用到工号、项目、产品类型、P1、状态和负责人，不读取附件、关注内容等大字段。
+     *
+     * @param agreementId 台账ID
+     * @return 仅含候选生成字段的有效监造协议台账
+     */
+    SfSupervisionAgreement selectAgreementCandidateSourceById(Long agreementId);
+
+    /**
      * 根据ID集合批量查询有效监造协议台账。
      *
      * @param agreementIds 台账ID集合

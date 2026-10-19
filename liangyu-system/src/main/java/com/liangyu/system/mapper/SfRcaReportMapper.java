@@ -43,8 +43,16 @@ public interface SfRcaReportMapper
     List<SfRcaSourcePlanOptionVo> selectSourcePlanOptions(@Param("keyword") String keyword,
             @Param("selectedValue") Long selectedValue, @Param("offset") long offset, @Param("pageSize") int pageSize);
 
-    /** 查询厂内、供方见证计划的非空工号，合并去重后再排序分页。 */
-    List<String> selectJobNoOptions(@Param("keyword") String keyword,
+    /** 查询厂内见证计划中的唯一项目名称。 */
+    List<String> selectProjectOptions(@Param("keyword") String keyword,
+            @Param("selectedValue") String selectedValue, @Param("offset") long offset, @Param("pageSize") int pageSize);
+
+    /** 校验 RCA 项目名称确实来自见证计划台账。 */
+    int countProjectName(@Param("projectName") String projectName);
+
+    /** 按项目查询厂内见证计划工号，并返回可稳定关联的计划快照。 */
+    List<Map<String, Object>> selectJobNoOptions(@Param("projectName") String projectName,
+            @Param("keyword") String keyword, @Param("selectedValue") String selectedValue,
             @Param("offset") long offset, @Param("pageSize") int pageSize);
 
     /** 检索当前用户可见的非草稿联系单；分页和已选回显均受同一状态及权限约束。 */

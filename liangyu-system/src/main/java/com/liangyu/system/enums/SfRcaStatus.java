@@ -11,7 +11,7 @@ public enum SfRcaStatus
     DRAFT(0, "草稿", "default"),
     PROCESSING(1, "处理中", "processing"),
     CLOSED(2, "已关闭", "success"),
-    TERMINATED(3, "异常终止", "error");
+    TERMINATED(3, "已终止", "error");
 
     private final int code;
     private final String label;

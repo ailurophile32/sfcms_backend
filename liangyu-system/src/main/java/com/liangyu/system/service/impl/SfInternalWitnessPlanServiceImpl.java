@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Comparator;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -1175,11 +1176,23 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     public List<SfInternalWitnessPlan> selectAgreementPointOptions(Long agreementId)
     {
         SfSupervisionAgreement agreement = requireAgreementById(agreementId);
-        String productType = requireActiveProductType(agreement.getProductType(), "监造协议");
-        List<SfInternalWitnessPlan> points = new ArrayList<>();
-        for (SfWitnessPointTemplate template : witnessPointTemplateMapper.selectTemplatesByProductType(productType))
+        String productType = StringUtils.trimToEmpty(agreement.getProductType());
+        if (StringUtils.isBlank(productType))
         {
-            points.add(buildAgreementCandidate(agreement, template));
+            throw new ServiceException("监造协议未维护产品类型，请先补选");
+        }
+        // 模板列表本身即可判断是否仍有有效模板，省去与之同条件的 count 查询。
+        List<SfWitnessPointTemplate> templates = witnessPointTemplateMapper.selectTemplatesByProductType(productType);
+        if (templates == null || templates.isEmpty())
+        {
+            throw new ServiceException("监造协议产品类型[" + productType + "]已无有效见证点模板");
+        }
+        // 候选数量随模板线性增长，字典按类型在本次请求内只查一次，避免逐模板回库。
+        Map<String, List<SfDictData>> dictCache = new HashMap<>();
+        List<SfInternalWitnessPlan> points = new ArrayList<>();
+        for (SfWitnessPointTemplate template : templates)
+        {
+            points.add(buildAgreementCandidate(agreement, template, dictCache));
         }
         fillOwnerDisplayNames(points);
         return points;
@@ -1722,14 +1735,14 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         return plan;
     }
 
-    /** 读取指定有效协议，缺失时拒绝继续生成。 */
+    /** 读取指定有效协议的候选生成字段，缺失时拒绝继续生成；不带附件等大字段以减少传输。 */
     private SfSupervisionAgreement requireAgreementById(Long agreementId)
     {
         if (agreementId == null)
         {
             throw new ServiceException("请选择监造协议");
         }
-        SfSupervisionAgreement agreement = supervisionAgreementMapper.selectSupervisionAgreementById(agreementId);
+        SfSupervisionAgreement agreement = supervisionAgreementMapper.selectAgreementCandidateSourceById(agreementId);
         if (agreement == null)
         {
             throw new ServiceException("监造协议不存在或已删除");
@@ -1754,7 +1767,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
 
     /** 由协议和当前模板构造一条可独立勾选、可直接持久化的快照候选。 */
     private SfInternalWitnessPlan buildAgreementCandidate(SfSupervisionAgreement agreement,
-            SfWitnessPointTemplate template)
+            SfWitnessPointTemplate template, Map<String, List<SfDictData>> dictCache)
     {
         SfInternalWitnessPlan plan = new SfInternalWitnessPlan();
         plan.setSourceType(SfInternalWitnessPlanSourceType.SUPERVISION_AGREEMENT.getCode());
@@ -1765,7 +1778,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         plan.setPlanBasis(agreement.getAgreementStatus());
         plan.setOwnerName(agreement.getOwnerNames());
         plan.setProductType(agreement.getProductType());
-        applyTemplateSnapshot(plan, template);
+        applyTemplateSnapshot(plan, template, dictCache);
         plan.setPlannedWitnessDate(addNaturalDays(agreement.getScheduleP1(), template.getMatchOffset()));
         plan.setMatchStatus(SfInternalWitnessMatchStatus.MATCHED.getCode());
         return plan;
@@ -1774,18 +1787,44 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     /** 复制模板业务字段，生成后续不随模板变化的厂内计划快照。 */
     private void applyTemplateSnapshot(SfInternalWitnessPlan plan, SfWitnessPointTemplate template)
     {
+        applyTemplateSnapshot(plan, template, new HashMap<>());
+    }
+
+    /** 同上；批量构造候选时由调用方共享字典缓存，使每类字典在一次请求内最多查询一次。 */
+    private void applyTemplateSnapshot(SfInternalWitnessPlan plan, SfWitnessPointTemplate template,
+            Map<String, List<SfDictData>> dictCache)
+    {
         plan.setTemplateId(template.getTemplateId());
         plan.setComponentName(StringUtils.trimToEmpty(template.getComponentName()));
         plan.setPlanProcessValue(StringUtils.trimToEmpty(template.getPlanProcessValue()));
-        plan.setPlanProcessName(firstNotBlank(template.getPlanProcessName(),
-                dictName(PLAN_PROCESS_DICT, template.getPlanProcessValue()), template.getPlanProcessValue()));
+        plan.setPlanProcessName(templateDictName(dictCache, PLAN_PROCESS_DICT,
+                template.getPlanProcessName(), template.getPlanProcessValue()));
         plan.setWitnessPointValue(StringUtils.trimToEmpty(template.getWitnessPointValue()));
-        plan.setWitnessPointName(firstNotBlank(template.getWitnessPointName(),
-                dictName(WITNESS_POINT_DICT, template.getWitnessPointValue()), template.getWitnessPointValue()));
+        plan.setWitnessPointName(templateDictName(dictCache, WITNESS_POINT_DICT,
+                template.getWitnessPointName(), template.getWitnessPointValue()));
         plan.setWorkAreaValue(StringUtils.trimToEmpty(template.getWorkAreaValue()));
-        plan.setWorkAreaName(firstNotBlank(template.getWorkAreaName(),
-                dictName(WORK_AREA_DICT, template.getWorkAreaValue()), template.getWorkAreaValue()));
+        plan.setWorkAreaName(templateDictName(dictCache, WORK_AREA_DICT,
+                template.getWorkAreaName(), template.getWorkAreaValue()));
         plan.setMatchOffset(template.getMatchOffset());
+    }
+
+    /**
+     * 模板已保存名称快照时直接使用，不再回查字典；仅缺名称时按字典类型懒加载一次并缓存，
+     * 回退顺序与原 firstNotBlank(名称, 字典名称, 编码) 保持一致。
+     */
+    private String templateDictName(Map<String, List<SfDictData>> dictCache, String dictType,
+            String name, String value)
+    {
+        if (StringUtils.isNotBlank(name))
+        {
+            return name;
+        }
+        List<SfDictData> dictRows = dictCache.computeIfAbsent(dictType, type -> {
+            List<SfDictData> rows = dictDataService.selectDictDataByDictType(type);
+            return rows == null ? List.of() : rows;
+        });
+        SfDictData data = findEnabledDictData(dictRows, value);
+        return firstNotBlank(data == null ? "" : StringUtils.trimToEmpty(data.getDictLabel()), value);
     }
 
     /** 协议计划日期按 P1 加模板修正自然日计算，P1 为空则保留空值。 */

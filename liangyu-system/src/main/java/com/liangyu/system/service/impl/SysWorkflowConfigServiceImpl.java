@@ -807,11 +807,16 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
             return;
         }
         Integer signMode = node.getInteger("signMode");
-        if (signMode != null && !WorkflowSignMode.isValid(signMode))
+        if (signMode == null)
+        {
+            // 缺失值必须保留到发布校验，不能在规范化阶段静默改成或签。
+            return;
+        }
+        if (!WorkflowSignMode.isValid(signMode))
         {
             throw new ServiceException("第" + (index + 1) + "个节点模式不正确");
         }
-        node.put("signMode", Integer.valueOf(SIGN_MODE_ALL).equals(signMode) ? SIGN_MODE_ALL : SIGN_MODE_OR);
+        node.put("signMode", signMode);
     }
 
     private void normalizeNodeActions(JSONObject node)
@@ -1250,6 +1255,11 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
                 throw new ServiceException("结束节点不配置人工办理人或动作");
             }
             return;
+        }
+        Integer signMode = node.getInteger("signMode");
+        if (!WorkflowSignMode.isValid(signMode))
+        {
+            throw new ServiceException("第" + index + "个节点必须明确配置或签或会签模式");
         }
         String strategy = StringUtils.defaultIfEmpty(trim(node.getString("operatorStrategy")),
                 firstNonEndNode ? OPERATOR_STRATEGY_ALL : "role");

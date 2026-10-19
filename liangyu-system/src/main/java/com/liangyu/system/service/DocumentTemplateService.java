@@ -4,6 +4,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
@@ -27,14 +28,19 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import org.apache.poi.util.Units;
 import org.apache.poi.xwpf.usermodel.IBodyElement;
+import org.apache.poi.xwpf.usermodel.ParagraphAlignment;
 import org.apache.poi.xwpf.usermodel.XWPFDocument;
 import org.apache.poi.xwpf.usermodel.XWPFParagraph;
 import org.apache.poi.xwpf.usermodel.XWPFRun;
 import org.apache.poi.xwpf.usermodel.XWPFTable;
 import org.apache.poi.xwpf.usermodel.XWPFTableCell;
 import org.apache.poi.xwpf.usermodel.XWPFTableRow;
+import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTPPr;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTRPr;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTRow;
+import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTTabStop;
+import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTTcPr;
+import org.openxmlformats.schemas.wordprocessingml.x2006.main.STTabJc;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 import com.liangyu.common.config.LiangYuConfig;
@@ -47,6 +53,7 @@ import com.liangyu.system.service.DocumentTemplateBusinessAdapter.FieldDefinitio
 import com.liangyu.system.service.DocumentTemplateBusinessAdapter.FieldType;
 import com.liangyu.system.service.DocumentTemplateBusinessAdapter.FieldValue;
 import com.liangyu.system.service.DocumentTemplateBusinessAdapter.ImageValue;
+import com.liangyu.system.service.DocumentTemplateBusinessAdapter.ImageGalleryDefinition;
 import com.liangyu.system.service.DocumentTemplateBusinessAdapter.IndexedFieldDefinition;
 
 /**
@@ -63,6 +70,9 @@ public class DocumentTemplateService
     private static final int MAX_ZIP_ENTRIES = 2000;
     private static final double MAX_IMAGE_WIDTH_POINTS = 420D;
     private static final double MAX_IMAGE_HEIGHT_POINTS = 540D;
+    private static final double MAX_SIGNATURE_WIDTH_POINTS = 80D;
+    private static final double MAX_SIGNATURE_HEIGHT_POINTS = 28D;
+    private static final int LONG_TEXT_INDENT_TWIPS = 420;
     private final Map<String, DocumentTemplateBusinessAdapter> adapters;
 
     /** 注册全部业务适配器，并拒绝重复业务编码。 */
@@ -297,7 +307,7 @@ public class DocumentTemplateService
     private void scanTable(XWPFTable table, String location, TemplateContext context)
     {
         expandIndexedRows(table, context);
-        Set<XWPFTableCell> structuralCells = new HashSet<>();
+        Set<XWPFTableCell> structuralCells = renderImageGalleries(table, context);
         List<XWPFTableRow> rows = table.getRows();
         for (int rowIndex = 0; rowIndex < rows.size(); rowIndex++)
         {
@@ -311,8 +321,17 @@ public class DocumentTemplateService
                     continue;
                 }
                 String cellLocation = location + "第" + (rowIndex + 1) + "行第" + (columnIndex + 1) + "列";
-                structuralCells.add(cell);
                 XWPFTableCell target = columnIndex + 1 < cells.size() ? cells.get(columnIndex + 1) : null;
+                if (target == null)
+                {
+                    continue;
+                }
+                definition = context.nextDefinition(cell.getText());
+                if (definition == null)
+                {
+                    continue;
+                }
+                structuralCells.add(cell);
                 if (definition.type() == FieldType.STATIC)
                 {
                     if (target != null && context.definition(target.getText()) == null)
@@ -322,7 +341,8 @@ public class DocumentTemplateService
                     context.matched++;
                     continue;
                 }
-                if (target == null || context.definition(target.getText()) != null)
+                List<InlineLabelMatch> targetMatches = context.labelMatches(target.getText());
+                if (context.definition(target.getText()) != null)
                 {
                     context.issue("MISSING_TARGET", definition.label(), cellLocation,
                             "请在标签右侧增加可写入的单元格");
@@ -330,7 +350,11 @@ public class DocumentTemplateService
                 }
                 structuralCells.add(target);
                 context.matched++;
-                if (context.fill)
+                if (!targetMatches.isEmpty())
+                {
+                    writeMixedTargetCell(target, definition, context);
+                }
+                else if (context.fill)
                 {
                     writeCell(target, definition, context.value(definition.key()));
                 }
@@ -346,9 +370,16 @@ public class DocumentTemplateService
                 if (!structuralCells.contains(cell))
                 {
                     int paragraphIndex = 0;
-                    for (XWPFParagraph paragraph : cell.getParagraphs())
+                    while (paragraphIndex < cell.getParagraphs().size())
                     {
-                        scanParagraph(paragraph, cellLocation + "第" + (++paragraphIndex) + "段", context);
+                        XWPFParagraph paragraph = cell.getParagraphs().get(paragraphIndex);
+                        FieldDefinition definition = scanParagraph(paragraph,
+                                cellLocation + "第" + (paragraphIndex + 1) + "段", context);
+                        if (context.fill && definition != null && definition.type() == FieldType.TEXT_BLOCK)
+                        {
+                            clearTextBlockContinuation(cell, paragraphIndex, context);
+                        }
+                        paragraphIndex++;
                     }
                 }
                 int nestedIndex = 0;
@@ -357,6 +388,229 @@ public class DocumentTemplateService
                     scanTable(nested, cellLocation + "内表格" + (++nestedIndex), context);
                 }
             }
+        }
+    }
+
+    /** 左侧标签的值与右侧单元格内的其他字段共存时，分别填写且不互相删除。 */
+    private void writeMixedTargetCell(XWPFTableCell cell, FieldDefinition primary, TemplateContext context)
+    {
+        boolean primaryUsed = false;
+        for (XWPFParagraph paragraph : cell.getParagraphs())
+        {
+            String text = StringUtils.defaultString(paragraph.getText());
+            List<InlineLabelMatch> matches = context.labelMatches(text);
+            if (matches.isEmpty())
+            {
+                continue;
+            }
+            StringBuilder output = new StringBuilder();
+            if (!primaryUsed)
+            {
+                output.append(context.value(primary.key()).text());
+                output.append(trailingWhitespace(text.substring(0, matches.get(0).start())));
+                primaryUsed = true;
+            }
+            else
+            {
+                output.append(text, 0, matches.get(0).start());
+            }
+            for (int index = 0; index < matches.size(); index++)
+            {
+                InlineLabelMatch match = matches.get(index);
+                FieldDefinition definition = context.nextDefinition(match.label());
+                if (definition == null)
+                {
+                    continue;
+                }
+                context.matched++;
+                int nextStart = index + 1 < matches.size() ? matches.get(index + 1).start() : text.length();
+                String originalValue = text.substring(match.end(), nextStart);
+                output.append(text, match.start(), match.end());
+                output.append(definition.type() == FieldType.STATIC
+                        ? originalValue : context.value(definition.key()).text());
+                if (definition.type() != FieldType.STATIC && index + 1 < matches.size())
+                {
+                    output.append(trailingWhitespace(originalValue));
+                }
+            }
+            if (context.fill)
+            {
+                setParagraphText(paragraph, output.toString());
+            }
+        }
+        if (!primaryUsed && context.fill)
+        {
+            writeCell(cell, primary, context.value(primary.key()));
+        }
+    }
+
+    /** 按模板中的首组“图片行 + 标题行”复制或删除动态图片区。 */
+    private Set<XWPFTableCell> renderImageGalleries(XWPFTable table, TemplateContext context)
+    {
+        Set<XWPFTableCell> structuralCells = new HashSet<>();
+        for (ImageGalleryDefinition definition : context.imageGalleryDefinitions())
+        {
+            GalleryAnchor anchor = findImageGalleryAnchor(table, definition);
+            if (anchor == null)
+            {
+                continue;
+            }
+            context.matched++;
+            if (!context.fill)
+            {
+                structuralCells.addAll(anchor.imageRow().getTableCells());
+                structuralCells.addAll(anchor.captionRow().getTableCells());
+                continue;
+            }
+            List<ImageValue> images = context.value(definition.key()).images();
+            if (images.isEmpty())
+            {
+                int captionIndex = table.getRows().indexOf(anchor.captionRow());
+                int imageIndex = table.getRows().indexOf(anchor.imageRow());
+                table.removeRow(Math.max(captionIndex, imageIndex));
+                table.removeRow(Math.min(captionIndex, imageIndex));
+                continue;
+            }
+            List<GalleryRows> rowPairs = expandImageGalleryRows(table, anchor, definition, images.size());
+            int imageIndex = 0;
+            for (GalleryRows pair : rowPairs)
+            {
+                int remaining = images.size() - imageIndex;
+                boolean single = remaining == 1;
+                if (single)
+                {
+                    mergeRowCells(pair.imageRow());
+                    mergeRowCells(pair.captionRow());
+                }
+                List<XWPFTableCell> imageCells = pair.imageRow().getTableCells();
+                List<XWPFTableCell> captionCells = pair.captionRow().getTableCells();
+                int items = Math.min(definition.columns(), remaining);
+                for (int column = 0; column < items; column++)
+                {
+                    ImageValue image = images.get(imageIndex);
+                    writeGalleryImage(imageCells.get(column), image);
+                    clearCellParagraphs(captionCells.get(column));
+                    XWPFParagraph caption = captionCells.get(column).getParagraphs().get(0);
+                    caption.setAlignment(ParagraphAlignment.CENTER);
+                    setParagraphText(caption, definition.labelPrefix()
+                            + (definition.startIndex() + imageIndex) + "：");
+                    imageIndex++;
+                }
+                structuralCells.addAll(imageCells);
+                structuralCells.addAll(captionCells);
+            }
+        }
+        return structuralCells;
+    }
+
+    private GalleryAnchor findImageGalleryAnchor(XWPFTable table, ImageGalleryDefinition definition)
+    {
+        List<XWPFTableRow> rows = table.getRows();
+        for (int rowIndex = 1; rowIndex < rows.size(); rowIndex++)
+        {
+            List<XWPFTableCell> cells = rows.get(rowIndex).getTableCells();
+            if (cells.size() < definition.columns())
+            {
+                continue;
+            }
+            boolean matches = true;
+            for (int column = 0; column < definition.columns(); column++)
+            {
+                int expected = definition.startIndex() + column;
+                if (!isGalleryCaption(cells.get(column).getText(), definition.labelPrefix(), expected))
+                {
+                    matches = false;
+                    break;
+                }
+            }
+            if (matches)
+            {
+                return new GalleryAnchor(rows.get(rowIndex - 1), rows.get(rowIndex));
+            }
+        }
+        return null;
+    }
+
+    private boolean isGalleryCaption(String text, String prefix, int index)
+    {
+        String expression = "^\\s*" + Pattern.quote(prefix) + "\\s*" + index + "\\s*[：:].*$";
+        return Pattern.compile(expression, Pattern.DOTALL).matcher(StringUtils.defaultString(text)).matches();
+    }
+
+    private List<GalleryRows> expandImageGalleryRows(XWPFTable table, GalleryAnchor anchor,
+            ImageGalleryDefinition definition, int imageCount)
+    {
+        int requiredPairs = (imageCount + definition.columns() - 1) / definition.columns();
+        List<GalleryRows> pairs = new ArrayList<>();
+        pairs.add(new GalleryRows(anchor.imageRow(), anchor.captionRow()));
+        CTRow imageTemplate = (CTRow) anchor.imageRow().getCtRow().copy();
+        CTRow captionTemplate = (CTRow) anchor.captionRow().getCtRow().copy();
+        XWPFTableRow previousCaption = anchor.captionRow();
+        for (int pairIndex = 1; pairIndex < requiredPairs; pairIndex++)
+        {
+            int insertAt = table.getRows().indexOf(previousCaption) + 1;
+            XWPFTableRow imageRow = new XWPFTableRow((CTRow) imageTemplate.copy(), table);
+            XWPFTableRow captionRow = new XWPFTableRow((CTRow) captionTemplate.copy(), table);
+            table.addRow(imageRow, insertAt);
+            table.addRow(captionRow, insertAt + 1);
+            pairs.add(new GalleryRows(imageRow, captionRow));
+            previousCaption = captionRow;
+        }
+        return pairs;
+    }
+
+    private void mergeRowCells(XWPFTableRow row)
+    {
+        List<XWPFTableCell> cells = row.getTableCells();
+        if (cells.size() < 2)
+        {
+            return;
+        }
+        XWPFTableCell first = cells.get(0);
+        BigInteger width = BigInteger.ZERO;
+        BigInteger span = BigInteger.ZERO;
+        for (XWPFTableCell cell : cells)
+        {
+            CTTcPr properties = cell.getCTTc().isSetTcPr()
+                    ? cell.getCTTc().getTcPr() : cell.getCTTc().addNewTcPr();
+            if (properties.isSetTcW() && properties.getTcW().getW() != null)
+            {
+                width = width.add(properties.getTcW().getW());
+            }
+            span = span.add(properties.isSetGridSpan() && properties.getGridSpan().getVal() != null
+                    ? properties.getGridSpan().getVal() : BigInteger.ONE);
+        }
+        CTTcPr firstProperties = first.getCTTc().isSetTcPr()
+                ? first.getCTTc().getTcPr() : first.getCTTc().addNewTcPr();
+        if (width.signum() > 0)
+        {
+            (firstProperties.isSetTcW() ? firstProperties.getTcW() : firstProperties.addNewTcW()).setW(width);
+        }
+        (firstProperties.isSetGridSpan() ? firstProperties.getGridSpan()
+                : firstProperties.addNewGridSpan()).setVal(span);
+        for (int index = row.getTableCells().size() - 1; index > 0; index--)
+        {
+            row.removeCell(index);
+        }
+    }
+
+    private void writeGalleryImage(XWPFTableCell cell, ImageValue image)
+    {
+        clearCellParagraphs(cell);
+        XWPFParagraph paragraph = cell.getParagraphs().get(0);
+        paragraph.setAlignment(ParagraphAlignment.CENTER);
+        double scale = Math.min(1D, Math.min(
+                maxImageWidthPoints(cell) / Math.max(1D, image.width()),
+                MAX_IMAGE_HEIGHT_POINTS / Math.max(1D, image.height())));
+        try (InputStream input = new ByteArrayInputStream(image.bytes()))
+        {
+            paragraph.createRun().addPicture(input, image.pictureType(), image.name(),
+                    Units.toEMU(Math.max(1, (int) Math.round(image.width() * scale))),
+                    Units.toEMU(Math.max(1, (int) Math.round(image.height() * scale))));
+        }
+        catch (Exception e)
+        {
+            throw new ServiceException("图片附件写入 Word 失败: " + image.name());
         }
     }
 
@@ -430,40 +684,118 @@ public class DocumentTemplateService
         }
     }
 
-    private void scanParagraph(XWPFParagraph paragraph, String location, TemplateContext context)
+    private FieldDefinition scanParagraph(XWPFParagraph paragraph, String location, TemplateContext context)
     {
         String text = StringUtils.defaultString(paragraph.getText());
-        Matcher matcher = EXPLICIT_LABEL.matcher(text);
-        if (!matcher.matches())
+        List<InlineLabelMatch> matches = context.labelMatches(text);
+        if (matches.isEmpty())
         {
-            return;
+            Matcher matcher = EXPLICIT_LABEL.matcher(text);
+            if (matcher.matches())
+            {
+                String label = matcher.group(1).trim();
+                context.issue("UNKNOWN_LABEL", label, location,
+                        "请删除该标签，或改为当前业务字段词典中的标准标签");
+            }
+            return null;
         }
-        String label = matcher.group(1).trim();
-        FieldDefinition definition = context.definition(label);
+        InlineLabelMatch firstMatch = matches.get(0);
+        FieldDefinition definition = context.nextDefinition(firstMatch.label());
         if (definition == null)
         {
-            context.issue("UNKNOWN_LABEL", label, location, "请删除该标签，或改为当前业务字段词典中的标准标签");
-            return;
-        }
-        if (definition.type() == FieldType.STATIC)
-        {
-            context.matched++;
-            return;
+            return null;
         }
         if (definition.type() == FieldType.IMAGES)
         {
             context.issue("INVALID_IMAGE_TARGET", definition.label(), location, "图片字段请放在表格标签右侧的单元格中");
-            return;
+            return definition;
         }
-        context.matched++;
+        if (definition.type() == FieldType.TEXT_AREA || definition.type() == FieldType.TEXT_BLOCK)
+        {
+            context.matched++;
+            if (context.fill)
+            {
+                String prefix = text.substring(0, firstMatch.end());
+                String value = context.value(definition.key()).text();
+                setParagraphText(paragraph, prefix + (value.isEmpty() ? "" : "\n" + value), !value.isEmpty());
+            }
+            return definition;
+        }
+        if (definition.type() == FieldType.SIGNATURE_DATE)
+        {
+            context.matched++;
+            if (context.fill)
+            {
+                String prefix = text.substring(0, firstMatch.end());
+                XWPFTableCell cell = paragraph.getBody() instanceof XWPFTableCell tableCell ? tableCell : null;
+                writeSignatureDate(paragraph, prefix, context.value(definition.key()), cell);
+            }
+            return definition;
+        }
+        return scanInlineFields(paragraph, text, matches, definition, context);
+    }
+
+    /** 同一段落中的普通文本和固定字段逐个替换，保留字段间原有制表符与空白。 */
+    private FieldDefinition scanInlineFields(XWPFParagraph paragraph, String text, List<InlineLabelMatch> matches,
+            FieldDefinition firstDefinition, TemplateContext context)
+    {
+        StringBuilder output = new StringBuilder();
+        output.append(text, 0, matches.get(0).start());
+        FieldDefinition first = firstDefinition;
+        for (int index = 0; index < matches.size(); index++)
+        {
+            InlineLabelMatch match = matches.get(index);
+            FieldDefinition definition = index == 0 ? firstDefinition : context.nextDefinition(match.label());
+            if (definition == null)
+            {
+                continue;
+            }
+            context.matched++;
+            int nextStart = index + 1 < matches.size() ? matches.get(index + 1).start() : text.length();
+            String originalValue = text.substring(match.end(), nextStart);
+            output.append(text, match.start(), match.end());
+            if (definition.type() == FieldType.STATIC)
+            {
+                output.append(originalValue);
+            }
+            else
+            {
+                output.append(context.value(definition.key()).text());
+                if (index + 1 < matches.size())
+                {
+                    output.append(trailingWhitespace(originalValue));
+                }
+            }
+        }
         if (context.fill)
         {
-            int halfWidthColon = text.indexOf(':');
-            int fullWidthColon = text.indexOf('：');
-            int colonIndex = halfWidthColon < 0 ? fullWidthColon
-                    : fullWidthColon < 0 ? halfWidthColon : Math.min(halfWidthColon, fullWidthColon);
-            String prefix = text.substring(0, colonIndex + 1);
-            setParagraphText(paragraph, prefix + context.value(definition.key()).text());
+            setParagraphText(paragraph, output.toString());
+        }
+        return first;
+    }
+
+    private String trailingWhitespace(String value)
+    {
+        int index = value.length();
+        while (index > 0 && Character.isWhitespace(value.charAt(index - 1)))
+        {
+            index--;
+        }
+        return value.substring(index);
+    }
+
+    /** 清理文本区块的模板旧正文，以下一个已注册字段标签作为保留边界。 */
+    private void clearTextBlockContinuation(XWPFTableCell cell, int paragraphIndex, TemplateContext context)
+    {
+        int nextIndex = paragraphIndex + 1;
+        while (nextIndex < cell.getParagraphs().size())
+        {
+            String text = StringUtils.defaultString(cell.getParagraphs().get(nextIndex).getText());
+            if (!context.labelMatches(text).isEmpty())
+            {
+                return;
+            }
+            cell.removeParagraph(nextIndex);
         }
     }
 
@@ -474,9 +806,16 @@ public class DocumentTemplateService
             return;
         }
         clearCellParagraphs(cell);
-        if (definition.type() == FieldType.TEXT)
+        if (definition.type() == FieldType.TEXT
+                || definition.type() == FieldType.TEXT_AREA
+                || definition.type() == FieldType.TEXT_BLOCK)
         {
             setParagraphText(cell.getParagraphs().get(0), value.text());
+            return;
+        }
+        if (definition.type() == FieldType.SIGNATURE_DATE)
+        {
+            writeSignatureDate(cell.getParagraphs().get(0), "", value, cell);
             return;
         }
         List<ImageValue> images = value.images();
@@ -541,6 +880,11 @@ public class DocumentTemplateService
 
     private void setParagraphText(XWPFParagraph paragraph, String text)
     {
+        setParagraphText(paragraph, text, false);
+    }
+
+    private void setParagraphText(XWPFParagraph paragraph, String text, boolean indentLinesAfterFirst)
+    {
         List<XWPFRun> runs = paragraph.getRuns();
         CTRPr style = runs.isEmpty() || !runs.get(0).getCTR().isSetRPr()
                 ? null : (CTRPr) runs.get(0).getCTR().getRPr().copy();
@@ -551,12 +895,101 @@ public class DocumentTemplateService
         XWPFRun first = paragraph.createRun();
         if (style != null) first.getCTR().setRPr(style);
         String[] lines = StringUtils.defaultString(text).split("\\R", -1);
-        first.setText(lines.length == 0 ? "" : lines[0]);
+        if (indentLinesAfterFirst && lines.length > 1)
+        {
+            addLongTextIndentTab(paragraph);
+        }
+        appendText(first, lines.length == 0 ? "" : lines[0]);
         for (int index = 1; index < lines.length; index++)
         {
             first.addBreak();
-            first.setText(lines[index]);
+            if (indentLinesAfterFirst)
+            {
+                first.addTab();
+            }
+            appendText(first, lines[index]);
         }
+    }
+
+    private void appendText(XWPFRun run, String text)
+    {
+        String[] parts = StringUtils.defaultString(text).split("\\t", -1);
+        for (int index = 0; index < parts.length; index++)
+        {
+            if (index > 0)
+            {
+                run.addTab();
+            }
+            run.setText(parts[index]);
+        }
+    }
+
+    /** 清除模板示例文字和图片，写入电子签名，并把同一任务日期放到当前单元格右侧。 */
+    private void writeSignatureDate(XWPFParagraph paragraph, String prefix, FieldValue value, XWPFTableCell cell)
+    {
+        List<XWPFRun> runs = paragraph.getRuns();
+        CTRPr style = runs.isEmpty() || !runs.get(0).getCTR().isSetRPr()
+                ? null : (CTRPr) runs.get(0).getCTR().getRPr().copy();
+        for (int index = paragraph.getRuns().size() - 1; index >= 0; index--)
+        {
+            paragraph.removeRun(index);
+        }
+        paragraph.setAlignment(ParagraphAlignment.LEFT);
+        addSignatureDateTab(paragraph, cell);
+        XWPFRun labelRun = paragraph.createRun();
+        if (style != null) labelRun.getCTR().setRPr((CTRPr) style.copy());
+        labelRun.setText(prefix);
+        if (!value.images().isEmpty())
+        {
+            ImageValue image = value.images().get(0);
+            double scale = Math.min(1D, Math.min(
+                    MAX_SIGNATURE_WIDTH_POINTS / Math.max(1D, image.width()),
+                    MAX_SIGNATURE_HEIGHT_POINTS / Math.max(1D, image.height())));
+            XWPFRun imageRun = paragraph.createRun();
+            try (InputStream input = new ByteArrayInputStream(image.bytes()))
+            {
+                imageRun.addPicture(input, image.pictureType(), image.name(),
+                        Units.toEMU(Math.max(1, (int) Math.round(image.width() * scale))),
+                        Units.toEMU(Math.max(1, (int) Math.round(image.height() * scale))));
+            }
+            catch (Exception e)
+            {
+                throw new ServiceException("电子签名写入 Word 失败: " + image.name());
+            }
+        }
+        XWPFRun dateRun = paragraph.createRun();
+        if (style != null) dateRun.getCTR().setRPr((CTRPr) style.copy());
+        dateRun.addTab();
+        dateRun.setText("日期：" + value.text());
+    }
+
+    private void addSignatureDateTab(XWPFParagraph paragraph, XWPFTableCell cell)
+    {
+        CTPPr properties = paragraph.getCTP().isSetPPr()
+                ? paragraph.getCTP().getPPr() : paragraph.getCTP().addNewPPr();
+        CTTabStop tab = (properties.isSetTabs() ? properties.getTabs() : properties.addNewTabs()).addNewTab();
+        tab.setVal(STTabJc.RIGHT);
+        tab.setPos(BigInteger.valueOf(Math.max(1440, cellWidthTwips(cell) - 180)));
+    }
+
+    private int cellWidthTwips(XWPFTableCell cell)
+    {
+        if (cell != null && cell.getCTTc().isSetTcPr() && cell.getCTTc().getTcPr().isSetTcW()
+                && cell.getCTTc().getTcPr().getTcW().getW() != null)
+        {
+            return cell.getCTTc().getTcPr().getTcW().getW().intValue();
+        }
+        return 9000;
+    }
+
+    /** 使用模板原正文的两字制表位，只缩进手工换行后的首行，不改变自动折行位置。 */
+    private void addLongTextIndentTab(XWPFParagraph paragraph)
+    {
+        CTPPr properties = paragraph.getCTP().isSetPPr()
+                ? paragraph.getCTP().getPPr() : paragraph.getCTP().addNewPPr();
+        CTTabStop tab = (properties.isSetTabs() ? properties.getTabs() : properties.addNewTabs()).addNewTab();
+        tab.setVal(STTabJc.LEFT);
+        tab.setPos(BigInteger.valueOf(LONG_TEXT_INDENT_TWIPS));
     }
 
     private void validateDocxSecurity(Path path)
@@ -746,22 +1179,39 @@ public class DocumentTemplateService
     {
         if (!adapter.directoryName().matches("[a-z0-9][a-z0-9-]{0,63}")
                 || StringUtils.isBlank(adapter.permission()) || adapter.fields() == null
-                || adapter.indexedFields() == null)
+                || adapter.indexedFields() == null || adapter.imageGalleries() == null)
         {
             throw new IllegalStateException("文档模板业务适配器配置非法: " + adapter.businessCode());
         }
-        Set<String> labels = new HashSet<>();
+        Map<String, List<FieldDefinition>> labels = new HashMap<>();
         for (FieldDefinition field : adapter.fields())
         {
+            if (StringUtils.isBlank(field.key()) || StringUtils.isBlank(field.label())
+                    || field.type() == null || field.occurrence() < 0)
+            {
+                throw new IllegalStateException("文档模板字段配置非法: " + field.label());
+            }
             List<String> names = new ArrayList<>();
             names.add(field.label());
             names.addAll(field.aliases());
             for (String name : names)
             {
-                if (!labels.add(normalizeLabel(name)))
-                {
-                    throw new IllegalStateException("文档模板标签重复: " + name);
-                }
+                labels.computeIfAbsent(normalizeLabel(name), ignored -> new ArrayList<>()).add(field);
+            }
+        }
+        for (Map.Entry<String, List<FieldDefinition>> entry : labels.entrySet())
+        {
+            List<FieldDefinition> definitions = entry.getValue().stream().distinct().toList();
+            Set<Integer> occurrences = new HashSet<>();
+            boolean allOccurrences = definitions.stream().anyMatch(field -> field.occurrence() == 0);
+            boolean invalid = definitions.size() > 1 && allOccurrences;
+            for (FieldDefinition definition : definitions)
+            {
+                invalid |= !occurrences.add(definition.occurrence());
+            }
+            if (invalid)
+            {
+                throw new IllegalStateException("文档模板标签规则重复或存在歧义: " + entry.getKey());
             }
         }
         Set<String> indexedPrefixes = new HashSet<>();
@@ -773,6 +1223,17 @@ public class DocumentTemplateService
                     || !indexedPrefixes.add(prefix))
             {
                 throw new IllegalStateException("文档模板编号字段配置非法: " + field.labelPrefix());
+            }
+        }
+        Set<String> galleryPrefixes = new HashSet<>();
+        for (ImageGalleryDefinition gallery : adapter.imageGalleries())
+        {
+            String prefix = normalizeLabel(gallery.labelPrefix());
+            if (StringUtils.isBlank(gallery.key()) || StringUtils.isBlank(prefix)
+                    || gallery.startIndex() < 0 || gallery.columns() < 1
+                    || !galleryPrefixes.add(prefix))
+            {
+                throw new IllegalStateException("文档模板图片区配置非法: " + gallery.labelPrefix());
             }
         }
     }
@@ -872,10 +1333,25 @@ public class DocumentTemplateService
     {
     }
 
+    private record InlineLabelMatch(String label, int start, int end)
+    {
+    }
+
+    private record GalleryAnchor(XWPFTableRow imageRow, XWPFTableRow captionRow)
+    {
+    }
+
+    private record GalleryRows(XWPFTableRow imageRow, XWPFTableRow captionRow)
+    {
+    }
+
     private static final class TemplateContext
     {
-        private final Map<String, FieldDefinition> definitions = new HashMap<>();
+        private final Map<String, List<FieldDefinition>> definitions = new HashMap<>();
+        private final Map<String, Integer> occurrenceCounters = new HashMap<>();
+        private final Pattern labelPattern;
         private final List<IndexedFieldDefinition> indexedDefinitions;
+        private final List<ImageGalleryDefinition> imageGalleryDefinitions;
         private final BusinessDocument data;
         private final boolean fill;
         private final List<Issue> issues = new ArrayList<>();
@@ -887,22 +1363,42 @@ public class DocumentTemplateService
             this.data = data;
             this.fill = fill;
             this.indexedDefinitions = List.copyOf(adapter.indexedFields());
+            this.imageGalleryDefinitions = List.copyOf(adapter.imageGalleries());
+            Set<String> labelNames = new LinkedHashSet<>();
             for (FieldDefinition field : adapter.fields())
             {
-                definitions.put(normalizeLabel(field.label()), field);
+                register(field.label(), field);
+                labelNames.add(field.label());
                 for (String alias : field.aliases())
                 {
-                    definitions.put(normalizeLabel(alias), field);
+                    register(alias, field);
+                    labelNames.add(alias);
                 }
+            }
+            String alternatives = labelNames.stream()
+                    .sorted(Comparator.comparingInt(String::length).reversed())
+                    .map(Pattern::quote)
+                    .reduce((left, right) -> left + "|" + right)
+                    .orElse("(?!)");
+            this.labelPattern = Pattern.compile("(" + alternatives + ")\\s*[：:]");
+        }
+
+        private void register(String label, FieldDefinition field)
+        {
+            List<FieldDefinition> registered = definitions.computeIfAbsent(normalizeLabel(label),
+                    ignored -> new ArrayList<>());
+            if (!registered.contains(field))
+            {
+                registered.add(field);
             }
         }
 
         private FieldDefinition definition(String label)
         {
-            FieldDefinition exact = definitions.get(normalizeLabel(label));
-            if (exact != null)
+            List<FieldDefinition> exact = definitions.get(normalizeLabel(label));
+            if (exact != null && !exact.isEmpty())
             {
-                return exact;
+                return exact.get(0);
             }
             IndexedMatch match = indexedMatch(label);
             if (match == null)
@@ -914,9 +1410,46 @@ public class DocumentTemplateService
                     List.of(), indexed.type());
         }
 
+        private FieldDefinition nextDefinition(String label)
+        {
+            List<FieldDefinition> candidates = definitions.get(normalizeLabel(label));
+            if (candidates == null || candidates.isEmpty())
+            {
+                return definition(label);
+            }
+            FieldDefinition all = candidates.stream()
+                    .filter(candidate -> candidate.occurrence() == 0)
+                    .findFirst().orElse(null);
+            if (all != null)
+            {
+                return all;
+            }
+            String counterKey = normalizeLabel(candidates.get(0).label());
+            int occurrence = occurrenceCounters.merge(counterKey, 1, Integer::sum);
+            return candidates.stream()
+                    .filter(candidate -> candidate.occurrence() == occurrence)
+                    .findFirst().orElse(null);
+        }
+
+        private List<InlineLabelMatch> labelMatches(String text)
+        {
+            List<InlineLabelMatch> matches = new ArrayList<>();
+            Matcher matcher = labelPattern.matcher(StringUtils.defaultString(text));
+            while (matcher.find())
+            {
+                matches.add(new InlineLabelMatch(matcher.group(1), matcher.start(), matcher.end()));
+            }
+            return matches;
+        }
+
         private List<IndexedFieldDefinition> indexedDefinitions()
         {
             return indexedDefinitions;
+        }
+
+        private List<ImageGalleryDefinition> imageGalleryDefinitions()
+        {
+            return imageGalleryDefinitions;
         }
 
         private IndexedMatch indexedMatch(String label)

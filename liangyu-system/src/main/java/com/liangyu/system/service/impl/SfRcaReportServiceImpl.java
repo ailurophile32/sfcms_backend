@@ -3,7 +3,9 @@ package com.liangyu.system.service.impl;
 import com.liangyu.common.utils.poi.CurrentViewExcelExporter.Column;
 import com.liangyu.common.utils.poi.CurrentViewExcelExporter;
 import com.liangyu.common.utils.DateUtils;
+import com.liangyu.common.constant.HttpStatus;
 import com.liangyu.system.domain.vo.SfRcaReportCurrentViewExportRequest;
+import com.liangyu.system.domain.vo.CurrentViewExportScope;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
@@ -55,10 +57,12 @@ import com.liangyu.system.service.ISysWorkflowInstanceService;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.io.ByteArrayInputStream;
 import java.time.LocalDate;
@@ -78,25 +82,113 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
     @org.springframework.beans.factory.annotation.Autowired
     private SelectedCurrentViewExportSupport currentViewExport;
 
-    /** 使用现有列表查询与显式列白名单导出，范围固定为请求中的记录ID。 */
+    /** 使用现有列表查询与显式列白名单导出完整筛选结果或明确勾选记录。 */
     @Override
     public void exportCurrentView(HttpServletResponse response, SfRcaReportCurrentViewExportRequest request)
     {
         request.assertNoUnknownFields();
-        List<Long> ids = currentViewExport.requireIds(request.getReportIds());
+        if (request.getScope() == null) throw badRequest("导出范围必须为 ALL 或 SELECTED");
+        if (request.getView() == null || request.getView().getColumns() == null
+                || request.getView().getColumns().isEmpty())
+            throw badRequest("当前视图至少保留一个可导出业务列");
         List<Column<SfRcaReport>> columns = currentViewExport.columns(request.getView(), "plan-rca", List.of(
             new Column<SfRcaReport>("reportNo", "报告编号", 160, SfRcaReport::getReportNo),
-            new Column<SfRcaReport>("projectName", "项目", 160, SfRcaReport::getProjectName),
+            new Column<SfRcaReport>("projectName", "项目", 160, this::projectJobLabel),
             new Column<SfRcaReport>("issueCategory", "归类", 160, row -> enumLabel(row.getIssueCategory(), true)),
             new Column<SfRcaReport>("issueLevel", "等级", 160, row -> enumLabel(row.getIssueLevel(), false)),
             new Column<SfRcaReport>("stage", "当前阶段", 160, row -> row.getStage() == null ? "" : SfRcaStage.fromCode(row.getStage()).getLabel()),
             new Column<SfRcaReport>("progress", "流程进度", 160, row -> row.getProgress() == null ? "" : row.getProgress() + "%"),
             new Column<SfRcaReport>("compilerUserName", "编制人", 160, SfRcaReport::getCompilerUserName),
             new Column<SfRcaReport>("compileDate", "编制日期", 160, row -> row.getCompileDate() == null ? "" : DateUtils.parseDateToStr("yyyy-MM-dd", row.getCompileDate()))));
-        SfRcaReport query = new SfRcaReport();
-        query.setReportIds(ids.toArray(new Long[0]));
-        List<SfRcaReport> rows = currentViewExport.orderRows(ids, selectRcaReportList(query), SfRcaReport::getReportId);
+        List<SfRcaReport> rows;
+        if (CurrentViewExportScope.SELECTED.equals(request.getScope()))
+        {
+            if (request.hasAllOnlyConditions()) throw badRequest("导出所选不能同时提交筛选或排序条件");
+            List<Long> ids = currentViewExport.requireIds(request.getReportIds());
+            SfRcaReport query = new SfRcaReport();
+            query.setReportIds(ids.toArray(new Long[0]));
+            rows = currentViewExport.orderRows(ids, selectRcaReportList(query), SfRcaReport::getReportId);
+        }
+        else
+        {
+            if (request.getReportIds() != null && !request.getReportIds().isEmpty())
+                throw badRequest("导出全部不能同时提交报告ID");
+            SfRcaReport query = currentViewQuery(request);
+            rows = new ArrayList<>(selectRcaReportList(query));
+        }
+        sortCurrentViewRows(rows, request.getOrderByColumn(), request.getIsAsc());
+        if (rows.isEmpty()) throw badRequest(CurrentViewExportScope.ALL.equals(request.getScope())
+                ? "当前筛选条件下没有可导出的 RCA" : "请选择要导出的 RCA");
         CurrentViewExcelExporter.export(response, rows, columns, "RCA报告", "RCA报告.xlsx");
+    }
+
+    private SfRcaReport currentViewQuery(SfRcaReportCurrentViewExportRequest request)
+    {
+        SfRcaReport query = new SfRcaReport();
+        query.setReportNo(trimToNull(request.getReportNo()));
+        query.setProjectName(trimToNull(request.getProjectName()));
+        query.setEquipmentKeyword(trimToNull(request.getEquipmentKeyword()));
+        query.setIssueCategory(request.getIssueCategory());
+        query.setIssueLevel(request.getIssueLevel());
+        query.setStatus(request.getStatus());
+        query.setStage(request.getStage());
+        query.setCompilerKeyword(trimToNull(request.getCompilerKeyword()));
+        query.setFilter(trimToNull(request.getFilter()));
+        query.setBeginCompileDate(exportDate(request.getBeginCompileDate(), "开始编制日期"));
+        query.setEndCompileDate(exportDate(request.getEndCompileDate(), "结束编制日期"));
+        return query;
+    }
+
+    private Date exportDate(String value, String label)
+    {
+        if (StringUtils.isEmpty(trim(value))) return null;
+        Date parsed = DateUtils.parseDate(value);
+        if (parsed == null) throw badRequest(label + "格式不正确");
+        return parsed;
+    }
+
+    private void sortCurrentViewRows(List<SfRcaReport> rows, String property, String direction)
+    {
+        String requestedDirection = trim(direction);
+        if (StringUtils.isEmpty(trim(property)) && !StringUtils.isEmpty(requestedDirection))
+            throw badRequest("排序方向必须与排序字段同时提交");
+        if (!StringUtils.isEmpty(requestedDirection)
+                && !List.of("ascending", "descending", "asc", "desc").contains(requestedDirection.toLowerCase()))
+            throw badRequest("排序方向不正确");
+        String key = StringUtils.defaultIfEmpty(trim(property), "reportId");
+        Comparator<SfRcaReport> comparator = switch (key)
+        {
+            case "reportNo" -> Comparator.comparing(SfRcaReport::getReportNo,
+                    Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER));
+            case "projectName" -> Comparator.comparing(SfRcaReport::getProjectName,
+                    Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER));
+            case "issueCategory" -> Comparator.comparing(SfRcaReport::getIssueCategory,
+                    Comparator.nullsLast(Integer::compareTo));
+            case "issueLevel" -> Comparator.comparing(SfRcaReport::getIssueLevel,
+                    Comparator.nullsLast(Integer::compareTo));
+            case "stage" -> Comparator.comparing(SfRcaReport::getStage, Comparator.nullsLast(Integer::compareTo));
+            case "progress" -> Comparator.comparing(SfRcaReport::getProgress, Comparator.nullsLast(Integer::compareTo));
+            case "compilerUserName" -> Comparator.comparing(SfRcaReport::getCompilerUserName,
+                    Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER));
+            case "compileDate" -> Comparator.comparing(SfRcaReport::getCompileDate,
+                    Comparator.nullsLast(Date::compareTo));
+            case "reportId" -> Comparator.comparing(SfRcaReport::getReportId, Comparator.nullsLast(Long::compareTo));
+            default -> throw badRequest("不支持的排序字段：" + key);
+        };
+        boolean ascending = "ascending".equalsIgnoreCase(direction) || "asc".equalsIgnoreCase(direction);
+        rows.sort(ascending ? comparator : comparator.reversed());
+    }
+
+    private String projectJobLabel(SfRcaReport report)
+    {
+        String project = StringUtils.defaultString(trim(report.getProjectName()));
+        String jobNo = StringUtils.defaultString(trim(report.getJobNo()));
+        return project.isEmpty() ? jobNo : jobNo.isEmpty() ? project : project + " / " + jobNo;
+    }
+
+    private ServiceException badRequest(String message)
+    {
+        return new ServiceException(message, HttpStatus.BAD_REQUEST);
     }
 
     @org.springframework.beans.factory.annotation.Autowired
@@ -141,7 +233,7 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
     {
         normalizeQuery(report);
         List<SfRcaReport> rows = reportMapper.selectRcaReportList(report);
-        if (rows != null) rows.forEach(this::enrichProgress);
+        if (rows != null) rows.forEach(this::enrichListProjection);
         return rows;
     }
 
@@ -273,12 +365,32 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
                 optionOffset(pageNum, pageSize), optionPageSize(pageSize)));
     }
 
-    /** 工号只作为可手输文本保存，不混用两类计划主键或改变原项目来源关联。 */
     @Override
-    public List<JSONObject> selectJobNoOptions(String keyword, int pageNum, int pageSize)
+    public List<JSONObject> selectProjectOptions(String keyword, int pageNum, int pageSize, String selectedValue)
     {
-        return reportMapper.selectJobNoOptions(trimToNull(keyword), optionOffset(pageNum, pageSize), optionPageSize(pageSize))
-                .stream().map(jobNo -> new JSONObject().fluentPut("label", jobNo).fluentPut("value", jobNo)).toList();
+        return reportMapper.selectProjectOptions(trimToNull(keyword), trimToNull(selectedValue),
+                optionOffset(pageNum, pageSize), optionPageSize(pageSize)).stream()
+                .map(project -> new JSONObject().fluentPut("label", project).fluentPut("value", project)).toList();
+    }
+
+    /** 工号可手输；选择台账候选时附带来源计划与设备快照供前端回填。 */
+    @Override
+    public List<JSONObject> selectJobNoOptions(String projectName, String keyword, int pageNum, int pageSize,
+            String selectedValue)
+    {
+        String normalizedProject = trimToNull(projectName);
+        if (normalizedProject == null) throw new ServiceException("请先选择项目名称");
+        return reportMapper.selectJobNoOptions(normalizedProject, trimToNull(keyword), trimToNull(selectedValue),
+                optionOffset(pageNum, pageSize), optionPageSize(pageSize)).stream().map(row -> {
+                    JSONObject meta = new JSONObject();
+                    meta.put("projectName", row.get("projectName"));
+                    meta.put("jobNo", row.get("jobNo"));
+                    meta.put("sourcePlanId", row.get("sourcePlanId"));
+                    meta.put("componentName", row.get("componentName"));
+                    meta.put("productType", row.get("productType"));
+                    return new JSONObject().fluentPut("label", row.get("label")).fluentPut("value", row.get("value"))
+                            .fluentPut("meta", meta);
+                }).toList();
     }
 
     @Override
@@ -1736,11 +1848,27 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
         }
         SysWorkflowInstance instance = requireWorkflowInstance(report);
         JSONArray nodes = readNodes(instance.getConfigSnapshot());
+        report.setWorkflowNodes(workflowNodes(nodes));
+        if (isTerminalInstance(instance))
+        {
+            // 终态只在历史中保留最后节点；列表和详情不再暴露活动办理入口或办理人。
+            if (Integer.valueOf(WorkflowInstanceStatus.COMPLETED.getCode()).equals(instance.getInstanceStatus()))
+            {
+                report.setStage(SfRcaStage.COMPLETED.getCode());
+                report.setStatus(SfRcaStatus.CLOSED.getCode());
+            }
+            else
+            {
+                report.setStatus(SfRcaStatus.TERMINATED.getCode());
+            }
+            enrichProgress(report);
+            clearActiveWorkflowProjection(report);
+            return;
+        }
         report.setCurrentNodeCode(instance.getCurrentNodeCode());
         report.setCurrentNodeName(instance.getCurrentNodeName());
         report.setCurrentNodeType(instance.getCurrentNodeType());
         report.setCurrentAssigneeName(instance.getCurrentAssigneeName());
-        report.setWorkflowNodes(workflowNodes(nodes));
         report.setStage(stageForInstance(instance, nodes));
         enrichProgress(report);
         boolean canOperate = workflowInstanceService.isCurrentAssignee(FORM_KEY, instance.getInstanceId(), userId);
@@ -1854,6 +1982,8 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
             report.setStage(SfRcaStage.COMPLETED.getCode());
             report.setStatus(SfRcaStatus.CLOSED.getCode());
         }
+        else if (!Integer.valueOf(WorkflowInstanceStatus.RUNNING.getCode()).equals(instance.getInstanceStatus()))
+            report.setStatus(SfRcaStatus.TERMINATED.getCode());
         else report.setStatus(stage <= 0 ? SfRcaStatus.DRAFT.getCode() : SfRcaStatus.PROCESSING.getCode());
     }
 
@@ -1979,9 +2109,12 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
         {
             SfInternalWitnessPlan plan = internalWitnessPlanMapper.selectInternalWitnessPlanById(report.getSourcePlanId());
             if (plan == null) throw new ServiceException("来源厂内见证计划不存在或已删除");
-            report.setProjectName(plan.getProjectName());
-            report.setJobNo(plan.getJobNo());
+            if (!Objects.equals(trimToNull(report.getProjectName()), trimToNull(plan.getProjectName()))
+                    || !Objects.equals(trimToNull(report.getJobNo()), trimToNull(plan.getJobNo())))
+                throw new ServiceException("来源计划与所选项目、工号不一致，请重新选择工号");
         }
+        else if (reportMapper.countProjectName(report.getProjectName()) <= 0)
+            throw new ServiceException("项目名称不存在，请从项目候选中选择");
         if (report.getProcessDictId() == null) report.setProcessName(null);
         else if (report.getProcessDictId().equals(previousProcessDictId))
             report.setProcessName(previousProcessName);
@@ -2661,6 +2794,29 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
     private List<SfRcaSourcePlanOptionVo> withOptionMeta(List<SfRcaSourcePlanOptionVo> rows) { if (rows == null) return List.of(); for (SfRcaSourcePlanOptionVo row : rows) row.setMeta(new JSONObject().fluentPut("projectName", row.getProjectName()).fluentPut("jobNo", row.getJobNo()).fluentPut("workContactNo", row.getWorkContactNo())); return rows; }
     private JSONArray array(JSONObject object, String key) { if (object == null) return new JSONArray(); JSONArray rows = object.getJSONArray(key); if (rows == null) { rows = new JSONArray(); object.put(key, rows); } return rows; }
     private int requiredInt(JSONObject row, String key, String message) { Integer value = row.getInteger(key); if (value == null) throw new ServiceException(message); return value; }
+    private void enrichListProjection(SfRcaReport report)
+    {
+        enrichProgress(report);
+        if (isFinished(report)) clearActiveWorkflowProjection(report);
+    }
+    private void clearActiveWorkflowProjection(SfRcaReport report)
+    {
+        report.setCurrentNodeCode(null);
+        report.setCurrentNodeName(null);
+        report.setCurrentNodeType(null);
+        report.setCurrentAssigneeIds(null);
+        report.setCurrentAssigneeName(null);
+        report.setCanOperate(false);
+        report.setCanTerminate(false);
+        report.setCanReject(false);
+        report.setCanWithdraw(false);
+        report.setCanInviteAnalysis(false);
+        report.setCanInviteExecutors(false);
+        report.setCanInviteMeasures(false);
+        report.setCanWithdrawAnalysisInvitation(false);
+        report.setCanWithdrawMeasureInvitation(false);
+        report.setSubmitButtonText(null);
+    }
     private void enrichProgress(SfRcaReport report) { int stage = report.getStage() == null ? 0 : report.getStage(); report.setProgress(SfRcaStage.fromCode(stage).getProgress()); }
     private void requireText(String value, String message) { if (StringUtils.isEmpty(trim(value))) throw new ServiceException(message); }
     private void requireTextareaLength(String value, String fieldName) { if (value != null && value.length() > TEXTAREA_MAX_LENGTH) throw new ServiceException(fieldName + "长度不能超过500个字符"); }

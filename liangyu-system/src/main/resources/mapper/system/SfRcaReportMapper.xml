@@ -119,6 +119,8 @@
                r.product_type, r.ncr_no, r.problem_description, r.witness_point_name,
                r.status, r.stage, r.del_flag
         from sf_rca_report r
+        inner join sys_workflow_instance i on i.instance_id = r.workflow_instance_id
+            and i.del_flag = '0' and i.instance_status = 1
         where r.del_flag = '0' and r.status = 2 and r.stage = 5
           and (<if test="selectedValue != null">r.report_id = #{selectedValue} or</if>
                #{keyword} is null or #{keyword} = ''
@@ -193,25 +195,40 @@
         limit #{offset}, #{pageSize}
     </select>
 
-    <!-- 两类计划可能共用同一工号；先合并去重再分页，避免前端去重造成漏页。 -->
-    <select id="selectJobNoOptions" resultType="java.lang.String">
-        select job_no
+    <!-- RCA 来源计划固定为厂内见证计划；项目前端只做检索选择，不允许自行新增。 -->
+    <select id="selectProjectOptions" resultType="java.lang.String">
+        select project_name
         from (
-            select trim(job_no) as job_no
+            select distinct trim(project_name) as project_name
             from sf_internal_witness_plan
-            where del_flag = '0' and trim(job_no) != ''
-            <if test="keyword != null and keyword != ''">
-                and job_no like concat('%', #{keyword}, '%')
-            </if>
-            union
-            select trim(job_no) as job_no
-            from sf_supplier_witness_plan
-            where del_flag = '0' and trim(job_no) != ''
-            <if test="keyword != null and keyword != ''">
-                and job_no like concat('%', #{keyword}, '%')
-            </if>
+            where del_flag = '0' and trim(project_name) != ''
         ) candidate
-        order by job_no
+        where (<if test="selectedValue != null and selectedValue != ''">project_name = #{selectedValue} or</if>
+               #{keyword} is null or #{keyword} = '' or project_name like concat('%', #{keyword}, '%'))
+        order by <if test="selectedValue != null and selectedValue != ''">case when project_name = #{selectedValue} then 0 else 1 end,</if>
+                 project_name
+        limit #{offset}, #{pageSize}
+    </select>
+
+    <select id="countProjectName" resultType="int">
+        select count(1) from sf_internal_witness_plan
+        where del_flag = '0' and trim(project_name) = #{projectName}
+    </select>
+
+    <!-- 同项目同工号只返回一个厂内计划候选，供前端绑定 source_plan_id 并回填快照。 -->
+    <select id="selectJobNoOptions" resultType="java.util.LinkedHashMap">
+        select trim(job_no) as jobNo, trim(job_no) as label, trim(job_no) as value,
+               max(plan_id) as sourcePlanId,
+               substring_index(group_concat(coalesce(component_name, '') order by plan_id desc separator '||'), '||', 1) as componentName,
+               substring_index(group_concat(coalesce(product_type, '') order by plan_id desc separator '||'), '||', 1) as productType,
+               trim(project_name) as projectName
+        from sf_internal_witness_plan
+        where del_flag = '0' and trim(project_name) = #{projectName} and trim(job_no) != ''
+          and (<if test="selectedValue != null and selectedValue != ''">trim(job_no) = #{selectedValue} or</if>
+               #{keyword} is null or #{keyword} = '' or job_no like concat('%', #{keyword}, '%'))
+        group by trim(project_name), trim(job_no)
+        order by <if test="selectedValue != null and selectedValue != ''">case when trim(job_no) = #{selectedValue} then 0 else 1 end,</if>
+                 trim(job_no)
         limit #{offset}, #{pageSize}
     </select>
 
