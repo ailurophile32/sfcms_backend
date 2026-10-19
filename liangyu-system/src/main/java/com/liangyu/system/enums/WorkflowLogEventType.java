@@ -22,7 +22,9 @@ public enum WorkflowLogEventType
     SYSTEM_CANCEL(14, null, "系统取消"),
     SYSTEM_COMPLETE(15, null, "系统办结"),
     TERMINATE(16, "terminate", "终止"),
-    ROLLBACK(17, "rollback", "回退");
+    ROLLBACK(17, "rollback", "回退"),
+    /** 节点内保存表单的字段变化；不是可配置按钮，不参与动作编码映射。 */
+    SAVE(18, null, "保存");
 
     private final int code;
     private final String action;

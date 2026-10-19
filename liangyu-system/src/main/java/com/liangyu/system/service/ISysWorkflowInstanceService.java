@@ -6,6 +6,7 @@ import com.liangyu.system.domain.SysWorkflowConfigSnapshot;
 import com.liangyu.system.domain.SysWorkflowTask;
 import com.liangyu.system.domain.SysWorkflowLog;
 import com.liangyu.system.domain.SysWorkflowMessage;
+import com.liangyu.system.domain.vo.WorkflowFormFieldChange;
 import com.alibaba.fastjson2.JSONObject;
 import java.util.List;
 import java.util.Map;
@@ -181,6 +182,15 @@ public interface ISysWorkflowInstanceService
 
     /** 查询单个流程实例的时间线日志。 */
     List<SysWorkflowLog> selectWorkflowLogsByInstanceId(Long instanceId);
+
+    /**
+     * 把节点内一次表单保存的字段变化追加为"保存"流程日志。
+     *
+     * 或签节点多名办理人都能改同一表单，流转日志只记录最终提交人；由业务在加锁读出旧数据和写库之间
+     * 比对后调用，与业务写库同事务。无变化或实例已结束时不写，source 为保存入口名称（暂存、提交、协填保存等）。
+     */
+    void recordFormSave(Long instanceId, Long operatorUserId, String operator, String source,
+            List<WorkflowFormFieldChange> changes);
 
     /** 逻辑删除流程实例。 */
     int deleteWorkflowInstanceByIds(Long[] instanceIds);

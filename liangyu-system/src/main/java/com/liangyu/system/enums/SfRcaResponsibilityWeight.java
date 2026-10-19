@@ -11,6 +11,7 @@ public enum SfRcaResponsibilityWeight
     private final int code; private final String label;
     SfRcaResponsibilityWeight(int code, String label) { this.code = code; this.label = label; }
     public int getCode() { return code; }
+    public String getLabel() { return label; }
     /** 非法编码直接阻断责任权重写入。 */
     public static SfRcaResponsibilityWeight fromCode(int code) { return Arrays.stream(values()).filter(v -> v.code == code).findFirst().orElseThrow(() -> new IllegalArgumentException("未知 RCA 责任权重编码: " + code)); }
     /** 返回前端统一选项元数据。 */

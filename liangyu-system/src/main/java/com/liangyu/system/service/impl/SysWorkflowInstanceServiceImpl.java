@@ -14,6 +14,8 @@ import com.liangyu.system.domain.SysWorkflowMessage;
 import com.liangyu.system.domain.SysWorkflowMessageRecipient;
 import com.liangyu.system.domain.SysNotificationRule;
 import com.liangyu.system.domain.SysWorkflowTask;
+import com.liangyu.system.domain.vo.WorkflowFormFieldChange;
+import com.liangyu.system.utils.WorkflowFormDiff;
 import com.liangyu.system.enums.WorkflowConfigStatus;
 import com.liangyu.system.enums.WorkflowInstanceStatus;
 import com.liangyu.system.enums.WorkflowSignMode;
@@ -2398,6 +2400,26 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     {
         requireExisting(instanceId);
         return workflowLogMapper.selectWorkflowLogsByInstanceId(instanceId);
+    }
+
+    @Override
+    @Transactional
+    public void recordFormSave(Long instanceId, Long operatorUserId, String operator, String source,
+            List<WorkflowFormFieldChange> changes)
+    {
+        // 无字段变化不落日志，避免"点了保存但没改"淹没流转记录。
+        if (instanceId == null || changes == null || changes.isEmpty()) return;
+        SysWorkflowInstance instance = requireExisting(instanceId);
+        if (!Integer.valueOf(WorkflowInstanceStatus.RUNNING.getCode()).equals(instance.getInstanceStatus())) return;
+        // 协填人员只有通知记录没有真实待办，查不到任务时按实例当前节点落日志，仍保留操作人和字段明细。
+        SysWorkflowTask task = workflowTaskMapper.selectPendingWorkflowTask(instance.getInstanceId(),
+                instance.getCurrentNodeRound(), operatorUserId, RECORD_TYPE_TASK,
+                WorkflowTaskStatus.PENDING.getCode(), NOTIFY_STATUS_ACTIVE);
+        JSONObject detail = new JSONObject();
+        detail.put("source", source);
+        detail.put("changes", changes);
+        insertLog(instance, task, WorkflowLogEventType.SAVE, WorkflowLogResultType.HANDLED, 0, operatorUserId,
+                operator, WorkflowFormDiff.summarize(source, changes), null, detail.toJSONString());
     }
 
     @Override

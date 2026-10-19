@@ -11,6 +11,7 @@ public enum SfRcaCloseResult
     private final int code; private final String label; private final String color;
     SfRcaCloseResult(int code, String label, String color) { this.code = code; this.label = label; this.color = color; }
     public int getCode() { return code; }
+    public String getLabel() { return label; }
     /** 非法编码直接阻断关闭验证写入。 */
     public static SfRcaCloseResult fromCode(int code) { return Arrays.stream(values()).filter(v -> v.code == code).findFirst().orElseThrow(() -> new IllegalArgumentException("未知 RCA 关闭验证结果编码: " + code)); }
     /** 返回前端统一选项元数据。 */
