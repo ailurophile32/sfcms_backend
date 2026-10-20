@@ -1,6 +1,7 @@
 package com.liangyu.web.controller.basic;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -19,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.util.ReflectionTestUtils;
 import com.liangyu.common.exception.ServiceException;
+import com.liangyu.common.utils.poi.ExcelUtil;
 import com.liangyu.system.domain.SfDictData;
 import com.liangyu.system.domain.SfSupervisionAgreement;
 import com.liangyu.system.domain.vo.SfSupervisionAgreementExportRequest;
@@ -26,15 +28,32 @@ import com.liangyu.system.service.ISfDictDataService;
 import com.liangyu.system.service.ISfSupervisionAgreementService;
 
 /**
- * 监造协议台账业务完整导出契约测试。
+ * 监造协议台账 Excel 导入模板和完整导出契约测试。
  *
- * 功能职责：锁定用户已确认的原/export固定15列表头、顺序和人员/分解状态显示值。
- * 输入：原业务完整导出接口和一条台账快照。
- * 输出：固定15列且使用页面可读显示值的Excel。
- * 约束：当前视图列配置不得改变该固定契约。
+ * 功能职责：锁定导入模板列范围及原/export固定15列表头、顺序和显示值。
+ * 输入：导入模板及原业务完整导出接口的一条台账快照。
+ * 输出：模板排除系统维护列，完整导出保留固定15列及页面可读显示值。
+ * 约束：当前视图列配置不得改变原业务完整导出契约。
  */
 class SfSupervisionAgreementCompleteExportContractTest
 {
+    @Test
+    void importTemplateOmitsSourceFileAndReminderStatus() throws Exception
+    {
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        new ExcelUtil<>(SfSupervisionAgreement.class)
+            .importTemplateExcel(response, "监造协议台账", workbook -> {});
+
+        try (Workbook workbook = WorkbookFactory.create(new ByteArrayInputStream(response.getContentAsByteArray())))
+        {
+            Row header = workbook.getSheetAt(0).getRow(0);
+            List<String> actual = IntStream.range(0, header.getLastCellNum())
+                .mapToObj(index -> header.getCell(index).getStringCellValue()).toList();
+            assertFalse(actual.contains("来源文件名称"));
+            assertFalse(actual.contains("提醒状态"));
+        }
+    }
+
     @Test
     void completeExportKeepsConfirmedFifteenColumnsAndDisplayValues() throws Exception
     {

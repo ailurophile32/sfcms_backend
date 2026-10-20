@@ -702,6 +702,9 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
             {
                 agreement.setAgreementId(existed.getAgreementId());
                 preserveAttachments(agreement, existed);
+                // 这两列不再由导入文件提供，覆盖导入必须保留台账原值。
+                agreement.setSourceFileName(existed.getSourceFileName());
+                agreement.setRemindStatus(existed.getRemindStatus());
                 agreement.setUpdateBy(operName);
                 agreement.setUpdateTime(DateUtils.getNowDate());
                 if (agreementMapper.updateSupervisionAgreement(agreement) <= 0) throw new ServiceException("协议未成功更新");

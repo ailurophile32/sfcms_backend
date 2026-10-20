@@ -105,12 +105,12 @@ public class SfSupervisionAgreement extends BaseEntity
     private String attachmentJson;
 
     /** 来源文件名称 */
-    @Excel(name = "来源文件名称")
+    @Excel(name = "来源文件名称", type = Type.EXPORT)
     @Size(max = 255, message = "来源文件名称长度不能超过255个字符")
     private String sourceFileName;
 
     /** 提醒状态：0未提醒 1已提醒 2已处理 */
-    @Excel(name = "提醒状态", readConverterExp = "0=未提醒,1=已提醒,2=已处理", comment = "仅可填写：未提醒、已提醒、已处理。")
+    @Excel(name = "提醒状态", type = Type.EXPORT, readConverterExp = "0=未提醒,1=已提醒,2=已处理")
     private String remindStatus;
 
     /** 删除标记：0未删除，删除后写入本行协议ID */

@@ -49,13 +49,11 @@ public class SfImportTemplateService
                 rules.put("厂内工号及容量", "必填，最多100字符；与项目名称共同判重。示例：A123 1000MW。");
                 rules.put("项目名称", "必填，最多200字符，与厂内工号及容量共同判重。");
                 rules.put("需重点关注内容", "可填，最多1000字符。");
-                rules.put("来源文件名称", "可填，最多255字符，仅名称不上传附件。");
                 businessOptions(options, menuId, "监造协议/ITP/MQCP签订情况", "agreement_status");
                 businessOptions(options, menuId, "监理方", "supervisor_party");
                 allowNew = Set.of("监造协议/ITP/MQCP签订情况", "监理方");
                 options.put("见证计划分解情况", List.of("未分解", "部分分解", "已分解"));
                 options.put("含A、B类见证点", List.of("是", "否"));
-                options.put("提醒状态", List.of("未提醒", "已提醒", "已处理"));
             }
             case "component" -> {
                 note = "弹窗选择归入计划年月（yyyy-MM），文件日期不会改变归属年月。默认不覆盖同月已有明细；清空后导入须具备删除权限，整批失败保留原计划。";
