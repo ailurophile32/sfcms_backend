@@ -24,7 +24,7 @@ public class SysTableColumnDefaultItem
     @Size(max = 128, message = "系统显示名称长度不能超过128个字符")
     private String displayName;
 
-    @Min(value = 80, message = "列宽不能小于80")
+    @Min(value = 56, message = "列宽不能小于56")
     @Max(value = 2000, message = "列宽不能大于2000")
     private Integer columnWidth;
 

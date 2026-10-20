@@ -51,8 +51,6 @@ public class SysTableColumnPreferenceServiceImpl implements ISysTableColumnPrefe
 
     private static final int MAX_BATCH_SIZE = 200;
 
-    private static final int MIN_COLUMN_WIDTH = 80;
-
     private static final int MAX_COLUMN_WIDTH = 2000;
 
     private final SysTableColumnPreferenceMapper preferenceMapper;
@@ -134,7 +132,7 @@ public class SysTableColumnPreferenceServiceImpl implements ISysTableColumnPrefe
             visibilityOverrides.put(columnKey, item.getColumnVisible());
             if (item.getColumnWidth() != null)
             {
-                validateWidth(item.getColumnWidth());
+                validateWidth(normalizedTableName, columnKey, item.getColumnWidth());
             }
             validateDefaultSettings(item);
             String displayName = normalizeDisplayName(item.getDisplayName());
@@ -445,7 +443,7 @@ public class SysTableColumnPreferenceServiceImpl implements ISysTableColumnPrefe
         {
             String columnKey = validateColumnKey(tableName, item);
             validateDuplicateColumnKey(columnKeys, columnKey);
-            validateWidth(item.getColumnWidth());
+            validateWidth(tableName, columnKey, item.getColumnWidth());
             SysTableColumnOverride override = createOverride(tableName, userId, username, columnKey);
             override.setColumnWidth(item.getColumnWidth());
             overrides.add(override);
@@ -592,11 +590,12 @@ public class SysTableColumnPreferenceServiceImpl implements ISysTableColumnPrefe
     }
 
     /** 校验 WIDTH 模式列宽范围。 */
-    private void validateWidth(Integer width)
+    private void validateWidth(String tableName, String columnKey, Integer width)
     {
-        if (width == null || width < MIN_COLUMN_WIDTH || width > MAX_COLUMN_WIDTH)
+        int minWidth = TableConfigurationRegistry.getColumnMinWidth(tableName, columnKey);
+        if (width == null || width < minWidth || width > MAX_COLUMN_WIDTH)
         {
-            throw new ServiceException("列宽必须在80到2000之间");
+            throw new ServiceException("列宽必须在" + minWidth + "到2000之间");
         }
     }
 
@@ -722,7 +721,7 @@ public class SysTableColumnPreferenceServiceImpl implements ISysTableColumnPrefe
             }
             if (preference.getColumnWidth() != null)
             {
-                validateWidth(preference.getColumnWidth());
+                validateWidth(tableName, preference.getColumnKey(), preference.getColumnWidth());
             }
             validateSettingsValues(preference.getColumnVisible(),
                     preference.getColumnPosition(), preference.getColumnOrder());

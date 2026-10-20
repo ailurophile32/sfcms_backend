@@ -21,7 +21,7 @@ public class SysTableColumnPreferenceItem
     @Size(max = 128, message = "列标识长度不能超过128个字符")
     private String columnKey;
 
-    @Min(value = 80, message = "列宽不能小于80")
+    @Min(value = 56, message = "列宽不能小于56")
     @Max(value = 2000, message = "列宽不能大于2000")
     private Integer columnWidth;
 

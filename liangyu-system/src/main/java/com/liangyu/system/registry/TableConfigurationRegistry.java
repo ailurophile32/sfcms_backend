@@ -20,6 +20,14 @@ import com.liangyu.common.exception.ServiceException;
  */
 public final class TableConfigurationRegistry
 {
+    private static final String SUPERVISION_AGREEMENT_TABLE = "basic-supervision-agreement";
+
+    /** 返回已注册列允许的最小宽度；监造协议序号列可容纳三位数时收窄。 */
+    public static int getColumnMinWidth(String tableName, String columnKey)
+    {
+        return SUPERVISION_AGREEMENT_TABLE.equals(tableName) && "tableLineNo".equals(columnKey) ? 56 : 80;
+    }
+
     private static final Map<String, TableDefinition> REGISTERED_TABLES = createRegistry();
 
     private TableConfigurationRegistry()

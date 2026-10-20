@@ -477,6 +477,26 @@ class SysTableColumnPreferenceServiceImplTest
     }
 
     @Test
+    void supervisionAgreementSerialAllowsNarrowWidthOnlyWithinItsOwnTable()
+    {
+        SysTableColumnPreferenceMapper mapper = mock(SysTableColumnPreferenceMapper.class);
+        SysTableColumnPreferenceServiceImpl service = new SysTableColumnPreferenceServiceImpl(mapper);
+
+        service.savePreference("basic-supervision-agreement", 7L, "tester",
+                widthRequest("tableLineNo", 56));
+        verify(mapper).upsertUserWidths(anyList());
+
+        ServiceException tooNarrow = assertThrows(ServiceException.class,
+                () -> service.savePreference("basic-supervision-agreement", 7L, "tester",
+                        widthRequest("tableLineNo", 55)));
+        assertEquals("列宽必须在56到2000之间", tooNarrow.getMessage());
+        ServiceException otherColumn = assertThrows(ServiceException.class,
+                () -> service.savePreference("basic-supervision-agreement", 7L, "tester",
+                        widthRequest("factoryJobNoCapacity", 56)));
+        assertEquals("列宽必须在80到2000之间", otherColumn.getMessage());
+    }
+
+    @Test
     void rejectsDuplicateColumnKeys()
     {
         SysTableColumnPreferenceServiceImpl service = serviceWithMockMapper();
