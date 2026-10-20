@@ -40,6 +40,7 @@ import com.liangyu.framework.web.service.AuthAuditRecorder;
 import com.liangyu.system.domain.vo.RouterVo;
 import com.liangyu.system.service.ISysDeptService;
 import com.liangyu.system.service.ISysMenuService;
+import com.liangyu.system.service.ISysUserService;
 import com.liangyu.system.service.IWorkflowDynamicPermissionService;
 
 /**
@@ -60,6 +61,9 @@ public class SysLoginController
 
     @Autowired
     private ISysMenuService menuService;
+
+    @Autowired
+    private ISysUserService userService;
 
     @Autowired
     private ISysDeptService deptService;
@@ -334,6 +338,13 @@ public class SysLoginController
     {
         LoginUser loginUser = SecurityUtils.getLoginUser();
         SysUser user = loginUser.getUser();
+        // 管理员修改姓名后，旧 token 中的用户快照仍是登录时的昵称。
+        SysUser latestUser = userService.selectUserById(user.getUserId());
+        if (latestUser != null && !java.util.Objects.equals(user.getNickName(), latestUser.getNickName()))
+        {
+            user.setNickName(latestUser.getNickName());
+            tokenService.setLoginUser(loginUser);
+        }
         // 角色集合
         Set<String> roles = permissionService.getRolePermission(user);
         // 权限集合
