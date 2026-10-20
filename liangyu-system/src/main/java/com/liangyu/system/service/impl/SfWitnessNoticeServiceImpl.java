@@ -13,6 +13,8 @@ import com.liangyu.system.domain.SfInternalWitnessPlan;
 import com.liangyu.system.domain.SfSupplierWitnessPlan;
 import com.liangyu.system.domain.SfWitnessNotice;
 import com.liangyu.system.domain.SysWorkflowInstance;
+import com.liangyu.system.utils.WorkflowHistoryRoundSupport;
+import com.liangyu.system.utils.WorkflowBusinessFormAudit;
 import com.liangyu.system.domain.SysWorkflowTask;
 import com.liangyu.system.domain.vo.CurrentViewExportScope;
 import com.liangyu.system.domain.vo.ExportViewColumn;
@@ -468,6 +470,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
                 group.getJSONArray("tasks").add(workflowTask(task));
             }
         }
+        WorkflowHistoryRoundSupport.applySignModes(grouped.values(), instance, tasks);
         rounds.addAll(grouped.values());
         return result;
     }
@@ -519,11 +522,12 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public int updateWitnessNotice(SfWitnessNotice notice, String operName, Long userId,
             boolean hasDraftMenuPermission)
     {
         checkBody(notice);
-        SfWitnessNotice old = requireExisting(notice.getNoticeId());
+        SfWitnessNotice old = requireLockedExisting(notice.getNoticeId());
         requireEditable(old);
         requireExpectedStage(old, notice);
         if (old.getWorkflowInstanceId() != null)
@@ -540,7 +544,10 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         syncCustomerWitnessFromCustomerAttendance(notice, old);
         notice.setUpdateBy(operName);
         notice.setVersion((old.getVersion() == null ? 0 : old.getVersion()) + 1);
-        return witnessNoticeMapper.updateWitnessNotice(notice);
+        int rows = witnessNoticeMapper.updateWitnessNotice(notice);
+        if (rows > 0 && old.getWorkflowInstanceId() != null) recordFormChange(WorkflowBusinessFormAudit.capture(old),
+                requireLockedExisting(old.getNoticeId()), userId, operName, "暂存");
+        return rows;
     }
 
     @Override
@@ -611,7 +618,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         requireExpectedStage(current, incoming);
         requireCanOperate(current, userId, "提交", hasDraftSubmitPermission);
         requireLinkedSourceBeforeStart(current);
-        current = saveIncoming(current, incoming, operName);
+        current = saveIncoming(current, incoming, operName, userId, "提交");
         syncSupplierWitnessFromSource(current);
         syncCustomerWitnessFromCustomerAttendance(current, current);
         backfillCloseAuditSnapshot(current, operName);
@@ -653,7 +660,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         {
             throw new ServiceException("流程尚未启动，不能退回");
         }
-        current = saveIncoming(current, incoming, operName);
+        current = saveIncoming(current, incoming, operName, userId, "退回");
         SysWorkflowInstance active = requireWorkflowInstance(current);
         int nodeIndex = active.getCurrentNodeIndex() == null ? 0 : active.getCurrentNodeIndex();
         if (nodeIndex <= 0)
@@ -681,7 +688,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         {
             throw new ServiceException("流程尚未启动，不能回退");
         }
-        current = saveIncoming(current, incoming, operName);
+        current = saveIncoming(current, incoming, operName, userId, "回退");
         SysWorkflowInstance active = requireWorkflowInstance(current);
         int nodeIndex = active.getCurrentNodeIndex() == null ? 0 : active.getCurrentNodeIndex();
         SysWorkflowInstance instance = workflowInstanceService.rollbackWorkflowInstance(
@@ -1014,20 +1021,24 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         notice.setAttachmentJson(defaultJsonArray(source.getAttachmentJson()));
     }
 
-    private SfWitnessNotice saveIncoming(SfWitnessNotice current, SfWitnessNotice incoming, String operName)
+    private SfWitnessNotice saveIncoming(SfWitnessNotice current, SfWitnessNotice incoming, String operName, Long userId, String source)
     {
         if (incoming == null)
         {
             return current;
         }
+        JSONObject before = current.getWorkflowInstanceId() == null ? null : WorkflowBusinessFormAudit.capture(current);
         mergeStableFields(incoming, current);
         normalize(incoming);
         syncSupplierWitnessFromSource(incoming);
         syncCustomerWitnessFromCustomerAttendance(incoming, current);
         incoming.setUpdateBy(operName);
         incoming.setVersion((current.getVersion() == null ? 0 : current.getVersion()) + 1);
-        witnessNoticeMapper.updateWitnessNotice(incoming);
-        return requireLockedExisting(current.getNoticeId());
+        if (witnessNoticeMapper.updateWitnessNotice(incoming) <= 0)
+            throw new ServiceException("表单保存失败，请刷新后重试");
+        SfWitnessNotice saved = requireLockedExisting(current.getNoticeId());
+        recordFormChange(before, saved, userId, operName, source);
+        return saved;
     }
 
     /**
@@ -2012,5 +2023,13 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
     private String trim(String value)
     {
         return value == null ? "" : value.trim();
+    }
+
+    /** 在业务保存与流程推进之间追加差异；外层事务失败时业务和审计一起回滚，日志归属原节点。 */
+    private void recordFormChange(JSONObject before, SfWitnessNotice current, Long userId, String operName, String source)
+    {
+        if (current.getWorkflowInstanceId() == null) return;
+        workflowInstanceService.recordFormSave(current.getWorkflowInstanceId(), userId, operName, source,
+                WorkflowBusinessFormAudit.diff(BusinessFormKey.WITNESS_NOTICE, before, WorkflowBusinessFormAudit.capture(current)));
     }
 }

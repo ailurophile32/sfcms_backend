@@ -46,6 +46,7 @@ import com.liangyu.system.enums.WorkflowNodeType;
 import com.liangyu.system.enums.WorkflowTaskStatus;
 import com.liangyu.system.enums.WorkflowTaskRecordType;
 import com.liangyu.system.utils.WorkflowFormDiff;
+import com.liangyu.system.utils.WorkflowHistoryRoundSupport;
 import com.liangyu.system.mapper.SfRcaReportMapper;
 import com.liangyu.system.mapper.SfInternalWitnessPlanMapper;
 import com.liangyu.system.mapper.SfKnowledgeDocumentMapper;
@@ -342,7 +343,8 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
         result.put("logs", workflowInstanceService.selectWorkflowLogsByInstanceId(instance.getInstanceId()));
         result.put("messages", workflowInstanceService.selectWorkflowMessagesByInstanceId(instance.getInstanceId(), null));
         Map<Integer, JSONObject> grouped = new LinkedHashMap<>();
-        for (SysWorkflowTask task : safeTasks(workflowInstanceService.selectWorkflowTaskHistory(instance.getInstanceId())))
+        List<SysWorkflowTask> tasks = safeTasks(workflowInstanceService.selectWorkflowTaskHistory(instance.getInstanceId()));
+        for (SysWorkflowTask task : tasks)
         {
             if (!shouldShowCurrentRcaAssistTask(task, analysisParticipants, measureRows))
             {
@@ -351,6 +353,7 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
             JSONObject round = grouped.computeIfAbsent(task.getNodeRound(), key -> workflowRound(task));
             round.getJSONArray("tasks").add(workflowTask(task, analysisParticipants, measureRows));
         }
+        WorkflowHistoryRoundSupport.applySignModes(grouped.values(), instance, tasks);
         result.getJSONArray("rounds").addAll(grouped.values());
         return result;
     }

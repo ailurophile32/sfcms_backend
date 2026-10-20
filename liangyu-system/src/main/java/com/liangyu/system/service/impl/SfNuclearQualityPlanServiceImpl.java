@@ -16,6 +16,8 @@ import com.liangyu.system.mapper.SfNuclearQualityPlanEditRecordMapper;
 import com.liangyu.system.utils.SfNuclearQualityPlanSnapshot;
 import com.liangyu.system.domain.SfCnncQualityPlanChange;
 import com.liangyu.system.domain.SysWorkflowInstance;
+import com.liangyu.system.utils.WorkflowHistoryRoundSupport;
+import com.liangyu.system.utils.WorkflowBusinessFormAudit;
 import com.liangyu.system.domain.SysWorkflowTask;
 import com.liangyu.system.domain.vo.CurrentViewExportScope;
 import com.liangyu.system.domain.vo.ExportViewColumn;
@@ -559,6 +561,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
                 group.getJSONArray("tasks").add(workflowTask(task));
             }
         }
+        WorkflowHistoryRoundSupport.applySignModes(grouped.values(), instance, tasks);
         rounds.addAll(grouped.values());
         return result;
     }
@@ -855,7 +858,12 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         ensurePlanUnique(plan);
         plan.setUpdateBy(operName);
         int rows = planMapper.updateNuclearQualityPlan(plan);
-        if (rows > 0) appendBodyEditRecord(old, plan, operName, userId);
+        if (rows > 0)
+        {
+            appendBodyEditRecord(old, plan, operName, userId);
+            if (old.getWorkflowInstanceId() != null) recordFormChange(WorkflowBusinessFormAudit.capture(old), requireLockedExisting(plan.getPlanId()),
+                    userId, operName, "暂存");
+        }
         return rows;
     }
 
@@ -934,7 +942,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         SfNuclearQualityPlan current = requireLockedExisting(planId);
         requireExpectedStage(current, plan);
         requireCanOperate(current, userId, "提交/审批", hasDraftSubmitPermission);
-        current = saveIncoming(current, plan, operName, userId, true);
+        current = saveIncoming(current, plan, operName, userId, true, "提交");
         int stage = current.getStage() == null ? STAGE_IMPORT_DISTRIBUTION : current.getStage();
         JSONObject form = readForm(current.getFormJson());
         String nodeCode = currentNodeCode(current);
@@ -1029,7 +1037,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         SfNuclearQualityPlan current = requireLockedExisting(planId);
         requireExpectedStage(current, plan);
         requireCanOperate(current, userId, "退回");
-        current = saveIncoming(current, plan, operName, userId, false);
+        current = saveIncoming(current, plan, operName, userId, false, "退回");
         int stage = current.getStage() == null ? STAGE_IMPORT_DISTRIBUTION : current.getStage();
         String nodeCode = currentNodeCode(current);
         if (!canRejectCurrentNode(stage, nodeCode))
@@ -1053,7 +1061,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         SfNuclearQualityPlan current = requireLockedExisting(planId);
         requireExpectedStage(current, plan);
         requireCanOperate(current, userId, "回退");
-        current = saveIncoming(current, plan, operName, userId, false);
+        current = saveIncoming(current, plan, operName, userId, false, "回退");
         int nodeIndex = (current.getStage() == null ? STAGE_IMPORT_DISTRIBUTION : current.getStage()) - 1;
         SysWorkflowInstance instance = workflowInstanceService.rollbackWorkflowInstance(
                 requireInstanceId(current), nodeIndex, plan == null ? null : plan.getRollbackTargetNodeCode(),
@@ -1271,7 +1279,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     }
 
     private SfNuclearQualityPlan saveIncoming(SfNuclearQualityPlan current, SfNuclearQualityPlan incoming, String operName, Long userId,
-            boolean validateSubmit)
+            boolean validateSubmit, String source)
     {
         // 只合并本次页面输入，流程身份、状态和阶段始终保留服务端锁定值。
         if (isFinished(current))
@@ -1294,7 +1302,10 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             }
             ensurePlanUnique(incoming);
             incoming.setUpdateBy(operName);
-            planMapper.updateNuclearQualityPlan(incoming);
+            if (planMapper.updateNuclearQualityPlan(incoming) <= 0)
+                throw new ServiceException("质量计划保存失败，请刷新后重试");
+            if (current.getWorkflowInstanceId() != null) recordFormChange(WorkflowBusinessFormAudit.capture(current), requireLockedExisting(current.getPlanId()),
+                    userId, operName, source);
             appendBodyEditRecord(current, incoming, operName, userId);
             current = requireExisting(current.getPlanId());
         }
@@ -3328,5 +3339,13 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     {
         return value == null ? "" : value.replace('\u00A0', ' ').replace('\u3000', ' ')
                 .replace('\u200B', ' ').replace('\uFEFF', ' ').trim();
+    }
+
+    /** 在业务保存与流程推进之间追加差异；外层事务失败时业务和审计一起回滚，日志归属原节点。 */
+    private void recordFormChange(JSONObject before, SfNuclearQualityPlan current, Long userId, String operName, String source)
+    {
+        if (current.getWorkflowInstanceId() == null) return;
+        workflowInstanceService.recordFormSave(current.getWorkflowInstanceId(), userId, operName, source,
+                WorkflowBusinessFormAudit.diff(BusinessFormKey.NUCLEAR_QUALITY_PLAN, before, WorkflowBusinessFormAudit.capture(current)));
     }
 }

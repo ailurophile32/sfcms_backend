@@ -72,6 +72,8 @@ import com.liangyu.common.utils.poi.ExcelUtil;
 import com.liangyu.system.domain.SfWorkContact;
 import com.liangyu.system.domain.SfWorkContactAttachmentReceipt;
 import com.liangyu.system.domain.SysWorkflowInstance;
+import com.liangyu.system.utils.WorkflowHistoryRoundSupport;
+import com.liangyu.system.utils.WorkflowBusinessFormAudit;
 import com.liangyu.system.domain.SysWorkflowTask;
 import com.liangyu.system.domain.dto.SfWorkContactProcessRequest;
 import com.liangyu.system.domain.dto.SfWorkContactTerminateRequest;
@@ -644,6 +646,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
                 group.getJSONArray("tasks").add(workflowHistoryTask(task));
             }
         }
+        WorkflowHistoryRoundSupport.applySignModes(grouped.values(), instance, tasks);
         rounds.addAll(grouped.values());
         return result;
     }
@@ -891,6 +894,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         {
             throw new ServiceException("项目经理协调节点不能提交业务回复附件");
         }
+        JSONObject before = WorkflowBusinessFormAudit.capture(contact);
         if (nodeIndex == 0)
         {
             mergeInformationEntry(contact, request.getInformation());
@@ -913,6 +917,10 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
             }
             saveProcessingRevision(contact, operName);
         }
+        // 两个固定 UPDATE 已成功写入 contact 中的业务字段；必须在推进前归入本次填报轮次。
+        workflowInstanceService.recordFormSave(instance.getInstanceId(), currentUserId, operName, "提交",
+                WorkflowBusinessFormAudit.diff(BusinessFormKey.WORK_CONTACT, before,
+                        WorkflowBusinessFormAudit.capture(contact)));
         return workflowInstanceService.advanceWorkflowInstance(instance.getInstanceId(), nodeIndex, action,
                 currentUserId, operName, opinion, operName, request.getAdditionalTargetAssigneeIds());
     }

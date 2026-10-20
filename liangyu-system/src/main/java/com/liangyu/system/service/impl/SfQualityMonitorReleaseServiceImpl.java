@@ -20,6 +20,8 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import com.liangyu.system.domain.SfQualityMonitorRelease;
 import com.liangyu.system.domain.SysWorkflowInstance;
+import com.liangyu.system.utils.WorkflowHistoryRoundSupport;
+import com.liangyu.system.utils.WorkflowBusinessFormAudit;
 import com.liangyu.system.domain.SysWorkflowTask;
 import com.liangyu.system.domain.vo.SfQualityMonitorReleaseExportVo;
 import com.liangyu.system.enums.BusinessFormKey;
@@ -176,6 +178,7 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
                 group.getJSONArray("tasks").add(workflowTask(task));
             }
         }
+        WorkflowHistoryRoundSupport.applySignModes(grouped.values(), instance, tasks);
         rounds.addAll(grouped.values());
         return result;
     }
@@ -291,7 +294,10 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
         normalize(release);
         ensureReleaseNoUnique(release);
         release.setUpdateBy(operName);
-        return releaseMapper.updateQualityMonitorRelease(release);
+        int rows = releaseMapper.updateQualityMonitorRelease(release);
+        if (rows > 0 && old.getWorkflowInstanceId() != null) recordFormChange(WorkflowBusinessFormAudit.capture(old),
+                requireLockedExisting(old.getReleaseId()), userId, operName, "暂存");
+        return rows;
     }
 
     @Override
@@ -323,7 +329,7 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
         SfQualityMonitorRelease current = requireLockedExisting(releaseId);
         requireExpectedStage(current, incoming);
         requireCanOperate(current, userId, "提交/审批", hasDraftSubmitPermission);
-        current = saveIncoming(current, incoming, operName);
+        current = saveIncoming(current, incoming, operName, userId, "提交");
         String sectionKey = currentSectionKey(current);
         if (SECTION_LOGISTICS_BASIC.equals(sectionKey))
         {
@@ -388,7 +394,7 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
         SfQualityMonitorRelease current = requireLockedExisting(releaseId);
         requireExpectedStage(current, incoming);
         requireCanOperate(current, userId, "退回");
-        current = saveIncoming(current, incoming, operName);
+        current = saveIncoming(current, incoming, operName, userId, "退回");
         int stage = current.getStage() == null ? STAGE_LOGISTICS_START : current.getStage();
         if (!canRejectCurrentNode(current))
         {
@@ -411,7 +417,7 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
         SfQualityMonitorRelease current = requireLockedExisting(releaseId);
         requireExpectedStage(current, incoming);
         requireCanOperate(current, userId, "回退");
-        current = saveIncoming(current, incoming, operName);
+        current = saveIncoming(current, incoming, operName, userId, "回退");
         int nodeIndex = (current.getStage() == null ? STAGE_LOGISTICS_START : current.getStage()) - 1;
         SysWorkflowInstance instance = workflowInstanceService.rollbackWorkflowInstance(
                 requireInstanceId(current), nodeIndex, incoming == null ? null : incoming.getRollbackTargetNodeCode(),
@@ -840,12 +846,13 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
     }
 
     private SfQualityMonitorRelease saveIncoming(SfQualityMonitorRelease current, SfQualityMonitorRelease incoming,
-            String operName)
+            String operName, Long userId, String source)
     {
         if (incoming == null)
         {
             return current;
         }
+        JSONObject before = current.getWorkflowInstanceId() == null ? null : WorkflowBusinessFormAudit.capture(current);
         String initiator = current.getInitiator();
         copyBusinessFields(current, incoming);
         // 发起人是创建人快照，流程暂存或提交时不能被请求体改写。
@@ -857,8 +864,11 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
         current.setRemark(incoming.getRemark());
         normalize(current);
         current.setUpdateBy(operName);
-        releaseMapper.updateQualityMonitorRelease(current);
-        return current;
+        if (releaseMapper.updateQualityMonitorRelease(current) <= 0)
+            throw new ServiceException("表单保存失败，请刷新后重试");
+        SfQualityMonitorRelease saved = requireLockedExisting(current.getReleaseId());
+        recordFormChange(before, saved, userId, operName, source);
+        return saved;
     }
 
     private void copyBusinessFields(SfQualityMonitorRelease target, SfQualityMonitorRelease source)
@@ -1296,5 +1306,13 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
     {
         return value == null ? "" : value.replace('\u00A0', ' ').replace('\u3000', ' ')
                 .replace('\u200B', ' ').replace('\uFEFF', ' ').trim();
+    }
+
+    /** 在业务保存与流程推进之间追加差异；外层事务失败时业务和审计一起回滚，日志归属原节点。 */
+    private void recordFormChange(JSONObject before, SfQualityMonitorRelease current, Long userId, String operName, String source)
+    {
+        if (current.getWorkflowInstanceId() == null) return;
+        workflowInstanceService.recordFormSave(current.getWorkflowInstanceId(), userId, operName, source,
+                WorkflowBusinessFormAudit.diff(BusinessFormKey.QUALITY_RELEASE, before, WorkflowBusinessFormAudit.capture(current)));
     }
 }
