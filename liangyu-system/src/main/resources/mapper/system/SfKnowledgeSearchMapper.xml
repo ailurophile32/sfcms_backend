@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.liangyu.system.mapper.SfKnowledgeSearchMapper">
+    <insert id="incrementDailyCount">
+        insert into sf_kb_search_daily(stat_date, keyword, search_count, last_search_time)
+        values(#{statDate}, #{keyword}, 1, current_timestamp)
+        on duplicate key update search_count = search_count + 1, last_search_time = current_timestamp
+    </insert>
+
+    <select id="selectHotKeywords" resultType="String">
+        select keyword
+        from sf_kb_search_daily
+        where stat_date &gt;= #{startDate} and stat_date &lt;= #{endDate}
+        group by keyword
+        order by sum(search_count) desc, max(last_search_time) desc, keyword asc
+        limit #{limit}
+    </select>
+
+    <delete id="deleteExpiredStatistics">
+        delete from sf_kb_search_daily where stat_date &lt; #{cutoffDate}
+    </delete>
+</mapper>

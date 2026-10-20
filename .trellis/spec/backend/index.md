@@ -16,6 +16,7 @@ This directory contains guidelines for backend development. Fill in each file wi
 |-------|-------------|--------|
 | [Directory Structure](./directory-structure.md) | Module organization and file layout | To fill |
 | [Database Guidelines](./database-guidelines.md) | ORM patterns, queries, migrations | In progress |
+| [Knowledge Hot Search](./knowledge-hot-search.md) | Search counting, rolling popularity, auxiliary failure isolation and safe migration | In use |
 | [Module Metadata Contracts](./module-metadata-contracts.md) | Five-menu metadata, Excel, composite-key, and attachment contracts | In use |
 | [Error Handling](./error-handling.md) | Error types, handling strategies | To fill |
 | [Quality Guidelines](./quality-guidelines.md) | Code standards, forbidden patterns | To fill |
