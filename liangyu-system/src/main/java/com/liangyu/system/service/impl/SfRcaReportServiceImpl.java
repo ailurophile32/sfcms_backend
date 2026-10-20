@@ -298,7 +298,7 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
             row.setProductType(item.getProductType());
             row.setIssueCategory(enumLabel(item.getIssueCategory(), true));
             row.setIssueLevel(enumLabel(item.getIssueLevel(), false));
-            row.setHasNcr(Integer.valueOf(1).equals(item.getHasNcr()) ? "是" : "否");
+            row.setHasNcr(item.getHasNcr() == null ? "" : Integer.valueOf(1).equals(item.getHasNcr()) ? "是" : "否");
             row.setNcrNo(item.getNcrNo());
             row.setCompilerUserName(item.getCompilerUserName());
             row.setCompileDate(item.getCompileDate());
@@ -466,7 +466,7 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
         if (report.getCompileDate() == null) report.setCompileDate(new Date());
         resolveReferenceSnapshots(report);
         resolveWorkContactSnapshot(report, operName, userId);
-        validateMainFields(report);
+        validateDraftMainFields(report);
         report.setFormJson(emptyForm().toJSONString());
         if (StringUtils.isEmpty(report.getReportNo())) report.setReportNo(formCodeService.nextCode(FORM_KEY, operName));
         ensureReportNoUnique(report);
@@ -499,7 +499,7 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
         resolveReferenceSnapshots(current, previousProcessDictId, previousProcessName,
                 previousWitnessPointDictId, previousWitnessPointName);
         resolveWorkContactSnapshot(current, operName, userId);
-        validateMainFields(current);
+        validateDraftMainFields(current);
         ensureReportNoUnique(current);
         current.setUpdateBy(operName);
         return reportMapper.updateRcaReport(current);
@@ -1078,6 +1078,7 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
         current.setAttachmentJson(incoming.getAttachmentJson());
         current.setRemark(incoming.getRemark());
         normalize(current);
+        validateDraftMainFields(current);
         resolveReferenceSnapshots(current, previousProcessDictId, previousProcessName,
                 previousWitnessPointDictId, previousWitnessPointName);
         resolveWorkContactSnapshot(current, operName, userId);
@@ -2138,7 +2139,6 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
         report.setProblemDescription(trimToNull(report.getProblemDescription()));
         report.setProcessName(trimToNull(report.getProcessName()));
         report.setWitnessPointName(trimToNull(report.getWitnessPointName()));
-        report.setHasNcr(report.getHasNcr() == null ? 0 : report.getHasNcr());
         JSONObject form = normalizeForm(readForm(report.getFormJson()));
         validateCauseReviewLength(form.getJSONObject(FORM_CAUSE_REVIEW));
         report.setFormJson(form.toJSONString());
@@ -2177,16 +2177,24 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
 
     private void validateMainFields(SfRcaReport report)
     {
+        validateDraftMainFields(report);
         requireText(report.getProjectName(), "项目名称不能为空");
-        if (report.getProjectName().length() > 200) throw new ServiceException("项目名称长度不能超过200个字符");
         if (report.getIssueCategory() == null) throw new ServiceException("问题归类不能为空");
         if (report.getIssueLevel() == null) throw new ServiceException("问题等级不能为空");
-        SfRcaIssueCategory.fromCode(report.getIssueCategory());
-        SfRcaIssueLevel.fromCode(report.getIssueLevel());
-        if (!Integer.valueOf(0).equals(report.getHasNcr()) && !Integer.valueOf(1).equals(report.getHasNcr()))
-            throw new ServiceException("是否有 NCR 的值不正确");
+        if (report.getHasNcr() == null) throw new ServiceException("是否有 NCR 不能为空");
         if (Integer.valueOf(1).equals(report.getHasNcr())) requireText(report.getNcrNo(), "NCR 编号不能为空");
         requireText(report.getProblemDescription(), "问题描述不能为空");
+    }
+
+    private void validateDraftMainFields(SfRcaReport report)
+    {
+        if (report.getProjectName() != null && report.getProjectName().length() > 200)
+            throw new ServiceException("项目名称长度不能超过200个字符");
+        if (report.getIssueCategory() != null) SfRcaIssueCategory.fromCode(report.getIssueCategory());
+        if (report.getIssueLevel() != null) SfRcaIssueLevel.fromCode(report.getIssueLevel());
+        if (report.getHasNcr() != null && !Integer.valueOf(0).equals(report.getHasNcr())
+                && !Integer.valueOf(1).equals(report.getHasNcr()))
+            throw new ServiceException("是否有 NCR 的值不正确");
         requireTextareaLength(report.getProblemDescription(), "问题描述");
     }
 
@@ -2233,7 +2241,7 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
                     || !Objects.equals(trimToNull(report.getJobNo()), trimToNull(plan.getJobNo())))
                 throw new ServiceException("来源计划与所选项目、工号不一致，请重新选择工号");
         }
-        else if (reportMapper.countProjectName(report.getProjectName()) <= 0)
+        else if (report.getProjectName() != null && reportMapper.countProjectName(report.getProjectName()) <= 0)
             throw new ServiceException("项目名称不存在，请从项目候选中选择");
         if (report.getProcessDictId() == null) report.setProcessName(null);
         else if (report.getProcessDictId().equals(previousProcessDictId))

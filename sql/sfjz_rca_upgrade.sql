@@ -1,14 +1,14 @@
 -- RCA 报告主表、菜单、表单编码和五业务节点流程升级。
 create table if not exists sf_rca_report (
   report_id bigint not null auto_increment comment 'RCA报告ID', report_no varchar(64) not null comment '报告编号',
-  source_plan_id bigint default null comment '来源厂内见证计划ID', project_name varchar(200) not null comment '项目名称',
+  source_plan_id bigint default null comment '来源厂内见证计划ID', project_name varchar(200) default null comment '项目名称',
   job_no varchar(100) default null comment '制造工号', component_name varchar(200) default null comment '部组件名称',
-  product_type varchar(100) default null comment '产品类型', issue_category tinyint not null default 0 comment '问题归类：0质量 1技术 2管理 3其他',
-  issue_level tinyint not null default 0 comment '问题等级：0一般 1重要', has_ncr tinyint not null default 0 comment '是否有NCR：0否 1是',
+  product_type varchar(100) default null comment '产品类型', issue_category tinyint default null comment '问题归类：0质量 1技术 2管理 3其他',
+  issue_level tinyint default null comment '问题等级：0一般 1重要', has_ncr tinyint default null comment '是否有NCR：0否 1是',
   ncr_no varchar(100) default null comment 'NCR编号', work_contact_id bigint default null comment '工作联系单ID',
   work_contact_no varchar(64) default null comment '工作联系单编号快照', compiler_user_id bigint not null comment '编制人用户ID',
   compiler_user_name varchar(100) not null comment '编制人名称快照', compile_date date not null comment '编制日期',
-  problem_description varchar(2000) not null comment '问题描述', process_dict_id bigint default null comment '工序字典项ID',
+  problem_description varchar(2000) default null comment '问题描述', process_dict_id bigint default null comment '工序字典项ID',
   process_name varchar(100) default null comment '工序名称快照', witness_point_dict_id bigint default null comment '见证点字典项ID',
   witness_point_name varchar(100) default null comment '见证点名称快照', status tinyint not null default 0 comment '业务状态：0草稿 1处理中 2已关闭 3异常终止',
   stage tinyint not null default 0 comment '阶段：0问题登记 1组织原因分析 2原因审核 3责任判定与纠正措施 4关闭验证 5完成',
