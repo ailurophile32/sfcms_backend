@@ -487,6 +487,362 @@ class SfNuclearQualityPlanCurrentViewExportServiceTest
         org.junit.jupiter.api.Assertions.assertNull(com.liangyu.system.enums.WorkflowNodeType.entryLabel(null, 1L));
     }
 
+    @Test
+    void draftsKeepSingleFieldsAndPartialRowsForBothTemplates()
+    {
+        var stored = draftStore();
+        for (int template : List.of(0, 1))
+        {
+            String rowsKey = template == 0 ? "processRows" : "qualityRows";
+            for (String field : template == 0 ? List.of("no", "desc", "notificationPoint1")
+                    : List.of("no", "procedure", "pointA"))
+            {
+                SfNuclearQualityPlan draft = new SfNuclearQualityPlan();
+                draft.setTemplateType(template);
+                String value = field.contains("Point") || field.equals("pointA") ? "R" : "仅填这一项";
+                draft.setFormJson("{\"" + rowsKey + "\":[{\"" + field + "\":\"" + value + "\"},{}]}");
+                SfNuclearQualityPlan saved = service.insertNuclearQualityPlan(draft, "tester", 1L);
+                assertEquals("", draft.getProductType());
+                var rows = com.alibaba.fastjson2.JSON.parseObject(saved.getFormJson()).getJSONArray(rowsKey);
+                assertEquals(2, rows.size());
+                assertEquals(value, rows.getJSONObject(0).getString(field));
+                assertTrue(rows.getJSONObject(1).isEmpty());
+                assertEquals("", saved.getProductType());
+                assertEquals(1, saved.getStage());
+                org.junit.jupiter.api.Assertions.assertNull(saved.getWorkflowInstanceId());
+                assertNotNull(stored.get());
+            }
+        }
+        ArgumentCaptor<SfNuclearQualityPlan> inserted = ArgumentCaptor.forClass(SfNuclearQualityPlan.class);
+        org.mockito.Mockito.verify(mapper, org.mockito.Mockito.times(6)).insertNuclearQualityPlan(inserted.capture());
+        assertTrue(inserted.getAllValues().stream().allMatch(value -> "".equals(value.getProductType())));
+        org.mockito.Mockito.verifyNoInteractions(draftWorkflow);
+    }
+
+    @Test
+    void emptyNewDraftDoesNotWriteOrConsumeCodeButAttachmentAndEditableNumberCount()
+    {
+        draftStore();
+        SfNuclearQualityPlan empty = new SfNuclearQualityPlan();
+        empty.setTemplateType(0);
+        empty.setPlanNo("系统预置编号");
+        empty.setFormJson("{\"data\":{\"draftedBy\":\"历史签字\",\"draftedById\":7},"
+                + "\"review\":{\"checkedOpinion\":\"历史意见\"},\"processRows\":[{\"id\":\"uuid\",\"key\":\"row-key\"}]}");
+        assertEquals("暂无可暂存的内容", assertThrows(ServiceException.class,
+                () -> service.insertNuclearQualityPlan(empty, "tester", 1L)).getMessage());
+        org.mockito.Mockito.verify(mapper, org.mockito.Mockito.never()).insertNuclearQualityPlan(any());
+        org.mockito.Mockito.verifyNoInteractions(draftCodeService);
+
+        SfNuclearQualityPlan attachmentOnly = new SfNuclearQualityPlan();
+        attachmentOnly.setAttachmentJson("[{\"fileName\":\"/quality/a.pdf\"}]");
+        assertEquals(1, com.alibaba.fastjson2.JSON.parseArray(service.insertNuclearQualityPlan(
+                attachmentOnly, "tester", 1L).getAttachmentJson()).size());
+        SfNuclearQualityPlan numberOnly = new SfNuclearQualityPlan();
+        numberOnly.setFormJson("{\"data\":{\"qualityPlanNo\":\"手填编号\"}}");
+        assertEquals("手填编号", service.insertNuclearQualityPlan(numberOnly, "tester", 1L).getPlanNo());
+    }
+
+    @Test
+    void draftRejectsInvalidFilledTypePointAndMalformedStorageWithoutWriting()
+    {
+        draftStore();
+        for (int template : List.of(0, 1))
+        {
+            SfNuclearQualityPlan draft = new SfNuclearQualityPlan();
+            draft.setTemplateType(template);
+            draft.setPlanTitle("有效内容");
+            draft.setProductType("无效产品");
+            assertTrue(assertThrows(ServiceException.class,
+                    () -> service.insertNuclearQualityPlan(draft, "tester", 1L)).getMessage().contains("不存在"));
+            draft.setProductType("长".repeat(101));
+            assertEquals("产品类型长度不能超过100个字符", assertThrows(ServiceException.class,
+                    () -> service.insertNuclearQualityPlan(draft, "tester", 1L)).getMessage());
+            draft.setProductType(null);
+            draft.setFormJson(template == 0 ? "{\"processRows\":[{\"notificationPoint1\":\"X\"}]}"
+                    : "{\"qualityRows\":[{\"pointA\":\"X\"}]}");
+            assertTrue(assertThrows(ServiceException.class,
+                    () -> service.insertNuclearQualityPlan(draft, "tester", 1L)).getMessage().contains("只能填R、W、H"));
+        }
+        SfNuclearQualityPlan malformed = new SfNuclearQualityPlan();
+        malformed.setPlanTitle("有效内容");
+        malformed.setFormJson("null");
+        assertEquals("质量计划正文格式不正确", assertThrows(ServiceException.class,
+                () -> service.insertNuclearQualityPlan(malformed, "tester", 1L)).getMessage());
+        malformed.setFormJson("{}");
+        malformed.setAttachmentJson("{}");
+        assertEquals("质量计划附件格式不正确", assertThrows(ServiceException.class,
+                () -> service.insertNuclearQualityPlan(malformed, "tester", 1L)).getMessage());
+        org.mockito.Mockito.verify(mapper, org.mockito.Mockito.never()).insertNuclearQualityPlan(any());
+    }
+
+    @Test
+    void existingDraftMayClearEditableFieldsAndVersionWithoutLosingChain()
+    {
+        var stored = draftStore();
+        SfNuclearQualityPlan old = completeDraft(0);
+        old.setVersionRootId(3L);
+        old.setPreviousPlanId(3L);
+        stored.set(old);
+        SfNuclearQualityPlan cleared = new SfNuclearQualityPlan();
+        cleared.setPlanId(7L);
+        cleared.setTemplateType(0);
+        cleared.setStage(1);
+        cleared.setProductType("");
+        cleared.setFormJson("{}");
+        cleared.setAttachmentJson("[]");
+        assertEquals(1, service.updateNuclearQualityPlan(cleared, "tester", 1L));
+        assertEquals("", cleared.getProductType());
+        ArgumentCaptor<SfNuclearQualityPlan> updated = ArgumentCaptor.forClass(SfNuclearQualityPlan.class);
+        org.mockito.Mockito.verify(mapper).updateNuclearQualityPlan(updated.capture());
+        assertEquals("", updated.getValue().getProductType());
+        assertEquals("", stored.get().getProductType());
+        assertEquals("", stored.get().getProjectName());
+        org.junit.jupiter.api.Assertions.assertNull(stored.get().getPlanTitle());
+        org.junit.jupiter.api.Assertions.assertNull(stored.get().getRevision());
+        assertEquals(3L, stored.get().getVersionRootId());
+        assertEquals(3L, stored.get().getPreviousPlanId());
+        assertEquals("NQP-7", stored.get().getPlanNo());
+        assertEquals("[]", stored.get().getAttachmentJson());
+        org.junit.jupiter.api.Assertions.assertNull(com.alibaba.fastjson2.JSON.parseObject(
+                stored.get().getFormJson()).getJSONArray("processRows"));
+    }
+
+    @Test
+    void submitOfPersistedIncompleteDraftCannotBypassCurrentNodeRequirements()
+    {
+        var stored = draftStore();
+        for (int template : List.of(0, 1))
+        {
+            for (String missing : List.of("project", "title", "type", "revision", "rows", "partial"))
+            {
+                SfNuclearQualityPlan draft = completeDraft(template);
+                switch (missing)
+                {
+                    case "project" -> draft.setProjectName("");
+                    case "title" -> draft.setPlanTitle("");
+                    case "type" -> draft.setProductType("");
+                    case "revision" -> draft.setRevision("");
+                    case "rows" -> draft.setFormJson("{}");
+                    case "partial" -> draft.setFormJson(template == 0 ? "{\"processRows\":[{\"desc\":\"半填\"}]}"
+                            : "{\"qualityRows\":[{\"procedure\":\"半填\"}]}");
+                    default -> throw new IllegalStateException(missing);
+                }
+                stored.set(draft);
+                assertThrows(ServiceException.class,
+                        () -> service.submitNuclearQualityPlan(7L, null, "tester", "测试员", 1L, true), missing);
+            }
+            // 正文开放的审批节点也必须校验已暂存的不完整正文。
+            SfNuclearQualityPlan approval = completeDraft(template);
+            approval.setWorkflowInstanceId(90L);
+            approval.setStage(3);
+            approval.setStatus(2);
+            approval.setPlanTitle("");
+            stored.set(approval);
+            assertEquals("请填写计划名称", assertThrows(ServiceException.class,
+                    () -> service.submitNuclearQualityPlan(7L, null, "tester", "测试员", 1L, false)).getMessage());
+        }
+        org.mockito.Mockito.verify(mapper, org.mockito.Mockito.never()).updateNuclearQualityPlan(any());
+        org.mockito.Mockito.verify(draftWorkflow, org.mockito.Mockito.never())
+                .startWorkflowInstance(org.mockito.ArgumentMatchers.anyInt(), any(), any(), any());
+        org.mockito.Mockito.verify(draftWorkflow, org.mockito.Mockito.never())
+                .advanceWorkflowInstance(any(), org.mockito.ArgumentMatchers.anyInt(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void runningSaveKeepsStageStatusSignaturesAndOmittedAttachmentsWithoutAdvancing()
+    {
+        var stored = draftStore();
+        SfNuclearQualityPlan old = completeDraft(0);
+        old.setStage(2);
+        old.setStatus(1);
+        old.setWorkflowInstanceId(90L);
+        old.setAttachmentJson("[{\"fileName\":\"old.pdf\"}]");
+        old.setFormJson("{\"data\":{\"draftedBy\":\"original\",\"draftedById\":5},"
+                + "\"review\":{\"approvedOpinion\":\"历史意见\",\"approvedBy\":\"reviewer\"},"
+                + "\"processRows\":[{\"desc\":\"半填内容\"}]}");
+        stored.set(old);
+        SfNuclearQualityPlan incoming = new SfNuclearQualityPlan();
+        incoming.setPlanId(7L);
+        incoming.setStage(2);
+        incoming.setStatus(0);
+        assertEquals(1, service.updateNuclearQualityPlan(incoming, "tester", 1L));
+        SfNuclearQualityPlan saved = stored.get();
+        assertEquals(2, saved.getStage());
+        assertEquals(1, saved.getStatus());
+        assertEquals(90L, saved.getWorkflowInstanceId());
+        assertEquals(old.getAttachmentJson(), saved.getAttachmentJson());
+        assertEquals("有效产品", saved.getProductType());
+        var form = com.alibaba.fastjson2.JSON.parseObject(saved.getFormJson());
+        assertEquals("original", form.getJSONObject("data").getString("draftedBy"));
+        assertEquals(5, form.getJSONObject("data").getInteger("draftedById"));
+        assertEquals("历史意见", form.getJSONObject("review").getString("approvedOpinion"));
+        assertEquals("半填内容", form.getJSONArray("processRows").getJSONObject(0).getString("desc"));
+        org.mockito.Mockito.verify(draftWorkflow, org.mockito.Mockito.never())
+                .startWorkflowInstance(org.mockito.ArgumentMatchers.anyInt(), any(), any(), any());
+        org.mockito.Mockito.verify(draftWorkflow, org.mockito.Mockito.never())
+                .advanceWorkflowInstance(any(), org.mockito.ArgumentMatchers.anyInt(), any(), any(), any(), any(), any(), any());
+        SfNuclearQualityPlan stale = new SfNuclearQualityPlan();
+        stale.setPlanId(7L);
+        stale.setStage(1);
+        assertTrue(assertThrows(ServiceException.class,
+                () -> service.updateNuclearQualityPlan(stale, "tester", 1L)).getMessage().contains("节点已流转"));
+    }
+
+    @Test
+    void completeFirstSubmitDoesNotRequireFutureOpinionsAndSecondStageStillChecksRows()
+    {
+        var stored = draftStore();
+        SfNuclearQualityPlan draft = completeDraft(0);
+        stored.set(draft);
+        var instance = new com.liangyu.system.domain.SysWorkflowInstance();
+        instance.setInstanceId(90L);
+        instance.setCurrentNodeIndex(0);
+        instance.setInstanceStatus(0);
+        when(draftWorkflow.startWorkflowInstance(org.mockito.ArgumentMatchers.anyInt(), any(), any(), any()))
+                .thenReturn(instance);
+        when(draftWorkflow.advanceWorkflowInstance(any(), org.mockito.ArgumentMatchers.anyInt(), any(), any(), any(), any(), any(), any()))
+                .thenAnswer(invocation -> { instance.setCurrentNodeIndex(1); return instance; });
+        SfNuclearQualityPlan submitted = service.submitNuclearQualityPlan(7L, null,
+                "tester", "测试员", 1L, true);
+        assertEquals(2, submitted.getStage());
+        assertEquals(90L, submitted.getWorkflowInstanceId());
+        org.mockito.Mockito.verify(draftWorkflow).startWorkflowInstance(
+                org.mockito.ArgumentMatchers.anyInt(), any(), any(), any());
+
+        submitted.setFormJson("{\"processRows\":[{\"desc\":\"半填\"}]}");
+        stored.set(submitted);
+        assertTrue(assertThrows(ServiceException.class, () -> service.submitNuclearQualityPlan(
+                7L, null, "tester", "测试员", 1L, false)).getMessage().contains("序号不能为空"));
+        SfNuclearQualityPlan incoming = completeDraft(0);
+        incoming.setStage(2);
+        incoming.setFormJson("{\"processRows\":[{\"no\":\"1\"}]}");
+        assertTrue(assertThrows(ServiceException.class, () -> service.submitNuclearQualityPlan(
+                7L, incoming, "tester", "测试员", 1L, false)).getMessage().contains("工序描述不能为空"));
+        org.mockito.Mockito.verify(draftWorkflow, org.mockito.Mockito.times(1))
+                .advanceWorkflowInstance(any(), org.mockito.ArgumentMatchers.anyInt(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void partialRunningFormKeepsOmittedRegionsWhileExplicitEmptyArrayClearsRows()
+    {
+        var stored = draftStore();
+        SfNuclearQualityPlan old = completeDraft(0);
+        old.setStage(2);
+        old.setStatus(1);
+        old.setWorkflowInstanceId(90L);
+        old.setAttachmentJson("[{\"fileName\":\"old.pdf\"}]");
+        old.setFormJson("{\"data\":{\"projectName\":\"原项目\",\"draftedBy\":\"original\"},"
+                + "\"modRows\":[{\"scope\":\"修改记录\"}],\"revisionRows\":[{\"rev\":\"A\"}],"
+                + "\"qualityRows\":[{\"procedure\":\"其他模板内容\"}],\"customSection\":{\"memo\":\"旧内容\"},"
+                + "\"review\":{\"approvedOpinion\":\"历史意见\"},\"processRows\":[{\"no\":\"1\",\"desc\":\"旧明细\"}]}");
+        stored.set(old);
+        SfNuclearQualityPlan incoming = new SfNuclearQualityPlan();
+        incoming.setPlanId(7L);
+        incoming.setStage(2);
+        incoming.setFormJson("{\"processRows\":[{\"desc\":\"新半填明细\"}]}");
+        service.updateNuclearQualityPlan(incoming, "tester", 1L);
+        var saved = com.alibaba.fastjson2.JSON.parseObject(stored.get().getFormJson());
+        assertEquals("原项目", saved.getJSONObject("data").getString("projectName"));
+        assertEquals("original", saved.getJSONObject("data").getString("draftedBy"));
+        assertEquals("修改记录", saved.getJSONArray("modRows").getJSONObject(0).getString("scope"));
+        assertEquals("A", saved.getJSONArray("revisionRows").getJSONObject(0).getString("rev"));
+        assertEquals("其他模板内容", saved.getJSONArray("qualityRows").getJSONObject(0).getString("procedure"));
+        assertEquals("旧内容", saved.getJSONObject("customSection").getString("memo"));
+        assertEquals("历史意见", saved.getJSONObject("review").getString("approvedOpinion"));
+        assertEquals("新半填明细", saved.getJSONArray("processRows").getJSONObject(0).getString("desc"));
+        assertEquals(old.getAttachmentJson(), stored.get().getAttachmentJson());
+
+        incoming.setFormJson("{\"processRows\":[]}");
+        incoming.setAttachmentJson("[]");
+        service.updateNuclearQualityPlan(incoming, "tester", 1L);
+        assertTrue(com.alibaba.fastjson2.JSON.parseObject(stored.get().getFormJson()).getJSONArray("processRows").isEmpty());
+        assertEquals("[]", stored.get().getAttachmentJson());
+    }
+
+    @Test
+    void saveStillRejectsMissingAssigneeFinishedAndHistoricalPlans()
+    {
+        var stored = draftStore();
+        SfNuclearQualityPlan old = completeDraft(0);
+        old.setWorkflowInstanceId(90L);
+        old.setStage(2);
+        stored.set(old);
+        SfNuclearQualityPlan incoming = completeDraft(0);
+        incoming.setStage(2);
+        when(draftWorkflow.isCurrentAssignee(any(), any(), any())).thenReturn(false);
+        assertTrue(assertThrows(ServiceException.class,
+                () -> service.updateNuclearQualityPlan(incoming, "tester", 1L)).getMessage().contains("没有办理人权限"));
+        old.setStage(6);
+        incoming.setStage(6);
+        assertEquals("质量计划已完成，不能修改", assertThrows(ServiceException.class,
+                () -> service.updateNuclearQualityPlan(incoming, "tester", 1L)).getMessage());
+        old.setNextPlanId(8L);
+        assertTrue(assertThrows(ServiceException.class,
+                () -> service.updateNuclearQualityPlan(incoming, "tester", 1L)).getMessage().contains("历史版本"));
+        org.mockito.Mockito.verify(mapper, org.mockito.Mockito.never()).updateNuclearQualityPlan(any());
+    }
+
+    private com.liangyu.system.service.ISysWorkflowInstanceService draftWorkflow;
+    private com.liangyu.system.service.ISysFormCodeService draftCodeService;
+
+    /** 模拟持久层回读和当前办理人，只在内存验证草稿/提交边界，不连接业务库或创建真实待办。 */
+    private java.util.concurrent.atomic.AtomicReference<SfNuclearQualityPlan> draftStore()
+    {
+        var stored = new java.util.concurrent.atomic.AtomicReference<SfNuclearQualityPlan>();
+        var templates = mock(com.liangyu.system.mapper.SfWitnessPointTemplateMapper.class);
+        when(templates.countActiveTemplatesByProductType("有效产品")).thenReturn(1);
+        draftWorkflow = mock(com.liangyu.system.service.ISysWorkflowInstanceService.class);
+        when(draftWorkflow.isCurrentAssignee(any(), any(), any())).thenReturn(true);
+        draftCodeService = mock(com.liangyu.system.service.ISysFormCodeService.class);
+        when(draftCodeService.nextCode(any(), any())).thenReturn("NQP-AUTO");
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "witnessPointTemplateMapper", templates);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "workflowInstanceService", draftWorkflow);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "formCodeService", draftCodeService);
+        service = org.mockito.Mockito.spy(service);
+        org.mockito.Mockito.doAnswer(invocation -> cloneDraft(stored.get())).when(service)
+                .selectNuclearQualityPlanById(any(), any());
+        when(mapper.selectNuclearQualityPlanById(any())).thenAnswer(invocation -> cloneDraft(stored.get()));
+        when(mapper.selectNuclearQualityPlanByIdForUpdate(any())).thenAnswer(invocation -> cloneDraft(stored.get()));
+        when(mapper.insertNuclearQualityPlan(any())).thenAnswer(invocation -> {
+            SfNuclearQualityPlan value = invocation.getArgument(0);
+            value.setPlanId(7L);
+            stored.set(cloneDraft(value));
+            return 1;
+        });
+        when(mapper.updateNuclearQualityPlan(any())).thenAnswer(invocation -> {
+            stored.set(cloneDraft(invocation.getArgument(0)));
+            return 1;
+        });
+        return stored;
+    }
+
+    /** 复制模拟持久层快照，防止测试对象引用共享掩盖保存前的意外修改。 */
+    private SfNuclearQualityPlan cloneDraft(SfNuclearQualityPlan value)
+    {
+        if (value == null) return null;
+        SfNuclearQualityPlan copy = new SfNuclearQualityPlan();
+        org.springframework.beans.BeanUtils.copyProperties(value, copy);
+        return copy;
+    }
+
+    private SfNuclearQualityPlan completeDraft(int template)
+    {
+        SfNuclearQualityPlan value = new SfNuclearQualityPlan();
+        value.setPlanId(7L);
+        value.setTemplateType(template);
+        value.setProjectName("项目");
+        value.setPlanTitle("计划");
+        value.setProductType("有效产品");
+        value.setPlanNo("NQP-7");
+        value.setRevision("A");
+        value.setStatus(0);
+        value.setStage(1);
+        value.setDelFlag("0");
+        value.setFormJson(template == 0 ? "{\"processRows\":[{\"no\":\"1\",\"desc\":\"工序\"}]}"
+                : "{\"qualityRows\":[{\"no\":\"1\",\"procedure\":\"工序\"}]}");
+        return value;
+    }
+
     private SfNuclearQualityPlanCurrentViewExportRequest request(CurrentViewExportScope scope,
             List<ExportViewColumn> columns)
     {
