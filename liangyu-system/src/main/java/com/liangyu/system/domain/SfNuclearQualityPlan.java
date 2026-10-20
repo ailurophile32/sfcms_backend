@@ -5,7 +5,6 @@ import com.alibaba.fastjson2.JSONArray;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.AllArgsConstructor;
-import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import java.util.List;
 
@@ -21,7 +20,6 @@ public class SfNuclearQualityPlan extends BaseEntity
     private Integer templateType;
 
     /** 独立维护的见证点模板产品类型，不与监造协议建立持久关联。 */
-    @NotBlank(message = "产品类型不能为空")
     @Size(max = 100, message = "产品类型长度不能超过100个字符")
     private String productType;
 

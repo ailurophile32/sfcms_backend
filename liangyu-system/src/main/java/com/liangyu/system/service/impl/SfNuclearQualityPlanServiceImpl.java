@@ -812,6 +812,8 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             Long userId)
     {
         checkBody(plan);
+        // 系统模板、自动编号及签字不算用户内容，避免空白暂存占用编号和生成空记录。
+        if (!hasDraftContent(plan)) throw new ServiceException("暂无可暂存的内容");
         // 版本身份只允许由独立升版事务创建，不能由普通新增请求伪造。
         plan.setVersionRootId(null);
         plan.setPreviousPlanId(null);
@@ -948,7 +950,6 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         String nodeCode = currentNodeCode(current);
         if (stage == STAGE_IMPORT_DISTRIBUTION)
         {
-            validateProjectAndPlanNo(current);
             recordCoverOperator(current, form, COVER_DRAFTED_BY, userId, operatorDisplayName, operName);
             SysWorkflowInstance instance;
             if (current.getWorkflowInstanceId() == null)
@@ -967,7 +968,6 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         }
         else if (stage == STAGE_PROCESS_PREPARATION)
         {
-            validateProcessRows(current, form);
             recordCoverOperator(current, form, COVER_CHECKED_BY, userId, operatorDisplayName, operName);
             SysWorkflowInstance instance = workflowInstanceService.advanceWorkflowInstance(
                     requireInstanceId(current), stage - 1, "submit", userId, operName, workflowOpinion, operName,
@@ -1291,15 +1291,11 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             incoming.setPlanId(current.getPlanId());
             mergeStableFields(incoming, current);
             normalize(incoming);
-            if (validateSubmit && (current.getStage() == null || current.getStage() == STAGE_IMPORT_DISTRIBUTION
-                    || isBodyEditApproval(current)))
-            {
-                validateProjectAndPlanNo(incoming);
-            }
-            if (validateSubmit && isBodyEditApproval(current))
-            {
-                validateProcessRows(incoming, JSON.parseObject(incoming.getFormJson()));
-            }
+        }
+        // 无请求正文时也校验已保存草稿，不能通过先暂存、再空请求提交绕过当前节点必填。
+        if (validateSubmit) validateCurrentStageSubmission(current, incoming == null ? current : incoming);
+        if (incoming != null)
+        {
             ensurePlanUnique(incoming);
             incoming.setUpdateBy(operName);
             if (planMapper.updateNuclearQualityPlan(incoming) <= 0)
@@ -1450,6 +1446,21 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         target.setStatus(old.getStatus());
         target.setWorkflowInstanceId(old.getWorkflowInstanceId());
         target.setDelFlag(old.getDelFlag());
+        // 省略字段表示沿用服务端快照；显式空串、{} / [] 才表示清空相应内容。
+        if (target.getProductType() == null) target.setProductType(old.getProductType());
+        if (target.getFormJson() == null) target.setFormJson(old.getFormJson());
+        else
+        {
+            JSONObject incomingForm = readForm(target.getFormJson());
+            // 部分正文请求只替换明确携带的区域；整个 {} 保留原有的显式清空语义。
+            if (!incomingForm.isEmpty())
+            {
+                JSONObject merged = readForm(old.getFormJson());
+                merged.putAll(incomingForm);
+                target.setFormJson(merged.toJSONString());
+            }
+        }
+        if (target.getAttachmentJson() == null) target.setAttachmentJson(old.getAttachmentJson());
         if (old.getWorkflowInstanceId() != null)
         {
             target.setTemplateType(old.getTemplateType());
@@ -1555,7 +1566,8 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     private void normalize(SfNuclearQualityPlan plan)
     {
         plan.setTemplateType(normalizeTemplate(plan.getTemplateType()));
-        plan.setProductType(trimToNull(plan.getProductType()));
+        // 缺失产品类型按空串保存，提交入口另行要求业务必填。
+        plan.setProductType(trim(plan.getProductType()));
         validateProductType(plan.getProductType());
         JSONObject form = readForm(plan.getFormJson());
         JSONObject data = form.getJSONObject("data");
@@ -1595,20 +1607,22 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
                 : first(plan.getRevision(), lastRevision(form), data.getString("rev")));
         // 两种模板的草稿均可留空项目名称；数据库非空列用空串保存，提交时仍按空值校验。
         plan.setProjectName(StringUtils.defaultString(plan.getProjectName()));
+        validateDraftPointValues(plan, form);
         plan.setFormJson(JSON.toJSONString(form));
         plan.setStatus(plan.getStatus() == null ? STATUS_DRAFT : plan.getStatus());
         validateStatus(plan.getStatus());
         plan.setStage(plan.getStage() == null ? STAGE_IMPORT_DISTRIBUTION : plan.getStage());
-        plan.setAttachmentJson(StringUtils.isEmpty(plan.getAttachmentJson()) ? "[]" : plan.getAttachmentJson());
+        plan.setAttachmentJson(readAttachments(plan.getAttachmentJson()).toJSONString());
     }
 
-    /** 核电质量计划只保存当前有效模板产品类型，不查询或关联监造协议。 */
+    /** 草稿允许空产品类型；有值时只接受当前有效模板产品类型，不查询或关联监造协议。 */
     private void validateProductType(String productType)
     {
         if (StringUtils.isEmpty(productType))
         {
-            throw new ServiceException("产品类型不能为空");
+            return;
         }
+        if (productType.length() > 100) throw new ServiceException("产品类型长度不能超过100个字符");
         if (witnessPointTemplateMapper.countActiveTemplatesByProductType(productType) <= 0)
         {
             throw new ServiceException("产品类型[" + productType + "]在当前有效见证点模板中不存在");
@@ -1638,13 +1652,34 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
 
     private void validateProjectAndPlanNo(SfNuclearQualityPlan plan)
     {
-        if (StringUtils.isEmpty(plan.getProjectName()))
+        if (StringUtils.isBlank(plan.getProjectName()))
         {
             throw new ServiceException("请填写项目名称");
         }
-        if (StringUtils.isEmpty(plan.getPlanNo()))
+        if (StringUtils.isBlank(plan.getPlanNo()))
         {
             throw new ServiceException("请先填写质量计划编号");
+        }
+    }
+
+    /** 按服务端当前节点校验提交内容；正文开放的审批节点也必须恢复完整性，未来节点意见不提前要求。 */
+    private void validateCurrentStageSubmission(SfNuclearQualityPlan current, SfNuclearQualityPlan candidate)
+    {
+        int stage = current.getStage() == null ? STAGE_IMPORT_DISTRIBUTION : current.getStage();
+        JSONObject form = readForm(candidate.getFormJson());
+        if (stage == STAGE_IMPORT_DISTRIBUTION || isBodyEditApproval(current))
+        {
+            validateProjectAndPlanNo(candidate);
+            if (StringUtils.isBlank(candidate.getPlanTitle())) throw new ServiceException("请填写计划名称");
+            if (StringUtils.isBlank(candidate.getProductType())) throw new ServiceException("产品类型不能为空");
+            validateProductType(candidate.getProductType());
+            if (StringUtils.isBlank(candidate.getRevision())) throw new ServiceException("请填写版本");
+            ensurePlanUnique(candidate);
+            validateProcessRows(candidate, form);
+        }
+        else if (stage == STAGE_PROCESS_PREPARATION)
+        {
+            validateProcessRows(candidate, form);
         }
     }
 
@@ -1652,9 +1687,10 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     {
         if (plan.getVersionRootId() != null)
         {
-            if (StringUtils.isBlank(plan.getRevision()) || plan.getRevision().length() > 50)
-                throw new ServiceException("版本号必填且不能超过50个字符");
-            if (planMapper.countVersionRevision(plan) > 0)
+            // 升版链身份继续受保护，草稿可暂时清空业务版本；有值时仍检查长度和系列内唯一性。
+            if (plan.getRevision() != null && plan.getRevision().length() > 50)
+                throw new ServiceException("版本号不能超过50个字符");
+            if (!StringUtils.isBlank(plan.getRevision()) && planMapper.countVersionRevision(plan) > 0)
                 throw new ServiceException("同一质量计划的版本号不能重复");
         }
         if (StringUtils.isEmpty(plan.getProjectName()) || StringUtils.isEmpty(plan.getPlanNo())
@@ -1772,12 +1808,106 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         }
         try
         {
-            return JSON.parseObject(formJson);
+            JSONObject form = JSON.parseObject(formJson);
+            if (form == null) throw new IllegalArgumentException();
+            // 正文只接受对象和对象数组，格式损坏须显式报错，不能作为空内容或在后续回填时丢弃。
+            if (form.get("data") != null && !(form.get("data") instanceof JSONObject)) throw new IllegalArgumentException();
+            if (form.get("review") != null && !(form.get("review") instanceof JSONObject)) throw new IllegalArgumentException();
+            for (String key : List.of("modRows", "processRows", "revisionRows", "qualityRows"))
+            {
+                Object value = form.get(key);
+                if (value == null) continue;
+                if (!(value instanceof JSONArray rows)) throw new IllegalArgumentException();
+                for (Object row : rows) if (!(row instanceof JSONObject)) throw new IllegalArgumentException();
+            }
+            return form;
         }
         catch (Exception e)
         {
             throw new ServiceException("质量计划正文格式不正确");
         }
+    }
+
+    /** 新增前只计可编辑业务内容，完整保留半填行；系统流程快照不参与空白判定。 */
+    private boolean hasDraftContent(SfNuclearQualityPlan plan)
+    {
+        if (first(plan.getProductType(), plan.getProjectName(), plan.getPlanTitle(), plan.getSubject(),
+                plan.getRevision(), plan.getRemark()) != null) return true;
+        JSONObject form = readForm(plan.getFormJson());
+        JSONObject data = form.getJSONObject("data");
+        if (data != null)
+        {
+            for (Map.Entry<String, Object> entry : data.entrySet())
+            {
+                boolean signature = false;
+                for (String key : SfNuclearQualityPlanSnapshot.COVER_SIGNATURES)
+                {
+                    if (key.equals(entry.getKey())) signature = true;
+                }
+                if (!signature && hasDraftValue(entry.getValue())) return true;
+            }
+        }
+        for (String key : List.of("modRows", "processRows", "revisionRows", "qualityRows"))
+        {
+            if (hasDraftValue(form.getJSONArray(key))) return true;
+        }
+        return !readAttachments(plan.getAttachmentJson()).isEmpty();
+    }
+
+    /** 只判断是否填写，不裁剪数组或替换原值，避免暂存时丢失半填明细。 */
+    private boolean hasDraftValue(Object value)
+    {
+        if (value instanceof Map<?, ?> values) return values.entrySet().stream()
+                .filter(entry -> !Set.of("id", "key").contains(entry.getKey()))
+                .anyMatch(entry -> hasDraftValue(entry.getValue()));
+        if (value instanceof Iterable<?> values)
+        {
+            for (Object item : values) if (hasDraftValue(item)) return true;
+            return false;
+        }
+        return value != null && !StringUtils.isEmpty(trim(String.valueOf(value)));
+    }
+
+    /** 附件仍按既有 JSON 数组保存，格式错误须在写库前明确拒绝。 */
+    private JSONArray readAttachments(String attachmentJson)
+    {
+        if (StringUtils.isBlank(attachmentJson)) return new JSONArray();
+        try
+        {
+            JSONArray attachments = JSON.parseArray(attachmentJson);
+            if (attachments == null) throw new IllegalArgumentException();
+            return attachments;
+        }
+        catch (Exception e)
+        {
+            throw new ServiceException("质量计划附件格式不正确");
+        }
+    }
+
+    /** 草稿不检查行必填，但已填写控制点必须合法；只校验，绝不删除空行或半填行。 */
+    private void validateDraftPointValues(SfNuclearQualityPlan plan, JSONObject form)
+    {
+        boolean cgn = Integer.valueOf(TEMPLATE_CGN).equals(plan.getTemplateType());
+        JSONArray rows = form.getJSONArray(cgn ? "processRows" : "qualityRows");
+        if (rows == null) return;
+        List<String> errors = new ArrayList<>();
+        for (int i = 0; i < rows.size(); i++)
+        {
+            JSONObject row = rows.getJSONObject(i);
+            if (row == null) throw new ServiceException("质量计划明细格式不正确");
+            if (cgn)
+            {
+                addImportPointValueError(errors, row, i, "notificationPoint1", "通知点I");
+                addImportPointValueError(errors, row, i, "notificationPoint2", "通知点II");
+            }
+            else
+            {
+                addImportPointValueError(errors, row, i, "pointA", "质量控制点A");
+                addImportPointValueError(errors, row, i, "pointB", "质量控制点B");
+                addImportPointValueError(errors, row, i, "pointC", "质量控制点C");
+            }
+        }
+        if (!errors.isEmpty()) throw new ServiceException(formatQualityValidationMessage(errors, false));
     }
 
     private void validateImportFile(MultipartFile file)
