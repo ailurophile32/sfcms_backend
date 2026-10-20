@@ -744,7 +744,7 @@ public class SfDocumentArchiveServiceImpl implements ISfDocumentArchiveService
 
     private void writeZip(HttpServletResponse response, List<SfDocumentArchivePackage> packages)
     {
-        String fileName = "资料包打包_" + System.currentTimeMillis() + ".zip";
+        String fileName = "资料包打包_" + DateUtils.dateTimeNow("yyyy-MM-dd_HHmmss") + ".zip";
         response.reset();
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());
         response.setContentType("application/zip");
