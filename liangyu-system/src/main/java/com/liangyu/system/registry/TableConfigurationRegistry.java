@@ -263,6 +263,14 @@ public final class TableConfigurationRegistry
         return REGISTERED_TABLES.containsKey(normalize(tableName));
     }
 
+    /** 返回无覆盖时的滚动模式：主页面为1，弹层及字典项抽屉保持0。 */
+    public static int getCodeDefaultScrollMode(String tableName)
+    {
+        String normalizedTableName = requireTable(tableName);
+        return normalizedTableName.startsWith("overlay-")
+                || "system-business-dict-items".equals(normalizedTableName) ? 0 : 1;
+    }
+
     /** 判断列是否属于指定正式表格的列表业务字段清单。 */
     public static boolean isRegisteredColumn(String tableName, String columnKey)
     {
@@ -404,6 +412,9 @@ public final class TableConfigurationRegistry
         registerWhitelist(tables, "system-table-column", "表格默认设置",
                 "menuName", "tableName", "menuStatusText", "columnCount",
                 "configStatusText", "updateBy", "updateTime");
+        registerWhitelist(tables, "system-table-column-view", "列表视图配置",
+                "menuName", "tableName", "preferenceCount", "preferenceUpdateTime",
+                "defaultUpdateTime", "status");
         registerWhitelist(tables, "system-role", "角色管理",
                 "roleName", "userCount", "remark", "updateTime", "status");
         registerWhitelist(tables, "system-role-auth-user", "角色管理（授权用户）",

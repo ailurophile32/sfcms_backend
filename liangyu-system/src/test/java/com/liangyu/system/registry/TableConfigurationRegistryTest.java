@@ -21,6 +21,31 @@ import com.liangyu.common.exception.ServiceException;
  */
 class TableConfigurationRegistryTest
 {
+    /** 新接入主表仅开放六个真实列表字段，不开放动态表单。 */
+    @Test
+    void tableColumnViewRegistersOnlyBusinessColumns()
+    {
+        String tableName = "system-table-column-view";
+        assertEquals(Set.of("menuName", "tableName", "preferenceCount", "preferenceUpdateTime",
+                "defaultUpdateTime", "status"), TableConfigurationRegistry.getRegisteredColumnKeys(tableName));
+        assertFalse(TableConfigurationRegistry.isRegisteredColumn(tableName, "action"));
+        assertFalse(TableConfigurationRegistry.isRegisteredColumn(tableName, "__sfj_table_filler__"));
+        assertFalse(TableConfigurationRegistry.requireDefinition(tableName).supportsFormStage(
+                TableConfigurationRegistry.FormStage.ADD));
+        assertFalse(TableConfigurationRegistry.requireDefinition(tableName).supportsFormStage(
+                TableConfigurationRegistry.FormStage.EDIT));
+    }
+
+    /** 两端保持相同默认：所有注册主页面为1，弹层与字典项抽屉为0。 */
+    @Test
+    void mainPageScrollDefaultsPreserveOverlayBehavior()
+    {
+        for (String tableName : TableConfigurationRegistry.getRegisteredTableNames())
+        {
+            boolean overlay = tableName.startsWith("overlay-") || "system-business-dict-items".equals(tableName);
+            assertEquals(overlay ? 0 : 1, TableConfigurationRegistry.getCodeDefaultScrollMode(tableName), tableName);
+        }
+    }
     @Test
     void businessDictItemsRegistersOnlyDetailColumns()
     {
@@ -95,6 +120,7 @@ class TableConfigurationRegistryTest
         List<String> expectedTableNames = List.of(
                 "system-user",
                 "system-table-column",
+                "system-table-column-view",
                 "system-role",
                 "system-role-auth-user",
                 "system-dict",

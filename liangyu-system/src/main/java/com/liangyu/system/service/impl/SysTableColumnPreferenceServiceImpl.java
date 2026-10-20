@@ -155,7 +155,7 @@ public class SysTableColumnPreferenceServiceImpl implements ISysTableColumnPrefe
             overrides.add(override);
         }
         validateAtLeastOneVisibleColumn(normalizedTableName, visibilityOverrides);
-        validateScrollMode(normalizedTableName, request.getScrollMode());
+        validateScrollMode(request.getScrollMode());
         if (request.getScrollMode() != null)
         {
             SysTableColumnOverride scroll = createOverride(
@@ -218,7 +218,8 @@ public class SysTableColumnPreferenceServiceImpl implements ISysTableColumnPrefe
         result.setSystemScrollMode(systemScrollMode);
         result.setUserScrollMode(userScrollMode);
         result.setScrollMode(userScrollMode != null ? userScrollMode
-                : systemScrollMode != null ? systemScrollMode : 0);
+                : systemScrollMode != null ? systemScrollMode
+                : TableConfigurationRegistry.getCodeDefaultScrollMode(normalizedTableName));
         result.setSystemDefaults(systemDefaults);
         result.setUserPreferences(userPreferences);
         result.setEffectivePreferences(new ArrayList<>(merged.values()));
@@ -404,8 +405,7 @@ public class SysTableColumnPreferenceServiceImpl implements ISysTableColumnPrefe
         validateRequest(request);
         if (request.getScrollMode() != null
                 && (!SETTINGS_MODE.equals(request.getMode())
-                    || request.getScrollMode() < 0 || request.getScrollMode() > 1
-                    || "system-dict-data".equals(normalizedTableName)))
+                    || request.getScrollMode() < 0 || request.getScrollMode() > 1))
         {
             throw new ServiceException("当前表格滚动模式只支持SETTINGS保存0或1");
         }
@@ -703,7 +703,7 @@ public class SysTableColumnPreferenceServiceImpl implements ISysTableColumnPrefe
             if (preference != null && tableName.equals(preference.getTableName())
                     && TABLE_PREFERENCE_KEY.equals(preference.getColumnKey()))
             {
-                validateScrollMode(tableName, preference.getScrollMode());
+                validateScrollMode(preference.getScrollMode());
                 if (preference.getScrollMode() != null)
                 {
                     SysTableColumnOverride scroll = createOverride(
@@ -883,11 +883,10 @@ public class SysTableColumnPreferenceServiceImpl implements ISysTableColumnPrefe
         return latest;
     }
 
-    /** 校验表格级滚动值；不向未确认接入的字典数据子表开放配置。 */
-    private void validateScrollMode(String tableName, Integer scrollMode)
+    /** 校验表格级滚动值；0和1分别表示表体滚动与页面滚动。 */
+    private void validateScrollMode(Integer scrollMode)
     {
-        if (scrollMode != null && (scrollMode < 0 || scrollMode > 1
-                || "system-dict-data".equals(tableName)))
+        if (scrollMode != null && (scrollMode < 0 || scrollMode > 1))
         {
             throw new ServiceException("当前表格滚动模式只支持0表格内滚动或1页面滚动");
         }
@@ -898,7 +897,6 @@ public class SysTableColumnPreferenceServiceImpl implements ISysTableColumnPrefe
     {
         return value != null && TABLE_PREFERENCE_KEY.equals(value.getColumnKey())
                 && TableConfigurationRegistry.isRegisteredTable(value.getTableName())
-                && !"system-dict-data".equals(value.getTableName())
                 && (Integer.valueOf(0).equals(value.getScrollMode())
                         || Integer.valueOf(1).equals(value.getScrollMode()));
     }

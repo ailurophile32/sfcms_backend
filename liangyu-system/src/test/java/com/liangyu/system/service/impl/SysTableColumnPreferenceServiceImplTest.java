@@ -42,6 +42,45 @@ import com.liangyu.system.mapper.SysTableColumnPreferenceMapper;
  */
 class SysTableColumnPreferenceServiceImplTest
 {
+    /** 无覆盖的主页面统一为页面滚动，个人表体滚动覆盖及重置仍然有效。 */
+    @Test
+    void codeDefaultUsesPageScrollAndPreservesExplicitOverrides()
+    {
+        SysTableColumnPreferenceMapper mapper = mock(SysTableColumnPreferenceMapper.class);
+        SysTableColumnPreferenceServiceImpl service = new SysTableColumnPreferenceServiceImpl(mapper);
+        for (String tableName : TableConfigurationRegistry.getRegisteredTableNames())
+        {
+            assertEquals(TableConfigurationRegistry.getCodeDefaultScrollMode(tableName),
+                    service.selectPreferenceLayers(tableName, 7L).getScrollMode(), tableName);
+        }
+        SysTableColumnOverride personal = override("__table_preference__", null, null, null, null);
+        personal.setScrollMode(0);
+        when(mapper.selectUserOverrides(7L, "system-user")).thenReturn(List.of(personal));
+        assertEquals(0, service.selectPreferenceLayers("system-user", 7L).getScrollMode());
+        assertEquals(1, service.selectPreferenceLayers("system-user", 8L).getScrollMode());
+        service.resetPreference("system-user", 7L);
+        when(mapper.selectUserOverrides(7L, "system-user")).thenReturn(List.of());
+        assertEquals(1, service.selectPreferenceLayers("system-user", 7L).getScrollMode());
+        SysTableColumnOverride defaults = override("__table_preference__", null, null, null, null);
+        defaults.setScrollMode(0);
+        when(mapper.selectDefaultOverrides("system-user")).thenReturn(List.of(defaults));
+        assertEquals(0, service.selectPreferenceLayers("system-user", 7L).getScrollMode());
+    }
+
+    /** 字典数据在独立页面承载，和其它主页面一样允许个人滚动切换。 */
+    @Test
+    void dictDataPageAllowsScrollSettings()
+    {
+        SysTableColumnPreferenceMapper mapper = mock(SysTableColumnPreferenceMapper.class);
+        SysTableColumnPreferenceServiceImpl service = new SysTableColumnPreferenceServiceImpl(mapper);
+        SysTableColumnPreferenceRequest request = settingsRequest();
+        request.setScrollMode(0);
+        service.savePreference("system-dict-data", 7L, "tester", request);
+        ArgumentCaptor<SysTableColumnOverride> captor = ArgumentCaptor.forClass(SysTableColumnOverride.class);
+        verify(mapper).upsertUserScrollMode(captor.capture());
+        assertEquals("system-dict-data", captor.getValue().getTableName());
+        assertEquals(0, captor.getValue().getScrollMode());
+    }
     /** 个人明确值优先，未配置账号继承菜单默认；保留记录不进入列集合。 */
     @Test
     void scrollDefaultsAreInheritedUntilPersonalOverrideAndAfterReset()
@@ -99,7 +138,7 @@ class SysTableColumnPreferenceServiceImplTest
         request.setScrollMode(2);
         assertThrows(ServiceException.class, () -> service.replaceDefaults("system-user", "admin", request));
         request.setScrollMode(1);
-        assertThrows(ServiceException.class, () -> service.replaceDefaults("system-dict-data", "admin", request));
+        service.replaceDefaults("system-dict-data", "admin", request);
     }
 
     /** 只保存滚动的菜单可批量发布，发布后状态变化且不计入字段数量。 */
@@ -162,10 +201,10 @@ class SysTableColumnPreferenceServiceImplTest
         assertEquals(1, layers.getScrollMode());
         assertEquals(List.of(), layers.getUserPreferences());
         assertEquals(List.of(), layers.getEffectivePreferences());
-        assertEquals(0, service.selectPreferenceLayers("system-user", 8L).getScrollMode());
-        assertEquals(0, service.selectPreferenceLayers("system-role", 7L).getScrollMode());
+        assertEquals(1, service.selectPreferenceLayers("system-user", 8L).getScrollMode());
+        assertEquals(1, service.selectPreferenceLayers("system-role", 7L).getScrollMode());
         scroll.setScrollMode(9);
-        assertEquals(0, service.selectPreferenceLayers("system-user", 7L).getScrollMode());
+        assertEquals(1, service.selectPreferenceLayers("system-user", 7L).getScrollMode());
     }
 
     /** SETTINGS 的列覆盖和滚动值共用服务事务；旧客户端省略滚动值时不覆盖。 */
@@ -189,7 +228,7 @@ class SysTableColumnPreferenceServiceImplTest
         verify(mapper).deleteUserOverrides(7L, "system-user");
     }
 
-    /** 非法模式、列保留键及未确认子页不能借偏好接口写入。 */
+    /** 非法模式、列保留键及未注册表不能借偏好接口写入。 */
     @Test
     void rejectsInvalidScrollWritesAndReservedBusinessKeys()
     {
@@ -198,7 +237,7 @@ class SysTableColumnPreferenceServiceImplTest
         request.setScrollMode(2);
         assertThrows(ServiceException.class, () -> service.savePreference("system-user", 7L, "tester", request));
         request.setScrollMode(1);
-        assertThrows(ServiceException.class, () -> service.savePreference("system-dict-data", 7L, "tester", request));
+        assertThrows(ServiceException.class, () -> service.savePreference("unknown-table", 7L, "tester", request));
         SysTableColumnPreferenceRequest width = widthRequest("userName", 180);
         width.setScrollMode(1);
         assertThrows(ServiceException.class, () -> service.savePreference("system-user", 7L, "tester", width));
