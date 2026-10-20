@@ -24,8 +24,9 @@ class TableConfigurationRegistryTest
     @Test
     void businessDictItemsRegistersOnlyDetailColumns()
     {
-        assertEquals(Set.of("dictLabel", "dictValue", "dictSort", "status", "isDefault"),
+        assertEquals(Set.of("dictLabel", "dictSort", "status", "isDefault"),
             TableConfigurationRegistry.getRegisteredColumnKeys("system-business-dict-items"));
+        assertFalse(TableConfigurationRegistry.isRegisteredColumn("system-business-dict-items", "dictValue"));
         assertFalse(TableConfigurationRegistry.isRegisteredColumn("system-business-dict-items", "action"));
         assertFalse(TableConfigurationRegistry.isRegisteredColumn("system-business-dict-items", "index"));
     }
