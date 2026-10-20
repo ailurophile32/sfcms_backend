@@ -66,7 +66,7 @@ import com.liangyu.system.utils.SfImportDictResolver;
  * 功能职责：实现见证点模板明细查询、保存、删除和导入校验。
  * 输入：Controller 传入的页面表单、筛选条件、Excel 明细和当前操作人。
  * 输出：模板明细数据、数据库影响行数或导入结果提示。
- * 约束：产品类型、工区、部件名称和作业计划工序必须保持唯一；是否核电来自系统字典；
+ * 约束：产品类型、是否核电、工区、部件名称、见证点和作业计划工序必须保持唯一；是否核电来自系统字典；
  * 导入仅在整批校验成功且用户确认后新增本批字典；字典独立提交，明细整批提交。
  *
  * @author codex
@@ -102,7 +102,7 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
     private static final Map<String, String> IMPORT_HEADER_COMMENTS = createImportHeaderComments();
 
     private static final List<String> UNIQUE_FIELDS =
-        List.of("productType", "workAreaValue", "componentName", "planProcessValue");
+        List.of("productType", "isNuclear", "workAreaValue", "componentName", "witnessPointValue", "planProcessValue");
 
     @Autowired
     private CurrentViewExportColumnTitleResolver currentViewExportColumnTitleResolver;
@@ -602,7 +602,7 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         validateTemplate(template);
         if (!checkMatchKeyUnique(template))
         {
-            throw new ServiceException("新增失败：产品类型、工区、部件名称和作业计划工序已存在");
+            throw new ServiceException("新增失败：产品类型、是否核电、工区、部件名称、见证点和作业计划工序已存在");
         }
         template.setCreateTime(DateUtils.getNowDate());
         template.setCreateUserId(SecurityUtils.getUserId());
@@ -626,7 +626,7 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         }
         if (!checkMatchKeyUnique(template))
         {
-            throw new ServiceException("修改失败：产品类型、工区、部件名称和作业计划工序已存在");
+            throw new ServiceException("修改失败：产品类型、是否核电、工区、部件名称、见证点和作业计划工序已存在");
         }
         template.setUpdateTime(DateUtils.getNowDate());
         return templateMapper.updateWitnessPointTemplate(template);
@@ -969,7 +969,7 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         DictContext workAreas = loadDictContext(WORK_AREA_DICT, "工区");
         DictContext witnessPoints = loadDictContext(WITNESS_POINT_DICT, "见证点");
         DictContext planProcesses = loadDictContext(PLAN_PROCESS_DICT, "作业计划工序");
-        Set<String> importMatchKeys = new HashSet<>();
+        Set<List<String>> importMatchKeys = new HashSet<>();
         try (InputStream inputStream = file.getInputStream(); Workbook workbook = WorkbookFactory.create(inputStream))
         {
             Sheet sheet = findSheet(workbook);
@@ -995,19 +995,19 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
                         readImportTemplate(row, header, workAreas, witnessPoints, planProcesses,
                             result, operName);
                     String witnessInput = template.getWitnessPointValue();
-                    String matchKey = buildMatchKey(template);
+                    String witnessValue = resolveImportDictValue(witnessInput, witnessPoints, "见证点", operName, result);
+                    template.setWitnessPointValue(witnessValue);
+                    template.setWitnessPointName(firstNotBlank(dictLabel(witnessPoints, witnessValue), witnessInput));
+                    normalize(template);
+                    List<String> matchKey = buildMatchKey(template);
                     if (!importMatchKeys.add(matchKey))
                     {
                         throw new ImportRowException("唯一口径", "文件内存在重复唯一口径");
                     }
                     if (!checkMatchKeyUnique(template))
                     {
-                        throw new ImportRowException("唯一口径", "产品类型、工区、部件名称和作业计划工序已存在");
+                        throw new ImportRowException("唯一口径", "产品类型、是否核电、工区、部件名称、见证点和作业计划工序已存在");
                     }
-                    String witnessValue = resolveImportDictValue(witnessInput, witnessPoints, "见证点", operName, result);
-                    template.setWitnessPointValue(witnessValue);
-                    template.setWitnessPointName(firstNotBlank(dictLabel(witnessPoints, witnessValue), witnessInput));
-                    normalize(template);
                     result.validRows.add(template);
                     for (PendingDictItem pending : result.pendingDictItems)
                     {
@@ -1602,15 +1602,15 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
     }
 
     /**
-     * 生成唯一口径字符串，用于导入文件内重复判断。
+     * 生成六字段唯一口径，用于导入文件内重复判断。
      *
      * @param template 模板明细
-     * @return 唯一口径字符串
+     * @return 按字段顺序排列的唯一口径
      */
-    private String buildMatchKey(SfWitnessPointTemplate template)
+    private List<String> buildMatchKey(SfWitnessPointTemplate template)
     {
-        return template.getProductType() + "|" + template.getWorkAreaValue() + "|" + template.getComponentName() + "|"
-            + template.getPlanProcessValue();
+        return List.of(template.getProductType(), String.valueOf(template.getIsNuclear()), template.getWorkAreaValue(),
+            template.getComponentName(), template.getWitnessPointValue(), template.getPlanProcessValue());
     }
 
     private String firstNotBlank(String... values)

@@ -182,8 +182,10 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <include refid="selectWitnessPointTemplateVo"/>
         where product_type = #{productType}
           and del_flag = '0'
+          and is_nuclear = #{isNuclear}
           and work_area_value = #{workAreaValue}
           and component_name = #{componentName}
+          and witness_point_value = #{witnessPointValue}
           and plan_process_value = #{planProcessValue}
         limit 1
     </select>

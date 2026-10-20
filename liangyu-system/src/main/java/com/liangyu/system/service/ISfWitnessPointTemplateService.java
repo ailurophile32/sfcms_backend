@@ -14,7 +14,7 @@ import com.liangyu.system.domain.vo.SfWitnessPointTemplateCurrentViewExportReque
  * 功能职责：封装见证点模板明细的查询、保存、批量删除和导入校验。
  * 输入：页面表单、筛选条件、Excel 解析结果和当前操作人。
  * 输出：模板明细数据、数据库影响行数或导入结果提示。
- * 约束：产品类型、工区、部件名称和作业计划工序必须保持唯一。
+ * 约束：产品类型、是否核电、工区、部件名称、见证点和作业计划工序必须保持唯一。
  *
  * @author codex
  */

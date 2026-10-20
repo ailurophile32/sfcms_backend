@@ -1,7 +1,7 @@
 -- ----------------------------
 -- 见证点模板表及菜单权限
 -- 说明：按原型“基础设置 / 见证点模板”建设模板明细维护能力。
--- 约束：产品类型 + 工区 + 部件名称 + 作业计划工序共同构成唯一匹配口径。
+-- 约束：产品类型 + 是否核电 + 工区 + 部件名称 + 见证点 + 作业计划工序共同构成唯一匹配口径。
 -- ----------------------------
 
 CREATE TABLE IF NOT EXISTS `sf_witness_point_template` (
@@ -24,7 +24,7 @@ CREATE TABLE IF NOT EXISTS `sf_witness_point_template` (
   `update_time` datetime NULL DEFAULT NULL COMMENT '更新时间',
   `remark` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '备注',
   PRIMARY KEY (`template_id`) USING BTREE,
-  UNIQUE INDEX `uk_sf_wpt_match` (`product_type`, `work_area_value`, `component_name`, `plan_process_value`, `del_flag`) USING BTREE COMMENT '模板匹配唯一口径',
+  UNIQUE INDEX `uk_sf_wpt_match` (`product_type`, `is_nuclear`, `work_area_value`, `component_name`, `witness_point_value`, `plan_process_value`, `del_flag`) USING BTREE COMMENT '模板匹配唯一口径',
   INDEX `idx_sf_wpt_query` (`product_type`, `work_area_value`, `component_name`, `witness_point_value`, `is_nuclear`) USING BTREE,
   INDEX `idx_sf_witness_point_template_plan_process` (`plan_process_value`) USING BTREE,
   INDEX `idx_sf_wpt_create_user_id` (`create_user_id`) USING BTREE,

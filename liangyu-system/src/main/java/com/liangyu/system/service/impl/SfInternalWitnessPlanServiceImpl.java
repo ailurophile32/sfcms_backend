@@ -806,7 +806,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     private List<BackTemplateCandidate> buildBackTemplateCandidates(SfInternalWitnessBackTemplateRequest request,
             List<SfInternalWitnessPlan> plans, String productType)
     {
-        Map<String, BackTemplateCandidate> candidates = new LinkedHashMap<>();
+        Map<List<String>, BackTemplateCandidate> candidates = new LinkedHashMap<>();
         List<DictSnapshot> enabledWorkAreas = Boolean.TRUE.equals(request.getExpandWorkAreasFromDict())
                 ? enabledWorkAreaValues() : List.of();
         for (SfInternalWitnessPlan plan : plans)
@@ -850,10 +850,11 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         return values;
     }
 
-    private String backTemplateKey(SfWitnessPointTemplate template)
+    private List<String> backTemplateKey(SfWitnessPointTemplate template)
     {
-        return String.join("|", text(template.getProductType()), text(template.getWorkAreaValue()),
-                text(template.getComponentName()), text(template.getPlanProcessValue()));
+        return List.of(text(template.getProductType()), String.valueOf(template.getIsNuclear()),
+                text(template.getWorkAreaValue()), text(template.getComponentName()),
+                text(template.getWitnessPointValue()), text(template.getPlanProcessValue()));
     }
 
     private SfWitnessPointTemplate buildBackTemplate(String productType, SfInternalWitnessPlan plan, DictSnapshot workArea)
