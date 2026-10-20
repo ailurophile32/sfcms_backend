@@ -263,12 +263,11 @@ public final class TableConfigurationRegistry
         return REGISTERED_TABLES.containsKey(normalize(tableName));
     }
 
-    /** 返回无覆盖时的滚动模式：主页面为1，弹层及字典项抽屉保持0。 */
+    /** 返回无覆盖时的滚动模式：已注册表格默认随所在页面或弹层内容滚动。 */
     public static int getCodeDefaultScrollMode(String tableName)
     {
-        String normalizedTableName = requireTable(tableName);
-        return normalizedTableName.startsWith("overlay-")
-                || "system-business-dict-items".equals(normalizedTableName) ? 0 : 1;
+        requireTable(tableName);
+        return 1;
     }
 
     /** 判断列是否属于指定正式表格的列表业务字段清单。 */

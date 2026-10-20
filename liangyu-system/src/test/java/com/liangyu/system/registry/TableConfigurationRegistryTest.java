@@ -36,14 +36,13 @@ class TableConfigurationRegistryTest
                 TableConfigurationRegistry.FormStage.EDIT));
     }
 
-    /** 两端保持相同默认：所有注册主页面为1，弹层与字典项抽屉为0。 */
+    /** 两端保持相同默认：所有已注册表格均随所在页面或弹层内容滚动。 */
     @Test
-    void mainPageScrollDefaultsPreserveOverlayBehavior()
+    void registeredTablesDefaultToPageScroll()
     {
         for (String tableName : TableConfigurationRegistry.getRegisteredTableNames())
         {
-            boolean overlay = tableName.startsWith("overlay-") || "system-business-dict-items".equals(tableName);
-            assertEquals(overlay ? 0 : 1, TableConfigurationRegistry.getCodeDefaultScrollMode(tableName), tableName);
+            assertEquals(1, TableConfigurationRegistry.getCodeDefaultScrollMode(tableName), tableName);
         }
     }
     @Test
