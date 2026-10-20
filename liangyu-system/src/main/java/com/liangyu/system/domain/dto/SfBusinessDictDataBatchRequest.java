@@ -24,10 +24,10 @@ public class SfBusinessDictDataBatchRequest
 
     @Valid
     @NotNull(message = "修改项不能为空")
-    @Size(max = 50, message = "每次最多保存50个字典项")
+    @Size(max = 100, message = "每次最多保存100个字典项")
     private List<@NotNull SfDictData> items = new ArrayList<>();
 
     @NotNull(message = "删除项不能为空")
-    @Size(max = 50, message = "每次最多删除50个字典项")
+    @Size(max = 100, message = "每次最多删除100个字典项")
     private List<@NotNull @Positive Long> deletedCodes = new ArrayList<>();
 }

@@ -319,6 +319,54 @@ class SfDictTypeServiceImplTest
         verify(mapper, times(1)).updateDictType(any());
     }
 
+    /** 100项可保存，101项以及增删合计超限均在数据库访问前拒绝。 */
+    @Test
+    void pagedBatchAllows100ChangesAndRejects101()
+    {
+        SfBusinessDictDataBatchRequest request = new SfBusinessDictDataBatchRequest();
+        request.setDictId(7L);
+        List<SfDictData> items = java.util.stream.LongStream.rangeClosed(1, 100)
+            .mapToObj(i -> dictData(null, 7L, "项" + i, String.valueOf(i), i)).toList();
+        request.setItems(items);
+        when(mapper.selectDictTypeById(7L)).thenReturn(dictType(7L, "test"));
+        when(dictDataService.selectDictDataList(any(SfDictData.class))).thenReturn(List.of());
+        when(dictDataService.checkDictDataUnique(any(SfDictData.class))).thenReturn(true);
+        service.saveDictDataBatch(request, "tester");
+        verify(dictDataService, times(100)).insertDictData(any(SfDictData.class));
+        org.mockito.Mockito.clearInvocations(mapper, dictDataService);
+
+        request.setItems(new java.util.ArrayList<>(items));
+        request.getItems().add(dictData(null, 7L, "项101", "101", 101L));
+        assertEquals("每次最多保存100个字典项变更", assertThrows(ServiceException.class,
+            () -> service.saveDictDataBatch(request, "tester")).getMessage());
+        request.setItems(items.subList(0, 50));
+        request.setDeletedCodes(java.util.stream.LongStream.rangeClosed(1, 51).boxed().toList());
+        assertEquals("每次最多保存100个字典项变更", assertThrows(ServiceException.class,
+            () -> service.saveDictDataBatch(request, "tester")).getMessage());
+        org.mockito.Mockito.verifyNoInteractions(mapper, dictDataService);
+    }
+
+    /** 请求字段允许100项；修改和删除两个集合均拒绝101项。 */
+    @Test
+    void pagedBatchRequestValidates100ItemBoundary()
+    {
+        try (var factory = jakarta.validation.Validation.buildDefaultValidatorFactory())
+        {
+            var validator = factory.getValidator();
+            var request = new SfBusinessDictDataBatchRequest();
+            request.setDictId(7L);
+            request.setItems(Collections.nCopies(100, dictData(null, 7L, "项", "1", 1L)));
+            assertEquals(0, validator.validate(request).size());
+            request.setItems(Collections.nCopies(101, dictData(null, 7L, "项", "1", 1L)));
+            assertEquals("每次最多保存100个字典项", validator.validate(request).iterator().next().getMessage());
+            request.setItems(List.of());
+            request.setDeletedCodes(java.util.stream.LongStream.rangeClosed(1, 100).boxed().toList());
+            assertEquals(0, validator.validate(request).size());
+            request.setDeletedCodes(java.util.stream.LongStream.rangeClosed(1, 101).boxed().toList());
+            assertEquals("每次最多删除100个字典项", validator.validate(request).iterator().next().getMessage());
+        }
+    }
+
     private SfDictData dictData(Long dictCode, Long dictId, String label, String value, Long sort)
     {
         SfDictData data = new SfDictData();

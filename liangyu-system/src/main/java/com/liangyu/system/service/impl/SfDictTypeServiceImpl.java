@@ -463,9 +463,9 @@ public class SfDictTypeServiceImpl implements ISfDictTypeService
         {
             throw new ServiceException("字典编号、修改项和删除项不能为空");
         }
-        if (request.getItems().size() + request.getDeletedCodes().size() > 50)
+        if (request.getItems().size() + request.getDeletedCodes().size() > 100)
         {
-            throw new ServiceException("每次最多保存50个字典项变更");
+            throw new ServiceException("每次最多保存100个字典项变更");
         }
         if (dictTypeMapper.selectDictTypeById(request.getDictId()) == null)
         {
