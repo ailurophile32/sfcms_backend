@@ -765,6 +765,34 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
     private void validateLogisticsStart(SfQualityMonitorRelease release)
     {
         validateBasicFields(release);
+        JSONArray attachments;
+        try
+        {
+            Object attachmentValue = JSON.parse(release.getAttachmentJson());
+            if (attachmentValue instanceof JSONArray rows)
+            {
+                attachments = rows;
+            }
+            else if (attachmentValue instanceof JSONObject legacy)
+            {
+                // 历史草稿仍可能使用对象包装，提交校验需与前端附件回显保持一致。
+                attachments = legacy.getJSONArray("releaseAttachment");
+                if (attachments == null) attachments = legacy.getJSONArray("releaseFiles");
+                if (attachments == null) attachments = legacy.getJSONArray("attachments");
+            }
+            else
+            {
+                attachments = null;
+            }
+        }
+        catch (RuntimeException ex)
+        {
+            throw new ServiceException("物流发起附件格式错误，请重新上传");
+        }
+        if (attachments == null || attachments.isEmpty())
+        {
+            throw new ServiceException("物流发起附件必须上传");
+        }
     }
 
     private void validateBasicFields(SfQualityMonitorRelease release)
