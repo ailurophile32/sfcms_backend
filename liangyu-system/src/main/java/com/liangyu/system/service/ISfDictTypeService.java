@@ -3,6 +3,7 @@ package com.liangyu.system.service;
 import java.util.List;
 import jakarta.servlet.http.HttpServletResponse;
 import com.liangyu.system.domain.SfDictType;
+import com.liangyu.system.domain.SfDictData;
 import com.liangyu.system.domain.dto.SfBusinessDictSaveRequest;
 import com.liangyu.system.domain.dto.SfBusinessDictDataBatchRequest;
 import com.liangyu.system.domain.vo.SfDictTypeCurrentViewExportRequest;
@@ -50,6 +51,15 @@ public interface ISfDictTypeService
 
     /** 原子保存当前页的增量；保留未提交项，沿用引用保护和软删除规则。 */
     void saveDictDataBatch(SfBusinessDictDataBatchRequest request, String operator);
+
+    /**
+     * 将已校验的字典项仅新增到指定字典，任一冲突回滚整批。
+     * @param dictId 当前字典编号
+     * @param items 新字典项，不允许包含 dictCode
+     * @param operator 操作人
+     * @return 实际新增项数
+     */
+    int importDictItems(Long dictId, List<SfDictData> items, String operator);
 
     int updateDictTypeStatus(Long[] dictIds, String status, String updateBy);
 

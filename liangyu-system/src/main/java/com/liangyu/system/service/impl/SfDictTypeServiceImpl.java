@@ -530,6 +530,34 @@ public class SfDictTypeServiceImpl implements ISfDictTypeService
         syncDictItems(request.getDictId(), existing, finalItems, operator);
     }
 
+    /** 导入只追加新项；沿用最终集合校验和同步逻辑，避免触及已有项。 */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public int importDictItems(Long dictId, List<SfDictData> items, String operator)
+    {
+        if (dictId == null || dictTypeMapper.selectDictTypeById(dictId) == null)
+        {
+            throw new ServiceException("字典不存在");
+        }
+        if (items == null || items.isEmpty() || items.size() > 500)
+        {
+            throw new ServiceException("每次须导入1至500个字典项");
+        }
+        List<SfDictData> existing = selectDictItems(dictId);
+        List<SfDictData> finalItems = new ArrayList<>(existing);
+        for (SfDictData item : items)
+        {
+            if (item == null || item.getDictCode() != null)
+            {
+                throw new ServiceException("导入文件不能包含字典项主键");
+            }
+            item.setDictId(dictId);
+            finalItems.add(item);
+        }
+        syncDictItems(dictId, existing, finalItems, operator);
+        return items.size();
+    }
+
     private void validateSaveRequest(SfBusinessDictSaveRequest request, boolean insert)
     {
         if (request == null || request.getDict() == null)

@@ -1,6 +1,13 @@
 package com.liangyu.web.controller.system;
 
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
@@ -14,11 +21,16 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 import com.liangyu.common.annotation.Log;
 import com.liangyu.common.core.controller.BaseController;
 import com.liangyu.common.core.domain.AjaxResult;
 import com.liangyu.common.core.page.TableDataInfo;
 import com.liangyu.common.enums.BusinessType;
+import com.liangyu.common.exception.ServiceException;
+import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils;
+import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ErrorDetail;
+import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ImportSummary;
 import com.liangyu.system.domain.SfDictData;
 import com.liangyu.system.service.ISfDictDataService;
 import com.liangyu.system.service.ISfDictTypeService;
@@ -38,6 +50,106 @@ public class SfDictDataController extends BaseController
 
     @Autowired
     private ISfDictTypeService dictTypeService;
+
+    /**
+     * 将 Excel 中的新选项原子追加到当前字典，重复存储值时整批拒绝。
+     * @param dictId 当前编辑字典编号，文件不能覆盖该归属
+     * @param file 单 Sheet 的 .xlsx 文件
+     * @return 新增数或可定位的整批失败结果
+     */
+    @PreAuthorize("@ss.hasPermi('system:businessDict:import')")
+    @Log(title = "业务数据字典项", businessType = BusinessType.IMPORT)
+    @PostMapping("/importData")
+    public AjaxResult importData(@RequestParam Long dictId, @RequestParam MultipartFile file) throws IOException
+    {
+        if (dictId == null || dictTypeService.selectDictTypeById(dictId) == null)
+            return error("字典不存在");
+        if (file == null || file.isEmpty() || file.getSize() > SfDictDataImportSupport.MAX_BYTES
+                || file.getOriginalFilename() == null
+                || !file.getOriginalFilename().toLowerCase(java.util.Locale.ROOT).endsWith(".xlsx"))
+            return error("仅支持不超过5MB的 .xlsx 文件");
+        byte[] bytes = file.getBytes();
+        if (bytes.length < 4 || bytes[0] != 'P' || bytes[1] != 'K')
+            return error("文件内容不是有效的 .xlsx 工作簿");
+        try
+        {
+            if (SfDictDataImportSupport.hasUnsafeParts(bytes))
+                return error("文件包含不安全内容或解压后过大，不能导入");
+        }
+        catch (IOException e)
+        {
+            return error("文件内容不是有效的 .xlsx 工作簿");
+        }
+        SfDictDataImportSupport.ParseResult parsed;
+        try
+        {
+            parsed = SfDictDataImportSupport.parse(bytes);
+        }
+        catch (Exception e)
+        {
+            return error("Excel 文件无法解析，请使用导入模板");
+        }
+        List<ErrorDetail> errors = new ArrayList<>(parsed.errors());
+        SfDictData query = new SfDictData();
+        query.setDictId(dictId);
+        Set<String> existingValues = new HashSet<>();
+        for (SfDictData existing : dictDataService.selectDictDataList(query))
+            existingValues.add(existing.getDictValue());
+        for (int index = 0; index < parsed.items().size(); index++)
+        {
+            SfDictData item = parsed.items().get(index);
+            if (existingValues.contains(item.getDictValue()))
+                errors.add(new ErrorDetail(parsed.sheetName(), parsed.rowNumbers().get(index), "存储值", parsed.valueColumn(),
+                    "当前字典已存在该存储值"));
+        }
+        if (!errors.isEmpty())
+            return AjaxResult.error("导入校验未通过，整批未导入",
+                failureResult(bytes, file.getOriginalFilename(), parsed.items().size(), errors));
+        try
+        {
+            int created = dictTypeService.importDictItems(dictId, parsed.items(), getUsername());
+            return success().put("data", Map.of("total", created, "success", created,
+                "created", created, "failedCount", 0, "failed", false));
+        }
+        catch (ServiceException e)
+        {
+            return AjaxResult.error(e.getMessage(), failureResult(bytes, file.getOriginalFilename(),
+                parsed.items().size(), ExcelImportErrorFileUtils.errorDetailsFromMessage(e.getMessage())));
+        }
+    }
+
+    /** 模板与文件校验口径由同一解析器维护。 */
+    @PreAuthorize("@ss.hasPermi('system:businessDict:import')")
+    @PostMapping("/importTemplate")
+    public void importTemplate(HttpServletResponse response) throws IOException
+    {
+        SfDictDataImportSupport.writeTemplate(response);
+    }
+
+    private Map<String, Object> failureResult(byte[] bytes, String filename, int total, List<ErrorDetail> errors)
+    {
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("total", total);
+        result.put("success", 0);
+        result.put("failed", true);
+        result.put("failedCount", total);
+        result.put("errorCount", errors.size());
+        result.put("errorRowCount", ExcelImportErrorFileUtils.countErrorRows(errors));
+        result.put("errors", errors);
+        result.put("message", "导入校验未通过，整批未导入");
+        try
+        {
+            result.put("errorFileName", ExcelImportErrorFileUtils.markAndSaveDetails(bytes, filename,
+                new ImportSummary(total, 0, total, 0, null, "导入校验未通过", null, null), errors));
+            result.put("errorWorkbookMode", errors.stream().anyMatch(error -> error.rowNumber() != null)
+                ? "row_marked" : "file_summary");
+        }
+        catch (Exception e)
+        {
+            result.put("message", "导入校验未通过，错误文件生成失败：" + e.getMessage());
+        }
+        return result;
+    }
 
     /** 分页增量保存；新增、删除分别校验既有按钮权限，任一失败回滚整批。 */
     @PreAuthorize("@ss.hasPermi('system:businessDict:edit') or @ss.hasPermi('system:businessDict:add') or @ss.hasPermi('system:businessDict:remove')")
