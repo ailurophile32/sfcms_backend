@@ -193,6 +193,12 @@ public class SfDocumentArchiveServiceImpl implements ISfDocumentArchiveService
     }
 
     @Override
+    public long countCandidatePlans(String filter)
+    {
+        return archiveMapper.countCandidatePlans(trimToNull(filter));
+    }
+
+    @Override
     public List<SfDocumentArchiveCandidatePlan> selectCandidatePlans(String filter)
     {
         List<SfDocumentArchiveCandidatePlan> plans = archiveMapper.selectCandidatePlans(trimToNull(filter));

@@ -21,6 +21,8 @@ public interface ISfDocumentArchiveService
 
     SfDocumentArchivePackage selectPackageById(Long packageId);
 
+    long countCandidatePlans(String filter);
+
     List<SfDocumentArchiveCandidatePlan> selectCandidatePlans(String filter);
 
     SfDocumentArchivePackage createFromInternalPlan(Long planId, Long actorId, String username, String displayName);

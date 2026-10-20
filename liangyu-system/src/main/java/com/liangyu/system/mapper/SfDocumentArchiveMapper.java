@@ -64,6 +64,8 @@ public interface SfDocumentArchiveMapper
 
     int softDeleteAttachment(@Param("attachmentId") Long attachmentId, @Param("updateBy") String updateBy);
 
+    long countCandidatePlans(@Param("filter") String filter);
+
     List<SfDocumentArchiveCandidatePlan> selectCandidatePlans(@Param("filter") String filter);
 
     SfInternalWitnessPlan selectInternalPlanSnapshot(Long planId);

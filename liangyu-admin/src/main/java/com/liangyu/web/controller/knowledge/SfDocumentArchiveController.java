@@ -98,8 +98,14 @@ public class SfDocumentArchiveController extends BaseController
     @GetMapping("/candidate-plans")
     public TableDataInfo candidatePlans(@RequestParam(required = false) String filter)
     {
+        long total = documentArchiveService.countCandidatePlans(filter);
         PageUtils.startPage();
-        return getDataTable(documentArchiveService.selectCandidatePlans(filter));
+        PageUtils.getLocalPage().setCount(false);
+        PageUtils.getLocalPage().setTotal(total);
+        TableDataInfo result = getDataTable(documentArchiveService.selectCandidatePlans(filter));
+        // PageHelper 在跳过自动 count 后会将 Page.total 重置为 -1。
+        result.setTotal(total);
+        return result;
     }
 
     /** 查看资料包详情、见证点目录和附件列表。 */

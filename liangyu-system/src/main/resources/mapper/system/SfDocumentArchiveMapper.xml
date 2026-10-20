@@ -411,21 +411,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         where attachment_id = #{attachmentId} and del_flag = '0'
     </update>
 
-    <select id="selectCandidatePlans" resultMap="CandidatePlanResult">
-        select min(p.plan_id) as internal_plan_id,
-               p.job_no,
-               max(ifnull(p.project_name, '')) as project_name,
-               case when min(ifnull(p.source_type, 2)) = 0 then 1 else 0 end as project_type,
-               max(ifnull(p.component_name, '')) as equipment_type,
-               max(ifnull(p.component_name, '')) as component_name,
-               min(p.planned_witness_date) as plan_start_date,
-               max(p.planned_witness_date) as plan_end_date,
-               count(1) as witness_point_count,
-               sum(greatest(1,
-                   length(upper(ifnull(p.witness_point_type, ''))) - length(replace(upper(ifnull(p.witness_point_type, '')), 'H', ''))
-                 + length(upper(ifnull(p.witness_point_type, ''))) - length(replace(upper(ifnull(p.witness_point_type, '')), 'W', ''))
-                 + length(upper(ifnull(p.witness_point_type, ''))) - length(replace(upper(ifnull(p.witness_point_type, '')), 'R', ''))
-               )) as expected_file_count
+    <sql id="CandidatePlanFilter">
         from sf_internal_witness_plan p
         where p.del_flag = '0'
           and p.job_no is not null
@@ -443,6 +429,29 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                   or p.component_name like concat('%', #{filter}, '%')
               )
           </if>
+    </sql>
+
+    <select id="countCandidatePlans" resultType="long">
+        select count(distinct p.job_no)
+        <include refid="CandidatePlanFilter"/>
+    </select>
+
+    <select id="selectCandidatePlans" resultMap="CandidatePlanResult">
+        select min(p.plan_id) as internal_plan_id,
+               p.job_no,
+               max(ifnull(p.project_name, '')) as project_name,
+               case when min(ifnull(p.source_type, 2)) = 0 then 1 else 0 end as project_type,
+               max(ifnull(p.component_name, '')) as equipment_type,
+               max(ifnull(p.component_name, '')) as component_name,
+               min(p.planned_witness_date) as plan_start_date,
+               max(p.planned_witness_date) as plan_end_date,
+               count(1) as witness_point_count,
+               sum(greatest(1,
+                   length(upper(ifnull(p.witness_point_type, ''))) - length(replace(upper(ifnull(p.witness_point_type, '')), 'H', ''))
+                 + length(upper(ifnull(p.witness_point_type, ''))) - length(replace(upper(ifnull(p.witness_point_type, '')), 'W', ''))
+                 + length(upper(ifnull(p.witness_point_type, ''))) - length(replace(upper(ifnull(p.witness_point_type, '')), 'R', ''))
+               )) as expected_file_count
+        <include refid="CandidatePlanFilter"/>
         group by p.job_no
         order by max(p.update_time) desc, max(p.plan_id) desc
     </select>
