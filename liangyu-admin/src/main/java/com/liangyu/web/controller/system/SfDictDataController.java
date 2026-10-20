@@ -2,11 +2,9 @@ package com.liangyu.web.controller.system;
 
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -52,7 +50,7 @@ public class SfDictDataController extends BaseController
     private ISfDictTypeService dictTypeService;
 
     /**
-     * 将 Excel 中的新选项原子追加到当前字典，重复存储值时整批拒绝。
+     * 将 Excel 中的新选项原子追加到当前字典，存储值与排序由系统生成。
      * @param dictId 当前编辑字典编号，文件不能覆盖该归属
      * @param file 单 Sheet 的 .xlsx 文件
      * @return 新增数或可定位的整批失败结果
@@ -90,18 +88,6 @@ public class SfDictDataController extends BaseController
             return error("Excel 文件无法解析，请使用导入模板");
         }
         List<ErrorDetail> errors = new ArrayList<>(parsed.errors());
-        SfDictData query = new SfDictData();
-        query.setDictId(dictId);
-        Set<String> existingValues = new HashSet<>();
-        for (SfDictData existing : dictDataService.selectDictDataList(query))
-            existingValues.add(existing.getDictValue());
-        for (int index = 0; index < parsed.items().size(); index++)
-        {
-            SfDictData item = parsed.items().get(index);
-            if (existingValues.contains(item.getDictValue()))
-                errors.add(new ErrorDetail(parsed.sheetName(), parsed.rowNumbers().get(index), "存储值", parsed.valueColumn(),
-                    "当前字典已存在该存储值"));
-        }
         if (!errors.isEmpty())
             return AjaxResult.error("导入校验未通过，整批未导入",
                 failureResult(bytes, file.getOriginalFilename(), parsed.items().size(), errors));
@@ -121,9 +107,15 @@ public class SfDictDataController extends BaseController
     /** 模板与文件校验口径由同一解析器维护。 */
     @PreAuthorize("@ss.hasPermi('system:businessDict:import')")
     @PostMapping("/importTemplate")
-    public void importTemplate(HttpServletResponse response) throws IOException
+    public void importTemplate(@RequestParam Long dictId, HttpServletResponse response) throws IOException
     {
-        SfDictDataImportSupport.writeTemplate(response);
+        var dict = dictTypeService.selectDictTypeById(dictId);
+        if (dict == null)
+        {
+            response.sendError(HttpServletResponse.SC_NOT_FOUND, "字典不存在");
+            return;
+        }
+        SfDictDataImportSupport.writeTemplate(response, dict.getDictName());
     }
 
     private Map<String, Object> failureResult(byte[] bytes, String filename, int total, List<ErrorDetail> errors)

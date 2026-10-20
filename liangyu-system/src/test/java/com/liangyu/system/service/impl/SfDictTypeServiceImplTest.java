@@ -372,27 +372,31 @@ class SfDictTypeServiceImplTest
     void importAppendsMoreThanOnePageWithoutTouchingExistingItems()
     {
         when(mapper.selectDictTypeById(7L)).thenReturn(dictType(7L, "test"));
-        SfDictData existing = dictData(1L, 7L, "原有", "old", 1L);
+        SfDictData existing = dictData(1L, 7L, "原有", "200", 1L);
         when(dictDataService.selectDictDataList(any(SfDictData.class))).thenReturn(List.of(existing));
         when(dictDataService.checkDictDataUnique(any(SfDictData.class))).thenReturn(true);
         List<SfDictData> imported = java.util.stream.LongStream.rangeClosed(1, 101)
             .mapToObj(i -> dictData(null, null, "项" + i, "new" + i, i + 1)).toList();
 
         assertEquals(101, service.importDictItems(7L, imported, "tester"));
+        assertEquals("201", imported.get(0).getDictValue());
+        assertEquals(2L, imported.get(0).getDictSort());
+        assertEquals(0, imported.get(0).getIsDefault());
+        assertEquals("301", imported.get(100).getDictValue());
+        assertEquals(102L, imported.get(100).getDictSort());
         verify(dictDataService, times(101)).insertDictData(argThat(item -> Long.valueOf(7L).equals(item.getDictId())));
         verify(dictDataService, never()).updateDictData(any(SfDictData.class));
         verify(dictDataService, never()).deleteDictDataByIds(any(Long[].class));
     }
 
-    /** 与现有存储值冲突时，在第一次数据库写入前拒绝整批。 */
+    /** 数字存储值无法继续生成时，在第一次数据库写入前拒绝整批。 */
     @Test
-    void importRejectsExistingValueBeforeAnyWrite()
+    void importRejectsValueOverflowBeforeAnyWrite()
     {
         when(mapper.selectDictTypeById(7L)).thenReturn(dictType(7L, "test"));
         when(dictDataService.selectDictDataList(any(SfDictData.class))).thenReturn(List.of(
-            dictData(1L, 7L, "原有", "same", 1L)));
-        List<SfDictData> imported = List.of(dictData(null, null, "新增", "new", 2L),
-            dictData(null, null, "重复", "same", 3L));
+            dictData(1L, 7L, "原有", "9".repeat(100), 1L)));
+        List<SfDictData> imported = List.of(dictData(null, null, "新增", null, null));
 
         assertThrows(ServiceException.class, () -> service.importDictItems(7L, imported, "tester"));
         verify(dictDataService, never()).insertDictData(any(SfDictData.class));

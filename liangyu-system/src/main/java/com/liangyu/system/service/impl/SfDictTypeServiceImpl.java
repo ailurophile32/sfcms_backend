@@ -1,5 +1,6 @@
 package com.liangyu.system.service.impl;
 
+import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -545,6 +546,15 @@ public class SfDictTypeServiceImpl implements ISfDictTypeService
         }
         List<SfDictData> existing = selectDictItems(dictId);
         List<SfDictData> finalItems = new ArrayList<>(existing);
+        BigInteger maxValue = existing.stream()
+            .map(SfDictData::getDictValue)
+            .filter(Objects::nonNull)
+            .map(String::trim)
+            .filter(value -> value.matches("[0-9]+"))
+            .map(BigInteger::new)
+            .max(BigInteger::compareTo)
+            .orElse(BigInteger.ZERO);
+        int index = 0;
         for (SfDictData item : items)
         {
             if (item == null || item.getDictCode() != null)
@@ -552,6 +562,14 @@ public class SfDictTypeServiceImpl implements ISfDictTypeService
                 throw new ServiceException("导入文件不能包含字典项主键");
             }
             item.setDictId(dictId);
+            maxValue = maxValue.add(BigInteger.ONE);
+            if (maxValue.toString().length() > 100)
+            {
+                throw new ServiceException("存储值超出100位，无法自动生成");
+            }
+            item.setDictValue(maxValue.toString());
+            item.setDictSort((long) existing.size() + ++index);
+            item.setIsDefault(0);
             finalItems.add(item);
         }
         syncDictItems(dictId, existing, finalItems, operator);
