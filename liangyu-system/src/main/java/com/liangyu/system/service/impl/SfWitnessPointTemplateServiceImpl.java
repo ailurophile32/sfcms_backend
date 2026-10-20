@@ -818,7 +818,7 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
 
     private Map<String, Object> createConfirmedDictItem(PendingDictItem item, String operName)
     {
-        if (!Set.of(WITNESS_POINT_DICT, PLAN_PROCESS_DICT).contains(item.dictType))
+        if (!Set.of(WORK_AREA_DICT, WITNESS_POINT_DICT, PLAN_PROCESS_DICT).contains(item.dictType))
             throw new ServiceException("本次确认不允许新增此字典类型");
         SfDictType locked = dictTypeMapper.selectDictTypeByTypeForUpdate(item.dictType);
         if (locked == null || !UserConstants.DICT_NORMAL.equals(locked.getStatus()))
@@ -1011,8 +1011,10 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
                     result.validRows.add(template);
                     for (PendingDictItem pending : result.pendingDictItems)
                     {
-                        String usedValue = WITNESS_POINT_DICT.equals(pending.dictType)
-                            ? template.getWitnessPointValue() : template.getPlanProcessValue();
+                        String usedValue = WORK_AREA_DICT.equals(pending.dictType)
+                            ? template.getWorkAreaValue()
+                            : WITNESS_POINT_DICT.equals(pending.dictType)
+                                ? template.getWitnessPointValue() : template.getPlanProcessValue();
                         if (pending.dictData.getDictValue().equals(usedValue)) pending.rowNumbers.add(i + 1);
                     }
                 }
@@ -1162,8 +1164,8 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         template.setProductType(readRequiredText(row, header.get("productType"), "产品类型"));
         template.setIsNuclear(parseImportBusinessYesNo(
             readRequiredText(row, header.get("isNuclear"), "是否核电"), "是否核电"));
-        String workAreaValue =
-            matchImportRequiredDictValue(readRequiredText(row, header.get("workArea"), "工区"), workAreas, "工区");
+        String workAreaValue = resolveImportDictValue(
+            readRequiredText(row, header.get("workArea"), "工区"), workAreas, "工区", operName, result);
         template.setWorkAreaValue(workAreaValue);
         template.setWorkAreaName(dictLabel(workAreas, workAreaValue));
         template.setComponentName(readRequiredText(row, header.get("componentName"), "部件名称"));

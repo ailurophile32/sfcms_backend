@@ -32,7 +32,7 @@ public class SfImportTemplateService
         switch (menu)
         {
             case "witness" -> {
-                note = "产品类型、是否核电、工区、部件名称、见证点、作业计划工序共同判重；新增见证点/工序须整批确认，成功新增的字典项不会随明细失败回滚。";
+                note = "产品类型、是否核电、工区、部件名称、见证点、作业计划工序共同判重。";
                 rules.put("产品类型", "必填，填写产品类型名称，例如 1000MW水氢冷。");
                 rules.put("部件名称", "必填，填写部件名称，例如 转子装配。");
                 rules.put("见证点", "必填，填写见证点名称。");
@@ -42,7 +42,7 @@ public class SfImportTemplateService
                 businessOptions(options, menuId, "工区", "work_area");
                 businessOptions(options, menuId, "见证点", "witness_point");
                 businessOptions(options, menuId, "作业计划工序", "plan_process");
-                allowNew = Set.of("见证点", "作业计划工序");
+                allowNew = Set.of("工区", "见证点", "作业计划工序");
             }
             case "agreement" -> {
                 note = "按厂内工号及容量 + 项目名称匹配；默认不覆盖已有记录，只有导入请求明确开启覆盖才更新。";
@@ -52,6 +52,7 @@ public class SfImportTemplateService
                 rules.put("来源文件名称", "可填，最多255字符，仅名称不上传附件。");
                 businessOptions(options, menuId, "监造协议/ITP/MQCP签订情况", "agreement_status");
                 businessOptions(options, menuId, "监理方", "supervisor_party");
+                allowNew = Set.of("监造协议/ITP/MQCP签订情况", "监理方");
                 options.put("见证计划分解情况", List.of("未分解", "部分分解", "已分解"));
                 options.put("含A、B类见证点", List.of("是", "否"));
                 options.put("提醒状态", List.of("未提醒", "已提醒", "已处理"));
@@ -60,6 +61,7 @@ public class SfImportTemplateService
                 note = "弹窗选择归入计划年月（yyyy-MM），文件日期不会改变归属年月。默认不覆盖同月已有明细；清空后导入须具备删除权限，整批失败保留原计划。";
                 businessOptions(options, menuId, "工区", "work_area");
                 businessOptions(options, menuId, "工序简述", "plan_process");
+                allowNew = Set.of("工区", "工序简述");
                 rules.put("工号", "必填，填写真实工号，例如 A123；按文本保留前导零。");
             }
             case "dispatch" -> {
@@ -68,6 +70,7 @@ public class SfImportTemplateService
                 rules.put("条线", "可填，填写所属条线。");
                 businessOptions(options, menuId, "工序", "plan_process");
                 businessOptions(options, menuId, "执行工区", "work_area");
+                allowNew = Set.of("工序", "执行工区");
             }
             case "contact" -> {
                 note = "仅创建厂内工作联系单草稿，不自动发起流程。项目工号来自有效厂内见证计划；同工号多项目时填写项目名称消歧。多个事业部用顿号分隔。";
@@ -104,10 +107,24 @@ public class SfImportTemplateService
                 rules.put("计划见证日期", "可填，日期格式 yyyy-MM-dd，例如 2026-09-08。");
                 rules.put("提前通知日期", "可填，日期格式 yyyy-MM-dd，例如 2026-09-08。");
                 rules.put("产品入库期", "可填，日期格式 yyyy-MM-dd，例如 2026-09-08。");
-                options.put("计划依据类型", List.of("监造协议已签订", "监造协议待签订", "监造协议洽谈中",
-                    "无监造", "核电MQCP", "项目MPP，由服务事业部负责", "预投工号，事业部负责"));
+                List<String> planBasisOptions = new java.util.ArrayList<>(List.of("监造协议已签订", "监造协议待签订",
+                    "监造协议洽谈中", "无监造", "核电MQCP", "项目MPP，由服务事业部负责", "预投工号，事业部负责"));
+                List<SfDictData> agreementStatuses = dictDataService.selectDictDataByDictType("agreement_status");
+                if (agreementStatuses != null) for (SfDictData status : agreementStatuses)
+                {
+                    String code = status.getDictValue();
+                    if (code == null || !code.matches("\\d+")) continue;
+                    try
+                    {
+                        if (Integer.parseInt(code) >= 7 && !planBasisOptions.contains(status.getDictLabel()))
+                            planBasisOptions.add(status.getDictLabel());
+                    }
+                    catch (NumberFormatException ignored) { /* 超出计划依据编码范围的旧数据不参与选项。 */ }
+                }
+                options.put("计划依据类型", planBasisOptions);
                 businessOptions(options, menuId, "工序", "customer_witness_process");
                 businessOptions(options, menuId, "见证点", "customer_witness_point");
+                allowNew = Set.of("工序", "见证点");
                 options.put("见证结果", java.util.Arrays.stream(SfInternalWitnessResult.values())
                     .map(SfInternalWitnessResult::getLabel).toList());
                 options.put("是否已上MQCP平台", List.of("是", "否"));
@@ -127,11 +144,13 @@ public class SfImportTemplateService
             }
             default -> throw new IllegalArgumentException("未注册的导入模板：" + menu);
         }
+        if (!allowNew.isEmpty())
+            note += " 新字典项须逐项确认；确认后先新增字典，若业务明细校验失败，字典项仍保留。";
         ExcelImportTemplateSupport.decorate(workbook, note, rules, options, allowNew);
     }
 
     /** 复用各菜单引用的字典范围，菜单缺失时不回退到全局字典。 */
-    private Long dictionaryMenuId(String menu)
+    Long dictionaryMenuId(String menu)
     {
         if ("witness".equals(menu)) return 144L;
         String permission = switch (menu) {

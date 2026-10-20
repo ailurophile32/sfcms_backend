@@ -36,6 +36,7 @@ import com.liangyu.common.core.page.TableDataInfo;
 import com.liangyu.common.enums.BusinessType;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.DateUtils;
+import com.liangyu.common.utils.SecurityUtils;
 import com.liangyu.common.utils.file.FileUploadUtils;
 import com.liangyu.common.utils.file.FileUtils;
 import com.liangyu.common.utils.file.MimeTypeUtils;
@@ -51,6 +52,7 @@ import com.liangyu.system.domain.vo.SfSupervisionAgreementCurrentViewExportReque
 import com.liangyu.system.service.ISfDictDataService;
 import com.liangyu.system.service.ISfSupervisionAgreementService;
 import com.liangyu.system.service.ISfSupervisionAgreementService.ImportRowContext;
+import com.liangyu.system.service.impl.SfImportDictionaryConfirmationService;
 
 /**
  * 监造协议台账控制器。
@@ -68,6 +70,9 @@ public class SfSupervisionAgreementController extends BaseController
 {
     @org.springframework.beans.factory.annotation.Autowired
     private com.liangyu.system.service.impl.SfImportTemplateService importTemplateService;
+
+    @Autowired
+    private SfImportDictionaryConfirmationService importDictionaryConfirmationService;
 
     private static final String SUPERVISOR_PARTY_DICT = "supervisor_party";
 
@@ -250,9 +255,25 @@ public class SfSupervisionAgreementController extends BaseController
     @PreAuthorize("@ss.hasPermi('basicSettings:supervisionAgreement:import')")
     @PostMapping("/importData")
     public AjaxResult importData(MultipartFile file,
-        @RequestParam(value = "overwriteExisting", defaultValue = "false") boolean overwriteExisting) throws Exception
+        @RequestParam(value = "overwriteExisting", defaultValue = "false") boolean overwriteExisting,
+        @RequestParam(value = "confirmationToken", required = false) String confirmationToken)
     {
-        byte[] workbookBytes = file.getBytes();
+        return importDictionaryConfirmationService.execute("agreement", file, confirmationToken,
+            String.valueOf(overwriteExisting), getUsername(), SecurityUtils.getUserId(),
+            () -> executeAgreementImport(file, overwriteExisting));
+    }
+
+    private AjaxResult executeAgreementImport(MultipartFile file, boolean overwriteExisting)
+    {
+        byte[] workbookBytes;
+        try
+        {
+            workbookBytes = file.getBytes();
+        }
+        catch (Exception e)
+        {
+            return AjaxResult.error("读取导入文件失败，请重新选择完整文件");
+        }
         try
         {
             ExcelUtil<SfSupervisionAgreement> util = new ExcelUtil<SfSupervisionAgreement>(SfSupervisionAgreement.class);

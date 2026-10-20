@@ -23,6 +23,7 @@ import com.liangyu.common.core.page.TableDataInfo;
 import com.liangyu.common.enums.BusinessType;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.SecurityUtils;
+import com.liangyu.system.service.impl.SfImportDictionaryConfirmationService;
 import com.liangyu.system.domain.SfComponentPlan;
 import com.liangyu.system.domain.SfComponentPlanDetail;
 import com.liangyu.system.domain.vo.SfComponentPlanCurrentViewExportRequest;
@@ -46,6 +47,9 @@ public class SfComponentPlanController extends BaseController
 {
     @Autowired
     private ISfComponentPlanService componentPlanService;
+
+    @Autowired
+    private SfImportDictionaryConfirmationService importDictionaryConfirmationService;
 
     @Autowired
     private ISfDictDataService dictDataService;
@@ -132,13 +136,17 @@ public class SfComponentPlanController extends BaseController
     @PostMapping("/importData")
     public AjaxResult importData(@RequestParam("file") MultipartFile file,
             @RequestParam("planMonth") String planMonth,
-            @RequestParam(value = "replace", defaultValue = "false") boolean replace)
+            @RequestParam(value = "replace", defaultValue = "false") boolean replace,
+            @RequestParam(value = "confirmationToken", required = false) String confirmationToken)
     {
         if (replace && !SecurityUtils.hasPermi("planManagement:componentPlan:remove"))
         {
             throw new ServiceException("清空后导入需要删除权限");
         }
-        return AjaxResult.success("导入完成", componentPlanService.importComponentPlan(file, planMonth, replace, getUsername()));
+        return importDictionaryConfirmationService.execute("component", file, confirmationToken,
+            planMonth + ":" + replace, getUsername(), SecurityUtils.getUserId(),
+            () -> AjaxResult.success("导入完成",
+                componentPlanService.importComponentPlan(file, planMonth, replace, getUsername())));
     }
 
     /**

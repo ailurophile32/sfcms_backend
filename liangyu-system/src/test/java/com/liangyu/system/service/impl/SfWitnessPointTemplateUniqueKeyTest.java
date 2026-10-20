@@ -84,6 +84,20 @@ class SfWitnessPointTemplateUniqueKeyTest
         assertTrue(errors.getFirst().toString().contains("文件内存在重复唯一口径"));
     }
 
+    @Test
+    void missingWorkAreaIsListedForConfirmationInsteadOfRejectingTheRow() throws Exception
+    {
+        Object parsed = parse(new String[][] {
+            {"产品甲", "否", "新工区", "部件甲", "见证点甲", "工序甲", "0"}
+        });
+        assertEquals(1, ((List<?>) field(parsed, "validRows")).size());
+        assertTrue(((List<?>) field(parsed, "errors")).isEmpty());
+        List<?> pending = (List<?>) field(parsed, "pendingDictItems");
+        assertEquals(1, pending.size());
+        assertEquals("work_area", field(pending.getFirst(), "dictType"));
+        assertEquals(List.of(2), field(pending.getFirst(), "rowNumbers"));
+    }
+
     private Object parse(String[][] data) throws Exception
     {
         try (XSSFWorkbook workbook = new XSSFWorkbook(); ByteArrayOutputStream output = new ByteArrayOutputStream())

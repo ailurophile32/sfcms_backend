@@ -23,6 +23,8 @@ import com.liangyu.common.core.domain.AjaxResult;
 import com.liangyu.common.core.page.TableDataInfo;
 import com.liangyu.common.enums.BusinessType;
 import com.liangyu.common.exception.ServiceException;
+import com.liangyu.common.utils.SecurityUtils;
+import com.liangyu.system.service.impl.SfImportDictionaryConfirmationService;
 import com.liangyu.system.domain.SfDispatchPlan;
 import com.liangyu.system.domain.SfDispatchPlanDetail;
 import com.liangyu.system.domain.vo.SfDispatchPlanCurrentViewExportRequest;
@@ -46,6 +48,9 @@ public class SfDispatchPlanController extends BaseController
 {
     @Autowired
     private ISfDispatchPlanService dispatchPlanService;
+
+    @Autowired
+    private SfImportDictionaryConfirmationService importDictionaryConfirmationService;
 
     @Autowired
     private ISfDictDataService dictDataService;
@@ -146,9 +151,13 @@ public class SfDispatchPlanController extends BaseController
     @PostMapping("/importData")
     public AjaxResult importData(@RequestParam("file") MultipartFile file,
             @RequestParam("planCycle") String planCycle,
-            @RequestParam("meetingTitle") String meetingTitle)
+            @RequestParam("meetingTitle") String meetingTitle,
+            @RequestParam(value = "confirmationToken", required = false) String confirmationToken)
     {
-        return AjaxResult.success("导入完成", dispatchPlanService.importDispatchPlan(file, planCycle, meetingTitle, getUsername()));
+        return importDictionaryConfirmationService.execute("dispatch", file, confirmationToken,
+            planCycle + ":" + meetingTitle, getUsername(), SecurityUtils.getUserId(),
+            () -> AjaxResult.success("导入完成",
+                dispatchPlanService.importDispatchPlan(file, planCycle, meetingTitle, getUsername())));
     }
 
     @Log(title = "生产调度计划", businessType = BusinessType.EXPORT)

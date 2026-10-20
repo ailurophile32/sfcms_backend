@@ -11,6 +11,7 @@ import com.liangyu.common.enums.BusinessType;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.PageUtils;
 import com.liangyu.common.utils.SecurityUtils;
+import com.liangyu.system.service.impl.SfImportDictionaryConfirmationService;
 import com.liangyu.system.domain.SfSupplierWitnessPlan;
 import com.liangyu.system.domain.vo.SfSupplierWitnessPlanCurrentViewExportRequest;
 import com.liangyu.system.service.ISfSupplierWitnessPlanService;
@@ -39,6 +40,9 @@ public class SfSupplierWitnessPlanController extends BaseController
 {
     @Autowired
     private ISfSupplierWitnessPlanService supplierWitnessPlanService;
+
+    @Autowired
+    private SfImportDictionaryConfirmationService importDictionaryConfirmationService;
 
     @PreAuthorize("@ss.hasPermi('planManagement:supplierWitnessPlan:list')")
     @GetMapping("/meta")
@@ -148,9 +152,12 @@ public class SfSupplierWitnessPlanController extends BaseController
     @Log(title = "供方见证计划导入", businessType = BusinessType.IMPORT)
     @PreAuthorize("@ss.hasPermi('planManagement:supplierWitnessPlan:import')")
     @PostMapping("/importData")
-    public AjaxResult importData(@RequestPart("file") MultipartFile file)
+    public AjaxResult importData(@RequestPart("file") MultipartFile file,
+            @RequestParam(value = "confirmationToken", required = false) String confirmationToken)
     {
-        return success(supplierWitnessPlanService.importData(file, getUsername(), SecurityUtils.getUserId()));
+        return importDictionaryConfirmationService.execute("supplier", file, confirmationToken, "",
+            getUsername(), SecurityUtils.getUserId(),
+            () -> success(supplierWitnessPlanService.importData(file, getUsername(), SecurityUtils.getUserId())));
     }
 
     @Log(title = "供方见证计划导出", businessType = BusinessType.EXPORT)

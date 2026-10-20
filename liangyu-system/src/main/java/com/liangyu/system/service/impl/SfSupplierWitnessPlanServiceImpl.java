@@ -123,10 +123,7 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
         meta.put("dictTypes", Map.of("planProcess", PROCESS_DICT, "witnessPoint", WITNESS_POINT_DICT));
         meta.put("planStatusOptions", SfSupplierWitnessPlanStatus.options());
         meta.put("witnessResultOptions", SfInternalWitnessResult.options());
-        meta.put("planBasisOptions", options(new Object[][] {
-                { "监造协议已签订", 0 }, { "监造协议待签订", 1 }, { "监造协议洽谈中", 2 }, { "无监造", 3 },
-                { "核电MQCP", 4 }, { "项目MPP，由服务事业部负责", 5 }, { "预投工号，事业部负责", 6 }
-        }));
+        meta.put("planBasisOptions", planBasisOptions());
         meta.put("yesNoOptions", options(new Object[][] { { "否", 0 }, { "是", 1 } }));
         meta.put("defaultNoticeDays", 0);
         return meta;
@@ -1210,9 +1207,30 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
 
     private Map<String, Integer> planBasisValues()
     {
-        return Map.ofEntries(Map.entry("监造协议已签订", 0), Map.entry("监造协议待签订", 1),
-                Map.entry("监造协议洽谈中", 2), Map.entry("无监造", 3), Map.entry("核电MQCP", 4),
-                Map.entry("项目MPP，由服务事业部负责", 5), Map.entry("预投工号，事业部负责", 6));
+        Map<String, Integer> values = new LinkedHashMap<>();
+        for (Map<String, Object> option : planBasisOptions())
+            values.put((String) option.get("label"), (Integer) option.get("value"));
+        return values;
+    }
+
+    private List<Map<String, Object>> planBasisOptions()
+    {
+        List<Map<String, Object>> values = options(new Object[][] {
+            { "监造协议已签订", 0 }, { "监造协议待签订", 1 }, { "监造协议洽谈中", 2 }, { "无监造", 3 },
+            { "核电MQCP", 4 }, { "项目MPP，由服务事业部负责", 5 }, { "预投工号，事业部负责", 6 }
+        });
+        List<SfDictData> statuses = dictDataService.selectDictDataByDictType("agreement_status");
+        if (statuses != null) for (SfDictData status : statuses)
+        {
+            String code = StringUtils.trimToEmpty(status.getDictValue());
+            if (!code.matches("\\d+")) continue;
+            int number;
+            try { number = Integer.parseInt(code); }
+            catch (NumberFormatException ignored) { continue; }
+            if (number < 7) continue;
+            values.add(Map.of("label", status.getDictLabel(), "value", number));
+        }
+        return values;
     }
 
     private Map<String, Integer> witnessResultValues()
