@@ -61,6 +61,14 @@
         d.update_by, d.update_time
     </sql>
 
+    <!-- 两种检索复用当前有效附件范围，避免全文检索漏查或因多个附件命中产生重复文档。 -->
+    <sql id="attachmentKeywordMatch">
+        exists (select 1 from sf_kb_attachment a
+            where a.document_id = d.document_id and a.bind_status = 1 and a.del_flag = '0'
+              and (a.original_name like concat('%', #{filter}, '%')
+                   or a.description like concat('%', #{filter}, '%')))
+    </sql>
+
     <select id="selectKnowledgeDocumentList" parameterType="com.liangyu.system.domain.SfKnowledgeDocument" resultMap="KnowledgeDocumentResult">
         select <include refid="documentListColumns"/>
         from sf_kb_document d
@@ -87,10 +95,7 @@
                         and d.title like concat('%', #{filter}, '%')
                     </when>
                     <when test="searchScope == 'attachment'">
-                        and exists (select 1 from sf_kb_attachment a
-                            where a.document_id = d.document_id and a.bind_status = 1 and a.del_flag = '0'
-                              and (a.original_name like concat('%', #{filter}, '%')
-                                   or a.description like concat('%', #{filter}, '%')))
+                        and <include refid="attachmentKeywordMatch"/>
                     </when>
                     <otherwise>
                         and (
@@ -121,6 +126,7 @@
                             or exists (select 1 from sf_kb_document_tag t
                                 where t.document_id = d.document_id and t.del_flag = '0'
                                   and t.tag_name like concat('%', #{filter}, '%'))
+                            or <include refid="attachmentKeywordMatch"/>
                         )
                     </otherwise>
                 </choose>

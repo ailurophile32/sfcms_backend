@@ -158,9 +158,14 @@ WHERE factory_job_no_capacity = ?
 
 ## Query Patterns
 
-<!-- How should queries be written? Batch operations? -->
+### Knowledge document attachment search
 
-(To be filled by the team)
+- `SfKnowledgeDocumentMapper.selectKnowledgeDocumentList` accepts `filter` and `searchScope=full|title|attachment`.
+- With the same keyword and filters, attachment-search document IDs must be a subset of full-search document IDs. Title search remains title-only.
+- Reuse `attachmentKeywordMatch` for full and attachment search: correlate `sf_kb_attachment.document_id` to `d.document_id`, require `bind_status = 1` and `del_flag = '0'`, then match `original_name` or `description` using bound `#{filter}` parameters.
+- Put the attachment `EXISTS` inside the full-search OR group; product, document type, tag, time and document deletion conditions remain outside that group as AND predicates.
+- Use `EXISTS`, not a one-to-many attachment join, so multiple matching attachments do not duplicate documents or inflate pagination totals. Do not parse attachment contents or search historical-only attachments.
+- `SfKnowledgeDocumentSearchMapperTest` executes the real Mapper XML with H2 and PageHelper. It covers filename/description-only hits, original text fields, invalid attachments, AND filters, unique document counts and pagination.
 
 ---
 
