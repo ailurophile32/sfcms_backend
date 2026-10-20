@@ -180,9 +180,9 @@ public class SysRoleController extends BaseController
     }
 
     /**
-     * 获取远程搜索角色候选。
+     * 获取角色管理或流程配置可用的远程角色候选，仍按当前用户的数据范围过滤。
      */
-    @PreAuthorize("@ss.hasPermi('system:role:query')")
+    @PreAuthorize("@ss.hasAnyPermi('system:role:query,system:workflowConfig:query')")
     @GetMapping("/options")
     public AjaxResult options(@RequestParam(required = false) String keyword,
             @RequestParam(required = false) String ids,
