@@ -333,7 +333,9 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                    count(1) as witness_count,
                    sum(expected_file_count) as expected_count,
                    sum(uploaded_file_count) as point_uploaded_count,
-                   sum(greatest(expected_file_count - uploaded_file_count, 0)) as missing_count
+                   sum(case when expected_file_count &gt; uploaded_file_count
+                            then expected_file_count - uploaded_file_count
+                            else 0 end) as missing_count
             from sf_document_archive_point
             where package_id = #{packageId}
               and del_flag = '0'
