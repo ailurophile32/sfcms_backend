@@ -4,9 +4,12 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -93,6 +96,52 @@ public class SysMenuServiceImpl implements ISysMenuService
     }
 
     /**
+     * 查询角色权限树使用的全量未删除菜单，不复用按当前用户过滤的通用菜单树。
+     */
+    @Override
+    public List<SysMenu> selectAllMenuList()
+    {
+        return menuMapper.selectMenuList(new SysMenu());
+    }
+
+    /**
+     * 计算当前用户可授权范围。普通用户只能授予正常角色下的正常菜单；为保证树路径完整，
+     * 同时补入仍正常启用的祖先节点。停用祖先只展示，不进入可授权集合。
+     */
+    @Override
+    public List<Long> selectAssignableMenuIds(Long userId)
+    {
+        List<SysMenu> allMenus = selectAllMenuList();
+        if (isSuperAdminUser(userId))
+        {
+            return allMenus.stream().map(SysMenu::getMenuId).collect(Collectors.toList());
+        }
+
+        Map<Long, SysMenu> menusById = allMenus.stream()
+                .collect(Collectors.toMap(SysMenu::getMenuId, Function.identity()));
+        LinkedHashSet<Long> assignableIds = new LinkedHashSet<>(menuMapper.selectAssignableMenuIdsByUserId(userId));
+        for (Long menuId : new ArrayList<>(assignableIds))
+        {
+            SysMenu menu = menusById.get(menuId);
+            while (menu != null && menu.getParentId() != null && !MENU_ROOT_ID.equals(menu.getParentId()))
+            {
+                SysMenu parent = menusById.get(menu.getParentId());
+                if (parent == null)
+                {
+                    break;
+                }
+                if (UserConstants.NORMAL.equals(parent.getStatus()))
+                {
+                    assignableIds.add(parent.getMenuId());
+                }
+                menu = parent;
+            }
+        }
+        return allMenus.stream().map(SysMenu::getMenuId).filter(assignableIds::contains)
+                .collect(Collectors.toList());
+    }
+
+    /**
      * 根据用户ID查询权限
      * 
      * @param userId 用户ID
@@ -172,6 +221,15 @@ public class SysMenuServiceImpl implements ISysMenuService
         }
         return menuMapper.selectMenuListByRoleId(roleId, role.isMenuCheckStrictly()).stream()
                 .filter(menuId -> !REMOVED_MENU_IDS.contains(menuId)).collect(Collectors.toList());
+    }
+
+    /**
+     * 返回角色真实关联的未删除菜单，供保存时识别并保留操作者范围外的既有权限。
+     */
+    @Override
+    public List<Long> selectAssignedMenuIdsByRoleId(Long roleId)
+    {
+        return menuMapper.selectMenuListByRoleId(roleId, false);
     }
 
     /**

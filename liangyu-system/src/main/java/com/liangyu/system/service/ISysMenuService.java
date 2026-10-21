@@ -31,6 +31,21 @@ public interface ISysMenuService
     public List<SysMenu> selectMenuList(SysMenu menu, Long userId);
 
     /**
+     * 查询全部未删除菜单，供角色权限树完整展示。
+     *
+     * @return 全量菜单列表
+     */
+    public List<SysMenu> selectAllMenuList();
+
+    /**
+     * 查询当前用户可授予给角色的菜单ID。
+     *
+     * @param userId 用户ID
+     * @return 可授权菜单ID列表
+     */
+    public List<Long> selectAssignableMenuIds(Long userId);
+
+    /**
      * 根据用户ID查询权限
      * 
      * @param userId 用户ID
@@ -61,6 +76,14 @@ public interface ISysMenuService
      * @return 选中菜单列表
      */
     public List<Long> selectMenuListByRoleId(Long roleId);
+
+    /**
+     * 查询角色已关联的全部未删除菜单ID，不应用树勾选模式过滤。
+     *
+     * @param roleId 角色ID
+     * @return 已关联菜单ID列表
+     */
+    public List<Long> selectAssignedMenuIdsByRoleId(Long roleId);
 
     /**
      * 构建前端路由所需要的菜单

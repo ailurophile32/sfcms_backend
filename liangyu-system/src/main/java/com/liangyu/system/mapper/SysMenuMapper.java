@@ -35,6 +35,14 @@ public interface SysMenuMapper
     public List<SysMenu> selectMenuListByUserId(SysMenu menu);
 
     /**
+     * 查询用户通过正常角色持有的正常菜单ID。
+     *
+     * @param userId 用户ID
+     * @return 有效菜单ID列表
+     */
+    public List<Long> selectAssignableMenuIdsByUserId(Long userId);
+
+    /**
      * 根据角色ID查询权限
      * 
      * @param roleId 角色ID

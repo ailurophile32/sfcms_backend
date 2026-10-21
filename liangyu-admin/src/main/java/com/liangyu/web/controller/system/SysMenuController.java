@@ -1,5 +1,6 @@
 package com.liangyu.web.controller.system;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -64,14 +65,18 @@ public class SysMenuController extends BaseController
     }
 
     /**
-     * 加载对应角色菜单列表树
+     * 加载角色专用全量菜单树；不传角色ID时返回空勾选集合供新建角色使用。
      */
-    @GetMapping(value = "/roleMenuTreeselect/{roleId}")
-    public AjaxResult roleMenuTreeselect(@PathVariable("roleId") Long roleId)
+    @PreAuthorize("@ss.hasAnyPermi('system:role:query,system:role:add,system:role:edit')")
+    @GetMapping(value = { "/roleMenuTreeselect", "/roleMenuTreeselect/{roleId}" })
+    public AjaxResult roleMenuTreeselect(
+            @PathVariable(value = "roleId", required = false) Long roleId)
     {
-        List<SysMenu> menus = menuService.selectMenuList(getUserId());
+        List<SysMenu> menus = menuService.selectAllMenuList();
         AjaxResult ajax = AjaxResult.success();
-        ajax.put("checkedKeys", menuService.selectMenuListByRoleId(roleId));
+        ajax.put("checkedKeys", roleId == null ? Collections.emptyList()
+                : menuService.selectMenuListByRoleId(roleId));
+        ajax.put("assignableKeys", menuService.selectAssignableMenuIds(getUserId()));
         ajax.put("menus", menuService.buildMenuTreeSelect(menus));
         return ajax;
     }
