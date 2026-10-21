@@ -21,6 +21,36 @@ import com.liangyu.common.exception.ServiceException;
  */
 class TableConfigurationRegistryTest
 {
+    private static final List<String> BUSINESS_MAIN_TABLES_WITH_STANDARD_AUDIT_COLUMNS = List.of(
+            "basic-work-area-staff",
+            "basic-witness-template",
+            "basic-supervision-agreement",
+            "plan-nuclear-quality-plan",
+            "plan-witness-notice",
+            "plan-internal-witness-plan",
+            "plan-supplier-witness-plan",
+            "plan-cnnc-quality-plan-change",
+            "plan-component-plan",
+            "plan-rca",
+            "plan-quality-monitor-release",
+            "plan-production-schedule",
+            "work-contact-internal-contact",
+            "knowledge-base-document-archive",
+            "knowledge-base-documents");
+
+    /** 数据库已具备标准审计字段的业务主表必须完整开放四个审计列。 */
+    @Test
+    void businessMainTablesRegisterStandardAuditColumns()
+    {
+        for (String tableName : BUSINESS_MAIN_TABLES_WITH_STANDARD_AUDIT_COLUMNS)
+        {
+            Set<String> keys = TableConfigurationRegistry.getRegisteredColumnKeys(tableName);
+            assertTrue(keys.containsAll(Set.of("createBy", "createTime", "updateBy", "updateTime")), tableName);
+            assertFalse(keys.contains("action"), tableName);
+            assertFalse(keys.contains("__sfj_table_filler__"), tableName);
+        }
+    }
+
     /** 新接入主表仅开放六个真实列表字段，不开放动态表单。 */
     @Test
     void tableColumnViewRegistersOnlyBusinessColumns()
@@ -64,7 +94,8 @@ class TableConfigurationRegistryTest
                 "witnessPointValue", "witnessPointType", "sourcePointName", "plannedWitnessDate", "noticeDays", "noticeDate",
                 "ownerName", "sourceType", "planStatus", "workAreaValue", "planFinishDate", "witnessResult",
                 "isAb", "serialNo", "witnessNoticeDate", "ncrNo", "linkedNoticeNo", "linkedWorkOrderNo",
-                "reason", "onlineFlowFlag"), TableConfigurationRegistry.getRegisteredColumnKeys(tableName));
+                "reason", "onlineFlowFlag", "createBy", "createTime", "updateBy", "updateTime"),
+                TableConfigurationRegistry.getRegisteredColumnKeys(tableName));
         assertFalse(TableConfigurationRegistry.isRegisteredColumn(tableName, "action"));
         assertFalse(TableConfigurationRegistry.isRegisteredColumn(tableName, "__sfj_table_filler__"));
         TableConfigurationRegistry.TableDefinition table = TableConfigurationRegistry.requireDefinition(tableName);
@@ -94,7 +125,7 @@ class TableConfigurationRegistryTest
         String tableName = "plan-nuclear-quality-plan";
         assertEquals(Set.of("template", "productType", "projectName", "planTitle", "planNo", "subject",
                 "revision", "status", "updateTime", "hasChange", "relatedChangeNo", "currentNodeName",
-                "currentAssigneeName", "stage", "createByName", "createTime", "remark"),
+                "currentAssigneeName", "stage", "createByName", "createTime", "remark", "createBy", "updateBy"),
                 TableConfigurationRegistry.getRegisteredColumnKeys(tableName));
         assertFalse(TableConfigurationRegistry.isRegisteredColumn(tableName, "action"));
         assertFalse(TableConfigurationRegistry.isRegisteredColumn(tableName, "__sfj_table_filler__"));
@@ -110,7 +141,8 @@ class TableConfigurationRegistryTest
                 "supplierName", "planStatus", "witnessResult", "supplierContact", "supplierPhone",
                 "supervisionUnit", "supervisionRepresentative", "supervisionPhone", "purchaseOwnerName",
                 "productStorageDate", "mqcpFlag", "isNuclear", "currentNoticeNo", "actualWitnessDate",
-                "exceptionNote", "remark"), TableConfigurationRegistry.getRegisteredColumnKeys(tableName));
+                "exceptionNote", "remark", "createBy", "createTime", "updateBy", "updateTime"),
+                TableConfigurationRegistry.getRegisteredColumnKeys(tableName));
         assertFalse(TableConfigurationRegistry.isRegisteredColumn(tableName, "action"));
         assertFalse(TableConfigurationRegistry.isRegisteredColumn(tableName, "__sfj_table_filler__"));
         TableConfigurationRegistry.TableDefinition table = TableConfigurationRegistry.requireDefinition(tableName);
@@ -252,7 +284,7 @@ class TableConfigurationRegistryTest
                 "compileDate",
                 "status", "componentName", "productType", "currentNodeName", "jobNo", "hasNcr",
                 "ncrNo", "workContactNo", "problemDescription", "processName", "witnessPointName",
-                "currentAssigneeName", "updateTime", "createTime", "remark");
+                "currentAssigneeName", "updateTime", "createTime", "remark", "createBy", "updateBy");
 
         assertEquals(expectedColumnKeys,
                 TableConfigurationRegistry.getRegisteredColumnKeys("plan-rca"));
@@ -266,7 +298,7 @@ class TableConfigurationRegistryTest
         assertEquals(Set.of("releaseNo", "projectName", "contractNo", "purchasePackageNo",
                 "boxNo", "supplier", "releaseConclusion", "enableMonitor", "updateTime", "status",
                 "manufacturer", "monitorStatus", "stage", "initiator", "currentNodeName",
-                "currentAssigneeName", "createTime", "remark"),
+                "currentAssigneeName", "createTime", "remark", "createBy", "updateBy"),
                 TableConfigurationRegistry.getRegisteredColumnKeys(tableName));
         for (String excluded : List.of("action", "__sfj_table_filler__"))
         {
@@ -337,7 +369,8 @@ class TableConfigurationRegistryTest
                 "sourceFileName",
                 "manufacturingPlanCount",
                 "createTime", "meetingDate", "actionItemCount", "externalServiceCount",
-                "equipmentRepairCount", "staffCapabilityCount", "remark", "updateTime"),
+                "equipmentRepairCount", "staffCapabilityCount", "remark", "updateTime",
+                "createBy", "updateBy"),
                 table.listColumnKeys());
         assertEquals(Set.of(
                 "planCycle",
