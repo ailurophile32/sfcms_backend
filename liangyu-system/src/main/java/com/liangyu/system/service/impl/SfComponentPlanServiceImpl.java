@@ -97,6 +97,10 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
 
     private static final Map<String, List<String>> IMPORT_HEADERS = createImportHeaders();
 
+    // 参考图号允许整列省略，表头识别与元数据使用同一必填字段集合。
+    private static final Set<String> REQUIRED_IMPORT_FIELDS = IMPORT_HEADERS.keySet().stream()
+        .filter(field -> !"refDrawingNo".equals(field)).collect(Collectors.toSet());
+
     private static final Map<String, String> IMPORT_HEADER_COMMENTS = createImportHeaderComments();
 
     @Autowired
@@ -164,7 +168,7 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
         Map<String, String> comments = new LinkedHashMap<>();
         comments.put("jobNo", "必填，填写部套件计划对应工号。");
         comments.put("productType", "必填，填写产品类型，最长100个字符。");
-        comments.put("refDrawingNo", "必填，填写部套件对应参考图号。");
+        comments.put("refDrawingNo", "选填，填写部套件对应参考图号，最长100个字符；可留空或省略该列。");
         comments.put("componentName", "必填，填写部件名称。");
         comments.put("processName", "必填，仅可填写系统维护的作业计划工序。");
         comments.put("startDate", "必填，填写日期格式 yyyy-MM-dd。");
@@ -182,7 +186,7 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
             header.put("field", entry.getKey());
             header.put("label", entry.getValue().get(0));
             header.put("aliases", entry.getValue());
-            header.put("required", true);
+            header.put("required", REQUIRED_IMPORT_FIELDS.contains(entry.getKey()));
             header.put("comment", IMPORT_HEADER_COMMENTS.get(entry.getKey()));
             headers.add(header);
         }
@@ -1143,10 +1147,11 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
                 throw new ServiceException("导入失败：缺少“部套件计划”工作表，请更换正确模板文件");
             }
             Map<String, Integer> header = findHeader(sheet);
-            if (!header.keySet().containsAll(IMPORT_HEADERS.keySet()))
+            if (!header.keySet().containsAll(REQUIRED_IMPORT_FIELDS))
             {
                 List<String> missingHeaders = IMPORT_HEADERS.entrySet().stream()
-                    .filter(entry -> !header.containsKey(entry.getKey()))
+                    .filter(entry -> REQUIRED_IMPORT_FIELDS.contains(entry.getKey())
+                        && !header.containsKey(entry.getKey()))
                     .map(entry -> entry.getValue().get(0))
                     .toList();
                 throw new ServiceException("导入失败：缺少必填表头：" + String.join("、", missingHeaders));
@@ -1255,7 +1260,7 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
                     }
                 }
             }
-            if (header.keySet().containsAll(IMPORT_HEADERS.keySet()))
+            if (header.keySet().containsAll(REQUIRED_IMPORT_FIELDS))
             {
                 header.put("_row", i);
                 return header;
@@ -1355,6 +1360,7 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
         BusinessTextNormalizer.normalizeBean(detail);
         detail.setJobNo(StringUtils.trimToEmpty(detail.getJobNo()));
         detail.setProductType(StringUtils.trimToEmpty(detail.getProductType()));
+        // 选填图号仍以空字符串落库，保持 NOT NULL 列及现有唯一键的判重语义。
         detail.setRefDrawingNo(StringUtils.trimToEmpty(detail.getRefDrawingNo()));
         detail.setComponentName(StringUtils.trimToEmpty(detail.getComponentName()));
         detail.setProcessName(StringUtils.trimToEmpty(detail.getProcessName()));
@@ -1388,9 +1394,9 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
         {
             throw new ServiceException("产品类型长度不能超过100个字符");
         }
-        if (StringUtils.isBlank(detail.getRefDrawingNo()))
+        if (detail.getRefDrawingNo().length() > 100)
         {
-            throw new ServiceException("参考图号不能为空");
+            throw new ServiceException("参考图号长度不能超过100个字符");
         }
         if (StringUtils.isBlank(detail.getComponentName()))
         {

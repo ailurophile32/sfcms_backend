@@ -1,5 +1,8 @@
 package com.liangyu.web.controller.common;
 
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 import jakarta.servlet.http.HttpServletRequest;
@@ -13,7 +16,9 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
+import com.liangyu.common.annotation.Anonymous;
 import com.liangyu.common.config.LiangYuConfig;
+import com.liangyu.common.constant.Constants;
 import com.liangyu.common.core.domain.AjaxResult;
 import com.liangyu.common.utils.StringUtils;
 import com.liangyu.common.utils.file.FileUploadUtils;
@@ -216,5 +221,37 @@ public class CommonController
         {
             log.error("下载文件失败", e);
         }
+    }
+
+    /**
+     * 以内联 UTF-8 文本响应预览上传目录中的 txt 附件。
+     *
+     * @param resource 仅允许 {@code /profile/} 下的 txt 资源地址
+     * @param response HTTP 响应
+     * @throws Exception 资源地址越界或文件读取失败时抛出
+     */
+    @Anonymous
+    @GetMapping("/preview/text")
+    public void textResourcePreview(String resource, HttpServletResponse response) throws Exception
+    {
+        if (!StringUtils.startsWith(resource, Constants.RESOURCE_PREFIX + "/")
+                || !StringUtils.endsWithIgnoreCase(resource, ".txt")
+                || !FileUtils.checkAllowDownload(resource))
+        {
+            throw new Exception(StringUtils.format("资源文件({})非法，不允许预览。 ", resource));
+        }
+
+        Path profilePath = Paths.get(LiangYuConfig.getProfile()).toAbsolutePath().normalize();
+        Path previewPath = profilePath.resolve(FileUtils.stripPrefix(resource).replaceFirst("^[\\\\/]+", ""))
+                .normalize();
+        if (!previewPath.startsWith(profilePath))
+        {
+            throw new Exception(StringUtils.format("资源文件({})非法，不允许预览。 ", resource));
+        }
+
+        response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+        response.setContentType(MediaType.TEXT_PLAIN_VALUE + ";charset=UTF-8");
+        response.setHeader("Content-Disposition", "inline");
+        FileUtils.writeBytes(previewPath.toString(), response.getOutputStream());
     }
 }

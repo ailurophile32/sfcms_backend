@@ -38,6 +38,9 @@ public class SfQualityMonitorReleaseExportVo
     @Excel(name = "监装放行")
     private String enableMonitor;
 
+    @Excel(name = "流程状态")
+    private String currentNodeName;
+
     @Excel(name = "状态")
     private String status;
 

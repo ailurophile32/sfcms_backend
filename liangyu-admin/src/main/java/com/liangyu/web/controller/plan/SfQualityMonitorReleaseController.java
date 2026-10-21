@@ -156,10 +156,11 @@ public class SfQualityMonitorReleaseController extends BaseController
     /** 预览提交后将到达的待办节点和办理人。 */
     @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).QUALITY_RELEASE.code()) or @ss.hasAnyPermi('planManagement:qualityMonitorRelease:add,planManagement:qualityMonitorRelease:edit')")
     @GetMapping("/{releaseId}/submitPreview")
-    public AjaxResult submitPreview(@PathVariable Long releaseId)
+    public AjaxResult submitPreview(@PathVariable Long releaseId,
+            @RequestParam(required = false) Integer enableMonitor)
     {
         return success(releaseService.previewQualityMonitorReleaseSubmit(releaseId, SecurityUtils.getUserId(),
-                hasDraftSubmitPermission()));
+                hasDraftSubmitPermission(), enableMonitor));
     }
 
     /** 保存必填驳回意见并驳回上一节点。 */
@@ -174,7 +175,7 @@ public class SfQualityMonitorReleaseController extends BaseController
 
     /** 按流程配置回退到指定历史节点。 */
     @Log(title = "质量监装放行回退", businessType = BusinessType.UPDATE)
-    @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).QUALITY_RELEASE.code())")
+    @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).QUALITY_RELEASE.code()) or @workflowDynamicPermissionService.hasWorkflowTerminatePermission(T(com.liangyu.system.enums.BusinessFormKey).QUALITY_RELEASE.code())")
     @PostMapping("/{releaseId}/rollback")
     public AjaxResult rollback(@PathVariable Long releaseId,
             @Validated @RequestBody(required = false) SfQualityMonitorRelease release)

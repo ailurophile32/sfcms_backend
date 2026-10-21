@@ -45,7 +45,8 @@ public interface ISfQualityMonitorReleaseService
             String operName, String operatorDisplayName, Long userId, boolean hasDraftSubmitPermission);
 
     /** 预览提交后将到达的待办节点和办理人。 */
-    JSONObject previewQualityMonitorReleaseSubmit(Long releaseId, Long userId, boolean hasDraftSubmitPermission);
+    JSONObject previewQualityMonitorReleaseSubmit(Long releaseId, Long userId, boolean hasDraftSubmitPermission,
+            Integer enableMonitor);
 
     /** 保存退回意见并将流程退回上一节点。 */
     SfQualityMonitorRelease rejectQualityMonitorRelease(Long releaseId, SfQualityMonitorRelease release,

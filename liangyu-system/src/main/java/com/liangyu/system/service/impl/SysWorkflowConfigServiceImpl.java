@@ -71,11 +71,14 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
 
     private final SysWorkflowBusinessScopeMapper workflowBusinessScopeMapper;
 
+    private final WorkflowRoleReferenceValidator workflowRoleReferenceValidator;
+
     @Autowired
     public SysWorkflowConfigServiceImpl(SysWorkflowConfigMapper workflowConfigMapper,
             ISysWorkflowInstanceService workflowInstanceService, SysUserMapper userMapper,
             SysDeptMapper deptMapper, SysWorkflowConfigSnapshotMapper workflowConfigSnapshotMapper,
-            SysWorkflowBusinessScopeMapper workflowBusinessScopeMapper)
+            SysWorkflowBusinessScopeMapper workflowBusinessScopeMapper,
+            WorkflowRoleReferenceValidator workflowRoleReferenceValidator)
     {
         this.workflowConfigMapper = workflowConfigMapper;
         this.workflowInstanceService = workflowInstanceService;
@@ -83,13 +86,14 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         this.deptMapper = deptMapper;
         this.workflowConfigSnapshotMapper = workflowConfigSnapshotMapper;
         this.workflowBusinessScopeMapper = workflowBusinessScopeMapper;
+        this.workflowRoleReferenceValidator = workflowRoleReferenceValidator;
     }
 
     public SysWorkflowConfigServiceImpl(SysWorkflowConfigMapper workflowConfigMapper,
             ISysWorkflowInstanceService workflowInstanceService, SysUserMapper userMapper,
             SysWorkflowConfigSnapshotMapper workflowConfigSnapshotMapper)
     {
-        this(workflowConfigMapper, workflowInstanceService, userMapper, null, workflowConfigSnapshotMapper, null);
+        this(workflowConfigMapper, workflowInstanceService, userMapper, null, workflowConfigSnapshotMapper, null, null);
     }
 
     @Override
@@ -477,6 +481,10 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
                 sections.add(section("external_files", "外检执行", true));
                 sections.add(section("approval_parallel", "项目经理审批", true));
                 sections.add(section("monitor_approval", "监造专员审批", true));
+                sections.add(section("monitor_preparation", "监装准备", true));
+                sections.add(section("monitor_return", "监装执行", true));
+                sections.add(section("monitor_confirmation", "监装确认", true));
+                sections.add(section("monitor_release_approval", "监装审批", true));
                 break;
             case RCA:
                 sections.add(section("problem", "问题登记", true));
@@ -550,16 +558,24 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         }
         if (businessForm == BusinessFormKey.QUALITY_RELEASE)
         {
-            nodes.add(node("物流发起", "填报", "物流部", "department",
-                    array("logistics_basic"), array("submit", "withdraw", "transfer", "communicate", "upload", "cc"), false, 0, false, null, new JSONArray()));
-            nodes.add(node("放行准备", "填报", "监造专员", "department",
-                    array("prep_files"), array("submit", "withdraw", "transfer", "communicate", "upload", "cc"), false, 3, false, null, new JSONArray()));
-            nodes.add(node("外检执行", "填报", "外检现场", "role",
-                    array("external_files"), array("submit", "withdraw", "transfer", "communicate", "upload", "download"), false, 5, false, null, new JSONArray()));
-            nodes.add(node("项目经理审批", "审批", "项目经理", "role",
-                    array("approval_parallel"), array("submit", "reject", "communicate", "upload", "print", "cc", "close"), true, 3, false, null, new JSONArray()));
-            nodes.add(node("监造专员审批", "审批", "监造专员", "department",
-                    array("monitor_approval"), array("submit", "reject", "communicate", "upload", "print", "cc", "close"), true, 3, false, null, new JSONArray()));
+            nodes.add(node("LOGISTICS_START", "物流发起", "填报", "物流部", "department",
+                    array("logistics_basic"), array("submit", "withdraw", "transfer", "communicate", "upload", "cc"), false, 0));
+            nodes.add(node("RELEASE_PREPARATION", "放行准备", "填报", "监造专员", "department",
+                    array("prep_files"), array("submit", "withdraw", "transfer", "communicate", "upload", "cc"), false, 3));
+            nodes.add(node("EXTERNAL_INSPECTION", "外检执行", "填报", "外检现场", "role",
+                    array("external_files"), array("submit", "withdraw", "transfer", "communicate", "upload", "download"), false, 5));
+            nodes.add(node("PROJECT_MANAGER_APPROVAL", "项目经理审批", "审批", "项目经理", "role",
+                    array("approval_parallel"), array("submit", "reject", "communicate", "upload", "print", "cc", "close"), true, 3));
+            nodes.add(node("SUPERVISION_SPECIALIST_APPROVAL", "监造专员审批", "审批", "监造专员", "department",
+                    array("monitor_approval"), array("submit", "reject", "communicate", "upload", "print", "cc", "close"), true, 3));
+            nodes.add(node("MONITOR_PREPARATION", "监装准备", "填报", "监造专员", "department",
+                    array("monitor_preparation"), array("submit", "withdraw", "reject", "transfer", "communicate", "upload"), true, 3));
+            nodes.add(node("MONITOR_RETURN", "监装执行", "填报", "外检现场", "role",
+                    array("monitor_return"), array("submit", "withdraw", "reject", "transfer", "communicate", "upload", "download"), true, 5));
+            nodes.add(node("MONITOR_CONFIRMATION", "监装确认", "审批", "项目经理", "role",
+                    array("monitor_confirmation"), array("submit", "reject", "withdraw", "communicate", "upload"), true, 3));
+            nodes.add(node("MONITOR_APPROVAL", "监装审批", "审批", "监造专员", "department",
+                    array("monitor_release_approval"), array("submit", "reject", "withdraw", "communicate", "upload", "close"), true, 3));
             nodes.add(node("COMPLETED", "完成", "结束", "系统", "role",
                     new JSONArray(), new JSONArray(), false, 0));
             return nodes;
@@ -750,6 +766,10 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         if (businessForm == BusinessFormKey.CNNC_QUALITY_PLAN_CHANGE)
         {
             configJson = JSON.toJSONString(removeCnncPrepareNode(parseConfigJson(configJson)));
+        }
+        if (workflowRoleReferenceValidator != null)
+        {
+            configJson = workflowRoleReferenceValidator.completeRequiredRoleIds(configJson, workflowConfig.getFormKey());
         }
         workflowConfig.setConfigJson(configJson);
     }
@@ -1099,6 +1119,10 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         {
             throw new ServiceException("请至少配置一个流程节点");
         }
+        if (workflowRoleReferenceValidator != null)
+        {
+            workflowRoleReferenceValidator.validateRoleReferences(configJson, formKey);
+        }
         if (BusinessFormKey.NUCLEAR_QUALITY_PLAN.code().equals(formKey))
         {
             validateNuclearQualityPlanNodes(nodes);
@@ -1110,6 +1134,10 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         if (BusinessFormKey.WORK_CONTACT.code().equals(formKey))
         {
             validateWorkContactNodes(nodes);
+        }
+        if (BusinessFormKey.QUALITY_RELEASE.code().equals(formKey))
+        {
+            validateQualityMonitorReleaseNodes(nodes);
         }
         validateSections(config, nodes);
         Set<String> nodeCodes = new LinkedHashSet<>();
@@ -2005,6 +2033,42 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
             if (!expected[i].equals(trim(nodes.getJSONObject(i).getString("nodeCode")).toUpperCase()))
             {
                 throw new ServiceException("核电质量计划流程节点顺序不正确");
+            }
+        }
+    }
+
+    /** 固定四个监装节点必须随质量放行一起发布，业务开关只控制实例运行时是否进入。 */
+    private void validateQualityMonitorReleaseNodes(JSONArray nodes)
+    {
+        String[] codes = { "LOGISTICS_START", "RELEASE_PREPARATION", "EXTERNAL_INSPECTION",
+                "PROJECT_MANAGER_APPROVAL", "SUPERVISION_SPECIALIST_APPROVAL", "MONITOR_PREPARATION",
+                "MONITOR_RETURN", "MONITOR_CONFIRMATION", "MONITOR_APPROVAL", "COMPLETED" };
+        String[] sections = { "logistics_basic", "prep_files", "external_files", "approval_parallel",
+                "monitor_approval", "monitor_preparation", "monitor_return", "monitor_confirmation",
+                "monitor_release_approval" };
+        if (nodes.size() != codes.length)
+        {
+            throw new ServiceException("质量监装放行流程必须包含九个办理节点和完成节点");
+        }
+        for (int i = 0; i < codes.length; i++)
+        {
+            JSONObject node = nodes.getJSONObject(i);
+            if (!codes[i].equals(trim(node.getString("nodeCode")).toUpperCase()))
+            {
+                throw new ServiceException("质量监装放行流程节点顺序或编码不正确");
+            }
+            if (i < sections.length)
+            {
+                JSONArray keys = node.getJSONArray("sectionKeys");
+                if (keys == null || keys.size() != 1 || !sections[i].equals(keys.getString(0))
+                        || Boolean.TRUE.equals(node.getBoolean("optional")))
+                {
+                    throw new ServiceException("质量监装放行流程第" + (i + 1) + "节点分区或必办设置不正确");
+                }
+            }
+            else if (!isEndNode(trim(node.getString("type"))))
+            {
+                throw new ServiceException("质量监装放行最后一个节点必须为完成节点");
             }
         }
     }

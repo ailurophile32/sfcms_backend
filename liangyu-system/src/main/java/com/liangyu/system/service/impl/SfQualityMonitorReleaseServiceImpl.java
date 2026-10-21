@@ -89,15 +89,22 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
     private static final int STATUS_DRAFT = QualityMonitorReleaseStatus.DRAFT.getCode();
     private static final int STATUS_PROCESSING = QualityMonitorReleaseStatus.PROCESSING.getCode();
     private static final int STATUS_QUALITY_CLOSED = QualityMonitorReleaseStatus.QUALITY_CLOSED.getCode();
+    private static final int STATUS_MONITORING = QualityMonitorReleaseStatus.MONITOR_PROCESSING.getCode();
     private static final int STATUS_MONITOR_CLOSED = QualityMonitorReleaseStatus.MONITOR_CLOSED.getCode();
     private static final int STATUS_TERMINATED = QualityMonitorReleaseStatus.TERMINATED.getCode();
     private static final int STAGE_LOGISTICS_START = QualityMonitorReleaseStage.LOGISTICS_START.getCode();
     private static final int STAGE_COMPLETED = QualityMonitorReleaseStage.COMPLETED.getCode();
+    private static final int STAGE_MONITOR_PREPARATION = QualityMonitorReleaseStage.MONITOR_PREPARATION.getCode();
+    private static final int STAGE_SUPERVISION_APPROVAL = QualityMonitorReleaseStage.SUPERVISION_SPECIALIST_APPROVAL.getCode();
     private static final String SECTION_LOGISTICS_BASIC = "logistics_basic";
     private static final String SECTION_PREP_FILES = "prep_files";
     private static final String SECTION_EXTERNAL_FILES = "external_files";
     private static final String SECTION_PROJECT_MANAGER_APPROVAL = "approval_parallel";
     private static final String SECTION_SUPERVISOR_APPROVAL = "monitor_approval";
+    private static final String SECTION_MONITOR_PREPARATION = "monitor_preparation";
+    private static final String SECTION_MONITOR_RETURN = "monitor_return";
+    private static final String SECTION_MONITOR_CONFIRMATION = "monitor_confirmation";
+    private static final String SECTION_MONITOR_APPROVAL = "monitor_release_approval";
 
     @Autowired
     private SfQualityMonitorReleaseMapper releaseMapper;
@@ -135,6 +142,7 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
             row.setInitiator(item.getInitiator());
             row.setReleaseConclusion(item.getReleaseConclusion());
             row.setEnableMonitor(yesNoLabel(item.getEnableMonitor()));
+            row.setCurrentNodeName(workflowStageLabel(item));
             row.setStatus(statusLabel(item.getStatus()));
             row.setUpdateTime(item.getUpdateTime() == null ? item.getCreateTime() : item.getUpdateTime());
             rows.add(row);
@@ -300,6 +308,7 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
             requireCanOperate(old, userId, "编辑");
         }
         mergeStableFields(release, old);
+        requireMonitorChoiceUnlocked(old, release.getEnableMonitor());
         normalize(release);
         ensureReleaseNoUnique(release);
         release.setUpdateBy(operName);
@@ -373,6 +382,20 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
             stampSupervisorOperator(current, operatorDisplayName);
             advanceCurrentNode(current, userId, operName, workflowOpinion, additionalTargetAssigneeIds);
         }
+        else if (SECTION_MONITOR_PREPARATION.equals(sectionKey))
+        {
+            validateArrayField(current, "monitorPreparationFiles", "监装准备表单必须上传");
+            advanceCurrentNode(current, userId, operName, workflowOpinion, additionalTargetAssigneeIds);
+        }
+        else if (SECTION_MONITOR_RETURN.equals(sectionKey))
+        {
+            validateArrayField(current, "monitorReturnFiles", "回传表单必须上传");
+            advanceCurrentNode(current, userId, operName, workflowOpinion, additionalTargetAssigneeIds);
+        }
+        else if (SECTION_MONITOR_CONFIRMATION.equals(sectionKey) || SECTION_MONITOR_APPROVAL.equals(sectionKey))
+        {
+            advanceCurrentNode(current, userId, operName, workflowOpinion, additionalTargetAssigneeIds);
+        }
         else
         {
             throw new ServiceException("质量监装放行已结束，不能重复提交");
@@ -383,7 +406,8 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
     }
 
     @Override
-    public JSONObject previewQualityMonitorReleaseSubmit(Long releaseId, Long userId, boolean hasDraftSubmitPermission)
+    public JSONObject previewQualityMonitorReleaseSubmit(Long releaseId, Long userId, boolean hasDraftSubmitPermission,
+            Integer enableMonitor)
     {
         SfQualityMonitorRelease current = requireExisting(releaseId);
         if (isFinished(current))
@@ -391,7 +415,12 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
             throw new ServiceException("质量监装放行已结束，不能继续办理");
         }
         requireCanOperate(current, userId, "提交/审批", hasDraftSubmitPermission);
-        return workflowInstanceService.previewSubmit(FORM_KEY, current.getReleaseId(), userId);
+        requireMonitorChoiceUnlocked(current, enableMonitor == null ? current.getEnableMonitor() : enableMonitor);
+        SysWorkflowInstance instance = current.getWorkflowInstanceId() == null ? null : requireWorkflowInstance(current);
+        Integer directEndIndex = instance != null && instance.getCurrentNodeIndex() == STAGE_SUPERVISION_APPROVAL - 1
+                && !Integer.valueOf(1).equals(enableMonitor == null ? current.getEnableMonitor() : enableMonitor)
+                ? STAGE_COMPLETED - 1 : null;
+        return workflowInstanceService.previewSubmit(FORM_KEY, current.getReleaseId(), userId, directEndIndex);
     }
 
     @Override
@@ -404,13 +433,14 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
         requireExpectedStage(current, incoming);
         requireCanOperate(current, userId, "退回");
         current = saveIncoming(current, incoming, operName, userId, "退回");
-        int stage = current.getStage() == null ? STAGE_LOGISTICS_START : current.getStage();
+        SysWorkflowInstance active = requireWorkflowInstance(current);
         if (!canRejectCurrentNode(current))
         {
             throw new ServiceException("当前节点不能退回");
         }
         SysWorkflowInstance instance = workflowInstanceService.rollbackWorkflowInstance(
-                requireInstanceId(current), stage - 1, stage - 2, "reject", userId, operName, workflowOpinion, operName);
+                active.getInstanceId(), active.getCurrentNodeIndex(), active.getCurrentNodeIndex() - 1,
+                "reject", userId, operName, workflowOpinion, operName);
         applyWorkflow(current, instance);
         current.setUpdateBy(operName);
         releaseMapper.updateQualityMonitorRelease(current);
@@ -425,11 +455,21 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
         String workflowOpinion = incoming == null ? null : incoming.getWorkflowOpinion();
         SfQualityMonitorRelease current = requireLockedExisting(releaseId);
         requireExpectedStage(current, incoming);
+        SysWorkflowInstance active = requireWorkflowInstance(current);
+        if (Integer.valueOf(WorkflowInstanceStatus.COMPLETED.getCode()).equals(active.getInstanceStatus()))
+        {
+            SysWorkflowInstance reopened = workflowInstanceService.reopenCompletedQualityRelease(active.getInstanceId(),
+                    userId, operName, workflowOpinion, operName);
+            applyWorkflow(current, reopened);
+            current.setUpdateBy(operName);
+            releaseMapper.updateQualityMonitorRelease(current);
+            return selectQualityMonitorReleaseById(current.getReleaseId(), userId);
+        }
         requireCanOperate(current, userId, "回退");
         current = saveIncoming(current, incoming, operName, userId, "回退");
-        int nodeIndex = (current.getStage() == null ? STAGE_LOGISTICS_START : current.getStage()) - 1;
+        active = requireWorkflowInstance(current);
         SysWorkflowInstance instance = workflowInstanceService.rollbackWorkflowInstance(
-                requireInstanceId(current), nodeIndex, incoming == null ? null : incoming.getRollbackTargetNodeCode(),
+                active.getInstanceId(), active.getCurrentNodeIndex(), incoming == null ? null : incoming.getRollbackTargetNodeCode(),
                 userId, operName, workflowOpinion, operName);
         applyWorkflow(current, instance);
         current.setUpdateBy(operName);
@@ -576,10 +616,13 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
     private void advanceCurrentNode(SfQualityMonitorRelease current, Long userId, String operName, String workflowOpinion,
             List<Long> additionalTargetAssigneeIds)
     {
-        int nodeIndex = (current.getStage() == null ? STAGE_LOGISTICS_START : current.getStage()) - 1;
+        SysWorkflowInstance active = requireWorkflowInstance(current);
+        Integer directEndIndex = active.getCurrentNodeIndex() != null
+                && active.getCurrentNodeIndex() == STAGE_SUPERVISION_APPROVAL - 1 && !isMonitorEnabled(current)
+                ? STAGE_COMPLETED - 1 : null;
         SysWorkflowInstance instance = workflowInstanceService.advanceWorkflowInstance(
-                requireInstanceId(current), nodeIndex, "submit", userId, operName, workflowOpinion, operName,
-                additionalTargetAssigneeIds);
+                active.getInstanceId(), active.getCurrentNodeIndex(), "submit", userId, operName, workflowOpinion, operName,
+                additionalTargetAssigneeIds, directEndIndex);
         applyWorkflow(current, instance);
     }
 
@@ -593,7 +636,7 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
         if (Integer.valueOf(WorkflowInstanceStatus.COMPLETED.getCode()).equals(instance.getInstanceStatus())
                 || isWorkflowEndNode(nodes, index))
         {
-            release.setStage(completedStage(nodes));
+            release.setStage(STAGE_COMPLETED);
             if (isMonitorEnabled(release))
             {
                 release.setStatus(STATUS_MONITOR_CLOSED);
@@ -611,7 +654,12 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
         }
         else
         {
-            release.setStatus(STATUS_PROCESSING);
+            release.setStatus(stage >= STAGE_MONITOR_PREPARATION ? STATUS_MONITORING : STATUS_PROCESSING);
+            if (isMonitorEnabled(release) && (stage >= STAGE_MONITOR_PREPARATION
+                    || release.getMonitorStatus() != null && release.getMonitorStatus() > 0))
+            {
+                release.setMonitorStatus(1);
+            }
         }
     }
 
@@ -621,7 +669,7 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
         {
             JSONArray nodes = readEnabledNodesOrEmpty();
             release.setWorkflowNodes(workflowNodes(nodes));
-            enrichWorkflowButtons(release, nodes, (release.getStage() == null ? STAGE_LOGISTICS_START : release.getStage()) - 1);
+            enrichWorkflowButtons(release, nodes, 0);
             release.setCanWithdraw(false);
             release.setCompletedAssigneeCount(0);
             release.setTotalAssigneeCount(0);
@@ -665,7 +713,9 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
             release.setSubmitButtonText("提交");
             return;
         }
-        JSONObject next = nodes.getJSONObject(nodeIndex + 1);
+        int nextIndex = nodeIndex == STAGE_SUPERVISION_APPROVAL - 1 && !isMonitorEnabled(release)
+                ? STAGE_COMPLETED - 1 : nodeIndex + 1;
+        JSONObject next = nodes.getJSONObject(nextIndex);
         if (WorkflowNodeType.END == WorkflowNodeType.fromValue(next.get("type")))
         {
             release.setSubmitButtonText("提交");
@@ -714,11 +764,6 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
             return true;
         }
         return WorkflowNodeType.END == WorkflowNodeType.fromValue(nodes.getJSONObject(nodeIndex).get("type"));
-    }
-
-    private int completedStage(JSONArray nodes)
-    {
-        return nodes == null || nodes.isEmpty() ? STAGE_COMPLETED : nodes.size();
     }
 
     private JSONArray readEnabledNodesOrEmpty()
@@ -778,27 +823,13 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
         try
         {
             Object attachmentValue = JSON.parse(release.getAttachmentJson());
-            if (attachmentValue instanceof JSONArray rows)
-            {
-                attachments = rows;
-            }
-            else if (attachmentValue instanceof JSONObject legacy)
-            {
-                // 历史草稿仍可能使用对象包装，提交校验需与前端附件回显保持一致。
-                attachments = legacy.getJSONArray("releaseAttachment");
-                if (attachments == null) attachments = legacy.getJSONArray("releaseFiles");
-                if (attachments == null) attachments = legacy.getJSONArray("attachments");
-            }
-            else
-            {
-                attachments = null;
-            }
+            attachments = attachmentValue instanceof JSONArray rows ? rows : null;
         }
         catch (RuntimeException ex)
         {
             throw new ServiceException("物流发起附件格式错误，请重新上传");
         }
-        if (attachments == null || attachments.isEmpty())
+        if (!hasUploadedAttachment(attachments))
         {
             throw new ServiceException("物流发起附件必须上传");
         }
@@ -824,10 +855,28 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
     private void validateArrayField(SfQualityMonitorRelease release, String key, String message)
     {
         JSONObject data = formData(readForm(release.getFormJson()));
-        if (arrayField(data, key).isEmpty())
+        if (!hasUploadedAttachment(arrayField(data, key)))
         {
             throw new ServiceException(message);
         }
+    }
+
+    private boolean hasUploadedAttachment(JSONArray attachments)
+    {
+        if (attachments == null)
+        {
+            return false;
+        }
+        for (int index = 0; index < attachments.size(); index++)
+        {
+            Object item = attachments.get(index);
+            if (item instanceof JSONObject file && !StringUtils.isEmpty(trim(file.getString("url")))
+                    && !StringUtils.isEmpty(trim(file.getString("fileName"))))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     private JSONArray arrayField(JSONObject data, String key)
@@ -895,6 +944,7 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
         // 发起人是创建人快照，流程暂存或提交时不能被请求体改写。
         current.setInitiator(initiator);
         current.setReleaseConclusion(trimToNull(incoming.getReleaseConclusion()));
+        requireMonitorChoiceUnlocked(current, incoming.getEnableMonitor());
         current.setEnableMonitor(defaultInt(incoming.getEnableMonitor(), current.getEnableMonitor()));
         current.setFormJson(incoming.getFormJson());
         current.setAttachmentJson(incoming.getAttachmentJson());
@@ -1113,6 +1163,16 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
         }
     }
 
+    /** 监装节点一旦进入，回退到质量节点也不能取消已经形成的监装分支。 */
+    private void requireMonitorChoiceUnlocked(SfQualityMonitorRelease old, Integer requested)
+    {
+        if (old != null && old.getMonitorStatus() != null && old.getMonitorStatus() > 0
+                && requested != null && !Integer.valueOf(1).equals(requested))
+        {
+            throw new ServiceException("监装放行已激活，不能关闭");
+        }
+    }
+
     private boolean isFinished(SfQualityMonitorRelease release)
     {
         return release != null && (Integer.valueOf(STATUS_QUALITY_CLOSED).equals(release.getStatus())
@@ -1245,6 +1305,14 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
     private boolean isMonitorEnabled(SfQualityMonitorRelease release)
     {
         return Integer.valueOf(1).equals(release.getEnableMonitor());
+    }
+
+    /** 列表和导出统一显示实例节点名称，草稿才回退到业务阶段名称。 */
+    private String workflowStageLabel(SfQualityMonitorRelease release)
+    {
+        String name = trim(release.getCurrentNodeName());
+        return !name.isEmpty() ? name : QualityMonitorReleaseStage.fromCode(
+                defaultInt(release.getStage(), STAGE_LOGISTICS_START)).getLabel();
     }
 
     private int defaultInt(Integer value, int defaultValue)
