@@ -20,9 +20,9 @@ public class WorkflowRoleReferenceValidator
 {
     private static final String STATUS_ENABLED = "0";
     private static final String DEL_FLAG_NORMAL = "0";
+    private static final String RELEASE_PREPARATION_NODE = "RELEASE_PREPARATION";
     private static final Map<String, String> QUALITY_RELEASE_NODE_ROLE_KEYS = Map.ofEntries(
             Map.entry("LOGISTICS_START", "workflow_logistics_dept"),
-            Map.entry("RELEASE_PREPARATION", "workflow_supervision_specialist"),
             Map.entry("EXTERNAL_INSPECTION", "workflow_external_inspection"),
             Map.entry("MONITOR_PREPARATION", "workflow_supervision_specialist"),
             Map.entry("MONITOR_RETURN", "workflow_external_inspection"),
@@ -88,9 +88,14 @@ public class WorkflowRoleReferenceValidator
         {
             JSONObject node = nodes.getJSONObject(i);
             String nodeName = StringUtils.defaultIfEmpty(trim(node.getString("name")), "第" + (i + 1) + "个节点");
-            String expectedRoleKey = qualityRelease ? QUALITY_RELEASE_NODE_ROLE_KEYS.get(nodeCode(node)) : null;
-            validateRoleReference(node, "流程节点「" + nodeName + "」", expectedRoleKey != null,
-                    expectedRoleKey, rolesById, rolesByKey);
+            String currentNodeCode = nodeCode(node);
+            String expectedRoleKey = qualityRelease ? QUALITY_RELEASE_NODE_ROLE_KEYS.get(currentNodeCode) : null;
+            // 放行准备的实际办理人完全由 operatorStrategy/operatorConfigs 决定，顶层角色仅是历史展示字段。
+            if (!qualityRelease || !RELEASE_PREPARATION_NODE.equals(currentNodeCode))
+            {
+                validateRoleReference(node, "流程节点「" + nodeName + "」", expectedRoleKey != null,
+                        expectedRoleKey, rolesById, rolesByKey);
+            }
             validateRules(node, nodeName, qualityRelease, rolesById, rolesByKey);
             JSONObject operatorConfigs = node.getJSONObject("operatorConfigs");
             if (operatorConfigs == null)
