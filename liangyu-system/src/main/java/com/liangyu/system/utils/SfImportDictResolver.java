@@ -1,8 +1,10 @@
 package com.liangyu.system.utils;
 
 import com.liangyu.common.constant.UserConstants;
+import com.liangyu.common.enums.BusinessTextMode;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.StringUtils;
+import com.liangyu.common.utils.text.BusinessTextNormalizer;
 import com.liangyu.system.domain.SfDictData;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -49,7 +51,7 @@ public final class SfImportDictResolver
     public static SfDictData resolveItemByLabel(String input, List<SfDictData> candidates, String fieldName,
             boolean allowBlank)
     {
-        String label = StringUtils.trimToEmpty(input);
+        String label = normalizeLabel(input, fieldName);
         if (StringUtils.isBlank(label))
         {
             if (allowBlank)
@@ -78,13 +80,13 @@ public final class SfImportDictResolver
      */
     public static SfDictData findActiveItemByLabel(String input, List<SfDictData> candidates, String fieldName)
     {
-        String label = StringUtils.trimToEmpty(input);
+        String label = normalizeLabel(input, fieldName);
         List<SfDictData> enabled = new ArrayList<>();
         boolean disabledMatch = false;
         for (SfDictData item : safe(candidates))
         {
             if (item == null || !notDeleted(item)
-                    || !label.equals(StringUtils.trimToEmpty(item.getDictLabel())))
+                    || !label.equals(normalizeLabel(item.getDictLabel(), fieldName)))
             {
                 continue;
             }
@@ -149,5 +151,12 @@ public final class SfImportDictResolver
     private static List<SfDictData> safe(List<SfDictData> candidates)
     {
         return candidates == null ? List.of() : candidates;
+    }
+
+    private static String normalizeLabel(String value, String fieldName)
+    {
+        BusinessTextMode mode = fieldName != null && (fieldName.contains("工区") || fieldName.contains("工序")
+                || fieldName.contains("见证点")) ? BusinessTextMode.COMPACT : BusinessTextMode.TEXT;
+        return StringUtils.defaultString(BusinessTextNormalizer.normalize(value, mode));
     }
 }

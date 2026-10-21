@@ -45,6 +45,7 @@ import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ErrorMark;
 import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ImportSummary;
 import com.liangyu.common.utils.poi.CurrentViewExcelExporter;
 import com.liangyu.common.utils.poi.ExcelUtil;
+import com.liangyu.common.utils.text.BusinessTextNormalizer;
 import com.liangyu.system.domain.SfDictData;
 import com.liangyu.system.domain.SfDispatchImportLog;
 import com.liangyu.system.domain.SfDispatchImportLogError;
@@ -1774,6 +1775,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
 
     private void normalizeDetail(SfDispatchPlanDetail detail)
     {
+        BusinessTextNormalizer.normalizeBean(detail);
         detail.setJobNo(StringUtils.trimToEmpty(detail.getJobNo()));
         detail.setProductType(StringUtils.trimToNull(detail.getProductType()));
         detail.setProductionLine(StringUtils.trimToNull(detail.getProductionLine()));

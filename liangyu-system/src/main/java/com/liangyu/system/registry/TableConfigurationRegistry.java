@@ -447,22 +447,22 @@ public final class TableConfigurationRegistry
                 "sectionCount", "status", "updateTime", "managerUserName", "createTime", "remark");
         registerWhitelist(tables, "basic-work-area-staff", "工区设置",
                 "workArea", "staffNames", "staffCount", "status", "updateTime",
-                "sortOrder", "remark", "createTime");
+                "sortOrder", "remark", "createTime", "createBy", "updateBy");
         registerWhitelist(tables, "basic-witness-template", "见证点模板",
                 "productType", "isNuclear", "workAreaValue", "componentName",
                 "witnessPointValue", "planProcessValue", "matchOffset", "updateTime",
-                "createTime", "remark");
+                "createTime", "remark", "createBy", "updateBy");
         registerWhitelist(tables, "basic-supervision-agreement", "监造协议台账",
                 "factoryJobNoCapacity", "scheduleP1", "productType", "projectName",
                 "agreementStatus", "supervisorParty", "supervisors", "decomposeStatus",
                 "ownerNames", "hasAbWitness", "focusContent", "internalWitnessCount",
                 "supplierWitnessCount", "sourceFileName", "remindStatus", "createTime",
-                "updateTime", "remark");
+                "updateTime", "remark", "createBy", "updateBy");
         registerWhitelist(tables, "plan-nuclear-quality-plan", "核电质量计划",
                 "template", "productType", "projectName", "planTitle", "planNo", "subject",
                 "revision", "status", "updateTime", "hasChange", "relatedChangeNo",
                 "currentNodeName", "currentAssigneeName", "stage", "createByName",
-                "createTime", "remark");
+                "createTime", "remark", "createBy", "updateBy");
         registerWhitelist(tables, "plan-witness-notice", "见证通知管理",
                 "noticeNo", "categoryType", "productType", "componentName",
                 "supplierName", "customerWitness", "isNuclear", "witnessDate",
@@ -470,30 +470,33 @@ public final class TableConfigurationRegistry
                 "planProcess", "witnessPoint", "plannedWitnessDate", "noticeDays", "noticeDate",
                 "workArea", "serialNo", "supplierWitness", "supplierContact", "supplierPhone",
                 "customerAttendDate", "witnessResult", "auditResult", "currentNodeName",
-                "currentAssigneeName", "createByName", "createTime", "remark");
+                "currentAssigneeName", "createByName", "createTime", "remark",
+                "createBy", "updateBy", "updateTime");
         registerWhitelist(tables, "plan-internal-witness-plan", "厂内见证计划",
                 "jobNo", "projectName", "productType", "planBasis", "componentName", "planProcessValue",
                 "witnessPointValue", "witnessPointType", "sourcePointName",
                 "plannedWitnessDate", "noticeDays", "noticeDate",
                 "ownerName", "sourceType", "planStatus", "workAreaValue", "planFinishDate",
                 "witnessResult", "isAb", "serialNo", "witnessNoticeDate", "ncrNo",
-                "linkedNoticeNo", "linkedWorkOrderNo", "reason", "onlineFlowFlag");
+                "linkedNoticeNo", "linkedWorkOrderNo", "reason", "onlineFlowFlag",
+                "createBy", "createTime", "updateBy", "updateTime");
         registerWhitelist(tables, "plan-supplier-witness-plan", "供方见证计划",
                 "jobNo", "projectName", "planBasis", "componentName", "planProcess",
                 "witnessPoint", "plannedWitnessDate", "noticeDays", "noticeDate",
                 "ownerName", "supplierName", "planStatus", "witnessResult", "supplierContact",
                 "supplierPhone", "supervisionUnit", "supervisionRepresentative", "supervisionPhone",
                 "purchaseOwnerName", "productStorageDate", "mqcpFlag", "isNuclear",
-                "currentNoticeNo", "actualWitnessDate", "exceptionNote", "remark");
+                "currentNoticeNo", "actualWitnessDate", "exceptionNote", "remark",
+                "createBy", "createTime", "updateBy", "updateTime");
         registerWhitelist(tables, "plan-cnnc-quality-plan-change", "中核质量计划变更单",
                 "changeNo", "qualityPlanName", "qualityPlanNo", "version", "status",
                 "updateTime", "supplierName", "qaGrade", "specGrade", "contractNo",
                 "equipmentName", "partName", "reasonDesc", "categoryProcess", "categoryStandard",
                 "categoryControlPoint", "stage", "currentNodeName", "currentAssigneeName",
-                "createTime", "remark");
+                "createTime", "remark", "createBy", "updateBy");
         registerWhitelist(tables, "plan-component-plan", "部套件计划",
                 "planMonth", "detailCount", "jobNoCount", "sourceFileName", "remark",
-                "updateTime", "createTime");
+                "updateTime", "createTime", "createBy", "updateBy");
         registerWhitelist(tables, "plan-component-plan-detail", "部套件计划（工序明细）",
                 "jobNo", "productType", "refDrawingNo", "componentName", "processName", "startDate",
                 "finishDate", "workArea", "remark", "updateTime", "createTime");
@@ -502,19 +505,19 @@ public final class TableConfigurationRegistry
                 "progress", "compilerUserName", "compileDate", "status", "componentName",
                 "productType", "currentNodeName", "jobNo", "hasNcr", "ncrNo", "workContactNo",
                 "problemDescription", "processName", "witnessPointName", "currentAssigneeName",
-                "updateTime", "createTime", "remark");
+                "updateTime", "createTime", "remark", "createBy", "updateBy");
         registerWhitelist(tables, "plan-quality-monitor-release", "质量监装放行",
                 "releaseNo", "projectName", "contractNo", "purchasePackageNo",
                 "boxNo", "supplier", "releaseConclusion", "enableMonitor", "updateTime", "status",
                 "manufacturer", "monitorStatus", "stage", "initiator", "currentNodeName",
-                "currentAssigneeName", "createTime", "remark");
+                "currentAssigneeName", "createTime", "remark", "createBy", "updateBy");
         register(tables, createProductionScheduleDefinition());
         register(tables, createProductionScheduleDetailDefinition());
         registerWhitelist(tables, "work-contact-internal-contact", "工作联系单",
                 "contactNo", "subject", "contactScope", "jobNo", "projectName",
                 "problemCategory", "currentNode", "workflowStatus", "createBy",
                 "createTime", "involvesFactoryNcr", "factoryNcrNo", "supervisionOpinion",
-                "currentAssigneeName", "updateTime", "remark");
+                "currentAssigneeName", "updateTime", "remark", "updateBy");
         registerWhitelist(tables, "work-contact-dqt-upload", "工作联系单（电气通上传）",
                 "externalSupervisorName", "sourceProjectName", "problemDescription",
                 "uploaderName", "createTime", "processStatus",
@@ -547,7 +550,8 @@ public final class TableConfigurationRegistry
                 "lastUploadTime", "equipmentType", "componentName", "planDateRange",
                 "witnessPointCount", "hPointCount", "wPointCount", "rPointCount",
                 "expectedFileCount", "uploadedFileCount", "lastPackageTime", "lastExportTime",
-                "deliveredTime", "deliveredByName", "remark", "createTime", "updateTime");
+                "deliveredTime", "deliveredByName", "remark", "createTime", "updateTime",
+                "createBy", "updateBy");
         registerWhitelist(tables, "system-auth-audit", "日志管理",
                 "nickName", "eventType", "loginMethod", "ipAddress", "clientInfo", "occurredAt",
                 "status", "userName", "failureReason");
@@ -604,9 +608,10 @@ public final class TableConfigurationRegistry
                 listColumn("changed", "变化", 80, 2),
                 listColumn("before", "修改前", 380, 3),
                 listColumn("after", "修改后", 380, 4));
-        registerListTable(tables, "overlay-agreement-dictionary", "监造协议台账（快捷字典）",
-                listColumn("dictLabel", "选项名称", 300, 1),
-                listColumn("status", "状态", 82, 2));
+        registerListTable(tables, "overlay-agreement-dictionary", "业务字典（快捷维护）",
+                listColumn("dictLabel", "选项名称", 260, 1),
+                listColumn("dictSort", "排序", 92, 2),
+                listColumn("status", "状态", 82, 3));
         registerListTable(tables, "overlay-archive-candidates", "资料归档管理（选择工号）",
                 listColumn("jobNo", "工号", 150, 1),
                 listColumn("projectName", "项目名称", 230, 2),
@@ -726,7 +731,9 @@ public final class TableConfigurationRegistry
                 listColumn("ncrNo", "NCR编号", 160, 19, false),
                 listColumn("rcaNo", "RCA编号", 160, 20, false),
                 listColumn("rcaStatus", "RCA状态", 120, 21, false),
-                listColumn("createTime", "创建时间", 170, 22, false));
+                listColumn("createTime", "创建时间", 170, 22, false),
+                listColumn("createBy", "创建人", 130, 23, false),
+                listColumn("updateBy", "更新人", 130, 24, false));
         return new TableDefinition(
                 "knowledge-base-documents",
                 "问题知识库",
@@ -751,7 +758,9 @@ public final class TableConfigurationRegistry
                 listColumn("equipmentRepairCount", "设备维修事项数量", 150, 9, false),
                 listColumn("staffCapabilityCount", "人员能力事项数量", 150, 10, false),
                 listColumn("remark", "备注", 240, 11, false),
-                listColumn("updateTime", "更新时间", 180, 12, false));
+                listColumn("updateTime", "更新时间", 180, 12, false),
+                listColumn("createBy", "创建人", 130, 13, false),
+                listColumn("updateBy", "更新人", 130, 14, false));
 
         FormRegionDefinition basicRegion = region(
                 "plan-basic-info", "计划基本信息", 1,

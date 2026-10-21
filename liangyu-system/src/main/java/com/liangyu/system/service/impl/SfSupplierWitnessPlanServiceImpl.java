@@ -1,6 +1,7 @@
 package com.liangyu.system.service.impl;
 
 import com.liangyu.common.constant.HttpStatus;
+import com.liangyu.common.enums.BusinessTextMode;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.exception.UtilException;
 import com.liangyu.common.utils.DateUtils;
@@ -12,6 +13,7 @@ import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ErrorDetail;
 import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ErrorMark;
 import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ImportSummary;
 import com.liangyu.common.utils.poi.ExcelUtil;
+import com.liangyu.common.utils.text.BusinessTextNormalizer;
 import com.liangyu.common.core.domain.entity.SysMenu;
 import com.liangyu.system.domain.SfDictData;
 import com.liangyu.system.domain.SfSupplierWitnessPlan;
@@ -533,6 +535,7 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
                 plan.setProductStorageDate(parseDate(excelRow, header, "产品入库期", formatter, row));
                 plan.setMqcpFlag(parseOption(text(excelRow, header, "是否已上MQCP平台", formatter),
                         yesNoValues(), row, "是否已上MQCP平台"));
+                BusinessTextNormalizer.normalizeBean(plan);
                 row.plan = plan;
                 result.rows.add(row);
             }
@@ -801,6 +804,7 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
 
     private void normalize(SfSupplierWitnessPlan plan)
     {
+        BusinessTextNormalizer.normalizeBean(plan);
         plan.setJobNo(trim(plan.getJobNo()));
         plan.setProjectName(trim(plan.getProjectName()));
         plan.setComponentName(trim(plan.getComponentName()));
@@ -1017,7 +1021,8 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
 
     private String normalizeKeyPart(String value)
     {
-        return trim(value).replaceAll("\\s+", "").toLowerCase(Locale.ROOT);
+        return StringUtils.defaultString(BusinessTextNormalizer.normalize(value, BusinessTextMode.COMPACT))
+                .toLowerCase(Locale.ROOT);
     }
 
     private String saltedActiveKey(SfSupplierWitnessPlan plan)

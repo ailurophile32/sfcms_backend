@@ -43,11 +43,13 @@ import org.springframework.web.multipart.MultipartFile;
 import com.liangyu.common.constant.HttpStatus;
 import com.liangyu.common.constant.UserConstants;
 import com.liangyu.common.core.domain.entity.SysDictData;
+import com.liangyu.common.enums.BusinessTextMode;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.DateUtils;
 import com.liangyu.common.utils.SecurityUtils;
 import com.liangyu.common.utils.file.FileUtils;
 import com.liangyu.common.utils.poi.ExcelUtil;
+import com.liangyu.common.utils.text.BusinessTextNormalizer;
 import com.liangyu.common.utils.poi.CurrentViewExcelExporter;
 import com.liangyu.system.domain.SfDictData;
 import com.liangyu.system.domain.SfDictType;
@@ -899,6 +901,7 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
      */
     private void normalize(SfWitnessPointTemplate template)
     {
+        BusinessTextNormalizer.normalizeBean(template);
         template.setProductType(StringUtils.trimToEmpty(template.getProductType()));
         template.setIsNuclear(normalizeBusinessYesNo(template.getIsNuclear(), "是否核电"));
         template.setWorkAreaValue(StringUtils.trimToEmpty(template.getWorkAreaValue()));
@@ -1362,21 +1365,14 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
     }
 
     /**
-     * 规范化文本：去除首尾和连续空格，统一括号为全角。
+     * 规范化普通导入文本；匹配字段在领域对象规范化时进一步移除空白。
      *
      * @param input 原始输入
      * @return 规范化后的文本
      */
     private String normalizeText(String input)
     {
-        if (StringUtils.isBlank(input))
-        {
-            return "";
-        }
-        String normalized = input.trim();
-        normalized = normalized.replaceAll("\\s+", " ");
-        normalized = normalized.replace("(", "（").replace(")", "）");
-        return normalized;
+        return StringUtils.defaultString(BusinessTextNormalizer.normalize(input, BusinessTextMode.TEXT));
     }
 
     /**
@@ -1520,7 +1516,7 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
     private String resolveImportDictValue(String input, DictContext context, String fieldName, String operName,
         ImportParseResult result)
     {
-        String value = StringUtils.trimToEmpty(input);
+        String value = StringUtils.defaultString(BusinessTextNormalizer.normalize(input, BusinessTextMode.COMPACT));
         SfDictData matched;
         try
         {
@@ -1555,16 +1551,18 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
 
     private SfDictData findDict(String input, List<SfDictData> items)
     {
-        String normalizedInput = normalizeText(input);
+        String normalizedInput = BusinessTextNormalizer.normalize(input, BusinessTextMode.COMPACT);
         // 名称优先，避免数字名称被另一字典项的存储编码遮蔽。
         for (SfDictData dict : items)
         {
-            if (normalizedInput.equals(normalizeText(StringUtils.defaultString(dict.getDictLabel()))))
+            if (normalizedInput.equals(BusinessTextNormalizer.normalize(
+                    StringUtils.defaultString(dict.getDictLabel()), BusinessTextMode.COMPACT)))
                 return dict;
         }
         for (SfDictData dict : items)
         {
-            if (normalizedInput.equalsIgnoreCase(normalizeText(StringUtils.defaultString(dict.getDictValue()))))
+            if (normalizedInput.equalsIgnoreCase(BusinessTextNormalizer.normalize(
+                    StringUtils.defaultString(dict.getDictValue()), BusinessTextMode.COMPACT)))
                 return dict;
         }
         return null;

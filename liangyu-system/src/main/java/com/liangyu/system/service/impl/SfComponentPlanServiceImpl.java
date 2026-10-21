@@ -47,6 +47,7 @@ import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ErrorMark;
 import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ImportSummary;
 import com.liangyu.common.utils.poi.CurrentViewExcelExporter;
 import com.liangyu.common.utils.poi.ExcelUtil;
+import com.liangyu.common.utils.text.BusinessTextNormalizer;
 import com.liangyu.system.domain.SfComponentPlan;
 import com.liangyu.system.domain.SfComponentPlanDetail;
 import com.liangyu.system.domain.SfDictData;
@@ -1356,6 +1357,7 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
 
     private void normalizeDetail(SfComponentPlanDetail detail)
     {
+        BusinessTextNormalizer.normalizeBean(detail);
         detail.setJobNo(StringUtils.trimToEmpty(detail.getJobNo()));
         detail.setProductType(StringUtils.trimToEmpty(detail.getProductType()));
         // 选填图号仍以空字符串落库，保持 NOT NULL 列及现有唯一键的判重语义。

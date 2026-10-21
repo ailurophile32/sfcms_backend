@@ -20,6 +20,8 @@ import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.usermodel.WorkbookFactory;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import com.liangyu.common.enums.BusinessTextMode;
+import com.liangyu.common.utils.text.BusinessTextNormalizer;
 import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ErrorDetail;
 import com.liangyu.system.domain.SfDictData;
 
@@ -130,7 +132,7 @@ final class SfDictDataImportSupport
                         errors.add(new ErrorDetail(sheet.getSheetName(), rowIndex + 1, HEADERS[column], actualColumn,
                             "不允许使用公式"));
                     }
-                    cells[column] = value(cell, formatter).trim();
+                    cells[column] = BusinessTextNormalizer.normalize(value(cell, formatter), BusinessTextMode.TEXT);
                     empty &= cells[column].isEmpty();
                 }
                 if (empty) continue;

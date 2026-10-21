@@ -1,7 +1,9 @@
 package com.liangyu.system.domain;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.liangyu.common.annotation.BusinessText;
 import com.liangyu.common.core.domain.BaseEntity;
+import com.liangyu.common.enums.BusinessTextMode;
 import java.time.LocalDate;
 import java.util.List;
 import lombok.Data;
@@ -31,6 +33,7 @@ public class SfKnowledgeDocument extends BaseEntity
     private String deptName;
     private LocalDate publishDate;
     private String summary;
+    @BusinessText(BusinessTextMode.RAW)
     private String content;
     private String productType;
     private String jobNo;

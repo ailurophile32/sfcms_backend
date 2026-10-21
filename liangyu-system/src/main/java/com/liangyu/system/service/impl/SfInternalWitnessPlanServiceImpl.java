@@ -28,10 +28,12 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.liangyu.common.constant.HttpStatus;
 import com.liangyu.common.core.domain.entity.SysUser;
+import com.liangyu.common.enums.BusinessTextMode;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.DateUtils;
 import com.liangyu.common.utils.StringUtils;
 import com.liangyu.common.utils.poi.CurrentViewExcelExporter;
+import com.liangyu.common.utils.text.BusinessTextNormalizer;
 import com.liangyu.system.domain.SfDictData;
 import com.liangyu.system.domain.SfInternalWitnessPlan;
 import com.liangyu.system.domain.SfSupervisionAgreement;
@@ -41,6 +43,7 @@ import com.liangyu.system.domain.dto.SfInternalWitnessBackTemplateRequest;
 import com.liangyu.system.domain.dto.SfInternalWitnessNuclearCreateRequest;
 import com.liangyu.system.domain.vo.CurrentViewExportScope;
 import com.liangyu.system.domain.vo.ExportViewColumn;
+import com.liangyu.system.enums.BusinessFormKey;
 import com.liangyu.system.domain.vo.SfInternalWitnessBackTemplateResult;
 import com.liangyu.system.domain.vo.SfInternalWitnessPlanCurrentViewExportRequest;
 import com.liangyu.system.enums.NuclearQualityPlanStatus;
@@ -77,6 +80,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     @Autowired
     private ISysNotificationService notificationService;
     private static final String SOURCE_OPTION_UNMATCHED_LABEL = "无见证点";
+    private static final String AGREEMENT_TEMPLATE_SOURCE_LABEL = "见证点模板";
     private static final String PLAN_BASIS_DICT = "agreement_status";
     private static final String WITNESS_RESULT_DICT = "internal_witness_result";
     private static final String WORK_AREA_DICT = "work_area";
@@ -121,6 +125,13 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     public Map<String, Object> selectInternalWitnessPlanMeta()
     {
         Map<String, Object> meta = new LinkedHashMap<>();
+        meta.put("menuId", BusinessFormKey.INTERNAL_WITNESS_PLAN.legacyMenuId());
+        meta.put("dictTypes", Map.of(
+                "planBasis", PLAN_BASIS_DICT,
+                "planProcess", PLAN_PROCESS_DICT,
+                "witnessPoint", WITNESS_POINT_DICT,
+                "witnessResult", WITNESS_RESULT_DICT,
+                "workArea", WORK_AREA_DICT));
         meta.put("sourceTypeOptions", SfInternalWitnessPlanSourceType.options());
         meta.put("planStatusOptions", SfInternalWitnessPlanStatus.options());
         meta.put("matchStatusOptions", SfInternalWitnessMatchStatus.options());
@@ -1205,13 +1216,13 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         {
             throw new ServiceException("监造协议未维护产品类型，请先补选");
         }
-        // 模板列表本身即可判断是否仍有有效模板，省去与之同条件的 count 查询。
-        List<SfWitnessPointTemplate> templates = witnessPointTemplateMapper.selectTemplatesByProductType(productType);
+        // 产品类型可能来自客户资料，先按业务文本规则定位数据库中的原始产品类型，再精确查询模板。
+        List<SfWitnessPointTemplate> templates = selectAgreementTemplates(productType);
         if (templates == null || templates.isEmpty())
         {
             throw new ServiceException("监造协议产品类型[" + productType + "]已无有效见证点模板");
         }
-        // 先按工号读取两个计划来源，再在内存做五字段精确匹配，避免跨表模板联接放大查询。
+        // 先按工号读取两个计划来源，再在内存按业务文本归一化结果匹配，避免客户符号和空格差异漏数。
         List<SfInternalWitnessPlan> sourceRows = internalWitnessPlanMapper.selectAgreementRelatedPlanRows(
                 StringUtils.trimToEmpty(agreement.getFactoryJobNoCapacity()));
         // 候选数量随匹配结果增长，字典按类型在本次请求内只查一次，避免逐候选回库。
@@ -1239,6 +1250,20 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         }
         fillOwnerDisplayNames(points);
         return points;
+    }
+
+    private List<SfWitnessPointTemplate> selectAgreementTemplates(String productType)
+    {
+        List<String> storedProductTypes = witnessPointTemplateMapper.selectActiveTemplateProductTypes();
+        if (storedProductTypes == null || storedProductTypes.isEmpty())
+        {
+            return List.of();
+        }
+        return storedProductTypes.stream()
+                .filter(stored -> sameRequiredBusinessText(productType, stored))
+                .distinct()
+                .flatMap(stored -> witnessPointTemplateMapper.selectTemplatesByProductType(stored).stream())
+                .toList();
     }
 
     @Override
@@ -1790,16 +1815,16 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         return value;
     }
 
-    /** 五个稳定业务字段均为非空精确匹配，历史空值和别名不会被判定为已匹配。 */
+    /** 工号保持精确匹配；客户可编辑业务字段忽略空白及中英文符号差异。 */
     private boolean matchesAgreementPlanSource(SfSupervisionAgreement agreement,
             SfWitnessPointTemplate template, SfInternalWitnessPlan sourceRow)
     {
         return sameRequiredText(agreement.getFactoryJobNoCapacity(), sourceRow.getJobNo())
-                && sameRequiredText(agreement.getProductType(), template.getProductType())
-                && sameRequiredText(agreement.getProductType(), sourceRow.getProductType())
-                && sameRequiredText(template.getWorkAreaValue(), sourceRow.getWorkAreaValue())
-                && sameRequiredText(template.getComponentName(), sourceRow.getComponentName())
-                && sameRequiredText(template.getPlanProcessValue(), sourceRow.getPlanProcessValue());
+                && sameRequiredBusinessText(agreement.getProductType(), template.getProductType())
+                && sameRequiredBusinessText(agreement.getProductType(), sourceRow.getProductType())
+                && sameRequiredBusinessText(template.getWorkAreaValue(), sourceRow.getWorkAreaValue())
+                && sameRequiredBusinessText(template.getComponentName(), sourceRow.getComponentName())
+                && sameRequiredBusinessText(template.getPlanProcessValue(), sourceRow.getPlanProcessValue());
     }
 
     private boolean sameRequiredText(String left, String right)
@@ -1807,6 +1832,19 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         String normalizedLeft = StringUtils.trimToEmpty(left);
         String normalizedRight = StringUtils.trimToEmpty(right);
         return StringUtils.isNotBlank(normalizedLeft) && normalizedLeft.equals(normalizedRight);
+    }
+
+    private boolean sameRequiredBusinessText(String left, String right)
+    {
+        String normalizedLeft = normalizeBusinessMatchText(left);
+        String normalizedRight = normalizeBusinessMatchText(right);
+        return StringUtils.isNotBlank(normalizedLeft) && normalizedLeft.equals(normalizedRight);
+    }
+
+    /** 仅生成比较键，不改写客户原始值；NFKC 统一全半角，额外统一常见中文标点并移除全部空白。 */
+    private String normalizeBusinessMatchText(String value)
+    {
+        return BusinessTextNormalizer.normalize(StringUtils.trimToEmpty(value), BusinessTextMode.COMPACT);
     }
 
     /** 由协议、当前模板和实际计划明细构造一条可独立勾选、可直接持久化的快照候选。 */
@@ -1840,6 +1878,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         SfInternalWitnessPlan plan = buildAgreementTemplateCandidate(agreement, template, dictCache);
         plan.setSourceRowKey("agreement:" + agreement.getAgreementId() + ":unmatched:template:"
                 + template.getTemplateId());
+        plan.setMatchedPlanSourceLabel(AGREEMENT_TEMPLATE_SOURCE_LABEL);
         plan.setMatchStatus(SfInternalWitnessMatchStatus.UNMATCHED.getCode());
         return plan;
     }
@@ -2229,7 +2268,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
 
     private String normalizeDuplicateKeyPart(String value)
     {
-        return StringUtils.trimToEmpty(value).replaceAll("\\s+", "").toLowerCase(Locale.ROOT);
+        return normalizeBusinessMatchText(value).toLowerCase(Locale.ROOT);
     }
 
     /**

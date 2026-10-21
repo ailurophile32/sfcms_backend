@@ -1,0 +1,41 @@
+{
+  "id": "statistics-01-witness-query-contract",
+  "name": "statistics-01-witness-query-contract",
+  "title": "01 — 确认见证量、实际日期与访问契约",
+  "description": "对应已批准本地统计工单；按真实依赖和业务决策门禁推进，不因建任务而视为完成。",
+  "status": "completed",
+  "dev_type": null,
+  "scope": "statistics",
+  "package": null,
+  "priority": "P2",
+  "creator": "hyh",
+  "assignee": "hyh",
+  "createdAt": "2026-09-29",
+  "completedAt": "2026-09-29",
+  "branch": null,
+  "base_branch": "master",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": "09-29-statistics-dashboard",
+  "relatedFiles": [
+    "../docs/specs/2026-09-29-statistics-dashboard-spec.md",
+    "../docs/tasks/statistics-dashboard/issues/01-witness-query-contract.md",
+    "../docs/tasks/statistics-dashboard/source-investigation.md",
+    "../docs/tasks/statistics-dashboard/01-witness-query-contract.md"
+  ],
+  "notes": "2026-09-29 用户已确认工单及实施；前置规则未确认不能写入默认实现。仅本地。",
+  "meta": {
+    "ticket_number": "01",
+    "approved_at": "2026-09-29",
+    "blocked_by": [],
+    "execution_state": "contract_confirmed",
+    "repositories": [
+      "sfjzcms",
+      "sfjzcms_ui"
+    ],
+    "external_blocker": null
+  }
+}

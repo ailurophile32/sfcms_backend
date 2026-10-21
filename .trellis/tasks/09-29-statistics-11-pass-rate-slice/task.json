@@ -1,0 +1,42 @@
+{
+  "id": "statistics-11-pass-rate-slice",
+  "name": "statistics-11-pass-rate-slice",
+  "title": "11 — 实现一次通过率及分子分母追溯",
+  "description": "对应已批准本地统计工单；按真实依赖和业务决策门禁推进，不因建任务而视为完成。",
+  "status": "planning",
+  "dev_type": null,
+  "scope": "statistics",
+  "package": null,
+  "priority": "P2",
+  "creator": "hyh",
+  "assignee": "hyh",
+  "createdAt": "2026-09-29",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "master",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": "09-29-statistics-dashboard",
+  "relatedFiles": [
+    "../docs/specs/2026-09-29-statistics-dashboard-spec.md",
+    "../docs/tasks/statistics-dashboard/issues/11-pass-rate-slice.md"
+  ],
+  "notes": "2026-09-29 用户已确认工单及实施；前置规则未确认不能写入默认实现。仅本地。",
+  "meta": {
+    "ticket_number": "11",
+    "approved_at": "2026-09-29",
+    "blocked_by": [
+      "09-29-statistics-03-pass-rate-contract",
+      "09-29-statistics-09-supplier-witness-overview-slice"
+    ],
+    "execution_state": "waiting_dependencies",
+    "repositories": [
+      "sfjzcms",
+      "sfjzcms_ui"
+    ],
+    "external_blocker": null
+  }
+}

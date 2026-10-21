@@ -1,0 +1,44 @@
+{
+  "id": "statistics-09-supplier-witness-overview-slice",
+  "name": "statistics-09-supplier-witness-overview-slice",
+  "title": "09 — 接入供方见证量与双主体总览",
+  "description": "对应已批准本地统计工单；按真实依赖和业务决策门禁推进，不因建任务而视为完成。",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": "statistics",
+  "package": null,
+  "priority": "P2",
+  "creator": "hyh",
+  "assignee": "hyh",
+  "createdAt": "2026-09-29",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "master",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": "09-29-statistics-dashboard",
+  "relatedFiles": [
+    "../docs/specs/2026-09-29-statistics-dashboard-spec.md",
+    "../docs/tasks/statistics-dashboard/issues/09-supplier-witness-overview-slice.md",
+    "../docs/acceptance/statistics-dashboard/README.md",
+    "../docs/acceptance/statistics-dashboard/reproduce.md",
+    "../docs/tasks/statistics-dashboard/2026-09-29-prototype-alignment.md"
+  ],
+  "notes": "原型对齐已实施：总览/厂内见证计划/供方见证计划，蓝绿配色，真实统计API、计划存量、原台账权限计数；修复contactScope筛选未生效。统计后端27+联系单18+前端12+浏览器11通过，构建通过；全库tsc仍有其他模块问题。8080未加载统计API(404)，现场重启与验收待完成。通过率/产品/月报等原未决项继续保留，整体不完成；无GitHub、无提交。",
+  "meta": {
+    "ticket_number": "09",
+    "approved_at": "2026-09-29",
+    "blocked_by": [
+      "09-29-statistics-08-internal-witness-first-slice"
+    ],
+    "execution_state": "implemented_isolated_acceptance_passed_pending_deployment",
+    "repositories": [
+      "sfjzcms",
+      "sfjzcms_ui"
+    ],
+    "external_blocker": null
+  }
+}

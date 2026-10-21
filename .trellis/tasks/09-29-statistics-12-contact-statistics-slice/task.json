@@ -1,0 +1,43 @@
+{
+  "id": "statistics-12-contact-statistics-slice",
+  "name": "statistics-12-contact-statistics-slice",
+  "title": "12 — 实现双主体联系单统计与追溯",
+  "description": "对应已批准本地统计工单；按真实依赖和业务决策门禁推进，不因建任务而视为完成。",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": "statistics",
+  "package": null,
+  "priority": "P2",
+  "creator": "hyh",
+  "assignee": "hyh",
+  "createdAt": "2026-09-29",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "master",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": "09-29-statistics-dashboard",
+  "relatedFiles": [
+    "../docs/specs/2026-09-29-statistics-dashboard-spec.md",
+    "../docs/tasks/statistics-dashboard/issues/12-contact-statistics-slice.md",
+    "../sfjzcms_ui/docs/statistics-contact-drill.md"
+  ],
+  "notes": "2026-09-29 用户已确认工单及实施；前置规则未确认不能写入默认实现。仅本地。 本次已完成全部时间口径的主体联系单弹窗、分页、只读追溯及隔离验收；月度归因仍待04决策，不将12票整体标记完成。",
+  "meta": {
+    "ticket_number": "12",
+    "approved_at": "2026-09-29",
+    "blocked_by": [
+      "09-29-statistics-04-contact-statistics-contract",
+      "09-29-statistics-08-internal-witness-first-slice"
+    ],
+    "execution_state": "all_time_drill_verified_monthly_rules_pending",
+    "repositories": [
+      "sfjzcms",
+      "sfjzcms_ui"
+    ],
+    "external_blocker": null
+  }
+}

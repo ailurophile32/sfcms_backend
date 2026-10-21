@@ -23,6 +23,7 @@ import com.liangyu.common.annotation.DataScope;
 import com.liangyu.common.constant.Constants;
 import com.liangyu.common.constant.HttpStatus;
 import com.liangyu.common.constant.UserConstants;
+import com.liangyu.common.core.domain.entity.SysMenu;
 import com.liangyu.common.core.domain.entity.SysRole;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.DateUtils;
@@ -551,7 +552,7 @@ public class SysRoleServiceImpl implements ISysRoleService
     @Transactional
     public int insertRole(SysRole role)
     {
-        constrainRoleMenuIds(role, false);
+        validateRoleMenuIds(role);
         if (StringUtils.isEmpty(role.getDataScope()))
         {
             role.setDataScope(Constants.Dept.DATA_SCOPE_ALL);
@@ -675,7 +676,7 @@ public class SysRoleServiceImpl implements ISysRoleService
     @Transactional
     public int updateRole(SysRole role)
     {
-        constrainRoleMenuIds(role, true);
+        validateRoleMenuIds(role);
         // 修改角色信息
         roleMapper.updateRole(role);
         // 删除角色与菜单关联
@@ -683,30 +684,19 @@ public class SysRoleServiceImpl implements ISysRoleService
         return insertRoleMenu(role);
     }
 
-    /**
-     * 在角色事务写入前收口菜单权限：拒绝新增任何操作者范围外的权限，并在编辑时
-     * 自动合并目标角色原有的越权权限，避免前端遗漏或篡改导致越权权限被增删。
-     */
-    private void constrainRoleMenuIds(SysRole role, boolean editing)
+    /** 校验角色待保存的菜单权限均为系统中有效、未删除的菜单。 */
+    private void validateRoleMenuIds(SysRole role)
     {
-        Set<Long> assignableIds = new HashSet<>(menuService.selectAssignableMenuIds(SecurityUtils.getUserId()));
+        Set<Long> validMenuIds = menuService.selectAllMenuList().stream()
+                .map(SysMenu::getMenuId).collect(Collectors.toSet());
         LinkedHashSet<Long> requestedIds = role.getMenuIds() == null
                 ? new LinkedHashSet<>() : new LinkedHashSet<>(Arrays.asList(role.getMenuIds()));
-        LinkedHashSet<Long> existingIds = editing
-                ? new LinkedHashSet<>(menuService.selectAssignedMenuIdsByRoleId(role.getRoleId()))
-                : new LinkedHashSet<>();
 
-        boolean containsUnauthorizedGrant = requestedIds.stream()
-                .anyMatch(menuId -> !assignableIds.contains(menuId) && !existingIds.contains(menuId));
-        if (containsUnauthorizedGrant)
+        if (requestedIds.stream().anyMatch(menuId -> !validMenuIds.contains(menuId)))
         {
-            throw new ServiceException("不能授予超出当前账号权限范围的菜单权限");
+            throw new ServiceException("角色权限包含不存在或已删除的菜单");
         }
-
-        LinkedHashSet<Long> finalIds = requestedIds.stream().filter(assignableIds::contains)
-                .collect(Collectors.toCollection(LinkedHashSet::new));
-        existingIds.stream().filter(menuId -> !assignableIds.contains(menuId)).forEach(finalIds::add);
-        role.setMenuIds(finalIds.toArray(new Long[0]));
+        role.setMenuIds(requestedIds.toArray(new Long[0]));
     }
 
     /**

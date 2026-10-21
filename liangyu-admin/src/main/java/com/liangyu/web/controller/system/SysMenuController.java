@@ -76,7 +76,7 @@ public class SysMenuController extends BaseController
         AjaxResult ajax = AjaxResult.success();
         ajax.put("checkedKeys", roleId == null ? Collections.emptyList()
                 : menuService.selectMenuListByRoleId(roleId));
-        ajax.put("assignableKeys", menuService.selectAssignableMenuIds(getUserId()));
+        ajax.put("assignableKeys", menus.stream().map(SysMenu::getMenuId).toList());
         ajax.put("menus", menuService.buildMenuTreeSelect(menus));
         return ajax;
     }
