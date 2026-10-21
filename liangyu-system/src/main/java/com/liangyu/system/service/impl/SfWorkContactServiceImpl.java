@@ -1080,7 +1080,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
      * 获取厂内见证计划的项目远程候选。
      * 输入：兼容过滤词、远程搜索词、当前选中值和分页参数。
      * 输出：最多 20 条去重项目工号和项目名称，当前选中项优先补回。
-     * 约束：仅返回未删除、未撤回计划，不改变项目合法性校验口径。
+     * 约束：仅排除已删除计划，执行完毕的项目仍可用于工作联系单。
      */
     @Override
     public List<SfWorkContact> selectInternalProjectOptions(String filter, String keyword, String selectedValue,
@@ -1092,7 +1092,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
                 OptionSearchUtils.normalizePageSize(pageSize));
     }
 
-    /** 按范围隔离项目候选来源，供方执行完毕状态不等同于厂内撤回状态。 */
+    /** 按联系单范围选择厂内或供方项目候选。 */
     @Override
     public List<SfWorkContact> selectProjectOptions(Integer contactScope, String filter, String keyword,
             String selectedValue, Integer pageNum, Integer pageSize)

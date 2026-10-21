@@ -388,12 +388,12 @@
     </select>
 
     <select id="selectInternalProjectOptionPage" resultType="com.liangyu.system.domain.SfWorkContact">
+        <!-- 工作联系单也可关联执行完毕的项目，候选仅排除已删除计划。 -->
         select candidate.jobNo, candidate.projectName
         from (
             select p.job_no as jobNo, p.project_name as projectName, max(p.plan_id) as latestId
             from sf_internal_witness_plan p
             where p.del_flag = '0'
-              and p.plan_status &lt;&gt; 5
             group by p.job_no, p.project_name
         ) candidate
         where
