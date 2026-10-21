@@ -102,6 +102,16 @@ public class SfWitnessNoticeController extends BaseController
         return success(witnessNoticeService.createFromInternalPlan(planId, getUsername(), SecurityUtils.getUserId()));
     }
 
+    /** 厂内计划待发通知单节点办理入口；具体实例、节点和办理人由服务层再次校验。 */
+    @Log(title = "厂内见证计划发通知单", businessType = BusinessType.INSERT)
+    @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).INTERNAL_WITNESS_PLAN.code())")
+    @PostMapping("/from-internal-plan/{planId}/workflow-task")
+    public AjaxResult createFromInternalPlanWorkflowTask(@PathVariable Long planId)
+    {
+        return success(witnessNoticeService.createFromInternalPlanWorkflowTask(planId, getUsername(),
+                SecurityUtils.getUserId()));
+    }
+
     @Log(title = "供方见证通知", businessType = BusinessType.INSERT)
     @PreAuthorize("@ss.hasAnyPermi('planManagement:witnessNotice:add,planManagement:supplierWitnessPlan:notice')")
     @PostMapping("/from-supplier-plan/{planId}")
@@ -111,7 +121,7 @@ public class SfWitnessNoticeController extends BaseController
     }
 
     @Log(title = "见证通知", businessType = BusinessType.UPDATE)
-    @PreAuthorize("@ss.hasPermi('planManagement:witnessNotice:edit')")
+    @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code()) or @ss.hasPermi('planManagement:witnessNotice:edit')")
     @PutMapping("/{noticeId}")
     public AjaxResult edit(@PathVariable Long noticeId, @Validated @RequestBody SfWitnessNotice notice)
     {

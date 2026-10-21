@@ -2,9 +2,11 @@ package com.liangyu.system.service.impl;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -17,22 +19,35 @@ import java.util.Date;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.annotation.Transactional;
 import com.liangyu.common.core.domain.entity.SysUser;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.system.domain.SfDictData;
 import com.liangyu.system.domain.SfInternalWitnessPlan;
 import com.liangyu.system.domain.SfSupervisionAgreement;
 import com.liangyu.system.domain.SfWitnessPointTemplate;
+import com.liangyu.system.domain.SfWorkAreaStaff;
+import com.liangyu.system.domain.SfWorkAreaStaffUser;
+import com.liangyu.system.domain.SysWorkflowInstance;
+import com.liangyu.system.domain.SysWorkflowConfigSnapshot;
+import com.liangyu.system.domain.SysWorkflowTask;
 import com.liangyu.system.domain.dto.SfInternalWitnessAgreementCreateRequest;
+import com.liangyu.system.domain.dto.SfInternalWitnessPlanIssueRequest;
 import com.liangyu.system.enums.SfAgreementMatchedPlanSourceType;
 import com.liangyu.system.enums.SfInternalWitnessMatchStatus;
 import com.liangyu.system.enums.SfInternalWitnessPlanSourceType;
+import com.liangyu.system.enums.WorkflowInstanceStatus;
 import com.liangyu.system.mapper.SfInternalWitnessPlanMapper;
 import com.liangyu.system.mapper.SfSupervisionAgreementMapper;
 import com.liangyu.system.mapper.SfWitnessPointTemplateMapper;
+import com.liangyu.system.mapper.SfWorkAreaStaffMapper;
 import com.liangyu.system.mapper.SysUserMapper;
+import com.liangyu.system.mapper.SysWorkflowTaskMapper;
 import com.liangyu.system.service.ISfDictDataService;
+import com.liangyu.system.service.ISysNotificationService;
+import com.liangyu.system.service.ISysWorkflowInstanceService;
 
 /**
  * 从监造协议加载厂内见证候选点的双计划来源回归测试。
@@ -56,6 +71,14 @@ class SfInternalWitnessAgreementPointOptionsTest
 
     private ISfDictDataService dictDataService;
 
+    private ISysNotificationService notificationService;
+
+    private ISysWorkflowInstanceService workflowInstanceService;
+
+    private SfWorkAreaStaffMapper workAreaStaffMapper;
+
+    private SysWorkflowTaskMapper workflowTaskMapper;
+
     @BeforeEach
     void setUp()
     {
@@ -63,6 +86,10 @@ class SfInternalWitnessAgreementPointOptionsTest
         templateMapper = mock(SfWitnessPointTemplateMapper.class);
         internalWitnessPlanMapper = mock(SfInternalWitnessPlanMapper.class);
         dictDataService = mock(ISfDictDataService.class);
+        notificationService = mock(ISysNotificationService.class);
+        workflowInstanceService = mock(ISysWorkflowInstanceService.class);
+        workAreaStaffMapper = mock(SfWorkAreaStaffMapper.class);
+        workflowTaskMapper = mock(SysWorkflowTaskMapper.class);
         SysUserMapper userMapper = mock(SysUserMapper.class);
         service = new SfInternalWitnessPlanServiceImpl();
         ReflectionTestUtils.setField(service, "supervisionAgreementMapper", agreementMapper);
@@ -70,6 +97,10 @@ class SfInternalWitnessAgreementPointOptionsTest
         ReflectionTestUtils.setField(service, "internalWitnessPlanMapper", internalWitnessPlanMapper);
         ReflectionTestUtils.setField(service, "dictDataService", dictDataService);
         ReflectionTestUtils.setField(service, "sysUserMapper", userMapper);
+        ReflectionTestUtils.setField(service, "notificationService", notificationService);
+        ReflectionTestUtils.setField(service, "workflowInstanceService", workflowInstanceService);
+        ReflectionTestUtils.setField(service, "workAreaStaffMapper", workAreaStaffMapper);
+        ReflectionTestUtils.setField(service, "workflowTaskMapper", workflowTaskMapper);
 
         when(agreementMapper.selectAgreementCandidateSourceById(1L)).thenReturn(agreement(" 30万水冷 "));
         when(templateMapper.selectActiveTemplateProductTypes()).thenReturn(List.of("30万水冷"));
@@ -329,6 +360,254 @@ class SfInternalWitnessAgreementPointOptionsTest
         ServiceException missing = assertThrows(ServiceException.class, () -> service.selectAgreementPointOptions(3L));
         assertEquals("监造协议不存在或已删除", missing.getMessage());
         verify(templateMapper, never()).countActiveTemplatesByProductType(anyString());
+    }
+
+    @Test
+    void mapsNewAndLegacyWorkflowStatesByFrozenNodeSemantics()
+    {
+        SysWorkflowInstance instance = new SysWorkflowInstance();
+        instance.setInstanceStatus(WorkflowInstanceStatus.RUNNING.getCode());
+        instance.setCurrentNodeIndex(1);
+        instance.setConfigSnapshot("{\"nodes\":["
+                + "{\"nodeCode\":\"SUBMIT\",\"sectionKeys\":[\"submit\"]},"
+                + "{\"nodeCode\":\"NOTICE_READY\",\"sectionKeys\":[\"notice_ready\"],"
+                + "\"actions\":[\"generateNotice\"]},"
+                + "{\"nodeCode\":\"COMPLETED\",\"sectionKeys\":[]}]}");
+
+        Integer newFlowStatus = ReflectionTestUtils.invokeMethod(service, "statusByWorkflow", instance);
+
+        assertEquals(2, newFlowStatus);
+
+        instance.setConfigSnapshot("{\"nodes\":["
+                + "{\"nodeCode\":\"SUBMIT\",\"sectionKeys\":[\"submit\"]},"
+                + "{\"nodeCode\":\"AREA_CONFIRM\",\"sectionKeys\":[\"area_confirm\"]},"
+                + "{\"nodeCode\":\"NOTICE_READY\",\"sectionKeys\":[\"notice_ready\"]},"
+                + "{\"nodeCode\":\"COMPLETED\",\"sectionKeys\":[]}]}");
+
+        Integer legacyFlowStatus = ReflectionTestUtils.invokeMethod(service, "statusByWorkflow", instance);
+
+        assertEquals(1, legacyFlowStatus);
+
+        instance.setInstanceStatus(WorkflowInstanceStatus.COMPLETED.getCode());
+        Integer completedStatus = ReflectionTestUtils.invokeMethod(service, "statusByWorkflow", instance);
+        assertEquals(3, completedStatus);
+    }
+
+    @Test
+    void forcesEveryNewPlanToPendingIssueRegardlessOfClientState()
+    {
+        when(templateMapper.countActiveTemplatesByProductType("30万水冷")).thenReturn(1);
+        SfInternalWitnessPlan plan = new SfInternalWitnessPlan();
+        plan.setSourceType(SfInternalWitnessPlanSourceType.MANUAL.getCode());
+        plan.setProductType("30万水冷");
+        plan.setJobNo("J-NEW");
+        plan.setPlanProcessValue("P01");
+        plan.setWitnessPointValue("W01");
+        plan.setWorkAreaValue("1");
+        plan.setPlanStatus(5);
+        plan.setWorkflowInstanceId(99L);
+
+        ReflectionTestUtils.invokeMethod(service, "prepareForSave", plan, "tester", true);
+
+        assertEquals(0, plan.getPlanStatus());
+        assertNull(plan.getWorkflowInstanceId());
+    }
+
+    @Test
+    void issueAdvancesNewThreeNodeFlowDirectlyToNoticeReady()
+    {
+        String snapshot = "{\"nodes\":["
+                + "{\"nodeCode\":\"SUBMIT\",\"name\":\"提交\",\"type\":0,\"signMode\":0,\"sectionKeys\":[\"plan_basic\"]},"
+                + "{\"nodeCode\":\"NOTICE_READY\",\"name\":\"待发通知单\",\"type\":1,\"signMode\":0,"
+                + "\"sectionKeys\":[\"notice_ready\"],\"actions\":[\"generateNotice\"]},"
+                + "{\"nodeCode\":\"COMPLETED\",\"name\":\"完成\",\"type\":3,\"sectionKeys\":[]}]}";
+        SfInternalWitnessPlan plan = new SfInternalWitnessPlan();
+        plan.setPlanId(10L);
+        plan.setJobNo("J-ISSUE");
+        plan.setPlanStatus(0);
+        when(internalWitnessPlanMapper.selectInternalWitnessPlanByIdForUpdate(10L)).thenReturn(plan);
+        when(internalWitnessPlanMapper.selectInternalWitnessPlanById(10L)).thenReturn(plan);
+        when(internalWitnessPlanMapper.updateWorkflowState(org.mockito.ArgumentMatchers.any())).thenReturn(1);
+
+        SysWorkflowInstance initial = workflowInstance(100L, 0, "SUBMIT", "提交", snapshot);
+        SysWorkflowInstance noticeReady = workflowInstance(100L, 1, "NOTICE_READY", "待发通知单", snapshot);
+        when(workflowInstanceService.startWorkflowInstance(5, 10L, "J-ISSUE", "issuer")).thenReturn(initial);
+        when(workflowInstanceService.advanceWorkflowInstance(
+                100L, 0, "submit", 7L, "issuer", "下达说明", "issuer")).thenReturn(noticeReady);
+        when(workflowInstanceService.selectWorkflowInstanceById(100L)).thenReturn(noticeReady);
+        SysWorkflowTask task = new SysWorkflowTask();
+        task.setNodeRound(1);
+        task.setRecordType(0);
+        task.setTaskStatus(0);
+        task.setAssigneeUserId(8L);
+        when(workflowInstanceService.selectWorkflowTaskHistory(100L)).thenReturn(List.of(task));
+
+        SfInternalWitnessPlanIssueRequest request = new SfInternalWitnessPlanIssueRequest();
+        request.setWorkflowOpinion("下达说明");
+        SfInternalWitnessPlan result = service.issueInternalWitnessPlan(10L, request, "issuer", 7L, true);
+
+        assertEquals(2, result.getPlanStatus());
+        assertEquals(100L, result.getWorkflowInstanceId());
+        assertEquals("NOTICE_READY", result.getCurrentNodeCode());
+        verify(notificationService).syncInternalWitnessPlan(10L);
+        verify(workflowTaskMapper, never()).insertWorkflowTasks(any());
+    }
+
+    @Test
+    void issueDetailDefaultsToAllEnabledWorkAreaStaff()
+    {
+        SfInternalWitnessPlan plan = new SfInternalWitnessPlan();
+        plan.setPlanId(12L);
+        plan.setPlanStatus(0);
+        plan.setWorkAreaValue("A");
+        when(internalWitnessPlanMapper.selectInternalWitnessPlanById(12L)).thenReturn(plan);
+        SysWorkflowConfigSnapshot enabled = new SysWorkflowConfigSnapshot();
+        enabled.setConfigSnapshot(
+                "{\"nodes\":[{\"nodeCode\":\"SUBMIT\",\"name\":\"提交\",\"type\":0,\"signMode\":0}]}");
+        when(workflowInstanceService.ensureEnabledWorkflowSnapshot(5, null)).thenReturn(enabled);
+        SfWorkAreaStaff config = new SfWorkAreaStaff();
+        config.setConfigId(32L);
+        config.setStatus("0");
+        SfWorkAreaStaffUser first = new SfWorkAreaStaffUser();
+        first.setUserId(8L);
+        first.setNickName("质量员甲");
+        SfWorkAreaStaffUser second = new SfWorkAreaStaffUser();
+        second.setUserId(9L);
+        second.setNickName("质量员乙");
+        when(workAreaStaffMapper.selectWorkAreaStaffByWorkArea("A")).thenReturn(config);
+        when(workAreaStaffMapper.selectWorkAreaStaffUsersByConfigId(32L)).thenReturn(List.of(first, second));
+
+        SfInternalWitnessPlan detail = service.selectInternalWitnessPlanById(12L, 7L);
+
+        assertEquals(List.of(8L, 9L), detail.getDefaultIssueAssigneeUserIds());
+        assertEquals(2, detail.getIssueAssigneeOptions().size());
+    }
+
+    @Test
+    void issueAssigneeOptionsKeepSelectedUsersWhileFilteringByKeyword()
+    {
+        SfWorkAreaStaff config = new SfWorkAreaStaff();
+        config.setConfigId(33L);
+        config.setStatus("0");
+        SfWorkAreaStaffUser matched = new SfWorkAreaStaffUser();
+        matched.setUserId(8L);
+        matched.setNickName("张三");
+        SfWorkAreaStaffUser selected = new SfWorkAreaStaffUser();
+        selected.setUserId(9L);
+        selected.setNickName("李四");
+        when(workAreaStaffMapper.selectWorkAreaStaffByWorkArea("A")).thenReturn(config);
+        when(workAreaStaffMapper.selectWorkAreaStaffUsersByConfigId(33L)).thenReturn(List.of(matched, selected));
+
+        List<java.util.Map<String, Object>> options = service.selectIssueAssigneeOptions(
+                "A", "张", "9", 1, 20);
+
+        assertEquals(2, options.size());
+        assertEquals(9L, options.get(0).get("value"));
+        assertEquals(8L, options.get(1).get("value"));
+    }
+
+    @Test
+    void issueCreatesOneReadOnlyNoticeForDeduplicatedConfiguredUsers()
+    {
+        String snapshot = "{\"nodes\":["
+                + "{\"nodeCode\":\"SUBMIT\",\"name\":\"提交\",\"type\":0,\"signMode\":0},"
+                + "{\"nodeCode\":\"NOTICE_READY\",\"name\":\"待发通知单\",\"type\":1,\"signMode\":0},"
+                + "{\"nodeCode\":\"COMPLETED\",\"name\":\"完成\",\"type\":3}]}";
+        SfInternalWitnessPlan plan = new SfInternalWitnessPlan();
+        plan.setPlanId(20L);
+        plan.setJobNo("J-NOTICE");
+        plan.setWorkAreaValue("A");
+        plan.setPlanStatus(0);
+        when(internalWitnessPlanMapper.selectInternalWitnessPlanByIdForUpdate(20L)).thenReturn(plan);
+        when(internalWitnessPlanMapper.selectInternalWitnessPlanById(20L)).thenReturn(plan);
+        when(internalWitnessPlanMapper.updateWorkflowState(any())).thenReturn(1);
+
+        SfWorkAreaStaff config = new SfWorkAreaStaff();
+        config.setConfigId(30L);
+        config.setStatus("0");
+        SfWorkAreaStaffUser qualityUser = new SfWorkAreaStaffUser();
+        qualityUser.setUserId(8L);
+        qualityUser.setNickName("质量员甲");
+        when(workAreaStaffMapper.selectWorkAreaStaffByWorkArea("A")).thenReturn(config);
+        when(workAreaStaffMapper.selectWorkAreaStaffUsersByConfigId(30L)).thenReturn(List.of(qualityUser));
+
+        SysWorkflowInstance initial = workflowInstance(200L, 0, "SUBMIT", "提交", snapshot);
+        SysWorkflowInstance noticeReady = workflowInstance(200L, 1, "NOTICE_READY", "待发通知单", snapshot);
+        when(workflowInstanceService.startWorkflowInstance(5, 20L, "J-NOTICE", "issuer")).thenReturn(initial);
+        when(workflowInstanceService.advanceWorkflowInstance(
+                200L, 0, "submit", 7L, "issuer", null, "issuer")).thenReturn(noticeReady);
+        when(workflowInstanceService.selectWorkflowInstanceById(200L)).thenReturn(noticeReady);
+        SysWorkflowTask handler = new SysWorkflowTask();
+        handler.setNodeRound(1);
+        handler.setRecordType(0);
+        handler.setTaskStatus(0);
+        handler.setAssigneeUserId(99L);
+        when(workflowInstanceService.selectWorkflowTaskHistory(200L)).thenReturn(List.of(handler));
+
+        SfInternalWitnessPlanIssueRequest request = new SfInternalWitnessPlanIssueRequest();
+        request.setNoticeUserIds(List.of(8L, 8L));
+        service.issueInternalWitnessPlan(20L, request, "issuer", 7L, true);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<SysWorkflowTask>> tasks = ArgumentCaptor.forClass(List.class);
+        verify(workflowTaskMapper).insertWorkflowTasks(tasks.capture());
+        assertEquals(1, tasks.getValue().size());
+        assertEquals(2, tasks.getValue().get(0).getRecordType());
+        assertEquals("issueNotice", tasks.getValue().get(0).getActionCode());
+        assertEquals("NOTICE_READY", tasks.getValue().get(0).getNodeCode());
+        assertEquals(8L, tasks.getValue().get(0).getAssigneeUserId());
+    }
+
+    @Test
+    void issueRejectsUserOutsideLockedPlanWorkAreaBeforeStartingWorkflow()
+    {
+        SfInternalWitnessPlan plan = new SfInternalWitnessPlan();
+        plan.setPlanId(21L);
+        plan.setJobNo("J-INVALID");
+        plan.setWorkAreaValue("A");
+        plan.setPlanStatus(0);
+        when(internalWitnessPlanMapper.selectInternalWitnessPlanByIdForUpdate(21L)).thenReturn(plan);
+        SfWorkAreaStaff config = new SfWorkAreaStaff();
+        config.setConfigId(31L);
+        config.setStatus("0");
+        SfWorkAreaStaffUser allowed = new SfWorkAreaStaffUser();
+        allowed.setUserId(8L);
+        when(workAreaStaffMapper.selectWorkAreaStaffByWorkArea("A")).thenReturn(config);
+        when(workAreaStaffMapper.selectWorkAreaStaffUsersByConfigId(31L)).thenReturn(List.of(allowed));
+
+        SfInternalWitnessPlanIssueRequest request = new SfInternalWitnessPlanIssueRequest();
+        request.setNoticeUserIds(List.of(9L));
+
+        ServiceException error = assertThrows(ServiceException.class,
+                () -> service.issueInternalWitnessPlan(21L, request, "issuer", 7L, true));
+        assertEquals("通知人员必须来自该工区设置中的人员", error.getMessage());
+        verify(workflowInstanceService, never()).selectWorkflowInstanceByBusiness(5, 21L);
+        verify(workflowTaskMapper, never()).insertWorkflowTasks(any());
+    }
+
+    @Test
+    void batchIssueDeclaresRollbackForAnyFailure() throws Exception
+    {
+        Transactional transaction = SfInternalWitnessPlanServiceImpl.class.getMethod(
+                "issueInternalWitnessPlanByIds", Long[].class, SfInternalWitnessPlanIssueRequest.class,
+                String.class, Long.class, boolean.class).getAnnotation(Transactional.class);
+
+        assertNotNull(transaction);
+        assertEquals(Exception.class, transaction.rollbackFor()[0]);
+    }
+
+    private static SysWorkflowInstance workflowInstance(Long instanceId, int nodeIndex, String nodeCode,
+            String nodeName, String snapshot)
+    {
+        SysWorkflowInstance instance = new SysWorkflowInstance();
+        instance.setInstanceId(instanceId);
+        instance.setInstanceStatus(WorkflowInstanceStatus.RUNNING.getCode());
+        instance.setCurrentNodeIndex(nodeIndex);
+        instance.setCurrentNodeCode(nodeCode);
+        instance.setCurrentNodeName(nodeName);
+        instance.setCurrentNodeRound(1);
+        instance.setConfigSnapshot(snapshot);
+        return instance;
     }
 
     private static SfSupervisionAgreement agreement(String productType)

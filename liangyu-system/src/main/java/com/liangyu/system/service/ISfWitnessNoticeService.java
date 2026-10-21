@@ -33,10 +33,12 @@ public interface ISfWitnessNoticeService
 
     SfWitnessNotice createFromInternalPlan(Long planId, String operName, Long userId);
 
+    /** 从厂内计划待发通知单节点幂等创建草稿，并在同一事务完成来源节点。 */
+    SfWitnessNotice createFromInternalPlanWorkflowTask(Long planId, String operName, Long userId);
+
     /** 按供方见证计划当前版本幂等创建或返回有效通知草稿。 */
     SfWitnessNotice createFromSupplierPlan(Long planId, String operName, Long userId);
 
-    /** Creates or opens a draft notice from the internal witness workflow notice node without advancing that source node. */
     int updateWitnessNotice(SfWitnessNotice notice, String operName, Long userId, boolean hasDraftMenuPermission);
 
     SfWitnessNotice copyWitnessNotice(Long noticeId, String operName, Long userId);

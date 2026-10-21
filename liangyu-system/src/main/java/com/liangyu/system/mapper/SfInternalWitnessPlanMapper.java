@@ -30,6 +30,9 @@ public interface SfInternalWitnessPlanMapper
 
     int updateInternalWitnessPlan(SfInternalWitnessPlan plan);
 
+    /** 仅写回流程推进维护的实例、状态和兼容旧确认节点允许校正的日期。 */
+    int updateWorkflowState(SfInternalWitnessPlan plan);
+
     int softDeleteInternalWitnessPlanByIds(@Param("planIds") Long[] planIds, @Param("updateBy") String updateBy);
 
     int updateAttachmentJson(@Param("planId") Long planId, @Param("attachmentJson") String attachmentJson,

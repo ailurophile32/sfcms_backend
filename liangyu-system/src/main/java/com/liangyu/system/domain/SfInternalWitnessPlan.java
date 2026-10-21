@@ -1,6 +1,8 @@
 package com.liangyu.system.domain;
 
 import java.util.Date;
+import java.util.List;
+import com.alibaba.fastjson2.JSONArray;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.liangyu.common.annotation.Excel;
 import com.liangyu.common.annotation.Excel.Type;
@@ -241,4 +243,43 @@ public class SfInternalWitnessPlan extends BaseEntity
 
     /** 批量导出或批量查询的计划ID集合。 */
     private Long[] planIds;
+
+    /** 流程动作意见，仅用于本次提交、驳回、回退或撤回。 */
+    private String workflowOpinion;
+
+    /** 回退动作选择的目标节点编码，仅用于本次流程动作。 */
+    private String rollbackTargetNodeCode;
+
+    /** 当前实例冻结的流程节点摘要。 */
+    private JSONArray workflowNodes;
+
+    private String currentNodeCode;
+
+    private String currentNodeName;
+
+    private Integer currentNodeType;
+
+    private List<Long> currentAssigneeIds;
+
+    private String currentAssigneeName;
+
+    private Integer signMode;
+
+    private Integer completedAssigneeCount;
+
+    private Integer totalAssigneeCount;
+
+    private Boolean canOperate;
+
+    private Boolean canReject;
+
+    private Boolean canWithdraw;
+
+    private String submitButtonText;
+
+    /** 待下达弹窗按工区默认选中的通知人员。 */
+    private List<Long> defaultIssueAssigneeUserIds;
+
+    /** 待下达弹窗当前工区的通知人员候选。 */
+    private JSONArray issueAssigneeOptions;
 }

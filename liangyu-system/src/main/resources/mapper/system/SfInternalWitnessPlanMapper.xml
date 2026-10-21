@@ -246,6 +246,19 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         where plan_id = #{planId} and del_flag = '0'
     </update>
 
+    <update id="updateWorkflowState" parameterType="com.liangyu.system.domain.SfInternalWitnessPlan">
+        update sf_internal_witness_plan
+        set workflow_instance_id = #{workflowInstanceId},
+            plan_status = #{planStatus},
+            <if test="plannedWitnessDate != null">
+            planned_witness_date = #{plannedWitnessDate},
+            notice_date = #{noticeDate},
+            </if>
+            update_by = #{updateBy},
+            update_time = sysdate()
+        where plan_id = #{planId} and del_flag = '0'
+    </update>
+
     <update id="softDeleteInternalWitnessPlanByIds">
         update sf_internal_witness_plan
         set del_flag = cast(plan_id as char),

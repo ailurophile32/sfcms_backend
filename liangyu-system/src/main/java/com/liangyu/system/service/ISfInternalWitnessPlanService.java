@@ -2,11 +2,13 @@ package com.liangyu.system.service;
 
 import java.util.List;
 import java.util.Map;
+import com.alibaba.fastjson2.JSONObject;
 import jakarta.servlet.http.HttpServletResponse;
 import com.liangyu.system.domain.SfInternalWitnessPlan;
 import com.liangyu.system.domain.dto.SfInternalWitnessBackTemplateRequest;
 import com.liangyu.system.domain.dto.SfInternalWitnessAgreementCreateRequest;
 import com.liangyu.system.domain.dto.SfInternalWitnessNuclearCreateRequest;
+import com.liangyu.system.domain.dto.SfInternalWitnessPlanIssueRequest;
 import com.liangyu.system.domain.vo.SfInternalWitnessBackTemplateResult;
 import com.liangyu.system.domain.vo.SfInternalWitnessPlanCurrentViewExportRequest;
 
@@ -22,12 +24,51 @@ public interface ISfInternalWitnessPlanService
 {
     Map<String, Object> selectInternalWitnessPlanMeta();
 
+    /** 返回流程节点元数据；动态任务用户可在没有静态菜单权限时加载页面。 */
+    Map<String, Object> selectInternalWitnessPlanMeta(Long userId);
+
     List<SfInternalWitnessPlan> selectInternalWitnessPlanList(SfInternalWitnessPlan plan);
+
+    /** 查询列表并补充当前用户的流程撤回能力。 */
+    List<SfInternalWitnessPlan> selectInternalWitnessPlanList(SfInternalWitnessPlan plan, Long userId);
 
     /** 按当前用户最终可见列、筛选、排序和选择范围导出厂内见证计划列表。 */
     void exportCurrentView(HttpServletResponse response, SfInternalWitnessPlanCurrentViewExportRequest request);
 
     SfInternalWitnessPlan selectInternalWitnessPlanById(Long planId);
+
+    /** 查询详情并按当前用户和实例冻结快照补充节点、办理人及流程按钮摘要。 */
+    SfInternalWitnessPlan selectInternalWitnessPlanById(Long planId, Long userId);
+
+    /** 启动或续接计划流程，完成首节点后把业务状态写为待发通知单。 */
+    SfInternalWitnessPlan issueInternalWitnessPlan(Long planId, SfInternalWitnessPlanIssueRequest request, String operName,
+            Long userId, boolean hasDraftSubmitPermission);
+
+    /** 在一个事务中批量下达；任一计划失败时整批回滚。 */
+    int issueInternalWitnessPlanByIds(Long[] planIds, SfInternalWitnessPlanIssueRequest request, String operName, Long userId,
+            boolean hasDraftSubmitPermission);
+
+    /** 查询指定工区可接收下达通知的启用人员候选。 */
+    List<Map<String, Object>> selectIssueAssigneeOptions(String workArea, String keyword, String selectedValue,
+            Integer pageNum, Integer pageSize);
+
+    /** 仅兼容旧四节点冻结实例中的待确认节点。 */
+    SfInternalWitnessPlan confirmInternalWitnessPlan(Long planId, SfInternalWitnessPlan request, String operName,
+            Long userId);
+
+    /** 由当前节点办理人按实例冻结规则驳回到上一节点。 */
+    SfInternalWitnessPlan rejectInternalWitnessPlan(Long planId, SfInternalWitnessPlan request, String operName,
+            Long userId);
+
+    /** 由当前节点办理人按实例配置回退到所选历史节点。 */
+    SfInternalWitnessPlan rollbackInternalWitnessPlan(Long planId, SfInternalWitnessPlan request, String operName,
+            Long userId);
+
+    /** 由上一节点实际办理人撤回一条或多条运行中计划。 */
+    int withdrawInternalWitnessPlanByIds(Long[] planIds, String operName, Long userId);
+
+    /** 返回冻结实例的任务轮次、不可变流程日志和沟通记录。 */
+    JSONObject selectWorkflowHistory(Long planId);
 
     /** 准备未落库的复制草稿；只保留可复用业务字段和附件。 */
     SfInternalWitnessPlan copyInternalWitnessPlan(Long planId);

@@ -377,7 +377,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         JSONObject config = new JSONObject();
         config.put("sections", defaultSections(businessForm));
         config.put("nodes", applyDefaultFirstAssigneeMode(defaultNodes(businessForm)));
-        config.put("areaQualityMap", businessForm == BusinessFormKey.INTERNAL_WITNESS_PLAN ? defaultAreaQualityMap() : new JSONArray());
+        config.put("areaQualityMap", new JSONArray());
         return config;
     }
 
@@ -502,7 +502,6 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
                 break;
             case INTERNAL_WITNESS_PLAN:
                 sections.add(section("plan_basic", "计划基础信息", true));
-                sections.add(section("area_confirm", "工区确认", true));
                 sections.add(section("notice_ready", "通知准备", false));
                 break;
             case CNNC_QUALITY_PLAN_CHANGE:
@@ -619,8 +618,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         if (businessForm == BusinessFormKey.INTERNAL_WITNESS_PLAN)
         {
             nodes.add(node("提交", "填报", "监造工程师", "role", array("plan_basic"), array("submit", "withdraw", "upload", "print"), false, 0, false, null, new JSONArray()));
-            nodes.add(node("待确认", "审批", "工区质量员", "workArea", array("area_confirm"), array("submit", "reject", "transfer", "cc", "communicate"), true, 3, true, "node_completed", array("项目经理")));
-            nodes.add(node("待发通知单", "审批", "监造工程师", "role", array("notice_ready"), array("submit", "reject", "transfer", "cc", "communicate", "generateNotice"), true, 3, true, "node_completed", array("项目经理")));
+            nodes.add(node("待发通知单", "审批", "监造工程师", "role", array("notice_ready"), array("submit", "reject", "rollback", "transfer", "cc", "communicate", "generateNotice"), true, 3, true, "node_completed", array("项目经理")));
             nodes.add(node("完成", "结束", "系统", "role", new JSONArray(), new JSONArray(), false, 0, false, null, new JSONArray()));
             return nodes;
         }
@@ -706,25 +704,6 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
             }
         }
         return WorkflowNodeType.fromValue(value);
-    }
-
-    private JSONArray defaultAreaQualityMap()
-    {
-        JSONArray rows = new JSONArray();
-        rows.add(areaQuality("试装", array("张工", "李监造")));
-        rows.add(areaQuality("线圈", array("王志嘉", "王明洁")));
-        rows.add(areaQuality("电装", array("陈卫波", "周有幸")));
-        rows.add(areaQuality("电装（试装）", array("陈卫波", "周有幸")));
-        rows.add(areaQuality("金工", array("王监理")));
-        return rows;
-    }
-
-    private JSONObject areaQuality(String workArea, JSONArray staff)
-    {
-        JSONObject row = new JSONObject();
-        row.put("workArea", workArea);
-        row.put("staff", staff);
-        return row;
     }
 
     private JSONArray array(Object... values)

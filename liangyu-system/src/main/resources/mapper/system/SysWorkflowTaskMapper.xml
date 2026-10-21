@@ -102,6 +102,10 @@
                     then concat(ifnull(base.business_no, ifnull(base.business_id, '')), '邀请上传「',
                                 case when base.node_code = 'APPROVAL_CLOSE' then '放行单附件'
                                      else '监装确认附件' end, '」')
+                    when base.form_key = #{internalWitnessPlanFormKey}
+                         and base.record_type = #{ccNoticeRecordType} and base.action_code = 'issueNotice'
+                    then concat('工号 ', ifnull(base.business_no, ifnull(base.business_id, '')),
+                                ' 厂内见证计划已下达，请及时关注')
                     when base.form_key = #{rcaFormKey} and base.record_type = #{taskRecordType}
                          and base.remark = '当前节点追加办理人'
                          and (upper(base.node_code) = 'ANALYSIS' or base.node_name = '组织原因分析')
