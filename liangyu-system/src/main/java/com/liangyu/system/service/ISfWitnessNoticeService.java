@@ -1,8 +1,8 @@
 package com.liangyu.system.service;
 
 import com.alibaba.fastjson2.JSONObject;
-import com.liangyu.system.domain.SfInternalWitnessPlan;
 import com.liangyu.system.domain.SfWitnessNotice;
+import com.liangyu.system.domain.vo.SfWitnessNoticeCandidatePlan;
 import com.liangyu.system.domain.vo.SfWitnessNoticeCurrentViewExportRequest;
 import com.liangyu.system.domain.vo.SfWitnessNoticeExportVo;
 import jakarta.servlet.http.HttpServletResponse;
@@ -24,7 +24,8 @@ public interface ISfWitnessNoticeService
      */
     void exportCurrentView(HttpServletResponse response, SfWitnessNoticeCurrentViewExportRequest request);
 
-    List<SfInternalWitnessPlan> selectCandidateInternalWitnessPlanList(SfInternalWitnessPlan plan);
+    /** 查询可创建见证通知的厂内、供方统一候选计划。 */
+    List<SfWitnessNoticeCandidatePlan> selectCandidateWitnessPlanList(SfWitnessNoticeCandidatePlan plan);
 
     SfWitnessNotice selectWitnessNoticeById(Long noticeId, Long userId);
 

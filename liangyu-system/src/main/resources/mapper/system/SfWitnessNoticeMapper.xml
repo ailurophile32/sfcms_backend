@@ -87,6 +87,19 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="delFlag" column="del_flag"/>
     </resultMap>
 
+    <resultMap type="com.liangyu.system.domain.vo.SfWitnessNoticeCandidatePlan" id="WitnessNoticeCandidatePlanResult">
+        <id property="sourceType" column="source_type"/>
+        <id property="planId" column="plan_id"/>
+        <result property="sourceTypeLabel" column="source_type_label"/>
+        <result property="jobNo" column="job_no"/>
+        <result property="projectName" column="project_name"/>
+        <result property="componentName" column="component_name"/>
+        <result property="planProcessName" column="plan_process_name"/>
+        <result property="witnessPointName" column="witness_point_name"/>
+        <result property="plannedWitnessDate" column="planned_witness_date"/>
+        <result property="ownerName" column="owner_name"/>
+    </resultMap>
+
     <sql id="selectWitnessNoticeVo">
         select n.notice_id, n.internal_plan_id, n.supplier_plan_id, n.supplier_plan_version,
                n.workflow_instance_id, n.active_key, n.notice_no,
@@ -188,40 +201,88 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         </choose>
     </select>
 
-    <select id="selectCandidateInternalWitnessPlanList" parameterType="com.liangyu.system.domain.SfInternalWitnessPlan" resultMap="CandidatePlanResult">
-        select p.plan_id, p.job_no, p.project_name, p.plan_basis, p.component_name,
-               p.plan_process_value, p.plan_process_name, p.witness_point_value, p.witness_point_name,
-               p.planned_witness_date, p.notice_work_days as notice_days, p.notice_date,
-               p.owner_user_id, p.owner_name, p.plan_status, p.is_ab, p.work_area_value, p.work_area_name,
-               p.match_offset, p.serial_no, p.witness_notice_date, p.linked_notice_no,
-               p.attachment_json, p.del_flag
-        from sf_internal_witness_plan p
+    <select id="selectCandidateWitnessPlanList" parameterType="com.liangyu.system.domain.vo.SfWitnessNoticeCandidatePlan"
+            resultMap="WitnessNoticeCandidatePlanResult">
+        select candidate.source_type, candidate.source_type_label, candidate.plan_id, candidate.job_no,
+               candidate.project_name, candidate.component_name, candidate.plan_process_name,
+               candidate.witness_point_name, candidate.planned_witness_date, candidate.owner_name
+        from (
+            select #{params.internalSourceType} as source_type,
+                   #{params.internalSourceLabel} as source_type_label,
+                   p.plan_id, p.job_no, p.project_name, p.component_name,
+                   coalesce(nullif(p.plan_process_name, ''), p.plan_process_value) as plan_process_name,
+                   coalesce(nullif(p.witness_point_name, ''), p.witness_point_value) as witness_point_name,
+                   p.planned_witness_date, p.owner_name
+              from sf_internal_witness_plan p
+             where p.del_flag = '0'
+               and p.plan_status = #{params.internalCandidatePlanStatus}
+               and not exists (
+                    select 1 from sf_witness_notice n
+                     where n.internal_plan_id = p.plan_id and n.del_flag = '0' and n.status != 3
+               )
+            union all
+            select #{params.supplierSourceType} as source_type,
+                   #{params.supplierSourceLabel} as source_type_label,
+                   p.plan_id, p.job_no, p.project_name, p.component_name,
+                   coalesce((
+                       select d.dict_label
+                         from sf_dict_data d
+                         join sf_dict_type t on t.dict_id = d.dict_id
+                        where t.dict_type = 'customer_witness_process'
+                          and t.status = '0' and t.del_flag = '0'
+                          and d.status = '0' and d.del_flag = '0'
+                          and trim(d.dict_value) = trim(p.plan_process)
+                        limit 1
+                   ), p.plan_process) as plan_process_name,
+                   coalesce((
+                       select d.dict_label
+                         from sf_dict_data d
+                         join sf_dict_type t on t.dict_id = d.dict_id
+                        where t.dict_type = 'customer_witness_point'
+                          and t.status = '0' and t.del_flag = '0'
+                          and d.status = '0' and d.del_flag = '0'
+                          and trim(d.dict_value) = trim(p.witness_point)
+                        limit 1
+                   ), p.witness_point) as witness_point_name,
+                   p.planned_witness_date, p.owner_name
+              from sf_supplier_witness_plan p
+             where p.del_flag = '0'
+               and p.plan_status = #{params.supplierCandidatePlanStatus}
+               and p.current_notice_id is null
+               and p.planned_witness_date is not null
+               and not exists (
+                    select 1 from sf_witness_notice n
+                     where n.supplier_plan_id = p.plan_id and n.del_flag = '0' and n.status != 3
+               )
+        ) candidate
         <where>
-            p.del_flag = '0'
-            AND p.plan_status = #{params.candidatePlanStatus}
-            AND not exists (
-                select 1 from sf_witness_notice n
-                 where n.internal_plan_id = p.plan_id and n.del_flag = '0' and n.status != 3
-            )
-            <if test="jobNo != null and jobNo != ''">AND p.job_no like concat('%', #{jobNo}, '%')</if>
-            <if test="componentName != null and componentName != ''">AND p.component_name like concat('%', #{componentName}, '%')</if>
-            <if test="witnessPointValue != null and witnessPointValue != ''">
-                AND (p.witness_point_value like concat('%', #{witnessPointValue}, '%')
-                     OR p.witness_point_name like concat('%', #{witnessPointValue}, '%'))
+            <if test="sourceType != null">and candidate.source_type = #{sourceType}</if>
+            <if test="sourceTypeLabel != null and sourceTypeLabel != ''">
+                and candidate.source_type_label like concat('%', #{sourceTypeLabel}, '%')
             </if>
+            <if test="jobNo != null and jobNo != ''">and candidate.job_no like concat('%', #{jobNo}, '%')</if>
+            <if test="projectName != null and projectName != ''">and candidate.project_name like concat('%', #{projectName}, '%')</if>
+            <if test="componentName != null and componentName != ''">and candidate.component_name like concat('%', #{componentName}, '%')</if>
+            <if test="planProcessName != null and planProcessName != ''">
+                and candidate.plan_process_name like concat('%', #{planProcessName}, '%')
+            </if>
+            <if test="witnessPointName != null and witnessPointName != ''">
+                and candidate.witness_point_name like concat('%', #{witnessPointName}, '%')
+            </if>
+            <if test="ownerName != null and ownerName != ''">and candidate.owner_name like concat('%', #{ownerName}, '%')</if>
             <if test="filter != null and filter != ''">
-                AND (
-                    p.job_no like concat('%', #{filter}, '%')
-                    OR p.project_name like concat('%', #{filter}, '%')
-                    OR p.component_name like concat('%', #{filter}, '%')
-                    OR p.plan_process_value like concat('%', #{filter}, '%')
-                    OR p.plan_process_name like concat('%', #{filter}, '%')
-                    OR p.witness_point_value like concat('%', #{filter}, '%')
-                    OR p.witness_point_name like concat('%', #{filter}, '%')
+                and (
+                    candidate.source_type_label like concat('%', #{filter}, '%')
+                    or candidate.job_no like concat('%', #{filter}, '%')
+                    or candidate.project_name like concat('%', #{filter}, '%')
+                    or candidate.component_name like concat('%', #{filter}, '%')
+                    or candidate.plan_process_name like concat('%', #{filter}, '%')
+                    or candidate.witness_point_name like concat('%', #{filter}, '%')
+                    or candidate.owner_name like concat('%', #{filter}, '%')
                 )
             </if>
         </where>
-        order by p.plan_id desc
+        order by candidate.plan_id desc, candidate.source_type asc
     </select>
 
     <select id="selectWitnessNoticeById" parameterType="Long" resultMap="SfWitnessNoticeResult">

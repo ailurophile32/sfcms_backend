@@ -3,6 +3,7 @@ package com.liangyu.system.mapper;
 import com.liangyu.system.domain.SfInternalWitnessPlan;
 import com.liangyu.system.domain.SfSupplierWitnessPlan;
 import com.liangyu.system.domain.SfWitnessNotice;
+import com.liangyu.system.domain.vo.SfWitnessNoticeCandidatePlan;
 import java.util.Date;
 import java.util.List;
 import org.apache.ibatis.annotations.Param;
@@ -11,7 +12,8 @@ public interface SfWitnessNoticeMapper
 {
     List<SfWitnessNotice> selectWitnessNoticeList(SfWitnessNotice notice);
 
-    List<SfInternalWitnessPlan> selectCandidateInternalWitnessPlanList(SfInternalWitnessPlan plan);
+    /** 查询符合通知创建前置条件的厂内、供方统一候选计划。 */
+    List<SfWitnessNoticeCandidatePlan> selectCandidateWitnessPlanList(SfWitnessNoticeCandidatePlan plan);
 
     SfWitnessNotice selectWitnessNoticeById(Long noticeId);
 

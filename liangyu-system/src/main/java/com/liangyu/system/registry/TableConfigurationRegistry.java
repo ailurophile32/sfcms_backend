@@ -677,14 +677,15 @@ public final class TableConfigurationRegistry
                 listColumn("matchOffset", "匹配修正天数", 120, 5),
                 listColumn("resultLabel", "结果", 104, 6),
                 listColumn("message", "说明", 120, 7));
-        registerListTable(tables, "overlay-witness-notice-candidates", "见证通知单（选择厂内见证计划见证点）",
-                listColumn("jobNo", "工号", 140, 1),
-                listColumn("projectName", "项目", 180, 2),
-                listColumn("componentName", "见证部件", 180, 3),
-                listColumn("planProcessName", "工序", 160, 4),
-                listColumn("witnessPointName", "见证点", 160, 5),
-                listColumn("plannedWitnessDate", "计划见证日期", 140, 6),
-                listColumn("ownerName", "负责人", 120, 7));
+        registerListTable(tables, "overlay-witness-notice-candidates", "见证通知单（选择见证计划见证点）",
+                listColumn("sourceTypeLabel", "来源", 90, 1),
+                listColumn("jobNo", "工号", 140, 2),
+                listColumn("projectName", "项目", 180, 3),
+                listColumn("componentName", "见证部件", 180, 4),
+                listColumn("planProcessName", "工序", 160, 5),
+                listColumn("witnessPointName", "见证点", 160, 6),
+                listColumn("plannedWitnessDate", "计划见证日期", 140, 7),
+                listColumn("ownerName", "负责人", 120, 8));
         registerListTable(tables, "overlay-role-user-selector", "角色管理（选择用户）",
                 listColumn("userName", "用户账号", 140, 1),
                 listColumn("nickName", "用户昵称", 140, 2),

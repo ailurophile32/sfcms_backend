@@ -19,13 +19,16 @@ import com.liangyu.system.domain.SysWorkflowTask;
 import com.liangyu.system.domain.vo.CurrentViewExportScope;
 import com.liangyu.system.domain.vo.ExportViewColumn;
 import com.liangyu.system.domain.vo.SfWitnessNoticeCurrentViewExportRequest;
+import com.liangyu.system.domain.vo.SfWitnessNoticeCandidatePlan;
 import com.liangyu.system.domain.vo.SfWitnessNoticeExportVo;
 import com.liangyu.system.enums.BusinessFormKey;
 import com.liangyu.system.enums.SfInternalWitnessPlanSourceType;
 import com.liangyu.system.enums.SfInternalWitnessPlanStatus;
+import com.liangyu.system.enums.SfSupplierWitnessPlanStatus;
 import com.liangyu.system.enums.SfWitnessNoticeStage;
 import com.liangyu.system.enums.SfWitnessNoticeStatus;
 import com.liangyu.system.enums.SfWitnessNoticeParticipation;
+import com.liangyu.system.enums.SfWitnessNoticePlanSourceType;
 import com.liangyu.system.enums.SfWitnessNoticeYesNo;
 import com.liangyu.system.enums.SfWitnessProductClass;
 import com.liangyu.system.enums.WorkflowAction;
@@ -444,12 +447,21 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
     }
 
     @Override
-    public List<SfInternalWitnessPlan> selectCandidateInternalWitnessPlanList(SfInternalWitnessPlan plan)
+    public List<SfWitnessNoticeCandidatePlan> selectCandidateWitnessPlanList(SfWitnessNoticeCandidatePlan plan)
     {
         normalizeCandidate(plan);
-        SfInternalWitnessPlan query = plan == null ? new SfInternalWitnessPlan() : plan;
-        query.getParams().put("candidatePlanStatus", SfInternalWitnessPlanStatus.NOTICE_READY.getCode());
-        return witnessNoticeMapper.selectCandidateInternalWitnessPlanList(query);
+        SfWitnessNoticeCandidatePlan query = plan == null ? new SfWitnessNoticeCandidatePlan() : plan;
+        if (query.getSourceType() != null && SfWitnessNoticePlanSourceType.fromCode(query.getSourceType()) == null)
+        {
+            throw badRequest("来源类型仅支持0（厂内）或1（供方）");
+        }
+        query.getParams().put("internalCandidatePlanStatus", SfInternalWitnessPlanStatus.NOTICE_READY.getCode());
+        query.getParams().put("supplierCandidatePlanStatus", SfSupplierWitnessPlanStatus.NOTICE_READY.getCode());
+        query.getParams().put("internalSourceType", SfWitnessNoticePlanSourceType.INTERNAL.getCode());
+        query.getParams().put("supplierSourceType", SfWitnessNoticePlanSourceType.SUPPLIER.getCode());
+        query.getParams().put("internalSourceLabel", SfWitnessNoticePlanSourceType.INTERNAL.getLabel());
+        query.getParams().put("supplierSourceLabel", SfWitnessNoticePlanSourceType.SUPPLIER.getLabel());
+        return witnessNoticeMapper.selectCandidateWitnessPlanList(query);
     }
 
     @Override
@@ -1679,15 +1691,19 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         notice.setNoticeIds(trim(notice.getNoticeIds()));
     }
 
-    private void normalizeCandidate(SfInternalWitnessPlan plan)
+    private void normalizeCandidate(SfWitnessNoticeCandidatePlan plan)
     {
         if (plan == null)
         {
             return;
         }
         plan.setJobNo(trim(plan.getJobNo()));
+        plan.setProjectName(trim(plan.getProjectName()));
         plan.setComponentName(trim(plan.getComponentName()));
-        plan.setWitnessPointValue(trim(plan.getWitnessPointValue()));
+        plan.setPlanProcessName(trim(plan.getPlanProcessName()));
+        plan.setWitnessPointName(trim(plan.getWitnessPointName()));
+        plan.setOwnerName(trim(plan.getOwnerName()));
+        plan.setSourceTypeLabel(trim(plan.getSourceTypeLabel()));
         plan.setFilter(trim(plan.getFilter()));
     }
 

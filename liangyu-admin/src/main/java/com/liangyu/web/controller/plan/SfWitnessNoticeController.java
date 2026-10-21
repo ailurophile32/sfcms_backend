@@ -13,9 +13,9 @@ import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.PageUtils;
 import com.liangyu.common.utils.SecurityUtils;
 import com.liangyu.framework.web.service.PermissionService;
-import com.liangyu.system.domain.SfInternalWitnessPlan;
 import com.liangyu.system.domain.SfWitnessNotice;
 import com.liangyu.system.domain.vo.SfWitnessNoticeCurrentViewExportRequest;
+import com.liangyu.system.domain.vo.SfWitnessNoticeCandidatePlan;
 import com.liangyu.system.service.ISfWitnessNoticeService;
 import com.liangyu.system.service.SfWitnessNoticeDocumentService;
 import com.liangyu.system.utils.OptionSearchUtils;
@@ -66,7 +66,7 @@ public class SfWitnessNoticeController extends BaseController
 
     @PreAuthorize("@ss.hasPermi('planManagement:witnessNotice:add')")
     @GetMapping("/candidate-plans")
-    public TableDataInfo candidatePlans(SfInternalWitnessPlan plan,
+    public TableDataInfo candidatePlans(SfWitnessNoticeCandidatePlan plan,
             @RequestParam(defaultValue = "1") Integer pageNum,
             @RequestParam(defaultValue = "20") Integer pageSize)
     {
@@ -77,7 +77,7 @@ public class SfWitnessNoticeController extends BaseController
             int safePageSize = OptionSearchUtils.normalizePageSize(pageSize);
             PageHelper.startPage(safePageNum, safePageSize).setReasonable(true);
         }
-        return getDataTable(witnessNoticeService.selectCandidateInternalWitnessPlanList(plan));
+        return getDataTable(witnessNoticeService.selectCandidateWitnessPlanList(plan));
     }
 
     @PreAuthorize("@ss.hasPermi('planManagement:witnessNotice:query') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
@@ -103,7 +103,7 @@ public class SfWitnessNoticeController extends BaseController
     }
 
     @Log(title = "供方见证通知", businessType = BusinessType.INSERT)
-    @PreAuthorize("@ss.hasPermi('planManagement:supplierWitnessPlan:notice')")
+    @PreAuthorize("@ss.hasAnyPermi('planManagement:witnessNotice:add,planManagement:supplierWitnessPlan:notice')")
     @PostMapping("/from-supplier-plan/{planId}")
     public AjaxResult createFromSupplierPlan(@PathVariable Long planId)
     {
