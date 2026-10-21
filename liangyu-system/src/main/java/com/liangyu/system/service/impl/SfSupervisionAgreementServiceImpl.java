@@ -375,6 +375,16 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
             SfSupervisionAgreement::getInternalWitnessCount));
         registry.put("supplierWitnessCount", registeredColumn("supplierWitnessCount", "供方见证点数", 130,
             SfSupervisionAgreement::getSupplierWitnessCount));
+        registry.put("sourceFileName", registeredColumn("sourceFileName", "来源文件", 240,
+            SfSupervisionAgreement::getSourceFileName));
+        registry.put("remindStatus", registeredColumn("remindStatus", "提醒状态", 120,
+            SfSupervisionAgreement::getRemindStatus));
+        registry.put("createTime", registeredColumn("createTime", "创建时间", 180,
+            agreement -> DateUtils.parseDateToStr("yyyy-MM-dd HH:mm:ss", agreement.getCreateTime())));
+        registry.put("updateTime", registeredColumn("updateTime", "更新时间", 180,
+            agreement -> DateUtils.parseDateToStr("yyyy-MM-dd HH:mm:ss", agreement.getUpdateTime())));
+        registry.put("remark", registeredColumn("remark", "备注", 240,
+            SfSupervisionAgreement::getRemark));
         return registry;
     }
 

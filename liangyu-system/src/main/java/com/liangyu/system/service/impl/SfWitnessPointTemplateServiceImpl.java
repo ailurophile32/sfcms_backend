@@ -421,6 +421,10 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
             template -> matchOffsetLabel(template.getMatchOffset())));
         registry.put("updateTime", registeredColumn("updateTime", "更新时间", 160,
             template -> formatDate(template.getUpdateTime())));
+        registry.put("createTime", registeredColumn("createTime", "创建时间", 180,
+            template -> formatDate(template.getCreateTime())));
+        registry.put("remark", registeredColumn("remark", "备注", 240,
+            SfWitnessPointTemplate::getRemark));
         return registry;
     }
 

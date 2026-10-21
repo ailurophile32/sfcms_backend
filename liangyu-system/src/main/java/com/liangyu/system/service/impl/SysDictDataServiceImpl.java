@@ -38,7 +38,10 @@ public class SysDictDataServiceImpl implements ISysDictDataService
             new Column<SysDictData>("dictSort", "字典排序", 160, SysDictData::getDictSort),
             new Column<SysDictData>("status", "状态", 160, row -> selectDictLabel("sys_normal_disable", row.getStatus())),
             new Column<SysDictData>("remark", "备注", 160, SysDictData::getRemark),
-            new Column<SysDictData>("createTime", "创建时间", 160, row -> row.getCreateTime() == null ? "" : DateUtils.parseDateToStr("yyyy-MM-dd HH:mm:ss", row.getCreateTime()))));
+            new Column<SysDictData>("createTime", "创建时间", 160, row -> row.getCreateTime() == null ? "" : DateUtils.parseDateToStr("yyyy-MM-dd HH:mm:ss", row.getCreateTime())),
+            new Column<SysDictData>("dictType", "字典类型", 180, SysDictData::getDictType),
+            new Column<SysDictData>("isDefault", "是否默认", 100, row -> "Y".equals(row.getIsDefault()) ? "是" : "否"),
+            new Column<SysDictData>("updateTime", "更新时间", 180, row -> row.getUpdateTime() == null ? "" : DateUtils.parseDateToStr("yyyy-MM-dd HH:mm:ss", row.getUpdateTime()))));
         if (request.getDictType() == null || request.getDictType().isBlank())
         {
             throw new com.liangyu.common.exception.ServiceException("字典类型不能为空", 400);

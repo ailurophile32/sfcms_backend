@@ -404,6 +404,18 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             SfNuclearQualityPlan::getHasChangeLabel));
         registry.put("relatedChangeNo", registeredColumn("relatedChangeNo", "关联变更单号", 300,
             SfNuclearQualityPlan::getRelatedChangeNo));
+        registry.put("currentNodeName", registeredColumn("currentNodeName", "当前节点", 180,
+            SfNuclearQualityPlan::getCurrentNodeName));
+        registry.put("currentAssigneeName", registeredColumn("currentAssigneeName", "当前办理人", 150,
+            SfNuclearQualityPlan::getCurrentAssigneeName));
+        registry.put("stage", registeredColumn("stage", "流程阶段", 110,
+            SfNuclearQualityPlan::getStage));
+        registry.put("createByName", registeredColumn("createByName", "创建人", 130,
+            SfNuclearQualityPlan::getCreateByName));
+        registry.put("createTime", registeredColumn("createTime", "创建时间", 180,
+            plan -> formatCurrentViewDate(plan.getCreateTime())));
+        registry.put("remark", registeredColumn("remark", "备注", 240,
+            SfNuclearQualityPlan::getRemark));
         return registry;
     }
 

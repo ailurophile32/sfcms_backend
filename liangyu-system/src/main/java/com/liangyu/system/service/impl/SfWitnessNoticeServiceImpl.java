@@ -325,7 +325,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         return new ArrayList<>(normalized);
     }
 
-    /** 注册见证通知当前列表允许导出的十个业务列及页面显示值。 */
+    /** 注册见证通知当前列表允许导出的业务列及页面显示值。 */
     private Map<String, CurrentViewExcelExporter.Column<SfWitnessNotice>> currentViewRegistry()
     {
         Map<String, CurrentViewExcelExporter.Column<SfWitnessNotice>> registry = new LinkedHashMap<>();
@@ -346,6 +346,32 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
             notice -> formatCurrentViewDate(notice.getWitnessDate())));
         registry.put("progress", registeredColumn("progress", "进度", 160, SfWitnessNotice::getProgress));
         registry.put("stage", registeredColumn("stage", "当前阶段", 190, SfWitnessNotice::getStageLabel));
+        registry.put("status", registeredColumn("status", "状态", 120, SfWitnessNotice::getStatus));
+        registry.put("jobNo", registeredColumn("jobNo", "工号", 150, SfWitnessNotice::getJobNo));
+        registry.put("projectName", registeredColumn("projectName", "项目名称", 180, SfWitnessNotice::getProjectName));
+        registry.put("planBasis", registeredColumn("planBasis", "计划依据", 150, SfWitnessNotice::getPlanBasis));
+        registry.put("planProcess", registeredColumn("planProcess", "工序", 180, SfWitnessNotice::getPlanProcess));
+        registry.put("witnessPoint", registeredColumn("witnessPoint", "见证点", 220, SfWitnessNotice::getWitnessPoint));
+        registry.put("plannedWitnessDate", registeredColumn("plannedWitnessDate", "计划见证日期", 140,
+            notice -> formatCurrentViewDate(notice.getPlannedWitnessDate())));
+        registry.put("noticeDays", registeredColumn("noticeDays", "提前通知天数", 120, SfWitnessNotice::getNoticeDays));
+        registry.put("noticeDate", registeredColumn("noticeDate", "通知日期", 140,
+            notice -> formatCurrentViewDate(notice.getNoticeDate())));
+        registry.put("workArea", registeredColumn("workArea", "工区", 130, SfWitnessNotice::getWorkArea));
+        registry.put("serialNo", registeredColumn("serialNo", "序号", 100, SfWitnessNotice::getSerialNo));
+        registry.put("supplierWitness", registeredColumn("supplierWitness", "供方见证人", 130, SfWitnessNotice::getSupplierWitness));
+        registry.put("supplierContact", registeredColumn("supplierContact", "供方联系人", 130, SfWitnessNotice::getSupplierContact));
+        registry.put("supplierPhone", registeredColumn("supplierPhone", "供方联系电话", 140, SfWitnessNotice::getSupplierPhone));
+        registry.put("customerAttendDate", registeredColumn("customerAttendDate", "客户参加日期", 140,
+            notice -> formatCurrentViewDate(notice.getCustomerAttendDate())));
+        registry.put("witnessResult", registeredColumn("witnessResult", "见证结果", 140, SfWitnessNotice::getWitnessResult));
+        registry.put("auditResult", registeredColumn("auditResult", "审核结果", 140, SfWitnessNotice::getAuditResult));
+        registry.put("currentNodeName", registeredColumn("currentNodeName", "当前节点", 160, SfWitnessNotice::getCurrentNodeName));
+        registry.put("currentAssigneeName", registeredColumn("currentAssigneeName", "当前办理人", 140, SfWitnessNotice::getCurrentAssigneeName));
+        registry.put("createByName", registeredColumn("createByName", "创建人", 130, SfWitnessNotice::getCreateByName));
+        registry.put("createTime", registeredColumn("createTime", "创建时间", 180,
+            notice -> formatCurrentViewDate(notice.getCreateTime())));
+        registry.put("remark", registeredColumn("remark", "备注", 240, SfWitnessNotice::getRemark));
         return registry;
     }
 

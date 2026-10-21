@@ -84,6 +84,9 @@ public class SfNuclearQualityPlan extends BaseEntity
 
     private String currentAssigneeName;
 
+    /** 创建账号对应的用户昵称，仅用于列表展示和导出，不落业务表。 */
+    private String createByName;
+
     private Integer signMode;
 
     private Integer completedAssigneeCount;

@@ -318,6 +318,28 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             plan -> sourceTypeLabel(plan.getSourceType())));
         registry.put("planStatus", registeredColumn("planStatus", "状态", 140,
             SfInternalWitnessPlan::getPlanStatusLabel));
+        registry.put("workAreaValue", registeredColumn("workAreaValue", "工区", 130,
+            plan -> org.apache.commons.lang3.StringUtils.defaultIfBlank(plan.getWorkAreaName(), plan.getWorkAreaValue())));
+        registry.put("planFinishDate", registeredColumn("planFinishDate", "计划完成日期", 140,
+            plan -> formatExportDate(plan.getPlanFinishDate())));
+        registry.put("witnessResult", registeredColumn("witnessResult", "见证结果", 140,
+            plan -> org.apache.commons.lang3.StringUtils.defaultIfBlank(plan.getWitnessResultLabel(),
+                plan.getWitnessResult() == null ? "" : String.valueOf(plan.getWitnessResult()))));
+        registry.put("isAb", registeredColumn("isAb", "是否A/B类", 110,
+            plan -> org.apache.commons.lang3.StringUtils.defaultIfBlank(plan.getIsAbLabel(),
+                Integer.valueOf(1).equals(plan.getIsAb()) ? "是" : "否")));
+        registry.put("serialNo", registeredColumn("serialNo", "序号", 100, SfInternalWitnessPlan::getSerialNo));
+        registry.put("witnessNoticeDate", registeredColumn("witnessNoticeDate", "见证通知日期", 150,
+            plan -> formatExportDate(plan.getWitnessNoticeDate())));
+        registry.put("ncrNo", registeredColumn("ncrNo", "NCR编号", 160, SfInternalWitnessPlan::getNcrNo));
+        registry.put("linkedNoticeNo", registeredColumn("linkedNoticeNo", "关联通知单号", 180,
+            SfInternalWitnessPlan::getLinkedNoticeNo));
+        registry.put("linkedWorkOrderNo", registeredColumn("linkedWorkOrderNo", "关联工作联系单", 180,
+            SfInternalWitnessPlan::getLinkedWorkOrderNo));
+        registry.put("reason", registeredColumn("reason", "原因", 220, SfInternalWitnessPlan::getReason));
+        registry.put("onlineFlowFlag", registeredColumn("onlineFlowFlag", "线上流程", 110,
+            plan -> org.apache.commons.lang3.StringUtils.defaultIfBlank(plan.getOnlineFlowLabel(),
+                Integer.valueOf(1).equals(plan.getOnlineFlowFlag()) ? "是" : "否")));
         return registry;
     }
 

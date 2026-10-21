@@ -595,6 +595,8 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
         registry.put("remark", registeredColumn("remark", "备注", 200, SfComponentPlan::getRemark));
         registry.put("updateTime", registeredColumn("updateTime", "更新时间", 180,
             plan -> formatDate(plan.getUpdateTime(), "yyyy-MM-dd HH:mm:ss")));
+        registry.put("createTime", registeredColumn("createTime", "创建时间", 180,
+            plan -> formatDate(plan.getCreateTime(), "yyyy-MM-dd HH:mm:ss")));
         return registry;
     }
 
@@ -617,6 +619,11 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
             detail -> formatDate(detail.getFinishDate(), "yyyy-MM-dd")));
         registry.put("workArea", registeredColumn("workArea", "工区", 140,
             detail -> workAreaLabels.getOrDefault(detail.getWorkArea(), detail.getWorkArea())));
+        registry.put("remark", registeredColumn("remark", "备注", 240, SfComponentPlanDetail::getRemark));
+        registry.put("updateTime", registeredColumn("updateTime", "更新时间", 180,
+            detail -> formatDate(detail.getUpdateTime(), "yyyy-MM-dd HH:mm:ss")));
+        registry.put("createTime", registeredColumn("createTime", "创建时间", 180,
+            detail -> formatDate(detail.getCreateTime(), "yyyy-MM-dd HH:mm:ss")));
         return registry;
     }
 

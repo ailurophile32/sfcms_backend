@@ -224,6 +224,9 @@ public class SfDictTypeServiceImpl implements ISfDictTypeService
             dictType -> statusLabel(dictType.getStatus())));
         registry.put("updateTime", registeredColumn("updateTime", "更新时间", 180,
             dictType -> formatDate(dictType.getUpdateTime())));
+        registry.put("createTime", registeredColumn("createTime", "创建时间", 180,
+            dictType -> formatDate(dictType.getCreateTime())));
+        registry.put("remark", registeredColumn("remark", "备注", 240, SfDictType::getRemark));
         return registry;
     }
 

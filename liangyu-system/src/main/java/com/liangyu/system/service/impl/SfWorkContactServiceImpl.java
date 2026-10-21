@@ -533,6 +533,17 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         registry.put("createBy", registeredColumn("createBy", "发起人", 110, SfWorkContact::getCreateBy));
         registry.put("createTime", registeredColumn("createTime", "发起时间", 180,
             contact -> formatCurrentViewDate(contact.getCreateTime())));
+        registry.put("involvesFactoryNcr", registeredColumn("involvesFactoryNcr", "是否涉及厂内NCR", 140,
+            SfWorkContact::getInvolvesFactoryNcr));
+        registry.put("factoryNcrNo", registeredColumn("factoryNcrNo", "厂内NCR编号", 170,
+            SfWorkContact::getFactoryNcrNo));
+        registry.put("supervisionOpinion", registeredColumn("supervisionOpinion", "监造意见", 240,
+            SfWorkContact::getSupervisionOpinion));
+        registry.put("currentAssigneeName", registeredColumn("currentAssigneeName", "当前办理人", 140,
+            SfWorkContact::getCurrentAssigneeName));
+        registry.put("updateTime", registeredColumn("updateTime", "更新时间", 180,
+            contact -> formatCurrentViewDate(contact.getUpdateTime())));
+        registry.put("remark", registeredColumn("remark", "备注", 240, SfWorkContact::getRemark));
         return registry;
     }
 

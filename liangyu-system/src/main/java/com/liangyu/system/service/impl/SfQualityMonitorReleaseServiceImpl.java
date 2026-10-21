@@ -66,7 +66,16 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
             new Column<SfQualityMonitorRelease>("releaseConclusion", "放行结论", 160, SfQualityMonitorRelease::getReleaseConclusion),
             new Column<SfQualityMonitorRelease>("enableMonitor", "监装放行", 160, row -> yesNoLabel(row.getEnableMonitor())),
             new Column<SfQualityMonitorRelease>("updateTime", "更新时间", 160, row -> { java.util.Date date = row.getUpdateTime() == null ? row.getCreateTime() : row.getUpdateTime(); return date == null ? "" : DateUtils.parseDateToStr("yyyy-MM-dd HH:mm:ss", date); }),
-            new Column<SfQualityMonitorRelease>("status", "状态", 160, row -> statusLabel(row.getStatus()))));
+            new Column<SfQualityMonitorRelease>("status", "状态", 160, row -> statusLabel(row.getStatus())),
+            new Column<SfQualityMonitorRelease>("manufacturer", "制造商", 180, SfQualityMonitorRelease::getManufacturer),
+            new Column<SfQualityMonitorRelease>("monitorStatus", "监造状态", 140, row -> monitorStatusLabel(row.getMonitorStatus())),
+            new Column<SfQualityMonitorRelease>("stage", "流程阶段", 140, row -> stageLabel(row.getStage())),
+            new Column<SfQualityMonitorRelease>("initiator", "发起人", 130, SfQualityMonitorRelease::getInitiator),
+            new Column<SfQualityMonitorRelease>("currentNodeName", "当前节点", 160, SfQualityMonitorRelease::getCurrentNodeName),
+            new Column<SfQualityMonitorRelease>("currentAssigneeName", "当前办理人", 140, SfQualityMonitorRelease::getCurrentAssigneeName),
+            new Column<SfQualityMonitorRelease>("createTime", "创建时间", 180,
+                row -> row.getCreateTime() == null ? "" : DateUtils.parseDateToStr("yyyy-MM-dd HH:mm:ss", row.getCreateTime())),
+            new Column<SfQualityMonitorRelease>("remark", "备注", 240, SfQualityMonitorRelease::getRemark)));
         SfQualityMonitorRelease query = new SfQualityMonitorRelease();
         query.setReleaseIds(ids.toArray(new Long[0]));
         List<SfQualityMonitorRelease> rows = currentViewExport.orderRows(ids, selectQualityMonitorReleaseList(query), SfQualityMonitorRelease::getReleaseId);
@@ -1267,6 +1276,26 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
         try
         {
             return QualityMonitorReleaseStatus.fromCode(code).getLabel();
+        }
+        catch (IllegalArgumentException e)
+        {
+            return String.valueOf(code);
+        }
+    }
+
+    private String monitorStatusLabel(Integer code)
+    {
+        if (Integer.valueOf(1).equals(code)) return "办理中";
+        if (Integer.valueOf(2).equals(code)) return "已关闭";
+        return "未开启";
+    }
+
+    private String stageLabel(Integer code)
+    {
+        if (code == null) return "";
+        try
+        {
+            return QualityMonitorReleaseStage.fromCode(code).getLabel();
         }
         catch (IllegalArgumentException e)
         {

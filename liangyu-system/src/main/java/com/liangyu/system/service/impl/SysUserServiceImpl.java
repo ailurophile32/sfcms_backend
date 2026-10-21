@@ -225,7 +225,7 @@ public class SysUserServiceImpl implements ISysUserService
         return new ArrayList<>(normalized);
     }
 
-    /** 注册用户管理页面允许导出的十个业务列及其页面显示值。 */
+    /** 注册用户管理页面允许导出的业务列及其页面显示值。 */
     private Map<String, CurrentViewExcelExporter.Column<SysUser>> currentViewRegistry(
             Map<String, String> externalCompanyLabels, Map<String, String> externalDeptLabels)
     {
@@ -244,6 +244,16 @@ public class SysUserServiceImpl implements ISysUserService
             user -> organizationDisplayValue(user, externalDeptLabels, user.getDeptName())));
         registry.put("activeFlag", registeredColumn("activeFlag", "激活", 100,
             user -> activeFlagLabel(user.getActiveFlag())));
+        registry.put("status", registeredColumn("status", "账号状态", 110,
+            user -> "0".equals(user.getStatus()) ? "正常" : "停用"));
+        registry.put("telephoneExtension", registeredColumn("telephoneExtension", "电话分机", 120,
+            SysUser::getTelephoneExtension));
+        registry.put("externalCompany", registeredColumn("externalCompany", "外部公司", 180,
+            user -> organizationDisplayValue(user, externalCompanyLabels, user.getExternalCompany())));
+        registry.put("externalDept", registeredColumn("externalDept", "外部部门", 180,
+            user -> organizationDisplayValue(user, externalDeptLabels, user.getExternalDept())));
+        registry.put("createTime", registeredColumn("createTime", "创建时间", 180, SysUser::getCreateTime));
+        registry.put("remark", registeredColumn("remark", "备注", 240, SysUser::getRemark));
         return registry;
     }
 
@@ -303,6 +313,13 @@ public class SysUserServiceImpl implements ISysUserService
             case "companyName" -> stringComparator(SysUser::getCompanyName);
             case "deptName" -> stringComparator(SysUser::getDeptName);
             case "activeFlag" -> stringComparator(SysUser::getActiveFlag);
+            case "status" -> stringComparator(SysUser::getStatus);
+            case "telephoneExtension" -> stringComparator(SysUser::getTelephoneExtension);
+            case "externalCompany" -> stringComparator(SysUser::getExternalCompany);
+            case "externalDept" -> stringComparator(SysUser::getExternalDept);
+            case "createTime" -> Comparator.comparing(SysUser::getCreateTime,
+                Comparator.nullsLast(java.util.Date::compareTo));
+            case "remark" -> stringComparator(SysUser::getRemark);
             default -> throw badRequest("当前列表不支持排序字段：" + orderByColumn);
         };
         if ("descending".equalsIgnoreCase(isAsc) || "desc".equalsIgnoreCase(isAsc))
