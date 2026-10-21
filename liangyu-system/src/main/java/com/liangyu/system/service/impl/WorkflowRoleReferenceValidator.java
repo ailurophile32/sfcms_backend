@@ -24,12 +24,8 @@ public class WorkflowRoleReferenceValidator
             Map.entry("LOGISTICS_START", "workflow_logistics_dept"),
             Map.entry("RELEASE_PREPARATION", "workflow_supervision_specialist"),
             Map.entry("EXTERNAL_INSPECTION", "workflow_external_inspection"),
-            Map.entry("PROJECT_MANAGER_APPROVAL", "workflow_project_manager"),
-            Map.entry("SUPERVISION_SPECIALIST_APPROVAL", "workflow_supervision_specialist"),
             Map.entry("MONITOR_PREPARATION", "workflow_supervision_specialist"),
             Map.entry("MONITOR_RETURN", "workflow_external_inspection"),
-            Map.entry("MONITOR_CONFIRMATION", "workflow_project_manager"),
-            Map.entry("MONITOR_APPROVAL", "workflow_supervision_specialist"),
             Map.entry("COMPLETED", "workflow_system"));
 
     private final SysRoleMapper roleMapper;

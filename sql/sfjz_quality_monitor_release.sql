@@ -14,7 +14,7 @@ create table if not exists sf_quality_monitor_release (
   enable_monitor tinyint not null default 0 comment '是否开启监装放行：0否 1是',
   monitor_status tinyint not null default 0 comment '监装状态：0未开启 1办理中 2已关闭',
   status tinyint not null default 0 comment '业务状态：0草稿 1审批中 2质量放行已关闭 3监装中 4已归档 5异常终止',
-  stage tinyint not null default 1 comment '业务阶段：1物流发起 2放行准备 3外检执行 4项目经理审批 5监造专员审批 6监装准备 7监装执行 8监装确认 9监装审批 10完成',
+  stage tinyint not null default 1 comment '业务阶段：1物流发起 2放行准备 3外检执行 4审批关闭 5监装准备 6监装执行 7监装审批关闭 8完成',
   workflow_instance_id bigint default null comment '通用流程实例ID',
   form_json json default null comment '节点表单JSON',
   attachment_json json default null comment '物流发起放行附件JSON',

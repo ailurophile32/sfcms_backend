@@ -1943,7 +1943,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     private int completedQualityReleaseReturnIndex(SysWorkflowInstance instance, JSONArray nodes)
     {
         int endIndex = nodes.size() - 1;
-        if (endIndex != 9 || !"COMPLETED".equals(nodeCode(nodes.getJSONObject(endIndex), endIndex)))
+        if (endIndex != 7 || !"COMPLETED".equals(nodeCode(nodes.getJSONObject(endIndex), endIndex)))
         {
             throw new ServiceException("质量监装放行完成节点配置不正确");
         }
@@ -1960,7 +1960,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             }
         }
         int target = latest == null || latest.getNodeIndex() == null ? -1 : latest.getNodeIndex();
-        if ((target != 4 && target != 8) || !"COMPLETED".equals(instance.getCurrentNodeCode()))
+        if ((target != 3 && target != 6) || !"COMPLETED".equals(instance.getCurrentNodeCode()))
         {
             throw new ServiceException("未找到流程完成前实际办理的节点");
         }
@@ -2728,14 +2728,14 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         return currentNodeIndex + 1;
     }
 
-    /** 唯一允许跳跃的业务分支：监造专员审批后直接到固定结束节点。 */
+    /** 唯一允许跳跃的业务分支：审批关闭后直接到固定结束节点。 */
     private int requireQualityReleaseDirectEnd(SysWorkflowInstance instance, JSONArray nodes, int currentIndex,
             Integer requestedEndIndex)
     {
         if (!BusinessFormKey.QUALITY_RELEASE.code().equals(normalizeInstanceFormKey(instance))
-                || currentIndex != 4 || requestedEndIndex == null || requestedEndIndex != 9
-                || nodes.size() != 10 || !"SUPERVISION_SPECIALIST_APPROVAL".equals(nodeCode(nodes.getJSONObject(4), 4))
-                || !"COMPLETED".equals(nodeCode(nodes.getJSONObject(9), 9)))
+                || currentIndex != 3 || requestedEndIndex == null || requestedEndIndex != 7
+                || nodes.size() != 8 || !"APPROVAL_CLOSE".equals(nodeCode(nodes.getJSONObject(3), 3))
+                || !"COMPLETED".equals(nodeCode(nodes.getJSONObject(7), 7)))
         {
             throw new ServiceException("质量监装放行跳过节点配置不正确");
         }

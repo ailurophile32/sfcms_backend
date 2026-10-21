@@ -713,37 +713,34 @@ on duplicate key update flow_name = values(flow_name), form_type = values(form_t
 set @wf_qmr_role_logistics := (select role_id from sys_role where role_key = 'workflow_logistics_dept' and status = '0' and del_flag = '0' limit 1);
 set @wf_qmr_role_specialist := (select role_id from sys_role where role_key = 'workflow_supervision_specialist' and status = '0' and del_flag = '0' limit 1);
 set @wf_qmr_role_external := (select role_id from sys_role where role_key = 'workflow_external_inspection' and status = '0' and del_flag = '0' limit 1);
-set @wf_qmr_role_manager := (select role_id from sys_role where role_key = 'workflow_project_manager' and status = '0' and del_flag = '0' limit 1);
 set @wf_qmr_role_system := (select role_id from sys_role where role_key = 'workflow_system' and status = '0' and del_flag = '0' limit 1);
 
 insert into sys_workflow_config(flow_code, flow_name, form_type, form_key, version, manager_user_id, manager_user_name, status, config_json, config_fingerprint, del_flag, create_by, create_time, update_by, update_time, remark)
-values('WF_QMJZ', '质量监装放行审批流', @wf_menu_quality_release, 2, 'v2.0', null, '', 0,
+values('WF_QMJZ', '质量监装放行审批流', @wf_menu_quality_release, 2, 'v3.0', null, '', 0,
 json_object(
   'sections', json_array(
     json_object('key','logistics_basic','name','物流发起','required',true),
     json_object('key','prep_files','name','放行准备','required',true),
     json_object('key','external_files','name','外检执行','required',true),
-    json_object('key','approval_parallel','name','项目经理审批','required',true),
+    json_object('key','approval_parallel','name','项目经理审批','required',false),
     json_object('key','monitor_approval','name','监造专员审批','required',true),
     json_object('key','monitor_preparation','name','监装准备','required',true),
     json_object('key','monitor_return','name','监装执行','required',true),
-    json_object('key','monitor_confirmation','name','监装确认','required',true),
+    json_object('key','monitor_confirmation','name','监装确认','required',false),
     json_object('key','monitor_release_approval','name','监装审批','required',true)),
   'nodes', json_array(
     json_object('nodeCode','LOGISTICS_START','signMode',0,'name','物流发起','type',0,'role','物流部','roleId',@wf_qmr_role_logistics,'operatorStrategy','department','sectionKeys',json_array('logistics_basic'),'actions',json_array('submit','withdraw','transfer','communicate','upload','cc'),'allowReject',false,'deadlineDays',0),
     json_object('nodeCode','RELEASE_PREPARATION','signMode',0,'name','放行准备','type',0,'role','监造专员','roleId',@wf_qmr_role_specialist,'operatorStrategy','department','sectionKeys',json_array('prep_files'),'actions',json_array('submit','withdraw','transfer','communicate','upload','cc'),'allowReject',false,'deadlineDays',3),
     json_object('nodeCode','EXTERNAL_INSPECTION','signMode',0,'name','外检执行','type',0,'role','外检现场','roleId',@wf_qmr_role_external,'operatorStrategy','role','sectionKeys',json_array('external_files'),'actions',json_array('submit','withdraw','transfer','communicate','upload','download'),'allowReject',false,'deadlineDays',5),
-    json_object('nodeCode','PROJECT_MANAGER_APPROVAL','signMode',0,'name','项目经理审批','type',1,'role','项目经理','roleId',@wf_qmr_role_manager,'operatorStrategy','role','sectionKeys',json_array('approval_parallel'),'actions',json_array('submit','reject','communicate','upload','print','cc','close'),'allowReject',true,'deadlineDays',3),
-    json_object('nodeCode','SUPERVISION_SPECIALIST_APPROVAL','signMode',0,'name','监造专员审批','type',1,'role','监造专员','roleId',@wf_qmr_role_specialist,'operatorStrategy','department','sectionKeys',json_array('monitor_approval'),'actions',json_array('submit','reject','communicate','upload','print','cc','close'),'allowReject',true,'deadlineDays',3),
+    json_object('nodeCode','APPROVAL_CLOSE','signMode',0,'name','审批关闭','type',1,'role','项目经理、监造专员','operatorStrategy','role','operatorConfigs',json_object('role',json_object('role','','operatorRules',json_array(),'operatorUsers',json_array(),'operatorUserIds',json_array(128,129))),'sectionKeys',json_array('approval_parallel','monitor_approval'),'actions',json_array('submit','reject','communicate','upload','print','cc','close'),'allowReject',true,'deadlineDays',3),
     json_object('nodeCode','MONITOR_PREPARATION','signMode',0,'name','监装准备','type',0,'role','监造专员','roleId',@wf_qmr_role_specialist,'operatorStrategy','department','sectionKeys',json_array('monitor_preparation'),'actions',json_array('submit','withdraw','reject','rollback','transfer','communicate','upload'),'allowReject',true,'deadlineDays',3,'rollbackRule',json_object('range','allPrevious','resubmitMode','normal')),
     json_object('nodeCode','MONITOR_RETURN','signMode',0,'name','监装执行','type',0,'role','外检现场','roleId',@wf_qmr_role_external,'operatorStrategy','role','sectionKeys',json_array('monitor_return'),'actions',json_array('submit','withdraw','reject','rollback','transfer','communicate','upload','download'),'allowReject',true,'deadlineDays',5,'rollbackRule',json_object('range','allPrevious','resubmitMode','normal')),
-    json_object('nodeCode','MONITOR_CONFIRMATION','signMode',0,'name','监装确认','type',1,'role','项目经理','roleId',@wf_qmr_role_manager,'operatorStrategy','role','sectionKeys',json_array('monitor_confirmation'),'actions',json_array('submit','withdraw','reject','rollback','communicate','upload'),'allowReject',true,'deadlineDays',3,'rollbackRule',json_object('range','allPrevious','resubmitMode','normal')),
-    json_object('nodeCode','MONITOR_APPROVAL','signMode',0,'name','监装审批','type',1,'role','监造专员','roleId',@wf_qmr_role_specialist,'operatorStrategy','department','sectionKeys',json_array('monitor_release_approval'),'actions',json_array('submit','withdraw','reject','rollback','communicate','upload','close'),'allowReject',true,'deadlineDays',3,'rollbackRule',json_object('range','allPrevious','resubmitMode','normal')),
+    json_object('nodeCode','MONITOR_APPROVAL_CLOSE','signMode',0,'name','监装审批关闭','type',1,'role','项目经理、监造专员','operatorStrategy','role','operatorConfigs',json_object('role',json_object('role','','operatorRules',json_array(),'operatorUsers',json_array(),'operatorUserIds',json_array(128,129))),'sectionKeys',json_array('monitor_confirmation','monitor_release_approval'),'actions',json_array('submit','withdraw','reject','rollback','communicate','upload','close'),'allowReject',true,'deadlineDays',3,'rollbackRule',json_object('range','allPrevious','resubmitMode','normal')),
     json_object('nodeCode','COMPLETED','name','完成','type',3,'role','系统','roleId',@wf_qmr_role_system,'sectionKeys',json_array(),'actions',json_array(),'allowReject',false,'deadlineDays',0)),
   'areaQualityMap', json_array()),
-'', '0', 'admin', sysdate(), 'admin', sysdate(), '质量放行五节点固定执行；开启监装时执行四个监装节点；最后为完成节点。')
--- 初始化脚本不得覆盖已经由正式重置脚本继承过现网办理人的 v2 配置。
-on duplicate key update flow_name = values(flow_name), form_type = values(form_type), form_key = values(form_key), version = if(sys_workflow_config.version is null or sys_workflow_config.version = '', values(version), sys_workflow_config.version), status = values(status), config_json = if(sys_workflow_config.version = 'v2.0', sys_workflow_config.config_json, values(config_json)), update_by = values(update_by), update_time = values(update_time), remark = values(remark);
+'', '0', 'admin', sysdate(), 'admin', sysdate(), 'v3.0 八节点流程；两个合并审批节点由项目经理和监造专员或签。')
+-- 初始化脚本不得覆盖已经由正式迁移脚本继承过现网办理人的 v2/v3 配置。
+on duplicate key update flow_name = values(flow_name), form_type = values(form_type), form_key = values(form_key), version = if(sys_workflow_config.version is null or sys_workflow_config.version = '', values(version), sys_workflow_config.version), status = values(status), config_json = if(sys_workflow_config.version in ('v2.0','v3.0'), sys_workflow_config.config_json, values(config_json)), update_by = values(update_by), update_time = values(update_time), remark = values(remark);
 
 insert into sys_workflow_config(flow_code, flow_name, form_type, form_key, version, manager_user_id, manager_user_name, status, config_json, config_fingerprint, del_flag, create_by, create_time, update_by, update_time, remark)
 values('WF_RCA', 'RCA 处理流程', @wf_menu_rca, 3, 'v2.1', null, '', 0,

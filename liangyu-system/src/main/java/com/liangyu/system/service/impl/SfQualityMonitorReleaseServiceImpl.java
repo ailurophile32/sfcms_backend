@@ -37,6 +37,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -95,16 +96,14 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
     private static final int STAGE_LOGISTICS_START = QualityMonitorReleaseStage.LOGISTICS_START.getCode();
     private static final int STAGE_COMPLETED = QualityMonitorReleaseStage.COMPLETED.getCode();
     private static final int STAGE_MONITOR_PREPARATION = QualityMonitorReleaseStage.MONITOR_PREPARATION.getCode();
-    private static final int STAGE_SUPERVISION_APPROVAL = QualityMonitorReleaseStage.SUPERVISION_SPECIALIST_APPROVAL.getCode();
+    private static final int STAGE_APPROVAL_CLOSE = QualityMonitorReleaseStage.APPROVAL_CLOSE.getCode();
+    private static final String NODE_APPROVAL_CLOSE = "APPROVAL_CLOSE";
+    private static final String NODE_MONITOR_APPROVAL_CLOSE = "MONITOR_APPROVAL_CLOSE";
     private static final String SECTION_LOGISTICS_BASIC = "logistics_basic";
     private static final String SECTION_PREP_FILES = "prep_files";
     private static final String SECTION_EXTERNAL_FILES = "external_files";
-    private static final String SECTION_PROJECT_MANAGER_APPROVAL = "approval_parallel";
-    private static final String SECTION_SUPERVISOR_APPROVAL = "monitor_approval";
     private static final String SECTION_MONITOR_PREPARATION = "monitor_preparation";
     private static final String SECTION_MONITOR_RETURN = "monitor_return";
-    private static final String SECTION_MONITOR_CONFIRMATION = "monitor_confirmation";
-    private static final String SECTION_MONITOR_APPROVAL = "monitor_release_approval";
 
     @Autowired
     private SfQualityMonitorReleaseMapper releaseMapper;
@@ -348,6 +347,7 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
         requireExpectedStage(current, incoming);
         requireCanOperate(current, userId, "提交/审批", hasDraftSubmitPermission);
         current = saveIncoming(current, incoming, operName, userId, "提交");
+        String nodeCode = currentNodeCode(current);
         String sectionKey = currentSectionKey(current);
         if (SECTION_LOGISTICS_BASIC.equals(sectionKey))
         {
@@ -371,15 +371,9 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
             stampExternalOperator(current, operatorDisplayName);
             advanceCurrentNode(current, userId, operName, workflowOpinion, additionalTargetAssigneeIds);
         }
-        else if (SECTION_PROJECT_MANAGER_APPROVAL.equals(sectionKey))
-        {
-            stampProjectManagerOperator(current, operatorDisplayName);
-            advanceCurrentNode(current, userId, operName, workflowOpinion, additionalTargetAssigneeIds);
-        }
-        else if (SECTION_SUPERVISOR_APPROVAL.equals(sectionKey))
+        else if (NODE_APPROVAL_CLOSE.equals(nodeCode))
         {
             validateSupervisorApproval(current, workflowOpinion);
-            stampSupervisorOperator(current, operatorDisplayName);
             advanceCurrentNode(current, userId, operName, workflowOpinion, additionalTargetAssigneeIds);
         }
         else if (SECTION_MONITOR_PREPARATION.equals(sectionKey))
@@ -392,8 +386,9 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
             validateArrayField(current, "monitorReturnFiles", "回传表单必须上传");
             advanceCurrentNode(current, userId, operName, workflowOpinion, additionalTargetAssigneeIds);
         }
-        else if (SECTION_MONITOR_CONFIRMATION.equals(sectionKey) || SECTION_MONITOR_APPROVAL.equals(sectionKey))
+        else if (NODE_MONITOR_APPROVAL_CLOSE.equals(nodeCode))
         {
+            validateApprovalOpinion(current, workflowOpinion);
             advanceCurrentNode(current, userId, operName, workflowOpinion, additionalTargetAssigneeIds);
         }
         else
@@ -417,7 +412,7 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
         requireCanOperate(current, userId, "提交/审批", hasDraftSubmitPermission);
         requireMonitorChoiceUnlocked(current, enableMonitor == null ? current.getEnableMonitor() : enableMonitor);
         SysWorkflowInstance instance = current.getWorkflowInstanceId() == null ? null : requireWorkflowInstance(current);
-        Integer directEndIndex = instance != null && instance.getCurrentNodeIndex() == STAGE_SUPERVISION_APPROVAL - 1
+        Integer directEndIndex = instance != null && instance.getCurrentNodeIndex() == STAGE_APPROVAL_CLOSE - 1
                 && !Integer.valueOf(1).equals(enableMonitor == null ? current.getEnableMonitor() : enableMonitor)
                 ? STAGE_COMPLETED - 1 : null;
         return workflowInstanceService.previewSubmit(FORM_KEY, current.getReleaseId(), userId, directEndIndex);
@@ -618,7 +613,7 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
     {
         SysWorkflowInstance active = requireWorkflowInstance(current);
         Integer directEndIndex = active.getCurrentNodeIndex() != null
-                && active.getCurrentNodeIndex() == STAGE_SUPERVISION_APPROVAL - 1 && !isMonitorEnabled(current)
+                && active.getCurrentNodeIndex() == STAGE_APPROVAL_CLOSE - 1 && !isMonitorEnabled(current)
                 ? STAGE_COMPLETED - 1 : null;
         SysWorkflowInstance instance = workflowInstanceService.advanceWorkflowInstance(
                 active.getInstanceId(), active.getCurrentNodeIndex(), "submit", userId, operName, workflowOpinion, operName,
@@ -713,7 +708,7 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
             release.setSubmitButtonText("提交");
             return;
         }
-        int nextIndex = nodeIndex == STAGE_SUPERVISION_APPROVAL - 1 && !isMonitorEnabled(release)
+        int nextIndex = nodeIndex == STAGE_APPROVAL_CLOSE - 1 && !isMonitorEnabled(release)
                 ? STAGE_COMPLETED - 1 : nodeIndex + 1;
         JSONObject next = nodes.getJSONObject(nextIndex);
         if (WorkflowNodeType.END == WorkflowNodeType.fromValue(next.get("type")))
@@ -740,6 +735,15 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
         }
         SysWorkflowInstance instance = requireWorkflowInstance(release);
         return nodeSectionKey(readNodes(instance.getConfigSnapshot()), instance.getCurrentNodeIndex());
+    }
+
+    private String currentNodeCode(SfQualityMonitorRelease release)
+    {
+        if (release.getWorkflowInstanceId() == null)
+        {
+            return "LOGISTICS_START";
+        }
+        return trim(requireWorkflowInstance(release).getCurrentNodeCode()).toUpperCase(Locale.ROOT);
     }
 
     private String nodeSectionKey(JSONArray nodes, Integer nodeIndex)
@@ -849,6 +853,11 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
     private void validateSupervisorApproval(SfQualityMonitorRelease release, String workflowOpinion)
     {
         requireText(release.getReleaseConclusion(), "放行结论不能为空");
+        validateApprovalOpinion(release, workflowOpinion);
+    }
+
+    private void validateApprovalOpinion(SfQualityMonitorRelease release, String workflowOpinion)
+    {
         requireText(first(workflowOpinion, release.getWorkflowOpinion()), "审核意见不能为空");
     }
 
@@ -910,16 +919,6 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
     private void stampExternalOperator(SfQualityMonitorRelease release, String operatorDisplayName)
     {
         stampFormOperator(release, "externalOperator", operatorDisplayName);
-    }
-
-    private void stampProjectManagerOperator(SfQualityMonitorRelease release, String operatorDisplayName)
-    {
-        stampFormOperator(release, "projectManagerOperator", operatorDisplayName);
-    }
-
-    private void stampSupervisorOperator(SfQualityMonitorRelease release, String operatorDisplayName)
-    {
-        stampFormOperator(release, "supervisorOperator", operatorDisplayName);
     }
 
     private void stampFormOperator(SfQualityMonitorRelease release, String key, String operatorDisplayName)
