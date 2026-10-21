@@ -288,6 +288,36 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
             change -> statusLabel(change.getStatus())));
         registry.put("updateTime", registeredColumn("updateTime", "更新时间", 180,
             change -> formatCurrentViewDate(change.getUpdateTime())));
+        registry.put("supplierName", registeredColumn("supplierName", "供方名称", 180,
+            SfCnncQualityPlanChange::getSupplierName));
+        registry.put("qaGrade", registeredColumn("qaGrade", "质保等级", 120,
+            SfCnncQualityPlanChange::getQaGrade));
+        registry.put("specGrade", registeredColumn("specGrade", "规范等级", 120,
+            SfCnncQualityPlanChange::getSpecGrade));
+        registry.put("contractNo", registeredColumn("contractNo", "合同号", 160,
+            SfCnncQualityPlanChange::getContractNo));
+        registry.put("equipmentName", registeredColumn("equipmentName", "设备名称", 180,
+            SfCnncQualityPlanChange::getEquipmentName));
+        registry.put("partName", registeredColumn("partName", "部件名称", 180,
+            SfCnncQualityPlanChange::getPartName));
+        registry.put("reasonDesc", registeredColumn("reasonDesc", "变更原因", 240,
+            SfCnncQualityPlanChange::getReasonDesc));
+        registry.put("categoryProcess", registeredColumn("categoryProcess", "工序变更", 140,
+            SfCnncQualityPlanChange::getCategoryProcess));
+        registry.put("categoryStandard", registeredColumn("categoryStandard", "标准变更", 140,
+            SfCnncQualityPlanChange::getCategoryStandard));
+        registry.put("categoryControlPoint", registeredColumn("categoryControlPoint", "控制点变更", 140,
+            SfCnncQualityPlanChange::getCategoryControlPoint));
+        registry.put("stage", registeredColumn("stage", "流程阶段", 130,
+            SfCnncQualityPlanChange::getStage));
+        registry.put("currentNodeName", registeredColumn("currentNodeName", "当前节点", 160,
+            SfCnncQualityPlanChange::getCurrentNodeName));
+        registry.put("currentAssigneeName", registeredColumn("currentAssigneeName", "当前办理人", 140,
+            SfCnncQualityPlanChange::getCurrentAssigneeName));
+        registry.put("createTime", registeredColumn("createTime", "创建时间", 180,
+            change -> formatCurrentViewDate(change.getCreateTime())));
+        registry.put("remark", registeredColumn("remark", "备注", 240,
+            SfCnncQualityPlanChange::getRemark));
         return registry;
     }
 

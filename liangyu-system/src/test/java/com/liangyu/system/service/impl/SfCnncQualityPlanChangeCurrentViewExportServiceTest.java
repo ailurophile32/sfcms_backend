@@ -191,8 +191,8 @@ class SfCnncQualityPlanChangeCurrentViewExportServiceTest
     void invalidColumnsWidthsFiltersAndSelectedIdsFailWholeExport()
     {
         SfCnncQualityPlanChangeCurrentViewExportRequest unknownColumn = request(CurrentViewExportScope.ALL,
-            List.of(column("supplierName", 180)));
-        assertEquals("当前视图包含未注册或不可导出的列：supplierName",
+            List.of(column("changeId", 180)));
+        assertEquals("当前视图包含未注册或不可导出的列：changeId",
             assertThrows(ServiceException.class,
                 () -> service.exportCurrentView(new MockHttpServletResponse(), unknownColumn)).getMessage());
 

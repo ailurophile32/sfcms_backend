@@ -216,6 +216,8 @@ public class SysDictTypeServiceImpl implements ISysDictTypeService
         registry.put("remark", registeredColumn("remark", "备注", 240, SysDictType::getRemark));
         registry.put("createTime", registeredColumn("createTime", "创建时间", 180,
             dict -> formatDate(dict.getCreateTime())));
+        registry.put("updateTime", registeredColumn("updateTime", "更新时间", 180,
+            dict -> formatDate(dict.getUpdateTime())));
         return registry;
     }
 

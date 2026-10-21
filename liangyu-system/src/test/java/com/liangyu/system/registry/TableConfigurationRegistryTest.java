@@ -62,7 +62,9 @@ class TableConfigurationRegistryTest
         String tableName = "plan-internal-witness-plan";
         assertEquals(Set.of("jobNo", "projectName", "productType", "planBasis", "componentName", "planProcessValue",
                 "witnessPointValue", "witnessPointType", "sourcePointName", "plannedWitnessDate", "noticeDays", "noticeDate",
-                "ownerName", "sourceType", "planStatus"), TableConfigurationRegistry.getRegisteredColumnKeys(tableName));
+                "ownerName", "sourceType", "planStatus", "workAreaValue", "planFinishDate", "witnessResult",
+                "isAb", "serialNo", "witnessNoticeDate", "ncrNo", "linkedNoticeNo", "linkedWorkOrderNo",
+                "reason", "onlineFlowFlag"), TableConfigurationRegistry.getRegisteredColumnKeys(tableName));
         assertFalse(TableConfigurationRegistry.isRegisteredColumn(tableName, "action"));
         assertFalse(TableConfigurationRegistry.isRegisteredColumn(tableName, "__sfj_table_filler__"));
         TableConfigurationRegistry.TableDefinition table = TableConfigurationRegistry.requireDefinition(tableName);
@@ -91,7 +93,8 @@ class TableConfigurationRegistryTest
     {
         String tableName = "plan-nuclear-quality-plan";
         assertEquals(Set.of("template", "productType", "projectName", "planTitle", "planNo", "subject",
-                "revision", "status", "updateTime", "hasChange", "relatedChangeNo"),
+                "revision", "status", "updateTime", "hasChange", "relatedChangeNo", "currentNodeName",
+                "currentAssigneeName", "stage", "createByName", "createTime", "remark"),
                 TableConfigurationRegistry.getRegisteredColumnKeys(tableName));
         assertFalse(TableConfigurationRegistry.isRegisteredColumn(tableName, "action"));
         assertFalse(TableConfigurationRegistry.isRegisteredColumn(tableName, "__sfj_table_filler__"));
@@ -104,7 +107,10 @@ class TableConfigurationRegistryTest
         String tableName = "plan-supplier-witness-plan";
         assertEquals(Set.of("jobNo", "projectName", "planBasis", "componentName", "planProcess",
                 "witnessPoint", "plannedWitnessDate", "noticeDays", "noticeDate", "ownerName",
-                "supplierName", "planStatus"), TableConfigurationRegistry.getRegisteredColumnKeys(tableName));
+                "supplierName", "planStatus", "witnessResult", "supplierContact", "supplierPhone",
+                "supervisionUnit", "supervisionRepresentative", "supervisionPhone", "purchaseOwnerName",
+                "productStorageDate", "mqcpFlag", "isNuclear", "currentNoticeNo", "actualWitnessDate",
+                "exceptionNote", "remark"), TableConfigurationRegistry.getRegisteredColumnKeys(tableName));
         assertFalse(TableConfigurationRegistry.isRegisteredColumn(tableName, "action"));
         assertFalse(TableConfigurationRegistry.isRegisteredColumn(tableName, "__sfj_table_filler__"));
         TableConfigurationRegistry.TableDefinition table = TableConfigurationRegistry.requireDefinition(tableName);
@@ -183,25 +189,29 @@ class TableConfigurationRegistryTest
     void dqtUploadRegistersExactlyBusinessColumns()
     {
         assertEquals(Set.of("externalSupervisorName", "sourceProjectName", "problemDescription",
-                "mainDocumentJson", "uploaderName", "createTime", "processStatus", "linkedContactNo"),
+                "uploaderName", "createTime", "processStatus", "linkedContactNo",
+                "ignoreReason", "remark", "updateTime"),
             TableConfigurationRegistry.getRegisteredColumnKeys("work-contact-dqt-upload"));
         assertFalse(TableConfigurationRegistry.isRegisteredColumn("work-contact-dqt-upload", "action"));
+        assertFalse(TableConfigurationRegistry.isRegisteredColumn("work-contact-dqt-upload", "mainDocumentJson"));
     }
 
     @Test
     void authAuditRegistersExactlyReadOnlyBusinessColumns()
     {
-        assertEquals(Set.of("nickName", "eventType", "loginMethod", "ipAddress", "clientInfo", "occurredAt", "status"),
+        assertEquals(Set.of("nickName", "eventType", "loginMethod", "ipAddress", "clientInfo", "occurredAt",
+                "status", "userName", "failureReason"),
             TableConfigurationRegistry.getRegisteredColumnKeys("system-auth-audit"));
         assertFalse(TableConfigurationRegistry.isRegisteredColumn("system-auth-audit", "action"));
-        assertFalse(TableConfigurationRegistry.isRegisteredColumn("system-auth-audit", "failureReason"));
+        assertFalse(TableConfigurationRegistry.isRegisteredColumn("system-auth-audit", "detail"));
     }
 
     /** 两个重点明细使用稳定表名，部套件工序只允许真实业务字段。 */
     @Test
     void componentDetailRegistersOnlyBusinessColumns()
     {
-        assertEquals(Set.of("jobNo", "productType", "refDrawingNo", "componentName", "processName", "startDate", "finishDate", "workArea"),
+        assertEquals(Set.of("jobNo", "productType", "refDrawingNo", "componentName", "processName", "startDate",
+                "finishDate", "workArea", "remark", "updateTime", "createTime"),
                 TableConfigurationRegistry.requireDefinition("plan-component-plan-detail").listColumnKeys());
         assertFalse(TableConfigurationRegistry.requireDefinition("plan-component-plan-detail").listColumnKeys().contains("action"));
         assertFalse(TableConfigurationRegistry.requireDefinition("plan-component-plan-detail").listColumnKeys().contains("__table_preference__"));
@@ -217,12 +227,13 @@ class TableConfigurationRegistryTest
                 "dictSort",
                 "status",
                 "remark",
-                "createTime");
+                "createTime",
+                "dictType",
+                "isDefault",
+                "updateTime");
 
         assertEquals(expectedColumnKeys,
                 TableConfigurationRegistry.getRegisteredColumnKeys("system-dict-data"));
-        assertFalse(TableConfigurationRegistry.isRegisteredColumn(
-                "system-dict-data", "dictType"));
         assertFalse(TableConfigurationRegistry.isRegisteredColumn(
                 "system-dict-data", "action"));
     }
@@ -238,7 +249,10 @@ class TableConfigurationRegistryTest
                 "stage",
                 "progress",
                 "compilerUserName",
-                "compileDate");
+                "compileDate",
+                "status", "componentName", "productType", "currentNodeName", "jobNo", "hasNcr",
+                "ncrNo", "workContactNo", "problemDescription", "processName", "witnessPointName",
+                "currentAssigneeName", "updateTime", "createTime", "remark");
 
         assertEquals(expectedColumnKeys,
                 TableConfigurationRegistry.getRegisteredColumnKeys("plan-rca"));
@@ -250,9 +264,11 @@ class TableConfigurationRegistryTest
     {
         String tableName = "plan-quality-monitor-release";
         assertEquals(Set.of("releaseNo", "projectName", "contractNo", "purchasePackageNo",
-                "boxNo", "supplier", "releaseConclusion", "enableMonitor", "currentNodeName", "updateTime", "status"),
+                "boxNo", "supplier", "releaseConclusion", "enableMonitor", "updateTime", "status",
+                "manufacturer", "monitorStatus", "stage", "initiator", "currentNodeName",
+                "currentAssigneeName", "createTime", "remark"),
                 TableConfigurationRegistry.getRegisteredColumnKeys(tableName));
-        for (String excluded : List.of("action", "__sfj_table_filler__", "manufacturer", "initiator"))
+        for (String excluded : List.of("action", "__sfj_table_filler__"))
         {
             assertFalse(TableConfigurationRegistry.isRegisteredColumn(tableName, excluded));
         }
@@ -273,7 +289,10 @@ class TableConfigurationRegistryTest
                 "planStartDate",
                 "planFinishDate",
                 "witnessPlanStatus",
-                "workArea");
+                "workArea",
+                "remark",
+                "updateTime",
+                "createTime");
 
         assertEquals(expectedColumnKeys,
                 TableConfigurationRegistry.getRegisteredColumnKeys(
@@ -317,7 +336,9 @@ class TableConfigurationRegistryTest
                 "meetingTitle",
                 "sourceFileName",
                 "manufacturingPlanCount",
-                "createTime"), table.listColumnKeys());
+                "createTime", "meetingDate", "actionItemCount", "externalServiceCount",
+                "equipmentRepairCount", "staffCapabilityCount", "remark", "updateTime"),
+                table.listColumnKeys());
         assertEquals(Set.of(
                 "planCycle",
                 "meetingTitle",
@@ -342,8 +363,10 @@ class TableConfigurationRegistryTest
                 planCycle.defaultPosition());
         assertTrue(planCycle.defaultVisible());
         assertTrue(planCycle.userCustomizable());
-        assertFalse(TableConfigurationRegistry.isRegisteredColumn(
+        assertTrue(TableConfigurationRegistry.isRegisteredColumn(
                 "plan-production-schedule", "meetingDate"));
+        assertFalse(TableConfigurationRegistry.requireListColumn(
+                "plan-production-schedule", "meetingDate").defaultVisible());
 
         TableConfigurationRegistry.FormFieldDefinition meetingDate =
                 TableConfigurationRegistry.requireFormField(
@@ -547,9 +570,11 @@ class TableConfigurationRegistryTest
     @Test
     void roleAuthUserAndDueSoonRegisterOnlyListFields()
     {
-        assertEquals(Set.of("userName", "nickName", "phonenumber", "createTime", "status"),
+        assertEquals(Set.of("userName", "nickName", "phonenumber", "createTime", "status",
+                "email", "telephoneExtension", "userType", "activeFlag"),
                 TableConfigurationRegistry.getRegisteredColumnKeys("system-role-auth-user"));
-        assertEquals(Set.of("formName", "businessNo", "jobNo", "projectName", "nodeName", "createBy", "notifyTime"),
+        assertEquals(Set.of("formName", "businessNo", "jobNo", "projectName", "nodeName", "createBy", "notifyTime",
+                "dueTime", "overdue", "flowName", "assigneeUserName", "assigneeRoleName", "readStatus", "readTime", "opinion"),
                 TableConfigurationRegistry.getRegisteredColumnKeys("system-workflow-task-due-soon"));
         for (String name : List.of("system-role-auth-user", "system-workflow-task-due-soon"))
         {
@@ -604,7 +629,7 @@ class TableConfigurationRegistryTest
         assertEquals(Set.of("workAreaValue", "componentName", "witnessPointValue", "planProcessValue", "matchOffset",
                 "resultLabel", "message"),
                 TableConfigurationRegistry.getRegisteredColumnKeys("overlay-back-template-preview"));
-        assertEquals(Set.of("jobNo", "projectName", "componentName", "planProcess", "witnessPoint",
+        assertEquals(Set.of("jobNo", "projectName", "componentName", "planProcessName", "witnessPointName",
                 "plannedWitnessDate", "ownerName"),
                 TableConfigurationRegistry.getRegisteredColumnKeys("overlay-witness-notice-candidates"));
         assertEquals(Set.of("userName", "nickName", "phonenumber", "createTime", "status"),

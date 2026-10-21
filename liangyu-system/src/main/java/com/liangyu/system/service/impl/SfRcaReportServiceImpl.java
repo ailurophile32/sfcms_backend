@@ -101,7 +101,26 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
             new Column<SfRcaReport>("stage", "当前阶段", 160, row -> row.getStage() == null ? "" : SfRcaStage.fromCode(row.getStage()).getLabel()),
             new Column<SfRcaReport>("progress", "流程进度", 160, row -> row.getProgress() == null ? "" : row.getProgress() + "%"),
             new Column<SfRcaReport>("compilerUserName", "编制人", 160, SfRcaReport::getCompilerUserName),
-            new Column<SfRcaReport>("compileDate", "编制日期", 160, row -> row.getCompileDate() == null ? "" : DateUtils.parseDateToStr("yyyy-MM-dd", row.getCompileDate()))));
+            new Column<SfRcaReport>("compileDate", "编制日期", 160, row -> row.getCompileDate() == null ? "" : DateUtils.parseDateToStr("yyyy-MM-dd", row.getCompileDate())),
+            new Column<SfRcaReport>("status", "状态", 120,
+                row -> row.getStatus() == null ? "" : SfRcaStatus.fromCode(row.getStatus()).getLabel()),
+            new Column<SfRcaReport>("componentName", "部件名称", 180, SfRcaReport::getComponentName),
+            new Column<SfRcaReport>("productType", "产品类型", 140, SfRcaReport::getProductType),
+            new Column<SfRcaReport>("currentNodeName", "当前节点", 160, SfRcaReport::getCurrentNodeName),
+            new Column<SfRcaReport>("jobNo", "工号", 150, SfRcaReport::getJobNo),
+            new Column<SfRcaReport>("hasNcr", "是否有关联NCR", 130,
+                row -> Integer.valueOf(1).equals(row.getHasNcr()) ? "是" : "否"),
+            new Column<SfRcaReport>("ncrNo", "NCR编号", 160, SfRcaReport::getNcrNo),
+            new Column<SfRcaReport>("workContactNo", "工作联系单号", 180, SfRcaReport::getWorkContactNo),
+            new Column<SfRcaReport>("problemDescription", "问题描述", 260, SfRcaReport::getProblemDescription),
+            new Column<SfRcaReport>("processName", "工序", 180, SfRcaReport::getProcessName),
+            new Column<SfRcaReport>("witnessPointName", "见证点", 200, SfRcaReport::getWitnessPointName),
+            new Column<SfRcaReport>("currentAssigneeName", "当前办理人", 140, SfRcaReport::getCurrentAssigneeName),
+            new Column<SfRcaReport>("updateTime", "更新时间", 180,
+                row -> row.getUpdateTime() == null ? "" : DateUtils.parseDateToStr("yyyy-MM-dd HH:mm:ss", row.getUpdateTime())),
+            new Column<SfRcaReport>("createTime", "创建时间", 180,
+                row -> row.getCreateTime() == null ? "" : DateUtils.parseDateToStr("yyyy-MM-dd HH:mm:ss", row.getCreateTime())),
+            new Column<SfRcaReport>("remark", "备注", 240, SfRcaReport::getRemark)));
         List<SfRcaReport> rows;
         if (CurrentViewExportScope.SELECTED.equals(request.getScope()))
         {

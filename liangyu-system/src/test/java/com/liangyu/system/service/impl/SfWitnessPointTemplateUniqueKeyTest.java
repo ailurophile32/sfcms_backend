@@ -1,6 +1,7 @@
 package com.liangyu.system.service.impl;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -19,6 +20,7 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.util.ReflectionTestUtils;
 import com.liangyu.system.domain.SfDictData;
 import com.liangyu.system.domain.SfDictType;
+import com.liangyu.common.exception.ServiceException;
 import com.liangyu.system.mapper.SfDictTypeMapper;
 import com.liangyu.system.mapper.SfWitnessPointTemplateMapper;
 import com.liangyu.system.service.ISfDictDataService;
@@ -98,7 +100,33 @@ class SfWitnessPointTemplateUniqueKeyTest
         assertEquals(List.of(2), field(pending.getFirst(), "rowNumbers"));
     }
 
+    @Test
+    void historicalAndRenamedFilesUseInternalStructureInsteadOfFileName() throws Exception
+    {
+        String[][] rows = {
+            {"产品甲", "否", "工区甲", "部件甲", "见证点甲", "工序甲", "0"}
+        };
+
+        assertEquals(1, field(parse(rows, "见证点模板_导入模板_20261019.xlsx", null), "totalRows"));
+        assertEquals(1, field(parse(rows, "现场自行改名.xlsx", "模板版本：V1"), "totalRows"));
+    }
+
+    @Test
+    void unsupportedInternalVersionIsRejectedRegardlessOfFileName()
+    {
+        ServiceException error = assertThrows(ServiceException.class, () -> parse(new String[][] {
+            {"产品甲", "否", "工区甲", "部件甲", "见证点甲", "工序甲", "0"}
+        }, "见证点模板导入模板_v1.xlsx", "模板版本：V2"));
+
+        assertEquals("导入失败：模板版本 V2 当前不可校验，支持版本：V1", error.getMessage());
+    }
+
     private Object parse(String[][] data) throws Exception
+    {
+        return parse(data, "template.xlsx", null);
+    }
+
+    private Object parse(String[][] data, String fileName, String versionText) throws Exception
     {
         try (XSSFWorkbook workbook = new XSSFWorkbook(); ByteArrayOutputStream output = new ByteArrayOutputStream())
         {
@@ -107,8 +135,13 @@ class SfWitnessPointTemplateUniqueKeyTest
                 "产品类型", "是否核电", "工区", "部件名称", "见证点", "作业计划工序", "匹配修正"
             });
             for (int i = 0; i < data.length; i++) writeRow(sheet.createRow(i + 1), data[i]);
+            if (versionText != null)
+            {
+                Sheet instructions = workbook.createSheet("填写说明");
+                instructions.createRow(0).createCell(0).setCellValue(versionText);
+            }
             workbook.write(output);
-            MockMultipartFile file = new MockMultipartFile("file", "template.xlsx",
+            MockMultipartFile file = new MockMultipartFile("file", fileName,
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", output.toByteArray());
             return ReflectionTestUtils.invokeMethod(service, "parseImportFile", file, "tester");
         }

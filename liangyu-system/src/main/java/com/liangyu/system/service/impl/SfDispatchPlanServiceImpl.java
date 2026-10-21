@@ -808,6 +808,19 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
             SfDispatchPlan::getManufacturingPlanCount));
         registry.put("createTime", registeredColumn("createTime", "导入时间", 180,
             plan -> formatDate(plan.getCreateTime(), "yyyy-MM-dd HH:mm:ss")));
+        registry.put("meetingDate", registeredColumn("meetingDate", "会议日期", 140,
+            plan -> formatDate(plan.getMeetingDate(), "yyyy-MM-dd")));
+        registry.put("actionItemCount", registeredColumn("actionItemCount", "行动项数量", 120,
+            SfDispatchPlan::getActionItemCount));
+        registry.put("externalServiceCount", registeredColumn("externalServiceCount", "外协事项数量", 130,
+            SfDispatchPlan::getExternalServiceCount));
+        registry.put("equipmentRepairCount", registeredColumn("equipmentRepairCount", "设备维修事项数量", 150,
+            SfDispatchPlan::getEquipmentRepairCount));
+        registry.put("staffCapabilityCount", registeredColumn("staffCapabilityCount", "人员能力事项数量", 150,
+            SfDispatchPlan::getStaffCapabilityCount));
+        registry.put("remark", registeredColumn("remark", "备注", 240, SfDispatchPlan::getRemark));
+        registry.put("updateTime", registeredColumn("updateTime", "更新时间", 180,
+            plan -> formatDate(plan.getUpdateTime(), "yyyy-MM-dd HH:mm:ss")));
         return registry;
     }
 
@@ -831,6 +844,11 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
             detail -> witnessPlanStatusLabel(detail.getWitnessPlanStatus())));
         registry.put("workArea", registeredColumn("workArea", "执行工区", 140,
             detail -> workAreaLabels.getOrDefault(detail.getWorkArea(), detail.getWorkArea())));
+        registry.put("remark", registeredColumn("remark", "备注", 240, SfDispatchPlanDetail::getRemark));
+        registry.put("updateTime", registeredColumn("updateTime", "更新时间", 180,
+            detail -> formatDate(detail.getUpdateTime(), "yyyy-MM-dd HH:mm:ss")));
+        registry.put("createTime", registeredColumn("createTime", "创建时间", 180,
+            detail -> formatDate(detail.getCreateTime(), "yyyy-MM-dd HH:mm:ss")));
         return registry;
     }
 

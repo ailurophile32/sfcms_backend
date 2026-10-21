@@ -71,12 +71,44 @@ public class SfDocumentArchiveServiceImpl implements ISfDocumentArchiveService
             new Column<SfDocumentArchivePackage>("projectType", "项目类型", 160, SfDocumentArchivePackage::getProjectTypeLabel),
             new Column<SfDocumentArchivePackage>("projectName", "项目名称", 160, SfDocumentArchivePackage::getProjectName),
             new Column<SfDocumentArchivePackage>("witnessPointSummary", "见证点", 160, SfDocumentArchivePackage::getWitnessPointSummary),
-            new Column<SfDocumentArchivePackage>("fileCountText", "资料数", 160, SfDocumentArchivePackage::getFileCountText)));
+            new Column<SfDocumentArchivePackage>("fileCountText", "资料数", 160, SfDocumentArchivePackage::getFileCountText),
+            new Column<SfDocumentArchivePackage>("statusLabel", "状态", 120, SfDocumentArchivePackage::getStatusLabel),
+            new Column<SfDocumentArchivePackage>("completionRate", "完成率", 110,
+                row -> row.getCompletionRate() == null ? "" : row.getCompletionRate().stripTrailingZeros().toPlainString() + "%"),
+            new Column<SfDocumentArchivePackage>("missingItemCount", "缺失资料数", 120, SfDocumentArchivePackage::getMissingItemCount),
+            new Column<SfDocumentArchivePackage>("lastUploadTime", "最近上传时间", 170,
+                row -> formatCurrentViewDate(row.getLastUploadTime())),
+            new Column<SfDocumentArchivePackage>("equipmentType", "设备类型", 140, SfDocumentArchivePackage::getEquipmentType),
+            new Column<SfDocumentArchivePackage>("componentName", "部件名称", 180, SfDocumentArchivePackage::getComponentName),
+            new Column<SfDocumentArchivePackage>("planDateRange", "计划日期范围", 200, SfDocumentArchivePackage::getPlanDateRange),
+            new Column<SfDocumentArchivePackage>("witnessPointCount", "见证点数量", 120, SfDocumentArchivePackage::getWitnessPointCount),
+            new Column<SfDocumentArchivePackage>("hPointCount", "H点数量", 100, SfDocumentArchivePackage::getHPointCount),
+            new Column<SfDocumentArchivePackage>("wPointCount", "W点数量", 100, SfDocumentArchivePackage::getWPointCount),
+            new Column<SfDocumentArchivePackage>("rPointCount", "R点数量", 100, SfDocumentArchivePackage::getRPointCount),
+            new Column<SfDocumentArchivePackage>("expectedFileCount", "应有资料数", 120, SfDocumentArchivePackage::getExpectedFileCount),
+            new Column<SfDocumentArchivePackage>("uploadedFileCount", "已上传资料数", 130, SfDocumentArchivePackage::getUploadedFileCount),
+            new Column<SfDocumentArchivePackage>("lastPackageTime", "最近打包时间", 170,
+                row -> formatCurrentViewDate(row.getLastPackageTime())),
+            new Column<SfDocumentArchivePackage>("lastExportTime", "最近导出时间", 170,
+                row -> formatCurrentViewDate(row.getLastExportTime())),
+            new Column<SfDocumentArchivePackage>("deliveredTime", "交付时间", 170,
+                row -> formatCurrentViewDate(row.getDeliveredTime())),
+            new Column<SfDocumentArchivePackage>("deliveredByName", "交付人", 130, SfDocumentArchivePackage::getDeliveredByName),
+            new Column<SfDocumentArchivePackage>("remark", "备注", 240, SfDocumentArchivePackage::getRemark),
+            new Column<SfDocumentArchivePackage>("createTime", "创建时间", 170,
+                row -> formatCurrentViewDate(row.getCreateTime())),
+            new Column<SfDocumentArchivePackage>("updateTime", "更新时间", 170,
+                row -> formatCurrentViewDate(row.getUpdateTime()))));
         SfDocumentArchivePackage query = new SfDocumentArchivePackage();
         query.setPackageIds(ids.toArray(new Long[0]));
         List<SfDocumentArchivePackage> rows = currentViewExport.orderRows(ids, selectPackageList(query), SfDocumentArchivePackage::getPackageId);
         updateExportTime(rows, username);
         CurrentViewExcelExporter.export(response, rows, columns, "资料归档清单", "资料归档清单.xlsx");
+    }
+
+    private static String formatCurrentViewDate(Date value)
+    {
+        return value == null ? "" : DateUtils.parseDateToStr("yyyy-MM-dd HH:mm:ss", value);
     }
 
     private static final int QUERY_BATCH_SIZE = 500;

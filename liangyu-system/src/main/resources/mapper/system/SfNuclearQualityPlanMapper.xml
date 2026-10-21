@@ -24,6 +24,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="currentNodeType"     column="current_node_type"    />
         <result property="currentNodeName"     column="current_node_name"    />
         <result property="currentAssigneeName" column="current_assignee_name"/>
+        <result property="createByName"        column="create_by_name"       />
         <result property="formJson"            column="form_json"            />
         <result property="attachmentJson"      column="attachment_json"      />
         <result property="delFlag"             column="del_flag"             />
@@ -80,9 +81,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                <include refid="hasChangeSortExpression"/> as has_change_sort,
                <include refid="latestChangeIdExpression"/> as latest_change_id,
                p.stage, p.workflow_instance_id, i.current_node_code, i.current_node_type, i.current_node_name, i.current_assignee_name,
-               p.form_json, p.attachment_json, p.del_flag, p.create_by, p.create_time, p.update_by, p.update_time, p.remark
+               p.form_json, p.attachment_json, p.del_flag, p.create_by,
+               coalesce(nullif(cu.nick_name, ''), cu.user_name, p.create_by) as create_by_name,
+               p.create_time, p.update_by, p.update_time, p.remark
         from sf_nuclear_quality_plan p
         left join sys_workflow_instance i on i.instance_id = p.workflow_instance_id and i.del_flag = '0'
+        left join sys_user cu on cu.user_name = p.create_by and cu.del_flag = '0'
     </sql>
 
     <sql id="selectNuclearQualityPlanVoExport">
@@ -92,9 +96,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                <include refid="hasChangeSortExpression"/> as has_change_sort,
                <include refid="latestChangeIdExpression"/> as latest_change_id,
                p.stage, p.workflow_instance_id, i.current_node_code, i.current_node_type, i.current_node_name, i.current_assignee_name,
-               p.del_flag, p.create_by, p.create_time, p.update_by, p.update_time, p.remark
+               p.del_flag, p.create_by,
+               coalesce(nullif(cu.nick_name, ''), cu.user_name, p.create_by) as create_by_name,
+               p.create_time, p.update_by, p.update_time, p.remark
         from sf_nuclear_quality_plan p
         left join sys_workflow_instance i on i.instance_id = p.workflow_instance_id and i.del_flag = '0'
+        left join sys_user cu on cu.user_name = p.create_by and cu.del_flag = '0'
     </sql>
 
     <select id="selectNuclearQualityPlanList" parameterType="com.liangyu.system.domain.SfNuclearQualityPlan" resultMap="SfNuclearQualityPlanResult">
@@ -108,6 +115,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         </choose>
         <where>
             p.del_flag = '0' AND p.next_plan_id is null
+            AND (p.status != 0 OR p.create_by = #{params.currentUsername})
             <if test="templateType != null">AND p.template_type = #{templateType}</if>
             <if test="productType != null and productType != ''">AND p.product_type = #{productType}</if>
             <if test="status != null">AND p.status = #{status}</if>

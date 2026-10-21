@@ -93,11 +93,12 @@ class SfNuclearQualityPlanCurrentViewExportServiceTest
         when(mapper.selectNuclearQualityPlanChangeLinks(any(Long[].class))).thenReturn(List.of(latest, first));
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        service.exportCurrentView(response, request);
+        service.exportCurrentView(response, request, "admin");
 
         ArgumentCaptor<SfNuclearQualityPlan> captor = ArgumentCaptor.forClass(SfNuclearQualityPlan.class);
         org.mockito.Mockito.verify(mapper).selectNuclearQualityPlanList(captor.capture());
         SfNuclearQualityPlan query = captor.getValue();
+        assertEquals("admin", query.getParams().get("currentUsername"));
         assertEquals(1, query.getTemplateType());
         assertEquals("示范项目", query.getProjectName());
         assertEquals("主泵质量计划", query.getPlanTitle());
@@ -136,7 +137,7 @@ class SfNuclearQualityPlanCurrentViewExportServiceTest
         when(mapper.selectNuclearQualityPlanList(any(SfNuclearQualityPlan.class))).thenReturn(List.of(first, second));
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        service.exportCurrentView(response, request);
+        service.exportCurrentView(response, request, "admin");
 
         ArgumentCaptor<SfNuclearQualityPlan> captor = ArgumentCaptor.forClass(SfNuclearQualityPlan.class);
         org.mockito.Mockito.verify(mapper).selectNuclearQualityPlanList(captor.capture());
@@ -150,7 +151,7 @@ class SfNuclearQualityPlanCurrentViewExportServiceTest
 
         when(mapper.selectNuclearQualityPlanList(any(SfNuclearQualityPlan.class))).thenReturn(List.of(first));
         ServiceException missing = assertThrows(ServiceException.class,
-            () -> service.exportCurrentView(new MockHttpServletResponse(), request));
+            () -> service.exportCurrentView(new MockHttpServletResponse(), request, "admin"));
         assertEquals("核电质量计划ID 9 不存在或不可导出", missing.getMessage());
     }
 
@@ -165,7 +166,7 @@ class SfNuclearQualityPlanCurrentViewExportServiceTest
             .thenReturn(List.of(plan(9L, "计划B"), plan(7L, "计划A")));
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        service.exportCurrentView(response, request);
+        service.exportCurrentView(response, request, "admin");
 
         ArgumentCaptor<SfNuclearQualityPlan> captor = ArgumentCaptor.forClass(SfNuclearQualityPlan.class);
         org.mockito.Mockito.verify(mapper).selectNuclearQualityPlanList(captor.capture());
@@ -181,14 +182,14 @@ class SfNuclearQualityPlanCurrentViewExportServiceTest
         org.mockito.Mockito.clearInvocations(mapper);
         request.setOrderByColumn("formJson");
         ServiceException invalidField = assertThrows(ServiceException.class,
-            () -> service.exportCurrentView(new MockHttpServletResponse(), request));
+            () -> service.exportCurrentView(new MockHttpServletResponse(), request, "admin"));
         assertEquals("当前列表不支持排序字段：formJson", invalidField.getMessage());
         org.mockito.Mockito.verifyNoInteractions(mapper);
 
         request.setOrderByColumn("planTitle");
         request.setIsAsc("sideways");
         ServiceException invalidDirection = assertThrows(ServiceException.class,
-            () -> service.exportCurrentView(new MockHttpServletResponse(), request));
+            () -> service.exportCurrentView(new MockHttpServletResponse(), request, "admin"));
         assertEquals("当前列表不支持排序方向：sideways", invalidDirection.getMessage());
         org.mockito.Mockito.verifyNoInteractions(mapper);
     }
@@ -203,7 +204,7 @@ class SfNuclearQualityPlanCurrentViewExportServiceTest
         when(mapper.selectNuclearQualityPlanList(any(SfNuclearQualityPlan.class)))
             .thenReturn(List.of(plan(7L, "计划A")));
 
-        service.exportCurrentView(new MockHttpServletResponse(), request);
+        service.exportCurrentView(new MockHttpServletResponse(), request, "admin");
 
         ArgumentCaptor<SfNuclearQualityPlan> captor = ArgumentCaptor.forClass(SfNuclearQualityPlan.class);
         org.mockito.Mockito.verify(mapper).selectNuclearQualityPlanList(captor.capture());
@@ -252,26 +253,26 @@ class SfNuclearQualityPlanCurrentViewExportServiceTest
             List.of(column("formJson", 120)));
         assertEquals("当前视图包含未注册或不可导出的列：formJson",
             assertThrows(ServiceException.class,
-                () -> service.exportCurrentView(new MockHttpServletResponse(), invalidColumnRequest)).getMessage());
+                () -> service.exportCurrentView(new MockHttpServletResponse(), invalidColumnRequest, "admin")).getMessage());
 
         SfNuclearQualityPlanCurrentViewExportRequest invalidWidthRequest = request(CurrentViewExportScope.ALL,
             List.of(column("planTitle", 79)));
         assertEquals("列宽必须在80到2000像素之间：planTitle",
             assertThrows(ServiceException.class,
-                () -> service.exportCurrentView(new MockHttpServletResponse(), invalidWidthRequest)).getMessage());
+                () -> service.exportCurrentView(new MockHttpServletResponse(), invalidWidthRequest, "admin")).getMessage());
 
         SfNuclearQualityPlanCurrentViewExportRequest duplicateColumnRequest = request(CurrentViewExportScope.ALL,
             List.of(column("planTitle", 260), column("planTitle", 280)));
         assertEquals("当前视图存在重复列：planTitle",
             assertThrows(ServiceException.class,
-                () -> service.exportCurrentView(new MockHttpServletResponse(), duplicateColumnRequest)).getMessage());
+                () -> service.exportCurrentView(new MockHttpServletResponse(), duplicateColumnRequest, "admin")).getMessage());
 
         SfNuclearQualityPlanCurrentViewExportRequest duplicateIdRequest = request(CurrentViewExportScope.SELECTED,
             List.of(column("planTitle", 260)));
         duplicateIdRequest.setPlanIds(List.of(7L, 7L));
         assertEquals("核电质量计划ID存在重复值：7",
             assertThrows(ServiceException.class,
-                () -> service.exportCurrentView(new MockHttpServletResponse(), duplicateIdRequest)).getMessage());
+                () -> service.exportCurrentView(new MockHttpServletResponse(), duplicateIdRequest, "admin")).getMessage());
     }
 
     @Test
@@ -282,7 +283,7 @@ class SfNuclearQualityPlanCurrentViewExportServiceTest
             List.of(column("planTitle", 260)));
         assertEquals("当前筛选条件下没有可导出的核电质量计划",
             assertThrows(ServiceException.class,
-                () -> service.exportCurrentView(new MockHttpServletResponse(), request)).getMessage());
+                () -> service.exportCurrentView(new MockHttpServletResponse(), request, "admin")).getMessage());
     }
 
     @Test
@@ -306,15 +307,18 @@ class SfNuclearQualityPlanCurrentViewExportServiceTest
             ddl.execute("create table sys_workflow_instance (instance_id bigint primary key, current_node_index int, "
                 + "current_node_type int, current_node_code varchar, current_node_name varchar, "
                 + "current_assignee_name varchar, del_flag varchar default '0')");
+            ddl.execute("create table sys_user (user_name varchar primary key, nick_name varchar, "
+                + "del_flag varchar default '0')");
             // H2 无 MySQL date_format；状态搜索用例只需要日期字段可空这一既有语义。
             ddl.execute("create alias DATE_FORMAT as 'String dateFormat(java.sql.Timestamp value, String pattern) "
                 + "{ return value == null ? null : value.toString(); }'");
             ddl.execute("insert into sys_workflow_instance(instance_id,current_node_index,current_node_type) "
                 + "values (2,0,0),(3,1,0),(4,2,1),(5,3,1),(6,4,1),(7,5,3),(8,2,1),(9,0,0)");
             // stage 故意与实例不一致，确认运行中记录按实际当前节点判定；历史关闭优先于首节点。
-            ddl.execute("insert into sf_nuclear_quality_plan(plan_id,status,stage,workflow_instance_id) "
-                + "values (1,0,1,null),(2,0,1,2),(3,1,2,3),(4,2,1,4),(5,2,3,5),"
-                + "(6,2,4,6),(7,3,6,7),(8,5,3,8),(9,4,1,9)");
+            ddl.execute("insert into sf_nuclear_quality_plan(plan_id,status,stage,workflow_instance_id,create_by) "
+                + "values (1,0,1,null,'admin'),(2,0,1,2,'admin'),(3,1,2,3,'admin'),"
+                + "(4,2,1,4,'admin'),(5,2,3,5,'admin'),(6,2,4,6,'admin'),(7,3,6,7,'admin'),"
+                + "(8,5,3,8,'admin'),(9,4,1,9,'admin')");
             ddl.execute("alter table sf_nuclear_quality_plan alter column plan_id restart with 100");
         }
         Configuration configuration = new Configuration(new org.apache.ibatis.mapping.Environment("test",
@@ -338,7 +342,7 @@ class SfNuclearQualityPlanCurrentViewExportServiceTest
             {
                 SfNuclearQualityPlan query = new SfNuclearQualityPlan();
                 query.setDisplayStatus(code);
-                var rows = service.selectNuclearQualityPlanList(query);
+                var rows = service.selectNuclearQualityPlanList(query, "admin");
                 assertEquals(1, rows.size(), labels.get(code));
                 assertEquals(code + 1L, rows.getFirst().getPlanId());
                 assertEquals(labels.get(code), rows.getFirst().getDisplayStatusLabel());
@@ -346,19 +350,19 @@ class SfNuclearQualityPlanCurrentViewExportServiceTest
                 assertEquals(rows.getFirst().getDisplayStatus(), detail.getDisplayStatus());
                 query = new SfNuclearQualityPlan();
                 query.setFilter(labels.get(code));
-                assertEquals(code + 1L, service.selectNuclearQualityPlanList(query).getFirst().getPlanId());
+                assertEquals(code + 1L, service.selectNuclearQualityPlanList(query, "admin").getFirst().getPlanId());
             }
             SfNuclearQualityPlan query = new SfNuclearQualityPlan();
             query.getParams().put("exportOrderByColumn", "status");
             query.getParams().put("exportDescending", false);
-            assertEquals(List.of(0,1,2,3,4,5,6,7,8), service.selectNuclearQualityPlanList(query).stream()
+            assertEquals(List.of(0,1,2,3,4,5,6,7,8), service.selectNuclearQualityPlanList(query, "admin").stream()
                 .map(SfNuclearQualityPlan::getDisplayStatus).toList());
             query = new SfNuclearQualityPlan();
             query.setStatus(2); // 保留其他模块使用旧持久化状态的查询契约。
-            assertEquals(3, service.selectNuclearQualityPlanList(query).size());
+            assertEquals(3, service.selectNuclearQualityPlanList(query, "admin").size());
             query.setDisplayStatus(99);
             final SfNuclearQualityPlan invalid = query;
-            assertThrows(ServiceException.class, () -> service.selectNuclearQualityPlanList(invalid));
+            assertThrows(ServiceException.class, () -> service.selectNuclearQualityPlanList(invalid, "admin"));
 
             try (var statement = session.getConnection().createStatement())
             {
@@ -377,6 +381,7 @@ class SfNuclearQualityPlanCurrentViewExportServiceTest
             assertEquals(List.of(7L), actualMapper.selectVersionHistory(next.getPlanId()).stream().map(SfNuclearQualityPlan::getPlanId).toList());
             assertTrue(actualMapper.selectVersionHistory(next.getPlanId()).getFirst().getFormJson() == null);
             var versionsQuery = new SfNuclearQualityPlan(); versionsQuery.setPlanIds(new Long[] { 7L, next.getPlanId() });
+            versionsQuery.getParams().put("currentUsername", "admin");
             assertEquals(List.of(next.getPlanId()), actualMapper.selectNuclearQualityPlanList(versionsQuery).stream().map(SfNuclearQualityPlan::getPlanId).toList());
             // 外层事务失败时撤销新版及旧版关联，旧版重新成为唯一有效来源。
             session.rollback();
@@ -415,8 +420,9 @@ class SfNuclearQualityPlanCurrentViewExportServiceTest
 
             try (var changeData = session.getConnection().createStatement())
             {
-                changeData.execute("insert into sf_nuclear_quality_plan(plan_id,template_type,status,stage) values "
-                    + "(10,0,0,1),(11,1,0,1),(12,1,0,1),(13,1,0,1),(14,1,0,1)");
+                changeData.execute("insert into sf_nuclear_quality_plan(plan_id,template_type,status,stage,create_by) values "
+                    + "(10,0,0,1,'admin'),(11,1,0,1,'admin'),(12,1,0,1,'admin'),"
+                    + "(13,1,0,1,'admin'),(14,1,0,1,'admin')");
                 changeData.execute("insert into sf_cnnc_quality_plan_change(change_id,source_plan_id,change_no,del_flag) "
                     + "values (1201,12,'NQP-012-BG-0001','0'),(1202,12,'NQP-012-BG-0002','0'),"
                     + "(1203,12,'NQP-012-BG-0003','1203'),(1301,13,'NQP-013-BG-0001','1301'),"
@@ -432,7 +438,7 @@ class SfNuclearQualityPlanCurrentViewExportServiceTest
             }
             query = new SfNuclearQualityPlan();
             query.setPlanIds(new Long[] { 10L, 11L, 12L, 13L, 14L });
-            Map<Long, SfNuclearQualityPlan> summaries = service.selectNuclearQualityPlanList(query).stream()
+            Map<Long, SfNuclearQualityPlan> summaries = service.selectNuclearQualityPlanList(query, "admin").stream()
                     .collect(java.util.stream.Collectors.toMap(SfNuclearQualityPlan::getPlanId, value -> value));
             org.junit.jupiter.api.Assertions.assertNull(summaries.get(10L).getHasChange());
             assertEquals("-", summaries.get(10L).getHasChangeLabel());
@@ -450,29 +456,29 @@ class SfNuclearQualityPlanCurrentViewExportServiceTest
             query = new SfNuclearQualityPlan();
             query.setPlanIds(new Long[] { 10L, 11L, 12L, 13L, 14L });
             query.setFilter("BG-0001");
-            assertEquals(List.of(12L), service.selectNuclearQualityPlanList(query).stream()
+            assertEquals(List.of(12L), service.selectNuclearQualityPlanList(query, "admin").stream()
                     .map(SfNuclearQualityPlan::getPlanId).toList());
             query.setFilter("BG-0003");
-            assertTrue(service.selectNuclearQualityPlanList(query).isEmpty());
+            assertTrue(service.selectNuclearQualityPlanList(query, "admin").isEmpty());
             query.setFilter("否");
-            assertEquals(Set.of(11L, 13L), service.selectNuclearQualityPlanList(query).stream()
+            assertEquals(Set.of(11L, 13L), service.selectNuclearQualityPlanList(query, "admin").stream()
                     .map(SfNuclearQualityPlan::getPlanId).collect(java.util.stream.Collectors.toSet()));
             query.setFilter("是");
-            assertEquals(Set.of(12L, 14L), service.selectNuclearQualityPlanList(query).stream()
+            assertEquals(Set.of(12L, 14L), service.selectNuclearQualityPlanList(query, "admin").stream()
                     .map(SfNuclearQualityPlan::getPlanId).collect(java.util.stream.Collectors.toSet()));
             query.setFilter("-");
-            assertTrue(service.selectNuclearQualityPlanList(query).stream()
+            assertTrue(service.selectNuclearQualityPlanList(query, "admin").stream()
                     .map(SfNuclearQualityPlan::getPlanId).toList().contains(10L));
 
             query = new SfNuclearQualityPlan();
             query.setPlanIds(new Long[] { 10L, 11L, 12L, 13L, 14L });
             query.getParams().put("exportOrderByColumn", "hasChange");
             query.getParams().put("exportDescending", false);
-            assertEquals(List.of("-", "否", "否", "是", "是"), service.selectNuclearQualityPlanList(query).stream()
+            assertEquals(List.of("-", "否", "否", "是", "是"), service.selectNuclearQualityPlanList(query, "admin").stream()
                     .map(SfNuclearQualityPlan::getHasChangeLabel).toList());
             query.getParams().put("exportOrderByColumn", "relatedChangeNo");
             query.getParams().put("exportDescending", true);
-            assertEquals(12L, service.selectNuclearQualityPlanList(query).getFirst().getPlanId());
+            assertEquals(12L, service.selectNuclearQualityPlanList(query, "admin").getFirst().getPlanId());
         }
     }
 
@@ -800,7 +806,7 @@ class SfNuclearQualityPlanCurrentViewExportServiceTest
         org.springframework.test.util.ReflectionTestUtils.setField(service, "formCodeService", draftCodeService);
         service = org.mockito.Mockito.spy(service);
         org.mockito.Mockito.doAnswer(invocation -> cloneDraft(stored.get())).when(service)
-                .selectNuclearQualityPlanById(any(), any());
+                .selectNuclearQualityPlanById(any(), any(), any());
         when(mapper.selectNuclearQualityPlanById(any())).thenAnswer(invocation -> cloneDraft(stored.get()));
         when(mapper.selectNuclearQualityPlanByIdForUpdate(any())).thenAnswer(invocation -> cloneDraft(stored.get()));
         when(mapper.insertNuclearQualityPlan(any())).thenAnswer(invocation -> {

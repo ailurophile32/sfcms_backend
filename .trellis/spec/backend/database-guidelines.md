@@ -158,6 +158,69 @@ WHERE factory_job_no_capacity = ?
 
 ## Query Patterns
 
+### Scenario: Nuclear Quality Plan Draft Owner Visibility
+
+#### 1. Scope / Trigger
+
+- Applies to nuclear quality plan list, current-view export, detail-derived reads, submit preview, and copy preparation.
+- A row with `status = 0` is a draft and is visible only when `create_by` equals the authenticated username. Roles, including administrators, do not bypass this rule.
+
+#### 2. Signatures
+
+- `selectNuclearQualityPlanList(plan, currentUsername)` must receive the username from the authenticated server context.
+- `selectNuclearQualityPlanById(planId, userId, currentUsername)` must reject a non-owner draft after loading it.
+- `previewNuclearQualityPlanSubmit(planId, userId, hasDraftSubmitPermission, currentUsername)` must apply the same draft visibility assertion before reading workflow preview data.
+- `exportCurrentView(response, request, currentUsername)` must reuse the protected list query.
+- Mapper predicate: `AND (p.status != 0 OR p.create_by = #{params.currentUsername})`.
+
+#### 3. Contracts
+
+- The controller supplies `getUsername()`; request parameters must never select the effective username.
+- The service overwrites `params.currentUsername` before invoking the Mapper, preventing caller spoofing.
+- Non-draft visibility, pagination, status filtering, and version rules remain unchanged.
+- An already-authorized workflow action may return its transition result without re-running draft-read authorization after it moves the record back to the first node; fresh read requests remain protected.
+- No database schema or stored-data migration is required.
+
+#### 4. Validation & Error Matrix
+
+| Condition | Required behavior |
+|---|---|
+| Current user owns the draft | Include it in lists and allow detail-derived reads |
+| Current user does not own the draft | Exclude it from list/export and throw `ServiceException("无权查看该核电质量计划草稿")` for direct reads |
+| Draft has no matching `create_by` | Fail closed; do not expose it |
+| Row is not a draft | Preserve the existing visibility and workflow behavior |
+| Request contains a forged `params.currentUsername` | Ignore it and replace it with the authenticated username |
+
+#### 5. Good/Base/Bad Cases
+
+- Good: Alice sees Alice's draft and shared non-draft rows, but not Bob's draft.
+- Base: filtering by draft status still returns only the current user's drafts.
+- Bad: trusting a username supplied in query parameters or adding an administrator bypass.
+
+#### 6. Tests Required
+
+- Execute the real Mapper XML against H2 and assert own draft plus non-draft visibility, foreign draft exclusion, and draft-status filtering.
+- Verify the service overwrites a forged username parameter with the authenticated username.
+- Verify detail and copy reject a foreign draft while own-draft and non-draft detail behavior remains available.
+- Verify submit preview rejects a foreign draft and an authorized workflow action can complete when its result transitions back to draft.
+- Re-run current-view export and controller contract tests.
+
+#### 7. Wrong vs Correct
+
+#### Wrong
+
+```sql
+WHERE p.del_flag = '0' AND p.next_plan_id IS NULL
+```
+
+#### Correct
+
+```sql
+WHERE p.del_flag = '0'
+  AND p.next_plan_id IS NULL
+  AND (p.status != 0 OR p.create_by = #{params.currentUsername})
+```
+
 ### Knowledge document attachment search
 
 - `SfKnowledgeDocumentMapper.selectKnowledgeDocumentList` accepts `filter` and `searchScope=full|title|attachment`.

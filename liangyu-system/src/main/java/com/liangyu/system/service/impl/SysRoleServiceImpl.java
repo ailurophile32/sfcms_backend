@@ -218,6 +218,8 @@ public class SysRoleServiceImpl implements ISysRoleService
         registry.put("remark", registeredColumn("remark", "描述", 240, SysRole::getRemark));
         registry.put("updateTime", registeredColumn("updateTime", "更新时间", 170, this::formatRoleTime));
         registry.put("status", registeredColumn("status", "状态", 120, role -> statusLabel(role.getStatus())));
+        registry.put("roleSort", registeredColumn("roleSort", "角色排序", 110, SysRole::getRoleSort));
+        registry.put("createTime", registeredColumn("createTime", "创建时间", 180, SysRole::getCreateTime));
         return registry;
     }
 

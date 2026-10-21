@@ -41,7 +41,14 @@ class SfNuclearQualityPlanControllerCurrentViewExportTest
     @BeforeEach
     void setUp() throws Exception
     {
-        SfNuclearQualityPlanController controller = new SfNuclearQualityPlanController();
+        SfNuclearQualityPlanController controller = new SfNuclearQualityPlanController()
+        {
+            @Override
+            public String getUsername()
+            {
+                return "tester";
+            }
+        };
         service = mock(ISfNuclearQualityPlanService.class);
         Field field = SfNuclearQualityPlanController.class.getDeclaredField("planService");
         field.setAccessible(true);
@@ -60,7 +67,7 @@ class SfNuclearQualityPlanControllerCurrentViewExportTest
             .andExpect(status().isOk());
 
         verify(service).exportCurrentView(any(HttpServletResponse.class),
-            any(SfNuclearQualityPlanCurrentViewExportRequest.class));
+            any(SfNuclearQualityPlanCurrentViewExportRequest.class), any());
     }
 
     @Test
@@ -80,7 +87,7 @@ class SfNuclearQualityPlanControllerCurrentViewExportTest
             .andExpect(jsonPath("$.msg").value("导出参数不能为空"));
 
         verify(service, never()).exportCurrentView(any(HttpServletResponse.class),
-            any(SfNuclearQualityPlanCurrentViewExportRequest.class));
+            any(SfNuclearQualityPlanCurrentViewExportRequest.class), any());
     }
 
     @Test
@@ -88,7 +95,7 @@ class SfNuclearQualityPlanControllerCurrentViewExportTest
     {
         doThrow(new ServiceException("核电质量计划ID 9 不存在或不可导出", HttpStatus.BAD_REQUEST))
             .when(service).exportCurrentView(any(HttpServletResponse.class),
-                any(SfNuclearQualityPlanCurrentViewExportRequest.class));
+                any(SfNuclearQualityPlanCurrentViewExportRequest.class), any());
 
         mockMvc.perform(post("/planManagement/nuclearQualityPlan/export")
                 .contentType(MediaType.APPLICATION_JSON)
