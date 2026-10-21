@@ -8,7 +8,10 @@ CREATE TEMPORARY TABLE sf_business_text_rollback_result (
     table_name varchar(64) NOT NULL,
     column_name varchar(64) NOT NULL,
     backup_count int NOT NULL,
-    restored_count int NOT NULL
+    restored_this_run int NOT NULL,
+    restored_or_already_old int NOT NULL,
+    missing_row_count int NOT NULL,
+    skipped_after_edit_count int NOT NULL
 );
 
 DELIMITER $$
@@ -26,7 +29,16 @@ BEGIN
         WHERE batch_id=requested_batch
         ORDER BY (column_name='active_key') DESC, table_name, column_name;
     DECLARE CONTINUE HANDLER FOR NOT FOUND SET finished = 1;
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+    BEGIN
+        ROLLBACK;
+        RESIGNAL;
+    END;
 
+    IF NOT EXISTS (SELECT 1 FROM sf_business_text_normalization_backup WHERE batch_id=requested_batch)
+    THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '未找到指定批次的业务文本规范化备份'; END IF;
+
+    START TRANSACTION;
     OPEN fields;
     field_loop: LOOP
         FETCH fields INTO current_table, current_pk, current_column;
@@ -37,29 +49,43 @@ BEGIN
             ''' AND backup.column_name=''', current_column,
             ''' AND backup.pk_value=CAST(source.`', current_pk, '` AS CHAR) ',
             'SET source.`', current_column, '`=backup.old_value ',
-            'WHERE BINARY CAST(source.`', current_column, '` AS CHAR) <=> BINARY backup.new_value');
+            'WHERE BINARY source.`', current_column, '` <=> BINARY backup.new_value');
         PREPARE rollback_statement FROM @rollback_sql;
         SET @batch_parameter := requested_batch;
         EXECUTE rollback_statement USING @batch_parameter;
         SET restored_count = ROW_COUNT();
         DEALLOCATE PREPARE rollback_statement;
+
+        SET @rollback_audit_sql := CONCAT(
+            'SELECT COUNT(*), ',
+            'SUM(source.`', current_pk, '` IS NULL), ',
+            'SUM(source.`', current_pk, '` IS NOT NULL AND ',
+            '(BINARY source.`', current_column, '` <=> BINARY backup.old_value)) ',
+            'INTO @backup_count,@missing_count,@old_count ',
+            'FROM sf_business_text_normalization_backup backup LEFT JOIN `', current_table, '` source ',
+            'ON backup.pk_value=CAST(source.`', current_pk, '` AS CHAR) ',
+            'WHERE backup.batch_id=? AND backup.table_name=''', current_table,
+            ''' AND backup.column_name=''', current_column, '''');
+        PREPARE audit_statement FROM @rollback_audit_sql;
+        EXECUTE audit_statement USING @batch_parameter;
+        DEALLOCATE PREPARE audit_statement;
+
         INSERT INTO sf_business_text_rollback_result
-        SELECT current_table, current_column, COUNT(*), restored_count
-        FROM sf_business_text_normalization_backup
-        WHERE batch_id=requested_batch AND table_name=current_table AND column_name=current_column;
+            (table_name, column_name, backup_count, restored_this_run,
+             restored_or_already_old, missing_row_count, skipped_after_edit_count)
+        VALUES (current_table, current_column, @backup_count, restored_count,
+                @old_count, @missing_count, @backup_count - @old_count - @missing_count);
     END LOOP;
     CLOSE fields;
+    COMMIT;
 END$$
 DELIMITER ;
 
-START TRANSACTION;
 CALL sf_rollback_business_text_normalization(@sf_text_batch);
-COMMIT;
 DROP PROCEDURE sf_rollback_business_text_normalization;
 
--- backup_count <> restored_count 表示部分单元格在迁移后再次编辑，脚本为防止覆盖而主动跳过。
-SELECT table_name, column_name, backup_count, restored_count,
-       backup_count - restored_count skipped_after_user_edit
+SELECT table_name, column_name, backup_count, restored_this_run,
+       restored_or_already_old, missing_row_count, skipped_after_edit_count
 FROM sf_business_text_rollback_result
 ORDER BY table_name, column_name;
 
