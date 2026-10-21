@@ -970,10 +970,11 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
             normalized.put("operatorUsers", new JSONArray());
             normalized.put("operatorUserIds", new JSONArray());
             normalized.put("operatorRules", normalizeOperatorRules(getOperatorRules(config)));
+            // 规则策略只使用规则行的角色，兼容清理旧配置误带的节点展示角色引用。
+            normalized.put("role", "");
+            normalized.remove("roleId");
             if (isSimpleOperatorRuleStrategy(strategy))
             {
-                normalized.put("role", "");
-                normalized.remove("roleId");
                 for (int i = 0; i < normalized.getJSONArray("operatorRules").size(); i++)
                 {
                     JSONObject rule = normalized.getJSONArray("operatorRules").getJSONObject(i);
