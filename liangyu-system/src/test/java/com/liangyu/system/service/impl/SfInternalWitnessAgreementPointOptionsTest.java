@@ -1,6 +1,7 @@
 package com.liangyu.system.service.impl;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -25,6 +26,7 @@ import com.liangyu.system.domain.SfSupervisionAgreement;
 import com.liangyu.system.domain.SfWitnessPointTemplate;
 import com.liangyu.system.domain.dto.SfInternalWitnessAgreementCreateRequest;
 import com.liangyu.system.enums.SfAgreementMatchedPlanSourceType;
+import com.liangyu.system.enums.SfInternalWitnessMatchStatus;
 import com.liangyu.system.enums.SfInternalWitnessPlanSourceType;
 import com.liangyu.system.mapper.SfInternalWitnessPlanMapper;
 import com.liangyu.system.mapper.SfSupervisionAgreementMapper;
@@ -141,6 +143,41 @@ class SfInternalWitnessAgreementPointOptionsTest
         assertEquals(date(2026, Calendar.JANUARY, 8), points.get(1).getPlannedWitnessDate());
         assertEquals(date(2026, Calendar.JANUARY, 11), points.get(4).getPlannedWitnessDate());
         assertEquals(date(2026, Calendar.JANUARY, 6), points.get(5).getPlannedWitnessDate());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void keepsUnmatchedTemplatesAsBlankDateCandidatesAndAllowsCreatingThem()
+    {
+        SfWitnessPointTemplate matched = template(1L, "定子", "P01", "工序", "见证点", "工区", 3);
+        SfWitnessPointTemplate unmatched = template(2L, "转子", "P02", "另一工序", "另一见证点", "工区", -2);
+        when(templateMapper.selectTemplatesByProductType("30万水冷")).thenReturn(List.of(matched, unmatched));
+        when(internalWitnessPlanMapper.selectAgreementRelatedPlanRows("J-001")).thenReturn(List.of(
+                source(SfAgreementMatchedPlanSourceType.DISPATCH_PLAN, 10L, 101L,
+                        "30万水冷", "定子", "P01", "1", date(2026, Calendar.JANUARY, 10))));
+
+        List<SfInternalWitnessPlan> points = service.selectAgreementPointOptions(1L);
+
+        assertEquals(2, points.size());
+        SfInternalWitnessPlan candidate = points.get(1);
+        assertEquals("agreement:1:unmatched:template:2", candidate.getSourceRowKey());
+        assertEquals(SfInternalWitnessMatchStatus.UNMATCHED.getCode(), candidate.getMatchStatus());
+        assertNull(candidate.getMatchedPlanSourceType());
+        assertNull(candidate.getMatchedPlanSourceLabel());
+        assertNull(candidate.getSourceDetailId());
+        assertNull(candidate.getPlanFinishDate());
+        assertNull(candidate.getPlannedWitnessDate());
+
+        SfInternalWitnessAgreementCreateRequest request = new SfInternalWitnessAgreementCreateRequest();
+        request.setAgreementId(1L);
+        request.setSourceRowKeys(List.of(candidate.getSourceRowKey()));
+        List<SfInternalWitnessPlan> plans = ReflectionTestUtils.invokeMethod(
+                service, "buildAgreementCreatePlans", request);
+
+        assertEquals(1, plans.size());
+        assertEquals(candidate.getSourceRowKey(), plans.get(0).getSourceRowKey());
+        assertEquals(SfInternalWitnessMatchStatus.UNMATCHED.getCode(), plans.get(0).getMatchStatus());
+        assertNull(plans.get(0).getPlannedWitnessDate());
     }
 
     @Test

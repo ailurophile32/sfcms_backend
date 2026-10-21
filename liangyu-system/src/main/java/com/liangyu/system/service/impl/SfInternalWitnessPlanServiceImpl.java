@@ -1217,6 +1217,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         // 候选数量随匹配结果增长，字典按类型在本次请求内只查一次，避免逐候选回库。
         Map<String, List<SfDictData>> dictCache = new HashMap<>();
         List<SfInternalWitnessPlan> points = new ArrayList<>();
+        Set<Long> matchedTemplateIds = new HashSet<>();
         for (SfInternalWitnessPlan sourceRow : sourceRows == null ? List.<SfInternalWitnessPlan>of() : sourceRows)
         {
             for (SfWitnessPointTemplate template : templates)
@@ -1224,7 +1225,16 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
                 if (matchesAgreementPlanSource(agreement, template, sourceRow))
                 {
                     points.add(buildAgreementCandidate(agreement, template, sourceRow, dictCache));
+                    matchedTemplateIds.add(template.getTemplateId());
                 }
+            }
+        }
+        // 计划匹配只负责补充来源和日期；未匹配模板仍须作为空日期候选供用户建点。
+        for (SfWitnessPointTemplate template : templates)
+        {
+            if (!matchedTemplateIds.contains(template.getTemplateId()))
+            {
+                points.add(buildUnmatchedAgreementCandidate(agreement, template, dictCache));
             }
         }
         fillOwnerDisplayNames(points);
@@ -1780,7 +1790,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         return value;
     }
 
-    /** 五个稳定业务字段均为非空精确匹配，历史空值和别名均不会产生候选。 */
+    /** 五个稳定业务字段均为非空精确匹配，历史空值和别名不会被判定为已匹配。 */
     private boolean matchesAgreementPlanSource(SfSupervisionAgreement agreement,
             SfWitnessPointTemplate template, SfInternalWitnessPlan sourceRow)
     {
@@ -1810,24 +1820,43 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         {
             throw new ServiceException("关联计划明细来源无效，请联系管理员");
         }
-        SfInternalWitnessPlan plan = new SfInternalWitnessPlan();
-        plan.setSourceType(SfInternalWitnessPlanSourceType.SUPERVISION_AGREEMENT.getCode());
-        plan.setSourcePlanId(agreement.getAgreementId());
+        SfInternalWitnessPlan plan = buildAgreementTemplateCandidate(agreement, template, dictCache);
         plan.setSourceDetailId(sourceRow.getSourceDetailId());
         plan.setSourceRowKey("agreement:" + agreement.getAgreementId() + ":" + matchedSource.getKey() + ":"
                 + sourceRow.getSourcePlanId() + ":" + sourceRow.getSourceDetailId() + ":template:"
                 + template.getTemplateId());
         plan.setMatchedPlanSourceType(matchedSource.getCode());
         plan.setMatchedPlanSourceLabel(matchedSource.getLabel());
+        plan.setPlanFinishDate(sourceRow.getPlanFinishDate());
+        plan.setPlannedWitnessDate(addNaturalDays(sourceRow.getPlanFinishDate(), template.getMatchOffset()));
+        plan.setMatchStatus(SfInternalWitnessMatchStatus.MATCHED.getCode());
+        return plan;
+    }
+
+    /** 未匹配计划的模板仍生成稳定候选，来源明细和日期保持为空。 */
+    private SfInternalWitnessPlan buildUnmatchedAgreementCandidate(SfSupervisionAgreement agreement,
+            SfWitnessPointTemplate template, Map<String, List<SfDictData>> dictCache)
+    {
+        SfInternalWitnessPlan plan = buildAgreementTemplateCandidate(agreement, template, dictCache);
+        plan.setSourceRowKey("agreement:" + agreement.getAgreementId() + ":unmatched:template:"
+                + template.getTemplateId());
+        plan.setMatchStatus(SfInternalWitnessMatchStatus.UNMATCHED.getCode());
+        return plan;
+    }
+
+    /** 组合协议与模板快照，供已匹配和未匹配候选复用。 */
+    private SfInternalWitnessPlan buildAgreementTemplateCandidate(SfSupervisionAgreement agreement,
+            SfWitnessPointTemplate template, Map<String, List<SfDictData>> dictCache)
+    {
+        SfInternalWitnessPlan plan = new SfInternalWitnessPlan();
+        plan.setSourceType(SfInternalWitnessPlanSourceType.SUPERVISION_AGREEMENT.getCode());
+        plan.setSourcePlanId(agreement.getAgreementId());
         plan.setJobNo(agreement.getFactoryJobNoCapacity());
         plan.setProjectName(agreement.getProjectName());
         plan.setPlanBasis(agreement.getAgreementStatus());
         plan.setOwnerName(agreement.getOwnerNames());
         plan.setProductType(agreement.getProductType());
         applyTemplateSnapshot(plan, template, dictCache);
-        plan.setPlanFinishDate(sourceRow.getPlanFinishDate());
-        plan.setPlannedWitnessDate(addNaturalDays(sourceRow.getPlanFinishDate(), template.getMatchOffset()));
-        plan.setMatchStatus(SfInternalWitnessMatchStatus.MATCHED.getCode());
         return plan;
     }
 
