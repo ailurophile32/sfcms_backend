@@ -73,6 +73,11 @@ public interface ISysWorkflowInstanceService
     SysWorkflowInstance advanceWorkflowInstance(Long instanceId, int expectedNodeIndex, String action, Long operatorUserId,
             String operator, String opinion, String updateBy, List<Long> additionalTargetAssigneeIds);
 
+    /** 质量监装放行未启用监装时，允许从固定审批节点直接办结。 */
+    SysWorkflowInstance advanceWorkflowInstance(Long instanceId, int expectedNodeIndex, String action, Long operatorUserId,
+            String operator, String opinion, String updateBy, List<Long> additionalTargetAssigneeIds,
+            Integer directEndNodeIndex);
+
     /**
      * 为当前会签节点幂等追加办理人。
      *
@@ -109,6 +114,9 @@ public interface ISysWorkflowInstanceService
 
     JSONObject previewSubmit(Integer formKey, Long businessId, Long userId);
 
+    /** 按提交时尚未保存的监装选择预览固定结束节点。 */
+    JSONObject previewSubmit(Integer formKey, Long businessId, Long userId, Integer directEndNodeIndex);
+
     /** 查询当前业务记录在指定页面场景下可展示、可点击的流程运行时动作。 */
     JSONObject selectWorkflowRuntimeActions(Integer formKey, Long businessId, Long instanceId, String scene, Long userId);
 
@@ -122,6 +130,10 @@ public interface ISysWorkflowInstanceService
     /** 按节点回退配置退回到指定历史节点，并保存重新提交上下文。 */
     SysWorkflowInstance rollbackWorkflowInstance(Long instanceId, int expectedNodeIndex, String targetNodeCode,
             Long operatorUserId, String operator, String opinion, String updateBy);
+
+    /** 流程管理员将已完成的质量监装放行退回到实际办结前节点。 */
+    SysWorkflowInstance reopenCompletedQualityRelease(Long instanceId, Long operatorUserId, String operator,
+            String opinion, String updateBy);
 
     /** 由当前启用配置的流程管理员终止运行中实例，并取消当前待办。 */
     SysWorkflowInstance terminateWorkflowInstance(Long instanceId, Long operatorUserId, String operator,

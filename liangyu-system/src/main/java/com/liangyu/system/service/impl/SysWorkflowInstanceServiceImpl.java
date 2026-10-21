@@ -114,12 +114,15 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
 
     private final SysWorkflowBusinessScopeMapper workflowBusinessScopeMapper;
 
+    private final WorkflowRoleReferenceValidator workflowRoleReferenceValidator;
+
     @Autowired
     public SysWorkflowInstanceServiceImpl(SysWorkflowConfigMapper workflowConfigMapper,
             SysWorkflowInstanceMapper workflowInstanceMapper, SysWorkflowConfigSnapshotMapper workflowConfigSnapshotMapper,
             SysUserMapper userMapper, SysWorkflowTaskMapper workflowTaskMapper, SysWorkflowLogMapper workflowLogMapper,
             SysNotificationMapper notificationMapper, SysWorkflowMessageMapper workflowMessageMapper,
-            SysWorkflowBusinessScopeMapper workflowBusinessScopeMapper)
+            SysWorkflowBusinessScopeMapper workflowBusinessScopeMapper,
+            WorkflowRoleReferenceValidator workflowRoleReferenceValidator)
     {
         this.workflowConfigMapper = workflowConfigMapper;
         this.workflowInstanceMapper = workflowInstanceMapper;
@@ -130,6 +133,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         this.workflowLogMapper = workflowLogMapper;
         this.workflowMessageMapper = workflowMessageMapper;
         this.workflowBusinessScopeMapper = workflowBusinessScopeMapper;
+        this.workflowRoleReferenceValidator = workflowRoleReferenceValidator;
     }
 
     @Override
@@ -180,6 +184,8 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         {
             throw new ServiceException("版本号已在该流程历史发布中使用，请更换版本号");
         }
+        workflowRoleReferenceValidator.validateRoleReferences(config.getConfigJson(),
+                requireFormKey(config.getFormKey(), config.getFormType()));
         // 发布时把办理人和抄送人解析为用户快照，后续组织调整不影响已启动实例。
         String snapshot = freezeAssigneeSnapshot(config.getConfigJson());
         SysWorkflowConfigSnapshot published = new SysWorkflowConfigSnapshot();
@@ -579,6 +585,16 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     public SysWorkflowInstance advanceWorkflowInstance(Long instanceId, int expectedNodeIndex, String action, Long operatorUserId,
             String operator, String opinion, String updateBy, List<Long> additionalTargetAssigneeIds)
     {
+        return advanceWorkflowInstance(instanceId, expectedNodeIndex, action, operatorUserId,
+                operator, opinion, updateBy, additionalTargetAssigneeIds, null);
+    }
+
+    @Override
+    @Transactional
+    public SysWorkflowInstance advanceWorkflowInstance(Long instanceId, int expectedNodeIndex, String action, Long operatorUserId,
+            String operator, String opinion, String updateBy, List<Long> additionalTargetAssigneeIds,
+            Integer directEndNodeIndex)
+    {
         // 行锁与 expectedNodeIndex 双重拦截重复提交；任务状态决定操作者是否仍可办理。
         SysWorkflowInstance instance = requireLocked(instanceId);
         requireExpectedNode(instance, expectedNodeIndex);
@@ -643,7 +659,9 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         }
         int currentNodeIndex = instance.getCurrentNodeIndex() == null ? 0 : instance.getCurrentNodeIndex();
         JSONObject rollbackContext = activeRollbackContext(instance);
-        int nextIndex = nextNodeIndexForAdvance(instance, rollbackContext, currentNodeIndex);
+        int nextIndex = directEndNodeIndex == null
+                ? nextNodeIndexForAdvance(instance, rollbackContext, currentNodeIndex)
+                : requireQualityReleaseDirectEnd(instance, nodes, currentNodeIndex, directEndNodeIndex);
         boolean consumeRollbackContext = rollbackContext != null
                 && currentNodeIndex == rollbackContext.getIntValue("toNodeIndex");
         if (nextIndex >= nodes.size() || isEndNode(nodes.getJSONObject(nextIndex)))
@@ -1241,6 +1259,12 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     @Override
     public JSONObject previewSubmit(Integer formKey, Long businessId, Long userId)
     {
+        return previewSubmit(formKey, businessId, userId, null);
+    }
+
+    @Override
+    public JSONObject previewSubmit(Integer formKey, Long businessId, Long userId, Integer directEndNodeIndex)
+    {
         formKey = requireFormKey(formKey);
         if (businessId == null)
         {
@@ -1284,7 +1308,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
                 return previewStayOnCurrentNode(current, currentIndex, pending, userId);
             }
         }
-        return previewAdvanceTarget(instance, nodes, currentIndex);
+        return previewAdvanceTarget(instance, nodes, currentIndex, directEndNodeIndex);
     }
 
     @Override
@@ -1327,6 +1351,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
                 workflowActionLabel(WORKFLOW_ACTION_REJECT), running, pendingAssignee,
                 WORKFLOW_ACTION_VARIANT_DANGER);
         appendRollbackRuntimeAction(actions, nodes, current, currentIndex, running, pendingAssignee);
+        appendCompletedQualityReleaseRollbackAction(actions, instance, nodes, formKey, userId);
         appendWithdrawRuntimeAction(actions, current, instance, userId, running);
         appendPendingRuntimeAction(actions, current, WORKFLOW_ACTION_GENERATE_NOTICE, "建通知单",
                 running, pendingAssignee, WORKFLOW_ACTION_VARIANT_DEFAULT);
@@ -1529,6 +1554,22 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         return values;
     }
 
+    /** 完成节点没有待办，只有流程管理员可以重新打开最后实际执行的办理节点。 */
+    private void appendCompletedQualityReleaseRollbackAction(JSONArray actions, SysWorkflowInstance instance,
+            JSONArray nodes, Integer formKey, Long userId)
+    {
+        if (instance == null || !BusinessFormKey.QUALITY_RELEASE.code().equals(formKey)
+                || !Integer.valueOf(WorkflowInstanceStatus.COMPLETED.getCode()).equals(instance.getInstanceStatus())
+                || !isWorkflowManager(formKey, userId))
+        {
+            return;
+        }
+        int target = completedQualityReleaseReturnIndex(instance, nodes);
+        appendRuntimeAction(actions, WORKFLOW_ACTION_ROLLBACK, workflowActionLabel(WORKFLOW_ACTION_ROLLBACK),
+                true, "", WORKFLOW_ACTION_PLACEMENT_MORE, WORKFLOW_ACTION_VARIANT_DANGER,
+                runtimeTargetOptions(nodes, List.of(target)));
+    }
+
     private void appendWithdrawRuntimeAction(JSONArray actions, JSONObject current,
             SysWorkflowInstance instance, Long userId, boolean running)
     {
@@ -1642,10 +1683,13 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         return preview;
     }
 
-    private JSONObject previewAdvanceTarget(SysWorkflowInstance instance, JSONArray nodes, int currentIndex)
+    private JSONObject previewAdvanceTarget(SysWorkflowInstance instance, JSONArray nodes, int currentIndex,
+            Integer directEndNodeIndex)
     {
         JSONObject rollbackContext = activeRollbackContext(instance);
-        int targetIndex = nextNodeIndexForAdvance(instance, rollbackContext, currentIndex);
+        int targetIndex = directEndNodeIndex == null
+                ? nextNodeIndexForAdvance(instance, rollbackContext, currentIndex)
+                : requireQualityReleaseDirectEnd(instance, nodes, currentIndex, directEndNodeIndex);
         JSONObject current = nodes.getJSONObject(currentIndex);
         JSONObject preview = previewBase(current, currentIndex, false);
         if (targetIndex >= nodes.size())
@@ -1854,6 +1898,73 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
                 0, operatorUserId, operator, WorkflowLogEventType.ROLLBACK.getLabel(), normalizedOpinion);
         insertCancelledLogs(instance, task, cancelledTasks, operator);
         return instance;
+    }
+
+    /** 从办结日志恢复本业务的实际上一节点，并为其开启新的办理轮次。 */
+    @Override
+    @Transactional
+    public SysWorkflowInstance reopenCompletedQualityRelease(Long instanceId, Long operatorUserId, String operator,
+            String opinion, String updateBy)
+    {
+        String normalizedOpinion = normalizeOpinion(opinion);
+        if (StringUtils.isEmpty(normalizedOpinion))
+        {
+            throw new ServiceException("回退原因不能为空");
+        }
+        SysWorkflowInstance instance = requireLocked(instanceId);
+        if (!BusinessFormKey.QUALITY_RELEASE.code().equals(normalizeInstanceFormKey(instance))
+                || !Integer.valueOf(WorkflowInstanceStatus.COMPLETED.getCode()).equals(instance.getInstanceStatus())
+                || !isWorkflowManager(instance.getFormKey(), operatorUserId))
+        {
+            throw new ServiceException("当前用户无权回退已完成流程");
+        }
+        JSONArray nodes = readNodes(instance.getConfigSnapshot());
+        int targetIndex = completedQualityReleaseReturnIndex(instance, nodes);
+        JSONObject targetNode = nodes.getJSONObject(targetIndex);
+        SysWorkflowTask logTask = transientTask(instance);
+        prepareNodeEntryAssignees(instance, targetNode, targetIndex,
+                OPERATOR_STRATEGY_ALL.equals(operatorStrategy(targetNode)));
+        instance.setInstanceStatus(WorkflowInstanceStatus.RUNNING.getCode());
+        instance.setCurrentAction(WORKFLOW_ACTION_ROLLBACK);
+        instance.setRollbackContextJson(null);
+        instance.setRemark(trim(operator));
+        instance.setUpdateBy(updateBy);
+        applyNode(instance, nodes, targetIndex);
+        setTaskTarget(logTask, instance);
+        workflowInstanceMapper.updateWorkflowInstance(instance);
+        createNodeTasks(instance, targetNode, true);
+        createCcNotificationTasks(instance, targetNode, targetIndex, instance.getCurrentNodeRound(),
+                WorkflowCcTiming.NODE_ENTERED);
+        insertLog(instance, logTask, WorkflowLogEventType.ROLLBACK, WorkflowLogResultType.ROLLED_BACK,
+                0, operatorUserId, operator, "已完成流程回退", normalizedOpinion);
+        return instance;
+    }
+
+    private int completedQualityReleaseReturnIndex(SysWorkflowInstance instance, JSONArray nodes)
+    {
+        int endIndex = nodes.size() - 1;
+        if (endIndex != 9 || !"COMPLETED".equals(nodeCode(nodes.getJSONObject(endIndex), endIndex)))
+        {
+            throw new ServiceException("质量监装放行完成节点配置不正确");
+        }
+        List<SysWorkflowLog> logs = workflowLogMapper.selectWorkflowLogsByInstanceId(instance.getInstanceId());
+        SysWorkflowLog latest = null;
+        for (SysWorkflowLog log : logs == null ? List.<SysWorkflowLog>of() : logs)
+        {
+            if (log != null && "COMPLETED".equals(log.getToNodeCode())
+                    && Integer.valueOf(WorkflowLogResultType.ADVANCED.getCode()).equals(log.getResultType())
+                    && isForwardSubmitLog(log)
+                    && (latest == null || log.getLogId() > latest.getLogId()))
+            {
+                latest = log;
+            }
+        }
+        int target = latest == null || latest.getNodeIndex() == null ? -1 : latest.getNodeIndex();
+        if ((target != 4 && target != 8) || !"COMPLETED".equals(instance.getCurrentNodeCode()))
+        {
+            throw new ServiceException("未找到流程完成前实际办理的节点");
+        }
+        return target;
     }
 
     /** 由流程管理员终止运行中实例，并在同一事务取消待办和写入审计日志。 */
@@ -2615,6 +2726,20 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             return rollbackContext.getIntValue("fromNodeIndex");
         }
         return currentNodeIndex + 1;
+    }
+
+    /** 唯一允许跳跃的业务分支：监造专员审批后直接到固定结束节点。 */
+    private int requireQualityReleaseDirectEnd(SysWorkflowInstance instance, JSONArray nodes, int currentIndex,
+            Integer requestedEndIndex)
+    {
+        if (!BusinessFormKey.QUALITY_RELEASE.code().equals(normalizeInstanceFormKey(instance))
+                || currentIndex != 4 || requestedEndIndex == null || requestedEndIndex != 9
+                || nodes.size() != 10 || !"SUPERVISION_SPECIALIST_APPROVAL".equals(nodeCode(nodes.getJSONObject(4), 4))
+                || !"COMPLETED".equals(nodeCode(nodes.getJSONObject(9), 9)))
+        {
+            throw new ServiceException("质量监装放行跳过节点配置不正确");
+        }
+        return requestedEndIndex;
     }
 
     private boolean shouldUseHistoricalAllAssignees(JSONObject rollbackContext, int currentNodeIndex, JSONObject targetNode)

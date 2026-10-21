@@ -482,7 +482,7 @@ public final class TableConfigurationRegistry
                 "progress", "compilerUserName", "compileDate");
         registerWhitelist(tables, "plan-quality-monitor-release", "质量监装放行",
                 "releaseNo", "projectName", "contractNo", "purchasePackageNo",
-                "boxNo", "supplier", "releaseConclusion", "enableMonitor", "updateTime", "status");
+                "boxNo", "supplier", "releaseConclusion", "enableMonitor", "currentNodeName", "updateTime", "status");
         register(tables, createProductionScheduleDefinition());
         register(tables, createProductionScheduleDetailDefinition());
         registerWhitelist(tables, "work-contact-internal-contact", "工作联系单",

@@ -250,7 +250,7 @@ class TableConfigurationRegistryTest
     {
         String tableName = "plan-quality-monitor-release";
         assertEquals(Set.of("releaseNo", "projectName", "contractNo", "purchasePackageNo",
-                "boxNo", "supplier", "releaseConclusion", "enableMonitor", "updateTime", "status"),
+                "boxNo", "supplier", "releaseConclusion", "enableMonitor", "currentNodeName", "updateTime", "status"),
                 TableConfigurationRegistry.getRegisteredColumnKeys(tableName));
         for (String excluded : List.of("action", "__sfj_table_filler__", "manufacturer", "initiator"))
         {
