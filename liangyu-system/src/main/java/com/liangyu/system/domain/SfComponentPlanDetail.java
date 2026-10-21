@@ -43,9 +43,8 @@ public class SfComponentPlanDetail extends BaseEntity
     @Size(max = 100, message = "产品类型长度不能超过100个字符")
     private String productType;
 
-    /** 参考图号 */
+    /** 参考图号，选填；未填写时由服务层归一化为空字符串 */
     @Excel(name = "参考图号")
-    @NotBlank(message = "参考图号不能为空")
     @Size(max = 100, message = "参考图号长度不能超过100个字符")
     private String refDrawingNo;
 

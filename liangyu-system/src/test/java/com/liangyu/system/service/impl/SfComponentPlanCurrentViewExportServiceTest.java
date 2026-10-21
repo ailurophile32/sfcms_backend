@@ -77,11 +77,122 @@ class SfComponentPlanCurrentViewExportServiceTest
             .filter(item -> "productType".equals(item.get("field"))).findFirst().orElseThrow();
         Map<String, Object> component = headers.stream()
             .filter(item -> "componentName".equals(item.get("field"))).findFirst().orElseThrow();
+        Map<String, Object> drawing = headers.stream()
+            .filter(item -> "refDrawingNo".equals(item.get("field"))).findFirst().orElseThrow();
 
         assertEquals("产品类型", productType.get("label"));
         assertEquals(true, productType.get("required"));
         assertEquals("部件", component.get("label"));
         assertEquals(List.of("部件", "名称"), component.get("aliases"));
+        assertEquals(false, drawing.get("required"));
+        assertTrue(drawing.get("comment").toString().startsWith("选填"));
+    }
+
+    /** 验证编辑入参允许缺省、空串及空白图号，仍保留长度限制。 */
+    @Test
+    void optionalDrawingPassesBeanAndServiceValidation()
+    {
+        try (var factory = jakarta.validation.Validation.buildDefaultValidatorFactory())
+        {
+            var validator = factory.getValidator();
+            for (String drawing : new String[] {null, "", "   ", "D".repeat(100)})
+            {
+                SfComponentPlanDetail row = detail(1L, 7L, "A-001");
+                row.setRefDrawingNo(drawing);
+                assertTrue(validator.validate(row).isEmpty());
+                org.springframework.test.util.ReflectionTestUtils.invokeMethod(service, "normalizeDetail", row);
+                org.springframework.test.util.ReflectionTestUtils.invokeMethod(service, "validateDetail", row);
+                assertEquals(drawing == null ? "" : drawing.trim(), row.getRefDrawingNo());
+            }
+            SfComponentPlanDetail row = detail(1L, 7L, "A-001");
+            row.setRefDrawingNo("D".repeat(101));
+            assertTrue(validator.validate(row).stream()
+                .anyMatch(error -> "refDrawingNo".equals(error.getPropertyPath().toString())));
+            ServiceException error = assertThrows(ServiceException.class,
+                () -> org.springframework.test.util.ReflectionTestUtils.invokeMethod(service, "validateDetail", row));
+            assertEquals("参考图号长度不能超过100个字符", error.getMessage());
+        }
+    }
+
+    /** 解析真实的两种 Excel 格式，覆盖省略列、空值、旧别名和重复明细。 */
+    @Test
+    @SuppressWarnings("unchecked")
+    void importAcceptsOptionalDrawingAndKeepsDuplicateAndLengthChecks() throws Exception
+    {
+        SfDictData workArea = new SfDictData();
+        workArea.setDictValue("assembly");
+        workArea.setDictLabel("装配工区");
+        workArea.setStatus("0");
+        SfDictData process = new SfDictData();
+        process.setDictValue("assembly");
+        process.setDictLabel("装配");
+        process.setStatus("0");
+        for (boolean xlsx : new boolean[] {true, false})
+        {
+            for (String header : new String[] {"参考图号", "图号", null})
+            {
+                for (String drawing : new String[] {"", "   ", "DWG-001", "D".repeat(101)})
+                {
+                    try (Workbook workbook = xlsx ? new XSSFWorkbook() : new org.apache.poi.hssf.usermodel.HSSFWorkbook();
+                        ByteArrayOutputStream output = new ByteArrayOutputStream())
+                    {
+                        Sheet sheet = workbook.createSheet("部套件计划");
+                        var labels = new java.util.ArrayList<>(List.of("工号", "产品类型", "部件", "工序简述",
+                            "开工日期", "完工日期", "工区"));
+                        var values = new java.util.ArrayList<>(List.of("A-001", "1000MW", "部套A", "装配",
+                            "2026-10-01", "2026-10-02", "装配工区"));
+                        if (header != null)
+                        {
+                            labels.add(2, header);
+                            values.add(2, drawing);
+                        }
+                        var headerRow = sheet.createRow(0);
+                        for (int i = 0; i < labels.size(); i++)
+                        {
+                            headerRow.createCell(i).setCellValue(labels.get(i));
+                        }
+                        for (int r = 1; r <= 2; r++)
+                        {
+                            var row = sheet.createRow(r);
+                            for (int i = 0; i < values.size(); i++)
+                            {
+                                row.createCell(i).setCellValue(values.get(i));
+                            }
+                        }
+                        workbook.write(output);
+                        Object parsed = org.springframework.test.util.ReflectionTestUtils.invokeMethod(service,
+                            "parseImportFile", output.toByteArray(), List.of(workArea), List.of(process));
+                        List<SfComponentPlanDetail> validRows = (List<SfComponentPlanDetail>)
+                            org.springframework.test.util.ReflectionTestUtils.getField(parsed, "validRows");
+                        List<Map<String, Object>> errors = (List<Map<String, Object>>)
+                            org.springframework.test.util.ReflectionTestUtils.getField(parsed, "errors");
+                        boolean tooLong = header != null && drawing.length() > 100;
+                        assertEquals(tooLong ? 0 : 1, validRows.size());
+                        assertEquals(tooLong ? 2 : 1, errors.size());
+                        assertTrue(errors.toString().contains(tooLong ? "参考图号长度不能超过100个字符" : "文件内存在重复明细"));
+                        if (!tooLong)
+                        {
+                            assertEquals(header == null ? "" : drawing.trim(), validRows.get(0).getRefDrawingNo());
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /** 下载模板的列批注必须同步说明选填规则。 */
+    @Test
+    void importTemplateMarksDrawingOptional() throws Exception
+    {
+        setField("importTemplateService", mock(SfImportTemplateService.class));
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        service.writeImportTemplate(response);
+        try (Workbook workbook = WorkbookFactory.create(new ByteArrayInputStream(response.getContentAsByteArray())))
+        {
+            var drawing = workbook.getSheet("部套件计划").getRow(0).getCell(2);
+            assertEquals("参考图号", drawing.getStringCellValue());
+            assertTrue(drawing.getCellComment().getString().getString().startsWith("选填"));
+        }
     }
 
     @Test
