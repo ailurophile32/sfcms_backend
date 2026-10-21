@@ -1,0 +1,95 @@
+package com.liangyu.system.mapper;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+
+import java.io.InputStream;
+import java.util.List;
+import java.util.UUID;
+import org.apache.ibatis.builder.xml.XMLMapperBuilder;
+import org.apache.ibatis.datasource.unpooled.UnpooledDataSource;
+import org.apache.ibatis.mapping.Environment;
+import org.apache.ibatis.session.Configuration;
+import org.apache.ibatis.session.SqlSessionFactoryBuilder;
+import org.apache.ibatis.transaction.jdbc.JdbcTransactionFactory;
+import org.junit.jupiter.api.Test;
+import com.liangyu.system.domain.SfNuclearQualityPlan;
+
+/**
+ * 核电质量计划草稿创建人可见性回归测试。
+ *
+ * 功能职责：通过真实 Mapper SQL 验证草稿按当前用户名隔离，非草稿保持现有可见性。
+ * 输入：包含 Alice、Bob 草稿及一条非草稿的内存数据库。
+ * 输出：Alice 只能查询到自己的草稿和非草稿记录。
+ * 约束：不为管理员或其他角色提供查看他人草稿的例外。
+ */
+class SfNuclearQualityPlanDraftVisibilityMapperTest
+{
+    @Test
+    void listOnlyReturnsCurrentUsersDraftAndExistingVisibleNonDrafts() throws Exception
+    {
+        var dataSource = new UnpooledDataSource("org.h2.Driver",
+                "jdbc:h2:mem:nqp_draft_visibility_" + UUID.randomUUID() + ";MODE=MySQL", "sa", "");
+        Configuration configuration = new Configuration(
+                new Environment("test", new JdbcTransactionFactory(), dataSource));
+        String resource = "mapper/system/SfNuclearQualityPlanMapper.xml";
+        try (InputStream input = getClass().getClassLoader().getResourceAsStream(resource))
+        {
+            assertNotNull(input);
+            new XMLMapperBuilder(input, configuration, resource, configuration.getSqlFragments()).parse();
+        }
+
+        try (var session = new SqlSessionFactoryBuilder().build(configuration).openSession(true);
+                var setup = session.getConnection().createStatement())
+        {
+            setup.execute("""
+                    create table sf_nuclear_quality_plan (
+                      plan_id bigint primary key, version_root_id bigint, previous_plan_id bigint,
+                      next_plan_id bigint, template_type int, product_type varchar(100),
+                      project_name varchar(200), plan_title varchar(200), plan_no varchar(100),
+                      subject varchar(200), revision varchar(100), status int, stage int,
+                      workflow_instance_id bigint, form_json varchar, attachment_json varchar,
+                      del_flag varchar(20), create_by varchar(100), create_time timestamp,
+                      update_by varchar(100), update_time timestamp, remark varchar(500))
+                    """);
+            setup.execute("""
+                    create table sf_cnnc_quality_plan_change (
+                      change_id bigint primary key, source_plan_id bigint, change_no varchar(100),
+                      del_flag varchar(20))
+                    """);
+            setup.execute("""
+                    create table sys_workflow_instance (
+                      instance_id bigint primary key, current_node_index int, current_node_type int,
+                      current_node_code varchar(100), current_node_name varchar(100),
+                      current_assignee_name varchar(100), del_flag varchar(20))
+                    """);
+            setup.execute("""
+                    create table sys_user (
+                      user_name varchar(100) primary key, nick_name varchar(100), del_flag varchar(20))
+                    """);
+            setup.execute("""
+                    insert into sf_nuclear_quality_plan
+                      (plan_id, template_type, plan_title, status, stage, del_flag, create_by)
+                    values
+                      (1, 0, 'Alice草稿', 0, 1, '0', 'alice'),
+                      (2, 0, 'Bob草稿', 0, 1, '0', 'bob'),
+                      (3, 0, '已提交计划', 1, 2, '0', 'bob')
+                    """);
+
+            SfNuclearQualityPlanMapper mapper = session.getMapper(SfNuclearQualityPlanMapper.class);
+            SfNuclearQualityPlan query = new SfNuclearQualityPlan();
+            query.getParams().put("currentUsername", "alice");
+            assertEquals(List.of(1L, 3L), mapper.selectNuclearQualityPlanList(query).stream()
+                    .map(SfNuclearQualityPlan::getPlanId).sorted().toList());
+
+            query.setStatus(0);
+            assertEquals(List.of(1L), mapper.selectNuclearQualityPlanList(query).stream()
+                    .map(SfNuclearQualityPlan::getPlanId).toList());
+
+            query.setStatus(null);
+            query.getParams().put("currentUsername", "admin");
+            assertEquals(List.of(3L), mapper.selectNuclearQualityPlanList(query).stream()
+                    .map(SfNuclearQualityPlan::getPlanId).toList());
+        }
+    }
+}

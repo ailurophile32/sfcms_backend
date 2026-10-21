@@ -52,7 +52,7 @@ public class SfNuclearQualityPlanController extends BaseController
     public TableDataInfo list(SfNuclearQualityPlan plan)
     {
         startNuclearQualityPlanListPage();
-        List<SfNuclearQualityPlan> list = planService.selectNuclearQualityPlanList(plan);
+        List<SfNuclearQualityPlan> list = planService.selectNuclearQualityPlanList(plan, getUsername());
         return getDataTable(list);
     }
 
@@ -88,7 +88,7 @@ public class SfNuclearQualityPlanController extends BaseController
     @GetMapping("/{planId}")
     public AjaxResult getInfo(@PathVariable Long planId)
     {
-        return success(planService.selectNuclearQualityPlanById(planId, SecurityUtils.getUserId()));
+        return success(planService.selectNuclearQualityPlanById(planId, SecurityUtils.getUserId(), getUsername()));
     }
 
     /** 查询任务历史和不可变流程日志。 */
@@ -96,6 +96,7 @@ public class SfNuclearQualityPlanController extends BaseController
     @GetMapping("/{planId}/workflowHistory")
     public AjaxResult workflowHistory(@PathVariable Long planId)
     {
+        planService.selectNuclearQualityPlanById(planId, SecurityUtils.getUserId(), getUsername());
         return success(planService.selectWorkflowHistory(planId));
     }
 
@@ -104,7 +105,7 @@ public class SfNuclearQualityPlanController extends BaseController
     @GetMapping("/{planId}/editRecords")
     public TableDataInfo editRecords(@PathVariable Long planId)
     {
-        planService.selectNuclearQualityPlanById(planId, SecurityUtils.getUserId());
+        planService.selectNuclearQualityPlanById(planId, SecurityUtils.getUserId(), getUsername());
         startPage();
         return getDataTable(planService.selectEditRecords(planId));
     }
@@ -114,6 +115,7 @@ public class SfNuclearQualityPlanController extends BaseController
     @GetMapping("/{planId}/editRecords/{recordId}")
     public AjaxResult editRecord(@PathVariable Long planId, @PathVariable Long recordId)
     {
+        planService.selectNuclearQualityPlanById(planId, SecurityUtils.getUserId(), getUsername());
         return success(planService.selectEditRecord(planId, recordId));
     }
 
@@ -134,7 +136,7 @@ public class SfNuclearQualityPlanController extends BaseController
     {
         // 动态办理权限只补充运行中单据的暂存，不借此开放普通草稿维护权限。
         if (!permissionService.hasPermi("planManagement:nuclearQualityPlan:edit")
-                && planService.selectNuclearQualityPlanById(plan.getPlanId(), SecurityUtils.getUserId())
+                && planService.selectNuclearQualityPlanById(plan.getPlanId(), SecurityUtils.getUserId(), getUsername())
                         .getWorkflowInstanceId() == null)
         {
             throw new ServiceException("当前用户没有草稿编辑权限");
@@ -165,7 +167,7 @@ public class SfNuclearQualityPlanController extends BaseController
     @GetMapping("/{planId}/versions")
     public TableDataInfo versions(@PathVariable Long planId)
     {
-        planService.selectNuclearQualityPlanById(planId, SecurityUtils.getUserId());
+        planService.selectNuclearQualityPlanById(planId, SecurityUtils.getUserId(), getUsername());
         startPage();
         return getDataTable(planService.selectVersionHistory(planId));
     }
@@ -187,7 +189,7 @@ public class SfNuclearQualityPlanController extends BaseController
     public AjaxResult submitPreview(@PathVariable Long planId)
     {
         return success(planService.previewNuclearQualityPlanSubmit(planId, SecurityUtils.getUserId(),
-                hasDraftSubmitPermission()));
+                hasDraftSubmitPermission(), getUsername()));
     }
 
     /** 保存必填驳回意见并驳回上一节点。 */
@@ -250,7 +252,7 @@ public class SfNuclearQualityPlanController extends BaseController
                 throw new ServiceException("导出参数不能为空", HttpStatus.BAD_REQUEST);
             }
             request.assertNoUnknownFields();
-            planService.exportCurrentView(response, request);
+            planService.exportCurrentView(response, request, getUsername());
             return null;
         }
         catch (ServiceException exception)

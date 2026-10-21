@@ -14,17 +14,19 @@ import java.util.Map;
 /** 核电质量计划业务服务，负责表单校验、导入及通用流程衔接。 */
 public interface ISfNuclearQualityPlanService
 {
-    /** 查询质量计划列表并补充当前流程摘要。 */
-    List<SfNuclearQualityPlan> selectNuclearQualityPlanList(SfNuclearQualityPlan plan);
+    /** 查询质量计划列表并按当前登录人隔离草稿。 */
+    List<SfNuclearQualityPlan> selectNuclearQualityPlanList(SfNuclearQualityPlan plan, String currentUsername);
 
-    /** 查询核电质量计划导出列表。 */
-    List<SfNuclearQualityPlanExportVo> selectNuclearQualityPlanExportList(SfNuclearQualityPlan plan);
+    /** 查询核电质量计划导出列表，沿用主列表草稿可见性。 */
+    List<SfNuclearQualityPlanExportVo> selectNuclearQualityPlanExportList(SfNuclearQualityPlan plan,
+            String currentUsername);
 
     /** 按当前可见列导出全部匹配或所选核电质量计划。 */
-    void exportCurrentView(HttpServletResponse response, SfNuclearQualityPlanCurrentViewExportRequest request);
+    void exportCurrentView(HttpServletResponse response, SfNuclearQualityPlanCurrentViewExportRequest request,
+            String currentUsername);
 
-    /** 查询详情并计算当前用户是否可办理。 */
-    SfNuclearQualityPlan selectNuclearQualityPlanById(Long planId, Long userId);
+    /** 查询详情，校验草稿创建人并计算当前用户是否可办理。 */
+    SfNuclearQualityPlan selectNuclearQualityPlanById(Long planId, Long userId, String currentUsername);
 
     /** 查询任务历史和只追加流程日志。 */
     JSONObject selectWorkflowHistory(Long planId);
@@ -63,7 +65,8 @@ public interface ISfNuclearQualityPlanService
             String operatorDisplayName, Long userId, boolean hasDraftSubmitPermission);
 
     /** 预览提交后将到达的待办节点和办理人。 */
-    JSONObject previewNuclearQualityPlanSubmit(Long planId, Long userId, boolean hasDraftSubmitPermission);
+    JSONObject previewNuclearQualityPlanSubmit(Long planId, Long userId, boolean hasDraftSubmitPermission,
+            String currentUsername);
 
     /** 保存退回意见并将流程退回上一节点。 */
     SfNuclearQualityPlan rejectNuclearQualityPlan(Long planId, SfNuclearQualityPlan plan, String operName,
