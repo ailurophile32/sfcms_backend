@@ -1,0 +1,5 @@
+{"file": "../docs/specs/2026-09-29-statistics-dashboard-spec.md", "reason": "已确认目标、测试边界和未决规则"}
+{"file": "../docs/tasks/statistics-dashboard/issues/03-pass-rate-contract.md", "reason": "本票行为、依赖和验收"}
+{"file": "../CONTEXT.md", "reason": "统一领域术语"}
+{"file": "../docs/requirements/sfjz/统计分析-需求决策记录.md", "reason": "保留已确认和暂缓决定"}
+{"file": "../docs/tasks/statistics-dashboard/decision-proposals.md", "reason": "前置核验证据和待确认规则，禁止把建议视为已确认业务契约"}

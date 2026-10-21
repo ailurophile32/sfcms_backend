@@ -1,0 +1,7 @@
+{"file": "../docs/specs/2026-09-29-statistics-dashboard-spec.md", "reason": "已批准规格"}
+{"file": "../docs/tasks/statistics-dashboard/README.md", "reason": "任务依赖索引"}
+{"file": "../docs/tasks/statistics-dashboard/source-investigation.md", "reason": "实际来源核验证据"}
+{"file": "../docs/tasks/statistics-dashboard/decision-proposals.md", "reason": "未决方案"}
+{"file": ".trellis/tasks/09-29-statistics-dashboard/design.md", "reason": "设计边界"}
+{"file": ".trellis/tasks/09-29-statistics-dashboard/implement.md", "reason": "执行清单"}
+{"file": "../docs/tasks/statistics-dashboard/01-witness-query-contract.md", "reason": "用户已确认的日期、计量、历史重算及首条接口契约"}

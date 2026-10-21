@@ -1,0 +1,43 @@
+{
+  "id": "statistics-08-internal-witness-first-slice",
+  "name": "statistics-08-internal-witness-first-slice",
+  "title": "08 — 打通厂内见证量查询与来源下钻",
+  "description": "对应已批准本地统计工单；按真实依赖和业务决策门禁推进，不因建任务而视为完成。",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": "statistics",
+  "package": null,
+  "priority": "P2",
+  "creator": "hyh",
+  "assignee": "hyh",
+  "createdAt": "2026-09-29",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "master",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": "09-29-statistics-dashboard",
+  "relatedFiles": [
+    "../docs/specs/2026-09-29-statistics-dashboard-spec.md",
+    "../docs/tasks/statistics-dashboard/issues/08-internal-witness-first-slice.md",
+    "../docs/acceptance/statistics-dashboard/README.md",
+    "../docs/acceptance/statistics-dashboard/reproduce.md"
+  ],
+  "notes": "实现及隔离验收通过：后端25项、前端8项、真实Chromium10组及生产构建；页面运行异常0。全库tsc仍有其他模块90行诊断。尚待真实登录/菜单SQL/原业务详情/实际MySQL性能验收，未提交。",
+  "meta": {
+    "ticket_number": "08",
+    "approved_at": "2026-09-29",
+    "blocked_by": [
+      "09-29-statistics-01-witness-query-contract"
+    ],
+    "execution_state": "implemented_isolated_acceptance_passed_pending_deployment",
+    "repositories": [
+      "sfjzcms",
+      "sfjzcms_ui"
+    ],
+    "external_blocker": null
+  }
+}

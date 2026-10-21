@@ -1,0 +1,55 @@
+{
+  "id": "statistics-dashboard",
+  "name": "statistics-dashboard",
+  "title": "统计分析：监造管理看板、明细下钻与月报导出",
+  "description": "用户已批准15张本地工单实施并要求创建Trellis记录；父任务跟踪依赖和整体验收，业务未决规则仍须按子任务确认，不连接GitHub。",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": "statistics",
+  "package": null,
+  "priority": "P2",
+  "creator": "hyh",
+  "assignee": "hyh",
+  "createdAt": "2026-09-29",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "master",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [
+    "09-29-statistics-01-witness-query-contract",
+    "09-29-statistics-02-product-capacity-contract",
+    "09-29-statistics-03-pass-rate-contract",
+    "09-29-statistics-04-contact-statistics-contract",
+    "09-29-statistics-05-rca-statistics-contract",
+    "09-29-statistics-06-monthly-report-contract",
+    "09-29-statistics-07-unit-scope-customer-decision",
+    "09-29-statistics-08-internal-witness-first-slice",
+    "09-29-statistics-09-supplier-witness-overview-slice",
+    "09-29-statistics-10-product-capacity-slice",
+    "09-29-statistics-11-pass-rate-slice",
+    "09-29-statistics-12-contact-statistics-slice",
+    "09-29-statistics-13-rca-statistics-slice",
+    "09-29-statistics-14-unit-count-slice",
+    "09-29-statistics-15-monthly-pdf-complete-slice"
+  ],
+  "parent": null,
+  "relatedFiles": [
+    "../docs/specs/2026-09-29-statistics-dashboard-spec.md",
+    "../docs/tasks/statistics-dashboard/README.md",
+    "../docs/tasks/statistics-dashboard/2026-09-29-prototype-alignment.md"
+  ],
+  "notes": "原型对齐已实施：总览/厂内见证计划/供方见证计划，蓝绿配色，真实统计API、计划存量、原台账权限计数；修复contactScope筛选未生效。统计后端27+联系单18+前端12+浏览器11通过，构建通过；全库tsc仍有其他模块问题。8080未加载统计API(404)，现场重启与验收待完成。通过率/产品/月报等原未决项继续保留，整体不完成；无GitHub、无提交。",
+  "meta": {
+    "approved_at": "2026-09-29",
+    "repositories": [
+      "sfjzcms",
+      "sfjzcms_ui"
+    ],
+    "expected_ticket_count": 15,
+    "expected_dependency_count": 17,
+    "local_only": true
+  }
+}
