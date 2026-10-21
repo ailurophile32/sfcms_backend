@@ -23,19 +23,22 @@ import com.liangyu.system.domain.SfDictData;
 import com.liangyu.system.domain.SfInternalWitnessPlan;
 import com.liangyu.system.domain.SfSupervisionAgreement;
 import com.liangyu.system.domain.SfWitnessPointTemplate;
+import com.liangyu.system.domain.dto.SfInternalWitnessAgreementCreateRequest;
+import com.liangyu.system.enums.SfAgreementMatchedPlanSourceType;
+import com.liangyu.system.enums.SfInternalWitnessPlanSourceType;
+import com.liangyu.system.mapper.SfInternalWitnessPlanMapper;
 import com.liangyu.system.mapper.SfSupervisionAgreementMapper;
 import com.liangyu.system.mapper.SfWitnessPointTemplateMapper;
 import com.liangyu.system.mapper.SysUserMapper;
 import com.liangyu.system.service.ISfDictDataService;
 
 /**
- * 从监造协议加载厂内见证候选点的查询次数回归测试。
+ * 从监造协议加载厂内见证候选点的双计划来源回归测试。
  *
- * 功能职责：验证候选加载不再按模板逐条回查字典、不再额外执行 count 查询、只读取协议精简字段，
- *           同时候选快照内容与优化前保持一致。
- * 输入：一条有效监造协议、同产品类型的多条见证点模板和三类字典。
- * 输出：候选见证点列表及各 Mapper/字典服务的调用次数。
- * 约束：不连接数据库，仅验证 Service 层的查询编排。
+ * 功能职责：验证生产调度与部套件明细按五字段精确匹配、日期计算、来源追溯及创建前重校验。
+ * 输入：一条有效监造协议、见证点模板、两类计划明细和三类字典。
+ * 输出：逐计划明细候选、稳定来源键及失效候选错误。
+ * 约束：不连接数据库，仅验证 Service 层的查询与匹配编排。
  */
 class SfInternalWitnessAgreementPointOptionsTest
 {
@@ -47,6 +50,8 @@ class SfInternalWitnessAgreementPointOptionsTest
 
     private SfWitnessPointTemplateMapper templateMapper;
 
+    private SfInternalWitnessPlanMapper internalWitnessPlanMapper;
+
     private ISfDictDataService dictDataService;
 
     @BeforeEach
@@ -54,11 +59,13 @@ class SfInternalWitnessAgreementPointOptionsTest
     {
         agreementMapper = mock(SfSupervisionAgreementMapper.class);
         templateMapper = mock(SfWitnessPointTemplateMapper.class);
+        internalWitnessPlanMapper = mock(SfInternalWitnessPlanMapper.class);
         dictDataService = mock(ISfDictDataService.class);
         SysUserMapper userMapper = mock(SysUserMapper.class);
         service = new SfInternalWitnessPlanServiceImpl();
         ReflectionTestUtils.setField(service, "supervisionAgreementMapper", agreementMapper);
         ReflectionTestUtils.setField(service, "witnessPointTemplateMapper", templateMapper);
+        ReflectionTestUtils.setField(service, "internalWitnessPlanMapper", internalWitnessPlanMapper);
         ReflectionTestUtils.setField(service, "dictDataService", dictDataService);
         ReflectionTestUtils.setField(service, "sysUserMapper", userMapper);
 
@@ -73,14 +80,18 @@ class SfInternalWitnessAgreementPointOptionsTest
     }
 
     @Test
-    void loadsEachDictTypeOnceRegardlessOfTemplateCount()
+    void loadsEachDictTypeOnceRegardlessOfCandidateCount()
     {
         List<SfWitnessPointTemplate> templates = new ArrayList<>();
+        List<SfInternalWitnessPlan> sourceRows = new ArrayList<>();
         for (long i = 1; i <= TEMPLATE_COUNT; i++)
         {
-            templates.add(template(i, null, null, null));
+            templates.add(template(i, "定子" + i, "P01", null, null, null, 3));
+            sourceRows.add(source(SfAgreementMatchedPlanSourceType.DISPATCH_PLAN, 10L, 1000L + i,
+                    "30万水冷", "定子" + i, "P01", "1", date(2026, Calendar.JANUARY, 10)));
         }
         when(templateMapper.selectTemplatesByProductType("30万水冷")).thenReturn(templates);
+        when(internalWitnessPlanMapper.selectAgreementRelatedPlanRows("J-001")).thenReturn(sourceRows);
 
         List<SfInternalWitnessPlan> points = service.selectAgreementPointOptions(1L);
 
@@ -95,19 +106,76 @@ class SfInternalWitnessAgreementPointOptionsTest
         assertEquals("下线", first.getPlanProcessName());
         assertEquals("下线见证", first.getWitnessPointName());
         assertEquals("定子", first.getWorkAreaName());
-        assertEquals("agreement:1:template:1", first.getSourceRowKey());
-        assertEquals("J-001", first.getJobNo());
-        assertEquals("项目A", first.getProjectName());
-        assertEquals(0, first.getPlanBasis());
-        assertEquals("张三", first.getOwnerDisplayName());
+        assertEquals("agreement:1:dispatch:10:1001:template:1", first.getSourceRowKey());
+        assertEquals("生产调度计划", first.getMatchedPlanSourceLabel());
+        assertEquals(1001L, first.getSourceDetailId());
+        assertEquals(SfInternalWitnessPlanSourceType.SUPERVISION_AGREEMENT.getCode(), first.getSourceType());
+        assertEquals(1L, first.getSourcePlanId());
+        assertEquals(date(2026, Calendar.JANUARY, 10), first.getPlanFinishDate());
         assertEquals(date(2026, Calendar.JANUARY, 13), first.getPlannedWitnessDate());
+    }
+
+    @Test
+    void keepsBothSourcesAndMultipleDetailsPerTemplateWithPositiveAndNegativeOffsets()
+    {
+        SfWitnessPointTemplate after = template(1L, "定子", "P01", "工序", "见证点", "工区", 3);
+        SfWitnessPointTemplate before = template(2L, "定子", "P01", "工序", "另一见证点", "工区", -2);
+        when(templateMapper.selectTemplatesByProductType("30万水冷")).thenReturn(List.of(after, before));
+        when(internalWitnessPlanMapper.selectAgreementRelatedPlanRows("J-001")).thenReturn(List.of(
+                source(SfAgreementMatchedPlanSourceType.DISPATCH_PLAN, 10L, 101L,
+                        "30万水冷", "定子", "P01", "1", date(2026, Calendar.JANUARY, 10)),
+                source(SfAgreementMatchedPlanSourceType.DISPATCH_PLAN, 10L, 102L,
+                        "30万水冷", "定子", "P01", "1", date(2026, Calendar.JANUARY, 12)),
+                source(SfAgreementMatchedPlanSourceType.COMPONENT_PLAN, 20L, 201L,
+                        "30万水冷", "定子", "P01", "1", date(2026, Calendar.JANUARY, 8))));
+
+        List<SfInternalWitnessPlan> points = service.selectAgreementPointOptions(1L);
+
+        assertEquals(6, points.size());
+        assertEquals(List.of("生产调度计划", "生产调度计划", "生产调度计划", "生产调度计划", "部套件计划", "部套件计划"),
+                points.stream().map(SfInternalWitnessPlan::getMatchedPlanSourceLabel).toList());
+        assertEquals("agreement:1:dispatch:10:101:template:1", points.get(0).getSourceRowKey());
+        assertEquals("agreement:1:dispatch:10:102:template:1", points.get(2).getSourceRowKey());
+        assertEquals("agreement:1:component:20:201:template:1", points.get(4).getSourceRowKey());
+        assertEquals(date(2026, Calendar.JANUARY, 13), points.get(0).getPlannedWitnessDate());
+        assertEquals(date(2026, Calendar.JANUARY, 8), points.get(1).getPlannedWitnessDate());
+        assertEquals(date(2026, Calendar.JANUARY, 11), points.get(4).getPlannedWitnessDate());
+        assertEquals(date(2026, Calendar.JANUARY, 6), points.get(5).getPlannedWitnessDate());
+    }
+
+    @Test
+    void excludesEveryFiveFieldMismatchAndHistoricalBlankComponentProductType()
+    {
+        when(templateMapper.selectTemplatesByProductType("30万水冷"))
+                .thenReturn(List.of(template(1L, "定子", "P01", "工序", "见证点", "工区", 0)));
+        when(internalWitnessPlanMapper.selectAgreementRelatedPlanRows("J-001")).thenReturn(List.of(
+                source(SfAgreementMatchedPlanSourceType.DISPATCH_PLAN, 10L, 100L,
+                        "30万水冷", "定子", "P01", "1", date(2026, Calendar.JANUARY, 10)),
+                source(SfAgreementMatchedPlanSourceType.DISPATCH_PLAN, 10L, 101L,
+                        "30万水冷", "转子", "P01", "1", date(2026, Calendar.JANUARY, 10)),
+                source(SfAgreementMatchedPlanSourceType.DISPATCH_PLAN, 10L, 102L,
+                        "30万水冷", "定子", "P02", "1", date(2026, Calendar.JANUARY, 10)),
+                source(SfAgreementMatchedPlanSourceType.DISPATCH_PLAN, 10L, 103L,
+                        "30万水冷", "定子", "P01", "2", date(2026, Calendar.JANUARY, 10)),
+                source(SfAgreementMatchedPlanSourceType.DISPATCH_PLAN, 10L, 104L,
+                        "60万水氢冷", "定子", "P01", "1", date(2026, Calendar.JANUARY, 10)),
+                source(SfAgreementMatchedPlanSourceType.COMPONENT_PLAN, 20L, 201L,
+                        "", "定子", "P01", "1", date(2026, Calendar.JANUARY, 10))));
+
+        List<SfInternalWitnessPlan> points = service.selectAgreementPointOptions(1L);
+
+        assertEquals(1, points.size());
+        assertEquals(100L, points.get(0).getSourceDetailId());
     }
 
     @Test
     void skipsDictLookupWhenTemplateAlreadyStoresNames()
     {
         when(templateMapper.selectTemplatesByProductType("30万水冷"))
-                .thenReturn(List.of(template(1L, "模板工序名", "模板见证点名", "模板工区名")));
+                .thenReturn(List.of(template(1L, "定子", "P01", "模板工序名", "模板见证点名", "模板工区名", 3)));
+        when(internalWitnessPlanMapper.selectAgreementRelatedPlanRows("J-001")).thenReturn(List.of(
+                source(SfAgreementMatchedPlanSourceType.DISPATCH_PLAN, 10L, 101L,
+                        "30万水冷", "定子", "P01", "1", date(2026, Calendar.JANUARY, 10))));
 
         SfInternalWitnessPlan point = service.selectAgreementPointOptions(1L).get(0);
 
@@ -120,11 +188,49 @@ class SfInternalWitnessAgreementPointOptionsTest
     @Test
     void fallsBackToValueWhenDictHasNoMatch()
     {
-        SfWitnessPointTemplate unknown = template(1L, null, null, null);
-        unknown.setPlanProcessValue("P99");
+        SfWitnessPointTemplate unknown = template(1L, "定子", "P99", null, null, null, 0);
         when(templateMapper.selectTemplatesByProductType("30万水冷")).thenReturn(List.of(unknown));
+        when(internalWitnessPlanMapper.selectAgreementRelatedPlanRows("J-001")).thenReturn(List.of(
+                source(SfAgreementMatchedPlanSourceType.DISPATCH_PLAN, 10L, 101L,
+                        "30万水冷", "定子", "P99", "1", date(2026, Calendar.JANUARY, 10))));
 
         assertEquals("P99", service.selectAgreementPointOptions(1L).get(0).getPlanProcessName());
+    }
+
+    @Test
+    void rejectsCandidateThatNoLongerMatchesAtCreateTime()
+    {
+        when(templateMapper.selectTemplatesByProductType("30万水冷"))
+                .thenReturn(List.of(template(1L, "定子", "P01", "工序", "见证点", "工区", 0)));
+        when(internalWitnessPlanMapper.selectAgreementRelatedPlanRows("J-001")).thenReturn(List.of());
+        SfInternalWitnessAgreementCreateRequest request = new SfInternalWitnessAgreementCreateRequest();
+        request.setAgreementId(1L);
+        request.setSourceRowKeys(List.of("agreement:1:dispatch:10:101:template:1"));
+
+        ServiceException error = assertThrows(ServiceException.class,
+                () -> ReflectionTestUtils.invokeMethod(service, "buildAgreementCreatePlans", request));
+
+        assertEquals("监造协议候选见证点已变化，请重新选择", error.getMessage());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void createRebuildsWitnessDateFromLatestPlanFinishDate()
+    {
+        when(templateMapper.selectTemplatesByProductType("30万水冷"))
+                .thenReturn(List.of(template(1L, "定子", "P01", "工序", "见证点", "工区", 3)));
+        when(internalWitnessPlanMapper.selectAgreementRelatedPlanRows("J-001")).thenReturn(List.of(
+                source(SfAgreementMatchedPlanSourceType.DISPATCH_PLAN, 10L, 101L,
+                        "30万水冷", "定子", "P01", "1", date(2026, Calendar.JANUARY, 15))));
+        SfInternalWitnessAgreementCreateRequest request = new SfInternalWitnessAgreementCreateRequest();
+        request.setAgreementId(1L);
+        request.setSourceRowKeys(List.of("agreement:1:dispatch:10:101:template:1"));
+
+        List<SfInternalWitnessPlan> plans = ReflectionTestUtils.invokeMethod(
+                service, "buildAgreementCreatePlans", request);
+
+        assertEquals(date(2026, Calendar.JANUARY, 15), plans.get(0).getPlanFinishDate());
+        assertEquals(date(2026, Calendar.JANUARY, 18), plans.get(0).getPlannedWitnessDate());
     }
 
     @Test
@@ -152,24 +258,41 @@ class SfInternalWitnessAgreementPointOptionsTest
         agreement.setProductType(productType);
         agreement.setAgreementStatus(0);
         agreement.setOwnerNames("7");
-        agreement.setScheduleP1(date(2026, Calendar.JANUARY, 10));
         return agreement;
     }
 
-    private static SfWitnessPointTemplate template(Long id, String processName, String pointName, String areaName)
+    private static SfWitnessPointTemplate template(Long id, String componentName, String processValue,
+            String processName, String pointName, String areaName, Integer offset)
     {
         SfWitnessPointTemplate template = new SfWitnessPointTemplate();
         template.setTemplateId(id);
         template.setProductType("30万水冷");
-        template.setComponentName("定子" + id);
-        template.setPlanProcessValue("P01");
+        template.setComponentName(componentName);
+        template.setPlanProcessValue(processValue);
         template.setPlanProcessName(processName);
         template.setWitnessPointValue("W01");
         template.setWitnessPointName(pointName);
         template.setWorkAreaValue("1");
         template.setWorkAreaName(areaName);
-        template.setMatchOffset(3);
+        template.setMatchOffset(offset);
         return template;
+    }
+
+    private static SfInternalWitnessPlan source(SfAgreementMatchedPlanSourceType sourceType,
+            Long planId, Long detailId, String productType, String componentName,
+            String processValue, String workArea, Date finishDate)
+    {
+        SfInternalWitnessPlan source = new SfInternalWitnessPlan();
+        source.setMatchedPlanSourceType(sourceType.getCode());
+        source.setSourcePlanId(planId);
+        source.setSourceDetailId(detailId);
+        source.setJobNo("J-001");
+        source.setProductType(productType);
+        source.setComponentName(componentName);
+        source.setPlanProcessValue(processValue);
+        source.setWorkAreaValue(workArea);
+        source.setPlanFinishDate(finishDate);
+        return source;
     }
 
     private static SfDictData dict(String value, String label)

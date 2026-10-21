@@ -37,6 +37,8 @@ public class SfComponentPlanCurrentViewExportRequest extends StrictJsonRequest
 
     private String jobNo;
 
+    private String productType;
+
     private String refDrawingNo;
 
     private String componentName;

@@ -40,7 +40,7 @@ public class SfDispatchPlanExportVo
     @Excel(name = "产品类型")
     private String productType;
 
-    @Excel(name = "条线")
+    @Excel(name = "部件")
     private String productionLine;
 
     @Excel(name = "工序")

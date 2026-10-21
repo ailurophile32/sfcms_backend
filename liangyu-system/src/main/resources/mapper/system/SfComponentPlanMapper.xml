@@ -22,6 +22,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <id     property="detailId"      column="detail_id"      />
         <result property="planId"        column="plan_id"        />
         <result property="jobNo"         column="job_no"         />
+        <result property="productType"   column="product_type"   />
         <result property="refDrawingNo"   column="ref_drawing_no" />
         <result property="componentName" column="component_name" />
         <result property="processName"   column="process_name"   />
@@ -44,7 +45,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </sql>
 
     <sql id="selectComponentPlanDetailVo">
-        select detail_id, plan_id, job_no, ref_drawing_no, component_name, process_name, process_value, start_date,
+        select detail_id, plan_id, job_no, product_type, ref_drawing_no, component_name, process_name, process_value, start_date,
                finish_date, work_area, del_flag, create_by, create_time, update_by, update_time, remark
         from sf_component_plan_detail
     </sql>
@@ -156,6 +157,9 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="jobNo != null and jobNo != ''">
                 AND job_no like concat('%', #{jobNo}, '%')
             </if>
+            <if test="productType != null and productType != ''">
+                AND product_type like concat('%', #{productType}, '%')
+            </if>
             <if test="refDrawingNo != null and refDrawingNo != ''">
                 AND ref_drawing_no like concat('%', #{refDrawingNo}, '%')
             </if>
@@ -171,6 +175,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="filter != null and filter != ''">
                 AND (
                     job_no like concat('%', #{filter}, '%')
+                    OR product_type like concat('%', #{filter}, '%')
                     OR ref_drawing_no like concat('%', #{filter}, '%')
                     OR component_name like concat('%', #{filter}, '%')
                     OR process_name like concat('%', #{filter}, '%')
@@ -210,12 +215,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <insert id="insertComponentPlanDetail" parameterType="com.liangyu.system.domain.SfComponentPlanDetail" useGeneratedKeys="true" keyProperty="detailId">
         insert into sf_component_plan_detail(
-            plan_id, job_no, ref_drawing_no, component_name, process_name, process_value, start_date, finish_date, work_area, del_flag,
+            plan_id, job_no, product_type, ref_drawing_no, component_name, process_name, process_value, start_date, finish_date, work_area, del_flag,
             <if test="remark != null">remark,</if>
             <if test="createBy != null and createBy != ''">create_by,</if>
             create_time, update_time
         ) values (
-            #{planId}, #{jobNo}, #{refDrawingNo}, #{componentName}, #{processName}, #{processValue}, #{startDate}, #{finishDate}, #{workArea}, '0',
+            #{planId}, #{jobNo}, #{productType}, #{refDrawingNo}, #{componentName}, #{processName}, #{processValue}, #{startDate}, #{finishDate}, #{workArea}, '0',
             <if test="remark != null">#{remark},</if>
             <if test="createBy != null and createBy != ''">#{createBy},</if>
             sysdate(), sysdate()
@@ -226,6 +231,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         update sf_component_plan_detail
         <set>
             job_no = #{jobNo},
+            product_type = #{productType},
             ref_drawing_no = #{refDrawingNo},
             component_name = #{componentName},
             process_name = #{processName},
@@ -244,6 +250,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <update id="restoreComponentPlanDetail" parameterType="com.liangyu.system.domain.SfComponentPlanDetail">
         update sf_component_plan_detail
         set job_no = #{jobNo},
+            product_type = #{productType},
             ref_drawing_no = #{refDrawingNo},
             component_name = #{componentName},
             process_name = #{processName},

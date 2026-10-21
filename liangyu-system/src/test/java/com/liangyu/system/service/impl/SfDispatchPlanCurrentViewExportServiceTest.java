@@ -11,6 +11,7 @@ import java.io.ByteArrayInputStream;
 import java.lang.reflect.Field;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.usermodel.WorkbookFactory;
@@ -61,6 +62,21 @@ class SfDispatchPlanCurrentViewExportServiceTest
         workArea.setDictLabel("试装");
         workArea.setStatus("0");
         when(dictService.selectDictDataByDictType("work_area")).thenReturn(List.of(workArea));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void importMetaUsesComponentHeaderAndKeepsLegacyProductionLineAlias()
+    {
+        Map<String, Object> meta = service.selectDispatchPlanMeta();
+        Map<String, Object> excel = (Map<String, Object>) meta.get("excel");
+        List<Map<String, Object>> sheets = (List<Map<String, Object>>) excel.get("sheets");
+        List<Map<String, Object>> headers = (List<Map<String, Object>>) sheets.get(0).get("headers");
+        Map<String, Object> component = headers.stream()
+            .filter(item -> "productionLine".equals(item.get("field"))).findFirst().orElseThrow();
+
+        assertEquals("部件", component.get("label"));
+        assertEquals(List.of("部件", "条线"), component.get("aliases"));
     }
 
     @Test

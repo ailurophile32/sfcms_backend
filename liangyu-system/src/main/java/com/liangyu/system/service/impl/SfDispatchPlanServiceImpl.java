@@ -234,7 +234,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         Map<String, List<String>> headers = new LinkedHashMap<>();
         headers.put("jobNo", List.of("工号"));
         headers.put("productType", List.of("产品类型"));
-        headers.put("productionLine", List.of("条线"));
+        headers.put("productionLine", List.of("部件", "条线"));
         headers.put("processName", List.of("工序"));
         headers.put("planStartDate", List.of("计划开始日期", "计划开始"));
         headers.put("planFinishDate", List.of("计划完工日期", "完工日期"));
@@ -819,7 +819,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         registry.put("jobNo", registeredColumn("jobNo", "工号", 150, SfDispatchPlanDetail::getJobNo));
         registry.put("productType", registeredColumn("productType", "产品类型", 140,
             SfDispatchPlanDetail::getProductType));
-        registry.put("productionLine", registeredColumn("productionLine", "条线", 120,
+        registry.put("productionLine", registeredColumn("productionLine", "部件", 120,
             SfDispatchPlanDetail::getProductionLine));
         registry.put("processName", registeredColumn("processName", "工序", 240,
             SfDispatchPlanDetail::getProcessName));

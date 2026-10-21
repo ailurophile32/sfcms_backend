@@ -201,7 +201,7 @@ class TableConfigurationRegistryTest
     @Test
     void componentDetailRegistersOnlyBusinessColumns()
     {
-        assertEquals(Set.of("jobNo", "refDrawingNo", "componentName", "processName", "startDate", "finishDate", "workArea"),
+        assertEquals(Set.of("jobNo", "productType", "refDrawingNo", "componentName", "processName", "startDate", "finishDate", "workArea"),
                 TableConfigurationRegistry.requireDefinition("plan-component-plan-detail").listColumnKeys());
         assertFalse(TableConfigurationRegistry.requireDefinition("plan-component-plan-detail").listColumnKeys().contains("action"));
         assertFalse(TableConfigurationRegistry.requireDefinition("plan-component-plan-detail").listColumnKeys().contains("__table_preference__"));
@@ -567,7 +567,7 @@ class TableConfigurationRegistryTest
                 TableConfigurationRegistry.getRegisteredColumnKeys("overlay-nuclear-witness-candidates"));
         assertEquals(Set.of("componentName", "planProcessValue", "sourcePointName", "sourcePointType", "witnessPointName"),
                 TableConfigurationRegistry.getRegisteredColumnKeys("overlay-nuclear-witness-preview"));
-        assertEquals(Set.of("workAreaValue", "componentName", "witnessPointValue", "planProcessValue", "matchOffset", "planFinishDate", "plannedWitnessDate"),
+        assertEquals(Set.of("matchedPlanSourceLabel", "workAreaValue", "componentName", "witnessPointValue", "planProcessValue", "matchOffset", "planFinishDate", "plannedWitnessDate"),
                 TableConfigurationRegistry.getRegisteredColumnKeys("overlay-agreement-witness-candidates"));
         assertEquals(Set.of("revision", "planTitle", "createBy", "createTime"),
                 TableConfigurationRegistry.getRegisteredColumnKeys("overlay-nuclear-quality-versions"));

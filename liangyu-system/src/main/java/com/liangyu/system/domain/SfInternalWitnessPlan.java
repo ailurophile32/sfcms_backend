@@ -39,8 +39,17 @@ public class SfInternalWitnessPlan extends BaseEntity
     /** 来源明细ID */
     private Long sourceDetailId;
 
-    /** 核电质量计划 JSON 明细行标识 */
+    /** 来源候选行稳定标识；协议来源同时编码实际计划类别、计划、明细和模板。 */
     private String sourceRowKey;
+
+    /** 监造协议候选实际匹配的计划来源类型，仅用于候选计算。 */
+    private Integer matchedPlanSourceType;
+
+    /** 监造协议候选实际匹配的计划来源名称，仅用于展示。 */
+    private String matchedPlanSourceLabel;
+
+    /** 监造协议候选实际匹配的计划完工日期，仅用于展示和日期计算。 */
+    private Date planFinishDate;
 
     /** 见证点模板ID */
     private Long templateId;

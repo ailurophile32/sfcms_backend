@@ -12,10 +12,10 @@ import lombok.Data;
 /**
  * 部套件计划工序明细对象 sf_component_plan_detail。
  *
- * 功能职责：承载月度部套件计划下的工号、参考图号、名称、工序、开完工日期和工区。
+ * 功能职责：承载月度部套件计划下的工号、产品类型、参考图号、部件、工序、开完工日期和工区。
  * 输入：Excel 导入行、明细编辑表单和明细查询条件。
  * 输出：月计划明细列表、详情和导出 Excel 行数据。
- * 约束：同一计划下工号、参考图号、名称、工序和开工日期共同构成明细唯一识别口径。
+ * 约束：同一计划下工号、参考图号、部件、工序和开工日期共同构成明细唯一识别口径。
  *
  * @author codex
  */
@@ -37,16 +37,22 @@ public class SfComponentPlanDetail extends BaseEntity
     @Size(max = 100, message = "工号长度不能超过100个字符")
     private String jobNo;
 
+    /** 产品类型 */
+    @Excel(name = "产品类型")
+    @NotBlank(message = "产品类型不能为空")
+    @Size(max = 100, message = "产品类型长度不能超过100个字符")
+    private String productType;
+
     /** 参考图号 */
     @Excel(name = "参考图号")
     @NotBlank(message = "参考图号不能为空")
     @Size(max = 100, message = "参考图号长度不能超过100个字符")
     private String refDrawingNo;
 
-    /** 名称 */
-    @Excel(name = "名称")
-    @NotBlank(message = "名称不能为空")
-    @Size(max = 100, message = "名称长度不能超过100个字符")
+    /** 部件 */
+    @Excel(name = "部件")
+    @NotBlank(message = "部件不能为空")
+    @Size(max = 100, message = "部件长度不能超过100个字符")
     private String componentName;
 
     /** 工序 */

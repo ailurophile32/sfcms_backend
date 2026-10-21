@@ -143,8 +143,9 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
     {
         Map<String, List<String>> headers = new LinkedHashMap<>();
         headers.put("jobNo", List.of("工号"));
+        headers.put("productType", List.of("产品类型"));
         headers.put("refDrawingNo", List.of("参考图号", "图号"));
-        headers.put("componentName", List.of("名称"));
+        headers.put("componentName", List.of("部件", "名称"));
         headers.put("processName", List.of("工序简述", "工序"));
         headers.put("startDate", List.of("开工日期"));
         headers.put("finishDate", List.of("完工日期"));
@@ -161,8 +162,9 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
     {
         Map<String, String> comments = new LinkedHashMap<>();
         comments.put("jobNo", "必填，填写部套件计划对应工号。");
+        comments.put("productType", "必填，填写产品类型，最长100个字符。");
         comments.put("refDrawingNo", "必填，填写部套件对应参考图号。");
-        comments.put("componentName", "必填，填写部套件名称。");
+        comments.put("componentName", "必填，填写部件名称。");
         comments.put("processName", "必填，仅可填写系统维护的作业计划工序。");
         comments.put("startDate", "必填，填写日期格式 yyyy-MM-dd。");
         comments.put("finishDate", "必填，填写日期格式 yyyy-MM-dd，且不能早于开工日期。");
@@ -378,6 +380,7 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
                 row.setPlanId(plan.getPlanId());
                 row.setPlanMonth(plan.getPlanMonth());
                 row.setJobNo(detail.getJobNo());
+                row.setProductType(detail.getProductType());
                 row.setRefDrawingNo(detail.getRefDrawingNo());
                 row.setComponentName(detail.getComponentName());
                 row.setProcessName(detail.getProcessName());
@@ -543,6 +546,7 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
         SfComponentPlanDetail query = new SfComponentPlanDetail();
         query.setPlanId(planId);
         query.setJobNo(StringUtils.trimToNull(request.getJobNo()));
+        query.setProductType(StringUtils.trimToNull(request.getProductType()));
         query.setRefDrawingNo(StringUtils.trimToNull(request.getRefDrawingNo()));
         query.setComponentName(StringUtils.trimToNull(request.getComponentName()));
         query.setProcessName(StringUtils.trimToNull(request.getProcessName()));
@@ -599,9 +603,11 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
     {
         Map<String, CurrentViewExcelExporter.Column<SfComponentPlanDetail>> registry = new LinkedHashMap<>();
         registry.put("jobNo", registeredColumn("jobNo", "工号", 160, SfComponentPlanDetail::getJobNo));
+        registry.put("productType", registeredColumn("productType", "产品类型", 160,
+            SfComponentPlanDetail::getProductType));
         registry.put("refDrawingNo", registeredColumn("refDrawingNo", "参考图号", 180,
             SfComponentPlanDetail::getRefDrawingNo));
-        registry.put("componentName", registeredColumn("componentName", "名称", 180,
+        registry.put("componentName", registeredColumn("componentName", "部件", 180,
             SfComponentPlanDetail::getComponentName));
         registry.put("processName", registeredColumn("processName", "工序", 260,
             SfComponentPlanDetail::getProcessName));
@@ -683,6 +689,8 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
         Comparator<SfComponentPlanDetail> comparator = switch (StringUtils.defaultString(orderByColumn))
         {
             case "jobNo" -> Comparator.comparing(SfComponentPlanDetail::getJobNo,
+                Comparator.nullsLast(String::compareTo));
+            case "productType" -> Comparator.comparing(SfComponentPlanDetail::getProductType,
                 Comparator.nullsLast(String::compareTo));
             case "refDrawingNo" -> Comparator.comparing(SfComponentPlanDetail::getRefDrawingNo,
                 Comparator.nullsLast(String::compareTo));
@@ -1127,9 +1135,13 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
                 throw new ServiceException("导入失败：缺少“部套件计划”工作表，请更换正确模板文件");
             }
             Map<String, Integer> header = findHeader(sheet);
-            if (header.isEmpty())
+            if (!header.keySet().containsAll(IMPORT_HEADERS.keySet()))
             {
-                throw new ServiceException("导入失败：表头需包含" + String.join("、", standardHeaderLabels()));
+                List<String> missingHeaders = IMPORT_HEADERS.entrySet().stream()
+                    .filter(entry -> !header.containsKey(entry.getKey()))
+                    .map(entry -> entry.getValue().get(0))
+                    .toList();
+                throw new ServiceException("导入失败：缺少必填表头：" + String.join("、", missingHeaders));
             }
             Set<String> importKeys = new HashSet<>();
             int startRow = header.get("_row") + 1;
@@ -1187,8 +1199,9 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
      */
     private int resolveErrorColumnIndex(String reason, Map<String, Integer> header)
     {
-        String columnKey = StringUtils.startsWith(reason, "参考图号") ? "refDrawingNo"
-            : StringUtils.startsWith(reason, "名称") ? "componentName"
+        String columnKey = StringUtils.startsWith(reason, "产品类型") ? "productType"
+            : StringUtils.startsWith(reason, "参考图号") ? "refDrawingNo"
+                : StringUtils.startsWith(reason, "部件") ? "componentName"
                 : StringUtils.startsWith(reason, "工序") ? "processName"
                 : StringUtils.startsWith(reason, "开工日期") ? "startDate"
                     : StringUtils.startsWith(reason, "完工日期") ? "finishDate"
@@ -1212,6 +1225,8 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
     private Map<String, Integer> findHeader(Sheet sheet)
     {
         DataFormatter formatter = new DataFormatter();
+        // 未命中完整表头时保留识别字段最多的一行，调用方才能准确提示缺失的产品类型等列。
+        Map<String, Integer> bestMatch = new HashMap<>();
         for (int i = 0; i <= Math.min(sheet.getLastRowNum(), 9); i++)
         {
             Row row = sheet.getRow(i);
@@ -1237,8 +1252,12 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
                 header.put("_row", i);
                 return header;
             }
+            if (header.size() > bestMatch.size())
+            {
+                bestMatch = header;
+            }
         }
-        return new HashMap<>();
+        return bestMatch;
     }
 
     private SfComponentPlanDetail readDetail(Row row, Map<String, Integer> header, List<SfDictData> workAreas,
@@ -1246,6 +1265,7 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
     {
         SfComponentPlanDetail detail = new SfComponentPlanDetail();
         detail.setJobNo(readText(row, header.get("jobNo")));
+        detail.setProductType(readText(row, header.get("productType")));
         detail.setRefDrawingNo(readText(row, header.get("refDrawingNo")));
         detail.setComponentName(readText(row, header.get("componentName")));
         SfDictData matchedProcess = SfImportDictResolver.resolveItemByLabel(
@@ -1263,6 +1283,7 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
     {
         return StringUtils.isAllBlank(
             readText(row, header.get("jobNo")),
+            readText(row, header.get("productType")),
             readText(row, header.get("refDrawingNo")),
             readText(row, header.get("componentName")),
             readText(row, header.get("processName")),
@@ -1324,6 +1345,7 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
     private void normalizeDetail(SfComponentPlanDetail detail)
     {
         detail.setJobNo(StringUtils.trimToEmpty(detail.getJobNo()));
+        detail.setProductType(StringUtils.trimToEmpty(detail.getProductType()));
         detail.setRefDrawingNo(StringUtils.trimToEmpty(detail.getRefDrawingNo()));
         detail.setComponentName(StringUtils.trimToEmpty(detail.getComponentName()));
         detail.setProcessName(StringUtils.trimToEmpty(detail.getProcessName()));
@@ -1349,13 +1371,21 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
         {
             throw new ServiceException("工号不能为空");
         }
+        if (StringUtils.isBlank(detail.getProductType()))
+        {
+            throw new ServiceException("产品类型不能为空");
+        }
+        if (detail.getProductType().length() > 100)
+        {
+            throw new ServiceException("产品类型长度不能超过100个字符");
+        }
         if (StringUtils.isBlank(detail.getRefDrawingNo()))
         {
             throw new ServiceException("参考图号不能为空");
         }
         if (StringUtils.isBlank(detail.getComponentName()))
         {
-            throw new ServiceException("名称不能为空");
+            throw new ServiceException("部件不能为空");
         }
         if (StringUtils.isBlank(detail.getProcessName()))
         {
@@ -1387,7 +1417,7 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
      */
     private String buildDetailDuplicateReason(SfComponentPlanDetail detail)
     {
-        return "工号[" + detail.getJobNo() + "]、参考图号[" + detail.getRefDrawingNo() + "]、名称["
+        return "工号[" + detail.getJobNo() + "]、参考图号[" + detail.getRefDrawingNo() + "]、部件["
             + detail.getComponentName() + "]、工序简述[" + detail.getProcessName() + "]、开工日期["
             + formatDate(detail.getStartDate(), "yyyy-MM-dd") + "]已存在";
     }

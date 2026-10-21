@@ -57,6 +57,8 @@ public class SfImportTemplateService
             }
             case "component" -> {
                 note = "弹窗选择归入计划年月（yyyy-MM），文件日期不会改变归属年月。默认不覆盖同月已有明细；清空后导入须具备删除权限，整批失败保留原计划。";
+                rules.put("产品类型", "必填，填写产品类型，最长100个字符。");
+                rules.put("部件", "必填，填写部件名称。");
                 businessOptions(options, menuId, "工区", "work_area");
                 businessOptions(options, menuId, "工序简述", "plan_process");
                 allowNew = Set.of("工区", "工序简述");
@@ -65,7 +67,7 @@ public class SfImportTemplateService
             case "dispatch" -> {
                 note = "弹窗调度日期、纪要标题是本批归属。制造作业计划填写固定七列。日期示例：2026-09-08。";
                 rules.put("产品类型", "可填，填写产品类型名称。");
-                rules.put("条线", "可填，填写所属条线。");
+                rules.put("部件", "可填，填写部件名称。");
                 businessOptions(options, menuId, "工序", "plan_process");
                 businessOptions(options, menuId, "执行工区", "work_area");
                 allowNew = Set.of("工序", "执行工区");

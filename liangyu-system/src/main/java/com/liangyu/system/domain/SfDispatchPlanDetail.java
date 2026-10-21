@@ -15,7 +15,7 @@ import tools.jackson.databind.annotation.JsonDeserialize;
 /**
  * 生产调度计划制造作业明细对象 sf_dispatch_plan_detail。
  *
- * 功能职责：承载工号、产品类型、条线、工序、计划日期、监造标识、见证计划状态和执行工区。
+ * 功能职责：承载工号、产品类型、部件、工序、计划日期、监造标识、见证计划状态和执行工区。
  * 输入：Excel 导入行、复制草稿明细、明细查询条件和明细编辑表单。
  * 输出：制造作业计划明细列表、详情和导出 Excel 行数据。
  * 约束：计划开始和完工日期必须是合法日期，且完工日期不得早于开始日期。
@@ -45,9 +45,9 @@ public class SfDispatchPlanDetail extends BaseEntity
     @Size(max = 100, message = "产品类型长度不能超过100个字符")
     private String productType;
 
-    /** 条线 */
-    @Excel(name = "条线")
-    @Size(max = 100, message = "条线长度不能超过100个字符")
+    /** 部件 */
+    @Excel(name = "部件")
+    @Size(max = 100, message = "部件长度不能超过100个字符")
     private String productionLine;
 
     /** 工序 */

@@ -59,6 +59,9 @@ public interface SfInternalWitnessPlanMapper
 
     List<SfInternalWitnessPlan> selectDispatchPointOptions(@Param("jobNo") String jobNo);
 
+    /** 按工号读取监造协议候选匹配所需的生产调度和部套件有效明细。 */
+    List<SfInternalWitnessPlan> selectAgreementRelatedPlanRows(@Param("jobNo") String jobNo);
+
     /**
      * 查询生产调度计划和部套件计划中的工号下拉选项。
      *

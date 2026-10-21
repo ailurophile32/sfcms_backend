@@ -44,6 +44,7 @@ import com.liangyu.system.domain.vo.ExportViewColumn;
 import com.liangyu.system.domain.vo.SfInternalWitnessBackTemplateResult;
 import com.liangyu.system.domain.vo.SfInternalWitnessPlanCurrentViewExportRequest;
 import com.liangyu.system.enums.NuclearQualityPlanStatus;
+import com.liangyu.system.enums.SfAgreementMatchedPlanSourceType;
 import com.liangyu.system.enums.SfDispatchPlanWitnessStatus;
 import com.liangyu.system.enums.SfInternalWitnessMatchStatus;
 import com.liangyu.system.enums.SfInternalWitnessPlanSourceType;
@@ -1018,18 +1019,18 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         {
             throw new ServiceException("请选择监造协议");
         }
-        List<Long> templateIds = normalizeRequiredIds(request.getTemplateIds(), "请选择要创建的见证点");
-        Map<Long, SfInternalWitnessPlan> candidates = selectAgreementPointOptions(request.getAgreementId()).stream()
-                .filter(item -> item.getTemplateId() != null)
-                .collect(java.util.stream.Collectors.toMap(SfInternalWitnessPlan::getTemplateId,
+        List<String> sourceRowKeys = normalizeRequiredTexts(request.getSourceRowKeys(), "请选择要创建的见证点");
+        Map<String, SfInternalWitnessPlan> candidates = selectAgreementPointOptions(request.getAgreementId()).stream()
+                .filter(item -> StringUtils.isNotBlank(item.getSourceRowKey()))
+                .collect(java.util.stream.Collectors.toMap(SfInternalWitnessPlan::getSourceRowKey,
                         Function.identity(), (left, right) -> left, LinkedHashMap::new));
         List<SfInternalWitnessPlan> plans = new ArrayList<>();
-        for (Long templateId : templateIds)
+        for (String sourceRowKey : sourceRowKeys)
         {
-            SfInternalWitnessPlan candidate = candidates.get(templateId);
+            SfInternalWitnessPlan candidate = candidates.get(sourceRowKey);
             if (candidate == null)
             {
-                throw new ServiceException("监造协议见证点模板已变化，请重新选择");
+                throw new ServiceException("监造协议候选见证点已变化，请重新选择");
             }
             plans.add(candidate);
         }
@@ -1188,12 +1189,21 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         {
             throw new ServiceException("监造协议产品类型[" + productType + "]已无有效见证点模板");
         }
-        // 候选数量随模板线性增长，字典按类型在本次请求内只查一次，避免逐模板回库。
+        // 先按工号读取两个计划来源，再在内存做五字段精确匹配，避免跨表模板联接放大查询。
+        List<SfInternalWitnessPlan> sourceRows = internalWitnessPlanMapper.selectAgreementRelatedPlanRows(
+                StringUtils.trimToEmpty(agreement.getFactoryJobNoCapacity()));
+        // 候选数量随匹配结果增长，字典按类型在本次请求内只查一次，避免逐候选回库。
         Map<String, List<SfDictData>> dictCache = new HashMap<>();
         List<SfInternalWitnessPlan> points = new ArrayList<>();
-        for (SfWitnessPointTemplate template : templates)
+        for (SfInternalWitnessPlan sourceRow : sourceRows == null ? List.<SfInternalWitnessPlan>of() : sourceRows)
         {
-            points.add(buildAgreementCandidate(agreement, template, dictCache));
+            for (SfWitnessPointTemplate template : templates)
+            {
+                if (matchesAgreementPlanSource(agreement, template, sourceRow))
+                {
+                    points.add(buildAgreementCandidate(agreement, template, sourceRow, dictCache));
+                }
+            }
         }
         fillOwnerDisplayNames(points);
         return points;
@@ -1647,24 +1657,6 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         return new ArrayList<>(normalized);
     }
 
-    /** 规范化必填正整数ID集合，避免同一模板在一次请求中重复创建。 */
-    private List<Long> normalizeRequiredIds(List<Long> values, String emptyMessage)
-    {
-        LinkedHashSet<Long> normalized = new LinkedHashSet<>();
-        for (Long value : values == null ? List.<Long>of() : values)
-        {
-            if (value != null && value > 0)
-            {
-                normalized.add(value);
-            }
-        }
-        if (normalized.isEmpty())
-        {
-            throw new ServiceException(emptyMessage);
-        }
-        return new ArrayList<>(normalized);
-    }
-
     /** 核电批量创建先一次性校验所有工号，任何异常都在写入前汇总返回。 */
     private Map<String, SfSupervisionAgreement> validateNuclearTargetAgreements(List<String> jobNos,
             String nuclearProductType)
@@ -1766,21 +1758,53 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         return value;
     }
 
-    /** 由协议和当前模板构造一条可独立勾选、可直接持久化的快照候选。 */
-    private SfInternalWitnessPlan buildAgreementCandidate(SfSupervisionAgreement agreement,
-            SfWitnessPointTemplate template, Map<String, List<SfDictData>> dictCache)
+    /** 五个稳定业务字段均为非空精确匹配，历史空值和别名均不会产生候选。 */
+    private boolean matchesAgreementPlanSource(SfSupervisionAgreement agreement,
+            SfWitnessPointTemplate template, SfInternalWitnessPlan sourceRow)
     {
+        return sameRequiredText(agreement.getFactoryJobNoCapacity(), sourceRow.getJobNo())
+                && sameRequiredText(agreement.getProductType(), template.getProductType())
+                && sameRequiredText(agreement.getProductType(), sourceRow.getProductType())
+                && sameRequiredText(template.getWorkAreaValue(), sourceRow.getWorkAreaValue())
+                && sameRequiredText(template.getComponentName(), sourceRow.getComponentName())
+                && sameRequiredText(template.getPlanProcessValue(), sourceRow.getPlanProcessValue());
+    }
+
+    private boolean sameRequiredText(String left, String right)
+    {
+        String normalizedLeft = StringUtils.trimToEmpty(left);
+        String normalizedRight = StringUtils.trimToEmpty(right);
+        return StringUtils.isNotBlank(normalizedLeft) && normalizedLeft.equals(normalizedRight);
+    }
+
+    /** 由协议、当前模板和实际计划明细构造一条可独立勾选、可直接持久化的快照候选。 */
+    private SfInternalWitnessPlan buildAgreementCandidate(SfSupervisionAgreement agreement,
+            SfWitnessPointTemplate template, SfInternalWitnessPlan sourceRow,
+            Map<String, List<SfDictData>> dictCache)
+    {
+        SfAgreementMatchedPlanSourceType matchedSource = SfAgreementMatchedPlanSourceType
+                .fromCode(sourceRow.getMatchedPlanSourceType());
+        if (matchedSource == null || sourceRow.getSourcePlanId() == null || sourceRow.getSourceDetailId() == null)
+        {
+            throw new ServiceException("关联计划明细来源无效，请联系管理员");
+        }
         SfInternalWitnessPlan plan = new SfInternalWitnessPlan();
         plan.setSourceType(SfInternalWitnessPlanSourceType.SUPERVISION_AGREEMENT.getCode());
         plan.setSourcePlanId(agreement.getAgreementId());
-        plan.setSourceRowKey("agreement:" + agreement.getAgreementId() + ":template:" + template.getTemplateId());
+        plan.setSourceDetailId(sourceRow.getSourceDetailId());
+        plan.setSourceRowKey("agreement:" + agreement.getAgreementId() + ":" + matchedSource.getKey() + ":"
+                + sourceRow.getSourcePlanId() + ":" + sourceRow.getSourceDetailId() + ":template:"
+                + template.getTemplateId());
+        plan.setMatchedPlanSourceType(matchedSource.getCode());
+        plan.setMatchedPlanSourceLabel(matchedSource.getLabel());
         plan.setJobNo(agreement.getFactoryJobNoCapacity());
         plan.setProjectName(agreement.getProjectName());
         plan.setPlanBasis(agreement.getAgreementStatus());
         plan.setOwnerName(agreement.getOwnerNames());
         plan.setProductType(agreement.getProductType());
         applyTemplateSnapshot(plan, template, dictCache);
-        plan.setPlannedWitnessDate(addNaturalDays(agreement.getScheduleP1(), template.getMatchOffset()));
+        plan.setPlanFinishDate(sourceRow.getPlanFinishDate());
+        plan.setPlannedWitnessDate(addNaturalDays(sourceRow.getPlanFinishDate(), template.getMatchOffset()));
         plan.setMatchStatus(SfInternalWitnessMatchStatus.MATCHED.getCode());
         return plan;
     }
@@ -1828,7 +1852,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         return firstNotBlank(data == null ? "" : StringUtils.trimToEmpty(data.getDictLabel()), value);
     }
 
-    /** 协议计划日期按 P1 加模板修正自然日计算，P1 为空则保留空值。 */
+    /** 协议候选见证日期按关联计划完工日期加模板修正自然日计算。 */
     private Date addNaturalDays(Date baseDate, Integer days)
     {
         if (baseDate == null)

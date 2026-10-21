@@ -10,6 +10,9 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="sourcePlanId"       column="source_plan_id"      />
         <result property="sourceDetailId"     column="source_detail_id"    />
         <result property="sourceRowKey"       column="source_row_key"      />
+        <result property="matchedPlanSourceType" column="matched_plan_source_type" />
+        <result property="matchedPlanSourceLabel" column="matched_plan_source_label" />
+        <result property="planFinishDate"     column="plan_finish_date"    />
         <result property="templateId"         column="template_id"         />
         <result property="workflowInstanceId" column="workflow_instance_id"/>
         <result property="activeKey"          column="active_key"          />
@@ -385,6 +388,36 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
           and t.del_flag = '0'
           and d.job_no = #{jobNo}
         order by d.plan_finish_date asc, d.detail_id asc
+    </select>
+
+    <!-- 先用现有工号索引缩小两个来源表，再由 Service 按模板五字段精确匹配。 -->
+    <select id="selectAgreementRelatedPlanRows" resultMap="SfInternalWitnessPlanResult">
+        select 0 as matched_plan_source_type,
+               d.plan_id as source_plan_id,
+               d.detail_id as source_detail_id,
+               d.job_no,
+               d.product_type,
+               d.production_line as component_name,
+               d.process_value as plan_process_value,
+               d.plan_finish_date,
+               d.work_area as work_area_value
+        from sf_dispatch_plan_detail d
+        where d.del_flag = '0'
+          and d.job_no = #{jobNo}
+        union all
+        select 1 as matched_plan_source_type,
+               c.plan_id as source_plan_id,
+               c.detail_id as source_detail_id,
+               c.job_no,
+               c.product_type,
+               c.component_name,
+               c.process_value as plan_process_value,
+               c.finish_date as plan_finish_date,
+               c.work_area as work_area_value
+        from sf_component_plan_detail c
+        where c.del_flag = '0'
+          and c.job_no = #{jobNo}
+        order by matched_plan_source_type asc, plan_finish_date asc, source_detail_id asc
     </select>
 
     <select id="selectJobOptions" resultType="map">

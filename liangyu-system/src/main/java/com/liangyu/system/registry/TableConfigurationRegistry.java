@@ -475,7 +475,7 @@ public final class TableConfigurationRegistry
                 "planMonth", "detailCount", "jobNoCount", "sourceFileName", "remark",
                 "updateTime");
         registerWhitelist(tables, "plan-component-plan-detail", "部套件计划（工序明细）",
-                "jobNo", "refDrawingNo", "componentName", "processName", "startDate",
+                "jobNo", "productType", "refDrawingNo", "componentName", "processName", "startDate",
                 "finishDate", "workArea");
         registerWhitelist(tables, "plan-rca", "RCA",
                 "reportNo", "projectName", "issueCategory", "issueLevel", "stage",
@@ -534,13 +534,14 @@ public final class TableConfigurationRegistry
                 listColumn("sourcePointType", "见证类型", 120, 4),
                 listColumn("witnessPointName", "见证点", 220, 5));
         registerListTable(tables, "overlay-agreement-witness-candidates", "厂内见证计划（协议候选见证点）",
-                listColumn("workAreaValue", "工区", 80, 1),
-                listColumn("componentName", "部件名称", 130, 2),
-                listColumn("witnessPointValue", "见证点", 200, 3),
-                listColumn("planProcessValue", "作业计划工序", 160, 4),
-                listColumn("matchOffset", "匹配修正天数", 120, 5),
-                listColumn("planFinishDate", "计划完工日期", 125, 6),
-                listColumn("plannedWitnessDate", "见证日期（匹配计划）", 190, 7));
+                listColumn("matchedPlanSourceLabel", "计划来源", 140, 1),
+                listColumn("workAreaValue", "工区", 80, 2),
+                listColumn("componentName", "部件名称", 130, 3),
+                listColumn("witnessPointValue", "见证点", 200, 4),
+                listColumn("planProcessValue", "作业计划工序", 160, 5),
+                listColumn("matchOffset", "匹配修正天数", 120, 6),
+                listColumn("planFinishDate", "计划完工日期", 125, 7),
+                listColumn("plannedWitnessDate", "见证日期（匹配计划）", 190, 8));
         registerListTable(tables, "overlay-nuclear-quality-versions", "核电质量计划（历史版本）",
                 listColumn("revision", "版本", 110, 1),
                 listColumn("planTitle", "计划名称", 300, 2),
@@ -741,7 +742,7 @@ public final class TableConfigurationRegistry
         Map<String, ColumnDefinition> columns = orderedColumns(
                 listColumn("jobNo", "工号", 150, 1),
                 listColumn("productType", "产品类型", 140, 2),
-                listColumn("productionLine", "条线", 120, 3),
+                listColumn("productionLine", "部件", 120, 3),
                 listColumn("processName", "工序", 240, 4),
                 listColumn("planStartDate", "计划开始日期", 140, 5),
                 listColumn("planFinishDate", "计划完工日期", 240, 6),
@@ -756,7 +757,7 @@ public final class TableConfigurationRegistry
                         detailRegion.regionKey(), FormComponent.INPUT),
                 formField("productType", "产品类型", 2, false, false,
                         detailRegion.regionKey(), FormComponent.INPUT),
-                formField("productionLine", "条线", 3, false, false,
+                formField("productionLine", "部件", 3, false, false,
                         detailRegion.regionKey(), FormComponent.INPUT),
                 formField("processName", "工序", 4, true, false,
                         detailRegion.regionKey(), FormComponent.INPUT),
