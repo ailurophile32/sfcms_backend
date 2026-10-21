@@ -629,7 +629,7 @@ class TableConfigurationRegistryTest
         assertEquals(Set.of("workAreaValue", "componentName", "witnessPointValue", "planProcessValue", "matchOffset",
                 "resultLabel", "message"),
                 TableConfigurationRegistry.getRegisteredColumnKeys("overlay-back-template-preview"));
-        assertEquals(Set.of("jobNo", "projectName", "componentName", "planProcess", "witnessPoint",
+        assertEquals(Set.of("jobNo", "projectName", "componentName", "planProcessName", "witnessPointName",
                 "plannedWitnessDate", "ownerName"),
                 TableConfigurationRegistry.getRegisteredColumnKeys("overlay-witness-notice-candidates"));
         assertEquals(Set.of("userName", "nickName", "phonenumber", "createTime", "status"),

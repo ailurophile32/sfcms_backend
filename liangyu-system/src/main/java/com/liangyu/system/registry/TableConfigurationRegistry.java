@@ -681,8 +681,8 @@ public final class TableConfigurationRegistry
                 listColumn("jobNo", "工号", 140, 1),
                 listColumn("projectName", "项目", 180, 2),
                 listColumn("componentName", "见证部件", 180, 3),
-                listColumn("planProcess", "工序", 160, 4),
-                listColumn("witnessPoint", "见证点", 160, 5),
+                listColumn("planProcessName", "工序", 160, 4),
+                listColumn("witnessPointName", "见证点", 160, 5),
                 listColumn("plannedWitnessDate", "计划见证日期", 140, 6),
                 listColumn("ownerName", "负责人", 120, 7));
         registerListTable(tables, "overlay-role-user-selector", "角色管理（选择用户）",
