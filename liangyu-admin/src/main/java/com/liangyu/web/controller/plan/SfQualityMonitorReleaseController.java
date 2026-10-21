@@ -133,6 +133,25 @@ public class SfQualityMonitorReleaseController extends BaseController
         return toAjax(releaseService.updateQualityMonitorRelease(release, getUsername(), SecurityUtils.getUserId()));
     }
 
+    /** 附件协作入口只授予当前轮指定上传人或真实办理人，不沿用整单编辑权限。 */
+    @Log(title = "质量监装放行节点附件", businessType = BusinessType.UPDATE)
+    @PreAuthorize("@ss.hasPermi('planManagement:qualityMonitorRelease:query') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).QUALITY_RELEASE.code())")
+    @PostMapping("/{releaseId}/nodeAttachments")
+    public AjaxResult addNodeAttachment(@PathVariable Long releaseId, @RequestBody(required = false) com.alibaba.fastjson2.JSONObject attachment)
+    {
+        return success(releaseService.addNodeAttachment(releaseId, attachment, getUsername(), SecurityUtils.getUserId()));
+    }
+
+    /** 上传人不能移除附件；该入口保留给当前节点的监造专员。 */
+    @Log(title = "质量监装放行节点附件", businessType = BusinessType.UPDATE)
+    @PreAuthorize("@ss.hasPermi('planManagement:qualityMonitorRelease:query') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).QUALITY_RELEASE.code())")
+    @PostMapping("/{releaseId}/nodeAttachments/remove")
+    public AjaxResult removeNodeAttachment(@PathVariable Long releaseId, @RequestBody(required = false) com.alibaba.fastjson2.JSONObject body)
+    {
+        return success(releaseService.removeNodeAttachment(releaseId, body == null ? null : body.getString("uid"),
+                getUsername(), SecurityUtils.getUserId()));
+    }
+
     /** 准备未落库的复制草稿，最终新增仍由新增接口完成。 */
     @PreAuthorize("@ss.hasPermi('planManagement:qualityMonitorRelease:copy') and @ss.hasPermi('planManagement:qualityMonitorRelease:add')")
     @GetMapping("/{releaseId}/copy")

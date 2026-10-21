@@ -858,6 +858,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
             node.remove("operatorUserIds");
             node.remove("operatorRules");
             node.remove("operatorConfigs");
+            node.remove("attachmentUploaderUserId");
             node.remove("ccEnabled");
             node.remove("ccTiming");
             node.remove("ccTargets");
@@ -2084,12 +2085,58 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
                 {
                     throw new ServiceException("质量监装放行合并审批节点必须配置为或签");
                 }
+                if (i == 3 || i == 6)
+                {
+                    validateQualityReleaseAttachmentUploader(node, i + 1);
+                }
             }
             else if (!isEndNode(trim(node.getString("type"))))
             {
                 throw new ServiceException("质量监装放行最后一个节点必须为完成节点");
             }
         }
+    }
+
+    /** 上传人仅是字段协作人；发布时必须与显式办理人分离，避免获得流程动作。 */
+    private void validateQualityReleaseAttachmentUploader(JSONObject node, int index)
+    {
+        String strategy = trim(node.getString("operatorStrategy"));
+        if (!isOperatorSelectionStrategy(strategy))
+        {
+            throw new ServiceException("第" + index + "个节点须指定监造专员办理人");
+        }
+        String rawId = trim(node.getString("attachmentUploaderUserId"));
+        if (!rawId.matches("[1-9][0-9]*"))
+        {
+            throw new ServiceException("第" + index + "个节点须选择有效的指定上传人");
+        }
+        Long uploaderId;
+        try
+        {
+            uploaderId = Long.valueOf(rawId);
+        }
+        catch (NumberFormatException e)
+        {
+            throw new ServiceException("第" + index + "个节点指定上传人ID超出范围");
+        }
+        validateUserIds(List.of(uploaderId), "第" + index + "个节点指定上传人不存在或已停用");
+        JSONObject operator = activeOperatorConfig(node);
+        if (toLongList(operator.getJSONArray("operatorUserIds")).contains(uploaderId))
+        {
+            throw new ServiceException("第" + index + "个节点指定上传人不能同时是办理人");
+        }
+        JSONArray rules = getOperatorRules(operator);
+        if (rules != null)
+        {
+            for (int i = 0; i < rules.size(); i++)
+            {
+                if (toLongList(rules.getJSONObject(i).getJSONArray("staffIds")).contains(uploaderId))
+                {
+                    throw new ServiceException("第" + index + "个节点指定上传人不能同时是办理人");
+                }
+            }
+        }
+        node.put("attachmentUploaderUserId", uploaderId);
     }
 
     private void validateCnncQualityPlanChangeNodes(JSONArray nodes)

@@ -36,6 +36,12 @@ public interface ISfQualityMonitorReleaseService
     /** 更新当前用户有权编辑的质量监装放行单。 */
     int updateQualityMonitorRelease(SfQualityMonitorRelease release, String operName, Long userId);
 
+    /** 当前节点上传人或办理人原子关联一份附件，上传人成功后完成本人待办。 */
+    SfQualityMonitorRelease addNodeAttachment(Long releaseId, JSONObject attachment, String operName, Long userId);
+
+    /** 仅当前节点办理人可移除已关联附件。 */
+    SfQualityMonitorRelease removeNodeAttachment(Long releaseId, String uid, String operName, Long userId);
+
     /** 准备未落库复制草稿；清除主键、编号、流程和审计信息，发起人使用复制操作人。 */
     SfQualityMonitorRelease copyQualityMonitorRelease(Long releaseId, String operName, String initiatorName,
             Long userId);

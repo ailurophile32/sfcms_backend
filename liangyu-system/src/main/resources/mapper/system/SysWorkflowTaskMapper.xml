@@ -91,13 +91,17 @@
                returned.opinion as return_reason,
                case when base.task_status = #{pendingStatus} and base.due_time is not null and base.due_time &lt;= sysdate()
                     then 1 else 0 end as overdue,
-               <!-- RCA 协填用通知型记录承载字段权限，但用户入口按待办展示，不能走抄送文案。 -->
+               <!-- RCA 协填和质量放行附件协作用通知型记录承载字段权限，入口按待办展示。 -->
                case when base.form_key = #{rcaFormKey} and base.record_type = #{ccNoticeRecordType}
                          and base.action_code = 'analysisFill'
                     then concat(ifnull(base.business_no, ifnull(base.business_id, '')), '邀请填写「组织原因分析」')
                     when base.form_key = #{rcaFormKey} and base.record_type = #{ccNoticeRecordType}
                          and base.action_code = 'measureFill'
                     then concat(ifnull(base.business_no, ifnull(base.business_id, '')), '邀请填写「纠正措施」')
+                    when base.record_type = #{ccNoticeRecordType} and base.action_code = 'attachmentUpload'
+                    then concat(ifnull(base.business_no, ifnull(base.business_id, '')), '邀请上传「',
+                                case when base.node_code = 'APPROVAL_CLOSE' then '放行单附件'
+                                     else '监装确认附件' end, '」')
                     when base.form_key = #{rcaFormKey} and base.record_type = #{taskRecordType}
                          and base.remark = '当前节点追加办理人'
                          and (upper(base.node_code) = 'ANALYSIS' or base.node_name = '组织原因分析')
@@ -314,19 +318,19 @@
                 <when test="query.scope != null and query.scope.equals('done')">
                     ((base.record_type = #{taskRecordType}
                         and base.task_status in (#{doneStatus}, #{rejectedStatus}))
-                        or (base.form_key = #{rcaFormKey} and base.record_type = #{ccNoticeRecordType}
-                            and base.action_code in ('analysisFill', 'measureFill')
+                        or ((base.form_key = #{rcaFormKey} or base.action_code = 'attachmentUpload') and base.record_type = #{ccNoticeRecordType}
+                            and base.action_code in ('analysisFill', 'measureFill', 'attachmentUpload')
                             and base.task_status = #{doneStatus}))
                 </when>
                 <when test="query.scope != null and query.scope.equals('notice')">
                     base.record_type = #{ccNoticeRecordType} and base.task_status = #{pendingStatus}
-                    and not (base.form_key = #{rcaFormKey} and base.record_type = #{ccNoticeRecordType}
-                        and base.action_code in ('analysisFill', 'measureFill'))
+                    and not ((base.form_key = #{rcaFormKey} or base.action_code = 'attachmentUpload') and base.record_type = #{ccNoticeRecordType}
+                        and base.action_code in ('analysisFill', 'measureFill', 'attachmentUpload'))
                 </when>
                 <otherwise>
                     (base.record_type = #{taskRecordType}
-                        or (base.form_key = #{rcaFormKey} and base.record_type = #{ccNoticeRecordType}
-                            and base.action_code in ('analysisFill', 'measureFill')))
+                        or ((base.form_key = #{rcaFormKey} or base.action_code = 'attachmentUpload') and base.record_type = #{ccNoticeRecordType}
+                            and base.action_code in ('analysisFill', 'measureFill', 'attachmentUpload')))
                     and base.task_status = #{pendingStatus}
                 </otherwise>
             </choose>
@@ -560,8 +564,8 @@
                 <include refid="taskNoticeBase"/>
                 where base.record_type = #{ccNoticeRecordType}
                   and base.task_status = #{pendingStatus}
-                  and not (base.form_key = #{rcaFormKey} and base.record_type = #{ccNoticeRecordType}
-                      and base.action_code in ('analysisFill', 'measureFill'))
+                  and not ((base.form_key = #{rcaFormKey} or base.action_code = 'attachmentUpload') and base.record_type = #{ccNoticeRecordType}
+                      and base.action_code in ('analysisFill', 'measureFill', 'attachmentUpload'))
             ) task_notice
             <where>
                 <if test="query.formKey != null">and task_notice.form_key = #{query.formKey}</if>
@@ -590,9 +594,9 @@
                 where base.task_status = #{pendingStatus}
                    or (base.record_type = #{taskRecordType}
                        and base.task_status in (#{doneStatus}, #{rejectedStatus}))
-                   or (base.form_key = #{rcaFormKey}
+                   or ((base.form_key = #{rcaFormKey} or base.action_code = 'attachmentUpload')
                        and base.record_type = #{ccNoticeRecordType}
-                       and base.action_code in ('analysisFill', 'measureFill')
+                       and base.action_code in ('analysisFill', 'measureFill', 'attachmentUpload')
                        and base.task_status = #{doneStatus})
             ) dynamic_task
             <include refid="externalWorkflowNoticeRows"/>
@@ -612,66 +616,66 @@
         task_summary as (
             select
                 sum(case when (t.record_type = #{taskRecordType}
-                                  or (t.form_key = #{rcaFormKey}
+                                  or ((t.form_key = #{rcaFormKey} or t.action_code = 'attachmentUpload')
                                       and t.record_type = #{ccNoticeRecordType}
-                                      and t.action_code in ('analysisFill', 'measureFill')))
+                                      and t.action_code in ('analysisFill', 'measureFill', 'attachmentUpload')))
                               and t.task_status = #{pendingStatus} then 1 else 0 end) as todo_total,
                 sum(case when (t.record_type = #{taskRecordType}
-                                  or (t.form_key = #{rcaFormKey}
+                                  or ((t.form_key = #{rcaFormKey} or t.action_code = 'attachmentUpload')
                                       and t.record_type = #{ccNoticeRecordType}
-                                      and t.action_code in ('analysisFill', 'measureFill')))
+                                      and t.action_code in ('analysisFill', 'measureFill', 'attachmentUpload')))
                               and t.task_status = #{pendingStatus}
                               and t.read_status = #{unreadStatus} then 1 else 0 end) as unread_todo_total,
                 sum(case when t.record_type = #{ccNoticeRecordType}
-                                  and not (t.form_key = #{rcaFormKey}
-                                      and t.action_code in ('analysisFill', 'measureFill'))
+                                  and not ((t.form_key = #{rcaFormKey} or t.action_code = 'attachmentUpload')
+                                      and t.action_code in ('analysisFill', 'measureFill', 'attachmentUpload'))
                                   and t.task_status = #{pendingStatus}
                                   and t.read_status = #{unreadStatus} then 1 else 0 end) as unread_total,
                 sum(case when (t.record_type = #{taskRecordType}
-                                  or (t.form_key = #{rcaFormKey}
+                                  or ((t.form_key = #{rcaFormKey} or t.action_code = 'attachmentUpload')
                                       and t.record_type = #{ccNoticeRecordType}
-                                      and t.action_code in ('analysisFill', 'measureFill')))
+                                      and t.action_code in ('analysisFill', 'measureFill', 'attachmentUpload')))
                               and t.task_status = #{pendingStatus}
                               and t.due_time is not null and t.due_time &lt;= sysdate() then 1 else 0 end) as overdue_total,
                 sum(case when (t.record_type = #{taskRecordType}
                                   and t.task_status in (#{doneStatus}, #{rejectedStatus}))
-                                  or (t.form_key = #{rcaFormKey}
+                                  or ((t.form_key = #{rcaFormKey} or t.action_code = 'attachmentUpload')
                                       and t.record_type = #{ccNoticeRecordType}
-                                      and t.action_code in ('analysisFill', 'measureFill')
+                                      and t.action_code in ('analysisFill', 'measureFill', 'attachmentUpload')
                                       and t.task_status = #{doneStatus})
                               then 1 else 0 end) as done_total,
                 sum(case when ((t.record_type = #{taskRecordType}
                                   and t.task_status in (#{doneStatus}, #{rejectedStatus}))
-                                  or (t.form_key = #{rcaFormKey}
+                                  or ((t.form_key = #{rcaFormKey} or t.action_code = 'attachmentUpload')
                                       and t.record_type = #{ccNoticeRecordType}
-                                      and t.action_code in ('analysisFill', 'measureFill')
+                                      and t.action_code in ('analysisFill', 'measureFill', 'attachmentUpload')
                                       and t.task_status = #{doneStatus}))
                               and t.operate_time &gt;= #{monthStart}
                               and t.operate_time &lt; #{nextMonthStart} then 1 else 0 end) as done_this_month,
                 sum(case when (t.record_type = #{taskRecordType}
-                                  or (t.form_key = #{rcaFormKey}
+                                  or ((t.form_key = #{rcaFormKey} or t.action_code = 'attachmentUpload')
                                       and t.record_type = #{ccNoticeRecordType}
-                                      and t.action_code in ('analysisFill', 'measureFill')))
+                                      and t.action_code in ('analysisFill', 'measureFill', 'attachmentUpload')))
                               and t.task_status = #{pendingStatus}
                               and t.notify_time &gt;= #{monthStart}
                               and t.notify_time &lt; #{nextMonthStart} then 1 else 0 end) as todo_this_month,
                 sum(case when (t.record_type = #{taskRecordType}
-                                  or (t.form_key = #{rcaFormKey}
+                                  or ((t.form_key = #{rcaFormKey} or t.action_code = 'attachmentUpload')
                                       and t.record_type = #{ccNoticeRecordType}
-                                      and t.action_code in ('analysisFill', 'measureFill')))
+                                      and t.action_code in ('analysisFill', 'measureFill', 'attachmentUpload')))
                               and t.task_status = #{pendingStatus}
                               and t.form_key = #{rcaFormKey} then 1 else 0 end) as open_rca_total,
                 sum(case when (t.record_type = #{taskRecordType}
-                                  or (t.form_key = #{rcaFormKey}
+                                  or ((t.form_key = #{rcaFormKey} or t.action_code = 'attachmentUpload')
                                       and t.record_type = #{ccNoticeRecordType}
-                                      and t.action_code in ('analysisFill', 'measureFill')))
+                                      and t.action_code in ('analysisFill', 'measureFill', 'attachmentUpload')))
                               and t.task_status = #{pendingStatus}
                               and t.notify_time &gt;= #{todayStart}
                               and t.notify_time &lt; #{tomorrowStart} then 1 else 0 end) as today_new_todo_total,
                 sum(case when (t.record_type = #{taskRecordType}
-                                  or (t.form_key = #{rcaFormKey}
+                                  or ((t.form_key = #{rcaFormKey} or t.action_code = 'attachmentUpload')
                                       and t.record_type = #{ccNoticeRecordType}
-                                      and t.action_code in ('analysisFill', 'measureFill')))
+                                      and t.action_code in ('analysisFill', 'measureFill', 'attachmentUpload')))
                               and t.task_status = #{pendingStatus}
                               and t.notify_time &gt;= #{yesterdayStart}
                               and t.notify_time &lt; #{todayStart} then 1 else 0 end) as yesterday_new_todo_total
@@ -685,9 +689,9 @@
                       and t.task_status = #{pendingStatus})
                   or (t.record_type = #{taskRecordType}
                       and t.task_status in (#{doneStatus}, #{rejectedStatus}))
-                  or (t.form_key = #{rcaFormKey}
+                  or ((t.form_key = #{rcaFormKey} or t.action_code = 'attachmentUpload')
                       and t.record_type = #{ccNoticeRecordType}
-                      and t.action_code in ('analysisFill', 'measureFill')
+                      and t.action_code in ('analysisFill', 'measureFill', 'attachmentUpload')
                       and t.task_status = #{doneStatus})
               )
         ),

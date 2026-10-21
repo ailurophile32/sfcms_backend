@@ -90,6 +90,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     private static final String CURRENT_NODE_ADDED_ASSIGNEE_REMARK = "当前节点追加办理人";
     private static final String RCA_ACTION_ANALYSIS_FILL = "analysisFill";
     private static final String RCA_ACTION_MEASURE_FILL = "measureFill";
+    private static final String QUALITY_RELEASE_ATTACHMENT_UPLOAD = "attachmentUpload";
     private static final String RCA_INVITATION_WITHDRAWN_REMARK = "邀请已撤回";
     private static final String ROLLBACK_RANGE_ALL_PREVIOUS = "allPrevious";
     private static final String ROLLBACK_RANGE_PREVIOUS = "previous";
@@ -657,6 +658,8 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
                     WorkflowTaskStatus.CANCELLED.getCode(), WorkflowTaskStatus.PENDING.getCode(),
                     "节点已由" + operator + "办理", updateBy);
         }
+        // 附件协作是可选待办；专员推进节点时取消未上传任务，不参与或签判断。
+        cancelPendingQualityReleaseAttachmentTask(instance, updateBy);
         int currentNodeIndex = instance.getCurrentNodeIndex() == null ? 0 : instance.getCurrentNodeIndex();
         JSONObject rollbackContext = activeRollbackContext(instance);
         int nextIndex = directEndNodeIndex == null
@@ -2417,6 +2420,10 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             {
                 task.setActionLabel(workflowActionLabel(task.getActionCode()));
             }
+            else if (QUALITY_RELEASE_ATTACHMENT_UPLOAD.equals(task.getActionCode()))
+            {
+                task.setActionLabel("上传附件");
+            }
             task.setReturnActionLabel(workflowActionLabel(task.getReturnActionCode()));
         }
         return tasks;
@@ -3197,6 +3204,55 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             tasks.add(task);
         }
         workflowTaskMapper.insertWorkflowTasks(tasks);
+        createQualityReleaseAttachmentTask(instance, node);
+    }
+
+    /** 节点进入时按冻结的指定上传人另建通知型待办，不加入办理人摘要。 */
+    private void createQualityReleaseAttachmentTask(SysWorkflowInstance instance, JSONObject node)
+    {
+        if (!BusinessFormKey.QUALITY_RELEASE.code().equals(instance.getFormKey())
+                || !isQualityReleaseAttachmentNode(node)) return;
+        JSONObject uploader = node.getJSONObject("attachmentUploader");
+        if (uploader == null || uploader.getLong("userId") == null) return;
+        SysWorkflowTask task = new SysWorkflowTask();
+        task.setInstanceId(instance.getInstanceId());
+        task.setRecordType(RECORD_TYPE_CC_NOTICE);
+        task.setNodeRound(instance.getCurrentNodeRound());
+        task.setNodeIndex(instance.getCurrentNodeIndex());
+        task.setNodeCode(instance.getCurrentNodeCode());
+        task.setNodeName(instance.getCurrentNodeName());
+        task.setSignMode(WorkflowSignMode.OR_SIGN.getCode());
+        task.setAssigneeUserId(uploader.getLong("userId"));
+        task.setAssigneeUserName(StringUtils.isEmpty(uploader.getString("nickName"))
+                ? uploader.getString("userName") : uploader.getString("nickName"));
+        task.setTaskStatus(WorkflowTaskStatus.PENDING.getCode());
+        task.setActionCode(QUALITY_RELEASE_ATTACHMENT_UPLOAD);
+        task.setFormKey(instance.getFormKey());
+        task.setRemark("附件协作上传待办");
+        applyTaskDeadline(task, emptyTaskDeadline(new Date()));
+        task.setDelFlag(DEL_FLAG_NORMAL);
+        workflowTaskMapper.insertWorkflowTasks(List.of(task));
+    }
+
+    /** 已流转节点的未办上传邀请只取消本动作，不影响抄送通知。 */
+    private void cancelPendingQualityReleaseAttachmentTask(SysWorkflowInstance instance, String updateBy)
+    {
+        if (!BusinessFormKey.QUALITY_RELEASE.code().equals(instance.getFormKey())) return;
+        for (SysWorkflowTask task : safeTasks(workflowTaskMapper.selectPendingWorkflowTasks(
+                instance.getInstanceId(), instance.getCurrentNodeRound(), RECORD_TYPE_CC_NOTICE,
+                WorkflowTaskStatus.PENDING.getCode())))
+        {
+            if (QUALITY_RELEASE_ATTACHMENT_UPLOAD.equals(task.getActionCode()))
+            {
+                cancelTask(task, "节点已审批，附件上传待办取消", updateBy);
+            }
+        }
+    }
+
+    private boolean isQualityReleaseAttachmentNode(JSONObject node)
+    {
+        String code = trim(node.getString("nodeCode"));
+        return "APPROVAL_CLOSE".equals(code) || "MONITOR_APPROVAL_CLOSE".equals(code);
     }
 
     private SysWorkflowTask creatorFallbackTask(SysWorkflowInstance instance, JSONObject node, WorkflowTaskDeadline deadline)
@@ -3506,6 +3562,25 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
                     throw new ServiceException("流程节点「" + node.getString("name") + "」未解析到可用办理人");
                 }
                 node.put("assignees", assignees);
+                if (isQualityReleaseAttachmentNode(node) && node.getLong("attachmentUploaderUserId") != null)
+                {
+                    // 发布快照同时冻结上传人显示身份，运行时不再按角色或昵称解析。
+                    Long uploaderId = node.getLong("attachmentUploaderUserId");
+                    for (int assigneeIndex = 0; assigneeIndex < assignees.size(); assigneeIndex++)
+                    {
+                        if (uploaderId.equals(assignees.getJSONObject(assigneeIndex).getLong("userId")))
+                        {
+                            throw new ServiceException("流程节点「" + node.getString("name") + "」指定上传人不能同时是办理人");
+                        }
+                    }
+                    Map<Long, JSONObject> uploaders = new LinkedHashMap<>();
+                    addAssignees(uploaders, List.of(uploaderId), null);
+                    if (uploaders.size() != 1)
+                    {
+                        throw new ServiceException("流程节点「" + node.getString("name") + "」指定上传人不可用");
+                    }
+                    node.put("attachmentUploader", uploaders.values().iterator().next());
+                }
                 JSONArray ccAssignees = resolveCcAssigneeSnapshots(node);
                 if (!ccAssignees.isEmpty())
                 {

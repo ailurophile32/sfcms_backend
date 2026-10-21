@@ -73,6 +73,9 @@ public class SfQualityMonitorRelease extends BaseEntity
 
     private Boolean canOperate;
 
+    /** 当前用户可在第4或第7节点关联附件，不代表拥有流程办理权限。 */
+    private Boolean canUploadNodeAttachment;
+
     /** 当前用户是否为流程管理员且可终止运行中的流程。 */
     private Boolean canTerminate;
 
