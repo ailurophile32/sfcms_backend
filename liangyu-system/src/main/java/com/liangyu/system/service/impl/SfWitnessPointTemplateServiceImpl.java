@@ -18,6 +18,9 @@ import java.util.HexFormat;
 import java.security.MessageDigest;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.poi.ss.usermodel.Cell;
@@ -80,6 +83,21 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
     private static final Logger logger = LoggerFactory.getLogger(SfWitnessPointTemplateServiceImpl.class);
 
     private static final String SHEET_NAME = "见证点模板明细";
+
+    private static final String INSTRUCTION_SHEET_NAME = "填写说明";
+
+    private static final int CURRENT_IMPORT_TEMPLATE_VERSION = 1;
+
+    private static final int LEGACY_IMPORT_TEMPLATE_VERSION = 1;
+
+    private static final Set<Integer> SUPPORTED_IMPORT_TEMPLATE_VERSIONS = Set.of(1);
+
+    private static final String CURRENT_IMPORT_TEMPLATE_UPDATE_DATE = "2026-10-19";
+
+    private static final String CURRENT_IMPORT_TEMPLATE_FILE_NAME = "见证点模板导入模板_v1.xlsx";
+
+    private static final Pattern IMPORT_TEMPLATE_VERSION_PATTERN =
+        Pattern.compile("(?:模板版本|格式版本)\\s*[:：]\\s*[vV]?(\\d+)");
 
     private static final String WORK_AREA_DICT = "work_area";
 
@@ -147,6 +165,14 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         Map<String, Object> excel = new LinkedHashMap<>();
         excel.put("sheetName", SHEET_NAME);
         excel.put("headers", buildHeaderMeta());
+        excel.put("version", CURRENT_IMPORT_TEMPLATE_VERSION);
+        excel.put("versionLabel", importTemplateVersionLabel(CURRENT_IMPORT_TEMPLATE_VERSION));
+        excel.put("updateDate", CURRENT_IMPORT_TEMPLATE_UPDATE_DATE);
+        excel.put("fileName", CURRENT_IMPORT_TEMPLATE_FILE_NAME);
+        excel.put("supportedVersions", SUPPORTED_IMPORT_TEMPLATE_VERSIONS.stream()
+            .sorted()
+            .map(SfWitnessPointTemplateServiceImpl::importTemplateVersionLabel)
+            .toList());
 
         Map<String, List<Map<String, Object>>> options = new LinkedHashMap<>();
         options.put("workArea", new ArrayList<>());
@@ -196,7 +222,7 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
     public void writeImportTemplate(HttpServletResponse response) throws IOException
     {
         response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-        FileUtils.setImportTemplateResponseHeader(response, "见证点模板");
+        FileUtils.setAttachmentResponseHeader(response, CURRENT_IMPORT_TEMPLATE_FILE_NAME);
         try (Workbook workbook = new XSSFWorkbook())
         {
             Sheet sheet = workbook.createSheet(SHEET_NAME);
@@ -209,6 +235,7 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
                 ExcelUtil.addCellComment(cell, IMPORT_HEADER_COMMENTS.get(entry.getKey()));
             }
             importTemplateService.decorate(workbook, "witness");
+            writeImportTemplateVersion(workbook);
             workbook.write(response.getOutputStream());
         }
     }
@@ -972,6 +999,7 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         Set<List<String>> importMatchKeys = new HashSet<>();
         try (InputStream inputStream = file.getInputStream(); Workbook workbook = WorkbookFactory.create(inputStream))
         {
+            int templateVersion = resolveImportTemplateVersion(workbook);
             Sheet sheet = findSheet(workbook);
             Map<String, Integer> header = findHeader(sheet);
             if (header.isEmpty())
@@ -993,7 +1021,7 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
                 {
                     SfWitnessPointTemplate template =
                         readImportTemplate(row, header, workAreas, witnessPoints, planProcesses,
-                            result, operName);
+                            result, operName, templateVersion);
                     String witnessInput = template.getWitnessPointValue();
                     String witnessValue = resolveImportDictValue(witnessInput, witnessPoints, "见证点", operName, result);
                     template.setWitnessPointValue(witnessValue);
@@ -1158,7 +1186,7 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
 
     private SfWitnessPointTemplate readImportTemplate(Row row, Map<String, Integer> header, DictContext workAreas,
         DictContext witnessPoints, DictContext planProcesses,
-        ImportParseResult result, String operName)
+        ImportParseResult result, String operName, int templateVersion)
     {
         SfWitnessPointTemplate template = new SfWitnessPointTemplate();
         template.setProductType(readRequiredText(row, header.get("productType"), "产品类型"));
@@ -1174,7 +1202,7 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         template.setMatchOffset(readRequiredInteger(row, header.get("matchOffset"), "匹配修正"));
         assertImportDictNotDisabled(witnessPoint, witnessPoints, "见证点");
         template.setWitnessPointValue(witnessPoint);
-        validateImportTemplate(template);
+        validateImportTemplate(template, templateVersion);
         String planProcessValue = resolveImportDictValue(planProcess, planProcesses, "作业计划工序", operName, result);
         template.setPlanProcessValue(planProcessValue);
         template.setPlanProcessName(firstNotBlank(dictLabel(planProcesses, planProcessValue), planProcess));
@@ -1187,13 +1215,96 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
      *
      * @param template 待校验的导入模板行
      */
-    private void validateImportTemplate(SfWitnessPointTemplate template)
+    private void validateImportTemplate(SfWitnessPointTemplate template, int templateVersion)
     {
+        if (templateVersion != 1)
+        {
+            throw new ImportRowException("模板版本", "当前系统不支持该模板版本");
+        }
         if (template.getMatchOffset() < MIN_MATCH_OFFSET || template.getMatchOffset() > MAX_MATCH_OFFSET)
         {
             throw new ImportRowException("匹配修正",
                 "匹配修正天数应在" + MIN_MATCH_OFFSET + "至" + MAX_MATCH_OFFSET + "之间");
         }
+    }
+
+    /**
+     * 将见证点模板的业务版本写入填写说明，确保文件改名后仍可识别校验口径。
+     *
+     * @param workbook 待下载的模板工作簿
+     */
+    private void writeImportTemplateVersion(Workbook workbook)
+    {
+        Sheet instructions = workbook.getSheet(INSTRUCTION_SHEET_NAME);
+        if (instructions == null)
+        {
+            instructions = workbook.createSheet(INSTRUCTION_SHEET_NAME);
+        }
+        Row row = instructions.getRow(0);
+        if (row == null)
+        {
+            row = instructions.createRow(0);
+        }
+        Cell title = row.getCell(0);
+        if (title == null)
+        {
+            title = row.createCell(0);
+        }
+        title.setCellValue("导入说明");
+        Cell content = row.getCell(1);
+        if (content == null)
+        {
+            content = row.createCell(1);
+        }
+        content.setCellValue("模板版本：" + importTemplateVersionLabel(CURRENT_IMPORT_TEMPLATE_VERSION)
+            + "；更新日期：" + CURRENT_IMPORT_TEMPLATE_UPDATE_DATE + "；模板结构：固定业务字段");
+    }
+
+    /**
+     * 从 Excel 内部说明识别版本；历史文件没有版本标记时按现有 V1 列结构继续兼容。
+     * 文件名可能带日期或被用户改名，因此不能参与版本判断。
+     */
+    private int resolveImportTemplateVersion(Workbook workbook)
+    {
+        Sheet instructions = workbook.getSheet(INSTRUCTION_SHEET_NAME);
+        if (instructions == null)
+        {
+            return LEGACY_IMPORT_TEMPLATE_VERSION;
+        }
+        DataFormatter formatter = new DataFormatter();
+        for (Row row : instructions)
+        {
+            for (Cell cell : row)
+            {
+                Matcher matcher = IMPORT_TEMPLATE_VERSION_PATTERN.matcher(formatter.formatCellValue(cell));
+                if (!matcher.find())
+                {
+                    continue;
+                }
+                int version = Integer.parseInt(matcher.group(1));
+                if (!SUPPORTED_IMPORT_TEMPLATE_VERSIONS.contains(version))
+                {
+                    throw new ServiceException("导入失败：模板版本 " + importTemplateVersionLabel(version)
+                        + " 当前不可校验，支持版本："
+                        + supportedImportTemplateVersionsText());
+                }
+                return version;
+            }
+        }
+        return LEGACY_IMPORT_TEMPLATE_VERSION;
+    }
+
+    private static String supportedImportTemplateVersionsText()
+    {
+        return SUPPORTED_IMPORT_TEMPLATE_VERSIONS.stream()
+            .sorted()
+            .map(SfWitnessPointTemplateServiceImpl::importTemplateVersionLabel)
+            .collect(Collectors.joining("、"));
+    }
+
+    private static String importTemplateVersionLabel(int version)
+    {
+        return "V" + version;
     }
 
     private boolean isBusinessRowBlank(Row row, Map<String, Integer> header)
