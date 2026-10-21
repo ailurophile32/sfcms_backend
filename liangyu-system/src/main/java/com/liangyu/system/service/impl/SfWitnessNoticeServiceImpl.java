@@ -121,6 +121,13 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         data.put("firstNodeHasAssignees", workflowInstanceService.hasFirstNodeAssignees(FORM_KEY));
         data.put("categoryTypeOptions", options(new Object[][] { { "厂内见证", 0 }, { "供方见证", 1 } }));
         data.put("productTypeOptions", options(new Object[][] { { "常规", 0 }, { "核电", 1 } }));
+        data.put("menuId", BusinessFormKey.WITNESS_NOTICE.legacyMenuId());
+        data.put("dictTypes", Map.of(
+                "workArea", WORK_AREA_DICT,
+                "planProcess", PLAN_PROCESS_DICT,
+                "witnessPoint", WITNESS_POINT_DICT,
+                "supplierPlanProcess", SUPPLIER_PLAN_PROCESS_DICT,
+                "supplierWitnessPoint", SUPPLIER_WITNESS_POINT_DICT));
         data.put("planProcessOptions", dictOptions(PLAN_PROCESS_DICT));
         data.put("witnessPointOptions", dictOptions(WITNESS_POINT_DICT));
         data.put("supplierPlanProcessOptions", dictOptions(SUPPLIER_PLAN_PROCESS_DICT));

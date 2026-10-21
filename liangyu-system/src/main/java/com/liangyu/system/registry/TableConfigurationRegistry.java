@@ -608,9 +608,10 @@ public final class TableConfigurationRegistry
                 listColumn("changed", "变化", 80, 2),
                 listColumn("before", "修改前", 380, 3),
                 listColumn("after", "修改后", 380, 4));
-        registerListTable(tables, "overlay-agreement-dictionary", "监造协议台账（快捷字典）",
-                listColumn("dictLabel", "选项名称", 300, 1),
-                listColumn("status", "状态", 82, 2));
+        registerListTable(tables, "overlay-agreement-dictionary", "业务字典（快捷维护）",
+                listColumn("dictLabel", "选项名称", 260, 1),
+                listColumn("dictSort", "排序", 92, 2),
+                listColumn("status", "状态", 82, 3));
         registerListTable(tables, "overlay-archive-candidates", "资料归档管理（选择工号）",
                 listColumn("jobNo", "工号", 150, 1),
                 listColumn("projectName", "项目名称", 230, 2),

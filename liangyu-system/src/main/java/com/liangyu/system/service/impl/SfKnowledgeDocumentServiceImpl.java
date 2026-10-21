@@ -388,6 +388,10 @@ public class SfKnowledgeDocumentServiceImpl implements ISfKnowledgeDocumentServi
     public Map<String, Object> selectKnowledgeMeta()
     {
         Map<String, Object> result = new LinkedHashMap<>();
+        result.put("dictTypes", Map.of(
+                "documentType", DOCUMENT_TYPE_DICT,
+                "workArea", WORK_AREA_DICT,
+                "witnessPoint", WITNESS_POINT_DICT));
         List<SfDictData> documentTypes = selectDocumentTypeOptions();
         result.put("documentTypes", documentTypes);
         result.put("workAreas", dictDataService.selectDictDataByDictType(WORK_AREA_DICT));

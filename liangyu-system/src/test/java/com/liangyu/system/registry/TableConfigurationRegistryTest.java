@@ -637,7 +637,7 @@ class TableConfigurationRegistryTest
                 TableConfigurationRegistry.getRegisteredColumnKeys("overlay-nuclear-quality-edits"));
         assertEquals(Set.of("label", "changed", "before", "after"),
                 TableConfigurationRegistry.getRegisteredColumnKeys("overlay-nuclear-quality-diff"));
-        assertEquals(Set.of("dictLabel", "status"),
+        assertEquals(Set.of("dictLabel", "dictSort", "status"),
                 TableConfigurationRegistry.getRegisteredColumnKeys("overlay-agreement-dictionary"));
         assertEquals(Set.of("jobNo", "projectName", "componentName", "witnessPointCount", "planDateRange"),
                 TableConfigurationRegistry.getRegisteredColumnKeys("overlay-archive-candidates"));

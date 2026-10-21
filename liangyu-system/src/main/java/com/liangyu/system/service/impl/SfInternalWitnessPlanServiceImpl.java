@@ -43,6 +43,7 @@ import com.liangyu.system.domain.dto.SfInternalWitnessBackTemplateRequest;
 import com.liangyu.system.domain.dto.SfInternalWitnessNuclearCreateRequest;
 import com.liangyu.system.domain.vo.CurrentViewExportScope;
 import com.liangyu.system.domain.vo.ExportViewColumn;
+import com.liangyu.system.enums.BusinessFormKey;
 import com.liangyu.system.domain.vo.SfInternalWitnessBackTemplateResult;
 import com.liangyu.system.domain.vo.SfInternalWitnessPlanCurrentViewExportRequest;
 import com.liangyu.system.enums.NuclearQualityPlanStatus;
@@ -124,6 +125,13 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     public Map<String, Object> selectInternalWitnessPlanMeta()
     {
         Map<String, Object> meta = new LinkedHashMap<>();
+        meta.put("menuId", BusinessFormKey.INTERNAL_WITNESS_PLAN.legacyMenuId());
+        meta.put("dictTypes", Map.of(
+                "planBasis", PLAN_BASIS_DICT,
+                "planProcess", PLAN_PROCESS_DICT,
+                "witnessPoint", WITNESS_POINT_DICT,
+                "witnessResult", WITNESS_RESULT_DICT,
+                "workArea", WORK_AREA_DICT));
         meta.put("sourceTypeOptions", SfInternalWitnessPlanSourceType.options());
         meta.put("planStatusOptions", SfInternalWitnessPlanStatus.options());
         meta.put("matchStatusOptions", SfInternalWitnessMatchStatus.options());
