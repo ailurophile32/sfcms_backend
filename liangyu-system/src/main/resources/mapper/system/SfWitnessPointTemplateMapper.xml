@@ -204,6 +204,15 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         order by plan_process_name asc, component_name asc, template_id asc
     </select>
 
+    <select id="selectActiveTemplateProductTypes" resultType="String">
+        select distinct product_type
+        from sf_witness_point_template
+        where del_flag = '0'
+          and product_type is not null
+          and trim(product_type) != ''
+        order by product_type asc
+    </select>
+
     <select id="selectNuclearTemplatesByProductTypeAndProcess" resultMap="SfWitnessPointTemplateResult">
         <include refid="selectWitnessPointTemplateVo"/>
         where del_flag = '0'

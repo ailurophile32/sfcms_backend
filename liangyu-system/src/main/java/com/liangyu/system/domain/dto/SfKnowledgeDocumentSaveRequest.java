@@ -1,5 +1,7 @@
 package com.liangyu.system.domain.dto;
 
+import com.liangyu.common.annotation.BusinessText;
+import com.liangyu.common.enums.BusinessTextMode;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
@@ -41,6 +43,7 @@ public class SfKnowledgeDocumentSaveRequest
     private String summary;
 
     @Size(max = 200000, message = "正文长度不能超过200000个字符")
+    @BusinessText(BusinessTextMode.RAW)
     private String content;
 
     @Size(max = 100, message = "产品类型长度不能超过100个字符")

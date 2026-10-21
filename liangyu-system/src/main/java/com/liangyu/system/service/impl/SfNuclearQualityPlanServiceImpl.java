@@ -4,11 +4,13 @@ import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.liangyu.common.constant.HttpStatus;
+import com.liangyu.common.enums.BusinessTextMode;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.DateUtils;
 import com.liangyu.common.utils.StringUtils;
 import com.liangyu.common.utils.SecurityUtils;
 import com.liangyu.common.utils.poi.CurrentViewExcelExporter;
+import com.liangyu.common.utils.text.BusinessTextNormalizer;
 import com.liangyu.system.domain.SfNuclearQualityPlan;
 import com.liangyu.system.domain.vo.SfNuclearQualityPlanUpgradeRequest;
 import com.liangyu.system.domain.SfNuclearQualityPlanEditRecord;
@@ -1608,6 +1610,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
 
     private void normalize(SfNuclearQualityPlan plan)
     {
+        BusinessTextNormalizer.normalizeBean(plan);
         plan.setTemplateType(normalizeTemplate(plan.getTemplateType()));
         // 缺失产品类型按空串保存，提交入口另行要求业务必填。
         plan.setProductType(trim(plan.getProductType()));
@@ -2812,9 +2815,20 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
 
     private String cleanWordText(String value)
     {
-        return trim(StringUtils.defaultString(value).replace('\u0007', ' ').replace('\u00A0', ' ')
+        String cleaned = trim(StringUtils.defaultString(value).replace('\u0007', ' ').replace('\u00A0', ' ')
                 .replace('\u3000', ' ').replace('\u200B', ' ').replace('\uFEFF', ' ')
                 .replace('\r', ' ').replace('\n', ' ').replace('\t', ' ').replaceAll("\\s+", " "));
+        return StringUtils.defaultString(BusinessTextNormalizer.normalize(cleaned, BusinessTextMode.TEXT));
+    }
+
+    /** 导入行中的工序、控制点和编号作为匹配键去除空白，其余说明字段保留正文空格。 */
+    private String normalizeImportCell(String key, String value)
+    {
+        boolean compact = Set.of("procedure", "appDocNo", "docNo", "recordNo", "notificationPoint1",
+                "notificationPoint2", "witnessI", "witnessII", "pointA", "pointB", "pointC",
+                "implA", "implB", "implC").contains(key);
+        return StringUtils.defaultString(BusinessTextNormalizer.normalize(value,
+                compact ? BusinessTextMode.COMPACT : BusinessTextMode.TEXT));
     }
 
     private String flatten(List<List<String>> table)
@@ -3061,7 +3075,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         JSONObject row = new JSONObject();
         for (String key : importKeys(templateType))
         {
-            row.put(key, readCell(sheetRow, header.get(key)));
+            row.put(key, normalizeImportCell(key, readCell(sheetRow, header.get(key))));
         }
         return row;
     }
@@ -3072,7 +3086,8 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         for (String key : importKeys(templateType))
         {
             Integer index = header.get(key);
-            row.put(key, index == null || index >= cells.length ? "" : cleanWordText(cells[index]));
+            row.put(key, normalizeImportCell(key,
+                    index == null || index >= cells.length ? "" : cleanWordText(cells[index])));
         }
         return row;
     }

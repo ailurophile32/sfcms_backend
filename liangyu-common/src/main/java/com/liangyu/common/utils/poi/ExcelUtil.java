@@ -81,6 +81,7 @@ import com.liangyu.common.config.LiangYuConfig;
 import com.liangyu.common.core.domain.AjaxResult;
 import com.liangyu.common.core.text.Convert;
 import com.liangyu.common.core.domain.entity.SysDictData;
+import com.liangyu.common.enums.BusinessTextMode;
 import com.liangyu.common.exception.UtilException;
 import com.liangyu.common.utils.DateUtils;
 import com.liangyu.common.utils.DictUtils;
@@ -89,6 +90,7 @@ import com.liangyu.common.utils.file.FileTypeUtils;
 import com.liangyu.common.utils.file.FileUtils;
 import com.liangyu.common.utils.file.ImageUtils;
 import com.liangyu.common.utils.reflect.ReflectUtils;
+import com.liangyu.common.utils.text.BusinessTextNormalizer;
 
 /**
  * Excel相关处理
@@ -103,7 +105,11 @@ public class ExcelUtil<T>
     /** 为导入字段指定本次实时标签到编码映射，覆盖注解中的静态转换。 */
     public void setImportValueMapping(String fieldName, Map<String, String> values)
     {
-        importValueMappings.put(fieldName, Map.copyOf(values));
+        Map<String, String> normalizedValues = values.entrySet().stream().collect(Collectors.toMap(
+                entry -> BusinessTextNormalizer.normalize(entry.getKey(), BusinessTextMode.TEXT),
+                Map.Entry::getValue,
+                (left, right) -> left));
+        importValueMappings.put(fieldName, Map.copyOf(normalizedValues));
     }
 
     /** 返回与解析结果一一对应的 Excel 行号，保留空行间隔供错误文件定位。 */
@@ -479,6 +485,12 @@ public class ExcelUtil<T>
                                 val = Convert.toStr(val);
                             }
                         }
+                        BusinessTextMode mode = importValueMappings.containsKey(field.getName())
+                                || StringUtils.isNotEmpty(attr.readConverterExp())
+                                || StringUtils.isNotEmpty(attr.dictType())
+                                        ? BusinessTextMode.TEXT
+                                        : BusinessTextNormalizer.resolveMode(field);
+                        val = BusinessTextNormalizer.normalize(Convert.toStr(val), mode);
                     }
                     else if ((Integer.TYPE == fieldType || Integer.class == fieldType) && StringUtils.isNumeric(Convert.toStr(val)))
                     {
@@ -532,47 +544,30 @@ public class ExcelUtil<T>
                         else if (StringUtils.isNotEmpty(attr.readConverterExp()))
                         {
                             String input = Convert.toStr(val).trim();
-                            String normalizedInput = normalizeSeparatedLabels(input, attr.separator());
-                            if (StringUtils.isNotEmpty(input)
-                                    && !containsOnlyLabels(normalizedInput,
-                                            readConverterLabels(attr.readConverterExp()), attr.separator()))
+                            val = resolveConverterImportValue(input, attr.readConverterExp(), attr.separator());
+                            if (StringUtils.isNotEmpty(input) && val == null)
                             {
                                 throw new UtilException("第" + (i + 1) + "行：" + attr.name() + "[" + input
                                         + "]不是有效显示名称或名称不唯一，可填写："
-                                        + StringUtils.join(readConverterLabels(attr.readConverterExp()), "、"));
-                            }
-                            val = reverseByExp(normalizedInput, attr.readConverterExp(), attr.separator());
-                            if (StringUtils.isNotEmpty(input) && StringUtils.isEmpty(Convert.toStr(val)))
-                            {
-                                throw new UtilException("第" + (i + 1) + "行：" + attr.name() + "[" + input
-                                        + "]不是有效显示名称，可填写："
                                         + StringUtils.join(readConverterLabels(attr.readConverterExp()), "、"));
                             }
                         }
                         else if (StringUtils.isNotEmpty(attr.dictType()))
                         {
                             String input = Convert.toStr(val).trim();
-                            String normalizedInput = normalizeSeparatedLabels(input, attr.separator());
                             String[] labels = dictLabels(attr.dictType());
-                            if (StringUtils.isNotEmpty(input)
-                                    && !containsOnlyLabels(normalizedInput, labels, attr.separator()))
+                            String cacheKey = attr.dictType() + "\u001f" + input;
+                            if (!sysDictMap.containsKey(cacheKey))
+                            {
+                                String dictValue = resolveDictImportValue(input, attr.dictType(), attr.separator());
+                                sysDictMap.put(cacheKey, dictValue);
+                            }
+                            val = sysDictMap.get(cacheKey);
+                            if (StringUtils.isNotEmpty(input) && val == null)
                             {
                                 String suffix = labels.length == 0 ? "" : "，可填写：" + StringUtils.join(labels, "、");
                                 throw new UtilException("第" + (i + 1) + "行：" + attr.name() + "[" + input
                                         + "]不是有效字典显示名称或名称不唯一" + suffix);
-                            }
-                            String cacheKey = attr.dictType() + normalizedInput;
-                            if (!sysDictMap.containsKey(cacheKey))
-                            {
-                                String dictValue = reverseDictByExp(normalizedInput, attr.dictType(), attr.separator());
-                                sysDictMap.put(cacheKey, dictValue);
-                            }
-                            val = sysDictMap.get(cacheKey);
-                            if (StringUtils.isNotEmpty(input) && StringUtils.isEmpty(Convert.toStr(val)))
-                            {
-                                String suffix = labels.length == 0 ? "" : "，可填写：" + StringUtils.join(labels, "、");
-                                throw new UtilException("第" + (i + 1) + "行：" + attr.name() + "[" + input
-                                        + "]不是有效字典显示名称" + suffix);
                             }
                         }
                         else if (!attr.handler().equals(ExcelHandlerAdapter.class))
@@ -1462,22 +1457,96 @@ public class ExcelUtil<T>
         }
     }
 
-    /** 校验单值或分隔后的多值均能唯一匹配模板展示名称，避免歧义或部分转换。 */
-    private boolean containsOnlyLabels(String input, String[] labels, String separator)
+    /** 先按完整展示名匹配，避免标签内的规范化逗号被误判为多值分隔符。 */
+    private String resolveConverterImportValue(String input, String converterExp, String separator)
     {
-        List<String> allowed = Arrays.asList(labels);
-        String[] values = StringUtils.containsAny(input, separator) ? input.split(separator) : new String[] { input };
-        return Arrays.stream(values).allMatch(value ->
-            allowed.stream().filter(value::equals).count() == 1);
+        if (StringUtils.isEmpty(input))
+        {
+            return StringUtils.EMPTY;
+        }
+        String exact = uniqueConverterValue(input, converterExp);
+        if (exact != null || !StringUtils.containsAny(input, separator))
+        {
+            return exact;
+        }
+        List<String> values = new ArrayList<>();
+        for (String label : input.split(separator))
+        {
+            String value = uniqueConverterValue(label.trim(), converterExp);
+            if (value == null)
+            {
+                return null;
+            }
+            values.add(value);
+        }
+        return StringUtils.join(values, separator);
     }
 
-    private String normalizeSeparatedLabels(String input, String separator)
+    private String uniqueConverterValue(String input, String converterExp)
     {
-        if (!StringUtils.containsAny(input, separator))
+        String matched = null;
+        for (String item : converterExp.split(SEPARATOR))
         {
-            return input.trim();
+            String[] pair = item.split("=", 2);
+            if (pair.length != 2 || !input.equals(BusinessTextNormalizer.normalize(pair[1], BusinessTextMode.TEXT)))
+            {
+                continue;
+            }
+            if (matched != null)
+            {
+                return null;
+            }
+            matched = pair[0];
         }
-        return Arrays.stream(input.split(separator)).map(String::trim).collect(Collectors.joining(separator));
+        return matched;
+    }
+
+    private String resolveDictImportValue(String input, String dictType, String separator)
+    {
+        if (StringUtils.isEmpty(input))
+        {
+            return StringUtils.EMPTY;
+        }
+        String exact = uniqueDictValue(input, dictType);
+        if (exact != null || !StringUtils.containsAny(input, separator))
+        {
+            return exact;
+        }
+        List<String> values = new ArrayList<>();
+        for (String label : input.split(separator))
+        {
+            String value = uniqueDictValue(label.trim(), dictType);
+            if (value == null)
+            {
+                return null;
+            }
+            values.add(value);
+        }
+        return StringUtils.join(values, separator);
+    }
+
+    private String uniqueDictValue(String input, String dictType)
+    {
+        List<SysDictData> items = DictUtils.getDictCache(dictType);
+        if (items == null)
+        {
+            return null;
+        }
+        String matched = null;
+        for (SysDictData item : items)
+        {
+            String label = BusinessTextNormalizer.normalize(item.getDictLabel(), BusinessTextMode.TEXT);
+            if (!input.equals(label))
+            {
+                continue;
+            }
+            if (matched != null)
+            {
+                return null;
+            }
+            matched = item.getDictValue();
+        }
+        return matched;
     }
 
     private String[] dictLabels(String dictType)
