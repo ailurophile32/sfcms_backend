@@ -113,12 +113,9 @@ token:
   expireTime: 30
 
 sso:
-  iis-check-url: http://sfjz-server/sfjz-sso/check.ashx
-  ticket-secret: sfjzcms20260702
-  ticket-ttl-seconds: 60
-  frontend-login-path: ${SSO_FRONTEND_LOGIN_PATH:http://localhost:8000/user/login}
-#  优先读取环境变量 SSO_FRONTEND_LOGIN_PATH
-#  如果没设置，就使用默认值 http://47.113.184.171:8002/user/login
+  enabled: ${SSO_ENABLED:false}
+  # 客户上游负责可信 AUTH_USER；此地址只用于误访问 GET /login 时回到前端。
+  frontend-login-path: ${SSO_FRONTEND_LOGIN_PATH:/user/login}
 
 # MyBatis配置
 mybatis:

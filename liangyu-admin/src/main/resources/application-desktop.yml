@@ -75,6 +75,4 @@ token:
 
 sso:
   enabled: false
-  iis-check-url:
-  ticket-secret:
   frontend-login-path: http://127.0.0.1:${SFJ_FRONTEND_PORT:18080}/user/login

@@ -86,12 +86,12 @@ public class SecurityConfig
     protected SecurityFilterChain filterChain(HttpSecurity httpSecurity) throws Exception
     {
         return httpSecurity
-            // CSRF禁用，因为不使用session
+            // 显式 Header 延续原策略；自动携带 Cookie 的写请求在认证过滤器/退出入口校验同源。
             .csrf(csrf -> csrf.disable())
             // 禁用HTTP响应标头
             .headers((headersCustomizer) -> {
                 headersCustomizer.cacheControl(cache -> cache.disable()).frameOptions(options -> options.sameOrigin());
-                // 让支持 Client Hints 的浏览器在 SSO 跳转回调等后续请求携带平台版本。
+                // 让支持 Client Hints 的浏览器在登录和后续请求携带平台版本，供原登录审计使用。
                 headersCustomizer.addHeaderWriter((request, response) ->
                     response.setHeader("Accept-CH", "Sec-CH-UA-Platform, Sec-CH-UA-Platform-Version"));
             })
@@ -105,7 +105,8 @@ public class SecurityConfig
                 requests.requestMatchers("/profile/electronicSignature/**").denyAll();
                 permitAllUrl.getUrls().forEach(url -> requests.requestMatchers(url).permitAll());
                 // 对于登录login 注册register 验证码captchaImage 允许匿名访问
-                requests.requestMatchers("/login", "/sso/login", "/sso/start", "/sso/callback", "/sso/exchange", "/register", "/captchaImage").permitAll()
+                requests.requestMatchers(HttpMethod.POST, "/sso/login").permitAll();
+                requests.requestMatchers("/login", "/register", "/captchaImage").permitAll()
                     // 静态资源，可匿名访问
                     .requestMatchers(HttpMethod.GET, "/", "/*.html", "/**.html", "/**.css", "/**.js", "/profile/**").permitAll()
                     .requestMatchers("/druid/**").permitAll()
