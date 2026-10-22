@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.liangyu.system.domain.SysMailTask;
 import com.liangyu.system.domain.SysMailTemplate;
+import com.liangyu.system.domain.dto.MailScanQuery;
+import com.liangyu.system.enums.MailScanType;
 import java.io.InputStream;
 import java.util.Date;
 import java.util.List;
@@ -76,14 +78,71 @@ class SysMailMapperXmlTest
         }
     }
 
+    /** 三类流程任务扫描分别按发出、临期、逾期时间取窗口，排除已登记批次，并带铃铛同源摘要。 */
+    @Test
+    void workflowCandidatesUseScanSpecificTimeAndSharedSummary() throws Exception
+    {
+        Configuration configuration = mapperConfiguration();
+        String todo = sql(configuration, "selectWorkflowTaskMailCandidates", scanQuery(MailScanType.WORKFLOW_TASK, null));
+        assertTrue(todo.contains("t.notify_time >= ?"));
+        assertTrue(todo.contains("t.record_type in (?, ?)"));
+        assertTrue(todo.contains("not exists ( select 1 from sys_mail_task mt"));
+        assertTrue(todo.contains("mt.occurrence_time = t.notify_time"));
+        assertTrue(todo.contains("邀请填写「组织原因分析」"), "摘要应复用铃铛文案片段");
+        assertFalse(todo.contains("t.notify_time > ? or"), "首页不带翻页条件");
+
+        String dueSoon = sql(configuration, "selectWorkflowTaskMailCandidates", scanQuery(MailScanType.TODO_DUE_SOON, new Date()));
+        assertTrue(dueSoon.contains("t.due_soon_time >= ?"));
+        assertTrue(dueSoon.contains("t.due_soon_time > t.notify_time"));
+        assertTrue(dueSoon.contains("(t.due_time is null or t.due_time > ?)"));
+        assertTrue(dueSoon.contains("(t.due_soon_time > ? or (t.due_soon_time = ? and t.task_id > ?))"));
+
+        String overdue = sql(configuration, "selectWorkflowTaskMailCandidates", scanQuery(MailScanType.TODO_OVERDUE, null));
+        assertTrue(overdue.contains("t.due_time >= ?"));
+        assertTrue(overdue.contains("mt.occurrence_time = t.due_time"));
+    }
+
+    @Test
+    void reminderAndMessageCandidatesUseTheirOwnKeys() throws Exception
+    {
+        Configuration configuration = mapperConfiguration();
+        String reminder = sql(configuration, "selectBusinessNotificationMailCandidates",
+                scanQuery(MailScanType.BUSINESS_NOTIFICATION, new Date()));
+        assertTrue(reminder.contains("n.notification_status = ?"));
+        assertTrue(reminder.contains("(n.active_time > ? or (n.active_time = ? and n.notification_id > ?))"));
+        assertTrue(reminder.contains("mt.source_id = n.notification_id"));
+
+        String message = sql(configuration, "selectWorkflowMessageMailCandidates", scanQuery(MailScanType.WORKFLOW_MESSAGE, null));
+        assertTrue(message.contains("r.notify_time >= ?"));
+        assertTrue(message.contains("mt.source_id = r.recipient_id"));
+        assertTrue(message.contains("msg.del_flag = '0'"));
+    }
+
+    private static MailScanQuery scanQuery(MailScanType scanType, Date afterTime)
+    {
+        MailScanQuery query = new MailScanQuery();
+        query.setScanType(scanType.getCode());
+        query.setFromTime(new Date());
+        query.setToTime(new Date());
+        query.setAfterTime(afterTime);
+        query.setAfterId(afterTime == null ? null : 1L);
+        query.setLimit(500);
+        query.setSourceType(0);
+        query.setMailTypes(List.of(0, 1));
+        return query;
+    }
+
     private Configuration mapperConfiguration() throws Exception
     {
-        String resource = "mapper/system/SysMailMapper.xml";
         Configuration configuration = new Configuration();
-        try (InputStream input = getClass().getClassLoader().getResourceAsStream(resource))
+        // 邮件扫描引用 SysWorkflowTaskMapper 中的铃铛文案片段，需一并加载。
+        for (String resource : List.of("mapper/system/SysWorkflowTaskMapper.xml", "mapper/system/SysMailMapper.xml"))
         {
-            assertNotNull(input);
-            new XMLMapperBuilder(input, configuration, resource, configuration.getSqlFragments()).parse();
+            try (InputStream input = getClass().getClassLoader().getResourceAsStream(resource))
+            {
+                assertNotNull(input);
+                new XMLMapperBuilder(input, configuration, resource, configuration.getSqlFragments()).parse();
+            }
         }
         return configuration;
     }

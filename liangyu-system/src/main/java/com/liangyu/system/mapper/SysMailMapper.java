@@ -4,6 +4,8 @@ import com.liangyu.system.domain.SysMailAttempt;
 import com.liangyu.system.domain.SysMailScanCursor;
 import com.liangyu.system.domain.SysMailTask;
 import com.liangyu.system.domain.SysMailTemplate;
+import com.liangyu.system.domain.dto.MailScanQuery;
+import com.liangyu.system.domain.vo.MailSourceCandidate;
 import java.util.Date;
 import java.util.List;
 import org.apache.ibatis.annotations.Param;
@@ -35,6 +37,15 @@ public interface SysMailMapper
      * 返回值受 JDBC useAffectedRows 设置影响（默认把重复行也计入），不能当作新增行数使用。
      */
     int insertMailTasks(@Param("tasks") List<SysMailTask> tasks);
+
+    /** 扫描 0/1/2：已生效的流程待办、流程通知，以及进入临期、逾期的待办；每页按（生效时间, task_id）升序。 */
+    List<MailSourceCandidate> selectWorkflowTaskMailCandidates(MailScanQuery query);
+
+    /** 扫描 3：已生效的业务提醒；每页按（active_time, notification_id）升序。 */
+    List<MailSourceCandidate> selectBusinessNotificationMailCandidates(MailScanQuery query);
+
+    /** 扫描 4：沟通留言接收人；每页按（notify_time, recipient_id）升序。 */
+    List<MailSourceCandidate> selectWorkflowMessageMailCandidates(MailScanQuery query);
 
     SysMailTask selectMailTaskById(@Param("mailId") Long mailId);
 

@@ -165,6 +165,176 @@
             coalesce(#{responseText}, ''), #{startTime}, coalesce(#{durationMs}, 0), '0')
     </insert>
 
+    <resultMap type="com.liangyu.system.domain.vo.MailSourceCandidate" id="MailSourceCandidateResult">
+        <result property="sourceId" column="source_id"/>
+        <result property="recipientUserId" column="recipient_user_id"/>
+        <result property="recipientName" column="recipient_name"/>
+        <result property="occurrenceTime" column="occurrence_time"/>
+        <result property="recordType" column="record_type"/>
+        <result property="actionCode" column="action_code"/>
+        <result property="remark" column="remark"/>
+        <result property="transferred" column="transferred"/>
+        <result property="dueSoonOnNotify" column="due_soon_on_notify"/>
+        <result property="ruleCode" column="rule_code"/>
+        <result property="instanceId" column="instance_id"/>
+        <result property="formKey" column="form_key"/>
+        <result property="businessType" column="business_type"/>
+        <result property="businessId" column="business_id"/>
+        <result property="businessNo" column="business_no"/>
+        <result property="businessName" column="business_name"/>
+        <result property="nodeName" column="node_name"/>
+        <result property="initiatorName" column="initiator_name"/>
+        <result property="dueDate" column="due_date"/>
+        <result property="summary" column="summary"/>
+    </resultMap>
+
+    <!-- 已登记过的同一批次不再取出，避免重叠窗口内的消息每轮重复渲染；最终去重仍由唯一键保证。 -->
+    <sql id="notRegistered">
+        and not exists (
+            select 1 from sys_mail_task mt
+            where mt.source_type = #{sourceType} and mt.source_id = ${sourceIdColumn}
+              and mt.recipient_user_id = ${recipientColumn}
+              and mt.mail_type in <foreach collection="mailTypes" item="mailType" open="(" separator="," close=")">#{mailType}</foreach>
+              and mt.occurrence_time = ${occurrenceColumn} and mt.del_flag = '0'
+        )
+    </sql>
+
+    <!-- 按（生效时间, 主键）翻页：同一秒写入超过一页的消息时，下一页从上一页最后一行之后继续。 -->
+    <sql id="afterCursor">
+        <if test="afterTime != null">
+            and (${occurrenceColumn} &gt; #{afterTime} or (${occurrenceColumn} = #{afterTime} and ${sourceIdColumn} &gt; #{afterId}))
+        </if>
+    </sql>
+
+    <sql id="workflowTaskOccurrence">
+        <choose>
+            <when test="dueSoonScan">t.due_soon_time</when>
+            <when test="overdueScan">t.due_time</when>
+            <otherwise>t.notify_time</otherwise>
+        </choose>
+    </sql>
+
+    <!-- 流程待办与流程通知（扫描 0）、待办临期（扫描 1）、待办逾期（扫描 2）。
+         有效条件与铃铛一致：已激活、待处理、未删除；收件人就是任务办理人。 -->
+    <select id="selectWorkflowTaskMailCandidates" parameterType="com.liangyu.system.domain.dto.MailScanQuery"
+            resultMap="MailSourceCandidateResult">
+        <bind name="occurrenceColumn" value="dueSoonScan ? 't.due_soon_time' : (overdueScan ? 't.due_time' : 't.notify_time')"/>
+        <bind name="sourceIdColumn" value="'t.task_id'"/>
+        <bind name="recipientColumn" value="'t.assignee_user_id'"/>
+        select base.task_id as source_id, base.assignee_user_id as recipient_user_id, base.recipient_name,
+               base.occurrence_time, base.record_type, base.action_code, base.remark, base.transferred,
+               base.due_soon_on_notify, base.instance_id, base.form_key, base.business_id, base.business_no,
+               coalesce(base.form_name, base.flow_name) as business_name, base.node_name, base.initiator_name,
+               base.due_date,
+               <include refid="com.liangyu.system.mapper.SysWorkflowTaskMapper.taskNoticeContent"/> as summary
+        from (
+            select t.task_id, t.assignee_user_id,
+                   coalesce(nullif(u.nick_name, ''), t.assignee_user_name) as recipient_name,
+                   <include refid="workflowTaskOccurrence"/> as occurrence_time,
+                   t.record_type, t.action_code, t.remark, t.node_code,
+                   coalesce(i.current_node_name, t.node_name) as node_name,
+                   <!-- 转办只改办理人，以同轮转办日志的目标人识别；detail_json 先校验再解析，避免历史非 JSON 内容报错。 -->
+                   (t.record_type = #{taskRecordType} and exists (
+                       select 1 from sys_workflow_log l
+                       where l.instance_id = t.instance_id and l.node_round = t.node_round
+                         and l.event_type = #{transferEventType} and l.del_flag = '0'
+                         and cast(case when json_valid(l.detail_json)
+                                       then json_unquote(json_extract(l.detail_json, '$.targetUserId')) end
+                                  as unsigned) = t.assignee_user_id
+                   )) as transferred,
+                   (t.record_type = #{taskRecordType} and t.due_soon_time is not null
+                     and t.due_soon_time &lt;= t.notify_time) as due_soon_on_notify,
+                   t.instance_id, i.form_key, i.business_id, i.business_no, i.flow_name,
+                   m.menu_name as form_name,
+                   coalesce(nullif(iu.nick_name, ''), i.create_by) as initiator_name,
+                   <!-- due_time 是逾期开始时刻（次日 00:00），展示最后可办理的那一天。 -->
+                   case when t.due_time is null then null else date(t.due_time - interval 1 second) end as due_date
+            from sys_workflow_task t
+            inner join sys_workflow_instance i on i.instance_id = t.instance_id and i.del_flag = '0'
+            left join sys_menu m on m.menu_id = i.form_type
+            left join sys_user u on u.user_id = t.assignee_user_id
+            left join sys_user iu on iu.user_name = i.create_by and iu.del_flag = '0'
+            where t.notify_status = 1 and t.task_status = #{pendingStatus} and t.del_flag = '0'
+              and <include refid="workflowTaskOccurrence"/> &gt;= #{fromTime}
+              and <include refid="workflowTaskOccurrence"/> &lt;= #{toTime}
+            <choose>
+                <when test="dueSoonScan">
+                    <!-- 发出即临期的待办已在待办邮件标题加“[临期]”，不再单独发；扫描时已逾期的只发逾期邮件。 -->
+                    and t.record_type = #{taskRecordType}
+                    and t.due_soon_time &gt; t.notify_time
+                    and (t.due_time is null or t.due_time &gt; #{toTime})
+                </when>
+                <when test="overdueScan">
+                    and t.record_type = #{taskRecordType}
+                </when>
+                <otherwise>
+                    and t.record_type in (#{taskRecordType}, #{ccNoticeRecordType})
+                </otherwise>
+            </choose>
+            <include refid="afterCursor"/>
+            <include refid="notRegistered"/>
+            order by occurrence_time, t.task_id
+            limit #{limit}
+        ) base
+        order by base.occurrence_time, base.task_id
+    </select>
+
+    <!-- 业务提醒（扫描 3）：只取已生效的通知，生效时间作为批次；内容变更但未重新生效时不重发。 -->
+    <select id="selectBusinessNotificationMailCandidates" parameterType="com.liangyu.system.domain.dto.MailScanQuery"
+            resultMap="MailSourceCandidateResult">
+        <bind name="occurrenceColumn" value="'n.active_time'"/>
+        <bind name="sourceIdColumn" value="'n.notification_id'"/>
+        <bind name="recipientColumn" value="'n.recipient_user_id'"/>
+        select n.notification_id as source_id, n.recipient_user_id,
+               coalesce(nullif(u.nick_name, ''), n.recipient_name_snapshot) as recipient_name,
+               n.active_time as occurrence_time, n.rule_code, n.business_type, n.business_id, n.form_key,
+               case n.business_type
+                   when 'SUPERVISION_AGREEMENT' then a.factory_job_no_capacity
+                   when 'INTERNAL_WITNESS_PLAN' then p.job_no
+                   else null
+               end as business_no,
+               case when n.business_type = 'INTERNAL_WITNESS_PLAN' then date(p.planned_witness_date) end as due_date,
+               n.content as summary
+        from sys_business_notification n
+        left join sys_user u on u.user_id = n.recipient_user_id
+        left join sf_internal_witness_plan p on n.business_type = 'INTERNAL_WITNESS_PLAN' and p.plan_id = n.business_id
+        left join sf_supervision_agreement a on n.business_type = 'SUPERVISION_AGREEMENT' and a.agreement_id = n.business_id
+        where n.notification_status = #{activeNotificationStatus}
+          and n.active_time &gt;= #{fromTime} and n.active_time &lt;= #{toTime}
+        <include refid="afterCursor"/>
+        <include refid="notRegistered"/>
+        order by n.active_time, n.notification_id
+        limit #{limit}
+    </select>
+
+    <!-- 沟通留言（扫描 4）：每个接收人一封；摘要与铃铛的沟通通知文案一致（见 SysWorkflowTaskMapper.externalWorkflowNoticeRows）。 -->
+    <select id="selectWorkflowMessageMailCandidates" parameterType="com.liangyu.system.domain.dto.MailScanQuery"
+            resultMap="MailSourceCandidateResult">
+        <bind name="occurrenceColumn" value="'r.notify_time'"/>
+        <bind name="sourceIdColumn" value="'r.recipient_id'"/>
+        <bind name="recipientColumn" value="'r.recipient_user_id'"/>
+        select r.recipient_id as source_id, r.recipient_user_id,
+               coalesce(nullif(u.nick_name, ''), r.recipient_user_name) as recipient_name,
+               r.notify_time as occurrence_time, r.instance_id, i.form_key, i.business_id, i.business_no,
+               coalesce(menu.menu_name, i.flow_name) as business_name,
+               coalesce(i.current_node_name, msg.node_name) as node_name,
+               coalesce(nullif(iu.nick_name, ''), i.create_by) as initiator_name,
+               concat(ifnull(msg.sender_user_name, '某人'), '发给', ifnull(r.recipient_user_name, '您'), '：',
+                      left(ifnull(msg.content, ''), 80)) as summary
+        from sys_workflow_message_recipient r
+        inner join sys_workflow_message msg on msg.message_id = r.message_id and msg.del_flag = '0'
+        inner join sys_workflow_instance i on i.instance_id = r.instance_id and i.del_flag = '0'
+        left join sys_menu menu on menu.menu_id = i.form_type
+        left join sys_user u on u.user_id = r.recipient_user_id
+        left join sys_user iu on iu.user_name = i.create_by and iu.del_flag = '0'
+        where r.del_flag = '0'
+          and r.notify_time &gt;= #{fromTime} and r.notify_time &lt;= #{toTime}
+        <include refid="afterCursor"/>
+        <include refid="notRegistered"/>
+        order by r.notify_time, r.recipient_id
+        limit #{limit}
+    </select>
+
     <select id="selectMailAttempts" resultMap="SysMailAttemptResult">
         select attempt_id, mail_id, attempt_no, recipient_email, attempt_result, smtp_code,
                response_text, start_time, duration_ms, del_flag

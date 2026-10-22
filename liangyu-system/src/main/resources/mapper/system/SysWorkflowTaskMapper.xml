@@ -79,18 +79,9 @@
         notify_time, notify_status, read_status, read_time, form_key, due_time, due_soon_time, deadline_remind_stage, remark,
         create_time, update_by, update_time, del_flag</sql>
 
-    <sql id="taskNoticeBase">
-        select base.*,
-               'workflowTask' as notice_source,
-               base.task_id as notice_id,
-               null as message_recipient_id,
-               null as sender_user_name,
-               null as content,
-               null as attachment_json,
-               returned.action_code as return_action_code,
-               returned.opinion as return_reason,
-               case when base.task_status = #{pendingStatus} and base.due_time is not null and base.due_time &lt;= sysdate()
-                    then 1 else 0 end as overdue,
+    <!-- 铃铛中流程任务的展示文案；邮件登记（SysMailMapper）也引用它作为事项摘要，保证两边一致。
+         要求外层别名为 base，且提供 rcaFormKey、ccNoticeRecordType、taskRecordType、internalWitnessPlanFormKey 参数。 -->
+    <sql id="taskNoticeContent">
                <!-- RCA 协填和质量放行附件协作用通知型记录承载字段权限，入口按待办展示。 -->
                case when base.form_key = #{rcaFormKey} and base.record_type = #{ccNoticeRecordType}
                          and base.action_code = 'analysisFill'
@@ -136,7 +127,22 @@
                     else concat(ifnull(base.form_name, ifnull(base.flow_name, '流程待办')), ' ',
                                 ifnull(base.business_no, ifnull(base.business_id, '')), ' 已到达「',
                                 ifnull(base.node_name, '待处理'), '」')
-               end as notice_content
+               end
+    </sql>
+
+    <sql id="taskNoticeBase">
+        select base.*,
+               'workflowTask' as notice_source,
+               base.task_id as notice_id,
+               null as message_recipient_id,
+               null as sender_user_name,
+               null as content,
+               null as attachment_json,
+               returned.action_code as return_action_code,
+               returned.opinion as return_reason,
+               case when base.task_status = #{pendingStatus} and base.due_time is not null and base.due_time &lt;= sysdate()
+                    then 1 else 0 end as overdue,
+               <include refid="taskNoticeContent"/> as notice_content
         from (
             select t.task_id, t.instance_id, t.record_type, t.node_round, t.node_index, t.node_code,
                    <!-- 列表“当前节点”展示流程实例现态；任务 node_name 只表示历史办理节点。 -->
