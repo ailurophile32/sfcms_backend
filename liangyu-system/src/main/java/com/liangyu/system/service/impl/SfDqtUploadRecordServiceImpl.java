@@ -335,7 +335,8 @@ public class SfDqtUploadRecordServiceImpl implements ISfDqtUploadRecordService
     @Override
     public List<SfWorkContact> selectLinkJobOptions(String filter)
     {
-        return workContactMapper.selectDqtLinkJobOptions(StringUtils.trimToNull(filter));
+        return workContactMapper.selectDqtLinkJobOptions(
+                StringUtils.trimToNull(OptionSearchUtils.normalizeFilter(filter)));
     }
 
     /**

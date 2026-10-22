@@ -31,6 +31,7 @@ import com.liangyu.system.service.ISfRcaReportService;
 import com.liangyu.system.service.ISysDeptService;
 import com.liangyu.system.service.ISysFormCodeService;
 import com.liangyu.system.service.ISysWorkflowInstanceService;
+import com.liangyu.system.utils.OptionSearchUtils;
 import java.net.URLConnection;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -430,8 +431,8 @@ public class SfKnowledgeDocumentServiceImpl implements ISfKnowledgeDocumentServi
     {
         int normalizedPage = Math.max(pageNum, 1);
         int normalizedSize = Math.min(Math.max(pageSize, 1), 50);
-        return rcaReportMapper.selectKnowledgeCandidates(trimToNull(keyword), selectedValue,
-                (long) (normalizedPage - 1) * normalizedSize, normalizedSize);
+        return rcaReportMapper.selectKnowledgeCandidates(trimToNull(OptionSearchUtils.normalizeFilter(keyword)),
+                selectedValue, (long) (normalizedPage - 1) * normalizedSize, normalizedSize);
     }
 
     /** 归档事实只读取工作流实例和 RCA 持久状态，不接受前端进度值。 */
