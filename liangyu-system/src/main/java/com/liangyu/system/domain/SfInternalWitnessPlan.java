@@ -50,7 +50,10 @@ public class SfInternalWitnessPlan extends BaseEntity
     /** 监造协议候选实际匹配的计划来源名称，仅用于展示。 */
     private String matchedPlanSourceLabel;
 
-    /** 监造协议候选实际匹配的计划完工日期，仅用于展示和日期计算。 */
+    /** 监造协议候选实际匹配的计划开工日期，仅用于候选展示和部套件见证日期计算。 */
+    private Date planStartDate;
+
+    /** 监造协议候选实际匹配的计划完工日期，仅用于候选展示和生产调度见证日期计算。 */
     private Date planFinishDate;
 
     /** 见证点模板ID */

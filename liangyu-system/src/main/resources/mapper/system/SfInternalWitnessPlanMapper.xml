@@ -12,6 +12,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="sourceRowKey"       column="source_row_key"      />
         <result property="matchedPlanSourceType" column="matched_plan_source_type" />
         <result property="matchedPlanSourceLabel" column="matched_plan_source_label" />
+        <result property="planStartDate"      column="plan_start_date"     />
         <result property="planFinishDate"     column="plan_finish_date"    />
         <result property="templateId"         column="template_id"         />
         <result property="workflowInstanceId" column="workflow_instance_id"/>
@@ -415,6 +416,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                d.product_type,
                d.production_line as component_name,
                d.process_value as plan_process_value,
+               d.plan_start_date,
                d.plan_finish_date,
                d.work_area as work_area_value
         from sf_dispatch_plan_detail d
@@ -428,6 +430,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                c.product_type,
                c.component_name,
                c.process_value as plan_process_value,
+               c.start_date as plan_start_date,
                c.finish_date as plan_finish_date,
                c.work_area as work_area_value
         from sf_component_plan_detail c

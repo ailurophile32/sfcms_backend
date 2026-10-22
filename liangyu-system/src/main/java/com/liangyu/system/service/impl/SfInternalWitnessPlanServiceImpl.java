@@ -2824,8 +2824,12 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
                 + template.getTemplateId());
         plan.setMatchedPlanSourceType(matchedSource.getCode());
         plan.setMatchedPlanSourceLabel(matchedSource.getLabel());
+        plan.setPlanStartDate(sourceRow.getPlanStartDate());
         plan.setPlanFinishDate(sourceRow.getPlanFinishDate());
-        plan.setPlannedWitnessDate(addNaturalDays(sourceRow.getPlanFinishDate(), template.getMatchOffset()));
+        Date witnessBaseDate = matchedSource == SfAgreementMatchedPlanSourceType.COMPONENT_PLAN
+                ? sourceRow.getPlanStartDate()
+                : sourceRow.getPlanFinishDate();
+        plan.setPlannedWitnessDate(addNaturalDays(witnessBaseDate, template.getMatchOffset()));
         plan.setMatchStatus(SfInternalWitnessMatchStatus.MATCHED.getCode());
         return plan;
     }
@@ -2903,7 +2907,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         return firstNotBlank(data == null ? "" : StringUtils.trimToEmpty(data.getDictLabel()), value);
     }
 
-    /** 协议候选见证日期按关联计划完工日期加模板修正自然日计算。 */
+    /** 协议候选见证日期按调度完工日期或部套件开工日期加模板修正自然日计算。 */
     private Date addNaturalDays(Date baseDate, Integer days)
     {
         if (baseDate == null)

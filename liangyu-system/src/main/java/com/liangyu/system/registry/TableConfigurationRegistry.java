@@ -579,8 +579,9 @@ public final class TableConfigurationRegistry
                 listColumn("witnessPointValue", "见证点", 200, 4),
                 listColumn("planProcessValue", "作业计划工序", 160, 5),
                 listColumn("matchOffset", "匹配修正天数", 120, 6),
-                listColumn("planFinishDate", "计划完工日期", 125, 7),
-                listColumn("plannedWitnessDate", "见证日期（匹配计划）", 190, 8));
+                listColumn("planStartDate", "开工日期", 125, 7),
+                listColumn("planFinishDate", "计划完工日期", 125, 8),
+                listColumn("plannedWitnessDate", "见证日期（匹配计划）", 190, 9));
         registerListTable(tables, "overlay-nuclear-quality-versions", "核电质量计划（历史版本）",
                 listColumn("revision", "版本", 110, 1),
                 listColumn("planTitle", "计划名称", 300, 2),

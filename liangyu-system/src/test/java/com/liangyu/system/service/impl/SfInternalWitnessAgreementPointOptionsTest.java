@@ -150,18 +150,22 @@ class SfInternalWitnessAgreementPointOptionsTest
     }
 
     @Test
-    void keepsBothSourcesAndMultipleDetailsPerTemplateWithPositiveAndNegativeOffsets()
+    void keepsBothSourcesAndUsesSourceSpecificBaseDatesWithPositiveAndNegativeOffsets()
     {
         SfWitnessPointTemplate after = template(1L, "定子", "P01", "工序", "见证点", "工区", 3);
         SfWitnessPointTemplate before = template(2L, "定子", "P01", "工序", "另一见证点", "工区", -2);
+        SfInternalWitnessPlan dispatchSource = source(SfAgreementMatchedPlanSourceType.DISPATCH_PLAN, 10L, 101L,
+                "30万水冷", "定子", "P01", "1", date(2026, Calendar.JANUARY, 10));
+        dispatchSource.setPlanStartDate(date(2026, Calendar.JANUARY, 2));
+        SfInternalWitnessPlan componentSource = source(SfAgreementMatchedPlanSourceType.COMPONENT_PLAN, 20L, 201L,
+                "30万水冷", "定子", "P01", "1", date(2026, Calendar.JANUARY, 8));
+        componentSource.setPlanStartDate(date(2026, Calendar.JANUARY, 5));
         when(templateMapper.selectTemplatesByProductType("30万水冷")).thenReturn(List.of(after, before));
         when(internalWitnessPlanMapper.selectAgreementRelatedPlanRows("J-001")).thenReturn(List.of(
-                source(SfAgreementMatchedPlanSourceType.DISPATCH_PLAN, 10L, 101L,
-                        "30万水冷", "定子", "P01", "1", date(2026, Calendar.JANUARY, 10)),
+                dispatchSource,
                 source(SfAgreementMatchedPlanSourceType.DISPATCH_PLAN, 10L, 102L,
                         "30万水冷", "定子", "P01", "1", date(2026, Calendar.JANUARY, 12)),
-                source(SfAgreementMatchedPlanSourceType.COMPONENT_PLAN, 20L, 201L,
-                        "30万水冷", "定子", "P01", "1", date(2026, Calendar.JANUARY, 8))));
+                componentSource));
 
         List<SfInternalWitnessPlan> points = service.selectAgreementPointOptions(1L);
 
@@ -171,10 +175,13 @@ class SfInternalWitnessAgreementPointOptionsTest
         assertEquals("agreement:1:dispatch:10:101:template:1", points.get(0).getSourceRowKey());
         assertEquals("agreement:1:dispatch:10:102:template:1", points.get(2).getSourceRowKey());
         assertEquals("agreement:1:component:20:201:template:1", points.get(4).getSourceRowKey());
+        assertEquals(date(2026, Calendar.JANUARY, 2), points.get(0).getPlanStartDate());
         assertEquals(date(2026, Calendar.JANUARY, 13), points.get(0).getPlannedWitnessDate());
         assertEquals(date(2026, Calendar.JANUARY, 8), points.get(1).getPlannedWitnessDate());
-        assertEquals(date(2026, Calendar.JANUARY, 11), points.get(4).getPlannedWitnessDate());
-        assertEquals(date(2026, Calendar.JANUARY, 6), points.get(5).getPlannedWitnessDate());
+        assertEquals(date(2026, Calendar.JANUARY, 5), points.get(4).getPlanStartDate());
+        assertEquals(date(2026, Calendar.JANUARY, 8), points.get(4).getPlanFinishDate());
+        assertEquals(date(2026, Calendar.JANUARY, 8), points.get(4).getPlannedWitnessDate());
+        assertEquals(date(2026, Calendar.JANUARY, 3), points.get(5).getPlannedWitnessDate());
     }
 
     @Test

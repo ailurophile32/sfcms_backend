@@ -634,7 +634,7 @@ class TableConfigurationRegistryTest
                 TableConfigurationRegistry.getRegisteredColumnKeys("overlay-nuclear-witness-candidates"));
         assertEquals(Set.of("componentName", "planProcessValue", "sourcePointName", "sourcePointType", "witnessPointName"),
                 TableConfigurationRegistry.getRegisteredColumnKeys("overlay-nuclear-witness-preview"));
-        assertEquals(Set.of("matchedPlanSourceLabel", "workAreaValue", "componentName", "witnessPointValue", "planProcessValue", "matchOffset", "planFinishDate", "plannedWitnessDate"),
+        assertEquals(Set.of("matchedPlanSourceLabel", "workAreaValue", "componentName", "witnessPointValue", "planProcessValue", "matchOffset", "planStartDate", "planFinishDate", "plannedWitnessDate"),
                 TableConfigurationRegistry.getRegisteredColumnKeys("overlay-agreement-witness-candidates"));
         assertEquals(Set.of("revision", "planTitle", "createBy", "createTime"),
                 TableConfigurationRegistry.getRegisteredColumnKeys("overlay-nuclear-quality-versions"));
