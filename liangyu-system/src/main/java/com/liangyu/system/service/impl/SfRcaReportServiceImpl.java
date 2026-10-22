@@ -1080,7 +1080,9 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
     public int deleteRcaReportByIds(Long[] reportIds, String operName, String operatorDisplayName, Long userId)
     {
         Long[] validReportIds = requireReportIds(reportIds);
-        for (Long reportId : validReportIds) requireDeletable(requireLockedExisting(reportId));
+        List<Long> draftWorkflowInstanceIds = new ArrayList<>();
+        for (Long reportId : validReportIds) requireDeletable(requireLockedExisting(reportId), draftWorkflowInstanceIds);
+        deleteDraftWorkflowInstances(draftWorkflowInstanceIds);
         softDeleteLinkedKnowledgeDocuments(validReportIds, operName, operatorDisplayName, userId);
         return reportMapper.deleteRcaReportByIds(validReportIds);
     }
@@ -2697,9 +2699,18 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
         if (existed != null && !existed.getReportId().equals(report.getReportId())) throw new ServiceException("RCA 报告编号已存在");
     }
 
-    private void requireDeletable(SfRcaReport report)
+    private void requireDeletable(SfRcaReport report, List<Long> draftWorkflowInstanceIds)
     {
-        if (Integer.valueOf(SfRcaStatus.DRAFT.getCode()).equals(report.getStatus()) && report.getWorkflowInstanceId() == null) return;
+        if (Integer.valueOf(SfRcaStatus.DRAFT.getCode()).equals(report.getStatus()))
+        {
+            if (report.getWorkflowInstanceId() == null) return;
+            SysWorkflowInstance instance = workflowInstanceService.selectWorkflowInstanceById(report.getWorkflowInstanceId());
+            if (isRunningFirstNode(instance))
+            {
+                draftWorkflowInstanceIds.add(report.getWorkflowInstanceId());
+                return;
+            }
+        }
         Integer instanceStatus = null;
         if (report.getWorkflowInstanceId() != null)
         {
@@ -2708,6 +2719,19 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
         }
         if (isClosedReportDeletable(report.getStatus(), report.getWorkflowInstanceId(), instanceStatus)) return;
         throw new ServiceException("只能删除未发起草稿或已正常关闭的 RCA 报告");
+    }
+
+    private void deleteDraftWorkflowInstances(List<Long> workflowInstanceIds)
+    {
+        if (!workflowInstanceIds.isEmpty())
+            workflowInstanceService.deleteWorkflowInstanceByIds(workflowInstanceIds.toArray(Long[]::new));
+    }
+
+    private boolean isRunningFirstNode(SysWorkflowInstance instance)
+    {
+        return instance != null
+                && Integer.valueOf(WorkflowInstanceStatus.RUNNING.getCode()).equals(instance.getInstanceStatus())
+                && (instance.getCurrentNodeIndex() == null || instance.getCurrentNodeIndex() <= 0);
     }
 
     private Long[] requireReportIds(Long[] reportIds)

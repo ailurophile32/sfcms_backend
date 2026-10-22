@@ -942,11 +942,13 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     public int deleteInternalWitnessPlanByIds(Long[] planIds, String operName)
     {
         requireIds(planIds, "请选择要删除的厂内见证计划");
+        List<Long> draftWorkflowInstanceIds = new ArrayList<>();
         for (Long planId : planIds)
         {
             SfInternalWitnessPlan plan = requireLockedExisting(planId);
-            validateDeleteState(plan);
+            validateDeleteState(plan, draftWorkflowInstanceIds);
         }
+        deleteDraftWorkflowInstances(draftWorkflowInstanceIds);
         int rows = internalWitnessPlanMapper.softDeleteInternalWitnessPlanByIds(planIds, operName);
         for (Long planId : planIds)
         {
@@ -955,7 +957,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         return rows;
     }
 
-    private void validateDeleteState(SfInternalWitnessPlan plan)
+    private void validateDeleteState(SfInternalWitnessPlan plan, List<Long> draftWorkflowInstanceIds)
     {
         Integer status = plan.getPlanStatus();
         String label = internalWitnessPlanDeleteLabel(plan);
@@ -964,10 +966,19 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         {
             throw new ServiceException(label + (status == null ? "业务状态缺失" : "业务状态未知（" + status + "）") + "，不能删除");
         }
-        if (Objects.equals(status, SfInternalWitnessPlanStatus.TO_ISSUE.getCode())
-                && plan.getWorkflowInstanceId() == null)
+        if (Objects.equals(status, SfInternalWitnessPlanStatus.TO_ISSUE.getCode()))
         {
-            return;
+            requireNoActiveWitnessNotice(plan.getPlanId(), "删除");
+            if (plan.getWorkflowInstanceId() == null)
+            {
+                return;
+            }
+            SysWorkflowInstance instance = workflowInstanceService.selectWorkflowInstanceById(plan.getWorkflowInstanceId());
+            if (isRunningFirstNode(instance))
+            {
+                draftWorkflowInstanceIds.add(plan.getWorkflowInstanceId());
+                return;
+            }
         }
         if (Objects.equals(status, SfInternalWitnessPlanStatus.NOTICE_READY.getCode())
                 && plan.getWorkflowInstanceId() == null)
@@ -981,6 +992,21 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             return;
         }
         throw new ServiceException(label + "业务状态为“" + businessStatus.getLabel() + "”，不能删除");
+    }
+
+    private void deleteDraftWorkflowInstances(List<Long> workflowInstanceIds)
+    {
+        if (!workflowInstanceIds.isEmpty())
+        {
+            workflowInstanceService.deleteWorkflowInstanceByIds(workflowInstanceIds.toArray(Long[]::new));
+        }
+    }
+
+    private boolean isRunningFirstNode(SysWorkflowInstance instance)
+    {
+        return instance != null
+                && Integer.valueOf(WorkflowInstanceStatus.RUNNING.getCode()).equals(instance.getInstanceStatus())
+                && (instance.getCurrentNodeIndex() == null || instance.getCurrentNodeIndex() <= 0);
     }
 
     private String internalWitnessPlanDeleteLabel(SfInternalWitnessPlan plan)

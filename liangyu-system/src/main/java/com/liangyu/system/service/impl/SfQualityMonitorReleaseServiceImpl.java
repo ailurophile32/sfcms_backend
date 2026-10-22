@@ -693,10 +693,12 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
         {
             throw new ServiceException("请选择要删除的质量监装放行单");
         }
+        List<Long> draftWorkflowInstanceIds = new ArrayList<>();
         for (Long releaseId : releaseIds)
         {
-            requireDeletableQualityMonitorRelease(requireLockedExisting(releaseId));
+            requireDeletableQualityMonitorRelease(requireLockedExisting(releaseId), draftWorkflowInstanceIds);
         }
+        deleteDraftWorkflowInstances(draftWorkflowInstanceIds);
         return releaseMapper.deleteQualityMonitorReleaseByIds(releaseIds);
     }
 
@@ -1181,7 +1183,8 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
         }
     }
 
-    private void requireDeletableQualityMonitorRelease(SfQualityMonitorRelease release)
+    private void requireDeletableQualityMonitorRelease(SfQualityMonitorRelease release,
+            List<Long> draftWorkflowInstanceIds)
     {
         Integer status = release.getStatus();
         if (status == null)
@@ -1189,9 +1192,18 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
             throw new ServiceException("质量监装放行业务状态缺失，不能删除");
         }
         QualityMonitorReleaseStatus.fromCode(status);
-        if (Integer.valueOf(STATUS_DRAFT).equals(status) && release.getWorkflowInstanceId() == null)
+        if (Integer.valueOf(STATUS_DRAFT).equals(status))
         {
-            return;
+            if (release.getWorkflowInstanceId() == null)
+            {
+                return;
+            }
+            SysWorkflowInstance instance = workflowInstanceService.selectWorkflowInstanceById(release.getWorkflowInstanceId());
+            if (isRunningFirstNode(instance))
+            {
+                draftWorkflowInstanceIds.add(release.getWorkflowInstanceId());
+                return;
+            }
         }
         if ((Integer.valueOf(STATUS_QUALITY_CLOSED).equals(status) || Integer.valueOf(STATUS_MONITOR_CLOSED).equals(status))
                 && release.getWorkflowInstanceId() != null)
@@ -1204,6 +1216,21 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
             }
         }
         throw new ServiceException("只能删除草稿或已正常关闭的质量监装放行单");
+    }
+
+    private void deleteDraftWorkflowInstances(List<Long> workflowInstanceIds)
+    {
+        if (!workflowInstanceIds.isEmpty())
+        {
+            workflowInstanceService.deleteWorkflowInstanceByIds(workflowInstanceIds.toArray(Long[]::new));
+        }
+    }
+
+    private boolean isRunningFirstNode(SysWorkflowInstance instance)
+    {
+        return instance != null
+                && Integer.valueOf(WorkflowInstanceStatus.RUNNING.getCode()).equals(instance.getInstanceStatus())
+                && (instance.getCurrentNodeIndex() == null || instance.getCurrentNodeIndex() <= 0);
     }
 
     private Long requireInstanceId(SfQualityMonitorRelease release)
