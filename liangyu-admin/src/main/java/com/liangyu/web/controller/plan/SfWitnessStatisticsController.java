@@ -65,11 +65,19 @@ public class SfWitnessStatisticsController extends BaseController
     public TableDataInfo details(@RequestParam int year, @RequestParam(required = false) Integer month,
             @RequestParam(required = false) Integer productClass, @RequestParam(required = false) String productType,
             @RequestParam(defaultValue = "false") boolean issuesOnly,
-            @RequestParam(defaultValue = "1") int pageNum, @RequestParam(defaultValue = "20") int pageSize)
+            @RequestParam(defaultValue = "1") int pageNum, @RequestParam(defaultValue = "20") int pageSize,
+            @RequestParam(required = false) String orderByColumn, @RequestParam(required = false) String isAsc)
     {
         var subject = SfWitnessStatisticsService.Subject.INTERNAL;
         return table(service.details(subject, filter(year, month, subject, productClass), productType, issuesOnly,
-                pageNum, pageSize));
+                pageNum, pageSize, orderByColumn, isAsc));
+    }
+
+    /** 兼容直接调用控制器方法的既有测试与内部适配器。 */
+    TableDataInfo details(int year, Integer month, Integer productClass, String productType,
+            boolean issuesOnly, int pageNum, int pageSize)
+    {
+        return details(year, month, productClass, productType, issuesOnly, pageNum, pageSize, null, null);
     }
 
     /** 总览汇总不暴露来源记录。 */
@@ -111,11 +119,19 @@ public class SfWitnessStatisticsController extends BaseController
     public TableDataInfo supplierDetails(@RequestParam int year, @RequestParam(required = false) Integer month,
             @RequestParam(required = false) Integer productClass, @RequestParam(required = false) String productType,
             @RequestParam(defaultValue = "false") boolean issuesOnly,
-            @RequestParam(defaultValue = "1") int pageNum, @RequestParam(defaultValue = "20") int pageSize)
+            @RequestParam(defaultValue = "1") int pageNum, @RequestParam(defaultValue = "20") int pageSize,
+            @RequestParam(required = false) String orderByColumn, @RequestParam(required = false) String isAsc)
     {
         var subject = SfWitnessStatisticsService.Subject.SUPPLIER;
         return table(service.details(subject, filter(year, month, subject, productClass), productType, issuesOnly,
-                pageNum, pageSize));
+                pageNum, pageSize, orderByColumn, isAsc));
+    }
+
+    /** 兼容直接调用控制器方法的既有测试与内部适配器。 */
+    TableDataInfo supplierDetails(int year, Integer month, Integer productClass, String productType,
+            boolean issuesOnly, int pageNum, int pageSize)
+    {
+        return supplierDetails(year, month, productClass, productType, issuesOnly, pageNum, pageSize, null, null);
     }
 
     /** 看板一次返回全部数字；各模块按来源列表权限决定是否计算，下钻能力随结果返回。 */

@@ -1,9 +1,13 @@
 package com.liangyu.web.controller.system;
 
 import com.liangyu.common.core.controller.BaseController;
+import com.liangyu.common.core.page.PageDomain;
 import com.liangyu.common.core.page.TableDataInfo;
+import com.liangyu.common.core.page.TableSupport;
+import com.liangyu.common.utils.PageUtils;
 import com.liangyu.system.domain.SysWorkflowLog;
 import com.liangyu.system.service.ISysWorkflowInstanceService;
+import com.liangyu.system.utils.SysWorkflowOrderBy;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -23,7 +27,9 @@ public class SysWorkflowLogController extends BaseController
     @GetMapping("/list")
     public TableDataInfo list(SysWorkflowLog workflowLog)
     {
-        startPage();
+        PageDomain pageDomain = TableSupport.buildPageRequest();
+        PageUtils.startPage(SysWorkflowOrderBy.resolveLogOrderBy(
+                pageDomain.getOrderByColumn(), pageDomain.getIsAsc()));
         return getDataTable(workflowInstanceService.selectWorkflowLogList(workflowLog));
     }
 }

@@ -106,7 +106,9 @@ public class SfNuclearQualityPlanController extends BaseController
     public TableDataInfo editRecords(@PathVariable Long planId)
     {
         planService.selectNuclearQualityPlanById(planId, SecurityUtils.getUserId(), getUsername());
-        startPage();
+        PageDomain pageDomain = TableSupport.buildPageRequest();
+        PageUtils.startPage(SfNuclearQualityPlanOrderBy.resolveEditRecordOrderBy(
+                pageDomain.getOrderByColumn(), pageDomain.getIsAsc()));
         return getDataTable(planService.selectEditRecords(planId));
     }
 
@@ -168,7 +170,9 @@ public class SfNuclearQualityPlanController extends BaseController
     public TableDataInfo versions(@PathVariable Long planId)
     {
         planService.selectNuclearQualityPlanById(planId, SecurityUtils.getUserId(), getUsername());
-        startPage();
+        PageDomain pageDomain = TableSupport.buildPageRequest();
+        PageUtils.startPage(SfNuclearQualityPlanOrderBy.resolveVersionOrderBy(
+                pageDomain.getOrderByColumn(), pageDomain.getIsAsc()));
         return getDataTable(planService.selectVersionHistory(planId));
     }
 
