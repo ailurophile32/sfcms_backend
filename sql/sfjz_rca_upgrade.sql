@@ -137,7 +137,10 @@ update sys_workflow_config set flow_name='RCA处理流程',form_type=@rca_menu_i
   manager_user_id=@rca_operator_user_id,config_json=@rca_config_json,config_fingerprint=@rca_config_fingerprint,
   status=@rca_config_status,del_flag='0',update_by='admin',update_time=sysdate(),
   remark=if(@rca_operator_user_id is null,'未找到可用稳定办理人，流程已停用','五业务节点流程已启用；历史实例快照保持不变')
-where flow_code='WF_RCA';
+-- 已发布流程由配置管理维护；重跑初始化脚本不得回退版本、办理人或发布指纹。
+where flow_code='WF_RCA'
+  and not exists(select 1 from sys_workflow_config_snapshot s
+                 where s.config_id=sys_workflow_config.config_id);
 insert into sys_workflow_config(flow_code,flow_name,form_type,form_key,version,manager_user_id,config_json,config_fingerprint,status,create_by,create_time,remark,del_flag)
 select 'WF_RCA','RCA处理流程',@rca_menu_id,3,'v2.1',@rca_operator_user_id,@rca_config_json,@rca_config_fingerprint,@rca_config_status,'admin',sysdate(),
        if(@rca_operator_user_id is null,'未找到可用稳定办理人，流程已停用','五业务节点流程已启用'),'0'
