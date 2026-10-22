@@ -368,9 +368,7 @@ class TableConfigurationRegistryTest
                 "meetingTitle",
                 "sourceFileName",
                 "manufacturingPlanCount",
-                "createTime", "meetingDate", "actionItemCount", "externalServiceCount",
-                "equipmentRepairCount", "staffCapabilityCount", "remark", "updateTime",
-                "createBy", "updateBy"),
+                "createTime", "meetingDate", "remark", "updateTime", "createBy", "updateBy"),
                 table.listColumnKeys());
         assertEquals(Set.of(
                 "planCycle",
@@ -400,6 +398,14 @@ class TableConfigurationRegistryTest
                 "plan-production-schedule", "meetingDate"));
         assertFalse(TableConfigurationRegistry.requireListColumn(
                 "plan-production-schedule", "meetingDate").defaultVisible());
+        assertFalse(TableConfigurationRegistry.isRegisteredColumn(
+                "plan-production-schedule", "actionItemCount"));
+        assertFalse(TableConfigurationRegistry.isRegisteredColumn(
+                "plan-production-schedule", "externalServiceCount"));
+        assertFalse(TableConfigurationRegistry.isRegisteredColumn(
+                "plan-production-schedule", "equipmentRepairCount"));
+        assertFalse(TableConfigurationRegistry.isRegisteredColumn(
+                "plan-production-schedule", "staffCapabilityCount"));
 
         TableConfigurationRegistry.FormFieldDefinition meetingDate =
                 TableConfigurationRegistry.requireFormField(

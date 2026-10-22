@@ -753,14 +753,10 @@ public final class TableConfigurationRegistry
                 listColumn("manufacturingPlanCount", "计划条目", 110, 4),
                 listColumn("createTime", "导入时间", 180, 5),
                 listColumn("meetingDate", "会议日期", 140, 6, false),
-                listColumn("actionItemCount", "行动项数量", 120, 7, false),
-                listColumn("externalServiceCount", "外协事项数量", 130, 8, false),
-                listColumn("equipmentRepairCount", "设备维修事项数量", 150, 9, false),
-                listColumn("staffCapabilityCount", "人员能力事项数量", 150, 10, false),
-                listColumn("remark", "备注", 240, 11, false),
-                listColumn("updateTime", "更新时间", 180, 12, false),
-                listColumn("createBy", "创建人", 130, 13, false),
-                listColumn("updateBy", "更新人", 130, 14, false));
+                listColumn("remark", "备注", 240, 7, false),
+                listColumn("updateTime", "更新时间", 180, 8, false),
+                listColumn("createBy", "创建人", 130, 9, false),
+                listColumn("updateBy", "更新人", 130, 10, false));
 
         FormRegionDefinition basicRegion = region(
                 "plan-basic-info", "计划基本信息", 1,

@@ -811,14 +811,6 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
             plan -> formatDate(plan.getCreateTime(), "yyyy-MM-dd HH:mm:ss")));
         registry.put("meetingDate", registeredColumn("meetingDate", "会议日期", 140,
             plan -> formatDate(plan.getMeetingDate(), "yyyy-MM-dd")));
-        registry.put("actionItemCount", registeredColumn("actionItemCount", "行动项数量", 120,
-            SfDispatchPlan::getActionItemCount));
-        registry.put("externalServiceCount", registeredColumn("externalServiceCount", "外协事项数量", 130,
-            SfDispatchPlan::getExternalServiceCount));
-        registry.put("equipmentRepairCount", registeredColumn("equipmentRepairCount", "设备维修事项数量", 150,
-            SfDispatchPlan::getEquipmentRepairCount));
-        registry.put("staffCapabilityCount", registeredColumn("staffCapabilityCount", "人员能力事项数量", 150,
-            SfDispatchPlan::getStaffCapabilityCount));
         registry.put("remark", registeredColumn("remark", "备注", 240, SfDispatchPlan::getRemark));
         registry.put("updateTime", registeredColumn("updateTime", "更新时间", 180,
             plan -> formatDate(plan.getUpdateTime(), "yyyy-MM-dd HH:mm:ss")));
@@ -1209,10 +1201,6 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         plan.setMeetingTitle(normalizedTitle);
         plan.setMeetingDate(DateUtils.getNowDate());
         plan.setSourceFileName(fileName);
-        plan.setActionItemCount(parseResult.actionItemCount);
-        plan.setExternalServiceCount(parseResult.externalServiceCount);
-        plan.setEquipmentRepairCount(parseResult.equipmentRepairCount);
-        plan.setStaffCapabilityCount(parseResult.staffCapabilityCount);
         plan.setDetails(parseResult.validRows);
         try
         {
@@ -1295,10 +1283,6 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
     private void defaultPlanCounts(SfDispatchPlan plan)
     {
         plan.setManufacturingPlanCount(defaultInt(plan.getManufacturingPlanCount()));
-        plan.setActionItemCount(defaultInt(plan.getActionItemCount()));
-        plan.setExternalServiceCount(defaultInt(plan.getExternalServiceCount()));
-        plan.setEquipmentRepairCount(defaultInt(plan.getEquipmentRepairCount()));
-        plan.setStaffCapabilityCount(defaultInt(plan.getStaffCapabilityCount()));
     }
 
     private Integer defaultInt(Integer value)
@@ -1354,29 +1338,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         List<SfDictData> planProcesses = importTemplateService.importDictionaryItems("dispatch", PLAN_PROCESS_DICT);
         try (Workbook workbook = WorkbookFactory.create(new java.io.ByteArrayInputStream(workbookBytes)))
         {
-            Map<String, Sheet> importSheets = new LinkedHashMap<>();
-            List<String> missingSheets = new ArrayList<>();
-            for (Map.Entry<String, List<String>> entry : IMPORT_SHEETS.entrySet())
-            {
-                Sheet sheet = findSheet(workbook, entry.getValue());
-                if (sheet == null && REQUIRED_SHEET_NAMES.contains(entry.getKey()))
-                {
-                    missingSheets.add(entry.getKey());
-                }
-                else if (sheet != null)
-                {
-                    importSheets.put(entry.getKey(), sheet);
-                }
-            }
-            if (!missingSheets.isEmpty())
-            {
-                throw new ServiceException("导入失败：缺少工作表“" + String.join("、", missingSheets) + "”，请更换正确模板文件");
-            }
             Sheet manufacturingSheet = locateManufacturingSheet(workbook);
-            result.actionItemCount = countSheetBusinessRows(importSheets.get(ACTION_ITEM_SHEET_NAME));
-            result.externalServiceCount = countSheetBusinessRows(importSheets.get(EXTERNAL_SERVICE_SHEET_KEY));
-            result.equipmentRepairCount = countSheetBusinessRows(importSheets.get(EQUIPMENT_REPAIR_SHEET_KEY));
-            result.staffCapabilityCount = countSheetBusinessRows(importSheets.get(STAFF_CAPABILITY_SHEET_KEY));
             if (manufacturingSheet == null)
             {
                 return result;
@@ -1505,53 +1467,6 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
             }
         }
         return null;
-    }
-
-    private Sheet findSheet(Workbook workbook, List<String> sheetAliases)
-    {
-        for (String sheetAlias : sheetAliases)
-        {
-            Sheet exactSheet = workbook.getSheet(sheetAlias);
-            if (exactSheet != null)
-            {
-                return exactSheet;
-            }
-        }
-        return null;
-    }
-
-    private int countSheetBusinessRows(Sheet sheet)
-    {
-        if (sheet == null)
-        {
-            return 0;
-        }
-        int headerRowIndex = findFirstNonBlankRowIndex(sheet);
-        if (headerRowIndex < 0)
-        {
-            return 0;
-        }
-        int count = 0;
-        for (int i = headerRowIndex + 1; i <= sheet.getLastRowNum(); i++)
-        {
-            if (!isRowBlank(sheet.getRow(i)))
-            {
-                count++;
-            }
-        }
-        return count;
-    }
-
-    private int findFirstNonBlankRowIndex(Sheet sheet)
-    {
-        for (int i = 0; i <= sheet.getLastRowNum(); i++)
-        {
-            if (!isRowBlank(sheet.getRow(i)))
-            {
-                return i;
-            }
-        }
-        return -1;
     }
 
     private boolean isRowBlank(Row row)
@@ -2028,14 +1943,6 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
     private static class ImportParseResult
     {
         private int totalRows;
-
-        private int actionItemCount;
-
-        private int externalServiceCount;
-
-        private int equipmentRepairCount;
-
-        private int staffCapabilityCount;
 
         private final List<SfDispatchPlanDetail> validRows = new ArrayList<>();
 

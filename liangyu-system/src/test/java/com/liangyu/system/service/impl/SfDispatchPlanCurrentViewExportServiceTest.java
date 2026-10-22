@@ -305,6 +305,23 @@ class SfDispatchPlanCurrentViewExportServiceTest
     }
 
     @Test
+    void rejectsRemovedSummaryCountColumnsBeforeWritingExcel()
+    {
+        SfDispatchPlanCurrentViewExportRequest request = request(
+            CurrentViewExportScope.ALL,
+            "plan-production-schedule",
+            List.of(column("actionItemCount", 120)));
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        ServiceException error = assertThrows(ServiceException.class,
+            () -> service.exportCurrentView(response, request));
+
+        assertEquals(400, error.getCode());
+        assertTrue(error.getMessage().contains("未注册或不可导出"));
+        assertEquals(0, response.getContentAsByteArray().length);
+    }
+
+    @Test
     void rejectsUnknownSortFieldBeforeWritingExcel()
     {
         when(mapper.selectDispatchPlanList(any(SfDispatchPlan.class))).thenReturn(List.of(plan(7L)));
