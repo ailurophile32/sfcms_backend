@@ -1,0 +1,183 @@
+package com.liangyu.system.utils;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.liangyu.system.domain.SysMailTemplate;
+import com.liangyu.system.enums.MailCardField;
+import com.liangyu.system.enums.MailTemplateVariable;
+import com.liangyu.system.enums.MailType;
+import com.liangyu.system.utils.MailTemplateRenderer.RenderedMail;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+
+/**
+ * 邮件模板渲染与校验测试。
+ *
+ * 重点覆盖安全边界：业务数据和模板都不能注入 HTML 或邮件头，变量只做单次替换；
+ * 以及与数据库列长一致的长度校验、流程类模板必须带业务单号的规则。
+ */
+class MailTemplateRendererTest
+{
+    private static final String LINK = "https://cms.example.com/notice-entry?k=0123456789abcdef0123456789abcdef";
+
+    @Test
+    void rendersVariablesCardAndButton()
+    {
+        RenderedMail mail = MailTemplateRenderer.render(
+                template("[待办] {{业务类型}} {{业务单号}} · {{当前节点}}", "{{收件人}}，您好：\n请办理。", "[0,2,4]", "前往 CMS 办理"),
+                MailTemplateRenderer.sampleValues(), LINK);
+
+        assertEquals("[待办] 工作联系单 GZLXD-2026-0412 · 监造确认", mail.subject());
+        assertTrue(mail.bodyHtml().contains("张伟，您好：<br/>请办理。"));
+        assertTrue(mail.bodyHtml().contains(">业务类型</td>"));
+        assertTrue(mail.bodyHtml().contains(">GZLXD-2026-0412</td>"));
+        assertTrue(mail.bodyHtml().contains(">2026-10-24 17:00</td>"));
+        // 未勾选的字段不出现在卡片里。
+        assertFalse(mail.bodyHtml().contains(">事项摘要</td>"));
+        assertFalse(mail.bodyHtml().contains(">发起人</td>"));
+        assertTrue(mail.bodyHtml().contains("<a href=\"" + LINK + "\""));
+        assertTrue(mail.bodyHtml().contains(">前往 CMS 办理</a>"));
+    }
+
+    @Test
+    void escapesHtmlFromBusinessDataAndTemplate()
+    {
+        Map<MailTemplateVariable, String> values = MailTemplateRenderer.sampleValues();
+        values.put(MailTemplateVariable.SUMMARY, "<script>alert('x')</script> & \"引号\"");
+        RenderedMail mail = MailTemplateRenderer.render(
+                template("标题", "<b>{{事项摘要}}</b>", "[1]", "<i>办理</i>"), values, LINK);
+
+        assertFalse(mail.bodyHtml().contains("<script>"));
+        assertFalse(mail.bodyHtml().contains("<b>"));
+        assertFalse(mail.bodyHtml().contains("<i>"));
+        assertTrue(mail.bodyHtml().contains("&lt;script&gt;alert(&#39;x&#39;)&lt;/script&gt; &amp; &quot;引号&quot;"));
+        assertTrue(mail.bodyHtml().contains("&lt;i&gt;办理&lt;/i&gt;"));
+    }
+
+    @Test
+    void doesNotExpandPlaceholdersInsideValues()
+    {
+        Map<MailTemplateVariable, String> values = MailTemplateRenderer.sampleValues();
+        values.put(MailTemplateVariable.SUMMARY, "{{收件人}} $1 \\ 文本");
+        RenderedMail mail = MailTemplateRenderer.render(template("{{事项摘要}}", "{{事项摘要}}", "[]", "查看"),
+                values, LINK);
+
+        assertEquals("{{收件人}} $1 \\ 文本", mail.subject());
+        assertTrue(mail.bodyHtml().contains("{{收件人}} $1 \\ 文本"));
+    }
+
+    @Test
+    void subjectHasNoLineBreaksAndFitsColumn()
+    {
+        Map<MailTemplateVariable, String> values = MailTemplateRenderer.sampleValues();
+        values.put(MailTemplateVariable.SUMMARY, "第一行\r\nBcc: someone@example.com\t第三段");
+        RenderedMail injected = MailTemplateRenderer.render(template("{{事项摘要}}", "x", "[]", "查看"), values, LINK);
+        assertEquals("第一行 Bcc: someone@example.com 第三段", injected.subject());
+
+        // 码点计数：200 个“😀”（每个占两个 UTF-16 单元）应完整保留且不被截成半个字符。
+        values.put(MailTemplateVariable.SUMMARY, "😀".repeat(205));
+        String subject = MailTemplateRenderer.render(template("{{事项摘要}}", "x", "[]", "查看"), values, LINK).subject();
+        assertEquals(200, subject.codePointCount(0, subject.length()));
+        assertEquals("😀".repeat(200), subject);
+    }
+
+    @Test
+    void unsafeOrMissingLinkHasNoHref()
+    {
+        String html = MailTemplateRenderer.render(template("t", "b", "[]", "查看"), Map.of(),
+                "javascript:alert(1)").bodyHtml();
+        assertFalse(html.contains("href="));
+        assertFalse(html.contains("javascript:"));
+        assertTrue(html.contains("请登录上发监造 CMS 查看。"));
+        assertFalse(MailTemplateRenderer.render(template("t", "b", "[]", "查看"), null, null).bodyHtml()
+                .contains("href="));
+    }
+
+    @Test
+    void blankValuesAndInvalidCardJsonSkipRows()
+    {
+        Map<MailTemplateVariable, String> values = new EnumMap<>(MailTemplateVariable.class);
+        values.put(MailTemplateVariable.BUSINESS_NO, "DQT-1");
+        String html = MailTemplateRenderer.render(template("t", "{{收件人}}您好", "[0,1]", "查看"), values, LINK)
+                .bodyHtml();
+        assertTrue(html.contains(">业务单号</td>"));
+        assertFalse(html.contains(">事项摘要</td>"));
+        assertFalse(html.contains(">业务类型</td>"));
+        assertTrue(html.contains(">您好</p>"));
+
+        String noCard = MailTemplateRenderer.render(template("t", "b", "not-json", "查看"), values, LINK).bodyHtml();
+        assertFalse(noCard.contains(">业务单号</td>"));
+    }
+
+    @Test
+    void validateAcceptsDefaultStyleTemplates()
+    {
+        assertEquals(List.of(), MailTemplateRenderer.validate(MailType.WORKFLOW_TODO,
+                "[待办] {{业务类型}} {{业务单号}} 待您办理 · {{当前节点}}", "{{收件人}}，您好：\n需要您办理。",
+                "[0,1,2,3,4]", "前往 CMS 办理"));
+        // 电气通上传记录没有业务单号，业务提醒类不强制单号。
+        assertEquals(List.of(), MailTemplateRenderer.validate(MailType.DQT_UPLOAD,
+                "[提醒] 有新的电气通资料待处理", "{{收件人}}，您好：", "[1]", "前往处理"));
+    }
+
+    @Test
+    void validateReportsEveryProblem()
+    {
+        List<String> errors = MailTemplateRenderer.validate(MailType.WORKFLOW_TODO, " ", "{{错误变量}}{{收件人}}{{另一个}}",
+                "[9]", "");
+        assertTrue(errors.contains("邮件标题不能为空"));
+        assertTrue(errors.contains("按钮文字不能为空"));
+        assertTrue(errors.contains("未知变量：错误变量、另一个"));
+        assertTrue(errors.contains("业务信息卡片字段无效"));
+    }
+
+    @Test
+    void workflowTemplateMustShowBusinessNo()
+    {
+        assertTrue(MailTemplateRenderer.validate(MailType.WORKFLOW_CC, "[抄送] {{当前节点}}", "b", "[1,2]", "查看")
+                .contains("流程类模板的标题或业务信息卡片至少一处需包含业务单号"));
+        assertEquals(List.of(), MailTemplateRenderer.validate(MailType.WORKFLOW_CC, "[抄送] {{业务单号}}", "b", "[]", "查看"));
+        assertEquals(List.of(), MailTemplateRenderer.validate(MailType.WORKFLOW_CC, "[抄送]", "b", "[0]", "查看"));
+    }
+
+    @Test
+    void lengthLimitsCountCharactersLikeMysql()
+    {
+        assertEquals(List.of(), MailTemplateRenderer.validate(MailType.DQT_UPLOAD, "汉".repeat(200), "正".repeat(1000),
+                "[]", "按".repeat(20)));
+        List<String> errors = MailTemplateRenderer.validate(MailType.DQT_UPLOAD, "汉".repeat(201), "正".repeat(1001),
+                "[]", "按".repeat(21));
+        assertTrue(errors.contains("邮件标题长度不能超过200个字符"));
+        assertTrue(errors.contains("正文导语长度不能超过1000个字符"));
+        assertTrue(errors.contains("按钮文字长度不能超过20个字符"));
+    }
+
+    @Test
+    void parseCardFieldsRejectsMalformedInput()
+    {
+        assertEquals(List.of(MailCardField.DUE_TIME, MailCardField.BUSINESS_NO), MailTemplateRenderer.parseCardFields("[4,0]"));
+        assertEquals(List.of(), MailTemplateRenderer.parseCardFields("[]"));
+        assertNull(MailTemplateRenderer.parseCardFields(null));
+        assertNull(MailTemplateRenderer.parseCardFields("[0,0]"));
+        assertNull(MailTemplateRenderer.parseCardFields("[5]"));
+        assertNull(MailTemplateRenderer.parseCardFields("[\"0\"]"));
+        assertNull(MailTemplateRenderer.parseCardFields("[0.0]"));
+        assertNull(MailTemplateRenderer.parseCardFields("{\"a\":1}"));
+        assertNull(MailTemplateRenderer.parseCardFields("abc"));
+    }
+
+    private static SysMailTemplate template(String subject, String body, String cardFields, String cta)
+    {
+        SysMailTemplate template = new SysMailTemplate();
+        template.setSubjectTemplate(subject);
+        template.setBodyTemplate(body);
+        template.setCardFields(cardFields);
+        template.setCtaText(cta);
+        return template;
+    }
+}
