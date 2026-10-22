@@ -74,6 +74,9 @@ public class SfSupervisionAgreementController extends BaseController
     @Autowired
     private SfImportDictionaryConfirmationService importDictionaryConfirmationService;
 
+    /** 导入模板版本，模板表头或结构变化时提升，文件名随之变为 {业务名}导入模板_v{版本}.xlsx。 */
+    private static final int IMPORT_TEMPLATE_VERSION = 1;
+
     private static final String SUPERVISOR_PARTY_DICT = "supervisor_party";
 
     @Autowired
@@ -322,7 +325,7 @@ public class SfSupervisionAgreementController extends BaseController
     public void importTemplate(HttpServletResponse response)
     {
         ExcelUtil<SfSupervisionAgreement> util = new ExcelUtil<SfSupervisionAgreement>(SfSupervisionAgreement.class);
-        util.importTemplateExcel(response, "监造协议台账", workbook -> importTemplateService.decorate(workbook, "agreement"));
+        util.importTemplateExcel(response, "监造协议台账", "监造协议台账", IMPORT_TEMPLATE_VERSION, workbook -> importTemplateService.decorate(workbook, "agreement"));
     }
 
     /**

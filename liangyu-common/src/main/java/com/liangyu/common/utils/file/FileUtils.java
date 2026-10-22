@@ -227,16 +227,30 @@ public class FileUtils
     }
 
     /**
-     * 设置导入模板下载文件名，统一使用业务名称、导入模板标识和服务端日期。
+     * 生成导入模板文件名：{业务名}导入模板_v{版本}.xlsx。
+     * 用模板版本而不是下载日期，让用户凭文件名判断手里的模板是否已过期；模板表头或结构变化时由模块提升版本。
+     *
+     * @param businessName 模板所属菜单的中文业务名称
+     * @param version 模板版本，从 1 开始
+     * @return 导入模板文件名
+     */
+    public static String importTemplateFileName(String businessName, int version)
+    {
+        return businessName + "导入模板_v" + version + ".xlsx";
+    }
+
+    /**
+     * 设置导入模板下载文件名，统一使用 {@link #importTemplateFileName(String, int)} 的命名。
      *
      * @param response 响应对象
-     * @param businessName 模板所属业务名称
+     * @param businessName 模板所属菜单的中文业务名称
+     * @param version 模板版本，从 1 开始
      */
-    public static void setImportTemplateResponseHeader(HttpServletResponse response, String businessName)
+    public static void setImportTemplateResponseHeader(HttpServletResponse response, String businessName, int version)
     {
         try
         {
-            setAttachmentResponseHeader(response, businessName + "_导入模板_" + DateUtils.dateTime() + ".xlsx");
+            setAttachmentResponseHeader(response, importTemplateFileName(businessName, version));
         }
         catch (UnsupportedEncodingException e)
         {

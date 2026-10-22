@@ -77,6 +77,9 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
     @org.springframework.beans.factory.annotation.Autowired
     private com.liangyu.system.service.impl.SfImportTemplateService importTemplateService;
 
+    /** 导入模板版本，模板表头或结构变化时提升，文件名随之变为 {业务名}导入模板_v{版本}.xlsx。 */
+    private static final int IMPORT_TEMPLATE_VERSION = 1;
+
     private static final String SHEET_NAME = "部套件计划";
 
     private static final String WORK_AREA_DICT = "work_area";
@@ -1035,7 +1038,7 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
                 columnIndex++;
             }
             response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-            FileUtils.setImportTemplateResponseHeader(response, "部套件计划");
+            FileUtils.setImportTemplateResponseHeader(response, "部套件计划", IMPORT_TEMPLATE_VERSION);
             importTemplateService.decorate(workbook, "component");
             workbook.write(response.getOutputStream());
         }

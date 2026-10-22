@@ -80,6 +80,9 @@ import org.springframework.web.multipart.MultipartFile;
 @Service
 public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanService
 {
+    /** 导入模板版本，模板表头或结构变化时提升，文件名随之变为 {业务名}导入模板_v{版本}.xlsx。 */
+    private static final int IMPORT_TEMPLATE_VERSION = 1;
+
     private static final String TABLE_NAME = "plan-supplier-witness-plan";
     private static final String SHEET_NAME = "供方见证计划";
     private static final int MAX_NOTICE_DAYS = 365;
@@ -370,7 +373,7 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
             }
             importTemplateService.decorate(workbook, "supplier");
             response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-            FileUtils.setImportTemplateResponseHeader(response, "供方见证计划");
+            FileUtils.setImportTemplateResponseHeader(response, "供方见证计划", IMPORT_TEMPLATE_VERSION);
             workbook.write(response.getOutputStream());
         }
         catch (IOException e)

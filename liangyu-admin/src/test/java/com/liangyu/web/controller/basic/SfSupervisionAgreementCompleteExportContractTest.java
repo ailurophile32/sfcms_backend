@@ -3,12 +3,15 @@ package com.liangyu.web.controller.basic;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.io.ByteArrayInputStream;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.util.Date;
 import java.util.List;
 import java.util.stream.IntStream;
@@ -42,7 +45,10 @@ class SfSupervisionAgreementCompleteExportContractTest
     {
         MockHttpServletResponse response = new MockHttpServletResponse();
         new ExcelUtil<>(SfSupervisionAgreement.class)
-            .importTemplateExcel(response, "监造协议台账", workbook -> {});
+            .importTemplateExcel(response, "监造协议台账", "监造协议台账", 1, workbook -> {});
+
+        assertTrue(URLDecoder.decode(response.getHeader("Content-Disposition"), StandardCharsets.UTF_8)
+            .contains("监造协议台账导入模板_v1.xlsx"));
 
         try (Workbook workbook = WorkbookFactory.create(new ByteArrayInputStream(response.getContentAsByteArray())))
         {

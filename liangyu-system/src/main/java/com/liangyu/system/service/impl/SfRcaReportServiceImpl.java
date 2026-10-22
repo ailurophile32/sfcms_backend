@@ -215,6 +215,9 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
     @org.springframework.beans.factory.annotation.Autowired
     private com.liangyu.system.service.impl.SfImportTemplateService importTemplateService;
 
+    /** 导入模板版本，模板表头或结构变化时提升，文件名随之变为 {业务名}导入模板_v{版本}.xlsx。 */
+    private static final int IMPORT_TEMPLATE_VERSION = 1;
+
     private static final int TEXTAREA_MAX_LENGTH = 500;
     private static final Integer FORM_KEY = BusinessFormKey.RCA.code();
     private static final int RECORD_TYPE_TASK = 0;
@@ -1034,7 +1037,7 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
     @Override
     public void writeImportTemplate(HttpServletResponse response)
     {
-        new ExcelUtil<>(SfRcaReportExportVo.class).importTemplateExcel(response, "RCA报告导入模板", workbook -> importTemplateService.decorate(workbook, "rca"));
+        new ExcelUtil<>(SfRcaReportExportVo.class).importTemplateExcel(response, "RCA报告导入模板", "RCA报告", IMPORT_TEMPLATE_VERSION, workbook -> importTemplateService.decorate(workbook, "rca"));
     }
 
     @Override

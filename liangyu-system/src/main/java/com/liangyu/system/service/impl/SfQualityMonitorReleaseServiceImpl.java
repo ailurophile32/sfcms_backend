@@ -90,6 +90,9 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
     @org.springframework.beans.factory.annotation.Autowired
     private com.liangyu.system.service.impl.SfImportTemplateService importTemplateService;
 
+    /** 导入模板版本，模板表头或结构变化时提升，文件名随之变为 {业务名}导入模板_v{版本}.xlsx。 */
+    private static final int IMPORT_TEMPLATE_VERSION = 1;
+
     private static final Integer FORM_KEY = BusinessFormKey.QUALITY_RELEASE.code();
     private static final int STATUS_DRAFT = QualityMonitorReleaseStatus.DRAFT.getCode();
     private static final int STATUS_PROCESSING = QualityMonitorReleaseStatus.PROCESSING.getCode();
@@ -682,7 +685,7 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
     public void writeImportTemplate(HttpServletResponse response)
     {
         ExcelUtil<SfQualityMonitorReleaseExportVo> util = new ExcelUtil<>(SfQualityMonitorReleaseExportVo.class);
-        util.importTemplateExcel(response, "质量监装放行", workbook -> importTemplateService.decorate(workbook, "release"));
+        util.importTemplateExcel(response, "质量监装放行", "质量监装放行", IMPORT_TEMPLATE_VERSION, workbook -> importTemplateService.decorate(workbook, "release"));
     }
 
     @Override

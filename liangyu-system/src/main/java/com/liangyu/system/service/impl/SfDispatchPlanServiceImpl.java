@@ -82,6 +82,9 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
     @org.springframework.beans.factory.annotation.Autowired
     private com.liangyu.system.service.impl.SfImportTemplateService importTemplateService;
 
+    /** 导入模板版本，模板表头或结构变化时提升，文件名随之变为 {业务名}导入模板_v{版本}.xlsx。 */
+    private static final int IMPORT_TEMPLATE_VERSION = 1;
+
     private static final String MANUFACTURING_SHEET_NAME = "制造作业计划";
 
     private static final String ACTION_ITEM_SHEET_NAME = "行动项跟踪";
@@ -160,7 +163,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
     public void writeImportTemplate(HttpServletResponse response) throws IOException
     {
         response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-        FileUtils.setImportTemplateResponseHeader(response, "生产调度计划");
+        FileUtils.setImportTemplateResponseHeader(response, "生产调度计划", IMPORT_TEMPLATE_VERSION);
         try (Workbook workbook = new XSSFWorkbook())
         {
             org.apache.poi.ss.usermodel.Font headerFont = workbook.createFont();
