@@ -54,6 +54,8 @@ public class SfImportTemplateService
                 allowNew = Set.of("监造协议/ITP/MQCP签订情况", "监理方");
                 options.put("见证计划分解情况", List.of("未分解", "部分分解", "已分解"));
                 options.put("含A、B类见证点", List.of("是", "否"));
+                options.put("是否核电", List.of("是", "否"));
+                rules.put("是否核电", "可填，只能填写是或否；不填按否。厂内见证计划从监造协议选取时按此带出。");
             }
             case "component" -> {
                 note = "弹窗选择归入计划年月（yyyy-MM），文件日期不会改变归属年月。默认不覆盖同月已有明细；清空后导入须具备删除权限，整批失败保留原计划。";

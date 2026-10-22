@@ -453,7 +453,7 @@ public final class TableConfigurationRegistry
                 "witnessPointValue", "planProcessValue", "matchOffset", "updateTime",
                 "createTime", "remark", "createBy", "updateBy");
         registerWhitelist(tables, "basic-supervision-agreement", "监造协议台账",
-                "factoryJobNoCapacity", "scheduleP1", "productType", "projectName",
+                "factoryJobNoCapacity", "scheduleP1", "productType", "isNuclear", "projectName",
                 "agreementStatus", "supervisorParty", "supervisors", "decomposeStatus",
                 "ownerNames", "hasAbWitness", "focusContent", "internalWitnessCount",
                 "supplierWitnessCount", "sourceFileName", "remindStatus", "createTime",
@@ -473,7 +473,7 @@ public final class TableConfigurationRegistry
                 "currentAssigneeName", "createByName", "createTime", "remark",
                 "createBy", "updateBy", "updateTime");
         registerWhitelist(tables, "plan-internal-witness-plan", "厂内见证计划",
-                "jobNo", "projectName", "productType", "planBasis", "componentName", "planProcessValue",
+                "jobNo", "projectName", "productType", "planBasis", "componentName", "isNuclear", "planProcessValue",
                 "witnessPointValue", "witnessPointType", "sourcePointName",
                 "plannedWitnessDate", "noticeDays", "noticeDate",
                 "ownerName", "sourceType", "planStatus", "workAreaValue", "planFinishDate",

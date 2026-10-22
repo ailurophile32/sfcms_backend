@@ -23,6 +23,7 @@ public final class SfInternalWitnessPlanOrderBy
             Map.entry("planStatus", "p.plan_status"),
             Map.entry("sourceType", "p.source_type"),
             Map.entry("isAb", "p.is_ab"),
+            Map.entry("isNuclear", "p.is_nuclear"),
             Map.entry("workAreaValue", "p.work_area_value"),
             Map.entry("matchOffset", "p.match_offset"),
             Map.entry("matchStatus", "p.match_status"),

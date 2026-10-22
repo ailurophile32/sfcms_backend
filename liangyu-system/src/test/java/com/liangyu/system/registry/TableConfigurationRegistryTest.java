@@ -90,7 +90,8 @@ class TableConfigurationRegistryTest
     void internalWitnessPlanRegistersCurrentBusinessColumns()
     {
         String tableName = "plan-internal-witness-plan";
-        assertEquals(Set.of("jobNo", "projectName", "productType", "planBasis", "componentName", "planProcessValue",
+        assertEquals(Set.of("jobNo", "projectName", "productType", "planBasis", "componentName", "isNuclear",
+                "planProcessValue",
                 "witnessPointValue", "witnessPointType", "sourcePointName", "plannedWitnessDate", "noticeDays", "noticeDate",
                 "ownerName", "sourceType", "planStatus", "workAreaValue", "planFinishDate", "witnessResult",
                 "isAb", "serialNo", "witnessNoticeDate", "ncrNo", "linkedNoticeNo", "linkedWorkOrderNo",
@@ -108,6 +109,8 @@ class TableConfigurationRegistryTest
     {
         assertTrue(TableConfigurationRegistry.isRegisteredColumn(
                 "basic-supervision-agreement", "productType"));
+        assertTrue(TableConfigurationRegistry.isRegisteredColumn(
+                "basic-supervision-agreement", "isNuclear"));
         assertTrue(TableConfigurationRegistry.isRegisteredColumn(
                 "plan-nuclear-quality-plan", "productType"));
         assertTrue(TableConfigurationRegistry.isRegisteredColumn(

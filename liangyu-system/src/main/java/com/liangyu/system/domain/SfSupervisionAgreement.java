@@ -47,6 +47,12 @@ public class SfSupervisionAgreement extends BaseEntity
     @Size(max = 100, message = "产品类型长度不能超过100个字符")
     private String productType;
 
+    /** 是否核电（0否 1是）；由用户维护，厂内见证计划从监造协议选取时按此带出。 */
+    @Excel(name = "是否核电", readConverterExp = "0=否,1=是", comment = "可填：是、否；不填按否。")
+    @Min(value = 0, message = "是否核电只能为0或1")
+    @Max(value = 1, message = "是否核电只能为0或1")
+    private Integer isNuclear;
+
     /** 项目名称 */
     @Excel(name = "项目名称", comment = "必填。")
     @NotBlank(message = "项目名称不能为空")
@@ -126,5 +132,14 @@ public class SfSupervisionAgreement extends BaseEntity
     {
         Integer code = BusinessYesNo.parseCode(hasAbWitness);
         this.hasAbWitness = code != null || !(hasAbWitness instanceof Number number) ? code : number.intValue();
+    }
+
+    /**
+     * 兼容导入的“是/否”与接口的 0/1；超出范围的数字原样保留，交给保存校验报错。
+     */
+    public void setIsNuclear(Object isNuclear)
+    {
+        Integer code = BusinessYesNo.parseCode(isNuclear);
+        this.isNuclear = code != null || !(isNuclear instanceof Number number) ? code : number.intValue();
     }
 }

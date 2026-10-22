@@ -29,6 +29,9 @@ public class SfInternalWitnessPlanCurrentViewExportRequest extends StrictJsonReq
 
     private Integer planStatus;
 
+    /** 是否核电筛选（0否 1是），与列表筛选保持一致。 */
+    private Integer isNuclear;
+
     private String jobNo;
 
     private String projectName;

@@ -168,6 +168,13 @@ public class SfInternalWitnessPlan extends BaseEntity
     @Excel(name = "是否AB")
     private String isAbLabel;
 
+    /** 是否核电（0否 1是）；从监造协议选取带出协议值，从核电质量计划选取为是，任何来源都可手动修改。 */
+    private Integer isNuclear;
+
+    /** 是否核电展示文本，仅用于导出。 */
+    @Excel(name = "是否核电")
+    private String isNuclearLabel;
+
     /** 工区字典值。 */
     private String workAreaValue;
 

@@ -77,6 +77,9 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
 
     private static final String SUPERVISOR_PARTY_DICT = "supervisor_party";
 
+    /** 导入模板中“是否核电”的表头，用于判断旧版模板是否缺少该列。 */
+    private static final String IS_NUCLEAR_COLUMN = "是否核电";
+
     private static final String SUPERVISION_AGREEMENT_LIST_PERMS = "basicSettings:supervisionAgreement:list";
 
     private static final int NO_SUPERVISION_STATUS = 3;
@@ -355,6 +358,8 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
                 : DateUtils.parseDateToStr("yyyy-MM-dd", agreement.getScheduleP1())));
         registry.put("productType", registeredColumn("productType", "产品类型", 140,
             SfSupervisionAgreement::getProductType));
+        registry.put("isNuclear", registeredColumn("isNuclear", "是否核电", 110,
+            agreement -> yesNoLabel(agreement.getIsNuclear())));
         registry.put("projectName", registeredColumn("projectName", "项目名称", 180,
             SfSupervisionAgreement::getProjectName));
         registry.put("agreementStatus", registeredColumn("agreementStatus", "监造协议/ITP/MQCP签订情况", 220,
@@ -453,6 +458,8 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
             case "ownerNames" -> Comparator.comparing(SfSupervisionAgreement::getOwnerNames,
                 Comparator.nullsLast(String::compareTo));
             case "hasAbWitness" -> Comparator.comparing(SfSupervisionAgreement::getHasAbWitness,
+                Comparator.nullsLast(Integer::compareTo));
+            case "isNuclear" -> Comparator.comparing(SfSupervisionAgreement::getIsNuclear,
                 Comparator.nullsLast(Integer::compareTo));
             case "focusContent" -> Comparator.comparing(SfSupervisionAgreement::getFocusContent,
                 Comparator.nullsLast(String::compareTo));
@@ -697,10 +704,12 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
 
         int inserted = 0;
         int updated = 0;
-        for (SfSupervisionAgreement agreement : agreementList)
+        for (int i = 0; i < agreementList.size(); i++)
         {
+            SfSupervisionAgreement agreement = agreementList.get(i);
             SfSupervisionAgreement existed = existingByKey.get(
                 canonicalBusinessKeyPart(agreement.getFactoryJobNoCapacity()));
+            applyImportIsNuclear(agreement, existed, i < rowContexts.size() ? rowContexts.get(i) : null);
             if (existed == null)
             {
                 agreement.setCreateBy(operName);
@@ -824,6 +833,21 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
      * @param target 待保存台账
      * @param existed 原台账
      */
+    /**
+     * 导入文件带“是否核电”列时留空按否；不带该列（旧版模板）时，覆盖导入保留台账原值，避免把已维护的“是”清成“否”。
+     */
+    private void applyImportIsNuclear(SfSupervisionAgreement agreement, SfSupervisionAgreement existed,
+        ImportRowContext rowContext)
+    {
+        if (agreement.getIsNuclear() != null)
+        {
+            return;
+        }
+        boolean columnPresent = rowContext != null && rowContext.columnIndex(IS_NUCLEAR_COLUMN) != null;
+        agreement.setIsNuclear(existed != null && !columnPresent
+            ? BusinessYesNo.defaultNo(existed.getIsNuclear()) : BusinessYesNo.NO.getCode());
+    }
+
     private void preserveAttachments(SfSupervisionAgreement target, SfSupervisionAgreement existed)
     {
         if (StringUtils.isBlank(target.getAttachmentJson()))
@@ -980,6 +1004,12 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
             throw new ServiceException("含A、B类见证点只能为0或1");
         }
         agreement.setHasAbWitness(hasAbWitness);
+        // 是否核电非必填，未传按否；传了 0/1 以外的值才报错。
+        if (agreement.getIsNuclear() != null && BusinessYesNo.parseCode(agreement.getIsNuclear()) == null)
+        {
+            throw new ServiceException("是否核电只能为0或1");
+        }
+        agreement.setIsNuclear(BusinessYesNo.defaultNo(agreement.getIsNuclear()));
         if (!REMIND_STATUS_PENDING.equals(agreement.getRemindStatus())
             && !REMIND_STATUS_SENT.equals(agreement.getRemindStatus())
             && !REMIND_STATUS_HANDLED.equals(agreement.getRemindStatus()))

@@ -22,6 +22,7 @@ import com.liangyu.system.domain.vo.SfWitnessNoticeCurrentViewExportRequest;
 import com.liangyu.system.domain.vo.SfWitnessNoticeCandidatePlan;
 import com.liangyu.system.domain.vo.SfWitnessNoticeExportVo;
 import com.liangyu.system.enums.BusinessFormKey;
+import com.liangyu.system.enums.BusinessYesNo;
 import com.liangyu.system.enums.SfInternalWitnessPlanSourceType;
 import com.liangyu.system.enums.SfInternalWitnessPlanStatus;
 import com.liangyu.system.enums.SfSupplierWitnessPlanStatus;
@@ -1118,9 +1119,16 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         return notice;
     }
 
-    /** 核电质量计划来源，或签订情况为核电MQCP（与供方计划判定核电同一编码）的厂内计划视为核电。 */
+    /**
+     * 以厂内计划上的“是否核电”为准（用户可在计划上手工修改）；
+     * 升级前未回填的空值仍按核电计划来源或签订情况为核电MQCP兜底。
+     */
     private static boolean isNuclearSource(SfInternalWitnessPlan source)
     {
+        if (source.getIsNuclear() != null)
+        {
+            return Objects.equals(source.getIsNuclear(), BusinessYesNo.YES.getCode());
+        }
         return Objects.equals(source.getSourceType(), SfInternalWitnessPlanSourceType.NUCLEAR_PLAN.getCode())
                 || Objects.equals(source.getPlanBasis(), NUCLEAR_PLAN_BASIS);
     }

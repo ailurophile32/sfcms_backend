@@ -49,6 +49,7 @@ import com.liangyu.system.domain.dto.SfInternalWitnessPlanIssueRequest;
 import com.liangyu.system.domain.vo.CurrentViewExportScope;
 import com.liangyu.system.domain.vo.ExportViewColumn;
 import com.liangyu.system.enums.BusinessFormKey;
+import com.liangyu.system.enums.BusinessYesNo;
 import com.liangyu.system.domain.vo.SfInternalWitnessBackTemplateResult;
 import com.liangyu.system.domain.vo.SfInternalWitnessPlanCurrentViewExportRequest;
 import com.liangyu.system.enums.NuclearQualityPlanStatus;
@@ -169,6 +170,9 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         meta.put("witnessPointOptions", dictOptions(WITNESS_POINT_DICT, false));
         meta.put("witnessResultOptions", dictOptions(WITNESS_RESULT_DICT, true));
         meta.put("defaultNoticeDays", 0);
+        // 是否核电的选项与手工建点默认值由后端统一提供，前端不维护是/否文案。
+        meta.put("yesNoOptions", BusinessYesNo.options());
+        meta.put("defaultIsNuclear", BusinessYesNo.NO.getCode());
         JSONArray nodes = readEnabledNodesOrEmpty();
         meta.put("workflowNodes", workflowNodes(nodes));
         meta.put("firstNodeHasAssignees", firstNodeHasAssignees(nodes));
@@ -309,6 +313,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             query.getParams().put("exportSummary", Boolean.TRUE);
             query.setSourceType(request.getSourceType());
             query.setPlanStatus(request.getPlanStatus());
+            query.setIsNuclear(request.getIsNuclear());
             query.setJobNo(StringUtils.trimToNull(request.getJobNo()));
             query.setProjectName(StringUtils.trimToNull(request.getProjectName()));
             query.setWorkAreaValue(StringUtils.trimToNull(request.getWorkAreaValue()));
@@ -388,6 +393,9 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         registry.put("isAb", registeredColumn("isAb", "是否A/B类", 110,
             plan -> org.apache.commons.lang3.StringUtils.defaultIfBlank(plan.getIsAbLabel(),
                 Integer.valueOf(1).equals(plan.getIsAb()) ? "是" : "否")));
+        registry.put("isNuclear", registeredColumn("isNuclear", "是否核电", 110,
+            plan -> org.apache.commons.lang3.StringUtils.defaultIfBlank(plan.getIsNuclearLabel(),
+                yesNoLabel(plan.getIsNuclear()))));
         registry.put("serialNo", registeredColumn("serialNo", "序号", 100, SfInternalWitnessPlan::getSerialNo));
         registry.put("witnessNoticeDate", registeredColumn("witnessNoticeDate", "见证通知日期", 150,
             plan -> formatExportDate(plan.getWitnessNoticeDate())));
@@ -819,6 +827,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         copy.setOwnerName(source.getOwnerName());
         copy.setWitnessResult(source.getWitnessResult());
         copy.setIsAb(source.getIsAb());
+        copy.setIsNuclear(source.getIsNuclear());
         copy.setWorkAreaValue(source.getWorkAreaValue());
         copy.setWorkAreaName(source.getWorkAreaName());
         copy.setMatchOffset(source.getMatchOffset());
@@ -1241,7 +1250,9 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     {
         SfWitnessPointTemplate template = new SfWitnessPointTemplate();
         template.setProductType(productType);
-        template.setIsNuclear(plan.getSourceType() != null && plan.getSourceType() == 0 ? 1 : 0);
+        // 回写模板以计划上的是否核电为准；升级前未回填的空值仍按“核电计划来源即核电”兜底。
+        template.setIsNuclear(plan.getIsNuclear() != null ? plan.getIsNuclear()
+                : plan.getSourceType() != null && plan.getSourceType() == 0 ? 1 : 0);
         template.setWorkAreaValue(StringUtils.trimToEmpty(workArea.value()));
         template.setWorkAreaName(StringUtils.trimToEmpty(workArea.name()));
         template.setComponentName(StringUtils.trimToEmpty(plan.getComponentName()));
@@ -2618,6 +2629,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         int rows = 0;
         // 缓存同工号查询结果；null 也是有效的“未取到协议状态”结果。
         Map<String, Integer> planBasisByJobNo = new LinkedHashMap<>();
+        Map<String, Integer> isNuclearByJobNo = new LinkedHashMap<>();
         Map<String, String> ownerNameByJobNo = new LinkedHashMap<>();
         for (SfInternalWitnessPlan plan : plans)
         {
@@ -2628,6 +2640,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
                 resetSourceTemplateRelation(plan);
             }
             plan.setPlanBasis(selectAgreementStatusByJobNo(plan.getJobNo(), planBasisByJobNo));
+            plan.setIsNuclear(BusinessYesNo.defaultNo(selectAgreementIsNuclearByJobNo(plan.getJobNo(), isNuclearByJobNo)));
             fillAgreementOwnerName(plan, ownerNameByJobNo);
             rows += insertInternalWitnessPlan(plan, operName);
         }
@@ -2702,6 +2715,8 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         plan.setSourceType(SfInternalWitnessPlanSourceType.NUCLEAR_PLAN.getCode());
         plan.setSourcePlanId(source.getSourcePlanId());
         plan.setSourceRowKey(source.getSourceRowKey());
+        // 从核电质量计划选取的见证点默认是核电，创建后仍可在编辑页修改。
+        plan.setIsNuclear(BusinessYesNo.YES.getCode());
         plan.setTemplateId(source.getTemplateId());
         plan.setJobNo(agreement.getFactoryJobNoCapacity());
         plan.setProjectName(agreement.getProjectName());
@@ -2832,6 +2847,8 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         plan.setJobNo(agreement.getFactoryJobNoCapacity());
         plan.setProjectName(agreement.getProjectName());
         plan.setPlanBasis(agreement.getAgreementStatus());
+        // 是否核电以协议台账上用户维护的值为准，不再由签订情况推断。
+        plan.setIsNuclear(BusinessYesNo.defaultNo(agreement.getIsNuclear()));
         plan.setOwnerName(agreement.getOwnerNames());
         plan.setProductType(agreement.getProductType());
         applyTemplateSnapshot(plan, template, dictCache);
@@ -2917,6 +2934,17 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         return cache.get(trimmedJobNo);
     }
 
+    /** 与签订情况同口径按工号取协议的是否核电；同批同工号只查一次，null 表示未找到协议。 */
+    private Integer selectAgreementIsNuclearByJobNo(String jobNo, Map<String, Integer> cache)
+    {
+        String trimmedJobNo = StringUtils.trimToEmpty(jobNo);
+        if (StringUtils.isBlank(trimmedJobNo))
+        {
+            return null;
+        }
+        return cache.computeIfAbsent(trimmedJobNo, supervisionAgreementMapper::selectAgreementIsNuclearByJobNo);
+    }
+
     /** 来源创建未带负责人时，按工号补监造协议台账负责人快照。 */
     private void fillAgreementOwnerName(SfInternalWitnessPlan plan, Map<String, String> cache)
     {
@@ -2998,6 +3026,12 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         plan.setNoticeDays(plan.getNoticeDays() == null ? 0 : plan.getNoticeDays());
         plan.setNoticeDate(calculateNoticeDate(plan.getPlannedWitnessDate(), plan.getNoticeDays()));
         plan.setIsAb(plan.getIsAb() == null ? 0 : plan.getIsAb());
+        // 任何来源都允许手工修改是否核电；未传按否，0/1 以外的值拒绝落库。
+        if (plan.getIsNuclear() != null && BusinessYesNo.parseCode(plan.getIsNuclear()) == null)
+        {
+            throw new ServiceException("是否核电只能为0或1");
+        }
+        plan.setIsNuclear(BusinessYesNo.defaultNo(plan.getIsNuclear()));
         plan.setMatchOffset(plan.getMatchOffset() == null ? 0 : plan.getMatchOffset());
         plan.setOnlineFlowFlag(plan.getOnlineFlowFlag() == null ? 1 : plan.getOnlineFlowFlag());
         plan.setActiveKey(buildActiveKey(plan));
@@ -3444,8 +3478,17 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         plan.setWitnessResultLabel(result == null ? "" : result.getLabel());
         plan.setMatchStatusLabel(match == null ? "" : match.getLabel());
         plan.setIsAbLabel(Objects.equals(plan.getIsAb(), 1) ? "是" : "否");
+        plan.setIsNuclearLabel(yesNoLabel(plan.getIsNuclear()));
         plan.setOnlineFlowLabel(Objects.equals(plan.getOnlineFlowFlag(), 1) ? "是" : "否");
         plan.setResponsibleAreaLabel(StringUtils.defaultString(plan.getResponsibleAreaJson()));
+    }
+
+    /** 是/否展示文本取自 BusinessYesNo，与 meta 下发的选项保持同一文案；空值展示为空。 */
+    private static String yesNoLabel(Integer value)
+    {
+        Integer code = BusinessYesNo.parseCode(value);
+        return java.util.Arrays.stream(BusinessYesNo.values()).filter(item -> item.getCode().equals(code))
+                .map(BusinessYesNo::getLabel).findFirst().orElse("");
     }
 
     private String workAreaValue(SfInternalWitnessPlan plan)

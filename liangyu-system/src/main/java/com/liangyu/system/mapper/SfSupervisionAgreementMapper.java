@@ -86,6 +86,14 @@ public interface SfSupervisionAgreementMapper
     Integer selectAgreementStatusByJobNo(@Param("jobNo") String jobNo);
 
     /**
+     * 按工号查询最新一条有效协议的“是否核电”，与签订情况取同一条协议，供按工号带出核电标识的来源复用。
+     *
+     * @param jobNo 工号
+     * @return is_nuclear 数值，不存在协议时返回 null
+     */
+    Integer selectAgreementIsNuclearByJobNo(@Param("jobNo") String jobNo);
+
+    /**
      * 查询监造协议台账中的厂内工号远程下拉选项。
      *
      * @param filter 工号或项目关键字
