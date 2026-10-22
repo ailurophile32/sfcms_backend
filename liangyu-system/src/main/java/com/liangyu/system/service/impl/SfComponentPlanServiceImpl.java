@@ -781,9 +781,18 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
         assertDetailNotReferenced(detail.getDetailId());
         detail.setPlanId(oldDetail.getPlanId());
         detail.setWorkArea(matchWorkArea(detail.getWorkArea(), loadWorkAreaDicts()));
-        SfDictData matchedProcess = matchPlanProcessDict(detail.getProcessName(), loadPlanProcessDicts());
-        detail.setProcessValue(matchedProcess.getDictValue());
-        detail.setProcessName(matchedProcess.getDictLabel());
+        if (StringUtils.equals(StringUtils.trim(detail.getProcessName()), StringUtils.trim(oldDetail.getProcessName())))
+        {
+            // 历史工序可能已停用；未修改工序时保留原值，避免阻断其他字段的正常维护。
+            detail.setProcessValue(oldDetail.getProcessValue());
+            detail.setProcessName(oldDetail.getProcessName());
+        }
+        else
+        {
+            SfDictData matchedProcess = matchPlanProcessDict(detail.getProcessName(), loadPlanProcessDicts());
+            detail.setProcessValue(matchedProcess.getDictValue());
+            detail.setProcessName(matchedProcess.getDictLabel());
+        }
         normalizeDetail(detail);
         validateDetail(detail);
         if (!checkDetailUnique(detail))
