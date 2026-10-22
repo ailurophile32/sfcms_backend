@@ -758,7 +758,10 @@
             SELECT wt.task_id
             FROM sys_workflow_task wt
             WHERE wt.notify_status = #{activeNotifyStatus} AND wt.task_status = #{pendingTaskStatus}
-              AND wt.record_type = #{taskRecordType}
+              AND (wt.record_type = #{taskRecordType}
+                   OR (wt.record_type = #{ccNoticeRecordType}
+                       AND wt.form_key = #{rcaFormKey}
+                       AND wt.action_code IN (#{rcaAnalysisFillAction}, #{rcaMeasureFillAction})))
               AND wt.del_flag = '0' AND wt.due_time IS NOT NULL
               AND wt.deadline_remind_stage != CASE
                     WHEN wt.due_time &lt;= NOW() THEN #{deadlineStageOverdue}

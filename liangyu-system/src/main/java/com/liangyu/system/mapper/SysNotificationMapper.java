@@ -206,6 +206,10 @@ public interface SysNotificationMapper
             @Param("activeNotifyStatus") int activeNotifyStatus,
             @Param("pendingTaskStatus") int pendingTaskStatus,
             @Param("taskRecordType") int taskRecordType,
+            @Param("ccNoticeRecordType") int ccNoticeRecordType,
+            @Param("rcaFormKey") int rcaFormKey,
+            @Param("rcaAnalysisFillAction") String rcaAnalysisFillAction,
+            @Param("rcaMeasureFillAction") String rcaMeasureFillAction,
             @Param("deadlineStageOverdue") int deadlineStageOverdue,
             @Param("deadlineStageSoon") int deadlineStageSoon,
             @Param("deadlineStageNormal") int deadlineStageNormal);

@@ -125,6 +125,8 @@ INSERT IGNORE INTO sys_notification_rule
   (rule_code, rule_name, rule_type, enabled_flag, advance_days, send_time, nuclear_days, conventional_days, remark)
 VALUES
   ('TODO_DUE_SOON', '待办临期提醒', 0, 1, 2, NULL, NULL, NULL, '流程待办按节点办理时限自然日提醒'),
+  ('RCA_ANALYSIS_FILL_TIMEOUT', 'RCA原因分析填写时限', 0, 1, 7, NULL, NULL, NULL, 'RCA原因分析协填邀请按自然日计算填写时限'),
+  ('RCA_MEASURE_FILL_TIMEOUT', 'RCA纠正措施填写时限', 0, 1, 14, NULL, NULL, NULL, 'RCA纠正措施协填邀请按自然日计算填写时限'),
   ('WITNESS_ADVANCE_INTERNAL', '厂内见证计划提前通知', 1, 1, NULL, '08:00:00', NULL, NULL, '按提前通知日期当天通知时间发送'),
   ('IWP_AREA_CONFIRM_LEAD', '工区确认待办提前量', 0, 0, 0, NULL, NULL, NULL, '历史规则，厂内见证计划不再使用工区确认节点'),
   ('IWP_JOB_AGGREGATE', '工号聚合下达消息', 1, 0, NULL, NULL, NULL, NULL, '已停用，每条见证计划分别通知'),
@@ -388,7 +390,8 @@ SELECT rule_code, rule_name, rule_type, enabled_flag, advance_days,
        TIME_FORMAT(send_time, '%H:%i') AS send_time, nuclear_days, conventional_days, version
 FROM sys_notification_rule
 WHERE rule_code IN (
-  'TODO_DUE_SOON', 'WITNESS_ADVANCE_INTERNAL', 'IWP_AREA_CONFIRM_LEAD',
+  'TODO_DUE_SOON', 'RCA_ANALYSIS_FILL_TIMEOUT', 'RCA_MEASURE_FILL_TIMEOUT',
+  'WITNESS_ADVANCE_INTERNAL', 'IWP_AREA_CONFIRM_LEAD',
   'IWP_JOB_AGGREGATE', 'AGREEMENT_UNSIGNED', 'DQT_UPLOAD', 'IWP_UNLINKED_NOTICE'
 )
 ORDER BY rule_id;

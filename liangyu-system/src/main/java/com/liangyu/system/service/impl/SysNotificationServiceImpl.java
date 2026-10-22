@@ -12,6 +12,7 @@ import com.liangyu.system.domain.dto.SysNotificationSettingSaveRequest;
 import com.liangyu.system.enums.SfDqtUploadProcessStatus;
 import com.liangyu.system.enums.SfInternalWitnessPlanStatus;
 import com.liangyu.system.enums.SfSupervisionAgreementDecomposeStatus;
+import com.liangyu.system.enums.BusinessFormKey;
 import com.liangyu.system.enums.SysBusinessNotificationStatus;
 import com.liangyu.system.enums.SysNotificationRuleCode;
 import com.liangyu.system.enums.SysNotificationSyncJobStatus;
@@ -62,6 +63,8 @@ public class SysNotificationServiceImpl implements ISysNotificationService
     private static final String AGREEMENT_REMIND_PENDING = "0";
     private static final String AGREEMENT_REMIND_SENT = "1";
     private static final String AGREEMENT_REMIND_HANDLED = "2";
+    private static final String RCA_ACTION_ANALYSIS_FILL = "analysisFill";
+    private static final String RCA_ACTION_MEASURE_FILL = "measureFill";
     /** 厂内提前通知只面向通知准备节点，工区待确认阶段使用流程待办提醒。 */
     private static final List<Integer> INTERNAL_ADVANCE_PLAN_STATUSES = List.of(
             SfInternalWitnessPlanStatus.NOTICE_READY.getCode());
@@ -363,8 +366,10 @@ public class SysNotificationServiceImpl implements ISysNotificationService
         notificationMapper.activateDueWorkflowTasks(BATCH_SIZE, NOTIFY_STATUS_WAITING, NOTIFY_STATUS_ACTIVE,
                 WorkflowTaskStatus.PENDING.getCode());
         notificationMapper.updateDeadlineReminderStages(BATCH_SIZE, NOTIFY_STATUS_ACTIVE,
-                WorkflowTaskStatus.PENDING.getCode(), WorkflowTaskRecordType.TASK.getCode(), DEADLINE_STAGE_OVERDUE,
-                DEADLINE_STAGE_SOON, DEADLINE_STAGE_NORMAL);
+                WorkflowTaskStatus.PENDING.getCode(), WorkflowTaskRecordType.TASK.getCode(),
+                WorkflowTaskRecordType.CC_NOTICE.getCode(), BusinessFormKey.RCA.code(),
+                RCA_ACTION_ANALYSIS_FILL, RCA_ACTION_MEASURE_FILL,
+                DEADLINE_STAGE_OVERDUE, DEADLINE_STAGE_SOON, DEADLINE_STAGE_NORMAL);
         java.util.Date started = new java.util.Date(System.currentTimeMillis() - 1000L);
         closeLegacySupplierAdvanceNotifications(null);
         closeLegacyDueSoonBusinessNotifications(null);
@@ -691,7 +696,7 @@ public class SysNotificationServiceImpl implements ISysNotificationService
 
     private void validateRule(SysNotificationRuleCode code, SysNotificationSettingSaveRequest.Rule rule)
     {
-        if (code == SysNotificationRuleCode.TODO_DUE_SOON && rule.getAdvanceDays() == null)
+        if (usesAdvanceDays(code) && rule.getAdvanceDays() == null)
         {
             throw new ServiceException(code.getRuleName() + "的提前天数不能为空");
         }
@@ -708,6 +713,10 @@ public class SysNotificationServiceImpl implements ISysNotificationService
         validateDays(rule.getAdvanceDays(), "提前天数");
         validateDays(rule.getNuclearDays(), "核电类提前天数");
         validateDays(rule.getConventionalDays(), "常规类提前天数");
+        if (isRcaAssistFillTimeout(code) && rule.getAdvanceDays() != null && rule.getAdvanceDays() < 1)
+        {
+            throw new ServiceException(code.getRuleName() + "的填写时限必须为1至365的整数");
+        }
         if (StringUtils.isNotEmpty(rule.getSendTime()))
         {
             try
@@ -743,6 +752,17 @@ public class SysNotificationServiceImpl implements ISysNotificationService
         {
             throw new ServiceException(label + "必须为0至365的整数");
         }
+    }
+
+    private boolean usesAdvanceDays(SysNotificationRuleCode code)
+    {
+        return code == SysNotificationRuleCode.TODO_DUE_SOON || isRcaAssistFillTimeout(code);
+    }
+
+    private boolean isRcaAssistFillTimeout(SysNotificationRuleCode code)
+    {
+        return code == SysNotificationRuleCode.RCA_ANALYSIS_FILL_TIMEOUT
+                || code == SysNotificationRuleCode.RCA_MEASURE_FILL_TIMEOUT;
     }
 
     private void applyRule(SysNotificationRule target, SysNotificationSettingSaveRequest.Rule source,

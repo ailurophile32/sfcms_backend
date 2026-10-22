@@ -900,7 +900,8 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         {
             throw new ServiceException("通知人员包含不存在、停用或已删除的用户");
         }
-        WorkflowTaskDeadline notificationDeadline = emptyTaskDeadline(new Date());
+        WorkflowTaskDeadline notificationDeadline = rcaAssistNotice
+                ? resolveRcaAssistFillDeadline(actionCode, new Date()) : emptyTaskDeadline(new Date());
         List<SysWorkflowTask> tasks = new ArrayList<>();
         for (SysUser user : users)
         {
@@ -3409,6 +3410,36 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     {
         return new WorkflowTaskDeadline(notifyTime == null ? new Date() : notifyTime,
                 null, null, SysNotificationRuleEngine.DEADLINE_STAGE_NORMAL);
+    }
+
+    /** RCA协填截止时间在发出邀请时冻结，后续设置变更不回算历史任务。 */
+    private WorkflowTaskDeadline resolveRcaAssistFillDeadline(String actionCode, Date notifyTime)
+    {
+        Date safeNotifyTime = notifyTime == null ? new Date() : notifyTime;
+        SysNotificationRuleCode ruleCode;
+        if (RCA_ACTION_ANALYSIS_FILL.equals(trim(actionCode)))
+        {
+            ruleCode = SysNotificationRuleCode.RCA_ANALYSIS_FILL_TIMEOUT;
+        }
+        else if (RCA_ACTION_MEASURE_FILL.equals(trim(actionCode)))
+        {
+            ruleCode = SysNotificationRuleCode.RCA_MEASURE_FILL_TIMEOUT;
+        }
+        else
+        {
+            return emptyTaskDeadline(safeNotifyTime);
+        }
+        SysNotificationRule rule = notificationMapper.selectRuleByCode(ruleCode.name());
+        if (rule == null || !Integer.valueOf(1).equals(rule.getEnabledFlag())
+                || rule.getAdvanceDays() == null || rule.getAdvanceDays() <= 0)
+        {
+            return emptyTaskDeadline(safeNotifyTime);
+        }
+        LocalDateTime notifyDateTime = toLocalDateTime(safeNotifyTime);
+        LocalDateTime dueTime = SysNotificationRuleEngine.workflowTaskDueTime(
+                notifyDateTime, rule.getAdvanceDays());
+        int stage = SysNotificationRuleEngine.workflowTaskDeadlineStage(notifyDateTime, dueTime, null);
+        return new WorkflowTaskDeadline(safeNotifyTime, toDate(dueTime), null, stage);
     }
 
     private int currentDueSoonAdvanceDays()
