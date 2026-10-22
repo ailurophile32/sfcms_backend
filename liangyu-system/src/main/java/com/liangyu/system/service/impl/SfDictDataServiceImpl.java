@@ -47,7 +47,7 @@ public class SfDictDataServiceImpl implements ISfDictDataService
     {
         int safePageSize = OptionSearchUtils.normalizePageSize(pageSize);
         int safePageNum = OptionSearchUtils.normalizePageNum(pageNum);
-        String normalizedKeyword = StringUtils.trimToNull(keyword);
+        String normalizedKeyword = StringUtils.trimToNull(OptionSearchUtils.normalizeFilter(keyword));
         return dictDataMapper.selectRemoteDictOptions(menuId, dictType, normalizedKeyword, selectedValue,
                 (safePageNum - 1) * safePageSize, safePageSize);
     }

@@ -1076,7 +1076,8 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
     @Override
     public List<SfWorkContact> selectInternalProjectOptions(String filter)
     {
-        return workContactMapper.selectInternalProjectOptions(StringUtils.trimToNull(filter));
+        return workContactMapper.selectInternalProjectOptions(
+                StringUtils.trimToNull(OptionSearchUtils.normalizeFilter(filter)));
     }
 
     /**

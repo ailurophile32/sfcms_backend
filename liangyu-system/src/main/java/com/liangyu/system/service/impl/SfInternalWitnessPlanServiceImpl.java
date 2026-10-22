@@ -1560,7 +1560,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     @Override
     public List<Map<String, Object>> selectAgreementRecordOptions(String filter, Integer pageNum, Integer pageSize)
     {
-        return supervisionAgreementMapper.selectAgreementRecordOptions(StringUtils.trimToEmpty(filter),
+        return supervisionAgreementMapper.selectAgreementRecordOptions(OptionSearchUtils.normalizeFilter(filter),
                 OptionSearchUtils.normalizePageSize(pageSize), OptionSearchUtils.pageOffset(pageNum, pageSize));
     }
 
@@ -1658,14 +1658,14 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     @Override
     public List<Map<String, Object>> selectJobOptions(String filter, Integer pageNum, Integer pageSize)
     {
-        return internalWitnessPlanMapper.selectJobOptions(StringUtils.trimToEmpty(filter),
+        return internalWitnessPlanMapper.selectJobOptions(OptionSearchUtils.normalizeFilter(filter),
                 OptionSearchUtils.normalizePageSize(pageSize), OptionSearchUtils.pageOffset(pageNum, pageSize));
     }
 
     @Override
     public List<Map<String, Object>> selectAgreementJobOptions(String filter, Integer pageNum, Integer pageSize)
     {
-        return supervisionAgreementMapper.selectAgreementJobOptions(StringUtils.trimToEmpty(filter),
+        return supervisionAgreementMapper.selectAgreementJobOptions(OptionSearchUtils.normalizeFilter(filter),
                 OptionSearchUtils.normalizePageSize(pageSize), OptionSearchUtils.pageOffset(pageNum, pageSize));
     }
 

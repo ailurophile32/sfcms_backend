@@ -45,6 +45,7 @@ import com.liangyu.system.enums.WorkflowInstanceStatus;
 import com.liangyu.system.enums.WorkflowNodeType;
 import com.liangyu.system.enums.WorkflowTaskStatus;
 import com.liangyu.system.enums.WorkflowTaskRecordType;
+import com.liangyu.system.utils.OptionSearchUtils;
 import com.liangyu.system.utils.WorkflowFormDiff;
 import com.liangyu.system.utils.WorkflowHistoryRoundSupport;
 import com.liangyu.system.mapper.SfRcaReportMapper;
@@ -432,14 +433,14 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
     @Override
     public List<SfRcaSourcePlanOptionVo> selectSourcePlanOptions(String keyword, int pageNum, int pageSize, Long selectedValue)
     {
-        return withOptionMeta(reportMapper.selectSourcePlanOptions(trimToNull(keyword), selectedValue,
+        return withOptionMeta(reportMapper.selectSourcePlanOptions(trimToNull(OptionSearchUtils.normalizeFilter(keyword)), selectedValue,
                 optionOffset(pageNum, pageSize), optionPageSize(pageSize)));
     }
 
     @Override
     public List<JSONObject> selectProjectOptions(String keyword, int pageNum, int pageSize, String selectedValue)
     {
-        return reportMapper.selectProjectOptions(trimToNull(keyword), trimToNull(selectedValue),
+        return reportMapper.selectProjectOptions(trimToNull(OptionSearchUtils.normalizeFilter(keyword)), trimToNull(selectedValue),
                 optionOffset(pageNum, pageSize), optionPageSize(pageSize)).stream()
                 .map(project -> new JSONObject().fluentPut("label", project).fluentPut("value", project)).toList();
     }
@@ -451,7 +452,7 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
     {
         String normalizedProject = trimToNull(projectName);
         if (normalizedProject == null) throw new ServiceException("请先选择项目名称");
-        return reportMapper.selectJobNoOptions(normalizedProject, trimToNull(keyword), trimToNull(selectedValue),
+        return reportMapper.selectJobNoOptions(normalizedProject, trimToNull(OptionSearchUtils.normalizeFilter(keyword)), trimToNull(selectedValue),
                 optionOffset(pageNum, pageSize), optionPageSize(pageSize)).stream().map(row -> {
                     JSONObject meta = new JSONObject();
                     meta.put("projectName", row.get("projectName"));
@@ -472,7 +473,7 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
                 "workContactFormKey", BusinessFormKey.WORK_CONTACT.code(),
                 "workflowRunningStatus", WorkflowInstanceStatus.RUNNING.getCode(),
                 "visibleWorkflowRecordTypes", WorkflowTaskRecordType.visibleRecordTypes());
-        return withOptionMeta(reportMapper.selectWorkContactOptions(trimToNull(keyword), selectedValue,
+        return withOptionMeta(reportMapper.selectWorkContactOptions(trimToNull(OptionSearchUtils.normalizeFilter(keyword)), selectedValue,
                 optionOffset(pageNum, pageSize), optionPageSize(pageSize), SecurityUtils.getUsername(), userId,
                 SecurityUtils.isAdmin(userId), params));
     }
