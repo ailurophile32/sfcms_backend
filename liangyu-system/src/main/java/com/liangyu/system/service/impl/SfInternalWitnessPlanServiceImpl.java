@@ -1531,7 +1531,11 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         {
             throw new ServiceException("核电质量计划不存在或已删除");
         }
-        String productType = requireActiveProductType(snapshot.getProductType(), "核电质量计划");
+        String productType = StringUtils.trimToEmpty(snapshot.getProductType());
+        if (StringUtils.isBlank(productType))
+        {
+            throw new ServiceException("核电质量计划未维护产品类型，请先补选");
+        }
         String formJson = internalWitnessPlanMapper.selectNuclearPlanFormJson(sourcePlanId);
         List<SfInternalWitnessPlan> values = new ArrayList<>();
         Map<String, List<SfWitnessPointTemplate>> templateCache = new LinkedHashMap<>();
@@ -2734,7 +2738,8 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         plan.setWorkAreaValue(source.getWorkAreaValue());
         plan.setWorkAreaName(source.getWorkAreaName());
         plan.setMatchOffset(source.getMatchOffset());
-        plan.setMatchStatus(SfInternalWitnessMatchStatus.MATCHED.getCode());
+        plan.setMatchStatus(source.getMatchStatus() != null ? source.getMatchStatus()
+                : SfInternalWitnessMatchStatus.MATCHED.getCode());
         plan.setRemark(source.getRemark());
         return plan;
     }
@@ -3003,13 +3008,16 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         {
             plan.setProductType(requireActiveProductType(plan.getProductType(), "手工建点"));
         }
+        boolean isUnmatchedNuclear = Objects.equals(plan.getSourceType(), SfInternalWitnessPlanSourceType.NUCLEAR_PLAN.getCode())
+                && (Objects.equals(plan.getMatchStatus(), SfInternalWitnessMatchStatus.UNMATCHED.getCode())
+                        || plan.getTemplateId() == null);
         ensurePlanDictionarySnapshots(plan,
-                Objects.equals(plan.getSourceType(), SfInternalWitnessPlanSourceType.NUCLEAR_PLAN.getCode()));
+                !isUnmatchedNuclear && Objects.equals(plan.getSourceType(), SfInternalWitnessPlanSourceType.NUCLEAR_PLAN.getCode()));
         if (StringUtils.isBlank(plan.getJobNo()))
         {
             throw new ServiceException("工号不能为空");
         }
-        if (StringUtils.isBlank(plan.getWitnessPointValue()))
+        if (!isUnmatchedNuclear && StringUtils.isBlank(plan.getWitnessPointValue()))
         {
             throw new ServiceException("见证点不能为空");
         }
@@ -3225,9 +3233,19 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
 
     /**
      * 四个判重字段统一生成未删除记录唯一键，供数据库并发兜底。
+     * 核电未匹配点按工号和来源标识判重，避免未完善字段冲突。
      */
     private String buildActiveKey(SfInternalWitnessPlan plan)
     {
+        boolean isUnmatchedNuclear = Objects.equals(plan.getSourceType(), SfInternalWitnessPlanSourceType.NUCLEAR_PLAN.getCode())
+                && (Objects.equals(plan.getMatchStatus(), SfInternalWitnessMatchStatus.UNMATCHED.getCode())
+                        || plan.getTemplateId() == null);
+        if (isUnmatchedNuclear && StringUtils.isNotBlank(plan.getSourceRowKey()))
+        {
+            return sha256(String.join("\u001f", normalizeDuplicateKeyPart(plan.getJobNo()),
+                    "nuclear_unmatched",
+                    normalizeDuplicateKeyPart(plan.getSourceRowKey())));
+        }
         return sha256(String.join("\u001f", normalizeDuplicateKeyPart(plan.getJobNo()),
                 normalizeDuplicateKeyPart(plan.getPlanProcessValue()),
                 normalizeDuplicateKeyPart(plan.getComponentName()),
@@ -3245,7 +3263,8 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     }
 
     /**
-     * 按客户列、实际控制点和所有匹配模板展开核电候选；A、I 列不会调用此方法。
+     * 按客户列、实际控制点和匹配模板展开核电候选；未匹配模板时仍提取质量计划中的 H、W 见证点。
+     * A、I 列不会调用此方法。
      */
     private void addNuclearPoints(List<SfInternalWitnessPlan> values, SfInternalWitnessPlan snapshot,
             String productType, JSONObject row, int rowIndex, String rowGroup,
@@ -3260,36 +3279,68 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         String process = StringUtils.trimToEmpty(firstText(row, processKey, "processName", "process",
                 "processContent", "processDescription", "procedureName", "operationName",
                 "工序名称", "工序描述", "制造工序/物料"));
-        if (StringUtils.isBlank(process))
-        {
-            return;
-        }
-        List<SfWitnessPointTemplate> templates = templateCache.computeIfAbsent(process,
-                key -> witnessPointTemplateMapper.selectNuclearTemplatesByProductTypeAndProcess(productType, key));
+        List<SfWitnessPointTemplate> templates = StringUtils.isBlank(process)
+                ? List.of()
+                : templateCache.computeIfAbsent(process,
+                        key -> witnessPointTemplateMapper.selectNuclearTemplatesByProductTypeAndProcess(productType, key));
         String rowIdentity = StringUtils.defaultIfBlank(firstText(row, "id", "key", "no"),
                 String.valueOf(rowIndex + 1));
+        if (templates != null && !templates.isEmpty())
+        {
+            for (String pointType : pointTypes)
+            {
+                for (SfWitnessPointTemplate template : templates)
+                {
+                    SfInternalWitnessPlan plan = new SfInternalWitnessPlan();
+                    plan.setSourceType(SfInternalWitnessPlanSourceType.NUCLEAR_PLAN.getCode());
+                    plan.setSourcePlanId(snapshot.getSourcePlanId());
+                    plan.setProjectName(snapshot.getProjectName());
+                    plan.setProductType(productType);
+                    plan.setSourceRowKey(String.join(":", text(snapshot.getSourcePlanId()), rowGroup,
+                            rowIdentity, sourceCode, text(template.getTemplateId()), pointType));
+                    applyTemplateSnapshot(plan, template);
+                    plan.setWitnessPointType(pointType);
+                    plan.setSourcePointType(pointType);
+                    plan.setSourcePointName(sourceCode);
+                    plan.setBasisFileNo(firstText(row, "appDocNo", "docNo", "basisFileNo"));
+                    plan.setVersion(firstText(row, "appRev", "docRev", "version", "rev"));
+                    plan.setRecordNo(firstText(row, "recordNo"));
+                    plan.setRemark(firstText(row, "annotation", "remark"));
+                    plan.setMatchStatus(SfInternalWitnessMatchStatus.MATCHED.getCode());
+                    values.add(plan);
+                }
+            }
+            return;
+        }
+        // 未匹配见证点模板时，仍提取质量计划中的 H、W 见证点供客户选点创建计划
         for (String pointType : pointTypes)
         {
-            for (SfWitnessPointTemplate template : templates)
+            if (!"H".equals(pointType) && !"W".equals(pointType))
             {
-                SfInternalWitnessPlan plan = new SfInternalWitnessPlan();
-                plan.setSourceType(SfInternalWitnessPlanSourceType.NUCLEAR_PLAN.getCode());
-                plan.setSourcePlanId(snapshot.getSourcePlanId());
-                plan.setProjectName(snapshot.getProjectName());
-                plan.setProductType(productType);
-                plan.setSourceRowKey(String.join(":", text(snapshot.getSourcePlanId()), rowGroup,
-                        rowIdentity, sourceCode, text(template.getTemplateId()), pointType));
-                applyTemplateSnapshot(plan, template);
-                plan.setWitnessPointType(pointType);
-                plan.setSourcePointType(pointType);
-                plan.setSourcePointName(sourceCode);
-                plan.setBasisFileNo(firstText(row, "appDocNo", "docNo", "basisFileNo"));
-                plan.setVersion(firstText(row, "appRev", "docRev", "version", "rev"));
-                plan.setRecordNo(firstText(row, "recordNo"));
-                plan.setRemark(firstText(row, "annotation", "remark"));
-                plan.setMatchStatus(SfInternalWitnessMatchStatus.MATCHED.getCode());
-                values.add(plan);
+                continue;
             }
+            SfInternalWitnessPlan plan = new SfInternalWitnessPlan();
+            plan.setSourceType(SfInternalWitnessPlanSourceType.NUCLEAR_PLAN.getCode());
+            plan.setSourcePlanId(snapshot.getSourcePlanId());
+            plan.setProjectName(snapshot.getProjectName());
+            plan.setProductType(productType);
+            plan.setSourceRowKey(String.join(":", text(snapshot.getSourcePlanId()), rowGroup,
+                    rowIdentity, sourceCode, "unmatched", pointType));
+            plan.setTemplateId(null);
+            plan.setComponentName("");
+            plan.setPlanProcessValue("");
+            plan.setPlanProcessName(process);
+            plan.setWitnessPointValue("");
+            plan.setWitnessPointName("");
+            plan.setWitnessPointType(pointType);
+            plan.setSourcePointType(pointType);
+            plan.setSourcePointName(sourceCode);
+            plan.setBasisFileNo(firstText(row, "appDocNo", "docNo", "basisFileNo"));
+            plan.setVersion(firstText(row, "appRev", "docRev", "version", "rev"));
+            plan.setRecordNo(firstText(row, "recordNo"));
+            plan.setRemark(firstText(row, "annotation", "remark"));
+            plan.setMatchStatus(SfInternalWitnessMatchStatus.UNMATCHED.getCode());
+            values.add(plan);
         }
     }
 
