@@ -1338,9 +1338,12 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         boolean running = instance != null
                 && Integer.valueOf(WorkflowInstanceStatus.RUNNING.getCode()).equals(instance.getInstanceStatus());
         SysWorkflowTask pendingTask = running ? selectPendingTask(instance, userId) : null;
+        SysWorkflowTask rawPendingTask = running ? selectRawPendingTask(instance, userId) : null;
         boolean pendingAssignee = pendingTask != null;
         boolean messageRecipient = instance != null
                 && hasWorkflowMessageRecipient(instance.getInstanceId(), userId);
+        // 沟通不推进流程节点；RCA 协填人员与普通办理人均保留节点沟通权限，与沟通发送接口一致。
+        boolean canCommunicate = rawPendingTask != null || messageRecipient;
         boolean starterSubmit = running && isStarterSubmitWithoutTask(instance, WORKFLOW_ACTION_SUBMIT);
 
         JSONObject result = new JSONObject();
@@ -1357,7 +1360,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         {
             appendSubmitRuntimeAction(actions, current, instance, listMore, pendingAssignee || starterSubmit);
         }
-        appendCommunicateRuntimeAction(actions, current, instance != null, running, pendingAssignee || messageRecipient,
+        appendCommunicateRuntimeAction(actions, current, instance != null, running, canCommunicate,
                 messageRecipient);
         appendPendingRuntimeAction(actions, current, WORKFLOW_ACTION_REJECT,
                 workflowActionLabel(WORKFLOW_ACTION_REJECT), running, pendingAssignee,
@@ -1406,11 +1409,16 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         return currentIndex;
     }
 
-    private SysWorkflowTask selectPendingTask(SysWorkflowInstance instance, Long userId)
+    private SysWorkflowTask selectRawPendingTask(SysWorkflowInstance instance, Long userId)
     {
-        SysWorkflowTask task = userId == null || instance == null ? null : workflowTaskMapper.selectPendingWorkflowTask(
+        return userId == null || instance == null ? null : workflowTaskMapper.selectPendingWorkflowTask(
                 instance.getInstanceId(), instance.getCurrentNodeRound(), userId, RECORD_TYPE_TASK,
                 WorkflowTaskStatus.PENDING.getCode(), NOTIFY_STATUS_ACTIVE);
+    }
+
+    private SysWorkflowTask selectPendingTask(SysWorkflowInstance instance, Long userId)
+    {
+        SysWorkflowTask task = selectRawPendingTask(instance, userId);
         return isRcaAssistFillTask(instance, task) ? null : task;
     }
 
