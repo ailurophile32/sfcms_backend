@@ -71,14 +71,11 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
 
     private final SysWorkflowBusinessScopeMapper workflowBusinessScopeMapper;
 
-    private final WorkflowRoleReferenceValidator workflowRoleReferenceValidator;
-
     @Autowired
     public SysWorkflowConfigServiceImpl(SysWorkflowConfigMapper workflowConfigMapper,
             ISysWorkflowInstanceService workflowInstanceService, SysUserMapper userMapper,
             SysDeptMapper deptMapper, SysWorkflowConfigSnapshotMapper workflowConfigSnapshotMapper,
-            SysWorkflowBusinessScopeMapper workflowBusinessScopeMapper,
-            WorkflowRoleReferenceValidator workflowRoleReferenceValidator)
+            SysWorkflowBusinessScopeMapper workflowBusinessScopeMapper)
     {
         this.workflowConfigMapper = workflowConfigMapper;
         this.workflowInstanceService = workflowInstanceService;
@@ -86,14 +83,13 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         this.deptMapper = deptMapper;
         this.workflowConfigSnapshotMapper = workflowConfigSnapshotMapper;
         this.workflowBusinessScopeMapper = workflowBusinessScopeMapper;
-        this.workflowRoleReferenceValidator = workflowRoleReferenceValidator;
     }
 
     public SysWorkflowConfigServiceImpl(SysWorkflowConfigMapper workflowConfigMapper,
             ISysWorkflowInstanceService workflowInstanceService, SysUserMapper userMapper,
             SysWorkflowConfigSnapshotMapper workflowConfigSnapshotMapper)
     {
-        this(workflowConfigMapper, workflowInstanceService, userMapper, null, workflowConfigSnapshotMapper, null, null);
+        this(workflowConfigMapper, workflowInstanceService, userMapper, null, workflowConfigSnapshotMapper, null);
     }
 
     @Override
@@ -748,10 +744,6 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         {
             configJson = JSON.toJSONString(removeCnncPrepareNode(parseConfigJson(configJson)));
         }
-        if (workflowRoleReferenceValidator != null)
-        {
-            configJson = workflowRoleReferenceValidator.completeRequiredRoleIds(configJson, workflowConfig.getFormKey());
-        }
         workflowConfig.setConfigJson(configJson);
     }
 
@@ -1101,10 +1093,6 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         if (nodes == null || nodes.isEmpty())
         {
             throw new ServiceException("请至少配置一个流程节点");
-        }
-        if (workflowRoleReferenceValidator != null)
-        {
-            workflowRoleReferenceValidator.validateRoleReferences(configJson, formKey);
         }
         if (BusinessFormKey.NUCLEAR_QUALITY_PLAN.code().equals(formKey))
         {

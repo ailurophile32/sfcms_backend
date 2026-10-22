@@ -115,15 +115,12 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
 
     private final SysWorkflowBusinessScopeMapper workflowBusinessScopeMapper;
 
-    private final WorkflowRoleReferenceValidator workflowRoleReferenceValidator;
-
     @Autowired
     public SysWorkflowInstanceServiceImpl(SysWorkflowConfigMapper workflowConfigMapper,
             SysWorkflowInstanceMapper workflowInstanceMapper, SysWorkflowConfigSnapshotMapper workflowConfigSnapshotMapper,
             SysUserMapper userMapper, SysWorkflowTaskMapper workflowTaskMapper, SysWorkflowLogMapper workflowLogMapper,
             SysNotificationMapper notificationMapper, SysWorkflowMessageMapper workflowMessageMapper,
-            SysWorkflowBusinessScopeMapper workflowBusinessScopeMapper,
-            WorkflowRoleReferenceValidator workflowRoleReferenceValidator)
+            SysWorkflowBusinessScopeMapper workflowBusinessScopeMapper)
     {
         this.workflowConfigMapper = workflowConfigMapper;
         this.workflowInstanceMapper = workflowInstanceMapper;
@@ -134,7 +131,6 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         this.workflowLogMapper = workflowLogMapper;
         this.workflowMessageMapper = workflowMessageMapper;
         this.workflowBusinessScopeMapper = workflowBusinessScopeMapper;
-        this.workflowRoleReferenceValidator = workflowRoleReferenceValidator;
     }
 
     @Override
@@ -185,8 +181,6 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         {
             throw new ServiceException("版本号已在该流程历史发布中使用，请更换版本号");
         }
-        workflowRoleReferenceValidator.validateRoleReferences(config.getConfigJson(),
-                requireFormKey(config.getFormKey(), config.getFormType()));
         // 发布时把办理人和抄送人解析为用户快照，后续组织调整不影响已启动实例。
         String snapshot = freezeAssigneeSnapshot(config.getConfigJson());
         SysWorkflowConfigSnapshot published = new SysWorkflowConfigSnapshot();
