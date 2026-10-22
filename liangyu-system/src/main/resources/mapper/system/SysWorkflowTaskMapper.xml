@@ -522,14 +522,17 @@
                    n.create_by,
                    n.title as form_name,
                    case n.business_type
+                     when 'RCA_ANALYSIS_FILL_COMPLETED' then (select path from sys_menu where perms = 'planManagement:rca:list' order by menu_id limit 1)
                      when 'INTERNAL_WITNESS_PLAN' then (select path from sys_menu where perms = 'planManagement:internalWitnessPlan:list' order by menu_id limit 1)
                      when 'SUPPLIER_WITNESS_PLAN' then (select path from sys_menu where perms = 'planManagement:supplierWitnessPlan:list' order by menu_id limit 1)
                      else null end as form_path,
                    case n.business_type
+                     when 'RCA_ANALYSIS_FILL_COMPLETED' then (select component from sys_menu where perms = 'planManagement:rca:list' order by menu_id limit 1)
                      when 'INTERNAL_WITNESS_PLAN' then (select component from sys_menu where perms = 'planManagement:internalWitnessPlan:list' order by menu_id limit 1)
                      when 'SUPPLIER_WITNESS_PLAN' then (select component from sys_menu where perms = 'planManagement:supplierWitnessPlan:list' order by menu_id limit 1)
                      else null end as form_component,
                    case n.business_type
+                     when 'RCA_ANALYSIS_FILL_COMPLETED' then 'planManagement:rca:list'
                      when 'INTERNAL_WITNESS_PLAN' then 'planManagement:internalWitnessPlan:list'
                      when 'SUPPLIER_WITNESS_PLAN' then 'planManagement:supplierWitnessPlan:list'
                      else null end as form_perms,

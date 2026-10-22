@@ -114,6 +114,14 @@ public class SfRcaReportController extends BaseController
             @RequestParam(required = false) String selectedValue)
     { return success(rcaService.selectJobNoOptions(projectName, keyword, pageNum, pageSize, selectedValue)); }
 
+    /** 产品类型复用 RCA 编辑权限，从厂内见证计划台账去重取值。 */
+    @PreAuthorize("@ss.hasAnyPermi('planManagement:rca:add,planManagement:rca:edit')")
+    @GetMapping("/productTypeOptions")
+    public AjaxResult productTypeOptions(@RequestParam(required = false) String keyword,
+            @RequestParam(defaultValue = "1") int pageNum, @RequestParam(defaultValue = "20") int pageSize,
+            @RequestParam(required = false) String selectedValue)
+    { return success(rcaService.selectProductTypeOptions(keyword, pageNum, pageSize, selectedValue)); }
+
     /** 工作联系单候选同样以稳定 ID 作为关联事实。 */
     @PreAuthorize("@ss.hasAnyPermi('planManagement:rca:add,planManagement:rca:edit')")
     @GetMapping("/workContactOptions")

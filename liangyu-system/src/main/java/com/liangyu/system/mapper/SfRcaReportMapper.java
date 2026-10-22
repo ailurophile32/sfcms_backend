@@ -50,6 +50,12 @@ public interface SfRcaReportMapper
     /** 校验 RCA 项目名称确实来自见证计划台账。 */
     int countProjectName(@Param("projectName") String projectName);
 
+    /** 查询厂内见证计划去重后的产品类型，并校验新选值。 */
+    List<String> selectProductTypeOptions(@Param("keyword") String keyword,
+            @Param("selectedValue") String selectedValue, @Param("offset") long offset, @Param("pageSize") int pageSize);
+
+    int countProductType(@Param("productType") String productType);
+
     /** 按项目查询厂内见证计划工号，并返回可稳定关联的计划快照。 */
     List<Map<String, Object>> selectJobNoOptions(@Param("projectName") String projectName,
             @Param("keyword") String keyword, @Param("selectedValue") String selectedValue,

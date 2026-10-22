@@ -830,6 +830,20 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         return instance;
     }
 
+    /** 业务层已验证协填权限；通知接收人仅从锁定的当前节点真实办理任务中取得。 */
+    @Override
+    @Transactional
+    public List<SysWorkflowTask> selectCurrentRcaAnalysisHandlers(Long instanceId, int expectedNodeIndex)
+    {
+        SysWorkflowInstance instance = requireLocked(instanceId);
+        requireExpectedNode(instance, expectedNodeIndex);
+        if (!BusinessFormKey.RCA.code().equals(instance.getFormKey())
+                || !"ANALYSIS".equalsIgnoreCase(instance.getCurrentNodeCode())
+                || !Integer.valueOf(WorkflowInstanceStatus.RUNNING.getCode()).equals(instance.getInstanceStatus()))
+            throw new ServiceException("RCA 原因分析节点已变化，请刷新后重试");
+        return selectEffectivePendingWorkflowTasks(instance);
+    }
+
     /**
      * Adds current-round non-handler task records; RCA assist-fill records appear in user todo/done lists but never
      * satisfy handler checks used by submit, reject, communicate, transfer, rollback, withdraw or terminate.

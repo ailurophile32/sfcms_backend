@@ -36,6 +36,9 @@ public interface ISfRcaReportService
     List<SfRcaSourcePlanOptionVo> selectSourcePlanOptions(String keyword, int pageNum, int pageSize, Long selectedValue);
     /** 分页检索厂内见证计划中的唯一项目名称。 */
     List<JSONObject> selectProjectOptions(String keyword, int pageNum, int pageSize, String selectedValue);
+
+    /** 产品类型候选来自厂内见证计划台账。 */
+    List<JSONObject> selectProductTypeOptions(String keyword, int pageNum, int pageSize, String selectedValue);
     /** 按项目分页检索去重工号，并返回可选来源计划及设备快照。 */
     List<JSONObject> selectJobNoOptions(String projectName, String keyword, int pageNum, int pageSize, String selectedValue);
     /** 远程查询既有工作联系单，返回稳定 contactId 和编号快照。 */

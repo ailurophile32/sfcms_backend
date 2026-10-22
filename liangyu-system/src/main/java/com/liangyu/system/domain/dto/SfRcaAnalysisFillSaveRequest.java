@@ -9,12 +9,16 @@ public class SfRcaAnalysisFillSaveRequest
     /** 前端打开编辑器时看到的 RCA 阶段，用于发现流程节点已被他人流转。 */
     private Integer stage;
 
-    /** 普通分析员和主分析员均需填写的专业意见。 */
+    /** 当前分析人员本人的专业意见。 */
     private String professionalOpinion;
 
-    /** 主分析员可填写的共享直接原因，普通分析员提交时会被服务端忽略。 */
+    /** 所有分析人员均可填写的共享直接原因。 */
     private String directCause;
 
-    /** 主分析员可填写的共享根本原因，普通分析员提交时会被服务端忽略。 */
+    /** 所有分析人员均可填写的共享根本原因。 */
     private String rootCause;
+
+    /** 打开填写界面时的原因快照，持锁比较以防止覆盖其他人员刚提交的原因。 */
+    private String originalDirectCause;
+    private String originalRootCause;
 }
