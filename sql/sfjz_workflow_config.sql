@@ -884,6 +884,7 @@ insert ignore into sys_user_role(user_id, role_id) select @wf_user_ligongyi, @wf
 insert ignore into sys_user_role(user_id, role_id) select @wf_user_wangmingjie, @wf_role_dept_leader where @wf_user_wangmingjie is not null and @wf_role_dept_leader is not null;
 insert ignore into sys_user_role(user_id, role_id) select @wf_user_wangmingjie, @wf_role_quality_supervisor where @wf_user_wangmingjie is not null and @wf_role_quality_supervisor is not null;
 
+-- 已发布流程属于业务配置，重复执行种子脚本不得覆盖其版本、办理人和节点。
 update sys_workflow_config
 set version = 'v1.4',
     config_fingerprint = 'v1.4:nuclear-quality-plan-submit-buttons',
@@ -908,7 +909,11 @@ set version = 'v1.4',
     update_time = sysdate(),
     remark = '导入分发 → 工艺编制 → 工艺内部编审核 → 工艺内部编批准 → 质控会签 → 完成；办理人、部门、角色均使用真实基础数据ID。'
 where flow_code = 'WF_HDZL'
-  and del_flag = '0';
+  and del_flag = '0'
+  and not exists (
+    select 1 from sys_workflow_config_snapshot published
+    where published.config_id = sys_workflow_config.config_id
+  );
 
 -- 自查：6条种子流程均启用，且每个关联表单只有1条启用流程
 select c.flow_code, c.flow_name, c.form_type, m.menu_name as form_type_name, c.version, c.status
