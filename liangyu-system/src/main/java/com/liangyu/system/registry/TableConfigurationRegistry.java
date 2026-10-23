@@ -432,7 +432,7 @@ public final class TableConfigurationRegistry
                 "dictId", "dictName", "dictType", "status", "remark", "createTime", "updateTime");
         registerWhitelist(tables, "system-dict-data", "字典数据",
                 "dictCode", "dictLabel", "dictValue", "dictSort", "status",
-                "remark", "createTime", "dictType", "isDefault", "updateTime");
+                "remark", "createTime", "dictType", "isDefault", "updateTime", "cssClass", "listClass");
         registerWhitelist(tables, "system-business-dict", "业务数据字典",
                 "dictName", "dictType", "refPages", "dataCountText", "status",
                 "updateTime", "createTime", "remark");
@@ -478,7 +478,7 @@ public final class TableConfigurationRegistry
                 "plannedWitnessDate", "noticeDays", "noticeDate",
                 "ownerName", "sourceType", "planStatus", "workAreaValue", "planFinishDate",
                 "witnessResult", "isAb", "serialNo", "witnessNoticeDate", "ncrNo",
-                "linkedNoticeNo", "linkedWorkOrderNo", "reason", "onlineFlowFlag",
+                "linkedNoticeNo", "linkedWorkOrderNo", "reason", "onlineFlowFlag", "remark",
                 "createBy", "createTime", "updateBy", "updateTime");
         registerWhitelist(tables, "plan-supplier-witness-plan", "供方见证计划",
                 "jobNo", "projectName", "planBasis", "componentName", "planProcess",
@@ -524,7 +524,7 @@ public final class TableConfigurationRegistry
                 "linkedContactNo", "ignoreReason", "remark", "updateTime");
         registerWhitelist(tables, "system-menu", "菜单管理",
                 "menuName", "icon", "orderNum", "component", "perms", "status",
-                "menuType", "visible", "createTime");
+                "menuType", "visible", "createTime", "path", "query", "isFrame", "isCache", "parentName");
         registerWhitelist(tables, "system-workflow-task-todo", "我的待办",
                 "formName", "businessNo", "jobNo", "projectName", "nodeName",
                 "createBy", "notifyTime", "dueTime", "overdue", "flowName",

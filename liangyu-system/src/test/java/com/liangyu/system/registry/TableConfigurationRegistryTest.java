@@ -21,6 +21,27 @@ import com.liangyu.common.exception.ServiceException;
  */
 class TableConfigurationRegistryTest
 {
+    /** 非 JSON 文本列同批注册；列表补列不能开放 JSON 或表单配置。 */
+    @Test
+    void textColumnsAreRegisteredWithoutJsonOrFormScopes()
+    {
+        Map<String, Set<String>> expected = Map.of(
+                "plan-internal-witness-plan", Set.of("remark"),
+                "system-dict-data", Set.of("cssClass", "listClass"),
+                "system-menu", Set.of("path", "query", "isFrame", "isCache", "parentName"));
+        expected.forEach((tableName, keys) -> {
+            assertTrue(TableConfigurationRegistry.getRegisteredColumnKeys(tableName).containsAll(keys));
+            for (String excluded : List.of("action", "formJson", "responsibleAreaJson"))
+            {
+                assertFalse(TableConfigurationRegistry.isRegisteredColumn(tableName, excluded));
+            }
+            assertFalse(TableConfigurationRegistry.requireDefinition(tableName)
+                    .supportsFormStage(TableConfigurationRegistry.FormStage.ADD));
+            assertFalse(TableConfigurationRegistry.requireDefinition(tableName)
+                    .supportsFormStage(TableConfigurationRegistry.FormStage.EDIT));
+        });
+    }
+
     private static final List<String> BUSINESS_MAIN_TABLES_WITH_STANDARD_AUDIT_COLUMNS = List.of(
             "basic-work-area-staff",
             "basic-witness-template",
@@ -95,7 +116,7 @@ class TableConfigurationRegistryTest
                 "witnessPointValue", "witnessPointType", "sourcePointName", "plannedWitnessDate", "noticeDays", "noticeDate",
                 "ownerName", "sourceType", "planStatus", "workAreaValue", "planFinishDate", "witnessResult",
                 "isAb", "serialNo", "witnessNoticeDate", "ncrNo", "linkedNoticeNo", "linkedWorkOrderNo",
-                "reason", "onlineFlowFlag", "createBy", "createTime", "updateBy", "updateTime"),
+                "reason", "onlineFlowFlag", "remark", "createBy", "createTime", "updateBy", "updateTime"),
                 TableConfigurationRegistry.getRegisteredColumnKeys(tableName));
         assertFalse(TableConfigurationRegistry.isRegisteredColumn(tableName, "action"));
         assertFalse(TableConfigurationRegistry.isRegisteredColumn(tableName, "__sfj_table_filler__"));
@@ -264,7 +285,7 @@ class TableConfigurationRegistryTest
     }
 
     @Test
-    void dictDataRegistersOnlySevenListBusinessColumns()
+    void dictDataRegistersListBusinessColumnsIncludingStyles()
     {
         Set<String> expectedColumnKeys = Set.of(
                 "dictCode",
@@ -276,7 +297,7 @@ class TableConfigurationRegistryTest
                 "createTime",
                 "dictType",
                 "isDefault",
-                "updateTime");
+                "updateTime", "cssClass", "listClass");
 
         assertEquals(expectedColumnKeys,
                 TableConfigurationRegistry.getRegisteredColumnKeys("system-dict-data"));

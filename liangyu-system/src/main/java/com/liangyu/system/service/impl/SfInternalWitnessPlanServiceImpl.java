@@ -405,6 +405,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         registry.put("linkedWorkOrderNo", registeredColumn("linkedWorkOrderNo", "关联工作联系单", 180,
             SfInternalWitnessPlan::getLinkedWorkOrderNo));
         registry.put("reason", registeredColumn("reason", "原因", 220, SfInternalWitnessPlan::getReason));
+        registry.put("remark", registeredColumn("remark", "备注", 240, SfInternalWitnessPlan::getRemark));
         registry.put("onlineFlowFlag", registeredColumn("onlineFlowFlag", "线上流程", 110,
             plan -> org.apache.commons.lang3.StringUtils.defaultIfBlank(plan.getOnlineFlowLabel(),
                 Integer.valueOf(1).equals(plan.getOnlineFlowFlag()) ? "是" : "否")));

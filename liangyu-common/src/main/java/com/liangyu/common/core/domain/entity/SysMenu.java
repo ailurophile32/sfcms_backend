@@ -79,5 +79,18 @@ public class SysMenu extends BaseEntity
     /** 子菜单 */
     private List<SysMenu> children = new ArrayList<SysMenu>();
 
+    /** 按菜单外链编码返回只读展示名称；空值及非法编码不推断为“否”。 */
+    @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
+    public String getIsFrameLabel()
+    {
+        return "0".equals(isFrame) ? "是" : "1".equals(isFrame) ? "否" : "";
+    }
+
+    /** 按缓存编码返回只读展示名称，与菜单详情的缓存口径保持一致。 */
+    @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
+    public String getIsCacheLabel()
+    {
+        return "0".equals(isCache) ? "缓存" : "1".equals(isCache) ? "不缓存" : "";
+    }
 
 }
