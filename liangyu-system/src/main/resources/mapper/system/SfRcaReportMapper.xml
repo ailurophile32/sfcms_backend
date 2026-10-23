@@ -116,7 +116,7 @@
 
     <select id="selectKnowledgeCandidates" resultMap="SfRcaReportResult">
         select r.report_id, r.report_no, r.project_name, r.job_no, r.component_name,
-               r.product_type, r.ncr_no, r.problem_description, r.witness_point_name,
+               r.product_type, r.ncr_no, r.problem_description, r.process_name, r.witness_point_name,
                r.status, r.stage, r.del_flag
         from sf_rca_report r
         inner join sys_workflow_instance i on i.instance_id = r.workflow_instance_id

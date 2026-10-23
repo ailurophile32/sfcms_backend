@@ -57,7 +57,7 @@ class SfKnowledgeDocumentSearchMapperTest
                       document_id bigint primary key, document_no varchar(100), title varchar(200),
                       document_type_value varchar(20), document_type_label varchar(100), business_version varchar(50),
                       dept_id bigint, dept_name varchar(100), publish_date date, summary varchar(500), content clob,
-                      product_type varchar(100), job_no varchar(100), witness_point varchar(100), work_area varchar(100),
+                      product_type varchar(100), plan_process varchar(100), job_no varchar(100), witness_point varchar(100), work_area varchar(100),
                       component_name varchar(100), rca_report_id bigint, rca_no varchar(100), ncr_no varchar(100),
                       rca_status varchar(20), current_revision_no int, view_count bigint, author_id bigint,
                       author_name varchar(100), last_modified_by_id bigint, last_modified_by_name varchar(100),
@@ -72,13 +72,15 @@ class SfKnowledgeDocumentSearchMapperTest
             setup.execute("create table sf_kb_document_tag (document_id bigint, tag_name varchar(100), del_flag varchar(20))");
             setup.execute("create table sf_dict_data (dict_id bigint, dict_value varchar(100), dict_label varchar(100))");
             setup.execute("create table sf_dict_type (dict_id bigint, dict_type varchar(100))");
+            setup.execute("create table sf_rca_report (report_id bigint, source_plan_id bigint, del_flag varchar(20))");
+            setup.execute("create table sf_internal_witness_plan (plan_id bigint, is_nuclear int, del_flag varchar(20))");
             setup.execute("""
                     insert into sf_kb_document (document_id, title, summary, content, component_name,
-                      product_type, document_type_value, publish_date, del_flag, update_time)
-                    values (1, '标题线索', '摘要线索', '正文线索', '部件线索', '核电', '1', current_date, '0', current_timestamp),
-                           (2, '普通文档', '', '', '', '常规', '2', current_date, '0', current_timestamp),
-                           (3, '无效附件文档', '', '', '', '核电', '1', current_date, '0', current_timestamp),
-                           (4, '已删除文档', '', '', '', '核电', '1', current_date, '4', current_timestamp)
+                      product_type, plan_process, witness_point, document_type_value, publish_date, del_flag, update_time)
+                    values (1, '标题线索', '摘要线索', '正文线索', '部件线索', '核电', '装配', '尺寸检查', '1', current_date, '0', current_timestamp),
+                           (2, '普通文档', '', '', '', '常规', '装配', '尺寸检查', '2', current_date, '0', current_timestamp),
+                           (3, '无效附件文档', '', '', '', '核电', null, '尺寸检查', '1', current_date, '0', current_timestamp),
+                           (4, '已删除文档', '', '', '', '核电', '装配', '尺寸检查', '1', current_date, '4', current_timestamp)
                     """);
             setup.execute("insert into sf_kb_document_tag values (1, '标签线索', '0'), (2, '标签线索', '0')");
         }
@@ -168,6 +170,38 @@ class SfKnowledgeDocumentSearchMapperTest
     {
         assertEquals(List.of(3L, 2L, 1L), ids(query("full", null)));
         assertEquals(List.of(3L, 2L, 1L), ids(query("attachment", null)));
+    }
+
+    @Test
+    void witnessLookupRequiresAllThreeExactFieldsAndExcludesUnknownProcess() throws Exception
+    {
+        try (var statement = session.getConnection().createStatement())
+        {
+            statement.execute("""
+                    insert into sf_kb_document (document_id, title, product_type, plan_process, witness_point,
+                      del_flag, update_time)
+                    values (5, '第二条', '发电机', '装配', '尺寸检查', '0', current_timestamp)
+                    """);
+            statement.execute("update sf_kb_document set rca_report_id = 50 where document_id = 5");
+            statement.execute("insert into sf_rca_report values (50, 70, '0')");
+            statement.execute("insert into sf_internal_witness_plan values (70, 1, '0')");
+        }
+        SfKnowledgeDocument query = query("full", null);
+        query.setWitnessProductClass(1);
+        query.setWitnessProductClassLabel("核电");
+        query.setPlanProcess("process-code");
+        query.setPlanProcessLabel("装配");
+        query.setWitnessPoint("point-code");
+        query.setWitnessPointLabel("尺寸检查");
+        assertEquals(List.of(5L, 1L), ids(query));
+
+        query.setPlanProcessLabel("检验");
+        assertTrue(ids(query).isEmpty());
+
+        query.setPlanProcessLabel("装配");
+        query.setWitnessProductClass(0);
+        query.setWitnessProductClassLabel("常规");
+        assertEquals(List.of(2L), ids(query));
     }
 
     private SfKnowledgeDocument query(String scope, String keyword)

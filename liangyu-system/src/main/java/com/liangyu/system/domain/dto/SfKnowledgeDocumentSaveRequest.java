@@ -48,6 +48,8 @@ public class SfKnowledgeDocumentSaveRequest
 
     @Size(max = 100, message = "产品类型长度不能超过100个字符")
     private String productType;
+    @Size(max = 100, message = "工序长度不能超过100个字符")
+    private String planProcess;
     @Size(max = 100, message = "工号长度不能超过100个字符")
     private String jobNo;
     @Size(max = 100, message = "见证点长度不能超过100个字符")
