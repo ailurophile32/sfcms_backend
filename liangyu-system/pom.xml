@@ -23,6 +23,17 @@
             <artifactId>liangyu-common</artifactId>
         </dependency>
 
+        <!-- 邮件通知：按 spring.mail.* 创建发信器，版本由 Spring Boot 统一管理 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-mail</artifactId>
+        </dependency>
+        <!-- 启动器以 runtime 引入；发送失败分类需要读取 SMTP 返回码，编译期也要用到，不增加部署包内容 -->
+        <dependency>
+            <groupId>org.eclipse.angus</groupId>
+            <artifactId>angus-mail</artifactId>
+        </dependency>
+
         <!-- 单元测试 -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

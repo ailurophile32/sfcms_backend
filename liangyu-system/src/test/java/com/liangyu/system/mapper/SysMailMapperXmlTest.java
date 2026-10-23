@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.liangyu.system.domain.SysMailTask;
 import com.liangyu.system.domain.SysMailTemplate;
+import com.liangyu.system.domain.dto.MailCancelQuery;
 import com.liangyu.system.domain.dto.MailScanQuery;
 import com.liangyu.system.enums.MailScanType;
 import java.io.InputStream;
@@ -100,6 +101,9 @@ class SysMailMapperXmlTest
         String overdue = sql(configuration, "selectWorkflowTaskMailCandidates", scanQuery(MailScanType.TODO_OVERDUE, null));
         assertTrue(overdue.contains("t.due_time >= ?"));
         assertTrue(overdue.contains("mt.occurrence_time = t.due_time"));
+        // RCA 协填邀请有独立填写时限，逾期邮件与站内逾期刷新同口径。
+        assertTrue(overdue.contains("t.action_code in ('analysisFill', 'measureFill')"));
+        assertFalse(dueSoon.contains("t.action_code in"), "协填邀请没有临期阶段");
     }
 
     @Test
@@ -116,6 +120,57 @@ class SysMailMapperXmlTest
         assertTrue(message.contains("r.notify_time >= ?"));
         assertTrue(message.contains("mt.source_id = r.recipient_id"));
         assertTrue(message.contains("msg.del_flag = '0'"));
+    }
+
+    /** 领取、写结果、放回都以令牌保护；领取按到期时间顺序且限量。 */
+    @Test
+    void deliveryStatementsAreGuardedByLockToken() throws Exception
+    {
+        Configuration configuration = mapperConfiguration();
+        Map<String, Object> claim = new java.util.HashMap<>(Map.of("statuses", List.of(0, 3), "sendingStatus", 1,
+                "lockToken", "t", "leaseUntil", new Date(), "now", new Date(), "limit", 50));
+        String claimSql = sql(configuration, "claimMailTasks", claim);
+        assertTrue(claimSql.contains("mail_status in ( ? , ? )"));
+        assertTrue(claimSql.contains("next_attempt_time <= ?"));
+        assertTrue(claimSql.endsWith("order by next_attempt_time, mail_id limit ?"));
+
+        Map<String, Object> finish = new java.util.HashMap<>();
+        finish.put("mailId", 1L);
+        finish.put("lockToken", "t");
+        finish.put("sendingStatus", 1);
+        String finishSql = sql(configuration, "finishMailTask", finish);
+        assertTrue(finishSql.contains("where mail_id = ? and lock_token = ? and mail_status = ?"));
+        assertTrue(finishSql.contains("lock_token = null, lock_until = null"));
+
+        String release = sql(configuration, "releaseMailTasks", Map.of("mailIds", List.of(2L, 3L), "lockToken", "t",
+                "sendingStatus", 1, "pendingStatus", 0));
+        assertTrue(release.contains("lock_token = ? and mail_status = ?"));
+        assertTrue(release.contains("mail_id in ( ? , ? )"));
+    }
+
+    /** 批量清理不带单封条件；发送前复核只针对本批令牌下的那一封。 */
+    @Test
+    void cancelChecksEachSourceAndSameBatch() throws Exception
+    {
+        Configuration configuration = mapperConfiguration();
+        MailCancelQuery sweep = new MailCancelQuery();
+        sweep.setStatuses(List.of(0, 3, 5));
+        String sweepSql = sql(configuration, "cancelInvalidMailTasks", sweep);
+        assertFalse(sweepSql.contains("mt.mail_id = ?"));
+        assertTrue(sweepSql.contains("from sys_workflow_task t"));
+        assertTrue(sweepSql.contains("mt.occurrence_time = case mt.mail_type"));
+        assertTrue(sweepSql.contains("n.active_time = mt.occurrence_time"));
+        assertTrue(sweepSql.contains("from sys_workflow_message_recipient r"));
+
+        MailCancelQuery recheck = new MailCancelQuery();
+        recheck.setStatuses(List.of(1));
+        recheck.setMailId(7L);
+        recheck.setLockToken("t");
+        assertTrue(sql(configuration, "cancelInvalidMailTasks", recheck).contains("mt.mail_id = ? and mt.lock_token = ?"));
+
+        String expire = sql(configuration, "expireMailTasks", Map.of("statuses", List.of(0, 3), "createdBefore", new Date(),
+                "failedStatus", 3, "reason", "r"));
+        assertTrue(expire.contains("next_attempt_time is not null and create_time < ?"));
     }
 
     private static MailScanQuery scanQuery(MailScanType scanType, Date afterTime)

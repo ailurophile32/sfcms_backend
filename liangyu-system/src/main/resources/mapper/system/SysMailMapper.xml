@@ -265,7 +265,11 @@
                     and (t.due_time is null or t.due_time &gt; #{toTime})
                 </when>
                 <when test="overdueScan">
-                    and t.record_type = #{taskRecordType}
+                    <!-- 与站内逾期刷新（SysNotificationMapper.updateDeadlineReminderStages）同口径：
+                         RCA 协填邀请是通知型记录，但有独立填写时限，同样会逾期；它们没有临期阶段。 -->
+                    and (t.record_type = #{taskRecordType}
+                         or (t.record_type = #{ccNoticeRecordType} and t.form_key = #{rcaFormKey}
+                             and t.action_code in ('analysisFill', 'measureFill')))
                 </when>
                 <otherwise>
                     and t.record_type in (#{taskRecordType}, #{ccNoticeRecordType})
@@ -333,6 +337,104 @@
         <include refid="notRegistered"/>
         order by r.notify_time, r.recipient_id
         limit #{limit}
+    </select>
+
+    <!-- 生命周期联动：来源已失效的未发邮件改为已取消。“失效”与登记时的有效条件相反，且要求仍是同一批次，
+         例如重新邀请后旧批次的生效时间已不是任务当前的发出时间，旧批次随之取消。
+         不带 mailId 时为批量清理；带 mailId 和 lockToken 时为发送前对单封已领取邮件的复核。 -->
+    <update id="cancelInvalidMailTasks">
+        update sys_mail_task mt
+        set mt.mail_status = #{cancelledStatus},
+            mt.status_reason = case mt.source_type
+                when #{workflowTaskSource} then '待办或通知已处理、撤回、转办或取消'
+                when #{businessNotificationSource} then '业务提醒已解除'
+                else '沟通留言已删除' end,
+            mt.next_attempt_time = null, mt.lock_token = null, mt.lock_until = null, mt.update_time = sysdate()
+        where mt.del_flag = '0'
+          and mt.mail_status in <foreach collection="statuses" item="status" open="(" separator="," close=")">#{status}</foreach>
+          <if test="mailId != null">and mt.mail_id = #{mailId} and mt.lock_token = #{lockToken}</if>
+          and (
+            (mt.source_type = #{workflowTaskSource} and not exists (
+                select 1 from sys_workflow_task t
+                where t.task_id = mt.source_id and t.assignee_user_id = mt.recipient_user_id
+                  and t.task_status = #{pendingTaskStatus} and t.notify_status = 1 and t.del_flag = '0'
+                  and mt.occurrence_time = case mt.mail_type
+                        when #{dueSoonMailType} then t.due_soon_time
+                        when #{overdueMailType} then t.due_time
+                        else t.notify_time end))
+            or (mt.source_type = #{businessNotificationSource} and not exists (
+                select 1 from sys_business_notification n
+                where n.notification_id = mt.source_id and n.notification_status = #{activeNotificationStatus}
+                  and n.active_time = mt.occurrence_time))
+            or (mt.source_type = #{workflowMessageSource} and not exists (
+                select 1 from sys_workflow_message_recipient r
+                inner join sys_workflow_message msg on msg.message_id = r.message_id and msg.del_flag = '0'
+                where r.recipient_id = mt.source_id and r.del_flag = '0'))
+          )
+    </update>
+
+    <!-- 生成后超过时限仍未发出（多为长时间暂停或 SMTP 长时间故障）的任务不再自动发送，管理员确认后可手动重试。 -->
+    <update id="expireMailTasks">
+        update sys_mail_task
+        set mail_status = #{failedStatus}, next_attempt_time = null, status_reason = #{reason}, update_time = sysdate()
+        where del_flag = '0'
+          and mail_status in <foreach collection="statuses" item="status" open="(" separator="," close=")">#{status}</foreach>
+          and next_attempt_time is not null and create_time &lt; #{createdBefore}
+    </update>
+
+    <!-- 领取到期待发的邮件：用一次带 limit 的 update 打上本批令牌，再按令牌取回，多节点同时执行也不会领到同一封。 -->
+    <update id="claimMailTasks">
+        update sys_mail_task
+        set mail_status = #{sendingStatus}, lock_token = #{lockToken}, lock_until = #{leaseUntil}, update_time = sysdate()
+        where del_flag = '0'
+          and mail_status in <foreach collection="statuses" item="status" open="(" separator="," close=")">#{status}</foreach>
+          and next_attempt_time &lt;= #{now}
+        order by next_attempt_time, mail_id
+        limit #{limit}
+    </update>
+
+    <select id="selectClaimedMailTasks" resultMap="SysMailTaskResult">
+        select mail_id, entry_key, mail_type, source_type, source_id, occurrence_time,
+               instance_id, form_key, business_type, business_id, business_no, business_name, node_name,
+               recipient_user_id, recipient_name, recipient_email, template_id, template_version,
+               subject, body_html, mail_status, attempt_count, next_attempt_time, lock_token, lock_until,
+               status_reason, smtp_message_id, accepted_time, create_time, update_by, update_time, del_flag
+        from sys_mail_task
+        where lock_token = #{lockToken} and mail_status = #{sendingStatus} and del_flag = '0'
+        order by next_attempt_time, mail_id
+    </select>
+
+    <!-- 租约过期仍处于发送中的任务（进程中途退出），无法确认是否已发出。 -->
+    <select id="selectExpiredSendingTasks" resultMap="SysMailTaskResult">
+        select mail_id, attempt_count, recipient_email, lock_token
+        from sys_mail_task
+        where mail_status = #{sendingStatus} and lock_until &lt; #{now} and del_flag = '0'
+        order by mail_id
+        limit #{limit}
+    </select>
+
+    <!-- 写入一次发送的结果；以令牌和发送中状态作保护，避免覆盖已被接管或人工处理的任务。 -->
+    <update id="finishMailTask">
+        update sys_mail_task
+        set mail_status = #{mailStatus}, attempt_count = #{attemptCount}, next_attempt_time = #{nextAttemptTime},
+            recipient_email = coalesce(#{recipientEmail}, recipient_email), status_reason = #{statusReason},
+            smtp_message_id = coalesce(#{smtpMessageId}, smtp_message_id), accepted_time = #{acceptedTime},
+            lock_token = null, lock_until = null, update_time = sysdate()
+        where mail_id = #{mailId} and lock_token = #{lockToken} and mail_status = #{sendingStatus} and del_flag = '0'
+    </update>
+
+    <!-- SMTP 连不上或本批中途出错时，把尚未尝试的邮件放回队列，不消耗它们的重试次数。 -->
+    <update id="releaseMailTasks">
+        update sys_mail_task
+        set mail_status = #{pendingStatus}, lock_token = null, lock_until = null, update_time = sysdate()
+        where lock_token = #{lockToken} and mail_status = #{sendingStatus} and del_flag = '0'
+          and mail_id in <foreach collection="mailIds" item="mailId" open="(" separator="," close=")">#{mailId}</foreach>
+    </update>
+
+    <select id="selectMailRecipient" resultType="com.liangyu.system.domain.vo.MailRecipient">
+        select user_id as userId, email, status, del_flag as delFlag
+        from sys_user
+        where user_id = #{userId}
     </select>
 
     <select id="selectMailAttempts" resultMap="SysMailAttemptResult">

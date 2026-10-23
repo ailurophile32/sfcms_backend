@@ -4,7 +4,9 @@ import com.liangyu.system.domain.SysMailAttempt;
 import com.liangyu.system.domain.SysMailScanCursor;
 import com.liangyu.system.domain.SysMailTask;
 import com.liangyu.system.domain.SysMailTemplate;
+import com.liangyu.system.domain.dto.MailCancelQuery;
 import com.liangyu.system.domain.dto.MailScanQuery;
+import com.liangyu.system.domain.vo.MailRecipient;
 import com.liangyu.system.domain.vo.MailSourceCandidate;
 import java.util.Date;
 import java.util.List;
@@ -48,6 +50,37 @@ public interface SysMailMapper
     List<MailSourceCandidate> selectWorkflowMessageMailCandidates(MailScanQuery query);
 
     SysMailTask selectMailTaskById(@Param("mailId") Long mailId);
+
+    /** 把来源已失效的未发邮件改为已取消，返回取消的封数。 */
+    int cancelInvalidMailTasks(MailCancelQuery query);
+
+    /** 生成早于 createdBefore 且仍在等待自动发送的任务改为发送失败，不再自动发送。 */
+    int expireMailTasks(@Param("statuses") List<Integer> statuses, @Param("createdBefore") Date createdBefore,
+            @Param("failedStatus") Integer failedStatus, @Param("reason") String reason);
+
+    /** 领取到期待发的邮件并打上本批令牌，返回领取封数。 */
+    int claimMailTasks(@Param("statuses") List<Integer> statuses, @Param("sendingStatus") Integer sendingStatus,
+            @Param("lockToken") String lockToken, @Param("leaseUntil") Date leaseUntil, @Param("now") Date now,
+            @Param("limit") int limit);
+
+    List<SysMailTask> selectClaimedMailTasks(@Param("lockToken") String lockToken,
+            @Param("sendingStatus") Integer sendingStatus);
+
+    List<SysMailTask> selectExpiredSendingTasks(@Param("sendingStatus") Integer sendingStatus, @Param("now") Date now,
+            @Param("limit") int limit);
+
+    /** 写入发送结果；任务需仍处于发送中且令牌一致，返回 0 表示已被接管或人工处理。 */
+    int finishMailTask(@Param("mailId") Long mailId, @Param("lockToken") String lockToken,
+            @Param("sendingStatus") Integer sendingStatus, @Param("mailStatus") Integer mailStatus,
+            @Param("attemptCount") Integer attemptCount, @Param("nextAttemptTime") Date nextAttemptTime,
+            @Param("recipientEmail") String recipientEmail, @Param("statusReason") String statusReason,
+            @Param("smtpMessageId") String smtpMessageId, @Param("acceptedTime") Date acceptedTime);
+
+    /** 把本批中尚未尝试的邮件放回待发送，不计尝试次数。 */
+    int releaseMailTasks(@Param("mailIds") List<Long> mailIds, @Param("lockToken") String lockToken, @Param("sendingStatus") Integer sendingStatus,
+            @Param("pendingStatus") Integer pendingStatus);
+
+    MailRecipient selectMailRecipient(@Param("userId") Long userId);
 
     int insertMailAttempt(SysMailAttempt attempt);
 
