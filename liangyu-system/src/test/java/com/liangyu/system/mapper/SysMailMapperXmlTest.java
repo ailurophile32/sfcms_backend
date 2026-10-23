@@ -7,7 +7,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.liangyu.system.domain.SysMailTask;
 import com.liangyu.system.domain.SysMailTemplate;
 import com.liangyu.system.domain.dto.MailCancelQuery;
+import com.liangyu.system.domain.dto.MailEntryQuery;
 import com.liangyu.system.domain.dto.MailScanQuery;
+import com.liangyu.system.domain.dto.MailTaskQuery;
 import com.liangyu.system.enums.MailScanType;
 import java.io.InputStream;
 import java.util.Date;
@@ -115,6 +117,7 @@ class SysMailMapperXmlTest
         assertTrue(reminder.contains("n.notification_status = ?"));
         assertTrue(reminder.contains("(n.active_time > ? or (n.active_time = ? and n.notification_id > ?))"));
         assertTrue(reminder.contains("mt.source_id = n.notification_id"));
+        assertTrue(reminder.contains("when 'RCA_ANALYSIS_FILL_COMPLETED' then rca.report_no"));
 
         String message = sql(configuration, "selectWorkflowMessageMailCandidates", scanQuery(MailScanType.WORKFLOW_MESSAGE, null));
         assertTrue(message.contains("r.notify_time >= ?"));
@@ -171,6 +174,56 @@ class SysMailMapperXmlTest
         String expire = sql(configuration, "expireMailTasks", Map.of("statuses", List.of(0, 3), "createdBefore", new Date(),
                 "failedStatus", 3, "reason", "r"));
         assertTrue(expire.contains("next_attempt_time is not null and create_time < ?"));
+        assertTrue(expire.contains("and update_by = ''"), "人工重试过的任务不再按生成时间过期");
+    }
+
+    /** 管理查询必须带生成时间区间、不取正文；人工操作只处理状态允许的记录。 */
+    @Test
+    void managementStatementsAreBoundedAndStatusGuarded() throws Exception
+    {
+        Configuration configuration = mapperConfiguration();
+        MailTaskQuery query = new MailTaskQuery();
+        query.setBeginTime(new Date());
+        query.setEndTime(new Date());
+        query.setBusinessNo("GZ");
+        query.setMailStatus(3);
+        String list = sql(configuration, "selectMailTaskList", query);
+        assertTrue(list.contains("mt.create_time >= ? and mt.create_time < ?"));
+        assertTrue(list.contains("mt.business_no like concat(?, '%')"));
+        assertTrue(list.contains("and mt.mail_status = ?"));
+        assertFalse(list.contains("body_html"));
+        assertFalse(list.contains("lock_token"));
+        String counts = sql(configuration, "countMailTasksByStatus", query);
+        assertFalse(counts.contains("mt.mail_status = ?"), "状态数量忽略状态条件");
+        assertTrue(counts.endsWith("group by mt.mail_status"));
+
+        Map<String, Object> requeue = new java.util.HashMap<>(Map.of("mailIds", List.of(1L, 2L), "statuses", List.of(3),
+                "pendingStatus", 0, "now", new Date(), "reason", "r", "operator", "admin"));
+        String requeueSql = sql(configuration, "requeueMailTasks", requeue);
+        assertTrue(requeueSql.contains("mail_status in ( ? ) and mail_id in ( ? , ? )"));
+        assertFalse(requeueSql.contains("recipient_email"));
+        requeue.put("recipientEmail", "a@example.com");
+        assertTrue(sql(configuration, "requeueMailTasks", requeue).contains("recipient_email = ?, update_by = ?"));
+        String cancel = sql(configuration, "cancelMailTasksManually", Map.of("mailIds", List.of(1L), "statuses",
+                List.of(0, 3, 5), "cancelledStatus", 6, "reason", "r", "operator", "admin"));
+        assertTrue(cancel.contains("next_attempt_time = null"));
+        assertTrue(cancel.contains("mail_status in ( ? , ? , ? ) and mail_id in ( ? )"));
+    }
+
+    /** 邮件入口按来源取一行，并且都再按当前用户过滤；业务提醒的页面与铃铛共用同一片段。 */
+    @Test
+    void entryStatementsFilterByCurrentUser() throws Exception
+    {
+        Configuration configuration = mapperConfiguration();
+        MailEntryQuery query = new MailEntryQuery(5L, 7L);
+        String task = sql(configuration, "selectMailEntryWorkflowTask", query);
+        assertTrue(task.contains("where t.task_id = ? and t.assignee_user_id = ? and t.del_flag = '0'"));
+        assertTrue(task.contains("t.action_code in ('analysisFill', 'measureFill', 'attachmentUpload')"));
+        String notification = sql(configuration, "selectMailEntryBusinessNotification", query);
+        assertTrue(notification.contains("where n.notification_id = ? and n.recipient_user_id = ?"));
+        assertTrue(notification.contains("'planManagement:rca:list'"));
+        assertTrue(sql(configuration, "selectMailEntryWorkflowMessage", query)
+                .contains("where r.recipient_id = ? and r.recipient_user_id = ? and r.del_flag = '0'"));
     }
 
     private static MailScanQuery scanQuery(MailScanType scanType, Date afterTime)

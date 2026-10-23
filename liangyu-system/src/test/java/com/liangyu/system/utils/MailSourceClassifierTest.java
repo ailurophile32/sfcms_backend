@@ -48,6 +48,7 @@ class MailSourceClassifierTest
         assertEquals("厂内见证计划", MailSourceClassifier.reminderBusinessName("INTERNAL_WITNESS_PLAN"));
         assertEquals("监造协议台账", MailSourceClassifier.reminderBusinessName("SUPERVISION_AGREEMENT"));
         assertEquals("电气通上传", MailSourceClassifier.reminderBusinessName("DQT_UPLOAD"));
+        assertEquals("RCA", MailSourceClassifier.reminderBusinessName("RCA_ANALYSIS_FILL_COMPLETED"));
         assertEquals("", MailSourceClassifier.reminderBusinessName("UNKNOWN"));
         assertEquals("", MailSourceClassifier.reminderBusinessName(null));
     }

@@ -10,48 +10,65 @@ import java.util.List;
 public enum MailType
 {
     /** 流程办理待办，含退回、驳回后重新到达的待办。 */
-    WORKFLOW_TODO(0, "流程待办", true, null),
+    WORKFLOW_TODO(0, "流程待办", Group.TODO, "流程流转到节点并生成待办时", true, null),
     /** 转办后新办理人的待办。 */
-    WORKFLOW_TRANSFER(1, "转办待办", true, null),
+    WORKFLOW_TRANSFER(1, "转办待办", Group.TODO, "待办被转办给新办理人时", true, null),
     /** RCA 组织原因分析、纠正措施协填邀请。 */
-    RCA_ASSIST(2, "RCA协填", true, null),
+    RCA_ASSIST(2, "RCA协填", Group.TODO, "发起或重新发起 RCA 协填邀请时", true, null),
     /** 质量监装放行附件上传协作。 */
-    ATTACHMENT_COOPERATION(3, "附件上传协作", true, null),
+    ATTACHMENT_COOPERATION(3, "附件上传协作", Group.TODO, "质量监装放行邀请上传附件时", true, null),
     /** 节点进入、节点完成等流程抄送。 */
-    WORKFLOW_CC(4, "流程抄送", true, null),
+    WORKFLOW_CC(4, "流程抄送", Group.NOTICE, "节点配置了抄送人且流程流转时", true, null),
     /** 厂内见证计划下达通知。 */
-    ISSUE_NOTICE(5, "下达通知", true, null),
+    ISSUE_NOTICE(5, "下达通知", Group.NOTICE, "厂内见证计划下达时", true, null),
     /** 流程办结抄送。 */
-    WORKFLOW_FINISHED(6, "办结通知", true, null),
+    WORKFLOW_FINISHED(6, "办结通知", Group.NOTICE, "流程办结且节点配置了办结抄送时", true, null),
     /** 流程沟通留言。 */
-    WORKFLOW_MESSAGE(7, "沟通留言", true, null),
+    WORKFLOW_MESSAGE(7, "沟通留言", Group.NOTICE, "流程沟通中有人给您留言时", true, null),
     /** 流程待办进入临期阶段。 */
-    TODO_DUE_SOON(8, "待办临期", true, null),
+    TODO_DUE_SOON(8, "待办临期", Group.REMINDER, "流程待办进入临期阶段时（通知设置“待办临期提醒”启用）", true, null),
     /** 流程待办进入逾期阶段。 */
-    TODO_OVERDUE(9, "待办逾期", true, null),
+    TODO_OVERDUE(9, "待办逾期", Group.REMINDER, "流程待办或 RCA 协填邀请进入逾期阶段时", true, null),
     /** 厂内见证计划到达提前通知日期。 */
-    WITNESS_ADVANCE_INTERNAL(10, "见证提前通知", false, SysNotificationRuleCode.WITNESS_ADVANCE_INTERNAL),
+    WITNESS_ADVANCE_INTERNAL(10, "见证提前通知", Group.REMINDER, "厂内见证计划到达提前通知日期时",
+            false, SysNotificationRuleCode.WITNESS_ADVANCE_INTERNAL.name()),
     /** 监造协议未签订预警。 */
-    AGREEMENT_UNSIGNED(11, "协议未签订预警", false, SysNotificationRuleCode.AGREEMENT_UNSIGNED),
+    AGREEMENT_UNSIGNED(11, "协议未签订预警", Group.REMINDER, "监造协议台账命中未签订预警时",
+            false, SysNotificationRuleCode.AGREEMENT_UNSIGNED.name()),
     /** 电气通资料待处理提醒。 */
-    DQT_UPLOAD(12, "电气通上传提醒", false, SysNotificationRuleCode.DQT_UPLOAD),
+    DQT_UPLOAD(12, "电气通上传提醒", Group.REMINDER, "有新的电气通资料待处理时",
+            false, SysNotificationRuleCode.DQT_UPLOAD.name()),
     /** 厂内见证计划未关联通知单预警。 */
-    IWP_UNLINKED_NOTICE(13, "IWP未关联通知单预警", false, SysNotificationRuleCode.IWP_UNLINKED_NOTICE);
+    IWP_UNLINKED_NOTICE(13, "IWP未关联通知单预警", Group.REMINDER, "厂内见证计划命中未关联通知单预警时",
+            false, SysNotificationRuleCode.IWP_UNLINKED_NOTICE.name()),
+    /**
+     * RCA 分析人员完成原因分析协填后通知当前节点办理人。它不是通知设置里的可配置规则，
+     * 规则编码直接取自 SfRcaReportServiceImpl.notifyAnalysisFillCompleted 写入的 rule_code。
+     */
+    RCA_ANALYSIS_FILL_COMPLETED(14, "RCA协填完成通知", Group.NOTICE, "RCA 分析人员完成原因分析协填时，通知当前节点办理人",
+            false, "RCA_ANALYSIS_FILL_COMPLETED");
 
     private final int code;
 
     private final String label;
 
+    private final Group group;
+
+    /** 触发时机说明，模板管理页展示，与站内消息的产生时机一致。 */
+    private final String trigger;
+
     /** 流程类邮件一定有业务单号，模板必须展示单号；业务提醒的来源不一定有单号。 */
     private final boolean workflowSource;
 
-    /** 业务提醒类邮件对应的通知规则；流程类为空。 */
-    private final SysNotificationRuleCode ruleCode;
+    /** 业务提醒类邮件对应的 sys_business_notification.rule_code；流程类为空。 */
+    private final String ruleCode;
 
-    MailType(int code, String label, boolean workflowSource, SysNotificationRuleCode ruleCode)
+    MailType(int code, String label, Group group, String trigger, boolean workflowSource, String ruleCode)
     {
         this.code = code;
         this.label = label;
+        this.group = group;
+        this.trigger = trigger;
         this.workflowSource = workflowSource;
         this.ruleCode = ruleCode;
     }
@@ -66,12 +83,22 @@ public enum MailType
         return label;
     }
 
+    public Group getGroup()
+    {
+        return group;
+    }
+
+    public String getTrigger()
+    {
+        return trigger;
+    }
+
     public boolean isWorkflowSource()
     {
         return workflowSource;
     }
 
-    public SysNotificationRuleCode getRuleCode()
+    public String getRuleCode()
     {
         return ruleCode;
     }
@@ -92,16 +119,37 @@ public enum MailType
         {
             return null;
         }
-        return Arrays.stream(values()).filter(item -> item.ruleCode != null && item.ruleCode.name().equals(ruleCode))
+        return Arrays.stream(values()).filter(item -> ruleCode.equals(item.ruleCode))
                 .findFirst().orElse(null);
     }
 
     public static List<Option> options()
     {
-        return Arrays.stream(values()).map(item -> new Option(item.label, item.code)).toList();
+        return Arrays.stream(values())
+                .map(item -> new Option(item.label, item.code, item.group.name(), item.group.getLabel())).toList();
     }
 
-    public record Option(String label, int value)
+    public record Option(String label, int value, String group, String groupLabel)
     {
+    }
+
+    /** 模板管理页的分组，只用于展示，不落库；声明顺序即页面顺序。 */
+    public enum Group
+    {
+        TODO("待办"),
+        NOTICE("通知"),
+        REMINDER("业务提醒");
+
+        private final String label;
+
+        Group(String label)
+        {
+            this.label = label;
+        }
+
+        public String getLabel()
+        {
+            return label;
+        }
     }
 }

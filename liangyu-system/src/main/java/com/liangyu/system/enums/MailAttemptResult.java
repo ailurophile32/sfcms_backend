@@ -1,6 +1,7 @@
 package com.liangyu.system.enums;
 
 import java.util.Arrays;
+import java.util.List;
 
 /**
  * 单次发送尝试的结果，编码与 sys_mail_attempt.attempt_result 一致。
@@ -44,5 +45,14 @@ public enum MailAttemptResult
             return null;
         }
         return Arrays.stream(values()).filter(item -> item.code == code).findFirst().orElse(null);
+    }
+
+    public static List<Option> options()
+    {
+        return Arrays.stream(values()).map(item -> new Option(item.label, item.code)).toList();
+    }
+
+    public record Option(String label, int value)
+    {
     }
 }

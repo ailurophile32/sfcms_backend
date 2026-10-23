@@ -5,9 +5,13 @@ import com.liangyu.system.domain.SysMailScanCursor;
 import com.liangyu.system.domain.SysMailTask;
 import com.liangyu.system.domain.SysMailTemplate;
 import com.liangyu.system.domain.dto.MailCancelQuery;
+import com.liangyu.system.domain.dto.MailEntryQuery;
 import com.liangyu.system.domain.dto.MailScanQuery;
+import com.liangyu.system.domain.dto.MailTaskQuery;
+import com.liangyu.system.domain.vo.MailEntryNotice;
 import com.liangyu.system.domain.vo.MailRecipient;
 import com.liangyu.system.domain.vo.MailSourceCandidate;
+import com.liangyu.system.domain.vo.MailStatusCount;
 import java.util.Date;
 import java.util.List;
 import org.apache.ibatis.annotations.Param;
@@ -85,4 +89,42 @@ public interface SysMailMapper
     int insertMailAttempt(SysMailAttempt attempt);
 
     List<SysMailAttempt> selectMailAttempts(@Param("mailId") Long mailId);
+
+    /** 投递记录分页查询，不含正文快照。 */
+    List<SysMailTask> selectMailTaskList(MailTaskQuery query);
+
+    /** 与列表相同条件（忽略状态）下各状态的数量。 */
+    List<MailStatusCount> countMailTasksByStatus(MailTaskQuery query);
+
+    SysMailTask selectMailTaskByEntryKey(@Param("entryKey") String entryKey);
+
+    /** 把指定状态的邮件重新排队；recipientEmail 非空时同时更新邮箱。返回实际处理的封数，状态不符的跳过。 */
+    int requeueMailTasks(@Param("mailIds") List<Long> mailIds, @Param("statuses") List<Integer> statuses,
+            @Param("pendingStatus") Integer pendingStatus, @Param("now") Date now,
+            @Param("recipientEmail") String recipientEmail, @Param("reason") String reason,
+            @Param("operator") String operator);
+
+    /** 人工取消指定状态的邮件，返回实际处理的封数，状态不符的跳过。 */
+    int cancelMailTasksManually(@Param("mailIds") List<Long> mailIds, @Param("statuses") List<Integer> statuses,
+            @Param("cancelledStatus") Integer cancelledStatus, @Param("reason") String reason,
+            @Param("operator") String operator);
+
+    List<MailStatusCount> countOpenMailTasks(@Param("statuses") List<Integer> statuses);
+
+    long countAcceptedSince(@Param("acceptedStatus") Integer acceptedStatus, @Param("acceptedAfter") Date acceptedAfter,
+            @Param("createdAfter") Date createdAfter);
+
+    Date selectOldestPendingTime(@Param("pendingStatus") Integer pendingStatus);
+
+    List<MailStatusCount> selectMailAnomalies(@Param("statuses") List<Integer> statuses,
+            @Param("createdAfter") Date createdAfter);
+
+    List<String> selectRecentNoEmailRecipients(@Param("noEmailStatus") Integer noEmailStatus,
+            @Param("createdAfter") Date createdAfter, @Param("limit") int limit);
+
+    MailEntryNotice selectMailEntryWorkflowTask(MailEntryQuery query);
+
+    MailEntryNotice selectMailEntryBusinessNotification(MailEntryQuery query);
+
+    MailEntryNotice selectMailEntryWorkflowMessage(MailEntryQuery query);
 }

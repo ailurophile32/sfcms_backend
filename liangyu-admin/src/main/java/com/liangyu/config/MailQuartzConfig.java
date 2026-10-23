@@ -13,6 +13,9 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 public class MailQuartzConfig
 {
+    /** 调度间隔；运行状态页展示的“每 N 秒一轮”也取这个值。 */
+    public static final int DISPATCH_INTERVAL_SECONDS = 30;
+
     @Bean
     public JobDetail mailDispatchJobDetail()
     {
@@ -30,7 +33,7 @@ public class MailQuartzConfig
         return TriggerBuilder.newTrigger()
                 .forJob(mailDispatchJobDetail)
                 .withIdentity("mailDispatchTrigger", "mail")
-                .withSchedule(CronScheduleBuilder.cronSchedule("0/30 * * * * ?")
+                .withSchedule(CronScheduleBuilder.cronSchedule("0/" + DISPATCH_INTERVAL_SECONDS + " * * * * ?")
                         .withMisfireHandlingInstructionDoNothing())
                 .build();
     }

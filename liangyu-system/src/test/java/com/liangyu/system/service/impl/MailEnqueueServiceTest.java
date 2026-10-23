@@ -165,15 +165,25 @@ class MailEnqueueServiceTest
         MailSourceCandidate unknownRule = new MailSourceCandidate();
         unknownRule.setSourceId(6L);
         unknownRule.setRuleCode("WITNESS_ADVANCE_SUPPLIER");
-        when(mapper.selectBusinessNotificationMailCandidates(any())).thenReturn(List.of(agreement, unknownRule));
+        // RCA 协填完成通知不在通知设置的规则枚举里，按写入的 rule_code 字面值匹配。
+        MailSourceCandidate rcaFillCompleted = new MailSourceCandidate();
+        rcaFillCompleted.setSourceId(7L);
+        rcaFillCompleted.setRecipientUserId(9L);
+        rcaFillCompleted.setOccurrenceTime(SCAN_START);
+        rcaFillCompleted.setRuleCode("RCA_ANALYSIS_FILL_COMPLETED");
+        rcaFillCompleted.setBusinessType("RCA_ANALYSIS_FILL_COMPLETED");
+        when(mapper.selectBusinessNotificationMailCandidates(any()))
+                .thenReturn(List.of(agreement, unknownRule, rcaFillCompleted));
 
         service.registerNewMessages(SCAN_START);
 
         assertEquals(List.of(MailType.WORKFLOW_FINISHED.getCode(), MailType.WORKFLOW_TODO.getCode(),
-                MailType.AGREEMENT_UNSIGNED.getCode()), inserted.stream().map(SysMailTask::getMailType).toList());
+                MailType.AGREEMENT_UNSIGNED.getCode(), MailType.RCA_ANALYSIS_FILL_COMPLETED.getCode()),
+                inserted.stream().map(SysMailTask::getMailType).toList());
         SysMailTask reminder = inserted.get(2);
         assertEquals(MailSourceType.BUSINESS_NOTIFICATION.getCode(), reminder.getSourceType());
         assertEquals("监造协议台账", reminder.getBusinessName());
+        assertEquals("RCA", inserted.get(3).getBusinessName());
     }
 
     @Test

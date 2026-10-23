@@ -52,11 +52,29 @@ public class SmtpMailClient
     {
     }
 
+    /** 运行状态页展示的 SMTP 配置摘要；只说明凭据是否已配置，不返回账号和密码。 */
+    public record SmtpSummary(String host, Integer port, String protocol, boolean credentialsConfigured,
+            String fromAddress, String fromName)
+    {
+    }
+
     /** spring.mail.host 和发件地址都已配置时才可以发送。 */
     public boolean isConfigured()
     {
         JavaMailSenderImpl sender = sender();
         return sender != null && hasText(sender.getHost()) && hasText(fromAddress(sender));
+    }
+
+    public SmtpSummary summary()
+    {
+        JavaMailSenderImpl sender = sender();
+        if (sender == null)
+        {
+            return new SmtpSummary(null, null, null, false, properties.getFromAddress(), properties.getFromName());
+        }
+        return new SmtpSummary(sender.getHost(), sender.getPort(), sender.getProtocol(),
+                hasText(sender.getUsername()) && hasText(sender.getPassword()), fromAddress(sender),
+                properties.getFromName());
     }
 
     /** 打开一个发信批次；调用前应先确认 isConfigured()。 */

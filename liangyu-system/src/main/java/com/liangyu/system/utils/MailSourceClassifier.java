@@ -4,6 +4,7 @@ import com.liangyu.system.domain.vo.MailSourceCandidate;
 import com.liangyu.system.enums.BusinessFormKey;
 import com.liangyu.system.enums.MailType;
 import com.liangyu.system.enums.WorkflowTaskRecordType;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -22,7 +23,8 @@ public final class MailSourceClassifier
     private static final Map<String, String> REMINDER_BUSINESS_NAMES = Map.of(
             "INTERNAL_WITNESS_PLAN", BusinessFormKey.INTERNAL_WITNESS_PLAN.formName(),
             "SUPERVISION_AGREEMENT", "监造协议台账",
-            "DQT_UPLOAD", "电气通上传");
+            "DQT_UPLOAD", "电气通上传",
+            "RCA_ANALYSIS_FILL_COMPLETED", BusinessFormKey.RCA.formName());
 
     private MailSourceClassifier()
     {
@@ -59,6 +61,12 @@ public final class MailSourceClassifier
             default -> CC_FLOW_FINISHED_REMARK.equals(candidate.getRemark()) ? MailType.WORKFLOW_FINISHED
                     : MailType.WORKFLOW_CC;
         };
+    }
+
+    /** 业务提醒可能出现的业务类型名称，投递记录的“业务类型”筛选项使用。 */
+    public static List<String> reminderBusinessNames()
+    {
+        return REMINDER_BUSINESS_NAMES.values().stream().sorted().toList();
     }
 
     public static String reminderBusinessName(String businessType)

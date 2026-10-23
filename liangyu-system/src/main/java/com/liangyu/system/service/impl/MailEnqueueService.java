@@ -46,8 +46,6 @@ public class MailEnqueueService
 
     private static final String PILOT_EXCLUDED_REASON = "试运行未纳入";
 
-    private static final String ENTRY_PATH = "/notice-entry?k=";
-
     private final SysMailMapper mailMapper;
 
     private final MailProperties properties;
@@ -222,7 +220,7 @@ public class MailEnqueueService
         values.put(MailTemplateVariable.INITIATOR, candidate.getInitiatorName());
         values.put(MailTemplateVariable.DUE_TIME, format(DateUtils.YYYY_MM_DD, candidate.getDueDate()));
         values.put(MailTemplateVariable.SEND_TIME, format("yyyy-MM-dd HH:mm", candidate.getOccurrenceTime()));
-        RenderedMail mail = MailTemplateRenderer.render(template, values, entryLink(entryKey));
+        RenderedMail mail = MailTemplateRenderer.render(template, values, properties.entryLink(entryKey));
         // 发出即临期的待办不会再有单独的临期邮件（见扫描 1 的条件），在待办邮件标题上提示。
         String subject = scanType == MailScanType.WORKFLOW_TASK && Boolean.TRUE.equals(candidate.getDueSoonOnNotify())
                 ? markDueSoon(mail.subject()) : mail.subject();
@@ -278,21 +276,6 @@ public class MailEnqueueService
             return MailTemplateRenderer.prefixSubject(DUE_SOON_TODO_SUBJECT_TAG, subject.substring(TODO_SUBJECT_TAG.length()));
         }
         return MailTemplateRenderer.prefixSubject(DUE_SOON_SUBJECT_PREFIX, subject);
-    }
-
-    private String entryLink(String entryKey)
-    {
-        String base = properties.getLinkBaseUrl();
-        if (base == null || base.isBlank())
-        {
-            return null;
-        }
-        String trimmed = base.trim();
-        while (trimmed.endsWith("/"))
-        {
-            trimmed = trimmed.substring(0, trimmed.length() - 1);
-        }
-        return trimmed + ENTRY_PATH + entryKey;
     }
 
     private static String format(String pattern, Date date)

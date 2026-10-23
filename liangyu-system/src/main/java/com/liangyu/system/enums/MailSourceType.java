@@ -1,5 +1,7 @@
 package com.liangyu.system.enums;
 
+import java.util.Arrays;
+
 /**
  * 邮件任务的站内消息来源，编码与 sys_mail_task.source_type 一致。
  * source_id 按来源分别指向 task_id、notification_id、recipient_id。
@@ -23,5 +25,14 @@ public enum MailSourceType
     public int getCode()
     {
         return code;
+    }
+
+    public static MailSourceType fromCode(Integer code)
+    {
+        if (code == null)
+        {
+            return null;
+        }
+        return Arrays.stream(values()).filter(item -> item.code == code).findFirst().orElse(null);
     }
 }

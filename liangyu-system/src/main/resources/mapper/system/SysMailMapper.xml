@@ -295,6 +295,7 @@
                case n.business_type
                    when 'SUPERVISION_AGREEMENT' then a.factory_job_no_capacity
                    when 'INTERNAL_WITNESS_PLAN' then p.job_no
+                   when 'RCA_ANALYSIS_FILL_COMPLETED' then rca.report_no
                    else null
                end as business_no,
                case when n.business_type = 'INTERNAL_WITNESS_PLAN' then date(p.planned_witness_date) end as due_date,
@@ -303,6 +304,7 @@
         left join sys_user u on u.user_id = n.recipient_user_id
         left join sf_internal_witness_plan p on n.business_type = 'INTERNAL_WITNESS_PLAN' and p.plan_id = n.business_id
         left join sf_supervision_agreement a on n.business_type = 'SUPERVISION_AGREEMENT' and a.agreement_id = n.business_id
+        left join sf_rca_report rca on n.business_type = 'RCA_ANALYSIS_FILL_COMPLETED' and rca.report_id = n.business_id
         where n.notification_status = #{activeNotificationStatus}
           and n.active_time &gt;= #{fromTime} and n.active_time &lt;= #{toTime}
         <include refid="afterCursor"/>
@@ -380,6 +382,8 @@
         where del_flag = '0'
           and mail_status in <foreach collection="statuses" item="status" open="(" separator="," close=")">#{status}</foreach>
           and next_attempt_time is not null and create_time &lt; #{createdBefore}
+          <!-- 管理员人工重试过的任务（update_by 非空）已确认要发，不再按生成时间过期。 -->
+          and update_by = ''
     </update>
 
     <!-- 领取到期待发的邮件：用一次带 limit 的 update 打上本批令牌，再按令牌取回，多节点同时执行也不会领到同一封。 -->
@@ -443,5 +447,178 @@
         from sys_mail_attempt
         where mail_id = #{mailId} and del_flag = '0'
         order by attempt_no
+    </select>
+
+    <!-- ===================== 管理端 ===================== -->
+
+    <!-- 列表不取正文快照和领取令牌，正文只在详情中返回。 -->
+    <sql id="mailTaskListColumns">
+        mt.mail_id, mt.entry_key, mt.mail_type, mt.source_type, mt.source_id, mt.occurrence_time,
+        mt.instance_id, mt.form_key, mt.business_type, mt.business_id, mt.business_no, mt.business_name, mt.node_name,
+        mt.recipient_user_id, mt.recipient_name, mt.recipient_email, mt.template_id, mt.template_version,
+        mt.subject, mt.mail_status, mt.attempt_count, mt.next_attempt_time, mt.status_reason, mt.smtp_message_id,
+        mt.accepted_time, mt.create_time, mt.update_by, mt.update_time, mt.del_flag
+    </sql>
+
+    <!-- 生成时间区间必填，查询先按 idx_mail_task_time 收窄范围；业务单号按前缀匹配以使用 idx_mail_task_business_no。 -->
+    <sql id="mailTaskFilter">
+        where mt.del_flag = '0'
+          and mt.create_time &gt;= #{beginTime} and mt.create_time &lt; #{endTime}
+          <if test="businessNo != null and businessNo != ''">and mt.business_no like concat(#{businessNo}, '%')</if>
+          <if test="recipient != null and recipient != ''">
+              and (mt.recipient_name like concat('%', #{recipient}, '%')
+                   or mt.recipient_email like concat('%', #{recipient}, '%'))
+          </if>
+          <if test="mailType != null">and mt.mail_type = #{mailType}</if>
+          <if test="businessName != null and businessName != ''">and mt.business_name = #{businessName}</if>
+    </sql>
+
+    <select id="selectMailTaskList" parameterType="com.liangyu.system.domain.dto.MailTaskQuery"
+            resultMap="SysMailTaskResult">
+        select <include refid="mailTaskListColumns"/>
+        from sys_mail_task mt
+        <include refid="mailTaskFilter"/>
+        <if test="mailStatus != null">and mt.mail_status = #{mailStatus}</if>
+        order by mt.create_time desc, mt.mail_id desc
+    </select>
+
+    <!-- 与列表相同的条件（不含状态）下各状态数量，供状态筛选标签显示。 -->
+    <select id="countMailTasksByStatus" parameterType="com.liangyu.system.domain.dto.MailTaskQuery"
+            resultType="com.liangyu.system.domain.vo.MailStatusCount">
+        select mt.mail_status as mailStatus, count(*) as total
+        from sys_mail_task mt
+        <include refid="mailTaskFilter"/>
+        group by mt.mail_status
+    </select>
+
+    <select id="selectMailTaskByEntryKey" resultMap="SysMailTaskResult">
+        select <include refid="mailTaskListColumns"/>
+        from sys_mail_task mt
+        where mt.entry_key = #{entryKey} and mt.del_flag = '0'
+    </select>
+
+    <!-- 人工重试、重新获取邮箱后重新排队：只处理状态允许的记录，其余跳过；写入操作人后不再按生成时间过期。 -->
+    <update id="requeueMailTasks">
+        update sys_mail_task
+        set mail_status = #{pendingStatus}, next_attempt_time = #{now}, status_reason = #{reason},
+            <if test="recipientEmail != null">recipient_email = #{recipientEmail},</if>
+            update_by = #{operator}, update_time = sysdate()
+        where del_flag = '0'
+          and mail_status in <foreach collection="statuses" item="status" open="(" separator="," close=")">#{status}</foreach>
+          and mail_id in <foreach collection="mailIds" item="mailId" open="(" separator="," close=")">#{mailId}</foreach>
+    </update>
+
+    <!-- 人工取消、标记已处理：只处理状态允许的记录，其余跳过。 -->
+    <update id="cancelMailTasksManually">
+        update sys_mail_task
+        set mail_status = #{cancelledStatus}, next_attempt_time = null, status_reason = #{reason},
+            update_by = #{operator}, update_time = sysdate()
+        where del_flag = '0'
+          and mail_status in <foreach collection="statuses" item="status" open="(" separator="," close=")">#{status}</foreach>
+          and mail_id in <foreach collection="mailIds" item="mailId" open="(" separator="," close=")">#{mailId}</foreach>
+    </update>
+
+    <!-- 运行状态：当前仍需关注的状态数量。只统计未结束的状态，走 idx_mail_task_dispatch，不随历史累积变慢。 -->
+    <select id="countOpenMailTasks" resultType="com.liangyu.system.domain.vo.MailStatusCount">
+        select mail_status as mailStatus, count(*) as total
+        from sys_mail_task
+        where del_flag = '0'
+          and mail_status in <foreach collection="statuses" item="status" open="(" separator="," close=")">#{status}</foreach>
+        group by mail_status
+    </select>
+
+    <!-- 今日 SMTP 已接受数。先按生成时间收窄到最近几天再判断接受时间，避免扫描全部历史已接受记录。 -->
+    <select id="countAcceptedSince" resultType="long">
+        select count(*)
+        from sys_mail_task
+        where del_flag = '0' and create_time &gt;= #{createdAfter}
+          and mail_status = #{acceptedStatus} and accepted_time &gt;= #{acceptedAfter}
+    </select>
+
+    <select id="selectOldestPendingTime" resultType="java.util.Date">
+        select min(next_attempt_time)
+        from sys_mail_task
+        where del_flag = '0' and mail_status = #{pendingStatus}
+    </select>
+
+    <!-- 近期异常汇总：发送失败区分“重试中”和“已停止自动重试”。 -->
+    <select id="selectMailAnomalies" resultType="com.liangyu.system.domain.vo.MailStatusCount">
+        select mail_status as mailStatus, next_attempt_time is not null as retrying, count(*) as total
+        from sys_mail_task
+        where del_flag = '0' and create_time &gt;= #{createdAfter}
+          and mail_status in <foreach collection="statuses" item="status" open="(" separator="," close=")">#{status}</foreach>
+        group by mail_status, next_attempt_time is not null
+    </select>
+
+    <select id="selectRecentNoEmailRecipients" resultType="string">
+        select distinct recipient_name
+        from sys_mail_task
+        where del_flag = '0' and create_time &gt;= #{createdAfter} and mail_status = #{noEmailStatus}
+          and recipient_name != ''
+        limit #{limit}
+    </select>
+
+    <!-- ===================== 邮件链接入口 =====================
+         按来源取一行与通知待办列表相同口径的入口数据，前端复用铃铛的打开逻辑。
+         每条都再按当前用户过滤，来源已不属于本人时视为不存在。 -->
+
+    <resultMap type="com.liangyu.system.domain.vo.MailEntryNotice" id="MailEntryNoticeResult">
+        <result property="noticeSource" column="notice_source"/>
+        <result property="noticeId" column="notice_id"/>
+        <result property="taskId" column="task_id"/>
+        <result property="messageRecipientId" column="message_recipient_id"/>
+        <result property="businessId" column="business_id"/>
+        <result property="businessNo" column="business_no"/>
+        <result property="formName" column="form_name"/>
+        <result property="formPath" column="form_path"/>
+        <result property="formComponent" column="form_component"/>
+        <result property="formPerms" column="form_perms"/>
+        <result property="noticeContent" column="notice_content"/>
+        <result property="todo" column="todo"/>
+        <result property="active" column="active"/>
+    </resultMap>
+
+    <!-- 待办口径与 SysWorkflowTaskMapper.selectWorkflowTaskPage 的 todo 分支一致：
+         办理任务，以及 RCA 协填、附件上传协作这类按待办展示的通知型记录。 -->
+    <select id="selectMailEntryWorkflowTask" parameterType="com.liangyu.system.domain.dto.MailEntryQuery"
+            resultMap="MailEntryNoticeResult">
+        select 'workflowTask' as notice_source, t.task_id as notice_id, t.task_id, null as message_recipient_id,
+               i.business_id, i.business_no, coalesce(m.menu_name, i.flow_name) as form_name,
+               m.path as form_path, m.component as form_component, m.perms as form_perms, null as notice_content,
+               (t.record_type = #{taskRecordType}
+                or ((t.form_key = #{rcaFormKey} or t.action_code = 'attachmentUpload')
+                    and t.record_type = #{ccNoticeRecordType}
+                    and t.action_code in ('analysisFill', 'measureFill', 'attachmentUpload'))) as todo,
+               (t.task_status = #{pendingTaskStatus} and coalesce(t.notify_status, 1) = 1) as active
+        from sys_workflow_task t
+        inner join sys_workflow_instance i on i.instance_id = t.instance_id and i.del_flag = '0'
+        left join sys_menu m on m.menu_id = i.form_type
+        where t.task_id = #{sourceId} and t.assignee_user_id = #{userId} and t.del_flag = '0'
+    </select>
+
+    <select id="selectMailEntryBusinessNotification" parameterType="com.liangyu.system.domain.dto.MailEntryQuery"
+            resultMap="MailEntryNoticeResult">
+        select 'businessNotification' as notice_source, n.notification_id as notice_id, null as task_id,
+               null as message_recipient_id, n.business_id, n.business_key as business_no, n.title as form_name,
+               <include refid="com.liangyu.system.mapper.SysWorkflowTaskMapper.businessNotificationFormColumns"/>,
+               n.content as notice_content, 0 as todo,
+               (n.notification_status = #{activeNotificationStatus}) as active
+        from sys_business_notification n
+        where n.notification_id = #{sourceId} and n.recipient_user_id = #{userId}
+    </select>
+
+    <select id="selectMailEntryWorkflowMessage" parameterType="com.liangyu.system.domain.dto.MailEntryQuery"
+            resultMap="MailEntryNoticeResult">
+        select 'workflowMessage' as notice_source, r.recipient_id as notice_id, null as task_id,
+               r.recipient_id as message_recipient_id, i.business_id, i.business_no, menu.menu_name as form_name,
+               menu.path as form_path, menu.component as form_component, menu.perms as form_perms,
+               concat(ifnull(msg.sender_user_name, '某人'), '发给', ifnull(r.recipient_user_name, '您'), '：',
+                      left(ifnull(msg.content, ''), 80)) as notice_content,
+               0 as todo, 1 as active
+        from sys_workflow_message_recipient r
+        inner join sys_workflow_message msg on msg.message_id = r.message_id and msg.del_flag = '0'
+        inner join sys_workflow_instance i on i.instance_id = r.instance_id and i.del_flag = '0'
+        left join sys_menu menu on menu.menu_id = i.form_type
+        where r.recipient_id = #{sourceId} and r.recipient_user_id = #{userId} and r.del_flag = '0'
     </select>
 </mapper>

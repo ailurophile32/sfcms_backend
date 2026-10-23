@@ -15,6 +15,9 @@ import org.springframework.stereotype.Component;
 @ConfigurationProperties(prefix = "sfjz.mail")
 public class MailProperties
 {
+    /** 邮件链接落地页，前端按 k 调用邮件入口接口。 */
+    private static final String ENTRY_PATH = "/notice-entry?k=";
+
     /** 总开关；关闭时既不登记也不发送，默认关闭。 */
     private boolean enabled = false;
 
@@ -51,4 +54,19 @@ public class MailProperties
 
     /** 试运行白名单；非空时只给名单内用户发送，其余任务登记为已取消。 */
     private List<Long> pilotUserIds = new ArrayList<>();
+
+    /** 生成邮件中的链接；未配置站点地址时返回 null，邮件改为提示“请登录上发监造 CMS 查看”。 */
+    public String entryLink(String entryKey)
+    {
+        if (linkBaseUrl == null || linkBaseUrl.isBlank())
+        {
+            return null;
+        }
+        String trimmed = linkBaseUrl.trim();
+        while (trimmed.endsWith("/"))
+        {
+            trimmed = trimmed.substring(0, trimmed.length() - 1);
+        }
+        return trimmed + ENTRY_PATH + entryKey;
+    }
 }

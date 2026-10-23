@@ -3,7 +3,7 @@
 --
 -- 方案：sfjzcms_ui/docs/mail-notification-implementation-plan.md 第 6 章。
 -- 执行顺序：数据库升级 -> 发布后端（sfjz.mail.enabled=false）-> 发布前端 -> 登录后刷新动态菜单。
--- 脚本范围：4 张邮件表、3 个已有表扫描索引、14 条模板默认值、邮件管理菜单及按钮权限。
+-- 脚本范围：4 张邮件表、3 个已有表扫描索引、15 条模板默认值、邮件管理菜单及按钮权限。
 -- 可重复执行：建表、加索引、模板和菜单均做幂等处理。
 -- 注意：
 --   1. sys_workflow_task 数据量较大，请在低峰时段执行；加索引使用 INPLACE/LOCK=NONE，不阻塞读写。
@@ -20,7 +20,7 @@ SET NAMES utf8mb4;
 CREATE TABLE IF NOT EXISTS sys_mail_task (
   mail_id BIGINT NOT NULL AUTO_INCREMENT COMMENT '邮件任务ID',
   entry_key CHAR(32) NOT NULL COMMENT '邮件链接标识，随机生成，不是登录凭据',
-  mail_type TINYINT UNSIGNED NOT NULL COMMENT '邮件类型（0流程待办 1转办待办 2RCA协填 3附件上传协作 4流程抄送 5下达通知 6办结通知 7沟通留言 8待办临期 9待办逾期 10见证提前通知 11协议未签订预警 12电气通上传提醒 13IWP未关联通知单预警）',
+  mail_type TINYINT UNSIGNED NOT NULL COMMENT '邮件类型（0流程待办 1转办待办 2RCA协填 3附件上传协作 4流程抄送 5下达通知 6办结通知 7沟通留言 8待办临期 9待办逾期 10见证提前通知 11协议未签订预警 12电气通上传提醒 13IWP未关联通知单预警 14RCA协填完成通知）',
   source_type TINYINT UNSIGNED NOT NULL COMMENT '来源类型（0流程任务 1业务通知 2沟通留言接收人）',
   source_id BIGINT NOT NULL COMMENT '来源ID：task_id、notification_id 或 recipient_id',
   occurrence_time DATETIME NOT NULL COMMENT '来源本次生效时间，作为批次标识',
@@ -193,6 +193,9 @@ FROM (
   UNION ALL SELECT 13, '[预警] 工号 {{业务单号}} 厂内见证计划未关联通知单',
          CONCAT('{{收件人}}，您好：', CHAR(10), '以下厂内见证计划尚未关联见证通知单，请及时处理。'),
          '[0,1,4]', '在 CMS 查看'
+  UNION ALL SELECT 14, '[通知] RCA {{业务单号}} 原因分析协填已完成',
+         CONCAT('{{收件人}}，您好：', CHAR(10), '有分析人员完成了原因分析协填，请及时查看。'),
+         '[0,1]', '在 CMS 查看'
 ) d
 WHERE NOT EXISTS (
   SELECT 1 FROM sys_mail_template t WHERE t.mail_type = d.mail_type AND t.del_flag = '0'
