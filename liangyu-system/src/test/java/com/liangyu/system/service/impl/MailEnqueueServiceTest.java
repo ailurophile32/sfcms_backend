@@ -127,10 +127,27 @@ class MailEnqueueServiceTest
         assertEquals(SCAN_START, task.getNextAttemptTime());
         assertTrue(task.getEntryKey().matches("[0-9a-f]{32}"));
         assertTrue(task.getBodyHtml().contains("https://cms.example.com/notice-entry?k=" + task.getEntryKey()));
-        // 发出即临期：只在待办邮件标题加前缀。
+        // 发出即临期：只在待办邮件标题加前缀；模板没有“[待办]”标签时加在最前面。
         assertEquals("[临期] 工作联系单 GZ-1 监造确认", task.getSubject());
         assertEquals(MailType.WORKFLOW_TODO.getCode() + 100L, task.getTemplateId());
         assertEquals("工作联系单", task.getBusinessName());
+    }
+
+    @Test
+    void dueSoonTodoMergesIntoTodoTag()
+    {
+        SysMailTemplate todoTemplate = template(MailType.WORKFLOW_TODO);
+        todoTemplate.setSubjectTemplate("[待办] {{业务类型}} {{业务单号}} 待您办理");
+        when(mapper.selectMailTemplates()).thenReturn(List.of(todoTemplate));
+        MailSourceCandidate dueSoon = workflowCandidate(11L, 0, null, null);
+        dueSoon.setDueSoonOnNotify(true);
+        MailSourceCandidate normal = workflowCandidate(12L, 0, null, null);
+        stubWorkflow(query -> query.getScanType() == MailScanType.WORKFLOW_TASK.getCode() ? List.of(dueSoon, normal) : List.of());
+
+        service.registerNewMessages(SCAN_START);
+
+        assertEquals("[待办·临期] 工作联系单 GZ-1 待您办理", inserted.get(0).getSubject());
+        assertEquals("[待办] 工作联系单 GZ-1 待您办理", inserted.get(1).getSubject());
     }
 
     @Test

@@ -38,6 +38,10 @@ import org.springframework.stereotype.Service;
 @Service
 public class MailEnqueueService
 {
+    private static final String TODO_SUBJECT_TAG = "[待办]";
+
+    private static final String DUE_SOON_TODO_SUBJECT_TAG = "[待办·临期]";
+
     private static final String DUE_SOON_SUBJECT_PREFIX = "[临期] ";
 
     private static final String PILOT_EXCLUDED_REASON = "试运行未纳入";
@@ -221,7 +225,7 @@ public class MailEnqueueService
         RenderedMail mail = MailTemplateRenderer.render(template, values, entryLink(entryKey));
         // 发出即临期的待办不会再有单独的临期邮件（见扫描 1 的条件），在待办邮件标题上提示。
         String subject = scanType == MailScanType.WORKFLOW_TASK && Boolean.TRUE.equals(candidate.getDueSoonOnNotify())
-                ? MailTemplateRenderer.prefixSubject(DUE_SOON_SUBJECT_PREFIX, mail.subject()) : mail.subject();
+                ? markDueSoon(mail.subject()) : mail.subject();
 
         SysMailTask task = new SysMailTask();
         task.setEntryKey(entryKey);
@@ -263,6 +267,19 @@ public class MailEnqueueService
     }
 
     /** 未配置站点地址时返回 null，邮件改为提示“请登录 CMS 查看”，不生成无法打开的链接。 */
+    /**
+     * 默认待办模板以“[待办]”开头，合并成一个“[待办·临期]”标签，避免标题叠两个标签；
+     * 管理员把标签改掉时退回为在最前面加“[临期] ”。
+     */
+    private static String markDueSoon(String subject)
+    {
+        if (subject.startsWith(TODO_SUBJECT_TAG))
+        {
+            return MailTemplateRenderer.prefixSubject(DUE_SOON_TODO_SUBJECT_TAG, subject.substring(TODO_SUBJECT_TAG.length()));
+        }
+        return MailTemplateRenderer.prefixSubject(DUE_SOON_SUBJECT_PREFIX, subject);
+    }
+
     private String entryLink(String entryKey)
     {
         String base = properties.getLinkBaseUrl();
