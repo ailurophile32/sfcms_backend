@@ -67,7 +67,7 @@ public final class SfNuclearQualityPlanOrderBy
 
     private static String resolve(Map<String, String> columns, String orderByColumn, String isAsc, String fallback)
     {
-        String column = columns.get(orderByColumn);
+        String column = orderByColumn == null ? null : columns.get(orderByColumn);
         return column == null ? fallback : column + " " + normalizeDirection(isAsc);
     }
 

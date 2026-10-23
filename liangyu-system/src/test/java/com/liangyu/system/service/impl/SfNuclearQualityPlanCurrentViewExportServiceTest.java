@@ -247,6 +247,15 @@ class SfNuclearQualityPlanCurrentViewExportServiceTest
     }
 
     @Test
+    void missingHistorySortColumnUsesDefaultOrder()
+    {
+        assertEquals("record_id desc",
+                com.liangyu.system.utils.SfNuclearQualityPlanOrderBy.resolveEditRecordOrderBy(null, null));
+        assertEquals("plan_id desc",
+                com.liangyu.system.utils.SfNuclearQualityPlanOrderBy.resolveVersionOrderBy(null, null));
+    }
+
+    @Test
     void invalidColumnsWidthsAndSelectedIdsFailWholeExport()
     {
         SfNuclearQualityPlanCurrentViewExportRequest invalidColumnRequest = request(CurrentViewExportScope.ALL,
