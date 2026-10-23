@@ -147,7 +147,7 @@ public class SfRcaReportController extends BaseController
     @PreAuthorize("@ss.hasPermi('planManagement:rca:add')")
     @PostMapping
     public AjaxResult add(@Validated @RequestBody SfRcaReport report)
-    { return success(rcaService.insertRcaReport(report, getUsername(), operatorDisplayName(), SecurityUtils.getUserId())); }
+    { return success(rcaService.insertRcaReport(report, getUsername(), operatorDisplayName(), SecurityUtils.getUserId(), hasDraftSubmitPermission())); }
 
     /** 普通修改仅允许未启动流程的草稿，节点办理必须走动作接口。 */
     @Log(title = "RCA", businessType = BusinessType.UPDATE)

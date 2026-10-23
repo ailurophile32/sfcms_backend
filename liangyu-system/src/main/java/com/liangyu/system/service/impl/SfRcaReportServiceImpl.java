@@ -487,7 +487,8 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public SfRcaReport insertRcaReport(SfRcaReport report, String operName, String operatorDisplayName, Long userId)
+    public SfRcaReport insertRcaReport(SfRcaReport report, String operName, String operatorDisplayName, Long userId,
+            boolean hasDraftSubmitPermission)
     {
         checkBody(report);
         normalize(report);
@@ -507,7 +508,7 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
         report.setDelFlag("0");
         report.setCreateBy(operName);
         reportMapper.insertRcaReport(report);
-        return selectRcaReportById(report.getReportId(), userId);
+        return selectRcaReportById(report.getReportId(), userId, hasDraftSubmitPermission);
     }
 
     @Override

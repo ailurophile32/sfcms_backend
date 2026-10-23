@@ -43,8 +43,9 @@ public interface ISfRcaReportService
     List<JSONObject> selectJobNoOptions(String projectName, String keyword, int pageNum, int pageSize, String selectedValue);
     /** 远程查询既有工作联系单，返回稳定 contactId 和编号快照。 */
     List<SfRcaSourcePlanOptionVo> selectWorkContactOptions(String keyword, int pageNum, int pageSize, Long selectedValue);
-    /** 新增 RCA 草稿，编制人稳定 ID 和名称快照由登录态覆盖。 */
-    SfRcaReport insertRcaReport(SfRcaReport report, String operName, String operatorDisplayName, Long userId);
+    /** 新增 RCA 草稿，编制人由登录态覆盖；服务端草稿权限用于返回与详情一致的编辑能力。 */
+    SfRcaReport insertRcaReport(SfRcaReport report, String operName, String operatorDisplayName, Long userId,
+            boolean hasDraftSubmitPermission);
     /** 更新未结束且当前用户有权编辑的 RCA。 */
     int updateRcaReport(SfRcaReport report, String operName, Long userId);
     /** 准备不带主键、编号、流程和审计信息的未落库复制草稿。 */
