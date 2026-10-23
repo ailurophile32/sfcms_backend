@@ -177,6 +177,11 @@ public final class WorkflowBusinessFormAudit
         }
         labels(rules, "execution.", "detail:见证详细情况", "witnessResult:见证结论", "personnel:见证人员", "executionDate:见证日期");
         people(rules, "execution.personnel");
+        attachments(rules, "execution.gaugeReports", "量具报告");
+        labels(rules, "execution.gaugeReports[].", "gaugeNo:量具编号", "gaugeName:量具名称",
+                "certificateNo:证书编号", "meteringDate:检定日期", "validUntil:有效期", "resultLabel:计量结果",
+                "reportId:来源报告ID", "recordId:计量履历ID", "sha256:报告内容摘要");
+        rules.ignore("execution.gaugeReports[].clientKey");
         rules.label("audit.reNotify", "是否重新通知现场见证").format("audit.reNotify", WorkflowFormDiff.yesNo())
                 .ignore("audit.reviewer", "audit.reviewDate");
         rules.format("productType", WorkflowFormDiff.codeLabel(code -> SfWitnessProductClass.fromCode(code).getLabel()))

@@ -130,6 +130,27 @@ public class SfWitnessNoticeController extends BaseController
                 hasDraftMenuPermission()));
     }
 
+    /** 查询会生成待保存的本地报告副本，因此采用POST且校验当前执行办理人。 */
+    @Log(title = "见证通知关联计量报告", businessType = BusinessType.INSERT)
+    @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
+    @PostMapping("/{noticeId}/metering-report")
+    public AjaxResult meteringReport(@PathVariable Long noticeId, @RequestParam String gaugeNo)
+    {
+        return success(witnessNoticeService.queryMeteringReport(noticeId, SecurityUtils.getUserId(), getUsername(), gaugeNo));
+    }
+
+    /** 上传仅限当前执行节点办理人；业务归属和文件回执由服务层校验。 */
+    @Log(title = "见证通知现场资料", businessType = BusinessType.INSERT)
+    @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
+    @PostMapping("/{noticeId}/site-materials")
+    public AjaxResult uploadSiteMaterial(@PathVariable Long noticeId,
+            @RequestParam("file") org.springframework.web.multipart.MultipartFile file)
+    {
+        AjaxResult result = success();
+        result.putAll(witnessNoticeService.uploadSiteMaterial(noticeId, SecurityUtils.getUserId(), getUsername(), file));
+        return result;
+    }
+
     @Log(title = "见证通知复制", businessType = BusinessType.INSERT)
     @PreAuthorize("@ss.hasPermi('planManagement:witnessNotice:copy')")
     @PostMapping("/{noticeId}/copy")

@@ -160,6 +160,15 @@ pagehelper:
   supportMethodsArguments: true
   params: count=countSql
 
+# 计量服务间集成，默认启用，真实地址与密钥由部署环境提供。
+integration:
+  metering:
+    # 填写服务根地址（如 https://metering.example），不含 /api。
+    base-url: ${METERING_BASE_URL:}
+    api-key: ${METERING_API_KEY:}
+    connect-timeout-ms: 5000
+    read-timeout-ms: 30000
+
 # 防盗链配置
 referer:
   # 防盗链开关
