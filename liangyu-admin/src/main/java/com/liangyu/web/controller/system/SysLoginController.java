@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.util.UriComponentsBuilder;
 import com.liangyu.common.constant.Constants;
 import com.liangyu.common.core.domain.AjaxResult;
 import com.liangyu.common.core.domain.entity.SysDept;
@@ -76,12 +77,13 @@ public class SysLoginController
     private boolean ssoEnabled;
 
     /**
-     * 兼容误访问后端登录接口页面的场景，引导到前端登录页。
+     * GET 登录入口引导到前端账号密码模式，避免页面自动发起 SSO。
      */
     @GetMapping("/login")
     public void loginPage(HttpServletResponse response) throws IOException
     {
-        response.sendRedirect(frontendLoginUrl());
+        response.sendRedirect(UriComponentsBuilder.fromUriString(frontendLoginUrl())
+                .replaceQueryParam("mode", "password").build(true).toUriString());
     }
 
     /**
@@ -141,13 +143,16 @@ public class SysLoginController
     private String frontendLoginUrl()
     {
         String loginPath = StringUtils.trim(frontendLoginPath);
-        if (StringUtils.isEmpty(loginPath) || "/login".equals(loginPath))
+        if (StringUtils.isEmpty(loginPath))
         {
             return "/user/login";
         }
-        if (loginPath.endsWith("/login") && !loginPath.endsWith("/user/login"))
+        UriComponentsBuilder builder = UriComponentsBuilder.fromUriString(loginPath);
+        String path = builder.build(true).getPath();
+        if (path != null && path.endsWith("/login") && !path.endsWith("/user/login"))
         {
-            return loginPath.substring(0, loginPath.length() - "/login".length()) + "/user/login";
+            return builder.replacePath(path.substring(0, path.length() - "/login".length())
+                    + "/user/login").build(true).toUriString();
         }
         return loginPath;
     }

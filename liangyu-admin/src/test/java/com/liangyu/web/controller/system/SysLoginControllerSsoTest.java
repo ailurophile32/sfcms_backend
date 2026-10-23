@@ -34,6 +34,24 @@ class SysLoginControllerSsoTest
     }
 
     @Test
+    void getLoginRedirectsToPasswordModeWithoutAuthentication() throws Exception
+    {
+        for (String path : new String[] {"", "/login", "/user/login"})
+        {
+            ReflectionTestUtils.setField(controller, "frontendLoginPath", path);
+            mvc.perform(get("/login"))
+                .andExpect(status().isFound())
+                .andExpect(redirectedUrl("/user/login?mode=password"));
+        }
+        ReflectionTestUtils.setField(controller, "frontendLoginPath",
+                "https://cms.example/login?redirect=%2Fworkbench&mode=sso#form");
+        mvc.perform(get("/login"))
+            .andExpect(status().isFound())
+            .andExpect(redirectedUrl("https://cms.example/user/login?redirect=%2Fworkbench&mode=password#form"));
+        verifyNoInteractions(login, audit);
+    }
+
+    @Test
     void cookieIdentityUsesExistingJwtResponseAndHttpOnlyCookie() throws Exception
     {
         when(login.ssoLogin("1001")).thenReturn("existing-jwt");
