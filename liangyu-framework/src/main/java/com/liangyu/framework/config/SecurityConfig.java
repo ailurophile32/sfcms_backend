@@ -104,9 +104,9 @@ public class SecurityConfig
                 // 电子签名只能通过当前登录用户接口读取，优先于所有静态资源放行规则。
                 requests.requestMatchers("/profile/electronicSignature/**").denyAll();
                 permitAllUrl.getUrls().forEach(url -> requests.requestMatchers(url).permitAll());
-                // 对于登录login 注册register 验证码captchaImage 允许匿名访问
+                // 登录和注册接口允许匿名访问。
                 requests.requestMatchers(HttpMethod.POST, "/sso/login").permitAll();
-                requests.requestMatchers("/login", "/register", "/captchaImage").permitAll()
+                requests.requestMatchers("/login", "/register").permitAll()
                     // 静态资源，可匿名访问
                     .requestMatchers(HttpMethod.GET, "/", "/*.html", "/**.html", "/**.css", "/**.js", "/profile/**").permitAll()
                     .requestMatchers("/druid/**").permitAll()

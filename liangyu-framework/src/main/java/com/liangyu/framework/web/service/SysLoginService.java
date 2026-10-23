@@ -7,17 +7,13 @@ import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Component;
-import com.liangyu.common.constant.CacheConstants;
 import com.liangyu.common.constant.UserConstants;
 import com.liangyu.common.core.domain.entity.SysUser;
 import com.liangyu.common.core.domain.model.LoginUser;
-import com.liangyu.common.core.redis.RedisCache;
 import com.liangyu.common.enums.UserStatus;
 import com.liangyu.common.enums.AuthLoginMethod;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.exception.user.BlackListException;
-import com.liangyu.common.exception.user.CaptchaException;
-import com.liangyu.common.exception.user.CaptchaExpireException;
 import com.liangyu.common.exception.user.UserNotExistsException;
 import com.liangyu.common.exception.user.UserPasswordNotMatchException;
 import com.liangyu.common.utils.DateUtils;
@@ -43,9 +39,6 @@ public class SysLoginService
     @Resource
     private AuthenticationManager authenticationManager;
 
-    @Autowired
-    private RedisCache redisCache;
-    
     @Autowired
     private ISysUserService userService;
 
@@ -146,33 +139,6 @@ public class SysLoginService
         loginUser.setLoginMethod(AuthLoginMethod.SSO.getCode());
         recordLoginInfo(loginUser.getUserId());
         return tokenService.createToken(loginUser);
-    }
-
-    /**
-     * 校验验证码
-     * 
-     * @param username 用户名
-     * @param code 验证码
-     * @param uuid 唯一标识
-     * @return 结果
-     */
-    public void validateCaptcha(String username, String code, String uuid)
-    {
-        boolean captchaEnabled = true;
-        if (captchaEnabled)
-        {
-            String verifyKey = CacheConstants.CAPTCHA_CODE_KEY + StringUtils.nvl(uuid, "");
-            String captcha = redisCache.getCacheObject(verifyKey);
-            if (captcha == null)
-            {
-                throw new CaptchaExpireException();
-            }
-            redisCache.deleteObject(verifyKey);
-            if (!code.equalsIgnoreCase(captcha))
-            {
-                throw new CaptchaException();
-            }
-        }
     }
 
     /**
