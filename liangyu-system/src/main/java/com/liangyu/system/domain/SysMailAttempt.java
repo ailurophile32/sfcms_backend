@@ -1,6 +1,7 @@
 package com.liangyu.system.domain;
 
 import com.liangyu.common.core.domain.BaseEntity;
+import com.liangyu.system.enums.MailAttemptResult;
 import java.util.Date;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -23,4 +24,11 @@ public class SysMailAttempt extends BaseEntity
     private Date startTime;
     private Integer durationMs;
     private String delFlag;
+
+    /** 详情页展示用，结果文字由后端枚举给出。 */
+    public String getAttemptResultLabel()
+    {
+        MailAttemptResult result = MailAttemptResult.fromCode(attemptResult);
+        return result == null ? null : result.getLabel();
+    }
 }

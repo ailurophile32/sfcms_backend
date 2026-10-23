@@ -193,6 +193,7 @@ class TableConfigurationRegistryTest
                 "system-workflow-log",
                 "knowledge-base-document-archive",
                 "system-auth-audit",
+                "system-mail-task",
                 "knowledge-base-documents",
                 "overlay-nuclear-witness-candidates",
                 "overlay-nuclear-witness-preview",
@@ -239,6 +240,16 @@ class TableConfigurationRegistryTest
             TableConfigurationRegistry.getRegisteredColumnKeys("system-auth-audit"));
         assertFalse(TableConfigurationRegistry.isRegisteredColumn("system-auth-audit", "action"));
         assertFalse(TableConfigurationRegistry.isRegisteredColumn("system-auth-audit", "detail"));
+    }
+
+    @Test
+    void mailTaskRegistersExactlyReadOnlyBusinessColumns()
+    {
+        assertEquals(Set.of("businessNo", "businessName", "mailType", "recipientName", "recipientEmail",
+                "mailStatus", "attemptCount", "createTime", "updateTime", "statusReason", "subject"),
+            TableConfigurationRegistry.getRegisteredColumnKeys("system-mail-task"));
+        assertFalse(TableConfigurationRegistry.isRegisteredColumn("system-mail-task", "action"));
+        assertFalse(TableConfigurationRegistry.isRegisteredColumn("system-mail-task", "bodyHtml"));
     }
 
     /** 两个重点明细使用稳定表名，部套件工序只允许真实业务字段。 */

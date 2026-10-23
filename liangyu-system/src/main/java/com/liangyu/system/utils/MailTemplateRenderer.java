@@ -172,6 +172,12 @@ public final class MailTemplateRenderer
         return new RenderedMail(subject, html.toString());
     }
 
+    /** 在已渲染的标题前加固定前缀（如“[临期] ”），结果仍满足列长。 */
+    public static String prefixSubject(String prefix, String subject)
+    {
+        return cleanSubject(nullToEmpty(prefix) + nullToEmpty(subject));
+    }
+
     /** 模板预览使用的示例数据，与原型保持一致。 */
     public static Map<MailTemplateVariable, String> sampleValues()
     {

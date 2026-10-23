@@ -79,18 +79,9 @@
         notify_time, notify_status, read_status, read_time, form_key, due_time, due_soon_time, deadline_remind_stage, remark,
         create_time, update_by, update_time, del_flag</sql>
 
-    <sql id="taskNoticeBase">
-        select base.*,
-               'workflowTask' as notice_source,
-               base.task_id as notice_id,
-               null as message_recipient_id,
-               null as sender_user_name,
-               null as content,
-               null as attachment_json,
-               returned.action_code as return_action_code,
-               returned.opinion as return_reason,
-               case when base.task_status = #{pendingStatus} and base.due_time is not null and base.due_time &lt;= sysdate()
-                    then 1 else 0 end as overdue,
+    <!-- 铃铛中流程任务的展示文案；邮件登记（SysMailMapper）也引用它作为事项摘要，保证两边一致。
+         要求外层别名为 base，且提供 rcaFormKey、ccNoticeRecordType、taskRecordType、internalWitnessPlanFormKey 参数。 -->
+    <sql id="taskNoticeContent">
                <!-- RCA 协填和质量放行附件协作用通知型记录承载字段权限，入口按待办展示。 -->
                case when base.form_key = #{rcaFormKey} and base.record_type = #{ccNoticeRecordType}
                          and base.action_code = 'analysisFill'
@@ -136,7 +127,22 @@
                     else concat(ifnull(base.form_name, ifnull(base.flow_name, '流程待办')), ' ',
                                 ifnull(base.business_no, ifnull(base.business_id, '')), ' 已到达「',
                                 ifnull(base.node_name, '待处理'), '」')
-               end as notice_content
+               end
+    </sql>
+
+    <sql id="taskNoticeBase">
+        select base.*,
+               'workflowTask' as notice_source,
+               base.task_id as notice_id,
+               null as message_recipient_id,
+               null as sender_user_name,
+               null as content,
+               null as attachment_json,
+               returned.action_code as return_action_code,
+               returned.opinion as return_reason,
+               case when base.task_status = #{pendingStatus} and base.due_time is not null and base.due_time &lt;= sysdate()
+                    then 1 else 0 end as overdue,
+               <include refid="taskNoticeContent"/> as notice_content
         from (
             select t.task_id, t.instance_id, t.record_type, t.node_round, t.node_index, t.node_code,
                    <!-- 列表“当前节点”展示流程实例现态；任务 node_name 只表示历史办理节点。 -->
@@ -401,6 +407,26 @@
             <otherwise>base.notify_time desc, base.task_id desc</otherwise>
         </choose>
     </select>
+    <!-- 业务通知对应的业务页面（菜单路径、组件、权限），铃铛和邮件链接入口（SysMailMapper）共用，保证两边打开同一页面。
+         要求外层别名为 n（sys_business_notification）。 -->
+    <sql id="businessNotificationFormColumns">
+                   case n.business_type
+                     when 'RCA_ANALYSIS_FILL_COMPLETED' then (select path from sys_menu where perms = 'planManagement:rca:list' order by menu_id limit 1)
+                     when 'INTERNAL_WITNESS_PLAN' then (select path from sys_menu where perms = 'planManagement:internalWitnessPlan:list' order by menu_id limit 1)
+                     when 'SUPPLIER_WITNESS_PLAN' then (select path from sys_menu where perms = 'planManagement:supplierWitnessPlan:list' order by menu_id limit 1)
+                     else null end as form_path,
+                   case n.business_type
+                     when 'RCA_ANALYSIS_FILL_COMPLETED' then (select component from sys_menu where perms = 'planManagement:rca:list' order by menu_id limit 1)
+                     when 'INTERNAL_WITNESS_PLAN' then (select component from sys_menu where perms = 'planManagement:internalWitnessPlan:list' order by menu_id limit 1)
+                     when 'SUPPLIER_WITNESS_PLAN' then (select component from sys_menu where perms = 'planManagement:supplierWitnessPlan:list' order by menu_id limit 1)
+                     else null end as form_component,
+                   case n.business_type
+                     when 'RCA_ANALYSIS_FILL_COMPLETED' then 'planManagement:rca:list'
+                     when 'INTERNAL_WITNESS_PLAN' then 'planManagement:internalWitnessPlan:list'
+                     when 'SUPPLIER_WITNESS_PLAN' then 'planManagement:supplierWitnessPlan:list'
+                     else null end as form_perms
+    </sql>
+
     <!-- 沟通和业务通知分支由通知分页与工作台动态共用，筛选在 UNION 前完成。 -->
     <sql id="externalWorkflowNoticeRows">
             union all
@@ -521,21 +547,7 @@
                    n.business_key as business_no,
                    n.create_by,
                    n.title as form_name,
-                   case n.business_type
-                     when 'RCA_ANALYSIS_FILL_COMPLETED' then (select path from sys_menu where perms = 'planManagement:rca:list' order by menu_id limit 1)
-                     when 'INTERNAL_WITNESS_PLAN' then (select path from sys_menu where perms = 'planManagement:internalWitnessPlan:list' order by menu_id limit 1)
-                     when 'SUPPLIER_WITNESS_PLAN' then (select path from sys_menu where perms = 'planManagement:supplierWitnessPlan:list' order by menu_id limit 1)
-                     else null end as form_path,
-                   case n.business_type
-                     when 'RCA_ANALYSIS_FILL_COMPLETED' then (select component from sys_menu where perms = 'planManagement:rca:list' order by menu_id limit 1)
-                     when 'INTERNAL_WITNESS_PLAN' then (select component from sys_menu where perms = 'planManagement:internalWitnessPlan:list' order by menu_id limit 1)
-                     when 'SUPPLIER_WITNESS_PLAN' then (select component from sys_menu where perms = 'planManagement:supplierWitnessPlan:list' order by menu_id limit 1)
-                     else null end as form_component,
-                   case n.business_type
-                     when 'RCA_ANALYSIS_FILL_COMPLETED' then 'planManagement:rca:list'
-                     when 'INTERNAL_WITNESS_PLAN' then 'planManagement:internalWitnessPlan:list'
-                     when 'SUPPLIER_WITNESS_PLAN' then 'planManagement:supplierWitnessPlan:list'
-                     else null end as form_perms,
+                   <include refid="businessNotificationFormColumns"/>,
                    json_unquote(json_extract(n.payload_json, '$.projectName')) as project_name,
                    null as quality_plan_name,
                    json_unquote(json_extract(n.payload_json, '$.jobNo')) as job_no,
