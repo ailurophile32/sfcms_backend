@@ -110,6 +110,7 @@ public class SysMailServiceImpl implements ISysMailService
     public MailTaskQuery normalizeQuery(MailTaskQuery query)
     {
         MailTaskQuery normalized = query == null ? new MailTaskQuery() : query;
+        normalized.setFilter(trimToNull(normalized.getFilter()));
         normalized.setBusinessNo(trimToNull(normalized.getBusinessNo()));
         normalized.setRecipient(trimToNull(normalized.getRecipient()));
         normalized.setBusinessName(trimToNull(normalized.getBusinessName()));
@@ -154,9 +155,9 @@ public class SysMailServiceImpl implements ISysMailService
     public MailBatchResult retryMailTasks(MailTaskBatchRequest request, String operator, String operatorName)
     {
         List<Long> mailIds = normalizeIds(request == null ? null : request.getMailIds());
-        List<Integer> statuses = request != null && Boolean.TRUE.equals(request.getConfirmUnknown())
-                ? List.of(MailStatus.FAILED.getCode(), MailStatus.UNKNOWN.getCode())
-                : List.of(MailStatus.FAILED.getCode());
+        boolean confirmed = request != null && Boolean.TRUE.equals(request.getConfirmUnknown());
+        List<Integer> statuses = MailStatus.codesWhere(
+                status -> status.isRetryable() && (confirmed || !status.isRetryConfirmRequired()));
         int success = mailMapper.requeueMailTasks(mailIds, statuses, MailStatus.PENDING.getCode(), new Date(), null,
                 reason("人工重试，已重新排队", operatorName), operator);
         return new MailBatchResult(success, mailIds.size() - success);
@@ -166,9 +167,8 @@ public class SysMailServiceImpl implements ISysMailService
     public MailBatchResult cancelMailTasks(MailTaskBatchRequest request, String operator, String operatorName)
     {
         List<Long> mailIds = normalizeIds(request == null ? null : request.getMailIds());
-        int success = mailMapper.cancelMailTasksManually(mailIds, List.of(MailStatus.PENDING.getCode(),
-                MailStatus.FAILED.getCode(), MailStatus.NO_EMAIL.getCode()), MailStatus.CANCELLED.getCode(),
-                reason("人工取消", operatorName), operator);
+        int success = mailMapper.cancelMailTasksManually(mailIds, MailStatus.codesWhere(MailStatus::isCancellable),
+                MailStatus.CANCELLED.getCode(), reason("人工取消", operatorName), operator);
         return new MailBatchResult(success, mailIds.size() - success);
     }
 
@@ -176,7 +176,7 @@ public class SysMailServiceImpl implements ISysMailService
     public void resolveUnknownMailTask(Long mailId, String operator, String operatorName)
     {
         requireTask(mailId);
-        int updated = mailMapper.cancelMailTasksManually(List.of(mailId), List.of(MailStatus.UNKNOWN.getCode()),
+        int updated = mailMapper.cancelMailTasksManually(List.of(mailId), MailStatus.codesWhere(MailStatus::isResolvable),
                 MailStatus.CANCELLED.getCode(), reason("人工确认已处理", operatorName), operator);
         if (updated == 0)
         {
@@ -188,7 +188,7 @@ public class SysMailServiceImpl implements ISysMailService
     public String refreshRecipientEmail(Long mailId, String operator, String operatorName)
     {
         SysMailTask task = requireTask(mailId);
-        if (!Objects.equals(task.getMailStatus(), MailStatus.NO_EMAIL.getCode()))
+        if (!task.isCanRefreshEmail())
         {
             throw new ServiceException("只有“邮箱缺失”的邮件可以重新获取邮箱，请刷新后重试");
         }
@@ -204,7 +204,7 @@ public class SysMailServiceImpl implements ISysMailService
             throw new ServiceException("用户“" + task.getRecipientName() + "”仍未维护有效邮箱（" + problem
                     + "），请先在用户管理中补充");
         }
-        int updated = mailMapper.requeueMailTasks(List.of(mailId), List.of(MailStatus.NO_EMAIL.getCode()),
+        int updated = mailMapper.requeueMailTasks(List.of(mailId), MailStatus.codesWhere(MailStatus::isEmailRefreshable),
                 MailStatus.PENDING.getCode(), new Date(), email, reason("已重新获取邮箱，重新排队", operatorName),
                 operator);
         if (updated == 0)
@@ -314,9 +314,17 @@ public class SysMailServiceImpl implements ISysMailService
         Date now = new Date();
         Date today = DateUtils.truncate(now, Calendar.DAY_OF_MONTH);
         Date anomalySince = new Date(now.getTime() - ANOMALY_DAYS * DAY_MILLIS);
-        List<MailStatusCount> openCounts = mailMapper.countOpenMailTasks(List.of(MailStatus.PENDING.getCode(),
-                MailStatus.SENDING.getCode(), MailStatus.FAILED.getCode(), MailStatus.UNKNOWN.getCode(),
-                MailStatus.NO_EMAIL.getCode()));
+        // 未结束的状态按枚举顺序全部返回，数量为 0 的也补齐，页面不需要知道有哪些状态编码。
+        List<Integer> openStatuses = List.of(MailStatus.PENDING.getCode(), MailStatus.SENDING.getCode(),
+                MailStatus.FAILED.getCode(), MailStatus.UNKNOWN.getCode(), MailStatus.NO_EMAIL.getCode());
+        Map<Integer, Long> totals = mailMapper.countOpenMailTasks(openStatuses).stream()
+                .collect(Collectors.toMap(MailStatusCount::getMailStatus, MailStatusCount::getTotal, Long::sum));
+        List<MailStatusCount> openCounts = openStatuses.stream().map(code -> {
+            MailStatusCount count = new MailStatusCount();
+            count.setMailStatus(code);
+            count.setTotal(totals.getOrDefault(code, 0L));
+            return count;
+        }).toList();
         // 自动发送只在生成后的过期时限内进行，更早生成的只有人工重试才会在今天被接受，忽略不计；
         // 按生成时间收窄范围，避免按状态扫描全部历史已接受记录。
         long acceptedToday = mailMapper.countAcceptedSince(MailStatus.ACCEPTED.getCode(), today,

@@ -464,6 +464,10 @@
     <sql id="mailTaskFilter">
         where mt.del_flag = '0'
           and mt.create_time &gt;= #{beginTime} and mt.create_time &lt; #{endTime}
+          <if test="filter != null and filter != ''">
+              and (mt.business_no like concat('%', #{filter}, '%') or mt.recipient_name like concat('%', #{filter}, '%')
+                   or mt.recipient_email like concat('%', #{filter}, '%') or mt.subject like concat('%', #{filter}, '%'))
+          </if>
           <if test="businessNo != null and businessNo != ''">and mt.business_no like concat(#{businessNo}, '%')</if>
           <if test="recipient != null and recipient != ''">
               and (mt.recipient_name like concat('%', #{recipient}, '%')

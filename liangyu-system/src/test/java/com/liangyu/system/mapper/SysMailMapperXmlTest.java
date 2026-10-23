@@ -190,6 +190,9 @@ class SysMailMapperXmlTest
         String list = sql(configuration, "selectMailTaskList", query);
         assertTrue(list.contains("mt.create_time >= ? and mt.create_time < ?"));
         assertTrue(list.contains("mt.business_no like concat(?, '%')"));
+        assertFalse(list.contains("mt.subject like"), "未输入主搜索时不拼接全文条件");
+        query.setFilter("张");
+        assertTrue(sql(configuration, "selectMailTaskList", query).contains("or mt.subject like concat('%', ?, '%')"));
         assertTrue(list.contains("and mt.mail_status = ?"));
         assertFalse(list.contains("body_html"));
         assertFalse(list.contains("lock_token"));

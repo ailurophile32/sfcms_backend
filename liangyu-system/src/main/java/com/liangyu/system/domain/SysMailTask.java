@@ -1,7 +1,10 @@
 package com.liangyu.system.domain;
 
 import com.liangyu.common.core.domain.BaseEntity;
+import com.liangyu.system.enums.MailStatus;
+import com.liangyu.system.enums.MailType;
 import java.util.Date;
+import java.util.function.Predicate;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
@@ -47,4 +50,52 @@ public class SysMailTask extends BaseEntity
     private String smtpMessageId;
     private Date acceptedTime;
     private String delFlag;
+
+    /*
+     * 以下只读属性随列表和详情返回：展示文字和可执行的人工操作都由后端按状态枚举给出，
+     * 页面不按编码自行推断。
+     */
+
+    public String getMailTypeLabel()
+    {
+        MailType type = MailType.fromCode(mailType);
+        return type == null ? null : type.getLabel();
+    }
+
+    public String getMailStatusLabel()
+    {
+        MailStatus status = MailStatus.fromCode(mailStatus);
+        return status == null ? null : status.getLabel();
+    }
+
+    public boolean isCanRetry()
+    {
+        return is(MailStatus::isRetryable);
+    }
+
+    public boolean isRetryConfirmRequired()
+    {
+        return is(MailStatus::isRetryConfirmRequired);
+    }
+
+    public boolean isCanCancel()
+    {
+        return is(MailStatus::isCancellable);
+    }
+
+    public boolean isCanResolve()
+    {
+        return is(MailStatus::isResolvable);
+    }
+
+    public boolean isCanRefreshEmail()
+    {
+        return is(MailStatus::isEmailRefreshable);
+    }
+
+    private boolean is(Predicate<MailStatus> condition)
+    {
+        MailStatus status = MailStatus.fromCode(mailStatus);
+        return status != null && condition.test(status);
+    }
 }

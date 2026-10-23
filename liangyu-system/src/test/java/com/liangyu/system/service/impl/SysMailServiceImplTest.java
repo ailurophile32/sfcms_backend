@@ -257,6 +257,22 @@ class SysMailServiceImplTest
         verify(mapper, never()).selectMailTaskById(anyLong());
     }
 
+    @Test
+    void rowsCarryBackendLabelsAndAllowedActions()
+    {
+        SysMailTask unknown = task(MailStatus.UNKNOWN);
+        unknown.setMailType(MailType.RCA_ANALYSIS_FILL_COMPLETED.getCode());
+        assertEquals("结果未知", unknown.getMailStatusLabel());
+        assertEquals("RCA协填完成通知", unknown.getMailTypeLabel());
+        assertTrue(unknown.isCanRetry() && unknown.isRetryConfirmRequired() && unknown.isCanResolve());
+        assertFalse(unknown.isCanCancel());
+        SysMailTask noEmail = task(MailStatus.NO_EMAIL);
+        assertTrue(noEmail.isCanCancel() && noEmail.isCanRefreshEmail());
+        assertFalse(noEmail.isCanRetry());
+        SysMailTask sending = task(MailStatus.SENDING);
+        assertFalse(sending.isCanRetry() || sending.isCanCancel() || sending.isCanResolve() || sending.isCanRefreshEmail());
+    }
+
     private static SysMailTask task(MailStatus status)
     {
         SysMailTask task = new SysMailTask();

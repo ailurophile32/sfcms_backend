@@ -555,6 +555,9 @@ public final class TableConfigurationRegistry
         registerWhitelist(tables, "system-auth-audit", "日志管理",
                 "nickName", "eventType", "loginMethod", "ipAddress", "clientInfo", "occurredAt",
                 "status", "userName", "failureReason");
+        registerWhitelist(tables, "system-mail-task", "邮件管理（投递记录）",
+                "businessNo", "businessName", "mailType", "recipientName", "recipientEmail", "mailStatus",
+                "attemptCount", "createTime", "updateTime", "statusReason", "subject");
         register(tables, createKnowledgeDocumentDefinition());
         registerListTable(tables, "overlay-nuclear-witness-candidates", "厂内见证计划（核电候选见证点）",
                 listColumn("componentName", "部件", 170, 1),
