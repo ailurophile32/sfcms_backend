@@ -3,16 +3,19 @@ package com.liangyu.system.enums;
 import java.util.Arrays;
 import java.util.List;
 
-/** 厂内见证计划从下达到见证通知执行完毕的业务状态。 */
+/** 厂内见证计划从下达到用户确认关闭的业务状态。 */
 public enum SfInternalWitnessPlanStatus
 {
     TO_ISSUE(0, "待下达"),
-    ISSUED_CONFIRMING(1, "已下达待确认"),
+    /** 仅用于旧四节点冻结流程的内部路由；对外归并为“待发通知单”且不提供选项。 */
+    LEGACY_CONFIRMING(1, "待发通知单"),
     NOTICE_READY(2, "待发通知单"),
     WAIT_EXECUTION(3, "待执行"),
     EXECUTING(4, "执行中"),
-    EXECUTION_DONE(5, "执行完毕"),
-    CANCELLED(6, "已取消");
+    NOTICE_COMPLETED(5, "见证通知已完成"),
+    /** 仅兼容旧版“已撤回”迁移数据，不再作为正常业务选项。 */
+    LEGACY_CANCELLED(6, "已取消"),
+    MANUALLY_CLOSED(7, "手工关闭");
 
     private final int code;
 
@@ -47,7 +50,9 @@ public enum SfInternalWitnessPlanStatus
     /** 返回前端状态标签选项。 */
     public static List<Option> options()
     {
-        return Arrays.stream(values()).map(item -> new Option(item.label, item.code)).toList();
+        return Arrays.stream(values())
+                .filter(item -> item != LEGACY_CONFIRMING && item != LEGACY_CANCELLED)
+                .map(item -> new Option(item.label, item.code)).toList();
     }
 
     public static List<Integer> matchingCodes(String keyword)
@@ -57,7 +62,9 @@ public enum SfInternalWitnessPlanStatus
         {
             return List.of();
         }
-        return Arrays.stream(values()).filter(item -> item.label.contains(text))
+        return Arrays.stream(values())
+                .filter(item -> item != LEGACY_CONFIRMING && item != LEGACY_CANCELLED)
+                .filter(item -> item.label.contains(text))
                 .map(SfInternalWitnessPlanStatus::getCode).toList();
     }
 

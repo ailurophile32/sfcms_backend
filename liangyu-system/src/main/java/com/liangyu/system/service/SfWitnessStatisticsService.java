@@ -2,6 +2,7 @@ package com.liangyu.system.service;
 
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.system.domain.vo.SfWitnessStatisticsRow;
+import com.liangyu.system.enums.BusinessYesNo;
 import com.liangyu.system.enums.SfInternalWitnessResult;
 import com.liangyu.system.enums.SfWitnessProductClass;
 import com.liangyu.system.enums.SfWitnessNoticeStatus;
@@ -242,7 +243,7 @@ public class SfWitnessStatisticsService
             Map<Long, List<SfWitnessStatisticsRow>> plans = new LinkedHashMap<>();
             for (SfWitnessStatisticsRow row : batch)
                 plans.computeIfAbsent(row.getPlanId(), ignored -> new ArrayList<>()).add(row);
-            plans.values().forEach(rows -> consume.accept(resolve(rows)));
+            plans.values().forEach(rows -> consume.accept(resolve(subject, rows)));
             long next = batch.getLast().getPlanId();
             if (next >= before) throw new ServiceException("统计来源分页异常，请联系管理员");
             before = next;
@@ -250,7 +251,7 @@ public class SfWitnessStatisticsService
     }
 
     /** 同点只有一个有效日期时计一次；多个日期或完全没有有效日期时单列，不猜测实际月份。 */
-    private Detail resolve(List<SfWitnessStatisticsRow> rows)
+    private Detail resolve(Subject subject, List<SfWitnessStatisticsRow> rows)
     {
         SfWitnessStatisticsRow plan = rows.getFirst();
         TreeSet<LocalDate> dates = new TreeSet<>();
@@ -267,13 +268,18 @@ public class SfWitnessStatisticsService
         if (dates.size() > 1) issue = "多份有效通知的执行日期冲突";
         LocalDate date = dates.size() == 1 ? dates.first() : null;
         if (date != null) issue = null;
-        SfInternalWitnessResult result = SfInternalWitnessResult.fromCode(plan.getWitnessResult());
+        // 厂内独立越点标记优先于见证状态；供方仍沿用共享结果编码。
+        SfInternalWitnessResult result = subject == Subject.INTERNAL
+                && Objects.equals(plan.getIsOverPoint(), BusinessYesNo.YES.getCode())
+                ? SfInternalWitnessResult.SKIPPED
+                : SfInternalWitnessResult.fromCode(plan.getWitnessResult());
         // 行按通知ID倒序，取最新有效通知的产品分类；无通知的计划没有分类来源，归入未分类。
         Integer productClass = rows.stream().filter(row -> row.getNoticeId() != null)
                 .map(SfWitnessStatisticsRow::getProductClass).findFirst().orElse(null);
         SfWitnessProductClass resolvedClass = SfWitnessProductClass.fromCode(productClass);
         return new Detail(plan.getPlanId(), plan.getJobNo(), plan.getProjectName(), plan.getComponentName(),
-                plan.getWitnessPoint(), plan.getWitnessResult(), result == null ? null : result.getLabel(),
+                plan.getWitnessPoint(), result == null ? plan.getWitnessResult() : result.getCode(),
+                result == null ? null : result.getLabel(),
                 resolvedClass == null ? null : resolvedClass.getCode(),
                 resolvedClass == null ? SfWitnessProductClass.UNCLASSIFIED_LABEL : resolvedClass.getLabel(),
                 productTypeLabel(plan.getProductType()), date, issue, notices);

@@ -100,6 +100,17 @@
         where r.report_id = #{reportId} and r.del_flag = '0'
     </select>
 
+    <select id="selectLinkedRcasByInternalPlanId" resultType="map">
+        select r.report_id as reportId, r.report_no as reportNo, r.ncr_no as ncrNo
+        from sf_rca_report r
+        inner join sf_work_contact c
+            on c.contact_id = r.work_contact_id
+           and c.del_flag = '0'
+        where c.internal_plan_id = #{internalPlanId}
+          and r.del_flag = '0'
+        order by r.report_id desc
+    </select>
+
     <select id="selectRcaReportByIdForUpdate" parameterType="Long" resultMap="SfRcaReportResult">
         select report_id, report_no, source_plan_id, project_name, job_no, component_name, product_type,
                issue_category, issue_level, has_ncr, ncr_no, work_contact_id, work_contact_no,

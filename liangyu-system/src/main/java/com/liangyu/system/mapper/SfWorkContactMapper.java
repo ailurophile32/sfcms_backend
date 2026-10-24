@@ -3,6 +3,7 @@ package com.liangyu.system.mapper;
 import java.util.List;
 import java.util.Map;
 import org.apache.ibatis.annotations.Param;
+import com.liangyu.system.domain.SfInternalWitnessPlan;
 import com.liangyu.system.domain.SfWorkContact;
 import com.liangyu.system.domain.vo.SfWorkContactCandidate;
 import com.liangyu.system.domain.vo.SfStatisticsCategoryCount;
@@ -72,6 +73,13 @@ public interface SfWorkContactMapper
     /** 查询项目远程候选；输入搜索词、已选值和分页，输出去重工号与项目名。 */
     List<SfWorkContact> selectInternalProjectOptionPage(@Param("filter") String filter,
             @Param("selectedValue") String selectedValue, @Param("offset") long offset, @Param("pageSize") int pageSize);
+
+    /** 查询厂内见证计划 remote 单选候选，包含全部未删除计划并优先补回已选ID。 */
+    List<SfInternalWitnessPlan> selectInternalPlanOptionPage(@Param("keyword") String keyword,
+            @Param("selectedValue") Long selectedValue, @Param("offset") long offset, @Param("pageSize") int pageSize);
+
+    /** 查询厂内见证计划详情页的全部未删除关联工作联系单。 */
+    List<Map<String, Object>> selectLinkedWorkContactsByInternalPlanId(@Param("internalPlanId") Long internalPlanId);
 
     /** 查询可供电气通记录人工关联的既有联系单；仅返回未删除记录的最小辨识信息。 */
     List<SfWorkContactCandidate> selectContactCandidates(@Param("contactScope") Integer contactScope,

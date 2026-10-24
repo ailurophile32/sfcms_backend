@@ -7,8 +7,12 @@
         <result property="count" column="plan_count"/>
     </resultMap>
     <select id="selectResultCounts" resultMap="ResultCount">
-        select 'internal' as subject, witness_result as result_code, count(*) as plan_count
-        from sf_internal_witness_plan where del_flag = '0' group by witness_result
+        select 'internal' as subject,
+               case when is_over_point = 1 then 4 else witness_result end as result_code,
+               count(*) as plan_count
+        from sf_internal_witness_plan
+        where del_flag = '0'
+        group by case when is_over_point = 1 then 4 else witness_result end
         union all
         select 'supplier' as subject, witness_result as result_code, count(*) as plan_count
         from sf_supplier_witness_plan where del_flag = '0' group by witness_result
@@ -20,6 +24,7 @@
         <result property="componentName" column="component_name"/>
         <result property="witnessPoint" column="witness_point"/>
         <result property="witnessResult" column="witness_result"/>
+        <result property="isOverPoint" column="is_over_point"/>
         <result property="noticeId" column="notice_id"/>
         <result property="noticeNo" column="notice_no"/>
         <result property="executionJson" column="execution_json"/>
@@ -29,14 +34,15 @@
     <!-- 先按计划键分批再关联，不能对关联行 LIMIT，否则一点多通知会跨页而重复计数。 -->
     <select id="selectInternalSources" resultMap="WitnessSourceResult">
         select p.plan_id, p.job_no, p.project_name, p.component_name,
-               p.witness_point_name as witness_point, p.witness_result, p.product_type,
+               p.witness_point_name as witness_point, p.witness_result, p.is_over_point, p.product_type,
                n.notice_id, n.notice_no, n.execution_json, n.product_type as product_class
         from (
-            select plan_id, job_no, project_name, component_name, witness_point_name, witness_result, product_type
+            select plan_id, job_no, project_name, component_name, witness_point_name,
+                   witness_result, is_over_point, product_type
             from sf_internal_witness_plan
             where del_flag = '0' and plan_id &lt; #{beforePlanId}
-              and witness_result in
-              <foreach collection="results" item="result" open="(" separator="," close=")">#{result}</foreach>
+              and (is_over_point = 1 or witness_result in
+              <foreach collection="results" item="result" open="(" separator="," close=")">#{result}</foreach>)
             order by plan_id desc
             limit 500
         ) p
@@ -46,7 +52,7 @@
     </select>
     <select id="selectSupplierSources" resultMap="WitnessSourceResult">
         select p.plan_id, p.job_no, p.project_name, p.component_name,
-               p.witness_point, p.witness_result, a.product_type,
+               p.witness_point, p.witness_result, 0 as is_over_point, a.product_type,
                n.notice_id, n.notice_no, n.execution_json, n.product_type as product_class
         from (
             select plan_id, job_no, project_name, component_name, witness_point, witness_result

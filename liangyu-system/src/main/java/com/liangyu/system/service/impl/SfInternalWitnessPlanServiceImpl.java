@@ -4,6 +4,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Calendar;
 import java.util.Comparator;
 import java.util.Date;
@@ -51,10 +52,12 @@ import com.liangyu.system.domain.vo.ExportViewColumn;
 import com.liangyu.system.enums.BusinessFormKey;
 import com.liangyu.system.domain.vo.SfInternalWitnessBackTemplateResult;
 import com.liangyu.system.domain.vo.SfInternalWitnessPlanCurrentViewExportRequest;
+import com.liangyu.system.enums.BusinessYesNo;
 import com.liangyu.system.enums.NuclearQualityPlanStatus;
 import com.liangyu.system.enums.SfAgreementMatchedPlanSourceType;
 import com.liangyu.system.enums.SfDispatchPlanWitnessStatus;
 import com.liangyu.system.enums.SfInternalWitnessMatchStatus;
+import com.liangyu.system.enums.SfInternalWitnessPointType;
 import com.liangyu.system.enums.SfInternalWitnessPlanSourceType;
 import com.liangyu.system.enums.SfInternalWitnessPlanStatus;
 import com.liangyu.system.enums.SfInternalWitnessResult;
@@ -65,10 +68,12 @@ import com.liangyu.system.enums.WorkflowSignMode;
 import com.liangyu.system.mapper.SfDispatchPlanMapper;
 import com.liangyu.system.mapper.SfInternalWitnessPlanMapper;
 import com.liangyu.system.mapper.SfNuclearQualityPlanMapper;
+import com.liangyu.system.mapper.SfRcaReportMapper;
 import com.liangyu.system.domain.SfNuclearQualityPlan;
 import com.liangyu.system.mapper.SfSupervisionAgreementMapper;
 import com.liangyu.system.mapper.SfWitnessPointTemplateMapper;
 import com.liangyu.system.mapper.SfWitnessNoticeMapper;
+import com.liangyu.system.mapper.SfWorkContactMapper;
 import com.liangyu.system.mapper.SfWorkAreaStaffMapper;
 import com.liangyu.system.mapper.SysUserMapper;
 import com.liangyu.system.mapper.SysWorkflowTaskMapper;
@@ -127,6 +132,12 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     private SfWitnessNoticeMapper witnessNoticeMapper;
 
     @Autowired
+    private SfWorkContactMapper workContactMapper;
+
+    @Autowired
+    private SfRcaReportMapper rcaReportMapper;
+
+    @Autowired
     private SfWorkAreaStaffMapper workAreaStaffMapper;
 
     @Autowired
@@ -168,7 +179,11 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         meta.put("planProcessOptions", dictOptions(PLAN_PROCESS_DICT, false));
         meta.put("witnessPointOptions", dictOptions(WITNESS_POINT_DICT, false));
         meta.put("witnessResultOptions", dictOptions(WITNESS_RESULT_DICT, true));
+        meta.put("witnessPointTypeOptions", SfInternalWitnessPointType.options());
+        meta.put("yesNoOptions", BusinessYesNo.options());
         meta.put("defaultNoticeDays", 0);
+        meta.put("defaultIsOverPoint", BusinessYesNo.NO.getCode());
+        meta.put("defaultWitnessPointType", SfInternalWitnessPointType.W.getValue());
         JSONArray nodes = readEnabledNodesOrEmpty();
         meta.put("workflowNodes", workflowNodes(nodes));
         meta.put("firstNodeHasAssignees", firstNodeHasAssignees(nodes));
@@ -186,6 +201,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     {
         // 调用方若已启动 PageHelper，主列表查询必须先于任何字典查询执行。
         List<SfInternalWitnessPlan> list = internalWitnessPlanMapper.selectInternalWitnessPlanList(plan);
+        enrichNoticeSummaries(list);
         return fillInternalWitnessPlanList(list, loadPlanDictionaryContext());
     }
 
@@ -205,6 +221,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             PlanDictionaryContext dictionaries)
     {
         List<SfInternalWitnessPlan> list = internalWitnessPlanMapper.selectInternalWitnessPlanList(plan);
+        enrichNoticeSummaries(list);
         return fillInternalWitnessPlanList(list, dictionaries);
     }
 
@@ -218,6 +235,56 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             fillDisplayLabels(item, dictionaries);
         }
         return list;
+    }
+
+    /** 一次补齐当前页通知摘要，避免列表逐行查询见证通知。 */
+    private void enrichNoticeSummaries(List<SfInternalWitnessPlan> plans)
+    {
+        if (plans == null || plans.isEmpty())
+        {
+            return;
+        }
+        List<Long> planIds = new ArrayList<>();
+        Map<Long, SfInternalWitnessPlan> plansById = new HashMap<>();
+        for (SfInternalWitnessPlan plan : plans)
+        {
+            plan.setHasNoticeHistory(false);
+            plan.setHasOngoingNotice(false);
+            // 通知全部删除后，执行类状态不能继续伪装成仍有通知。
+            if (!Objects.equals(plan.getPlanStatus(), SfInternalWitnessPlanStatus.MANUALLY_CLOSED.getCode())
+                    && (Objects.equals(plan.getPlanStatus(), SfInternalWitnessPlanStatus.WAIT_EXECUTION.getCode())
+                    || Objects.equals(plan.getPlanStatus(), SfInternalWitnessPlanStatus.EXECUTING.getCode())
+                    || Objects.equals(plan.getPlanStatus(), SfInternalWitnessPlanStatus.NOTICE_COMPLETED.getCode())))
+            {
+                plan.setPlanStatus(SfInternalWitnessPlanStatus.NOTICE_READY.getCode());
+            }
+            if (plan.getPlanId() != null)
+            {
+                planIds.add(plan.getPlanId());
+                plansById.put(plan.getPlanId(), plan);
+            }
+        }
+        if (planIds.isEmpty())
+        {
+            return;
+        }
+        for (SfInternalWitnessPlan summary : witnessNoticeMapper.selectInternalPlanNoticeSummaries(planIds))
+        {
+            SfInternalWitnessPlan plan = plansById.get(summary.getPlanId());
+            if (plan == null)
+            {
+                continue;
+            }
+            plan.setLatestNoticeId(summary.getLatestNoticeId());
+            plan.setLatestNoticeNo(summary.getLatestNoticeNo());
+            plan.setHasNoticeHistory(Boolean.TRUE.equals(summary.getHasNoticeHistory()));
+            plan.setHasOngoingNotice(Boolean.TRUE.equals(summary.getHasOngoingNotice()));
+            if (summary.getPlanStatus() != null
+                    && !Objects.equals(plan.getPlanStatus(), SfInternalWitnessPlanStatus.MANUALLY_CLOSED.getCode()))
+            {
+                plan.setPlanStatus(summary.getPlanStatus());
+            }
+        }
     }
 
     /**
@@ -385,6 +452,8 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         registry.put("witnessResult", registeredColumn("witnessResult", "见证结果", 140,
             plan -> org.apache.commons.lang3.StringUtils.defaultIfBlank(plan.getWitnessResultLabel(),
                 plan.getWitnessResult() == null ? "" : String.valueOf(plan.getWitnessResult()))));
+        registry.put("isOverPoint", registeredColumn("isOverPoint", "是否越点", 110,
+            plan -> businessYesNoLabel(plan.getIsOverPoint())));
         registry.put("isAb", registeredColumn("isAb", "是否A/B类", 110,
             plan -> org.apache.commons.lang3.StringUtils.defaultIfBlank(plan.getIsAbLabel(),
                 Integer.valueOf(1).equals(plan.getIsAb()) ? "是" : "否")));
@@ -529,6 +598,10 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         SfInternalWitnessPlan plan = internalWitnessPlanMapper.selectInternalWitnessPlanById(planId);
         if (plan != null)
         {
+            enrichNoticeSummaries(List.of(plan));
+            plan.setLinkedNotices(witnessNoticeMapper.selectLinkedNoticesByInternalPlanId(planId));
+            plan.setLinkedWorkContacts(workContactMapper.selectLinkedWorkContactsByInternalPlanId(planId));
+            plan.setLinkedRcas(rcaReportMapper.selectLinkedRcasByInternalPlanId(planId));
             fillOwnerDisplayNames(List.of(plan));
         }
         fillDisplayLabels(plan);
@@ -659,7 +732,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             Long userId)
     {
         SfInternalWitnessPlan current = requireLockedExisting(planId);
-        requireStatus(current, SfInternalWitnessPlanStatus.ISSUED_CONFIRMING);
+        requireLegacyConfirmStatus(current);
         SysWorkflowInstance active = requireWorkflowInstance(current);
         if (!isAreaConfirmNode(active))
         {
@@ -811,13 +884,14 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         copy.setPlanProcessName(source.getPlanProcessName());
         copy.setWitnessPointValue(source.getWitnessPointValue());
         copy.setWitnessPointName(source.getWitnessPointName());
-        copy.setWitnessPointType(source.getWitnessPointType());
+        copy.setWitnessPointType(SfInternalWitnessPointType.W.getValue());
         copy.setSourcePointName(source.getSourcePointName());
         copy.setPlannedWitnessDate(source.getPlannedWitnessDate());
         copy.setNoticeDays(source.getNoticeDays());
         copy.setOwnerUserId(source.getOwnerUserId());
         copy.setOwnerName(source.getOwnerName());
         copy.setWitnessResult(source.getWitnessResult());
+        copy.setIsOverPoint(BusinessYesNo.NO.getCode());
         copy.setIsAb(source.getIsAb());
         copy.setWorkAreaValue(source.getWorkAreaValue());
         copy.setWorkAreaName(source.getWorkAreaName());
@@ -912,7 +986,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         }
         String currentDuplicateKey = buildActiveKey(current);
         String currentActiveKey = current.getActiveKey();
-        prepareForSave(plan, operName, false);
+        prepareForSave(plan, operName, false, current.getWitnessPointType());
         if (hasOtherDuplicatePlan(plan, plan.getPlanId()))
         {
             throw new ServiceException("厂内见证计划已存在，请勿重复创建");
@@ -955,6 +1029,68 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         return rows;
     }
 
+    /**
+     * 手工关闭前先锁定并校验整批计划，所有记录通过后再统一写状态，避免部分关闭。
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public int manuallyCloseInternalWitnessPlanByIds(Long[] planIds, String operName)
+    {
+        requireIds(planIds, "请选择要手工关闭的厂内见证计划");
+        List<Long> normalizedIds = Arrays.stream(planIds).peek(planId -> {
+            if (planId == null || planId <= 0)
+            {
+                throw new ServiceException("厂内见证计划ID必须为正整数");
+            }
+        }).distinct().sorted().toList();
+        List<SfInternalWitnessPlan> plans = new ArrayList<>();
+        for (Long planId : normalizedIds)
+        {
+            SfInternalWitnessPlan plan = requireLockedExisting(planId);
+            String label = internalWitnessPlanDeleteLabel(plan);
+            if (!Objects.equals(plan.getPlanStatus(), SfInternalWitnessPlanStatus.NOTICE_COMPLETED.getCode()))
+            {
+                throw new ServiceException(label + "当前状态不是“见证通知已完成”，不能手工关闭");
+            }
+            if (witnessNoticeMapper.selectLatestWitnessNoticeByInternalPlanId(planId) == null)
+            {
+                throw new ServiceException(label + "没有有效见证通知单，不能手工关闭");
+            }
+            if (witnessNoticeMapper.countNonTerminalWitnessNoticesByInternalPlanId(planId) > 0)
+            {
+                throw new ServiceException(label + "仍有未完成或未取消的见证通知单，不能手工关闭");
+            }
+            plans.add(plan);
+        }
+
+        Set<String> affectedJobNos = new LinkedHashSet<>();
+        for (SfInternalWitnessPlan plan : plans)
+        {
+            SfInternalWitnessPlan state = new SfInternalWitnessPlan();
+            state.setPlanId(plan.getPlanId());
+            state.setWorkflowInstanceId(plan.getWorkflowInstanceId());
+            state.setPlanStatus(SfInternalWitnessPlanStatus.MANUALLY_CLOSED.getCode());
+            state.setUpdateBy(operName);
+            if (internalWitnessPlanMapper.updateWorkflowState(state) <= 0)
+            {
+                throw new ServiceException(internalWitnessPlanDeleteLabel(plan) + "手工关闭失败，请刷新后重试");
+            }
+            affectedJobNos.add(StringUtils.trimToEmpty(plan.getJobNo()));
+            notificationService.syncInternalWitnessPlan(plan.getPlanId());
+        }
+        for (String jobNo : affectedJobNos)
+        {
+            if (StringUtils.isNotBlank(jobNo))
+            {
+                SfInternalWitnessPlan source = plans.stream()
+                        .filter(plan -> jobNo.equals(StringUtils.trimToEmpty(plan.getJobNo())))
+                        .findFirst().orElseThrow();
+                notificationService.notifyInternalWitnessJobManuallyClosed(jobNo, source.getPlanId(), operName);
+            }
+        }
+        return plans.size();
+    }
+
     private void validateDeleteState(SfInternalWitnessPlan plan)
     {
         Integer status = plan.getPlanStatus();
@@ -972,11 +1108,10 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         if (Objects.equals(status, SfInternalWitnessPlanStatus.NOTICE_READY.getCode())
                 && plan.getWorkflowInstanceId() == null)
         {
-            requireNoActiveWitnessNotice(plan.getPlanId(), "删除");
+            requireNoOngoingWitnessNotice(plan.getPlanId(), "删除");
             return;
         }
-        if (Objects.equals(status, SfInternalWitnessPlanStatus.EXECUTION_DONE.getCode())
-                || Objects.equals(status, SfInternalWitnessPlanStatus.CANCELLED.getCode()))
+        if (Objects.equals(status, SfInternalWitnessPlanStatus.NOTICE_COMPLETED.getCode()))
         {
             return;
         }
@@ -991,11 +1126,17 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public int updateAttachmentJson(Long planId, String attachmentJson, String operName)
     {
         if (planId == null)
         {
             throw new ServiceException("请选择要管理附件的厂内见证计划");
+        }
+        SfInternalWitnessPlan plan = requireLockedExisting(planId);
+        if (Objects.equals(plan.getPlanStatus(), SfInternalWitnessPlanStatus.MANUALLY_CLOSED.getCode()))
+        {
+            throw new ServiceException("手工关闭的厂内见证计划不能修改附件");
         }
         return internalWitnessPlanMapper.updateAttachmentJson(planId, attachmentJson, operName);
     }
@@ -1036,6 +1177,12 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             if (plan == null)
             {
                 addBackTemplateRow(result, null, null, BACK_RESULT_FAILED, "不可反存", "厂内见证计划不存在");
+                result.setFailed(result.getFailed() + 1);
+                continue;
+            }
+            if (Objects.equals(plan.getPlanStatus(), SfInternalWitnessPlanStatus.MANUALLY_CLOSED.getCode()))
+            {
+                addBackTemplateRow(result, plan, null, BACK_RESULT_FAILED, "不可反存", "手工关闭的厂内见证计划不能反存模板");
                 result.setFailed(result.getFailed() + 1);
                 continue;
             }
@@ -1591,6 +1738,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     {
         List<SfInternalWitnessPlan> jobs = internalWitnessPlanMapper.selectDispatchJobOptions(filter,
                 OptionSearchUtils.normalizePageSize(pageSize), OptionSearchUtils.pageOffset(pageNum, pageSize));
+        jobs.forEach(plan -> applyAgreementPrimaryOwner(plan, plan.getOwnerName()));
         fillOwnerDisplayNames(jobs);
         jobs.forEach(this::fillDispatchJobMatchLabel);
         return jobs;
@@ -1614,6 +1762,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             return List.of();
         }
         List<SfInternalWitnessPlan> points = internalWitnessPlanMapper.selectDispatchPointOptions(jobNo);
+        points.forEach(plan -> applyAgreementPrimaryOwner(plan, plan.getOwnerName()));
         fillOwnerDisplayNames(points);
         return points;
     }
@@ -1854,12 +2003,14 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             throw new ServiceException("厂内见证计划状态异常，不能直接编辑");
         }
         if (status == SfInternalWitnessPlanStatus.TO_ISSUE
-                || status == SfInternalWitnessPlanStatus.ISSUED_CONFIRMING
-                || status == SfInternalWitnessPlanStatus.NOTICE_READY)
+                || status == SfInternalWitnessPlanStatus.LEGACY_CONFIRMING
+                || status == SfInternalWitnessPlanStatus.NOTICE_READY
+                || status == SfInternalWitnessPlanStatus.NOTICE_COMPLETED)
         {
-            if (status == SfInternalWitnessPlanStatus.NOTICE_READY)
+            if (status == SfInternalWitnessPlanStatus.NOTICE_READY
+                    || status == SfInternalWitnessPlanStatus.NOTICE_COMPLETED)
             {
-                requireNoActiveWitnessNotice(plan.getPlanId(), "编辑");
+                requireNoOngoingWitnessNotice(plan.getPlanId(), "编辑");
             }
             return;
         }
@@ -1870,11 +2021,11 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         throw new ServiceException("厂内见证计划已终态，不能直接编辑");
     }
 
-    private void requireNoActiveWitnessNotice(Long planId, String action)
+    private void requireNoOngoingWitnessNotice(Long planId, String action)
     {
-        if (witnessNoticeMapper.selectActiveWitnessNoticeByInternalPlanId(planId) != null)
+        if (witnessNoticeMapper.selectOngoingWitnessNoticeByInternalPlanId(planId) != null)
         {
-            throw new ServiceException("厂内见证计划已关联有效见证通知单，不能" + action);
+            throw new ServiceException("厂内见证计划已有进行中的见证通知单，不能" + action);
         }
     }
 
@@ -1886,11 +2037,22 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         }
     }
 
-    /** 驳回、回退和撤回只属于旧待确认或新旧待发通知单人工节点。 */
+    /** 旧冻结流程允许用历史编码1继续办理；状态已归一的旧节点则使用当前编码2。 */
+    private void requireLegacyConfirmStatus(SfInternalWitnessPlan plan)
+    {
+        Integer status = plan == null ? null : plan.getPlanStatus();
+        if (!Objects.equals(status, SfInternalWitnessPlanStatus.LEGACY_CONFIRMING.getCode())
+                && !Objects.equals(status, SfInternalWitnessPlanStatus.NOTICE_READY.getCode()))
+        {
+            throw new ServiceException("当前厂内见证计划状态不能执行该操作");
+        }
+    }
+
+    /** 驳回、回退和撤回只属于旧冻结确认节点或当前待发通知单人工节点。 */
     private void requireNodeActionStatus(SfInternalWitnessPlan plan)
     {
         Integer status = plan == null ? null : plan.getPlanStatus();
-        if (!Objects.equals(status, SfInternalWitnessPlanStatus.ISSUED_CONFIRMING.getCode())
+        if (!Objects.equals(status, SfInternalWitnessPlanStatus.LEGACY_CONFIRMING.getCode())
                 && !Objects.equals(status, SfInternalWitnessPlanStatus.NOTICE_READY.getCode()))
         {
             throw new ServiceException("当前厂内见证计划状态不能执行该操作");
@@ -2004,7 +2166,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         }
     }
 
-    /** 同时兼容旧四节点和新三节点，业务状态以冻结节点语义而不是固定下标判断。 */
+    /** 旧确认节点保留内部路由编码，标签和筛选统一归入“待发通知单”。 */
     private int statusByWorkflow(SysWorkflowInstance instance)
     {
         if (Integer.valueOf(WorkflowInstanceStatus.COMPLETED.getCode()).equals(instance.getInstanceStatus()))
@@ -2014,7 +2176,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         JSONObject node = currentNode(instance);
         if (nodeHasSection(node, SECTION_AREA_CONFIRM))
         {
-            return SfInternalWitnessPlanStatus.ISSUED_CONFIRMING.getCode();
+            return SfInternalWitnessPlanStatus.LEGACY_CONFIRMING.getCode();
         }
         if (nodeHasSection(node, SECTION_NOTICE_READY)
                 || nodeHasAction(node, WorkflowAction.GENERATE_NOTICE.getCode()))
@@ -2681,7 +2843,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         plan.setProjectName(agreement.getProjectName());
         plan.setProductType(source.getProductType());
         plan.setPlanBasis(agreement.getAgreementStatus());
-        plan.setOwnerName(agreement.getOwnerNames());
+        applyAgreementPrimaryOwner(plan, agreement.getOwnerNames());
         plan.setComponentName(source.getComponentName());
         plan.setPlanProcessValue(source.getPlanProcessValue());
         plan.setPlanProcessName(source.getPlanProcessName());
@@ -2806,7 +2968,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         plan.setJobNo(agreement.getFactoryJobNoCapacity());
         plan.setProjectName(agreement.getProjectName());
         plan.setPlanBasis(agreement.getAgreementStatus());
-        plan.setOwnerName(agreement.getOwnerNames());
+        applyAgreementPrimaryOwner(plan, agreement.getOwnerNames());
         plan.setProductType(agreement.getProductType());
         applyTemplateSnapshot(plan, template, dictCache);
         return plan;
@@ -2891,11 +3053,17 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         return cache.get(trimmedJobNo);
     }
 
-    /** 来源创建未带负责人时，按工号补监造协议台账负责人快照。 */
+    /** 来源创建时优先使用候选携带的协议负责人，否则按工号补取，并统一固化A角快照。 */
     private void fillAgreementOwnerName(SfInternalWitnessPlan plan, Map<String, String> cache)
     {
-        if (plan == null || StringUtils.isNotBlank(plan.getOwnerName()))
+        if (plan == null)
         {
+            return;
+        }
+        String agreementOwnerNames = plan.getOwnerName();
+        if (StringUtils.isNotBlank(agreementOwnerNames))
+        {
+            applyAgreementPrimaryOwner(plan, agreementOwnerNames);
             return;
         }
         String trimmedJobNo = StringUtils.trimToEmpty(plan.getJobNo());
@@ -2907,7 +3075,27 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         {
             cache.put(trimmedJobNo, internalWitnessPlanMapper.selectAgreementOwnerNameByJobNo(trimmedJobNo));
         }
-        plan.setOwnerName(StringUtils.trimToEmpty(cache.get(trimmedJobNo)));
+        applyAgreementPrimaryOwner(plan, cache.get(trimmedJobNo));
+    }
+
+    /** 协议负责人按维护顺序取首位A角，同时固化通知所需用户ID；不向B角或后续人员回退。 */
+    private void applyAgreementPrimaryOwner(SfInternalWitnessPlan plan, String agreementOwnerNames)
+    {
+        if (plan == null)
+        {
+            return;
+        }
+        String primaryOwner = "";
+        for (String part : StringUtils.trimToEmpty(agreementOwnerNames).split("/"))
+        {
+            if (StringUtils.isNotBlank(part))
+            {
+                primaryOwner = part.trim();
+                break;
+            }
+        }
+        plan.setOwnerName(primaryOwner);
+        plan.setOwnerUserId(ownerId(primaryOwner));
     }
 
     /** 新引用与升版锁定同一来源行，避免校验后才被升版的竞态；已有引用不走此入口。 */
@@ -2921,6 +3109,13 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     }
 
     private void prepareForSave(SfInternalWitnessPlan plan, String operName, boolean insert)
+    {
+        prepareForSave(plan, operName, insert, null);
+    }
+
+    /** 保存前统一处理见证类型；编辑时仅允许保留原历史值或改为 W/H/R。 */
+    private void prepareForSave(SfInternalWitnessPlan plan, String operName, boolean insert,
+            String currentWitnessPointType)
     {
         if (plan == null)
         {
@@ -2944,7 +3139,14 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         {
             throw new ServiceException("来源类型只能为0、1、2或3");
         }
+        String submittedWitnessPointType = plan.getWitnessPointType();
+        if (!insert && submittedWitnessPointType == null)
+        {
+            plan.setWitnessPointType(currentWitnessPointType);
+        }
         trimSnapshot(plan);
+        normalizeWitnessPointTypeForSave(plan, insert, currentWitnessPointType,
+                submittedWitnessPointType);
         if (Objects.equals(plan.getSourceType(), SfInternalWitnessPlanSourceType.MANUAL.getCode()))
         {
             plan.setProductType(requireActiveProductType(plan.getProductType(), "手工建点"));
@@ -2971,6 +3173,14 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         }
         plan.setNoticeDays(plan.getNoticeDays() == null ? 0 : plan.getNoticeDays());
         plan.setNoticeDate(calculateNoticeDate(plan.getPlannedWitnessDate(), plan.getNoticeDays()));
+        // 共享结果枚举仍为供方统计保留旧编码，厂内新模型只接受独立状态1/2。
+        if (plan.getWitnessResult() != null
+                && !Objects.equals(plan.getWitnessResult(), SfInternalWitnessResult.FIRST_PASS.getCode())
+                && !Objects.equals(plan.getWitnessResult(), SfInternalWitnessResult.NON_FIRST_PASS.getCode()))
+        {
+            throw new ServiceException("见证状态只能为1或2");
+        }
+        plan.setIsOverPoint(normalizeBusinessYesNo(plan.getIsOverPoint(), "是否越点"));
         plan.setIsAb(plan.getIsAb() == null ? 0 : plan.getIsAb());
         plan.setMatchOffset(plan.getMatchOffset() == null ? 0 : plan.getMatchOffset());
         plan.setOnlineFlowFlag(plan.getOnlineFlowFlag() == null ? 1 : plan.getOnlineFlowFlag());
@@ -2982,6 +3192,66 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         else
         {
             plan.setUpdateBy(operName);
+        }
+    }
+
+    /** 新增和编辑统一校验业务是/否编码，空值按后端默认“否”落库。 */
+    private Integer normalizeBusinessYesNo(Object input, String fieldName)
+    {
+        Integer code = BusinessYesNo.parseCode(input);
+        if (code != null)
+        {
+            return code;
+        }
+        if (input == null || StringUtils.isBlank(String.valueOf(input)))
+        {
+            return BusinessYesNo.NO.getCode();
+        }
+        throw new ServiceException(fieldName + "只能为0或1");
+    }
+
+    private String businessYesNoLabel(Object input)
+    {
+        Integer code = BusinessYesNo.parseCode(input);
+        if (Objects.equals(code, BusinessYesNo.YES.getCode()))
+        {
+            return BusinessYesNo.YES.getLabel();
+        }
+        return Objects.equals(code, BusinessYesNo.NO.getCode()) ? BusinessYesNo.NO.getLabel() : "";
+    }
+
+    /** 新建按来源应用默认值，编辑仅允许保留历史来源值或切换到 W/H/R。 */
+    private void normalizeWitnessPointTypeForSave(SfInternalWitnessPlan plan, boolean insert,
+            String currentWitnessPointType, String submittedWitnessPointType)
+    {
+        if (!insert && submittedWitnessPointType != null
+                && StringUtils.isBlank(submittedWitnessPointType))
+        {
+            throw new ServiceException("见证类型不能为空");
+        }
+        String pointType = plan.getWitnessPointType();
+        if (StringUtils.isBlank(pointType))
+        {
+            plan.setWitnessPointType(SfInternalWitnessPointType.W.getValue());
+            return;
+        }
+        if (insert)
+        {
+            boolean sourceMayKeepOriginal = Objects.equals(plan.getSourceType(),
+                    SfInternalWitnessPlanSourceType.NUCLEAR_PLAN.getCode())
+                    || Objects.equals(plan.getSourceType(),
+                            SfInternalWitnessPlanSourceType.SUPERVISION_AGREEMENT.getCode());
+            if (!sourceMayKeepOriginal && !SfInternalWitnessPointType.isEditableValue(pointType))
+            {
+                throw new ServiceException("见证类型只能选择W、H或R");
+            }
+            return;
+        }
+        String currentValue = normalizeNuclearPointType(currentWitnessPointType);
+        if (!SfInternalWitnessPointType.isEditableValue(pointType)
+                && !Objects.equals(pointType, currentValue))
+        {
+            throw new ServiceException("见证类型只能保留原历史值，或修改为W、H或R");
         }
     }
 
@@ -3000,6 +3270,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         plan.setOwnerName(StringUtils.trimToEmpty(plan.getOwnerName()));
         plan.setWorkAreaValue(StringUtils.trimToEmpty(plan.getWorkAreaValue()));
         plan.setWorkAreaName(StringUtils.trimToEmpty(plan.getWorkAreaName()));
+        plan.setSerialNo(StringUtils.trimToNull(plan.getSerialNo()));
     }
 
     /** 仅收敛已确认的客户来源快照格式，异常历史文本保持原样，避免误截断。 */
@@ -3268,13 +3539,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         return data == null ? "" : firstText(data, keys);
     }
 
-    private String normalizeWitnessPoint(String value)
-    {
-        String point = StringUtils.trimToEmpty(value).toUpperCase();
-        return "R".equals(point) || "W".equals(point) || "H".equals(point) ? point : "";
-    }
-
-    /** 保存阶段规范化质量控制点串；空列占位符不能被清掉。 */
+    /** 保存阶段规范化质量控制点串，并拒绝无法识别的新编码。 */
     private String normalizeNuclearPointType(String value)
     {
         String pointType = StringUtils.trimToEmpty(value).toUpperCase();
@@ -3287,10 +3552,18 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             char point = pointType.charAt(i);
             if (point != 'R' && point != 'W' && point != 'H' && point != '-')
             {
-                return normalizeWitnessPoint(pointType);
+                throw new ServiceException("见证类型格式无效");
             }
         }
-        return extractWitnessTypes(pointType).isEmpty() ? "" : pointType;
+        if (pointType.length() > 10)
+        {
+            throw new ServiceException("见证类型长度不能超过10个字符");
+        }
+        if (extractWitnessTypes(pointType).isEmpty())
+        {
+            throw new ServiceException("见证类型格式无效");
+        }
+        return pointType;
     }
 
     private JSONArray parseFormRows(String formJson, String key)
@@ -3417,6 +3690,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         plan.setPlanStatusLabel(status == null ? "" : status.getLabel());
         plan.setWitnessResultLabel(result == null ? "" : result.getLabel());
         plan.setMatchStatusLabel(match == null ? "" : match.getLabel());
+        plan.setIsOverPointLabel(businessYesNoLabel(plan.getIsOverPoint()));
         plan.setIsAbLabel(Objects.equals(plan.getIsAb(), 1) ? "是" : "否");
         plan.setOnlineFlowLabel(Objects.equals(plan.getOnlineFlowFlag(), 1) ? "是" : "否");
         plan.setResponsibleAreaLabel(StringUtils.defaultString(plan.getResponsibleAreaJson()));

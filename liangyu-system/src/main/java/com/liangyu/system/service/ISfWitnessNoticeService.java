@@ -33,7 +33,10 @@ public interface ISfWitnessNoticeService
 
     SfWitnessNotice createFromInternalPlan(Long planId, String operName, Long userId);
 
-    /** 从厂内计划待发通知单节点幂等创建草稿，并在同一事务完成来源节点。 */
+    /** 从已有终态通知的厂内计划当前值重新创建一张通知单。 */
+    SfWitnessNotice reopenFromInternalPlan(Long planId, String operName, Long userId);
+
+    /** 从厂内计划待发通知单节点按计划当前值创建新草稿，并在同一事务完成来源节点。 */
     SfWitnessNotice createFromInternalPlanWorkflowTask(Long planId, String operName, Long userId);
 
     /** 按供方见证计划当前版本幂等创建或返回有效通知草稿。 */

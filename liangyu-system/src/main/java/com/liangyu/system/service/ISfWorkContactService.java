@@ -7,6 +7,7 @@ import com.alibaba.fastjson2.JSONObject;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.multipart.MultipartFile;
 import com.liangyu.system.domain.SfWorkContact;
+import com.liangyu.system.domain.SfInternalWitnessPlan;
 import com.liangyu.system.domain.SysWorkflowInstance;
 import com.liangyu.system.domain.vo.SfStatisticsCategoryCount;
 import com.liangyu.system.domain.dto.SfWorkContactProcessRequest;
@@ -117,6 +118,10 @@ public interface ISfWorkContactService
     /** 按联系单范围查询项目候选；未传范围时兼容原厂内接口。 */
     List<SfWorkContact> selectProjectOptions(Integer contactScope, String filter, String keyword,
             String selectedValue, Integer pageNum, Integer pageSize);
+
+    /** 查询可关联的厂内见证计划 remote 单选候选。 */
+    List<SfInternalWitnessPlan> selectInternalPlanOptions(String keyword, Long selectedValue,
+            Integer pageNum, Integer pageSize);
 
     /** 上传工作联系单附件并返回记录真实上传人的回执。 */
     Map<String, Object> uploadAttachment(MultipartFile file, String operName, Long userId);

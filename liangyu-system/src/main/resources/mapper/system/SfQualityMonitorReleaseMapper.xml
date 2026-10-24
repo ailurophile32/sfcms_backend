@@ -38,6 +38,9 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         select r.release_id, r.release_no, r.project_name, r.contract_no, r.purchase_package_no,
                r.box_no, r.supplier, r.manufacturer, r.initiator, r.release_conclusion,
                r.enable_monitor, r.monitor_status, r.status, r.stage, r.workflow_instance_id,
+               <!-- 终态按最后一个业务关闭节点排序；9 代表异常终止并位于全部业务节点之后。 -->
+               case when r.status = 2 then 4 when r.status = 4 then 7
+                    when r.status = 5 then 9 else r.stage end as business_status_order,
                i.current_node_code, i.current_node_type, i.current_node_name, i.current_assignee_name,
                r.form_json, r.attachment_json, r.del_flag, r.create_by, r.create_time,
                r.update_by, r.update_time, r.remark
@@ -50,6 +53,28 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <where>
             r.del_flag = '0'
             <if test="status != null">AND r.status = #{status}</if>
+            <if test="params.nodeStatusNodeCode != null or params.nodeStatusCodes != null">
+                AND
+                <trim prefix="(" suffix=")" prefixOverrides="OR">
+                    <if test="params.nodeStatusNodeCode != null">
+                        OR (i.current_node_code = #{params.nodeStatusNodeCode}
+                            and r.status in
+                            <foreach collection="params.nodeStatusActiveCodes" item="activeStatus" open="(" separator="," close=")">
+                                #{activeStatus}
+                            </foreach>
+                        )
+                    </if>
+                    <if test="params.nodeStatusDraftStage != null">
+                        OR (r.workflow_instance_id is null and r.stage = #{params.nodeStatusDraftStage})
+                    </if>
+                    <if test="params.nodeStatusCodes != null and params.nodeStatusCodes.size() > 0">
+                        OR r.status in
+                        <foreach collection="params.nodeStatusCodes" item="nodeStatusCode" open="(" separator="," close=")">
+                            #{nodeStatusCode}
+                        </foreach>
+                    </if>
+                </trim>
+            </if>
             <if test="enableMonitor != null">AND r.enable_monitor = #{enableMonitor}</if>
             <if test="projectName != null and projectName != ''">AND r.project_name like concat('%', #{projectName}, '%')</if>
             <if test="contractNo != null and contractNo != ''">AND r.contract_no like concat('%', #{contractNo}, '%')</if>
@@ -83,6 +108,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                         </foreach>
                     </if>
                     OR cast(r.stage as char) like concat('%', #{filter}, '%')
+                    <if test="params.filterStageCodes != null and params.filterStageCodes.size() > 0">
+                        OR r.stage in
+                        <foreach collection="params.filterStageCodes" item="stage" open="(" separator="," close=")">
+                            #{stage}
+                        </foreach>
+                    </if>
                     OR i.current_node_name like concat('%', #{filter}, '%')
                     OR i.current_assignee_name like concat('%', #{filter}, '%')
                     OR date_format(r.update_time, '%Y-%m-%d %H:%i:%s') like concat('%', #{filter}, '%')

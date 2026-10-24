@@ -1,6 +1,7 @@
 package com.liangyu.system.service.impl;
 
 import com.liangyu.common.core.domain.entity.SysUser;
+import com.liangyu.common.constant.UserConstants;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.StringUtils;
 import com.liangyu.system.domain.SysBusinessNotification;
@@ -8,8 +9,10 @@ import com.liangyu.system.domain.SysNotificationRule;
 import com.liangyu.system.domain.SysNotificationRuleRecipient;
 import com.liangyu.system.domain.SysNotificationSyncJob;
 import com.liangyu.system.domain.SysNotificationUserState;
+import com.liangyu.system.domain.SfInternalWitnessPlan;
 import com.liangyu.system.domain.dto.SysNotificationSettingSaveRequest;
 import com.liangyu.system.enums.SfDqtUploadProcessStatus;
+import com.liangyu.system.enums.BusinessFormKey;
 import com.liangyu.system.enums.SfInternalWitnessPlanStatus;
 import com.liangyu.system.enums.SfSupervisionAgreementDecomposeStatus;
 import com.liangyu.system.enums.SysBusinessNotificationStatus;
@@ -19,6 +22,7 @@ import com.liangyu.system.enums.WorkflowTaskRecordType;
 import com.liangyu.system.enums.WorkflowTaskStatus;
 import com.liangyu.system.mapper.SysNotificationMapper;
 import com.liangyu.system.mapper.SysUserMapper;
+import com.liangyu.system.mapper.SfInternalWitnessPlanMapper;
 import com.liangyu.system.service.ISysNotificationService;
 import com.alibaba.fastjson2.JSON;
 import jakarta.annotation.PostConstruct;
@@ -72,13 +76,16 @@ public class SysNotificationServiceImpl implements ISysNotificationService
 
     private final SysNotificationMapper notificationMapper;
     private final SysUserMapper userMapper;
+    private final SfInternalWitnessPlanMapper internalWitnessPlanMapper;
     private final Executor taskExecutor;
 
     public SysNotificationServiceImpl(SysNotificationMapper notificationMapper, SysUserMapper userMapper,
+            SfInternalWitnessPlanMapper internalWitnessPlanMapper,
             @Qualifier("threadPoolTaskExecutor") Executor taskExecutor)
     {
         this.notificationMapper = notificationMapper;
         this.userMapper = userMapper;
+        this.internalWitnessPlanMapper = internalWitnessPlanMapper;
         this.taskExecutor = taskExecutor;
     }
 
@@ -533,6 +540,87 @@ public class SysNotificationServiceImpl implements ISysNotificationService
             notification.setUpdateBy(operator);
             saveBusinessNotification(notification);
         }
+    }
+
+    /**
+     * 只响应计划本次手工关闭事件；提交后再读取当前数据，避免回滚事务产生误通知。
+     * 异步发送失败最多重试三次，最终失败只记日志，不反向影响手工关闭事务。
+     */
+    @Override
+    public void notifyInternalWitnessJobManuallyClosed(String jobNo, Long sourcePlanId, String operator)
+    {
+        String normalizedJobNo = StringUtils.trimToNull(jobNo);
+        if (normalizedJobNo == null || sourcePlanId == null)
+        {
+            return;
+        }
+        runAfterCommit(() -> publishInternalWitnessSatisfactionWithRetry(
+                normalizedJobNo, sourcePlanId, StringUtils.defaultIfEmpty(operator, "system")));
+    }
+
+    private void publishInternalWitnessSatisfactionWithRetry(String jobNo, Long sourcePlanId, String operator)
+    {
+        for (int attempt = 1; attempt <= 4; attempt++)
+        {
+            try
+            {
+                publishInternalWitnessSatisfaction(jobNo, sourcePlanId, operator);
+                return;
+            }
+            catch (Exception ex)
+            {
+                if (attempt >= 4)
+                {
+                    LOG.error("工号{}客户满意度调查提醒发送失败，三次重试后放弃", jobNo, ex);
+                }
+                else
+                {
+                    LOG.warn("工号{}客户满意度调查提醒发送失败，准备第{}次重试：{}",
+                            jobNo, attempt, ex.getMessage());
+                }
+            }
+        }
+    }
+
+    private void publishInternalWitnessSatisfaction(String jobNo, Long sourcePlanId, String operator)
+    {
+        if (internalWitnessPlanMapper.countActiveInternalWitnessPlansByJobNo(jobNo) < 1
+                || internalWitnessPlanMapper.countIncompleteInternalWitnessPlansByJobNo(
+                        jobNo, SfInternalWitnessPlanStatus.MANUALLY_CLOSED.getCode()) > 0)
+        {
+            return;
+        }
+        // 通知绑定生成时保存的计划负责人快照，协议后续换序不重定向历史计划。
+        SfInternalWitnessPlan sourcePlan = internalWitnessPlanMapper.selectInternalWitnessPlanById(sourcePlanId);
+        if (sourcePlan == null || sourcePlan.getOwnerUserId() == null)
+        {
+            LOG.info("工号{}全部厂内见证点已手工关闭，但来源计划未保存负责人", jobNo);
+            return;
+        }
+        Long userId = sourcePlan.getOwnerUserId();
+        SysUser user = userMapper.selectUserById(userId);
+        if (user == null || !"0".equals(user.getStatus()) || !"0".equals(user.getDelFlag())
+                || !UserConstants.YES.equals(user.getActiveFlag()))
+        {
+            LOG.warn("工号{}客户满意度调查提醒跳过无效或非在职负责人userId={}", jobNo, userId);
+            return;
+        }
+        SysBusinessNotification notification = new SysBusinessNotification();
+        notification.setRuleCode(SysNotificationRuleCode.IWP_SATISFACTION_SURVEY.name());
+        notification.setBusinessType("INTERNAL_WITNESS_JOB");
+        notification.setBusinessId(sourcePlanId);
+        notification.setBusinessKey(jobNo);
+        notification.setFormKey(BusinessFormKey.INTERNAL_WITNESS_PLAN.code());
+        notification.setRecipientUserId(userId);
+        notification.setRecipientNameSnapshot(StringUtils.defaultIfEmpty(user.getNickName(), user.getUserName()));
+        notification.setTitle("客户满意度调查提醒");
+        notification.setContent("工号 " + jobNo + " 所有厂内见证点已手工关闭，可发起客户满意度调查。");
+        notification.setPriority(0);
+        notification.setPayloadJson(JSON.toJSONString(Map.of("jobNo", jobNo)));
+        notification.setTriggerTime(new java.util.Date());
+        notification.setCreateBy(operator);
+        notification.setUpdateBy(operator);
+        saveBusinessNotification(notification);
     }
 
     @Override

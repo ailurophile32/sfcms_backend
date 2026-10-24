@@ -54,6 +54,9 @@ public interface ISysNotificationService
     void publishJobAggregate(String jobNo, Collection<Long> planIds, int nodeRound,
             Collection<Long> recipientUserIds, String operator);
 
+    /** 手工关闭事务提交后检查同工号计划，并向当前监造协议有效负责人发送满意度调查提醒。 */
+    void notifyInternalWitnessJobManuallyClosed(String jobNo, Long sourcePlanId, String operator);
+
     boolean isRuleEnabled(String ruleCode);
 
     /** 读取规则提前天数；规则不存在或未配置时返回调用方给定默认值。 */

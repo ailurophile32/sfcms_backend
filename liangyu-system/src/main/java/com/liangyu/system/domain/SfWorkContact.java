@@ -45,6 +45,9 @@ public class SfWorkContact extends BaseEntity
     @Size(max = 200, message = "项目名称长度不能超过200个字符")
     private String projectName;
 
+    /** 可选关联的厂内见证计划ID，仅厂内联系单允许保存。 */
+    private Long internalPlanId;
+
     /** 联系单主题。 */
     @NotBlank(message = "主题不能为空")
     @Size(max = 255, message = "主题长度不能超过255个字符")

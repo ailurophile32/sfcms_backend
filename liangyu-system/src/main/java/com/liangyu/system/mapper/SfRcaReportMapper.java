@@ -16,6 +16,9 @@ public interface SfRcaReportMapper
     /** 按主键读取未删除 RCA 报告。 */
     SfRcaReport selectRcaReportById(Long reportId);
 
+    /** 按工作联系单链路查询厂内见证计划关联的全部未删除 RCA。 */
+    List<Map<String, Object>> selectLinkedRcasByInternalPlanId(@Param("internalPlanId") Long internalPlanId);
+
     /** 流程动作前加业务行锁，和实例行锁共同阻断并发推进。 */
     SfRcaReport selectRcaReportByIdForUpdate(Long reportId);
 

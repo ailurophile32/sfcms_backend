@@ -69,6 +69,10 @@ public interface SfSupervisionAgreementMapper
     List<SfSupervisionAgreement> selectSupervisionAgreementsByJobNo(
             @Param("factoryJobNoCapacity") String factoryJobNoCapacity);
 
+    /** 按工号查询当前最新有效监造协议，供完成提醒读取负责人。 */
+    SfSupervisionAgreement selectCurrentSupervisionAgreementByJobNo(
+            @Param("factoryJobNoCapacity") String factoryJobNoCapacity);
+
     /**
      * 按工号查询监造协议台账项目名称，优先精确匹配厂内工号及容量。
      *

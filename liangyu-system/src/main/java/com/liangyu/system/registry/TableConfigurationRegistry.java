@@ -477,7 +477,7 @@ public final class TableConfigurationRegistry
                 "witnessPointValue", "witnessPointType", "sourcePointName",
                 "plannedWitnessDate", "noticeDays", "noticeDate",
                 "ownerName", "sourceType", "planStatus", "workAreaValue", "planFinishDate",
-                "witnessResult", "isAb", "serialNo", "witnessNoticeDate", "ncrNo",
+                "witnessResult", "isOverPoint", "isAb", "serialNo", "witnessNoticeDate", "ncrNo",
                 "linkedNoticeNo", "linkedWorkOrderNo", "reason", "onlineFlowFlag",
                 "createBy", "createTime", "updateBy", "updateTime");
         registerWhitelist(tables, "plan-supplier-witness-plan", "供方见证计划",
@@ -509,7 +509,7 @@ public final class TableConfigurationRegistry
         registerWhitelist(tables, "plan-quality-monitor-release", "质量监装放行",
                 "releaseNo", "projectName", "contractNo", "purchasePackageNo",
                 "boxNo", "supplier", "releaseConclusion", "enableMonitor", "updateTime", "status",
-                "manufacturer", "monitorStatus", "stage", "initiator", "currentNodeName",
+                "manufacturer", "monitorStatus", "stage", "initiator",
                 "currentAssigneeName", "createTime", "remark", "createBy", "updateBy");
         register(tables, createProductionScheduleDefinition());
         register(tables, createProductionScheduleDetailDefinition());

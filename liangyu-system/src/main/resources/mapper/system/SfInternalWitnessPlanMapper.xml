@@ -34,6 +34,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="ownerName"          column="owner_name"          />
         <result property="planStatus"         column="plan_status"         />
         <result property="witnessResult"      column="witness_result"      />
+        <result property="isOverPoint"        column="is_over_point"       />
         <result property="isAb"               column="is_ab"               />
         <result property="isAbLabel"          column="is_ab_label"         />
         <result property="workAreaValue"      column="work_area_value"     />
@@ -69,7 +70,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                p.witness_point_value, p.witness_point_name, p.witness_point_type, p.source_point_name,
                p.planned_witness_date, p.notice_work_days as notice_days, p.notice_date,
                p.owner_user_id, p.owner_name,
-               p.plan_status, p.witness_result, p.is_ab, p.work_area_value, p.work_area_name,
+               p.plan_status, p.witness_result, p.is_over_point, p.is_ab, p.work_area_value, p.work_area_name,
                p.match_offset, p.online_flow_flag,
                p.responsible_area_json, p.reason, p.serial_no, p.witness_notice_date, p.ncr_no,
                p.linked_notice_no, p.linked_work_order_no, p.attachment_json, p.match_status, p.del_flag,
@@ -85,7 +86,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                p.witness_point_value, p.witness_point_name, p.witness_point_type, p.source_point_name,
                p.planned_witness_date, p.notice_work_days as notice_days, p.notice_date,
                p.owner_user_id, p.owner_name,
-               p.plan_status, p.witness_result, p.is_ab, p.work_area_value, p.work_area_name,
+               p.plan_status, p.witness_result, p.is_over_point, p.is_ab, p.work_area_value, p.work_area_name,
                p.match_offset, p.online_flow_flag,
                p.reason, p.serial_no, p.witness_notice_date, p.ncr_no,
                p.linked_notice_no, p.linked_work_order_no, p.match_status, p.del_flag,
@@ -107,7 +108,72 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             p.del_flag = '0'
             <if test="params.ledgerCreator != null">AND p.create_by = #{params.ledgerCreator}</if>
             <if test="sourceType != null">AND p.source_type = #{sourceType}</if>
-            <if test="planStatus != null">AND p.plan_status = #{planStatus}</if>
+            <if test="planStatus != null">
+                <!-- 通知事实优先于历史计划状态；手工关闭后不再由通知事实覆盖。 -->
+                <choose>
+                    <when test="planStatus == 0">
+                        AND p.plan_status = 0
+                        AND NOT EXISTS (
+                            select 1 from sf_witness_notice n
+                            where n.internal_plan_id = p.plan_id and n.del_flag = '0'
+                        )
+                    </when>
+                    <when test="planStatus == 1">
+                        AND p.plan_status = 1
+                        AND NOT EXISTS (
+                            select 1 from sf_witness_notice n
+                            where n.internal_plan_id = p.plan_id and n.del_flag = '0'
+                        )
+                    </when>
+                    <when test="planStatus == 2">
+                        AND NOT EXISTS (
+                            select 1 from sf_witness_notice n
+                            where n.internal_plan_id = p.plan_id
+                              and n.del_flag = '0'
+                        )
+                        AND p.plan_status in (1, 2, 3, 4, 5)
+                    </when>
+                    <when test="planStatus == 3">
+                        AND p.plan_status != 7
+                        AND EXISTS (
+                            select 1 from sf_witness_notice n
+                            where n.internal_plan_id = p.plan_id
+                              and n.del_flag = '0'
+                              and n.status = 0
+                        )
+                        AND NOT EXISTS (
+                            select 1 from sf_witness_notice n
+                            where n.internal_plan_id = p.plan_id
+                              and n.del_flag = '0'
+                              and n.status = 1
+                        )
+                    </when>
+                    <when test="planStatus == 4">
+                        AND p.plan_status != 7
+                        AND EXISTS (
+                            select 1 from sf_witness_notice n
+                            where n.internal_plan_id = p.plan_id
+                              and n.del_flag = '0'
+                              and n.status = 1
+                        )
+                    </when>
+                    <when test="planStatus == 5">
+                        AND p.plan_status != 7
+                        AND EXISTS (
+                            select 1 from sf_witness_notice n
+                            where n.internal_plan_id = p.plan_id
+                              and n.del_flag = '0'
+                        )
+                        AND NOT EXISTS (
+                            select 1 from sf_witness_notice n
+                            where n.internal_plan_id = p.plan_id
+                              and n.del_flag = '0'
+                              and n.status not in (2, 3)
+                        )
+                    </when>
+                    <otherwise>AND p.plan_status = #{planStatus}</otherwise>
+                </choose>
+            </if>
             <if test="jobNo != null and jobNo != ''">AND p.job_no like concat('%', #{jobNo}, '%')</if>
             <if test="projectName != null and projectName != ''">AND p.project_name like concat('%', #{projectName}, '%')</if>
             <if test="workAreaValue != null and workAreaValue != ''">
@@ -169,6 +235,21 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
           and p.job_no = #{jobNo}
     </select>
 
+    <select id="countActiveInternalWitnessPlansByJobNo" resultType="int">
+        select count(1)
+        from sf_internal_witness_plan p
+        where p.del_flag = '0'
+          and p.job_no = #{jobNo}
+    </select>
+
+    <select id="countIncompleteInternalWitnessPlansByJobNo" resultType="int">
+        select count(1)
+        from sf_internal_witness_plan p
+        where p.del_flag = '0'
+          and p.job_no = #{jobNo}
+          and (p.plan_status is null or p.plan_status != #{completedStatus})
+    </select>
+
     <insert id="insertInternalWitnessPlan" parameterType="com.liangyu.system.domain.SfInternalWitnessPlan" useGeneratedKeys="true" keyProperty="planId">
         insert into sf_internal_witness_plan(
             source_type, source_plan_id, source_detail_id, source_row_key, template_id, workflow_instance_id,
@@ -176,7 +257,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             plan_process_value, plan_process_name,
             witness_point_value, witness_point_name, witness_point_type, source_point_name,
             planned_witness_date, notice_work_days, notice_date, owner_user_id, owner_name,
-            plan_status, witness_result, is_ab, work_area_value, work_area_name,
+            plan_status, witness_result, is_over_point, is_ab, work_area_value, work_area_name,
             match_offset, online_flow_flag, responsible_area_json,
             reason, serial_no, witness_notice_date, ncr_no, linked_notice_no, linked_work_order_no, attachment_json,
             match_status, del_flag, remark,
@@ -188,7 +269,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             #{planProcessValue}, #{planProcessName},
             #{witnessPointValue}, #{witnessPointName}, #{witnessPointType}, #{sourcePointName},
             #{plannedWitnessDate}, #{noticeDays}, #{noticeDate}, #{ownerUserId}, #{ownerName},
-            #{planStatus}, #{witnessResult}, #{isAb}, #{workAreaValue}, #{workAreaName},
+            #{planStatus}, #{witnessResult}, #{isOverPoint}, #{isAb}, #{workAreaValue}, #{workAreaName},
             #{matchOffset}, #{onlineFlowFlag}, #{responsibleAreaJson},
             #{reason}, #{serialNo}, #{witnessNoticeDate}, #{ncrNo}, #{linkedNoticeNo}, #{linkedWorkOrderNo}, #{attachmentJson},
             #{matchStatus}, '0', #{remark},
@@ -225,6 +306,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             owner_name = #{ownerName},
             plan_status = #{planStatus},
             witness_result = #{witnessResult},
+            is_over_point = #{isOverPoint},
             is_ab = #{isAb},
             work_area_value = #{workAreaValue},
             work_area_name = #{workAreaName},

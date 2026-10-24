@@ -132,6 +132,17 @@ public class SfWorkContactController extends BaseController
         return success(workContactService.selectProjectOptions(contactScope, filter, keyword, selectedValue, pageNum, pageSize));
     }
 
+    /** 查询可关联的厂内见证计划，value 固定使用计划主键。 */
+    @PreAuthorize("@ss.hasAnyPermi('workContact:internalContact:query,workContact:internalContact:add,workContact:internalContact:edit,workContact:dqtUpload:handle')")
+    @GetMapping("/internalPlanOptions")
+    public AjaxResult internalPlanOptions(@RequestParam(required = false) String keyword,
+            @RequestParam(required = false) Long selectedValue,
+            @RequestParam(required = false) Integer pageNum,
+            @RequestParam(required = false) Integer pageSize)
+    {
+        return success(workContactService.selectInternalPlanOptions(keyword, selectedValue, pageNum, pageSize));
+    }
+
     /** 所有登录用户均可上传联系单附件；保存和流程办理仍由各业务接口鉴权。 */
     @Log(title = "工作联系单附件上传", businessType = BusinessType.INSERT)
     @PreAuthorize("isAuthenticated()")

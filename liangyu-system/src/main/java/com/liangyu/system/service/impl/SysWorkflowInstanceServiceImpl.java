@@ -2392,9 +2392,9 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
                 WorkflowTaskStatus.REJECTED.getCode(),
                 RECORD_TYPE_TASK, RECORD_TYPE_CC_NOTICE, READ_STATUS_UNREAD,
                 BusinessFormKey.RCA.code(), BusinessFormKey.WITNESS_NOTICE.code(),
-                BusinessFormKey.INTERNAL_WITNESS_PLAN.code(), SfInternalWitnessPlanStatus.EXECUTION_DONE.getCode(),
-                SfInternalWitnessPlanStatus.CANCELLED.getCode(), SfWitnessNoticeStatus.CLOSED.getCode(),
-                SfWitnessNoticeStatus.TERMINATED.getCode(), dayStart(-1), todayStart, dayStart(1),
+                BusinessFormKey.INTERNAL_WITNESS_PLAN.code(), SfInternalWitnessPlanStatus.MANUALLY_CLOSED.getCode(),
+                SfWitnessNoticeStatus.CLOSED.getCode(), SfWitnessNoticeStatus.TERMINATED.getCode(),
+                dayStart(-1), todayStart, dayStart(1),
                 monthStart(-1), monthStart(0), monthStart(1),
                 SysBusinessNotificationStatus.ACTIVE.getCode());
         SysWorkflowTask safeSummary = summary == null ? new SysWorkflowTask() : summary;

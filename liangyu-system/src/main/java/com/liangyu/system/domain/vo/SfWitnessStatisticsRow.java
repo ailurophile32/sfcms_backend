@@ -12,6 +12,7 @@ public class SfWitnessStatisticsRow
     private String componentName;
     private String witnessPoint;
     private Integer witnessResult;
+    private Integer isOverPoint;
     private Long noticeId;
     private String noticeNo;
     private String executionJson;

@@ -102,6 +102,15 @@ public class SfWitnessNoticeController extends BaseController
         return success(witnessNoticeService.createFromInternalPlan(planId, getUsername(), SecurityUtils.getUserId()));
     }
 
+    /** 保留历史通知快照，并从厂内计划当前值新建一张通知单。 */
+    @Log(title = "厂内见证计划再开通知单", businessType = BusinessType.INSERT)
+    @PreAuthorize("@ss.hasPermi('planManagement:witnessNotice:add')")
+    @PostMapping("/from-internal-plan/{planId}/reopen")
+    public AjaxResult reopenFromInternalPlan(@PathVariable Long planId)
+    {
+        return success(witnessNoticeService.reopenFromInternalPlan(planId, getUsername(), SecurityUtils.getUserId()));
+    }
+
     /** 厂内计划待发通知单节点办理入口；具体实例、节点和办理人由服务层再次校验。 */
     @Log(title = "厂内见证计划发通知单", businessType = BusinessType.INSERT)
     @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).INTERNAL_WITNESS_PLAN.code())")
