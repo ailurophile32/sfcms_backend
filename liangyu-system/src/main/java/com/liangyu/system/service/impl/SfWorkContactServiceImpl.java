@@ -114,6 +114,9 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
     @org.springframework.beans.factory.annotation.Autowired
     private com.liangyu.system.service.impl.SfImportTemplateService importTemplateService;
 
+    /** 导入模板版本，模板表头或结构变化时提升，文件名随之变为 {业务名}导入模板_v{版本}.xlsx。 */
+    private static final int IMPORT_TEMPLATE_VERSION = 1;
+
     private static final int FACTORY_SCOPE = 1;
     private static final int SUPPLIER_SCOPE = 0;
 
@@ -1078,7 +1081,8 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
     @Override
     public List<SfWorkContact> selectInternalProjectOptions(String filter)
     {
-        return workContactMapper.selectInternalProjectOptions(StringUtils.trimToNull(filter));
+        return workContactMapper.selectInternalProjectOptions(
+                StringUtils.trimToNull(OptionSearchUtils.normalizeFilter(filter)));
     }
 
     /**
@@ -1255,7 +1259,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
     @Override
     public void writeImportTemplate(HttpServletResponse response) throws IOException
     {
-        new ExcelUtil<>(SfWorkContactImportVo.class).importTemplateExcel(response, IMPORT_SHEET_NAME,
+        new ExcelUtil<>(SfWorkContactImportVo.class).importTemplateExcel(response, IMPORT_SHEET_NAME, "工作联系单", IMPORT_TEMPLATE_VERSION,
             workbook -> importTemplateService.decorate(workbook, "contact"));
     }
 

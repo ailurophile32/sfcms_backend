@@ -85,6 +85,11 @@ public class SfRcaReport extends BaseEntity
 
     /** 以下字段只承载本次查询或流程动作，不落业务表。 */
     private String workflowOpinion;
+    /** 本次问题登记提交是否明确选择 NCR 直接关闭，不持久化。 */
+    private Boolean directCloseNcr;
+    /** 当前编辑器读取的共享原因原值，用于并发修改校验，不落业务表。 */
+    private String originalDirectCause;
+    private String originalRootCause;
     private List<Long> additionalTargetAssigneeIds;
     private List<Long> executorUserIds;
     private String rollbackTargetNodeCode;

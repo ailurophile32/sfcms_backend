@@ -64,6 +64,9 @@ public class SysRoleController extends BaseController
     @org.springframework.beans.factory.annotation.Autowired
     private com.liangyu.system.service.impl.SfImportTemplateService importTemplateService;
 
+    /** 导入模板版本，模板表头或结构变化时提升，文件名随之变为 {业务名}导入模板_v{版本}.xlsx。 */
+    private static final int IMPORT_TEMPLATE_VERSION = 1;
+
     private static final String[] ROLE_EXCEL_FIELDS = { "roleName", "remark", "status" };
 
     @Autowired
@@ -169,7 +172,7 @@ public class SysRoleController extends BaseController
     public void importTemplate(HttpServletResponse response)
     {
         ExcelUtil<SysRole> util = roleExcelUtil();
-        util.importTemplateExcel(response, "角色数据", workbook -> importTemplateService.decorate(workbook, "role"));
+        util.importTemplateExcel(response, "角色数据", "角色管理", IMPORT_TEMPLATE_VERSION, workbook -> importTemplateService.decorate(workbook, "role"));
     }
 
     private static ExcelUtil<SysRole> roleExcelUtil()

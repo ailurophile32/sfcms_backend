@@ -306,6 +306,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         for update
     </select>
 
+    <select id="selectActiveWitnessNoticeByInternalPlanId" parameterType="Long" resultMap="SfWitnessNoticeResult">
+        <include refid="selectWitnessNoticeVo"/>
+        where n.internal_plan_id = #{internalPlanId} and n.del_flag = '0' and n.status != 3
+        order by n.notice_id desc limit 1
+    </select>
+
     <select id="selectOngoingWitnessNoticeByInternalPlanId" parameterType="Long" resultMap="SfWitnessNoticeResult">
         <include refid="selectWitnessNoticeVo"/>
         where n.internal_plan_id = #{internalPlanId} and n.del_flag = '0' and n.status in (0, 1)

@@ -21,6 +21,27 @@ import com.liangyu.common.exception.ServiceException;
  */
 class TableConfigurationRegistryTest
 {
+    /** 非 JSON 文本列同批注册；列表补列不能开放 JSON 或表单配置。 */
+    @Test
+    void textColumnsAreRegisteredWithoutJsonOrFormScopes()
+    {
+        Map<String, Set<String>> expected = Map.of(
+                "plan-internal-witness-plan", Set.of("remark"),
+                "system-dict-data", Set.of("cssClass", "listClass"),
+                "system-menu", Set.of("path", "query", "isFrame", "isCache", "parentName"));
+        expected.forEach((tableName, keys) -> {
+            assertTrue(TableConfigurationRegistry.getRegisteredColumnKeys(tableName).containsAll(keys));
+            for (String excluded : List.of("action", "formJson", "responsibleAreaJson"))
+            {
+                assertFalse(TableConfigurationRegistry.isRegisteredColumn(tableName, excluded));
+            }
+            assertFalse(TableConfigurationRegistry.requireDefinition(tableName)
+                    .supportsFormStage(TableConfigurationRegistry.FormStage.ADD));
+            assertFalse(TableConfigurationRegistry.requireDefinition(tableName)
+                    .supportsFormStage(TableConfigurationRegistry.FormStage.EDIT));
+        });
+    }
+
     private static final List<String> BUSINESS_MAIN_TABLES_WITH_STANDARD_AUDIT_COLUMNS = List.of(
             "basic-work-area-staff",
             "basic-witness-template",
@@ -90,11 +111,12 @@ class TableConfigurationRegistryTest
     void internalWitnessPlanRegistersCurrentBusinessColumns()
     {
         String tableName = "plan-internal-witness-plan";
-        assertEquals(Set.of("jobNo", "projectName", "productType", "planBasis", "componentName", "planProcessValue",
+        assertEquals(Set.of("jobNo", "projectName", "productType", "planBasis", "componentName", "isNuclear",
+                "planProcessValue",
                 "witnessPointValue", "witnessPointType", "sourcePointName", "plannedWitnessDate", "noticeDays", "noticeDate",
                 "ownerName", "sourceType", "planStatus", "workAreaValue", "planFinishDate", "witnessResult",
                 "isAb", "serialNo", "witnessNoticeDate", "ncrNo", "linkedNoticeNo", "linkedWorkOrderNo",
-                "reason", "onlineFlowFlag", "createBy", "createTime", "updateBy", "updateTime"),
+                "reason", "onlineFlowFlag", "remark", "createBy", "createTime", "updateBy", "updateTime"),
                 TableConfigurationRegistry.getRegisteredColumnKeys(tableName));
         assertFalse(TableConfigurationRegistry.isRegisteredColumn(tableName, "action"));
         assertFalse(TableConfigurationRegistry.isRegisteredColumn(tableName, "__sfj_table_filler__"));
@@ -108,6 +130,8 @@ class TableConfigurationRegistryTest
     {
         assertTrue(TableConfigurationRegistry.isRegisteredColumn(
                 "basic-supervision-agreement", "productType"));
+        assertTrue(TableConfigurationRegistry.isRegisteredColumn(
+                "basic-supervision-agreement", "isNuclear"));
         assertTrue(TableConfigurationRegistry.isRegisteredColumn(
                 "plan-nuclear-quality-plan", "productType"));
         assertTrue(TableConfigurationRegistry.isRegisteredColumn(
@@ -190,6 +214,7 @@ class TableConfigurationRegistryTest
                 "system-workflow-log",
                 "knowledge-base-document-archive",
                 "system-auth-audit",
+                "system-mail-task",
                 "knowledge-base-documents",
                 "overlay-nuclear-witness-candidates",
                 "overlay-nuclear-witness-preview",
@@ -238,6 +263,16 @@ class TableConfigurationRegistryTest
         assertFalse(TableConfigurationRegistry.isRegisteredColumn("system-auth-audit", "detail"));
     }
 
+    @Test
+    void mailTaskRegistersExactlyReadOnlyBusinessColumns()
+    {
+        assertEquals(Set.of("businessNo", "businessName", "mailType", "recipientName", "recipientEmail",
+                "mailStatus", "attemptCount", "createTime", "updateTime", "statusReason", "subject"),
+            TableConfigurationRegistry.getRegisteredColumnKeys("system-mail-task"));
+        assertFalse(TableConfigurationRegistry.isRegisteredColumn("system-mail-task", "action"));
+        assertFalse(TableConfigurationRegistry.isRegisteredColumn("system-mail-task", "bodyHtml"));
+    }
+
     /** 两个重点明细使用稳定表名，部套件工序只允许真实业务字段。 */
     @Test
     void componentDetailRegistersOnlyBusinessColumns()
@@ -250,7 +285,7 @@ class TableConfigurationRegistryTest
     }
 
     @Test
-    void dictDataRegistersOnlySevenListBusinessColumns()
+    void dictDataRegistersListBusinessColumnsIncludingStyles()
     {
         Set<String> expectedColumnKeys = Set.of(
                 "dictCode",
@@ -262,7 +297,7 @@ class TableConfigurationRegistryTest
                 "createTime",
                 "dictType",
                 "isDefault",
-                "updateTime");
+                "updateTime", "cssClass", "listClass");
 
         assertEquals(expectedColumnKeys,
                 TableConfigurationRegistry.getRegisteredColumnKeys("system-dict-data"));
@@ -368,9 +403,7 @@ class TableConfigurationRegistryTest
                 "meetingTitle",
                 "sourceFileName",
                 "manufacturingPlanCount",
-                "createTime", "meetingDate", "actionItemCount", "externalServiceCount",
-                "equipmentRepairCount", "staffCapabilityCount", "remark", "updateTime",
-                "createBy", "updateBy"),
+                "createTime", "meetingDate", "remark", "updateTime", "createBy", "updateBy"),
                 table.listColumnKeys());
         assertEquals(Set.of(
                 "planCycle",
@@ -400,6 +433,14 @@ class TableConfigurationRegistryTest
                 "plan-production-schedule", "meetingDate"));
         assertFalse(TableConfigurationRegistry.requireListColumn(
                 "plan-production-schedule", "meetingDate").defaultVisible());
+        assertFalse(TableConfigurationRegistry.isRegisteredColumn(
+                "plan-production-schedule", "actionItemCount"));
+        assertFalse(TableConfigurationRegistry.isRegisteredColumn(
+                "plan-production-schedule", "externalServiceCount"));
+        assertFalse(TableConfigurationRegistry.isRegisteredColumn(
+                "plan-production-schedule", "equipmentRepairCount"));
+        assertFalse(TableConfigurationRegistry.isRegisteredColumn(
+                "plan-production-schedule", "staffCapabilityCount"));
 
         TableConfigurationRegistry.FormFieldDefinition meetingDate =
                 TableConfigurationRegistry.requireFormField(
@@ -625,7 +666,7 @@ class TableConfigurationRegistryTest
                 TableConfigurationRegistry.getRegisteredColumnKeys("overlay-nuclear-witness-candidates"));
         assertEquals(Set.of("componentName", "planProcessValue", "sourcePointName", "sourcePointType", "witnessPointName"),
                 TableConfigurationRegistry.getRegisteredColumnKeys("overlay-nuclear-witness-preview"));
-        assertEquals(Set.of("matchedPlanSourceLabel", "workAreaValue", "componentName", "witnessPointValue", "planProcessValue", "matchOffset", "planFinishDate", "plannedWitnessDate"),
+        assertEquals(Set.of("matchedPlanSourceLabel", "workAreaValue", "componentName", "witnessPointValue", "planProcessValue", "matchOffset", "planStartDate", "planFinishDate", "plannedWitnessDate"),
                 TableConfigurationRegistry.getRegisteredColumnKeys("overlay-agreement-witness-candidates"));
         assertEquals(Set.of("revision", "planTitle", "createBy", "createTime"),
                 TableConfigurationRegistry.getRegisteredColumnKeys("overlay-nuclear-quality-versions"));

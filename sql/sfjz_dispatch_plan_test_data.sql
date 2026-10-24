@@ -32,11 +32,10 @@ WHERE plan_cycle IN ('2026-07-M03-T01', '2026-07-M03-T02')
 -- 2) 有制造作业计划明细的调度计划，用于列表、详情、复制、编辑和删除验证。
 INSERT INTO `sf_dispatch_plan`
     (plan_cycle, meeting_title, source_file_name, manufacturing_plan_count,
-     action_item_count, external_service_count, equipment_repair_count, staff_capability_count,
      del_flag, create_by, create_time, update_by, update_time, remark)
 VALUES
     ('2026-07-M03-T01', 'M-03测试-7月第二周调度会纪要',
-     'M-03生产调度计划导入测试数据.xlsx', 6, 2, 2, 1, 2,
+     'M-03生产调度计划导入测试数据.xlsx', 6,
      '0', 'admin', NOW(), 'admin', NOW(),
      '覆盖台账查询、详情明细、导入日志、复制草稿和软删除验证');
 
@@ -80,19 +79,17 @@ VALUES
 -- 3) 无制造作业计划明细的调度计划，用于详情页“暂无数据”提示验证。
 INSERT INTO `sf_dispatch_plan`
     (plan_cycle, meeting_title, source_file_name, manufacturing_plan_count,
-     action_item_count, external_service_count, equipment_repair_count, staff_capability_count,
      del_flag, create_by, create_time, update_by, update_time, remark)
 VALUES
     ('2026-07-M03-T02', 'M-03测试-无明细调度会纪要',
-     'M-03无明细测试.xlsx', 0, 0, 0, 0, 0,
+     'M-03无明细测试.xlsx', 0,
      '0', 'admin', NOW(), 'admin', NOW(),
      '用于验证详情页无明细时明确提示暂无数据');
 
 -- ----------------------------
 -- 验证用查询（可选，手动执行）
 -- ----------------------------
--- SELECT plan_id, plan_cycle, meeting_title, source_file_name, manufacturing_plan_count,
---        action_item_count, external_service_count, equipment_repair_count, staff_capability_count, del_flag
+-- SELECT plan_id, plan_cycle, meeting_title, source_file_name, manufacturing_plan_count, del_flag
 --   FROM sf_dispatch_plan
 --  WHERE plan_cycle IN ('2026-07-M03-T01', '2026-07-M03-T02')
 --  ORDER BY plan_cycle, plan_id;

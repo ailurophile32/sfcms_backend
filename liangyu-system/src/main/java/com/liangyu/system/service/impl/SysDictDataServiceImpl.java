@@ -35,6 +35,8 @@ public class SysDictDataServiceImpl implements ISysDictDataService
             new Column<SysDictData>("dictCode", "字典编码", 160, SysDictData::getDictCode),
             new Column<SysDictData>("dictLabel", "字典标签", 160, SysDictData::getDictLabel),
             new Column<SysDictData>("dictValue", "字典键值", 160, SysDictData::getDictValue),
+            new Column<SysDictData>("cssClass", "样式属性", 180, SysDictData::getCssClass),
+            new Column<SysDictData>("listClass", "回显样式", 140, SysDictData::getListClass),
             new Column<SysDictData>("dictSort", "字典排序", 160, SysDictData::getDictSort),
             new Column<SysDictData>("status", "状态", 160, row -> selectDictLabel("sys_normal_disable", row.getStatus())),
             new Column<SysDictData>("remark", "备注", 160, SysDictData::getRemark),

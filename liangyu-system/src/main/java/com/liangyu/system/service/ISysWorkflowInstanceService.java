@@ -86,6 +86,9 @@ public interface ISysWorkflowInstanceService
     SysWorkflowInstance appendCurrentNodeAssignees(Long instanceId, int expectedNodeIndex, List<Long> userIds,
             Long operatorUserId, String updateBy);
 
+    /** 锁定 RCA 分析节点并返回当前真实办理人，供协填完成通知使用。 */
+    List<SysWorkflowTask> selectCurrentRcaAnalysisHandlers(Long instanceId, int expectedNodeIndex);
+
     /** Appends notification-only records for current-node fill participants without granting workflow handling rights. */
     SysWorkflowInstance appendCurrentNodeNotices(Long instanceId, int expectedNodeIndex, List<Long> userIds,
             String actionCode, String remark, Long operatorUserId, String updateBy);

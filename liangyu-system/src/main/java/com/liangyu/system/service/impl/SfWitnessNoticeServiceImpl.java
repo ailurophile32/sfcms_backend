@@ -22,6 +22,7 @@ import com.liangyu.system.domain.vo.SfWitnessNoticeCurrentViewExportRequest;
 import com.liangyu.system.domain.vo.SfWitnessNoticeCandidatePlan;
 import com.liangyu.system.domain.vo.SfWitnessNoticeExportVo;
 import com.liangyu.system.enums.BusinessFormKey;
+import com.liangyu.system.enums.BusinessYesNo;
 import com.liangyu.system.enums.SfInternalWitnessPlanSourceType;
 import com.liangyu.system.enums.SfInternalWitnessPlanStatus;
 import com.liangyu.system.enums.SfSupplierWitnessPlanStatus;
@@ -61,6 +62,115 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
 {
+    @Autowired
+    private com.liangyu.system.service.SfWitnessMaterialService materialService;
+    @Autowired
+    private com.liangyu.system.service.SfMeteringReportClient meteringReportClient;
+
+    /** 查询并形成待保存报告副本；每次查询都执行当前节点权限检查。 */
+    @Override
+    public JSONObject queryMeteringReport(Long noticeId, Long userId, String username, String gaugeNo)
+    {
+        requireExecutionOperator(requireExisting(noticeId), userId);
+        return materialService.report(noticeId, userId, username, meteringReportClient.fetch(gaugeNo));
+    }
+
+    /** 文件上传与整单保存使用同一执行节点权限，避免只依赖页面禁用状态。 */
+    @Override
+    public JSONObject uploadSiteMaterial(Long noticeId, Long userId, String username,
+            org.springframework.web.multipart.MultipartFile file)
+    {
+        SfWitnessNotice notice = requireExisting(noticeId);
+        requireExecutionOperator(notice, userId);
+        return materialService.upload(noticeId, userId, username, file);
+    }
+
+    private boolean isExecutionNode(SfWitnessNotice notice)
+    {
+        if (notice.getWorkflowInstanceId() == null) return false;
+        SysWorkflowInstance instance = requireWorkflowInstance(notice);
+        JSONArray nodes = readNodes(instance.getConfigSnapshot());
+        int index = currentNodeIndex(instance);
+        return index >= 0 && index < nodes.size()
+                && containsText(nodes.getJSONObject(index).getJSONArray("sectionKeys"), "exec_entry");
+    }
+
+    private void requireExecutionOperator(SfWitnessNotice notice, Long userId)
+    {
+        requireEditable(notice);
+        if (!isExecutionNode(notice)) throw new ServiceException("只有当前执行节点可修改现场资料和量具报告");
+        requireCanOperate(notice, userId, "修改执行资料");
+    }
+
+    /** 整单请求仅允许执行办理人改变现场资料；回执将客户端元数据替换为服务端事实。 */
+    private void protectExecutionMaterials(SfWitnessNotice incoming, SfWitnessNotice previous, Long userId)
+    {
+        JSONArray oldAttachments = JSON.parseArray(defaultJsonArray(previous.getAttachmentJson()));
+        JSONArray attachments = incoming.getAttachmentJson() == null ? oldAttachments
+                : JSON.parseArray(defaultJsonArray(incoming.getAttachmentJson()));
+        JSONArray oldSite = siteMaterials(oldAttachments);
+        JSONArray site = siteMaterials(attachments);
+        if (!oldSite.equals(site))
+        {
+            requireExecutionOperator(previous, userId);
+            JSONArray resolved = materialService.resolve(previous.getNoticeId(), userId, site, oldSite);
+            attachments.removeIf(value -> value instanceof JSONObject item && "exec_site".equals(item.getString("sectionKey")));
+            attachments.addAll(resolved);
+        }
+        incoming.setAttachmentJson(attachments.toJSONString());
+        JSONObject oldExecution = parseJsonObject(previous.getExecutionJson(), "见证执行信息");
+        JSONObject execution = incoming.getExecutionJson() == null ? oldExecution
+                : parseJsonObject(incoming.getExecutionJson(), "见证执行信息");
+        JSONArray oldReports = oldExecution.getJSONArray("gaugeReports");
+        if (oldReports == null) oldReports = new JSONArray();
+        JSONArray reports = execution.getJSONArray("gaugeReports");
+        if (reports == null) reports = oldReports;
+        if (!reports.equals(oldReports))
+        {
+            requireExecutionOperator(previous, userId);
+            if (reports.size() > 50) throw new ServiceException("最多关联50件量具");
+            JSONArray resolved = new JSONArray();
+            Set<String> numbers = new HashSet<>();
+            for (int i = 0; i < reports.size(); i++)
+            {
+                JSONObject row = reports.getJSONObject(i);
+                String no = row == null ? "" : trim(row.getString("gaugeNo"));
+                if (no.isEmpty()) continue;
+                if (no.length() > 100 || !numbers.add(no)) throw new ServiceException("量具编号过长或重复");
+                if (StringUtils.isEmpty(row.getString("uid")))
+                {
+                    JSONObject pending = new JSONObject();
+                    pending.put("gaugeNo", no);
+                    resolved.add(pending);
+                }
+                else
+                {
+                    if (!"exec_report".equals(row.getString("sectionKey")))
+                        throw new ServiceException("量具报告引用无效，请重新查询");
+                    JSONArray one = new JSONArray();
+                    one.add(row);
+                    resolved.addAll(materialService.resolve(previous.getNoticeId(), userId, one, oldReports));
+                }
+            }
+            reports = resolved;
+        }
+        if (!reports.isEmpty() || execution.containsKey("gaugeReports")) execution.put("gaugeReports", reports);
+        // 执行正文也只能在执行节点修改，其他节点整单提交必须保留已保存的执行事实。
+        incoming.setExecutionJson(isExecutionNode(previous) ? execution.toJSONString() : previous.getExecutionJson());
+        if (!isExecutionNode(previous)) incoming.setWitnessResult(previous.getWitnessResult());
+    }
+
+    private JSONArray siteMaterials(JSONArray attachments)
+    {
+        JSONArray result = new JSONArray();
+        for (int i = 0; i < attachments.size(); i++)
+        {
+            JSONObject item = attachments.getJSONObject(i);
+            if (item != null && "exec_site".equals(item.getString("sectionKey"))) result.add(item);
+        }
+        return result;
+    }
+
     private static final Integer FORM_KEY = BusinessFormKey.WITNESS_NOTICE.code();
     private static final Integer INTERNAL_FORM_KEY = BusinessFormKey.INTERNAL_WITNESS_PLAN.code();
     private static final Integer SOURCE_READY = SfInternalWitnessPlanStatus.NOTICE_READY.getCode();
@@ -685,6 +795,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         {
             throw new ServiceException("当前用户没有对应按钮权限，不能编辑");
         }
+        protectExecutionMaterials(notice, old, userId);
         mergeStableFields(notice, old);
         normalize(notice);
         syncSupplierWitnessFromSource(notice);
@@ -1194,9 +1305,16 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         return notice;
     }
 
-    /** 核电质量计划来源，或签订情况为核电MQCP（与供方计划判定核电同一编码）的厂内计划视为核电。 */
+    /**
+     * 以厂内计划上的“是否核电”为准（用户可在计划上手工修改）；
+     * 升级前未回填的空值仍按核电计划来源或签订情况为核电MQCP兜底。
+     */
     private static boolean isNuclearSource(SfInternalWitnessPlan source)
     {
+        if (source.getIsNuclear() != null)
+        {
+            return Objects.equals(source.getIsNuclear(), BusinessYesNo.YES.getCode());
+        }
         return Objects.equals(source.getSourceType(), SfInternalWitnessPlanSourceType.NUCLEAR_PLAN.getCode())
                 || Objects.equals(source.getPlanBasis(), NUCLEAR_PLAN_BASIS);
     }
@@ -1268,6 +1386,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
             return current;
         }
         JSONObject before = current.getWorkflowInstanceId() == null ? null : WorkflowBusinessFormAudit.capture(current);
+        protectExecutionMaterials(incoming, current, userId);
         mergeStableFields(incoming, current);
         normalize(incoming);
         syncSupplierWitnessFromSource(incoming);
@@ -1658,6 +1777,13 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
     /** 保存允许不完整草稿，只有提交时按当前业务节点校验原型必填项。 */
     private void validateCurrentStage(SfWitnessNotice notice)
     {
+        if (isExecutionNode(notice))
+        {
+            JSONArray reports = parseJsonObject(notice.getExecutionJson(), "见证执行信息").getJSONArray("gaugeReports");
+            if (reports != null) for (int i = 0; i < reports.size(); i++)
+                if (StringUtils.isEmpty(reports.getJSONObject(i).getString("uid")))
+                    throw new ServiceException("请查询量具报告后提交，或移除未关联的量具编号");
+        }
         int stage = notice.getStage() == null ? STAGE_ENTRY : notice.getStage();
         if (stage == STAGE_ENTRY)
         {

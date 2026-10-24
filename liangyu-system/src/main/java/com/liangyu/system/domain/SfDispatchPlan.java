@@ -15,7 +15,7 @@ import tools.jackson.databind.annotation.JsonDeserialize;
 /**
  * 生产调度计划台账对象 sf_dispatch_plan。
  *
- * 功能职责：承载调度周期、纪要标题、来源文件、导入统计和软删除状态等台账字段。
+ * 功能职责：承载调度周期、纪要标题、来源文件、制造作业计划数量和软删除状态等台账字段。
  * 输入：页面查询条件、导入建账信息、复制草稿和编辑表单。
  * 输出：生产调度计划列表、详情、导出数据和复制草稿。
  * 约束：同一调度周期和纪要标题仅允许一条未删除记录，唯一性由 Service 层按 del_flag='0' 校验。
@@ -56,22 +56,6 @@ public class SfDispatchPlan extends BaseEntity
     /** 制造作业计划数量 */
     @Excel(name = "制造作业计划数量", cellType = ColumnType.NUMERIC)
     private Integer manufacturingPlanCount;
-
-    /** 行动项数量 */
-    @Excel(name = "行动项数量", cellType = ColumnType.NUMERIC)
-    private Integer actionItemCount;
-
-    /** 外部服务数量 */
-    @Excel(name = "外部服务数量", cellType = ColumnType.NUMERIC)
-    private Integer externalServiceCount;
-
-    /** 设备修理数量 */
-    @Excel(name = "设备修理数量", cellType = ColumnType.NUMERIC)
-    private Integer equipmentRepairCount;
-
-    /** 人员能力数量 */
-    @Excel(name = "人员能力数量", cellType = ColumnType.NUMERIC)
-    private Integer staffCapabilityCount;
 
     /** 删除标记：0未删除，删除后写入本行计划ID */
     private String delFlag;

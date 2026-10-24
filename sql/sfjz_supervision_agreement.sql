@@ -9,6 +9,7 @@ CREATE TABLE IF NOT EXISTS `sf_supervision_agreement` (
   `factory_job_no_capacity` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL COMMENT '厂内工号及容量',
   `schedule_p1` date NULL DEFAULT NULL COMMENT '排产情况（P1）',
   `product_type` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '见证点模板产品类型；历史数据允许为空',
+  `is_nuclear` tinyint unsigned NOT NULL DEFAULT 0 COMMENT '是否核电（0否 1是）',
   `project_name` varchar(200) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL COMMENT '项目名称',
   `agreement_status` tinyint unsigned NULL DEFAULT NULL COMMENT '签订情况（0监造协议已签订 1监造协议待签订 2监造协议洽谈中 3无监造 4核电MQCP 5项目MPP由服务事业部负责 6预投工号事业部负责）',
   `supervisor_party` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '' COMMENT '监理方编码（0CNPEC监理 1电能北京 2西安热工院 3国家能源 4中核监理 5中煤工程咨询监理 6北京中唐电监理 7北京华电万方 8北京华电监理）',

@@ -10,6 +10,13 @@ import java.util.List;
 
 public interface ISfWitnessNoticeService
 {
+    /** 当前执行节点办理人上传现场资料，返回待保存附件回执。 */
+    JSONObject uploadSiteMaterial(Long noticeId, Long userId, String username,
+            org.springframework.web.multipart.MultipartFile file);
+
+    /** 当前执行办理人按编号查询报告并生成固定版本副本。 */
+    JSONObject queryMeteringReport(Long noticeId, Long userId, String username, String gaugeNo);
+
     JSONObject selectWitnessNoticeMeta(boolean includeWorkflow, Long userId);
 
     List<SfWitnessNotice> selectWitnessNoticeList(SfWitnessNotice notice);

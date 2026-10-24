@@ -875,13 +875,21 @@ public class ExcelUtil<T>
         importTemplateExcel(response, sheetName, StringUtils.EMPTY);
     }
 
-    /** 只增强本次导入模板；装饰器在固定表头生成后追加说明和实时参考，不影响导出。 */
-    public void importTemplateExcel(HttpServletResponse response, String sheetName,
+    /**
+     * 只增强本次导入模板；装饰器在固定表头生成后追加说明和实时参考，不影响导出。
+     * Sheet 名与文件业务名分开传入：Sheet 名属于导入解析契约不随意改动，文件名统一按菜单名和模板版本命名。
+     *
+     * @param sheetName 数据工作表名称
+     * @param businessName 文件名使用的菜单中文业务名称
+     * @param version 模板版本，从 1 开始
+     * @param decorator 模板增强逻辑
+     */
+    public void importTemplateExcel(HttpServletResponse response, String sheetName, String businessName, int version,
         java.util.function.Consumer<Workbook> decorator)
     {
         response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
         response.setCharacterEncoding("utf-8");
-        FileUtils.setImportTemplateResponseHeader(response, sheetName);
+        FileUtils.setImportTemplateResponseHeader(response, businessName, version);
         this.init(null, sheetName, StringUtils.EMPTY, Type.IMPORT);
         try
         {
@@ -910,7 +918,8 @@ public class ExcelUtil<T>
     {
         response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
         response.setCharacterEncoding("utf-8");
-        FileUtils.setImportTemplateResponseHeader(response, sheetName);
+        // 通用若依入口没有模块版本信息，按首版命名；业务模块应使用带版本参数的重载。
+        FileUtils.setImportTemplateResponseHeader(response, sheetName, 1);
         this.init(null, sheetName, title, Type.IMPORT);
         exportExcel(response);
     }

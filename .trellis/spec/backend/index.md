@@ -18,6 +18,7 @@ This directory contains guidelines for backend development. Fill in each file wi
 | [Database Guidelines](./database-guidelines.md) | ORM patterns, queries, migrations | In progress |
 | [Knowledge Hot Search](./knowledge-hot-search.md) | Search counting, rolling popularity, auxiliary failure isolation and safe migration | In use |
 | [Module Metadata Contracts](./module-metadata-contracts.md) | Five-menu metadata, Excel, composite-key, and attachment contracts | In use |
+| [RCA Assist Fill Timeout](./rca-assist-fill-timeout.md) | Frozen invitation deadlines and notification-setting contract | In use |
 | [Error Handling](./error-handling.md) | Error types, handling strategies | To fill |
 | [Quality Guidelines](./quality-guidelines.md) | Code standards, forbidden patterns | To fill |
 | [Logging Guidelines](./logging-guidelines.md) | Structured logging, log levels | To fill |

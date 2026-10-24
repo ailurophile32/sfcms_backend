@@ -1,25 +1,18 @@
 package com.liangyu.web.controller.system;
 
 import java.io.IOException;
-import java.net.HttpURLConnection;
-import java.net.URI;
-import java.net.URLConnection;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import java.util.Date;
 import java.util.List;
 import java.util.Set;
-import java.util.concurrent.TimeUnit;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.util.UriComponentsBuilder;
 import com.liangyu.common.constant.Constants;
 import com.liangyu.common.core.domain.AjaxResult;
 import com.liangyu.common.core.domain.entity.SysDept;
@@ -27,16 +20,14 @@ import com.liangyu.common.core.domain.entity.SysMenu;
 import com.liangyu.common.core.domain.entity.SysUser;
 import com.liangyu.common.core.domain.model.LoginBody;
 import com.liangyu.common.core.domain.model.LoginUser;
-import com.liangyu.common.core.redis.RedisCache;
 import com.liangyu.common.utils.DateUtils;
 import com.liangyu.common.utils.SecurityUtils;
 import com.liangyu.common.utils.StringUtils;
-import com.liangyu.common.utils.uuid.IdUtils;
 import com.liangyu.framework.web.service.SysLoginService;
 import com.liangyu.framework.web.service.SysPermissionService;
-import com.liangyu.framework.web.service.SsoTicketService;
 import com.liangyu.framework.web.service.TokenService;
 import com.liangyu.framework.web.service.AuthAuditRecorder;
+import com.liangyu.framework.security.AuthCookieUtils;
 import com.liangyu.system.domain.vo.RouterVo;
 import com.liangyu.system.service.ISysDeptService;
 import com.liangyu.system.service.ISysMenuService;
@@ -51,7 +42,6 @@ import com.liangyu.system.service.IWorkflowDynamicPermissionService;
 @RestController
 public class SysLoginController
 {
-    private static final int IIS_CONNECT_TIMEOUT_MS = 1500;
     private static final String PASSWORD_CHAR_TYPE = "0";
     private static final int INIT_PASSWORD_MODIFY = 1;
     private static final int PASSWORD_VALIDATE_DAYS = 0;
@@ -78,32 +68,22 @@ public class SysLoginController
     private IWorkflowDynamicPermissionService workflowDynamicPermissionService;
 
     @Autowired
-    private SsoTicketService ssoTicketService;
-
-    @Autowired
-    private RedisCache redisCache;
-
-    @Autowired
     private AuthAuditRecorder auditRecorder;
-
-    @Value("${sso.iis-check-url:}")
-    private String iisCheckUrl;
 
     @Value("${sso.frontend-login-path:/user/login}")
     private String frontendLoginPath;
 
-    @Value("${sso.enabled:true}")
-    private boolean ssoEnabled = true;
-
-    private static final String SSO_CODE_PREFIX = "sso_login_code:";
+    @Value("${sso.enabled:false}")
+    private boolean ssoEnabled;
 
     /**
-     * 兼容误访问后端登录接口页面的场景，引导到前端登录页。
+     * GET 登录入口引导到前端账号密码模式，避免页面自动发起 SSO。
      */
     @GetMapping("/login")
     public void loginPage(HttpServletResponse response) throws IOException
     {
-        response.sendRedirect(frontendLoginUrl());
+        response.sendRedirect(UriComponentsBuilder.fromUriString(frontendLoginUrl())
+                .replaceQueryParam("mode", "password").build(true).toUriString());
     }
 
     /**
@@ -113,121 +93,48 @@ public class SysLoginController
      * @return 结果
      */
     @PostMapping("/login")
-    public AjaxResult login(@RequestBody LoginBody loginBody)
+    public AjaxResult login(@RequestBody LoginBody loginBody, HttpServletRequest request, HttpServletResponse response)
     {
         AjaxResult ajax = AjaxResult.success();
         // 生成令牌
         String token = loginService.login(loginBody.getUsername(), loginBody.getPassword(), loginBody.getCode(),
                 loginBody.getUuid());
         ajax.put(Constants.TOKEN, token);
+        response.setHeader("Cache-Control", "no-store");
+        AuthCookieUtils.writeToken(request, response, token);
         return ajax;
     }
 
+    /** 客户上游负责保证 AUTH_USER 可信；只读取 Cookie 工号，复用现有用户校验及 JWT 签发。 */
     @PostMapping("/sso/login")
-    public AjaxResult ssoLogin(@CookieValue(value = "AUTH_USER", required = false) String authUser)
+    public AjaxResult ssoLogin(HttpServletRequest request, HttpServletResponse response)
     {
-        if (!ssoEnabled) return AjaxResult.error("SSO is disabled");
-        AjaxResult ajax = AjaxResult.success();
-        String token = loginService.ssoLogin(authUser);
-        ajax.put(Constants.TOKEN, token);
-        return ajax;
-    }
-
-    @GetMapping("/sso/start")
-    public void ssoStart(@RequestParam(value = "redirect", required = false) String redirect,
-            HttpServletRequest request, HttpServletResponse response) throws IOException
-    {
-        if (!ssoEnabled)
+        response.setHeader("Cache-Control", "no-store");
+        if (!ssoEnabled) return ssoUnavailable(response);
+        String account = AuthCookieUtils.readCookie(request, "AUTH_USER");
+        if (!AuthCookieUtils.isSameOriginRequest(request) || StringUtils.isBlank(account)
+                || account.length() > 64 || account.chars().anyMatch(Character::isISOControl))
         {
-            response.sendRedirect(failedLoginUrl("SSO is disabled"));
-            return;
+            auditRecorder.ssoStageFailure("单点登录Cookie缺失或请求来源无效");
+            response.setStatus(403);
+            return AjaxResult.error(403, "未识别到有效的域账号，请用账号密码登录");
         }
-        if (StringUtils.isEmpty(iisCheckUrl))
+        // 本地用户认证结果已有统一审计，不能在外层重复记录同一次失败。
+        final String token;
+        try { token = loginService.ssoLogin(account); }
+        catch (RuntimeException failure)
         {
-            auditRecorder.ssoStageFailure("单点登录服务未配置");
-            response.sendRedirect(failedLoginUrl("SSO not configured"));
-            return;
-        }
-        if (!canConnectIis())
-        {
-            auditRecorder.ssoStageFailure("单点登录服务无法连接");
-            response.sendRedirect(failedLoginUrl("SSO服务无法连接"));
-            return;
-        }
-        String callback = publicOrigin(request) + callbackPath(request);
-        String returnUrl = callback + "?redirect=" + encode(safeRedirect(redirect));
-        String separator = iisCheckUrl.contains("?") ? "&" : "?";
-        response.sendRedirect(iisCheckUrl + separator + "returnUrl=" + encode(returnUrl));
-    }
-
-    @GetMapping("/sso/callback")
-    public void ssoCallback(@RequestParam(value = "ticket", required = false) String ticket,
-            @RequestParam(value = "redirect", required = false) String redirect,
-            HttpServletResponse response) throws IOException
-    {
-        if (!ssoEnabled)
-        {
-            response.sendRedirect(failedLoginUrl("SSO is disabled"));
-            return;
-        }
-        boolean authenticationStarted = false;
-        boolean authenticated = false;
-        try
-        {
-            String userName = ssoTicketService.parseUserName(ticket);
-            authenticationStarted = true;
-            String token = loginService.ssoLogin(userName);
-            authenticated = true;
-            String code = IdUtils.fastSimpleUUID();
-            redisCache.setCacheObject(SSO_CODE_PREFIX + code, token, 2, TimeUnit.MINUTES);
-            response.sendRedirect(successLoginUrl(code, safeRedirect(redirect)));
-        }
-        catch (Exception e)
-        {
-            // 用户认证异常已由服务记录；这里只补充边界阶段，避免同一次异常双写。
-            if (!authenticationStarted) auditRecorder.ssoStageFailure("单点登录票据校验失败");
-            else if (authenticated) auditRecorder.ssoStageFailure("单点登录凭证交接失败");
-            response.sendRedirect(failedLoginUrl(e.getMessage()));
-        }
-    }
-
-    @PostMapping("/sso/exchange")
-    public AjaxResult ssoExchange(@RequestParam("code") String code)
-    {
-        if (!ssoEnabled) return AjaxResult.error("SSO is disabled");
-        try {
-            return exchangeSsoCode(code);
-        } catch (RuntimeException failure) {
-            auditRecorder.ssoStageFailure("单点登录凭证交换处理失败");
+            AuthCookieUtils.clearToken(request, response);
             throw failure;
         }
+        AuthCookieUtils.writeToken(request, response, token);
+        return AjaxResult.success().put(Constants.TOKEN, token);
     }
 
-    /** 保持原凭证交换返回行为，外层仅补记存储读取/消费失败，不泄露 code。 */
-    private AjaxResult exchangeSsoCode(String code)
+    private AjaxResult ssoUnavailable(HttpServletResponse response)
     {
-        String key = SSO_CODE_PREFIX + StringUtils.trim(code);
-        String token = redisCache.getCacheObject(key);
-        if (StringUtils.isEmpty(token))
-        {
-            auditRecorder.ssoStageFailure("单点登录交换凭证已失效");
-            return AjaxResult.error("SSO login expired");
-        }
-        redisCache.deleteObject(key);
-        AjaxResult ajax = AjaxResult.success();
-        ajax.put(Constants.TOKEN, token);
-        return ajax;
-    }
-
-    private String successLoginUrl(String code, String redirect)
-    {
-        return frontendLoginUrl() + "?ssoCode=" + encode(code) + "&redirect=" + encode(redirect);
-    }
-
-    private String failedLoginUrl(String message)
-    {
-        String text = StringUtils.isEmpty(message) ? "SSO login failed" : message;
-        return frontendLoginUrl() + "?sso=failed&msg=" + encode(text);
+        response.setStatus(503);
+        return AjaxResult.error(503, "单点登录未启用，请用账号密码登录");
     }
 
     /**
@@ -236,96 +143,18 @@ public class SysLoginController
     private String frontendLoginUrl()
     {
         String loginPath = StringUtils.trim(frontendLoginPath);
-        if (StringUtils.isEmpty(loginPath) || "/login".equals(loginPath))
+        if (StringUtils.isEmpty(loginPath))
         {
             return "/user/login";
         }
-        if (loginPath.endsWith("/login") && !loginPath.endsWith("/user/login"))
+        UriComponentsBuilder builder = UriComponentsBuilder.fromUriString(loginPath);
+        String path = builder.build(true).getPath();
+        if (path != null && path.endsWith("/login") && !path.endsWith("/user/login"))
         {
-            return loginPath.substring(0, loginPath.length() - "/login".length()) + "/user/login";
+            return builder.replacePath(path.substring(0, path.length() - "/login".length())
+                    + "/user/login").build(true).toUriString();
         }
         return loginPath;
-    }
-
-    private boolean canConnectIis()
-    {
-        try
-        {
-            URLConnection connection = URI.create(iisCheckUrl).toURL().openConnection();
-            connection.setConnectTimeout(IIS_CONNECT_TIMEOUT_MS);
-            connection.setReadTimeout(IIS_CONNECT_TIMEOUT_MS);
-            if (connection instanceof HttpURLConnection http)
-            {
-                http.setRequestMethod("HEAD");
-                http.getResponseCode();
-                http.disconnect();
-            }
-            else
-            {
-                connection.connect();
-            }
-            return true;
-        }
-        catch (Exception e)
-        {
-            return false;
-        }
-    }
-
-    private String safeRedirect(String redirect)
-    {
-        String value = StringUtils.trim(redirect);
-        if (StringUtils.isEmpty(value) || !value.startsWith("/") || value.startsWith("//") || value.startsWith("/\\"))
-        {
-            return "/";
-        }
-        return value;
-    }
-
-    private String publicOrigin(HttpServletRequest request)
-    {
-        String proto = firstHeader(request, "X-Forwarded-Proto");
-        if (StringUtils.isEmpty(proto))
-        {
-            proto = request.getScheme();
-        }
-        String host = firstHeader(request, "X-Forwarded-Host");
-        if (StringUtils.isEmpty(host))
-        {
-            host = request.getHeader("Host");
-        }
-        if (StringUtils.isEmpty(host))
-        {
-            host = request.getServerName() + ":" + request.getServerPort();
-        }
-        return proto + "://" + host;
-    }
-
-    private String callbackPath(HttpServletRequest request)
-    {
-        String uri = request.getRequestURI();
-        String suffix = "/sso/start";
-        if (uri.endsWith(suffix))
-        {
-            return uri.substring(0, uri.length() - suffix.length()) + "/sso/callback";
-        }
-        return request.getContextPath() + "/sso/callback";
-    }
-
-    private String firstHeader(HttpServletRequest request, String name)
-    {
-        String value = request.getHeader(name);
-        if (StringUtils.isEmpty(value))
-        {
-            return "";
-        }
-        int comma = value.indexOf(',');
-        return comma >= 0 ? value.substring(0, comma).trim() : value.trim();
-    }
-
-    private String encode(String value)
-    {
-        return URLEncoder.encode(value, StandardCharsets.UTF_8);
     }
 
     /**

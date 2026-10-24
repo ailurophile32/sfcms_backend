@@ -127,7 +127,7 @@
 
     <select id="selectKnowledgeCandidates" resultMap="SfRcaReportResult">
         select r.report_id, r.report_no, r.project_name, r.job_no, r.component_name,
-               r.product_type, r.ncr_no, r.problem_description, r.witness_point_name,
+               r.product_type, r.ncr_no, r.problem_description, r.process_name, r.witness_point_name,
                r.status, r.stage, r.del_flag
         from sf_rca_report r
         inner join sys_workflow_instance i on i.instance_id = r.workflow_instance_id
@@ -224,6 +224,24 @@
     <select id="countProjectName" resultType="int">
         select count(1) from sf_internal_witness_plan
         where del_flag = '0' and trim(project_name) = #{projectName}
+    </select>
+
+    <select id="selectProductTypeOptions" resultType="java.lang.String">
+        select product_type from (
+            select distinct trim(product_type) as product_type
+            from sf_internal_witness_plan
+            where del_flag = '0' and trim(product_type) != ''
+        ) candidate
+        where (<if test="selectedValue != null and selectedValue != ''">product_type = #{selectedValue} or</if>
+               #{keyword} is null or #{keyword} = '' or product_type like concat('%', #{keyword}, '%'))
+        order by <if test="selectedValue != null and selectedValue != ''">case when product_type = #{selectedValue} then 0 else 1 end,</if>
+                 product_type
+        limit #{offset}, #{pageSize}
+    </select>
+
+    <select id="countProductType" resultType="int">
+        select count(1) from sf_internal_witness_plan
+        where del_flag = '0' and trim(product_type) = #{productType}
     </select>
 
     <!-- 同项目同工号只返回一个厂内计划候选，供前端绑定 source_plan_id 并回填快照。 -->

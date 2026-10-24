@@ -20,6 +20,9 @@ public interface SfWitnessNoticeMapper
 
     SfWitnessNotice selectWitnessNoticeByIdForUpdate(Long noticeId);
 
+    /** 查询厂内计划未取消的有效通知单，用于首节点草稿删除校验。 */
+    SfWitnessNotice selectActiveWitnessNoticeByInternalPlanId(@Param("internalPlanId") Long internalPlanId);
+
     /** 查询厂内计划当前草稿或流程进行中的通知单。 */
     SfWitnessNotice selectOngoingWitnessNoticeByInternalPlanId(@Param("internalPlanId") Long internalPlanId);
 

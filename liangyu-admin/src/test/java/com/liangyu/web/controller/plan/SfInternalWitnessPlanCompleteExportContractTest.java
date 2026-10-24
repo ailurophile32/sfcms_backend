@@ -20,7 +20,7 @@ import com.liangyu.system.service.ISfInternalWitnessPlanService;
 /**
  * 厂内见证计划业务完整台账导出契约测试。
  *
- * 功能职责：锁定用户已确认的原/export固定26列表头及顺序。
+ * 功能职责：锁定用户已确认的原/export固定27列表头及顺序（含是否核电）。
  * 输入：原业务完整导出接口和一条计划快照。
  * 输出：包含标题行、固定表头和业务数据的Excel。
  * 约束：当前视图列配置不得改变该固定契约。
@@ -28,11 +28,12 @@ import com.liangyu.system.service.ISfInternalWitnessPlanService;
 class SfInternalWitnessPlanCompleteExportContractTest
 {
     @Test
-    void completeExportKeepsConfirmedTwentySixColumns() throws Exception
+    void completeExportKeepsConfirmedTwentySevenColumns() throws Exception
     {
         ISfInternalWitnessPlanService service = mock(ISfInternalWitnessPlanService.class);
         SfInternalWitnessPlan plan = new SfInternalWitnessPlan();
         plan.setJobNo("GJ-001");
+        plan.setIsNuclearLabel("是");
         when(service.selectInternalWitnessPlanList(any(SfInternalWitnessPlan.class))).thenReturn(List.of(plan));
         SfInternalWitnessPlanController controller = new SfInternalWitnessPlanController();
         ReflectionTestUtils.setField(controller, "internalWitnessPlanService", service);
@@ -47,9 +48,10 @@ class SfInternalWitnessPlanCompleteExportContractTest
                 .mapToObj(index -> header.getCell(index).getStringCellValue()).toList();
             assertEquals(List.of(
                 "工号", "项目", "产品类型", "计划依据", "部件名称", "工序", "见证点", "计划见证日期",
-                "提前通知天数", "提前通知日期", "负责人", "计划状态", "见证状态", "是否AB", "工区",
+                "提前通知天数", "提前通知日期", "负责人", "计划状态", "见证状态", "是否AB", "是否核电", "工区",
                 "匹配修正", "启动网上见证流程", "责任工区/处室", "原因", "序号", "见证通知日期",
                 "NCR/关联单号", "关联通知单", "关联工作联系单", "附件", "计划匹配状态"), actual);
+            assertEquals("是", workbook.getSheetAt(0).getRow(2).getCell(14).getStringCellValue());
         }
     }
 }

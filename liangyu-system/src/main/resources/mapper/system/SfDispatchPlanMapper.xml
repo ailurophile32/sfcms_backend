@@ -11,10 +11,6 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="meetingDate"             column="meeting_date"              />
         <result property="sourceFileName"         column="source_file_name"         />
         <result property="manufacturingPlanCount" column="manufacturing_plan_count" />
-        <result property="actionItemCount"        column="action_item_count"        />
-        <result property="externalServiceCount"   column="external_service_count"   />
-        <result property="equipmentRepairCount"   column="equipment_repair_count"   />
-        <result property="staffCapabilityCount"   column="staff_capability_count"   />
         <result property="delFlag"                column="del_flag"                 />
         <result property="createBy"               column="create_by"                />
         <result property="createTime"             column="create_time"              />
@@ -45,7 +41,6 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <sql id="selectDispatchPlanVo">
         select plan_id, plan_cycle, meeting_title, meeting_date, source_file_name, manufacturing_plan_count,
-               action_item_count, external_service_count, equipment_repair_count, staff_capability_count,
                del_flag, create_by, create_time, update_by, update_time, remark
         from sf_dispatch_plan
     </sql>
@@ -109,17 +104,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <insert id="insertDispatchPlan" parameterType="com.liangyu.system.domain.SfDispatchPlan" useGeneratedKeys="true" keyProperty="planId">
         insert into sf_dispatch_plan(
-            plan_cycle, meeting_title, meeting_date, source_file_name, manufacturing_plan_count,
-            action_item_count, external_service_count, equipment_repair_count, staff_capability_count,
-            del_flag,
+            plan_cycle, meeting_title, meeting_date, source_file_name, manufacturing_plan_count, del_flag,
             <if test="remark != null">remark,</if>
             <if test="createBy != null and createBy != ''">create_by,</if>
             create_time, update_time
         ) values (
-            #{planCycle}, #{meetingTitle}, #{meetingDate}, #{sourceFileName}, ifnull(#{manufacturingPlanCount}, 0),
-            ifnull(#{actionItemCount}, 0), ifnull(#{externalServiceCount}, 0),
-            ifnull(#{equipmentRepairCount}, 0), ifnull(#{staffCapabilityCount}, 0),
-            '0',
+            #{planCycle}, #{meetingTitle}, #{meetingDate}, #{sourceFileName}, ifnull(#{manufacturingPlanCount}, 0), '0',
             <if test="remark != null">#{remark},</if>
             <if test="createBy != null and createBy != ''">#{createBy},</if>
             sysdate(), sysdate()
@@ -133,10 +123,6 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="meetingTitle != null and meetingTitle != ''">meeting_title = #{meetingTitle},</if>
             <if test="meetingDate != null">meeting_date = #{meetingDate},</if>
             <if test="sourceFileName != null">source_file_name = #{sourceFileName},</if>
-            <if test="actionItemCount != null">action_item_count = #{actionItemCount},</if>
-            <if test="externalServiceCount != null">external_service_count = #{externalServiceCount},</if>
-            <if test="equipmentRepairCount != null">equipment_repair_count = #{equipmentRepairCount},</if>
-            <if test="staffCapabilityCount != null">staff_capability_count = #{staffCapabilityCount},</if>
             remark = #{remark},
             <if test="updateBy != null and updateBy != ''">update_by = #{updateBy},</if>
             update_time = sysdate()

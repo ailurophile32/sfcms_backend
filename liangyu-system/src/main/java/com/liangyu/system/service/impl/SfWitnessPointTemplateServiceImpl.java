@@ -96,7 +96,9 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
 
     private static final String CURRENT_IMPORT_TEMPLATE_UPDATE_DATE = "2026-10-19";
 
-    private static final String CURRENT_IMPORT_TEMPLATE_FILE_NAME = "见证点模板导入模板_v1.xlsx";
+    /** 文件名与模板内“模板版本”共用同一版本号，避免两处版本不一致。 */
+    private static final String CURRENT_IMPORT_TEMPLATE_FILE_NAME =
+        FileUtils.importTemplateFileName("见证点模板", CURRENT_IMPORT_TEMPLATE_VERSION);
 
     private static final Pattern IMPORT_TEMPLATE_VERSION_PATTERN =
         Pattern.compile("(?:模板版本|格式版本)\\s*[:：]\\s*[vV]?(\\d+)");
@@ -224,7 +226,7 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
     public void writeImportTemplate(HttpServletResponse response) throws IOException
     {
         response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-        FileUtils.setAttachmentResponseHeader(response, CURRENT_IMPORT_TEMPLATE_FILE_NAME);
+        FileUtils.setImportTemplateResponseHeader(response, "见证点模板", CURRENT_IMPORT_TEMPLATE_VERSION);
         try (Workbook workbook = new XSSFWorkbook())
         {
             Sheet sheet = workbook.createSheet(SHEET_NAME);

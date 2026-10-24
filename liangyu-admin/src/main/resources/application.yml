@@ -10,8 +10,6 @@ liangyu:
   profile: D:/liangyu-sfjzcms/uploadPath
   # 获取ip地址开关
   addressEnabled: false
-  # 验证码类型 math 数字计算 char 字符验证
-  captchaType: math
 
 # 开发环境配置
 server:
@@ -55,6 +53,26 @@ spring:
   jackson:
     time-zone: GMT+8
     date-format: yyyy-MM-dd HH:mm:ss
+  # 邮件通知 SMTP：地址和凭据只从部署环境变量读取，仓库中不保存任何凭据；未配置主机时不发送
+  mail:
+    host: ${SFJZ_MAIL_HOST:}
+    port: ${SFJZ_MAIL_PORT:465}
+    username: ${SFJZ_MAIL_USERNAME:}
+    password: ${SFJZ_MAIL_PASSWORD:}
+    # 465 端口用 smtps；587 端口改为 smtp，并把 SFJZ_MAIL_STARTTLS 设为 true
+    protocol: ${SFJZ_MAIL_PROTOCOL:smtps}
+    default-encoding: UTF-8
+    properties:
+      # smtp 与 smtps 的属性前缀不同，两套都要设置超时，避免 SMTP 卡住时长时间占用调度线程
+      mail.smtp.auth: ${SFJZ_MAIL_AUTH:true}
+      mail.smtp.starttls.enable: ${SFJZ_MAIL_STARTTLS:false}
+      mail.smtp.connectiontimeout: 10000
+      mail.smtp.timeout: 30000
+      mail.smtp.writetimeout: 30000
+      mail.smtps.auth: ${SFJZ_MAIL_AUTH:true}
+      mail.smtps.connectiontimeout: 10000
+      mail.smtps.timeout: 30000
+      mail.smtps.writetimeout: 30000
   # 服务模块
   devtools:
     restart:
@@ -112,13 +130,20 @@ token:
   # 令牌有效期（默认30分钟）
   expireTime: 30
 
+# 邮件通知业务配置，含义见 com.liangyu.system.config.MailProperties；修改后需重启
+sfjz:
+  mail:
+    enabled: ${SFJZ_MAIL_ENABLED:false}
+    paused: ${SFJZ_MAIL_PAUSED:false}
+    from-address: ${SFJZ_MAIL_FROM:}
+    from-name: 上发监造CMS
+    link-base-url: ${SFJZ_MAIL_LINK_BASE:}
+    pilot-user-ids: ${SFJZ_MAIL_PILOT_USER_IDS:}
+
 sso:
-  iis-check-url: http://sfjz-server/sfjz-sso/check.ashx
-  ticket-secret: sfjzcms20260702
-  ticket-ttl-seconds: 60
-  frontend-login-path: ${SSO_FRONTEND_LOGIN_PATH:http://localhost:8000/user/login}
-#  优先读取环境变量 SSO_FRONTEND_LOGIN_PATH
-#  如果没设置，就使用默认值 http://47.113.184.171:8002/user/login
+  enabled: ${SSO_ENABLED:false}
+  # 客户上游负责可信 AUTH_USER；此地址只用于误访问 GET /login 时回到前端。
+  frontend-login-path: ${SSO_FRONTEND_LOGIN_PATH:/user/login}
 
 # MyBatis配置
 mybatis:
@@ -134,6 +159,15 @@ pagehelper:
   helperDialect: mysql
   supportMethodsArguments: true
   params: count=countSql
+
+# 计量服务间集成，默认启用，真实地址与密钥由部署环境提供。
+integration:
+  metering:
+    # 填写服务根地址（如 https://metering.example），不含 /api。
+    base-url: ${METERING_BASE_URL:}
+    api-key: ${METERING_API_KEY:}
+    connect-timeout-ms: 5000
+    read-timeout-ms: 30000
 
 # 防盗链配置
 referer:

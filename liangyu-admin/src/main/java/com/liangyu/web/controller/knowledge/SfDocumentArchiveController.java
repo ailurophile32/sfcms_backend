@@ -99,7 +99,9 @@ public class SfDocumentArchiveController extends BaseController
     public TableDataInfo candidatePlans(@RequestParam(required = false) String filter)
     {
         long total = documentArchiveService.countCandidatePlans(filter);
-        PageUtils.startPage();
+        PageDomain pageDomain = TableSupport.buildPageRequest();
+        PageUtils.startPage(SfDocumentArchiveOrderBy.resolveCandidateOrderBy(
+                pageDomain.getOrderByColumn(), pageDomain.getIsAsc()));
         PageUtils.getLocalPage().setCount(false);
         PageUtils.getLocalPage().setTotal(total);
         TableDataInfo result = getDataTable(documentArchiveService.selectCandidatePlans(filter));

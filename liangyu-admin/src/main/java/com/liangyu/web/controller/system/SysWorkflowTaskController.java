@@ -6,6 +6,9 @@ import com.liangyu.common.core.domain.AjaxResult;
 import com.liangyu.common.core.domain.entity.SysMenu;
 import com.liangyu.common.core.domain.model.LoginUser;
 import com.liangyu.common.core.page.TableDataInfo;
+import com.liangyu.common.core.page.PageDomain;
+import com.liangyu.common.core.page.TableSupport;
+import com.liangyu.common.utils.PageUtils;
 import com.liangyu.common.utils.SecurityUtils;
 import com.liangyu.common.utils.StringUtils;
 import com.liangyu.system.domain.SysWorkflowTask;
@@ -13,6 +16,7 @@ import com.liangyu.system.enums.BusinessFormKey;
 import com.liangyu.system.service.ISysMenuService;
 import com.liangyu.system.service.ISysNotificationService;
 import com.liangyu.system.service.ISysWorkflowInstanceService;
+import com.liangyu.system.utils.SysWorkflowOrderBy;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -95,7 +99,9 @@ public class SysWorkflowTaskController extends BaseController
     @GetMapping("/page")
     public TableDataInfo page(SysWorkflowTask query)
     {
-        startPage();
+        PageDomain pageDomain = TableSupport.buildPageRequest();
+        PageUtils.startPage(SysWorkflowOrderBy.resolveTaskOrderBy(
+                pageDomain.getOrderByColumn(), pageDomain.getIsAsc()));
         List<SysWorkflowTask> list = workflowInstanceService.selectWorkflowTaskPage(SecurityUtils.getUserId(), query);
         return getDataTable(list);
     }

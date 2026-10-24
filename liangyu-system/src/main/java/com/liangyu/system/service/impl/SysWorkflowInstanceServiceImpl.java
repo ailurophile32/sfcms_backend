@@ -830,6 +830,20 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         return instance;
     }
 
+    /** 业务层已验证协填权限；通知接收人仅从锁定的当前节点真实办理任务中取得。 */
+    @Override
+    @Transactional
+    public List<SysWorkflowTask> selectCurrentRcaAnalysisHandlers(Long instanceId, int expectedNodeIndex)
+    {
+        SysWorkflowInstance instance = requireLocked(instanceId);
+        requireExpectedNode(instance, expectedNodeIndex);
+        if (!BusinessFormKey.RCA.code().equals(instance.getFormKey())
+                || !"ANALYSIS".equalsIgnoreCase(instance.getCurrentNodeCode())
+                || !Integer.valueOf(WorkflowInstanceStatus.RUNNING.getCode()).equals(instance.getInstanceStatus()))
+            throw new ServiceException("RCA 原因分析节点已变化，请刷新后重试");
+        return selectEffectivePendingWorkflowTasks(instance);
+    }
+
     /**
      * Adds current-round non-handler task records; RCA assist-fill records appear in user todo/done lists but never
      * satisfy handler checks used by submit, reject, communicate, transfer, rollback, withdraw or terminate.
@@ -900,7 +914,8 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         {
             throw new ServiceException("通知人员包含不存在、停用或已删除的用户");
         }
-        WorkflowTaskDeadline notificationDeadline = emptyTaskDeadline(new Date());
+        WorkflowTaskDeadline notificationDeadline = rcaAssistNotice
+                ? resolveRcaAssistFillDeadline(actionCode, new Date()) : emptyTaskDeadline(new Date());
         List<SysWorkflowTask> tasks = new ArrayList<>();
         for (SysUser user : users)
         {
@@ -1323,9 +1338,12 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         boolean running = instance != null
                 && Integer.valueOf(WorkflowInstanceStatus.RUNNING.getCode()).equals(instance.getInstanceStatus());
         SysWorkflowTask pendingTask = running ? selectPendingTask(instance, userId) : null;
+        SysWorkflowTask rawPendingTask = running ? selectRawPendingTask(instance, userId) : null;
         boolean pendingAssignee = pendingTask != null;
         boolean messageRecipient = instance != null
                 && hasWorkflowMessageRecipient(instance.getInstanceId(), userId);
+        // 沟通不推进流程节点；RCA 协填人员与普通办理人均保留节点沟通权限，与沟通发送接口一致。
+        boolean canCommunicate = rawPendingTask != null || messageRecipient;
         boolean starterSubmit = running && isStarterSubmitWithoutTask(instance, WORKFLOW_ACTION_SUBMIT);
 
         JSONObject result = new JSONObject();
@@ -1342,7 +1360,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         {
             appendSubmitRuntimeAction(actions, current, instance, listMore, pendingAssignee || starterSubmit);
         }
-        appendCommunicateRuntimeAction(actions, current, instance != null, running, pendingAssignee || messageRecipient,
+        appendCommunicateRuntimeAction(actions, current, instance != null, running, canCommunicate,
                 messageRecipient);
         appendPendingRuntimeAction(actions, current, WORKFLOW_ACTION_REJECT,
                 workflowActionLabel(WORKFLOW_ACTION_REJECT), running, pendingAssignee,
@@ -1391,11 +1409,16 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         return currentIndex;
     }
 
-    private SysWorkflowTask selectPendingTask(SysWorkflowInstance instance, Long userId)
+    private SysWorkflowTask selectRawPendingTask(SysWorkflowInstance instance, Long userId)
     {
-        SysWorkflowTask task = userId == null || instance == null ? null : workflowTaskMapper.selectPendingWorkflowTask(
+        return userId == null || instance == null ? null : workflowTaskMapper.selectPendingWorkflowTask(
                 instance.getInstanceId(), instance.getCurrentNodeRound(), userId, RECORD_TYPE_TASK,
                 WorkflowTaskStatus.PENDING.getCode(), NOTIFY_STATUS_ACTIVE);
+    }
+
+    private SysWorkflowTask selectPendingTask(SysWorkflowInstance instance, Long userId)
+    {
+        SysWorkflowTask task = selectRawPendingTask(instance, userId);
         return isRcaAssistFillTask(instance, task) ? null : task;
     }
 
@@ -3409,6 +3432,36 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     {
         return new WorkflowTaskDeadline(notifyTime == null ? new Date() : notifyTime,
                 null, null, SysNotificationRuleEngine.DEADLINE_STAGE_NORMAL);
+    }
+
+    /** RCA协填截止时间在发出邀请时冻结，后续设置变更不回算历史任务。 */
+    private WorkflowTaskDeadline resolveRcaAssistFillDeadline(String actionCode, Date notifyTime)
+    {
+        Date safeNotifyTime = notifyTime == null ? new Date() : notifyTime;
+        SysNotificationRuleCode ruleCode;
+        if (RCA_ACTION_ANALYSIS_FILL.equals(trim(actionCode)))
+        {
+            ruleCode = SysNotificationRuleCode.RCA_ANALYSIS_FILL_TIMEOUT;
+        }
+        else if (RCA_ACTION_MEASURE_FILL.equals(trim(actionCode)))
+        {
+            ruleCode = SysNotificationRuleCode.RCA_MEASURE_FILL_TIMEOUT;
+        }
+        else
+        {
+            return emptyTaskDeadline(safeNotifyTime);
+        }
+        SysNotificationRule rule = notificationMapper.selectRuleByCode(ruleCode.name());
+        if (rule == null || !Integer.valueOf(1).equals(rule.getEnabledFlag())
+                || rule.getAdvanceDays() == null || rule.getAdvanceDays() <= 0)
+        {
+            return emptyTaskDeadline(safeNotifyTime);
+        }
+        LocalDateTime notifyDateTime = toLocalDateTime(safeNotifyTime);
+        LocalDateTime dueTime = SysNotificationRuleEngine.workflowTaskDueTime(
+                notifyDateTime, rule.getAdvanceDays());
+        int stage = SysNotificationRuleEngine.workflowTaskDeadlineStage(notifyDateTime, dueTime, null);
+        return new WorkflowTaskDeadline(safeNotifyTime, toDate(dueTime), null, stage);
     }
 
     private int currentDueSoonAdvanceDays()

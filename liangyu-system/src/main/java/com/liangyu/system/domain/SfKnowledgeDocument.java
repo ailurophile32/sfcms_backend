@@ -36,8 +36,14 @@ public class SfKnowledgeDocument extends BaseEntity
     @BusinessText(BusinessTextMode.RAW)
     private String content;
     private String productType;
+    private String planProcess;
     private String jobNo;
     private String witnessPoint;
+    /** 见证通知产品分类，仅用于关联知识库查询，不覆盖知识文档自身的具体产品类型。 */
+    private Integer witnessProductClass;
+    private String witnessProductClassLabel;
+    private String planProcessLabel;
+    private String witnessPointLabel;
     private String workArea;
     private String componentName;
     private Long rcaReportId;

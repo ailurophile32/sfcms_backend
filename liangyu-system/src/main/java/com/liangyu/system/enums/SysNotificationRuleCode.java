@@ -4,6 +4,8 @@ package com.liangyu.system.enums;
 public enum SysNotificationRuleCode
 {
     TODO_DUE_SOON("待办临期提醒", 0, true, 2, null, null, false, true),
+    RCA_ANALYSIS_FILL_TIMEOUT("RCA原因分析填写时限", 0, true, 7, null, null, false, true),
+    RCA_MEASURE_FILL_TIMEOUT("RCA纠正措施填写时限", 0, true, 14, null, null, false, true),
     WITNESS_ADVANCE_INTERNAL("厂内见证计划提前通知", 1, true, null, null, null, false, true),
     WITNESS_ADVANCE_SUPPLIER("供方见证计划提前通知", 1, false, null, null, null, false, false),
     IWP_AREA_CONFIRM_LEAD("工区确认待办提前量", 0, false, 0, null, null, false, false),

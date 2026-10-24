@@ -51,7 +51,10 @@ public class SfInternalWitnessPlan extends BaseEntity
     /** 监造协议候选实际匹配的计划来源名称，仅用于展示。 */
     private String matchedPlanSourceLabel;
 
-    /** 监造协议候选实际匹配的计划完工日期，仅用于展示和日期计算。 */
+    /** 监造协议候选实际匹配的计划开工日期，仅用于候选展示和部套件见证日期计算。 */
+    private Date planStartDate;
+
+    /** 监造协议候选实际匹配的计划完工日期，仅用于候选展示和生产调度见证日期计算。 */
     private Date planFinishDate;
 
     /** 见证点模板ID */
@@ -176,6 +179,13 @@ public class SfInternalWitnessPlan extends BaseEntity
     /** 是否AB展示文本，仅用于导出。 */
     @Excel(name = "是否AB")
     private String isAbLabel;
+
+    /** 是否核电（0否 1是）；从监造协议选取带出协议值，从核电质量计划选取为是，任何来源都可手动修改。 */
+    private Integer isNuclear;
+
+    /** 是否核电展示文本，仅用于导出。 */
+    @Excel(name = "是否核电")
+    private String isNuclearLabel;
 
     /** 工区字典值。 */
     private String workAreaValue;

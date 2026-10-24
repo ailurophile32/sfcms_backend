@@ -12,6 +12,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="sourceRowKey"       column="source_row_key"      />
         <result property="matchedPlanSourceType" column="matched_plan_source_type" />
         <result property="matchedPlanSourceLabel" column="matched_plan_source_label" />
+        <result property="planStartDate"      column="plan_start_date"     />
         <result property="planFinishDate"     column="plan_finish_date"    />
         <result property="templateId"         column="template_id"         />
         <result property="workflowInstanceId" column="workflow_instance_id"/>
@@ -37,6 +38,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="isOverPoint"        column="is_over_point"       />
         <result property="isAb"               column="is_ab"               />
         <result property="isAbLabel"          column="is_ab_label"         />
+        <result property="isNuclear"          column="is_nuclear"          />
         <result property="workAreaValue"      column="work_area_value"     />
         <result property="workAreaName"       column="work_area_name"      />
         <result property="matchOffset"        column="match_offset"        />
@@ -70,7 +72,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                p.witness_point_value, p.witness_point_name, p.witness_point_type, p.source_point_name,
                p.planned_witness_date, p.notice_work_days as notice_days, p.notice_date,
                p.owner_user_id, p.owner_name,
-               p.plan_status, p.witness_result, p.is_over_point, p.is_ab, p.work_area_value, p.work_area_name,
+               p.plan_status, p.witness_result, p.is_over_point, p.is_ab, p.is_nuclear, p.work_area_value, p.work_area_name,
                p.match_offset, p.online_flow_flag,
                p.responsible_area_json, p.reason, p.serial_no, p.witness_notice_date, p.ncr_no,
                p.linked_notice_no, p.linked_work_order_no, p.attachment_json, p.match_status, p.del_flag,
@@ -86,7 +88,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                p.witness_point_value, p.witness_point_name, p.witness_point_type, p.source_point_name,
                p.planned_witness_date, p.notice_work_days as notice_days, p.notice_date,
                p.owner_user_id, p.owner_name,
-               p.plan_status, p.witness_result, p.is_over_point, p.is_ab, p.work_area_value, p.work_area_name,
+               p.plan_status, p.witness_result, p.is_over_point, p.is_ab, p.is_nuclear, p.work_area_value, p.work_area_name,
                p.match_offset, p.online_flow_flag,
                p.reason, p.serial_no, p.witness_notice_date, p.ncr_no,
                p.linked_notice_no, p.linked_work_order_no, p.match_status, p.del_flag,
@@ -174,6 +176,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                     <otherwise>AND p.plan_status = #{planStatus}</otherwise>
                 </choose>
             </if>
+            <if test="isNuclear != null">AND p.is_nuclear = #{isNuclear}</if>
             <if test="jobNo != null and jobNo != ''">AND p.job_no like concat('%', #{jobNo}, '%')</if>
             <if test="projectName != null and projectName != ''">AND p.project_name like concat('%', #{projectName}, '%')</if>
             <if test="workAreaValue != null and workAreaValue != ''">
@@ -257,7 +260,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             plan_process_value, plan_process_name,
             witness_point_value, witness_point_name, witness_point_type, source_point_name,
             planned_witness_date, notice_work_days, notice_date, owner_user_id, owner_name,
-            plan_status, witness_result, is_over_point, is_ab, work_area_value, work_area_name,
+            plan_status, witness_result, is_over_point, is_ab, is_nuclear, work_area_value, work_area_name,
             match_offset, online_flow_flag, responsible_area_json,
             reason, serial_no, witness_notice_date, ncr_no, linked_notice_no, linked_work_order_no, attachment_json,
             match_status, del_flag, remark,
@@ -269,7 +272,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             #{planProcessValue}, #{planProcessName},
             #{witnessPointValue}, #{witnessPointName}, #{witnessPointType}, #{sourcePointName},
             #{plannedWitnessDate}, #{noticeDays}, #{noticeDate}, #{ownerUserId}, #{ownerName},
-            #{planStatus}, #{witnessResult}, #{isOverPoint}, #{isAb}, #{workAreaValue}, #{workAreaName},
+            #{planStatus}, #{witnessResult}, #{isOverPoint}, #{isAb}, #{isNuclear}, #{workAreaValue}, #{workAreaName},
             #{matchOffset}, #{onlineFlowFlag}, #{responsibleAreaJson},
             #{reason}, #{serialNo}, #{witnessNoticeDate}, #{ncrNo}, #{linkedNoticeNo}, #{linkedWorkOrderNo}, #{attachmentJson},
             #{matchStatus}, '0', #{remark},
@@ -308,6 +311,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             witness_result = #{witnessResult},
             is_over_point = #{isOverPoint},
             is_ab = #{isAb},
+            is_nuclear = #{isNuclear},
             work_area_value = #{workAreaValue},
             work_area_name = #{workAreaName},
             match_offset = #{matchOffset},
@@ -494,6 +498,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                d.product_type,
                d.production_line as component_name,
                d.process_value as plan_process_value,
+               d.plan_start_date,
                d.plan_finish_date,
                d.work_area as work_area_value
         from sf_dispatch_plan_detail d
@@ -507,6 +512,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                c.product_type,
                c.component_name,
                c.process_value as plan_process_value,
+               c.start_date as plan_start_date,
                c.finish_date as plan_finish_date,
                c.work_area as work_area_value
         from sf_component_plan_detail c

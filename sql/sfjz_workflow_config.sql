@@ -587,14 +587,15 @@ insert into sys_menu(menu_name, parent_id, order_num, path, component, query, ro
 select '工作联系单', 0, 2, 'work-contact', 'system/WorkflowConfig/index', '', '', 1, 0, 'C', '1', '0', '', 'form', 'admin', sysdate(), '', null, '工作流关联业务菜单'
 where @wf_menu_work_contact is null;
 set @wf_menu_work_contact := coalesce(@wf_menu_work_contact, last_insert_id());
+-- 这些记录仅用于首次补齐工作流关联菜单；业务升级脚本负责正式页面和权限，重跑不得覆盖已有配置。
 insert into sys_menu (`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`) values('155', '质量监装放行', '0', '3', 'quality-release', 'system/WorkflowConfig/index', '', '', 1, 0, 'C', '1', '0', '', 'form', 'admin', sysdate(), '', null, '工作流关联业务菜单')
-on duplicate key update menu_name = values(menu_name), parent_id = values(parent_id), order_num = values(order_num), path = values(path), component = values(component), visible = values(visible), status = values(status), remark = values(remark);
+on duplicate key update menu_id = values(menu_id);
 insert into sys_menu (`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`) values('156', 'RCA', '0', '4', 'rca', 'system/WorkflowConfig/index', '', '', 1, 0, 'C', '1', '0', '', 'form', 'admin', sysdate(), '', null, '工作流关联业务菜单')
-on duplicate key update menu_name = values(menu_name), parent_id = values(parent_id), order_num = values(order_num), path = values(path), component = values(component), visible = values(visible), status = values(status), remark = values(remark);
+on duplicate key update menu_id = values(menu_id);
 insert into sys_menu (`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`) values('157', '见证通知管理', '0', '5', 'witness-notice', 'system/WorkflowConfig/index', '', '', 1, 0, 'C', '1', '0', '', 'form', 'admin', sysdate(), '', null, '工作流关联业务菜单')
-on duplicate key update menu_name = values(menu_name), parent_id = values(parent_id), order_num = values(order_num), path = values(path), component = values(component), visible = values(visible), status = values(status), remark = values(remark);
+on duplicate key update menu_id = values(menu_id);
 insert into sys_menu (`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`) values('158', '厂内见证计划', '0', '6', 'internal-witness-plan', 'system/WorkflowConfig/index', '', '', 1, 0, 'C', '1', '0', '', 'form', 'admin', sysdate(), '', null, '工作流关联业务菜单')
-on duplicate key update menu_name = values(menu_name), parent_id = values(parent_id), order_num = values(order_num), path = values(path), component = values(component), visible = values(visible), status = values(status), remark = values(remark);
+on duplicate key update menu_id = values(menu_id);
 
 set @ddl := if((select count(*) from information_schema.columns where table_schema = database() and table_name = 'sys_workflow_config' and column_name = 'form_key') = 0,
   'alter table sys_workflow_config add column form_key tinyint unsigned null comment ''业务表单编码（0核电质量计划 1工作联系单 2质量监督放行 3RCA 4见证通知管理 5厂内见证计划）'' after form_type',
@@ -883,6 +884,7 @@ insert ignore into sys_user_role(user_id, role_id) select @wf_user_ligongyi, @wf
 insert ignore into sys_user_role(user_id, role_id) select @wf_user_wangmingjie, @wf_role_dept_leader where @wf_user_wangmingjie is not null and @wf_role_dept_leader is not null;
 insert ignore into sys_user_role(user_id, role_id) select @wf_user_wangmingjie, @wf_role_quality_supervisor where @wf_user_wangmingjie is not null and @wf_role_quality_supervisor is not null;
 
+-- 已发布流程属于业务配置，重复执行种子脚本不得覆盖其版本、办理人和节点。
 update sys_workflow_config
 set version = 'v1.4',
     config_fingerprint = 'v1.4:nuclear-quality-plan-submit-buttons',
@@ -907,7 +909,11 @@ set version = 'v1.4',
     update_time = sysdate(),
     remark = '导入分发 → 工艺编制 → 工艺内部编审核 → 工艺内部编批准 → 质控会签 → 完成；办理人、部门、角色均使用真实基础数据ID。'
 where flow_code = 'WF_HDZL'
-  and del_flag = '0';
+  and del_flag = '0'
+  and not exists (
+    select 1 from sys_workflow_config_snapshot published
+    where published.config_id = sys_workflow_config.config_id
+  );
 
 -- 自查：6条种子流程均启用，且每个关联表单只有1条启用流程
 select c.flow_code, c.flow_name, c.form_type, m.menu_name as form_type_name, c.version, c.status

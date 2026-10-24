@@ -14,4 +14,8 @@ public class SfRcaAnalysisAutosaveRequest
     private String directCause;
 
     private String rootCause;
+
+    /** 共享原因原值；旧客户端缺失时不允许覆盖已有不同原因。 */
+    private String originalDirectCause;
+    private String originalRootCause;
 }

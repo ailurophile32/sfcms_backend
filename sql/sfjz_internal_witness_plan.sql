@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS `sf_internal_witness_plan` (
   `witness_result` tinyint unsigned DEFAULT NULL COMMENT '见证状态（1一次通过 2非一次通过）',
   `is_over_point` tinyint unsigned NOT NULL DEFAULT 0 COMMENT '是否越点（0否 1是）',
   `is_ab` tinyint unsigned NOT NULL DEFAULT 0 COMMENT '是否AB类（0否 1是）',
+  `is_nuclear` tinyint unsigned NOT NULL DEFAULT 0 COMMENT '是否核电（0否 1是）',
   `work_area_value` varchar(100) NOT NULL DEFAULT '' COMMENT '工区字典值',
   `work_area_name` varchar(100) NOT NULL DEFAULT '' COMMENT '工区名称快照',
   `match_offset` int NOT NULL DEFAULT 0 COMMENT '匹配修正天数',

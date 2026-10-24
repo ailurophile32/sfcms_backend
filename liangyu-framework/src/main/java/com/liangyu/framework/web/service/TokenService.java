@@ -23,6 +23,7 @@ import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.SignatureAlgorithm;
 import jakarta.servlet.http.HttpServletRequest;
+import com.liangyu.framework.security.AuthCookieUtils;
 
 /**
  * token验证处理
@@ -211,19 +212,40 @@ public class TokenService
     }
 
     /**
-     * 获取请求token
+     * 获取原 JWT：配置的 Header 优先，其次 AuthToken Header，均缺失才读 Cookie。
+     * 显式 Header 即使无效也不回退 Cookie，避免同一请求切换用户。
      *
      * @param request
      * @return token
      */
-    private String getToken(HttpServletRequest request)
+    public String getToken(HttpServletRequest request)
     {
         String token = request.getHeader(header);
+        if (token == null) token = request.getHeader(AuthCookieUtils.TOKEN_COOKIE);
+        if (token == null && usesCookie(request))
+        {
+            token = AuthCookieUtils.readCookie(request, AuthCookieUtils.TOKEN_COOKIE);
+        }
         if (StringUtils.isNotEmpty(token) && token.startsWith(Constants.TOKEN_PREFIX))
         {
             token = token.replace(Constants.TOKEN_PREFIX, "");
         }
         return token;
+    }
+
+    /** 登录接口不使用旧 JWT Cookie；显式 Header 始终优先于 Cookie。 */
+    public boolean usesCookie(HttpServletRequest request)
+    {
+        String path = request.getRequestURI().substring(request.getContextPath().length());
+        return !hasTokenHeader(request)
+                && !"/login".equals(path) && !"/sso/login".equals(path)
+                && AuthCookieUtils.readCookie(request, AuthCookieUtils.TOKEN_COOKIE) != null;
+    }
+
+    /** 区分显式凭据客户端与浏览器自动 Cookie 请求，空/无效 Header 也不能回退身份。 */
+    public boolean hasTokenHeader(HttpServletRequest request)
+    {
+        return request.getHeader(header) != null || request.getHeader(AuthCookieUtils.TOKEN_COOKIE) != null;
     }
 
     private String getTokenKey(String uuid)

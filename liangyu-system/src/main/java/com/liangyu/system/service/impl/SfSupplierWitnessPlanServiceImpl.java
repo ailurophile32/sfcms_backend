@@ -22,6 +22,7 @@ import com.liangyu.system.domain.SfWitnessNotice;
 import com.liangyu.system.domain.vo.CurrentViewExportScope;
 import com.liangyu.system.domain.vo.ExportViewColumn;
 import com.liangyu.system.domain.vo.SfSupplierWitnessPlanCurrentViewExportRequest;
+import com.liangyu.system.enums.BusinessYesNo;
 import com.liangyu.system.enums.SfInternalWitnessResult;
 import com.liangyu.system.enums.SfSupplierWitnessPlanAction;
 import com.liangyu.system.enums.SfSupplierWitnessPlanStatus;
@@ -80,10 +81,12 @@ import org.springframework.web.multipart.MultipartFile;
 @Service
 public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanService
 {
+    /** 导入模板版本，模板表头或结构变化时提升，文件名随之变为 {业务名}导入模板_v{版本}.xlsx。 */
+    private static final int IMPORT_TEMPLATE_VERSION = 1;
+
     private static final String TABLE_NAME = "plan-supplier-witness-plan";
     private static final String SHEET_NAME = "供方见证计划";
     private static final int MAX_NOTICE_DAYS = 365;
-    private static final int NUCLEAR_AGREEMENT_STATUS = 4;
     private static final String LIST_PERMISSION = "planManagement:supplierWitnessPlan:list";
     private static final String PROCESS_DICT = "customer_witness_process";
     private static final String WITNESS_POINT_DICT = "customer_witness_point";
@@ -370,7 +373,7 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
             }
             importTemplateService.decorate(workbook, "supplier");
             response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-            FileUtils.setImportTemplateResponseHeader(response, "供方见证计划");
+            FileUtils.setImportTemplateResponseHeader(response, "供方见证计划", IMPORT_TEMPLATE_VERSION);
             workbook.write(response.getOutputStream());
         }
         catch (IOException e)
@@ -773,7 +776,9 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
         validatePhone(plan.getSupervisionPhone(), "监理联系电话");
         validateSupplierDictionaries(plan);
         Integer agreementStatus = supervisionAgreementMapper.selectAgreementStatusByJobNo(plan.getJobNo());
-        plan.setIsNuclear(Integer.valueOf(NUCLEAR_AGREEMENT_STATUS).equals(agreementStatus) ? 1 : 0);
+        // 是否核电取协议台账上用户维护的值，与厂内见证计划同一口径，不再由签订情况推断。
+        plan.setIsNuclear(BusinessYesNo.defaultNo(
+            supervisionAgreementMapper.selectAgreementIsNuclearByJobNo(plan.getJobNo())));
         if (plan.getPlanBasis() == null)
         {
             plan.setPlanBasis(agreementStatus);

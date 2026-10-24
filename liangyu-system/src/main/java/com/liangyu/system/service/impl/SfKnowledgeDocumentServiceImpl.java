@@ -31,6 +31,7 @@ import com.liangyu.system.service.ISfRcaReportService;
 import com.liangyu.system.service.ISysDeptService;
 import com.liangyu.system.service.ISysFormCodeService;
 import com.liangyu.system.service.ISysWorkflowInstanceService;
+import com.liangyu.system.utils.OptionSearchUtils;
 import java.net.URLConnection;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -66,6 +67,7 @@ public class SfKnowledgeDocumentServiceImpl implements ISfKnowledgeDocumentServi
             Map.entry("businessVersion", "业务版本号"), Map.entry("deptName", "所属部门"),
             Map.entry("publishDate", "发布日期"), Map.entry("summary", "摘要"),
             Map.entry("content", "正文"), Map.entry("productType", "产品类型"),
+            Map.entry("planProcess", "工序"),
             Map.entry("jobNo", "工号"), Map.entry("witnessPoint", "见证点"),
             Map.entry("workArea", "工区"), Map.entry("componentName", "部件名称"),
             Map.entry("rcaNo", "关联 RCA"),
@@ -430,8 +432,8 @@ public class SfKnowledgeDocumentServiceImpl implements ISfKnowledgeDocumentServi
     {
         int normalizedPage = Math.max(pageNum, 1);
         int normalizedSize = Math.min(Math.max(pageSize, 1), 50);
-        return rcaReportMapper.selectKnowledgeCandidates(trimToNull(keyword), selectedValue,
-                (long) (normalizedPage - 1) * normalizedSize, normalizedSize);
+        return rcaReportMapper.selectKnowledgeCandidates(trimToNull(OptionSearchUtils.normalizeFilter(keyword)),
+                selectedValue, (long) (normalizedPage - 1) * normalizedSize, normalizedSize);
     }
 
     /** 归档事实只读取工作流实例和 RCA 持久状态，不接受前端进度值。 */
@@ -493,6 +495,7 @@ public class SfKnowledgeDocumentServiceImpl implements ISfKnowledgeDocumentServi
         document.setContent(trimToEmpty(request.getContent()));
         SourceSnapshot source = validated.source();
         document.setProductType(source.productType());
+        document.setPlanProcess(source.planProcess());
         document.setJobNo(source.jobNo());
         document.setWitnessPoint(source.witnessPoint());
         document.setWorkArea(source.workArea());
@@ -569,6 +572,7 @@ public class SfKnowledgeDocumentServiceImpl implements ISfKnowledgeDocumentServi
         document.setSummary(requiredText(request.getSummary(), "摘要不能为空"));
         document.setContent(trimToEmpty(rca.getProblemDescription()));
         document.setProductType(trimToNull(rca.getProductType()));
+        document.setPlanProcess(trimToNull(rca.getProcessName()));
         document.setJobNo(trimToNull(rca.getJobNo()));
         document.setWitnessPoint(trimToNull(rca.getWitnessPointName()));
         document.setWorkArea(current == null ? null : trimToNull(current.getWorkArea()));
@@ -659,6 +663,7 @@ public class SfKnowledgeDocumentServiceImpl implements ISfKnowledgeDocumentServi
         values.put("summary", document.getSummary());
         values.put("content", document.getContent());
         values.put("productType", document.getProductType());
+        values.put("planProcess", document.getPlanProcess());
         values.put("jobNo", document.getJobNo());
         values.put("witnessPoint", document.getWitnessPoint());
         values.put("workArea", document.getWorkArea());
@@ -729,6 +734,11 @@ public class SfKnowledgeDocumentServiceImpl implements ISfKnowledgeDocumentServi
         query.setFilter(trimToNull(query.getFilter()));
         query.setDocumentTypeValue(trimToNull(query.getDocumentTypeValue()));
         query.setProductType(trimToNull(query.getProductType()));
+        query.setWitnessProductClassLabel(trimToNull(query.getWitnessProductClassLabel()));
+        query.setPlanProcess(trimToNull(query.getPlanProcess()));
+        query.setPlanProcessLabel(trimToNull(query.getPlanProcessLabel()));
+        query.setWitnessPoint(trimToNull(query.getWitnessPoint()));
+        query.setWitnessPointLabel(trimToNull(query.getWitnessPointLabel()));
         query.setTag(trimToNull(query.getTag()));
         query.setSearchScope(switch (trimToEmpty(query.getSearchScope()))
         {
@@ -820,7 +830,7 @@ public class SfKnowledgeDocumentServiceImpl implements ISfKnowledgeDocumentServi
             String workArea = validateOptionalDictionaryValue(WORK_AREA_DICT, "工区",
                     request.getWorkArea(), current == null ? null : current.getWorkArea());
             return new SourceSnapshot(null, null, null, null,
-                    trimToNull(request.getProductType()), trimToNull(request.getJobNo()),
+                    trimToNull(request.getProductType()), trimToNull(request.getPlanProcess()), trimToNull(request.getJobNo()),
                     witnessPoint, workArea,
                     trimToNull(request.getComponentName()));
         }
@@ -835,7 +845,7 @@ public class SfKnowledgeDocumentServiceImpl implements ISfKnowledgeDocumentServi
                 throw new ServiceException("RCA 案例的来源关联建立后不可更换或解除");
             }
             return new SourceSnapshot(current.getRcaReportId(), current.getRcaNo(), current.getNcrNo(),
-                    current.getRcaStatus(), current.getProductType(), current.getJobNo(),
+                    current.getRcaStatus(), current.getProductType(), current.getPlanProcess(), current.getJobNo(),
                     current.getWitnessPoint(), current.getWorkArea(), current.getComponentName());
         }
         if (request.getRcaReportId() == null)
@@ -851,7 +861,7 @@ public class SfKnowledgeDocumentServiceImpl implements ISfKnowledgeDocumentServi
         // RCA 来源不提供工区，新建时使用用户选择的有效工区并纳入文档快照。
         String workArea = validateOptionalDictionaryValue(WORK_AREA_DICT, "工区", request.getWorkArea(), null);
         return new SourceSnapshot(rca.getReportId(), rca.getReportNo(), rca.getNcrNo(),
-                SfRcaStatus.CLOSED.getLabel(), trimToNull(rca.getProductType()), trimToNull(rca.getJobNo()),
+                SfRcaStatus.CLOSED.getLabel(), trimToNull(rca.getProductType()), trimToNull(rca.getProcessName()), trimToNull(rca.getJobNo()),
                 trimToNull(rca.getWitnessPointName()), workArea, trimToNull(rca.getComponentName()));
     }
 
@@ -892,7 +902,7 @@ public class SfKnowledgeDocumentServiceImpl implements ISfKnowledgeDocumentServi
     }
 
     private record SourceSnapshot(Long rcaReportId, String rcaNo, String ncrNo, String rcaStatus,
-            String productType, String jobNo, String witnessPoint, String workArea, String componentName)
+            String productType, String planProcess, String jobNo, String witnessPoint, String workArea, String componentName)
     {
     }
 }

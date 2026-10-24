@@ -75,7 +75,16 @@ public class SfWitnessStatisticsService
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Details details(Subject subject, int year, Integer month, boolean issuesOnly, int pageNum, int pageSize)
     {
-        return details(subject, new Filter(year, month, subject, null), null, issuesOnly, pageNum, pageSize);
+        return details(subject, new Filter(year, month, subject, null), null, issuesOnly, pageNum, pageSize,
+                null, null);
+    }
+
+    /** 兼容无需排序的看板调用和既有测试。 */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public Details details(Subject subject, Filter filter, String productType, boolean issuesOnly,
+            int pageNum, int pageSize)
+    {
+        return details(subject, filter, productType, issuesOnly, pageNum, pageSize, null, null);
     }
 
     /**
@@ -84,25 +93,56 @@ public class SfWitnessStatisticsService
      */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Details details(Subject subject, Filter filter, String productType, boolean issuesOnly,
-            int pageNum, int pageSize)
+            int pageNum, int pageSize, String orderByColumn, String isAsc)
     {
         validatePeriod(filter.year(), filter.month());
         if (pageNum < 1 || pageSize < 1 || pageSize > 100)
             throw new ServiceException("页码必须大于0，每页条数必须为1至100");
-        long offset = ((long) pageNum - 1) * pageSize;
-        long[] total = new long[1];
-        List<Detail> rows = new ArrayList<>();
+        int offset = Math.toIntExact(Math.min((long) Integer.MAX_VALUE, ((long) pageNum - 1) * pageSize));
+        List<Detail> matchedRows = new ArrayList<>();
         forEachPlan(subject, row -> {
             if (!filter.accepts(row) || productType != null && !productType.equals(productTypeLabel(row.productType())))
                 return;
             boolean matched = issuesOnly ? row.executionDate() == null : filter.inPeriod(row.executionDate());
             if (matched)
-            {
-                long position = total[0]++;
-                if (position >= offset && rows.size() < pageSize) rows.add(row);
-            }
+                matchedRows.add(row);
         });
-        return new Details(rows, total[0]);
+        Comparator<Detail> comparator = detailComparator(orderByColumn, isAsc);
+        if (comparator != null) matchedRows.sort(comparator.thenComparing(Detail::planId, Comparator.reverseOrder()));
+        int fromIndex = Math.min(offset, matchedRows.size());
+        int toIndex = Math.min(fromIndex + pageSize, matchedRows.size());
+        return new Details(new ArrayList<>(matchedRows.subList(fromIndex, toIndex)), matchedRows.size());
+    }
+
+    /** 将前端字段映射为固定比较器；未知字段和方向直接拒绝，不能进入动态 SQL 或静默换列。 */
+    private static Comparator<Detail> detailComparator(String orderByColumn, String isAsc)
+    {
+        if (orderByColumn == null || orderByColumn.isBlank()) return null;
+        boolean ascending = switch (isAsc == null ? "" : isAsc)
+        {
+            case "asc", "ascending" -> true;
+            case "desc", "descending" -> false;
+            default -> throw new ServiceException("排序方向只能为升序或降序");
+        };
+        return switch (orderByColumn)
+        {
+            case "jobNo" -> Comparator.comparing(Detail::jobNo, valueComparator(ascending));
+            case "projectName" -> Comparator.comparing(Detail::projectName, valueComparator(ascending));
+            case "componentName" -> Comparator.comparing(Detail::componentName, valueComparator(ascending));
+            case "witnessPoint" -> Comparator.comparing(Detail::witnessPoint, valueComparator(ascending));
+            case "resultLabel" -> Comparator.comparing(Detail::resultLabel, valueComparator(ascending));
+            case "executionDate" -> Comparator.comparing(Detail::executionDate, valueComparator(ascending));
+            case "productClassLabel" -> Comparator.comparing(Detail::productClassLabel, valueComparator(ascending));
+            case "productType" -> Comparator.comparing(Detail::productType, valueComparator(ascending));
+            case "dateIssue" -> Comparator.comparing(Detail::dateIssue, valueComparator(ascending));
+            default -> throw new ServiceException("不支持按该字段排序");
+        };
+    }
+
+    private static <T extends Comparable<? super T>> Comparator<T> valueComparator(boolean ascending)
+    {
+        Comparator<T> values = ascending ? Comparator.naturalOrder() : Comparator.reverseOrder();
+        return Comparator.nullsLast(values);
     }
 
     /**

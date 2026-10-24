@@ -6,8 +6,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.HashMap;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
@@ -21,6 +19,7 @@ import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.usermodel.WorkbookFactory;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import com.liangyu.common.enums.BusinessTextMode;
+import com.liangyu.common.utils.file.FileUtils;
 import com.liangyu.common.utils.text.BusinessTextNormalizer;
 import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ErrorDetail;
 import com.liangyu.system.domain.SfDictData;
@@ -31,6 +30,8 @@ final class SfDictDataImportSupport
     static final int MAX_ROWS = 500;
     static final long MAX_BYTES = 5L * 1024 * 1024;
     private static final String[] HEADERS = { "显示名称", "状态" };
+    /** 导入模板版本，模板表头或结构变化时提升，文件名随之变为 {字典名}导入模板_v{版本}.xlsx。 */
+    private static final int IMPORT_TEMPLATE_VERSION = 1;
 
     private SfDictDataImportSupport()
     {
@@ -165,9 +166,7 @@ final class SfDictDataImportSupport
     {
         response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
         String safeName = dictName == null ? "业务字典" : dictName.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "_");
-        String filename = safeName + "_导入模板.xlsx";
-        response.setHeader("Content-Disposition", "attachment; filename*=UTF-8''"
-            + URLEncoder.encode(filename, StandardCharsets.UTF_8).replace("+", "%20"));
+        FileUtils.setImportTemplateResponseHeader(response, safeName, IMPORT_TEMPLATE_VERSION);
         try (Workbook workbook = new XSSFWorkbook())
         {
             Sheet data = workbook.createSheet("字典项");

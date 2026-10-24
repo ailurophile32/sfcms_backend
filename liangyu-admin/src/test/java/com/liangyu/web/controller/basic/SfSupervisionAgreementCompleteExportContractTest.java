@@ -3,12 +3,15 @@ package com.liangyu.web.controller.basic;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.io.ByteArrayInputStream;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.util.Date;
 import java.util.List;
 import java.util.stream.IntStream;
@@ -30,9 +33,9 @@ import com.liangyu.system.service.ISfSupervisionAgreementService;
 /**
  * 监造协议台账 Excel 导入模板和完整导出契约测试。
  *
- * 功能职责：锁定导入模板列范围及原/export固定15列表头、顺序和显示值。
+ * 功能职责：锁定导入模板列范围及原/export固定17列表头、顺序和显示值。
  * 输入：导入模板及原业务完整导出接口的一条台账快照。
- * 输出：模板排除系统维护列，完整导出保留固定15列及页面可读显示值。
+ * 输出：模板排除系统维护列，完整导出保留固定17列（含必填的产品类型、是否核电）及页面可读显示值。
  * 约束：当前视图列配置不得改变原业务完整导出契约。
  */
 class SfSupervisionAgreementCompleteExportContractTest
@@ -42,7 +45,10 @@ class SfSupervisionAgreementCompleteExportContractTest
     {
         MockHttpServletResponse response = new MockHttpServletResponse();
         new ExcelUtil<>(SfSupervisionAgreement.class)
-            .importTemplateExcel(response, "监造协议台账", workbook -> {});
+            .importTemplateExcel(response, "监造协议台账", "监造协议台账", 1, workbook -> {});
+
+        assertTrue(URLDecoder.decode(response.getHeader("Content-Disposition"), StandardCharsets.UTF_8)
+            .contains("监造协议台账导入模板_v1.xlsx"));
 
         try (Workbook workbook = WorkbookFactory.create(new ByteArrayInputStream(response.getContentAsByteArray())))
         {
@@ -50,12 +56,13 @@ class SfSupervisionAgreementCompleteExportContractTest
             List<String> actual = IntStream.range(0, header.getLastCellNum())
                 .mapToObj(index -> header.getCell(index).getStringCellValue()).toList();
             assertFalse(actual.contains("来源文件名称"));
+            assertTrue(actual.contains("是否核电"));
             assertFalse(actual.contains("提醒状态"));
         }
     }
 
     @Test
-    void completeExportKeepsConfirmedFifteenColumnsAndDisplayValues() throws Exception
+    void completeExportKeepsConfirmedSeventeenColumnsAndDisplayValues() throws Exception
     {
         ISfSupervisionAgreementService service = mock(ISfSupervisionAgreementService.class);
         ISfDictDataService dictService = mock(ISfDictDataService.class);
@@ -77,16 +84,18 @@ class SfSupervisionAgreementCompleteExportContractTest
             List<String> actual = IntStream.range(0, header.getLastCellNum())
                 .mapToObj(index -> header.getCell(index).getStringCellValue()).toList();
             assertEquals(List.of(
-                "台账ID", "厂内工号及容量", "排产情况（P1）", "项目名称",
+                "台账ID", "厂内工号及容量", "排产情况（P1）", "产品类型", "是否核电", "项目名称",
                 "监造协议/ITP/MQCP签订情况", "监理方", "监理", "见证计划分解情况", "负责人",
                 "含A、B类见证点", "厂内见证点数（不含R点）", "供方见证点数",
                 "需重点关注内容", "来源文件名称", "提醒状态"), actual);
             Row data = workbook.getSheetAt(0).getRow(1);
             DataFormatter formatter = new DataFormatter();
-            assertEquals("监理方甲", formatter.formatCellValue(data.getCell(5)));
-            assertEquals("张三/李四", formatter.formatCellValue(data.getCell(6)));
-            assertEquals("未分解", formatter.formatCellValue(data.getCell(7)));
-            assertEquals("王五", formatter.formatCellValue(data.getCell(8)));
+            assertEquals("汽轮机", formatter.formatCellValue(data.getCell(3)));
+            assertEquals("是", formatter.formatCellValue(data.getCell(4)));
+            assertEquals("监理方甲", formatter.formatCellValue(data.getCell(7)));
+            assertEquals("张三/李四", formatter.formatCellValue(data.getCell(8)));
+            assertEquals("未分解", formatter.formatCellValue(data.getCell(9)));
+            assertEquals("王五", formatter.formatCellValue(data.getCell(10)));
         }
     }
 
@@ -126,6 +135,8 @@ class SfSupervisionAgreementCompleteExportContractTest
         agreement.setAgreementId(id);
         agreement.setFactoryJobNoCapacity("GJ-001");
         agreement.setScheduleP1(new Date(1_700_000_000_000L));
+        agreement.setProductType("汽轮机");
+        agreement.setIsNuclear(1);
         agreement.setProjectName("项目A");
         agreement.setAgreementStatus(0);
         agreement.setSupervisorParty("A");

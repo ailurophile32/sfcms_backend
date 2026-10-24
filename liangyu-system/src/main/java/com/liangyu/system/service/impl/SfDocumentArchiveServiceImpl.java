@@ -22,6 +22,7 @@ import com.liangyu.system.enums.SfDocumentArchiveProjectType;
 import com.liangyu.system.mapper.SfDocumentArchiveMapper;
 import com.liangyu.system.service.ISfDocumentArchiveService;
 import com.liangyu.system.service.ISfDictDataService;
+import com.liangyu.system.utils.OptionSearchUtils;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -227,13 +228,14 @@ public class SfDocumentArchiveServiceImpl implements ISfDocumentArchiveService
     @Override
     public long countCandidatePlans(String filter)
     {
-        return archiveMapper.countCandidatePlans(trimToNull(filter));
+        return archiveMapper.countCandidatePlans(trimToNull(OptionSearchUtils.normalizeFilter(filter)));
     }
 
     @Override
     public List<SfDocumentArchiveCandidatePlan> selectCandidatePlans(String filter)
     {
-        List<SfDocumentArchiveCandidatePlan> plans = archiveMapper.selectCandidatePlans(trimToNull(filter));
+        List<SfDocumentArchiveCandidatePlan> plans = archiveMapper.selectCandidatePlans(
+                trimToNull(OptionSearchUtils.normalizeFilter(filter)));
         plans.forEach(plan -> {
             plan.setProjectTypeLabel(SfDocumentArchiveProjectType.labelOf(plan.getProjectType()));
             plan.setPlanDateRange(dateRange(plan.getPlanStartDate(), plan.getPlanEndDate()));

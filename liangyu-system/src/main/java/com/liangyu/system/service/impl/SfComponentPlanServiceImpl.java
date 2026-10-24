@@ -77,6 +77,9 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
     @org.springframework.beans.factory.annotation.Autowired
     private com.liangyu.system.service.impl.SfImportTemplateService importTemplateService;
 
+    /** 导入模板版本，模板表头或结构变化时提升，文件名随之变为 {业务名}导入模板_v{版本}.xlsx。 */
+    private static final int IMPORT_TEMPLATE_VERSION = 1;
+
     private static final String SHEET_NAME = "部套件计划";
 
     private static final String WORK_AREA_DICT = "work_area";
@@ -778,9 +781,18 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
         assertDetailNotReferenced(detail.getDetailId());
         detail.setPlanId(oldDetail.getPlanId());
         detail.setWorkArea(matchWorkArea(detail.getWorkArea(), loadWorkAreaDicts()));
-        SfDictData matchedProcess = matchPlanProcessDict(detail.getProcessName(), loadPlanProcessDicts());
-        detail.setProcessValue(matchedProcess.getDictValue());
-        detail.setProcessName(matchedProcess.getDictLabel());
+        if (StringUtils.equals(StringUtils.trim(detail.getProcessName()), StringUtils.trim(oldDetail.getProcessName())))
+        {
+            // 历史工序可能已停用；未修改工序时保留原值，避免阻断其他字段的正常维护。
+            detail.setProcessValue(oldDetail.getProcessValue());
+            detail.setProcessName(oldDetail.getProcessName());
+        }
+        else
+        {
+            SfDictData matchedProcess = matchPlanProcessDict(detail.getProcessName(), loadPlanProcessDicts());
+            detail.setProcessValue(matchedProcess.getDictValue());
+            detail.setProcessName(matchedProcess.getDictLabel());
+        }
         normalizeDetail(detail);
         validateDetail(detail);
         if (!checkDetailUnique(detail))
@@ -1035,7 +1047,7 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
                 columnIndex++;
             }
             response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-            FileUtils.setImportTemplateResponseHeader(response, "部套件计划");
+            FileUtils.setImportTemplateResponseHeader(response, "部套件计划", IMPORT_TEMPLATE_VERSION);
             importTemplateService.decorate(workbook, "component");
             workbook.write(response.getOutputStream());
         }

@@ -21,6 +21,18 @@ public final class SfDocumentArchiveOrderBy
             Map.entry("fileCountText", "p.uploaded_file_count"),
             Map.entry("createTime", "p.create_time"));
 
+    private static final Map<String, String> CANDIDATE_SORT_COLUMNS = Map.ofEntries(
+            Map.entry("jobNo", "job_no"),
+            Map.entry("projectName", "project_name"),
+            Map.entry("projectType", "project_type"),
+            Map.entry("equipmentType", "equipment_type"),
+            Map.entry("componentName", "component_name"),
+            Map.entry("planDateRange", "plan_start_date"),
+            Map.entry("planStartDate", "plan_start_date"),
+            Map.entry("planEndDate", "plan_end_date"),
+            Map.entry("witnessPointCount", "witness_point_count"),
+            Map.entry("expectedFileCount", "expected_file_count"));
+
     private SfDocumentArchiveOrderBy()
     {
     }
@@ -39,5 +51,17 @@ public final class SfDocumentArchiveOrderBy
         }
         String direction = "ascending".equalsIgnoreCase(isAsc) || "asc".equalsIgnoreCase(isAsc) ? "asc" : "desc";
         return column + " " + direction + ", p.package_id desc";
+    }
+
+    /** 返回资料包候选工号聚合结果的安全排序表达式。 */
+    public static String resolveCandidateOrderBy(String orderByColumn, String isAsc)
+    {
+        String column = CANDIDATE_SORT_COLUMNS.get(orderByColumn);
+        if (column == null)
+        {
+            return "internal_plan_id desc";
+        }
+        String direction = "ascending".equalsIgnoreCase(isAsc) || "asc".equalsIgnoreCase(isAsc) ? "asc" : "desc";
+        return column + " " + direction + ", internal_plan_id desc";
     }
 }

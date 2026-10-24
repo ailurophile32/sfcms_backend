@@ -15,6 +15,7 @@
         <result property="summary" column="summary"/>
         <result property="content" column="content"/>
         <result property="productType" column="product_type"/>
+        <result property="planProcess" column="plan_process"/>
         <result property="jobNo" column="job_no"/>
         <result property="witnessPoint" column="witness_point"/>
         <result property="workArea" column="work_area"/>
@@ -43,7 +44,7 @@
     <sql id="documentColumns">
         d.document_id, d.document_no, d.title, d.document_type_value, d.document_type_label,
         d.business_version, d.dept_id, d.dept_name, d.publish_date, d.summary, d.content,
-        d.product_type, d.job_no, d.witness_point, d.work_area, d.component_name,
+        d.product_type, d.plan_process, d.job_no, d.witness_point, d.work_area, d.component_name,
         d.rca_report_id, d.rca_no, d.ncr_no, d.rca_status,
         d.current_revision_no, d.view_count, d.author_id, d.author_name,
         d.last_modified_by_id, d.last_modified_by_name, d.del_flag,
@@ -54,7 +55,7 @@
     <sql id="documentListColumns">
         d.document_id, d.document_no, d.title, d.document_type_value, d.document_type_label,
         d.business_version, d.dept_id, d.dept_name, d.publish_date, d.summary,
-        d.product_type, d.job_no, d.witness_point, d.work_area, d.component_name,
+        d.product_type, d.plan_process, d.job_no, d.witness_point, d.work_area, d.component_name,
         d.rca_report_id, d.rca_no, d.ncr_no, d.rca_status,
         d.current_revision_no, d.view_count, d.author_id, d.author_name,
         d.last_modified_by_id, d.last_modified_by_name, d.create_by, d.create_time,
@@ -79,6 +80,30 @@
             </if>
             <if test="productType != null and productType != ''">
                 and d.product_type = #{productType}
+            </if>
+            <if test="witnessProductClass != null">
+                and (d.product_type = cast(#{witnessProductClass} as char)
+                <if test="witnessProductClassLabel != null and witnessProductClassLabel != ''">
+                    or d.product_type = #{witnessProductClassLabel}
+                </if>
+                    or exists (
+                        select 1 from sf_rca_report r
+                        inner join sf_internal_witness_plan p on p.plan_id = r.source_plan_id and p.del_flag = '0'
+                        where r.report_id = d.rca_report_id and r.del_flag = '0'
+                          and p.is_nuclear = #{witnessProductClass}
+                    ))
+            </if>
+            <if test="planProcess != null and planProcess != ''">
+                and (d.plan_process = #{planProcess}
+                <if test="planProcessLabel != null and planProcessLabel != ''">
+                    or d.plan_process = #{planProcessLabel}
+                </if>)
+            </if>
+            <if test="witnessPoint != null and witnessPoint != ''">
+                and (d.witness_point = #{witnessPoint}
+                <if test="witnessPointLabel != null and witnessPointLabel != ''">
+                    or d.witness_point = #{witnessPointLabel}
+                </if>)
             </if>
             <if test="tag != null and tag != ''">
                 and exists (select 1 from sf_kb_document_tag t
@@ -107,6 +132,7 @@
                             or d.business_version like concat('%', #{filter}, '%')
                             or d.dept_name like concat('%', #{filter}, '%')
                             or d.product_type like concat('%', #{filter}, '%')
+                            or d.plan_process like concat('%', #{filter}, '%')
                             or d.job_no like concat('%', #{filter}, '%')
                             or d.witness_point like concat('%', #{filter}, '%')
                             or d.work_area like concat('%', #{filter}, '%')
@@ -203,14 +229,14 @@
     <insert id="insertKnowledgeDocument" parameterType="com.liangyu.system.domain.SfKnowledgeDocument" useGeneratedKeys="true" keyProperty="documentId">
         insert into sf_kb_document(
             document_no, title, document_type_value, document_type_label, business_version,
-            dept_id, dept_name, publish_date, summary, content, product_type, job_no,
+            dept_id, dept_name, publish_date, summary, content, product_type, plan_process, job_no,
             witness_point, work_area, component_name, rca_report_id, rca_no, ncr_no, rca_status,
             current_revision_no, view_count,
             author_id, author_name, last_modified_by_id, last_modified_by_name,
             del_flag, create_by, create_time, update_by, update_time
         ) values (
             #{documentNo}, #{title}, #{documentTypeValue}, #{documentTypeLabel}, #{businessVersion},
-            #{deptId}, #{deptName}, #{publishDate}, #{summary}, #{content}, #{productType}, #{jobNo},
+            #{deptId}, #{deptName}, #{publishDate}, #{summary}, #{content}, #{productType}, #{planProcess}, #{jobNo},
             #{witnessPoint}, #{workArea}, #{componentName}, #{rcaReportId}, #{rcaNo}, #{ncrNo}, #{rcaStatus},
             #{currentRevisionNo}, 0,
             #{authorId}, #{authorName}, #{lastModifiedById}, #{lastModifiedByName},
@@ -224,6 +250,7 @@
             document_type_label = #{document.documentTypeLabel}, business_version = #{document.businessVersion},
             dept_id = #{document.deptId}, dept_name = #{document.deptName}, publish_date = #{document.publishDate},
             summary = #{document.summary}, content = #{document.content}, product_type = #{document.productType},
+            plan_process = #{document.planProcess},
             job_no = #{document.jobNo}, witness_point = #{document.witnessPoint}, work_area = #{document.workArea},
             component_name = #{document.componentName}, rca_report_id = #{document.rcaReportId},
             rca_no = #{document.rcaNo}, ncr_no = #{document.ncrNo}, rca_status = #{document.rcaStatus},

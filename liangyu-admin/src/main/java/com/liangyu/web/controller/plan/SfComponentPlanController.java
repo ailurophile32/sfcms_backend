@@ -26,6 +26,8 @@ import com.liangyu.common.utils.SecurityUtils;
 import com.liangyu.system.service.impl.SfImportDictionaryConfirmationService;
 import com.liangyu.system.domain.SfComponentPlan;
 import com.liangyu.system.domain.SfComponentPlanDetail;
+import com.liangyu.system.domain.dto.SfComponentPlanDetailUpdateRequest;
+import com.liangyu.system.domain.dto.SfComponentPlanRemarkUpdateRequest;
 import com.liangyu.system.domain.vo.SfComponentPlanCurrentViewExportRequest;
 import com.liangyu.system.domain.vo.SfComponentPlanExportRequest;
 import com.liangyu.system.service.ISfComponentPlanService;
@@ -85,10 +87,9 @@ public class SfComponentPlanController extends BaseController
     @Log(title = "部套件计划", businessType = BusinessType.UPDATE)
     @PreAuthorize("@ss.hasPermi('planManagement:componentPlan:edit')")
     @PutMapping
-    public AjaxResult edit(@Validated @RequestBody SfComponentPlan plan)
+    public AjaxResult edit(@Validated @RequestBody SfComponentPlanRemarkUpdateRequest request)
     {
-        plan.setUpdateBy(getUsername());
-        return toAjax(componentPlanService.updateComponentPlan(plan));
+        return toAjax(componentPlanService.updateComponentPlan(request.toDomain(getUsername())));
     }
 
     @Log(title = "部套件计划", businessType = BusinessType.DELETE)
@@ -118,9 +119,9 @@ public class SfComponentPlanController extends BaseController
     @Log(title = "部套件计划明细", businessType = BusinessType.UPDATE)
     @PreAuthorize("@ss.hasPermi('planManagement:componentPlan:edit')")
     @PutMapping("/detail")
-    public AjaxResult editDetail(@Validated @RequestBody SfComponentPlanDetail detail)
+    public AjaxResult editDetail(@Validated @RequestBody SfComponentPlanDetailUpdateRequest request)
     {
-        return toAjax(componentPlanService.updateComponentPlanDetail(detail, getUsername()));
+        return toAjax(componentPlanService.updateComponentPlanDetail(request.toDomain(), getUsername()));
     }
 
     @Log(title = "部套件计划明细", businessType = BusinessType.DELETE)

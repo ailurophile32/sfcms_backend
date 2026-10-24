@@ -68,6 +68,9 @@ public class SysUserController extends BaseController
     @org.springframework.beans.factory.annotation.Autowired
     private com.liangyu.system.service.impl.SfImportTemplateService importTemplateService;
 
+    /** 导入模板版本，模板表头或结构变化时提升，文件名随之变为 {业务名}导入模板_v{版本}.xlsx。 */
+    private static final int IMPORT_TEMPLATE_VERSION = 1;
+
     private static final String DEFAULT_USER_PASSWORD = "sfjz@123";
     private static final String USER_IMPORT_FAILURE_MESSAGE = "导入失败，请下载导入文件[含错误标注]查看";
     private static final String[] USER_IMPORT_REQUIRED_HEADERS = { "工号", "员工名", "部门" };
@@ -236,7 +239,7 @@ public class SysUserController extends BaseController
     public void importTemplate(HttpServletResponse response)
     {
         ExcelUtil<SysUser> util = userExcelUtil();
-        util.importTemplateExcel(response, "用户数据", workbook -> importTemplateService.decorate(workbook, "user"));
+        util.importTemplateExcel(response, "用户数据", "用户管理", IMPORT_TEMPLATE_VERSION, workbook -> importTemplateService.decorate(workbook, "user"));
     }
 
     private static ExcelUtil<SysUser> userExcelUtil()

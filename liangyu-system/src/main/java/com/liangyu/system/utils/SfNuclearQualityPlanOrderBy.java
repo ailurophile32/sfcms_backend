@@ -23,6 +23,17 @@ public final class SfNuclearQualityPlanOrderBy
             Map.entry("relatedChangeNo", "latest_change_id"),
             Map.entry("updateTime", "p.update_time"));
 
+    private static final Map<String, String> VERSION_COLUMNS = Map.ofEntries(
+            Map.entry("revision", "revision"),
+            Map.entry("planTitle", "plan_title"),
+            Map.entry("createBy", "create_by"),
+            Map.entry("createTime", "create_time"));
+
+    private static final Map<String, String> EDIT_RECORD_COLUMNS = Map.ofEntries(
+            Map.entry("createTime", "create_time"),
+            Map.entry("nodeName", "node_name"),
+            Map.entry("operatorUserName", "operator_user_name"));
+
     private SfNuclearQualityPlanOrderBy()
     {
     }
@@ -42,6 +53,22 @@ public final class SfNuclearQualityPlanOrderBy
             return "";
         }
         return column + " " + normalizeDirection(isAsc);
+    }
+
+    public static String resolveVersionOrderBy(String orderByColumn, String isAsc)
+    {
+        return resolve(VERSION_COLUMNS, orderByColumn, isAsc, "plan_id desc");
+    }
+
+    public static String resolveEditRecordOrderBy(String orderByColumn, String isAsc)
+    {
+        return resolve(EDIT_RECORD_COLUMNS, orderByColumn, isAsc, "record_id desc");
+    }
+
+    private static String resolve(Map<String, String> columns, String orderByColumn, String isAsc, String fallback)
+    {
+        String column = orderByColumn == null ? null : columns.get(orderByColumn);
+        return column == null ? fallback : column + " " + normalizeDirection(isAsc);
     }
 
     private static String normalizeDirection(String isAsc)

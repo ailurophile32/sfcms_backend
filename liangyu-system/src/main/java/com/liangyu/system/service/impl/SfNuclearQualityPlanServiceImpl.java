@@ -800,9 +800,10 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             nodes = readNodes(workflowInstanceService.ensureEnabledWorkflowSnapshot(FORM_KEY, null).getConfigSnapshot());
             workflowEnabled = true;
         }
-        catch (ServiceException ignored)
+        catch (ServiceException exception)
         {
-            // Options feed table filters even when workflow is disabled; actions stay locked.
+            // 列表筛选仍可读取，但必须向页面保留流程不可用的具体原因，不能伪装成正常空配置。
+            data.put("workflowUnavailableReason", exception.getMessage());
         }
         data.put("workflowNodes", workflowNodes(nodes));
         data.put("stageOptions", stageOptions(nodes));

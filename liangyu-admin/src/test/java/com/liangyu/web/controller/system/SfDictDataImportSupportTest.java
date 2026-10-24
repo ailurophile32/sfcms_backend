@@ -22,7 +22,7 @@ class SfDictDataImportSupportTest
         SfDictDataImportSupport.writeTemplate(response, "知识文档类型");
 
         String disposition = response.getHeader("Content-Disposition");
-        assertTrue(URLDecoder.decode(disposition, StandardCharsets.UTF_8).contains("知识文档类型_导入模板.xlsx"));
+        assertTrue(URLDecoder.decode(disposition, StandardCharsets.UTF_8).contains("知识文档类型导入模板_v1.xlsx"));
         try (var workbook = WorkbookFactory.create(new ByteArrayInputStream(response.getContentAsByteArray())))
         {
             var header = workbook.getSheetAt(0).getRow(0);
