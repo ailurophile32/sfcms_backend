@@ -64,7 +64,7 @@ class SysTableConfigurationServiceImplTest
                 result.stream().map(SysTableRegistrationSummaryVo::getTableName).toList());
         SysTableRegistrationSummaryVo release = find(result, "plan-quality-monitor-release");
         assertEquals("质量监装放行", release.getMenuName());
-        assertEquals(10, release.getListColumnCount());
+        assertEquals(19, release.getListColumnCount());
         assertFalse(release.isSupportsAddForm());
         assertFalse(release.isSupportsEditForm());
         SysTableRegistrationSummaryVo production = find(result, "plan-production-schedule");

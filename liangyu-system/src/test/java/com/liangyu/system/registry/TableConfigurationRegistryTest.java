@@ -115,7 +115,7 @@ class TableConfigurationRegistryTest
                 "planProcessValue",
                 "witnessPointValue", "witnessPointType", "sourcePointName", "plannedWitnessDate", "noticeDays", "noticeDate",
                 "ownerName", "sourceType", "planStatus", "workAreaValue", "planFinishDate", "witnessResult",
-                "isAb", "serialNo", "witnessNoticeDate", "ncrNo", "linkedNoticeNo", "linkedWorkOrderNo",
+                "isOverPoint", "isAb", "serialNo", "witnessNoticeDate", "ncrNo", "linkedNoticeNo", "linkedWorkOrderNo",
                 "reason", "onlineFlowFlag", "remark", "createBy", "createTime", "updateBy", "updateTime"),
                 TableConfigurationRegistry.getRegisteredColumnKeys(tableName));
         assertFalse(TableConfigurationRegistry.isRegisteredColumn(tableName, "action"));
@@ -332,7 +332,7 @@ class TableConfigurationRegistryTest
         String tableName = "plan-quality-monitor-release";
         assertEquals(Set.of("releaseNo", "projectName", "contractNo", "purchasePackageNo",
                 "boxNo", "supplier", "releaseConclusion", "enableMonitor", "updateTime", "status",
-                "manufacturer", "monitorStatus", "stage", "initiator", "currentNodeName",
+                "manufacturer", "monitorStatus", "stage", "initiator",
                 "currentAssigneeName", "createTime", "remark", "createBy", "updateBy"),
                 TableConfigurationRegistry.getRegisteredColumnKeys(tableName));
         for (String excluded : List.of("action", "__sfj_table_filler__"))

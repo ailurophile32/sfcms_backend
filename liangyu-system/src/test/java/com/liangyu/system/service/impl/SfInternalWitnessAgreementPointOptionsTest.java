@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.any;
@@ -17,6 +18,8 @@ import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
+import jakarta.validation.Validation;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -37,11 +40,16 @@ import com.liangyu.system.domain.dto.SfInternalWitnessAgreementCreateRequest;
 import com.liangyu.system.domain.dto.SfInternalWitnessPlanIssueRequest;
 import com.liangyu.system.enums.SfAgreementMatchedPlanSourceType;
 import com.liangyu.system.enums.SfInternalWitnessMatchStatus;
+import com.liangyu.system.enums.SfInternalWitnessPointType;
 import com.liangyu.system.enums.SfInternalWitnessPlanSourceType;
+import com.liangyu.system.enums.SfInternalWitnessPlanStatus;
 import com.liangyu.system.enums.WorkflowInstanceStatus;
 import com.liangyu.system.mapper.SfInternalWitnessPlanMapper;
+import com.liangyu.system.mapper.SfRcaReportMapper;
 import com.liangyu.system.mapper.SfSupervisionAgreementMapper;
+import com.liangyu.system.mapper.SfWitnessNoticeMapper;
 import com.liangyu.system.mapper.SfWitnessPointTemplateMapper;
+import com.liangyu.system.mapper.SfWorkContactMapper;
 import com.liangyu.system.mapper.SfWorkAreaStaffMapper;
 import com.liangyu.system.mapper.SysUserMapper;
 import com.liangyu.system.mapper.SysWorkflowTaskMapper;
@@ -79,6 +87,14 @@ class SfInternalWitnessAgreementPointOptionsTest
 
     private SysWorkflowTaskMapper workflowTaskMapper;
 
+    private SfWitnessNoticeMapper witnessNoticeMapper;
+
+    private SfWorkContactMapper workContactMapper;
+
+    private SfRcaReportMapper rcaReportMapper;
+
+    private SysUserMapper userMapper;
+
     @BeforeEach
     void setUp()
     {
@@ -90,7 +106,10 @@ class SfInternalWitnessAgreementPointOptionsTest
         workflowInstanceService = mock(ISysWorkflowInstanceService.class);
         workAreaStaffMapper = mock(SfWorkAreaStaffMapper.class);
         workflowTaskMapper = mock(SysWorkflowTaskMapper.class);
-        SysUserMapper userMapper = mock(SysUserMapper.class);
+        witnessNoticeMapper = mock(SfWitnessNoticeMapper.class);
+        workContactMapper = mock(SfWorkContactMapper.class);
+        rcaReportMapper = mock(SfRcaReportMapper.class);
+        userMapper = mock(SysUserMapper.class);
         service = new SfInternalWitnessPlanServiceImpl();
         ReflectionTestUtils.setField(service, "supervisionAgreementMapper", agreementMapper);
         ReflectionTestUtils.setField(service, "witnessPointTemplateMapper", templateMapper);
@@ -101,6 +120,9 @@ class SfInternalWitnessAgreementPointOptionsTest
         ReflectionTestUtils.setField(service, "workflowInstanceService", workflowInstanceService);
         ReflectionTestUtils.setField(service, "workAreaStaffMapper", workAreaStaffMapper);
         ReflectionTestUtils.setField(service, "workflowTaskMapper", workflowTaskMapper);
+        ReflectionTestUtils.setField(service, "witnessNoticeMapper", witnessNoticeMapper);
+        ReflectionTestUtils.setField(service, "workContactMapper", workContactMapper);
+        ReflectionTestUtils.setField(service, "rcaReportMapper", rcaReportMapper);
 
         when(agreementMapper.selectAgreementCandidateSourceById(1L)).thenReturn(agreement(" 30万水冷 "));
         when(templateMapper.selectActiveTemplateProductTypes()).thenReturn(List.of("30万水冷"));
@@ -147,6 +169,85 @@ class SfInternalWitnessAgreementPointOptionsTest
         assertEquals(1L, first.getSourcePlanId());
         assertEquals(date(2026, Calendar.JANUARY, 10), first.getPlanFinishDate());
         assertEquals(date(2026, Calendar.JANUARY, 13), first.getPlannedWitnessDate());
+    }
+
+    @Test
+    void agreementCandidateUsesOnlyTheFirstOwnerAsPlanSnapshot()
+    {
+        SfSupervisionAgreement sourceAgreement = agreement("30万水冷");
+        sourceAgreement.setOwnerNames("7/8/9");
+        when(agreementMapper.selectAgreementCandidateSourceById(1L)).thenReturn(sourceAgreement);
+        when(templateMapper.selectTemplatesByProductType("30万水冷"))
+                .thenReturn(List.of(template(1L, "定子", "P01", "工序", "见证点", "工区", 0)));
+        when(internalWitnessPlanMapper.selectAgreementRelatedPlanRows("J-001")).thenReturn(List.of(
+                source(SfAgreementMatchedPlanSourceType.DISPATCH_PLAN, 10L, 101L,
+                        "30万水冷", "定子", "P01", "1", date(2026, Calendar.JANUARY, 10))));
+
+        SfInternalWitnessPlan point = service.selectAgreementPointOptions(1L).get(0);
+
+        assertEquals("7", point.getOwnerName());
+        assertEquals(7L, point.getOwnerUserId());
+        assertEquals("张三", point.getOwnerDisplayName());
+    }
+
+    @Test
+    void nuclearAndJobNumberSourcesUseTheCurrentFirstAgreementOwner()
+    {
+        SfSupervisionAgreement targetAgreement = agreement("30万水冷");
+        targetAgreement.setOwnerNames("8/7/9");
+        SfInternalWitnessPlan nuclear = ReflectionTestUtils.invokeMethod(
+                service, "copyNuclearCandidate", new SfInternalWitnessPlan(), targetAgreement);
+
+        assertEquals("8", nuclear.getOwnerName());
+        assertEquals(8L, nuclear.getOwnerUserId());
+
+        SfInternalWitnessPlan preloaded = new SfInternalWitnessPlan();
+        preloaded.setOwnerName("8/7/9");
+        ReflectionTestUtils.invokeMethod(service, "fillAgreementOwnerName", preloaded,
+                new java.util.LinkedHashMap<String, String>());
+        assertEquals("8", preloaded.getOwnerName());
+        assertEquals(8L, preloaded.getOwnerUserId());
+
+        SfInternalWitnessPlan supplemented = new SfInternalWitnessPlan();
+        supplemented.setJobNo("J-LOOKUP");
+        when(internalWitnessPlanMapper.selectAgreementOwnerNameByJobNo("J-LOOKUP")).thenReturn("7/8/9");
+        ReflectionTestUtils.invokeMethod(service, "fillAgreementOwnerName", supplemented,
+                new java.util.LinkedHashMap<String, String>());
+        assertEquals("7", supplemented.getOwnerName());
+        assertEquals(7L, supplemented.getOwnerUserId());
+    }
+
+    @Test
+    void singleAgreementOwnerRemainsThePlanOwner()
+    {
+        SfInternalWitnessPlan plan = new SfInternalWitnessPlan();
+
+        ReflectionTestUtils.invokeMethod(service, "applyAgreementPrimaryOwner", plan, "7");
+
+        assertEquals("7", plan.getOwnerName());
+        assertEquals(7L, plan.getOwnerUserId());
+    }
+
+    @Test
+    void dispatchCandidatePreviewsUseOnlyTheFirstAgreementOwner()
+    {
+        SfInternalWitnessPlan job = new SfInternalWitnessPlan();
+        job.setOwnerName("7/8/9");
+        SfInternalWitnessPlan point = new SfInternalWitnessPlan();
+        point.setOwnerName("7/8/9");
+        when(internalWitnessPlanMapper.selectDispatchJobOptions(anyString(), any(), any()))
+                .thenReturn(List.of(job));
+        when(internalWitnessPlanMapper.selectDispatchPointOptions("J-001")).thenReturn(List.of(point));
+
+        SfInternalWitnessPlan jobOption = service.selectDispatchJobOptions("", 1, 20).get(0);
+        SfInternalWitnessPlan pointOption = service.selectDispatchPointOptions("J-001").get(0);
+
+        assertEquals("7", jobOption.getOwnerName());
+        assertEquals(7L, jobOption.getOwnerUserId());
+        assertEquals("张三", jobOption.getOwnerDisplayName());
+        assertEquals("7", pointOption.getOwnerName());
+        assertEquals(7L, pointOption.getOwnerUserId());
+        assertEquals("张三", pointOption.getOwnerDisplayName());
     }
 
     @Test
@@ -370,7 +471,7 @@ class SfInternalWitnessAgreementPointOptionsTest
     }
 
     @Test
-    void mapsNewAndLegacyWorkflowStatesByFrozenNodeSemantics()
+    void mapsCurrentAndLegacyWorkflowNodesToPublicPlanStatuses()
     {
         SysWorkflowInstance instance = new SysWorkflowInstance();
         instance.setInstanceStatus(WorkflowInstanceStatus.RUNNING.getCode());
@@ -394,10 +495,33 @@ class SfInternalWitnessAgreementPointOptionsTest
         Integer legacyFlowStatus = ReflectionTestUtils.invokeMethod(service, "statusByWorkflow", instance);
 
         assertEquals(1, legacyFlowStatus);
+        assertEquals("待发通知单", SfInternalWitnessPlanStatus.fromCode(legacyFlowStatus).getLabel());
+        assertEquals(List.of(0, 2, 3, 4, 5, 6), SfInternalWitnessPlanStatus.options().stream()
+                .map(SfInternalWitnessPlanStatus.Option::value).toList());
 
         instance.setInstanceStatus(WorkflowInstanceStatus.COMPLETED.getCode());
         Integer completedStatus = ReflectionTestUtils.invokeMethod(service, "statusByWorkflow", instance);
         assertEquals(3, completedStatus);
+    }
+
+    @Test
+    void listTreatsReadyPlanWithOngoingNoticeAsWaitingExecution()
+    {
+        SfInternalWitnessPlan plan = new SfInternalWitnessPlan();
+        plan.setPlanId(10L);
+        plan.setPlanStatus(SfInternalWitnessPlanStatus.NOTICE_READY.getCode());
+        SfInternalWitnessPlan summary = new SfInternalWitnessPlan();
+        summary.setPlanId(10L);
+        summary.setPlanStatus(SfInternalWitnessPlanStatus.WAIT_EXECUTION.getCode());
+        summary.setHasNoticeHistory(true);
+        summary.setHasOngoingNotice(true);
+        when(internalWitnessPlanMapper.selectInternalWitnessPlanList(any())).thenReturn(List.of(plan));
+        when(witnessNoticeMapper.selectInternalPlanNoticeSummaries(List.of(10L))).thenReturn(List.of(summary));
+
+        List<SfInternalWitnessPlan> result = service.selectInternalWitnessPlanList(new SfInternalWitnessPlan());
+
+        assertEquals(SfInternalWitnessPlanStatus.WAIT_EXECUTION.getCode(), result.get(0).getPlanStatus());
+        assertEquals(SfInternalWitnessPlanStatus.WAIT_EXECUTION.getLabel(), result.get(0).getPlanStatusLabel());
     }
 
     @Test
@@ -418,6 +542,94 @@ class SfInternalWitnessAgreementPointOptionsTest
 
         assertEquals(0, plan.getPlanStatus());
         assertNull(plan.getWorkflowInstanceId());
+        assertEquals("W", plan.getWitnessPointType());
+    }
+
+    @Test
+    void exposesServerOwnedWitnessPointTypeOptionsAndDefault()
+    {
+        SysWorkflowConfigSnapshot snapshot = new SysWorkflowConfigSnapshot();
+        snapshot.setConfigSnapshot("{\"nodes\":[]}");
+        when(workflowInstanceService.ensureEnabledWorkflowSnapshot(any(), any())).thenReturn(snapshot);
+
+        Map<String, Object> meta = service.selectInternalWitnessPlanMeta();
+
+        assertEquals(List.of(
+                new SfInternalWitnessPointType.Option("W", "W"),
+                new SfInternalWitnessPointType.Option("H", "H"),
+                new SfInternalWitnessPointType.Option("R", "R")),
+                meta.get("witnessPointTypeOptions"));
+        assertEquals("W", meta.get("defaultWitnessPointType"));
+    }
+
+    @Test
+    void keepsManualHAndRAndRejectsNewManualCompositeValue()
+    {
+        when(templateMapper.countActiveTemplatesByProductType("30万水冷")).thenReturn(1);
+        SfInternalWitnessPlan selectedH = validPlan(SfInternalWitnessPlanSourceType.MANUAL, "H");
+        SfInternalWitnessPlan selectedR = validPlan(SfInternalWitnessPlanSourceType.MANUAL, "R");
+        SfInternalWitnessPlan invalid = validPlan(SfInternalWitnessPlanSourceType.MANUAL, "WR");
+
+        ReflectionTestUtils.invokeMethod(service, "prepareForSave", selectedH, "tester", true);
+        ReflectionTestUtils.invokeMethod(service, "prepareForSave", selectedR, "tester", true);
+        ServiceException error = assertThrows(ServiceException.class,
+                () -> ReflectionTestUtils.invokeMethod(service, "prepareForSave", invalid, "tester", true));
+
+        assertEquals("H", selectedH.getWitnessPointType());
+        assertEquals("R", selectedR.getWitnessPointType());
+        assertEquals("见证类型只能选择W、H或R", error.getMessage());
+    }
+
+    @Test
+    void preservesAgreementSourceTypeAndDefaultsBlankDispatchType()
+    {
+        SfInternalWitnessPlan agreement = validPlan(
+                SfInternalWitnessPlanSourceType.SUPERVISION_AGREEMENT, "HWW");
+        SfInternalWitnessPlan dispatch = validPlan(SfInternalWitnessPlanSourceType.DISPATCH_PLAN, null);
+
+        ReflectionTestUtils.invokeMethod(service, "prepareForSave", agreement, "tester", true);
+        ReflectionTestUtils.invokeMethod(service, "prepareForSave", dispatch, "tester", true);
+
+        assertEquals("HWW", agreement.getWitnessPointType());
+        assertEquals("W", dispatch.getWitnessPointType());
+    }
+
+    @Test
+    void editingAllowsOriginalLegacyTypeOrWHROnly()
+    {
+        SfInternalWitnessPlan unchanged = validPlan(
+                SfInternalWitnessPlanSourceType.SUPERVISION_AGREEMENT, "HWW");
+        SfInternalWitnessPlan changed = validPlan(
+                SfInternalWitnessPlanSourceType.SUPERVISION_AGREEMENT, "H");
+        SfInternalWitnessPlan changedToR = validPlan(
+                SfInternalWitnessPlanSourceType.SUPERVISION_AGREEMENT, "R");
+        SfInternalWitnessPlan invalid = validPlan(
+                SfInternalWitnessPlanSourceType.SUPERVISION_AGREEMENT, "WHR");
+
+        ReflectionTestUtils.invokeMethod(service, "prepareForSave", unchanged, "tester", false, "HWW");
+        ReflectionTestUtils.invokeMethod(service, "prepareForSave", changed, "tester", false, "HWW");
+        ReflectionTestUtils.invokeMethod(service, "prepareForSave", changedToR, "tester", false, "HWW");
+        ServiceException error = assertThrows(ServiceException.class,
+                () -> ReflectionTestUtils.invokeMethod(service, "prepareForSave",
+                        invalid, "tester", false, "HWW"));
+
+        assertEquals("HWW", unchanged.getWitnessPointType());
+        assertEquals("H", changed.getWitnessPointType());
+        assertEquals("R", changedToR.getWitnessPointType());
+        assertEquals("见证类型只能保留原历史值，或修改为W、H或R", error.getMessage());
+    }
+
+    @Test
+    void copyAlwaysResetsWitnessPointTypeToW()
+    {
+        SfInternalWitnessPlan source = new SfInternalWitnessPlan();
+        source.setPlanId(88L);
+        source.setWitnessPointType("WHR");
+        when(internalWitnessPlanMapper.selectInternalWitnessPlanById(88L)).thenReturn(source);
+
+        SfInternalWitnessPlan copy = service.copyInternalWitnessPlan(88L);
+
+        assertEquals("W", copy.getWitnessPointType());
     }
 
     @Test
@@ -488,6 +700,41 @@ class SfInternalWitnessAgreementPointOptionsTest
 
         assertEquals(List.of(8L, 9L), detail.getDefaultIssueAssigneeUserIds());
         assertEquals(2, detail.getIssueAssigneeOptions().size());
+    }
+
+    @Test
+    void detailReturnsRcasResolvedFromWorkContactRelation()
+    {
+        SfInternalWitnessPlan plan = new SfInternalWitnessPlan();
+        plan.setPlanId(13L);
+        plan.setPlanStatus(SfInternalWitnessPlanStatus.NOTICE_READY.getCode());
+        List<Map<String, Object>> linkedRcas = List.of(
+                Map.of("reportId", 102L, "reportNo", "RCA-102", "ncrNo", "NCR-102"),
+                Map.of("reportId", 101L, "reportNo", "RCA-101", "ncrNo", ""));
+        SysWorkflowConfigSnapshot enabled = new SysWorkflowConfigSnapshot();
+        enabled.setConfigSnapshot(
+                "{\"nodes\":[{\"nodeCode\":\"SUBMIT\",\"name\":\"提交\",\"type\":0,\"signMode\":0}]}");
+        when(internalWitnessPlanMapper.selectInternalWitnessPlanById(13L)).thenReturn(plan);
+        when(rcaReportMapper.selectLinkedRcasByInternalPlanId(13L)).thenReturn(linkedRcas);
+        when(workflowInstanceService.ensureEnabledWorkflowSnapshot(5, null)).thenReturn(enabled);
+
+        SfInternalWitnessPlan detail = service.selectInternalWitnessPlanById(13L, 7L);
+
+        assertEquals(linkedRcas, detail.getLinkedRcas());
+        verify(rcaReportMapper).selectLinkedRcasByInternalPlanId(13L);
+    }
+
+    @Test
+    void serialNoRejectsValuesLongerThanDatabaseCapacity()
+    {
+        SfInternalWitnessPlan plan = new SfInternalWitnessPlan();
+        plan.setSerialNo("A".repeat(101));
+
+        try (var factory = Validation.buildDefaultValidatorFactory())
+        {
+            assertTrue(factory.getValidator().validate(plan).stream()
+                    .anyMatch(violation -> "序号长度不能超过100个字符".equals(violation.getMessage())));
+        }
     }
 
     @Test
@@ -661,6 +908,20 @@ class SfInternalWitnessAgreementPointOptionsTest
         source.setWorkAreaValue(workArea);
         source.setPlanFinishDate(finishDate);
         return source;
+    }
+
+    private static SfInternalWitnessPlan validPlan(SfInternalWitnessPlanSourceType sourceType,
+            String witnessPointType)
+    {
+        SfInternalWitnessPlan plan = new SfInternalWitnessPlan();
+        plan.setSourceType(sourceType.getCode());
+        plan.setProductType("30万水冷");
+        plan.setJobNo("J-TYPE");
+        plan.setPlanProcessValue("P01");
+        plan.setWitnessPointValue("W01");
+        plan.setWorkAreaValue("1");
+        plan.setWitnessPointType(witnessPointType);
+        return plan;
     }
 
     private static SfDictData dict(String value, String label)

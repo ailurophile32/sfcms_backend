@@ -152,7 +152,7 @@ public class StatisticsBrowserFixture
     {
         try (var connection = source.getConnection(); var statement = connection.createStatement())
         {
-            statement.execute("create table sf_internal_witness_plan(plan_id bigint primary key, job_no varchar(100), project_name varchar(100), component_name varchar(100), witness_point_name varchar(100), witness_result int, del_flag varchar(20), product_type varchar(100))");
+            statement.execute("create table sf_internal_witness_plan(plan_id bigint primary key, job_no varchar(100), project_name varchar(100), component_name varchar(100), witness_point_name varchar(100), witness_result int, is_over_point int default 0, del_flag varchar(20), product_type varchar(100))");
             statement.execute("create table sf_supplier_witness_plan(plan_id bigint primary key, job_no varchar(100), project_name varchar(100), component_name varchar(100), witness_point varchar(100), witness_result int, del_flag varchar(20))");
             statement.execute("create table sf_witness_notice(notice_id bigint primary key, internal_plan_id bigint, supplier_plan_id bigint, notice_no varchar(100), execution_json varchar(1000), status int, del_flag varchar(20), product_type int)");
             statement.execute("create table sf_supervision_agreement(agreement_id bigint primary key, factory_job_no_capacity varchar(100), project_name varchar(200), product_type varchar(100), del_flag varchar(20))");
@@ -161,9 +161,10 @@ public class StatisticsBrowserFixture
             for (int id = 1; id <= 25; id++)
             {
                 // 1-10 核电（发电机），其余常规（汽轮机/空白）；结果混合一次通过、非一次通过、越点以覆盖通过率口径。
-                int result = id % 7 == 0 ? 2 : id % 11 == 0 ? 4 : 1;
+                int result = id % 7 == 0 ? 2 : 1;
+                int isOverPoint = id % 11 == 0 ? 1 : 0;
                 String type = id <= 10 ? "发电机" : id % 2 == 0 ? "汽轮机" : "";
-                statement.execute("insert into sf_internal_witness_plan values(" + id + ", 'CN-" + id + "', '示例核电项目', '转子', '尺寸见证', " + result + ", '0', '" + type + "')");
+                statement.execute("insert into sf_internal_witness_plan values(" + id + ", 'CN-" + id + "', '示例核电项目', '转子', '尺寸见证', " + result + ", " + isOverPoint + ", '0', '" + type + "')");
                 String date = id <= 22 ? "2026-09-15" : id == 23 ? "2026-08-12" : "";
                 statement.execute("insert into sf_witness_notice values(" + id + "," + id + ", null, 'CN-TZ-" + id + "', '{\"executionDate\":\"" + date + "\"}', 1, '0', " + (id <= 10 ? 1 : 0) + ")");
             }

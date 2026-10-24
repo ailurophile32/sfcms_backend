@@ -69,6 +69,7 @@ import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.liangyu.system.domain.SfWorkContact;
+import com.liangyu.system.domain.SfInternalWitnessPlan;
 import com.liangyu.system.domain.SysWorkflowConfigSnapshot;
 import com.liangyu.system.domain.SysWorkflowInstance;
 import com.liangyu.system.domain.SysWorkflowTask;
@@ -78,6 +79,7 @@ import com.liangyu.system.domain.vo.SfWorkContactExportVo;
 import com.liangyu.system.enums.BusinessFormKey;
 import com.liangyu.system.enums.WorkflowInstanceStatus;
 import com.liangyu.system.mapper.SfWorkContactMapper;
+import com.liangyu.system.mapper.SfInternalWitnessPlanMapper;
 import com.liangyu.system.mapper.SfWorkContactAttachmentReceiptMapper;
 import com.liangyu.system.domain.SfWorkContactAttachmentReceipt;
 import com.liangyu.system.mapper.SfDqtUploadRecordMapper;
@@ -102,6 +104,8 @@ class SfWorkContactServiceImplTest
 
     private SfWorkContactMapper mapper;
 
+    private SfInternalWitnessPlanMapper internalWitnessPlanMapper;
+
     private SfWorkContactAttachmentReceiptMapper attachmentReceiptMapper;
 
     private SfDqtUploadRecordMapper dqtUploadRecordMapper;
@@ -120,6 +124,7 @@ class SfWorkContactServiceImplTest
         new LiangYuConfig().setProfile(tempDirectory.toString());
         service = new SfWorkContactServiceImpl();
         mapper = org.mockito.Mockito.mock(SfWorkContactMapper.class);
+        internalWitnessPlanMapper = org.mockito.Mockito.mock(SfInternalWitnessPlanMapper.class);
         attachmentReceiptMapper = org.mockito.Mockito.mock(SfWorkContactAttachmentReceiptMapper.class);
         dqtUploadRecordMapper = org.mockito.Mockito.mock(SfDqtUploadRecordMapper.class);
         formCodeService = org.mockito.Mockito.mock(ISysFormCodeService.class);
@@ -127,6 +132,7 @@ class SfWorkContactServiceImplTest
         workflowInstanceService = org.mockito.Mockito.mock(ISysWorkflowInstanceService.class);
         draftWriter = new SfWorkContactDraftWriter(mapper, formCodeService);
         setField("workContactMapper", mapper);
+        setField("internalWitnessPlanMapper", internalWitnessPlanMapper);
         setField("attachmentReceiptMapper", attachmentReceiptMapper);
         setField("dqtUploadRecordMapper", dqtUploadRecordMapper);
         setField("deptMapper", deptMapper);
@@ -182,6 +188,83 @@ class SfWorkContactServiceImplTest
                 () -> service.addDraft(validFactoryDraft(), "tester"));
 
         assertEquals("所选项目工号不在有效厂内见证计划中", error.getMessage());
+    }
+
+    @Test
+    void savesFactoryDraftWithMatchingInternalPlanId() throws Exception
+    {
+        SfWorkContact contact = validFactoryDraft();
+        contact.setInternalPlanId(16L);
+        SfInternalWitnessPlan plan = new SfInternalWitnessPlan();
+        plan.setPlanId(16L);
+        plan.setJobNo("J-001");
+        when(internalWitnessPlanMapper.selectInternalWitnessPlanById(16L)).thenReturn(plan);
+        when(mapper.countActiveInternalProject("J-001", "项目A")).thenReturn(1);
+        when(formCodeService.nextCode(BusinessFormKey.WORK_CONTACT.code(), "tester"))
+            .thenReturn("GZLX-2026-0724-003");
+        when(mapper.insertWorkContact(any(SfWorkContact.class))).thenReturn(1);
+
+        assertEquals(1, service.addDraft(contact, "tester"));
+        assertEquals(16L, contact.getInternalPlanId());
+    }
+
+    @Test
+    void rejectsFactoryDraftWhenInternalPlanJobDoesNotMatch()
+    {
+        SfWorkContact contact = validFactoryDraft();
+        contact.setInternalPlanId(16L);
+        SfInternalWitnessPlan plan = new SfInternalWitnessPlan();
+        plan.setPlanId(16L);
+        plan.setJobNo("J-002");
+        when(internalWitnessPlanMapper.selectInternalWitnessPlanById(16L)).thenReturn(plan);
+
+        ServiceException error = assertThrows(ServiceException.class,
+                () -> service.addDraft(contact, "tester"));
+
+        assertEquals("所选厂内见证计划工号与项目工号不一致，请重新选择", error.getMessage());
+        verify(mapper, never()).insertWorkContact(any());
+    }
+
+    @Test
+    void rejectsFactoryDraftWhenInternalPlanDoesNotExist()
+    {
+        SfWorkContact contact = validFactoryDraft();
+        contact.setInternalPlanId(16L);
+        when(internalWitnessPlanMapper.selectInternalWitnessPlanById(16L)).thenReturn(null);
+
+        ServiceException error = assertThrows(ServiceException.class,
+                () -> service.addDraft(contact, "tester"));
+
+        assertEquals("所选厂内见证计划不存在或已删除，请重新选择", error.getMessage());
+        verify(mapper, never()).insertWorkContact(any());
+    }
+
+    @Test
+    void pagesInternalPlanOptionsAndKeepsSelectedValue()
+    {
+        SfInternalWitnessPlan option = new SfInternalWitnessPlan();
+        option.setPlanId(16L);
+        when(mapper.selectInternalPlanOptionPage("部件A", 16L, 20, 20)).thenReturn(List.of(option));
+
+        List<SfInternalWitnessPlan> result = service.selectInternalPlanOptions("  部件A  ", 16L, 2, 20);
+
+        assertEquals(List.of(option), result);
+        verify(mapper).selectInternalPlanOptionPage("部件A", 16L, 20, 20);
+    }
+
+    @Test
+    void clearsInternalPlanIdFromSupplierDraft()
+    {
+        SfWorkContact contact = validFactoryDraft();
+        contact.setContactScope(0);
+        contact.setInternalPlanId(16L);
+        when(mapper.countActiveSupplierProject("J-001", "项目A")).thenReturn(1);
+        when(mapper.insertWorkContact(any())).thenReturn(1);
+
+        assertEquals(1, service.addDraft(contact, "tester", 10L));
+
+        assertNull(contact.getInternalPlanId());
+        verify(internalWitnessPlanMapper, never()).selectInternalWitnessPlanById(any());
     }
 
     @Test

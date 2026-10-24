@@ -50,7 +50,8 @@ class SfWitnessStatisticsServiceTest
         execute("""
                 create table sf_internal_witness_plan(plan_id bigint primary key, job_no varchar(100),
                   project_name varchar(100), component_name varchar(100), witness_point_name varchar(100),
-                  witness_result int, del_flag varchar(20), product_type varchar(100) default '');
+                  witness_result int, is_over_point int default 0, del_flag varchar(20),
+                  product_type varchar(100) default '');
                 create table sf_supplier_witness_plan(plan_id bigint primary key, job_no varchar(100),
                   project_name varchar(100), component_name varchar(100), witness_point varchar(100),
                   witness_result int, del_flag varchar(20));
@@ -195,7 +196,8 @@ class SfWitnessStatisticsServiceTest
     {
         classified(1, 1, "汽轮机", 0, "2026-09-05");
         classified(2, 2, "汽轮机", 0, "2026-09-10");
-        classified(3, 4, "发电机", 1, "2026-09-12");
+        classified(3, 1, "发电机", 1, "2026-09-12");
+        execute("update sf_internal_witness_plan set is_over_point = 1 where plan_id = 3");
         classified(4, 3, "", 1, "2026-08-01");
         classified(5, 1, "发电机", 1, null);
         plan(6, 1);
@@ -224,6 +226,8 @@ class SfWitnessStatisticsServiceTest
         assertEquals("阀门", regular.productTypes().get(1).productType());
         var nuclear = board.classes().get(1);
         assertEquals(1, nuclear.total().witnessCount());
+        assertEquals(1, nuclear.total().skippedCount());
+        assertEquals(0, nuclear.total().firstPassCount());
         assertNull(nuclear.total().passRate());
         assertEquals(1, nuclear.total().dateIssueCount());
         assertEquals(1, nuclear.trend().get(7).internal());
@@ -241,6 +245,11 @@ class SfWitnessStatisticsServiceTest
         assertNull(supplierOnly.subjects().internal());
         assertEquals(1, supplierOnly.total().witnessCount());
         assertEquals(0, supplierOnly.total().dateIssueCount());
+        var internalNuclear = service.details(SfWitnessStatisticsService.Subject.INTERNAL,
+                new SfWitnessStatisticsService.Filter(2026, 9, null, SfWitnessProductClass.NUCLEAR),
+                null, false, 1, 20);
+        assertEquals(4, internalNuclear.rows().getFirst().resultCode());
+        assertEquals("越点", internalNuclear.rows().getFirst().resultLabel());
     }
 
     @Test
