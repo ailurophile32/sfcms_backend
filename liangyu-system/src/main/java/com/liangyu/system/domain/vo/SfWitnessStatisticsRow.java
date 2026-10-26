@@ -12,6 +12,7 @@ public class SfWitnessStatisticsRow
     private String componentName;
     private String witnessPoint;
     private Integer witnessResult;
+    private Integer isOverPoint;
     private Long noticeId;
     private String noticeNo;
     private String executionJson;
@@ -19,4 +20,8 @@ public class SfWitnessStatisticsRow
     private Integer productClass;
     /** 产品类型文本：厂内取计划快照，供方取监造协议台账当前值。 */
     private String productType;
+    /** 关联通知是否客户见证（0否 1是）；统计分析与月报只计客户参与的现场见证点。 */
+    private Integer customerWitness;
+    /** 见证类型 W/H/R：厂内取计划字段，供方计划无此字段时为空。 */
+    private String pointType;
 }

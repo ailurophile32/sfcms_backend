@@ -159,6 +159,14 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         order by agreement_id asc
     </select>
 
+    <select id="selectCurrentSupervisionAgreementByJobNo" resultMap="SfSupervisionAgreementResult">
+        <include refid="selectSupervisionAgreementVo"/>
+        where factory_job_no_capacity = #{factoryJobNoCapacity}
+          and del_flag = '0'
+        order by update_time desc, agreement_id desc
+        limit 1
+    </select>
+
     <select id="selectProjectNameByJobNo" resultType="String">
         select project_name
         from sf_supervision_agreement

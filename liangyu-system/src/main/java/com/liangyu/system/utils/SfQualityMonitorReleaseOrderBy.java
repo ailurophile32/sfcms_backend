@@ -15,7 +15,7 @@ public final class SfQualityMonitorReleaseOrderBy
             Map.entry("supplier", "r.supplier"),
             Map.entry("releaseConclusion", "r.release_conclusion"),
             Map.entry("enableMonitor", "r.enable_monitor"),
-            Map.entry("status", "r.status"),
+            Map.entry("status", "business_status_order"),
             Map.entry("updateTime", "r.update_time"));
 
     private SfQualityMonitorReleaseOrderBy()

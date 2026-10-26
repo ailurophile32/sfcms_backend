@@ -102,6 +102,15 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="ownerName" column="owner_name"/>
     </resultMap>
 
+    <resultMap type="com.liangyu.system.domain.SfInternalWitnessPlan" id="InternalPlanNoticeSummaryResult">
+        <id property="planId" column="plan_id"/>
+        <result property="planStatus" column="effective_plan_status"/>
+        <result property="latestNoticeId" column="latest_notice_id"/>
+        <result property="latestNoticeNo" column="latest_notice_no"/>
+        <result property="hasNoticeHistory" column="has_notice_history"/>
+        <result property="hasOngoingNotice" column="has_ongoing_notice"/>
+    </resultMap>
+
     <sql id="selectWitnessNoticeVo">
         select n.notice_id, n.internal_plan_id, n.supplier_plan_id, n.supplier_plan_version,
                n.workflow_instance_id, n.active_key, n.notice_no,
@@ -190,6 +199,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <when test="params.exportOrderByColumn == 'witnessDate'">n.witness_date</when>
             <when test="params.exportOrderByColumn == 'progress'">n.progress</when>
             <when test="params.exportOrderByColumn == 'stage'">n.stage</when>
+            <when test="params.exportOrderByColumn == 'status'">n.status</when>
+            <when test="params.exportOrderByColumn == 'updateTime'">n.update_time</when>
             <otherwise>n.notice_id</otherwise>
         </choose>
         <choose>
@@ -220,7 +231,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                and p.plan_status = #{params.internalCandidatePlanStatus}
                and not exists (
                     select 1 from sf_witness_notice n
-                     where n.internal_plan_id = p.plan_id and n.del_flag = '0' and n.status != 3
+                     where n.internal_plan_id = p.plan_id and n.del_flag = '0'
                )
             union all
             select #{params.supplierSourceType} as source_type,
@@ -303,6 +314,64 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <include refid="selectWitnessNoticeVo"/>
         where n.internal_plan_id = #{internalPlanId} and n.del_flag = '0' and n.status != 3
         order by n.notice_id desc limit 1
+    </select>
+
+    <select id="selectOngoingWitnessNoticeByInternalPlanId" parameterType="Long" resultMap="SfWitnessNoticeResult">
+        <include refid="selectWitnessNoticeVo"/>
+        where n.internal_plan_id = #{internalPlanId} and n.del_flag = '0' and n.status in (0, 1)
+        order by case when n.status = 1 then 0 else 1 end, n.notice_id desc limit 1
+    </select>
+
+    <select id="selectLatestWitnessNoticeByInternalPlanId" parameterType="Long" resultMap="SfWitnessNoticeResult">
+        <include refid="selectWitnessNoticeVo"/>
+        where n.internal_plan_id = #{internalPlanId} and n.del_flag = '0'
+        order by n.notice_id desc limit 1
+    </select>
+
+    <select id="countNonTerminalWitnessNoticesByInternalPlanId" parameterType="Long" resultType="int">
+        select count(1)
+        from sf_witness_notice n
+        where n.internal_plan_id = #{internalPlanId}
+          and n.del_flag = '0'
+          and n.status not in (2, 3)
+    </select>
+
+    <select id="selectInternalPlanNoticeSummaries" resultMap="InternalPlanNoticeSummaryResult">
+        select summary.internal_plan_id as plan_id,
+               summary.latest_notice_id,
+               latest.notice_no as latest_notice_no,
+               1 as has_notice_history,
+               summary.has_ongoing_notice,
+               case
+                   when summary.has_processing_notice = 1 then 4
+                   when summary.has_draft_notice = 1 then 3
+                   when summary.has_non_terminal_notice = 0 then 5
+                   else null
+               end as effective_plan_status
+        from (
+            select n.internal_plan_id,
+                   max(n.notice_id) as latest_notice_id,
+                   max(case when n.status in (0, 1) then 1 else 0 end) as has_ongoing_notice,
+                   max(case when n.status = 0 then 1 else 0 end) as has_draft_notice,
+                   max(case when n.status = 1 then 1 else 0 end) as has_processing_notice,
+                   max(case when n.status not in (2, 3) then 1 else 0 end) as has_non_terminal_notice
+            from sf_witness_notice n
+            where n.del_flag = '0'
+              and n.internal_plan_id in
+            <foreach collection="planIds" item="planId" open="(" separator="," close=")">
+                #{planId}
+            </foreach>
+            group by n.internal_plan_id
+        ) summary
+        inner join sf_witness_notice latest on latest.notice_id = summary.latest_notice_id
+    </select>
+
+    <select id="selectLinkedNoticesByInternalPlanId" resultType="map">
+        select n.notice_id as noticeId, n.notice_no as noticeNo
+        from sf_witness_notice n
+        where n.internal_plan_id = #{internalPlanId}
+          and n.del_flag = '0'
+        order by n.notice_id desc
     </select>
 
     <select id="selectActiveWitnessNoticeBySupplierPlanId" parameterType="Long" resultMap="SfWitnessNoticeResult">
@@ -449,6 +518,25 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             #{noticeId}
         </foreach>
     </delete>
+
+    <update id="releaseTerminalInternalPlanActiveKeys">
+        update sf_witness_notice
+        set active_key = null
+        where internal_plan_id = #{internalPlanId}
+          and del_flag = '0'
+          and status in (2, 3)
+          and active_key is not null
+    </update>
+
+    <update id="ensureOngoingInternalPlanActiveKey">
+        update sf_witness_notice
+        set active_key = #{activeKey},
+            update_time = sysdate()
+        where internal_plan_id = #{internalPlanId}
+          and del_flag = '0'
+          and status in (0, 1)
+          and (active_key is null or active_key != #{activeKey})
+    </update>
 
     <update id="updateInternalWitnessNoticeLink">
         update sf_internal_witness_plan

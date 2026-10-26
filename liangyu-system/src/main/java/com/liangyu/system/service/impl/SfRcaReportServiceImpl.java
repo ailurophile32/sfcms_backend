@@ -197,6 +197,8 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
             case "compileDate" -> Comparator.comparing(SfRcaReport::getCompileDate,
                     Comparator.nullsLast(Date::compareTo));
             case "reportId" -> Comparator.comparing(SfRcaReport::getReportId, Comparator.nullsLast(Long::compareTo));
+            case "updateTime" -> Comparator.comparing(SfRcaReport::getUpdateTime,
+                    Comparator.nullsLast(Date::compareTo));
             default -> throw badRequest("不支持的排序字段：" + key);
         };
         boolean ascending = "ascending".equalsIgnoreCase(direction) || "asc".equalsIgnoreCase(direction);

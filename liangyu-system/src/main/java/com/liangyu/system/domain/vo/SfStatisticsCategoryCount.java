@@ -10,5 +10,7 @@ public class SfStatisticsCategoryCount
     private Integer scope;
     private Integer category;
     private Integer month;
+    /** 联系单按工号关联监造协议台账的是否核电（0常规 1核电），未匹配台账为空；RCA不填。 */
+    private Integer productClass;
     private long total;
 }

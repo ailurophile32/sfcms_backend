@@ -1,9 +1,7 @@
 package com.liangyu.web.controller.plan;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -14,14 +12,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.liangyu.common.core.domain.AjaxResult;
 import com.liangyu.common.core.domain.entity.SysUser;
 import com.liangyu.common.core.domain.model.LoginUser;
-import com.liangyu.common.exception.ServiceException;
 import com.liangyu.framework.web.service.PermissionService;
 import com.liangyu.system.enums.SfWitnessProductClass;
-import com.liangyu.system.service.SfStatisticsDashboardService;
-import com.liangyu.system.service.SfStatisticsMonthlyReportService;
+import com.liangyu.system.service.SfStatisticsBoardService;
 import com.liangyu.system.service.SfWitnessStatisticsService;
 import java.time.LocalDate;
 import java.util.List;
@@ -32,7 +27,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
@@ -45,8 +39,7 @@ class SfWitnessStatisticsControllerTest
 {
     private AnnotationConfigApplicationContext context;
     private SfWitnessStatisticsService service;
-    private SfStatisticsDashboardService dashboard;
-    private SfStatisticsMonthlyReportService report;
+    private SfStatisticsBoardService board;
     private PermissionService permissions;
     private SfWitnessStatisticsController controller;
     private MockMvc mvc;
@@ -57,12 +50,10 @@ class SfWitnessStatisticsControllerTest
     {
         @Bean(name = "ss") PermissionService permissions() { return mock(PermissionService.class); }
         @Bean SfWitnessStatisticsService service() { return mock(SfWitnessStatisticsService.class); }
-        @Bean SfStatisticsDashboardService dashboard() { return mock(SfStatisticsDashboardService.class); }
-        @Bean SfStatisticsMonthlyReportService report() { return mock(SfStatisticsMonthlyReportService.class); }
+        @Bean SfStatisticsBoardService board() { return mock(SfStatisticsBoardService.class); }
         @Bean SfWitnessStatisticsController controller(SfWitnessStatisticsService service,
-                SfStatisticsDashboardService dashboard, SfStatisticsMonthlyReportService report,
-                PermissionService permissions)
-        { return new SfWitnessStatisticsController(service, dashboard, report, permissions); }
+                SfStatisticsBoardService board, PermissionService permissions)
+        { return new SfWitnessStatisticsController(service, board, permissions); }
     }
 
     @BeforeEach
@@ -70,8 +61,7 @@ class SfWitnessStatisticsControllerTest
     {
         context = new AnnotationConfigApplicationContext(Config.class);
         service = context.getBean(SfWitnessStatisticsService.class);
-        dashboard = context.getBean(SfStatisticsDashboardService.class);
-        report = context.getBean(SfStatisticsMonthlyReportService.class);
+        board = context.getBean(SfStatisticsBoardService.class);
         permissions = context.getBean(PermissionService.class);
         controller = context.getBean(SfWitnessStatisticsController.class);
         SecurityContextHolder.getContext().setAuthentication(
@@ -96,17 +86,17 @@ class SfWitnessStatisticsControllerTest
     {
         assertThrows(AccessDeniedException.class, () -> controller.summary(2026, 9));
         assertThrows(AccessDeniedException.class, () -> controller.stock());
-        assertThrows(AccessDeniedException.class, () -> controller.dashboard(2026, 9, null, null));
-        assertThrows(AccessDeniedException.class, () -> controller.exportMonthlyReport(null, 2026, 9, null, null));
+        assertThrows(AccessDeniedException.class, () -> controller.board(2026, 9, null));
         when(permissions.hasPermi("statistics:list")).thenReturn(true);
-        assertThrows(AccessDeniedException.class, () -> controller.details(2026, 9, null, null, false, 1, 20));
-        assertThrows(AccessDeniedException.class, () -> controller.supplierDetails(2026, 9, null, null, false, 1, 20));
+        assertThrows(AccessDeniedException.class, () -> controller.details(2026, 9, null, null, false, 1, 20, null, null));
+        assertThrows(AccessDeniedException.class, () -> controller.supplierDetails(2026, 9, null, null, false, 1, 20, null, null));
         when(permissions.hasPermi("planManagement:internalWitnessPlan:query")).thenReturn(true);
-        assertThrows(AccessDeniedException.class, () -> controller.supplierDetails(2026, 9, null, null, false, 1, 20));
+        assertThrows(AccessDeniedException.class, () -> controller.supplierDetails(2026, 9, null, null, false, 1, 20, null, null));
         when(permissions.hasPermi("planManagement:internalWitnessPlan:query")).thenReturn(false);
         when(permissions.hasPermi("planManagement:supplierWitnessPlan:query")).thenReturn(true);
-        assertThrows(AccessDeniedException.class, () -> controller.details(2026, 9, null, null, false, 1, 20));
-        verifyNoInteractions(service, dashboard, report);
+        assertThrows(AccessDeniedException.class, () -> controller.details(2026, 9, null, null, false, 1, 20, null, null));
+        assertThrows(AccessDeniedException.class, () -> controller.boardUnitDetails(2026, 9, null, null, null, 1, 20));
+        verifyNoInteractions(service, board);
     }
 
     @Test
@@ -133,7 +123,7 @@ class SfWitnessStatisticsControllerTest
                 List.of(new SfWitnessStatisticsService.Notice(23L, "NOTICE", null, null)));
         var subject = SfWitnessStatisticsService.Subject.SUPPLIER;
         when(service.details(subject, new SfWitnessStatisticsService.Filter(2026, 9, subject, SfWitnessProductClass.NUCLEAR),
-                "阀门", false, 1, 20)).thenReturn(new SfWitnessStatisticsService.Details(List.of(row), 1));
+                "阀门", false, 1, 20, null, null)).thenReturn(new SfWitnessStatisticsService.Details(List.of(row), 1));
         mvc.perform(get("/statistics/supplier-witness/details").param("year", "2026").param("month", "9")
                         .param("productClass", "1").param("productType", "阀门"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.rows[0].jobNo").value("SUPPLIER"))
@@ -150,7 +140,8 @@ class SfWitnessStatisticsControllerTest
                 0, "常规", "汽轮机", LocalDate.of(2026, 9, 29), null,
                 List.of(new SfWitnessStatisticsService.Notice(23L, "NOTICE-23", LocalDate.of(2026, 9, 29), null)));
         var subject = SfWitnessStatisticsService.Subject.INTERNAL;
-        when(service.details(subject, new SfWitnessStatisticsService.Filter(2026, 9, subject, null), null, false, 1, 20))
+        when(service.details(subject, new SfWitnessStatisticsService.Filter(2026, 9, subject, null), null, false, 1, 20,
+                null, null))
                 .thenReturn(new SfWitnessStatisticsService.Details(List.of(row), 1));
         mvc.perform(get("/statistics/internal-witness/details").param("year", "2026").param("month", "9"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(200))
@@ -163,38 +154,29 @@ class SfWitnessStatisticsControllerTest
     }
 
     @Test
-    void dashboardPassesFilterAndSourcePermissionsAndRejectsUnknownValues() throws Exception
+    void boardPassesSourcePermissionsAndUserForContactVisibility()
     {
         when(permissions.hasPermi("statistics:list")).thenReturn(true);
         when(permissions.hasPermi("planManagement:rca:list")).thenReturn(true);
-        var filter = new SfWitnessStatisticsService.Filter(2026, 9, SfWitnessStatisticsService.Subject.INTERNAL,
-                SfWitnessProductClass.NUCLEAR);
-        var access = new SfStatisticsDashboardService.Access(false, false, false, false, true);
-        when(dashboard.dashboard(eq(filter), eq(access), eq("tester"), eq(7L))).thenReturn(new SfStatisticsDashboardService.Dashboard(
-                2026, 9, 1, "internal", null, null, null, access, "2026-09-29T00:00:00Z"));
-        controller.dashboard(2026, 9, "internal", 1);
-        verify(dashboard).dashboard(filter, access, "tester", 7L);
-        assertThrows(ServiceException.class, () -> controller.dashboard(2026, 9, "all", null));
-        assertThrows(ServiceException.class, () -> controller.dashboard(2026, 9, null, 2));
+        var access = new SfStatisticsBoardService.Access(false, false, false, true, false);
+        controller.board(2026, 9, 1);
+        verify(board).board(2026, 9, 1, access, "tester", 7L);
     }
 
     @Test
-    void monthlyReportWritesPdfAttachmentAndReturnsJsonErrorOnFailure() throws Exception
+    void boardWitnessDetailsNeedOneSourcePermissionAndPassAccess() throws Exception
     {
         when(permissions.hasPermi("statistics:list")).thenReturn(true);
-        var filter = new SfWitnessStatisticsService.Filter(2026, 9, null, null);
-        when(report.export(eq(filter), any(), any(), any())).thenReturn(new byte[] { '%', 'P', 'D', 'F' });
-        var response = new MockHttpServletResponse();
-        assertNull(controller.exportMonthlyReport(response, 2026, 9, null, null));
-        assertEquals("application/pdf", response.getContentType());
-        assertTrue(response.getHeader("Content-disposition").contains("filename"));
-        assertEquals("%PDF", response.getContentAsString());
-
-        when(report.export(eq(new SfWitnessStatisticsService.Filter(2026, null, null, null)), any(), any(), any()))
-                .thenThrow(new ServiceException("月报PDF生成失败：test"));
-        var failed = new MockHttpServletResponse();
-        var result = (AjaxResult) controller.exportMonthlyReport(failed, 2026, null, null, null);
-        assertEquals(500, failed.getStatus());
-        assertEquals("月报PDF生成失败：test", result.get(AjaxResult.MSG_TAG));
+        assertThrows(AccessDeniedException.class, () -> controller.boardWitnessDetails(2026, 9, false, null, null,
+                null, false, null, 1, 20, null, null));
+        when(permissions.hasAnyPermi("planManagement:internalWitnessPlan:query,planManagement:supplierWitnessPlan:query"))
+                .thenReturn(true);
+        when(permissions.hasPermi("planManagement:internalWitnessPlan:query")).thenReturn(true);
+        when(board.witnessDetails(any(), any())).thenReturn(new SfStatisticsBoardService.Page<>(List.of(), 0));
+        mvc.perform(get("/statistics/board/witness-details").param("year", "2026").param("month", "9")
+                        .param("result", "nonFirst").param("cumulative", "true"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(0));
+        verify(board).witnessDetails(new SfStatisticsBoardService.WitnessQuery(2026, 9, true, null, "nonFirst", null,
+                false, null, 1, 20, null, null), new SfStatisticsBoardService.Access(true, false, false, false, false));
     }
 }

@@ -125,7 +125,7 @@ DROP PROCEDURE IF EXISTS sp_iwp_restore_three_node_flow;
 
 ALTER TABLE sf_internal_witness_plan
   MODIFY COLUMN plan_status tinyint unsigned NOT NULL DEFAULT 0
-  COMMENT '计划状态（0待下达 1已下达待确认〔仅旧实例〕 2待发通知单 3待执行 4执行中 5执行完毕 6已取消）';
+  COMMENT '计划状态（0待下达 1历史确认节点〔仅旧实例〕 2待发通知单 3待执行 4执行中 5见证通知已完成 6历史已取消〔兼容隐藏〕 7手工关闭）';
 
 SELECT config_id, flow_code, flow_name, version,
        JSON_LENGTH(config_json, '$.nodes') AS node_count

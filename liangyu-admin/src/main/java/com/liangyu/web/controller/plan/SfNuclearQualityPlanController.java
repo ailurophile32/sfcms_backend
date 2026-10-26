@@ -156,7 +156,7 @@ public class SfNuclearQualityPlanController extends BaseController
 
     /** 升版为独立草稿，原版即时转为只读历史。 */
     @Log(title = "核电质量计划升版", businessType = BusinessType.INSERT)
-    @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:upgrade')")
+    @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:edit')")
     @PostMapping("/{planId}/upgrade")
     public AjaxResult upgrade(@PathVariable Long planId, @RequestBody SfNuclearQualityPlanUpgradeRequest request)
     {

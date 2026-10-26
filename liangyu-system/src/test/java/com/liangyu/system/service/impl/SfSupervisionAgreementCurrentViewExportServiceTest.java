@@ -11,8 +11,10 @@ import static org.mockito.Mockito.when;
 
 import java.io.ByteArrayInputStream;
 import java.lang.reflect.Field;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.usermodel.WorkbookFactory;
@@ -21,6 +23,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletResponse;
 import com.liangyu.common.core.domain.entity.SysUser;
 import com.liangyu.common.exception.ServiceException;
+import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ErrorDetail;
 import com.liangyu.system.domain.SfDictData;
 import com.liangyu.system.domain.SfSupervisionAgreement;
 import com.liangyu.system.domain.vo.CurrentViewExportScope;
@@ -30,6 +33,7 @@ import com.liangyu.system.domain.vo.SfSupervisionAgreementCurrentViewExportReque
 import com.liangyu.system.mapper.SfSupervisionAgreementMapper;
 import com.liangyu.system.mapper.SysUserMapper;
 import com.liangyu.system.service.ISfDictDataService;
+import com.liangyu.system.service.ISfSupervisionAgreementService.ImportRowContext;
 
 /**
  * 监造协议台账当前视图导出公开行为测试。
@@ -74,11 +78,13 @@ class SfSupervisionAgreementCurrentViewExportServiceTest
     {
         SfSupervisionAgreement agreement = new SfSupervisionAgreement();
         agreement.setAgreementId(7L);
-        agreement.setScheduleP1(new Date(1_700_000_000_000L));
+        // 按运行机器时区构造当天上午时刻，避免固定毫秒值在 UTC 与 UTC+8 下落到不同日期。
+        agreement.setScheduleP1(Date.from(java.time.LocalDate.of(2023, 11, 15).atTime(10, 0)
+                .atZone(java.time.ZoneId.systemDefault()).toInstant()));
         agreement.setAgreementStatus(1);
         agreement.setSupervisorParty("A");
         agreement.setSupervisors("11");
-        agreement.setOwnerNames("12");
+        agreement.setOwnerNames("12/11");
         agreement.setDecomposeStatus(null);
         agreement.setHasAbWitness(1);
         agreement.setInternalWitnessCount(3);
@@ -105,7 +111,7 @@ class SfSupervisionAgreementCurrentViewExportServiceTest
         {
             Sheet sheet = workbook.getSheet("监造协议台账当前列表");
             assertEquals("负责人", sheet.getRow(0).getCell(0).getStringCellValue());
-            assertEquals("李四", sheet.getRow(1).getCell(0).getStringCellValue());
+            assertEquals("李四/张三", sheet.getRow(1).getCell(0).getStringCellValue());
             assertEquals("张三", sheet.getRow(1).getCell(1).getStringCellValue());
             assertEquals("未分解", sheet.getRow(1).getCell(2).getStringCellValue());
             assertEquals("2023-11-15", sheet.getRow(1).getCell(3).getStringCellValue());
@@ -199,6 +205,23 @@ class SfSupervisionAgreementCurrentViewExportServiceTest
 
         assertEquals("历史监理", result.get(0).getSupervisorNames());
         assertEquals("历史负责人", result.get(0).getOwnerDisplayNames());
+    }
+
+    @Test
+    void excelImportKeepsOwnerOrderWhenResolvingNamesToIds()
+    {
+        when(userMapper.selectUserList(any(SysUser.class))).thenReturn(List.of(
+                user(11L, "李四"), user(13L, "王五"), user(12L, "张三")));
+        Object personLookup = org.springframework.test.util.ReflectionTestUtils.invokeMethod(
+                service, "buildPersonLookup");
+        List<ErrorDetail> errors = new ArrayList<>();
+
+        String ownerIds = org.springframework.test.util.ReflectionTestUtils.invokeMethod(
+                service, "resolvePersonIdsForImport", "张三/李四/王五", personLookup,
+                new ImportRowContext("监造协议", 2, Map.of("负责人", 5)), "负责人", errors);
+
+        assertEquals("12/11/13", ownerIds);
+        assertTrue(errors.isEmpty());
     }
 
     @Test

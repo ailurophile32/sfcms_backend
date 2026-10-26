@@ -139,6 +139,14 @@ public class SfInternalWitnessPlanController extends BaseController
         return toAjax(internalWitnessPlanService.updateInternalWitnessPlan(plan, getUsername()));
     }
 
+    @Log(title = "厂内见证计划手工关闭", businessType = BusinessType.UPDATE)
+    @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:edit')")
+    @PostMapping("/manual-close")
+    public AjaxResult manualClose(@RequestBody Long[] planIds)
+    {
+        return toAjax(internalWitnessPlanService.manuallyCloseInternalWitnessPlanByIds(planIds, getUsername()));
+    }
+
     @Log(title = "厂内见证计划", businessType = BusinessType.DELETE)
     @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:remove')")
     @DeleteMapping("/{planIds}")

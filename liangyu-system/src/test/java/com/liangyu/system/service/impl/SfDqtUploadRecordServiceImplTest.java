@@ -78,6 +78,10 @@ class SfDqtUploadRecordServiceImplTest
         Field workContactField = SfDqtUploadRecordServiceImpl.class.getDeclaredField("workContactService");
         workContactField.setAccessible(true);
         workContactField.set(service, workContactService);
+        // 待办同步属于通知域的副作用，此处只验证上传记录业务，用 mock 隔离。
+        Field notificationField = SfDqtUploadRecordServiceImpl.class.getDeclaredField("notificationService");
+        notificationField.setAccessible(true);
+        notificationField.set(service, org.mockito.Mockito.mock(com.liangyu.system.service.ISysNotificationService.class));
         new LiangYuConfig().setProfile(tempDir.toString());
         Path mainDocument = tempDir.resolve("upload/2026/07/25/a.pdf");
         Files.createDirectories(mainDocument.getParent());

@@ -2,6 +2,7 @@ package com.liangyu.system.domain;
 
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 import com.alibaba.fastjson2.JSONArray;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.liangyu.common.annotation.Excel;
@@ -107,7 +108,8 @@ public class SfInternalWitnessPlan extends BaseEntity
     @Size(max = 255, message = "见证点名称长度不能超过255个字符")
     private String witnessPointName;
 
-    /** 核电来源控制点串；广核两位，中核三位，空列用 - 占位。 */
+    /** 见证类型；默认 W，手工可选 W/H/R，核电及监造协议来源允许保留组合值。 */
+    @Size(max = 10, message = "见证类型长度不能超过10个字符")
     private String witnessPointType;
 
     /** 客户来源代码，如 B、C、II。 */
@@ -164,6 +166,13 @@ public class SfInternalWitnessPlan extends BaseEntity
     @Excel(name = "见证状态")
     private String witnessResultLabel;
 
+    /** 是否越点（0否 1是） */
+    private Integer isOverPoint;
+
+    /** 是否越点展示文本，仅用于导出。 */
+    @Excel(name = "是否越点")
+    private String isOverPointLabel;
+
     /** 是否AB类（0否 1是） */
     private Integer isAb;
 
@@ -211,6 +220,7 @@ public class SfInternalWitnessPlan extends BaseEntity
 
     /** 序号 */
     @Excel(name = "序号")
+    @Size(max = 100, message = "序号长度不能超过100个字符")
     private String serialNo;
 
     /** 见证通知日期 */
@@ -225,6 +235,27 @@ public class SfInternalWitnessPlan extends BaseEntity
     /** 关联通知单 */
     @Excel(name = "关联通知单")
     private String linkedNoticeNo;
+
+    /** 最新一条未删除的关联通知单ID，仅用于列表和详情展示。 */
+    private Long latestNoticeId;
+
+    /** 最新一条未删除的关联通知单编号，仅用于列表和详情展示。 */
+    private String latestNoticeNo;
+
+    /** 是否存在未删除的关联通知单。 */
+    private Boolean hasNoticeHistory;
+
+    /** 是否存在草稿或流程进行中的关联通知单。 */
+    private Boolean hasOngoingNotice;
+
+    /** 详情页展示的全部未删除关联见证通知单，按通知 ID 倒序。 */
+    private List<Map<String, Object>> linkedNotices;
+
+    /** 详情页展示的全部未删除关联工作联系单，按联系单ID倒序。 */
+    private List<Map<String, Object>> linkedWorkContacts;
+
+    /** 详情页经工作联系单关联的全部未删除 RCA，按报告ID倒序。 */
+    private List<Map<String, Object>> linkedRcas;
 
     /** 关联工作联系单 */
     @Excel(name = "关联工作联系单")

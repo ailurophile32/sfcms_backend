@@ -56,6 +56,11 @@ public final class SfDocumentArchiveOrderBy
     /** 返回资料包候选工号聚合结果的安全排序表达式。 */
     public static String resolveCandidateOrderBy(String orderByColumn, String isAsc)
     {
+        // 不带排序参数是候选弹窗首屏的常规请求；不可变 Map 查询 null 键会抛 NPE，须先走默认排序。
+        if (StringUtils.isEmpty(orderByColumn))
+        {
+            return "internal_plan_id desc";
+        }
         String column = CANDIDATE_SORT_COLUMNS.get(orderByColumn);
         if (column == null)
         {

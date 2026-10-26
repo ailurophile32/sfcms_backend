@@ -48,7 +48,7 @@ class SfDqtUploadRecordControllerPermissionTest
     {
         Method meta = SfWorkContactController.class.getMethod("meta");
         Method options = SfWorkContactController.class.getMethod("internalProjectOptions", String.class,
-                String.class, Integer.class, Integer.class, String.class);
+                String.class, Integer.class, Integer.class, String.class, Integer.class);
 
         assertTrue(meta.getAnnotation(PreAuthorize.class).value().contains("workContact:dqtUpload:handle"));
         assertTrue(options.getAnnotation(PreAuthorize.class).value().contains("workContact:dqtUpload:handle"));

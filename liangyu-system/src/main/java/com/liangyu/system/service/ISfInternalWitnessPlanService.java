@@ -82,6 +82,9 @@ public interface ISfInternalWitnessPlanService
 
     int deleteInternalWitnessPlanByIds(Long[] planIds, String operName);
 
+    /** 原子校验并手工关闭一条或多条见证通知均已终态的计划。 */
+    int manuallyCloseInternalWitnessPlanByIds(Long[] planIds, String operName);
+
     int updateAttachmentJson(Long planId, String attachmentJson, String operName);
 
     /** 预检厂内见证计划反存见证点模板的新增、覆盖、跳过和失败明细。 */

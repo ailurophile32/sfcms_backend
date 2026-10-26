@@ -4,7 +4,7 @@
 -- 执行顺序：数据库升级 -> 发布后端 -> 发布前端 -> 登录后刷新动态菜单。
 -- 前置条件：基础库及 sql/quartz.sql 已初始化，QRTZ_* 表继续复用，本脚本不重复创建。
 -- 脚本范围：5张通知表、sys_workflow_task增量字段与索引、待办版本触发器、
---           8条默认规则、通知设置菜单以及修改/恢复默认按钮权限。
+--           9条默认规则、通知设置菜单以及修改/恢复默认按钮权限。
 -- 可重复执行：建表、加列、加索引、规则、菜单和按钮均做幂等处理。
 -- 注意：本脚本不批量修改 sys_role_menu，非超级管理员请在角色管理中按需授权。
 -- ============================================================================
@@ -130,9 +130,14 @@ VALUES
   ('WITNESS_ADVANCE_INTERNAL', '厂内见证计划提前通知', 1, 1, NULL, '08:00:00', NULL, NULL, '按提前通知日期当天通知时间发送'),
   ('IWP_AREA_CONFIRM_LEAD', '工区确认待办提前量', 0, 0, 0, NULL, NULL, NULL, '历史规则，厂内见证计划不再使用工区确认节点'),
   ('IWP_JOB_AGGREGATE', '工号聚合下达消息', 1, 0, NULL, NULL, NULL, NULL, '已停用，每条见证计划分别通知'),
+  ('IWP_SATISFACTION_SURVEY', '客户满意度调查提醒', 1, 1, NULL, NULL, NULL, NULL, '同工号全部厂内见证点手工关闭后通知当前监造协议负责人'),
   ('AGREEMENT_UNSIGNED', '监造协议未签订提醒', 2, 0, NULL, NULL, NULL, NULL, '固定人员接收'),
   ('DQT_UPLOAD', '电气通上传提醒', 1, 0, NULL, NULL, NULL, NULL, '固定人员接收'),
   ('IWP_UNLINKED_NOTICE', '未关联通知单预警', 2, 1, NULL, NULL, 3, 1, '核电与常规项目分别配置');
+
+UPDATE sys_notification_rule
+SET remark = '同工号全部厂内见证点手工关闭后通知当前监造协议负责人'
+WHERE rule_code = 'IWP_SATISFACTION_SURVEY';
 
 -- 已有环境停用供方按计划提醒并永久停用工号聚合，保留其它管理员配置。
 UPDATE sys_notification_rule
@@ -392,7 +397,7 @@ FROM sys_notification_rule
 WHERE rule_code IN (
   'TODO_DUE_SOON', 'RCA_ANALYSIS_FILL_TIMEOUT', 'RCA_MEASURE_FILL_TIMEOUT',
   'WITNESS_ADVANCE_INTERNAL', 'IWP_AREA_CONFIRM_LEAD',
-  'IWP_JOB_AGGREGATE', 'AGREEMENT_UNSIGNED', 'DQT_UPLOAD', 'IWP_UNLINKED_NOTICE'
+  'IWP_JOB_AGGREGATE', 'IWP_SATISFACTION_SURVEY', 'AGREEMENT_UNSIGNED', 'DQT_UPLOAD', 'IWP_UNLINKED_NOTICE'
 )
 ORDER BY rule_id;
 

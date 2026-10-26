@@ -81,7 +81,7 @@ public class SfSupervisionAgreement extends BaseEntity
     private String decomposeStatus;
 
     /** 负责人userId列表，多userId用/分隔；前端选人时写入userId，后端翻译为姓名展示 */
-    @Excel(name = "负责人", comment = "填写系统用户姓名，多个用/分隔；不存在或重名会导入失败。")
+    @Excel(name = "负责人", comment = "填写系统用户姓名，多个用/分隔并按填写顺序保存；第一位为A角、第二位为B角，其余仅作台账记录，生成厂内见证计划仅取A角；不存在或重名会导入失败。")
     @Size(max = 500, message = "负责人长度不能超过500个字符")
     private String ownerNames;
 

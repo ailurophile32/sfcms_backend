@@ -42,6 +42,9 @@ public class SfQualityMonitorRelease extends BaseEntity
     /** 业务状态使用 QualityMonitorReleaseStatus 数值编码。 */
     private Integer status;
 
+    /** 列表和导出使用的业务节点状态文案，不落业务表。 */
+    private String statusLabel;
+
     /** 当前业务阶段使用 QualityMonitorReleaseStage 数值编码。 */
     private Integer stage;
 
@@ -109,6 +112,9 @@ public class SfQualityMonitorRelease extends BaseEntity
     private String delFlag;
 
     private String filter;
+
+    /** 列表按稳定流程节点编码筛选，不落业务表。 */
+    private String nodeStatus;
 
     /** 批量导出或批量查询的放行单 ID 集合，不落业务表。 */
     private Long[] releaseIds;

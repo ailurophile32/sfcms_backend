@@ -115,7 +115,7 @@ class TableConfigurationRegistryTest
                 "planProcessValue",
                 "witnessPointValue", "witnessPointType", "sourcePointName", "plannedWitnessDate", "noticeDays", "noticeDate",
                 "ownerName", "sourceType", "planStatus", "workAreaValue", "planFinishDate", "witnessResult",
-                "isAb", "serialNo", "witnessNoticeDate", "ncrNo", "linkedNoticeNo", "linkedWorkOrderNo",
+                "isOverPoint", "isAb", "serialNo", "witnessNoticeDate", "ncrNo", "linkedNoticeNo", "linkedWorkOrderNo",
                 "reason", "onlineFlowFlag", "remark", "createBy", "createTime", "updateBy", "updateTime"),
                 TableConfigurationRegistry.getRegisteredColumnKeys(tableName));
         assertFalse(TableConfigurationRegistry.isRegisteredColumn(tableName, "action"));
@@ -231,6 +231,7 @@ class TableConfigurationRegistryTest
                 "overlay-statistics-witness",
                 "overlay-statistics-date-issues",
                 "overlay-statistics-rca",
+                "overlay-statistics-units",
                 "overlay-dispatch-witness-candidates",
                 "overlay-dispatch-witness-preview",
                 "overlay-back-template-preview",
@@ -332,7 +333,7 @@ class TableConfigurationRegistryTest
         String tableName = "plan-quality-monitor-release";
         assertEquals(Set.of("releaseNo", "projectName", "contractNo", "purchasePackageNo",
                 "boxNo", "supplier", "releaseConclusion", "enableMonitor", "updateTime", "status",
-                "manufacturer", "monitorStatus", "stage", "initiator", "currentNodeName",
+                "manufacturer", "monitorStatus", "stage", "initiator",
                 "currentAssigneeName", "createTime", "remark", "createBy", "updateBy"),
                 TableConfigurationRegistry.getRegisteredColumnKeys(tableName));
         for (String excluded : List.of("action", "__sfj_table_filler__"))
@@ -431,7 +432,7 @@ class TableConfigurationRegistryTest
         assertTrue(planCycle.userCustomizable());
         assertTrue(TableConfigurationRegistry.isRegisteredColumn(
                 "plan-production-schedule", "meetingDate"));
-        assertFalse(TableConfigurationRegistry.requireListColumn(
+        assertTrue(TableConfigurationRegistry.requireListColumn(
                 "plan-production-schedule", "meetingDate").defaultVisible());
         assertFalse(TableConfigurationRegistry.isRegisteredColumn(
                 "plan-production-schedule", "actionItemCount"));
@@ -687,11 +688,14 @@ class TableConfigurationRegistryTest
         assertEquals(Set.of("contactNo", "jobNo", "projectName", "subject", "currentNode", "currentAssigneeName", "workflowStatus"),
                 TableConfigurationRegistry.getRegisteredColumnKeys("overlay-statistics-contacts"));
         assertEquals(Set.of("jobNo", "projectName", "componentName", "witnessPoint", "productClassLabel", "productType",
-                "resultLabel", "executionDate"),
+                "resultLabel", "executionDate", "subjectLabel", "capacityLabel"),
                 TableConfigurationRegistry.getRegisteredColumnKeys("overlay-statistics-witness"));
         assertEquals(Set.of("jobNo", "dateIssue", "projectName", "componentName", "witnessPoint", "productClassLabel",
-                "productType", "resultLabel", "executionDate"),
+                "productType", "resultLabel", "executionDate", "subjectLabel", "capacityLabel"),
                 TableConfigurationRegistry.getRegisteredColumnKeys("overlay-statistics-date-issues"));
+        assertEquals(Set.of("jobNo", "projectName", "productClassLabel", "capacityLabel", "planStartDate",
+                "planFinishDate"),
+                TableConfigurationRegistry.getRegisteredColumnKeys("overlay-statistics-units"));
         assertEquals(Set.of("reportNo", "jobNo", "projectName", "componentName", "issueCategory", "compileDate",
                 "compilerUserName", "currentNodeName", "currentAssigneeName"),
                 TableConfigurationRegistry.getRegisteredColumnKeys("overlay-statistics-rca"));

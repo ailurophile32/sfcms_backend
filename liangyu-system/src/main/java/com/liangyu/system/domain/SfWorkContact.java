@@ -45,6 +45,9 @@ public class SfWorkContact extends BaseEntity
     @Size(max = 200, message = "项目名称长度不能超过200个字符")
     private String projectName;
 
+    /** 可选关联的厂内见证计划ID，仅厂内联系单允许保存。 */
+    private Long internalPlanId;
+
     /** 联系单主题。 */
     @NotBlank(message = "主题不能为空")
     @Size(max = 255, message = "主题长度不能超过255个字符")
@@ -104,6 +107,9 @@ public class SfWorkContact extends BaseEntity
 
     /** 流程发起日期止（含当天）。 */
     private Date endSubmitDate;
+
+    /** 统计下钻的产品分类（0常规 1核电），按工号关联监造协议台账 is_nuclear 判定，仅用于查询。 */
+    private Integer productClass;
 
     /** 列表和当前视图导出的受控排序字段，仅用于查询。 */
     private String orderByColumn;

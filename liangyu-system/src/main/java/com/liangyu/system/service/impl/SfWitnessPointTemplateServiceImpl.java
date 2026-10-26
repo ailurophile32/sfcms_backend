@@ -497,6 +497,10 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
                 template -> dictLabel(labels.planProcesses(), template.getPlanProcessValue()), descending);
             case "matchOffset" -> valueComparator(template -> offsetValue(template.getMatchOffset()), descending);
             case "updateTime" -> valueComparator(SfWitnessPointTemplate::getUpdateTime, descending);
+            case "createTime" -> valueComparator(SfWitnessPointTemplate::getCreateTime, descending);
+            case "remark" -> valueComparator(SfWitnessPointTemplate::getRemark, descending);
+            case "createBy" -> valueComparator(SfWitnessPointTemplate::getCreateBy, descending);
+            case "updateBy" -> valueComparator(SfWitnessPointTemplate::getUpdateBy, descending);
             default -> throw badRequest("当前列表不支持排序字段：" + orderByColumn);
         };
         return comparator.thenComparing(SfWitnessPointTemplate::getTemplateId,

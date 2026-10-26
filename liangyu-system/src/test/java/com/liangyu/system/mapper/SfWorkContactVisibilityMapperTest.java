@@ -65,7 +65,8 @@ class SfWorkContactVisibilityMapperTest
             setup.execute("""
                     create table sf_work_contact (
                       contact_id bigint primary key, contact_no varchar(100), contact_scope int,
-                      job_no varchar(100), project_name varchar(200), subject varchar(255), problem_category int,
+                      job_no varchar(100), project_name varchar(200), internal_plan_id bigint, subject varchar(255),
+                      problem_category int, business_reply_attachment_json varchar(200),
                       involves_factory_ncr int, factory_ncr_no varchar(100), involved_dept_json varchar(200),
                       supervision_opinion varchar(500), feedback_attachment_json varchar(200),
                       del_flag varchar(20), revision int, create_by varchar(100), create_time timestamp,
@@ -82,6 +83,12 @@ class SfWorkContactVisibilityMapperTest
                     create table sys_workflow_task (
                       instance_id bigint, assignee_user_id bigint, record_type int, task_status int,
                       node_round int, del_flag varchar(20))
+                    """);
+            // 统计计数按工号关联监造协议台账判定产品分类；空表即全部计为未匹配。
+            setup.execute("""
+                    create table sf_supervision_agreement (
+                      agreement_id bigint primary key, factory_job_no_capacity varchar(100), is_nuclear int,
+                      project_name varchar(200), del_flag varchar(20))
                     """);
             try (var insert = session.getConnection().prepareStatement("""
                     insert into sf_work_contact (contact_id, contact_no, contact_scope, create_by, del_flag)

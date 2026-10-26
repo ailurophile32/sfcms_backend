@@ -70,6 +70,7 @@ import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ErrorMark;
 import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ImportSummary;
 import com.liangyu.common.utils.poi.ExcelUtil;
 import com.liangyu.system.domain.SfWorkContact;
+import com.liangyu.system.domain.SfInternalWitnessPlan;
 import com.liangyu.system.domain.SfWorkContactAttachmentReceipt;
 import com.liangyu.system.domain.SysWorkflowInstance;
 import com.liangyu.system.utils.WorkflowHistoryRoundSupport;
@@ -91,6 +92,7 @@ import com.liangyu.system.enums.WorkflowSignMode;
 import com.liangyu.system.enums.WorkflowTaskRecordType;
 import com.liangyu.system.enums.WorkflowTaskStatus;
 import com.liangyu.system.mapper.SfDqtUploadRecordMapper;
+import com.liangyu.system.mapper.SfInternalWitnessPlanMapper;
 import com.liangyu.system.mapper.SfWorkContactMapper;
 import com.liangyu.system.mapper.SfWorkContactAttachmentReceiptMapper;
 import com.liangyu.system.mapper.SysDeptMapper;
@@ -183,6 +185,9 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
 
     @Autowired
     private SfWorkContactMapper workContactMapper;
+
+    @Autowired
+    private SfInternalWitnessPlanMapper internalWitnessPlanMapper;
 
     @Autowired
     private SfWorkContactAttachmentReceiptMapper attachmentReceiptMapper;
@@ -291,6 +296,19 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         query.setCurrentUsername(currentUsername);
         query.setCurrentUserId(currentUserId);
         query.setCurrentUserAdmin(SecurityUtils.isAdmin(currentUserId));
+        query.getParams().put("visibleWorkflowRecordTypes", WorkflowTaskRecordType.visibleRecordTypes());
+        query.setBeginSubmitDate(java.sql.Date.valueOf(java.time.LocalDate.of(year, 1, 1)));
+        query.setEndSubmitDate(java.sql.Date.valueOf(java.time.LocalDate.of(year, 12, 31)));
+        fillSubmitRangeParams(query);
+        return workContactMapper.selectWorkContactSubmitCounts(query);
+    }
+
+    /** 月报快照以管理员可见口径计数，保证同一月份由不同编制人刷新得到相同数字。 */
+    @Override
+    public List<SfStatisticsCategoryCount> selectReportSubmitCounts(int year)
+    {
+        SfWorkContact query = new SfWorkContact();
+        query.setCurrentUserAdmin(true);
         query.getParams().put("visibleWorkflowRecordTypes", WorkflowTaskRecordType.visibleRecordTypes());
         query.setBeginSubmitDate(java.sql.Date.valueOf(java.time.LocalDate.of(year, 1, 1)));
         query.setEndSubmitDate(java.sql.Date.valueOf(java.time.LocalDate.of(year, 12, 31)));
@@ -1113,6 +1131,16 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         return workContactMapper.selectSupplierProjectOptionPage(StringUtils.trimToNull(normalized),
                 StringUtils.trimToNull(selectedValue), OptionSearchUtils.pageOffset(pageNum, pageSize),
                 OptionSearchUtils.normalizePageSize(pageSize));
+    }
+
+    /** 返回全部未删除厂内见证计划的最小 remote 单选快照。 */
+    @Override
+    public List<SfInternalWitnessPlan> selectInternalPlanOptions(String keyword, Long selectedValue,
+            Integer pageNum, Integer pageSize)
+    {
+        return workContactMapper.selectInternalPlanOptionPage(
+                StringUtils.trimToNull(OptionSearchUtils.normalizeKeyword(keyword)), selectedValue,
+                OptionSearchUtils.pageOffset(pageNum, pageSize), OptionSearchUtils.normalizePageSize(pageSize));
     }
 
     /**
@@ -2309,6 +2337,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         normalizeDraftTextFields(contact);
         validateDraftTextLengths(contact);
         validateDraftCommonFields(contact);
+        validateInternalPlanRelation(contact);
         if (StringUtils.isNotBlank(contact.getJobNo()) && StringUtils.isNotBlank(contact.getProjectName()))
         {
             validateActiveProject(contact);
@@ -2358,6 +2387,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
             throw new ServiceException(Objects.equals(contact.getContactScope(), SUPPLIER_SCOPE)
                     ? "请选择供方见证计划项目工号" : "请选择厂内见证计划项目工号");
         }
+        validateInternalPlanRelation(contact);
         validateActiveProject(contact);
     }
 
@@ -2448,6 +2478,32 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         {
             throw new ServiceException(supplier ? "所选项目工号不在有效供方见证计划中"
                     : "所选项目工号不在有效厂内见证计划中");
+        }
+    }
+
+    /**
+     * 校验可选厂内计划关联。
+     * 供方范围统一清空；厂内范围只比较计划实时工号与联系单工号，不比较项目名称。
+     */
+    private void validateInternalPlanRelation(SfWorkContact contact)
+    {
+        if (!Objects.equals(contact.getContactScope(), FACTORY_SCOPE))
+        {
+            contact.setInternalPlanId(null);
+            return;
+        }
+        if (contact.getInternalPlanId() == null)
+        {
+            return;
+        }
+        SfInternalWitnessPlan plan = internalWitnessPlanMapper.selectInternalWitnessPlanById(contact.getInternalPlanId());
+        if (plan == null)
+        {
+            throw new ServiceException("所选厂内见证计划不存在或已删除，请重新选择");
+        }
+        if (!Objects.equals(StringUtils.trimToEmpty(plan.getJobNo()), StringUtils.trimToEmpty(contact.getJobNo())))
+        {
+            throw new ServiceException("所选厂内见证计划工号与项目工号不一致，请重新选择");
         }
     }
 

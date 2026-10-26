@@ -918,7 +918,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             SfNuclearQualityPlanUpgradeRequest request, String operName, String operatorDisplayName, Long userId)
     {
         SfNuclearQualityPlan old = requireLockedExisting(planId);
-        if (!old.getCanUpgrade()) throw new ServiceException("仅最新版且已完成审批的质量计划可以升版");
+        if (!old.getCanUpgrade()) throw new ServiceException("仅最新版且流程已结束的质量计划可以升版");
         String revision = request == null ? null : trimToNull(request.getRevision());
         String reason = request == null ? null : trimToNull(request.getChangeReason());
         if (revision == null || revision.length() > 50) throw new ServiceException("新版本号必填且不能超过50个字符");

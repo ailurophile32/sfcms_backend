@@ -7,6 +7,7 @@ CREATE TABLE IF NOT EXISTS `sf_work_contact` (
   `contact_scope` tinyint unsigned NOT NULL COMMENT '联系单范围（0供方 1厂内）',
   `job_no` varchar(100) NOT NULL COMMENT '项目工号',
   `project_name` varchar(200) NOT NULL COMMENT '项目名称快照',
+  `internal_plan_id` bigint DEFAULT NULL COMMENT '关联厂内见证计划ID',
   `subject` varchar(255) NOT NULL COMMENT '主题',
   `problem_category` tinyint unsigned NOT NULL COMMENT '问题分类（0质量 1技术 2管理 3其他）',
   `involves_factory_ncr` tinyint unsigned NOT NULL DEFAULT 0 COMMENT '是否涉及厂内NCR（0否 1是）',
@@ -24,7 +25,8 @@ CREATE TABLE IF NOT EXISTS `sf_work_contact` (
   PRIMARY KEY (`contact_id`),
   UNIQUE KEY `uk_sf_work_contact_no` (`contact_no`, `del_flag`),
   KEY `idx_sf_work_contact_list` (`del_flag`, `contact_id`),
-  KEY `idx_sf_work_contact_project` (`del_flag`, `contact_scope`, `job_no`, `project_name`)
+  KEY `idx_sf_work_contact_project` (`del_flag`, `contact_scope`, `job_no`, `project_name`),
+  KEY `idx_sf_work_contact_internal_plan` (`internal_plan_id`, `del_flag`, `contact_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='工作联系单';
 
 -- 工作联系单菜单由流程配置占位页切换为业务页。

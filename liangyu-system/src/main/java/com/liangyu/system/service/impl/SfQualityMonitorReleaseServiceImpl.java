@@ -71,12 +71,11 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
             new Column<SfQualityMonitorRelease>("releaseConclusion", "放行结论", 160, SfQualityMonitorRelease::getReleaseConclusion),
             new Column<SfQualityMonitorRelease>("enableMonitor", "监装放行", 160, row -> yesNoLabel(row.getEnableMonitor())),
             new Column<SfQualityMonitorRelease>("updateTime", "更新时间", 160, row -> { java.util.Date date = row.getUpdateTime() == null ? row.getCreateTime() : row.getUpdateTime(); return date == null ? "" : DateUtils.parseDateToStr("yyyy-MM-dd HH:mm:ss", date); }),
-            new Column<SfQualityMonitorRelease>("status", "状态", 160, row -> statusLabel(row.getStatus())),
+            new Column<SfQualityMonitorRelease>("status", "状态", 160, SfQualityMonitorRelease::getStatusLabel),
             new Column<SfQualityMonitorRelease>("manufacturer", "制造商", 180, SfQualityMonitorRelease::getManufacturer),
             new Column<SfQualityMonitorRelease>("monitorStatus", "监造状态", 140, row -> monitorStatusLabel(row.getMonitorStatus())),
             new Column<SfQualityMonitorRelease>("stage", "流程阶段", 140, row -> stageLabel(row.getStage())),
             new Column<SfQualityMonitorRelease>("initiator", "发起人", 130, SfQualityMonitorRelease::getInitiator),
-            new Column<SfQualityMonitorRelease>("currentNodeName", "当前节点", 160, SfQualityMonitorRelease::getCurrentNodeName),
             new Column<SfQualityMonitorRelease>("currentAssigneeName", "当前办理人", 140, SfQualityMonitorRelease::getCurrentAssigneeName),
             new Column<SfQualityMonitorRelease>("createTime", "创建时间", 180,
                 row -> row.getCreateTime() == null ? "" : DateUtils.parseDateToStr("yyyy-MM-dd HH:mm:ss", row.getCreateTime())),
@@ -134,7 +133,9 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
     public List<SfQualityMonitorRelease> selectQualityMonitorReleaseList(SfQualityMonitorRelease release)
     {
         normalizeQuery(release);
-        return releaseMapper.selectQualityMonitorReleaseList(release);
+        List<SfQualityMonitorRelease> rows = releaseMapper.selectQualityMonitorReleaseList(release);
+        rows.forEach(row -> row.setStatusLabel(workflowBusinessStatusLabel(row)));
+        return rows;
     }
 
     @Override
@@ -154,8 +155,7 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
             row.setInitiator(item.getInitiator());
             row.setReleaseConclusion(item.getReleaseConclusion());
             row.setEnableMonitor(yesNoLabel(item.getEnableMonitor()));
-            row.setCurrentNodeName(workflowStageLabel(item));
-            row.setStatus(statusLabel(item.getStatus()));
+            row.setStatus(item.getStatusLabel());
             row.setUpdateTime(item.getUpdateTime() == null ? item.getCreateTime() : item.getUpdateTime());
             rows.add(row);
         }
@@ -277,6 +277,7 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
         }
         data.put("workflowNodes", workflowNodes(nodes));
         data.put("stageOptions", stageOptions(nodes));
+        data.put("nodeStatusOptions", nodeStatusOptions(nodes));
         data.put("initialCanOperate", workflowEnabled && canStartWorkflow(userId));
         data.put("firstNodeHasAssignees", workflowEnabled && workflowInstanceService.hasFirstNodeAssignees(FORM_KEY));
         return data;
@@ -917,6 +918,36 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
         return options;
     }
 
+    /** 节点状态选项使用稳定编码，标签优先读取当前流程配置并排除技术结束节点。 */
+    private JSONArray nodeStatusOptions(JSONArray nodes)
+    {
+        Map<String, String> configuredLabels = new LinkedHashMap<>();
+        for (int i = 0; i < nodes.size(); i++)
+        {
+            JSONObject node = nodes.getJSONObject(i);
+            configuredLabels.put(trim(node.getString("nodeCode")).toUpperCase(Locale.ROOT),
+                    trim(node.getString("name")));
+        }
+        JSONArray options = new JSONArray();
+        for (QualityMonitorReleaseStage stage : QualityMonitorReleaseStage.values())
+        {
+            if (stage == QualityMonitorReleaseStage.COMPLETED)
+            {
+                continue;
+            }
+            String configuredLabel = configuredLabels.get(stage.getNodeCode());
+            JSONObject option = new JSONObject();
+            option.put("label", StringUtils.isEmpty(configuredLabel) ? stage.getLabel() : configuredLabel);
+            option.put("value", stage.getNodeCode());
+            options.add(option);
+        }
+        JSONObject terminated = new JSONObject();
+        terminated.put("label", QualityMonitorReleaseStatus.TERMINATED.getLabel());
+        terminated.put("value", QualityMonitorReleaseStatus.TERMINATED.name());
+        options.add(terminated);
+        return options;
+    }
+
     private void validateLogisticsStart(SfQualityMonitorRelease release)
     {
         validateBasicFields(release);
@@ -1163,6 +1194,58 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
         release.setReleaseConclusion(trimToNull(release.getReleaseConclusion()));
         release.setFilter(trimToNull(release.getFilter()));
         release.getParams().put("filterStatusCodes", QualityMonitorReleaseStatus.matchingCodes(release.getFilter()));
+        release.getParams().put("filterStageCodes", QualityMonitorReleaseStage.matchingBusinessCodes(release.getFilter()));
+        normalizeNodeStatus(release);
+    }
+
+    /** 将节点状态筛选拆为当前节点、草稿阶段和终态状态条件，避免用展示文案参与查询。 */
+    private void normalizeNodeStatus(SfQualityMonitorRelease release)
+    {
+        Map<String, Object> params = release.getParams();
+        params.remove("nodeStatusNodeCode");
+        params.remove("nodeStatusActiveCodes");
+        params.remove("nodeStatusDraftStage");
+        params.remove("nodeStatusCodes");
+        String nodeStatus = trim(release.getNodeStatus()).toUpperCase(Locale.ROOT);
+        if (nodeStatus.isEmpty())
+        {
+            release.setNodeStatus(null);
+            return;
+        }
+        if (QualityMonitorReleaseStatus.TERMINATED.name().equals(nodeStatus))
+        {
+            params.put("nodeStatusCodes", List.of(STATUS_TERMINATED));
+            release.setNodeStatus(nodeStatus);
+            return;
+        }
+        QualityMonitorReleaseStage stage;
+        try
+        {
+            stage = QualityMonitorReleaseStage.fromNodeCode(nodeStatus);
+        }
+        catch (IllegalArgumentException exception)
+        {
+            throw new ServiceException("未知质量监装放行节点状态: " + nodeStatus);
+        }
+        if (stage == QualityMonitorReleaseStage.COMPLETED)
+        {
+            throw new ServiceException("技术结束节点不能作为业务状态筛选");
+        }
+        params.put("nodeStatusNodeCode", stage.getNodeCode());
+        params.put("nodeStatusActiveCodes", List.of(STATUS_DRAFT, STATUS_PROCESSING, STATUS_MONITORING));
+        if (stage == QualityMonitorReleaseStage.LOGISTICS_START)
+        {
+            params.put("nodeStatusDraftStage", stage.getCode());
+        }
+        else if (stage == QualityMonitorReleaseStage.APPROVAL_CLOSE)
+        {
+            params.put("nodeStatusCodes", List.of(STATUS_QUALITY_CLOSED));
+        }
+        else if (stage == QualityMonitorReleaseStage.MONITOR_APPROVAL_CLOSE)
+        {
+            params.put("nodeStatusCodes", List.of(STATUS_MONITOR_CLOSED));
+        }
+        release.setNodeStatus(stage.getNodeCode());
     }
 
     private void validateStatus(Integer status)
@@ -1522,12 +1605,29 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
         return Integer.valueOf(1).equals(release.getEnableMonitor());
     }
 
-    /** 列表和导出统一显示实例节点名称，草稿才回退到业务阶段名称。 */
-    private String workflowStageLabel(SfQualityMonitorRelease release)
+    /** 列表业务状态优先使用真实运行节点，正常终态回到最后一个业务关闭节点。 */
+    private String workflowBusinessStatusLabel(SfQualityMonitorRelease release)
     {
+        if (Integer.valueOf(STATUS_TERMINATED).equals(release.getStatus()))
+        {
+            return QualityMonitorReleaseStatus.TERMINATED.getLabel();
+        }
+        if (Integer.valueOf(STATUS_QUALITY_CLOSED).equals(release.getStatus()))
+        {
+            return QualityMonitorReleaseStage.APPROVAL_CLOSE.getLabel();
+        }
+        if (Integer.valueOf(STATUS_MONITOR_CLOSED).equals(release.getStatus()))
+        {
+            return QualityMonitorReleaseStage.MONITOR_APPROVAL_CLOSE.getLabel();
+        }
+        int stageCode = defaultInt(release.getStage(), STAGE_LOGISTICS_START);
+        if (stageCode == STAGE_COMPLETED)
+        {
+            return isMonitorEnabled(release) ? QualityMonitorReleaseStage.MONITOR_APPROVAL_CLOSE.getLabel()
+                    : QualityMonitorReleaseStage.APPROVAL_CLOSE.getLabel();
+        }
         String name = trim(release.getCurrentNodeName());
-        return !name.isEmpty() ? name : QualityMonitorReleaseStage.fromCode(
-                defaultInt(release.getStage(), STAGE_LOGISTICS_START)).getLabel();
+        return !name.isEmpty() ? name : QualityMonitorReleaseStage.fromCode(stageCode).getLabel();
     }
 
     private int defaultInt(Integer value, int defaultValue)
@@ -1548,22 +1648,6 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
     private String yesNoLabel(Integer value)
     {
         return Integer.valueOf(1).equals(value) ? "是" : "否";
-    }
-
-    private String statusLabel(Integer code)
-    {
-        if (code == null)
-        {
-            return "";
-        }
-        try
-        {
-            return QualityMonitorReleaseStatus.fromCode(code).getLabel();
-        }
-        catch (IllegalArgumentException e)
-        {
-            return String.valueOf(code);
-        }
     }
 
     private String monitorStatusLabel(Integer code)

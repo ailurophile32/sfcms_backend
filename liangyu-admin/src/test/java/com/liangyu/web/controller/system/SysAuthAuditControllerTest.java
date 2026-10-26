@@ -96,6 +96,21 @@ class SysAuthAuditControllerTest
     }
 
     @Test
+    void visibleAccountAndFailureReasonColumnsAreSortable() throws Exception
+    {
+        // 页面全部列都开放表头排序，用户账号与失败原因必须映射到固定列而不是返回 400。
+        when(mapper.selectList(any())).thenReturn(List.of());
+        mvc.perform(get("/system/auth-audit/list").param("orderByColumn","userName").param("isAsc","ascending"))
+            .andExpect(status().isOk());
+        mvc.perform(get("/system/auth-audit/list").param("orderByColumn","failureReason").param("isAsc","descending"))
+            .andExpect(status().isOk());
+        var query = org.mockito.ArgumentCaptor.forClass(com.liangyu.system.domain.vo.AuthAuditQuery.class);
+        verify(mapper, org.mockito.Mockito.times(2)).selectList(query.capture());
+        assertEquals("user_name ASC, audit_id DESC",query.getAllValues().get(0).getOrderClause());
+        assertEquals("failure_reason DESC, audit_id DESC",query.getAllValues().get(1).getOrderClause());
+    }
+
+    @Test
     void exportsOnlyRequestedColumnsWithLabels() throws Exception
     {
         SysAuthAudit row = new SysAuthAudit();

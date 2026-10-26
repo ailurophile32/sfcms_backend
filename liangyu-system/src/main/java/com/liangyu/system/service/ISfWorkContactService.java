@@ -7,6 +7,7 @@ import com.alibaba.fastjson2.JSONObject;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.multipart.MultipartFile;
 import com.liangyu.system.domain.SfWorkContact;
+import com.liangyu.system.domain.SfInternalWitnessPlan;
 import com.liangyu.system.domain.SysWorkflowInstance;
 import com.liangyu.system.domain.vo.SfStatisticsCategoryCount;
 import com.liangyu.system.domain.dto.SfWorkContactProcessRequest;
@@ -35,6 +36,12 @@ public interface ISfWorkContactService
      * 输出：主体、问题分类、发起月份三维计数；行级可见性与台账一致。
      */
     List<SfStatisticsCategoryCount> selectSubmitCounts(int year, String currentUsername, Long currentUserId);
+
+    /**
+     * 月报快照按年份汇总全部已发起联系单，不受编制人台账可见范围影响。
+     * 只返回聚合数字，入口由月报管理菜单权限控制；明细下钻仍走台账行级可见性。
+     */
+    List<SfStatisticsCategoryCount> selectReportSubmitCounts(int year);
 
     /** 导出当前筛选条件下的工作联系单台账；输入查询条件，输出归档展示字段，约束为不分页且不维护独立状态。 */
     List<SfWorkContactExportVo> selectWorkContactExportList(SfWorkContact contact,
@@ -117,6 +124,10 @@ public interface ISfWorkContactService
     /** 按联系单范围查询项目候选；未传范围时兼容原厂内接口。 */
     List<SfWorkContact> selectProjectOptions(Integer contactScope, String filter, String keyword,
             String selectedValue, Integer pageNum, Integer pageSize);
+
+    /** 查询可关联的厂内见证计划 remote 单选候选。 */
+    List<SfInternalWitnessPlan> selectInternalPlanOptions(String keyword, Long selectedValue,
+            Integer pageNum, Integer pageSize);
 
     /** 上传工作联系单附件并返回记录真实上传人的回执。 */
     Map<String, Object> uploadAttachment(MultipartFile file, String operName, Long userId);

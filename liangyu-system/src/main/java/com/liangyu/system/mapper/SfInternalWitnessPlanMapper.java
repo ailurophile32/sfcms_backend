@@ -26,6 +26,13 @@ public interface SfInternalWitnessPlanMapper
     /** 复用有效记录工号索引，四字段规范化比较由服务层完成。 */
     List<SfInternalWitnessPlan> selectActiveInternalWitnessPlansByJobNo(String jobNo);
 
+    /** 统计工号下全部未删除计划，用于满意度提醒的全量完成判定。 */
+    int countActiveInternalWitnessPlansByJobNo(@Param("jobNo") String jobNo);
+
+    /** 统计工号下尚未手工关闭的未删除计划。 */
+    int countIncompleteInternalWitnessPlansByJobNo(@Param("jobNo") String jobNo,
+            @Param("completedStatus") Integer completedStatus);
+
     int insertInternalWitnessPlan(SfInternalWitnessPlan plan);
 
     int updateInternalWitnessPlan(SfInternalWitnessPlan plan);
