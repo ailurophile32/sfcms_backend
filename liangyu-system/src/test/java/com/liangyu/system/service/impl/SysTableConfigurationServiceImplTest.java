@@ -69,7 +69,7 @@ class SysTableConfigurationServiceImplTest
         assertFalse(release.isSupportsEditForm());
         SysTableRegistrationSummaryVo production = find(result, "plan-production-schedule");
         assertEquals("生产调度计划", production.getMenuName());
-        assertEquals(5, production.getListColumnCount());
+        assertEquals(10, production.getListColumnCount());
         assertTrue(production.isListMetadataComplete());
         assertTrue(production.isSupportsAddForm());
         assertTrue(production.isSupportsEditForm());
@@ -96,7 +96,8 @@ class SysTableConfigurationServiceImplTest
                 service.selectRuntimeFormConfiguration("plan-supplier-witness-plan");
 
         assertEquals("plan-supplier-witness-plan", result.getRegistration().getTableName());
-        assertEquals(12, result.getRegistration().getListColumns().size());
+        // 列表字段默认全部显示后，注册的业务列全部计入默认列表列。
+        assertEquals(30, result.getRegistration().getListColumns().size());
         assertFalse(result.getRegistration().isSupportsAddForm());
         assertFalse(result.getRegistration().isSupportsEditForm());
         assertEquals(List.of(), result.getRegistration().getRegions());
@@ -135,7 +136,7 @@ class SysTableConfigurationServiceImplTest
         SysTableRegistrationDetailVo production =
                 service.selectRegistration("plan-production-schedule");
         assertTrue(production.isListMetadataComplete());
-        assertEquals(5, production.getListColumns().size());
+        assertEquals(10, production.getListColumns().size());
         assertEquals("调度日期", production.getListColumns().get(0).getCodeDisplayName());
         assertEquals(1, production.getRegions().size());
         assertEquals(4, production.getEditFields().size());
@@ -143,9 +144,11 @@ class SysTableConfigurationServiceImplTest
 
         SysTableRegistrationDetailVo users = service.selectRegistration("system-user");
         assertFalse(users.isListMetadataComplete());
-        assertEquals(11, users.getListColumns().size());
-        assertEquals("userName", users.getListColumns().get(1).getColumnKey());
-        assertEquals(null, users.getListColumns().get(1).getCodeDisplayName());
+        // 白名单表的列表列与注册中心白名单一致；序号列属前端辅助列，不在白名单中。
+        assertEquals(TableConfigurationRegistry.getRegisteredColumnKeys("system-user").size(),
+                users.getListColumns().size());
+        assertEquals("userName", users.getListColumns().get(0).getColumnKey());
+        assertEquals(null, users.getListColumns().get(0).getCodeDisplayName());
         assertTrue(users.getRegions().isEmpty());
         assertTrue(users.getAddFields().isEmpty());
         assertTrue(users.getEditFields().isEmpty());

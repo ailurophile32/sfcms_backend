@@ -364,18 +364,10 @@ class SysTableColumnPreferenceServiceImplTest
         SysTableColumnPreferenceMapper mapper = mock(SysTableColumnPreferenceMapper.class);
         SysTableColumnPreferenceServiceImpl service = new SysTableColumnPreferenceServiceImpl(mapper);
         SysTableColumnDefaultRequest request = new SysTableColumnDefaultRequest();
-        request.setColumns(List.of(
-                defaultItem("tableLineNo", "0", null, null),
-                defaultItem("userName", "0", null, null),
-                defaultItem("nickName", "0", null, null),
-                defaultItem("sex", "0", null, null),
-                defaultItem("roleName", "0", null, null),
-                defaultItem("phonenumber", "0", null, null),
-                defaultItem("email", "0", null, null),
-                defaultItem("userType", "0", null, null),
-                defaultItem("companyName", "0", null, null),
-                defaultItem("deptName", "0", null, null),
-                defaultItem("activeFlag", "0", null, null)));
+        // 白名单表未提交的列按显示处理，因此按注册中心当前白名单逐列隐藏，避免白名单扩充后用例失效。
+        request.setColumns(com.liangyu.system.registry.TableConfigurationRegistry
+                .getRegisteredColumnKeys("system-user").stream()
+                .map(columnKey -> defaultItem(columnKey, "0", null, null)).toList());
 
         ServiceException error = assertThrows(ServiceException.class,
                 () -> service.replaceDefaults("system-user", "admin", request));
@@ -482,23 +474,23 @@ class SysTableColumnPreferenceServiceImplTest
     }
 
     @Test
-    void supervisionAgreementSerialAllowsNarrowWidthOnlyWithinItsOwnTable()
+    void supervisionAgreementSerialColumnIsFrontendOnlyAndBusinessColumnsKeepMinimumWidth()
     {
         SysTableColumnPreferenceMapper mapper = mock(SysTableColumnPreferenceMapper.class);
         SysTableColumnPreferenceServiceImpl service = new SysTableColumnPreferenceServiceImpl(mapper);
 
-        service.savePreference("basic-supervision-agreement", 7L, "tester",
-                widthRequest("tableLineNo", 56));
-        verify(mapper).upsertUserWidths(anyList());
-
-        ServiceException tooNarrow = assertThrows(ServiceException.class,
+        // 序号列由前端按页码生成，不进入列表列白名单，个人宽度不落库。
+        ServiceException serial = assertThrows(ServiceException.class,
                 () -> service.savePreference("basic-supervision-agreement", 7L, "tester",
-                        widthRequest("tableLineNo", 55)));
-        assertEquals("列宽必须在56到2000之间", tooNarrow.getMessage());
+                        widthRequest("tableLineNo", 56)));
+        assertEquals("列未在表格代码注册中心登记：basic-supervision-agreement.tableLineNo", serial.getMessage());
         ServiceException otherColumn = assertThrows(ServiceException.class,
                 () -> service.savePreference("basic-supervision-agreement", 7L, "tester",
                         widthRequest("factoryJobNoCapacity", 56)));
         assertEquals("列宽必须在80到2000之间", otherColumn.getMessage());
+        service.savePreference("basic-supervision-agreement", 7L, "tester",
+                widthRequest("factoryJobNoCapacity", 80));
+        verify(mapper).upsertUserWidths(anyList());
     }
 
     @Test
