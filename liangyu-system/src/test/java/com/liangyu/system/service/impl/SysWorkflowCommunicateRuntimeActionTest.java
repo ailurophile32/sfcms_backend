@@ -27,9 +27,9 @@ import com.liangyu.system.domain.SysWorkflowInstance;
 import com.liangyu.system.domain.SysWorkflowTask;
 import com.liangyu.system.enums.WorkflowInstanceStatus;
 import com.liangyu.system.enums.WorkflowTaskStatus;
+import com.liangyu.system.mapper.SysDeptMapper;
 import com.liangyu.system.mapper.SysNotificationMapper;
 import com.liangyu.system.mapper.SysUserMapper;
-import com.liangyu.system.mapper.SysWorkflowBusinessScopeMapper;
 import com.liangyu.system.mapper.SysWorkflowConfigMapper;
 import com.liangyu.system.mapper.SysWorkflowConfigSnapshotMapper;
 import com.liangyu.system.mapper.SysWorkflowInstanceMapper;
@@ -74,11 +74,11 @@ class SysWorkflowCommunicateRuntimeActionTest
                 instanceMapper,
                 mock(SysWorkflowConfigSnapshotMapper.class),
                 userMapper,
+                mock(SysDeptMapper.class),
                 taskMapper,
                 logMapper,
                 mock(SysNotificationMapper.class),
-                messageMapper,
-                mock(SysWorkflowBusinessScopeMapper.class)
+                messageMapper
         );
         ReflectionTestUtils.setField(service, "menuService", menuService);
         StaticListableBeanFactory beans = new StaticListableBeanFactory();

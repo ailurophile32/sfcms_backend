@@ -6,6 +6,7 @@ import com.alibaba.fastjson2.JSONObject;
 import com.liangyu.common.constant.Constants;
 import com.liangyu.common.constant.UserConstants;
 import com.liangyu.common.core.domain.entity.SysMenu;
+import com.liangyu.common.core.domain.entity.SysDept;
 import com.liangyu.common.core.domain.entity.SysUser;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.StringUtils;
@@ -33,9 +34,9 @@ import com.liangyu.system.enums.SfWitnessNoticeStatus;
 import com.liangyu.system.enums.SysBusinessNotificationStatus;
 import com.liangyu.system.enums.SysNotificationRuleCode;
 import com.liangyu.system.mapper.SysNotificationMapper;
+import com.liangyu.system.mapper.SysDeptMapper;
 import com.liangyu.system.mapper.SysUserMapper;
 import com.liangyu.system.enums.WorkflowTaskRecordType;
-import com.liangyu.system.mapper.SysWorkflowBusinessScopeMapper;
 import com.liangyu.system.mapper.SysWorkflowConfigSnapshotMapper;
 import com.liangyu.system.mapper.SysWorkflowConfigMapper;
 import com.liangyu.system.mapper.SysWorkflowInstanceMapper;
@@ -78,8 +79,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     private static final ZoneId SYSTEM_ZONE = ZoneId.systemDefault();
     private static final String OPERATOR_STRATEGY_ALL = "all";
     private static final String OPERATOR_STRATEGY_INITIATOR = "initiator";
-    private static final String OPERATOR_STRATEGY_DEPARTMENT_ASSIGNEE = "departmentAssignee";
-    private static final String OPERATOR_STRATEGY_WORK_AREA_ASSIGNEE = "workAreaAssignee";
+    private static final String OPERATOR_STRATEGY_INITIATOR_DEPARTMENT_ASSIGNEE = "initiatorDepartmentAssignee";
     private static final String WORKFLOW_ACTION_SUBMIT = "submit";
     private static final String WORKFLOW_ACTION_REJECT = "reject";
     private static final String WORKFLOW_ACTION_ROLLBACK = "rollback";
@@ -112,6 +112,8 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
 
     private final SysUserMapper userMapper;
 
+    private final SysDeptMapper deptMapper;
+
     private final SysWorkflowTaskMapper workflowTaskMapper;
 
     private final SysNotificationMapper notificationMapper;
@@ -127,24 +129,21 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     @Autowired
     private ObjectProvider<IWorkflowDynamicPermissionService> dynamicPermissionService;
 
-    private final SysWorkflowBusinessScopeMapper workflowBusinessScopeMapper;
-
     @Autowired
     public SysWorkflowInstanceServiceImpl(SysWorkflowConfigMapper workflowConfigMapper,
             SysWorkflowInstanceMapper workflowInstanceMapper, SysWorkflowConfigSnapshotMapper workflowConfigSnapshotMapper,
-            SysUserMapper userMapper, SysWorkflowTaskMapper workflowTaskMapper, SysWorkflowLogMapper workflowLogMapper,
-            SysNotificationMapper notificationMapper, SysWorkflowMessageMapper workflowMessageMapper,
-            SysWorkflowBusinessScopeMapper workflowBusinessScopeMapper)
+            SysUserMapper userMapper, SysDeptMapper deptMapper, SysWorkflowTaskMapper workflowTaskMapper, SysWorkflowLogMapper workflowLogMapper,
+            SysNotificationMapper notificationMapper, SysWorkflowMessageMapper workflowMessageMapper)
     {
         this.workflowConfigMapper = workflowConfigMapper;
         this.workflowInstanceMapper = workflowInstanceMapper;
         this.workflowConfigSnapshotMapper = workflowConfigSnapshotMapper;
         this.userMapper = userMapper;
+        this.deptMapper = deptMapper;
         this.workflowTaskMapper = workflowTaskMapper;
         this.notificationMapper = notificationMapper;
         this.workflowLogMapper = workflowLogMapper;
         this.workflowMessageMapper = workflowMessageMapper;
-        this.workflowBusinessScopeMapper = workflowBusinessScopeMapper;
     }
 
     @Override
@@ -3739,7 +3738,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     {
         String strategy = operatorStrategy(node);
         if (OPERATOR_STRATEGY_ALL.equals(strategy) || OPERATOR_STRATEGY_INITIATOR.equals(strategy)
-                || isScopeOperatorStrategy(strategy))
+                || OPERATOR_STRATEGY_INITIATOR_DEPARTMENT_ASSIGNEE.equals(strategy))
         {
             return new JSONArray();
         }
@@ -3835,13 +3834,13 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         String strategy = operatorStrategy(node);
         JSONArray assignees = node.getJSONArray("assignees");
         return !Boolean.TRUE.equals(node.getBoolean("assigneesOverridden"))
-                && (OPERATOR_STRATEGY_ALL.equals(strategy) || isScopeOperatorStrategy(strategy))
+                && OPERATOR_STRATEGY_ALL.equals(strategy)
                 && (assignees == null || assignees.isEmpty());
     }
 
     private void resolveNodeEntryAssignees(JSONObject node, Integer formKey, Long businessId)
     {
-        // 动态办理人在节点进入/预览时按当前按钮权限或业务记录范围解析，并写回本次运行上下文。
+        // 所有人模式在节点进入/预览时按当前按钮权限解析；提交人部门模式已在发起时冻结。
         if (isEndNode(node) || Boolean.TRUE.equals(node.getBoolean("assigneesOverridden")))
         {
             return;
@@ -3853,16 +3852,6 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             node.put("assignees", resolveAllAssigneeArray(form, node));
             return;
         }
-        if (isScopeOperatorStrategy(strategy))
-        {
-            node.put("assignees", resolveScopeAssigneeArray(node, strategy, selectBusinessScope(form, businessId)));
-        }
-    }
-
-    private boolean isScopeOperatorStrategy(String strategy)
-    {
-        return OPERATOR_STRATEGY_DEPARTMENT_ASSIGNEE.equals(strategy)
-                || OPERATOR_STRATEGY_WORK_AREA_ASSIGNEE.equals(strategy);
     }
 
     private JSONArray resolveAllAssigneeArray(BusinessFormKey form, JSONObject node)
@@ -3889,97 +3878,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     private boolean requiresPublishedAssignees(String strategy)
     {
         return !OPERATOR_STRATEGY_ALL.equals(strategy) && !OPERATOR_STRATEGY_INITIATOR.equals(strategy)
-                && !isScopeOperatorStrategy(strategy);
-    }
-
-    private Map<String, Object> selectBusinessScope(BusinessFormKey form, Long businessId)
-    {
-        // 表名和主键列只接受 BusinessFormKey 白名单，避免把外部参数拼入动态 SQL。
-        if (workflowBusinessScopeMapper == null || form == null || businessId == null || StringUtils.isEmpty(form.businessTable())
-                || StringUtils.isEmpty(form.businessIdColumn()))
-        {
-            throw new ServiceException("当前流程关联表单未配置部门/工区办理人业务表");
-        }
-        boolean hasDeptId = hasBusinessColumn(form, "dept_id");
-        boolean hasWorkArea = hasBusinessColumn(form, "work_area");
-        Map<String, Object> scope = workflowBusinessScopeMapper.selectBusinessScope(
-                form.businessTable(), form.businessIdColumn(), businessId, hasDeptId, hasWorkArea);
-        if (scope == null)
-        {
-            throw new ServiceException("未找到流程关联业务数据，不能匹配部门/工区办理人");
-        }
-        return scope;
-    }
-
-    private boolean hasBusinessColumn(BusinessFormKey form, String columnName)
-    {
-        return workflowBusinessScopeMapper != null && form != null && !StringUtils.isEmpty(form.businessTable())
-                && workflowBusinessScopeMapper.countBusinessTableColumn(form.businessTable(), columnName) > 0;
-    }
-
-    private JSONArray resolveScopeAssigneeArray(JSONObject node, String strategy, Map<String, Object> scope)
-    {
-        Object target = OPERATOR_STRATEGY_DEPARTMENT_ASSIGNEE.equals(strategy)
-                ? scopeValue(scope, "deptId", "dept_id", "DEPTID")
-                : scopeValue(scope, "workArea", "work_area", "WORKAREA");
-        String targetText = trim(String.valueOf(target));
-        if (StringUtils.isEmpty(targetText) || "null".equalsIgnoreCase(targetText))
-        {
-            throw new ServiceException("流程节点「" + node.getString("name") + "」未读取到业务"
-                    + scopeLabel(strategy) + "，不能匹配办理人");
-        }
-        Map<Long, JSONObject> assignees = new LinkedHashMap<>();
-        JSONObject config = activeOperatorConfig(node);
-        JSONArray rules = getOperatorRules(config);
-        if (rules != null)
-        {
-            for (int i = 0; i < rules.size(); i++)
-            {
-                JSONObject rule = rules.getJSONObject(i);
-                if (scopeRuleMatches(strategy, rule, targetText))
-                {
-                    addAssignees(assignees, toLongList(rule.getJSONArray("staffIds")), null, null);
-                }
-            }
-        }
-        if (assignees.isEmpty())
-        {
-            throw new ServiceException("流程节点「" + node.getString("name") + "」未匹配到"
-                    + scopeLabel(strategy) + "办理人：" + targetText);
-        }
-        JSONArray array = new JSONArray();
-        array.addAll(assignees.values());
-        return array;
-    }
-
-    private Object scopeValue(Map<String, Object> scope, String... keys)
-    {
-        for (String key : keys)
-        {
-            if (scope.containsKey(key))
-            {
-                return scope.get(key);
-            }
-        }
-        return null;
-    }
-
-    private boolean scopeRuleMatches(String strategy, JSONObject rule, String target)
-    {
-        if (rule == null || StringUtils.isEmpty(target))
-        {
-            return false;
-        }
-        if (OPERATOR_STRATEGY_DEPARTMENT_ASSIGNEE.equals(strategy))
-        {
-            return target.equals(trim(String.valueOf(rule.get("scopeId")))) || target.equals(trim(rule.getString("scope")));
-        }
-        return target.equals(trim(rule.getString("scope"))) || target.equals(trim(String.valueOf(rule.get("scopeId"))));
-    }
-
-    private String scopeLabel(String strategy)
-    {
-        return OPERATOR_STRATEGY_DEPARTMENT_ASSIGNEE.equals(strategy) ? "部门" : "工区";
+                && !OPERATOR_STRATEGY_INITIATOR_DEPARTMENT_ASSIGNEE.equals(strategy);
     }
 
     private List<String> toStringList(JSONArray values)
@@ -4002,46 +3901,116 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
 
     private void resolveInitiatorAssignees(JSONArray nodes, String createBy)
     {
-        JSONArray initiatorAssignees = null;
-        for (int i = 0; i < nodes.size(); i++)
+        if (!requiresInitiatorResolution(nodes))
         {
-            JSONObject node = nodes.getJSONObject(i);
-            if (!isEndNode(node) && OPERATOR_STRATEGY_INITIATOR.equals(operatorStrategy(node)))
-            {
-                if (initiatorAssignees == null)
-                {
-                    initiatorAssignees = resolveInitiatorAssigneeArray(createBy);
-                }
-                node.put("assignees", copyAssigneeArray(initiatorAssignees));
-            }
+            return;
         }
+        SysUser initiator = StringUtils.isEmpty(trim(createBy)) ? null : userMapper.selectUserByUserName(createBy);
+        if (initiator == null || initiator.getUserId() == null)
+        {
+            throw new ServiceException("流程发起人未解析到有效用户");
+        }
+        resolveInitiatorAssignees(nodes, initiator);
     }
 
     private void resolveInitiatorAssignees(JSONArray nodes, Long userId)
     {
+        if (!requiresInitiatorResolution(nodes))
+        {
+            return;
+        }
+        SysUser initiator = userId == null ? null : userMapper.selectUserById(userId);
+        if (initiator == null || initiator.getUserId() == null)
+        {
+            throw new ServiceException("流程发起人未解析到有效用户");
+        }
+        resolveInitiatorAssignees(nodes, initiator);
+    }
+
+    /** 发起时一次性解析发起人本人及部门链规则，写入实例快照后不再受调岗影响。 */
+    private void resolveInitiatorAssignees(JSONArray nodes, SysUser initiator)
+    {
         JSONArray initiatorAssignees = null;
         for (int i = 0; i < nodes.size(); i++)
         {
             JSONObject node = nodes.getJSONObject(i);
-            if (!isEndNode(node) && OPERATOR_STRATEGY_INITIATOR.equals(operatorStrategy(node)))
+            if (isEndNode(node))
+            {
+                continue;
+            }
+            String strategy = operatorStrategy(node);
+            if (OPERATOR_STRATEGY_INITIATOR.equals(strategy))
             {
                 if (initiatorAssignees == null)
                 {
-                    initiatorAssignees = resolveAssigneeArrayByUserId(userId);
+                    initiatorAssignees = resolveAssigneeArrayByUserId(initiator.getUserId());
                 }
                 node.put("assignees", copyAssigneeArray(initiatorAssignees));
+            }
+            else if (OPERATOR_STRATEGY_INITIATOR_DEPARTMENT_ASSIGNEE.equals(strategy))
+            {
+                node.put("assignees", resolveInitiatorDepartmentAssigneeArray(node, initiator));
             }
         }
     }
 
-    private JSONArray resolveInitiatorAssigneeArray(String createBy)
+    private boolean requiresInitiatorResolution(JSONArray nodes)
     {
-        SysUser user = StringUtils.isEmpty(trim(createBy)) ? null : userMapper.selectUserByUserName(createBy);
-        if (user == null || user.getUserId() == null)
+        if (nodes == null)
         {
-            throw new ServiceException("流程发起人办理人未解析到有效用户");
+            return false;
         }
-        return resolveAssigneeArrayByUserId(user.getUserId());
+        for (int i = 0; i < nodes.size(); i++)
+        {
+            JSONObject node = nodes.getJSONObject(i);
+            String strategy = operatorStrategy(node);
+            if (!isEndNode(node) && (OPERATOR_STRATEGY_INITIATOR.equals(strategy)
+                    || OPERATOR_STRATEGY_INITIATOR_DEPARTMENT_ASSIGNEE.equals(strategy)))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private JSONArray resolveInitiatorDepartmentAssigneeArray(JSONObject node, SysUser initiator)
+    {
+        Long deptId = initiator.getDeptId();
+        SysDept department = deptId == null || deptMapper == null ? null : deptMapper.selectDeptById(deptId);
+        if (department == null || department.getDeptId() == null || !DEL_FLAG_NORMAL.equals(department.getDelFlag())
+                || !STATUS_ENABLED.equals(department.getStatus()))
+        {
+            throw new ServiceException("流程发起人未配置正常启用的直属部门，不能按提交人部门分发");
+        }
+        Set<Long> departmentChain = new LinkedHashSet<>();
+        departmentChain.add(department.getDeptId());
+        for (String ancestor : StringUtils.defaultString(department.getAncestors()).split(","))
+        {
+            Long ancestorId = toLong(trim(ancestor));
+            if (ancestorId != null && ancestorId > 0)
+            {
+                departmentChain.add(ancestorId);
+            }
+        }
+        Map<Long, JSONObject> assignees = new LinkedHashMap<>();
+        JSONArray rules = getOperatorRules(activeOperatorConfig(node));
+        for (int i = 0; rules != null && i < rules.size(); i++)
+        {
+            JSONObject rule = rules.getJSONObject(i);
+            Long ruleDeptId = getLong(rule, "scopeId");
+            if (ruleDeptId != null && departmentChain.contains(ruleDeptId))
+            {
+                addAssignees(assignees, toLongList(rule.getJSONArray("staffIds")), null, null);
+            }
+        }
+        if (assignees.isEmpty())
+        {
+            throw new ServiceException("流程节点「" + node.getString("name") + "」未配置流程发起人部门「"
+                    + department.getDeptName() + "」或其上级部门的有效办理人");
+        }
+        JSONArray array = new JSONArray();
+        array.addAll(assignees.values());
+        return array;
     }
 
     private JSONArray resolveAssigneeArrayByUserId(Long userId)
