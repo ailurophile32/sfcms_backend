@@ -88,13 +88,13 @@ class SfWitnessStatisticsControllerTest
         assertThrows(AccessDeniedException.class, () -> controller.stock());
         assertThrows(AccessDeniedException.class, () -> controller.board(2026, 9, null));
         when(permissions.hasPermi("statistics:list")).thenReturn(true);
-        assertThrows(AccessDeniedException.class, () -> controller.details(2026, 9, null, null, false, 1, 20));
-        assertThrows(AccessDeniedException.class, () -> controller.supplierDetails(2026, 9, null, null, false, 1, 20));
+        assertThrows(AccessDeniedException.class, () -> controller.details(2026, 9, null, null, false, 1, 20, null, null));
+        assertThrows(AccessDeniedException.class, () -> controller.supplierDetails(2026, 9, null, null, false, 1, 20, null, null));
         when(permissions.hasPermi("planManagement:internalWitnessPlan:query")).thenReturn(true);
-        assertThrows(AccessDeniedException.class, () -> controller.supplierDetails(2026, 9, null, null, false, 1, 20));
+        assertThrows(AccessDeniedException.class, () -> controller.supplierDetails(2026, 9, null, null, false, 1, 20, null, null));
         when(permissions.hasPermi("planManagement:internalWitnessPlan:query")).thenReturn(false);
         when(permissions.hasPermi("planManagement:supplierWitnessPlan:query")).thenReturn(true);
-        assertThrows(AccessDeniedException.class, () -> controller.details(2026, 9, null, null, false, 1, 20));
+        assertThrows(AccessDeniedException.class, () -> controller.details(2026, 9, null, null, false, 1, 20, null, null));
         assertThrows(AccessDeniedException.class, () -> controller.boardUnitDetails(2026, 9, null, null, null, 1, 20));
         verifyNoInteractions(service, board);
     }
@@ -123,7 +123,7 @@ class SfWitnessStatisticsControllerTest
                 List.of(new SfWitnessStatisticsService.Notice(23L, "NOTICE", null, null)));
         var subject = SfWitnessStatisticsService.Subject.SUPPLIER;
         when(service.details(subject, new SfWitnessStatisticsService.Filter(2026, 9, subject, SfWitnessProductClass.NUCLEAR),
-                "阀门", false, 1, 20)).thenReturn(new SfWitnessStatisticsService.Details(List.of(row), 1));
+                "阀门", false, 1, 20, null, null)).thenReturn(new SfWitnessStatisticsService.Details(List.of(row), 1));
         mvc.perform(get("/statistics/supplier-witness/details").param("year", "2026").param("month", "9")
                         .param("productClass", "1").param("productType", "阀门"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.rows[0].jobNo").value("SUPPLIER"))
@@ -140,7 +140,8 @@ class SfWitnessStatisticsControllerTest
                 0, "常规", "汽轮机", LocalDate.of(2026, 9, 29), null,
                 List.of(new SfWitnessStatisticsService.Notice(23L, "NOTICE-23", LocalDate.of(2026, 9, 29), null)));
         var subject = SfWitnessStatisticsService.Subject.INTERNAL;
-        when(service.details(subject, new SfWitnessStatisticsService.Filter(2026, 9, subject, null), null, false, 1, 20))
+        when(service.details(subject, new SfWitnessStatisticsService.Filter(2026, 9, subject, null), null, false, 1, 20,
+                null, null))
                 .thenReturn(new SfWitnessStatisticsService.Details(List.of(row), 1));
         mvc.perform(get("/statistics/internal-witness/details").param("year", "2026").param("month", "9"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(200))

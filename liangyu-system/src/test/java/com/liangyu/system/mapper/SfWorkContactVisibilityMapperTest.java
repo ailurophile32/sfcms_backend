@@ -65,7 +65,8 @@ class SfWorkContactVisibilityMapperTest
             setup.execute("""
                     create table sf_work_contact (
                       contact_id bigint primary key, contact_no varchar(100), contact_scope int,
-                      job_no varchar(100), project_name varchar(200), subject varchar(255), problem_category int,
+                      job_no varchar(100), project_name varchar(200), internal_plan_id bigint, subject varchar(255),
+                      problem_category int, business_reply_attachment_json varchar(200),
                       involves_factory_ncr int, factory_ncr_no varchar(100), involved_dept_json varchar(200),
                       supervision_opinion varchar(500), feedback_attachment_json varchar(200),
                       del_flag varchar(20), revision int, create_by varchar(100), create_time timestamp,

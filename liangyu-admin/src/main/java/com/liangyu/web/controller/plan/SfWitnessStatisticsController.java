@@ -64,13 +64,6 @@ public class SfWitnessStatisticsController extends BaseController
                 pageNum, pageSize, orderByColumn, isAsc));
     }
 
-    /** 兼容直接调用控制器方法的既有测试与内部适配器。 */
-    TableDataInfo details(int year, Integer month, Integer productClass, String productType,
-            boolean issuesOnly, int pageNum, int pageSize)
-    {
-        return details(year, month, productClass, productType, issuesOnly, pageNum, pageSize, null, null);
-    }
-
     /** 总览汇总不暴露来源记录。 */
     @PreAuthorize("@ss.hasPermi('statistics:list')")
     @GetMapping("/witness/overview")
@@ -116,13 +109,6 @@ public class SfWitnessStatisticsController extends BaseController
         var subject = SfWitnessStatisticsService.Subject.SUPPLIER;
         return table(service.details(subject, filter(year, month, subject, productClass), productType, issuesOnly,
                 pageNum, pageSize, orderByColumn, isAsc));
-    }
-
-    /** 兼容直接调用控制器方法的既有测试与内部适配器。 */
-    TableDataInfo supplierDetails(int year, Integer month, Integer productClass, String productType,
-            boolean issuesOnly, int pageNum, int pageSize)
-    {
-        return supplierDetails(year, month, productClass, productType, issuesOnly, pageNum, pageSize, null, null);
     }
 
     /** 看板筛选与下钻选项（产品分类、容量档、见证结果），只含枚举文案不含业务数据。 */
