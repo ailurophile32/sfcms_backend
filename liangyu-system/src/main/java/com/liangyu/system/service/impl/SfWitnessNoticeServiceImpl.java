@@ -492,10 +492,13 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         registry.put("auditResult", registeredColumn("auditResult", "审核结果", 140, SfWitnessNotice::getAuditResult));
         registry.put("currentNodeName", registeredColumn("currentNodeName", "当前节点", 160, SfWitnessNotice::getCurrentNodeName));
         registry.put("currentAssigneeName", registeredColumn("currentAssigneeName", "当前办理人", 140, SfWitnessNotice::getCurrentAssigneeName));
-        registry.put("createByName", registeredColumn("createByName", "创建人", 130, SfWitnessNotice::getCreateByName));
+        registry.put("createBy", registeredColumn("createBy", "创建人", 130, SfWitnessNotice::getCreateBy));
         registry.put("createTime", registeredColumn("createTime", "创建时间", 180,
             notice -> formatCurrentViewDate(notice.getCreateTime())));
         registry.put("remark", registeredColumn("remark", "备注", 240, SfWitnessNotice::getRemark));
+        registry.put("updateBy", registeredColumn("updateBy", "更新人", 130, SfWitnessNotice::getUpdateBy));
+        registry.put("updateTime", registeredColumn("updateTime", "更新时间", 180,
+            notice -> formatCurrentViewDate(notice.getUpdateTime())));
         return registry;
     }
 

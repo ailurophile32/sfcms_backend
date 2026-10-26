@@ -734,7 +734,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
             throw new ServiceException("修改草稿必须提供联系单ID");
         }
         SfWorkContact existing = requireDraftForUpdate(
-                contact.getContactId(), contact.getRevision(), operName);
+                contact.getContactId(), contact.getRevision(), operName, currentUserId);
         normalizeDraftForSave(contact, operName, currentUserId);
         contact.setContactNo(existing.getContactNo());
         contact.setCreateBy(existing.getCreateBy());
@@ -753,12 +753,25 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
     @Transactional(rollbackFor = Exception.class)
     public int removeDraft(Long contactId, String operName)
     {
-        return removeDraftByIds(new Long[] { contactId }, operName);
+        return removeDraft(contactId, operName, null);
+    }
+
+    @Override
+    public int removeDraft(Long contactId, String operName, Long currentUserId)
+    {
+        return removeDraftByIds(new Long[] { contactId }, operName, currentUserId);
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
     public int removeDraftByIds(Long[] contactIds, String operName)
+    {
+        return removeDraftByIds(contactIds, operName, null);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public int removeDraftByIds(Long[] contactIds, String operName, Long currentUserId)
     {
         if (contactIds == null || contactIds.length == 0)
         {
@@ -775,7 +788,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
             }
             if (uniqueIds.add(contactId))
             {
-                contacts.add(requireDeletableContact(contactId, operName, draftWorkflowInstanceIds));
+                contacts.add(requireDeletableContact(contactId, operName, currentUserId, draftWorkflowInstanceIds));
             }
         }
 
@@ -802,7 +815,8 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         return count;
     }
 
-    private SfWorkContact requireDeletableContact(Long contactId, String operName, List<Long> draftWorkflowInstanceIds)
+    private SfWorkContact requireDeletableContact(Long contactId, String operName, Long currentUserId,
+            List<Long> draftWorkflowInstanceIds)
     {
         SfWorkContact existing = workContactMapper.selectWorkContactByIdForUpdate(contactId);
         if (existing == null)
@@ -814,7 +828,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
                 BusinessFormKey.WORK_CONTACT.code(), contactId);
         if (instance == null)
         {
-            if (!Objects.equals(existing.getCreateBy(), operName))
+            if (!isCreator(existing, operName, currentUserId))
             {
                 throw new ServiceException(label + "仅创建人可以删除草稿");
             }
@@ -875,7 +889,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
     public SysWorkflowInstance startWorkflow(Long contactId, Integer expectedRevision,
             String operName, Long currentUserId, boolean hasDraftSubmitPermission, boolean hasDqtHandlePermission)
     {
-        SfWorkContact contact = requireDraftForUpdate(contactId, expectedRevision, operName);
+        SfWorkContact contact = requireDraftForUpdate(contactId, expectedRevision, operName, currentUserId);
         normalizeAndValidateDraftForSubmission(contact, operName, currentUserId);
         boolean dqtCreatedSource = dqtUploadRecordMapper.countCreatedContactSource(contactId) > 0;
         if (dqtCreatedSource ? !hasDqtHandlePermission : !hasDraftSubmitPermission)
@@ -2168,14 +2182,15 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
      * 输出：数据库中的草稿记录。
      * 约束：先锁行并严格比较版本，再检查是否已有流程实例；仅创建人可以继续编辑。
      */
-    private SfWorkContact requireDraftForUpdate(Long contactId, Integer expectedRevision, String operName)
+    private SfWorkContact requireDraftForUpdate(Long contactId, Integer expectedRevision, String operName,
+            Long currentUserId)
     {
         SfWorkContact existing = workContactMapper.selectWorkContactByIdForUpdate(contactId);
         if (existing == null)
         {
             throw new ServiceException("工作联系单不存在或已删除");
         }
-        if (!Objects.equals(existing.getCreateBy(), operName))
+        if (!isCreator(existing, operName, currentUserId))
         {
             throw new ServiceException("仅创建人可以编辑草稿");
         }
@@ -2860,7 +2875,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         {
             contact.setCurrentNode("信息录入");
             contact.setWorkflowStatus("草稿");
-            boolean isCreator = Objects.equals(contact.getCreateBy(), currentUsername);
+            boolean isCreator = isCreator(contact, currentUsername, currentUserId);
             String workflowSnapshot = enabledWorkflowSnapshotOrEmpty();
             contact.setCanEdit(isCreator);
             contact.setCanOperate(false);
@@ -2894,6 +2909,16 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
                 && workflowInstanceService.isWorkflowManager(BusinessFormKey.WORK_CONTACT.code(), currentUserId));
         contact.setCanWithdraw(workflowInstanceService.canWithdrawWorkflowInstance(
                 instance.getInstanceId(), currentUserId));
+    }
+
+    /** 用户ID优先；仅为未迁移存量数据保留账号比较。 */
+    private boolean isCreator(SfWorkContact contact, String currentUsername, Long currentUserId)
+    {
+        if (contact.getCreateUserId() != null || currentUserId != null)
+        {
+            return Objects.equals(contact.getCreateUserId(), currentUserId);
+        }
+        return Objects.equals(contact.getCreateBy(), currentUsername);
     }
 
     /** 详情、流程历史和后续单记录读取入口共用的行级权限断言。 */

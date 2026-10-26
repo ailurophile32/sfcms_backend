@@ -97,6 +97,16 @@ class SfNuclearQualityPlanDraftVisibilityServiceTest
     }
 
     @Test
+    void listUsesStableCurrentUserId()
+    {
+        SfNuclearQualityPlan query = new SfNuclearQualityPlan();
+
+        service.selectNuclearQualityPlanList(query, 1L);
+
+        assertEquals(1L, capturedQuery.get().getParams().get("currentUserId"));
+    }
+
+    @Test
     void detailRejectsAnotherUsersDraftButKeepsOwnerAndNonDraftVisible()
     {
         SfNuclearQualityPlan bobsDraft = plan(1L, 0, "bob");
@@ -158,6 +168,7 @@ class SfNuclearQualityPlanDraftVisibilityServiceTest
         plan.setStatus(status);
         plan.setStage(1);
         plan.setCreateBy(createBy);
+        plan.setCreateUserId("alice".equals(createBy) ? 1L : 2L);
         return plan;
     }
 }

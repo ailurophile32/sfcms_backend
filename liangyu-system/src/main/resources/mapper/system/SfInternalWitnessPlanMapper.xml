@@ -55,8 +55,10 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="matchStatus"        column="match_status"        />
         <result property="delFlag"            column="del_flag"            />
         <result property="createBy"           column="create_by"           />
+        <result property="createUserId"       column="create_user_id"      />
         <result property="createTime"         column="create_time"         />
         <result property="updateBy"           column="update_by"           />
+        <result property="updateUserId"       column="update_user_id"      />
         <result property="updateTime"         column="update_time"         />
         <result property="remark"             column="remark"              />
     </resultMap>
@@ -77,7 +79,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                p.match_offset, p.online_flow_flag,
                p.responsible_area_json, p.reason, p.serial_no, p.witness_notice_date, p.ncr_no,
                p.linked_notice_no, p.linked_work_order_no, p.attachment_json, p.match_status, p.del_flag,
-               p.create_by, p.create_time, p.update_by, p.update_time, p.remark
+               p.create_by, p.create_user_id, p.create_time,
+               p.update_by, p.update_user_id, p.update_time, p.remark
         from sf_internal_witness_plan p
     </sql>
 
@@ -93,7 +96,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                p.match_offset, p.online_flow_flag,
                p.reason, p.serial_no, p.witness_notice_date, p.ncr_no,
                p.linked_notice_no, p.linked_work_order_no, p.match_status, p.del_flag,
-               p.create_by, p.create_time, p.update_by, p.update_time, p.remark
+               p.create_by, p.create_user_id, p.create_time,
+               p.update_by, p.update_user_id, p.update_time, p.remark
         from sf_internal_witness_plan p
     </sql>
 
@@ -109,7 +113,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         </choose>
         <where>
             p.del_flag = '0'
-            <if test="params.ledgerCreator != null">AND p.create_by = #{params.ledgerCreator}</if>
+            <if test="params.ledgerCreatorUserId != null">AND p.create_user_id = #{params.ledgerCreatorUserId}</if>
             <if test="sourceType != null">AND p.source_type = #{sourceType}</if>
             <if test="planStatus != null">
                 <!-- 通知事实优先于历史计划状态；手工关闭后不再由通知事实覆盖。 -->

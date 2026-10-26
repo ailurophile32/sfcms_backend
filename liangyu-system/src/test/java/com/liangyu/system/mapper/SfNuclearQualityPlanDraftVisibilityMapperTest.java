@@ -49,8 +49,8 @@ class SfNuclearQualityPlanDraftVisibilityMapperTest
                       project_name varchar(200), plan_title varchar(200), plan_no varchar(100),
                       subject varchar(200), revision varchar(100), status int, stage int,
                       workflow_instance_id bigint, form_json varchar, attachment_json varchar,
-                      del_flag varchar(20), create_by varchar(100), create_time timestamp,
-                      update_by varchar(100), update_time timestamp, remark varchar(500))
+                      del_flag varchar(20), create_by varchar(100), create_user_id bigint, create_time timestamp,
+                      update_by varchar(100), update_user_id bigint, update_time timestamp, remark varchar(500))
                     """);
             setup.execute("""
                     create table sf_cnnc_quality_plan_change (
@@ -69,16 +69,16 @@ class SfNuclearQualityPlanDraftVisibilityMapperTest
                     """);
             setup.execute("""
                     insert into sf_nuclear_quality_plan
-                      (plan_id, template_type, plan_title, status, stage, del_flag, create_by)
+                      (plan_id, template_type, plan_title, status, stage, del_flag, create_by, create_user_id)
                     values
-                      (1, 0, 'Alice草稿', 0, 1, '0', 'alice'),
-                      (2, 0, 'Bob草稿', 0, 1, '0', 'bob'),
-                      (3, 0, '已提交计划', 1, 2, '0', 'bob')
+                      (1, 0, 'Alice草稿', 0, 1, '0', 'Alice', 1),
+                      (2, 0, 'Bob草稿', 0, 1, '0', 'Bob', 2),
+                      (3, 0, '已提交计划', 1, 2, '0', 'Bob', 2)
                     """);
 
             SfNuclearQualityPlanMapper mapper = session.getMapper(SfNuclearQualityPlanMapper.class);
             SfNuclearQualityPlan query = new SfNuclearQualityPlan();
-            query.getParams().put("currentUsername", "alice");
+            query.getParams().put("currentUserId", 1L);
             assertEquals(List.of(1L, 3L), mapper.selectNuclearQualityPlanList(query).stream()
                     .map(SfNuclearQualityPlan::getPlanId).sorted().toList());
 
@@ -87,7 +87,7 @@ class SfNuclearQualityPlanDraftVisibilityMapperTest
                     .map(SfNuclearQualityPlan::getPlanId).toList());
 
             query.setStatus(null);
-            query.getParams().put("currentUsername", "admin");
+            query.getParams().put("currentUserId", 99L);
             assertEquals(List.of(3L), mapper.selectNuclearQualityPlanList(query).stream()
                     .map(SfNuclearQualityPlan::getPlanId).toList());
         }

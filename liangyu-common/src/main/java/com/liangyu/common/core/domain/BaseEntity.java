@@ -27,12 +27,18 @@ public class BaseEntity implements Serializable
     /** 创建者 */
     private String createBy;
 
+    /** 创建人用户ID；系统任务或无法唯一匹配的历史数据为空。 */
+    private Long createUserId;
+
     /** 创建时间 */
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private Date createTime;
 
     /** 更新者 */
     private String updateBy;
+
+    /** 更新人用户ID；系统任务或无法唯一匹配的历史数据为空。 */
+    private Long updateUserId;
 
     /** 更新时间 */
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")

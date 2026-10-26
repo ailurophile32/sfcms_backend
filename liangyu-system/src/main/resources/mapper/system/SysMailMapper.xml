@@ -253,7 +253,7 @@
             inner join sys_workflow_instance i on i.instance_id = t.instance_id and i.del_flag = '0'
             left join sys_menu m on m.menu_id = i.form_type
             left join sys_user u on u.user_id = t.assignee_user_id
-            left join sys_user iu on iu.user_name = i.create_by and iu.del_flag = '0'
+            left join sys_user iu on iu.user_id = i.create_user_id and iu.del_flag = '0'
             where t.notify_status = 1 and t.task_status = #{pendingStatus} and t.del_flag = '0'
               and <include refid="workflowTaskOccurrence"/> &gt;= #{fromTime}
               and <include refid="workflowTaskOccurrence"/> &lt;= #{toTime}
@@ -332,7 +332,7 @@
         inner join sys_workflow_instance i on i.instance_id = r.instance_id and i.del_flag = '0'
         left join sys_menu menu on menu.menu_id = i.form_type
         left join sys_user u on u.user_id = r.recipient_user_id
-        left join sys_user iu on iu.user_name = i.create_by and iu.del_flag = '0'
+        left join sys_user iu on iu.user_id = i.create_user_id and iu.del_flag = '0'
         where r.del_flag = '0'
           and r.notify_time &gt;= #{fromTime} and r.notify_time &lt;= #{toTime}
         <include refid="afterCursor"/>

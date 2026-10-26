@@ -29,8 +29,10 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="rollbackContextJson" column="rollback_context_json"/>
         <result property="delFlag"             column="del_flag"             />
         <result property="createBy"            column="create_by"            />
+        <result property="createUserId"        column="create_user_id"       />
         <result property="createTime"          column="create_time"          />
         <result property="updateBy"            column="update_by"            />
+        <result property="updateUserId"        column="update_user_id"       />
         <result property="updateTime"          column="update_time"          />
         <result property="remark"              column="remark"               />
     </resultMap>
@@ -43,7 +45,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                i.current_node_type, i.current_node_role, i.current_assignee, i.current_assignee_name,
                 i.current_action, i.instance_status,
                 i.config_snapshot, i.rollback_context_json, i.del_flag,
-               i.create_by, i.create_time, i.update_by, i.update_time, i.remark
+               i.create_by, i.create_user_id, i.create_time,
+               i.update_by, i.update_user_id, i.update_time, i.remark
         from sys_workflow_instance i
         left join sys_menu m on i.form_type = m.menu_id
     </sql>
@@ -96,7 +99,9 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                i.current_node_round, i.current_node_name, i.current_node_type, i.current_node_role,
                 i.current_assignee, i.current_assignee_name, i.current_action,
                 i.instance_status,
-                i.config_snapshot, i.rollback_context_json, i.del_flag, i.create_by, i.create_time, i.update_by, i.update_time, i.remark
+                i.config_snapshot, i.rollback_context_json, i.del_flag,
+                i.create_by, i.create_user_id, i.create_time,
+                i.update_by, i.update_user_id, i.update_time, i.remark
         from sys_workflow_instance i
         where i.instance_id = #{instanceId}
           and i.del_flag = '0'

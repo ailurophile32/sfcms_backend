@@ -193,7 +193,7 @@ public class SfWorkContactController extends BaseController
     @DeleteMapping("/{contactIds}")
     public AjaxResult remove(@PathVariable Long[] contactIds)
     {
-        return toAjax(workContactService.removeDraftByIds(contactIds, getUsername()));
+        return toAjax(workContactService.removeDraftByIds(contactIds, getUsername(), SecurityUtils.getUserId()));
     }
 
     /**

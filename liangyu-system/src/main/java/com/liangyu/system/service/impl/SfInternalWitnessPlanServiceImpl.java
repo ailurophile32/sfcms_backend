@@ -2010,7 +2010,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             option.put("componentName", row.getComponentName());
             option.put("matchOffset", row.getMatchOffset());
             option.put("createBy", row.getCreateBy());
-            fillOwner(option, row.getCreateBy());
+            fillOwner(option, row.getCreateUserId(), row.getCreateBy());
             options.add(option);
         }
         return options;
@@ -2789,14 +2789,16 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         options.add(option);
     }
 
-    private void fillOwner(Map<String, Object> option, String createBy)
+    private void fillOwner(Map<String, Object> option, Long createUserId, String createBy)
     {
         if (StringUtils.isBlank(createBy))
         {
             option.put("ownerName", "");
             return;
         }
-        SysUser user = sysUserMapper.selectUserByUserName(createBy);
+        SysUser user = createUserId == null
+                ? sysUserMapper.selectUserByUserName(createBy)
+                : sysUserMapper.selectUserById(createUserId);
         if (user == null)
         {
             option.put("ownerName", createBy);

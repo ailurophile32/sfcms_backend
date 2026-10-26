@@ -888,6 +888,10 @@ public class SysUserServiceImpl implements ISysUserService
         }
         int successNum = 0;
         int failureNum = 0;
+        SysUser operator = userMapper.selectUserByUserName(operName);
+        String operatorName = operator == null
+                ? operName : StringUtils.defaultIfEmpty(operator.getNickName(), operName);
+        Long operatorId = operator == null ? null : operator.getUserId();
         StringBuilder successMsg = new StringBuilder();
         StringBuilder failureMsg = new StringBuilder();
         for (int index = 0; index < userList.size(); index++)
@@ -906,7 +910,8 @@ public class SysUserServiceImpl implements ISysUserService
                     BeanValidators.validateWithException(validator, user);
                     deptService.checkDeptDataScope(user.getDeptId());
                     user.setPassword(SecurityUtils.encryptPassword(DEFAULT_USER_PASSWORD));
-                    user.setCreateBy(operName);
+                    user.setCreateBy(operatorName);
+                    user.setCreateUserId(operatorId);
                     userMapper.insertUser(user);
                     successNum++;
                     successMsg.append("<br/>" + successNum + "、账号 " + user.getUserName() + " 导入成功");
@@ -919,7 +924,8 @@ public class SysUserServiceImpl implements ISysUserService
                     deptService.checkDeptDataScope(user.getDeptId());
                     user.setUserId(u.getUserId());
                     user.setDeptId(u.getDeptId());
-                    user.setUpdateBy(operName);
+                    user.setUpdateBy(operatorName);
+                    user.setUpdateUserId(operatorId);
                     userMapper.updateUser(user);
                     successNum++;
                     successMsg.append("<br/>" + successNum + "、账号 " + user.getUserName() + " 更新成功");

@@ -52,7 +52,7 @@ public class SfNuclearQualityPlanController extends BaseController
     public TableDataInfo list(SfNuclearQualityPlan plan)
     {
         startNuclearQualityPlanListPage();
-        List<SfNuclearQualityPlan> list = planService.selectNuclearQualityPlanList(plan, getUsername());
+        List<SfNuclearQualityPlan> list = planService.selectNuclearQualityPlanList(plan, SecurityUtils.getUserId());
         return getDataTable(list);
     }
 
@@ -256,7 +256,7 @@ public class SfNuclearQualityPlanController extends BaseController
                 throw new ServiceException("导出参数不能为空", HttpStatus.BAD_REQUEST);
             }
             request.assertNoUnknownFields();
-            planService.exportCurrentView(response, request, getUsername());
+            planService.exportCurrentView(response, request, SecurityUtils.getUserId());
             return null;
         }
         catch (ServiceException exception)

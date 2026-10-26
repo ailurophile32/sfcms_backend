@@ -17,6 +17,8 @@ public interface ISfNuclearQualityPlanService
     /** 查询质量计划列表并按当前登录人隔离草稿。 */
     List<SfNuclearQualityPlan> selectNuclearQualityPlanList(SfNuclearQualityPlan plan, String currentUsername);
 
+    List<SfNuclearQualityPlan> selectNuclearQualityPlanList(SfNuclearQualityPlan plan, Long currentUserId);
+
     /** 查询核电质量计划导出列表，沿用主列表草稿可见性。 */
     List<SfNuclearQualityPlanExportVo> selectNuclearQualityPlanExportList(SfNuclearQualityPlan plan,
             String currentUsername);
@@ -24,6 +26,9 @@ public interface ISfNuclearQualityPlanService
     /** 按当前可见列导出全部匹配或所选核电质量计划。 */
     void exportCurrentView(HttpServletResponse response, SfNuclearQualityPlanCurrentViewExportRequest request,
             String currentUsername);
+
+    void exportCurrentView(HttpServletResponse response, SfNuclearQualityPlanCurrentViewExportRequest request,
+            Long currentUserId);
 
     /** 查询详情，校验草稿创建人并计算当前用户是否可办理。 */
     SfNuclearQualityPlan selectNuclearQualityPlanById(Long planId, Long userId, String currentUsername);

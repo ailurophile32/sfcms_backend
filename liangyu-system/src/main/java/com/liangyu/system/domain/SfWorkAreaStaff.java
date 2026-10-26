@@ -37,9 +37,6 @@ public class SfWorkAreaStaff extends BaseEntity
     @NotBlank(message = "状态不能为空")
     private String status;
 
-    /** 创建人用户ID */
-    private Long createUserId;
-
     /** 删除标记：0未删除，删除后写入本行工区人员配置ID */
     private String delFlag;
 

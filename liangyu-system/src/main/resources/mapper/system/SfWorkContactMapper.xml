@@ -20,8 +20,10 @@
         <result property="delFlag" column="del_flag" />
         <result property="revision" column="revision" />
         <result property="createBy" column="create_by" />
+        <result property="createUserId" column="create_user_id" />
         <result property="createTime" column="create_time" />
         <result property="updateBy" column="update_by" />
+        <result property="updateUserId" column="update_user_id" />
         <result property="updateTime" column="update_time" />
         <result property="remark" column="remark" />
         <result property="workflowInstanceId" column="workflow_instance_id" />
@@ -42,7 +44,8 @@
                c.problem_category, c.involves_factory_ncr, c.factory_ncr_no, c.involved_dept_json,
                c.supervision_opinion, c.feedback_attachment_json, c.business_reply_attachment_json,
                c.del_flag, c.revision,
-               c.create_by, c.create_time, c.update_by, c.update_time, c.remark
+               c.create_by, c.create_user_id, c.create_time,
+               c.update_by, c.update_user_id, c.update_time, c.remark
         from sf_work_contact c
     </sql>
 
@@ -53,7 +56,8 @@
                    c.involved_dept_json, c.supervision_opinion, c.feedback_attachment_json,
                </if>
                c.del_flag, c.revision,
-               c.create_by, c.create_time, c.update_by, c.update_time, c.remark,
+               c.create_by, c.create_user_id, c.create_time,
+               c.update_by, c.update_user_id, c.update_time, c.remark,
                i.instance_id as workflow_instance_id, i.current_node_index, i.current_node_code, i.current_node_type,
                coalesce(i.current_node_name, '信息录入') as current_node,
                 i.current_assignee_name, i.instance_status,
@@ -66,11 +70,11 @@
                    else #{params.workflowProcessingLabel}
                end as workflow_status,
                 case
-                    when i.instance_id is null then c.create_by = #{currentUsername}
+                    when i.instance_id is null then c.create_user_id = #{currentUserId}
                     else pending_user_task.instance_id is not null
                end as can_edit,
                case when i.instance_id is not null and pending_user_task.instance_id is not null then 1 else 0 end as can_operate,
-               case when i.instance_id is null and c.create_by = #{currentUsername} then 1 else 0 end as can_start
+               case when i.instance_id is null and c.create_user_id = #{currentUserId} then 1 else 0 end as can_start
         from sf_work_contact c
         left join sys_workflow_instance i
           on i.form_key = 1 and i.business_id = c.contact_id and i.del_flag = '0'
@@ -90,7 +94,7 @@
     <sql id="workContactVisible">
         (
             #{currentUserAdmin}
-            or c.create_by = #{currentUsername}
+            or c.create_user_id = #{currentUserId}
             or exists (
                 select 1
                 from sys_workflow_instance visible_i

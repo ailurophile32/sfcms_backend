@@ -57,7 +57,7 @@ public class SfSupplierWitnessPlanController extends BaseController
             @RequestParam(defaultValue = "false") boolean onlyMine)
     {
         // 创建人来自登录会话，覆盖客户端查询上下文，避免伪造“仅自己”的归属。
-        query.getParams().put("ledgerCreator", onlyMine ? getUsername() : null);
+        query.getParams().put("ledgerCreatorUserId", onlyMine ? getUserId() : null);
         PageDomain page = TableSupport.buildPageRequest();
         PageUtils.startPage(SfSupplierWitnessPlanOrderBy.resolve(page.getOrderByColumn(), page.getIsAsc()));
         List<SfSupplierWitnessPlan> rows = supplierWitnessPlanService.selectList(query);

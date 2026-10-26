@@ -149,7 +149,7 @@ class TableConfigurationRegistryTest
         String tableName = "plan-nuclear-quality-plan";
         assertEquals(Set.of("template", "productType", "projectName", "planTitle", "planNo", "subject",
                 "revision", "status", "updateTime", "hasChange", "relatedChangeNo", "currentNodeName",
-                "currentAssigneeName", "stage", "createByName", "createTime", "remark", "createBy", "updateBy"),
+                "currentAssigneeName", "stage", "createTime", "remark", "createBy", "updateBy"),
                 TableConfigurationRegistry.getRegisteredColumnKeys(tableName));
         assertFalse(TableConfigurationRegistry.isRegisteredColumn(tableName, "action"));
         assertFalse(TableConfigurationRegistry.isRegisteredColumn(tableName, "__sfj_table_filler__"));

@@ -79,9 +79,6 @@ public class SfWitnessPointTemplate extends BaseEntity
     @NotNull(message = "匹配修正天数不能为空")
     private Integer matchOffset;
 
-    /** 创建人用户ID */
-    private Long createUserId;
-
     /** 删除标记：0未删除，删除后写入本行模板明细ID */
     private String delFlag;
 

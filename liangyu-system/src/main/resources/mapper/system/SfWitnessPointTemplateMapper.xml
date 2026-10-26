@@ -355,7 +355,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                t.component_name,
                t.witness_point_value, t.witness_point_name,
                t.plan_process_value, t.plan_process_name,
-               t.match_offset, t.create_by
+               t.match_offset, t.create_by, t.create_user_id
         from sf_witness_point_template t
         inner join (
             select min(template_id) as template_id

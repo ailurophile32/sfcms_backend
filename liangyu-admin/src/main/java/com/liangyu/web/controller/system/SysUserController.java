@@ -296,7 +296,8 @@ public class SysUserController extends BaseController
         {
             return error("新增用户'" + user.getUserName() + "'失败，邮箱账号已存在");
         }
-        user.setCreateBy(getUsername());
+        user.setCreateBy(auditDisplayName());
+        user.setCreateUserId(getUserId());
         user.setPassword(SecurityUtils.encryptPassword(initialPassword(user.getPassword())));
         return toAjax(userService.insertUser(user));
     }
@@ -330,7 +331,7 @@ public class SysUserController extends BaseController
         {
             return error("修改用户'" + user.getUserName() + "'失败，邮箱账号已存在");
         }
-        user.setUpdateBy(getUsername());
+        setUpdateAudit(user);
         encryptPasswordIfPresent(user);
         return toAjax(userService.updateUser(user));
     }
@@ -361,7 +362,7 @@ public class SysUserController extends BaseController
         userService.checkUserAllowed(user);
         userService.checkUserDataScope(user.getUserId());
         user.setPassword(SecurityUtils.encryptPassword(user.getPassword()));
-        user.setUpdateBy(getUsername());
+        setUpdateAudit(user);
         return toAjax(userService.resetPwd(user));
     }
 
@@ -375,7 +376,7 @@ public class SysUserController extends BaseController
     {
         userService.checkUserAllowed(user);
         userService.checkUserDataScope(user.getUserId());
-        user.setUpdateBy(getUsername());
+        setUpdateAudit(user);
         return toAjax(userService.updateUserStatus(user));
     }
 
@@ -389,8 +390,21 @@ public class SysUserController extends BaseController
     {
         userService.checkUserAllowed(user);
         userService.checkUserDataScope(user.getUserId());
-        user.setUpdateBy(getUsername());
+        setUpdateAudit(user);
         return toAjax(userService.updateUserActiveFlag(user));
+    }
+
+    /** sys_user 不能通过查询自身的触发器解析操作人，因此由控制器写入姓名快照和稳定用户ID。 */
+    private void setUpdateAudit(SysUser user)
+    {
+        user.setUpdateBy(auditDisplayName());
+        user.setUpdateUserId(getUserId());
+    }
+
+    private String auditDisplayName()
+    {
+        SysUser current = getLoginUser().getUser();
+        return current == null ? getUsername() : StringUtils.defaultIfBlank(current.getNickName(), getUsername());
     }
 
     /**

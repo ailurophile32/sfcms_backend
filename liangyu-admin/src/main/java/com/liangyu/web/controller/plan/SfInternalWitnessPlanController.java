@@ -70,7 +70,7 @@ public class SfInternalWitnessPlanController extends BaseController
             @RequestParam(defaultValue = "false") boolean onlyMine)
     {
         // 创建人来自登录会话，覆盖客户端查询上下文，避免伪造“仅自己”的归属。
-        plan.getParams().put("ledgerCreator", onlyMine ? getUsername() : null);
+        plan.getParams().put("ledgerCreatorUserId", onlyMine ? getUserId() : null);
         startInternalWitnessListPage();
         List<SfInternalWitnessPlan> list = internalWitnessPlanService.selectInternalWitnessPlanList(plan,
                 SecurityUtils.getUserId());

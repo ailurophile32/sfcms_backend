@@ -3276,7 +3276,9 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     {
         // 退回/撤回到未配置办理人的节点时，按业务规则把待办交回流程发起人。
         String createBy = trim(instance.getCreateBy());
-        SysUser user = StringUtils.isEmpty(createBy) ? null : userMapper.selectUserByUserName(createBy);
+        SysUser user = instance.getCreateUserId() == null
+                ? (StringUtils.isEmpty(createBy) ? null : userMapper.selectUserByUserName(createBy))
+                : userMapper.selectUserById(instance.getCreateUserId());
         if (user == null || user.getUserId() == null)
         {
             throw new ServiceException("流程节点「" + node.getString("name") + "」未配置办理人，且无法找到流程发起人");

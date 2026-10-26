@@ -137,6 +137,18 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     {
         normalizeQuery(plan);
         plan.getParams().put("currentUsername", trimToNull(currentUsername));
+        plan.getParams().remove("currentUserId");
+        List<SfNuclearQualityPlan> rows = planMapper.selectNuclearQualityPlanList(plan);
+        enrichChangeSummaries(rows);
+        return rows;
+    }
+
+    @Override
+    public List<SfNuclearQualityPlan> selectNuclearQualityPlanList(SfNuclearQualityPlan plan, Long currentUserId)
+    {
+        normalizeQuery(plan);
+        plan.getParams().put("currentUserId", currentUserId);
+        plan.getParams().remove("currentUsername");
         List<SfNuclearQualityPlan> rows = planMapper.selectNuclearQualityPlanList(plan);
         enrichChangeSummaries(rows);
         return rows;
@@ -225,12 +237,25 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     public void exportCurrentView(HttpServletResponse response, SfNuclearQualityPlanCurrentViewExportRequest request,
             String currentUsername)
     {
+        exportCurrentView(response, request, currentUsername, null);
+    }
+
+    @Override
+    public void exportCurrentView(HttpServletResponse response, SfNuclearQualityPlanCurrentViewExportRequest request,
+            Long currentUserId)
+    {
+        exportCurrentView(response, request, null, currentUserId);
+    }
+
+    private void exportCurrentView(HttpServletResponse response, SfNuclearQualityPlanCurrentViewExportRequest request,
+            String currentUsername, Long currentUserId)
+    {
         validateCurrentViewRequest(request);
         List<CurrentViewExcelExporter.Column<SfNuclearQualityPlan>> columns = resolveCurrentViewColumns(
             request.getView().getColumns(), currentViewRegistry());
         columns = currentViewExportColumnTitleResolver.resolve(
             request.getView().getTableName(), columns);
-        List<SfNuclearQualityPlan> rows = resolveCurrentViewPlans(request, currentUsername);
+        List<SfNuclearQualityPlan> rows = resolveCurrentViewPlans(request, currentUsername, currentUserId);
         if (rows.isEmpty())
         {
             throw badRequest(CurrentViewExportScope.ALL.equals(request.getScope())
@@ -283,7 +308,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
 
     /** 按全部或所选范围查询核电质量计划，并保留数据库当前列表排序。 */
     private List<SfNuclearQualityPlan> resolveCurrentViewPlans(SfNuclearQualityPlanCurrentViewExportRequest request,
-            String currentUsername)
+            String currentUsername, Long currentUserId)
     {
         SfNuclearQualityPlan query = new SfNuclearQualityPlan();
         query.getParams().put("exportSummary", Boolean.TRUE);
@@ -307,7 +332,9 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         }
         applyCurrentViewOrder(query, request.getOrderByColumn(), request.getIsAsc());
 
-        List<SfNuclearQualityPlan> queried = selectNuclearQualityPlanList(query, currentUsername);
+        List<SfNuclearQualityPlan> queried = currentUserId == null
+                ? selectNuclearQualityPlanList(query, currentUsername)
+                : selectNuclearQualityPlanList(query, currentUserId);
         List<SfNuclearQualityPlan> plans = queried == null ? new ArrayList<>() : new ArrayList<>(queried);
         if (CurrentViewExportScope.SELECTED.equals(request.getScope()))
         {
@@ -412,12 +439,14 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             SfNuclearQualityPlan::getCurrentAssigneeName));
         registry.put("stage", registeredColumn("stage", "流程阶段", 110,
             SfNuclearQualityPlan::getStage));
-        registry.put("createByName", registeredColumn("createByName", "创建人", 130,
-            SfNuclearQualityPlan::getCreateByName));
+        registry.put("createBy", registeredColumn("createBy", "创建人", 130,
+            SfNuclearQualityPlan::getCreateBy));
         registry.put("createTime", registeredColumn("createTime", "创建时间", 180,
             plan -> formatCurrentViewDate(plan.getCreateTime())));
         registry.put("remark", registeredColumn("remark", "备注", 240,
             SfNuclearQualityPlan::getRemark));
+        registry.put("updateBy", registeredColumn("updateBy", "更新人", 130,
+            SfNuclearQualityPlan::getUpdateBy));
         return registry;
     }
 
@@ -484,7 +513,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     public SfNuclearQualityPlan selectNuclearQualityPlanById(Long planId, Long userId, String currentUsername)
     {
         SfNuclearQualityPlan plan = requireExisting(planId);
-        assertDraftVisible(plan, currentUsername);
+        assertDraftVisible(plan, userId, currentUsername);
         return enrichNuclearQualityPlanDetail(plan, userId);
     }
 
@@ -514,13 +543,23 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     }
 
     /** 草稿只允许创建人读取，非草稿继续沿用既有流程和菜单权限。 */
-    private void assertDraftVisible(SfNuclearQualityPlan plan, String currentUsername)
+    private void assertDraftVisible(SfNuclearQualityPlan plan, Long currentUserId, String currentUsername)
     {
         if (Integer.valueOf(STATUS_DRAFT).equals(plan.getStatus())
-                && !Objects.equals(plan.getCreateBy(), trimToNull(currentUsername)))
+                && !isCreator(plan, currentUserId, currentUsername))
         {
             throw new ServiceException("无权查看该核电质量计划草稿");
         }
+    }
+
+    /** 用户ID优先；仅为未迁移存量数据保留账号比较。 */
+    private boolean isCreator(SfNuclearQualityPlan plan, Long currentUserId, String currentUsername)
+    {
+        if (plan.getCreateUserId() != null || currentUserId != null)
+        {
+            return Objects.equals(plan.getCreateUserId(), currentUserId);
+        }
+        return Objects.equals(plan.getCreateBy(), trimToNull(currentUsername));
     }
 
     @Override
@@ -963,7 +1002,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     {
         // 只准备前端可编辑草稿，不生成编号、不写库、不产生流程或审计痕迹。
         SfNuclearQualityPlan old = requireExisting(planId);
-        assertDraftVisible(old, operName);
+        assertDraftVisible(old, userId, operName);
         SfNuclearQualityPlan copy = new SfNuclearQualityPlan();
         copy.setTemplateType(old.getTemplateType());
         copy.setProductType(old.getProductType());
@@ -1064,7 +1103,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             String currentUsername)
     {
         SfNuclearQualityPlan current = requireExisting(planId);
-        assertDraftVisible(current, currentUsername);
+        assertDraftVisible(current, userId, currentUsername);
         if (isFinished(current))
         {
             throw new ServiceException("质量计划已完成，不能继续办理");

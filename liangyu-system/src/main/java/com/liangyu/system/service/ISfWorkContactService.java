@@ -72,8 +72,12 @@ public interface ISfWorkContactService
     /** 软删除当前创建人的未发起草稿或已结束单据；保留流程审计，且不回退电气通上传记录状态。 */
     int removeDraft(Long contactId, String operName);
 
+    int removeDraft(Long contactId, String operName, Long currentUserId);
+
     /** 原子软删除所选草稿或可删除终态单据；任一记录校验失败时整批不删除。 */
     int removeDraftByIds(Long[] contactIds, String operName);
+
+    int removeDraftByIds(Long[] contactIds, String operName, Long currentUserId);
 
     /**
      * 发起草稿流程；输入联系单ID、预期版本和当前用户，输出已进入项目经理节点的实例，
