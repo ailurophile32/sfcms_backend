@@ -62,7 +62,7 @@ import com.liangyu.system.service.impl.SfImportDictionaryConfirmationService;
  * 输出：分页表格数据、操作结果、Excel 文件或协议风险识别结果。
  * 约束：接口权限点与菜单 SQL 保持一致，导入覆盖口径由 Service 层统一处理。
  *
- * @author codex
+ * @author HYH
  */
 @RestController
 @RequestMapping("/basicSettings/supervisionAgreement")
