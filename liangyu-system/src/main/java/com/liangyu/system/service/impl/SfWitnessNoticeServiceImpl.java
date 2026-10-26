@@ -732,6 +732,8 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
             return selectWitnessNoticeById(exists.getNoticeId(), userId);
         }
         SfWitnessNotice notice = inheritSupplierSource(source);
+        notice.setSourceProductType(trimToNull(
+                witnessNoticeMapper.selectSupplierSourceProductType(source.getPlanId())));
         notice.setNoticeNo(formCodeService.nextCode(FORM_KEY, operName));
         notice.setSupplierPlanId(source.getPlanId());
         notice.setSupplierPlanVersion(source.getVersion());
@@ -788,6 +790,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         copy.setInternalPlanId(null);
         copy.setSupplierPlanId(null);
         copy.setSupplierPlanVersion(null);
+        copy.setSourceProductType(null);
         copy.setActiveKey(null);
         copy.setCustomerWitness(defaultCustomerWitness());
         copy.setSupplierWitness(null);
@@ -1290,6 +1293,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         notice.setProjectName(source.getProjectName());
         notice.setPlanBasis(source.getPlanBasis());
         notice.setComponentName(source.getComponentName());
+        notice.setSourceProductType(trimToNull(source.getProductType()));
         notice.setPlanProcess(source.getPlanProcessValue());
         notice.setWitnessPoint(source.getWitnessPointValue());
         notice.setPlannedWitnessDate(source.getPlannedWitnessDate());
@@ -1847,6 +1851,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         target.setInternalPlanId(old.getInternalPlanId());
         target.setSupplierPlanId(old.getSupplierPlanId());
         target.setSupplierPlanVersion(old.getSupplierPlanVersion());
+        target.setSourceProductType(old.getSourceProductType());
         target.setWorkflowInstanceId(old.getWorkflowInstanceId());
         target.setActiveKey(old.getActiveKey());
         target.setNoticeNo(old.getNoticeNo());

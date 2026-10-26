@@ -41,6 +41,9 @@ public class SfWitnessNotice extends BaseEntity
     private String productTypeLabel;
     private Integer productType;
 
+    /** 来源计划实际产品类型快照，仅用于知识库精确匹配，不改变通知常规/核电分类。 */
+    private String sourceProductType;
+
     @Excel(name = "工号")
     private String jobNo;
 

@@ -25,6 +25,9 @@ public interface SfWitnessNoticeMapper
 
     SfSupplierWitnessPlan selectSupplierWitnessPlanById(Long planId);
 
+    /** 按供方计划的工号和项目查询唯一有效监造协议中的实际产品类型。 */
+    String selectSupplierSourceProductType(@Param("planId") Long planId);
+
     /** 查询通知单关联的厂内见证计划实时展示信息。 */
     SfInternalWitnessPlan selectInternalWitnessPlanById(Long planId);
 
