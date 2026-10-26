@@ -111,7 +111,7 @@ class TableConfigurationRegistryTest
     void internalWitnessPlanRegistersCurrentBusinessColumns()
     {
         String tableName = "plan-internal-witness-plan";
-        assertEquals(Set.of("jobNo", "projectName", "productType", "planBasis", "componentName", "isNuclear",
+        assertEquals(Set.of("jobNo", "capacityMw", "projectName", "productType", "planBasis", "componentName", "isNuclear",
                 "planProcessValue",
                 "witnessPointValue", "witnessPointType", "sourcePointName", "plannedWitnessDate", "noticeDays", "noticeDate",
                 "ownerName", "sourceType", "planStatus", "workAreaValue", "planFinishDate", "witnessResult",

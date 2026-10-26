@@ -81,6 +81,7 @@ import com.liangyu.system.service.ISfDictDataService;
 import com.liangyu.system.service.ISfInternalWitnessPlanService;
 import com.liangyu.system.service.ISysNotificationService;
 import com.liangyu.system.service.ISysWorkflowInstanceService;
+import com.liangyu.system.utils.JobNoCapacityParser;
 import com.liangyu.system.utils.OptionSearchUtils;
 
 /**
@@ -420,6 +421,8 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     {
         Map<String, CurrentViewExcelExporter.Column<SfInternalWitnessPlan>> registry = new LinkedHashMap<>();
         registry.put("jobNo", registeredColumn("jobNo", "工号", 150, SfInternalWitnessPlan::getJobNo));
+        registry.put("capacityMw", registeredColumn("capacityMw", "容量值", 110,
+            plan -> plan.getCapacityMw() == null ? "未分类" : plan.getCapacityMw() + "MW"));
         registry.put("projectName", registeredColumn("projectName", "项目", 140,
             SfInternalWitnessPlan::getProjectName));
         registry.put("productType", registeredColumn("productType", "产品类型", 130,
@@ -3813,6 +3816,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         {
             return;
         }
+        plan.setCapacityMw(JobNoCapacityParser.parse(plan.getJobNo()));
         ensurePlanDictionarySnapshots(plan, dictionaries);
         SfInternalWitnessPlanStatus status = SfInternalWitnessPlanStatus.fromCode(plan.getPlanStatus());
         SfInternalWitnessResult result = SfInternalWitnessResult.fromCode(plan.getWitnessResult());

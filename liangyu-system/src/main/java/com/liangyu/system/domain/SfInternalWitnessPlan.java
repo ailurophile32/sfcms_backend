@@ -72,6 +72,9 @@ public class SfInternalWitnessPlan extends BaseEntity
     @Size(max = 100, message = "工号长度不能超过100个字符")
     private String jobNo;
 
+    /** 根据工号规则派生的 MW 容量，仅用于接口展示和当前视图导出，不持久化。 */
+    private Integer capacityMw;
+
     /** 项目 */
     @Excel(name = "项目")
     @NotBlank(message = "项目不能为空")

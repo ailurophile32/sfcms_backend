@@ -473,7 +473,7 @@ public final class TableConfigurationRegistry
                 "currentAssigneeName", "createByName", "createTime", "remark",
                 "createBy", "updateBy", "updateTime");
         registerWhitelist(tables, "plan-internal-witness-plan", "厂内见证计划",
-                "jobNo", "projectName", "productType", "planBasis", "componentName", "isNuclear", "planProcessValue",
+                "jobNo", "capacityMw", "projectName", "productType", "planBasis", "componentName", "isNuclear", "planProcessValue",
                 "witnessPointValue", "witnessPointType", "sourcePointName",
                 "plannedWitnessDate", "noticeDays", "noticeDate",
                 "ownerName", "sourceType", "planStatus", "workAreaValue", "planFinishDate",
