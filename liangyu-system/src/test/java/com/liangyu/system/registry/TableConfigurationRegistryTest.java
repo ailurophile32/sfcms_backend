@@ -431,7 +431,7 @@ class TableConfigurationRegistryTest
         assertTrue(planCycle.userCustomizable());
         assertTrue(TableConfigurationRegistry.isRegisteredColumn(
                 "plan-production-schedule", "meetingDate"));
-        assertFalse(TableConfigurationRegistry.requireListColumn(
+        assertTrue(TableConfigurationRegistry.requireListColumn(
                 "plan-production-schedule", "meetingDate").defaultVisible());
         assertFalse(TableConfigurationRegistry.isRegisteredColumn(
                 "plan-production-schedule", "actionItemCount"));

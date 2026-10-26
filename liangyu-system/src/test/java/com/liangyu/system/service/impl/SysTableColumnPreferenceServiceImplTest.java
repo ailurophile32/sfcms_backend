@@ -345,7 +345,12 @@ class SysTableColumnPreferenceServiceImplTest
                 defaultItem("meetingTitle", "0", null, null),
                 defaultItem("sourceFileName", "0", null, null),
                 defaultItem("manufacturingPlanCount", "0", null, null),
-                defaultItem("createTime", "0", null, null)));
+                defaultItem("createTime", "0", null, null),
+                defaultItem("meetingDate", "0", null, null),
+                defaultItem("remark", "0", null, null),
+                defaultItem("updateTime", "0", null, null),
+                defaultItem("createBy", "0", null, null),
+                defaultItem("updateBy", "0", null, null)));
 
         ServiceException error = assertThrows(ServiceException.class,
                 () -> service.replaceDefaults("plan-production-schedule", "admin", request));
