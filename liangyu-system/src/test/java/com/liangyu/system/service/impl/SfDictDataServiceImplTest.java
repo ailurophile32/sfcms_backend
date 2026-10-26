@@ -130,8 +130,9 @@ class SfDictDataServiceImplTest
             assertTrue(dispatchSql.contains("null as plan_basis"));
             assertTrue(dispatchSql.contains("0 as is_ab"));
             assertTrue(dispatchSql.contains("'否' as is_ab_label"));
-            assertTrue(dispatchSql.contains("t.work_area, 1 as match_status"));
-            assertTrue(dispatchSql.contains("inner join sf_witness_point_template t on t.plan_process = d.process_value"));
+            // 见证点模板已拆分为 value/name 列：按工序值关联，工区直接取模板值与名称。
+            assertTrue(dispatchSql.contains("t.work_area_value, t.work_area_name, 1 as match_status"));
+            assertTrue(dispatchSql.contains("inner join sf_witness_point_template t on t.plan_process_value = d.process_value"));
             assertTrue(!dispatchSql.contains("inner join sf_dict_type pdt"));
             assertTrue(!dispatchSql.contains("inner join sf_dict_data pd"));
             assertTrue(!dispatchSql.contains("t.work_area = d.work_area"));

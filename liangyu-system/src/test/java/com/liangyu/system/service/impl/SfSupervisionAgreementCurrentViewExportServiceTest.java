@@ -78,7 +78,9 @@ class SfSupervisionAgreementCurrentViewExportServiceTest
     {
         SfSupervisionAgreement agreement = new SfSupervisionAgreement();
         agreement.setAgreementId(7L);
-        agreement.setScheduleP1(new Date(1_700_000_000_000L));
+        // 按运行机器时区构造当天上午时刻，避免固定毫秒值在 UTC 与 UTC+8 下落到不同日期。
+        agreement.setScheduleP1(Date.from(java.time.LocalDate.of(2023, 11, 15).atTime(10, 0)
+                .atZone(java.time.ZoneId.systemDefault()).toInstant()));
         agreement.setAgreementStatus(1);
         agreement.setSupervisorParty("A");
         agreement.setSupervisors("11");

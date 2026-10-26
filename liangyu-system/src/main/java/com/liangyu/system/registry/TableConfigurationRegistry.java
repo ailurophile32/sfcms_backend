@@ -642,7 +642,9 @@ public final class TableConfigurationRegistry
                 listColumn("resultLabel", "见证结果", 130, 5),
                 listColumn("executionDate", "实际执行日期", 120, 6),
                 listColumn("productClassLabel", "产品分类", 90, 7),
-                listColumn("productType", "产品类型", 130, 8));
+                listColumn("productType", "产品类型", 130, 8),
+                listColumn("subjectLabel", "见证主体", 90, 9),
+                listColumn("capacityLabel", "容量档", 110, 10));
         registerListTable(tables, "overlay-statistics-date-issues", "统计分析（日期异常明细）",
                 listColumn("jobNo", "工号", 140, 1),
                 listColumn("dateIssue", "日期说明", 230, 2),
@@ -652,7 +654,9 @@ public final class TableConfigurationRegistry
                 listColumn("resultLabel", "见证结果", 130, 6),
                 listColumn("executionDate", "实际执行日期", 120, 7),
                 listColumn("productClassLabel", "产品分类", 90, 8),
-                listColumn("productType", "产品类型", 130, 9));
+                listColumn("productType", "产品类型", 130, 9),
+                listColumn("subjectLabel", "见证主体", 90, 10),
+                listColumn("capacityLabel", "容量档", 110, 11));
         registerListTable(tables, "overlay-statistics-rca", "统计分析（RCA明细）",
                 listColumn("reportNo", "RCA编号", 150, 1),
                 listColumn("jobNo", "工号", 110, 2),
@@ -663,6 +667,13 @@ public final class TableConfigurationRegistry
                 listColumn("compilerUserName", "编制人", 100, 7),
                 listColumn("currentNodeName", "当前节点", 130, 8),
                 listColumn("currentAssigneeName", "当前办理人", 110, 9));
+        registerListTable(tables, "overlay-statistics-units", "统计分析（在制机组明细）",
+                listColumn("jobNo", "工号", 150, 1),
+                listColumn("projectName", "项目", 200, 2),
+                listColumn("productClassLabel", "产品分类", 90, 3),
+                listColumn("capacityLabel", "容量档", 110, 4),
+                listColumn("planStartDate", "计划开始", 120, 5),
+                listColumn("planFinishDate", "计划完工", 120, 6));
         registerListTable(tables, "overlay-dispatch-witness-candidates", "厂内见证计划（调度候选见证点）",
                 listColumn("isAb", "是否AB类", 90, 1),
                 listColumn("workAreaValue", "工区", 80, 2),
@@ -725,19 +736,19 @@ public final class TableConfigurationRegistry
                 listColumn("viewCount", "浏览次数", 100, 9),
                 listColumn("lastModifiedByName", "最近修改人", 120, 10),
                 listColumn("updateTime", "最近修改时间", 180, 11),
-                listColumn("jobNo", "工号", 150, 12, false),
-                listColumn("witnessPoint", "见证点", 180, 13, false),
-                listColumn("workArea", "工区", 130, 14, false),
-                listColumn("componentName", "部件名称", 180, 15, false),
-                listColumn("summary", "摘要", 260, 16, false),
-                listColumn("authorName", "作者", 130, 17, false),
-                listColumn("currentRevisionNo", "当前修订号", 120, 18, false),
-                listColumn("ncrNo", "NCR编号", 160, 19, false),
-                listColumn("rcaNo", "RCA编号", 160, 20, false),
-                listColumn("rcaStatus", "RCA状态", 120, 21, false),
-                listColumn("createTime", "创建时间", 170, 22, false),
-                listColumn("createBy", "创建人", 130, 23, false),
-                listColumn("updateBy", "更新人", 130, 24, false));
+                listColumn("jobNo", "工号", 150, 12),
+                listColumn("witnessPoint", "见证点", 180, 13),
+                listColumn("workArea", "工区", 130, 14),
+                listColumn("componentName", "部件名称", 180, 15),
+                listColumn("summary", "摘要", 260, 16),
+                listColumn("authorName", "作者", 130, 17),
+                listColumn("currentRevisionNo", "当前修订号", 120, 18),
+                listColumn("ncrNo", "NCR编号", 160, 19),
+                listColumn("rcaNo", "RCA编号", 160, 20),
+                listColumn("rcaStatus", "RCA状态", 120, 21),
+                listColumn("createTime", "创建时间", 170, 22),
+                listColumn("createBy", "创建人", 130, 23),
+                listColumn("updateBy", "更新人", 130, 24));
         return new TableDefinition(
                 "knowledge-base-documents",
                 "问题知识库",
@@ -756,11 +767,11 @@ public final class TableConfigurationRegistry
                 listColumn("sourceFileName", "来源文件", 240, 3),
                 listColumn("manufacturingPlanCount", "计划条目", 110, 4),
                 listColumn("createTime", "导入时间", 180, 5),
-                listColumn("meetingDate", "会议日期", 140, 6, false),
-                listColumn("remark", "备注", 240, 7, false),
-                listColumn("updateTime", "更新时间", 180, 8, false),
-                listColumn("createBy", "创建人", 130, 9, false),
-                listColumn("updateBy", "更新人", 130, 10, false));
+                listColumn("meetingDate", "会议日期", 140, 6),
+                listColumn("remark", "备注", 240, 7),
+                listColumn("updateTime", "更新时间", 180, 8),
+                listColumn("createBy", "创建人", 130, 9),
+                listColumn("updateBy", "更新人", 130, 10));
 
         FormRegionDefinition basicRegion = region(
                 "plan-basic-info", "计划基本信息", 1,
@@ -811,9 +822,9 @@ public final class TableConfigurationRegistry
                 listColumn("planFinishDate", "计划完工日期", 240, 6),
                 listColumn("witnessPlanStatus", "见证状态", 120, 7),
                 listColumn("workArea", "执行工区", 140, 8),
-                listColumn("remark", "备注", 240, 9, false),
-                listColumn("updateTime", "更新时间", 180, 10, false),
-                listColumn("createTime", "创建时间", 180, 11, false));
+                listColumn("remark", "备注", 240, 9),
+                listColumn("updateTime", "更新时间", 180, 10),
+                listColumn("createTime", "创建时间", 180, 11));
 
         FormRegionDefinition detailRegion = region(
                 "manufacturing-plan-detail", "制造作业计划明细", 1,
@@ -849,19 +860,12 @@ public final class TableConfigurationRegistry
                 formFields);
     }
 
-    /** 构造一项完整列表代码默认定义。 */
+    /** 构造一项完整列表代码默认定义；列表字段默认全部显示。 */
     private static ColumnDefinition listColumn(
             String columnKey, String displayName, int width, int order)
     {
-        return listColumn(columnKey, displayName, width, order, true);
-    }
-
-    /** 构造一项可显式指定默认显隐状态的列表代码默认定义。 */
-    private static ColumnDefinition listColumn(
-            String columnKey, String displayName, int width, int order, boolean visible)
-    {
         return new ColumnDefinition(
-                columnKey, displayName, width, visible, order,
+                columnKey, displayName, width, true, order,
                 FixedPosition.NONE, true);
     }
 

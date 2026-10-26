@@ -283,6 +283,10 @@ public class SysRoleServiceImpl implements ISysRoleService
             case "updateTime" -> Comparator.comparing(this::effectiveRoleTime,
                 nullableValueComparator(descending));
             case "status" -> stringComparator(SysRole::getStatus, descending);
+            case "roleSort" -> Comparator.comparing(SysRole::getRoleSort,
+                nullableValueComparator(descending));
+            case "createTime" -> Comparator.comparing(SysRole::getCreateTime,
+                nullableValueComparator(descending));
             default -> throw badRequest("当前列表不支持排序字段：" + orderByColumn);
         };
         return comparator.thenComparing(SysRole::getRoleId, Comparator.nullsLast(Long::compareTo));

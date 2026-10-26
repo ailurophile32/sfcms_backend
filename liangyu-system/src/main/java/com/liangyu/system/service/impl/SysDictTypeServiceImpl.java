@@ -275,6 +275,8 @@ public class SysDictTypeServiceImpl implements ISysDictTypeService
             case "remark" -> stringComparator(SysDictType::getRemark);
             case "createTime" -> Comparator.comparing(SysDictType::getCreateTime,
                 Comparator.nullsLast(Date::compareTo));
+            case "updateTime" -> Comparator.comparing(SysDictType::getUpdateTime,
+                Comparator.nullsLast(Date::compareTo));
             default -> throw badRequest("当前列表不支持排序字段：" + orderByColumn);
         };
         if ("descending".equalsIgnoreCase(isAsc) || "desc".equalsIgnoreCase(isAsc))

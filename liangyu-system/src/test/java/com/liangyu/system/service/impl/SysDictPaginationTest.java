@@ -60,14 +60,14 @@ class SysDictPaginationTest
             setup.execute("""
                 create table sys_dict_type (dict_id bigint primary key, dict_name varchar(100),
                     dict_type varchar(100), status varchar(1), del_flag varchar(20),
-                    create_by varchar(100), create_time timestamp, remark varchar(100))
+                    create_by varchar(100), create_time timestamp, update_time timestamp, remark varchar(100))
                 """);
             setup.execute("""
                 create table sys_dict_data (dict_code bigint primary key, dict_sort int,
                     dict_label varchar(100), dict_value varchar(100), dict_type varchar(100),
                     css_class varchar(100), list_class varchar(100), is_default varchar(1),
                     status varchar(1), del_flag varchar(20), create_by varchar(100),
-                    create_time timestamp, remark varchar(100))
+                    create_time timestamp, update_time timestamp, remark varchar(100))
                 """);
         }
         var removedTypes = List.of("sys_job_status", "sys_job_group", "sys_notice_type", "sys_notice_status");

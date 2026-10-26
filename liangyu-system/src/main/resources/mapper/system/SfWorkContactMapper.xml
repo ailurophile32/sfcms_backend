@@ -112,22 +112,27 @@
         <result property="scope" column="scope"/>
         <result property="category" column="category"/>
         <result property="month" column="stat_month"/>
+        <result property="productClass" column="product_class"/>
         <result property="total" column="total"/>
     </resultMap>
-    <!-- 统计看板：按流程发起月份、主体和问题分类计数；复用台账行级可见性，草稿未发起不计入。 -->
+    <!-- 统计看板：按流程发起月份、主体、问题分类和产品分类计数；复用台账行级可见性，草稿未发起不计入。 -->
     <select id="selectWorkContactSubmitCounts" parameterType="com.liangyu.system.domain.SfWorkContact"
             resultMap="StatisticsCategoryCount">
-        select c.contact_scope as scope, c.problem_category as category, month(i.create_time) as stat_month,
-               count(*) as total
-        from sf_work_contact c
-        join sys_workflow_instance i
-          on i.form_key = 1 and i.business_id = c.contact_id and i.del_flag = '0'
-        where c.del_flag = '0'
-          and c.contact_scope in (0, 1)
-          and <include refid="workContactVisible" />
-          and i.create_time &gt;= #{beginSubmitDate}
-          and i.create_time &lt; #{params.submitEndExclusive}
-        group by c.contact_scope, c.problem_category, month(i.create_time)
+        select t.scope, t.category, t.stat_month, t.product_class, count(*) as total
+        from (
+            select c.contact_scope as scope, c.problem_category as category, month(i.create_time) as stat_month,
+                   (select max(a.is_nuclear) from sf_supervision_agreement a
+                     where a.factory_job_no_capacity = c.job_no and a.del_flag = '0') as product_class
+            from sf_work_contact c
+            join sys_workflow_instance i
+              on i.form_key = 1 and i.business_id = c.contact_id and i.del_flag = '0'
+            where c.del_flag = '0'
+              and c.contact_scope in (0, 1)
+              and <include refid="workContactVisible" />
+              and i.create_time &gt;= #{beginSubmitDate}
+              and i.create_time &lt; #{params.submitEndExclusive}
+        ) t
+        group by t.scope, t.category, t.stat_month, t.product_class
     </select>
 
     <select id="selectWorkContactList" parameterType="com.liangyu.system.domain.SfWorkContact" resultMap="SfWorkContactResult">
@@ -184,6 +189,11 @@
             </if>
             <if test="problemCategory != null">
                 and c.problem_category = #{problemCategory}
+            </if>
+            <!-- 与统计看板同口径：工号关联有效监造协议台账，同工号多台账取 max(is_nuclear)。 -->
+            <if test="productClass != null">
+                and (select max(a.is_nuclear) from sf_supervision_agreement a
+                     where a.factory_job_no_capacity = c.job_no and a.del_flag = '0') = #{productClass}
             </if>
             <if test="workflowStatus != null and workflowStatus != '' and workflowStatus != 'all'">
                 <choose>

@@ -37,6 +37,12 @@ public interface ISfWorkContactService
      */
     List<SfStatisticsCategoryCount> selectSubmitCounts(int year, String currentUsername, Long currentUserId);
 
+    /**
+     * 月报快照按年份汇总全部已发起联系单，不受编制人台账可见范围影响。
+     * 只返回聚合数字，入口由月报管理菜单权限控制；明细下钻仍走台账行级可见性。
+     */
+    List<SfStatisticsCategoryCount> selectReportSubmitCounts(int year);
+
     /** 导出当前筛选条件下的工作联系单台账；输入查询条件，输出归档展示字段，约束为不分页且不维护独立状态。 */
     List<SfWorkContactExportVo> selectWorkContactExportList(SfWorkContact contact,
             String currentUsername, Long currentUserId);

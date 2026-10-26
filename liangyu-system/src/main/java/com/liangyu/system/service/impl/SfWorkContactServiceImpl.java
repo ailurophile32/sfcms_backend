@@ -303,6 +303,19 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         return workContactMapper.selectWorkContactSubmitCounts(query);
     }
 
+    /** 月报快照以管理员可见口径计数，保证同一月份由不同编制人刷新得到相同数字。 */
+    @Override
+    public List<SfStatisticsCategoryCount> selectReportSubmitCounts(int year)
+    {
+        SfWorkContact query = new SfWorkContact();
+        query.setCurrentUserAdmin(true);
+        query.getParams().put("visibleWorkflowRecordTypes", WorkflowTaskRecordType.visibleRecordTypes());
+        query.setBeginSubmitDate(java.sql.Date.valueOf(java.time.LocalDate.of(year, 1, 1)));
+        query.setEndSubmitDate(java.sql.Date.valueOf(java.time.LocalDate.of(year, 12, 31)));
+        fillSubmitRangeParams(query);
+        return workContactMapper.selectWorkContactSubmitCounts(query);
+    }
+
     private void fillWorkflowQueryParams(SfWorkContact contact)
     {
         Map<String, Object> params = contact.getParams();

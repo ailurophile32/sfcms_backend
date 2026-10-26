@@ -843,7 +843,7 @@ class SfWorkContactServiceImplTest
                 BusinessFormKey.WORK_CONTACT.code(), 88L, 20L)).thenReturn(true);
         when(mapper.updateWorkContactProcessing(any(SfWorkContact.class))).thenReturn(1);
         when(workflowInstanceService.advanceWorkflowInstance(
-                88L, 1, "approve", 20L, "pm", "同意协调方案", "pm")).thenReturn(advanced);
+                88L, 1, "submit", 20L, "pm", "同意协调方案", "pm", null)).thenReturn(advanced);
 
         SfWorkContactProcessRequest request = processRequest(2, 1, "同意协调方案");
         SysWorkflowInstance result = service.processCurrentNode(8L, request, "pm", 20L);
@@ -854,7 +854,7 @@ class SfWorkContactServiceImplTest
         assertEquals(3, saved.getValue().getRevision());
         assertEquals(null, saved.getValue().getBusinessReplyAttachmentJson());
         verify(workflowInstanceService).advanceWorkflowInstance(
-                88L, 1, "approve", 20L, "pm", "同意协调方案", "pm");
+                88L, 1, "submit", 20L, "pm", "同意协调方案", "pm", null);
     }
 
     @Test
@@ -873,10 +873,13 @@ class SfWorkContactServiceImplTest
                 BusinessFormKey.WORK_CONTACT.code(), 88L, 30L)).thenReturn(true);
         when(mapper.updateWorkContactProcessing(any(SfWorkContact.class))).thenReturn(1);
         when(workflowInstanceService.advanceWorkflowInstance(
-                88L, 2, "submit", 30L, "biz", "已完成处理", "biz")).thenReturn(advanced);
+                88L, 2, "submit", 30L, "biz", "已完成处理", "biz", null)).thenReturn(advanced);
+        // 业务回复附件只认当前用户的上传回执，名称、大小、上传人和地址均以回执为准。
+        when(attachmentReceiptMapper.selectOwnedReceipt(21L, 30L))
+            .thenReturn(replyReceipt(21L, "/profile/upload/2026/07/25/reply.pdf", "回复.pdf", 4L, 30L, "biz"));
         SfWorkContactProcessRequest request = processRequest(3, 2, "已完成处理");
         request.setBusinessReplyAttachmentJson(
-                "[{\"name\":\"回复.pdf\",\"fileName\":\"/profile/upload/2026/07/25/reply.pdf\",\"url\":\"javascript:alert(1)\"}]");
+                "[{\"receiptId\":21,\"name\":\"伪造.pdf\",\"fileName\":\"/profile/upload/2026/07/25/reply.pdf\",\"url\":\"javascript:alert(1)\"}]");
 
         SysWorkflowInstance result = service.processCurrentNode(8L, request, "biz", 30L);
 
@@ -889,9 +892,10 @@ class SfWorkContactServiceImplTest
         assertEquals("/profile/upload/2026/07/25/reply.pdf", stored.getString("fileName"));
         assertEquals(4L, stored.getLongValue("size"));
         assertEquals("biz", stored.getString("uploadBy"));
-        assertFalse(stored.containsKey("url"));
+        assertEquals(21L, stored.getLongValue("receiptId"));
+        assertEquals("/profile/upload/2026/07/25/reply.pdf", stored.getString("url"));
         verify(workflowInstanceService).advanceWorkflowInstance(
-                88L, 2, "submit", 30L, "biz", "已完成处理", "biz");
+                88L, 2, "submit", 30L, "biz", "已完成处理", "biz", null);
     }
 
     @Test
@@ -908,7 +912,7 @@ class SfWorkContactServiceImplTest
                 BusinessFormKey.WORK_CONTACT.code(), 88L, 40L)).thenReturn(true);
         when(mapper.updateWorkContactProcessing(any(SfWorkContact.class))).thenReturn(1);
         when(workflowInstanceService.advanceWorkflowInstance(
-                88L, 3, "approve", 40L, "auditor", "审核通过", "auditor"))
+                88L, 3, "submit", 40L, "auditor", "审核通过", "auditor", null))
             .thenReturn(completed);
 
         SysWorkflowInstance result = service.processCurrentNode(
@@ -916,7 +920,7 @@ class SfWorkContactServiceImplTest
 
         assertEquals(WorkflowInstanceStatus.COMPLETED.getCode(), result.getInstanceStatus());
         verify(workflowInstanceService).advanceWorkflowInstance(
-                88L, 3, "approve", 40L, "auditor", "审核通过", "auditor");
+                88L, 3, "submit", 40L, "auditor", "审核通过", "auditor", null);
     }
 
     @Test
@@ -967,7 +971,7 @@ class SfWorkContactServiceImplTest
         assertEquals("主题不能为空", error.getMessage());
         verify(mapper, never()).updateWorkContact(any(SfWorkContact.class));
         verify(workflowInstanceService, never()).advanceWorkflowInstance(
-                any(), any(Integer.class), any(), any(), any(), any(), any());
+                any(), any(Integer.class), any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -994,7 +998,7 @@ class SfWorkContactServiceImplTest
         assertEquals("监造意见不能为空", error.getMessage());
         verify(mapper, never()).updateWorkContact(any(SfWorkContact.class));
         verify(workflowInstanceService, never()).advanceWorkflowInstance(
-                any(), any(Integer.class), any(), any(), any(), any(), any());
+                any(), any(Integer.class), any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -1043,12 +1047,14 @@ class SfWorkContactServiceImplTest
                 BusinessFormKey.WORK_CONTACT.code(), 88L, 31L)).thenReturn(true);
         when(mapper.updateWorkContactProcessing(any(SfWorkContact.class))).thenReturn(1);
         when(workflowInstanceService.advanceWorkflowInstance(
-                88L, 2, "submit", 31L, "second-biz", "完成会签", "second-biz"))
+                88L, 2, "submit", 31L, "second-biz", "完成会签", "second-biz", null))
             .thenReturn(stillProcessing);
+        when(attachmentReceiptMapper.selectOwnedReceipt(22L, 31L)).thenReturn(replyReceipt(
+                22L, "/profile/upload/2026/07/25/additional.pdf", "新增回复.pdf", 3L, 31L, "second-biz"));
         SfWorkContactProcessRequest request = processRequest(3, 2, "完成会签");
         request.setBusinessReplyAttachmentJson("""
                 [{"name":"客户端篡改名称.pdf","fileName":"/profile/upload/2026/07/25/original.pdf"},
-                 {"name":"新增回复.pdf","fileName":"/profile/upload/2026/07/25/additional.pdf"}]
+                 {"receiptId":22,"name":"新增回复.pdf","fileName":"/profile/upload/2026/07/25/additional.pdf"}]
                 """);
 
         SysWorkflowInstance result = service.processCurrentNode(8L, request, "second-biz", 31L);
@@ -1084,7 +1090,7 @@ class SfWorkContactServiceImplTest
                 BusinessFormKey.WORK_CONTACT.code(), 88L, 31L)).thenReturn(true);
         when(mapper.updateWorkContactProcessing(any(SfWorkContact.class))).thenReturn(1);
         when(workflowInstanceService.advanceWorkflowInstance(
-                88L, 2, "submit", 31L, "second-biz", "完成会签", "second-biz"))
+                88L, 2, "submit", 31L, "second-biz", "完成会签", "second-biz", null))
             .thenReturn(stillProcessing);
 
         SysWorkflowInstance result = service.processCurrentNode(
@@ -1128,7 +1134,7 @@ class SfWorkContactServiceImplTest
         assertEquals("当前用户不是项目经理协调节点办理人", error.getMessage());
         verify(mapper, never()).updateWorkContactProcessing(any(SfWorkContact.class));
         verify(workflowInstanceService, never()).advanceWorkflowInstance(
-                any(), any(Integer.class), any(), any(), any(), any(), any());
+                any(), any(Integer.class), any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -1156,6 +1162,8 @@ class SfWorkContactServiceImplTest
         task.setAssigneeUserName("项目经理");
         task.setOpinion("协调完成");
         when(mapper.selectWorkContactById(8L)).thenReturn(existing);
+        when(mapper.countVisibleWorkContact(8L, "viewer", 90L, false,
+                Map.of("visibleWorkflowRecordTypes", List.of(0, 2)))).thenReturn(1);
         when(workflowInstanceService.selectWorkflowInstanceByBusiness(
                 BusinessFormKey.WORK_CONTACT.code(), 8L)).thenReturn(instance);
         when(workflowInstanceService.selectWorkflowTaskHistory(88L)).thenReturn(List.of(task));
@@ -1200,6 +1208,8 @@ class SfWorkContactServiceImplTest
         SysWorkflowConfigSnapshot snapshot = new SysWorkflowConfigSnapshot();
         snapshot.setConfigSnapshot(workflowInstance(0, "信息录入").getConfigSnapshot());
         when(mapper.selectWorkContactById(8L)).thenReturn(existing);
+        when(mapper.countVisibleWorkContact(8L, "tester", 10L, false,
+                Map.of("visibleWorkflowRecordTypes", List.of(0, 2)))).thenReturn(1);
         when(workflowInstanceService.ensureEnabledWorkflowSnapshot(
                 BusinessFormKey.WORK_CONTACT.code(), null)).thenReturn(snapshot);
         when(workflowInstanceService.isFirstNodeAssignee(
@@ -1424,9 +1434,9 @@ class SfWorkContactServiceImplTest
         instance.setConfigSnapshot("""
                 {"nodes":[
                   {"name":"信息录入","type":0,"signMode":0,"assignees":[{"userId":10}],"actions":["submit"],"sectionKeys":["stage1_info"]},
-                  {"name":"项目经理协调","type":1,"assignees":[{"userId":20}],"actions":["approve"],"sectionKeys":["stage2_pm"]},
+                  {"name":"项目经理协调","type":1,"assignees":[{"userId":20}],"actions":["submit"],"sectionKeys":["stage2_pm"]},
                   {"name":"业务部门处理","type":0,"assignees":[{"userId":30}],"actions":["submit","reject"],"sectionKeys":["stage3_biz"]},
-                  {"name":"审核","type":1,"assignees":[{"userId":40}],"actions":["approve","reject"],"sectionKeys":["stage4_audit"]}
+                  {"name":"审核","type":1,"assignees":[{"userId":40}],"actions":["submit","reject"],"sectionKeys":["stage4_audit"]}
                 ]}
                 """);
         return instance;
@@ -1440,6 +1450,22 @@ class SfWorkContactServiceImplTest
         contact.setCreateBy("creator");
         contact.setRevision(revision);
         return contact;
+    }
+
+    /** 当前用户的业务回复附件上传回执。 */
+    private static SfWorkContactAttachmentReceipt replyReceipt(Long receiptId, String fileName, String originalName,
+            Long fileSize, Long uploaderUserId, String uploaderName)
+    {
+        SfWorkContactAttachmentReceipt receipt = new SfWorkContactAttachmentReceipt();
+        receipt.setReceiptId(receiptId);
+        receipt.setFileName(fileName);
+        receipt.setOriginalName(originalName);
+        receipt.setFileSize(fileSize);
+        receipt.setUploaderUserId(uploaderUserId);
+        receipt.setUploaderName(uploaderName);
+        receipt.setCreateTime(java.util.Date.from(Instant.parse("2026-07-25T02:00:00Z")));
+        receipt.setDelFlag("0");
+        return receipt;
     }
 
     private SfWorkContactProcessRequest processRequest(int revision, int nodeIndex, String opinion)
@@ -2444,6 +2470,8 @@ class SfWorkContactServiceImplTest
         task.setAssigneeUserName("项目经理");
         task.setTaskStatus(1);
         when(mapper.selectWorkContactById(8L)).thenReturn(contact);
+        when(mapper.countVisibleWorkContact(8L, "handler", 1L, true,
+                Map.of("visibleWorkflowRecordTypes", List.of(0, 2)))).thenReturn(1);
         when(workflowInstanceService.selectWorkflowInstanceByBusiness(
                 BusinessFormKey.WORK_CONTACT.code(), 8L)).thenReturn(instance);
         when(workflowInstanceService.selectWorkflowLogsByInstanceId(88L)).thenReturn(List.of());

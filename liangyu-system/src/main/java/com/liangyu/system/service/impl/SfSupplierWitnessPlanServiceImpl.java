@@ -1386,6 +1386,13 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
             case "witnessPoint" -> Comparator.comparing(SfSupplierWitnessPlan::getWitnessPoint, Comparator.nullsLast(String::compareTo));
             case "plannedWitnessDate" -> Comparator.comparing(SfSupplierWitnessPlan::getPlannedWitnessDate, Comparator.nullsLast(Date::compareTo));
             case "planStatus" -> Comparator.comparing(SfSupplierWitnessPlan::getPlanStatus, Comparator.nullsLast(Integer::compareTo));
+            case "planBasis" -> Comparator.comparing(SfSupplierWitnessPlan::getPlanBasis, Comparator.nullsLast(Integer::compareTo));
+            case "planProcess" -> Comparator.comparing(SfSupplierWitnessPlan::getPlanProcess, Comparator.nullsLast(String::compareTo));
+            case "noticeDays" -> Comparator.comparing(SfSupplierWitnessPlan::getNoticeDays, Comparator.nullsLast(Integer::compareTo));
+            case "noticeDate" -> Comparator.comparing(SfSupplierWitnessPlan::getNoticeDate, Comparator.nullsLast(Date::compareTo));
+            case "ownerName" -> Comparator.comparing(SfSupplierWitnessPlan::getOwnerName, Comparator.nullsLast(String::compareTo));
+            case "supplierName" -> Comparator.comparing(SfSupplierWitnessPlan::getSupplierName, Comparator.nullsLast(String::compareTo));
+            case "updateTime" -> Comparator.comparing(SfSupplierWitnessPlan::getUpdateTime, Comparator.nullsLast(Date::compareTo));
             default -> throw badRequest("不支持的排序字段：" + field);
         };
     }

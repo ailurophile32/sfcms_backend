@@ -422,7 +422,8 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         String normalizedColumn = switch (requestedColumn)
         {
             case "noticeNo", "categoryType", "productType", "componentName", "supplierName",
-                    "customerWitness", "isNuclear", "witnessDate", "progress", "stage" -> requestedColumn;
+                    "customerWitness", "isNuclear", "witnessDate", "progress", "stage", "status",
+                    "updateTime" -> requestedColumn;
             default -> throw badRequest("当前列表不支持排序字段：" + orderByColumn);
         };
 

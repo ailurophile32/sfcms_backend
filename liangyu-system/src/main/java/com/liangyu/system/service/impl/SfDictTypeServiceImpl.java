@@ -284,6 +284,9 @@ public class SfDictTypeServiceImpl implements ISfDictTypeService
             case "status" -> stringComparator(SfDictType::getStatus);
             case "updateTime" -> Comparator.comparing(SfDictType::getUpdateTime,
                 Comparator.nullsLast(Date::compareTo));
+            case "createTime" -> Comparator.comparing(SfDictType::getCreateTime,
+                Comparator.nullsLast(Date::compareTo));
+            case "remark" -> stringComparator(SfDictType::getRemark);
             default -> throw badRequest("当前列表不支持排序字段：" + orderByColumn);
         };
         if ("descending".equalsIgnoreCase(isAsc) || "desc".equalsIgnoreCase(isAsc))
