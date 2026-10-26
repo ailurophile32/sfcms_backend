@@ -3,6 +3,8 @@ package com.liangyu.system.domain;
 import com.alibaba.fastjson2.JSONArray;
 import com.liangyu.common.config.serializer.FlexibleDateDeserializer;
 import com.liangyu.common.core.domain.BaseEntity;
+import com.liangyu.system.enums.SfRcaStage;
+import com.liangyu.system.enums.SfRcaStatus;
 import java.util.Date;
 import java.util.List;
 import lombok.Data;
@@ -39,6 +41,17 @@ public class SfRcaReport extends BaseEntity
     private String witnessPointName;
     private Integer status;
     private Integer stage;
+
+    /** 终止态优先展示业务结果；原阶段继续保留用于进度和流程历史。 */
+    public String getStageLabel()
+    {
+        if (Integer.valueOf(SfRcaStatus.TERMINATED.getCode()).equals(status))
+        {
+            return SfRcaStatus.TERMINATED.getLabel();
+        }
+        return stage == null ? "" : SfRcaStage.fromCode(stage).getLabel();
+    }
+
     private Long workflowInstanceId;
     private String formJson;
     private String attachmentJson;

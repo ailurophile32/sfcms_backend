@@ -8,6 +8,7 @@ import com.liangyu.system.domain.SfInternalWitnessPlan;
 import com.liangyu.system.domain.dto.SfInternalWitnessBackTemplateRequest;
 import com.liangyu.system.domain.dto.SfInternalWitnessAgreementCreateRequest;
 import com.liangyu.system.domain.dto.SfInternalWitnessNuclearCreateRequest;
+import com.liangyu.system.domain.dto.SfInternalWitnessNuclearJobsValidateRequest;
 import com.liangyu.system.domain.dto.SfInternalWitnessPlanIssueRequest;
 import com.liangyu.system.domain.vo.SfInternalWitnessBackTemplateResult;
 import com.liangyu.system.domain.vo.SfInternalWitnessPlanCurrentViewExportRequest;
@@ -100,6 +101,9 @@ public interface ISfInternalWitnessPlanService
     int createFromNuclearPlans(SfInternalWitnessNuclearCreateRequest request, String operName,
             boolean confirmDuplicate);
 
+    /** 只读校验全部目标工号，复用创建时的协议规则且不生成计划。 */
+    void validateNuclearTargetJobs(SfInternalWitnessNuclearJobsValidateRequest request);
+
     /** 从监造协议及其产品类型的当前模板生成厂内见证计划。 */
     int createFromAgreement(SfInternalWitnessAgreementCreateRequest request, String operName);
 
@@ -126,8 +130,9 @@ public interface ISfInternalWitnessPlanService
     /** 查询生产调度计划和部套件计划中的工号远程下拉选项。 */
     List<Map<String, Object>> selectJobOptions(String filter, Integer pageNum, Integer pageSize);
 
-    /** 查询监造协议台账中的工号远程下拉选项。 */
-    List<Map<String, Object>> selectAgreementJobOptions(String filter, Integer pageNum, Integer pageSize);
+    /** 查询唯一有效协议的工号；指定产品类型时只返回精确匹配的候选。 */
+    List<Map<String, Object>> selectAgreementJobOptions(String filter, Integer pageNum, Integer pageSize,
+            String productType);
 
     /** 按工号从监造协议台账回填项目名称。 */
     String selectAgreementProjectName(String jobNo);

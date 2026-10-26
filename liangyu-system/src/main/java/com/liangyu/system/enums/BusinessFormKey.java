@@ -4,21 +4,21 @@ package com.liangyu.system.enums;
 public enum BusinessFormKey
 {
     /** 核电质量计划。 */
-    NUCLEAR_QUALITY_PLAN(0, "核电质量计划", 153L, "sf_nuclear_quality_plan", "plan_id"),
+    NUCLEAR_QUALITY_PLAN(0, "核电质量计划", 153L),
     /** 工作联系单。 */
-    WORK_CONTACT(1, "工作联系单", 221L, "sf_work_contact", "contact_id"),
+    WORK_CONTACT(1, "工作联系单", 221L),
     /** 质量监装放行。 */
-    QUALITY_RELEASE(2, "质量监装放行", 155L, "sf_quality_monitor_release", "release_id"),
+    QUALITY_RELEASE(2, "质量监装放行", 155L),
     /** RCA。 */
-    RCA(3, "RCA", 156L, "sf_rca_report", "report_id"),
+    RCA(3, "RCA", 156L),
     /** 见证通知管理。 */
-    WITNESS_NOTICE(4, "见证通知管理", 157L, "sf_witness_notice", "notice_id"),
+    WITNESS_NOTICE(4, "见证通知管理", 157L),
     /** 厂内见证计划。 */
-    INTERNAL_WITNESS_PLAN(5, "厂内见证计划", 158L, "sf_internal_witness_plan", "plan_id"),
+    INTERNAL_WITNESS_PLAN(5, "厂内见证计划", 158L),
     /** 中核质量计划变更单。 */
-    CNNC_QUALITY_PLAN_CHANGE(6, "中核质量计划变更单", 189L, "sf_cnnc_quality_plan_change", "change_id"),
+    CNNC_QUALITY_PLAN_CHANGE(6, "中核质量计划变更单", 189L),
     /** 问题知识库。 */
-    KNOWLEDGE_BASE(7, "问题知识库", null, "sf_kb_document", "document_id");
+    KNOWLEDGE_BASE(7, "问题知识库", null);
 
     /** 数据库存储的稳定数值编码。 */
     private final Integer code;
@@ -29,19 +29,11 @@ public enum BusinessFormKey
     /** 兼容现有菜单关联的菜单 ID。 */
     private final Long legacyMenuId;
 
-    /** 流程实例关联的业务表名，仅允许枚举白名单参与动态 SQL。 */
-    private final String businessTable;
-
-    /** 业务表主键列名，仅允许枚举白名单参与动态 SQL。 */
-    private final String businessIdColumn;
-
-    BusinessFormKey(Integer code, String name, Long legacyMenuId, String businessTable, String businessIdColumn)
+    BusinessFormKey(Integer code, String name, Long legacyMenuId)
     {
         this.code = code;
         this.name = name;
         this.legacyMenuId = legacyMenuId;
-        this.businessTable = businessTable;
-        this.businessIdColumn = businessIdColumn;
     }
 
     /** 返回数据库存储编码。 */
@@ -60,18 +52,6 @@ public enum BusinessFormKey
     public Long legacyMenuId()
     {
         return legacyMenuId;
-    }
-
-    /** 返回流程实例可查询的业务表名；为空表示当前表单暂未接入范围办理人。 */
-    public String businessTable()
-    {
-        return businessTable;
-    }
-
-    /** 返回流程实例可查询的业务表主键列名；为空表示当前表单暂未接入范围办理人。 */
-    public String businessIdColumn()
-    {
-        return businessIdColumn;
     }
 
     /** 按数值编码解析业务表单。 */

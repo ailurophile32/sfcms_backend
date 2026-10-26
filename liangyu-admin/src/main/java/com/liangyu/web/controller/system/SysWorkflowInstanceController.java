@@ -41,6 +41,14 @@ public class SysWorkflowInstanceController extends BaseController
         return success();
     }
 
+    /** 选人即时校验不写消息、不授予权限；发送接口仍会重新检查全部接收人。 */
+    @PostMapping("/{instanceId}/communicate/validate-recipients")
+    public AjaxResult validateRecipients(@PathVariable Long instanceId, @RequestBody SysWorkflowCommunicateRequest request)
+    {
+        return success(workflowInstanceService.validateWorkflowCommunicationRecipients(instanceId,
+                request == null ? null : request.getRecipientUserIds(), SecurityUtils.getUserId()));
+    }
+
     /** 转办只操作当前登录用户自己的待办，目标用户由服务端校验有效性。 */
     @PostMapping("/{instanceId}/transfer")
     public AjaxResult transfer(@PathVariable Long instanceId, @RequestBody SysWorkflowTransferRequest request)

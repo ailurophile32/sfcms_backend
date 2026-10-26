@@ -209,11 +209,17 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         where del_flag = '0'
           and factory_job_no_capacity is not null
           and factory_job_no_capacity != ''
-          and (#{filter} is null or #{filter} = ''
-               or factory_job_no_capacity like concat('%', #{filter}, '%')
-               or project_name like concat('%', #{filter}, '%'))
         group by factory_job_no_capacity
         having count(*) = 1
+          <!-- 唯一性必须按全部有效协议判断，防止搜索/产品类型筛掉重复协议中的另一条。 -->
+          and (#{filter} is null or #{filter} = ''
+               or factory_job_no_capacity like concat('%', #{filter}, '%')
+               or max(project_name) like concat('%', #{filter}, '%'))
+          <if test="productType != null">
+              <!-- 去除 Java trim 同范围的首尾字符，再按字节比较，避免默认排序规则忽略大小写。 -->
+              and cast(regexp_replace(max(product_type), '^[\\x00-\\x20]+|[\\x00-\\x20]+$', '') as binary)
+                  = cast(#{productType} as binary)
+          </if>
         order by max(update_time) desc, max(agreement_id) desc
         limit #{offset}, #{pageSize}
     </select>

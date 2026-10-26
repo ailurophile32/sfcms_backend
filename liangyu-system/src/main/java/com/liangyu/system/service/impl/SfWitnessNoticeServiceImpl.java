@@ -41,6 +41,7 @@ import com.liangyu.system.service.ISfDictDataService;
 import com.liangyu.system.service.ISfWitnessNoticeService;
 import com.liangyu.system.service.ISfSupplierWitnessPlanService;
 import com.liangyu.system.service.ISysFormCodeService;
+import com.liangyu.system.service.ISysWorkflowConfigService;
 import com.liangyu.system.service.ISysNotificationService;
 import com.liangyu.system.service.ISysWorkflowInstanceService;
 import java.util.ArrayList;
@@ -172,6 +173,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
     }
 
     private static final Integer FORM_KEY = BusinessFormKey.WITNESS_NOTICE.code();
+
     private static final Integer INTERNAL_FORM_KEY = BusinessFormKey.INTERNAL_WITNESS_PLAN.code();
     private static final Integer SOURCE_READY = SfInternalWitnessPlanStatus.NOTICE_READY.getCode();
     private static final Integer SOURCE_WAIT_EXECUTION = SfInternalWitnessPlanStatus.WAIT_EXECUTION.getCode();
@@ -205,6 +207,9 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
     private ISysWorkflowInstanceService workflowInstanceService;
 
     @Autowired
+    private ISysWorkflowConfigService workflowConfigService;
+
+    @Autowired
     private ISysFormCodeService formCodeService;
 
     @Autowired
@@ -224,6 +229,19 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
     @Override
     public JSONObject selectWitnessNoticeMeta(boolean includeWorkflow, Long userId)
     {
+        JSONObject data = witnessNoticeOptions();
+        data.put("initialCanOperate", canStartWorkflow(userId));
+        data.put("firstNodeHasAssignees", workflowInstanceService.hasFirstNodeAssignees(FORM_KEY));
+        if (includeWorkflow)
+        {
+            data.put("workflowNodes", workflowNodes(readEnabledNodesOrEmpty()));
+        }
+        return data;
+    }
+
+    /** 业务选项本身只读；未落库预填页不能经普通meta触发工作流快照自动发布。 */
+    private JSONObject witnessNoticeOptions()
+    {
         JSONObject data = new JSONObject();
         data.put("yesNoOptions", SfWitnessNoticeYesNo.options());
         data.put("reNotifyDefault", SfWitnessNoticeYesNo.NO.getCode());
@@ -233,8 +251,6 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         data.put("statusOptions", SfWitnessNoticeStatus.options());
         data.put("terminalStatuses", SfWitnessNoticeStatus.terminalStatuses());
         data.put("stageOptions", SfWitnessNoticeStage.options());
-        data.put("initialCanOperate", canStartWorkflow(userId));
-        data.put("firstNodeHasAssignees", workflowInstanceService.hasFirstNodeAssignees(FORM_KEY));
         data.put("categoryTypeOptions", options(new Object[][] { { "厂内见证", 0 }, { "供方见证", 1 } }));
         data.put("productTypeOptions", options(new Object[][] { { "常规", 0 }, { "核电", 1 } }));
         data.put("menuId", BusinessFormKey.WITNESS_NOTICE.legacyMenuId());
@@ -251,11 +267,6 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         data.put("workAreaOptions", dictOptions(WORK_AREA_DICT));
         data.put("witnessResultOptions", options(new Object[][] { { "合格", 1 }, { "不合格", 2 }, { "待处理", 3 } }));
         data.put("auditResultOptions", options(new Object[][] { { "通过", 1 }, { "退回", 2 } }));
-        if (includeWorkflow)
-        {
-            JSONArray nodes = readEnabledNodesOrEmpty();
-            data.put("workflowNodes", workflowNodes(nodes));
-        }
         return data;
     }
 
@@ -700,26 +711,172 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public SfWitnessNotice createFromInternalPlanWorkflowTask(Long planId, String operName, Long userId)
+    public SfWitnessNotice createFromInternalPlanWorkflowTask(Long planId, SfWitnessNotice incoming,
+            String operName, Long userId)
     {
         SfInternalWitnessPlan source = requireLockedInternalPlan(planId);
-        SfWitnessNotice exists = witnessNoticeMapper.selectOngoingWitnessNoticeByInternalPlanId(planId);
-        SysWorkflowInstance instance = workflowInstanceService.selectWorkflowInstanceByBusiness(INTERNAL_FORM_KEY,
-                planId);
-        if (exists != null)
+        SysWorkflowInstance instance = requireInternalWorkflowTask(source, userId);
+        SfWitnessNotice notice = insertWorkflowTaskEntry(source, incoming, operName);
+        finishInternalWorkflowTask(source, instance, userId, operName);
+        return selectWitnessNoticeById(notice.getNoticeId(), userId);
+    }
+
+    /** 打开待办只准备表单，既不占用单号，也不改变来源任务或关联状态。 */
+    @Override
+    public JSONObject prepareFromInternalPlanWorkflowTask(Long planId, String operName, Long userId)
+    {
+        SfInternalWitnessPlan source = witnessNoticeMapper.selectInternalWitnessPlanById(planId);
+        requireInternalWorkflowTask(source, userId);
+        SfWitnessNotice notice = inheritSource(source);
+        notice.setInternalPlanId(planId);
+        notice.setCreateBy(operName);
+        fillLabels(notice);
+        fillSourcePlanText(notice);
+        JSONObject context;
+        try
         {
+            context = workflowInstanceService.prepareUnstartedWorkflow(FORM_KEY, userId, true);
+        }
+        catch (ServiceException error)
+        {
+            // 停用或缺少配置仍能保存普通草稿；默认文档模板不能授予提交权限。
+            context = new JSONObject();
+            context.put("nodes", readNodes(workflowConfigService.buildWorkflowConfigDraft(
+                    BusinessFormKey.WITNESS_NOTICE.legacyMenuId()).getConfigJson()));
+            context.put("canOperate", false);
+            JSONObject action = new JSONObject();
+            action.put("code", "submit");
+            action.put("label", "提交");
+            action.put("visible", true);
+            action.put("enabled", false);
+            action.put("disabledReason", error.getMessage());
+            JSONArray actions = new JSONArray();
+            actions.add(action);
+            JSONObject runtime = new JSONObject();
+            runtime.put("actions", actions);
+            context.put("runtimeActions", runtime);
+        }
+        JSONArray nodes = context.getJSONArray("nodes");
+        notice.setWorkflowNodes(workflowNodes(nodes));
+        notice.setCanOperate(context.getBoolean("canOperate"));
+        enrichWorkflowButtons(notice, nodes, 0);
+        if (!nodes.isEmpty())
+        {
+            notice.setCurrentNodeCode(nodes.getJSONObject(0).getString("nodeCode"));
+            JSONArray assignees = nodes.getJSONObject(0).getJSONArray("assignees");
+            if (assignees != null)
+            {
+                List<Long> ids = new ArrayList<>();
+                List<String> names = new ArrayList<>();
+                for (int i = 0; i < assignees.size(); i++)
+                {
+                    JSONObject person = assignees.getJSONObject(i);
+                    ids.add(person.getLong("userId"));
+                    names.add(firstNotBlank(person.getString("nickName"), person.getString("userName")));
+                }
+                notice.setCurrentAssigneeIds(ids);
+                notice.setCurrentAssigneeName(String.join("、", names));
+            }
+        }
+        JSONObject result = new JSONObject();
+        result.put("notice", notice);
+        result.put("runtimeActions", context.getJSONObject("runtimeActions"));
+        result.put("firstNodeHasAssignees", context.getBoolean("firstNodeHasAssignees"));
+        JSONObject meta = witnessNoticeOptions();
+        meta.put("firstNodeHasAssignees", context.getBoolean("firstNodeHasAssignees"));
+        meta.put("initialCanOperate", context.getBoolean("canOperate"));
+        result.put("meta", meta);
+        return result;
+    }
+
+    /** 未落库通知不借用来源计划ID充当通知业务ID。 */
+    @Override
+    public JSONObject previewInternalPlanWorkflowTaskSubmit(Long planId, Long userId)
+    {
+        requireInternalWorkflowTask(witnessNoticeMapper.selectInternalWitnessPlanById(planId), userId);
+        return workflowInstanceService.previewStartSubmit(FORM_KEY, userId, true);
+    }
+
+    /** 两个流程的写入同事务提交；任一权限、必填或推进失败都不能留下半张通知。 */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public SfWitnessNotice submitFromInternalPlanWorkflowTask(Long planId, SfWitnessNotice incoming,
+            String operName, Long userId)
+    {
+        SfInternalWitnessPlan source = requireLockedInternalPlan(planId);
+        SysWorkflowInstance instance = requireInternalWorkflowTask(source, userId);
+        SfWitnessNotice notice = insertWorkflowTaskEntry(source, incoming, operName);
+        SfWitnessNotice submitted = submitWitnessNotice(notice.getNoticeId(), notice, operName, userId, true);
+        finishInternalWorkflowTask(source, instance, userId, operName);
+        return submitted;
+    }
+
+    /** 来源待办权限独立于通知首节点权限，且所有写入前必须重新校验。 */
+    private SysWorkflowInstance requireInternalWorkflowTask(SfInternalWitnessPlan source, Long userId)
+    {
+        if (source == null) throw new ServiceException("厂内见证计划不存在");
+        if (witnessNoticeMapper.selectOngoingWitnessNoticeByInternalPlanId(source.getPlanId()) != null)
             throw new ServiceException("已有进行中的见证通知单，不能再次发起");
-        }
-        if (!Integer.valueOf(SOURCE_READY).equals(source.getPlanStatus()))
-        {
-            throw new ServiceException("请选择待发通知单状态的厂内见证计划");
-        }
-        if (instance == null
-                || !Integer.valueOf(WorkflowInstanceStatus.RUNNING.getCode()).equals(instance.getInstanceStatus()))
-        {
+        requireCandidatePlanStatus(source);
+        SysWorkflowInstance instance = workflowInstanceService.selectWorkflowInstanceByBusiness(
+                INTERNAL_FORM_KEY, source.getPlanId());
+        if (instance == null || !Integer.valueOf(WorkflowInstanceStatus.RUNNING.getCode()).equals(instance.getInstanceStatus()))
             throw new ServiceException("厂内见证计划当前没有可办理的待发通知单流程任务");
+        requireInternalNoticeNode(instance, userId);
+        return instance;
+    }
+
+    /** 仅接收通知首节点可编辑字段；来源身份、后续节点、流程和审计字段全部由后端确定。 */
+    private SfWitnessNotice insertWorkflowTaskEntry(SfInternalWitnessPlan source, SfWitnessNotice incoming, String operName)
+    {
+        SfWitnessNotice notice = inheritSource(source);
+        if (incoming != null)
+        {
+            notice.setCategoryType(incoming.getCategoryType());
+            notice.setProductType(incoming.getProductType());
+            notice.setIsNuclear(incoming.getIsNuclear());
+            notice.setComponentName(incoming.getComponentName());
+            notice.setJobNo(incoming.getJobNo());
+            notice.setSupplierName(incoming.getSupplierName());
+            notice.setWitnessPoint(incoming.getWitnessPoint());
+            notice.setPlanProcess(incoming.getPlanProcess());
+            notice.setWitnessDate(incoming.getWitnessDate());
+            notice.setNoticeDate(incoming.getNoticeDate());
+            notice.setWorkArea(incoming.getWorkArea());
+            JSONObject form = parseJsonObject(incoming.getFormJson(), "见证通知表单");
+            form.keySet().retainAll(Set.of("witnessLocation", "onsiteContacts", "mqcpNo", "contactPhone"));
+            notice.setFormJson(form.toJSONString());
+            JSONArray attachments = JSON.parseArray(notice.getAttachmentJson());
+            attachments.removeIf(value -> value instanceof JSONObject item && "notice_entry".equals(item.getString("sectionKey")));
+            if (incoming.getAttachmentJson() != null)
+            {
+                JSONArray uploaded = JSON.parseArray(normalizeJsonArray(incoming.getAttachmentJson(), "附件信息"));
+                for (int i = 0; i < uploaded.size(); i++)
+                {
+                    JSONObject item = uploaded.getJSONObject(i);
+                    if (item != null && "notice_entry".equals(item.getString("sectionKey"))) attachments.add(item);
+                }
+            }
+            notice.setAttachmentJson(attachments.toJSONString());
+            notice.setWorkflowOpinion(incoming.getWorkflowOpinion());
+            notice.setAdditionalTargetAssigneeIds(incoming.getAdditionalTargetAssigneeIds());
         }
-        return createFromInternalPlanWorkflowTask(source, instance, operName, userId);
+        notice.setInternalPlanId(source.getPlanId());
+        notice.setActiveKey("IWP:" + source.getPlanId());
+        notice.setCreateBy(operName);
+        normalize(notice);
+        notice.setNoticeNo(formCodeService.nextCode(FORM_KEY, operName));
+        witnessNoticeMapper.insertWitnessNotice(notice);
+        return notice;
+    }
+
+    /** 保存草稿和直接提交都算完成来源办理，通知实例则只由首次提交创建。 */
+    private void finishInternalWorkflowTask(SfInternalWitnessPlan source, SysWorkflowInstance instance,
+            Long userId, String operName)
+    {
+        workflowInstanceService.advanceWorkflowInstance(instance.getInstanceId(), currentNodeIndex(instance),
+                WorkflowAction.GENERATE_NOTICE.getCode(), userId, operName, null, operName);
+        reconcileInternalPlanNoticeState(source.getPlanId(), operName);
     }
 
     /** 创建草稿与完成来源计划节点必须同事务，避免出现有通知单但待办仍未办结。 */

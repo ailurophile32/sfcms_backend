@@ -44,7 +44,16 @@ public interface ISfWitnessNoticeService
     SfWitnessNotice reopenFromInternalPlan(Long planId, String operName, Long userId);
 
     /** 从厂内计划待发通知单节点按计划当前值创建新草稿，并在同一事务完成来源节点。 */
-    SfWitnessNotice createFromInternalPlanWorkflowTask(Long planId, String operName, Long userId);
+    SfWitnessNotice createFromInternalPlanWorkflowTask(Long planId, SfWitnessNotice incoming, String operName, Long userId);
+
+    /** 待办只读预填，未保存退出不产生通知记录。 */
+    JSONObject prepareFromInternalPlanWorkflowTask(Long planId, String operName, Long userId);
+
+    /** 预览未落库通知的首次提交。 */
+    JSONObject previewInternalPlanWorkflowTaskSubmit(Long planId, Long userId);
+
+    /** 原子生成通知、首次提交并办结来源待办。 */
+    SfWitnessNotice submitFromInternalPlanWorkflowTask(Long planId, SfWitnessNotice incoming, String operName, Long userId);
 
     /** 按供方见证计划当前版本幂等创建或返回有效通知草稿。 */
     SfWitnessNotice createFromSupplierPlan(Long planId, String operName, Long userId);
