@@ -26,7 +26,8 @@ public class SysAuthAuditService
     private final CurrentViewExportColumnTitleResolver titles;
     private static final Map<String, String> SORT_COLUMNS = Map.of(
         "nickName","nick_name","eventType","event_type","loginMethod","login_method",
-        "ipAddress","ip_address","clientInfo","client_info","occurredAt","occurred_at","status","status");
+        "ipAddress","ip_address","clientInfo","client_info","occurredAt","occurred_at","status","status",
+        "userName","user_name","failureReason","failure_reason");
 
     /** 追加已由认证边界构造的事件；异常交由边界隔离，不开启覆盖认证事务的事务。 */
     public void append(SysAuthAudit record) { mapper.insert(record); }

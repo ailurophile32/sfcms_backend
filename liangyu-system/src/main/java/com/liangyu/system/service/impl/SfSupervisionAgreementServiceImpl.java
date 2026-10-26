@@ -467,6 +467,20 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
                 Comparator.nullsLast(Integer::compareTo));
             case "supplierWitnessCount" -> Comparator.comparing(SfSupervisionAgreement::getSupplierWitnessCount,
                 Comparator.nullsLast(Integer::compareTo));
+            case "sourceFileName" -> Comparator.comparing(SfSupervisionAgreement::getSourceFileName,
+                Comparator.nullsLast(String::compareTo));
+            case "remindStatus" -> Comparator.comparing(SfSupervisionAgreement::getRemindStatus,
+                Comparator.nullsLast(String::compareTo));
+            case "createTime" -> Comparator.comparing(SfSupervisionAgreement::getCreateTime,
+                Comparator.nullsLast(Comparator.naturalOrder()));
+            case "updateTime" -> Comparator.comparing(SfSupervisionAgreement::getUpdateTime,
+                Comparator.nullsLast(Comparator.naturalOrder()));
+            case "remark" -> Comparator.comparing(SfSupervisionAgreement::getRemark,
+                Comparator.nullsLast(String::compareTo));
+            case "createBy" -> Comparator.comparing(SfSupervisionAgreement::getCreateBy,
+                Comparator.nullsLast(String::compareTo));
+            case "updateBy" -> Comparator.comparing(SfSupervisionAgreement::getUpdateBy,
+                Comparator.nullsLast(String::compareTo));
             default -> throw badRequest("当前列表不支持排序字段：" + orderByColumn);
         };
         if ("descending".equalsIgnoreCase(isAsc) || "desc".equalsIgnoreCase(isAsc))

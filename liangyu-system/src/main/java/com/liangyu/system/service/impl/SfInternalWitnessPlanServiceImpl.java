@@ -552,6 +552,14 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
                 Comparator.nullsLast(Integer::compareTo));
             case "planStatus" -> Comparator.comparing(SfInternalWitnessPlan::getPlanStatus,
                 Comparator.nullsLast(Integer::compareTo));
+            case "isNuclear" -> Comparator.comparing(SfInternalWitnessPlan::getIsNuclear,
+                Comparator.nullsLast(Integer::compareTo));
+            case "workAreaValue" -> Comparator.comparing(SfInternalWitnessPlan::getWorkAreaValue,
+                Comparator.nullsLast(String::compareTo));
+            case "isAb" -> Comparator.comparing(SfInternalWitnessPlan::getIsAb,
+                Comparator.nullsLast(Integer::compareTo));
+            case "updateTime" -> Comparator.comparing(SfInternalWitnessPlan::getUpdateTime,
+                Comparator.nullsLast(Date::compareTo));
             default -> throw badRequest("当前列表不支持排序字段：" + orderByColumn);
         };
         if (isDescending(isAsc))

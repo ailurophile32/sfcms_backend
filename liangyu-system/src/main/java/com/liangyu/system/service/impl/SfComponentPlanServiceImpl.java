@@ -690,6 +690,12 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
                 Comparator.nullsLast(String::compareTo));
             case "updateTime" -> Comparator.comparing(SfComponentPlan::getUpdateTime,
                 Comparator.nullsLast(Date::compareTo));
+            case "createTime" -> Comparator.comparing(SfComponentPlan::getCreateTime,
+                Comparator.nullsLast(Date::compareTo));
+            case "createBy" -> Comparator.comparing(SfComponentPlan::getCreateBy,
+                Comparator.nullsLast(String::compareTo));
+            case "updateBy" -> Comparator.comparing(SfComponentPlan::getUpdateBy,
+                Comparator.nullsLast(String::compareTo));
             default -> throw badRequest("当前主列表不支持排序字段：" + orderByColumn);
         };
         if (isDescending(isAsc))
@@ -719,6 +725,12 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
                 Comparator.nullsLast(Date::compareTo));
             case "workArea" -> Comparator.comparing(SfComponentPlanDetail::getWorkArea,
                 Comparator.nullsLast(String::compareTo));
+            case "remark" -> Comparator.comparing(SfComponentPlanDetail::getRemark,
+                Comparator.nullsLast(String::compareTo));
+            case "updateTime" -> Comparator.comparing(SfComponentPlanDetail::getUpdateTime,
+                Comparator.nullsLast(Date::compareTo));
+            case "createTime" -> Comparator.comparing(SfComponentPlanDetail::getCreateTime,
+                Comparator.nullsLast(Date::compareTo));
             default -> throw badRequest("当前明细不支持排序字段：" + orderByColumn);
         };
         if (isDescending(isAsc))

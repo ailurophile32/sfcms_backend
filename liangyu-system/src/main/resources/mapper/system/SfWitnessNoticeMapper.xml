@@ -197,6 +197,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <when test="params.exportOrderByColumn == 'witnessDate'">n.witness_date</when>
             <when test="params.exportOrderByColumn == 'progress'">n.progress</when>
             <when test="params.exportOrderByColumn == 'stage'">n.stage</when>
+            <when test="params.exportOrderByColumn == 'status'">n.status</when>
+            <when test="params.exportOrderByColumn == 'updateTime'">n.update_time</when>
             <otherwise>n.notice_id</otherwise>
         </choose>
         <choose>

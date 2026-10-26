@@ -901,6 +901,11 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
             case "manufacturingPlanCount" -> comparingCurrentView(SfDispatchPlan::getManufacturingPlanCount,
                 Integer::compareTo, descending);
             case "createTime" -> comparingCurrentView(SfDispatchPlan::getCreateTime, Date::compareTo, descending);
+            case "meetingDate" -> comparingCurrentView(SfDispatchPlan::getMeetingDate, Date::compareTo, descending);
+            case "remark" -> comparingCurrentView(SfDispatchPlan::getRemark, String::compareTo, descending);
+            case "updateTime" -> comparingCurrentView(SfDispatchPlan::getUpdateTime, Date::compareTo, descending);
+            case "createBy" -> comparingCurrentView(SfDispatchPlan::getCreateBy, String::compareTo, descending);
+            case "updateBy" -> comparingCurrentView(SfDispatchPlan::getUpdateBy, String::compareTo, descending);
             default -> throw badRequest("当前主列表不支持排序字段：" + orderByColumn);
         };
         return comparator.thenComparing(SfDispatchPlan::getPlanId, Comparator.nullsLast(Long::compareTo));
@@ -921,6 +926,9 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
             case "witnessPlanStatus" -> comparingCurrentView(SfDispatchPlanDetail::getWitnessPlanStatus,
                 Integer::compareTo, descending);
             case "workArea" -> comparingCurrentView(SfDispatchPlanDetail::getWorkArea, String::compareTo, descending);
+            case "remark" -> comparingCurrentView(SfDispatchPlanDetail::getRemark, String::compareTo, descending);
+            case "updateTime" -> comparingCurrentView(SfDispatchPlanDetail::getUpdateTime, Date::compareTo, descending);
+            case "createTime" -> comparingCurrentView(SfDispatchPlanDetail::getCreateTime, Date::compareTo, descending);
             default -> throw badRequest("当前明细不支持排序字段：" + orderByColumn);
         };
         return comparator.thenComparing(SfDispatchPlanDetail::getDetailId, Comparator.nullsLast(Long::compareTo));
