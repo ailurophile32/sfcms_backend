@@ -159,6 +159,9 @@ public interface ISysWorkflowInstanceService
     /** Lists communication messages for an instance. */
     List<SysWorkflowMessage> selectWorkflowMessagesByInstanceId(Long instanceId, Long userId);
 
+    /** 按实例所属菜单的已有查看权限只读校验接收人，返回无效用户 ID 与提示。 */
+    JSONObject validateWorkflowCommunicationRecipients(Long instanceId, List<Long> recipientUserIds, Long userId);
+
     /** 查询当前用户的流程待办通知。 */
     List<SysWorkflowTask> selectPendingTaskNotices(Long userId);
 

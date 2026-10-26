@@ -3,6 +3,9 @@ package com.liangyu.system.service.impl;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.liangyu.common.constant.Constants;
+import com.liangyu.common.constant.UserConstants;
+import com.liangyu.common.core.domain.entity.SysMenu;
 import com.liangyu.common.core.domain.entity.SysUser;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.StringUtils;
@@ -40,6 +43,8 @@ import com.liangyu.system.mapper.SysWorkflowLogMapper;
 import com.liangyu.system.mapper.SysWorkflowMessageMapper;
 import com.liangyu.system.mapper.SysWorkflowTaskMapper;
 import com.liangyu.system.service.ISysWorkflowInstanceService;
+import com.liangyu.system.service.ISysMenuService;
+import com.liangyu.system.service.IWorkflowDynamicPermissionService;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -50,7 +55,9 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -112,6 +119,13 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     private final SysWorkflowLogMapper workflowLogMapper;
 
     private final SysWorkflowMessageMapper workflowMessageMapper;
+
+    @Autowired
+    private ISysMenuService menuService;
+
+    // 动态查看权限会反查实例服务；按需获取，避免构造时形成循环依赖。
+    @Autowired
+    private ObjectProvider<IWorkflowDynamicPermissionService> dynamicPermissionService;
 
     private final SysWorkflowBusinessScopeMapper workflowBusinessScopeMapper;
 
@@ -1338,12 +1352,10 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         boolean running = instance != null
                 && Integer.valueOf(WorkflowInstanceStatus.RUNNING.getCode()).equals(instance.getInstanceStatus());
         SysWorkflowTask pendingTask = running ? selectPendingTask(instance, userId) : null;
-        SysWorkflowTask rawPendingTask = running ? selectRawPendingTask(instance, userId) : null;
         boolean pendingAssignee = pendingTask != null;
-        boolean messageRecipient = instance != null
-                && hasWorkflowMessageRecipient(instance.getInstanceId(), userId);
-        // 沟通不推进流程节点；RCA 协填人员与普通办理人均保留节点沟通权限，与沟通发送接口一致。
-        boolean canCommunicate = rawPendingTask != null || messageRecipient;
+        // 沟通只要求已有菜单查看权限，不授予办理人身份，也不影响其它流程动作。
+        boolean canCommunicate = running && canViewWorkflowMenu(formKey,
+                userId == null ? null : userMapper.selectUserById(userId));
         boolean starterSubmit = running && isStarterSubmitWithoutTask(instance, WORKFLOW_ACTION_SUBMIT);
 
         JSONObject result = new JSONObject();
@@ -1360,8 +1372,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         {
             appendSubmitRuntimeAction(actions, current, instance, listMore, pendingAssignee || starterSubmit);
         }
-        appendCommunicateRuntimeAction(actions, current, instance != null, running, canCommunicate,
-                messageRecipient);
+        appendCommunicateRuntimeAction(actions, current, instance != null, running, canCommunicate);
         appendPendingRuntimeAction(actions, current, WORKFLOW_ACTION_REJECT,
                 workflowActionLabel(WORKFLOW_ACTION_REJECT), running, pendingAssignee,
                 WORKFLOW_ACTION_VARIANT_DANGER);
@@ -1446,12 +1457,6 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         return effective;
     }
 
-    private boolean hasWorkflowMessageRecipient(Long instanceId, Long userId)
-    {
-        return instanceId != null && userId != null
-                && workflowMessageMapper.existsWorkflowMessageRecipientByInstanceId(instanceId, userId);
-    }
-
     private void appendSubmitRuntimeAction(JSONArray actions, JSONObject current, SysWorkflowInstance instance,
             boolean listMore, boolean canHandle)
     {
@@ -1483,16 +1488,16 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     }
 
     private void appendCommunicateRuntimeAction(JSONArray actions, JSONObject current, boolean hasInstance, boolean running,
-            boolean canCommunicate, boolean messageRecipient)
+            boolean canCommunicate)
     {
-        if (!hasAction(current, WORKFLOW_ACTION_COMMUNICATE) && !messageRecipient)
+        if (!hasAction(current, WORKFLOW_ACTION_COMMUNICATE))
         {
             return;
         }
         // 草稿未创建实例与实例终态都不可沟通，但提示要分别说明真实阻断原因。
         appendRuntimeAction(actions, WORKFLOW_ACTION_COMMUNICATE, workflowActionLabel(WORKFLOW_ACTION_COMMUNICATE),
                 running && canCommunicate,
-                running ? (canCommunicate ? "" : "当前用户不是该节点办理人")
+                running ? (canCommunicate ? "" : "当前用户没有该流程所在菜单的查看权限")
                         : hasInstance ? "流程实例已结束，不能继续沟通" : "请先发起流程后再沟通",
                 WORKFLOW_ACTION_PLACEMENT_MORE, WORKFLOW_ACTION_VARIANT_DEFAULT, null);
     }
@@ -2205,11 +2210,12 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         SysWorkflowTask task = workflowTaskMapper.selectPendingWorkflowTask(instance.getInstanceId(),
                 instance.getCurrentNodeRound(), operatorUserId, RECORD_TYPE_TASK,
                 WorkflowTaskStatus.PENDING.getCode(), NOTIFY_STATUS_ACTIVE);
-        if (task == null && !hasWorkflowMessageRecipient(instance.getInstanceId(), operatorUserId))
-        {
-            throw new ServiceException("当前用户不是该节点办理人，也不是该流程沟通接收人");
-        }
+        requireWorkflowMenuView(instance, operatorUserId);
         String normalizedContent = normalizeMessageContent(content);
+        // 接收人授权必须先于任何消息写入，不能借本次消息自动获得查看权限。
+        JSONObject validation = validateMessageRecipients(instance, recipientUserIds);
+        if (!validation.getJSONArray("invalidUserIds").isEmpty())
+            throw new ServiceException(validation.getString("message"));
         List<SysUser> recipients = resolveMessageRecipients(recipientUserIds);
         SysWorkflowMessage replyToMessage = resolveReplyToMessage(instance.getInstanceId(), replyToMessageId);
 
@@ -2283,12 +2289,90 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     public List<SysWorkflowMessage> selectWorkflowMessagesByInstanceId(Long instanceId, Long userId)
     {
         SysWorkflowInstance instance = requireExisting(instanceId);
-        if (userId != null && !workflowMessageMapper.existsWorkflowMessageViewer(instanceId, userId)
-                && !isWorkflowManager(instance.getFormKey(), userId))
-        {
-            throw new ServiceException("\u5f53\u524d\u7528\u6237\u65e0\u6743\u67e5\u770b\u6d41\u7a0b\u7559\u8a00");
-        }
+        // userId 为空仅供已完成业务详情鉴权的内部历史聚合调用。
+        if (userId != null) requireWorkflowMenuView(instance, userId);
         return workflowMessageMapper.selectWorkflowMessagesByInstanceId(instanceId, userId);
+    }
+
+    /** 只读校验沟通接收人；前端预检与最终发送共用同一授权边界。 */
+    @Override
+    public JSONObject validateWorkflowCommunicationRecipients(Long instanceId, List<Long> recipientUserIds, Long userId)
+    {
+        SysWorkflowInstance instance = requireExisting(instanceId);
+        requireWorkflowMenuView(instance, userId);
+        return validateMessageRecipients(instance, recipientUserIds);
+    }
+
+    private void requireWorkflowMenuView(SysWorkflowInstance instance, Long userId)
+    {
+        if (!canViewWorkflowMenu(normalizeInstanceFormKey(instance),
+                userId == null ? null : userMapper.selectUserById(userId)))
+            throw new ServiceException("当前用户没有该流程所在菜单的查看权限");
+    }
+
+    /** 只认可真实查看权限或已存在的动态查看授权，list/edit 权限不替代 query。 */
+    private boolean canViewWorkflowMenu(Integer formKey, SysUser user)
+    {
+        if (!isActiveMessageUser(user)) return false;
+        BusinessFormKey form = BusinessFormKey.fromCode(formKey);
+        SysMenu menu = form == null || form.legacyMenuId() == null ? null
+                : menuService.selectMenuById(form.legacyMenuId());
+        if (menu == null || !UserConstants.NORMAL.equals(menu.getStatus())) return false;
+        if (user.isAdmin() || (user.getRoles() != null && user.getRoles().stream().anyMatch(role ->
+                role != null && role.isAdmin() && UserConstants.ROLE_NORMAL.equals(role.getStatus())))) return true;
+        Set<String> queryPermissions = new LinkedHashSet<>();
+        List<SysMenu> permissionMenus = new ArrayList<>();
+        permissionMenus.add(menu);
+        List<SysMenu> children = menuService.selectMenuChildrenByParentId(menu.getMenuId());
+        if (children != null) permissionMenus.addAll(children);
+        for (SysMenu permissionMenu : permissionMenus)
+        {
+            if (!UserConstants.NORMAL.equals(permissionMenu.getStatus())) continue;
+            if (permissionMenu != menu && !UserConstants.TYPE_BUTTON.equals(permissionMenu.getMenuType())) continue;
+            for (String permission : trim(permissionMenu.getPerms()).split(","))
+            {
+                String queryPermission = trim(permission);
+                if (queryPermission.endsWith(":query")) queryPermissions.add(queryPermission);
+            }
+        }
+        Set<String> permissions = menuService.selectMenuPermsByUserId(user.getUserId());
+        if (permissions != null && (permissions.contains(Constants.ALL_PERMISSION)
+                || queryPermissions.stream().anyMatch(permissions::contains))) return true;
+        // 使用登录同源的只读动态快照，不能调用可能发布流程快照的办理人查询。
+        Set<String> dynamicPermissions = dynamicPermissionService.getObject().selectDynamicPermissions(user.getUserId());
+        return queryPermissions.stream().anyMatch(dynamicPermissions::contains);
+    }
+
+    private boolean isActiveMessageUser(SysUser user)
+    {
+        return user != null && user.getUserId() != null && DEL_FLAG_NORMAL.equals(user.getDelFlag())
+                && UserConstants.NORMAL.equals(user.getStatus()) && "Y".equals(user.getActiveFlag());
+    }
+
+    /** 批量返回无效接收人，允许选人预检只移除不合格人员；发送时仍整体拒绝。 */
+    private JSONObject validateMessageRecipients(SysWorkflowInstance instance, List<Long> recipientUserIds)
+    {
+        if (recipientUserIds == null || recipientUserIds.isEmpty() || recipientUserIds.stream().anyMatch(id -> id == null))
+            throw new ServiceException("请选择有效的沟通对象");
+        Integer formKey = normalizeInstanceFormKey(instance);
+        BusinessFormKey form = BusinessFormKey.fromCode(formKey);
+        List<Long> invalidUserIds = new ArrayList<>();
+        List<String> invalidNames = new ArrayList<>();
+        for (Long userId : new LinkedHashSet<>(recipientUserIds))
+        {
+            SysUser user = userMapper.selectUserById(userId);
+            if (!canViewWorkflowMenu(formKey, user))
+            {
+                invalidUserIds.add(userId);
+                invalidNames.add(user == null ? String.valueOf(userId) : displayUserName(user));
+            }
+        }
+        JSONObject result = new JSONObject();
+        result.put("invalidUserIds", invalidUserIds);
+        if (!invalidUserIds.isEmpty())
+            result.put("message", "沟通对象「" + String.join("、", invalidNames) + "」不存在、已停用或没有「"
+                    + (form == null ? "当前业务" : form.formName()) + "」菜单的查看权限，请重新选择");
+        return result;
     }
 
     @Override
@@ -2694,7 +2778,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         for (Long userId : userIds)
         {
             SysUser user = userMapper.selectUserById(userId);
-            if (user == null || user.getUserId() == null)
+            if (!isActiveMessageUser(user))
             {
                 throw new ServiceException("\u7559\u8a00\u5bf9\u8c61\u4e0d\u5b58\u5728\u6216\u5df2\u505c\u7528\uff1a" + userId);
             }
