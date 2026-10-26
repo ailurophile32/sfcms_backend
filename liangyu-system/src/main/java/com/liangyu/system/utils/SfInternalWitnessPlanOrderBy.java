@@ -26,8 +26,22 @@ public final class SfInternalWitnessPlanOrderBy
             Map.entry("isAb", "p.is_ab"),
             Map.entry("isNuclear", "p.is_nuclear"),
             Map.entry("workAreaValue", "p.work_area_value"),
+            Map.entry("planFinishDate", "p.plan_finish_date"),
+            Map.entry("witnessResult", "p.witness_result"),
+            Map.entry("isOverPoint", "p.is_over_point"),
             Map.entry("matchOffset", "p.match_offset"),
             Map.entry("matchStatus", "p.match_status"),
+            Map.entry("serialNo", "p.serial_no"),
+            Map.entry("witnessNoticeDate", "p.witness_notice_date"),
+            Map.entry("ncrNo", "p.ncr_no"),
+            Map.entry("linkedNoticeNo", "p.linked_notice_no"),
+            Map.entry("linkedWorkOrderNo", "p.linked_work_order_no"),
+            Map.entry("reason", "p.reason"),
+            Map.entry("onlineFlowFlag", "p.online_flow_flag"),
+            Map.entry("remark", "p.remark"),
+            Map.entry("createBy", "p.create_by"),
+            Map.entry("createTime", "p.create_time"),
+            Map.entry("updateBy", "p.update_by"),
             Map.entry("updateTime", "p.update_time"));
 
     private SfInternalWitnessPlanOrderBy()

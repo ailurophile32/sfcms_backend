@@ -148,8 +148,8 @@ class SfCnncQualityPlanChangeCurrentViewExportServiceTest
         assertEquals(Boolean.TRUE, captor.getValue().getParams().get("exportDescending"));
 
         org.mockito.Mockito.clearInvocations(mapper);
-        request.setOrderByColumn("supplierName");
-        assertEquals("当前列表不支持排序字段：supplierName",
+        request.setOrderByColumn("notRegistered");
+        assertEquals("当前列表不支持排序字段：notRegistered",
             assertThrows(ServiceException.class,
                 () -> service.exportCurrentView(new MockHttpServletResponse(), request)).getMessage());
         org.mockito.Mockito.verifyNoInteractions(mapper);

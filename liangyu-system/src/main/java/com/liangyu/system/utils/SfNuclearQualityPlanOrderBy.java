@@ -21,6 +21,13 @@ public final class SfNuclearQualityPlanOrderBy
             Map.entry("status", "display_status"),
             Map.entry("hasChange", "has_change_sort"),
             Map.entry("relatedChangeNo", "latest_change_id"),
+            Map.entry("currentNodeName", "i.current_node_name"),
+            Map.entry("currentAssigneeName", "i.current_assignee_name"),
+            Map.entry("stage", "p.stage"),
+            Map.entry("createBy", "p.create_by"),
+            Map.entry("createTime", "p.create_time"),
+            Map.entry("remark", "p.remark"),
+            Map.entry("updateBy", "p.update_by"),
             Map.entry("updateTime", "p.update_time"));
 
     private static final Map<String, String> VERSION_COLUMNS = Map.ofEntries(

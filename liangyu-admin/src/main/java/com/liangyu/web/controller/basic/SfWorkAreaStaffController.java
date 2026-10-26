@@ -16,10 +16,14 @@ import org.springframework.web.bind.annotation.RestController;
 import com.liangyu.common.annotation.Log;
 import com.liangyu.common.core.controller.BaseController;
 import com.liangyu.common.core.domain.AjaxResult;
+import com.liangyu.common.core.page.PageDomain;
 import com.liangyu.common.core.page.TableDataInfo;
+import com.liangyu.common.core.page.TableSupport;
 import com.liangyu.common.enums.BusinessType;
+import com.liangyu.common.utils.PageUtils;
 import com.liangyu.system.domain.SfWorkAreaStaff;
 import com.liangyu.system.service.ISfWorkAreaStaffService;
+import com.liangyu.system.utils.SfBusinessListOrderBy;
 
 /**
  * 工区人员配置控制器。
@@ -42,7 +46,9 @@ public class SfWorkAreaStaffController extends BaseController
     @GetMapping("/list")
     public TableDataInfo list(SfWorkAreaStaff workAreaStaff)
     {
-        startPage();
+        PageDomain pageDomain = TableSupport.buildPageRequest();
+        PageUtils.startPage(SfBusinessListOrderBy.resolveWorkAreaStaff(
+            pageDomain.getOrderByColumn(), pageDomain.getIsAsc()));
         List<SfWorkAreaStaff> list = workAreaStaffService.selectWorkAreaStaffList(workAreaStaff);
         return getDataTable(list);
     }

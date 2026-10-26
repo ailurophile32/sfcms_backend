@@ -561,8 +561,36 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
                 Comparator.nullsLast(Integer::compareTo));
             case "workAreaValue" -> Comparator.comparing(SfInternalWitnessPlan::getWorkAreaValue,
                 Comparator.nullsLast(String::compareTo));
+            case "planFinishDate" -> Comparator.comparing(SfInternalWitnessPlan::getPlanFinishDate,
+                Comparator.nullsLast(Date::compareTo));
+            case "witnessResult" -> Comparator.comparing(SfInternalWitnessPlan::getWitnessResult,
+                Comparator.nullsLast(Integer::compareTo));
+            case "isOverPoint" -> Comparator.comparing(SfInternalWitnessPlan::getIsOverPoint,
+                Comparator.nullsLast(Integer::compareTo));
             case "isAb" -> Comparator.comparing(SfInternalWitnessPlan::getIsAb,
                 Comparator.nullsLast(Integer::compareTo));
+            case "serialNo" -> Comparator.comparing(SfInternalWitnessPlan::getSerialNo,
+                Comparator.nullsLast(String::compareTo));
+            case "witnessNoticeDate" -> Comparator.comparing(SfInternalWitnessPlan::getWitnessNoticeDate,
+                Comparator.nullsLast(Date::compareTo));
+            case "ncrNo" -> Comparator.comparing(SfInternalWitnessPlan::getNcrNo,
+                Comparator.nullsLast(String::compareTo));
+            case "linkedNoticeNo" -> Comparator.comparing(SfInternalWitnessPlan::getLinkedNoticeNo,
+                Comparator.nullsLast(String::compareTo));
+            case "linkedWorkOrderNo" -> Comparator.comparing(SfInternalWitnessPlan::getLinkedWorkOrderNo,
+                Comparator.nullsLast(String::compareTo));
+            case "reason" -> Comparator.comparing(SfInternalWitnessPlan::getReason,
+                Comparator.nullsLast(String::compareTo));
+            case "onlineFlowFlag" -> Comparator.comparing(SfInternalWitnessPlan::getOnlineFlowFlag,
+                Comparator.nullsLast(Integer::compareTo));
+            case "remark" -> Comparator.comparing(SfInternalWitnessPlan::getRemark,
+                Comparator.nullsLast(String::compareTo));
+            case "createBy" -> Comparator.comparing(SfInternalWitnessPlan::getCreateBy,
+                Comparator.nullsLast(String::compareTo));
+            case "createTime" -> Comparator.comparing(SfInternalWitnessPlan::getCreateTime,
+                Comparator.nullsLast(Date::compareTo));
+            case "updateBy" -> Comparator.comparing(SfInternalWitnessPlan::getUpdateBy,
+                Comparator.nullsLast(String::compareTo));
             case "updateTime" -> Comparator.comparing(SfInternalWitnessPlan::getUpdateTime,
                 Comparator.nullsLast(Date::compareTo));
             default -> throw badRequest("当前列表不支持排序字段：" + orderByColumn);

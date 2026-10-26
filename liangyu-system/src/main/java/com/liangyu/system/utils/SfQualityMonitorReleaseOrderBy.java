@@ -16,6 +16,15 @@ public final class SfQualityMonitorReleaseOrderBy
             Map.entry("releaseConclusion", "r.release_conclusion"),
             Map.entry("enableMonitor", "r.enable_monitor"),
             Map.entry("status", "business_status_order"),
+            Map.entry("manufacturer", "r.manufacturer"),
+            Map.entry("monitorStatus", "r.monitor_status"),
+            Map.entry("stage", "r.stage"),
+            Map.entry("initiator", "r.initiator"),
+            Map.entry("currentAssigneeName", "i.current_assignee_name"),
+            Map.entry("createTime", "r.create_time"),
+            Map.entry("remark", "r.remark"),
+            Map.entry("createBy", "r.create_by"),
+            Map.entry("updateBy", "r.update_by"),
             Map.entry("updateTime", "r.update_time"));
 
     private SfQualityMonitorReleaseOrderBy()

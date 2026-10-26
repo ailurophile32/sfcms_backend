@@ -249,6 +249,13 @@
             <when test="params.exportOrderByColumn == 'workflowStatus'">workflow_status</when>
             <when test="params.exportOrderByColumn == 'createBy'">c.create_by</when>
             <when test="params.exportOrderByColumn == 'createTime'">c.create_time</when>
+            <when test="params.exportOrderByColumn == 'involvesFactoryNcr'">c.involves_factory_ncr</when>
+            <when test="params.exportOrderByColumn == 'factoryNcrNo'">c.factory_ncr_no</when>
+            <when test="params.exportOrderByColumn == 'supervisionOpinion'">c.supervision_opinion</when>
+            <when test="params.exportOrderByColumn == 'currentAssigneeName'">i.current_assignee_name</when>
+            <when test="params.exportOrderByColumn == 'updateTime'">c.update_time</when>
+            <when test="params.exportOrderByColumn == 'remark'">c.remark</when>
+            <when test="params.exportOrderByColumn == 'updateBy'">c.update_by</when>
             <otherwise>c.contact_id</otherwise>
         </choose>
         <choose>

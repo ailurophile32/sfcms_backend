@@ -20,10 +20,13 @@ import com.liangyu.common.annotation.Log;
 import com.liangyu.common.constant.HttpStatus;
 import com.liangyu.common.core.controller.BaseController;
 import com.liangyu.common.core.domain.AjaxResult;
+import com.liangyu.common.core.page.PageDomain;
 import com.liangyu.common.core.page.TableDataInfo;
+import com.liangyu.common.core.page.TableSupport;
 import com.liangyu.common.enums.BusinessType;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.SecurityUtils;
+import com.liangyu.common.utils.PageUtils;
 import com.liangyu.system.service.impl.SfImportDictionaryConfirmationService;
 import com.liangyu.system.domain.SfDispatchPlan;
 import com.liangyu.system.domain.SfDispatchPlanDetail;
@@ -31,6 +34,7 @@ import com.liangyu.system.domain.vo.SfDispatchPlanCurrentViewExportRequest;
 import com.liangyu.system.domain.vo.SfDispatchPlanExportRequest;
 import com.liangyu.system.service.ISfDictDataService;
 import com.liangyu.system.service.ISfDispatchPlanService;
+import com.liangyu.system.utils.SfBusinessListOrderBy;
 
 /**
  * 生产调度计划控制器。
@@ -71,7 +75,9 @@ public class SfDispatchPlanController extends BaseController
     @GetMapping("/list")
     public TableDataInfo list(SfDispatchPlan plan)
     {
-        startPage();
+        PageDomain pageDomain = TableSupport.buildPageRequest();
+        PageUtils.startPage(SfBusinessListOrderBy.resolveDispatchPlan(
+            pageDomain.getOrderByColumn(), pageDomain.getIsAsc()));
         List<SfDispatchPlan> list = dispatchPlanService.selectDispatchPlanList(plan);
         return getDataTable(list);
     }

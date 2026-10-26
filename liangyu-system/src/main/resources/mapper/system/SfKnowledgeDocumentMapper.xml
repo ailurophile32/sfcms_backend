@@ -170,8 +170,22 @@
                     <when test="sortField == 'businessVersion'">d.business_version</when>
                     <when test="sortField == 'deptName'">d.dept_name</when>
                     <when test="sortField == 'publishDate'">d.publish_date</when>
+                    <when test="sortField == 'tags'">(select group_concat(sort_tag.tag_name order by sort_tag.tag_name separator '、') from sf_kb_document_tag sort_tag where sort_tag.document_id = d.document_id and sort_tag.del_flag = '0')</when>
                     <when test="sortField == 'viewCount'">d.view_count</when>
                     <when test="sortField == 'lastModifiedByName'">d.last_modified_by_name</when>
+                    <when test="sortField == 'jobNo'">d.job_no</when>
+                    <when test="sortField == 'witnessPoint'">d.witness_point</when>
+                    <when test="sortField == 'workArea'">d.work_area</when>
+                    <when test="sortField == 'componentName'">d.component_name</when>
+                    <when test="sortField == 'summary'">d.summary</when>
+                    <when test="sortField == 'authorName'">d.author_name</when>
+                    <when test="sortField == 'currentRevisionNo'">d.current_revision_no</when>
+                    <when test="sortField == 'ncrNo'">d.ncr_no</when>
+                    <when test="sortField == 'rcaNo'">d.rca_no</when>
+                    <when test="sortField == 'rcaStatus'">d.rca_status</when>
+                    <when test="sortField == 'createTime'">d.create_time</when>
+                    <when test="sortField == 'createBy'">d.create_by</when>
+                    <when test="sortField == 'updateBy'">d.update_by</when>
                     <otherwise>d.update_time</otherwise>
                 </choose>
                 <choose>

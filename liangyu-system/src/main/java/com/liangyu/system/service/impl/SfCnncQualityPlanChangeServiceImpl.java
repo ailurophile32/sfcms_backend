@@ -235,7 +235,10 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
         }
         String normalizedColumn = switch (requestedColumn)
         {
-            case "changeNo", "qualityPlanName", "qualityPlanNo", "version", "status", "updateTime" ->
+            case "changeNo", "qualityPlanName", "qualityPlanNo", "version", "status", "updateTime",
+                    "supplierName", "qaGrade", "specGrade", "contractNo", "equipmentName", "partName",
+                    "reasonDesc", "categoryProcess", "categoryStandard", "categoryControlPoint", "stage",
+                    "currentNodeName", "currentAssigneeName", "createTime", "remark", "createBy", "updateBy" ->
                 requestedColumn;
             default -> throw badRequest("当前列表不支持排序字段：" + orderByColumn);
         };

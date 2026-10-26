@@ -19,10 +19,13 @@ import com.liangyu.common.annotation.Log;
 import com.liangyu.common.constant.HttpStatus;
 import com.liangyu.common.core.controller.BaseController;
 import com.liangyu.common.core.domain.AjaxResult;
+import com.liangyu.common.core.page.PageDomain;
 import com.liangyu.common.core.page.TableDataInfo;
+import com.liangyu.common.core.page.TableSupport;
 import com.liangyu.common.enums.BusinessType;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.SecurityUtils;
+import com.liangyu.common.utils.PageUtils;
 import com.liangyu.system.service.impl.SfImportDictionaryConfirmationService;
 import com.liangyu.system.domain.SfComponentPlan;
 import com.liangyu.system.domain.SfComponentPlanDetail;
@@ -32,6 +35,7 @@ import com.liangyu.system.domain.vo.SfComponentPlanCurrentViewExportRequest;
 import com.liangyu.system.domain.vo.SfComponentPlanExportRequest;
 import com.liangyu.system.service.ISfComponentPlanService;
 import com.liangyu.system.service.ISfDictDataService;
+import com.liangyu.system.utils.SfBusinessListOrderBy;
 
 /**
  * 部套件计划控制器。
@@ -72,7 +76,9 @@ public class SfComponentPlanController extends BaseController
     @GetMapping("/list")
     public TableDataInfo list(SfComponentPlan plan)
     {
-        startPage();
+        PageDomain pageDomain = TableSupport.buildPageRequest();
+        PageUtils.startPage(SfBusinessListOrderBy.resolveComponentPlan(
+            pageDomain.getOrderByColumn(), pageDomain.getIsAsc()));
         List<SfComponentPlan> list = componentPlanService.selectComponentPlanList(plan);
         return getDataTable(list);
     }

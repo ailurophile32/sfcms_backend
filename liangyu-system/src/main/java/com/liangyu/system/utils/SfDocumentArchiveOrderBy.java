@@ -17,9 +17,31 @@ public final class SfDocumentArchiveOrderBy
             Map.entry("packageId", "p.package_id"),
             Map.entry("jobNo", "p.job_no"),
             Map.entry("projectType", "p.project_type"),
+            Map.entry("projectName", "p.project_name"),
             Map.entry("witnessPointSummary", "p.witness_point_count"),
             Map.entry("fileCountText", "p.uploaded_file_count"),
-            Map.entry("createTime", "p.create_time"));
+            Map.entry("statusLabel", "p.status"),
+            Map.entry("completionRate", "p.completion_rate"),
+            Map.entry("missingItemCount", "p.missing_item_count"),
+            Map.entry("lastUploadTime", "p.last_upload_time"),
+            Map.entry("equipmentType", "p.equipment_type"),
+            Map.entry("componentName", "p.component_name"),
+            Map.entry("planDateRange", "p.plan_start_date"),
+            Map.entry("witnessPointCount", "p.witness_point_count"),
+            Map.entry("hPointCount", pointTypeCountExpression("H")),
+            Map.entry("wPointCount", pointTypeCountExpression("W")),
+            Map.entry("rPointCount", pointTypeCountExpression("R")),
+            Map.entry("expectedFileCount", "p.expected_file_count"),
+            Map.entry("uploadedFileCount", "p.uploaded_file_count"),
+            Map.entry("lastPackageTime", "p.last_package_time"),
+            Map.entry("lastExportTime", "p.last_export_time"),
+            Map.entry("deliveredTime", "p.delivered_time"),
+            Map.entry("deliveredByName", "p.delivered_by_name"),
+            Map.entry("remark", "p.remark"),
+            Map.entry("createTime", "p.create_time"),
+            Map.entry("updateTime", "p.update_time"),
+            Map.entry("createBy", "p.create_by"),
+            Map.entry("updateBy", "p.update_by"));
 
     private static final Map<String, String> CANDIDATE_SORT_COLUMNS = Map.ofEntries(
             Map.entry("jobNo", "job_no"),
@@ -35,6 +57,14 @@ public final class SfDocumentArchiveOrderBy
 
     private SfDocumentArchiveOrderBy()
     {
+    }
+
+    /** 点类型数量来自明细聚合，排序表达式必须在分页前计算，不能使用分页后的 Service 补值。 */
+    private static String pointTypeCountExpression(String pointType)
+    {
+        return "(select coalesce(sum(length(upper(ifnull(ap.witness_point_type, ''))) - "
+                + "length(replace(upper(ifnull(ap.witness_point_type, '')), '" + pointType + "', ''))), 0) "
+                + "from sf_document_archive_point ap where ap.package_id = p.package_id and ap.del_flag = '0')";
     }
 
     /** 返回 PageHelper 可消费的安全排序表达式。 */

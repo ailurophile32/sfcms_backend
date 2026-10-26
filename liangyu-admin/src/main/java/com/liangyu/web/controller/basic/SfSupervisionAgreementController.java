@@ -32,10 +32,13 @@ import com.liangyu.common.config.LiangYuConfig;
 import com.liangyu.common.constant.HttpStatus;
 import com.liangyu.common.core.controller.BaseController;
 import com.liangyu.common.core.domain.AjaxResult;
+import com.liangyu.common.core.page.PageDomain;
 import com.liangyu.common.core.page.TableDataInfo;
+import com.liangyu.common.core.page.TableSupport;
 import com.liangyu.common.enums.BusinessType;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.DateUtils;
+import com.liangyu.common.utils.PageUtils;
 import com.liangyu.common.utils.SecurityUtils;
 import com.liangyu.common.utils.file.FileUploadUtils;
 import com.liangyu.common.utils.file.FileUtils;
@@ -53,6 +56,7 @@ import com.liangyu.system.service.ISfDictDataService;
 import com.liangyu.system.service.ISfSupervisionAgreementService;
 import com.liangyu.system.service.ISfSupervisionAgreementService.ImportRowContext;
 import com.liangyu.system.service.impl.SfImportDictionaryConfirmationService;
+import com.liangyu.system.utils.SfBusinessListOrderBy;
 
 /**
  * 监造协议台账控制器。
@@ -121,7 +125,9 @@ public class SfSupervisionAgreementController extends BaseController
     @GetMapping("/list")
     public TableDataInfo list(SfSupervisionAgreement agreement)
     {
-        startPage();
+        PageDomain pageDomain = TableSupport.buildPageRequest();
+        PageUtils.startPage(SfBusinessListOrderBy.resolveSupervisionAgreement(
+            pageDomain.getOrderByColumn(), pageDomain.getIsAsc()));
         List<SfSupervisionAgreement> list = agreementService.selectSupervisionAgreementList(agreement);
         return getDataTable(list);
     }

@@ -15,6 +15,23 @@ public final class SfCnncQualityPlanChangeOrderBy
             Map.entry("qualityPlanNo", "c.quality_plan_no"),
             Map.entry("version", "c.version"),
             Map.entry("status", "c.status"),
+            Map.entry("supplierName", "c.supplier_name"),
+            Map.entry("qaGrade", "c.qa_grade"),
+            Map.entry("specGrade", "c.spec_grade"),
+            Map.entry("contractNo", "c.contract_no"),
+            Map.entry("equipmentName", "c.equipment_name"),
+            Map.entry("partName", "c.part_name"),
+            Map.entry("reasonDesc", "c.reason_desc"),
+            Map.entry("categoryProcess", "c.category_process"),
+            Map.entry("categoryStandard", "c.category_standard"),
+            Map.entry("categoryControlPoint", "c.category_control_point"),
+            Map.entry("stage", "c.stage"),
+            Map.entry("currentNodeName", "i.current_node_name"),
+            Map.entry("currentAssigneeName", "i.current_assignee_name"),
+            Map.entry("createTime", "c.create_time"),
+            Map.entry("remark", "c.remark"),
+            Map.entry("createBy", "c.create_by"),
+            Map.entry("updateBy", "c.update_by"),
             Map.entry("updateTime", "c.update_time"));
 
     private SfCnncQualityPlanChangeOrderBy()

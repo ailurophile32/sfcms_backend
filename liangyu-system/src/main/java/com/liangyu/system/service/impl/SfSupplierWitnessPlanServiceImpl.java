@@ -1367,7 +1367,7 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
         if (StringUtils.isNotBlank(request.getOrderByColumn()))
         {
             Comparator<SfSupplierWitnessPlan> comparator = exportComparator(request.getOrderByColumn());
-            if ("desc".equalsIgnoreCase(request.getIsAsc()))
+            if ("descending".equalsIgnoreCase(request.getIsAsc()) || "desc".equalsIgnoreCase(request.getIsAsc()))
             {
                 comparator = comparator.reversed();
             }
@@ -1392,6 +1392,23 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
             case "noticeDate" -> Comparator.comparing(SfSupplierWitnessPlan::getNoticeDate, Comparator.nullsLast(Date::compareTo));
             case "ownerName" -> Comparator.comparing(SfSupplierWitnessPlan::getOwnerName, Comparator.nullsLast(String::compareTo));
             case "supplierName" -> Comparator.comparing(SfSupplierWitnessPlan::getSupplierName, Comparator.nullsLast(String::compareTo));
+            case "witnessResult" -> Comparator.comparing(SfSupplierWitnessPlan::getWitnessResult, Comparator.nullsLast(Integer::compareTo));
+            case "supplierContact" -> Comparator.comparing(SfSupplierWitnessPlan::getSupplierContact, Comparator.nullsLast(String::compareTo));
+            case "supplierPhone" -> Comparator.comparing(SfSupplierWitnessPlan::getSupplierPhone, Comparator.nullsLast(String::compareTo));
+            case "supervisionUnit" -> Comparator.comparing(SfSupplierWitnessPlan::getSupervisionUnit, Comparator.nullsLast(String::compareTo));
+            case "supervisionRepresentative" -> Comparator.comparing(SfSupplierWitnessPlan::getSupervisionRepresentative, Comparator.nullsLast(String::compareTo));
+            case "supervisionPhone" -> Comparator.comparing(SfSupplierWitnessPlan::getSupervisionPhone, Comparator.nullsLast(String::compareTo));
+            case "purchaseOwnerName" -> Comparator.comparing(SfSupplierWitnessPlan::getPurchaseOwnerName, Comparator.nullsLast(String::compareTo));
+            case "productStorageDate" -> Comparator.comparing(SfSupplierWitnessPlan::getProductStorageDate, Comparator.nullsLast(Date::compareTo));
+            case "mqcpFlag" -> Comparator.comparing(SfSupplierWitnessPlan::getMqcpFlag, Comparator.nullsLast(Integer::compareTo));
+            case "isNuclear" -> Comparator.comparing(SfSupplierWitnessPlan::getIsNuclear, Comparator.nullsLast(Integer::compareTo));
+            case "currentNoticeNo" -> Comparator.comparing(SfSupplierWitnessPlan::getCurrentNoticeNo, Comparator.nullsLast(String::compareTo));
+            case "actualWitnessDate" -> Comparator.comparing(SfSupplierWitnessPlan::getActualWitnessDate, Comparator.nullsLast(Date::compareTo));
+            case "exceptionNote" -> Comparator.comparing(SfSupplierWitnessPlan::getExceptionNote, Comparator.nullsLast(String::compareTo));
+            case "remark" -> Comparator.comparing(SfSupplierWitnessPlan::getRemark, Comparator.nullsLast(String::compareTo));
+            case "createBy" -> Comparator.comparing(SfSupplierWitnessPlan::getCreateBy, Comparator.nullsLast(String::compareTo));
+            case "createTime" -> Comparator.comparing(SfSupplierWitnessPlan::getCreateTime, Comparator.nullsLast(Date::compareTo));
+            case "updateBy" -> Comparator.comparing(SfSupplierWitnessPlan::getUpdateBy, Comparator.nullsLast(String::compareTo));
             case "updateTime" -> Comparator.comparing(SfSupplierWitnessPlan::getUpdateTime, Comparator.nullsLast(Date::compareTo));
             default -> throw badRequest("不支持的排序字段：" + field);
         };

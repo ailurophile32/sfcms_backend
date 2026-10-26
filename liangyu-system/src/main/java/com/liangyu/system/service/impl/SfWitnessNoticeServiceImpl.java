@@ -412,7 +412,11 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         {
             case "noticeNo", "categoryType", "productType", "componentName", "supplierName",
                     "customerWitness", "isNuclear", "witnessDate", "progress", "stage", "status",
-                    "updateTime" -> requestedColumn;
+                    "jobNo", "projectName", "planBasis", "planProcess", "witnessPoint",
+                    "plannedWitnessDate", "noticeDays", "noticeDate", "workArea", "serialNo",
+                    "supplierWitness", "supplierContact", "supplierPhone", "customerAttendDate",
+                    "witnessResult", "auditResult", "currentNodeName", "currentAssigneeName",
+                    "createBy", "createTime", "remark", "updateBy", "updateTime" -> requestedColumn;
             default -> throw badRequest("当前列表不支持排序字段：" + orderByColumn);
         };
 

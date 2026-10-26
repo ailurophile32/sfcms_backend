@@ -18,16 +18,20 @@ import com.liangyu.common.annotation.Log;
 import com.liangyu.common.core.controller.BaseController;
 import com.liangyu.common.core.domain.AjaxResult;
 import com.liangyu.common.core.domain.entity.SysUser;
+import com.liangyu.common.core.page.PageDomain;
 import com.liangyu.common.core.page.TableDataInfo;
+import com.liangyu.common.core.page.TableSupport;
 import com.liangyu.common.enums.BusinessType;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.SecurityUtils;
+import com.liangyu.common.utils.PageUtils;
 import com.liangyu.system.domain.SfDqtUploadRecord;
 import com.liangyu.system.domain.SfWorkContact;
 import com.liangyu.system.domain.vo.SfDqtUploadIgnoreRequest;
 import com.liangyu.system.domain.vo.SfDqtUploadLinkRequest;
 import com.liangyu.system.enums.SfDqtUploadProcessStatus;
 import com.liangyu.system.service.ISfDqtUploadRecordService;
+import com.liangyu.system.utils.SfBusinessListOrderBy;
 
 /**
  * 电气通手工上传记录控制器。
@@ -53,7 +57,9 @@ public class SfDqtUploadRecordController extends BaseController
     @GetMapping("/list")
     public TableDataInfo list(SfDqtUploadRecord record)
     {
-        startPage();
+        PageDomain pageDomain = TableSupport.buildPageRequest();
+        PageUtils.startPage(SfBusinessListOrderBy.resolveDqtUpload(
+            pageDomain.getOrderByColumn(), pageDomain.getIsAsc()));
         List<SfDqtUploadRecord> rows = uploadRecordService.selectUploadRecordList(record, getUserId(), canHandle());
         return getDataTable(rows);
     }

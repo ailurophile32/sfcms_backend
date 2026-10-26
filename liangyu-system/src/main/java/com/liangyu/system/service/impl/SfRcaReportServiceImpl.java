@@ -196,9 +196,39 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
                     Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER));
             case "compileDate" -> Comparator.comparing(SfRcaReport::getCompileDate,
                     Comparator.nullsLast(Date::compareTo));
+            case "status" -> Comparator.comparing(SfRcaReport::getStatus, Comparator.nullsLast(Integer::compareTo));
+            case "componentName" -> Comparator.comparing(SfRcaReport::getComponentName,
+                    Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER));
+            case "productType" -> Comparator.comparing(SfRcaReport::getProductType,
+                    Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER));
+            case "currentNodeName" -> Comparator.comparing(SfRcaReport::getCurrentNodeName,
+                    Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER));
+            case "jobNo" -> Comparator.comparing(SfRcaReport::getJobNo,
+                    Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER));
+            case "hasNcr" -> Comparator.comparing(SfRcaReport::getHasNcr, Comparator.nullsLast(Integer::compareTo));
+            case "ncrNo" -> Comparator.comparing(SfRcaReport::getNcrNo,
+                    Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER));
+            case "workContactNo" -> Comparator.comparing(SfRcaReport::getWorkContactNo,
+                    Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER));
+            case "problemDescription" -> Comparator.comparing(SfRcaReport::getProblemDescription,
+                    Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER));
+            case "processName" -> Comparator.comparing(SfRcaReport::getProcessName,
+                    Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER));
+            case "witnessPointName" -> Comparator.comparing(SfRcaReport::getWitnessPointName,
+                    Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER));
+            case "currentAssigneeName" -> Comparator.comparing(SfRcaReport::getCurrentAssigneeName,
+                    Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER));
             case "reportId" -> Comparator.comparing(SfRcaReport::getReportId, Comparator.nullsLast(Long::compareTo));
             case "updateTime" -> Comparator.comparing(SfRcaReport::getUpdateTime,
                     Comparator.nullsLast(Date::compareTo));
+            case "createTime" -> Comparator.comparing(SfRcaReport::getCreateTime,
+                    Comparator.nullsLast(Date::compareTo));
+            case "remark" -> Comparator.comparing(SfRcaReport::getRemark,
+                    Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER));
+            case "createBy" -> Comparator.comparing(SfRcaReport::getCreateBy,
+                    Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER));
+            case "updateBy" -> Comparator.comparing(SfRcaReport::getUpdateBy,
+                    Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER));
             default -> throw badRequest("不支持的排序字段：" + key);
         };
         boolean ascending = "ascending".equalsIgnoreCase(direction) || "asc".equalsIgnoreCase(direction);

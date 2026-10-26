@@ -754,7 +754,10 @@ public class SfKnowledgeDocumentServiceImpl implements ISfKnowledgeDocumentServi
         String sortField = switch (trimToEmpty(query.getSortField()))
         {
             case "documentNo", "title", "documentTypeLabel", "productType", "businessVersion", "deptName",
-                    "publishDate", "viewCount", "lastModifiedByName", "updateTime" -> query.getSortField().trim();
+                    "publishDate", "tags", "viewCount", "lastModifiedByName", "updateTime", "jobNo",
+                    "witnessPoint", "workArea", "componentName", "summary", "authorName",
+                    "currentRevisionNo", "ncrNo", "rcaNo", "rcaStatus", "createTime", "createBy",
+                    "updateBy" -> query.getSortField().trim();
             default -> null;
         };
         query.setSortField(sortField);

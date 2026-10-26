@@ -13,7 +13,18 @@ public final class SfSupplierWitnessPlanOrderBy
             Map.entry("plannedWitnessDate", "p.planned_witness_date"),
             Map.entry("noticeDays", "p.notice_work_days"), Map.entry("noticeDate", "p.notice_date"),
             Map.entry("ownerName", "p.owner_name"), Map.entry("supplierName", "p.supplier_name"),
-            Map.entry("planStatus", "p.plan_status"), Map.entry("updateTime", "p.update_time"));
+            Map.entry("planStatus", "p.plan_status"), Map.entry("witnessResult", "p.witness_result"),
+            Map.entry("supplierContact", "p.supplier_contact"), Map.entry("supplierPhone", "p.supplier_phone"),
+            Map.entry("supervisionUnit", "p.supervision_unit"),
+            Map.entry("supervisionRepresentative", "p.supervision_representative"),
+            Map.entry("supervisionPhone", "p.supervision_phone"),
+            Map.entry("purchaseOwnerName", "p.purchase_owner_name"),
+            Map.entry("productStorageDate", "p.product_storage_date"), Map.entry("mqcpFlag", "p.mqcp_flag"),
+            Map.entry("isNuclear", "p.is_nuclear"), Map.entry("currentNoticeNo", "p.current_notice_no"),
+            Map.entry("actualWitnessDate", "p.actual_witness_date"), Map.entry("exceptionNote", "p.exception_note"),
+            Map.entry("remark", "p.remark"), Map.entry("createBy", "p.create_by"),
+            Map.entry("createTime", "p.create_time"), Map.entry("updateBy", "p.update_by"),
+            Map.entry("updateTime", "p.update_time"));
 
     private SfSupplierWitnessPlanOrderBy()
     {

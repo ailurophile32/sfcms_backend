@@ -497,7 +497,9 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         String normalizedColumn = switch (requestedColumn)
         {
             case "contactNo", "subject", "contactScope", "jobNo", "projectName", "problemCategory",
-                    "currentNode", "workflowStatus", "createBy", "createTime" -> requestedColumn;
+                    "currentNode", "workflowStatus", "createBy", "createTime", "involvesFactoryNcr",
+                    "factoryNcrNo", "supervisionOpinion", "currentAssigneeName", "updateTime", "remark",
+                    "updateBy" -> requestedColumn;
             default -> throw badRequest("当前列表不支持排序字段：" + orderByColumn);
         };
 

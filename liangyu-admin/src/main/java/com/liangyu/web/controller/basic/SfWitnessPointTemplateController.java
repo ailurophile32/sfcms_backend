@@ -19,16 +19,20 @@ import org.springframework.web.multipart.MultipartFile;
 import com.liangyu.common.annotation.Log;
 import com.liangyu.common.core.controller.BaseController;
 import com.liangyu.common.core.domain.AjaxResult;
+import com.liangyu.common.core.page.PageDomain;
 import com.liangyu.common.core.page.TableDataInfo;
+import com.liangyu.common.core.page.TableSupport;
 import com.liangyu.common.enums.BusinessType;
 import com.liangyu.common.constant.HttpStatus;
 import com.liangyu.common.exception.ServiceException;
+import com.liangyu.common.utils.PageUtils;
 import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils;
 import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ErrorDetail;
 import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ImportSummary;
 import com.liangyu.system.domain.SfWitnessPointTemplate;
 import com.liangyu.system.domain.vo.SfWitnessPointTemplateCurrentViewExportRequest;
 import com.liangyu.system.service.ISfWitnessPointTemplateService;
+import com.liangyu.system.utils.SfBusinessListOrderBy;
 
 /**
  * 见证点模板明细控制器。
@@ -70,7 +74,9 @@ public class SfWitnessPointTemplateController extends BaseController
     @GetMapping("/list")
     public TableDataInfo list(SfWitnessPointTemplate template)
     {
-        startPage();
+        PageDomain pageDomain = TableSupport.buildPageRequest();
+        PageUtils.startPage(SfBusinessListOrderBy.resolveWitnessPointTemplate(
+            pageDomain.getOrderByColumn(), pageDomain.getIsAsc()));
         List<SfWitnessPointTemplate> list = templateService.selectWitnessPointTemplateList(template);
         return getDataTable(list);
     }

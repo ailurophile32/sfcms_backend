@@ -198,6 +198,28 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <when test="params.exportOrderByColumn == 'progress'">n.progress</when>
             <when test="params.exportOrderByColumn == 'stage'">n.stage</when>
             <when test="params.exportOrderByColumn == 'status'">n.status</when>
+            <when test="params.exportOrderByColumn == 'jobNo'">n.job_no</when>
+            <when test="params.exportOrderByColumn == 'projectName'">n.project_name</when>
+            <when test="params.exportOrderByColumn == 'planBasis'">n.plan_basis</when>
+            <when test="params.exportOrderByColumn == 'planProcess'">n.plan_process</when>
+            <when test="params.exportOrderByColumn == 'witnessPoint'">n.witness_point</when>
+            <when test="params.exportOrderByColumn == 'plannedWitnessDate'">n.planned_witness_date</when>
+            <when test="params.exportOrderByColumn == 'noticeDays'">n.notice_work_days</when>
+            <when test="params.exportOrderByColumn == 'noticeDate'">n.notice_date</when>
+            <when test="params.exportOrderByColumn == 'workArea'">n.work_area</when>
+            <when test="params.exportOrderByColumn == 'serialNo'">n.serial_no</when>
+            <when test="params.exportOrderByColumn == 'supplierWitness'">n.supplier_witness</when>
+            <when test="params.exportOrderByColumn == 'supplierContact'">n.supplier_contact</when>
+            <when test="params.exportOrderByColumn == 'supplierPhone'">n.supplier_phone</when>
+            <when test="params.exportOrderByColumn == 'customerAttendDate'">n.customer_attend_date</when>
+            <when test="params.exportOrderByColumn == 'witnessResult'">n.witness_result</when>
+            <when test="params.exportOrderByColumn == 'auditResult'">n.audit_result</when>
+            <when test="params.exportOrderByColumn == 'currentNodeName'">i.current_node_name</when>
+            <when test="params.exportOrderByColumn == 'currentAssigneeName'">i.current_assignee_name</when>
+            <when test="params.exportOrderByColumn == 'createBy'">n.create_by</when>
+            <when test="params.exportOrderByColumn == 'createTime'">n.create_time</when>
+            <when test="params.exportOrderByColumn == 'remark'">n.remark</when>
+            <when test="params.exportOrderByColumn == 'updateBy'">n.update_by</when>
             <when test="params.exportOrderByColumn == 'updateTime'">n.update_time</when>
             <otherwise>n.notice_id</otherwise>
         </choose>

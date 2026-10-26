@@ -184,6 +184,13 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <when test="params.exportOrderByColumn == 'status'">display_status</when>
             <when test="params.exportOrderByColumn == 'hasChange'">has_change_sort</when>
             <when test="params.exportOrderByColumn == 'relatedChangeNo'">latest_change_id</when>
+            <when test="params.exportOrderByColumn == 'currentNodeName'">i.current_node_name</when>
+            <when test="params.exportOrderByColumn == 'currentAssigneeName'">i.current_assignee_name</when>
+            <when test="params.exportOrderByColumn == 'stage'">p.stage</when>
+            <when test="params.exportOrderByColumn == 'createBy'">p.create_by</when>
+            <when test="params.exportOrderByColumn == 'createTime'">p.create_time</when>
+            <when test="params.exportOrderByColumn == 'remark'">p.remark</when>
+            <when test="params.exportOrderByColumn == 'updateBy'">p.update_by</when>
             <when test="params.exportOrderByColumn == 'updateTime'">p.update_time</when>
             <otherwise>p.plan_id</otherwise>
         </choose>

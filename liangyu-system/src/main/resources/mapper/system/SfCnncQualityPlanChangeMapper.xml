@@ -124,6 +124,23 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <when test="params.exportOrderByColumn == 'qualityPlanNo'">c.quality_plan_no</when>
             <when test="params.exportOrderByColumn == 'version'">c.version</when>
             <when test="params.exportOrderByColumn == 'status'">c.status</when>
+            <when test="params.exportOrderByColumn == 'supplierName'">c.supplier_name</when>
+            <when test="params.exportOrderByColumn == 'qaGrade'">c.qa_grade</when>
+            <when test="params.exportOrderByColumn == 'specGrade'">c.spec_grade</when>
+            <when test="params.exportOrderByColumn == 'contractNo'">c.contract_no</when>
+            <when test="params.exportOrderByColumn == 'equipmentName'">c.equipment_name</when>
+            <when test="params.exportOrderByColumn == 'partName'">c.part_name</when>
+            <when test="params.exportOrderByColumn == 'reasonDesc'">c.reason_desc</when>
+            <when test="params.exportOrderByColumn == 'categoryProcess'">c.category_process</when>
+            <when test="params.exportOrderByColumn == 'categoryStandard'">c.category_standard</when>
+            <when test="params.exportOrderByColumn == 'categoryControlPoint'">c.category_control_point</when>
+            <when test="params.exportOrderByColumn == 'stage'">c.stage</when>
+            <when test="params.exportOrderByColumn == 'currentNodeName'">i.current_node_name</when>
+            <when test="params.exportOrderByColumn == 'currentAssigneeName'">i.current_assignee_name</when>
+            <when test="params.exportOrderByColumn == 'createTime'">c.create_time</when>
+            <when test="params.exportOrderByColumn == 'remark'">c.remark</when>
+            <when test="params.exportOrderByColumn == 'createBy'">c.create_by</when>
+            <when test="params.exportOrderByColumn == 'updateBy'">c.update_by</when>
             <when test="params.exportOrderByColumn == 'updateTime'">c.update_time</when>
             <otherwise>c.change_id</otherwise>
         </choose>

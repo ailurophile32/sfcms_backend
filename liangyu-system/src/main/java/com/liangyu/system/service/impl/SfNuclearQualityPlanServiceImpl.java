@@ -369,7 +369,8 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         {
             case "template", "templateType" -> "templateType";
             case "productType", "projectName", "planTitle", "planNo", "subject", "revision", "status", "updateTime",
-                    "hasChange", "relatedChangeNo" ->
+                    "hasChange", "relatedChangeNo", "currentNodeName", "currentAssigneeName", "stage",
+                    "createBy", "createTime", "remark", "updateBy" ->
                 requestedColumn;
             default -> throw badRequest("当前列表不支持排序字段：" + orderByColumn);
         };
