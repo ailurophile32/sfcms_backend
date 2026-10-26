@@ -8,6 +8,7 @@ public final class SfInternalWitnessPlanOrderBy
 {
     private static final Map<String, String> ORDER_COLUMNS = Map.ofEntries(
             Map.entry("jobNo", "p.job_no"),
+            Map.entry("capacityMw", "p.capacity_mw"),
             Map.entry("projectName", "p.project_name"),
             Map.entry("productType", "p.product_type"),
             Map.entry("planBasis", "p.plan_basis"),

@@ -26,8 +26,12 @@ class JobNoCapacityParserTest
     @Test
     void parsesConfirmedThreeDigitPrefixes()
     {
-        assertEquals(50, JobNoCapacityParser.parse("BN050A30J001"));
+        assertEquals(50, JobNoCapacityParser.parse("AB050A30J001"));
+        assertEquals(50, JobNoCapacityParser.parse("AN050A30J001"));
         assertEquals(50, JobNoCapacityParser.parse("AS050F30B001"));
+        assertEquals(50, JobNoCapacityParser.parse("BB050A30J001"));
+        assertEquals(50, JobNoCapacityParser.parse("BN050A30J001"));
+        assertEquals(50, JobNoCapacityParser.parse("BS050A30J001"));
         assertEquals(300, JobNoCapacityParser.parse("NE300A30L001"));
         assertEquals(300, JobNoCapacityParser.parse("NF300A26P001"));
     }

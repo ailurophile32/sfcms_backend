@@ -5,7 +5,7 @@
 ```text
 sf_internal_witness_plan.job_no
   -> JobNoCapacityParser
-  -> SfInternalWitnessPlan.capacityMw（非持久化）
+  -> sf_internal_witness_plan.capacity_mw（持久化派生值）
   -> 列表 JSON / 详情 JSON / 当前视图导出
   -> 前端“容量值”列
 ```
@@ -28,8 +28,9 @@ sf_internal_witness_plan.job_no
 
 ## 接口与持久化
 
-- `SfInternalWitnessPlan` 增加 `Integer capacityMw`，不进入 MyBatis insert/update，不增加 SQL 字段。
-- Service 在返回行数据及当前视图导出前统一填充该字段。
+- `SfInternalWitnessPlan` 增加 `Integer capacityMw`，由保存边界根据工号计算并进入 MyBatis insert/update。
+- 数据库增加可空 `capacity_mw` 和 `(del_flag, capacity_mw, plan_id)` 排序索引，历史数据按同一已确认编码规则回填。
+- Service 在所有新增和编辑保存边界统一计算该字段；查询和当前视图导出直接读取持久化值。
 - 现有列表接口为兼容性新增字段，不修改既有字段和响应包装。
 - 当前视图导出注册 `capacityMw`，导出格式为 `<数字>MW` 或“未分类”。
 - 固定完整导出继续保持既有列数和字段顺序。
@@ -43,9 +44,10 @@ sf_internal_witness_plan.job_no
 
 ## 兼容性与回滚
 
-- 无数据库变更，无 SQL 回滚。
+- 发布顺序为先执行数据库升级 SQL，再发布后端；旧后端会忽略新增可空字段。
+- 升级脚本负责新增字段、回填历史数据和创建排序索引；回滚脚本删除索引和字段。
 - 解析失败只影响容量展示，不影响计划查询、编辑、下达和通知流程。
-- 如需回滚，删除派生字段、解析器、容量列与注册项即可，原始业务数据不受影响。
+- `capacity_mw` 可由 `job_no` 重建，回滚删除该字段不会损失独立业务事实。
 
 ## 测试策略
 

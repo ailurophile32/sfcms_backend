@@ -18,6 +18,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="workflowInstanceId" column="workflow_instance_id"/>
         <result property="activeKey"          column="active_key"          />
         <result property="jobNo"              column="job_no"              />
+        <result property="capacityMw"         column="capacity_mw"         />
         <result property="projectName"        column="project_name"        />
         <result property="planBasis"          column="plan_basis"          />
         <result property="componentName"      column="component_name"      />
@@ -66,7 +67,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <sql id="selectInternalWitnessPlanVo">
         select p.plan_id, p.source_type, p.source_plan_id, p.source_detail_id, p.source_row_key,
-               p.template_id, p.workflow_instance_id, p.active_key, p.job_no, p.project_name, p.product_type,
+               p.template_id, p.workflow_instance_id, p.active_key, p.job_no, p.capacity_mw, p.project_name, p.product_type,
                p.plan_basis,
                p.component_name, p.plan_process_value, p.plan_process_name,
                p.witness_point_value, p.witness_point_name, p.witness_point_type, p.source_point_name,
@@ -82,7 +83,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <sql id="selectInternalWitnessPlanVoExport">
         select p.plan_id, p.source_type, p.source_plan_id, p.source_detail_id, p.source_row_key,
-               p.template_id, p.workflow_instance_id, p.active_key, p.job_no, p.project_name, p.product_type,
+               p.template_id, p.workflow_instance_id, p.active_key, p.job_no, p.capacity_mw, p.project_name, p.product_type,
                p.plan_basis,
                p.component_name, p.plan_process_value, p.plan_process_name,
                p.witness_point_value, p.witness_point_name, p.witness_point_type, p.source_point_name,
@@ -256,7 +257,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <insert id="insertInternalWitnessPlan" parameterType="com.liangyu.system.domain.SfInternalWitnessPlan" useGeneratedKeys="true" keyProperty="planId">
         insert into sf_internal_witness_plan(
             source_type, source_plan_id, source_detail_id, source_row_key, template_id, workflow_instance_id,
-            active_key, job_no, project_name, product_type, plan_basis, component_name,
+            active_key, job_no, capacity_mw, project_name, product_type, plan_basis, component_name,
             plan_process_value, plan_process_name,
             witness_point_value, witness_point_name, witness_point_type, source_point_name,
             planned_witness_date, notice_work_days, notice_date, owner_user_id, owner_name,
@@ -268,7 +269,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             create_time, update_time
         ) values (
             #{sourceType}, #{sourcePlanId}, #{sourceDetailId}, #{sourceRowKey}, #{templateId}, #{workflowInstanceId},
-            #{activeKey}, #{jobNo}, #{projectName}, #{productType}, #{planBasis}, #{componentName},
+            #{activeKey}, #{jobNo}, #{capacityMw}, #{projectName}, #{productType}, #{planBasis}, #{componentName},
             #{planProcessValue}, #{planProcessName},
             #{witnessPointValue}, #{witnessPointName}, #{witnessPointType}, #{sourcePointName},
             #{plannedWitnessDate}, #{noticeDays}, #{noticeDate}, #{ownerUserId}, #{ownerName},
@@ -292,6 +293,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             workflow_instance_id = #{workflowInstanceId},
             active_key = #{activeKey},
             job_no = #{jobNo},
+            capacity_mw = #{capacityMw},
             project_name = #{projectName},
             product_type = #{productType},
             plan_basis = #{planBasis},

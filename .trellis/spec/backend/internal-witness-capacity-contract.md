@@ -2,14 +2,14 @@
 
 ## 1. Scope / Trigger
 
-Use this contract when the internal witness plan API or current-view export needs a capacity derived from `jobNo`. Capacity is display-only: it must not change the stored job number, plan workflow, or database schema.
+Use this contract when the internal witness plan API, sorting, or current-view export needs a capacity derived from `jobNo`. Capacity is a persisted read-only derivative: it must not change the stored job number or plan workflow.
 
 ## 2. Signatures
 
 - Parser: `JobNoCapacityParser.parse(String jobNo) -> Integer | null`
 - Response field: `SfInternalWitnessPlan.capacityMw: Integer | null`
 - Current-view column: `capacityMw`, title `容量值`
-- Database: no column or migration; `capacityMw` is not mapped for insert or update.
+- Database: `sf_internal_witness_plan.capacity_mw int unsigned null`; writes are derived from `job_no` before insert or update.
 
 ## 3. Contracts
 
@@ -17,7 +17,8 @@ Use this contract when the internal witness plan API or current-view export need
 - Strip the exact SAP prefix `Z-1307` before matching a standard code.
 - Standard codes own parsing priority. Confirmed `AB/AN/AS`, `BB/BN/BS`, `NE`, and `NF` prefixes use a three-digit capacity; supported ordinary codes use a four-digit capacity.
 - Only after standard matching fails, accept an explicit positive `1-4 digit + MW` suffix.
-- List/detail JSON exposes a numeric MW value. The UI and current-view export format it as `<value>MW`; `null` is displayed as `未分类`.
+- List/detail JSON exposes the persisted numeric MW value. The UI and current-view export format it as `<value>MW`; `null` is displayed as `未分类`.
+- Every insert or update that writes `job_no` recalculates `capacity_mw` through `JobNoCapacityParser`; clients cannot submit an independent capacity value.
 - The fixed complete export remains unchanged because the derived field has no `@Excel` annotation.
 
 ## 4. Validation & Error Matrix
@@ -42,14 +43,15 @@ Use this contract when the internal witness plan API or current-view export need
 - `TableConfigurationRegistryTest` asserts `capacityMw` is present for `plan-internal-witness-plan` while auxiliary columns remain excluded.
 - Current-view export asserts both `<value>MW` and `未分类` output.
 - Frontend registry tests assert the shared column definition contains `capacityMw` immediately after `jobNo`.
+- Frontend and backend sorting whitelists both accept `capacityMw` and resolve it to `capacity_mw`.
 - Production frontend build and the related backend reactor compile must pass.
 
 ## 7. Wrong vs Correct
 
 ### Wrong
 
-Parse arbitrary digits in the UI, persist a guessed value, or add the derived field to the fixed complete export implicitly.
+Parse arbitrary digits in the UI, accept a client-supplied capacity independently from `job_no`, or add the field to the fixed complete export implicitly.
 
 ### Correct
 
-Parse once in the backend service boundary with `JobNoCapacityParser`, expose a nullable numeric field, and let UI/export formatting consume that shared result.
+Parse in the backend save boundary with `JobNoCapacityParser`, persist the nullable numeric result, and let list sorting/UI/export consume that shared value.

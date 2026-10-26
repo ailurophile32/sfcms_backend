@@ -527,6 +527,8 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         {
             case "jobNo" -> Comparator.comparing(SfInternalWitnessPlan::getJobNo,
                 Comparator.nullsLast(String::compareTo));
+            case "capacityMw" -> Comparator.comparing(SfInternalWitnessPlan::getCapacityMw,
+                Comparator.nullsLast(Integer::compareTo));
             case "projectName" -> Comparator.comparing(SfInternalWitnessPlan::getProjectName,
                 Comparator.nullsLast(String::compareTo));
             case "productType" -> Comparator.comparing(SfInternalWitnessPlan::getProductType,
@@ -3226,6 +3228,8 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             plan.setWitnessPointType(currentWitnessPointType);
         }
         trimSnapshot(plan);
+        // 容量是工号的持久化派生值，所有新增和编辑入口必须在同一保存边界同步重算。
+        plan.setCapacityMw(JobNoCapacityParser.parse(plan.getJobNo()));
         normalizeWitnessPointTypeForSave(plan, insert, currentWitnessPointType,
                 submittedWitnessPointType);
         if (Objects.equals(plan.getSourceType(), SfInternalWitnessPlanSourceType.MANUAL.getCode()))
@@ -3816,7 +3820,6 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         {
             return;
         }
-        plan.setCapacityMw(JobNoCapacityParser.parse(plan.getJobNo()));
         ensurePlanDictionarySnapshots(plan, dictionaries);
         SfInternalWitnessPlanStatus status = SfInternalWitnessPlanStatus.fromCode(plan.getPlanStatus());
         SfInternalWitnessResult result = SfInternalWitnessResult.fromCode(plan.getWitnessResult());

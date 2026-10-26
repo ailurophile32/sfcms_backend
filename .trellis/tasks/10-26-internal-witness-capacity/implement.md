@@ -9,8 +9,8 @@
 ## 2. 后端实现
 
 - [x] 新增 `JobNoCapacityParser` 及解析单元测试。
-- [x] 为 `SfInternalWitnessPlan` 增加非持久化 `capacityMw` 字段。
-- [x] 在列表、详情和当前视图导出数据路径统一补充容量值。
+- [x] 为 `SfInternalWitnessPlan` 增加持久化 `capacityMw` 字段，并在保存边界统一重算。
+- [x] 在新增、编辑、列表、详情和当前视图导出数据路径统一使用持久化容量值。
 - [x] 当前视图导出注册 `capacityMw`，固定完整导出保持不变。
 - [x] 更新 `TableConfigurationRegistry` 和精确集合回归测试。
 
@@ -26,7 +26,7 @@
 - [x] 后端相关模块编译通过。
 - [x] 前端 Biome lint、Jest 和生产构建通过。
 - [x] 按项目 review checklist 检查范围、列偏好、导出、注释和兼容性。
-- [x] 检查两个仓库最终 diff，没有包含用户已有改动或临时文件。
+- [x] 检查两个仓库最终 diff，保留并避开用户已有并行改动，没有新增临时文件。
 
 ## 5. 收尾
 
@@ -36,11 +36,10 @@
 
 ## 验证结果
 
-- 后端 JDK 21 reactor 编译：`mvn -pl liangyu-admin -am -DskipTests compile` 通过。
-- 后端容量解析、列注册、当前视图导出：32 项测试通过。
-- 后端控制器与固定完整导出契约：5 项测试通过，固定 28 列未增加容量列。
-- 前端相关 Jest：4 个套件、59 项测试通过；生产构建通过。
-- 前端 Biome lint：通过，保留页面既有 `selectedComponentName` 未使用警告。
+- 后端 JDK 21 完整打包：`mvn -pl liangyu-admin -am -DskipTests package` 通过。
+- 后端容量解析与列注册 31 项、当前视图导出与容量排序 2 项测试通过。
+- 前端列偏好 Jest 22 项、Biome lint 和生产构建通过。
+- 数据库升级已在 `sfjzcms_dev`、`sfjzcms` 执行；字段、索引、回填统计和 `EXPLAIN` 均已核验，开发库重复执行验证幂等。
 - 全量 `tsc --noEmit`：未通过；错误覆盖既有组件、E2E、共享列定义等多个区域，本次新增容量字段未形成独立新增错误，生产构建与相关测试均通过。
 
 ## 参考验证命令

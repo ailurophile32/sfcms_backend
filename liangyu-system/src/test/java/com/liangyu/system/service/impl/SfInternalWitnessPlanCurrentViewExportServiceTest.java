@@ -29,8 +29,8 @@ import com.liangyu.system.service.ISysTableColumnPreferenceService;
 /**
  * 厂内见证计划容量当前视图导出测试。
  *
- * 功能职责：验证容量派生结果使用列表同一规则进入动态 Excel。
- * 输入：标准工号、无法识别工号和只包含容量列的当前视图请求。
+ * 功能职责：验证持久化容量使用列表同一字段进入动态 Excel 和排序。
+ * 输入：已持久化容量、未分类记录和只包含容量列的当前视图请求。
  * 输出：格式化 MW 文本或“未分类”。
  * 约束：不改变固定完整导出的既有列契约。
  */
@@ -58,10 +58,10 @@ class SfInternalWitnessPlanCurrentViewExportServiceTest
     }
 
     @Test
-    void exportsDerivedCapacityAndUnclassifiedValue() throws Exception
+    void exportsPersistedCapacityAndUnclassifiedValue() throws Exception
     {
-        SfInternalWitnessPlan standard = plan(1L, "B1000W30C164");
-        SfInternalWitnessPlan custom = plan(2L, "SPECIAL-2026-001");
+        SfInternalWitnessPlan standard = plan(1L, "B1000W30C164", 1000);
+        SfInternalWitnessPlan custom = plan(2L, "SPECIAL-2026-001", null);
         when(mapper.selectInternalWitnessPlanList(any(SfInternalWitnessPlan.class)))
             .thenReturn(List.of(standard, custom));
         MockHttpServletResponse response = new MockHttpServletResponse();
@@ -79,6 +79,29 @@ class SfInternalWitnessPlanCurrentViewExportServiceTest
         }
     }
 
+    @Test
+    void sortsCurrentViewByPersistedCapacity() throws Exception
+    {
+        when(mapper.selectInternalWitnessPlanList(any(SfInternalWitnessPlan.class))).thenReturn(List.of(
+            plan(1L, "B1000W30C164", 1000),
+            plan(2L, "BN050A30J001", 50),
+            plan(3L, "SPECIAL-2026-001", null)));
+        SfInternalWitnessPlanCurrentViewExportRequest request = request();
+        request.setOrderByColumn("capacityMw");
+        request.setIsAsc("ascending");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        service.exportCurrentView(response, request);
+
+        try (Workbook workbook = WorkbookFactory.create(new ByteArrayInputStream(response.getContentAsByteArray())))
+        {
+            var sheet = workbook.getSheetAt(0);
+            assertEquals("50MW", sheet.getRow(1).getCell(0).getStringCellValue());
+            assertEquals("1000MW", sheet.getRow(2).getCell(0).getStringCellValue());
+            assertEquals("未分类", sheet.getRow(3).getCell(0).getStringCellValue());
+        }
+    }
+
     private SfInternalWitnessPlanCurrentViewExportRequest request()
     {
         ExportViewColumn capacity = new ExportViewColumn();
@@ -93,11 +116,12 @@ class SfInternalWitnessPlanCurrentViewExportServiceTest
         return request;
     }
 
-    private SfInternalWitnessPlan plan(Long id, String jobNo)
+    private SfInternalWitnessPlan plan(Long id, String jobNo, Integer capacityMw)
     {
         SfInternalWitnessPlan plan = new SfInternalWitnessPlan();
         plan.setPlanId(id);
         plan.setJobNo(jobNo);
+        plan.setCapacityMw(capacityMw);
         return plan;
     }
 }
