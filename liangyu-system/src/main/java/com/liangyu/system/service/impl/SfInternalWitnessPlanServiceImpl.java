@@ -46,6 +46,7 @@ import com.liangyu.system.domain.SysWorkflowTask;
 import com.liangyu.system.domain.dto.SfInternalWitnessAgreementCreateRequest;
 import com.liangyu.system.domain.dto.SfInternalWitnessBackTemplateRequest;
 import com.liangyu.system.domain.dto.SfInternalWitnessNuclearCreateRequest;
+import com.liangyu.system.domain.dto.SfInternalWitnessNuclearJobsValidateRequest;
 import com.liangyu.system.domain.dto.SfInternalWitnessPlanIssueRequest;
 import com.liangyu.system.domain.vo.CurrentViewExportScope;
 import com.liangyu.system.domain.vo.ExportViewColumn;
@@ -1493,6 +1494,19 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         return insertPlanBatch(buildNuclearCreatePlans(request), operName, confirmDuplicate);
     }
 
+    /** 预校验只读重查当前计划与协议；创建仍独立重查，避免把预校验当作写入凭据。 */
+    @Override
+    public void validateNuclearTargetJobs(SfInternalWitnessNuclearJobsValidateRequest request)
+    {
+        if (request == null || request.getSourcePlanId() == null)
+        {
+            throw new ServiceException("请选择核电质量计划");
+        }
+        List<String> jobNos = normalizeRequiredTexts(request.getJobNos(), "请指定工号");
+        SfInternalWitnessPlan snapshot = requireNuclearSourceSnapshot(request.getSourcePlanId());
+        validateNuclearTargetAgreements(jobNos, StringUtils.trimToEmpty(snapshot.getProductType()));
+    }
+
     private List<SfInternalWitnessPlan> buildNuclearCreatePlans(SfInternalWitnessNuclearCreateRequest request)
     {
         if (request == null || request.getSourcePlanId() == null)
@@ -1671,17 +1685,8 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         {
             return List.of();
         }
-        requireAvailableNuclearSource(sourcePlanId, false);
-        SfInternalWitnessPlan snapshot = internalWitnessPlanMapper.selectNuclearPlanSnapshot(sourcePlanId);
-        if (snapshot == null)
-        {
-            throw new ServiceException("核电质量计划不存在或已删除");
-        }
+        SfInternalWitnessPlan snapshot = requireNuclearSourceSnapshot(sourcePlanId);
         String productType = StringUtils.trimToEmpty(snapshot.getProductType());
-        if (StringUtils.isBlank(productType))
-        {
-            throw new ServiceException("核电质量计划未维护产品类型，请先补选");
-        }
         String formJson = internalWitnessPlanMapper.selectNuclearPlanFormJson(sourcePlanId);
         List<SfInternalWitnessPlan> values = new ArrayList<>();
         Map<String, List<SfWitnessPointTemplate>> templateCache = new LinkedHashMap<>();
@@ -1821,10 +1826,17 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     }
 
     @Override
-    public List<Map<String, Object>> selectAgreementJobOptions(String filter, Integer pageNum, Integer pageSize)
+    public List<Map<String, Object>> selectAgreementJobOptions(String filter, Integer pageNum, Integer pageSize,
+            String productType)
     {
+        // 显式空类型不能退化成不限制类型的查询；未传参数的旧调用仍保持兼容。
+        if (productType != null && StringUtils.isBlank(productType))
+        {
+            return List.of();
+        }
         return supervisionAgreementMapper.selectAgreementJobOptions(OptionSearchUtils.normalizeFilter(filter),
-                OptionSearchUtils.normalizePageSize(pageSize), OptionSearchUtils.pageOffset(pageNum, pageSize));
+                OptionSearchUtils.normalizePageSize(pageSize), OptionSearchUtils.pageOffset(pageNum, pageSize),
+                productType == null ? null : productType.trim());
     }
 
     @Override
@@ -3175,6 +3187,22 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         }
         plan.setOwnerName(primaryOwner);
         plan.setOwnerUserId(ownerId(primaryOwner));
+    }
+
+    /** 选点与工号预校验共享来源可用性和产品类型校验，不依赖是否存在匹配模板。 */
+    private SfInternalWitnessPlan requireNuclearSourceSnapshot(Long sourcePlanId)
+    {
+        requireAvailableNuclearSource(sourcePlanId, false);
+        SfInternalWitnessPlan snapshot = internalWitnessPlanMapper.selectNuclearPlanSnapshot(sourcePlanId);
+        if (snapshot == null)
+        {
+            throw new ServiceException("核电质量计划不存在或已删除");
+        }
+        if (StringUtils.isBlank(StringUtils.trimToEmpty(snapshot.getProductType())))
+        {
+            throw new ServiceException("核电质量计划未维护产品类型，请先补选");
+        }
+        return snapshot;
     }
 
     /** 新引用与升版锁定同一来源行，避免校验后才被升版的竞态；已有引用不走此入口。 */

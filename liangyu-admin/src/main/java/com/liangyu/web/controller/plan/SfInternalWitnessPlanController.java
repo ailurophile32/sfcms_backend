@@ -32,6 +32,7 @@ import com.liangyu.system.domain.SfInternalWitnessPlan;
 import com.liangyu.system.domain.dto.SfInternalWitnessBackTemplateRequest;
 import com.liangyu.system.domain.dto.SfInternalWitnessAgreementCreateRequest;
 import com.liangyu.system.domain.dto.SfInternalWitnessNuclearCreateRequest;
+import com.liangyu.system.domain.dto.SfInternalWitnessNuclearJobsValidateRequest;
 import com.liangyu.system.domain.dto.SfInternalWitnessPlanIssueRequest;
 import com.liangyu.system.domain.vo.SfInternalWitnessPlanCurrentViewExportRequest;
 import com.liangyu.system.enums.BusinessFormKey;
@@ -267,6 +268,23 @@ public class SfInternalWitnessPlanController extends BaseController
         return toAjax(internalWitnessPlanService.createFromDispatchPlans(plans, getUsername()));
     }
 
+    /** 只读预校验合并后的全部工号，失败文案直接用于界面修正输入。 */
+    @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:createFromNuclear')")
+    @PostMapping("/nuclear/validate-jobs")
+    public AjaxResult validateNuclearJobs(@RequestBody(required = false) SfInternalWitnessNuclearJobsValidateRequest request)
+    {
+        if (request == null || request.getSourcePlanId() == null)
+        {
+            return AjaxResult.error("请选择核电质量计划");
+        }
+        if (request.getJobNos() == null || request.getJobNos().isEmpty())
+        {
+            return AjaxResult.error("请指定工号");
+        }
+        internalWitnessPlanService.validateNuclearTargetJobs(request);
+        return success();
+    }
+
     @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:createFromNuclear')")
     @GetMapping("/nuclear/plans")
     public AjaxResult nuclearPlans(@RequestParam(required = false) String filter,
@@ -314,9 +332,10 @@ public class SfInternalWitnessPlanController extends BaseController
     @GetMapping("/agreement/jobs")
     public AjaxResult agreementJobs(@RequestParam(required = false) String filter,
             @RequestParam(required = false) Integer pageNum,
-            @RequestParam(required = false) Integer pageSize)
+            @RequestParam(required = false) Integer pageSize,
+            @RequestParam(required = false) String productType)
     {
-        return success(internalWitnessPlanService.selectAgreementJobOptions(filter, pageNum, pageSize));
+        return success(internalWitnessPlanService.selectAgreementJobOptions(filter, pageNum, pageSize, productType));
     }
 
     /** 查询可作为生成来源的唯一有效监造协议记录。 */

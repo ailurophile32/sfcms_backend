@@ -101,7 +101,7 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
             new Column<SfRcaReport>("projectName", "项目", 160, this::projectJobLabel),
             new Column<SfRcaReport>("issueCategory", "归类", 160, row -> enumLabel(row.getIssueCategory(), true)),
             new Column<SfRcaReport>("issueLevel", "等级", 160, row -> enumLabel(row.getIssueLevel(), false)),
-            new Column<SfRcaReport>("stage", "当前阶段", 160, row -> row.getStage() == null ? "" : SfRcaStage.fromCode(row.getStage()).getLabel()),
+            new Column<SfRcaReport>("stage", "当前阶段", 160, SfRcaReport::getStageLabel),
             new Column<SfRcaReport>("progress", "流程进度", 160, row -> row.getProgress() == null ? "" : row.getProgress() + "%"),
             new Column<SfRcaReport>("compilerUserName", "编制人", 160, SfRcaReport::getCompilerUserName),
             new Column<SfRcaReport>("compileDate", "编制日期", 160, row -> row.getCompileDate() == null ? "" : DateUtils.parseDateToStr("yyyy-MM-dd", row.getCompileDate())),
@@ -325,7 +325,7 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
             row.setCompileDate(item.getCompileDate());
             row.setProblemDescription(item.getProblemDescription());
             row.setStatus(item.getStatus() == null ? "" : SfRcaStatus.fromCode(item.getStatus()).getLabel());
-            row.setStage(item.getStage() == null ? "" : SfRcaStage.fromCode(item.getStage()).getLabel());
+            row.setStage(item.getStageLabel());
             row.setProgress(item.getProgress());
             rows.add(row);
         }

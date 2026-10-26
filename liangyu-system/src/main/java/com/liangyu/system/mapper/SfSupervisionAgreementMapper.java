@@ -101,10 +101,12 @@ public interface SfSupervisionAgreementMapper
      * 查询监造协议台账中的厂内工号远程下拉选项。
      *
      * @param filter 工号或项目关键字
+     * @param productType 可选产品类型，唯一性判断完成后再精确筛选
      * @return 工号、选项值和来源标签
      */
     List<Map<String, Object>> selectAgreementJobOptions(@Param("filter") String filter,
-            @Param("pageSize") Integer pageSize, @Param("offset") Long offset);
+            @Param("pageSize") Integer pageSize, @Param("offset") Long offset,
+            @Param("productType") String productType);
 
     /** 查询监造协议记录远程下拉选项，value 使用协议ID。 */
     List<Map<String, Object>> selectAgreementRecordOptions(@Param("filter") String filter,
