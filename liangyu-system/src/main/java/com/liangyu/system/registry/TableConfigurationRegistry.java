@@ -642,7 +642,9 @@ public final class TableConfigurationRegistry
                 listColumn("resultLabel", "见证结果", 130, 5),
                 listColumn("executionDate", "实际执行日期", 120, 6),
                 listColumn("productClassLabel", "产品分类", 90, 7),
-                listColumn("productType", "产品类型", 130, 8));
+                listColumn("productType", "产品类型", 130, 8),
+                listColumn("subjectLabel", "见证主体", 90, 9),
+                listColumn("capacityLabel", "容量档", 110, 10));
         registerListTable(tables, "overlay-statistics-date-issues", "统计分析（日期异常明细）",
                 listColumn("jobNo", "工号", 140, 1),
                 listColumn("dateIssue", "日期说明", 230, 2),
@@ -652,7 +654,9 @@ public final class TableConfigurationRegistry
                 listColumn("resultLabel", "见证结果", 130, 6),
                 listColumn("executionDate", "实际执行日期", 120, 7),
                 listColumn("productClassLabel", "产品分类", 90, 8),
-                listColumn("productType", "产品类型", 130, 9));
+                listColumn("productType", "产品类型", 130, 9),
+                listColumn("subjectLabel", "见证主体", 90, 10),
+                listColumn("capacityLabel", "容量档", 110, 11));
         registerListTable(tables, "overlay-statistics-rca", "统计分析（RCA明细）",
                 listColumn("reportNo", "RCA编号", 150, 1),
                 listColumn("jobNo", "工号", 110, 2),
@@ -663,6 +667,13 @@ public final class TableConfigurationRegistry
                 listColumn("compilerUserName", "编制人", 100, 7),
                 listColumn("currentNodeName", "当前节点", 130, 8),
                 listColumn("currentAssigneeName", "当前办理人", 110, 9));
+        registerListTable(tables, "overlay-statistics-units", "统计分析（在制机组明细）",
+                listColumn("jobNo", "工号", 150, 1),
+                listColumn("projectName", "项目", 200, 2),
+                listColumn("productClassLabel", "产品分类", 90, 3),
+                listColumn("capacityLabel", "容量档", 110, 4),
+                listColumn("planStartDate", "计划开始", 120, 5),
+                listColumn("planFinishDate", "计划完工", 120, 6));
         registerListTable(tables, "overlay-dispatch-witness-candidates", "厂内见证计划（调度候选见证点）",
                 listColumn("isAb", "是否AB类", 90, 1),
                 listColumn("workAreaValue", "工区", 80, 2),

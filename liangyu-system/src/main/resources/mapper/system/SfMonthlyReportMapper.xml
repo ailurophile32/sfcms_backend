@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.liangyu.system.mapper.SfMonthlyReportMapper">
+    <resultMap id="ReportResult" type="com.liangyu.system.domain.SfMonthlyReport">
+        <id property="reportId" column="report_id"/>
+        <result property="reportYear" column="report_year"/>
+        <result property="reportMonth" column="report_month"/>
+        <result property="receivedMonth" column="received_month"/>
+        <result property="receivedYtd" column="received_ytd"/>
+        <result property="bidMonth" column="bid_month"/>
+        <result property="bidYtd" column="bid_ytd"/>
+        <result property="newProjects" column="new_projects"/>
+        <result property="signedYtd" column="signed_ytd"/>
+        <result property="pendingProjects" column="pending_projects"/>
+        <result property="summaryText" column="summary_text"/>
+        <result property="issueText" column="issue_text"/>
+        <result property="nextPlanText" column="next_plan_text"/>
+        <result property="notes" column="notes"/>
+        <result property="attachmentJson" column="attachment_json"/>
+        <result property="snapshotJson" column="snapshot_json"/>
+        <result property="snapshotTime" column="snapshot_time"/>
+        <result property="revision" column="revision"/>
+        <result property="delFlag" column="del_flag"/>
+        <result property="createBy" column="create_by"/>
+        <result property="createTime" column="create_time"/>
+        <result property="updateBy" column="update_by"/>
+        <result property="updateTime" column="update_time"/>
+    </resultMap>
+    <resultMap id="StaffResult" type="com.liangyu.system.domain.SfMonthlyReportStaff">
+        <id property="staffId" column="staff_id"/>
+        <result property="reportId" column="report_id"/>
+        <result property="unitName" column="unit_name"/>
+        <result property="residentCount" column="resident_count"/>
+        <result property="temporaryCount" column="temporary_count"/>
+        <result property="addedCount" column="added_count"/>
+        <result property="sortOrder" column="sort_order"/>
+    </resultMap>
+
+    <!-- 列表命中唯一键 uk_sf_monthly_report_period 前缀，不取快照与正文大字段。 -->
+    <select id="selectReportList" resultMap="ReportResult">
+        select report_id, report_year, report_month, snapshot_time, revision, create_by, create_time,
+               update_by, update_time
+        from sf_monthly_report
+        where report_year = #{reportYear} and del_flag = '0'
+        order by report_month desc
+    </select>
+
+    <sql id="reportColumns">
+        select report_id, report_year, report_month, received_month, received_ytd, bid_month, bid_ytd,
+               new_projects, signed_ytd, pending_projects, summary_text, issue_text, next_plan_text, notes,
+               attachment_json, snapshot_json, snapshot_time, revision, del_flag, create_by, create_time,
+               update_by, update_time
+        from sf_monthly_report
+    </sql>
+
+    <select id="selectReportById" resultMap="ReportResult">
+        <include refid="reportColumns"/>
+        where report_id = #{reportId} and del_flag = '0'
+    </select>
+
+    <select id="selectReportByPeriod" resultMap="ReportResult">
+        <include refid="reportColumns"/>
+        where report_year = #{reportYear} and report_month = #{reportMonth} and del_flag = '0'
+    </select>
+
+    <insert id="insertReport" parameterType="com.liangyu.system.domain.SfMonthlyReport"
+            useGeneratedKeys="true" keyProperty="reportId">
+        insert into sf_monthly_report (report_year, report_month, snapshot_json, snapshot_time, revision, del_flag,
+            create_by, create_time, update_by, update_time)
+        values (#{reportYear}, #{reportMonth}, #{snapshotJson}, #{snapshotTime}, 0, '0',
+            #{createBy}, sysdate(), #{createBy}, sysdate())
+    </insert>
+
+    <update id="updateReport" parameterType="com.liangyu.system.domain.SfMonthlyReport">
+        update sf_monthly_report
+        set received_month = #{receivedMonth}, received_ytd = #{receivedYtd},
+            bid_month = #{bidMonth}, bid_ytd = #{bidYtd},
+            new_projects = #{newProjects}, signed_ytd = #{signedYtd}, pending_projects = #{pendingProjects},
+            summary_text = #{summaryText}, issue_text = #{issueText}, next_plan_text = #{nextPlanText},
+            notes = #{notes}, attachment_json = #{attachmentJson},
+            revision = revision + 1, update_by = #{updateBy}, update_time = sysdate()
+        where report_id = #{reportId} and revision = #{revision} and del_flag = '0'
+    </update>
+
+    <update id="updateSnapshot">
+        update sf_monthly_report
+        set snapshot_json = #{snapshotJson}, snapshot_time = #{snapshotTime},
+            revision = revision + 1, update_by = #{updateBy}, update_time = sysdate()
+        where report_id = #{reportId} and revision = #{revision} and del_flag = '0'
+    </update>
+
+    <select id="selectStaffByReportId" resultMap="StaffResult">
+        select staff_id, report_id, unit_name, resident_count, temporary_count, added_count, sort_order
+        from sf_monthly_report_staff
+        where report_id = #{reportId} and del_flag = '0'
+        order by sort_order, staff_id
+    </select>
+
+    <insert id="insertStaff" parameterType="com.liangyu.system.domain.SfMonthlyReportStaff"
+            useGeneratedKeys="true" keyProperty="staffId">
+        insert into sf_monthly_report_staff (report_id, unit_name, resident_count, temporary_count, added_count,
+            sort_order, del_flag, create_by, create_time, update_by, update_time)
+        values (#{reportId}, #{unitName}, #{residentCount}, #{temporaryCount}, #{addedCount},
+            #{sortOrder}, '0', #{createBy}, sysdate(), #{createBy}, sysdate())
+    </insert>
+
+    <update id="updateStaff" parameterType="com.liangyu.system.domain.SfMonthlyReportStaff">
+        update sf_monthly_report_staff
+        set unit_name = #{unitName}, resident_count = #{residentCount}, temporary_count = #{temporaryCount},
+            added_count = #{addedCount}, sort_order = #{sortOrder}, update_by = #{updateBy}, update_time = sysdate()
+        where staff_id = #{staffId} and report_id = #{reportId} and del_flag = '0'
+    </update>
+
+    <update id="deleteStaffByIds">
+        update sf_monthly_report_staff
+        set del_flag = cast(staff_id as char), update_by = #{updateBy}, update_time = sysdate()
+        where report_id = #{reportId} and del_flag = '0' and staff_id in
+        <foreach collection="staffIds" item="staffId" open="(" separator="," close=")">#{staffId}</foreach>
+    </update>
+</mapper>

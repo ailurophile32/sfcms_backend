@@ -1,6 +1,7 @@
 package com.liangyu.system.mapper;
 
 import com.liangyu.system.domain.vo.SfStatisticsCategoryCount;
+import com.liangyu.system.domain.vo.SfStatisticsUnitRow;
 import com.liangyu.system.domain.vo.SfWitnessStatisticsRow;
 import com.liangyu.system.domain.vo.SfWitnessResultCount;
 import java.time.LocalDate;
@@ -23,4 +24,7 @@ public interface SfWitnessStatisticsMapper
 
     /** 指定日期区间内按问题归类、编制月份分组的RCA数量，区间左闭右开。 */
     List<SfStatisticsCategoryCount> selectRcaMonthlyCounts(@Param("begin") LocalDate begin, @Param("end") LocalDate end);
+
+    /** 计划区间与 [begin, end] 有交集的生产调度工号（去重），用于在制机组台数与下钻。 */
+    List<SfStatisticsUnitRow> selectActiveUnits(@Param("begin") LocalDate begin, @Param("end") LocalDate end);
 }

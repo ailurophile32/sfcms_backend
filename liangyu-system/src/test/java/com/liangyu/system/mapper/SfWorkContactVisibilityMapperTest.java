@@ -83,6 +83,12 @@ class SfWorkContactVisibilityMapperTest
                       instance_id bigint, assignee_user_id bigint, record_type int, task_status int,
                       node_round int, del_flag varchar(20))
                     """);
+            // 统计计数按工号关联监造协议台账判定产品分类；空表即全部计为未匹配。
+            setup.execute("""
+                    create table sf_supervision_agreement (
+                      agreement_id bigint primary key, factory_job_no_capacity varchar(100), is_nuclear int,
+                      project_name varchar(200), del_flag varchar(20))
+                    """);
             try (var insert = session.getConnection().prepareStatement("""
                     insert into sf_work_contact (contact_id, contact_no, contact_scope, create_by, del_flag)
                     values (28, 'GZLX-28', ?, 'creator', '0'), (29, 'GZLX-29', ?, 'creator', '29')

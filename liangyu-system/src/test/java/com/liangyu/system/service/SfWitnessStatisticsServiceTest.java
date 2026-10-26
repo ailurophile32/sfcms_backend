@@ -5,9 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.liangyu.common.exception.ServiceException;
@@ -51,16 +48,19 @@ class SfWitnessStatisticsServiceTest
                 create table sf_internal_witness_plan(plan_id bigint primary key, job_no varchar(100),
                   project_name varchar(100), component_name varchar(100), witness_point_name varchar(100),
                   witness_result int, is_over_point int default 0, del_flag varchar(20),
-                  product_type varchar(100) default '');
+                  product_type varchar(100) default '', witness_point_type varchar(10) default 'W');
                 create table sf_supplier_witness_plan(plan_id bigint primary key, job_no varchar(100),
                   project_name varchar(100), component_name varchar(100), witness_point varchar(100),
                   witness_result int, del_flag varchar(20));
                 create table sf_witness_notice(notice_id bigint primary key, internal_plan_id bigint,
                   supplier_plan_id bigint, notice_no varchar(100), execution_json varchar(1000), status int,
-                  del_flag varchar(20), product_type int default 0);
+                  del_flag varchar(20), product_type int default 0, customer_witness int default 1);
                 create table sf_supervision_agreement(agreement_id bigint primary key,
                   factory_job_no_capacity varchar(100), project_name varchar(200), product_type varchar(100),
-                  del_flag varchar(20));
+                  del_flag varchar(20), is_nuclear int default 0);
+                create table sf_dispatch_plan(plan_id bigint primary key, del_flag varchar(20));
+                create table sf_dispatch_plan_detail(detail_id bigint primary key, plan_id bigint, job_no varchar(100),
+                  plan_start_date date, plan_finish_date date, del_flag varchar(20));
                 create table sf_rca_report(report_id bigint primary key, issue_category int, compile_date date,
                   del_flag varchar(20));
                 """);
@@ -273,67 +273,169 @@ class SfWitnessStatisticsServiceTest
     }
 
     @Test
-    void dashboardCountsRcaByCompileMonthAndContactsBySubjectWithinOneFilter() throws Exception
+    void boardCountsOnlyCustomerWhPointsAndSplitsCapacityBands() throws Exception
     {
+        customerPoint(1, "B1000W30C169", 1, 0, "2026-09-05");
+        customerPoint(2, "B0700W30C023", 2, 0, "2026-09-10");
+        customerPoint(3, "NE250C30N003", 3, 1, "2026-09-12");
+        customerPoint(4, "B1000W30C170", 1, 0, "2026-09-12");
+        execute("update sf_internal_witness_plan set witness_point_type = 'R' where plan_id = 4");
+        customerPoint(5, "B1000W30C171", 1, 0, "2026-09-12");
+        execute("update sf_witness_notice set customer_witness = 0 where notice_id = 50");
+        customerPoint(6, "B0900W30C001", 1, 0, "2026-08-03");
+        customerPoint(7, "B0300W30C002", 1, 0, "2026-09-20");
+        execute("update sf_internal_witness_plan set is_over_point = 1 where plan_id = 7");
+        customerPoint(8, "B1000W30C001", 1, 0, "2025-09-01");
+        customerPoint(9, "B1000W30C002", 1, 0, null);
         execute("""
+                insert into sf_dispatch_plan values(1, '0'), (2, '2');
+                insert into sf_dispatch_plan_detail values(1, 1, 'B1000W30C169', '2026-08-20', '2026-09-03', '0'),
+                  (2, 1, 'B1000W30C169', '2026-09-10', '2026-10-30', '0'), (3, 1, 'NE250C30N003', '2026-09-30', '2026-11-01', '0'),
+                  (4, 1, 'B0600W30C009', '2026-10-01', '2026-10-30', '0'), (5, 2, 'B0300W30C002', '2026-09-01', '2026-09-30', '0'),
+                  (6, 1, 'B0450W30C003', '2026-09-01', '2026-09-30', '6');
+                insert into sf_supervision_agreement(agreement_id, factory_job_no_capacity, project_name, del_flag, is_nuclear)
+                  values(10, 'NE250C30N003', '核电项目', '0', 1), (11, 'NE250C30N003', '核电项目二期', '0', 1);
                 insert into sf_rca_report values(1, 0, '2026-09-03', '0'), (2, 1, '2026-09-30', '0'),
-                  (3, 0, '2026-10-01', '0'), (4, 2, '2026-09-10', '4'), (5, 3, '2025-09-10', '0');
+                  (3, 0, '2026-08-01', '0'), (4, 2, '2026-09-10', '4');
                 """);
         var contacts = mock(ISfWorkContactService.class);
         when(contacts.selectSubmitCounts(2026, "tester", 7L)).thenReturn(List.of(
-                count(1, 0, 9, 2), count(0, 1, 9, 1), count(1, 2, 8, 5)));
-        var dashboard = new SfStatisticsDashboardService(service, session.getMapper(SfWitnessStatisticsMapper.class), contacts);
-        var all = new SfStatisticsDashboardService.Access(true, true, true, true, true);
+                count(1, 0, 9, 2, 0), count(0, 1, 9, 1, 1), count(1, null, 9, 1, null), count(1, 2, 8, 5, 0)));
+        when(contacts.selectSubmitCounts(2025, "tester", 7L)).thenReturn(List.of(count(1, 0, 9, 4, 0)));
+        var board = boardService(contacts);
+        var all = new SfStatisticsBoardService.Access(true, true, true, true, true);
 
-        var result = dashboard.dashboard(new SfWitnessStatisticsService.Filter(2026, 9, null, null), all, "tester", 7L);
-        assertEquals(2, result.rca().total());
-        assertEquals(List.of(1L, 1L, 0L, 0L), result.rca().categories().stream()
-                .map(SfStatisticsDashboardService.CategoryCount::count).toList());
-        assertEquals(1, result.rca().trend().get(9).count());
-        assertNull(result.rca().internal());
-        assertEquals(3, result.contacts().total());
-        assertEquals(2L, result.contacts().internal());
-        assertEquals(1L, result.contacts().supplier());
-        assertEquals(5, result.contacts().trend().get(7).count());
+        var result = board.board(2026, 9, null, all, "tester", 7L);
+        assertEquals(3, result.monthCounts().total());
+        assertEquals(1, result.monthCounts().first());
+        assertEquals(2, result.monthCounts().nonFirst());
+        assertEquals(1, result.monthCounts().rectifying());
+        assertEquals(1, result.monthCounts().skipped());
+        assertEquals(1.0 / 3, result.monthCounts().rate(), 1e-9);
+        assertEquals(4, result.yearCounts().total());
+        assertEquals(1, result.dateIssueCount());
+        assertEquals(2, result.units());
+        assertEquals(9, result.overallTrend().size());
+        assertEquals(1, result.overallTrend().get(8).previousMonthly().total());
+        assertEquals(1, result.overallTrend().get(7).currentMonthly().total());
+        assertEquals(1, result.nuclearTrend().get(8).currentMonthly().total());
+        assertEquals(0.0, result.nuclearTrend().get(8).currentMonthly().rate(), 1e-9);
 
-        var supplier = dashboard.dashboard(new SfWitnessStatisticsService.Filter(2026, 9,
-                SfWitnessStatisticsService.Subject.SUPPLIER, null), all, "tester", 7L);
-        assertEquals(1, supplier.contacts().total());
-        assertNull(supplier.contacts().internal());
-        assertEquals("supplier", supplier.subject());
+        var capacity = result.capacity();
+        assertEquals(List.of("10–250MW", "300–450MW", "500–800MW", "1000MW", "核电", "容量未归档"),
+                capacity.stream().map(SfStatisticsBoardService.CapacityRow::label).toList());
+        assertEquals(1, capacity.get(1).month().skipped());
+        assertEquals(0, capacity.get(1).month().total());
+        assertEquals(1, capacity.get(2).month().total());
+        assertEquals(1, capacity.get(3).month().first());
+        assertEquals(1, capacity.get(3).units());
+        assertEquals(1, capacity.get(4).month().rectifying());
+        assertEquals(1, capacity.get(4).units());
+        assertEquals(0, capacity.get(5).month().total());
+        assertEquals(1, capacity.get(5).year().total());
 
-        var denied = dashboard.dashboard(new SfWitnessStatisticsService.Filter(2026, null, null, null),
-                new SfStatisticsDashboardService.Access(true, true, true, false, false), "tester", 7L);
+        assertEquals(4, result.contacts().month());
+        assertEquals(9, result.contacts().year());
+        assertEquals(4, result.contacts().trend().get(8).previous());
+        assertEquals("未分类", result.contacts().categories().getLast().label());
+        assertEquals(2, result.rca().month());
+        assertEquals(3, result.rca().year());
+
+        var nuclear = board.board(2026, 9, 1, all, "tester", 7L);
+        assertEquals(1, nuclear.monthCounts().total());
+        assertEquals(1, nuclear.units());
+        assertEquals(1, nuclear.contacts().month());
+        assertEquals(0, nuclear.dateIssueCount());
+        var denied = board.board(2026, 9, null, new SfStatisticsBoardService.Access(true, true, false, false, true),
+                "tester", 7L);
         assertNull(denied.contacts());
         assertNull(denied.rca());
-        verify(contacts, times(2)).selectSubmitCounts(2026, "tester", 7L);
+        assertThrows(ServiceException.class, () -> board.board(2026, 13, null, all, "tester", 7L));
+        assertThrows(ServiceException.class, () -> board.board(2026, 9, 5, all, "tester", 7L));
+
+        String json = com.alibaba.fastjson2.JSON.toJSONString(result);
+        var parsed = com.alibaba.fastjson2.JSON.parseObject(json);
+        assertEquals(3, parsed.getJSONObject("monthCounts").getLongValue("total"));
+        assertEquals("核电", parsed.getJSONArray("capacity").getJSONObject(4).getString("label"));
     }
 
     @Test
-    void monthlyReportRendersChineseSectionsAndToleratesGlyphsOutsideTheSubset() throws Exception
+    void boardDetailsMatchCardsAndRespectSubjectAccess() throws Exception
     {
-        classified(1, 1, "汽轮机", 0, "2026-09-05");
-        classified(2, 2, "汽轮机", 0, "2026-09-10");
-        classified(3, 1, "发电机", 1, null);
-        execute("update sf_internal_witness_plan set project_name = '罕见字\uD840\uDC00项目' where plan_id = 3");
-        var contacts = mock(ISfWorkContactService.class);
-        var dashboard = new SfStatisticsDashboardService(service, session.getMapper(SfWitnessStatisticsMapper.class), contacts);
-        var report = new SfStatisticsMonthlyReportService(dashboard, service);
-        byte[] pdf = report.export(new SfWitnessStatisticsService.Filter(2026, 9, null, null),
-                new SfStatisticsDashboardService.Access(true, false, true, false, true), "tester", 7L);
-        try (var document = org.apache.pdfbox.pdmodel.PDDocument.load(pdf))
-        {
-            String text = new org.apache.pdfbox.text.PDFTextStripper().getText(document);
-            assertTrue(text.contains("质控部监造管理月报"));
-            assertTrue(text.contains("2026年9月"));
-            assertTrue(text.contains("50.0%"));
-            assertTrue(text.contains("汽轮机"));
-            assertTrue(text.contains("当前账号无联系单列表权限"));
-            assertTrue(text.contains("供方：当前账号无见证计划查询权限"));
-            assertTrue(text.contains("罕见字□项目"));
-            assertTrue(text.contains("第 1 / " + document.getNumberOfPages() + " 页"));
-        }
-        verifyNoInteractions(contacts);
+        customerPoint(1, "B1000W30C169", 1, 0, "2026-09-05");
+        customerPoint(2, "B0700W30C023", 2, 0, "2026-09-10");
+        customerPoint(3, "NE250C30N003", 3, 1, "2026-09-12");
+        customerPoint(6, "B0900W30C001", 1, 0, "2026-08-03");
+        customerPoint(9, "B1000W30C002", 1, 0, null);
+        supplierWithAgreement();
+        var board = boardService(mock(ISfWorkContactService.class));
+        var all = new SfStatisticsBoardService.Access(true, true, false, false, true);
+        assertEquals(4, board.board(2026, 9, null, all, "tester", 7L).monthCounts().total());
+        assertEquals(4, details(board, false, null, null, false, all).total());
+        assertEquals(2, details(board, false, "nonFirst", null, false, all).total());
+        assertEquals(1, details(board, false, "rectifying", null, false, all).total());
+        assertEquals(5, details(board, true, null, null, false, all).total());
+        assertEquals(1, details(board, false, null, 3, false, all).total());
+        assertEquals(1, details(board, false, null, null, true, all).total());
+        var internalOnly = new SfStatisticsBoardService.Access(true, false, false, false, true);
+        var rows = details(board, false, null, null, false, internalOnly);
+        assertEquals(3, rows.total());
+        assertEquals("2026-09-12", rows.rows().getFirst().executionDate().toString());
+        assertEquals("核电", rows.rows().getFirst().capacityLabel());
+        assertEquals("厂内", rows.rows().getFirst().subjectLabel());
+        var sorted = board.witnessDetails(new SfStatisticsBoardService.WitnessQuery(2026, 9, false, null, null, null,
+                false, "B07", 1, 20, "jobNo", "ascending"), all);
+        assertEquals(1, sorted.total());
+        assertThrows(ServiceException.class, () -> details(board, false, "bad", null, false, all));
+        assertThrows(ServiceException.class, () -> board.witnessDetails(new SfStatisticsBoardService.WitnessQuery(
+                2026, 9, false, null, null, null, false, null, 1, 20, "planId", "ascending"), all));
+    }
+
+    @Test
+    void capacityBandFollowsJobNumberRules()
+    {
+        assertEquals(1000, com.liangyu.system.enums.SfCapacityBand.parseCapacity("B1000W30C169"));
+        assertEquals(700, com.liangyu.system.enums.SfCapacityBand.parseCapacity("B0700W30C023"));
+        assertEquals(250, com.liangyu.system.enums.SfCapacityBand.parseCapacity("NE250C30N003"));
+        assertEquals(50, com.liangyu.system.enums.SfCapacityBand.parseCapacity("AN050A15J001"));
+        assertEquals(1000, com.liangyu.system.enums.SfCapacityBand.parseCapacity("Z-1307B1000W30C169"));
+        assertNull(com.liangyu.system.enums.SfCapacityBand.parseCapacity("JOB"));
+        assertNull(com.liangyu.system.enums.SfCapacityBand.parseCapacity("B0000W30C001"));
+        assertEquals("10–250MW", com.liangyu.system.enums.SfCapacityBand.resolve(false, "NE250C30N003").getLabel());
+        assertEquals("容量未归档", com.liangyu.system.enums.SfCapacityBand.resolve(false, "B0260W30C001").getLabel());
+        assertEquals("容量未归档", com.liangyu.system.enums.SfCapacityBand.resolve(false, "B1100W30C001").getLabel());
+        assertEquals("核电", com.liangyu.system.enums.SfCapacityBand.resolve(true, "B1000W30C001").getLabel());
+    }
+
+    private SfStatisticsBoardService boardService(ISfWorkContactService contacts)
+    {
+        return new SfStatisticsBoardService(service, session.getMapper(SfWitnessStatisticsMapper.class), contacts);
+    }
+
+    private static SfStatisticsBoardService.Page<SfStatisticsBoardService.PointDetail> details(
+            SfStatisticsBoardService board, boolean cumulative, String result, Integer capacityBand, boolean issuesOnly,
+            SfStatisticsBoardService.Access access)
+    {
+        return board.witnessDetails(new SfStatisticsBoardService.WitnessQuery(2026, 9, cumulative, null, result,
+                capacityBand, issuesOnly, null, 1, 20, null, null), access);
+    }
+
+    /** 厂内客户 W 点：真实格式工号 + 一份客户参与的通知；date 为空表示未取得执行日期。 */
+    private void customerPoint(int id, String jobNo, int result, int productClass, String date) throws Exception
+    {
+        plan(id, result);
+        execute("update sf_internal_witness_plan set job_no = '" + jobNo + "' where plan_id = " + id);
+        notice(id * 10, id, date, 1, "0");
+        execute("update sf_witness_notice set product_type = " + productClass + " where notice_id = " + id * 10);
+    }
+
+    private static SfStatisticsCategoryCount count(Integer scope, Integer category, int month, long total,
+            Integer productClass)
+    {
+        var row = count(scope, category == null ? 0 : category, month, total);
+        row.setCategory(category);
+        row.setProductClass(productClass);
+        return row;
     }
 
     private static SfStatisticsCategoryCount count(Integer scope, int category, int month, long total)
@@ -360,8 +462,8 @@ class SfWitnessStatisticsServiceTest
     {
         execute("""
                 insert into sf_supplier_witness_plan values(1, 'SJ', 'SP', '阀体', 'R', 1, '0');
-                insert into sf_supervision_agreement values(1, 'SJ', 'SP', '阀门', '0'), (2, 'SJ', 'OTHER', '泵', '0'),
-                  (3, 'SJ', 'SP', '旧类型', '3');
+                insert into sf_supervision_agreement(agreement_id, factory_job_no_capacity, project_name, product_type,
+                  del_flag) values(1, 'SJ', 'SP', '阀门', '0'), (2, 'SJ', 'OTHER', '泵', '0'), (3, 'SJ', 'SP', '旧类型', '3');
                 insert into sf_witness_notice(notice_id, internal_plan_id, supplier_plan_id, notice_no, execution_json,
                   status, del_flag, product_type) values(900, null, 1, 'S-900', '{"executionDate":"2026-09-20"}', 1, '0', 0);
                 """);

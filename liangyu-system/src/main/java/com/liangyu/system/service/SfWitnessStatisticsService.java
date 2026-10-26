@@ -3,6 +3,7 @@ package com.liangyu.system.service;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.system.domain.vo.SfWitnessStatisticsRow;
 import com.liangyu.system.enums.BusinessYesNo;
+import com.liangyu.system.enums.SfInternalWitnessPointType;
 import com.liangyu.system.enums.SfInternalWitnessResult;
 import com.liangyu.system.enums.SfWitnessProductClass;
 import com.liangyu.system.enums.SfWitnessNoticeStatus;
@@ -270,6 +271,29 @@ public class SfWitnessStatisticsService
     /** 按主键批量扫描而非逐条查通知；内存只保留一批来源和调用方需要的统计/分页结果。 */
     private void forEachPlan(Subject subject, Consumer<Detail> consume)
     {
+        forEachPlanRows(subject, rows -> consume.accept(resolve(subject, rows)));
+    }
+
+    /**
+     * 统计分析与月报的客户 W/H 现场见证点：最新有效通知标记客户参与，厂内计划另限 W/H 类型（R 点不是现场见证）；
+     * 供方计划没有见证类型字段，只按客户参与判断。归期、去重与结果判定与其他统计共用 resolve。
+     */
+    public void forEachCustomerPoint(Subject subject, Consumer<Detail> consume)
+    {
+        forEachPlanRows(subject, rows -> {
+            SfWitnessStatisticsRow latest = rows.stream().filter(row -> row.getNoticeId() != null).findFirst().orElse(null);
+            if (latest == null || !Objects.equals(latest.getCustomerWitness(), BusinessYesNo.YES.getCode())) return;
+            String pointType = rows.getFirst().getPointType();
+            if (subject == Subject.INTERNAL && !SfInternalWitnessPointType.W.getValue().equals(pointType)
+                    && !SfInternalWitnessPointType.H.getValue().equals(pointType))
+                return;
+            consume.accept(resolve(subject, rows));
+        });
+    }
+
+    /** 按计划键分批读取并按计划分组回调，一个计划的全部通知行总在同一组。 */
+    private void forEachPlanRows(Subject subject, Consumer<List<SfWitnessStatisticsRow>> consume)
+    {
         List<Integer> results = Arrays.stream(SfInternalWitnessResult.values())
                 .filter(value -> value != SfInternalWitnessResult.NOT_WITNESSED)
                 .map(SfInternalWitnessResult::getCode).toList();
@@ -283,7 +307,7 @@ public class SfWitnessStatisticsService
             Map<Long, List<SfWitnessStatisticsRow>> plans = new LinkedHashMap<>();
             for (SfWitnessStatisticsRow row : batch)
                 plans.computeIfAbsent(row.getPlanId(), ignored -> new ArrayList<>()).add(row);
-            plans.values().forEach(rows -> consume.accept(resolve(subject, rows)));
+            plans.values().forEach(consume);
             long next = batch.getLast().getPlanId();
             if (next >= before) throw new ServiceException("统计来源分页异常，请联系管理员");
             before = next;

@@ -108,6 +108,9 @@ public class SfWorkContact extends BaseEntity
     /** 流程发起日期止（含当天）。 */
     private Date endSubmitDate;
 
+    /** 统计下钻的产品分类（0常规 1核电），按工号关联监造协议台账 is_nuclear 判定，仅用于查询。 */
+    private Integer productClass;
+
     /** 列表和当前视图导出的受控排序字段，仅用于查询。 */
     private String orderByColumn;
 

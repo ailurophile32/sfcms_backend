@@ -231,6 +231,7 @@ class TableConfigurationRegistryTest
                 "overlay-statistics-witness",
                 "overlay-statistics-date-issues",
                 "overlay-statistics-rca",
+                "overlay-statistics-units",
                 "overlay-dispatch-witness-candidates",
                 "overlay-dispatch-witness-preview",
                 "overlay-back-template-preview",
@@ -687,11 +688,14 @@ class TableConfigurationRegistryTest
         assertEquals(Set.of("contactNo", "jobNo", "projectName", "subject", "currentNode", "currentAssigneeName", "workflowStatus"),
                 TableConfigurationRegistry.getRegisteredColumnKeys("overlay-statistics-contacts"));
         assertEquals(Set.of("jobNo", "projectName", "componentName", "witnessPoint", "productClassLabel", "productType",
-                "resultLabel", "executionDate"),
+                "resultLabel", "executionDate", "subjectLabel", "capacityLabel"),
                 TableConfigurationRegistry.getRegisteredColumnKeys("overlay-statistics-witness"));
         assertEquals(Set.of("jobNo", "dateIssue", "projectName", "componentName", "witnessPoint", "productClassLabel",
-                "productType", "resultLabel", "executionDate"),
+                "productType", "resultLabel", "executionDate", "subjectLabel", "capacityLabel"),
                 TableConfigurationRegistry.getRegisteredColumnKeys("overlay-statistics-date-issues"));
+        assertEquals(Set.of("jobNo", "projectName", "productClassLabel", "capacityLabel", "planStartDate",
+                "planFinishDate"),
+                TableConfigurationRegistry.getRegisteredColumnKeys("overlay-statistics-units"));
         assertEquals(Set.of("reportNo", "jobNo", "projectName", "componentName", "issueCategory", "compileDate",
                 "compilerUserName", "currentNodeName", "currentAssigneeName"),
                 TableConfigurationRegistry.getRegisteredColumnKeys("overlay-statistics-rca"));
