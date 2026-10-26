@@ -2,6 +2,7 @@ package com.liangyu.system.domain;
 
 import com.liangyu.common.core.domain.BaseEntity;
 import com.alibaba.fastjson2.JSONArray;
+import com.liangyu.system.enums.NuclearQualityPlanStatus;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.AllArgsConstructor;
@@ -40,10 +41,11 @@ public class SfNuclearQualityPlan extends BaseEntity
 
     public boolean getHistorical() { return nextPlanId != null; }
     public boolean getHasHistory() { return previousPlanId != null; }
+    /** 仅系列最新版且流程状态已终结时允许升版。 */
     public boolean getCanUpgrade()
     {
-        return !getHistorical() && Integer.valueOf(
-                com.liangyu.system.enums.NuclearQualityPlanStatus.COMPLETED.getCode()).equals(status);
+        return !getHistorical() && status != null
+                && NuclearQualityPlanStatus.fromCode(status).isTerminal();
     }
 
     /** 业务状态使用 NuclearQualityPlanStatus 数值编码。 */

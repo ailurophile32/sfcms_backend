@@ -18,15 +18,5 @@ insert ignore into sf_nqp_copy_role_menu_backup(role_id,menu_id)
 select rm.role_id,rm.menu_id from sys_role_menu rm join sys_menu m on m.menu_id=rm.menu_id
 where m.perms='planManagement:nuclearQualityPlan:copy';
 
-set @upgrade_menu_id = (select coalesce(max(menu_id),0)+1 from sys_menu);
-insert into sys_menu(menu_id,menu_name,parent_id,order_num,path,menu_type,visible,status,perms,create_by,create_time)
-select @upgrade_menu_id,'核电质量计划升版',m.parent_id,7,'#','F','0','0',
-       'planManagement:nuclearQualityPlan:upgrade','admin',now()
-from sys_menu m where m.perms='planManagement:nuclearQualityPlan:query' and m.del_flag='0'
-  and not exists(select 1 from sys_menu u where u.perms='planManagement:nuclearQualityPlan:upgrade')
-limit 1;
--- 独立授权，不复制任何原角色授权。按权限精确删除废弃按钮和绑定，不删除角色。
-delete rm from sys_role_menu rm join sys_menu m on m.menu_id=rm.menu_id
-where m.perms='planManagement:nuclearQualityPlan:copy';
-delete from sys_menu where perms='planManagement:nuclearQualityPlan:copy';
+-- 复制接口及原角色授权保留；升版接口复用已有 edit 按钮权限，不新增 upgrade 权限。
 commit;

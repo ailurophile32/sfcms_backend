@@ -42,6 +42,12 @@ public enum NuclearQualityPlanStatus
         return label;
     }
 
+    /** 已关闭和异常终止同样属于流程终态，可用于判断升版资格。 */
+    public boolean isTerminal()
+    {
+        return this == COMPLETED || this == CLOSED || this == TERMINATED;
+    }
+
     /** 按数据库编码解析计划状态。 */
     public static NuclearQualityPlanStatus fromCode(int code)
     {
@@ -69,7 +75,8 @@ public enum NuclearQualityPlanStatus
     /** 返回流程展示中按业务状态视为终态的编码。 */
     public static JSONArray terminalStatuses()
     {
-        return codes(COMPLETED, CLOSED, TERMINATED);
+        return codes(Arrays.stream(values()).filter(NuclearQualityPlanStatus::isTerminal)
+                .toArray(NuclearQualityPlanStatus[]::new));
     }
 
     /** 返回前端删除按钮预判可尝试删除的业务状态编码，后端仍做最终校验。 */
