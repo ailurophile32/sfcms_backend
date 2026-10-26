@@ -117,6 +117,12 @@ public interface ISysWorkflowInstanceService
 
     JSONObject previewSubmit(Integer formKey, Long businessId, Long userId);
 
+    /** 只读解析未落库表单的首节点权限和动作，不发布快照或创建实例。 */
+    JSONObject prepareUnstartedWorkflow(Integer formKey, Long userId, boolean hasDraftSubmitPermission);
+
+    /** 未落库表单首次提交预览，不使用占位业务ID。 */
+    JSONObject previewStartSubmit(Integer formKey, Long userId, boolean hasDraftSubmitPermission);
+
     /** 按提交时尚未保存的监装选择预览固定结束节点。 */
     JSONObject previewSubmit(Integer formKey, Long businessId, Long userId, Integer directEndNodeIndex);
 

@@ -1622,7 +1622,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         return plans;
     }
 
-    /** 核电计划下拉只按新规则标记 B、C 或 II 没有 R/W/H 的计划。 */
+    /** 核电计划下拉按全部客户列标记没有 W/H 的计划。 */
     private void fillNuclearPlanMatchLabel(SfInternalWitnessPlan plan)
     {
         if (plan == null)
@@ -1644,8 +1644,8 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     private boolean hasNuclearSelectablePoint(String formJson)
     {
         return hasNuclearSelectablePoint(parseFormRows(formJson, "processRows"),
-                "notificationPoint2")
-                || hasNuclearSelectablePoint(parseFormRows(formJson, "qualityRows"), "pointB", "pointC");
+                "notificationPoint1", "notificationPoint2")
+                || hasNuclearSelectablePoint(parseFormRows(formJson, "qualityRows"), "pointA", "pointB", "pointC");
     }
 
     private boolean hasNuclearSelectablePoint(JSONArray rows, String... pointKeys)
@@ -1655,7 +1655,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             JSONObject row = rows.getJSONObject(i);
             for (String pointKey : pointKeys)
             {
-                if (!extractWitnessTypes(row.getString(pointKey)).isEmpty())
+                if (!extractNuclearCandidateTypes(row.getString(pointKey)).isEmpty())
                 {
                     return true;
                 }
@@ -1691,12 +1691,18 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             JSONObject row = processRows.getJSONObject(i);
             addNuclearPoints(values, snapshot, productType, row, i, "processRows",
                     templateCache,
+                    "notificationPoint1", "I", "desc");
+            addNuclearPoints(values, snapshot, productType, row, i, "processRows",
+                    templateCache,
                     "notificationPoint2", "II", "desc");
         }
         JSONArray qualityRows = parseFormRows(formJson, "qualityRows");
         for (int i = 0; i < qualityRows.size(); i++)
         {
             JSONObject row = qualityRows.getJSONObject(i);
+            addNuclearPoints(values, snapshot, productType, row, i, "qualityRows",
+                    templateCache,
+                    "pointA", "A", "procedure");
             addNuclearPoints(values, snapshot, productType, row, i, "qualityRows",
                     templateCache,
                     "pointB", "B", "procedure");
@@ -2904,6 +2910,9 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         plan.setWitnessPointType(source.getWitnessPointType());
         plan.setSourcePointName(source.getSourcePointName());
         plan.setSourcePointType(source.getSourcePointType());
+        plan.setBasisFileNo(source.getBasisFileNo());
+        plan.setVersion(source.getVersion());
+        plan.setRecordNo(source.getRecordNo());
         plan.setWorkAreaValue(source.getWorkAreaValue());
         plan.setWorkAreaName(source.getWorkAreaName());
         plan.setMatchOffset(source.getMatchOffset());
@@ -3358,7 +3367,8 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         String value = StringUtils.trimToEmpty(sourcePointName);
         int separator = value.indexOf('/');
         String code = StringUtils.trimToEmpty(separator < 0 ? value : value.substring(0, separator));
-        return "B".equals(code) || "C".equals(code) || "II".equals(code) ? code : value;
+        return "A".equals(code) || "B".equals(code) || "C".equals(code)
+                || "I".equals(code) || "II".equals(code) ? code : value;
     }
 
     private void ensurePlanDictionarySnapshots(SfInternalWitnessPlan plan, boolean strict)
@@ -3545,15 +3555,14 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     }
 
     /**
-     * 按客户列、实际控制点和匹配模板展开核电候选；未匹配模板时仍提取质量计划中的 H、W 见证点。
-     * A、I 列不会调用此方法。
+     * 按全部客户列、实际控制点和匹配模板展开核电候选；无论是否匹配模板都只生成 W/H 见证点。
      */
     private void addNuclearPoints(List<SfInternalWitnessPlan> values, SfInternalWitnessPlan snapshot,
             String productType, JSONObject row, int rowIndex, String rowGroup,
             Map<String, List<SfWitnessPointTemplate>> templateCache, String pointKey, String sourceCode,
             String processKey)
     {
-        List<String> pointTypes = extractWitnessTypes(row.getString(pointKey));
+        List<String> pointTypes = extractNuclearCandidateTypes(row.getString(pointKey));
         if (pointTypes.isEmpty())
         {
             return;
@@ -3597,10 +3606,6 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         // 未匹配见证点模板时，仍提取质量计划中的 H、W 见证点供客户选点创建计划
         for (String pointType : pointTypes)
         {
-            if (!"H".equals(pointType) && !"W".equals(pointType))
-            {
-                continue;
-            }
             SfInternalWitnessPlan plan = new SfInternalWitnessPlan();
             plan.setSourceType(SfInternalWitnessPlanSourceType.NUCLEAR_PLAN.getCode());
             plan.setSourcePlanId(snapshot.getSourcePlanId());
@@ -3638,6 +3643,14 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             }
         }
         return new ArrayList<>(values);
+    }
+
+    /** 核电来源候选只接受 W/H，避免模板匹配成功时把 R 类型重新带入列表。 */
+    private List<String> extractNuclearCandidateTypes(String value)
+    {
+        return extractWitnessTypes(value).stream()
+                .filter(item -> "W".equals(item) || "H".equals(item))
+                .toList();
     }
 
     private String extractNuclearProductType(String formJson)

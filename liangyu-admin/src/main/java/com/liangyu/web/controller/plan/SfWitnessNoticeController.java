@@ -1,5 +1,6 @@
 package com.liangyu.web.controller.plan;
 
+import com.alibaba.fastjson2.JSONObject;
 import com.github.pagehelper.PageHelper;
 import com.liangyu.common.annotation.Log;
 import com.liangyu.common.constant.HttpStatus;
@@ -12,6 +13,7 @@ import com.liangyu.common.enums.BusinessType;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.PageUtils;
 import com.liangyu.common.utils.SecurityUtils;
+import com.liangyu.common.utils.StringUtils;
 import com.liangyu.framework.web.service.PermissionService;
 import com.liangyu.system.domain.SfWitnessNotice;
 import com.liangyu.system.domain.vo.SfWitnessNoticeCurrentViewExportRequest;
@@ -113,12 +115,43 @@ public class SfWitnessNoticeController extends BaseController
 
     /** 厂内计划待发通知单节点办理入口；具体实例、节点和办理人由服务层再次校验。 */
     @Log(title = "厂内见证计划发通知单", businessType = BusinessType.INSERT)
-    @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).INTERNAL_WITNESS_PLAN.code())")
+    @PreAuthorize("@ss.hasPermi('planManagement:witnessNotice:add')")
     @PostMapping("/from-internal-plan/{planId}/workflow-task")
-    public AjaxResult createFromInternalPlanWorkflowTask(@PathVariable Long planId)
+    public AjaxResult createFromInternalPlanWorkflowTask(@PathVariable Long planId,
+            @RequestBody(required = false) SfWitnessNotice notice)
     {
-        return success(witnessNoticeService.createFromInternalPlanWorkflowTask(planId, getUsername(),
+        return success(witnessNoticeService.createFromInternalPlanWorkflowTask(planId, notice, getUsername(),
                 SecurityUtils.getUserId()));
+    }
+
+    /** 只读预填；来源当前任务权限由服务层按具体计划校验。 */
+    @PreAuthorize("@ss.hasPermi('planManagement:witnessNotice:add')")
+    @GetMapping("/from-internal-plan/{planId}/workflow-task/prepare")
+    public AjaxResult prepareFromInternalPlanWorkflowTask(@PathVariable Long planId)
+    {
+        JSONObject prepared = witnessNoticeService.prepareFromInternalPlanWorkflowTask(planId, getUsername(), SecurityUtils.getUserId());
+        SfWitnessNotice notice = (SfWitnessNotice) prepared.get("notice");
+        String nickName = getLoginUser().getUser() == null ? null : getLoginUser().getUser().getNickName();
+        notice.setCreateByName(StringUtils.defaultIfEmpty(nickName, getUsername()));
+        return success(prepared);
+    }
+
+    /** 未落库通知的提交预览，不能为预览生成草稿或实例。 */
+    @PreAuthorize("@ss.hasPermi('planManagement:witnessNotice:add')")
+    @GetMapping("/from-internal-plan/{planId}/workflow-task/submitPreview")
+    public AjaxResult previewInternalPlanWorkflowTaskSubmit(@PathVariable Long planId)
+    {
+        return success(witnessNoticeService.previewInternalPlanWorkflowTaskSubmit(planId, SecurityUtils.getUserId()));
+    }
+
+    /** 直接提交在同一事务内创建通知、启动通知流程并办结来源办理任务。 */
+    @Log(title = "厂内计划创建并提交见证通知", businessType = BusinessType.INSERT)
+    @PreAuthorize("@ss.hasPermi('planManagement:witnessNotice:add')")
+    @PostMapping("/from-internal-plan/{planId}/workflow-task/submit")
+    public AjaxResult submitFromInternalPlanWorkflowTask(@PathVariable Long planId,
+            @Validated @RequestBody SfWitnessNotice notice)
+    {
+        return success(witnessNoticeService.submitFromInternalPlanWorkflowTask(planId, notice, getUsername(), SecurityUtils.getUserId()));
     }
 
     @Log(title = "供方见证通知", businessType = BusinessType.INSERT)

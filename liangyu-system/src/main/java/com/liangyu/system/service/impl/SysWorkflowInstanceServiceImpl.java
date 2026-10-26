@@ -56,6 +56,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.ObjectProvider;
@@ -1279,6 +1280,59 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
                 WorkflowLogResultType.HANDLED, 0, operatorUserId, operator, "转办至" + targetDisplayName,
                 normalizedOpinion, transferDetail.toJSONString());
         return instance;
+    }
+
+    /** 预填页只能读配置；配置变化时在内存中解析，不能触发自动发布。 */
+    @Override
+    public JSONObject prepareUnstartedWorkflow(Integer formKey, Long userId, boolean hasDraftSubmitPermission)
+    {
+        formKey = requireFormKey(formKey);
+        SysWorkflowConfig config = workflowConfigMapper.selectEnabledWorkflowConfigByFormKey(formKey, null);
+        if (config == null || !STATUS_ENABLED.equals(config.getStatus()))
+        {
+            throw new ServiceException("请先配置并启用对应业务流程");
+        }
+        SysWorkflowConfigSnapshot published = workflowConfigSnapshotMapper.selectLatestWorkflowConfigSnapshotByFormKey(formKey);
+        boolean sameConfig = published != null && Objects.equals(config.getConfigId(), published.getConfigId())
+                && (config.getConfigFingerprint() == null
+                    || Objects.equals(config.getConfigFingerprint(), published.getConfigFingerprint()));
+        JSONArray nodes = readNodes(sameConfig ? published.getConfigSnapshot() : freezeAssigneeSnapshot(config.getConfigJson()));
+        JSONObject first = firstNonEndNode(nodes);
+        if (first == null) throw new ServiceException("流程配置未包含可办理节点");
+        boolean configured = hasAssignees(first);
+        boolean assignee = userId != null && containsAssignee(first.getJSONArray("assignees"), userId);
+        boolean allowed = userId != null && (configured ? assignee : hasDraftSubmitPermission);
+        JSONArray actions = new JSONArray();
+        appendSubmitRuntimeAction(actions, first, null, false, allowed);
+        for (int i = 0; i < actions.size(); i++)
+        {
+            actions.getJSONObject(i).put("enabled", allowed);
+            actions.getJSONObject(i).put("disabledReason", allowed ? "" : "当前用户没有办理人权限，不能提交");
+        }
+        JSONObject runtime = new JSONObject();
+        runtime.put("formKey", formKey);
+        runtime.put("actions", actions);
+        JSONObject result = new JSONObject();
+        result.put("nodes", nodes);
+        result.put("canOperate", assignee);
+        result.put("canSubmit", allowed);
+        result.put("firstNodeHasAssignees", configured);
+        result.put("runtimeActions", runtime);
+        return result;
+    }
+
+    /** 使用与预填按钮相同的首节点权限，下一节点解析继续复用通用预览。 */
+    @Override
+    public JSONObject previewStartSubmit(Integer formKey, Long userId, boolean hasDraftSubmitPermission)
+    {
+        JSONObject context = prepareUnstartedWorkflow(formKey, userId, hasDraftSubmitPermission);
+        if (!context.getBooleanValue("canSubmit"))
+            throw new ServiceException("当前用户没有办理人权限，不能提交");
+        JSONArray nodes = context.getJSONArray("nodes");
+        resolveInitiatorAssignees(nodes, userId);
+        if (!hasAction(nodes.getJSONObject(0), WORKFLOW_ACTION_SUBMIT))
+            throw new ServiceException("当前节点不允许执行该动作");
+        return previewAdvanceTarget(nodes, 0, formKey, null);
     }
 
     @Override
