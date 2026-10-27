@@ -59,7 +59,3 @@ spring:
                 wall:
                     config:
                         multi-statement-allow: true
-
-sfjz:
-  database:
-    expected-name: ${SFJ_PG_TEST_DATABASE:sfjzcms_test}

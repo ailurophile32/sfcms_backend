@@ -6,24 +6,16 @@ import javax.sql.DataSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.config.BeanPostProcessor;
-import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 
 /**
- * pssql 分支的启动门禁：确认真实数据库、已核验的数据快照及关键生成列。
- * 在主数据源交付业务 Bean 前拒绝错误库名和半迁移结构，避免启动维护 SQL 先写错库。
+ * Pgsql 分支的启动门禁：确认数据库产品、已核验的数据快照及关键结构。
+ * 数据库名称由数据源配置决定，允许结构完整的干净库使用独立库名。
  */
 @Component
 public class PostgresqlDatabaseVerifier implements BeanPostProcessor
 {
     private static final Logger LOG = LoggerFactory.getLogger(PostgresqlDatabaseVerifier.class);
-    private final Environment environment;
-
-    /** 仅依赖环境，避免后置处理器提前创建数据源而错过自身验证。 */
-    public PostgresqlDatabaseVerifier(Environment environment)
-    {
-        this.environment = environment;
-    }
 
     /** 在 Druid 主路由完成初始化后、字典和调度 Bean 使用它之前执行门禁。 */
     @Override
@@ -39,14 +31,12 @@ public class PostgresqlDatabaseVerifier implements BeanPostProcessor
     /** 校验实际连接与关键结构；应用账号仅可读取迁移标记。 */
     private void verify(DataSource dataSource)
     {
-        String expectedDatabase = environment.getProperty("sfjz.database.expected-name", "sfjzcms");
         try (Connection connection = dataSource.getConnection())
         {
             if (!"PostgreSQL".equals(connection.getMetaData().getDatabaseProductName())
-                    || connection.getMetaData().getDatabaseMajorVersion() < 18
-                    || !expectedDatabase.equals(connection.getCatalog()))
+                    || connection.getMetaData().getDatabaseMajorVersion() < 18)
             {
-                throw new IllegalStateException("数据库配置不匹配：pssql 分支要求指定的 PostgreSQL 18 及以上数据库");
+                throw new IllegalStateException("数据库配置不匹配：Pgsql 分支要求 PostgreSQL 18 及以上数据库");
             }
             try (var statement = connection.prepareStatement(
                     "select schema_version, source_database, data_verified from sfjz_migration.state where id = 1");
@@ -99,7 +89,7 @@ public class PostgresqlDatabaseVerifier implements BeanPostProcessor
                     throw new IllegalStateException("数据库结构不完整：待办时限索引缺失");
                 }
             }
-            LOG.info("PostgreSQL migration data verified: database={}, source=sfjzcms_dev", expectedDatabase);
+            LOG.info("PostgreSQL migration data verified: database={}, source=sfjzcms_dev", connection.getCatalog());
         }
         catch (SQLException exception)
         {
