@@ -42,7 +42,7 @@
                update_by, update_time
         from sf_monthly_report
         where report_year = #{reportYear} and del_flag = '0'
-        order by report_month desc
+        order by report_month desc NULLS LAST
     </select>
 
     <sql id="reportColumns">
@@ -64,11 +64,11 @@
     </select>
 
     <insert id="insertReport" parameterType="com.liangyu.system.domain.SfMonthlyReport"
-            useGeneratedKeys="true" keyProperty="reportId">
+            useGeneratedKeys="true" keyProperty="reportId" keyColumn="report_id">
         insert into sf_monthly_report (report_year, report_month, snapshot_json, snapshot_time, revision, del_flag,
             create_by, create_time, update_by, update_time)
         values (#{reportYear}, #{reportMonth}, #{snapshotJson}, #{snapshotTime}, 0, '0',
-            #{createBy}, sysdate(), #{createBy}, sysdate())
+            #{createBy}, (date_trunc('second',clock_timestamp())::timestamp), #{createBy}, (date_trunc('second',clock_timestamp())::timestamp))
     </insert>
 
     <update id="updateReport" parameterType="com.liangyu.system.domain.SfMonthlyReport">
@@ -78,14 +78,14 @@
             new_projects = #{newProjects}, signed_ytd = #{signedYtd}, pending_projects = #{pendingProjects},
             summary_text = #{summaryText}, issue_text = #{issueText}, next_plan_text = #{nextPlanText},
             notes = #{notes}, attachment_json = #{attachmentJson},
-            revision = revision + 1, update_by = #{updateBy}, update_time = sysdate()
+            revision = revision + 1, update_by = #{updateBy}, update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where report_id = #{reportId} and revision = #{revision} and del_flag = '0'
     </update>
 
     <update id="updateSnapshot">
         update sf_monthly_report
         set snapshot_json = #{snapshotJson}, snapshot_time = #{snapshotTime},
-            revision = revision + 1, update_by = #{updateBy}, update_time = sysdate()
+            revision = revision + 1, update_by = #{updateBy}, update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where report_id = #{reportId} and revision = #{revision} and del_flag = '0'
     </update>
 
@@ -97,23 +97,23 @@
     </select>
 
     <insert id="insertStaff" parameterType="com.liangyu.system.domain.SfMonthlyReportStaff"
-            useGeneratedKeys="true" keyProperty="staffId">
+            useGeneratedKeys="true" keyProperty="staffId" keyColumn="staff_id">
         insert into sf_monthly_report_staff (report_id, unit_name, resident_count, temporary_count, added_count,
             sort_order, del_flag, create_by, create_time, update_by, update_time)
         values (#{reportId}, #{unitName}, #{residentCount}, #{temporaryCount}, #{addedCount},
-            #{sortOrder}, '0', #{createBy}, sysdate(), #{createBy}, sysdate())
+            #{sortOrder}, '0', #{createBy}, (date_trunc('second',clock_timestamp())::timestamp), #{createBy}, (date_trunc('second',clock_timestamp())::timestamp))
     </insert>
 
     <update id="updateStaff" parameterType="com.liangyu.system.domain.SfMonthlyReportStaff">
         update sf_monthly_report_staff
         set unit_name = #{unitName}, resident_count = #{residentCount}, temporary_count = #{temporaryCount},
-            added_count = #{addedCount}, sort_order = #{sortOrder}, update_by = #{updateBy}, update_time = sysdate()
+            added_count = #{addedCount}, sort_order = #{sortOrder}, update_by = #{updateBy}, update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where staff_id = #{staffId} and report_id = #{reportId} and del_flag = '0'
     </update>
 
     <update id="deleteStaffByIds">
         update sf_monthly_report_staff
-        set del_flag = cast(staff_id as char), update_by = #{updateBy}, update_time = sysdate()
+        set del_flag = CAST(staff_id AS text), update_by = #{updateBy}, update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where report_id = #{reportId} and del_flag = '0' and staff_id in
         <foreach collection="staffIds" item="staffId" open="(" separator="," close=")">#{staffId}</foreach>
     </update>

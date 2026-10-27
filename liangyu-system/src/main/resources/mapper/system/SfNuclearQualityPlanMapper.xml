@@ -115,7 +115,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         </choose>
         <where>
             p.del_flag = '0' AND p.next_plan_id is null
-            AND (p.status != 0 OR
+            AND (p.status != '0' OR
                 <choose>
                     <when test="params.currentUserId != null">p.create_user_id = #{params.currentUserId}</when>
                     <otherwise>p.create_by = #{params.currentUsername}</otherwise>
@@ -124,10 +124,10 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="productType != null and productType != ''">AND p.product_type = #{productType}</if>
             <if test="status != null">AND p.status = #{status}</if>
             <if test="displayStatus != null">AND (<include refid="displayStatusExpression"/>) = #{displayStatus}</if>
-            <if test="projectName != null and projectName != ''">AND p.project_name like concat('%', #{projectName}, '%')</if>
-            <if test="planTitle != null and planTitle != ''">AND p.plan_title like concat('%', #{planTitle}, '%')</if>
-            <if test="planNo != null and planNo != ''">AND p.plan_no like concat('%', #{planNo}, '%')</if>
-            <if test="subject != null and subject != ''">AND p.subject like concat('%', #{subject}, '%')</if>
+            <if test="projectName != null and projectName != ''">AND p.project_name like (CAST('%' AS text) || CAST(#{projectName} AS text) || CAST('%' AS text))</if>
+            <if test="planTitle != null and planTitle != ''">AND p.plan_title like (CAST('%' AS text) || CAST(#{planTitle} AS text) || CAST('%' AS text))</if>
+            <if test="planNo != null and planNo != ''">AND p.plan_no like (CAST('%' AS text) || CAST(#{planNo} AS text) || CAST('%' AS text))</if>
+            <if test="subject != null and subject != ''">AND p.subject like (CAST('%' AS text) || CAST(#{subject} AS text) || CAST('%' AS text))</if>
             <if test="planIds != null and planIds.length > 0">
                 AND p.plan_id in
                 <foreach collection="planIds" item="planId" open="(" separator="," close=")">
@@ -136,24 +136,24 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             </if>
             <if test="filter != null and filter != ''">
                 AND (
-                    cast(p.template_type as char) like concat('%', #{filter}, '%')
-                    OR case p.template_type when 0 then '广核' when 1 then '中核' end like concat('%', #{filter}, '%')
-                    OR p.project_name like concat('%', #{filter}, '%')
-                    OR p.product_type like concat('%', #{filter}, '%')
-                    OR p.plan_title like concat('%', #{filter}, '%')
-                    OR p.plan_no like concat('%', #{filter}, '%')
-                    OR p.subject like concat('%', #{filter}, '%')
-                    OR p.revision like concat('%', #{filter}, '%')
-                    OR cast((<include refid="displayStatusExpression"/>) as char) like concat('%', #{filter}, '%')
+                    CAST(p.template_type AS text) like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR case p.template_type when 0 then '广核' when 1 then '中核' end like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR p.project_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR p.product_type like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR p.plan_title like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR p.plan_no like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR p.subject like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR p.revision like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR CAST((<include refid="displayStatusExpression"/>) AS text) like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                     <if test="params.filterStatusCodes != null and params.filterStatusCodes.size() > 0">
                         OR (<include refid="displayStatusExpression"/>) in
                         <foreach collection="params.filterStatusCodes" item="status" open="(" separator="," close=")">
                             #{status}
                         </foreach>
                     </if>
-                    OR cast(p.stage as char) like concat('%', #{filter}, '%')
-                    OR i.current_node_name like concat('%', #{filter}, '%')
-                    OR i.current_assignee_name like concat('%', #{filter}, '%')
+                    OR CAST(p.stage AS text) like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR i.current_node_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR i.current_assignee_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                     OR case
                         when p.template_type != 1 then '-'
                         when exists (
@@ -161,14 +161,14 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                             where c.source_plan_id = p.plan_id and c.del_flag = '0'
                         ) then '是'
                         else '否'
-                    end like concat('%', #{filter}, '%')
+                    end like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                     OR (p.template_type = 1 and exists (
                         select 1 from sf_cnnc_quality_plan_change c
                         where c.source_plan_id = p.plan_id
                           and c.del_flag = '0'
-                          and c.change_no like concat('%', #{filter}, '%')
+                          and c.change_no like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                     ))
-                    OR date_format(p.update_time, '%Y-%m-%d %H:%i:%s') like concat('%', #{filter}, '%')
+                    OR to_char(CAST(p.update_time AS timestamp), 'YYYY-MM-DD HH24:MI:SS') like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                 )
             </if>
         </where>
@@ -197,11 +197,11 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <choose>
             <when test="params.exportOrderByColumn != null">
                 <choose>
-                    <when test="params.exportDescending == true">desc</when>
-                    <otherwise>asc</otherwise>
+                    <when test="params.exportDescending == true">desc NULLS LAST</when>
+                    <otherwise>asc NULLS FIRST</otherwise>
                 </choose>
             </when>
-            <otherwise>desc</otherwise>
+            <otherwise>desc NULLS LAST</otherwise>
         </choose>
     </select>
 
@@ -213,7 +213,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
           <foreach collection="array" item="planId" open="(" separator="," close=")">
               #{planId}
           </foreach>
-        order by c.source_plan_id, c.change_id desc
+        order by c.source_plan_id, c.change_id desc NULLS LAST
     </select>
 
     <select id="selectNuclearQualityPlanById" parameterType="Long" resultMap="SfNuclearQualityPlanResult">
@@ -248,7 +248,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         where p.version_root_id = (select coalesce(version_root_id, plan_id)
             from sf_nuclear_quality_plan where plan_id = #{planId} and del_flag = '0')
           and p.next_plan_id is not null and p.del_flag = '0'
-        order by p.plan_id desc
+        order by p.plan_id desc NULLS LAST
     </select>
 
     <select id="countVersionRevision" resultType="int">
@@ -263,7 +263,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         where plan_id = #{planId} and next_plan_id is null and del_flag = '0'
     </update>
 
-    <insert id="insertNuclearQualityPlan" parameterType="com.liangyu.system.domain.SfNuclearQualityPlan" useGeneratedKeys="true" keyProperty="planId">
+    <insert id="insertNuclearQualityPlan" parameterType="com.liangyu.system.domain.SfNuclearQualityPlan" useGeneratedKeys="true" keyProperty="planId" keyColumn="plan_id">
         insert into sf_nuclear_quality_plan(
             version_root_id, previous_plan_id,
             template_type, product_type, project_name, plan_title, plan_no, subject, revision, status, stage,
@@ -276,7 +276,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             #{workflowInstanceId}, #{formJson}, #{attachmentJson},
             #{delFlag}, #{remark},
             <if test="createBy != null and createBy != ''">#{createBy},</if>
-            sysdate(), sysdate()
+            (date_trunc('second',clock_timestamp())::timestamp), (date_trunc('second',clock_timestamp())::timestamp)
         )
     </insert>
 
@@ -297,14 +297,14 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             attachment_json = #{attachmentJson},
             remark = #{remark},
             <if test="updateBy != null and updateBy != ''">update_by = #{updateBy},</if>
-            update_time = sysdate()
+            update_time = (date_trunc('second',clock_timestamp())::timestamp)
         </set>
         where plan_id = #{planId}
           and del_flag = '0'
     </update>
 
     <delete id="deleteNuclearQualityPlanByIds" parameterType="Long">
-        update sf_nuclear_quality_plan set del_flag = cast(plan_id as char) where del_flag = '0' and plan_id in
+        update sf_nuclear_quality_plan set del_flag = CAST(plan_id AS text) where del_flag = '0' and plan_id in
         <foreach collection="array" item="planId" open="(" separator="," close=")">
             #{planId}
         </foreach>

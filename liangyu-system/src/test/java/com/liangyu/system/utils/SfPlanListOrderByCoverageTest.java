@@ -63,7 +63,7 @@ class SfPlanListOrderByCoverageTest
 
     private void assertMapped(BiFunction<String, String, String> resolver, List<String> keys)
     {
-        keys.forEach(key -> assertTrue(resolver.apply(key, "ascending").contains(" asc"),
+        keys.forEach(key -> assertTrue(resolver.apply(key, "ascending").contains(" asc NULLS FIRST"),
                 () -> "未映射升序字段: " + key));
     }
 }

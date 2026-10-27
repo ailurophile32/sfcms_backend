@@ -10,7 +10,7 @@ import org.apache.ibatis.session.SqlSession;
 import org.apache.ibatis.session.SqlSessionFactoryBuilder;
 import org.apache.ibatis.transaction.jdbc.JdbcTransactionFactory;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
 /**
  * 资料归档计数回归：同一见证点允许附件数超过预期数，缺失项仍按零统计。
@@ -18,13 +18,13 @@ import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 class SfDocumentArchiveRecalculateMapperTest
 {
     @Test
-    @EnabledIfSystemProperty(named = "archive.mysql.jdbcUrl", matches = ".+")
+    @EnabledIfEnvironmentVariable(named = "SFJ_PG_TEST_URL", matches = ".+")
     void multipleAttachmentsAtOnePointDoNotCreateNegativeMissingCount() throws Exception
     {
-        var dataSource = new UnpooledDataSource("com.mysql.cj.jdbc.Driver",
-                System.getProperty("archive.mysql.jdbcUrl"),
-                System.getProperty("archive.mysql.user", "root"),
-                System.getProperty("archive.mysql.password", ""));
+        var dataSource = new UnpooledDataSource("org.postgresql.Driver",
+                System.getenv("SFJ_PG_TEST_URL"),
+                System.getenv("SFJ_PG_USERNAME"),
+                System.getenv("SFJ_PG_PASSWORD"));
         var configuration = new Configuration(new Environment("test", new JdbcTransactionFactory(), dataSource));
         String resource = "mapper/system/SfDocumentArchiveMapper.xml";
         try (var input = getClass().getClassLoader().getResourceAsStream(resource))
@@ -33,20 +33,23 @@ class SfDocumentArchiveRecalculateMapperTest
         }
         try (SqlSession session = new SqlSessionFactoryBuilder().build(configuration).openSession(true))
         {
+            // 真实 PG 仅使用演练库和会话级临时表，避免测试写入业务表。
+            assertEquals("sfjzcms_test", session.getConnection().getCatalog());
+            assertEquals("PostgreSQL", session.getConnection().getMetaData().getDatabaseProductName());
             try (var setup = session.getConnection().createStatement())
             {
                 setup.execute("""
                         create temporary table sf_document_archive_package (
-                          package_id bigint primary key, witness_point_count int unsigned,
-                          expected_file_count int unsigned, uploaded_file_count int unsigned,
-                          completion_rate decimal(5,2), missing_item_count int unsigned,
+                          package_id bigint primary key, witness_point_count int,
+                          expected_file_count int, uploaded_file_count int,
+                          completion_rate decimal(5,2), missing_item_count int,
                           status int, last_upload_time timestamp,
                           update_time timestamp, del_flag varchar(20))
                         """);
                 setup.execute("""
                         create temporary table sf_document_archive_point (
                           point_id bigint primary key, package_id bigint,
-                          expected_file_count int unsigned, uploaded_file_count int unsigned,
+                          expected_file_count int, uploaded_file_count int,
                           missing_item_note varchar(500), status int, update_time timestamp,
                           del_flag varchar(20))
                         """);

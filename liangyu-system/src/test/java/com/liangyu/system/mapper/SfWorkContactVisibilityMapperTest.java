@@ -69,8 +69,8 @@ class SfWorkContactVisibilityMapperTest
                       problem_category int, business_reply_attachment_json varchar(200),
                       involves_factory_ncr int, factory_ncr_no varchar(100), involved_dept_json varchar(200),
                       supervision_opinion varchar(500), feedback_attachment_json varchar(200),
-                      del_flag varchar(20), revision int, create_by varchar(100), create_time timestamp,
-                      update_by varchar(100), update_time timestamp, remark varchar(500))
+                      del_flag varchar(20), revision int, create_by varchar(100), create_user_id bigint, create_time timestamp,
+                      update_by varchar(100), update_user_id bigint, update_time timestamp, remark varchar(500))
                     """);
             setup.execute("""
                     create table sys_workflow_instance (
@@ -91,8 +91,8 @@ class SfWorkContactVisibilityMapperTest
                       project_name varchar(200), del_flag varchar(20))
                     """);
             try (var insert = session.getConnection().prepareStatement("""
-                    insert into sf_work_contact (contact_id, contact_no, contact_scope, create_by, del_flag)
-                    values (28, 'GZLX-28', ?, 'creator', '0'), (29, 'GZLX-29', ?, 'creator', '29')
+                    insert into sf_work_contact (contact_id, contact_no, contact_scope, create_by, create_user_id, del_flag)
+                    values (28, 'GZLX-28', ?, 'creator', 10, '0'), (29, 'GZLX-29', ?, 'creator', 10, '29')
                     """))
             {
                 insert.setInt(1, scope);

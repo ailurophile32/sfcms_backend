@@ -58,41 +58,41 @@
         <include refid="selectRcaReportVo"/>
         <where>
             r.del_flag = '0'
-            <if test="reportNo != null and reportNo != ''">and r.report_no like concat('%', #{reportNo}, '%')</if>
-            <if test="projectName != null and projectName != ''">and r.project_name like concat('%', #{projectName}, '%')</if>
+            <if test="reportNo != null and reportNo != ''">and r.report_no like (CAST('%' AS text) || CAST(#{reportNo} AS text) || CAST('%' AS text))</if>
+            <if test="projectName != null and projectName != ''">and r.project_name like (CAST('%' AS text) || CAST(#{projectName} AS text) || CAST('%' AS text))</if>
             <if test="issueCategory != null">and r.issue_category = #{issueCategory}</if>
             <if test="issueLevel != null">and r.issue_level = #{issueLevel}</if>
             <if test="status != null">and r.status = #{status}</if>
             <if test="stage != null">and r.stage = #{stage}</if>
             <if test="equipmentKeyword != null and equipmentKeyword != ''">
-                and (r.product_type like concat('%', #{equipmentKeyword}, '%')
-                     or r.component_name like concat('%', #{equipmentKeyword}, '%'))
+                and (r.product_type like (CAST('%' AS text) || CAST(#{equipmentKeyword} AS text) || CAST('%' AS text))
+                     or r.component_name like (CAST('%' AS text) || CAST(#{equipmentKeyword} AS text) || CAST('%' AS text)))
             </if>
             <if test="compilerKeyword != null and compilerKeyword != ''">
-                and r.compiler_user_name like concat('%', #{compilerKeyword}, '%')
+                and r.compiler_user_name like (CAST('%' AS text) || CAST(#{compilerKeyword} AS text) || CAST('%' AS text))
             </if>
             <if test="beginCompileDate != null">and r.compile_date &gt;= #{beginCompileDate}</if>
-            <if test="endCompileDate != null">and r.compile_date &lt; date_add(#{endCompileDate}, interval 1 day)</if>
+            <if test="endCompileDate != null">and r.compile_date &lt; (CAST(#{endCompileDate} AS timestamp) + CAST(1 AS double precision) * INTERVAL '1 day')</if>
             <if test="reportIds != null and reportIds.length > 0">
                 and r.report_id in
                 <foreach collection="reportIds" item="reportId" open="(" separator="," close=")">#{reportId}</foreach>
             </if>
             <if test="filter != null and filter != ''">
-                and (r.report_no like concat('%', #{filter}, '%')
-                     or r.project_name like concat('%', #{filter}, '%')
-                     or r.job_no like concat('%', #{filter}, '%')
-                     or r.component_name like concat('%', #{filter}, '%')
-                     or r.product_type like concat('%', #{filter}, '%')
-                     or r.compiler_user_name like concat('%', #{filter}, '%')
-                     or r.problem_description like concat('%', #{filter}, '%')
-                     or i.current_node_name like concat('%', #{filter}, '%')
+                and (r.report_no like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                     or r.project_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                     or r.job_no like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                     or r.component_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                     or r.product_type like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                     or r.compiler_user_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                     or r.problem_description like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                     or i.current_node_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                      <if test="params.filterStatusCodes != null and params.filterStatusCodes.size() > 0">
                          or r.status in
                          <foreach collection="params.filterStatusCodes" item="value" open="(" separator="," close=")">#{value}</foreach>
                      </if>)
             </if>
         </where>
-        order by r.report_id desc
+        order by r.report_id desc NULLS LAST
     </select>
 
     <select id="selectRcaReportById" parameterType="Long" resultMap="SfRcaReportResult">
@@ -101,14 +101,14 @@
     </select>
 
     <select id="selectLinkedRcasByInternalPlanId" resultType="map">
-        select r.report_id as reportId, r.report_no as reportNo, r.ncr_no as ncrNo
+        select r.report_id AS "reportId", r.report_no AS "reportNo", r.ncr_no AS "ncrNo"
         from sf_rca_report r
         inner join sf_work_contact c
             on c.contact_id = r.work_contact_id
            and c.del_flag = '0'
         where c.internal_plan_id = #{internalPlanId}
           and r.del_flag = '0'
-        order by r.report_id desc
+        order by r.report_id desc NULLS LAST
     </select>
 
     <select id="selectRcaReportByIdForUpdate" parameterType="Long" resultMap="SfRcaReportResult">
@@ -134,19 +134,19 @@
             and i.del_flag = '0' and i.instance_status = 1
         where r.del_flag = '0' and r.status = 2 and r.stage = 5
           and (<if test="selectedValue != null">r.report_id = #{selectedValue} or</if>
-               #{keyword} is null or #{keyword} = ''
-               or r.report_no like concat('%', #{keyword}, '%')
-               or r.project_name like concat('%', #{keyword}, '%')
-               or r.job_no like concat('%', #{keyword}, '%')
-               or r.component_name like concat('%', #{keyword}, '%'))
+               CAST(#{keyword} AS text) IS NULL or #{keyword} = ''
+               or r.report_no like (CAST('%' AS text) || CAST(#{keyword} AS text) || CAST('%' AS text))
+               or r.project_name like (CAST('%' AS text) || CAST(#{keyword} AS text) || CAST('%' AS text))
+               or r.job_no like (CAST('%' AS text) || CAST(#{keyword} AS text) || CAST('%' AS text))
+               or r.component_name like (CAST('%' AS text) || CAST(#{keyword} AS text) || CAST('%' AS text)))
         order by <if test="selectedValue != null">case when r.report_id = #{selectedValue} then 0 else 1 end,</if>
-                 r.report_id desc
-        limit #{offset}, #{pageSize}
+                 r.report_id desc NULLS LAST
+        LIMIT #{pageSize} OFFSET #{offset}
     </select>
 
     <select id="selectEnabledRcaDictData" resultType="com.liangyu.system.domain.SfDictData">
-        select d.dict_code as dictCode, d.dict_id as dictId, d.dict_label as dictLabel,
-               d.dict_value as dictValue, d.status
+        select d.dict_code AS "dictCode", d.dict_id AS "dictId", d.dict_label AS "dictLabel",
+               d.dict_value AS "dictValue", d.status
         from sf_dict_data d
         inner join sf_dict_type t on t.dict_id = d.dict_id
         where d.dict_code = #{dictCode} and d.status = '0' and t.status = '0'
@@ -157,7 +157,7 @@
         limit 1
     </select>
 
-    <insert id="insertRcaReport" parameterType="com.liangyu.system.domain.SfRcaReport" useGeneratedKeys="true" keyProperty="reportId">
+    <insert id="insertRcaReport" parameterType="com.liangyu.system.domain.SfRcaReport" useGeneratedKeys="true" keyProperty="reportId" keyColumn="report_id">
         insert into sf_rca_report(report_no, source_plan_id, project_name, job_no, component_name, product_type,
             issue_category, issue_level, has_ncr, ncr_no, work_contact_id, work_contact_no,
             compiler_user_id, compiler_user_name, compile_date, problem_description, process_dict_id,
@@ -167,7 +167,7 @@
             #{issueCategory}, #{issueLevel}, #{hasNcr}, #{ncrNo}, #{workContactId}, #{workContactNo},
             #{compilerUserId}, #{compilerUserName}, #{compileDate}, #{problemDescription}, #{processDictId},
             #{processName}, #{witnessPointDictId}, #{witnessPointName}, #{status}, #{stage}, #{workflowInstanceId},
-            #{formJson}, #{attachmentJson}, #{delFlag}, #{remark}, #{createBy}, sysdate(), sysdate())
+            CAST(#{formJson} AS jsonb), CAST(#{attachmentJson} AS jsonb), #{delFlag}, #{remark}, #{createBy}, (date_trunc('second',clock_timestamp())::timestamp), (date_trunc('second',clock_timestamp())::timestamp))
     </insert>
 
     <update id="updateRcaReport" parameterType="com.liangyu.system.domain.SfRcaReport">
@@ -181,13 +181,13 @@
             process_dict_id = #{processDictId}, process_name = #{processName},
             witness_point_dict_id = #{witnessPointDictId}, witness_point_name = #{witnessPointName},
             status = #{status}, stage = #{stage}, workflow_instance_id = #{workflowInstanceId},
-            form_json = #{formJson}, attachment_json = #{attachmentJson}, remark = #{remark},
-            update_by = #{updateBy}, update_time = sysdate()
+            form_json = CAST(#{formJson} AS jsonb), attachment_json = CAST(#{attachmentJson} AS jsonb), remark = #{remark},
+            update_by = #{updateBy}, update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where report_id = #{reportId} and del_flag = '0'
     </update>
 
     <update id="deleteRcaReportByIds">
-        update sf_rca_report set del_flag = cast(report_id as char), update_time = sysdate()
+        update sf_rca_report set del_flag = CAST(report_id AS text), update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where report_id in
         <foreach collection="array" item="reportId" open="(" separator="," close=")">#{reportId}</foreach>
           and del_flag = '0'
@@ -195,15 +195,14 @@
 
     <select id="selectSourcePlanOptions" resultType="com.liangyu.system.domain.vo.SfRcaSourcePlanOptionVo">
         select plan_id as value,
-               concat(coalesce(job_no, ''), case when job_no is null or job_no = '' then '' else ' / ' end,
-                      coalesce(project_name, '')) as label,
+               (CAST(coalesce(job_no, '') AS text) || CAST(case when job_no is null or job_no = '' then '' else ' / ' end AS text) || CAST(coalesce(project_name, '') AS text)) as label,
                project_name, job_no
         from sf_internal_witness_plan
         where del_flag = '0'
           and (<if test="selectedValue != null">plan_id = #{selectedValue} or</if>
-               #{keyword} is null or #{keyword} = '' or job_no like concat('%', #{keyword}, '%') or project_name like concat('%', #{keyword}, '%'))
-        order by <if test="selectedValue != null">case when plan_id = #{selectedValue} then 0 else 1 end,</if> plan_id desc
-        limit #{offset}, #{pageSize}
+               CAST(#{keyword} AS text) IS NULL or #{keyword} = '' or job_no like (CAST('%' AS text) || CAST(#{keyword} AS text) || CAST('%' AS text)) or project_name like (CAST('%' AS text) || CAST(#{keyword} AS text) || CAST('%' AS text)))
+        order by <if test="selectedValue != null">case when plan_id = #{selectedValue} then 0 else 1 end,</if> plan_id desc NULLS LAST
+        LIMIT #{pageSize} OFFSET #{offset}
     </select>
 
     <!-- RCA 来源计划固定为厂内见证计划；项目前端只做检索选择，不允许自行新增。 -->
@@ -215,10 +214,10 @@
             where del_flag = '0' and trim(project_name) != ''
         ) candidate
         where (<if test="selectedValue != null and selectedValue != ''">project_name = #{selectedValue} or</if>
-               #{keyword} is null or #{keyword} = '' or project_name like concat('%', #{keyword}, '%'))
+               CAST(#{keyword} AS text) IS NULL or #{keyword} = '' or project_name like (CAST('%' AS text) || CAST(#{keyword} AS text) || CAST('%' AS text)))
         order by <if test="selectedValue != null and selectedValue != ''">case when project_name = #{selectedValue} then 0 else 1 end,</if>
                  project_name
-        limit #{offset}, #{pageSize}
+        LIMIT #{pageSize} OFFSET #{offset}
     </select>
 
     <select id="countProjectName" resultType="int">
@@ -233,10 +232,10 @@
             where del_flag = '0' and trim(product_type) != ''
         ) candidate
         where (<if test="selectedValue != null and selectedValue != ''">product_type = #{selectedValue} or</if>
-               #{keyword} is null or #{keyword} = '' or product_type like concat('%', #{keyword}, '%'))
+               CAST(#{keyword} AS text) IS NULL or #{keyword} = '' or product_type like (CAST('%' AS text) || CAST(#{keyword} AS text) || CAST('%' AS text)))
         order by <if test="selectedValue != null and selectedValue != ''">case when product_type = #{selectedValue} then 0 else 1 end,</if>
                  product_type
-        limit #{offset}, #{pageSize}
+        LIMIT #{pageSize} OFFSET #{offset}
     </select>
 
     <select id="countProductType" resultType="int">
@@ -246,23 +245,23 @@
 
     <!-- 同项目同工号只返回一个厂内计划候选，供前端绑定 source_plan_id 并回填快照。 -->
     <select id="selectJobNoOptions" resultType="java.util.LinkedHashMap">
-        select trim(job_no) as jobNo, trim(job_no) as label, trim(job_no) as value,
-               max(plan_id) as sourcePlanId,
-               substring_index(group_concat(coalesce(component_name, '') order by plan_id desc separator '||'), '||', 1) as componentName,
-               substring_index(group_concat(coalesce(product_type, '') order by plan_id desc separator '||'), '||', 1) as productType,
-               trim(project_name) as projectName
+        select trim(job_no) AS "jobNo", trim(job_no) as label, trim(job_no) as value,
+               max(plan_id) AS "sourcePlanId",
+               split_part(string_agg(CAST(coalesce(component_name, '') AS text), '||' ORDER BY plan_id desc NULLS LAST), '||', 1) AS "componentName",
+               split_part(string_agg(CAST(coalesce(product_type, '') AS text), '||' ORDER BY plan_id desc NULLS LAST), '||', 1) AS "productType",
+               trim(project_name) AS "projectName"
         from sf_internal_witness_plan
         where del_flag = '0' and trim(project_name) = #{projectName} and trim(job_no) != ''
           and (<if test="selectedValue != null and selectedValue != ''">trim(job_no) = #{selectedValue} or</if>
-               #{keyword} is null or #{keyword} = '' or job_no like concat('%', #{keyword}, '%'))
+               CAST(#{keyword} AS text) IS NULL or #{keyword} = '' or job_no like (CAST('%' AS text) || CAST(#{keyword} AS text) || CAST('%' AS text)))
         group by trim(project_name), trim(job_no)
         order by <if test="selectedValue != null and selectedValue != ''">case when trim(job_no) = #{selectedValue} then 0 else 1 end,</if>
                  trim(job_no)
-        limit #{offset}, #{pageSize}
+        LIMIT #{pageSize} OFFSET #{offset}
     </select>
 
     <select id="selectWorkContactOptions" resultType="com.liangyu.system.domain.vo.SfRcaSourcePlanOptionVo">
-        select c.contact_id as value, concat(c.contact_no, ' / ', coalesce(c.project_name, '')) as label,
+        select c.contact_id as value, (CAST(c.contact_no AS text) || CAST(' / ' AS text) || CAST(coalesce(c.project_name, '') AS text)) as label,
                c.project_name, c.job_no, c.contact_no as work_contact_no
         from sf_work_contact c
         join sys_workflow_instance i
@@ -272,9 +271,9 @@
                or coalesce(i.current_node_index, 0) &gt; 0)
           and <include refid="com.liangyu.system.mapper.SfWorkContactMapper.workContactVisible" />
           and (<if test="selectedValue != null">c.contact_id = #{selectedValue} or</if>
-               #{keyword} is null or #{keyword} = '' or c.contact_no like concat('%', #{keyword}, '%')
-               or c.job_no like concat('%', #{keyword}, '%') or c.project_name like concat('%', #{keyword}, '%'))
-        order by <if test="selectedValue != null">case when c.contact_id = #{selectedValue} then 0 else 1 end,</if> c.contact_id desc
-        limit #{offset}, #{pageSize}
+               CAST(#{keyword} AS text) IS NULL or #{keyword} = '' or c.contact_no like (CAST('%' AS text) || CAST(#{keyword} AS text) || CAST('%' AS text))
+               or c.job_no like (CAST('%' AS text) || CAST(#{keyword} AS text) || CAST('%' AS text)) or c.project_name like (CAST('%' AS text) || CAST(#{keyword} AS text) || CAST('%' AS text)))
+        order by <if test="selectedValue != null">case when c.contact_id = #{selectedValue} then 0 else 1 end,</if> c.contact_id desc NULLS LAST
+        LIMIT #{pageSize} OFFSET #{offset}
     </select>
 </mapper>

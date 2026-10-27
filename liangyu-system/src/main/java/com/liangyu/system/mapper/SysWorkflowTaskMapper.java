@@ -39,7 +39,8 @@ public interface SysWorkflowTaskMapper
      */
     boolean existsWorkflowParticipant(@Param("formKey") Integer formKey, @Param("userId") Long userId,
             @Param("taskRecordType") Integer taskRecordType,
-            @Param("ccNoticeRecordType") Integer ccNoticeRecordType);
+            @Param("ccNoticeRecordType") Integer ccNoticeRecordType,
+            @Param("pendingStatus") Integer pendingStatus);
 
     /** 批量查询用户参与过的业务表单编码，用于登录和动态菜单接口避免逐表单 exists。 */
     List<Integer> selectWorkflowParticipantFormKeys(@Param("userId") Long userId,

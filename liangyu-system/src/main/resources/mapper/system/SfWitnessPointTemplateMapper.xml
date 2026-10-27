@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="UTF-8" ?>
+<?xml version="1.0" encoding="UTF-8" ?>
 <!DOCTYPE mapper
 PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
@@ -36,8 +36,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </sql>
 
     <select id="selectWitnessPointTemplateMetaOptions" resultType="java.util.HashMap">
-        select t.dict_type as dictType, d.dict_code as dictCode, d.dict_label as dictLabel,
-               d.dict_value as dictValue, d.list_class as listClass
+        select t.dict_type AS "dictType", d.dict_code AS "dictCode", d.dict_label AS "dictLabel",
+               d.dict_value AS "dictValue", d.list_class AS "listClass"
         from sf_dict_data d
         inner join sf_dict_type t on d.dict_id = t.dict_id
         where t.dict_type in
@@ -57,7 +57,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                     and r.menu_id = #{menuId}
               )
           )
-        order by t.dict_type asc, d.dict_sort asc, d.dict_code asc
+        order by t.dict_type asc NULLS FIRST, d.dict_sort asc NULLS FIRST, d.dict_code asc NULLS FIRST
     </select>
 
     <select id="selectTemplateProductTypeOptions" resultType="java.util.HashMap">
@@ -68,7 +68,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
           and product_type != ''
           <if test="keyword != null and keyword != ''">
               and (
-                  replace(product_type, ' ', '') like concat('%', #{keyword}, '%')
+                  replace(product_type, ' ', '') like (CAST('%' AS text) || CAST(#{keyword} AS text) || CAST('%' AS text))
                   <if test="selectedValue != null and selectedValue != ''">
                       or product_type = #{selectedValue}
                   </if>
@@ -79,8 +79,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
           <if test="selectedValue != null and selectedValue != ''">
               case when product_type = #{selectedValue} then 0 else 1 end,
           </if>
-          max(update_time) desc, max(create_time) desc, product_type asc
-        limit #{offset}, #{pageSize}
+          max(update_time) desc NULLS LAST, max(create_time) desc NULLS LAST, product_type asc NULLS FIRST
+        LIMIT #{pageSize} OFFSET #{offset}
     </select>
 
     <select id="selectWitnessPointTemplateList" parameterType="com.liangyu.system.domain.SfWitnessPointTemplate" resultMap="SfWitnessPointTemplateResult">
@@ -88,19 +88,19 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <where>
             del_flag = '0'
             <if test="productType != null and productType != ''">
-                AND product_type like concat('%', #{productType}, '%')
+                AND product_type like (CAST('%' AS text) || CAST(#{productType} AS text) || CAST('%' AS text))
             </if>
             <if test="workAreaValue != null and workAreaValue != ''">
                 AND work_area_value = #{workAreaValue}
             </if>
             <if test="componentName != null and componentName != ''">
-                AND component_name like concat('%', #{componentName}, '%')
+                AND component_name like (CAST('%' AS text) || CAST(#{componentName} AS text) || CAST('%' AS text))
             </if>
             <if test="witnessPointValue != null and witnessPointValue != ''">
                 AND witness_point_value = #{witnessPointValue}
             </if>
             <if test="isNuclear != null">
-                AND is_nuclear = #{isNuclear}
+                AND is_nuclear = CAST(#{isNuclear} AS text)
             </if>
             <if test="params.exportTemplateIds != null and params.exportTemplateIds.size() > 0">
                 AND template_id in
@@ -110,11 +110,11 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             </if>
             <if test="filter != null and filter != ''">
                 AND (
-                    product_type like concat('%', #{filter}, '%')
-                    OR cast(is_nuclear as char) like concat('%', #{filter}, '%')
-                    OR case is_nuclear when 1 then '是' when 0 then '否' else '' end like concat('%', #{filter}, '%')
-                    OR work_area_value like concat('%', #{filter}, '%')
-                    OR work_area_name like concat('%', #{filter}, '%')
+                    product_type like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR CAST(is_nuclear AS text) like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR case is_nuclear when '1' then '是' when '0' then '否' else '' end like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR work_area_value like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR work_area_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                     OR exists (
                         select 1
                         from sf_dict_data d
@@ -126,13 +126,13 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                               sf_witness_point_template.work_area_value = d.dict_value
                           )
                           and (
-                              d.dict_label like concat('%', #{filter}, '%')
-                              or d.dict_value like concat('%', #{filter}, '%')
+                              d.dict_label like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                              or d.dict_value like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                           )
                     )
-                    OR component_name like concat('%', #{filter}, '%')
-                    OR witness_point_value like concat('%', #{filter}, '%')
-                    OR witness_point_name like concat('%', #{filter}, '%')
+                    OR component_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR witness_point_value like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR witness_point_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                     OR exists (
                         select 1
                         from sf_dict_data d
@@ -144,12 +144,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                               sf_witness_point_template.witness_point_value = d.dict_value
                           )
                           and (
-                              d.dict_label like concat('%', #{filter}, '%')
-                              or d.dict_value like concat('%', #{filter}, '%')
+                              d.dict_label like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                              or d.dict_value like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                           )
                     )
-                    OR plan_process_value like concat('%', #{filter}, '%')
-                    OR plan_process_name like concat('%', #{filter}, '%')
+                    OR plan_process_value like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR plan_process_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                     OR exists (
                         select 1
                         from sf_dict_data d
@@ -161,16 +161,16 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                               sf_witness_point_template.plan_process_value = d.dict_value
                           )
                           and (
-                              d.dict_label like concat('%', #{filter}, '%')
-                              or d.dict_value like concat('%', #{filter}, '%')
+                              d.dict_label like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                              or d.dict_value like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                           )
                     )
-                    OR cast(match_offset as char) like concat('%', #{filter}, '%')
-                    OR date_format(update_time, '%Y-%m-%d %H:%i:%s') like concat('%', #{filter}, '%')
+                    OR CAST(match_offset AS text) like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR to_char(CAST(update_time AS timestamp), 'YYYY-MM-DD HH24:MI:SS') like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                 )
             </if>
         </where>
-        order by update_time desc, create_time desc, template_id desc
+        order by update_time desc NULLS LAST, create_time desc NULLS LAST, template_id desc NULLS LAST
     </select>
 
     <select id="selectWitnessPointTemplateById" parameterType="Long" resultMap="SfWitnessPointTemplateResult">
@@ -182,7 +182,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <include refid="selectWitnessPointTemplateVo"/>
         where product_type = #{productType}
           and del_flag = '0'
-          and is_nuclear = #{isNuclear}
+          and is_nuclear = CAST(#{isNuclear} AS text)
           and work_area_value = #{workAreaValue}
           and component_name = #{componentName}
           and witness_point_value = #{witnessPointValue}
@@ -201,7 +201,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <include refid="selectWitnessPointTemplateVo"/>
         where del_flag = '0'
           and product_type = #{productType}
-        order by plan_process_name asc, component_name asc, template_id asc
+        order by plan_process_name asc NULLS FIRST, component_name asc NULLS FIRST, template_id asc NULLS FIRST
     </select>
 
     <select id="selectActiveTemplateProductTypes" resultType="String">
@@ -210,19 +210,19 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         where del_flag = '0'
           and product_type is not null
           and trim(product_type) != ''
-        order by product_type asc
+        order by product_type asc NULLS FIRST
     </select>
 
     <select id="selectNuclearTemplatesByProductTypeAndProcess" resultMap="SfWitnessPointTemplateResult">
         <include refid="selectWitnessPointTemplateVo"/>
         where del_flag = '0'
-          and is_nuclear = 1
+          and is_nuclear = '1'
           and product_type = #{productType}
           and (
               plan_process_value = #{process}
               or plan_process_name = #{process}
           )
-        order by component_name asc, witness_point_name asc, template_id asc
+        order by component_name asc NULLS FIRST, witness_point_name asc NULLS FIRST, template_id asc NULLS FIRST
     </select>
 
     <select id="selectTemplateWitnessPointCandidatesByComponentProcess" resultMap="SfWitnessPointTemplateResult">
@@ -238,7 +238,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                match_offset
         from sf_witness_point_template
         where del_flag = '0'
-          and is_nuclear = 1
+          and is_nuclear = '1'
           and component_name = #{componentName}
           and work_area_value is not null
           and work_area_value != ''
@@ -254,7 +254,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
           </choose>
           and witness_point_value is not null
           and witness_point_value != ''
-        order by template_id asc
+        order by template_id asc NULLS FIRST
     </select>
 
     <select id="selectTemplateWorkAreaOptions" resultMap="SfWitnessPointTemplateResult">
@@ -264,7 +264,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
           and del_flag = '0'
           and work_area_value != ''
         group by work_area_value
-        order by work_area_value asc
+        order by work_area_value asc NULLS FIRST
     </select>
 
     <select id="selectTemplateComponentOptions" resultMap="SfWitnessPointTemplateResult">
@@ -278,7 +278,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
           and component_name != ''
           <if test="keyword != null and keyword != ''">
               and (
-                  replace(component_name, ' ', '') like concat('%', #{keyword}, '%')
+                  replace(component_name, ' ', '') like (CAST('%' AS text) || CAST(#{keyword} AS text) || CAST('%' AS text))
                   <if test="selectedValue != null and selectedValue != ''">
                       or component_name = #{selectedValue}
                   </if>
@@ -289,8 +289,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
           <if test="selectedValue != null and selectedValue != ''">
               case when component_name = #{selectedValue} then 0 else 1 end,
           </if>
-          component_name asc
-        limit #{offset}, #{pageSize}
+          component_name asc NULLS FIRST
+        LIMIT #{pageSize} OFFSET #{offset}
     </select>
 
     <select id="selectTemplateProcessOptions" resultMap="SfWitnessPointTemplateResult">
@@ -303,7 +303,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
           and plan_process_value is not null
           and plan_process_value != ''
         group by work_area_value, component_name, plan_process_value
-        order by plan_process_value asc
+        order by plan_process_value asc NULLS FIRST
     </select>
 
     <select id="selectTemplateProcessOptionsByComponent" resultMap="SfWitnessPointTemplateResult">
@@ -334,7 +334,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                       </otherwise>
                   </choose>
                   <if test="selectedValue != null and selectedValue != ''">
-                      or concat(work_area_value, '::', plan_process_value) = #{selectedValue}
+                      or (CAST(work_area_value AS text) || CAST('::' AS text) || CAST(plan_process_value AS text)) = #{selectedValue}
                       or plan_process_value = #{selectedValue}
                   </if>
               )
@@ -342,12 +342,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         group by work_area_value, component_name, plan_process_value
         order by
           <if test="selectedValue != null and selectedValue != ''">
-              case when concat(work_area_value, '::', plan_process_value) = #{selectedValue}
+              case when (CAST(work_area_value AS text) || CAST('::' AS text) || CAST(plan_process_value AS text)) = #{selectedValue}
                      or plan_process_value = #{selectedValue}
                    then 0 else 1 end,
           </if>
-          plan_process_value asc, work_area_value asc
-        limit #{offset}, #{pageSize}
+          plan_process_value asc NULLS FIRST, work_area_value asc NULLS FIRST
+        LIMIT #{pageSize} OFFSET #{offset}
     </select>
 
     <select id="selectTemplateWitnessPointOptions" resultMap="SfWitnessPointTemplateResult">
@@ -388,17 +388,17 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
               <if test="selectedValue != null and selectedValue != ''">
                   case when witness_point_value = #{selectedValue} then 0 else 1 end,
               </if>
-              witness_point_value asc
-            limit #{offset}, #{pageSize}
+              witness_point_value asc NULLS FIRST
+            LIMIT #{pageSize} OFFSET #{offset}
         ) picked on picked.template_id = t.template_id
         order by
           <if test="selectedValue != null and selectedValue != ''">
               case when t.witness_point_value = #{selectedValue} then 0 else 1 end,
           </if>
-          t.witness_point_value asc, t.template_id asc
+          t.witness_point_value asc NULLS FIRST, t.template_id asc NULLS FIRST
     </select>
 
-    <insert id="insertWitnessPointTemplate" parameterType="com.liangyu.system.domain.SfWitnessPointTemplate" useGeneratedKeys="true" keyProperty="templateId">
+    <insert id="insertWitnessPointTemplate" parameterType="com.liangyu.system.domain.SfWitnessPointTemplate" useGeneratedKeys="true" keyProperty="templateId" keyColumn="template_id">
         insert into sf_witness_point_template(
             <if test="templateId != null and templateId != 0">template_id,</if>
             product_type, is_nuclear, work_area_value, work_area_name,
@@ -412,7 +412,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             create_time, update_time
         ) values (
             <if test="templateId != null and templateId != 0">#{templateId},</if>
-            #{productType}, #{isNuclear}, #{workAreaValue}, #{workAreaName},
+            #{productType}, CAST(#{isNuclear} AS text), #{workAreaValue}, #{workAreaName},
             #{componentName},
             #{witnessPointValue}, #{witnessPointName},
             #{planProcessValue}, #{planProcessName},
@@ -420,7 +420,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="remark != null">#{remark},</if>
             <if test="createUserId != null">#{createUserId},</if>
             <if test="createBy != null and createBy != ''">#{createBy},</if>
-            sysdate(), sysdate()
+            (date_trunc('second',clock_timestamp())::timestamp), (date_trunc('second',clock_timestamp())::timestamp)
         )
     </insert>
 
@@ -428,7 +428,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         update sf_witness_point_template
         <set>
             product_type = #{productType},
-            is_nuclear = #{isNuclear},
+            is_nuclear = CAST(#{isNuclear} AS text),
             work_area_value = #{workAreaValue},
             work_area_name = #{workAreaName},
             component_name = #{componentName},
@@ -439,13 +439,13 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             match_offset = #{matchOffset},
             <if test="remark != null">remark = #{remark},</if>
             <if test="updateBy != null and updateBy != ''">update_by = #{updateBy},</if>
-            update_time = sysdate()
+            update_time = (date_trunc('second',clock_timestamp())::timestamp)
         </set>
         where template_id = #{templateId} and del_flag = '0'
     </update>
 
     <delete id="deleteWitnessPointTemplateByIds" parameterType="Long">
-        update sf_witness_point_template set del_flag = cast(template_id as char), update_time = sysdate() where del_flag = '0' and template_id in
+        update sf_witness_point_template set del_flag = CAST(template_id AS text), update_time = (date_trunc('second',clock_timestamp())::timestamp) where del_flag = '0' and template_id in
         <foreach collection="array" item="templateId" open="(" separator="," close=")">
             #{templateId}
         </foreach>

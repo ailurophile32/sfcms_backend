@@ -15,18 +15,18 @@
         <result property="createTime" column="create_time"/>
     </resultMap>
 
-    <insert id="insertKnowledgeRevision" parameterType="com.liangyu.system.domain.SfKnowledgeRevision" useGeneratedKeys="true" keyProperty="revisionId">
+    <insert id="insertKnowledgeRevision" parameterType="com.liangyu.system.domain.SfKnowledgeRevision" useGeneratedKeys="true" keyProperty="revisionId" keyColumn="revision_id">
         insert into sf_kb_document_revision(document_id, revision_no, business_version, snapshot_json,
             diff_summary, change_note, revised_by_id, revised_by_name, create_by, create_time)
         values(#{documentId}, #{revisionNo}, #{businessVersion}, #{snapshotJson},
-            #{diffSummary}, #{changeNote}, #{revisedById}, #{revisedByName}, #{createBy}, sysdate())
+            #{diffSummary}, #{changeNote}, #{revisedById}, #{revisedByName}, #{createBy}, (date_trunc('second',clock_timestamp())::timestamp))
     </insert>
 
     <select id="selectKnowledgeRevisionList" parameterType="Long" resultMap="KnowledgeRevisionResult">
         select revision_id, document_id, revision_no, business_version, diff_summary,
                change_note, revised_by_id, revised_by_name, create_by, create_time
         from sf_kb_document_revision where document_id = #{documentId}
-        order by revision_no desc
+        order by revision_no desc NULLS LAST
     </select>
 
     <select id="selectKnowledgeRevision" resultMap="KnowledgeRevisionResult">

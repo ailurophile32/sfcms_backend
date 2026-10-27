@@ -138,8 +138,8 @@ class SysRoleCurrentViewExportServiceTest
 
         String sql = statement.getBoundSql(query).getSql().replaceAll("\\s+", " ").trim();
 
-        assertTrue(sql.contains("date_format(coalesce(r.update_time, r.create_time),'%Y-%m-%d %H:%i:%s') like concat('%', ?, '%')"));
-        assertTrue(sql.contains("case when r.status is null or r.status = '0' then '启用' else '停用' end like concat('%', ?, '%')"));
+        assertTrue(sql.contains("to_char(CAST(coalesce(r.update_time, r.create_time) AS timestamp), 'YYYY-MM-DD HH24:MI:SS') like (CAST('%' AS text) || CAST(? AS text) || CAST('%' AS text))"));
+        assertTrue(sql.contains("case when r.status is null or r.status = '0' then '启用' else '停用' end like (CAST('%' AS text) || CAST(? AS text) || CAST('%' AS text))"));
     }
 
     @Test

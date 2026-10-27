@@ -22,12 +22,12 @@
     <sql id="ListQuery">
         <where>
             <if test="filter != null and filter != ''">
-                AND (LOCATE(#{filter},COALESCE(user_name,'')) &gt; 0 OR LOCATE(#{filter},COALESCE(nick_name,'')) &gt; 0
-                OR LOCATE(#{filter},COALESCE(ip_address,'')) &gt; 0 OR LOCATE(#{filter},COALESCE(client_info,'')) &gt; 0
-                OR LOCATE(#{filter},COALESCE(failure_reason,'')) &gt; 0 OR LOCATE(#{filter},COALESCE(detail,'')) &gt; 0)
+                AND (strpos(COALESCE(user_name,''),#{filter}) &gt; 0 OR strpos(COALESCE(nick_name,''),#{filter}) &gt; 0
+                OR strpos(COALESCE(ip_address,''),#{filter}) &gt; 0 OR strpos(COALESCE(client_info,''),#{filter}) &gt; 0
+                OR strpos(COALESCE(failure_reason,''),#{filter}) &gt; 0 OR strpos(COALESCE(detail,''),#{filter}) &gt; 0)
             </if>
             <if test="operator != null and operator != ''">
-                AND (LOCATE(#{operator},COALESCE(user_name,'')) &gt; 0 OR LOCATE(#{operator},COALESCE(nick_name,'')) &gt; 0)
+                AND (strpos(COALESCE(user_name,''),#{operator}) &gt; 0 OR strpos(COALESCE(nick_name,''),#{operator}) &gt; 0)
             </if>
             <if test="eventType != null">AND event_type=#{eventType}</if>
             <if test="loginMethod != null">AND login_method=#{loginMethod}</if>
@@ -51,7 +51,7 @@
         FROM sys_auth_audit
         <include refid="ListQuery"/>
     </select>
-    <insert id="insert" useGeneratedKeys="true" keyProperty="auditId">
+    <insert id="insert" useGeneratedKeys="true" keyProperty="auditId" keyColumn="audit_id">
         INSERT INTO sys_auth_audit(user_id,user_name,nick_name,event_type,login_method,status,ip_address,client_info,occurred_at,failure_reason,detail)
         VALUES(#{userId},#{userName},#{nickName},#{eventType},#{loginMethod},#{status},#{ipAddress},#{clientInfo},#{occurredAt},#{failureReason},#{detail})
     </insert>

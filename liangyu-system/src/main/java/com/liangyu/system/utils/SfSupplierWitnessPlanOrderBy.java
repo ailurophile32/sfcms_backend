@@ -42,6 +42,6 @@ public final class SfSupplierWitnessPlanOrderBy
         {
             return "";
         }
-        return column + ("descending".equals(direction) || "desc".equalsIgnoreCase(direction) ? " desc" : " asc");
+        return column + ("descending".equals(direction) || "desc".equalsIgnoreCase(direction) ? " desc NULLS LAST" : " asc NULLS FIRST");
     }
 }

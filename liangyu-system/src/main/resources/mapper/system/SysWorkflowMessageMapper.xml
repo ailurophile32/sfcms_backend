@@ -29,13 +29,13 @@
         <result property="delFlag" column="del_flag"/>
     </resultMap>
 
-    <insert id="insertWorkflowMessage" useGeneratedKeys="true" keyProperty="messageId">
+    <insert id="insertWorkflowMessage" useGeneratedKeys="true" keyProperty="messageId" keyColumn="message_id">
         insert into sys_workflow_message(instance_id, config_id, form_key, business_id, business_no,
             node_round, node_index, node_code, node_name, sender_user_id, sender_user_name,
             root_message_id, reply_to_message_id, content, attachment_json, del_flag, create_by, create_time)
         values(#{instanceId}, #{configId}, #{formKey}, #{businessId}, #{businessNo},
             #{nodeRound}, #{nodeIndex}, #{nodeCode}, #{nodeName}, #{senderUserId}, #{senderUserName},
-            #{rootMessageId}, #{replyToMessageId}, #{content}, #{attachmentJson}, #{delFlag}, #{createBy}, sysdate())
+            #{rootMessageId}, #{replyToMessageId}, #{content}, #{attachmentJson}, #{delFlag}, #{createBy}, (date_trunc('second',clock_timestamp())::timestamp))
     </insert>
 
     <update id="updateWorkflowMessageRoot">
@@ -56,14 +56,14 @@
         values
         <foreach collection="list" item="recipient" separator=",">
             (#{recipient.messageId}, #{recipient.instanceId}, #{recipient.recipientUserId}, #{recipient.recipientUserName},
-             #{recipient.readStatus}, sysdate(), #{recipient.delFlag}, sysdate())
+             #{recipient.readStatus}, (date_trunc('second',clock_timestamp())::timestamp), #{recipient.delFlag}, (date_trunc('second',clock_timestamp())::timestamp))
         </foreach>
     </insert>
 
     <select id="selectWorkflowMessagesByInstanceId" resultMap="SysWorkflowMessageResult">
         select m.*,
-               group_concat(r.recipient_user_id order by r.recipient_id separator ',') as recipient_user_ids,
-               group_concat(r.recipient_user_name order by r.recipient_id separator ',') as recipient_user_names,
+               string_agg(CAST(r.recipient_user_id AS text), ',' ORDER BY r.recipient_id) as recipient_user_ids,
+               string_agg(CAST(r.recipient_user_name AS text), ',' ORDER BY r.recipient_id) as recipient_user_names,
                max(case when r.recipient_user_id = #{userId} then r.recipient_id else null end) as current_user_recipient_id,
                max(case when r.recipient_user_id = #{userId} then r.read_status else null end) as current_user_read_status,
                max(case when r.recipient_user_id = #{userId} then r.notify_time else null end) as notify_time,
@@ -72,7 +72,7 @@
         left join sys_workflow_message_recipient r on r.message_id = m.message_id and r.del_flag = '0'
         where m.instance_id = #{instanceId} and m.del_flag = '0'
         group by m.message_id
-        order by m.create_time desc, m.message_id desc
+        order by m.create_time desc NULLS LAST, m.message_id desc NULLS LAST
     </select>
 
     <select id="existsWorkflowMessageViewer" resultType="boolean">
@@ -121,39 +121,38 @@
     </select>
 
     <select id="selectPendingMessageNotices" resultType="com.liangyu.system.domain.SysWorkflowTask">
-        select null as taskId,
-               r.instance_id as instanceId,
-               3 as recordType,
-               m.node_round as nodeRound,
-               m.node_index as nodeIndex,
-               m.node_code as nodeCode,
-               coalesce(i.current_node_name, m.node_name) as nodeName,
-               r.recipient_user_id as assigneeUserId,
-               r.recipient_user_name as assigneeUserName,
-               0 as taskStatus,
-               r.notify_time as notifyTime,
-               r.read_status as readStatus,
-               r.read_time as readTime,
-               m.form_key as formKey,
-               i.flow_name as flowName,
-               i.business_id as businessId,
-               i.business_no as businessNo,
-               i.create_by as createBy,
-               menu.menu_name as formName,
-               menu.path as formPath,
-               menu.component as formComponent,
-               menu.perms as formPerms,
-               coalesce(p.project_name, rca.project_name, iwp.project_name) as projectName,
-               c.quality_plan_name as qualityPlanName,
-               coalesce(rca.job_no, iwp.job_no) as jobNo,
-               'workflowMessage' as noticeSource,
-               r.recipient_id as noticeId,
-               r.recipient_id as messageRecipientId,
-               m.sender_user_name as senderUserName,
+        select null AS "taskId",
+               r.instance_id AS "instanceId",
+               3 AS "recordType",
+               m.node_round AS "nodeRound",
+               m.node_index AS "nodeIndex",
+               m.node_code AS "nodeCode",
+               coalesce(i.current_node_name, m.node_name) AS "nodeName",
+               r.recipient_user_id AS "assigneeUserId",
+               r.recipient_user_name AS "assigneeUserName",
+               0 AS "taskStatus",
+               r.notify_time AS "notifyTime",
+               r.read_status AS "readStatus",
+               r.read_time AS "readTime",
+               m.form_key AS "formKey",
+               i.flow_name AS "flowName",
+               i.business_id AS "businessId",
+               i.business_no AS "businessNo",
+               i.create_by AS "createBy",
+               menu.menu_name AS "formName",
+               menu.path AS "formPath",
+               menu.component AS "formComponent",
+               menu.perms AS "formPerms",
+               coalesce(p.project_name, rca.project_name, iwp.project_name) AS "projectName",
+               c.quality_plan_name AS "qualityPlanName",
+               coalesce(rca.job_no, iwp.job_no) AS "jobNo",
+               'workflowMessage' AS "noticeSource",
+               r.recipient_id AS "noticeId",
+               r.recipient_id AS "messageRecipientId",
+               m.sender_user_name AS "senderUserName",
                m.content as content,
-               m.attachment_json as attachmentJson,
-               concat(ifnull(m.sender_user_name, '某人'), '发给', ifnull(r.recipient_user_name, '您'), '：',
-                      left(ifnull(m.content, ''), 80)) as noticeContent
+               m.attachment_json AS "attachmentJson",
+               (CAST(coalesce(m.sender_user_name, '某人') AS text) || CAST('发给' AS text) || CAST(coalesce(r.recipient_user_name, '您') AS text) || CAST('：' AS text) || CAST(left(coalesce(m.content, ''), 80) AS text)) AS "noticeContent"
         from sys_workflow_message_recipient r
         inner join sys_workflow_message m on m.message_id = r.message_id and m.del_flag = '0'
         inner join sys_workflow_instance i on i.instance_id = r.instance_id and i.del_flag = '0'
@@ -169,7 +168,7 @@
         where r.recipient_user_id = #{userId}
           and r.read_status = #{unreadStatus}
           and r.del_flag = '0'
-        order by r.notify_time desc, r.recipient_id desc
+        order by r.notify_time desc NULLS LAST, r.recipient_id desc NULLS LAST
     </select>
 
     <select id="countUnreadWorkflowMessageRecipients" resultType="int">
@@ -182,7 +181,7 @@
 
     <update id="markWorkflowMessageRecipientRead">
         update sys_workflow_message_recipient
-        set read_status = 1, read_time = sysdate()
+        set read_status = 1, read_time = (date_trunc('second',clock_timestamp())::timestamp)
         where recipient_id = #{recipientId} and recipient_user_id = #{userId} and del_flag = '0'
     </update>
 
@@ -194,7 +193,7 @@
 
     <update id="markWorkflowMessageRecipientsRead">
         update sys_workflow_message_recipient
-        set read_status = 1, read_time = sysdate()
+        set read_status = 1, read_time = (date_trunc('second',clock_timestamp())::timestamp)
         where recipient_user_id = #{userId} and del_flag = '0'
           and recipient_id in
         <foreach collection="recipientIds" item="recipientId" open="(" separator="," close=")">
@@ -204,7 +203,7 @@
 
     <update id="markAllWorkflowMessageRecipientsRead">
         update sys_workflow_message_recipient
-        set read_status = 1, read_time = sysdate()
+        set read_status = 1, read_time = (date_trunc('second',clock_timestamp())::timestamp)
         where recipient_user_id = #{userId} and read_status = 0 and del_flag = '0'
     </update>
 </mapper>

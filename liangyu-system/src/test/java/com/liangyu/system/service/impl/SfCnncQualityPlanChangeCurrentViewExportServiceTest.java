@@ -179,12 +179,12 @@ class SfCnncQualityPlanChangeCurrentViewExportServiceTest
         orderedQuery.getParams().put("exportOrderByColumn", "updateTime");
         orderedQuery.getParams().put("exportDescending", Boolean.TRUE);
         String orderedSql = statement.getBoundSql(orderedQuery).getSql().replaceAll("\\s+", " ").trim();
-        assertTrue(orderedSql.endsWith("order by c.update_time desc"));
+        assertTrue(orderedSql.endsWith("order by c.update_time desc NULLS LAST"));
         assertFalse(orderedSql.contains("${"));
 
         SfCnncQualityPlanChange defaultQuery = new SfCnncQualityPlanChange();
         String defaultSql = statement.getBoundSql(defaultQuery).getSql().replaceAll("\\s+", " ").trim();
-        assertTrue(defaultSql.endsWith("order by c.change_id desc"));
+        assertTrue(defaultSql.endsWith("order by c.change_id desc NULLS LAST"));
     }
 
     @Test

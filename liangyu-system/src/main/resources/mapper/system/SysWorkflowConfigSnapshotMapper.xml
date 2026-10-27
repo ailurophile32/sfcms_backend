@@ -43,14 +43,14 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="formKey != null">AND s.form_key = #{formKey}</if>
             <if test="version != null and version != ''">AND s.version = #{version}</if>
         </where>
-        order by s.snapshot_id desc
+        order by s.snapshot_id desc NULLS LAST
     </select>
 
-    <!-- 当前读确保等候配置行锁后可见新快照；不筛除逻辑删除历史，BINARY 保持文本精确相等。 -->
+    <!-- 当前读确保等候配置行锁后可见新快照；不筛除逻辑删除历史，C 排序规则保持文本精确相等。 -->
     <select id="selectWorkflowConfigSnapshotIdByVersionForUpdate" resultType="java.lang.Long">
         select s.snapshot_id from sys_workflow_config_snapshot s
         where s.config_id = #{configId}
-          and binary trim(s.version) = binary #{version}
+          and trim(s.version) COLLATE "C" = CAST(#{version} AS text) COLLATE "C"
         limit 1
         for update
     </select>
@@ -59,7 +59,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <include refid="selectWorkflowConfigSnapshotVo"/>
         where s.form_type = #{formType}
           and s.del_flag = '0'
-        order by s.snapshot_id desc
+        order by s.snapshot_id desc NULLS LAST
         limit 1
     </select>
 
@@ -68,7 +68,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <include refid="selectWorkflowConfigSnapshotVo"/>
         where s.form_key = #{formKey}
           and s.del_flag = '0'
-        order by s.snapshot_id desc
+        order by s.snapshot_id desc NULLS LAST
         limit 1
     </select>
 
@@ -84,7 +84,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         where s.del_flag = '0'
     </select>
 
-    <insert id="insertWorkflowConfigSnapshot" parameterType="com.liangyu.system.domain.SysWorkflowConfigSnapshot" useGeneratedKeys="true" keyProperty="snapshotId">
+    <insert id="insertWorkflowConfigSnapshot" parameterType="com.liangyu.system.domain.SysWorkflowConfigSnapshot" useGeneratedKeys="true" keyProperty="snapshotId" keyColumn="snapshot_id">
         insert into sys_workflow_config_snapshot(
             config_id, flow_code, flow_name, form_type, form_key, version,
             manager_user_id, manager_user_name, config_fingerprint, config_snapshot, del_flag,
@@ -96,7 +96,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             #{managerUserId}, #{managerUserName}, #{configFingerprint}, #{configSnapshot}, #{delFlag},
             <if test="remark != null">#{remark},</if>
             <if test="createBy != null and createBy != ''">#{createBy},</if>
-            sysdate()
+            (date_trunc('second',clock_timestamp())::timestamp)
         )
     </insert>
 

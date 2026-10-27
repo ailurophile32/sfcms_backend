@@ -190,7 +190,7 @@ public class WorkflowDynamicPermissionServiceImpl implements IWorkflowDynamicPer
             return true;
         }
         if (workflowTaskMapper.existsWorkflowParticipant(
-                formKey, userId, RECORD_TYPE_TASK, RECORD_TYPE_CC_NOTICE))
+                formKey, userId, RECORD_TYPE_TASK, RECORD_TYPE_CC_NOTICE, WorkflowTaskStatus.PENDING.getCode()))
         {
             return true;
         }

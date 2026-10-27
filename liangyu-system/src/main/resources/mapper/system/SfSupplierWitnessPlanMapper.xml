@@ -77,22 +77,22 @@
         <where>
             p.del_flag = '0'
             <if test="params.ledgerCreatorUserId != null">and p.create_user_id = #{params.ledgerCreatorUserId}</if>
-            <if test="jobNo != null and jobNo != ''">and p.job_no like concat('%', #{jobNo}, '%')</if>
-            <if test="projectName != null and projectName != ''">and p.project_name like concat('%', #{projectName}, '%')</if>
+            <if test="jobNo != null and jobNo != ''">and p.job_no like (CAST('%' AS text) || CAST(#{jobNo} AS text) || CAST('%' AS text))</if>
+            <if test="projectName != null and projectName != ''">and p.project_name like (CAST('%' AS text) || CAST(#{projectName} AS text) || CAST('%' AS text))</if>
             <if test="componentName != null and componentName != ''">and p.component_name = #{componentName}</if>
             <if test="witnessPoint != null and witnessPoint != ''">and p.witness_point = #{witnessPoint}</if>
-            <if test="supplierName != null and supplierName != ''">and p.supplier_name like concat('%', #{supplierName}, '%')</if>
+            <if test="supplierName != null and supplierName != ''">and p.supplier_name like (CAST('%' AS text) || CAST(#{supplierName} AS text) || CAST('%' AS text))</if>
             <if test="planStatus != null">and p.plan_status = #{planStatus}</if>
             <if test="planIds != null and planIds.length > 0">
                 and p.plan_id in
                 <foreach collection="planIds" item="planId" open="(" separator="," close=")">#{planId}</foreach>
             </if>
             <if test="filter != null and filter != ''">
-                and (p.job_no like concat('%', #{filter}, '%')
-                    or p.project_name like concat('%', #{filter}, '%')
-                    or p.component_name like concat('%', #{filter}, '%')
-                    or p.plan_process like concat('%', #{filter}, '%')
-                    or p.witness_point like concat('%', #{filter}, '%')
+                and (p.job_no like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    or p.project_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    or p.component_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    or p.plan_process like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    or p.witness_point like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                     <!-- 见证点列表显示字典标签，主搜索同时匹配保存值和标签。 -->
                     or exists (
                         select 1 from sf_dict_data d
@@ -101,12 +101,12 @@
                           and t.status = '0' and t.del_flag = '0'
                           and d.status = '0' and d.del_flag = '0'
                           and trim(d.dict_value) = trim(p.witness_point)
-                          and d.dict_label like concat('%', #{filter}, '%')
+                          and d.dict_label like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                     )
-                    or p.supplier_name like concat('%', #{filter}, '%'))
+                    or p.supplier_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text)))
             </if>
         </where>
-        order by p.plan_id desc
+        order by p.plan_id desc NULLS LAST
     </select>
 
     <select id="selectSupplierWitnessPlanById" parameterType="Long" resultMap="SupplierWitnessPlanResult">
@@ -131,7 +131,7 @@
           and p.job_no = #{jobNo}
     </select>
 
-    <insert id="insertSupplierWitnessPlan" parameterType="com.liangyu.system.domain.SfSupplierWitnessPlan" useGeneratedKeys="true" keyProperty="planId">
+    <insert id="insertSupplierWitnessPlan" parameterType="com.liangyu.system.domain.SfSupplierWitnessPlan" useGeneratedKeys="true" keyProperty="planId" keyColumn="plan_id">
         insert into sf_supplier_witness_plan(
             active_key, job_no, project_name, plan_basis, component_name, plan_process, witness_point,
             planned_witness_date, notice_work_days, notice_date, owner_name, witness_result, supplier_name,
@@ -143,7 +143,7 @@
             #{plannedWitnessDate}, #{noticeDays}, #{noticeDate}, #{ownerName}, #{witnessResult}, #{supplierName},
             #{supplierContact}, #{supplierPhone}, #{supervisionUnit}, #{supervisionRepresentative}, #{supervisionPhone},
             #{purchaseOwnerName}, #{productStorageDate}, #{mqcpFlag}, #{isNuclear}, #{planStatus}, #{noticeVersion},
-            #{version}, '0', #{createBy}, sysdate(), sysdate(), #{remark}
+            #{version}, '0', #{createBy}, (date_trunc('second',clock_timestamp())::timestamp), (date_trunc('second',clock_timestamp())::timestamp), #{remark}
         )
     </insert>
 
@@ -157,7 +157,7 @@
             supervision_representative = #{supervisionRepresentative}, supervision_phone = #{supervisionPhone},
             purchase_owner_name = #{purchaseOwnerName}, product_storage_date = #{productStorageDate},
             mqcp_flag = #{mqcpFlag}, is_nuclear = #{isNuclear}, plan_status = #{planStatus},
-            version = version + 1, update_by = #{updateBy}, update_time = sysdate(), remark = #{remark}
+            version = version + 1, update_by = #{updateBy}, update_time = (date_trunc('second',clock_timestamp())::timestamp), remark = #{remark}
         where plan_id = #{planId} and del_flag = '0' and version = #{version} and current_notice_id is null
     </update>
 
@@ -165,63 +165,63 @@
         update sf_supplier_witness_plan set
             plan_status = #{planStatus}, current_notice_id = #{currentNoticeId}, current_notice_no = #{currentNoticeNo},
             notice_version = #{noticeVersion}, actual_witness_date = #{actualWitnessDate}, exception_note = #{exceptionNote},
-            witness_result = #{witnessResult}, update_by = #{updateBy}, update_time = sysdate()
+            witness_result = #{witnessResult}, update_by = #{updateBy}, update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where plan_id = #{planId} and del_flag = '0' and version = #{version}
     </update>
 
     <update id="softDeleteSupplierWitnessPlan">
-        update sf_supplier_witness_plan set active_key = null, del_flag = cast(plan_id as char),
-            version = version + 1, update_by = #{updateBy}, update_time = sysdate()
+        update sf_supplier_witness_plan set active_key = null, del_flag = CAST(plan_id AS text),
+            version = version + 1, update_by = #{updateBy}, update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where plan_id = #{planId} and del_flag = '0' and version = #{version} and current_notice_id is null
     </update>
 
-    <insert id="insertSupplierWitnessPlanLog" parameterType="com.liangyu.system.domain.SfSupplierWitnessPlanLog" useGeneratedKeys="true" keyProperty="logId">
+    <insert id="insertSupplierWitnessPlanLog" parameterType="com.liangyu.system.domain.SfSupplierWitnessPlanLog" useGeneratedKeys="true" keyProperty="logId" keyColumn="log_id">
         insert into sf_supplier_witness_plan_log(plan_id, action_type, before_status, after_status, plan_version,
             opinion, notice_id, notice_version, operator_user_id, operator_name, create_time)
         values(#{planId}, #{actionType}, #{beforeStatus}, #{afterStatus}, #{planVersion}, #{opinion},
-            #{noticeId}, #{noticeVersion}, #{operatorUserId}, #{operatorName}, sysdate())
+            #{noticeId}, #{noticeVersion}, #{operatorUserId}, #{operatorName}, (date_trunc('second',clock_timestamp())::timestamp))
     </insert>
 
     <select id="selectSupplierWitnessPlanLogs" parameterType="Long" resultMap="SupplierWitnessPlanLogResult">
-        select * from sf_supplier_witness_plan_log where plan_id = #{planId} order by log_id desc
+        select * from sf_supplier_witness_plan_log where plan_id = #{planId} order by log_id desc NULLS LAST
     </select>
 
     <select id="countTemplateMatch" resultType="int">
         select count(1) from sf_witness_point_template
-        where del_flag = '0' and component_name = #{componentName} and witness_point = #{witnessPoint}
-        <if test="planProcess != null and planProcess != ''">and plan_process = #{planProcess}</if>
+        where del_flag = '0' and component_name = #{componentName} and witness_point_value = #{witnessPoint}
+        <if test="planProcess != null and planProcess != ''">and plan_process_value = #{planProcess}</if>
     </select>
 
     <select id="selectComponentOptions" resultType="java.util.HashMap">
         select component_name as label, component_name as value
         from sf_witness_point_template
         where del_flag = '0' and component_name is not null and component_name != ''
-        <if test="keyword != null and keyword != ''">and (component_name like concat('%', #{keyword}, '%') or component_name = #{selectedValue})</if>
+        <if test="keyword != null and keyword != ''">and (component_name like (CAST('%' AS text) || CAST(#{keyword} AS text) || CAST('%' AS text)) or component_name = #{selectedValue})</if>
         group by component_name
         order by <if test="selectedValue != null and selectedValue != ''">case when component_name = #{selectedValue} then 0 else 1 end,</if> component_name
-        limit #{offset}, #{pageSize}
+        LIMIT #{pageSize} OFFSET #{offset}
     </select>
 
     <select id="selectProcessOptions" resultType="java.util.HashMap">
-        select plan_process as label, plan_process as value
+        select plan_process_value as label, plan_process_value as value
         from sf_witness_point_template
-        where del_flag = '0' and component_name = #{componentName} and plan_process is not null and plan_process != ''
-        <if test="keyword != null and keyword != ''">and (plan_process like concat('%', #{keyword}, '%') or plan_process = #{selectedValue})</if>
-        group by plan_process
-        order by <if test="selectedValue != null and selectedValue != ''">case when plan_process = #{selectedValue} then 0 else 1 end,</if> plan_process
-        limit #{offset}, #{pageSize}
+        where del_flag = '0' and component_name = #{componentName} and plan_process_value is not null and plan_process_value != ''
+        <if test="keyword != null and keyword != ''">and (plan_process_value like (CAST('%' AS text) || CAST(#{keyword} AS text) || CAST('%' AS text)) or plan_process_value = #{selectedValue})</if>
+        group by plan_process_value
+        order by <if test="selectedValue != null and selectedValue != ''">case when plan_process_value = #{selectedValue} then 0 else 1 end,</if> plan_process_value
+        LIMIT #{pageSize} OFFSET #{offset}
     </select>
 
     <select id="selectWitnessPointOptions" resultType="java.util.HashMap">
-        select witness_point as label, witness_point as value
+        select witness_point_value as label, witness_point_value as value
         from sf_witness_point_template
         where del_flag = '0'
         <if test="componentName != null and componentName != ''">and component_name = #{componentName}</if>
-        and witness_point is not null and witness_point != ''
-        <if test="planProcess != null and planProcess != ''">and plan_process = #{planProcess}</if>
-        <if test="keyword != null and keyword != ''">and (witness_point like concat('%', #{keyword}, '%') or witness_point = #{selectedValue})</if>
-        group by witness_point
-        order by <if test="selectedValue != null and selectedValue != ''">case when witness_point = #{selectedValue} then 0 else 1 end,</if> witness_point
-        limit #{offset}, #{pageSize}
+        and witness_point_value is not null and witness_point_value != ''
+        <if test="planProcess != null and planProcess != ''">and plan_process_value = #{planProcess}</if>
+        <if test="keyword != null and keyword != ''">and (witness_point_value like (CAST('%' AS text) || CAST(#{keyword} AS text) || CAST('%' AS text)) or witness_point_value = #{selectedValue})</if>
+        group by witness_point_value
+        order by <if test="selectedValue != null and selectedValue != ''">case when witness_point_value = #{selectedValue} then 0 else 1 end,</if> witness_point_value
+        LIMIT #{pageSize} OFFSET #{offset}
     </select>
 </mapper>

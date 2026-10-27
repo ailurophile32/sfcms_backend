@@ -30,22 +30,22 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="createTime" column="create_time" />
     </resultMap>
 
-    <insert id="insertDispatchImportLog" parameterType="com.liangyu.system.domain.SfDispatchImportLog" useGeneratedKeys="true" keyProperty="logId">
+    <insert id="insertDispatchImportLog" parameterType="com.liangyu.system.domain.SfDispatchImportLog" useGeneratedKeys="true" keyProperty="logId" keyColumn="log_id">
         insert into sf_dispatch_import_log(
             plan_id, plan_cycle, meeting_title, file_name, total_rows, success_rows,
             skipped_rows, error_count, import_status, oper_name, import_time, del_flag, remark
         ) values (
-            #{planId}, #{planCycle}, #{meetingTitle}, #{fileName}, ifnull(#{totalRows}, 0),
-            ifnull(#{successRows}, 0), ifnull(#{skippedRows}, 0), ifnull(#{errorCount}, 0),
-            #{importStatus}, #{operName}, ifnull(#{importTime}, sysdate()), '0', #{remark}
+            #{planId}, #{planCycle}, #{meetingTitle}, #{fileName}, coalesce(#{totalRows}, 0),
+            coalesce(#{successRows}, 0), coalesce(#{skippedRows}, 0), coalesce(#{errorCount}, 0),
+            #{importStatus}, #{operName}, coalesce(#{importTime}, (date_trunc('second',clock_timestamp())::timestamp)), '0', #{remark}
         )
     </insert>
 
     <insert id="batchInsertDispatchImportLogError" parameterType="java.util.List">
-        insert into sf_dispatch_import_log_error(log_id, `row_number`, job_no, reason, create_time)
+        insert into sf_dispatch_import_log_error(log_id, "row_number", job_no, reason, create_time)
         values
         <foreach collection="list" item="error" separator=",">
-            (#{error.logId}, #{error.rowNumber}, #{error.jobNo}, #{error.reason}, sysdate())
+            (#{error.logId}, #{error.rowNumber}, #{error.jobNo}, #{error.reason}, (date_trunc('second',clock_timestamp())::timestamp))
         </foreach>
     </insert>
 

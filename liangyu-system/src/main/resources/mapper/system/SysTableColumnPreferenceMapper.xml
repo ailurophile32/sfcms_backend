@@ -49,18 +49,18 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <foreach collection="overrides" item="item" separator=",">
             (#{item.tableName}, #{item.columnKey}, #{item.scrollMode}, #{item.displayName}, #{item.columnWidth},
              #{item.columnVisible}, #{item.columnPosition}, #{item.columnOrder},
-             #{item.userCustomizable}, #{item.createBy}, sysdate(), #{item.updateBy}, sysdate())
+             #{item.userCustomizable}, #{item.createBy}, (date_trunc('second',clock_timestamp())::timestamp), #{item.updateBy}, (date_trunc('second',clock_timestamp())::timestamp))
         </foreach>
-        on duplicate key update
-            scroll_mode = values(scroll_mode),
-            display_name = values(display_name),
-            column_width = values(column_width),
-            column_visible = values(column_visible),
-            column_position = values(column_position),
-            column_order = values(column_order),
-            user_customizable = values(user_customizable),
-            update_by = values(update_by),
-            update_time = values(update_time)
+        ON CONFLICT (table_name, column_key) DO UPDATE SET
+            scroll_mode = EXCLUDED.scroll_mode,
+            display_name = EXCLUDED.display_name,
+            column_width = EXCLUDED.column_width,
+            column_visible = EXCLUDED.column_visible,
+            column_position = EXCLUDED.column_position,
+            column_order = EXCLUDED.column_order,
+            user_customizable = EXCLUDED.user_customizable,
+            update_by = EXCLUDED.update_by,
+            update_time = EXCLUDED.update_time
     </insert>
 
     <delete id="deleteDefaultOverrides">
@@ -97,20 +97,20 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         values
         <foreach collection="overrides" item="item" separator=",">
             (#{item.userId}, #{item.tableName}, #{item.columnKey}, #{item.columnWidth},
-             #{item.createBy}, sysdate(), #{item.updateBy}, sysdate())
+             #{item.createBy}, (date_trunc('second',clock_timestamp())::timestamp), #{item.updateBy}, (date_trunc('second',clock_timestamp())::timestamp))
         </foreach>
-        on duplicate key update
-            column_width = values(column_width),
-            update_by = values(update_by),
-            update_time = values(update_time)
+        ON CONFLICT (user_id, table_name, column_key) DO UPDATE SET
+            column_width = EXCLUDED.column_width,
+            update_by = EXCLUDED.update_by,
+            update_time = EXCLUDED.update_time
     </insert>
 
     <insert id="upsertUserScrollMode">
         insert into sys_user_table_column_preference
         (user_id, table_name, column_key, scroll_mode, create_by, create_time, update_by, update_time)
-        values (#{userId}, #{tableName}, #{columnKey}, #{scrollMode}, #{createBy}, sysdate(), #{updateBy}, sysdate())
-        on duplicate key update scroll_mode = values(scroll_mode),
-            update_by = values(update_by), update_time = values(update_time)
+        values (#{userId}, #{tableName}, #{columnKey}, #{scrollMode}, #{createBy}, (date_trunc('second',clock_timestamp())::timestamp), #{updateBy}, (date_trunc('second',clock_timestamp())::timestamp))
+        ON CONFLICT (user_id, table_name, column_key) DO UPDATE SET scroll_mode = EXCLUDED.scroll_mode,
+            update_by = EXCLUDED.update_by, update_time = EXCLUDED.update_time
     </insert>
 
     <update id="clearUserSettings">
@@ -119,7 +119,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             column_position = null,
             column_order = null,
             update_by = #{updateBy},
-            update_time = sysdate()
+            update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where user_id = #{userId}
           and table_name = #{tableName}
           and column_key != '__table_preference__'
@@ -132,15 +132,15 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         values
         <foreach collection="overrides" item="item" separator=",">
             (#{item.userId}, #{item.tableName}, #{item.columnKey}, #{item.columnVisible},
-             #{item.columnPosition}, #{item.columnOrder}, #{item.createBy}, sysdate(),
-             #{item.updateBy}, sysdate())
+             #{item.columnPosition}, #{item.columnOrder}, #{item.createBy}, (date_trunc('second',clock_timestamp())::timestamp),
+             #{item.updateBy}, (date_trunc('second',clock_timestamp())::timestamp))
         </foreach>
-        on duplicate key update
-            column_visible = values(column_visible),
-            column_position = values(column_position),
-            column_order = values(column_order),
-            update_by = values(update_by),
-            update_time = values(update_time)
+        ON CONFLICT (user_id, table_name, column_key) DO UPDATE SET
+            column_visible = EXCLUDED.column_visible,
+            column_position = EXCLUDED.column_position,
+            column_order = EXCLUDED.column_order,
+            update_by = EXCLUDED.update_by,
+            update_time = EXCLUDED.update_time
     </insert>
 
     <delete id="deleteEmptyUserOverrides">

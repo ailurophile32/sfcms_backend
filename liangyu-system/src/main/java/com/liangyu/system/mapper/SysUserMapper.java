@@ -114,19 +114,24 @@ public interface SysUserMapper
      * 
      * @param userId 用户ID
      * @param status 状态
+     * @param updateBy 更新人姓名快照
+     * @param updateUserId 更新人稳定用户 ID
      * @return 结果
      */
-    public int updateUserStatus(@Param("userId") Long userId, @Param("status") String status);
+    public int updateUserStatus(@Param("userId") Long userId, @Param("status") String status,
+            @Param("updateBy") String updateBy, @Param("updateUserId") Long updateUserId);
 
     /**
      * 修改用户激活状态
      *
      * @param userId 用户ID
      * @param activeFlag 激活状态
-     * @param updateBy 更新人
+     * @param updateBy 更新人姓名快照
+     * @param updateUserId 更新人稳定用户 ID
      * @return 结果
      */
-    public int updateUserActiveFlag(@Param("userId") Long userId, @Param("activeFlag") String activeFlag, @Param("updateBy") String updateBy);
+    public int updateUserActiveFlag(@Param("userId") Long userId, @Param("activeFlag") String activeFlag,
+            @Param("updateBy") String updateBy, @Param("updateUserId") Long updateUserId);
 
     /**
      * 更新用户登录信息（IP和登录时间）
@@ -143,9 +148,12 @@ public interface SysUserMapper
      * 
      * @param userId 用户ID
      * @param password 密码
+     * @param updateBy 更新人姓名快照
+     * @param updateUserId 更新人稳定用户 ID
      * @return 结果
      */
-    public int resetUserPwd(@Param("userId") Long userId, @Param("password") String password);
+    public int resetUserPwd(@Param("userId") Long userId, @Param("password") String password,
+            @Param("updateBy") String updateBy, @Param("updateUserId") Long updateUserId);
 
     /**
      * 通过用户ID删除用户

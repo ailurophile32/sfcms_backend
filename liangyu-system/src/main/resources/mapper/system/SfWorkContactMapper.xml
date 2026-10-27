@@ -124,7 +124,7 @@
             resultMap="StatisticsCategoryCount">
         select t.scope, t.category, t.stat_month, t.product_class, count(*) as total
         from (
-            select c.contact_scope as scope, c.problem_category as category, month(i.create_time) as stat_month,
+            select c.contact_scope as scope, c.problem_category as category, CAST(extract(month from i.create_time) AS integer) as stat_month,
                    (select max(a.is_nuclear) from sf_supervision_agreement a
                      where a.factory_job_no_capacity = c.job_no and a.del_flag = '0') as product_class
             from sf_work_contact c
@@ -156,14 +156,14 @@
             </if>
             <if test="filter != null and filter != ''">
                 and (
-                    c.contact_no like concat('%', #{filter}, '%')
-                    or c.subject like concat('%', #{filter}, '%')
-                    or c.job_no like concat('%', #{filter}, '%')
-                    or c.project_name like concat('%', #{filter}, '%')
-                    or c.create_by like concat('%', #{filter}, '%')
-                    or case c.problem_category when 0 then '质量' when 1 then '技术' when 2 then '管理' else '其他' end like concat('%', #{filter}, '%')
-                    or case c.contact_scope when 1 then '厂内' when 0 then '供方' else '' end like concat('%', #{filter}, '%')
-                    or coalesce(i.current_node_name, '信息录入') like concat('%', #{filter}, '%')
+                    c.contact_no like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    or c.subject like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    or c.job_no like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    or c.project_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    or c.create_by like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    or case c.problem_category when 0 then '质量' when 1 then '技术' when 2 then '管理' else '其他' end like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    or case c.contact_scope when 1 then '厂内' when 0 then '供方' else '' end like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    or coalesce(i.current_node_name, '信息录入') like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                     <if test="params.filterWorkflowDraft">
                         or i.instance_id is null
                         or (i.instance_status = #{params.workflowRunningStatus} and coalesce(i.current_node_index, 0) &lt;= 0)
@@ -182,14 +182,14 @@
                     <if test="params.filterWorkflowTerminated">
                         or i.instance_status in (#{params.workflowTerminatedStatus}, #{params.workflowCancelledStatus})
                     </if>
-                    or date_format(c.create_time, '%Y-%m-%d %H:%i:%s') like concat('%', #{filter}, '%')
+                    or to_char(CAST(c.create_time AS timestamp), 'YYYY-MM-DD HH24:MI:SS') like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                 )
             </if>
             <if test="jobNo != null and jobNo != ''">
-                and c.job_no like concat('%', #{jobNo}, '%')
+                and c.job_no like (CAST('%' AS text) || CAST(#{jobNo} AS text) || CAST('%' AS text))
             </if>
             <if test="subject != null and subject != ''">
-                and c.subject like concat('%', #{subject}, '%')
+                and c.subject like (CAST('%' AS text) || CAST(#{subject} AS text) || CAST('%' AS text))
             </if>
             <if test="problemCategory != null">
                 and c.problem_category = #{problemCategory}
@@ -228,7 +228,7 @@
                 and coalesce(i.current_node_name, '信息录入') = #{currentNode}
             </if>
             <if test="createBy != null and createBy != ''">
-                and c.create_by like concat('%', #{createBy}, '%')
+                and c.create_by like (CAST('%' AS text) || CAST(#{createBy} AS text) || CAST('%' AS text))
             </if>
             <if test="beginSubmitDate != null">
                 and i.instance_id is not null and i.create_time &gt;= #{beginSubmitDate}
@@ -261,11 +261,11 @@
         <choose>
             <when test="params.exportOrderByColumn != null">
                 <choose>
-                    <when test="params.exportDescending == true">desc</when>
-                    <otherwise>asc</otherwise>
+                    <when test="params.exportDescending == true">desc NULLS LAST</when>
+                    <otherwise>asc NULLS FIRST</otherwise>
                 </choose>
             </when>
-            <otherwise>desc</otherwise>
+            <otherwise>desc NULLS LAST</otherwise>
         </choose>
     </select>
 
@@ -289,7 +289,7 @@
           and <include refid="workContactVisible" />
     </select>
 
-    <insert id="insertWorkContact" parameterType="com.liangyu.system.domain.SfWorkContact" useGeneratedKeys="true" keyProperty="contactId">
+    <insert id="insertWorkContact" parameterType="com.liangyu.system.domain.SfWorkContact" useGeneratedKeys="true" keyProperty="contactId" keyColumn="contact_id">
         insert into sf_work_contact(
             contact_no, contact_scope, job_no, project_name, internal_plan_id, subject, problem_category,
             involves_factory_ncr, factory_ncr_no, involved_dept_json, supervision_opinion,
@@ -297,7 +297,7 @@
         ) values (
             #{contactNo}, #{contactScope}, #{jobNo}, #{projectName}, #{internalPlanId}, #{subject}, #{problemCategory},
             #{involvesFactoryNcr}, #{factoryNcrNo}, #{involvedDeptJson}, #{supervisionOpinion},
-            #{feedbackAttachmentJson}, #{delFlag}, #{revision}, #{remark}, #{createBy}, sysdate(), #{updateBy}, sysdate()
+            #{feedbackAttachmentJson}, #{delFlag}, #{revision}, #{remark}, #{createBy}, (date_trunc('second',clock_timestamp())::timestamp), #{updateBy}, (date_trunc('second',clock_timestamp())::timestamp)
         )
     </insert>
 
@@ -317,7 +317,7 @@
             revision = #{revision},
             remark = #{remark},
             update_by = #{updateBy},
-            update_time = sysdate()
+            update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where contact_id = #{contactId} and del_flag = '0'
     </update>
 
@@ -325,16 +325,16 @@
         update sf_work_contact
         set feedback_attachment_json = #{feedbackAttachmentJson},
             update_by = #{updateBy},
-            update_time = sysdate()
+            update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where contact_id = #{contactId} and del_flag = '0'
     </update>
 
     <update id="softDeleteWorkContact" parameterType="com.liangyu.system.domain.SfWorkContact">
         update sf_work_contact
-        set del_flag = cast(contact_id as char),
+        set del_flag = CAST(contact_id AS text),
             revision = #{revision},
             update_by = #{updateBy},
-            update_time = sysdate()
+            update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where contact_id = #{contactId} and del_flag = '0'
     </update>
 
@@ -345,7 +345,7 @@
                 business_reply_attachment_json = #{businessReplyAttachmentJson},
             </if>
             update_by = #{updateBy},
-            update_time = sysdate()
+            update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where contact_id = #{contactId} and del_flag = '0'
     </update>
 
@@ -366,9 +366,9 @@
     </select>
 
     <select id="selectSupplierProjectOptionPage" resultType="com.liangyu.system.domain.SfWorkContact">
-        select candidate.jobNo, candidate.projectName
+        select candidate."jobNo", candidate."projectName"
         from (
-            select p.job_no as jobNo, p.project_name as projectName, max(p.plan_id) as latestId
+            select p.job_no AS "jobNo", p.project_name AS "projectName", max(p.plan_id) AS "latestId"
             from sf_supplier_witness_plan p
             where p.del_flag = '0'
               and trim(p.job_no) != '' and trim(p.project_name) != ''
@@ -376,44 +376,44 @@
         ) candidate
         where 1 = 1
         <if test="filter != null and filter != ''">
-            and (candidate.jobNo like concat('%', #{filter}, '%')
-                or candidate.projectName like concat('%', #{filter}, '%')
+            and (candidate."jobNo" like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                or candidate."projectName" like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                 <if test="selectedValue != null and selectedValue != ''">
-                    or concat(candidate.jobNo, '::', candidate.projectName) = #{selectedValue}
+                    or (CAST(candidate."jobNo" AS text) || CAST('::' AS text) || CAST(candidate."projectName" AS text)) = #{selectedValue}
                 </if>
             )
         </if>
         order by
         <if test="selectedValue != null and selectedValue != ''">
-            case when concat(candidate.jobNo, '::', candidate.projectName) = #{selectedValue} then 0 else 1 end,
+            case when (CAST(candidate."jobNo" AS text) || CAST('::' AS text) || CAST(candidate."projectName" AS text)) = #{selectedValue} then 0 else 1 end,
         </if>
         <if test="filter != null and filter != ''">
             case
-                when candidate.jobNo = #{filter} or candidate.projectName = #{filter} then 0
-                when candidate.jobNo like concat(#{filter}, '%') or candidate.projectName like concat(#{filter}, '%') then 1
+                when candidate."jobNo" = #{filter} or candidate."projectName" = #{filter} then 0
+                when candidate."jobNo" like (CAST(#{filter} AS text) || CAST('%' AS text)) or candidate."projectName" like (CAST(#{filter} AS text) || CAST('%' AS text)) then 1
                 else 2
             end,
         </if>
-        candidate.latestId desc
-        limit #{offset}, #{pageSize}
+        candidate."latestId" desc NULLS LAST
+        LIMIT #{pageSize} OFFSET #{offset}
     </select>
 
     <select id="selectInternalProjectOptions" resultType="com.liangyu.system.domain.SfWorkContact">
-        select distinct p.job_no as jobNo, p.project_name as projectName
+        select distinct p.job_no AS "jobNo", p.project_name AS "projectName"
         from sf_internal_witness_plan p
         where p.del_flag = '0'
           and p.plan_status &lt;&gt; 5
           <if test="filter != null and filter != ''">
-              and (p.job_no like concat('%', #{filter}, '%') or p.project_name like concat('%', #{filter}, '%'))
+              and (p.job_no like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text)) or p.project_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text)))
           </if>
         order by p.job_no, p.project_name
     </select>
 
     <select id="selectInternalProjectOptionPage" resultType="com.liangyu.system.domain.SfWorkContact">
         <!-- 工作联系单也可关联执行完毕的项目，候选仅排除已删除计划。 -->
-        select candidate.jobNo, candidate.projectName
+        select candidate."jobNo", candidate."projectName"
         from (
-            select p.job_no as jobNo, p.project_name as projectName, max(p.plan_id) as latestId
+            select p.job_no AS "jobNo", p.project_name AS "projectName", max(p.plan_id) AS "latestId"
             from sf_internal_witness_plan p
             where p.del_flag = '0'
             group by p.job_no, p.project_name
@@ -422,10 +422,10 @@
         <choose>
             <when test="filter != null and filter != ''">
                 (
-                    candidate.jobNo like concat('%', #{filter}, '%')
-                    or candidate.projectName like concat('%', #{filter}, '%')
+                    candidate."jobNo" like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    or candidate."projectName" like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                     <if test="selectedValue != null and selectedValue != ''">
-                        or concat(candidate.jobNo, '::', candidate.projectName) = #{selectedValue}
+                        or (CAST(candidate."jobNo" AS text) || CAST('::' AS text) || CAST(candidate."projectName" AS text)) = #{selectedValue}
                     </if>
                 )
             </when>
@@ -435,37 +435,37 @@
         </choose>
         order by
         <if test="selectedValue != null and selectedValue != ''">
-            case when concat(candidate.jobNo, '::', candidate.projectName) = #{selectedValue} then 0 else 1 end,
+            case when (CAST(candidate."jobNo" AS text) || CAST('::' AS text) || CAST(candidate."projectName" AS text)) = #{selectedValue} then 0 else 1 end,
         </if>
         <if test="filter != null and filter != ''">
             case
-                when candidate.jobNo = #{filter} or candidate.projectName = #{filter} then 0
-                when candidate.jobNo like concat(#{filter}, '%') or candidate.projectName like concat(#{filter}, '%') then 1
+                when candidate."jobNo" = #{filter} or candidate."projectName" = #{filter} then 0
+                when candidate."jobNo" like (CAST(#{filter} AS text) || CAST('%' AS text)) or candidate."projectName" like (CAST(#{filter} AS text) || CAST('%' AS text)) then 1
                 else 2
             end,
         </if>
-        candidate.latestId desc
-        limit #{offset}, #{pageSize}
+        candidate."latestId" desc NULLS LAST
+        LIMIT #{pageSize} OFFSET #{offset}
     </select>
 
     <select id="selectInternalPlanOptionPage" resultType="com.liangyu.system.domain.SfInternalWitnessPlan">
-        select p.plan_id as planId,
-               p.job_no as jobNo,
-               p.project_name as projectName,
-               p.component_name as componentName,
-               coalesce(nullif(p.plan_process_name, ''), p.plan_process_value) as planProcessName,
-               coalesce(nullif(p.witness_point_name, ''), p.witness_point_value) as witnessPointName
+        select p.plan_id AS "planId",
+               p.job_no AS "jobNo",
+               p.project_name AS "projectName",
+               p.component_name AS "componentName",
+               coalesce(nullif(p.plan_process_name, ''), p.plan_process_value) AS "planProcessName",
+               coalesce(nullif(p.witness_point_name, ''), p.witness_point_value) AS "witnessPointName"
         from sf_internal_witness_plan p
         where p.del_flag = '0'
           and (
-              #{keyword} is null
-              or p.job_no like concat('%', #{keyword}, '%')
-              or p.project_name like concat('%', #{keyword}, '%')
-              or p.component_name like concat('%', #{keyword}, '%')
-              or p.plan_process_name like concat('%', #{keyword}, '%')
-              or p.plan_process_value like concat('%', #{keyword}, '%')
-              or p.witness_point_name like concat('%', #{keyword}, '%')
-              or p.witness_point_value like concat('%', #{keyword}, '%')
+              CAST(#{keyword} AS text) IS NULL
+              or p.job_no like (CAST('%' AS text) || CAST(#{keyword} AS text) || CAST('%' AS text))
+              or p.project_name like (CAST('%' AS text) || CAST(#{keyword} AS text) || CAST('%' AS text))
+              or p.component_name like (CAST('%' AS text) || CAST(#{keyword} AS text) || CAST('%' AS text))
+              or p.plan_process_name like (CAST('%' AS text) || CAST(#{keyword} AS text) || CAST('%' AS text))
+              or p.plan_process_value like (CAST('%' AS text) || CAST(#{keyword} AS text) || CAST('%' AS text))
+              or p.witness_point_name like (CAST('%' AS text) || CAST(#{keyword} AS text) || CAST('%' AS text))
+              or p.witness_point_value like (CAST('%' AS text) || CAST(#{keyword} AS text) || CAST('%' AS text))
               <if test="selectedValue != null">
                   or p.plan_id = #{selectedValue}
               </if>
@@ -474,21 +474,21 @@
         <if test="selectedValue != null">
             case when p.plan_id = #{selectedValue} then 0 else 1 end,
         </if>
-        p.plan_id desc
-        limit #{offset}, #{pageSize}
+        p.plan_id desc NULLS LAST
+        LIMIT #{pageSize} OFFSET #{offset}
     </select>
 
     <select id="selectLinkedWorkContactsByInternalPlanId" resultType="map">
-        select c.contact_id as contactId, c.contact_no as contactNo
+        select c.contact_id AS "contactId", c.contact_no AS "contactNo"
         from sf_work_contact c
         where c.internal_plan_id = #{internalPlanId}
           and c.del_flag = '0'
-        order by c.contact_id desc
+        order by c.contact_id desc NULLS LAST
     </select>
 
     <select id="selectContactCandidates" resultType="com.liangyu.system.domain.vo.SfWorkContactCandidate">
-        select c.contact_id as contactId,
-               c.contact_no as contactNo,
+        select c.contact_id AS "contactId",
+               c.contact_no AS "contactNo",
                c.subject,
                case
                    when i.instance_id is null then #{workflowDraftLabel}
@@ -497,19 +497,19 @@
                    when i.instance_status = #{workflowCompletedStatus} then #{workflowClosedLabel}
                    when i.instance_status in (#{workflowTerminatedStatus}, #{workflowCancelledStatus}) then #{workflowTerminatedLabel}
                    else #{workflowProcessingLabel}
-               end as workflowStatus
+               end AS "workflowStatus"
         from sf_work_contact c
         left join sys_workflow_instance i
           on i.form_key = 1 and i.business_id = c.contact_id and i.del_flag = '0'
         where c.del_flag = '0'
           and c.contact_scope = #{contactScope}
           and c.job_no = #{jobNo}
-        order by c.contact_id desc
+        order by c.contact_id desc NULLS LAST
     </select>
 
     <select id="selectContactCandidateOptions" resultType="com.liangyu.system.domain.vo.SfWorkContactCandidate">
-        select c.contact_id as contactId,
-               c.contact_no as contactNo,
+        select c.contact_id AS "contactId",
+               c.contact_no AS "contactNo",
                c.subject,
                case
                    when i.instance_id is null then #{workflowDraftLabel}
@@ -518,7 +518,7 @@
                    when i.instance_status = #{workflowCompletedStatus} then #{workflowClosedLabel}
                    when i.instance_status in (#{workflowTerminatedStatus}, #{workflowCancelledStatus}) then #{workflowTerminatedLabel}
                    else #{workflowProcessingLabel}
-               end as workflowStatus
+               end AS "workflowStatus"
         from sf_work_contact c
         left join sys_workflow_instance i
           on i.form_key = 1 and i.business_id = c.contact_id and i.del_flag = '0'
@@ -529,8 +529,8 @@
           <choose>
               <when test="keyword != null and keyword != ''">
                   (
-                      c.contact_no like concat('%', #{keyword}, '%')
-                      or c.subject like concat('%', #{keyword}, '%')
+                      c.contact_no like (CAST('%' AS text) || CAST(#{keyword} AS text) || CAST('%' AS text))
+                      or c.subject like (CAST('%' AS text) || CAST(#{keyword} AS text) || CAST('%' AS text))
                       <if test="selectedIds != null and selectedIds.size() > 0">
                           or c.contact_id in
                           <foreach collection="selectedIds" item="contactId" open="(" separator="," close=")">
@@ -556,29 +556,29 @@
         <if test="keyword != null and keyword != ''">
             case
                 when c.contact_no = #{keyword} or c.subject = #{keyword} then 0
-                when c.contact_no like concat(#{keyword}, '%') or c.subject like concat(#{keyword}, '%') then 1
+                when c.contact_no like (CAST(#{keyword} AS text) || CAST('%' AS text)) or c.subject like (CAST(#{keyword} AS text) || CAST('%' AS text)) then 1
                 else 2
             end,
         </if>
-        c.contact_id desc
-        limit #{offset}, #{pageSize}
+        c.contact_id desc NULLS LAST
+        LIMIT #{pageSize} OFFSET #{offset}
     </select>
 
     <select id="selectDqtLinkJobOptions" resultType="com.liangyu.system.domain.SfWorkContact">
-        select distinct c.job_no as jobNo, c.project_name as projectName
+        select distinct c.job_no AS "jobNo", c.project_name AS "projectName"
         from sf_work_contact c
         where c.del_flag = '0'
           and c.contact_scope = 1
           <if test="filter != null and filter != ''">
-              and (c.job_no like concat('%', #{filter}, '%') or c.project_name like concat('%', #{filter}, '%'))
+              and (c.job_no like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text)) or c.project_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text)))
           </if>
         order by c.job_no, c.project_name
     </select>
 
     <select id="selectDqtLinkJobOptionPage" resultType="com.liangyu.system.domain.SfWorkContact">
-        select candidate.jobNo, candidate.projectName
+        select candidate."jobNo", candidate."projectName"
         from (
-            select c.job_no as jobNo, c.project_name as projectName, max(c.contact_id) as latestId
+            select c.job_no AS "jobNo", c.project_name AS "projectName", max(c.contact_id) AS "latestId"
             from sf_work_contact c
             where c.del_flag = '0'
               and c.contact_scope = 1
@@ -588,10 +588,10 @@
         <choose>
             <when test="filter != null and filter != ''">
                 (
-                    candidate.jobNo like concat('%', #{filter}, '%')
-                    or candidate.projectName like concat('%', #{filter}, '%')
+                    candidate."jobNo" like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    or candidate."projectName" like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                     <if test="selectedValue != null and selectedValue != ''">
-                        or candidate.jobNo = #{selectedValue}
+                        or candidate."jobNo" = #{selectedValue}
                     </if>
                 )
             </when>
@@ -601,16 +601,16 @@
         </choose>
         order by
         <if test="selectedValue != null and selectedValue != ''">
-            case when candidate.jobNo = #{selectedValue} then 0 else 1 end,
+            case when candidate."jobNo" = #{selectedValue} then 0 else 1 end,
         </if>
         <if test="filter != null and filter != ''">
             case
-                when candidate.jobNo = #{filter} or candidate.projectName = #{filter} then 0
-                when candidate.jobNo like concat(#{filter}, '%') or candidate.projectName like concat(#{filter}, '%') then 1
+                when candidate."jobNo" = #{filter} or candidate."projectName" = #{filter} then 0
+                when candidate."jobNo" like (CAST(#{filter} AS text) || CAST('%' AS text)) or candidate."projectName" like (CAST(#{filter} AS text) || CAST('%' AS text)) then 1
                 else 2
             end,
         </if>
-        candidate.latestId desc
-        limit #{offset}, #{pageSize}
+        candidate."latestId" desc NULLS LAST
+        LIMIT #{pageSize} OFFSET #{offset}
     </select>
 </mapper>

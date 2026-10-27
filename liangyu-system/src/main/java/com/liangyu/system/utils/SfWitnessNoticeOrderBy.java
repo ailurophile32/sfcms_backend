@@ -5,7 +5,7 @@ import java.util.Map;
 
 public final class SfWitnessNoticeOrderBy
 {
-    private static final String DEFAULT_ORDER_BY = "n.notice_id desc";
+    private static final String DEFAULT_ORDER_BY = "n.notice_id desc NULLS LAST";
     private static final Map<String, String> ORDER_COLUMNS = Map.ofEntries(
             Map.entry("noticeId", "n.notice_id"),
             Map.entry("noticeNo", "n.notice_no"),
@@ -65,8 +65,8 @@ public final class SfWitnessNoticeOrderBy
     {
         if ("descending".equals(isAsc) || "desc".equalsIgnoreCase(isAsc))
         {
-            return "desc";
+            return "desc NULLS LAST";
         }
-        return "asc";
+        return "asc NULLS FIRST";
     }
 }

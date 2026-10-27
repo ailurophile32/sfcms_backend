@@ -14,13 +14,13 @@
     </resultMap>
 
     <insert id="insertReceipt" parameterType="com.liangyu.system.domain.SfWorkContactAttachmentReceipt"
-            useGeneratedKeys="true" keyProperty="receiptId">
+            useGeneratedKeys="true" keyProperty="receiptId" keyColumn="receipt_id">
         insert into sf_work_contact_attachment_receipt(
             file_name, original_name, file_size, uploader_user_id, uploader_name,
             del_flag, create_by, create_time
         ) values (
             #{fileName}, #{originalName}, #{fileSize}, #{uploaderUserId}, #{uploaderName},
-            #{delFlag}, #{createBy}, sysdate()
+            #{delFlag}, #{createBy}, (date_trunc('second',clock_timestamp())::timestamp)
         )
     </insert>
 
@@ -29,7 +29,7 @@
                del_flag, create_time
         from sf_work_contact_attachment_receipt
         where file_name = #{fileName}
-        order by receipt_id desc
+        order by receipt_id desc NULLS LAST
         limit 1
     </select>
 

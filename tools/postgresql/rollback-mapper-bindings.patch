@@ -1,0 +1,64 @@
+diff --git a/liangyu-system/src/main/java/com/liangyu/system/mapper/SysUserMapper.java b/liangyu-system/src/main/java/com/liangyu/system/mapper/SysUserMapper.java
+index 27d78f9..864e8f9 100644
+--- a/liangyu-system/src/main/java/com/liangyu/system/mapper/SysUserMapper.java
++++ b/liangyu-system/src/main/java/com/liangyu/system/mapper/SysUserMapper.java
+@@ -116,0 +117,2 @@ public interface SysUserMapper
++     * @param updateBy 更新人姓名快照
++     * @param updateUserId 更新人稳定用户 ID
+@@ -119 +121,2 @@ public interface SysUserMapper
+-    public int updateUserStatus(@Param("userId") Long userId, @Param("status") String status);
++    public int updateUserStatus(@Param("userId") Long userId, @Param("status") String status,
++            @Param("updateBy") String updateBy, @Param("updateUserId") Long updateUserId);
+@@ -126 +129,2 @@ public interface SysUserMapper
+-     * @param updateBy 更新人
++     * @param updateBy 更新人姓名快照
++     * @param updateUserId 更新人稳定用户 ID
+@@ -129 +133,2 @@ public interface SysUserMapper
+-    public int updateUserActiveFlag(@Param("userId") Long userId, @Param("activeFlag") String activeFlag, @Param("updateBy") String updateBy);
++    public int updateUserActiveFlag(@Param("userId") Long userId, @Param("activeFlag") String activeFlag,
++            @Param("updateBy") String updateBy, @Param("updateUserId") Long updateUserId);
+@@ -145,0 +151,2 @@ public interface SysUserMapper
++     * @param updateBy 更新人姓名快照
++     * @param updateUserId 更新人稳定用户 ID
+@@ -148 +155,2 @@ public interface SysUserMapper
+-    public int resetUserPwd(@Param("userId") Long userId, @Param("password") String password);
++    public int resetUserPwd(@Param("userId") Long userId, @Param("password") String password,
++            @Param("updateBy") String updateBy, @Param("updateUserId") Long updateUserId);
+diff --git a/liangyu-system/src/main/java/com/liangyu/system/mapper/SysWorkflowTaskMapper.java b/liangyu-system/src/main/java/com/liangyu/system/mapper/SysWorkflowTaskMapper.java
+index 6e5e252..5869edc 100644
+--- a/liangyu-system/src/main/java/com/liangyu/system/mapper/SysWorkflowTaskMapper.java
++++ b/liangyu-system/src/main/java/com/liangyu/system/mapper/SysWorkflowTaskMapper.java
+@@ -42 +42,2 @@ public interface SysWorkflowTaskMapper
+-            @Param("ccNoticeRecordType") Integer ccNoticeRecordType);
++            @Param("ccNoticeRecordType") Integer ccNoticeRecordType,
++            @Param("pendingStatus") Integer pendingStatus);
+diff --git a/liangyu-system/src/main/java/com/liangyu/system/service/impl/SysUserServiceImpl.java b/liangyu-system/src/main/java/com/liangyu/system/service/impl/SysUserServiceImpl.java
+index 2446e8d..040e360 100644
+--- a/liangyu-system/src/main/java/com/liangyu/system/service/impl/SysUserServiceImpl.java
++++ b/liangyu-system/src/main/java/com/liangyu/system/service/impl/SysUserServiceImpl.java
+@@ -717 +717,2 @@ public class SysUserServiceImpl implements ISysUserService
+-        return userMapper.updateUserStatus(user.getUserId(), user.getStatus());
++        return userMapper.updateUserStatus(user.getUserId(), user.getStatus(),
++                user.getUpdateBy(), user.getUpdateUserId());
+@@ -737 +738,2 @@ public class SysUserServiceImpl implements ISysUserService
+-        return userMapper.updateUserActiveFlag(user.getUserId(), user.getActiveFlag(), user.getUpdateBy());
++        return userMapper.updateUserActiveFlag(user.getUserId(), user.getActiveFlag(),
++                user.getUpdateBy(), user.getUpdateUserId());
+@@ -787 +789,2 @@ public class SysUserServiceImpl implements ISysUserService
+-        return userMapper.resetUserPwd(user.getUserId(), user.getPassword());
++        return userMapper.resetUserPwd(user.getUserId(), user.getPassword(),
++                user.getUpdateBy(), user.getUpdateUserId());
+@@ -800 +803,5 @@ public class SysUserServiceImpl implements ISysUserService
+-        return userMapper.resetUserPwd(userId, password);
++        // 个人中心改密也传递姓名快照与稳定 ID，匹配 Mapper 的现有审计字段。
++        SysUser current = SecurityUtils.getLoginUser().getUser();
++        String displayName = current == null ? SecurityUtils.getUsername()
++                : StringUtils.defaultIfBlank(current.getNickName(), SecurityUtils.getUsername());
++        return userMapper.resetUserPwd(userId, password, displayName, SecurityUtils.getUserId());
+diff --git a/liangyu-system/src/main/java/com/liangyu/system/service/impl/WorkflowDynamicPermissionServiceImpl.java b/liangyu-system/src/main/java/com/liangyu/system/service/impl/WorkflowDynamicPermissionServiceImpl.java
+index cfeea2f..dcbfb67 100644
+--- a/liangyu-system/src/main/java/com/liangyu/system/service/impl/WorkflowDynamicPermissionServiceImpl.java
++++ b/liangyu-system/src/main/java/com/liangyu/system/service/impl/WorkflowDynamicPermissionServiceImpl.java
+@@ -193 +193 @@ public class WorkflowDynamicPermissionServiceImpl implements IWorkflowDynamicPer
+-                formKey, userId, RECORD_TYPE_TASK, RECORD_TYPE_CC_NOTICE))
++                formKey, userId, RECORD_TYPE_TASK, RECORD_TYPE_CC_NOTICE, WorkflowTaskStatus.PENDING.getCode()))

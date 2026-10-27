@@ -31,7 +31,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <!-- 存储值最长100字符；补零后比较避免字符串顺序错误和大整数转换溢出。 -->
     <select id="selectDictDataDefaults" resultType="java.util.HashMap">
         select count(*) as "itemCount",
-               coalesce(max(case when trim(dict_value) regexp '^[0-9]+$'
+               coalesce(max(case when ((trim(dict_value)) COLLATE "C") ~ '^[0-9]+$'
                    then lpad(trim(dict_value), 100, '0') end), '0') as "maxValue"
         from sf_dict_data
         where dict_id = #{dictId} and del_flag = '0'
@@ -45,13 +45,13 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                 AND dict_id = #{dictId}
             </if>
             <if test="dictLabel != null and dictLabel != ''">
-                AND dict_label like concat('%', #{dictLabel}, '%')
+                AND dict_label like (CAST('%' AS text) || CAST(#{dictLabel} AS text) || CAST('%' AS text))
             </if>
             <if test="status != null and status != ''">
                 AND status = #{status}
             </if>
         </where>
-        order by dict_sort asc, dict_code asc
+        order by dict_sort asc NULLS FIRST, dict_code asc NULLS FIRST
     </select>
 
     <select id="selectDictDataByType" resultMap="SfDictDataResult">
@@ -73,7 +73,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                     and r.menu_id = #{menuId}
               )
           )
-        order by d.dict_sort asc, d.dict_code asc
+        order by d.dict_sort asc NULLS FIRST, d.dict_code asc NULLS FIRST
     </select>
 
     <select id="selectRemoteDictOptions" resultMap="SfDictDataResult">
@@ -97,8 +97,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
           )
         <if test="keyword != null and keyword != ''">
           and (
-              d.dict_label like concat('%', #{keyword}, '%')
-              or d.dict_value like concat('%', #{keyword}, '%')
+              d.dict_label like (CAST('%' AS text) || CAST(#{keyword} AS text) || CAST('%' AS text))
+              or d.dict_value like (CAST('%' AS text) || CAST(#{keyword} AS text) || CAST('%' AS text))
           )
         </if>
         order by
@@ -108,12 +108,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <if test="keyword != null and keyword != ''">
           case
             when d.dict_label = #{keyword} or d.dict_value = #{keyword} then 0
-            when d.dict_label like concat(#{keyword}, '%') or d.dict_value like concat(#{keyword}, '%') then 1
+            when d.dict_label like (CAST(#{keyword} AS text) || CAST('%' AS text)) or d.dict_value like (CAST(#{keyword} AS text) || CAST('%' AS text)) then 1
             else 2
           end,
         </if>
-        d.dict_sort asc, d.dict_code asc
-        limit #{offset}, #{pageSize}
+        d.dict_sort asc NULLS FIRST, d.dict_code asc NULLS FIRST
+        LIMIT #{pageSize} OFFSET #{offset}
     </select>
 
     <select id="selectDictDataByDictType" parameterType="String" resultMap="SfDictDataResult">
@@ -134,7 +134,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                 and t2.del_flag = '0'
               having count(1) = 1
           )
-        order by d.dict_sort asc, d.dict_code asc
+        order by d.dict_sort asc NULLS FIRST, d.dict_code asc NULLS FIRST
     </select>
 
     <select id="selectDictDataById" parameterType="Long" resultMap="SfDictDataResult">
@@ -180,7 +180,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             ))
             or (t.dict_type = 'agreement_status' and exists (
                 select 1 from sf_supervision_agreement a
-                where a.del_flag = '0' and cast(a.agreement_status as char) = d.dict_value
+                where a.del_flag = '0' and CAST(a.agreement_status AS text) = d.dict_value
             ))
             or (t.dict_type = 'supervisor_party' and exists (
                 select 1 from sf_supervision_agreement a
@@ -200,11 +200,11 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             ))
             or (t.dict_type = 'internal_witness_plan_basis' and exists (
                 select 1 from sf_internal_witness_plan p
-                where cast(p.plan_basis as char) = d.dict_value and p.del_flag = '0'
+                where CAST(p.plan_basis AS text) = d.dict_value and p.del_flag = '0'
             ))
             or (t.dict_type = 'internal_witness_result' and exists (
                 select 1 from sf_internal_witness_plan p
-                where cast(p.witness_result as char) = d.dict_value and p.del_flag = '0'
+                where CAST(p.witness_result AS text) = d.dict_value and p.del_flag = '0'
             ))
           )
     </select>
@@ -214,7 +214,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         where dict_id = #{dictId} and dict_value = #{dictValue} and del_flag = '0' limit 1
     </select>
 
-    <insert id="insertDictData" parameterType="com.liangyu.system.domain.SfDictData" useGeneratedKeys="true" keyProperty="dictCode">
+    <insert id="insertDictData" parameterType="com.liangyu.system.domain.SfDictData" useGeneratedKeys="true" keyProperty="dictCode" keyColumn="dict_code">
         insert into sf_dict_data(
             dict_id,
             <if test="dictSort != null">dict_sort,</if>
@@ -236,7 +236,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="status != null">#{status},</if>
             <if test="remark != null and remark != ''">#{remark},</if>
             <if test="createBy != null and createBy != ''">#{createBy},</if>
-            sysdate(), sysdate()
+            (date_trunc('second',clock_timestamp())::timestamp), (date_trunc('second',clock_timestamp())::timestamp)
         )
     </insert>
 
@@ -253,23 +253,23 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="status != null">status = #{status},</if>
             <if test="remark != null">remark = #{remark},</if>
             <if test="updateBy != null and updateBy != ''">update_by = #{updateBy},</if>
-            update_time = sysdate()
+            update_time = (date_trunc('second',clock_timestamp())::timestamp)
         </set>
         where dict_code = #{dictCode} and del_flag = '0'
     </update>
 
     <delete id="deleteDictDataById" parameterType="Long">
-        update sf_dict_data set del_flag = cast(dict_code as char), update_time = sysdate() where dict_code = #{dictCode} and del_flag = '0'
+        update sf_dict_data set del_flag = CAST(dict_code AS text), update_time = (date_trunc('second',clock_timestamp())::timestamp) where dict_code = #{dictCode} and del_flag = '0'
     </delete>
 
     <delete id="deleteDictDataByIds" parameterType="Long">
-        update sf_dict_data set del_flag = cast(dict_code as char), update_time = sysdate() where del_flag = '0' and dict_code in
+        update sf_dict_data set del_flag = CAST(dict_code AS text), update_time = (date_trunc('second',clock_timestamp())::timestamp) where del_flag = '0' and dict_code in
         <foreach collection="array" item="dictCode" open="(" separator="," close=")">
             #{dictCode}
         </foreach>
     </delete>
 
     <delete id="deleteDictDataByDictId" parameterType="Long">
-        update sf_dict_data set del_flag = cast(dict_code as char), update_time = sysdate() where dict_id = #{dictId} and del_flag = '0'
+        update sf_dict_data set del_flag = CAST(dict_code AS text), update_time = (date_trunc('second',clock_timestamp())::timestamp) where dict_id = #{dictId} and del_flag = '0'
     </delete>
 </mapper>

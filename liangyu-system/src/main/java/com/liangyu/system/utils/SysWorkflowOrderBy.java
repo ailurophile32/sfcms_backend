@@ -55,7 +55,7 @@ public final class SysWorkflowOrderBy
             return "";
         }
         String direction = "descending".equalsIgnoreCase(isAsc) || "desc".equalsIgnoreCase(isAsc)
-                ? "desc" : "asc";
+                ? "desc NULLS LAST" : "asc NULLS FIRST";
         return column + " " + direction;
     }
 }

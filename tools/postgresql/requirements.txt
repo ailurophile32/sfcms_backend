@@ -1,0 +1,4 @@
+PyMySQL==1.1.2
+psycopg[binary]==3.3.6
+PyYAML==6.0.3
+cryptography==46.0.3

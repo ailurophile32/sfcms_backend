@@ -90,7 +90,7 @@ class SysAuthAuditControllerTest
         verify(mapper).selectList(query.capture());
         assertEquals(LocalDateTime.of(2026,9,8,0,0),query.getValue().getBeginInclusive());
         assertEquals(LocalDateTime.of(2026,9,9,0,0),query.getValue().getEndExclusive());
-        assertEquals("occurred_at DESC, audit_id DESC",query.getValue().getOrderClause());
+        assertEquals("occurred_at DESC NULLS LAST, audit_id DESC NULLS LAST",query.getValue().getOrderClause());
         assertEquals("secret",query.getValue().getFilter());
         assertEquals(0,query.getValue().getStatus());
     }
@@ -106,8 +106,8 @@ class SysAuthAuditControllerTest
             .andExpect(status().isOk());
         var query = org.mockito.ArgumentCaptor.forClass(com.liangyu.system.domain.vo.AuthAuditQuery.class);
         verify(mapper, org.mockito.Mockito.times(2)).selectList(query.capture());
-        assertEquals("user_name ASC, audit_id DESC",query.getAllValues().get(0).getOrderClause());
-        assertEquals("failure_reason DESC, audit_id DESC",query.getAllValues().get(1).getOrderClause());
+        assertEquals("user_name ASC NULLS FIRST, audit_id DESC NULLS LAST",query.getAllValues().get(0).getOrderClause());
+        assertEquals("failure_reason DESC NULLS LAST, audit_id DESC NULLS LAST",query.getAllValues().get(1).getOrderClause());
     }
 
     @Test
@@ -160,7 +160,7 @@ class SysAuthAuditControllerTest
         assertEquals(1,query.getEventType());
         assertEquals(0,query.getLoginMethod());
         assertEquals(LocalDateTime.of(2026,9,9,0,0),query.getEndExclusive());
-        assertEquals("occurred_at ASC, audit_id DESC",query.getOrderClause());
+        assertEquals("occurred_at ASC NULLS FIRST, audit_id DESC NULLS LAST",query.getOrderClause());
         try (var book = new XSSFWorkbook(new ByteArrayInputStream(content))) {
             assertEquals("状态",book.getSheetAt(0).getRow(0).getCell(0).getStringCellValue());
             assertEquals(1,book.getSheetAt(0).getLastRowNum());

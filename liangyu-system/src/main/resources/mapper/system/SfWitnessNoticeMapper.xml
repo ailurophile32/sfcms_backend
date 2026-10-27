@@ -159,10 +159,10 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         </choose>
         <where>
             n.del_flag = '0'
-            <if test="noticeNo != null and noticeNo != ''">AND n.notice_no like concat('%', #{noticeNo}, '%')</if>
-            <if test="jobNo != null and jobNo != ''">AND n.job_no like concat('%', #{jobNo}, '%')</if>
-            <if test="componentName != null and componentName != ''">AND n.component_name like concat('%', #{componentName}, '%')</if>
-            <if test="supplierName != null and supplierName != ''">AND n.supplier_name like concat('%', #{supplierName}, '%')</if>
+            <if test="noticeNo != null and noticeNo != ''">AND n.notice_no like (CAST('%' AS text) || CAST(#{noticeNo} AS text) || CAST('%' AS text))</if>
+            <if test="jobNo != null and jobNo != ''">AND n.job_no like (CAST('%' AS text) || CAST(#{jobNo} AS text) || CAST('%' AS text))</if>
+            <if test="componentName != null and componentName != ''">AND n.component_name like (CAST('%' AS text) || CAST(#{componentName} AS text) || CAST('%' AS text))</if>
+            <if test="supplierName != null and supplierName != ''">AND n.supplier_name like (CAST('%' AS text) || CAST(#{supplierName} AS text) || CAST('%' AS text))</if>
             <if test="customerWitness != null">AND n.customer_witness = #{customerWitness}</if>
             <if test="isNuclear != null">AND n.is_nuclear = #{isNuclear}</if>
             <if test="stage != null">AND n.stage = #{stage}</if>
@@ -170,18 +170,18 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="noticeIds != null and noticeIds != ''">
                 AND n.notice_id in
                 <foreach collection="noticeIds.split(',')" item="noticeId" open="(" separator="," close=")">
-                    #{noticeId}
+                    CAST(#{noticeId} AS bigint)
                 </foreach>
             </if>
             <if test="filter != null and filter != ''">
                 AND (
-                    n.notice_no like concat('%', #{filter}, '%')
-                    OR n.job_no like concat('%', #{filter}, '%')
-                    OR n.project_name like concat('%', #{filter}, '%')
-                    OR n.component_name like concat('%', #{filter}, '%')
-                    OR n.supplier_name like concat('%', #{filter}, '%')
-                    OR n.plan_process like concat('%', #{filter}, '%')
-                    OR n.witness_point like concat('%', #{filter}, '%')
+                    n.notice_no like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR n.job_no like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR n.project_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR n.component_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR n.supplier_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR n.plan_process like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR n.witness_point like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                 )
             </if>
         </where>
@@ -226,11 +226,11 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <choose>
             <when test="params.exportOrderByColumn != null">
                 <choose>
-                    <when test="params.exportDescending == true">desc</when>
-                    <otherwise>asc</otherwise>
+                    <when test="params.exportDescending == true">desc NULLS LAST</when>
+                    <otherwise>asc NULLS FIRST</otherwise>
                 </choose>
             </when>
-            <otherwise>desc</otherwise>
+            <otherwise>desc NULLS LAST</otherwise>
         </choose>
     </select>
 
@@ -240,7 +240,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                candidate.project_name, candidate.component_name, candidate.plan_process_name,
                candidate.witness_point_name, candidate.planned_witness_date, candidate.owner_name
         from (
-            select #{params.internalSourceType} as source_type,
+            select CAST(#{params.internalSourceType} AS integer) as source_type,
                    #{params.internalSourceLabel} as source_type_label,
                    p.plan_id, p.job_no, p.project_name, p.component_name,
                    coalesce(nullif(p.plan_process_name, ''), p.plan_process_value) as plan_process_name,
@@ -254,7 +254,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                      where n.internal_plan_id = p.plan_id and n.del_flag = '0'
                )
             union all
-            select #{params.supplierSourceType} as source_type,
+            select CAST(#{params.supplierSourceType} AS integer) as source_type,
                    #{params.supplierSourceLabel} as source_type_label,
                    p.plan_id, p.job_no, p.project_name, p.component_name,
                    coalesce((
@@ -291,31 +291,31 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <where>
             <if test="sourceType != null">and candidate.source_type = #{sourceType}</if>
             <if test="sourceTypeLabel != null and sourceTypeLabel != ''">
-                and candidate.source_type_label like concat('%', #{sourceTypeLabel}, '%')
+                and candidate.source_type_label like (CAST('%' AS text) || CAST(#{sourceTypeLabel} AS text) || CAST('%' AS text))
             </if>
-            <if test="jobNo != null and jobNo != ''">and candidate.job_no like concat('%', #{jobNo}, '%')</if>
-            <if test="projectName != null and projectName != ''">and candidate.project_name like concat('%', #{projectName}, '%')</if>
-            <if test="componentName != null and componentName != ''">and candidate.component_name like concat('%', #{componentName}, '%')</if>
+            <if test="jobNo != null and jobNo != ''">and candidate.job_no like (CAST('%' AS text) || CAST(#{jobNo} AS text) || CAST('%' AS text))</if>
+            <if test="projectName != null and projectName != ''">and candidate.project_name like (CAST('%' AS text) || CAST(#{projectName} AS text) || CAST('%' AS text))</if>
+            <if test="componentName != null and componentName != ''">and candidate.component_name like (CAST('%' AS text) || CAST(#{componentName} AS text) || CAST('%' AS text))</if>
             <if test="planProcessName != null and planProcessName != ''">
-                and candidate.plan_process_name like concat('%', #{planProcessName}, '%')
+                and candidate.plan_process_name like (CAST('%' AS text) || CAST(#{planProcessName} AS text) || CAST('%' AS text))
             </if>
             <if test="witnessPointName != null and witnessPointName != ''">
-                and candidate.witness_point_name like concat('%', #{witnessPointName}, '%')
+                and candidate.witness_point_name like (CAST('%' AS text) || CAST(#{witnessPointName} AS text) || CAST('%' AS text))
             </if>
-            <if test="ownerName != null and ownerName != ''">and candidate.owner_name like concat('%', #{ownerName}, '%')</if>
+            <if test="ownerName != null and ownerName != ''">and candidate.owner_name like (CAST('%' AS text) || CAST(#{ownerName} AS text) || CAST('%' AS text))</if>
             <if test="filter != null and filter != ''">
                 and (
-                    candidate.source_type_label like concat('%', #{filter}, '%')
-                    or candidate.job_no like concat('%', #{filter}, '%')
-                    or candidate.project_name like concat('%', #{filter}, '%')
-                    or candidate.component_name like concat('%', #{filter}, '%')
-                    or candidate.plan_process_name like concat('%', #{filter}, '%')
-                    or candidate.witness_point_name like concat('%', #{filter}, '%')
-                    or candidate.owner_name like concat('%', #{filter}, '%')
+                    candidate.source_type_label like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    or candidate.job_no like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    or candidate.project_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    or candidate.component_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    or candidate.plan_process_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    or candidate.witness_point_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    or candidate.owner_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                 )
             </if>
         </where>
-        order by candidate.plan_id desc, candidate.source_type asc
+        order by candidate.plan_id desc NULLS LAST, candidate.source_type asc NULLS FIRST
     </select>
 
     <select id="selectWitnessNoticeById" parameterType="Long" resultMap="SfWitnessNoticeResult">
@@ -333,19 +333,19 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <select id="selectActiveWitnessNoticeByInternalPlanId" parameterType="Long" resultMap="SfWitnessNoticeResult">
         <include refid="selectWitnessNoticeVo"/>
         where n.internal_plan_id = #{internalPlanId} and n.del_flag = '0' and n.status != 3
-        order by n.notice_id desc limit 1
+        order by n.notice_id desc NULLS LAST limit 1
     </select>
 
     <select id="selectOngoingWitnessNoticeByInternalPlanId" parameterType="Long" resultMap="SfWitnessNoticeResult">
         <include refid="selectWitnessNoticeVo"/>
         where n.internal_plan_id = #{internalPlanId} and n.del_flag = '0' and n.status in (0, 1)
-        order by case when n.status = 1 then 0 else 1 end, n.notice_id desc limit 1
+        order by case when n.status = '1' then 0 else 1 end, n.notice_id desc NULLS LAST limit 1
     </select>
 
     <select id="selectLatestWitnessNoticeByInternalPlanId" parameterType="Long" resultMap="SfWitnessNoticeResult">
         <include refid="selectWitnessNoticeVo"/>
         where n.internal_plan_id = #{internalPlanId} and n.del_flag = '0'
-        order by n.notice_id desc limit 1
+        order by n.notice_id desc NULLS LAST limit 1
     </select>
 
     <select id="countNonTerminalWitnessNoticesByInternalPlanId" parameterType="Long" resultType="int">
@@ -372,8 +372,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             select n.internal_plan_id,
                    max(n.notice_id) as latest_notice_id,
                    max(case when n.status in (0, 1) then 1 else 0 end) as has_ongoing_notice,
-                   max(case when n.status = 0 then 1 else 0 end) as has_draft_notice,
-                   max(case when n.status = 1 then 1 else 0 end) as has_processing_notice,
+                   max(case when n.status = '0' then 1 else 0 end) as has_draft_notice,
+                   max(case when n.status = '1' then 1 else 0 end) as has_processing_notice,
                    max(case when n.status not in (2, 3) then 1 else 0 end) as has_non_terminal_notice
             from sf_witness_notice n
             where n.del_flag = '0'
@@ -387,26 +387,26 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </select>
 
     <select id="selectLinkedNoticesByInternalPlanId" resultType="map">
-        select n.notice_id as noticeId, n.notice_no as noticeNo
+        select n.notice_id AS "noticeId", n.notice_no AS "noticeNo"
         from sf_witness_notice n
         where n.internal_plan_id = #{internalPlanId}
           and n.del_flag = '0'
-        order by n.notice_id desc
+        order by n.notice_id desc NULLS LAST
     </select>
 
     <select id="selectActiveWitnessNoticeBySupplierPlanId" parameterType="Long" resultMap="SfWitnessNoticeResult">
         <include refid="selectWitnessNoticeVo"/>
         where n.supplier_plan_id = #{supplierPlanId} and n.del_flag = '0' and n.status != 3
-        order by n.notice_id desc limit 1
+        order by n.notice_id desc NULLS LAST limit 1
     </select>
 
     <select id="selectSupplierWitnessPlanById" parameterType="Long" resultType="com.liangyu.system.domain.SfSupplierWitnessPlan">
-        select plan_id as planId, job_no as jobNo, project_name as projectName, plan_basis as planBasis,
-               component_name as componentName, plan_process as planProcess, witness_point as witnessPoint,
-               planned_witness_date as plannedWitnessDate, notice_work_days as noticeDays,
-               notice_date as noticeDate, supplier_name as supplierName, supplier_contact as supplierContact,
-               supplier_phone as supplierPhone, is_nuclear as isNuclear, witness_result as witnessResult,
-               current_notice_id as currentNoticeId, notice_version as noticeVersion, version
+        select plan_id AS "planId", job_no AS "jobNo", project_name AS "projectName", plan_basis AS "planBasis",
+               component_name AS "componentName", plan_process AS "planProcess", witness_point AS "witnessPoint",
+               planned_witness_date AS "plannedWitnessDate", notice_work_days AS "noticeDays",
+               notice_date AS "noticeDate", supplier_name AS "supplierName", supplier_contact AS "supplierContact",
+               supplier_phone AS "supplierPhone", is_nuclear AS "isNuclear", witness_result AS "witnessResult",
+               current_notice_id AS "currentNoticeId", notice_version AS "noticeVersion", version
         from sf_supplier_witness_plan where plan_id = #{planId} and del_flag = '0'
     </select>
 
@@ -448,7 +448,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         for update
     </select>
 
-    <insert id="insertWitnessNotice" parameterType="com.liangyu.system.domain.SfWitnessNotice" useGeneratedKeys="true" keyProperty="noticeId">
+    <insert id="insertWitnessNotice" parameterType="com.liangyu.system.domain.SfWitnessNotice" useGeneratedKeys="true" keyProperty="noticeId" keyColumn="notice_id">
         insert into sf_witness_notice(
             internal_plan_id, supplier_plan_id, supplier_plan_version, workflow_instance_id, active_key,
             notice_no, category_type, product_type, source_product_type,
@@ -466,11 +466,11 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             #{jobNo}, #{projectName}, #{planBasis}, #{componentName}, #{supplierName}, #{planProcess}, #{witnessPoint},
             #{plannedWitnessDate}, #{witnessDate}, #{noticeDays}, #{noticeDate}, #{workArea}, #{serialNo},
             #{isAb}, #{matchOffset}, #{customerWitness}, #{isNuclear}, #{supplierWitness}, #{supplierContact},
-            #{supplierPhone}, #{customerAttendJson}, #{internalAttendJson}, #{customerAttendDate},
-            #{executionJson}, #{witnessResult}, #{auditJson}, #{auditResult}, #{formJson}, #{attachmentJson},
+            #{supplierPhone}, CAST(#{customerAttendJson} AS jsonb), CAST(#{internalAttendJson} AS jsonb), #{customerAttendDate},
+            CAST(#{executionJson} AS jsonb), #{witnessResult}, CAST(#{auditJson} AS jsonb), #{auditResult}, CAST(#{formJson} AS jsonb), CAST(#{attachmentJson} AS jsonb),
             #{stage}, #{progress}, #{status}, #{version}, #{delFlag}, #{remark},
             <if test="createBy != null and createBy != ''">#{createBy},</if>
-            sysdate(), sysdate()
+            (date_trunc('second',clock_timestamp())::timestamp), (date_trunc('second',clock_timestamp())::timestamp)
         )
     </insert>
 
@@ -506,32 +506,32 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             supplier_witness = #{supplierWitness},
             supplier_contact = #{supplierContact},
             supplier_phone = #{supplierPhone},
-            customer_attend_json = #{customerAttendJson},
-            internal_attend_json = #{internalAttendJson},
+            customer_attend_json = CAST(#{customerAttendJson} AS jsonb),
+            internal_attend_json = CAST(#{internalAttendJson} AS jsonb),
             customer_attend_date = #{customerAttendDate},
-            execution_json = #{executionJson},
+            execution_json = CAST(#{executionJson} AS jsonb),
             witness_result = #{witnessResult},
-            audit_json = #{auditJson},
+            audit_json = CAST(#{auditJson} AS jsonb),
             audit_result = #{auditResult},
-            form_json = #{formJson},
-            attachment_json = #{attachmentJson},
+            form_json = CAST(#{formJson} AS jsonb),
+            attachment_json = CAST(#{attachmentJson} AS jsonb),
             stage = #{stage},
             progress = #{progress},
             status = #{status},
             version = #{version},
             remark = #{remark},
             <if test="updateBy != null and updateBy != ''">update_by = #{updateBy},</if>
-            update_time = sysdate()
+            update_time = (date_trunc('second',clock_timestamp())::timestamp)
         </set>
         where notice_id = #{noticeId} and del_flag = '0'
     </update>
 
     <delete id="deleteWitnessNoticeByIds">
         update sf_witness_notice
-        set del_flag = cast(notice_id as char),
+        set del_flag = CAST(notice_id AS text),
             active_key = null,
             update_by = #{updateBy},
-            update_time = sysdate()
+            update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where del_flag = '0'
           and notice_id in
         <foreach collection="noticeIds" item="noticeId" open="(" separator="," close=")">
@@ -551,7 +551,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <update id="ensureOngoingInternalPlanActiveKey">
         update sf_witness_notice
         set active_key = #{activeKey},
-            update_time = sysdate()
+            update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where internal_plan_id = #{internalPlanId}
           and del_flag = '0'
           and status in (0, 1)
@@ -564,7 +564,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             linked_notice_no = #{noticeNo},
             plan_status = #{planStatus},
             update_by = #{updateBy},
-            update_time = sysdate()
+            update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where plan_id = #{planId} and del_flag = '0'
     </update>
 
@@ -574,7 +574,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             linked_notice_no = null,
             plan_status = #{planStatus},
             update_by = #{updateBy},
-            update_time = sysdate()
+            update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where plan_id = #{planId} and del_flag = '0'
     </update>
 </mapper>

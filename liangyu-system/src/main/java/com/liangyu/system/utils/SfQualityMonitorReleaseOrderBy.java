@@ -50,8 +50,8 @@ public final class SfQualityMonitorReleaseOrderBy
     {
         if ("descending".equals(isAsc) || "desc".equalsIgnoreCase(isAsc))
         {
-            return "desc";
+            return "desc NULLS LAST";
         }
-        return "asc";
+        return "asc NULLS FIRST";
     }
 }

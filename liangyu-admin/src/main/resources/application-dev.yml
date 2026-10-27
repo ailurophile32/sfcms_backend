@@ -2,16 +2,13 @@
 spring:
     datasource:
         type: com.alibaba.druid.pool.DruidDataSource
-        driverClassName: com.mysql.cj.jdbc.Driver
+        driverClassName: org.postgresql.Driver
         druid:
             # 主库数据源
             master:
-                url: jdbc:mysql://47.113.184.171:3306/sfjzcms_dev?useUnicode=true&characterEncoding=utf8&zeroDateTimeBehavior=convertToNull&useSSL=true&serverTimezone=GMT%2B8
-                username: root
-                password: liangyu2026
-#                url: jdbc:mysql://localhost:3306/sfjzcms_dev?useUnicode=true&characterEncoding=utf8&zeroDateTimeBehavior=convertToNull&useSSL=true&serverTimezone=GMT%2B8
-#                username: root
-#                password: Mysql8888
+                url: jdbc:postgresql://${SFJ_PG_HOST:47.113.184.171}:${SFJ_PG_PORT:5432}/${SFJ_PG_DATABASE:sfjzcms}?currentSchema=public&sslmode=${SFJ_PG_SSLMODE:disable}&ApplicationName=sfjzcms&connectTimeout=10&tcpKeepAlive=true
+                username: ${SFJ_PG_USERNAME:sfjzcms_app}
+                password: ${SFJ_PG_PASSWORD}
             # 从库数据源
             slave:
                 # 从数据源开关/默认关闭
@@ -38,7 +35,7 @@ spring:
             # 配置一个连接在池中最大生存的时间，单位是毫秒
             maxEvictableIdleTimeMillis: 900000
             # 配置检测连接是否有效
-            validationQuery: SELECT 1 FROM DUAL
+            validationQuery: SELECT 1
             testWhileIdle: true
             testOnBorrow: false
             testOnReturn: false

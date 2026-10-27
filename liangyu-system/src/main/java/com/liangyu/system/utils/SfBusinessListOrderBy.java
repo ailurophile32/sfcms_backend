@@ -147,6 +147,6 @@ public final class SfBusinessListOrderBy
 
     private static String normalizeDirection(String direction)
     {
-        return "descending".equalsIgnoreCase(direction) || "desc".equalsIgnoreCase(direction) ? "desc" : "asc";
+        return "descending".equalsIgnoreCase(direction) || "desc".equalsIgnoreCase(direction) ? "desc NULLS LAST" : "asc NULLS FIRST";
     }
 }

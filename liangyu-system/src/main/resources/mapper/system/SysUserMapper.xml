@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="UTF-8" ?>
+<?xml version="1.0" encoding="UTF-8" ?>
 <!DOCTYPE mapper
 PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
@@ -70,7 +70,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <association property="dept"     javaType="com.liangyu.common.core.domain.entity.SysDept"         resultMap="deptResult" />
         <collection  property="roles"    column="user_id"  select="selectRolesByUserId" />
     </resultMap>
-	
+
     <resultMap id="deptResult" type="com.liangyu.common.core.domain.entity.SysDept">
         <id     property="deptId"    column="dept_id"     />
         <result property="parentId"  column="parent_id"   />
@@ -81,7 +81,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="leader"    column="leader"      />
         <result property="status"    column="dept_status" />
     </resultMap>
-	
+
     <resultMap id="RoleResult" type="com.liangyu.common.core.domain.entity.SysRole">
         <id     property="roleId"       column="role_id"        />
         <result property="roleName"     column="role_name"      />
@@ -90,7 +90,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="dataScope"    column="data_scope"     />
         <result property="status"       column="role_status"    />
     </resultMap>
-	
+
 	<sql id="selectUserVo">
 		select u.user_id, u.dept_id, u.user_name, u.nick_name, u.user_type, u.external_company, u.external_dept, u.email, u.avatar, u.signature_file_name, u.phonenumber, u.telephone_extension, u.password, u.sex, u.status, u.active_flag, u.del_flag, u.login_ip, u.login_date, u.pwd_update_date, u.create_by, u.create_user_id, u.create_time, u.update_by, u.update_user_id, u.update_time, u.remark,
         d.dept_id, d.parent_id, d.ancestors, d.dept_name, d.short_name, d.order_num, d.leader, d.status as dept_status,
@@ -100,12 +100,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 		    left join sys_user_role ur on u.user_id = ur.user_id
 		    left join sys_role r on r.role_id = ur.role_id
     </sql>
-    
+
     <!-- 内部用户公司取部门树第一层，部门取当前部门；外部用户取外部公司/部门。 -->
     <select id="selectUserList" parameterType="com.liangyu.common.core.domain.entity.SysUser" resultMap="SysUserListResult">
 		select u.user_id, u.dept_id, u.nick_name, u.user_name, u.user_type, role_info.role_name, case when u.user_type = '01' then u.external_company else coalesce(top_dept.dept_name, d.dept_name) end as company_name, u.external_company, u.external_dept, u.email, u.avatar, u.phonenumber, u.telephone_extension, u.sex, u.status, u.active_flag, u.del_flag, u.login_ip, u.login_date, u.create_by, u.create_time, u.remark, case when u.user_type = '01' then u.external_dept else d.dept_name end as dept_name, null as leader from sys_user u
 		left join sys_dept d on u.dept_id = d.dept_id
-		left join sys_dept top_dept on substring_index(substring_index(d.ancestors, ',', 2), ',', -1) = top_dept.dept_id
+		left join sys_dept top_dept on (CASE WHEN strpos(d.ancestors, ',') &gt; 0 THEN split_part(d.ancestors, ',', 2) ELSE d.ancestors END) = CAST(top_dept.dept_id AS text)
 		left join (
 			select ur.user_id, min(r.role_name) as role_name
 			from sys_user_role ur
@@ -117,19 +117,19 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 			AND u.user_id = #{userId}
 		</if>
 		<if test="userName != null and userName != ''">
-			AND u.user_name like concat('%', #{userName}, '%')
+			AND u.user_name like (CAST('%' AS text) || CAST(#{userName} AS text) || CAST('%' AS text))
 		</if>
 		<if test="nickName != null and nickName != ''">
-			AND u.nick_name like concat('%', #{nickName}, '%')
+			AND u.nick_name like (CAST('%' AS text) || CAST(#{nickName} AS text) || CAST('%' AS text))
 		</if>
 		<if test="companyName != null and companyName != ''">
-			AND case when u.user_type = '01' then u.external_company else coalesce(top_dept.dept_name, d.dept_name) end like concat('%', #{companyName}, '%')
+			AND case when u.user_type = '01' then u.external_company else coalesce(top_dept.dept_name, d.dept_name) end like (CAST('%' AS text) || CAST(#{companyName} AS text) || CAST('%' AS text))
 		</if>
 		<if test="deptName != null and deptName != ''">
-			AND case when u.user_type = '01' then u.external_dept else d.dept_name end like concat('%', #{deptName}, '%')
+			AND case when u.user_type = '01' then u.external_dept else d.dept_name end like (CAST('%' AS text) || CAST(#{deptName} AS text) || CAST('%' AS text))
 		</if>
 		<if test="roleName != null and roleName != ''">
-			AND role_info.role_name like concat('%', #{roleName}, '%')
+			AND role_info.role_name like (CAST('%' AS text) || CAST(#{roleName} AS text) || CAST('%' AS text))
 		</if>
 		<if test="userType != null and userType != ''">
 			AND u.user_type = #{userType}
@@ -141,36 +141,36 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 			AND u.active_flag = #{activeFlag}
 		</if>
 		<if test="phonenumber != null and phonenumber != ''">
-			AND u.phonenumber like concat('%', #{phonenumber}, '%')
+			AND u.phonenumber like (CAST('%' AS text) || CAST(#{phonenumber} AS text) || CAST('%' AS text))
 		</if>
 		<if test="telephoneExtension != null and telephoneExtension != ''">
-			AND u.telephone_extension like concat('%', #{telephoneExtension}, '%')
+			AND u.telephone_extension like (CAST('%' AS text) || CAST(#{telephoneExtension} AS text) || CAST('%' AS text))
 		</if>
 		<if test="params.beginTime != null and params.beginTime != ''"><!-- 开始时间检索 -->
-			AND date_format(u.create_time,'%Y%m%d') &gt;= date_format(#{params.beginTime},'%Y%m%d')
+			AND to_char(CAST(u.create_time AS timestamp), 'YYYYMMDD') &gt;= to_char(CAST(#{params.beginTime} AS timestamp), 'YYYYMMDD')
 		</if>
 		<if test="params.endTime != null and params.endTime != ''"><!-- 结束时间检索 -->
-			AND date_format(u.create_time,'%Y%m%d') &lt;= date_format(#{params.endTime},'%Y%m%d')
+			AND to_char(CAST(u.create_time AS timestamp), 'YYYYMMDD') &lt;= to_char(CAST(#{params.endTime} AS timestamp), 'YYYYMMDD')
 		</if>
 		<if test="filter != null and filter != ''">
 			AND (
-				u.nick_name like concat('%', #{filter}, '%')
-				OR u.user_name like concat('%', #{filter}, '%')
-				OR u.sex like concat('%', #{filter}, '%')
-				OR role_info.role_name like concat('%', #{filter}, '%')
-				OR u.phonenumber like concat('%', #{filter}, '%')
-				OR u.telephone_extension like concat('%', #{filter}, '%')
-				OR u.email like concat('%', #{filter}, '%')
-				OR u.user_type like concat('%', #{filter}, '%')
-				OR case u.user_type when '00' then '内部' when '01' then '外部' else u.user_type end like concat('%', #{filter}, '%')
-				OR u.external_company like concat('%', #{filter}, '%')
-				OR u.external_dept like concat('%', #{filter}, '%')
-				OR u.active_flag like concat('%', #{filter}, '%')
-				OR case u.active_flag when 'Y' then '是' when 'N' then '否' else u.active_flag end like concat('%', #{filter}, '%')
+				u.nick_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+				OR u.user_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+				OR u.sex like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+				OR role_info.role_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+				OR u.phonenumber like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+				OR u.telephone_extension like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+				OR u.email like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+				OR u.user_type like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+				OR case u.user_type when '00' then '内部' when '01' then '外部' else u.user_type end like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+				OR u.external_company like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+				OR u.external_dept like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+				OR u.active_flag like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+				OR case u.active_flag when 'Y' then '是' when 'N' then '否' else u.active_flag end like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
 			)
 		</if>
 		<if test="deptId != null and deptId != 0">
-			AND (u.dept_id = #{deptId} OR u.dept_id IN ( SELECT t.dept_id FROM sys_dept t WHERE find_in_set(#{deptId}, ancestors) ))
+			AND (u.dept_id = #{deptId} OR u.dept_id IN ( SELECT t.dept_id FROM sys_dept t WHERE (CAST(#{deptId} AS text) = ANY(string_to_array(CAST(ancestors AS text), ','))) ))
 		</if>
 		<if test="params.exportUserIds != null and params.exportUserIds.size() > 0">
 			AND u.user_id in
@@ -180,14 +180,14 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 		</if>
 		<!-- 数据范围过滤 -->
 		${params.dataScope}
-		order by u.user_id desc
+		order by u.user_id desc NULLS LAST
 	</select>
 
 	<!-- 与用户列表保持同一套公司/部门展示值，避免导出列为空。 -->
 	<sql id="selectUserOptionVo">
 		select u.user_id, u.dept_id, u.nick_name, u.user_name, u.user_type, role_info.role_name, case when u.user_type = '01' then u.external_company else coalesce(top_dept.dept_name, d.dept_name) end as company_name, u.external_company, u.external_dept, u.email, u.avatar, u.phonenumber, u.telephone_extension, u.sex, u.status, u.active_flag, u.del_flag, u.login_ip, u.login_date, u.create_by, u.create_time, u.remark, case when u.user_type = '01' then u.external_dept else d.dept_name end as dept_name, null as leader from sys_user u
 		left join sys_dept d on u.dept_id = d.dept_id
-		left join sys_dept top_dept on substring_index(substring_index(d.ancestors, ',', 2), ',', -1) = top_dept.dept_id
+		left join sys_dept top_dept on (CASE WHEN strpos(d.ancestors, ',') &gt; 0 THEN split_part(d.ancestors, ',', 2) ELSE d.ancestors END) = CAST(top_dept.dept_id AS text)
 		left join (
 			select ur.user_id, min(r.role_name) as role_name
 			from sys_user_role ur
@@ -241,19 +241,19 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 			)
 		</if>
 		<if test="filter != null and filter != ''">
-			AND (u.nick_name like concat('%', #{filter}, '%') OR u.user_name like concat('%', #{filter}, '%'))
+			AND (u.nick_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text)) OR u.user_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text)))
 		</if>
 		${params.dataScope}
 		order by
 		<if test="filter != null and filter != ''">
 			case
 				when u.nick_name = #{filter} or u.user_name = #{filter} then 0
-				when u.nick_name like concat(#{filter}, '%') or u.user_name like concat(#{filter}, '%') then 1
+				when u.nick_name like (CAST(#{filter} AS text) || CAST('%' AS text)) or u.user_name like (CAST(#{filter} AS text) || CAST('%' AS text)) then 1
 				else 2
 			end,
 		</if>
-		u.create_time desc, u.user_id desc
-		limit #{params.optionOffset}, #{params.optionPageSize}
+		u.create_time desc NULLS LAST, u.user_id desc NULLS LAST
+		LIMIT #{params.optionPageSize} OFFSET #{params.optionOffset}
 	</select>
 
 	<select id="selectUserOptionsByIds" resultMap="SysUserListResult">
@@ -264,7 +264,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 			#{userId}
 		</foreach>
 		${user.params.dataScope}
-		order by u.create_time desc, u.user_id desc
+		order by u.create_time desc NULLS LAST, u.user_id desc NULLS LAST
 	</select>
 
     <select id="selectRolesByUserId" parameterType="Long" resultMap="RoleResult">
@@ -275,7 +275,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
           and r.del_flag = '0'
         order by r.role_id
     </select>
-	
+
 	<select id="selectAllocatedList" parameterType="com.liangyu.common.core.domain.entity.SysUser" resultMap="SysUserResult">
 	    select distinct u.user_id, u.dept_id, u.user_name, u.nick_name, u.user_type, u.email, u.phonenumber, u.telephone_extension, u.status, u.active_flag, u.create_time
 	    from sys_user u
@@ -284,16 +284,16 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 			 left join sys_role r on r.role_id = ur.role_id
 	    where u.del_flag = '0' and r.role_id = #{roleId}
 	    <if test="userName != null and userName != ''">
-			AND u.user_name like concat('%', #{userName}, '%')
+			AND u.user_name like (CAST('%' AS text) || CAST(#{userName} AS text) || CAST('%' AS text))
 		</if>
 		<if test="phonenumber != null and phonenumber != ''">
-			AND u.phonenumber like concat('%', #{phonenumber}, '%')
+			AND u.phonenumber like (CAST('%' AS text) || CAST(#{phonenumber} AS text) || CAST('%' AS text))
 		</if>
 		<!-- 数据范围过滤 -->
 		${params.dataScope}
-		order by u.user_id desc
+		order by u.user_id desc NULLS LAST
 	</select>
-	
+
 	<select id="selectUnallocatedList" parameterType="com.liangyu.common.core.domain.entity.SysUser" resultMap="SysUserResult">
 	    select distinct u.user_id, u.dept_id, u.user_name, u.nick_name, u.user_type, u.email, u.phonenumber, u.telephone_extension, u.status, u.active_flag, u.create_time
 	    from sys_user u
@@ -303,21 +303,21 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 	    where u.del_flag = '0' and (r.role_id != #{roleId} or r.role_id IS NULL)
 	    and u.user_id not in (select u.user_id from sys_user u inner join sys_user_role ur on u.user_id = ur.user_id and ur.role_id = #{roleId})
 	    <if test="userName != null and userName != ''">
-			AND u.user_name like concat('%', #{userName}, '%')
+			AND u.user_name like (CAST('%' AS text) || CAST(#{userName} AS text) || CAST('%' AS text))
 		</if>
 		<if test="phonenumber != null and phonenumber != ''">
-			AND u.phonenumber like concat('%', #{phonenumber}, '%')
+			AND u.phonenumber like (CAST('%' AS text) || CAST(#{phonenumber} AS text) || CAST('%' AS text))
 		</if>
 		<!-- 数据范围过滤 -->
 		${params.dataScope}
-		order by u.user_id desc
+		order by u.user_id desc NULLS LAST
 	</select>
-	
+
 	<select id="selectUserByUserName" parameterType="String" resultMap="SysUserResult">
 	    <include refid="selectUserVo"/>
 		where u.user_name = #{userName} and u.del_flag = '0'
 	</select>
-	
+
 	<select id="selectUserById" parameterType="Long" resultMap="SysUserResult">
 		<include refid="selectUserVo"/>
 		where u.user_id = #{userId}
@@ -342,7 +342,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 		where u.del_flag = '0'
 		  and u.status = '0'
 		  and u.active_flag = 'Y'
-		  and #{menuId} is not null
+		  and CAST(#{menuId} AS text) is not null
 		  and exists (
 			  select 1
 			  from sys_user_role action_ur
@@ -359,7 +359,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 				    <when test="actions != null and actions.size() > 0">
 					    and (
 					    <foreach collection="actions" item="action" separator=" or ">
-						    action_m.perms = #{action} or action_m.perms like concat('%:', #{action})
+						    action_m.perms = #{action} or action_m.perms like (CAST('%:' AS text) || CAST(#{action} AS text))
 					    </foreach>
 					    )
 				    </when>
@@ -374,121 +374,121 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 	<select id="checkUserNameUnique" parameterType="String" resultMap="SysUserResult">
 		select user_id, user_name from sys_user where user_name = #{userName} and del_flag = '0' limit 1
 	</select>
-	
+
 	<select id="checkPhoneUnique" parameterType="String" resultMap="SysUserResult">
 		select user_id, phonenumber from sys_user where phonenumber = #{phonenumber} and del_flag = '0' limit 1
 	</select>
-	
+
 	<select id="checkEmailUnique" parameterType="String" resultMap="SysUserResult">
 		select user_id, email from sys_user where email = #{email} and del_flag = '0' limit 1
 	</select>
-	
-	<insert id="insertUser" parameterType="com.liangyu.common.core.domain.entity.SysUser" useGeneratedKeys="true" keyProperty="userId">
- 		insert into sys_user(
- 			<if test="userId != null and userId != 0">user_id,</if>
- 			<if test="deptId != null and deptId != 0">dept_id,</if>
- 			<if test="userName != null and userName != ''">user_name,</if>
- 			<if test="nickName != null and nickName != ''">nick_name,</if>
- 			<if test="userType != null and userType != ''">user_type,</if>
- 			<if test="externalCompany != null and externalCompany != ''">external_company,</if>
- 			<if test="externalDept != null and externalDept != ''">external_dept,</if>
- 			<if test="email != null and email != ''">email,</if>
- 			<if test="avatar != null and avatar != ''">avatar,</if>
- 			<if test="phonenumber != null and phonenumber != ''">phonenumber,</if>
- 			<if test="telephoneExtension != null and telephoneExtension != ''">telephone_extension,</if>
- 			<if test="sex != null and sex != ''">sex,</if>
- 			<if test="password != null and password != ''">password,</if>
- 			<if test="status != null and status != ''">status,</if>
- 			<if test="activeFlag != null and activeFlag != ''">active_flag,</if>
- 			<if test="pwdUpdateDate != null">pwd_update_date,</if>
- 			<if test="createBy != null and createBy != ''">create_by,</if>
+
+	<insert id="insertUser" parameterType="com.liangyu.common.core.domain.entity.SysUser" useGeneratedKeys="true" keyProperty="userId" keyColumn="user_id">
+		insert into sys_user(
+			<if test="userId != null and userId != 0">user_id,</if>
+			<if test="deptId != null and deptId != 0">dept_id,</if>
+			<if test="userName != null and userName != ''">user_name,</if>
+			<if test="nickName != null and nickName != ''">nick_name,</if>
+			<if test="userType != null and userType != ''">user_type,</if>
+			<if test="externalCompany != null and externalCompany != ''">external_company,</if>
+			<if test="externalDept != null and externalDept != ''">external_dept,</if>
+			<if test="email != null and email != ''">email,</if>
+			<if test="avatar != null and avatar != ''">avatar,</if>
+			<if test="phonenumber != null and phonenumber != ''">phonenumber,</if>
+			<if test="telephoneExtension != null and telephoneExtension != ''">telephone_extension,</if>
+			<if test="sex != null and sex != ''">sex,</if>
+			<if test="password != null and password != ''">password,</if>
+			<if test="status != null and status != ''">status,</if>
+			<if test="activeFlag != null and activeFlag != ''">active_flag,</if>
+			<if test="pwdUpdateDate != null">pwd_update_date,</if>
+			<if test="createBy != null and createBy != ''">create_by,</if>
 			<if test="createUserId != null">create_user_id,</if>
- 			<if test="remark != null and remark != ''">remark,</if>
+			<if test="remark != null and remark != ''">remark,</if>
 			create_time, update_time
- 		)values(
- 			<if test="userId != null and userId != ''">#{userId},</if>
- 			<if test="deptId != null and deptId != ''">#{deptId},</if>
- 			<if test="userName != null and userName != ''">#{userName},</if>
- 			<if test="nickName != null and nickName != ''">#{nickName},</if>
- 			<if test="userType != null and userType != ''">#{userType},</if>
- 			<if test="externalCompany != null and externalCompany != ''">#{externalCompany},</if>
- 			<if test="externalDept != null and externalDept != ''">#{externalDept},</if>
- 			<if test="email != null and email != ''">#{email},</if>
- 			<if test="avatar != null and avatar != ''">#{avatar},</if>
- 			<if test="phonenumber != null and phonenumber != ''">#{phonenumber},</if>
- 			<if test="telephoneExtension != null and telephoneExtension != ''">#{telephoneExtension},</if>
- 			<if test="sex != null and sex != ''">#{sex},</if>
- 			<if test="password != null and password != ''">#{password},</if>
- 			<if test="status != null and status != ''">#{status},</if>
- 			<if test="activeFlag != null and activeFlag != ''">#{activeFlag},</if>
- 			<if test="pwdUpdateDate != null">#{pwdUpdateDate},</if>
- 			<if test="createBy != null and createBy != ''">#{createBy},</if>
+		)values(
+			<if test="userId != null and userId != 0">#{userId},</if>
+			<if test="deptId != null and deptId != 0">#{deptId},</if>
+			<if test="userName != null and userName != ''">#{userName},</if>
+			<if test="nickName != null and nickName != ''">#{nickName},</if>
+			<if test="userType != null and userType != ''">#{userType},</if>
+			<if test="externalCompany != null and externalCompany != ''">#{externalCompany},</if>
+			<if test="externalDept != null and externalDept != ''">#{externalDept},</if>
+			<if test="email != null and email != ''">#{email},</if>
+			<if test="avatar != null and avatar != ''">#{avatar},</if>
+			<if test="phonenumber != null and phonenumber != ''">#{phonenumber},</if>
+			<if test="telephoneExtension != null and telephoneExtension != ''">#{telephoneExtension},</if>
+			<if test="sex != null and sex != ''">#{sex},</if>
+			<if test="password != null and password != ''">#{password},</if>
+			<if test="status != null and status != ''">#{status},</if>
+			<if test="activeFlag != null and activeFlag != ''">#{activeFlag},</if>
+			<if test="pwdUpdateDate != null">#{pwdUpdateDate},</if>
+			<if test="createBy != null and createBy != ''">#{createBy},</if>
 			<if test="createUserId != null">#{createUserId},</if>
- 			<if test="remark != null and remark != ''">#{remark},</if>
-			sysdate(), sysdate()
- 		)
+			<if test="remark != null and remark != ''">#{remark},</if>
+			(date_trunc('second',clock_timestamp())::timestamp), (date_trunc('second',clock_timestamp())::timestamp)
+		)
 	</insert>
-	
+
 	<update id="updateUser" parameterType="com.liangyu.common.core.domain.entity.SysUser">
- 		update sys_user
- 		<set>
- 			<if test="deptId != 0">dept_id = #{deptId},</if>
- 			<if test="nickName != null and nickName != ''">nick_name = #{nickName},</if>
- 			<if test="userType != null and userType != ''">user_type = #{userType},</if>
- 			<if test="externalCompany != null">external_company = #{externalCompany},</if>
- 			<if test="externalDept != null">external_dept = #{externalDept},</if>
- 			<if test="email != null ">email = #{email},</if>
- 			<if test="phonenumber != null ">phonenumber = #{phonenumber},</if>
- 			<if test="telephoneExtension != null">telephone_extension = #{telephoneExtension},</if>
- 			<if test="sex != null and sex != ''">sex = #{sex},</if>
- 			<if test="avatar != null and avatar != ''">avatar = #{avatar},</if>
- 			<if test="password != null and password != ''">password = #{password},</if>
- 			<if test="status != null and status != ''">status = #{status},</if>
- 			<if test="activeFlag != null and activeFlag != ''">active_flag = #{activeFlag},</if>
- 			<if test="loginIp != null and loginIp != ''">login_ip = #{loginIp},</if>
- 			<if test="loginDate != null">login_date = #{loginDate},</if>
- 			<if test="updateBy != null and updateBy != ''">update_by = #{updateBy},</if>
+		update sys_user
+		<set>
+			<if test="deptId != 0">dept_id = #{deptId},</if>
+			<if test="nickName != null and nickName != ''">nick_name = #{nickName},</if>
+			<if test="userType != null and userType != ''">user_type = #{userType},</if>
+			<if test="externalCompany != null">external_company = #{externalCompany},</if>
+			<if test="externalDept != null">external_dept = #{externalDept},</if>
+			<if test="email != null ">email = #{email},</if>
+			<if test="phonenumber != null ">phonenumber = #{phonenumber},</if>
+			<if test="telephoneExtension != null">telephone_extension = #{telephoneExtension},</if>
+			<if test="sex != null and sex != ''">sex = #{sex},</if>
+			<if test="avatar != null and avatar != ''">avatar = #{avatar},</if>
+			<if test="password != null and password != ''">password = #{password},</if>
+			<if test="status != null and status != ''">status = #{status},</if>
+			<if test="activeFlag != null and activeFlag != ''">active_flag = #{activeFlag},</if>
+			<if test="loginIp != null and loginIp != ''">login_ip = #{loginIp},</if>
+			<if test="loginDate != null">login_date = #{loginDate},</if>
+			<if test="updateBy != null and updateBy != ''">update_by = #{updateBy},</if>
 			<if test="updateUserId != null">update_user_id = #{updateUserId},</if>
- 			<if test="remark != null">remark = #{remark},</if>
- 			update_time = sysdate()
- 		</set>
- 		where user_id = #{userId}
+			<if test="remark != null">remark = #{remark},</if>
+			update_time = (date_trunc('second',clock_timestamp())::timestamp)
+		</set>
+		where user_id = #{userId}
 	</update>
-	
+
 	<update id="updateUserStatus" parameterType="com.liangyu.common.core.domain.entity.SysUser">
-		update sys_user set status = #{status}, update_by = #{updateBy}, update_user_id = #{updateUserId}, update_time = sysdate() where user_id = #{userId}
+		update sys_user set status = #{status}, update_by = #{updateBy}, update_user_id = #{updateUserId}, update_time = (date_trunc('second',clock_timestamp())::timestamp) where user_id = #{userId}
 	</update>
 
 	<update id="updateUserActiveFlag">
-		update sys_user set active_flag = #{activeFlag}, update_by = #{updateBy}, update_user_id = #{updateUserId}, update_time = sysdate() where user_id = #{userId}
+		update sys_user set active_flag = #{activeFlag}, update_by = #{updateBy}, update_user_id = #{updateUserId}, update_time = (date_trunc('second',clock_timestamp())::timestamp) where user_id = #{userId}
 	</update>
-	
+
 	<update id="updateUserAvatar" parameterType="com.liangyu.common.core.domain.entity.SysUser">
- 		update sys_user set avatar = #{avatar}, update_time = sysdate() where user_id = #{userId}
+		update sys_user set avatar = #{avatar}, update_time = (date_trunc('second',clock_timestamp())::timestamp) where user_id = #{userId}
 	</update>
 
 	<update id="updateUserSignature">
-		update sys_user set signature_file_name = #{signatureFileName}, update_time = sysdate()
+		update sys_user set signature_file_name = #{signatureFileName}, update_time = (date_trunc('second',clock_timestamp())::timestamp)
 		where user_id = #{userId} and del_flag = '0'
 	</update>
-	
+
 	<update id="updateLoginInfo" parameterType="com.liangyu.common.core.domain.entity.SysUser">
- 		update sys_user set login_ip = #{loginIp}, login_date = #{loginDate} where user_id = #{userId}
+		update sys_user set login_ip = #{loginIp}, login_date = #{loginDate} where user_id = #{userId}
 	</update>
-	
+
 	<update id="resetUserPwd" parameterType="com.liangyu.common.core.domain.entity.SysUser">
-		update sys_user set pwd_update_date = sysdate(), password = #{password}, update_by = #{updateBy}, update_user_id = #{updateUserId}, update_time = sysdate() where user_id = #{userId}
+		update sys_user set pwd_update_date = (date_trunc('second',clock_timestamp())::timestamp), password = #{password}, update_by = #{updateBy}, update_user_id = #{updateUserId}, update_time = (date_trunc('second',clock_timestamp())::timestamp) where user_id = #{userId}
 	</update>
-	
+
 	<delete id="deleteUserById" parameterType="Long">
-		update sys_user set del_flag = cast(user_id as char) where user_id = #{userId} and del_flag = '0'
- 	</delete>
- 	
- 	<delete id="deleteUserByIds" parameterType="Long">
-		update sys_user set del_flag = cast(user_id as char) where del_flag = '0' and user_id in
- 		<foreach collection="array" item="userId" open="(" separator="," close=")">
- 			#{userId}
-        </foreach> 
- 	</delete>
-	
-</mapper> 
+		update sys_user set del_flag = CAST(user_id AS text) where user_id = #{userId} and del_flag = '0'
+	</delete>
+
+	<delete id="deleteUserByIds" parameterType="Long">
+		update sys_user set del_flag = CAST(user_id AS text) where del_flag = '0' and user_id in
+		<foreach collection="array" item="userId" open="(" separator="," close=")">
+			#{userId}
+        </foreach>
+	</delete>
+
+</mapper>

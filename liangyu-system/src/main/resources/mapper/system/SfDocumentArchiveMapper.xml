@@ -138,23 +138,23 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             </if>
             <if test="filter != null and filter != ''">
                 AND (
-                    p.job_no like concat('%', #{filter}, '%')
-                    OR p.project_name like concat('%', #{filter}, '%')
-                    OR p.equipment_type like concat('%', #{filter}, '%')
-                    OR p.component_name like concat('%', #{filter}, '%')
-                    OR date_format(p.plan_start_date, '%Y-%m-%d') like concat('%', #{filter}, '%')
-                    OR date_format(p.plan_end_date, '%Y-%m-%d') like concat('%', #{filter}, '%')
+                    p.job_no like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR p.project_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR p.equipment_type like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR p.component_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR to_char(CAST(p.plan_start_date AS timestamp), 'YYYY-MM-DD') like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR to_char(CAST(p.plan_end_date AS timestamp), 'YYYY-MM-DD') like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                 )
             </if>
         </where>
-        order by p.create_time desc, p.package_id desc
+        order by p.create_time desc NULLS LAST, p.package_id desc NULLS LAST
     </select>
 
     <select id="selectPointTypeCountsByPackageIds" resultMap="ArchivePackageResult">
         select package_id,
-               sum(length(upper(ifnull(witness_point_type, ''))) - length(replace(upper(ifnull(witness_point_type, '')), 'H', ''))) as h_point_count,
-               sum(length(upper(ifnull(witness_point_type, ''))) - length(replace(upper(ifnull(witness_point_type, '')), 'W', ''))) as w_point_count,
-               sum(length(upper(ifnull(witness_point_type, ''))) - length(replace(upper(ifnull(witness_point_type, '')), 'R', ''))) as r_point_count
+               sum(length(upper(coalesce(witness_point_type, ''))) - length(replace(upper(coalesce(witness_point_type, '')), 'H', ''))) as h_point_count,
+               sum(length(upper(coalesce(witness_point_type, ''))) - length(replace(upper(coalesce(witness_point_type, '')), 'W', ''))) as w_point_count,
+               sum(length(upper(coalesce(witness_point_type, ''))) - length(replace(upper(coalesce(witness_point_type, '')), 'R', ''))) as r_point_count
         from sf_document_archive_point
         where del_flag = '0'
           and package_id in
@@ -193,7 +193,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         where del_flag = '0' and internal_plan_id = #{internalPlanId}
     </select>
 
-    <insert id="insertPackage" parameterType="com.liangyu.system.domain.SfDocumentArchivePackage" useGeneratedKeys="true" keyProperty="packageId">
+    <insert id="insertPackage" parameterType="com.liangyu.system.domain.SfDocumentArchivePackage" useGeneratedKeys="true" keyProperty="packageId" keyColumn="package_id">
         insert into sf_document_archive_package(
             internal_plan_id, job_no, project_name, project_type, equipment_type, component_name,
             plan_start_date, plan_end_date, witness_point_count, expected_file_count,
@@ -203,7 +203,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             #{internalPlanId}, #{jobNo}, #{projectName}, #{projectType}, #{equipmentType}, #{componentName},
             #{planStartDate}, #{planEndDate}, #{witnessPointCount}, #{expectedFileCount},
             #{uploadedFileCount}, #{completionRate}, #{missingItemCount}, #{status}, '0',
-            #{createBy}, sysdate(), #{updateBy}, sysdate(), #{remark}
+            #{createBy}, (date_trunc('second',clock_timestamp())::timestamp), #{updateBy}, (date_trunc('second',clock_timestamp())::timestamp), #{remark}
         )
     </insert>
 
@@ -212,7 +212,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         set equipment_type = #{equipmentType},
             remark = #{remark},
             update_by = #{updateBy},
-            update_time = sysdate()
+            update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where package_id = #{packageId} and del_flag = '0'
     </update>
 
@@ -220,7 +220,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         update sf_document_archive_package
         set last_export_time = #{lastExportTime},
             update_by = #{updateBy},
-            update_time = sysdate()
+            update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where del_flag = '0'
           and package_id in
         <foreach collection="packageIds" item="packageId" open="(" separator="," close=")">
@@ -232,7 +232,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         update sf_document_archive_package
         set last_package_time = #{lastPackageTime},
             update_by = #{updateBy},
-            update_time = sysdate()
+            update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where del_flag = '0'
           and package_id in
         <foreach collection="packageIds" item="packageId" open="(" separator="," close=")">
@@ -242,9 +242,9 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <update id="softDeletePackages">
         update sf_document_archive_package
-        set del_flag = cast(package_id as char),
+        set del_flag = CAST(package_id AS text),
             update_by = #{updateBy},
-            update_time = sysdate()
+            update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where del_flag = '0'
           and package_id in
         <foreach collection="packageIds" item="packageId" open="(" separator="," close=")">
@@ -254,9 +254,9 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <update id="softDeletePointsByPackageIds">
         update sf_document_archive_point
-        set del_flag = cast(point_id as char),
+        set del_flag = CAST(point_id AS text),
             update_by = #{updateBy},
-            update_time = sysdate()
+            update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where del_flag = '0'
           and package_id in
         <foreach collection="packageIds" item="packageId" open="(" separator="," close=")">
@@ -266,9 +266,9 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <update id="softDeleteAttachmentsByPackageIds">
         update sf_document_archive_attachment
-        set del_flag = cast(attachment_id as char),
+        set del_flag = CAST(attachment_id AS text),
             update_by = #{updateBy},
-            update_time = sysdate()
+            update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where del_flag = '0'
           and package_id in
         <foreach collection="packageIds" item="packageId" open="(" separator="," close=")">
@@ -283,10 +283,10 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                update_by, update_time, remark
         from sf_document_archive_point
         where package_id = #{packageId} and del_flag = '0'
-        order by sort_order asc, point_id asc
+        order by sort_order asc NULLS FIRST, point_id asc NULLS FIRST
     </select>
 
-    <insert id="insertPoint" parameterType="com.liangyu.system.domain.SfDocumentArchivePoint" useGeneratedKeys="true" keyProperty="pointId">
+    <insert id="insertPoint" parameterType="com.liangyu.system.domain.SfDocumentArchivePoint" useGeneratedKeys="true" keyProperty="pointId" keyColumn="point_id">
         insert into sf_document_archive_point(
             package_id, internal_plan_id, witness_point_code, witness_point_name, witness_point_type, source_point_name, plan_process,
             planned_witness_date, expected_file_count, uploaded_file_count, missing_item_note,
@@ -294,13 +294,26 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         ) values (
             #{packageId}, #{internalPlanId}, #{witnessPointCode}, #{witnessPointName}, #{witnessPointType}, #{sourcePointName}, #{planProcess},
             #{plannedWitnessDate}, #{expectedFileCount}, #{uploadedFileCount}, #{missingItemsNote},
-            #{sortOrder}, #{status}, '0', #{createBy}, sysdate(), #{updateBy}, sysdate(), #{remark}
+            #{sortOrder}, #{status}, '0', #{createBy}, (date_trunc('second',clock_timestamp())::timestamp), #{updateBy}, (date_trunc('second',clock_timestamp())::timestamp), #{remark}
         )
     </insert>
 
     <!-- 上传/删除后只重算当前见证点，避免全表聚合在并发上传事务中扩大 InnoDB 锁范围。 -->
     <update id="recalculatePoint" parameterType="Long">
         update sf_document_archive_point p
+        set uploaded_file_count = coalesce(a.uploaded_count, 0),
+            missing_item_note = case
+                when p.expected_file_count &gt; coalesce(a.uploaded_count, 0)
+                then (CAST('缺少 ' AS text) || CAST(p.expected_file_count - coalesce(a.uploaded_count, 0) AS text) || CAST(' 项见证点资料' AS text))
+                else null
+            end,
+            status = case
+                when coalesce(a.uploaded_count, 0) = 0 then 0
+                when coalesce(a.uploaded_count, 0) &lt; p.expected_file_count then 1
+                else 2
+            end,
+            update_time = (date_trunc('second',clock_timestamp())::timestamp)
+        from sf_document_archive_point migration_source
         left join (
             select point_id, count(1) as uploaded_count
             from sf_document_archive_attachment
@@ -309,25 +322,25 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
               and upload_status = 1
               and attachment_category = 0
             group by point_id
-        ) a on a.point_id = p.point_id
-        set p.uploaded_file_count = ifnull(a.uploaded_count, 0),
-            p.missing_item_note = case
-                when p.expected_file_count &gt; ifnull(a.uploaded_count, 0)
-                then concat('缺少 ', p.expected_file_count - ifnull(a.uploaded_count, 0), ' 项见证点资料')
-                else null
-            end,
-            p.status = case
-                when ifnull(a.uploaded_count, 0) = 0 then 0
-                when ifnull(a.uploaded_count, 0) &lt; p.expected_file_count then 1
-                else 2
-            end,
-            p.update_time = sysdate()
-        where p.point_id = #{pointId} and p.del_flag = '0'
+        ) a on a.point_id = migration_source.point_id
+        where p.point_id = migration_source.point_id and p.point_id = #{pointId} and p.del_flag = '0'
     </update>
 
     <!-- 上传/删除后只重算当前资料包，降低同表并发写入时的扫描和锁竞争。 -->
     <update id="recalculatePackage" parameterType="Long">
         update sf_document_archive_package p
+        set witness_point_count = coalesce(ps.witness_count, 0),
+            expected_file_count = coalesce(ps.expected_count, 0),
+            uploaded_file_count = coalesce(att.attachment_count, 0),
+            completion_rate = case
+                when coalesce(ps.expected_count, 0) = 0 then 0
+                else least(100, round(coalesce(ps.point_uploaded_count, 0) * 100.0 / ps.expected_count, 0))
+            end,
+            missing_item_count = coalesce(ps.missing_count, 0),
+            status = case when coalesce(ps.expected_count, 0) &gt; 0 and coalesce(ps.missing_count, 0) = 0 then 1 else 0 end,
+            last_upload_time = att.last_upload_time,
+            update_time = (date_trunc('second',clock_timestamp())::timestamp)
+        from sf_document_archive_package migration_source
         left join (
             select package_id,
                    count(1) as witness_count,
@@ -340,7 +353,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             where package_id = #{packageId}
               and del_flag = '0'
             group by package_id
-        ) ps on ps.package_id = p.package_id
+        ) ps on ps.package_id = migration_source.package_id
         left join (
             select package_id, count(1) as attachment_count, max(uploaded_time) as last_upload_time
             from sf_document_archive_attachment
@@ -348,19 +361,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
               and del_flag = '0'
               and upload_status = 1
             group by package_id
-        ) att on att.package_id = p.package_id
-        set p.witness_point_count = ifnull(ps.witness_count, 0),
-            p.expected_file_count = ifnull(ps.expected_count, 0),
-            p.uploaded_file_count = ifnull(att.attachment_count, 0),
-            p.completion_rate = case
-                when ifnull(ps.expected_count, 0) = 0 then 0
-                else least(100, round(ifnull(ps.point_uploaded_count, 0) * 100 / ps.expected_count, 0))
-            end,
-            p.missing_item_count = ifnull(ps.missing_count, 0),
-            p.status = case when ifnull(ps.expected_count, 0) &gt; 0 and ifnull(ps.missing_count, 0) = 0 then 1 else 0 end,
-            p.last_upload_time = att.last_upload_time,
-            p.update_time = sysdate()
-        where p.package_id = #{packageId} and p.del_flag = '0'
+        ) att on att.package_id = migration_source.package_id
+        where p.package_id = migration_source.package_id and p.package_id = #{packageId} and p.del_flag = '0'
     </update>
 
     <select id="selectAttachmentsByPackageId" parameterType="Long" resultMap="ArchiveAttachmentResult">
@@ -369,7 +371,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                uploaded_time, upload_status, del_flag, create_by, create_time, update_by, update_time, remark
         from sf_document_archive_attachment
         where package_id = #{packageId} and del_flag = '0'
-        order by uploaded_time desc, attachment_id desc
+        order by uploaded_time desc NULLS LAST, attachment_id desc NULLS LAST
     </select>
 
     <select id="selectAttachmentsByPackageIds" resultMap="ArchiveAttachmentResult">
@@ -382,7 +384,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <foreach collection="packageIds" item="packageId" open="(" separator="," close=")">
             #{packageId}
         </foreach>
-        order by package_id asc, attachment_id asc
+        order by package_id asc NULLS FIRST, attachment_id asc NULLS FIRST
     </select>
 
     <select id="selectAttachmentById" parameterType="Long" resultMap="ArchiveAttachmentResult">
@@ -393,23 +395,23 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         where attachment_id = #{attachmentId} and del_flag = '0'
     </select>
 
-    <insert id="insertAttachment" parameterType="com.liangyu.system.domain.SfDocumentArchiveAttachment" useGeneratedKeys="true" keyProperty="attachmentId">
+    <insert id="insertAttachment" parameterType="com.liangyu.system.domain.SfDocumentArchiveAttachment" useGeneratedKeys="true" keyProperty="attachmentId" keyColumn="attachment_id">
         insert into sf_document_archive_attachment(
             package_id, point_id, attachment_category, original_name, storage_name, preview_file_name,
             extension, mime_type, file_size, uploaded_by_id, uploaded_by_name, uploaded_time,
             upload_status, del_flag, create_by, create_time, update_by, update_time, remark
         ) values (
             #{packageId}, #{pointId}, #{attachmentCategory}, #{originalName}, #{storageName}, #{previewFileName},
-            #{extension}, #{mimeType}, #{fileSize}, #{uploadUserId}, #{uploadUserName}, sysdate(),
-            #{uploadStatus}, '0', #{createBy}, sysdate(), #{updateBy}, sysdate(), #{remark}
+            #{extension}, #{mimeType}, #{fileSize}, #{uploadUserId}, #{uploadUserName}, (date_trunc('second',clock_timestamp())::timestamp),
+            #{uploadStatus}, '0', #{createBy}, (date_trunc('second',clock_timestamp())::timestamp), #{updateBy}, (date_trunc('second',clock_timestamp())::timestamp), #{remark}
         )
     </insert>
 
     <update id="softDeleteAttachment">
         update sf_document_archive_attachment
-        set del_flag = cast(attachment_id as char),
+        set del_flag = CAST(attachment_id AS text),
             update_by = #{updateBy},
-            update_time = sysdate()
+            update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where attachment_id = #{attachmentId} and del_flag = '0'
     </update>
 
@@ -426,9 +428,9 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
           )
           <if test="filter != null and filter != ''">
               and (
-                  p.job_no like concat('%', #{filter}, '%')
-                  or p.project_name like concat('%', #{filter}, '%')
-                  or p.component_name like concat('%', #{filter}, '%')
+                  p.job_no like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                  or p.project_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                  or p.component_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
               )
           </if>
     </sql>
@@ -441,21 +443,21 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <select id="selectCandidatePlans" resultMap="CandidatePlanResult">
         select min(p.plan_id) as internal_plan_id,
                p.job_no,
-               max(ifnull(p.project_name, '')) as project_name,
-               case when min(ifnull(p.source_type, 2)) = 0 then 1 else 0 end as project_type,
-               max(ifnull(p.component_name, '')) as equipment_type,
-               max(ifnull(p.component_name, '')) as component_name,
+               max(coalesce(p.project_name, '')) as project_name,
+               case when min(coalesce(p.source_type, 2)) = 0 then 1 else 0 end as project_type,
+               max(coalesce(p.component_name, '')) as equipment_type,
+               max(coalesce(p.component_name, '')) as component_name,
                min(p.planned_witness_date) as plan_start_date,
                max(p.planned_witness_date) as plan_end_date,
                count(1) as witness_point_count,
                sum(greatest(1,
-                   length(upper(ifnull(p.witness_point_type, ''))) - length(replace(upper(ifnull(p.witness_point_type, '')), 'H', ''))
-                 + length(upper(ifnull(p.witness_point_type, ''))) - length(replace(upper(ifnull(p.witness_point_type, '')), 'W', ''))
-                 + length(upper(ifnull(p.witness_point_type, ''))) - length(replace(upper(ifnull(p.witness_point_type, '')), 'R', ''))
+                   length(upper(coalesce(p.witness_point_type, ''))) - length(replace(upper(coalesce(p.witness_point_type, '')), 'H', ''))
+                 + length(upper(coalesce(p.witness_point_type, ''))) - length(replace(upper(coalesce(p.witness_point_type, '')), 'W', ''))
+                 + length(upper(coalesce(p.witness_point_type, ''))) - length(replace(upper(coalesce(p.witness_point_type, '')), 'R', ''))
                )) as expected_file_count
         <include refid="CandidatePlanFilter"/>
         group by p.job_no
-        order by max(p.update_time) desc, max(p.plan_id) desc
+        order by max(p.update_time) desc NULLS LAST, max(p.plan_id) desc NULLS LAST
     </select>
 
     <select id="selectInternalPlanSnapshot" parameterType="Long" resultMap="InternalWitnessPlanSnapshotResult">
@@ -472,7 +474,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                p.witness_point_value, p.witness_point_name, p.witness_point_type, p.source_point_name, p.planned_witness_date
         from sf_internal_witness_plan p
         where p.job_no = #{jobNo} and p.del_flag = '0'
-        order by p.planned_witness_date asc, p.plan_id asc
+        order by p.planned_witness_date asc NULLS FIRST, p.plan_id asc NULLS FIRST
     </select>
 
     <select id="selectEquipmentTypeOptions" resultType="string">
@@ -481,6 +483,6 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         where del_flag = '0'
           and equipment_type is not null
           and equipment_type != ''
-        order by equipment_type asc
+        order by equipment_type asc NULLS FIRST
     </select>
 </mapper>

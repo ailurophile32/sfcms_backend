@@ -44,12 +44,12 @@
             <if test="processStatus != null">and u.process_status = #{processStatus}</if>
             <if test="filter != null and filter != ''">
                 and (
-                    u.external_supervisor_name like concat('%', #{filter}, '%')
-                    or u.source_project_name like concat('%', #{filter}, '%')
-                    or u.problem_description like concat('%', #{filter}, '%')
-                    or u.main_document_json like concat('%', #{filter}, '%')
-                    or u.uploader_name like concat('%', #{filter}, '%')
-                    or date_format(u.create_time, '%Y-%m-%d %H:%i:%s') like concat('%', #{filter}, '%')
+                    u.external_supervisor_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    or u.source_project_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    or u.problem_description like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    or u.main_document_json like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    or u.uploader_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    or to_char(CAST(u.create_time AS timestamp), 'YYYY-MM-DD HH24:MI:SS') like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                     <if test="params.filterProcessStatusCodes != null and params.filterProcessStatusCodes.size() > 0">
                         or u.process_status in
                         <foreach collection="params.filterProcessStatusCodes" item="status" open="(" separator="," close=")">
@@ -59,7 +59,7 @@
                 )
             </if>
         </where>
-        order by u.upload_id desc
+        order by u.upload_id desc NULLS LAST
     </select>
 
     <select id="selectUploadRecordById" parameterType="Long" resultMap="SfDqtUploadRecordResult">
@@ -74,7 +74,7 @@
     </select>
 
     <insert id="insertUploadRecord" parameterType="com.liangyu.system.domain.SfDqtUploadRecord"
-            useGeneratedKeys="true" keyProperty="uploadId">
+            useGeneratedKeys="true" keyProperty="uploadId" keyColumn="upload_id">
         insert into sf_dqt_upload_record(
             external_supervisor_name, source_project_name, problem_description, main_document_json,
             process_status, uploader_user_id, uploader_name, revision, del_flag, remark,
@@ -82,7 +82,7 @@
         ) values (
             #{externalSupervisorName}, #{sourceProjectName}, #{problemDescription}, #{mainDocumentJson},
             #{processStatus}, #{uploaderUserId}, #{uploaderName}, #{revision}, #{delFlag}, #{remark},
-            #{createBy}, sysdate(), #{updateBy}, sysdate()
+            #{createBy}, (date_trunc('second',clock_timestamp())::timestamp), #{updateBy}, (date_trunc('second',clock_timestamp())::timestamp)
         )
     </insert>
 
@@ -95,7 +95,7 @@
             revision = #{revision},
             remark = #{remark},
             update_by = #{updateBy},
-            update_time = sysdate()
+            update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where upload_id = #{uploadId} and process_status = #{params.pendingStatus} and del_flag = '0'
     </update>
 
@@ -107,7 +107,7 @@
         ) values (
             #{uploadId}, #{contactId}, #{relationType}, '0',
             #{attachmentAction}, #{originalAttachmentJson}, #{resultAttachmentJson}, #{operatorUserId},
-            #{createBy}, sysdate(), #{createBy}, sysdate()
+            #{createBy}, (date_trunc('second',clock_timestamp())::timestamp), #{createBy}, (date_trunc('second',clock_timestamp())::timestamp)
         )
     </insert>
 
@@ -123,9 +123,9 @@
 
     <update id="softDeleteCreatedContactSources">
         update sf_work_contact_dqt_source
-        set del_flag = cast(relation_id as char),
+        set del_flag = CAST(relation_id AS text),
             update_by = #{updateBy},
-            update_time = sysdate()
+            update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where contact_id = #{contactId}
           and relation_type = 1
           and del_flag = '0'
@@ -136,7 +136,7 @@
         set process_status = #{pendingStatus},
             revision = revision + 1,
             update_by = #{updateBy},
-            update_time = sysdate()
+            update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where upload_id = #{uploadId}
           and process_status = #{createdStatus}
           and del_flag = '0'
@@ -155,7 +155,7 @@
         set process_status = #{processStatus},
             revision = revision + 1,
             update_by = #{updateBy},
-            update_time = sysdate()
+            update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where upload_id = #{uploadId}
           and process_status = #{pendingStatus}
           and revision = #{expectedRevision}
@@ -167,7 +167,7 @@
         set process_status = #{processStatus},
             revision = revision + 1,
             update_by = #{updateBy},
-            update_time = sysdate()
+            update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where upload_id = #{uploadId}
           and process_status = #{pendingStatus}
           and revision = #{expectedRevision}
@@ -180,7 +180,7 @@
             ignore_reason = #{ignoreReason},
             revision = revision + 1,
             update_by = #{updateBy},
-            update_time = sysdate()
+            update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where upload_id = #{uploadId}
           and process_status = #{pendingStatus}
           and revision = #{expectedRevision}

@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="UTF-8" ?>
+<?xml version="1.0" encoding="UTF-8" ?>
 <!DOCTYPE mapper
 PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
@@ -21,7 +21,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 		<result property="remark"             column="remark"                />
 		<result property="userCount"          column="user_count"            />
 	</resultMap>
-	
+
 	<sql id="selectRoleVo">
 	    select distinct r.role_id, r.role_name, r.role_key, r.role_sort, r.data_scope, r.menu_check_strictly, r.dept_check_strictly,
             r.status, r.del_flag, r.create_time, r.update_time, r.remark,
@@ -31,7 +31,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 	        left join sys_user u on u.user_id = ur.user_id
 	        left join sys_dept d on u.dept_id = d.dept_id
     </sql>
-    
+
     <select id="selectRoleList" parameterType="com.liangyu.common.core.domain.entity.SysRole" resultMap="SysRoleResult">
 		<include refid="selectRoleVo"/>
 		where r.del_flag = '0'
@@ -45,61 +45,63 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 			</foreach>
 		</if>
 		<if test="roleName != null and roleName != ''">
-			AND r.role_name like concat('%', #{roleName}, '%')
+			AND r.role_name like (CAST('%' AS text) || CAST(#{roleName} AS text) || CAST('%' AS text))
 		</if>
 		<if test="filter != null and filter != ''">
 			AND (
-				r.role_name like concat('%', #{filter}, '%')
-				OR cast((select count(1) from sys_user_role sur where sur.role_id = r.role_id) as char) like concat('%', #{filter}, '%')
-				OR r.remark like concat('%', #{filter}, '%')
-				OR date_format(coalesce(r.update_time, r.create_time),'%Y-%m-%d %H:%i:%s') like concat('%', #{filter}, '%')
-				OR r.status like concat('%', #{filter}, '%')
-				OR case when r.status is null or r.status = '0' then '启用' else '停用' end like concat('%', #{filter}, '%')
+				r.role_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+				OR CAST((select count(1) from sys_user_role sur where sur.role_id = r.role_id) AS text) like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+				OR r.remark like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+				OR to_char(CAST(coalesce(r.update_time, r.create_time) AS timestamp), 'YYYY-MM-DD HH24:MI:SS') like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+				OR r.status like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+				OR case when r.status is null or r.status = '0' then '启用' else '停用' end like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
 			)
 		</if>
 		<if test="userCount != null">
-			AND cast((select count(1) from sys_user_role sur where sur.role_id = r.role_id) as char) like concat('%', #{userCount}, '%')
+			AND CAST((select count(1) from sys_user_role sur where sur.role_id = r.role_id) AS text) like (CAST('%' AS text) || CAST(#{userCount} AS text) || CAST('%' AS text))
 		</if>
 		<if test="remark != null and remark != ''">
-			AND r.remark like concat('%', #{remark}, '%')
+			AND r.remark like (CAST('%' AS text) || CAST(#{remark} AS text) || CAST('%' AS text))
 		</if>
 		<if test="updateTime != null">
-			AND date_format(r.update_time,'%Y-%m-%d') = date_format(#{updateTime},'%Y-%m-%d')
+			AND to_char(CAST(r.update_time AS timestamp), 'YYYY-MM-DD') = to_char(CAST(#{updateTime} AS timestamp), 'YYYY-MM-DD')
 		</if>
 		<if test="status != null and status != ''">
 			AND r.status = #{status}
 		</if>
 		<if test="roleKey != null and roleKey != ''">
-			AND r.role_key like concat('%', #{roleKey}, '%')
+			AND r.role_key like (CAST('%' AS text) || CAST(#{roleKey} AS text) || CAST('%' AS text))
 		</if>
 		<if test="params.beginTime != null and params.beginTime != ''"><!-- 开始时间检索 -->
-			and date_format(r.create_time,'%Y%m%d') &gt;= date_format(#{params.beginTime},'%Y%m%d')
+			and to_char(CAST(r.create_time AS timestamp), 'YYYYMMDD') &gt;= to_char(CAST(#{params.beginTime} AS timestamp), 'YYYYMMDD')
 		</if>
 		<if test="params.endTime != null and params.endTime != ''"><!-- 结束时间检索 -->
-			and date_format(r.create_time,'%Y%m%d') &lt;= date_format(#{params.endTime},'%Y%m%d')
+			and to_char(CAST(r.create_time AS timestamp), 'YYYYMMDD') &lt;= to_char(CAST(#{params.endTime} AS timestamp), 'YYYYMMDD')
 		</if>
 		<!-- 数据范围过滤 -->
 		${params.dataScope}
-		order by r.role_id desc
+		order by r.role_id desc NULLS LAST
 	</select>
 
 	<select id="selectRoleOptionMatches" parameterType="com.liangyu.common.core.domain.entity.SysRole" resultMap="SysRoleResult">
-		<include refid="selectRoleVo"/>
+		select r.* from (
+        <include refid="selectRoleVo"/>
 		where r.del_flag = '0'
 		<if test="filter != null and filter != ''">
-			AND r.role_name like concat('%', #{filter}, '%')
+			AND r.role_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
 		</if>
 		${params.dataScope}
+        ) r
 		order by
 		<if test="filter != null and filter != ''">
 			case
 				when r.role_name = #{filter} then 0
-				when r.role_name like concat(#{filter}, '%') then 1
+				when r.role_name like (CAST(#{filter} AS text) || CAST('%' AS text)) then 1
 				else 2
 			end,
 		</if>
-		r.create_time desc, r.role_id desc
-		limit #{params.optionOffset}, #{params.optionPageSize}
+		r.create_time desc NULLS LAST, r.role_id desc NULLS LAST
+		LIMIT #{params.optionPageSize} OFFSET #{params.optionOffset}
 	</select>
 
 	<select id="selectRoleOptionsByIds" resultMap="SysRoleResult">
@@ -110,18 +112,18 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 			#{roleId}
 		</foreach>
 		${role.params.dataScope}
-		order by r.create_time desc, r.role_id desc
+		order by r.create_time desc NULLS LAST, r.role_id desc NULLS LAST
 	</select>
-    
+
 	<select id="selectRolePermissionByUserId" parameterType="Long" resultMap="SysRoleResult">
 		<include refid="selectRoleVo"/>
 		WHERE r.del_flag = '0' and ur.user_id = #{userId}
 	</select>
-	
+
 	<select id="selectRoleAll" resultMap="SysRoleResult">
 		<include refid="selectRoleVo"/>
 	</select>
-	
+
 	<select id="selectRoleListByUserId" parameterType="Long" resultType="Long">
 		select r.role_id
         from sys_role r
@@ -129,81 +131,81 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 	        left join sys_user u on u.user_id = ur.user_id
 	    where u.user_id = #{userId}
 	</select>
-	
+
 	<select id="selectRoleById" parameterType="Long" resultMap="SysRoleResult">
 		<include refid="selectRoleVo"/>
 		where r.role_id = #{roleId}
 	</select>
-	
+
 	<select id="selectRolesByUserName" parameterType="String" resultMap="SysRoleResult">
 		<include refid="selectRoleVo"/>
 		WHERE r.del_flag = '0' and u.user_name = #{userName}
 	</select>
-	
+
 	<select id="checkRoleNameUnique" parameterType="String" resultMap="SysRoleResult">
 		<include refid="selectRoleVo"/>
 		 where r.role_name=#{roleName} and r.del_flag = '0' limit 1
 	</select>
-	
+
 	<select id="checkRoleKeyUnique" parameterType="String" resultMap="SysRoleResult">
 		<include refid="selectRoleVo"/>
 		 where r.role_key=#{roleKey} and r.del_flag = '0' limit 1
 	</select>
-	
-	<insert id="insertRole" parameterType="com.liangyu.common.core.domain.entity.SysRole" useGeneratedKeys="true" keyProperty="roleId">
- 		insert into sys_role(
- 			<if test="roleId != null and roleId != 0">role_id,</if>
- 			<if test="roleName != null and roleName != ''">role_name,</if>
- 			<if test="roleKey != null and roleKey != ''">role_key,</if>
- 			<if test="roleSort != null">role_sort,</if>
- 			<if test="dataScope != null and dataScope != ''">data_scope,</if>
- 			<if test="menuCheckStrictly != null">menu_check_strictly,</if>
- 			<if test="deptCheckStrictly != null">dept_check_strictly,</if>
- 			<if test="status != null and status != ''">status,</if>
- 			<if test="remark != null and remark != ''">remark,</if>
- 			<if test="createBy != null and createBy != ''">create_by,</if>
+
+	<insert id="insertRole" parameterType="com.liangyu.common.core.domain.entity.SysRole" useGeneratedKeys="true" keyProperty="roleId" keyColumn="role_id">
+		insert into sys_role(
+			<if test="roleId != null and roleId != 0">role_id,</if>
+			<if test="roleName != null and roleName != ''">role_name,</if>
+			<if test="roleKey != null and roleKey != ''">role_key,</if>
+			<if test="roleSort != null">role_sort,</if>
+			<if test="dataScope != null and dataScope != ''">data_scope,</if>
+			<if test="menuCheckStrictly != null">menu_check_strictly,</if>
+			<if test="deptCheckStrictly != null">dept_check_strictly,</if>
+			<if test="status != null and status != ''">status,</if>
+			<if test="remark != null and remark != ''">remark,</if>
+			<if test="createBy != null and createBy != ''">create_by,</if>
 			create_time, update_time
- 		)values(
- 			<if test="roleId != null and roleId != 0">#{roleId},</if>
- 			<if test="roleName != null and roleName != ''">#{roleName},</if>
- 			<if test="roleKey != null and roleKey != ''">#{roleKey},</if>
- 			<if test="roleSort != null">#{roleSort},</if>
- 			<if test="dataScope != null and dataScope != ''">#{dataScope},</if>
- 			<if test="menuCheckStrictly != null">#{menuCheckStrictly},</if>
- 			<if test="deptCheckStrictly != null">#{deptCheckStrictly},</if>
- 			<if test="status != null and status != ''">#{status},</if>
- 			<if test="remark != null and remark != ''">#{remark},</if>
- 			<if test="createBy != null and createBy != ''">#{createBy},</if>
-			sysdate(), sysdate()
- 		)
+		)values(
+			<if test="roleId != null and roleId != 0">#{roleId},</if>
+			<if test="roleName != null and roleName != ''">#{roleName},</if>
+			<if test="roleKey != null and roleKey != ''">#{roleKey},</if>
+			<if test="roleSort != null">#{roleSort},</if>
+			<if test="dataScope != null and dataScope != ''">#{dataScope},</if>
+			<if test="menuCheckStrictly != null">CAST(#{menuCheckStrictly} AS integer),</if>
+			<if test="deptCheckStrictly != null">CAST(#{deptCheckStrictly} AS integer),</if>
+			<if test="status != null and status != ''">#{status},</if>
+			<if test="remark != null and remark != ''">#{remark},</if>
+			<if test="createBy != null and createBy != ''">#{createBy},</if>
+			(date_trunc('second',clock_timestamp())::timestamp), (date_trunc('second',clock_timestamp())::timestamp)
+		)
 	</insert>
-	
+
 	<update id="updateRole" parameterType="com.liangyu.common.core.domain.entity.SysRole">
- 		update sys_role
- 		<set>
- 			<if test="roleName != null and roleName != ''">role_name = #{roleName},</if>
- 			<if test="roleKey != null and roleKey != ''">role_key = #{roleKey},</if>
- 			<if test="roleSort != null">role_sort = #{roleSort},</if>
- 			<if test="dataScope != null and dataScope != ''">data_scope = #{dataScope},</if>
- 			<if test="menuCheckStrictly != null">menu_check_strictly = #{menuCheckStrictly},</if>
- 			<if test="deptCheckStrictly != null">dept_check_strictly = #{deptCheckStrictly},</if>
- 			<if test="status != null and status != ''">status = #{status},</if>
- 			<if test="remark != null">remark = #{remark},</if>
- 			<if test="updateBy != null and updateBy != ''">update_by = #{updateBy},</if>
- 			update_time = sysdate()
- 		</set>
- 		where role_id = #{roleId}
+		update sys_role
+		<set>
+			<if test="roleName != null and roleName != ''">role_name = #{roleName},</if>
+			<if test="roleKey != null and roleKey != ''">role_key = #{roleKey},</if>
+			<if test="roleSort != null">role_sort = #{roleSort},</if>
+			<if test="dataScope != null and dataScope != ''">data_scope = #{dataScope},</if>
+			<if test="menuCheckStrictly != null">menu_check_strictly = CAST(#{menuCheckStrictly} AS integer),</if>
+			<if test="deptCheckStrictly != null">dept_check_strictly = CAST(#{deptCheckStrictly} AS integer),</if>
+			<if test="status != null and status != ''">status = #{status},</if>
+			<if test="remark != null">remark = #{remark},</if>
+			<if test="updateBy != null and updateBy != ''">update_by = #{updateBy},</if>
+			update_time = (date_trunc('second',clock_timestamp())::timestamp)
+		</set>
+		where role_id = #{roleId}
 	</update>
-	
+
 	<delete id="deleteRoleById" parameterType="Long">
-		update sys_role set del_flag = cast(role_id as char) where role_id = #{roleId} and del_flag = '0'
- 	</delete>
- 	
- 	<delete id="deleteRoleByIds" parameterType="Long">
-		update sys_role set del_flag = cast(role_id as char) where del_flag = '0' and role_id in
- 		<foreach collection="array" item="roleId" open="(" separator="," close=")">
- 			#{roleId}
-        </foreach> 
- 	</delete>
- 	
+		update sys_role set del_flag = CAST(role_id AS text) where role_id = #{roleId} and del_flag = '0'
+	</delete>
+
+	<delete id="deleteRoleByIds" parameterType="Long">
+		update sys_role set del_flag = CAST(role_id AS text) where del_flag = '0' and role_id in
+		<foreach collection="array" item="roleId" open="(" separator="," close=")">
+			#{roleId}
+        </foreach>
+	</delete>
+
 </mapper>

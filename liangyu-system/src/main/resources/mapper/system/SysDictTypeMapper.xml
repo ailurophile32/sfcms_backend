@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="UTF-8" ?>
+<?xml version="1.0" encoding="UTF-8" ?>
 <!DOCTYPE mapper
 PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
@@ -15,7 +15,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 		<result property="updateBy"   column="update_by"   />
 		<result property="updateTime" column="update_time" />
 	</resultMap>
-	
+
 	<sql id="selectDictTypeVo">
         select dict_id, dict_name, dict_type, status, del_flag, create_by, create_time, update_time, remark
 		from sys_dict_type
@@ -34,95 +34,95 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 				</foreach>
 			</if>
 		    <if test="dictName != null and dictName != ''">
-				AND dict_name like concat('%', #{dictName}, '%')
+				AND dict_name like (CAST('%' AS text) || CAST(#{dictName} AS text) || CAST('%' AS text))
 			</if>
 			<if test="status != null and status != ''">
 				AND status = #{status}
 			</if>
 			<if test="dictType != null and dictType != ''">
-				AND dict_type like concat('%', #{dictType}, '%')
+				AND dict_type like (CAST('%' AS text) || CAST(#{dictType} AS text) || CAST('%' AS text))
 			</if>
 			<if test="filter != null and filter != ''">
 				AND (
-				cast(dict_id as char) like concat('%', #{filter}, '%')
-				OR dict_name like concat('%', #{filter}, '%')
-				OR dict_type like concat('%', #{filter}, '%')
-				OR status like concat('%', #{filter}, '%')
-				OR case status when '0' then '启用' when '1' then '停用' else status end like concat('%', #{filter}, '%')
-				OR remark like concat('%', #{filter}, '%')
-				OR date_format(create_time,'%Y-%m-%d %H:%i:%s') like concat('%', #{filter}, '%')
+				CAST(dict_id AS text) like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+				OR dict_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+				OR dict_type like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+				OR status like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+				OR case status when '0' then '启用' when '1' then '停用' else status end like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+				OR remark like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+				OR to_char(CAST(create_time AS timestamp), 'YYYY-MM-DD HH24:MI:SS') like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
 				)
 			</if>
 			<if test="params.beginTime != null and params.beginTime != ''"><!-- 开始时间检索 -->
-				and date_format(create_time,'%Y%m%d') &gt;= date_format(#{params.beginTime},'%Y%m%d')
+				and to_char(CAST(create_time AS timestamp), 'YYYYMMDD') &gt;= to_char(CAST(#{params.beginTime} AS timestamp), 'YYYYMMDD')
 			</if>
 			<if test="params.endTime != null and params.endTime != ''"><!-- 结束时间检索 -->
-				and date_format(create_time,'%Y%m%d') &lt;= date_format(#{params.endTime},'%Y%m%d')
+				and to_char(CAST(create_time AS timestamp), 'YYYYMMDD') &lt;= to_char(CAST(#{params.endTime} AS timestamp), 'YYYYMMDD')
 			</if>
 	    </where>
 		order by dict_id
 	</select>
-	
+
 	<select id="selectDictTypeAll" resultMap="SysDictTypeResult">
 		<include refid="selectDictTypeVo"/>
 		where del_flag = '0'
 	</select>
-	
+
 	<select id="selectDictTypeById" parameterType="Long" resultMap="SysDictTypeResult">
 		<include refid="selectDictTypeVo"/>
 		where dict_id = #{dictId} and del_flag = '0'
 	</select>
-	
+
 	<select id="selectDictTypeByType" parameterType="String" resultMap="SysDictTypeResult">
 		<include refid="selectDictTypeVo"/>
 		where dict_type = #{dictType} and del_flag = '0'
 	</select>
-	
+
 	<select id="checkDictTypeUnique" parameterType="String" resultMap="SysDictTypeResult">
 		<include refid="selectDictTypeVo"/>
 		where dict_type = #{dictType} and del_flag = '0' limit 1
 	</select>
-	
+
 	<delete id="deleteDictTypeById" parameterType="Long">
-		update sys_dict_type set del_flag = cast(dict_id as char) where dict_id = #{dictId} and del_flag = '0'
- 	</delete>
- 	
- 	<delete id="deleteDictTypeByIds" parameterType="Long">
-		update sys_dict_type set del_flag = cast(dict_id as char) where del_flag = '0' and dict_id in
- 		<foreach collection="array" item="dictId" open="(" separator="," close=")">
- 			#{dictId}
-        </foreach> 
- 	</delete>
+		update sys_dict_type set del_flag = CAST(dict_id AS text) where dict_id = #{dictId} and del_flag = '0'
+	</delete>
+
+	<delete id="deleteDictTypeByIds" parameterType="Long">
+		update sys_dict_type set del_flag = CAST(dict_id AS text) where del_flag = '0' and dict_id in
+		<foreach collection="array" item="dictId" open="(" separator="," close=")">
+			#{dictId}
+        </foreach>
+	</delete>
 
 	<update id="updateDictType" parameterType="com.liangyu.common.core.domain.entity.SysDictType">
- 		update sys_dict_type
- 		<set>
- 			<if test="dictName != null and dictName != ''">dict_name = #{dictName},</if>
- 			<if test="dictType != null and dictType != ''">dict_type = #{dictType},</if>
- 			<if test="status != null">status = #{status},</if>
- 			<if test="remark != null">remark = #{remark},</if>
- 			<if test="updateBy != null and updateBy != ''">update_by = #{updateBy},</if>
- 			update_time = sysdate()
- 		</set>
+		update sys_dict_type
+		<set>
+			<if test="dictName != null and dictName != ''">dict_name = #{dictName},</if>
+			<if test="dictType != null and dictType != ''">dict_type = #{dictType},</if>
+			<if test="status != null">status = #{status},</if>
+			<if test="remark != null">remark = #{remark},</if>
+			<if test="updateBy != null and updateBy != ''">update_by = #{updateBy},</if>
+			update_time = (date_trunc('second',clock_timestamp())::timestamp)
+		</set>
 		where dict_id = #{dictId} and del_flag = '0'
 	</update>
- 	
+
 	<insert id="insertDictType" parameterType="com.liangyu.common.core.domain.entity.SysDictType">
- 		insert into sys_dict_type(
- 			<if test="dictName != null and dictName != ''">dict_name,</if>
- 			<if test="dictType != null and dictType != ''">dict_type,</if>
- 			<if test="status != null">status,</if>
- 			<if test="remark != null and remark != ''">remark,</if>
- 			<if test="createBy != null and createBy != ''">create_by,</if>
+		insert into sys_dict_type(
+			<if test="dictName != null and dictName != ''">dict_name,</if>
+			<if test="dictType != null and dictType != ''">dict_type,</if>
+			<if test="status != null">status,</if>
+			<if test="remark != null and remark != ''">remark,</if>
+			<if test="createBy != null and createBy != ''">create_by,</if>
 			create_time, update_time
- 		)values(
- 			<if test="dictName != null and dictName != ''">#{dictName},</if>
- 			<if test="dictType != null and dictType != ''">#{dictType},</if>
- 			<if test="status != null">#{status},</if>
- 			<if test="remark != null and remark != ''">#{remark},</if>
- 			<if test="createBy != null and createBy != ''">#{createBy},</if>
-			sysdate(), sysdate()
- 		)
+		)values(
+			<if test="dictName != null and dictName != ''">#{dictName},</if>
+			<if test="dictType != null and dictType != ''">#{dictType},</if>
+			<if test="status != null">#{status},</if>
+			<if test="remark != null and remark != ''">#{remark},</if>
+			<if test="createBy != null and createBy != ''">#{createBy},</if>
+			(date_trunc('second',clock_timestamp())::timestamp), (date_trunc('second',clock_timestamp())::timestamp)
+		)
 	</insert>
-	
+
 </mapper>

@@ -55,25 +55,25 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <include refid="selectWorkflowInstanceVo"/>
         <where>
             i.del_flag = '0'
-            <if test="flowCode != null and flowCode != ''">AND i.flow_code like concat('%', #{flowCode}, '%')</if>
-            <if test="flowName != null and flowName != ''">AND i.flow_name like concat('%', #{flowName}, '%')</if>
+            <if test="flowCode != null and flowCode != ''">AND i.flow_code like (CAST('%' AS text) || CAST(#{flowCode} AS text) || CAST('%' AS text))</if>
+            <if test="flowName != null and flowName != ''">AND i.flow_name like (CAST('%' AS text) || CAST(#{flowName} AS text) || CAST('%' AS text))</if>
             <if test="formType != null">AND i.form_type = #{formType}</if>
             <if test="formKey != null">AND i.form_key = #{formKey}</if>
             <if test="businessId != null">AND i.business_id = #{businessId}</if>
-            <if test="businessNo != null and businessNo != ''">AND i.business_no like concat('%', #{businessNo}, '%')</if>
+            <if test="businessNo != null and businessNo != ''">AND i.business_no like (CAST('%' AS text) || CAST(#{businessNo} AS text) || CAST('%' AS text))</if>
             <if test="instanceStatus != null">AND i.instance_status = #{instanceStatus}</if>
             <if test="filter != null and filter != ''">
                 AND (
-                    i.flow_code like concat('%', #{filter}, '%')
-                    OR i.flow_name like concat('%', #{filter}, '%')
-                    OR cast(i.form_type as char) like concat('%', #{filter}, '%')
-                    OR cast(i.form_key as char) like concat('%', #{filter}, '%')
-                    OR m.menu_name like concat('%', #{filter}, '%')
-                    OR cast(i.business_id as char) like concat('%', #{filter}, '%')
-                    OR i.business_no like concat('%', #{filter}, '%')
-                    OR i.current_node_name like concat('%', #{filter}, '%')
-                    OR i.current_assignee_name like concat('%', #{filter}, '%')
-                    OR cast(i.instance_status as char) like concat('%', #{filter}, '%')
+                    i.flow_code like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR i.flow_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR CAST(i.form_type AS text) like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR CAST(i.form_key AS text) like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR m.menu_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR CAST(i.business_id AS text) like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR i.business_no like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR i.current_node_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR i.current_assignee_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR CAST(i.instance_status AS text) like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                     <if test="params.filterInstanceStatusCodes != null and params.filterInstanceStatusCodes.size() > 0">
                         OR i.instance_status in
                         <foreach collection="params.filterInstanceStatusCodes" item="status" open="(" separator="," close=")">
@@ -83,7 +83,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                 )
             </if>
         </where>
-        order by i.instance_id desc
+        order by i.instance_id desc NULLS LAST
     </select>
 
     <select id="selectWorkflowInstanceById" parameterType="Long" resultMap="SysWorkflowInstanceResult">
@@ -116,7 +116,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         limit 1
     </select>
 
-    <insert id="insertWorkflowInstance" parameterType="com.liangyu.system.domain.SysWorkflowInstance" useGeneratedKeys="true" keyProperty="instanceId">
+    <insert id="insertWorkflowInstance" parameterType="com.liangyu.system.domain.SysWorkflowInstance" useGeneratedKeys="true" keyProperty="instanceId" keyColumn="instance_id">
         insert into sys_workflow_instance(
             config_id, flow_code, flow_name, form_type, form_key, version, business_id, business_no,
             current_node_index, current_node_code, current_node_round, current_node_name, current_node_type, current_node_role,
@@ -132,7 +132,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             #{configSnapshot}, #{rollbackContextJson}, #{delFlag},
             <if test="remark != null">#{remark},</if>
             <if test="createBy != null and createBy != ''">#{createBy},</if>
-            sysdate(), sysdate()
+            (date_trunc('second',clock_timestamp())::timestamp), (date_trunc('second',clock_timestamp())::timestamp)
         )
     </insert>
 
@@ -158,14 +158,14 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             rollback_context_json = #{rollbackContextJson},
             <if test="remark != null">remark = #{remark},</if>
             <if test="updateBy != null and updateBy != ''">update_by = #{updateBy},</if>
-            update_time = sysdate()
+            update_time = (date_trunc('second',clock_timestamp())::timestamp)
         </set>
         where instance_id = #{instanceId}
           and del_flag = '0'
     </update>
 
     <delete id="deleteWorkflowInstanceByIds" parameterType="Long">
-        update sys_workflow_instance set del_flag = cast(instance_id as char) where del_flag = '0' and instance_id in
+        update sys_workflow_instance set del_flag = CAST(instance_id AS text) where del_flag = '0' and instance_id in
         <foreach collection="array" item="instanceId" open="(" separator="," close=")">
             #{instanceId}
         </foreach>

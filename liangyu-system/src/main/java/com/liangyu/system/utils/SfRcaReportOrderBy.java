@@ -26,8 +26,8 @@ public final class SfRcaReportOrderBy
     public static String resolve(String property, String direction)
     {
         String column = COLUMNS.get(StringUtils.trim(property));
-        if (column == null) return "r.report_id desc";
+        if (column == null) return "r.report_id desc NULLS LAST";
         return column + ("ascending".equalsIgnoreCase(direction) || "asc".equalsIgnoreCase(direction)
-                ? " asc" : " desc");
+                ? " asc NULLS FIRST" : " desc NULLS LAST");
     }
 }

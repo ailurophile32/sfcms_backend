@@ -68,7 +68,11 @@ class SfDictDataServiceImplTest
         String resource = "mapper/system/SfDictDataMapper.xml";
         try (var input = getClass().getClassLoader().getResourceAsStream(resource))
         {
-            new org.apache.ibatis.builder.xml.XMLMapperBuilder(input, config, resource, config.getSqlFragments()).parse();
+            // H2 默认文本比较为确定性；它不支持 PG 的列排序规则语法。
+            // 此用例仅验证聚合数值，真实 ICU/正则行为另在原生 PG 演练核验。
+            String fixtureXml = new String(input.readAllBytes(), UTF_8).replace(" COLLATE \"C\"", "");
+            new org.apache.ibatis.builder.xml.XMLMapperBuilder(new java.io.StringReader(fixtureXml), config,
+                    resource, config.getSqlFragments()).parse();
         }
         try (var session = new org.apache.ibatis.session.SqlSessionFactoryBuilder().build(config).openSession(true);
              var statement = session.getConnection().createStatement())
@@ -107,7 +111,7 @@ class SfDictDataServiceImplTest
             assertTrue(xml.contains("from sf_component_plan_detail c where c.del_flag = '0' and (c.work_area = d.dict_value or c.work_area = d.dict_label)"));
             assertTrue(xml.contains("from sf_dispatch_plan_detail p where p.del_flag = '0' and (p.work_area = d.dict_value or p.work_area = d.dict_label)"));
             assertTrue(xml.contains("from sf_work_area_staff w where w.del_flag = '0' and (w.work_area = d.dict_value or w.work_area = d.dict_label)"));
-            assertTrue(xml.contains("from sf_supervision_agreement a where a.del_flag = '0' and cast(a.agreement_status as char) = d.dict_value"));
+            assertTrue(xml.contains("from sf_supervision_agreement a where a.del_flag = '0' and CAST(a.agreement_status AS text) = d.dict_value"));
             assertTrue(xml.contains("from sf_supervision_agreement a where a.del_flag = '0' and (a.supervisor_party = d.dict_value or a.supervisor_party = d.dict_label)"));
             assertTrue(xml.contains("from sf_supervision_agreement a where a.del_flag = '0' and (a.decompose_status = d.dict_value or a.decompose_status = d.dict_label)"));
         }
@@ -151,10 +155,10 @@ class SfDictDataServiceImplTest
             assertTrue(xml.contains("<select id=\"selectRemoteDictOptions\""));
             assertTrue(xml.contains("t.menu_id = #{menuId}"));
             assertTrue(xml.contains("r.menu_id = #{menuId}"));
-            assertTrue(xml.contains("d.dict_label like concat('%', #{keyword}, '%')"));
-            assertTrue(xml.contains("d.dict_value like concat('%', #{keyword}, '%')"));
+            assertTrue(xml.contains("d.dict_label like (CAST('%' AS text) || CAST(#{keyword} AS text) || CAST('%' AS text))"));
+            assertTrue(xml.contains("d.dict_value like (CAST('%' AS text) || CAST(#{keyword} AS text) || CAST('%' AS text))"));
             assertTrue(xml.contains("d.dict_code = #{selectedValue}"));
-            assertTrue(xml.contains("limit #{offset}, #{pageSize}"));
+            assertTrue(xml.contains("LIMIT #{pageSize} OFFSET #{offset}"));
         }
     }
 

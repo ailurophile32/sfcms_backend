@@ -88,32 +88,32 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         </choose>
         <where>
             c.del_flag = '0'
-            <if test="changeNo != null and changeNo != ''">AND c.change_no like concat('%', #{changeNo}, '%')</if>
-            <if test="qualityPlanName != null and qualityPlanName != ''">AND c.quality_plan_name like concat('%', #{qualityPlanName}, '%')</if>
-            <if test="qualityPlanNo != null and qualityPlanNo != ''">AND c.quality_plan_no like concat('%', #{qualityPlanNo}, '%')</if>
+            <if test="changeNo != null and changeNo != ''">AND c.change_no like (CAST('%' AS text) || CAST(#{changeNo} AS text) || CAST('%' AS text))</if>
+            <if test="qualityPlanName != null and qualityPlanName != ''">AND c.quality_plan_name like (CAST('%' AS text) || CAST(#{qualityPlanName} AS text) || CAST('%' AS text))</if>
+            <if test="qualityPlanNo != null and qualityPlanNo != ''">AND c.quality_plan_no like (CAST('%' AS text) || CAST(#{qualityPlanNo} AS text) || CAST('%' AS text))</if>
             <if test="status != null">AND c.status = #{status}</if>
             <if test="changeIds != null and changeIds != ''">
                 AND c.change_id in
                 <foreach collection="changeIds.split(',')" item="changeId" open="(" separator="," close=")">
-                    #{changeId}
+                    CAST(#{changeId} AS bigint)
                 </foreach>
             </if>
             <if test="filter != null and filter != ''">
                 AND (
-                    c.change_no like concat('%', #{filter}, '%')
-                    OR c.quality_plan_name like concat('%', #{filter}, '%')
-                    OR c.quality_plan_no like concat('%', #{filter}, '%')
-                    OR c.version like concat('%', #{filter}, '%')
-                    OR c.supplier_name like concat('%', #{filter}, '%')
-                    OR c.equipment_name like concat('%', #{filter}, '%')
-                    OR c.part_name like concat('%', #{filter}, '%')
+                    c.change_no like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR c.quality_plan_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR c.quality_plan_no like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR c.version like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR c.supplier_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR c.equipment_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR c.part_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                     <if test="params.filterStatusCodes != null and params.filterStatusCodes.size() > 0">
                         OR c.status in
                         <foreach collection="params.filterStatusCodes" item="status" open="(" separator="," close=")">
                             #{status}
                         </foreach>
                     </if>
-                    OR date_format(c.update_time, '%Y-%m-%d %H:%i:%s') like concat('%', #{filter}, '%')
+                    OR to_char(CAST(c.update_time AS timestamp), 'YYYY-MM-DD HH24:MI:SS') like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                 )
             </if>
         </where>
@@ -147,11 +147,11 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <choose>
             <when test="params.exportOrderByColumn != null">
                 <choose>
-                    <when test="params.exportDescending == true">desc</when>
-                    <otherwise>asc</otherwise>
+                    <when test="params.exportDescending == true">desc NULLS LAST</when>
+                    <otherwise>asc NULLS FIRST</otherwise>
                 </choose>
             </when>
-            <otherwise>desc</otherwise>
+            <otherwise>desc NULLS LAST</otherwise>
         </choose>
     </select>
 
@@ -172,20 +172,20 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             </foreach>
             AND p.status = #{status}
             <if test="planNo != null and planNo != ''">
-                AND p.plan_no like concat('%', #{planNo}, '%')
+                AND p.plan_no like (CAST('%' AS text) || CAST(#{planNo} AS text) || CAST('%' AS text))
             </if>
         </where>
         <choose>
             <when test="planNo != null and planNo != ''">
                 order by case
                             when p.plan_no = #{planNo} then 0
-                            when p.plan_no like concat(#{planNo}, '%') then 1
+                            when p.plan_no like (CAST(#{planNo} AS text) || CAST('%' AS text)) then 1
                             else 2
                          end,
-                         p.plan_id desc
+                         p.plan_id desc NULLS LAST
             </when>
             <otherwise>
-                order by p.plan_id desc
+                order by p.plan_id desc NULLS LAST
             </otherwise>
         </choose>
     </select>
@@ -208,14 +208,14 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </select>
 
     <select id="selectMaxChangeNoSequence" resultType="int">
-        select coalesce(max(cast(substring(change_no, char_length(#{changeNoPrefix}) + 1) as unsigned)), 0)
+        select coalesce(max(CAST(substring(change_no, char_length(#{changeNoPrefix}) + 1) AS numeric(20,0))), 0)
         from sf_cnnc_quality_plan_change
         where source_plan_id = #{sourcePlanId}
           and left(change_no, char_length(#{changeNoPrefix})) = #{changeNoPrefix}
-          and substring(change_no, char_length(#{changeNoPrefix}) + 1) regexp '^[0-9]+$'
+          and substring(change_no, char_length(#{changeNoPrefix}) + 1) COLLATE "C" ~ '^[0-9]+$'
     </select>
 
-    <insert id="insertCnncQualityPlanChange" parameterType="com.liangyu.system.domain.SfCnncQualityPlanChange" useGeneratedKeys="true" keyProperty="changeId">
+    <insert id="insertCnncQualityPlanChange" parameterType="com.liangyu.system.domain.SfCnncQualityPlanChange" useGeneratedKeys="true" keyProperty="changeId" keyColumn="change_id">
         insert into sf_cnnc_quality_plan_change(
             source_plan_id, change_no, quality_plan_name, quality_plan_no, version, supplier_name,
             qa_grade, spec_grade, contract_no, equipment_name, part_name, reason_desc,
@@ -229,7 +229,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             #{categoryProcess}, #{categoryStandard}, #{categoryControlPoint}, #{signJson},
             #{status}, #{stage}, #{workflowInstanceId}, #{formJson}, #{attachmentJson}, #{delFlag}, #{remark},
             <if test="createBy != null and createBy != ''">#{createBy},</if>
-            sysdate(), sysdate()
+            (date_trunc('second',clock_timestamp())::timestamp), (date_trunc('second',clock_timestamp())::timestamp)
         )
     </insert>
 
@@ -259,13 +259,13 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             attachment_json = #{attachmentJson},
             remark = #{remark},
             <if test="updateBy != null and updateBy != ''">update_by = #{updateBy},</if>
-            update_time = sysdate()
+            update_time = (date_trunc('second',clock_timestamp())::timestamp)
         </set>
         where change_id = #{changeId} and del_flag = '0'
     </update>
 
     <delete id="deleteCnncQualityPlanChangeByIds" parameterType="Long">
-        update sf_cnnc_quality_plan_change set del_flag = cast(change_id as char) where del_flag = '0' and change_id in
+        update sf_cnnc_quality_plan_change set del_flag = CAST(change_id AS text) where del_flag = '0' and change_id in
         <foreach collection="array" item="changeId" open="(" separator="," close=")">
             #{changeId}
         </foreach>

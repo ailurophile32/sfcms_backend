@@ -66,8 +66,8 @@
     <sql id="attachmentKeywordMatch">
         exists (select 1 from sf_kb_attachment a
             where a.document_id = d.document_id and a.bind_status = 1 and a.del_flag = '0'
-              and (a.original_name like concat('%', #{filter}, '%')
-                   or a.description like concat('%', #{filter}, '%')))
+              and (a.original_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                   or a.description like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))))
     </sql>
 
     <select id="selectKnowledgeDocumentList" parameterType="com.liangyu.system.domain.SfKnowledgeDocument" resultMap="KnowledgeDocumentResult">
@@ -82,7 +82,7 @@
                 and d.product_type = #{productType}
             </if>
             <if test="witnessProductClass != null">
-                and (d.product_type = cast(#{witnessProductClass} as char)
+                and (d.product_type = CAST(#{witnessProductClass} AS text)
                 <if test="witnessProductClassLabel != null and witnessProductClassLabel != ''">
                     or d.product_type = #{witnessProductClassLabel}
                 </if>
@@ -110,48 +110,48 @@
                     where t.document_id = d.document_id and t.tag_name = #{tag} and t.del_flag = '0')
             </if>
             <choose>
-                <when test="timeRange == '7d'">and d.publish_date &gt;= date_sub(curdate(), interval 7 day)</when>
-                <when test="timeRange == '30d'">and d.publish_date &gt;= date_sub(curdate(), interval 30 day)</when>
-                <when test="timeRange == '1y'">and d.publish_date &gt;= date_sub(curdate(), interval 1 year)</when>
+                <when test="timeRange == '7d'">and d.publish_date &gt;= (CAST(CURRENT_DATE AS timestamp) - CAST(7 AS double precision) * INTERVAL '1 day')</when>
+                <when test="timeRange == '30d'">and d.publish_date &gt;= (CAST(CURRENT_DATE AS timestamp) - CAST(30 AS double precision) * INTERVAL '1 day')</when>
+                <when test="timeRange == '1y'">and d.publish_date &gt;= (CAST(CURRENT_DATE AS timestamp) - CAST(1 AS double precision) * INTERVAL '1 year')</when>
             </choose>
             <if test="filter != null and filter != ''">
                 <choose>
                     <when test="searchScope == 'title'">
-                        and d.title like concat('%', #{filter}, '%')
+                        and d.title like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                     </when>
                     <when test="searchScope == 'attachment'">
                         and <include refid="attachmentKeywordMatch"/>
                     </when>
                     <otherwise>
                         and (
-                            d.title like concat('%', #{filter}, '%')
-                            or d.summary like concat('%', #{filter}, '%')
-                            or d.content like concat('%', #{filter}, '%')
-                            or d.document_no like concat('%', #{filter}, '%')
-                            or d.document_type_label like concat('%', #{filter}, '%')
-                            or d.business_version like concat('%', #{filter}, '%')
-                            or d.dept_name like concat('%', #{filter}, '%')
-                            or d.product_type like concat('%', #{filter}, '%')
-                            or d.plan_process like concat('%', #{filter}, '%')
-                            or d.job_no like concat('%', #{filter}, '%')
-                            or d.witness_point like concat('%', #{filter}, '%')
-                            or d.work_area like concat('%', #{filter}, '%')
+                            d.title like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                            or d.summary like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                            or d.content like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                            or d.document_no like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                            or d.document_type_label like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                            or d.business_version like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                            or d.dept_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                            or d.product_type like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                            or d.plan_process like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                            or d.job_no like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                            or d.witness_point like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                            or d.work_area like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                             or exists (select 1 from sf_dict_data witness_dict
                                 inner join sf_dict_type witness_type on witness_type.dict_id = witness_dict.dict_id
                                 where witness_type.dict_type = 'witness_point'
                                   and witness_dict.dict_value = d.witness_point
-                                  and witness_dict.dict_label like concat('%', #{filter}, '%'))
+                                  and witness_dict.dict_label like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text)))
                             or exists (select 1 from sf_dict_data area_dict
                                 inner join sf_dict_type area_type on area_type.dict_id = area_dict.dict_id
                                 where area_type.dict_type = 'work_area'
                                   and area_dict.dict_value = d.work_area
-                                  and area_dict.dict_label like concat('%', #{filter}, '%'))
-                            or d.component_name like concat('%', #{filter}, '%')
-                            or d.rca_no like concat('%', #{filter}, '%')
-                            or d.ncr_no like concat('%', #{filter}, '%')
+                                  and area_dict.dict_label like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text)))
+                            or d.component_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                            or d.rca_no like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                            or d.ncr_no like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                             or exists (select 1 from sf_kb_document_tag t
                                 where t.document_id = d.document_id and t.del_flag = '0'
-                                  and t.tag_name like concat('%', #{filter}, '%'))
+                                  and t.tag_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text)))
                             or <include refid="attachmentKeywordMatch"/>
                         )
                     </otherwise>
@@ -170,7 +170,7 @@
                     <when test="sortField == 'businessVersion'">d.business_version</when>
                     <when test="sortField == 'deptName'">d.dept_name</when>
                     <when test="sortField == 'publishDate'">d.publish_date</when>
-                    <when test="sortField == 'tags'">(select group_concat(sort_tag.tag_name order by sort_tag.tag_name separator '、') from sf_kb_document_tag sort_tag where sort_tag.document_id = d.document_id and sort_tag.del_flag = '0')</when>
+                    <when test="sortField == 'tags'">(select string_agg(CAST(sort_tag.tag_name AS text), '、' ORDER BY sort_tag.tag_name) from sf_kb_document_tag sort_tag where sort_tag.document_id = d.document_id and sort_tag.del_flag = '0')</when>
                     <when test="sortField == 'viewCount'">d.view_count</when>
                     <when test="sortField == 'lastModifiedByName'">d.last_modified_by_name</when>
                     <when test="sortField == 'jobNo'">d.job_no</when>
@@ -189,22 +189,22 @@
                     <otherwise>d.update_time</otherwise>
                 </choose>
                 <choose>
-                    <when test="sortOrder == 'ascend'">asc</when>
-                    <otherwise>desc</otherwise>
-                </choose>, d.document_id desc
+                    <when test="sortOrder == 'ascend'">asc NULLS FIRST</when>
+                    <otherwise>desc NULLS LAST</otherwise>
+                </choose>, d.document_id desc NULLS LAST
             </when>
             <otherwise>
                 <choose>
-                    <when test="sortMode == 'latest'">d.publish_date desc, d.document_id desc</when>
-                    <when test="sortMode == 'hot'">d.view_count desc, d.update_time desc, d.document_id desc</when>
-                    <otherwise>d.update_time desc, d.document_id desc</otherwise>
+                    <when test="sortMode == 'latest'">d.publish_date desc NULLS LAST, d.document_id desc NULLS LAST</when>
+                    <when test="sortMode == 'hot'">d.view_count desc NULLS LAST, d.update_time desc NULLS LAST, d.document_id desc NULLS LAST</when>
+                    <otherwise>d.update_time desc NULLS LAST, d.document_id desc NULLS LAST</otherwise>
                 </choose>
             </otherwise>
         </choose>
     </select>
 
     <select id="selectDocumentTagsByDocumentIds" resultMap="KnowledgeDocumentResult">
-        select t.document_id, json_arrayagg(t.tag_name) as tags_json
+        select t.document_id, jsonb_agg(t.tag_name) as tags_json
         from sf_kb_document_tag t
         where t.del_flag = '0'
           and t.document_id in
@@ -227,7 +227,7 @@
     <select id="selectKnowledgeDocumentByRcaReportIdForUpdate" parameterType="Long" resultMap="KnowledgeDocumentResult">
         select <include refid="documentColumns"/> from sf_kb_document d
         where d.rca_report_id = #{rcaReportId} and d.del_flag = '0'
-        order by d.document_id desc
+        order by d.document_id desc NULLS LAST
         limit 1
         for update
     </select>
@@ -237,10 +237,10 @@
         where d.rca_report_id in
         <foreach collection="rcaReportIds" item="rcaReportId" open="(" separator="," close=")">#{rcaReportId}</foreach>
           and d.del_flag = '0'
-        order by d.rca_report_id, d.document_id desc
+        order by d.rca_report_id, d.document_id desc NULLS LAST
     </select>
 
-    <insert id="insertKnowledgeDocument" parameterType="com.liangyu.system.domain.SfKnowledgeDocument" useGeneratedKeys="true" keyProperty="documentId">
+    <insert id="insertKnowledgeDocument" parameterType="com.liangyu.system.domain.SfKnowledgeDocument" useGeneratedKeys="true" keyProperty="documentId" keyColumn="document_id">
         insert into sf_kb_document(
             document_no, title, document_type_value, document_type_label, business_version,
             dept_id, dept_name, publish_date, summary, content, product_type, plan_process, job_no,
@@ -254,7 +254,7 @@
             #{witnessPoint}, #{workArea}, #{componentName}, #{rcaReportId}, #{rcaNo}, #{ncrNo}, #{rcaStatus},
             #{currentRevisionNo}, 0,
             #{authorId}, #{authorName}, #{lastModifiedById}, #{lastModifiedByName},
-            '0', #{createBy}, sysdate(), #{updateBy}, sysdate()
+            '0', #{createBy}, (date_trunc('second',clock_timestamp())::timestamp), #{updateBy}, (date_trunc('second',clock_timestamp())::timestamp)
         )
     </insert>
 
@@ -270,7 +270,7 @@
             rca_no = #{document.rcaNo}, ncr_no = #{document.ncrNo}, rca_status = #{document.rcaStatus},
             current_revision_no = #{document.currentRevisionNo},
             last_modified_by_id = #{document.lastModifiedById}, last_modified_by_name = #{document.lastModifiedByName},
-            update_by = #{document.updateBy}, update_time = sysdate()
+            update_by = #{document.updateBy}, update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where document_id = #{document.documentId} and del_flag = '0'
           and current_revision_no = #{expectedRevisionNo}
     </update>
@@ -282,8 +282,8 @@
 
     <update id="softDeleteKnowledgeDocuments">
         update sf_kb_document
-        set del_flag = cast(document_id as char), deleted_by_id = #{actorId}, deleted_by_name = #{actorName},
-            delete_reason = #{reason}, deleted_time = sysdate(), update_by = #{username}, update_time = sysdate()
+        set del_flag = CAST(document_id AS text), deleted_by_id = #{actorId}, deleted_by_name = #{actorName},
+            delete_reason = #{reason}, deleted_time = (date_trunc('second',clock_timestamp())::timestamp), update_by = #{username}, update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where document_id in
         <foreach collection="documentIds" item="documentId" open="(" separator="," close=")">#{documentId}</foreach>
           and del_flag = '0'
@@ -296,13 +296,13 @@
     </select>
 
     <update id="retireDocumentTags">
-        update sf_kb_document_tag set del_flag = cast(tag_id as char), update_by = #{username}, update_time = sysdate()
+        update sf_kb_document_tag set del_flag = CAST(tag_id AS text), update_by = #{username}, update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where document_id = #{documentId} and del_flag = '0'
     </update>
 
     <insert id="insertDocumentTag">
         insert into sf_kb_document_tag(document_id, tag_name, del_flag, create_by, create_time)
-        values(#{documentId}, #{tagName}, '0', #{username}, sysdate())
+        values(#{documentId}, #{tagName}, '0', #{username}, (date_trunc('second',clock_timestamp())::timestamp))
     </insert>
 
     <select id="selectProductTypeOptions" resultType="String">

@@ -70,7 +70,7 @@
 
     <select id="selectRules" resultMap="NotificationRuleResult">
         SELECT rule_id, rule_code, rule_name, rule_type, enabled_flag, advance_days,
-               DATE_FORMAT(send_time, '%H:%i') send_time, nuclear_days, conventional_days, version,
+               to_char(date '2000-01-01' + send_time, 'HH24:MI') send_time, nuclear_days, conventional_days, version,
                create_by, create_time, update_by, update_time, remark
         FROM sys_notification_rule
         ORDER BY rule_id
@@ -78,7 +78,7 @@
 
     <select id="selectRulesForUpdate" resultMap="NotificationRuleResult">
         SELECT rule_id, rule_code, rule_name, rule_type, enabled_flag, advance_days,
-               DATE_FORMAT(send_time, '%H:%i') send_time, nuclear_days, conventional_days, version,
+               to_char(date '2000-01-01' + send_time, 'HH24:MI') send_time, nuclear_days, conventional_days, version,
                create_by, create_time, update_by, update_time, remark
         FROM sys_notification_rule
         ORDER BY rule_id
@@ -87,54 +87,54 @@
 
     <select id="selectRuleByCode" resultMap="NotificationRuleResult">
         SELECT rule_id, rule_code, rule_name, rule_type, enabled_flag, advance_days,
-               DATE_FORMAT(send_time, '%H:%i') send_time, nuclear_days, conventional_days, version,
+               to_char(date '2000-01-01' + send_time, 'HH24:MI') send_time, nuclear_days, conventional_days, version,
                create_by, create_time, update_by, update_time, remark
         FROM sys_notification_rule WHERE rule_code = #{ruleCode} LIMIT 1
     </select>
 
     <select id="selectRuleRecipients" resultMap="RuleRecipientResult">
         SELECT r.recipient_id, r.rule_id, r.user_id, r.user_name_snapshot, r.active_flag,
-               IF(u.user_id IS NOT NULL AND u.status = '0' AND u.del_flag = '0', 1, 0) user_active_flag
+               (CASE WHEN u.user_id IS NOT NULL AND u.status = '0' AND u.del_flag = '0' THEN 1 ELSE 0 END) user_active_flag
         FROM sys_notification_rule_recipient r
         LEFT JOIN sys_user u ON u.user_id = r.user_id
-        WHERE r.active_flag = 1
+        WHERE r.active_flag = '1'
         ORDER BY r.rule_id, r.recipient_id
     </select>
 
     <update id="updateRule">
         UPDATE sys_notification_rule
-        SET enabled_flag = #{enabledFlag}, advance_days = #{advanceDays}, send_time = #{sendTime}, nuclear_days = #{nuclearDays}, conventional_days = #{conventionalDays},
-            version = #{version}, update_by = #{updateBy}, update_time = NOW()
+        SET enabled_flag = #{enabledFlag}, advance_days = #{advanceDays}, send_time = CAST(#{sendTime} AS time), nuclear_days = #{nuclearDays}, conventional_days = #{conventionalDays},
+            version = #{version}, update_by = #{updateBy}, update_time = (date_trunc('second',statement_timestamp())::timestamp)
         WHERE rule_id = #{ruleId}
     </update>
 
     <update id="deactivateRuleRecipients">
         UPDATE sys_notification_rule_recipient
-        SET active_flag = 0, update_by = #{updateBy}, update_time = NOW()
-        WHERE rule_id = #{ruleId} AND active_flag = 1
+        SET active_flag = '0', update_by = #{updateBy}, update_time = (date_trunc('second',statement_timestamp())::timestamp)
+        WHERE rule_id = #{ruleId} AND active_flag = '1'
     </update>
 
-    <insert id="upsertRuleRecipient" useGeneratedKeys="true" keyProperty="recipientId">
+    <insert id="upsertRuleRecipient" useGeneratedKeys="true" keyProperty="recipientId" keyColumn="recipient_id">
         INSERT INTO sys_notification_rule_recipient
             (rule_id, user_id, user_name_snapshot, active_flag, create_by, create_time, update_by, update_time)
         VALUES
-            (#{ruleId}, #{userId}, #{userNameSnapshot}, 1, #{createBy}, NOW(), #{updateBy}, NOW())
-        ON DUPLICATE KEY UPDATE
-            user_name_snapshot = VALUES(user_name_snapshot), active_flag = 1,
-            update_by = VALUES(update_by), update_time = NOW()
+            (#{ruleId}, #{userId}, #{userNameSnapshot}, 1, #{createBy}, (date_trunc('second',statement_timestamp())::timestamp), #{updateBy}, (date_trunc('second',statement_timestamp())::timestamp))
+        ON CONFLICT (rule_id, user_id) DO UPDATE SET
+            user_name_snapshot = EXCLUDED.user_name_snapshot, active_flag = '1',
+            update_by = EXCLUDED.update_by, update_time = (date_trunc('second',statement_timestamp())::timestamp)
     </insert>
 
-    <insert id="insertSyncJob" useGeneratedKeys="true" keyProperty="syncJobId">
+    <insert id="insertSyncJob" useGeneratedKeys="true" keyProperty="syncJobId" keyColumn="sync_job_id">
         INSERT INTO sys_notification_sync_job
             (job_type, rule_version, job_status, total_count, processed_count, retry_count,
              create_by, create_time, update_by, update_time)
         VALUES
             (#{jobType}, #{ruleVersion}, #{jobStatus}, #{totalCount}, #{processedCount}, #{retryCount},
-             #{createBy}, NOW(), #{updateBy}, NOW())
+             #{createBy}, (date_trunc('second',statement_timestamp())::timestamp), #{updateBy}, (date_trunc('second',statement_timestamp())::timestamp))
     </insert>
 
     <select id="selectLatestSyncJob" resultMap="SyncJobResult">
-        SELECT * FROM sys_notification_sync_job ORDER BY sync_job_id DESC LIMIT 1
+        SELECT * FROM sys_notification_sync_job ORDER BY sync_job_id DESC NULLS LAST LIMIT 1
     </select>
 
     <select id="selectPendingSyncJob" resultMap="SyncJobResult">
@@ -147,8 +147,8 @@
 
     <update id="claimSyncJob">
         UPDATE sys_notification_sync_job
-        SET job_status = #{runningJobStatus}, retry_count = retry_count + 1, started_time = NOW(),
-            failure_message = NULL, update_time = NOW()
+        SET job_status = #{runningJobStatus}, retry_count = retry_count + 1, started_time = (date_trunc('second',statement_timestamp())::timestamp),
+            failure_message = NULL, update_time = (date_trunc('second',statement_timestamp())::timestamp)
         WHERE sync_job_id = #{syncJobId} AND job_status IN
         <foreach collection="retryableSyncJobStatuses" item="status" open="(" separator="," close=")">#{status}</foreach>
           AND retry_count &lt; 3
@@ -156,13 +156,13 @@
 
     <update id="updateSyncJobProgress">
         UPDATE sys_notification_sync_job
-        SET processed_count = #{processedCount}, total_count = #{totalCount}, update_time = NOW()
+        SET processed_count = #{processedCount}, total_count = #{totalCount}, update_time = (date_trunc('second',statement_timestamp())::timestamp)
         WHERE sync_job_id = #{syncJobId} AND job_status = #{runningJobStatus}
     </update>
 
     <update id="finishSyncJob">
         UPDATE sys_notification_sync_job
-        SET job_status = #{jobStatus}, failure_message = #{failureMessage}, finished_time = NOW(), update_time = NOW()
+        SET job_status = #{jobStatus}, failure_message = #{failureMessage}, finished_time = (date_trunc('second',statement_timestamp())::timestamp), update_time = (date_trunc('second',statement_timestamp())::timestamp)
         WHERE sync_job_id = #{syncJobId}
     </update>
 
@@ -180,20 +180,18 @@
                 SELECT recipient_user_id user_id, priority, COUNT(*) active_count,
                        SUM(CASE WHEN read_status = #{unreadReadStatus} THEN 1 ELSE 0 END) unread_count
                 FROM sys_business_notification
-                WHERE recipient_user_id = #{userId} AND notification_status = #{activeNotificationStatus}
+                WHERE recipient_user_id = #{userId} AND notification_status = CAST(#{activeNotificationStatus} AS smallint)
                 GROUP BY recipient_user_id, priority
                 UNION ALL
                 SELECT assignee_user_id user_id,
-                       CASE WHEN deadline_remind_stage = #{deadlineStageOverdue} THEN 3
-                            WHEN deadline_remind_stage = #{deadlineStageSoon} THEN 1 ELSE #{deadlineStageNormal} END priority,
+                       CASE WHEN deadline_remind_stage = CAST(#{deadlineStageOverdue} AS smallint) THEN 3
+                            WHEN deadline_remind_stage = CAST(#{deadlineStageSoon} AS smallint) THEN 1 ELSE CAST(#{deadlineStageNormal} AS smallint) END priority,
                        COUNT(*) active_count,
                        SUM(CASE WHEN read_status = #{unreadReadStatus} THEN 1 ELSE 0 END) unread_count
                 FROM sys_workflow_task
                 WHERE assignee_user_id = #{userId} AND task_status = #{pendingTaskStatus}
                   AND notify_status = #{activeNotifyStatus} AND del_flag = '0'
-                GROUP BY assignee_user_id,
-                         CASE WHEN deadline_remind_stage = #{deadlineStageOverdue} THEN 3
-                              WHEN deadline_remind_stage = #{deadlineStageSoon} THEN 1 ELSE #{deadlineStageNormal} END
+                GROUP BY 1,2
             ) notice_totals
             GROUP BY user_id
         ) n ON n.user_id = s.user_id
@@ -201,46 +199,49 @@
     </select>
 
     <insert id="ensureUserState">
-        INSERT IGNORE INTO sys_notification_user_state
+        INSERT INTO sys_notification_user_state
             (user_id, content_version, attention_version, create_time, update_time)
-        VALUES (#{userId}, 0, 0, NOW(), NOW())
+        VALUES (#{userId}, 0, 0, (date_trunc('second',statement_timestamp())::timestamp), (date_trunc('second',statement_timestamp())::timestamp))
+        ON CONFLICT (user_id) DO NOTHING
     </insert>
 
     <insert id="touchUserState">
         INSERT INTO sys_notification_user_state
             (user_id, content_version, attention_version, create_time, update_time)
-        VALUES (#{userId}, 1, #{attentionIncrement}, NOW(), NOW())
-        ON DUPLICATE KEY UPDATE
-            content_version = content_version + 1,
-            attention_version = attention_version + #{attentionIncrement},
-            update_time = NOW()
+        VALUES (#{userId}, 1, #{attentionIncrement}, (date_trunc('second',statement_timestamp())::timestamp), (date_trunc('second',statement_timestamp())::timestamp))
+        ON CONFLICT (user_id) DO UPDATE SET
+            content_version = sys_notification_user_state.content_version + 1,
+            attention_version = sys_notification_user_state.attention_version + #{attentionIncrement},
+            update_time = (date_trunc('second',statement_timestamp())::timestamp)
     </insert>
 
     <insert id="dismissBanner">
         INSERT INTO sys_notification_user_state
             (user_id, content_version, attention_version, dismissed_attention_version,
              dismissed_level, dismissed_time, create_time, update_time)
-        VALUES (#{userId}, 0, 0, #{attentionVersion}, #{level}, NOW(), NOW(), NOW())
-        ON DUPLICATE KEY UPDATE
-            dismissed_attention_version = GREATEST(dismissed_attention_version, #{attentionVersion}),
-            dismissed_level = #{level}, dismissed_time = NOW(), update_time = NOW()
+        VALUES (#{userId}, 0, 0, #{attentionVersion}, #{level}, (date_trunc('second',statement_timestamp())::timestamp), (date_trunc('second',statement_timestamp())::timestamp), (date_trunc('second',statement_timestamp())::timestamp))
+        ON CONFLICT (user_id) DO UPDATE SET
+            dismissed_attention_version = GREATEST(sys_notification_user_state.dismissed_attention_version, #{attentionVersion}),
+            dismissed_level = #{level}, dismissed_time = (date_trunc('second',statement_timestamp())::timestamp), update_time = (date_trunc('second',statement_timestamp())::timestamp)
     </insert>
 
     <select id="selectBusinessNotificationPage" resultMap="BusinessNotificationResult">
         SELECT * FROM sys_business_notification
-        WHERE recipient_user_id = #{userId} AND notification_status = #{activeNotificationStatus}
+        WHERE recipient_user_id = #{userId} AND notification_status = CAST(#{activeNotificationStatus} AS smallint)
         <if test="unreadOnly != null and unreadOnly">
             AND read_status = #{unreadReadStatus}
         </if>
-        ORDER BY priority DESC, active_time DESC, notification_id DESC
+        ORDER BY priority DESC NULLS LAST, active_time DESC NULLS LAST, notification_id DESC NULLS LAST
         LIMIT #{limit}
     </select>
 
     <update id="activateDueNotifications">
         UPDATE sys_business_notification n
-        SET n.notification_status = #{activeNotificationStatus}, n.active_time = NOW(), n.close_reason = NULL,
-            n.close_time = NULL, n.revision = n.revision + 1, n.update_time = NOW()
-        WHERE n.notification_status = #{pendingNotificationStatus} AND n.trigger_time &lt;= NOW()
+        SET notification_status = CAST(#{activeNotificationStatus} AS smallint), active_time = (date_trunc('second',statement_timestamp())::timestamp), close_reason = NULL,
+            close_time = NULL, revision = n.revision + 1, update_time = (date_trunc('second',statement_timestamp())::timestamp)
+        WHERE n.notification_id IN (
+          SELECT n.notification_id FROM sys_business_notification n
+          WHERE n.notification_status = CAST(#{pendingNotificationStatus} AS smallint) AND n.trigger_time &lt;= (date_trunc('second',statement_timestamp())::timestamp)
           AND EXISTS (
             SELECT 1 FROM sys_notification_rule r
             WHERE r.rule_code = n.rule_code AND r.enabled_flag = 1
@@ -271,31 +272,33 @@
           )
         ORDER BY n.trigger_time, n.notification_id
         LIMIT #{limit}
+          FOR UPDATE
+        )
     </update>
 
     <update id="markBusinessNotificationRead">
         UPDATE sys_business_notification
-        SET read_status = #{readStatus}, read_time = IF(#{readStatus} = #{readReadStatus}, NOW(), NULL), update_time = NOW()
+        SET read_status = #{readStatus}, read_time = (CASE WHEN #{readStatus} = #{readReadStatus} THEN (date_trunc('second',statement_timestamp())::timestamp) ELSE NULL END), update_time = (date_trunc('second',statement_timestamp())::timestamp)
         WHERE notification_id = #{notificationId} AND recipient_user_id = #{userId}
-          AND notification_status = #{activeNotificationStatus} AND read_status != #{readStatus}
+          AND notification_status = CAST(#{activeNotificationStatus} AS smallint) AND read_status != #{readStatus}
     </update>
 
     <update id="markAllBusinessNotificationsRead">
         UPDATE sys_business_notification
-        SET read_status = #{readReadStatus}, read_time = NOW(), update_time = NOW()
-        WHERE recipient_user_id = #{userId} AND notification_status = #{activeNotificationStatus}
+        SET read_status = #{readReadStatus}, read_time = (date_trunc('second',statement_timestamp())::timestamp), update_time = (date_trunc('second',statement_timestamp())::timestamp)
+        WHERE recipient_user_id = #{userId} AND notification_status = CAST(#{activeNotificationStatus} AS smallint)
           AND read_status = #{unreadReadStatus}
     </update>
 
-    <insert id="upsertBusinessNotification" useGeneratedKeys="true" keyProperty="notificationId">
+    <insert id="upsertBusinessNotification" useGeneratedKeys="true" keyProperty="notificationId" keyColumn="notification_id">
         INSERT INTO sys_business_notification
             (rule_code, business_type, business_id, business_key, form_key, recipient_user_id,
              recipient_name_snapshot, title, content, priority, payload_json, trigger_time,
              notification_status, active_time, read_status, revision, create_by, create_time, update_by, update_time)
         VALUES
             (#{ruleCode}, #{businessType}, #{businessId}, #{businessKey}, #{formKey}, #{recipientUserId},
-             #{recipientNameSnapshot}, #{title}, #{content}, #{priority}, #{payloadJson}, #{triggerTime},
-             #{notificationStatus}, #{activeTime}, #{params.unreadReadStatus}, 0, #{createBy}, NOW(), #{updateBy}, NOW())
+             #{recipientNameSnapshot}, #{title}, #{content}, #{priority}, CAST(#{payloadJson} AS jsonb), #{triggerTime},
+             #{notificationStatus}, #{activeTime}, #{params.unreadReadStatus}, 0, #{createBy}, (date_trunc('second',statement_timestamp())::timestamp), #{updateBy}, (date_trunc('second',statement_timestamp())::timestamp))
         <include refid="businessNotificationUpsertForEntity"/>
     </insert>
 
@@ -309,12 +312,12 @@
     <select id="selectActiveUnreadSourceRecipientIds" resultType="long">
         SELECT recipient_user_id FROM sys_business_notification
         WHERE rule_code = #{ruleCode} AND business_type = #{businessType} AND business_id = #{businessId}
-          AND notification_status = #{activeNotificationStatus} AND read_status = #{unreadReadStatus}
+          AND notification_status = CAST(#{activeNotificationStatus} AS smallint) AND read_status = #{unreadReadStatus}
     </select>
 
     <update id="closeBusinessNotifications">
         UPDATE sys_business_notification
-        SET notification_status = #{status}, close_reason = #{reason}, close_time = NOW(), update_time = NOW()
+        SET notification_status = #{status}, close_reason = #{reason}, close_time = (date_trunc('second',statement_timestamp())::timestamp), update_time = (date_trunc('second',statement_timestamp())::timestamp)
         WHERE rule_code = #{ruleCode} AND business_type = #{businessType} AND business_id = #{businessId}
           AND notification_status IN
           <foreach collection="openNotificationStatuses" item="status" open="(" separator="," close=")">#{status}</foreach>
@@ -359,122 +362,115 @@
     <select id="countWorkflowTaskColumn" resultType="int">
         SELECT COUNT(1)
         FROM information_schema.columns
-        WHERE table_schema = DATABASE()
+        WHERE table_catalog = current_database() AND table_schema = 'public'
           AND table_name = 'sys_workflow_task'
           AND column_name = #{columnName}
     </select>
 
     <select id="countWorkflowTaskIndex" resultType="int">
         SELECT COUNT(1)
-        FROM information_schema.statistics
-        WHERE table_schema = DATABASE()
-          AND table_name = 'sys_workflow_task'
-          AND index_name = #{indexName}
+        FROM pg_catalog.pg_indexes
+        WHERE schemaname = 'public'
+          AND tablename = 'sys_workflow_task'
+          AND indexname = #{indexName}
     </select>
 
     <update id="addWorkflowTaskDueSoonTimeColumn">
         ALTER TABLE sys_workflow_task
-        ADD COLUMN due_soon_time DATETIME DEFAULT NULL COMMENT '临期开始时间，按待办发出时间、节点办理时限和临期提前天数派生' AFTER due_time
+        ADD COLUMN due_soon_time timestamp(0) without time zone DEFAULT NULL;
+        COMMENT ON COLUMN sys_workflow_task.due_soon_time IS '临期开始时间，按待办发出时间、节点办理时限和临期提前天数派生'
     </update>
 
     <update id="addWorkflowTaskDeadlineRemindStageColumn">
         ALTER TABLE sys_workflow_task
-        ADD COLUMN deadline_remind_stage TINYINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '0未临期 1临期 2逾期' AFTER due_soon_time
+        ADD COLUMN deadline_remind_stage smallint NOT NULL DEFAULT 0 CHECK (deadline_remind_stage BETWEEN 0 AND 255);
+        COMMENT ON COLUMN sys_workflow_task.deadline_remind_stage IS '0未临期 1临期 2逾期'
     </update>
 
     <update id="addWorkflowTaskUserDeadlineIndex">
-        ALTER TABLE sys_workflow_task
-        ADD INDEX idx_workflow_task_user_deadline
+        CREATE INDEX idx_workflow_task_user_deadline ON sys_workflow_task
             (assignee_user_id, record_type, del_flag, task_status, notify_status, deadline_remind_stage, due_soon_time, due_time, task_id)
     </update>
 
     <update id="addWorkflowTaskRefreshDueSoonIndex">
-        ALTER TABLE sys_workflow_task
-        ADD INDEX idx_workflow_task_refresh_due_soon
+        CREATE INDEX idx_workflow_task_refresh_due_soon ON sys_workflow_task
             (notify_status, task_status, record_type, del_flag, due_soon_time, due_time, task_id)
     </update>
 
     <update id="addWorkflowTaskRefreshDueIndex">
-        ALTER TABLE sys_workflow_task
-        ADD INDEX idx_workflow_task_refresh_due
+        CREATE INDEX idx_workflow_task_refresh_due ON sys_workflow_task
             (notify_status, task_status, record_type, del_flag, due_time, task_id)
     </update>
 
     <sql id="materialNotificationChange">
         sys_business_notification.notification_status IN
         <foreach collection="closedNotificationStatuses" item="status" open="(" separator="," close=")">#{status}</foreach>
-        OR NOT (sys_business_notification.title &lt;=&gt; VALUES(title))
-        OR NOT (sys_business_notification.content &lt;=&gt; VALUES(content))
-        OR NOT (sys_business_notification.trigger_time &lt;=&gt; VALUES(trigger_time))
-        OR sys_business_notification.priority != VALUES(priority)
-        OR sys_business_notification.notification_status != VALUES(notification_status)
+        OR NOT (sys_business_notification.title IS NOT DISTINCT FROM EXCLUDED.title)
+        OR NOT (sys_business_notification.content IS NOT DISTINCT FROM EXCLUDED.content)
+        OR NOT (sys_business_notification.trigger_time IS NOT DISTINCT FROM EXCLUDED.trigger_time)
+        OR sys_business_notification.priority != EXCLUDED.priority
+        OR sys_business_notification.notification_status != EXCLUDED.notification_status
     </sql>
 
     <sql id="materialNotificationChangeForEntity">
         sys_business_notification.notification_status IN
         <foreach collection="params.closedNotificationStatuses" item="status" open="(" separator="," close=")">#{status}</foreach>
-        OR NOT (sys_business_notification.title &lt;=&gt; VALUES(title))
-        OR NOT (sys_business_notification.content &lt;=&gt; VALUES(content))
-        OR NOT (sys_business_notification.trigger_time &lt;=&gt; VALUES(trigger_time))
-        OR sys_business_notification.priority != VALUES(priority)
-        OR sys_business_notification.notification_status != VALUES(notification_status)
+        OR NOT (sys_business_notification.title IS NOT DISTINCT FROM EXCLUDED.title)
+        OR NOT (sys_business_notification.content IS NOT DISTINCT FROM EXCLUDED.content)
+        OR NOT (sys_business_notification.trigger_time IS NOT DISTINCT FROM EXCLUDED.trigger_time)
+        OR sys_business_notification.priority != EXCLUDED.priority
+        OR sys_business_notification.notification_status != EXCLUDED.notification_status
     </sql>
 
     <sql id="businessNotificationUpsert">
-        ON DUPLICATE KEY UPDATE
-          update_time = IF(<include refid="materialNotificationChange"/>, NOW(), sys_business_notification.update_time),
-          revision = sys_business_notification.revision + IF(<include refid="materialNotificationChange"/>, 1, 0),
-          read_status = IF(<include refid="materialNotificationChange"/>, #{unreadReadStatus}, sys_business_notification.read_status),
-          read_time = IF(<include refid="materialNotificationChange"/>, NULL, sys_business_notification.read_time),
-          title = VALUES(title), content = VALUES(content), priority = VALUES(priority),
-          payload_json = VALUES(payload_json), trigger_time = VALUES(trigger_time),
-          active_time = IF(VALUES(notification_status) = #{activeNotificationStatus},
-            IF(sys_business_notification.notification_status IN
-              <foreach collection="closedNotificationStatuses" item="status" open="(" separator="," close=")">#{status}</foreach>, NOW(),
-              COALESCE(sys_business_notification.active_time, NOW())), NULL),
-          notification_status = VALUES(notification_status),
+        ON CONFLICT (rule_code, business_key, recipient_user_id) DO UPDATE SET
+          update_time = (CASE WHEN <include refid="materialNotificationChange"/> THEN (date_trunc('second',statement_timestamp())::timestamp) ELSE sys_business_notification.update_time END),
+          revision = sys_business_notification.revision + (CASE WHEN <include refid="materialNotificationChange"/> THEN 1 ELSE 0 END),
+          read_status = (CASE WHEN <include refid="materialNotificationChange"/> THEN #{unreadReadStatus} ELSE sys_business_notification.read_status END),
+          read_time = (CASE WHEN <include refid="materialNotificationChange"/> THEN NULL ELSE sys_business_notification.read_time END),
+          title = EXCLUDED.title, content = EXCLUDED.content, priority = EXCLUDED.priority,
+          payload_json = EXCLUDED.payload_json, trigger_time = EXCLUDED.trigger_time,
+          active_time = (CASE WHEN EXCLUDED.notification_status = CAST(#{activeNotificationStatus} AS smallint) THEN (CASE WHEN sys_business_notification.notification_status IN
+              <foreach collection="closedNotificationStatuses" item="status" open="(" separator="," close=")">#{status}</foreach> THEN (date_trunc('second',statement_timestamp())::timestamp) ELSE COALESCE(sys_business_notification.active_time, (date_trunc('second',statement_timestamp())::timestamp)) END) ELSE NULL END),
+          notification_status = EXCLUDED.notification_status,
           close_reason = NULL, close_time = NULL, update_by = 'reconcile'
     </sql>
 
     <sql id="businessNotificationUpsertForEntity">
-        ON DUPLICATE KEY UPDATE
-          update_time = IF(<include refid="materialNotificationChangeForEntity"/>, NOW(), sys_business_notification.update_time),
-          revision = sys_business_notification.revision + IF(<include refid="materialNotificationChangeForEntity"/>, 1, 0),
-          read_status = IF(<include refid="materialNotificationChangeForEntity"/>, #{params.unreadReadStatus}, sys_business_notification.read_status),
-          read_time = IF(<include refid="materialNotificationChangeForEntity"/>, NULL, sys_business_notification.read_time),
-          title = VALUES(title), content = VALUES(content), priority = VALUES(priority),
-          payload_json = VALUES(payload_json), trigger_time = VALUES(trigger_time),
-          active_time = IF(VALUES(notification_status) = #{params.activeNotificationStatus},
-            IF(sys_business_notification.notification_status IN
-              <foreach collection="params.closedNotificationStatuses" item="status" open="(" separator="," close=")">#{status}</foreach>, NOW(),
-              COALESCE(sys_business_notification.active_time, NOW())), NULL),
-          notification_status = VALUES(notification_status),
+        ON CONFLICT (rule_code, business_key, recipient_user_id) DO UPDATE SET
+          update_time = (CASE WHEN <include refid="materialNotificationChangeForEntity"/> THEN (date_trunc('second',statement_timestamp())::timestamp) ELSE sys_business_notification.update_time END),
+          revision = sys_business_notification.revision + (CASE WHEN <include refid="materialNotificationChangeForEntity"/> THEN 1 ELSE 0 END),
+          read_status = (CASE WHEN <include refid="materialNotificationChangeForEntity"/> THEN #{params.unreadReadStatus} ELSE sys_business_notification.read_status END),
+          read_time = (CASE WHEN <include refid="materialNotificationChangeForEntity"/> THEN NULL ELSE sys_business_notification.read_time END),
+          title = EXCLUDED.title, content = EXCLUDED.content, priority = EXCLUDED.priority,
+          payload_json = EXCLUDED.payload_json, trigger_time = EXCLUDED.trigger_time,
+          active_time = (CASE WHEN EXCLUDED.notification_status = #{params.activeNotificationStatus} THEN (CASE WHEN sys_business_notification.notification_status IN
+              <foreach collection="params.closedNotificationStatuses" item="status" open="(" separator="," close=")">#{status}</foreach> THEN (date_trunc('second',statement_timestamp())::timestamp) ELSE COALESCE(sys_business_notification.active_time, (date_trunc('second',statement_timestamp())::timestamp)) END) ELSE NULL END),
+          notification_status = EXCLUDED.notification_status,
           close_reason = NULL, close_time = NULL, update_by = 'reconcile'
     </sql>
 
     <sql id="internalAdvanceTriggerTime">
-        TIMESTAMP(DATE(p.notice_date), COALESCE(r.send_time, '08:00:00'))
+        (CAST(DATE(p.notice_date) AS date) + CAST(COALESCE(r.send_time, '08:00:00') AS time))
     </sql>
 
     <sql id="dueSoonTriggerTime">
-        TIMESTAMP(DATE_SUB(DATE(p.planned_witness_date), INTERVAL r.advance_days DAY), '00:00:00')
+        (CAST((CAST(DATE(p.planned_witness_date) AS timestamp) - CAST(r.advance_days AS double precision) * INTERVAL '1 day') AS date) + CAST('00:00:00' AS time))
     </sql>
 
     <sql id="unlinkedAdvanceDays">
-        IF(p.source_type = 0 OR COALESCE(p.project_name, '') LIKE '%核电%'
+        (CASE WHEN p.source_type = 0 OR COALESCE(p.project_name, '') LIKE '%核电%'
           OR COALESCE(p.project_name, '') LIKE '%广核%'
           OR COALESCE(p.project_name, '') LIKE '%中核%'
-          OR COALESCE(p.project_name, '') LIKE '%华龙%',
-          r.nuclear_days, r.conventional_days)
+          OR COALESCE(p.project_name, '') LIKE '%华龙%' THEN r.nuclear_days ELSE r.conventional_days END)
     </sql>
 
     <sql id="areaConfirmTriggerTime">
-        TIMESTAMP(DATE_SUB(DATE(p.notice_date), INTERVAL GREATEST(COALESCE(a.advance_days, 0), 0) DAY),
-          COALESCE(w.send_time, '00:00:00'))
+        (CAST((CAST(DATE(p.notice_date) AS timestamp) - CAST(GREATEST(COALESCE(a.advance_days, 0), 0) AS double precision) * INTERVAL '1 day') AS date) + CAST(COALESCE(w.send_time, '00:00:00') AS time))
     </sql>
 
     <sql id="workflowTaskDeadlineDays">
-        GREATEST(DATEDIFF(DATE(t.due_time), DATE(t.notify_time)) - 1, 0)
+        GREATEST((CAST(DATE(t.due_time) AS date) - CAST(DATE(t.notify_time) AS date)) - 1, 0)
     </sql>
 
     <sql id="workflowTaskDueSoonFromParamNotify">
@@ -484,10 +480,7 @@
           THEN CASE
                WHEN r.advance_days &gt;= <include refid="workflowTaskDeadlineDays"/>
                THEN #{notifyTime}
-               ELSE TIMESTAMP(DATE_SUB(
-                    DATE(TIMESTAMP(DATE_ADD(DATE(#{notifyTime}),
-                      INTERVAL <include refid="workflowTaskDeadlineDays"/> + 1 DAY))),
-                    INTERVAL r.advance_days DAY))
+               ELSE CAST((CAST(DATE(CAST((CAST(DATE(#{notifyTime}) AS timestamp) + CAST(<include refid="workflowTaskDeadlineDays"/> + 1 AS double precision) * INTERVAL '1 day') AS timestamp)) AS timestamp) - CAST(r.advance_days AS double precision) * INTERVAL '1 day') AS timestamp)
                END
           ELSE NULL END
     </sql>
@@ -499,10 +492,7 @@
           THEN CASE
                WHEN r.advance_days &gt;= <include refid="workflowTaskDeadlineDays"/>
                THEN <include refid="areaConfirmTriggerTime"/>
-               ELSE TIMESTAMP(DATE_SUB(
-                    DATE(TIMESTAMP(DATE_ADD(DATE(<include refid="areaConfirmTriggerTime"/>),
-                      INTERVAL <include refid="workflowTaskDeadlineDays"/> + 1 DAY))),
-                    INTERVAL r.advance_days DAY))
+               ELSE CAST((CAST(DATE(CAST((CAST(DATE(<include refid="areaConfirmTriggerTime"/>) AS timestamp) + CAST(<include refid="workflowTaskDeadlineDays"/> + 1 AS double precision) * INTERVAL '1 day') AS timestamp)) AS timestamp) - CAST(r.advance_days AS double precision) * INTERVAL '1 day') AS timestamp)
                END
           ELSE NULL END
     </sql>
@@ -512,15 +502,14 @@
           (rule_code, business_type, business_id, business_key, form_key, recipient_user_id,
            recipient_name_snapshot, title, content, priority, payload_json, trigger_time,
            notification_status, active_time, read_status, revision, create_by, create_time, update_by, update_time)
-        SELECT r.rule_code, 'INTERNAL_WITNESS_PLAN', p.plan_id, CAST(p.plan_id AS CHAR), 5,
+        SELECT r.rule_code, 'INTERNAL_WITNESS_PLAN', p.plan_id, CAST(p.plan_id AS text), 5,
                p.owner_user_id, COALESCE(u.nick_name, ''), '见证计划提前通知',
-               CONCAT('工号 ', COALESCE(p.job_no, '-'), ' 的厂内见证计划即将到达通知时刻。'),
-               0, JSON_OBJECT('planId', p.plan_id, 'jobNo', p.job_no, 'projectName', p.project_name),
+               (CAST('工号 ' AS text) || CAST(COALESCE(p.job_no, '-') AS text) || CAST(' 的厂内见证计划即将到达通知时刻。' AS text)),
+               0, jsonb_build_object('planId', p.plan_id, 'jobNo', p.job_no, 'projectName', p.project_name),
                <include refid="internalAdvanceTriggerTime"/>,
-               IF(<include refid="internalAdvanceTriggerTime"/> &lt;= NOW(),
-                 #{activeNotificationStatus}, #{pendingNotificationStatus}),
-               IF(<include refid="internalAdvanceTriggerTime"/> &lt;= NOW(), NOW(), NULL),
-               #{unreadReadStatus}, 0, 'reconcile', NOW(), 'reconcile', NOW()
+               (CASE WHEN <include refid="internalAdvanceTriggerTime"/> &lt;= (date_trunc('second',statement_timestamp())::timestamp) THEN CAST(#{activeNotificationStatus} AS smallint) ELSE CAST(#{pendingNotificationStatus} AS smallint) END),
+               (CASE WHEN <include refid="internalAdvanceTriggerTime"/> &lt;= (date_trunc('second',statement_timestamp())::timestamp) THEN (date_trunc('second',statement_timestamp())::timestamp) ELSE NULL END),
+               #{unreadReadStatus}, 0, 'reconcile', (date_trunc('second',statement_timestamp())::timestamp), 'reconcile', (date_trunc('second',statement_timestamp())::timestamp)
         FROM sf_internal_witness_plan p
         INNER JOIN sys_notification_rule r ON r.rule_code = 'WITNESS_ADVANCE_INTERNAL' AND r.enabled_flag = 1
         INNER JOIN sys_user u ON u.user_id = p.owner_user_id AND u.status = '0' AND u.del_flag = '0'
@@ -533,24 +522,27 @@
 
     <update id="closeInvalidInternalAdvance">
         UPDATE sys_business_notification n
-        LEFT JOIN sf_internal_witness_plan p ON p.plan_id = n.business_id AND p.del_flag = '0'
-        LEFT JOIN sys_notification_rule r ON r.rule_code = n.rule_code
-        SET n.notification_status = #{cancelledNotificationStatus}, n.close_reason = '计划状态或通知条件已变化',
-            n.close_time = NOW(), n.update_time = NOW()
-        WHERE n.rule_code = 'WITNESS_ADVANCE_INTERNAL' AND n.notification_status IN
+        SET notification_status = #{cancelledNotificationStatus}, close_reason = '计划状态或通知条件已变化',
+            close_time = (date_trunc('second',statement_timestamp())::timestamp), update_time = (date_trunc('second',statement_timestamp())::timestamp)
+
+        FROM sys_business_notification migration_source
+        LEFT JOIN sf_internal_witness_plan p ON p.plan_id = migration_source.business_id AND p.del_flag = '0'
+        LEFT JOIN sys_notification_rule r ON r.rule_code = migration_source.rule_code
+
+        WHERE n.notification_id = migration_source.notification_id AND ( n.rule_code = 'WITNESS_ADVANCE_INTERNAL' AND n.notification_status IN
           <foreach collection="openNotificationStatuses" item="status" open="(" separator="," close=")">#{status}</foreach>
           <if test="businessId != null">AND n.business_id = #{businessId}</if>
           AND (r.enabled_flag != 1 OR p.plan_id IS NULL OR p.plan_status NOT IN
                <foreach collection="internalAdvancePlanStatuses" item="status" open="(" separator="," close=")">#{status}</foreach>
-               OR p.notice_date IS NULL OR NOT (p.owner_user_id &lt;=&gt; n.recipient_user_id)
+               OR p.notice_date IS NULL OR NOT (p.owner_user_id IS NOT DISTINCT FROM n.recipient_user_id)
                OR NOT EXISTS (SELECT 1 FROM sys_user u WHERE u.user_id = n.recipient_user_id
-                              AND u.status = '0' AND u.del_flag = '0'))
+                              AND u.status = '0' AND u.del_flag = '0')))
     </update>
 
     <update id="closeLegacySupplierAdvanceNotifications">
         UPDATE sys_business_notification n
-        SET n.notification_status = #{cancelledNotificationStatus}, n.close_reason = '供方提前通知规则已停用',
-            n.close_time = NOW(), n.update_time = NOW()
+        SET notification_status = #{cancelledNotificationStatus}, close_reason = '供方提前通知规则已停用',
+            close_time = (date_trunc('second',statement_timestamp())::timestamp), update_time = (date_trunc('second',statement_timestamp())::timestamp)
         WHERE n.rule_code = 'WITNESS_ADVANCE_SUPPLIER' AND n.notification_status IN
           <foreach collection="openNotificationStatuses" item="status" open="(" separator="," close=")">#{status}</foreach>
           <if test="businessId != null">AND n.business_id = #{businessId}</if>
@@ -558,8 +550,8 @@
 
     <update id="closeLegacyDueSoonBusinessNotifications">
         UPDATE sys_business_notification n
-        SET n.notification_status = #{cancelledNotificationStatus}, n.close_reason = '流程待办临期已改由任务字段计算',
-            n.close_time = NOW(), n.update_time = NOW()
+        SET notification_status = #{cancelledNotificationStatus}, close_reason = '流程待办临期已改由任务字段计算',
+            close_time = (date_trunc('second',statement_timestamp())::timestamp), update_time = (date_trunc('second',statement_timestamp())::timestamp)
         WHERE n.rule_code = 'TODO_DUE_SOON'
           AND n.business_type IN ('INTERNAL_WITNESS_PLAN', 'SUPPLIER_WITNESS_PLAN')
           AND n.notification_status IN
@@ -572,18 +564,14 @@
           (rule_code, business_type, business_id, business_key, form_key, recipient_user_id,
            recipient_name_snapshot, title, content, priority, payload_json, trigger_time,
            notification_status, active_time, read_status, revision, create_by, create_time, update_by, update_time)
-        SELECT r.rule_code, 'INTERNAL_WITNESS_PLAN', p.plan_id, CAST(p.plan_id AS CHAR), 5,
+        SELECT r.rule_code, 'INTERNAL_WITNESS_PLAN', p.plan_id, CAST(p.plan_id AS text), 5,
                p.owner_user_id, COALESCE(u.nick_name, ''), '未关联通知单预警',
-               CONCAT('工号 ', COALESCE(p.job_no, '-'), ' 的厂内见证计划尚未关联通知单。'),
-               2, JSON_OBJECT('planId', p.plan_id, 'jobNo', p.job_no, 'projectName', p.project_name),
-               TIMESTAMP(DATE_SUB(DATE(p.planned_witness_date), INTERVAL
-                 <include refid="unlinkedAdvanceDays"/> DAY), COALESCE(w.send_time, '08:00:00')),
-               IF(TIMESTAMP(DATE_SUB(DATE(p.planned_witness_date), INTERVAL
-                 <include refid="unlinkedAdvanceDays"/> DAY), COALESCE(w.send_time, '08:00:00')) &lt;= NOW(),
-                 #{activeNotificationStatus}, #{pendingNotificationStatus}),
-               IF(TIMESTAMP(DATE_SUB(DATE(p.planned_witness_date), INTERVAL
-                 <include refid="unlinkedAdvanceDays"/> DAY), COALESCE(w.send_time, '08:00:00')) &lt;= NOW(), NOW(), NULL),
-               #{unreadReadStatus}, 0, 'reconcile', NOW(), 'reconcile', NOW()
+               (CAST('工号 ' AS text) || CAST(COALESCE(p.job_no, '-') AS text) || CAST(' 的厂内见证计划尚未关联通知单。' AS text)),
+               2, jsonb_build_object('planId', p.plan_id, 'jobNo', p.job_no, 'projectName', p.project_name),
+               (CAST((CAST(DATE(p.planned_witness_date) AS timestamp) - CAST(<include refid="unlinkedAdvanceDays"/> AS double precision) * INTERVAL '1 day') AS date) + CAST(COALESCE(w.send_time, '08:00:00') AS time)),
+               (CASE WHEN (CAST((CAST(DATE(p.planned_witness_date) AS timestamp) - CAST(<include refid="unlinkedAdvanceDays"/> AS double precision) * INTERVAL '1 day') AS date) + CAST(COALESCE(w.send_time, '08:00:00') AS time)) &lt;= (date_trunc('second',statement_timestamp())::timestamp) THEN CAST(#{activeNotificationStatus} AS smallint) ELSE CAST(#{pendingNotificationStatus} AS smallint) END),
+               (CASE WHEN (CAST((CAST(DATE(p.planned_witness_date) AS timestamp) - CAST(<include refid="unlinkedAdvanceDays"/> AS double precision) * INTERVAL '1 day') AS date) + CAST(COALESCE(w.send_time, '08:00:00') AS time)) &lt;= (date_trunc('second',statement_timestamp())::timestamp) THEN (date_trunc('second',statement_timestamp())::timestamp) ELSE NULL END),
+               #{unreadReadStatus}, 0, 'reconcile', (date_trunc('second',statement_timestamp())::timestamp), 'reconcile', (date_trunc('second',statement_timestamp())::timestamp)
         FROM sf_internal_witness_plan p
         INNER JOIN sys_notification_rule r ON r.rule_code = 'IWP_UNLINKED_NOTICE' AND r.enabled_flag = 1
         LEFT JOIN sys_notification_rule w ON w.rule_code = 'WITNESS_ADVANCE_INTERNAL'
@@ -599,19 +587,22 @@
 
     <update id="closeInvalidUnlinkedNotice">
         UPDATE sys_business_notification n
-        LEFT JOIN sf_internal_witness_plan p ON p.plan_id = n.business_id AND p.del_flag = '0'
-        LEFT JOIN sys_notification_rule r ON r.rule_code = n.rule_code
-        SET n.notification_status = #{resolvedNotificationStatus}, n.close_reason = '通知单已关联或计划状态已变化',
-            n.close_time = NOW(), n.update_time = NOW()
-        WHERE n.rule_code = 'IWP_UNLINKED_NOTICE' AND n.notification_status IN
+        SET notification_status = #{resolvedNotificationStatus}, close_reason = '通知单已关联或计划状态已变化',
+            close_time = (date_trunc('second',statement_timestamp())::timestamp), update_time = (date_trunc('second',statement_timestamp())::timestamp)
+
+        FROM sys_business_notification migration_source
+        LEFT JOIN sf_internal_witness_plan p ON p.plan_id = migration_source.business_id AND p.del_flag = '0'
+        LEFT JOIN sys_notification_rule r ON r.rule_code = migration_source.rule_code
+
+        WHERE n.notification_id = migration_source.notification_id AND ( n.rule_code = 'IWP_UNLINKED_NOTICE' AND n.notification_status IN
           <foreach collection="openNotificationStatuses" item="status" open="(" separator="," close=")">#{status}</foreach>
           <if test="businessId != null">AND n.business_id = #{businessId}</if>
           AND (r.enabled_flag != 1 OR p.plan_id IS NULL OR p.plan_status != #{unlinkedNoticePlanStatus}
-               OR NOT (p.owner_user_id &lt;=&gt; n.recipient_user_id)
+               OR NOT (p.owner_user_id IS NOT DISTINCT FROM n.recipient_user_id)
                OR EXISTS (
                  SELECT 1 FROM sf_witness_notice wn
                  WHERE wn.internal_plan_id = p.plan_id AND wn.del_flag = '0' AND wn.status != 3
-               ))
+               )))
     </update>
 
     <insert id="reconcileAgreementUnsigned">
@@ -619,14 +610,14 @@
           (rule_code, business_type, business_id, business_key, form_key, recipient_user_id,
            recipient_name_snapshot, title, content, priority, payload_json, trigger_time,
            notification_status, active_time, read_status, revision, create_by, create_time, update_by, update_time)
-        SELECT r.rule_code, 'SUPERVISION_AGREEMENT', a.agreement_id, CAST(a.agreement_id AS CHAR), NULL,
+        SELECT r.rule_code, 'SUPERVISION_AGREEMENT', a.agreement_id, CAST(a.agreement_id AS text), NULL,
                rr.user_id, COALESCE(u.nick_name, rr.user_name_snapshot), '监造协议未签订预警',
-               CONCAT('工号 ', COALESCE(a.factory_job_no_capacity, '-'), ' 的监造协议尚未完成签订。'),
-               2, JSON_OBJECT('agreementId', a.agreement_id, 'projectName', a.project_name),
-               NOW(), #{activeNotificationStatus}, NOW(), #{unreadReadStatus}, 0, 'reconcile', NOW(), 'reconcile', NOW()
+               (CAST('工号 ' AS text) || CAST(COALESCE(a.factory_job_no_capacity, '-') AS text) || CAST(' 的监造协议尚未完成签订。' AS text)),
+               2, jsonb_build_object('agreementId', a.agreement_id, 'projectName', a.project_name),
+               (date_trunc('second',statement_timestamp())::timestamp), CAST(#{activeNotificationStatus} AS smallint), (date_trunc('second',statement_timestamp())::timestamp), #{unreadReadStatus}, 0, 'reconcile', (date_trunc('second',statement_timestamp())::timestamp), 'reconcile', (date_trunc('second',statement_timestamp())::timestamp)
         FROM sf_supervision_agreement a
         INNER JOIN sys_notification_rule r ON r.rule_code = 'AGREEMENT_UNSIGNED' AND r.enabled_flag = 1
-        INNER JOIN sys_notification_rule_recipient rr ON rr.rule_id = r.rule_id AND rr.active_flag = 1
+        INNER JOIN sys_notification_rule_recipient rr ON rr.rule_id = r.rule_id AND rr.active_flag = '1'
         INNER JOIN sys_user u ON u.user_id = rr.user_id AND u.status = '0' AND u.del_flag = '0'
         WHERE a.del_flag = '0' AND a.decompose_status IN
         <foreach collection="agreementRiskDecomposeStatuses" item="status" open="(" separator="," close=")">#{status}</foreach>
@@ -634,18 +625,21 @@
           AND EXISTS (
             SELECT 1 FROM sys_dict_data d
             WHERE d.dict_type = 'sf_agreement_risk_status' AND d.status = '0'
-              AND d.del_flag = '0' AND CAST(d.dict_value AS UNSIGNED) = a.agreement_status
+              AND d.del_flag = '0' AND sfjz_mysql_unsigned(d.dict_value) = a.agreement_status
           )
         <include refid="businessNotificationUpsert"/>
     </insert>
 
     <update id="closeInvalidAgreementUnsigned">
         UPDATE sys_business_notification n
-        LEFT JOIN sf_supervision_agreement a ON a.agreement_id = n.business_id AND a.del_flag = '0'
-        LEFT JOIN sys_notification_rule r ON r.rule_code = n.rule_code
-        SET n.notification_status = #{resolvedNotificationStatus}, n.close_reason = '协议已签订或风险条件已消失',
-            n.close_time = NOW(), n.update_time = NOW()
-        WHERE n.rule_code = 'AGREEMENT_UNSIGNED' AND n.notification_status IN
+        SET notification_status = #{resolvedNotificationStatus}, close_reason = '协议已签订或风险条件已消失',
+            close_time = (date_trunc('second',statement_timestamp())::timestamp), update_time = (date_trunc('second',statement_timestamp())::timestamp)
+
+        FROM sys_business_notification migration_source
+        LEFT JOIN sf_supervision_agreement a ON a.agreement_id = migration_source.business_id AND a.del_flag = '0'
+        LEFT JOIN sys_notification_rule r ON r.rule_code = migration_source.rule_code
+
+        WHERE n.notification_id = migration_source.notification_id AND ( n.rule_code = 'AGREEMENT_UNSIGNED' AND n.notification_status IN
           <foreach collection="openNotificationStatuses" item="status" open="(" separator="," close=")">#{status}</foreach>
           <if test="businessId != null">AND n.business_id = #{businessId}</if>
           AND (r.enabled_flag != 1 OR a.agreement_id IS NULL OR a.decompose_status NOT IN
@@ -653,14 +647,14 @@
                OR NOT EXISTS (
                  SELECT 1 FROM sys_notification_rule_recipient rr
                  INNER JOIN sys_user u ON u.user_id = rr.user_id AND u.status = '0' AND u.del_flag = '0'
-                 WHERE rr.rule_id = r.rule_id AND rr.active_flag = 1
+                 WHERE rr.rule_id = r.rule_id AND rr.active_flag = '1'
                    AND rr.user_id = n.recipient_user_id
                )
                OR NOT EXISTS (
                  SELECT 1 FROM sys_dict_data d WHERE d.dict_type = 'sf_agreement_risk_status'
                    AND d.status = '0' AND d.del_flag = '0'
-                   AND CAST(d.dict_value AS UNSIGNED) = a.agreement_status
-               ))
+                   AND sfjz_mysql_unsigned(d.dict_value) = a.agreement_status
+               )))
     </update>
 
     <insert id="reconcileDqtUpload">
@@ -668,16 +662,16 @@
           (rule_code, business_type, business_id, business_key, form_key, recipient_user_id,
            recipient_name_snapshot, title, content, priority, payload_json, trigger_time,
            notification_status, active_time, read_status, revision, create_by, create_time, update_by, update_time)
-        SELECT r.rule_code, 'DQT_UPLOAD', d.upload_id, CAST(d.upload_id AS CHAR), 1,
+        SELECT r.rule_code, 'DQT_UPLOAD', d.upload_id, CAST(d.upload_id AS text), 1,
                rr.user_id, COALESCE(u.nick_name, rr.user_name_snapshot), '电气通上传提醒',
-               CONCAT('项目 ', COALESCE(d.source_project_name, '-'), ' 有新的电气通资料待处理。'),
-               0, JSON_OBJECT('uploadId', d.upload_id, 'sourceProjectName', d.source_project_name),
-               COALESCE(d.create_time, NOW()), #{activeNotificationStatus}, COALESCE(d.create_time, NOW()),
+               (CAST('项目 ' AS text) || CAST(COALESCE(d.source_project_name, '-') AS text) || CAST(' 有新的电气通资料待处理。' AS text)),
+               0, jsonb_build_object('uploadId', d.upload_id, 'sourceProjectName', d.source_project_name),
+               COALESCE(d.create_time, (date_trunc('second',statement_timestamp())::timestamp)), CAST(#{activeNotificationStatus} AS smallint), COALESCE(d.create_time, (date_trunc('second',statement_timestamp())::timestamp)),
                #{unreadReadStatus}, 0,
-               'reconcile', NOW(), 'reconcile', NOW()
+               'reconcile', (date_trunc('second',statement_timestamp())::timestamp), 'reconcile', (date_trunc('second',statement_timestamp())::timestamp)
         FROM sf_dqt_upload_record d
         INNER JOIN sys_notification_rule r ON r.rule_code = 'DQT_UPLOAD' AND r.enabled_flag = 1
-        INNER JOIN sys_notification_rule_recipient rr ON rr.rule_id = r.rule_id AND rr.active_flag = 1
+        INNER JOIN sys_notification_rule_recipient rr ON rr.rule_id = r.rule_id AND rr.active_flag = '1'
         INNER JOIN sys_user u ON u.user_id = rr.user_id AND u.status = '0' AND u.del_flag = '0'
         WHERE d.del_flag = '0' AND d.process_status = #{dqtPendingProcessStatus}
         <if test="businessId != null">AND d.upload_id = #{businessId}</if>
@@ -686,44 +680,50 @@
 
     <update id="closeInvalidDqtUpload">
         UPDATE sys_business_notification n
-        LEFT JOIN sf_dqt_upload_record d ON d.upload_id = n.business_id AND d.del_flag = '0'
-        LEFT JOIN sys_notification_rule r ON r.rule_code = n.rule_code
-        SET n.notification_status = #{resolvedNotificationStatus}, n.close_reason = '上传记录已处理',
-            n.close_time = NOW(), n.update_time = NOW()
-        WHERE n.rule_code = 'DQT_UPLOAD' AND n.notification_status IN
+        SET notification_status = #{resolvedNotificationStatus}, close_reason = '上传记录已处理',
+            close_time = (date_trunc('second',statement_timestamp())::timestamp), update_time = (date_trunc('second',statement_timestamp())::timestamp)
+
+        FROM sys_business_notification migration_source
+        LEFT JOIN sf_dqt_upload_record d ON d.upload_id = migration_source.business_id AND d.del_flag = '0'
+        LEFT JOIN sys_notification_rule r ON r.rule_code = migration_source.rule_code
+
+        WHERE n.notification_id = migration_source.notification_id AND ( n.rule_code = 'DQT_UPLOAD' AND n.notification_status IN
           <foreach collection="openNotificationStatuses" item="status" open="(" separator="," close=")">#{status}</foreach>
           <if test="businessId != null">AND n.business_id = #{businessId}</if>
           AND (r.enabled_flag != 1 OR d.upload_id IS NULL OR d.process_status != #{dqtPendingProcessStatus}
               OR NOT EXISTS (
                 SELECT 1 FROM sys_notification_rule_recipient rr
                 INNER JOIN sys_user u ON u.user_id = rr.user_id AND u.status = '0' AND u.del_flag = '0'
-                WHERE rr.rule_id = r.rule_id AND rr.active_flag = 1
+                WHERE rr.rule_id = r.rule_id AND rr.active_flag = '1'
                   AND rr.user_id = n.recipient_user_id
-              ))
+              )))
     </update>
 
     <update id="syncAgreementRemindStatus">
         UPDATE sf_supervision_agreement a
-        LEFT JOIN (
-          SELECT DISTINCT business_id
-          FROM sys_business_notification
-          WHERE rule_code = 'AGREEMENT_UNSIGNED' AND notification_status = #{activeNotificationStatus}
-        ) n ON n.business_id = a.agreement_id
-        SET a.remind_status = CASE
+        SET remind_status = CASE
               WHEN n.business_id IS NOT NULL THEN #{agreementRemindSentStatus}
               WHEN COALESCE(a.remind_status, #{agreementRemindPendingStatus}) = #{agreementRemindSentStatus}
                 THEN #{agreementRemindHandledStatus}
               ELSE COALESCE(a.remind_status, #{agreementRemindPendingStatus})
             END,
-            a.update_time = NOW()
-        WHERE a.del_flag = '0'
+            update_time = (date_trunc('second',statement_timestamp())::timestamp)
+
+        FROM sf_supervision_agreement migration_source
+        LEFT JOIN (
+          SELECT DISTINCT business_id
+          FROM sys_business_notification
+          WHERE rule_code = 'AGREEMENT_UNSIGNED' AND notification_status = CAST(#{activeNotificationStatus} AS smallint)
+        ) n ON n.business_id = migration_source.agreement_id
+
+        WHERE a.agreement_id = migration_source.agreement_id AND ( a.del_flag = '0'
           <if test="businessId != null">AND a.agreement_id = #{businessId}</if>
           AND COALESCE(a.remind_status, #{agreementRemindPendingStatus}) != CASE
                 WHEN n.business_id IS NOT NULL THEN #{agreementRemindSentStatus}
                 WHEN COALESCE(a.remind_status, #{agreementRemindPendingStatus}) = #{agreementRemindSentStatus}
                   THEN #{agreementRemindHandledStatus}
                 ELSE COALESCE(a.remind_status, #{agreementRemindPendingStatus})
-              END
+              END)
     </update>
 
     <select id="selectChangedRecipientIds" resultType="long">
@@ -732,27 +732,31 @@
 
     <select id="selectChangedAttentionRecipientIds" resultType="long">
         SELECT DISTINCT recipient_user_id FROM sys_business_notification
-        WHERE update_time &gt;= #{since} AND notification_status = #{activeNotificationStatus}
+        WHERE update_time &gt;= #{since} AND notification_status = CAST(#{activeNotificationStatus} AS smallint)
           AND read_status = #{unreadReadStatus}
     </select>
 
     <update id="activateDueWorkflowTasks">
         UPDATE sys_workflow_task
-        SET notify_status = #{activeNotifyStatus}, update_time = NOW()
-        WHERE notify_status = #{waitingNotifyStatus} AND task_status = #{pendingTaskStatus}
-          AND notify_time &lt;= NOW() AND del_flag = '0'
+        SET notify_status = #{activeNotifyStatus}, update_time = (date_trunc('second',statement_timestamp())::timestamp)
+        WHERE task_id IN (
+          SELECT task_id FROM sys_workflow_task
+          WHERE notify_status = #{waitingNotifyStatus} AND task_status = #{pendingTaskStatus}
+          AND notify_time &lt;= (date_trunc('second',statement_timestamp())::timestamp) AND del_flag = '0'
         ORDER BY notify_time, task_id
         LIMIT #{limit}
+          FOR UPDATE
+        )
     </update>
 
     <update id="updateDeadlineReminderStages">
         UPDATE sys_workflow_task t
-        SET t.deadline_remind_stage = CASE
-              WHEN t.due_time &lt;= NOW() THEN #{deadlineStageOverdue}
-              WHEN t.due_soon_time IS NOT NULL AND t.due_soon_time &lt;= NOW()
-                   AND t.due_time &gt; NOW() THEN #{deadlineStageSoon}
-              ELSE #{deadlineStageNormal} END,
-            t.update_time = NOW()
+        SET deadline_remind_stage = CASE
+              WHEN t.due_time &lt;= (date_trunc('second',statement_timestamp())::timestamp) THEN CAST(#{deadlineStageOverdue} AS smallint)
+              WHEN t.due_soon_time IS NOT NULL AND t.due_soon_time &lt;= (date_trunc('second',statement_timestamp())::timestamp)
+                   AND t.due_time &gt; (date_trunc('second',statement_timestamp())::timestamp) THEN CAST(#{deadlineStageSoon} AS smallint)
+              ELSE CAST(#{deadlineStageNormal} AS smallint) END,
+            update_time = (date_trunc('second',statement_timestamp())::timestamp)
         WHERE t.task_id IN (
           SELECT task_id FROM (
             SELECT wt.task_id
@@ -764,10 +768,10 @@
                        AND wt.action_code IN (#{rcaAnalysisFillAction}, #{rcaMeasureFillAction})))
               AND wt.del_flag = '0' AND wt.due_time IS NOT NULL
               AND wt.deadline_remind_stage != CASE
-                    WHEN wt.due_time &lt;= NOW() THEN #{deadlineStageOverdue}
-                    WHEN wt.due_soon_time IS NOT NULL AND wt.due_soon_time &lt;= NOW()
-                         AND wt.due_time &gt; NOW() THEN #{deadlineStageSoon}
-                    ELSE #{deadlineStageNormal} END
+                    WHEN wt.due_time &lt;= (date_trunc('second',statement_timestamp())::timestamp) THEN CAST(#{deadlineStageOverdue} AS smallint)
+                    WHEN wt.due_soon_time IS NOT NULL AND wt.due_soon_time &lt;= (date_trunc('second',statement_timestamp())::timestamp)
+                         AND wt.due_time &gt; (date_trunc('second',statement_timestamp())::timestamp) THEN CAST(#{deadlineStageSoon} AS smallint)
+                    ELSE CAST(#{deadlineStageNormal} AS smallint) END
             ORDER BY wt.due_soon_time, wt.due_time, wt.task_id
             LIMIT #{limit}
           ) due_tasks
@@ -776,33 +780,36 @@
 
     <update id="reconcileWorkflowTaskDeadlines">
         UPDATE sys_workflow_task t
-        LEFT JOIN sys_notification_rule r ON r.rule_code = 'TODO_DUE_SOON'
-        SET t.due_soon_time = CASE
+        SET due_soon_time = CASE
               WHEN r.enabled_flag = 1 AND COALESCE(r.advance_days, 0) &gt; 0
                    AND t.notify_time IS NOT NULL AND t.due_time IS NOT NULL
               THEN CASE
-                   WHEN r.advance_days &gt;= GREATEST(DATEDIFF(DATE(t.due_time), DATE(t.notify_time)) - 1, 0)
+                   WHEN r.advance_days &gt;= GREATEST((CAST(DATE(t.due_time) AS date) - CAST(DATE(t.notify_time) AS date)) - 1, 0)
                    THEN t.notify_time
-                   ELSE TIMESTAMP(DATE_SUB(DATE(t.due_time), INTERVAL r.advance_days DAY))
+                   ELSE CAST((CAST(DATE(t.due_time) AS timestamp) - CAST(r.advance_days AS double precision) * INTERVAL '1 day') AS timestamp)
                    END
               ELSE NULL END,
-            t.deadline_remind_stage = CASE
-              WHEN t.due_time &lt;= NOW() THEN #{deadlineStageOverdue}
+            deadline_remind_stage = CASE
+              WHEN t.due_time &lt;= (date_trunc('second',statement_timestamp())::timestamp) THEN CAST(#{deadlineStageOverdue} AS smallint)
               WHEN r.enabled_flag = 1 AND COALESCE(r.advance_days, 0) &gt; 0
                    AND t.notify_time IS NOT NULL AND t.due_time IS NOT NULL
                    AND CASE
-                       WHEN r.advance_days &gt;= GREATEST(DATEDIFF(DATE(t.due_time), DATE(t.notify_time)) - 1, 0)
+                       WHEN r.advance_days &gt;= GREATEST((CAST(DATE(t.due_time) AS date) - CAST(DATE(t.notify_time) AS date)) - 1, 0)
                        THEN t.notify_time
-                       ELSE TIMESTAMP(DATE_SUB(DATE(t.due_time), INTERVAL r.advance_days DAY))
-                       END &lt;= NOW()
-                   AND t.due_time &gt; NOW()
-              THEN #{deadlineStageSoon}
-              ELSE #{deadlineStageNormal} END,
-            t.update_time = NOW()
-        WHERE t.notify_status = #{activeNotifyStatus}
+                       ELSE CAST((CAST(DATE(t.due_time) AS timestamp) - CAST(r.advance_days AS double precision) * INTERVAL '1 day') AS timestamp)
+                       END &lt;= (date_trunc('second',statement_timestamp())::timestamp)
+                   AND t.due_time &gt; (date_trunc('second',statement_timestamp())::timestamp)
+              THEN CAST(#{deadlineStageSoon} AS smallint)
+              ELSE CAST(#{deadlineStageNormal} AS smallint) END,
+            update_time = (date_trunc('second',statement_timestamp())::timestamp)
+
+        FROM sys_workflow_task migration_source
+        LEFT JOIN sys_notification_rule r ON r.rule_code = 'TODO_DUE_SOON'
+
+        WHERE t.task_id = migration_source.task_id AND ( t.notify_status = #{activeNotifyStatus}
           AND t.task_status = #{pendingTaskStatus}
           AND t.record_type = #{taskRecordType}
           AND t.del_flag = '0'
-          AND t.due_time IS NOT NULL
+          AND t.due_time IS NOT NULL)
     </update>
 </mapper>

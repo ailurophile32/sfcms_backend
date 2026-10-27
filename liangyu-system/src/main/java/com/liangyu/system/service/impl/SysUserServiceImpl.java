@@ -714,7 +714,8 @@ public class SysUserServiceImpl implements ISysUserService
         {
             checkWorkflowUserChangeAllowed(user.getUserId(), "停用");
         }
-        return userMapper.updateUserStatus(user.getUserId(), user.getStatus());
+        return userMapper.updateUserStatus(user.getUserId(), user.getStatus(),
+                user.getUpdateBy(), user.getUpdateUserId());
     }
 
     /**
@@ -734,7 +735,8 @@ public class SysUserServiceImpl implements ISysUserService
         {
             checkWorkflowUserChangeAllowed(user.getUserId(), "变更关键关系");
         }
-        return userMapper.updateUserActiveFlag(user.getUserId(), user.getActiveFlag(), user.getUpdateBy());
+        return userMapper.updateUserActiveFlag(user.getUserId(), user.getActiveFlag(),
+                user.getUpdateBy(), user.getUpdateUserId());
     }
 
     /**
@@ -784,7 +786,8 @@ public class SysUserServiceImpl implements ISysUserService
     @Override
     public int resetPwd(SysUser user)
     {
-        return userMapper.resetUserPwd(user.getUserId(), user.getPassword());
+        return userMapper.resetUserPwd(user.getUserId(), user.getPassword(),
+                user.getUpdateBy(), user.getUpdateUserId());
     }
 
     /**
@@ -797,7 +800,11 @@ public class SysUserServiceImpl implements ISysUserService
     @Override
     public int resetUserPwd(Long userId, String password)
     {
-        return userMapper.resetUserPwd(userId, password);
+        // 个人中心改密也传递姓名快照与稳定 ID，匹配 Mapper 的现有审计字段。
+        SysUser current = SecurityUtils.getLoginUser().getUser();
+        String displayName = current == null ? SecurityUtils.getUsername()
+                : StringUtils.defaultIfBlank(current.getNickName(), SecurityUtils.getUsername());
+        return userMapper.resetUserPwd(userId, password, displayName, SecurityUtils.getUserId());
     }
 
     /**

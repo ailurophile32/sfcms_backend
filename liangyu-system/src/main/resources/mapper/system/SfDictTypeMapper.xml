@@ -32,7 +32,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <sql id="selectDictTypeVo">
         select d.dict_id, d.menu_id, m.menu_name,
-               (select group_concat(ifnull(rm.menu_name, r.menu_id) order by r.ref_id separator '、')
+               (select string_agg(CAST(coalesce(rm.menu_name, CAST(r.menu_id AS text)) AS text), '、' ORDER BY r.ref_id)
                   from sf_dict_ref r
                   left join sys_menu rm on r.menu_id = rm.menu_id
                  where r.dict_id = d.dict_id) as ref_pages,
@@ -61,40 +61,40 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                 )
             </if>
             <if test="dictName != null and dictName != ''">
-                AND d.dict_name like concat('%', #{dictName}, '%')
+                AND d.dict_name like (CAST('%' AS text) || CAST(#{dictName} AS text) || CAST('%' AS text))
             </if>
             <if test="dictType != null and dictType != ''">
-                AND d.dict_type like concat('%', #{dictType}, '%')
+                AND d.dict_type like (CAST('%' AS text) || CAST(#{dictType} AS text) || CAST('%' AS text))
             </if>
             <if test="status != null and status != ''">
                 AND d.status = #{status}
             </if>
             <if test="filter != null and filter != ''">
                 AND (
-                    m.menu_name like concat('%', #{filter}, '%')
+                    m.menu_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                     OR exists (
                         select 1
                         from sf_dict_ref fr
                         left join sys_menu fm on fr.menu_id = fm.menu_id
                         where fr.dict_id = d.dict_id
-                          and fm.menu_name like concat('%', #{filter}, '%')
+                          and fm.menu_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                     )
-                    OR d.dict_name like concat('%', #{filter}, '%')
-                    OR d.dict_type like concat('%', #{filter}, '%')
-                    OR case d.status when '0' then '启用' when '1' then '停用' else d.status end like concat('%', #{filter}, '%')
-                    OR d.remark like concat('%', #{filter}, '%')
-                    OR date_format(d.create_time,'%Y-%m-%d %H:%i:%s') like concat('%', #{filter}, '%')
-                    OR date_format(d.update_time,'%Y-%m-%d %H:%i:%s') like concat('%', #{filter}, '%')
+                    OR d.dict_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR d.dict_type like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR case d.status when '0' then '启用' when '1' then '停用' else d.status end like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR d.remark like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR to_char(CAST(d.create_time AS timestamp), 'YYYY-MM-DD HH24:MI:SS') like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR to_char(CAST(d.update_time AS timestamp), 'YYYY-MM-DD HH24:MI:SS') like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                 )
             </if>
             <if test="params.beginTime != null and params.beginTime != ''">
-                and date_format(d.create_time,'%Y%m%d') &gt;= date_format(#{params.beginTime},'%Y%m%d')
+                and to_char(CAST(d.create_time AS timestamp), 'YYYYMMDD') &gt;= to_char(CAST(#{params.beginTime} AS timestamp), 'YYYYMMDD')
             </if>
             <if test="params.endTime != null and params.endTime != ''">
-                and date_format(d.create_time,'%Y%m%d') &lt;= date_format(#{params.endTime},'%Y%m%d')
+                and to_char(CAST(d.create_time AS timestamp), 'YYYYMMDD') &lt;= to_char(CAST(#{params.endTime} AS timestamp), 'YYYYMMDD')
             </if>
         </where>
-        order by d.dict_id desc
+        order by d.dict_id desc NULLS LAST
     </select>
 
     <select id="selectDictTypeById" parameterType="Long" resultMap="SfDictTypeResult">
@@ -109,7 +109,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <select id="selectDictTypeByTypeForUpdate" parameterType="String" resultMap="SfDictTypeResult">
         <include refid="selectDictTypeVo"/>
-        where d.dict_type = #{dictType} and d.del_flag = '0' for update
+        where d.dict_type = #{dictType} and d.del_flag = '0' for update of d
     </select>
 
     <select id="selectDictTypeByMenuIdAndType" parameterType="com.liangyu.system.domain.SfDictType" resultMap="SfDictTypeResult">
@@ -137,7 +137,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         from sf_dict_ref r
         left join sys_menu m on r.menu_id = m.menu_id
         where r.dict_id = #{dictId}
-        order by r.ref_id asc
+        order by r.ref_id asc NULLS FIRST
     </select>
 
     <select id="selectRefsByDictIds" resultMap="SfDictRefResult">
@@ -148,7 +148,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <foreach collection="dictIds" item="dictId" open="(" separator="," close=")">
             #{dictId}
         </foreach>
-        order by r.dict_id asc, r.ref_id asc
+        order by r.dict_id asc NULLS FIRST, r.ref_id asc NULLS FIRST
     </select>
 
     <select id="countRefConflict" parameterType="com.liangyu.system.domain.SfDictType" resultType="Integer">
@@ -171,7 +171,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         select count(1)
         from (
             <foreach collection="refs" item="ref" separator=" union all ">
-                select #{ref.menuId} as menu_id
+                select CAST(#{ref.menuId} AS bigint) as menu_id
             </foreach>
         ) selected_ref
         left join sys_menu m on selected_ref.menu_id = m.menu_id
@@ -212,7 +212,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             ))
             or (t.dict_type = 'agreement_status' and exists (
                 select 1 from sf_supervision_agreement a
-                where a.del_flag = '0' and cast(a.agreement_status as char) = d.dict_value
+                where a.del_flag = '0' and CAST(a.agreement_status AS text) = d.dict_value
             ))
             or (t.dict_type = 'supervisor_party' and exists (
                 select 1 from sf_supervision_agreement a
@@ -233,7 +233,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
           )
     </select>
 
-    <insert id="insertDictType" parameterType="com.liangyu.system.domain.SfDictType" useGeneratedKeys="true" keyProperty="dictId">
+    <insert id="insertDictType" parameterType="com.liangyu.system.domain.SfDictType" useGeneratedKeys="true" keyProperty="dictId" keyColumn="dict_id">
         insert into sf_dict_type(
             menu_id, dict_name, dict_type,
             <if test="status != null">status,</if>
@@ -245,7 +245,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="status != null">#{status},</if>
             <if test="remark != null and remark != ''">#{remark},</if>
             <if test="createBy != null and createBy != ''">#{createBy},</if>
-            sysdate(), sysdate()
+            (date_trunc('second',clock_timestamp())::timestamp), (date_trunc('second',clock_timestamp())::timestamp)
         )
     </insert>
 
@@ -258,7 +258,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="status != null">status = #{status},</if>
             <if test="remark != null">remark = #{remark},</if>
             <if test="updateBy != null and updateBy != ''">update_by = #{updateBy},</if>
-            update_time = sysdate()
+            update_time = (date_trunc('second',clock_timestamp())::timestamp)
         </set>
         where dict_id = #{dictId} and del_flag = '0'
     </update>
@@ -269,7 +269,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         ) values
         <foreach collection="refs" item="ref" separator=",">
             (
-                #{ref.dictId}, #{ref.menuId}, #{ref.createBy}, sysdate()
+                #{ref.dictId}, #{ref.menuId}, #{ref.createBy}, (date_trunc('second',clock_timestamp())::timestamp)
             )
         </foreach>
     </insert>
@@ -283,7 +283,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <set>
             status = #{status},
             <if test="updateBy != null and updateBy != ''">update_by = #{updateBy},</if>
-            update_time = sysdate()
+            update_time = (date_trunc('second',clock_timestamp())::timestamp)
         </set>
         where del_flag = '0' and dict_id in
         <foreach collection="dictIds" item="dictId" open="(" separator="," close=")">
@@ -292,6 +292,6 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </update>
 
     <delete id="deleteDictTypeById" parameterType="Long">
-        update sf_dict_type set del_flag = cast(dict_id as char), update_time = sysdate() where dict_id = #{dictId} and del_flag = '0'
+        update sf_dict_type set del_flag = CAST(dict_id AS text), update_time = (date_trunc('second',clock_timestamp())::timestamp) where dict_id = #{dictId} and del_flag = '0'
     </delete>
 </mapper>

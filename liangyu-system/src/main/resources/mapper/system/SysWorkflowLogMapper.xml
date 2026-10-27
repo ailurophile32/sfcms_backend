@@ -49,21 +49,21 @@
         <where>
             l.del_flag = '0'
             <if test="instanceId != null">and l.instance_id = #{instanceId}</if>
-            <if test="flowCode != null and flowCode != ''">and l.flow_code like concat('%', #{flowCode}, '%')</if>
-            <if test="flowName != null and flowName != ''">and l.flow_name like concat('%', #{flowName}, '%')</if>
+            <if test="flowCode != null and flowCode != ''">and l.flow_code like (CAST('%' AS text) || CAST(#{flowCode} AS text) || CAST('%' AS text))</if>
+            <if test="flowName != null and flowName != ''">and l.flow_name like (CAST('%' AS text) || CAST(#{flowName} AS text) || CAST('%' AS text))</if>
             <if test="formKey != null">and l.form_key = #{formKey}</if>
-            <if test="businessNo != null and businessNo != ''">and l.business_no like concat('%', #{businessNo}, '%')</if>
+            <if test="businessNo != null and businessNo != ''">and l.business_no like (CAST('%' AS text) || CAST(#{businessNo} AS text) || CAST('%' AS text))</if>
             <if test="operatorUserId != null">and l.operator_user_id = #{operatorUserId}</if>
             <if test="operatorUserName != null and operatorUserName != ''">
-                and (u.nick_name like concat('%', #{operatorUserName}, '%')
-                    or u.user_name like concat('%', #{operatorUserName}, '%')
-                    or l.operator_user_name like concat('%', #{operatorUserName}, '%'))
+                and (u.nick_name like (CAST('%' AS text) || CAST(#{operatorUserName} AS text) || CAST('%' AS text))
+                    or u.user_name like (CAST('%' AS text) || CAST(#{operatorUserName} AS text) || CAST('%' AS text))
+                    or l.operator_user_name like (CAST('%' AS text) || CAST(#{operatorUserName} AS text) || CAST('%' AS text)))
             </if>
             <if test="eventType != null">and l.event_type = #{eventType}</if>
-            <if test="params.beginTime != null and params.beginTime != ''">and l.operate_time &gt;= #{params.beginTime}</if>
-            <if test="params.endTime != null and params.endTime != ''">and l.operate_time &lt;= #{params.endTime}</if>
+            <if test="params.beginTime != null and params.beginTime != ''">and l.operate_time &gt;= CAST(#{params.beginTime} AS timestamp)</if>
+            <if test="params.endTime != null and params.endTime != ''">and l.operate_time &lt;= CAST(#{params.endTime} AS timestamp)</if>
         </where>
-        order by l.operate_time desc, l.log_id desc
+        order by l.operate_time desc NULLS LAST, l.log_id desc NULLS LAST
     </select>
 
     <select id="selectWorkflowLogsByInstanceId" resultMap="SysWorkflowLogResult">
@@ -71,10 +71,10 @@
         from sys_workflow_log l
         left join sys_user u on u.user_id = l.operator_user_id and u.del_flag = '0'
         where l.instance_id = #{instanceId} and l.del_flag = '0'
-        order by l.log_id desc
+        order by l.log_id desc NULLS LAST
     </select>
 
-    <insert id="insertWorkflowLog" useGeneratedKeys="true" keyProperty="logId">
+    <insert id="insertWorkflowLog" useGeneratedKeys="true" keyProperty="logId" keyColumn="log_id">
         <!-- 日志表只追加，不提供 update/delete，保证历史事件不会被任务状态更新覆盖。 -->
         insert into sys_workflow_log(instance_id, task_id, config_id, flow_code, flow_name, flow_version,
             form_key, business_id, business_no, node_round, node_index, node_code, node_name, node_type,
@@ -85,6 +85,6 @@
             #{formKey}, #{businessId}, #{businessNo}, #{nodeRound}, #{nodeIndex}, #{nodeCode}, #{nodeName}, #{nodeType},
             #{toNodeCode}, #{toNodeName}, #{operatorType}, #{operatorUserId}, #{operatorUserName},
             #{operatorRoleId}, #{operatorRoleName}, #{eventType}, #{resultType}, #{processContent}, #{opinion},
-            #{detailJson}, #{recordType}, sysdate(), sysdate(), #{delFlag})
+            #{detailJson}, #{recordType}, (date_trunc('second',clock_timestamp())::timestamp), (date_trunc('second',clock_timestamp())::timestamp), #{delFlag})
     </insert>
 </mapper>

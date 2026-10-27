@@ -41,8 +41,8 @@ class SfBusinessListOrderByTest
     {
         assertTrue(SfBusinessListOrderBy.resolveComponentPlan("unknownColumn", "ascending").isEmpty());
         assertTrue(SfBusinessListOrderBy.resolveComponentPlan(null, "descending").isEmpty());
-        assertTrue(SfBusinessListOrderBy.resolveComponentPlan("planMonth", "ascending").endsWith(" asc"));
-        assertTrue(SfBusinessListOrderBy.resolveComponentPlan("planMonth", "descending").endsWith(" desc"));
+        assertTrue(SfBusinessListOrderBy.resolveComponentPlan("planMonth", "ascending").endsWith(" asc NULLS FIRST"));
+        assertTrue(SfBusinessListOrderBy.resolveComponentPlan("planMonth", "descending").endsWith(" desc NULLS LAST"));
     }
 
     private void assertMapped(BiFunction<String, String, String> resolver, List<String> keys)
@@ -50,7 +50,7 @@ class SfBusinessListOrderByTest
         keys.forEach(key -> {
             String orderBy = resolver.apply(key, "ascending");
             assertFalse(orderBy.isEmpty(), () -> "未映射排序字段: " + key);
-            assertTrue(orderBy.endsWith(" asc"), () -> "排序方向未规范化: " + key);
+            assertTrue(orderBy.endsWith(" asc NULLS FIRST"), () -> "排序方向未规范化: " + key);
         });
     }
 }

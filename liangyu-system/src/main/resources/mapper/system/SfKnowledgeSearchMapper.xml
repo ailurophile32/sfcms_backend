@@ -4,7 +4,7 @@
     <insert id="incrementDailyCount">
         insert into sf_kb_search_daily(stat_date, keyword, search_count, last_search_time)
         values(#{statDate}, #{keyword}, 1, current_timestamp)
-        on duplicate key update search_count = search_count + 1, last_search_time = current_timestamp
+        ON CONFLICT (stat_date, keyword) DO UPDATE SET search_count = sf_kb_search_daily.search_count + 1, last_search_time = current_timestamp
     </insert>
 
     <select id="selectHotKeywords" resultType="String">
@@ -12,7 +12,7 @@
         from sf_kb_search_daily
         where stat_date &gt;= #{startDate} and stat_date &lt;= #{endDate}
         group by keyword
-        order by sum(search_count) desc, max(last_search_time) desc, keyword asc
+        order by sum(search_count) desc NULLS LAST, max(last_search_time) desc NULLS LAST, keyword asc NULLS FIRST
         limit #{limit}
     </select>
 

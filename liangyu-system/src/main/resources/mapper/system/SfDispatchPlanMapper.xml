@@ -63,29 +63,29 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                 </foreach>
             </if>
             <if test="planCycle != null and planCycle != ''">
-                AND plan_cycle like concat('%', #{planCycle}, '%')
+                AND plan_cycle like (CAST('%' AS text) || CAST(#{planCycle} AS text) || CAST('%' AS text))
             </if>
             <if test="meetingTitle != null and meetingTitle != ''">
-                AND meeting_title like concat('%', #{meetingTitle}, '%')
+                AND meeting_title like (CAST('%' AS text) || CAST(#{meetingTitle} AS text) || CAST('%' AS text))
             </if>
             <if test="sourceFileName != null and sourceFileName != ''">
-                AND source_file_name like concat('%', #{sourceFileName}, '%')
+                AND source_file_name like (CAST('%' AS text) || CAST(#{sourceFileName} AS text) || CAST('%' AS text))
             </if>
             <if test="remark != null and remark != ''">
-                AND remark like concat('%', #{remark}, '%')
+                AND remark like (CAST('%' AS text) || CAST(#{remark} AS text) || CAST('%' AS text))
             </if>
             <if test="filter != null and filter != ''">
                 AND (
-                    plan_cycle like concat('%', #{filter}, '%')
-                    OR meeting_title like concat('%', #{filter}, '%')
-                    OR source_file_name like concat('%', #{filter}, '%')
-                    OR remark like concat('%', #{filter}, '%')
-                    OR date_format(update_time, '%Y-%m-%d %H:%i:%s') like concat('%', #{filter}, '%')
-                    OR date_format(create_time, '%Y-%m-%d %H:%i:%s') like concat('%', #{filter}, '%')
+                    plan_cycle like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR meeting_title like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR source_file_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR remark like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR to_char(CAST(update_time AS timestamp), 'YYYY-MM-DD HH24:MI:SS') like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR to_char(CAST(create_time AS timestamp), 'YYYY-MM-DD HH24:MI:SS') like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                 )
             </if>
         </where>
-        order by create_time desc, plan_id desc
+        order by create_time desc NULLS LAST, plan_id desc NULLS LAST
     </select>
 
     <select id="selectDispatchPlanById" parameterType="Long" resultMap="SfDispatchPlanResult">
@@ -102,17 +102,17 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         limit 1
     </select>
 
-    <insert id="insertDispatchPlan" parameterType="com.liangyu.system.domain.SfDispatchPlan" useGeneratedKeys="true" keyProperty="planId">
+    <insert id="insertDispatchPlan" parameterType="com.liangyu.system.domain.SfDispatchPlan" useGeneratedKeys="true" keyProperty="planId" keyColumn="plan_id">
         insert into sf_dispatch_plan(
             plan_cycle, meeting_title, meeting_date, source_file_name, manufacturing_plan_count, del_flag,
             <if test="remark != null">remark,</if>
             <if test="createBy != null and createBy != ''">create_by,</if>
             create_time, update_time
         ) values (
-            #{planCycle}, #{meetingTitle}, #{meetingDate}, #{sourceFileName}, ifnull(#{manufacturingPlanCount}, 0), '0',
+            #{planCycle}, #{meetingTitle}, #{meetingDate}, #{sourceFileName}, coalesce(#{manufacturingPlanCount}, 0), '0',
             <if test="remark != null">#{remark},</if>
             <if test="createBy != null and createBy != ''">#{createBy},</if>
-            sysdate(), sysdate()
+            (date_trunc('second',clock_timestamp())::timestamp), (date_trunc('second',clock_timestamp())::timestamp)
         )
     </insert>
 
@@ -125,7 +125,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="sourceFileName != null">source_file_name = #{sourceFileName},</if>
             remark = #{remark},
             <if test="updateBy != null and updateBy != ''">update_by = #{updateBy},</if>
-            update_time = sysdate()
+            update_time = (date_trunc('second',clock_timestamp())::timestamp)
         </set>
         where plan_id = #{planId}
           and del_flag = '0'
@@ -133,9 +133,9 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <update id="softDeleteDispatchPlanByIds">
         update sf_dispatch_plan
-        set del_flag = cast(plan_id as char),
+        set del_flag = CAST(plan_id AS text),
             update_by = #{updateBy},
-            update_time = sysdate()
+            update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where del_flag = '0'
           and plan_id in
         <foreach collection="planIds" item="planId" open="(" separator="," close=")">
@@ -157,36 +157,36 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                 AND plan_id = #{planId}
             </if>
             <if test="jobNo != null and jobNo != ''">
-                AND job_no like concat('%', #{jobNo}, '%')
+                AND job_no like (CAST('%' AS text) || CAST(#{jobNo} AS text) || CAST('%' AS text))
             </if>
             <if test="productType != null and productType != ''">
-                AND product_type like concat('%', #{productType}, '%')
+                AND product_type like (CAST('%' AS text) || CAST(#{productType} AS text) || CAST('%' AS text))
             </if>
             <if test="productionLine != null and productionLine != ''">
-                AND production_line like concat('%', #{productionLine}, '%')
+                AND production_line like (CAST('%' AS text) || CAST(#{productionLine} AS text) || CAST('%' AS text))
             </if>
             <if test="processName != null and processName != ''">
-                AND process_name like concat('%', #{processName}, '%')
+                AND process_name like (CAST('%' AS text) || CAST(#{processName} AS text) || CAST('%' AS text))
             </if>
             <if test="witnessPlanStatus != null">
-                AND witness_plan_status = #{witnessPlanStatus}
+                AND witness_plan_status = CAST(#{witnessPlanStatus} AS text)
             </if>
             <if test="workArea != null and workArea != ''">
                 AND work_area = #{workArea}
             </if>
             <if test="filter != null and filter != ''">
                 AND (
-                    job_no like concat('%', #{filter}, '%')
-                    OR product_type like concat('%', #{filter}, '%')
-                    OR production_line like concat('%', #{filter}, '%')
-                    OR process_name like concat('%', #{filter}, '%')
-                    OR work_area like concat('%', #{filter}, '%')
-                    OR date_format(plan_start_date, '%Y-%m-%d') like concat('%', #{filter}, '%')
-                    OR date_format(plan_finish_date, '%Y-%m-%d') like concat('%', #{filter}, '%')
+                    job_no like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR product_type like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR production_line like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR process_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR work_area like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR to_char(CAST(plan_start_date AS timestamp), 'YYYY-MM-DD') like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR to_char(CAST(plan_finish_date AS timestamp), 'YYYY-MM-DD') like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                 )
             </if>
         </where>
-        order by plan_start_date asc, plan_finish_date asc, detail_id asc
+        order by plan_start_date asc NULLS FIRST, plan_finish_date asc NULLS FIRST, detail_id asc NULLS FIRST
     </select>
 
     <select id="selectDispatchPlanDetailById" parameterType="Long" resultMap="SfDispatchPlanDetailResult">
@@ -195,7 +195,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
           and del_flag = '0'
     </select>
 
-    <insert id="insertDispatchPlanDetail" parameterType="com.liangyu.system.domain.SfDispatchPlanDetail" useGeneratedKeys="true" keyProperty="detailId">
+    <insert id="insertDispatchPlanDetail" parameterType="com.liangyu.system.domain.SfDispatchPlanDetail" useGeneratedKeys="true" keyProperty="detailId" keyColumn="detail_id">
         insert into sf_dispatch_plan_detail(
             plan_id, job_no, product_type, production_line, process_name, process_value, plan_start_date,
             plan_finish_date, witness_plan_status, work_area, del_flag,
@@ -204,11 +204,11 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             create_time, update_time
         ) values (
             #{planId}, #{jobNo}, #{productType}, #{productionLine}, #{processName}, #{processValue}, #{planStartDate},
-            #{planFinishDate}, #{witnessPlanStatus},
+            #{planFinishDate}, CAST(#{witnessPlanStatus} AS text),
             #{workArea}, '0',
             <if test="remark != null">#{remark},</if>
             <if test="createBy != null and createBy != ''">#{createBy},</if>
-            sysdate(), sysdate()
+            (date_trunc('second',clock_timestamp())::timestamp), (date_trunc('second',clock_timestamp())::timestamp)
         )
     </insert>
 
@@ -222,11 +222,11 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             process_value = #{processValue},
             plan_start_date = #{planStartDate},
             plan_finish_date = #{planFinishDate},
-            witness_plan_status = #{witnessPlanStatus},
+            witness_plan_status = CAST(#{witnessPlanStatus} AS text),
             work_area = #{workArea},
             <if test="remark != null">remark = #{remark},</if>
             <if test="updateBy != null and updateBy != ''">update_by = #{updateBy},</if>
-            update_time = sysdate()
+            update_time = (date_trunc('second',clock_timestamp())::timestamp)
         </set>
         where detail_id = #{detailId}
           and del_flag = '0'
@@ -234,9 +234,9 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <update id="softDeleteDispatchPlanDetailByIds">
         update sf_dispatch_plan_detail
-        set del_flag = cast(detail_id as char),
+        set del_flag = CAST(detail_id AS text),
             update_by = #{updateBy},
-            update_time = sysdate()
+            update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where del_flag = '0'
           and detail_id in
         <foreach collection="detailIds" item="detailId" open="(" separator="," close=")">
@@ -246,9 +246,9 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <update id="softDeleteDispatchPlanDetailByPlanIds">
         update sf_dispatch_plan_detail
-        set del_flag = cast(detail_id as char),
+        set del_flag = CAST(detail_id AS text),
             update_by = #{updateBy},
-            update_time = sysdate()
+            update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where del_flag = '0'
           and plan_id in
         <foreach collection="planIds" item="planId" open="(" separator="," close=")">
@@ -274,23 +274,23 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <update id="refreshDispatchPlanStats">
         update sf_dispatch_plan p
-        set manufacturing_plan_count = (
+        SET manufacturing_plan_count = (
                 select count(1)
                 from sf_dispatch_plan_detail d
-                where d.plan_id = p.plan_id
+                WHERE d.plan_id = p.plan_id
                   and d.del_flag = '0'
             ),
             update_by = #{updateBy},
-            update_time = sysdate()
+            update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where p.plan_id = #{planId}
           and p.del_flag = '0'
     </update>
 
     <update id="updateWitnessPlanStatusByDetailIds">
         update sf_dispatch_plan_detail
-        set witness_plan_status = #{witnessPlanStatus},
+        set witness_plan_status = CAST(#{witnessPlanStatus} AS text),
             update_by = #{updateBy},
-            update_time = sysdate()
+            update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where del_flag = '0'
           and detail_id in
         <foreach collection="detailIds" item="detailId" open="(" separator="," close=")">

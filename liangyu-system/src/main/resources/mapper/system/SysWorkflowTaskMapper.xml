@@ -85,48 +85,36 @@
                <!-- RCA 协填和质量放行附件协作用通知型记录承载字段权限，入口按待办展示。 -->
                case when base.form_key = #{rcaFormKey} and base.record_type = #{ccNoticeRecordType}
                          and base.action_code = 'analysisFill'
-                    then concat(ifnull(base.business_no, ifnull(base.business_id, '')), '邀请填写「组织原因分析」')
+                    then (CAST(coalesce(base.business_no, coalesce(CAST(base.business_id AS text), '')) AS text) || CAST('邀请填写「组织原因分析」' AS text))
                     when base.form_key = #{rcaFormKey} and base.record_type = #{ccNoticeRecordType}
                          and base.action_code = 'measureFill'
-                    then concat(ifnull(base.business_no, ifnull(base.business_id, '')), '邀请填写「纠正措施」')
+                    then (CAST(coalesce(base.business_no, coalesce(CAST(base.business_id AS text), '')) AS text) || CAST('邀请填写「纠正措施」' AS text))
                     when base.record_type = #{ccNoticeRecordType} and base.action_code = 'attachmentUpload'
-                    then concat(ifnull(base.business_no, ifnull(base.business_id, '')), '邀请上传「',
-                                case when base.node_code = 'APPROVAL_CLOSE' then '放行单附件'
-                                     else '监装确认附件' end, '」')
+                    then (CAST(coalesce(base.business_no, coalesce(CAST(base.business_id AS text), '')) AS text) || CAST('邀请上传「' AS text) || CAST(case when base.node_code = 'APPROVAL_CLOSE' then '放行单附件'
+                                     else '监装确认附件' end AS text) || CAST('」' AS text))
                     when base.form_key = #{internalWitnessPlanFormKey}
                          and base.record_type = #{ccNoticeRecordType} and base.action_code = 'issueNotice'
-                    then concat('工号 ', ifnull(base.business_no, ifnull(base.business_id, '')),
-                                ' 厂内见证计划已下达，请及时关注')
+                    then (CAST('工号 ' AS text) || CAST(coalesce(base.business_no, coalesce(CAST(base.business_id AS text), '')) AS text) || CAST(' 厂内见证计划已下达，请及时关注' AS text))
                     when base.form_key = #{rcaFormKey} and base.record_type = #{taskRecordType}
                          and base.remark = '当前节点追加办理人'
                          and (upper(base.node_code) = 'ANALYSIS' or base.node_name = '组织原因分析')
-                    then concat(ifnull(base.business_no, ifnull(base.business_id, '')), '邀请填写「组织原因分析」')
+                    then (CAST(coalesce(base.business_no, coalesce(CAST(base.business_id AS text), '')) AS text) || CAST('邀请填写「组织原因分析」' AS text))
                     when base.form_key = #{rcaFormKey} and base.record_type = #{taskRecordType}
                          and base.remark = '当前节点追加办理人'
-                    then concat(ifnull(base.business_no, ifnull(base.business_id, '')), '邀请填写「纠正措施」')
+                    then (CAST(coalesce(base.business_no, coalesce(CAST(base.business_id AS text), '')) AS text) || CAST('邀请填写「纠正措施」' AS text))
                     <!-- base.node_name 展示实例现态；抄送时机文案需取任务保存的源节点名称。 -->
                     when base.record_type = #{ccNoticeRecordType} and base.action_code = 'cc'
                          and base.remark = 'cc:node_entered'
-                    then concat('抄送您查看 ', ifnull(base.form_name, ifnull(base.flow_name, '流程通知')), ' ',
-                                ifnull(base.business_no, ifnull(base.business_id, '')), ' 已进入「',
-                                ifnull((select source.node_name from sys_workflow_task source where source.task_id = base.task_id), '待查看'), '」')
+                    then (CAST('抄送您查看 ' AS text) || CAST(coalesce(base.form_name, coalesce(base.flow_name, '流程通知')) AS text) || CAST(' ' AS text) || CAST(coalesce(base.business_no, coalesce(CAST(base.business_id AS text), '')) AS text) || CAST(' 已进入「' AS text) || CAST(coalesce((select source.node_name from sys_workflow_task source where source.task_id = base.task_id), '待查看') AS text) || CAST('」' AS text))
                     when base.record_type = #{ccNoticeRecordType} and base.action_code = 'cc'
                          and base.remark = 'cc:node_completed'
-                    then concat('抄送您查看 ', ifnull(base.form_name, ifnull(base.flow_name, '流程通知')), ' ',
-                                ifnull(base.business_no, ifnull(base.business_id, '')), ' 「',
-                                ifnull((select source.node_name from sys_workflow_task source where source.task_id = base.task_id), '待查看'), '」节点已完成')
+                    then (CAST('抄送您查看 ' AS text) || CAST(coalesce(base.form_name, coalesce(base.flow_name, '流程通知')) AS text) || CAST(' ' AS text) || CAST(coalesce(base.business_no, coalesce(CAST(base.business_id AS text), '')) AS text) || CAST(' 「' AS text) || CAST(coalesce((select source.node_name from sys_workflow_task source where source.task_id = base.task_id), '待查看') AS text) || CAST('」节点已完成' AS text))
                     when base.record_type = #{ccNoticeRecordType} and base.action_code = 'cc'
                          and base.remark = 'cc:flow_finished'
-                    then concat('抄送您查看 ', ifnull(base.form_name, ifnull(base.flow_name, '流程通知')), ' ',
-                                ifnull(base.business_no, ifnull(base.business_id, '')), ' 流程已办结，曾经过「',
-                                ifnull((select source.node_name from sys_workflow_task source where source.task_id = base.task_id), '待查看'), '」')
+                    then (CAST('抄送您查看 ' AS text) || CAST(coalesce(base.form_name, coalesce(base.flow_name, '流程通知')) AS text) || CAST(' ' AS text) || CAST(coalesce(base.business_no, coalesce(CAST(base.business_id AS text), '')) AS text) || CAST(' 流程已办结，曾经过「' AS text) || CAST(coalesce((select source.node_name from sys_workflow_task source where source.task_id = base.task_id), '待查看') AS text) || CAST('」' AS text))
                     when base.record_type = #{ccNoticeRecordType}
-                    then concat('抄送您查看 ', ifnull(base.form_name, ifnull(base.flow_name, '流程通知')), ' ',
-                                ifnull(base.business_no, ifnull(base.business_id, '')), ' 已到达「',
-                                ifnull(base.node_name, '待查看'), '」')
-                    else concat(ifnull(base.form_name, ifnull(base.flow_name, '流程待办')), ' ',
-                                ifnull(base.business_no, ifnull(base.business_id, '')), ' 已到达「',
-                                ifnull(base.node_name, '待处理'), '」')
+                    then (CAST('抄送您查看 ' AS text) || CAST(coalesce(base.form_name, coalesce(base.flow_name, '流程通知')) AS text) || CAST(' ' AS text) || CAST(coalesce(base.business_no, coalesce(CAST(base.business_id AS text), '')) AS text) || CAST(' 已到达「' AS text) || CAST(coalesce(base.node_name, '待查看') AS text) || CAST('」' AS text))
+                    else (CAST(coalesce(base.form_name, coalesce(base.flow_name, '流程待办')) AS text) || CAST(' ' AS text) || CAST(coalesce(base.business_no, coalesce(CAST(base.business_id AS text), '')) AS text) || CAST(' 已到达「' AS text) || CAST(coalesce(base.node_name, '待处理') AS text) || CAST('」' AS text))
                end
     </sql>
 
@@ -134,13 +122,13 @@
         select base.*,
                'workflowTask' as notice_source,
                base.task_id as notice_id,
-               null as message_recipient_id,
+               CAST(null AS bigint) as message_recipient_id,
                null as sender_user_name,
                null as content,
                null as attachment_json,
                returned.action_code as return_action_code,
                returned.opinion as return_reason,
-               case when base.task_status = #{pendingStatus} and base.due_time is not null and base.due_time &lt;= sysdate()
+               case when base.task_status = #{pendingStatus} and base.due_time is not null and base.due_time &lt;= (date_trunc('second',clock_timestamp())::timestamp)
                     then 1 else 0 end as overdue,
                <include refid="taskNoticeContent"/> as notice_content
         from (
@@ -192,7 +180,7 @@
                and rejected.task_status = #{rejectedStatus}
                and rejected.to_node_code = base.node_code
                and rejected.del_flag = '0'
-             order by rejected.task_id desc
+             order by rejected.task_id desc NULLS LAST
              limit 1
          )
     </sql>
@@ -209,26 +197,26 @@
         select <include refid="taskColumns"/> from sys_workflow_task
         where instance_id = #{instanceId} and node_round = #{nodeRound}
           and record_type = #{recordType} and task_status = #{taskStatus} and del_flag = '0'
-        order by task_id desc
+        order by task_id desc NULLS LAST
     </select>
 
     <select id="selectWorkflowTasksByRound" resultMap="SysWorkflowTaskResult">
         select <include refid="taskColumns"/> from sys_workflow_task
         where instance_id = #{instanceId} and node_round = #{nodeRound}
           and record_type = #{recordType} and del_flag = '0'
-        order by task_id desc
+        order by task_id desc NULLS LAST
     </select>
 
     <select id="selectWorkflowTaskHistory" resultMap="SysWorkflowTaskResult">
         select <include refid="taskColumns"/> from sys_workflow_task
         where instance_id = #{instanceId} and del_flag = '0'
-        order by node_round, task_id desc
+        order by node_round, task_id desc NULLS LAST
     </select>
 
     <select id="selectCcNotificationHistory" resultMap="SysWorkflowTaskResult">
         select <include refid="taskColumns"/> from sys_workflow_task
         where instance_id = #{instanceId} and record_type = #{recordType} and action_code = 'cc'
-        order by node_round, task_id desc
+        order by node_round, task_id desc NULLS LAST
     </select>
 
     <select id="existsWorkflowParticipant" resultType="boolean">
@@ -318,7 +306,7 @@
         <!-- 顶部通知只取当前用户待办和抄送通知；已办、退回和取消记录仍保留在历史中但不再提醒。 -->
         <include refid="taskNoticeBase"/>
         where base.task_status = #{pendingStatus}
-        order by base.notify_time desc, base.task_id desc
+        order by base.notify_time desc NULLS LAST, base.task_id desc NULLS LAST
     </select>
 
     <select id="selectWorkflowTaskPage" resultMap="SysWorkflowTaskResult">
@@ -349,53 +337,51 @@
             <choose>
                 <when test="query.deadlineFilter != null and query.deadlineFilter.equals('dueSoon')">
                     and base.due_soon_time is not null
-                    and base.due_soon_time &lt;= sysdate()
+                    and base.due_soon_time &lt;= (date_trunc('second',clock_timestamp())::timestamp)
                     and base.due_time is not null
-                    and base.due_time &gt; sysdate()
+                    and base.due_time &gt; (date_trunc('second',clock_timestamp())::timestamp)
                 </when>
                 <when test="query.deadlineFilter != null and query.deadlineFilter.equals('overdue')">
                     and base.due_time is not null
-                    and base.due_time &lt;= sysdate()
+                    and base.due_time &lt;= (date_trunc('second',clock_timestamp())::timestamp)
                 </when>
                 <otherwise>
                     <if test="query.overdueOnly != null and query.overdueOnly">
                         and base.due_time is not null
-                        and base.due_time &lt;= sysdate()
+                        and base.due_time &lt;= (date_trunc('second',clock_timestamp())::timestamp)
                     </if>
                 </otherwise>
             </choose>
             <choose>
                 <when test="query.priority != null and query.priority.equals('high')">
                     and base.due_time is not null
-                    and base.due_time &lt;= sysdate()
+                    and base.due_time &lt;= (date_trunc('second',clock_timestamp())::timestamp)
                 </when>
                 <when test="query.priority != null and query.priority.equals('normal')">
-                    and (base.due_time is null or base.due_time &gt; sysdate())
+                    and (base.due_time is null or base.due_time &gt; (date_trunc('second',clock_timestamp())::timestamp))
                 </when>
             </choose>
             <if test="query.filter != null and query.filter != ''">
                 <choose>
                     <when test="query.scope != null and query.scope.equals('notice')">
                         and (
-                            base.form_name like concat('%', #{query.filter}, '%')
-                            or concat(ifnull(base.form_name, ifnull(base.flow_name, '流程待办')), ' ',
-                                      ifnull(base.business_no, ifnull(base.business_id, '')), ' 已到达「',
-                                      ifnull(base.node_name, '待处理'), '」') like concat('%', #{query.filter}, '%')
-                            or base.business_no like concat('%', #{query.filter}, '%')
-                            or base.project_name like concat('%', #{query.filter}, '%')
-                            or base.quality_plan_name like concat('%', #{query.filter}, '%')
-                            or base.job_no like concat('%', #{query.filter}, '%')
+                            base.form_name like (CAST('%' AS text) || CAST(#{query.filter} AS text) || CAST('%' AS text))
+                            or (CAST(coalesce(base.form_name, coalesce(base.flow_name, '流程待办')) AS text) || CAST(' ' AS text) || CAST(coalesce(base.business_no, coalesce(CAST(base.business_id AS text), '')) AS text) || CAST(' 已到达「' AS text) || CAST(coalesce(base.node_name, '待处理') AS text) || CAST('」' AS text)) like (CAST('%' AS text) || CAST(#{query.filter} AS text) || CAST('%' AS text))
+                            or base.business_no like (CAST('%' AS text) || CAST(#{query.filter} AS text) || CAST('%' AS text))
+                            or base.project_name like (CAST('%' AS text) || CAST(#{query.filter} AS text) || CAST('%' AS text))
+                            or base.quality_plan_name like (CAST('%' AS text) || CAST(#{query.filter} AS text) || CAST('%' AS text))
+                            or base.job_no like (CAST('%' AS text) || CAST(#{query.filter} AS text) || CAST('%' AS text))
                         )
                     </when>
                     <otherwise>
                         and (
-                            base.form_name like concat('%', #{query.filter}, '%')
-                            or base.business_no like concat('%', #{query.filter}, '%')
-                            or base.project_name like concat('%', #{query.filter}, '%')
-                            or base.quality_plan_name like concat('%', #{query.filter}, '%')
-                            or base.job_no like concat('%', #{query.filter}, '%')
-                            or base.node_name like concat('%', #{query.filter}, '%')
-                            or base.create_by like concat('%', #{query.filter}, '%')
+                            base.form_name like (CAST('%' AS text) || CAST(#{query.filter} AS text) || CAST('%' AS text))
+                            or base.business_no like (CAST('%' AS text) || CAST(#{query.filter} AS text) || CAST('%' AS text))
+                            or base.project_name like (CAST('%' AS text) || CAST(#{query.filter} AS text) || CAST('%' AS text))
+                            or base.quality_plan_name like (CAST('%' AS text) || CAST(#{query.filter} AS text) || CAST('%' AS text))
+                            or base.job_no like (CAST('%' AS text) || CAST(#{query.filter} AS text) || CAST('%' AS text))
+                            or base.node_name like (CAST('%' AS text) || CAST(#{query.filter} AS text) || CAST('%' AS text))
+                            or base.create_by like (CAST('%' AS text) || CAST(#{query.filter} AS text) || CAST('%' AS text))
                         )
                     </otherwise>
                 </choose>
@@ -403,8 +389,8 @@
         </where>
         order by
         <choose>
-            <when test="query.scope != null and query.scope.equals('done')">base.operate_time desc, base.task_id desc</when>
-            <otherwise>base.notify_time desc, base.task_id desc</otherwise>
+            <when test="query.scope != null and query.scope.equals('done')">base.operate_time desc NULLS LAST, base.task_id desc NULLS LAST</when>
+            <otherwise>base.notify_time desc NULLS LAST, base.task_id desc NULLS LAST</otherwise>
         </choose>
     </select>
     <!-- 业务通知对应的业务页面（菜单路径、组件、权限），铃铛和邮件链接入口（SysMailMapper）共用，保证两边打开同一页面。
@@ -481,8 +467,7 @@
                    null as return_action_code,
                    null as return_reason,
                    0 as overdue,
-                   concat(ifnull(m.sender_user_name, '某人'), '发给', ifnull(r.recipient_user_name, '您'), '：',
-                          left(ifnull(m.content, ''), 80)) as notice_content
+                   (CAST(coalesce(m.sender_user_name, '某人') AS text) || CAST('发给' AS text) || CAST(coalesce(r.recipient_user_name, '您') AS text) || CAST('：' AS text) || CAST(left(coalesce(m.content, ''), 80) AS text)) as notice_content
             from sys_workflow_message_recipient r
             inner join sys_workflow_message m on m.message_id = r.message_id and m.del_flag = '0'
             inner join sys_workflow_instance i on i.instance_id = r.instance_id and i.del_flag = '0'
@@ -499,15 +484,14 @@
               <if test="query.unreadOnly != null and query.unreadOnly">and r.read_status = #{unreadStatus}</if>
               <if test="query.filter != null and query.filter != ''">
                   and (
-                      menu.menu_name like concat('%', #{query.filter}, '%')
-                      or concat(ifnull(m.sender_user_name, '某人'), '发给',
-                                ifnull(r.recipient_user_name, '您'), '：', left(ifnull(m.content, ''), 80))
-                          like concat('%', #{query.filter}, '%')
-                      or i.business_no like concat('%', #{query.filter}, '%')
-                      or coalesce(p.project_name, iwp.project_name) like concat('%', #{query.filter}, '%')
-                      or c.quality_plan_name like concat('%', #{query.filter}, '%')
-                      or iwp.job_no like concat('%', #{query.filter}, '%')
-                      or m.sender_user_name like concat('%', #{query.filter}, '%')
+                      menu.menu_name like (CAST('%' AS text) || CAST(#{query.filter} AS text) || CAST('%' AS text))
+                      or (CAST(coalesce(m.sender_user_name, '某人') AS text) || CAST('发给' AS text) || CAST(coalesce(r.recipient_user_name, '您') AS text) || CAST('：' AS text) || CAST(left(coalesce(m.content, ''), 80) AS text))
+                          like (CAST('%' AS text) || CAST(#{query.filter} AS text) || CAST('%' AS text))
+                      or i.business_no like (CAST('%' AS text) || CAST(#{query.filter} AS text) || CAST('%' AS text))
+                      or coalesce(p.project_name, iwp.project_name) like (CAST('%' AS text) || CAST(#{query.filter} AS text) || CAST('%' AS text))
+                      or c.quality_plan_name like (CAST('%' AS text) || CAST(#{query.filter} AS text) || CAST('%' AS text))
+                      or iwp.job_no like (CAST('%' AS text) || CAST(#{query.filter} AS text) || CAST('%' AS text))
+                      or m.sender_user_name like (CAST('%' AS text) || CAST(#{query.filter} AS text) || CAST('%' AS text))
                   )
               </if>
             union all
@@ -548,12 +532,12 @@
                    n.create_by,
                    n.title as form_name,
                    <include refid="businessNotificationFormColumns"/>,
-                   json_unquote(json_extract(n.payload_json, '$.projectName')) as project_name,
+                   (CAST((CAST(n.payload_json AS jsonb) -> 'projectName') AS jsonb) #>> '{}') as project_name,
                    null as quality_plan_name,
-                   json_unquote(json_extract(n.payload_json, '$.jobNo')) as job_no,
+                   (CAST((CAST(n.payload_json AS jsonb) -> 'jobNo') AS jsonb) #>> '{}') as job_no,
                    'businessNotification' as notice_source,
                    n.notification_id as notice_id,
-                   null as message_recipient_id,
+                   CAST(null AS bigint) as message_recipient_id,
                    null as sender_user_name,
                    n.content,
                    null as attachment_json,
@@ -568,11 +552,11 @@
               <if test="query.unreadOnly != null and query.unreadOnly">and n.read_status = #{unreadStatus}</if>
               <if test="query.filter != null and query.filter != ''">
                   and (
-                      n.title like concat('%', #{query.filter}, '%')
-                      or n.content like concat('%', #{query.filter}, '%')
-                      or n.business_key like concat('%', #{query.filter}, '%')
-                      or json_unquote(json_extract(n.payload_json, '$.projectName')) like concat('%', #{query.filter}, '%')
-                      or json_unquote(json_extract(n.payload_json, '$.jobNo')) like concat('%', #{query.filter}, '%')
+                      n.title like (CAST('%' AS text) || CAST(#{query.filter} AS text) || CAST('%' AS text))
+                      or n.content like (CAST('%' AS text) || CAST(#{query.filter} AS text) || CAST('%' AS text))
+                      or n.business_key like (CAST('%' AS text) || CAST(#{query.filter} AS text) || CAST('%' AS text))
+                      or (CAST((CAST(n.payload_json AS jsonb) -> 'projectName') AS jsonb) #>> '{}') like (CAST('%' AS text) || CAST(#{query.filter} AS text) || CAST('%' AS text))
+                      or (CAST((CAST(n.payload_json AS jsonb) -> 'jobNo') AS jsonb) #>> '{}') like (CAST('%' AS text) || CAST(#{query.filter} AS text) || CAST('%' AS text))
                   )
               </if>
     </sql>
@@ -591,19 +575,19 @@
                 <if test="query.unreadOnly != null and query.unreadOnly">and task_notice.read_status = #{unreadStatus}</if>
                 <if test="query.filter != null and query.filter != ''">
                     and (
-                        task_notice.form_name like concat('%', #{query.filter}, '%')
-                        or task_notice.notice_content like concat('%', #{query.filter}, '%')
-                        or task_notice.business_no like concat('%', #{query.filter}, '%')
-                        or task_notice.project_name like concat('%', #{query.filter}, '%')
-                        or task_notice.quality_plan_name like concat('%', #{query.filter}, '%')
-                        or task_notice.job_no like concat('%', #{query.filter}, '%')
-                        or task_notice.sender_user_name like concat('%', #{query.filter}, '%')
+                        task_notice.form_name like (CAST('%' AS text) || CAST(#{query.filter} AS text) || CAST('%' AS text))
+                        or task_notice.notice_content like (CAST('%' AS text) || CAST(#{query.filter} AS text) || CAST('%' AS text))
+                        or task_notice.business_no like (CAST('%' AS text) || CAST(#{query.filter} AS text) || CAST('%' AS text))
+                        or task_notice.project_name like (CAST('%' AS text) || CAST(#{query.filter} AS text) || CAST('%' AS text))
+                        or task_notice.quality_plan_name like (CAST('%' AS text) || CAST(#{query.filter} AS text) || CAST('%' AS text))
+                        or task_notice.job_no like (CAST('%' AS text) || CAST(#{query.filter} AS text) || CAST('%' AS text))
+                        or task_notice.sender_user_name like (CAST('%' AS text) || CAST(#{query.filter} AS text) || CAST('%' AS text))
                     )
                 </if>
             </where>
             <include refid="externalWorkflowNoticeRows"/>
         ) base
-        order by base.notify_time desc, base.notice_id desc
+        order by base.notify_time desc NULLS LAST, base.notice_id desc NULLS LAST
     </select>
 
     <select id="selectWorkflowTaskDynamics" resultMap="SysWorkflowTaskResult">
@@ -620,7 +604,7 @@
             ) dynamic_task
             <include refid="externalWorkflowNoticeRows"/>
         ) dynamics
-        order by coalesce(dynamics.operate_time, dynamics.notify_time) desc, dynamics.notice_id desc
+        order by coalesce(dynamics.operate_time, dynamics.notify_time) desc NULLS LAST, dynamics.notice_id desc NULLS LAST
         limit #{limit}
     </select>
     <select id="selectWorkflowTaskSummary" resultMap="SysWorkflowTaskResult">
@@ -655,7 +639,7 @@
                                       and t.record_type = #{ccNoticeRecordType}
                                       and t.action_code in ('analysisFill', 'measureFill', 'attachmentUpload')))
                               and t.task_status = #{pendingStatus}
-                              and t.due_time is not null and t.due_time &lt;= sysdate() then 1 else 0 end) as overdue_total,
+                              and t.due_time is not null and t.due_time &lt;= (date_trunc('second',clock_timestamp())::timestamp) then 1 else 0 end) as overdue_total,
                 sum(case when (t.record_type = #{taskRecordType}
                                   and t.task_status in (#{doneStatus}, #{rejectedStatus}))
                                   or ((t.form_key = #{rcaFormKey} or t.action_code = 'attachmentUpload')
@@ -782,10 +766,10 @@
                coalesce(witness_summary.today_onsite_witness_total, 0) as today_onsite_witness_total,
                coalesce(task_summary.done_this_month, 0) as done_this_month,
                coalesce(task_summary.done_total, 0) as done_total,
-               cast(coalesce(round(100.0 * task_summary.done_this_month / nullif(task_summary.done_this_month + task_summary.todo_this_month, 0)), 0) as signed) as completion_rate,
-               cast(coalesce(round(100.0 * witness_summary.witness_done_this_month / nullif(witness_summary.witness_total_this_month, 0)), 0) as signed) as witness_completion_rate,
-               cast(coalesce(round(100.0 * witness_summary.witness_done_this_month / nullif(witness_summary.witness_total_this_month, 0)), 0) as signed)
-                   - cast(coalesce(round(100.0 * witness_summary.witness_done_last_month / nullif(witness_summary.witness_total_last_month, 0)), 0) as signed)
+               CAST(coalesce(round(100.0 * task_summary.done_this_month / nullif(task_summary.done_this_month + task_summary.todo_this_month, 0)), 0) AS bigint) as completion_rate,
+               CAST(coalesce(round(100.0 * witness_summary.witness_done_this_month / nullif(witness_summary.witness_total_this_month, 0)), 0) AS bigint) as witness_completion_rate,
+               CAST(coalesce(round(100.0 * witness_summary.witness_done_this_month / nullif(witness_summary.witness_total_this_month, 0)), 0) AS bigint)
+                   - CAST(coalesce(round(100.0 * witness_summary.witness_done_last_month / nullif(witness_summary.witness_total_last_month, 0)), 0) AS bigint)
                    as witness_completion_rate_mom,
                coalesce(task_summary.open_rca_total, 0) as open_rca_total,
                coalesce(task_summary.today_new_todo_total, 0) - coalesce(task_summary.yesterday_new_todo_total, 0) as todo_new_delta_yesterday
@@ -810,17 +794,17 @@
             (#{task.instanceId}, #{task.recordType}, #{task.nodeRound}, #{task.nodeIndex}, #{task.nodeCode}, #{task.nodeName},
              #{task.signMode}, #{task.assigneeUserId}, #{task.assigneeUserName}, #{task.assigneeRoleId}, #{task.assigneeRoleName},
              #{task.taskStatus}, #{task.actionCode}, #{task.opinion}, #{task.toNodeCode}, #{task.toNodeName},
-             coalesce(#{task.notifyTime}, sysdate()), coalesce(#{task.notifyStatus}, 1), 0, #{task.formKey},
+             coalesce(#{task.notifyTime}, (date_trunc('second',clock_timestamp())::timestamp)), coalesce(#{task.notifyStatus}, 1), 0, #{task.formKey},
              #{task.dueTime}, #{task.dueSoonTime}, coalesce(#{task.deadlineRemindStage}, 0),
-             #{task.remark}, sysdate(), sysdate(), #{task.delFlag})
+             #{task.remark}, (date_trunc('second',clock_timestamp())::timestamp), (date_trunc('second',clock_timestamp())::timestamp), #{task.delFlag})
         </foreach>
     </insert>
 
     <update id="updateWorkflowTask">
         update sys_workflow_task
         set task_status = #{taskStatus}, action_code = #{actionCode}, opinion = #{opinion},
-            to_node_code = #{toNodeCode}, to_node_name = #{toNodeName}, operate_time = sysdate(),
-            update_by = #{updateBy}, update_time = sysdate()
+            to_node_code = #{toNodeCode}, to_node_name = #{toNodeName}, operate_time = (date_trunc('second',clock_timestamp())::timestamp),
+            update_by = #{updateBy}, update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where task_id = #{taskId} and del_flag = '0'
     </update>
 
@@ -840,7 +824,7 @@
             to_node_code = #{toNodeCode},
             to_node_name = #{toNodeName},
             operate_time = null,
-            notify_time = coalesce(#{notifyTime}, sysdate()),
+            notify_time = coalesce(#{notifyTime}, (date_trunc('second',clock_timestamp())::timestamp)),
             notify_status = coalesce(#{notifyStatus}, 1),
             read_status = #{readStatus},
             read_time = null,
@@ -850,7 +834,7 @@
             deadline_remind_stage = coalesce(#{deadlineRemindStage}, 0),
             remark = #{remark},
             update_by = #{updateBy},
-            update_time = sysdate(),
+            update_time = (date_trunc('second',clock_timestamp())::timestamp),
             del_flag = #{delFlag}
         where task_id = #{taskId} and del_flag = '0'
     </update>
@@ -858,21 +842,21 @@
     <update id="markWorkflowTaskRead">
         <!-- userId 参与更新条件，禁止通过猜测 taskId 修改其他用户的通知。 -->
         update sys_workflow_task
-        set read_status = #{readStatus}, read_time = sysdate(), update_time = sysdate()
+        set read_status = #{readStatus}, read_time = (date_trunc('second',clock_timestamp())::timestamp), update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where task_id = #{taskId} and assignee_user_id = #{userId}
           and task_status = #{pendingStatus} and del_flag = '0'
     </update>
 
     <update id="markWorkflowTaskUnread">
         update sys_workflow_task
-        set read_status = #{unreadStatus}, read_time = null, update_time = sysdate()
+        set read_status = #{unreadStatus}, read_time = null, update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where task_id = #{taskId} and assignee_user_id = #{userId}
           and task_status = #{pendingStatus} and del_flag = '0'
     </update>
 
     <update id="markWorkflowTasksRead">
         update sys_workflow_task
-        set read_status = #{readStatus}, read_time = sysdate(), update_time = sysdate()
+        set read_status = #{readStatus}, read_time = (date_trunc('second',clock_timestamp())::timestamp), update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where assignee_user_id = #{userId} and task_status = #{pendingStatus} and del_flag = '0'
           and task_id in
         <foreach collection="taskIds" item="taskId" open="(" separator="," close=")">
@@ -882,13 +866,13 @@
 
     <update id="markAllWorkflowTasksRead">
         update sys_workflow_task
-        set read_status = #{readStatus}, read_time = sysdate(), update_time = sysdate()
+        set read_status = #{readStatus}, read_time = (date_trunc('second',clock_timestamp())::timestamp), update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where assignee_user_id = #{userId} and task_status = #{pendingStatus} and del_flag = '0'
     </update>
 
     <update id="cancelPendingWorkflowTasks">
         update sys_workflow_task
-        set task_status = #{taskStatus}, operate_time = sysdate(), remark = #{remark}, update_by = #{updateBy}, update_time = sysdate()
+        set task_status = #{taskStatus}, operate_time = (date_trunc('second',clock_timestamp())::timestamp), remark = #{remark}, update_by = #{updateBy}, update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where instance_id = #{instanceId} and node_round = #{nodeRound}
           and record_type = #{taskRecordType} and task_status = #{pendingStatus} and del_flag = '0'
         <if test="excludeTaskId != null">and task_id != #{excludeTaskId}</if>
@@ -896,7 +880,7 @@
 
     <update id="cancelPendingWorkflowNotices">
         update sys_workflow_task
-        set task_status = #{taskStatus}, operate_time = sysdate(), remark = #{remark}, update_by = #{updateBy}, update_time = sysdate()
+        set task_status = #{taskStatus}, operate_time = (date_trunc('second',clock_timestamp())::timestamp), remark = #{remark}, update_by = #{updateBy}, update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where instance_id = #{instanceId} and node_round = #{nodeRound}
           and record_type = #{ccNoticeRecordType} and task_status = #{pendingStatus} and del_flag = '0'
         <!-- 首节点提交保留进入时抄送；反向流转仍取消本轮通知。 -->
@@ -906,7 +890,7 @@
     <update id="finishRcaAnalysisParticipantTasks">
         update sys_workflow_task
         set task_status = #{doneStatus}, action_code = 'analysisFill',
-            operate_time = sysdate(), update_by = #{updateBy}, update_time = sysdate()
+            operate_time = (date_trunc('second',clock_timestamp())::timestamp), update_by = #{updateBy}, update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where instance_id = #{instanceId} and node_round = #{nodeRound}
           and record_type = #{taskRecordType} and task_status = #{pendingStatus} and del_flag = '0'
           and upper(node_code) = 'ANALYSIS' and remark = #{remark}
@@ -919,7 +903,7 @@
     <update id="finishRcaAssistFillTasks">
         update sys_workflow_task
         set task_status = #{doneStatus}, action_code = #{actionCode},
-            operate_time = sysdate(), update_by = #{updateBy}, update_time = sysdate()
+            operate_time = (date_trunc('second',clock_timestamp())::timestamp), update_by = #{updateBy}, update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where instance_id = #{instanceId} and node_round = #{nodeRound}
           and task_status = #{pendingStatus} and del_flag = '0'
           and (
@@ -934,7 +918,7 @@
 
     <update id="updateCancelledWorkflowTaskTarget">
         update sys_workflow_task
-        set to_node_code = #{toNodeCode}, to_node_name = #{toNodeName}, update_time = sysdate()
+        set to_node_code = #{toNodeCode}, to_node_name = #{toNodeName}, update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where instance_id = #{instanceId} and node_round = #{nodeRound}
           and record_type = #{recordType} and task_status = #{taskStatus} and del_flag = '0'
     </update>

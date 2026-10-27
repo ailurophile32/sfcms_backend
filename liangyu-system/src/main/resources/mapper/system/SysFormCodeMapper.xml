@@ -37,10 +37,10 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <where>
             del_flag = '0'
             <if test="ruleCode != null and ruleCode != ''">
-                AND rule_code like concat('%', #{ruleCode}, '%')
+                AND rule_code like (CAST('%' AS text) || CAST(#{ruleCode} AS text) || CAST('%' AS text))
             </if>
             <if test="ruleName != null and ruleName != ''">
-                AND rule_name like concat('%', #{ruleName}, '%')
+                AND rule_name like (CAST('%' AS text) || CAST(#{ruleName} AS text) || CAST('%' AS text))
             </if>
             <if test="formType != null">
                 AND form_type = #{formType}
@@ -53,25 +53,25 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             </if>
             <if test="filter != null and filter != ''">
                 AND (
-                    rule_code like concat('%', #{filter}, '%')
-                    OR rule_name like concat('%', #{filter}, '%')
-                    OR cast(form_type as char) like concat('%', #{filter}, '%')
-                    OR template like concat('%', #{filter}, '%')
-                    OR prefix like concat('%', #{filter}, '%')
-                    OR seq_length like concat('%', #{filter}, '%')
-                    OR start_seq like concat('%', #{filter}, '%')
-                    OR current_seq like concat('%', #{filter}, '%')
-                    OR current_period like concat('%', #{filter}, '%')
-                    OR reset_cycle like concat('%', #{filter}, '%')
-                    OR remark like concat('%', #{filter}, '%')
-                    OR status like concat('%', #{filter}, '%')
-                    OR case status when '0' then '启用' when '1' then '停用' else status end like concat('%', #{filter}, '%')
-                    OR date_format(update_time,'%Y-%m-%d %H:%i:%s') like concat('%', #{filter}, '%')
-                    OR date_format(create_time,'%Y-%m-%d %H:%i:%s') like concat('%', #{filter}, '%')
+                    rule_code like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR rule_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR CAST(form_type AS text) like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR template like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR prefix like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR CAST(seq_length AS text) like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR CAST(start_seq AS text) like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR CAST(current_seq AS text) like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR current_period like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR reset_cycle like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR remark like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR status like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR case status when '0' then '启用' when '1' then '停用' else status end like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR to_char(CAST(update_time AS timestamp), 'YYYY-MM-DD HH24:MI:SS') like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR to_char(CAST(create_time AS timestamp), 'YYYY-MM-DD HH24:MI:SS') like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                 )
             </if>
         </where>
-        order by rule_id desc
+        order by rule_id desc NULLS LAST
     </select>
 
     <select id="selectFormCodeById" parameterType="Long" resultMap="SysFormCodeResult">
@@ -105,7 +105,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         for update
     </select>
 
-    <insert id="insertFormCode" parameterType="com.liangyu.system.domain.SysFormCode" useGeneratedKeys="true" keyProperty="ruleId">
+    <insert id="insertFormCode" parameterType="com.liangyu.system.domain.SysFormCode" useGeneratedKeys="true" keyProperty="ruleId" keyColumn="rule_id">
         insert into sys_form_code(
             rule_code, rule_name, form_type, template, prefix, seq_length, reset_cycle,
             start_seq, current_seq, current_period, status,
@@ -119,7 +119,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             #{delFlag},
             <if test="remark != null">#{remark},</if>
             <if test="createBy != null and createBy != ''">#{createBy},</if>
-            sysdate(), sysdate()
+            (date_trunc('second',clock_timestamp())::timestamp), (date_trunc('second',clock_timestamp())::timestamp)
         )
     </insert>
 
@@ -138,7 +138,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             status = #{status},
             <if test="remark != null">remark = #{remark},</if>
             <if test="updateBy != null and updateBy != ''">update_by = #{updateBy},</if>
-            update_time = sysdate()
+            update_time = (date_trunc('second',clock_timestamp())::timestamp)
         </set>
         where rule_id = #{ruleId}
     </update>
@@ -147,7 +147,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         update sys_form_code
         set status = #{status},
             update_by = #{updateBy},
-            update_time = sysdate()
+            update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where rule_id in
         <foreach collection="ruleIds" item="ruleId" open="(" separator="," close=")">
             #{ruleId}
@@ -156,7 +156,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </update>
 
     <delete id="deleteFormCodeByIds" parameterType="Long">
-        update sys_form_code set del_flag = cast(rule_id as char) where del_flag = '0' and rule_id in
+        update sys_form_code set del_flag = CAST(rule_id AS text) where del_flag = '0' and rule_id in
         <foreach collection="array" item="ruleId" open="(" separator="," close=")">
             #{ruleId}
         </foreach>

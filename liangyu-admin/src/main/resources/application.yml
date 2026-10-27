@@ -7,7 +7,7 @@ liangyu:
   # 版权年份
   copyrightYear: 2026
   # 文件路径 示例（ Windows配置D:/liangyu/uploadPath，Linux配置 /home/liangyu/uploadPath）
-  profile: D:/liangyu-sfjzcms/uploadPath
+  profile: ${SFJ_DATA_DIR:D:/liangyu-sfjzcms/uploadPath}
   # 获取ip地址开关
   addressEnabled: false
 
@@ -37,6 +37,9 @@ logging:
 
 # Spring配置
 spring:
+  # One-time local credentials live outside Git; environment values can override them.
+  config:
+    import: optional:file:${user.home}/.sfjzcms/pssql.yml
   # 资源信息
   messages:
     # 国际化资源文件路径
@@ -84,7 +87,7 @@ spring:
             instanceId: AUTO
           jobStore:
             class: org.springframework.scheduling.quartz.LocalDataSourceJobStore
-            driverDelegateClass: org.quartz.impl.jdbcjobstore.StdJDBCDelegate
+            driverDelegateClass: org.quartz.impl.jdbcjobstore.PostgreSQLDelegate
             tablePrefix: QRTZ_
             isClustered: true
             clusterCheckinInterval: 15000
@@ -102,6 +105,8 @@ token:
 
 # 邮件通知业务配置，含义见 com.liangyu.system.config.MailProperties；修改后需重启
 sfjz:
+  database:
+    expected-name: ${SFJ_PG_DATABASE:sfjzcms}
   mail:
     enabled: true
     paused: false
@@ -126,7 +131,7 @@ mybatis:
 
 # PageHelper分页插件
 pagehelper:
-  helperDialect: mysql
+  helperDialect: postgresql
   supportMethodsArguments: true
   params: count=countSql
 

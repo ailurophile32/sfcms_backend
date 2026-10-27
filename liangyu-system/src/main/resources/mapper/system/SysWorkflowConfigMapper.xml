@@ -40,10 +40,10 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <where>
             c.del_flag = '0'
             <if test="flowCode != null and flowCode != ''">
-                AND c.flow_code like concat('%', #{flowCode}, '%')
+                AND c.flow_code like (CAST('%' AS text) || CAST(#{flowCode} AS text) || CAST('%' AS text))
             </if>
             <if test="flowName != null and flowName != ''">
-                AND c.flow_name like concat('%', #{flowName}, '%')
+                AND c.flow_name like (CAST('%' AS text) || CAST(#{flowName} AS text) || CAST('%' AS text))
             </if>
             <if test="formType != null">
                 AND c.form_type = #{formType}
@@ -55,25 +55,25 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                 AND c.version = #{version}
             </if>
             <if test="status != null and status != ''">
-                AND c.status = #{status}
+                AND c.status = CAST(#{status} AS smallint)
             </if>
             <if test="filter != null and filter != ''">
                 AND (
-                    c.flow_code like concat('%', #{filter}, '%')
-                    OR c.flow_name like concat('%', #{filter}, '%')
-                    OR cast(c.form_type as char) like concat('%', #{filter}, '%')
-                    OR cast(c.form_key as char) like concat('%', #{filter}, '%')
-                    OR m.menu_name like concat('%', #{filter}, '%')
-                    OR c.version like concat('%', #{filter}, '%')
-                    OR cast(c.status as char) like concat('%', #{filter}, '%')
-                    OR case c.status when 0 then '启用' when 1 then '停用' else cast(c.status as char) end like concat('%', #{filter}, '%')
-                    OR c.remark like concat('%', #{filter}, '%')
-                    OR date_format(c.update_time,'%Y-%m-%d %H:%i:%s') like concat('%', #{filter}, '%')
-                    OR date_format(c.create_time,'%Y-%m-%d %H:%i:%s') like concat('%', #{filter}, '%')
+                    c.flow_code like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR c.flow_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR CAST(c.form_type AS text) like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR CAST(c.form_key AS text) like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR m.menu_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR c.version like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR CAST(c.status AS text) like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR case c.status when 0 then '启用' when 1 then '停用' else CAST(c.status AS text) end like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR c.remark like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR to_char(CAST(c.update_time AS timestamp), 'YYYY-MM-DD HH24:MI:SS') like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR to_char(CAST(c.create_time AS timestamp), 'YYYY-MM-DD HH24:MI:SS') like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                 )
             </if>
         </where>
-        order by c.config_id desc
+        order by c.config_id desc NULLS LAST
     </select>
 
     <select id="selectWorkflowConfigById" parameterType="Long" resultMap="SysWorkflowConfigResult">
@@ -98,7 +98,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <select id="selectEnabledWorkflowConfigByFormType" resultMap="SysWorkflowConfigResult">
         <include refid="selectWorkflowConfigVo"/>
         where c.form_type = #{formType}
-          and c.status = 0
+          and c.status = '0'
           and c.del_flag = '0'
           <if test="excludeConfigId != null">
               and c.config_id != #{excludeConfigId}
@@ -110,7 +110,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <select id="selectEnabledWorkflowConfigByFormKey" resultMap="SysWorkflowConfigResult">
         <include refid="selectWorkflowConfigVo"/>
         where c.form_key = #{formKey}
-          and c.status = 0
+          and c.status = '0'
           and c.del_flag = '0'
           <if test="excludeConfigId != null">
               and c.config_id != #{excludeConfigId}
@@ -120,12 +120,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <select id="selectEnabledWorkflowConfigs" resultMap="SysWorkflowConfigResult">
         <include refid="selectWorkflowConfigVo"/>
-        where c.status = 0
+        where c.status = '0'
           and c.del_flag = '0'
           and c.form_key is not null
     </select>
 
-    <insert id="insertWorkflowConfig" parameterType="com.liangyu.system.domain.SysWorkflowConfig" useGeneratedKeys="true" keyProperty="configId">
+    <insert id="insertWorkflowConfig" parameterType="com.liangyu.system.domain.SysWorkflowConfig" useGeneratedKeys="true" keyProperty="configId" keyColumn="config_id">
         insert into sys_workflow_config(
             flow_code, flow_name, form_type, form_key, version,
             manager_user_id, manager_user_name, status, config_json,
@@ -135,11 +135,11 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             create_time, update_time
         ) values (
             #{flowCode}, #{flowName}, #{formType}, #{formKey}, #{version},
-            #{managerUserId}, #{managerUserName}, #{status}, #{configJson},
+            #{managerUserId}, #{managerUserName}, CAST(#{status} AS smallint), #{configJson},
             #{configFingerprint}, #{delFlag},
             <if test="remark != null">#{remark},</if>
             <if test="createBy != null and createBy != ''">#{createBy},</if>
-            sysdate(), sysdate()
+            (date_trunc('second',clock_timestamp())::timestamp), (date_trunc('second',clock_timestamp())::timestamp)
         )
     </insert>
 
@@ -152,11 +152,11 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             version = #{version},
             manager_user_id = #{managerUserId},
             manager_user_name = #{managerUserName},
-            status = #{status},
+            status = CAST(#{status} AS smallint),
             config_json = #{configJson},
             <if test="remark != null">remark = #{remark},</if>
             <if test="updateBy != null and updateBy != ''">update_by = #{updateBy},</if>
-            update_time = sysdate()
+            update_time = (date_trunc('second',clock_timestamp())::timestamp)
         </set>
         where config_id = #{configId}
           and del_flag = '0'
@@ -164,9 +164,9 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <update id="updateWorkflowConfigStatus">
         update sys_workflow_config
-        set status = #{status},
+        set status = CAST(#{status} AS smallint),
             update_by = #{updateBy},
-            update_time = sysdate()
+            update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where config_id in
         <foreach collection="configIds" item="configId" open="(" separator="," close=")">
             #{configId}
@@ -176,7 +176,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <update id="updateWorkflowConfigPublishInfo" parameterType="com.liangyu.system.domain.SysWorkflowConfig">
         update sys_workflow_config
-        set status = #{status},
+        set status = CAST(#{status} AS smallint),
             version = #{version},
             form_type = #{formType},
             form_key = #{formKey},
@@ -185,13 +185,13 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             config_json = #{configJson},
             config_fingerprint = #{configFingerprint},
             update_by = #{updateBy},
-            update_time = sysdate()
+            update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where config_id = #{configId}
           and del_flag = '0'
     </update>
 
     <delete id="deleteWorkflowConfigByIds" parameterType="Long">
-        update sys_workflow_config set del_flag = cast(config_id as char) where del_flag = '0' and config_id in
+        update sys_workflow_config set del_flag = CAST(config_id AS text) where del_flag = '0' and config_id in
         <foreach collection="array" item="configId" open="(" separator="," close=")">
             #{configId}
         </foreach>

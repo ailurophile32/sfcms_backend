@@ -64,21 +64,21 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                 AND plan_month = #{planMonth}
             </if>
             <if test="sourceFileName != null and sourceFileName != ''">
-                AND source_file_name like concat('%', #{sourceFileName}, '%')
+                AND source_file_name like (CAST('%' AS text) || CAST(#{sourceFileName} AS text) || CAST('%' AS text))
             </if>
             <if test="remark != null and remark != ''">
-                AND remark like concat('%', #{remark}, '%')
+                AND remark like (CAST('%' AS text) || CAST(#{remark} AS text) || CAST('%' AS text))
             </if>
             <if test="filter != null and filter != ''">
                 AND (
-                    plan_month like concat('%', #{filter}, '%')
-                    OR source_file_name like concat('%', #{filter}, '%')
-                    OR remark like concat('%', #{filter}, '%')
-                    OR date_format(update_time, '%Y-%m-%d %H:%i:%s') like concat('%', #{filter}, '%')
+                    plan_month like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR source_file_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR remark like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR to_char(CAST(update_time AS timestamp), 'YYYY-MM-DD HH24:MI:SS') like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                 )
             </if>
         </where>
-        order by plan_month desc, update_time desc, plan_id desc
+        order by plan_month desc NULLS LAST, update_time desc NULLS LAST, plan_id desc NULLS LAST
     </select>
 
     <select id="selectComponentPlanById" parameterType="Long" resultMap="SfComponentPlanResult">
@@ -93,17 +93,17 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         limit 1
     </select>
 
-    <insert id="insertComponentPlan" parameterType="com.liangyu.system.domain.SfComponentPlan" useGeneratedKeys="true" keyProperty="planId">
+    <insert id="insertComponentPlan" parameterType="com.liangyu.system.domain.SfComponentPlan" useGeneratedKeys="true" keyProperty="planId" keyColumn="plan_id">
         insert into sf_component_plan(
             plan_month, source_file_name, detail_count, job_no_count, del_flag,
             <if test="remark != null">remark,</if>
             <if test="createBy != null and createBy != ''">create_by,</if>
             create_time, update_time
         ) values (
-            #{planMonth}, #{sourceFileName}, ifnull(#{detailCount}, 0), ifnull(#{jobNoCount}, 0), '0',
+            #{planMonth}, #{sourceFileName}, coalesce(#{detailCount}, 0), coalesce(#{jobNoCount}, 0), '0',
             <if test="remark != null">#{remark},</if>
             <if test="createBy != null and createBy != ''">#{createBy},</if>
-            sysdate(), sysdate()
+            (date_trunc('second',clock_timestamp())::timestamp), (date_trunc('second',clock_timestamp())::timestamp)
         )
     </insert>
 
@@ -113,7 +113,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             remark = #{remark},
             <if test="sourceFileName != null">source_file_name = #{sourceFileName},</if>
             <if test="updateBy != null and updateBy != ''">update_by = #{updateBy},</if>
-            update_time = sysdate()
+            update_time = (date_trunc('second',clock_timestamp())::timestamp)
         </set>
         where plan_id = #{planId}
           and del_flag = '0'
@@ -121,9 +121,9 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <update id="softDeleteComponentPlanByIds">
         update sf_component_plan
-        set del_flag = cast(plan_id as char),
+        set del_flag = CAST(plan_id AS text),
             update_by = #{updateBy},
-            update_time = sysdate()
+            update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where del_flag = '0'
           and plan_id in
         <foreach collection="planIds" item="planId" open="(" separator="," close=")">
@@ -136,7 +136,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         set del_flag = '0',
             source_file_name = #{sourceFileName},
             update_by = #{updateBy},
-            update_time = sysdate()
+            update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where plan_id = #{planId}
           and del_flag &lt;&gt; '0'
     </update>
@@ -155,45 +155,45 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                 AND plan_id = #{planId}
             </if>
             <if test="jobNo != null and jobNo != ''">
-                AND job_no like concat('%', #{jobNo}, '%')
+                AND job_no like (CAST('%' AS text) || CAST(#{jobNo} AS text) || CAST('%' AS text))
             </if>
             <if test="productType != null and productType != ''">
-                AND product_type like concat('%', #{productType}, '%')
+                AND product_type like (CAST('%' AS text) || CAST(#{productType} AS text) || CAST('%' AS text))
             </if>
             <if test="refDrawingNo != null and refDrawingNo != ''">
-                AND ref_drawing_no like concat('%', #{refDrawingNo}, '%')
+                AND ref_drawing_no like (CAST('%' AS text) || CAST(#{refDrawingNo} AS text) || CAST('%' AS text))
             </if>
             <if test="componentName != null and componentName != ''">
-                AND component_name like concat('%', #{componentName}, '%')
+                AND component_name like (CAST('%' AS text) || CAST(#{componentName} AS text) || CAST('%' AS text))
             </if>
             <if test="processName != null and processName != ''">
-                AND process_name like concat('%', #{processName}, '%')
+                AND process_name like (CAST('%' AS text) || CAST(#{processName} AS text) || CAST('%' AS text))
             </if>
             <if test="workArea != null and workArea != ''">
                 AND work_area = #{workArea}
             </if>
             <if test="filter != null and filter != ''">
                 AND (
-                    job_no like concat('%', #{filter}, '%')
-                    OR product_type like concat('%', #{filter}, '%')
-                    OR ref_drawing_no like concat('%', #{filter}, '%')
-                    OR component_name like concat('%', #{filter}, '%')
-                    OR process_name like concat('%', #{filter}, '%')
+                    job_no like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR product_type like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR ref_drawing_no like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR component_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR process_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                     OR exists (
                         select 1
                         from sf_dict_data d
                         inner join sf_dict_type t on d.dict_id = t.dict_id
                         where t.dict_type = 'work_area'
                           and (work_area = d.dict_value or work_area = d.dict_label)
-                          and d.dict_label like concat('%', #{filter}, '%')
+                          and d.dict_label like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                     )
-                    OR work_area like concat('%', #{filter}, '%')
-                    OR date_format(start_date, '%Y-%m-%d') like concat('%', #{filter}, '%')
-                    OR date_format(finish_date, '%Y-%m-%d') like concat('%', #{filter}, '%')
+                    OR work_area like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR to_char(CAST(start_date AS timestamp), 'YYYY-MM-DD') like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR to_char(CAST(finish_date AS timestamp), 'YYYY-MM-DD') like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                 )
             </if>
         </where>
-        order by start_date asc, finish_date asc, detail_id asc
+        order by start_date asc NULLS FIRST, finish_date asc NULLS FIRST, detail_id asc NULLS FIRST
     </select>
 
     <select id="selectComponentPlanDetailById" parameterType="Long" resultMap="SfComponentPlanDetailResult">
@@ -213,7 +213,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         limit 1
     </select>
 
-    <insert id="insertComponentPlanDetail" parameterType="com.liangyu.system.domain.SfComponentPlanDetail" useGeneratedKeys="true" keyProperty="detailId">
+    <insert id="insertComponentPlanDetail" parameterType="com.liangyu.system.domain.SfComponentPlanDetail" useGeneratedKeys="true" keyProperty="detailId" keyColumn="detail_id">
         insert into sf_component_plan_detail(
             plan_id, job_no, product_type, ref_drawing_no, component_name, process_name, process_value, start_date, finish_date, work_area, del_flag,
             <if test="remark != null">remark,</if>
@@ -223,7 +223,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             #{planId}, #{jobNo}, #{productType}, #{refDrawingNo}, #{componentName}, #{processName}, #{processValue}, #{startDate}, #{finishDate}, #{workArea}, '0',
             <if test="remark != null">#{remark},</if>
             <if test="createBy != null and createBy != ''">#{createBy},</if>
-            sysdate(), sysdate()
+            (date_trunc('second',clock_timestamp())::timestamp), (date_trunc('second',clock_timestamp())::timestamp)
         )
     </insert>
 
@@ -241,7 +241,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             work_area = #{workArea},
             <if test="remark != null">remark = #{remark},</if>
             <if test="updateBy != null and updateBy != ''">update_by = #{updateBy},</if>
-            update_time = sysdate()
+            update_time = (date_trunc('second',clock_timestamp())::timestamp)
         </set>
         where detail_id = #{detailId}
           and del_flag = '0'
@@ -260,16 +260,16 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             work_area = #{workArea},
             del_flag = '0',
             update_by = #{updateBy},
-            update_time = sysdate()
+            update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where detail_id = #{detailId}
           and del_flag &lt;&gt; '0'
     </update>
 
     <update id="softDeleteComponentPlanDetailByIds">
         update sf_component_plan_detail
-        set del_flag = cast(detail_id as char),
+        set del_flag = CAST(detail_id AS text),
             update_by = #{updateBy},
-            update_time = sysdate()
+            update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where del_flag = '0'
           and detail_id in
         <foreach collection="detailIds" item="detailId" open="(" separator="," close=")">
@@ -279,9 +279,9 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <update id="softDeleteComponentPlanDetailByPlanIds">
         update sf_component_plan_detail
-        set del_flag = cast(detail_id as char),
+        set del_flag = CAST(detail_id AS text),
             update_by = #{updateBy},
-            update_time = sysdate()
+            update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where del_flag = '0'
           and plan_id in
         <foreach collection="planIds" item="planId" open="(" separator="," close=")">
@@ -291,25 +291,25 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <update id="softDeleteComponentPlanDetailByPlanId">
         update sf_component_plan_detail
-        set del_flag = cast(detail_id as char),
+        set del_flag = CAST(detail_id AS text),
             update_by = #{updateBy},
-            update_time = sysdate()
+            update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where plan_id = #{planId}
           and del_flag = '0'
     </update>
 
     <update id="refreshComponentPlanStats">
         update sf_component_plan p
-        set detail_count = (
+        SET detail_count = (
                 select count(1) from sf_component_plan_detail d
-                where d.plan_id = p.plan_id and d.del_flag = '0'
+                WHERE d.plan_id = p.plan_id and d.del_flag = '0'
             ),
             job_no_count = (
                 select count(distinct d.job_no) from sf_component_plan_detail d
                 where d.plan_id = p.plan_id and d.del_flag = '0'
             ),
             update_by = #{updateBy},
-            update_time = sysdate()
+            update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where p.plan_id = #{planId}
           and p.del_flag = '0'
     </update>

@@ -61,25 +61,25 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <foreach collection="defaults" item="item" separator=",">
             (#{item.tableName}, #{item.columnKey}, #{item.addVisible}, #{item.addOrder},
              #{item.addRequired}, #{item.addRegionKey}, #{item.addComponent},
-             #{item.addPropsJson}, #{item.editVisible}, #{item.editOrder},
+             CAST(#{item.addPropsJson} AS jsonb), #{item.editVisible}, #{item.editOrder},
              #{item.editRequired}, #{item.editRegionKey}, #{item.editComponent},
-             #{item.editPropsJson}, #{item.createBy}, sysdate(), #{item.updateBy}, sysdate())
+             CAST(#{item.editPropsJson} AS jsonb), #{item.createBy}, (date_trunc('second',clock_timestamp())::timestamp), #{item.updateBy}, (date_trunc('second',clock_timestamp())::timestamp))
         </foreach>
-        on duplicate key update
-            add_visible = values(add_visible),
-            add_order = values(add_order),
-            add_required = values(add_required),
-            add_region_key = values(add_region_key),
-            add_component = values(add_component),
-            add_props_json = values(add_props_json),
-            edit_visible = values(edit_visible),
-            edit_order = values(edit_order),
-            edit_required = values(edit_required),
-            edit_region_key = values(edit_region_key),
-            edit_component = values(edit_component),
-            edit_props_json = values(edit_props_json),
-            update_by = values(update_by),
-            update_time = values(update_time)
+        ON CONFLICT (table_name, column_key) DO UPDATE SET
+            add_visible = EXCLUDED.add_visible,
+            add_order = EXCLUDED.add_order,
+            add_required = EXCLUDED.add_required,
+            add_region_key = EXCLUDED.add_region_key,
+            add_component = EXCLUDED.add_component,
+            add_props_json = EXCLUDED.add_props_json,
+            edit_visible = EXCLUDED.edit_visible,
+            edit_order = EXCLUDED.edit_order,
+            edit_required = EXCLUDED.edit_required,
+            edit_region_key = EXCLUDED.edit_region_key,
+            edit_component = EXCLUDED.edit_component,
+            edit_props_json = EXCLUDED.edit_props_json,
+            update_by = EXCLUDED.update_by,
+            update_time = EXCLUDED.update_time
     </insert>
 
     <delete id="deleteFormDefaults">

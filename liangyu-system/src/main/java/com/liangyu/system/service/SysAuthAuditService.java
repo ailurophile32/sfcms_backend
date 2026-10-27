@@ -153,12 +153,12 @@ public class SysAuthAuditService
         direction = trim(direction);
         if (field == null) {
             if (direction != null) throw bad("排序方向必须与排序字段同时提交");
-            return "occurred_at DESC, audit_id DESC";
+            return "occurred_at DESC NULLS LAST, audit_id DESC NULLS LAST";
         }
         if (!SORT_COLUMNS.containsKey(field)) throw bad("不支持的排序字段");
         String dir = direction == null ? "asc" : direction.toLowerCase(Locale.ROOT);
         if (!Set.of("asc","ascending","desc","descending").contains(dir)) throw bad("不支持的排序方向");
-        return SORT_COLUMNS.get(field) + (dir.startsWith("desc") ? " DESC" : " ASC") + ", audit_id DESC";
+        return SORT_COLUMNS.get(field) + (dir.startsWith("desc") ? " DESC NULLS LAST" : " ASC NULLS FIRST") + ", audit_id DESC NULLS LAST";
     }
 
     private LocalDate date(String value)

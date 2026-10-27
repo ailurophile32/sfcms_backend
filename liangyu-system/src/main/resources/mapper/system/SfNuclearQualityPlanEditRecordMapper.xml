@@ -21,7 +21,7 @@
         select <include refid="summaryColumns"/>
         from sf_nuclear_quality_plan_edit_record
         where plan_id = #{planId} and del_flag = '0'
-        order by record_id desc
+        order by record_id desc NULLS LAST
     </select>
     <select id="selectEditRecord" resultMap="EditRecord">
         select <include refid="summaryColumns"/>, before_snapshot_json, after_snapshot_json
@@ -33,6 +33,6 @@
             (plan_id, workflow_instance_id, node_code, node_name, operator_user_id,
              operator_user_name, before_snapshot_json, after_snapshot_json, create_time)
         values (#{planId}, #{workflowInstanceId}, #{nodeCode}, #{nodeName}, #{operatorUserId},
-                #{operatorUserName}, #{beforeSnapshotJson}, #{afterSnapshotJson}, sysdate())
+                #{operatorUserName}, #{beforeSnapshotJson}, #{afterSnapshotJson}, (date_trunc('second',clock_timestamp())::timestamp))
     </insert>
 </mapper>

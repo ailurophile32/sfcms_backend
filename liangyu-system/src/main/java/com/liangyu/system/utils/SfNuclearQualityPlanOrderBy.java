@@ -64,12 +64,12 @@ public final class SfNuclearQualityPlanOrderBy
 
     public static String resolveVersionOrderBy(String orderByColumn, String isAsc)
     {
-        return resolve(VERSION_COLUMNS, orderByColumn, isAsc, "plan_id desc");
+        return resolve(VERSION_COLUMNS, orderByColumn, isAsc, "plan_id desc NULLS LAST");
     }
 
     public static String resolveEditRecordOrderBy(String orderByColumn, String isAsc)
     {
-        return resolve(EDIT_RECORD_COLUMNS, orderByColumn, isAsc, "record_id desc");
+        return resolve(EDIT_RECORD_COLUMNS, orderByColumn, isAsc, "record_id desc NULLS LAST");
     }
 
     private static String resolve(Map<String, String> columns, String orderByColumn, String isAsc, String fallback)
@@ -82,8 +82,8 @@ public final class SfNuclearQualityPlanOrderBy
     {
         if ("descending".equals(isAsc) || "desc".equalsIgnoreCase(isAsc))
         {
-            return "desc";
+            return "desc NULLS LAST";
         }
-        return "asc";
+        return "asc NULLS FIRST";
     }
 }

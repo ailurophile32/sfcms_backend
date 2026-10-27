@@ -27,12 +27,12 @@
         del_flag, create_by, create_time, update_by, update_time
     </sql>
 
-    <insert id="insertKnowledgeAttachment" parameterType="com.liangyu.system.domain.SfKnowledgeAttachment" useGeneratedKeys="true" keyProperty="attachmentId">
+    <insert id="insertKnowledgeAttachment" parameterType="com.liangyu.system.domain.SfKnowledgeAttachment" useGeneratedKeys="true" keyProperty="attachmentId" keyColumn="attachment_id">
         insert into sf_kb_attachment(document_id, original_name, storage_name, physical_path, extension,
             mime_type, file_size, description, bind_status, uploaded_by_id, uploaded_by_name,
             del_flag, create_by, create_time)
         values(null, #{originalName}, #{storageName}, #{physicalPath}, #{extension}, #{mimeType},
-            #{fileSize}, #{description}, 0, #{uploadedById}, #{uploadedByName}, '0', #{createBy}, sysdate())
+            #{fileSize}, #{description}, 0, #{uploadedById}, #{uploadedByName}, '0', #{createBy}, (date_trunc('second',clock_timestamp())::timestamp))
     </insert>
 
     <select id="selectKnowledgeAttachmentById" parameterType="Long" resultMap="KnowledgeAttachmentResult">
@@ -53,12 +53,12 @@
 
     <update id="bindAttachment">
         update sf_kb_attachment set document_id = #{documentId}, bind_status = 1,
-            update_by = #{username}, update_time = sysdate()
+            update_by = #{username}, update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where attachment_id = #{attachmentId} and bind_status = 0 and del_flag = '0'
     </update>
 
     <update id="retireCurrentAttachments">
-        update sf_kb_attachment set del_flag = cast(attachment_id as char), update_by = #{username}, update_time = sysdate()
+        update sf_kb_attachment set del_flag = CAST(attachment_id AS text), update_by = #{username}, update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where document_id = #{documentId} and bind_status = 1 and del_flag = '0'
         <if test="keepAttachmentIds != null and keepAttachmentIds.size() > 0">
             and attachment_id not in
@@ -69,12 +69,12 @@
     <select id="selectExpiredTemporaryAttachments" resultMap="KnowledgeAttachmentResult">
         select <include refid="attachmentColumns"/> from sf_kb_attachment
         where bind_status = 0
-          and ((del_flag = '0' and create_time &lt; date_sub(sysdate(), interval #{hours} hour)) or del_flag &lt;&gt; '0')
+          and ((del_flag = '0' and create_time &lt; (CAST((date_trunc('second',clock_timestamp())::timestamp) AS timestamp) - CAST(#{hours} AS double precision) * INTERVAL '1 hour')) or del_flag &lt;&gt; '0')
         order by attachment_id limit 200
     </select>
 
     <update id="retireTemporaryAttachment">
-        update sf_kb_attachment set del_flag = cast(attachment_id as char), update_by = #{username}, update_time = sysdate()
+        update sf_kb_attachment set del_flag = CAST(attachment_id AS text), update_by = #{username}, update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where attachment_id = #{attachmentId} and uploaded_by_id = #{uploadedById}
           and bind_status = 0 and del_flag = '0'
     </update>
@@ -87,6 +87,6 @@
         insert into sf_kb_attachment_access_audit(document_id, revision_no, attachment_id,
             operator_id, operator_name, operation_type, result_code, result_message, operate_time)
         values(#{documentId}, #{revisionNo}, #{attachmentId}, #{operatorId}, #{operatorName},
-            #{operationType}, #{resultCode}, #{resultMessage}, sysdate())
+            #{operationType}, #{resultCode}, #{resultMessage}, (date_trunc('second',clock_timestamp())::timestamp))
     </insert>
 </mapper>

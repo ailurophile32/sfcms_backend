@@ -11,7 +11,7 @@ import java.util.Map;
  */
 public final class SfDocumentArchiveOrderBy
 {
-    private static final String DEFAULT_ORDER_BY = "p.create_time desc, p.package_id desc";
+    private static final String DEFAULT_ORDER_BY = "p.create_time desc NULLS LAST, p.package_id desc NULLS LAST";
 
     private static final Map<String, String> SORT_COLUMNS = Map.ofEntries(
             Map.entry("packageId", "p.package_id"),
@@ -62,8 +62,8 @@ public final class SfDocumentArchiveOrderBy
     /** 点类型数量来自明细聚合，排序表达式必须在分页前计算，不能使用分页后的 Service 补值。 */
     private static String pointTypeCountExpression(String pointType)
     {
-        return "(select coalesce(sum(length(upper(ifnull(ap.witness_point_type, ''))) - "
-                + "length(replace(upper(ifnull(ap.witness_point_type, '')), '" + pointType + "', ''))), 0) "
+        return "(select coalesce(sum(length(upper(coalesce(ap.witness_point_type, ''))) - "
+                + "length(replace(upper(coalesce(ap.witness_point_type, '')), '" + pointType + "', ''))), 0) "
                 + "from sf_document_archive_point ap where ap.package_id = p.package_id and ap.del_flag = '0')";
     }
 
@@ -79,8 +79,8 @@ public final class SfDocumentArchiveOrderBy
         {
             return DEFAULT_ORDER_BY;
         }
-        String direction = "ascending".equalsIgnoreCase(isAsc) || "asc".equalsIgnoreCase(isAsc) ? "asc" : "desc";
-        return column + " " + direction + ", p.package_id desc";
+        String direction = "ascending".equalsIgnoreCase(isAsc) || "asc".equalsIgnoreCase(isAsc) ? "asc NULLS FIRST" : "desc NULLS LAST";
+        return column + " " + direction + ", p.package_id desc NULLS LAST";
     }
 
     /** 返回资料包候选工号聚合结果的安全排序表达式。 */
@@ -89,14 +89,14 @@ public final class SfDocumentArchiveOrderBy
         // 不带排序参数是候选弹窗首屏的常规请求；不可变 Map 查询 null 键会抛 NPE，须先走默认排序。
         if (StringUtils.isEmpty(orderByColumn))
         {
-            return "internal_plan_id desc";
+            return "internal_plan_id desc NULLS LAST";
         }
         String column = CANDIDATE_SORT_COLUMNS.get(orderByColumn);
         if (column == null)
         {
-            return "internal_plan_id desc";
+            return "internal_plan_id desc NULLS LAST";
         }
-        String direction = "ascending".equalsIgnoreCase(isAsc) || "asc".equalsIgnoreCase(isAsc) ? "asc" : "desc";
-        return column + " " + direction + ", internal_plan_id desc";
+        String direction = "ascending".equalsIgnoreCase(isAsc) || "asc".equalsIgnoreCase(isAsc) ? "asc NULLS FIRST" : "desc NULLS LAST";
+        return column + " " + direction + ", internal_plan_id desc NULLS LAST";
     }
 }

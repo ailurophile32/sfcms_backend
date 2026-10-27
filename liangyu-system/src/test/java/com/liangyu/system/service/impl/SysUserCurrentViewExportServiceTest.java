@@ -206,10 +206,10 @@ class SysUserCurrentViewExportServiceTest
         query.setRoleName("项目经理");
         String sql = statement.getBoundSql(query).getSql().replaceAll("\\s+", " ").trim();
 
-        assertTrue(sql.contains("u.nick_name like concat('%', ?, '%')"));
-        assertTrue(sql.contains("case when u.user_type = '01' then u.external_company else coalesce(top_dept.dept_name, d.dept_name) end like concat('%', ?, '%')"));
-        assertTrue(sql.contains("case when u.user_type = '01' then u.external_dept else d.dept_name end like concat('%', ?, '%')"));
-        assertTrue(sql.contains("role_info.role_name like concat('%', ?, '%')"));
+        assertTrue(sql.contains("u.nick_name like (CAST('%' AS text) || CAST(? AS text) || CAST('%' AS text))"));
+        assertTrue(sql.contains("case when u.user_type = '01' then u.external_company else coalesce(top_dept.dept_name, d.dept_name) end like (CAST('%' AS text) || CAST(? AS text) || CAST('%' AS text))"));
+        assertTrue(sql.contains("case when u.user_type = '01' then u.external_dept else d.dept_name end like (CAST('%' AS text) || CAST(? AS text) || CAST('%' AS text))"));
+        assertTrue(sql.contains("role_info.role_name like (CAST('%' AS text) || CAST(? AS text) || CAST('%' AS text))"));
     }
 
     @Test

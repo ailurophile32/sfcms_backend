@@ -146,13 +146,13 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                             select 1 from sf_witness_notice n
                             where n.internal_plan_id = p.plan_id
                               and n.del_flag = '0'
-                              and n.status = 0
+                              and n.status = '0'
                         )
                         AND NOT EXISTS (
                             select 1 from sf_witness_notice n
                             where n.internal_plan_id = p.plan_id
                               and n.del_flag = '0'
-                              and n.status = 1
+                              and n.status = '1'
                         )
                     </when>
                     <when test="planStatus == 4">
@@ -161,7 +161,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                             select 1 from sf_witness_notice n
                             where n.internal_plan_id = p.plan_id
                               and n.del_flag = '0'
-                              and n.status = 1
+                              and n.status = '1'
                         )
                     </when>
                     <when test="planStatus == 5">
@@ -182,12 +182,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                 </choose>
             </if>
             <if test="isNuclear != null">AND p.is_nuclear = #{isNuclear}</if>
-            <if test="jobNo != null and jobNo != ''">AND p.job_no like concat('%', #{jobNo}, '%')</if>
-            <if test="projectName != null and projectName != ''">AND p.project_name like concat('%', #{projectName}, '%')</if>
+            <if test="jobNo != null and jobNo != ''">AND p.job_no like (CAST('%' AS text) || CAST(#{jobNo} AS text) || CAST('%' AS text))</if>
+            <if test="projectName != null and projectName != ''">AND p.project_name like (CAST('%' AS text) || CAST(#{projectName} AS text) || CAST('%' AS text))</if>
             <if test="workAreaValue != null and workAreaValue != ''">
                 AND p.work_area_value = #{workAreaValue}
             </if>
-            <if test="ownerName != null and ownerName != ''">AND p.owner_name like concat('%', #{ownerName}, '%')</if>
+            <if test="ownerName != null and ownerName != ''">AND p.owner_name like (CAST('%' AS text) || CAST(#{ownerName} AS text) || CAST('%' AS text))</if>
             <if test="planIds != null and planIds.length > 0">
                 AND p.plan_id in
                 <foreach collection="planIds" item="planId" open="(" separator="," close=")">
@@ -196,27 +196,27 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             </if>
             <if test="filter != null and filter != ''">
                 AND (
-                    p.job_no like concat('%', #{filter}, '%')
-                    OR p.project_name like concat('%', #{filter}, '%')
-                    OR p.product_type like concat('%', #{filter}, '%')
-                    OR cast(p.plan_basis as char) like concat('%', #{filter}, '%')
-                    OR p.component_name like concat('%', #{filter}, '%')
-                    OR p.plan_process_value like concat('%', #{filter}, '%')
-                    OR p.plan_process_name like concat('%', #{filter}, '%')
-                    OR p.witness_point_value like concat('%', #{filter}, '%')
-                    OR p.witness_point_name like concat('%', #{filter}, '%')
-                    OR p.witness_point_type like concat('%', #{filter}, '%')
-                    OR p.source_point_name like concat('%', #{filter}, '%')
-                    OR p.owner_name like concat('%', #{filter}, '%')
-                    OR p.work_area_value like concat('%', #{filter}, '%')
-                    OR p.work_area_name like concat('%', #{filter}, '%')
-                    OR p.reason like concat('%', #{filter}, '%')
-                    OR date_format(p.planned_witness_date, '%Y-%m-%d') like concat('%', #{filter}, '%')
-                    OR date_format(p.notice_date, '%Y-%m-%d') like concat('%', #{filter}, '%')
+                    p.job_no like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR p.project_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR p.product_type like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR CAST(p.plan_basis AS text) like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR p.component_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR p.plan_process_value like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR p.plan_process_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR p.witness_point_value like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR p.witness_point_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR p.witness_point_type like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR p.source_point_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR p.owner_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR p.work_area_value like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR p.work_area_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR p.reason like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR to_char(CAST(p.planned_witness_date AS timestamp), 'YYYY-MM-DD') like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR to_char(CAST(p.notice_date AS timestamp), 'YYYY-MM-DD') like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                 )
             </if>
         </where>
-        order by p.plan_id desc
+        order by p.plan_id desc NULLS LAST
     </select>
 
     <select id="selectInternalWitnessPlanById" parameterType="Long" resultMap="SfInternalWitnessPlanResult">
@@ -258,7 +258,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
           and (p.plan_status is null or p.plan_status != #{completedStatus})
     </select>
 
-    <insert id="insertInternalWitnessPlan" parameterType="com.liangyu.system.domain.SfInternalWitnessPlan" useGeneratedKeys="true" keyProperty="planId">
+    <insert id="insertInternalWitnessPlan" parameterType="com.liangyu.system.domain.SfInternalWitnessPlan" useGeneratedKeys="true" keyProperty="planId" keyColumn="plan_id">
         insert into sf_internal_witness_plan(
             source_type, source_plan_id, source_detail_id, source_row_key, template_id, workflow_instance_id,
             active_key, job_no, capacity_mw, project_name, product_type, plan_basis, component_name,
@@ -282,7 +282,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             #{reason}, #{serialNo}, #{witnessNoticeDate}, #{ncrNo}, #{linkedNoticeNo}, #{linkedWorkOrderNo}, #{attachmentJson},
             #{matchStatus}, '0', #{remark},
             <if test="createBy != null and createBy != ''">#{createBy},</if>
-            sysdate(), sysdate()
+            (date_trunc('second',clock_timestamp())::timestamp), (date_trunc('second',clock_timestamp())::timestamp)
         )
     </insert>
 
@@ -333,7 +333,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             match_status = #{matchStatus},
             remark = #{remark},
             <if test="updateBy != null and updateBy != ''">update_by = #{updateBy},</if>
-            update_time = sysdate()
+            update_time = (date_trunc('second',clock_timestamp())::timestamp)
         </set>
         where plan_id = #{planId} and del_flag = '0'
     </update>
@@ -347,16 +347,16 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             notice_date = #{noticeDate},
             </if>
             update_by = #{updateBy},
-            update_time = sysdate()
+            update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where plan_id = #{planId} and del_flag = '0'
     </update>
 
     <update id="softDeleteInternalWitnessPlanByIds">
         update sf_internal_witness_plan
-        set del_flag = cast(plan_id as char),
+        set del_flag = CAST(plan_id AS text),
             active_key = null,
             update_by = #{updateBy},
-            update_time = sysdate()
+            update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where del_flag = '0'
           and plan_id in
         <foreach collection="planIds" item="planId" open="(" separator="," close=")">
@@ -368,7 +368,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         update sf_internal_witness_plan
         set attachment_json = #{attachmentJson},
             update_by = #{updateBy},
-            update_time = sysdate()
+            update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where plan_id = #{planId} and del_flag = '0'
     </update>
 
@@ -392,13 +392,13 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         where p.del_flag = '0'
           and p.status = #{completedStatus} and p.next_plan_id is null
           and (
-              #{filter} is null or #{filter} = ''
-              or p.project_name like concat('%', #{filter}, '%')
-              or p.plan_no like concat('%', #{filter}, '%')
-              or p.plan_title like concat('%', #{filter}, '%')
+              CAST(#{filter} AS text) IS NULL or #{filter} = ''
+              or p.project_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+              or p.plan_no like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+              or p.plan_title like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
           )
-        order by p.plan_id desc
-        limit #{offset}, #{pageSize}
+        order by p.plan_id desc NULLS LAST
+        LIMIT #{pageSize} OFFSET #{offset}
     </select>
 
     <select id="selectNuclearPlanSnapshot" resultMap="SfInternalWitnessPlanResult">
@@ -421,22 +421,22 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
           and owner_names is not null
           and owner_names != ''
           and factory_job_no_capacity = #{jobNo}
-        order by update_time desc,
-                 agreement_id desc
+        order by update_time desc NULLS LAST,
+                 agreement_id desc NULLS LAST
         limit 1
     </select>
 
     <select id="selectDispatchJobOptions" resultMap="SfInternalWitnessPlanResult">
         select min(d.plan_id) as source_plan_id, min(d.detail_id) as source_detail_id, 1 as source_type,
-               d.job_no, max(ifnull(d.product_type, '')) as project_name, count(1) as notice_days,
+               d.job_no, max(coalesce(d.product_type, '')) as project_name, count(1) as notice_days,
                null as plan_basis,
                (
                    select a.owner_names
                    from sf_supervision_agreement a
                    where a.del_flag = '0'
                      and a.factory_job_no_capacity = d.job_no
-                   order by a.update_time desc,
-                            a.agreement_id desc
+                   order by a.update_time desc NULLS LAST,
+                            a.agreement_id desc NULLS LAST
                    limit 1
                ) as owner_name
                , case when exists (
@@ -454,17 +454,17 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         where d.del_flag = '0'
           and d.job_no is not null
           and d.job_no != ''
-          and (#{filter} is null or #{filter} = '' or d.job_no like concat('%', #{filter}, '%'))
+          and (CAST(#{filter} AS text) IS NULL or #{filter} = '' or d.job_no like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text)))
         group by d.job_no
-        order by max(d.update_time) desc, max(d.detail_id) desc
-        limit #{offset}, #{pageSize}
+        order by max(d.update_time) desc NULLS LAST, max(d.detail_id) desc NULLS LAST
+        LIMIT #{pageSize} OFFSET #{offset}
     </select>
 
     <select id="selectDispatchPointOptions" resultMap="SfInternalWitnessPlanResult">
         select 1 as source_type, d.plan_id as source_plan_id, d.detail_id as source_detail_id,
-               d.job_no, ifnull(d.product_type, '') as project_name,
+               d.job_no, coalesce(d.product_type, '') as project_name,
                null as plan_basis,
-               ifnull(t.component_name, '') as component_name,
+               coalesce(t.component_name, '') as component_name,
                t.plan_process_value, t.plan_process_name,
                t.template_id, t.witness_point_value, t.witness_point_name,
                d.plan_finish_date as planned_witness_date,
@@ -480,11 +480,11 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                    from sf_supervision_agreement a
                    where a.del_flag = '0'
                      and a.factory_job_no_capacity = d.job_no
-                   order by a.update_time desc,
-                            a.agreement_id desc
+                   order by a.update_time desc NULLS LAST,
+                            a.agreement_id desc NULLS LAST
                    limit 1
                ) as owner_name,
-               ifnull(t.match_offset, 0) as match_offset,
+               coalesce(t.match_offset, 0) as match_offset,
                t.work_area_value, t.work_area_name, 1 as match_status
         from sf_dispatch_plan_detail d
         inner join sf_witness_point_template t
@@ -492,7 +492,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         where d.del_flag = '0'
           and t.del_flag = '0'
           and d.job_no = #{jobNo}
-        order by d.plan_finish_date asc, d.detail_id asc
+        order by d.plan_finish_date asc NULLS FIRST, d.detail_id asc NULLS FIRST
     </select>
 
     <!-- 先用现有工号索引缩小两个来源表，再由 Service 按模板五字段精确匹配。 -->
@@ -524,13 +524,13 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         from sf_component_plan_detail c
         where c.del_flag = '0'
           and c.job_no = #{jobNo}
-        order by matched_plan_source_type asc, plan_finish_date asc, source_detail_id asc
+        order by matched_plan_source_type asc NULLS FIRST, plan_finish_date asc NULLS FIRST, source_detail_id asc NULLS FIRST
     </select>
 
     <select id="selectJobOptions" resultType="map">
         select s.job_no as label,
                s.job_no as value,
-               group_concat(distinct s.source_label order by s.source_order separator ' / ') as sourceLabel
+               string_agg(CAST(s.source_label AS text), ' / ' ORDER BY s.source_order) AS "sourceLabel"
         from (
             select d.job_no,
                    1 as source_order,
@@ -541,7 +541,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             where d.del_flag = '0'
               and d.job_no is not null
               and d.job_no != ''
-              and (#{filter} is null or #{filter} = '' or d.job_no like concat('%', #{filter}, '%'))
+              and (CAST(#{filter} AS text) IS NULL or #{filter} = '' or d.job_no like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text)))
             group by d.job_no
             union all
             select c.job_no,
@@ -553,11 +553,11 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             where c.del_flag = '0'
               and c.job_no is not null
               and c.job_no != ''
-              and (#{filter} is null or #{filter} = '' or c.job_no like concat('%', #{filter}, '%'))
+              and (CAST(#{filter} AS text) IS NULL or #{filter} = '' or c.job_no like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text)))
             group by c.job_no
         ) s
         group by s.job_no
-        order by max(s.latest_time) desc, max(s.latest_id) desc, s.job_no asc
-        limit #{offset}, #{pageSize}
+        order by max(s.latest_time) desc NULLS LAST, max(s.latest_id) desc NULLS LAST, s.job_no asc NULLS FIRST
+        LIMIT #{pageSize} OFFSET #{offset}
     </select>
 </mapper>

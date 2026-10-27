@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="UTF-8" ?>
+<?xml version="1.0" encoding="UTF-8" ?>
 <!DOCTYPE mapper
 		PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 		"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
@@ -30,21 +30,21 @@
 	</resultMap>
 
 	<sql id="selectMenuVo">
-        select menu_id, menu_name, parent_id, order_num, path, component, `query`, route_name, is_frame, is_cache, menu_type, visible, status, del_flag, ifnull(perms,'') as perms, icon, create_time
+        select menu_id, menu_name, parent_id, order_num, path, component, "query", route_name, is_frame, is_cache, menu_type, visible, status, del_flag, coalesce(perms,'') as perms, icon, create_time
 		from sys_menu
     </sql>
-    
+
     <select id="selectMenuList" parameterType="com.liangyu.common.core.domain.entity.SysMenu" resultMap="SysMenuResult">
 		select m.menu_id, m.menu_name, m.parent_id, m.order_num, m.path, m.component,
-               m.`query`, m.route_name, m.is_frame, m.is_cache, m.menu_type, m.visible,
-               m.status, m.del_flag, ifnull(m.perms,'') as perms, m.icon, m.create_time,
+               m."query", m.route_name, m.is_frame, m.is_cache, m.menu_type, m.visible,
+               m.status, m.del_flag, coalesce(m.perms,'') as perms, m.icon, m.create_time,
                case when m.parent_id = 0 then '主类目' else p.menu_name end as parent_name
 		from sys_menu m
 		left join sys_menu p on p.menu_id = m.parent_id and p.del_flag = '0'
 		<where>
 			AND m.del_flag = '0'
 			<if test="menuName != null and menuName != ''">
-				AND m.menu_name like concat('%', #{menuName}, '%')
+				AND m.menu_name like (CAST('%' AS text) || CAST(#{menuName} AS text) || CAST('%' AS text))
 			</if>
 			<if test="visible != null and visible != ''">
 				AND m.visible = #{visible}
@@ -55,15 +55,15 @@
 		</where>
 		order by m.parent_id, m.order_num
 	</select>
-	
+
 	<select id="selectMenuTreeAll" resultMap="SysMenuResult">
-		select distinct m.menu_id, m.parent_id, m.menu_name, m.path, m.component, m.`query`, m.route_name, m.visible, m.status, m.del_flag, ifnull(m.perms,'') as perms, m.is_frame, m.is_cache, m.menu_type, m.icon, m.order_num, m.create_time
-		from sys_menu m where m.del_flag = '0' and m.menu_type in ('M', 'C') and m.status = 0
+		select distinct m.menu_id, m.parent_id, m.menu_name, m.path, m.component, m."query", m.route_name, m.visible, m.status, m.del_flag, coalesce(m.perms,'') as perms, m.is_frame, m.is_cache, m.menu_type, m.icon, m.order_num, m.create_time
+		from sys_menu m where m.del_flag = '0' and m.menu_type in ('M', 'C') and m.status = '0'
 		order by m.parent_id, m.order_num
 	</select>
-	
+
 	<select id="selectMenuListByUserId" parameterType="com.liangyu.common.core.domain.entity.SysMenu" resultMap="SysMenuResult">
-		select distinct m.menu_id, m.parent_id, m.menu_name, m.path, m.component, m.`query`, m.route_name, m.visible, m.status, m.del_flag, ifnull(m.perms,'') as perms, m.is_frame, m.is_cache, m.menu_type, m.icon, m.order_num, m.create_time,
+		select distinct m.menu_id, m.parent_id, m.menu_name, m.path, m.component, m."query", m.route_name, m.visible, m.status, m.del_flag, coalesce(m.perms,'') as perms, m.is_frame, m.is_cache, m.menu_type, m.icon, m.order_num, m.create_time,
                case when m.parent_id = 0 then '主类目' else p.menu_name end as parent_name
 		from sys_menu m
 		left join sys_menu p on p.menu_id = m.parent_id and p.del_flag = '0'
@@ -74,7 +74,7 @@
 		  and m.del_flag = '0'
 		  and ro.del_flag = '0'
 		<if test="menuName != null and menuName != ''">
-            AND m.menu_name like concat('%', #{menuName}, '%')
+            AND m.menu_name like (CAST('%' AS text) || CAST(#{menuName} AS text) || CAST('%' AS text))
 		</if>
 		<if test="visible != null and visible != ''">
             AND m.visible = #{visible}
@@ -98,18 +98,18 @@
 		  and r.status = '0'
 		order by m.menu_id
 	</select>
-    
+
     <select id="selectMenuTreeByUserId" parameterType="Long" resultMap="SysMenuResult">
-		select distinct m.menu_id, m.parent_id, m.menu_name, m.path, m.component, m.`query`, m.route_name, m.visible, m.status, m.del_flag, ifnull(m.perms,'') as perms, m.is_frame, m.is_cache, m.menu_type, m.icon, m.order_num, m.create_time
+		select distinct m.menu_id, m.parent_id, m.menu_name, m.path, m.component, m."query", m.route_name, m.visible, m.status, m.del_flag, coalesce(m.perms,'') as perms, m.is_frame, m.is_cache, m.menu_type, m.icon, m.order_num, m.create_time
 		from sys_menu m
 			 left join sys_role_menu rm on m.menu_id = rm.menu_id
 			 left join sys_user_role ur on rm.role_id = ur.role_id
 			 left join sys_role ro on ur.role_id = ro.role_id
 			 left join sys_user u on ur.user_id = u.user_id
-		where u.user_id = #{userId} and u.del_flag = '0' and m.del_flag = '0' and m.menu_type in ('M', 'C') and m.status = 0  AND ro.status = 0 and ro.del_flag = '0'
+		where u.user_id = #{userId} and u.del_flag = '0' and m.del_flag = '0' and m.menu_type in ('M', 'C') and m.status = '0'  AND ro.status = '0' and ro.del_flag = '0'
 		order by m.parent_id, m.order_num
 	</select>
-	
+
 	<select id="selectMenuListByRoleId" resultType="Long">
 		select m.menu_id
 		from sys_menu m
@@ -121,7 +121,7 @@
             </if>
 		order by m.parent_id, m.order_num
 	</select>
-	
+
 	<select id="selectMenuPerms" resultType="String">
 		select distinct m.perms
 		from sys_menu m
@@ -138,14 +138,14 @@
 			 left join sys_role r on r.role_id = ur.role_id
 		where m.del_flag = '0' and m.status = '0' and r.del_flag = '0' and r.status = '0' and ur.user_id = #{userId}
 	</select>
-	
+
 	<select id="selectMenuPermsByRoleId" parameterType="Long" resultType="String">
 		select distinct m.perms
 		from sys_menu m
 			 left join sys_role_menu rm on m.menu_id = rm.menu_id
 		where m.del_flag = '0' and m.status = '0' and rm.role_id = #{roleId}
 	</select>
-	
+
 	<select id="selectMenuById" parameterType="Long" resultMap="SysMenuResult">
 		<include refid="selectMenuVo"/>
 		where menu_id = #{menuId} and del_flag = '0'
@@ -156,21 +156,21 @@
 		where parent_id = #{parentId} and del_flag = '0'
 		order by parent_id, order_num
 	</select>
-	
+
 	<select id="hasChildByMenuId" resultType="Integer">
 	    select count(1) from sys_menu where parent_id = #{menuId} and del_flag = '0'
 	</select>
-	
+
 	<select id="checkMenuNameUnique" parameterType="com.liangyu.common.core.domain.entity.SysMenu" resultMap="SysMenuResult">
 		<include refid="selectMenuVo"/>
 		where menu_name= #{menuName} and parent_id = #{parentId} and del_flag = '0' limit 1
 	</select>
-	
+
 	<select id="selectMenusByPathOrRouteName" parameterType="com.liangyu.common.core.domain.entity.SysMenu" resultMap="SysMenuResult">
 		<include refid="selectMenuVo"/>
 		where del_flag = '0' and menu_type in ('M', 'C') and (path = #{path} or path = #{routeName} or route_name = #{path} or route_name = #{routeName})
 	</select>
-	
+
 	<update id="updateMenu" parameterType="com.liangyu.common.core.domain.entity.SysMenu">
 		update sys_menu
 		<set>
@@ -179,10 +179,10 @@
 			<if test="orderNum != null">order_num = #{orderNum},</if>
 			<if test="path != null and path != ''">path = #{path},</if>
 			<if test="component != null">component = #{component},</if>
-			<if test="query != null">`query` = #{query},</if>
+			<if test="query != null">"query" = #{query},</if>
 			<if test="routeName != null">route_name = #{routeName},</if>
-			<if test="isFrame != null and isFrame != ''">is_frame = #{isFrame},</if>
-			<if test="isCache != null and isCache != ''">is_cache = #{isCache},</if>
+			<if test="isFrame != null and isFrame != ''">is_frame = CAST(#{isFrame} AS integer),</if>
+			<if test="isCache != null and isCache != ''">is_cache = CAST(#{isCache} AS integer),</if>
 			<if test="menuType != null and menuType != ''">menu_type = #{menuType},</if>
 			<if test="visible != null">visible = #{visible},</if>
 			<if test="status != null">status = #{status},</if>
@@ -190,7 +190,7 @@
 			<if test="icon !=null and icon != ''">icon = #{icon},</if>
 			<if test="remark != null and remark != ''">remark = #{remark},</if>
 			<if test="updateBy != null and updateBy != ''">update_by = #{updateBy},</if>
-			update_time = sysdate()
+			update_time = (date_trunc('second',clock_timestamp())::timestamp)
 		</set>
 		where menu_id = #{menuId} and del_flag = '0'
 	</update>
@@ -203,7 +203,7 @@
 		<if test="orderNum != null">order_num,</if>
 		<if test="path != null and path != ''">path,</if>
 		<if test="component != null and component != ''">component,</if>
-		<if test="query != null and query != ''">`query`,</if>
+		<if test="query != null and query != ''">"query",</if>
 		<if test="routeName != null">route_name,</if>
 		<if test="isFrame != null and isFrame != ''">is_frame,</if>
 		<if test="isCache != null and isCache != ''">is_cache,</if>
@@ -224,8 +224,8 @@
 		<if test="component != null and component != ''">#{component},</if>
 		<if test="query != null and query != ''">#{query},</if>
 		<if test="routeName != null">#{routeName},</if>
-		<if test="isFrame != null and isFrame != ''">#{isFrame},</if>
-		<if test="isCache != null and isCache != ''">#{isCache},</if>
+		<if test="isFrame != null and isFrame != ''">CAST(#{isFrame} AS integer),</if>
+		<if test="isCache != null and isCache != ''">CAST(#{isCache} AS integer),</if>
 		<if test="menuType != null and menuType != ''">#{menuType},</if>
 		<if test="visible != null">#{visible},</if>
 		<if test="status != null">#{status},</if>
@@ -233,7 +233,7 @@
 		<if test="icon != null and icon != ''">#{icon},</if>
 		<if test="remark != null and remark != ''">#{remark},</if>
 		<if test="createBy != null and createBy != ''">#{createBy},</if>
-		sysdate(), sysdate()
+		(date_trunc('second',clock_timestamp())::timestamp), (date_trunc('second',clock_timestamp())::timestamp)
 		)
 	</insert>
 
@@ -242,7 +242,7 @@
 	</update>
 
 	<delete id="deleteMenuById" parameterType="Long">
-	    update sys_menu set del_flag = cast(menu_id as char), update_time = sysdate() where menu_id = #{menuId} and del_flag = '0'
+	    update sys_menu set del_flag = CAST(menu_id AS text), update_time = (date_trunc('second',clock_timestamp())::timestamp) where menu_id = #{menuId} and del_flag = '0'
 	</delete>
 
 </mapper>

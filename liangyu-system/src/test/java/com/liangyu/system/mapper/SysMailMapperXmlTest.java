@@ -53,7 +53,7 @@ class SysMailMapperXmlTest
         Map<String, Object> cursor = Map.of("scanType", 0, "watermarkTime", new Date());
         assertTrue(sql(configuration, "advanceScanCursor", cursor).contains("watermark_time < ?"));
         String init = sql(configuration, "insertScanCursorIfAbsent", cursor);
-        assertTrue(init.contains("on duplicate key update scan_type = scan_type"));
+        assertTrue(init.contains("ON CONFLICT (scan_type) DO NOTHING"));
         assertFalse(init.contains("watermark_time = values"));
     }
 
@@ -65,9 +65,9 @@ class SysMailMapperXmlTest
         task.setEntryKey("k");
         String insert = sql(configuration, "insertMailTasks", Map.of("tasks", List.of(task, new SysMailTask())));
         assertFalse(insert.contains("insert ignore"));
-        assertTrue(insert.endsWith("on duplicate key update mail_id = mail_id"));
+        assertTrue(insert.endsWith("ON CONFLICT DO NOTHING"));
         // 两条任务生成两组 values，每组以固定的未删除标记结尾。
-        assertTrue(insert.split("sysdate\\(\\), sysdate\\(\\), '0'\\)", -1).length == 3);
+        assertTrue(insert.split("clock_timestamp", -1).length == 5);
     }
 
     @Test
@@ -135,7 +135,7 @@ class SysMailMapperXmlTest
         String claimSql = sql(configuration, "claimMailTasks", claim);
         assertTrue(claimSql.contains("mail_status in ( ? , ? )"));
         assertTrue(claimSql.contains("next_attempt_time <= ?"));
-        assertTrue(claimSql.endsWith("order by next_attempt_time, mail_id limit ?"));
+        assertTrue(claimSql.endsWith("order by next_attempt_time, mail_id limit ? FOR UPDATE )"));
 
         Map<String, Object> finish = new java.util.HashMap<>();
         finish.put("mailId", 1L);
@@ -189,10 +189,10 @@ class SysMailMapperXmlTest
         query.setMailStatus(3);
         String list = sql(configuration, "selectMailTaskList", query);
         assertTrue(list.contains("mt.create_time >= ? and mt.create_time < ?"));
-        assertTrue(list.contains("mt.business_no like concat(?, '%')"));
+        assertTrue(list.contains("mt.business_no like (CAST(? AS text) || CAST('%' AS text))"));
         assertFalse(list.contains("mt.subject like"), "未输入主搜索时不拼接全文条件");
         query.setFilter("张");
-        assertTrue(sql(configuration, "selectMailTaskList", query).contains("or mt.subject like concat('%', ?, '%')"));
+        assertTrue(sql(configuration, "selectMailTaskList", query).contains("or mt.subject like (CAST('%' AS text) || CAST(? AS text) || CAST('%' AS text))"));
         assertTrue(list.contains("and mt.mail_status = ?"));
         assertFalse(list.contains("body_html"));
         assertFalse(list.contains("lock_token"));

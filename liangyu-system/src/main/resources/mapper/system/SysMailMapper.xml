@@ -97,7 +97,7 @@
         update sys_mail_template
         set subject_template = #{subjectTemplate}, body_template = #{bodyTemplate},
             card_fields = #{cardFields}, cta_text = #{ctaText},
-            version = version + 1, update_by = #{updateBy}, update_time = sysdate()
+            version = version + 1, update_by = #{updateBy}, update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where mail_type = #{mailType} and version = #{version} and del_flag = '0'
     </update>
 
@@ -105,7 +105,7 @@
         update sys_mail_template
         set subject_template = default_subject, body_template = default_body,
             card_fields = default_card_fields, cta_text = default_cta,
-            version = version + 1, update_by = #{updateBy}, update_time = sysdate()
+            version = version + 1, update_by = #{updateBy}, update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where mail_type = #{mailType} and version = #{version} and del_flag = '0'
     </update>
 
@@ -117,13 +117,13 @@
 
     <insert id="insertScanCursorIfAbsent">
         insert into sys_mail_scan_cursor(scan_type, watermark_time, update_time)
-        values (#{scanType}, #{watermarkTime}, sysdate())
-        on duplicate key update scan_type = scan_type
+        values (#{scanType}, #{watermarkTime}, (date_trunc('second',clock_timestamp())::timestamp))
+        ON CONFLICT (scan_type) DO NOTHING
     </insert>
 
     <update id="advanceScanCursor">
         update sys_mail_scan_cursor
-        set watermark_time = #{watermarkTime}, update_time = sysdate()
+        set watermark_time = #{watermarkTime}, update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where scan_type = #{scanType} and watermark_time &lt; #{watermarkTime}
     </update>
 
@@ -143,9 +143,9 @@
              #{task.recipientUserId}, coalesce(#{task.recipientName}, ''), coalesce(#{task.recipientEmail}, ''),
              #{task.templateId}, #{task.templateVersion}, #{task.subject}, #{task.bodyHtml},
              #{task.mailStatus}, 0, #{task.nextAttemptTime}, coalesce(#{task.statusReason}, ''),
-             sysdate(), sysdate(), '0')
+             (date_trunc('second',clock_timestamp())::timestamp), (date_trunc('second',clock_timestamp())::timestamp), '0')
         </foreach>
-        on duplicate key update mail_id = mail_id
+        ON CONFLICT DO NOTHING
     </insert>
 
     <select id="selectMailTaskById" resultMap="SysMailTaskResult">
@@ -158,7 +158,7 @@
         where mail_id = #{mailId} and del_flag = '0'
     </select>
 
-    <insert id="insertMailAttempt" useGeneratedKeys="true" keyProperty="attemptId">
+    <insert id="insertMailAttempt" useGeneratedKeys="true" keyProperty="attemptId" keyColumn="attempt_id">
         insert into sys_mail_attempt(mail_id, attempt_no, recipient_email, attempt_result, smtp_code,
             response_text, start_time, duration_ms, del_flag)
         values (#{mailId}, #{attemptNo}, #{recipientEmail}, #{attemptResult}, #{smtpCode},
@@ -238,9 +238,8 @@
                        select 1 from sys_workflow_log l
                        where l.instance_id = t.instance_id and l.node_round = t.node_round
                          and l.event_type = #{transferEventType} and l.del_flag = '0'
-                         and cast(case when json_valid(l.detail_json)
-                                       then json_unquote(json_extract(l.detail_json, '$.targetUserId')) end
-                                  as unsigned) = t.assignee_user_id
+                         and sfjz_mysql_unsigned(case when ((l.detail_json) IS JSON)
+                                       then (CAST((CAST(l.detail_json AS jsonb) -> 'targetUserId') AS jsonb) #>> '{}') end) = t.assignee_user_id
                    )) as transferred,
                    (t.record_type = #{taskRecordType} and t.due_soon_time is not null
                      and t.due_soon_time &lt;= t.notify_time) as due_soon_on_notify,
@@ -248,7 +247,7 @@
                    m.menu_name as form_name,
                    coalesce(nullif(iu.nick_name, ''), i.create_by) as initiator_name,
                    <!-- due_time 是逾期开始时刻（次日 00:00），展示最后可办理的那一天。 -->
-                   case when t.due_time is null then null else date(t.due_time - interval 1 second) end as due_date
+                   case when t.due_time is null then null else date(t.due_time - interval '1 second') end as due_date
             from sys_workflow_task t
             inner join sys_workflow_instance i on i.instance_id = t.instance_id and i.del_flag = '0'
             left join sys_menu m on m.menu_id = i.form_type
@@ -325,8 +324,7 @@
                coalesce(menu.menu_name, i.flow_name) as business_name,
                coalesce(i.current_node_name, msg.node_name) as node_name,
                coalesce(nullif(iu.nick_name, ''), i.create_by) as initiator_name,
-               concat(ifnull(msg.sender_user_name, '某人'), '发给', ifnull(r.recipient_user_name, '您'), '：',
-                      left(ifnull(msg.content, ''), 80)) as summary
+               (CAST(coalesce(msg.sender_user_name, '某人') AS text) || CAST('发给' AS text) || CAST(coalesce(r.recipient_user_name, '您') AS text) || CAST('：' AS text) || CAST(left(coalesce(msg.content, ''), 80) AS text)) as summary
         from sys_workflow_message_recipient r
         inner join sys_workflow_message msg on msg.message_id = r.message_id and msg.del_flag = '0'
         inner join sys_workflow_instance i on i.instance_id = r.instance_id and i.del_flag = '0'
@@ -346,13 +344,13 @@
          不带 mailId 时为批量清理；带 mailId 和 lockToken 时为发送前对单封已领取邮件的复核。 -->
     <update id="cancelInvalidMailTasks">
         update sys_mail_task mt
-        set mt.mail_status = #{cancelledStatus},
-            mt.status_reason = case mt.source_type
+        SET mail_status = #{cancelledStatus},
+            status_reason = case mt.source_type
                 when #{workflowTaskSource} then '待办或通知已处理、撤回、转办或取消'
                 when #{businessNotificationSource} then '业务提醒已解除'
                 else '沟通留言已删除' end,
-            mt.next_attempt_time = null, mt.lock_token = null, mt.lock_until = null, mt.update_time = sysdate()
-        where mt.del_flag = '0'
+            next_attempt_time = null, lock_token = null, lock_until = null, update_time = (date_trunc('second',clock_timestamp())::timestamp)
+        WHERE mt.del_flag = '0'
           and mt.mail_status in <foreach collection="statuses" item="status" open="(" separator="," close=")">#{status}</foreach>
           <if test="mailId != null">and mt.mail_id = #{mailId} and mt.lock_token = #{lockToken}</if>
           and (
@@ -378,7 +376,7 @@
     <!-- 生成后超过时限仍未发出（多为长时间暂停或 SMTP 长时间故障）的任务不再自动发送，管理员确认后可手动重试。 -->
     <update id="expireMailTasks">
         update sys_mail_task
-        set mail_status = #{failedStatus}, next_attempt_time = null, status_reason = #{reason}, update_time = sysdate()
+        set mail_status = #{failedStatus}, next_attempt_time = null, status_reason = #{reason}, update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where del_flag = '0'
           and mail_status in <foreach collection="statuses" item="status" open="(" separator="," close=")">#{status}</foreach>
           and next_attempt_time is not null and create_time &lt; #{createdBefore}
@@ -389,12 +387,16 @@
     <!-- 领取到期待发的邮件：用一次带 limit 的 update 打上本批令牌，再按令牌取回，多节点同时执行也不会领到同一封。 -->
     <update id="claimMailTasks">
         update sys_mail_task
-        set mail_status = #{sendingStatus}, lock_token = #{lockToken}, lock_until = #{leaseUntil}, update_time = sysdate()
-        where del_flag = '0'
+        set mail_status = #{sendingStatus}, lock_token = #{lockToken}, lock_until = #{leaseUntil}, update_time = (date_trunc('second',clock_timestamp())::timestamp)
+        WHERE mail_id IN (
+          SELECT mail_id FROM sys_mail_task
+          where del_flag = '0'
           and mail_status in <foreach collection="statuses" item="status" open="(" separator="," close=")">#{status}</foreach>
           and next_attempt_time &lt;= #{now}
         order by next_attempt_time, mail_id
         limit #{limit}
+          FOR UPDATE
+        )
     </update>
 
     <select id="selectClaimedMailTasks" resultMap="SysMailTaskResult">
@@ -423,20 +425,20 @@
         set mail_status = #{mailStatus}, attempt_count = #{attemptCount}, next_attempt_time = #{nextAttemptTime},
             recipient_email = coalesce(#{recipientEmail}, recipient_email), status_reason = #{statusReason},
             smtp_message_id = coalesce(#{smtpMessageId}, smtp_message_id), accepted_time = #{acceptedTime},
-            lock_token = null, lock_until = null, update_time = sysdate()
+            lock_token = null, lock_until = null, update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where mail_id = #{mailId} and lock_token = #{lockToken} and mail_status = #{sendingStatus} and del_flag = '0'
     </update>
 
     <!-- SMTP 连不上或本批中途出错时，把尚未尝试的邮件放回队列，不消耗它们的重试次数。 -->
     <update id="releaseMailTasks">
         update sys_mail_task
-        set mail_status = #{pendingStatus}, lock_token = null, lock_until = null, update_time = sysdate()
+        set mail_status = #{pendingStatus}, lock_token = null, lock_until = null, update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where lock_token = #{lockToken} and mail_status = #{sendingStatus} and del_flag = '0'
           and mail_id in <foreach collection="mailIds" item="mailId" open="(" separator="," close=")">#{mailId}</foreach>
     </update>
 
     <select id="selectMailRecipient" resultType="com.liangyu.system.domain.vo.MailRecipient">
-        select user_id as userId, email, status, del_flag as delFlag
+        select user_id AS "userId", email, status, del_flag AS "delFlag"
         from sys_user
         where user_id = #{userId}
     </select>
@@ -465,13 +467,13 @@
         where mt.del_flag = '0'
           and mt.create_time &gt;= #{beginTime} and mt.create_time &lt; #{endTime}
           <if test="filter != null and filter != ''">
-              and (mt.business_no like concat('%', #{filter}, '%') or mt.recipient_name like concat('%', #{filter}, '%')
-                   or mt.recipient_email like concat('%', #{filter}, '%') or mt.subject like concat('%', #{filter}, '%'))
+              and (mt.business_no like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text)) or mt.recipient_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                   or mt.recipient_email like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text)) or mt.subject like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text)))
           </if>
-          <if test="businessNo != null and businessNo != ''">and mt.business_no like concat(#{businessNo}, '%')</if>
+          <if test="businessNo != null and businessNo != ''">and mt.business_no like (CAST(#{businessNo} AS text) || CAST('%' AS text))</if>
           <if test="recipient != null and recipient != ''">
-              and (mt.recipient_name like concat('%', #{recipient}, '%')
-                   or mt.recipient_email like concat('%', #{recipient}, '%'))
+              and (mt.recipient_name like (CAST('%' AS text) || CAST(#{recipient} AS text) || CAST('%' AS text))
+                   or mt.recipient_email like (CAST('%' AS text) || CAST(#{recipient} AS text) || CAST('%' AS text)))
           </if>
           <if test="mailType != null">and mt.mail_type = #{mailType}</if>
           <if test="businessName != null and businessName != ''">and mt.business_name = #{businessName}</if>
@@ -483,13 +485,13 @@
         from sys_mail_task mt
         <include refid="mailTaskFilter"/>
         <if test="mailStatus != null">and mt.mail_status = #{mailStatus}</if>
-        order by mt.create_time desc, mt.mail_id desc
+        order by mt.create_time desc NULLS LAST, mt.mail_id desc NULLS LAST
     </select>
 
     <!-- 与列表相同的条件（不含状态）下各状态数量，供状态筛选标签显示。 -->
     <select id="countMailTasksByStatus" parameterType="com.liangyu.system.domain.dto.MailTaskQuery"
             resultType="com.liangyu.system.domain.vo.MailStatusCount">
-        select mt.mail_status as mailStatus, count(*) as total
+        select mt.mail_status AS "mailStatus", count(*) as total
         from sys_mail_task mt
         <include refid="mailTaskFilter"/>
         group by mt.mail_status
@@ -506,7 +508,7 @@
         update sys_mail_task
         set mail_status = #{pendingStatus}, next_attempt_time = #{now}, status_reason = #{reason},
             <if test="recipientEmail != null">recipient_email = #{recipientEmail},</if>
-            update_by = #{operator}, update_time = sysdate()
+            update_by = #{operator}, update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where del_flag = '0'
           and mail_status in <foreach collection="statuses" item="status" open="(" separator="," close=")">#{status}</foreach>
           and mail_id in <foreach collection="mailIds" item="mailId" open="(" separator="," close=")">#{mailId}</foreach>
@@ -516,7 +518,7 @@
     <update id="cancelMailTasksManually">
         update sys_mail_task
         set mail_status = #{cancelledStatus}, next_attempt_time = null, status_reason = #{reason},
-            update_by = #{operator}, update_time = sysdate()
+            update_by = #{operator}, update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where del_flag = '0'
           and mail_status in <foreach collection="statuses" item="status" open="(" separator="," close=")">#{status}</foreach>
           and mail_id in <foreach collection="mailIds" item="mailId" open="(" separator="," close=")">#{mailId}</foreach>
@@ -524,7 +526,7 @@
 
     <!-- 运行状态：当前仍需关注的状态数量。只统计未结束的状态，走 idx_mail_task_dispatch，不随历史累积变慢。 -->
     <select id="countOpenMailTasks" resultType="com.liangyu.system.domain.vo.MailStatusCount">
-        select mail_status as mailStatus, count(*) as total
+        select mail_status AS "mailStatus", count(*) as total
         from sys_mail_task
         where del_flag = '0'
           and mail_status in <foreach collection="statuses" item="status" open="(" separator="," close=")">#{status}</foreach>
@@ -547,7 +549,7 @@
 
     <!-- 近期异常汇总：发送失败区分“重试中”和“已停止自动重试”。 -->
     <select id="selectMailAnomalies" resultType="com.liangyu.system.domain.vo.MailStatusCount">
-        select mail_status as mailStatus, next_attempt_time is not null as retrying, count(*) as total
+        select mail_status AS "mailStatus", next_attempt_time is not null as retrying, count(*) as total
         from sys_mail_task
         where del_flag = '0' and create_time &gt;= #{createdAfter}
           and mail_status in <foreach collection="statuses" item="status" open="(" separator="," close=")">#{status}</foreach>
@@ -616,8 +618,7 @@
         select 'workflowMessage' as notice_source, r.recipient_id as notice_id, null as task_id,
                r.recipient_id as message_recipient_id, i.business_id, i.business_no, menu.menu_name as form_name,
                menu.path as form_path, menu.component as form_component, menu.perms as form_perms,
-               concat(ifnull(msg.sender_user_name, '某人'), '发给', ifnull(r.recipient_user_name, '您'), '：',
-                      left(ifnull(msg.content, ''), 80)) as notice_content,
+               (CAST(coalesce(msg.sender_user_name, '某人') AS text) || CAST('发给' AS text) || CAST(coalesce(r.recipient_user_name, '您') AS text) || CAST('：' AS text) || CAST(left(coalesce(msg.content, ''), 80) AS text)) as notice_content,
                0 as todo, 1 as active
         from sys_workflow_message_recipient r
         inner join sys_workflow_message msg on msg.message_id = r.message_id and msg.del_flag = '0'

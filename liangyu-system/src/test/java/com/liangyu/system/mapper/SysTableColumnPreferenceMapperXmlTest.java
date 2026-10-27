@@ -40,7 +40,7 @@ class SysTableColumnPreferenceMapperXmlTest
         scroll.setColumnKey("__table_preference__");
         scroll.setScrollMode(1);
         assertTrue(sql(configuration, prefix + "upsertDefaultOverrides", Map.of("overrides", List.of(scroll)))
-                .contains("scroll_mode = values(scroll_mode)"));
+                .contains("scroll_mode = EXCLUDED.scroll_mode"));
     }
 
     /** 清理列设置不能误删滚动行，整表个人重置必须同时删除它。 */

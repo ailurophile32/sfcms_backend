@@ -32,7 +32,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <sql id="selectWorkAreaStaffVo">
         select w.config_id, w.work_area,
-               ifnull((
+               coalesce((
                    select d.dict_label
                    from sf_dict_data d
                    inner join sf_dict_type t on d.dict_id = t.dict_id
@@ -40,13 +40,13 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                      and t.del_flag = '0'
                      and d.del_flag = '0'
                      and (w.work_area = d.dict_value or w.work_area = d.dict_label)
-                   order by d.dict_sort asc, d.dict_code asc
+                   order by d.dict_sort asc NULLS FIRST, d.dict_code asc NULLS FIRST
                    limit 1
                ), w.work_area) as work_area_label,
                w.sort_order, w.status, w.remark, w.create_user_id, w.del_flag,
                w.create_by, w.create_time, w.update_by, w.update_time,
                (
-                   select group_concat(ifnull(u.nick_name, u.user_name) order by u.rel_id separator '、')
+                   select string_agg(CAST(coalesce(u.nick_name, u.user_name) AS text), '、' ORDER BY u.rel_id)
                    from sf_work_area_staff_user u
                    where u.config_id = w.config_id
                ) as staff_names,
@@ -74,14 +74,14 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                     from sf_work_area_staff_user su
                     where su.config_id = w.config_id
                       and (
-                          su.nick_name like concat('%', #{staffKeyword}, '%')
-                          or su.user_name like concat('%', #{staffKeyword}, '%')
+                          su.nick_name like (CAST('%' AS text) || CAST(#{staffKeyword} AS text) || CAST('%' AS text))
+                          or su.user_name like (CAST('%' AS text) || CAST(#{staffKeyword} AS text) || CAST('%' AS text))
                       )
                 )
             </if>
             <if test="filter != null and filter != ''">
                 AND (
-                    w.work_area like concat('%', #{filter}, '%')
+                    w.work_area like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                     or exists (
                         select 1
                         from sf_dict_data d
@@ -91,26 +91,26 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                           and d.del_flag = '0'
                           and (w.work_area = d.dict_value or w.work_area = d.dict_label)
                           and (
-                              d.dict_label like concat('%', #{filter}, '%')
-                              or d.dict_value like concat('%', #{filter}, '%')
+                              d.dict_label like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                              or d.dict_value like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                           )
                     )
-                    or w.remark like concat('%', #{filter}, '%')
-                    or case w.status when '0' then '启用' when '1' then '停用' else w.status end like concat('%', #{filter}, '%')
-                    or date_format(w.update_time,'%Y-%m-%d %H:%i:%s') like concat('%', #{filter}, '%')
+                    or w.remark like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    or case w.status when '0' then '启用' when '1' then '停用' else w.status end like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    or to_char(CAST(w.update_time AS timestamp), 'YYYY-MM-DD HH24:MI:SS') like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                     or exists (
                         select 1
                         from sf_work_area_staff_user su
                         where su.config_id = w.config_id
                           and (
-                              su.nick_name like concat('%', #{filter}, '%')
-                              or su.user_name like concat('%', #{filter}, '%')
+                              su.nick_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                              or su.user_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                           )
                     )
                 )
             </if>
         </where>
-        order by w.sort_order asc, w.config_id asc
+        order by w.sort_order asc NULLS FIRST, w.config_id asc NULLS FIRST
     </select>
 
     <select id="selectWorkAreaStaffById" parameterType="Long" resultMap="SfWorkAreaStaffResult">
@@ -133,7 +133,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                  and (w.work_area = d.dict_value or w.work_area = d.dict_label)
            )
           )
-        order by case when w.work_area = #{workArea} then 0 else 1 end, w.config_id asc
+        order by case when w.work_area = #{workArea} then 0 else 1 end, w.config_id asc NULLS FIRST
         limit 1
     </select>
 
@@ -146,7 +146,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         </foreach>
     </select>
 
-    <insert id="insertWorkAreaStaff" parameterType="com.liangyu.system.domain.SfWorkAreaStaff" useGeneratedKeys="true" keyProperty="configId">
+    <insert id="insertWorkAreaStaff" parameterType="com.liangyu.system.domain.SfWorkAreaStaff" useGeneratedKeys="true" keyProperty="configId" keyColumn="config_id">
         insert into sf_work_area_staff(
             work_area, sort_order, status,
             <if test="remark != null">remark,</if>
@@ -158,7 +158,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="remark != null">#{remark},</if>
             <if test="createUserId != null">#{createUserId},</if>
             <if test="createBy != null and createBy != ''">#{createBy},</if>
-            sysdate(), sysdate()
+            (date_trunc('second',clock_timestamp())::timestamp), (date_trunc('second',clock_timestamp())::timestamp)
         )
     </insert>
 
@@ -169,7 +169,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             status = #{status},
             remark = #{remark},
             <if test="updateBy != null and updateBy != ''">update_by = #{updateBy},</if>
-            update_time = sysdate()
+            update_time = (date_trunc('second',clock_timestamp())::timestamp)
         </set>
         where config_id = #{configId} and del_flag = '0'
     </update>
@@ -178,7 +178,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         update sf_work_area_staff
         set status = #{status},
             <if test="updateBy != null and updateBy != ''">update_by = #{updateBy},</if>
-            update_time = sysdate()
+            update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where del_flag = '0' and config_id in
         <foreach collection="configIds" item="configId" open="(" separator="," close=")">
             #{configId}
@@ -186,7 +186,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </update>
 
     <delete id="deleteWorkAreaStaffByIds" parameterType="Long">
-        update sf_work_area_staff set del_flag = cast(config_id as char), update_time = sysdate() where del_flag = '0' and config_id in
+        update sf_work_area_staff set del_flag = CAST(config_id AS text), update_time = (date_trunc('second',clock_timestamp())::timestamp) where del_flag = '0' and config_id in
         <foreach collection="array" item="configId" open="(" separator="," close=")">
             #{configId}
         </foreach>
@@ -196,7 +196,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         select rel_id, config_id, user_id, user_name, nick_name, dept_name
         from sf_work_area_staff_user
         where config_id = #{configId}
-        order by rel_id asc
+        order by rel_id asc NULLS FIRST
     </select>
 
     <insert id="insertWorkAreaStaffUsers">
@@ -222,7 +222,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </delete>
 
     <select id="selectWorkAreaReferenceSummary" resultType="java.util.HashMap">
-        select ref.work_area as workArea, ref.module_name as moduleName, sum(ref.ref_count) as refCount
+        select ref.work_area AS "workArea", ref.module_name AS "moduleName", sum(ref.ref_count) AS "refCount"
         from (
             select w.work_area_value as work_area, '见证点模板' as module_name, count(1) as ref_count
             from sf_witness_point_template w
