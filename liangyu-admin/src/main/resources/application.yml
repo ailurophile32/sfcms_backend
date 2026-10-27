@@ -105,8 +105,6 @@ token:
 
 # 邮件通知业务配置，含义见 com.liangyu.system.config.MailProperties；修改后需重启
 sfjz:
-  database:
-    expected-name: ${SFJ_PG_DATABASE:sfjzcms}
   mail:
     enabled: true
     paused: false
