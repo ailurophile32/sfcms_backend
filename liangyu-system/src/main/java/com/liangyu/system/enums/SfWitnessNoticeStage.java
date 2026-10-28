@@ -3,13 +3,15 @@ package com.liangyu.system.enums;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 
+/** 见证通知五个办理节点与独立完成节点的阶段编码和进度。 */
 public enum SfWitnessNoticeStage
 {
-    NOTICE_ENTRY(0, "通知录入", 20),
-    CUSTOMER_ATTEND(1, "客户出席", 40),
-    INTERNAL_ATTEND(2, "内部出席", 60),
-    EXECUTION(3, "见证执行", 80),
-    CLOSE(4, "审核关闭", 100);
+    NOTICE_ENTRY(0, "见证通知信息录入", 0),
+    CUSTOMER_ATTEND(1, "客户出席人员安排", 20),
+    INTERNAL_ATTEND(2, "内部出席人员安排", 40),
+    EXECUTION(3, "见证执行信息录入", 60),
+    CLOSE(4, "审核关闭", 80),
+    COMPLETED(5, "完成", 100);
 
     private final int code;
     private final String label;
@@ -37,6 +39,7 @@ public enum SfWitnessNoticeStage
         return progress;
     }
 
+    /** 按业务编码解析阶段；空值或未知编码返回 null，避免被误认为通知录入。 */
     public static SfWitnessNoticeStage fromCode(Integer code)
     {
         if (code != null)
@@ -49,7 +52,7 @@ public enum SfWitnessNoticeStage
                 }
             }
         }
-        return NOTICE_ENTRY;
+        return null;
     }
 
     public static JSONArray options()

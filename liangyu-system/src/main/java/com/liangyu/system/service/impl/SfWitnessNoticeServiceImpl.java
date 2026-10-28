@@ -12,6 +12,7 @@ import com.liangyu.system.domain.SfDictData;
 import com.liangyu.system.domain.SfInternalWitnessPlan;
 import com.liangyu.system.domain.SfSupplierWitnessPlan;
 import com.liangyu.system.domain.SfWitnessNotice;
+import com.liangyu.system.domain.SysWorkflowConfig;
 import com.liangyu.system.domain.SysWorkflowInstance;
 import com.liangyu.system.utils.WorkflowHistoryRoundSupport;
 import com.liangyu.system.utils.WorkflowBusinessFormAudit;
@@ -33,6 +34,7 @@ import com.liangyu.system.enums.SfWitnessNoticePlanSourceType;
 import com.liangyu.system.enums.SfWitnessNoticeYesNo;
 import com.liangyu.system.enums.SfWitnessProductClass;
 import com.liangyu.system.enums.WorkflowAction;
+import com.liangyu.system.enums.WorkflowConfigStatus;
 import com.liangyu.system.enums.WorkflowInstanceStatus;
 import com.liangyu.system.enums.WorkflowNodeType;
 import com.liangyu.system.enums.WorkflowSignMode;
@@ -191,6 +193,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
     private static final int STAGE_INTERNAL = SfWitnessNoticeStage.INTERNAL_ATTEND.getCode();
     private static final int STAGE_EXECUTION = SfWitnessNoticeStage.EXECUTION.getCode();
     private static final int STAGE_CLOSE = SfWitnessNoticeStage.CLOSE.getCode();
+    private static final int STAGE_COMPLETED = SfWitnessNoticeStage.COMPLETED.getCode();
     private static final String WORK_AREA_DICT = "work_area";
     private static final String WITNESS_POINT_DICT = "witness_point";
     private static final String PLAN_PROCESS_DICT = "plan_process";
@@ -229,18 +232,19 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
     @Override
     public JSONObject selectWitnessNoticeMeta(boolean includeWorkflow, Long userId)
     {
-        JSONObject data = witnessNoticeOptions();
+        JSONArray nodes = readEnabledNodesOrEmpty();
+        JSONObject data = witnessNoticeOptions(nodes);
         data.put("initialCanOperate", canStartWorkflow(userId));
         data.put("firstNodeHasAssignees", workflowInstanceService.hasFirstNodeAssignees(FORM_KEY));
         if (includeWorkflow)
         {
-            data.put("workflowNodes", workflowNodes(readEnabledNodesOrEmpty()));
+            data.put("workflowNodes", workflowNodes(nodes));
         }
         return data;
     }
 
     /** 业务选项本身只读；未落库预填页不能经普通meta触发工作流快照自动发布。 */
-    private JSONObject witnessNoticeOptions()
+    private JSONObject witnessNoticeOptions(JSONArray nodes)
     {
         JSONObject data = new JSONObject();
         data.put("yesNoOptions", SfWitnessNoticeYesNo.options());
@@ -250,7 +254,14 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         data.put("participationOptions", SfWitnessNoticeParticipation.options());
         data.put("statusOptions", SfWitnessNoticeStatus.options());
         data.put("terminalStatuses", SfWitnessNoticeStatus.terminalStatuses());
-        data.put("stageOptions", SfWitnessNoticeStage.options());
+        JSONArray stageOptions = SfWitnessNoticeStage.options();
+        Map<Integer, String> labels = stageLabels(nodes);
+        for (int i = 0; i < stageOptions.size(); i++)
+        {
+            JSONObject option = stageOptions.getJSONObject(i);
+            option.put("label", labels.get(option.getInteger("value")));
+        }
+        data.put("stageOptions", stageOptions);
         data.put("categoryTypeOptions", options(new Object[][] { { "厂内见证", 0 }, { "供方见证", 1 } }));
         data.put("productTypeOptions", options(new Object[][] { { "常规", 0 }, { "核电", 1 } }));
         data.put("menuId", BusinessFormKey.WITNESS_NOTICE.legacyMenuId());
@@ -275,9 +286,10 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
     {
         normalizeQuery(notice);
         List<SfWitnessNotice> rows = witnessNoticeMapper.selectWitnessNoticeList(notice);
+        Map<Integer, String> labels = stageLabels(readEnabledNodesOrEmpty());
         for (SfWitnessNotice row : rows)
         {
-            fillLabels(row);
+            fillLabels(row, labels);
         }
         return rows;
     }
@@ -355,7 +367,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         }
         validateRange(request.getCustomerWitness(), 0, 1, "客户见证筛选值不正确");
         validateRange(request.getIsNuclear(), 0, 1, "是否核电筛选值不正确");
-        validateRange(request.getStage(), STAGE_ENTRY, STAGE_CLOSE, "阶段筛选值不正确");
+        validateRange(request.getStage(), STAGE_ENTRY, STAGE_COMPLETED, "阶段筛选值不正确");
         validateRange(request.getStatus(), STATUS_DRAFT, STATUS_TERMINATED, "状态筛选值不正确");
         if (StringUtils.isBlank(trimToNull(request.getOrderByColumn()))
                 && StringUtils.isNotBlank(trimToNull(request.getIsAsc())))
@@ -607,9 +619,10 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
     public SfWitnessNotice selectWitnessNoticeById(Long noticeId, Long userId)
     {
         SfWitnessNotice notice = requireExisting(noticeId);
-        fillLabels(notice);
         fillSourcePlanText(notice);
         enrichWorkflowSummary(notice);
+        // 先确定实例真实阶段，再生成文案，避免旧业务阶段与完成节点名称混用。
+        fillLabels(notice, stageLabels(notice.getWorkflowNodes()));
         notice.setCanOperate(canOperate(notice, userId));
         notice.setCanTerminate(canTerminate(notice, userId));
         notice.setCanWithdraw(canWithdraw(notice, userId));
@@ -730,7 +743,6 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         SfWitnessNotice notice = inheritSource(source);
         notice.setInternalPlanId(planId);
         notice.setCreateBy(operName);
-        fillLabels(notice);
         fillSourcePlanText(notice);
         JSONObject context;
         try
@@ -778,11 +790,12 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
                 notice.setCurrentAssigneeName(String.join("、", names));
             }
         }
+        fillLabels(notice, stageLabels(nodes));
         JSONObject result = new JSONObject();
         result.put("notice", notice);
         result.put("runtimeActions", context.getJSONObject("runtimeActions"));
         result.put("firstNodeHasAssignees", context.getBoolean("firstNodeHasAssignees"));
-        JSONObject meta = witnessNoticeOptions();
+        JSONObject meta = witnessNoticeOptions(nodes);
         meta.put("firstNodeHasAssignees", context.getBoolean("firstNodeHasAssignees"));
         meta.put("initialCanOperate", context.getBoolean("canOperate"));
         result.put("meta", meta);
@@ -1612,13 +1625,14 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         }
     }
 
+    /** 完成态仅来自真实完成的实例；审核节点仍可办理，终止不等同于完成。 */
     private void applyWorkflow(SfWitnessNotice notice, SysWorkflowInstance instance)
     {
         notice.setWorkflowInstanceId(instance.getInstanceId());
         if (Integer.valueOf(WorkflowInstanceStatus.COMPLETED.getCode()).equals(instance.getInstanceStatus()))
         {
-            notice.setStage(STAGE_CLOSE);
-            notice.setProgress(SfWitnessNoticeStage.CLOSE.getProgress());
+            notice.setStage(STAGE_COMPLETED);
+            notice.setProgress(SfWitnessNoticeStage.COMPLETED.getProgress());
             notice.setStatus(STATUS_CLOSED);
             return;
         }
@@ -1626,7 +1640,8 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         int stage = Math.max(STAGE_ENTRY, Math.min(STAGE_CLOSE, index));
         notice.setStage(stage);
         notice.setProgress(SfWitnessNoticeStage.fromCode(stage).getProgress());
-        notice.setStatus(index <= 0 ? STATUS_DRAFT : STATUS_PROCESSING);
+        notice.setStatus(Integer.valueOf(WorkflowInstanceStatus.TERMINATED.getCode()).equals(instance.getInstanceStatus())
+                ? STATUS_TERMINATED : index <= 0 ? STATUS_DRAFT : STATUS_PROCESSING);
     }
 
     /**
@@ -1791,7 +1806,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
             notice.setSubmitButtonText("提交");
             return;
         }
-        notice.setSignMode(WorkflowSignMode.fromCode(node.getInteger("signMode")).getCode());
+        notice.setSignMode(WorkflowSignMode.fromCode(node.getInteger("signMode"), node.getString("name")).getCode());
         notice.setCanReject(Boolean.TRUE.equals(node.getBoolean("allowReject")));
         String configured = trim(node.getString("submitButtonText"));
         notice.setSubmitButtonText(StringUtils.isEmpty(configured) ? submitButtonText(nodes, nodeIndex) : configured);
@@ -2239,7 +2254,8 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         plan.setFilter(trim(plan.getFilter()));
     }
 
-    private void fillLabels(SfWitnessNotice notice)
+    /** 已有实例使用冻结节点名，草稿使用本次请求的启用配置；未知编码不冒充合法阶段。 */
+    private void fillLabels(SfWitnessNotice notice, Map<Integer, String> labels)
     {
         syncSupplierWitnessFromSource(notice);
         if (notice.getCategoryType() == null)
@@ -2255,7 +2271,9 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         notice.setProductTypeLabel(notice.getProductType() == 0 ? "常规" : "核电");
         notice.setCustomerWitnessLabel(SfWitnessNoticeYesNo.label(notice.getCustomerWitness()));
         notice.setIsNuclearLabel(SfWitnessNoticeYesNo.label(notice.getIsNuclear()));
-        notice.setStageLabel(SfWitnessNoticeStage.fromCode(notice.getStage()).getLabel());
+        SfWitnessNoticeStage stage = SfWitnessNoticeStage.fromCode(notice.getStage());
+        notice.setStageLabel(stage == null ? "阶段异常"
+                : firstNotBlank(notice.getCurrentNodeName(), labels.get(stage.getCode())));
         notice.setStatusLabel(SfWitnessNoticeStatus.fromCode(notice.getStatus()).getLabel());
     }
 
@@ -2314,17 +2332,38 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         return nodes == null ? new JSONArray() : nodes;
     }
 
+    /** 仅查询启用配置，不为列表、筛选或草稿展示自动发布流程快照。 */
     private JSONArray readEnabledNodesOrEmpty()
     {
-        try
+        SysWorkflowConfig query = new SysWorkflowConfig();
+        query.setFormKey(FORM_KEY);
+        query.setStatus(WorkflowConfigStatus.ENABLED.getCode());
+        List<SysWorkflowConfig> configs = workflowConfigService.selectWorkflowConfigList(query);
+        return configs == null || configs.isEmpty() ? new JSONArray() : readNodes(configs.getFirst().getConfigJson());
+    }
+
+    /** 六阶段标准名只作展示兜底，实例或启用配置的有效节点名称优先。 */
+    private Map<Integer, String> stageLabels(JSONArray nodes)
+    {
+        Map<Integer, String> labels = new LinkedHashMap<>();
+        for (SfWitnessNoticeStage stage : SfWitnessNoticeStage.values())
         {
-            return readNodes(workflowInstanceService.ensureEnabledWorkflowSnapshot(FORM_KEY, null).getConfigSnapshot());
+            labels.put(stage.getCode(), stage.getLabel());
         }
-        catch (ServiceException ignored)
+        if (nodes != null)
         {
-            // 查询停用流程时保留业务数据，流程节点按空配置展示。
-            return new JSONArray();
+            for (int i = 0; i < nodes.size(); i++)
+            {
+                JSONObject node = nodes.getJSONObject(i);
+                Integer stage = stageForNode(node, i);
+                String name = trim(node.getString("name"));
+                if (labels.containsKey(stage) && !StringUtils.isEmpty(name))
+                {
+                    labels.put(stage, name);
+                }
+            }
         }
+        return labels;
     }
 
     private JSONArray workflowNodes(JSONArray nodes)
@@ -2334,7 +2373,9 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         {
             JSONObject source = nodes.getJSONObject(i);
             JSONObject node = new JSONObject();
-            node.put("nodeCode", trim(source.getString("nodeCode")).toUpperCase());
+            // 未启动草稿读取原配置时也沿用运行时的默认编码，保持步骤锚点和节点身份稳定。
+            String nodeCode = trim(source.getString("nodeCode")).toUpperCase();
+            node.put("nodeCode", StringUtils.isEmpty(nodeCode) ? "NODE_" + (i + 1) : nodeCode);
             node.put("name", trim(source.getString("name")));
             node.put("type", source.get("type"));
             node.put("role", trim(source.getString("role")));
@@ -2353,20 +2394,21 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
 
     private Integer stageForNode(JSONObject node, int index)
     {
+        // 旧快照可能把结束节点标为阶段4；只修正响应映射，不改写冻结快照。
+        if (WorkflowNodeType.END == WorkflowNodeType.fromValue(node.get("type")))
+        {
+            return STAGE_COMPLETED;
+        }
         if (node.getInteger("stage") != null)
         {
             return node.getInteger("stage");
-        }
-        if (WorkflowNodeType.END == WorkflowNodeType.fromValue(node.get("type")))
-        {
-            return STAGE_CLOSE;
         }
         return Math.max(STAGE_ENTRY, Math.min(STAGE_CLOSE, index));
     }
 
     private int nodeIndexByStage(Integer stage)
     {
-        return stage == null ? 0 : Math.max(0, Math.min(STAGE_CLOSE, stage));
+        return stage == null ? 0 : Math.max(0, Math.min(STAGE_COMPLETED, stage));
     }
 
     private String submitButtonText(JSONArray nodes, int nodeIndex)

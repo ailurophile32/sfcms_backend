@@ -244,12 +244,22 @@ class SfWorkContactServiceImplTest
     {
         SfInternalWitnessPlan option = new SfInternalWitnessPlan();
         option.setPlanId(16L);
-        when(mapper.selectInternalPlanOptionPage("部件A", 16L, 20, 20)).thenReturn(List.of(option));
+        when(mapper.selectInternalPlanOptionPage("J-001", "部件A", 16L, 20, 20)).thenReturn(List.of(option));
 
-        List<SfInternalWitnessPlan> result = service.selectInternalPlanOptions("  部件A  ", 16L, 2, 20);
+        List<SfInternalWitnessPlan> result = service.selectInternalPlanOptions("  J-001  ", "  部件A  ", 16L, 2, 20);
 
         assertEquals(List.of(option), result);
-        verify(mapper).selectInternalPlanOptionPage("部件A", 16L, 20, 20);
+        verify(mapper).selectInternalPlanOptionPage("J-001", "部件A", 16L, 20, 20);
+    }
+
+    /** 未选择工号时不查全量计划，即便带有搜索词或已选ID也返回空候选。 */
+    @ParameterizedTest
+    @ValueSource(strings = {"", "   "})
+    void skipsInternalPlanOptionsWithoutJobNo(String jobNo)
+    {
+        assertTrue(service.selectInternalPlanOptions(jobNo, "部件A", 16L, 1, 20).isEmpty());
+        assertTrue(service.selectInternalPlanOptions(null, null, null, null, null).isEmpty());
+        verify(mapper, never()).selectInternalPlanOptionPage(any(), any(), any(), any(Long.class), anyInt());
     }
 
     @Test

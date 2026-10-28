@@ -129,8 +129,8 @@ public interface ISfWorkContactService
     List<SfWorkContact> selectProjectOptions(Integer contactScope, String filter, String keyword,
             String selectedValue, Integer pageNum, Integer pageSize);
 
-    /** 查询可关联的厂内见证计划 remote 单选候选。 */
-    List<SfInternalWitnessPlan> selectInternalPlanOptions(String keyword, Long selectedValue,
+    /** 按工号精确查询可关联厂内计划；工号为空时返回空候选，已选项也受工号限制。 */
+    List<SfInternalWitnessPlan> selectInternalPlanOptions(String jobNo, String keyword, Long selectedValue,
             Integer pageNum, Integer pageSize);
 
     /** 上传工作联系单附件并返回记录真实上传人的回执。 */

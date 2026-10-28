@@ -2666,7 +2666,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             plan.setCanReject(false);
             return;
         }
-        plan.setSignMode(WorkflowSignMode.fromCode(node.getInteger("signMode")).getCode());
+        plan.setSignMode(WorkflowSignMode.fromCode(node.getInteger("signMode"), node.getString("name")).getCode());
         plan.setCanReject(Boolean.TRUE.equals(node.getBoolean("allowReject")));
         plan.setSubmitButtonText(StringUtils.defaultIfBlank(node.getString("submitButtonText"), "提交"));
     }

@@ -1149,12 +1149,17 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
                 OptionSearchUtils.normalizePageSize(pageSize));
     }
 
-    /** 返回全部未删除厂内见证计划的最小 remote 单选快照。 */
+    /** 返回指定工号下未删除计划的最小单选快照；未选工号时不查询，允许已执行完毕计划。 */
     @Override
-    public List<SfInternalWitnessPlan> selectInternalPlanOptions(String keyword, Long selectedValue,
+    public List<SfInternalWitnessPlan> selectInternalPlanOptions(String jobNo, String keyword, Long selectedValue,
             Integer pageNum, Integer pageSize)
     {
-        return workContactMapper.selectInternalPlanOptionPage(
+        String normalizedJobNo = StringUtils.trimToNull(jobNo);
+        if (normalizedJobNo == null)
+        {
+            return List.of();
+        }
+        return workContactMapper.selectInternalPlanOptionPage(normalizedJobNo,
                 StringUtils.trimToNull(OptionSearchUtils.normalizeKeyword(keyword)), selectedValue,
                 OptionSearchUtils.pageOffset(pageNum, pageSize), OptionSearchUtils.normalizePageSize(pageSize));
     }

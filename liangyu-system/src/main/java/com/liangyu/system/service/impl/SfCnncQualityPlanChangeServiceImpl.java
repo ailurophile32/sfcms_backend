@@ -914,7 +914,7 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
             change.setSubmitButtonText("提交");
             return;
         }
-        change.setSignMode(WorkflowSignMode.fromCode(node.getInteger("signMode")).getCode());
+        change.setSignMode(WorkflowSignMode.fromCode(node.getInteger("signMode"), node.getString("name")).getCode());
         change.setCanReject(Boolean.TRUE.equals(node.getBoolean("allowReject")));
         String configuredSubmitButtonText = trim(node.getString("submitButtonText"));
         change.setSubmitButtonText(StringUtils.isEmpty(configuredSubmitButtonText)

@@ -624,7 +624,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         }
         boolean starterSubmitWithoutTask = isStarterSubmitWithoutTask(instance, action);
         SysWorkflowTask task = starterSubmitWithoutTask ? null : requirePendingTask(instance, operatorUserId);
-        WorkflowSignMode signMode = WorkflowSignMode.fromCode(current.getInteger("signMode"));
+        WorkflowSignMode signMode = WorkflowSignMode.fromCode(current.getInteger("signMode"), current.getString("name"));
         List<SysWorkflowTask> cancelledTasks = starterSubmitWithoutTask || (task != null && signMode == WorkflowSignMode.OR_SIGN)
                 ? selectEffectivePendingWorkflowTasks(instance) : List.of();
         String normalizedOpinion = normalizeOpinion(opinion);
@@ -748,7 +748,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         }
         JSONArray nodes = readNodes(instance.getConfigSnapshot());
         JSONObject current = nodes.getJSONObject(instance.getCurrentNodeIndex());
-        if (WorkflowSignMode.fromCode(current.getInteger("signMode")) != WorkflowSignMode.ALL_SIGN)
+        if (WorkflowSignMode.fromCode(current.getInteger("signMode"), current.getString("name")) != WorkflowSignMode.ALL_SIGN)
         {
             throw new ServiceException("只有会签节点允许追加当前办理人");
         }
@@ -1378,7 +1378,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         }
         SysWorkflowTask task = isStarterSubmitWithoutTask(instance, "submit")
                 ? null : requirePendingTask(instance, userId);
-        WorkflowSignMode signMode = WorkflowSignMode.fromCode(current.getInteger("signMode"));
+        WorkflowSignMode signMode = WorkflowSignMode.fromCode(current.getInteger("signMode"), current.getString("name"));
         if (task != null && signMode == WorkflowSignMode.ALL_SIGN)
         {
             List<SysWorkflowTask> pending = selectEffectivePendingWorkflowTasks(instance);
@@ -3345,7 +3345,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             task.setNodeIndex(instance.getCurrentNodeIndex());
             task.setNodeCode(instance.getCurrentNodeCode());
             task.setNodeName(instance.getCurrentNodeName());
-            task.setSignMode(WorkflowSignMode.fromCode(node.getInteger("signMode")).getCode());
+            task.setSignMode(WorkflowSignMode.fromCode(node.getInteger("signMode"), node.getString("name")).getCode());
             task.setAssigneeUserId(assignee.getLong("userId"));
             task.setAssigneeUserName(StringUtils.isEmpty(assignee.getString("nickName"))
                     ? assignee.getString("userName") : assignee.getString("nickName"));
@@ -3427,7 +3427,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         task.setNodeIndex(instance.getCurrentNodeIndex());
         task.setNodeCode(instance.getCurrentNodeCode());
         task.setNodeName(instance.getCurrentNodeName());
-        task.setSignMode(WorkflowSignMode.fromCode(node.getInteger("signMode")).getCode());
+        task.setSignMode(WorkflowSignMode.fromCode(node.getInteger("signMode"), node.getString("name")).getCode());
         task.setAssigneeUserId(user.getUserId());
         task.setAssigneeUserName(StringUtils.isEmpty(user.getNickName()) ? user.getUserName() : user.getNickName());
         task.setTaskStatus(WorkflowTaskStatus.PENDING.getCode());

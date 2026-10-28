@@ -457,6 +457,7 @@
                coalesce(nullif(p.witness_point_name, ''), p.witness_point_value) AS "witnessPointName"
         from sf_internal_witness_plan p
         where p.del_flag = '0'
+          and p.job_no = #{jobNo}
           and (
               CAST(#{keyword} AS text) IS NULL
               or p.job_no like (CAST('%' AS text) || CAST(#{keyword} AS text) || CAST('%' AS text))

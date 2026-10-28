@@ -74,8 +74,9 @@ public interface SfWorkContactMapper
     List<SfWorkContact> selectInternalProjectOptionPage(@Param("filter") String filter,
             @Param("selectedValue") String selectedValue, @Param("offset") long offset, @Param("pageSize") int pageSize);
 
-    /** 查询厂内见证计划 remote 单选候选，包含全部未删除计划并优先补回已选ID。 */
-    List<SfInternalWitnessPlan> selectInternalPlanOptionPage(@Param("keyword") String keyword,
+    /** 精确匹配工号的未删除计划候选；搜索、分页和已选ID补回均不可越过工号限制。 */
+    List<SfInternalWitnessPlan> selectInternalPlanOptionPage(@Param("jobNo") String jobNo,
+            @Param("keyword") String keyword,
             @Param("selectedValue") Long selectedValue, @Param("offset") long offset, @Param("pageSize") int pageSize);
 
     /** 查询厂内见证计划详情页的全部未删除关联工作联系单。 */

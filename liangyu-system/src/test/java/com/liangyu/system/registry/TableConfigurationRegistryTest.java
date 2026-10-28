@@ -307,7 +307,7 @@ class TableConfigurationRegistryTest
     }
 
     @Test
-    void rcaRegistersOnlyEightListBusinessColumns()
+    void rcaRegistersListBusinessColumnsWithoutStatus()
     {
         Set<String> expectedColumnKeys = Set.of(
                 "reportNo",
@@ -318,12 +318,13 @@ class TableConfigurationRegistryTest
                 "progress",
                 "compilerUserName",
                 "compileDate",
-                "status", "componentName", "productType", "currentNodeName", "jobNo", "hasNcr",
+                "componentName", "productType", "currentNodeName", "jobNo", "hasNcr",
                 "ncrNo", "workContactNo", "problemDescription", "processName", "witnessPointName",
                 "currentAssigneeName", "updateTime", "createTime", "remark", "createBy", "updateBy");
 
         assertEquals(expectedColumnKeys,
                 TableConfigurationRegistry.getRegisteredColumnKeys("plan-rca"));
+        assertFalse(TableConfigurationRegistry.isRegisteredColumn("plan-rca", "status"));
         assertFalse(TableConfigurationRegistry.isRegisteredColumn("plan-rca", "action"));
     }
 

@@ -28,6 +28,7 @@ import org.mockito.Answers;
 import org.springframework.test.util.ReflectionTestUtils;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.system.domain.SfWorkContact;
+import com.liangyu.system.domain.SfInternalWitnessPlan;
 import com.liangyu.system.service.impl.SfWorkContactServiceImpl;
 
 /**
@@ -37,6 +38,58 @@ import com.liangyu.system.service.impl.SfWorkContactServiceImpl;
  */
 class SfWorkContactVisibilityMapperTest
 {
+    /** 在真实 Mapper SQL 上验证工号边界，已选ID和搜索 OR 条件不得绕过精确匹配或逻辑删除。 */
+    @Test
+    void internalPlanOptionsKeepExactJobBoundaryAcrossSearchPagingAndSelectedIds() throws Exception
+    {
+        var dataSource = new UnpooledDataSource("org.h2.Driver",
+                "jdbc:h2:mem:workcontact_plans_" + UUID.randomUUID() + ";MODE=PostgreSQL", "sa", "");
+        Configuration configuration = new Configuration(new Environment("test", new JdbcTransactionFactory(), dataSource));
+        configuration.setMapUnderscoreToCamelCase(true);
+        String resource = "mapper/system/SfWorkContactMapper.xml";
+        try (InputStream input = getClass().getClassLoader().getResourceAsStream(resource))
+        {
+            new XMLMapperBuilder(input, configuration, resource, configuration.getSqlFragments()).parse();
+        }
+        try (var session = new SqlSessionFactoryBuilder().build(configuration).openSession(true);
+                var setup = session.getConnection().createStatement())
+        {
+            setup.execute("""
+                    create table sf_internal_witness_plan (
+                      plan_id bigint primary key, job_no varchar(100), project_name varchar(200),
+                      component_name varchar(200), plan_process_name varchar(100), plan_process_value varchar(100),
+                      witness_point_name varchar(100), witness_point_value varchar(100),
+                      plan_status int, del_flag varchar(20))
+                    """);
+            setup.execute("""
+                    insert into sf_internal_witness_plan
+                      (plan_id, job_no, project_name, component_name, plan_status, del_flag) values
+                      (16, 'J-001', '项目A', '部件A', 0, '0'),
+                      (17, 'J-001', '项目A', '部件B', 1, '0'),
+                      (18, 'J-001', '项目A', '部件A', 5, '0'),
+                      (19, 'J-001', '项目A', '部件A', 0, '19'),
+                      (20, 'J-0010', '相似工号', '部件A', 0, '0'),
+                      (21, 'J-002', '其他工号', '部件A', 0, '0')
+                    """);
+            var mapper = session.getMapper(SfWorkContactMapper.class);
+            assertEquals(List.of(18L, 17L), mapper.selectInternalPlanOptionPage("J-001", null, null, 0, 2)
+                    .stream().map(SfInternalWitnessPlan::getPlanId).toList());
+            assertEquals(List.of(16L), mapper.selectInternalPlanOptionPage("J-001", null, null, 2, 2)
+                    .stream().map(SfInternalWitnessPlan::getPlanId).toList());
+            assertEquals(List.of(18L, 16L), mapper.selectInternalPlanOptionPage("J-001", "部件A", null, 0, 20)
+                    .stream().map(SfInternalWitnessPlan::getPlanId).toList());
+            // 同工号已选项可以突破关键词补回；其他工号或已删除项均不能补回。
+            assertEquals(List.of(17L), mapper.selectInternalPlanOptionPage("J-001", "无匹配词", 17L, 0, 20)
+                    .stream().map(SfInternalWitnessPlan::getPlanId).toList());
+            for (Long invalidSelectedId : List.of(19L, 20L, 21L))
+            {
+                assertTrue(mapper.selectInternalPlanOptionPage("J-001", "无匹配词", invalidSelectedId, 0, 20).isEmpty());
+            }
+            assertTrue(mapper.selectInternalPlanOptionPage("J-003", null, 16L, 0, 20).isEmpty());
+            assertTrue(mapper.selectInternalPlanOptionPage(null, null, 16L, 0, 20).isEmpty());
+        }
+    }
+
     /** 直接执行列表及详情鉴权 SQL，覆盖两个范围的创建人、管理员、流程参与人与无关用户。 */
     @ParameterizedTest
     @CsvSource({

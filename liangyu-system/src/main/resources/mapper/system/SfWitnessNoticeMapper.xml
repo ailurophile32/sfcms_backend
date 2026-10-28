@@ -65,6 +65,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <resultMap type="com.liangyu.system.domain.SfInternalWitnessPlan" id="CandidatePlanResult">
         <id property="planId" column="plan_id"/>
+        <result property="sourceType" column="source_type"/>
+        <result property="isNuclear" column="is_nuclear"/>
         <result property="jobNo" column="job_no"/>
         <result property="projectName" column="project_name"/>
         <result property="productType" column="product_type"/>
@@ -426,7 +428,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </select>
 
     <select id="selectInternalWitnessPlanById" parameterType="Long" resultMap="CandidatePlanResult">
-        select p.plan_id, p.job_no, p.project_name, p.product_type, p.plan_basis, p.component_name,
+        select p.plan_id, p.source_type, p.is_nuclear, p.job_no, p.project_name, p.product_type, p.plan_basis, p.component_name,
                p.plan_process_value, p.plan_process_name, p.witness_point_value, p.witness_point_name,
                p.planned_witness_date, p.notice_work_days as notice_days, p.notice_date,
                p.owner_user_id, p.owner_name, p.plan_status, p.is_ab, p.work_area_value, p.work_area_name,
@@ -437,7 +439,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </select>
 
     <select id="selectInternalWitnessPlanByIdForUpdate" parameterType="Long" resultMap="CandidatePlanResult">
-        select p.plan_id, p.job_no, p.project_name, p.product_type, p.plan_basis, p.component_name,
+        select p.plan_id, p.source_type, p.is_nuclear, p.job_no, p.project_name, p.product_type, p.plan_basis, p.component_name,
                p.plan_process_value, p.plan_process_name, p.witness_point_value, p.witness_point_name,
                p.planned_witness_date, p.notice_work_days as notice_days, p.notice_date,
                p.owner_user_id, p.owner_name, p.plan_status, p.is_ab, p.work_area_value, p.work_area_name,

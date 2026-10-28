@@ -502,7 +502,7 @@ public final class TableConfigurationRegistry
                 "finishDate", "workArea", "remark", "updateTime", "createTime");
         registerWhitelist(tables, "plan-rca", "RCA",
                 "reportNo", "projectName", "issueCategory", "issueLevel", "stage",
-                "progress", "compilerUserName", "compileDate", "status", "componentName",
+                "progress", "compilerUserName", "compileDate", "componentName",
                 "productType", "currentNodeName", "jobNo", "hasNcr", "ncrNo", "workContactNo",
                 "problemDescription", "processName", "witnessPointName", "currentAssigneeName",
                 "updateTime", "createTime", "remark", "createBy", "updateBy");

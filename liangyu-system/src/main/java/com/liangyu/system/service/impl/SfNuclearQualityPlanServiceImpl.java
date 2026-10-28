@@ -757,7 +757,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             plan.setSubmitButtonText("提交");
             return;
         }
-        plan.setSignMode(WorkflowSignMode.fromCode(node.getInteger("signMode")).getCode());
+        plan.setSignMode(WorkflowSignMode.fromCode(node.getInteger("signMode"), node.getString("name")).getCode());
         plan.setCanReject(canReject(node));
         plan.setSubmitButtonText(submitButtonText(nodes, nodeIndex, node));
     }
