@@ -45,14 +45,13 @@ public class SfImportTemplateService
                 allowNew = Set.of("工区", "见证点", "作业计划工序");
             }
             case "agreement" -> {
-                note = "按厂内工号及容量 + 项目名称匹配；默认不覆盖已有记录，只有导入请求明确开启覆盖才更新。";
-                rules.put("厂内工号及容量", "必填，最多100字符；与项目名称共同判重。示例：A123 1000MW。");
-                rules.put("项目名称", "必填，最多200字符，与厂内工号及容量共同判重。");
+                note = "按厂内工号及容量匹配已有台账；默认不覆盖已有记录，只有导入请求明确开启覆盖才更新；工号为空的行一律新增。";
+                rules.put("厂内工号及容量", "可填，最多100字符；有值时全局唯一，作为覆盖匹配依据。示例：A123 1000MW。");
+                rules.put("项目名称", "必填，最多200字符。");
                 rules.put("需重点关注内容", "可填，最多1000字符。");
                 businessOptions(options, menuId, "监造协议/ITP/MQCP签订情况", "agreement_status");
                 businessOptions(options, menuId, "监理方", "supervisor_party");
                 allowNew = Set.of("监造协议/ITP/MQCP签订情况", "监理方");
-                options.put("见证计划分解情况", List.of("未分解", "部分分解", "已分解"));
                 options.put("含A、B类见证点", List.of("是", "否"));
                 options.put("是否核电", List.of("是", "否"));
                 rules.put("是否核电", "可填，只能填写是或否；不填按否。厂内见证计划从监造协议选取时按此带出。");

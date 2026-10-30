@@ -72,8 +72,8 @@ public class SysNotificationServiceImpl implements ISysNotificationService
     /** 厂内提前通知只面向通知准备节点，工区待确认阶段使用流程待办提醒。 */
     private static final List<Integer> INTERNAL_ADVANCE_PLAN_STATUSES = List.of(
             SfInternalWitnessPlanStatus.NOTICE_READY.getCode());
+    /** 分解情况已改为系统按工号计算，只剩“已分解”表示工号已进入生产调度或厂内见证计划。 */
     private static final List<String> AGREEMENT_RISK_DECOMPOSE_STATUSES = List.of(
-            SfSupervisionAgreementDecomposeStatus.PARTIALLY_DECOMPOSED.getCode(),
             SfSupervisionAgreementDecomposeStatus.DECOMPOSED.getCode());
     private static final DateTimeFormatter TIME_FORMATTER = DateTimeFormatter.ofPattern("HH:mm");
 

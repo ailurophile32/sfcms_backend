@@ -1,5 +1,6 @@
 package com.liangyu.system.service;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import jakarta.servlet.http.HttpServletResponse;
@@ -142,4 +143,12 @@ public interface ISfSupervisionAgreementService
      * @param file 待上传文件
      */
     void validateAttachmentFile(MultipartFile file);
+
+    /**
+     * 按工号重算有效监造协议的见证计划分解情况，并同步依赖该状态的协议风险提醒。
+     * 生产调度明细、厂内见证计划或协议工号发生写入后调用；工号需包含变更前后的值。
+     *
+     * @param jobNos 受影响的厂内工号，空值和重复值会被忽略
+     */
+    void refreshDecomposeStatusByJobNos(Collection<String> jobNos);
 }

@@ -23,6 +23,7 @@ import com.liangyu.system.mapper.SfKnowledgeDocumentMapper;
 import com.liangyu.system.mapper.SfQualityMonitorReleaseMapper;
 import com.liangyu.system.mapper.SfRcaReportMapper;
 import com.liangyu.system.mapper.SfWitnessNoticeMapper;
+import com.liangyu.system.service.ISfSupervisionAgreementService;
 import com.liangyu.system.service.ISysNotificationService;
 import com.liangyu.system.service.ISysWorkflowInstanceService;
 import org.junit.jupiter.api.Test;
@@ -214,6 +215,7 @@ class SfFirstNodeWorkflowDeletionServiceTest
         ReflectionTestUtils.setField(service, "witnessNoticeMapper", noticeMapper);
         ReflectionTestUtils.setField(service, "workflowInstanceService", workflow);
         ReflectionTestUtils.setField(service, "notificationService", notification);
+        ReflectionTestUtils.setField(service, "supervisionAgreementService", mock(ISfSupervisionAgreementService.class));
         return service;
     }
 

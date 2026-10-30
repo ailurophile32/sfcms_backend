@@ -80,6 +80,7 @@ import com.liangyu.system.mapper.SysUserMapper;
 import com.liangyu.system.mapper.SysWorkflowTaskMapper;
 import com.liangyu.system.service.ISfDictDataService;
 import com.liangyu.system.service.ISfInternalWitnessPlanService;
+import com.liangyu.system.service.ISfSupervisionAgreementService;
 import com.liangyu.system.service.ISysNotificationService;
 import com.liangyu.system.service.ISysWorkflowInstanceService;
 import com.liangyu.system.utils.JobNoCapacityParser;
@@ -153,6 +154,10 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
 
     @Autowired
     private SfSupervisionAgreementMapper supervisionAgreementMapper;
+
+    /** 厂内见证计划工号变化会改变监造协议的见证计划分解情况。 */
+    @Autowired
+    private ISfSupervisionAgreementService supervisionAgreementService;
 
     @Autowired
     private SysUserMapper sysUserMapper;
@@ -1006,6 +1011,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         if (rows > 0)
         {
             notificationService.syncInternalWitnessPlan(plan.getPlanId());
+            supervisionAgreementService.refreshDecomposeStatusByJobNos(Arrays.asList(plan.getJobNo()));
         }
         return rows;
     }
@@ -1057,6 +1063,8 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         if (rows > 0)
         {
             notificationService.syncInternalWitnessPlan(plan.getPlanId());
+            supervisionAgreementService.refreshDecomposeStatusByJobNos(
+                Arrays.asList(current.getJobNo(), plan.getJobNo()));
         }
         return rows;
     }
@@ -1067,10 +1075,12 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     {
         requireIds(planIds, "请选择要删除的厂内见证计划");
         List<Long> draftWorkflowInstanceIds = new ArrayList<>();
+        Set<String> affectedJobNos = new HashSet<>();
         for (Long planId : planIds)
         {
             SfInternalWitnessPlan plan = requireLockedExisting(planId);
             validateDeleteState(plan, draftWorkflowInstanceIds);
+            affectedJobNos.add(plan.getJobNo());
         }
         deleteDraftWorkflowInstances(draftWorkflowInstanceIds);
         int rows = internalWitnessPlanMapper.softDeleteInternalWitnessPlanByIds(planIds, operName);
@@ -1078,6 +1088,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         {
             notificationService.syncInternalWitnessPlan(planId);
         }
+        supervisionAgreementService.refreshDecomposeStatusByJobNos(affectedJobNos);
         return rows;
     }
 
@@ -1770,6 +1781,11 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     public List<SfInternalWitnessPlan> selectAgreementPointOptions(Long agreementId)
     {
         SfSupervisionAgreement agreement = requireAgreementById(agreementId);
+        // 监造协议工号允许为空，但厂内见证计划工号必填，空工号协议不能作为生成来源。
+        if (StringUtils.isBlank(agreement.getFactoryJobNoCapacity()))
+        {
+            throw new ServiceException("监造协议未维护厂内工号及容量，请先补填");
+        }
         String productType = StringUtils.trimToEmpty(agreement.getProductType());
         if (StringUtils.isBlank(productType))
         {
