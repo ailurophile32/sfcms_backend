@@ -376,6 +376,16 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         }
     }
 
+    /** 导出请求的日期是字符串；非法日期明确报错，避免静默丢弃筛选后导出超出预期的数据。 */
+    private Date parseExportDate(String value, String label)
+    {
+        String text = trimToNull(value);
+        if (text == null) return null;
+        Date parsed = DateUtils.parseDate(text);
+        if (parsed == null) throw badRequest(label + "格式不正确");
+        return parsed;
+    }
+
     /** 按全部或所选范围查询见证通知，并保留 Mapper 返回的当前列表数据库排序。 */
     private List<SfWitnessNotice> resolveCurrentViewNotices(SfWitnessNoticeCurrentViewExportRequest request)
     {
@@ -396,6 +406,8 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
             query.setIsNuclear(request.getIsNuclear());
             query.setStage(request.getStage());
             query.setStatus(request.getStatus());
+            query.setBeginCreateTime(parseExportDate(request.getBeginCreateTime(), "开始创建时间"));
+            query.setEndCreateTime(parseExportDate(request.getEndCreateTime(), "结束创建时间"));
             query.setFilter(trimToNull(request.getFilter()));
         }
         applyCurrentViewOrder(query, request.getOrderByColumn(), request.getIsAsc());

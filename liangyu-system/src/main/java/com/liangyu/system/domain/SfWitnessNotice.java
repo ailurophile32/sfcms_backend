@@ -122,6 +122,9 @@ public class SfWitnessNotice extends BaseEntity
     private String delFlag;
     private String filter;
     private String noticeIds;
+    /** 创建时间区间筛选，仅用于列表与导出查询、不落库；结束日期在 SQL 中按整天包含。 */
+    private Date beginCreateTime;
+    private Date endCreateTime;
 
     private String currentNodeCode;
     private String currentNodeName;

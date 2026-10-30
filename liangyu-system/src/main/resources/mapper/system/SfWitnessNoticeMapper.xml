@@ -169,6 +169,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="isNuclear != null">AND n.is_nuclear = #{isNuclear}</if>
             <if test="stage != null">AND n.stage = #{stage}</if>
             <if test="status != null">AND n.status = #{status}</if>
+            <if test="beginCreateTime != null">AND n.create_time &gt;= #{beginCreateTime}</if>
+            <if test="endCreateTime != null">AND n.create_time &lt; (CAST(#{endCreateTime} AS timestamp) + CAST(1 AS double precision) * INTERVAL '1 day')</if>
             <if test="noticeIds != null and noticeIds != ''">
                 AND n.notice_id in
                 <foreach collection="noticeIds.split(',')" item="noticeId" open="(" separator="," close=")">
