@@ -75,8 +75,10 @@ public class SfWitnessPointTemplateController extends BaseController
     public TableDataInfo list(SfWitnessPointTemplate template)
     {
         PageDomain pageDomain = TableSupport.buildPageRequest();
-        PageUtils.startPage(SfBusinessListOrderBy.resolveWitnessPointTemplate(
+        // 仅将白名单排序写入查询，避免 PageHelper 对复杂 SQL 做排序解析。
+        template.getParams().put("pageOrderBy", SfBusinessListOrderBy.resolveWitnessPointTemplate(
             pageDomain.getOrderByColumn(), pageDomain.getIsAsc()));
+        PageUtils.startPage("");
         List<SfWitnessPointTemplate> list = templateService.selectWitnessPointTemplateList(template);
         return getDataTable(list);
     }

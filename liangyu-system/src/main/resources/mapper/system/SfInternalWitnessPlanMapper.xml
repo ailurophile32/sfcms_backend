@@ -101,7 +101,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         from sf_internal_witness_plan p
     </sql>
 
-    <select id="selectInternalWitnessPlanList" parameterType="com.liangyu.system.domain.SfInternalWitnessPlan" resultMap="SfInternalWitnessPlanResult">
+    <!-- 分页与原生 COUNT 复用完整查询主体，避免 PageHelper 解析复杂 SQL，保留筛选和数据范围。 -->
+    <sql id="selectInternalWitnessPlanListRows">
         <!-- 列表只查主表快照字段，避免 source_type 多态引用导致来源表 join 慢查询。 -->
         <choose>
             <when test="params.exportSummary == true">
@@ -216,7 +217,22 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                 )
             </if>
         </where>
-        order by p.plan_id desc NULLS LAST
+    </sql>
+
+    <select id="selectInternalWitnessPlanList_COUNT" resultType="long">
+        select count(*) from (<include refid="selectInternalWitnessPlanListRows"/>) counted
+    </select>
+
+    <select id="selectInternalWitnessPlanList" parameterType="com.liangyu.system.domain.SfInternalWitnessPlan" resultMap="SfInternalWitnessPlanResult">
+        <include refid="selectInternalWitnessPlanListRows"/>
+        <choose>
+            <when test="params.pageOrderBy != null and params.pageOrderBy != ''">
+                order by ${params.pageOrderBy}
+            </when>
+            <otherwise>
+                order by p.plan_id desc NULLS LAST
+            </otherwise>
+        </choose>
     </select>
 
     <select id="selectInternalWitnessPlanById" parameterType="Long" resultMap="SfInternalWitnessPlanResult">

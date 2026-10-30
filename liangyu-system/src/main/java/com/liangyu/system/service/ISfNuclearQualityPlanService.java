@@ -33,6 +33,9 @@ public interface ISfNuclearQualityPlanService
     /** 查询详情，校验草稿创建人并计算当前用户是否可办理。 */
     SfNuclearQualityPlan selectNuclearQualityPlanById(Long planId, Long userId, String currentUsername);
 
+    /** 历史、版本和修改记录入口仅校验存在性及草稿创建人，不加载整份详情。 */
+    void checkNuclearQualityPlanReadAccess(Long planId, Long userId, String currentUsername);
+
     /** 查询任务历史和只追加流程日志。 */
     JSONObject selectWorkflowHistory(Long planId);
 

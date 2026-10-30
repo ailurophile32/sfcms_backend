@@ -390,6 +390,7 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
             agreement -> DateUtils.parseDateToStr("yyyy-MM-dd HH:mm:ss", agreement.getUpdateTime())));
         registry.put("remark", registeredColumn("remark", "备注", 240,
             SfSupervisionAgreement::getRemark));
+        CurrentViewAuditColumns.register("basic-supervision-agreement", registry, sysUserMapper);
         return registry;
     }
 

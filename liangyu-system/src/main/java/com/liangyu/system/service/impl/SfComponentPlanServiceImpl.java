@@ -1,5 +1,7 @@
 package com.liangyu.system.service.impl;
 
+import com.liangyu.system.mapper.SysUserMapper;
+
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.UnsupportedEncodingException;
@@ -108,6 +110,9 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
 
     @Autowired
     private CurrentViewExportColumnTitleResolver currentViewExportColumnTitleResolver;
+
+    @Autowired
+    private SysUserMapper auditUserMapper;
 
     @Autowired
     private SfComponentPlanMapper componentPlanMapper;
@@ -605,6 +610,7 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
             plan -> formatDate(plan.getUpdateTime(), "yyyy-MM-dd HH:mm:ss")));
         registry.put("createTime", registeredColumn("createTime", "创建时间", 180,
             plan -> formatDate(plan.getCreateTime(), "yyyy-MM-dd HH:mm:ss")));
+        CurrentViewAuditColumns.register("plan-component-plan", registry, auditUserMapper);
         return registry;
     }
 

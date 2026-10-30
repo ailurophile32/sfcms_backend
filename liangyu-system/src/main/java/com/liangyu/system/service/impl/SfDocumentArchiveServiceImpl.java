@@ -33,6 +33,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
+import com.liangyu.system.utils.SfDocumentArchiveOrderBy;
 import java.util.Arrays;
 import java.util.Date;
 import java.util.LinkedHashMap;
@@ -231,11 +232,13 @@ public class SfDocumentArchiveServiceImpl implements ISfDocumentArchiveService
         return archiveMapper.countCandidatePlans(trimToNull(OptionSearchUtils.normalizeFilter(filter)));
     }
 
+    /** 候选查询沿用手写计数的筛选规范，并在分页前应用服务端白名单排序。 */
     @Override
-    public List<SfDocumentArchiveCandidatePlan> selectCandidatePlans(String filter)
+    public List<SfDocumentArchiveCandidatePlan> selectCandidatePlans(String filter, String orderByColumn, String isAsc)
     {
         List<SfDocumentArchiveCandidatePlan> plans = archiveMapper.selectCandidatePlans(
-                trimToNull(OptionSearchUtils.normalizeFilter(filter)));
+                trimToNull(OptionSearchUtils.normalizeFilter(filter)),
+                SfDocumentArchiveOrderBy.resolveCandidateOrderBy(orderByColumn, isAsc));
         plans.forEach(plan -> {
             plan.setProjectTypeLabel(SfDocumentArchiveProjectType.labelOf(plan.getProjectType()));
             plan.setPlanDateRange(dateRange(plan.getPlanStartDate(), plan.getPlanEndDate()));

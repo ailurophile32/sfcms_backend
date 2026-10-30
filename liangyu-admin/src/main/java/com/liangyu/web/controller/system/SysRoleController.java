@@ -37,9 +37,12 @@ import com.liangyu.common.core.domain.AjaxResult;
 import com.liangyu.common.core.domain.entity.SysDept;
 import com.liangyu.common.core.domain.entity.SysRole;
 import com.liangyu.common.core.domain.entity.SysUser;
+import com.liangyu.common.core.page.PageDomain;
+import com.liangyu.common.core.page.TableSupport;
 import com.liangyu.common.core.page.TableDataInfo;
 import com.liangyu.common.enums.BusinessType;
 import com.liangyu.common.exception.ServiceException;
+import com.liangyu.common.utils.PageUtils;
 import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils;
 import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ErrorDetail;
 import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ImportSummary;
@@ -48,6 +51,7 @@ import com.liangyu.framework.web.service.SysPermissionService;
 import com.liangyu.framework.web.service.TokenService;
 import com.liangyu.system.domain.SysUserRole;
 import com.liangyu.system.domain.vo.SysRoleCurrentViewExportRequest;
+import com.liangyu.system.utils.SfBusinessListOrderBy;
 import com.liangyu.system.service.ISysDeptService;
 import com.liangyu.system.service.ISysRoleService;
 import com.liangyu.system.service.ISysUserService;
@@ -88,7 +92,11 @@ public class SysRoleController extends BaseController
     @GetMapping("/list")
     public TableDataInfo list(SysRole role)
     {
-        startPage();
+        PageDomain page = TableSupport.buildPageRequest();
+        // 服务端覆盖内部排序上下文，Mapper 只消费固定白名单结果。
+        role.getParams().put("pageOrderBy", SfBusinessListOrderBy.resolveRole(
+            page.getOrderByColumn(), page.getIsAsc()));
+        PageUtils.startPage("");
         List<SysRole> list = roleService.selectRoleList(role);
         return getDataTable(list);
     }

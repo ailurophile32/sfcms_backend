@@ -104,7 +104,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         left join sys_workflow_instance i on i.instance_id = p.workflow_instance_id and i.del_flag = '0'
     </sql>
 
-    <select id="selectNuclearQualityPlanList" parameterType="com.liangyu.system.domain.SfNuclearQualityPlan" resultMap="SfNuclearQualityPlanResult">
+    <!-- 分页与原生 COUNT 复用完整查询主体，避免 PageHelper 解析复杂 SQL，保留筛选和数据范围。 -->
+    <sql id="selectNuclearQualityPlanListRows">
         <choose>
             <when test="params.exportSummary == true">
                 <include refid="selectNuclearQualityPlanVoExport"/>
@@ -172,36 +173,51 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                 )
             </if>
         </where>
-        order by
+    </sql>
+
+    <select id="selectNuclearQualityPlanList_COUNT" resultType="long">
+        select count(*) from (<include refid="selectNuclearQualityPlanListRows"/>) counted
+    </select>
+
+    <select id="selectNuclearQualityPlanList" parameterType="com.liangyu.system.domain.SfNuclearQualityPlan" resultMap="SfNuclearQualityPlanResult">
+        <include refid="selectNuclearQualityPlanListRows"/>
         <choose>
-            <when test="params.exportOrderByColumn == 'templateType'">p.template_type</when>
-            <when test="params.exportOrderByColumn == 'productType'">p.product_type</when>
-            <when test="params.exportOrderByColumn == 'projectName'">p.project_name</when>
-            <when test="params.exportOrderByColumn == 'planTitle'">p.plan_title</when>
-            <when test="params.exportOrderByColumn == 'planNo'">p.plan_no</when>
-            <when test="params.exportOrderByColumn == 'subject'">p.subject</when>
-            <when test="params.exportOrderByColumn == 'revision'">p.revision</when>
-            <when test="params.exportOrderByColumn == 'status'">display_status</when>
-            <when test="params.exportOrderByColumn == 'hasChange'">has_change_sort</when>
-            <when test="params.exportOrderByColumn == 'relatedChangeNo'">latest_change_id</when>
-            <when test="params.exportOrderByColumn == 'currentNodeName'">i.current_node_name</when>
-            <when test="params.exportOrderByColumn == 'currentAssigneeName'">i.current_assignee_name</when>
-            <when test="params.exportOrderByColumn == 'stage'">p.stage</when>
-            <when test="params.exportOrderByColumn == 'createBy'">p.create_by</when>
-            <when test="params.exportOrderByColumn == 'createTime'">p.create_time</when>
-            <when test="params.exportOrderByColumn == 'remark'">p.remark</when>
-            <when test="params.exportOrderByColumn == 'updateBy'">p.update_by</when>
-            <when test="params.exportOrderByColumn == 'updateTime'">p.update_time</when>
-            <otherwise>p.plan_id</otherwise>
-        </choose>
-        <choose>
-            <when test="params.exportOrderByColumn != null">
-                <choose>
-                    <when test="params.exportDescending == true">desc NULLS LAST</when>
-                    <otherwise>asc NULLS FIRST</otherwise>
-                </choose>
+            <when test="params.pageOrderBy != null and params.pageOrderBy != ''">
+                order by ${params.pageOrderBy}
             </when>
-            <otherwise>desc NULLS LAST</otherwise>
+            <otherwise>
+                order by
+                <choose>
+                    <when test="params.exportOrderByColumn == 'templateType'">p.template_type</when>
+                    <when test="params.exportOrderByColumn == 'productType'">p.product_type</when>
+                    <when test="params.exportOrderByColumn == 'projectName'">p.project_name</when>
+                    <when test="params.exportOrderByColumn == 'planTitle'">p.plan_title</when>
+                    <when test="params.exportOrderByColumn == 'planNo'">p.plan_no</when>
+                    <when test="params.exportOrderByColumn == 'subject'">p.subject</when>
+                    <when test="params.exportOrderByColumn == 'revision'">p.revision</when>
+                    <when test="params.exportOrderByColumn == 'status'">display_status</when>
+                    <when test="params.exportOrderByColumn == 'hasChange'">has_change_sort</when>
+                    <when test="params.exportOrderByColumn == 'relatedChangeNo'">latest_change_id</when>
+                    <when test="params.exportOrderByColumn == 'currentNodeName'">i.current_node_name</when>
+                    <when test="params.exportOrderByColumn == 'currentAssigneeName'">i.current_assignee_name</when>
+                    <when test="params.exportOrderByColumn == 'stage'">p.stage</when>
+                    <when test="params.exportOrderByColumn == 'createBy'">p.create_by</when>
+                    <when test="params.exportOrderByColumn == 'createTime'">p.create_time</when>
+                    <when test="params.exportOrderByColumn == 'remark'">p.remark</when>
+                    <when test="params.exportOrderByColumn == 'updateBy'">p.update_by</when>
+                    <when test="params.exportOrderByColumn == 'updateTime'">p.update_time</when>
+                    <otherwise>p.plan_id</otherwise>
+                </choose>
+                <choose>
+                    <when test="params.exportOrderByColumn != null">
+                        <choose>
+                            <when test="params.exportDescending == true">desc NULLS LAST</when>
+                            <otherwise>asc NULLS FIRST</otherwise>
+                        </choose>
+                    </when>
+                    <otherwise>desc NULLS LAST</otherwise>
+                </choose>
+            </otherwise>
         </choose>
     </select>
 

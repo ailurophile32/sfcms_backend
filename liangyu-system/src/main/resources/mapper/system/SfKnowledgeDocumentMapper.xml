@@ -70,7 +70,8 @@
                    or a.description like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))))
     </sql>
 
-    <select id="selectKnowledgeDocumentList" parameterType="com.liangyu.system.domain.SfKnowledgeDocument" resultMap="KnowledgeDocumentResult">
+    <!-- 分页与原生 COUNT 复用完整查询主体，避免 PageHelper 解析复杂 SQL，保留筛选和数据范围。 -->
+    <sql id="selectKnowledgeDocumentListRows">
         select <include refid="documentListColumns"/>
         from sf_kb_document d
         <where>
@@ -158,6 +159,14 @@
                 </choose>
             </if>
         </where>
+    </sql>
+
+    <select id="selectKnowledgeDocumentList_COUNT" resultType="long">
+        select count(*) from (<include refid="selectKnowledgeDocumentListRows"/>) counted
+    </select>
+
+    <select id="selectKnowledgeDocumentList" parameterType="com.liangyu.system.domain.SfKnowledgeDocument" resultMap="KnowledgeDocumentResult">
+        <include refid="selectKnowledgeDocumentListRows"/>
         order by
         <choose>
             <!-- 列表表头排序只映射服务层白名单字段，不使用 ${} 动态拼接列名。 -->

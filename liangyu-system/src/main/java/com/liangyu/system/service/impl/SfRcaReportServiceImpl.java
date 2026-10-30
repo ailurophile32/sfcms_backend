@@ -75,6 +75,7 @@ import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.usermodel.WorkbookFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -380,6 +381,8 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
     }
 
     @Override
+    // 历史聚合在本次查询内复用实例读取，保留任务、日志、沟通记录的原有校验。
+    @Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
     public JSONObject selectWorkflowHistory(Long reportId)
     {
         SfRcaReport report = requireExisting(reportId);

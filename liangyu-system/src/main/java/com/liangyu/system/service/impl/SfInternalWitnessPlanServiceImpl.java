@@ -23,6 +23,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
@@ -480,6 +481,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         registry.put("onlineFlowFlag", registeredColumn("onlineFlowFlag", "线上流程", 110,
             plan -> org.apache.commons.lang3.StringUtils.defaultIfBlank(plan.getOnlineFlowLabel(),
                 Integer.valueOf(1).equals(plan.getOnlineFlowFlag()) ? "是" : "否")));
+        CurrentViewAuditColumns.register("plan-internal-witness-plan", registry, sysUserMapper);
         return registry;
     }
 
@@ -884,6 +886,8 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     }
 
     @Override
+    // 历史聚合在本次查询内复用实例读取，保留任务、日志、沟通记录的原有校验。
+    @Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
     public JSONObject selectWorkflowHistory(Long planId)
     {
         SfInternalWitnessPlan plan = requireExisting(planId);

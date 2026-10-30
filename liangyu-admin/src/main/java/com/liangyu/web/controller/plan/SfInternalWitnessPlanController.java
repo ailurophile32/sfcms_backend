@@ -72,18 +72,20 @@ public class SfInternalWitnessPlanController extends BaseController
     {
         // 创建人来自登录会话，覆盖客户端查询上下文，避免伪造“仅自己”的归属。
         plan.getParams().put("ledgerCreatorUserId", onlyMine ? getUserId() : null);
-        startInternalWitnessListPage();
+        startInternalWitnessListPage(plan);
         List<SfInternalWitnessPlan> list = internalWitnessPlanService.selectInternalWitnessPlanList(plan,
                 SecurityUtils.getUserId());
         return getDataTable(list);
     }
 
-    private void startInternalWitnessListPage()
+    private void startInternalWitnessListPage(SfInternalWitnessPlan plan)
     {
         PageDomain pageDomain = TableSupport.buildPageRequest();
         String orderBy = SfInternalWitnessPlanOrderBy.resolveListOrderBy(
                 pageDomain.getOrderByColumn(), pageDomain.getIsAsc());
-        PageUtils.startPage(orderBy);
+        // 覆盖客户端内部参数；排序由 Mapper 输出，避免分页插件再次解析。
+        plan.getParams().put("pageOrderBy", orderBy);
+        PageUtils.startPage("");
     }
 
     @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:query') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).INTERNAL_WITNESS_PLAN.code())")
@@ -431,6 +433,8 @@ public class SfInternalWitnessPlanController extends BaseController
     @PostMapping("/export")
     public void export(HttpServletResponse response, SfInternalWitnessPlan plan)
     {
+        // 旧导出直接绑定查询对象，不能消费仅供分页入口生成的内部 SQL 排序。
+        plan.getParams().remove("pageOrderBy");
         List<SfInternalWitnessPlan> list = internalWitnessPlanService.selectInternalWitnessPlanList(plan);
         ExcelUtil<SfInternalWitnessPlan> util = new ExcelUtil<SfInternalWitnessPlan>(SfInternalWitnessPlan.class);
         util.exportExcel(response, list, BusinessFormKey.INTERNAL_WITNESS_PLAN.formName(), "上发厂客户质量见证计划（厂内）");

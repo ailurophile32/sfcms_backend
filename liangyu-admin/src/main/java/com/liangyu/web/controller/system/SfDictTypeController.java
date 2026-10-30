@@ -21,12 +21,16 @@ import com.liangyu.common.constant.HttpStatus;
 import com.liangyu.common.core.controller.BaseController;
 import com.liangyu.common.core.domain.AjaxResult;
 import com.liangyu.common.core.domain.entity.SysMenu;
+import com.liangyu.common.core.page.PageDomain;
+import com.liangyu.common.core.page.TableSupport;
 import com.liangyu.common.core.page.TableDataInfo;
 import com.liangyu.common.enums.BusinessType;
 import com.liangyu.common.exception.ServiceException;
+import com.liangyu.common.utils.PageUtils;
 import com.liangyu.system.domain.SfDictType;
 import com.liangyu.system.domain.dto.SfBusinessDictSaveRequest;
 import com.liangyu.system.domain.vo.SfDictTypeCurrentViewExportRequest;
+import com.liangyu.system.utils.SfBusinessListOrderBy;
 import com.liangyu.system.service.ISfDictTypeService;
 import com.liangyu.system.service.ISysMenuService;
 
@@ -47,7 +51,11 @@ public class SfDictTypeController extends BaseController
     @GetMapping("/list")
     public TableDataInfo list(SfDictType dictType)
     {
-        startPage();
+        PageDomain page = TableSupport.buildPageRequest();
+        // 服务端覆盖内部排序上下文，Mapper 只消费固定白名单结果。
+        dictType.getParams().put("pageOrderBy", SfBusinessListOrderBy.resolveBusinessDict(
+            page.getOrderByColumn(), page.getIsAsc()));
+        PageUtils.startPage("");
         List<SfDictType> list = dictTypeService.selectDictTypeList(dictType);
         return getDataTable(list);
     }

@@ -13,6 +13,34 @@ import com.liangyu.common.utils.StringUtils;
  */
 public final class SfBusinessListOrderBy
 {
+    private static final Map<String, String> ROLE_COLUMNS = Map.ofEntries(
+            Map.entry("roleId", "r.role_id"),
+            Map.entry("roleName", "r.role_name"),
+            Map.entry("roleKey", "r.role_key"),
+            Map.entry("roleSort", "r.role_sort"),
+            Map.entry("dataScope", "r.data_scope"),
+            Map.entry("userCount", "user_count"),
+            Map.entry("status", "r.status"),
+            Map.entry("remark", "r.remark"),
+            Map.entry("createTime", "r.create_time"),
+            Map.entry("updateTime", "r.update_time"));
+
+    private static final Map<String, String> BUSINESS_DICT_COLUMNS = Map.ofEntries(
+            Map.entry("dictId", "d.dict_id"),
+            Map.entry("menuId", "d.menu_id"),
+            Map.entry("menuName", "m.menu_name"),
+            Map.entry("dictName", "d.dict_name"),
+            Map.entry("dictType", "d.dict_type"),
+            Map.entry("refPages", "ref_pages"),
+            Map.entry("dataCount", "data_count"),
+            Map.entry("enabledDataCount", "enabled_data_count"),
+            Map.entry("status", "d.status"),
+            Map.entry("remark", "d.remark"),
+            Map.entry("createBy", "d.create_by"),
+            Map.entry("updateBy", "d.update_by"),
+            Map.entry("createTime", "d.create_time"),
+            Map.entry("updateTime", "d.update_time"));
+
     private static final Map<String, String> SUPERVISION_AGREEMENT_COLUMNS = Map.ofEntries(
             Map.entry("factoryJobNoCapacity", "factory_job_no_capacity"),
             Map.entry("scheduleP1", "schedule_p1"),
@@ -99,6 +127,36 @@ public final class SfBusinessListOrderBy
 
     private SfBusinessListOrderBy()
     {
+    }
+
+    /** 角色分页保留既有列键及下划线字段参数，只输出登记的 SQL 表达式。 */
+    public static String resolveRole(String column, String direction)
+    {
+        return resolveSystemColumns(ROLE_COLUMNS, column, direction);
+    }
+
+    /** 业务字典的数量展示列按总数、启用数排序，与现有导出列语义一致。 */
+    public static String resolveBusinessDict(String column, String direction)
+    {
+        if ("dataCountText".equals(column) || "data_count_text".equals(column))
+        {
+            String order = normalizeDirection(direction);
+            return "data_count " + order + ", enabled_data_count " + order;
+        }
+        return resolveSystemColumns(BUSINESS_DICT_COLUMNS, column, direction);
+    }
+
+    /** 系统页旧接口接受下划线字段；先还原固定列键，不能把原请求拼进 SQL。 */
+    private static String resolveSystemColumns(Map<String, String> columns, String column, String direction)
+    {
+        for (String key : columns.keySet())
+        {
+            if (key.equals(column) || StringUtils.toUnderScoreCase(key).equals(column))
+            {
+                return resolve(columns, key, direction);
+            }
+        }
+        return "";
     }
 
     public static String resolveSupervisionAgreement(String column, String direction)

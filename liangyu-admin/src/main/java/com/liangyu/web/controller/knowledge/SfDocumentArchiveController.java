@@ -100,11 +100,12 @@ public class SfDocumentArchiveController extends BaseController
     {
         long total = documentArchiveService.countCandidatePlans(filter);
         PageDomain pageDomain = TableSupport.buildPageRequest();
-        PageUtils.startPage(SfDocumentArchiveOrderBy.resolveCandidateOrderBy(
-                pageDomain.getOrderByColumn(), pageDomain.getIsAsc()));
+        // 原生排序避免对包含聚合表达式的候选 SQL 再次解析。
+        PageUtils.startPage("");
         PageUtils.getLocalPage().setCount(false);
         PageUtils.getLocalPage().setTotal(total);
-        TableDataInfo result = getDataTable(documentArchiveService.selectCandidatePlans(filter));
+        TableDataInfo result = getDataTable(documentArchiveService.selectCandidatePlans(
+                filter, pageDomain.getOrderByColumn(), pageDomain.getIsAsc()));
         // PageHelper 在跳过自动 count 后会将 Page.total 重置为 -1。
         result.setTotal(total);
         return result;

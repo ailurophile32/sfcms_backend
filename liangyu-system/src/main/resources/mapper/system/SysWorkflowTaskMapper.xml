@@ -309,7 +309,8 @@
         order by base.notify_time desc NULLS LAST, base.task_id desc NULLS LAST
     </select>
 
-    <select id="selectWorkflowTaskPage" resultMap="SysWorkflowTaskResult">
+    <!-- 列表与手写计数共享完全相同的查询主体，避免过滤条件或通知归类漂移。 -->
+    <sql id="workflowTaskPageRows">
         <include refid="taskNoticeBase"/>
         <where>
             <choose>
@@ -387,8 +388,18 @@
                 </choose>
             </if>
         </where>
+    </sql>
+
+    <!-- PageHelper 原生查找同名 _COUNT，绕过耗时的 JSqlParser 自动计数改写。 -->
+    <select id="selectWorkflowTaskPage_COUNT" resultType="long">
+        select count(*) from (<include refid="workflowTaskPageRows"/>) counted
+    </select>
+
+    <select id="selectWorkflowTaskPage" resultMap="SysWorkflowTaskResult">
+        <include refid="workflowTaskPageRows"/>
         order by
         <choose>
+            <when test="query.params.workflowTaskOrderBy != null and query.params.workflowTaskOrderBy != ''">${query.params.workflowTaskOrderBy}</when>
             <when test="query.scope != null and query.scope.equals('done')">base.operate_time desc NULLS LAST, base.task_id desc NULLS LAST</when>
             <otherwise>base.notify_time desc NULLS LAST, base.task_id desc NULLS LAST</otherwise>
         </choose>
@@ -561,7 +572,7 @@
               </if>
     </sql>
 
-    <select id="selectWorkflowNoticePage" resultMap="SysWorkflowTaskResult">
+    <sql id="workflowNoticePageRows">
         select * from (
             select task_notice.* from (
                 <include refid="taskNoticeBase"/>
@@ -587,7 +598,20 @@
             </where>
             <include refid="externalWorkflowNoticeRows"/>
         ) base
-        order by base.notify_time desc NULLS LAST, base.notice_id desc NULLS LAST
+    </sql>
+
+    <!-- 通知含三种来源，也使用原生手写计数，完整保留 UNION ALL 的行数口径。 -->
+    <select id="selectWorkflowNoticePage_COUNT" resultType="long">
+        select count(*) from (<include refid="workflowNoticePageRows"/>) counted
+    </select>
+
+    <select id="selectWorkflowNoticePage" resultMap="SysWorkflowTaskResult">
+        <include refid="workflowNoticePageRows"/>
+        order by
+        <choose>
+            <when test="query.params.workflowTaskOrderBy != null and query.params.workflowTaskOrderBy != ''">${query.params.workflowTaskOrderBy}</when>
+            <otherwise>base.notify_time desc NULLS LAST, base.notice_id desc NULLS LAST</otherwise>
+        </choose>
     </select>
 
     <select id="selectWorkflowTaskDynamics" resultMap="SysWorkflowTaskResult">

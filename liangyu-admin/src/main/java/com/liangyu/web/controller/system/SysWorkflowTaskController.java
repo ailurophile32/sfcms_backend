@@ -100,8 +100,10 @@ public class SysWorkflowTaskController extends BaseController
     public TableDataInfo page(SysWorkflowTask query)
     {
         PageDomain pageDomain = TableSupport.buildPageRequest();
-        PageUtils.startPage(SysWorkflowOrderBy.resolveTaskOrderBy(
+        // 只接收服务端白名单排序，覆盖客户端同名 params；排序由 Mapper 输出，避免分页插件解析复杂 SQL。
+        query.getParams().put("workflowTaskOrderBy", SysWorkflowOrderBy.resolveTaskOrderBy(
                 pageDomain.getOrderByColumn(), pageDomain.getIsAsc()));
+        PageUtils.startPage("");
         List<SysWorkflowTask> list = workflowInstanceService.selectWorkflowTaskPage(SecurityUtils.getUserId(), query);
         return getDataTable(list);
     }

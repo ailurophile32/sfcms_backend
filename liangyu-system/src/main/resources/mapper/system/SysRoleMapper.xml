@@ -32,7 +32,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 	        left join sys_dept d on u.dept_id = d.dept_id
     </sql>
 
-    <select id="selectRoleList" parameterType="com.liangyu.common.core.domain.entity.SysRole" resultMap="SysRoleResult">
+    <!-- 分页与原生 COUNT 复用完整查询主体，避免 PageHelper 解析复杂 SQL，保留筛选和数据范围。 -->
+    <sql id="selectRoleListRows">
 		<include refid="selectRoleVo"/>
 		where r.del_flag = '0'
 		<if test="roleId != null and roleId != 0">
@@ -80,8 +81,23 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 		</if>
 		<!-- 数据范围过滤 -->
 		${params.dataScope}
-		order by r.role_id desc NULLS LAST
-	</select>
+    </sql>
+
+    <select id="selectRoleList_COUNT" resultType="long">
+        select count(*) from (<include refid="selectRoleListRows"/>) counted
+    </select>
+
+    <select id="selectRoleList" parameterType="com.liangyu.common.core.domain.entity.SysRole" resultMap="SysRoleResult">
+        <include refid="selectRoleListRows"/>
+        <choose>
+            <when test="params.pageOrderBy != null and params.pageOrderBy != ''">
+                order by ${params.pageOrderBy}
+            </when>
+            <otherwise>
+                order by r.role_id desc NULLS LAST
+            </otherwise>
+        </choose>
+    </select>
 
 	<select id="selectRoleOptionMatches" parameterType="com.liangyu.common.core.domain.entity.SysRole" resultMap="SysRoleResult">
 		select r.* from (

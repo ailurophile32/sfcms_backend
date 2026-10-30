@@ -66,7 +66,15 @@ public interface SfDocumentArchiveMapper
 
     long countCandidatePlans(@Param("filter") String filter);
 
-    List<SfDocumentArchiveCandidatePlan> selectCandidatePlans(@Param("filter") String filter);
+    /** 非分页调用保留原有默认排序；分页入口使用下方服务端白名单排序重载。 */
+    default List<SfDocumentArchiveCandidatePlan> selectCandidatePlans(String filter)
+    {
+        return selectCandidatePlans(filter, null);
+    }
+
+    /** orderBy 只能由 SfDocumentArchiveOrderBy 生成，禁止传入客户端 SQL。 */
+    List<SfDocumentArchiveCandidatePlan> selectCandidatePlans(@Param("filter") String filter,
+            @Param("orderBy") String orderBy);
 
     SfInternalWitnessPlan selectInternalPlanSnapshot(Long planId);
 

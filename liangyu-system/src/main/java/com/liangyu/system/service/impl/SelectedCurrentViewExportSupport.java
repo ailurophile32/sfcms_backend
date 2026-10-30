@@ -1,6 +1,9 @@
 package com.liangyu.system.service.impl;
 
 import com.liangyu.common.constant.HttpStatus;
+import com.liangyu.common.core.domain.BaseEntity;
+import com.liangyu.system.mapper.SysUserMapper;
+import org.springframework.beans.factory.annotation.Autowired;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.poi.CurrentViewExcelExporter.Column;
 import com.liangyu.system.domain.vo.ExportViewColumn;
@@ -23,6 +26,9 @@ import org.springframework.stereotype.Component;
 public class SelectedCurrentViewExportSupport
 {
     private final CurrentViewExportColumnTitleResolver titles;
+
+    @Autowired
+    private SysUserMapper auditUserMapper;
 
     /** 注入系统列标题解析，保持导出与当前列表显示名称一致。 */
     public SelectedCurrentViewExportSupport(CurrentViewExportColumnTitleResolver titles)
@@ -67,7 +73,7 @@ public class SelectedCurrentViewExportSupport
     }
 
     /** 只接受当前菜单已注册业务列，保留快照的列顺序和宽度，标题和值取自服务端。 */
-    public <T> List<Column<T>> columns(ExportViewSnapshot view, String tableName, List<Column<T>> definitions)
+    public <T extends BaseEntity> List<Column<T>> columns(ExportViewSnapshot view, String tableName, List<Column<T>> definitions)
     {
         if (view == null || !tableName.equals(view.getTableName())
                 || view.getColumns() == null || view.getColumns().isEmpty())
@@ -77,6 +83,7 @@ public class SelectedCurrentViewExportSupport
         if (!view.collectUnknownFieldPaths().isEmpty()) throw invalid("当前视图包含未声明字段");
         Map<String, Column<T>> registered = new LinkedHashMap<>();
         for (Column<T> column : definitions) registered.put(column.key(), column);
+        CurrentViewAuditColumns.register(tableName, registered, auditUserMapper);
         Set<String> seen = new HashSet<>();
         List<Column<T>> result = new ArrayList<>();
         for (ExportViewColumn requested : view.getColumns())

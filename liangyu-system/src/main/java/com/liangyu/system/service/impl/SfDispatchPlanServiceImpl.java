@@ -1,5 +1,7 @@
 package com.liangyu.system.service.impl;
 
+import com.liangyu.system.mapper.SysUserMapper;
+
 import java.io.IOException;
 import java.io.UnsupportedEncodingException;
 import java.time.DateTimeException;
@@ -118,6 +120,9 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
 
     @Autowired
     private CurrentViewExportColumnTitleResolver currentViewExportColumnTitleResolver;
+
+    @Autowired
+    private SysUserMapper auditUserMapper;
 
     @Autowired
     private SfDispatchPlanMapper dispatchPlanMapper;
@@ -817,6 +822,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         registry.put("remark", registeredColumn("remark", "备注", 240, SfDispatchPlan::getRemark));
         registry.put("updateTime", registeredColumn("updateTime", "更新时间", 180,
             plan -> formatDate(plan.getUpdateTime(), "yyyy-MM-dd HH:mm:ss")));
+        CurrentViewAuditColumns.register("plan-production-schedule", registry, auditUserMapper);
         return registry;
     }
 

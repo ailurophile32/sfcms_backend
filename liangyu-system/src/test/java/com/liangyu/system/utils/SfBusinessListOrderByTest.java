@@ -1,5 +1,6 @@
 package com.liangyu.system.utils;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -14,6 +15,13 @@ class SfBusinessListOrderByTest
     @Test
     void shouldResolveAllBasicAndLedgerColumns()
     {
+        assertMapped(SfBusinessListOrderBy::resolveRole, List.of(
+                "roleId", "roleName", "roleKey", "roleSort", "dataScope", "userCount", "status",
+                "remark", "createTime", "updateTime"));
+        assertMapped(SfBusinessListOrderBy::resolveBusinessDict, List.of(
+                "dictId", "menuId", "menuName", "dictName", "dictType", "refPages", "dataCount",
+                "enabledDataCount", "dataCountText", "status", "remark", "createBy", "updateBy",
+                "createTime", "updateTime"));
         assertMapped(SfBusinessListOrderBy::resolveSupervisionAgreement, List.of(
                 "factoryJobNoCapacity", "scheduleP1", "productType", "isNuclear", "projectName",
                 "agreementStatus", "supervisorParty", "supervisors", "decomposeStatus", "ownerNames",
@@ -43,6 +51,19 @@ class SfBusinessListOrderByTest
         assertTrue(SfBusinessListOrderBy.resolveComponentPlan(null, "descending").isEmpty());
         assertTrue(SfBusinessListOrderBy.resolveComponentPlan("planMonth", "ascending").endsWith(" asc NULLS FIRST"));
         assertTrue(SfBusinessListOrderBy.resolveComponentPlan("planMonth", "descending").endsWith(" desc NULLS LAST"));
+    }
+
+    @Test
+    void shouldWhitelistSystemSortsAndPreserveUnderscoreParameters()
+    {
+        assertEquals("r.role_name asc NULLS FIRST", SfBusinessListOrderBy.resolveRole("role_name", "ascending"));
+        assertEquals("d.dict_type desc NULLS LAST", SfBusinessListOrderBy.resolveBusinessDict("dict_type", "descending"));
+        assertTrue(SfBusinessListOrderBy.resolveRole("roleName; select pg_sleep(5)", "asc").isEmpty());
+        assertTrue(SfBusinessListOrderBy.resolveBusinessDict(null, "desc").isEmpty());
+        assertEquals("data_count desc NULLS LAST, enabled_data_count desc NULLS LAST",
+                SfBusinessListOrderBy.resolveBusinessDict("dataCountText", "descending"));
+        assertEquals("r.role_name asc NULLS FIRST",
+                SfBusinessListOrderBy.resolveRole("roleName", "desc; select pg_sleep(5)"));
     }
 
     private void assertMapped(BiFunction<String, String, String> resolver, List<String> keys)

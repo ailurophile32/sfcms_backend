@@ -457,7 +457,11 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                )) as expected_file_count
         <include refid="CandidatePlanFilter"/>
         group by p.job_no
-        order by max(p.update_time) desc NULLS LAST, max(p.plan_id) desc NULLS LAST
+        <!-- orderBy 由服务端候选列白名单生成，PageHelper 只负责 LIMIT/OFFSET。 -->
+        <choose>
+            <when test="orderBy != null and orderBy != ''">order by ${orderBy}</when>
+            <otherwise>order by max(p.update_time) desc NULLS LAST, max(p.plan_id) desc NULLS LAST</otherwise>
+        </choose>
     </select>
 
     <select id="selectInternalPlanSnapshot" parameterType="Long" resultMap="InternalWitnessPlanSnapshotResult">

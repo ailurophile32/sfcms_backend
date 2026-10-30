@@ -1,5 +1,7 @@
 package com.liangyu.system.service.impl;
 
+import com.liangyu.system.mapper.SysUserMapper;
+
 import com.liangyu.common.constant.HttpStatus;
 import com.liangyu.common.enums.BusinessTextMode;
 import com.liangyu.common.exception.ServiceException;
@@ -107,6 +109,9 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
 
     @Autowired
     private CurrentViewExportColumnTitleResolver currentViewExportColumnTitleResolver;
+
+    @Autowired
+    private SysUserMapper auditUserMapper;
 
     @Autowired
     private ISfDictDataService dictDataService;
@@ -1466,6 +1471,7 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
         register(registry, "isNuclear", "是否核电", 110, SfSupplierWitnessPlan::getIsNuclearLabel);
         register(registry, "planStatus", "计划状态", 140, SfSupplierWitnessPlan::getPlanStatusLabel);
         register(registry, "remark", "备注", 220, SfSupplierWitnessPlan::getRemark);
+        CurrentViewAuditColumns.register("plan-supplier-witness-plan", registry, auditUserMapper);
         return registry;
     }
 

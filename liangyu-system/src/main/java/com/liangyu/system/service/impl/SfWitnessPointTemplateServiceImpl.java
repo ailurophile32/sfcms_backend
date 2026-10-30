@@ -1,5 +1,7 @@
 package com.liangyu.system.service.impl;
 
+import com.liangyu.system.mapper.SysUserMapper;
+
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -128,6 +130,9 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
 
     @Autowired
     private CurrentViewExportColumnTitleResolver currentViewExportColumnTitleResolver;
+
+    @Autowired
+    private SysUserMapper auditUserMapper;
 
     @Autowired
     private SfWitnessPointTemplateMapper templateMapper;
@@ -429,6 +434,7 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
             template -> formatDate(template.getCreateTime())));
         registry.put("remark", registeredColumn("remark", "备注", 240,
             SfWitnessPointTemplate::getRemark));
+        CurrentViewAuditColumns.register("basic-witness-template", registry, auditUserMapper);
         return registry;
     }
 

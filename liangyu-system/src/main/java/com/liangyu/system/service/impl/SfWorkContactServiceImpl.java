@@ -1,5 +1,7 @@
 package com.liangyu.system.service.impl;
 
+import com.liangyu.system.mapper.SysUserMapper;
+
 import java.io.ByteArrayInputStream;
 import java.io.FilterInputStream;
 import java.io.File;
@@ -46,6 +48,7 @@ import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.usermodel.WorkbookFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import org.xml.sax.Attributes;
@@ -182,6 +185,9 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
 
     @Autowired
     private CurrentViewExportColumnTitleResolver currentViewExportColumnTitleResolver;
+
+    @Autowired
+    private SysUserMapper auditUserMapper;
 
     @Autowired
     private SfWorkContactMapper workContactMapper;
@@ -567,6 +573,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         registry.put("updateTime", registeredColumn("updateTime", "更新时间", 180,
             contact -> formatCurrentViewDate(contact.getUpdateTime())));
         registry.put("remark", registeredColumn("remark", "备注", 240, SfWorkContact::getRemark));
+        CurrentViewAuditColumns.register("work-contact-internal-contact", registry, auditUserMapper);
         return registry;
     }
 
@@ -648,6 +655,8 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
      * 约束：草稿不创建虚拟流程记录；任务仅返回历史展示所需字段。
      */
     @Override
+    // 历史聚合在本次查询内复用实例读取，保留任务、日志、沟通记录的原有校验。
+    @Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
     public JSONObject selectWorkflowHistory(Long contactId, String currentUsername, Long currentUserId)
     {
         SfWorkContact contact = workContactMapper.selectWorkContactById(contactId);

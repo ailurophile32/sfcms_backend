@@ -83,7 +83,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         LIMIT #{pageSize} OFFSET #{offset}
     </select>
 
-    <select id="selectWitnessPointTemplateList" parameterType="com.liangyu.system.domain.SfWitnessPointTemplate" resultMap="SfWitnessPointTemplateResult">
+    <!-- 分页与原生 COUNT 复用完整查询主体，避免 PageHelper 解析复杂 SQL，保留筛选和数据范围。 -->
+    <sql id="selectWitnessPointTemplateListRows">
         <include refid="selectWitnessPointTemplateVo"/>
         <where>
             del_flag = '0'
@@ -170,7 +171,22 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                 )
             </if>
         </where>
-        order by update_time desc NULLS LAST, create_time desc NULLS LAST, template_id desc NULLS LAST
+    </sql>
+
+    <select id="selectWitnessPointTemplateList_COUNT" resultType="long">
+        select count(*) from (<include refid="selectWitnessPointTemplateListRows"/>) counted
+    </select>
+
+    <select id="selectWitnessPointTemplateList" parameterType="com.liangyu.system.domain.SfWitnessPointTemplate" resultMap="SfWitnessPointTemplateResult">
+        <include refid="selectWitnessPointTemplateListRows"/>
+        <choose>
+            <when test="params.pageOrderBy != null and params.pageOrderBy != ''">
+                order by ${params.pageOrderBy}
+            </when>
+            <otherwise>
+                order by update_time desc NULLS LAST, create_time desc NULLS LAST, template_id desc NULLS LAST
+            </otherwise>
+        </choose>
     </select>
 
     <select id="selectWitnessPointTemplateById" parameterType="Long" resultMap="SfWitnessPointTemplateResult">
