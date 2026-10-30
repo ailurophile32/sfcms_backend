@@ -6,6 +6,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -15,6 +16,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -141,6 +143,7 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
 
         Map<String, Object> meta = new LinkedHashMap<>();
         meta.put("menuId", supervisionAgreementMenuId());
+        meta.put("decomposeStatusOptions", SfSupervisionAgreementDecomposeStatus.options());
         meta.put("dictTypes", dictTypes);
         meta.put("attachmentPolicy", attachmentPolicy);
         return meta;
@@ -559,7 +562,7 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
     {
         normalize(agreement);
         validateAgreement(agreement, new HashMap<>());
-        if (!agreementMapper.selectSupervisionAgreementsByJobNo(agreement.getFactoryJobNoCapacity()).isEmpty())
+        if (!checkBusinessKeyUnique(agreement))
         {
             throw new ServiceException("新增失败：厂内工号及容量已存在");
         }
@@ -568,6 +571,7 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
         int rows = agreementMapper.insertSupervisionAgreement(agreement);
         if (rows > 0)
         {
+            refreshDecomposeStatusByAgreementIds(List.of(agreement.getAgreementId()));
             notificationService.syncSupervisionAgreement(agreement.getAgreementId());
         }
         return rows;
@@ -594,6 +598,7 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
         int rows = agreementMapper.updateSupervisionAgreement(agreement);
         if (rows > 0)
         {
+            refreshDecomposeStatusByAgreementIds(List.of(agreement.getAgreementId()));
             notificationService.syncSupervisionAgreement(agreement.getAgreementId());
         }
         return rows;
@@ -669,27 +674,31 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
                 {
                     continue;
                 }
-                String canonicalKey = canonicalBusinessKeyPart(agreement.getFactoryJobNoCapacity());
-                if (!importKeys.add(canonicalKey))
+                // 空工号无法识别为同一台账：不做文件内判重和覆盖匹配，每行都新增。
+                if (agreement.getFactoryJobNoCapacity() != null)
                 {
-                    addImportError(errors, rowContext, "厂内工号及容量", "厂内工号及容量在导入文件中重复");
-                }
-                else
-                {
-                    List<SfSupervisionAgreement> matches = agreementMapper
-                        .selectSupervisionAgreementsByJobNo(agreement.getFactoryJobNoCapacity());
-                    if (matches.size() > 1)
+                    String canonicalKey = canonicalBusinessKeyPart(agreement.getFactoryJobNoCapacity());
+                    if (!importKeys.add(canonicalKey))
                     {
-                        addImportError(errors, rowContext, "厂内工号及容量",
-                            "厂内工号及容量存在多条有效历史数据，请先清理重复台账");
-                        continue;
+                        addImportError(errors, rowContext, "厂内工号及容量", "厂内工号及容量在导入文件中重复");
                     }
-                    SfSupervisionAgreement existed = matches.isEmpty() ? null : matches.get(0);
-                    existingByKey.put(canonicalKey, existed);
-                    if (existed != null && !overwriteExisting)
+                    else
                     {
-                        addImportError(errors, rowContext, "厂内工号及容量",
-                            "厂内工号及容量已存在，如需更新请勾选覆盖已有数据");
+                        List<SfSupervisionAgreement> matches = agreementMapper
+                            .selectSupervisionAgreementsByJobNo(agreement.getFactoryJobNoCapacity());
+                        if (matches.size() > 1)
+                        {
+                            addImportError(errors, rowContext, "厂内工号及容量",
+                                "厂内工号及容量存在多条有效历史数据，请先清理重复台账");
+                            continue;
+                        }
+                        SfSupervisionAgreement existed = matches.isEmpty() ? null : matches.get(0);
+                        existingByKey.put(canonicalKey, existed);
+                        if (existed != null && !overwriteExisting)
+                        {
+                            addImportError(errors, rowContext, "厂内工号及容量",
+                                "厂内工号及容量已存在，如需更新请勾选覆盖已有数据");
+                        }
                     }
                 }
                 collectSupplementWarnings(agreement, rowNumber, warnings);
@@ -722,8 +731,8 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
         for (int i = 0; i < agreementList.size(); i++)
         {
             SfSupervisionAgreement agreement = agreementList.get(i);
-            SfSupervisionAgreement existed = existingByKey.get(
-                canonicalBusinessKeyPart(agreement.getFactoryJobNoCapacity()));
+            SfSupervisionAgreement existed = agreement.getFactoryJobNoCapacity() == null ? null
+                : existingByKey.get(canonicalBusinessKeyPart(agreement.getFactoryJobNoCapacity()));
             applyImportIsNuclear(agreement, existed, i < rowContexts.size() ? rowContexts.get(i) : null);
             if (existed == null)
             {
@@ -745,6 +754,8 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
                 updated++;
             }
         }
+        refreshDecomposeStatusByAgreementIds(agreementList.stream()
+            .map(SfSupervisionAgreement::getAgreementId).toList());
         result.put("success", inserted + updated);
         result.put("inserted", inserted);
         result.put("updated", updated);
@@ -799,6 +810,55 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
         return risks;
     }
 
+    /** 按工号查出状态会变化的协议再分组批量写入，避免逐条更新并只同步实际变化的提醒。 */
+    @Override
+    public void refreshDecomposeStatusByJobNos(Collection<String> jobNos)
+    {
+        Set<String> normalized = jobNos == null ? Set.of() : jobNos.stream()
+            .map(StringUtils::trimToNull)
+            .filter(Objects::nonNull)
+            .collect(Collectors.toCollection(LinkedHashSet::new));
+        if (normalized.isEmpty())
+        {
+            return;
+        }
+        applyDecomposeStatusChanges(agreementMapper.selectDecomposeStatusChangesByJobNos(normalized,
+            SfSupervisionAgreementDecomposeStatus.DECOMPOSED.getCode(),
+            SfSupervisionAgreementDecomposeStatus.UNDECOMPOSED.getCode()));
+    }
+
+    /**
+     * 协议自身新增、编辑或导入后按ID重算：空工号直接为未分解，工号由有改空时也能回到未分解，
+     * 这是按工号重算覆盖不到的情况。
+     */
+    private void refreshDecomposeStatusByAgreementIds(List<Long> agreementIds)
+    {
+        List<Long> ids = agreementIds == null ? List.of()
+            : agreementIds.stream().filter(Objects::nonNull).distinct().toList();
+        if (ids.isEmpty())
+        {
+            return;
+        }
+        applyDecomposeStatusChanges(agreementMapper.selectDecomposeStatusChangesByAgreementIds(ids,
+            SfSupervisionAgreementDecomposeStatus.DECOMPOSED.getCode(),
+            SfSupervisionAgreementDecomposeStatus.UNDECOMPOSED.getCode()));
+    }
+
+    /** 只写入实际变化的协议，按目标状态分组批量更新，并同步依赖分解情况的协议风险提醒。 */
+    private void applyDecomposeStatusChanges(List<SfSupervisionAgreement> changes)
+    {
+        if (changes == null || changes.isEmpty())
+        {
+            return;
+        }
+        changes.stream()
+            .collect(Collectors.groupingBy(SfSupervisionAgreement::getDecomposeStatus,
+                Collectors.mapping(SfSupervisionAgreement::getAgreementId, Collectors.toList())))
+            .forEach((status, agreementIds) -> agreementMapper.updateDecomposeStatusByIds(agreementIds, status));
+        // “协议未签订”提醒以分解情况为触发条件，状态变化后必须同步。
+        changes.forEach(change -> notificationService.syncSupervisionAgreement(change.getAgreementId()));
+    }
+
     /**
      * 检查有效厂内工号是否全局唯一。
      *
@@ -808,6 +868,11 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
     @Override
     public boolean checkBusinessKeyUnique(SfSupervisionAgreement agreement)
     {
+        // 空工号的台账允许多条，不参与唯一性判断。
+        if (StringUtils.isBlank(agreement.getFactoryJobNoCapacity()))
+        {
+            return true;
+        }
         List<SfSupervisionAgreement> matches = agreementMapper
             .selectSupervisionAgreementsByJobNo(agreement.getFactoryJobNoCapacity());
         if (matches.isEmpty())
@@ -878,13 +943,14 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
      */
     private void normalize(SfSupervisionAgreement agreement)
     {
-        agreement.setFactoryJobNoCapacity(StringUtils.trimToEmpty(agreement.getFactoryJobNoCapacity()));
+        // 工号允许为空，空值存 NULL：PostgreSQL 唯一索引允许多条 NULL，空串会被视为重复。
+        agreement.setFactoryJobNoCapacity(StringUtils.trimToNull(agreement.getFactoryJobNoCapacity()));
         agreement.setProductType(StringUtils.trimToEmpty(agreement.getProductType()));
         agreement.setProjectName(StringUtils.trimToEmpty(agreement.getProjectName()));
         agreement.setSupervisorParty(StringUtils.trimToEmpty(agreement.getSupervisorParty()));
         agreement.setSupervisors(StringUtils.trimToEmpty(agreement.getSupervisors()));
-        agreement.setDecomposeStatus(StringUtils.defaultIfBlank(StringUtils.trimToEmpty(agreement.getDecomposeStatus()),
-            SfSupervisionAgreementDecomposeStatus.UNDECOMPOSED.getCode()));
+        // 分解情况由系统按工号计算，忽略页面或导入文件提交的值；写入后按协议ID重算。
+        agreement.setDecomposeStatus(SfSupervisionAgreementDecomposeStatus.UNDECOMPOSED.getCode());
         agreement.setOwnerNames(StringUtils.trimToEmpty(agreement.getOwnerNames()));
         agreement.setHasAbWitness(normalizeBusinessYesNo(agreement.getHasAbWitness(), "含A、B类见证点"));
         agreement.setFocusContent(StringUtils.trimToEmpty(agreement.getFocusContent()));
@@ -902,13 +968,14 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
 
     private void normalizeImportFields(SfSupervisionAgreement agreement)
     {
-        agreement.setFactoryJobNoCapacity(StringUtils.trimToEmpty(agreement.getFactoryJobNoCapacity()));
+        // 工号允许为空，空值存 NULL：PostgreSQL 唯一索引允许多条 NULL，空串会被视为重复。
+        agreement.setFactoryJobNoCapacity(StringUtils.trimToNull(agreement.getFactoryJobNoCapacity()));
         agreement.setProductType(StringUtils.trimToEmpty(agreement.getProductType()));
         agreement.setProjectName(StringUtils.trimToEmpty(agreement.getProjectName()));
         agreement.setSupervisorParty(StringUtils.trimToEmpty(agreement.getSupervisorParty()));
         agreement.setSupervisors(StringUtils.trimToEmpty(agreement.getSupervisors()));
-        agreement.setDecomposeStatus(StringUtils.defaultIfBlank(StringUtils.trimToEmpty(agreement.getDecomposeStatus()),
-            SfSupervisionAgreementDecomposeStatus.UNDECOMPOSED.getCode()));
+        // 分解情况由系统按工号计算，忽略页面或导入文件提交的值；写入后按协议ID重算。
+        agreement.setDecomposeStatus(SfSupervisionAgreementDecomposeStatus.UNDECOMPOSED.getCode());
         agreement.setOwnerNames(StringUtils.trimToEmpty(agreement.getOwnerNames()));
         agreement.setFocusContent(StringUtils.trimToEmpty(agreement.getFocusContent()));
         agreement.setSourceFileName(StringUtils.trimToEmpty(agreement.getSourceFileName()));
@@ -918,10 +985,6 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
     private void validateImportAgreement(SfSupervisionAgreement agreement, ImportRowContext rowContext,
         Map<String, List<SfDictData>> dictCache, PersonLookup personLookup, List<ErrorDetail> errors)
     {
-        if (StringUtils.isBlank(agreement.getFactoryJobNoCapacity()))
-        {
-            addImportError(errors, rowContext, "厂内工号及容量", "厂内工号及容量不能为空");
-        }
         if (StringUtils.isBlank(agreement.getProjectName()))
         {
             addImportError(errors, rowContext, "项目名称", "项目名称不能为空");
@@ -943,10 +1006,6 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
         catch (ServiceException e)
         {
             addImportError(errors, rowContext, "监理方", e.getMessage());
-        }
-        if (SfSupervisionAgreementDecomposeStatus.fromCode(agreement.getDecomposeStatus()) == null)
-        {
-            addImportError(errors, rowContext, "见证计划分解情况", "见证计划分解情况只能填写：未分解、部分分解、已分解");
         }
         Integer hasAbWitness = BusinessYesNo.parseCode(agreement.getHasAbWitness());
         if (hasAbWitness == null)
@@ -997,10 +1056,6 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
      */
     private void validateAgreement(SfSupervisionAgreement agreement, Map<String, List<SfDictData>> dictCache)
     {
-        if (StringUtils.isBlank(agreement.getFactoryJobNoCapacity()))
-        {
-            throw new ServiceException("厂内工号及容量不能为空");
-        }
         if (StringUtils.isBlank(agreement.getProjectName()))
         {
             throw new ServiceException("项目名称不能为空");
@@ -1009,10 +1064,6 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
         agreement.setAgreementStatus(matchAgreementStatus(agreement.getAgreementStatus(), dictCache));
         agreement.setSupervisorParty(matchBusinessDictValue(SUPERVISOR_PARTY_DICT, agreement.getSupervisorParty(),
             "监理方", dictCache, true));
-        if (SfSupervisionAgreementDecomposeStatus.fromCode(agreement.getDecomposeStatus()) == null)
-        {
-            throw new ServiceException("见证计划分解情况只能为0、1或2");
-        }
         Integer hasAbWitness = BusinessYesNo.parseCode(agreement.getHasAbWitness());
         if (hasAbWitness == null)
         {

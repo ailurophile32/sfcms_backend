@@ -1,5 +1,6 @@
 package com.liangyu.system.mapper;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import org.apache.ibatis.annotations.Param;
@@ -145,4 +146,38 @@ public interface SfSupervisionAgreementMapper
      */
     int softDeleteSupervisionAgreementByIds(@Param("agreementIds") Long[] agreementIds,
         @Param("updateBy") String updateBy);
+
+    /**
+     * 查询指定工号下重算后分解情况会变化的有效协议。
+     * 三个模块写入时都已去除工号首尾空格，因此按等值比较以命中各表工号索引。
+     *
+     * @param jobNos 已去空格的厂内工号
+     * @param decomposedStatus 已分解编码
+     * @param undecomposedStatus 未分解编码
+     * @return 协议ID及重算后的分解情况
+     */
+    List<SfSupervisionAgreement> selectDecomposeStatusChangesByJobNos(@Param("jobNos") Collection<String> jobNos,
+        @Param("decomposedStatus") String decomposedStatus, @Param("undecomposedStatus") String undecomposedStatus);
+
+    /**
+     * 查询指定协议重算后分解情况会变化的记录；工号为空的协议计算结果为未分解。
+     *
+     * @param agreementIds 协议ID
+     * @param decomposedStatus 已分解编码
+     * @param undecomposedStatus 未分解编码
+     * @return 协议ID及重算后的分解情况
+     */
+    List<SfSupervisionAgreement> selectDecomposeStatusChangesByAgreementIds(
+        @Param("agreementIds") Collection<Long> agreementIds,
+        @Param("decomposedStatus") String decomposedStatus, @Param("undecomposedStatus") String undecomposedStatus);
+
+    /**
+     * 写入系统计算的分解情况；不改 update_by/update_time，避免派生状态打乱按更新时间排序的列表。
+     *
+     * @param agreementIds 协议ID
+     * @param decomposeStatus 分解情况编码
+     * @return 数据库影响行数
+     */
+    int updateDecomposeStatusByIds(@Param("agreementIds") List<Long> agreementIds,
+        @Param("decomposeStatus") String decomposeStatus);
 }

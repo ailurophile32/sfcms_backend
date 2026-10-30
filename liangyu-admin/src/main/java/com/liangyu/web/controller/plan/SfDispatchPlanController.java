@@ -89,8 +89,9 @@ public class SfDispatchPlanController extends BaseController
         return success(dispatchPlanService.selectDispatchPlanById(planId));
     }
 
+    /** 生产调度没有手工新增入口，新建只来自导入或复制；本接口仅供复制保存，与复制按钮共用 copy 权限。 */
     @Log(title = "生产调度计划", businessType = BusinessType.INSERT)
-    @PreAuthorize("@ss.hasPermi('planManagement:productionSchedule:edit')")
+    @PreAuthorize("@ss.hasPermi('planManagement:productionSchedule:copy')")
     @PostMapping
     public AjaxResult add(@Validated @RequestBody SfDispatchPlan plan)
     {
@@ -113,7 +114,7 @@ public class SfDispatchPlanController extends BaseController
         return toAjax(dispatchPlanService.deleteDispatchPlanByIds(planIds, getUsername()));
     }
 
-    @PreAuthorize("@ss.hasPermi('planManagement:productionSchedule:copy') and @ss.hasPermi('planManagement:productionSchedule:add')")
+    @PreAuthorize("@ss.hasPermi('planManagement:productionSchedule:copy')")
     @GetMapping("/copy/{planId}")
     public AjaxResult copy(@PathVariable Long planId)
     {
