@@ -309,7 +309,7 @@
         order by base.notify_time desc NULLS LAST, base.task_id desc NULLS LAST
     </select>
 
-    <select id="selectWorkflowTaskPage" resultMap="SysWorkflowTaskResult">
+    <sql id="workflowTaskPageRows">
         <include refid="taskNoticeBase"/>
         <where>
             <choose>
@@ -387,11 +387,29 @@
                 </choose>
             </if>
         </where>
+    </sql>
+
+    <!-- 仅插入现有白名单生成的排序；PageHelper 只追加分页，避免再次解析复杂通知 SQL。 -->
+    <sql id="workflowTaskPageOrder">
+        <bind name="taskOrderBy" value="@com.liangyu.system.utils.SysWorkflowOrderBy@resolveTaskOrderBy(query.params.orderByColumn, query.params.isAsc)"/>
         order by
         <choose>
-            <when test="query.scope != null and query.scope.equals('done')">base.operate_time desc NULLS LAST, base.task_id desc NULLS LAST</when>
-            <otherwise>base.notify_time desc NULLS LAST, base.task_id desc NULLS LAST</otherwise>
+            <when test="taskOrderBy != ''">base.${taskOrderBy}</when>
+            <when test="query.scope != null and query.scope.equals('done')">base.operate_time desc NULLS LAST</when>
+            <otherwise>base.notify_time desc NULLS LAST</otherwise>
         </choose>
+    </sql>
+
+    <select id="selectWorkflowTaskPage" resultMap="SysWorkflowTaskResult">
+        <include refid="workflowTaskPageRows"/>
+        <include refid="workflowTaskPageOrder"/>, base.task_id desc NULLS LAST
+    </select>
+
+    <!-- PageHelper 按 _COUNT 命名直接执行，与列表复用全部筛选条件，不解析通知文案。 -->
+    <select id="selectWorkflowTaskPage_COUNT" resultType="long">
+        select count(*) from (
+            <include refid="workflowTaskPageRows"/>
+        ) task_count
     </select>
     <!-- 业务通知对应的业务页面（菜单路径、组件、权限），铃铛和邮件链接入口（SysMailMapper）共用，保证两边打开同一页面。
          要求外层别名为 n（sys_business_notification）。 -->
@@ -561,7 +579,7 @@
               </if>
     </sql>
 
-    <select id="selectWorkflowNoticePage" resultMap="SysWorkflowTaskResult">
+    <sql id="workflowNoticePageRows">
         select * from (
             select task_notice.* from (
                 <include refid="taskNoticeBase"/>
@@ -587,7 +605,18 @@
             </where>
             <include refid="externalWorkflowNoticeRows"/>
         ) base
-        order by base.notify_time desc NULLS LAST, base.notice_id desc NULLS LAST
+    </sql>
+
+    <select id="selectWorkflowNoticePage" resultMap="SysWorkflowTaskResult">
+        <include refid="workflowNoticePageRows"/>
+        <include refid="workflowTaskPageOrder"/>, base.notice_id desc NULLS LAST
+    </select>
+
+    <!-- 三类通知来源和搜索文案与列表同源，绕过解析器对 PostgreSQL JSON 运算符的失败回退。 -->
+    <select id="selectWorkflowNoticePage_COUNT" resultType="long">
+        select count(*) from (
+            <include refid="workflowNoticePageRows"/>
+        ) notice_count
     </select>
 
     <select id="selectWorkflowTaskDynamics" resultMap="SysWorkflowTaskResult">
