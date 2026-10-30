@@ -230,11 +230,11 @@ public class SysUserServiceImpl implements ISysUserService
             Map<String, String> externalCompanyLabels, Map<String, String> externalDeptLabels)
     {
         Map<String, CurrentViewExcelExporter.Column<SysUser>> registry = new LinkedHashMap<>();
-        registry.put("userName", registeredColumn("userName", "工号", 120, SysUser::getUserName));
-        registry.put("nickName", registeredColumn("nickName", "员工名", 130, SysUser::getNickName));
+        registry.put("userName", registeredColumn("userName", "登录账号", 120, SysUser::getUserName));
+        registry.put("nickName", registeredColumn("nickName", "用户姓名", 130, SysUser::getNickName));
         registry.put("sex", registeredColumn("sex", "性别", 90, user -> sexLabel(user.getSex())));
         registry.put("roleName", registeredColumn("roleName", "角色", 160, this::roleDisplayValue));
-        registry.put("phonenumber", registeredColumn("phonenumber", "手机号", 140, SysUser::getPhonenumber));
+        registry.put("phonenumber", registeredColumn("phonenumber", "联系电话", 140, SysUser::getPhonenumber));
         registry.put("email", registeredColumn("email", "Email", 180, SysUser::getEmail));
         registry.put("userType", registeredColumn("userType", "用户类型", 110,
             user -> userTypeLabel(user.getUserType())));
@@ -242,7 +242,7 @@ public class SysUserServiceImpl implements ISysUserService
             user -> organizationDisplayValue(user, externalCompanyLabels, user.getCompanyName())));
         registry.put("deptName", registeredColumn("deptName", "部门", 160,
             user -> organizationDisplayValue(user, externalDeptLabels, user.getDeptName())));
-        registry.put("activeFlag", registeredColumn("activeFlag", "激活", 100,
+        registry.put("activeFlag", registeredColumn("activeFlag", "激活状态", 100,
             user -> activeFlagLabel(user.getActiveFlag())));
         registry.put("status", registeredColumn("status", "账号状态", 110,
             user -> "0".equals(user.getStatus()) ? "正常" : "停用"));

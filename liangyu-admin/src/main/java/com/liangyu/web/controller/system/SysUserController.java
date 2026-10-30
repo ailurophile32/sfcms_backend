@@ -69,11 +69,11 @@ public class SysUserController extends BaseController
     private com.liangyu.system.service.impl.SfImportTemplateService importTemplateService;
 
     /** 导入模板版本，模板表头或结构变化时提升，文件名随之变为 {业务名}导入模板_v{版本}.xlsx。 */
-    private static final int IMPORT_TEMPLATE_VERSION = 1;
+    private static final int IMPORT_TEMPLATE_VERSION = 2;
 
     private static final String DEFAULT_USER_PASSWORD = "sfjz@123";
     private static final String USER_IMPORT_FAILURE_MESSAGE = "导入失败，请下载导入文件[含错误标注]查看";
-    private static final String[] USER_IMPORT_REQUIRED_HEADERS = { "工号", "员工名", "部门" };
+    private static final String[] USER_IMPORT_REQUIRED_HEADERS = { "登录账号", "用户姓名", "部门" };
     private static final String[] USER_EXCEL_FIELDS = { "userName", "nickName", "sex", "roleName", "phonenumber",
         "email", "userType", "companyName", "deptName", "activeFlag" };
     private static final Pattern EMAIL_PATTERN = Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
@@ -286,7 +286,7 @@ public class SysUserController extends BaseController
         roleService.checkRoleDataScope(user.getRoleIds());
         if (!userService.checkUserNameUnique(user))
         {
-            return error("新增用户'" + user.getUserName() + "'失败，工号已存在");
+            return error("新增用户'" + user.getUserName() + "'失败，登录账号已存在");
         }
         else if (StringUtils.isNotEmpty(user.getPhonenumber()) && !userService.checkPhoneUnique(user))
         {
@@ -321,7 +321,7 @@ public class SysUserController extends BaseController
         roleService.checkRoleDataScope(user.getRoleIds());
         if (!userService.checkUserNameUnique(user))
         {
-            return error("修改用户'" + user.getUserName() + "'失败，工号已存在");
+            return error("修改用户'" + user.getUserName() + "'失败，登录账号已存在");
         }
         else if (StringUtils.isNotEmpty(user.getPhonenumber()) && !userService.checkPhoneUnique(user))
         {
@@ -476,12 +476,12 @@ public class SysUserController extends BaseController
                 entityIndex++;
                 UserImportRow context = new UserImportRow(sheet.getSheetName(), rowIndex + 1, row, header, formatter);
                 // 联系号码直接读取原单元格，避免通用数值转换改写文本中的 .0 或前导零。
-                user.setPhonenumber(context.rawValue("手机号"));
+                user.setPhonenumber(context.rawValue("联系电话"));
                 validateUserImportRow(details, context, user, updateSupport);
                 markDuplicate(details, context, seenUserNames, markedDuplicateUserNames,
-                    normalizeKey(user.getUserName()), "工号", "工号在导入文件中重复");
+                    normalizeKey(user.getUserName()), "登录账号", "登录账号在导入文件中重复");
                 markDuplicate(details, context, seenPhones, markedDuplicatePhones,
-                    normalizeKey(user.getPhonenumber()), "手机号", "联系方式在导入文件中重复");
+                    normalizeKey(user.getPhonenumber()), "联系电话", "联系方式在导入文件中重复");
                 markDuplicate(details, context, seenEmails, markedDuplicateEmails,
                     normalizeKey(user.getEmail()), "Email", "Email在导入文件中重复");
             }
@@ -493,14 +493,14 @@ public class SysUserController extends BaseController
         boolean updateSupport)
     {
         validateDept(details, context, user);
-        boolean validUserName = validateRequiredLength(details, context, "工号", user.getUserName(), 30);
+        boolean validUserName = validateRequiredLength(details, context, "登录账号", user.getUserName(), 30);
         SysUser existing = null;
         if (validUserName)
         {
             existing = userService.selectUserByUserName(trim(user.getUserName()));
             if (existing != null && !updateSupport)
             {
-                addUserImportError(details, context, "工号", "工号已存在");
+                addUserImportError(details, context, "登录账号", "登录账号已存在");
             }
             if (existing != null && updateSupport)
             {
@@ -512,7 +512,7 @@ public class SysUserController extends BaseController
                 }
                 catch (Exception e)
                 {
-                    addUserImportError(details, context, "工号", e.getMessage());
+                    addUserImportError(details, context, "登录账号", e.getMessage());
                 }
             }
         }
@@ -523,8 +523,8 @@ public class SysUserController extends BaseController
         validateOptionalPhone(details, context, user, existing);
         validateOptionalEnum(details, context, "性别", user.getSex(),
             "性别只能填写：男、女、未知", "0", "1", "2");
-        validateOptionalEnum(details, context, "激活", user.getActiveFlag(),
-            "激活只能填写：是、否", "Y", "N");
+        validateOptionalEnum(details, context, "激活状态", user.getActiveFlag(),
+            "激活状态只能填写：是、否", "Y", "N");
     }
 
     private void validateDept(List<ErrorDetail> details, UserImportRow context, SysUser user)
@@ -586,18 +586,18 @@ public class SysUserController extends BaseController
 
     private void validateNickName(List<ErrorDetail> details, UserImportRow context, String value)
     {
-        if (!validateRequiredLength(details, context, "员工名", value, 30))
+        if (!validateRequiredLength(details, context, "用户姓名", value, 30))
         {
             return;
         }
         String text = trim(value);
         if (text.matches("^\\d+$"))
         {
-            addUserImportError(details, context, "员工名", "员工名不能为纯数字");
+            addUserImportError(details, context, "用户姓名", "用户姓名不能为纯数字");
         }
         if (CONTROL_CHAR_PATTERN.matcher(text).find() || HTML_PATTERN.matcher(text).find())
         {
-            addUserImportError(details, context, "员工名", "员工名包含非法字符");
+            addUserImportError(details, context, "用户姓名", "用户姓名包含非法字符");
         }
     }
 
@@ -638,7 +638,7 @@ public class SysUserController extends BaseController
         }
         if (phone.length() > 50)
         {
-            addUserImportError(details, context, "手机号", "联系号码长度不能超过50个字符");
+            addUserImportError(details, context, "联系电话", "联系号码长度不能超过50个字符");
             return;
         }
         SysUser probe = new SysUser();
@@ -646,7 +646,7 @@ public class SysUserController extends BaseController
         probe.setPhonenumber(phone);
         if (!userService.checkPhoneUnique(probe))
         {
-            addUserImportError(details, context, "手机号", "联系方式已存在");
+            addUserImportError(details, context, "联系电话", "联系方式已存在");
         }
     }
 
@@ -711,7 +711,7 @@ public class SysUserController extends BaseController
             String name = trim(formatter.formatCellValue(row.getCell(columnIndex)));
             if (StringUtils.isNotEmpty(name))
             {
-                header.putIfAbsent(name, columnIndex);
+                header.putIfAbsent(userExcelUtil().resolveImportHeaderName(name), columnIndex);
             }
         }
         return header;
@@ -736,8 +736,15 @@ public class SysUserController extends BaseController
     private void addUserImportError(List<ErrorDetail> details, UserImportRow context, String columnName,
         String message)
     {
-        details.add(new ErrorDetail(context.sheetName(), context.rowNumber(), columnName,
-            context.columnNumber(columnName), StringUtils.isEmpty(message) ? "数据校验失败" : message));
+        Integer columnNumber = context.columnNumber(columnName);
+        String originalName = columnNumber == null ? columnName : context.formatter().formatCellValue(
+            context.row().getSheet().getRow(0).getCell(columnNumber - 1));
+        String reason = StringUtils.isEmpty(message) ? "数据校验失败" : message;
+        if (!columnName.equals(originalName))
+        {
+            reason = originalName + "（统一名称：" + columnName + "）：" + reason;
+        }
+        details.add(new ErrorDetail(context.sheetName(), context.rowNumber(), originalName, columnNumber, reason));
     }
 
     private String normalizeKey(String value)

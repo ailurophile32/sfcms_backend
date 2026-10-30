@@ -31,7 +31,7 @@ public class SfDocumentArchivePoint extends BaseEntity
     private String witnessPointType;
     @Excel(name = "客户来源")
     private String sourcePointName;
-    @Excel(name = "工序")
+    @Excel(name = "工序名称", importAliases = {"工序"})
     private String planProcess;
     @Excel(name = "计划日期", dateFormat = "yyyy-MM-dd")
     private Date plannedWitnessDate;

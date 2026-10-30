@@ -129,7 +129,7 @@ public class SysAuthAuditService
     private Map<String, CurrentViewExcelExporter.Column<SysAuthAudit>> exportColumns()
     {
         Map<String, CurrentViewExcelExporter.Column<SysAuthAudit>> columns = new LinkedHashMap<>();
-        add(columns, "nickName", "姓名", 120, SysAuthAudit::getNickName);
+        add(columns, "nickName", "用户姓名", 120, SysAuthAudit::getNickName);
         add(columns, "eventType", "事件类型", 100, SysAuthAudit::getEventTypeLabel);
         add(columns, "loginMethod", "登录方式", 120, SysAuthAudit::getLoginMethodLabel);
         add(columns, "ipAddress", "IP 地址", 150, SysAuthAudit::getIpAddress);

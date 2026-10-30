@@ -28,6 +28,9 @@ public @interface Excel
      */
     public String name() default "";
 
+    /** 历史导入表头别名；仅用于读取，不改变新模板及导出标题。 */
+    public String[] importAliases() default {};
+
     /**
      * 日期格式, 如: yyyy-MM-dd
      */

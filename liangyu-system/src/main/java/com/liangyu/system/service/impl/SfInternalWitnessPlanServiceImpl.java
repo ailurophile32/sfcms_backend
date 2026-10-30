@@ -427,10 +427,10 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             Map<String, String> witnessPointLabels)
     {
         Map<String, CurrentViewExcelExporter.Column<SfInternalWitnessPlan>> registry = new LinkedHashMap<>();
-        registry.put("jobNo", registeredColumn("jobNo", "工号", 150, SfInternalWitnessPlan::getJobNo));
+        registry.put("jobNo", registeredColumn("jobNo", "项目工号", 150, SfInternalWitnessPlan::getJobNo));
         registry.put("capacityMw", registeredColumn("capacityMw", "容量值", 110,
             plan -> plan.getCapacityMw() == null ? "未分类" : plan.getCapacityMw() + "MW"));
-        registry.put("projectName", registeredColumn("projectName", "项目", 140,
+        registry.put("projectName", registeredColumn("projectName", "项目名称", 140,
             SfInternalWitnessPlan::getProjectName));
         registry.put("productType", registeredColumn("productType", "产品类型", 130,
             SfInternalWitnessPlan::getProductType));
@@ -438,7 +438,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             plan -> dictLabel(planBasisLabels, plan.getPlanBasis())));
         registry.put("componentName", registeredColumn("componentName", "部件名称", 160,
             SfInternalWitnessPlan::getComponentName));
-        registry.put("planProcessValue", registeredColumn("planProcessValue", "工序", 180,
+        registry.put("planProcessValue", registeredColumn("planProcessValue", "工序名称", 180,
             plan -> firstNotBlank(plan.getPlanProcessName(), dictLabel(processLabels, planProcessValue(plan)))));
         registry.put("witnessPointValue", registeredColumn("witnessPointValue", "见证点", 320,
             plan -> firstNotBlank(plan.getWitnessPointName(), dictLabel(witnessPointLabels, witnessPointValue(plan)))));
@@ -460,7 +460,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             SfInternalWitnessPlan::getPlanStatusLabel));
         registry.put("workAreaValue", registeredColumn("workAreaValue", "工区", 130,
             plan -> org.apache.commons.lang3.StringUtils.defaultIfBlank(plan.getWorkAreaName(), plan.getWorkAreaValue())));
-        registry.put("planFinishDate", registeredColumn("planFinishDate", "计划完成日期", 140,
+        registry.put("planFinishDate", registeredColumn("planFinishDate", "计划完工日期", 140,
             plan -> formatExportDate(plan.getPlanFinishDate())));
         registry.put("witnessResult", registeredColumn("witnessResult", "见证结果", 140,
             plan -> org.apache.commons.lang3.StringUtils.defaultIfBlank(plan.getWitnessResultLabel(),
@@ -1482,7 +1482,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         }
         if (StringUtils.isBlank(template.getComponentName()))
         {
-            missing.add("部件");
+            missing.add("部件名称");
         }
         if (StringUtils.isBlank(template.getWitnessPointValue()))
         {
@@ -1490,7 +1490,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         }
         if (StringUtils.isBlank(template.getPlanProcessValue()))
         {
-            missing.add("工序");
+            missing.add("工序名称");
         }
         return String.join("、", missing);
     }
@@ -3330,7 +3330,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
                 !isUnmatchedNuclear && Objects.equals(plan.getSourceType(), SfInternalWitnessPlanSourceType.NUCLEAR_PLAN.getCode()));
         if (StringUtils.isBlank(plan.getJobNo()))
         {
-            throw new ServiceException("工号不能为空");
+            throw new ServiceException("项目工号不能为空");
         }
         if (!isUnmatchedNuclear && StringUtils.isBlank(plan.getWitnessPointValue()))
         {
@@ -3473,7 +3473,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         DictSnapshot workArea = resolvePlanSnapshot(WORK_AREA_DICT, workAreaInput,
                 plan.getWorkAreaName(), "工区", strict && StringUtils.isNotBlank(workAreaInput));
         applyWorkAreaSnapshot(plan, workArea);
-        DictSnapshot process = resolvePlanSnapshot(PLAN_PROCESS_DICT, processInput, plan.getPlanProcessName(), "工序", strict);
+        DictSnapshot process = resolvePlanSnapshot(PLAN_PROCESS_DICT, processInput, plan.getPlanProcessName(), "工序名称", strict);
         applyPlanProcessSnapshot(plan, process);
         boolean witnessStrict = strict && (!nuclearSource || StringUtils.isNotBlank(witnessInput));
         DictSnapshot witness = resolvePlanSnapshot(WITNESS_POINT_DICT, witnessInput, plan.getWitnessPointName(),

@@ -16,7 +16,7 @@ public class SfWitnessNoticeExportVo
     @Excel(name = "产品类型")
     private String productTypeLabel;
 
-    @Excel(name = "见证部件")
+    @Excel(name = "部件名称", importAliases = {"见证部件"})
     private String componentName;
 
     @Excel(name = "供方名称")

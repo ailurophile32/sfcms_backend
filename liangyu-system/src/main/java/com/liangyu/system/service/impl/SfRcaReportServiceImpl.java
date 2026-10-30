@@ -98,10 +98,10 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
                 || request.getView().getColumns().isEmpty())
             throw badRequest("当前视图至少保留一个可导出业务列");
         List<Column<SfRcaReport>> columns = currentViewExport.columns(request.getView(), "plan-rca", List.of(
-            new Column<SfRcaReport>("reportNo", "报告编号", 160, SfRcaReport::getReportNo),
-            new Column<SfRcaReport>("projectName", "项目", 160, this::projectJobLabel),
-            new Column<SfRcaReport>("issueCategory", "归类", 160, row -> enumLabel(row.getIssueCategory(), true)),
-            new Column<SfRcaReport>("issueLevel", "等级", 160, row -> enumLabel(row.getIssueLevel(), false)),
+            new Column<SfRcaReport>("reportNo", "RCA编号", 160, SfRcaReport::getReportNo),
+            new Column<SfRcaReport>("projectName", "项目名称", 160, this::projectJobLabel),
+            new Column<SfRcaReport>("issueCategory", "问题归类", 160, row -> enumLabel(row.getIssueCategory(), true)),
+            new Column<SfRcaReport>("issueLevel", "问题等级", 160, row -> enumLabel(row.getIssueLevel(), false)),
             new Column<SfRcaReport>("stage", "当前阶段", 160, SfRcaReport::getStageLabel),
             new Column<SfRcaReport>("progress", "流程进度", 160, row -> row.getProgress() == null ? "" : row.getProgress() + "%"),
             new Column<SfRcaReport>("compilerUserName", "编制人", 160, SfRcaReport::getCompilerUserName),
@@ -111,13 +111,13 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
             new Column<SfRcaReport>("componentName", "部件名称", 180, SfRcaReport::getComponentName),
             new Column<SfRcaReport>("productType", "产品类型", 140, SfRcaReport::getProductType),
             new Column<SfRcaReport>("currentNodeName", "当前节点", 160, SfRcaReport::getCurrentNodeName),
-            new Column<SfRcaReport>("jobNo", "工号", 150, SfRcaReport::getJobNo),
+            new Column<SfRcaReport>("jobNo", "项目工号", 150, SfRcaReport::getJobNo),
             new Column<SfRcaReport>("hasNcr", "是否有关联NCR", 130,
                 row -> Integer.valueOf(1).equals(row.getHasNcr()) ? "是" : "否"),
             new Column<SfRcaReport>("ncrNo", "NCR编号", 160, SfRcaReport::getNcrNo),
             new Column<SfRcaReport>("workContactNo", "工作联系单号", 180, SfRcaReport::getWorkContactNo),
             new Column<SfRcaReport>("problemDescription", "问题描述", 260, SfRcaReport::getProblemDescription),
-            new Column<SfRcaReport>("processName", "工序", 180, SfRcaReport::getProcessName),
+            new Column<SfRcaReport>("processName", "工序名称", 180, SfRcaReport::getProcessName),
             new Column<SfRcaReport>("witnessPointName", "见证点", 200, SfRcaReport::getWitnessPointName),
             new Column<SfRcaReport>("currentAssigneeName", "当前办理人", 140, SfRcaReport::getCurrentAssigneeName),
             new Column<SfRcaReport>("updateTime", "更新时间", 180,
@@ -252,7 +252,7 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
     private com.liangyu.system.service.impl.SfImportTemplateService importTemplateService;
 
     /** 导入模板版本，模板表头或结构变化时提升，文件名随之变为 {业务名}导入模板_v{版本}.xlsx。 */
-    private static final int IMPORT_TEMPLATE_VERSION = 1;
+    private static final int IMPORT_TEMPLATE_VERSION = 2;
 
     private static final int TEXTAREA_MAX_LENGTH = 500;
     private static final Integer FORM_KEY = BusinessFormKey.RCA.code();
@@ -280,10 +280,10 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
     /** RCA 表单留痕规则：系统回填的人员/日期、ID 列、流程状态标记和业务事件不算人工修改。 */
     private static final WorkflowFormDiff.Rules FORM_CHANGE_RULES = new WorkflowFormDiff.Rules()
             .rowKeys("rowId", "uid", "fileName")
-            .label("projectName", "项目名称").label("jobNo", "制造工号").label("componentName", "部组件名称")
+            .label("projectName", "项目名称").label("jobNo", "项目工号").label("componentName", "部件名称")
             .label("productType", "产品类型").label("issueCategory", "问题归类").label("issueLevel", "问题等级")
             .label("hasNcr", "是否有NCR").label("ncrNo", "NCR编号").label("workContactNo", "工作联系单")
-            .label("problemDescription", "问题描述").label("processName", "工序").label("witnessPointName", "见证点")
+            .label("problemDescription", "问题描述").label("processName", "工序名称").label("witnessPointName", "见证点")
             .label("remark", "备注").label("attachments", "附件").label("attachments[].name", "文件名")
             .label("analysis", "组织原因分析").label("analysis.participants", "分析人员")
             .label("analysis.participants[].deptName", "部门").label("analysis.participants[].analystUserName", "分析人员")
@@ -1029,9 +1029,9 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
                     normalize(draft);
                     validateMainFields(draft);
                     if (draft.getReportNo() != null && !reportNos.add(draft.getReportNo()))
-                        throw new ServiceException("报告编号在导入文件中重复");
+                        throw new ServiceException("RCA编号在导入文件中重复");
                     if (draft.getReportNo() != null && reportMapper.selectRcaReportByNo(draft.getReportNo()) != null)
-                        throw new ServiceException("RCA 报告编号已存在");
+                        throw new ServiceException("RCA编号已存在");
                     drafts.add(draft);
                 }
                 catch (RuntimeException e)
@@ -2773,7 +2773,7 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
     private void ensureReportNoUnique(SfRcaReport report)
     {
         SfRcaReport existed = reportMapper.selectRcaReportByNo(report.getReportNo());
-        if (existed != null && !existed.getReportId().equals(report.getReportId())) throw new ServiceException("RCA 报告编号已存在");
+        if (existed != null && !existed.getReportId().equals(report.getReportId())) throw new ServiceException("RCA编号已存在");
     }
 
     private void requireDeletable(SfRcaReport report, List<Long> draftWorkflowInstanceIds)

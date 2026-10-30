@@ -75,8 +75,8 @@ class SfDispatchPlanCurrentViewExportServiceTest
         Map<String, Object> component = headers.stream()
             .filter(item -> "productionLine".equals(item.get("field"))).findFirst().orElseThrow();
 
-        assertEquals("部件", component.get("label"));
-        assertEquals(List.of("部件", "条线"), component.get("aliases"));
+        assertEquals("部件名称", component.get("label"));
+        assertEquals(List.of("部件名称", "部件", "条线"), component.get("aliases"));
     }
 
     @Test
@@ -230,9 +230,9 @@ class SfDispatchPlanCurrentViewExportServiceTest
         try (Workbook workbook = WorkbookFactory.create(new ByteArrayInputStream(response.getContentAsByteArray())))
         {
             Sheet sheet = workbook.getSheet("制造作业计划当前明细");
-            assertEquals("工号", sheet.getRow(0).getCell(0).getStringCellValue());
+            assertEquals("项目工号", sheet.getRow(0).getCell(0).getStringCellValue());
             assertEquals("见证状态", sheet.getRow(0).getCell(1).getStringCellValue());
-            assertEquals("执行工区", sheet.getRow(0).getCell(2).getStringCellValue());
+            assertEquals("工区", sheet.getRow(0).getCell(2).getStringCellValue());
             assertEquals("PS-001", sheet.getRow(1).getCell(0).getStringCellValue());
             assertEquals("-", sheet.getRow(1).getCell(1).getStringCellValue());
             assertEquals("试装", sheet.getRow(1).getCell(2).getStringCellValue());

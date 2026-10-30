@@ -330,7 +330,7 @@ class SfWitnessPointTemplateCurrentViewExportServiceTest
         service.writeImportTemplate(response);
 
         assertTrue(response.getHeader("Content-Disposition")
-            .contains("%E8%A7%81%E8%AF%81%E7%82%B9%E6%A8%A1%E6%9D%BF%E5%AF%BC%E5%85%A5%E6%A8%A1%E6%9D%BF_v1.xlsx"));
+            .contains("%E8%A7%81%E8%AF%81%E7%82%B9%E6%A8%A1%E6%9D%BF%E5%AF%BC%E5%85%A5%E6%A8%A1%E6%9D%BF_v2.xlsx"));
 
         try (Workbook workbook = WorkbookFactory.create(
                 new ByteArrayInputStream(response.getContentAsByteArray())))
@@ -342,9 +342,9 @@ class SfWitnessPointTemplateCurrentViewExportServiceTest
             assertEquals("工区", header.getCell(2).getStringCellValue());
             assertEquals("部件名称", header.getCell(3).getStringCellValue());
             assertEquals("见证点", header.getCell(4).getStringCellValue());
-            assertEquals("作业计划工序", header.getCell(5).getStringCellValue());
-            assertEquals("匹配修正", header.getCell(6).getStringCellValue());
-            assertEquals("模板版本：V1；更新日期：2026-10-19；模板结构：固定业务字段",
+            assertEquals("工序名称", header.getCell(5).getStringCellValue());
+            assertEquals("匹配修正天数", header.getCell(6).getStringCellValue());
+            assertEquals("模板版本：V2；更新日期：2026-10-30；模板结构：固定业务字段",
                 workbook.getSheet("填写说明").getRow(0).getCell(1).getStringCellValue());
         }
     }

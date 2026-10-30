@@ -87,7 +87,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
     private com.liangyu.system.service.impl.SfImportTemplateService importTemplateService;
 
     /** 导入模板版本，模板表头或结构变化时提升，文件名随之变为 {业务名}导入模板_v{版本}.xlsx。 */
-    private static final int IMPORT_TEMPLATE_VERSION = 1;
+    private static final int IMPORT_TEMPLATE_VERSION = 2;
 
     private static final String MANUFACTURING_SHEET_NAME = "制造作业计划";
 
@@ -247,13 +247,13 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
     private static Map<String, List<String>> createManufacturingHeaders()
     {
         Map<String, List<String>> headers = new LinkedHashMap<>();
-        headers.put("jobNo", List.of("工号"));
+        headers.put("jobNo", List.of("项目工号", "工号"));
         headers.put("productType", List.of("产品类型"));
-        headers.put("productionLine", List.of("部件", "条线"));
-        headers.put("processName", List.of("工序"));
+        headers.put("productionLine", List.of("部件名称", "部件", "条线"));
+        headers.put("processName", List.of("工序名称", "工序", "作业计划工序"));
         headers.put("planStartDate", List.of("计划开始日期", "计划开始"));
-        headers.put("planFinishDate", List.of("计划完工日期", "完工日期"));
-        headers.put("workArea", List.of("执行工区"));
+        headers.put("planFinishDate", List.of("计划完工日期", "完工日期", "计划完工", "计划完成日期"));
+        headers.put("workArea", List.of("工区", "执行工区"));
         return headers;
     }
 
@@ -854,12 +854,12 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         Map<String, String> workAreaLabels)
     {
         Map<String, CurrentViewExcelExporter.Column<SfDispatchPlanDetail>> registry = new LinkedHashMap<>();
-        registry.put("jobNo", registeredColumn("jobNo", "工号", 150, SfDispatchPlanDetail::getJobNo));
+        registry.put("jobNo", registeredColumn("jobNo", "项目工号", 150, SfDispatchPlanDetail::getJobNo));
         registry.put("productType", registeredColumn("productType", "产品类型", 140,
             SfDispatchPlanDetail::getProductType));
-        registry.put("productionLine", registeredColumn("productionLine", "部件", 120,
+        registry.put("productionLine", registeredColumn("productionLine", "部件名称", 120,
             SfDispatchPlanDetail::getProductionLine));
-        registry.put("processName", registeredColumn("processName", "工序", 240,
+        registry.put("processName", registeredColumn("processName", "工序名称", 240,
             SfDispatchPlanDetail::getProcessName));
         registry.put("planStartDate", registeredColumn("planStartDate", "计划开始日期", 140,
             detail -> formatDate(detail.getPlanStartDate(), "yyyy-MM-dd")));
@@ -867,7 +867,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
             detail -> formatDate(detail.getPlanFinishDate(), "yyyy-MM-dd")));
         registry.put("witnessPlanStatus", registeredColumn("witnessPlanStatus", "见证状态", 120,
             detail -> witnessPlanStatusLabel(detail.getWitnessPlanStatus())));
-        registry.put("workArea", registeredColumn("workArea", "执行工区", 140,
+        registry.put("workArea", registeredColumn("workArea", "工区", 140,
             detail -> workAreaLabels.getOrDefault(detail.getWorkArea(), detail.getWorkArea())));
         registry.put("remark", registeredColumn("remark", "备注", 240, SfDispatchPlanDetail::getRemark));
         registry.put("updateTime", registeredColumn("updateTime", "更新时间", 180,
@@ -1561,7 +1561,11 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         {
             if (entry.getValue().contains(text))
             {
-                if (!header.columns.containsKey(entry.getKey()))
+                if (header.columns.containsKey(entry.getKey()))
+                {
+                    throw new ServiceException("导入表头重复：" + originalText + "（统一名称：" + entry.getValue().get(0) + "）");
+                }
+                else
                 {
                     header.columns.put(entry.getKey(), columnIndex);
                     header.names.put(entry.getKey(), originalText);
@@ -1609,7 +1613,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         try
         {
             detail.setWorkArea(SfImportDictResolver.resolveValueByLabel(
-                readText(row, header.get("workArea")), workAreas, "执行工区", true));
+                readText(row, header.get("workArea")), workAreas, "工区", true));
         }
         catch (ServiceException e)
         {
@@ -1620,7 +1624,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         try
         {
             detail.setProcessValue(SfImportDictResolver.resolveValueByLabel(
-                detail.getProcessName(), planProcesses, "工序", true));
+                detail.getProcessName(), planProcesses, "工序名称", true));
         }
         catch (ServiceException e)
         {
@@ -1641,7 +1645,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         SfDispatchPlanDetail detail = result.detail;
         if (StringUtils.isBlank(detail.getJobNo()))
         {
-            result.addError("jobNo", header.get("jobNo"), "工号不能为空");
+            result.addError("jobNo", header.get("jobNo"), "项目工号不能为空");
         }
         if (StringUtils.isBlank(detail.getProcessName()))
         {
@@ -1745,7 +1749,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
     {
         if (StringUtils.isBlank(detail.getJobNo()))
         {
-            throw new ServiceException("工号不能为空");
+            throw new ServiceException("项目工号不能为空");
         }
         if (StringUtils.isBlank(detail.getProcessName()))
         {

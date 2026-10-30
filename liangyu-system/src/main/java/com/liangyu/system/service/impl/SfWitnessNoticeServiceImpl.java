@@ -498,7 +498,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
             SfWitnessNotice::getCategoryTypeLabel));
         registry.put("productType", registeredColumn("productType", "产品类型", 120,
             SfWitnessNotice::getProductTypeLabel));
-        registry.put("componentName", registeredColumn("componentName", "见证部件", 180,
+        registry.put("componentName", registeredColumn("componentName", "部件名称", 180,
             SfWitnessNotice::getComponentName));
         registry.put("supplierName", registeredColumn("supplierName", "供方名称", 180,
             SfWitnessNotice::getSupplierName));
@@ -511,15 +511,15 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         registry.put("progress", registeredColumn("progress", "进度", 160, SfWitnessNotice::getProgress));
         registry.put("stage", registeredColumn("stage", "当前阶段", 190, SfWitnessNotice::getStageLabel));
         registry.put("status", registeredColumn("status", "状态", 120, SfWitnessNotice::getStatus));
-        registry.put("jobNo", registeredColumn("jobNo", "工号", 150, SfWitnessNotice::getJobNo));
+        registry.put("jobNo", registeredColumn("jobNo", "项目工号", 150, SfWitnessNotice::getJobNo));
         registry.put("projectName", registeredColumn("projectName", "项目名称", 180, SfWitnessNotice::getProjectName));
-        registry.put("planBasis", registeredColumn("planBasis", "计划依据", 150, SfWitnessNotice::getPlanBasis));
-        registry.put("planProcess", registeredColumn("planProcess", "工序", 180, SfWitnessNotice::getPlanProcess));
+        registry.put("planBasis", registeredColumn("planBasis", "计划依据类型", 150, SfWitnessNotice::getPlanBasis));
+        registry.put("planProcess", registeredColumn("planProcess", "工序名称", 180, SfWitnessNotice::getPlanProcess));
         registry.put("witnessPoint", registeredColumn("witnessPoint", "见证点", 220, SfWitnessNotice::getWitnessPoint));
         registry.put("plannedWitnessDate", registeredColumn("plannedWitnessDate", "计划见证日期", 140,
             notice -> formatCurrentViewDate(notice.getPlannedWitnessDate())));
         registry.put("noticeDays", registeredColumn("noticeDays", "提前通知天数", 120, SfWitnessNotice::getNoticeDays));
-        registry.put("noticeDate", registeredColumn("noticeDate", "通知日期", 140,
+        registry.put("noticeDate", registeredColumn("noticeDate", "提前通知日期", 140,
             notice -> formatCurrentViewDate(notice.getNoticeDate())));
         registry.put("workArea", registeredColumn("workArea", "工区", 130, SfWitnessNotice::getWorkArea));
         registry.put("serialNo", registeredColumn("serialNo", "序号", 100, SfWitnessNotice::getSerialNo));
@@ -1988,12 +1988,12 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         {
             requireValue(notice.getCategoryType(), "大分类");
             requireValue(notice.getProductType(), "产品类型");
-            requireText(notice.getComponentName(), "见证部件名称");
-            requireText(notice.getJobNo(), "产品上架工号");
+            requireText(notice.getComponentName(), "部件名称");
+            requireText(notice.getJobNo(), "项目工号");
             requireText(notice.getWitnessPoint(), "见证点");
-            requireText(notice.getPlanProcess(), "作业工序");
+            requireText(notice.getPlanProcess(), "工序名称");
             requireValue(notice.getWitnessDate(), "见证日期");
-            requireValue(notice.getNoticeDate(), "通知日期");
+            requireValue(notice.getNoticeDate(), "提前通知日期");
             requireText(notice.getWorkArea(), "发起通知的处室 / 工区");
             return;
         }

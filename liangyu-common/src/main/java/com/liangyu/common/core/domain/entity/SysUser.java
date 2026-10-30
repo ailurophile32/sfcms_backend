@@ -37,11 +37,11 @@ public class SysUser extends BaseEntity
     private String deptName;
 
     /** 工号 */
-    @Excel(name = "工号", sort = 1, comment = "必填，填写系统登录工号，导入覆盖时按工号匹配用户。")
+    @Excel(name = "登录账号", importAliases = {"工号", "用户账号"}, sort = 1, comment = "必填，填写系统登录账号，导入覆盖时按登录账号匹配用户。")
     private String userName;
 
     /** 用户昵称 */
-    @Excel(name = "员工名", sort = 2, comment = "必填，填写员工姓名。")
+    @Excel(name = "用户姓名", importAliases = {"员工名", "用户昵称", "姓名"}, sort = 2, comment = "必填，填写用户姓名。")
     private String nickName;
 
     /** 用户类型（00内部 01外部） */
@@ -70,7 +70,7 @@ public class SysUser extends BaseEntity
     private String email;
 
     /** 联系号码按文本保存，支持手机号、座机、短号及分机说明。 */
-    @Excel(name = "手机号", cellType = ColumnType.TEXT, sort = 5, comment = "按文本填写手机号、座机或短号，最多50个字符，保留前导零和符号。")
+    @Excel(name = "联系电话", importAliases = {"手机号", "手机号码"}, cellType = ColumnType.TEXT, sort = 5, comment = "按文本填写手机号、座机或短号，最多50个字符，保留前导零和符号。")
     @Size(max = 50, message = "联系号码长度不能超过50个字符")
     private String phonenumber;
 
@@ -96,7 +96,7 @@ public class SysUser extends BaseEntity
     private String status;
 
     /** 是否激活（Y是 N否） */
-    @Excel(name = "激活", readConverterExp = "Y=是,N=否", sort = 10, comment = "仅可填写：是、否。")
+    @Excel(name = "激活状态", importAliases = {"激活", "启用状态"}, readConverterExp = "Y=是,N=否", sort = 10, comment = "仅可填写：是、否。")
     private String activeFlag;
 
     /** 删除标记：0未删除，删除后写入本行用户ID */

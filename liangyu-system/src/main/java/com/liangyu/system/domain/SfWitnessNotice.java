@@ -44,21 +44,21 @@ public class SfWitnessNotice extends BaseEntity
     /** 来源计划实际产品类型快照，仅用于知识库精确匹配，不改变通知常规/核电分类。 */
     private String sourceProductType;
 
-    @Excel(name = "工号")
+    @Excel(name = "项目工号", importAliases = {"工号"})
     private String jobNo;
 
-    @Excel(name = "项目")
+    @Excel(name = "项目名称", importAliases = {"项目"})
     private String projectName;
 
     private Integer planBasis;
 
-    @Excel(name = "见证部件")
+    @Excel(name = "部件名称", importAliases = {"见证部件"})
     private String componentName;
 
     @Excel(name = "供方名称")
     private String supplierName;
 
-    @Excel(name = "工序")
+    @Excel(name = "工序名称", importAliases = {"工序"})
     private String planProcess;
 
     @Excel(name = "见证点")

@@ -84,7 +84,7 @@ import org.springframework.web.multipart.MultipartFile;
 public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanService
 {
     /** 导入模板版本，模板表头或结构变化时提升，文件名随之变为 {业务名}导入模板_v{版本}.xlsx。 */
-    private static final int IMPORT_TEMPLATE_VERSION = 1;
+    private static final int IMPORT_TEMPLATE_VERSION = 2;
 
     private static final String TABLE_NAME = "plan-supplier-witness-plan";
     private static final String SHEET_NAME = "供方见证计划";
@@ -92,12 +92,12 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
     private static final String LIST_PERMISSION = "planManagement:supplierWitnessPlan:list";
     private static final String PROCESS_DICT = "customer_witness_process";
     private static final String WITNESS_POINT_DICT = "customer_witness_point";
-    private static final List<String> IMPORT_HEADERS = List.of("工号", "项目", "计划依据类型", "部件名称", "工序",
-            "见证点", "计划见证日期", "提前通知天数", "提前通知日期", "负责人", "见证结果", "备注", "供方",
-            "供方联系人", "供方联系电话", "监理单位", "监理方代表", "监理联系电话", "采购条线负责人", "产品入库期",
+    private static final List<String> IMPORT_HEADERS = List.of("项目工号", "项目名称", "计划依据类型", "部件名称", "工序名称",
+            "见证点", "计划见证日期", "提前通知天数", "提前通知日期", "负责人", "见证结果", "备注", "供方名称",
+            "供方联系人", "供方联系电话", "监理单位", "监理方代表", "监理联系电话", "采购条线负责人", "产品入库日期",
             "是否已上MQCP平台");
-    private static final Set<String> REQUIRED_HEADERS = Set.of("工号", "部件名称", "见证点");
-    private static final Set<String> DATE_HEADERS = Set.of("计划见证日期", "提前通知日期", "产品入库期");
+    private static final Set<String> REQUIRED_HEADERS = Set.of("项目工号", "部件名称", "见证点");
+    private static final Set<String> DATE_HEADERS = Set.of("计划见证日期", "提前通知日期", "产品入库日期");
     private static final String COPY_JOB_NO_SUFFIX = "_副本";
     private static final String DUPLICATE_CONFIRM_MESSAGE = "系统中已存在相同的供方见证计划，是否确定创建？";
 
@@ -469,25 +469,25 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
             try
             {
                 row.plan.setPlanProcess(SfImportDictResolver.resolveValueByLabel(row.plan.getPlanProcess(),
-                        processes, "工序", true));
+                        processes, "工序名称", true));
                 row.plan.setWitnessPoint(SfImportDictResolver.resolveValueByLabel(row.plan.getWitnessPoint(),
                         witnessPoints, "见证点", false));
                 prepareBaseFields(row.plan);
                 if (!seen.add(row.plan.getActiveKey()))
                 {
-                    row.error("工号、工序、部件名称、见证点在文件内重复", "工号");
+                    row.error("工号、工序、部件名称、见证点在文件内重复", "项目工号");
                 }
                 List<SfSupplierWitnessPlan> matches = duplicatePlans(row.plan);
                 if (matches.size() > 1)
                 {
-                    row.error("存在多条相同供方见证计划，无法确定更新对象，请手工处理", "工号");
+                    row.error("存在多条相同供方见证计划，无法确定更新对象，请手工处理", "项目工号");
                 }
                 else if (matches.size() == 1
                         && (!Integer.valueOf(SfSupplierWitnessPlanStatus.NOTICE_READY.getCode())
                                 .equals(matches.get(0).getPlanStatus())
                                 || matches.get(0).getCurrentNoticeId() != null))
                 {
-                    row.error("匹配计划不是待发通知单状态或存在有效通知，不能导入更新", "工号");
+                    row.error("匹配计划不是待发通知单状态或存在有效通知，不能导入更新", "项目工号");
                 }
             }
             catch (ServiceException e)
@@ -516,14 +516,14 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
                     continue;
                 }
                 ImportRow row = new ImportRow(sheet.getSheetName(), rowIndex, header.rowIndex,
-                        header.lastColumnIndex, header.columns);
+                        header.lastColumnIndex, header.columns, header.names);
                 SfSupplierWitnessPlan plan = new SfSupplierWitnessPlan();
-                plan.setJobNo(text(excelRow, header, "工号", formatter));
-                plan.setProjectName(text(excelRow, header, "项目", formatter));
+                plan.setJobNo(text(excelRow, header, "项目工号", formatter));
+                plan.setProjectName(text(excelRow, header, "项目名称", formatter));
                 plan.setPlanBasis(parseOption(text(excelRow, header, "计划依据类型", formatter),
                         planBasisValues(), row, "计划依据类型"));
                 plan.setComponentName(text(excelRow, header, "部件名称", formatter));
-                plan.setPlanProcess(text(excelRow, header, "工序", formatter));
+                plan.setPlanProcess(text(excelRow, header, "工序名称", formatter));
                 plan.setWitnessPoint(text(excelRow, header, "见证点", formatter));
                 plan.setPlannedWitnessDate(parseDate(excelRow, header, "计划见证日期", formatter, row));
                 plan.setNoticeDays(parseInteger(text(excelRow, header, "提前通知天数", formatter), row,
@@ -533,14 +533,14 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
                 plan.setWitnessResult(parseOption(text(excelRow, header, "见证结果", formatter),
                         witnessResultValues(), row, "见证结果"));
                 plan.setRemark(text(excelRow, header, "备注", formatter));
-                plan.setSupplierName(text(excelRow, header, "供方", formatter));
+                plan.setSupplierName(text(excelRow, header, "供方名称", formatter));
                 plan.setSupplierContact(text(excelRow, header, "供方联系人", formatter));
                 plan.setSupplierPhone(rawText(excelRow, header, "供方联系电话", formatter));
                 plan.setSupervisionUnit(text(excelRow, header, "监理单位", formatter));
                 plan.setSupervisionRepresentative(text(excelRow, header, "监理方代表", formatter));
                 plan.setSupervisionPhone(rawText(excelRow, header, "监理联系电话", formatter));
                 plan.setPurchaseOwnerName(text(excelRow, header, "采购条线负责人", formatter));
-                plan.setProductStorageDate(parseDate(excelRow, header, "产品入库期", formatter, row));
+                plan.setProductStorageDate(parseDate(excelRow, header, "产品入库日期", formatter, row));
                 plan.setMqcpFlag(parseOption(text(excelRow, header, "是否已上MQCP平台", formatter),
                         yesNoValues(), row, "是否已上MQCP平台"));
                 BusinessTextNormalizer.normalizeBean(plan);
@@ -574,25 +574,30 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
                 continue;
             }
             Map<String, Integer> columns = new LinkedHashMap<>();
+            Map<String, String> names = new LinkedHashMap<>();
             for (int columnIndex = 0; columnIndex < row.getLastCellNum(); columnIndex++)
             {
                 String name = normalizeHeader(formatter.formatCellValue(row.getCell(columnIndex)));
                 if (IMPORT_HEADERS.contains(name))
                 {
-                    columns.putIfAbsent(name, columnIndex);
+                    names.put(name, formatter.formatCellValue(row.getCell(columnIndex)));
+                    if (columns.putIfAbsent(name, columnIndex) != null)
+                    {
+                        throw new ServiceException("导入表头重复：" + name);
+                    }
                 }
             }
-            if (columns.containsKey("工号"))
+            if (columns.containsKey("项目工号"))
             {
                 List<String> missing = REQUIRED_HEADERS.stream().filter(name -> !columns.containsKey(name)).toList();
                 if (!missing.isEmpty())
                 {
                     throw new ServiceException("导入表头缺少必填列：" + String.join("、", missing));
                 }
-                return new Header(rowIndex, Math.max(row.getLastCellNum() - 1, 0), columns);
+                return new Header(rowIndex, Math.max(row.getLastCellNum() - 1, 0), columns, names);
             }
         }
-        throw new ServiceException("前8行未找到包含“工号”的有效表头");
+        throw new ServiceException("前8行未找到包含“项目工号”的有效表头");
     }
 
     @Override
@@ -762,7 +767,7 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
         normalize(plan);
         if (StringUtils.isEmpty(plan.getJobNo()))
         {
-            throw new ServiceException("工号不能为空");
+            throw new ServiceException("项目工号不能为空");
         }
         if (StringUtils.isEmpty(plan.getComponentName()))
         {
@@ -1263,10 +1268,28 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
         return Map.of("否", 0, "是", 1);
     }
 
+    /** 仅在供方菜单内兼容历史表头，保留原工作簿供错误标注和重新导入。 */
     private String normalizeHeader(String value)
     {
         String normalized = trim(value).replace("*", "").replace("＊", "");
-        return "见证状态".equals(normalized) ? "见证结果" : normalized;
+        return switch (normalized.replace(" ", ""))
+        {
+            case "工号" -> "项目工号";
+            case "项目" -> "项目名称";
+            case "计划依据" -> "计划依据类型";
+            case "部件", "见证部件", "见证部件名称" -> "部件名称";
+            case "工序", "作业计划工序", "作业工序" -> "工序名称";
+            case "通知日期" -> "提前通知日期";
+            case "供方", "供方名称（若有）" -> "供方名称";
+            case "监造单位" -> "监理单位";
+            case "监造代表" -> "监理方代表";
+            case "监造联系电话" -> "监理联系电话";
+            case "采购负责人" -> "采购条线负责人";
+            case "产品入库期" -> "产品入库日期";
+            case "是否MQCP" -> "是否已上MQCP平台";
+            case "见证状态" -> "见证结果";
+            default -> normalized;
+        };
     }
 
     private String guessColumn(String message)
@@ -1278,7 +1301,7 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
                 return header;
             }
         }
-        return "工号";
+        return "项目工号";
     }
 
     private Map<String, Object> fatalImportResult(byte[] bytes, String fileName, String message)
@@ -1446,11 +1469,11 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
     private Map<String, CurrentViewExcelExporter.Column<SfSupplierWitnessPlan>> exportRegistry()
     {
         Map<String, CurrentViewExcelExporter.Column<SfSupplierWitnessPlan>> registry = new LinkedHashMap<>();
-        register(registry, "jobNo", "工号", 150, SfSupplierWitnessPlan::getJobNo);
-        register(registry, "projectName", "项目", 160, SfSupplierWitnessPlan::getProjectName);
+        register(registry, "jobNo", "项目工号", 150, SfSupplierWitnessPlan::getJobNo);
+        register(registry, "projectName", "项目名称", 160, SfSupplierWitnessPlan::getProjectName);
         register(registry, "planBasis", "计划依据类型", 130, SfSupplierWitnessPlan::getPlanBasis);
         register(registry, "componentName", "部件名称", 160, SfSupplierWitnessPlan::getComponentName);
-        register(registry, "planProcess", "工序", 160, SfSupplierWitnessPlan::getPlanProcessLabel);
+        register(registry, "planProcess", "工序名称", 160, SfSupplierWitnessPlan::getPlanProcessLabel);
         register(registry, "witnessPoint", "见证点", 220, SfSupplierWitnessPlan::getWitnessPointLabel);
         register(registry, "plannedWitnessDate", "计划见证日期", 140,
                 plan -> formatDate(plan.getPlannedWitnessDate()));
@@ -1458,14 +1481,14 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
         register(registry, "noticeDate", "提前通知日期", 140, plan -> formatDate(plan.getNoticeDate()));
         register(registry, "ownerName", "负责人", 120, SfSupplierWitnessPlan::getOwnerName);
         register(registry, "witnessResult", "见证结果", 140, SfSupplierWitnessPlan::getWitnessResultLabel);
-        register(registry, "supplierName", "供方", 180, SfSupplierWitnessPlan::getSupplierName);
+        register(registry, "supplierName", "供方名称", 180, SfSupplierWitnessPlan::getSupplierName);
         register(registry, "supplierContact", "供方联系人", 130, SfSupplierWitnessPlan::getSupplierContact);
         register(registry, "supplierPhone", "供方联系电话", 150, SfSupplierWitnessPlan::getSupplierPhone);
         register(registry, "supervisionUnit", "监理单位", 180, SfSupplierWitnessPlan::getSupervisionUnit);
         register(registry, "supervisionRepresentative", "监理方代表", 130, SfSupplierWitnessPlan::getSupervisionRepresentative);
         register(registry, "supervisionPhone", "监理联系电话", 150, SfSupplierWitnessPlan::getSupervisionPhone);
         register(registry, "purchaseOwnerName", "采购条线负责人", 150, SfSupplierWitnessPlan::getPurchaseOwnerName);
-        register(registry, "productStorageDate", "产品入库期", 140,
+        register(registry, "productStorageDate", "产品入库日期", 140,
                 plan -> formatDate(plan.getProductStorageDate()));
         register(registry, "mqcpFlag", "是否已上MQCP平台", 150, SfSupplierWitnessPlan::getMqcpFlagLabel);
         register(registry, "isNuclear", "是否核电", 110, SfSupplierWitnessPlan::getIsNuclearLabel);
@@ -1501,7 +1524,7 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
         return value == null ? "" : DateUtils.parseDateToStr("yyyy-MM-dd", value);
     }
 
-    private record Header(int rowIndex, int lastColumnIndex, Map<String, Integer> columns)
+    private record Header(int rowIndex, int lastColumnIndex, Map<String, Integer> columns, Map<String, String> names)
     {
     }
 
@@ -1529,24 +1552,31 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
         private final int headerRow;
         private final int lastColumn;
         private final Map<String, Integer> columns;
+        private final Map<String, String> names;
         private final List<Map<String, Object>> errors = new ArrayList<>();
         private final List<ErrorMark> marks = new ArrayList<>();
         private SfSupplierWitnessPlan plan;
 
         private ImportRow(String sheetName, int rowIndex, int headerRow, int lastColumn,
-                Map<String, Integer> columns)
+                Map<String, Integer> columns, Map<String, String> names)
         {
             this.sheetName = sheetName;
             this.rowIndex = rowIndex;
             this.headerRow = headerRow;
             this.lastColumn = lastColumn;
             this.columns = columns;
+            this.names = names;
         }
 
         private void error(String message, String columnName)
         {
             int columnIndex = columns.getOrDefault(columnName, 0);
-            errors.add(Map.of("rowNumber", rowIndex + 1, "columnName", columnName, "message", message));
+            String originalName = names.getOrDefault(columnName, columnName);
+            if (!columnName.equals(originalName))
+            {
+                message = originalName + "（统一名称：" + columnName + "）：" + message;
+            }
+            errors.add(Map.of("rowNumber", rowIndex + 1, "columnName", originalName, "message", message));
             marks.add(new ErrorMark(sheetName, rowIndex, columnIndex, headerRow, lastColumn, message));
         }
     }

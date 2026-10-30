@@ -8,13 +8,13 @@ import lombok.Data;
 @Data
 public class SfRcaReportExportVo
 {
-    @Excel(name = "报告编号") private String reportNo;
-    @Excel(name = "项目名称") private String projectName;
-    @Excel(name = "制造工号") private String jobNo;
-    @Excel(name = "部组件名称") private String componentName;
-    @Excel(name = "产品类型") private String productType;
-    @Excel(name = "问题归类") private String issueCategory;
-    @Excel(name = "问题等级") private String issueLevel;
+    @Excel(name = "RCA编号", importAliases = {"报告编号"}) private String reportNo;
+    @Excel(name = "项目名称", importAliases = {"项目"}) private String projectName;
+    @Excel(name = "项目工号", importAliases = {"制造工号", "工号"}) private String jobNo;
+    @Excel(name = "部件名称", importAliases = {"部组件名称", "部件", "见证部件名称"}) private String componentName;
+    @Excel(name = "产品类型", importAliases = {"设备名称"}) private String productType;
+    @Excel(name = "问题归类", importAliases = {"归类"}) private String issueCategory;
+    @Excel(name = "问题等级", importAliases = {"等级"}) private String issueLevel;
     @Excel(name = "是否有NCR") private String hasNcr;
     @Excel(name = "NCR编号") private String ncrNo;
     @Excel(name = "编制人") private String compilerUserName;

@@ -80,7 +80,7 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
     private com.liangyu.system.service.impl.SfImportTemplateService importTemplateService;
 
     /** 导入模板版本，模板表头或结构变化时提升，文件名随之变为 {业务名}导入模板_v{版本}.xlsx。 */
-    private static final int IMPORT_TEMPLATE_VERSION = 1;
+    private static final int IMPORT_TEMPLATE_VERSION = 2;
 
     private static final String SHEET_NAME = "部套件计划";
 
@@ -155,11 +155,11 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
     private static Map<String, List<String>> createImportHeaders()
     {
         Map<String, List<String>> headers = new LinkedHashMap<>();
-        headers.put("jobNo", List.of("工号"));
+        headers.put("jobNo", List.of("项目工号", "工号"));
         headers.put("productType", List.of("产品类型"));
         headers.put("refDrawingNo", List.of("参考图号", "图号"));
-        headers.put("componentName", List.of("部件", "名称"));
-        headers.put("processName", List.of("工序简述", "工序"));
+        headers.put("componentName", List.of("部件名称", "部件", "名称"));
+        headers.put("processName", List.of("工序名称", "工序简述", "工序", "作业计划工序"));
         headers.put("startDate", List.of("开工日期"));
         headers.put("finishDate", List.of("完工日期"));
         headers.put("workArea", List.of("工区"));
@@ -618,14 +618,14 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
         Map<String, String> workAreaLabels)
     {
         Map<String, CurrentViewExcelExporter.Column<SfComponentPlanDetail>> registry = new LinkedHashMap<>();
-        registry.put("jobNo", registeredColumn("jobNo", "工号", 160, SfComponentPlanDetail::getJobNo));
+        registry.put("jobNo", registeredColumn("jobNo", "项目工号", 160, SfComponentPlanDetail::getJobNo));
         registry.put("productType", registeredColumn("productType", "产品类型", 160,
             SfComponentPlanDetail::getProductType));
         registry.put("refDrawingNo", registeredColumn("refDrawingNo", "参考图号", 180,
             SfComponentPlanDetail::getRefDrawingNo));
-        registry.put("componentName", registeredColumn("componentName", "部件", 180,
+        registry.put("componentName", registeredColumn("componentName", "部件名称", 180,
             SfComponentPlanDetail::getComponentName));
-        registry.put("processName", registeredColumn("processName", "工序", 260,
+        registry.put("processName", registeredColumn("processName", "工序名称", 260,
             SfComponentPlanDetail::getProcessName));
         registry.put("startDate", registeredColumn("startDate", "开工日期", 140,
             detail -> formatDate(detail.getStartDate(), "yyyy-MM-dd")));
@@ -859,7 +859,7 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
         try
         {
             parseResult = parseImportFile(workbookBytes, loadImportDicts(WORK_AREA_DICT, "工区"),
-                loadImportDicts(PLAN_PROCESS_DICT, "工序"));
+                loadImportDicts(PLAN_PROCESS_DICT, "工序名称"));
         }
         catch (ServiceException e)
         {
@@ -1215,10 +1215,16 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
                 catch (ServiceException e)
                 {
                     result.skippedRows++;
-                    addError(result.errors, i + 1, e.getMessage());
+                    int columnIndex = resolveErrorColumnIndex(e.getMessage(), header);
+                    String originalName = new DataFormatter().formatCellValue(sheet.getRow(headerRowIndex).getCell(columnIndex));
+                    String standardName = IMPORT_HEADERS.entrySet().stream()
+                        .filter(entry -> java.util.Objects.equals(header.get(entry.getKey()), columnIndex))
+                        .map(entry -> entry.getValue().get(0)).findFirst().orElse(originalName);
+                    String reason = originalName.equals(standardName) ? e.getMessage()
+                        : originalName + "（统一名称：" + standardName + "）：" + e.getMessage();
+                    addError(result.errors, i + 1, reason);
                     result.errorMarks.add(new ErrorMark(sheet.getSheetName(), i,
-                        resolveErrorColumnIndex(e.getMessage(), header), headerRowIndex, originalLastColumnIndex,
-                        e.getMessage()));
+                        columnIndex, headerRowIndex, originalLastColumnIndex, reason));
                 }
             }
         }
@@ -1244,8 +1250,8 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
     {
         String columnKey = StringUtils.startsWith(reason, "产品类型") ? "productType"
             : StringUtils.startsWith(reason, "参考图号") ? "refDrawingNo"
-                : StringUtils.startsWith(reason, "部件") ? "componentName"
-                : StringUtils.startsWith(reason, "工序") ? "processName"
+                : StringUtils.startsWith(reason, "部件名称") ? "componentName"
+                : StringUtils.startsWith(reason, "工序名称") ? "processName"
                 : StringUtils.startsWith(reason, "开工日期") ? "startDate"
                     : StringUtils.startsWith(reason, "完工日期") ? "finishDate"
                         : StringUtils.startsWith(reason, "工区") ? "workArea" : "jobNo";
@@ -1285,7 +1291,10 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
                 {
                     if (entry.getValue().contains(text))
                     {
-                        header.putIfAbsent(entry.getKey(), j);
+                        if (header.putIfAbsent(entry.getKey(), j) != null)
+                        {
+                            throw new ServiceException("导入表头重复：" + text + "（统一名称：" + entry.getValue().get(0) + "）");
+                        }
                         break;
                     }
                 }
@@ -1312,7 +1321,7 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
         detail.setRefDrawingNo(readText(row, header.get("refDrawingNo")));
         detail.setComponentName(readText(row, header.get("componentName")));
         SfDictData matchedProcess = SfImportDictResolver.resolveItemByLabel(
-            readText(row, header.get("processName")), planProcesses, "工序", false);
+            readText(row, header.get("processName")), planProcesses, "工序名称", false);
         detail.setProcessValue(matchedProcess.getDictValue());
         detail.setProcessName(matchedProcess.getDictLabel());
         detail.setStartDate(readDate(row, header.get("startDate"), "开工日期"));
@@ -1414,7 +1423,7 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
     {
         if (StringUtils.isBlank(detail.getJobNo()))
         {
-            throw new ServiceException("工号不能为空");
+            throw new ServiceException("项目工号不能为空");
         }
         if (StringUtils.isBlank(detail.getProductType()))
         {
@@ -1503,7 +1512,7 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
         List<SfDictData> planProcesses = dictDataService.selectDictDataByDictType(PLAN_PROCESS_DICT);
         if (planProcesses == null || planProcesses.isEmpty())
         {
-            throw new ServiceException("作业计划工序字典未维护，请先在业务数据字典维护 plan_process");
+            throw new ServiceException("工序名称字典未维护，请先在业务数据字典维护 plan_process");
         }
         return planProcesses;
     }
@@ -1525,7 +1534,7 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
                 return planProcess;
             }
         }
-        throw new ServiceException("工序[" + value + "]在数据字典中不存在或已停用，请先维护 plan_process");
+        throw new ServiceException("工序名称[" + value + "]在数据字典中不存在或已停用，请先维护 plan_process");
     }
 
     private String matchWorkArea(String input, List<SfDictData> workAreas)

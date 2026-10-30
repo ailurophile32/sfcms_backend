@@ -91,6 +91,35 @@ class SfImportDictionaryConfirmationServiceTest
         });
     }
 
+    /** 新模板名称继续进入原字典预检流程，旧名称覆盖保留在既有用例中。 */
+    @Test
+    void renamedDictionaryColumnsArePrecheckedBeforeImport() throws Exception
+    {
+        for (String menu : List.of("component", "dispatch", "supplier"))
+        {
+            Supplier<AjaxResult> importer = Mockito.mock(Supplier.class);
+            String second = "supplier".equals(menu) ? "见证点" : "工区";
+            AjaxResult result = service.execute(menu, file(new String[] { "工序名称", second }, "新增值"),
+                null, "", "tester", 1L, importer);
+            Map<?, ?> data = (Map<?, ?>) result.get("data");
+            assertEquals("confirmation_required", data.get("status"));
+            assertEquals(2, ((List<?>) data.get("pendingDictItems")).size());
+            verify(importer, never()).get();
+        }
+    }
+
+    /** 同一字典字段重复使用新旧表头时，确认阶段不得创建字典或导入业务。 */
+    @Test
+    void duplicateNewAndLegacyDictionaryHeadersFailBeforeAnyWrite() throws Exception
+    {
+        Supplier<AjaxResult> importer = Mockito.mock(Supplier.class);
+        var duplicate = file(new String[] { "工序名称", "工序" }, "新增值");
+        assertThrows(ServiceException.class,
+            () -> service.execute("dispatch", duplicate, null, "", "tester", 1L, importer));
+        verify(dictDataService, never()).insertDictData(any());
+        verify(importer, never()).get();
+    }
+
     @Test
     void allDictionaryMenusReturnConcretePendingItemsWithoutImporting() throws Exception
     {

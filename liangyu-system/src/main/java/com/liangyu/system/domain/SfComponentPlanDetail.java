@@ -32,9 +32,9 @@ public class SfComponentPlanDetail extends BaseEntity
     private Long planId;
 
     /** 工号 */
-    @Excel(name = "工号")
-    @NotBlank(message = "工号不能为空")
-    @Size(max = 100, message = "工号长度不能超过100个字符")
+    @Excel(name = "项目工号", importAliases = {"工号"})
+    @NotBlank(message = "项目工号不能为空")
+    @Size(max = 100, message = "项目工号长度不能超过100个字符")
     private String jobNo;
 
     /** 产品类型 */
@@ -49,15 +49,15 @@ public class SfComponentPlanDetail extends BaseEntity
     private String refDrawingNo;
 
     /** 部件 */
-    @Excel(name = "部件")
+    @Excel(name = "部件名称", importAliases = {"部件"})
     @NotBlank(message = "部件不能为空")
-    @Size(max = 100, message = "部件长度不能超过100个字符")
+    @Size(max = 100, message = "部件名称长度不能超过100个字符")
     private String componentName;
 
     /** 工序 */
-    @Excel(name = "工序")
+    @Excel(name = "工序名称", importAliases = {"工序"})
     @NotBlank(message = "工序不能为空")
-    @Size(max = 100, message = "工序长度不能超过100个字符")
+    @Size(max = 100, message = "工序名称长度不能超过100个字符")
     private String processName;
 
     /** 工序业务字典值，按 plan_process 字典匹配后保存 */
