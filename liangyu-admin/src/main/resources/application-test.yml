@@ -76,3 +76,4 @@ spring:
 sfjz:
     mail:
         from-address: onlookxxh@foxmail.com
+        link-base-url: http://47.113.184.171:8002
