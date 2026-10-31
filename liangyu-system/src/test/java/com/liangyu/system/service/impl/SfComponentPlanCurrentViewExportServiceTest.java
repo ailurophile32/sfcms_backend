@@ -82,8 +82,8 @@ class SfComponentPlanCurrentViewExportServiceTest
 
         assertEquals("产品类型", productType.get("label"));
         assertEquals(true, productType.get("required"));
-        assertEquals("部件", component.get("label"));
-        assertEquals(List.of("部件", "名称"), component.get("aliases"));
+        assertEquals("部件名称", component.get("label"));
+        assertEquals(List.of("部件名称", "部件", "名称"), component.get("aliases"));
         assertEquals(false, drawing.get("required"));
         assertTrue(drawing.get("comment").toString().startsWith("选填"));
     }
@@ -273,7 +273,7 @@ class SfComponentPlanCurrentViewExportServiceTest
             Sheet sheet = workbook.getSheet("部套件计划当前明细");
             assertEquals("生产工号", sheet.getRow(0).getCell(0).getStringCellValue());
             assertEquals("产品类型", sheet.getRow(0).getCell(1).getStringCellValue());
-            assertEquals("部件", sheet.getRow(0).getCell(3).getStringCellValue());
+            assertEquals("部件名称", sheet.getRow(0).getCell(3).getStringCellValue());
             assertEquals("A-001", sheet.getRow(1).getCell(0).getStringCellValue());
             assertEquals("1000MW水氢冷", sheet.getRow(1).getCell(1).getStringCellValue());
             assertEquals("REF-A-001", sheet.getRow(1).getCell(2).getStringCellValue());

@@ -39,6 +39,11 @@ public class SfWitnessNoticeCurrentViewExportRequest extends StrictJsonRequest
 
     private Integer status;
 
+    /** 创建时间区间，yyyy-MM-dd 字符串，仅 ALL 范围生效。 */
+    private String beginCreateTime;
+
+    private String endCreateTime;
+
     private String filter;
 
     private String orderByColumn;

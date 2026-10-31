@@ -35,9 +35,9 @@ public class SfDispatchPlanDetail extends BaseEntity
     private Long planId;
 
     /** 工号 */
-    @Excel(name = "工号")
-    @NotBlank(message = "工号不能为空")
-    @Size(max = 100, message = "工号长度不能超过100个字符")
+    @Excel(name = "项目工号", importAliases = {"工号"})
+    @NotBlank(message = "项目工号不能为空")
+    @Size(max = 100, message = "项目工号长度不能超过100个字符")
     private String jobNo;
 
     /** 产品类型 */
@@ -46,14 +46,14 @@ public class SfDispatchPlanDetail extends BaseEntity
     private String productType;
 
     /** 部件 */
-    @Excel(name = "部件")
-    @Size(max = 100, message = "部件长度不能超过100个字符")
+    @Excel(name = "部件名称", importAliases = {"部件"})
+    @Size(max = 100, message = "部件名称长度不能超过100个字符")
     private String productionLine;
 
     /** 工序 */
-    @Excel(name = "工序")
+    @Excel(name = "工序名称", importAliases = {"工序"})
     @NotBlank(message = "工序不能为空")
-    @Size(max = 100, message = "工序长度不能超过100个字符")
+    @Size(max = 100, message = "工序名称长度不能超过100个字符")
     private String processName;
 
     /** 工序字典值 */
@@ -76,7 +76,7 @@ public class SfDispatchPlanDetail extends BaseEntity
     private Integer witnessPlanStatus;
 
     /** 执行工区 */
-    @Excel(name = "执行工区")
+    @Excel(name = "工区", importAliases = {"执行工区"})
     @Size(max = 100, message = "执行工区长度不能超过100个字符")
     private String workArea;
 

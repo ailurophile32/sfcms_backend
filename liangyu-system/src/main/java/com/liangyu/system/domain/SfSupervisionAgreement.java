@@ -31,9 +31,8 @@ public class SfSupervisionAgreement extends BaseEntity
     @Excel(name = "台账ID", cellType = ColumnType.NUMERIC, type = Type.EXPORT)
     private Long agreementId;
 
-    /** 厂内工号及容量 */
-    @Excel(name = "厂内工号及容量", comment = "必填，作为有效监造协议和导入覆盖的唯一识别口径。")
-    @NotBlank(message = "厂内工号及容量不能为空")
+    /** 厂内工号及容量；允许为空（存 NULL），有值时在有效台账中全局唯一。 */
+    @Excel(name = "厂内工号及容量", comment = "可填；有值时作为有效监造协议和导入覆盖的唯一识别口径，为空时每行均新增。")
     @Size(max = 100, message = "厂内工号及容量长度不能超过100个字符")
     private String factoryJobNoCapacity;
 
@@ -76,8 +75,8 @@ public class SfSupervisionAgreement extends BaseEntity
     /** 监理姓名展示串（瞬态，不写入数据库），由 Service 查询后按 userId 批量翻译注入，用于列表展示和表单回显 */
     private String supervisorNames;
 
-    /** 见证计划分解情况 */
-    @Excel(name = "见证计划分解情况", readConverterExp = "0=未分解,1=部分分解,2=已分解", comment = "仅可填写模板下拉值：未分解、部分分解、已分解。")
+    /** 见证计划分解情况：系统按工号是否进入生产调度或厂内见证计划自动计算，只导出不导入。 */
+    @Excel(name = "见证计划分解情况", readConverterExp = "0=未分解,2=已分解", type = Type.EXPORT)
     private String decomposeStatus;
 
     /** 负责人userId列表，多userId用/分隔；前端选人时写入userId，后端翻译为姓名展示 */

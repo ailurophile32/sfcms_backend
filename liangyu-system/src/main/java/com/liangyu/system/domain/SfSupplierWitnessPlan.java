@@ -28,12 +28,12 @@ public class SfSupplierWitnessPlan extends BaseEntity
     /** 未删除记录唯一键，软删除时置空。 */
     private String activeKey;
 
-    @Excel(name = "工号")
-    @NotBlank(message = "工号不能为空")
-    @Size(max = 100, message = "工号长度不能超过100个字符")
+    @Excel(name = "项目工号", importAliases = {"工号"})
+    @NotBlank(message = "项目工号不能为空")
+    @Size(max = 100, message = "项目工号长度不能超过100个字符")
     private String jobNo;
 
-    @Excel(name = "项目")
+    @Excel(name = "项目名称", importAliases = {"项目"})
     @Size(max = 200, message = "项目长度不能超过200个字符")
     private String projectName;
 
@@ -45,8 +45,8 @@ public class SfSupplierWitnessPlan extends BaseEntity
     @Size(max = 100, message = "部件名称长度不能超过100个字符")
     private String componentName;
 
-    @Excel(name = "工序")
-    @Size(max = 100, message = "工序长度不能超过100个字符")
+    @Excel(name = "工序名称", importAliases = {"工序"})
+    @Size(max = 100, message = "工序名称长度不能超过100个字符")
     private String planProcess;
 
     /** 工序业务字典展示标签，仅用于响应和导出。 */
@@ -79,7 +79,7 @@ public class SfSupplierWitnessPlan extends BaseEntity
     @Excel(name = "见证状态")
     private String witnessResultLabel;
 
-    @Excel(name = "供方")
+    @Excel(name = "供方名称", importAliases = {"供方"})
     @Size(max = 200, message = "供方长度不能超过200个字符")
     private String supplierName;
 
@@ -107,7 +107,7 @@ public class SfSupplierWitnessPlan extends BaseEntity
     @Size(max = 64, message = "采购条线负责人长度不能超过64个字符")
     private String purchaseOwnerName;
 
-    @Excel(name = "产品入库期", dateFormat = "yyyy-MM-dd")
+    @Excel(name = "产品入库日期", importAliases = {"产品入库期"}, dateFormat = "yyyy-MM-dd")
     @JsonDeserialize(using = FlexibleDateDeserializer.class)
     private Date productStorageDate;
 

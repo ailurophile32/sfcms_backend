@@ -34,8 +34,9 @@ class SfDocumentArchiveControllerCandidateTest
         RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
         ISfDocumentArchiveService service = mock(ISfDocumentArchiveService.class);
         when(service.countCandidatePlans("J-")).thenReturn(2L);
-        when(service.selectCandidatePlans("J-")).thenAnswer(invocation -> {
+        when(service.selectCandidatePlans("J-", null, "asc")).thenAnswer(invocation -> {
             var page = PageHelper.<SfDocumentArchiveCandidatePlan>getLocalPage();
+            assertEquals("", page.getOrderBy());
             page.setTotal(-1);
             page.add(new SfDocumentArchiveCandidatePlan());
             return page;
@@ -47,6 +48,6 @@ class SfDocumentArchiveControllerCandidateTest
         assertEquals(1, response.getRows().size());
         InOrder calls = inOrder(service);
         calls.verify(service).countCandidatePlans("J-");
-        calls.verify(service).selectCandidatePlans("J-");
+        calls.verify(service).selectCandidatePlans("J-", null, "asc");
     }
 }

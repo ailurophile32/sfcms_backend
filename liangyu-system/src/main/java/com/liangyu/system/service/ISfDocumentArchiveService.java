@@ -23,7 +23,8 @@ public interface ISfDocumentArchiveService
 
     long countCandidatePlans(String filter);
 
-    List<SfDocumentArchiveCandidatePlan> selectCandidatePlans(String filter);
+    /** 分页候选查询接受列键和方向，由服务端白名单生成 SQL 排序。 */
+    List<SfDocumentArchiveCandidatePlan> selectCandidatePlans(String filter, String orderByColumn, String isAsc);
 
     SfDocumentArchivePackage createFromInternalPlan(Long planId, Long actorId, String username, String displayName);
 

@@ -1,5 +1,7 @@
 package com.liangyu.system.service.impl;
 
+import com.liangyu.system.mapper.SysUserMapper;
+
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
@@ -44,6 +46,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -77,6 +80,9 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
 
     @Autowired
     private CurrentViewExportColumnTitleResolver currentViewExportColumnTitleResolver;
+
+    @Autowired
+    private SysUserMapper auditUserMapper;
 
     @Autowired
     private SfCnncQualityPlanChangeMapper changeMapper;
@@ -321,6 +327,7 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
             change -> formatCurrentViewDate(change.getCreateTime())));
         registry.put("remark", registeredColumn("remark", "备注", 240,
             SfCnncQualityPlanChange::getRemark));
+        CurrentViewAuditColumns.register("plan-cnnc-quality-plan-change", registry, auditUserMapper);
         return registry;
     }
 
@@ -401,6 +408,8 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
     }
 
     @Override
+    // 历史聚合在本次查询内复用实例读取，保留任务、日志、沟通记录的原有校验。
+    @Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
     public JSONObject selectWorkflowHistory(Long changeId)
     {
         SfCnncQualityPlanChange change = requireExisting(changeId);

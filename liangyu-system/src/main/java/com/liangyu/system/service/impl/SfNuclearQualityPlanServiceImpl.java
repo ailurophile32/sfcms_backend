@@ -53,6 +53,7 @@ import org.apache.poi.xwpf.usermodel.XWPFTable;
 import org.apache.poi.xwpf.usermodel.XWPFTableCell;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.http.HttpServletResponse;
@@ -518,6 +519,13 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         return enrichNuclearQualityPlanDetail(plan, userId);
     }
 
+    /** 保留详情同源的草稿归属校验，避免只读子资源先计算办理、撤回和终止权限。 */
+    @Override
+    public void checkNuclearQualityPlanReadAccess(Long planId, Long userId, String currentUsername)
+    {
+        assertDraftVisible(requireExisting(planId), userId, currentUsername);
+    }
+
     /** 补充详情派生信息；流程动作已在变更前完成授权，不在返回新状态时重复做草稿读权限判断。 */
     private SfNuclearQualityPlan enrichNuclearQualityPlanDetail(SfNuclearQualityPlan plan, Long userId)
     {
@@ -611,6 +619,8 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     }
 
     @Override
+    // 历史聚合在本次查询内复用实例读取，保留任务、日志、沟通记录的原有校验。
+    @Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
     public JSONObject selectWorkflowHistory(Long planId)
     {
         SfNuclearQualityPlan plan = requireExisting(planId);

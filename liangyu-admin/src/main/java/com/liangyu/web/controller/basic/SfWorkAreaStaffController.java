@@ -47,8 +47,10 @@ public class SfWorkAreaStaffController extends BaseController
     public TableDataInfo list(SfWorkAreaStaff workAreaStaff)
     {
         PageDomain pageDomain = TableSupport.buildPageRequest();
-        PageUtils.startPage(SfBusinessListOrderBy.resolveWorkAreaStaff(
+        // 仅将白名单排序写入查询，避免 PageHelper 对复杂 SQL 做排序解析。
+        workAreaStaff.getParams().put("pageOrderBy", SfBusinessListOrderBy.resolveWorkAreaStaff(
             pageDomain.getOrderByColumn(), pageDomain.getIsAsc()));
+        PageUtils.startPage("");
         List<SfWorkAreaStaff> list = workAreaStaffService.selectWorkAreaStaffList(workAreaStaff);
         return getDataTable(list);
     }

@@ -24,7 +24,7 @@ public class SfDocumentArchivePackage extends BaseEntity
 
     private Long packageId;
     private Long internalPlanId;
-    @Excel(name = "工号")
+    @Excel(name = "项目工号", importAliases = {"工号"})
     private String jobNo;
     @Excel(name = "项目名称")
     private String projectName;

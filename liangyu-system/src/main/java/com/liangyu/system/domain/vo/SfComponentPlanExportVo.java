@@ -24,7 +24,7 @@ public class SfComponentPlanExportVo
     @Excel(name = "计划年月")
     private String planMonth;
 
-    @Excel(name = "工号")
+    @Excel(name = "项目工号", importAliases = {"工号"})
     private String jobNo;
 
     @Excel(name = "产品类型")
@@ -33,10 +33,10 @@ public class SfComponentPlanExportVo
     @Excel(name = "参考图号")
     private String refDrawingNo;
 
-    @Excel(name = "部件")
+    @Excel(name = "部件名称", importAliases = {"部件"})
     private String componentName;
 
-    @Excel(name = "工序")
+    @Excel(name = "工序名称", importAliases = {"工序"})
     private String processName;
 
     @Excel(name = "开工日期", dateFormat = "yyyy-MM-dd")

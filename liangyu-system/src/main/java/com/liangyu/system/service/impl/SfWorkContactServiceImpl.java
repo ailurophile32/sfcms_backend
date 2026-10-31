@@ -1,5 +1,7 @@
 package com.liangyu.system.service.impl;
 
+import com.liangyu.system.mapper.SysUserMapper;
+
 import java.io.ByteArrayInputStream;
 import java.io.FilterInputStream;
 import java.io.File;
@@ -46,6 +48,7 @@ import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.usermodel.WorkbookFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import org.xml.sax.Attributes;
@@ -184,6 +187,9 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
     private CurrentViewExportColumnTitleResolver currentViewExportColumnTitleResolver;
 
     @Autowired
+    private SysUserMapper auditUserMapper;
+
+    @Autowired
     private SfWorkContactMapper workContactMapper;
 
     @Autowired
@@ -217,7 +223,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
     public Map<String, Object> selectWorkContactMeta()
     {
         Map<String, Object> meta = new LinkedHashMap<>();
-        meta.put("contactScopeOptions", List.of(option("厂内", FACTORY_SCOPE), option("供方", SUPPLIER_SCOPE)));
+        meta.put("contactScopeOptions", List.of(option("厂内", FACTORY_SCOPE), option("供方名称", SUPPLIER_SCOPE)));
         meta.put("problemCategoryOptions", List.of(
                 option("质量", 0), option("技术", 1), option("管理", 2), option("其他", 3)));
         meta.put("departmentOptions", selectActiveDepartmentOptions());
@@ -543,7 +549,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         registry.put("contactNo", registeredColumn("contactNo", "联系单编号", 180, SfWorkContact::getContactNo));
         registry.put("subject", registeredColumn("subject", "主题", 260, SfWorkContact::getSubject));
         registry.put("contactScope", registeredColumn("contactScope", "联系单范围", 110,
-            contact -> Objects.equals(contact.getContactScope(), FACTORY_SCOPE) ? "厂内" : "供方"));
+            contact -> Objects.equals(contact.getContactScope(), FACTORY_SCOPE) ? "厂内" : "供方名称"));
         registry.put("jobNo", registeredColumn("jobNo", "项目工号", 150, SfWorkContact::getJobNo));
         registry.put("projectName", registeredColumn("projectName", "项目名称", 180,
             SfWorkContact::getProjectName));
@@ -567,6 +573,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         registry.put("updateTime", registeredColumn("updateTime", "更新时间", 180,
             contact -> formatCurrentViewDate(contact.getUpdateTime())));
         registry.put("remark", registeredColumn("remark", "备注", 240, SfWorkContact::getRemark));
+        CurrentViewAuditColumns.register("work-contact-internal-contact", registry, auditUserMapper);
         return registry;
     }
 
@@ -648,6 +655,8 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
      * 约束：草稿不创建虚拟流程记录；任务仅返回历史展示所需字段。
      */
     @Override
+    // 历史聚合在本次查询内复用实例读取，保留任务、日志、沟通记录的原有校验。
+    @Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
     public JSONObject selectWorkflowHistory(Long contactId, String currentUsername, Long currentUserId)
     {
         SfWorkContact contact = workContactMapper.selectWorkContactById(contactId);
@@ -1576,18 +1585,22 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
                     result.errorCount += rowResult.errors.size();
                     for (CellError error : rowResult.errors)
                     {
-                        String columnName = columnName(error.columnKey());
+                        String standardName = columnName(error.columnKey());
+                        String columnName = new DataFormatter().formatCellValue(sheet.getRow(header.rowIndex)
+                            .getCell(header.columns.get(error.columnKey())));
+                        String reason = columnName.equals(standardName) ? error.message()
+                            : columnName + "（统一名称：" + standardName + "）：" + error.message();
                         String originalValue = readText(row, header.columns.get(error.columnKey()));
                         // 响应只保留可读数量；错误文件仍标注全部字段，汇总数也不受截断影响。
                         if (result.responseErrors.size() < MAX_RESPONSE_ERRORS)
                         {
                             result.responseErrors.add(importError(sheet.getSheetName(), rowIndex + 1,
                                 error.columnKey(), header.columns.get(error.columnKey()) + 1, columnName,
-                                originalValue, error.message(), rowResult.contact.getJobNo()));
+                                originalValue, reason, rowResult.contact.getJobNo()));
                         }
                         result.errorMarks.add(new ErrorMark(sheet.getSheetName(), rowIndex,
                             header.columns.get(error.columnKey()), header.rowIndex, header.lastColumnIndex,
-                            buildErrorExplanation(columnName, originalValue, error.message())));
+                            buildErrorExplanation(columnName, originalValue, reason)));
                     }
                 }
                 else
@@ -1992,10 +2005,13 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
             for (int columnIndex = 0; columnIndex < row.getLastCellNum(); columnIndex++)
             {
                 String name = normalizeHeader(formatter.formatCellValue(row.getCell(columnIndex)));
-                String key = IMPORT_HEADERS.get(name);
+                String key = IMPORT_HEADERS.get("工号".equals(name) ? "项目工号" : name);
                 if (key != null)
                 {
-                    header.columns.putIfAbsent(key, columnIndex);
+                    if (header.columns.putIfAbsent(key, columnIndex) != null)
+                    {
+                        throw new ServiceException("导入表头重复：" + name);
+                    }
                 }
             }
             if (header.columns.keySet().containsAll(expectedKeys))
@@ -3054,7 +3070,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         SfWorkContactExportVo row = new SfWorkContactExportVo();
         row.setContactNo(contact.getContactNo());
         row.setSubject(contact.getSubject());
-        row.setContactScope(Objects.equals(contact.getContactScope(), FACTORY_SCOPE) ? "厂内" : "供方");
+        row.setContactScope(Objects.equals(contact.getContactScope(), FACTORY_SCOPE) ? "厂内" : "供方名称");
         row.setJobNo(contact.getJobNo());
         row.setProjectName(contact.getProjectName());
         row.setProblemCategory(problemCategoryName(contact.getProblemCategory()));

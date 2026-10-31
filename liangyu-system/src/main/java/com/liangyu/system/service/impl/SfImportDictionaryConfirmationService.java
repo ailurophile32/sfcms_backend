@@ -42,11 +42,11 @@ public class SfImportDictionaryConfirmationService
     private static final Map<String, List<Field>> FIELDS = Map.of(
         "agreement", List.of(new Field("监造协议/ITP/MQCP签订情况", "agreement_status", List.of("监造协议/ITP/MQCP签订情况")),
             new Field("监理方", "supervisor_party", List.of("监理方"))),
-        "component", List.of(new Field("工序简述", "plan_process", List.of("工序简述", "工序")),
+        "component", List.of(new Field("工序名称", "plan_process", List.of("工序名称", "工序简述", "工序", "作业计划工序")),
             new Field("工区", "work_area", List.of("工区"))),
-        "dispatch", List.of(new Field("工序", "plan_process", List.of("工序")),
-            new Field("执行工区", "work_area", List.of("执行工区"))),
-        "supplier", List.of(new Field("工序", "customer_witness_process", List.of("工序")),
+        "dispatch", List.of(new Field("工序名称", "plan_process", List.of("工序名称", "工序", "作业计划工序")),
+            new Field("工区", "work_area", List.of("工区", "执行工区"))),
+        "supplier", List.of(new Field("工序名称", "customer_witness_process", List.of("工序名称", "工序", "作业计划工序", "作业工序")),
             new Field("见证点", "customer_witness_point", List.of("见证点"))));
 
     @Autowired
@@ -189,7 +189,8 @@ public class SfImportDictionaryConfirmationService
             String header = StringUtils.trimToEmpty(formatter.formatCellValue(row.getCell(i)))
                 .replace("*", "").replace("＊", "").replaceAll("\\s+", "");
             for (Field field : fields)
-                if (field.aliases.contains(header)) columns.putIfAbsent(field, i);
+                if (field.aliases.contains(header) && columns.putIfAbsent(field, i) != null)
+                    throw new ServiceException("导入表头重复：" + header + "（统一名称：" + field.name + "）");
         }
         return columns;
     }

@@ -139,7 +139,8 @@
         group by t.scope, t.category, t.stat_month, t.product_class
     </select>
 
-    <select id="selectWorkContactList" parameterType="com.liangyu.system.domain.SfWorkContact" resultMap="SfWorkContactResult">
+    <!-- 分页与原生 COUNT 复用完整查询主体，避免 PageHelper 解析复杂 SQL，保留筛选和数据范围。 -->
+    <sql id="selectWorkContactListRows">
         <include refid="selectWorkContactListVo" />
         <where>
             c.del_flag = '0'
@@ -237,6 +238,14 @@
                 and i.instance_id is not null and i.create_time &lt; #{params.submitEndExclusive}
             </if>
         </where>
+    </sql>
+
+    <select id="selectWorkContactList_COUNT" resultType="long">
+        select count(*) from (<include refid="selectWorkContactListRows"/>) counted
+    </select>
+
+    <select id="selectWorkContactList" parameterType="com.liangyu.system.domain.SfWorkContact" resultMap="SfWorkContactResult">
+        <include refid="selectWorkContactListRows"/>
         order by
         <choose>
             <when test="params.exportOrderByColumn == 'contactNo'">c.contact_no</when>

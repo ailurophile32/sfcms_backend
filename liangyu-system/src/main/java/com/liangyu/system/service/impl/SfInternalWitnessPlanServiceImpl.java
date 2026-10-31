@@ -23,6 +23,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
@@ -80,6 +81,7 @@ import com.liangyu.system.mapper.SysUserMapper;
 import com.liangyu.system.mapper.SysWorkflowTaskMapper;
 import com.liangyu.system.service.ISfDictDataService;
 import com.liangyu.system.service.ISfInternalWitnessPlanService;
+import com.liangyu.system.service.ISfSupervisionAgreementService;
 import com.liangyu.system.service.ISysNotificationService;
 import com.liangyu.system.service.ISysWorkflowInstanceService;
 import com.liangyu.system.utils.JobNoCapacityParser;
@@ -153,6 +155,10 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
 
     @Autowired
     private SfSupervisionAgreementMapper supervisionAgreementMapper;
+
+    /** 厂内见证计划工号变化会改变监造协议的见证计划分解情况。 */
+    @Autowired
+    private ISfSupervisionAgreementService supervisionAgreementService;
 
     @Autowired
     private SysUserMapper sysUserMapper;
@@ -421,10 +427,10 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             Map<String, String> witnessPointLabels)
     {
         Map<String, CurrentViewExcelExporter.Column<SfInternalWitnessPlan>> registry = new LinkedHashMap<>();
-        registry.put("jobNo", registeredColumn("jobNo", "工号", 150, SfInternalWitnessPlan::getJobNo));
+        registry.put("jobNo", registeredColumn("jobNo", "项目工号", 150, SfInternalWitnessPlan::getJobNo));
         registry.put("capacityMw", registeredColumn("capacityMw", "容量值", 110,
             plan -> plan.getCapacityMw() == null ? "未分类" : plan.getCapacityMw() + "MW"));
-        registry.put("projectName", registeredColumn("projectName", "项目", 140,
+        registry.put("projectName", registeredColumn("projectName", "项目名称", 140,
             SfInternalWitnessPlan::getProjectName));
         registry.put("productType", registeredColumn("productType", "产品类型", 130,
             SfInternalWitnessPlan::getProductType));
@@ -432,7 +438,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             plan -> dictLabel(planBasisLabels, plan.getPlanBasis())));
         registry.put("componentName", registeredColumn("componentName", "部件名称", 160,
             SfInternalWitnessPlan::getComponentName));
-        registry.put("planProcessValue", registeredColumn("planProcessValue", "工序", 180,
+        registry.put("planProcessValue", registeredColumn("planProcessValue", "工序名称", 180,
             plan -> firstNotBlank(plan.getPlanProcessName(), dictLabel(processLabels, planProcessValue(plan)))));
         registry.put("witnessPointValue", registeredColumn("witnessPointValue", "见证点", 320,
             plan -> firstNotBlank(plan.getWitnessPointName(), dictLabel(witnessPointLabels, witnessPointValue(plan)))));
@@ -454,7 +460,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             SfInternalWitnessPlan::getPlanStatusLabel));
         registry.put("workAreaValue", registeredColumn("workAreaValue", "工区", 130,
             plan -> org.apache.commons.lang3.StringUtils.defaultIfBlank(plan.getWorkAreaName(), plan.getWorkAreaValue())));
-        registry.put("planFinishDate", registeredColumn("planFinishDate", "计划完成日期", 140,
+        registry.put("planFinishDate", registeredColumn("planFinishDate", "计划完工日期", 140,
             plan -> formatExportDate(plan.getPlanFinishDate())));
         registry.put("witnessResult", registeredColumn("witnessResult", "见证结果", 140,
             plan -> org.apache.commons.lang3.StringUtils.defaultIfBlank(plan.getWitnessResultLabel(),
@@ -480,6 +486,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         registry.put("onlineFlowFlag", registeredColumn("onlineFlowFlag", "线上流程", 110,
             plan -> org.apache.commons.lang3.StringUtils.defaultIfBlank(plan.getOnlineFlowLabel(),
                 Integer.valueOf(1).equals(plan.getOnlineFlowFlag()) ? "是" : "否")));
+        CurrentViewAuditColumns.register("plan-internal-witness-plan", registry, sysUserMapper);
         return registry;
     }
 
@@ -884,6 +891,8 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     }
 
     @Override
+    // 历史聚合在本次查询内复用实例读取，保留任务、日志、沟通记录的原有校验。
+    @Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
     public JSONObject selectWorkflowHistory(Long planId)
     {
         SfInternalWitnessPlan plan = requireExisting(planId);
@@ -1006,6 +1015,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         if (rows > 0)
         {
             notificationService.syncInternalWitnessPlan(plan.getPlanId());
+            supervisionAgreementService.refreshDecomposeStatusByJobNos(Arrays.asList(plan.getJobNo()));
         }
         return rows;
     }
@@ -1057,6 +1067,8 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         if (rows > 0)
         {
             notificationService.syncInternalWitnessPlan(plan.getPlanId());
+            supervisionAgreementService.refreshDecomposeStatusByJobNos(
+                Arrays.asList(current.getJobNo(), plan.getJobNo()));
         }
         return rows;
     }
@@ -1067,10 +1079,12 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     {
         requireIds(planIds, "请选择要删除的厂内见证计划");
         List<Long> draftWorkflowInstanceIds = new ArrayList<>();
+        Set<String> affectedJobNos = new HashSet<>();
         for (Long planId : planIds)
         {
             SfInternalWitnessPlan plan = requireLockedExisting(planId);
             validateDeleteState(plan, draftWorkflowInstanceIds);
+            affectedJobNos.add(plan.getJobNo());
         }
         deleteDraftWorkflowInstances(draftWorkflowInstanceIds);
         int rows = internalWitnessPlanMapper.softDeleteInternalWitnessPlanByIds(planIds, operName);
@@ -1078,6 +1092,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         {
             notificationService.syncInternalWitnessPlan(planId);
         }
+        supervisionAgreementService.refreshDecomposeStatusByJobNos(affectedJobNos);
         return rows;
     }
 
@@ -1467,7 +1482,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         }
         if (StringUtils.isBlank(template.getComponentName()))
         {
-            missing.add("部件");
+            missing.add("部件名称");
         }
         if (StringUtils.isBlank(template.getWitnessPointValue()))
         {
@@ -1475,7 +1490,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         }
         if (StringUtils.isBlank(template.getPlanProcessValue()))
         {
-            missing.add("工序");
+            missing.add("工序名称");
         }
         return String.join("、", missing);
     }
@@ -1770,6 +1785,11 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     public List<SfInternalWitnessPlan> selectAgreementPointOptions(Long agreementId)
     {
         SfSupervisionAgreement agreement = requireAgreementById(agreementId);
+        // 监造协议工号允许为空，但厂内见证计划工号必填，空工号协议不能作为生成来源。
+        if (StringUtils.isBlank(agreement.getFactoryJobNoCapacity()))
+        {
+            throw new ServiceException("监造协议未维护厂内工号及容量，请先补填");
+        }
         String productType = StringUtils.trimToEmpty(agreement.getProductType());
         if (StringUtils.isBlank(productType))
         {
@@ -3310,7 +3330,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
                 !isUnmatchedNuclear && Objects.equals(plan.getSourceType(), SfInternalWitnessPlanSourceType.NUCLEAR_PLAN.getCode()));
         if (StringUtils.isBlank(plan.getJobNo()))
         {
-            throw new ServiceException("工号不能为空");
+            throw new ServiceException("项目工号不能为空");
         }
         if (!isUnmatchedNuclear && StringUtils.isBlank(plan.getWitnessPointValue()))
         {
@@ -3453,7 +3473,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         DictSnapshot workArea = resolvePlanSnapshot(WORK_AREA_DICT, workAreaInput,
                 plan.getWorkAreaName(), "工区", strict && StringUtils.isNotBlank(workAreaInput));
         applyWorkAreaSnapshot(plan, workArea);
-        DictSnapshot process = resolvePlanSnapshot(PLAN_PROCESS_DICT, processInput, plan.getPlanProcessName(), "工序", strict);
+        DictSnapshot process = resolvePlanSnapshot(PLAN_PROCESS_DICT, processInput, plan.getPlanProcessName(), "工序名称", strict);
         applyPlanProcessSnapshot(plan, process);
         boolean witnessStrict = strict && (!nuclearSource || StringUtils.isNotBlank(witnessInput));
         DictSnapshot witness = resolvePlanSnapshot(WITNESS_POINT_DICT, witnessInput, plan.getWitnessPointName(),

@@ -428,8 +428,7 @@ public class ExcelUtil<T>
                 Cell cell = heard.getCell(i);
                 if (StringUtils.isNotNull(cell))
                 {
-                    String value = this.getCellValue(heard, i).toString();
-                    cellMap.put(value, i);
+                    putImportHeader(cellMap, this.getCellValue(heard, i).toString(), i);
                 }
             }
             // 有数据时才处理 得到类的所有field.
@@ -628,10 +627,41 @@ public class ExcelUtil<T>
                 Cell cell = header.getCell(i);
                 if (StringUtils.isNotNull(cell))
                 {
-                    cellMap.put(this.getCellValue(header, i).toString(), i);
+                    putImportHeader(cellMap, this.getCellValue(header, i).toString(), i);
                 }
             }
             assertRequiredImportHeaders(cellMap, Arrays.asList(requiredHeaders));
+        }
+    }
+
+    /**
+     * 在当前实体声明的别名范围内识别旧模板；不修改用户工作簿，也不跨菜单猜测同义字段。
+     *
+     * @param originalName 用户文件的表头
+     * @return 注解中的标准标题，未声明的标题保持原样
+     */
+    public String resolveImportHeaderName(String originalName)
+    {
+        String name = StringUtils.trimToEmpty(originalName);
+        for (Object[] objects : getFields())
+        {
+            Excel attr = (Excel) objects[1];
+            if (attr.name().equals(name) || Arrays.asList(attr.importAliases()).contains(name))
+            {
+                return attr.name();
+            }
+        }
+        return name;
+    }
+
+    /** 同一业务列的新旧表头同时出现时拒绝导入，避免后出现的值静默覆盖。 */
+    private void putImportHeader(Map<String, Integer> headers, String originalName, int columnIndex)
+    {
+        String name = resolveImportHeaderName(originalName);
+        boolean businessColumn = getFields().stream().anyMatch(objects -> name.equals(((Excel) objects[1]).name()));
+        if (StringUtils.isNotEmpty(name) && headers.putIfAbsent(name, columnIndex) != null && businessColumn)
+        {
+            throw new UtilException("导入表头重复：" + originalName + "（统一名称：" + name + "）");
         }
     }
 

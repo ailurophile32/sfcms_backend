@@ -125,6 +125,21 @@ class SfNuclearQualityPlanDraftVisibilityServiceTest
     }
 
     @Test
+    void childResourceGuardKeepsDraftOwnershipWithoutLoadingWorkflowDetails()
+    {
+        plans.put(1L, plan(1L, 0, "bob"));
+        plans.put(2L, plan(2L, 0, "alice"));
+        plans.put(3L, plan(3L, 1, "bob"));
+        ServiceException denied = assertThrows(ServiceException.class,
+                () -> service.checkNuclearQualityPlanReadAccess(1L, 1L, "alice"));
+        assertEquals("无权查看该核电质量计划草稿", denied.getMessage());
+        service.checkNuclearQualityPlanReadAccess(2L, 1L, "alice");
+        service.checkNuclearQualityPlanReadAccess(3L, 1L, "alice");
+        assertThrows(ServiceException.class,
+                () -> service.checkNuclearQualityPlanReadAccess(999L, 1L, "alice"));
+    }
+
+    @Test
     void copyRejectsAnotherUsersDraft()
     {
         plans.put(1L, plan(1L, 0, "bob"));

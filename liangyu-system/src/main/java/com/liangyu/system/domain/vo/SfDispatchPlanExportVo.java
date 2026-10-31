@@ -34,16 +34,16 @@ public class SfDispatchPlanExportVo
     @Excel(name = "生产调度计划明细ID", cellType = ColumnType.NUMERIC)
     private Long detailId;
 
-    @Excel(name = "工号")
+    @Excel(name = "项目工号", importAliases = {"工号"})
     private String jobNo;
 
     @Excel(name = "产品类型")
     private String productType;
 
-    @Excel(name = "部件")
+    @Excel(name = "部件名称", importAliases = {"部件"})
     private String productionLine;
 
-    @Excel(name = "工序")
+    @Excel(name = "工序名称", importAliases = {"工序"})
     private String processName;
 
     @Excel(name = "计划开始日期", dateFormat = "yyyy-MM-dd")
@@ -55,6 +55,6 @@ public class SfDispatchPlanExportVo
     @Excel(name = "厂内见证计划状态")
     private String witnessPlanStatus;
 
-    @Excel(name = "执行工区")
+    @Excel(name = "工区", importAliases = {"执行工区"})
     private String workArea;
 }

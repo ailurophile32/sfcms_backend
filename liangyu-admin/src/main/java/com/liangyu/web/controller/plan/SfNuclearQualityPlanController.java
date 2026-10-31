@@ -51,17 +51,19 @@ public class SfNuclearQualityPlanController extends BaseController
     @GetMapping("/list")
     public TableDataInfo list(SfNuclearQualityPlan plan)
     {
-        startNuclearQualityPlanListPage();
+        startNuclearQualityPlanListPage(plan);
         List<SfNuclearQualityPlan> list = planService.selectNuclearQualityPlanList(plan, SecurityUtils.getUserId());
         return getDataTable(list);
     }
 
-    private void startNuclearQualityPlanListPage()
+    private void startNuclearQualityPlanListPage(SfNuclearQualityPlan plan)
     {
         PageDomain pageDomain = TableSupport.buildPageRequest();
         String orderBy = SfNuclearQualityPlanOrderBy.resolveListOrderBy(
                 pageDomain.getOrderByColumn(), pageDomain.getIsAsc());
-        PageUtils.startPage(orderBy);
+        // 覆盖客户端内部参数；排序由 Mapper 输出，避免分页插件再次解析。
+        plan.getParams().put("pageOrderBy", orderBy);
+        PageUtils.startPage("");
     }
 
     /** 返回质量计划页面所需模板和业务选项。 */
@@ -96,7 +98,7 @@ public class SfNuclearQualityPlanController extends BaseController
     @GetMapping("/{planId}/workflowHistory")
     public AjaxResult workflowHistory(@PathVariable Long planId)
     {
-        planService.selectNuclearQualityPlanById(planId, SecurityUtils.getUserId(), getUsername());
+        planService.checkNuclearQualityPlanReadAccess(planId, SecurityUtils.getUserId(), getUsername());
         return success(planService.selectWorkflowHistory(planId));
     }
 
@@ -105,7 +107,7 @@ public class SfNuclearQualityPlanController extends BaseController
     @GetMapping("/{planId}/editRecords")
     public TableDataInfo editRecords(@PathVariable Long planId)
     {
-        planService.selectNuclearQualityPlanById(planId, SecurityUtils.getUserId(), getUsername());
+        planService.checkNuclearQualityPlanReadAccess(planId, SecurityUtils.getUserId(), getUsername());
         PageDomain pageDomain = TableSupport.buildPageRequest();
         PageUtils.startPage(SfNuclearQualityPlanOrderBy.resolveEditRecordOrderBy(
                 pageDomain.getOrderByColumn(), pageDomain.getIsAsc()));
@@ -117,7 +119,7 @@ public class SfNuclearQualityPlanController extends BaseController
     @GetMapping("/{planId}/editRecords/{recordId}")
     public AjaxResult editRecord(@PathVariable Long planId, @PathVariable Long recordId)
     {
-        planService.selectNuclearQualityPlanById(planId, SecurityUtils.getUserId(), getUsername());
+        planService.checkNuclearQualityPlanReadAccess(planId, SecurityUtils.getUserId(), getUsername());
         return success(planService.selectEditRecord(planId, recordId));
     }
 
@@ -169,7 +171,7 @@ public class SfNuclearQualityPlanController extends BaseController
     @GetMapping("/{planId}/versions")
     public TableDataInfo versions(@PathVariable Long planId)
     {
-        planService.selectNuclearQualityPlanById(planId, SecurityUtils.getUserId(), getUsername());
+        planService.checkNuclearQualityPlanReadAccess(planId, SecurityUtils.getUserId(), getUsername());
         PageDomain pageDomain = TableSupport.buildPageRequest();
         PageUtils.startPage(SfNuclearQualityPlanOrderBy.resolveVersionOrderBy(
                 pageDomain.getOrderByColumn(), pageDomain.getIsAsc()));

@@ -284,7 +284,6 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             agreement_status = #{agreementStatus},
             supervisor_party = #{supervisorParty},
             supervisors = #{supervisors},
-            decompose_status = #{decomposeStatus},
             owner_names = #{ownerNames},
             has_ab_witness = CAST(#{hasAbWitness} AS text),
             internal_witness_count = #{internalWitnessCount},
@@ -306,6 +305,59 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         set del_flag = CAST(agreement_id AS text),
             update_by = #{updateBy},
             update_time = (date_trunc('second',clock_timestamp())::timestamp)
+        where del_flag = '0'
+          and agreement_id in
+        <foreach collection="agreementIds" item="agreementId" open="(" separator="," close=")">
+            #{agreementId}
+        </foreach>
+    </update>
+
+    <!-- 分解情况由系统计算：工号非空且出现在有效生产调度明细（父计划也有效）或有效厂内见证计划中即为已分解。 -->
+    <sql id="decomposeStatusChangeColumns">
+        select t.agreement_id, t.decompose_status
+        from (
+            select a.agreement_id,
+                   a.decompose_status as current_status,
+                   case when a.factory_job_no_capacity is not null and a.factory_job_no_capacity != '' and (
+                            exists (
+                                select 1
+                                from sf_dispatch_plan_detail d
+                                inner join sf_dispatch_plan p on p.plan_id = d.plan_id and p.del_flag = '0'
+                                where d.del_flag = '0'
+                                  and d.job_no = a.factory_job_no_capacity)
+                            or exists (
+                                select 1
+                                from sf_internal_witness_plan w
+                                where w.del_flag = '0'
+                                  and w.job_no = a.factory_job_no_capacity))
+                        then CAST(#{decomposedStatus} AS text) else CAST(#{undecomposedStatus} AS text) end as decompose_status
+            from sf_supervision_agreement a
+            where a.del_flag = '0'
+    </sql>
+
+    <select id="selectDecomposeStatusChangesByJobNos" resultMap="SfSupervisionAgreementResult">
+        <include refid="decomposeStatusChangeColumns"/>
+              and a.factory_job_no_capacity in
+            <foreach collection="jobNos" item="jobNo" open="(" separator="," close=")">
+                #{jobNo}
+            </foreach>
+        ) t
+        where t.current_status is distinct from t.decompose_status
+    </select>
+
+    <select id="selectDecomposeStatusChangesByAgreementIds" resultMap="SfSupervisionAgreementResult">
+        <include refid="decomposeStatusChangeColumns"/>
+              and a.agreement_id in
+            <foreach collection="agreementIds" item="agreementId" open="(" separator="," close=")">
+                #{agreementId}
+            </foreach>
+        ) t
+        where t.current_status is distinct from t.decompose_status
+    </select>
+
+    <update id="updateDecomposeStatusByIds">
+        update sf_supervision_agreement
+        set decompose_status = #{decomposeStatus}
         where del_flag = '0'
           and agreement_id in
         <foreach collection="agreementIds" item="agreementId" open="(" separator="," close=")">

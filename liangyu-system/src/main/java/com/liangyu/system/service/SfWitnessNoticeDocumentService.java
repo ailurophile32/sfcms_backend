@@ -137,6 +137,8 @@ public class SfWitnessNoticeDocumentService
             applyDocumentLayout(document, table);
             setCenteredCellText(table.getRow(0).getCell(1), text(notice.getProjectName()));
             setCenteredCellText(table.getRow(0).getCell(3), MANUFACTURER);
+            // 模板原“产品”单元格实际承载部件快照，统一标签但保留取值与布局。
+            setCenteredCellText(table.getRow(1).getCell(0), "部件名称");
             setCenteredCellText(table.getRow(1).getCell(1), text(notice.getComponentName()));
             setCenteredCellText(table.getRow(1).getCell(3), "");
             setCenteredCellText(table.getRow(2).getCell(1), RECIPIENT);
@@ -347,18 +349,19 @@ public class SfWitnessNoticeDocumentService
         cell.addParagraph();
         if (signers.isEmpty())
         {
-            fillSignatureLine(cell.addParagraph(), role, null, date, firstSignatureSpacing);
+            fillSignatureLine(cell.addParagraph(), role, null, date, firstSignatureSpacing, "通知内容".equals(title) ? "提前通知日期" : "日期");
             return;
         }
         for (int index = 0; index < signers.size(); index++)
         {
             fillSignatureLine(cell.addParagraph(), role, signers.get(index), date,
-                    index == 0 ? firstSignatureSpacing : 0);
+                    index == 0 ? firstSignatureSpacing : 0, "通知内容".equals(title) ? "提前通知日期" : "日期");
         }
     }
 
+    /** 日期标签区分提前通知安排与其他签字日期，日期取值和签名布局保持原有规则。 */
     private void fillSignatureLine(XWPFParagraph paragraph, String role, Signer signer, String date,
-            int spacingBefore) throws IOException
+            int spacingBefore, String dateLabel) throws IOException
     {
         paragraph.setSpacingAfter(0);
         paragraph.setSpacingBefore(spacingBefore);
@@ -382,7 +385,7 @@ public class SfWitnessNoticeDocumentService
             }
         }
         paragraph.createRun().addTab();
-        createTextRun(paragraph, "日期：" + date, true);
+        createTextRun(paragraph, dateLabel + "：" + date, true);
     }
 
     private void addDateTab(XWPFParagraph paragraph)

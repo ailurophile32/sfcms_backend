@@ -1,5 +1,7 @@
 package com.liangyu.system.service.impl;
 
+import com.liangyu.system.mapper.SysUserMapper;
+
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -88,13 +90,13 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
 
     private static final String INSTRUCTION_SHEET_NAME = "填写说明";
 
-    private static final int CURRENT_IMPORT_TEMPLATE_VERSION = 1;
+    private static final int CURRENT_IMPORT_TEMPLATE_VERSION = 2;
 
     private static final int LEGACY_IMPORT_TEMPLATE_VERSION = 1;
 
-    private static final Set<Integer> SUPPORTED_IMPORT_TEMPLATE_VERSIONS = Set.of(1);
+    private static final Set<Integer> SUPPORTED_IMPORT_TEMPLATE_VERSIONS = Set.of(1, 2);
 
-    private static final String CURRENT_IMPORT_TEMPLATE_UPDATE_DATE = "2026-10-19";
+    private static final String CURRENT_IMPORT_TEMPLATE_UPDATE_DATE = "2026-10-30";
 
     /** 文件名与模板内“模板版本”共用同一版本号，避免两处版本不一致。 */
     private static final String CURRENT_IMPORT_TEMPLATE_FILE_NAME =
@@ -128,6 +130,9 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
 
     @Autowired
     private CurrentViewExportColumnTitleResolver currentViewExportColumnTitleResolver;
+
+    @Autowired
+    private SysUserMapper auditUserMapper;
 
     @Autowired
     private SfWitnessPointTemplateMapper templateMapper;
@@ -419,9 +424,9 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
             SfWitnessPointTemplate::getComponentName));
         registry.put("witnessPointValue", registeredColumn("witnessPointValue", "见证点", 190,
             template -> firstNotBlank(template.getWitnessPointName(), dictLabel(labels.witnessPoints(), template.getWitnessPointValue()))));
-        registry.put("planProcessValue", registeredColumn("planProcessValue", "作业计划工序", 220,
+        registry.put("planProcessValue", registeredColumn("planProcessValue", "工序名称", 220,
             template -> firstNotBlank(template.getPlanProcessName(), dictLabel(labels.planProcesses(), template.getPlanProcessValue()))));
-        registry.put("matchOffset", registeredColumn("matchOffset", "匹配修正", 100,
+        registry.put("matchOffset", registeredColumn("matchOffset", "匹配修正天数", 100,
             template -> matchOffsetLabel(template.getMatchOffset())));
         registry.put("updateTime", registeredColumn("updateTime", "更新时间", 160,
             template -> formatDate(template.getUpdateTime())));
@@ -429,6 +434,7 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
             template -> formatDate(template.getCreateTime())));
         registry.put("remark", registeredColumn("remark", "备注", 240,
             SfWitnessPointTemplate::getRemark));
+        CurrentViewAuditColumns.register("basic-witness-template", registry, auditUserMapper);
         return registry;
     }
 
@@ -524,7 +530,7 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
     {
         DictContext workAreas = loadDictContext(WORK_AREA_DICT, "工区");
         DictContext witnessPoints = loadDictContext(WITNESS_POINT_DICT, "见证点");
-        DictContext planProcesses = loadDictContext(PLAN_PROCESS_DICT, "作业计划工序");
+        DictContext planProcesses = loadDictContext(PLAN_PROCESS_DICT, "工序名称");
         return new ExportLabelContext(dictLabelMap(workAreas.items), dictLabelMap(witnessPoints.items),
             dictLabelMap(planProcesses.items));
     }
@@ -940,7 +946,7 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         }
         DictContext workAreas = loadDictContext(WORK_AREA_DICT, "工区");
         DictContext witnessPoints = loadDictContext(WITNESS_POINT_DICT, "见证点");
-        DictContext planProcesses = loadDictContext(PLAN_PROCESS_DICT, "作业计划工序");
+        DictContext planProcesses = loadDictContext(PLAN_PROCESS_DICT, "工序名称");
         template.setWorkAreaValue(matchRequiredDictValue(template.getWorkAreaValue(), workAreas, "工区"));
         template.setWorkAreaName(firstNotBlank(template.getWorkAreaName(), dictLabel(workAreas, template.getWorkAreaValue())));
         if (StringUtils.isBlank(template.getComponentName()))
@@ -953,7 +959,7 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         }
         if (StringUtils.isBlank(template.getPlanProcessValue()))
         {
-            throw new ServiceException("作业计划工序不能为空");
+            throw new ServiceException("工序名称不能为空");
         }
         template.setIsNuclear(normalizeBusinessYesNo(template.getIsNuclear(), "是否核电"));
         if (template.getMatchOffset() == null)
@@ -969,7 +975,7 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         template.setWitnessPointName(firstNotBlank(template.getWitnessPointName(),
             dictLabel(witnessPoints, template.getWitnessPointValue())));
         template.setPlanProcessValue(matchRequiredDictValue(template.getPlanProcessValue(),
-            planProcesses, "作业计划工序"));
+            planProcesses, "工序名称"));
         template.setPlanProcessName(firstNotBlank(template.getPlanProcessName(),
             dictLabel(planProcesses, template.getPlanProcessValue())));
     }
@@ -1008,7 +1014,7 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         ImportParseResult result = new ImportParseResult();
         DictContext workAreas = loadDictContext(WORK_AREA_DICT, "工区");
         DictContext witnessPoints = loadDictContext(WITNESS_POINT_DICT, "见证点");
-        DictContext planProcesses = loadDictContext(PLAN_PROCESS_DICT, "作业计划工序");
+        DictContext planProcesses = loadDictContext(PLAN_PROCESS_DICT, "工序名称");
         Set<List<String>> importMatchKeys = new HashSet<>();
         try (InputStream inputStream = file.getInputStream(); Workbook workbook = WorkbookFactory.create(inputStream))
         {
@@ -1062,7 +1068,13 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
                 catch (ImportRowException e)
                 {
                     result.skippedRows++;
-                    addError(result.errors, sheet.getSheetName(), i + 1, e.field, e.getMessage(), header);
+                    Integer columnIndex = findImportColumnIndex(header, e.field);
+                    String originalName = columnIndex == null ? e.field : new DataFormatter().formatCellValue(
+                        sheet.getRow(header.get("_row")).getCell(columnIndex));
+                    String reason = originalName.equals(e.field) ? e.getMessage()
+                        : originalName + "（统一名称：" + e.field + "）：" + e.getMessage();
+                    addError(result.errors, sheet.getSheetName(), i + 1, e.field, reason, header);
+                    result.errors.get(result.errors.size() - 1).put("columnName", originalName);
                 }
             }
         }
@@ -1125,7 +1137,10 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         {
             if (entry.getValue().contains(text))
             {
-                header.putIfAbsent(entry.getKey(), columnIndex);
+                if (header.putIfAbsent(entry.getKey(), columnIndex) != null)
+                {
+                    throw new ServiceException("导入表头重复：" + text + "（统一名称：" + entry.getValue().get(0) + "）");
+                }
                 return;
             }
         }
@@ -1141,11 +1156,11 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         Map<String, List<String>> headers = new LinkedHashMap<>();
         headers.put("productType", List.of("产品类型"));
         headers.put("isNuclear", List.of("是否核电"));
-        headers.put("workArea", List.of("工区"));
-        headers.put("componentName", List.of("部件名称"));
+        headers.put("workArea", List.of("工区", "执行工区"));
+        headers.put("componentName", List.of("部件名称", "部件", "见证部件", "见证部件名称"));
         headers.put("witnessPoint", List.of("见证点"));
-        headers.put("planProcess", List.of("作业计划工序"));
-        headers.put("matchOffset", List.of("匹配修正"));
+        headers.put("planProcess", List.of("工序名称", "作业计划工序", "工序", "作业工序"));
+        headers.put("matchOffset", List.of("匹配修正天数", "匹配修正"));
         return headers;
     }
 
@@ -1211,12 +1226,12 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         template.setWorkAreaName(dictLabel(workAreas, workAreaValue));
         template.setComponentName(readRequiredText(row, header.get("componentName"), "部件名称"));
         String witnessPoint = readRequiredText(row, header.get("witnessPoint"), "见证点");
-        String planProcess = readRequiredText(row, header.get("planProcess"), "作业计划工序");
-        template.setMatchOffset(readRequiredInteger(row, header.get("matchOffset"), "匹配修正"));
+        String planProcess = readRequiredText(row, header.get("planProcess"), "工序名称");
+        template.setMatchOffset(readRequiredInteger(row, header.get("matchOffset"), "匹配修正天数"));
         assertImportDictNotDisabled(witnessPoint, witnessPoints, "见证点");
         template.setWitnessPointValue(witnessPoint);
         validateImportTemplate(template, templateVersion);
-        String planProcessValue = resolveImportDictValue(planProcess, planProcesses, "作业计划工序", operName, result);
+        String planProcessValue = resolveImportDictValue(planProcess, planProcesses, "工序名称", operName, result);
         template.setPlanProcessValue(planProcessValue);
         template.setPlanProcessName(firstNotBlank(dictLabel(planProcesses, planProcessValue), planProcess));
         normalize(template);
@@ -1236,7 +1251,7 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         }
         if (template.getMatchOffset() < MIN_MATCH_OFFSET || template.getMatchOffset() > MAX_MATCH_OFFSET)
         {
-            throw new ImportRowException("匹配修正",
+            throw new ImportRowException("匹配修正天数",
                 "匹配修正天数应在" + MIN_MATCH_OFFSET + "至" + MAX_MATCH_OFFSET + "之间");
         }
     }

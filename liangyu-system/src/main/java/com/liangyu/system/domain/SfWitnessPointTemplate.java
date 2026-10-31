@@ -70,12 +70,12 @@ public class SfWitnessPointTemplate extends BaseEntity
     private String planProcessValue;
 
     /** 作业计划工序名称快照。 */
-    @Excel(name = "作业计划工序")
+    @Excel(name = "工序名称", importAliases = {"作业计划工序"})
     @Size(max = 255, message = "作业计划工序名称长度不能超过255个字符")
     private String planProcessName;
 
     /** 匹配修正天数 */
-    @Excel(name = "匹配修正", cellType = ColumnType.NUMERIC)
+    @Excel(name = "匹配修正天数", importAliases = {"匹配修正"}, cellType = ColumnType.NUMERIC)
     @NotNull(message = "匹配修正天数不能为空")
     private Integer matchOffset;
 

@@ -16,6 +16,7 @@ import com.liangyu.system.enums.BusinessFormKey;
 import com.liangyu.system.service.ISysMenuService;
 import com.liangyu.system.service.ISysNotificationService;
 import com.liangyu.system.service.ISysWorkflowInstanceService;
+import com.liangyu.system.utils.SysWorkflowOrderBy;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -99,9 +100,9 @@ public class SysWorkflowTaskController extends BaseController
     public TableDataInfo page(SysWorkflowTask query)
     {
         PageDomain pageDomain = TableSupport.buildPageRequest();
-        query.getParams().put("orderByColumn", pageDomain.getOrderByColumn());
-        query.getParams().put("isAsc", pageDomain.getIsAsc());
-        // Mapper 在白名单内生成排序，分页插件不再解析或重写原 SQL 的 ORDER BY。
+        // 只接收服务端白名单排序，覆盖客户端同名 params；排序由 Mapper 输出，避免分页插件解析复杂 SQL。
+        query.getParams().put("workflowTaskOrderBy", SysWorkflowOrderBy.resolveTaskOrderBy(
+                pageDomain.getOrderByColumn(), pageDomain.getIsAsc()));
         PageUtils.startPage("");
         List<SysWorkflowTask> list = workflowInstanceService.selectWorkflowTaskPage(SecurityUtils.getUserId(), query);
         return getDataTable(list);

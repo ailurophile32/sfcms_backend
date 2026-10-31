@@ -67,16 +67,16 @@ public class SfInternalWitnessPlan extends BaseEntity
     private String activeKey;
 
     /** 工号 */
-    @Excel(name = "工号")
-    @NotBlank(message = "工号不能为空")
-    @Size(max = 100, message = "工号长度不能超过100个字符")
+    @Excel(name = "项目工号", importAliases = {"工号"})
+    @NotBlank(message = "项目工号不能为空")
+    @Size(max = 100, message = "项目工号长度不能超过100个字符")
     private String jobNo;
 
     /** 根据工号规则生成并持久化的 MW 容量；无法可靠识别时为空。 */
     private Integer capacityMw;
 
     /** 项目 */
-    @Excel(name = "项目")
+    @Excel(name = "项目名称", importAliases = {"项目"})
     @NotBlank(message = "项目不能为空")
     @Size(max = 100, message = "项目长度不能超过100个字符")
     private String projectName;
@@ -87,7 +87,7 @@ public class SfInternalWitnessPlan extends BaseEntity
     private String productType;
 
     /** 签订情况（取监造协议agreement_status） */
-    @Excel(name = "计划依据", readConverterExp = "0=监造协议已签订,1=监造协议待签订,2=监造协议洽谈中,3=无监造,4=核电MQCP,5=项目MPP，由服务事业部负责,6=预投工号，事业部负责")
+    @Excel(name = "计划依据类型", importAliases = {"计划依据"}, readConverterExp = "0=监造协议已签订,1=监造协议待签订,2=监造协议洽谈中,3=无监造,4=核电MQCP,5=项目MPP，由服务事业部负责,6=预投工号，事业部负责")
     private Integer planBasis;
 
     /** 部件名称 */
@@ -99,7 +99,7 @@ public class SfInternalWitnessPlan extends BaseEntity
     private String planProcessValue;
 
     /** 作业计划工序名称快照。 */
-    @Excel(name = "工序")
+    @Excel(name = "工序名称", importAliases = {"工序"})
     @Size(max = 255, message = "作业计划工序名称长度不能超过255个字符")
     private String planProcessName;
 
@@ -199,7 +199,7 @@ public class SfInternalWitnessPlan extends BaseEntity
     private String workAreaName;
 
     /** 匹配修正天数 */
-    @Excel(name = "匹配修正")
+    @Excel(name = "匹配修正天数", importAliases = {"匹配修正"})
     private Integer matchOffset;
 
     /** 启动网上见证流程（0否 1是） */
