@@ -43,6 +43,9 @@ public interface SfDictTypeMapper
 
     int updateDictType(SfDictType dictType);
 
+    /** 按字典 ID 同步字典项变更的时间与操作账号，返回未删除主表的更新行数。 */
+    int updateDictTypeAudit(@Param("dictId") Long dictId, @Param("updateBy") String updateBy);
+
     int insertRefs(@Param("refs") List<SfDictRef> refs);
 
     int deleteRefsByDictId(Long dictId);
