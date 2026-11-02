@@ -18,6 +18,7 @@ import com.liangyu.framework.web.service.PermissionService;
 import com.liangyu.system.domain.SfRcaReport;
 import com.liangyu.system.domain.dto.SfRcaAnalysisAutosaveRequest;
 import com.liangyu.system.domain.dto.SfRcaAnalysisFillSaveRequest;
+import com.liangyu.system.domain.dto.SfRcaInvitationRequest;
 import com.liangyu.system.domain.dto.SfRcaMeasureExecutionAutosaveRequest;
 import com.liangyu.system.domain.dto.SfRcaMeasureFillSaveRequest;
 import com.liangyu.system.domain.vo.SfRcaReportExportVo;
@@ -219,8 +220,8 @@ public class SfRcaReportController extends BaseController
     @Log(title = "RCA撤回分析人员邀请", businessType = BusinessType.UPDATE)
     @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).RCA.code())")
     @PostMapping("/{reportId}/analysisInvitations/withdraw")
-    public AjaxResult withdrawAnalysisInvitations(@PathVariable Long reportId)
-    { return AjaxResult.success("分析人员邀请已撤回", rcaService.withdrawAnalysisInvitation(reportId, getUsername(), SecurityUtils.getUserId())); }
+    public AjaxResult withdrawAnalysisInvitations(@PathVariable Long reportId, @RequestBody(required = false) SfRcaInvitationRequest request)
+    { return AjaxResult.success("分析人员邀请已撤回", rcaService.withdrawAnalysisInvitation(reportId, request, getUsername(), SecurityUtils.getUserId())); }
 
     /** 邀请在当前会签轮次追加真实待办，重复请求不会重复建任务。 */
     @Log(title = "RCA邀请措施执行人", businessType = BusinessType.UPDATE)
@@ -233,8 +234,8 @@ public class SfRcaReportController extends BaseController
     @Log(title = "RCA撤回措施执行人邀请", businessType = BusinessType.UPDATE)
     @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).RCA.code())")
     @PostMapping("/{reportId}/measureInvitations/withdraw")
-    public AjaxResult withdrawMeasureInvitations(@PathVariable Long reportId)
-    { return AjaxResult.success("纠正措施执行人邀请已撤回", rcaService.withdrawMeasureInvitation(reportId, getUsername(), SecurityUtils.getUserId())); }
+    public AjaxResult withdrawMeasureInvitations(@PathVariable Long reportId, @RequestBody(required = false) SfRcaInvitationRequest request)
+    { return AjaxResult.success("纠正措施执行人邀请已撤回", rcaService.withdrawMeasureInvitation(reportId, request, getUsername(), SecurityUtils.getUserId())); }
 
     /** 提交预览复用服务端办理人解析，避免前端猜测后继节点。 */
     @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).RCA.code()) or @ss.hasAnyPermi('planManagement:rca:add,planManagement:rca:edit')")

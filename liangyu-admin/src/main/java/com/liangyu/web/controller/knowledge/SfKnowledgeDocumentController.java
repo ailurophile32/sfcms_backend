@@ -111,13 +111,13 @@ public class SfKnowledgeDocumentController extends BaseController
     @PreAuthorize("@ss.hasPermi('knowledgeBase:document:query') and @ss.hasPermi('knowledgeBase:attachment:preview')")
     @GetMapping("/{documentId}/rca-attachment/{attachmentIndex}/preview")
     public ResponseEntity<byte[]> previewRcaAttachment(@PathVariable Long documentId,
-            @PathVariable int attachmentIndex)
+            @PathVariable int attachmentIndex, @RequestParam(defaultValue = "false") boolean download)
     {
         ISfKnowledgeDocumentService.RcaAttachmentContent content =
-                documentService.loadLinkedRcaAttachment(documentId, attachmentIndex);
+                documentService.loadLinkedRcaAttachment(documentId, attachmentIndex, download);
         HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.parseMediaType(content.mimeType()));
-        headers.setContentDisposition(ContentDisposition.inline()
+        headers.setContentType(download ? MediaType.APPLICATION_OCTET_STREAM : MediaType.parseMediaType(content.mimeType()));
+        headers.setContentDisposition((download ? ContentDisposition.attachment() : ContentDisposition.inline())
                 .filename(content.originalName(), StandardCharsets.UTF_8).build());
         headers.setContentLength(content.bytes().length);
         headers.setCacheControl("no-store, no-cache, must-revalidate");

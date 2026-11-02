@@ -56,6 +56,105 @@ import org.springframework.web.multipart.MultipartFile;
 @Service
 public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorReleaseService
 {
+    /** 导出前完整校验范围和文件，避免将业务错误作为损坏的 ZIP 下载。 */
+    @Override
+    public void exportLogisticsPhotos(Long releaseId, List<String> uids, HttpServletResponse response)
+    {
+        SfQualityMonitorRelease release = requireExisting(releaseId);
+        JSONArray photos = arrayField(formData(readForm(release.getFormJson())), "logisticsPhotos");
+        Set<String> selected = uids == null ? null : new HashSet<>(uids);
+        if (selected != null && (selected.isEmpty() || selected.contains(null) || selected.contains("")))
+            throw new ServiceException("请先选择需要导出的照片");
+        List<java.nio.file.Path> files = new ArrayList<>();
+        List<String> names = new ArrayList<>();
+        Set<String> entryNames = new HashSet<>();
+        try
+        {
+            for (int i = 0; i < photos.size(); i++)
+            {
+                JSONObject photo = photos.getJSONObject(i);
+                if (selected != null && !selected.remove(photo.getString("uid"))) continue;
+                java.nio.file.Path path = com.liangyu.common.utils.file.PhotoAttachmentUtils.resolve(photo.getString("fileName"));
+                String name = safePhotoExportName(photo.getString("name"));
+                String unique = name;
+                int suffix = 2;
+                while (!entryNames.add(unique.toLowerCase(Locale.ROOT)))
+                {
+                    int dot = name.lastIndexOf('.');
+                    unique = dot > 0 ? name.substring(0, dot) + "_" + suffix++ + name.substring(dot)
+                            : name + "_" + suffix++;
+                }
+                files.add(path);
+                names.add(unique);
+            }
+            if (selected != null && !selected.isEmpty()) throw new ServiceException("所选照片已变更，请刷新后重试");
+            if (files.isEmpty()) throw new ServiceException("暂无可导出的现场照片");
+            response.setContentType("application/zip");
+            com.liangyu.common.utils.file.FileUtils.setAttachmentResponseHeader(response,
+                    safePhotoExportName(release.getReleaseNo()) + "_物流发起照片_" + DateUtils.dateTimeNow("yyyyMMdd") + ".zip");
+            try (java.util.zip.ZipOutputStream zip = new java.util.zip.ZipOutputStream(response.getOutputStream(),
+                    java.nio.charset.StandardCharsets.UTF_8))
+            {
+                for (int i = 0; i < files.size(); i++)
+                {
+                    zip.putNextEntry(new java.util.zip.ZipEntry(names.get(i)));
+                    java.nio.file.Files.copy(files.get(i), zip);
+                    zip.closeEntry();
+                }
+            }
+        }
+        catch (java.io.IOException exception)
+        {
+            throw new ServiceException("照片打包失败，请重试：" + exception.getMessage());
+        }
+    }
+
+    /** ZIP 条目保留中文原名，同时移除目录和控制字符。 */
+    private String safePhotoExportName(String value)
+    {
+        String name = trim(value).replaceAll("[\\\\/\\p{Cntrl}:*?\"<>|]", "_");
+        return name.isEmpty() || ".".equals(name) || "..".equals(name) ? "现场照片" : name;
+    }
+
+    /** 只在照片发生变化时校验真实资源；后续节点不得篡改物流照片。 */
+    private String normalizeLogisticsPhotos(SfQualityMonitorRelease old, String incomingJson)
+    {
+        JSONObject incoming = readForm(incomingJson);
+        JSONObject data = formData(incoming);
+        JSONArray previous = old == null ? new JSONArray() : arrayField(formData(readForm(old.getFormJson())), "logisticsPhotos");
+        // 旧客户端没有新字段时保留服务器照片；显式传 [] 才表示移除全部。
+        if (old != null && !data.containsKey("logisticsPhotos"))
+        {
+            if (!previous.isEmpty()) data.put("logisticsPhotos", previous);
+            return incoming.toJSONString();
+        }
+        JSONArray photos = arrayField(data, "logisticsPhotos");
+        if (photos.equals(previous)) return incoming.toJSONString();
+        if (old != null && old.getWorkflowInstanceId() != null
+                && !SECTION_LOGISTICS_BASIC.equals(currentSectionKey(old)))
+            throw new ServiceException("仅物流发起节点可修改现场照片");
+        Set<String> ids = new HashSet<>();
+        for (int i = 0; i < photos.size(); i++)
+        {
+            JSONObject photo = photos.getJSONObject(i);
+            if (photo == null || trim(photo.getString("uid")).isEmpty() || !ids.add(photo.getString("uid")))
+                throw new ServiceException("现场照片标识不合法或重复");
+            try
+            {
+                java.nio.file.Path original = com.liangyu.common.utils.file.PhotoAttachmentUtils.resolve(photo.getString("fileName"));
+                java.nio.file.Path thumbnail = com.liangyu.common.utils.file.PhotoAttachmentUtils.resolve(photo.getString("thumbnailFileName"));
+                if (!original.getParent().equals(thumbnail.getParent())
+                        || !original.getParent().getFileName().toString().equals(photo.getString("uid")))
+                    throw new ServiceException("现场照片与缩略图不匹配");
+                photo.put("name", original.getFileName().toString());
+                photo.put("originalFilename", original.getFileName().toString());
+            }
+            catch (java.io.IOException exception) { throw new ServiceException("现场照片文件无法读取"); }
+        }
+        data.put("logisticsPhotos", photos);
+        return incoming.toJSONString();
+    }
+
     @org.springframework.beans.factory.annotation.Autowired
     private SelectedCurrentViewExportSupport currentViewExport;
 
@@ -298,6 +397,7 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
     {
         checkBody(release);
         normalize(release);
+        release.setFormJson(normalizeLogisticsPhotos(null, release.getFormJson()));
         release.setInitiator(resolveInitiatorName(initiatorName, operName));
         if (StringUtils.isEmpty(release.getReleaseNo()))
         {
@@ -333,6 +433,7 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
         requireMonitorChoiceUnlocked(old, release.getEnableMonitor());
         normalize(release);
         release.setFormJson(preserveLinkedNodeAttachments(old, release.getFormJson()));
+        release.setFormJson(normalizeLogisticsPhotos(old, release.getFormJson()));
         ensureReleaseNoUnique(release);
         release.setUpdateBy(operName);
         int rows = releaseMapper.updateQualityMonitorRelease(release);
@@ -1080,7 +1181,8 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
         current.setReleaseConclusion(trimToNull(incoming.getReleaseConclusion()));
         requireMonitorChoiceUnlocked(current, incoming.getEnableMonitor());
         current.setEnableMonitor(defaultInt(incoming.getEnableMonitor(), current.getEnableMonitor()));
-        current.setFormJson(preserveLinkedNodeAttachments(current, serverFormJson, incoming.getFormJson()));
+        String normalizedPhotos = normalizeLogisticsPhotos(current, incoming.getFormJson());
+        current.setFormJson(preserveLinkedNodeAttachments(current, serverFormJson, normalizedPhotos));
         current.setAttachmentJson(incoming.getAttachmentJson());
         current.setRemark(incoming.getRemark());
         normalize(current);

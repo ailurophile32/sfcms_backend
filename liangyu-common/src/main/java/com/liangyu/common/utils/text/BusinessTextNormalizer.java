@@ -176,7 +176,9 @@ public final class BusinessTextNormalizer
                     else if (fieldValue instanceof Collection<?> collection
                             && collection.stream().allMatch(item -> item == null || item instanceof String))
                     {
-                        field.set(value, normalizeStringCollection(collection, resolveMode(field), field.getType()));
+                        Collection<String> normalized = normalizeStringCollection(collection, resolveMode(field), field.getType());
+                        // JSONArray 等具体集合是业务快照，不能用 ArrayList 替换而破坏字段类型。
+                        if (field.getType().isInstance(normalized)) field.set(value, normalized);
                     }
                     else if (shouldRecurse(fieldValue))
                     {

@@ -11,6 +11,9 @@ import org.springframework.web.multipart.MultipartFile;
 /** 质量监装放行业务服务，负责节点校验、导入导出及通用流程衔接。 */
 public interface ISfQualityMonitorReleaseService
 {
+    /** 仅从已保存单据解析照片 UID 并流式导出原件；null 范围表示全部。 */
+    void exportLogisticsPhotos(Long releaseId, List<String> uids, HttpServletResponse response);
+
     /** 按当前页或勾选ID导出可见业务列，任一记录不可用时整次失败。 */
     void exportCurrentView(HttpServletResponse response, SfQualityMonitorReleaseCurrentViewExportRequest request);
 

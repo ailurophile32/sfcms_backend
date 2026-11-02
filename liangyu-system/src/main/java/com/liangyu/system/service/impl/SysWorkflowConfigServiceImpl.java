@@ -25,6 +25,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -466,7 +467,6 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
             case RCA:
                 sections.add(section("problem", "问题登记", true));
                 sections.add(section("analysis", "组织原因分析", true));
-                sections.add(section("cause_review", "原因审核", true));
                 sections.add(section("duty_measure", "责任判定与纠正措施", true));
                 sections.add(section("close_verify", "关闭验证", true));
                 break;
@@ -563,11 +563,9 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
             nodes.add(node("PROBLEM", "问题登记", "填报", "监造工程师", "role",
                     array("problem"), array("submit", "withdraw", "transfer", "communicate", "upload", "cc"), false, 0, "提交至组织原因分析"));
             JSONObject analysis = node("ANALYSIS", "组织原因分析", "填报", "监造专员", "role",
-                    array("analysis"), array("submit", "withdraw", "transfer", "communicate", "upload", "cc"), false, 7, "提交至原因审核");
+                    array("analysis"), array("submit", "withdraw", "transfer", "communicate", "upload", "cc"), false, 7, "提交至责任判定与纠正措施");
             analysis.put("signMode", 1);
             nodes.add(analysis);
-            nodes.add(node("CAUSE_REVIEW", "原因审核", "审批", "监造专员", "department",
-                    array("cause_review"), array("submit", "reject", "transfer", "communicate", "cc"), true, 3, "提交至责任判定与纠正措施"));
             JSONObject combined = node("DUTY_MEASURE", "责任判定与纠正措施", "填报", "监造专员", "role",
                     array("duty_measure"), array("submit", "withdraw", "transfer", "communicate", "cc"), false, 14, "提交至关闭验证");
             combined.put("signMode", 1);
@@ -1092,6 +1090,10 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         if (BusinessFormKey.QUALITY_RELEASE.code().equals(formKey))
         {
             validateQualityMonitorReleaseNodes(nodes);
+        }
+        if (BusinessFormKey.RCA.code().equals(formKey))
+        {
+            validateRcaNodes(config, nodes);
         }
         validateSections(config, nodes);
         Set<String> nodeCodes = new LinkedHashSet<>();
@@ -1974,6 +1976,39 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         if (signMode != null && signMode != SIGN_MODE_OR)
         {
             throw new ServiceException("工作联系单流程首节点必须使用系统默认、或签或单人办理");
+        }
+    }
+
+    /** RCA 阶段与四个正文分区一一对应，保存和发布均禁止插入额外业务节点。 */
+    private void validateRcaNodes(JSONObject config, JSONArray nodes)
+    {
+        String[] codes = { "PROBLEM", "ANALYSIS", "DUTY_MEASURE", "CLOSE_VERIFY", "COMPLETED" };
+        String[] keys = { "problem", "analysis", "duty_measure", "close_verify" };
+        JSONArray sections = config.getJSONArray("sections");
+        if (nodes.size() != codes.length || sections == null || sections.size() != keys.length)
+        {
+            throw new ServiceException("RCA 流程必须包含问题登记、组织原因分析、责任判定与纠正措施、关闭验证及完成五个节点和四个业务分区");
+        }
+        Set<String> sectionKeys = new LinkedHashSet<>();
+        for (int i = 0; i < sections.size(); i++)
+        {
+            sectionKeys.add(sections.getJSONObject(i).getString("key"));
+        }
+        if (!sectionKeys.equals(new LinkedHashSet<>(Arrays.asList(keys))))
+        {
+            throw new ServiceException("RCA 流程业务分区不正确");
+        }
+        for (int i = 0; i < codes.length; i++)
+        {
+            JSONObject node = nodes.getJSONObject(i);
+            JSONArray mapped = node.getJSONArray("sectionKeys");
+            boolean end = isEndNode(trim(node.getString("type")));
+            if (!codes[i].equals(trim(node.getString("nodeCode"))) || end != (i == keys.length)
+                    || (i < keys.length && (mapped == null || mapped.size() != 1 || !keys[i].equals(mapped.getString(0))))
+                    || (i == keys.length && mapped != null && !mapped.isEmpty()))
+            {
+                throw new ServiceException("RCA 流程节点顺序或业务分区映射不正确");
+            }
         }
     }
 

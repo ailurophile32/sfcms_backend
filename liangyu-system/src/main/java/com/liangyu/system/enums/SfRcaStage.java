@@ -4,15 +4,14 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import java.util.Arrays;
 
-/** RCA 五个业务节点与完成态的稳定阶段编码。 */
+/** RCA 四个业务节点与完成态的稳定阶段编码。 */
 public enum SfRcaStage
 {
     PROBLEM(0, "问题登记", 10),
     ANALYSIS(1, "组织原因分析", 30),
-    CAUSE_REVIEW(2, "原因审核", 50),
-    DUTY_MEASURE(3, "责任判定与纠正措施", 75),
-    CLOSE_VERIFY(4, "关闭验证", 90),
-    COMPLETED(5, "完成", 100);
+    DUTY_MEASURE(2, "责任判定与纠正措施", 75),
+    CLOSE_VERIFY(3, "关闭验证", 90),
+    COMPLETED(4, "完成", 100);
 
     private final int code;
     private final String label;

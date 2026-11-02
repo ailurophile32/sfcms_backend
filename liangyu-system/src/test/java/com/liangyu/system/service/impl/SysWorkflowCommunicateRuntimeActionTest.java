@@ -160,7 +160,7 @@ class SysWorkflowCommunicateRuntimeActionTest
         String snapshotJson = "{\"nodes\":["
                 + "{\"nodeCode\":\"PROBLEM\",\"name\":\"问题登记\",\"actions\":[\"submit\",\"communicate\"]},"
                 + "{\"nodeCode\":\"ANALYSIS\",\"name\":\"组织原因分析\",\"actions\":[\"submit\",\"reject\",\"communicate\"],\"assignees\":[{\"userId\":100,\"userName\":\"主办理人\"}]},"
-                + "{\"nodeCode\":\"CAUSE_REVIEW\",\"name\":\"原因审核\",\"actions\":[\"submit\",\"communicate\"]}"
+                + "{\"nodeCode\":\"DUTY_MEASURE\",\"name\":\"责任判定与纠正措施\",\"actions\":[\"submit\",\"communicate\"]}"
                 + "]}";
         instance.setConfigSnapshot(snapshotJson.replace("{\"nodeCode\":", "{\"type\":0,\"nodeCode\":"));
         return instance;

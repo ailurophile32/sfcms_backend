@@ -5,6 +5,7 @@ import com.alibaba.fastjson2.JSONObject;
 import com.liangyu.system.domain.SfRcaReport;
 import com.liangyu.system.domain.dto.SfRcaAnalysisAutosaveRequest;
 import com.liangyu.system.domain.dto.SfRcaAnalysisFillSaveRequest;
+import com.liangyu.system.domain.dto.SfRcaInvitationRequest;
 import com.liangyu.system.domain.dto.SfRcaMeasureExecutionAutosaveRequest;
 import com.liangyu.system.domain.dto.SfRcaMeasureFillSaveRequest;
 import com.liangyu.system.domain.vo.SfRcaReportExportVo;
@@ -76,11 +77,11 @@ public interface ISfRcaReportService
     /** 分析协调人保存名单并幂等邀请当前分析轮次的分析人员。 */
     SfRcaReport inviteAnalysisParticipants(Long reportId, SfRcaReport incoming, String operName, Long userId);
     /** 分析协调人撤回已发协填邀请，保留名单并清空协填内容。 */
-    SfRcaReport withdrawAnalysisInvitation(Long reportId, String operName, Long userId);
+    SfRcaReport withdrawAnalysisInvitation(Long reportId, SfRcaInvitationRequest request, String operName, Long userId);
     /** 协调人保存责任/措施表并幂等邀请当前会签节点执行人。 */
     SfRcaReport inviteMeasureExecutors(Long reportId, SfRcaReport incoming, String operName, Long userId);
     /** 协调人撤回措施执行人邀请，保留分派并清空执行人填写内容。 */
-    SfRcaReport withdrawMeasureInvitation(Long reportId, String operName, Long userId);
+    SfRcaReport withdrawMeasureInvitation(Long reportId, SfRcaInvitationRequest request, String operName, Long userId);
     /** 预览通用流程下一节点和办理人。 */
     JSONObject previewRcaSubmit(Long reportId, Long userId, boolean hasDraftSubmitPermission);
     /** 退回上一业务节点。 */
