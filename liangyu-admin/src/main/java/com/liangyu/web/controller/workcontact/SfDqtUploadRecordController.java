@@ -29,7 +29,7 @@ import com.liangyu.system.domain.SfDqtUploadRecord;
 import com.liangyu.system.domain.SfWorkContact;
 import com.liangyu.system.domain.vo.SfDqtUploadIgnoreRequest;
 import com.liangyu.system.domain.vo.SfDqtUploadLinkRequest;
-import com.liangyu.system.enums.SfDqtUploadProcessStatus;
+import com.liangyu.system.enums.SfDqtUploadDisplayStatus;
 import com.liangyu.system.service.ISfDqtUploadRecordService;
 import com.liangyu.system.utils.SfBusinessListOrderBy;
 
@@ -85,7 +85,7 @@ public class SfDqtUploadRecordController extends BaseController
     @GetMapping("/options")
     public AjaxResult options()
     {
-        return success(SfDqtUploadProcessStatus.options());
+        return success(SfDqtUploadDisplayStatus.options());
     }
 
     /** CMS 用户手工登记来源资料并生成待处理记录。 */

@@ -9,7 +9,7 @@ public enum SfDqtUploadProcessStatus
     PENDING(0, "待处理"),
     CREATED_INTERNAL_DRAFT(1, "已创建内部单"),
     LINKED_EXISTING_CONTACT(2, "已关联已有单"),
-    IGNORED(3, "已忽略");
+    IGNORED(3, "确认无需转开");
 
     private final int code;
 

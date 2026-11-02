@@ -38,6 +38,77 @@ import com.liangyu.system.service.impl.SfWorkContactServiceImpl;
  */
 class SfWorkContactVisibilityMapperTest
 {
+    /** 上传展示、筛选和搜索共用真实 SQL；关闭后立即回显，软删除和终止不能误判关闭。 */
+    @Test
+    void dqtDisplayStatusTracksLinkedWorkflowWithoutChangingStoredResolution() throws Exception
+    {
+        var dataSource = new UnpooledDataSource("org.h2.Driver",
+                "jdbc:h2:mem:dqt_" + UUID.randomUUID() + ";MODE=PostgreSQL", "sa", "");
+        Configuration config = new Configuration(new Environment("test", new JdbcTransactionFactory(), dataSource));
+        String resource = "mapper/system/SfDqtUploadRecordMapper.xml";
+        try (InputStream input = getClass().getClassLoader().getResourceAsStream(resource))
+        {
+            new XMLMapperBuilder(input, config, resource, config.getSqlFragments()).parse();
+        }
+        try (var session = new SqlSessionFactoryBuilder().build(config).openSession();
+                var sql = session.getConnection().createStatement())
+        {
+            sql.execute("""
+                    create table sf_dqt_upload_record (
+                        upload_id bigint primary key, external_supervisor_name varchar(100),
+                        source_project_name varchar(200), problem_description varchar(100),
+                        main_document_json varchar(100), process_status int, uploader_user_id bigint,
+                        uploader_name varchar(100), revision int, del_flag varchar(20), remark varchar(100),
+                        ignore_reason varchar(100), create_by varchar(100), create_time timestamp,
+                        update_by varchar(100), update_time timestamp)
+                    """);
+            sql.execute("create table sf_work_contact (contact_id bigint primary key, contact_no varchar(50), del_flag varchar(20))");
+            sql.execute("create table sf_work_contact_dqt_source (upload_id bigint, contact_id bigint, del_flag varchar(20))");
+            sql.execute("create table sys_workflow_instance (business_id bigint, form_key int, instance_status int, del_flag varchar(20))");
+            sql.execute("""
+                    insert into sf_dqt_upload_record (upload_id, process_status, del_flag) values
+                    (1,0,'0'),(2,1,'0'),(3,2,'0'),(4,3,'0'),(5,1,'0'),(6,2,'0'),
+                    (7,1,'0'),(8,1,'0'),(9,1,'0'),(10,1,'0'),(11,0,'11')
+                    """);
+            for (int id = 2; id <= 10; id++)
+            {
+                sql.execute("insert into sf_work_contact values (" + id + ", 'C-" + id + "', '" + (id == 9 ? "9" : "0") + "')");
+                sql.execute("insert into sf_work_contact_dqt_source values (" + id + "," + id + ", '" + (id == 8 ? "8" : "0") + "')");
+            }
+            sql.execute("""
+                    insert into sys_workflow_instance values
+                    (3,1,0,'0'),(5,1,1,'0'),(6,1,1,'0'),(7,1,3,'0'),
+                    (8,1,1,'0'),(9,1,1,'0'),(10,1,1,'10'),(2,2,1,'0')
+                    """);
+            var mapper = session.getMapper(SfDqtUploadRecordMapper.class);
+            var query = new com.liangyu.system.domain.SfDqtUploadRecord();
+            var rows = mapper.selectUploadRecordList(query);
+            assertEquals(10, rows.size());
+            assertEquals(List.of(1,1,1,1,4,4,3,1,1,0), rows.stream()
+                    .map(com.liangyu.system.domain.SfDqtUploadRecord::getDisplayStatus).toList());
+            assertEquals(2, mapper.selectUploadRecordById(6L).getProcessStatus());
+            query.setDisplayStatus(1);
+            assertEquals(List.of(10L,9L,8L,7L,3L,2L), mapper.selectUploadRecordList(query).stream()
+                    .map(com.liangyu.system.domain.SfDqtUploadRecord::getUploadId).toList());
+            query.setDisplayStatus(4);
+            assertEquals(List.of(6L,5L), mapper.selectUploadRecordList(query).stream()
+                    .map(com.liangyu.system.domain.SfDqtUploadRecord::getUploadId).toList());
+            query.setDisplayStatus(null);
+            query.setFilter("已关闭");
+            query.getParams().put("filterDisplayStatusCodes",
+                    com.liangyu.system.enums.SfDqtUploadDisplayStatus.matchingCodes(query.getFilter()));
+            assertEquals(2, mapper.selectUploadRecordList(query).size());
+            assertEquals(List.of("待处理", "处理中", "已关闭", "确认无需转开"),
+                    com.liangyu.system.enums.SfDqtUploadDisplayStatus.options().stream().map(option -> option.label()).toList());
+            sql.execute("update sys_workflow_instance set instance_status = 1 where business_id = 3");
+            session.clearCache();
+            assertEquals(4, mapper.selectUploadRecordById(3L).getDisplayStatus());
+            sql.execute("update sys_workflow_instance set instance_status = 4 where business_id = 3");
+            session.clearCache();
+            assertEquals(1, mapper.selectUploadRecordById(3L).getDisplayStatus());
+        }
+    }
+
     /** 在真实 Mapper SQL 上验证工号边界，已选ID和搜索 OR 条件不得绕过精确匹配或逻辑删除。 */
     @Test
     void internalPlanOptionsKeepExactJobBoundaryAcrossSearchPagingAndSelectedIds() throws Exception
