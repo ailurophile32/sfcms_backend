@@ -1824,26 +1824,18 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
                 return StringUtils.defaultIfBlank(dict.getDictValue(), dict.getDictLabel());
             }
         }
-        for (SfDictData dict : planProcesses)
+        // 与 Excel 解析共用名称规范化规则，避免解析成功后因字典中的空格或全角符号保存失败。
+        SfDictData matched = SfImportDictResolver.findActiveItemByLabel(value, planProcesses, "工序名称");
+        if (matched != null)
         {
-            if (UserConstants.DICT_NORMAL.equals(dict.getStatus())
-                && value.equals(StringUtils.defaultString(dict.getDictLabel())))
-            {
-                return StringUtils.defaultIfBlank(dict.getDictValue(), dict.getDictLabel());
-            }
+            return StringUtils.defaultIfBlank(matched.getDictValue(), matched.getDictLabel());
         }
-        String availableValues = planProcesses.stream()
-            .filter(dict -> UserConstants.DICT_NORMAL.equals(dict.getStatus()))
-            .map(dict -> StringUtils.defaultIfBlank(dict.getDictLabel(), dict.getDictValue()))
-            .filter(StringUtils::isNotBlank)
-            .distinct()
-            .reduce((left, right) -> left + "、" + right)
-            .orElse("");
-        if (StringUtils.isBlank(availableValues))
+        if (planProcesses.stream().noneMatch(dict -> UserConstants.DICT_NORMAL.equals(dict.getStatus())))
         {
             throw new ServiceException("工序字典未维护，请先维护有效 plan_process 字典项");
         }
-        throw new ServiceException("工序只能填写：" + availableValues);
+        throw new ServiceException("工序[" + StringUtils.abbreviate(value, 100)
+            + "]在数据字典中不存在或已停用，请重新选择有效工序");
     }
 
     private String normalizeHeader(String text)
@@ -1927,7 +1919,9 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         log.setImportStatus(status);
         log.setOperName(operName);
         log.setImportTime(DateUtils.getNowDate());
-        log.setRemark(remark);
+        // 备注列上限为 500 个字符；仅限制持久化摘要，响应仍保留完整原因。
+        log.setRemark(remark == null ? null
+            : remark.substring(0, remark.offsetByCodePoints(0, Math.min(500, remark.codePointCount(0, remark.length())))));
         importLogMapper.insertDispatchImportLog(log);
         if (errors != null && !errors.isEmpty())
         {
@@ -1951,8 +1945,8 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         result.put("statusLabel", importStatusLabel(status));
         result.put("logId", log.getLogId());
         result.put("fileName", log.getFileName());
-        result.put("remark", log.getRemark());
-        result.put("message", StringUtils.defaultIfBlank(log.getRemark(), importStatusLabel(status)));
+        result.put("remark", remark);
+        result.put("message", StringUtils.defaultIfBlank(remark, importStatusLabel(status)));
         return result;
     }
 
