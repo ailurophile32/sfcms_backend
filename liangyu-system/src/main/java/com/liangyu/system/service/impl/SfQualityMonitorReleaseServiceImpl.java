@@ -488,6 +488,8 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
         else if (SECTION_MONITOR_RETURN.equals(sectionKey))
         {
             validateArrayField(current, "monitorReturnFiles", "回传表单必须上传");
+            // 只在回传节点提交时要求结论，暂存不受影响。
+            requireText(formData(readForm(current.getFormJson())).getString("monitorConclusion"), "装箱监装结论不能为空");
             advanceCurrentNode(current, userId, operName, workflowOpinion, additionalTargetAssigneeIds);
         }
         else if (NODE_MONITOR_APPROVAL_CLOSE.equals(nodeCode))
