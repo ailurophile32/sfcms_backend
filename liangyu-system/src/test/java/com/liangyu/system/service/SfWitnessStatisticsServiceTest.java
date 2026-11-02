@@ -5,7 +5,12 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.system.domain.vo.SfStatisticsCategoryCount;
@@ -91,23 +96,23 @@ class SfWitnessStatisticsServiceTest
         notice(101, 10, "2026-09-01", 2, "0");
 
         var summary = service.summary(2027, 1);
-        assertEquals(1, summary.witnessCount());
+        assertEquals(2, summary.witnessCount());
         assertEquals(5, summary.dateIssueCount());
         assertEquals(summary.witnessCount(), summary.trend().stream().mapToLong(SfWitnessStatisticsService.Trend::count).sum());
         var details = service.details(2027, 1, false, 1, 20);
         assertEquals(summary.witnessCount(), details.total());
-        assertEquals(3, details.rows().getFirst().notices().size());
-        assertEquals(1, service.summary(2026, null).witnessCount());
+        assertEquals(3, details.rows().stream().filter(row -> row.planId() == 1L).findFirst().orElseThrow().notices().size());
+        assertEquals(0, service.summary(2026, null).witnessCount());
         var issues = service.details(2020, 4, true, 1, 20);
         assertEquals(5, issues.total());
         assertTrue(issues.rows().stream().allMatch(row -> row.executionDate() == null));
         assertTrue(issues.rows().stream().anyMatch(row -> row.dateIssue().contains("冲突")));
 
         execute("update sf_witness_notice set execution_json = '{\"executionDate\":\"2027-01-03\"}' where notice_id = 31");
-        assertEquals(2, service.summary(2027, 1).witnessCount());
+        assertEquals(3, service.summary(2027, 1).witnessCount());
         assertEquals(4, service.summary(2027, 1).dateIssueCount());
         execute("update sf_internal_witness_plan set del_flag = '3' where plan_id = 3");
-        assertEquals(1, service.summary(2027, 1).witnessCount());
+        assertEquals(2, service.summary(2027, 1).witnessCount());
     }
 
     @Test
@@ -116,9 +121,9 @@ class SfWitnessStatisticsServiceTest
         for (int id = 1; id <= 502; id++)
         {
             plan(id, 1);
-            notice(id * 10, id, "2026-09-29", 1, "0");
+            notice(id * 10, id, "2026-09-25", 1, "0");
         }
-        notice(5021, 502, "2026-09-29", 2, "0");
+        notice(5021, 502, "2026-09-25", 2, "0");
         assertEquals(502, service.summary(2026, 9).witnessCount());
         var page = service.details(2026, 9, false, 26, 20);
         assertEquals(502, page.total());
@@ -290,12 +295,12 @@ class SfWitnessStatisticsServiceTest
         execute("""
                 insert into sf_dispatch_plan values(1, '0'), (2, '2');
                 insert into sf_dispatch_plan_detail values(1, 1, 'B1000W30C169', '2026-08-20', '2026-09-03', '0'),
-                  (2, 1, 'B1000W30C169', '2026-09-10', '2026-10-30', '0'), (3, 1, 'NE250C30N003', '2026-09-30', '2026-11-01', '0'),
+                  (2, 1, 'B1000W30C169', '2026-09-10', '2026-10-30', '0'), (3, 1, 'NE250C30N003', '2026-09-25', '2026-11-01', '0'),
                   (4, 1, 'B0600W30C009', '2026-10-01', '2026-10-30', '0'), (5, 2, 'B0300W30C002', '2026-09-01', '2026-09-30', '0'),
                   (6, 1, 'B0450W30C003', '2026-09-01', '2026-09-30', '6');
                 insert into sf_supervision_agreement(agreement_id, factory_job_no_capacity, project_name, del_flag, is_nuclear)
                   values(10, 'NE250C30N003', '核电项目', '0', 1), (11, 'NE250C30N003', '核电项目二期', '0', 1);
-                insert into sf_rca_report values(1, 0, '2026-09-03', '0'), (2, 1, '2026-09-30', '0'),
+                insert into sf_rca_report values(1, 0, '2026-09-03', '0'), (2, 1, '2026-09-25', '0'),
                   (3, 0, '2026-08-01', '0'), (4, 2, '2026-09-10', '4');
                 """);
         var contacts = mock(ISfWorkContactService.class);
@@ -389,6 +394,132 @@ class SfWitnessStatisticsServiceTest
         assertThrows(ServiceException.class, () -> details(board, false, "bad", null, false, all));
         assertThrows(ServiceException.class, () -> board.witnessDetails(new SfStatisticsBoardService.WitnessQuery(
                 2026, 9, false, null, null, null, false, null, 1, 20, "planId", "ascending"), all));
+    }
+
+    @Test
+    void fixedPeriodsKeepAnnualTrendsCardsAndDrillsAlignedAcrossYearBoundaries() throws Exception
+    {
+        String[] dates = { "2025-12-25", "2025-12-26", "2026-01-25", "2026-01-26",
+                "2026-02-25", "2026-02-26", "2026-12-25", "2026-12-26" };
+        execute("insert into sf_dispatch_plan values(1, '0')");
+        for (int i = 0; i < dates.length; i++)
+        {
+            int id = i + 1;
+            customerPoint(id, "B1000W30C" + id, id % 2 == 1 ? 1 : 2, 0, dates[i]);
+            execute("insert into sf_rca_report values(" + id + ", 0, '" + dates[i] + "', '0')");
+            execute("insert into sf_dispatch_plan_detail values(" + id + ", 1, 'UNIT-" + id + "', '"
+                    + dates[i] + "', '" + dates[i] + "', '0')");
+        }
+        var annual = service.summary(2026, null);
+        assertEquals(6, annual.witnessCount());
+        assertEquals(List.of(2L, 2L, 1L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 1L),
+                annual.trend().stream().map(SfWitnessStatisticsService.Trend::count).toList());
+        var legacyBoard = service.board(new SfWitnessStatisticsService.Filter(2026, null, null, null));
+        assertEquals(6, legacyBoard.total().witnessCount());
+        assertEquals(2, legacyBoard.trend().getFirst().internal());
+        assertEquals(2, legacyBoard.classes().getFirst().trend().getFirst().internal());
+        assertEquals(2, service.details(2026, 1, false, 1, 20).total());
+
+        var board = boardService(mock(ISfWorkContactService.class));
+        var all = new SfStatisticsBoardService.Access(true, true, true, true, true);
+        for (int month = 1; month <= 12; month++)
+        {
+            var result = board.board(2026, month, null, all, "tester", 7L);
+            var monthly = board.witnessDetails(new SfStatisticsBoardService.WitnessQuery(2026, month, false,
+                    null, null, null, false, null, 1, 20, null, null), all);
+            var cumulative = board.witnessDetails(new SfStatisticsBoardService.WitnessQuery(2026, month, true,
+                    null, null, null, false, null, 1, 20, null, null), all);
+            assertEquals(annual.trend().get(month - 1).count(), result.monthCounts().total());
+            assertEquals(result.monthCounts().total(), monthly.total());
+            assertEquals(result.yearCounts().total(), cumulative.total());
+            assertEquals(result.monthCounts().total(), result.rca().month());
+            assertEquals(result.yearCounts().total(), result.rca().year());
+            assertEquals(result.monthCounts().total(), result.units());
+            assertEquals(result.units(), board.unitDetails(2026, month, null, null, null, 1, 20).total());
+            assertEquals(result.yearCounts().total(), result.capacity().stream().mapToLong(row -> row.year().total()).sum());
+            assertEquals(result.monthCounts().total(), result.capacity().stream().mapToLong(row -> row.month().total()).sum());
+        }
+        var january = board.board(2026, 1, null, all, "tester", 7L);
+        assertEquals(0.5, january.monthCounts().rate(), 1e-9);
+        assertEquals("2026-01-25", january.cutoff());
+        var nextJanuary = board.board(2027, 1, null, all, "tester", 7L);
+        assertEquals(1, nextJanuary.monthCounts().total());
+        assertEquals(january.monthCounts(), nextJanuary.overallTrend().getFirst().previousMonthly());
+    }
+
+    @Test
+    void leapFebruaryAndCurrentCutoffUseFixedCalendarBoundaries() throws Exception
+    {
+        customerPoint(1, "B1000W30C1", 1, 0, "2024-02-25");
+        customerPoint(2, "B1000W30C2", 1, 0, "2024-02-26");
+        customerPoint(3, "B1000W30C3", 1, 0, "2024-02-29");
+        assertEquals(1, service.summary(2024, 2).witnessCount());
+        assertEquals(2, service.summary(2024, 3).witnessCount());
+        assertEquals(java.time.LocalDate.of(2024, 2, 26),
+                com.liangyu.system.utils.SfStatisticsPeriod.begin(2024, 3));
+        var today = java.time.LocalDate.now();
+        var cutoff = today.getDayOfMonth() <= 25 ? today : today.withDayOfMonth(25);
+        var result = boardService(mock(ISfWorkContactService.class)).snapshot(today.getYear(), today.getMonthValue());
+        assertEquals(cutoff.toString(), result.cutoff());
+    }
+
+    @Test
+    void monthlyReportSnapshotsRemainSavedUntilExplicitRefresh() throws Exception
+    {
+        var reports = mock(com.liangyu.system.mapper.SfMonthlyReportMapper.class);
+        var statistics = mock(SfStatisticsBoardService.class);
+        var reportService = new SfMonthlyReportService(reports, statistics);
+        var saved = new com.liangyu.system.domain.SfMonthlyReport();
+        saved.setReportId(9L);
+        saved.setReportYear(2026);
+        saved.setReportMonth(9);
+        saved.setRevision(1);
+        saved.setSnapshotJson("{\"cutoff\":\"2026-09-30\",\"units\":7}");
+        saved.setReceivedMonth(3);
+        saved.setSummaryText("保留正文");
+        saved.setAttachmentJson("[]");
+        when(reports.selectReportById(9L)).thenReturn(saved);
+        when(reports.selectStaffByReportId(9L)).thenReturn(List.of());
+        when(reports.updateReport(any())).thenReturn(1);
+
+        var detail = reportService.detail(9L);
+        assertEquals("2026-09-30", ((com.alibaba.fastjson2.JSONObject) detail.getSnapshot()).getString("cutoff"));
+        reportService.save(saved, "tester");
+        verifyNoInteractions(statistics);
+        assertTrue(saved.getSnapshotJson().contains("2026-09-30"));
+        String attachments = "[{\"fileName\":\"/profile/upload/existing.pdf\"}]";
+        saved.setAttachmentJson(attachments);
+        var staff = new com.liangyu.system.domain.SfMonthlyReportStaff();
+        staff.setUnitName("原有监造单位");
+        staff.setResidentCount(2);
+        when(reports.selectStaffByReportId(9L)).thenReturn(List.of(staff));
+
+        customerPoint(1, "B1000W30C1", 1, 0, "2026-08-26");
+        var currentSnapshot = boardService(mock(ISfWorkContactService.class)).snapshot(2026, 9);
+        when(statistics.snapshot(2026, 9)).thenReturn(currentSnapshot);
+        doAnswer(invocation -> {
+            saved.setSnapshotJson(invocation.getArgument(1));
+            return 1;
+        }).when(reports).updateSnapshot(eq(9L), any(), any(), eq(1), eq("tester"));
+        var refreshed = reportService.refresh(9L, 1, "tester");
+        var snapshot = (com.alibaba.fastjson2.JSONObject) refreshed.getSnapshot();
+        assertEquals("2026-09-25", snapshot.getString("cutoff"));
+        assertEquals(1, snapshot.getJSONObject("monthCounts").getLongValue("total"));
+        assertEquals(3, refreshed.getReceivedMonth());
+        assertEquals("保留正文", refreshed.getSummaryText());
+        assertEquals(attachments, refreshed.getAttachmentJson());
+        assertEquals(List.of(staff), refreshed.getStaff());
+
+        doAnswer(invocation -> {
+            com.liangyu.system.domain.SfMonthlyReport created = invocation.getArgument(0);
+            created.setReportId(10L);
+            assertEquals(com.alibaba.fastjson2.JSON.toJSONString(currentSnapshot), created.getSnapshotJson());
+            return 1;
+        }).when(reports).insertReport(any());
+        assertEquals(true, reportService.create(2026, 9, "tester").get("created"));
+        when(reports.selectReportByPeriod(2026, 9)).thenReturn(saved);
+        assertEquals(false, reportService.create(2026, 9, "tester").get("created"));
+        verify(statistics, org.mockito.Mockito.times(2)).snapshot(2026, 9);
     }
 
     @Test

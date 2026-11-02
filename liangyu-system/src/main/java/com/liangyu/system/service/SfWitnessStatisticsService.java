@@ -9,6 +9,7 @@ import com.liangyu.system.enums.SfWitnessProductClass;
 import com.liangyu.system.enums.SfWitnessNoticeStatus;
 import com.liangyu.system.mapper.SfWitnessStatisticsMapper;
 import com.liangyu.system.utils.SfWitnessExecutionDate;
+import com.liangyu.system.utils.SfStatisticsPeriod;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -55,9 +56,8 @@ public class SfWitnessStatisticsService
         long[] issues = new long[1];
         forEachPlan(subject, row -> {
             if (row.executionDate() == null) issues[0]++;
-            else if (row.executionDate().getYear() == year
-                    && (month == null || row.executionDate().getMonthValue() == month))
-                counts[row.executionDate().getMonthValue() - 1]++;
+            else if (SfStatisticsPeriod.contains(row.executionDate(), year, month, false))
+                counts[SfStatisticsPeriod.monthOf(row.executionDate()).getMonthValue() - 1]++;
         });
         List<Trend> trend = new ArrayList<>();
         for (int m = 1; m <= 12; m++)
@@ -169,10 +169,11 @@ public class SfWitnessStatisticsService
                 if (!filter.accepts(row)) return;
                 ClassAcc group = classes.get(SfWitnessProductClass.fromCode(row.productClass()));
                 LocalDate date = row.executionDate();
-                if (date != null && date.getYear() == filter.year())
+                if (SfStatisticsPeriod.contains(date, filter.year(), null, false))
                 {
-                    trend.get(subject)[date.getMonthValue() - 1]++;
-                    group.trend.computeIfAbsent(subject, ignored -> new long[12])[date.getMonthValue() - 1]++;
+                    int monthIndex = SfStatisticsPeriod.monthOf(date).getMonthValue() - 1;
+                    trend.get(subject)[monthIndex]++;
+                    group.trend.computeIfAbsent(subject, ignored -> new long[12])[monthIndex]++;
                 }
                 if (date != null && !filter.inPeriod(date)) return;
                 total.add(row);
@@ -390,7 +391,7 @@ public class SfWitnessStatisticsService
 
         boolean inPeriod(LocalDate date)
         {
-            return date != null && date.getYear() == year && (month == null || date.getMonthValue() == month);
+            return SfStatisticsPeriod.contains(date, year, month, false);
         }
     }
 

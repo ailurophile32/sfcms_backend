@@ -1,6 +1,7 @@
 package com.liangyu.system.service.impl;
 
 import com.liangyu.system.utils.WorkflowNodeActions;
+import com.liangyu.system.utils.SfStatisticsPeriod;
 
 import com.liangyu.system.mapper.SysUserMapper;
 
@@ -299,7 +300,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
     }
 
     /**
-     * 统计看板按年份汇总可见且已发起的联系单。
+     * 统计看板按统计年份（上年12月26日至本年12月25日）汇总可见且已发起的联系单。
      * 约束：可见性参数与台账列表同源设置，统计数字不得多于用户在台账能看到的记录。
      */
     @Override
@@ -310,8 +311,8 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         query.setCurrentUserId(currentUserId);
         query.setCurrentUserAdmin(SecurityUtils.isAdmin(currentUserId));
         query.getParams().put("visibleWorkflowRecordTypes", WorkflowTaskRecordType.visibleRecordTypes());
-        query.setBeginSubmitDate(java.sql.Date.valueOf(java.time.LocalDate.of(year, 1, 1)));
-        query.setEndSubmitDate(java.sql.Date.valueOf(java.time.LocalDate.of(year, 12, 31)));
+        query.setBeginSubmitDate(java.sql.Date.valueOf(SfStatisticsPeriod.yearBegin(year)));
+        query.setEndSubmitDate(java.sql.Date.valueOf(SfStatisticsPeriod.end(year, 12)));
         fillSubmitRangeParams(query);
         return workContactMapper.selectWorkContactSubmitCounts(query);
     }
@@ -323,8 +324,8 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         SfWorkContact query = new SfWorkContact();
         query.setCurrentUserAdmin(true);
         query.getParams().put("visibleWorkflowRecordTypes", WorkflowTaskRecordType.visibleRecordTypes());
-        query.setBeginSubmitDate(java.sql.Date.valueOf(java.time.LocalDate.of(year, 1, 1)));
-        query.setEndSubmitDate(java.sql.Date.valueOf(java.time.LocalDate.of(year, 12, 31)));
+        query.setBeginSubmitDate(java.sql.Date.valueOf(SfStatisticsPeriod.yearBegin(year)));
+        query.setEndSubmitDate(java.sql.Date.valueOf(SfStatisticsPeriod.end(year, 12)));
         fillSubmitRangeParams(query);
         return workContactMapper.selectWorkContactSubmitCounts(query);
     }

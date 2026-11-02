@@ -10,6 +10,7 @@ import com.liangyu.system.enums.SfWitnessProductClass;
 import com.liangyu.system.mapper.SfWitnessStatisticsMapper;
 import com.liangyu.system.service.SfWitnessStatisticsService.Detail;
 import com.liangyu.system.service.SfWitnessStatisticsService.Subject;
+import com.liangyu.system.utils.SfStatisticsPeriod;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -88,7 +89,7 @@ public class SfStatisticsBoardService
 
     /**
      * 见证下钻条件：result 为 first/nonFirst/rectifying/skipped，为空表示有效判定点（不含越点）；
-     * cumulative 表示本年 1 月至统计月；issuesOnly 只看日期待核对点，不受年月约束。
+     * cumulative 表示上年12月26日至统计月25日；issuesOnly 只看日期待核对点，不受年月约束。
      */
     public record WitnessQuery(int year, int month, boolean cumulative, Integer productClass, String result,
             Integer capacityBand, boolean issuesOnly, String keyword, int pageNum, int pageSize,
@@ -157,14 +158,15 @@ public class SfStatisticsBoardService
                     if (productClass == null || Objects.equals(productClass, rowClass)) dateIssues[0]++;
                     return;
                 }
-                int offset = year - date.getYear();
+                var period = SfStatisticsPeriod.monthOf(date);
+                int offset = year - period.getYear();
                 if (offset < 0 || offset > 1) return;
-                witness[classIndex(rowClass)][offset][date.getMonthValue() - 1].add(row.resultCode());
-                if (offset == 0 && date.getMonthValue() <= month)
+                witness[classIndex(rowClass)][offset][period.getMonthValue() - 1].add(row.resultCode());
+                if (offset == 0 && period.getMonthValue() <= month)
                 {
                     int band = band(rowClass, row.jobNo()).ordinal();
                     capacityYear[band].add(row.resultCode());
-                    if (date.getMonthValue() == month) capacityMonth[band].add(row.resultCode());
+                    if (period.getMonthValue() == month) capacityMonth[band].add(row.resultCode());
                 }
             });
         }
@@ -217,8 +219,7 @@ public class SfStatisticsBoardService
                 {
                     if (date != null) return;
                 }
-                else if (date == null || date.getYear() != query.year() || date.getMonthValue() > query.month()
-                        || !query.cumulative() && date.getMonthValue() != query.month())
+                else if (!SfStatisticsPeriod.contains(date, query.year(), query.month(), query.cumulative()))
                     return;
                 if (!query.issuesOnly() && !resultMatches(result, query.result(), row.resultCode())) return;
                 SfCapacityBand rowBand = band(row.productClass(), row.jobNo());
@@ -259,8 +260,7 @@ public class SfStatisticsBoardService
 
     private List<SfStatisticsUnitRow> activeUnits(int year, int month)
     {
-        LocalDate begin = LocalDate.of(year, month, 1);
-        return mapper.selectActiveUnits(begin, begin.withDayOfMonth(begin.lengthOfMonth()));
+        return mapper.selectActiveUnits(SfStatisticsPeriod.begin(year, month), SfStatisticsPeriod.end(year, month));
     }
 
     /** 联系单：按工号关联台账判定产品分类，指定产品时未匹配台账的联系单不计入。 */
@@ -291,8 +291,8 @@ public class SfStatisticsBoardService
     /** RCA 按编制日期归月，不区分产品分类（RCA 台账无产品分类来源）。 */
     private RcaBoard rca(int year, int month)
     {
-        List<SfStatisticsCategoryCount> rows = mapper.selectRcaMonthlyCounts(LocalDate.of(year, 1, 1),
-                LocalDate.of(year + 1, 1, 1));
+        List<SfStatisticsCategoryCount> rows = mapper.selectRcaMonthlyCounts(SfStatisticsPeriod.yearBegin(year),
+                SfStatisticsPeriod.yearBegin(year + 1));
         long[] months = monthTotals(rows, null);
         Map<Integer, Long> categories = categoryMap();
         rows.stream().filter(row -> row.getMonth() != null && row.getMonth() == month)
@@ -390,11 +390,11 @@ public class SfStatisticsBoardService
         return value == null ? SfWitnessProductClass.UNCLASSIFIED_LABEL : value.getLabel();
     }
 
-    /** 当前月的数据截至今天，历史月截至月末；月报据此标注统计截止日期。 */
+    /** 未结束统计期截至今天，已结束统计期截至25日；只影响截止说明，不截断统计期内的来源记录。 */
     private static String cutoff(int year, int month)
     {
         LocalDate today = LocalDate.now();
-        LocalDate end = LocalDate.of(year, month, 1).withDayOfMonth(LocalDate.of(year, month, 1).lengthOfMonth());
+        LocalDate end = SfStatisticsPeriod.end(year, month);
         return (today.isBefore(end) ? today : end).toString();
     }
 

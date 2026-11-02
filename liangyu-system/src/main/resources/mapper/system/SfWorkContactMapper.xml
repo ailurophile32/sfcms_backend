@@ -119,12 +119,16 @@
         <result property="productClass" column="product_class"/>
         <result property="total" column="total"/>
     </resultMap>
-    <!-- 统计看板：按流程发起月份、主体、问题分类和产品分类计数；复用台账行级可见性，草稿未发起不计入。 -->
+    <!-- 统计看板：流程发起日26日起归下一统计月，12月26日起归次年1月；
+         服务传入统计年起止范围，复用台账行级可见性，草稿未发起不计入。 -->
     <select id="selectWorkContactSubmitCounts" parameterType="com.liangyu.system.domain.SfWorkContact"
             resultMap="StatisticsCategoryCount">
         select t.scope, t.category, t.stat_month, t.product_class, count(*) as total
         from (
-            select c.contact_scope as scope, c.problem_category as category, CAST(extract(month from i.create_time) AS integer) as stat_month,
+            select c.contact_scope as scope, c.problem_category as category,
+                   case when extract(day from i.create_time) &gt;= 26
+                        then mod(CAST(extract(month from i.create_time) AS integer), 12) + 1
+                        else CAST(extract(month from i.create_time) AS integer) end as stat_month,
                    (select max(a.is_nuclear) from sf_supervision_agreement a
                      where a.factory_job_no_capacity = c.job_no and a.del_flag = '0') as product_class
             from sf_work_contact c
