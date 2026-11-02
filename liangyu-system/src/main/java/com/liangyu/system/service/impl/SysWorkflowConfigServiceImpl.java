@@ -341,6 +341,19 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         JSONObject config = new JSONObject();
         config.put("sections", defaultSections(businessForm));
         config.put("nodes", applyDefaultFirstAssigneeMode(defaultNodes(businessForm)));
+        // 仅新建模板补默认驳回；已有配置保存、发布时必须尊重用户明确取消的动作。
+        JSONArray nodes = config.getJSONArray("nodes");
+        boolean first = true;
+        for (int i = 0; i < nodes.size(); i++)
+        {
+            JSONObject node = nodes.getJSONObject(i);
+            JSONArray actions = node.getJSONArray("actions");
+            boolean end = isEndNode(trim(node.getString("type")));
+            if (first || end) actions.remove(WorkflowAction.REJECT.getCode());
+            else if (!actions.contains(WorkflowAction.REJECT.getCode())) actions.add(WorkflowAction.REJECT.getCode());
+            node.put("allowReject", actions.contains(WorkflowAction.REJECT.getCode()));
+            if (!end) first = false;
+        }
         config.put("areaQualityMap", new JSONArray());
         return config;
     }
@@ -791,6 +804,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         if (isEndNode(type))
         {
             node.put("actions", new JSONArray());
+            node.put("allowReject", false);
             node.put("role", "系统");
             node.remove("operatorStrategy");
             node.remove("operatorUsers");
@@ -842,6 +856,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         JSONArray actions = new JSONArray();
         actions.addAll(unique);
         node.put("actions", actions);
+        node.put("allowReject", unique.contains(WorkflowAction.REJECT.getCode()));
         node.put("ccEnabled", ccEnabled);
         if (!ccEnabled)
         {
@@ -1405,10 +1420,6 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         if (firstNonEndNode && containsAction(actions, WorkflowAction.REJECT.getCode()))
         {
             throw new ServiceException("第" + nodeIndex + "个节点为首个办理节点，不能配置驳回");
-        }
-        if (!firstNonEndNode && isApprovalNode(type) && !containsAction(actions, WorkflowAction.REJECT.getCode()))
-        {
-            throw new ServiceException("第" + nodeIndex + "个节点为审批节点，必须勾选驳回");
         }
     }
 

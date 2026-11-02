@@ -1,5 +1,7 @@
 package com.liangyu.system.service.impl;
 
+import com.liangyu.system.utils.WorkflowNodeActions;
+
 import com.liangyu.system.mapper.SysUserMapper;
 
 import java.io.ByteArrayInputStream;
@@ -288,6 +290,11 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         applyCurrentViewOrder(contact, contact.getOrderByColumn(), contact.getIsAsc());
         List<SfWorkContact> rows = workContactMapper.selectWorkContactList(contact);
         rows.forEach(this::fillListDisplay);
+        workflowInstanceService.fillWorkflowListPermissions(BusinessFormKey.WORK_CONTACT.code(), rows, currentUserId,
+                SfWorkContact::getWorkflowInstanceId,
+                row -> row.getInstanceStatus() != null
+                        && !Integer.valueOf(WorkflowInstanceStatus.RUNNING.getCode()).equals(row.getInstanceStatus()),
+                SfWorkContact::setCanOperate);
         return rows;
     }
 
@@ -3187,7 +3194,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
             node.put("role", StringUtils.trimToEmpty(source.getString("role")));
             node.put("sectionKeys", source.getJSONArray("sectionKeys"));
             node.put("actions", source.getJSONArray("actions"));
-            node.put("allowReject", Boolean.TRUE.equals(source.getBoolean("allowReject")));
+            node.put("allowReject", WorkflowNodeActions.canReject(nodes, i));
             node.put("submitButtonText", StringUtils.trimToEmpty(source.getString("submitButtonText")));
             node.put("rollbackRule", source.get("rollbackRule"));
             node.put("stage", i + 1);

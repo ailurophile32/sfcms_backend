@@ -16,6 +16,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.times;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
@@ -23,9 +24,12 @@ import com.liangyu.common.core.domain.entity.SysMenu;
 import com.liangyu.common.core.domain.entity.SysUser;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.system.domain.SysWorkflowMessage;
+import com.liangyu.system.domain.SysWorkflowMessageRecipient;
 import com.liangyu.system.domain.SysWorkflowInstance;
 import com.liangyu.system.domain.SysWorkflowTask;
+import com.liangyu.system.domain.SysWorkflowConfig;
 import com.liangyu.system.enums.WorkflowInstanceStatus;
+import com.liangyu.system.enums.BusinessFormKey;
 import com.liangyu.system.enums.WorkflowTaskStatus;
 import com.liangyu.system.mapper.SysDeptMapper;
 import com.liangyu.system.mapper.SysNotificationMapper;
@@ -39,16 +43,41 @@ import com.liangyu.system.mapper.SysWorkflowTaskMapper;
 import com.liangyu.system.service.ISysMenuService;
 import com.liangyu.system.service.IWorkflowDynamicPermissionService;
 import com.liangyu.system.service.ISysWorkflowInstanceService;
+import com.liangyu.system.utils.WorkflowNodeActions;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.apache.ibatis.builder.xml.XMLMapperBuilder;
+import org.apache.ibatis.session.Configuration;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.test.util.ReflectionTestUtils;
 
-/** 沟通放权只影响沟通本身；覆盖查看授权、接收人预检和发送前原子阻断。 */
+/** 沟通与驳回按冻结动作授权；覆盖协填隔离、接收人预检和流转前原子阻断。 */
 class SysWorkflowCommunicateRuntimeActionTest
 {
+    /** 与部署配置一致关闭自动驼峰映射，身份锁定和沟通统计必须仍有完整的显式结果映射。 */
+    @Test
+    void communicationReadModelsMapColumnsWithoutAutomaticCamelCase() throws Exception
+    {
+        Configuration configuration = new Configuration();
+        assertFalse(configuration.isMapUnderscoreToCamelCase());
+        String resource = "mapper/system/SysWorkflowMessageMapper.xml";
+        try (var input = getClass().getClassLoader().getResourceAsStream(resource))
+        {
+            assertNotNull(input);
+            new XMLMapperBuilder(input, configuration, resource, configuration.getSqlFragments()).parse();
+        }
+        var recipient = configuration.getMappedStatement("com.liangyu.system.mapper.SysWorkflowMessageMapper.selectRecipientForUpdate")
+                .getResultMaps().getFirst();
+        assertTrue(recipient.getMappedProperties().containsAll(Set.of("recipientId", "instanceId", "recipientUserId", "handleStatus", "replyMessageId")));
+        var summary = configuration.getMappedStatement("com.liangyu.system.mapper.SysWorkflowMessageMapper.selectCommunicationSummary")
+                .getResultMaps().getFirst();
+        assertTrue(summary.getMappedProperties().containsAll(Set.of("todoTotal", "unreadTodoTotal", "doneTotal", "doneThisMonth", "todoNewDeltaYesterday")));
+    }
+
     private SysWorkflowInstanceMapper instanceMapper;
     private SysWorkflowTaskMapper taskMapper;
     private SysWorkflowMessageMapper messageMapper;
@@ -152,6 +181,109 @@ class SysWorkflowCommunicateRuntimeActionTest
         return null;
     }
 
+    /** 任意业务表单和自定义编码共用同一冻结快照，避免测试依赖业务节点白名单。 */
+    private SysWorkflowInstance rejectInstance(int formKey)
+    {
+        SysWorkflowInstance instance = createRcaRunningInstance(2000L + formKey);
+        instance.setFormKey(formKey);
+        instance.setCurrentNodeCode("CUSTOM_REVIEW");
+        JSONObject config = JSONObject.parseObject(instance.getConfigSnapshot());
+        JSONArray nodes = config.getJSONArray("nodes");
+        for (int i = 0; i < nodes.size(); i++) nodes.getJSONObject(i).put("signMode", 0);
+        nodes.getJSONObject(0).put("assignees", JSONArray.parseArray("[{\"userId\":100,\"userName\":\"handler\"}]"));
+        nodes.getJSONObject(1).put("nodeCode", "CUSTOM_REVIEW");
+        nodes.getJSONObject(1).put("allowReject", false);
+        instance.setConfigSnapshot(config.toJSONString());
+        when(instanceMapper.selectWorkflowInstanceById(instance.getInstanceId())).thenReturn(instance);
+        when(instanceMapper.selectWorkflowInstanceByIdForUpdate(instance.getInstanceId())).thenReturn(instance);
+        return instance;
+    }
+
+    @Test
+    void allBusinessFormsRejectCustomNodesUsingActionsAndCreatePreviousNodeTasks()
+    {
+        activeUser(100L);
+        for (int formKey = 0; formKey <= 6; formKey++)
+        {
+            SysWorkflowInstance instance = rejectInstance(formKey);
+            SysWorkflowTask task = new SysWorkflowTask();
+            task.setTaskId(5000L + formKey);
+            task.setInstanceId(instance.getInstanceId());
+            task.setFormKey(formKey);
+            task.setNodeIndex(1);
+            task.setNodeRound(1);
+            task.setNodeCode("CUSTOM_REVIEW");
+            task.setRecordType(0);
+            task.setAssigneeUserId(100L);
+            task.setTaskStatus(0);
+            when(taskMapper.selectPendingWorkflowTask(eq(instance.getInstanceId()), anyInt(), eq(100L), anyInt(), anyInt(), anyInt()))
+                    .thenReturn(task);
+            JSONObject action = findAction(service.selectWorkflowRuntimeActions(formKey, 88L,
+                    instance.getInstanceId(), "detail", 100L), "reject");
+            assertNotNull(action);
+            assertTrue(action.getBooleanValue("enabled"));
+            service.rollbackWorkflowInstance(instance.getInstanceId(), 1, 0, "reject", 100L, "handler", "退回修改", "handler");
+            assertEquals(0, instance.getCurrentNodeIndex());
+            assertEquals(2, instance.getCurrentNodeRound());
+            assertEquals(WorkflowTaskStatus.REJECTED.getCode(), task.getTaskStatus());
+            assertEquals("PROBLEM", task.getToNodeCode());
+        }
+        verify(taskMapper, times(7)).insertWorkflowTasks(any());
+        verify(logMapper, times(7)).insertWorkflowLog(any());
+    }
+
+    @Test
+    void cancelledRejectFirstNodeAndEndNodeStayHiddenAndCannotWrite()
+    {
+        for (int formKey = 0; formKey <= 6; formKey++)
+        {
+            for (int scenario = 0; scenario < 3; scenario++)
+            {
+                SysWorkflowInstance instance = rejectInstance(formKey);
+                JSONObject config = JSONObject.parseObject(instance.getConfigSnapshot());
+                JSONArray nodes = config.getJSONArray("nodes");
+                int index = scenario == 1 ? 0 : 1;
+                JSONObject node = nodes.getJSONObject(index);
+                node.put("allowReject", true);
+                node.put("actions", scenario == 0 ? JSONArray.of("submit") : JSONArray.of("submit", "reject"));
+                if (scenario == 2) node.put("type", 3);
+                instance.setCurrentNodeIndex(index);
+                instance.setConfigSnapshot(config.toJSONString());
+                assertNull(findAction(service.selectWorkflowRuntimeActions(formKey, 88L,
+                        instance.getInstanceId(), "detail", 100L), "reject"));
+                assertThrows(ServiceException.class, () -> service.rollbackWorkflowInstance(instance.getInstanceId(),
+                        index, index - 1, "reject", 100L, "handler", "退回修改", "handler"));
+            }
+        }
+        verify(taskMapper, never()).updateWorkflowTask(any());
+        verify(taskMapper, never()).insertWorkflowTasks(any());
+        verify(instanceMapper, never()).updateWorkflowInstance(any());
+        verifyNoInteractions(logMapper);
+    }
+
+    @Test
+    void rejectKeepsAssigneeConcurrencyAndRunningStateChecks()
+    {
+        SysWorkflowInstance instance = rejectInstance(0);
+        assertThrows(ServiceException.class, () -> service.rollbackWorkflowInstance(instance.getInstanceId(),
+                1, 0, "reject", 999L, "outsider", "退回修改", "outsider"));
+        assertThrows(ServiceException.class, () -> service.rollbackWorkflowInstance(instance.getInstanceId(),
+                0, -1, "reject", 100L, "handler", "退回修改", "handler"));
+        instance.setInstanceStatus(1);
+        assertThrows(ServiceException.class, () -> service.rollbackWorkflowInstance(instance.getInstanceId(),
+                1, 0, "reject", 100L, "handler", "退回修改", "handler"));
+        verify(taskMapper, never()).updateWorkflowTask(any());
+        verifyNoInteractions(logMapper);
+    }
+
+    @Test
+    void incompleteSnapshotNeverGrantsReject()
+    {
+        assertFalse(WorkflowNodeActions.canReject(null, 1));
+        assertFalse(WorkflowNodeActions.canReject(JSONArray.of(new JSONObject(), new JSONObject()), 1));
+        assertFalse(WorkflowNodeActions.canReject(JSONArray.of(new JSONObject(), null), 1));
+    }
+
     @Test
     void rcaAssistFillTaskHolderHasCommunicateActionEnabledWhileSubmitRemainsDisabled()
     {
@@ -187,6 +319,7 @@ class SysWorkflowCommunicateRuntimeActionTest
         assertNotNull(submitAction);
         assertFalse(submitAction.getBoolean("enabled"), "协填人员主提交动作应保持禁用");
         assertEquals("当前用户不是该节点办理人", submitAction.getString("disabledReason"));
+        assertFalse(findAction(result, "reject").getBooleanValue("enabled"), "协填不能获得驳回权限");
     }
 
     @Test
@@ -386,5 +519,164 @@ class SysWorkflowCommunicateRuntimeActionTest
                 .getJSONArray("invalidUserIds").isEmpty());
         verifyNoInteractions(workflowQueries, logMapper);
         verify(messageMapper, never()).insertWorkflowMessage(any());
+    }
+
+    /** 原消息按接收人独立办理；继续回复保留第一次完成事实。 */
+    @Test
+    void replyCompletesOnlyOwnPendingReceiptAndKeepsDoneReceiptImmutable()
+    {
+        SysWorkflowMessageRecipient receipt = prepareReply(0);
+        when(messageMapper.completeRecipientReply(77L, 400L, 901L)).thenReturn(1);
+        SysWorkflowMessage sent = service.communicateWorkflowInstance(1004L, 1, 800L,
+                List.of(500L, 600L), "回复", "[]", 400L, "user400", "user400");
+        assertEquals(800L, sent.getReplyToMessageId());
+        assertEquals(800L, sent.getRootMessageId());
+        verify(messageMapper).completeRecipientReply(77L, 400L, 901L);
+        verify(messageMapper).insertWorkflowMessageRecipients(org.mockito.ArgumentMatchers.argThat(rows ->
+                rows.size() == 2 && rows.stream().allMatch(row -> row.getMessageId().equals(901L))));
+        receipt.setHandleStatus(1);
+        service.communicateWorkflowInstance(1004L, 1, 800L, List.of(500L), "继续回复", "[]", 400L, "user400", "user400");
+        verify(messageMapper, times(1)).completeRecipientReply(anyLong(), anyLong(), anyLong());
+        verify(taskMapper, never()).updateWorkflowTask(any());
+        verify(instanceMapper, never()).updateWorkflowInstance(any());
+    }
+
+    /** 伪造原消息、跨实例、非接收人和缺少原发送人必须在任何写入之前失败。 */
+    @Test
+    void invalidReplyTargetsCannotCreateMessagesOrCompleteTodos()
+    {
+        SysWorkflowMessageRecipient receipt = prepareReply(0);
+        assertThrows(ServiceException.class, () -> service.communicateWorkflowInstance(1004L, 1, 800L,
+                List.of(600L), "回复", "[]", 400L, "user400", "user400"));
+        receipt.setHandleStatus(2);
+        assertThrows(ServiceException.class, () -> service.communicateWorkflowInstance(1004L, 1, 800L,
+                List.of(500L), "回复", "[]", 400L, "user400", "user400"));
+        when(messageMapper.selectRecipientForUpdate(800L, 400L)).thenReturn(null);
+        assertThrows(ServiceException.class, () -> service.communicateWorkflowInstance(1004L, 1, 800L,
+                List.of(500L), "回复", "[]", 400L, "user400", "user400"));
+        SysWorkflowMessage foreign = new SysWorkflowMessage();
+        foreign.setMessageId(800L);
+        foreign.setInstanceId(2000L);
+        when(messageMapper.selectWorkflowMessageById(800L)).thenReturn(foreign);
+        assertThrows(ServiceException.class, () -> service.communicateWorkflowInstance(1004L, 1, 800L,
+                List.of(500L), "回复", "[]", 400L, "user400", "user400"));
+        when(messageMapper.selectWorkflowMessageById(800L)).thenReturn(null);
+        assertThrows(ServiceException.class, () -> service.communicateWorkflowInstance(1004L, 1, 800L,
+                List.of(500L), "回复", "[]", 400L, "user400", "user400"));
+        verify(messageMapper, never()).insertWorkflowMessage(any());
+        verify(messageMapper, never()).insertWorkflowMessageRecipients(any());
+        verify(messageMapper, never()).completeRecipientReply(anyLong(), anyLong(), anyLong());
+        verifyNoInteractions(logMapper);
+    }
+
+    /** 读消息和新发沟通均不得隐式完成收到的待办。 */
+    @Test
+    void readingAndNewConversationNeverCompleteReceipt()
+    {
+        prepareReply(0);
+        when(messageMapper.markWorkflowMessageRecipientRead(77L, 400L)).thenReturn(1);
+        service.markWorkflowMessageNoticeRead(77L, 400L);
+        service.markAllWorkflowTasksRead(400L);
+        service.communicateWorkflowInstance(1004L, 1, null, List.of(500L), "新沟通", "[]", 400L, "user400", "user400");
+        verify(messageMapper, never()).completeRecipientReply(anyLong(), anyLong(), anyLong());
+        verify(messageMapper, never()).markAllWorkflowMessageRecipientsRead(anyLong());
+        SysNotificationMapper notifications = (SysNotificationMapper) ReflectionTestUtils.getField(service, "notificationMapper");
+        verify(notifications).touchUserState(400L, 0);
+    }
+
+    /** 本人接收状态与运行态共同决定快捷回复资格；不是流程办理授权。 */
+    @Test
+    void replyQualificationTracksRecipientAndTerminalStatus()
+    {
+        grantRoleView(400L);
+        SysWorkflowInstance instance = createRcaRunningInstance(1004L);
+        when(instanceMapper.selectWorkflowInstanceById(1004L)).thenReturn(instance);
+        SysWorkflowMessage received = new SysWorkflowMessage();
+        received.setCurrentUserRecipientId(77L);
+        received.setCurrentUserHandleStatus(0);
+        SysWorkflowMessage other = new SysWorkflowMessage();
+        when(messageMapper.selectWorkflowMessagesByInstanceId(1004L, 400L)).thenReturn(List.of(received, other));
+        service.selectWorkflowMessagesByInstanceId(1004L, 400L);
+        assertTrue(received.getCanReply());
+        assertFalse(other.getCanReply());
+        instance.setInstanceStatus(WorkflowInstanceStatus.COMPLETED.getCode());
+        service.selectWorkflowMessagesByInstanceId(1004L, 400L);
+        assertFalse(received.getCanReply());
+        assertEquals("流程已结束，无需回复", received.getReplyDisabledReason());
+    }
+
+    /** 七类业务使用同一回复入口；自定义节点不要求流程办理人身份。 */
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1, 2, 3, 4, 5, 6})
+    void eachBusinessCompletesCommunicationWithoutGrantingWorkflowHandling(int formKey)
+    {
+        prepareReply(0);
+        SysWorkflowInstance instance = createRcaRunningInstance(1004L);
+        instance.setFormKey(formKey);
+        when(instanceMapper.selectWorkflowInstanceByIdForUpdate(1004L)).thenReturn(instance);
+        SysMenu menu = new SysMenu();
+        menu.setMenuId(BusinessFormKey.fromCode(formKey).legacyMenuId());
+        menu.setStatus("0");
+        menu.setPerms("test:rca:query");
+        when(menuService.selectMenuById(menu.getMenuId())).thenReturn(menu);
+        when(messageMapper.completeRecipientReply(77L, 400L, 901L)).thenReturn(1);
+        service.communicateWorkflowInstance(1004L, 1, 800L, List.of(500L), "回复", "[]", 400L, "user400", "user400");
+        verify(messageMapper).completeRecipientReply(77L, 400L, 901L);
+        verify(taskMapper, never()).updateWorkflowTask(any());
+        verify(instanceMapper, never()).updateWorkflowInstance(any());
+    }
+
+    /** 正常办结及管理员终止在七类业务中都归档剩余沟通，通知计数随事务刷新。 */
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1, 2, 3, 4, 5, 6})
+    void eachBusinessArchivesUnansweredMessagesAtTerminalTransitions(int formKey)
+    {
+        SysWorkflowInstance instance = createRcaRunningInstance(1004L);
+        instance.setFormKey(formKey);
+        instance.setConfigSnapshot("{\"nodes\":[{\"type\":0,\"nodeCode\":\"CUSTOM_START\",\"name\":\"填报\"},{\"type\":1,\"nodeCode\":\"CUSTOM_LAST\",\"name\":\"办理\",\"signMode\":0,\"actions\":[\"submit\",\"communicate\"]}]}");
+        when(instanceMapper.selectWorkflowInstanceByIdForUpdate(1004L)).thenReturn(instance);
+        SysWorkflowTask pending = new SysWorkflowTask();
+        pending.setTaskId(10L);
+        pending.setInstanceId(1004L);
+        pending.setNodeIndex(1);
+        pending.setNodeRound(1);
+        pending.setRecordType(0);
+        pending.setAssigneeUserId(400L);
+        when(taskMapper.selectPendingWorkflowTask(eq(1004L), anyInt(), eq(400L), anyInt(), anyInt(), anyInt())).thenReturn(pending);
+        service.advanceWorkflowInstance(1004L, 1, "submit", 400L, "user400", "通过", "user400");
+        assertEquals(WorkflowInstanceStatus.COMPLETED.getCode(), instance.getInstanceStatus());
+        verify(messageMapper).archivePendingRecipients(1004L);
+        instance.setInstanceStatus(WorkflowInstanceStatus.RUNNING.getCode());
+        SysWorkflowConfigMapper configs = mock(SysWorkflowConfigMapper.class);
+        SysWorkflowConfig config = new SysWorkflowConfig();
+        config.setManagerUserId(400L);
+        when(configs.selectEnabledWorkflowConfigByFormKey(formKey, null)).thenReturn(config);
+        ReflectionTestUtils.setField(service, "workflowConfigMapper", configs);
+        service.terminateWorkflowInstance(1004L, 400L, "user400", "终止", "user400");
+        assertEquals(WorkflowInstanceStatus.TERMINATED.getCode(), instance.getInstanceStatus());
+        verify(messageMapper, times(2)).archivePendingRecipients(1004L);
+        verify(messageMapper, never()).completeRecipientReply(anyLong(), anyLong(), anyLong());
+        verify(messageMapper, never()).insertWorkflowMessage(any());
+    }
+
+    /** 构造不依赖流程办理人身份的合法回复上下文。 */
+    private SysWorkflowMessageRecipient prepareReply(int status)
+    {
+        for (Long id : List.of(400L, 500L, 600L)) grantRoleView(id);
+        when(instanceMapper.selectWorkflowInstanceByIdForUpdate(1004L)).thenReturn(createRcaRunningInstance(1004L));
+        SysWorkflowMessage original = new SysWorkflowMessage();
+        original.setMessageId(800L);
+        original.setInstanceId(1004L);
+        original.setSenderUserId(500L);
+        when(messageMapper.selectWorkflowMessageById(800L)).thenReturn(original);
+        SysWorkflowMessageRecipient receipt = new SysWorkflowMessageRecipient();
+        receipt.setRecipientId(77L);
+        receipt.setInstanceId(1004L);
+        receipt.setRecipientUserId(400L);
+        receipt.setHandleStatus(status);
+        when(messageMapper.selectRecipientForUpdate(800L, 400L)).thenReturn(receipt);
+        doAnswer(invocation -> { ((SysWorkflowMessage) invocation.getArgument(0)).setMessageId(901L); return 1; })
+                .when(messageMapper).insertWorkflowMessage(any());
+        return receipt;
     }
 }

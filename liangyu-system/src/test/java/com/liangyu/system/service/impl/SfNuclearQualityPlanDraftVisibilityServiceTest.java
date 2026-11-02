@@ -97,6 +97,25 @@ class SfNuclearQualityPlanDraftVisibilityServiceTest
     }
 
     @Test
+    void configuredExtraNodesDoNotBecomeFinishedByLegacyStageNumber()
+    {
+        SfNuclearQualityPlan plan = new SfNuclearQualityPlan();
+        plan.setWorkflowInstanceId(22L);
+        plan.setStage(7);
+        plan.setStatus(com.liangyu.system.enums.NuclearQualityPlanStatus.APPROVING.getCode());
+        assertEquals(false, ReflectionTestUtils.invokeMethod(service, "isFinished", plan));
+        SysWorkflowInstance running = new SysWorkflowInstance();
+        running.setInstanceId(22L);
+        running.setCurrentNodeIndex(6);
+        running.setInstanceStatus(0);
+        ReflectionTestUtils.invokeMethod(service, "applyWorkflow", plan, running);
+        assertEquals(com.liangyu.system.enums.NuclearQualityPlanStatus.APPROVING.getCode(), plan.getStatus());
+        running.setInstanceStatus(1);
+        ReflectionTestUtils.invokeMethod(service, "applyWorkflow", plan, running);
+        assertEquals(true, ReflectionTestUtils.invokeMethod(service, "isFinished", plan));
+    }
+
+    @Test
     void listUsesStableCurrentUserId()
     {
         SfNuclearQualityPlan query = new SfNuclearQualityPlan();

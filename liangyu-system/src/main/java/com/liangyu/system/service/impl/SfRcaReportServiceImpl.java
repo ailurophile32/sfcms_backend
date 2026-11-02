@@ -1,5 +1,7 @@
 package com.liangyu.system.service.impl;
 
+import com.liangyu.system.utils.WorkflowNodeActions;
+
 import com.liangyu.common.utils.poi.CurrentViewExcelExporter.Column;
 import com.liangyu.common.utils.poi.CurrentViewExcelExporter;
 import com.liangyu.common.utils.DateUtils;
@@ -335,6 +337,8 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
         normalizeQuery(report);
         List<SfRcaReport> rows = reportMapper.selectRcaReportList(report);
         if (rows != null) rows.forEach(this::enrichListProjection);
+        workflowInstanceService.fillWorkflowListPermissions(FORM_KEY, rows, SecurityUtils.getUserId(),
+                SfRcaReport::getWorkflowInstanceId, this::isFinished, SfRcaReport::setCanOperate);
         return rows;
     }
 
@@ -2100,7 +2104,7 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
         report.setCanWithdraw(workflowInstanceService.canWithdrawWorkflowInstance(instance.getInstanceId(), userId));
         int index = instance.getCurrentNodeIndex() == null ? 0 : instance.getCurrentNodeIndex();
         JSONObject node = index >= 0 && index < nodes.size() ? nodes.getJSONObject(index) : new JSONObject();
-        report.setCanReject(Boolean.TRUE.equals(node.getBoolean("allowReject")));
+        report.setCanReject(WorkflowNodeActions.canReject(nodes, index));
         report.setSubmitButtonText(submitButtonText(nodes, index));
         report.setSignMode(node.getInteger("signMode"));
         report.setMeasureExecutor(executor);
@@ -2948,7 +2952,7 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
             JSONObject source = nodes.getJSONObject(i); JSONObject node = new JSONObject();
             node.put("nodeCode", source.getString("nodeCode")); node.put("name", source.getString("name")); node.put("type", source.get("type"));
             node.put("role", source.getString("role")); node.put("stage", workflowStageForNode(source)); node.put("sectionKeys", source.get("sectionKeys"));
-            node.put("actions", source.get("actions")); node.put("allowReject", source.get("allowReject")); node.put("submitButtonText", source.get("submitButtonText"));
+            node.put("actions", source.get("actions")); node.put("allowReject", WorkflowNodeActions.canReject(nodes, i)); node.put("submitButtonText", source.get("submitButtonText"));
             node.put("signMode", source.get("signMode")); node.put("rollbackRule", source.get("rollbackRule")); result.add(node);
         }
         return result;

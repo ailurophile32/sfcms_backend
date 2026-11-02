@@ -967,10 +967,14 @@ create table if not exists sys_workflow_message_recipient (
   read_status tinyint default 0 comment 'read status 0 unread 1 read',
   notify_time datetime comment 'notify time',
   read_time datetime null comment 'read time',
+  handle_status smallint not null default 0 comment 'communication handle status 0 pending 1 done 2 archived',
+  handle_time datetime null comment 'reply completion or terminal archive time',
+  reply_message_id bigint null comment 'actual reply completing this recipient todo',
   del_flag varchar(20) default '0' comment '删除标记：0未删除，删除后写入本行自增主键值',
   create_time datetime comment 'created time',
   primary key (recipient_id),
   unique key uk_wf_message_recipient_user (message_id, recipient_user_id),
   key idx_wf_message_recipient_unread (recipient_user_id, read_status, notify_time),
-  key idx_wf_message_recipient_instance (instance_id, recipient_user_id, notify_time)
+  key idx_wf_message_recipient_instance (instance_id, recipient_user_id, notify_time),
+  key idx_wf_message_recipient_handle (recipient_user_id, handle_status, notify_time, recipient_id)
 ) engine=InnoDB auto_increment=1 default charset=utf8mb4 comment='workflow communication message recipient';

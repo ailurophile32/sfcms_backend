@@ -167,11 +167,13 @@ public class SysLoginController
     {
         LoginUser loginUser = SecurityUtils.getLoginUser();
         SysUser user = loginUser.getUser();
-        // 管理员修改姓名后，旧 token 中的用户快照仍是登录时的昵称。
+        // 管理员维护资料后同步登录快照，避免个人信息继续显示旧昵称或空邮箱。
         SysUser latestUser = userService.selectUserById(user.getUserId());
-        if (latestUser != null && !java.util.Objects.equals(user.getNickName(), latestUser.getNickName()))
+        if (latestUser != null && (!java.util.Objects.equals(user.getNickName(), latestUser.getNickName())
+                || !java.util.Objects.equals(user.getEmail(), latestUser.getEmail())))
         {
             user.setNickName(latestUser.getNickName());
+            user.setEmail(latestUser.getEmail());
             tokenService.setLoginUser(loginUser);
         }
         // 角色集合

@@ -2,6 +2,7 @@ package com.liangyu.web.controller.system;
 
 import static org.mockito.Mockito.*;
 import static org.mockito.ArgumentMatchers.*;
+import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 import jakarta.servlet.http.Cookie;
@@ -12,6 +13,14 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import com.liangyu.framework.web.service.AuthAuditRecorder;
 import com.liangyu.framework.web.service.SysLoginService;
+import com.liangyu.framework.web.service.SysPermissionService;
+import com.liangyu.framework.web.service.TokenService;
+import com.liangyu.common.core.domain.entity.SysUser;
+import com.liangyu.common.core.domain.model.LoginUser;
+import com.liangyu.common.utils.SecurityUtils;
+import com.liangyu.system.service.ISysUserService;
+import com.liangyu.system.service.IWorkflowDynamicPermissionService;
+import java.util.Set;
 
 /** Cookie 工号登录复用原 JWT；保护输入边界、密码登录、Cookie 属性及单次审计。 */
 class SysLoginControllerSsoTest
@@ -31,6 +40,52 @@ class SysLoginControllerSsoTest
         ReflectionTestUtils.setField(controller, "auditRecorder", audit);
         ReflectionTestUtils.setField(controller, "ssoEnabled", true);
         mvc = MockMvcBuilders.standaloneSetup(controller).build();
+    }
+
+    @Test
+    void userInfoRefreshesEmailWithoutLosingNicknameSync()
+    {
+        // 同时覆盖补填、修改、清空、未变化的邮箱，以及已有昵称同步路径。
+        String[][] cases = {
+            {null, "current@example.com", "name", "name"},
+            {"old@example.com", "current@example.com", "name", "name"},
+            {"old@example.com", "", "name", "name"},
+            {"old@example.com", null, "name", "name"},
+            {"current@example.com", "current@example.com", "old name", "new name"},
+            {"current@example.com", "current@example.com", "name", "name"}
+        };
+        for (String[] item : cases)
+        {
+            SysUser cached = new SysUser(86L);
+            cached.setEmail(item[0]);
+            cached.setNickName(item[2]);
+            SysUser latest = new SysUser(86L);
+            latest.setEmail(item[1]);
+            latest.setNickName(item[3]);
+            LoginUser session = new LoginUser(cached, Set.of());
+            ISysUserService users = mock(ISysUserService.class);
+            SysPermissionService permissions = mock(SysPermissionService.class);
+            TokenService tokens = mock(TokenService.class);
+            IWorkflowDynamicPermissionService dynamic = mock(IWorkflowDynamicPermissionService.class);
+            ReflectionTestUtils.setField(controller, "userService", users);
+            ReflectionTestUtils.setField(controller, "permissionService", permissions);
+            ReflectionTestUtils.setField(controller, "tokenService", tokens);
+            ReflectionTestUtils.setField(controller, "workflowDynamicPermissionService", dynamic);
+            when(users.selectUserById(86L)).thenReturn(latest);
+            when(permissions.getRolePermission(cached)).thenReturn(Set.of());
+            when(permissions.getMenuPermission(cached)).thenReturn(new java.util.HashSet<>());
+            when(dynamic.selectDynamicPermissions(86L)).thenReturn(Set.of());
+            try (var security = mockStatic(SecurityUtils.class))
+            {
+                security.when(SecurityUtils::getLoginUser).thenReturn(session);
+                assertSame(cached, controller.getInfo().get("user"));
+                assertEquals(item[1], cached.getEmail());
+                assertEquals(item[3], cached.getNickName());
+                boolean changed = !java.util.Objects.equals(item[0], item[1])
+                        || !java.util.Objects.equals(item[2], item[3]);
+                verify(tokens, times(changed ? 1 : 0)).setLoginUser(session);
+            }
+        }
     }
 
     @Test

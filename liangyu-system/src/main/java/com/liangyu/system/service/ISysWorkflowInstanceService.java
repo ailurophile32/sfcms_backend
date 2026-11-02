@@ -10,6 +10,9 @@ import com.liangyu.system.domain.vo.WorkflowFormFieldChange;
 import com.alibaba.fastjson2.JSONObject;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BiConsumer;
+import java.util.function.Function;
+import java.util.function.Predicate;
 
 /** 通用流程运行服务，统一管理快照、实例、任务、流转、日志和待办通知。 */
 public interface ISysWorkflowInstanceService
@@ -34,6 +37,10 @@ public interface ISysWorkflowInstanceService
 
     /** 判断用户是否为指定实例当前节点办理人。 */
     boolean isCurrentAssignee(Integer formKey, Long instanceId, Long userId);
+
+    /** 补齐列表办理权限；业务终态由调用方判定，同页草稿和相同实例只解析一次。 */
+    <T> void fillWorkflowListPermissions(Integer formKey, List<T> rows, Long userId,
+            Function<T, Long> instanceId, Predicate<T> blocked, BiConsumer<T, Boolean> setCanOperate);
 
     /** Checks whether the published workflow snapshot has the user in any node assignee list. */
     boolean isWorkflowAssignee(Integer formKey, Long userId);

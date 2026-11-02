@@ -1,5 +1,7 @@
 package com.liangyu.system.service.impl;
 
+import com.liangyu.system.utils.WorkflowNodeActions;
+
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
@@ -141,6 +143,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         plan.getParams().remove("currentUserId");
         List<SfNuclearQualityPlan> rows = planMapper.selectNuclearQualityPlanList(plan);
         enrichChangeSummaries(rows);
+        if (!rows.isEmpty()) fillListPermissions(rows, SecurityUtils.getUserId());
         return rows;
     }
 
@@ -152,7 +155,17 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         plan.getParams().remove("currentUsername");
         List<SfNuclearQualityPlan> rows = planMapper.selectNuclearQualityPlanList(plan);
         enrichChangeSummaries(rows);
+        fillListPermissions(rows, currentUserId);
         return rows;
+    }
+
+    /** 保留列表投影，只补充当前用户办理资格，终态和历史版本始终禁用。 */
+    private void fillListPermissions(List<SfNuclearQualityPlan> rows, Long userId)
+    {
+        workflowInstanceService.fillWorkflowListPermissions(FORM_KEY, rows, userId,
+                SfNuclearQualityPlan::getWorkflowInstanceId,
+                row -> row.getHistorical() || NuclearQualityPlanStatus.terminalStatuses().contains(row.getStatus()),
+                SfNuclearQualityPlan::setCanOperate);
     }
 
     /**
@@ -768,30 +781,8 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             return;
         }
         plan.setSignMode(WorkflowSignMode.fromCode(node.getInteger("signMode"), node.getString("name")).getCode());
-        plan.setCanReject(canReject(node));
+        plan.setCanReject(WorkflowNodeActions.canReject(nodes, nodeIndex));
         plan.setSubmitButtonText(submitButtonText(nodes, nodeIndex, node));
-    }
-
-    private boolean canReject(JSONObject node)
-    {
-        return Boolean.TRUE.equals(node.getBoolean("allowReject"))
-                || containsAction(node.getJSONArray("actions"), WorkflowAction.REJECT.getCode());
-    }
-
-    private boolean containsAction(JSONArray actions, String actionCode)
-    {
-        if (actions == null)
-        {
-            return false;
-        }
-        for (int i = 0; i < actions.size(); i++)
-        {
-            if (actionCode.equals(trim(actions.getString(i))))
-            {
-                return true;
-            }
-        }
-        return false;
     }
 
     private String submitButtonText(JSONArray nodes, int nodeIndex, JSONObject node)
@@ -1134,14 +1125,10 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         requireExpectedStage(current, plan);
         requireCanOperate(current, userId, "退回");
         current = saveIncoming(current, plan, operName, userId, false, "退回");
-        int stage = current.getStage() == null ? STAGE_IMPORT_DISTRIBUTION : current.getStage();
-        String nodeCode = currentNodeCode(current);
-        if (!canRejectCurrentNode(stage, nodeCode))
-        {
-            throw new ServiceException("当前节点不能退回");
-        }
+        SysWorkflowInstance active = requireWorkflowInstance(current);
+        int nodeIndex = active.getCurrentNodeIndex() == null ? 0 : active.getCurrentNodeIndex();
         SysWorkflowInstance instance = workflowInstanceService.rollbackWorkflowInstance(
-                requireInstanceId(current), stage - 1, stage - 2, "reject", userId, operName, workflowOpinion, operName);
+                active.getInstanceId(), nodeIndex, nodeIndex - 1, "reject", userId, operName, workflowOpinion, operName);
         applyWorkflow(current, instance);
         current.setUpdateBy(operName);
         planMapper.updateNuclearQualityPlan(current);
@@ -1597,7 +1584,10 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     private boolean isBodyEditApproval(SfNuclearQualityPlan plan)
     {
         int stage = plan.getStage() == null ? STAGE_IMPORT_DISTRIBUTION : plan.getStage();
-        return canRejectCurrentNode(stage, currentNodeCode(plan));
+        String nodeCode = currentNodeCode(plan);
+        return isProcessInternalReviewNode(stage, nodeCode)
+                || isProcessInternalApprovalNode(stage, nodeCode)
+                || isQualityCountersignNode(stage, nodeCode);
     }
 
     /** 开放正文编辑时仍保护流程签字；只接受当前审批节点的意见，避免修改历史审批事实。 */
@@ -1861,13 +1851,6 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     {
         return NODE_QUALITY_COUNTERSIGN.equals(nodeCode)
                 || (StringUtils.isEmpty(nodeCode) && stage == STAGE_QUALITY_COUNTERSIGN);
-    }
-
-    private boolean canRejectCurrentNode(int stage, String nodeCode)
-    {
-        return isProcessInternalReviewNode(stage, nodeCode)
-                || isProcessInternalApprovalNode(stage, nodeCode)
-                || isQualityCountersignNode(stage, nodeCode);
     }
 
     private String validateQualityReview(JSONObject form)
@@ -3365,7 +3348,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         int index = instance.getCurrentNodeIndex() == null ? 0 : instance.getCurrentNodeIndex();
         int stage = index + 1;
         plan.setStage(stage);
-        if (Integer.valueOf(1).equals(instance.getInstanceStatus()) || stage >= STAGE_COMPLETED)
+        if (Integer.valueOf(1).equals(instance.getInstanceStatus()))
         {
             plan.setStatus(STATUS_COMPLETED);
         }
@@ -3474,7 +3457,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             node.put("stage", i + 1);
             node.put("sectionKeys", source.get("sectionKeys"));
             node.put("actions", source.get("actions"));
-            node.put("allowReject", source.get("allowReject"));
+            node.put("allowReject", WorkflowNodeActions.canReject(nodes, i));
             node.put("rollbackRule", source.get("rollbackRule"));
             node.put("signMode", source.get("signMode"));
             applyReviewNodeMetadata(node, nodeCode);
@@ -3538,9 +3521,10 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
 
     private boolean isFinished(SfNuclearQualityPlan plan)
     {
+        // 实例存在时不按旧模板的节点数量推断完成，允许配置增加新的办理节点。
         return plan != null && (Integer.valueOf(STATUS_COMPLETED).equals(plan.getStatus())
                 || Integer.valueOf(STATUS_TERMINATED).equals(plan.getStatus())
-                || (plan.getStage() != null && plan.getStage() >= STAGE_COMPLETED));
+                || (plan.getWorkflowInstanceId() == null && plan.getStage() != null && plan.getStage() >= STAGE_COMPLETED));
     }
 
     private void checkBody(SfNuclearQualityPlan plan)

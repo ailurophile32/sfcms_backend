@@ -32,6 +32,14 @@ public class SysWorkflowMessage extends BaseEntity
     private String recipientUserNames;
     private Long currentUserRecipientId;
     private Integer currentUserReadStatus;
+    /** 当前查看用户自己的接收记录办理状态及时间，不暴露其他人的办理身份。 */
+    private Integer currentUserHandleStatus;
+    private String currentUserHandleStatusLabel;
+    private Date currentUserHandleTime;
+    private Long currentUserReplyMessageId;
+    /** 原接收人且当前仍具备沟通权限时才可快捷回复。 */
+    private Boolean canReply;
+    private String replyDisabledReason;
     private Date notifyTime;
     private Date readTime;
     private String delFlag;

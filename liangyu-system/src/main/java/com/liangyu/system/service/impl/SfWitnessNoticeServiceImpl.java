@@ -1,5 +1,8 @@
 package com.liangyu.system.service.impl;
 
+import com.liangyu.common.utils.SecurityUtils;
+import com.liangyu.system.utils.WorkflowNodeActions;
+
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
@@ -292,6 +295,8 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         {
             fillLabels(row, labels);
         }
+        workflowInstanceService.fillWorkflowListPermissions(FORM_KEY, rows, SecurityUtils.getUserId(),
+                SfWitnessNotice::getWorkflowInstanceId, this::isTerminal, SfWitnessNotice::setCanOperate);
         return rows;
     }
 
@@ -1822,7 +1827,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
             return;
         }
         notice.setSignMode(WorkflowSignMode.fromCode(node.getInteger("signMode"), node.getString("name")).getCode());
-        notice.setCanReject(Boolean.TRUE.equals(node.getBoolean("allowReject")));
+        notice.setCanReject(WorkflowNodeActions.canReject(nodes, nodeIndex));
         String configured = trim(node.getString("submitButtonText"));
         notice.setSubmitButtonText(StringUtils.isEmpty(configured) ? submitButtonText(nodes, nodeIndex) : configured);
     }
@@ -2399,7 +2404,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
             node.put("stage", stageForNode(source, i));
             node.put("sectionKeys", source.get("sectionKeys"));
             node.put("actions", source.get("actions"));
-            node.put("allowReject", source.get("allowReject"));
+            node.put("allowReject", WorkflowNodeActions.canReject(nodes, i));
             node.put("rollbackRule", source.get("rollbackRule"));
             node.put("signMode", source.get("signMode"));
             values.add(node);

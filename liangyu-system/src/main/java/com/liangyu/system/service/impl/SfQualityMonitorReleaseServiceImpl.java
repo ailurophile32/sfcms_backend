@@ -1,5 +1,8 @@
 package com.liangyu.system.service.impl;
 
+import com.liangyu.common.utils.SecurityUtils;
+import com.liangyu.system.utils.WorkflowNodeActions;
+
 import com.liangyu.common.utils.poi.CurrentViewExcelExporter.Column;
 import com.liangyu.common.utils.poi.CurrentViewExcelExporter;
 import com.liangyu.common.utils.DateUtils;
@@ -136,6 +139,8 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
         normalizeQuery(release);
         List<SfQualityMonitorRelease> rows = releaseMapper.selectQualityMonitorReleaseList(release);
         rows.forEach(row -> row.setStatusLabel(workflowBusinessStatusLabel(row)));
+        workflowInstanceService.fillWorkflowListPermissions(FORM_KEY, rows, SecurityUtils.getUserId(),
+                SfQualityMonitorRelease::getWorkflowInstanceId, this::isFinished, SfQualityMonitorRelease::setCanOperate);
         return rows;
     }
 
@@ -528,10 +533,6 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
         requireCanOperate(current, userId, "退回");
         current = saveIncoming(current, incoming, operName, userId, "退回");
         SysWorkflowInstance active = requireWorkflowInstance(current);
-        if (!canRejectCurrentNode(current))
-        {
-            throw new ServiceException("当前节点不能退回");
-        }
         SysWorkflowInstance instance = workflowInstanceService.rollbackWorkflowInstance(
                 active.getInstanceId(), active.getCurrentNodeIndex(), active.getCurrentNodeIndex() - 1,
                 "reject", userId, operName, workflowOpinion, operName);
@@ -797,7 +798,7 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
             return;
         }
         JSONObject node = nodes.getJSONObject(nodeIndex);
-        release.setCanReject(Boolean.TRUE.equals(node.getBoolean("allowReject")));
+        release.setCanReject(WorkflowNodeActions.canReject(nodes, nodeIndex));
         String configured = trim(node.getString("submitButtonText"));
         if (!StringUtils.isEmpty(configured))
         {
@@ -898,7 +899,7 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
             node.put("stage", i + 1);
             node.put("sectionKeys", source.get("sectionKeys"));
             node.put("actions", source.get("actions"));
-            node.put("allowReject", source.get("allowReject"));
+            node.put("allowReject", WorkflowNodeActions.canReject(nodes, i));
             node.put("rollbackRule", source.get("rollbackRule"));
             node.put("signMode", source.get("signMode"));
             node.put("optional", source.get("optional"));
@@ -1593,14 +1594,6 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
         }
         JSONArray assignees = nodes.getJSONObject(index).getJSONArray("assignees");
         return assignees != null && !assignees.isEmpty();
-    }
-
-    private boolean canRejectCurrentNode(SfQualityMonitorRelease release)
-    {
-        SysWorkflowInstance instance = requireWorkflowInstance(release);
-        JSONArray nodes = readNodes(instance.getConfigSnapshot());
-        int index = instance.getCurrentNodeIndex() == null ? 0 : instance.getCurrentNodeIndex();
-        return index > 0 && index < nodes.size() && Boolean.TRUE.equals(nodes.getJSONObject(index).getBoolean("allowReject"));
     }
 
     private boolean isMonitorEnabled(SfQualityMonitorRelease release)

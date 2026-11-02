@@ -1,5 +1,8 @@
 package com.liangyu.system.service.impl;
 
+import com.liangyu.common.utils.SecurityUtils;
+import com.liangyu.system.utils.WorkflowNodeActions;
+
 import com.liangyu.system.mapper.SysUserMapper;
 
 import com.alibaba.fastjson2.JSON;
@@ -103,6 +106,10 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
     {
         normalizeQuery(change);
         List<SfCnncQualityPlanChange> rows = changeMapper.selectCnncQualityPlanChangeList(change);
+        workflowInstanceService.fillWorkflowListPermissions(FORM_KEY, rows, SecurityUtils.getUserId(),
+                SfCnncQualityPlanChange::getWorkflowInstanceId,
+                row -> CnncQualityPlanChangeStatus.terminalStatuses().contains(row.getStatus()),
+                SfCnncQualityPlanChange::setCanOperate);
         return rows;
     }
 
@@ -588,10 +595,6 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
         requireEditable(current);
         requireCanOperate(current, userId, "退回");
         current = saveIncoming(current, change, operName, userId, "退回");
-        if (current.getStage() == null || current.getStage() <= STAGE_CHANGE_DRAFT)
-        {
-            throw new ServiceException("当前节点不能退回");
-        }
         SysWorkflowInstance active = requireWorkflowInstance(current);
         int nodeIndex = active.getCurrentNodeIndex() == null ? 0 : active.getCurrentNodeIndex();
         if (nodeIndex <= 0)
@@ -924,7 +927,7 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
             return;
         }
         change.setSignMode(WorkflowSignMode.fromCode(node.getInteger("signMode"), node.getString("name")).getCode());
-        change.setCanReject(Boolean.TRUE.equals(node.getBoolean("allowReject")));
+        change.setCanReject(WorkflowNodeActions.canReject(nodes, nodeIndex));
         String configuredSubmitButtonText = trim(node.getString("submitButtonText"));
         change.setSubmitButtonText(StringUtils.isEmpty(configuredSubmitButtonText)
                 ? submitButtonText(nodes, nodeIndex) : configuredSubmitButtonText);
@@ -1315,9 +1318,11 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
         {
             JSONObject source = nodes.getJSONObject(i);
             String nodeCode = trim(source.getString("nodeCode")).toUpperCase();
-            values.add(workflowNode(source, nodeCode, trim(source.getString("name")), trim(source.getString("role")),
+            JSONObject node = workflowNode(source, nodeCode, trim(source.getString("name")), trim(source.getString("role")),
                     trim(source.getString("submitButtonText")), stageForNode(source, i), signNameKey(nodeCode),
-                    signDateKey(nodeCode)));
+                    signDateKey(nodeCode));
+            node.put("allowReject", WorkflowNodeActions.canReject(nodes, i));
+            values.add(node);
         }
         return values;
     }
@@ -1334,7 +1339,6 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
         node.put("stage", stage);
         node.put("sectionKeys", source.get("sectionKeys"));
         node.put("actions", source.get("actions"));
-        node.put("allowReject", source.get("allowReject"));
         node.put("rollbackRule", source.get("rollbackRule"));
         node.put("signMode", source.get("signMode"));
         if (StringUtils.isNotEmpty(signNameKey))

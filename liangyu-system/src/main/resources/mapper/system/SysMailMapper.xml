@@ -312,7 +312,7 @@
         limit #{limit}
     </select>
 
-    <!-- 沟通留言（扫描 4）：每个接收人一封；摘要与铃铛的沟通通知文案一致（见 SysWorkflowTaskMapper.externalWorkflowNoticeRows）。 -->
+    <!-- 沟通留言（扫描 4）：每个接收人一封；摘要与铃铛的沟通通知文案一致（见 SysWorkflowTaskMapper.communicationTaskRows）。 -->
     <select id="selectWorkflowMessageMailCandidates" parameterType="com.liangyu.system.domain.dto.MailScanQuery"
             resultMap="MailSourceCandidateResult">
         <bind name="occurrenceColumn" value="'r.notify_time'"/>
@@ -331,7 +331,7 @@
         left join sys_menu menu on menu.menu_id = i.form_type
         left join sys_user u on u.user_id = r.recipient_user_id
         left join sys_user iu on iu.user_id = i.create_user_id and iu.del_flag = '0'
-        where r.del_flag = '0'
+        where r.del_flag = '0' and r.handle_status = 0
           and r.notify_time &gt;= #{fromTime} and r.notify_time &lt;= #{toTime}
         <include refid="afterCursor"/>
         <include refid="notRegistered"/>
@@ -369,7 +369,7 @@
             or (mt.source_type = #{workflowMessageSource} and not exists (
                 select 1 from sys_workflow_message_recipient r
                 inner join sys_workflow_message msg on msg.message_id = r.message_id and msg.del_flag = '0'
-                where r.recipient_id = mt.source_id and r.del_flag = '0'))
+                where r.recipient_id = mt.source_id and r.del_flag = '0' and r.handle_status = 0))
           )
     </update>
 
@@ -569,6 +569,8 @@
          每条都再按当前用户过滤，来源已不属于本人时视为不存在。 -->
 
     <resultMap type="com.liangyu.system.domain.vo.MailEntryNotice" id="MailEntryNoticeResult">
+        <result property="instanceId" column="instance_id"/>
+        <result property="formKey" column="form_key"/>
         <result property="noticeSource" column="notice_source"/>
         <result property="noticeId" column="notice_id"/>
         <result property="taskId" column="task_id"/>
@@ -616,10 +618,11 @@
     <select id="selectMailEntryWorkflowMessage" parameterType="com.liangyu.system.domain.dto.MailEntryQuery"
             resultMap="MailEntryNoticeResult">
         select 'workflowMessage' as notice_source, r.recipient_id as notice_id, null as task_id,
+               r.instance_id, i.form_key,
                r.recipient_id as message_recipient_id, i.business_id, i.business_no, menu.menu_name as form_name,
                menu.path as form_path, menu.component as form_component, menu.perms as form_perms,
                (CAST(coalesce(msg.sender_user_name, '某人') AS text) || CAST('发给' AS text) || CAST(coalesce(r.recipient_user_name, '您') AS text) || CAST('：' AS text) || CAST(left(coalesce(msg.content, ''), 80) AS text)) as notice_content,
-               0 as todo, 1 as active
+               case when r.handle_status = 0 then 1 else 0 end as todo, 1 as active
         from sys_workflow_message_recipient r
         inner join sys_workflow_message msg on msg.message_id = r.message_id and msg.del_flag = '0'
         inner join sys_workflow_instance i on i.instance_id = r.instance_id and i.del_flag = '0'

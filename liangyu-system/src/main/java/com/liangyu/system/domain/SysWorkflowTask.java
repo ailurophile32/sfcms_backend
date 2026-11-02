@@ -67,6 +67,11 @@ public class SysWorkflowTask extends BaseEntity
     private String noticeSource;
     private Long noticeId;
     private Long messageRecipientId;
+    /** 仅沟通事项使用的办理状态，不能据此授予流程办理权限。 */
+    private Integer handleStatus;
+    private String handleStatusLabel;
+    private Date handleTime;
+    private Long replyMessageId;
     private String senderUserName;
     private String content;
     private String attachmentJson;

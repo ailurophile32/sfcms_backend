@@ -1,5 +1,7 @@
 package com.liangyu.system.service.impl;
 
+import com.liangyu.system.utils.WorkflowNodeActions;
+
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -219,6 +221,12 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     public List<SfInternalWitnessPlan> selectInternalWitnessPlanList(SfInternalWitnessPlan plan, Long userId)
     {
         List<SfInternalWitnessPlan> list = selectInternalWitnessPlanList(plan);
+        workflowInstanceService.fillWorkflowListPermissions(FORM_KEY, list, userId,
+                SfInternalWitnessPlan::getWorkflowInstanceId,
+                row -> row.getPlanStatus() == null || !List.of(SfInternalWitnessPlanStatus.TO_ISSUE.getCode(),
+                        SfInternalWitnessPlanStatus.LEGACY_CONFIRMING.getCode(),
+                        SfInternalWitnessPlanStatus.NOTICE_READY.getCode()).contains(row.getPlanStatus()),
+                SfInternalWitnessPlan::setCanOperate);
         for (SfInternalWitnessPlan item : list)
         {
             enrichWithdrawPermission(item, userId);
@@ -822,7 +830,12 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             throw new ServiceException("驳回原因不能为空");
         }
         SfInternalWitnessPlan current = requireLockedExisting(planId);
-        requireNodeActionStatus(current);
+        // 驳回资格由冻结流程动作和当前办理人决定，不再按业务状态枚举额外限制。
+        if (Objects.equals(current.getPlanStatus(), SfInternalWitnessPlanStatus.MANUALLY_CLOSED.getCode())
+                || Objects.equals(current.getPlanStatus(), SfInternalWitnessPlanStatus.LEGACY_CANCELLED.getCode()))
+        {
+            throw new ServiceException("厂内见证计划已关闭或取消，不能驳回");
+        }
         SysWorkflowInstance active = requireWorkflowInstance(current);
         requireCurrentAssignee(active, userId);
         int nodeIndex = currentNodeIndex(active);
@@ -2408,7 +2421,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             item.put("actions", node.getJSONArray("actions"));
             item.put("sectionKeys", node.getJSONArray("sectionKeys"));
             item.put("submitButtonText", node.getString("submitButtonText"));
-            item.put("allowReject", Boolean.TRUE.equals(node.getBoolean("allowReject")));
+            item.put("allowReject", WorkflowNodeActions.canReject(nodes, i));
             item.put("rollbackRule", node.get("rollbackRule"));
             result.add(item);
         }
@@ -2687,7 +2700,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             return;
         }
         plan.setSignMode(WorkflowSignMode.fromCode(node.getInteger("signMode"), node.getString("name")).getCode());
-        plan.setCanReject(Boolean.TRUE.equals(node.getBoolean("allowReject")));
+        plan.setCanReject(WorkflowNodeActions.canReject(nodes, nodeIndex));
         plan.setSubmitButtonText(StringUtils.defaultIfBlank(node.getString("submitButtonText"), "提交"));
     }
 

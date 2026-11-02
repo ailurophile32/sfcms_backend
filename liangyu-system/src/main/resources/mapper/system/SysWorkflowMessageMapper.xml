@@ -1,6 +1,28 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.liangyu.system.mapper.SysWorkflowMessageMapper">
+    <!-- 运行环境未启用下划线转驼峰，回复锁定记录必须显式映射身份及独立办理状态。 -->
+    <resultMap id="MessageRecipientResult" type="com.liangyu.system.domain.SysWorkflowMessageRecipient">
+        <id property="recipientId" column="recipient_id"/>
+        <result property="messageId" column="message_id"/>
+        <result property="instanceId" column="instance_id"/>
+        <result property="recipientUserId" column="recipient_user_id"/>
+        <result property="readStatus" column="read_status"/>
+        <result property="readTime" column="read_time"/>
+        <result property="handleStatus" column="handle_status"/>
+        <result property="handleTime" column="handle_time"/>
+        <result property="replyMessageId" column="reply_message_id"/>
+        <result property="delFlag" column="del_flag"/>
+    </resultMap>
+
+    <!-- 沟通汇总和任务汇总叠加前先完成字段映射，避免空值被归零后丢失沟通数量。 -->
+    <resultMap id="CommunicationSummaryResult" type="com.liangyu.system.domain.SysWorkflowTask">
+        <result property="todoTotal" column="todo_total"/>
+        <result property="unreadTodoTotal" column="unread_todo_total"/>
+        <result property="doneTotal" column="done_total"/>
+        <result property="doneThisMonth" column="done_this_month"/>
+        <result property="todoNewDeltaYesterday" column="todo_new_delta_yesterday"/>
+    </resultMap>
     <resultMap type="com.liangyu.system.domain.SysWorkflowMessage" id="SysWorkflowMessageResult">
         <id property="messageId" column="message_id"/>
         <result property="instanceId" column="instance_id"/>
@@ -22,6 +44,9 @@
         <result property="recipientUserNames" column="recipient_user_names"/>
         <result property="currentUserRecipientId" column="current_user_recipient_id"/>
         <result property="currentUserReadStatus" column="current_user_read_status"/>
+        <result property="currentUserHandleStatus" column="current_user_handle_status"/>
+        <result property="currentUserHandleTime" column="current_user_handle_time"/>
+        <result property="currentUserReplyMessageId" column="current_user_reply_message_id"/>
         <result property="notifyTime" column="notify_time"/>
         <result property="readTime" column="read_time"/>
         <result property="createBy" column="create_by"/>
@@ -66,6 +91,9 @@
                string_agg(CAST(r.recipient_user_name AS text), ',' ORDER BY r.recipient_id) as recipient_user_names,
                max(case when r.recipient_user_id = #{userId} then r.recipient_id else null end) as current_user_recipient_id,
                max(case when r.recipient_user_id = #{userId} then r.read_status else null end) as current_user_read_status,
+               max(case when r.recipient_user_id = #{userId} then r.handle_status else null end) as current_user_handle_status,
+               max(case when r.recipient_user_id = #{userId} then r.handle_time else null end) as current_user_handle_time,
+               max(case when r.recipient_user_id = #{userId} then r.reply_message_id else null end) as current_user_reply_message_id,
                max(case when r.recipient_user_id = #{userId} then r.notify_time else null end) as notify_time,
                max(case when r.recipient_user_id = #{userId} then r.read_time else null end) as read_time
         from sys_workflow_message m
@@ -73,6 +101,49 @@
         where m.instance_id = #{instanceId} and m.del_flag = '0'
         group by m.message_id
         order by m.create_time desc NULLS LAST, m.message_id desc NULLS LAST
+    </select>
+
+    <select id="selectRecipientForUpdate" resultMap="MessageRecipientResult">
+        select recipient_id, message_id, instance_id, recipient_user_id, read_status,
+               read_time, handle_status, handle_time, reply_message_id, del_flag
+        from sys_workflow_message_recipient
+        where message_id = #{messageId} and recipient_user_id = #{userId} and del_flag = '0'
+        for update
+    </select>
+
+    <update id="completeRecipientReply">
+        update sys_workflow_message_recipient
+        set handle_status = 1, handle_time = localtimestamp, reply_message_id = #{replyMessageId},
+            read_status = 1, read_time = coalesce(read_time, localtimestamp)
+        where recipient_id = #{recipientId} and recipient_user_id = #{userId}
+          and del_flag = '0' and handle_status = 0
+    </update>
+
+    <update id="archivePendingRecipients">
+        update sys_workflow_message_recipient
+        set handle_status = 2, handle_time = localtimestamp
+        where instance_id = #{instanceId} and del_flag = '0' and handle_status = 0
+    </update>
+
+    <select id="selectPendingRecipientUserIds" resultType="long">
+        select distinct recipient_user_id from sys_workflow_message_recipient
+        where instance_id = #{instanceId} and del_flag = '0' and handle_status = 0
+    </select>
+
+    <select id="selectCommunicationSummary" resultMap="CommunicationSummaryResult">
+        select count(*) filter(where r.handle_status = 0) as todo_total,
+               count(*) filter(where r.handle_status = 0 and r.read_status = 0) as unread_todo_total,
+               count(*) filter(where r.handle_status in (1,2)) as done_total,
+               count(*) filter(where r.handle_status in (1,2) and r.handle_time >= #{monthStart}
+                               and r.handle_time &lt; #{nextMonthStart}) as done_this_month,
+               count(*) filter(where r.handle_status = 0 and r.notify_time >= #{todayStart}
+                               and r.notify_time &lt; #{tomorrowStart})
+               - count(*) filter(where r.handle_status = 0 and r.notify_time >= #{yesterdayStart}
+                                 and r.notify_time &lt; #{todayStart}) as todo_new_delta_yesterday
+        from sys_workflow_message_recipient r
+        join sys_workflow_message m on m.message_id = r.message_id and m.del_flag = '0'
+        join sys_workflow_instance i on i.instance_id = r.instance_id and i.del_flag = '0'
+        where r.recipient_user_id = #{userId} and r.del_flag = '0'
     </select>
 
     <select id="existsWorkflowMessageViewer" resultType="boolean">
@@ -134,6 +205,9 @@
                r.notify_time AS "notifyTime",
                r.read_status AS "readStatus",
                r.read_time AS "readTime",
+               r.handle_status AS "handleStatus",
+               r.handle_time AS "handleTime",
+               r.reply_message_id AS "replyMessageId",
                m.form_key AS "formKey",
                i.flow_name AS "flowName",
                i.business_id AS "businessId",
@@ -166,7 +240,7 @@
         left join sf_cnnc_quality_plan_change c on i.form_key = #{cnncQualityPlanChangeFormKey}
              and c.change_id = i.business_id and c.del_flag = '0'
         where r.recipient_user_id = #{userId}
-          and r.read_status = #{unreadStatus}
+          and r.handle_status = 0
           and r.del_flag = '0'
         order by r.notify_time desc NULLS LAST, r.recipient_id desc NULLS LAST
     </select>

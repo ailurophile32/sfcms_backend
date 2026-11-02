@@ -14,6 +14,9 @@ public class MailEntryNotice
     private Long noticeId;
     private Long taskId;
     private Long messageRecipientId;
+    /** 沟通待办直达回复抽屉所需的实例与业务类型定位。 */
+    private Long instanceId;
+    private Integer formKey;
     private Long businessId;
     private String businessNo;
     private String formName;
