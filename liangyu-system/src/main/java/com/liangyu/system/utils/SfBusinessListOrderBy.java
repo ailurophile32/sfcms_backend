@@ -119,7 +119,7 @@ public final class SfBusinessListOrderBy
             Map.entry("problemDescription", "u.problem_description"),
             Map.entry("uploaderName", "u.uploader_name"),
             Map.entry("createTime", "u.create_time"),
-            Map.entry("processStatus", "u.process_status"),
+            Map.entry("processStatus", "display_status"),
             Map.entry("linkedContactNo", "linked_contact_no"),
             Map.entry("ignoreReason", "u.ignore_reason"),
             Map.entry("remark", "u.remark"),

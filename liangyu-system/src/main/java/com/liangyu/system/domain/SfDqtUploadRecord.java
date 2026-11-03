@@ -44,6 +44,9 @@ public class SfDqtUploadRecord extends BaseEntity
     /** 处理状态：0待处理，1已创建内部单，2已关联已有单，3已忽略。 */
     private Integer processStatus;
 
+    /** 只读展示及筛选状态：0待处理，1处理中，4已关闭，3确认无需转开；不参与落库。 */
+    private Integer displayStatus;
+
     /** 上传人用户ID。 */
     private Long uploaderUserId;
 

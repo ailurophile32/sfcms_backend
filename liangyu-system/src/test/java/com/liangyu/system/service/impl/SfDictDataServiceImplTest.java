@@ -8,6 +8,10 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.mockStatic;
 
 import java.io.InputStream;
 import java.lang.reflect.Field;
@@ -17,20 +21,23 @@ import org.junit.jupiter.api.Test;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.system.domain.SfDictData;
 import com.liangyu.system.mapper.SfDictDataMapper;
+import com.liangyu.system.mapper.SfDictTypeMapper;
+import com.liangyu.common.utils.SecurityUtils;
 
 /**
- * 业务字典引用保护回归测试。
+ * 业务字典引用保护与主表审计同步回归测试。
  *
  * 功能职责：验证已引用字典项禁止删除、未引用字典项允许删除，并锁定计划台账引用 SQL 契约。
  * 输入：模拟字典项、引用计数和 Mapper XML。
- * 输出：删除行为与引用查询片段断言。
- * 约束：不连接数据库、不修改字典数据。
+ * 输出：引用保护、主表审计同步与事务回滚断言。
+ * 约束：仅使用模拟依赖和内存数据库，不连接业务数据库。
  */
 class SfDictDataServiceImplTest
 {
     private SfDictDataServiceImpl service;
 
     private SfDictDataMapper mapper;
+    private SfDictTypeMapper typeMapper;
 
     @BeforeEach
     void setUp() throws Exception
@@ -40,6 +47,11 @@ class SfDictDataServiceImplTest
         Field field = SfDictDataServiceImpl.class.getDeclaredField("dictDataMapper");
         field.setAccessible(true);
         field.set(service, mapper);
+        typeMapper = mock(SfDictTypeMapper.class);
+        Field typeField = SfDictDataServiceImpl.class.getDeclaredField("dictTypeMapper");
+        typeField.setAccessible(true);
+        typeField.set(service, typeMapper);
+        when(typeMapper.updateDictTypeAudit(anyLong(), any())).thenReturn(1);
     }
 
     @Test
@@ -55,6 +67,7 @@ class SfDictDataServiceImplTest
 
         assertEquals("北京华电万方已被使用，无法删除", error.getMessage());
         verify(mapper, never()).deleteDictDataByIds(ids);
+        verifyNoInteractions(typeMapper);
     }
 
     /** 执行真实聚合SQL，覆盖跨页规模、停用项、软删、文本值与超出JS精度的数字。 */
@@ -98,7 +111,167 @@ class SfDictDataServiceImplTest
         when(mapper.countDictDataUsage(8L)).thenReturn(0);
         when(mapper.deleteDictDataByIds(ids)).thenReturn(1);
 
-        assertEquals(1, service.deleteDictDataByIds(ids));
+        try (var security = mockStatic(SecurityUtils.class))
+        {
+            security.when(SecurityUtils::getUsername).thenReturn("admin");
+            assertEquals(1, service.deleteDictDataByIds(ids));
+            verify(typeMapper).updateDictTypeAudit(7L, "admin");
+        }
+    }
+
+    @Test
+    void insertTouchesParentUsingImportOperator()
+    {
+        SfDictData data = dictData();
+        data.setCreateBy("importer");
+        when(mapper.insertDictData(data)).thenReturn(1);
+
+        assertEquals(1, service.insertDictData(data));
+        verify(typeMapper).updateDictTypeAudit(7L, "importer");
+    }
+
+    @Test
+    void unsuccessfulWritesDoNotTouchParent()
+    {
+        SfDictData data = dictData();
+        when(mapper.selectDictDataById(8L)).thenReturn(data);
+
+        assertEquals(0, service.insertDictData(data));
+        assertEquals(0, service.updateDictData(data));
+        assertEquals(0, service.deleteDictDataByIds(new Long[] {8L}));
+        verifyNoInteractions(typeMapper);
+    }
+
+    @Test
+    void partialUpdateUsesPersistedParent()
+    {
+        SfDictData patch = new SfDictData();
+        patch.setDictCode(8L);
+        patch.setStatus("1");
+        patch.setUpdateBy("editor");
+        when(mapper.selectDictDataById(8L)).thenReturn(dictData());
+        when(mapper.updateDictData(patch)).thenReturn(1);
+
+        service.updateDictData(patch);
+        verify(typeMapper).updateDictTypeAudit(7L, "editor");
+    }
+
+    @Test
+    void movingItemTouchesBothParents()
+    {
+        SfDictData data = dictData();
+        data.setDictId(9L);
+        data.setUpdateBy("editor");
+        when(mapper.selectDictDataById(8L)).thenReturn(dictData());
+        when(mapper.updateDictData(data)).thenReturn(1);
+
+        service.updateDictData(data);
+        verify(typeMapper).updateDictTypeAudit(7L, "editor");
+        verify(typeMapper).updateDictTypeAudit(9L, "editor");
+    }
+
+    @Test
+    void batchDeleteTouchesEachParentOnlyOnce()
+    {
+        Long[] ids = {8L, 9L, 10L, 11L};
+        SfDictData another = dictData();
+        another.setDictId(12L);
+        when(mapper.selectDictDataById(8L)).thenReturn(dictData());
+        when(mapper.selectDictDataById(9L)).thenReturn(dictData());
+        when(mapper.selectDictDataById(10L)).thenReturn(another);
+        when(mapper.deleteDictDataByIds(ids)).thenReturn(3);
+
+        try (var security = mockStatic(SecurityUtils.class))
+        {
+            security.when(SecurityUtils::getUsername).thenReturn("remover");
+            assertEquals(3, service.deleteDictDataByIds(ids));
+            verify(typeMapper).updateDictTypeAudit(7L, "remover");
+            verify(typeMapper).updateDictTypeAudit(12L, "remover");
+        }
+    }
+
+    /** 使用真实 Spring 事务代理与内存数据库验证跨表写入失败时整体回滚。 */
+    @Test
+    void parentAuditFailureRollsBackItemWrite()
+    {
+        var source = new org.springframework.jdbc.datasource.DriverManagerDataSource(
+            "jdbc:h2:mem:dict_audit_rollback;DB_CLOSE_DELAY=-1", "sa", "");
+        var jdbc = new org.springframework.jdbc.core.JdbcTemplate(source);
+        jdbc.execute("create table audit_test_item(id bigint)");
+        var transactionManager = new org.springframework.jdbc.datasource.DataSourceTransactionManager(source);
+        var interceptor = new org.springframework.transaction.interceptor.TransactionInterceptor(
+            transactionManager, new org.springframework.transaction.annotation.AnnotationTransactionAttributeSource());
+        var factory = new org.springframework.aop.framework.ProxyFactory(service);
+        factory.addAdvice(interceptor);
+        var proxy = (com.liangyu.system.service.ISfDictDataService) factory.getProxy();
+        SfDictData data = dictData();
+        data.setCreateBy("importer");
+        when(mapper.insertDictData(data)).thenAnswer(invocation -> jdbc.update("insert into audit_test_item values (8)"));
+        when(typeMapper.updateDictTypeAudit(7L, "importer")).thenReturn(0);
+
+        assertThrows(ServiceException.class, () -> proxy.insertDictData(data));
+        assertEquals(0, jdbc.queryForObject("select count(*) from audit_test_item", Integer.class));
+        when(typeMapper.updateDictTypeAudit(7L, "importer")).thenReturn(1);
+        assertEquals(1, proxy.insertDictData(data));
+        assertEquals(1, jdbc.queryForObject("select count(*) from audit_test_item", Integer.class));
+
+        data.setUpdateBy("editor");
+        when(mapper.selectDictDataById(8L)).thenReturn(dictData());
+        when(mapper.updateDictData(data)).thenAnswer(invocation -> jdbc.update("update audit_test_item set id = 9"));
+        when(typeMapper.updateDictTypeAudit(7L, "editor")).thenReturn(0);
+        assertThrows(ServiceException.class, () -> proxy.updateDictData(data));
+        assertEquals(8L, jdbc.queryForObject("select id from audit_test_item", Long.class));
+
+        Long[] ids = {8L};
+        when(mapper.deleteDictDataByIds(ids)).thenAnswer(invocation -> jdbc.update("delete from audit_test_item"));
+        when(typeMapper.updateDictTypeAudit(7L, "remover")).thenReturn(0);
+        try (var security = mockStatic(SecurityUtils.class))
+        {
+            security.when(SecurityUtils::getUsername).thenReturn("remover");
+            assertThrows(ServiceException.class, () -> proxy.deleteDictDataByIds(ids));
+        }
+        assertEquals(1, jdbc.queryForObject("select count(*) from audit_test_item", Integer.class));
+        jdbc.execute("drop table audit_test_item");
+    }
+
+    /** 执行审计 Mapper，验证只更新目标未删除字典且保留其他业务字段。 */
+    @Test
+    void auditMapperOnlyUpdatesActiveParentAuditColumns() throws Exception
+    {
+        var source = new org.apache.ibatis.datasource.unpooled.UnpooledDataSource("org.h2.Driver",
+            "jdbc:h2:mem:dict_audit_mapper;MODE=PostgreSQL", "sa", "");
+        var config = new org.apache.ibatis.session.Configuration(new org.apache.ibatis.mapping.Environment(
+            "test", new org.apache.ibatis.transaction.jdbc.JdbcTransactionFactory(), source));
+        String resource = "mapper/system/SfDictTypeMapper.xml";
+        try (var input = getClass().getClassLoader().getResourceAsStream(resource))
+        {
+            // H2 不提供 PG clock_timestamp；只替换时钟函数，其余 Mapper 原样执行。
+            String fixtureXml = new String(input.readAllBytes(), UTF_8).replace("clock_timestamp()", "CURRENT_TIMESTAMP");
+            new org.apache.ibatis.builder.xml.XMLMapperBuilder(new java.io.StringReader(fixtureXml), config,
+                resource, config.getSqlFragments()).parse();
+        }
+        try (var session = new org.apache.ibatis.session.SqlSessionFactoryBuilder().build(config).openSession(true);
+             var statement = session.getConnection().createStatement())
+        {
+            statement.execute("create table sf_dict_type(dict_id bigint primary key, dict_name varchar(100), del_flag varchar(20), update_by varchar(100), update_time timestamp)");
+            statement.execute("insert into sf_dict_type values (7,'见证点','0','old',TIMESTAMP '2020-01-01 00:00:00'), (8,'工序','0','old',TIMESTAMP '2020-01-01 00:00:00'), (9,'已删除','9','old',TIMESTAMP '2020-01-01 00:00:00')");
+            var actualMapper = session.getMapper(SfDictTypeMapper.class);
+            assertEquals(1, actualMapper.updateDictTypeAudit(7L, "importer"));
+            assertEquals(0, actualMapper.updateDictTypeAudit(9L, "importer"));
+            assertEquals(0, actualMapper.updateDictTypeAudit(99L, "importer"));
+            try (var rows = statement.executeQuery("select * from sf_dict_type order by dict_id"))
+            {
+                assertTrue(rows.next());
+                assertEquals("见证点", rows.getString("dict_name"));
+                assertEquals("importer", rows.getString("update_by"));
+                assertTrue(rows.getTimestamp("update_time").after(java.sql.Timestamp.valueOf("2020-01-01 00:00:00")));
+                assertTrue(rows.next());
+                assertEquals("old", rows.getString("update_by"));
+                assertEquals(java.sql.Timestamp.valueOf("2020-01-01 00:00:00"), rows.getTimestamp("update_time"));
+                assertTrue(rows.next());
+                assertEquals("old", rows.getString("update_by"));
+            }
+        }
     }
 
     @Test
@@ -178,6 +351,7 @@ class SfDictDataServiceImplTest
     {
         SfDictData data = new SfDictData();
         data.setDictCode(8L);
+        data.setDictId(7L);
         data.setDictLabel("北京华电万方");
         data.setDictValue("SUPERVISOR_08");
         return data;

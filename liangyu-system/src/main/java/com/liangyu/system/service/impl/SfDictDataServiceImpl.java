@@ -1,14 +1,19 @@
 package com.liangyu.system.service.impl;
 
 import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import com.liangyu.common.constant.UserConstants;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.StringUtils;
+import com.liangyu.common.utils.SecurityUtils;
 import com.liangyu.system.domain.SfDictData;
 import com.liangyu.system.enums.BusinessYesNo;
 import com.liangyu.system.mapper.SfDictDataMapper;
+import com.liangyu.system.mapper.SfDictTypeMapper;
 import com.liangyu.system.service.ISfDictDataService;
 import com.liangyu.system.utils.OptionSearchUtils;
 
@@ -20,6 +25,9 @@ public class SfDictDataServiceImpl implements ISfDictDataService
 {
     @Autowired
     private SfDictDataMapper dictDataMapper;
+
+    @Autowired
+    private SfDictTypeMapper dictTypeMapper;
 
     @Override
     public List<SfDictData> selectDictDataList(SfDictData dictData)
@@ -64,14 +72,23 @@ public class SfDictDataServiceImpl implements ISfDictDataService
         return dictDataMapper.selectDictDataById(dictCode);
     }
 
+    /** 新增字典项，并在同一事务中同步所属字典的审计信息。 */
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public int insertDictData(SfDictData dictData)
     {
         dictData.setIsDefault(normalizeDefaultFlag(dictData.getIsDefault()));
-        return dictDataMapper.insertDictData(dictData);
+        int rows = dictDataMapper.insertDictData(dictData);
+        if (rows > 0)
+        {
+            touchDictTypes(dictData.getCreateBy(), dictData.getDictId());
+        }
+        return rows;
     }
 
+    /** 编辑字典项；所属字典发生变化时，同时更新原字典和目标字典。 */
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public int updateDictData(SfDictData dictData)
     {
         dictData.setIsDefault(normalizeDefaultFlag(dictData.getIsDefault()));
@@ -82,21 +99,57 @@ public class SfDictDataServiceImpl implements ISfDictDataService
         {
             assertDictDataUnused(oldData, "修改存储值");
         }
-        return dictDataMapper.updateDictData(dictData);
+        int rows = dictDataMapper.updateDictData(dictData);
+        if (rows > 0)
+        {
+            touchDictTypes(dictData.getUpdateBy(), oldData == null ? null : oldData.getDictId(),
+                    dictData.getDictId());
+        }
+        return rows;
     }
 
+    /** 校验引用后批量删除字典项，并按所属字典去重同步审计信息。 */
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public int deleteDictDataByIds(Long[] dictCodes)
     {
         if (dictCodes == null || dictCodes.length == 0)
         {
             throw new ServiceException("请选择字典项");
         }
+        Set<Long> dictIds = new TreeSet<>();
         for (Long dictCode : dictCodes)
         {
-            assertDictDataUnused(selectDictDataById(dictCode), "删除");
+            SfDictData data = selectDictDataById(dictCode);
+            assertDictDataUnused(data, "删除");
+            if (data != null && data.getDictId() != null)
+            {
+                dictIds.add(data.getDictId());
+            }
         }
-        return dictDataMapper.deleteDictDataByIds(dictCodes);
+        int rows = dictDataMapper.deleteDictDataByIds(dictCodes);
+        if (rows > 0 && !dictIds.isEmpty())
+        {
+            touchDictTypes(SecurityUtils.getUsername(), dictIds.toArray(new Long[0]));
+        }
+        return rows;
+    }
+
+    /** 只触碰审计列；固定主表更新顺序，且主表更新失败时回滚字典项写入。 */
+    private void touchDictTypes(String operator, Long... dictIds)
+    {
+        Set<Long> uniqueIds = new TreeSet<>();
+        for (Long dictId : dictIds)
+        {
+            if (dictId != null) uniqueIds.add(dictId);
+        }
+        for (Long dictId : uniqueIds)
+        {
+            if (dictTypeMapper.updateDictTypeAudit(dictId, operator) != 1)
+            {
+                throw new ServiceException("更新所属字典信息失败，请刷新后重试");
+            }
+        }
     }
 
     @Override

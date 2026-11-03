@@ -279,6 +279,15 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         where dict_id = #{dictId} and del_flag = '0'
     </update>
 
+    <update id="updateDictTypeAudit">
+        update sf_dict_type
+        <set>
+            <if test="updateBy != null and updateBy != ''">update_by = #{updateBy},</if>
+            update_time = (date_trunc('second',clock_timestamp())::timestamp)
+        </set>
+        where dict_id = #{dictId} and del_flag = '0'
+    </update>
+
     <insert id="insertRefs">
         insert into sf_dict_ref(
             dict_id, menu_id, create_by, create_time

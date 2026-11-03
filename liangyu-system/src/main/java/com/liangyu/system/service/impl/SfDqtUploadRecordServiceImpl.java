@@ -34,6 +34,7 @@ import com.liangyu.system.domain.vo.SfDqtUploadIgnoreRequest;
 import com.liangyu.system.domain.vo.SfDqtUploadLinkRequest;
 import com.liangyu.system.domain.vo.SfWorkContactCandidate;
 import com.liangyu.system.enums.SfDqtUploadProcessStatus;
+import com.liangyu.system.enums.SfDqtUploadDisplayStatus;
 import com.liangyu.system.enums.SfWorkContactWorkflowStatus;
 import com.liangyu.system.enums.WorkflowInstanceStatus;
 import com.liangyu.system.utils.OptionSearchUtils;
@@ -80,8 +81,8 @@ public class SfDqtUploadRecordServiceImpl implements ISfDqtUploadRecordService
     {
         if (record != null)
         {
-            record.getParams().put("filterProcessStatusCodes",
-                    SfDqtUploadProcessStatus.matchingCodes(record.getFilter()));
+            record.getParams().put("filterDisplayStatusCodes",
+                    SfDqtUploadDisplayStatus.matchingCodes(record.getFilter()));
         }
         List<SfDqtUploadRecord> rows = uploadRecordMapper.selectUploadRecordList(record);
         rows.forEach(item -> fillCanEdit(item, currentUserId, handler));
@@ -418,11 +419,11 @@ public class SfDqtUploadRecordServiceImpl implements ISfDqtUploadRecordService
         String ignoreReason = request == null ? null : StringUtils.trim(request.getIgnoreReason());
         if (StringUtils.isBlank(ignoreReason))
         {
-            throw new ServiceException("请填写忽略原因");
+            throw new ServiceException("请填写无需转开原因");
         }
         if (ignoreReason.length() > 500)
         {
-            throw new ServiceException("忽略原因长度不能超过500个字符");
+            throw new ServiceException("无需转开原因长度不能超过500个字符");
         }
         if (uploadRecordMapper.markIgnored(uploadId, expectedRevision, ignoreReason,
                 SfDqtUploadProcessStatus.IGNORED.getCode(),

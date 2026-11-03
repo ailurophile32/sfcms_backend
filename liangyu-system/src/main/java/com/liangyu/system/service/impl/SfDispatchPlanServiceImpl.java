@@ -1487,28 +1487,38 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
      * 按列内容定位制造作业计划工作表。
      *
      * 为什么不再按固定 sheet 名匹配：真实调度会文件的制造数据常放在“11月”等月份命名的工作表，
-     * sheet 名不可控。改为遍历全部工作表，返回首个能识别出全部必需表头列的工作表，
-     * 从而摆脱对固定名称的依赖；找不到返回 null，由调用方按“无可导入数据”处理。
+     * sheet 名不可控。标准模板仍优先，其他文件只从可见工作表中选择符合必需表头的唯一工作表。
+     * 隐藏的辅助表可能保留旧月份数据；多张可见表均匹配时须让用户明确文件内容，避免静默选错。
      *
      * @param workbook 导入工作簿
-     * @return 首个含全部必需列的工作表；无则 null
+     * @return 唯一可见且含全部必需列的工作表；无则 null
      */
-    private Sheet locateManufacturingSheet(Workbook workbook)
+    Sheet locateManufacturingSheet(Workbook workbook)
     {
         Sheet exact = workbook.getSheet(MANUFACTURING_SHEET_NAME);
-        if (exact != null)
+        if (exact != null && !workbook.isSheetHidden(workbook.getSheetIndex(exact))
+            && !workbook.isSheetVeryHidden(workbook.getSheetIndex(exact)))
         {
             return exact;
         }
+        Sheet matched = null;
         for (int i = 0; i < workbook.getNumberOfSheets(); i++)
         {
+            if (workbook.isSheetHidden(i) || workbook.isSheetVeryHidden(i))
+            {
+                continue;
+            }
             Sheet sheet = workbook.getSheetAt(i);
             if (sheet != null && findHeader(sheet) != null)
             {
-                return sheet;
+                if (matched != null)
+                {
+                    throw new ServiceException("导入失败：多个可见工作表包含制造作业计划表头，请只保留一张待导入工作表");
+                }
+                matched = sheet;
             }
         }
-        return null;
+        return matched;
     }
 
     private boolean isRowBlank(Row row)
@@ -1824,26 +1834,18 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
                 return StringUtils.defaultIfBlank(dict.getDictValue(), dict.getDictLabel());
             }
         }
-        for (SfDictData dict : planProcesses)
+        // 与 Excel 解析共用名称规范化规则，避免解析成功后因字典中的空格或全角符号保存失败。
+        SfDictData matched = SfImportDictResolver.findActiveItemByLabel(value, planProcesses, "工序名称");
+        if (matched != null)
         {
-            if (UserConstants.DICT_NORMAL.equals(dict.getStatus())
-                && value.equals(StringUtils.defaultString(dict.getDictLabel())))
-            {
-                return StringUtils.defaultIfBlank(dict.getDictValue(), dict.getDictLabel());
-            }
+            return StringUtils.defaultIfBlank(matched.getDictValue(), matched.getDictLabel());
         }
-        String availableValues = planProcesses.stream()
-            .filter(dict -> UserConstants.DICT_NORMAL.equals(dict.getStatus()))
-            .map(dict -> StringUtils.defaultIfBlank(dict.getDictLabel(), dict.getDictValue()))
-            .filter(StringUtils::isNotBlank)
-            .distinct()
-            .reduce((left, right) -> left + "、" + right)
-            .orElse("");
-        if (StringUtils.isBlank(availableValues))
+        if (planProcesses.stream().noneMatch(dict -> UserConstants.DICT_NORMAL.equals(dict.getStatus())))
         {
             throw new ServiceException("工序字典未维护，请先维护有效 plan_process 字典项");
         }
-        throw new ServiceException("工序只能填写：" + availableValues);
+        throw new ServiceException("工序[" + StringUtils.abbreviate(value, 100)
+            + "]在数据字典中不存在或已停用，请重新选择有效工序");
     }
 
     private String normalizeHeader(String text)
@@ -1927,7 +1929,9 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         log.setImportStatus(status);
         log.setOperName(operName);
         log.setImportTime(DateUtils.getNowDate());
-        log.setRemark(remark);
+        // 备注列上限为 500 个字符；仅限制持久化摘要，响应仍保留完整原因。
+        log.setRemark(remark == null ? null
+            : remark.substring(0, remark.offsetByCodePoints(0, Math.min(500, remark.codePointCount(0, remark.length())))));
         importLogMapper.insertDispatchImportLog(log);
         if (errors != null && !errors.isEmpty())
         {
@@ -1951,8 +1955,8 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         result.put("statusLabel", importStatusLabel(status));
         result.put("logId", log.getLogId());
         result.put("fileName", log.getFileName());
-        result.put("remark", log.getRemark());
-        result.put("message", StringUtils.defaultIfBlank(log.getRemark(), importStatusLabel(status)));
+        result.put("remark", remark);
+        result.put("message", StringUtils.defaultIfBlank(remark, importStatusLabel(status)));
         return result;
     }
 
