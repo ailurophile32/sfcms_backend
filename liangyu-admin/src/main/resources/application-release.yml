@@ -6,9 +6,9 @@ spring:
         druid:
             # 主库数据源
             master:
-                url: jdbc:postgresql://${SFJ_PG_HOST:47.113.184.171}:${SFJ_PG_PORT:5432}/${SFJ_PG_DATABASE:sfjzcms}?currentSchema=public&sslmode=${SFJ_PG_SSLMODE:disable}&ApplicationName=sfjzcms&connectTimeout=10&tcpKeepAlive=true
-                username: ${SFJ_PG_USERNAME:sfjzcms_app}
-                password: ${SFJ_PG_PASSWORD}
+                url: jdbc:postgresql://10.16.88.174:5432/sfjzcms?currentSchema=public&sslmode=disable&ApplicationName=sfjzcms&connectTimeout=10&tcpKeepAlive=true
+                username: postgres
+                password: 'Shangfa~2026'
             # 从库数据源
             slave:
                 # 从数据源开关/默认关闭
