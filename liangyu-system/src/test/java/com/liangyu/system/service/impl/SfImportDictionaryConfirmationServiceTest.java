@@ -50,6 +50,7 @@ class SfImportDictionaryConfirmationServiceTest
         dictDataService = mock(ISfDictDataService.class);
         PlatformTransactionManager transactionManager = mock(PlatformTransactionManager.class);
         ReflectionTestUtils.setField(service, "importTemplateService", templateService);
+        ReflectionTestUtils.setField(service, "dispatchPlanService", new SfDispatchPlanServiceImpl());
         ReflectionTestUtils.setField(service, "dictTypeMapper", typeMapper);
         ReflectionTestUtils.setField(service, "dictDataService", dictDataService);
         ReflectionTestUtils.setField(service, "transactionManager", transactionManager);
@@ -99,7 +100,10 @@ class SfImportDictionaryConfirmationServiceTest
         {
             Supplier<AjaxResult> importer = Mockito.mock(Supplier.class);
             String second = "supplier".equals(menu) ? "见证点" : "工区";
-            AjaxResult result = service.execute(menu, file(new String[] { "工序名称", second }, "新增值"),
+            MockMultipartFile workbook = "dispatch".equals(menu)
+                ? dispatchFile(new String[] { "工序名称", second }, "新增值")
+                : file(new String[] { "工序名称", second }, "新增值");
+            AjaxResult result = service.execute(menu, workbook,
                 null, "", "tester", 1L, importer);
             Map<?, ?> data = (Map<?, ?>) result.get("data");
             assertEquals("confirmation_required", data.get("status"));
@@ -113,7 +117,7 @@ class SfImportDictionaryConfirmationServiceTest
     void duplicateNewAndLegacyDictionaryHeadersFailBeforeAnyWrite() throws Exception
     {
         Supplier<AjaxResult> importer = Mockito.mock(Supplier.class);
-        var duplicate = file(new String[] { "工序名称", "工序" }, "新增值");
+        var duplicate = dispatchFile(new String[] { "工序名称", "工序" }, "新增值");
         assertThrows(ServiceException.class,
             () -> service.execute("dispatch", duplicate, null, "", "tester", 1L, importer));
         verify(dictDataService, never()).insertDictData(any());
@@ -131,7 +135,9 @@ class SfImportDictionaryConfirmationServiceTest
         for (Map.Entry<String, String[]> entry : cases.entrySet())
         {
             Supplier<AjaxResult> importer = Mockito.mock(Supplier.class);
-            AjaxResult result = service.execute(entry.getKey(), file(entry.getValue(), "新增值"), null, "",
+            MockMultipartFile workbook = "dispatch".equals(entry.getKey())
+                ? dispatchFile(entry.getValue(), "新增值") : file(entry.getValue(), "新增值");
+            AjaxResult result = service.execute(entry.getKey(), workbook, null, "",
                 "tester", 1L, importer);
             Map<?, ?> data = (Map<?, ?>) result.get("data");
             assertEquals("confirmation_required", data.get("status"));
@@ -172,6 +178,29 @@ class SfImportDictionaryConfirmationServiceTest
         assertEquals("1", items.get("work_area").get(0).getDictValue());
     }
 
+    @Test
+    void dispatchPrecheckUsesVisibleMonthSheetInsteadOfHiddenAuxiliarySheet() throws Exception
+    {
+        Supplier<AjaxResult> importer = Mockito.mock(Supplier.class);
+        try (XSSFWorkbook workbook = new XSSFWorkbook(); ByteArrayOutputStream output = new ByteArrayOutputStream())
+        {
+            writeDispatchSheet(workbook.createSheet("DT纪要填写"), "隐藏表工序", "隐藏表工区");
+            workbook.setSheetHidden(0, true);
+            writeDispatchSheet(workbook.createSheet("11月 "), "11月工序", "11月工区");
+            workbook.write(output);
+            MockMultipartFile file = new MockMultipartFile("file", "dispatch.xlsx",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", output.toByteArray());
+
+            AjaxResult result = service.execute("dispatch", file, null, "2026-11", "tester", 1L, importer);
+            Map<?, ?> data = (Map<?, ?>) result.get("data");
+            assertEquals("confirmation_required", data.get("status"));
+            List<?> pending = (List<?>) data.get("pendingDictItems");
+            assertEquals(2, pending.size());
+            assertTrue(pending.stream().allMatch(item -> ((Map<?, ?>) item).get("dictLabel").toString().startsWith("11月")));
+            verify(importer, never()).get();
+        }
+    }
+
     private SfDictData dict(Long id, String label, String value)
     {
         SfDictData data = new SfDictData();
@@ -202,6 +231,44 @@ class SfImportDictionaryConfirmationServiceTest
             workbook.write(output);
             return new MockMultipartFile("file", "import.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                 output.toByteArray());
+        }
+    }
+
+    private MockMultipartFile dispatchFile(String[] headers, String value) throws Exception
+    {
+        try (XSSFWorkbook workbook = new XSSFWorkbook(); ByteArrayOutputStream output = new ByteArrayOutputStream())
+        {
+            Sheet sheet = workbook.createSheet("制造作业计划");
+            Row header = sheet.createRow(0);
+            Row data = sheet.createRow(1);
+            String[] names = { "工号", "计划开始日期", "计划完工日期" };
+            String[] values = { "B0300H30J006", "2026-11-10", "2026-11-10" };
+            for (int i = 0; i < names.length; i++)
+            {
+                header.createCell(i).setCellValue(names[i]);
+                data.createCell(i).setCellValue(values[i]);
+            }
+            for (int i = 0; i < headers.length; i++)
+            {
+                header.createCell(i + names.length).setCellValue(headers[i]);
+                data.createCell(i + names.length).setCellValue(value);
+            }
+            workbook.write(output);
+            return new MockMultipartFile("file", "dispatch.xlsx",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", output.toByteArray());
+        }
+    }
+
+    private void writeDispatchSheet(Sheet sheet, String process, String workArea)
+    {
+        Row header = sheet.createRow(0);
+        Row data = sheet.createRow(1);
+        String[] names = { "工号", "工序", "计划开始日期", "计划完工日期", "执行工区" };
+        String[] values = { "B0300H30J006", process, "2026-11-10", "2026-11-10", workArea };
+        for (int i = 0; i < names.length; i++)
+        {
+            header.createCell(i).setCellValue(names[i]);
+            data.createCell(i).setCellValue(values[i]);
         }
     }
 }

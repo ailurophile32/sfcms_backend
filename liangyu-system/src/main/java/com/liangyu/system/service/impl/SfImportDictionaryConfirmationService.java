@@ -53,6 +53,9 @@ public class SfImportDictionaryConfirmationService
     private SfImportTemplateService importTemplateService;
 
     @Autowired
+    private SfDispatchPlanServiceImpl dispatchPlanService;
+
+    @Autowired
     private SfDictTypeMapper dictTypeMapper;
 
     @Autowired
@@ -141,8 +144,10 @@ public class SfImportDictionaryConfirmationService
         try (InputStream stream = file.getInputStream(); Workbook workbook = WorkbookFactory.create(stream))
         {
             DataFormatter formatter = new DataFormatter();
-            // 标准导入只读取首个业务 Sheet；后续“填写说明”和“字典参考”不能当成导入行。
-            Sheet sheet = workbook.getSheetAt(0);
+            // 生产调度文件可能把旧月份数据放在第一张隐藏表，预检必须与正式导入选择同一张表。
+            Sheet sheet = "dispatch".equals(menu)
+                ? dispatchPlanService.locateManufacturingSheet(workbook) : workbook.getSheetAt(0);
+            if (sheet == null) return List.of();
             for (int headerIndex = 0; headerIndex <= Math.min(sheet.getLastRowNum(), 10); headerIndex++)
             {
                 Row header = sheet.getRow(headerIndex);

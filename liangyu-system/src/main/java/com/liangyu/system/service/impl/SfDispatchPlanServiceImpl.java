@@ -1487,28 +1487,38 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
      * 按列内容定位制造作业计划工作表。
      *
      * 为什么不再按固定 sheet 名匹配：真实调度会文件的制造数据常放在“11月”等月份命名的工作表，
-     * sheet 名不可控。改为遍历全部工作表，返回首个能识别出全部必需表头列的工作表，
-     * 从而摆脱对固定名称的依赖；找不到返回 null，由调用方按“无可导入数据”处理。
+     * sheet 名不可控。标准模板仍优先，其他文件只从可见工作表中选择符合必需表头的唯一工作表。
+     * 隐藏的辅助表可能保留旧月份数据；多张可见表均匹配时须让用户明确文件内容，避免静默选错。
      *
      * @param workbook 导入工作簿
-     * @return 首个含全部必需列的工作表；无则 null
+     * @return 唯一可见且含全部必需列的工作表；无则 null
      */
-    private Sheet locateManufacturingSheet(Workbook workbook)
+    Sheet locateManufacturingSheet(Workbook workbook)
     {
         Sheet exact = workbook.getSheet(MANUFACTURING_SHEET_NAME);
-        if (exact != null)
+        if (exact != null && !workbook.isSheetHidden(workbook.getSheetIndex(exact))
+            && !workbook.isSheetVeryHidden(workbook.getSheetIndex(exact)))
         {
             return exact;
         }
+        Sheet matched = null;
         for (int i = 0; i < workbook.getNumberOfSheets(); i++)
         {
+            if (workbook.isSheetHidden(i) || workbook.isSheetVeryHidden(i))
+            {
+                continue;
+            }
             Sheet sheet = workbook.getSheetAt(i);
             if (sheet != null && findHeader(sheet) != null)
             {
-                return sheet;
+                if (matched != null)
+                {
+                    throw new ServiceException("导入失败：多个可见工作表包含制造作业计划表头，请只保留一张待导入工作表");
+                }
+                matched = sheet;
             }
         }
-        return null;
+        return matched;
     }
 
     private boolean isRowBlank(Row row)

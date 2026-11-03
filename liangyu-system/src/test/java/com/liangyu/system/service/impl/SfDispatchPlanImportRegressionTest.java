@@ -80,6 +80,29 @@ class SfDispatchPlanImportRegressionTest
     }
 
     @Test
+    void importSelectsVisibleMonthSheetInsteadOfHiddenAuxiliarySheet() throws Exception
+    {
+        useDictionary(List.of(item("总装", "P001", "0")));
+        try (XSSFWorkbook workbook = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream())
+        {
+            writeImportSheet(workbook.createSheet("DT纪要填写"), "HIDDEN-JOB", "总装");
+            workbook.setSheetHidden(0, true);
+            writeImportSheet(workbook.createSheet("11月 "), "VISIBLE-JOB", "总装");
+            workbook.write(out);
+
+            MockMultipartFile file = new MockMultipartFile("file", "dispatch.xlsx", "application/octet-stream",
+                out.toByteArray());
+            Map<String, Object> result = service.importDispatchPlan(file, "2026-11", "测试", "tester");
+
+            assertEquals(false, result.get("failed"));
+            assertEquals(1, result.get("total"));
+            ArgumentCaptor<SfDispatchPlanDetail> detail = ArgumentCaptor.forClass(SfDispatchPlanDetail.class);
+            verify(mapper).insertDispatchPlanDetail(detail.capture());
+            assertEquals("VISIBLE-JOB", detail.getValue().getJobNo());
+        }
+    }
+
+    @Test
     void saveStillAcceptsStoredCode()
     {
         useDictionary(List.of(item("总装", "P001", "0")));
@@ -168,18 +191,22 @@ class SfDispatchPlanImportRegressionTest
     {
         try (XSSFWorkbook workbook = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream())
         {
-            Sheet sheet = workbook.createSheet("制造作业计划");
-            Row header = sheet.createRow(0);
-            String[] names = {"工号", "工序", "计划开始日期", "计划完工日期"};
-            String[] values = {"B0300H30J006", process, "2026-11-10", "2026-11-10"};
-            Row row = sheet.createRow(1);
-            for (int i = 0; i < names.length; i++)
-            {
-                header.createCell(i).setCellValue(names[i]);
-                row.createCell(i).setCellValue(values[i]);
-            }
+            writeImportSheet(workbook.createSheet("制造作业计划"), "B0300H30J006", process);
             workbook.write(out);
             return new MockMultipartFile("file", "dispatch.xlsx", "application/octet-stream", out.toByteArray());
+        }
+    }
+
+    private void writeImportSheet(Sheet sheet, String jobNo, String process)
+    {
+        Row header = sheet.createRow(0);
+        String[] names = {"工号", "工序", "计划开始日期", "计划完工日期"};
+        String[] values = {jobNo, process, "2026-11-10", "2026-11-10"};
+        Row row = sheet.createRow(1);
+        for (int i = 0; i < names.length; i++)
+        {
+            header.createCell(i).setCellValue(names[i]);
+            row.createCell(i).setCellValue(values[i]);
         }
     }
 }
