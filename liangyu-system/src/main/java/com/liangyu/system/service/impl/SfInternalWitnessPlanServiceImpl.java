@@ -3587,13 +3587,21 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     private void applyPlanProcessSnapshot(SfInternalWitnessPlan plan, DictSnapshot snapshot)
     {
         plan.setPlanProcessValue(snapshot.value());
-        plan.setPlanProcessName(snapshot.name());
+        // 核电工序名称来自所选模板；字典仅规范稳定值，不能改写预览中的名称或补回空工序。
+        if (!Objects.equals(plan.getSourceType(), SfInternalWitnessPlanSourceType.NUCLEAR_PLAN.getCode()))
+        {
+            plan.setPlanProcessName(snapshot.name());
+        }
     }
 
     private void applyWitnessPointSnapshot(SfInternalWitnessPlan plan, DictSnapshot snapshot)
     {
         plan.setWitnessPointValue(snapshot.value());
-        plan.setWitnessPointName(snapshot.name());
+        // 核电见证点名称是原始工序文本，保存及回显均保留该快照。
+        if (!Objects.equals(plan.getSourceType(), SfInternalWitnessPlanSourceType.NUCLEAR_PLAN.getCode()))
+        {
+            plan.setWitnessPointName(snapshot.name());
+        }
     }
 
     private boolean hasDuplicatePlan(SfInternalWitnessPlan plan)
@@ -3683,6 +3691,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
                     plan.setSourceRowKey(String.join(":", text(snapshot.getSourcePlanId()), rowGroup,
                             rowIdentity, sourceCode, text(template.getTemplateId()), pointType));
                     applyTemplateSnapshot(plan, template);
+                    plan.setWitnessPointName(process);
                     plan.setWitnessPointType(pointType);
                     plan.setSourcePointType(pointType);
                     plan.setSourcePointName(sourceCode);
@@ -3709,9 +3718,9 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             plan.setTemplateId(null);
             plan.setComponentName("");
             plan.setPlanProcessValue("");
-            plan.setPlanProcessName(process);
+            plan.setPlanProcessName("");
             plan.setWitnessPointValue("");
-            plan.setWitnessPointName("");
+            plan.setWitnessPointName(process);
             plan.setWitnessPointType(pointType);
             plan.setSourcePointType(pointType);
             plan.setSourcePointName(sourceCode);

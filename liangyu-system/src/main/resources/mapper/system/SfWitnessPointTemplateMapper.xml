@@ -234,10 +234,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         where del_flag = '0'
           and is_nuclear = '1'
           and product_type = #{productType}
-          and (
-              plan_process_value = #{process}
-              or plan_process_name = #{process}
-          )
+          and witness_point_name = #{process}
         order by component_name asc NULLS FIRST, witness_point_name asc NULLS FIRST, template_id asc NULLS FIRST
     </select>
 
