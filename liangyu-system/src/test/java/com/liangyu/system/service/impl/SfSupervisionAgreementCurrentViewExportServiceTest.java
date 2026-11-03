@@ -88,6 +88,8 @@ class SfSupervisionAgreementCurrentViewExportServiceTest
         agreement.setDecomposeStatus(null);
         agreement.setHasAbWitness(1);
         agreement.setInternalWitnessCount(3);
+        agreement.setContractNo("HT-001");
+        agreement.setPurchasePackageNo("CG-002");
         SysUser supervisor = user(11L, "张三");
         SysUser owner = user(12L, "李四");
         when(userMapper.selectWorkflowAssignees(any())).thenReturn(List.of(supervisor, owner));
@@ -102,7 +104,9 @@ class SfSupervisionAgreementCurrentViewExportServiceTest
             column("agreementStatus", 140),
             column("supervisorParty", 130),
             column("hasAbWitness", 120),
-            column("internalWitnessCount", 110)));
+            column("internalWitnessCount", 110),
+            column("contractNo", 150),
+            column("purchasePackageNo", 150)));
         MockHttpServletResponse response = new MockHttpServletResponse();
 
         service.exportCurrentView(response, request);
@@ -119,6 +123,10 @@ class SfSupervisionAgreementCurrentViewExportServiceTest
             assertEquals("监理方甲", sheet.getRow(1).getCell(5).getStringCellValue());
             assertEquals("是", sheet.getRow(1).getCell(6).getStringCellValue());
             assertEquals(3D, sheet.getRow(1).getCell(7).getNumericCellValue());
+            assertEquals("合同号", sheet.getRow(0).getCell(8).getStringCellValue());
+            assertEquals("HT-001", sheet.getRow(1).getCell(8).getStringCellValue());
+            assertEquals("采购包号", sheet.getRow(0).getCell(9).getStringCellValue());
+            assertEquals("CG-002", sheet.getRow(1).getCell(9).getStringCellValue());
             assertTrue(sheet.getColumnWidth(0) > sheet.getColumnWidth(7));
         }
     }

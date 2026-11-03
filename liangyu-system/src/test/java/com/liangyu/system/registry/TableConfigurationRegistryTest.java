@@ -133,6 +133,10 @@ class TableConfigurationRegistryTest
         assertTrue(TableConfigurationRegistry.isRegisteredColumn(
                 "basic-supervision-agreement", "isNuclear"));
         assertTrue(TableConfigurationRegistry.isRegisteredColumn(
+                "basic-supervision-agreement", "contractNo"));
+        assertTrue(TableConfigurationRegistry.isRegisteredColumn(
+                "basic-supervision-agreement", "purchasePackageNo"));
+        assertTrue(TableConfigurationRegistry.isRegisteredColumn(
                 "plan-nuclear-quality-plan", "productType"));
         assertTrue(TableConfigurationRegistry.isRegisteredColumn(
                 "plan-internal-witness-plan", "sourcePointName"));

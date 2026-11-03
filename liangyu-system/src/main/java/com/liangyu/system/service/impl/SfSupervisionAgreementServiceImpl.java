@@ -365,6 +365,10 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
             agreement -> yesNoLabel(agreement.getIsNuclear())));
         registry.put("projectName", registeredColumn("projectName", "项目名称", 180,
             SfSupervisionAgreement::getProjectName));
+        registry.put("contractNo", registeredColumn("contractNo", "合同号", 150,
+            SfSupervisionAgreement::getContractNo));
+        registry.put("purchasePackageNo", registeredColumn("purchasePackageNo", "采购包号", 150,
+            SfSupervisionAgreement::getPurchasePackageNo));
         registry.put("agreementStatus", registeredColumn("agreementStatus", "监造协议/ITP/MQCP签订情况", 220,
             agreement -> dictLabel(agreementStatusLabels, agreement.getAgreementStatus())));
         registry.put("supervisorParty", registeredColumn("supervisorParty", "监理方", 150,
@@ -450,6 +454,10 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
             case "productType" -> Comparator.comparing(SfSupervisionAgreement::getProductType,
                 Comparator.nullsLast(String::compareTo));
             case "projectName" -> Comparator.comparing(SfSupervisionAgreement::getProjectName,
+                Comparator.nullsLast(String::compareTo));
+            case "contractNo" -> Comparator.comparing(SfSupervisionAgreement::getContractNo,
+                Comparator.nullsLast(String::compareTo));
+            case "purchasePackageNo" -> Comparator.comparing(SfSupervisionAgreement::getPurchasePackageNo,
                 Comparator.nullsLast(String::compareTo));
             case "agreementStatus" -> Comparator.comparing(SfSupervisionAgreement::getAgreementStatus,
                 Comparator.nullsLast(Integer::compareTo));
@@ -947,6 +955,8 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
         agreement.setFactoryJobNoCapacity(StringUtils.trimToNull(agreement.getFactoryJobNoCapacity()));
         agreement.setProductType(StringUtils.trimToEmpty(agreement.getProductType()));
         agreement.setProjectName(StringUtils.trimToEmpty(agreement.getProjectName()));
+        agreement.setContractNo(StringUtils.trimToNull(agreement.getContractNo()));
+        agreement.setPurchasePackageNo(StringUtils.trimToNull(agreement.getPurchasePackageNo()));
         agreement.setSupervisorParty(StringUtils.trimToEmpty(agreement.getSupervisorParty()));
         agreement.setSupervisors(StringUtils.trimToEmpty(agreement.getSupervisors()));
         // 分解情况由系统按工号计算，忽略页面或导入文件提交的值；写入后按协议ID重算。
@@ -972,6 +982,8 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
         agreement.setFactoryJobNoCapacity(StringUtils.trimToNull(agreement.getFactoryJobNoCapacity()));
         agreement.setProductType(StringUtils.trimToEmpty(agreement.getProductType()));
         agreement.setProjectName(StringUtils.trimToEmpty(agreement.getProjectName()));
+        agreement.setContractNo(StringUtils.trimToNull(agreement.getContractNo()));
+        agreement.setPurchasePackageNo(StringUtils.trimToNull(agreement.getPurchasePackageNo()));
         agreement.setSupervisorParty(StringUtils.trimToEmpty(agreement.getSupervisorParty()));
         agreement.setSupervisors(StringUtils.trimToEmpty(agreement.getSupervisors()));
         // 分解情况由系统按工号计算，忽略页面或导入文件提交的值；写入后按协议ID重算。
@@ -988,6 +1000,14 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
         if (StringUtils.isBlank(agreement.getProjectName()))
         {
             addImportError(errors, rowContext, "项目名称", "项目名称不能为空");
+        }
+        if (StringUtils.length(agreement.getContractNo()) > 120)
+        {
+            addImportError(errors, rowContext, "合同号", "合同号长度不能超过120个字符");
+        }
+        if (StringUtils.length(agreement.getPurchasePackageNo()) > 120)
+        {
+            addImportError(errors, rowContext, "采购包号", "采购包号长度不能超过120个字符");
         }
         validateImportProductType(agreement, rowContext, errors);
         try
@@ -1059,6 +1079,14 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
         if (StringUtils.isBlank(agreement.getProjectName()))
         {
             throw new ServiceException("项目名称不能为空");
+        }
+        if (StringUtils.length(agreement.getContractNo()) > 120)
+        {
+            throw new ServiceException("合同号长度不能超过120个字符");
+        }
+        if (StringUtils.length(agreement.getPurchasePackageNo()) > 120)
+        {
+            throw new ServiceException("采购包号长度不能超过120个字符");
         }
         validateProductType(agreement.getProductType());
         agreement.setAgreementStatus(matchAgreementStatus(agreement.getAgreementStatus(), dictCache));
