@@ -20,6 +20,15 @@ public interface SfWitnessNoticeMapper
 
     SfWitnessNotice selectWitnessNoticeByIdForUpdate(Long noticeId);
 
+    /** 按通知 ID 固定顺序锁定完整批次，不以客户端成员列表决定锁定范围。 */
+    List<SfWitnessNotice> selectBatchNoticesForUpdate(@Param("batchId") String batchId);
+
+    /** 集中写入通知最终版本，并返回数据库生成的更新时间，保证响应与落库事实一致。 */
+    List<SfWitnessNotice> updateWitnessNotices(@Param("rows") List<SfWitnessNotice> rows);
+
+    /** 按全部有效通知事实合并回写来源计划，保持手工关闭终态不被覆盖。 */
+    int reconcileInternalPlanNotices(@Param("planIds") List<Long> planIds, @Param("updateBy") String updateBy);
+
     /** 查询厂内计划未取消的有效通知单，用于首节点草稿删除校验。 */
     SfWitnessNotice selectActiveWitnessNoticeByInternalPlanId(@Param("internalPlanId") Long internalPlanId);
 
@@ -48,7 +57,20 @@ public interface SfWitnessNoticeMapper
     /** 查询通知单关联的厂内见证计划实时展示信息。 */
     SfInternalWitnessPlan selectInternalWitnessPlanById(Long planId);
 
+    /** 一次读取整批通知的来源计划展示信息，不改变来源关联。 */
+    List<SfInternalWitnessPlan> selectInternalWitnessPlansByIds(@Param("planIds") List<Long> planIds);
+
     SfInternalWitnessPlan selectInternalWitnessPlanByIdForUpdate(Long planId);
+
+    /** 读取本轮完整通知批次，不混入同一来源计划的历史轮次。 */
+    List<SfWitnessNotice> selectBatchNotices(@Param("batchId") String batchId);
+
+    /** 新一轮创建事务内绑定固定批次，客户端不能修改。 */
+    int assignNoticeBatch(@Param("noticeId") Long noticeId, @Param("batchId") String batchId);
+
+    /** 分页后批量补充任务所属批次，避免逐任务查询。 */
+    List<Map<String, Object>> selectWorkflowBatchIds(@Param("instanceIds") List<Long> instanceIds,
+            @Param("noticeFormKey") Integer noticeFormKey, @Param("planFormKey") Integer planFormKey);
 
     int insertWitnessNotice(SfWitnessNotice notice);
 

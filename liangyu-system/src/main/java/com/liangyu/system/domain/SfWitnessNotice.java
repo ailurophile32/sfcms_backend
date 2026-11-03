@@ -1,5 +1,7 @@
 package com.liangyu.system.domain;
 
+import com.liangyu.system.enums.BusinessYesNo;
+
 import com.alibaba.fastjson2.JSONArray;
 import com.liangyu.common.annotation.Excel;
 import com.liangyu.common.config.serializer.FlexibleDateDeserializer;
@@ -17,6 +19,22 @@ public class SfWitnessNotice extends BaseEntity
     private static final long serialVersionUID = 1L;
 
     private Long noticeId;
+
+    /** 服务端生成的固定批次标识；历史非批量数据为空。 */
+    private String batchId;
+
+    /** 整批表单明细，保存时只接受成员身份、版本及当前节点的见证点/工序。 */
+    private List<SfWitnessNotice> batchItems;
+    /** 整批动作交集及阻断原因，由后端运行时计算，不落库。 */
+    private com.alibaba.fastjson2.JSONObject batchRuntimeActions;
+    private String batchBlockedReason;
+    /** 未落库批次是否为整批再开，服务端逐个校验来源终态。 */
+    private Boolean batchReopen;
+    private com.liangyu.system.domain.dto.SysWorkflowTransferRequest batchTransfer;
+    private com.liangyu.system.domain.dto.SysWorkflowCommunicateRequest batchCommunication;
+
+    /** 批次标记由关联事实派生，不允许客户端单独设置。 */
+    public Integer getIsBatch() { return batchId == null ? BusinessYesNo.NO.getCode() : BusinessYesNo.YES.getCode(); }
     private Long internalPlanId;
 
     /** 供方见证计划来源ID；与 internalPlanId 互斥。 */

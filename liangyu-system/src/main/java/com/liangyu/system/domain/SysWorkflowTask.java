@@ -48,6 +48,8 @@ public class SysWorkflowTask extends BaseEntity
     private String formName;
     private Long businessId;
     private String businessNo;
+    /** 批次标记仅用于逐单待办展示，不改变任务身份与统计。 */
+    private String batchId;
     /** 待办所属业务菜单组件，用于前端按当前菜单树解析真实路由。 */
     private String formComponent;
     /** 待办所属业务菜单权限，用于前端按当前菜单树解析真实路由。 */

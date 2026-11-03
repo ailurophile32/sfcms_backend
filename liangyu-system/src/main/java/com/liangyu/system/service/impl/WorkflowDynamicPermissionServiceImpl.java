@@ -228,9 +228,10 @@ public class WorkflowDynamicPermissionServiceImpl implements IWorkflowDynamicPer
     {
         try
         {
-            return userId != null && (workflowInstanceService.isWorkflowAssignee(formKey, userId)
-                    || workflowTaskMapper.existsPendingWorkflowAssignee(
-                            formKey, userId, RECORD_TYPE_TASK, WorkflowTaskStatus.PENDING.getCode()));
+            // 在途办理优先核验已有待办；不必先读取和解析用于新发起的发布配置。
+            return userId != null && (workflowTaskMapper.existsPendingWorkflowAssignee(
+                            formKey, userId, RECORD_TYPE_TASK, WorkflowTaskStatus.PENDING.getCode())
+                    || workflowInstanceService.isWorkflowAssignee(formKey, userId));
         }
         catch (ServiceException e)
         {

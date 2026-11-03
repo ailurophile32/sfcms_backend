@@ -26,8 +26,26 @@ public interface SysWorkflowTaskMapper
     /** 查询实例全部任务历史。 */
     List<SysWorkflowTask> selectWorkflowTaskHistory(Long instanceId);
 
+    /** 整批详情共用任务历史，避免每张通知重复查询当前待办和会签状态。 */
+    List<SysWorkflowTask> selectWorkflowTaskHistoryByInstanceIds(@Param("instanceIds") List<Long> instanceIds);
+
+    /** 列表判权只读当前用户在本页实例当前轮的有效办理待办，协填身份仍由服务层隔离。 */
+    List<SysWorkflowTask> selectUserPendingTasksByInstanceIds(@Param("instanceIds") List<Long> instanceIds,
+            @Param("userId") Long userId, @Param("recordType") Integer recordType,
+            @Param("taskStatus") Integer taskStatus, @Param("activeNotifyStatus") Integer activeNotifyStatus);
+
+    /** 整批办理先锁定任务历史，避免读取到其它请求正在修改的办理事实。 */
+    List<SysWorkflowTask> selectWorkflowTasksByInstanceIdsForUpdate(@Param("instanceIds") List<Long> instanceIds);
+
+    /** 集中更新本事务中已锁定、已复验的任务及取消目标。 */
+    int updateWorkflowTasks(@Param("rows") List<SysWorkflowTask> rows);
+
     /** 抄送幂等校验包含软删除记录，因为唯一键仍覆盖这些历史行。 */
     List<SysWorkflowTask> selectCcNotificationHistory(@Param("instanceId") Long instanceId,
+            @Param("recordType") Integer recordType);
+
+    /** 整批抄送幂等判断仍包含软删除记录，不能复用只含有效任务的读取视图。 */
+    List<SysWorkflowTask> selectCcNotificationHistoryByInstanceIds(@Param("instanceIds") List<Long> instanceIds,
             @Param("recordType") Integer recordType);
 
     /**

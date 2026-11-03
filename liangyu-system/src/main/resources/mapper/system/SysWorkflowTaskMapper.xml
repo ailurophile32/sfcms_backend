@@ -197,6 +197,19 @@
         limit 1
     </select>
 
+    <!-- 与单实例用户待办条件一致，不带入历史轮次、其他用户或失效通知。 -->
+    <select id="selectUserPendingTasksByInstanceIds" resultMap="SysWorkflowTaskResult">
+        select <include refid="taskColumns"/> from sys_workflow_task t
+        where t.del_flag = '0' and t.assignee_user_id = #{userId}
+          and t.record_type = #{recordType} and t.task_status = #{taskStatus}
+          and coalesce(t.notify_status, #{activeNotifyStatus}) = #{activeNotifyStatus}
+          and t.instance_id in
+        <foreach collection="instanceIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+          and exists (select 1 from sys_workflow_instance i where i.instance_id = t.instance_id
+                      and i.del_flag = '0' and i.current_node_round = t.node_round)
+        order by t.task_id desc
+    </select>
+
     <select id="selectPendingWorkflowTasks" resultMap="SysWorkflowTaskResult">
         select <include refid="taskColumns"/> from sys_workflow_task
         where instance_id = #{instanceId} and node_round = #{nodeRound}
@@ -215,6 +228,13 @@
         select <include refid="taskColumns"/> from sys_workflow_task
         where instance_id = #{instanceId} and del_flag = '0'
         order by node_round, task_id desc NULLS LAST
+    </select>
+
+    <select id="selectWorkflowTaskHistoryByInstanceIds" resultMap="SysWorkflowTaskResult">
+        select <include refid="taskColumns"/> from sys_workflow_task
+        where del_flag = '0' and instance_id in
+        <foreach collection="instanceIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+        order by instance_id, node_round, task_id desc NULLS LAST
     </select>
 
     <select id="selectCcNotificationHistory" resultMap="SysWorkflowTaskResult">
@@ -968,4 +988,36 @@
         where instance_id = #{instanceId} and node_round = #{nodeRound}
           and record_type = #{recordType} and task_status = #{taskStatus} and del_flag = '0'
     </update>
+
+    <update id="updateWorkflowTasks">
+        <bind name="rowsJson" value="@com.liangyu.system.utils.BatchWriteJson@rows(rows)"/>
+        update sys_workflow_task n set
+            task_status = cast(p.value->>'taskStatus' as smallint),
+            action_code = cast(p.value->>'actionCode' as text),
+            opinion = cast(p.value->>'opinion' as text),
+            to_node_code = cast(p.value->>'toNodeCode' as text),
+            to_node_name = cast(p.value->>'toNodeName' as text),
+            operate_time = cast(p.value->>'operateTime' as timestamp),
+            remark = cast(p.value->>'remark' as text),
+            update_by = coalesce(nullif(cast(p.value->>'updateBy' as text), ''), n.update_by),
+            update_time = date_trunc('second',clock_timestamp())::timestamp
+        from jsonb_array_elements(cast(#{rowsJson} as jsonb)) p(value)
+        where n.del_flag = '0' and n.task_id = cast(p.value->>'taskId' as bigint)
+    </update>
+
+
+    <select id="selectWorkflowTasksByInstanceIdsForUpdate" resultMap="SysWorkflowTaskResult">
+        select <include refid="taskColumns"/> from sys_workflow_task
+        where del_flag = '0' and instance_id in
+        <foreach collection="instanceIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+        order by instance_id, node_round, task_id desc NULLS LAST
+    for update
+    </select>
+
+    <select id="selectCcNotificationHistoryByInstanceIds" resultMap="SysWorkflowTaskResult">
+        select <include refid="taskColumns"/> from sys_workflow_task
+        where record_type = #{recordType} and action_code = 'cc' and instance_id in
+        <foreach collection="instanceIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+        order by instance_id, node_round, task_id desc
+    </select>
 </mapper>

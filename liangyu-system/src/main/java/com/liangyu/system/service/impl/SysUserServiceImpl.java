@@ -91,7 +91,7 @@ public class SysUserServiceImpl implements ISysUserService
     @DataScope(deptAlias = "d", userAlias = "u")
     public List<SysUser> selectUserList(SysUser user)
     {
-        return userMapper.selectUserList(user);
+        return fillUserRoles(userMapper.selectUserList(user));
     }
 
 
@@ -453,9 +453,22 @@ public class SysUserServiceImpl implements ISysUserService
         List<Long> userIds = OptionSearchUtils.parseIds(ids);
         if (userIds.isEmpty())
         {
-            return matches;
+            return fillUserRoles(matches);
         }
-        return mergeUsers(matches, userMapper.selectUserOptionsByIds(user, userIds));
+        return fillUserRoles(mergeUsers(matches, userMapper.selectUserOptionsByIds(user, userIds)));
+    }
+
+    /** 保留用户与角色响应，只把原本逐人的角色查询合并；不替换分页结果或已选回填顺序。 */
+    private List<SysUser> fillUserRoles(List<SysUser> rows)
+    {
+        if (rows == null || rows.isEmpty()) return rows;
+        List<Long> ids = rows.stream().map(SysUser::getUserId).filter(java.util.Objects::nonNull).distinct().toList();
+        if (ids.isEmpty()) return rows;
+        Map<Long, List<SysRole>> roles = new LinkedHashMap<>();
+        for (SysUser user : userMapper.selectUserRoleSnapshots(ids))
+            roles.put(user.getUserId(), user.getRoles() == null ? List.of() : user.getRoles());
+        for (SysUser row : rows) row.setRoles(roles.getOrDefault(row.getUserId(), List.of()));
+        return rows;
     }
 
     private List<SysUser> mergeUsers(List<SysUser> matches, List<SysUser> selected)

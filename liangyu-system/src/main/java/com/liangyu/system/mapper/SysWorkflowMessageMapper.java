@@ -10,6 +10,8 @@ import org.apache.ibatis.annotations.Param;
 /** Data access for workflow communication messages and recipient notices. */
 public interface SysWorkflowMessageMapper
 {
+    /** 办结时一次归档整批沟通待办，并在同一事务内刷新受影响用户的通知版本。 */
+    int archivePendingRecipientsByInstanceIds(@org.apache.ibatis.annotations.Param("instanceIds") java.util.List<Long> instanceIds);
     int insertWorkflowMessage(SysWorkflowMessage message);
 
     int updateWorkflowMessageRoot(@Param("messageId") Long messageId, @Param("rootMessageId") Long rootMessageId);

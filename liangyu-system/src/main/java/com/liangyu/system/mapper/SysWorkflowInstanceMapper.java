@@ -13,6 +13,18 @@ public interface SysWorkflowInstanceMapper
     /** 按主键查询实例。 */
     SysWorkflowInstance selectWorkflowInstanceById(Long instanceId);
 
+    /** 同次整批详情集中读取实例，仍按原规则过滤逻辑删除。 */
+    List<SysWorkflowInstance> selectWorkflowInstancesByIds(@Param("instanceIds") List<Long> instanceIds);
+
+    /** 按固定实例顺序锁定整批，后续只能在当前事务内复用这些可写对象。 */
+    List<SysWorkflowInstance> selectWorkflowInstancesByIdsForUpdate(@Param("instanceIds") List<Long> instanceIds);
+
+    /** 已完成整批校验后一次更新实例，保留原更新字段及空值语义。 */
+    int updateWorkflowInstances(@Param("rows") List<SysWorkflowInstance> rows);
+
+    /** 同一提交事务一次读取日志操作者、当前流程管理员和临期规则，不在逐单处理中重复往返。 */
+    String selectSubmitRuntimeContext(@Param("formKey") Integer formKey, @Param("userId") Long userId);
+
     /** 办理前加行锁读取实例，串行化同一节点的并发操作。 */
     SysWorkflowInstance selectWorkflowInstanceByIdForUpdate(Long instanceId);
 

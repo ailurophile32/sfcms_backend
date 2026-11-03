@@ -260,11 +260,19 @@ public class SysNotificationServiceImpl implements ISysNotificationService
     @Override
     public SysNotificationUserState getUserState(Long userId)
     {
-        notificationMapper.ensureUserState(userId);
         SysNotificationUserState state = notificationMapper.selectUserState(userId,
                 SysBusinessNotificationStatus.ACTIVE.getCode(), READ_STATUS_UNREAD,
                 WorkflowTaskStatus.PENDING.getCode(), NOTIFY_STATUS_ACTIVE,
                 DEADLINE_STAGE_OVERDUE, DEADLINE_STAGE_SOON, DEADLINE_STAGE_NORMAL);
+        // 轮询已有状态不争抢写锁；首次访问才幂等创建，之后重读以兼容并发通知更新。
+        if (state == null)
+        {
+            notificationMapper.ensureUserState(userId);
+            state = notificationMapper.selectUserState(userId,
+                    SysBusinessNotificationStatus.ACTIVE.getCode(), READ_STATUS_UNREAD,
+                    WorkflowTaskStatus.PENDING.getCode(), NOTIFY_STATUS_ACTIVE,
+                    DEADLINE_STAGE_OVERDUE, DEADLINE_STAGE_SOON, DEADLINE_STAGE_NORMAL);
+        }
         state = normalizeUserState(state, userId);
         state.setBannerVisible(state.getActiveCount() > 0
                 && (state.getAttentionVersion() > state.getDismissedAttentionVersion()
@@ -459,6 +467,22 @@ public class SysNotificationServiceImpl implements ISysNotificationService
         Set<Long> attention = activeSourceRecipients("WITNESS_ADVANCE_INTERNAL", "INTERNAL_WITNESS_PLAN", planId);
         attention.addAll(activeSourceRecipients("IWP_UNLINKED_NOTICE", "INTERNAL_WITNESS_PLAN", planId));
         touchSourceUsers(changes, affected, attention);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void syncInternalWitnessPlans(List<Long> planIds)
+    {
+        if (planIds == null || planIds.isEmpty()) return;
+        List<Long> ids = planIds.stream().filter(java.util.Objects::nonNull).distinct().sorted().toList();
+        if (ids.isEmpty()) return;
+        // 五类规则仍使用原 SQL，在数据库内一次完成并刷新原范围内所有受影响接收人。
+        notificationMapper.syncInternalPlanNotifications(ids, SysBusinessNotificationStatus.ACTIVE.getCode(),
+                SysBusinessNotificationStatus.PENDING.getCode(), READ_STATUS_UNREAD,
+                SysBusinessNotificationStatus.closedCodes(), INTERNAL_ADVANCE_PLAN_STATUSES,
+                SysBusinessNotificationStatus.CANCELLED.getCode(), SysBusinessNotificationStatus.openCodes(),
+                SfInternalWitnessPlanStatus.NOTICE_READY.getCode(), WorkflowTaskRecordType.TASK.getCode(),
+                WorkflowTaskStatus.PENDING.getCode(), SysBusinessNotificationStatus.RESOLVED.getCode());
     }
 
     @Override
@@ -671,11 +695,13 @@ public class SysNotificationServiceImpl implements ISysNotificationService
                 SysBusinessNotificationStatus.closedCodes(), INTERNAL_ADVANCE_PLAN_STATUSES);
     }
 
+
     private int closeInvalidInternalAdvance(Long businessId)
     {
         return notificationMapper.closeInvalidInternalAdvance(businessId, SysBusinessNotificationStatus.CANCELLED.getCode(),
                 SysBusinessNotificationStatus.openCodes(), INTERNAL_ADVANCE_PLAN_STATUSES);
     }
+
 
     /** 供方提前通知规则已停用，仅关闭历史开放消息，不再生成新提醒。 */
     private int closeLegacySupplierAdvanceNotifications(Long businessId)
@@ -689,6 +715,7 @@ public class SysNotificationServiceImpl implements ISysNotificationService
         return notificationMapper.closeLegacyDueSoonBusinessNotifications(businessId,
                 SysBusinessNotificationStatus.CANCELLED.getCode(), SysBusinessNotificationStatus.openCodes());
     }
+
 
     private int reconcileWorkflowTaskDeadlines()
     {
@@ -706,12 +733,14 @@ public class SysNotificationServiceImpl implements ISysNotificationService
                 WorkflowTaskStatus.PENDING.getCode());
     }
 
+
     private int closeInvalidUnlinkedNotice(Long businessId)
     {
         return notificationMapper.closeInvalidUnlinkedNotice(businessId, SysBusinessNotificationStatus.RESOLVED.getCode(),
                 SysBusinessNotificationStatus.openCodes(), SfInternalWitnessPlanStatus.NOTICE_READY.getCode(),
                 WorkflowTaskRecordType.TASK.getCode(), WorkflowTaskStatus.PENDING.getCode());
     }
+
 
     private int reconcileAgreementUnsigned(Long businessId)
     {

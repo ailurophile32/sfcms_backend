@@ -45,6 +45,12 @@ public class UserAgentUtils
             .withField(UserAgent.OPERATING_SYSTEM_NAME_VERSION)
             .build();
 
+    /** 在服务就绪前加载解析规则和匹配器，避免第一个登录请求承担数秒初始化。 */
+    public static void initialize()
+    {
+        userAgentAnalyzer.parse("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130.0 Safari/537.36");
+    }
+
     /**
      * 获取客户端浏览器
      */

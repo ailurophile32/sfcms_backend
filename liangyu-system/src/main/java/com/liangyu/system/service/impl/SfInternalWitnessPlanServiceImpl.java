@@ -686,6 +686,12 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             String operName,
             Long userId, boolean hasDraftSubmitPermission)
     {
+        if (!com.liangyu.system.utils.WitnessNoticeBatchContext.active()
+                && requireExisting(planId).getBatchId() != null)
+        {
+            issueInternalWitnessPlanByIds(new Long[] {planId}, request, operName, userId, hasDraftSubmitPermission);
+            return selectInternalWitnessPlanById(planId, userId);
+        }
         SfInternalWitnessPlan current = requireLockedExisting(planId);
         requireStatus(current, SfInternalWitnessPlanStatus.TO_ISSUE);
         List<Long> noticeUserIds = resolveIssueNoticeUserIds(request, current.getWorkAreaValue());
@@ -734,13 +740,45 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             boolean hasDraftSubmitPermission)
     {
         requireIds(planIds, "请选择要下达的厂内见证计划");
-        int rows = 0;
-        for (Long planId : planIds)
+        if (java.util.Arrays.stream(planIds).anyMatch(id -> id == null || id <= 0))
+            throw new ServiceException("厂内见证计划ID无效，请刷新后重试");
+        List<Long> ids = java.util.Arrays.stream(planIds).distinct().sorted().toList();
+        if (ids.size() != planIds.length) throw new ServiceException("所选计划包含重复ID");
+        SfInternalWitnessPlan anchor = requireExisting(ids.get(0));
+        if (anchor.getBatchId() != null)
         {
-            issueInternalWitnessPlan(planId, request, operName, userId, hasDraftSubmitPermission);
-            rows++;
+            List<Long> members = internalWitnessPlanMapper.selectBatchPlans(anchor.getBatchId()).stream()
+                    .map(SfInternalWitnessPlan::getPlanId).sorted().toList();
+            if (ids.size() != 1 && !ids.equals(members))
+                throw new ServiceException("已有批次必须完整下达，不能拆分或跨批合并");
+            ids = members;
         }
-        return rows;
+        List<SfInternalWitnessPlan> plans = new java.util.ArrayList<>();
+        for (Long id : ids) plans.add(requireLockedExisting(id));
+        String batchId = anchor.getBatchId();
+        for (SfInternalWitnessPlan plan : plans)
+        {
+            requireStatus(plan, SfInternalWitnessPlanStatus.TO_ISSUE);
+            if (!java.util.Objects.equals(batchId, plan.getBatchId()))
+                throw new ServiceException("不能合并不同批次或将新计划加入已有批次");
+        }
+        com.liangyu.system.utils.WitnessNoticeBatchRules.requireSamePlans(plans);
+        if (plans.size() > 1 && batchId == null)
+        {
+            batchId = java.util.UUID.randomUUID().toString();
+            for (SfInternalWitnessPlan plan : plans)
+                if (internalWitnessPlanMapper.assignBatch(plan.getPlanId(), batchId) != 1)
+                    throw new ServiceException("计划批次已变化，请刷新后重试");
+        }
+        return com.liangyu.system.utils.WitnessNoticeBatchContext.run(() -> {
+            for (SfInternalWitnessPlan plan : plans)
+            {
+                try { issueInternalWitnessPlan(plan.getPlanId(), request, operName, userId, hasDraftSubmitPermission); }
+                catch (ServiceException error)
+                { throw new ServiceException("厂内计划【" + plan.getPlanId() + "】" + error.getMessage()); }
+            }
+            return plans.size();
+        });
     }
 
     /**
@@ -1096,6 +1134,9 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         for (Long planId : planIds)
         {
             SfInternalWitnessPlan plan = requireLockedExisting(planId);
+            if (plan.getBatchId() != null && !new HashSet<>(java.util.Arrays.asList(planIds)).containsAll(
+                    internalWitnessPlanMapper.selectBatchPlans(plan.getBatchId()).stream().map(SfInternalWitnessPlan::getPlanId).toList()))
+                throw new ServiceException("固定批次不允许删除部分计划，请选择完整批次");
             validateDeleteState(plan, draftWorkflowInstanceIds);
             affectedJobNos.add(plan.getJobNo());
         }

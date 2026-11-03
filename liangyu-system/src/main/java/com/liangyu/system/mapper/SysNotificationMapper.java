@@ -12,6 +12,19 @@ import org.apache.ibatis.annotations.Param;
 /** 通知配置、业务通知和用户轻量版本的统一数据访问接口。 */
 public interface SysNotificationMapper
 {
+    /** 同一批次在数据库内同步原五类通知规则，并原子刷新接收人的内容和公告版本。 */
+    int syncInternalPlanNotifications(@Param("planIds") List<Long> planIds,
+            @Param("activeNotificationStatus") int activeNotificationStatus,
+            @Param("pendingNotificationStatus") int pendingNotificationStatus,
+            @Param("unreadReadStatus") int unreadReadStatus,
+            @Param("closedNotificationStatuses") List<Integer> closedNotificationStatuses,
+            @Param("internalAdvancePlanStatuses") List<Integer> internalAdvancePlanStatuses,
+            @Param("cancelledNotificationStatus") int cancelledNotificationStatus,
+            @Param("openNotificationStatuses") List<Integer> openNotificationStatuses,
+            @Param("unlinkedNoticePlanStatus") int unlinkedNoticePlanStatus,
+            @Param("taskRecordType") int taskRecordType, @Param("pendingTaskStatus") int pendingTaskStatus,
+            @Param("resolvedNotificationStatus") int resolvedNotificationStatus);
+
     List<SysNotificationRule> selectRules();
 
     List<SysNotificationRule> selectRulesForUpdate();
@@ -132,10 +145,12 @@ public interface SysNotificationMapper
             @Param("closedNotificationStatuses") List<Integer> closedNotificationStatuses,
             @Param("internalAdvancePlanStatuses") List<Integer> internalAdvancePlanStatuses);
 
+
     int closeInvalidInternalAdvance(@Param("businessId") Long businessId,
             @Param("cancelledNotificationStatus") int cancelledNotificationStatus,
             @Param("openNotificationStatuses") List<Integer> openNotificationStatuses,
             @Param("internalAdvancePlanStatuses") List<Integer> internalAdvancePlanStatuses);
+
 
     /** 关闭遗留供方提前通知开放消息；该规则不再生成新提醒。 */
     int closeLegacySupplierAdvanceNotifications(@Param("businessId") Long businessId,
@@ -147,6 +162,7 @@ public interface SysNotificationMapper
             @Param("cancelledNotificationStatus") int cancelledNotificationStatus,
             @Param("openNotificationStatuses") List<Integer> openNotificationStatuses);
 
+
     int reconcileUnlinkedNotice(@Param("businessId") Long businessId,
             @Param("activeNotificationStatus") int activeNotificationStatus,
             @Param("pendingNotificationStatus") int pendingNotificationStatus,
@@ -156,12 +172,14 @@ public interface SysNotificationMapper
             @Param("taskRecordType") int taskRecordType,
             @Param("pendingTaskStatus") int pendingTaskStatus);
 
+
     int closeInvalidUnlinkedNotice(@Param("businessId") Long businessId,
             @Param("resolvedNotificationStatus") int resolvedNotificationStatus,
             @Param("openNotificationStatuses") List<Integer> openNotificationStatuses,
             @Param("unlinkedNoticePlanStatus") int unlinkedNoticePlanStatus,
             @Param("taskRecordType") int taskRecordType,
             @Param("pendingTaskStatus") int pendingTaskStatus);
+
 
     int reconcileAgreementUnsigned(@Param("businessId") Long businessId,
             @Param("activeNotificationStatus") int activeNotificationStatus,

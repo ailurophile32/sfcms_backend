@@ -68,7 +68,8 @@ spring:
                     # 慢SQL记录
                     log-slow-sql: true
                     slow-sql-millis: 1000
-                    merge-sql: true
+                    # Druid 1.2.28 无法解析部分 PostgreSQL JSON/CTE 语法，仅关闭 SQL 合并，保留耗时和慢 SQL 统计。
+                    merge-sql: false
                 wall:
                     config:
                         multi-statement-allow: true

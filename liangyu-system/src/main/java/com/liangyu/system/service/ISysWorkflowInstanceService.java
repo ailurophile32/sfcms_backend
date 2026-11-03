@@ -23,6 +23,18 @@ public interface ISysWorkflowInstanceService
     /** 按主键查询流程实例。 */
     SysWorkflowInstance selectWorkflowInstanceById(Long instanceId);
 
+    /** 仅在本次整批详情或提交预览回调内复用实例、任务及撤回历史；结束或异常时清理，不跨请求缓存权限。 */
+    <T> T withWorkflowReadSnapshot(List<Long> instanceIds, java.util.function.Supplier<T> read);
+
+    /** 仅在已锁定完整通知批次的事务内合并实例、任务和日志写入；回调失败时不落库。 */
+    <T> T withWorkflowWriteBatch(List<Long> instanceIds, java.util.function.Supplier<T> write);
+
+    /** 已锁定通知集合提交时，同时复用当前操作者与运行规则；userId 必须来自登录上下文。 */
+    <T> T withWorkflowWriteBatch(List<Long> instanceIds, Long userId, java.util.function.Supplier<T> write);
+
+    /** 在原业务事务内落下已校验变更，再使用更新后的事实组装响应；不能在上下文外调用。 */
+    void flushWorkflowWriteBatch();
+
     /** 兼容旧菜单ID调用并查询业务流程实例。 */
     SysWorkflowInstance selectWorkflowInstanceByBusiness(Long formType, Long businessId);
 
@@ -221,6 +233,10 @@ public interface ISysWorkflowInstanceService
      * 比对后调用，与业务写库同事务。无变化或实例已结束时不写，source 为保存入口名称（暂存、提交、协填保存等）。
      */
     void recordFormSave(Long instanceId, Long operatorUserId, String operator, String source,
+            List<WorkflowFormFieldChange> changes);
+
+    /** 使用服务端在同一事务内冻结的来源节点留痕，供流转后才能确定的表单变更归属原提交节点。 */
+    void recordFormSaveAtNode(SysWorkflowInstance sourceNode, Long operatorUserId, String operator, String source,
             List<WorkflowFormFieldChange> changes);
 
     /** 逻辑删除流程实例。 */

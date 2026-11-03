@@ -280,4 +280,19 @@
         set read_status = 1, read_time = (date_trunc('second',clock_timestamp())::timestamp)
         where recipient_user_id = #{userId} and read_status = 0 and del_flag = '0'
     </update>
+
+    <!-- 沟通归档和用户版本在同一事务完成；合并版本递增只减少重复刷新，不省略接收记录。 -->
+    <update id="archivePendingRecipientsByInstanceIds">
+        with archived as (
+            update sys_workflow_message_recipient set handle_status = 2, handle_time = localtimestamp
+            where del_flag = '0' and handle_status = 0 and instance_id in
+            <foreach collection="instanceIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+            returning recipient_user_id
+        )
+        insert into sys_notification_user_state(user_id, content_version, attention_version, create_time, update_time)
+        select distinct recipient_user_id, 1, 0, localtimestamp, localtimestamp from archived
+        on conflict(user_id) do update set content_version = sys_notification_user_state.content_version + 1,
+            update_time = localtimestamp
+    </update>
+
 </mapper>

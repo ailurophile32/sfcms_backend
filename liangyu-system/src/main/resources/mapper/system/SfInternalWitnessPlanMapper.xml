@@ -6,6 +6,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <resultMap type="com.liangyu.system.domain.SfInternalWitnessPlan" id="SfInternalWitnessPlanResult">
         <id     property="planId"             column="plan_id"             />
+        <result property="batchId" column="batch_id"/>
         <result property="sourceType"         column="source_type"         />
         <result property="sourcePlanId"       column="source_plan_id"      />
         <result property="sourceDetailId"     column="source_detail_id"    />
@@ -68,7 +69,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </resultMap>
 
     <sql id="selectInternalWitnessPlanVo">
-        select p.plan_id, p.source_type, p.source_plan_id, p.source_detail_id, p.source_row_key,
+        select p.plan_id, p.batch_id, p.source_type, p.source_plan_id, p.source_detail_id, p.source_row_key,
                p.template_id, p.workflow_instance_id, p.active_key, p.job_no, p.capacity_mw, p.project_name, p.product_type,
                p.plan_basis,
                p.component_name, p.plan_process_value, p.plan_process_name,
@@ -85,7 +86,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </sql>
 
     <sql id="selectInternalWitnessPlanVoExport">
-        select p.plan_id, p.source_type, p.source_plan_id, p.source_detail_id, p.source_row_key,
+        select p.plan_id, p.batch_id, p.source_type, p.source_plan_id, p.source_detail_id, p.source_row_key,
                p.template_id, p.workflow_instance_id, p.active_key, p.job_no, p.capacity_mw, p.project_name, p.product_type,
                p.plan_basis,
                p.component_name, p.plan_process_value, p.plan_process_name,
@@ -575,5 +576,22 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         group by s.job_no
         order by max(s.latest_time) desc NULLS LAST, max(s.latest_id) desc NULLS LAST, s.job_no asc NULLS FIRST
         LIMIT #{pageSize} OFFSET #{offset}
+    </select>
+    <select id="selectBatchPlans" resultMap="SfInternalWitnessPlanResult">
+        <include refid="selectInternalWitnessPlanVo"/>
+        where p.batch_id = #{batchId} and p.del_flag = '0' order by p.plan_id
+    </select>
+    <update id="assignBatch">
+        update sf_internal_witness_plan set batch_id = #{batchId}
+        where plan_id = #{planId} and del_flag = '0' and batch_id is null
+    </update>
+
+
+    <select id="selectSourceBatchPlansForUpdate" resultMap="SfInternalWitnessPlanResult">
+        <include refid="selectInternalWitnessPlanVo"/>
+        where p.del_flag = '0' and p.batch_id = (
+            select source.batch_id from sf_internal_witness_plan source
+            where source.plan_id = #{planId} and source.del_flag = '0'
+        ) order by p.plan_id for update of p
     </select>
 </mapper>

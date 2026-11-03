@@ -19,6 +19,7 @@ public class SfWitnessNoticeCandidatePlan extends BaseEntity
     private Integer sourceType;
     private String sourceTypeLabel;
     private Long planId;
+    private String batchId;
     private String jobNo;
     private String projectName;
     private String componentName;

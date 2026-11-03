@@ -36,6 +36,9 @@ public interface ISfWitnessNoticeService
 
     SfWitnessNotice selectWitnessNoticeById(Long noticeId, Long userId);
 
+    /** 日志关联查看可只读单张；既有入口默认展开完整批次。 */
+    SfWitnessNotice selectWitnessNoticeById(Long noticeId, Long userId, boolean expandBatch);
+
     JSONObject selectWorkflowHistory(Long noticeId);
 
     SfWitnessNotice createFromInternalPlan(Long planId, String operName, Long userId);
@@ -84,4 +87,10 @@ public interface ISfWitnessNoticeService
     SfWitnessNotice terminateWitnessNotice(Long noticeId, SfWitnessNotice notice, String operName, Long userId);
 
     int deleteWitnessNoticeByIds(Long[] noticeIds, String operName, Long userId);
+    /** 三个建单入口的只读批次准备，非批量来源返回null。 */
+    com.alibaba.fastjson2.JSONObject prepareBatchNotices(Long planId, String operator, Long userId, boolean reopen);
+
+    /** 按完整成员、版本与逐单运行权限执行原子批次操作。 */
+    SfWitnessNotice operateBatchNotices(Long noticeId, SfWitnessNotice incoming, String action,
+            String operator, Long userId, boolean draftPermission);
 }

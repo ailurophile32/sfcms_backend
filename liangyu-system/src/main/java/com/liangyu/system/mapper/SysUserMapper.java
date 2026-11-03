@@ -37,6 +37,9 @@ public interface SysUserMapper
      */
     public List<SysUser> selectUserOptionsByIds(@Param("user") SysUser user, @Param("userIds") List<Long> userIds);
 
+    /** 只为已通过数据范围筛选的用户批量补齐角色，不扩大候选用户集合。 */
+    List<SysUser> selectUserRoleSnapshots(@Param("userIds") List<Long> userIds);
+
     /**
      * 根据条件分页查询已配用户角色列表
      * 

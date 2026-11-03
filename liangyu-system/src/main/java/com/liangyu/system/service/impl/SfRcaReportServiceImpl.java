@@ -81,11 +81,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 import java.io.ByteArrayInputStream;
 import java.time.LocalDate;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.usermodel.WorkbookFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.BeanUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -821,10 +823,17 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
                     userIds(array(readForm(current.getFormJson()).getJSONObject("combined"), "measures"), "executorUserId"),
                     ACTION_MEASURE_FILL, REMARK_MEASURE_FILL_NOTICE, ADDED_ASSIGNEE_REMARK, operName);
             reportMapper.updateRcaReport(stampUpdate(current, operName));
-            recordFormChange(before, current, userId, operName, "提交");
+            // 流转后才能确定是否真正进入关闭验证；冻结来源节点，避免提交留痕误归到下一节点。
+            SysWorkflowInstance sourceNode = new SysWorkflowInstance();
+            BeanUtils.copyProperties(instance, sourceNode);
             instance = workflowInstanceService.advanceWorkflowInstance(instance.getInstanceId(),
                     instance.getCurrentNodeIndex(), "submit", userId, operName, opinion, operName,
                     additionalTargetAssigneeIds);
+            if (Integer.valueOf(WorkflowInstanceStatus.RUNNING.getCode()).equals(instance.getInstanceStatus())
+                    && stageForInstance(instance, readNodes(instance.getConfigSnapshot())) == SfRcaStage.CLOSE_VERIFY.getCode())
+                rebuildCloseVerifyChecklist(current);
+            workflowInstanceService.recordFormSaveAtNode(sourceNode, userId, operName, "提交",
+                    WorkflowFormDiff.diff(before, formChangeView(current), FORM_CHANGE_RULES));
         }
         else if (stage == SfRcaStage.CLOSE_VERIFY.getCode())
         {
@@ -1850,6 +1859,23 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
                 List.of("content", "planCompleteDate", "completionEvidence", "completionAttachments"));
         requireCombinedTextLengths(currentForm.getJSONObject("combined"));
         current.setFormJson(normalizeForm(currentForm).toJSONString());
+    }
+
+    /** 正式进入关闭验证时按措施顺序重建清单；整区替换使退回重提不会沿用旧确认结论或签字。 */
+    private void rebuildCloseVerifyChecklist(SfRcaReport report)
+    {
+        JSONObject form = readForm(report.getFormJson());
+        JSONArray measures = array(form.getJSONObject("combined"), "measures");
+        JSONArray items = new JSONArray();
+        for (int i = 0; i < measures.size(); i++)
+        {
+            JSONObject item = new JSONObject();
+            item.put("rowId", "close-" + UUID.randomUUID());
+            item.put("item", measures.getJSONObject(i).getString("content"));
+            items.add(item);
+        }
+        form.put("closeVerify", new JSONObject().fluentPut("items", items));
+        report.setFormJson(form.toJSONString());
     }
 
     private void saveCloseVerify(SfRcaReport current, SfRcaReport incoming, String operName,

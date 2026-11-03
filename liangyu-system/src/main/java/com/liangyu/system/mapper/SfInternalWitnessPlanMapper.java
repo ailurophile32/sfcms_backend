@@ -15,6 +15,9 @@ import com.liangyu.system.domain.SfInternalWitnessPlan;
  */
 public interface SfInternalWitnessPlanMapper
 {
+
+    /** 从来源成员直接定位并锁定完整来源批次，省去一次未锁定的锚点读取。 */
+    List<SfInternalWitnessPlan> selectSourceBatchPlansForUpdate(@org.apache.ibatis.annotations.Param("planId") Long planId);
     List<SfInternalWitnessPlan> selectInternalWitnessPlanList(SfInternalWitnessPlan plan);
 
     SfInternalWitnessPlan selectInternalWitnessPlanById(Long planId);
@@ -32,6 +35,12 @@ public interface SfInternalWitnessPlanMapper
     /** 统计工号下尚未手工关闭的未删除计划。 */
     int countIncompleteInternalWitnessPlansByJobNo(@Param("jobNo") String jobNo,
             @Param("completedStatus") Integer completedStatus);
+
+    /** 读取完整固定批次，写操作逐行按ID顺序加锁。 */
+    List<SfInternalWitnessPlan> selectBatchPlans(@Param("batchId") String batchId);
+
+    /** 仅允许未组批计划首次绑定，禁止覆盖已存在的批次关系。 */
+    int assignBatch(@Param("planId") Long planId, @Param("batchId") String batchId);
 
     int insertInternalWitnessPlan(SfInternalWitnessPlan plan);
 
