@@ -1,5 +1,18 @@
 # 数据源配置
 spring:
+    # test 环境使用 QQ SMTP 的 465 端口 SSL 直连。
+    mail:
+        host: smtp.qq.com
+        port: 465
+        username: onlookxxh@foxmail.com
+        password: ${SFJZ_TEST_MAIL_PASSWORD:hueiunffamkndehd}
+        protocol: smtp
+        properties:
+            mail.smtp.auth: true
+            mail.smtp.ssl.enable: true
+            mail.smtp.ssl.checkserveridentity: true
+            mail.smtp.starttls.enable: false
+            mail.smtp.starttls.required: false
     datasource:
         type: com.alibaba.druid.pool.DruidDataSource
         driverClassName: org.postgresql.Driver
@@ -59,3 +72,8 @@ spring:
                 wall:
                     config:
                         multi-statement-allow: true
+
+sfjz:
+    mail:
+        from-address: onlookxxh@foxmail.com
+        link-base-url: http://47.113.184.171:8002
