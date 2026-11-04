@@ -58,6 +58,7 @@ spring:
     date-format: yyyy-MM-dd HH:mm:ss
   # 内网 SMTP 中继，无需认证或加密连接
   mail:
+
     host: 10.16.88.34
     port: 25
     username: stgc_system@shanghai-electric.com

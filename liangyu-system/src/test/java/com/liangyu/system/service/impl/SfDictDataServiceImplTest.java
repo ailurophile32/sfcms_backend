@@ -20,6 +20,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.system.domain.SfDictData;
+import com.liangyu.system.domain.SfDictType;
 import com.liangyu.system.mapper.SfDictDataMapper;
 import com.liangyu.system.mapper.SfDictTypeMapper;
 import com.liangyu.common.utils.SecurityUtils;
@@ -131,6 +132,54 @@ class SfDictDataServiceImplTest
     }
 
     @Test
+    void importedDictionaryTypeRejectsEquivalentEnabledLabels()
+    {
+        SfDictType type = new SfDictType();
+        type.setDictId(7L);
+        type.setDictType("plan_process");
+        when(typeMapper.selectDictTypeById(7L)).thenReturn(type);
+        when(typeMapper.selectDictTypeByIdForUpdate(7L)).thenReturn(type);
+        SfDictData existing = dictData();
+        existing.setDictCode(9L);
+        existing.setStatus("0");
+        existing.setDictLabel("转子动平衡,超速,油漆");
+        when(mapper.selectDictDataList(any())).thenReturn(List.of(existing));
+        SfDictData candidate = dictData();
+        candidate.setDictCode(null);
+        candidate.setStatus("0");
+        candidate.setDictLabel("转子动平衡、超速，油漆");
+
+        assertThrows(ServiceException.class, () -> service.insertDictData(candidate));
+        verify(typeMapper).selectDictTypeByIdForUpdate(7L);
+        verify(mapper, never()).insertDictData(any());
+    }
+
+    @Test
+    void enablingEquivalentLabelIsRejected()
+    {
+        SfDictType type = new SfDictType();
+        type.setDictId(7L);
+        type.setDictType("plan_process");
+        when(typeMapper.selectDictTypeById(7L)).thenReturn(type);
+        when(typeMapper.selectDictTypeByIdForUpdate(7L)).thenReturn(type);
+        SfDictData old = dictData();
+        old.setStatus("1");
+        old.setDictLabel("转子动平衡、超速，油漆");
+        when(mapper.selectDictDataById(8L)).thenReturn(old);
+        SfDictData existing = dictData();
+        existing.setDictCode(9L);
+        existing.setStatus("0");
+        existing.setDictLabel("转子动平衡,超速,油漆");
+        when(mapper.selectDictDataList(any())).thenReturn(List.of(old, existing));
+        SfDictData patch = new SfDictData();
+        patch.setDictCode(8L);
+        patch.setStatus("0");
+
+        assertThrows(ServiceException.class, () -> service.updateDictData(patch));
+        verify(mapper, never()).updateDictData(any());
+    }
+
+    @Test
     void unsuccessfulWritesDoNotTouchParent()
     {
         SfDictData data = dictData();
@@ -139,7 +188,7 @@ class SfDictDataServiceImplTest
         assertEquals(0, service.insertDictData(data));
         assertEquals(0, service.updateDictData(data));
         assertEquals(0, service.deleteDictDataByIds(new Long[] {8L}));
-        verifyNoInteractions(typeMapper);
+        verify(typeMapper, never()).updateDictTypeAudit(anyLong(), any());
     }
 
     @Test
