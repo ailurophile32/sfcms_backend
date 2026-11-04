@@ -112,6 +112,8 @@ sfjz:
     from-name: 上发监造CMS
     link-base-url: ${SFJZ_MAIL_LINK_BASE:}
     pilot-user-ids: ${SFJZ_MAIL_PILOT_USER_IDS:}
+    # 临期/逾期提醒零点生效，夜间登记的推迟到当天此时刻发送；留空则立即发送
+    due-reminder-send-time: "08:30"
 
 sso:
   enabled: ${SSO_ENABLED:false}
