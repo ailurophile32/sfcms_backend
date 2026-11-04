@@ -11,6 +11,7 @@ import com.liangyu.common.utils.StringUtils;
 import com.liangyu.system.domain.SysWorkflowConfig;
 import com.liangyu.system.domain.SysWorkflowConfigSnapshot;
 import com.liangyu.system.enums.BusinessFormKey;
+import com.liangyu.system.enums.WorkflowOperatorStrategy;
 import com.liangyu.system.enums.SfInternalWitnessPlanStatus;
 import com.liangyu.system.enums.WorkflowTaskStatus;
 import com.liangyu.system.mapper.SysWorkflowConfigMapper;
@@ -52,7 +53,6 @@ public class WorkflowDynamicPermissionServiceImpl implements IWorkflowDynamicPer
 
     private static final Long WORKFLOW_TASK_MENU_ID = 1981L;
 
-    private static final String OPERATOR_STRATEGY_ROLE = "role";
 
     private final ISysWorkflowInstanceService workflowInstanceService;
     private final ISysMenuService menuService;
@@ -517,8 +517,11 @@ public class WorkflowDynamicPermissionServiceImpl implements IWorkflowDynamicPer
         {
             return null;
         }
-        String strategy = StringUtils.defaultIfEmpty(StringUtils.trim(node.getString("operatorStrategy")),
-                OPERATOR_STRATEGY_ROLE);
+        if (node.get("operatorStrategy") == null) return null;
+        WorkflowOperatorStrategy strategyValue = WorkflowOperatorStrategy.fromValue(node.get("operatorStrategy"));
+        if (strategyValue == WorkflowOperatorStrategy.ALL || strategyValue == WorkflowOperatorStrategy.INITIATOR
+                || strategyValue == WorkflowOperatorStrategy.PREVIOUS_NODE_SPECIFIED) return null;
+        String strategy = strategyValue.key();
         JSONObject configs = node.getJSONObject("operatorConfigs");
         JSONObject config = configs == null ? null : configs.getJSONObject(strategy);
         return config == null ? node : config;

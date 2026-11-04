@@ -162,7 +162,7 @@ class SysWorkflowCommunicateRuntimeActionTest
                 + "{\"nodeCode\":\"ANALYSIS\",\"name\":\"组织原因分析\",\"actions\":[\"submit\",\"reject\",\"communicate\"],\"assignees\":[{\"userId\":100,\"userName\":\"主办理人\"}]},"
                 + "{\"nodeCode\":\"DUTY_MEASURE\",\"name\":\"责任判定与纠正措施\",\"actions\":[\"submit\",\"communicate\"]}"
                 + "]}";
-        instance.setConfigSnapshot(snapshotJson.replace("{\"nodeCode\":", "{\"type\":0,\"nodeCode\":"));
+        instance.setConfigSnapshot(snapshotJson.replace("{\"nodeCode\":", "{\"type\":0,\"operatorStrategy\":1,\"nodeCode\":"));
         return instance;
     }
 

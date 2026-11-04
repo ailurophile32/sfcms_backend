@@ -408,7 +408,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
     private JSONObject batchPreviewState(JSONObject preview)
     {
         JSONObject state = new JSONObject();
-        for (String key : List.of("currentNodeCode", "targetNodeCode", "completed", "stayOnCurrentNode", "emptyReason"))
+        for (String key : List.of("currentNodeCode", "targetNodeCode", "completed", "stayOnCurrentNode", "requireManualAssignee", "emptyReason"))
             state.put(key, preview.get(key));
         JSONArray people = preview.getJSONArray("assignees");
         state.put("assignees", people == null ? List.of() : people.stream().map(value -> (JSONObject) value)

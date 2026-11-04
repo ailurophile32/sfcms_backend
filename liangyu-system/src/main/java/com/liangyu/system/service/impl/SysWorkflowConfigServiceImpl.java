@@ -14,6 +14,7 @@ import com.liangyu.system.enums.WorkflowConfigStatus;
 import com.liangyu.system.enums.WorkflowAction;
 import com.liangyu.system.enums.WorkflowCcTiming;
 import com.liangyu.system.enums.WorkflowNodeType;
+import com.liangyu.system.enums.WorkflowOperatorStrategy;
 import com.liangyu.system.enums.WorkflowSignMode;
 import com.liangyu.system.mapper.SysDeptMapper;
 import com.liangyu.system.mapper.SysWorkflowConfigMapper;
@@ -53,11 +54,14 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
     private static final long WORKFLOW_CONFIG_MENU_ID = 151L;
     private static final Pattern FLOW_CODE_PATTERN = Pattern.compile("^[A-Z][A-Z0-9_]{2,31}$");
     private static final Pattern NODE_CODE_PATTERN = Pattern.compile("^[A-Z][A-Z0-9_]{1,63}$");
-    private static final String OPERATOR_STRATEGY_ALL = "all";
-    private static final String OPERATOR_STRATEGY_INITIATOR = "initiator";
-    private static final String OPERATOR_STRATEGY_INITIATOR_DEPARTMENT_ASSIGNEE = "initiatorDepartmentAssignee";
-    private static final Set<String> LEGACY_OPERATOR_STRATEGIES = Set.of("departmentAssignee", "workAreaAssignee");
-    private static final List<String> SPECIFIED_OPERATOR_STRATEGIES = List.of("role", "workArea", "department", "externalCompany");
+    private static final String OPERATOR_STRATEGY_ALL = WorkflowOperatorStrategy.ALL.key();
+    private static final String OPERATOR_STRATEGY_ROLE = WorkflowOperatorStrategy.ROLE.key();
+    private static final String OPERATOR_STRATEGY_INITIATOR = WorkflowOperatorStrategy.INITIATOR.key();
+    private static final String OPERATOR_STRATEGY_INITIATOR_DEPARTMENT_ASSIGNEE = WorkflowOperatorStrategy.INITIATOR_DEPARTMENT_ASSIGNEE.key();
+    private static final String OPERATOR_STRATEGY_PREVIOUS_NODE_SPECIFIED = WorkflowOperatorStrategy.PREVIOUS_NODE_SPECIFIED.key();
+    private static final List<String> SPECIFIED_OPERATOR_STRATEGIES = List.of(WorkflowOperatorStrategy.ROLE.key(),
+            WorkflowOperatorStrategy.WORK_AREA.key(), WorkflowOperatorStrategy.DEPARTMENT.key(),
+            WorkflowOperatorStrategy.EXTERNAL_COMPANY.key());
 
     private final SysWorkflowConfigMapper workflowConfigMapper;
 
@@ -135,15 +139,16 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         meta.put("nodeTypes", nodeTypes);
         meta.put("flowEditorNodeTypes", flowEditorNodeTypes());
         meta.put("operatorAssigneeModes", options(
-                option("所有人", OPERATOR_STRATEGY_ALL),
+                strategyOption(WorkflowOperatorStrategy.ALL),
                 option("指定办理人", "specified"),
-                option("流程发起人", OPERATOR_STRATEGY_INITIATOR),
-                option("按提交人部门分发", OPERATOR_STRATEGY_INITIATOR_DEPARTMENT_ASSIGNEE)));
+                strategyOption(WorkflowOperatorStrategy.INITIATOR),
+                strategyOption(WorkflowOperatorStrategy.INITIATOR_DEPARTMENT_ASSIGNEE),
+                strategyOption(WorkflowOperatorStrategy.PREVIOUS_NODE_SPECIFIED)));
         meta.put("operatorStrategies", options(
-                option("按角色", "role"),
-                option("按工区", "workArea"),
-                option("按部门", "department"),
-                option("按外部公司", "externalCompany")));
+                strategyOption(WorkflowOperatorStrategy.ROLE),
+                strategyOption(WorkflowOperatorStrategy.WORK_AREA),
+                strategyOption(WorkflowOperatorStrategy.DEPARTMENT),
+                strategyOption(WorkflowOperatorStrategy.EXTERNAL_COMPANY)));
         meta.put("actions", WorkflowAction.configurableOptions());
         List<Map<String, Object>> ccTimings = new ArrayList<>();
         for (WorkflowCcTiming timing : WorkflowCcTiming.values())
@@ -157,6 +162,12 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         meta.put("statusOptions", options(option("启用", STATUS_ENABLED), option("停用", STATUS_DISABLED)));
         meta.put("defaultFormType", BusinessFormKey.NUCLEAR_QUALITY_PLAN.legacyMenuId());
         return meta;
+    }
+
+    /** 办理人选项统一从持久化枚举生成，前端不维护另一套业务文案。 */
+    private Map<String, Object> strategyOption(WorkflowOperatorStrategy strategy)
+    {
+        return option(strategy.getLabel(), strategy.getCode());
     }
 
     @Override
@@ -366,7 +377,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
             JSONObject node = nodes.getJSONObject(i);
             if (!isEndNode(trim(node.getString("type"))))
             {
-                node.put("operatorStrategy", OPERATOR_STRATEGY_ALL);
+                node.put("operatorStrategy", WorkflowOperatorStrategy.ALL.getCode());
                 node.put("operatorConfigs", new JSONObject());
                 return nodes;
             }
@@ -504,125 +515,125 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         JSONArray nodes = new JSONArray();
         if (businessForm == BusinessFormKey.NUCLEAR_QUALITY_PLAN)
         {
-            nodes.add(node("IMPORT_DISTRIBUTION", "导入分发", "填报", "监造工程师", "department",
+            nodes.add(node("IMPORT_DISTRIBUTION", "导入分发", "填报", "监造工程师", WorkflowOperatorStrategy.DEPARTMENT,
                     array("cover", "process"), array("submit", "withdraw", "transfer", "communicate", "upload"), false, 0, "分发至工艺编制"));
-            nodes.add(node("PROCESS_PREPARATION", "工艺编制", "填报", "制造厂接口人", "role",
+            nodes.add(node("PROCESS_PREPARATION", "工艺编制", "填报", "制造厂接口人", WorkflowOperatorStrategy.ROLE,
                     array("cover", "process", "change"), array("submit", "withdraw", "transfer", "communicate", "upload"), false, 7, "分发至工艺内部编审核"));
-            nodes.add(node("PROCESS_INTERNAL_REVIEW", "工艺内部编审核", "审批", "工艺工程师", "department",
+            nodes.add(node("PROCESS_INTERNAL_REVIEW", "工艺内部编审核", "审批", "工艺工程师", WorkflowOperatorStrategy.DEPARTMENT,
                     array("review"), array("submit", "reject", "transfer", "communicate"), true, 3, "分发至工艺内部编批准"));
-            nodes.add(node("PROCESS_INTERNAL_APPROVAL", "工艺内部编批准", "审批", "部门负责人", "department",
+            nodes.add(node("PROCESS_INTERNAL_APPROVAL", "工艺内部编批准", "审批", "部门负责人", WorkflowOperatorStrategy.DEPARTMENT,
                     array("review"), array("submit", "reject", "transfer", "communicate"), true, 3, "分发至质控会签"));
-            nodes.add(node("QUALITY_COUNTERSIGN", "质控会签", "审批", "质量主管", "department",
+            nodes.add(node("QUALITY_COUNTERSIGN", "质控会签", "审批", "质量主管", WorkflowOperatorStrategy.DEPARTMENT,
                     array("review"), array("submit", "reject", "transfer", "communicate"), true, 3, "提交"));
-            nodes.add(node("COMPLETED", "完成", "结束", "系统", "role",
+            nodes.add(node("COMPLETED", "完成", "结束", "系统", WorkflowOperatorStrategy.ROLE,
                     new JSONArray(), new JSONArray(), false, 0));
             return nodes;
         }
         if (businessForm == BusinessFormKey.WORK_CONTACT)
         {
-            nodes.add(node("信息录入", "填报", "监造工程师", "department",
+            nodes.add(node("信息录入", "填报", "监造工程师", WorkflowOperatorStrategy.DEPARTMENT,
                     array("stage1_info"), array("submit", "withdraw", "transfer", "communicate", "upload", "cc"), false, 0, false, null, new JSONArray()));
-            nodes.add(node("项目经理协调", "审批", "项目经理", "role",
+            nodes.add(node("项目经理协调", "审批", "项目经理", WorkflowOperatorStrategy.ROLE,
                     array("stage2_pm"), array("submit", "reject", "transfer", "communicate", "cc"), true, 2, false, null, new JSONArray()));
-            nodes.add(node("业务部门处理", "填报", "部门负责人", "department",
+            nodes.add(node("业务部门处理", "填报", "部门负责人", WorkflowOperatorStrategy.DEPARTMENT,
                     array("stage3_biz"), array("submit", "withdraw", "transfer", "communicate", "upload", "cc"), false, 5, false, null, new JSONArray()));
-            nodes.add(node("审核", "审批", "监造工程师", "department",
+            nodes.add(node("审核", "审批", "监造工程师", WorkflowOperatorStrategy.DEPARTMENT,
                     array("stage4_audit"), array("submit", "reject", "communicate", "print", "cc", "close"), true, 3, false, null, new JSONArray()));
-            nodes.add(node("COMPLETED", "完成", "结束", "系统", "role",
+            nodes.add(node("COMPLETED", "完成", "结束", "系统", WorkflowOperatorStrategy.ROLE,
                     new JSONArray(), new JSONArray(), false, 0));
             return nodes;
         }
         if (businessForm == BusinessFormKey.QUALITY_RELEASE)
         {
-            nodes.add(node("LOGISTICS_START", "物流发起", "填报", "物流部", "department",
+            nodes.add(node("LOGISTICS_START", "物流发起", "填报", "物流部", WorkflowOperatorStrategy.DEPARTMENT,
                     array("logistics_basic"), array("submit", "withdraw", "transfer", "communicate", "upload", "cc"), false, 0));
-            nodes.add(node("RELEASE_PREPARATION", "放行准备", "填报", "监造专员", "department",
+            nodes.add(node("RELEASE_PREPARATION", "放行准备", "填报", "监造专员", WorkflowOperatorStrategy.DEPARTMENT,
                     array("prep_files"), array("submit", "withdraw", "transfer", "communicate", "upload", "cc"), false, 3));
-            nodes.add(node("EXTERNAL_INSPECTION", "外检执行", "填报", "外检现场", "role",
+            nodes.add(node("EXTERNAL_INSPECTION", "外检执行", "填报", "外检现场", WorkflowOperatorStrategy.ROLE,
                     array("external_files"), array("submit", "withdraw", "transfer", "communicate", "upload", "download"), false, 5));
-            JSONObject approvalClose = node("APPROVAL_CLOSE", "审批关闭", "审批", "项目经理、监造专员", "role",
+            JSONObject approvalClose = node("APPROVAL_CLOSE", "审批关闭", "审批", "项目经理、监造专员", WorkflowOperatorStrategy.ROLE,
                     array("approval_parallel", "monitor_approval"),
                     array("submit", "reject", "communicate", "upload", "print", "cc", "close"), true, 3);
             approvalClose.put("signMode", SIGN_MODE_OR);
             nodes.add(approvalClose);
-            nodes.add(node("MONITOR_PREPARATION", "监装准备", "填报", "监造专员", "department",
+            nodes.add(node("MONITOR_PREPARATION", "监装准备", "填报", "监造专员", WorkflowOperatorStrategy.DEPARTMENT,
                     array("monitor_preparation"), array("submit", "withdraw", "reject", "transfer", "communicate", "upload"), true, 3));
-            nodes.add(node("MONITOR_RETURN", "监装执行", "填报", "外检现场", "role",
+            nodes.add(node("MONITOR_RETURN", "监装执行", "填报", "外检现场", WorkflowOperatorStrategy.ROLE,
                     array("monitor_return"), array("submit", "withdraw", "reject", "transfer", "communicate", "upload", "download"), true, 5));
-            JSONObject monitorApprovalClose = node("MONITOR_APPROVAL_CLOSE", "监装审批关闭", "审批", "项目经理、监造专员", "role",
+            JSONObject monitorApprovalClose = node("MONITOR_APPROVAL_CLOSE", "监装审批关闭", "审批", "项目经理、监造专员", WorkflowOperatorStrategy.ROLE,
                     array("monitor_confirmation", "monitor_release_approval"),
                     array("submit", "reject", "withdraw", "communicate", "upload", "close"), true, 3);
             monitorApprovalClose.put("signMode", SIGN_MODE_OR);
             nodes.add(monitorApprovalClose);
-            nodes.add(node("COMPLETED", "完成", "结束", "系统", "role",
+            nodes.add(node("COMPLETED", "完成", "结束", "系统", WorkflowOperatorStrategy.ROLE,
                     new JSONArray(), new JSONArray(), false, 0));
             return nodes;
         }
         if (businessForm == BusinessFormKey.RCA)
         {
-            nodes.add(node("PROBLEM", "问题登记", "填报", "监造工程师", "role",
+            nodes.add(node("PROBLEM", "问题登记", "填报", "监造工程师", WorkflowOperatorStrategy.ROLE,
                     array("problem"), array("submit", "withdraw", "transfer", "communicate", "upload", "cc"), false, 0, "提交至组织原因分析"));
-            JSONObject analysis = node("ANALYSIS", "组织原因分析", "填报", "监造专员", "role",
+            JSONObject analysis = node("ANALYSIS", "组织原因分析", "填报", "监造专员", WorkflowOperatorStrategy.ROLE,
                     array("analysis"), array("submit", "withdraw", "transfer", "communicate", "upload", "cc"), false, 7, "提交至责任判定与纠正措施");
             analysis.put("signMode", 1);
             nodes.add(analysis);
-            JSONObject combined = node("DUTY_MEASURE", "责任判定与纠正措施", "填报", "监造专员", "role",
+            JSONObject combined = node("DUTY_MEASURE", "责任判定与纠正措施", "填报", "监造专员", WorkflowOperatorStrategy.ROLE,
                     array("duty_measure"), array("submit", "withdraw", "transfer", "communicate", "cc"), false, 14, "提交至关闭验证");
             combined.put("signMode", 1);
             nodes.add(combined);
-            nodes.add(node("CLOSE_VERIFY", "关闭验证", "填报", "监造专员", "role",
+            nodes.add(node("CLOSE_VERIFY", "关闭验证", "填报", "监造专员", WorkflowOperatorStrategy.ROLE,
                     array("close_verify"), array("submit", "reject", "communicate", "print", "cc", "close"), true, 3, "提交"));
-            nodes.add(node("COMPLETED", "完成", "结束", "系统", "role", new JSONArray(), new JSONArray(), false, 0));
+            nodes.add(node("COMPLETED", "完成", "结束", "系统", WorkflowOperatorStrategy.ROLE, new JSONArray(), new JSONArray(), false, 0));
             return nodes;
         }
         if (businessForm == BusinessFormKey.WITNESS_NOTICE)
         {
-            nodes.add(node("见证通知信息录入", "填报", "监造工程师", "role",
+            nodes.add(node("见证通知信息录入", "填报", "监造工程师", WorkflowOperatorStrategy.ROLE,
                     array("notice_entry"), array("submit", "withdraw", "transfer", "communicate", "upload"), false, 0, false, null, new JSONArray()));
-            nodes.add(node("客户出席人员安排", "填报", "监造工程师", "role",
+            nodes.add(node("客户出席人员安排", "填报", "监造工程师", WorkflowOperatorStrategy.ROLE,
                     array("cust_attend"), array("submit", "withdraw", "transfer", "communicate", "cc"), false, 3, false, null, new JSONArray()));
-            nodes.add(node("内部出席人员安排", "填报", "制造质控", "role",
+            nodes.add(node("内部出席人员安排", "填报", "制造质控", WorkflowOperatorStrategy.ROLE,
                     array("int_attend"), array("submit", "withdraw", "transfer", "communicate", "cc"), false, 3, false, null, new JSONArray()));
-            nodes.add(node("见证执行信息录入", "填报", "制造质控", "role",
+            nodes.add(node("见证执行信息录入", "填报", "制造质控", WorkflowOperatorStrategy.ROLE,
                     array("exec_entry"), array("submit", "withdraw", "transfer", "communicate", "upload"), false, 5, false, null, new JSONArray()));
-            nodes.add(node("审核关闭", "审批", "监造工程师", "role",
+            nodes.add(node("审核关闭", "审批", "监造工程师", WorkflowOperatorStrategy.ROLE,
                     array("notice_close"), array("submit", "reject", "communicate", "print", "cc", "close"), true, 3, false, null, new JSONArray()));
-            nodes.add(node("完成", "结束", "系统", "role", new JSONArray(), new JSONArray(), false, 0, false, null, new JSONArray()));
+            nodes.add(node("完成", "结束", "系统", WorkflowOperatorStrategy.ROLE, new JSONArray(), new JSONArray(), false, 0, false, null, new JSONArray()));
             return nodes;
         }
         if (businessForm == BusinessFormKey.INTERNAL_WITNESS_PLAN)
         {
-            nodes.add(node("提交", "填报", "监造工程师", "role", array("plan_basic"), array("submit", "withdraw", "upload", "print"), false, 0, false, null, new JSONArray()));
-            nodes.add(node("待发通知单", "审批", "监造工程师", "role", array("notice_ready"), array("submit", "reject", "rollback", "transfer", "cc", "communicate", "generateNotice"), true, 3, true, "node_completed", array("项目经理")));
-            nodes.add(node("完成", "结束", "系统", "role", new JSONArray(), new JSONArray(), false, 0, false, null, new JSONArray()));
+            nodes.add(node("提交", "填报", "监造工程师", WorkflowOperatorStrategy.ROLE, array("plan_basic"), array("submit", "withdraw", "upload", "print"), false, 0, false, null, new JSONArray()));
+            nodes.add(node("待发通知单", "审批", "监造工程师", WorkflowOperatorStrategy.ROLE, array("notice_ready"), array("submit", "reject", "rollback", "transfer", "cc", "communicate", "generateNotice"), true, 3, true, "node_completed", array("项目经理")));
+            nodes.add(node("完成", "结束", "系统", WorkflowOperatorStrategy.ROLE, new JSONArray(), new JSONArray(), false, 0, false, null, new JSONArray()));
             return nodes;
         }
         if (businessForm == BusinessFormKey.CNNC_QUALITY_PLAN_CHANGE)
         {
-            nodes.add(node("CHANGE_DRAFT", "变更申请编制", "填报", "供应商质量人员", "role",
+            nodes.add(node("CHANGE_DRAFT", "变更申请编制", "填报", "供应商质量人员", WorkflowOperatorStrategy.ROLE,
                     array("change_apply"), array("submit", "withdraw", "transfer", "communicate", "upload"), false, 0, "提交至审核确认"));
-            nodes.add(node("SUPPLIER_REVIEW", "审核确认", "审批", "供应商审核", "role",
+            nodes.add(node("SUPPLIER_REVIEW", "审核确认", "审批", "供应商审核", WorkflowOperatorStrategy.ROLE,
                     array("supplier_review"), array("submit", "reject", "transfer", "communicate", "cc"), true, 3, "提交至批准确认"));
-            nodes.add(node("SUPPLIER_APPROVAL", "批准确认", "审批", "供应商批准", "role",
+            nodes.add(node("SUPPLIER_APPROVAL", "批准确认", "审批", "供应商批准", WorkflowOperatorStrategy.ROLE,
                     array("supplier_approval"), array("submit", "reject", "transfer", "communicate", "cc"), true, 3, "提交至监造确认"));
-            nodes.add(node("SUPERVISION_CONFIRM", "监造确认", "审批", "监造代表", "role",
+            nodes.add(node("SUPERVISION_CONFIRM", "监造确认", "审批", "监造代表", WorkflowOperatorStrategy.ROLE,
                     array("supervision_confirm"), array("submit", "reject", "transfer", "communicate", "cc"), true, 3, "提交"));
-            nodes.add(node("COMPLETED", "完成", "结束", "系统", "role",
+            nodes.add(node("COMPLETED", "完成", "结束", "系统", WorkflowOperatorStrategy.ROLE,
                     new JSONArray(), new JSONArray(), false, 0));
             return nodes;
         }
-        nodes.add(node("发起", "填报", "发起人", "role", array("basic"), array("submit", "withdraw"), false, 0, false, null, new JSONArray()));
-        nodes.add(node("完成", "结束", "系统", "role", new JSONArray(), new JSONArray(), false, 0, false, null, new JSONArray()));
+        nodes.add(node("发起", "填报", "发起人", WorkflowOperatorStrategy.ROLE, array("basic"), array("submit", "withdraw"), false, 0, false, null, new JSONArray()));
+        nodes.add(node("完成", "结束", "系统", WorkflowOperatorStrategy.ROLE, new JSONArray(), new JSONArray(), false, 0, false, null, new JSONArray()));
         return nodes;
     }
 
-    private JSONObject node(String nodeCode, String name, String type, String role, String operatorStrategy,
+    private JSONObject node(String nodeCode, String name, String type, String role, WorkflowOperatorStrategy operatorStrategy,
             JSONArray sectionKeys, JSONArray actions, boolean allowReject, int deadlineDays)
     {
         return node(nodeCode, name, type, role, operatorStrategy, sectionKeys, actions, allowReject, deadlineDays, "");
     }
 
-    private JSONObject node(String nodeCode, String name, String type, String role, String operatorStrategy,
+    private JSONObject node(String nodeCode, String name, String type, String role, WorkflowOperatorStrategy operatorStrategy,
             JSONArray sectionKeys, JSONArray actions, boolean allowReject, int deadlineDays, String submitButtonText)
     {
         JSONObject node = node(name, type, role, operatorStrategy, sectionKeys, actions,
@@ -641,14 +652,14 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         return section;
     }
 
-    private JSONObject node(String name, String type, String role, String operatorStrategy, JSONArray sectionKeys,
+    private JSONObject node(String name, String type, String role, WorkflowOperatorStrategy operatorStrategy, JSONArray sectionKeys,
             JSONArray actions, boolean allowReject, int deadlineDays, boolean ccEnabled, String ccTiming, JSONArray ccTargets)
     {
         JSONObject node = new JSONObject();
         node.put("name", name);
         node.put("type", defaultNodeType(type).getCode());
         node.put("role", role);
-        node.put("operatorStrategy", operatorStrategy);
+        node.put("operatorStrategy", operatorStrategy.getCode());
         node.put("sectionKeys", sectionKeys);
         node.put("actions", actions);
         node.put("allowReject", allowReject);
@@ -886,12 +897,11 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         {
             return;
         }
-        String strategy = trim(node.getString("operatorStrategy"));
-        if (StringUtils.isEmpty(strategy))
-        {
-            strategy = firstNonEndNode ? OPERATOR_STRATEGY_ALL : "role";
-            node.put("operatorStrategy", strategy);
-        }
+        WorkflowOperatorStrategy strategyValue = node.get("operatorStrategy") == null
+                ? (firstNonEndNode ? WorkflowOperatorStrategy.ALL : WorkflowOperatorStrategy.ROLE)
+                : WorkflowOperatorStrategy.fromValue(node.get("operatorStrategy"));
+        String strategy = strategyValue.key();
+        node.put("operatorStrategy", strategyValue.getCode());
         JSONObject operatorConfigs = normalizeOperatorConfigs(node, strategy);
         node.remove("operatorUsers");
         node.remove("operatorUserIds");
@@ -932,7 +942,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         {
             normalized.put("roleId", config.get("roleId"));
         }
-        if ("role".equals(strategy))
+        if (OPERATOR_STRATEGY_ROLE.equals(strategy))
         {
             normalized.put("operatorUsers", copyArray(config.getJSONArray("operatorUsers")));
             normalized.put("operatorUserIds", copyArray(config.getJSONArray("operatorUserIds")));
@@ -1246,13 +1256,22 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
             throw new ServiceException("第" + index + "个节点必须明确配置或签或会签模式");
         }
         String strategy = StringUtils.defaultIfEmpty(trim(node.getString("operatorStrategy")),
-                firstNonEndNode ? OPERATOR_STRATEGY_ALL : "role");
+                firstNonEndNode ? OPERATOR_STRATEGY_ALL : OPERATOR_STRATEGY_ROLE);
         validateOperatorStrategy(strategy, index);
         if (firstNonEndNode && (OPERATOR_STRATEGY_INITIATOR.equals(strategy)
-                || OPERATOR_STRATEGY_INITIATOR_DEPARTMENT_ASSIGNEE.equals(strategy)))
+                || OPERATOR_STRATEGY_INITIATOR_DEPARTMENT_ASSIGNEE.equals(strategy)
+                || OPERATOR_STRATEGY_PREVIOUS_NODE_SPECIFIED.equals(strategy)))
         {
-            throw new ServiceException("第" + index + "个节点不能选择"
-                    + (OPERATOR_STRATEGY_INITIATOR.equals(strategy) ? "流程发起人" : "按提交人部门分发"));
+            throw new ServiceException("第" + index + "个节点为首个办理节点，不能选择该办理人策略");
+        }
+        if (!firstNonEndNode && OPERATOR_STRATEGY_ALL.equals(strategy))
+        {
+            throw new ServiceException("第" + index + "个节点不是首个办理节点，不能选择所有人");
+        }
+        if (BusinessFormKey.INTERNAL_WITNESS_PLAN.code().equals(formKey)
+                && OPERATOR_STRATEGY_PREVIOUS_NODE_SPECIFIED.equals(strategy))
+        {
+            throw new ServiceException("厂内见证计划不支持由上一节点指定办理人");
         }
         JSONArray actions = node.getJSONArray("actions");
         validateRequiredActions(node, index, firstNonEndNode);
@@ -1294,12 +1313,9 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
 
     private void validateOperatorStrategy(String strategy, int index)
     {
-        if (LEGACY_OPERATOR_STRATEGIES.contains(strategy))
-        {
-            throw new ServiceException("第" + index + "个节点办理人类型已停用：" + strategy);
-        }
         if (!OPERATOR_STRATEGY_ALL.equals(strategy) && !OPERATOR_STRATEGY_INITIATOR.equals(strategy)
                 && !OPERATOR_STRATEGY_INITIATOR_DEPARTMENT_ASSIGNEE.equals(strategy)
+                && !OPERATOR_STRATEGY_PREVIOUS_NODE_SPECIFIED.equals(strategy)
                 && !SPECIFIED_OPERATOR_STRATEGIES.contains(strategy))
         {
             throw new ServiceException("第" + index + "个节点办理人类型不合法：" + strategy);
@@ -1308,7 +1324,8 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
 
     private boolean requiresExplicitAssignee(String strategy)
     {
-        return !OPERATOR_STRATEGY_ALL.equals(strategy) && !OPERATOR_STRATEGY_INITIATOR.equals(strategy);
+        return !OPERATOR_STRATEGY_ALL.equals(strategy) && !OPERATOR_STRATEGY_INITIATOR.equals(strategy)
+                && !OPERATOR_STRATEGY_PREVIOUS_NODE_SPECIFIED.equals(strategy);
     }
 
     private boolean hasCompleteOperatorRule(JSONObject node, String strategy)
@@ -1524,7 +1541,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
     private void validateAssigneeIds(JSONObject node, int index)
     {
         // 发布后的最终办理人只认显式用户ID，角色和部门仅用于配置时筛选。
-        String strategy = StringUtils.defaultIfEmpty(trim(node.getString("operatorStrategy")), "role");
+        String strategy = StringUtils.defaultIfEmpty(trim(node.getString("operatorStrategy")), OPERATOR_STRATEGY_ROLE);
         for (JSONObject config : orderedOperatorConfigs(node))
         {
             if (OPERATOR_STRATEGY_INITIATOR_DEPARTMENT_ASSIGNEE.equals(strategy))
@@ -1663,7 +1680,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
 
     private JSONObject activeOperatorConfig(JSONObject node)
     {
-        String strategy = StringUtils.defaultIfEmpty(trim(node.getString("operatorStrategy")), "role");
+        String strategy = StringUtils.defaultIfEmpty(trim(node.getString("operatorStrategy")), OPERATOR_STRATEGY_ROLE);
         JSONObject configs = node.getJSONObject("operatorConfigs");
         JSONObject config = configs == null ? null : configs.getJSONObject(strategy);
         return config == null ? node : config;
@@ -2087,11 +2104,11 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         }
     }
 
-    /** 上传人仅是字段协作人；发布时必须与显式办理人分离，避免获得流程动作。 */
+    /** 上传人仅是字段协作人；固定办理人在发布时隔离，动态办理人在提交选人时再隔离。 */
     private void validateQualityReleaseAttachmentUploader(JSONObject node, int index)
     {
         String strategy = trim(node.getString("operatorStrategy"));
-        if (!isOperatorSelectionStrategy(strategy))
+        if (!isOperatorSelectionStrategy(strategy) && !OPERATOR_STRATEGY_PREVIOUS_NODE_SPECIFIED.equals(strategy))
         {
             throw new ServiceException("第" + index + "个节点须指定监造专员办理人");
         }
