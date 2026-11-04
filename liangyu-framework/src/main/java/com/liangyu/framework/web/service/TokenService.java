@@ -35,6 +35,13 @@ public class TokenService
 {
     private static final Logger log = LoggerFactory.getLogger(TokenService.class);
 
+    /** 登录所需审计解析器在启动阶段完成预热，不把初始化延后到用户登录。 */
+    @jakarta.annotation.PostConstruct
+    public void initializeUserAgent()
+    {
+        UserAgentUtils.initialize();
+    }
+
     // 令牌自定义标识
     @Value("${token.header}")
     private String header;

@@ -6,6 +6,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <resultMap type="com.liangyu.system.domain.SfWitnessNotice" id="SfWitnessNoticeResult">
         <id property="noticeId" column="notice_id"/>
+        <result property="batchId" column="batch_id"/>
         <result property="internalPlanId" column="internal_plan_id"/>
         <result property="supplierPlanId" column="supplier_plan_id"/>
         <result property="supplierPlanVersion" column="supplier_plan_version"/>
@@ -65,7 +66,9 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <resultMap type="com.liangyu.system.domain.SfInternalWitnessPlan" id="CandidatePlanResult">
         <id property="planId" column="plan_id"/>
+        <result property="workflowInstanceId" column="workflow_instance_id"/>
         <result property="sourceType" column="source_type"/>
+        <result property="batchId" column="batch_id"/>
         <result property="isNuclear" column="is_nuclear"/>
         <result property="jobNo" column="job_no"/>
         <result property="projectName" column="project_name"/>
@@ -96,6 +99,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <resultMap type="com.liangyu.system.domain.vo.SfWitnessNoticeCandidatePlan" id="WitnessNoticeCandidatePlanResult">
         <id property="sourceType" column="source_type"/>
         <id property="planId" column="plan_id"/>
+        <result property="batchId" column="batch_id"/>
         <result property="sourceTypeLabel" column="source_type_label"/>
         <result property="jobNo" column="job_no"/>
         <result property="projectName" column="project_name"/>
@@ -116,7 +120,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </resultMap>
 
     <sql id="selectWitnessNoticeVo">
-        select n.notice_id, n.internal_plan_id, n.supplier_plan_id, n.supplier_plan_version,
+        select n.notice_id, n.batch_id, n.internal_plan_id, n.supplier_plan_id, n.supplier_plan_version,
                n.workflow_instance_id, n.active_key, n.notice_no,
                n.category_type, n.product_type, n.source_product_type, n.job_no, n.project_name, n.plan_basis,
                n.component_name, n.supplier_name, n.plan_process, n.witness_point,
@@ -134,7 +138,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </sql>
 
     <sql id="selectWitnessNoticeVoExport">
-        select n.notice_id, n.internal_plan_id, n.supplier_plan_id, n.supplier_plan_version,
+        select n.notice_id, n.batch_id, n.internal_plan_id, n.supplier_plan_id, n.supplier_plan_version,
                n.workflow_instance_id, n.active_key, n.notice_no,
                n.category_type, n.product_type, n.source_product_type, n.job_no, n.project_name, n.plan_basis,
                n.component_name, n.supplier_name, n.plan_process, n.witness_point,
@@ -240,13 +244,13 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <select id="selectCandidateWitnessPlanList" parameterType="com.liangyu.system.domain.vo.SfWitnessNoticeCandidatePlan"
             resultMap="WitnessNoticeCandidatePlanResult">
-        select candidate.source_type, candidate.source_type_label, candidate.plan_id, candidate.job_no,
+        select candidate.source_type, candidate.source_type_label, candidate.plan_id, candidate.batch_id, candidate.job_no,
                candidate.project_name, candidate.component_name, candidate.plan_process_name,
                candidate.witness_point_name, candidate.planned_witness_date, candidate.owner_name
         from (
             select CAST(#{params.internalSourceType} AS integer) as source_type,
                    #{params.internalSourceLabel} as source_type_label,
-                   p.plan_id, p.job_no, p.project_name, p.component_name,
+                   p.plan_id, p.batch_id, p.job_no, p.project_name, p.component_name,
                    coalesce(nullif(p.plan_process_name, ''), p.plan_process_value) as plan_process_name,
                    coalesce(nullif(p.witness_point_name, ''), p.witness_point_value) as witness_point_name,
                    p.planned_witness_date, p.owner_name
@@ -260,7 +264,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             union all
             select CAST(#{params.supplierSourceType} AS integer) as source_type,
                    #{params.supplierSourceLabel} as source_type_label,
-                   p.plan_id, p.job_no, p.project_name, p.component_name,
+                   p.plan_id, CAST(NULL AS char(36)) as batch_id, p.job_no, p.project_name, p.component_name,
                    coalesce((
                        select d.dict_label
                          from sf_dict_data d
@@ -390,12 +394,17 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         inner join sf_witness_notice latest on latest.notice_id = summary.latest_notice_id
     </select>
 
-    <select id="selectLinkedNoticesByInternalPlanId" resultType="map">
+    <!-- 原单项查询与厂内计划详情共用筛选和排序。 -->
+    <sql id="linkedNoticesSql">
         select n.notice_id AS "noticeId", n.notice_no AS "noticeNo"
         from sf_witness_notice n
         where n.internal_plan_id = #{internalPlanId}
           and n.del_flag = '0'
         order by n.notice_id desc NULLS LAST
+    </sql>
+
+    <select id="selectLinkedNoticesByInternalPlanId" resultType="map">
+        <include refid="linkedNoticesSql"/>
     </select>
 
     <select id="selectActiveWitnessNoticeBySupplierPlanId" parameterType="Long" resultMap="SfWitnessNoticeResult">
@@ -430,7 +439,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </select>
 
     <select id="selectInternalWitnessPlanById" parameterType="Long" resultMap="CandidatePlanResult">
-        select p.plan_id, p.source_type, p.is_nuclear, p.job_no, p.project_name, p.product_type, p.plan_basis, p.component_name,
+        select p.plan_id, p.workflow_instance_id, p.batch_id, p.source_type, p.is_nuclear, p.job_no, p.project_name, p.product_type, p.plan_basis, p.component_name,
                p.plan_process_value, p.plan_process_name, p.witness_point_value, p.witness_point_name,
                p.planned_witness_date, p.notice_work_days as notice_days, p.notice_date,
                p.owner_user_id, p.owner_name, p.plan_status, p.is_ab, p.work_area_value, p.work_area_name,
@@ -440,8 +449,16 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         where p.plan_id = #{planId} and p.del_flag = '0'
     </select>
 
+    <select id="selectInternalWitnessPlansByIds" resultMap="CandidatePlanResult">
+        select p.plan_id, p.job_no, p.project_name, p.component_name, p.witness_point_name, p.witness_point_value
+        from sf_internal_witness_plan p
+        where p.del_flag = '0' and p.plan_id in
+        <foreach collection="planIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+        order by p.plan_id
+    </select>
+
     <select id="selectInternalWitnessPlanByIdForUpdate" parameterType="Long" resultMap="CandidatePlanResult">
-        select p.plan_id, p.source_type, p.is_nuclear, p.job_no, p.project_name, p.product_type, p.plan_basis, p.component_name,
+        select p.plan_id, p.workflow_instance_id, p.batch_id, p.source_type, p.is_nuclear, p.job_no, p.project_name, p.product_type, p.plan_basis, p.component_name,
                p.plan_process_value, p.plan_process_name, p.witness_point_value, p.witness_point_name,
                p.planned_witness_date, p.notice_work_days as notice_days, p.notice_date,
                p.owner_user_id, p.owner_name, p.plan_status, p.is_ab, p.work_area_value, p.work_area_name,
@@ -454,7 +471,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <insert id="insertWitnessNotice" parameterType="com.liangyu.system.domain.SfWitnessNotice" useGeneratedKeys="true" keyProperty="noticeId" keyColumn="notice_id">
         insert into sf_witness_notice(
-            internal_plan_id, supplier_plan_id, supplier_plan_version, workflow_instance_id, active_key,
+            internal_plan_id, supplier_plan_id, supplier_plan_version, workflow_instance_id, active_key, batch_id,
             notice_no, category_type, product_type, source_product_type,
             job_no, project_name, plan_basis, component_name, supplier_name, plan_process, witness_point,
             planned_witness_date, witness_date, notice_work_days, notice_date, work_area, serial_no,
@@ -465,7 +482,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="createBy != null and createBy != ''">create_by,</if>
             create_time, update_time
         ) values (
-            #{internalPlanId}, #{supplierPlanId}, #{supplierPlanVersion}, #{workflowInstanceId}, #{activeKey},
+            #{internalPlanId}, #{supplierPlanId}, #{supplierPlanVersion}, #{workflowInstanceId}, #{activeKey}, #{batchId},
             #{noticeNo}, #{categoryType}, #{productType}, #{sourceProductType},
             #{jobNo}, #{projectName}, #{planBasis}, #{componentName}, #{supplierName}, #{planProcess}, #{witnessPoint},
             #{plannedWitnessDate}, #{witnessDate}, #{noticeDays}, #{noticeDate}, #{workArea}, #{serialNo},
@@ -580,5 +597,133 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             update_by = #{updateBy},
             update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where plan_id = #{planId} and del_flag = '0'
+    </update>
+    <select id="selectBatchNotices" resultMap="SfWitnessNoticeResult">
+        <include refid="selectWitnessNoticeVo"/>
+        where n.batch_id = #{batchId} and n.del_flag = '0' order by n.notice_id
+    </select>
+    <update id="assignNoticeBatch">
+        update sf_witness_notice set batch_id = #{batchId}
+        where notice_id = #{noticeId} and del_flag = '0' and batch_id is null
+    </update>
+    <select id="selectWorkflowBatchIds" resultType="map">
+        select i.instance_id as "instanceId", coalesce(n.batch_id, p.batch_id) as "batchId"
+        from sys_workflow_instance i
+        left join sf_witness_notice n on i.form_key = #{noticeFormKey} and n.notice_id = i.business_id and n.del_flag = '0'
+        left join sf_internal_witness_plan p on i.form_key = #{planFormKey} and p.plan_id = i.business_id and p.del_flag = '0'
+        where i.del_flag = '0' and i.instance_id in
+        <foreach collection="instanceIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+        and coalesce(n.batch_id, p.batch_id) is not null
+    </select>
+
+    <!-- 保留单单更新的全部字段与空值规则，只合并数据库往返。 -->
+    <select id="updateWitnessNotices" resultMap="SfWitnessNoticeResult" affectData="true" flushCache="true">
+        <bind name="rowsJson" value="@com.liangyu.system.utils.BatchWriteJson@rows(rows)"/>
+        update sf_witness_notice n set
+            internal_plan_id = cast(p.value->>'internalPlanId' as bigint),
+            supplier_plan_id = cast(p.value->>'supplierPlanId' as bigint),
+            supplier_plan_version = cast(p.value->>'supplierPlanVersion' as bigint),
+            workflow_instance_id = cast(p.value->>'workflowInstanceId' as bigint),
+            active_key = cast(p.value->>'activeKey' as text),
+            notice_no = cast(p.value->>'noticeNo' as text),
+            category_type = cast(p.value->>'categoryType' as smallint),
+            product_type = cast(p.value->>'productType' as smallint),
+            source_product_type = cast(p.value->>'sourceProductType' as text),
+            job_no = cast(p.value->>'jobNo' as text),
+            project_name = cast(p.value->>'projectName' as text),
+            plan_basis = cast(p.value->>'planBasis' as smallint),
+            component_name = cast(p.value->>'componentName' as text),
+            supplier_name = cast(p.value->>'supplierName' as text),
+            plan_process = cast(p.value->>'planProcess' as text),
+            witness_point = cast(p.value->>'witnessPoint' as text),
+            planned_witness_date = cast(p.value->>'plannedWitnessDate' as date),
+            witness_date = cast(p.value->>'witnessDate' as date),
+            notice_work_days = cast(p.value->>'noticeDays' as integer),
+            notice_date = cast(p.value->>'noticeDate' as date),
+            work_area = cast(p.value->>'workArea' as text),
+            serial_no = cast(p.value->>'serialNo' as text),
+            is_ab = cast(p.value->>'isAb' as smallint),
+            match_offset = cast(p.value->>'matchOffset' as integer),
+            customer_witness = cast(p.value->>'customerWitness' as smallint),
+            is_nuclear = cast(p.value->>'isNuclear' as smallint),
+            supplier_witness = cast(p.value->>'supplierWitness' as smallint),
+            supplier_contact = cast(p.value->>'supplierContact' as text),
+            supplier_phone = cast(p.value->>'supplierPhone' as text),
+            customer_attend_json = cast(p.value->>'customerAttendJson' as jsonb),
+            internal_attend_json = cast(p.value->>'internalAttendJson' as jsonb),
+            customer_attend_date = cast(p.value->>'customerAttendDate' as date),
+            execution_json = cast(p.value->>'executionJson' as jsonb),
+            witness_result = cast(p.value->>'witnessResult' as smallint),
+            audit_json = cast(p.value->>'auditJson' as jsonb),
+            audit_result = cast(p.value->>'auditResult' as smallint),
+            form_json = cast(p.value->>'formJson' as jsonb),
+            attachment_json = cast(p.value->>'attachmentJson' as jsonb),
+            stage = cast(p.value->>'stage' as smallint),
+            progress = cast(p.value->>'progress' as smallint),
+            status = cast(p.value->>'status' as smallint),
+            version = cast(p.value->>'version' as integer),
+            remark = cast(p.value->>'remark' as text),
+            update_by = coalesce(nullif(cast(p.value->>'updateBy' as text), ''), n.update_by),
+            update_time = date_trunc('second',clock_timestamp())::timestamp
+        from jsonb_array_elements(cast(#{rowsJson} as jsonb)) p(value)
+        where n.del_flag = '0' and n.notice_id = cast(p.value->>'noticeId' as bigint)
+        returning n.notice_id, n.update_time, n.update_by, n.update_user_id
+    </select>
+
+
+    <!-- 事务内按查询的固定主键顺序锁定整批。 -->
+    <select id="selectBatchNoticesForUpdate" resultMap="SfWitnessNoticeResult">
+        <include refid="selectWitnessNoticeVo"/>
+        where n.batch_id = #{batchId} and n.del_flag = '0' order by n.notice_id
+    for update of n
+    </select>
+
+    <!-- 与单计划回写同口径：历史全部关闭/终止才完成，手工关闭不可覆盖，正在办理优先于草稿。 -->
+    <update id="reconcileInternalPlanNotices">
+        with facts as materialized (
+            select p.plan_id, p.plan_status,
+                   ongoing.notice_id as ongoing_id, ongoing.status as ongoing_status,
+                   case when ongoing.notice_id is not null then ongoing.notice_no
+                        when latest.notice_id is not null and not exists (
+                            select 1 from sf_witness_notice other where other.internal_plan_id = p.plan_id
+                              and other.del_flag = '0' and other.status not in (2, 3)
+                        ) then latest.notice_no end as notice_no,
+                   case when ongoing.notice_id is not null then coalesce(ongoing.customer_attend_date, ongoing.witness_date)
+                        when latest.notice_id is not null and not exists (
+                            select 1 from sf_witness_notice other where other.internal_plan_id = p.plan_id
+                              and other.del_flag = '0' and other.status not in (2, 3)
+                        ) then coalesce(latest.customer_attend_date, latest.witness_date) end as notice_date,
+                   case when ongoing.notice_id is not null then case when ongoing.status = 1 then 4 else 3 end
+                        when latest.notice_id is not null and not exists (
+                            select 1 from sf_witness_notice other where other.internal_plan_id = p.plan_id
+                              and other.del_flag = '0' and other.status not in (2, 3)
+                        ) then 5
+                        when p.plan_status in (3, 4, 5) then 2 else p.plan_status end as target_status
+            from sf_internal_witness_plan p
+            left join lateral (
+                select n.* from sf_witness_notice n where n.internal_plan_id = p.plan_id and n.del_flag = '0'
+                  and n.status in (0, 1)
+                order by case when n.status = 1 then 0 else 1 end, n.notice_id desc limit 1
+            ) ongoing on true
+            left join lateral (
+                select n.* from sf_witness_notice n where n.internal_plan_id = p.plan_id and n.del_flag = '0'
+                order by n.notice_id desc limit 1
+            ) latest on true
+            where p.del_flag = '0' and p.plan_status != 7 and p.plan_id in
+            <foreach collection="planIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+        ), released as (
+            update sf_witness_notice n set active_key = null
+            where n.internal_plan_id in (select plan_id from facts) and n.del_flag = '0'
+              and n.status in (2, 3) and n.active_key is not null returning n.notice_id
+        ), assigned as (
+            update sf_witness_notice n set active_key = 'IWP:' || n.internal_plan_id, update_time = localtimestamp
+            where n.internal_plan_id in (select plan_id from facts) and n.del_flag = '0' and n.status in (0, 1)
+              and n.active_key is distinct from ('IWP:' || n.internal_plan_id)
+              and (select count(*) from released) >= 0 returning n.notice_id
+        )
+        update sf_internal_witness_plan p set plan_status = facts.target_status,
+            witness_notice_date = facts.notice_date, linked_notice_no = facts.notice_no,
+            update_by = #{updateBy}, update_time = localtimestamp
+        from facts where p.plan_id = facts.plan_id
     </update>
 </mapper>

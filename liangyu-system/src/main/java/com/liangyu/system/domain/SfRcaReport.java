@@ -100,9 +100,13 @@ public class SfRcaReport extends BaseEntity
     private String workflowOpinion;
     /** 本次问题登记提交是否明确选择 NCR 直接关闭，不持久化。 */
     private Boolean directCloseNcr;
+    /** 当前节点业务内容摘要，详情下发并在协调人写入前持锁比较，不落数据库列。 */
+    private String nodeEditVersion;
     /** 当前编辑器读取的共享原因原值，用于并发修改校验，不落业务表。 */
     private String originalDirectCause;
     private String originalRootCause;
+    /** 当前编辑器读取的共享附件快照，不落数据库列。 */
+    private JSONArray originalRootCauseAttachments;
     private List<Long> additionalTargetAssigneeIds;
     private List<Long> executorUserIds;
     private String rollbackTargetNodeCode;

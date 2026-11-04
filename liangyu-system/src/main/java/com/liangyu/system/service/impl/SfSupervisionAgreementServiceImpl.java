@@ -665,6 +665,20 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
         Set<String> importKeys = new HashSet<>();
         Map<String, SfSupervisionAgreement> existingByKey = new HashMap<>();
         Map<String, List<SfDictData>> dictCache = new HashMap<>();
+        // 仅在本次导入中共用有效工号与产品校验结果；下次请求重新读取数据库。
+        Map<String, Boolean> productTypes = new HashMap<>();
+        List<String> jobNos = agreementList.stream().filter(Objects::nonNull)
+            .map(SfSupervisionAgreement::getFactoryJobNoCapacity).map(StringUtils::trimToNull)
+            .filter(Objects::nonNull).distinct().toList();
+        Map<String, List<SfSupervisionAgreement>> existingMatches = new HashMap<>();
+        if (!jobNos.isEmpty())
+        {
+            for (SfSupervisionAgreement existing : agreementMapper.selectSupervisionAgreementsByJobNos(jobNos))
+            {
+                existingMatches.computeIfAbsent(existing.getFactoryJobNoCapacity(), key -> new ArrayList<>())
+                    .add(existing);
+            }
+        }
 
         PersonLookup personLookup = buildPersonLookup();
         // 导入前按姓名批量翻译为 userId，翻译失败的行记录警告但不阻断
@@ -677,7 +691,7 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
             try
             {
                 normalizeImportFields(agreement);
-                validateImportAgreement(agreement, rowContext, dictCache, personLookup, errors);
+                validateImportAgreement(agreement, rowContext, dictCache, productTypes, personLookup, errors);
                 if (hasRowErrors(errors, rowNumber))
                 {
                     continue;
@@ -692,8 +706,8 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
                     }
                     else
                     {
-                        List<SfSupervisionAgreement> matches = agreementMapper
-                            .selectSupervisionAgreementsByJobNo(agreement.getFactoryJobNoCapacity());
+                        List<SfSupervisionAgreement> matches = existingMatches
+                            .getOrDefault(agreement.getFactoryJobNoCapacity(), List.of());
                         if (matches.size() > 1)
                         {
                             addImportError(errors, rowContext, "厂内工号及容量",
@@ -864,7 +878,8 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
                 Collectors.mapping(SfSupervisionAgreement::getAgreementId, Collectors.toList())))
             .forEach((status, agreementIds) -> agreementMapper.updateDecomposeStatusByIds(agreementIds, status));
         // “协议未签订”提醒以分解情况为触发条件，状态变化后必须同步。
-        changes.forEach(change -> notificationService.syncSupervisionAgreement(change.getAgreementId()));
+        notificationService.syncSupervisionAgreements(changes.stream()
+            .map(SfSupervisionAgreement::getAgreementId).toList());
     }
 
     /**
@@ -995,7 +1010,8 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
     }
 
     private void validateImportAgreement(SfSupervisionAgreement agreement, ImportRowContext rowContext,
-        Map<String, List<SfDictData>> dictCache, PersonLookup personLookup, List<ErrorDetail> errors)
+        Map<String, List<SfDictData>> dictCache, Map<String, Boolean> productTypes,
+        PersonLookup personLookup, List<ErrorDetail> errors)
     {
         if (StringUtils.isBlank(agreement.getProjectName()))
         {
@@ -1009,7 +1025,7 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
         {
             addImportError(errors, rowContext, "采购包号", "采购包号长度不能超过120个字符");
         }
-        validateImportProductType(agreement, rowContext, errors);
+        validateImportProductType(agreement, rowContext, productTypes, errors);
         try
         {
             agreement.setAgreementStatus(matchAgreementStatus(agreement.getAgreementStatus(), dictCache));
@@ -1128,11 +1144,17 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
 
     /** 导入逐行记录产品类型错误，保证错误文件能定位到原始单元格。 */
     private void validateImportProductType(SfSupervisionAgreement agreement, ImportRowContext rowContext,
-            List<ErrorDetail> errors)
+            Map<String, Boolean> productTypes, List<ErrorDetail> errors)
     {
         try
         {
-            validateProductType(agreement.getProductType());
+            String value = StringUtils.trimToEmpty(agreement.getProductType());
+            if (StringUtils.isBlank(value)) throw new ServiceException("产品类型不能为空");
+            if (!productTypes.computeIfAbsent(value,
+                    key -> witnessPointTemplateMapper.countActiveTemplatesByProductType(key) > 0))
+            {
+                throw new ServiceException("产品类型[" + value + "]在当前有效见证点模板中不存在");
+            }
         }
         catch (ServiceException exception)
         {

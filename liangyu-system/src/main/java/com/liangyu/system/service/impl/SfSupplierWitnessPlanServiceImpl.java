@@ -353,6 +353,21 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
     @Override
     public void writeImportTemplate(HttpServletResponse response)
     {
+        try { writeImportTemplateWorkbook(response); }
+        catch (IOException error) { throw new ServiceException("供方见证计划导入模板下载失败"); }
+    }
+
+    /** 就绪前运行完整渲染路径并丢弃结果；每次下载仍重新读取有效字典，不复用模板或业务数据。 */
+    @jakarta.annotation.PostConstruct
+    public void initializeTemplateRuntime()
+    {
+        try { writeImportTemplateWorkbook(null); }
+        catch (IOException error) { throw new IllegalStateException("Excel 运行库初始化失败", error); }
+    }
+
+    /** 空响应仅供启动预热，正常下载的表头、实时字典、文件名及关闭规则共用原实现。 */
+    private void writeImportTemplateWorkbook(HttpServletResponse response) throws IOException
+    {
         try (Workbook workbook = new XSSFWorkbook())
         {
             Sheet sheet = workbook.createSheet(SHEET_NAME);
@@ -377,13 +392,12 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
                 }
             }
             importTemplateService.decorate(workbook, "supplier");
-            response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-            FileUtils.setImportTemplateResponseHeader(response, "供方见证计划", IMPORT_TEMPLATE_VERSION);
-            workbook.write(response.getOutputStream());
-        }
-        catch (IOException e)
-        {
-            throw new ServiceException("供方见证计划导入模板下载失败");
+            if (response != null)
+            {
+                response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+                FileUtils.setImportTemplateResponseHeader(response, "供方见证计划", IMPORT_TEMPLATE_VERSION);
+            }
+            workbook.write(response == null ? java.io.OutputStream.nullOutputStream() : response.getOutputStream());
         }
     }
 

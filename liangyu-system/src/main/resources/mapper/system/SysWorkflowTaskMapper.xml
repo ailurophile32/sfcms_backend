@@ -42,6 +42,9 @@
         <result property="noticeSource" column="notice_source"/>
         <result property="noticeId" column="notice_id"/>
         <result property="messageRecipientId" column="message_recipient_id"/>
+        <result property="handleStatus" column="handle_status"/>
+        <result property="handleTime" column="handle_time"/>
+        <result property="replyMessageId" column="reply_message_id"/>
         <result property="senderUserName" column="sender_user_name"/>
         <result property="content" column="content"/>
         <result property="attachmentJson" column="attachment_json"/>
@@ -130,7 +133,8 @@
                returned.opinion as return_reason,
                case when base.task_status = #{pendingStatus} and base.due_time is not null and base.due_time &lt;= (date_trunc('second',clock_timestamp())::timestamp)
                     then 1 else 0 end as overdue,
-               <include refid="taskNoticeContent"/> as notice_content
+               <include refid="taskNoticeContent"/> as notice_content,
+               CAST(null AS smallint) as handle_status, CAST(null AS timestamp) as handle_time, CAST(null AS bigint) as reply_message_id
         from (
             select t.task_id, t.instance_id, t.record_type, t.node_round, t.node_index, t.node_code,
                    <!-- 列表“当前节点”展示流程实例现态；任务 node_name 只表示历史办理节点。 -->
@@ -193,6 +197,19 @@
         limit 1
     </select>
 
+    <!-- 与单实例用户待办条件一致，不带入历史轮次、其他用户或失效通知。 -->
+    <select id="selectUserPendingTasksByInstanceIds" resultMap="SysWorkflowTaskResult">
+        select <include refid="taskColumns"/> from sys_workflow_task t
+        where t.del_flag = '0' and t.assignee_user_id = #{userId}
+          and t.record_type = #{recordType} and t.task_status = #{taskStatus}
+          and coalesce(t.notify_status, #{activeNotifyStatus}) = #{activeNotifyStatus}
+          and t.instance_id in
+        <foreach collection="instanceIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+          and exists (select 1 from sys_workflow_instance i where i.instance_id = t.instance_id
+                      and i.del_flag = '0' and i.current_node_round = t.node_round)
+        order by t.task_id desc
+    </select>
+
     <select id="selectPendingWorkflowTasks" resultMap="SysWorkflowTaskResult">
         select <include refid="taskColumns"/> from sys_workflow_task
         where instance_id = #{instanceId} and node_round = #{nodeRound}
@@ -211,6 +228,13 @@
         select <include refid="taskColumns"/> from sys_workflow_task
         where instance_id = #{instanceId} and del_flag = '0'
         order by node_round, task_id desc NULLS LAST
+    </select>
+
+    <select id="selectWorkflowTaskHistoryByInstanceIds" resultMap="SysWorkflowTaskResult">
+        select <include refid="taskColumns"/> from sys_workflow_task
+        where del_flag = '0' and instance_id in
+        <foreach collection="instanceIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+        order by instance_id, node_round, task_id desc NULLS LAST
     </select>
 
     <select id="selectCcNotificationHistory" resultMap="SysWorkflowTaskResult">
@@ -311,6 +335,7 @@
 
     <!-- 列表与手写计数共享完全相同的查询主体，避免过滤条件或通知归类漂移。 -->
     <sql id="workflowTaskPageRows">
+        select * from (
         <include refid="taskNoticeBase"/>
         <where>
             <choose>
@@ -388,6 +413,9 @@
                 </choose>
             </if>
         </where>
+
+        union all <include refid="communicationTaskRows"/>
+        ) base
     </sql>
 
     <!-- PageHelper 原生查找同名 _COUNT，绕过耗时的 JSqlParser 自动计数改写。 -->
@@ -400,9 +428,10 @@
         order by
         <choose>
             <when test="query.params.workflowTaskOrderBy != null and query.params.workflowTaskOrderBy != ''">${query.params.workflowTaskOrderBy}</when>
-            <when test="query.scope != null and query.scope.equals('done')">base.operate_time desc NULLS LAST, base.task_id desc NULLS LAST</when>
-            <otherwise>base.notify_time desc NULLS LAST, base.task_id desc NULLS LAST</otherwise>
+            <when test="query.scope != null and query.scope.equals('done')">base.operate_time desc NULLS LAST, coalesce(base.task_id, base.notice_id) desc NULLS LAST</when>
+            <otherwise>base.notify_time desc NULLS LAST, coalesce(base.task_id, base.notice_id) desc NULLS LAST</otherwise>
         </choose>
+        , base.notice_source asc, base.notice_id desc NULLS LAST
     </select>
     <!-- 业务通知对应的业务页面（菜单路径、组件、权限），铃铛和邮件链接入口（SysMailMapper）共用，保证两边打开同一页面。
          要求外层别名为 n（sys_business_notification）。 -->
@@ -424,9 +453,8 @@
                      else null end as form_perms
     </sql>
 
-    <!-- 沟通和业务通知分支由通知分页与工作台动态共用，筛选在 UNION 前完成。 -->
-    <sql id="externalWorkflowNoticeRows">
-            union all
+    <!-- 沟通待办与已办共用一份投影和过滤条件，不再混入系统通知。 -->
+    <sql id="communicationTaskRows">
             select null as task_id,
                    r.instance_id,
                    3 as record_type,
@@ -439,12 +467,12 @@
                    r.recipient_user_name as assignee_user_name,
                    null as assignee_role_id,
                    null as assignee_role_name,
-                   #{pendingStatus} as task_status,
-                   null as action_code,
+                   case when r.handle_status = 0 then #{pendingStatus} else #{doneStatus} end as task_status,
+                   'communicateReply' as action_code,
                    null as opinion,
                    null as to_node_code,
                    null as to_node_name,
-                   null as operate_time,
+                   r.handle_time as operate_time,
                    r.notify_time,
                    1 as notify_status,
                    r.read_status,
@@ -466,9 +494,9 @@
                    menu.path as form_path,
                    menu.component as form_component,
                    menu.perms as form_perms,
-                   coalesce(p.project_name, iwp.project_name) as project_name,
+                   coalesce(p.project_name, rca.project_name, iwp.project_name) as project_name,
                    c.quality_plan_name,
-                   iwp.job_no as job_no,
+                   coalesce(rca.job_no, iwp.job_no) as job_no,
                    'workflowMessage' as notice_source,
                    r.recipient_id as notice_id,
                    r.recipient_id as message_recipient_id,
@@ -478,19 +506,27 @@
                    null as return_action_code,
                    null as return_reason,
                    0 as overdue,
-                   (CAST(coalesce(m.sender_user_name, '某人') AS text) || CAST('发给' AS text) || CAST(coalesce(r.recipient_user_name, '您') AS text) || CAST('：' AS text) || CAST(left(coalesce(m.content, ''), 80) AS text)) as notice_content
+                   (CAST(coalesce(m.sender_user_name, '某人') AS text) || CAST('发给' AS text) || CAST(coalesce(r.recipient_user_name, '您') AS text) || CAST('：' AS text) || CAST(left(coalesce(m.content, ''), 80) AS text)) as notice_content,
+                   r.handle_status, r.handle_time, r.reply_message_id
             from sys_workflow_message_recipient r
             inner join sys_workflow_message m on m.message_id = r.message_id and m.del_flag = '0'
             inner join sys_workflow_instance i on i.instance_id = r.instance_id and i.del_flag = '0'
             left join sys_menu menu on menu.menu_id = i.form_type
             left join sf_nuclear_quality_plan p on i.form_key = #{nuclearQualityPlanFormKey}
                  and p.plan_id = i.business_id and p.del_flag = '0'
+            left join sf_rca_report rca on i.form_key = #{rcaFormKey}
+                 and rca.report_id = i.business_id and rca.del_flag = '0'
             left join sf_internal_witness_plan iwp on i.form_key = #{internalWitnessPlanFormKey}
                  and iwp.plan_id = i.business_id and iwp.del_flag = '0'
             left join sf_cnnc_quality_plan_change c on i.form_key = #{cnncQualityPlanChangeFormKey}
                  and c.change_id = i.business_id and c.del_flag = '0'
             where r.recipient_user_id = #{userId}
               and r.del_flag = '0'
+              <choose>
+                  <when test="query.scope != null and query.scope.equals('done')">and r.handle_status in (1,2)</when>
+                  <when test="query.scope != null and query.scope.equals('todo')">and r.handle_status = 0</when>
+              </choose>
+              <if test="query.deadlineFilter != null or (query.overdueOnly != null and query.overdueOnly) or (query.priority != null and query.priority.equals('high'))">and 1 = 0</if>
               <if test="query.formKey != null">and m.form_key = #{query.formKey}</if>
               <if test="query.unreadOnly != null and query.unreadOnly">and r.read_status = #{unreadStatus}</if>
               <if test="query.filter != null and query.filter != ''">
@@ -499,12 +535,15 @@
                       or (CAST(coalesce(m.sender_user_name, '某人') AS text) || CAST('发给' AS text) || CAST(coalesce(r.recipient_user_name, '您') AS text) || CAST('：' AS text) || CAST(left(coalesce(m.content, ''), 80) AS text))
                           like (CAST('%' AS text) || CAST(#{query.filter} AS text) || CAST('%' AS text))
                       or i.business_no like (CAST('%' AS text) || CAST(#{query.filter} AS text) || CAST('%' AS text))
-                      or coalesce(p.project_name, iwp.project_name) like (CAST('%' AS text) || CAST(#{query.filter} AS text) || CAST('%' AS text))
+                      or coalesce(p.project_name, rca.project_name, iwp.project_name) like (CAST('%' AS text) || CAST(#{query.filter} AS text) || CAST('%' AS text))
                       or c.quality_plan_name like (CAST('%' AS text) || CAST(#{query.filter} AS text) || CAST('%' AS text))
-                      or iwp.job_no like (CAST('%' AS text) || CAST(#{query.filter} AS text) || CAST('%' AS text))
+                      or coalesce(rca.job_no, iwp.job_no) like (CAST('%' AS text) || CAST(#{query.filter} AS text) || CAST('%' AS text))
                       or m.sender_user_name like (CAST('%' AS text) || CAST(#{query.filter} AS text) || CAST('%' AS text))
                   )
               </if>
+    </sql>
+
+    <sql id="externalWorkflowNoticeRows">
             union all
             select null as task_id,
                    null as instance_id,
@@ -555,7 +594,8 @@
                    null as return_action_code,
                    null as return_reason,
                    case when n.priority = 3 then 1 else 0 end as overdue,
-                   n.content as notice_content
+                   n.content as notice_content,
+                   CAST(null AS smallint) as handle_status, CAST(null AS timestamp) as handle_time, CAST(null AS bigint) as reply_message_id
             from sys_business_notification n
             where n.recipient_user_id = #{userId}
               and n.notification_status = #{activeBusinessNotificationStatus}
@@ -600,7 +640,7 @@
         ) base
     </sql>
 
-    <!-- 通知含三种来源，也使用原生手写计数，完整保留 UNION ALL 的行数口径。 -->
+    <!-- 系统通知只包含流程抄送与业务通知；手写计数与分页共用查询主体。 -->
     <select id="selectWorkflowNoticePage_COUNT" resultType="long">
         select count(*) from (<include refid="workflowNoticePageRows"/>) counted
     </select>
@@ -612,6 +652,7 @@
             <when test="query.params.workflowTaskOrderBy != null and query.params.workflowTaskOrderBy != ''">${query.params.workflowTaskOrderBy}</when>
             <otherwise>base.notify_time desc NULLS LAST, base.notice_id desc NULLS LAST</otherwise>
         </choose>
+        , base.notice_source asc
     </select>
 
     <select id="selectWorkflowTaskDynamics" resultMap="SysWorkflowTaskResult">
@@ -627,8 +668,9 @@
                        and base.task_status = #{doneStatus})
             ) dynamic_task
             <include refid="externalWorkflowNoticeRows"/>
+            union all <include refid="communicationTaskRows"/>
         ) dynamics
-        order by coalesce(dynamics.operate_time, dynamics.notify_time) desc NULLS LAST, dynamics.notice_id desc NULLS LAST
+        order by coalesce(dynamics.operate_time, dynamics.notify_time) desc NULLS LAST, dynamics.notice_id desc NULLS LAST, dynamics.notice_source asc
         limit #{limit}
     </select>
     <select id="selectWorkflowTaskSummary" resultMap="SysWorkflowTaskResult">
@@ -807,14 +849,14 @@
           and record_type = #{recordType} and task_status = #{taskStatus} and del_flag = '0'
     </select>
 
-    <insert id="insertWorkflowTasks">
+    <sql id="workflowTaskInsertSql">
         insert into sys_workflow_task(instance_id, record_type, node_round, node_index, node_code, node_name,
             sign_mode, assignee_user_id, assignee_user_name, assignee_role_id, assignee_role_name,
             task_status, action_code, opinion, to_node_code, to_node_name,
             notify_time, notify_status, read_status, form_key, due_time, due_soon_time, deadline_remind_stage,
             remark, create_time, update_time, del_flag)
         values
-        <foreach collection="list" item="task" separator=",">
+        <foreach collection="${collection}" item="task" separator=",">
             (#{task.instanceId}, #{task.recordType}, #{task.nodeRound}, #{task.nodeIndex}, #{task.nodeCode}, #{task.nodeName},
              #{task.signMode}, #{task.assigneeUserId}, #{task.assigneeUserName}, #{task.assigneeRoleId}, #{task.assigneeRoleName},
              #{task.taskStatus}, #{task.actionCode}, #{task.opinion}, #{task.toNodeCode}, #{task.toNodeName},
@@ -822,6 +864,10 @@
              #{task.dueTime}, #{task.dueSoonTime}, coalesce(#{task.deadlineRemindStage}, 0),
              #{task.remark}, (date_trunc('second',clock_timestamp())::timestamp), (date_trunc('second',clock_timestamp())::timestamp), #{task.delFlag})
         </foreach>
+    </sql>
+
+    <insert id="insertWorkflowTasks">
+        <include refid="workflowTaskInsertSql"><property name="collection" value="list"/></include>
     </insert>
 
     <update id="updateWorkflowTask">
@@ -946,4 +992,41 @@
         where instance_id = #{instanceId} and node_round = #{nodeRound}
           and record_type = #{recordType} and task_status = #{taskStatus} and del_flag = '0'
     </update>
+
+    <!-- 独立写入和同事务合并写入共用完全相同的字段映射。 -->
+    <sql id="workflowTaskUpdateSql">
+        update sys_workflow_task n set
+            task_status = cast(p.value->>'taskStatus' as smallint),
+            action_code = cast(p.value->>'actionCode' as text),
+            opinion = cast(p.value->>'opinion' as text),
+            to_node_code = cast(p.value->>'toNodeCode' as text),
+            to_node_name = cast(p.value->>'toNodeName' as text),
+            operate_time = cast(p.value->>'operateTime' as timestamp),
+            remark = cast(p.value->>'remark' as text),
+            update_by = coalesce(nullif(cast(p.value->>'updateBy' as text), ''), n.update_by),
+            update_time = date_trunc('second',clock_timestamp())::timestamp
+        from jsonb_array_elements(cast(#{${payload}} as jsonb)) p(value)
+        where n.del_flag = '0' and n.task_id = cast(p.value->>'taskId' as bigint)
+    </sql>
+
+    <update id="updateWorkflowTasks">
+        <bind name="rowsJson" value="@com.liangyu.system.utils.BatchWriteJson@rows(rows)"/>
+        <include refid="workflowTaskUpdateSql"><property name="payload" value="rowsJson"/></include>
+    </update>
+
+
+    <select id="selectWorkflowTasksByInstanceIdsForUpdate" resultMap="SysWorkflowTaskResult">
+        select <include refid="taskColumns"/> from sys_workflow_task
+        where del_flag = '0' and instance_id in
+        <foreach collection="instanceIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+        order by instance_id, node_round, task_id desc NULLS LAST
+    for update
+    </select>
+
+    <select id="selectCcNotificationHistoryByInstanceIds" resultMap="SysWorkflowTaskResult">
+        select <include refid="taskColumns"/> from sys_workflow_task
+        where record_type = #{recordType} and action_code = 'cc' and instance_id in
+        <foreach collection="instanceIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+        order by instance_id, node_round, task_id desc
+    </select>
 </mapper>

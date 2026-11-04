@@ -42,6 +42,19 @@ import org.springframework.web.bind.annotation.RestController;
 public class SfWitnessNoticeController extends BaseController
 {
     @Autowired
+    private tools.jackson.databind.ObjectMapper requestObjectMapper;
+
+    @Autowired
+    private jakarta.validation.Validator requestValidator;
+
+    /** 首次提交前完成请求绑定和校验元数据初始化；不创建单据，不执行任何业务动作。 */
+    @jakarta.annotation.PostConstruct
+    public void initializeSubmitBinding()
+    {
+        requestObjectMapper.readValue("{\"witnessDate\":\"2000-01-01\",\"batchItems\":[{}]}", SfWitnessNotice.class);
+        requestValidator.getConstraintsForClass(SfWitnessNotice.class);
+    }
+    @Autowired
     private ISfWitnessNoticeService witnessNoticeService;
 
     @Autowired
@@ -82,11 +95,13 @@ public class SfWitnessNoticeController extends BaseController
         return getDataTable(witnessNoticeService.selectCandidateWitnessPlanList(plan));
     }
 
+    /** 日志关联查看可关闭批次展开，仍沿用同一详情鉴权入口。 */
     @PreAuthorize("@ss.hasPermi('planManagement:witnessNotice:query') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
     @GetMapping("/{noticeId}")
-    public AjaxResult getInfo(@PathVariable Long noticeId)
+    public AjaxResult getInfo(@PathVariable Long noticeId,
+            @RequestParam(defaultValue = "true") boolean expandBatch)
     {
-        return success(witnessNoticeService.selectWitnessNoticeById(noticeId, SecurityUtils.getUserId()));
+        return success(witnessNoticeService.selectWitnessNoticeById(noticeId, SecurityUtils.getUserId(), expandBatch));
     }
 
     @PreAuthorize("@ss.hasPermi('planManagement:witnessNotice:query') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
@@ -323,6 +338,33 @@ public class SfWitnessNoticeController extends BaseController
     public AjaxResult remove(@PathVariable Long[] noticeIds)
     {
         return toAjax(witnessNoticeService.deleteWitnessNoticeByIds(noticeIds, getUsername(), SecurityUtils.getUserId()));
+    }
+
+    /** 任一厂内批次成员都可只读展开完整表单；非批次返回空供旧单张入口继续处理。 */
+    @PreAuthorize("@ss.hasAnyPermi('planManagement:witnessNotice:add,planManagement:internalWitnessPlan:notice')")
+    @GetMapping("/from-internal-plan/{planId}/batch-prepare")
+    public AjaxResult prepareBatch(@PathVariable Long planId,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "false") boolean reopen)
+    {
+        return success(witnessNoticeService.prepareBatchNotices(planId, getUsername(), SecurityUtils.getUserId(), reopen));
+    }
+
+    /** 转办整批仍由每张实例验证当前待办和目标用户。 */
+    @Log(title = "见证通知整批转办", businessType = BusinessType.UPDATE)
+    @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
+    @PostMapping("/{noticeId}/batch/transfer")
+    public AjaxResult transferBatch(@PathVariable Long noticeId, @RequestBody SfWitnessNotice notice)
+    {
+        return success(witnessNoticeService.operateBatchNotices(noticeId, notice, "transfer", getUsername(), SecurityUtils.getUserId(), false));
+    }
+
+    /** 沟通只记录留言，不完成待办，接收人在各实例中分别验证。 */
+    @Log(title = "见证通知整批沟通", businessType = BusinessType.UPDATE)
+    @PreAuthorize("@ss.hasPermi('planManagement:witnessNotice:query') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
+    @PostMapping("/{noticeId}/batch/communicate")
+    public AjaxResult communicateBatch(@PathVariable Long noticeId, @RequestBody SfWitnessNotice notice)
+    {
+        return success(witnessNoticeService.operateBatchNotices(noticeId, notice, "communicate", getUsername(), SecurityUtils.getUserId(), false));
     }
 
     private void startWitnessNoticeListPage()

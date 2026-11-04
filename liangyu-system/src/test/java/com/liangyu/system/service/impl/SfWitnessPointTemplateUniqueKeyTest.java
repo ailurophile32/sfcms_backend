@@ -116,9 +116,9 @@ class SfWitnessPointTemplateUniqueKeyTest
     {
         ServiceException error = assertThrows(ServiceException.class, () -> parse(new String[][] {
             {"产品甲", "否", "工区甲", "部件甲", "见证点甲", "工序甲", "0"}
-        }, "见证点模板导入模板_v1.xlsx", "模板版本：V2"));
+        }, "见证点模板导入模板_v1.xlsx", "模板版本：V3"));
 
-        assertEquals("导入失败：模板版本 V2 当前不可校验，支持版本：V1", error.getMessage());
+        assertEquals("导入失败：模板版本 V3 当前不可校验，支持版本：V1、V2", error.getMessage());
     }
 
     private Object parse(String[][] data) throws Exception

@@ -1,5 +1,8 @@
 package com.liangyu.system.service.impl;
 
+import com.liangyu.common.utils.SecurityUtils;
+import com.liangyu.system.utils.WorkflowNodeActions;
+
 import com.liangyu.system.mapper.SysUserMapper;
 
 import com.alibaba.fastjson2.JSON;
@@ -103,6 +106,10 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
     {
         normalizeQuery(change);
         List<SfCnncQualityPlanChange> rows = changeMapper.selectCnncQualityPlanChangeList(change);
+        workflowInstanceService.fillWorkflowListPermissions(FORM_KEY, rows, SecurityUtils.getUserId(),
+                SfCnncQualityPlanChange::getWorkflowInstanceId,
+                row -> CnncQualityPlanChangeStatus.terminalStatuses().contains(row.getStatus()),
+                SfCnncQualityPlanChange::setCanOperate);
         return rows;
     }
 
@@ -400,6 +407,18 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
     public SfCnncQualityPlanChange selectCnncQualityPlanChangeById(Long changeId, Long userId)
     {
         SfCnncQualityPlanChange change = requireExisting(changeId);
+        if (change.getWorkflowInstanceId() == null)
+        {
+            return enrichOperationResult(change, userId);
+        }
+        // 写入完成后重新读取实例、任务和管理员事实，仅在本次响应组装内复用。
+        return workflowInstanceService.withWorkflowReadSnapshot(List.of(change.getWorkflowInstanceId()),
+                () -> enrichOperationResult(change, userId));
+    }
+
+    /** 共用当前请求的流程事实，完整保留详情与各项按钮权限。 */
+    private SfCnncQualityPlanChange enrichOperationResult(SfCnncQualityPlanChange change, Long userId)
+    {
         enrichWorkflowSummary(change);
         change.setCanOperate(canOperate(change, userId));
         change.setCanTerminate(canTerminate(change, userId));
@@ -541,6 +560,17 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
             String operName, Long userId, boolean hasDraftSubmitPermission)
     {
         SfCnncQualityPlanChange current = requireLockedExisting(changeId);
+        SfCnncQualityPlanChange updated = workflowInstanceService.withLockedWorkflowInstance(FORM_KEY,
+                current.getWorkflowInstanceId(), userId, () -> submitLockedCnncQualityPlanChange(current, change, operName, userId, hasDraftSubmitPermission));
+        // 流程事实先写入，业务阶段随后同步；外层事务统一提交后才返回成功。
+        changeMapper.updateCnncQualityPlanChange(updated);
+        return selectCnncQualityPlanChangeById(updated.getChangeId(), userId);
+    }
+
+    /** 在已锁定的业务与流程事实下复用读取和集中写入，保留原有逐项校验与审计。 */
+    private SfCnncQualityPlanChange submitLockedCnncQualityPlanChange(SfCnncQualityPlanChange current, SfCnncQualityPlanChange change,
+            String operName, Long userId, boolean hasDraftSubmitPermission)
+    {
         requireEditable(current);
         requireCanOperate(current, userId, "提交/审批", hasDraftSubmitPermission);
         current = saveIncoming(current, change, operName, userId, "提交");
@@ -566,8 +596,7 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
         }
         applyWorkflow(current, instance);
         current.setUpdateBy(operName);
-        changeMapper.updateCnncQualityPlanChange(current);
-        return selectCnncQualityPlanChangeById(current.getChangeId(), userId);
+        return current;
     }
 
     @Override
@@ -585,13 +614,20 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
             String operName, Long userId)
     {
         SfCnncQualityPlanChange current = requireLockedExisting(changeId);
+        SfCnncQualityPlanChange updated = workflowInstanceService.withLockedWorkflowInstance(FORM_KEY,
+                current.getWorkflowInstanceId(), userId, () -> rejectLockedCnncQualityPlanChange(current, change, operName, userId));
+        // 流程事实先写入，业务阶段随后同步；外层事务统一提交后才返回成功。
+        changeMapper.updateCnncQualityPlanChange(updated);
+        return selectCnncQualityPlanChangeById(updated.getChangeId(), userId);
+    }
+
+    /** 在已锁定的业务与流程事实下复用读取和集中写入，保留原有逐项校验与审计。 */
+    private SfCnncQualityPlanChange rejectLockedCnncQualityPlanChange(SfCnncQualityPlanChange current, SfCnncQualityPlanChange change,
+            String operName, Long userId)
+    {
         requireEditable(current);
         requireCanOperate(current, userId, "退回");
         current = saveIncoming(current, change, operName, userId, "退回");
-        if (current.getStage() == null || current.getStage() <= STAGE_CHANGE_DRAFT)
-        {
-            throw new ServiceException("当前节点不能退回");
-        }
         SysWorkflowInstance active = requireWorkflowInstance(current);
         int nodeIndex = active.getCurrentNodeIndex() == null ? 0 : active.getCurrentNodeIndex();
         if (nodeIndex <= 0)
@@ -603,8 +639,7 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
                 change == null ? null : change.getWorkflowOpinion(), operName);
         applyWorkflow(current, instance);
         current.setUpdateBy(operName);
-        changeMapper.updateCnncQualityPlanChange(current);
-        return selectCnncQualityPlanChangeById(current.getChangeId(), userId);
+        return current;
     }
 
     @Override
@@ -613,6 +648,17 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
             String operName, Long userId)
     {
         SfCnncQualityPlanChange current = requireLockedExisting(changeId);
+        SfCnncQualityPlanChange updated = workflowInstanceService.withLockedWorkflowInstance(FORM_KEY,
+                current.getWorkflowInstanceId(), userId, () -> rollbackLockedCnncQualityPlanChange(current, change, operName, userId));
+        // 流程事实先写入，业务阶段随后同步；外层事务统一提交后才返回成功。
+        changeMapper.updateCnncQualityPlanChange(updated);
+        return selectCnncQualityPlanChangeById(updated.getChangeId(), userId);
+    }
+
+    /** 在已锁定的业务与流程事实下复用读取和集中写入，保留原有逐项校验与审计。 */
+    private SfCnncQualityPlanChange rollbackLockedCnncQualityPlanChange(SfCnncQualityPlanChange current, SfCnncQualityPlanChange change,
+            String operName, Long userId)
+    {
         requireEditable(current);
         requireCanOperate(current, userId, "回退");
         current = saveIncoming(current, change, operName, userId, "回退");
@@ -623,8 +669,7 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
                 change == null ? null : change.getWorkflowOpinion(), operName);
         applyWorkflow(current, instance);
         current.setUpdateBy(operName);
-        changeMapper.updateCnncQualityPlanChange(current);
-        return selectCnncQualityPlanChangeById(current.getChangeId(), userId);
+        return current;
     }
 
     @Override
@@ -802,12 +847,37 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
         JSONObject before = current.getWorkflowInstanceId() == null ? null : WorkflowBusinessFormAudit.capture(current);
         mergeStableFields(incoming, current);
         normalize(incoming);
+        // 完全相同的保存值无需先写再重读；最终流程状态写回仍更新操作人和数据库时间。
+        if (sameSavedForm(current, incoming))
+        {
+            return current;
+        }
         incoming.setUpdateBy(operName);
         if (changeMapper.updateCnncQualityPlanChange(incoming) <= 0)
             throw new ServiceException("表单保存失败，请刷新后重试");
         SfCnncQualityPlanChange saved = requireLockedExisting(current.getChangeId());
         recordFormChange(before, saved, userId, operName, source);
         return saved;
+    }
+
+    /** 比较全部可变落库字段；JSON 按原始字符串比较，任何实际差异仍走保存与留痕路径。 */
+    private boolean sameSavedForm(SfCnncQualityPlanChange left, SfCnncQualityPlanChange right)
+    {
+        return java.util.Objects.equals(left.getVersion(), right.getVersion())
+                && java.util.Objects.equals(left.getSupplierName(), right.getSupplierName())
+                && java.util.Objects.equals(left.getQaGrade(), right.getQaGrade())
+                && java.util.Objects.equals(left.getSpecGrade(), right.getSpecGrade())
+                && java.util.Objects.equals(left.getContractNo(), right.getContractNo())
+                && java.util.Objects.equals(left.getEquipmentName(), right.getEquipmentName())
+                && java.util.Objects.equals(left.getPartName(), right.getPartName())
+                && java.util.Objects.equals(left.getReasonDesc(), right.getReasonDesc())
+                && java.util.Objects.equals(left.getCategoryProcess(), right.getCategoryProcess())
+                && java.util.Objects.equals(left.getCategoryStandard(), right.getCategoryStandard())
+                && java.util.Objects.equals(left.getCategoryControlPoint(), right.getCategoryControlPoint())
+                && java.util.Objects.equals(left.getSignJson(), right.getSignJson())
+                && java.util.Objects.equals(left.getFormJson(), right.getFormJson())
+                && java.util.Objects.equals(left.getAttachmentJson(), right.getAttachmentJson())
+                && java.util.Objects.equals(left.getRemark(), right.getRemark());
     }
 
     private void applyWorkflow(SfCnncQualityPlanChange change, SysWorkflowInstance instance)
@@ -924,7 +994,7 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
             return;
         }
         change.setSignMode(WorkflowSignMode.fromCode(node.getInteger("signMode"), node.getString("name")).getCode());
-        change.setCanReject(Boolean.TRUE.equals(node.getBoolean("allowReject")));
+        change.setCanReject(WorkflowNodeActions.canReject(nodes, nodeIndex));
         String configuredSubmitButtonText = trim(node.getString("submitButtonText"));
         change.setSubmitButtonText(StringUtils.isEmpty(configuredSubmitButtonText)
                 ? submitButtonText(nodes, nodeIndex) : configuredSubmitButtonText);
@@ -993,7 +1063,7 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
             return;
         }
         boolean canOperate = canOperate(change, userId);
-        if (!currentNodeHasAssignees(change) && !canOperate)
+        if (!canOperate && !currentNodeHasAssignees(change))
         {
             throw new ServiceException("当前流程节点未配置办理人，不能提交");
         }
@@ -1315,9 +1385,11 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
         {
             JSONObject source = nodes.getJSONObject(i);
             String nodeCode = trim(source.getString("nodeCode")).toUpperCase();
-            values.add(workflowNode(source, nodeCode, trim(source.getString("name")), trim(source.getString("role")),
+            JSONObject node = workflowNode(source, nodeCode, trim(source.getString("name")), trim(source.getString("role")),
                     trim(source.getString("submitButtonText")), stageForNode(source, i), signNameKey(nodeCode),
-                    signDateKey(nodeCode)));
+                    signDateKey(nodeCode));
+            node.put("allowReject", WorkflowNodeActions.canReject(nodes, i));
+            values.add(node);
         }
         return values;
     }
@@ -1334,7 +1406,6 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
         node.put("stage", stage);
         node.put("sectionKeys", source.get("sectionKeys"));
         node.put("actions", source.get("actions"));
-        node.put("allowReject", source.get("allowReject"));
         node.put("rollbackRule", source.get("rollbackRule"));
         node.put("signMode", source.get("signMode"));
         if (StringUtils.isNotEmpty(signNameKey))

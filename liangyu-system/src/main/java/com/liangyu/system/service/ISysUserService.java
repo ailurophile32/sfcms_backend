@@ -67,6 +67,9 @@ public interface ISysUserService
      */
     public SysUser selectUserByUserName(String userName);
 
+    /** 批量读取本次导入涉及的账号当前态，不跨请求保存读取结果。 */
+    List<SysUser> selectUsersByNames(List<String> userNames);
+
     /**
      * 通过用户ID查询用户
      * 

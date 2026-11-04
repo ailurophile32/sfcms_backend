@@ -32,7 +32,7 @@ server:
 # 日志配置
 logging:
   level:
-    com.liangyu: debug
+    com.liangyu: info
     org.springframework: warn
 
 # Spring配置

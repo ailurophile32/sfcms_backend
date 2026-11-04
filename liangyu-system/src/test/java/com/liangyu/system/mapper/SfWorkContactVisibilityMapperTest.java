@@ -244,6 +244,9 @@ class SfWorkContactVisibilityMapperTest
             assertEquals(0, mapper.countVisibleWorkContact(29L, username, userId, admin, visibility));
             SfWorkContactServiceImpl service = new SfWorkContactServiceImpl();
             ReflectionTestUtils.setField(service, "workContactMapper", mapper);
+            // 列表会补充流程权限；本测试聚焦SQL可见性，补齐该协作者以执行真实列表与统计查询。
+            ReflectionTestUtils.setField(service, "workflowInstanceService",
+                    mock(com.liangyu.system.service.ISysWorkflowInstanceService.class));
             List<SfWorkContact> rows = service.selectWorkContactList(new SfWorkContact(), username, userId);
             assertEquals(visible ? List.of(28L) : List.of(), rows.stream().map(SfWorkContact::getContactId).toList());
             if (visible)
@@ -266,7 +269,7 @@ class SfWorkContactVisibilityMapperTest
             if (visible)
             {
                 assertEquals(scope, counts.getFirst().getScope());
-                assertEquals(9, counts.getFirst().getMonth());
+                assertEquals(10, counts.getFirst().getMonth());
                 assertEquals(1, counts.getFirst().getTotal());
             }
             assertTrue(service.selectSubmitCounts(2025, username, userId).isEmpty());
@@ -277,6 +280,38 @@ class SfWorkContactVisibilityMapperTest
             submitted.setBeginSubmitDate(java.sql.Date.valueOf("2026-10-01"));
             submitted.setEndSubmitDate(java.sql.Date.valueOf("2026-10-31"));
             assertTrue(service.selectWorkContactList(submitted, username, userId).isEmpty());
+
+            // 复用真实统计SQL验证25日末尾仍在本月、26日零点归下月，含跨年与闰年。
+            String[][] boundaries = {
+                    { "2025-12-25 23:59:59.999999", "2025", "12" },
+                    { "2025-12-26 00:00:00", "2026", "1" },
+                    { "2026-01-25 23:59:59.999999", "2026", "1" },
+                    { "2026-01-26 00:00:00", "2026", "2" },
+                    { "2024-02-29 12:00:00", "2024", "3" },
+                    { "2026-12-25 23:59:59.999999", "2026", "12" },
+                    { "2026-12-26 00:00:00", "2027", "1" }
+            };
+            for (String[] boundary : boundaries)
+            {
+                setup.execute("update sys_workflow_instance set create_time = timestamp '" + boundary[0]
+                        + "' where instance_id = 88");
+                session.clearCache();
+                int year = Integer.parseInt(boundary[1]);
+                var scoped = service.selectSubmitCounts(year, username, userId);
+                assertEquals(visible ? 1 : 0, scoped.size());
+                if (visible) assertEquals(Integer.parseInt(boundary[2]), scoped.getFirst().getMonth());
+                var reportCounts = service.selectReportSubmitCounts(year);
+                assertEquals(1, reportCounts.size());
+                assertEquals(Integer.parseInt(boundary[2]), reportCounts.getFirst().getMonth());
+                assertTrue(service.selectReportSubmitCounts(year - 1).isEmpty());
+                assertTrue(service.selectReportSubmitCounts(year + 1).isEmpty());
+
+                submitted.setBeginSubmitDate(java.sql.Date.valueOf(
+                        com.liangyu.system.utils.SfStatisticsPeriod.begin(year, Integer.parseInt(boundary[2]))));
+                submitted.setEndSubmitDate(java.sql.Date.valueOf(
+                        com.liangyu.system.utils.SfStatisticsPeriod.end(year, Integer.parseInt(boundary[2]))));
+                assertEquals(visible ? 1 : 0, service.selectWorkContactList(submitted, username, userId).size());
+            }
         }
     }
 

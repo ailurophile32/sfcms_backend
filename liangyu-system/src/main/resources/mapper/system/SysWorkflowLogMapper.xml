@@ -74,6 +74,15 @@
         order by l.log_id desc NULLS LAST
     </select>
 
+    <select id="selectWorkflowLogsByInstanceIds" resultMap="SysWorkflowLogResult">
+        select <include refid="logColumns"/>
+        from sys_workflow_log l
+        left join sys_user u on u.user_id = l.operator_user_id and u.del_flag = '0'
+        where l.del_flag = '0' and l.instance_id in
+        <foreach collection="instanceIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+        order by l.instance_id, l.log_id desc NULLS LAST
+    </select>
+
     <insert id="insertWorkflowLog" useGeneratedKeys="true" keyProperty="logId" keyColumn="log_id">
         <!-- 日志表只追加，不提供 update/delete，保证历史事件不会被任务状态更新覆盖。 -->
         insert into sys_workflow_log(instance_id, task_id, config_id, flow_code, flow_name, flow_version,
@@ -87,4 +96,46 @@
             #{operatorRoleId}, #{operatorRoleName}, #{eventType}, #{resultType}, #{processContent}, #{opinion},
             #{detailJson}, #{recordType}, (date_trunc('second',clock_timestamp())::timestamp), (date_trunc('second',clock_timestamp())::timestamp), #{delFlag})
     </insert>
+
+    <!-- 独立写入和同事务合并写入共用完全相同的字段映射。 -->
+    <sql id="workflowLogInsertSql">
+        insert into sys_workflow_log(instance_id, task_id, config_id, flow_code, flow_name, flow_version, form_key, business_id, business_no, node_round, node_index, node_code, node_name, node_type, to_node_code, to_node_name, operator_type, operator_user_id, operator_user_name, operator_role_id, operator_role_name, event_type, result_type, process_content, opinion, detail_json, record_type, operate_time, create_time, del_flag)
+        select cast(p.value->>'instanceId' as bigint),
+               cast(p.value->>'taskId' as bigint),
+               cast(p.value->>'configId' as bigint),
+               cast(p.value->>'flowCode' as text),
+               cast(p.value->>'flowName' as text),
+               cast(p.value->>'flowVersion' as text),
+               cast(p.value->>'formKey' as smallint),
+               cast(p.value->>'businessId' as bigint),
+               cast(p.value->>'businessNo' as text),
+               cast(p.value->>'nodeRound' as integer),
+               cast(p.value->>'nodeIndex' as integer),
+               cast(p.value->>'nodeCode' as text),
+               cast(p.value->>'nodeName' as text),
+               cast(p.value->>'nodeType' as smallint),
+               cast(p.value->>'toNodeCode' as text),
+               cast(p.value->>'toNodeName' as text),
+               cast(p.value->>'operatorType' as smallint),
+               cast(p.value->>'operatorUserId' as bigint),
+               cast(p.value->>'operatorUserName' as text),
+               cast(p.value->>'operatorRoleId' as bigint),
+               cast(p.value->>'operatorRoleName' as text),
+               cast(p.value->>'eventType' as integer),
+               cast(p.value->>'resultType' as smallint),
+               cast(p.value->>'processContent' as text),
+               cast(p.value->>'opinion' as text),
+               cast(p.value->>'detailJson' as text),
+               cast(p.value->>'recordType' as smallint),
+               date_trunc('second',clock_timestamp())::timestamp,
+               date_trunc('second',clock_timestamp())::timestamp,
+               cast(p.value->>'delFlag' as text)
+        from jsonb_array_elements(cast(#{${payload}} as jsonb)) p(value)
+    </sql>
+
+    <insert id="insertWorkflowLogs">
+        <bind name="rowsJson" value="@com.liangyu.system.utils.BatchWriteJson@rows(rows)"/>
+        <include refid="workflowLogInsertSql"><property name="payload" value="rowsJson"/></include>
+    </insert>
+
 </mapper>

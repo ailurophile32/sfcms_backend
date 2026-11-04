@@ -51,6 +51,15 @@ public class DruidProperties
     @Value("${spring.datasource.druid.testOnReturn}")
     private boolean testOnReturn;
 
+    @Value("${spring.datasource.druid.keepAlive:true}")
+    private boolean keepAlive;
+
+    @Value("${spring.datasource.druid.keepAliveBetweenTimeMillis:30000}")
+    private long keepAliveBetweenTimeMillis;
+
+    @Value("${spring.datasource.druid.validationQueryTimeout:1}")
+    private int validationQueryTimeout;
+
     public DruidDataSource dataSource(DruidDataSource datasource)
     {
         /** 配置初始化大小、最小、最大 */
@@ -84,6 +93,16 @@ public class DruidProperties
         datasource.setTestOnBorrow(testOnBorrow);
         /** 归还连接时执行validationQuery检测连接是否有效，做了这个配置会降低性能。 */
         datasource.setTestOnReturn(testOnReturn);
+        // 主动在后台保活空闲连接，避免业务线程首次借用失活连接时承担网络重传等待。
+        // 保活周期须大于清理周期；显式配置较长清理周期时也使用足够频繁的后台检查。
+        datasource.setKeepAlive(keepAlive);
+        datasource.setKeepAliveBetweenTimeMillis(keepAliveBetweenTimeMillis);
+        if (keepAlive)
+        {
+            datasource.setTimeBetweenEvictionRunsMillis(
+                    Math.min(timeBetweenEvictionRunsMillis, keepAliveBetweenTimeMillis / 2));
+        }
+        datasource.setValidationQueryTimeout(validationQueryTimeout);
         return datasource;
     }
 }

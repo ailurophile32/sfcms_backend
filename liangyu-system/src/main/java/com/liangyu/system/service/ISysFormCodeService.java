@@ -23,4 +23,7 @@ public interface ISysFormCodeService
     String preview(SysFormCode formCode);
 
     String nextCode(Integer formType, String updateBy);
+
+    /** 在当前事务内锁定最新规则，一次分配整批连续编号；失败时与业务写入一起回滚。 */
+    List<String> nextCodes(Integer formType, int count, String updateBy);
 }

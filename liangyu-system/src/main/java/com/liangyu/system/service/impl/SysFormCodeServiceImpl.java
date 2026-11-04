@@ -147,29 +147,42 @@ public class SysFormCodeServiceImpl implements ISysFormCodeService
     @Transactional
     public String nextCode(Integer formType, String updateBy)
     {
+        return nextCodes(formType, 1, updateBy).get(0);
+    }
+
+    /** 批量分配只锁定并更新一次当前规则，沿用单条取号的周期重置与渲染规则。 */
+    @Override
+    @Transactional
+    public List<String> nextCodes(Integer formType, int count, String updateBy)
+    {
         if (formType == null)
         {
             throw new ServiceException("表单类型不能为空");
         }
+        if (count < 1) throw new ServiceException("编码数量必须大于0");
         SysFormCode formCode = formCodeMapper.selectEnabledFormCodeByFormTypeForUpdate(normalizeFormType(formType));
         if (formCode == null)
         {
             throw new ServiceException("未找到启用的表单编码规则");
         }
         normalizeSequence(formCode);
-        String period = FormCodeUtils.period(formCode.getResetCycle(), LocalDate.now());
+        // 取得行锁后确定本次分配日期，整批遵守同一重置周期，不跨请求缓存规则或流水号。
+        LocalDate allocationDate = LocalDate.now();
+        String period = FormCodeUtils.period(formCode.getResetCycle(), allocationDate);
         Long sequence = formCode.getCurrentSeq();
         if (!period.equals(formCode.getCurrentPeriod()))
         {
             sequence = formCode.getStartSeq();
             formCode.setCurrentPeriod(period);
         }
-        String code = FormCodeUtils.render(formCode.getTemplate(), formCode.getPrefix(), formCode.getSeqLength(),
-                sequence, LocalDate.now());
-        formCode.setCurrentSeq(sequence + 1);
+        List<String> codes = new ArrayList<>(count);
+        for (int index = 0; index < count; index++)
+            codes.add(FormCodeUtils.render(formCode.getTemplate(), formCode.getPrefix(), formCode.getSeqLength(),
+                    Math.addExact(sequence, index), allocationDate));
+        formCode.setCurrentSeq(Math.addExact(sequence, count));
         formCode.setUpdateBy(updateBy);
         formCodeMapper.updateFormCode(formCode);
-        return code;
+        return codes;
     }
 
     private void normalizeQuery(SysFormCode formCode)

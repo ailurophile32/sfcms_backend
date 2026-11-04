@@ -79,12 +79,19 @@
         <result property="month" column="stat_month"/>
         <result property="total" column="total"/>
     </resultMap>
-    <!-- RCA按编制日期归月、按问题归类分组；与RCA台账一致只排除软删，不叠加行级可见性。 -->
+    <!-- RCA编制日26日起归下一统计月（12月26日起归次年1月），服务传入统计年范围；
+         与RCA台账一致只排除软删，不叠加行级可见性。 -->
     <select id="selectRcaMonthlyCounts" resultMap="StatisticsCategoryCount">
-        select issue_category as category, CAST(extract(month from compile_date) AS integer) as stat_month, count(*) as total
-        from sf_rca_report
-        where del_flag = '0' and compile_date &gt;= #{begin} and compile_date &lt; #{end}
-        group by issue_category, CAST(extract(month from compile_date) AS integer)
+        select t.category, t.stat_month, count(*) as total
+        from (
+            select issue_category as category,
+                   case when extract(day from compile_date) &gt;= 26
+                        then mod(CAST(extract(month from compile_date) AS integer), 12) + 1
+                        else CAST(extract(month from compile_date) AS integer) end as stat_month
+            from sf_rca_report
+            where del_flag = '0' and compile_date &gt;= #{begin} and compile_date &lt; #{end}
+        ) t
+        group by t.category, t.stat_month
     </select>
     <resultMap id="StatisticsUnitRow" type="com.liangyu.system.domain.vo.SfStatisticsUnitRow">
         <result property="jobNo" column="job_no"/>

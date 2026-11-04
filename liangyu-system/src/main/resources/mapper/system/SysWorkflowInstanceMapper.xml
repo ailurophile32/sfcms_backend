@@ -93,6 +93,13 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </select>
 
     <!-- 办理前锁定实例行，避免两名办理人并发推进同一节点。 -->
+    <select id="selectWorkflowInstancesByIds" resultMap="SysWorkflowInstanceResult">
+        <include refid="selectWorkflowInstanceVo"/>
+        where i.del_flag = '0' and i.instance_id in
+        <foreach collection="instanceIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+        order by i.instance_id
+    </select>
+
     <select id="selectWorkflowInstanceByIdForUpdate" parameterType="Long" resultMap="SysWorkflowInstanceResult">
         select i.instance_id, i.config_id, i.flow_code, i.flow_name, i.form_type, i.form_key,
                i.version, i.business_id, i.business_no, i.current_node_index, i.current_node_code,
@@ -171,4 +178,81 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         </foreach>
     </delete>
 
+
+    <!-- 保留单单更新的全部字段与空值规则，只合并数据库往返。 -->
+    <!-- 独立写入和同事务合并写入共用完全相同的字段映射。 -->
+    <sql id="workflowInstanceUpdateSql">
+        update sys_workflow_instance n set
+            config_id = cast(p.value->>'configId' as bigint),
+            flow_code = cast(p.value->>'flowCode' as text),
+            flow_name = cast(p.value->>'flowName' as text),
+            form_type = cast(p.value->>'formType' as bigint),
+            version = cast(p.value->>'version' as text),
+            current_node_index = cast(p.value->>'currentNodeIndex' as integer),
+            current_node_code = cast(p.value->>'currentNodeCode' as text),
+            current_node_round = cast(p.value->>'currentNodeRound' as integer),
+            current_node_name = cast(p.value->>'currentNodeName' as text),
+            current_node_type = cast(p.value->>'currentNodeType' as smallint),
+            current_node_role = cast(p.value->>'currentNodeRole' as text),
+            current_assignee = cast(p.value->>'currentAssignee' as text),
+            current_assignee_name = cast(p.value->>'currentAssigneeName' as text),
+            current_action = cast(p.value->>'currentAction' as text),
+            instance_status = cast(p.value->>'instanceStatus' as smallint),
+            config_snapshot = cast(p.value->>'configSnapshot' as text),
+            rollback_context_json = cast(p.value->>'rollbackContextJson' as text),
+            remark = coalesce(cast(p.value->>'remark' as text), n.remark),
+            update_by = coalesce(nullif(cast(p.value->>'updateBy' as text), ''), n.update_by),
+            update_time = date_trunc('second',clock_timestamp())::timestamp
+        from jsonb_array_elements(cast(#{${payload}} as jsonb)) p(value)
+        where n.del_flag = '0' and n.instance_id = cast(p.value->>'instanceId' as bigint)
+    </sql>
+
+    <update id="updateWorkflowInstances">
+        <bind name="rowsJson" value="@com.liangyu.system.utils.BatchWriteJson@rows(rows)"/>
+        <include refid="workflowInstanceUpdateSql"><property name="payload" value="rowsJson"/></include>
+    </update>
+
+
+    <!-- 事务内按查询的固定主键顺序锁定整批。 -->
+    <select id="selectWorkflowInstancesByIdsForUpdate" resultMap="SysWorkflowInstanceResult">
+        <include refid="selectWorkflowInstanceVo"/>
+        where i.del_flag = '0' and i.instance_id in
+        <foreach collection="instanceIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+        order by i.instance_id
+    for update of i
+    </select>
+
+    <select id="selectSubmitRuntimeContext" resultType="string">
+        select jsonb_build_object('userId', u.user_id, 'userName', u.user_name, 'nickName', u.nick_name,
+            'status', u.status, 'activeFlag', u.active_flag, 'delFlag', u.del_flag,
+            'managerUserId', (select c.manager_user_id from sys_workflow_config c
+                where c.form_key = #{formKey} and c.status = '0' and c.del_flag = '0' limit 1),
+            'advanceDays', coalesce((select case when r.enabled_flag = 1 then greatest(coalesce(r.advance_days,0),0)
+                else 0 end from sys_notification_rule r where r.rule_code = 'TODO_DUE_SOON'),0))
+        from sys_user u where u.user_id = #{userId} and u.del_flag = '0'
+    </select>
+
+    <!-- 独立聚合避免任务与日志笛卡尔积；沿用既有字段、显示名称和逻辑删除规则。 -->
+    <select id="selectWorkflowReadContext" resultType="string" useCache="false">
+        with instances as (
+            <include refid="selectWorkflowInstanceVo"/>
+            where i.del_flag = '0' and i.instance_id in
+            <foreach collection="instanceIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+        )
+        select jsonb_build_object(
+            'instances', coalesce((select jsonb_agg(to_jsonb(i) order by instance_id) from instances i), '[]'::jsonb),
+            'tasks', coalesce((select jsonb_agg(to_jsonb(t) order by instance_id, node_round, task_id desc nulls last)
+                from (select <include refid="com.liangyu.system.mapper.SysWorkflowTaskMapper.taskColumns"/>
+                    from sys_workflow_task where del_flag = '0'
+                    and instance_id in (select instance_id from instances)) t), '[]'::jsonb),
+            'logs', coalesce((select jsonb_agg(to_jsonb(v) order by instance_id, log_id desc nulls last)
+                from (select <include refid="com.liangyu.system.mapper.SysWorkflowLogMapper.logColumns"/>
+                    from sys_workflow_log l left join sys_user u on u.user_id = l.operator_user_id and u.del_flag = '0'
+                    where l.del_flag = '0' and l.instance_id in (select instance_id from instances
+                        where instance_status = 0 and current_node_index &gt; 0 and current_node_round &gt; 1)) v), '[]'::jsonb),
+            'managers', coalesce((select jsonb_agg(jsonb_build_object('formKey', f.form_key,
+                'userId', (select c.manager_user_id from sys_workflow_config c
+                    where c.form_key = f.form_key and c.status = '0' and c.del_flag = '0' limit 1)))
+                from (select distinct form_key from instances where form_key is not null) f), '[]'::jsonb))
+    </select>
 </mapper>

@@ -182,9 +182,16 @@ public class SfKnowledgeDocumentServiceImpl implements ISfKnowledgeDocumentServi
         return result;
     }
 
-    /** 附件索引只在已绑定 RCA 的 attachment_json 内解析，随后再做 profile 根目录约束。 */
+    /** 保留历史预览调用，默认读取独立预览副本。 */
     @Override
     public RcaAttachmentContent loadLinkedRcaAttachment(Long documentId, int attachmentIndex)
+    {
+        return loadLinkedRcaAttachment(documentId, attachmentIndex, false);
+    }
+
+    /** 索引只解析文档绑定 RCA 的已保存引用；下载读原件，预览优先副本，并约束 profile 根目录。 */
+    @Override
+    public RcaAttachmentContent loadLinkedRcaAttachment(Long documentId, int attachmentIndex, boolean download)
     {
         SfKnowledgeDocument document = requireActiveDocument(documentId);
         if (document.getRcaReportId() == null) throw new ServiceException("当前知识文档未关联 RCA");
@@ -193,7 +200,26 @@ public class SfKnowledgeDocumentServiceImpl implements ISfKnowledgeDocumentServi
         JSONArray attachments;
         try
         {
-            attachments = JSON.parseArray(report.getAttachmentJson());
+            Object parsed = JSON.parse(report.getAttachmentJson());
+            attachments = parsed instanceof JSONArray array ? array : parsed instanceof JSONObject object
+                    ? object.getJSONArray("attachments") : null;
+            if (attachments == null && parsed instanceof JSONObject object) attachments = object.getJSONArray("evidence");
+            if (attachments == null) attachments = new JSONArray();
+            // 原附件索引不变，个人附件按表格顺序追加，共享根本原因附件最后追加。
+            JSONObject form = JSON.parseObject(report.getFormJson());
+            if (form != null && form.getJSONObject("data") != null) form = form.getJSONObject("data");
+            JSONObject analysis = form == null ? null : form.getJSONObject("analysis");
+            if (analysis != null)
+            {
+                JSONArray participants = analysis.getJSONArray("participants");
+                if (participants != null) for (int i = 0; i < participants.size(); i++)
+                {
+                    JSONArray personal = participants.getJSONObject(i).getJSONArray("attachments");
+                    if (personal != null) attachments.addAll(personal);
+                }
+                JSONArray shared = analysis.getJSONArray("rootCauseAttachments");
+                if (shared != null) attachments.addAll(shared);
+            }
         }
         catch (Exception exception)
         {
@@ -202,7 +228,7 @@ public class SfKnowledgeDocumentServiceImpl implements ISfKnowledgeDocumentServi
         if (attachments == null || attachmentIndex < 0 || attachmentIndex >= attachments.size())
             throw new ServiceException("关联 RCA 附件不存在");
         JSONObject attachment = attachments.getJSONObject(attachmentIndex);
-        String resource = trimToNull(attachment.getString("previewFileName"));
+        String resource = download ? null : trimToNull(attachment.getString("previewFileName"));
         if (resource == null) resource = trimToNull(attachment.getString("fileName"));
         if (resource == null || !FileUtils.checkAllowDownload(resource))
             throw new ServiceException("关联 RCA 附件路径无效");

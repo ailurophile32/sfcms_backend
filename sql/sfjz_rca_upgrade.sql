@@ -1,4 +1,4 @@
--- RCA 报告主表、菜单、表单编码和五业务节点流程升级。
+-- RCA 报告主表、菜单、表单编码和四业务节点流程升级。
 create table if not exists sf_rca_report (
   report_id bigint not null auto_increment comment 'RCA报告ID', report_no varchar(64) not null comment '报告编号',
   source_plan_id bigint default null comment '来源厂内见证计划ID', project_name varchar(200) default null comment '项目名称',
@@ -11,7 +11,7 @@ create table if not exists sf_rca_report (
   problem_description varchar(2000) default null comment '问题描述', process_dict_id bigint default null comment '工序字典项ID',
   process_name varchar(100) default null comment '工序名称快照', witness_point_dict_id bigint default null comment '见证点字典项ID',
   witness_point_name varchar(100) default null comment '见证点名称快照', status tinyint not null default 0 comment '业务状态：0草稿 1处理中 2已关闭 3异常终止',
-  stage tinyint not null default 0 comment '阶段：0问题登记 1组织原因分析 2原因审核 3责任判定与纠正措施 4关闭验证 5完成',
+  stage tinyint not null default 0 comment '阶段：0问题登记 1组织原因分析 2责任判定与纠正措施 3关闭验证 4完成',
   workflow_instance_id bigint default null comment '通用流程实例ID', form_json json default null comment '分阶段表单JSON',
   attachment_json json default null comment '附件JSON', del_flag varchar(20) not null default '0' comment '删除标记：0未删除，删除后写入本行自增主键值',
   create_by varchar(64) default '' comment '创建者', create_time datetime default null comment '创建时间',
@@ -122,26 +122,25 @@ where m.parent_id=@rca_menu_id and m.menu_type='F'
 
 update sys_form_code set rule_name='RCA报告编号',form_type=3,prefix='RCA',status='0',update_by='admin',update_time=sysdate() where rule_code='RCA_CODE';
 
-set @rca_config_json := '{"sections":[{"key":"problem","name":"问题登记","required":true},{"key":"analysis","name":"组织原因分析","required":true},{"key":"cause_review","name":"原因审核","required":true},{"key":"duty_measure","name":"责任判定与纠正措施","required":true},{"key":"close_verify","name":"关闭验证","required":true}],"nodes":[{"nodeCode":"PROBLEM","name":"问题登记","type":0,"role":"监造工程师","operatorStrategy":"role","sectionKeys":["problem"],"actions":["submit","withdraw","transfer","communicate","upload","cc"],"allowReject":false,"signMode":0,"deadlineDays":0,"submitButtonText":"提交至组织原因分析"},{"nodeCode":"ANALYSIS","name":"组织原因分析","type":0,"role":"监造专员","operatorStrategy":"role","sectionKeys":["analysis"],"actions":["submit","withdraw","transfer","communicate","upload","cc"],"allowReject":false,"signMode":1,"deadlineDays":7,"submitButtonText":"提交至原因审核"},{"nodeCode":"CAUSE_REVIEW","name":"原因审核","type":1,"role":"监造专员","operatorStrategy":"role","sectionKeys":["cause_review"],"actions":["submit","reject","transfer","communicate","cc"],"allowReject":true,"signMode":0,"deadlineDays":3,"submitButtonText":"提交至责任判定与纠正措施"},{"nodeCode":"DUTY_MEASURE","name":"责任判定与纠正措施","type":0,"role":"监造专员","operatorStrategy":"role","sectionKeys":["duty_measure"],"actions":["submit","withdraw","transfer","communicate","cc"],"allowReject":false,"signMode":1,"deadlineDays":14,"submitButtonText":"提交至关闭验证"},{"nodeCode":"CLOSE_VERIFY","name":"关闭验证","type":0,"role":"监造专员","operatorStrategy":"role","sectionKeys":["close_verify"],"actions":["submit","reject","communicate","print","cc","close"],"allowReject":true,"signMode":0,"deadlineDays":3,"submitButtonText":"提交"},{"nodeCode":"COMPLETED","name":"完成","type":3,"role":"系统","sectionKeys":[],"actions":[],"allowReject":false,"deadlineDays":0}],"areaQualityMap":[]}';
+set @rca_config_json := '{"sections":[{"key":"problem","name":"问题登记","required":true},{"key":"analysis","name":"组织原因分析","required":true},{"key":"duty_measure","name":"责任判定与纠正措施","required":true},{"key":"close_verify","name":"关闭验证","required":true}],"nodes":[{"nodeCode":"PROBLEM","name":"问题登记","type":0,"role":"监造工程师","operatorStrategy":"role","sectionKeys":["problem"],"actions":["submit","withdraw","transfer","communicate","upload","cc"],"allowReject":false,"signMode":0,"deadlineDays":0,"submitButtonText":"提交至组织原因分析"},{"nodeCode":"ANALYSIS","name":"组织原因分析","type":0,"role":"监造专员","operatorStrategy":"role","sectionKeys":["analysis"],"actions":["submit","withdraw","transfer","communicate","upload","cc"],"allowReject":false,"signMode":1,"deadlineDays":7,"submitButtonText":"提交至责任判定与纠正措施"},{"nodeCode":"DUTY_MEASURE","name":"责任判定与纠正措施","type":0,"role":"监造专员","operatorStrategy":"role","sectionKeys":["duty_measure"],"actions":["submit","withdraw","transfer","communicate","cc"],"allowReject":false,"signMode":1,"deadlineDays":14,"submitButtonText":"提交至关闭验证"},{"nodeCode":"CLOSE_VERIFY","name":"关闭验证","type":0,"role":"监造专员","operatorStrategy":"role","sectionKeys":["close_verify"],"actions":["submit","reject","communicate","print","cc","close"],"allowReject":true,"signMode":0,"deadlineDays":3,"submitButtonText":"提交"},{"nodeCode":"COMPLETED","name":"完成","type":3,"role":"系统","sectionKeys":[],"actions":[],"allowReject":false,"deadlineDays":0}],"areaQualityMap":[]}';
 select min(u.user_id) into @rca_operator_user_id
 from sys_user u inner join sys_user_role ur on ur.user_id=u.user_id
 inner join tmp_rca_role_ids rr on rr.role_id=ur.role_id
 where u.del_flag='0' and u.status='0' and u.active_flag='Y';
 set @rca_config_json := json_set(@rca_config_json,
   '$.nodes[0].operatorUserIds',json_array(@rca_operator_user_id),'$.nodes[1].operatorUserIds',json_array(@rca_operator_user_id),
-  '$.nodes[2].operatorUserIds',json_array(@rca_operator_user_id),'$.nodes[3].operatorUserIds',json_array(@rca_operator_user_id),
-  '$.nodes[4].operatorUserIds',json_array(@rca_operator_user_id));
+  '$.nodes[2].operatorUserIds',json_array(@rca_operator_user_id),'$.nodes[3].operatorUserIds',json_array(@rca_operator_user_id));
 set @rca_config_status := if(@rca_operator_user_id is null,1,0);
-set @rca_config_fingerprint := concat('v2.1:rca-five-node-hold-v1:',coalesce(@rca_operator_user_id,'none'));
+set @rca_config_fingerprint := concat('v2.1:rca-four-node-hold-v1:',coalesce(@rca_operator_user_id,'none'));
 update sys_workflow_config set flow_name='RCA处理流程',form_type=@rca_menu_id,form_key=3,version='v2.1',
   manager_user_id=@rca_operator_user_id,config_json=@rca_config_json,config_fingerprint=@rca_config_fingerprint,
   status=@rca_config_status,del_flag='0',update_by='admin',update_time=sysdate(),
-  remark=if(@rca_operator_user_id is null,'未找到可用稳定办理人，流程已停用','五业务节点流程已启用；历史实例快照保持不变')
+  remark=if(@rca_operator_user_id is null,'未找到可用稳定办理人，流程已停用','四业务节点流程已启用；历史实例快照保持不变')
 -- 已发布流程由配置管理维护；重跑初始化脚本不得回退版本、办理人或发布指纹。
 where flow_code='WF_RCA'
   and not exists(select 1 from sys_workflow_config_snapshot s
                  where s.config_id=sys_workflow_config.config_id);
 insert into sys_workflow_config(flow_code,flow_name,form_type,form_key,version,manager_user_id,config_json,config_fingerprint,status,create_by,create_time,remark,del_flag)
 select 'WF_RCA','RCA处理流程',@rca_menu_id,3,'v2.1',@rca_operator_user_id,@rca_config_json,@rca_config_fingerprint,@rca_config_status,'admin',sysdate(),
-       if(@rca_operator_user_id is null,'未找到可用稳定办理人，流程已停用','五业务节点流程已启用'),'0'
+       if(@rca_operator_user_id is null,'未找到可用稳定办理人，流程已停用','四业务节点流程已启用'),'0'
 where not exists(select 1 from sys_workflow_config where flow_code='WF_RCA');

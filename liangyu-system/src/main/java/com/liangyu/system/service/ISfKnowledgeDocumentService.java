@@ -24,6 +24,9 @@ public interface ISfKnowledgeDocumentService
     /** 通过知识文档绑定关系读取 RCA 附件，禁止任意文件路径查询。 */
     RcaAttachmentContent loadLinkedRcaAttachment(Long documentId, int attachmentIndex);
 
+    /** 在文档绑定权限内读取 RCA 原件下载或预览副本。 */
+    RcaAttachmentContent loadLinkedRcaAttachment(Long documentId, int attachmentIndex, boolean download);
+
     SfKnowledgeDocument createKnowledgeDocument(SfKnowledgeDocumentSaveRequest request, SfKnowledgeActor actor);
 
     SfKnowledgeDocument updateKnowledgeDocument(SfKnowledgeDocumentSaveRequest request, SfKnowledgeActor actor);

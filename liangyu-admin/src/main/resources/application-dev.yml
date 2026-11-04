@@ -41,6 +41,8 @@ spring:
             testOnReturn: false
             webStatFilter: 
                 enabled: true
+                # 覆盖带单据ID的动态URL统计；仅监控元数据，不保存或复用业务响应。
+                maxStatUriCount: 20000
             statViewServlet:
                 enabled: true
                 # 设置白名单，不填则允许所有访问
@@ -55,7 +57,12 @@ spring:
                     # 慢SQL记录
                     log-slow-sql: true
                     slow-sql-millis: 1000
-                    merge-sql: true
+                    # Druid 1.2.28 无法解析部分 PostgreSQL JSON/CTE 语法，仅关闭 SQL 合并，保留耗时和慢 SQL 统计。
+                    merge-sql: false
                 wall:
                     config:
                         multi-statement-allow: true
+
+# 开发环境登录入口返回当前前端服务；部署环境仍可用环境变量指定实际地址。
+sso:
+    frontend-login-path: ${SSO_FRONTEND_LOGIN_PATH:http://localhost:8000/user/login}

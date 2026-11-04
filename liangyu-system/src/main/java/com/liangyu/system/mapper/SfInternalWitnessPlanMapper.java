@@ -15,9 +15,17 @@ import com.liangyu.system.domain.SfInternalWitnessPlan;
  */
 public interface SfInternalWitnessPlanMapper
 {
+
+    /** 从来源成员直接定位并锁定完整来源批次，省去一次未锁定的锚点读取。 */
+    List<SfInternalWitnessPlan> selectSourceBatchPlansForUpdate(@org.apache.ibatis.annotations.Param("planId") Long planId);
     List<SfInternalWitnessPlan> selectInternalWitnessPlanList(SfInternalWitnessPlan plan);
 
     SfInternalWitnessPlan selectInternalWitnessPlanById(Long planId);
+
+    /** 同一 SQL 快照读取详情关联单据及启用字典，保留原单项查询契约。 */
+    String selectDetailReadContext(@Param("internalPlanId") Long internalPlanId,
+            @Param("workAreaType") String workAreaType, @Param("planProcessType") String planProcessType,
+            @Param("witnessPointType") String witnessPointType);
 
     SfInternalWitnessPlan selectInternalWitnessPlanByIdForUpdate(Long planId);
 
@@ -26,12 +34,25 @@ public interface SfInternalWitnessPlanMapper
     /** 复用有效记录工号索引，四字段规范化比较由服务层完成。 */
     List<SfInternalWitnessPlan> selectActiveInternalWitnessPlansByJobNo(String jobNo);
 
+    /** 同一次批量创建集中读取全部工号的有效记录，仍按原业务判重字段逐项比较。 */
+    List<SfInternalWitnessPlan> selectActiveInternalWitnessPlansByJobNos(@Param("jobNos") List<String> jobNos);
+
+    /** 一次写入已逐项校验的计划，按有效键返回各自主键，供同事务通知和来源联动使用。 */
+    List<SfInternalWitnessPlan> insertInternalWitnessPlans(@Param("plans") List<SfInternalWitnessPlan> plans);
+
+
     /** 统计工号下全部未删除计划，用于满意度提醒的全量完成判定。 */
     int countActiveInternalWitnessPlansByJobNo(@Param("jobNo") String jobNo);
 
     /** 统计工号下尚未手工关闭的未删除计划。 */
     int countIncompleteInternalWitnessPlansByJobNo(@Param("jobNo") String jobNo,
             @Param("completedStatus") Integer completedStatus);
+
+    /** 读取完整固定批次，写操作逐行按ID顺序加锁。 */
+    List<SfInternalWitnessPlan> selectBatchPlans(@Param("batchId") String batchId);
+
+    /** 仅允许未组批计划首次绑定，禁止覆盖已存在的批次关系。 */
+    int assignBatch(@Param("planId") Long planId, @Param("batchId") String batchId);
 
     int insertInternalWitnessPlan(SfInternalWitnessPlan plan);
 

@@ -1,0 +1,39 @@
+验收标准：普通接口<1000ms；明确标注的大量数据读取或合并<2000ms。
+统计：{"未验证": 508, "已达标": 13, "total": 521, "note": "静态映射展开清单；未访问、参数不全、业务校验失败、文件或外部依赖缺失均不计为达标。单次成功探测也不等于31次验收。", "probedInterfaces": 208}
+
+GET /api/planManagement/witnessNotice/list 当前环境默认分页/选项/轮询/模板或登录 样本=31 最大=570.2ms P95=325.1ms 阈值=1000ms SQL最多=7 通过
+GET /api/system/user/options 当前环境默认分页/选项/轮询/模板或登录 样本=31 最大=134.4ms P95=112.3ms 阈值=1000ms SQL最多=2 通过
+GET /api/system/workflow-task/change-version 当前环境默认分页/选项/轮询/模板或登录 样本=31 最大=68.9ms P95=55.6ms 阈值=1000ms SQL最多=1 通过
+GET /api/planManagement/supplierWitnessPlan/importTemplate 当前环境默认分页/选项/轮询/模板或登录 样本=31 最大=209.1ms P95=191.6ms 阈值=1000ms SQL最多=4 通过
+POST /api/login 当前环境默认分页/选项/轮询/模板或登录 样本=31 最大=508.9ms P95=396.7ms 阈值=1000ms SQL最多=6 通过
+POST /api/planManagement/witnessNotice/{noticeId}/submit batch_submit 样本=31 最大=876.2ms P95=813.5ms 阈值=2000ms SQL最多=15 通过
+POST /api/planManagement/witnessNotice/{noticeId}/submit batch_complete 样本=31 最大=827.7ms P95=742.3ms 阈值=2000ms SQL最多=14 通过
+POST /api/planManagement/witnessNotice/{noticeId}/submit single_submit 样本=31 最大=679.3ms P95=675.0ms 阈值=1000ms SQL最多=14 通过
+GET /api/planManagement/witnessNotice/{noticeId}/submitPreview 6单批次只读预览 样本=31 最大=258.5ms P95=235.7ms 阈值=1000ms SQL最多=6 通过
+GET /api/planManagement/cnncQualityPlanChange/list  样本=31 最大=312.6ms P95=282.0ms 阈值=1000ms SQL最多=6 通过
+GET /api/planManagement/internalWitnessPlan/list  样本=31 最大=686.7ms P95=611.3ms 阈值=1000ms SQL最多=15 通过
+GET /api/planManagement/nuclearQualityPlan/list  样本=31 最大=340.8ms P95=324.2ms 阈值=1000ms SQL最多=7 通过
+GET /api/planManagement/qualityMonitorRelease/list  样本=31 最大=298.0ms P95=294.5ms 阈值=1000ms SQL最多=6 通过
+GET /api/planManagement/rca/list  样本=31 最大=218.7ms P95=207.8ms 阈值=1000ms SQL最多=4 通过
+GET /api/planManagement/witnessNotice/list  样本=31 最大=322.1ms P95=314.6ms 阈值=1000ms SQL最多=7 通过
+GET /api/workContact/internalContact/list  样本=31 最大=294.5ms P95=283.3ms 阈值=1000ms SQL最多=6 通过
+POST /api/basicSettings/supervisionAgreement/importTemplate  样本=1 最大=282.2ms P95=282.2ms 阈值=1000ms SQL最多=未取得 通过
+POST /api/basicSettings/witnessTemplate/importTemplate  样本=1 最大=157.0ms P95=157.0ms 阈值=1000ms SQL最多=未取得 通过
+POST /api/planManagement/componentPlan/importTemplate  样本=1 最大=130.5ms P95=130.5ms 阈值=1000ms SQL最多=未取得 通过
+POST /api/planManagement/productionSchedule/importTemplate  样本=1 最大=142.5ms P95=142.5ms 阈值=1000ms SQL最多=未取得 通过
+POST /api/planManagement/qualityMonitorRelease/importTemplate  样本=1 最大=60.4ms P95=60.4ms 阈值=1000ms SQL最多=未取得 通过
+POST /api/planManagement/rca/importTemplate  样本=1 最大=58.1ms P95=58.1ms 阈值=1000ms SQL最多=未取得 通过
+POST /api/system/role/importTemplate  样本=1 最大=58.1ms P95=58.1ms 阈值=1000ms SQL最多=未取得 通过
+POST /api/system/user/importTemplate  样本=1 最大=55.0ms P95=55.0ms 阈值=1000ms SQL最多=未取得 通过
+POST /api/workContact/internalContact/importTemplate  样本=1 最大=49.8ms P95=49.8ms 阈值=1000ms SQL最多=未取得 通过
+GET /api/statistics/monthly-report/list  样本=1 最大=66.3ms P95=66.3ms 阈值=1000ms SQL最多=未取得 通过
+GET /api/statistics/internal-witness/summary  样本=1 最大=216.7ms P95=216.7ms 阈值=1000ms SQL最多=未取得 通过
+GET /api/statistics/internal-witness/details  样本=1 最大=196.5ms P95=196.5ms 阈值=1000ms SQL最多=未取得 通过
+GET /api/statistics/witness/overview  样本=1 最大=248.9ms P95=248.9ms 阈值=1000ms SQL最多=未取得 通过
+GET /api/statistics/supplier-witness/summary  样本=1 最大=166.1ms P95=166.1ms 阈值=1000ms SQL最多=未取得 通过
+GET /api/statistics/supplier-witness/details  样本=1 最大=164.9ms P95=164.9ms 阈值=1000ms SQL最多=未取得 通过
+GET /api/statistics/board  样本=1 最大=428.4ms P95=428.4ms 阈值=1000ms SQL最多=未取得 通过
+GET /api/statistics/board/witness-details  样本=1 最大=232.7ms P95=232.7ms 阈值=1000ms SQL最多=未取得 通过
+GET /api/statistics/board/unit-details  样本=1 最大=165.4ms P95=165.4ms 阈值=1000ms SQL最多=未取得 通过
+GET /api/system/workflow-runtime/actions  样本=1 最大=49.1ms P95=49.1ms 阈值=1000ms SQL最多=未取得 通过
+GET /api/system/user/  样本=1 最大=55.9ms P95=55.9ms 阈值=1000ms SQL最多=未取得 通过

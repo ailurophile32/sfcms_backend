@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import com.liangyu.common.annotation.Log;
 import com.liangyu.common.config.LiangYuConfig;
+import com.liangyu.common.constant.HttpStatus;
 import com.liangyu.common.core.controller.BaseController;
 import com.liangyu.common.core.domain.AjaxResult;
 import com.liangyu.common.core.domain.entity.SysUser;
@@ -58,7 +59,12 @@ public class SysProfileController extends BaseController
     public AjaxResult profile()
     {
         LoginUser loginUser = getLoginUser();
-        SysUser user = loginUser.getUser();
+        // 登录快照仅用于确定身份，展示资料必须反映管理员已提交的最新修改。
+        SysUser user = userService.selectUserById(loginUser.getUser().getUserId());
+        if (user == null)
+        {
+            return AjaxResult.error(HttpStatus.UNAUTHORIZED, "登录状态已过期，请重新登录");
+        }
         AjaxResult ajax = AjaxResult.success(user);
         ajax.put("roleGroup", userService.selectUserRoleGroup(loginUser.getUsername()));
         ajax.put("postGroup", userService.selectUserPostGroup(loginUser.getUsername()));

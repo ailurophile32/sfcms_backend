@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.liangyu.system.mapper.SysWorkflowTransitionMapper">
+    <!-- 各组仅使用已校验的参数和原行，不读取其它 CTE 的变更；保留原触发器和外层事务。 -->
+    <select id="applyChanges" resultType="int" affectData="true" flushCache="true" useCache="false">
+        <bind name="taskRowsJson" value="@com.liangyu.system.utils.BatchWriteJson@rows(tasks)"/>
+        <bind name="instanceRowsJson" value="@com.liangyu.system.utils.BatchWriteJson@rows(instances)"/>
+        <bind name="logRowsJson" value="@com.liangyu.system.utils.BatchWriteJson@rows(logs)"/>
+        <trim prefix="with" suffixOverrides=",">
+            <if test="tasks != null and !tasks.isEmpty()">
+                changed_tasks as (
+                    <include refid="com.liangyu.system.mapper.SysWorkflowTaskMapper.workflowTaskUpdateSql">
+                        <property name="payload" value="taskRowsJson"/>
+                    </include>
+                    returning task_id
+                ),
+            </if>
+            <if test="instances != null and !instances.isEmpty()">
+                changed_instances as (
+                    <include refid="com.liangyu.system.mapper.SysWorkflowInstanceMapper.workflowInstanceUpdateSql">
+                        <property name="payload" value="instanceRowsJson"/>
+                    </include>
+                    returning instance_id
+                ),
+            </if>
+            <if test="insertedTasks != null and !insertedTasks.isEmpty()">
+                created_tasks as (
+                    <include refid="com.liangyu.system.mapper.SysWorkflowTaskMapper.workflowTaskInsertSql">
+                        <property name="collection" value="insertedTasks"/>
+                    </include>
+                    returning task_id
+                ),
+            </if>
+            <if test="logs != null and !logs.isEmpty()">
+                created_logs as (
+                    <include refid="com.liangyu.system.mapper.SysWorkflowLogMapper.workflowLogInsertSql">
+                        <property name="payload" value="logRowsJson"/>
+                    </include>
+                    returning log_id
+                ),
+            </if>
+        </trim>
+        select 1
+    </select>
+</mapper>

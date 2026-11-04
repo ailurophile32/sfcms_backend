@@ -1,5 +1,7 @@
 package com.liangyu.system.domain;
 
+import com.liangyu.system.enums.BusinessYesNo;
+
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
@@ -32,6 +34,12 @@ public class SfInternalWitnessPlan extends BaseEntity
     /** 厂内见证计划ID */
     @Excel(name = "厂内见证计划ID", type = Type.IMPORT)
     private Long planId;
+
+    /** 服务端生成的固定批次标识；历史非批量数据为空。 */
+    private String batchId;
+
+    /** 批次标记由关联事实派生，不允许客户端单独设置。 */
+    public Integer getIsBatch() { return batchId == null ? BusinessYesNo.NO.getCode() : BusinessYesNo.YES.getCode(); }
 
     /** 来源类型（0核电计划 1历史调度计划 2手工建点 3监造协议） */
     private Integer sourceType;

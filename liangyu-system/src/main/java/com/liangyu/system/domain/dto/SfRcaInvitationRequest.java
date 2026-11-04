@@ -1,0 +1,10 @@
+package com.liangyu.system.domain.dto;
+
+import lombok.Data;
+
+/** 撤回协填邀请时回传当前批次，防止旧页面撤回新一轮邀请。 */
+@Data
+public class SfRcaInvitationRequest
+{
+    private Long invitationVersion;
+}

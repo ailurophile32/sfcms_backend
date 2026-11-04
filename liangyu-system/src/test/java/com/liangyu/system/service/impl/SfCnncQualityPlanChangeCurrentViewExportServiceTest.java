@@ -26,6 +26,7 @@ import org.apache.ibatis.session.Configuration;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.usermodel.WorkbookFactory;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -40,6 +41,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
  */
 class SfCnncQualityPlanChangeCurrentViewExportServiceTest
 {
+    private org.mockito.MockedStatic<com.liangyu.common.utils.SecurityUtils> security;
     private SfCnncQualityPlanChangeServiceImpl service;
 
     private SfCnncQualityPlanChangeMapper mapper;
@@ -47,6 +49,9 @@ class SfCnncQualityPlanChangeCurrentViewExportServiceTest
     @BeforeEach
     void setUp()
     {
+        // 列表权限在当前调用用户下批量判定；导出测试仍只验证已授权数据的导出契约。
+        security = org.mockito.Mockito.mockStatic(com.liangyu.common.utils.SecurityUtils.class);
+        security.when(com.liangyu.common.utils.SecurityUtils::getUserId).thenReturn(1L);
         service = new SfCnncQualityPlanChangeServiceImpl();
         org.springframework.test.util.ReflectionTestUtils.setField(service,
             "currentViewExportColumnTitleResolver",
@@ -54,6 +59,14 @@ class SfCnncQualityPlanChangeCurrentViewExportServiceTest
                 com.liangyu.system.service.ISysTableColumnPreferenceService.class)));
         mapper = mock(SfCnncQualityPlanChangeMapper.class);
         service.setChangeMapper(mapper);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "workflowInstanceService",
+            mock(com.liangyu.system.service.ISysWorkflowInstanceService.class));
+    }
+
+    @AfterEach
+    void clearSecurity()
+    {
+        security.close();
     }
 
     @Test

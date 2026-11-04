@@ -1,0 +1,272 @@
+{
+  "at": "2026-11-04T01:15:34.826982",
+  "focusedRegression": {
+    "at": "2026-11-04T00:35:57.746903",
+    "suites": [
+      {
+        "name": "com.liangyu.framework.config.ApiAuditDruidUriLimitTest",
+        "tests": 1,
+        "errors": 0,
+        "failures": 0
+      },
+      {
+        "name": "com.liangyu.system.service.impl.ApiAuditFreshnessTest",
+        "tests": 4,
+        "errors": 0,
+        "failures": 0
+      },
+      {
+        "name": "com.liangyu.system.service.impl.ApiAuditInternalNotificationBatchTest",
+        "tests": 1,
+        "errors": 0,
+        "failures": 0
+      },
+      {
+        "name": "com.liangyu.system.service.impl.ApiAuditInternalReadContextTest",
+        "tests": 1,
+        "errors": 0,
+        "failures": 0
+      },
+      {
+        "name": "com.liangyu.system.service.impl.ApiAuditLockedWorkflowScopeTest",
+        "tests": 7,
+        "errors": 0,
+        "failures": 0
+      },
+      {
+        "name": "com.liangyu.system.service.impl.ApiAuditMessageRootTest",
+        "tests": 3,
+        "errors": 0,
+        "failures": 0
+      },
+      {
+        "name": "com.liangyu.system.service.impl.ApiAuditNoticeCopyTest",
+        "tests": 1,
+        "errors": 0,
+        "failures": 0
+      },
+      {
+        "name": "com.liangyu.system.service.impl.ApiAuditNoticeDocumentTest",
+        "tests": 1,
+        "errors": 0,
+        "failures": 0
+      },
+      {
+        "name": "com.liangyu.system.service.impl.ApiAuditNoticeReturnedAuditTest",
+        "tests": 2,
+        "errors": 0,
+        "failures": 0
+      },
+      {
+        "name": "com.liangyu.system.service.impl.ApiAuditSerializationLifecycleTest",
+        "tests": 1,
+        "errors": 0,
+        "failures": 0
+      },
+      {
+        "name": "com.liangyu.system.service.impl.ApiAuditStatisticsNullTest",
+        "tests": 1,
+        "errors": 0,
+        "failures": 0
+      },
+      {
+        "name": "com.liangyu.system.service.impl.ApiAuditSupplierNotificationTest",
+        "tests": 1,
+        "errors": 0,
+        "failures": 0
+      },
+      {
+        "name": "com.liangyu.system.service.impl.SfInternalWitnessAgreementPointOptionsTest",
+        "tests": 31,
+        "errors": 0,
+        "failures": 0
+      },
+      {
+        "name": "com.liangyu.system.service.impl.SfRcaDraftRequiredFieldsTest",
+        "tests": 8,
+        "errors": 0,
+        "failures": 0
+      },
+      {
+        "name": "com.liangyu.system.service.impl.SfWitnessNoticeInternalPlanStateTest",
+        "tests": 7,
+        "errors": 0,
+        "failures": 0
+      },
+      {
+        "name": "com.liangyu.system.service.impl.SysWorkflowCommunicateRuntimeActionTest",
+        "tests": 34,
+        "errors": 0,
+        "failures": 0
+      }
+    ],
+    "tests": 104,
+    "failures": 0
+  },
+  "productionCompile": {
+    "command": [
+      "mvn.cmd",
+      "-pl",
+      "liangyu-admin",
+      "-am",
+      "-DskipTests",
+      "compile",
+      "-q"
+    ],
+    "cwd": "D:\\liangyu\\code\\sfjzcms",
+    "purpose": "Compile production modules after removing task-owned temporary tests",
+    "startedAt": "2026-11-04T01:07:32.484927",
+    "pid": 83308,
+    "endedAt": "2026-11-04T01:07:49.76554",
+    "exitCode": 0
+  },
+  "temporaryTestCleanup": {
+    "at": "2026-11-04T01:07:32.1221435+08:00",
+    "deletedSources": [
+      "liangyu-admin/src/test/java/com/liangyu/web/controller/system/ApiAuditUserFreshnessTest.java",
+      "liangyu-admin/src/test/java/com/liangyu/web/controller/system/ApiAuditUserImportReadTest.java",
+      "liangyu-framework/src/test/java/com/liangyu/framework/config/ApiAuditDruidUriLimitTest.java",
+      "liangyu-system/src/test/java/com/liangyu/system/service/impl/ApiAuditAgreementImportTest.java",
+      "liangyu-system/src/test/java/com/liangyu/system/service/impl/ApiAuditEnabledSnapshotTest.java",
+      "liangyu-system/src/test/java/com/liangyu/system/service/impl/ApiAuditFreshnessTest.java",
+      "liangyu-system/src/test/java/com/liangyu/system/service/impl/ApiAuditInternalNotificationBatchTest.java",
+      "liangyu-system/src/test/java/com/liangyu/system/service/impl/ApiAuditInternalReadContextTest.java",
+      "liangyu-system/src/test/java/com/liangyu/system/service/impl/ApiAuditLockedWorkflowScopeTest.java",
+      "liangyu-system/src/test/java/com/liangyu/system/service/impl/ApiAuditMessageRootTest.java",
+      "liangyu-system/src/test/java/com/liangyu/system/service/impl/ApiAuditNoticeCopyTest.java",
+      "liangyu-system/src/test/java/com/liangyu/system/service/impl/ApiAuditNoticeDocumentTest.java",
+      "liangyu-system/src/test/java/com/liangyu/system/service/impl/ApiAuditNoticeReturnedAuditTest.java",
+      "liangyu-system/src/test/java/com/liangyu/system/service/impl/ApiAuditNotificationBatchTest.java",
+      "liangyu-system/src/test/java/com/liangyu/system/service/impl/ApiAuditSerializationLifecycleTest.java",
+      "liangyu-system/src/test/java/com/liangyu/system/service/impl/ApiAuditStatisticsNullTest.java",
+      "liangyu-system/src/test/java/com/liangyu/system/service/impl/ApiAuditSupplierNotificationTest.java",
+      "liangyu-system/src/test/java/com/liangyu/system/service/impl/ApiAuditUserImportTest.java",
+      "liangyu-system/src/test/java/com/liangyu/system/service/impl/ApiAuditWorkContactBatchTest.java",
+      "liangyu-system/src/test/java/com/liangyu/system/service/impl/ApiAuditWorkflowTransitionTest.java"
+    ],
+    "sourceCount": 20,
+    "compiledArtifactsRemoved": 60,
+    "remainingSources": 0
+  },
+  "ownedFileCleanup": {
+    "at": "2026-11-04T01:07:31.1336192+08:00",
+    "verifiedStorageRoot": "D:\\liangyu-sfjzcms\\",
+    "distinctFiles": 818,
+    "deleted": 541,
+    "alreadyAbsent": 277,
+    "remainingFiles": 0
+  },
+  "ownedSessionCleanup": {
+    "at": "2026-11-04T01:09:39.340295",
+    "ownedTokensAttempted": 43,
+    "httpStatuses": {
+      "200": 43
+    },
+    "note": "Only JWTs created by this QA harness; no user-owned session token enumeration or logout."
+  },
+  "sharedConfigurationIdentityCheck": {
+    "at": "2026-11-04T01:15:34.823883",
+    "enabledWorkflowIdsAndFrozenSnapshotsUnchanged": true,
+    "enabledWorkflows": [
+      {
+        "form_key": 0,
+        "config_id": 105,
+        "manager_user_id": 136,
+        "config_fingerprint": "v1.52:4a067fd288ebe92687abb0cdc86b00c6a6447a05315e81ad049ea1e570709da2",
+        "status": 0,
+        "snapshot_id": 138,
+        "snapshot_fingerprint": "v1.52:4a067fd288ebe92687abb0cdc86b00c6a6447a05315e81ad049ea1e570709da2"
+      },
+      {
+        "form_key": 1,
+        "config_id": 100,
+        "manager_user_id": 137,
+        "config_fingerprint": "v1.92:0b785ea1fcb3261b0a8408d81116f8f7356eaa9e96f5b14dd664a77005895dfe",
+        "status": 0,
+        "snapshot_id": 122,
+        "snapshot_fingerprint": "v1.92:0b785ea1fcb3261b0a8408d81116f8f7356eaa9e96f5b14dd664a77005895dfe"
+      },
+      {
+        "form_key": 2,
+        "config_id": 101,
+        "manager_user_id": 136,
+        "config_fingerprint": "v3.5:37de461c843145e0f508e8747c6413049ad58a1380b685b38a17e799dbf18a8a",
+        "status": 0,
+        "snapshot_id": 136,
+        "snapshot_fingerprint": "v3.5:37de461c843145e0f508e8747c6413049ad58a1380b685b38a17e799dbf18a8a"
+      },
+      {
+        "form_key": 3,
+        "config_id": 102,
+        "manager_user_id": 1,
+        "config_fingerprint": "rca4-20261102-2:4182b479c7b0178c714d442d5e277f69b1025568f494062a7723f92493aefa57",
+        "status": 0,
+        "snapshot_id": 145,
+        "snapshot_fingerprint": "rca4-20261102-2:4182b479c7b0178c714d442d5e277f69b1025568f494062a7723f92493aefa57"
+      },
+      {
+        "form_key": 4,
+        "config_id": 103,
+        "manager_user_id": 136,
+        "config_fingerprint": "v1.22:829ac9c8860c4437bed7bc51bfe2bccfd5be52b62b99a584b1a675c1ca7b30ae",
+        "status": 0,
+        "snapshot_id": 141,
+        "snapshot_fingerprint": "v1.22:829ac9c8860c4437bed7bc51bfe2bccfd5be52b62b99a584b1a675c1ca7b30ae"
+      },
+      {
+        "form_key": 5,
+        "config_id": 104,
+        "manager_user_id": 136,
+        "config_fingerprint": "v1.2:bc29d7fbf9f5ff0d37c93196201da8273e3c3f4806cb2522095944f429e661eb",
+        "status": 0,
+        "snapshot_id": 135,
+        "snapshot_fingerprint": "v1.2:bc29d7fbf9f5ff0d37c93196201da8273e3c3f4806cb2522095944f429e661eb"
+      },
+      {
+        "form_key": 6,
+        "config_id": 124,
+        "manager_user_id": 136,
+        "config_fingerprint": "v1.092:0bed1d8bf162550ddc0960e256cfe16dee3f0bc5822144c34ed3d9f77612f117",
+        "status": 0,
+        "snapshot_id": 116,
+        "snapshot_fingerprint": "v1.092:0bed1d8bf162550ddc0960e256cfe16dee3f0bc5822144c34ed3d9f77612f117"
+      }
+    ],
+    "ownedActorSignatureRestored": true
+  },
+  "proxyTypeCheck": {
+    "exitCode": 0,
+    "command": "tsc --ignoreConfig --noEmit --pretty false --skipLibCheck --esModuleInterop --types node --target ES2020 --module commonjs config/proxy.ts"
+  },
+  "commentGate": "Reviewed new public/helper/mapper contracts, request-scope cleanup, locking, deferred batch writes, returned audit fields and non-obvious branches; intent comments present.",
+  "diffCheck": "git diff --check passed",
+  "browserAcceptance": false,
+  "finalProcessAndTemporarySourceCheck": {
+    "at": "2026-11-04T01:17:44.6159818+08:00",
+    "temporarySourcesChecked": 20,
+    "temporarySourcesRemaining": 0,
+    "taskMarkerProcessesRemaining": 0,
+    "processes": [],
+    "reusedUserServicePorts": [
+      {
+        "LocalPort": 8080,
+        "OwningProcess": 37980
+      },
+      {
+        "LocalPort": 8000,
+        "OwningProcess": 48588
+      }
+    ]
+  },
+  "temporaryDirectoryCleanup": {
+    "at": "2026-11-04T01:22:31.9524244+08:00",
+    "path": "C:\\Users\\User\\AppData\\Local\\Temp\\codex-api-full-audit-20261103-c3ll0ewp",
+    "status": "blocked",
+    "reason": "Automatic approval review returned blocked by policy for recursive directory deletion",
+    "directoryRemains": true,
+    "sourceScriptsWithKnownPasswordsRedacted": 34,
+    "matchingCompiledCachesCleared": 8,
+    "ownedTokenJournalCleared": true,
+    "taskOwnedProcessesRemaining": 0
+  }
+}

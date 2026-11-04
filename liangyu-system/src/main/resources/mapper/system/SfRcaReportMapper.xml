@@ -100,7 +100,8 @@
         where r.report_id = #{reportId} and r.del_flag = '0'
     </select>
 
-    <select id="selectLinkedRcasByInternalPlanId" resultType="map">
+    <!-- 原单项查询与厂内计划详情共用筛选和排序。 -->
+    <sql id="linkedRcasSql">
         select r.report_id AS "reportId", r.report_no AS "reportNo", r.ncr_no AS "ncrNo"
         from sf_rca_report r
         inner join sf_work_contact c
@@ -109,6 +110,10 @@
         where c.internal_plan_id = #{internalPlanId}
           and r.del_flag = '0'
         order by r.report_id desc NULLS LAST
+    </sql>
+
+    <select id="selectLinkedRcasByInternalPlanId" resultType="map">
+        <include refid="linkedRcasSql"/>
     </select>
 
     <select id="selectRcaReportByIdForUpdate" parameterType="Long" resultMap="SfRcaReportResult">
@@ -132,7 +137,7 @@
         from sf_rca_report r
         inner join sys_workflow_instance i on i.instance_id = r.workflow_instance_id
             and i.del_flag = '0' and i.instance_status = 1
-        where r.del_flag = '0' and r.status = 2 and r.stage = 5
+        where r.del_flag = '0' and r.status = 2 and r.stage = 4
           and (<if test="selectedValue != null">r.report_id = #{selectedValue} or</if>
                CAST(#{keyword} AS text) IS NULL or #{keyword} = ''
                or r.report_no like (CAST('%' AS text) || CAST(#{keyword} AS text) || CAST('%' AS text))

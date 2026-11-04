@@ -90,6 +90,22 @@ public class SfWitnessNoticeDocumentService
     @Autowired
     private SysUserSignatureService userSignatureService;
 
+    /** 服务就绪前初始化不可变模板的 POI 元数据；不缓存模板内容、签名或任何业务查询结果。 */
+    @jakarta.annotation.PostConstruct
+    public void initializeDocumentTemplateMetadata()
+    {
+        try (InputStream input = new ClassPathResource(TEMPLATE_PATH).getInputStream();
+                XWPFDocument document = new XWPFDocument(input))
+        {
+            document.write(java.io.OutputStream.nullOutputStream());
+        }
+        catch (IOException error)
+        {
+            // 初始化失败仍沿用导出入口的原错误处理，不能影响其它业务启动。
+            org.slf4j.LoggerFactory.getLogger(getClass()).warn("见证通知文档模板元数据初始化失败", error);
+        }
+    }
+
     /** 在内存中完整生成后再写响应，避免校验失败时返回半个 DOCX。 */
     public void exportDocument(Long noticeId, HttpServletResponse response)
     {
@@ -114,10 +130,13 @@ public class SfWitnessNoticeDocumentService
     /** 生成固定模板文档，供控制器和文档结构回归验证复用。 */
     public byte[] generateDocument(SfWitnessNotice notice)
     {
+        // 同一账号在两个签字区出现时仅复用本次读取；后续导出重新校验账号和私有签名文件。
+        java.util.Map<Long, SysUser> users = new java.util.HashMap<>();
+        java.util.Map<Path, byte[]> images = new java.util.HashMap<>();
         SignerValidation customerValidation = validateSigners(
-                parseAttendees(notice.getCustomerAttendJson()), "客户出席人员");
+                parseAttendees(notice.getCustomerAttendJson()), "客户出席人员", users, images);
         SignerValidation internalValidation = validateSigners(
-                parseAttendees(notice.getInternalAttendJson()), "内部出席人员");
+                parseAttendees(notice.getInternalAttendJson()), "内部出席人员", users, images);
         List<String> validationIssues = new ArrayList<>(customerValidation.issues());
         validationIssues.addAll(internalValidation.issues());
         if (!validationIssues.isEmpty())
@@ -260,7 +279,8 @@ public class SfWitnessNoticeDocumentService
         }
     }
 
-    private SignerValidation validateSigners(List<Participant> participants, String fieldName)
+    private SignerValidation validateSigners(List<Participant> participants, String fieldName,
+            java.util.Map<Long, SysUser> users, java.util.Map<Path, byte[]> images)
     {
         if (participants.isEmpty())
         {
@@ -279,7 +299,7 @@ public class SfWitnessNoticeDocumentService
                 missingIdentity.add(snapshotName);
                 continue;
             }
-            SysUser user = userMapper.selectUserById(participant.userId());
+            SysUser user = users.computeIfAbsent(participant.userId(), userMapper::selectUserById);
             if (user == null || !"0".equals(user.getDelFlag()) || !"0".equals(user.getStatus())
                     || !"Y".equals(user.getActiveFlag()))
             {
@@ -299,7 +319,13 @@ public class SfWitnessNoticeDocumentService
             }
             try
             {
-                signers.add(new Signer(snapshotName, user.getSignatureFileName(), Files.readAllBytes(signature)));
+                byte[] image = images.get(signature);
+                if (image == null)
+                {
+                    image = Files.readAllBytes(signature);
+                    images.put(signature, image);
+                }
+                signers.add(new Signer(snapshotName, user.getSignatureFileName(), image));
             }
             catch (IOException exception)
             {

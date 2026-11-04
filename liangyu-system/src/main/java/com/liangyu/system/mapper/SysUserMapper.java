@@ -37,6 +37,9 @@ public interface SysUserMapper
      */
     public List<SysUser> selectUserOptionsByIds(@Param("user") SysUser user, @Param("userIds") List<Long> userIds);
 
+    /** 只为已通过数据范围筛选的用户批量补齐角色，不扩大候选用户集合。 */
+    List<SysUser> selectUserRoleSnapshots(@Param("userIds") List<Long> userIds);
+
     /**
      * 根据条件分页查询已配用户角色列表
      * 
@@ -60,6 +63,9 @@ public interface SysUserMapper
      * @return 用户对象信息
      */
     public SysUser selectUserByUserName(String userName);
+
+    /** 按本次导入涉及的账号批量读取当前用户，空集合不得扩大为全表查询。 */
+    List<SysUser> selectUsersByNames(@Param("userNames") List<String> userNames);
 
     /**
      * 通过用户ID查询用户

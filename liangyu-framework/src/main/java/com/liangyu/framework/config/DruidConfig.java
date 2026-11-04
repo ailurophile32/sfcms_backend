@@ -32,6 +32,22 @@ import jakarta.servlet.ServletResponse;
 @Configuration
 public class DruidConfig
 {
+    @org.springframework.beans.factory.annotation.Value("${spring.datasource.druid.webStatFilter.maxStatUriCount:1000}")
+    private int maxStatUriCount;
+
+    /** 监控保存有界 URI 统计元数据；开发环境全接口验收可调容量，默认仍为 Druid 的1000条。 */
+    @org.springframework.context.event.EventListener(org.springframework.boot.context.event.ApplicationReadyEvent.class)
+    public void configureWebStatUriLimit()
+    {
+        if (maxStatUriCount < 1) throw new IllegalArgumentException("Druid URI统计容量必须大于0");
+        com.alibaba.druid.support.http.stat.WebAppStatManager.getInstance().getWebAppStatSet()
+                .forEach(stat -> {
+                    // Druid 的跨类加载器注册表返回 Object，仅配置本应用使用的原生统计对象。
+                    if (stat instanceof com.alibaba.druid.support.http.stat.WebAppStat appStat)
+                        appStat.setMaxStatUriCount(maxStatUriCount);
+                });
+    }
+
     @Bean
     @ConfigurationProperties("spring.datasource.druid.master")
     public DataSource masterDataSource(DruidProperties druidProperties)

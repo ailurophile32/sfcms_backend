@@ -6,6 +6,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <resultMap type="com.liangyu.system.domain.SfInternalWitnessPlan" id="SfInternalWitnessPlanResult">
         <id     property="planId"             column="plan_id"             />
+        <result property="batchId" column="batch_id"/>
         <result property="sourceType"         column="source_type"         />
         <result property="sourcePlanId"       column="source_plan_id"      />
         <result property="sourceDetailId"     column="source_detail_id"    />
@@ -68,7 +69,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </resultMap>
 
     <sql id="selectInternalWitnessPlanVo">
-        select p.plan_id, p.source_type, p.source_plan_id, p.source_detail_id, p.source_row_key,
+        select p.plan_id, p.batch_id, p.source_type, p.source_plan_id, p.source_detail_id, p.source_row_key,
                p.template_id, p.workflow_instance_id, p.active_key, p.job_no, p.capacity_mw, p.project_name, p.product_type,
                p.plan_basis,
                p.component_name, p.plan_process_value, p.plan_process_name,
@@ -85,7 +86,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </sql>
 
     <sql id="selectInternalWitnessPlanVoExport">
-        select p.plan_id, p.source_type, p.source_plan_id, p.source_detail_id, p.source_row_key,
+        select p.plan_id, p.batch_id, p.source_type, p.source_plan_id, p.source_detail_id, p.source_row_key,
                p.template_id, p.workflow_instance_id, p.active_key, p.job_no, p.capacity_mw, p.project_name, p.product_type,
                p.plan_basis,
                p.component_name, p.plan_process_value, p.plan_process_name,
@@ -259,6 +260,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
           and p.job_no = #{jobNo}
     </select>
 
+    <select id="selectActiveInternalWitnessPlansByJobNos" resultMap="SfInternalWitnessPlanResult">
+        <include refid="selectInternalWitnessPlanVo"/>
+        where p.del_flag = '0' and p.job_no in
+        <foreach collection="jobNos" item="jobNo" open="(" separator="," close=")">#{jobNo}</foreach>
+    </select>
+
     <select id="countActiveInternalWitnessPlansByJobNo" resultType="int">
         select count(1)
         from sf_internal_witness_plan p
@@ -274,9 +281,9 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
           and (p.plan_status is null or p.plan_status != #{completedStatus})
     </select>
 
-    <insert id="insertInternalWitnessPlan" parameterType="com.liangyu.system.domain.SfInternalWitnessPlan" useGeneratedKeys="true" keyProperty="planId" keyColumn="plan_id">
-        insert into sf_internal_witness_plan(
-            source_type, source_plan_id, source_detail_id, source_row_key, template_id, workflow_instance_id,
+    <!-- 单条与整批写入共用原字段、默认值和审计字段条件；prefix 仅由本文件静态指定。 -->
+    <sql id="insertPlanColumns">
+        source_type, source_plan_id, source_detail_id, source_row_key, template_id, workflow_instance_id,
             active_key, job_no, capacity_mw, project_name, product_type, plan_basis, component_name,
             plan_process_value, plan_process_name,
             witness_point_value, witness_point_name, witness_point_type, source_point_name,
@@ -285,22 +292,39 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             match_offset, online_flow_flag, responsible_area_json,
             reason, serial_no, witness_notice_date, ncr_no, linked_notice_no, linked_work_order_no, attachment_json,
             match_status, del_flag, remark,
-            <if test="createBy != null and createBy != ''">create_by,</if>
+            <if test="${prefix}createBy != null and ${prefix}createBy != ''">create_by,</if>
             create_time, update_time
-        ) values (
-            #{sourceType}, #{sourcePlanId}, #{sourceDetailId}, #{sourceRowKey}, #{templateId}, #{workflowInstanceId},
-            #{activeKey}, #{jobNo}, #{capacityMw}, #{projectName}, #{productType}, #{planBasis}, #{componentName},
-            #{planProcessValue}, #{planProcessName},
-            #{witnessPointValue}, #{witnessPointName}, #{witnessPointType}, #{sourcePointName},
-            #{plannedWitnessDate}, #{noticeDays}, #{noticeDate}, #{ownerUserId}, #{ownerName},
-            #{planStatus}, #{witnessResult}, #{isOverPoint}, #{isAb}, #{isNuclear}, #{workAreaValue}, #{workAreaName},
-            #{matchOffset}, #{onlineFlowFlag}, #{responsibleAreaJson},
-            #{reason}, #{serialNo}, #{witnessNoticeDate}, #{ncrNo}, #{linkedNoticeNo}, #{linkedWorkOrderNo}, #{attachmentJson},
-            #{matchStatus}, '0', #{remark},
-            <if test="createBy != null and createBy != ''">#{createBy},</if>
+    </sql>
+    <sql id="insertPlanValues">
+        #{${prefix}sourceType}, #{${prefix}sourcePlanId}, #{${prefix}sourceDetailId}, #{${prefix}sourceRowKey}, #{${prefix}templateId}, #{${prefix}workflowInstanceId},
+            #{${prefix}activeKey}, #{${prefix}jobNo}, #{${prefix}capacityMw}, #{${prefix}projectName}, #{${prefix}productType}, #{${prefix}planBasis}, #{${prefix}componentName},
+            #{${prefix}planProcessValue}, #{${prefix}planProcessName},
+            #{${prefix}witnessPointValue}, #{${prefix}witnessPointName}, #{${prefix}witnessPointType}, #{${prefix}sourcePointName},
+            #{${prefix}plannedWitnessDate}, #{${prefix}noticeDays}, #{${prefix}noticeDate}, #{${prefix}ownerUserId}, #{${prefix}ownerName},
+            #{${prefix}planStatus}, #{${prefix}witnessResult}, #{${prefix}isOverPoint}, #{${prefix}isAb}, #{${prefix}isNuclear}, #{${prefix}workAreaValue}, #{${prefix}workAreaName},
+            #{${prefix}matchOffset}, #{${prefix}onlineFlowFlag}, #{${prefix}responsibleAreaJson},
+            #{${prefix}reason}, #{${prefix}serialNo}, #{${prefix}witnessNoticeDate}, #{${prefix}ncrNo}, #{${prefix}linkedNoticeNo}, #{${prefix}linkedWorkOrderNo}, #{${prefix}attachmentJson},
+            #{${prefix}matchStatus}, '0', #{${prefix}remark},
+            <if test="${prefix}createBy != null and ${prefix}createBy != ''">#{${prefix}createBy},</if>
             (date_trunc('second',clock_timestamp())::timestamp), (date_trunc('second',clock_timestamp())::timestamp)
+    </sql>
+    <insert id="insertInternalWitnessPlan" parameterType="com.liangyu.system.domain.SfInternalWitnessPlan" useGeneratedKeys="true" keyProperty="planId" keyColumn="plan_id">
+        insert into sf_internal_witness_plan(
+            <include refid="insertPlanColumns"><property name="prefix" value=""/></include>
+        ) values (
+            <include refid="insertPlanValues"><property name="prefix" value=""/></include>
         )
     </insert>
+
+    <select id="insertInternalWitnessPlans" resultMap="SfInternalWitnessPlanResult" affectData="true" flushCache="true">
+        insert into sf_internal_witness_plan(
+            <include refid="insertPlanColumns"><property name="prefix" value="plans[0]."/></include>
+        ) values
+        <foreach collection="plans" item="plan" separator=",">
+            (<include refid="insertPlanValues"><property name="prefix" value="plan."/></include>)
+        </foreach>
+        returning plan_id, active_key
+    </select>
 
     <update id="updateInternalWitnessPlan" parameterType="com.liangyu.system.domain.SfInternalWitnessPlan">
         update sf_internal_witness_plan
@@ -575,5 +599,51 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         group by s.job_no
         order by max(s.latest_time) desc NULLS LAST, max(s.latest_id) desc NULLS LAST, s.job_no asc NULLS FIRST
         LIMIT #{pageSize} OFFSET #{offset}
+    </select>
+    <select id="selectBatchPlans" resultMap="SfInternalWitnessPlanResult">
+        <include refid="selectInternalWitnessPlanVo"/>
+        where p.batch_id = #{batchId} and p.del_flag = '0' order by p.plan_id
+    </select>
+    <update id="assignBatch">
+        update sf_internal_witness_plan set batch_id = #{batchId}
+        where plan_id = #{planId} and del_flag = '0' and batch_id is null
+    </update>
+
+
+    <select id="selectSourceBatchPlansForUpdate" resultMap="SfInternalWitnessPlanResult">
+        <include refid="selectInternalWitnessPlanVo"/>
+        where p.del_flag = '0' and p.batch_id = (
+            select source.batch_id from sf_internal_witness_plan source
+            where source.plan_id = #{planId} and source.del_flag = '0'
+        ) order by p.plan_id for update of p
+    </select>
+
+    <!-- 各组结果分别聚合，保留原筛选和排序；每次调用直接读取数据库。 -->
+    <select id="selectDetailReadContext" resultType="string" useCache="false">
+        select jsonb_build_object(
+            'notices', coalesce((select jsonb_agg(to_jsonb(v)) from (
+                <include refid="com.liangyu.system.mapper.SfWitnessNoticeMapper.linkedNoticesSql"/>
+            ) v), '[]'::jsonb),
+            'contacts', coalesce((select jsonb_agg(to_jsonb(v)) from (
+                <include refid="com.liangyu.system.mapper.SfWorkContactMapper.linkedWorkContactsSql"/>
+            ) v), '[]'::jsonb),
+            'rcas', coalesce((select jsonb_agg(to_jsonb(v)) from (
+                <include refid="com.liangyu.system.mapper.SfRcaReportMapper.linkedRcasSql"/>
+            ) v), '[]'::jsonb),
+            'workAreas', coalesce((select jsonb_agg(to_jsonb(v)) from (
+                <include refid="com.liangyu.system.mapper.SfDictDataMapper.activeDictionaryByTypeSql">
+                    <property name="dictTypeParameter" value="workAreaType"/>
+                </include>
+            ) v), '[]'::jsonb),
+            'planProcesses', coalesce((select jsonb_agg(to_jsonb(v)) from (
+                <include refid="com.liangyu.system.mapper.SfDictDataMapper.activeDictionaryByTypeSql">
+                    <property name="dictTypeParameter" value="planProcessType"/>
+                </include>
+            ) v), '[]'::jsonb),
+            'witnessPoints', coalesce((select jsonb_agg(to_jsonb(v)) from (
+                <include refid="com.liangyu.system.mapper.SfDictDataMapper.activeDictionaryByTypeSql">
+                    <property name="dictTypeParameter" value="witnessPointType"/>
+                </include>
+            ) v), '[]'::jsonb))
     </select>
 </mapper>

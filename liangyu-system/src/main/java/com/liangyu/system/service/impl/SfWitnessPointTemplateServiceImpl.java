@@ -1245,7 +1245,8 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
      */
     private void validateImportTemplate(SfWitnessPointTemplate template, int templateVersion)
     {
-        if (templateVersion != 1)
+        // 下载与逐行校验共用支持范围，确保当前生成的 V2 文件也保留全部业务行校验。
+        if (!SUPPORTED_IMPORT_TEMPLATE_VERSIONS.contains(templateVersion))
         {
             throw new ImportRowException("模板版本", "当前系统不支持该模板版本");
         }

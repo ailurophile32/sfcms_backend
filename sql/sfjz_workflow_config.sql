@@ -745,8 +745,8 @@ on duplicate key update flow_name = values(flow_name), form_type = values(form_t
 
 insert into sys_workflow_config(flow_code, flow_name, form_type, form_key, version, manager_user_id, manager_user_name, status, config_json, config_fingerprint, del_flag, create_by, create_time, update_by, update_time, remark)
 values('WF_RCA', 'RCA 处理流程', @wf_menu_rca, 3, 'v2.1', null, '', 0,
-'{"sections":[{"key":"problem","name":"问题登记","required":true},{"key":"analysis","name":"组织原因分析","required":true},{"key":"cause_review","name":"原因审核","required":true},{"key":"duty_measure","name":"责任判定与纠正措施","required":true},{"key":"close_verify","name":"关闭验证","required":true}],"nodes":[{"nodeCode":"PROBLEM","name":"问题登记","type":0,"role":"监造工程师","operatorStrategy":"role","sectionKeys":["problem"],"actions":["submit","withdraw","transfer","communicate","upload","cc"],"allowReject":false,"signMode":0,"deadlineDays":0,"submitButtonText":"提交至组织原因分析"},{"nodeCode":"ANALYSIS","name":"组织原因分析","type":0,"role":"监造专员","operatorStrategy":"role","sectionKeys":["analysis"],"actions":["submit","withdraw","transfer","communicate","upload","cc"],"allowReject":false,"signMode":1,"deadlineDays":7,"submitButtonText":"提交至原因审核"},{"nodeCode":"CAUSE_REVIEW","name":"原因审核","type":1,"role":"监造专员","operatorStrategy":"role","sectionKeys":["cause_review"],"actions":["submit","reject","transfer","communicate","cc"],"allowReject":true,"signMode":0,"deadlineDays":3,"submitButtonText":"提交至责任判定与纠正措施"},{"nodeCode":"DUTY_MEASURE","name":"责任判定与纠正措施","type":0,"role":"监造专员","operatorStrategy":"role","sectionKeys":["duty_measure"],"actions":["submit","withdraw","transfer","communicate","cc"],"allowReject":false,"signMode":1,"deadlineDays":14,"submitButtonText":"提交至关闭验证"},{"nodeCode":"CLOSE_VERIFY","name":"关闭验证","type":0,"role":"监造专员","operatorStrategy":"role","sectionKeys":["close_verify"],"actions":["submit","reject","communicate","print","cc","close"],"allowReject":true,"signMode":0,"deadlineDays":3,"submitButtonText":"提交"},{"nodeCode":"COMPLETED","name":"完成","type":3,"role":"系统","operatorStrategy":"role","sectionKeys":[],"actions":[],"allowReject":false,"deadlineDays":0}],"areaQualityMap":[]}',
-'', '0', 'admin', sysdate(), '李监造', '2026-08-25 00:00:00', '问题登记 → 组织原因分析 → 原因审核 → 责任判定与纠正措施 → 关闭验证 → 完成；历史实例快照保持不变。')
+'{"sections":[{"key":"problem","name":"问题登记","required":true},{"key":"analysis","name":"组织原因分析","required":true},{"key":"duty_measure","name":"责任判定与纠正措施","required":true},{"key":"close_verify","name":"关闭验证","required":true}],"nodes":[{"nodeCode":"PROBLEM","name":"问题登记","type":0,"role":"监造工程师","operatorStrategy":"role","sectionKeys":["problem"],"actions":["submit","withdraw","transfer","communicate","upload","cc"],"allowReject":false,"signMode":0,"deadlineDays":0,"submitButtonText":"提交至组织原因分析"},{"nodeCode":"ANALYSIS","name":"组织原因分析","type":0,"role":"监造专员","operatorStrategy":"role","sectionKeys":["analysis"],"actions":["submit","withdraw","transfer","communicate","upload","cc"],"allowReject":false,"signMode":1,"deadlineDays":7,"submitButtonText":"提交至责任判定与纠正措施"},{"nodeCode":"DUTY_MEASURE","name":"责任判定与纠正措施","type":0,"role":"监造专员","operatorStrategy":"role","sectionKeys":["duty_measure"],"actions":["submit","withdraw","transfer","communicate","cc"],"allowReject":false,"signMode":1,"deadlineDays":14,"submitButtonText":"提交至关闭验证"},{"nodeCode":"CLOSE_VERIFY","name":"关闭验证","type":0,"role":"监造专员","operatorStrategy":"role","sectionKeys":["close_verify"],"actions":["submit","reject","communicate","print","cc","close"],"allowReject":true,"signMode":0,"deadlineDays":3,"submitButtonText":"提交"},{"nodeCode":"COMPLETED","name":"完成","type":3,"role":"系统","operatorStrategy":"role","sectionKeys":[],"actions":[],"allowReject":false,"deadlineDays":0}],"areaQualityMap":[]}',
+'', '0', 'admin', sysdate(), '李监造', '2026-08-25 00:00:00', '问题登记 → 组织原因分析 → 责任判定与纠正措施 → 关闭验证 → 完成；历史实例快照保持不变。')
 on duplicate key update flow_name = values(flow_name), form_type = values(form_type), form_key = values(form_key), version = values(version), status = values(status), config_json = values(config_json), del_flag = values(del_flag), update_by = values(update_by), update_time = values(update_time), remark = values(remark);
 
 select min(u.user_id) into @wf_rca_operator_user_id
@@ -757,12 +757,11 @@ update sys_workflow_config
 set version='v2.1',manager_user_id=@wf_rca_operator_user_id,
     config_json=json_set(config_json,
       '$.nodes[0].operatorUserIds',json_array(@wf_rca_operator_user_id),'$.nodes[1].operatorUserIds',json_array(@wf_rca_operator_user_id),
-      '$.nodes[2].operatorUserIds',json_array(@wf_rca_operator_user_id),'$.nodes[3].operatorUserIds',json_array(@wf_rca_operator_user_id),
-      '$.nodes[4].operatorUserIds',json_array(@wf_rca_operator_user_id)),
-    config_fingerprint=concat('v2.1:rca-five-node-hold-v1:',coalesce(@wf_rca_operator_user_id,'none')),
+      '$.nodes[2].operatorUserIds',json_array(@wf_rca_operator_user_id),'$.nodes[3].operatorUserIds',json_array(@wf_rca_operator_user_id)),
+    config_fingerprint=concat('v2.1:rca-four-node-hold-v1:',coalesce(@wf_rca_operator_user_id,'none')),
     status=if(@wf_rca_operator_user_id is null,1,0),del_flag='0',
     update_by='admin',update_time=sysdate(),
-    remark=if(@wf_rca_operator_user_id is null,'未找到可用稳定办理人，流程已停用','五业务节点流程已启用；历史实例快照保持不变')
+    remark=if(@wf_rca_operator_user_id is null,'未找到可用稳定办理人，流程已停用','四业务节点流程已启用；历史实例快照保持不变')
 where flow_code='WF_RCA';
 
 -- 幂等补齐：历史现场若已存在这三条流程配置，只在缺少完成节点时追加；不改已有版本号，避免把现场高版本降级。
@@ -967,10 +966,14 @@ create table if not exists sys_workflow_message_recipient (
   read_status tinyint default 0 comment 'read status 0 unread 1 read',
   notify_time datetime comment 'notify time',
   read_time datetime null comment 'read time',
+  handle_status smallint not null default 0 comment 'communication handle status 0 pending 1 done 2 archived',
+  handle_time datetime null comment 'reply completion or terminal archive time',
+  reply_message_id bigint null comment 'actual reply completing this recipient todo',
   del_flag varchar(20) default '0' comment '删除标记：0未删除，删除后写入本行自增主键值',
   create_time datetime comment 'created time',
   primary key (recipient_id),
   unique key uk_wf_message_recipient_user (message_id, recipient_user_id),
   key idx_wf_message_recipient_unread (recipient_user_id, read_status, notify_time),
-  key idx_wf_message_recipient_instance (instance_id, recipient_user_id, notify_time)
+  key idx_wf_message_recipient_instance (instance_id, recipient_user_id, notify_time),
+  key idx_wf_message_recipient_handle (recipient_user_id, handle_status, notify_time, recipient_id)
 ) engine=InnoDB auto_increment=1 default charset=utf8mb4 comment='workflow communication message recipient';

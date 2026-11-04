@@ -44,10 +44,16 @@ public interface ISysNotificationService
 
     void syncInternalWitnessPlan(Long planId);
 
+    /** 来源计划在同一事务内完成状态回写后，按整批范围同步原有规则与接收人。 */
+    void syncInternalWitnessPlans(java.util.List<Long> planIds);
+
     /** 按供方计划当前状态、通知日期和联系人重算待发送提醒。 */
     void syncSupplierWitnessPlan(Long planId);
 
     void syncSupervisionAgreement(Long agreementId);
+
+    /** 同一事务内按受影响协议批量同步风险提醒，不重算范围外的业务或接收人。 */
+    void syncSupervisionAgreements(java.util.List<Long> agreementIds);
 
     void syncDqtUpload(Long uploadId);
 

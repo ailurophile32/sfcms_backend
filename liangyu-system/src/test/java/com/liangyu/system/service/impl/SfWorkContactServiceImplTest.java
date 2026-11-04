@@ -1542,7 +1542,7 @@ class SfWorkContactServiceImplTest
         assertEquals(0, result.get("success"));
         assertEquals(2, result.get("failedCount"));
         assertEquals(0, result.get("skipped"));
-        verify(mapper, never()).insertWorkContact(any(SfWorkContact.class));
+        verify(mapper, never()).insertWorkContacts(any());
 
         Path errorFile = tempDirectory.resolve("download").resolve(String.valueOf(result.get("errorFileName")));
         try (Workbook workbook = WorkbookFactory.create(errorFile.toFile()))
@@ -1568,9 +1568,7 @@ class SfWorkContactServiceImplTest
         department.setDeptName("发电机事业部");
         department.setStatus("0");
         when(deptMapper.selectDeptList(any(SysDept.class))).thenReturn(List.of(department));
-        when(formCodeService.nextCode(BusinessFormKey.WORK_CONTACT.code(), "tester"))
-            .thenReturn("GZLX-001", "GZLX-002");
-        when(mapper.insertWorkContact(any(SfWorkContact.class))).thenReturn(1);
+        stubImportedDrafts("GZLX-001", "GZLX-002");
 
         Map<String, Object> result = service.importDrafts(workContactExcel(new Object[][] {
             {"厂内", "J-001", "", "质量", "是", "NCR-01", "", "发电机事业部", "监造意见A"},
@@ -1580,9 +1578,10 @@ class SfWorkContactServiceImplTest
         assertEquals(Boolean.FALSE, result.get("failed"));
         assertEquals(2, result.get("success"));
         assertEquals(2, result.get("created"));
-        ArgumentCaptor<SfWorkContact> captor = ArgumentCaptor.forClass(SfWorkContact.class);
-        verify(mapper, times(2)).insertWorkContact(captor.capture());
-        List<SfWorkContact> contacts = captor.getAllValues();
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<SfWorkContact>> captor = ArgumentCaptor.forClass(List.class);
+        verify(mapper).insertWorkContacts(captor.capture());
+        List<SfWorkContact> contacts = captor.getValue();
         assertEquals("项目A", contacts.get(0).getProjectName());
         assertEquals("关于【J-001】的工作联系单", contacts.get(0).getSubject());
         assertEquals("[{\"deptId\":12,\"deptName\":\"发电机事业部\"}]",
@@ -1603,7 +1602,7 @@ class SfWorkContactServiceImplTest
         }), "tester");
 
         assertEquals(Boolean.TRUE, result.get("failed"));
-        verify(mapper, never()).insertWorkContact(any(SfWorkContact.class));
+        verify(mapper, never()).insertWorkContacts(any());
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> errors = (List<Map<String, Object>>) result.get("errors");
         assertEquals("项目名称", errors.get(0).get("columnName"));
@@ -1623,7 +1622,7 @@ class SfWorkContactServiceImplTest
         }), "tester");
 
         assertEquals(Boolean.TRUE, result.get("failed"));
-        verify(mapper, never()).insertWorkContact(any(SfWorkContact.class));
+        verify(mapper, never()).insertWorkContacts(any());
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> errors = (List<Map<String, Object>>) result.get("errors");
         assertEquals("项目名称必须精确匹配该工号的有效厂内见证计划候选",
@@ -1636,29 +1635,27 @@ class SfWorkContactServiceImplTest
         when(mapper.selectInternalProjectOptions(null)).thenReturn(List.of(
             project("J-001", "项目A"), project("J-001", "项目B")));
         when(deptMapper.selectDeptList(any(SysDept.class))).thenReturn(List.of());
-        when(formCodeService.nextCode(BusinessFormKey.WORK_CONTACT.code(), "tester"))
-            .thenReturn("GZLX-001");
-        when(mapper.insertWorkContact(any(SfWorkContact.class))).thenReturn(1);
+        stubImportedDrafts("GZLX-001");
 
         Map<String, Object> result = service.importDrafts(workContactExcel(new Object[][] {
             {"厂内", "J-001", "项目B", "质量", "否", "", "", "", "监造意见"}
         }), "tester");
 
         assertEquals(Boolean.FALSE, result.get("failed"));
-        ArgumentCaptor<SfWorkContact> captor = ArgumentCaptor.forClass(SfWorkContact.class);
-        verify(mapper).insertWorkContact(captor.capture());
-        assertEquals("项目B", captor.getValue().getProjectName());
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<SfWorkContact>> captor = ArgumentCaptor.forClass(List.class);
+        verify(mapper).insertWorkContacts(captor.capture());
+        assertEquals("项目B", captor.getValue().get(0).getProjectName());
     }
 
     @Test
-    void importThrowsWhenSecondDraftInsertFails() throws Exception
+    void importThrowsWhenBatchInsertReceiptIsIncomplete() throws Exception
     {
         when(mapper.selectInternalProjectOptions(null)).thenReturn(List.of(
             project("J-001", "项目A"), project("J-002", "项目B")));
         when(deptMapper.selectDeptList(any(SysDept.class))).thenReturn(List.of());
-        when(formCodeService.nextCode(BusinessFormKey.WORK_CONTACT.code(), "tester"))
-            .thenReturn("GZLX-001", "GZLX-002");
-        when(mapper.insertWorkContact(any(SfWorkContact.class))).thenReturn(1, 0);
+        stubImportedDrafts("GZLX-001", "GZLX-002");
+        org.mockito.Mockito.doReturn(List.of(new SfWorkContact())).when(mapper).insertWorkContacts(any());
 
         ServiceException error = assertThrows(ServiceException.class,
             () -> service.importDrafts(workContactExcel(new Object[][] {
@@ -1667,7 +1664,7 @@ class SfWorkContactServiceImplTest
             }), "tester"));
 
         assertEquals("工作联系单草稿导入失败，请重试", error.getMessage());
-        verify(mapper, times(2)).insertWorkContact(any(SfWorkContact.class));
+        verify(mapper).insertWorkContacts(any());
     }
 
     @Test
@@ -1681,7 +1678,7 @@ class SfWorkContactServiceImplTest
 
         assertEquals(Boolean.TRUE, result.get("failed"));
         assertEquals("导入失败：文件不能超过10MB", result.get("message"));
-        verify(mapper, never()).insertWorkContact(any(SfWorkContact.class));
+        verify(mapper, never()).insertWorkContacts(any());
     }
 
     @Test
@@ -1692,7 +1689,7 @@ class SfWorkContactServiceImplTest
 
         assertEquals(Boolean.TRUE, result.get("failed"));
         assertEquals("导入失败：业务数据不能超过5000行", result.get("message"));
-        verify(mapper, never()).insertWorkContact(any(SfWorkContact.class));
+        verify(mapper, never()).insertWorkContacts(any());
     }
 
     @Test
@@ -1703,7 +1700,7 @@ class SfWorkContactServiceImplTest
 
         assertEquals(Boolean.TRUE, result.get("failed"));
         assertEquals("导入失败：工作表使用列不能超过10列", result.get("message"));
-        verify(mapper, never()).insertWorkContact(any(SfWorkContact.class));
+        verify(mapper, never()).insertWorkContacts(any());
     }
 
     @Test
@@ -1715,7 +1712,7 @@ class SfWorkContactServiceImplTest
         assertEquals("导入失败：工作簿单个工作表行数不能超过10000行", result.get("message"));
         assertFalse(result.containsKey("errorFileName"));
         verify(mapper, never()).selectInternalProjectOptions(any());
-        verify(mapper, never()).insertWorkContact(any(SfWorkContact.class));
+        verify(mapper, never()).insertWorkContacts(any());
     }
 
     @Test
@@ -1728,7 +1725,7 @@ class SfWorkContactServiceImplTest
         assertEquals(Boolean.TRUE, result.get("failed"));
         assertEquals("导入失败：XLSX内部文件解压后不能超过32MB", result.get("message"));
         assertFalse(result.containsKey("errorFileName"));
-        verify(mapper, never()).insertWorkContact(any(SfWorkContact.class));
+        verify(mapper, never()).insertWorkContacts(any());
     }
 
     @Test
@@ -1739,7 +1736,7 @@ class SfWorkContactServiceImplTest
         assertEquals(Boolean.TRUE, result.get("failed"));
         assertEquals("导入失败：XLSX内部文件数量不能超过512个", result.get("message"));
         assertFalse(result.containsKey("errorFileName"));
-        verify(mapper, never()).insertWorkContact(any(SfWorkContact.class));
+        verify(mapper, never()).insertWorkContacts(any());
     }
 
     @Test
@@ -1754,7 +1751,7 @@ class SfWorkContactServiceImplTest
         assertEquals(Boolean.TRUE, result.get("failed"));
         assertEquals("导入失败：XLSX内部文件数量不能超过512个", result.get("message"));
         assertFalse(result.containsKey("errorFileName"));
-        verify(mapper, never()).insertWorkContact(any(SfWorkContact.class));
+        verify(mapper, never()).insertWorkContacts(any());
     }
 
     @Test
@@ -1765,7 +1762,7 @@ class SfWorkContactServiceImplTest
         assertEquals(Boolean.TRUE, result.get("failed"));
         assertEquals("导入失败：Excel压缩内容触发资源安全限制", result.get("message"));
         assertFalse(result.containsKey("errorFileName"));
-        verify(mapper, never()).insertWorkContact(any(SfWorkContact.class));
+        verify(mapper, never()).insertWorkContacts(any());
     }
 
     @Test
@@ -1773,15 +1770,13 @@ class SfWorkContactServiceImplTest
     {
         when(mapper.selectInternalProjectOptions(null)).thenReturn(List.of(project("J-001", "项目A")));
         when(deptMapper.selectDeptList(any(SysDept.class))).thenReturn(List.of());
-        when(formCodeService.nextCode(BusinessFormKey.WORK_CONTACT.code(), "tester"))
-            .thenReturn("GZLX-001");
-        when(mapper.insertWorkContact(any(SfWorkContact.class))).thenReturn(1);
+        stubImportedDrafts("GZLX-001");
 
         Map<String, Object> result = service.importDrafts(legacyWorkContactExcel(), "tester");
 
         assertEquals(Boolean.FALSE, result.get("failed"));
         assertEquals(1, result.get("success"));
-        verify(mapper).insertWorkContact(any(SfWorkContact.class));
+        verify(mapper).insertWorkContacts(any());
     }
 
     @Test
@@ -1793,7 +1788,7 @@ class SfWorkContactServiceImplTest
         assertEquals("导入失败：工作簿单个工作表行数不能超过10000行", result.get("message"));
         assertFalse(result.containsKey("errorFileName"));
         verify(mapper, never()).selectInternalProjectOptions(any());
-        verify(mapper, never()).insertWorkContact(any(SfWorkContact.class));
+        verify(mapper, never()).insertWorkContacts(any());
     }
 
     @Test
@@ -1812,7 +1807,7 @@ class SfWorkContactServiceImplTest
         assertEquals(Boolean.TRUE, result.get("failed"));
         assertEquals("导入失败：XLSX解压后总大小不能超过96MB", result.get("message"));
         assertFalse(result.containsKey("errorFileName"));
-        verify(mapper, never()).insertWorkContact(any(SfWorkContact.class));
+        verify(mapper, never()).insertWorkContacts(any());
     }
 
     @Test
@@ -1820,9 +1815,7 @@ class SfWorkContactServiceImplTest
     {
         when(mapper.selectInternalProjectOptions(null)).thenReturn(List.of(project("J-001", "项目A")));
         when(deptMapper.selectDeptList(any(SysDept.class))).thenReturn(List.of());
-        when(formCodeService.nextCode(BusinessFormKey.WORK_CONTACT.code(), "tester"))
-            .thenReturn("GZLX-001");
-        when(mapper.insertWorkContact(any(SfWorkContact.class))).thenReturn(1);
+        stubImportedDrafts("GZLX-001");
 
         Map<String, Object> result = service.importDrafts(workContactExcel(new Object[][] {
             {"厂内", "J-001", "", "质量", "否", "", "", "", "监造意见"}
@@ -1830,7 +1823,7 @@ class SfWorkContactServiceImplTest
 
         assertEquals(Boolean.FALSE, result.get("failed"));
         assertEquals(1, result.get("success"));
-        verify(mapper).insertWorkContact(any(SfWorkContact.class));
+        verify(mapper).insertWorkContacts(any());
     }
 
     @Test
@@ -1843,7 +1836,7 @@ class SfWorkContactServiceImplTest
         assertEquals("导入失败：工作簿单元格总数不能超过100000个", result.get("message"));
         assertFalse(result.containsKey("errorFileName"));
         verify(mapper, never()).selectInternalProjectOptions(any());
-        verify(mapper, never()).insertWorkContact(any(SfWorkContact.class));
+        verify(mapper, never()).insertWorkContacts(any());
     }
 
     @Test
@@ -2078,7 +2071,7 @@ class SfWorkContactServiceImplTest
             assertNull(workbook.getSheet("导入结果说明"));
             assertNotNull(workbook.getSheet("导入错误标注"));
         }
-        verify(mapper, never()).insertWorkContact(any(SfWorkContact.class));
+        verify(mapper, never()).insertWorkContacts(any());
     }
 
     @Test
@@ -2121,7 +2114,7 @@ class SfWorkContactServiceImplTest
         assertEquals(Boolean.TRUE, result.get("failed"));
         assertEquals("导入失败：工作簿最多包含30个业务工作表和3个系统工作表", result.get("message"));
         assertFalse(result.containsKey("errorFileName"));
-        verify(mapper, never()).insertWorkContact(any(SfWorkContact.class));
+        verify(mapper, never()).insertWorkContacts(any());
     }
 
     @Test
@@ -2498,6 +2491,23 @@ class SfWorkContactServiceImplTest
                 .getJSONArray("tasks").getJSONObject(0);
         assertEquals(99L, projectedTask.getLong("taskId"));
         assertEquals("项目经理", projectedTask.getString("assigneeUserName"));
+    }
+
+    /** 导入测试使用批量取号与数据库回执，业务字段断言仍检查传入的完整草稿集合。 */
+    private void stubImportedDrafts(String... codes)
+    {
+        when(formCodeService.nextCodes(BusinessFormKey.WORK_CONTACT.code(), codes.length, "tester"))
+            .thenReturn(List.of(codes));
+        when(mapper.insertWorkContacts(any())).thenAnswer(invocation -> {
+            List<SfWorkContact> contacts = invocation.getArgument(0);
+            List<SfWorkContact> inserted = new java.util.ArrayList<>();
+            for (int index = 0; index < contacts.size(); index++)
+            {
+                SfWorkContact row = new SfWorkContact(); row.setContactId((long) index + 1);
+                row.setContactNo(contacts.get(index).getContactNo()); inserted.add(row);
+            }
+            return inserted;
+        });
     }
 
     private SfWorkContact validFactoryDraft()

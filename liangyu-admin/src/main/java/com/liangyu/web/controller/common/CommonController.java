@@ -42,6 +42,20 @@ public class CommonController
 
     private static final String FILE_DELIMITER = ",";
 
+    /** 专用照片上传：真实解码并生成缩略图，原件与元数据随业务表单关联。 */
+    @PostMapping("/upload/photo")
+    public AjaxResult uploadPhoto(MultipartFile file)
+    {
+        try
+        {
+            return AjaxResult.success(com.liangyu.common.utils.file.PhotoAttachmentUtils.upload(file));
+        }
+        catch (Exception exception)
+        {
+            return AjaxResult.error(exception.getMessage() == null ? "图片上传失败" : exception.getMessage());
+        }
+    }
+
     /**
      * 通用下载请求
      * 

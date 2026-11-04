@@ -8,12 +8,14 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.BeanUtils;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.util.UriComponentsBuilder;
 import com.liangyu.common.constant.Constants;
+import com.liangyu.common.constant.HttpStatus;
 import com.liangyu.common.core.domain.AjaxResult;
 import com.liangyu.common.core.domain.entity.SysDept;
 import com.liangyu.common.core.domain.entity.SysMenu;
@@ -167,11 +169,18 @@ public class SysLoginController
     {
         LoginUser loginUser = SecurityUtils.getLoginUser();
         SysUser user = loginUser.getUser();
-        // 管理员修改姓名后，旧 token 中的用户快照仍是登录时的昵称。
+        // 每次按当前用户资料计算展示和角色；会话对象保留身份，但不能作为业务资料的读取来源。
         SysUser latestUser = userService.selectUserById(user.getUserId());
-        if (latestUser != null && !java.util.Objects.equals(user.getNickName(), latestUser.getNickName()))
+        if (latestUser == null)
         {
-            user.setNickName(latestUser.getNickName());
+            return AjaxResult.error(HttpStatus.UNAUTHORIZED, "登录状态已过期，请重新登录");
+        }
+        boolean displayChanged = !java.util.Objects.equals(user.getNickName(), latestUser.getNickName())
+                || !java.util.Objects.equals(user.getEmail(), latestUser.getEmail());
+        BeanUtils.copyProperties(latestUser, user);
+        loginUser.setDeptId(user.getDeptId());
+        if (displayChanged)
+        {
             tokenService.setLoginUser(loginUser);
         }
         // 角色集合
@@ -203,7 +212,13 @@ public class SysLoginController
     public AjaxResult getCurrentUserCompanyName()
     {
         LoginUser loginUser = SecurityUtils.getLoginUser();
-        return AjaxResult.success("查询成功", resolveCurrentUserCompanyName(loginUser.getUser()));
+        // 部门归属和外部公司可在登录后变更，公司名称也必须使用当次查询结果。
+        SysUser user = userService.selectUserById(loginUser.getUser().getUserId());
+        if (user == null)
+        {
+            return AjaxResult.error(HttpStatus.UNAUTHORIZED, "登录状态已过期，请重新登录");
+        }
+        return AjaxResult.success("查询成功", resolveCurrentUserCompanyName(user));
     }
 
     /**

@@ -40,6 +40,29 @@ import org.springframework.web.multipart.MultipartFile;
 @RequestMapping("/planManagement/qualityMonitorRelease")
 public class SfQualityMonitorReleaseController extends BaseController
 {
+    /** 照片导出沿用单据查询权限；文件路径完全由服务端已保存的照片关系解析。 */
+    @Log(title = "物流发起现场照片", businessType = BusinessType.EXPORT)
+    @PreAuthorize("@ss.hasPermi('planManagement:qualityMonitorRelease:query') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).QUALITY_RELEASE.code())")
+    @PostMapping("/{releaseId}/logisticsPhotos/export")
+    public Object exportLogisticsPhotos(@PathVariable Long releaseId,
+            @RequestBody(required = false) com.alibaba.fastjson2.JSONObject body, HttpServletResponse response)
+    {
+        try
+        {
+            if (body == null) throw new ServiceException("导出参数不能为空");
+            com.alibaba.fastjson2.JSONArray selected = body.getJSONArray("uids");
+            releaseService.exportLogisticsPhotos(releaseId, selected == null ? null : selected.toJavaList(String.class), response);
+            return null;
+        }
+        catch (ServiceException exception)
+        {
+            if (response.isCommitted()) throw exception;
+            response.reset();
+            response.setStatus(HttpStatus.ERROR);
+            return AjaxResult.error(exception.getMessage());
+        }
+    }
+
     /** 按当前页或勾选ID导出当前列表列，沿用菜单导出权限与审计日志。 */
     @Log(title = "质量监装放行当前列表", businessType = BusinessType.EXPORT)
     @PreAuthorize("@ss.hasPermi('planManagement:qualityMonitorRelease:export')")
