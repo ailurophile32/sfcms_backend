@@ -350,12 +350,8 @@ public class SysDictTypeServiceImpl implements ISysDictTypeService
         {
             return null;
         }
-        List<SysDictData> dictDatas = DictUtils.getDictCache(dictType);
-        if (StringUtils.isNotEmpty(dictDatas))
-        {
-            return dictDatas;
-        }
-        dictDatas = dictDataMapper.selectDictDataByType(dictType);
+        // 接口每次读取已提交的字典数据，避免跨请求缓存使变更后的选项仍显示旧值。
+        List<SysDictData> dictDatas = dictDataMapper.selectDictDataByType(dictType);
         if (StringUtils.isNotEmpty(dictDatas))
         {
             DictUtils.setDictCache(dictType, dictDatas);

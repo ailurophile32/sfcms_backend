@@ -74,6 +74,9 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
 {
     /** 仅覆盖当前事务已锁定的完整批次，保存中间值供原白名单和版本校验复用。 */
     private final ThreadLocal<Map<Long, SfWitnessNotice>> batchWriteNotices = new ThreadLocal<>();
+
+    /** 单张流程写入返回最终业务实体及同步后的流程事实，供集中写回和来源联动使用。 */
+    private record NoticeWorkflowSubmission(SfWitnessNotice notice, SysWorkflowInstance instance, boolean firstSubmit) { }
     @Autowired
     private com.liangyu.system.service.SfWitnessMaterialService materialService;
     @Autowired
@@ -609,59 +612,151 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         SfWitnessNotice lockedAnchor = stored.stream().filter(item -> item.getNoticeId().equals(noticeId)).findFirst().orElseThrow();
         if ("submit".equals(action) && stored.stream().allMatch(item -> item.getWorkflowInstanceId() != null))
             return submitLockedNotices(stored, incoming, requested, lockedAnchor, sources, operator, userId, draftPermission);
-        requireBatchAligned(stored);
-        WitnessNoticeBatchContext.run(anchor.getBatchId(), stored, () -> {
-            for (SfWitnessNotice item : stored)
-            {
-                SfWitnessNotice payload;
-                if (Set.of("save", "submit", "reject", "rollback").contains(action))
-                    payload = batchPayload(item, incoming, requested.get(item.getNoticeId()), lockedAnchor, userId);
-                else
+        if (Set.of("transfer", "communicate").contains(action))
+            return operateLockedBatchCommunication(stored, lockedAnchor, incoming, action, operator, userId);
+        if (!Set.of("save", "submit", "reject", "rollback", "withdraw", "terminate").contains(action))
+            throw new ServiceException("不支持的批次操作");
+        return operateLockedNoticeBatch(stored, incoming, requested, lockedAnchor, sources,
+                action, operator, userId, draftPermission);
+    }
+
+    /** 正反向办理均在推进前准备完整载荷，避免先处理的入口单改变其它成员的资料校验依据。 */
+    private SfWitnessNotice operateLockedNoticeBatch(List<SfWitnessNotice> stored, SfWitnessNotice incoming,
+            Map<Long, SfWitnessNotice> requested, SfWitnessNotice anchor, List<SfInternalWitnessPlan> sources,
+            String action, String operator, Long userId, boolean draftPermission)
+    {
+        Set<Long> sourceIds = sources.stream().map(SfInternalWitnessPlan::getPlanId).collect(Collectors.toSet());
+        if (stored.stream().anyMatch(item -> item.getInternalPlanId() == null || !sourceIds.contains(item.getInternalPlanId())))
+            throw new ServiceException("来源批次已变化，请刷新后重试");
+        Map<Long, SfWitnessNotice> current = stored.stream().collect(Collectors.toMap(
+                SfWitnessNotice::getNoticeId, Function.identity(), (left, right) -> left, LinkedHashMap::new));
+        Map<Long, Integer> versions = new LinkedHashMap<>();
+        stored.forEach(item -> versions.put(item.getNoticeId(), item.getVersion()));
+        boolean existingFlows = stored.stream().allMatch(item -> item.getWorkflowInstanceId() != null);
+        batchWriteNotices.set(current);
+        try
+        {
+            java.util.function.Supplier<Void> write = () -> {
+                requireBatchAligned(stored);
+                Map<Long, SfWitnessNotice> payloads = new LinkedHashMap<>();
+                for (SfWitnessNotice item : stored)
                 {
-                    payload = JSON.parseObject(JSON.toJSONString(item), SfWitnessNotice.class);
-                    payload.setWorkflowOpinion(incoming.getWorkflowOpinion());
+                    SfWitnessNotice payload;
+                    if (Set.of("save", "submit", "reject", "rollback").contains(action))
+                        payload = batchPayload(item, incoming, requested.get(item.getNoticeId()), anchor, userId);
+                    else
+                    {
+                        payload = JSON.parseObject(JSON.toJSONString(item), SfWitnessNotice.class);
+                        payload.setWorkflowOpinion(incoming.getWorkflowOpinion());
+                    }
+                    payloads.put(item.getNoticeId(), payload);
                 }
-                try
+                for (SfWitnessNotice item : stored)
                 {
-                    switch (action)
+                    try
                     {
-                        case "save" -> updateWitnessNotice(payload, operator, userId, draftPermission);
-                        case "submit" -> submitWitnessNotice(item.getNoticeId(), payload, operator, userId, draftPermission);
-                        case "reject" -> rejectWitnessNotice(item.getNoticeId(), payload, operator, userId);
-                        case "rollback" -> rollbackWitnessNotice(item.getNoticeId(), payload, operator, userId);
-                        case "withdraw" -> withdrawWitnessNotice(item.getNoticeId(), payload, operator, userId);
-                        case "terminate" -> terminateWitnessNotice(item.getNoticeId(), payload, operator, userId);
-                        case "transfer" -> {
-                            var transfer = incoming.getBatchTransfer();
-                            if (transfer == null || transfer.getExpectedNodeIndex() == null) throw new ServiceException("转办参数不能为空");
-                            workflowInstanceService.transferCurrentWorkflowTask(item.getWorkflowInstanceId(), transfer.getExpectedNodeIndex(),
-                                    transfer.getTargetUserId(), userId, operator, transfer.getOpinion(), operator);
+                        SfWitnessNotice payload = payloads.get(item.getNoticeId());
+                        switch (action)
+                        {
+                            case "save" -> updateWitnessNotice(payload, operator, userId, draftPermission);
+                            case "submit" -> submitWitnessNotice(item.getNoticeId(), payload, operator, userId, draftPermission);
+                            case "reject" -> rejectWitnessNotice(item.getNoticeId(), payload, operator, userId);
+                            case "rollback" -> rollbackWitnessNotice(item.getNoticeId(), payload, operator, userId);
+                            case "withdraw" -> withdrawWitnessNotice(item.getNoticeId(), payload, operator, userId);
+                            case "terminate" -> terminateWitnessNotice(item.getNoticeId(), payload, operator, userId);
+                            default -> throw new ServiceException("不支持的批次操作");
                         }
-                        case "communicate" -> {
-                            var message = incoming.getBatchCommunication();
-                            if (message == null || message.getExpectedNodeIndex() == null) throw new ServiceException("沟通参数不能为空");
-                            // 回复ID只在入口实例有效；其他实例同步为独立沟通，不能串用消息主键。
-                            workflowInstanceService.communicateWorkflowInstance(item.getWorkflowInstanceId(), message.getExpectedNodeIndex(),
-                                    item.getNoticeId().equals(noticeId) ? message.getReplyToMessageId() : null,
-                                    message.getRecipientUserIds(), message.getContent(), message.getAttachmentJson(), userId, operator, operator);
+                        SfWitnessNotice saved = requireExisting(item.getNoticeId());
+                        if (Objects.equals(saved.getVersion(), versions.get(item.getNoticeId())))
+                        {
+                            saved.setVersion((versions.get(item.getNoticeId()) == null ? 0 : versions.get(item.getNoticeId())) + 1);
+                            persistWitnessNotice(saved);
                         }
-                        default -> throw new ServiceException("不支持的批次操作");
                     }
-                    // 反向动作及转办原本不修改业务版本，批次统一递增，阻断重复提交的旧页面。
-                    SfWitnessNotice saved = requireExisting(item.getNoticeId());
-                    if (Objects.equals(saved.getVersion(), item.getVersion()) && !"communicate".equals(action))
-                    {
-                        saved.setVersion((item.getVersion() == null ? 0 : item.getVersion()) + 1);
-                        persistWitnessNotice(saved);
-                    }
+                    catch (ServiceException error)
+                    { throw new ServiceException("通知单【" + item.getNoticeNo() + "】" + error.getMessage()); }
                 }
-                catch (ServiceException error)
-                { throw new ServiceException("通知单【" + item.getNoticeNo() + "】" + error.getMessage()); }
-            }
-            requireBatchAligned(witnessNoticeMapper.selectBatchNotices(anchor.getBatchId()));
-            return null;
-        });
-        return selectWitnessNoticeById(noticeId, userId);
+                requireBatchAligned(new ArrayList<>(current.values()));
+                if (existingFlows) workflowInstanceService.flushWorkflowWriteBatch();
+                List<SfWitnessNotice> updated = witnessNoticeMapper.updateWitnessNotices(new ArrayList<>(current.values()));
+                if (updated.size() != current.size()) throw new ServiceException("见证通知单流程状态写回失败");
+                for (SfWitnessNotice item : updated)
+                        {
+                            SfWitnessNotice written = current.get(item.getNoticeId());
+                            written.setUpdateTime(item.getUpdateTime());
+                            written.setUpdateBy(item.getUpdateBy());
+                            written.setUpdateUserId(item.getUpdateUserId());
+                        }
+                // 集中更新之前的单单回调不读取旧业务行；所有成员写回后才按全量通知换算来源及提醒。
+                List<Long> syncIds = sources.stream().filter(source -> !Integer.valueOf(SOURCE_MANUALLY_CLOSED).equals(source.getPlanStatus()))
+                        .map(SfInternalWitnessPlan::getPlanId).distinct().toList();
+                if (!syncIds.isEmpty())
+                {
+                    witnessNoticeMapper.reconcileInternalPlanNotices(syncIds, operator);
+                    notificationService.syncInternalWitnessPlans(syncIds);
+                }
+                return null;
+            };
+            WitnessNoticeBatchContext.run(anchor.getBatchId(), stored, () -> existingFlows
+                    ? workflowInstanceService.withWorkflowWriteBatch(stored.stream()
+                            .map(SfWitnessNotice::getWorkflowInstanceId).toList(), userId, write)
+                    : write.get());
+        }
+        finally { batchWriteNotices.remove(); }
+        return selectWitnessNoticeById(anchor.getNoticeId(), userId);
+    }
+
+    /** 沟通与转办复用已锁定的整批事实，逐单校验并在返回完整详情前同步写入全部结果。 */
+    private SfWitnessNotice operateLockedBatchCommunication(List<SfWitnessNotice> stored, SfWitnessNotice anchor,
+            SfWitnessNotice incoming, String action, String operator, Long userId)
+    {
+        Map<Long, SfWitnessNotice> current = stored.stream().collect(Collectors.toMap(
+                SfWitnessNotice::getNoticeId, Function.identity(), (left, right) -> left, LinkedHashMap::new));
+        batchWriteNotices.set(current);
+        try
+        {
+            WitnessNoticeBatchContext.run(anchor.getBatchId(), stored, () ->
+                workflowInstanceService.withWorkflowWriteBatch(stored.stream()
+                        .map(SfWitnessNotice::getWorkflowInstanceId).toList(), userId, () -> {
+                    requireBatchAligned(stored);
+                    for (SfWitnessNotice item : stored)
+                    {
+                        try
+                        {
+                            if ("transfer".equals(action))
+                            {
+                                var transfer = incoming.getBatchTransfer();
+                                if (transfer == null || transfer.getExpectedNodeIndex() == null)
+                                    throw new ServiceException("转办参数不能为空");
+                                workflowInstanceService.transferCurrentWorkflowTask(item.getWorkflowInstanceId(),
+                                        transfer.getExpectedNodeIndex(), transfer.getTargetUserId(), userId, operator,
+                                        transfer.getOpinion(), operator);
+                                item.setVersion((item.getVersion() == null ? 0 : item.getVersion()) + 1);
+                            }
+                            else
+                            {
+                                var message = incoming.getBatchCommunication();
+                                if (message == null || message.getExpectedNodeIndex() == null)
+                                    throw new ServiceException("沟通参数不能为空");
+                                workflowInstanceService.communicateWorkflowInstance(item.getWorkflowInstanceId(),
+                                        message.getExpectedNodeIndex(), item.getNoticeId().equals(anchor.getNoticeId())
+                                                ? message.getReplyToMessageId() : null,
+                                        message.getRecipientUserIds(), message.getContent(), message.getAttachmentJson(),
+                                        userId, operator, operator);
+                            }
+                        }
+                        catch (ServiceException error)
+                        { throw new ServiceException("通知单【" + item.getNoticeNo() + "】" + error.getMessage()); }
+                    }
+                    requireBatchAligned(stored);
+                    workflowInstanceService.flushWorkflowWriteBatch();
+                    if ("transfer".equals(action) && witnessNoticeMapper.updateWitnessNotices(stored).size() != stored.size())
+                        throw new ServiceException("见证通知单流程状态写回失败");
+                    return null;
+                }));
+        }
+        finally { batchWriteNotices.remove(); }
+        return selectWitnessNoticeById(anchor.getNoticeId(), userId);
     }
 
     /** 复用单单校验和推进规则，所有成员通过后才集中落库，任一异常由外层事务整体回滚。 */
@@ -673,7 +768,9 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         Set<Long> firstSubmitIds = stored.stream().filter(item -> Integer.valueOf(STAGE_ENTRY).equals(item.getStage())
                 && Integer.valueOf(STATUS_DRAFT).equals(item.getStatus())).map(SfWitnessNotice::getNoticeId).collect(Collectors.toSet());
         Set<Long> sourceIds = sources.stream().map(SfInternalWitnessPlan::getPlanId).collect(Collectors.toSet());
-        if (stored.stream().anyMatch(item -> item.getInternalPlanId() == null || !sourceIds.contains(item.getInternalPlanId())))
+        boolean standalone = stored.size() == 1 && anchor.getBatchId() == null
+                && anchor.getInternalPlanId() == null && anchor.getSupplierPlanId() == null;
+        if (!standalone && stored.stream().anyMatch(item -> item.getInternalPlanId() == null || !sourceIds.contains(item.getInternalPlanId())))
             throw new ServiceException("来源批次已变化，请刷新后重试");
         for (SfWitnessNotice item : stored) current.put(item.getNoticeId(), item);
         batchWriteNotices.set(current);
@@ -700,10 +797,16 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
                         }
                         if (anchor.getBatchId() != null) requireBatchAligned(new ArrayList<>(current.values()));
                         workflowInstanceService.flushWorkflowWriteBatch();
-                        // RETURNING 获取数据库生成的时间，响应不能保留提交前的更新时间。
+                        // RETURNING 回填数据库生成的时间和本次操作人ID，响应不能保留上一办理人的审计字段。
                         List<SfWitnessNotice> updated = witnessNoticeMapper.updateWitnessNotices(new ArrayList<>(current.values()));
                         if (updated.size() != current.size()) throw new ServiceException("见证通知单流程状态写回失败");
-                        for (SfWitnessNotice item : updated) current.get(item.getNoticeId()).setUpdateTime(item.getUpdateTime());
+                        for (SfWitnessNotice item : updated)
+                        {
+                            SfWitnessNotice written = current.get(item.getNoticeId());
+                            written.setUpdateTime(item.getUpdateTime());
+                            written.setUpdateBy(item.getUpdateBy());
+                            written.setUpdateUserId(item.getUpdateUserId());
+                        }
                         Map<Long, SfInternalWitnessPlan> sourceMap = sources.stream().collect(Collectors.toMap(
                                 SfInternalWitnessPlan::getPlanId, Function.identity()));
                         List<Long> syncIds = stored.stream().filter(item -> firstSubmitIds.contains(item.getNoticeId())
@@ -1226,7 +1329,10 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         SfWitnessNotice stored = requireExisting(noticeId);
         if (expandBatch && stored.getBatchId() != null && !WitnessNoticeBatchContext.active())
             return expandBatchNotice(stored, userId);
-        return noticeDetail(stored, userId, null);
+        if (stored.getWorkflowInstanceId() == null) return noticeDetail(stored, userId, null);
+        // 普通详情也按单次实时 SQL 读取流程事实，保留完整标签和权限装配。
+        return workflowInstanceService.withWorkflowReadSnapshot(List.of(stored.getWorkflowInstanceId()),
+                () -> noticeDetail(stored, userId, null));
     }
 
     /** 批量查询与普通查询共用详情装配，避免减少查询时丢失逐单字段或改变权限规则。 */
@@ -1309,7 +1415,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         }
         requireCreatePlanStatus(source);
         SfWitnessNotice notice = insertFromInternalPlan(source, operName);
-        reconcileInternalPlanNoticeState(planId, operName);
+        reconcileLockedInternalPlanNoticeState(source, operName);
         return selectWitnessNoticeById(notice.getNoticeId(), userId);
     }
 
@@ -1341,7 +1447,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         // 兼容历史关闭数据：只释放技术唯一键，不修改旧通知的业务快照。
         witnessNoticeMapper.releaseTerminalInternalPlanActiveKeys(planId);
         SfWitnessNotice notice = insertFromInternalPlan(source, operName);
-        reconcileInternalPlanNoticeState(planId, operName);
+        reconcileLockedInternalPlanNoticeState(source, operName);
         return selectWitnessNoticeById(notice.getNoticeId(), userId);
     }
 
@@ -1353,9 +1459,16 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         if (sourceIsBatch(planId))
             return createBatchNotices(planId, incoming, false, false, operName, userId);
         SfInternalWitnessPlan source = requireLockedInternalPlan(planId);
-        SysWorkflowInstance instance = requireInternalWorkflowTask(source, userId);
-        SfWitnessNotice notice = insertWorkflowTaskEntry(source, incoming, operName);
-        finishInternalWorkflowTask(source, instance, userId, operName);
+        // 来源业务行先锁定，流程实例与任务在同一事务内复验、集中写入；通知创建失败仍整体回滚。
+        SfWitnessNotice notice = workflowInstanceService.withLockedWorkflowInstance(INTERNAL_FORM_KEY,
+                source.getWorkflowInstanceId(), userId, () -> {
+                    SysWorkflowInstance instance = requireInternalWorkflowTask(source, userId);
+                    SfWitnessNotice created = insertWorkflowTaskEntry(source, incoming, operName);
+                    workflowInstanceService.advanceWorkflowInstance(instance.getInstanceId(), currentNodeIndex(instance),
+                            WorkflowAction.GENERATE_NOTICE.getCode(), userId, operName, null, operName);
+                    return created;
+                });
+        reconcileLockedInternalPlanNoticeState(source, operName);
         return selectWitnessNoticeById(notice.getNoticeId(), userId);
     }
 
@@ -1554,7 +1667,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
     {
         workflowInstanceService.advanceWorkflowInstance(instance.getInstanceId(), currentNodeIndex(instance),
                 WorkflowAction.GENERATE_NOTICE.getCode(), userId, operName, null, operName);
-        reconcileInternalPlanNoticeState(source.getPlanId(), operName);
+        reconcileLockedInternalPlanNoticeState(source, operName);
     }
 
     /** 创建草稿与完成来源计划节点必须同事务，避免出现有通知单但待办仍未办结。 */
@@ -1567,7 +1680,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         ensureWorkflowTaskDraft(notice, userId, operName);
         workflowInstanceService.advanceWorkflowInstance(instance.getInstanceId(), currentNodeIndex(instance),
                 WorkflowAction.GENERATE_NOTICE.getCode(), userId, operName, null, operName);
-        reconcileInternalPlanNoticeState(source.getPlanId(), operName);
+        reconcileLockedInternalPlanNoticeState(source, operName);
         return selectWitnessNoticeById(notice.getNoticeId(), userId);
     }
 
@@ -1676,7 +1789,8 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         copy.setSourceProductType(null);
         copy.setActiveKey(null);
         copy.setCustomerWitness(defaultCustomerWitness());
-        copy.setSupplierWitness(null);
+        // 复制后不再绑定来源计划，供方见证摘要按非供方来源写“否”，不能清空必填列。
+        copy.setSupplierWitness(SfWitnessNoticeYesNo.NO.getCode());
         copy.setWorkflowInstanceId(null);
         copy.setStage(STAGE_ENTRY);
         copy.setProgress(SfWitnessNoticeStage.NOTICE_ENTRY.getProgress());
@@ -1722,7 +1836,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         current.setUpdateBy(operName);
         current.setVersion((current.getVersion() == null ? 0 : current.getVersion()) + 1);
         persistWitnessNotice(current);
-        reconcileInternalPlanNoticeState(planId, operName);
+        reconcileLockedInternalPlanNoticeState(source, operName);
         return selectWitnessNoticeById(current.getNoticeId(), userId);
     }
 
@@ -1746,38 +1860,55 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
                             locked, List.of(source), operName, userId, hasDraftSubmitPermission);
                 }
             }
+            else if (anchor.getBatchId() == null && anchor.getWorkflowInstanceId() != null
+                    && anchor.getInternalPlanId() == null && anchor.getSupplierPlanId() == null)
+            {
+                // 已有独立实例不涉及来源联动，复用相同锁定和集中写入，首启草稿仍沿用原创建路径。
+                SfWitnessNotice locked = requireLockedExisting(noticeId);
+                return submitLockedNotices(List.of(locked), incoming, java.util.Collections.singletonMap(noticeId, incoming),
+                        locked, List.of(), operName, userId, hasDraftSubmitPermission);
+            }
         }
-        SfWitnessNotice current = requireLockedExisting(noticeId);
-        requireEditable(current);
-        requireExpectedStage(current, incoming);
-        requireCanOperate(current, userId, "提交", hasDraftSubmitPermission);
-        requireLinkedSourceBeforeStart(current);
-        current = saveIncoming(current, incoming, operName, userId, "提交");
-        syncSupplierWitnessFromSource(current);
-        syncCustomerWitnessFromCustomerAttendance(current, current);
-        backfillCloseAuditSnapshot(current, operName);
-        validateCurrentStage(current);
-        String opinion = incoming == null ? null : incoming.getWorkflowOpinion();
-        List<Long> additionalTargetAssigneeIds = incoming == null ? null : incoming.getAdditionalTargetAssigneeIds();
-        SysWorkflowInstance instance;
-        boolean startWorkflow = current.getWorkflowInstanceId() == null;
-        boolean firstSubmit = startWorkflow
-                || (Integer.valueOf(STAGE_ENTRY).equals(current.getStage())
-                    && Integer.valueOf(STATUS_DRAFT).equals(current.getStatus()));
-        if (startWorkflow)
-        {
-            instance = workflowInstanceService.startWorkflowInstance(FORM_KEY, current.getNoticeId(), current.getNoticeNo(), operName);
-            instance = workflowInstanceService.advanceWorkflowInstance(instance.getInstanceId(), 0, primaryAction(instance),
-                    userId, operName, opinion, operName, additionalTargetAssigneeIds);
-            // 首次提交只进入预览确认的下一节点，后续节点必须由对应待办人办理。
-        }
-        else
-        {
-            SysWorkflowInstance active = requireWorkflowInstance(current);
-            int nodeIndex = active.getCurrentNodeIndex() == null ? 0 : active.getCurrentNodeIndex();
-            instance = workflowInstanceService.advanceWorkflowInstance(active.getInstanceId(), nodeIndex, primaryAction(active),
-                    userId, operName, opinion, operName, additionalTargetAssigneeIds);
-        }
+        SfWitnessNotice locked = requireLockedExisting(noticeId);
+        // 事务内复用锁定实例和任务，来源联动与完整响应仍在流程同步落库之后执行。
+        NoticeWorkflowSubmission result = workflowInstanceService.withLockedWorkflowInstance(FORM_KEY,
+                locked.getWorkflowInstanceId(), userId, () -> {
+            SfWitnessNotice current = locked;
+            requireEditable(current);
+            requireExpectedStage(current, incoming);
+            requireCanOperate(current, userId, "提交", hasDraftSubmitPermission);
+            requireLinkedSourceBeforeStart(current);
+            current = saveIncoming(current, incoming, operName, userId, "提交");
+            syncSupplierWitnessFromSource(current);
+            syncCustomerWitnessFromCustomerAttendance(current, current);
+            backfillCloseAuditSnapshot(current, operName);
+            validateCurrentStage(current);
+            String opinion = incoming == null ? null : incoming.getWorkflowOpinion();
+            List<Long> additionalTargetAssigneeIds = incoming == null ? null : incoming.getAdditionalTargetAssigneeIds();
+            SysWorkflowInstance instance;
+            boolean startWorkflow = current.getWorkflowInstanceId() == null;
+            boolean firstSubmit = startWorkflow
+                    || (Integer.valueOf(STAGE_ENTRY).equals(current.getStage())
+                        && Integer.valueOf(STATUS_DRAFT).equals(current.getStatus()));
+            if (startWorkflow)
+            {
+                instance = workflowInstanceService.startWorkflowInstance(FORM_KEY, current.getNoticeId(), current.getNoticeNo(), operName);
+                instance = workflowInstanceService.advanceWorkflowInstance(instance.getInstanceId(), 0, primaryAction(instance),
+                        userId, operName, opinion, operName, additionalTargetAssigneeIds);
+                // 首次提交只进入预览确认的下一节点，后续节点必须由对应待办人办理。
+            }
+            else
+            {
+                SysWorkflowInstance active = requireWorkflowInstance(current);
+                int nodeIndex = active.getCurrentNodeIndex() == null ? 0 : active.getCurrentNodeIndex();
+                instance = workflowInstanceService.advanceWorkflowInstance(active.getInstanceId(), nodeIndex, primaryAction(active),
+                        userId, operName, opinion, operName, additionalTargetAssigneeIds);
+            }
+            return new NoticeWorkflowSubmission(current, instance, firstSubmit);
+        });
+        SfWitnessNotice current = result.notice();
+        SysWorkflowInstance instance = result.instance();
+        boolean firstSubmit = result.firstSubmit();
         applyWorkflow(current, instance);
         if (current.getInternalPlanId() != null
                 && Integer.valueOf(WorkflowInstanceStatus.COMPLETED.getCode()).equals(instance.getInstanceStatus()))
@@ -1796,29 +1927,35 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
     {
         if (noticeIsBatch(noticeId))
             return operateBatchNotices(noticeId, incoming, "reject", operName, userId, false);
-        SfWitnessNotice current = requireLockedExisting(noticeId);
-        requireEditable(current);
-        requireExpectedStage(current, incoming);
-        requireCanOperate(current, userId, "退回");
-        if (current.getWorkflowInstanceId() == null)
-        {
-            throw new ServiceException("流程尚未启动，不能退回");
-        }
-        current = saveIncoming(current, incoming, operName, userId, "退回");
-        SysWorkflowInstance active = requireWorkflowInstance(current);
-        int nodeIndex = active.getCurrentNodeIndex() == null ? 0 : active.getCurrentNodeIndex();
-        if (nodeIndex <= 0)
-        {
-            throw new ServiceException("当前已经是首节点，不能退回");
-        }
-        String opinion = trim(incoming == null ? null : incoming.getWorkflowOpinion());
-        SysWorkflowInstance instance = workflowInstanceService.rollbackWorkflowInstance(
-                active.getInstanceId(), nodeIndex, nodeIndex - 1, "reject", userId, operName, opinion, operName);
-        applyWorkflow(current, instance);
-        current.setUpdateBy(operName);
-        persistWitnessNotice(current);
-        reconcileInternalPlanNoticeState(current.getInternalPlanId(), operName);
-        return selectWitnessNoticeById(current.getNoticeId(), userId);
+        SfWitnessNotice locked = requireLockedExisting(noticeId);
+        // 保留逐单正文、版本、办理权限和反向流转校验，只复用本事务已锁定的流程事实。
+        SfWitnessNotice updated = workflowInstanceService.withLockedWorkflowInstance(FORM_KEY,
+                locked.getWorkflowInstanceId(), userId, () -> {
+            SfWitnessNotice current = locked;
+            requireEditable(current);
+            requireExpectedStage(current, incoming);
+            requireCanOperate(current, userId, "退回");
+            if (current.getWorkflowInstanceId() == null)
+            {
+                throw new ServiceException("流程尚未启动，不能退回");
+            }
+            current = saveIncoming(current, incoming, operName, userId, "退回");
+            SysWorkflowInstance active = requireWorkflowInstance(current);
+            int nodeIndex = active.getCurrentNodeIndex() == null ? 0 : active.getCurrentNodeIndex();
+            if (nodeIndex <= 0)
+            {
+                throw new ServiceException("当前已经是首节点，不能退回");
+            }
+            String opinion = trim(incoming == null ? null : incoming.getWorkflowOpinion());
+            SysWorkflowInstance instance = workflowInstanceService.rollbackWorkflowInstance(
+                    active.getInstanceId(), nodeIndex, nodeIndex - 1, "reject", userId, operName, opinion, operName);
+            applyWorkflow(current, instance);
+            current.setUpdateBy(operName);
+            return current;
+        });
+        persistWitnessNotice(updated);
+        reconcileInternalPlanNoticeState(updated.getInternalPlanId(), operName);
+        return selectWitnessNoticeById(updated.getNoticeId(), userId);
     }
 
     @Override
@@ -1827,25 +1964,31 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
     {
         if (noticeIsBatch(noticeId))
             return operateBatchNotices(noticeId, incoming, "rollback", operName, userId, false);
-        SfWitnessNotice current = requireLockedExisting(noticeId);
-        requireEditable(current);
-        requireExpectedStage(current, incoming);
-        requireCanOperate(current, userId, "回退");
-        if (current.getWorkflowInstanceId() == null)
-        {
-            throw new ServiceException("流程尚未启动，不能回退");
-        }
-        current = saveIncoming(current, incoming, operName, userId, "回退");
-        SysWorkflowInstance active = requireWorkflowInstance(current);
-        int nodeIndex = active.getCurrentNodeIndex() == null ? 0 : active.getCurrentNodeIndex();
-        SysWorkflowInstance instance = workflowInstanceService.rollbackWorkflowInstance(
-                active.getInstanceId(), nodeIndex, incoming == null ? null : incoming.getRollbackTargetNodeCode(),
-                userId, operName, trim(incoming == null ? null : incoming.getWorkflowOpinion()), operName);
-        applyWorkflow(current, instance);
-        current.setUpdateBy(operName);
-        persistWitnessNotice(current);
-        reconcileInternalPlanNoticeState(current.getInternalPlanId(), operName);
-        return selectWitnessNoticeById(current.getNoticeId(), userId);
+        SfWitnessNotice locked = requireLockedExisting(noticeId);
+        // 保留逐单正文、版本、办理权限和反向流转校验，只复用本事务已锁定的流程事实。
+        SfWitnessNotice updated = workflowInstanceService.withLockedWorkflowInstance(FORM_KEY,
+                locked.getWorkflowInstanceId(), userId, () -> {
+            SfWitnessNotice current = locked;
+            requireEditable(current);
+            requireExpectedStage(current, incoming);
+            requireCanOperate(current, userId, "回退");
+            if (current.getWorkflowInstanceId() == null)
+            {
+                throw new ServiceException("流程尚未启动，不能回退");
+            }
+            current = saveIncoming(current, incoming, operName, userId, "回退");
+            SysWorkflowInstance active = requireWorkflowInstance(current);
+            int nodeIndex = active.getCurrentNodeIndex() == null ? 0 : active.getCurrentNodeIndex();
+            SysWorkflowInstance instance = workflowInstanceService.rollbackWorkflowInstance(
+                    active.getInstanceId(), nodeIndex, incoming == null ? null : incoming.getRollbackTargetNodeCode(),
+                    userId, operName, trim(incoming == null ? null : incoming.getWorkflowOpinion()), operName);
+            applyWorkflow(current, instance);
+            current.setUpdateBy(operName);
+            return current;
+        });
+        persistWitnessNotice(updated);
+        reconcileInternalPlanNoticeState(updated.getInternalPlanId(), operName);
+        return selectWitnessNoticeById(updated.getNoticeId(), userId);
     }
 
     @Override
@@ -1870,7 +2013,10 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
                         return preview;
                     });
         }
-        return previewWitnessNoticeSubmit(current, userId, hasDraftSubmitPermission);
+        if (current.getWorkflowInstanceId() == null)
+            return previewWitnessNoticeSubmit(current, userId, hasDraftSubmitPermission);
+        return workflowInstanceService.withWorkflowReadSnapshot(List.of(current.getWorkflowInstanceId()),
+                () -> previewWitnessNoticeSubmit(current, userId, hasDraftSubmitPermission));
     }
 
     /** 使用已读取的通知逐单复验办理资格，批量预加载不能放宽任何成员的提交边界。 */
@@ -1888,15 +2034,21 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
     {
         if (noticeIsBatch(noticeId))
             return operateBatchNotices(noticeId, incoming, "withdraw", operName, userId, false);
-        SfWitnessNotice current = requireLockedExisting(noticeId);
-        requireExpectedStage(current, incoming);
-        SysWorkflowInstance instance = workflowInstanceService.withdrawWorkflowInstance(
-                requireInstanceId(current), userId, operName, operName);
-        applyWorkflow(current, instance);
-        current.setUpdateBy(operName);
-        persistWitnessNotice(current);
-        reconcileInternalPlanNoticeState(current.getInternalPlanId(), operName);
-        return selectWitnessNoticeById(current.getNoticeId(), userId);
+        SfWitnessNotice locked = requireLockedExisting(noticeId);
+        // 保留逐单正文、版本、办理权限和反向流转校验，只复用本事务已锁定的流程事实。
+        SfWitnessNotice updated = workflowInstanceService.withLockedWorkflowInstance(FORM_KEY,
+                locked.getWorkflowInstanceId(), userId, () -> {
+            SfWitnessNotice current = locked;
+            requireExpectedStage(current, incoming);
+            SysWorkflowInstance instance = workflowInstanceService.withdrawWorkflowInstance(
+                    requireInstanceId(current), userId, operName, operName);
+            applyWorkflow(current, instance);
+            current.setUpdateBy(operName);
+            return current;
+        });
+        persistWitnessNotice(updated);
+        reconcileInternalPlanNoticeState(updated.getInternalPlanId(), operName);
+        return selectWitnessNoticeById(updated.getNoticeId(), userId);
     }
 
     @Override
@@ -2405,8 +2557,18 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
     /**
      * 计划状态由全部未删除通知事实推导；用户手工关闭后不再允许通知事件覆盖终态。
      */
+    /** 创建入口已持有来源行锁，按全部有效通知事实集中换算，保留历史通知、有效键和手工关闭终态。 */
+    private void reconcileLockedInternalPlanNoticeState(SfInternalWitnessPlan source, String operName)
+    {
+        if (Integer.valueOf(SOURCE_MANUALLY_CLOSED).equals(source.getPlanStatus())) return;
+        witnessNoticeMapper.reconcileInternalPlanNotices(List.of(source.getPlanId()), operName);
+        notificationService.syncInternalWitnessPlans(List.of(source.getPlanId()));
+    }
+
     private void reconcileInternalPlanNoticeState(Long planId, String operName)
     {
+        // 本次批次的业务行尚在集中写回前，必须由批次入口在全部写回后统一换算，不能读旧行。
+        if (batchWriteNotices.get() != null) return;
         if (planId == null)
         {
             return;

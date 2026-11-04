@@ -104,11 +104,38 @@ class SfInternalWitnessAgreementPointOptionsTest
         dictDataService = mock(ISfDictDataService.class);
         notificationService = mock(ISysNotificationService.class);
         workflowInstanceService = mock(ISysWorkflowInstanceService.class);
+        // 请求内上下文由真实服务管理；本业务测试的替身只透明执行原业务回调。
+        when(workflowInstanceService.withWorkflowReadSnapshot(any(), any()))
+                .thenAnswer(call -> ((java.util.function.Supplier<?>) call.getArgument(1)).get());
+        when(workflowInstanceService.withInternalWitnessPlanWriteBatch(any(), any(), any()))
+                .thenAnswer(call -> ((java.util.function.Supplier<?>) call.getArgument(2)).get());
+        when(workflowInstanceService.withLockedWorkflowInstance(any(), any(), any(), any()))
+                .thenAnswer(call -> ((java.util.function.Supplier<?>) call.getArgument(3)).get());
         workAreaStaffMapper = mock(SfWorkAreaStaffMapper.class);
         workflowTaskMapper = mock(SysWorkflowTaskMapper.class);
+        when(workflowTaskMapper.countPendingWorkflowTasks(any(), any(), any(), any())).thenAnswer(call -> {
+            Long id = call.getArgument(0); Integer round = call.getArgument(1);
+            return (int) workflowInstanceService.selectWorkflowTaskHistory(id).stream()
+                    .filter(task -> java.util.Objects.equals(task.getNodeRound(), round)
+                        && java.util.Objects.equals(task.getRecordType(), call.getArgument(2))
+                        && java.util.Objects.equals(task.getTaskStatus(), call.getArgument(3))).count();
+        });
         witnessNoticeMapper = mock(SfWitnessNoticeMapper.class);
         workContactMapper = mock(SfWorkContactMapper.class);
         rcaReportMapper = mock(SfRcaReportMapper.class);
+        // 合并读取沿用既有各项夹具，业务字段、权限和排序断言继续保留。
+        when(internalWitnessPlanMapper.selectDetailReadContext(anyLong(), anyString(), anyString(), anyString()))
+                .thenAnswer(call -> {
+                    Long id = call.getArgument(0);
+                    var context = new com.alibaba.fastjson2.JSONObject();
+                    context.put("notices", witnessNoticeMapper.selectLinkedNoticesByInternalPlanId(id));
+                    context.put("contacts", workContactMapper.selectLinkedWorkContactsByInternalPlanId(id));
+                    context.put("rcas", rcaReportMapper.selectLinkedRcasByInternalPlanId(id));
+                    context.put("workAreas", dictDataService.selectDictDataByDictType("work_area"));
+                    context.put("planProcesses", dictDataService.selectDictDataByDictType("plan_process"));
+                    context.put("witnessPoints", dictDataService.selectDictDataByDictType("witness_point"));
+                    return context.toJSONString();
+                });
         userMapper = mock(SysUserMapper.class);
         service = new SfInternalWitnessPlanServiceImpl();
         ReflectionTestUtils.setField(service, "supervisionAgreementMapper", agreementMapper);
@@ -821,6 +848,7 @@ class SfInternalWitnessAgreementPointOptionsTest
         plan.setJobNo("J-INVALID");
         plan.setWorkAreaValue("A");
         plan.setPlanStatus(0);
+        when(internalWitnessPlanMapper.selectInternalWitnessPlanById(21L)).thenReturn(plan);
         when(internalWitnessPlanMapper.selectInternalWitnessPlanByIdForUpdate(21L)).thenReturn(plan);
         SfWorkAreaStaff config = new SfWorkAreaStaff();
         config.setConfigId(31L);

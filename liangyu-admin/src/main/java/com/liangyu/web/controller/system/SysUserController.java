@@ -458,6 +458,12 @@ public class SysUserController extends BaseController
             Sheet sheet = workbook.getSheetAt(0);
             DataFormatter formatter = new DataFormatter();
             Map<String, Integer> header = readHeader(sheet, formatter);
+            // 仅本次预校验共享数据库当前态；正式写入服务会在事务内重新读取账号。
+            Map<String, SysUser> existingUsers = userService.selectUsersByNames(userList.stream()
+                    .filter(java.util.Objects::nonNull).map(SysUser::getUserName)
+                    .filter(java.util.Objects::nonNull).map(String::trim).distinct().toList()).stream()
+                    .collect(Collectors.toMap(SysUser::getUserName, user -> user, (first, second) -> first));
+            Map<String, List<SysDept>> departmentsRead = new HashMap<>();
             Map<String, UserImportRow> seenUserNames = new HashMap<>();
             Map<String, UserImportRow> seenPhones = new HashMap<>();
             Map<String, UserImportRow> seenEmails = new HashMap<>();
@@ -477,7 +483,7 @@ public class SysUserController extends BaseController
                 UserImportRow context = new UserImportRow(sheet.getSheetName(), rowIndex + 1, row, header, formatter);
                 // 联系号码直接读取原单元格，避免通用数值转换改写文本中的 .0 或前导零。
                 user.setPhonenumber(context.rawValue("联系电话"));
-                validateUserImportRow(details, context, user, updateSupport);
+                validateUserImportRow(details, context, user, updateSupport, existingUsers, departmentsRead);
                 markDuplicate(details, context, seenUserNames, markedDuplicateUserNames,
                     normalizeKey(user.getUserName()), "登录账号", "登录账号在导入文件中重复");
                 markDuplicate(details, context, seenPhones, markedDuplicatePhones,
@@ -490,14 +496,14 @@ public class SysUserController extends BaseController
     }
 
     private void validateUserImportRow(List<ErrorDetail> details, UserImportRow context, SysUser user,
-        boolean updateSupport)
+        boolean updateSupport, Map<String, SysUser> existingUsers, Map<String, List<SysDept>> departmentsRead)
     {
-        validateDept(details, context, user);
+        validateDept(details, context, user, departmentsRead);
         boolean validUserName = validateRequiredLength(details, context, "登录账号", user.getUserName(), 30);
         SysUser existing = null;
         if (validUserName)
         {
-            existing = userService.selectUserByUserName(trim(user.getUserName()));
+            existing = existingUsers.get(trim(user.getUserName()));
             if (existing != null && !updateSupport)
             {
                 addUserImportError(details, context, "登录账号", "登录账号已存在");
@@ -527,7 +533,8 @@ public class SysUserController extends BaseController
             "激活状态只能填写：是、否", "Y", "N");
     }
 
-    private void validateDept(List<ErrorDetail> details, UserImportRow context, SysUser user)
+    private void validateDept(List<ErrorDetail> details, UserImportRow context, SysUser user,
+            Map<String, List<SysDept>> departmentsRead)
     {
         String deptName = context.value("部门");
         if (StringUtils.isEmpty(deptName))
@@ -537,11 +544,16 @@ public class SysUserController extends BaseController
         }
         try
         {
-            SysDept query = new SysDept();
-            query.setDeptName(deptName);
-            List<SysDept> matches = deptMapper.selectDeptList(query).stream()
-                .filter(dept -> deptName.equals(trim(dept.getDeptName())))
-                .collect(Collectors.toList());
+            List<SysDept> matches = departmentsRead.get(deptName);
+            if (matches == null)
+            {
+                SysDept query = new SysDept();
+                query.setDeptName(deptName);
+                matches = deptMapper.selectDeptList(query).stream()
+                        .filter(dept -> deptName.equals(trim(dept.getDeptName())))
+                        .collect(Collectors.toList());
+                departmentsRead.put(deptName, matches);
+            }
             if (matches.isEmpty())
             {
                 addUserImportError(details, context, "部门", "部门不存在");

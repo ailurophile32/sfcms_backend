@@ -453,6 +453,12 @@ public class SysNotificationServiceImpl implements ISysNotificationService
     @Transactional(rollbackFor = Exception.class)
     public void syncInternalWitnessPlan(Long planId)
     {
+        // 单条业务变更也走同一组即时规则，避免为接收人和提醒状态逐次往返。
+        if (planId != null)
+        {
+            syncInternalWitnessPlans(List.of(planId));
+            return;
+        }
         Set<Long> affected = sourceRecipients("WITNESS_ADVANCE_INTERNAL", "INTERNAL_WITNESS_PLAN", planId);
         affected.addAll(sourceRecipients("IWP_UNLINKED_NOTICE", "INTERNAL_WITNESS_PLAN", planId));
         affected.addAll(sourceRecipients("TODO_DUE_SOON", "INTERNAL_WITNESS_PLAN", planId));
@@ -489,14 +495,24 @@ public class SysNotificationServiceImpl implements ISysNotificationService
     @Transactional(rollbackFor = Exception.class)
     public void syncSupplierWitnessPlan(Long planId)
     {
-        Set<Long> affected = sourceRecipients("WITNESS_ADVANCE_SUPPLIER", "SUPPLIER_WITNESS_PLAN", planId);
-        affected.addAll(sourceRecipients("TODO_DUE_SOON", "SUPPLIER_WITNESS_PLAN", planId));
-        int changes = closeLegacySupplierAdvanceNotifications(planId)
-                + closeLegacyDueSoonBusinessNotifications(planId);
-        affected.addAll(sourceRecipients("WITNESS_ADVANCE_SUPPLIER", "SUPPLIER_WITNESS_PLAN", planId));
-        affected.addAll(sourceRecipients("TODO_DUE_SOON", "SUPPLIER_WITNESS_PLAN", planId));
-        Set<Long> attention = Collections.emptySet();
-        touchSourceUsers(changes, affected, attention);
+        // 原逻辑只关闭遗留规则；一次执行相同关闭语句并同步原接收人，不缓存或创建新业务提醒。
+        notificationMapper.syncSupplierPlanNotifications(planId, SysBusinessNotificationStatus.CANCELLED.getCode(),
+                SysBusinessNotificationStatus.openCodes());
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void syncSupervisionAgreements(List<Long> agreementIds)
+    {
+        if (agreementIds == null || agreementIds.isEmpty()) return;
+        List<Long> ids = agreementIds.stream().filter(java.util.Objects::nonNull).distinct().sorted().toList();
+        if (ids.isEmpty()) return;
+        // SQL 内通过 RETURNING 合并本次新旧通知，提醒状态立即使用同一事务中的实际结果。
+        notificationMapper.syncAgreementNotifications(ids, SysBusinessNotificationStatus.ACTIVE.getCode(),
+                READ_STATUS_UNREAD, SysBusinessNotificationStatus.closedCodes(),
+                SysBusinessNotificationStatus.RESOLVED.getCode(), SysBusinessNotificationStatus.openCodes(),
+                AGREEMENT_RISK_DECOMPOSE_STATUSES, AGREEMENT_REMIND_PENDING, AGREEMENT_REMIND_SENT,
+                AGREEMENT_REMIND_HANDLED);
     }
 
     @Override

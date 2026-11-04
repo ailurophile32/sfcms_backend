@@ -55,12 +55,18 @@
     </resultMap>
 
     <insert id="insertWorkflowMessage" useGeneratedKeys="true" keyProperty="messageId" keyColumn="message_id">
-        insert into sys_workflow_message(instance_id, config_id, form_key, business_id, business_no,
+        <!-- 单次取用原自增序列；首条消息的根ID与主键同时写入，回复仍保留既有根ID。 -->
+        with identity as materialized (
+            select nextval(pg_get_serial_sequence('sys_workflow_message', 'message_id')) as message_id
+        )
+        insert into sys_workflow_message(message_id, instance_id, config_id, form_key, business_id, business_no,
             node_round, node_index, node_code, node_name, sender_user_id, sender_user_name,
             root_message_id, reply_to_message_id, content, attachment_json, del_flag, create_by, create_time)
-        values(#{instanceId}, #{configId}, #{formKey}, #{businessId}, #{businessNo},
+        select identity.message_id, #{instanceId}, #{configId}, #{formKey}, #{businessId}, #{businessNo},
             #{nodeRound}, #{nodeIndex}, #{nodeCode}, #{nodeName}, #{senderUserId}, #{senderUserName},
-            #{rootMessageId}, #{replyToMessageId}, #{content}, #{attachmentJson}, #{delFlag}, #{createBy}, (date_trunc('second',clock_timestamp())::timestamp))
+            coalesce(#{rootMessageId}, identity.message_id), #{replyToMessageId}, #{content}, #{attachmentJson},
+            #{delFlag}, #{createBy}, (date_trunc('second',clock_timestamp())::timestamp)
+        from identity
     </insert>
 
     <update id="updateWorkflowMessageRoot">

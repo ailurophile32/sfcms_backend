@@ -64,6 +64,9 @@ public interface SysUserMapper
      */
     public SysUser selectUserByUserName(String userName);
 
+    /** 按本次导入涉及的账号批量读取当前用户，空集合不得扩大为全表查询。 */
+    List<SysUser> selectUsersByNames(@Param("userNames") List<String> userNames);
+
     /**
      * 通过用户ID查询用户
      * 

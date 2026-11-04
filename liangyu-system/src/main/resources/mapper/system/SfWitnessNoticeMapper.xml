@@ -66,6 +66,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <resultMap type="com.liangyu.system.domain.SfInternalWitnessPlan" id="CandidatePlanResult">
         <id property="planId" column="plan_id"/>
+        <result property="workflowInstanceId" column="workflow_instance_id"/>
         <result property="sourceType" column="source_type"/>
         <result property="batchId" column="batch_id"/>
         <result property="isNuclear" column="is_nuclear"/>
@@ -393,12 +394,17 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         inner join sf_witness_notice latest on latest.notice_id = summary.latest_notice_id
     </select>
 
-    <select id="selectLinkedNoticesByInternalPlanId" resultType="map">
+    <!-- 原单项查询与厂内计划详情共用筛选和排序。 -->
+    <sql id="linkedNoticesSql">
         select n.notice_id AS "noticeId", n.notice_no AS "noticeNo"
         from sf_witness_notice n
         where n.internal_plan_id = #{internalPlanId}
           and n.del_flag = '0'
         order by n.notice_id desc NULLS LAST
+    </sql>
+
+    <select id="selectLinkedNoticesByInternalPlanId" resultType="map">
+        <include refid="linkedNoticesSql"/>
     </select>
 
     <select id="selectActiveWitnessNoticeBySupplierPlanId" parameterType="Long" resultMap="SfWitnessNoticeResult">
@@ -433,7 +439,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </select>
 
     <select id="selectInternalWitnessPlanById" parameterType="Long" resultMap="CandidatePlanResult">
-        select p.plan_id, p.batch_id, p.source_type, p.is_nuclear, p.job_no, p.project_name, p.product_type, p.plan_basis, p.component_name,
+        select p.plan_id, p.workflow_instance_id, p.batch_id, p.source_type, p.is_nuclear, p.job_no, p.project_name, p.product_type, p.plan_basis, p.component_name,
                p.plan_process_value, p.plan_process_name, p.witness_point_value, p.witness_point_name,
                p.planned_witness_date, p.notice_work_days as notice_days, p.notice_date,
                p.owner_user_id, p.owner_name, p.plan_status, p.is_ab, p.work_area_value, p.work_area_name,
@@ -452,7 +458,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </select>
 
     <select id="selectInternalWitnessPlanByIdForUpdate" parameterType="Long" resultMap="CandidatePlanResult">
-        select p.plan_id, p.batch_id, p.source_type, p.is_nuclear, p.job_no, p.project_name, p.product_type, p.plan_basis, p.component_name,
+        select p.plan_id, p.workflow_instance_id, p.batch_id, p.source_type, p.is_nuclear, p.job_no, p.project_name, p.product_type, p.plan_basis, p.component_name,
                p.plan_process_value, p.plan_process_name, p.witness_point_value, p.witness_point_name,
                p.planned_witness_date, p.notice_work_days as notice_days, p.notice_date,
                p.owner_user_id, p.owner_name, p.plan_status, p.is_ab, p.work_area_value, p.work_area_name,
@@ -661,7 +667,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             update_time = date_trunc('second',clock_timestamp())::timestamp
         from jsonb_array_elements(cast(#{rowsJson} as jsonb)) p(value)
         where n.del_flag = '0' and n.notice_id = cast(p.value->>'noticeId' as bigint)
-        returning n.notice_id, n.update_time
+        returning n.notice_id, n.update_time, n.update_by, n.update_user_id
     </select>
 
 

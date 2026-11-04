@@ -12,6 +12,18 @@ import org.apache.ibatis.annotations.Param;
 /** 通知配置、业务通知和用户轻量版本的统一数据访问接口。 */
 public interface SysNotificationMapper
 {
+    /** 复用单协议规则，原子同步本批协议通知、提醒状态和受影响接收人的版本。 */
+    int syncAgreementNotifications(@Param("agreementIds") List<Long> agreementIds,
+            @Param("activeNotificationStatus") int activeNotificationStatus,
+            @Param("unreadReadStatus") int unreadReadStatus,
+            @Param("closedNotificationStatuses") List<Integer> closedNotificationStatuses,
+            @Param("resolvedNotificationStatus") int resolvedNotificationStatus,
+            @Param("openNotificationStatuses") List<Integer> openNotificationStatuses,
+            @Param("agreementRiskDecomposeStatuses") List<String> agreementRiskDecomposeStatuses,
+            @Param("agreementRemindPendingStatus") String agreementRemindPendingStatus,
+            @Param("agreementRemindSentStatus") String agreementRemindSentStatus,
+            @Param("agreementRemindHandledStatus") String agreementRemindHandledStatus);
+
     /** 同一批次在数据库内同步原五类通知规则，并原子刷新接收人的内容和公告版本。 */
     int syncInternalPlanNotifications(@Param("planIds") List<Long> planIds,
             @Param("activeNotificationStatus") int activeNotificationStatus,
@@ -64,6 +76,11 @@ public interface SysNotificationMapper
             @Param("deadlineStageNormal") int deadlineStageNormal);
 
     int ensureUserState(@Param("userId") Long userId);
+
+    /** 同步关闭原供方遗留提醒并一次刷新原范围接收人版本；不新增提醒或延后真实写入。 */
+    int syncSupplierPlanNotifications(@Param("businessId") Long businessId,
+            @Param("cancelledNotificationStatus") int cancelledNotificationStatus,
+            @Param("openNotificationStatuses") List<Integer> openNotificationStatuses);
 
     int touchUserState(@Param("userId") Long userId, @Param("attentionIncrement") int attentionIncrement);
 

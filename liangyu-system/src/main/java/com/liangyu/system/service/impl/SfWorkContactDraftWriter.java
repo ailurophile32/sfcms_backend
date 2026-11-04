@@ -55,12 +55,21 @@ public class SfWorkContactDraftWriter
     @Transactional(rollbackFor = Exception.class)
     public void insertDrafts(List<SfWorkContact> contacts, String operName)
     {
+        if (contacts.isEmpty()) return;
+        List<String> codes = formCodeService.nextCodes(BusinessFormKey.WORK_CONTACT.code(), contacts.size(), operName);
+        for (int index = 0; index < contacts.size(); index++)
+            prepareDraft(contacts.get(index), codes.get(index), operName);
+        List<SfWorkContact> inserted = workContactMapper.insertWorkContacts(contacts);
+        if (inserted.size() != contacts.size()) throw new ServiceException("工作联系单草稿导入失败，请重试");
+        // RETURNING 顺序不作为契约；使用稳定编号匹配真实主键，保留原有回填行为。
+        java.util.Map<String, Long> ids = new java.util.HashMap<>();
+        for (SfWorkContact contact : inserted) ids.put(contact.getContactNo(), contact.getContactId());
         for (SfWorkContact contact : contacts)
         {
-            if (prepareAndInsert(contact, operName) != 1)
-            {
+            Long id = ids.get(contact.getContactNo());
+            if (id == null)
                 throw new ServiceException("工作联系单草稿导入失败，请重试");
-            }
+            contact.setContactId(id);
         }
     }
 
@@ -71,11 +80,17 @@ public class SfWorkContactDraftWriter
      */
     private int prepareAndInsert(SfWorkContact contact, String operName)
     {
-        contact.setContactNo(formCodeService.nextCode(BusinessFormKey.WORK_CONTACT.code(), operName));
+        prepareDraft(contact, formCodeService.nextCode(BusinessFormKey.WORK_CONTACT.code(), operName), operName);
+        return workContactMapper.insertWorkContact(contact);
+    }
+
+    /** 单条与批量写入共用服务端字段，编号只能来自当前事务中的编码规则。 */
+    private void prepareDraft(SfWorkContact contact, String code, String operName)
+    {
+        contact.setContactNo(code);
         contact.setCreateBy(operName);
         contact.setUpdateBy(operName);
         contact.setDelFlag("0");
         contact.setRevision(0);
-        return workContactMapper.insertWorkContact(contact);
     }
 }

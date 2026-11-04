@@ -70,6 +70,9 @@ public interface SfSupervisionAgreementMapper
     List<SfSupervisionAgreement> selectSupervisionAgreementsByJobNo(
             @Param("factoryJobNoCapacity") String factoryJobNoCapacity);
 
+    /** 本次导入一次读取所涉工号的全部有效记录，保留历史重复数据的逐行拦截。 */
+    List<SfSupervisionAgreement> selectSupervisionAgreementsByJobNos(@Param("jobNos") Collection<String> jobNos);
+
     /** 按工号查询当前最新有效监造协议，供完成提醒读取负责人。 */
     SfSupervisionAgreement selectCurrentSupervisionAgreementByJobNo(
             @Param("factoryJobNoCapacity") String factoryJobNoCapacity);

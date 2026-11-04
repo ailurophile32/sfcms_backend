@@ -333,6 +333,19 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 		where u.user_name = #{userName} and u.del_flag = '0'
 	</select>
 
+    <!-- 保持单账号查询的角色和部门映射，仅合并本次导入的数据库往返。 -->
+    <select id="selectUsersByNames" resultMap="SysUserResult">
+        <include refid="selectUserVo"/>
+        where u.del_flag = '0'
+        <choose>
+            <when test="userNames != null and userNames.size() > 0">
+                and u.user_name in
+                <foreach collection="userNames" item="name" open="(" separator="," close=")">#{name}</foreach>
+            </when>
+            <otherwise>and 1 = 0</otherwise>
+        </choose>
+    </select>
+
 	<select id="selectUserById" parameterType="Long" resultMap="SysUserResult">
 		<include refid="selectUserVo"/>
 		where u.user_id = #{userId}

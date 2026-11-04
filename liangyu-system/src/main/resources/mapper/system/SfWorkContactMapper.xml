@@ -302,17 +302,31 @@
           and <include refid="workContactVisible" />
     </select>
 
-    <insert id="insertWorkContact" parameterType="com.liangyu.system.domain.SfWorkContact" useGeneratedKeys="true" keyProperty="contactId" keyColumn="contact_id">
-        insert into sf_work_contact(
+    <sql id="draftInsertColumns">
             contact_no, contact_scope, job_no, project_name, internal_plan_id, subject, problem_category,
             involves_factory_ncr, factory_ncr_no, involved_dept_json, supervision_opinion,
             feedback_attachment_json, del_flag, revision, remark, create_by, create_time, update_by, update_time
-        ) values (
+    </sql>
+
+    <insert id="insertWorkContact" parameterType="com.liangyu.system.domain.SfWorkContact" useGeneratedKeys="true" keyProperty="contactId" keyColumn="contact_id">
+        insert into sf_work_contact(<include refid="draftInsertColumns"/>) values (
             #{contactNo}, #{contactScope}, #{jobNo}, #{projectName}, #{internalPlanId}, #{subject}, #{problemCategory},
             #{involvesFactoryNcr}, #{factoryNcrNo}, #{involvedDeptJson}, #{supervisionOpinion},
             #{feedbackAttachmentJson}, #{delFlag}, #{revision}, #{remark}, #{createBy}, (date_trunc('second',clock_timestamp())::timestamp), #{updateBy}, (date_trunc('second',clock_timestamp())::timestamp)
         )
     </insert>
+
+    <!-- 编号已在同一业务事务中分配；约束、审计触发器和数据库时间与逐条插入保持一致。 -->
+    <select id="insertWorkContacts" resultMap="SfWorkContactResult" affectData="true" flushCache="true" useCache="false">
+        insert into sf_work_contact(<include refid="draftInsertColumns"/>) values
+        <foreach collection="rows" item="row" separator=",">
+            (#{row.contactNo}, #{row.contactScope}, #{row.jobNo}, #{row.projectName}, #{row.internalPlanId}, #{row.subject}, #{row.problemCategory},
+             #{row.involvesFactoryNcr}, #{row.factoryNcrNo}, #{row.involvedDeptJson}, #{row.supervisionOpinion},
+             #{row.feedbackAttachmentJson}, #{row.delFlag}, #{row.revision}, #{row.remark}, #{row.createBy},
+             (date_trunc('second',clock_timestamp())::timestamp), #{row.updateBy}, (date_trunc('second',clock_timestamp())::timestamp))
+        </foreach>
+        returning contact_id, contact_no
+    </select>
 
     <update id="updateWorkContact" parameterType="com.liangyu.system.domain.SfWorkContact">
         update sf_work_contact
@@ -492,12 +506,17 @@
         LIMIT #{pageSize} OFFSET #{offset}
     </select>
 
-    <select id="selectLinkedWorkContactsByInternalPlanId" resultType="map">
+    <!-- 原单项查询与厂内计划详情共用筛选和排序。 -->
+    <sql id="linkedWorkContactsSql">
         select c.contact_id AS "contactId", c.contact_no AS "contactNo"
         from sf_work_contact c
         where c.internal_plan_id = #{internalPlanId}
           and c.del_flag = '0'
         order by c.contact_id desc NULLS LAST
+    </sql>
+
+    <select id="selectLinkedWorkContactsByInternalPlanId" resultType="map">
+        <include refid="linkedWorkContactsSql"/>
     </select>
 
     <select id="selectContactCandidates" resultType="com.liangyu.system.domain.vo.SfWorkContactCandidate">

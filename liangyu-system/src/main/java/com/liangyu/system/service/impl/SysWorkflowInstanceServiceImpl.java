@@ -117,7 +117,8 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
 
     /** 整批详情和提交预览共用的调用内快照；写操作仍走原行锁和实时校验。 */
     private record WorkflowReadSnapshot(Set<Long> ids, Map<Long, SysWorkflowInstance> instances,
-            Map<Long, List<SysWorkflowTask>> tasks, Map<Long, List<SysWorkflowLog>> logs) { }
+            Map<Long, List<SysWorkflowTask>> tasks, Map<Long, List<SysWorkflowLog>> logs,
+            Map<Integer, Long> managers) { }
 
     private final ThreadLocal<WorkflowReadSnapshot> workflowReadSnapshot = new ThreadLocal<>();
 
@@ -130,6 +131,8 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         final List<SysWorkflowLog> logs = new ArrayList<>();
         final Set<Long> archiveInstances = new LinkedHashSet<>();
         final Map<Long, SysUser> operators = new LinkedHashMap<>();
+        final Map<Long, SysUser> messageUsers = new LinkedHashMap<>();
+        final Map<Integer, Map<Long, Boolean>> messageMenuPermissions = new LinkedHashMap<>();
         final Map<List<Long>, List<SysUser>> assigneeUsers = new LinkedHashMap<>();
         final Map<Long, List<SysWorkflowTask>> ccHistory = new LinkedHashMap<>();
         boolean runtimeContextLoaded;
@@ -145,11 +148,20 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     @Autowired
     private javax.sql.DataSource dataSource;
 
+    @Autowired
+    private com.liangyu.system.mapper.SysWorkflowTransitionMapper workflowTransitionMapper;
+
     /** 只预热序列化元数据，避免首个提交请求承担动态编码器初始化，不提前查询业务单据。 */
     @jakarta.annotation.PostConstruct
     public void initializeBatchSerialization()
     {
         com.liangyu.system.utils.BatchWriteJson.initialize();
+        // 只建立字段解码元数据，避免首个详情承担动态读取器生成；不读取或保留业务记录。
+        JSON.parseObject("{}", SysWorkflowInstance.class, com.alibaba.fastjson2.JSONReader.Feature.SupportSmartMatch);
+        JSON.parseObject("{}", SysWorkflowTask.class, com.alibaba.fastjson2.JSONReader.Feature.SupportSmartMatch);
+        JSON.parseObject("{}", SysWorkflowLog.class, com.alibaba.fastjson2.JSONReader.Feature.SupportSmartMatch);
+        JSON.parseObject("{}", com.liangyu.system.domain.SfDictData.class,
+                com.alibaba.fastjson2.JSONReader.Feature.SupportSmartMatch);
         // 仅准备稳定的 SQL 结构，建立 MyBatis 绑定与 Druid 解析缓存；不执行 SQL、不读取业务数据。
         Map<String, Object> params = new LinkedHashMap<>();
         params.put("rows", List.of());
@@ -158,12 +170,18 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         params.put("openNotificationStatuses", com.liangyu.system.enums.SysBusinessNotificationStatus.openCodes());
         params.put("internalAdvancePlanStatuses", List.of(com.liangyu.system.enums.SfInternalWitnessPlanStatus.NOTICE_READY.getCode()));
         params.put("updateBy", "startup");
+        params.put("instanceIds", List.of(0L));
+        params.put("tasks", List.of(new SysWorkflowTask()));
+        params.put("instances", List.of(new SysWorkflowInstance()));
+        params.put("insertedTasks", List.of(new SysWorkflowTask()));
+        params.put("logs", List.of(new SysWorkflowLog()));
         try (java.sql.Connection connection = dataSource.getConnection())
         {
             for (String statement : List.of("SfWitnessNoticeMapper.updateWitnessNotices",
                     "SysWorkflowInstanceMapper.updateWorkflowInstances", "SysWorkflowTaskMapper.updateWorkflowTasks",
                     "SysWorkflowLogMapper.insertWorkflowLogs", "SfWitnessNoticeMapper.reconcileInternalPlanNotices",
-                    "SysNotificationMapper.syncInternalPlanNotifications"))
+                    "SysNotificationMapper.syncInternalPlanNotifications", "SysWorkflowInstanceMapper.selectWorkflowReadContext",
+                    "SysWorkflowTransitionMapper.applyChanges", "SfInternalWitnessPlanMapper.selectDetailReadContext"))
             {
                 String sql = sqlSessionFactory.getConfiguration().getMappedStatement("com.liangyu.system.mapper." + statement)
                         .getBoundSql(params).getSql();
@@ -171,6 +189,16 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             }
         }
         catch (java.sql.SQLException error) { throw new IllegalStateException("批量 SQL 初始化失败", error); }
+    }
+
+    /** 退出上下文时释放序列化与 OGNL 反射元数据，避免热重启保留旧业务类；不涉及业务结果。 */
+    @jakarta.annotation.PreDestroy
+    public void releaseSerializationMetadata()
+    {
+        ClassLoader owner = SysWorkflowInstanceServiceImpl.class.getClassLoader();
+        com.alibaba.fastjson2.JSONFactory.getDefaultObjectReaderProvider().cleanup(owner);
+        com.alibaba.fastjson2.JSONFactory.getDefaultObjectWriterProvider().cleanup(owner);
+        org.apache.ibatis.ognl.OgnlRuntime.clearAdditionalCache();
     }
 
     @Autowired
@@ -238,32 +266,51 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     {
         List<Long> ids = instanceIds.stream().filter(Objects::nonNull).distinct().toList();
         if (ids.isEmpty()) return read.get();
+        // 数据来自当前 SQL 快照；JSON 只承载查询结果，字段与原 Mapper 保持同源。
+        JSONObject context = JSON.parseObject(workflowInstanceMapper.selectWorkflowReadContext(ids));
         Map<Long, SysWorkflowInstance> instances = new LinkedHashMap<>();
-        for (SysWorkflowInstance instance : workflowInstanceMapper.selectWorkflowInstancesByIds(ids))
+        for (SysWorkflowInstance instance : JSON.parseArray(context.getJSONArray("instances").toJSONString(),
+                SysWorkflowInstance.class, com.alibaba.fastjson2.JSONReader.Feature.SupportSmartMatch))
             instances.put(instance.getInstanceId(), instance);
         Map<Long, List<SysWorkflowTask>> tasks = new LinkedHashMap<>();
-        for (SysWorkflowTask task : workflowTaskMapper.selectWorkflowTaskHistoryByInstanceIds(ids))
+        for (SysWorkflowTask task : JSON.parseArray(context.getJSONArray("tasks").toJSONString(),
+                SysWorkflowTask.class, com.alibaba.fastjson2.JSONReader.Feature.SupportSmartMatch))
             tasks.computeIfAbsent(task.getInstanceId(), key -> new ArrayList<>()).add(task);
         Map<Long, List<SysWorkflowLog>> logs = new LinkedHashMap<>();
-        // 未配置撤回的节点无需读取日志；其余节点继续由原撤回判权逐条核验。
-        List<Long> withdrawIds = instances.values().stream().filter(instance -> {
-            int index = instance.getCurrentNodeIndex() == null ? 0 : instance.getCurrentNodeIndex();
-            JSONArray nodes = readNodes(instance.getConfigSnapshot());
-            return Integer.valueOf(WorkflowInstanceStatus.RUNNING.getCode()).equals(instance.getInstanceStatus())
-                    && index > 0 && index < nodes.size() && instance.getCurrentNodeRound() != null
-                    && instance.getCurrentNodeRound() > 1 && hasAction(nodes.getJSONObject(index), WORKFLOW_ACTION_WITHDRAW);
-        }).map(SysWorkflowInstance::getInstanceId).toList();
-        if (!withdrawIds.isEmpty())
-            for (SysWorkflowLog log : workflowLogMapper.selectWorkflowLogsByInstanceIds(withdrawIds))
-                logs.computeIfAbsent(log.getInstanceId(), key -> new ArrayList<>()).add(log);
+        for (SysWorkflowLog log : JSON.parseArray(context.getJSONArray("logs").toJSONString(),
+                SysWorkflowLog.class, com.alibaba.fastjson2.JSONReader.Feature.SupportSmartMatch))
+            logs.computeIfAbsent(log.getInstanceId(), key -> new ArrayList<>()).add(log);
+        Map<Integer, Long> managers = new LinkedHashMap<>();
+        for (Object value : context.getJSONArray("managers"))
+        {
+            JSONObject manager = (JSONObject) value;
+            managers.put(manager.getInteger("formKey"), manager.getLong("userId"));
+        }
         WorkflowReadSnapshot previous = workflowReadSnapshot.get();
-        workflowReadSnapshot.set(new WorkflowReadSnapshot(new LinkedHashSet<>(ids), instances, tasks, logs));
+        workflowReadSnapshot.set(new WorkflowReadSnapshot(new LinkedHashSet<>(ids), instances, tasks, logs, managers));
         try { return read.get(); }
         finally
         {
             if (previous == null) workflowReadSnapshot.remove();
             else workflowReadSnapshot.set(previous);
         }
+    }
+
+    /** 复用既有事务内写入上下文，不替代业务权限校验；草稿首次启动保留原创建路径。 */
+    @Override
+    public <T> T withLockedWorkflowInstance(Integer formKey, Long instanceId, Long userId,
+            java.util.function.Supplier<T> write)
+    {
+        if (instanceId == null || !org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive())
+            return write.get();
+        SysWorkflowInstance instance = requireLocked(instanceId);
+        if (!Objects.equals(requireFormKey(formKey), normalizeInstanceFormKey(instance)))
+            throw new ServiceException("流程实例不属于当前表单");
+        if (workflowWriteBatch.get() != null) return write.get();
+        // 重启会替换冻结事实；继续使用原有路径，不能复用旧实例的待办快照。
+        if (!Integer.valueOf(WorkflowInstanceStatus.RUNNING.getCode()).equals(instance.getInstanceStatus()))
+            return write.get();
+        return writeLockedWorkflowChanges(Map.of(instanceId, instance), userId, write);
     }
 
     @Override
@@ -278,17 +325,48 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         if (!org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()
                 || !com.liangyu.system.utils.WitnessNoticeBatchContext.active() || workflowWriteBatch.get() != null)
             throw new IllegalStateException("整批流程写入必须位于已锁定通知批次的独立事务上下文内");
+        return withLockedFormWorkflowBatch(BusinessFormKey.WITNESS_NOTICE, instanceIds, userId, write);
+    }
+
+    /** 厂内计划仅在业务整批锁定后共用现有集中写入；不替代逐单节点、人员和动作校验。 */
+    @Override
+    public <T> T withInternalWitnessPlanWriteBatch(List<Long> instanceIds, Long userId,
+            java.util.function.Supplier<T> write)
+    {
+        if (!org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()
+                || !com.liangyu.system.utils.WitnessNoticeBatchContext.active() || workflowWriteBatch.get() != null)
+            throw new IllegalStateException("厂内计划整批写入必须位于已锁定业务批次的事务上下文内");
+        return withLockedFormWorkflowBatch(BusinessFormKey.INTERNAL_WITNESS_PLAN, instanceIds, userId, write);
+    }
+
+    /** 两个业务入口保留各自的上下文门禁，仅共用按表单复核后的实例锁定和集中写入。 */
+    private <T> T withLockedFormWorkflowBatch(BusinessFormKey form, List<Long> instanceIds, Long userId,
+            java.util.function.Supplier<T> write)
+    {
         List<Long> ids = instanceIds.stream().filter(Objects::nonNull).distinct().sorted().toList();
         // 首次启动仍沿用原创建路径；已有实例的普通推进、会签和办结使用相同锁定事实。
         if (ids.isEmpty()) return write.get();
         Map<Long, SysWorkflowInstance> instances = new LinkedHashMap<>();
         for (SysWorkflowInstance instance : workflowInstanceMapper.selectWorkflowInstancesByIdsForUpdate(ids))
         {
-            if (!BusinessFormKey.WITNESS_NOTICE.code().equals(instance.getFormKey()))
-                throw new ServiceException("整批通知的流程实例与业务表单不匹配");
+            if (!form.code().equals(instance.getFormKey()))
+                throw new ServiceException(form == BusinessFormKey.WITNESS_NOTICE
+                        ? "整批通知的流程实例与业务表单不匹配" : "厂内计划批次的流程实例与业务表单不匹配");
             instances.put(instance.getInstanceId(), instance);
         }
         if (instances.size() != ids.size()) throw new ServiceException("流程实例不存在");
+        // 历史取消实例的重启仍执行原创建/重启路径，不把新实例写入收进旧实例的上下文。
+        if (form == BusinessFormKey.INTERNAL_WITNESS_PLAN && instances.values().stream()
+                .anyMatch(instance -> !Integer.valueOf(WorkflowInstanceStatus.RUNNING.getCode()).equals(instance.getInstanceStatus())))
+            return write.get();
+        return writeLockedWorkflowChanges(instances, userId, write);
+    }
+
+    /** 已持有实例行锁时复用现有集中写入逻辑；回调仍执行原节点、任务和办理人复验。 */
+    private <T> T writeLockedWorkflowChanges(Map<Long, SysWorkflowInstance> instances, Long userId,
+            java.util.function.Supplier<T> write)
+    {
+        List<Long> ids = new ArrayList<>(instances.keySet());
         Map<Long, List<SysWorkflowTask>> tasks = new LinkedHashMap<>();
         for (SysWorkflowTask task : workflowTaskMapper.selectWorkflowTasksByInstanceIdsForUpdate(ids))
             tasks.computeIfAbsent(task.getInstanceId(), key -> new ArrayList<>()).add(task);
@@ -296,7 +374,8 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         WorkflowWriteBatch changes = new WorkflowWriteBatch();
         if (userId != null)
         {
-            String encoded = workflowInstanceMapper.selectSubmitRuntimeContext(BusinessFormKey.WITNESS_NOTICE.code(), userId);
+            String encoded = workflowInstanceMapper.selectSubmitRuntimeContext(
+                    normalizeInstanceFormKey(instances.values().iterator().next()), userId);
             if (encoded != null)
             {
                 JSONObject context = JSON.parseObject(encoded);
@@ -316,13 +395,10 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         if (!ccIds.isEmpty())
             for (SysWorkflowTask task : workflowTaskMapper.selectCcNotificationHistoryByInstanceIds(ccIds, RECORD_TYPE_CC_NOTICE))
                 changes.ccHistory.computeIfAbsent(task.getInstanceId(), key -> new ArrayList<>()).add(task);
-        List<Long> finishedCcIds = instances.values().stream()
-                .filter(instance -> hasConfiguredCc(readNodes(instance.getConfigSnapshot()), WorkflowCcTiming.FLOW_FINISHED))
-                .map(SysWorkflowInstance::getInstanceId).toList();
-        if (!finishedCcIds.isEmpty())
-            for (SysWorkflowLog log : workflowLogMapper.selectWorkflowLogsByInstanceIds(finishedCcIds))
-                historyLogs.computeIfAbsent(log.getInstanceId(), key -> new ArrayList<>()).add(log);
-        workflowReadSnapshot.set(new WorkflowReadSnapshot(new LinkedHashSet<>(ids), instances, tasks, historyLogs));
+        // 撤回和历史办理人判定也依赖推进日志，不能仅在配置办结抄送时加载。
+        for (SysWorkflowLog log : workflowLogMapper.selectWorkflowLogsByInstanceIds(ids))
+            historyLogs.computeIfAbsent(log.getInstanceId(), key -> new ArrayList<>()).add(log);
+        workflowReadSnapshot.set(new WorkflowReadSnapshot(new LinkedHashSet<>(ids), instances, tasks, historyLogs, Map.of()));
         workflowWriteBatch.set(changes);
         try
         {
@@ -346,11 +422,12 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             throw new IllegalStateException("只能在当前整批事务中刷新流程变更");
         if (changes.tasks.isEmpty() && changes.instances.isEmpty() && changes.insertedTasks.isEmpty()
                 && changes.logs.isEmpty() && changes.archiveInstances.isEmpty()) return;
-        // 先写已办理/取消任务，再写新待办；任务、日志和业务单仍由外层事务一次提交。
-        if (!changes.tasks.isEmpty()) workflowTaskMapper.updateWorkflowTasks(new ArrayList<>(changes.tasks.values()));
-        if (!changes.instances.isEmpty()) workflowInstanceMapper.updateWorkflowInstances(new ArrayList<>(changes.instances.values()));
-        if (!changes.insertedTasks.isEmpty()) workflowTaskMapper.insertWorkflowTasks(new ArrayList<>(changes.insertedTasks));
-        if (!changes.logs.isEmpty()) workflowLogMapper.insertWorkflowLogs(new ArrayList<>(changes.logs));
+        // 既有任务和新待办属于不同主键；同一语句写入，业务事务仍在全部校验后一次提交。
+        if (!changes.tasks.isEmpty() || !changes.instances.isEmpty() || !changes.insertedTasks.isEmpty()
+                || !changes.logs.isEmpty())
+            workflowTransitionMapper.applyChanges(new ArrayList<>(changes.tasks.values()),
+                    new ArrayList<>(changes.instances.values()), new ArrayList<>(changes.insertedTasks),
+                    new ArrayList<>(changes.logs));
         if (!changes.archiveInstances.isEmpty())
             workflowMessageMapper.archivePendingRecipientsByInstanceIds(new ArrayList<>(changes.archiveInstances));
         changes.tasks.clear(); changes.instances.clear(); changes.insertedTasks.clear();
@@ -413,6 +490,33 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         WorkflowWriteBatch changes = workflowWriteBatch.get();
         return changes == null ? userMapper.selectWorkflowAssignees(userIds)
                 : changes.assigneeUsers.computeIfAbsent(List.copyOf(userIds), userMapper::selectWorkflowAssignees);
+    }
+
+    /** 仅复用本次持锁事务读取的身份，跨请求仍读取当前用户状态及角色。 */
+    private SysUser selectOperationUser(Long userId)
+    {
+        WorkflowWriteBatch changes = workflowWriteBatch.get();
+        // 审计用 operator 摘要不含角色，不能用于菜单授权；消息身份必须首次读取完整当前角色。
+        return changes == null ? userMapper.selectUserById(userId)
+                : changes.messageUsers.computeIfAbsent(userId, userMapper::selectUserById);
+    }
+
+    /** 转办比较本轮所有办理记录，包含已办和新建任务，不能只比较待办。 */
+    private List<SysWorkflowTask> selectCurrentRoundTasks(SysWorkflowInstance instance)
+    {
+        return selectCurrentRoundTasks(instance, RECORD_TYPE_TASK);
+    }
+
+    /** 完整轮次筛选与 Mapper 一致，协填通知仍保持独立记录类型，不成为流程办理人。 */
+    private List<SysWorkflowTask> selectCurrentRoundTasks(SysWorkflowInstance instance, int recordType)
+    {
+        WorkflowReadSnapshot snapshot = workflowReadSnapshot.get();
+        return snapshot != null && snapshot.ids().contains(instance.getInstanceId())
+                ? snapshot.tasks().getOrDefault(instance.getInstanceId(), List.of()).stream()
+                        .filter(task -> Objects.equals(task.getNodeRound(), instance.getCurrentNodeRound())
+                                && Integer.valueOf(recordType).equals(task.getRecordType())).toList()
+                : workflowTaskMapper.selectWorkflowTasksByRound(instance.getInstanceId(),
+                        instance.getCurrentNodeRound(), recordType);
     }
 
     @Override
@@ -621,7 +725,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         }
         WorkflowReadSnapshot previous = workflowReadSnapshot.get();
         // 此视图仅用于本页办理资格；不读取撤回日志、他人待办或整段历史，结束后立即清理。
-        workflowReadSnapshot.set(new WorkflowReadSnapshot(new LinkedHashSet<>(ids), instances, tasks, new LinkedHashMap<>()));
+        workflowReadSnapshot.set(new WorkflowReadSnapshot(new LinkedHashSet<>(ids), instances, tasks, new LinkedHashMap<>(), Map.of()));
         try
         {
             for (T row : rows)
@@ -732,6 +836,9 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             return false;
         }
         formKey = requireFormKey(formKey);
+        WorkflowReadSnapshot snapshot = workflowReadSnapshot.get();
+        if (snapshot != null && snapshot.managers().containsKey(formKey))
+            return userId.equals(snapshot.managers().get(formKey));
         WorkflowWriteBatch changes = workflowWriteBatch.get();
         if (changes != null && changes.runtimeContextLoaded && BusinessFormKey.WITNESS_NOTICE.code().equals(formKey))
             return userId.equals(changes.managerUserId);
@@ -1213,12 +1320,10 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             throw new ServiceException("通知人员不能为空");
         }
         boolean rcaAssistNotice = isRcaAssistNotice(instance, actionCode);
-        List<SysWorkflowTask> existing = new ArrayList<>(safeTasks(workflowTaskMapper.selectWorkflowTasksByRound(
-                instanceId, instance.getCurrentNodeRound(), RECORD_TYPE_CC_NOTICE)));
+        List<SysWorkflowTask> existing = new ArrayList<>(safeTasks(selectCurrentRoundTasks(instance, RECORD_TYPE_CC_NOTICE)));
         if (rcaAssistNotice)
         {
-            existing.addAll(safeTasks(workflowTaskMapper.selectWorkflowTasksByRound(
-                    instanceId, instance.getCurrentNodeRound(), RECORD_TYPE_TASK)));
+            existing.addAll(safeTasks(selectCurrentRoundTasks(instance, RECORD_TYPE_TASK)));
         }
         Map<Long, SysWorkflowTask> reusableTasks = new LinkedHashMap<>();
         if (existing != null)
@@ -1587,8 +1692,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         SysWorkflowTask source = requirePendingTask(instance, operatorUserId);
         if (isRcaDynamicPersonalTask(instance, source))
             throw new ServiceException("RCA 动态分析人或措施执行人必须本人填报，不能转办");
-        for (SysWorkflowTask task : workflowTaskMapper.selectWorkflowTasksByRound(
-                instanceId, instance.getCurrentNodeRound(), RECORD_TYPE_TASK))
+        for (SysWorkflowTask task : selectCurrentRoundTasks(instance))
         {
             if (targetUserId.equals(task.getAssigneeUserId()))
                 throw new ServiceException("目标用户已参与当前节点本轮办理，不能重复转办");
@@ -1596,7 +1700,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         List<SysUser> users = selectWorkflowAssigneeUsers(List.of(targetUserId));
         if (users == null || users.size() != 1) throw new ServiceException("转办目标用户不存在、停用或已删除");
         SysUser target = users.get(0);
-        String sourceDisplayName = transferDisplayName(userMapper.selectUserById(operatorUserId), operatorUserId);
+        String sourceDisplayName = transferDisplayName(selectOperationUser(operatorUserId), operatorUserId);
         String targetDisplayName = transferDisplayName(target, targetUserId);
         String normalizedOpinion = normalizeOpinion(opinion);
         source.setTaskStatus(WorkflowTaskStatus.DONE.getCode());
@@ -2248,6 +2352,14 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             throw new ServiceException("驳回意见不能为空");
         }
         SysWorkflowInstance instance = requireLocked(instanceId);
+        if (workflowWriteBatch.get() == null
+                && org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive())
+        {
+            String requestedAction = action;
+            return writeLockedWorkflowChanges(Map.of(instanceId, instance), operatorUserId,
+                    () -> rollbackWorkflowInstance(instanceId, expectedNodeIndex, targetNodeIndex, requestedAction,
+                            operatorUserId, operator, opinion, updateBy));
+        }
         requireExpectedNode(instance, expectedNodeIndex);
         if (!Integer.valueOf(WorkflowInstanceStatus.RUNNING.getCode()).equals(instance.getInstanceStatus()))
         {
@@ -2314,6 +2426,13 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             throw new ServiceException("回退原因不能为空");
         }
         SysWorkflowInstance instance = requireLocked(instanceId);
+        if (workflowWriteBatch.get() == null
+                && org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive())
+        {
+            return writeLockedWorkflowChanges(Map.of(instanceId, instance), operatorUserId,
+                    () -> rollbackWorkflowInstance(instanceId, expectedNodeIndex, targetNodeCode,
+                            operatorUserId, operator, opinion, updateBy));
+        }
         requireExpectedNode(instance, expectedNodeIndex);
         if (!Integer.valueOf(WorkflowInstanceStatus.RUNNING.getCode()).equals(instance.getInstanceStatus()))
         {
@@ -2651,9 +2770,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         {
             throw new ServiceException("\u5f53\u524d\u8282\u70b9\u672a\u914d\u7f6e\u6c9f\u901a\u6309\u94ae");
         }
-        SysWorkflowTask task = workflowTaskMapper.selectPendingWorkflowTask(instance.getInstanceId(),
-                instance.getCurrentNodeRound(), operatorUserId, RECORD_TYPE_TASK,
-                WorkflowTaskStatus.PENDING.getCode(), NOTIFY_STATUS_ACTIVE);
+        SysWorkflowTask task = selectRawPendingTask(instance, operatorUserId);
         requireWorkflowMenuView(instance, operatorUserId);
         String normalizedContent = normalizeMessageContent(content);
         // 接收人授权必须先于任何消息写入，不能借本次消息自动获得查看权限。
@@ -2687,7 +2804,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         message.setNodeName(instance.getCurrentNodeName());
         message.setSenderUserId(operatorUserId);
         message.setSenderUserName(StringUtils.defaultIfEmpty(
-                displayUserName(userMapper.selectUserById(operatorUserId)), trim(operator)));
+                displayUserName(selectOperationUser(operatorUserId)), trim(operator)));
         message.setRootMessageId(replyToMessage == null ? null : effectiveRootMessageId(replyToMessage));
         message.setReplyToMessageId(replyToMessage == null ? null : replyToMessage.getMessageId());
         message.setContent(normalizedContent);
@@ -2697,8 +2814,8 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         workflowMessageMapper.insertWorkflowMessage(message);
         if (message.getRootMessageId() == null)
         {
+            // Mapper 已在插入时原子写入根ID，返回对象同步数据库事实。
             message.setRootMessageId(message.getMessageId());
-            workflowMessageMapper.updateWorkflowMessageRoot(message.getMessageId(), message.getRootMessageId());
         }
 
         List<SysWorkflowMessageRecipient> rows = new ArrayList<>();
@@ -2804,7 +2921,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     private void requireWorkflowMenuView(SysWorkflowInstance instance, Long userId)
     {
         if (!canViewWorkflowMenu(normalizeInstanceFormKey(instance),
-                userId == null ? null : userMapper.selectUserById(userId)))
+                userId == null ? null : selectOperationUser(userId)))
             throw new ServiceException("当前用户没有该流程所在菜单的查看权限");
     }
 
@@ -2812,6 +2929,16 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     private boolean canViewWorkflowMenu(Integer formKey, SysUser user)
     {
         if (!isActiveMessageUser(user)) return false;
+        WorkflowWriteBatch changes = workflowWriteBatch.get();
+        if (changes == null) return readWorkflowMenuPermission(formKey, user);
+        // 同表单查看权限只依赖当前身份及本次锁定的既有参与事实；发送前校验，新消息不授予权限。
+        return changes.messageMenuPermissions.computeIfAbsent(formKey, key -> new LinkedHashMap<>())
+                .computeIfAbsent(user.getUserId(), key -> readWorkflowMenuPermission(formKey, user));
+    }
+
+    /** 保留原菜单、角色和动态参与权限口径。 */
+    private boolean readWorkflowMenuPermission(Integer formKey, SysUser user)
+    {
         BusinessFormKey form = BusinessFormKey.fromCode(formKey);
         SysMenu menu = form == null || form.legacyMenuId() == null ? null
                 : menuService.selectMenuById(form.legacyMenuId());
@@ -2871,7 +2998,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         List<String> invalidNames = new ArrayList<>();
         for (Long userId : new LinkedHashSet<>(recipientUserIds))
         {
-            SysUser user = userMapper.selectUserById(userId);
+            SysUser user = selectOperationUser(userId);
             if (!canViewWorkflowMenu(formKey, user))
             {
                 invalidUserIds.add(userId);
@@ -3194,9 +3321,10 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         if (instance == null || instance.getInstanceId() == null || changes == null || changes.isEmpty()) return;
         if (!Integer.valueOf(WorkflowInstanceStatus.RUNNING.getCode()).equals(instance.getInstanceStatus())) return;
         // 协填人员只有通知记录没有真实待办，查不到任务时按实例当前节点落日志，仍保留操作人和字段明细。
-        SysWorkflowTask task = workflowTaskMapper.selectPendingWorkflowTask(instance.getInstanceId(),
-                instance.getCurrentNodeRound(), operatorUserId, RECORD_TYPE_TASK,
-                WorkflowTaskStatus.PENDING.getCode(), NOTIFY_STATUS_ACTIVE);
+        SysWorkflowTask task = workflowWriteBatch.get() != null ? selectPendingTask(instance, operatorUserId)
+                : workflowTaskMapper.selectPendingWorkflowTask(instance.getInstanceId(),
+                        instance.getCurrentNodeRound(), operatorUserId, RECORD_TYPE_TASK,
+                        WorkflowTaskStatus.PENDING.getCode(), NOTIFY_STATUS_ACTIVE);
         JSONObject detail = new JSONObject();
         detail.put("source", source);
         detail.put("changes", changes);
@@ -3354,7 +3482,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         List<SysUser> users = new ArrayList<>();
         for (Long userId : userIds)
         {
-            SysUser user = userMapper.selectUserById(userId);
+            SysUser user = selectOperationUser(userId);
             if (!isActiveMessageUser(user))
             {
                 throw new ServiceException("\u7559\u8a00\u5bf9\u8c61\u4e0d\u5b58\u5728\u6216\u5df2\u505c\u7528\uff1a" + userId);
@@ -3809,7 +3937,10 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         if (operatorType != 0) return null;
         if (operatorUserId != null)
         {
-            return workflowUserById(operatorUserId);
+            // 日志只需本次权威读取的账号/昵称；菜单授权仍独立读取含角色的完整身份。
+            WorkflowWriteBatch changes = workflowWriteBatch.get();
+            SysUser auditIdentity = changes == null ? null : changes.operators.get(operatorUserId);
+            return auditIdentity == null ? workflowUserById(operatorUserId) : auditIdentity;
         }
         String userName = trim(operator);
         return StringUtils.isEmpty(userName) ? null : userMapper.selectUserByUserName(userName);
@@ -3819,8 +3950,9 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     private SysUser workflowUserById(Long userId)
     {
         WorkflowWriteBatch changes = workflowWriteBatch.get();
+        // 审计用 operator 摘要不含角色，不能用于菜单授权；消息身份必须首次读取完整当前角色。
         return changes == null ? userMapper.selectUserById(userId)
-                : changes.operators.computeIfAbsent(userId, userMapper::selectUserById);
+                : changes.messageUsers.computeIfAbsent(userId, userMapper::selectUserById);
     }
 
     /** 流程日志持久化账号；昵称仅在查询响应阶段解析，避免身份字段随昵称变化。 */

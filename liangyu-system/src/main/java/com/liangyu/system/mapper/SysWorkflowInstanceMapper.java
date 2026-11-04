@@ -16,6 +16,9 @@ public interface SysWorkflowInstanceMapper
     /** 同次整批详情集中读取实例，仍按原规则过滤逻辑删除。 */
     List<SysWorkflowInstance> selectWorkflowInstancesByIds(@Param("instanceIds") List<Long> instanceIds);
 
+    /** 一次读取本次详情所需实例、任务、撤回历史及当前管理员，不跨请求复用。 */
+    String selectWorkflowReadContext(@Param("instanceIds") List<Long> instanceIds);
+
     /** 按固定实例顺序锁定整批，后续只能在当前事务内复用这些可写对象。 */
     List<SysWorkflowInstance> selectWorkflowInstancesByIdsForUpdate(@Param("instanceIds") List<Long> instanceIds);
 

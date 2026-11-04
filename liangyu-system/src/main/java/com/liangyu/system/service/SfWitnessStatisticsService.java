@@ -339,8 +339,9 @@ public class SfWitnessStatisticsService
                 ? SfInternalWitnessResult.SKIPPED
                 : SfInternalWitnessResult.fromCode(plan.getWitnessResult());
         // 行按通知ID倒序，取最新有效通知的产品分类；无通知的计划没有分类来源，归入未分类。
-        Integer productClass = rows.stream().filter(row -> row.getNoticeId() != null)
-                .map(SfWitnessStatisticsRow::getProductClass).findFirst().orElse(null);
+        SfWitnessStatisticsRow latest = rows.stream().filter(row -> row.getNoticeId() != null).findFirst().orElse(null);
+        // 最新通知未分类时保留 null；不能筛掉空分类再借用旧通知的值。
+        Integer productClass = latest == null ? null : latest.getProductClass();
         SfWitnessProductClass resolvedClass = SfWitnessProductClass.fromCode(productClass);
         return new Detail(plan.getPlanId(), plan.getJobNo(), plan.getProjectName(), plan.getComponentName(),
                 plan.getWitnessPoint(), result == null ? plan.getWitnessResult() : result.getCode(),

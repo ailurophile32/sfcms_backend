@@ -40,6 +40,7 @@ import com.liangyu.system.mapper.SysUserMapper;
 import com.liangyu.system.mapper.SysUserRoleMapper;
 import com.liangyu.system.service.ISfDictDataService;
 import com.liangyu.system.service.ISysDeptService;
+import com.liangyu.system.service.ISysRoleService;
 import com.liangyu.system.service.ISysUserService;
 import com.liangyu.system.utils.OptionSearchUtils;
 
@@ -74,6 +75,9 @@ public class SysUserServiceImpl implements ISysUserService
 
     @Autowired
     private ISysDeptService deptService;
+
+    @Autowired
+    private ISysRoleService roleService;
 
     @Autowired
     private ISfDictDataService dictDataService;
@@ -523,6 +527,13 @@ public class SysUserServiceImpl implements ISysUserService
         return userMapper.selectUserByUserName(userName);
     }
 
+    /** 批量读取导入账号，独立调用及每次导入都会重新访问数据库。 */
+    @Override
+    public List<SysUser> selectUsersByNames(List<String> userNames)
+    {
+        return CollectionUtils.isEmpty(userNames) ? List.of() : userMapper.selectUsersByNames(userNames);
+    }
+
     /**
      * 通过用户ID查询用户
      * 
@@ -908,7 +919,23 @@ public class SysUserServiceImpl implements ISysUserService
         }
         int successNum = 0;
         int failureNum = 0;
-        SysUser operator = userMapper.selectUserByUserName(operName);
+        // 写入事务内重新读取，不复用控制器预校验时的数据，避免两阶段之间的变更被遗漏。
+        List<String> accountNames = userList.stream().filter(java.util.Objects::nonNull)
+                .map(SysUser::getUserName).filter(java.util.Objects::nonNull)
+                .collect(Collectors.toCollection(ArrayList::new));
+        accountNames.add(operName);
+        Map<String, SysUser> existingUsers = selectUsersByNames(accountNames.stream().distinct().toList()).stream()
+                .collect(Collectors.toMap(SysUser::getUserName, Function.identity(), (first, second) -> first,
+                        LinkedHashMap::new));
+        SysUser operator = existingUsers.get(operName);
+        // Excel 的“角色”是展示名称，必须解析为当前操作者有权分配的稳定角色 ID。
+        // 不接受未知、停用或重名角色；不通过默认角色兜底授予权限。
+        boolean hasRoleNames = userList.stream().filter(java.util.Objects::nonNull)
+                .anyMatch(user -> StringUtils.isNotBlank(user.getRoleName()));
+        Map<String, List<SysRole>> importRoles = hasRoleNames
+                ? roleService.selectRoleList(new SysRole()).stream()
+                        .collect(Collectors.groupingBy(SysRole::getRoleName))
+                : Map.of();
         String operatorName = operator == null
                 ? operName : StringUtils.defaultIfEmpty(operator.getNickName(), operName);
         Long operatorId = operator == null ? null : operator.getUserId();
@@ -924,7 +951,17 @@ public class SysUserServiceImpl implements ISysUserService
             try
             {
                 // 验证是否存在这个用户
-                SysUser u = userMapper.selectUserByUserName(user.getUserName());
+                SysUser u = existingUsers.get(user.getUserName());
+                Long[] importedRoleIds = resolveImportedRoleIds(user.getRoleName(), importRoles);
+                user.setRoleIds(importedRoleIds);
+                // 外部用户的公司/部门是独立业务字段，不能只停留在 Excel 展示属性中。
+                if ("01".equals(user.getUserType()))
+                {
+                    if (StringUtils.isNotBlank(user.getCompanyName()))
+                        user.setExternalCompany(user.getCompanyName().trim());
+                    if (StringUtils.isNotBlank(user.getDeptName()))
+                        user.setExternalDept(user.getDeptName().trim());
+                }
                 if (StringUtils.isNull(u))
                 {
                     BeanValidators.validateWithException(validator, user);
@@ -932,7 +969,9 @@ public class SysUserServiceImpl implements ISysUserService
                     user.setPassword(SecurityUtils.encryptPassword(DEFAULT_USER_PASSWORD));
                     user.setCreateBy(operatorName);
                     user.setCreateUserId(operatorId);
-                    userMapper.insertUser(user);
+                    insertUser(user);
+                    // 同一批直接服务调用出现重复账号时，仍按原顺序执行重复/覆盖规则。
+                    existingUsers.put(user.getUserName(), user);
                     successNum++;
                     successMsg.append("<br/>" + successNum + "、账号 " + user.getUserName() + " 导入成功");
                 }
@@ -941,12 +980,17 @@ public class SysUserServiceImpl implements ISysUserService
                     BeanValidators.validateWithException(validator, user);
                     checkUserAllowed(u);
                     checkUserDataScope(u.getUserId());
+                    // 控制器已解析并校验导入部门；仅兼容未提供部门的旧服务调用。
+                    if (user.getDeptId() == null) user.setDeptId(u.getDeptId());
                     deptService.checkDeptDataScope(user.getDeptId());
                     user.setUserId(u.getUserId());
-                    user.setDeptId(u.getDeptId());
                     user.setUpdateBy(operatorName);
                     user.setUpdateUserId(operatorId);
-                    userMapper.updateUser(user);
+                    // 空角色列兼容原有覆盖导入：保留既有授权；填写角色时复用普通编辑的关联写入和校验。
+                    if (importedRoleIds == null)
+                        userMapper.updateUser(user);
+                    else
+                        updateUser(user);
                     successNum++;
                     successMsg.append("<br/>" + successNum + "、账号 " + user.getUserName() + " 更新成功");
                 }
@@ -974,6 +1018,24 @@ public class SysUserServiceImpl implements ISysUserService
             successMsg.insert(0, "恭喜您，数据已全部导入成功！共 " + successNum + " 条，数据如下：");
         }
         return successMsg.toString();
+    }
+
+    /** 将本次导入提供的名称解析为可访问的角色 ID；支持导出所用的英文逗号分隔格式。 */
+    private Long[] resolveImportedRoleIds(String roleNames, Map<String, List<SysRole>> roles)
+    {
+        if (StringUtils.isBlank(roleNames)) return null;
+        String text = roleNames.trim();
+        String[] names = roles.containsKey(text) ? new String[] { text } : text.split("[,，]", -1);
+        Set<Long> ids = new LinkedHashSet<>();
+        for (String name : names)
+        {
+            String normalized = name.trim();
+            List<SysRole> matches = roles.getOrDefault(normalized, List.of());
+            if (matches.size() != 1 || !UserConstants.ROLE_NORMAL.equals(matches.get(0).getStatus()))
+                throw new ServiceException("角色[" + normalized + "]不存在、已停用、名称不唯一或没有分配权限");
+            ids.add(matches.get(0).getRoleId());
+        }
+        return ids.toArray(Long[]::new);
     }
 
     private void checkWorkflowUserUpdate(SysUser user)

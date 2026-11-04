@@ -32,6 +32,12 @@ public interface ISysWorkflowInstanceService
     /** 已锁定通知集合提交时，同时复用当前操作者与运行规则；userId 必须来自登录上下文。 */
     <T> T withWorkflowWriteBatch(List<Long> instanceIds, Long userId, java.util.function.Supplier<T> write);
 
+    /** 已锁定厂内计划批次的实例、任务和流程日志集中写入，仍由逐单回调检查办理权限。 */
+    <T> T withInternalWitnessPlanWriteBatch(List<Long> instanceIds, Long userId, java.util.function.Supplier<T> write);
+
+    /** 当前业务事务中锁定单个实例，原校验、表单留痕和推进共用本次事实，回调返回后集中写入。 */
+    <T> T withLockedWorkflowInstance(Integer formKey, Long instanceId, Long userId, java.util.function.Supplier<T> write);
+
     /** 在原业务事务内落下已校验变更，再使用更新后的事实组装响应；不能在上下文外调用。 */
     void flushWorkflowWriteBatch();
 

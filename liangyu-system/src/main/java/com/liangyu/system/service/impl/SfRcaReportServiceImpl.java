@@ -398,6 +398,16 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
     public SfRcaReport selectRcaReportById(Long reportId, Long userId, boolean hasDraftSubmitPermission)
     {
         SfRcaReport report = requireExisting(reportId);
+        // 未启动草稿没有实例可复用，沿用当前启用配置的原判权路径。
+        if (report.getWorkflowInstanceId() == null) return enrichDetailPermissions(report, userId, hasDraftSubmitPermission);
+        // 完整详情共用当次实时读取的流程事实，协填身份与真实办理权限仍分别按原规则判定。
+        return workflowInstanceService.withWorkflowReadSnapshot(List.of(report.getWorkflowInstanceId()),
+                () -> enrichDetailPermissions(report, userId, hasDraftSubmitPermission));
+    }
+
+    /** 单张详情始终补齐相同流程摘要、编辑版本和两类人员权限。 */
+    private SfRcaReport enrichDetailPermissions(SfRcaReport report, Long userId, boolean hasDraftSubmitPermission)
+    {
         enrichWorkflowSummary(report, userId, hasDraftSubmitPermission);
         report.setNodeEditVersion(nodeEditVersion(report));
         enrichRowPermissions(report, userId, hasDraftSubmitPermission);
@@ -860,23 +870,27 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
     public SfRcaReport inviteAnalysisParticipants(Long reportId, SfRcaReport incoming, String operName, Long userId)
     {
         SfRcaReport current = requireLockedExisting(reportId);
-        JSONObject before = formChangeView(current);
-        requireExpectedStage(current, incoming);
-        if (!Integer.valueOf(SfRcaStage.ANALYSIS.getCode()).equals(current.getStage()))
-            throw new ServiceException("仅组织原因分析节点允许邀请分析人员");
-        requireCanOperate(current, userId, "邀请分析人员", false);
-        SysWorkflowInstance instance = requireWorkflowInstance(current);
-        if (isAddedExecutor(instance, userId)) throw new ServiceException("分析人员无权邀请其他分析人员");
-        if (Boolean.TRUE.equals(readForm(current.getFormJson()).getJSONObject(SECTION_ANALYSIS)
-                .getBoolean("analysisInvited"))) return selectRcaReportById(reportId, userId);
-        requireNodeEditVersion(current, incoming);
-        saveAnalysisRosterForCoordinator(current, incoming, operName);
-        List<Long> participantIds = analysisParticipantIds(readForm(current.getFormJson()));
-        requireNoCurrentAnalysisCoordinatorOverlap(instance, participantIds);
-        reportMapper.updateRcaReport(stampUpdate(current, operName));
-        recordFormChange(before, current, userId, operName, "邀请分析人员");
-        workflowInstanceService.appendCurrentNodeNotices(instance.getInstanceId(), instance.getCurrentNodeIndex(),
-                participantIds, ACTION_ANALYSIS_FILL, REMARK_ANALYSIS_FILL_NOTICE, userId, operName);
+        // 业务行锁与流程行锁处于同一事务；保留协填/真实办理人隔离，最终版本在任务同步落库后计算。
+        workflowInstanceService.withLockedWorkflowInstance(FORM_KEY, current.getWorkflowInstanceId(), userId, () -> {
+            JSONObject before = formChangeView(current);
+            requireExpectedStage(current, incoming);
+            if (!Integer.valueOf(SfRcaStage.ANALYSIS.getCode()).equals(current.getStage()))
+                throw new ServiceException("仅组织原因分析节点允许邀请分析人员");
+            requireCanOperate(current, userId, "邀请分析人员", false);
+            SysWorkflowInstance instance = requireWorkflowInstance(current);
+            if (isAddedExecutor(instance, userId)) throw new ServiceException("分析人员无权邀请其他分析人员");
+            if (Boolean.TRUE.equals(readForm(current.getFormJson()).getJSONObject(SECTION_ANALYSIS)
+                    .getBoolean("analysisInvited"))) return null;
+            requireNodeEditVersion(current, incoming);
+            saveAnalysisRosterForCoordinator(current, incoming, operName);
+            List<Long> participantIds = analysisParticipantIds(readForm(current.getFormJson()));
+            requireNoCurrentAnalysisCoordinatorOverlap(instance, participantIds);
+            reportMapper.updateRcaReport(stampUpdate(current, operName));
+            recordFormChange(before, current, userId, operName, "邀请分析人员");
+            workflowInstanceService.appendCurrentNodeNotices(instance.getInstanceId(), instance.getCurrentNodeIndex(),
+                    participantIds, ACTION_ANALYSIS_FILL, REMARK_ANALYSIS_FILL_NOTICE, userId, operName);
+            return null;
+        });
         return selectRcaReportById(reportId, userId);
     }
 
@@ -885,26 +899,30 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
     public SfRcaReport inviteMeasureExecutors(Long reportId, SfRcaReport incoming, String operName, Long userId)
     {
         SfRcaReport current = requireLockedExisting(reportId);
-        JSONObject before = formChangeView(current);
-        requireExpectedStage(current, incoming);
-        if (!Integer.valueOf(SfRcaStage.DUTY_MEASURE.getCode()).equals(current.getStage()))
-            throw new ServiceException("仅责任判定与纠正措施节点允许邀请执行人");
-        requireCanOperate(current, userId, "邀请执行人", false);
-        SysWorkflowInstance instance = requireWorkflowInstance(current);
-        if (isAddedExecutor(instance, userId)) throw new ServiceException("措施执行人无权邀请其他执行人");
-        if (Boolean.TRUE.equals(readForm(current.getFormJson()).getJSONObject("combined")
-                .getBoolean("measureInvited"))) return selectRcaReportById(reportId, userId);
-        requireNodeEditVersion(current, incoming);
-        saveCombinedForCoordinator(current, incoming, operName, true, userId);
-        JSONObject form = readForm(current.getFormJson());
-        JSONArray measures = form.getJSONObject("combined").getJSONArray("measures");
-        List<Long> executorIds = userIds(measures, "executorUserId");
-        if (executorIds.isEmpty()) throw new ServiceException("至少需要指定一名措施执行人");
-        requireNoCurrentMeasureCoordinatorOverlap(instance, executorIds);
-        reportMapper.updateRcaReport(stampUpdate(current, operName));
-        recordFormChange(before, current, userId, operName, "邀请措施执行人");
-        workflowInstanceService.appendCurrentNodeNotices(instance.getInstanceId(), instance.getCurrentNodeIndex(),
-                executorIds, ACTION_MEASURE_FILL, REMARK_MEASURE_FILL_NOTICE, userId, operName);
+        // 业务行锁与流程行锁处于同一事务；保留协填/真实办理人隔离，最终版本在任务同步落库后计算。
+        workflowInstanceService.withLockedWorkflowInstance(FORM_KEY, current.getWorkflowInstanceId(), userId, () -> {
+            JSONObject before = formChangeView(current);
+            requireExpectedStage(current, incoming);
+            if (!Integer.valueOf(SfRcaStage.DUTY_MEASURE.getCode()).equals(current.getStage()))
+                throw new ServiceException("仅责任判定与纠正措施节点允许邀请执行人");
+            requireCanOperate(current, userId, "邀请执行人", false);
+            SysWorkflowInstance instance = requireWorkflowInstance(current);
+            if (isAddedExecutor(instance, userId)) throw new ServiceException("措施执行人无权邀请其他执行人");
+            if (Boolean.TRUE.equals(readForm(current.getFormJson()).getJSONObject("combined")
+                    .getBoolean("measureInvited"))) return null;
+            requireNodeEditVersion(current, incoming);
+            saveCombinedForCoordinator(current, incoming, operName, true, userId);
+            JSONObject form = readForm(current.getFormJson());
+            JSONArray measures = form.getJSONObject("combined").getJSONArray("measures");
+            List<Long> executorIds = userIds(measures, "executorUserId");
+            if (executorIds.isEmpty()) throw new ServiceException("至少需要指定一名措施执行人");
+            requireNoCurrentMeasureCoordinatorOverlap(instance, executorIds);
+            reportMapper.updateRcaReport(stampUpdate(current, operName));
+            recordFormChange(before, current, userId, operName, "邀请措施执行人");
+            workflowInstanceService.appendCurrentNodeNotices(instance.getInstanceId(), instance.getCurrentNodeIndex(),
+                    executorIds, ACTION_MEASURE_FILL, REMARK_MEASURE_FILL_NOTICE, userId, operName);
+            return null;
+        });
         return selectRcaReportById(reportId, userId);
     }
 

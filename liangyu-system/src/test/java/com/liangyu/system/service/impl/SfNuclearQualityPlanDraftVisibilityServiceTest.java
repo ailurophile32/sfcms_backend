@@ -67,6 +67,14 @@ class SfNuclearQualityPlanDraftVisibilityServiceTest
         ISysWorkflowInstanceService workflow = (ISysWorkflowInstanceService) Proxy.newProxyInstance(
                 ISysWorkflowInstanceService.class.getClassLoader(),
                 new Class<?>[] { ISysWorkflowInstanceService.class }, (proxy, method, arguments) -> {
+                    if ("withWorkflowReadSnapshot".equals(method.getName()))
+                    {
+                        return ((java.util.function.Supplier<?>) arguments[1]).get();
+                    }
+                    if ("withLockedWorkflowInstance".equals(method.getName()))
+                    {
+                        return ((java.util.function.Supplier<?>) arguments[3]).get();
+                    }
                     if ("ensureEnabledWorkflowSnapshot".equals(method.getName()))
                     {
                         throw new ServiceException("未配置流程");

@@ -40,6 +40,9 @@ public interface SfWorkContactMapper
     /** 新增草稿；输入已完成校验的实体，输出受影响行数，约束为由数据库回填主键。 */
     int insertWorkContact(SfWorkContact contact);
 
+    /** 原子插入已校验草稿，返回数据库分配的主键与编号供调用方关联，不依赖返回顺序。 */
+    List<SfWorkContact> insertWorkContacts(@Param("rows") List<SfWorkContact> rows);
+
     /** 更新草稿；输入已锁定的实体，输出受影响行数，约束为仅更新未删除数据。 */
     int updateWorkContact(SfWorkContact contact);
 

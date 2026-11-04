@@ -565,13 +565,16 @@
         <include refid="closeInvalidInternalAdvanceSql"/>
     </update>
 
-    <update id="closeLegacySupplierAdvanceNotifications">
+    <sql id="closeLegacySupplierAdvanceNotificationsSql">
         UPDATE sys_business_notification n
         SET notification_status = #{cancelledNotificationStatus}, close_reason = '供方提前通知规则已停用',
             close_time = (date_trunc('second',statement_timestamp())::timestamp), update_time = (date_trunc('second',statement_timestamp())::timestamp)
         WHERE n.rule_code = 'WITNESS_ADVANCE_SUPPLIER' AND n.notification_status IN
           <foreach collection="openNotificationStatuses" item="status" open="(" separator="," close=")">#{status}</foreach>
           <if test="businessId != null">AND n.business_id = #{businessId}</if>
+        </sql>
+    <update id="closeLegacySupplierAdvanceNotifications">
+        <include refid="closeLegacySupplierAdvanceNotificationsSql"/>
     </update>
 
     <sql id="closeLegacyDueSoonBusinessNotificationsSql">
@@ -652,7 +655,7 @@
         <include refid="closeInvalidUnlinkedNoticeSql"/>
     </update>
 
-    <insert id="reconcileAgreementUnsigned">
+    <sql id="reconcileAgreementUnsignedSql">
         INSERT INTO sys_business_notification
           (rule_code, business_type, business_id, business_key, form_key, recipient_user_id,
            recipient_name_snapshot, title, content, priority, payload_json, trigger_time,
@@ -669,15 +672,23 @@
         WHERE a.del_flag = '0' AND a.decompose_status IN
         <foreach collection="agreementRiskDecomposeStatuses" item="status" open="(" separator="," close=")">#{status}</foreach>
           <if test="businessId != null">AND a.agreement_id = #{businessId}</if>
+          <if test="agreementIds != null">
+              AND a.agreement_id IN
+              <foreach collection="agreementIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+          </if>
           AND EXISTS (
             SELECT 1 FROM sys_dict_data d
             WHERE d.dict_type = 'sf_agreement_risk_status' AND d.status = '0'
               AND d.del_flag = '0' AND sfjz_mysql_unsigned(d.dict_value) = a.agreement_status
           )
         <include refid="businessNotificationUpsert"/>
+    </sql>
+    <insert id="reconcileAgreementUnsigned">
+        <bind name="agreementIds" value="null"/>
+        <include refid="reconcileAgreementUnsignedSql"/>
     </insert>
 
-    <update id="closeInvalidAgreementUnsigned">
+    <sql id="closeInvalidAgreementUnsignedSql">
         UPDATE sys_business_notification n
         SET notification_status = #{resolvedNotificationStatus}, close_reason = '协议已签订或风险条件已消失',
             close_time = (date_trunc('second',statement_timestamp())::timestamp), update_time = (date_trunc('second',statement_timestamp())::timestamp)
@@ -689,6 +700,10 @@
         WHERE n.notification_id = migration_source.notification_id AND ( n.rule_code = 'AGREEMENT_UNSIGNED' AND n.notification_status IN
           <foreach collection="openNotificationStatuses" item="status" open="(" separator="," close=")">#{status}</foreach>
           <if test="businessId != null">AND n.business_id = #{businessId}</if>
+          <if test="agreementIds != null">
+              AND n.business_id IN
+              <foreach collection="agreementIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+          </if>
           AND (r.enabled_flag != 1 OR a.agreement_id IS NULL OR a.decompose_status NOT IN
                <foreach collection="agreementRiskDecomposeStatuses" item="status" open="(" separator="," close=")">#{status}</foreach>
                OR NOT EXISTS (
@@ -702,6 +717,10 @@
                    AND d.status = '0' AND d.del_flag = '0'
                    AND sfjz_mysql_unsigned(d.dict_value) = a.agreement_status
                )))
+    </sql>
+    <update id="closeInvalidAgreementUnsigned">
+        <bind name="agreementIds" value="null"/>
+        <include refid="closeInvalidAgreementUnsignedSql"/>
     </update>
 
     <insert id="reconcileDqtUpload">
@@ -862,6 +881,71 @@
 
 
     <!-- 规则互斥的更新共用一个数据库往返，通知与用户版本仍在原业务事务内完成。 -->
+    <!-- 数据修改 CTE 共享语句快照：提醒状态必须合并 RETURNING 的新旧通知，不能重读基表当成新结果。 -->
+    <insert id="syncAgreementNotifications">
+        <bind name="businessId" value="null"/>
+        with created as (
+            <include refid="reconcileAgreementUnsignedSql"/>
+            returning notification_id, business_id, recipient_user_id, notification_status, read_status, business_type
+        ), closed as (
+            <include refid="closeInvalidAgreementUnsignedSql"/>
+            returning n.notification_id, n.business_id, n.recipient_user_id, n.notification_status, n.read_status, n.business_type
+        ), changed as (
+            select * from created union all select * from closed
+        ), existing as materialized (
+            select notification_id, business_id, recipient_user_id, notification_status, read_status, business_type
+            from sys_business_notification
+            where rule_code = 'AGREEMENT_UNSIGNED' and business_id in
+            <foreach collection="agreementIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+        ), effective as (
+            select * from changed
+            union all
+            select * from existing e where not exists (
+                select 1 from changed c where c.notification_id = e.notification_id
+            )
+        ), expected_reminders as (
+            select a.agreement_id,
+                case when exists (
+                    select 1 from effective e where e.business_id = a.agreement_id
+                        and e.notification_status = CAST(#{activeNotificationStatus} AS smallint)
+                ) then #{agreementRemindSentStatus}
+                when coalesce(a.remind_status, #{agreementRemindPendingStatus}) = #{agreementRemindSentStatus}
+                    then #{agreementRemindHandledStatus}
+                else coalesce(a.remind_status, #{agreementRemindPendingStatus}) end as remind_status
+            from sf_supervision_agreement a where a.del_flag = '0' and a.agreement_id in
+            <foreach collection="agreementIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+        ), reminded as (
+            update sf_supervision_agreement a set remind_status = r.remind_status,
+                update_time = date_trunc('second', statement_timestamp())::timestamp
+            from expected_reminders r where a.agreement_id = r.agreement_id
+                and coalesce(a.remind_status, #{agreementRemindPendingStatus}) != r.remind_status
+            returning a.agreement_id
+        ), changed_agreements as (
+            select distinct business_id from changed
+        ), affected as (
+            select e.recipient_user_id from existing e
+            where e.business_type = 'SUPERVISION_AGREEMENT' and e.business_id in (select business_id from changed_agreements)
+                and e.notification_status in
+                <foreach collection="openNotificationStatuses" item="status" open="(" separator="," close=")">#{status}</foreach>
+            union
+            select e.recipient_user_id from effective e
+            where e.business_type = 'SUPERVISION_AGREEMENT' and e.business_id in (select business_id from changed_agreements)
+                and e.notification_status in
+                <foreach collection="openNotificationStatuses" item="status" open="(" separator="," close=")">#{status}</foreach>
+        ), attention as (
+            select distinct e.recipient_user_id from effective e
+            where e.business_type = 'SUPERVISION_AGREEMENT' and e.business_id in (select business_id from changed_agreements)
+                and e.notification_status = CAST(#{activeNotificationStatus} AS smallint) and e.read_status = #{unreadReadStatus}
+        )
+        insert into sys_notification_user_state(user_id, content_version, attention_version, create_time, update_time)
+        select a.recipient_user_id, 1,
+            case when exists(select 1 from attention t where t.recipient_user_id = a.recipient_user_id) then 1 else 0 end,
+            localtimestamp, localtimestamp from affected a order by a.recipient_user_id
+        on conflict(user_id) do update set content_version = sys_notification_user_state.content_version + 1,
+            attention_version = sys_notification_user_state.attention_version + excluded.attention_version,
+            update_time = localtimestamp
+    </insert>
+
     <insert id="syncInternalPlanNotifications">
         <bind name="businessId" value="null"/>
         with
@@ -914,4 +998,30 @@ select * from changed_0 union all select * from changed_1 union all select * fro
             update_time = localtimestamp
     </insert>
 
+    <!-- 两类关闭语句保持原筛选范围；affected 按同一语句的旧事实捕获，保留原通知版本变更口径。 -->
+    <insert id="syncSupplierPlanNotifications">
+        <bind name="planIds" value="null"/>
+        with changed_supplier as (
+            <include refid="closeLegacySupplierAdvanceNotificationsSql"/>
+            returning n.notification_id
+        ), changed_due as (
+            <include refid="closeLegacyDueSoonBusinessNotificationsSql"/>
+            returning n.notification_id
+        ), affected as materialized (
+            select distinct recipient_user_id from sys_business_notification
+            where business_type = 'SUPPLIER_WITNESS_PLAN'
+              and rule_code in ('WITNESS_ADVANCE_SUPPLIER', 'TODO_DUE_SOON')
+              and notification_status in
+            <foreach collection="openNotificationStatuses" item="status" open="(" separator="," close=")">#{status}</foreach>
+            <!-- 原接收人查询始终按 business_id 等值匹配；null 全量清理仍不新增用户版本变更。 -->
+            and business_id = #{businessId}
+        )
+        insert into sys_notification_user_state(user_id, content_version, attention_version, create_time, update_time)
+        select recipient_user_id, 1, 0, date_trunc('second',statement_timestamp()), date_trunc('second',statement_timestamp())
+        from affected where exists(select 1 from changed_supplier) or exists(select 1 from changed_due)
+        order by recipient_user_id
+        on conflict(user_id) do update set content_version = sys_notification_user_state.content_version + 1,
+            attention_version = sys_notification_user_state.attention_version + 0,
+            update_time = date_trunc('second',statement_timestamp())
+    </insert>
 </mapper>

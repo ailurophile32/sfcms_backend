@@ -271,6 +271,14 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
     public SfQualityMonitorRelease selectQualityMonitorReleaseById(Long releaseId, Long userId)
     {
         SfQualityMonitorRelease release = requireExisting(releaseId);
+        if (release.getWorkflowInstanceId() == null) return enrichDetailPermissions(release, userId);
+        return workflowInstanceService.withWorkflowReadSnapshot(List.of(release.getWorkflowInstanceId()),
+                () -> enrichDetailPermissions(release, userId));
+    }
+
+    /** 同次查询补齐全部原有权限，附件上传人仍独立于当前节点办理人。 */
+    private SfQualityMonitorRelease enrichDetailPermissions(SfQualityMonitorRelease release, Long userId)
+    {
         enrichWorkflowSummary(release);
         release.setCanOperate(canOperate(release, userId));
         release.setCanUploadNodeAttachment(canUploadNodeAttachment(release, userId));
@@ -548,63 +556,69 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
     {
         String workflowOpinion = incoming == null ? null : incoming.getWorkflowOpinion();
         List<Long> additionalTargetAssigneeIds = incoming == null ? null : incoming.getAdditionalTargetAssigneeIds();
-        SfQualityMonitorRelease current = requireLockedExisting(releaseId);
-        requireExpectedStage(current, incoming);
-        requireCanOperate(current, userId, "提交/审批", hasDraftSubmitPermission);
-        current = saveIncoming(current, incoming, operName, userId, "提交");
-        String nodeCode = currentNodeCode(current);
-        String sectionKey = currentSectionKey(current);
-        if (SECTION_LOGISTICS_BASIC.equals(sectionKey))
-        {
-            validateLogisticsStart(current);
-            SysWorkflowInstance instance = current.getWorkflowInstanceId() == null
-                    ? workflowInstanceService.startWorkflowInstance(FORM_KEY, current.getReleaseId(), current.getReleaseNo(), operName)
-                    : requireWorkflowInstance(current);
-            instance = workflowInstanceService.advanceWorkflowInstance(instance.getInstanceId(),
-                    instance.getCurrentNodeIndex() == null ? 0 : instance.getCurrentNodeIndex(), "submit",
-                    userId, operName, workflowOpinion, operName, additionalTargetAssigneeIds);
-            applyWorkflow(current, instance);
-        }
-        else if (SECTION_PREP_FILES.equals(sectionKey))
-        {
-            validateArrayField(current, "prepFiles", "放行准备资料必须上传");
-            advanceCurrentNode(current, userId, operName, workflowOpinion, additionalTargetAssigneeIds);
-        }
-        else if (SECTION_EXTERNAL_FILES.equals(sectionKey))
-        {
-            validateArrayField(current, "externalReturnFiles", "现场执行回传文档必须上传");
-            stampExternalOperator(current, operatorDisplayName);
-            advanceCurrentNode(current, userId, operName, workflowOpinion, additionalTargetAssigneeIds);
-        }
-        else if (NODE_APPROVAL_CLOSE.equals(nodeCode))
-        {
-            validateSupervisorApproval(current, workflowOpinion);
-            advanceCurrentNode(current, userId, operName, workflowOpinion, additionalTargetAssigneeIds);
-        }
-        else if (SECTION_MONITOR_PREPARATION.equals(sectionKey))
-        {
-            validateArrayField(current, "monitorPreparationFiles", "监装准备表单必须上传");
-            advanceCurrentNode(current, userId, operName, workflowOpinion, additionalTargetAssigneeIds);
-        }
-        else if (SECTION_MONITOR_RETURN.equals(sectionKey))
-        {
-            validateArrayField(current, "monitorReturnFiles", "回传表单必须上传");
-            // 只在回传节点提交时要求结论，暂存不受影响。
-            requireText(formData(readForm(current.getFormJson())).getString("monitorConclusion"), "装箱监装结论不能为空");
-            advanceCurrentNode(current, userId, operName, workflowOpinion, additionalTargetAssigneeIds);
-        }
-        else if (NODE_MONITOR_APPROVAL_CLOSE.equals(nodeCode))
-        {
-            validateApprovalOpinion(current, workflowOpinion);
-            advanceCurrentNode(current, userId, operName, workflowOpinion, additionalTargetAssigneeIds);
-        }
-        else
-        {
-            throw new ServiceException("质量监装放行已结束，不能重复提交");
-        }
-        current.setUpdateBy(operName);
-        releaseMapper.updateQualityMonitorRelease(current);
-        return selectQualityMonitorReleaseById(current.getReleaseId(), userId);
+        SfQualityMonitorRelease locked = requireLockedExisting(releaseId);
+        // 仍按原节点逐项校验附件、审核结论和办理人；流程同步落库后才写回最终业务状态。
+        SfQualityMonitorRelease updated = workflowInstanceService.withLockedWorkflowInstance(FORM_KEY,
+                locked.getWorkflowInstanceId(), userId, () -> {
+            SfQualityMonitorRelease current = locked;
+            requireExpectedStage(current, incoming);
+            requireCanOperate(current, userId, "提交/审批", hasDraftSubmitPermission);
+            current = saveIncoming(current, incoming, operName, userId, "提交");
+            String nodeCode = currentNodeCode(current);
+            String sectionKey = currentSectionKey(current);
+            if (SECTION_LOGISTICS_BASIC.equals(sectionKey))
+            {
+                validateLogisticsStart(current);
+                SysWorkflowInstance instance = current.getWorkflowInstanceId() == null
+                        ? workflowInstanceService.startWorkflowInstance(FORM_KEY, current.getReleaseId(), current.getReleaseNo(), operName)
+                        : requireWorkflowInstance(current);
+                instance = workflowInstanceService.advanceWorkflowInstance(instance.getInstanceId(),
+                        instance.getCurrentNodeIndex() == null ? 0 : instance.getCurrentNodeIndex(), "submit",
+                        userId, operName, workflowOpinion, operName, additionalTargetAssigneeIds);
+                applyWorkflow(current, instance);
+            }
+            else if (SECTION_PREP_FILES.equals(sectionKey))
+            {
+                validateArrayField(current, "prepFiles", "放行准备资料必须上传");
+                advanceCurrentNode(current, userId, operName, workflowOpinion, additionalTargetAssigneeIds);
+            }
+            else if (SECTION_EXTERNAL_FILES.equals(sectionKey))
+            {
+                validateArrayField(current, "externalReturnFiles", "现场执行回传文档必须上传");
+                stampExternalOperator(current, operatorDisplayName);
+                advanceCurrentNode(current, userId, operName, workflowOpinion, additionalTargetAssigneeIds);
+            }
+            else if (NODE_APPROVAL_CLOSE.equals(nodeCode))
+            {
+                validateSupervisorApproval(current, workflowOpinion);
+                advanceCurrentNode(current, userId, operName, workflowOpinion, additionalTargetAssigneeIds);
+            }
+            else if (SECTION_MONITOR_PREPARATION.equals(sectionKey))
+            {
+                validateArrayField(current, "monitorPreparationFiles", "监装准备表单必须上传");
+                advanceCurrentNode(current, userId, operName, workflowOpinion, additionalTargetAssigneeIds);
+            }
+            else if (SECTION_MONITOR_RETURN.equals(sectionKey))
+            {
+                validateArrayField(current, "monitorReturnFiles", "回传表单必须上传");
+                // 只在回传节点提交时要求结论，暂存不受影响。
+                requireText(formData(readForm(current.getFormJson())).getString("monitorConclusion"), "装箱监装结论不能为空");
+                advanceCurrentNode(current, userId, operName, workflowOpinion, additionalTargetAssigneeIds);
+            }
+            else if (NODE_MONITOR_APPROVAL_CLOSE.equals(nodeCode))
+            {
+                validateApprovalOpinion(current, workflowOpinion);
+                advanceCurrentNode(current, userId, operName, workflowOpinion, additionalTargetAssigneeIds);
+            }
+            else
+            {
+                throw new ServiceException("质量监装放行已结束，不能重复提交");
+            }
+            current.setUpdateBy(operName);
+            return current;
+        });
+        releaseMapper.updateQualityMonitorRelease(updated);
+        return selectQualityMonitorReleaseById(updated.getReleaseId(), userId);
     }
 
     @Override

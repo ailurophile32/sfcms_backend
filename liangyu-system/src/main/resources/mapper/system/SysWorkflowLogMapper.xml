@@ -97,8 +97,8 @@
             #{detailJson}, #{recordType}, (date_trunc('second',clock_timestamp())::timestamp), (date_trunc('second',clock_timestamp())::timestamp), #{delFlag})
     </insert>
 
-    <insert id="insertWorkflowLogs">
-        <bind name="rowsJson" value="@com.liangyu.system.utils.BatchWriteJson@rows(rows)"/>
+    <!-- 独立写入和同事务合并写入共用完全相同的字段映射。 -->
+    <sql id="workflowLogInsertSql">
         insert into sys_workflow_log(instance_id, task_id, config_id, flow_code, flow_name, flow_version, form_key, business_id, business_no, node_round, node_index, node_code, node_name, node_type, to_node_code, to_node_name, operator_type, operator_user_id, operator_user_name, operator_role_id, operator_role_name, event_type, result_type, process_content, opinion, detail_json, record_type, operate_time, create_time, del_flag)
         select cast(p.value->>'instanceId' as bigint),
                cast(p.value->>'taskId' as bigint),
@@ -130,7 +130,12 @@
                date_trunc('second',clock_timestamp())::timestamp,
                date_trunc('second',clock_timestamp())::timestamp,
                cast(p.value->>'delFlag' as text)
-        from jsonb_array_elements(cast(#{rowsJson} as jsonb)) p(value)
+        from jsonb_array_elements(cast(#{${payload}} as jsonb)) p(value)
+    </sql>
+
+    <insert id="insertWorkflowLogs">
+        <bind name="rowsJson" value="@com.liangyu.system.utils.BatchWriteJson@rows(rows)"/>
+        <include refid="workflowLogInsertSql"><property name="payload" value="rowsJson"/></include>
     </insert>
 
 </mapper>
