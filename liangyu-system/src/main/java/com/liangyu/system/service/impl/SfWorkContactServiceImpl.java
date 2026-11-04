@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
@@ -60,6 +61,7 @@ import com.alibaba.fastjson2.JSONObject;
 import com.liangyu.common.config.LiangYuConfig;
 import com.liangyu.common.constant.HttpStatus;
 import com.liangyu.common.core.domain.entity.SysDept;
+import com.liangyu.common.core.domain.entity.SysUser;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.exception.UtilException;
 import com.liangyu.common.utils.DateUtils;
@@ -119,6 +121,9 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
 
     /** 导入模板版本，模板表头或结构变化时提升，文件名随之变为 {业务名}导入模板_v{版本}.xlsx。 */
     private static final int IMPORT_TEMPLATE_VERSION = 1;
+
+    /** 项目经理协调节点在工作联系单快照中的序号，其办理人按“涉及事业部”匹配。 */
+    private static final int PM_NODE_INDEX = 1;
 
     private static final int FACTORY_SCOPE = 1;
     private static final int SUPPLIER_SCOPE = 0;
@@ -901,6 +906,8 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
             String operName, Long currentUserId, boolean hasDraftSubmitPermission, boolean hasDqtHandlePermission)
     {
         SfWorkContact contact = requireDraftForUpdate(contactId, expectedRevision, operName, currentUserId);
+        // 库内只存部门快照 JSON；先还原 ID，否则规范化会把未回填的 ID 列表当作“未选择”清空快照。
+        contact.setInvolvedDeptIds(readDepartmentIds(contact.getInvolvedDeptJson()));
         normalizeAndValidateDraftForSubmission(contact, operName, currentUserId);
         boolean dqtCreatedSource = dqtUploadRecordMapper.countCreatedContactSource(contactId) > 0;
         if (dqtCreatedSource ? !hasDqtHandlePermission : !hasDraftSubmitPermission)
@@ -919,8 +926,31 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         SysWorkflowInstance instance = workflowInstanceService.startWorkflowInstance(
                 BusinessFormKey.WORK_CONTACT.code(), contactId, contact.getContactNo(), operName);
         requireWorkContactSnapshot(instance.getConfigSnapshot());
-        return workflowInstanceService.advanceWorkflowInstance(instance.getInstanceId(), 0, "submit",
-                currentUserId, operName, null, operName);
+        return workflowInstanceService.advanceWorkflowInstanceWithTargetAssignees(instance.getInstanceId(), 0, "submit",
+                currentUserId, operName, null, operName,
+                departmentMatchedPmAssigneeIds(contactId, readDepartmentIds(contact.getInvolvedDeptJson())), null);
+    }
+
+    /**
+     * 按联系单“涉及事业部”匹配项目经理协调节点办理人。
+     * 输入：联系单主键和已校验的事业部ID。
+     * 输出：命中事业部规则人员的并集；一个都未命中时为节点配置的全部人员。
+     * 约束：结果为空说明节点没有任何可用人员，直接阻断，避免流程进入无人办理的节点。
+     */
+    private List<Long> departmentMatchedPmAssigneeIds(Long contactId, List<Long> deptIds)
+    {
+        JSONArray assignees = workflowInstanceService.resolveNodeAssigneesByDepartments(
+                BusinessFormKey.WORK_CONTACT.code(), contactId, PM_NODE_INDEX, deptIds);
+        List<Long> userIds = new ArrayList<>();
+        for (int i = 0; i < assignees.size(); i++)
+        {
+            userIds.add(assignees.getJSONObject(i).getLong("userId"));
+        }
+        if (userIds.isEmpty())
+        {
+            throw new ServiceException("项目经理协调节点未配置可用办理人");
+        }
+        return userIds;
     }
 
     /**
@@ -951,6 +981,12 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         {
             throw new ServiceException("项目经理协调节点不能提交业务回复附件");
         }
+        if (nodeIndex == PM_NODE_INDEX && (request.getAdditionalTargetAssigneeIds() == null
+                || request.getAdditionalTargetAssigneeIds().stream().noneMatch(Objects::nonNull)))
+        {
+            // 业务部门处理人由项目经理逐单追加指定，节点默认人员仍保留，见 appendAdditionalTargetAssignees。
+            throw new ServiceException("请指定业务部门处理节点的办理人");
+        }
         JSONObject before = WorkflowBusinessFormAudit.capture(contact);
         if (nodeIndex == 0)
         {
@@ -978,12 +1014,20 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         workflowInstanceService.recordFormSave(instance.getInstanceId(), currentUserId, operName, "提交",
                 WorkflowBusinessFormAudit.diff(BusinessFormKey.WORK_CONTACT, before,
                         WorkflowBusinessFormAudit.capture(contact)));
+        if (nodeIndex == 0)
+        {
+            // 退回后重新提交可能改了涉及事业部，必须按最新事业部重新冻结项目经理协调办理人。
+            return workflowInstanceService.advanceWorkflowInstanceWithTargetAssignees(instance.getInstanceId(), 0,
+                    action, currentUserId, operName, opinion, operName,
+                    departmentMatchedPmAssigneeIds(contactId, readDepartmentIds(contact.getInvolvedDeptJson())),
+                    request.getAdditionalTargetAssigneeIds());
+        }
         return workflowInstanceService.advanceWorkflowInstance(instance.getInstanceId(), nodeIndex, action,
                 currentUserId, operName, opinion, operName, request.getAdditionalTargetAssigneeIds());
     }
 
     @Override
-    public JSONObject previewWorkContactSubmit(Long contactId, Long currentUserId)
+    public JSONObject previewWorkContactSubmit(Long contactId, Long currentUserId, List<Long> involvedDeptIds)
     {
         SfWorkContact contact = workContactMapper.selectWorkContactById(contactId);
         if (contact == null)
@@ -995,7 +1039,30 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         int nodeIndex = requireProcessableNode(instance, instance == null ? null : instance.getCurrentNodeIndex());
         requireSnapshotAction(instance.getConfigSnapshot(), nodeIndex, processAction(nodeIndex));
         requireCurrentAssignee(instance, currentUserId);
-        return workflowInstanceService.previewSubmit(BusinessFormKey.WORK_CONTACT.code(), contactId, currentUserId);
+        JSONObject preview = workflowInstanceService.previewSubmit(
+                BusinessFormKey.WORK_CONTACT.code(), contactId, currentUserId);
+        if (nodeIndex == 0 && !Boolean.TRUE.equals(preview.getBoolean("completed")))
+        {
+            // 重新提交前页面上的事业部可能尚未保存，优先按页面传入值预览，与提交时的匹配口径一致。
+            List<Long> deptIds = involvedDeptIds == null
+                    ? readDepartmentIds(contact.getInvolvedDeptJson())
+                    : involvedDeptIds.stream().filter(Objects::nonNull).distinct().toList();
+            JSONArray assignees = workflowInstanceService.resolveNodeAssigneesByDepartments(
+                    BusinessFormKey.WORK_CONTACT.code(), contactId, PM_NODE_INDEX, deptIds);
+            JSONArray previewAssignees = new JSONArray();
+            for (int i = 0; i < assignees.size(); i++)
+            {
+                JSONObject source = assignees.getJSONObject(i);
+                JSONObject item = new JSONObject();
+                item.put("userId", source.getLong("userId"));
+                item.put("userName", StringUtils.defaultIfBlank(source.getString("nickName"), source.getString("userName")));
+                item.put("roleId", source.getLong("roleId"));
+                item.put("roleName", source.getString("roleName"));
+                previewAssignees.add(item);
+            }
+            preview.put("assignees", previewAssignees);
+        }
+        return preview;
     }
 
     /**
@@ -2892,6 +2959,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
     private void fillWorkflowDisplay(SfWorkContact contact, String currentUsername, Long currentUserId)
     {
         contact.setInvolvedDeptIds(readDepartmentIds(contact.getInvolvedDeptJson()));
+        contact.setBusinessReplyAttachmentJson(withUploaderNickNames(contact.getBusinessReplyAttachmentJson()));
         SysWorkflowInstance instance = workflowInstanceService.selectWorkflowInstanceByBusiness(
                 BusinessFormKey.WORK_CONTACT.code(), contact.getContactId());
         if (instance == null)
@@ -3219,6 +3287,49 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
             // 查询停用流程时保留业务数据，流程节点按空配置展示。
             return "{}";
         }
+    }
+
+    /**
+     * 为详情展示补充附件实际上传人昵称。
+     * 输入：持久化的附件快照 JSON，uploadBy 为上传人账号。
+     * 输出：每个附件追加 uploadByName（昵称为空回退账号）的 JSON，仅用于响应，不回写数据库。
+     * 约束：快照格式异常时原样返回，不阻断查看；办理时附件以库内快照为准，客户端回传的该字段不会被采信。
+     */
+    private String withUploaderNickNames(String attachmentJson)
+    {
+        if (StringUtils.isBlank(attachmentJson))
+        {
+            return attachmentJson;
+        }
+        JSONArray attachments;
+        try
+        {
+            attachments = JSON.parseArray(attachmentJson);
+        }
+        catch (Exception e)
+        {
+            return attachmentJson;
+        }
+        if (attachments == null || attachments.isEmpty())
+        {
+            return attachmentJson;
+        }
+        Map<String, String> nickNames = new HashMap<>();
+        for (int i = 0; i < attachments.size(); i++)
+        {
+            JSONObject attachment = attachments.getJSONObject(i);
+            String uploadBy = attachment == null ? "" : StringUtils.trimToEmpty(attachment.getString("uploadBy"));
+            if (StringUtils.isBlank(uploadBy))
+            {
+                continue;
+            }
+            attachment.put("uploadByName", nickNames.computeIfAbsent(uploadBy, account ->
+            {
+                SysUser user = auditUserMapper.selectUserByUserName(account);
+                return user == null ? account : StringUtils.defaultIfBlank(user.getNickName(), account);
+            }));
+        }
+        return attachments.toJSONString();
     }
 
     /**

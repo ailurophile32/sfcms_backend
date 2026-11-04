@@ -93,8 +93,11 @@ public interface ISfWorkContactService
     SysWorkflowInstance processCurrentNode(Long contactId, SfWorkContactProcessRequest request,
             String operName, Long currentUserId);
 
-    /** Preview the submit target node and assignees before processing the current workflow node. */
-    JSONObject previewWorkContactSubmit(Long contactId, Long currentUserId);
+    /**
+     * 预览当前节点提交后的目标节点和办理人。
+     * involvedDeptIds 仅信息录入节点重新提交时使用：传入页面尚未保存的涉及事业部，为空时按已保存值匹配项目经理协调办理人。
+     */
+    JSONObject previewWorkContactSubmit(Long contactId, Long currentUserId, List<Long> involvedDeptIds);
 
     /**
      * 退回当前联系单节点；输入版本、节点与退回意见，输出退回后的流程实例。

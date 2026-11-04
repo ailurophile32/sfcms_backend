@@ -604,6 +604,29 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             String operator, String opinion, String updateBy, List<Long> additionalTargetAssigneeIds,
             Integer directEndNodeIndex)
     {
+        return doAdvanceWorkflowInstance(instanceId, expectedNodeIndex, action, operatorUserId, operator, opinion,
+                updateBy, additionalTargetAssigneeIds, directEndNodeIndex, null);
+    }
+
+    @Override
+    @Transactional
+    public SysWorkflowInstance advanceWorkflowInstanceWithTargetAssignees(Long instanceId, int expectedNodeIndex,
+            String action, Long operatorUserId, String operator, String opinion, String updateBy,
+            List<Long> targetAssigneeIds, List<Long> additionalTargetAssigneeIds)
+    {
+        return doAdvanceWorkflowInstance(instanceId, expectedNodeIndex, action, operatorUserId, operator, opinion,
+                updateBy, additionalTargetAssigneeIds, null, targetAssigneeIds);
+    }
+
+    /**
+     * 推进主流程的唯一实现。
+     * targetAssigneeIds 为空时保持原有“快照默认办理人 + 追加办理人”语义；非空时先替换目标节点默认办理人，
+     * 再叠加追加办理人，并把替换结果写回实例快照，供后续退回/撤回重新进入该节点时复用。
+     */
+    private SysWorkflowInstance doAdvanceWorkflowInstance(Long instanceId, int expectedNodeIndex, String action,
+            Long operatorUserId, String operator, String opinion, String updateBy,
+            List<Long> additionalTargetAssigneeIds, Integer directEndNodeIndex, List<Long> targetAssigneeIds)
+    {
         // 行锁与 expectedNodeIndex 双重拦截重复提交；任务状态决定操作者是否仍可办理。
         SysWorkflowInstance instance = requireLocked(instanceId);
         requireExpectedNode(instance, expectedNodeIndex);
@@ -677,7 +700,8 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
                 && currentNodeIndex == rollbackContext.getIntValue("toNodeIndex");
         if (nextIndex >= nodes.size() || isEndNode(nodes.getJSONObject(nextIndex)))
         {
-            if (additionalTargetAssigneeIds != null && !additionalTargetAssigneeIds.isEmpty())
+            if ((additionalTargetAssigneeIds != null && !additionalTargetAssigneeIds.isEmpty())
+                    || (targetAssigneeIds != null && !targetAssigneeIds.isEmpty()))
             {
                 throw new ServiceException("流程办结节点无需指定办理人");
             }
@@ -705,6 +729,12 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         }
         JSONObject nextNode = nodes.getJSONObject(nextIndex);
         prepareNodeEntryAssignees(instance, nextNode, nextIndex, shouldUseHistoricalAllAssignees(rollbackContext, currentNodeIndex, nextNode));
+        if (targetAssigneeIds != null && !targetAssigneeIds.isEmpty())
+        {
+            replaceTargetAssignees(nextNode, targetAssigneeIds);
+            // 只冻结业务决定的默认办理人；本次追加人员不写回快照，保持与原追加语义一致。
+            instance.setConfigSnapshot(snapshotWithNode(instance.getConfigSnapshot(), nextIndex, nextNode));
+        }
         appendAdditionalTargetAssignees(nextNode, additionalTargetAssigneeIds);
         createCcNotificationTasks(instance, current, currentNodeIndex, instance.getCurrentNodeRound(),
                 WorkflowCcTiming.NODE_COMPLETED);
@@ -4166,6 +4196,68 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             }
             target.put(user.getUserId(), item);
         }
+    }
+
+    /** 用业务确定的人员整体替换目标节点办理人；人员必须全部为可用用户，避免静默少派待办。 */
+    private void replaceTargetAssignees(JSONObject node, List<Long> targetAssigneeIds)
+    {
+        List<Long> ids = targetAssigneeIds.stream().filter(Objects::nonNull).distinct().toList();
+        Map<Long, JSONObject> assignees = new LinkedHashMap<>();
+        addAssignees(assignees, ids, node.getString("role"));
+        if (assignees.isEmpty() || assignees.size() != ids.size())
+        {
+            throw new ServiceException("流程节点「" + node.getString("name") + "」办理人无效或不可用");
+        }
+        JSONArray replaced = new JSONArray();
+        replaced.addAll(assignees.values());
+        node.put("assignees", replaced);
+        node.put("assigneesOverridden", true);
+    }
+
+    /** 把单个节点写回实例快照 JSON，保留快照中节点以外的全部配置。 */
+    private String snapshotWithNode(String configSnapshot, int nodeIndex, JSONObject node)
+    {
+        JSONObject config = JSON.parseObject(configSnapshot);
+        JSONArray snapshotNodes = config.getJSONArray("nodes");
+        snapshotNodes.set(nodeIndex, JSON.parseObject(node.toJSONString()));
+        return config.toJSONString();
+    }
+
+    @Override
+    public JSONArray resolveNodeAssigneesByDepartments(Integer formKey, Long businessId, int nodeIndex, List<Long> deptIds)
+    {
+        formKey = requireFormKey(formKey);
+        SysWorkflowInstance instance = businessId == null ? null
+                : workflowInstanceMapper.selectWorkflowInstanceByBusiness(formKey, businessId);
+        JSONArray nodes = readNodes(instance == null
+                ? ensureEnabledWorkflowSnapshot(formKey, null).getConfigSnapshot() : instance.getConfigSnapshot());
+        if (nodeIndex < 0 || nodeIndex >= nodes.size() || isEndNode(nodes.getJSONObject(nodeIndex)))
+        {
+            throw new ServiceException("流程节点序号不合法");
+        }
+        JSONObject node = nodes.getJSONObject(nodeIndex);
+        Set<Long> departments = deptIds == null ? Set.of()
+                : deptIds.stream().filter(Objects::nonNull).collect(java.util.stream.Collectors.toSet());
+        Map<Long, JSONObject> assignees = new LinkedHashMap<>();
+        JSONArray rules = getOperatorRules(activeOperatorConfig(node));
+        for (int i = 0; rules != null && i < rules.size(); i++)
+        {
+            JSONObject rule = rules.getJSONObject(i);
+            Long scopeId = getLong(rule, "scopeId");
+            if (scopeId != null && departments.contains(scopeId))
+            {
+                addAssignees(assignees, toLongList(rule.getJSONArray("staffIds")), getLong(rule, "roleId"),
+                        rule.getString("role"));
+            }
+        }
+        if (assignees.isEmpty())
+        {
+            // 业务部门一个都未命中规则时，按节点配置的全部人员兜底，而不是阻断流程。
+            addConfiguredAssigneeSnapshots(assignees, node);
+        }
+        JSONArray array = new JSONArray();
+        array.addAll(assignees.values());
+        return array;
     }
 
     private void appendAdditionalTargetAssignees(JSONObject node, List<Long> additionalTargetAssigneeIds)

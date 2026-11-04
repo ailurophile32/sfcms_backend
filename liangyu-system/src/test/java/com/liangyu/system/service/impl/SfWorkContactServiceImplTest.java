@@ -138,6 +138,9 @@ class SfWorkContactServiceImplTest
         setField("deptMapper", deptMapper);
         setField("workflowInstanceService", workflowInstanceService);
         setField("draftWriter", draftWriter);
+        // 默认按事业部匹配到项目经理 20，单个用例需要其他结果时再覆盖。
+        when(workflowInstanceService.resolveNodeAssigneesByDepartments(any(), any(), anyInt(), any()))
+            .thenReturn(JSON.parseArray("[{\"userId\":20}]"));
     }
 
     @Test
@@ -755,16 +758,16 @@ class SfWorkContactServiceImplTest
         when(workflowInstanceService.startWorkflowInstance(
                 BusinessFormKey.WORK_CONTACT.code(), 8L, "GZLX-2026-0725-001", "tester"))
             .thenReturn(started);
-        when(workflowInstanceService.advanceWorkflowInstance(
-                88L, 0, "submit", 10L, "tester", null, "tester"))
+        when(workflowInstanceService.advanceWorkflowInstanceWithTargetAssignees(
+                88L, 0, "submit", 10L, "tester", null, "tester", List.of(20L), null))
             .thenReturn(coordinated);
 
         SysWorkflowInstance result = service.startWorkflow(8L, 0, "tester", 10L, true, false);
 
         assertEquals(1, result.getCurrentNodeIndex());
         assertEquals("项目经理协调", result.getCurrentNodeName());
-        verify(workflowInstanceService).advanceWorkflowInstance(
-                88L, 0, "submit", 10L, "tester", null, "tester");
+        verify(workflowInstanceService).advanceWorkflowInstanceWithTargetAssignees(
+                88L, 0, "submit", 10L, "tester", null, "tester", List.of(20L), null);
         verify(workflowInstanceService, never()).isCurrentAssignee(
                 BusinessFormKey.WORK_CONTACT.code(), 88L, 10L);
     }
@@ -782,8 +785,8 @@ class SfWorkContactServiceImplTest
 
         service.startWorkflow(8L, 0, "tester", 10L, false, true);
 
-        verify(workflowInstanceService).advanceWorkflowInstance(
-                88L, 0, "submit", 10L, "tester", null, "tester");
+        verify(workflowInstanceService).advanceWorkflowInstanceWithTargetAssignees(
+                88L, 0, "submit", 10L, "tester", null, "tester", List.of(20L), null);
     }
 
     @Test
@@ -798,8 +801,8 @@ class SfWorkContactServiceImplTest
 
         service.startWorkflow(8L, 0, "tester", 10L, true, false);
 
-        verify(workflowInstanceService).advanceWorkflowInstance(
-                88L, 0, "submit", 10L, "tester", null, "tester");
+        verify(workflowInstanceService).advanceWorkflowInstanceWithTargetAssignees(
+                88L, 0, "submit", 10L, "tester", null, "tester", List.of(20L), null);
     }
 
     @Test
@@ -853,9 +856,10 @@ class SfWorkContactServiceImplTest
                 BusinessFormKey.WORK_CONTACT.code(), 88L, 20L)).thenReturn(true);
         when(mapper.updateWorkContactProcessing(any(SfWorkContact.class))).thenReturn(1);
         when(workflowInstanceService.advanceWorkflowInstance(
-                88L, 1, "submit", 20L, "pm", "同意协调方案", "pm", null)).thenReturn(advanced);
+                88L, 1, "submit", 20L, "pm", "同意协调方案", "pm", List.of(30L))).thenReturn(advanced);
 
         SfWorkContactProcessRequest request = processRequest(2, 1, "同意协调方案");
+        request.setAdditionalTargetAssigneeIds(List.of(30L));
         SysWorkflowInstance result = service.processCurrentNode(8L, request, "pm", 20L);
 
         assertEquals(2, result.getCurrentNodeIndex());
@@ -864,7 +868,7 @@ class SfWorkContactServiceImplTest
         assertEquals(3, saved.getValue().getRevision());
         assertEquals(null, saved.getValue().getBusinessReplyAttachmentJson());
         verify(workflowInstanceService).advanceWorkflowInstance(
-                88L, 1, "submit", 20L, "pm", "同意协调方案", "pm", null);
+                88L, 1, "submit", 20L, "pm", "同意协调方案", "pm", List.of(30L));
     }
 
     @Test
@@ -1205,8 +1209,8 @@ class SfWorkContactServiceImplTest
         assertEquals("当前用户不是流程快照中的信息录入节点办理人", error.getMessage());
         verify(workflowInstanceService, never()).startWorkflowInstance(
                 eq(BusinessFormKey.WORK_CONTACT.code()), eq(8L), any(), eq("tester"));
-        verify(workflowInstanceService, never()).advanceWorkflowInstance(
-                eq(88L), eq(0), eq("submit"), eq(10L), eq("tester"), eq(null), eq("tester"));
+        verify(workflowInstanceService, never()).advanceWorkflowInstanceWithTargetAssignees(
+                eq(88L), eq(0), eq("submit"), eq(10L), eq("tester"), eq(null), eq("tester"), any(), any());
     }
 
     @Test
@@ -1299,8 +1303,8 @@ class SfWorkContactServiceImplTest
                 () -> service.startWorkflow(8L, 0, "tester", 10L, true, false));
 
         assertEquals("工作联系单流程第1节点只能映射「stage1_info」业务分块", error.getMessage());
-        verify(workflowInstanceService, never()).advanceWorkflowInstance(
-                eq(88L), eq(0), eq("submit"), eq(10L), eq("tester"), eq(null), eq("tester"));
+        verify(workflowInstanceService, never()).advanceWorkflowInstanceWithTargetAssignees(
+                eq(88L), eq(0), eq("submit"), eq(10L), eq("tester"), eq(null), eq("tester"), any(), any());
     }
 
     @Test
@@ -1316,8 +1320,8 @@ class SfWorkContactServiceImplTest
                 () -> service.startWorkflow(8L, 0, "tester", 10L, true, false));
 
         assertEquals("工作联系单流程配置必须恰好包含四个业务节点", error.getMessage());
-        verify(workflowInstanceService, never()).advanceWorkflowInstance(
-                eq(88L), eq(0), eq("submit"), eq(10L), eq("tester"), eq(null), eq("tester"));
+        verify(workflowInstanceService, never()).advanceWorkflowInstanceWithTargetAssignees(
+                eq(88L), eq(0), eq("submit"), eq(10L), eq("tester"), eq(null), eq("tester"), any(), any());
     }
 
     @Test
@@ -1331,8 +1335,8 @@ class SfWorkContactServiceImplTest
 
         service.startWorkflow(8L, 0, "tester", 10L, true, false);
 
-        verify(workflowInstanceService).advanceWorkflowInstance(
-                88L, 0, "submit", 10L, "tester", null, "tester");
+        verify(workflowInstanceService).advanceWorkflowInstanceWithTargetAssignees(
+                88L, 0, "submit", 10L, "tester", null, "tester", List.of(20L), null);
     }
 
     @Test
@@ -1348,8 +1352,8 @@ class SfWorkContactServiceImplTest
                 () -> service.startWorkflow(8L, 0, "tester", 10L, true, false));
 
         assertEquals("工作联系单流程结束节点只能配置一个且必须位于最后", error.getMessage());
-        verify(workflowInstanceService, never()).advanceWorkflowInstance(
-                eq(88L), eq(0), eq("submit"), eq(10L), eq("tester"), eq(null), eq("tester"));
+        verify(workflowInstanceService, never()).advanceWorkflowInstanceWithTargetAssignees(
+                eq(88L), eq(0), eq("submit"), eq(10L), eq("tester"), eq(null), eq("tester"), any(), any());
     }
 
     @Test
@@ -1366,8 +1370,8 @@ class SfWorkContactServiceImplTest
                 () -> service.startWorkflow(8L, 0, "tester", 10L, true, false));
 
         assertEquals("工作联系单流程结束节点只能配置一个且必须位于最后", error.getMessage());
-        verify(workflowInstanceService, never()).advanceWorkflowInstance(
-                eq(88L), eq(0), eq("submit"), eq(10L), eq("tester"), eq(null), eq("tester"));
+        verify(workflowInstanceService, never()).advanceWorkflowInstanceWithTargetAssignees(
+                eq(88L), eq(0), eq("submit"), eq(10L), eq("tester"), eq(null), eq("tester"), any(), any());
     }
 
     @Test
@@ -1385,8 +1389,8 @@ class SfWorkContactServiceImplTest
                 () -> service.startWorkflow(8L, 0, "tester", 10L, true, false));
 
         assertEquals("工作联系单流程第2节点只能映射「stage2_pm」业务分块", error.getMessage());
-        verify(workflowInstanceService, never()).advanceWorkflowInstance(
-                eq(88L), eq(0), eq("submit"), eq(10L), eq("tester"), eq(null), eq("tester"));
+        verify(workflowInstanceService, never()).advanceWorkflowInstanceWithTargetAssignees(
+                eq(88L), eq(0), eq("submit"), eq(10L), eq("tester"), eq(null), eq("tester"), any(), any());
     }
 
     @Test
@@ -1401,8 +1405,8 @@ class SfWorkContactServiceImplTest
                 () -> service.startWorkflow(8L, 0, "tester", 10L, true, false));
 
         assertEquals("工作联系单流程首节点必须使用系统默认、或签或单人办理", error.getMessage());
-        verify(workflowInstanceService, never()).advanceWorkflowInstance(
-                eq(88L), eq(0), eq("submit"), eq(10L), eq("tester"), eq(null), eq("tester"));
+        verify(workflowInstanceService, never()).advanceWorkflowInstanceWithTargetAssignees(
+                eq(88L), eq(0), eq("submit"), eq(10L), eq("tester"), eq(null), eq("tester"), any(), any());
     }
 
     @Test
@@ -1417,8 +1421,8 @@ class SfWorkContactServiceImplTest
                 () -> service.startWorkflow(8L, 0, "tester", 10L, true, false));
 
         assertEquals("工作联系单流程首节点必须配置提交动作", error.getMessage());
-        verify(workflowInstanceService, never()).advanceWorkflowInstance(
-                eq(88L), eq(0), eq("submit"), eq(10L), eq("tester"), eq(null), eq("tester"));
+        verify(workflowInstanceService, never()).advanceWorkflowInstanceWithTargetAssignees(
+                eq(88L), eq(0), eq("submit"), eq(10L), eq("tester"), eq(null), eq("tester"), any(), any());
     }
 
     /**

@@ -7,6 +7,7 @@ import com.liangyu.system.domain.SysWorkflowTask;
 import com.liangyu.system.domain.SysWorkflowLog;
 import com.liangyu.system.domain.SysWorkflowMessage;
 import com.liangyu.system.domain.vo.WorkflowFormFieldChange;
+import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import java.util.List;
 import java.util.Map;
@@ -77,6 +78,25 @@ public interface ISysWorkflowInstanceService
     SysWorkflowInstance advanceWorkflowInstance(Long instanceId, int expectedNodeIndex, String action, Long operatorUserId,
             String operator, String opinion, String updateBy, List<Long> additionalTargetAssigneeIds,
             Integer directEndNodeIndex);
+
+    /**
+     * 推进流程并以业务侧确定的人员替换目标节点办理人。
+     *
+     * 用于“由业务字段决定下一节点办理人”的场景：targetAssigneeIds 非空时取代快照中的默认办理人，
+     * 并写回实例冻结快照，保证退回、撤回再进入该节点时仍沿用同一批人；additionalTargetAssigneeIds 仍按追加处理。
+     */
+    SysWorkflowInstance advanceWorkflowInstanceWithTargetAssignees(Long instanceId, int expectedNodeIndex, String action,
+            Long operatorUserId, String operator, String opinion, String updateBy, List<Long> targetAssigneeIds,
+            List<Long> additionalTargetAssigneeIds);
+
+    /**
+     * 按业务单据所选部门匹配节点“按部门”规则中的人员。
+     *
+     * 输入：业务表单、业务主键（已发起取实例快照，未发起取当前启用快照）、节点序号和业务所选部门ID。
+     * 输出：命中部门规则人员的并集；一个部门都未命中时返回该节点配置的全部人员，均为可用用户快照。
+     * 约束：只做部门ID精确匹配，不按上下级展开；不修改实例和任务。
+     */
+    JSONArray resolveNodeAssigneesByDepartments(Integer formKey, Long businessId, int nodeIndex, List<Long> deptIds);
 
     /**
      * 为当前会签节点幂等追加办理人。
