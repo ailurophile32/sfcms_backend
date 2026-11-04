@@ -11,6 +11,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="productType"            column="product_type"             />
         <result property="isNuclear"              column="is_nuclear"               />
         <result property="projectName"            column="project_name"             />
+        <result property="contractNo"             column="contract_no"              />
+        <result property="purchasePackageNo"      column="purchase_package_no"     />
         <result property="agreementStatus"        column="agreement_status"         />
         <result property="supervisorParty"        column="supervisor_party"         />
         <result property="supervisors"            column="supervisors"              />
@@ -32,7 +34,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </resultMap>
 
     <sql id="selectSupervisionAgreementVo">
-        select agreement_id, factory_job_no_capacity, schedule_p1, product_type, is_nuclear, project_name, agreement_status,
+        select agreement_id, factory_job_no_capacity, schedule_p1, product_type, is_nuclear, project_name, contract_no, purchase_package_no, agreement_status,
                supervisor_party, supervisors, decompose_status, owner_names, has_ab_witness,
                internal_witness_count, supplier_witness_count, focus_content, attachment_json,
                source_file_name, remind_status, del_flag, create_by, create_time, update_by, update_time, remark
@@ -40,7 +42,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </sql>
 
     <sql id="selectSupervisionAgreementVoExport">
-        select agreement_id, factory_job_no_capacity, schedule_p1, product_type, is_nuclear, project_name, agreement_status,
+        select agreement_id, factory_job_no_capacity, schedule_p1, product_type, is_nuclear, project_name, contract_no, purchase_package_no, agreement_status,
                supervisor_party, supervisors, decompose_status, owner_names, has_ab_witness,
                internal_witness_count, supplier_witness_count, focus_content,
                source_file_name, remind_status, del_flag, create_by, create_time, update_by, update_time, remark
@@ -89,6 +91,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                 AND (
                     factory_job_no_capacity like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                     OR project_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR contract_no like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR purchase_package_no like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                     OR product_type like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                     OR CAST(agreement_status AS text) like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                     OR case agreement_status
@@ -269,7 +273,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <insert id="insertSupervisionAgreement" parameterType="com.liangyu.system.domain.SfSupervisionAgreement" useGeneratedKeys="true" keyProperty="agreementId" keyColumn="agreement_id">
         insert into sf_supervision_agreement(
             <if test="agreementId != null and agreementId != 0">agreement_id,</if>
-            factory_job_no_capacity, schedule_p1, product_type, is_nuclear, project_name, agreement_status, supervisor_party,
+            factory_job_no_capacity, schedule_p1, product_type, is_nuclear, project_name, contract_no, purchase_package_no, agreement_status, supervisor_party,
             supervisors, decompose_status, owner_names, has_ab_witness, internal_witness_count,
             supplier_witness_count, focus_content, attachment_json, source_file_name, remind_status, del_flag,
             <if test="remark != null">remark,</if>
@@ -277,7 +281,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             create_time, update_time
         ) values (
             <if test="agreementId != null and agreementId != 0">#{agreementId},</if>
-            #{factoryJobNoCapacity}, #{scheduleP1}, #{productType}, #{isNuclear}, #{projectName}, #{agreementStatus}, #{supervisorParty},
+            #{factoryJobNoCapacity}, #{scheduleP1}, #{productType}, #{isNuclear}, #{projectName}, #{contractNo}, #{purchasePackageNo}, #{agreementStatus}, #{supervisorParty},
             #{supervisors}, #{decomposeStatus}, #{ownerNames}, CAST(#{hasAbWitness} AS text), #{internalWitnessCount},
             #{supplierWitnessCount}, #{focusContent}, #{attachmentJson}, #{sourceFileName}, #{remindStatus}, '0',
             <if test="remark != null">#{remark},</if>
@@ -294,6 +298,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             product_type = #{productType},
             is_nuclear = #{isNuclear},
             project_name = #{projectName},
+            contract_no = #{contractNo},
+            purchase_package_no = #{purchasePackageNo},
             agreement_status = #{agreementStatus},
             supervisor_party = #{supervisorParty},
             supervisors = #{supervisors},

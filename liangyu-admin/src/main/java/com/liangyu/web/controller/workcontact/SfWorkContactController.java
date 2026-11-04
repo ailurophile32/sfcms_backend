@@ -277,9 +277,10 @@ public class SfWorkContactController extends BaseController
     @PreAuthorize("@ss.hasPermi('workContact:internalContact:query')"
             + " or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).WORK_CONTACT.code())")
     @GetMapping("/{contactId}/submitPreview")
-    public AjaxResult submitPreview(@PathVariable Long contactId)
+    public AjaxResult submitPreview(@PathVariable Long contactId,
+            @RequestParam(required = false) List<Long> involvedDeptIds)
     {
-        return success(workContactService.previewWorkContactSubmit(contactId, SecurityUtils.getUserId()));
+        return success(workContactService.previewWorkContactSubmit(contactId, SecurityUtils.getUserId(), involvedDeptIds));
     }
 
     /**

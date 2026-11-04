@@ -1,5 +1,6 @@
 package com.liangyu.system.config;
 
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
 import lombok.Data;
@@ -51,6 +52,12 @@ public class MailProperties
 
     /** 登记器每次查询的最大行数，按时间和主键翻页直到扫完窗口。 */
     private int scanPageSize = 500;
+
+    /**
+     * 临期、逾期提醒的最早发送时刻。这两类提醒在零点生效，夜间登记的推迟到当天该时刻再发，
+     * 避免半夜打扰；留空表示不推迟、登记后立即发送。
+     */
+    private LocalTime dueReminderSendTime = LocalTime.of(8, 30);
 
     /** 试运行白名单；非空时只给名单内用户发送，其余任务登记为已取消。 */
     private List<Long> pilotUserIds = new ArrayList<>();

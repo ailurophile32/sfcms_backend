@@ -87,9 +87,12 @@ public class SfImportDictionaryConfirmationService
                 if (current.stream().anyMatch(item -> !confirmation.pendingKeys.contains(item.key())))
                     throw new ServiceException("字典状态已变化，出现尚未确认的新项，请重新预检完整文件");
                 List<Map<String, Object>> created = new TransactionTemplate(transactionManager)
-                    .execute(status -> createAll(current, operName));
-                if (!scan(menu, file).isEmpty())
-                    throw new ServiceException("字典状态已变化，请重新预检完整文件");
+                    .execute(status -> {
+                        List<Map<String, Object>> additions = createAll(current, operName);
+                        if (!scan(menu, file).isEmpty())
+                            throw new ServiceException("字典状态已变化，请重新预检完整文件");
+                        return additions;
+                    });
                 AjaxResult result;
                 try
                 {
@@ -162,14 +165,16 @@ public class SfImportDictionaryConfirmationService
                     {
                         Field field = entry.getKey();
                         String label = StringUtils.trimToEmpty(formatter.formatCellValue(row.getCell(entry.getValue())));
-                        if (label.isEmpty()) continue;
+                        String normalizedLabel = SfImportDictResolver.normalizeLabel(label, field.name);
+                        if (normalizedLabel.isEmpty()) continue;
                         List<SfDictData> options = candidates.get(field.dictType);
                         if (SfImportDictResolver.findActiveItemByLabel(label, options, field.name) != null) continue;
                         if (SfImportDictResolver.isExistingStoredValue(label, options))
                             throw new ServiceException("第" + (rowIndex + 1) + "行" + field.name + "[" + label
                                 + "]是存储编码，请填写显示名称");
-                        String key = field.dictType + ":" + label;
-                        pending.computeIfAbsent(key, ignored -> new Pending(field, label)).rowNumbers.add(rowIndex + 1);
+                        String key = field.dictType + ":" + normalizedLabel;
+                        pending.computeIfAbsent(key, ignored -> new Pending(field, normalizedLabel))
+                            .rowNumbers.add(rowIndex + 1);
                     }
                 }
                 break;
@@ -212,14 +217,8 @@ public class SfImportDictionaryConfirmationService
             query.setDictId(type.getDictId());
             List<SfDictData> all = dictDataService.selectDictDataList(query);
             if (all == null) all = List.of();
-            SfDictData same = all.stream().filter(data -> item.label.equals(StringUtils.trimToEmpty(data.getDictLabel())))
-                .findFirst().orElse(null);
-            if (same != null)
-            {
-                if (!UserConstants.DICT_NORMAL.equals(same.getStatus()))
-                    throw new ServiceException(item.field.name + "[" + item.label + "]已停用，请先维护数据字典");
+            if (SfImportDictResolver.findActiveItemByLabel(item.label, all, item.field.name) != null)
                 continue;
-            }
             SfDictData data = new SfDictData();
             data.setDictId(type.getDictId());
             data.setDictLabel(item.label);

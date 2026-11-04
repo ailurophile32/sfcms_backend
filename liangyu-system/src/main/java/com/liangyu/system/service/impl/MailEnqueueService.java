@@ -16,6 +16,9 @@ import com.liangyu.system.mapper.SysMailMapper;
 import com.liangyu.system.utils.MailSourceClassifier;
 import com.liangyu.system.utils.MailTemplateRenderer;
 import com.liangyu.system.utils.MailTemplateRenderer.RenderedMail;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.EnumMap;
@@ -252,9 +255,29 @@ public class MailEnqueueService
         else
         {
             task.setMailStatus(MailStatus.PENDING.getCode());
-            task.setNextAttemptTime(now);
+            task.setNextAttemptTime(firstAttemptTime(scanType, now));
         }
         return task;
+    }
+
+    /**
+     * 首次发送时间。临期、逾期提醒在零点生效，登记时若还没到当天的提醒发送时刻，就推迟到那一刻；
+     * 只推迟发送不推迟登记，期间待办被办理的邮件会被发送器按来源取消，不会再发出。
+     */
+    Date firstAttemptTime(MailScanType scanType, Date now)
+    {
+        LocalTime sendTime = properties.getDueReminderSendTime();
+        if (sendTime == null || (scanType != MailScanType.TODO_DUE_SOON && scanType != MailScanType.TODO_OVERDUE))
+        {
+            return now;
+        }
+        ZoneId zone = ZoneId.systemDefault();
+        LocalDateTime current = LocalDateTime.ofInstant(now.toInstant(), zone);
+        if (!current.toLocalTime().isBefore(sendTime))
+        {
+            return now;
+        }
+        return Date.from(current.toLocalDate().atTime(sendTime).atZone(zone).toInstant());
     }
 
     /** 试运行白名单为空表示不限制；非空时名单外的收件人只登记、不发送，便于核对登记是否正确。 */

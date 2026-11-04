@@ -9,15 +9,23 @@ import com.liangyu.system.domain.SfDictData;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Excel 业务字典显示名称解析器。
  *
- * 仅接受当前导入入口提供的候选项显示名称，并返回稳定存储值；页面新增和编辑不使用本解析器。
+ * 导入时按显示名称返回稳定存储值；字典维护复用相同的名称规范化规则。
  */
 public final class SfImportDictResolver
 {
     private static final String NOT_DELETED = "0";
+    private static final Map<String, String> IMPORT_FIELD_NAMES = Map.of(
+        "agreement_status", "监造协议/ITP/MQCP签订情况",
+        "supervisor_party", "监理方",
+        "plan_process", "工序名称",
+        "work_area", "工区",
+        "customer_witness_process", "工序名称",
+        "customer_witness_point", "见证点");
 
     private SfImportDictResolver()
     {
@@ -153,10 +161,17 @@ public final class SfImportDictResolver
         return candidates == null ? List.of() : candidates;
     }
 
-    private static String normalizeLabel(String value, String fieldName)
+    /** 供导入预检、确认新增和字典维护复用同一显示名称匹配口径。 */
+    public static String normalizeLabel(String value, String fieldName)
     {
         BusinessTextMode mode = fieldName != null && (fieldName.contains("工区") || fieldName.contains("工序")
                 || fieldName.contains("见证点")) ? BusinessTextMode.COMPACT : BusinessTextMode.TEXT;
         return StringUtils.defaultString(BusinessTextNormalizer.normalize(value, mode));
+    }
+
+    /** 返回需要按导入显示名称保证启用项唯一的业务字段名。 */
+    public static String importFieldName(String dictType)
+    {
+        return IMPORT_FIELD_NAMES.get(dictType);
     }
 }

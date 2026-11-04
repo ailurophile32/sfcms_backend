@@ -7,6 +7,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -201,6 +203,53 @@ class SfImportDictionaryConfirmationServiceTest
         }
     }
 
+    @Test
+    void punctuationVariantsCreateOneDictionaryItemForDispatchAndComponent() throws Exception
+    {
+        for (String menu : List.of("dispatch", "component"))
+        {
+            items.get("plan_process").removeIf(item -> item.getDictLabel().contains("转子动平衡"));
+            Supplier<AjaxResult> importer = Mockito.mock(Supplier.class);
+            when(importer.get()).thenReturn(AjaxResult.success(Map.of("status", "success", "total", 2)));
+            MockMultipartFile workbook = variantFile(menu);
+            AjaxResult precheck = service.execute(menu, workbook, null, "2026-11", "tester", 1L, importer);
+            Map<?, ?> data = (Map<?, ?>) precheck.get("data");
+            List<?> pending = (List<?>) data.get("pendingDictItems");
+            assertEquals(1, pending.size());
+            Map<?, ?> process = (Map<?, ?>) pending.get(0);
+            assertEquals("转子动平衡,超速,油漆", process.get("dictLabel"));
+            assertEquals(List.of(2, 3), process.get("rowNumbers"));
+
+            AjaxResult imported = service.execute(menu, workbook, (String) data.get("confirmationToken"),
+                "2026-11", "tester", 1L, importer);
+            assertEquals(1, ((Map<?, ?>) imported.get("data")).get("createdDicts"));
+            verify(importer).get();
+        }
+        verify(dictDataService, times(2)).insertDictData(any());
+    }
+
+    @Test
+    void postCreationDuplicateRollsBackDictionaryTransaction() throws Exception
+    {
+        MockMultipartFile workbook = variantFile("dispatch");
+        Supplier<AjaxResult> importer = Mockito.mock(Supplier.class);
+        AjaxResult precheck = service.execute("dispatch", workbook, null, "2026-11", "tester", 1L, importer);
+        String token = (String) ((Map<?, ?>) precheck.get("data")).get("confirmationToken");
+        doAnswer(invocation -> {
+            SfDictData inserted = invocation.getArgument(0);
+            items.get("plan_process").add(inserted);
+            items.get("plan_process").add(dict(inserted.getDictId(), inserted.getDictLabel(), "another"));
+            return 1;
+        }).when(dictDataService).insertDictData(any());
+
+        assertThrows(ServiceException.class,
+            () -> service.execute("dispatch", workbook, token, "2026-11", "tester", 1L, importer));
+        PlatformTransactionManager manager = (PlatformTransactionManager) ReflectionTestUtils.getField(
+            service, "transactionManager");
+        verify(manager).rollback(any());
+        verify(importer, never()).get();
+    }
+
     private SfDictData dict(Long id, String label, String value)
     {
         SfDictData data = new SfDictData();
@@ -255,6 +304,30 @@ class SfImportDictionaryConfirmationServiceTest
             }
             workbook.write(output);
             return new MockMultipartFile("file", "dispatch.xlsx",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", output.toByteArray());
+        }
+    }
+
+    private MockMultipartFile variantFile(String menu) throws Exception
+    {
+        try (XSSFWorkbook workbook = new XSSFWorkbook(); ByteArrayOutputStream output = new ByteArrayOutputStream())
+        {
+            Sheet sheet = workbook.createSheet("dispatch".equals(menu) ? "制造作业计划" : "导入明细");
+            String[] headers = { "工号", "工序", "计划开始日期", "计划完工日期", "工区" };
+            String[] variants = { "转子动平衡、超速、油漆", "转子动平衡、超速，油漆" };
+            Row header = sheet.createRow(0);
+            for (int i = 0; i < headers.length; i++) header.createCell(i).setCellValue(headers[i]);
+            for (int i = 0; i < variants.length; i++)
+            {
+                Row row = sheet.createRow(i + 1);
+                row.createCell(0).setCellValue("B0300H30J006");
+                row.createCell(1).setCellValue(variants[i]);
+                row.createCell(2).setCellValue("2026-11-10");
+                row.createCell(3).setCellValue("2026-11-11");
+                row.createCell(4).setCellValue("已有项");
+            }
+            workbook.write(output);
+            return new MockMultipartFile("file", "variant.xlsx",
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", output.toByteArray());
         }
     }

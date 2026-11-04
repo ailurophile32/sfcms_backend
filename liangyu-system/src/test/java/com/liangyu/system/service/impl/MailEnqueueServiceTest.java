@@ -23,6 +23,9 @@ import com.liangyu.system.enums.MailSourceType;
 import com.liangyu.system.enums.MailStatus;
 import com.liangyu.system.enums.MailType;
 import com.liangyu.system.mapper.SysMailMapper;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Date;
@@ -260,6 +263,49 @@ class MailEnqueueServiceTest
         assertEquals(MailType.TODO_OVERDUE.getCode(), task.getMailType());
         assertTrue(task.getBodyHtml().contains("请登录上发监造 CMS 查看。"));
         assertFalse(task.getBodyHtml().contains("href="));
+    }
+
+    @Test
+    void dueRemindersRegisteredAtNightWaitUntilMorning()
+    {
+        Date midnight = at(2026, 11, 4, 0, 0);
+        assertEquals(at(2026, 11, 4, 8, 30), service.firstAttemptTime(MailScanType.TODO_DUE_SOON, midnight));
+        assertEquals(at(2026, 11, 4, 8, 30), service.firstAttemptTime(MailScanType.TODO_OVERDUE, at(2026, 11, 4, 2, 20)));
+        // 普通待办、业务通知不推迟；到点后登记的提醒也立即发送。
+        assertEquals(midnight, service.firstAttemptTime(MailScanType.WORKFLOW_TASK, midnight));
+        assertEquals(midnight, service.firstAttemptTime(MailScanType.BUSINESS_NOTIFICATION, midnight));
+        Date morning = at(2026, 11, 4, 8, 30);
+        assertEquals(morning, service.firstAttemptTime(MailScanType.TODO_DUE_SOON, morning));
+        Date afternoon = at(2026, 11, 4, 14, 5);
+        assertEquals(afternoon, service.firstAttemptTime(MailScanType.TODO_OVERDUE, afternoon));
+    }
+
+    @Test
+    void dueReminderDelayCanBeDisabled()
+    {
+        properties.setDueReminderSendTime(null);
+        Date midnight = at(2026, 11, 4, 0, 0);
+        assertEquals(midnight, service.firstAttemptTime(MailScanType.TODO_DUE_SOON, midnight));
+    }
+
+    @Test
+    void dueSoonTaskRegisteredAtMidnightIsScheduledForMorning()
+    {
+        properties.setDueReminderSendTime(LocalTime.of(9, 0));
+        Date midnight = at(2026, 11, 4, 0, 0);
+        stubWorkflow(query -> query.getScanType() == MailScanType.TODO_DUE_SOON.getCode()
+                ? List.of(workflowCandidate(4L, 0, null, null)) : List.of());
+
+        service.registerNewMessages(midnight);
+
+        SysMailTask task = inserted.get(0);
+        assertEquals(MailType.TODO_DUE_SOON.getCode(), task.getMailType());
+        assertEquals(at(2026, 11, 4, 9, 0), task.getNextAttemptTime());
+    }
+
+    private static Date at(int year, int month, int day, int hour, int minute)
+    {
+        return Date.from(LocalDateTime.of(year, month, day, hour, minute).atZone(ZoneId.systemDefault()).toInstant());
     }
 
     private void stubWorkflow(Function<MailScanQuery, List<MailSourceCandidate>> answer)

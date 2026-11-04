@@ -454,6 +454,7 @@ public final class TableConfigurationRegistry
                 "createTime", "remark", "createBy", "updateBy");
         registerWhitelist(tables, "basic-supervision-agreement", "监造协议台账",
                 "factoryJobNoCapacity", "scheduleP1", "productType", "isNuclear", "projectName",
+                "contractNo", "purchasePackageNo",
                 "agreementStatus", "supervisorParty", "supervisors", "decomposeStatus",
                 "ownerNames", "hasAbWitness", "focusContent", "internalWitnessCount",
                 "supplierWitnessCount", "sourceFileName", "remindStatus", "createTime",

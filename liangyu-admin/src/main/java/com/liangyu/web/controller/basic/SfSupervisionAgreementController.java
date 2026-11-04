@@ -79,7 +79,7 @@ public class SfSupervisionAgreementController extends BaseController
     private SfImportDictionaryConfirmationService importDictionaryConfirmationService;
 
     /** 导入模板版本，模板表头或结构变化时提升，文件名随之变为 {业务名}导入模板_v{版本}.xlsx。 */
-    private static final int IMPORT_TEMPLATE_VERSION = 2;
+    private static final int IMPORT_TEMPLATE_VERSION = 3;
 
     private static final String SUPERVISOR_PARTY_DICT = "supervisor_party";
 

@@ -58,6 +58,16 @@ public class SfSupervisionAgreement extends BaseEntity
     @Size(max = 200, message = "项目名称长度不能超过200个字符")
     private String projectName;
 
+    /** 合同号 */
+    @Excel(name = "合同号")
+    @Size(max = 120, message = "合同号长度不能超过120个字符")
+    private String contractNo;
+
+    /** 采购包号 */
+    @Excel(name = "采购包号")
+    @Size(max = 120, message = "采购包号长度不能超过120个字符")
+    private String purchasePackageNo;
+
     /** 监造协议/ITP/MQCP签订情况 */
     @Excel(name = "监造协议/ITP/MQCP签订情况", readConverterExp = "0=监造协议已签订,1=监造协议待签订,2=监造协议洽谈中,3=无监造,4=核电MQCP,5=项目MPP，由服务事业部负责,6=预投工号，事业部负责", comment = "仅可填写模板下拉值；导入时按系统协议状态字典校验。")
     private Integer agreementStatus;

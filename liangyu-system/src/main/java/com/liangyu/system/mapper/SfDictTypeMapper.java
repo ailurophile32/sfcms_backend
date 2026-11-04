@@ -14,6 +14,9 @@ public interface SfDictTypeMapper
 
     SfDictType selectDictTypeById(Long dictId);
 
+    /** 字典项写入前锁定所属类型，串行校验启用显示名称。 */
+    SfDictType selectDictTypeByIdForUpdate(Long dictId);
+
     /**
      * 根据字典类型查询业务字典类型。
      *

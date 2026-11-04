@@ -11,11 +11,13 @@ import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.StringUtils;
 import com.liangyu.common.utils.SecurityUtils;
 import com.liangyu.system.domain.SfDictData;
+import com.liangyu.system.domain.SfDictType;
 import com.liangyu.system.enums.BusinessYesNo;
 import com.liangyu.system.mapper.SfDictDataMapper;
 import com.liangyu.system.mapper.SfDictTypeMapper;
 import com.liangyu.system.service.ISfDictDataService;
 import com.liangyu.system.utils.OptionSearchUtils;
+import com.liangyu.system.utils.SfImportDictResolver;
 
 /**
  * 业务字典数据 Service 实现。
@@ -78,6 +80,8 @@ public class SfDictDataServiceImpl implements ISfDictDataService
     public int insertDictData(SfDictData dictData)
     {
         dictData.setIsDefault(normalizeDefaultFlag(dictData.getIsDefault()));
+        assertUniqueImportLabel(dictData.getDictId(), dictData.getDictCode(), dictData.getDictLabel(),
+            dictData.getStatus() == null ? UserConstants.DICT_NORMAL : dictData.getStatus());
         int rows = dictDataMapper.insertDictData(dictData);
         if (rows > 0)
         {
@@ -99,6 +103,13 @@ public class SfDictDataServiceImpl implements ISfDictDataService
         {
             assertDictDataUnused(oldData, "修改存储值");
         }
+        Long targetDictId = dictData.getDictId() == null && oldData != null
+            ? oldData.getDictId() : dictData.getDictId();
+        String targetLabel = dictData.getDictLabel() == null && oldData != null
+            ? oldData.getDictLabel() : dictData.getDictLabel();
+        String targetStatus = dictData.getStatus() == null && oldData != null
+            ? oldData.getStatus() : dictData.getStatus();
+        assertUniqueImportLabel(targetDictId, dictData.getDictCode(), targetLabel, targetStatus);
         int rows = dictDataMapper.updateDictData(dictData);
         if (rows > 0)
         {
@@ -173,6 +184,29 @@ public class SfDictDataServiceImpl implements ISfDictDataService
         if (dictDataMapper.countDictDataUsage(dictData.getDictCode()) > 0)
         {
             throw new ServiceException(String.format("%1$s已被使用，无法%2$s", dictData.getDictLabel(), action));
+        }
+    }
+
+    /** 导入与手工维护共用启用项名称口径；类型行锁防止并发写入同名项。 */
+    private void assertUniqueImportLabel(Long dictId, Long currentCode, String label, String status)
+    {
+        if (dictId == null || !UserConstants.DICT_NORMAL.equals(status) || StringUtils.isBlank(label)) return;
+        SfDictType type = dictTypeMapper.selectDictTypeById(dictId);
+        if (type == null || SfImportDictResolver.importFieldName(type.getDictType()) == null) return;
+        SfDictType locked = dictTypeMapper.selectDictTypeByIdForUpdate(dictId);
+        if (locked == null) throw new ServiceException("所属字典已删除，请刷新后重试");
+        String fieldName = SfImportDictResolver.importFieldName(locked.getDictType());
+        String normalized = SfImportDictResolver.normalizeLabel(label, fieldName);
+        SfDictData query = new SfDictData();
+        query.setDictId(dictId);
+        List<SfDictData> existing = dictDataMapper.selectDictDataList(query);
+        if (existing == null) return;
+        for (SfDictData item : existing)
+        {
+            if (!UserConstants.DICT_NORMAL.equals(item.getStatus())
+                || java.util.Objects.equals(currentCode, item.getDictCode())) continue;
+            if (normalized.equals(SfImportDictResolver.normalizeLabel(item.getDictLabel(), fieldName)))
+                throw new ServiceException(fieldName + "[" + normalized + "]已存在启用字典项，请维护唯一显示名称");
         }
     }
 

@@ -58,6 +58,7 @@ spring:
     date-format: yyyy-MM-dd HH:mm:ss
   # 内网 SMTP 中继，无需认证或加密连接
   mail:
+
     host: 10.16.88.34
     port: 25
     username: stgc_system@shanghai-electric.com
@@ -112,6 +113,8 @@ sfjz:
     from-name: 上发监造CMS
     link-base-url: ${SFJZ_MAIL_LINK_BASE:}
     pilot-user-ids: ${SFJZ_MAIL_PILOT_USER_IDS:}
+    # 临期/逾期提醒零点生效，夜间登记的推迟到当天此时刻发送；留空则立即发送
+    due-reminder-send-time: "08:30"
 
 sso:
   enabled: ${SSO_ENABLED:false}

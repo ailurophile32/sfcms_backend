@@ -33,9 +33,9 @@ import com.liangyu.system.service.ISfSupervisionAgreementService;
 /**
  * 监造协议台账 Excel 导入模板和完整导出契约测试。
  *
- * 功能职责：锁定导入模板列范围及原/export固定17列表头、顺序和显示值。
+ * 功能职责：锁定导入模板列范围及完整导出表头、顺序和显示值。
  * 输入：导入模板及原业务完整导出接口的一条台账快照。
- * 输出：模板排除系统维护列，完整导出保留固定17列（含必填的产品类型、是否核电）及页面可读显示值。
+ * 输出：模板排除系统维护列，完整导出保留合同号、采购包号及页面可读显示值。
  * 约束：当前视图列配置不得改变原业务完整导出契约。
  */
 class SfSupervisionAgreementCompleteExportContractTest
@@ -57,12 +57,14 @@ class SfSupervisionAgreementCompleteExportContractTest
                 .mapToObj(index -> header.getCell(index).getStringCellValue()).toList();
             assertFalse(actual.contains("来源文件名称"));
             assertTrue(actual.contains("是否核电"));
+            assertTrue(actual.contains("合同号"));
+            assertTrue(actual.contains("采购包号"));
             assertFalse(actual.contains("提醒状态"));
         }
     }
 
     @Test
-    void completeExportKeepsConfirmedSeventeenColumnsAndDisplayValues() throws Exception
+    void completeExportKeepsConfirmedColumnsAndDisplayValues() throws Exception
     {
         ISfSupervisionAgreementService service = mock(ISfSupervisionAgreementService.class);
         ISfDictDataService dictService = mock(ISfDictDataService.class);
@@ -85,17 +87,19 @@ class SfSupervisionAgreementCompleteExportContractTest
                 .mapToObj(index -> header.getCell(index).getStringCellValue()).toList();
             assertEquals(List.of(
                 "台账ID", "厂内工号及容量", "排产情况（P1）", "产品类型", "是否核电", "项目名称",
-                "监造协议/ITP/MQCP签订情况", "监理方", "监理", "见证计划分解情况", "负责人",
+                "合同号", "采购包号", "监造协议/ITP/MQCP签订情况", "监理方", "监理", "见证计划分解情况", "负责人",
                 "含A、B类见证点", "厂内见证点数（不含R点）", "供方见证点数",
                 "需重点关注内容", "来源文件名称", "提醒状态"), actual);
             Row data = workbook.getSheetAt(0).getRow(1);
             DataFormatter formatter = new DataFormatter();
             assertEquals("汽轮机", formatter.formatCellValue(data.getCell(3)));
             assertEquals("是", formatter.formatCellValue(data.getCell(4)));
-            assertEquals("监理方甲", formatter.formatCellValue(data.getCell(7)));
-            assertEquals("张三/李四", formatter.formatCellValue(data.getCell(8)));
-            assertEquals("未分解", formatter.formatCellValue(data.getCell(9)));
-            assertEquals("王五", formatter.formatCellValue(data.getCell(10)));
+            assertEquals("HT-001", formatter.formatCellValue(data.getCell(6)));
+            assertEquals("CG-002", formatter.formatCellValue(data.getCell(7)));
+            assertEquals("监理方甲", formatter.formatCellValue(data.getCell(9)));
+            assertEquals("张三/李四", formatter.formatCellValue(data.getCell(10)));
+            assertEquals("未分解", formatter.formatCellValue(data.getCell(11)));
+            assertEquals("王五", formatter.formatCellValue(data.getCell(12)));
         }
     }
 
@@ -138,6 +142,8 @@ class SfSupervisionAgreementCompleteExportContractTest
         agreement.setProductType("汽轮机");
         agreement.setIsNuclear(1);
         agreement.setProjectName("项目A");
+        agreement.setContractNo("HT-001");
+        agreement.setPurchasePackageNo("CG-002");
         agreement.setAgreementStatus(0);
         agreement.setSupervisorParty("A");
         agreement.setSupervisors("11/12");
