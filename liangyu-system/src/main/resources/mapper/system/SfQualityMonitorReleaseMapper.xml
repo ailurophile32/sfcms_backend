@@ -20,6 +20,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="status"              column="status"               />
         <result property="stage"               column="stage"                />
         <result property="workflowInstanceId"  column="workflow_instance_id" />
+        <result property="supervisionAgreementId" column="supervision_agreement_id" />
         <result property="currentNodeCode"     column="current_node_code"    />
         <result property="currentNodeType"     column="current_node_type"    />
         <result property="currentNodeName"     column="current_node_name"    />
@@ -34,13 +35,34 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="remark"              column="remark"               />
     </resultMap>
 
+    <select id="selectOwnerPolicyReleases" resultMap="SfQualityMonitorReleaseResult">
+        select r.* from sf_quality_monitor_release r
+        join sys_workflow_instance i on i.instance_id = r.workflow_instance_id
+        where r.supervision_agreement_id = #{agreementId} and r.del_flag = '0'
+          and i.del_flag = '0' and i.instance_status = 0
+          and jsonb_exists(i.config_snapshot::jsonb, 'qualityReleaseOwners')
+        order by r.release_id
+    </select>
+    <select id="selectOwnerPolicyAgreementIds" resultType="Long">
+        select distinct r.supervision_agreement_id from sf_quality_monitor_release r
+        join sys_workflow_instance i on i.instance_id = r.workflow_instance_id
+        where r.del_flag = '0' and i.del_flag = '0' and i.instance_status = 0
+          and r.supervision_agreement_id is not null
+          and (i.config_snapshot::jsonb -> 'qualityReleaseOwners' -> 'ownerUserIds') @&gt; jsonb_build_array(#{userId}::bigint)
+        order by r.supervision_agreement_id
+    </select>
+    <update id="bindSupervisionAgreement">
+        update sf_quality_monitor_release set supervision_agreement_id = #{supervisionAgreementId}
+        where release_id = #{releaseId} and supervision_agreement_id is null and workflow_instance_id is null and del_flag = '0'
+    </update>
+
     <sql id="selectQualityMonitorReleaseVo">
         select r.release_id, r.release_no, r.project_name, r.contract_no, r.purchase_package_no,
                r.box_no, r.supplier, r.manufacturer, r.initiator, r.release_conclusion,
-               r.enable_monitor, r.monitor_status, r.status, r.stage, r.workflow_instance_id,
-               <!-- 终态按最后一个业务关闭节点排序；9 代表异常终止并位于全部业务节点之后。 -->
-               case when r.status = 2 then 4 when r.status = 4 then 7
-                    when r.status = 5 then 9 else r.stage end as business_status_order,
+               r.enable_monitor, r.monitor_status, r.status, r.stage, r.workflow_instance_id, r.supervision_agreement_id,
+               <!-- 终态按最后一个审批确认节点排序；11 代表异常终止并位于全部业务节点之后。 -->
+               case when r.status = 2 then 5 when r.status = 4 then 9
+                    when r.status = 5 then 11 else r.stage end as business_status_order,
                i.current_node_code, i.current_node_type, i.current_node_name, i.current_assignee_name,
                r.form_json, r.attachment_json, r.del_flag, r.create_by, r.create_time,
                r.update_by, r.update_time, r.remark
@@ -99,6 +121,10 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                     OR r.manufacturer like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                     OR r.initiator like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                     OR r.release_conclusion like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    <if test="params.filterConclusionValues != null and params.filterConclusionValues.size() > 0">
+                        OR r.release_conclusion in
+                        <foreach collection="params.filterConclusionValues" item="conclusion" open="(" separator="," close=")">#{conclusion}</foreach>
+                    </if>
                     OR case r.enable_monitor when 1 then '是' else '否' end like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                     OR CAST(r.status AS text) like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                     <if test="params.filterStatusCodes != null and params.filterStatusCodes.size() > 0">
@@ -132,7 +158,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <select id="selectQualityMonitorReleaseByIdForUpdate" parameterType="Long" resultMap="SfQualityMonitorReleaseResult">
         select release_id, release_no, project_name, contract_no, purchase_package_no, box_no,
                supplier, manufacturer, initiator, release_conclusion, enable_monitor, monitor_status,
-               status, stage, workflow_instance_id, form_json, attachment_json, del_flag,
+               status, stage, workflow_instance_id, supervision_agreement_id, form_json, attachment_json, del_flag,
                create_by, create_time, update_by, update_time, remark
         from sf_quality_monitor_release
         where release_id = #{releaseId} and del_flag = '0'

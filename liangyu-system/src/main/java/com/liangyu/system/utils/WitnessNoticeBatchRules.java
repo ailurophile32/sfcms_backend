@@ -25,7 +25,6 @@ public final class WitnessNoticeBatchRules
         fields.put("productType", "产品类型");
         fields.put("planBasis", "计划依据");
         fields.put("capacityMw", "容量");
-        fields.put("witnessResult", "见证结果");
         fields.put("componentName", "部件名称");
         fields.put("plannedWitnessDate", "计划见证日期");
         fields.put("noticeDays", "提前通知天数");
@@ -35,7 +34,6 @@ public final class WitnessNoticeBatchRules
         fields.put("workAreaValue", "工区");
         fields.put("isAb", "是否AB类");
         fields.put("isNuclear", "是否核电");
-        fields.put("isOverPoint", "是否越点");
         fields.put("matchOffset", "匹配修正天数");
         fields.put("onlineFlowFlag", "网上见证流程");
         fields.put("responsibleAreaJson", "责任工区/处室");

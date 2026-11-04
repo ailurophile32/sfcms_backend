@@ -51,6 +51,13 @@ public class SfQualityMonitorRelease extends BaseEntity
     /** 通用流程实例 ID，流程启动后禁止按草稿口径删除业务单。 */
     private Long workflowInstanceId;
 
+    /** 首次发起绑定的监造协议台账稳定ID，历史实例不回填。 */
+    private Long supervisionAgreementId;
+    /** 新规则实例发起后工号只读，服务端也校验。 */
+    private Boolean jobNoLocked;
+    /** 无有效原负责人时的业务提示，不落库。 */
+    private String workflowBlockReason;
+
     private String currentNodeCode;
 
     private String currentNodeName;
@@ -76,7 +83,7 @@ public class SfQualityMonitorRelease extends BaseEntity
 
     private Boolean canOperate;
 
-    /** 当前用户可在第4或第7节点关联附件，不代表拥有流程办理权限。 */
+    /** 当前用户为第4或第8填报节点办理人时可关联和移除本节点附件。 */
     private Boolean canUploadNodeAttachment;
 
     /** 当前用户是否为流程管理员且可终止运行中的流程。 */

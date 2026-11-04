@@ -170,20 +170,6 @@ public class SfInternalWitnessPlan extends BaseEntity
     @Excel(name = "计划状态")
     private String planStatusLabel;
 
-    /** 见证结果 */
-    private Integer witnessResult;
-
-    /** 见证结果展示文本，仅用于导出。 */
-    @Excel(name = "见证状态")
-    private String witnessResultLabel;
-
-    /** 是否越点（0否 1是） */
-    private Integer isOverPoint;
-
-    /** 是否越点展示文本，仅用于导出。 */
-    @Excel(name = "是否越点")
-    private String isOverPointLabel;
-
     /** 是否AB类（0否 1是） */
     private Integer isAb;
 

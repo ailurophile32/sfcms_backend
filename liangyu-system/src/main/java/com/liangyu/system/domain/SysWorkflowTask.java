@@ -39,6 +39,8 @@ public class SysWorkflowTask extends BaseEntity
     private Date notifyTime;
     /** 0 为等待通知时刻，1 为已激活并可在待办中展示。 */
     private Integer notifyStatus;
+    /** 是否展示待办及发送提醒（0否 1是）；不参与办理权限判定。 */
+    private Integer noticeEnabled;
     /** 顶部通知阅读状态：0 未读、1 已读。 */
     private Integer readStatus;
     private Date readTime;

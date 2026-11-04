@@ -23,7 +23,7 @@ public class SfWitnessNotice extends BaseEntity
     /** 服务端生成的固定批次标识；历史非批量数据为空。 */
     private String batchId;
 
-    /** 整批表单明细，保存时只接受成员身份、版本及当前节点的见证点/工序。 */
+    /** 整批表单明细，按节点接受成员身份、版本及逐单见证点/工序或执行情况/结论。 */
     private List<SfWitnessNotice> batchItems;
     /** 整批动作交集及阻断原因，由后端运行时计算，不落库。 */
     private com.alibaba.fastjson2.JSONObject batchRuntimeActions;
@@ -120,6 +120,12 @@ public class SfWitnessNotice extends BaseEntity
 
     private String executionJson;
     private Integer witnessResult;
+    /** 厂内审核关闭见证状态：1一次通过、2非一次通过；执行结论仍使用 witnessResult。 */
+    private Integer witnessStatus;
+    private String witnessStatusLabel;
+    /** 厂内审核关闭越点标记：0否、1是，默认否。 */
+    private Integer isOverPoint;
+    private String isOverPointLabel;
     private String auditJson;
     private Integer auditResult;
     private String formJson;

@@ -139,6 +139,95 @@ class SfWitnessNoticeInternalPlanStateTest
                 org.mockito.ArgumentMatchers.anyString());
     }
 
+    @Test
+    void closeDefaultsDistinguishFirstAndRepeatedAttemptsAndNonQualifiedConclusions()
+    {
+        for (int result : java.util.List.of(1, 2, 3))
+        {
+            SfWitnessNotice first = notice(20L, 1, "FIRST");
+            first.setStage(4);
+            first.setWitnessResult(result);
+            ReflectionTestUtils.invokeMethod(service, "initializeInternalCloseFields", first);
+            org.junit.jupiter.api.Assertions.assertEquals(result == 1 ? 1 : 2, first.getWitnessStatus());
+            org.junit.jupiter.api.Assertions.assertEquals(0, first.getIsOverPoint());
+        }
+        when(mapper.hasPriorInternalExecution(PLAN_ID, 21L)).thenReturn(true);
+        SfWitnessNotice repeated = notice(21L, 1, "REPEATED");
+        repeated.setStage(4);
+        repeated.setWitnessResult(1);
+        ReflectionTestUtils.invokeMethod(service, "initializeInternalCloseFields", repeated);
+        org.junit.jupiter.api.Assertions.assertEquals(2, repeated.getWitnessStatus());
+    }
+
+    @Test
+    void closeDefaultsPreserveManualChoicesAfterRejectionAndResubmission()
+    {
+        SfWitnessNotice notice = notice(22L, 1, "MANUAL");
+        notice.setStage(4);
+        notice.setWitnessResult(2);
+        notice.setWitnessStatus(1);
+        notice.setIsOverPoint(1);
+        ReflectionTestUtils.invokeMethod(service, "initializeInternalCloseFields", notice);
+        org.junit.jupiter.api.Assertions.assertEquals(1, notice.getWitnessStatus());
+        org.junit.jupiter.api.Assertions.assertEquals(1, notice.getIsOverPoint());
+        verify(mapper, never()).hasPriorInternalExecution(PLAN_ID, 22L);
+    }
+
+    @Test
+    void onlyInternalCloseNodeCanChangeAuditFields()
+    {
+        SfWitnessNotice stored = notice(23L, 1, "SECURITY");
+        stored.setStage(3);
+        stored.setWitnessStatus(2);
+        stored.setIsOverPoint(0);
+        SfWitnessNotice forged = new SfWitnessNotice();
+        forged.setWitnessStatus(1);
+        forged.setIsOverPoint(1);
+        ReflectionTestUtils.invokeMethod(service, "mergeStableFields", forged, stored);
+        org.junit.jupiter.api.Assertions.assertEquals(2, forged.getWitnessStatus());
+        org.junit.jupiter.api.Assertions.assertEquals(0, forged.getIsOverPoint());
+        stored.setStage(4);
+        forged.setWitnessStatus(1);
+        forged.setIsOverPoint(1);
+        ReflectionTestUtils.invokeMethod(service, "mergeStableFields", forged, stored);
+        org.junit.jupiter.api.Assertions.assertEquals(1, forged.getWitnessStatus());
+        org.junit.jupiter.api.Assertions.assertEquals(1, forged.getIsOverPoint());
+        stored.setInternalPlanId(null);
+        stored.setSupplierPlanId(1L);
+        ReflectionTestUtils.invokeMethod(service, "mergeStableFields", forged, stored);
+        org.junit.jupiter.api.Assertions.assertEquals(2, forged.getWitnessStatus());
+        org.junit.jupiter.api.Assertions.assertEquals(0, forged.getIsOverPoint());
+    }
+
+    @Test
+    void batchAuditUsesEachMemberRatherThanTheCommonAnchor()
+    {
+        var workflow = mock(com.liangyu.system.service.ISysWorkflowInstanceService.class);
+        ReflectionTestUtils.setField(service, "workflowInstanceService", workflow);
+        var instance = new com.liangyu.system.domain.SysWorkflowInstance();
+        instance.setInstanceId(100L);
+        instance.setInstanceStatus(0);
+        instance.setCurrentNodeIndex(4);
+        instance.setCurrentNodeRound(1);
+        instance.setCurrentNodeCode("CLOSE");
+        instance.setConfigSnapshot("{\"nodes\":[{\"type\":0},{\"type\":0},{\"type\":0},{\"type\":0},{\"nodeCode\":\"CLOSE\",\"name\":\"审核关闭\",\"type\":1,\"signMode\":0,\"sectionKeys\":[\"notice_close\"]}]}");
+        when(workflow.selectWorkflowInstanceById(100L)).thenReturn(instance);
+        SfWitnessNotice common = notice(24L, 1, "ANCHOR");
+        common.setWitnessStatus(1);
+        common.setIsOverPoint(0);
+        for (int value : java.util.List.of(1, 2))
+        {
+            SfWitnessNotice stored = notice(24L + value, 1, "MEMBER");
+            stored.setWorkflowInstanceId(100L);
+            SfWitnessNotice row = new SfWitnessNotice();
+            row.setWitnessStatus(value);
+            row.setIsOverPoint(1);
+            SfWitnessNotice result = ReflectionTestUtils.invokeMethod(service, "batchPayload", stored, common, row, common, 7L);
+            org.junit.jupiter.api.Assertions.assertEquals(value, result.getWitnessStatus());
+            org.junit.jupiter.api.Assertions.assertEquals(1, result.getIsOverPoint());
+        }
+    }
+
     private void reconcile()
     {
         ReflectionTestUtils.invokeMethod(service, "reconcileInternalPlanNoticeState", PLAN_ID, "tester");

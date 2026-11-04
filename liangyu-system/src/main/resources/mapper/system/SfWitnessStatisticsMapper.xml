@@ -8,11 +8,16 @@
     </resultMap>
     <select id="selectResultCounts" resultMap="ResultCount">
         select 'internal' as subject,
-               case when is_over_point = 1 then 4 else witness_result end as result_code,
+               case when n.is_over_point = 1 then 4 else n.witness_status end as result_code,
                count(*) as plan_count
-        from sf_internal_witness_plan
-        where del_flag = '0'
-        group by case when is_over_point = 1 then 4 else witness_result end
+        from sf_internal_witness_plan p
+        left join sf_witness_notice n on n.notice_id = (
+            select max(latest.notice_id) from sf_witness_notice latest
+            where latest.internal_plan_id = p.plan_id and latest.supplier_plan_id is null
+              and latest.del_flag = '0' and latest.status = 2 and latest.witness_status in (1, 2)
+        )
+        where p.del_flag = '0'
+        group by case when n.is_over_point = 1 then 4 else n.witness_status end
         union all
         select 'supplier' as subject, witness_result as result_code, count(*) as plan_count
         from sf_supplier_witness_plan where del_flag = '0' group by witness_result
@@ -33,25 +38,23 @@
         <result property="customerWitness" column="customer_witness"/>
         <result property="pointType" column="point_type"/>
     </resultMap>
-    <!-- 先按计划键分批再关联，不能对关联行 LIMIT，否则一点多通知会跨页而重复计数。 -->
+    <!-- 厂内一点只取最新已审核关闭的有效通知，日期、分类和结果保持来自同一事实。 -->
     <select id="selectInternalSources" resultMap="WitnessSourceResult">
         select p.plan_id, p.job_no, p.project_name, p.component_name,
-               p.witness_point_name as witness_point, p.witness_result, p.is_over_point, p.product_type,
+               p.witness_point_name as witness_point, n.witness_status as witness_result, n.is_over_point, p.product_type,
                p.witness_point_type as point_type,
                n.notice_id, n.notice_no, n.execution_json, n.product_type as product_class, n.customer_witness
-        from (
-            select plan_id, job_no, project_name, component_name, witness_point_name,
-                   witness_result, is_over_point, product_type, witness_point_type
-            from sf_internal_witness_plan
-            where del_flag = '0' and plan_id &lt; #{beforePlanId}
-              and (is_over_point = 1 or witness_result in
-              <foreach collection="results" item="result" open="(" separator="," close=")">#{result}</foreach>)
-            order by plan_id desc NULLS LAST
-            limit 500
-        ) p
-        left join sf_witness_notice n on n.internal_plan_id = p.plan_id
-            and n.supplier_plan_id is null and n.del_flag = '0' and n.status != #{terminatedStatus}
-        order by p.plan_id desc NULLS LAST, n.notice_id desc NULLS LAST
+        from sf_internal_witness_plan p
+        join sf_witness_notice n on n.notice_id = (
+            select max(latest.notice_id) from sf_witness_notice latest
+            where latest.internal_plan_id = p.plan_id and latest.supplier_plan_id is null
+              and latest.del_flag = '0' and latest.status = 2 and latest.witness_status in (1, 2)
+        )
+        where p.del_flag = '0' and p.plan_id &lt; #{beforePlanId}
+          and (n.is_over_point = 1 or n.witness_status in
+          <foreach collection="results" item="result" open="(" separator="," close=")">#{result}</foreach>)
+        order by p.plan_id desc
+        limit 500
     </select>
     <select id="selectSupplierSources" resultMap="WitnessSourceResult">
         select p.plan_id, p.job_no, p.project_name, p.component_name,

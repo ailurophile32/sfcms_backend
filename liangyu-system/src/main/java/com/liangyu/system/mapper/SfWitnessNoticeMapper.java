@@ -18,6 +18,9 @@ public interface SfWitnessNoticeMapper
 
     SfWitnessNotice selectWitnessNoticeById(Long noticeId);
 
+    /** 同一见证点其它有效通知是否已提交执行结论；同单反复办理不增加尝试次数。 */
+    boolean hasPriorInternalExecution(@Param("internalPlanId") Long internalPlanId, @Param("noticeId") Long noticeId);
+
     SfWitnessNotice selectWitnessNoticeByIdForUpdate(Long noticeId);
 
     /** 按通知 ID 固定顺序锁定完整批次，不以客户端成员列表决定锁定范围。 */

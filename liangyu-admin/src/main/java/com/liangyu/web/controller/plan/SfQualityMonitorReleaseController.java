@@ -40,6 +40,55 @@ import org.springframework.web.multipart.MultipartFile;
 @RequestMapping("/planManagement/qualityMonitorRelease")
 public class SfQualityMonitorReleaseController extends BaseController
 {
+    /** 复用放行填报权限读取必要的台账字段，无需另行授予台账菜单权限。 */
+    @PreAuthorize("@ss.hasAnyPermi('planManagement:qualityMonitorRelease:add,planManagement:qualityMonitorRelease:edit') or @workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).QUALITY_RELEASE.code())")
+    @GetMapping("/agreement")
+    public AjaxResult agreementFields(@RequestParam String jobNo)
+    {
+        return success(releaseService.selectAgreementFields(jobNo));
+    }
+
+    /** 首节点上传只保存已校验的原件与识别结果，不办理流程。 */
+    @PreAuthorize("@ss.hasAnyPermi('planManagement:qualityMonitorRelease:add,planManagement:qualityMonitorRelease:edit') or @workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).QUALITY_RELEASE.code())")
+    @PostMapping("/packingList/parse")
+    public AjaxResult parsePackingList(@RequestParam("file") MultipartFile file)
+    {
+        return success(releaseService.parsePackingList(file));
+    }
+
+    /** 业务服务独立校验当前节点和真实办理人。 */
+    @Log(title = "质量放行装箱明细解析", businessType = BusinessType.UPDATE)
+    @PreAuthorize("@ss.hasPermi('planManagement:qualityMonitorRelease:query') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).QUALITY_RELEASE.code())")
+    @PostMapping("/{releaseId}/packingList/initialize")
+    public AjaxResult initializePackingList(@PathVariable Long releaseId)
+    {
+        return success(releaseService.initializePackingList(releaseId, getUsername(), SecurityUtils.getUserId()));
+    }
+
+    /** 导出范围来自已保存的行关联，不能用请求体指定资源路径。 */
+    @Log(title = "质量放行装箱明细照片", businessType = BusinessType.EXPORT)
+    @PreAuthorize("@ss.hasPermi('planManagement:qualityMonitorRelease:query') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).QUALITY_RELEASE.code())")
+    @PostMapping("/{releaseId}/packingRows/{rowId}/photos/export")
+    public Object exportPackingRowPhotos(@PathVariable Long releaseId, @PathVariable String rowId,
+            @RequestBody(required = false) com.alibaba.fastjson2.JSONObject body, HttpServletResponse response)
+    {
+        try
+        {
+            if (body == null) throw new ServiceException("导出参数不能为空");
+            com.alibaba.fastjson2.JSONArray selected = body.getJSONArray("uids");
+            releaseService.exportPackingRowPhotos(releaseId, rowId,
+                    selected == null ? null : selected.toJavaList(String.class), response);
+            return null;
+        }
+        catch (ServiceException exception)
+        {
+            if (response.isCommitted()) throw exception;
+            response.reset();
+            response.setStatus(HttpStatus.ERROR);
+            return AjaxResult.error(exception.getMessage());
+        }
+    }
+
     /** 照片导出沿用单据查询权限；文件路径完全由服务端已保存的照片关系解析。 */
     @Log(title = "物流发起现场照片", businessType = BusinessType.EXPORT)
     @PreAuthorize("@ss.hasPermi('planManagement:qualityMonitorRelease:query') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).QUALITY_RELEASE.code())")
@@ -149,14 +198,15 @@ public class SfQualityMonitorReleaseController extends BaseController
 
     /** 更新当前用户有权编辑的质量监装放行单。 */
     @Log(title = "质量监装放行", businessType = BusinessType.UPDATE)
-    @PreAuthorize("@ss.hasPermi('planManagement:qualityMonitorRelease:edit')")
+    @PreAuthorize("@ss.hasPermi('planManagement:qualityMonitorRelease:edit') or @workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).QUALITY_RELEASE.code())")
     @PutMapping
     public AjaxResult edit(@Validated @RequestBody SfQualityMonitorRelease release)
     {
-        return toAjax(releaseService.updateQualityMonitorRelease(release, getUsername(), SecurityUtils.getUserId()));
+        return toAjax(releaseService.updateQualityMonitorRelease(release, getUsername(), SecurityUtils.getUserId(),
+                permissionService.hasPermi("planManagement:qualityMonitorRelease:edit")));
     }
 
-    /** 附件协作入口只授予当前轮指定上传人或真实办理人，不沿用整单编辑权限。 */
+    /** 节点附件入口只授予当前项目经理填报节点办理人，不沿用整单编辑权限。 */
     @Log(title = "质量监装放行节点附件", businessType = BusinessType.UPDATE)
     @PreAuthorize("@ss.hasPermi('planManagement:qualityMonitorRelease:query') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).QUALITY_RELEASE.code())")
     @PostMapping("/{releaseId}/nodeAttachments")
@@ -165,7 +215,7 @@ public class SfQualityMonitorReleaseController extends BaseController
         return success(releaseService.addNodeAttachment(releaseId, attachment, getUsername(), SecurityUtils.getUserId()));
     }
 
-    /** 上传人不能移除附件；该入口保留给当前节点的监造专员。 */
+    /** 项目经理只能在自己的当前填报节点移除本节点附件。 */
     @Log(title = "质量监装放行节点附件", businessType = BusinessType.UPDATE)
     @PreAuthorize("@ss.hasPermi('planManagement:qualityMonitorRelease:query') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).QUALITY_RELEASE.code())")
     @PostMapping("/{releaseId}/nodeAttachments/remove")

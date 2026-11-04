@@ -521,9 +521,8 @@ public class WorkflowDynamicPermissionServiceImpl implements IWorkflowDynamicPer
         WorkflowOperatorStrategy strategyValue = WorkflowOperatorStrategy.fromValue(node.get("operatorStrategy"));
         if (strategyValue == WorkflowOperatorStrategy.ALL || strategyValue == WorkflowOperatorStrategy.INITIATOR
                 || strategyValue == WorkflowOperatorStrategy.PREVIOUS_NODE_SPECIFIED) return null;
-        String strategy = strategyValue.key();
         JSONObject configs = node.getJSONObject("operatorConfigs");
-        JSONObject config = configs == null ? null : configs.getJSONObject(strategy);
+        JSONObject config = strategyValue.configuration(configs, node.get("operatorStrategy"));
         return config == null ? node : config;
     }
 

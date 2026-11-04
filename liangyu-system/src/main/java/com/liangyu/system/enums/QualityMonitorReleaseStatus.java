@@ -13,11 +13,11 @@ public enum QualityMonitorReleaseStatus
     /** 质量放行流转中，编码 1。 */
     PROCESSING(1, "审批中"),
     /** 未开启监装的审批流程已关闭，编码 2。 */
-    QUALITY_CLOSED(2, "审批关闭"),
+    QUALITY_CLOSED(2, "审批确认"),
     /** 监装放行流转中，编码 3。 */
     MONITOR_PROCESSING(3, "监装中"),
     /** 开启监装的审批流程已关闭，编码 4。 */
-    MONITOR_CLOSED(4, "监装审批关闭"),
+    MONITOR_CLOSED(4, "监装审批确认"),
     /** 异常终止，编码 5。 */
     TERMINATED(5, "异常终止");
 

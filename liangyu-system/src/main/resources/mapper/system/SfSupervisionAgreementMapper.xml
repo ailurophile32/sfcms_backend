@@ -16,6 +16,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="agreementStatus"        column="agreement_status"         />
         <result property="supervisorParty"        column="supervisor_party"         />
         <result property="supervisors"            column="supervisors"              />
+        <result property="supervisorContact"      column="supervisor_contact"       />
         <result property="decomposeStatus"        column="decompose_status"         />
         <result property="ownerNames"             column="owner_names"              />
         <result property="hasAbWitness"           column="has_ab_witness"           />
@@ -33,9 +34,13 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="remark"                 column="remark"                  />
     </resultMap>
 
+    <select id="selectOwnerAgreementForUpdate" resultMap="SfSupervisionAgreementResult">
+        select * from sf_supervision_agreement where agreement_id = #{agreementId} for update
+    </select>
+
     <sql id="selectSupervisionAgreementVo">
         select agreement_id, factory_job_no_capacity, schedule_p1, product_type, is_nuclear, project_name, contract_no, purchase_package_no, agreement_status,
-               supervisor_party, supervisors, decompose_status, owner_names, has_ab_witness,
+               supervisor_party, supervisors, supervisor_contact, decompose_status, owner_names, has_ab_witness,
                internal_witness_count, supplier_witness_count, focus_content, attachment_json,
                source_file_name, remind_status, del_flag, create_by, create_time, update_by, update_time, remark
         from sf_supervision_agreement
@@ -43,7 +48,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <sql id="selectSupervisionAgreementVoExport">
         select agreement_id, factory_job_no_capacity, schedule_p1, product_type, is_nuclear, project_name, contract_no, purchase_package_no, agreement_status,
-               supervisor_party, supervisors, decompose_status, owner_names, has_ab_witness,
+               supervisor_party, supervisors, supervisor_contact, decompose_status, owner_names, has_ab_witness,
                internal_witness_count, supplier_witness_count, focus_content,
                source_file_name, remind_status, del_flag, create_by, create_time, update_by, update_time, remark
         from sf_supervision_agreement
@@ -274,7 +279,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         insert into sf_supervision_agreement(
             <if test="agreementId != null and agreementId != 0">agreement_id,</if>
             factory_job_no_capacity, schedule_p1, product_type, is_nuclear, project_name, contract_no, purchase_package_no, agreement_status, supervisor_party,
-            supervisors, decompose_status, owner_names, has_ab_witness, internal_witness_count,
+            supervisors, supervisor_contact, decompose_status, owner_names, has_ab_witness, internal_witness_count,
             supplier_witness_count, focus_content, attachment_json, source_file_name, remind_status, del_flag,
             <if test="remark != null">remark,</if>
             <if test="createBy != null and createBy != ''">create_by,</if>
@@ -282,7 +287,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         ) values (
             <if test="agreementId != null and agreementId != 0">#{agreementId},</if>
             #{factoryJobNoCapacity}, #{scheduleP1}, #{productType}, #{isNuclear}, #{projectName}, #{contractNo}, #{purchasePackageNo}, #{agreementStatus}, #{supervisorParty},
-            #{supervisors}, #{decomposeStatus}, #{ownerNames}, CAST(#{hasAbWitness} AS text), #{internalWitnessCount},
+            #{supervisors}, #{supervisorContact}, #{decomposeStatus}, #{ownerNames}, CAST(#{hasAbWitness} AS text), #{internalWitnessCount},
             #{supplierWitnessCount}, #{focusContent}, #{attachmentJson}, #{sourceFileName}, #{remindStatus}, '0',
             <if test="remark != null">#{remark},</if>
             <if test="createBy != null and createBy != ''">#{createBy},</if>
@@ -303,6 +308,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             agreement_status = #{agreementStatus},
             supervisor_party = #{supervisorParty},
             supervisors = #{supervisors},
+            supervisor_contact = #{supervisorContact},
             owner_names = #{ownerNames},
             has_ab_witness = CAST(#{hasAbWitness} AS text),
             internal_witness_count = #{internalWitnessCount},

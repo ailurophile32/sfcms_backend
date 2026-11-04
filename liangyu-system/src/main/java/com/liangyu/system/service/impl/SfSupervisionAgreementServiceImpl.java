@@ -75,6 +75,9 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
 {
     @Autowired
     private ISysNotificationService notificationService;
+
+    @Autowired
+    private com.liangyu.system.service.ISysWorkflowInstanceService workflowInstanceService;
     private static final String AGREEMENT_STATUS_DICT = "agreement_status";
 
     private static final String SUPERVISOR_PARTY_DICT = "supervisor_party";
@@ -595,6 +598,7 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
     @Transactional(rollbackFor = Exception.class)
     public int updateSupervisionAgreement(SfSupervisionAgreement agreement)
     {
+        agreementMapper.selectOwnerAgreementForUpdate(agreement.getAgreementId());
         normalize(agreement);
         validateAgreement(agreement, new HashMap<>());
         normalizeAndValidateAttachments(agreement);
@@ -604,6 +608,8 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
         }
         agreement.setUpdateTime(DateUtils.getNowDate());
         int rows = agreementMapper.updateSupervisionAgreement(agreement);
+        if (rows > 0 && workflowInstanceService != null)
+            workflowInstanceService.syncQualityReleaseOwners(List.of(agreement.getAgreementId()));
         if (rows > 0)
         {
             refreshDecomposeStatusByAgreementIds(List.of(agreement.getAgreementId()));
@@ -626,7 +632,10 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
         {
             throw new ServiceException("请选择要删除的监造协议台账");
         }
+        List<Long> orderedAgreementIds = java.util.Arrays.stream(agreementIds).distinct().sorted().toList();
+        for (Long id : orderedAgreementIds) agreementMapper.selectOwnerAgreementForUpdate(id);
         int rows = agreementMapper.softDeleteSupervisionAgreementByIds(agreementIds, operName);
+        if (workflowInstanceService != null) workflowInstanceService.syncQualityReleaseOwners(orderedAgreementIds);
         for (Long agreementId : agreementIds)
         {
             notificationService.syncSupervisionAgreement(agreementId);
@@ -748,6 +757,8 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
             return result;
         }
 
+        existingByKey.values().stream().map(SfSupervisionAgreement::getAgreementId).filter(java.util.Objects::nonNull)
+            .distinct().sorted().forEach(agreementMapper::selectOwnerAgreementForUpdate);
         int inserted = 0;
         int updated = 0;
         for (int i = 0; i < agreementList.size(); i++)
@@ -767,6 +778,8 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
             {
                 agreement.setAgreementId(existed.getAgreementId());
                 preserveAttachments(agreement, existed);
+                // 联系方式仅由表单维护，覆盖导入时保留台账原值。
+                agreement.setSupervisorContact(existed.getSupervisorContact());
                 // 这两列不再由导入文件提供，覆盖导入必须保留台账原值。
                 agreement.setSourceFileName(existed.getSourceFileName());
                 agreement.setRemindStatus(existed.getRemindStatus());
@@ -776,6 +789,8 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
                 updated++;
             }
         }
+        if (workflowInstanceService != null) workflowInstanceService.syncQualityReleaseOwners(agreementList.stream()
+            .map(SfSupervisionAgreement::getAgreementId).toList());
         refreshDecomposeStatusByAgreementIds(agreementList.stream()
             .map(SfSupervisionAgreement::getAgreementId).toList());
         result.put("success", inserted + updated);
@@ -966,6 +981,7 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
      */
     private void normalize(SfSupervisionAgreement agreement)
     {
+        agreement.setSupervisorContact(StringUtils.trimToNull(agreement.getSupervisorContact()));
         // 工号允许为空，空值存 NULL：PostgreSQL 唯一索引允许多条 NULL，空串会被视为重复。
         agreement.setFactoryJobNoCapacity(StringUtils.trimToNull(agreement.getFactoryJobNoCapacity()));
         agreement.setProductType(StringUtils.trimToEmpty(agreement.getProductType()));
@@ -993,6 +1009,8 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
 
     private void normalizeImportFields(SfSupervisionAgreement agreement)
     {
+        // Excel 不维护联系方式：新增为空，覆盖已有台账时在写入前恢复原值。
+        agreement.setSupervisorContact(null);
         // 工号允许为空，空值存 NULL：PostgreSQL 唯一索引允许多条 NULL，空串会被视为重复。
         agreement.setFactoryJobNoCapacity(StringUtils.trimToNull(agreement.getFactoryJobNoCapacity()));
         agreement.setProductType(StringUtils.trimToEmpty(agreement.getProductType()));
@@ -1092,6 +1110,10 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
      */
     private void validateAgreement(SfSupervisionAgreement agreement, Map<String, List<SfDictData>> dictCache)
     {
+        if (StringUtils.length(agreement.getSupervisorContact()) > 100)
+        {
+            throw new ServiceException("监理联系方式长度不能超过100个字符");
+        }
         if (StringUtils.isBlank(agreement.getProjectName()))
         {
             throw new ServiceException("项目名称不能为空");

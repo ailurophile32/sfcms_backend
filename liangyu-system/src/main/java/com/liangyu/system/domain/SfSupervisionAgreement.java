@@ -82,6 +82,10 @@ public class SfSupervisionAgreement extends BaseEntity
     @Size(max = 500, message = "监理长度不能超过500个字符")
     private String supervisors;
 
+    /** 手工填写的监理联系方式，仅表单维护，不参与 Excel 导入导出。 */
+    @Size(max = 100, message = "监理联系方式长度不能超过100个字符")
+    private String supervisorContact;
+
     /** 监理姓名展示串（瞬态，不写入数据库），由 Service 查询后按 userId 批量翻译注入，用于列表展示和表单回显 */
     private String supervisorNames;
 

@@ -114,8 +114,8 @@ class TableConfigurationRegistryTest
         assertEquals(Set.of("jobNo", "capacityMw", "projectName", "productType", "planBasis", "componentName", "isNuclear",
                 "planProcessValue",
                 "witnessPointValue", "witnessPointType", "sourcePointName", "plannedWitnessDate", "noticeDays", "noticeDate",
-                "ownerName", "sourceType", "planStatus", "workAreaValue", "planFinishDate", "witnessResult",
-                "isOverPoint", "isAb", "serialNo", "witnessNoticeDate", "ncrNo", "linkedNoticeNo", "linkedWorkOrderNo",
+                "ownerName", "sourceType", "planStatus", "workAreaValue", "planFinishDate",
+                "isAb", "serialNo", "witnessNoticeDate", "ncrNo", "linkedNoticeNo", "linkedWorkOrderNo",
                 "reason", "onlineFlowFlag", "remark", "createBy", "createTime", "updateBy", "updateTime"),
                 TableConfigurationRegistry.getRegisteredColumnKeys(tableName));
         assertFalse(TableConfigurationRegistry.isRegisteredColumn(tableName, "action"));

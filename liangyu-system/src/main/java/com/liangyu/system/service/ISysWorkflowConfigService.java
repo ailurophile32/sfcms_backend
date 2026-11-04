@@ -34,6 +34,12 @@ public interface ISysWorkflowConfigService
     /** 发布配置并生成供运行实例使用的冻结快照。 */
     int publishWorkflowConfig(Long configId, String updateBy);
 
+    /** 发布入口锁定并重读配置后，统一执行归一化和业务校验。 */
+    void prepareWorkflowConfigForPublish(SysWorkflowConfig workflowConfig);
+
+    /** 计算运行配置指纹，兼容冻结快照并忽略版本、展示和编辑器数据。 */
+    String workflowRuntimeFingerprint(SysWorkflowConfig workflowConfig);
+
     /** 逻辑删除未被运行实例引用的配置。 */
     int deleteWorkflowConfigByIds(Long[] configIds);
 }

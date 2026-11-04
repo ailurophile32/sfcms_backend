@@ -1,26 +1,29 @@
 package com.liangyu.system.enums;
 
+import com.alibaba.fastjson2.JSONObject;
 import com.liangyu.common.exception.ServiceException;
 
-/** 节点办理人策略的持久化编码；配置、发布与实例快照共用，不接受旧文字编码。 */
+/** 办理人策略的新写入使用数值编码；读取历史配置/快照兼容原文字键，不改写历史事实。 */
 public enum WorkflowOperatorStrategy
 {
-    ALL(0, "所有人"),
-    ROLE(1, "按角色"),
-    WORK_AREA(2, "按工区"),
-    DEPARTMENT(3, "按部门"),
-    EXTERNAL_COMPANY(4, "按外部公司"),
-    INITIATOR(5, "流程发起人"),
-    INITIATOR_DEPARTMENT_ASSIGNEE(6, "按提交人部门分发"),
-    PREVIOUS_NODE_SPECIFIED(7, "由上一节点指定");
+    ALL(0, "所有人", "all"),
+    ROLE(1, "按角色", "role"),
+    WORK_AREA(2, "按工区", "workArea"),
+    DEPARTMENT(3, "按部门", "department"),
+    EXTERNAL_COMPANY(4, "按外部公司", "externalCompany"),
+    INITIATOR(5, "流程发起人", "initiator"),
+    INITIATOR_DEPARTMENT_ASSIGNEE(6, "按提交人部门分发", "initiatorDepartmentAssignee"),
+    PREVIOUS_NODE_SPECIFIED(7, "由上一节点指定", "previousNodeSpecified");
 
     private final int code;
     private final String label;
+    private final String legacyKey;
 
-    WorkflowOperatorStrategy(int code, String label)
+    WorkflowOperatorStrategy(int code, String label, String legacyKey)
     {
         this.code = code;
         this.label = label;
+        this.legacyKey = legacyKey;
     }
 
     public int getCode()
@@ -39,7 +42,23 @@ public enum WorkflowOperatorStrategy
         return Integer.toString(code);
     }
 
-    /** 解析 JSON 数值策略；拒绝文字、缺失和小数，避免把无效策略回落成其他办理方式。 */
+    /** 数值键优先，兼容同义旧键；不丢失原配置中的人员和规则，也不修改传入JSON。 */
+    public JSONObject configuration(JSONObject configs)
+    {
+        if (configs == null) return null;
+        JSONObject current = configs.getJSONObject(key());
+        return current != null ? current : configs.getJSONObject(legacyKey);
+    }
+
+    /** 原策略所指向的配置优先，避免同时存在两种键时切换到另一份人员名单。 */
+    public JSONObject configuration(JSONObject configs, Object sourceKey)
+    {
+        if (configs == null) return null;
+        JSONObject selected = sourceKey == null ? null : configs.getJSONObject(String.valueOf(sourceKey).trim());
+        return selected != null ? selected : configuration(configs);
+    }
+
+    /** 接受原本有效的文字策略和数值字符串；未知/停用策略绝不回落为其他办理方式。 */
     public static WorkflowOperatorStrategy fromValue(Object value)
     {
         if (value instanceof Number number)
@@ -49,6 +68,14 @@ public enum WorkflowOperatorStrategy
                 if (number.doubleValue() == strategy.code) return strategy;
             }
         }
-        throw new ServiceException("办理人策略必须使用有效数值编码，请重新配置并发布流程");
+        else if (value instanceof String text)
+        {
+            String key = text.trim();
+            for (WorkflowOperatorStrategy strategy : values())
+                if (strategy.key().equals(key) || strategy.legacyKey.equals(key)) return strategy;
+            if ("departmentAssignee".equals(key) || "workAreaAssignee".equals(key))
+                throw new ServiceException("办理人策略已停用：" + key);
+        }
+        throw new ServiceException("办理人策略无效，请检查流程配置：" + value);
     }
 }

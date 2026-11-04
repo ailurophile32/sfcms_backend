@@ -58,6 +58,20 @@ import org.springframework.test.util.ReflectionTestUtils;
 /** 沟通与驳回按冻结动作授权；覆盖协填隔离、接收人预检和流转前原子阻断。 */
 class SysWorkflowCommunicateRuntimeActionTest
 {
+    /** 兼容旧策略只读取原配置，人员ID、顺序和历史JSON不能因编号规则变化而被改写。 */
+    @Test
+    void legacyOperatorStrategyKeepsOriginalHandlerConfiguration()
+    {
+        JSONObject node = JSONObject.parseObject("{\"operatorStrategy\":\"role\",\"operatorConfigs\":{\"role\":{\"operatorUserIds\":[21,10]}}}");
+        String before = node.toJSONString();
+        var strategy = com.liangyu.system.enums.WorkflowOperatorStrategy.fromValue(node.get("operatorStrategy"));
+        assertEquals(List.of(21L, 10L), strategy.configuration(node.getJSONObject("operatorConfigs"), node.get("operatorStrategy")).getJSONArray("operatorUserIds").toJavaList(Long.class));
+        assertEquals(before, node.toJSONString());
+        node.getJSONObject("operatorConfigs").put("1", JSONObject.parseObject("{\"operatorUserIds\":[99]}"));
+        JSONObject selected = ReflectionTestUtils.invokeMethod(service, "activeOperatorConfig", node);
+        assertEquals(List.of(21L, 10L), selected.getJSONArray("operatorUserIds").toJavaList(Long.class));
+    }
+
     /** 与部署配置一致关闭自动驼峰映射，身份锁定和沟通统计必须仍有完整的显式结果映射。 */
     @Test
     void communicationReadModelsMapColumnsWithoutAutomaticCamelCase() throws Exception

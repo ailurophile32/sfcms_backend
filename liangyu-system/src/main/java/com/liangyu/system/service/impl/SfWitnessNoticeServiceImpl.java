@@ -29,6 +29,7 @@ import com.liangyu.system.domain.vo.SfWitnessNoticeCandidatePlan;
 import com.liangyu.system.domain.vo.SfWitnessNoticeExportVo;
 import com.liangyu.system.enums.BusinessFormKey;
 import com.liangyu.system.enums.BusinessYesNo;
+import com.liangyu.system.enums.SfInternalWitnessResult;
 import com.liangyu.system.enums.SfInternalWitnessPlanSourceType;
 import com.liangyu.system.enums.SfInternalWitnessPlanStatus;
 import com.liangyu.system.enums.SfSupplierWitnessPlanStatus;
@@ -136,6 +137,10 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         JSONObject oldExecution = parseJsonObject(previous.getExecutionJson(), "见证执行信息");
         JSONObject execution = incoming.getExecutionJson() == null ? oldExecution
                 : parseJsonObject(incoming.getExecutionJson(), "见证执行信息");
+        // 暂存与提交共用写入边界；后续节点只保留历史执行信息，不重新限制历史文本。
+        if (isExecutionNode(previous) && execution.getString("detail") != null
+                && execution.getString("detail").length() > 500)
+            throw new ServiceException("见证详细情况长度不能超过500个字符");
         JSONArray oldReports = oldExecution.getJSONArray("gaugeReports");
         if (oldReports == null) oldReports = new JSONArray();
         JSONArray reports = execution.getJSONArray("gaugeReports");
@@ -508,7 +513,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
                     "witnessDate", "noticeDate", "workArea", "formJson", "attachmentJson");
             case "cust_attend" -> List.of("customerAttendJson", "customerAttendDate", "attachmentJson");
             case "int_attend" -> List.of("internalAttendJson", "attachmentJson");
-            case "exec_entry" -> List.of("executionJson", "witnessResult", "attachmentJson");
+            case "exec_entry" -> List.of("executionJson", "attachmentJson");
             case "notice_close" -> List.of("auditJson", "auditResult");
             default -> throw new ServiceException("当前节点未配置可办理的表单区域");
         };
@@ -533,6 +538,8 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         }
         if ("notice_close".equals(section))
         {
+            result.setWitnessStatus(row.getWitnessStatus());
+            result.setIsOverPoint(row.getIsOverPoint());
             JSONObject audit = parseJsonObject(stored.getAuditJson(), "审核信息");
             JSONObject patch = parseJsonObject(common.getAuditJson(), "审核信息");
             if (patch.containsKey("reNotify")) audit.put("reNotify", patch.get("reNotify"));
@@ -548,8 +555,17 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
                 if (patch.containsKey(key)) form.put(key, patch.get(key));
             result.setFormJson(form.toJSONString());
         }
-        if ("exec_entry".equals(section) && !Objects.equals(anchor.getNoticeId(), stored.getNoticeId()))
-            remapBatchMaterials(result, anchor, stored, userId);
+        if ("exec_entry".equals(section))
+        {
+            // 人员、日期和资料仍共用；情况及结论只取当前成员，空值也不能回退到入口单。
+            JSONObject execution = parseJsonObject(common.getExecutionJson(), "见证执行信息");
+            JSONObject rowExecution = parseJsonObject(row.getExecutionJson(), "见证执行信息");
+            execution.put("detail", rowExecution.get("detail"));
+            result.setExecutionJson(execution.toJSONString());
+            result.setWitnessResult(row.getWitnessResult());
+            if (!Objects.equals(anchor.getNoticeId(), stored.getNoticeId()))
+                remapBatchMaterials(result, anchor, stored, userId);
+        }
         result.setWorkflowOpinion(common.getWorkflowOpinion());
         result.setAdditionalTargetAssigneeIds(common.getAdditionalTargetAssigneeIds());
         result.setRollbackTargetNodeCode(common.getRollbackTargetNodeCode());
@@ -927,6 +943,9 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
     {
         JSONObject data = new JSONObject();
         data.put("yesNoOptions", SfWitnessNoticeYesNo.options());
+        data.put("witnessStatusOptions", SfInternalWitnessResult.options().stream().filter(item -> item.value() == SfInternalWitnessResult.FIRST_PASS.getCode()
+                || item.value() == SfInternalWitnessResult.NON_FIRST_PASS.getCode()).toList());
+        data.put("defaultIsOverPoint", SfWitnessNoticeYesNo.NO.getCode());
         data.put("reNotifyDefault", SfWitnessNoticeYesNo.NO.getCode());
         data.put("reNotifyOptions", SfWitnessNoticeYesNo.options(SfWitnessNoticeYesNo.YES, SfWitnessNoticeYesNo.NO));
         data.put("participationDefault", SfWitnessNoticeParticipation.PARTICIPATE.getCode());
@@ -1910,6 +1929,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         SysWorkflowInstance instance = result.instance();
         boolean firstSubmit = result.firstSubmit();
         applyWorkflow(current, instance);
+        initializeInternalCloseFields(current);
         if (current.getInternalPlanId() != null
                 && Integer.valueOf(WorkflowInstanceStatus.COMPLETED.getCode()).equals(instance.getInstanceStatus()))
         {
@@ -2906,6 +2926,11 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         if (stage == STAGE_CLOSE)
         {
             parseJsonObject(notice.getAuditJson(), "审核信息");
+            if (notice.getInternalPlanId() != null)
+            {
+                requireValue(notice.getWitnessStatus(), "见证状态");
+                requireValue(notice.getIsOverPoint(), "是否越点");
+            }
         }
     }
 
@@ -3035,6 +3060,10 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
 
     private void mergeStableFields(SfWitnessNotice target, SfWitnessNotice old)
     {
+        // 审核字段仅归当前审核关闭节点；整单保存和反向流转均不能伪造其它节点字段。
+        boolean canEditClose = old.getInternalPlanId() != null && Integer.valueOf(STAGE_CLOSE).equals(old.getStage());
+        if (!canEditClose || target.getWitnessStatus() == null) target.setWitnessStatus(old.getWitnessStatus());
+        if (!canEditClose || target.getIsOverPoint() == null) target.setIsOverPoint(old.getIsOverPoint());
         target.setNoticeId(old.getNoticeId());
         target.setBatchId(old.getBatchId());
         target.setInternalPlanId(old.getInternalPlanId());
@@ -3097,8 +3126,25 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         target.setRemark(source.getRemark());
     }
 
+    /** 每张新通知首次进入审核时初始化一次；退回重提不得覆盖审核人已保存的选择。 */
+    private void initializeInternalCloseFields(SfWitnessNotice notice)
+    {
+        if (notice.getInternalPlanId() == null || !Integer.valueOf(STAGE_CLOSE).equals(notice.getStage())
+                || notice.getWitnessStatus() != null) return;
+        boolean firstPass = Integer.valueOf(1).equals(notice.getWitnessResult())
+                && !witnessNoticeMapper.hasPriorInternalExecution(notice.getInternalPlanId(), notice.getNoticeId());
+        notice.setWitnessStatus(firstPass ? SfInternalWitnessResult.FIRST_PASS.getCode() : SfInternalWitnessResult.NON_FIRST_PASS.getCode());
+        if (notice.getIsOverPoint() == null) notice.setIsOverPoint(SfWitnessNoticeYesNo.NO.getCode());
+    }
+
     private void normalize(SfWitnessNotice notice)
     {
+        if (notice.getWitnessStatus() != null && !Integer.valueOf(SfInternalWitnessResult.FIRST_PASS.getCode()).equals(notice.getWitnessStatus())
+                && !Integer.valueOf(SfInternalWitnessResult.NON_FIRST_PASS.getCode()).equals(notice.getWitnessStatus()))
+            throw new ServiceException("见证状态只能为一次通过或非一次通过");
+        if (notice.getIsOverPoint() != null && BusinessYesNo.parseCode(notice.getIsOverPoint()) == null)
+            throw new ServiceException("是否越点只能为否或是");
+        if (notice.getIsOverPoint() == null) notice.setIsOverPoint(SfWitnessNoticeYesNo.NO.getCode());
         notice.setNoticeNo(trim(notice.getNoticeNo()));
         notice.setJobNo(trim(notice.getJobNo()));
         notice.setProjectName(trim(notice.getProjectName()));
@@ -3156,6 +3202,10 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
     /** 已有实例使用冻结节点名，草稿使用本次请求的启用配置；未知编码不冒充合法阶段。 */
     private void fillLabels(SfWitnessNotice notice, Map<Integer, String> labels)
     {
+        SfInternalWitnessResult witnessStatus = SfInternalWitnessResult.fromCode(notice.getWitnessStatus());
+        notice.setWitnessStatusLabel(witnessStatus == null ? null : witnessStatus.getLabel());
+        notice.setIsOverPointLabel(Integer.valueOf(BusinessYesNo.YES.getCode()).equals(notice.getIsOverPoint())
+                ? BusinessYesNo.YES.getLabel() : BusinessYesNo.NO.getLabel());
         syncSupplierWitnessFromSource(notice);
         if (notice.getCategoryType() == null)
         {

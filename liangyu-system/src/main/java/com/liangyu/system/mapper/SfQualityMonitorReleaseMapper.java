@@ -6,6 +6,12 @@ import java.util.List;
 /** 质量监装放行业务表的数据访问接口。 */
 public interface SfQualityMonitorReleaseMapper
 {
+    /** 查询台账关联的新规则运行单，按业务ID排序供同步加锁。 */
+    List<SfQualityMonitorRelease> selectOwnerPolicyReleases(Long agreementId);
+    /** 账号状态变化时定位冻结原名单关联台账；不使用当前节点或姓名猜测。 */
+    List<Long> selectOwnerPolicyAgreementIds(Long userId);
+    /** 初次发起时绑定台账，禁止客户端覆盖稳定关联。 */
+    int bindSupervisionAgreement(SfQualityMonitorRelease release);
     /** 查询质量监装放行列表。 */
     List<SfQualityMonitorRelease> selectQualityMonitorReleaseList(SfQualityMonitorRelease release);
 

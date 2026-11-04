@@ -18,6 +18,8 @@ import com.liangyu.system.domain.SfSupervisionAgreement;
  */
 public interface SfSupervisionAgreementMapper
 {
+    /** 锁定稳定台账ID，包括已逻辑删除记录，统一放行与台账修改的锁顺序。 */
+    SfSupervisionAgreement selectOwnerAgreementForUpdate(Long agreementId);
     /**
      * 查询监造协议台账列表。
      *

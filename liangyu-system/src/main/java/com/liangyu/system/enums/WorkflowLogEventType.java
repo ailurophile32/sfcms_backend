@@ -24,7 +24,9 @@ public enum WorkflowLogEventType
     TERMINATE(16, "terminate", "终止"),
     ROLLBACK(17, "rollback", "回退"),
     /** 节点内保存表单的字段变化；不是可配置按钮，不参与动作编码映射。 */
-    SAVE(18, null, "保存");
+    SAVE(18, null, "保存"),
+    /** 系统同步台账负责人，不是可配置流程动作。 */
+    OWNER_SYNC(19, null, "负责人同步");
 
     private final int code;
     private final String action;

@@ -10,18 +10,22 @@ public enum QualityMonitorReleaseStage
     LOGISTICS_START(1, "LOGISTICS_START", "物流发起"),
     /** 放行准备阶段，编码 2。 */
     RELEASE_PREPARATION(2, "RELEASE_PREPARATION", "放行准备"),
-    /** 外检执行阶段，编码 3。 */
-    EXTERNAL_INSPECTION(3, "EXTERNAL_INSPECTION", "外检执行"),
-    /** 审批关闭阶段，编码 4。 */
-    APPROVAL_CLOSE(4, "APPROVAL_CLOSE", "审批关闭"),
-    /** 监装准备阶段，编码 5。 */
-    MONITOR_PREPARATION(5, "MONITOR_PREPARATION", "监装准备"),
-    /** 监装执行阶段，编码 6。 */
-    MONITOR_RETURN(6, "MONITOR_RETURN", "监装执行"),
-    /** 监装审批关闭阶段，编码 7。 */
-    MONITOR_APPROVAL_CLOSE(7, "MONITOR_APPROVAL_CLOSE", "监装审批关闭"),
-    /** 完成阶段，编码 8。 */
-    COMPLETED(8, "COMPLETED", "完成");
+    /** 质量放行阶段，编码 3。 */
+    EXTERNAL_INSPECTION(3, "EXTERNAL_INSPECTION", "质量放行"),
+    /** 项目经理审批放行填报阶段，编码 4。 */
+    APPROVAL_RELEASE(4, "APPROVAL_RELEASE", "审批放行"),
+    /** 监造专员审批确认阶段，编码 5。 */
+    APPROVAL_CONFIRM(5, "APPROVAL_CONFIRM", "审批确认"),
+    /** 监装准备阶段，编码 6。 */
+    MONITOR_PREPARATION(6, "MONITOR_PREPARATION", "监装准备"),
+    /** 监装执行阶段，编码 7。 */
+    MONITOR_RETURN(7, "MONITOR_RETURN", "监装执行"),
+    /** 项目经理监装审批放行填报阶段，编码 8。 */
+    MONITOR_APPROVAL_RELEASE(8, "MONITOR_APPROVAL_RELEASE", "监装审批放行"),
+    /** 监造专员监装审批确认阶段，编码 9。 */
+    MONITOR_APPROVAL_CONFIRM(9, "MONITOR_APPROVAL_CONFIRM", "监装审批确认"),
+    /** 完成阶段，编码 10。 */
+    COMPLETED(10, "COMPLETED", "完成");
 
     private final int code;
     private final String nodeCode;

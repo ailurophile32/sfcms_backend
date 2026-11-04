@@ -253,7 +253,7 @@
             left join sys_menu m on m.menu_id = i.form_type
             left join sys_user u on u.user_id = t.assignee_user_id
             left join sys_user iu on iu.user_id = i.create_user_id and iu.del_flag = '0'
-            where t.notify_status = 1 and t.task_status = #{pendingStatus} and t.del_flag = '0'
+            where t.notify_status = 1 and t.notice_enabled = 1 and t.task_status = #{pendingStatus} and t.del_flag = '0'
               and <include refid="workflowTaskOccurrence"/> &gt;= #{fromTime}
               and <include refid="workflowTaskOccurrence"/> &lt;= #{toTime}
             <choose>
@@ -357,7 +357,7 @@
             (mt.source_type = #{workflowTaskSource} and not exists (
                 select 1 from sys_workflow_task t
                 where t.task_id = mt.source_id and t.assignee_user_id = mt.recipient_user_id
-                  and t.task_status = #{pendingTaskStatus} and t.notify_status = 1 and t.del_flag = '0'
+                  and t.task_status = #{pendingTaskStatus} and t.notify_status = 1 and t.notice_enabled = 1 and t.del_flag = '0'
                   and mt.occurrence_time = case mt.mail_type
                         when #{dueSoonMailType} then t.due_soon_time
                         when #{overdueMailType} then t.due_time
@@ -597,7 +597,7 @@
                 or ((t.form_key = #{rcaFormKey} or t.action_code = 'attachmentUpload')
                     and t.record_type = #{ccNoticeRecordType}
                     and t.action_code in ('analysisFill', 'measureFill', 'attachmentUpload'))) as todo,
-               (t.task_status = #{pendingTaskStatus} and coalesce(t.notify_status, 1) = 1) as active
+               (t.task_status = #{pendingTaskStatus} and coalesce(t.notify_status, 1) = 1 and t.notice_enabled = 1) as active
         from sys_workflow_task t
         inner join sys_workflow_instance i on i.instance_id = t.instance_id and i.del_flag = '0'
         left join sys_menu m on m.menu_id = i.form_type

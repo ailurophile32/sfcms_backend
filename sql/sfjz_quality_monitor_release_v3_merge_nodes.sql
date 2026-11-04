@@ -165,7 +165,7 @@ SET @qmr_v3_new_config := JSON_OBJECT(
   'sections', JSON_ARRAY(
     JSON_OBJECT('key','logistics_basic','name','物流发起','required',true),
     JSON_OBJECT('key','prep_files','name','放行准备','required',true),
-    JSON_OBJECT('key','external_files','name','外检执行','required',true),
+    JSON_OBJECT('key','external_files','name','质量放行','required',true),
     JSON_OBJECT('key','approval_parallel','name','项目经理审批','required',false),
     JSON_OBJECT('key','monitor_approval','name','监造专员审批','required',true),
     JSON_OBJECT('key','monitor_preparation','name','监装准备','required',true),
@@ -415,11 +415,11 @@ COMMIT;
 
 ALTER TABLE sf_quality_monitor_release
   MODIFY COLUMN stage tinyint NOT NULL DEFAULT 1
-  COMMENT '业务阶段：1物流发起 2放行准备 3外检执行 4审批关闭 5监装准备 6监装执行 7监装审批关闭 8完成';
+  COMMENT '业务阶段：1物流发起 2放行准备 3质量放行 4审批关闭 5监装准备 6监装执行 7监装审批关闭 8完成';
 
 DELETE FROM qmr_v3_migration_guard;
 INSERT INTO qmr_v3_migration_guard
-SELECT column_comment = '业务阶段：1物流发起 2放行准备 3外检执行 4审批关闭 5监装准备 6监装执行 7监装审批关闭 8完成'
+SELECT column_comment = '业务阶段：1物流发起 2放行准备 3质量放行 4审批关闭 5监装准备 6监装执行 7监装审批关闭 8完成'
 FROM information_schema.columns
 WHERE table_schema = DATABASE() AND table_name = 'sf_quality_monitor_release' AND column_name = 'stage';
 
@@ -455,4 +455,4 @@ DROP TEMPORARY TABLE qmr_v3_migration_guard;
 -- COMMIT;
 -- ALTER TABLE sf_quality_monitor_release
 --   MODIFY COLUMN stage tinyint NOT NULL DEFAULT 1
---   COMMENT '业务阶段：1物流发起 2放行准备 3外检执行 4项目经理审批 5监造专员审批 6监装准备 7监装执行 8监装确认 9监装审批 10完成';
+--   COMMENT '业务阶段：1物流发起 2放行准备 3质量放行 4项目经理审批 5监造专员审批 6监装准备 7监装执行 8监装确认 9监装审批 10完成';

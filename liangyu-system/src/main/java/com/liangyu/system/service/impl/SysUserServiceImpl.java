@@ -74,6 +74,9 @@ public class SysUserServiceImpl implements ISysUserService
     private SysWorkflowReferenceService workflowReferenceService;
 
     @Autowired
+    private com.liangyu.system.service.ISysWorkflowInstanceService ownerWorkflowService;
+
+    @Autowired
     private ISysDeptService deptService;
 
     @Autowired
@@ -708,7 +711,9 @@ public class SysUserServiceImpl implements ISysUserService
         userRoleMapper.deleteUserRoleByUserId(userId);
         // 新增用户与角色管理
         insertUserRole(user);
-        return userMapper.updateUser(user);
+        int rows = userMapper.updateUser(user);
+        if (rows > 0 && ownerWorkflowService != null) ownerWorkflowService.syncQualityReleaseOwnersForUsers(List.of(userId));
+        return rows;
     }
 
     /**
@@ -732,14 +737,16 @@ public class SysUserServiceImpl implements ISysUserService
      * @return 结果
      */
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public int updateUserStatus(SysUser user)
     {
         if (!UserConstants.NORMAL.equals(user.getStatus()))
         {
             checkWorkflowUserChangeAllowed(user.getUserId(), "停用");
         }
-        return userMapper.updateUserStatus(user.getUserId(), user.getStatus(),
-                user.getUpdateBy(), user.getUpdateUserId());
+        int rows = userMapper.updateUserStatus(user.getUserId(), user.getStatus(), user.getUpdateBy(), user.getUpdateUserId());
+        if (rows > 0 && ownerWorkflowService != null) ownerWorkflowService.syncQualityReleaseOwnersForUsers(List.of(user.getUserId()));
+        return rows;
     }
 
     /**
@@ -749,6 +756,7 @@ public class SysUserServiceImpl implements ISysUserService
      * @return 结果
      */
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public int updateUserActiveFlag(SysUser user)
     {
         if (!"Y".equals(user.getActiveFlag()) && !"N".equals(user.getActiveFlag()))
@@ -759,8 +767,9 @@ public class SysUserServiceImpl implements ISysUserService
         {
             checkWorkflowUserChangeAllowed(user.getUserId(), "变更关键关系");
         }
-        return userMapper.updateUserActiveFlag(user.getUserId(), user.getActiveFlag(),
-                user.getUpdateBy(), user.getUpdateUserId());
+        int rows = userMapper.updateUserActiveFlag(user.getUserId(), user.getActiveFlag(), user.getUpdateBy(), user.getUpdateUserId());
+        if (rows > 0 && ownerWorkflowService != null) ownerWorkflowService.syncQualityReleaseOwnersForUsers(List.of(user.getUserId()));
+        return rows;
     }
 
     /**
@@ -877,7 +886,9 @@ public class SysUserServiceImpl implements ISysUserService
         checkWorkflowUserChangeAllowed(userId, "删除");
         // 删除用户与角色关联
         userRoleMapper.deleteUserRoleByUserId(userId);
-        return userMapper.deleteUserById(userId);
+        int rows = userMapper.deleteUserById(userId);
+        if (rows > 0 && ownerWorkflowService != null) ownerWorkflowService.syncQualityReleaseOwnersForUsers(List.of(userId));
+        return rows;
     }
 
     /**
@@ -898,7 +909,9 @@ public class SysUserServiceImpl implements ISysUserService
         }
         // 删除用户与角色关联
         userRoleMapper.deleteUserRole(userIds);
-        return userMapper.deleteUserByIds(userIds);
+        int rows = userMapper.deleteUserByIds(userIds);
+        if (rows > 0 && ownerWorkflowService != null) ownerWorkflowService.syncQualityReleaseOwnersForUsers(java.util.Arrays.asList(userIds));
+        return rows;
     }
 
     /**
@@ -988,7 +1001,11 @@ public class SysUserServiceImpl implements ISysUserService
                     user.setUpdateUserId(operatorId);
                     // 空角色列兼容原有覆盖导入：保留既有授权；填写角色时复用普通编辑的关联写入和校验。
                     if (importedRoleIds == null)
+                    {
+                        checkWorkflowUserUpdate(user);
                         userMapper.updateUser(user);
+                        if (ownerWorkflowService != null) ownerWorkflowService.syncQualityReleaseOwnersForUsers(List.of(user.getUserId()));
+                    }
                     else
                         updateUser(user);
                     successNum++;

@@ -64,7 +64,6 @@ import com.liangyu.system.enums.SfInternalWitnessMatchStatus;
 import com.liangyu.system.enums.SfInternalWitnessPointType;
 import com.liangyu.system.enums.SfInternalWitnessPlanSourceType;
 import com.liangyu.system.enums.SfInternalWitnessPlanStatus;
-import com.liangyu.system.enums.SfInternalWitnessResult;
 import com.liangyu.system.enums.WorkflowAction;
 import com.liangyu.system.enums.WorkflowInstanceStatus;
 import com.liangyu.system.enums.WorkflowNodeType;
@@ -113,7 +112,6 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     private static final String SOURCE_OPTION_UNMATCHED_LABEL = "无见证点";
     private static final String AGREEMENT_TEMPLATE_SOURCE_LABEL = "见证点模板";
     private static final String PLAN_BASIS_DICT = "agreement_status";
-    private static final String WITNESS_RESULT_DICT = "internal_witness_result";
     private static final String WORK_AREA_DICT = "work_area";
     private static final String WITNESS_POINT_DICT = "witness_point";
     private static final String PLAN_PROCESS_DICT = "plan_process";
@@ -180,7 +178,6 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
                 "planBasis", PLAN_BASIS_DICT,
                 "planProcess", PLAN_PROCESS_DICT,
                 "witnessPoint", WITNESS_POINT_DICT,
-                "witnessResult", WITNESS_RESULT_DICT,
                 "workArea", WORK_AREA_DICT));
         meta.put("sourceTypeOptions", SfInternalWitnessPlanSourceType.options());
         meta.put("planStatusOptions", SfInternalWitnessPlanStatus.options());
@@ -188,11 +185,9 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         meta.put("planBasisOptions", dictOptions(PLAN_BASIS_DICT, true));
         meta.put("planProcessOptions", dictOptions(PLAN_PROCESS_DICT, false));
         meta.put("witnessPointOptions", dictOptions(WITNESS_POINT_DICT, false));
-        meta.put("witnessResultOptions", dictOptions(WITNESS_RESULT_DICT, true));
         meta.put("witnessPointTypeOptions", SfInternalWitnessPointType.options());
         meta.put("yesNoOptions", BusinessYesNo.options());
         meta.put("defaultNoticeDays", 0);
-        meta.put("defaultIsOverPoint", BusinessYesNo.NO.getCode());
         meta.put("defaultWitnessPointType", SfInternalWitnessPointType.W.getValue());
         // 是否核电的选项与手工建点默认值由后端统一提供，前端不维护是/否文案。
         meta.put("defaultIsNuclear", BusinessYesNo.NO.getCode());
@@ -470,11 +465,6 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             plan -> org.apache.commons.lang3.StringUtils.defaultIfBlank(plan.getWorkAreaName(), plan.getWorkAreaValue())));
         registry.put("planFinishDate", registeredColumn("planFinishDate", "计划完工日期", 140,
             plan -> formatExportDate(plan.getPlanFinishDate())));
-        registry.put("witnessResult", registeredColumn("witnessResult", "见证结果", 140,
-            plan -> org.apache.commons.lang3.StringUtils.defaultIfBlank(plan.getWitnessResultLabel(),
-                plan.getWitnessResult() == null ? "" : String.valueOf(plan.getWitnessResult()))));
-        registry.put("isOverPoint", registeredColumn("isOverPoint", "是否越点", 110,
-            plan -> businessYesNoLabel(plan.getIsOverPoint())));
         registry.put("isAb", registeredColumn("isAb", "是否A/B类", 110,
             plan -> org.apache.commons.lang3.StringUtils.defaultIfBlank(plan.getIsAbLabel(),
                 Integer.valueOf(1).equals(plan.getIsAb()) ? "是" : "否")));
@@ -579,10 +569,6 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
                 Comparator.nullsLast(String::compareTo));
             case "planFinishDate" -> Comparator.comparing(SfInternalWitnessPlan::getPlanFinishDate,
                 Comparator.nullsLast(Date::compareTo));
-            case "witnessResult" -> Comparator.comparing(SfInternalWitnessPlan::getWitnessResult,
-                Comparator.nullsLast(Integer::compareTo));
-            case "isOverPoint" -> Comparator.comparing(SfInternalWitnessPlan::getIsOverPoint,
-                Comparator.nullsLast(Integer::compareTo));
             case "isAb" -> Comparator.comparing(SfInternalWitnessPlan::getIsAb,
                 Comparator.nullsLast(Integer::compareTo));
             case "serialNo" -> Comparator.comparing(SfInternalWitnessPlan::getSerialNo,
@@ -1072,8 +1058,6 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         copy.setNoticeDays(source.getNoticeDays());
         copy.setOwnerUserId(source.getOwnerUserId());
         copy.setOwnerName(source.getOwnerName());
-        copy.setWitnessResult(source.getWitnessResult());
-        copy.setIsOverPoint(BusinessYesNo.NO.getCode());
         copy.setIsAb(source.getIsAb());
         copy.setIsNuclear(source.getIsNuclear());
         copy.setWorkAreaValue(source.getWorkAreaValue());
@@ -3496,14 +3480,6 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         }
         plan.setNoticeDays(plan.getNoticeDays() == null ? 0 : plan.getNoticeDays());
         plan.setNoticeDate(calculateNoticeDate(plan.getPlannedWitnessDate(), plan.getNoticeDays()));
-        // 共享结果枚举仍为供方统计保留旧编码，厂内新模型只接受独立状态1/2。
-        if (plan.getWitnessResult() != null
-                && !Objects.equals(plan.getWitnessResult(), SfInternalWitnessResult.FIRST_PASS.getCode())
-                && !Objects.equals(plan.getWitnessResult(), SfInternalWitnessResult.NON_FIRST_PASS.getCode()))
-        {
-            throw new ServiceException("见证状态只能为1或2");
-        }
-        plan.setIsOverPoint(normalizeBusinessYesNo(plan.getIsOverPoint(), "是否越点"));
         plan.setIsAb(plan.getIsAb() == null ? 0 : plan.getIsAb());
         // 任何来源都允许手工修改是否核电；未传按否，0/1 以外的值拒绝落库。
         if (plan.getIsNuclear() != null && BusinessYesNo.parseCode(plan.getIsNuclear()) == null)
@@ -4070,12 +4046,9 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         }
         ensurePlanDictionarySnapshots(plan, dictionaries);
         SfInternalWitnessPlanStatus status = SfInternalWitnessPlanStatus.fromCode(plan.getPlanStatus());
-        SfInternalWitnessResult result = SfInternalWitnessResult.fromCode(plan.getWitnessResult());
         SfInternalWitnessMatchStatus match = SfInternalWitnessMatchStatus.fromCode(plan.getMatchStatus());
         plan.setPlanStatusLabel(status == null ? "" : status.getLabel());
-        plan.setWitnessResultLabel(result == null ? "" : result.getLabel());
         plan.setMatchStatusLabel(match == null ? "" : match.getLabel());
-        plan.setIsOverPointLabel(businessYesNoLabel(plan.getIsOverPoint()));
         plan.setIsAbLabel(Objects.equals(plan.getIsAb(), 1) ? "是" : "否");
         plan.setIsNuclearLabel(yesNoLabel(plan.getIsNuclear()));
         plan.setOnlineFlowLabel(Objects.equals(plan.getOnlineFlowFlag(), 1) ? "是" : "否");

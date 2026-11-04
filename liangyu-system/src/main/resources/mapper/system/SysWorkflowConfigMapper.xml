@@ -81,7 +81,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         where c.config_id = #{configId} and c.del_flag = '0'
     </select>
 
-    <select id="selectWorkflowConfigIdForUpdate" parameterType="Long" resultType="java.lang.Long">
+    <select id="selectWorkflowConfigIdForUpdate" parameterType="Long" resultType="java.lang.Long" flushCache="true" useCache="false">
         select config_id from sys_workflow_config
         where config_id = #{configId} and del_flag = '0'
         for update
@@ -149,7 +149,6 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             flow_name = #{flowName},
             form_type = #{formType},
             form_key = #{formKey},
-            version = #{version},
             manager_user_id = #{managerUserId},
             manager_user_name = #{managerUserName},
             status = CAST(#{status} AS smallint),

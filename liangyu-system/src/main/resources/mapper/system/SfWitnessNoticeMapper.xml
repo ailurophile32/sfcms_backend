@@ -41,6 +41,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="customerAttendDate" column="customer_attend_date"/>
         <result property="executionJson" column="execution_json"/>
         <result property="witnessResult" column="witness_result"/>
+        <result property="witnessStatus" column="witness_status"/>
+        <result property="isOverPoint" column="is_over_point"/>
         <result property="auditJson" column="audit_json"/>
         <result property="auditResult" column="audit_result"/>
         <result property="formJson" column="form_json"/>
@@ -128,7 +130,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                n.work_area, n.serial_no, n.is_ab, n.match_offset, n.customer_witness,
                n.is_nuclear, n.supplier_witness, n.supplier_contact, n.supplier_phone,
                n.customer_attend_json, n.internal_attend_json, n.customer_attend_date,
-               n.execution_json, n.witness_result, n.audit_json, n.audit_result,
+               n.execution_json, n.witness_result, n.witness_status, n.is_over_point, n.audit_json, n.audit_result,
                n.form_json, n.attachment_json, n.stage, n.progress, n.status, n.version,
                n.del_flag, i.current_node_code, i.current_node_type, i.current_node_name, i.current_assignee_name,
                n.create_by, n.create_user_id, n.create_by as create_by_name,
@@ -145,7 +147,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                n.planned_witness_date, n.witness_date, n.notice_work_days as notice_days, n.notice_date,
                n.work_area, n.serial_no, n.is_ab, n.match_offset, n.customer_witness,
                n.is_nuclear, n.supplier_witness, n.supplier_contact, n.supplier_phone,
-               n.customer_attend_date, n.witness_result, n.audit_result,
+               n.customer_attend_date, n.witness_result, n.witness_status, n.is_over_point, n.audit_result,
                n.stage, n.progress, n.status, n.version,
                n.del_flag, i.current_node_code, i.current_node_type, i.current_node_name, i.current_assignee_name,
                n.create_by, n.create_user_id, n.create_by as create_by_name,
@@ -477,7 +479,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             planned_witness_date, witness_date, notice_work_days, notice_date, work_area, serial_no,
             is_ab, match_offset, customer_witness, is_nuclear, supplier_witness, supplier_contact,
             supplier_phone, customer_attend_json, internal_attend_json, customer_attend_date,
-            execution_json, witness_result, audit_json, audit_result, form_json, attachment_json,
+            execution_json, witness_result, witness_status, is_over_point, audit_json, audit_result, form_json, attachment_json,
             stage, progress, status, version, del_flag, remark,
             <if test="createBy != null and createBy != ''">create_by,</if>
             create_time, update_time
@@ -488,7 +490,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             #{plannedWitnessDate}, #{witnessDate}, #{noticeDays}, #{noticeDate}, #{workArea}, #{serialNo},
             #{isAb}, #{matchOffset}, #{customerWitness}, #{isNuclear}, #{supplierWitness}, #{supplierContact},
             #{supplierPhone}, CAST(#{customerAttendJson} AS jsonb), CAST(#{internalAttendJson} AS jsonb), #{customerAttendDate},
-            CAST(#{executionJson} AS jsonb), #{witnessResult}, CAST(#{auditJson} AS jsonb), #{auditResult}, CAST(#{formJson} AS jsonb), CAST(#{attachmentJson} AS jsonb),
+            CAST(#{executionJson} AS jsonb), #{witnessResult}, #{witnessStatus}, #{isOverPoint}, CAST(#{auditJson} AS jsonb), #{auditResult}, CAST(#{formJson} AS jsonb), CAST(#{attachmentJson} AS jsonb),
             #{stage}, #{progress}, #{status}, #{version}, #{delFlag}, #{remark},
             <if test="createBy != null and createBy != ''">#{createBy},</if>
             (date_trunc('second',clock_timestamp())::timestamp), (date_trunc('second',clock_timestamp())::timestamp)
@@ -532,6 +534,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             customer_attend_date = #{customerAttendDate},
             execution_json = CAST(#{executionJson} AS jsonb),
             witness_result = #{witnessResult},
+            witness_status = #{witnessStatus},
+            is_over_point = #{isOverPoint},
             audit_json = CAST(#{auditJson} AS jsonb),
             audit_result = #{auditResult},
             form_json = CAST(#{formJson} AS jsonb),
@@ -654,6 +658,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             customer_attend_date = cast(p.value->>'customerAttendDate' as date),
             execution_json = cast(p.value->>'executionJson' as jsonb),
             witness_result = cast(p.value->>'witnessResult' as smallint),
+            witness_status = cast(p.value->>'witnessStatus' as smallint),
+            is_over_point = cast(p.value->>'isOverPoint' as smallint),
             audit_json = cast(p.value->>'auditJson' as jsonb),
             audit_result = cast(p.value->>'auditResult' as smallint),
             form_json = cast(p.value->>'formJson' as jsonb),
@@ -726,4 +732,13 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             update_by = #{updateBy}, update_time = localtimestamp
         from facts where p.plan_id = facts.plan_id
     </update>
+    <!-- 每张通知最多贡献一次尝试，排除仅暂存结论、软删和终止通知。 -->
+    <select id="hasPriorInternalExecution" resultType="boolean">
+        select exists (
+            select 1 from sf_witness_notice
+            where internal_plan_id = #{internalPlanId} and supplier_plan_id is null
+              and notice_id != #{noticeId} and del_flag = '0' and status != 3
+              and stage &gt;= 4 and witness_result in (1, 2, 3)
+        )
+    </select>
 </mapper>

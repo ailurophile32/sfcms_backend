@@ -34,6 +34,7 @@ class SfWitnessStatisticsServiceTest
 {
     private SqlSession session;
     private SfWitnessStatisticsService service;
+    private final java.util.Map<Integer, Integer> auditResults = new java.util.HashMap<>();
 
     @BeforeEach
     void setUp() throws Exception
@@ -52,14 +53,15 @@ class SfWitnessStatisticsServiceTest
         execute("""
                 create table sf_internal_witness_plan(plan_id bigint primary key, job_no varchar(100),
                   project_name varchar(100), component_name varchar(100), witness_point_name varchar(100),
-                  witness_result int, is_over_point int default 0, del_flag varchar(20),
+                  del_flag varchar(20),
                   product_type varchar(100) default '', witness_point_type varchar(10) default 'W');
                 create table sf_supplier_witness_plan(plan_id bigint primary key, job_no varchar(100),
                   project_name varchar(100), component_name varchar(100), witness_point varchar(100),
                   witness_result int, del_flag varchar(20));
                 create table sf_witness_notice(notice_id bigint primary key, internal_plan_id bigint,
                   supplier_plan_id bigint, notice_no varchar(100), execution_json varchar(1000), status int,
-                  del_flag varchar(20), product_type int default 0, customer_witness int default 1);
+                  del_flag varchar(20), product_type int default 0, customer_witness int default 1,
+                  witness_status int, is_over_point int default 0);
                 create table sf_supervision_agreement(agreement_id bigint primary key,
                   factory_job_no_capacity varchar(100), project_name varchar(200), product_type varchar(100),
                   del_flag varchar(20), is_nuclear int default 0);
@@ -75,44 +77,31 @@ class SfWitnessStatisticsServiceTest
     void close() { session.close(); }
 
     @Test
-    void countsPlansOnceAndExposesMissingInvalidAndConflictingDates() throws Exception
+    void latestClosedAuditOwnsResultDateAndClassAndIgnoresUnfinishedDeletedOrTerminatedNotices() throws Exception
     {
-        for (int id = 1; id <= 8; id++) plan(id, 1);
-        plan(9, 0);
-        plan(10, null);
-        notice(11, 1, "2027-01-02", 1, "0");
-        notice(12, 1, "2027-01-02", 2, "0");
-        notice(13, 1, null, 1, "0");
-        notice(21, 2, "2026-12-31", 2, "0");
-        notice(31, 3, null, 1, "0");
-        notice(41, 4, "2026-02-30", 2, "0");
-        notice(51, 5, "2026-09-01", 1, "0");
-        notice(52, 5, "2026-10-01", 2, "0");
-        notice(61, 6, "2026-09-01", 3, "0");
-        notice(71, 7, "2026-09-01", 2, "71");
-        notice(81, 8, "2026-09-01", 2, "0");
-        execute("update sf_internal_witness_plan set del_flag = '8' where plan_id = 8");
-        notice(91, 9, "2026-09-01", 2, "0");
-        notice(101, 10, "2026-09-01", 2, "0");
-
-        var summary = service.summary(2027, 1);
-        assertEquals(2, summary.witnessCount());
-        assertEquals(5, summary.dateIssueCount());
-        assertEquals(summary.witnessCount(), summary.trend().stream().mapToLong(SfWitnessStatisticsService.Trend::count).sum());
-        var details = service.details(2027, 1, false, 1, 20);
-        assertEquals(summary.witnessCount(), details.total());
-        assertEquals(3, details.rows().stream().filter(row -> row.planId() == 1L).findFirst().orElseThrow().notices().size());
-        assertEquals(0, service.summary(2026, null).witnessCount());
-        var issues = service.details(2020, 4, true, 1, 20);
-        assertEquals(5, issues.total());
-        assertTrue(issues.rows().stream().allMatch(row -> row.executionDate() == null));
-        assertTrue(issues.rows().stream().anyMatch(row -> row.dateIssue().contains("冲突")));
-
-        execute("update sf_witness_notice set execution_json = '{\"executionDate\":\"2027-01-03\"}' where notice_id = 31");
-        assertEquals(3, service.summary(2027, 1).witnessCount());
-        assertEquals(4, service.summary(2027, 1).dateIssueCount());
-        execute("update sf_internal_witness_plan set del_flag = '3' where plan_id = 3");
-        assertEquals(2, service.summary(2027, 1).witnessCount());
+        plan(1, 1);
+        notice(11, 1, "2026-09-01", 2, "0");
+        notice(12, 1, "2026-10-02", 2, "0");
+        execute("update sf_witness_notice set witness_status = 2, product_type = 1 where notice_id = 12");
+        notice(13, 1, "2026-11-01", 3, "0");
+        notice(14, 1, "2026-12-01", 2, "14");
+        notice(15, 1, "2027-01-01", 1, "0");
+        execute("update sf_witness_notice set status = 1 where notice_id = 15");
+        plan(2, 1); // 无审核通知的点不进入已判定统计。
+        plan(3, 2);
+        notice(31, 3, null, 2, "0");
+        var summary = service.summary(2026, 10);
+        assertEquals(1, summary.witnessCount());
+        assertEquals(1, summary.dateIssueCount());
+        assertEquals(0, service.summary(2026, 9).witnessCount());
+        var row = service.details(2026, 10, false, 1, 20).rows().getFirst();
+        assertEquals(2, row.resultCode());
+        assertEquals(1, row.productClass());
+        assertEquals(java.time.LocalDate.of(2026, 10, 2), row.executionDate());
+        assertEquals(java.util.List.of(12L), row.notices().stream().map(SfWitnessStatisticsService.Notice::noticeId).toList());
+        execute("update sf_witness_notice set execution_json = '{\"executionDate\":\"2026-10-03\"}' where notice_id = 31");
+        assertEquals(2, service.summary(2026, 10).witnessCount());
+        assertEquals(0, service.summary(2026, 10).dateIssueCount());
     }
 
     @Test
@@ -182,13 +171,15 @@ class SfWitnessStatisticsServiceTest
         execute("insert into sf_supplier_witness_plan values(1, 'S', '供方', '部件', 'R', 0, '0')");
         notice(10, 3, "2026-09-01", 1, "0");
         notice(11, 3, "2026-09-01", 2, "0");
+        notice(40, 4, "2026-09-01", 2, "0");
+        notice(50, 5, "2026-09-01", 2, "0");
+        notice(60, 6, "2026-09-01", 2, "0");
         var stock = service.stock();
         assertEquals(7, stock.internal().total());
         assertEquals(4, stock.internal().registeredCount());
-        assertEquals(7, stock.internal().results().size());
+        assertEquals(4, stock.internal().results().size());
         assertEquals("未登记结果", stock.internal().results().getFirst().label());
-        assertEquals("未见证", stock.internal().results().get(1).label());
-        assertEquals("未识别结果（99）", stock.internal().results().getLast().label());
+        assertEquals("越点", stock.internal().results().getLast().label());
         assertEquals(1, stock.supplier().total());
         assertEquals(0, stock.supplier().registeredCount());
         execute("update sf_supplier_witness_plan set del_flag = '1'");
@@ -202,7 +193,7 @@ class SfWitnessStatisticsServiceTest
         classified(1, 1, "汽轮机", 0, "2026-09-05");
         classified(2, 2, "汽轮机", 0, "2026-09-10");
         classified(3, 1, "发电机", 1, "2026-09-12");
-        execute("update sf_internal_witness_plan set is_over_point = 1 where plan_id = 3");
+        execute("update sf_witness_notice set is_over_point = 1 where internal_plan_id = 3");
         classified(4, 3, "", 1, "2026-08-01");
         classified(5, 1, "发电机", 1, null);
         plan(6, 1);
@@ -216,7 +207,7 @@ class SfWitnessStatisticsServiceTest
         assertEquals(1, total.skippedCount());
         assertEquals(3, total.judgedCount());
         assertEquals(2.0 / 3, total.passRate(), 1e-9);
-        assertEquals(2, total.dateIssueCount());
+        assertEquals(1, total.dateIssueCount());
         assertEquals(3, board.subjects().internal().witnessCount());
         assertEquals(1, board.subjects().supplier().witnessCount());
         assertEquals(3, board.trend().get(8).internal());
@@ -239,7 +230,7 @@ class SfWitnessStatisticsServiceTest
         var unclassified = board.classes().get(2);
         assertNull(unclassified.productClass());
         assertEquals("未分类", unclassified.label());
-        assertEquals(1, unclassified.total().dateIssueCount());
+        assertEquals(0, unclassified.total().dateIssueCount());
 
         var nuclearOnly = service.board(new SfWitnessStatisticsService.Filter(2026, 9, null, SfWitnessProductClass.NUCLEAR));
         assertEquals(1, nuclearOnly.total().witnessCount());
@@ -289,7 +280,7 @@ class SfWitnessStatisticsServiceTest
         execute("update sf_witness_notice set customer_witness = 0 where notice_id = 50");
         customerPoint(6, "B0900W30C001", 1, 0, "2026-08-03");
         customerPoint(7, "B0300W30C002", 1, 0, "2026-09-20");
-        execute("update sf_internal_witness_plan set is_over_point = 1 where plan_id = 7");
+        execute("update sf_witness_notice set is_over_point = 1 where internal_plan_id = 7");
         customerPoint(8, "B1000W30C001", 1, 0, "2025-09-01");
         customerPoint(9, "B1000W30C002", 1, 0, null);
         execute("""
@@ -314,7 +305,7 @@ class SfWitnessStatisticsServiceTest
         assertEquals(3, result.monthCounts().total());
         assertEquals(1, result.monthCounts().first());
         assertEquals(2, result.monthCounts().nonFirst());
-        assertEquals(1, result.monthCounts().rectifying());
+        assertEquals(0, result.monthCounts().rectifying());
         assertEquals(1, result.monthCounts().skipped());
         assertEquals(1.0 / 3, result.monthCounts().rate(), 1e-9);
         assertEquals(4, result.yearCounts().total());
@@ -334,7 +325,7 @@ class SfWitnessStatisticsServiceTest
         assertEquals(1, capacity.get(2).month().total());
         assertEquals(1, capacity.get(3).month().first());
         assertEquals(1, capacity.get(3).units());
-        assertEquals(1, capacity.get(4).month().rectifying());
+        assertEquals(0, capacity.get(4).month().rectifying());
         assertEquals(1, capacity.get(4).units());
         assertEquals(0, capacity.get(5).month().total());
         assertEquals(1, capacity.get(5).year().total());
@@ -378,7 +369,7 @@ class SfWitnessStatisticsServiceTest
         assertEquals(4, board.board(2026, 9, null, all, "tester", 7L).monthCounts().total());
         assertEquals(4, details(board, false, null, null, false, all).total());
         assertEquals(2, details(board, false, "nonFirst", null, false, all).total());
-        assertEquals(1, details(board, false, "rectifying", null, false, all).total());
+        assertEquals(0, details(board, false, "rectifying", null, false, all).total());
         assertEquals(5, details(board, true, null, null, false, all).total());
         assertEquals(1, details(board, false, null, 3, false, all).total());
         assertEquals(1, details(board, false, null, null, true, all).total());
@@ -602,17 +593,22 @@ class SfWitnessStatisticsServiceTest
 
     private void plan(int id, Integer result) throws Exception
     {
-        execute("insert into sf_internal_witness_plan(plan_id, job_no, project_name, component_name, witness_point_name, witness_result, del_flag) values("
-                + id + ", 'JOB', '项目', '部件', '见证点', " + result + ", '0')");
+        auditResults.put(id, result);
+        execute("insert into sf_internal_witness_plan(plan_id, job_no, project_name, component_name, witness_point_name, del_flag) values("
+                + id + ", 'JOB', '项目', '部件', '见证点', '0')");
     }
 
     private void notice(int id, int planId, String date, int status, String deleted) throws Exception
     {
-        try (var statement = session.getConnection().prepareStatement("insert into sf_witness_notice(notice_id, internal_plan_id, supplier_plan_id, notice_no, execution_json, status, del_flag) values(?, ?, null, ?, ?, ?, ?)"))
+        try (var statement = session.getConnection().prepareStatement("insert into sf_witness_notice(notice_id, internal_plan_id, supplier_plan_id, notice_no, execution_json, status, del_flag, witness_status, is_over_point) values(?, ?, null, ?, ?, ?, ?, ?, ?)"))
         {
             statement.setInt(1, id); statement.setInt(2, planId); statement.setString(3, "NOTICE-" + id);
             statement.setString(4, date == null ? "{\"witnessDate\":\"2026-09-29\"}" : "{\"executionDate\":\"" + date + "\"}");
-            statement.setInt(5, status); statement.setString(6, deleted); statement.executeUpdate();
+            statement.setInt(5, status == 1 ? 2 : status); statement.setString(6, deleted);
+            Integer result = auditResults.get(planId);
+            statement.setObject(7, result == null || result == 0 || result == 99 ? null : result == 1 || result == 4 ? 1 : 2);
+            statement.setInt(8, Integer.valueOf(4).equals(result) ? 1 : 0);
+            statement.executeUpdate();
         }
     }
 

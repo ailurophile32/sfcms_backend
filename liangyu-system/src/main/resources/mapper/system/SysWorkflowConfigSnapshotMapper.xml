@@ -46,13 +46,19 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         order by s.snapshot_id desc NULLS LAST
     </select>
 
-    <!-- 当前读确保等候配置行锁后可见新快照；不筛除逻辑删除历史，C 排序规则保持文本精确相等。 -->
-    <select id="selectWorkflowConfigSnapshotIdByVersionForUpdate" resultType="java.lang.Long">
-        select s.snapshot_id from sys_workflow_config_snapshot s
-        where s.config_id = #{configId}
-          and trim(s.version) COLLATE "C" = CAST(#{version} AS text) COLLATE "C"
+    <!-- 调用方先锁配置行再查询，兼容停用配置发布，并保证并发请求看到前一次发布结果。 -->
+    <select id="selectLatestWorkflowConfigSnapshotByConfigId" resultMap="SysWorkflowConfigSnapshotResult">
+        <include refid="selectWorkflowConfigSnapshotVo"/>
+        where s.config_id = #{configId} and s.del_flag = '0'
+        order by s.snapshot_id desc
         limit 1
-        for update
+    </select>
+
+    <!-- 版本列使用非确定性 ICU 排序，正则表达式须显式使用 C；按数字后缀取最大值，逻辑删除历史仍占号。 -->
+    <select id="selectNextMonthlyVersionSequence" resultType="java.lang.String">
+        select cast(coalesce(max(cast(substring(trim(s.version) COLLATE "C" from #{versionPattern}) as numeric)), 0) + 1 as text)
+        from sys_workflow_config_snapshot s
+        where s.config_id = #{configId}
     </select>
 
     <select id="selectLatestWorkflowConfigSnapshotByFormType" parameterType="Long" resultMap="SysWorkflowConfigSnapshotResult">

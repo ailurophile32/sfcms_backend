@@ -31,8 +31,7 @@ public class SysWorkflowConfig extends BaseEntity
 
     private String formTypeName;
 
-    @NotBlank(message = "版本号不能为空")
-    @Size(max = 32, message = "版本号长度不能超过32个字符")
+    /** 服务端发布时生成；保存时忽略客户端值，未发布配置为空字符串。 */
     private String version;
 
     /** 流程管理员用户ID，仅作为配置负责人元数据，不参与运行时办理人解析。 */

@@ -27,8 +27,6 @@ CREATE TABLE IF NOT EXISTS `sf_internal_witness_plan` (
   `owner_user_id` bigint DEFAULT NULL COMMENT '负责人用户ID',
   `owner_name` varchar(64) NOT NULL DEFAULT '' COMMENT '负责人姓名快照',
   `plan_status` tinyint unsigned NOT NULL DEFAULT 0 COMMENT '计划状态（0待下达 1历史确认节点〔仅旧实例〕 2待发通知单 3待执行 4执行中 5见证通知已完成 6历史已取消〔兼容隐藏〕 7手工关闭）',
-  `witness_result` tinyint unsigned DEFAULT NULL COMMENT '见证状态（1一次通过 2非一次通过）',
-  `is_over_point` tinyint unsigned NOT NULL DEFAULT 0 COMMENT '是否越点（0否 1是）',
   `is_ab` tinyint unsigned NOT NULL DEFAULT 0 COMMENT '是否AB类（0否 1是）',
   `is_nuclear` tinyint unsigned NOT NULL DEFAULT 0 COMMENT '是否核电（0否 1是）',
   `work_area_value` varchar(100) NOT NULL DEFAULT '' COMMENT '工区字典值',

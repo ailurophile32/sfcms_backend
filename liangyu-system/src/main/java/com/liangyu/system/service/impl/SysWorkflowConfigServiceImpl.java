@@ -8,7 +8,6 @@ import com.liangyu.common.core.domain.entity.SysUser;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.StringUtils;
 import com.liangyu.system.domain.SysWorkflowConfig;
-import com.liangyu.system.domain.SysWorkflowConfigSnapshot;
 import com.liangyu.system.enums.BusinessFormKey;
 import com.liangyu.system.enums.WorkflowConfigStatus;
 import com.liangyu.system.enums.WorkflowAction;
@@ -34,6 +33,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.regex.Pattern;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -182,7 +182,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         draft.setFormType(businessForm.legacyMenuId());
         draft.setFormKey(businessForm.code());
         draft.setFormTypeName(businessForm.formName());
-        draft.setVersion("v1.0");
+        draft.setVersion("");
         draft.setStatus(STATUS_DISABLED);
         draft.setConfigJson(JSON.toJSONString(defaultConfigJson(businessForm)));
         return draft;
@@ -192,6 +192,8 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
     public int insertWorkflowConfig(SysWorkflowConfig workflowConfig)
     {
         checkBody(workflowConfig);
+        // 新配置没有发布事实，不接受客户端指定版本或复制来源版本。
+        workflowConfig.setVersion("");
         normalize(workflowConfig);
         validateBase(workflowConfig);
         validateConfigActions(workflowConfig.getConfigJson());
@@ -225,7 +227,6 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         copy.setFlowName(source.getFlowName() + "副本");
         copy.setFormKey(source.getFormKey());
         copy.setFormType(source.getFormType());
-        copy.setVersion(source.getVersion());
         copy.setManagerUserId(source.getManagerUserId());
         copy.setManagerUserName(source.getManagerUserName());
         copy.setStatus(STATUS_DISABLED);
@@ -263,16 +264,19 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
     @Transactional
     public int publishWorkflowConfig(Long configId, String updateBy)
     {
-        SysWorkflowConfig workflowConfig = requireExisting(configId);
+        SysWorkflowConfig workflowConfig = new SysWorkflowConfig();
+        workflowConfig.setConfigId(configId);
+        workflowInstanceService.publishWorkflowConfigSnapshot(workflowConfig, updateBy);
+        // 无变化发布同样成功，不用受影响行数误报失败。
+        return 1;
+    }
+
+    @Override
+    public void prepareWorkflowConfigForPublish(SysWorkflowConfig workflowConfig)
+    {
         normalize(workflowConfig);
         validateBase(workflowConfig);
         validateConfigJson(workflowConfig.getConfigJson(), workflowConfig.getFormKey());
-        String fingerprint = fingerprint(runtimeConfigJson(workflowConfig));
-        workflowConfig.setConfigFingerprint(workflowConfig.getVersion() + ":" + fingerprint);
-        workflowConfig.setUpdateBy(updateBy);
-        int rows = workflowConfigMapper.updateWorkflowConfigPublishInfo(workflowConfig);
-        workflowInstanceService.publishWorkflowConfigSnapshot(workflowConfig, updateBy);
-        return rows;
     }
 
     @Override
@@ -467,13 +471,13 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
             case QUALITY_RELEASE:
                 sections.add(section("logistics_basic", "物流发起", true));
                 sections.add(section("prep_files", "放行准备", true));
-                sections.add(section("external_files", "外检执行", true));
-                sections.add(section("approval_parallel", "项目经理审批", false));
-                sections.add(section("monitor_approval", "监造专员审批", true));
+                sections.add(section("external_files", "质量放行", true));
+                sections.add(section("approval_parallel", "审批放行", false));
+                sections.add(section("monitor_approval", "审批确认", true));
                 sections.add(section("monitor_preparation", "监装准备", true));
                 sections.add(section("monitor_return", "监装执行", true));
-                sections.add(section("monitor_confirmation", "监装确认", false));
-                sections.add(section("monitor_release_approval", "监装审批", true));
+                sections.add(section("monitor_confirmation", "监装审批放行", false));
+                sections.add(section("monitor_release_approval", "监装审批确认", true));
                 break;
             case RCA:
                 sections.add(section("problem", "问题登记", true));
@@ -549,22 +553,24 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
                     array("logistics_basic"), array("submit", "withdraw", "transfer", "communicate", "upload", "cc"), false, 0));
             nodes.add(node("RELEASE_PREPARATION", "放行准备", "填报", "监造专员", WorkflowOperatorStrategy.DEPARTMENT,
                     array("prep_files"), array("submit", "withdraw", "transfer", "communicate", "upload", "cc"), false, 3));
-            nodes.add(node("EXTERNAL_INSPECTION", "外检执行", "填报", "外检现场", WorkflowOperatorStrategy.ROLE,
+            nodes.add(node("EXTERNAL_INSPECTION", "质量放行", "填报", "外检现场", WorkflowOperatorStrategy.ROLE,
                     array("external_files"), array("submit", "withdraw", "transfer", "communicate", "upload", "download"), false, 5));
-            JSONObject approvalClose = node("APPROVAL_CLOSE", "审批关闭", "审批", "项目经理、监造专员", WorkflowOperatorStrategy.ROLE,
-                    array("approval_parallel", "monitor_approval"),
-                    array("submit", "reject", "communicate", "upload", "print", "cc", "close"), true, 3);
-            approvalClose.put("signMode", SIGN_MODE_OR);
-            nodes.add(approvalClose);
+            nodes.add(node("APPROVAL_RELEASE", "审批放行", "填报", "项目经理", WorkflowOperatorStrategy.ROLE,
+                    array("approval_parallel"),
+                    array("submit", "withdraw", "reject", "transfer", "communicate", "upload"), true, 3));
+            nodes.add(node("APPROVAL_CONFIRM", "审批确认", "审批", "监造专员", WorkflowOperatorStrategy.ROLE,
+                    array("monitor_approval"),
+                    array("submit", "reject", "communicate", "print", "cc", "close"), true, 3));
             nodes.add(node("MONITOR_PREPARATION", "监装准备", "填报", "监造专员", WorkflowOperatorStrategy.DEPARTMENT,
                     array("monitor_preparation"), array("submit", "withdraw", "reject", "transfer", "communicate", "upload"), true, 3));
             nodes.add(node("MONITOR_RETURN", "监装执行", "填报", "外检现场", WorkflowOperatorStrategy.ROLE,
                     array("monitor_return"), array("submit", "withdraw", "reject", "transfer", "communicate", "upload", "download"), true, 5));
-            JSONObject monitorApprovalClose = node("MONITOR_APPROVAL_CLOSE", "监装审批关闭", "审批", "项目经理、监造专员", WorkflowOperatorStrategy.ROLE,
-                    array("monitor_confirmation", "monitor_release_approval"),
-                    array("submit", "reject", "withdraw", "communicate", "upload", "close"), true, 3);
-            monitorApprovalClose.put("signMode", SIGN_MODE_OR);
-            nodes.add(monitorApprovalClose);
+            nodes.add(node("MONITOR_APPROVAL_RELEASE", "监装审批放行", "填报", "项目经理", WorkflowOperatorStrategy.ROLE,
+                    array("monitor_confirmation"),
+                    array("submit", "withdraw", "reject", "transfer", "communicate", "upload"), true, 3));
+            nodes.add(node("MONITOR_APPROVAL_CONFIRM", "监装审批确认", "审批", "监造专员", WorkflowOperatorStrategy.ROLE,
+                    array("monitor_release_approval"),
+                    array("submit", "reject", "withdraw", "rollback", "communicate", "close"), true, 3));
             nodes.add(node("COMPLETED", "完成", "结束", "系统", WorkflowOperatorStrategy.ROLE,
                     new JSONArray(), new JSONArray(), false, 0));
             return nodes;
@@ -802,11 +808,6 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         node.put("signMode", signMode);
     }
 
-    private void normalizeNodeActions(JSONObject node)
-    {
-        normalizeNodeActions(node, false, null);
-    }
-
     private void normalizeNodeActions(JSONObject node, boolean firstNonEndNode, BusinessFormKey businessForm)
     {
         String type = trim(node.getString("type"));
@@ -820,7 +821,6 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
             node.remove("operatorUserIds");
             node.remove("operatorRules");
             node.remove("operatorConfigs");
-            node.remove("attachmentUploaderUserId");
             node.remove("ccEnabled");
             node.remove("ccTiming");
             node.remove("ccTargets");
@@ -901,8 +901,8 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
                 ? (firstNonEndNode ? WorkflowOperatorStrategy.ALL : WorkflowOperatorStrategy.ROLE)
                 : WorkflowOperatorStrategy.fromValue(node.get("operatorStrategy"));
         String strategy = strategyValue.key();
-        node.put("operatorStrategy", strategyValue.getCode());
         JSONObject operatorConfigs = normalizeOperatorConfigs(node, strategy);
+        node.put("operatorStrategy", strategyValue.getCode());
         node.remove("operatorUsers");
         node.remove("operatorUserIds");
         node.remove("operatorRules");
@@ -917,7 +917,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
             return configs;
         }
         JSONObject source = node.getJSONObject("operatorConfigs");
-        JSONObject current = source == null ? null : source.getJSONObject(currentStrategy);
+        JSONObject current = WorkflowOperatorStrategy.fromValue(currentStrategy).configuration(source, node.get("operatorStrategy"));
         if (current == null)
         {
             current = new JSONObject();
@@ -1048,10 +1048,6 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         if (workflowConfig.getFormKey() == null || BusinessFormKey.fromCode(workflowConfig.getFormKey()) == null)
         {
             throw new ServiceException("关联表单不能为空");
-        }
-        if (StringUtils.isEmpty(workflowConfig.getVersion()))
-        {
-            throw new ServiceException("版本号不能为空");
         }
         SysWorkflowConfig sameCode = workflowConfigMapper.selectWorkflowConfigByFlowCode(workflowConfig.getFlowCode());
         if (sameCode != null && !sameId(sameCode.getConfigId(), workflowConfig.getConfigId()))
@@ -1682,7 +1678,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
     {
         String strategy = StringUtils.defaultIfEmpty(trim(node.getString("operatorStrategy")), OPERATOR_STRATEGY_ROLE);
         JSONObject configs = node.getJSONObject("operatorConfigs");
-        JSONObject config = configs == null ? null : configs.getJSONObject(strategy);
+        JSONObject config = WorkflowOperatorStrategy.fromValue(strategy).configuration(configs, node.get("operatorStrategy"));
         return config == null ? node : config;
     }
 
@@ -2047,24 +2043,18 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         }
     }
 
-    /** 固定三个监装节点必须随质量放行一起发布，业务开关只控制实例运行时是否进入。 */
+    /** 十节点固定顺序；附件选填不代表项目经理填报节点可以跳过。 */
     private void validateQualityMonitorReleaseNodes(JSONArray nodes)
     {
         String[] codes = { "LOGISTICS_START", "RELEASE_PREPARATION", "EXTERNAL_INSPECTION",
-                "APPROVAL_CLOSE", "MONITOR_PREPARATION", "MONITOR_RETURN",
-                "MONITOR_APPROVAL_CLOSE", "COMPLETED" };
-        String[][] sections = {
-                { "logistics_basic" },
-                { "prep_files" },
-                { "external_files" },
-                { "approval_parallel", "monitor_approval" },
-                { "monitor_preparation" },
-                { "monitor_return" },
-                { "monitor_confirmation", "monitor_release_approval" }
-        };
+                "APPROVAL_RELEASE", "APPROVAL_CONFIRM", "MONITOR_PREPARATION", "MONITOR_RETURN",
+                "MONITOR_APPROVAL_RELEASE", "MONITOR_APPROVAL_CONFIRM", "COMPLETED" };
+        String[] sections = { "logistics_basic", "prep_files", "external_files", "approval_parallel",
+                "monitor_approval", "monitor_preparation", "monitor_return", "monitor_confirmation",
+                "monitor_release_approval" };
         if (nodes.size() != codes.length)
         {
-            throw new ServiceException("质量监装放行流程必须包含七个办理节点和完成节点");
+            throw new ServiceException("质量监装放行流程必须包含九个办理节点和完成节点");
         }
         for (int i = 0; i < codes.length; i++)
         {
@@ -2073,77 +2063,22 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
             {
                 throw new ServiceException("质量监装放行流程节点顺序或编码不正确");
             }
+            WorkflowNodeType expectedType = i == 9 ? WorkflowNodeType.END
+                    : i == 4 || i == 8 ? WorkflowNodeType.APPROVAL : WorkflowNodeType.FILL;
+            if (WorkflowNodeType.fromValue(node.get("type")) != expectedType)
+            {
+                throw new ServiceException("质量监装放行流程第" + (i + 1) + "节点类型不正确");
+            }
             if (i < sections.length)
             {
                 JSONArray keys = node.getJSONArray("sectionKeys");
-                if (keys == null || keys.size() != sections[i].length
+                if (keys == null || keys.size() != 1 || !sections[i].equals(keys.getString(0))
                         || Boolean.TRUE.equals(node.getBoolean("optional")))
                 {
                     throw new ServiceException("质量监装放行流程第" + (i + 1) + "节点分区或必办设置不正确");
                 }
-                for (int sectionIndex = 0; sectionIndex < sections[i].length; sectionIndex++)
-                {
-                    if (!sections[i][sectionIndex].equals(keys.getString(sectionIndex)))
-                    {
-                        throw new ServiceException("质量监装放行流程第" + (i + 1) + "节点分区顺序不正确");
-                    }
-                }
-                if ((i == 3 || i == 6) && !Integer.valueOf(SIGN_MODE_OR).equals(node.getInteger("signMode")))
-                {
-                    throw new ServiceException("质量监装放行合并审批节点必须配置为或签");
-                }
-                if (i == 3 || i == 6)
-                {
-                    validateQualityReleaseAttachmentUploader(node, i + 1);
-                }
-            }
-            else if (!isEndNode(trim(node.getString("type"))))
-            {
-                throw new ServiceException("质量监装放行最后一个节点必须为完成节点");
             }
         }
-    }
-
-    /** 上传人仅是字段协作人；固定办理人在发布时隔离，动态办理人在提交选人时再隔离。 */
-    private void validateQualityReleaseAttachmentUploader(JSONObject node, int index)
-    {
-        String strategy = trim(node.getString("operatorStrategy"));
-        if (!isOperatorSelectionStrategy(strategy) && !OPERATOR_STRATEGY_PREVIOUS_NODE_SPECIFIED.equals(strategy))
-        {
-            throw new ServiceException("第" + index + "个节点须指定监造专员办理人");
-        }
-        String rawId = trim(node.getString("attachmentUploaderUserId"));
-        if (!rawId.matches("[1-9][0-9]*"))
-        {
-            throw new ServiceException("第" + index + "个节点须选择有效的指定上传人");
-        }
-        Long uploaderId;
-        try
-        {
-            uploaderId = Long.valueOf(rawId);
-        }
-        catch (NumberFormatException e)
-        {
-            throw new ServiceException("第" + index + "个节点指定上传人ID超出范围");
-        }
-        validateUserIds(List.of(uploaderId), "第" + index + "个节点指定上传人不存在或已停用");
-        JSONObject operator = activeOperatorConfig(node);
-        if (toLongList(operator.getJSONArray("operatorUserIds")).contains(uploaderId))
-        {
-            throw new ServiceException("第" + index + "个节点指定上传人不能同时是办理人");
-        }
-        JSONArray rules = getOperatorRules(operator);
-        if (rules != null)
-        {
-            for (int i = 0; i < rules.size(); i++)
-            {
-                if (toLongList(rules.getJSONObject(i).getJSONArray("staffIds")).contains(uploaderId))
-                {
-                    throw new ServiceException("第" + index + "个节点指定上传人不能同时是办理人");
-                }
-            }
-        }
-        node.put("attachmentUploaderUserId", uploaderId);
     }
 
     private void validateCnncQualityPlanChangeNodes(JSONArray nodes)
@@ -2200,6 +2135,35 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         }
     }
 
+    @Override
+    public String workflowRuntimeFingerprint(SysWorkflowConfig workflowConfig)
+    {
+        // 旧快照按同一规则归一化后比较，既不依赖旧指纹算法，也不改写历史记录。
+        SysWorkflowConfig normalized = new SysWorkflowConfig();
+        normalized.setFormKey(workflowConfig.getFormKey());
+        normalized.setFormType(workflowConfig.getFormType());
+        normalized.setManagerUserId(workflowConfig.getManagerUserId());
+        normalized.setConfigJson(workflowConfig.getConfigJson());
+        normalize(normalized);
+        return fingerprint(JSON.toJSONString(canonicalJson(JSON.parseObject(runtimeConfigJson(normalized)))));
+    }
+
+    /** JSON 对象键排序，避免序列化顺序变化导致无实际变更的流程升版；数组保持业务顺序。 */
+    private Object canonicalJson(Object value)
+    {
+        if (value instanceof Map<?, ?> map)
+        {
+            Map<String, Object> sorted = new TreeMap<>();
+            map.forEach((key, item) -> sorted.put(String.valueOf(key), canonicalJson(item)));
+            return sorted;
+        }
+        if (value instanceof List<?> list)
+        {
+            return list.stream().map(this::canonicalJson).toList();
+        }
+        return value;
+    }
+
     private String runtimeConfigJson(String configJson)
     {
         // 指纹只覆盖影响实例运行的字段，忽略纯展示或编辑器缓存数据。
@@ -2221,13 +2185,14 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
     private String runtimeConfigJson(SysWorkflowConfig workflowConfig)
     {
         JSONObject runtime = JSON.parseObject(runtimeConfigJson(workflowConfig.getConfigJson()));
+        runtime.put("formKey", workflowConfig.getFormKey());
         runtime.put("managerUserId", workflowConfig.getManagerUserId());
         return JSON.toJSONString(runtime);
     }
 
     private JSONArray canonicalRuntimeNodes(JSONArray nodes)
     {
-        // 固定字段顺序并剔除无关属性，保证相同运行配置得到稳定指纹。
+        // 仅纳入运行字段；冻结人员、编辑器布局和其它展示缓存不能造成新版本。
         JSONArray normalized = new JSONArray();
         if (nodes == null)
         {
@@ -2235,10 +2200,17 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         }
         for (int i = 0; i < nodes.size(); i++)
         {
-            JSONObject node = JSON.parseObject(JSON.toJSONString(nodes.getJSONObject(i)));
-            if (isEndNode(trim(node.getString("type"))))
+            JSONObject source = nodes.getJSONObject(i);
+            JSONObject node = new JSONObject();
+            for (String key : List.of("nodeCode", "name", "type", "signMode", "role", "roleId",
+                    "operatorStrategy", "operatorConfigs", "operatorUserIds", "operatorRules", "sectionKeys",
+                    "actions", "rollbackRule", "allowReject", "submitButtonText", "deadlineDays", "ccEnabled",
+                    "ccTiming", "ccTargetIds", "optional", "parallelRoles"))
             {
-                normalizeNodeActions(node);
+                if (source.containsKey(key))
+                {
+                    node.put(key, source.get(key));
+                }
             }
             normalized.add(node);
         }

@@ -154,9 +154,9 @@ public class StatisticsBrowserFixture
     {
         try (var connection = source.getConnection(); var statement = connection.createStatement())
         {
-            statement.execute("create table sf_internal_witness_plan(plan_id bigint primary key, job_no varchar(100), project_name varchar(100), component_name varchar(100), witness_point_name varchar(100), witness_result int, is_over_point int default 0, del_flag varchar(20), product_type varchar(100), witness_point_type varchar(10))");
+            statement.execute("create table sf_internal_witness_plan(plan_id bigint primary key, job_no varchar(100), project_name varchar(100), component_name varchar(100), witness_point_name varchar(100), del_flag varchar(20), product_type varchar(100), witness_point_type varchar(10))");
             statement.execute("create table sf_supplier_witness_plan(plan_id bigint primary key, job_no varchar(100), project_name varchar(100), component_name varchar(100), witness_point varchar(100), witness_result int, del_flag varchar(20))");
-            statement.execute("create table sf_witness_notice(notice_id bigint primary key, internal_plan_id bigint, supplier_plan_id bigint, notice_no varchar(100), execution_json varchar(1000), status int, del_flag varchar(20), product_type int, customer_witness int)");
+            statement.execute("create table sf_witness_notice(notice_id bigint primary key, internal_plan_id bigint, supplier_plan_id bigint, notice_no varchar(100), execution_json varchar(1000), status int, del_flag varchar(20), product_type int, customer_witness int, witness_status int, is_over_point int default 0)");
             statement.execute("create table sf_supervision_agreement(agreement_id bigint primary key, factory_job_no_capacity varchar(100), project_name varchar(200), product_type varchar(100), del_flag varchar(20), is_nuclear int)");
             statement.execute("create table sf_rca_report(report_id bigint primary key, issue_category int, compile_date date, del_flag varchar(20))");
             statement.execute("create table sf_dispatch_plan(plan_id bigint primary key, del_flag varchar(20))");
@@ -171,17 +171,20 @@ public class StatisticsBrowserFixture
                 String job = id <= 10 ? "B1000W30N" + String.format("%03d", id % 3) : jobs[id % jobs.length] + String.format("%02d", id % 4);
                 String type = id <= 10 ? "发电机" : id % 2 == 0 ? "汽轮机" : "";
                 String pointType = id == 23 ? "R" : id % 3 == 0 ? "H" : "W";
-                statement.execute("insert into sf_internal_witness_plan values(" + id + ", '" + job + "', '示例项目" + (id % 5) + "', '转子', '尺寸见证', " + result + ", " + isOverPoint + ", '0', '" + type + "', '" + pointType + "')");
+                statement.execute("insert into sf_internal_witness_plan values(" + id + ", '" + job + "', '示例项目" + (id % 5) + "', '转子', '尺寸见证', '0', '" + type + "', '" + pointType + "')");
                 String date = id <= 22 ? "2026-09-" + String.format("%02d", 1 + id % 28) : id <= 30 ? "2026-0" + (1 + id % 8) + "-12" : id <= 38 ? "2025-0" + (1 + id % 9) + "-15" : "";
-                statement.execute("insert into sf_witness_notice values(" + id + "," + id + ", null, 'CN-TZ-" + id + "', '{\"executionDate\":\"" + date + "\"}', 1, '0', " + (id <= 10 ? 1 : 0) + ", " + (id == 24 ? 0 : 1) + ")");
+                statement.execute("insert into sf_witness_notice(notice_id,internal_plan_id,supplier_plan_id,notice_no,execution_json,status,del_flag,product_type,customer_witness) values(" + id + "," + id + ", null, 'CN-TZ-" + id + "', '{\"executionDate\":\"" + date + "\"}', 1, '0', " + (id <= 10 ? 1 : 0) + ", " + (id == 24 ? 0 : 1) + ")");
+                statement.execute("update sf_witness_notice set status = 2, witness_status = " + (result == 1 ? 1 : 2)
+                        + ", is_over_point = " + isOverPoint + " where notice_id = " + id);
             }
-            statement.execute("insert into sf_witness_notice values(100, 25, null, '冲突通知A', '{\"executionDate\":\"2026-09-15\"}', 1, '0', 0, 1), (101, 25, null, '冲突通知B', '{\"executionDate\":\"2026-10-15\"}', 2, '0', 0, 1)");
+            statement.execute("insert into sf_witness_notice(notice_id,internal_plan_id,supplier_plan_id,notice_no,execution_json,status,del_flag,product_type,customer_witness) values(100, 25, null, '冲突通知A', '{\"executionDate\":\"2026-09-15\"}', 1, '0', 0, 1), (101, 25, null, '冲突通知B', '{\"executionDate\":\"2026-10-15\"}', 2, '0', 0, 1)");
+            statement.execute("update sf_witness_notice set status = 2, witness_status = 1 where notice_id in (100, 101)");
             statement.execute("insert into sf_supervision_agreement values(1, 'GF-1', '示例供方项目', '阀门', '0', 0), (2, 'GF-2', '示例供方项目', '阀门', '0', 0), (3, 'B1000W30N001', '示例核电项目', '发电机', '0', 1)");
             for (int id = 1; id <= 5; id++)
             {
                 statement.execute("insert into sf_supplier_witness_plan values(" + id + ", 'GF-" + id + "', '示例供方项目', '铸件', '无损检测', 2, '0')");
                 String date = id <= 3 ? "2026-09-20" : id == 4 ? "2025-12-15" : "";
-                statement.execute("insert into sf_witness_notice values(" + (200 + id) + ",null," + id + ", 'GF-TZ-" + id + "', '{\"executionDate\":\"" + date + "\"}', 1, '0', 0, 1)");
+                statement.execute("insert into sf_witness_notice(notice_id,internal_plan_id,supplier_plan_id,notice_no,execution_json,status,del_flag,product_type,customer_witness) values(" + (200 + id) + ",null," + id + ", 'GF-TZ-" + id + "', '{\"executionDate\":\"" + date + "\"}', 1, '0', 0, 1)");
             }
             statement.execute("insert into sf_dispatch_plan values(1, '0')");
             statement.execute("insert into sf_dispatch_plan_detail values(1, 1, 'B1000W30N001', '2026-08-01', '2026-10-30', '0'), (2, 1, 'B0660W30C001', '2026-09-05', '2026-09-28', '0'), (3, 1, 'B0350W30C002', '2026-09-10', '2026-11-01', '0'), (4, 1, 'B0135A30J003', '2026-07-01', '2026-08-30', '0')");

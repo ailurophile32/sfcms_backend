@@ -243,6 +243,19 @@ class SysMailMapperXmlTest
         return query;
     }
 
+    /** 隐藏负责人任务仍可办理，但不能登记邮件，已排队邮件发送前也必须复核可见性。 */
+    @Test
+    void hiddenOwnerTasksNeverEnterMailScanOrPreSendValidation() throws Exception
+    {
+        Configuration configuration = mapperConfiguration();
+        for (MailScanType type : List.of(MailScanType.WORKFLOW_TASK, MailScanType.TODO_DUE_SOON, MailScanType.TODO_OVERDUE))
+            assertTrue(sql(configuration, "selectWorkflowTaskMailCandidates", scanQuery(type, null)).contains("t.notice_enabled = 1"));
+        MailCancelQuery cancel = new MailCancelQuery();
+        cancel.setStatuses(List.of(0, 1));
+        assertTrue(sql(configuration, "cancelInvalidMailTasks", cancel).contains("t.notice_enabled = 1"));
+        assertTrue(sql(configuration, "selectMailEntryWorkflowTask", new MailEntryQuery(1L, 2L)).contains("t.notice_enabled = 1"));
+    }
+
     private Configuration mapperConfiguration() throws Exception
     {
         Configuration configuration = new Configuration();

@@ -104,7 +104,7 @@ SET @qmr_node_5 := JSON_EXTRACT(@qmr_old_config, '$.nodes[4]');
 -- 原五节点只改稳定编码、业务区块和语义角色 ID；办理策略、人员与嵌套规则全部沿用现网。
 SET @qmr_node_1 := JSON_MERGE_PATCH(@qmr_node_1, JSON_OBJECT('nodeCode','LOGISTICS_START','name','物流发起','role',@qmr_role_logistics_name,'roleId',@qmr_role_logistics,'sectionKeys',JSON_ARRAY('logistics_basic')));
 SET @qmr_node_2 := JSON_MERGE_PATCH(@qmr_node_2, JSON_OBJECT('nodeCode','RELEASE_PREPARATION','name','放行准备','role',@qmr_role_specialist_name,'roleId',@qmr_role_specialist,'sectionKeys',JSON_ARRAY('prep_files')));
-SET @qmr_node_3 := JSON_MERGE_PATCH(@qmr_node_3, JSON_OBJECT('nodeCode','EXTERNAL_INSPECTION','name','外检执行','role',@qmr_role_external_name,'roleId',@qmr_role_external,'sectionKeys',JSON_ARRAY('external_files')));
+SET @qmr_node_3 := JSON_MERGE_PATCH(@qmr_node_3, JSON_OBJECT('nodeCode','EXTERNAL_INSPECTION','name','质量放行','role',@qmr_role_external_name,'roleId',@qmr_role_external,'sectionKeys',JSON_ARRAY('external_files')));
 SET @qmr_node_4 := JSON_MERGE_PATCH(@qmr_node_4, JSON_OBJECT('nodeCode','PROJECT_MANAGER_APPROVAL','name','项目经理审批','role',@qmr_role_manager_name,'roleId',@qmr_role_manager,'sectionKeys',JSON_ARRAY('approval_parallel')));
 SET @qmr_node_5 := JSON_MERGE_PATCH(@qmr_node_5, JSON_OBJECT('nodeCode','SUPERVISION_SPECIALIST_APPROVAL','name','监造专员审批','role',@qmr_role_specialist_name,'roleId',@qmr_role_specialist,'sectionKeys',JSON_ARRAY('monitor_approval')));
 
@@ -130,7 +130,7 @@ SET @qmr_new_config := JSON_OBJECT(
   'sections', JSON_ARRAY(
     JSON_OBJECT('key','logistics_basic','name','物流发起','required',true),
     JSON_OBJECT('key','prep_files','name','放行准备','required',true),
-    JSON_OBJECT('key','external_files','name','外检执行','required',true),
+    JSON_OBJECT('key','external_files','name','质量放行','required',true),
     JSON_OBJECT('key','approval_parallel','name','项目经理审批','required',true),
     JSON_OBJECT('key','monitor_approval','name','监造专员审批','required',true),
     JSON_OBJECT('key','monitor_preparation','name','监装准备','required',true),
@@ -236,7 +236,7 @@ SELECT JSON_UNQUOTE(JSON_EXTRACT(@qmr_saved_config, '$.nodes[6].operatorStrategy
 COMMIT;
 
 ALTER TABLE sf_quality_monitor_release MODIFY COLUMN stage tinyint NOT NULL DEFAULT 1
-  COMMENT '业务阶段：1物流发起 2放行准备 3外检执行 4项目经理审批 5监造专员审批 6监装准备 7监装执行 8监装确认 9监装审批 10完成';
+  COMMENT '业务阶段：1物流发起 2放行准备 3质量放行 4项目经理审批 5监造专员审批 6监装准备 7监装执行 8监装确认 9监装审批 10完成';
 
 SELECT @qmr_release_before AS backed_up_release_count, @qmr_instance_before AS backed_up_instance_count,
        @qmr_task_before AS backed_up_task_count, @qmr_log_before AS backed_up_log_count,
@@ -273,4 +273,4 @@ DROP TEMPORARY TABLE qmr_migration_guard;
 -- DROP TEMPORARY TABLE qmr_restore_guard;
 -- COMMIT;
 -- ALTER TABLE sf_quality_monitor_release MODIFY COLUMN stage tinyint NOT NULL DEFAULT 1
---   COMMENT '业务阶段：1物流发起 2放行准备 3外检执行 4项目经理审批 5监造专员审批 6监装准备 7监装执行 8监装确认 9完成';
+--   COMMENT '业务阶段：1物流发起 2放行准备 3质量放行 4项目经理审批 5监造专员审批 6监装准备 7监装执行 8监装确认 9完成';

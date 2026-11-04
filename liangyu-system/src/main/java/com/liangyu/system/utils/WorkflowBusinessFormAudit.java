@@ -10,6 +10,7 @@ import com.liangyu.system.domain.SfWitnessNotice;
 import com.liangyu.system.domain.SfWorkContact;
 import com.liangyu.system.domain.vo.WorkflowFormFieldChange;
 import com.liangyu.system.enums.BusinessFormKey;
+import com.liangyu.system.enums.SfInternalWitnessResult;
 import com.liangyu.system.enums.NuclearTemplateType;
 import com.liangyu.system.enums.SfWitnessNoticeParticipation;
 import com.liangyu.system.enums.SfWitnessProductClass;
@@ -98,7 +99,7 @@ public final class WorkflowBusinessFormAudit
         JSONObject view = fields(notice, "categoryType", "productType", "jobNo", "projectName", "planBasis",
                 "componentName", "supplierName", "planProcess", "witnessPoint", "plannedWitnessDate", "witnessDate",
                 "noticeDays", "noticeDate", "workArea", "serialNo", "isAb", "matchOffset", "isNuclear",
-                "supplierContact", "supplierPhone", "customerAttendDate", "witnessResult", "remark");
+                "supplierContact", "supplierPhone", "customerAttendDate", "witnessResult", "witnessStatus", "isOverPoint", "remark");
         view.put("form", parsed(notice.getFormJson()));
         view.put("customerAttend", attendance(notice.getCustomerAttendJson()));
         view.put("internalAttend", attendance(notice.getInternalAttendJson()));
@@ -155,6 +156,25 @@ public final class WorkflowBusinessFormAudit
         attachments(rules, "form.data.prepFiles", "放行准备文档");
         attachments(rules, "form.data.externalReturnFiles", "回传文档");
         attachments(rules, "form.data.pmReleaseFiles", "项目经理附件");
+        labels(rules, "form.data.", "jobNo:工号", "productName:品名", "packingListFile:装箱单", "packingListRows:装箱明细",
+                "monitorApprovalConclusion:监装审批结论");
+        rules.format("form.data.monitorApprovalConclusion", WorkflowFormDiff.codeLabel(code -> switch (code)
+        {
+            case 0 -> "不通过";
+            case 1 -> "通过";
+            default -> "";
+        }));
+        labels(rules, "form.data.packingListFile.", "name:文件名", "originalFilename:原文件名");
+        labels(rules, "form.data.packingListRows[].", "sequence:序号", "moduleDrawingNo:组件图号",
+                "partSequence:零件序号", "partDrawingNo:零件图号", "description:品名&规格",
+                "unit:单位", "quantity:数量", "remark:备注");
+        attachments(rules, "form.data.packingListRows[].photos", "照片");
+        // 解析标记和资源定位属于系统事实，不作为人工修改字段展示。
+        rules.ignore("form.data.packingListParsedJobNo", "form.data.packingListParseStatus",
+                "form.data.packingListParseMessage", "form.data.packingListInitializedFileUid",
+                "form.data.packingListRows[].rowId", "form.data.packingListRows[].photos[].thumbnailFileName",
+                "form.data.packingListFile.uid", "form.data.packingListFile.fileName", "form.data.packingListFile.size",
+                "form.data.packingListFile.uploadTime");
         return rules;
     }
 
@@ -165,7 +185,7 @@ public final class WorkflowBusinessFormAudit
                 "planProcess:作业工序", "witnessPoint:见证点", "plannedWitnessDate:计划见证日期", "witnessDate:见证日期",
                 "noticeDays:提前通知天数", "noticeDate:通知日期", "workArea:发起通知处室或工区", "serialNo:序号",
                 "isAb:是否AB类", "matchOffset:匹配偏移", "isNuclear:是否核电", "supplierContact:供方联系人",
-                "supplierPhone:供方联系电话", "customerAttendDate:客户出席计划日期", "witnessResult:见证结论", "remark:备注",
+                "supplierPhone:供方联系电话", "customerAttendDate:客户出席计划日期", "witnessResult:见证结论", "witnessStatus:见证状态", "isOverPoint:是否越点", "remark:备注",
                 "form:通知信息", "customerAttend:客户出席安排", "internalAttend:内部出席安排", "execution:见证执行", "audit:审核关闭");
         labels(rules, "form.", "witnessLocation:见证地点", "onsiteContacts:现场联系人", "mqcpNo:MQCP序号", "contactPhone:手机号");
         for (String prefix : List.of("customerAttend.", "internalAttend."))
@@ -184,6 +204,8 @@ public final class WorkflowBusinessFormAudit
         rules.ignore("execution.gaugeReports[].clientKey");
         rules.label("audit.reNotify", "是否重新通知现场见证").format("audit.reNotify", WorkflowFormDiff.yesNo())
                 .ignore("audit.reviewer", "audit.reviewDate");
+        rules.format("witnessStatus", WorkflowFormDiff.codeLabel(code -> SfInternalWitnessResult.fromCode(code).getLabel()))
+                .format("isOverPoint", WorkflowFormDiff.yesNo());
         rules.format("productType", WorkflowFormDiff.codeLabel(code -> SfWitnessProductClass.fromCode(code).getLabel()))
                 .format("isNuclear", WorkflowFormDiff.yesNo());
         return rules;

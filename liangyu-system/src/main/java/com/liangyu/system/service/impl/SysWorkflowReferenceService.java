@@ -72,7 +72,20 @@ public class SysWorkflowReferenceService
         configQuery.setStatus(STATUS_ENABLED);
         for (SysWorkflowConfig config : workflowConfigMapper.selectWorkflowConfigList(configQuery))
         {
-            if (hasId(parse(config.getConfigJson()), USER_KEYS, id))
+            JSONObject references = parse(config.getConfigJson());
+            if (references != null && com.liangyu.system.enums.BusinessFormKey.QUALITY_RELEASE.code().equals(config.getFormKey()))
+            {
+                // 新放行的五个节点不再消费配置办理人；抄送、管理员及旧实例待办仍按原规则保护。
+                JSONArray nodes = references.getJSONArray("nodes");
+                if (nodes != null) for (int i = 0; i < nodes.size(); i++)
+                {
+                    JSONObject node = nodes.getJSONObject(i);
+                    if (!QualityReleaseOwnerPolicy.specialNode(node)) continue;
+                    for (String key : Set.of("operatorConfigs", "assignees", "operatorUserIds", "staffIds", "operatorRules", "operatorUsers"))
+                        node.remove(key);
+                }
+            }
+            if (hasId(references, USER_KEYS, id))
             {
                 return StringUtils.isEmpty(config.getFlowName()) ? "流程配置" : config.getFlowName();
             }

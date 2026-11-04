@@ -37,6 +37,7 @@ import com.liangyu.system.enums.WorkflowCcTiming;
 import com.liangyu.system.enums.WorkflowLogResultType;
 import com.liangyu.system.enums.WorkflowTaskStatus;
 import com.liangyu.system.enums.BusinessFormKey;
+import com.liangyu.system.enums.QualityMonitorReleaseStage;
 import com.liangyu.system.enums.SfInternalWitnessPlanStatus;
 import com.liangyu.system.enums.SfWitnessNoticeStatus;
 import com.liangyu.system.enums.SysBusinessNotificationStatus;
@@ -52,10 +53,14 @@ import com.liangyu.system.mapper.SysWorkflowLogMapper;
 import com.liangyu.system.mapper.SysWorkflowMessageMapper;
 import com.liangyu.system.mapper.SysWorkflowTaskMapper;
 import com.liangyu.system.service.ISysWorkflowInstanceService;
+import com.liangyu.system.service.ISysWorkflowConfigService;
 import com.liangyu.system.service.ISysMenuService;
 import com.liangyu.system.service.IWorkflowDynamicPermissionService;
 import java.time.LocalDateTime;
+import java.time.Clock;
+import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
@@ -66,6 +71,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -81,6 +87,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceService
 {
+    @Autowired
+    private QualityReleaseOwnerPolicy qualityReleaseOwnerPolicy;
+
+    private static final String OWNER_TASK_REMARK = "台账负责人自动分配";
+
     private static final String STATUS_ENABLED = WorkflowConfigStatus.ENABLED.getCode();
     private static final String DEL_FLAG_NORMAL = "0";
     private static final int RECORD_TYPE_TASK = WorkflowTaskRecordType.TASK.getCode();
@@ -89,6 +100,15 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     private static final int READ_STATUS_READ = 1;
     private static final int NOTIFY_STATUS_ACTIVE = 1;
     private static final ZoneId SYSTEM_ZONE = ZoneId.systemDefault();
+    private static final Pattern AUTOMATIC_VERSION_PATTERN = Pattern.compile("[0-9]{2}\\.(0[1-9]|1[0-2])\\.[1-9][0-9]*");
+    // 版本年月独立于服务器时区，避免月底在不同部署环境生成不同版本。
+    private final Clock workflowVersionClock = Clock.system(ZoneId.of("Asia/Shanghai"));
+
+    @Autowired
+    private ObjectProvider<ISysWorkflowConfigService> workflowConfigServiceProvider;
+
+    @Autowired
+    private ObjectProvider<ISysWorkflowInstanceService> transactionalWorkflowService;
     private static final String OPERATOR_STRATEGY_ALL = WorkflowOperatorStrategy.ALL.key();
     private static final String OPERATOR_STRATEGY_INITIATOR = WorkflowOperatorStrategy.INITIATOR.key();
     private static final String OPERATOR_STRATEGY_INITIATOR_DEPARTMENT_ASSIGNEE = WorkflowOperatorStrategy.INITIATOR_DEPARTMENT_ASSIGNEE.key();
@@ -110,7 +130,6 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     private static final String CURRENT_NODE_ADDED_ASSIGNEE_REMARK = "当前节点追加办理人";
     private static final String RCA_ACTION_ANALYSIS_FILL = "analysisFill";
     private static final String RCA_ACTION_MEASURE_FILL = "measureFill";
-    private static final String QUALITY_RELEASE_ATTACHMENT_UPLOAD = "attachmentUpload";
     private static final String RCA_INVITATION_WITHDRAWN_REMARK = "邀请已撤回";
     private static final String ROLLBACK_RANGE_ALL_PREVIOUS = "allPrevious";
     private static final String ROLLBACK_RANGE_PREVIOUS = "previous";
@@ -550,22 +569,70 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     @Transactional
     public SysWorkflowConfigSnapshot publishWorkflowConfigSnapshot(SysWorkflowConfig config, String createBy)
     {
-        // 同一配置的两条发布路径共用行锁和历史检查，避免并发写出重复版本。
-        if (workflowConfigMapper.selectWorkflowConfigIdForUpdate(config.getConfigId()) == null)
+        // 只信任调用方的 ID；等待行锁后重新读取，不能发布并发请求锁前读到的旧配置。
+        if (config == null || config.getConfigId() == null
+                || workflowConfigMapper.selectWorkflowConfigIdForUpdate(config.getConfigId()) == null)
         {
             throw new ServiceException("流程配置不存在");
         }
-        String version = config.getVersion() == null ? "" : config.getVersion().trim();
-        if (version.isEmpty())
+        config = workflowConfigMapper.selectWorkflowConfigById(config.getConfigId());
+        if (config == null)
         {
-            throw new ServiceException("版本号不能为空");
+            throw new ServiceException("流程配置不存在");
         }
-        if (workflowConfigSnapshotMapper.selectWorkflowConfigSnapshotIdByVersionForUpdate(config.getConfigId(), version) != null)
+        ISysWorkflowConfigService configService = workflowConfigServiceProvider.getObject();
+        configService.prepareWorkflowConfigForPublish(config);
+        requireQualityReleaseNodeContract(config.getFormKey(), config.getConfigJson());
+        String fingerprint = configService.workflowRuntimeFingerprint(config);
+        SysWorkflowConfigSnapshot latest = workflowConfigSnapshotMapper
+                .selectLatestWorkflowConfigSnapshotByConfigId(config.getConfigId());
+        if (latest != null)
         {
-            throw new ServiceException("版本号已在该流程历史发布中使用，请更换版本号");
+            SysWorkflowConfig historical = new SysWorkflowConfig();
+            historical.setFormKey(latest.getFormKey());
+            historical.setFormType(latest.getFormType());
+            historical.setManagerUserId(latest.getManagerUserId());
+            historical.setConfigJson(latest.getConfigSnapshot());
+            boolean unchanged;
+            try
+            {
+                unchanged = !isCnncQualityPlanChangeSnapshotStale(config.getFormKey(), latest)
+                        && fingerprint.equals(configService.workflowRuntimeFingerprint(historical));
+            }
+            catch (ServiceException | JSONException | IllegalArgumentException e)
+            {
+                // 旧快照若已不支持当前运行契约，应发布有效的新配置，不能阻断后续修复。
+                unchanged = false;
+            }
+            // 旧手工版本即使内容不变，也自动生成一次新规则版本；原历史快照保留供实例追溯。
+            if (unchanged && AUTOMATIC_VERSION_PATTERN.matcher(StringUtils.defaultString(latest.getVersion())).matches())
+            {
+                // 已使用自动编号的配置继续沿用发布事实，重复发布不升版。
+                if (!Objects.equals(config.getVersion(), latest.getVersion())
+                        || !Objects.equals(config.getConfigFingerprint(), latest.getConfigFingerprint()))
+                {
+                    config.setVersion(latest.getVersion());
+                    config.setConfigFingerprint(latest.getConfigFingerprint());
+                    config.setUpdateBy(createBy);
+                    workflowConfigMapper.updateWorkflowConfigPublishInfo(config);
+                }
+                return latest;
+            }
+        }
+        String monthPrefix = LocalDate.now(workflowVersionClock)
+                .format(DateTimeFormatter.ofPattern("yy.MM.", Locale.ROOT));
+        String version = monthPrefix + workflowConfigSnapshotMapper.selectNextMonthlyVersionSequence(
+                config.getConfigId(), "^" + monthPrefix.replace(".", "[.]") + "([1-9][0-9]*)$");
+        if (version.length() > 32)
+        {
+            throw new ServiceException("流程版本序号超出支持范围");
         }
         // 发布时把办理人和抄送人解析为用户快照，后续组织调整不影响已启动实例。
         String snapshot = freezeAssigneeSnapshot(config.getConfigJson());
+        config.setVersion(version);
+        config.setConfigFingerprint(version + ":" + fingerprint);
+        config.setUpdateBy(createBy);
+        workflowConfigMapper.updateWorkflowConfigPublishInfo(config);
         SysWorkflowConfigSnapshot published = new SysWorkflowConfigSnapshot();
         published.setConfigId(config.getConfigId());
         published.setFlowCode(config.getFlowCode());
@@ -594,6 +661,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         {
             throw new ServiceException("请先配置并启用对应业务流程");
         }
+        requireQualityReleaseNodeContract(formKey, config.getConfigJson());
         if (isCnncQualityPlanChange(formKey))
         {
             config.setConfigJson(removeCnncPrepareNode(config.getConfigJson()));
@@ -604,12 +672,34 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         {
             throw new ServiceException("中核质量计划变更流程必须重新保存并发布为五节点配置");
         }
+        // 自动编号是发布规则，旧编号本身不构成配置变化，不能因读取而强制升版。
         boolean configChanged = published == null || published.getConfigId() == null
                 || !published.getConfigId().equals(config.getConfigId())
                 || (config.getConfigFingerprint() != null
                         && !config.getConfigFingerprint().equals(published.getConfigFingerprint()))
-                || isCnncQualityPlanChangeSnapshotStale(formKey, published);
-        return configChanged ? publishWorkflowConfigSnapshot(config, createBy) : published;
+                || isCnncQualityPlanChangeSnapshotStale(formKey, published)
+                || BusinessFormKey.QUALITY_RELEASE.code().equals(formKey)
+                        && !config.getVersion().equals(published.getVersion());
+        // 运行时查询也可能在本类内部调用本方法；经代理进入发布事务，行锁必须覆盖主记录与快照写入。
+        return configChanged ? transactionalWorkflowService.getObject().publishWorkflowConfigSnapshot(config, createBy) : published;
+    }
+
+    /** 直接发布和自动发布同样只接收十节点契约，不把旧配置转换为运行时兼容流程。 */
+    private void requireQualityReleaseNodeContract(Integer formKey, String configJson)
+    {
+        if (!BusinessFormKey.QUALITY_RELEASE.code().equals(formKey)) return;
+        JSONArray nodes = readNodes(configJson);
+        QualityMonitorReleaseStage[] stages = QualityMonitorReleaseStage.values();
+        if (nodes.size() != stages.length)
+            throw new ServiceException("质量监装放行流程必须重新保存并发布为十节点配置");
+        for (int i = 0; i < stages.length; i++)
+        {
+            int expectedType = i == 9 ? WorkflowNodeType.END.getCode()
+                    : i == 4 || i == 8 ? WorkflowNodeType.APPROVAL.getCode() : WorkflowNodeType.FILL.getCode();
+            if (!stages[i].getNodeCode().equals(nodeCode(nodes.getJSONObject(i), i))
+                    || !Integer.valueOf(expectedType).equals(nodes.getJSONObject(i).getInteger("type")))
+                throw new ServiceException("质量监装放行流程节点顺序或类型不正确，请重新配置并发布");
+        }
     }
 
     private boolean isCnncQualityPlanChangeSnapshotStale(Integer formKey, SysWorkflowConfigSnapshot published)
@@ -946,6 +1036,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         {
             throw new ServiceException("Workflow config has no nodes");
         }
+        initializeQualityReleaseOwners(formKey, businessId, configSnapshot, true);
         requireExplicitSignModes(nodes);
         resolveInitiatorAssignees(nodes, createBy);
         applyNodeAssigneeOverrides(nodes, nodeAssigneeOverrides);
@@ -1091,7 +1182,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         WorkflowSignMode signMode = WorkflowSignMode.fromCode(current.getInteger("signMode"), current.getString("name"));
         List<SysWorkflowTask> cancelledTasks = starterSubmitWithoutTask || (task != null && signMode == WorkflowSignMode.OR_SIGN)
                 ? selectEffectivePendingWorkflowTasks(instance) : List.of();
-        JSONArray manuallySelectedAssignees = null;
+        JSONArray selectedTargetAssignees = new JSONArray();
         if (starterSubmitWithoutTask || signMode != WorkflowSignMode.ALL_SIGN
                 || selectEffectivePendingWorkflowTasks(instance).size() <= 1)
         {
@@ -1099,9 +1190,12 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             int targetIndex = directEndNodeIndex == null
                     ? nextNodeIndexForAdvance(instance, activeRollbackContext(instance), currentIndex)
                     : requireQualityReleaseDirectEnd(instance, nodes, currentIndex, directEndNodeIndex);
-            if (targetIndex < nodes.size() && isManualAssigneeNode(nodes.getJSONObject(targetIndex)))
+            if (targetIndex < nodes.size() && !isEndNode(nodes.getJSONObject(targetIndex))
+                    && (isManualAssigneeNode(nodes.getJSONObject(targetIndex))
+                        || (additionalTargetAssigneeIds != null && !additionalTargetAssigneeIds.isEmpty())))
             {
-                manuallySelectedAssignees = resolveManualTargetAssignees(
+                // 回显只提供默认选择；手选和追加人员均须在任务写入前重新校验当前有效性。
+                selectedTargetAssignees = resolveManualTargetAssignees(
                         nodes.getJSONObject(targetIndex), additionalTargetAssigneeIds);
             }
         }
@@ -1144,8 +1238,6 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
                     WorkflowTaskStatus.CANCELLED.getCode(), WorkflowTaskStatus.PENDING.getCode(),
                     "节点已由" + operator + "办理", updateBy);
         }
-        // 附件协作是可选待办；专员推进节点时取消未上传任务，不参与或签判断。
-        cancelPendingQualityReleaseAttachmentTask(instance, updateBy);
         int currentNodeIndex = instance.getCurrentNodeIndex() == null ? 0 : instance.getCurrentNodeIndex();
         JSONObject rollbackContext = activeRollbackContext(instance);
         int nextIndex = directEndNodeIndex == null
@@ -1193,16 +1285,17 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         }
         if (isManualAssigneeNode(nextNode))
         {
-            // 每次正向进入都替换为本次显式选择，直达重提也不能沿用上轮人员。
-            nextNode.put("assignees", manuallySelectedAssignees);
+            // 恢复的默认值也必须由本次请求显式提交，不能在后端静默沿用旧名单。
+            nextNode.put("assignees", selectedTargetAssignees);
         }
         else
         {
-            appendAdditionalTargetAssignees(nextNode, additionalTargetAssigneeIds);
+            selectedTargetAssignees = appendAdditionalTargetAssignees(nextNode, selectedTargetAssignees);
         }
         createCcNotificationTasks(instance, current, currentNodeIndex, instance.getCurrentNodeRound(),
                 WorkflowCcTiming.NODE_COMPLETED);
         applyNode(instance, nodes, nextIndex);
+        rememberSubmitAssignees(instance, nodeCode(nextNode, nextIndex), selectedTargetAssignees);
         if (consumeRollbackContext)
         {
             instance.setRollbackContextJson(null);
@@ -1870,6 +1963,9 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         if (instance == null)
         {
             JSONArray nodes = readNodes(ensureEnabledWorkflowSnapshot(formKey, null).getConfigSnapshot());
+            JSONObject draft = new JSONObject();
+            draft.put("nodes", nodes);
+            initializeQualityReleaseOwners(formKey, businessId, draft, false);
             resolveInitiatorAssignees(nodes, userId);
             JSONObject current = nodes.getJSONObject(0);
             if (!hasAction(current, "submit"))
@@ -2292,6 +2388,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         preview.put("targetNodeCode", nodeCode(target, targetIndex));
         preview.put("targetNodeName", target.getString("name"));
         preview.put("completed", isEndNode(target));
+        if (target.containsKey("ownerNoticeUserId")) addOwnerNotificationPreview(preview, target);
         if (isManualAssigneeNode(target))
         {
             preview.put("requireManualAssignee", true);
@@ -2329,6 +2426,12 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         preview.put("targetNodeCode", nodeCode(target, targetIndex));
         preview.put("targetNodeName", target.getString("name"));
         preview.put("completed", isEndNode(target));
+        if (!isEndNode(target))
+        {
+            applyQualityReleaseOwnerNode(instance, target, true);
+            preview.put("selectedAssignees", previewSavedSubmitAssignees(instance, nodeCode(target, targetIndex)));
+            if (target.containsKey("ownerNoticeUserId")) addOwnerNotificationPreview(preview, target);
+        }
         if (isManualAssigneeNode(target))
         {
             preview.put("requireManualAssignee", true);
@@ -2384,13 +2487,19 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         preview.put("completed", false);
         preview.put("emptyReason", "");
         preview.put("requireManualAssignee", false);
+        preview.put("selectedAssignees", new JSONArray());
         return preview;
     }
 
     private JSONArray previewAssignees(JSONObject node)
     {
+        return previewAssignees(node.getJSONArray("assignees"));
+    }
+
+    /** 将运行人员转换成预览和选人记忆使用的最小显示快照。 */
+    private JSONArray previewAssignees(JSONArray assignees)
+    {
         JSONArray values = new JSONArray();
-        JSONArray assignees = node.getJSONArray("assignees");
         if (assignees == null)
         {
             return values;
@@ -2407,6 +2516,56 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             values.add(item);
         }
         return values;
+    }
+
+    /** 仅在成功推进的事务内覆盖目标节点的选择；空数组也要落库，防止清空后旧人选复活。 */
+    private void rememberSubmitAssignees(SysWorkflowInstance instance, String targetNodeCode, JSONArray assignees)
+    {
+        JSONObject snapshot = JSON.parseObject(instance.getConfigSnapshot());
+        JSONObject selections = snapshot.getJSONObject("submitAssigneeSelections");
+        if (selections == null)
+        {
+            selections = new JSONObject();
+            snapshot.put("submitAssigneeSelections", selections);
+        }
+        JSONArray remembered = previewAssignees(assignees);
+        for (int i = 0; i < remembered.size(); i++)
+        {
+            remembered.getJSONObject(i).put("roleName", assignees.getJSONObject(i).getString("selectionRoleName"));
+        }
+        selections.put(targetNodeCode, remembered);
+        instance.setConfigSnapshot(snapshot.toJSONString());
+    }
+
+    /** 按实例与真实流转目标恢复选择；实时批量校验，失效人员仍保留快照供用户移除。 */
+    private JSONArray previewSavedSubmitAssignees(SysWorkflowInstance instance, String targetNodeCode)
+    {
+        JSONObject selections = JSON.parseObject(instance.getConfigSnapshot()).getJSONObject("submitAssigneeSelections");
+        JSONArray saved = selections == null ? null : selections.getJSONArray(targetNodeCode);
+        if (saved == null || saved.isEmpty()) return new JSONArray();
+        List<Long> ids = saved.stream().map(item -> ((JSONObject) item).getLong("userId"))
+                .filter(Objects::nonNull).distinct().toList();
+        if (ids.isEmpty()) return new JSONArray();
+        Map<Long, SysUser> current = new LinkedHashMap<>();
+        List<SysUser> users = selectWorkflowAssigneeUsers(ids);
+        if (users != null) users.forEach(user -> current.put(user.getUserId(), user));
+        JSONArray result = new JSONArray();
+        for (int i = 0; i < saved.size(); i++)
+        {
+            JSONObject item = JSON.parseObject(saved.getJSONObject(i).toJSONString());
+            SysUser user = current.get(item.getLong("userId"));
+            if (user == null)
+            {
+                item.put("unavailableReason", "人员不存在、已停用或已删除，请移除或重新选择");
+            }
+            else
+            {
+                item.put("userName", StringUtils.isEmpty(user.getNickName()) ? user.getUserName() : user.getNickName());
+                item.put("roleName", user.getRoleName());
+            }
+            result.add(item);
+        }
+        return result;
     }
 
     @Override
@@ -2592,7 +2751,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     private int completedQualityReleaseReturnIndex(SysWorkflowInstance instance, JSONArray nodes)
     {
         int endIndex = nodes.size() - 1;
-        if (endIndex != 7 || !"COMPLETED".equals(nodeCode(nodes.getJSONObject(endIndex), endIndex)))
+        if (endIndex != 9 || !"COMPLETED".equals(nodeCode(nodes.getJSONObject(endIndex), endIndex)))
         {
             throw new ServiceException("质量监装放行完成节点配置不正确");
         }
@@ -2609,7 +2768,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             }
         }
         int target = latest == null || latest.getNodeIndex() == null ? -1 : latest.getNodeIndex();
-        if ((target != 3 && target != 6) || !"COMPLETED".equals(instance.getCurrentNodeCode()))
+        if ((target != 4 && target != 8) || !"COMPLETED".equals(instance.getCurrentNodeCode()))
         {
             throw new ServiceException("未找到流程完成前实际办理的节点");
         }
@@ -3264,10 +3423,6 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             {
                 task.setActionLabel(workflowActionLabel(task.getActionCode()));
             }
-            else if (QUALITY_RELEASE_ATTACHMENT_UPLOAD.equals(task.getActionCode()))
-            {
-                task.setActionLabel("上传附件");
-            }
             task.setReturnActionLabel(workflowActionLabel(task.getReturnActionCode()));
         }
         return tasks;
@@ -3456,6 +3611,16 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             if (locked == null) throw new ServiceException("整批事务不能办理未锁定的流程实例");
             return locked;
         }
+        if (qualityReleaseOwnerPolicy != null)
+        {
+            SysWorkflowInstance before = workflowInstanceMapper.selectWorkflowInstanceById(instanceId);
+            if (qualityReleaseOwnerPolicy.snapshot(before) != null)
+            {
+                var release = qualityReleaseOwnerPolicy.release(before.getBusinessId());
+                qualityReleaseOwnerPolicy.lockBoundAgreement(release);
+                qualityReleaseOwnerPolicy.lockRelease(before.getBusinessId());
+            }
+        }
         SysWorkflowInstance instance = workflowInstanceMapper.selectWorkflowInstanceByIdForUpdate(instanceId);
         if (instance == null) throw new ServiceException("流程实例不存在");
         // 整批服务已按固定顺序锁定全部成员；通用接口不得单独流转、转办或沟通批次中的一张。
@@ -3466,6 +3631,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             if (notice != null && notice.getBatchId() != null)
                 throw new ServiceException("该通知单属于固定批次，请在批量办理页面整批操作");
         }
+        synchronizeQualityReleaseOwnerTasks(instance);
         return instance;
     }
 
@@ -3638,14 +3804,14 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         return currentNodeIndex + 1;
     }
 
-    /** 唯一允许跳跃的业务分支：审批关闭后直接到固定结束节点。 */
+    /** 唯一允许跳跃的业务分支：审批确认未开启监装时直接到固定结束节点。 */
     private int requireQualityReleaseDirectEnd(SysWorkflowInstance instance, JSONArray nodes, int currentIndex,
             Integer requestedEndIndex)
     {
         if (!BusinessFormKey.QUALITY_RELEASE.code().equals(normalizeInstanceFormKey(instance))
-                || currentIndex != 3 || requestedEndIndex == null || requestedEndIndex != 7
-                || nodes.size() != 8 || !"APPROVAL_CLOSE".equals(nodeCode(nodes.getJSONObject(3), 3))
-                || !"COMPLETED".equals(nodeCode(nodes.getJSONObject(7), 7)))
+                || currentIndex != 4 || requestedEndIndex == null || requestedEndIndex != 9
+                || nodes.size() != 10 || !"APPROVAL_CONFIRM".equals(nodeCode(nodes.getJSONObject(4), 4))
+                || !"COMPLETED".equals(nodeCode(nodes.getJSONObject(9), 9)))
         {
             throw new ServiceException("质量监装放行跳过节点配置不正确");
         }
@@ -3791,6 +3957,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     private void prepareNodeEntryAssignees(SysWorkflowInstance instance, JSONObject node, int nodeIndex,
             boolean useHistoricalAssignees)
     {
+        if (applyQualityReleaseOwnerNode(instance, node, true)) return;
         if (useHistoricalAssignees && isManualAssigneeNode(node))
         {
             node.put("assignees", resolveLatestManualAssignees(instance, nodeIndex, node));
@@ -4149,6 +4316,12 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             task.setNodeName(instance.getCurrentNodeName());
             task.setSignMode(WorkflowSignMode.fromCode(node.getInteger("signMode"), node.getString("name")).getCode());
             task.setAssigneeUserId(assignee.getLong("userId"));
+            JSONArray ownerDefaults = node.getJSONArray("ownerDefaultUserIds");
+            if (ownerDefaults != null && ownerDefaults.toJavaList(Long.class).contains(task.getAssigneeUserId()))
+            {
+                task.setNoticeEnabled(Objects.equals(node.getLong("ownerNoticeUserId"), task.getAssigneeUserId()) ? 1 : 0);
+                task.setRemark(OWNER_TASK_REMARK);
+            }
             task.setAssigneeUserName(StringUtils.isEmpty(assignee.getString("nickName"))
                     ? assignee.getString("userName") : assignee.getString("nickName"));
             task.setAssigneeRoleId(assignee.getLong("roleId"));
@@ -4160,55 +4333,6 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             tasks.add(task);
         }
         insertWorkflowTasks(tasks);
-        createQualityReleaseAttachmentTask(instance, node);
-    }
-
-    /** 节点进入时按冻结的指定上传人另建通知型待办，不加入办理人摘要。 */
-    private void createQualityReleaseAttachmentTask(SysWorkflowInstance instance, JSONObject node)
-    {
-        if (!BusinessFormKey.QUALITY_RELEASE.code().equals(instance.getFormKey())
-                || !isQualityReleaseAttachmentNode(node)) return;
-        JSONObject uploader = node.getJSONObject("attachmentUploader");
-        if (uploader == null || uploader.getLong("userId") == null) return;
-        SysWorkflowTask task = new SysWorkflowTask();
-        task.setInstanceId(instance.getInstanceId());
-        task.setRecordType(RECORD_TYPE_CC_NOTICE);
-        task.setNodeRound(instance.getCurrentNodeRound());
-        task.setNodeIndex(instance.getCurrentNodeIndex());
-        task.setNodeCode(instance.getCurrentNodeCode());
-        task.setNodeName(instance.getCurrentNodeName());
-        task.setSignMode(WorkflowSignMode.OR_SIGN.getCode());
-        task.setAssigneeUserId(uploader.getLong("userId"));
-        task.setAssigneeUserName(StringUtils.isEmpty(uploader.getString("nickName"))
-                ? uploader.getString("userName") : uploader.getString("nickName"));
-        task.setTaskStatus(WorkflowTaskStatus.PENDING.getCode());
-        task.setActionCode(QUALITY_RELEASE_ATTACHMENT_UPLOAD);
-        task.setFormKey(instance.getFormKey());
-        task.setRemark("附件协作上传待办");
-        applyTaskDeadline(task, emptyTaskDeadline(new Date()));
-        task.setDelFlag(DEL_FLAG_NORMAL);
-        insertWorkflowTasks(List.of(task));
-    }
-
-    /** 已流转节点的未办上传邀请只取消本动作，不影响抄送通知。 */
-    private void cancelPendingQualityReleaseAttachmentTask(SysWorkflowInstance instance, String updateBy)
-    {
-        if (!BusinessFormKey.QUALITY_RELEASE.code().equals(instance.getFormKey())) return;
-        for (SysWorkflowTask task : safeTasks(workflowTaskMapper.selectPendingWorkflowTasks(
-                instance.getInstanceId(), instance.getCurrentNodeRound(), RECORD_TYPE_CC_NOTICE,
-                WorkflowTaskStatus.PENDING.getCode())))
-        {
-            if (QUALITY_RELEASE_ATTACHMENT_UPLOAD.equals(task.getActionCode()))
-            {
-                cancelTask(task, "节点已审批，附件上传待办取消", updateBy);
-            }
-        }
-    }
-
-    private boolean isQualityReleaseAttachmentNode(JSONObject node)
-    {
-        String code = trim(node.getString("nodeCode"));
-        return "APPROVAL_CLOSE".equals(code) || "MONITOR_APPROVAL_CLOSE".equals(code);
     }
 
     private SysWorkflowTask creatorFallbackTask(SysWorkflowInstance instance, JSONObject node, WorkflowTaskDeadline deadline)
@@ -4576,25 +4700,6 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
                     throw new ServiceException("流程节点「" + node.getString("name") + "」未解析到可用办理人");
                 }
                 node.put("assignees", assignees);
-                if (isQualityReleaseAttachmentNode(node) && node.getLong("attachmentUploaderUserId") != null)
-                {
-                    // 发布快照同时冻结上传人显示身份，运行时不再按角色或昵称解析。
-                    Long uploaderId = node.getLong("attachmentUploaderUserId");
-                    for (int assigneeIndex = 0; assigneeIndex < assignees.size(); assigneeIndex++)
-                    {
-                        if (uploaderId.equals(assignees.getJSONObject(assigneeIndex).getLong("userId")))
-                        {
-                            throw new ServiceException("流程节点「" + node.getString("name") + "」指定上传人不能同时是办理人");
-                        }
-                    }
-                    Map<Long, JSONObject> uploaders = new LinkedHashMap<>();
-                    addAssignees(uploaders, List.of(uploaderId), null);
-                    if (uploaders.size() != 1)
-                    {
-                        throw new ServiceException("流程节点「" + node.getString("name") + "」指定上传人不可用");
-                    }
-                    node.put("attachmentUploader", uploaders.values().iterator().next());
-                }
                 JSONArray ccAssignees = resolveCcAssigneeSnapshots(node);
                 if (!ccAssignees.isEmpty())
                 {
@@ -4677,7 +4782,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     {
         String strategy = operatorStrategy(node);
         JSONObject configs = node.getJSONObject("operatorConfigs");
-        JSONObject config = configs == null ? null : configs.getJSONObject(strategy);
+        JSONObject config = WorkflowOperatorStrategy.fromValue(strategy).configuration(configs, node.get("operatorStrategy"));
         return config == null ? node : config;
     }
 
@@ -5006,7 +5111,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
                 && OPERATOR_STRATEGY_PREVIOUS_NODE_SPECIFIED.equals(operatorStrategy(node));
     }
 
-    /** 提交边界要求本次显式选择全部有效用户，不读取配置缓存或上轮快照作为默认值。 */
+    /** 提交边界校验本次请求中的全部选人；记忆名单不能绕过当前用户有效性校验。 */
     private JSONArray resolveManualTargetAssignees(JSONObject targetNode, List<Long> selectedIds)
     {
         if (selectedIds == null || selectedIds.isEmpty())
@@ -5018,11 +5123,6 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             throw new ServiceException("指定办理人无效或不可用");
         }
         List<Long> ids = new ArrayList<>(new LinkedHashSet<>(selectedIds));
-        if (isQualityReleaseAttachmentNode(targetNode)
-                && ids.contains(targetNode.getLong("attachmentUploaderUserId")))
-        {
-            throw new ServiceException("指定上传人不能同时是办理人");
-        }
         List<SysUser> users = selectWorkflowAssigneeUsers(ids);
         if (users == null || users.size() != ids.size())
         {
@@ -5030,6 +5130,8 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         }
         Map<Long, JSONObject> assignees = new LinkedHashMap<>();
         addResolvedAssignees(assignees, users, null, null);
+        // 角色摘要只供选人回显，不能写入任务 roleName，避免改变 RCA 协填/转办的既有身份判定。
+        users.forEach(user -> assignees.get(user.getUserId()).put("selectionRoleName", user.getRoleName()));
         JSONArray result = new JSONArray();
         result.addAll(assignees.values());
         return result;
@@ -5097,16 +5199,10 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         return array;
     }
 
-    private void appendAdditionalTargetAssignees(JSONObject node, List<Long> additionalTargetAssigneeIds)
+    /** 合并已校验的追加人员，只返回实际新增部分用于记忆，避免把基础办理人保存为用户选择。 */
+    private JSONArray appendAdditionalTargetAssignees(JSONObject node, JSONArray selectedAssignees)
     {
-        if (additionalTargetAssigneeIds == null || additionalTargetAssigneeIds.isEmpty())
-        {
-            return;
-        }
-        if (isEndNode(node))
-        {
-            throw new ServiceException("流程办结节点无需指定办理人");
-        }
+        JSONArray additional = new JSONArray();
         Map<Long, JSONObject> assignees = new LinkedHashMap<>();
         JSONArray existing = node.getJSONArray("assignees");
         if (existing != null)
@@ -5121,29 +5217,16 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
                 }
             }
         }
-        List<Long> extraIds = new ArrayList<>();
-        LinkedHashSet<Long> seenExtraIds = new LinkedHashSet<>();
-        for (Long userId : additionalTargetAssigneeIds)
+        for (int i = 0; i < selectedAssignees.size(); i++)
         {
-            if (userId == null || assignees.containsKey(userId) || !seenExtraIds.add(userId))
-            {
-                continue;
-            }
-            extraIds.add(userId);
+            JSONObject item = selectedAssignees.getJSONObject(i);
+            Long userId = item.getLong("userId");
+            if (assignees.putIfAbsent(userId, item) == null) additional.add(item);
         }
-        if (extraIds.isEmpty())
-        {
-            return;
-        }
-        List<SysUser> users = selectWorkflowAssigneeUsers(extraIds);
-        if (users == null || users.size() != extraIds.size())
-        {
-            throw new ServiceException("指定办理人无效或不可用");
-        }
-        addResolvedAssignees(assignees, users, null, null);
         JSONArray merged = new JSONArray();
         merged.addAll(assignees.values());
         node.put("assignees", merged);
+        return additional;
     }
 
     private boolean hasAction(JSONObject node, String action)
@@ -5381,4 +5464,177 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             this.name = name;
         }
     }
+
+    /** 初次发起冻结原名单，旧实例和其他业务不生成此标识。 */
+    private void initializeQualityReleaseOwners(Integer formKey, Long businessId, JSONObject root, boolean bind)
+    {
+        if (qualityReleaseOwnerPolicy == null || !BusinessFormKey.QUALITY_RELEASE.code().equals(formKey) || businessId == null) return;
+        var release = qualityReleaseOwnerPolicy.release(businessId);
+        if (release == null) throw new ServiceException("质量监装放行单不存在");
+        if (bind)
+        {
+            String expectedJobNo = qualityReleaseOwnerPolicy.lockBeforeSubmit(release, null);
+            qualityReleaseOwnerPolicy.lockRelease(businessId);
+            release = qualityReleaseOwnerPolicy.release(businessId);
+            if (expectedJobNo != null && !expectedJobNo.equals(QualityReleaseOwnerPolicy.jobNo(release.getFormJson())))
+                throw new ServiceException("工号已被其他操作修改，请刷新后重新发起");
+        }
+        JSONObject policy = qualityReleaseOwnerPolicy.initialSnapshot(release);
+        root.put(QualityReleaseOwnerPolicy.SNAPSHOT_KEY, policy);
+        JSONArray owners = qualityReleaseOwnerPolicy.effectiveAssignees(policy);
+        JSONArray nodes = root.getJSONArray("nodes");
+        for (int i = 0; i < nodes.size(); i++)
+            if (QualityReleaseOwnerPolicy.specialNode(nodes.getJSONObject(i))) qualityReleaseOwnerPolicy.applyNode(nodes.getJSONObject(i), owners);
+        if (bind) qualityReleaseOwnerPolicy.bind(release, policy);
+    }
+
+    /** 每次进入/预览目标节点重新取原名单交集，人工追加人员仍由原流程机制叠加。 */
+    private boolean applyQualityReleaseOwnerNode(SysWorkflowInstance instance, JSONObject node, boolean requireOwners)
+    {
+        if (qualityReleaseOwnerPolicy == null || !QualityReleaseOwnerPolicy.specialNode(node)) return false;
+        JSONObject policy = qualityReleaseOwnerPolicy.snapshot(instance);
+        if (policy == null) return false;
+        JSONArray owners = qualityReleaseOwnerPolicy.effectiveAssignees(policy);
+        if (requireOwners && owners.isEmpty()) throw new ServiceException(qualityReleaseOwnerPolicy.emptyReason(policy));
+        qualityReleaseOwnerPolicy.applyNode(node, owners);
+        return true;
+    }
+
+    /** 预览清楚区分全部有权办理的人与自动待办提醒接收人。 */
+    private void addOwnerNotificationPreview(JSONObject preview, JSONObject node)
+    {
+        JSONArray recipients = new JSONArray();
+        Long recipient = node.getLong("ownerNoticeUserId");
+        for (Object value : previewAssignees(node))
+            if (value instanceof JSONObject user && Objects.equals(recipient, user.getLong("userId"))) recipients.add(user);
+        preview.put("notificationAssignees", recipients);
+        preview.put("assigneeSourceLabel", QualityReleaseOwnerPolicy.SOURCE_LABEL);
+    }
+
+    /** 台账写入后立即同步当前节点；无人时保留保存结果并返回业务警告。 */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void syncQualityReleaseOwners(List<Long> agreementIds)
+    {
+        if (qualityReleaseOwnerPolicy == null || agreementIds == null) return;
+        for (Long agreementId : agreementIds.stream().filter(Objects::nonNull).distinct().sorted().toList())
+        {
+            qualityReleaseOwnerPolicy.lockAgreement(agreementId);
+            for (var release : qualityReleaseOwnerPolicy.affectedReleases(agreementId))
+            {
+                qualityReleaseOwnerPolicy.lockRelease(release.getReleaseId());
+                SysWorkflowInstance instance = requireLocked(release.getWorkflowInstanceId());
+                JSONObject policy = qualityReleaseOwnerPolicy.snapshot(instance);
+                com.liangyu.system.utils.WorkflowOwnerWarnings.remove(release.getReleaseId());
+                if (policy != null && qualityReleaseOwnerPolicy.effectiveAssignees(policy).isEmpty())
+                    com.liangyu.system.utils.WorkflowOwnerWarnings.add(release, qualityReleaseOwnerPolicy.emptyReason(policy));
+            }
+        }
+    }
+
+    /** 账号停用、删除、恢复及覆盖导入使用同一同步入口。 */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void syncQualityReleaseOwnersForUsers(List<Long> userIds)
+    {
+        if (qualityReleaseOwnerPolicy == null || userIds == null) return;
+        Set<Long> agreements = new LinkedHashSet<>();
+        for (Long id : userIds.stream().filter(Objects::nonNull).distinct().toList())
+            agreements.addAll(qualityReleaseOwnerPolicy.affectedAgreements(id));
+        syncQualityReleaseOwners(new ArrayList<>(agreements));
+    }
+
+    /**
+     * 只修改自动分配的原负责人任务，已完成/转办及人工追加不被替补覆盖。
+     * 同轮任务复用唯一键，仅复活本规则取消的任务；截止时间不因提醒接收人变更而延长。
+     */
+    private void synchronizeQualityReleaseOwnerTasks(SysWorkflowInstance instance)
+    {
+        if (qualityReleaseOwnerPolicy == null || instance == null
+                || !Integer.valueOf(WorkflowInstanceStatus.RUNNING.getCode()).equals(instance.getInstanceStatus())) return;
+        JSONObject policy = qualityReleaseOwnerPolicy.snapshot(instance);
+        if (policy == null) return;
+        JSONArray nodes = readNodes(instance.getConfigSnapshot());
+        JSONObject node = nodes.getJSONObject(instance.getCurrentNodeIndex());
+        if (!QualityReleaseOwnerPolicy.specialNode(node)) return;
+        JSONArray effective = qualityReleaseOwnerPolicy.effectiveAssignees(policy);
+        Set<Long> eligible = effective.stream().map(value -> ((JSONObject) value).getLong("userId"))
+                .collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new));
+        Long primary = eligible.isEmpty() ? null : eligible.iterator().next();
+        List<SysWorkflowTask> tasks = selectCurrentRoundTasks(instance);
+        Map<Long, SysWorkflowTask> byUser = new LinkedHashMap<>();
+        for (SysWorkflowTask task : tasks) byUser.put(task.getAssigneeUserId(), task);
+        boolean changed = false;
+        Date now = new Date();
+        for (SysWorkflowTask task : tasks)
+        {
+            if (!OWNER_TASK_REMARK.equals(task.getRemark())) continue;
+            boolean pending = Integer.valueOf(WorkflowTaskStatus.PENDING.getCode()).equals(task.getTaskStatus());
+            boolean policyCancelled = Integer.valueOf(WorkflowTaskStatus.CANCELLED.getCode()).equals(task.getTaskStatus())
+                    && QualityReleaseOwnerPolicy.REMOVED_ACTION.equals(task.getActionCode());
+            if (!pending && !policyCancelled) continue;
+            boolean valid = eligible.contains(task.getAssigneeUserId());
+            int desiredStatus = valid ? WorkflowTaskStatus.PENDING.getCode() : WorkflowTaskStatus.CANCELLED.getCode();
+            int desiredNotice = valid && Objects.equals(primary, task.getAssigneeUserId()) ? 1 : 0;
+            if (Integer.valueOf(desiredStatus).equals(task.getTaskStatus())
+                    && Integer.valueOf(desiredNotice).equals(task.getNoticeEnabled())) continue;
+            if (valid && (policyCancelled || desiredNotice == 1 && !Integer.valueOf(1).equals(task.getNoticeEnabled())))
+            {
+                // 毫秒级新批次让恢复/替补产生新邮件，但不改due_time/due_soon_time。
+                task.setNotifyTime(new Date(Math.max(now.getTime(), task.getNotifyTime() == null ? 0 : task.getNotifyTime().getTime() + 1)));
+                task.setReadStatus(READ_STATUS_UNREAD);
+                task.setReadTime(null);
+                task.setOperateTime(null);
+            }
+            task.setTaskStatus(desiredStatus);
+            task.setNoticeEnabled(desiredNotice);
+            task.setActionCode(valid ? null : QualityReleaseOwnerPolicy.REMOVED_ACTION);
+            task.setUpdateBy("系统");
+            workflowTaskMapper.syncOwnerWorkflowTask(task);
+            changed = true;
+        }
+        List<SysWorkflowTask> additions = new ArrayList<>();
+        SysWorkflowTask deadlineSource = tasks.isEmpty() ? null : tasks.get(0);
+        for (Object value : effective)
+        {
+            JSONObject owner = (JSONObject) value;
+            if (byUser.containsKey(owner.getLong("userId"))) continue;
+            SysWorkflowTask task = new SysWorkflowTask();
+            task.setInstanceId(instance.getInstanceId());
+            task.setNodeRound(instance.getCurrentNodeRound());
+            task.setNodeIndex(instance.getCurrentNodeIndex());
+            task.setNodeCode(instance.getCurrentNodeCode());
+            task.setNodeName(instance.getCurrentNodeName());
+            task.setRecordType(RECORD_TYPE_TASK);
+            task.setSignMode(WorkflowSignMode.OR_SIGN.getCode());
+            task.setAssigneeUserId(owner.getLong("userId"));
+            task.setAssigneeUserName(StringUtils.defaultIfEmpty(owner.getString("nickName"), owner.getString("userName")));
+            task.setTaskStatus(WorkflowTaskStatus.PENDING.getCode());
+            task.setNoticeEnabled(Objects.equals(primary, task.getAssigneeUserId()) ? 1 : 0);
+            task.setNotifyTime(now);
+            task.setNotifyStatus(NOTIFY_STATUS_ACTIVE);
+            task.setReadStatus(READ_STATUS_UNREAD);
+            task.setFormKey(instance.getFormKey());
+            task.setRemark(OWNER_TASK_REMARK);
+            task.setDelFlag(DEL_FLAG_NORMAL);
+            if (deadlineSource != null)
+            {
+                task.setDueTime(deadlineSource.getDueTime());
+                task.setDueSoonTime(deadlineSource.getDueSoonTime());
+                task.setDeadlineRemindStage(deadlineSource.getDeadlineRemindStage());
+            }
+            additions.add(task);
+        }
+        if (!additions.isEmpty()) { insertWorkflowTasks(additions); changed = true; }
+        if (!changed) return;
+        refreshAssigneeSummary(instance);
+        persistWorkflowInstance(instance);
+        JSONObject detail = new JSONObject();
+        detail.put("agreementId", policy.getLong("agreementId"));
+        detail.put("eligibleUserIds", new ArrayList<>(eligible));
+        detail.put("notificationUserId", primary);
+        insertLog(instance, null, WorkflowLogEventType.OWNER_SYNC, WorkflowLogResultType.HANDLED,
+                1, null, "系统", "监造协议台账负责人变更，已同步办理资格和待办提醒", null, detail.toJSONString());
+    }
+
 }

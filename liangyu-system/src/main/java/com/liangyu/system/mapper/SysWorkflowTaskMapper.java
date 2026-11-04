@@ -176,6 +176,9 @@ public interface SysWorkflowTaskMapper
     /** 更新单个任务的办理结果。 */
     int updateWorkflowTask(SysWorkflowTask task);
 
+    /** 同步台账负责人资格和提醒批次，不修改办理时限。 */
+    int syncOwnerWorkflowTask(SysWorkflowTask task);
+
     /** 撤回后重邀时复用同轮同人的协填任务，并恢复为新的待办通知。 */
     int reactivateWorkflowTask(SysWorkflowTask task);
 

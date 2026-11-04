@@ -478,7 +478,7 @@ public final class TableConfigurationRegistry
                 "witnessPointValue", "witnessPointType", "sourcePointName",
                 "plannedWitnessDate", "noticeDays", "noticeDate",
                 "ownerName", "sourceType", "planStatus", "workAreaValue", "planFinishDate",
-                "witnessResult", "isOverPoint", "isAb", "serialNo", "witnessNoticeDate", "ncrNo",
+                "isAb", "serialNo", "witnessNoticeDate", "ncrNo",
                 "linkedNoticeNo", "linkedWorkOrderNo", "reason", "onlineFlowFlag", "remark",
                 "createBy", "createTime", "updateBy", "updateTime");
         registerWhitelist(tables, "plan-supplier-witness-plan", "供方见证计划",

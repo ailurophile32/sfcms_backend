@@ -315,7 +315,7 @@ public class SfWitnessStatisticsService
         }
     }
 
-    /** 同点只有一个有效日期时计一次；多个日期或完全没有有效日期时单列，不猜测实际月份。 */
+    /** 厂内查询已收敛为最新审核通知；供方仍按全部有效通知检查日期冲突，缺失日期不猜测月份。 */
     private Detail resolve(Subject subject, List<SfWitnessStatisticsRow> rows)
     {
         SfWitnessStatisticsRow plan = rows.getFirst();

@@ -22,6 +22,7 @@
         <result property="operateTime" column="operate_time"/>
         <result property="notifyTime" column="notify_time"/>
         <result property="notifyStatus" column="notify_status"/>
+        <result property="noticeEnabled" column="notice_enabled"/>
         <result property="readStatus" column="read_status"/>
         <result property="readTime" column="read_time"/>
         <result property="flowName" column="flow_name"/>
@@ -79,7 +80,7 @@
     <sql id="taskColumns">task_id, instance_id, record_type, node_round, node_index, node_code, node_name,
         sign_mode, assignee_user_id, assignee_user_name, assignee_role_id, assignee_role_name,
         task_status, action_code, opinion, to_node_code, to_node_name, operate_time,
-        notify_time, notify_status, read_status, read_time, form_key, due_time, due_soon_time, deadline_remind_stage, remark,
+        notify_time, notify_status, notice_enabled, read_status, read_time, form_key, due_time, due_soon_time, deadline_remind_stage, remark,
         create_time, update_by, update_time, del_flag</sql>
 
     <!-- 铃铛中流程任务的展示文案；邮件登记（SysMailMapper）也引用它作为事项摘要，保证两边一致。
@@ -170,6 +171,7 @@
               and t.record_type in (#{taskRecordType}, #{ccNoticeRecordType})
               and t.del_flag = '0'
               and (t.task_status != #{pendingStatus} or coalesce(t.notify_status, 1) = 1)
+              and (t.task_status != #{pendingStatus} or t.notice_enabled = 1)
         ) base
         <!-- 驳回或回退生成的新轮次待办，关联上一轮最后一条状态 2 任务并复用其动作和意见。 -->
         left join sys_workflow_task returned
@@ -323,6 +325,8 @@
               and t.record_type = #{taskRecordType}
               and t.task_status = #{pendingStatus}
               and t.del_flag = '0'
+              and not (coalesce(t.remark, '') = '台账负责人自动分配'
+                and jsonb_exists(i.config_snapshot::jsonb, 'qualityReleaseOwners'))
         )
     </select>
 
@@ -753,6 +757,7 @@
             where t.assignee_user_id = #{userId}
               and t.del_flag = '0'
               and (t.task_status != #{pendingStatus} or coalesce(t.notify_status, 1) = 1)
+              and (t.task_status != #{pendingStatus} or t.notice_enabled = 1)
               and (
                   (t.record_type in (#{taskRecordType}, #{ccNoticeRecordType})
                       and t.task_status = #{pendingStatus})
@@ -853,14 +858,14 @@
         insert into sys_workflow_task(instance_id, record_type, node_round, node_index, node_code, node_name,
             sign_mode, assignee_user_id, assignee_user_name, assignee_role_id, assignee_role_name,
             task_status, action_code, opinion, to_node_code, to_node_name,
-            notify_time, notify_status, read_status, form_key, due_time, due_soon_time, deadline_remind_stage,
+            notify_time, notify_status, notice_enabled, read_status, form_key, due_time, due_soon_time, deadline_remind_stage,
             remark, create_time, update_time, del_flag)
         values
         <foreach collection="${collection}" item="task" separator=",">
             (#{task.instanceId}, #{task.recordType}, #{task.nodeRound}, #{task.nodeIndex}, #{task.nodeCode}, #{task.nodeName},
              #{task.signMode}, #{task.assigneeUserId}, #{task.assigneeUserName}, #{task.assigneeRoleId}, #{task.assigneeRoleName},
              #{task.taskStatus}, #{task.actionCode}, #{task.opinion}, #{task.toNodeCode}, #{task.toNodeName},
-             coalesce(#{task.notifyTime}, (date_trunc('second',clock_timestamp())::timestamp)), coalesce(#{task.notifyStatus}, 1), 0, #{task.formKey},
+             coalesce(#{task.notifyTime}, (date_trunc('second',clock_timestamp())::timestamp)), coalesce(#{task.notifyStatus}, 1), coalesce(#{task.noticeEnabled}, 1), 0, #{task.formKey},
              #{task.dueTime}, #{task.dueSoonTime}, coalesce(#{task.deadlineRemindStage}, 0),
              #{task.remark}, (date_trunc('second',clock_timestamp())::timestamp), (date_trunc('second',clock_timestamp())::timestamp), #{task.delFlag})
         </foreach>
@@ -875,6 +880,15 @@
         set task_status = #{taskStatus}, action_code = #{actionCode}, opinion = #{opinion},
             to_node_code = #{toNodeCode}, to_node_name = #{toNodeName}, operate_time = (date_trunc('second',clock_timestamp())::timestamp),
             update_by = #{updateBy}, update_time = (date_trunc('second',clock_timestamp())::timestamp)
+        where task_id = #{taskId} and del_flag = '0'
+    </update>
+
+    <update id="syncOwnerWorkflowTask">
+        update sys_workflow_task
+        set task_status = #{taskStatus}, action_code = #{actionCode}, notice_enabled = #{noticeEnabled},
+            notify_time = #{notifyTime}, read_status = #{readStatus}, read_time = #{readTime},
+            operate_time = #{operateTime}, remark = #{remark}, update_by = #{updateBy},
+            update_time = date_trunc('second',clock_timestamp())::timestamp
         where task_id = #{taskId} and del_flag = '0'
     </update>
 
@@ -896,6 +910,7 @@
             operate_time = null,
             notify_time = coalesce(#{notifyTime}, (date_trunc('second',clock_timestamp())::timestamp)),
             notify_status = coalesce(#{notifyStatus}, 1),
+            notice_enabled = coalesce(#{noticeEnabled}, 1),
             read_status = #{readStatus},
             read_time = null,
             form_key = #{formKey},

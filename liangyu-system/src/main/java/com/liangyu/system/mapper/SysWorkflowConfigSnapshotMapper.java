@@ -10,8 +10,11 @@ public interface SysWorkflowConfigSnapshotMapper
     /** 查询历史发布快照。 */
     List<SysWorkflowConfigSnapshot> selectWorkflowConfigSnapshotList(SysWorkflowConfigSnapshot snapshot);
 
-    /** 当前读检查全部历史快照，包括已逻辑删除记录，避免并发发布读取旧事务快照。 */
-    Long selectWorkflowConfigSnapshotIdByVersionForUpdate(@Param("configId") Long configId, @Param("version") String version);
+    /** 按配置读取最新有效发布，停用配置同样支持重复发布去重。 */
+    SysWorkflowConfigSnapshot selectLatestWorkflowConfigSnapshotByConfigId(@Param("configId") Long configId);
+
+    /** 在配置行锁内查询当月下一数字序号，包括逻辑删除历史，避免版本号重用。 */
+    String selectNextMonthlyVersionSequence(@Param("configId") Long configId, @Param("versionPattern") String versionPattern);
 
     /** 兼容旧菜单ID查询最新快照。 */
     SysWorkflowConfigSnapshot selectLatestWorkflowConfigSnapshotByFormType(@Param("formType") Long formType);

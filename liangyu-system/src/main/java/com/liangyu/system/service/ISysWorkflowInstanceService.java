@@ -18,6 +18,10 @@ import java.util.function.Predicate;
 /** 通用流程运行服务，统一管理快照、实例、任务、流转、日志和待办通知。 */
 public interface ISysWorkflowInstanceService
 {
+    /** 台账保存/删除/覆盖导入后同步新放行实例，按台账和业务ID排序锁定。 */
+    void syncQualityReleaseOwners(List<Long> agreementIds);
+    /** 用户有效性变化后同步原负责人名单涉及的台账。 */
+    void syncQualityReleaseOwnersForUsers(List<Long> userIds);
     /** 查询流程实例列表。 */
     List<SysWorkflowInstance> selectWorkflowInstanceList(SysWorkflowInstance workflowInstance);
 
@@ -48,10 +52,10 @@ public interface ISysWorkflowInstanceService
     /** 按稳定业务表单编码和业务主键查询流程实例。 */
     SysWorkflowInstance selectWorkflowInstanceByBusiness(Integer formKey, Long businessId);
 
-    /** 发布并冻结配置中的办理人和抄送人快照。 */
+    /** 按配置 ID 锁定并重读后自动编号、冻结人员；内容相同时返回原快照，调用方其它字段不作为发布依据。 */
     SysWorkflowConfigSnapshot publishWorkflowConfigSnapshot(SysWorkflowConfig config, String createBy);
 
-    /** 获取当前启用配置的最新快照，配置变化时自动生成新快照。 */
+    /** 按现有自动发布条件补齐启用配置快照，与手动发布共用编号和去重规则。 */
     SysWorkflowConfigSnapshot ensureEnabledWorkflowSnapshot(Integer formKey, String createBy);
 
     /** 判断用户是否为指定实例当前节点办理人。 */

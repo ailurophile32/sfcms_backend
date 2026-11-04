@@ -11,6 +11,18 @@ import org.springframework.web.multipart.MultipartFile;
 /** 质量监装放行业务服务，负责节点校验、导入导出及通用流程衔接。 */
 public interface ISfQualityMonitorReleaseService
 {
+    /** 按工号精确读取有效台账的项目、合同和采购包；未匹配返回空字段。 */
+    JSONObject selectAgreementFields(String jobNo);
+
+    /** 校验装箱单并保存原件，不创建业务单。 */
+    JSONObject parsePackingList(MultipartFile file);
+
+    /** 仅当前质量放行办理人可幂等初始化明细。 */
+    SfQualityMonitorRelease initializePackingList(Long releaseId, String operName, Long userId);
+
+    /** 从已保存的行照片关联导出，客户端只传稳定行标识及照片 UID。 */
+    void exportPackingRowPhotos(Long releaseId, String rowId, List<String> uids, HttpServletResponse response);
+
     /** 仅从已保存单据解析照片 UID 并流式导出原件；null 范围表示全部。 */
     void exportLogisticsPhotos(Long releaseId, List<String> uids, HttpServletResponse response);
 
@@ -37,7 +49,7 @@ public interface ISfQualityMonitorReleaseService
             String initiatorName, Long userId);
 
     /** 更新当前用户有权编辑的质量监装放行单。 */
-    int updateQualityMonitorRelease(SfQualityMonitorRelease release, String operName, Long userId);
+    int updateQualityMonitorRelease(SfQualityMonitorRelease release, String operName, Long userId, boolean hasDraftSavePermission);
 
     /** 当前节点上传人或办理人原子关联一份附件，上传人成功后完成本人待办。 */
     SfQualityMonitorRelease addNodeAttachment(Long releaseId, JSONObject attachment, String operName, Long userId);
