@@ -53,6 +53,9 @@ import com.liangyu.system.service.ISysWorkflowConfigService;
 import com.liangyu.system.service.ISysNotificationService;
 import com.liangyu.system.service.ISysWorkflowInstanceService;
 import java.util.ArrayList;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.DateTimeException;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.Date;
 import java.util.HashSet;
@@ -551,7 +554,8 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
             result.setPlanProcess(row.getPlanProcess());
             JSONObject form = parseJsonObject(stored.getFormJson(), "见证通知表单");
             JSONObject patch = parseJsonObject(common.getFormJson(), "见证通知表单");
-            for (String key : List.of("witnessLocation", "onsiteContacts", "mqcpNo", "contactPhone"))
+            for (String key : List.of("witnessLocation", "onsiteContacts", "mqcpNo", "contactPhone",
+                    "witnessEndDate", "noticeOffsetDays"))
                 if (patch.containsKey(key)) form.put(key, patch.get(key));
             result.setFormJson(form.toJSONString());
         }
@@ -1654,7 +1658,8 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
             notice.setNoticeDate(incoming.getNoticeDate());
             notice.setWorkArea(incoming.getWorkArea());
             JSONObject form = parseJsonObject(incoming.getFormJson(), "见证通知表单");
-            form.keySet().retainAll(Set.of("witnessLocation", "onsiteContacts", "mqcpNo", "contactPhone"));
+            form.keySet().retainAll(Set.of("witnessLocation", "onsiteContacts", "mqcpNo", "contactPhone",
+                    "witnessEndDate", "noticeOffsetDays"));
             notice.setFormJson(form.toJSONString());
             JSONArray attachments = JSON.parseArray(notice.getAttachmentJson());
             attachments.removeIf(value -> value instanceof JSONObject item && "notice_entry".equals(item.getString("sectionKey")));
@@ -1849,6 +1854,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
             throw new ServiceException("该厂内见证计划已发起过通知单，请从厂内见证计划再开通知单");
         }
         applySource(current, source);
+        normalize(current);
         current.setInternalPlanId(source.getPlanId());
         current.setActiveKey("IWP:" + source.getPlanId());
         syncSupplierWitnessFromSource(current);
@@ -2889,6 +2895,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
             requireText(notice.getWitnessPoint(), "见证点");
             requireText(notice.getPlanProcess(), "工序名称");
             requireValue(notice.getWitnessDate(), "见证日期");
+            requireText(parseJsonObject(notice.getFormJson(), "见证通知表单").getString("witnessEndDate"), "见证结束日期");
             requireValue(notice.getNoticeDate(), "提前通知日期");
             requireText(notice.getWorkArea(), "发起通知的处室 / 工区");
             return;
@@ -2958,7 +2965,6 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
             return true;
         }
         requirePeople(data.getJSONArray("attendees"), peopleLabel);
-        requireText(data.getString("coordinator"), "经办人员");
         return false;
     }
 
@@ -3083,6 +3089,16 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         // 兼容未携带新字段的旧客户端；显式空字符串仍表示清空号码。
         JSONObject form = parseJsonObject(target.getFormJson(), "见证通知表单");
         JSONObject oldForm = parseJsonObject(old.getFormJson(), "见证通知表单");
+        // 执行等后续节点只能保存实际执行日期，不能回写首节点范围和提前通知口径。
+        if (old.getStage() != null && old.getStage() != STAGE_ENTRY)
+        {
+            target.setWitnessDate(old.getWitnessDate());
+            for (String key : List.of("witnessEndDate", "noticeOffsetDays"))
+            {
+                form.remove(key);
+                if (oldForm.containsKey(key)) form.put(key, oldForm.get(key));
+            }
+        }
         if (!form.containsKey("contactPhone") && oldForm.containsKey("contactPhone"))
         {
             form.put("contactPhone", oldForm.get("contactPhone"));
@@ -3161,12 +3177,60 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         notice.setAuditJson(normalizeJsonObject(notice.getAuditJson(), "审核信息"));
         JSONObject form = parseJsonObject(notice.getFormJson(), "见证通知表单");
         validateContactPhone(form.get("contactPhone"), "联系方式");
+        normalizeNoticeDates(notice, form);
         notice.setFormJson(form.toJSONString());
         notice.setAttachmentJson(normalizeJsonArray(notice.getAttachmentJson(), "附件信息"));
         if (notice.getVersion() == null)
         {
             notice.setVersion(0);
         }
+    }
+
+    /** 暂存可缺起止日期；已填写值必须有效，派生通知日期始终由服务端重算。 */
+    private void normalizeNoticeDates(SfWitnessNotice notice, JSONObject form)
+    {
+        Object rawOffset = form.get("noticeOffsetDays");
+        int offset = 0;
+        if (rawOffset != null)
+        {
+            try
+            {
+                if (!(rawOffset instanceof Number)) throw new NumberFormatException();
+                offset = new BigDecimal(rawOffset.toString()).intValueExact();
+            }
+            catch (ArithmeticException | NumberFormatException ex)
+            {
+                throw new ServiceException("修正天数必须为有效整数");
+            }
+        }
+        form.put("noticeOffsetDays", offset);
+        Object rawEnd = form.get("witnessEndDate");
+        LocalDate end = null;
+        if (rawEnd != null && !"".equals(rawEnd))
+        {
+            try
+            {
+                if (!(rawEnd instanceof String text) || !text.matches("\\d{4}-\\d{2}-\\d{2}"))
+                    throw new DateTimeException("invalid date format");
+                end = LocalDate.parse((String) rawEnd);
+                if (end.getYear() < 1) throw new DateTimeException("invalid date year");
+            }
+            catch (DateTimeException ex)
+            {
+                throw new ServiceException("见证结束日期必须为有效日期（YYYY-MM-DD）");
+            }
+        }
+        if (notice.getWitnessDate() == null)
+        {
+            notice.setNoticeDate(null);
+            return;
+        }
+        LocalDate start = LocalDate.parse(DateUtils.parseDateToStr("yyyy-MM-dd", notice.getWitnessDate()));
+        if (end != null && end.isBefore(start)) throw new ServiceException("见证结束日期不得早于开始日期");
+        LocalDate calculated = start.plusDays(offset);
+        if (start.getYear() < 1 || start.getYear() > 9999 || calculated.getYear() < 1 || calculated.getYear() > 9999)
+            throw new ServiceException("修正后的提前通知日期超出有效日期范围");
+        notice.setNoticeDate(DateUtils.parseDate(calculated.toString()));
     }
 
     private void normalizeQuery(SfWitnessNotice notice)

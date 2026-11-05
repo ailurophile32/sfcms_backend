@@ -168,8 +168,8 @@ class SfDispatchPlanCurrentViewExportServiceTest
 
         when(mapper.selectDispatchPlanById(7L)).thenReturn(plan(7L));
         when(mapper.selectDispatchPlanDetailList(any(SfDispatchPlanDetail.class)))
-            .thenReturn(List.of(detail(71L, 7L, null), detail(72L, 7L, "B-002"),
-                detail(73L, 7L, "A-001")));
+            .thenReturn(List.of(detail(72L, 7L, "B-002"), detail(73L, 7L, "A-001"),
+                detail(71L, 7L, null)));
         SfDispatchPlanCurrentViewExportRequest detailRequest = request(
             CurrentViewExportScope.SELECTED,
             "plan-production-schedule-detail",
@@ -244,7 +244,7 @@ class SfDispatchPlanCurrentViewExportServiceTest
     {
         when(mapper.selectDispatchPlanById(7L)).thenReturn(plan(7L));
         when(mapper.selectDispatchPlanDetailList(any(SfDispatchPlanDetail.class)))
-            .thenReturn(List.of(detail(71L, 7L, "B-002"), detail(72L, 7L, "A-001")));
+            .thenReturn(List.of(detail(72L, 7L, "A-001"), detail(71L, 7L, "B-002")));
         SfDispatchPlanCurrentViewExportRequest request = request(
             CurrentViewExportScope.SELECTED,
             "plan-production-schedule-detail",
@@ -257,11 +257,35 @@ class SfDispatchPlanCurrentViewExportServiceTest
 
         service.exportCurrentView(response, request);
 
+        org.mockito.Mockito.verify(mapper).selectDispatchPlanDetailList(
+            org.mockito.ArgumentMatchers.argThat(query ->
+                "jobNo".equals(query.getParams().get("detailOrderColumn"))
+                    && Boolean.FALSE.equals(query.getParams().get("detailOrderDescending"))));
+
         try (Workbook workbook = WorkbookFactory.create(new ByteArrayInputStream(response.getContentAsByteArray())))
         {
             Sheet sheet = workbook.getSheet("制造作业计划当前明细");
             assertEquals("A-001", sheet.getRow(1).getCell(0).getStringCellValue());
             assertEquals("B-002", sheet.getRow(2).getCell(0).getStringCellValue());
+        }
+    }
+
+    /** 没有显式排序时沿用 Mapper 默认顺序，反向勾选不得改变输出顺序。 */
+    @Test
+    void detailSelectedKeepsDatabaseDefaultOrder() throws Exception
+    {
+        when(mapper.selectDispatchPlanById(7L)).thenReturn(plan(7L));
+        when(mapper.selectDispatchPlanDetailList(any(SfDispatchPlanDetail.class)))
+            .thenReturn(List.of(detail(71L, 7L, "A-001"), detail(72L, 7L, "B-002")));
+        SfDispatchPlanCurrentViewExportRequest request = request(CurrentViewExportScope.SELECTED,
+            "plan-production-schedule-detail", List.of(column("jobNo", 150)));
+        request.setPlanId(7L);
+        request.setDetailIds(List.of(72L, 71L));
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        service.exportCurrentView(response, request);
+        try (Workbook workbook = WorkbookFactory.create(new ByteArrayInputStream(response.getContentAsByteArray())))
+        {
+            assertEquals("A-001", workbook.getSheet("制造作业计划当前明细").getRow(1).getCell(0).getStringCellValue());
         }
     }
 

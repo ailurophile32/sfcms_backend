@@ -763,12 +763,14 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
             List<Long> detailIds = normalizeSelectedIds(request.getDetailIds(), "制造作业计划明细");
             SfDispatchPlanDetail query = new SfDispatchPlanDetail();
             query.getParams().put("exportDetailIds", detailIds);
+            // 所选导出复用列表 SQL 排序，避免勾选顺序覆盖默认日期顺序。
+            com.liangyu.system.utils.PlanDetailFilters.order(
+                request.getOrderByColumn(), request.getIsAsc(), query.getParams(), true);
             Map<Long, SfDispatchPlanDetail> detailsById = new LinkedHashMap<>();
             for (SfDispatchPlanDetail detail : dispatchPlanMapper.selectDispatchPlanDetailList(query))
             {
                 detailsById.put(detail.getDetailId(), detail);
             }
-            List<SfDispatchPlanDetail> details = new ArrayList<>();
             for (Long detailId : detailIds)
             {
                 SfDispatchPlanDetail detail = detailsById.get(detailId);
@@ -780,13 +782,8 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
                 {
                     throw badRequest("制造作业计划明细ID " + detailId + " 不属于当前生产调度计划");
                 }
-                details.add(detail);
             }
-            if (StringUtils.isNotBlank(request.getOrderByColumn()))
-            {
-                details.sort(currentViewDetailComparator(request.getOrderByColumn(), request.getIsAsc()));
-            }
-            return details;
+            return new ArrayList<>(detailsById.values());
         }
 
         SfDispatchPlanDetail query = new SfDispatchPlanDetail();
@@ -798,11 +795,9 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         query.setWitnessPlanStatus(request.getWitnessPlanStatus());
         query.setWorkArea(StringUtils.trimToNull(request.getWorkArea()));
         query.setFilter(StringUtils.trimToNull(request.getFilter()));
+        com.liangyu.system.utils.PlanDetailFilters.apply(request.getColumnFilters(), query.getParams(), true, null);
+        com.liangyu.system.utils.PlanDetailFilters.order(request.getOrderByColumn(), request.getIsAsc(), query.getParams(), true);
         List<SfDispatchPlanDetail> details = new ArrayList<>(dispatchPlanMapper.selectDispatchPlanDetailList(query));
-        if (StringUtils.isNotBlank(request.getOrderByColumn()))
-        {
-            details.sort(currentViewDetailComparator(request.getOrderByColumn(), request.getIsAsc()));
-        }
         return details;
     }
 
@@ -868,7 +863,9 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         registry.put("witnessPlanStatus", registeredColumn("witnessPlanStatus", "见证状态", 120,
             detail -> witnessPlanStatusLabel(detail.getWitnessPlanStatus())));
         registry.put("workArea", registeredColumn("workArea", "工区", 140,
-            detail -> workAreaLabels.getOrDefault(detail.getWorkArea(), detail.getWorkArea())));
+            // 历史展示名称可直接保留；无法解析的内部编码不得写入用户文件。
+            detail -> workAreaLabels.getOrDefault(detail.getWorkArea(),
+                workAreaLabels.containsValue(detail.getWorkArea()) ? detail.getWorkArea() : "")));
         registry.put("remark", registeredColumn("remark", "备注", 240, SfDispatchPlanDetail::getRemark));
         registry.put("updateTime", registeredColumn("updateTime", "更新时间", 180,
             detail -> formatDate(detail.getUpdateTime(), "yyyy-MM-dd HH:mm:ss")));

@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.liangyu.system.mapper.PlanDetailFilterSql">
+    <!-- 所有表达式仅由固定 choose 白名单生成；绝不插值客户端列名。 -->
+    <sql id="columnExpression">
+        <choose>
+            <when test="filterColumnKey == 'jobNo'">COALESCE(CAST(job_no AS text), '') COLLATE "C"</when>
+            <when test="filterColumnKey == 'productType'">COALESCE(CAST(product_type AS text), '') COLLATE "C"</when>
+            <when test="filterColumnKey == 'productionLine'">COALESCE(CAST(production_line AS text), '') COLLATE "C"</when>
+            <when test="filterColumnKey == 'refDrawingNo'">COALESCE(CAST(ref_drawing_no AS text), '') COLLATE "C"</when>
+            <when test="filterColumnKey == 'componentName'">COALESCE(CAST(component_name AS text), '') COLLATE "C"</when>
+            <when test="filterColumnKey == 'processName'">COALESCE(CAST(process_name AS text), '') COLLATE "C"</when>
+            <when test="filterColumnKey == 'planStartDate'">COALESCE(CAST(to_char(plan_start_date, 'YYYY-MM-DD') AS text), '') COLLATE "C"</when>
+            <when test="filterColumnKey == 'planFinishDate'">COALESCE(CAST(to_char(plan_finish_date, 'YYYY-MM-DD') AS text), '') COLLATE "C"</when>
+            <when test="filterColumnKey == 'startDate'">COALESCE(CAST(to_char(start_date, 'YYYY-MM-DD') AS text), '') COLLATE "C"</when>
+            <when test="filterColumnKey == 'finishDate'">COALESCE(CAST(to_char(finish_date, 'YYYY-MM-DD') AS text), '') COLLATE "C"</when>
+            <when test="filterColumnKey == 'witnessPlanStatus'">COALESCE(CAST(CAST(witness_plan_status AS text) AS text), '') COLLATE "C"</when>
+            <when test="filterColumnKey == 'workArea'">COALESCE(CAST(work_area AS text), '') COLLATE "C"</when>
+            <when test="filterColumnKey == 'remark'">COALESCE(CAST(remark AS text), '') COLLATE "C"</when>
+            <when test="filterColumnKey == 'createTime'">COALESCE(CAST(to_char(create_time, 'YYYY-MM-DD HH24:MI:SS') AS text), '') COLLATE "C"</when>
+            <when test="filterColumnKey == 'updateTime'">COALESCE(CAST(to_char(update_time, 'YYYY-MM-DD HH24:MI:SS') AS text), '') COLLATE "C"</when>
+            <otherwise>NULL</otherwise>
+        </choose>
+    </sql>
+    <!-- 同列 OR、跨列 AND；空白归一为空串，排除集合同样覆盖 NULL 行。 -->
+    <sql id="predicates">
+        <if test="params.columnFilters != null">
+            <foreach collection="params.columnFilters" item="criterion">
+                <bind name="filterColumnKey" value="criterion.columnKey"/>
+                <choose>
+                    <when test="criterion.values.size() == 0 and criterion.mode == 'include'">AND 1 = 0</when>
+                    <when test="criterion.values.size() > 0">
+                        AND <include refid="com.liangyu.system.mapper.PlanDetailFilterSql.columnExpression"/>
+                        <choose><when test="criterion.mode == 'exclude'">NOT IN</when><otherwise>IN</otherwise></choose>
+                        <foreach collection="criterion.values" item="filterValue" open="(" separator="," close=")">#{filterValue}</foreach>
+                    </when>
+                </choose>
+            </foreach>
+        </if>
+    </sql>
+    <sql id="ordering">
+        <bind name="filterColumnKey" value="params.detailOrderColumn"/>
+        ORDER BY <include refid="com.liangyu.system.mapper.PlanDetailFilterSql.columnExpression"/>
+        <choose><when test="params.detailOrderDescending == true">DESC</when><otherwise>ASC</otherwise></choose>,
+        detail_id ASC
+    </sql>
+    <!-- 工区名称来自权威字典；兼容历史上已存名称的行，未知编码不作为展示名称输出。 -->
+    <sql id="optionLabel">
+        <choose>
+            <when test="params.optionColumn == 'workArea'">
+                COALESCE((SELECT d.dict_label FROM sf_dict_data d JOIN sf_dict_type t ON t.dict_id = d.dict_id
+                    WHERE t.dict_type = 'work_area' AND (d.dict_value = work_area OR d.dict_label = work_area)
+                    ORDER BY CASE WHEN d.dict_value = work_area THEN 0 ELSE 1 END, d.dict_code LIMIT 1), '')
+            </when>
+            <when test="params.optionColumn == 'witnessPlanStatus'">
+                CASE CAST(witness_plan_status AS text)
+                <foreach collection="params.statusOptions" item="status">
+                    WHEN CAST(#{status.value} AS text) THEN #{status.label}
+                </foreach>
+                ELSE '' END
+            </when>
+            <otherwise><include refid="com.liangyu.system.mapper.PlanDetailFilterSql.columnExpression"/></otherwise>
+        </choose>
+    </sql>
+</mapper>

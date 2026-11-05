@@ -85,6 +85,7 @@ public class SfWitnessNotice extends BaseEntity
     @JsonDeserialize(using = FlexibleDateDeserializer.class)
     private Date plannedWitnessDate;
 
+    /** 节点1见证日期范围开始日期；实际执行日期独立保存在 executionJson。 */
     @Excel(name = "见证日期", dateFormat = "yyyy-MM-dd")
     @JsonDeserialize(using = FlexibleDateDeserializer.class)
     private Date witnessDate;

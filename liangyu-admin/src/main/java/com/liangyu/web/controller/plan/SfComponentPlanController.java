@@ -52,6 +52,9 @@ import com.liangyu.system.utils.SfBusinessListOrderBy;
 public class SfComponentPlanController extends BaseController
 {
     @Autowired
+    private com.liangyu.system.service.impl.PlanDetailQueryService planDetailQueryService;
+
+    @Autowired
     private ISfComponentPlanService componentPlanService;
 
     @Autowired
@@ -104,6 +107,22 @@ public class SfComponentPlanController extends BaseController
     public AjaxResult remove(@PathVariable Long[] planIds)
     {
         return toAjax(componentPlanService.deleteComponentPlanByIds(planIds, getUsername()));
+    }
+
+    /** 强类型只读明细查询；保留 GET /detail/list 供已有调用方使用。 */
+    @PreAuthorize("@ss.hasPermi('planManagement:componentPlan:list')")
+    @PostMapping("/detail/list")
+    public TableDataInfo queryDetails(@RequestBody com.liangyu.system.domain.vo.PlanDetailQueryRequest request)
+    {
+        return planDetailQueryService.component(request, false);
+    }
+
+    /** 当前计划内的表头筛选候选，候选范围排除目标列自身的筛选。 */
+    @PreAuthorize("@ss.hasPermi('planManagement:componentPlan:list')")
+    @PostMapping("/detail/filter-options")
+    public TableDataInfo detailFilterOptions(@RequestBody com.liangyu.system.domain.vo.PlanDetailQueryRequest request)
+    {
+        return planDetailQueryService.component(request, true);
     }
 
     @PreAuthorize("@ss.hasPermi('planManagement:componentPlan:list')")

@@ -49,6 +49,9 @@ public class SfDispatchPlanCurrentViewExportRequest extends StrictJsonRequest
 
     private String filter;
 
+    /** 内层明细精确值筛选；缺省时保持既有导出契约。 */
+    private List<ColumnValueFilter> columnFilters;
+
     private String orderByColumn;
 
     private String isAsc;

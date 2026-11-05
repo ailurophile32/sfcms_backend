@@ -560,6 +560,14 @@ public final class TableConfigurationRegistry
                 "businessNo", "businessName", "mailType", "recipientName", "recipientEmail", "mailStatus",
                 "attemptCount", "createTime", "updateTime", "statusReason", "subject");
         register(tables, createKnowledgeDocumentDefinition());
+        registerListTable(tables, "overlay-rca-duty-measures", "RCA（责任判定与纠正措施）",
+                listColumn("responsibleDeptName", "责任部门", 260, 1),
+                listColumn("executorUserName", "执行人", 180, 2),
+                listColumn("responsibilityContent", "判定内容", 260, 3),
+                listColumn("content", "措施内容", 300, 4),
+                listColumn("planCompleteDate", "计划完成", 160, 5),
+                listColumn("completionEvidence", "完成依据", 300, 6),
+                listColumn("status", "状态", 140, 7));
         registerListTable(tables, "overlay-nuclear-witness-candidates", "厂内见证计划（核电候选见证点）",
                 listColumn("componentName", "部件名称", 170, 1),
                 listColumn("planProcessValue", "工序名称", 230, 2),
