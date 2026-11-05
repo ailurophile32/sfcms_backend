@@ -931,22 +931,29 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         {
             throw new ServiceException("当前用户不是流程快照中的信息录入节点办理人");
         }
+        // 先完整匹配所有事业部，再冻结第二节点；不让通用启动按发起人部门提前解析该节点。
+        List<Long> pmAssigneeIds = departmentMatchedPmAssigneeIds(contactId, contact.getInvolvedDeptIds());
         SysWorkflowInstance instance = workflowInstanceService.startWorkflowInstance(
-                BusinessFormKey.WORK_CONTACT.code(), contactId, contact.getContactNo(), operName);
+                BusinessFormKey.WORK_CONTACT.code(), contactId, contact.getContactNo(), operName,
+                Map.of(PM_NODE_INDEX, pmAssigneeIds));
         requireWorkContactSnapshot(instance.getConfigSnapshot());
         return workflowInstanceService.advanceWorkflowInstanceWithTargetAssignees(instance.getInstanceId(), 0, "submit",
                 currentUserId, operName, null, operName,
-                departmentMatchedPmAssigneeIds(contactId, readDepartmentIds(contact.getInvolvedDeptJson())), null);
+                pmAssigneeIds, null);
     }
 
     /**
      * 按联系单“涉及事业部”匹配项目经理协调节点办理人。
      * 输入：联系单主键和已校验的事业部ID。
-     * 输出：命中事业部规则人员的并集；一个都未命中时为节点配置的全部人员。
-     * 约束：结果为空说明节点没有任何可用人员，直接阻断，避免流程进入无人办理的节点。
+     * 输出：每个所选事业部均命中有效配置后的人员并集。
+     * 约束：未选择事业部或任一事业部无有效办理人时阻断，不使用节点默认人员兜底。
      */
     private List<Long> departmentMatchedPmAssigneeIds(Long contactId, List<Long> deptIds)
     {
+        if (deptIds == null || deptIds.isEmpty())
+        {
+            throw new ServiceException("请选择涉及事业部后再提交");
+        }
         JSONArray assignees = workflowInstanceService.resolveNodeAssigneesByDepartments(
                 BusinessFormKey.WORK_CONTACT.code(), contactId, PM_NODE_INDEX, deptIds);
         List<Long> userIds = new ArrayList<>();
@@ -996,10 +1003,12 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
             throw new ServiceException("请指定业务部门处理节点的办理人");
         }
         JSONObject before = WorkflowBusinessFormAudit.capture(contact);
+        List<Long> pmAssigneeIds = List.of();
         if (nodeIndex == 0)
         {
             mergeInformationEntry(contact, request.getInformation());
             normalizeAndValidateDraftForSubmission(contact, operName, currentUserId);
+            pmAssigneeIds = departmentMatchedPmAssigneeIds(contactId, contact.getInvolvedDeptIds());
             contact.setRevision(contact.getRevision() + 1);
             contact.setUpdateBy(operName);
             if (workContactMapper.updateWorkContact(contact) != 1)
@@ -1027,7 +1036,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
             // 退回后重新提交可能改了涉及事业部，必须按最新事业部重新冻结项目经理协调办理人。
             return workflowInstanceService.advanceWorkflowInstanceWithTargetAssignees(instance.getInstanceId(), 0,
                     action, currentUserId, operName, opinion, operName,
-                    departmentMatchedPmAssigneeIds(contactId, readDepartmentIds(contact.getInvolvedDeptJson())),
+                    pmAssigneeIds,
                     request.getAdditionalTargetAssigneeIds());
         }
         return workflowInstanceService.advanceWorkflowInstance(instance.getInstanceId(), nodeIndex, action,
@@ -1047,20 +1056,24 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         int nodeIndex = requireProcessableNode(instance, instance == null ? null : instance.getCurrentNodeIndex());
         requireSnapshotAction(instance.getConfigSnapshot(), nodeIndex, processAction(nodeIndex));
         requireCurrentAssignee(instance, currentUserId);
+        // 先校验最新选择，避免缺少事业部规则时仍展示旧快照中的默认办理人。
+        JSONArray matchedAssignees = null;
+        if (nodeIndex == 0)
+        {
+            List<Long> deptIds = involvedDeptIds == null
+                    ? readDepartmentIds(contact.getInvolvedDeptJson())
+                    : involvedDeptIds.stream().filter(Objects::nonNull).distinct().toList();
+            matchedAssignees = workflowInstanceService.resolveNodeAssigneesByDepartments(
+                    BusinessFormKey.WORK_CONTACT.code(), contactId, PM_NODE_INDEX, deptIds);
+        }
         JSONObject preview = workflowInstanceService.previewSubmit(
                 BusinessFormKey.WORK_CONTACT.code(), contactId, currentUserId);
         if (nodeIndex == 0 && !Boolean.TRUE.equals(preview.getBoolean("completed")))
         {
-            // 重新提交前页面上的事业部可能尚未保存，优先按页面传入值预览，与提交时的匹配口径一致。
-            List<Long> deptIds = involvedDeptIds == null
-                    ? readDepartmentIds(contact.getInvolvedDeptJson())
-                    : involvedDeptIds.stream().filter(Objects::nonNull).distinct().toList();
-            JSONArray assignees = workflowInstanceService.resolveNodeAssigneesByDepartments(
-                    BusinessFormKey.WORK_CONTACT.code(), contactId, PM_NODE_INDEX, deptIds);
             JSONArray previewAssignees = new JSONArray();
-            for (int i = 0; i < assignees.size(); i++)
+            for (int i = 0; i < matchedAssignees.size(); i++)
             {
-                JSONObject source = assignees.getJSONObject(i);
+                JSONObject source = matchedAssignees.getJSONObject(i);
                 JSONObject item = new JSONObject();
                 item.put("userId", source.getLong("userId"));
                 item.put("userName", StringUtils.defaultIfBlank(source.getString("nickName"), source.getString("userName")));

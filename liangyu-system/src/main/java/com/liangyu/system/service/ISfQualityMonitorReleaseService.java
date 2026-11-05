@@ -23,8 +23,15 @@ public interface ISfQualityMonitorReleaseService
     /** 从已保存的行照片关联导出，客户端只传稳定行标识及照片 UID。 */
     void exportPackingRowPhotos(Long releaseId, String rowId, List<String> uids, HttpServletResponse response);
 
-    /** 仅从已保存单据解析照片 UID 并流式导出原件；null 范围表示全部。 */
-    void exportLogisticsPhotos(Long releaseId, List<String> uids, HttpServletResponse response);
+    /** 校验当前节点办理权限后上传到单据/明细专属目录，不保存行关联。 */
+    JSONObject uploadPackingPhoto(Long releaseId, String rowId, String drawing, String description,
+            int sequence, MultipartFile file, Long userId);
+
+    /** 按已保存明细顺序导出全部照片，包含无照片的明细目录。 */
+    void exportPackingPhotos(Long releaseId, HttpServletResponse response);
+
+    /** 仅按已保存的单据/行/照片关联下载，不接受客户端指定资源路径。 */
+    void downloadPackingPhoto(Long releaseId, String rowId, String uid, HttpServletResponse response);
 
     /** 按当前页或勾选ID导出可见业务列，任一记录不可用时整次失败。 */
     void exportCurrentView(HttpServletResponse response, SfQualityMonitorReleaseCurrentViewExportRequest request);

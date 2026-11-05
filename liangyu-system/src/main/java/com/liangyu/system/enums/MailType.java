@@ -46,7 +46,10 @@ public enum MailType
      * 规则编码直接取自 SfRcaReportServiceImpl.notifyAnalysisFillCompleted 写入的 rule_code。
      */
     RCA_ANALYSIS_FILL_COMPLETED(14, "RCA协填完成通知", Group.NOTICE, "RCA 分析人员完成原因分析协填时，通知当前节点办理人",
-            false, "RCA_ANALYSIS_FILL_COMPLETED");
+            false, "RCA_ANALYSIS_FILL_COMPLETED"),
+    /** 执行人本人保存使单条纠正措施变为已完成；每次再次完成独立通知当前节点办理人。 */
+    RCA_MEASURE_FILL_COMPLETED(15, "RCA纠正措施完成通知", Group.NOTICE, "RCA 执行人完成单条纠正措施时，通知当前节点办理人",
+            false, "RCA_MEASURE_FILL_COMPLETED");
 
     private final int code;
 

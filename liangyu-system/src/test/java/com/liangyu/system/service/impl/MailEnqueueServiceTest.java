@@ -175,18 +175,30 @@ class MailEnqueueServiceTest
         rcaFillCompleted.setOccurrenceTime(SCAN_START);
         rcaFillCompleted.setRuleCode("RCA_ANALYSIS_FILL_COMPLETED");
         rcaFillCompleted.setBusinessType("RCA_ANALYSIS_FILL_COMPLETED");
+        MailSourceCandidate measureCompleted = new MailSourceCandidate();
+        measureCompleted.setSourceId(8L);
+        measureCompleted.setRecipientUserId(9L);
+        measureCompleted.setOccurrenceTime(SCAN_START);
+        measureCompleted.setRuleCode("RCA_MEASURE_FILL_COMPLETED");
+        measureCompleted.setBusinessType("RCA_MEASURE_FILL_COMPLETED");
+        measureCompleted.setBusinessNo("RCA-001");
+        measureCompleted.setSummary("执行人张三已完成第2条纠正措施");
         when(mapper.selectBusinessNotificationMailCandidates(any()))
-                .thenReturn(List.of(agreement, unknownRule, rcaFillCompleted));
+                .thenReturn(List.of(agreement, unknownRule, rcaFillCompleted, measureCompleted));
 
         service.registerNewMessages(SCAN_START);
 
         assertEquals(List.of(MailType.WORKFLOW_FINISHED.getCode(), MailType.WORKFLOW_TODO.getCode(),
-                MailType.AGREEMENT_UNSIGNED.getCode(), MailType.RCA_ANALYSIS_FILL_COMPLETED.getCode()),
+                MailType.AGREEMENT_UNSIGNED.getCode(), MailType.RCA_ANALYSIS_FILL_COMPLETED.getCode(),
+                MailType.RCA_MEASURE_FILL_COMPLETED.getCode()),
                 inserted.stream().map(SysMailTask::getMailType).toList());
         SysMailTask reminder = inserted.get(2);
         assertEquals(MailSourceType.BUSINESS_NOTIFICATION.getCode(), reminder.getSourceType());
         assertEquals("监造协议台账", reminder.getBusinessName());
         assertEquals("RCA", inserted.get(3).getBusinessName());
+        assertEquals("RCA", inserted.get(4).getBusinessName());
+        assertTrue(inserted.get(4).getSubject().contains("RCA-001"));
+        assertTrue(inserted.get(4).getBodyHtml().contains("执行人张三已完成第2条纠正措施"));
     }
 
     @Test

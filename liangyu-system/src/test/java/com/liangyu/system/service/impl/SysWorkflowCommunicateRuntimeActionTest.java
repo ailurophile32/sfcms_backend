@@ -22,6 +22,7 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.liangyu.common.core.domain.entity.SysMenu;
 import com.liangyu.common.core.domain.entity.SysUser;
+import com.liangyu.common.core.domain.entity.SysDept;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.system.domain.SysWorkflowMessage;
 import com.liangyu.system.domain.SysWorkflowMessageRecipient;
@@ -45,6 +46,7 @@ import com.liangyu.system.service.IWorkflowDynamicPermissionService;
 import com.liangyu.system.service.ISysWorkflowInstanceService;
 import com.liangyu.system.utils.WorkflowNodeActions;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -671,6 +673,200 @@ class SysWorkflowCommunicateRuntimeActionTest
         verify(messageMapper, times(2)).archivePendingRecipients(1004L);
         verify(messageMapper, never()).completeRecipientReply(anyLong(), anyLong(), anyLong());
         verify(messageMapper, never()).insertWorkflowMessage(any());
+    }
+
+    @Test
+    void selectedDivisionsMergeConfiguredManagersWithOneIdentityQuery()
+    {
+        configureDivisionSnapshot();
+        when(userMapper.selectWorkflowAssignees(List.of(20L, 21L)))
+                .thenReturn(List.of(configuredManager(20L), configuredManager(21L)));
+        JSONArray assignees = service.resolveNodeAssigneesByDepartments(1, 8L, 1, List.of(12L, 34L, 12L));
+        assertEquals(List.of(20L, 21L), assignees.stream()
+                .map(item -> ((JSONObject) item).getLong("userId")).toList());
+        verify(userMapper, times(1)).selectWorkflowAssignees(any());
+        verify(userMapper, never()).selectUserByUserName(any());
+    }
+
+    @Test
+    void anyMissingDivisionBlocksInsteadOfUsingDefaultManagers()
+    {
+        configureDivisionSnapshot();
+        divisionName(56L, "事业部丙");
+        when(userMapper.selectWorkflowAssignees(List.of(20L, 21L)))
+                .thenReturn(List.of(configuredManager(20L)));
+        ServiceException error = assertThrows(ServiceException.class,
+                () -> service.resolveNodeAssigneesByDepartments(1, 8L, 1, List.of(12L, 56L)));
+        assertTrue(error.getMessage().contains("事业部丙"));
+        verify(instanceMapper, never()).updateWorkflowInstance(any());
+        verify(taskMapper, never()).insertWorkflowTasks(any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void emptyOrDisabledManagersBlockWholeSelectedDivision(boolean emptyRule)
+    {
+        SysWorkflowInstance instance = configureDivisionSnapshot();
+        JSONObject config = JSONObject.parseObject(instance.getConfigSnapshot());
+        JSONObject rule = config.getJSONArray("nodes").getJSONObject(1)
+                .getJSONObject("operatorConfigs").getJSONObject("department")
+                .getJSONArray("operatorRules").getJSONObject(1);
+        rule.put("staffIds", emptyRule ? new JSONArray() : JSONArray.of(30L));
+        instance.setConfigSnapshot(config.toJSONString());
+        divisionName(34L, "事业部乙");
+        // 身份查询只返回启用人员，模拟另一事业部配置的经理已停用。
+        when(userMapper.selectWorkflowAssignees(any())).thenReturn(List.of(configuredManager(20L)));
+        ServiceException error = assertThrows(ServiceException.class,
+                () -> service.resolveNodeAssigneesByDepartments(1, 8L, 1, List.of(12L, 34L)));
+        assertTrue(error.getMessage().contains("事业部乙"));
+    }
+
+    @Test
+    void noSelectedDivisionIsRejectedBeforeReadingConfiguration()
+    {
+        ServiceException error = assertThrows(ServiceException.class,
+                () -> service.resolveNodeAssigneesByDepartments(1, 8L, 1, List.of()));
+        assertEquals("请选择涉及事业部后再提交", error.getMessage());
+        verify(instanceMapper, never()).selectWorkflowInstanceByBusiness(any(), any());
+    }
+
+    @Test
+    void businessResolvedSecondNodeDoesNotRequireInitiatorDepartment()
+    {
+        JSONArray nodes = initiatorDepartmentNodes();
+        Map<Integer, List<Long>> overrides = Map.of(1, List.of(20L));
+        ReflectionTestUtils.invokeMethod(service, "resolveStartInitiatorAssignees", 1, nodes, "starter", overrides);
+        when(userMapper.selectWorkflowAssignees(List.of(20L))).thenReturn(List.of(configuredManager(20L)));
+        ReflectionTestUtils.invokeMethod(service, "applyNodeAssigneeOverrides", nodes, overrides);
+        assertEquals(20L, nodes.getJSONObject(1).getJSONArray("assignees").getJSONObject(0).getLong("userId"));
+        verify(userMapper, never()).selectUserByUserName(any());
+    }
+
+    @Test
+    void otherBusinessStillUsesInitiatorDepartmentDespiteOverride()
+    {
+        SysUser initiator = activeUser(10L);
+        initiator.setDeptId(99L);
+        when(userMapper.selectUserByUserName("starter")).thenReturn(initiator);
+        divisionName(99L, "发起人部门");
+        ServiceException error = assertThrows(ServiceException.class, () -> ReflectionTestUtils.invokeMethod(
+                service, "resolveStartInitiatorAssignees", 3, initiatorDepartmentNodes(), "starter", Map.of(1, List.of(20L))));
+        assertTrue(error.getMessage().contains("发起人部门"));
+    }
+
+    @Test
+    void otherWorkContactNodeStillResolvesItsOwnInitiatorDepartmentRule()
+    {
+        JSONArray nodes = initiatorDepartmentNodes();
+        JSONObject third = JSONObject.parseObject(nodes.getJSONObject(1).toJSONString());
+        third.getJSONObject("operatorConfigs").getJSONObject("6").getJSONArray("operatorRules")
+                .getJSONObject(0).put("scopeId", 99L);
+        third.getJSONObject("operatorConfigs").getJSONObject("6").getJSONArray("operatorRules")
+                .getJSONObject(0).put("staffIds", JSONArray.of(30L));
+        nodes.add(third);
+        SysUser initiator = activeUser(10L);
+        initiator.setDeptId(99L);
+        when(userMapper.selectUserByUserName("starter")).thenReturn(initiator);
+        divisionName(99L, "发起人部门");
+        when(userMapper.selectWorkflowAssignees(List.of(30L))).thenReturn(List.of(configuredManager(30L)));
+        ReflectionTestUtils.invokeMethod(service, "resolveStartInitiatorAssignees", 1, nodes, "starter", Map.of(1, List.of(20L)));
+        assertEquals(30L, nodes.getJSONObject(2).getJSONArray("assignees").getJSONObject(0).getLong("userId"));
+    }
+
+    /** 实例快照包含旧默认人员与未激活策略，匹配只能读取当前部门规则。 */
+    private SysWorkflowInstance configureDivisionSnapshot()
+    {
+        SysWorkflowInstance instance = new SysWorkflowInstance();
+        instance.setConfigSnapshot("""
+                {"nodes":[{"type":0,"operatorStrategy":1},
+                  {"type":1,"name":"项目经理协调","operatorStrategy":"department",
+                   "assignees":[{"userId":99}],"operatorConfigs":{
+                     "department":{"operatorRules":[{"scopeId":12,"staffIds":[20,21]},
+                                                          {"scopeId":34,"staffIds":[20]}]},
+                     "role":{"operatorUserIds":[99]}}}, {"type":3}]}
+                """);
+        when(instanceMapper.selectWorkflowInstanceByBusiness(1, 8L)).thenReturn(instance);
+        return instance;
+    }
+
+    /** 身份查询返回的有效经理快照；构造时不嵌套修改 Mockito 桩。 */
+    private SysUser configuredManager(Long id)
+    {
+        SysUser user = new SysUser(id);
+        user.setUserName("manager" + id);
+        user.setStatus("0");
+        user.setDelFlag("0");
+        user.setActiveFlag("Y");
+        return user;
+    }
+
+    private JSONArray initiatorDepartmentNodes()
+    {
+        return JSONArray.parseArray("""
+                [{"type":0,"operatorStrategy":1},
+                 {"type":1,"name":"项目经理协调","operatorStrategy":6,
+                  "operatorConfigs":{"6":{"operatorRules":[{"scopeId":12,"staffIds":[20]}]}}}]
+                """);
+    }
+
+    private void divisionName(Long id, String name)
+    {
+        SysDept department = new SysDept();
+        department.setDeptId(id);
+        department.setDeptName(name);
+        department.setStatus("0");
+        department.setDelFlag("0");
+        SysDeptMapper departments = (SysDeptMapper) ReflectionTestUtils.getField(service, "deptMapper");
+        when(departments.selectDeptById(id)).thenReturn(department);
+    }
+
+    /** 当前冻结办理人即使带旧追加备注也保留，历史协填追加任务必须排除，转办后以当前有效任务为准。 */
+    @Test
+    void measureCompletionRecipientsOnlyIncludeRealCurrentHandlers()
+    {
+        SysWorkflowInstance instance = createRcaRunningInstance(1004L);
+        instance.setCurrentNodeIndex(2);
+        instance.setCurrentNodeRound(3);
+        instance.setCurrentNodeCode("DUTY_MEASURE");
+        instance.setConfigSnapshot("{\"nodes\":[{},{},{\"assignees\":[{\"userId\":100}]}]}");
+        when(instanceMapper.selectWorkflowInstanceByIdForUpdate(1004L)).thenReturn(instance);
+        SysWorkflowTask handler = new SysWorkflowTask();
+        handler.setRecordType(0);
+        handler.setAssigneeUserId(100L);
+        handler.setRemark("当前节点追加办理人");
+        SysWorkflowTask legacyAssist = new SysWorkflowTask();
+        legacyAssist.setRecordType(0);
+        legacyAssist.setAssigneeUserId(400L);
+        legacyAssist.setRemark("当前节点追加办理人");
+        SysWorkflowTask transferredHandler = new SysWorkflowTask();
+        transferredHandler.setRecordType(0);
+        transferredHandler.setAssigneeUserId(200L);
+        when(taskMapper.selectPendingWorkflowTasks(1004L, 3, 0, 0))
+                .thenReturn(List.of(handler, legacyAssist, transferredHandler));
+        assertEquals(List.of(handler, transferredHandler), service.selectCurrentRcaMeasureHandlers(1004L, 2, 3));
+        assertThrows(ServiceException.class, () -> service.selectCurrentRcaMeasureHandlers(1004L, 2, 2));
+        assertThrows(ServiceException.class, () -> service.selectCurrentRcaMeasureHandlers(1004L, 1, 3));
+        instance.setInstanceStatus(WorkflowInstanceStatus.COMPLETED.getCode());
+        assertThrows(ServiceException.class, () -> service.selectCurrentRcaMeasureHandlers(1004L, 2, 3));
+        instance.setInstanceStatus(WorkflowInstanceStatus.RUNNING.getCode());
+        instance.setCurrentNodeCode("CLOSE_VERIFY");
+        assertThrows(ServiceException.class, () -> service.selectCurrentRcaMeasureHandlers(1004L, 2, 3));
+        verify(taskMapper, never()).updateWorkflowTask(any());
+        verify(instanceMapper, never()).updateWorkflowInstance(any());
+    }
+
+    /** 节点 2 的既有完成通知接收人查询继续沿用分析节点校验。 */
+    @Test
+    void analysisCompletionRecipientLookupKeepsExistingNodeBoundary()
+    {
+        SysWorkflowInstance instance = createRcaRunningInstance(1004L);
+        when(instanceMapper.selectWorkflowInstanceByIdForUpdate(1004L)).thenReturn(instance);
+        SysWorkflowTask handler = new SysWorkflowTask();
+        handler.setRecordType(0);
+        handler.setAssigneeUserId(100L);
+        when(taskMapper.selectPendingWorkflowTasks(1004L, 1, 0, 0)).thenReturn(List.of(handler));
+        assertEquals(List.of(handler), service.selectCurrentRcaAnalysisHandlers(1004L, 1));
+        assertThrows(ServiceException.class, () -> service.selectCurrentRcaMeasureHandlers(1004L, 1, 1));
     }
 
     /** 构造不依赖流程办理人身份的合法回复上下文。 */

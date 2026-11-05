@@ -122,8 +122,8 @@ public interface ISysWorkflowInstanceService
      * 按业务单据所选部门匹配节点“按部门”规则中的人员。
      *
      * 输入：业务表单、业务主键（已发起取实例快照，未发起取当前启用快照）、节点序号和业务所选部门ID。
-     * 输出：命中部门规则人员的并集；一个部门都未命中时返回该节点配置的全部人员，均为可用用户快照。
-     * 约束：只做部门ID精确匹配，不按上下级展开；不修改实例和任务。
+     * 输出：每个所选部门均命中有效规则人员后的去重并集。
+     * 约束：部门必选且任一部门无有效办理人即阻断，不回退默认人员；精确匹配ID，不按上下级展开。
      */
     JSONArray resolveNodeAssigneesByDepartments(Integer formKey, Long businessId, int nodeIndex, List<Long> deptIds);
 
@@ -137,6 +137,9 @@ public interface ISysWorkflowInstanceService
 
     /** 锁定 RCA 分析节点并返回当前真实办理人，供协填完成通知使用。 */
     List<SysWorkflowTask> selectCurrentRcaAnalysisHandlers(Long instanceId, int expectedNodeIndex);
+
+    /** 锁定 RCA 纠正措施节点并核对轮次，只返回真实办理人供单条措施完成通知使用。 */
+    List<SysWorkflowTask> selectCurrentRcaMeasureHandlers(Long instanceId, int expectedNodeIndex, int expectedNodeRound);
 
     /** Appends notification-only records for current-node fill participants without granting workflow handling rights. */
     SysWorkflowInstance appendCurrentNodeNotices(Long instanceId, int expectedNodeIndex, List<Long> userIds,
