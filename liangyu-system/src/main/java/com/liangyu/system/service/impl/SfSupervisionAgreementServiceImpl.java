@@ -1084,8 +1084,8 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
         {
             addImportError(errors, rowContext, "提醒状态", "提醒状态只能填写：未提醒、已提醒、已处理");
         }
-        agreement.setSupervisors(resolvePersonIdsForImport(agreement.getSupervisors(), personLookup, rowContext,
-            "监理", errors));
+        // 监理为自由文本，导入时原样保存，不再反查系统用户
+        agreement.setSupervisors(StringUtils.trimToEmpty(agreement.getSupervisors()));
         agreement.setOwnerNames(resolvePersonIdsForImport(agreement.getOwnerNames(), personLookup, rowContext,
             "负责人", errors));
     }
