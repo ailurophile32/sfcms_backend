@@ -1,5 +1,6 @@
 package com.liangyu.system.service.impl;
 
+import com.liangyu.common.core.domain.entity.SysUser;
 import com.liangyu.common.utils.SecurityUtils;
 import com.liangyu.system.utils.WorkflowNodeActions;
 import com.liangyu.system.utils.WitnessNoticeBatchContext;
@@ -15,6 +16,7 @@ import com.liangyu.common.utils.StringUtils;
 import com.liangyu.common.utils.poi.CurrentViewExcelExporter;
 import com.liangyu.system.domain.SfDictData;
 import com.liangyu.system.domain.SfInternalWitnessPlan;
+import com.liangyu.system.domain.SfSupervisionAgreement;
 import com.liangyu.system.domain.SfSupplierWitnessPlan;
 import com.liangyu.system.domain.SfWitnessNotice;
 import com.liangyu.system.domain.SysWorkflowConfig;
@@ -44,7 +46,9 @@ import com.liangyu.system.enums.WorkflowConfigStatus;
 import com.liangyu.system.enums.WorkflowInstanceStatus;
 import com.liangyu.system.enums.WorkflowNodeType;
 import com.liangyu.system.enums.WorkflowSignMode;
+import com.liangyu.system.mapper.SfSupervisionAgreementMapper;
 import com.liangyu.system.mapper.SfWitnessNoticeMapper;
+import com.liangyu.system.mapper.SysUserMapper;
 import com.liangyu.system.service.ISfDictDataService;
 import com.liangyu.system.service.ISfWitnessNoticeService;
 import com.liangyu.system.service.ISfSupplierWitnessPlanService;
@@ -919,6 +923,12 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
     @Autowired
     private ISfDictDataService dictDataService;
 
+    @Autowired
+    private SfSupervisionAgreementMapper supervisionAgreementMapper;
+
+    @Autowired
+    private SysUserMapper userMapper;
+
     public void setWitnessNoticeMapper(SfWitnessNoticeMapper witnessNoticeMapper)
     {
         this.witnessNoticeMapper = witnessNoticeMapper;
@@ -1362,6 +1372,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         BeanUtils.copyProperties(stored, notice,
                 "batchItems", "batchRuntimeActions", "batchBlockedReason");
         fillSourcePlanText(notice, sources);
+        fillLedgerSupervisor(notice);
         enrichWorkflowSummary(notice);
         // 先确定实例真实阶段，再生成文案，避免旧业务阶段与完成节点名称混用。
         fillLabels(notice, stageLabels(notice.getWorkflowNodes()));
@@ -1369,6 +1380,87 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         notice.setCanTerminate(canTerminate(notice, userId));
         notice.setCanWithdraw(canWithdraw(notice, userId));
         return notice;
+    }
+
+    /**
+     * 按项目工号从监造协议台账带出监理人及联系方式，供客户出席节点展示和空值预填。
+     * 台账监理为 / 分隔文本：历史 userId 直接取启用账号；姓名仅在启用账号昵称唯一相同时关联，
+     * 否则只带姓名，由前端提示重新选择，避免错配电子签名。
+     */
+    private void fillLedgerSupervisor(SfWitnessNotice notice)
+    {
+        String jobNo = trim(notice.getJobNo());
+        if (StringUtils.isEmpty(jobNo) || supervisionAgreementMapper == null)
+        {
+            return;
+        }
+        SfSupervisionAgreement agreement = supervisionAgreementMapper.selectCurrentSupervisionAgreementByJobNo(jobNo);
+        if (agreement == null)
+        {
+            return;
+        }
+        JSONArray attendees = new JSONArray();
+        Set<String> seen = new HashSet<>();
+        String supervisors = agreement.getSupervisors() == null ? "" : agreement.getSupervisors();
+        for (String part : supervisors.split("/"))
+        {
+            String token = part.trim();
+            if (token.isEmpty())
+            {
+                continue;
+            }
+            SysUser user = token.matches("\\d+") ? activeUserById(Long.valueOf(token)) : activeUserByNickName(token);
+            if (user == null && token.matches("\\d+"))
+            {
+                continue;
+            }
+            JSONObject person = new JSONObject();
+            person.put("name", user == null ? token : trim(user.getNickName()));
+            if (user != null)
+            {
+                person.put("userId", user.getUserId());
+            }
+            if (seen.add(user == null ? "n:" + token : "u:" + user.getUserId()))
+            {
+                attendees.add(person);
+            }
+        }
+        JSONObject ledger = new JSONObject();
+        ledger.put("agreementId", agreement.getAgreementId());
+        ledger.put("supervisorParty", trim(agreement.getSupervisorParty()));
+        ledger.put("supervisorContact", trim(agreement.getSupervisorContact()));
+        ledger.put("attendees", attendees);
+        notice.setLedgerSupervisor(ledger);
+    }
+
+    private SysUser activeUserById(Long userId)
+    {
+        SysUser user = userMapper == null ? null : userMapper.selectUserById(userId);
+        return isActiveUser(user) ? user : null;
+    }
+
+    private SysUser activeUserByNickName(String nickName)
+    {
+        if (userMapper == null)
+        {
+            return null;
+        }
+        SysUser query = new SysUser();
+        query.setStatus("0");
+        query.setActiveFlag("Y");
+        query.setFilter(nickName);
+        query.getParams().put("optionPageSize", 20);
+        query.getParams().put("optionOffset", 0L);
+        List<SysUser> matches = userMapper.selectUserOptionMatches(query).stream()
+                .filter(user -> nickName.equals(trim(user.getNickName())))
+                .toList();
+        return matches.size() == 1 ? matches.get(0) : null;
+    }
+
+    private boolean isActiveUser(SysUser user)
+    {
+        return user != null && "0".equals(user.getDelFlag()) && "0".equals(user.getStatus())
+                && "Y".equals(user.getActiveFlag());
     }
 
     @Override

@@ -3,6 +3,7 @@ package com.liangyu.system.domain;
 import com.liangyu.system.enums.BusinessYesNo;
 
 import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
 import com.liangyu.common.annotation.Excel;
 import com.liangyu.common.config.serializer.FlexibleDateDeserializer;
 import com.liangyu.common.core.domain.BaseEntity;
@@ -178,6 +179,8 @@ public class SfWitnessNotice extends BaseEntity
     private List<Long> additionalTargetAssigneeIds;
     /** 回退动作选择的目标节点编码，仅用于本次流程动作。 */
     private String rollbackTargetNodeCode;
+    /** 按项目工号匹配的监造协议台账监理人及联系方式，仅供客户出席节点展示和预填，不持久化。 */
+    private JSONObject ledgerSupervisor;
     /** 从厂内见证计划待办进入时返回给前端的幂等处理提示，不持久化到业务表。 */
     private String workflowTaskMessage;
 }
