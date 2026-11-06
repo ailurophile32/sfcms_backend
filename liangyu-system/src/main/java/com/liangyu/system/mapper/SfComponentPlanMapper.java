@@ -34,6 +34,9 @@ public interface SfComponentPlanMapper
 
     List<SfComponentPlanDetail> selectComponentPlanDetailList(SfComponentPlanDetail detail);
 
+    /** 当前计划与其他列条件下的去重筛选候选，不读取全量业务行。 */
+    List<java.util.Map<String, String>> selectComponentPlanDetailFilterOptions(SfComponentPlanDetail detail);
+
     SfComponentPlanDetail selectComponentPlanDetailById(Long detailId);
 
     SfComponentPlanDetail selectComponentPlanDetailByUniqueKeyForRestore(SfComponentPlanDetail detail);

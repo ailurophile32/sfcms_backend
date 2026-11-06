@@ -24,7 +24,8 @@ public final class MailSourceClassifier
             "INTERNAL_WITNESS_PLAN", BusinessFormKey.INTERNAL_WITNESS_PLAN.formName(),
             "SUPERVISION_AGREEMENT", "监造协议台账",
             "DQT_UPLOAD", "电气通上传",
-            "RCA_ANALYSIS_FILL_COMPLETED", BusinessFormKey.RCA.formName());
+            "RCA_ANALYSIS_FILL_COMPLETED", BusinessFormKey.RCA.formName(),
+            "RCA_MEASURE_FILL_COMPLETED", BusinessFormKey.RCA.formName());
 
     private MailSourceClassifier()
     {
@@ -66,7 +67,7 @@ public final class MailSourceClassifier
     /** 业务提醒可能出现的业务类型名称，投递记录的“业务类型”筛选项使用。 */
     public static List<String> reminderBusinessNames()
     {
-        return REMINDER_BUSINESS_NAMES.values().stream().sorted().toList();
+        return REMINDER_BUSINESS_NAMES.values().stream().distinct().sorted().toList();
     }
 
     public static String reminderBusinessName(String businessType)

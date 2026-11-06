@@ -141,8 +141,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
           and del_flag &lt;&gt; '0'
     </update>
 
-    <select id="selectComponentPlanDetailList" parameterType="com.liangyu.system.domain.SfComponentPlanDetail" resultMap="SfComponentPlanDetailResult">
-        <include refid="selectComponentPlanDetailVo"/>
+    <sql id="detailWhere">
         <where>
             AND del_flag = '0'
             <if test="params.exportDetailIds != null and params.exportDetailIds.size() > 0">
@@ -192,8 +191,34 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                     OR to_char(CAST(finish_date AS timestamp), 'YYYY-MM-DD') like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                 )
             </if>
+            <include refid="com.liangyu.system.mapper.PlanDetailFilterSql.predicates"/>
         </where>
-        order by start_date asc NULLS FIRST, finish_date asc NULLS FIRST, detail_id asc NULLS FIRST
+    </sql>
+
+    <select id="selectComponentPlanDetailList" parameterType="com.liangyu.system.domain.SfComponentPlanDetail" resultMap="SfComponentPlanDetailResult">
+        <include refid="selectComponentPlanDetailVo"/>
+        <include refid="detailWhere"/>
+        <choose>
+            <when test="params.detailOrderColumn != null"><include refid="com.liangyu.system.mapper.PlanDetailFilterSql.ordering"/></when>
+            <otherwise>order by start_date asc NULLS FIRST, finish_date asc NULLS FIRST, detail_id asc NULLS FIRST</otherwise>
+        </choose>
+    </select>
+
+    <!-- DISTINCT 只读取当前列值；分页和关键词在去重结果上执行，不加载整份明细。 -->
+    <select id="selectComponentPlanDetailFilterOptions" resultType="map">
+        <bind name="filterColumnKey" value="params.optionColumn"/>
+        SELECT value, label FROM (
+            SELECT DISTINCT <include refid="com.liangyu.system.mapper.PlanDetailFilterSql.columnExpression"/> AS value,
+                <include refid="com.liangyu.system.mapper.PlanDetailFilterSql.optionLabel"/> AS label
+            FROM sf_component_plan_detail
+            <include refid="detailWhere"/>
+        ) candidate_values
+        <if test="params.optionKeyword != null and params.optionKeyword != ''">
+            WHERE strpos(lower(label), lower(#{params.optionKeyword})) > 0
+               OR strpos(lower(value), lower(#{params.optionKeyword})) > 0
+               OR (value = '' AND strpos('（空白）', #{params.optionKeyword}) > 0)
+        </if>
+        ORDER BY label COLLATE "C", value COLLATE "C"
     </select>
 
     <select id="selectComponentPlanDetailById" parameterType="Long" resultMap="SfComponentPlanDetailResult">

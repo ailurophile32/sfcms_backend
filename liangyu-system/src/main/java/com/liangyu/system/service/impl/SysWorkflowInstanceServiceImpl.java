@@ -1038,7 +1038,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         }
         initializeQualityReleaseOwners(formKey, businessId, configSnapshot, true);
         requireExplicitSignModes(nodes);
-        resolveInitiatorAssignees(nodes, createBy);
+        resolveStartInitiatorAssignees(formKey, nodes, createBy, nodeAssigneeOverrides);
         applyNodeAssigneeOverrides(nodes, nodeAssigneeOverrides);
         SysWorkflowInstance instance = new SysWorkflowInstance();
         instance.setConfigId(published.getConfigId());
@@ -1090,7 +1090,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             throw new ServiceException("Workflow config has no nodes");
         }
         requireExplicitSignModes(nodes);
-        resolveInitiatorAssignees(nodes, createBy);
+        resolveStartInitiatorAssignees(formKey, nodes, createBy, nodeAssigneeOverrides);
         applyNodeAssigneeOverrides(nodes, nodeAssigneeOverrides);
         instance.setConfigId(published.getConfigId());
         instance.setFlowCode(published.getFlowCode());
@@ -1442,6 +1442,21 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
                 || !"ANALYSIS".equalsIgnoreCase(instance.getCurrentNodeCode())
                 || !Integer.valueOf(WorkflowInstanceStatus.RUNNING.getCode()).equals(instance.getInstanceStatus()))
             throw new ServiceException("RCA 原因分析节点已变化，请刷新后重试");
+        return selectEffectivePendingWorkflowTasks(instance);
+    }
+
+    /** 措施完成消息仅通知当前轮真实办理人；节点已流转、退回重进或实例结束时拒绝旧保存请求。 */
+    @Override
+    @Transactional
+    public List<SysWorkflowTask> selectCurrentRcaMeasureHandlers(Long instanceId, int expectedNodeIndex, int expectedNodeRound)
+    {
+        SysWorkflowInstance instance = requireLocked(instanceId);
+        requireExpectedNode(instance, expectedNodeIndex);
+        if (!BusinessFormKey.RCA.code().equals(instance.getFormKey())
+                || !"DUTY_MEASURE".equalsIgnoreCase(instance.getCurrentNodeCode())
+                || !Integer.valueOf(expectedNodeRound).equals(instance.getCurrentNodeRound())
+                || !Integer.valueOf(WorkflowInstanceStatus.RUNNING.getCode()).equals(instance.getInstanceStatus()))
+            throw new ServiceException("RCA 纠正措施节点已变化，请刷新后重试");
         return selectEffectivePendingWorkflowTasks(instance);
     }
 
@@ -4890,6 +4905,24 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         return result;
     }
 
+    /** 工作联系单第二节点已按业务选择解析，其余节点仍完整执行原有发起人策略。 */
+    private void resolveStartInitiatorAssignees(Integer formKey, JSONArray nodes, String createBy,
+            Map<Integer, List<Long>> nodeAssigneeOverrides)
+    {
+        if (!BusinessFormKey.WORK_CONTACT.code().equals(formKey)
+                || nodeAssigneeOverrides == null || !nodeAssigneeOverrides.containsKey(1))
+        {
+            resolveInitiatorAssignees(nodes, createBy);
+            return;
+        }
+        JSONArray unresolvedNodes = new JSONArray();
+        for (int i = 0; i < nodes.size(); i++)
+        {
+            if (i != 1) unresolvedNodes.add(nodes.get(i));
+        }
+        resolveInitiatorAssignees(unresolvedNodes, createBy);
+    }
+
     private void resolveInitiatorAssignees(JSONArray nodes, String createBy)
     {
         if (!requiresInitiatorResolution(nodes))
@@ -5162,10 +5195,14 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         return config.toJSONString();
     }
 
+    /** 所选部门必须逐个命中有效人员，批量读取身份后合并，禁止默认人员兜底。 */
     @Override
     public JSONArray resolveNodeAssigneesByDepartments(Integer formKey, Long businessId, int nodeIndex, List<Long> deptIds)
     {
         formKey = requireFormKey(formKey);
+        Set<Long> departments = deptIds == null ? Set.of()
+                : new LinkedHashSet<>(deptIds.stream().filter(Objects::nonNull).toList());
+        if (departments.isEmpty()) throw new ServiceException("请选择涉及事业部后再提交");
         SysWorkflowInstance instance = businessId == null ? null
                 : workflowInstanceMapper.selectWorkflowInstanceByBusiness(formKey, businessId);
         JSONArray nodes = readNodes(instance == null
@@ -5175,25 +5212,43 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             throw new ServiceException("流程节点序号不合法");
         }
         JSONObject node = nodes.getJSONObject(nodeIndex);
-        Set<Long> departments = deptIds == null ? Set.of()
-                : deptIds.stream().filter(Objects::nonNull).collect(java.util.stream.Collectors.toSet());
         Map<Long, JSONObject> assignees = new LinkedHashMap<>();
         JSONArray rules = getOperatorRules(activeOperatorConfig(node));
+        Set<Long> requestedUserIds = new LinkedHashSet<>();
+        for (int i = 0; rules != null && i < rules.size(); i++)
+        {
+            JSONObject rule = rules.getJSONObject(i);
+            if (departments.contains(getLong(rule, "scopeId")))
+                requestedUserIds.addAll(toLongList(rule.getJSONArray("staffIds")));
+        }
+        Map<Long, SysUser> users = new LinkedHashMap<>();
+        if (!requestedUserIds.isEmpty())
+            for (SysUser user : selectWorkflowAssigneeUsers(new ArrayList<>(requestedUserIds)))
+                users.put(user.getUserId(), user);
+        Set<Long> matchedDepartments = new LinkedHashSet<>();
         for (int i = 0; rules != null && i < rules.size(); i++)
         {
             JSONObject rule = rules.getJSONObject(i);
             Long scopeId = getLong(rule, "scopeId");
             if (scopeId != null && departments.contains(scopeId))
             {
-                addAssignees(assignees, toLongList(rule.getJSONArray("staffIds")), getLong(rule, "roleId"),
-                        rule.getString("role"));
+                Map<Long, JSONObject> departmentAssignees = new LinkedHashMap<>();
+                addResolvedAssignees(departmentAssignees, toLongList(rule.getJSONArray("staffIds")).stream()
+                        .map(users::get).filter(Objects::nonNull).toList(), getLong(rule, "roleId"), rule.getString("role"));
+                if (!departmentAssignees.isEmpty()) matchedDepartments.add(scopeId);
+                assignees.putAll(departmentAssignees);
             }
         }
-        if (assignees.isEmpty())
+        List<String> missingDepartments = new ArrayList<>();
+        for (Long deptId : departments)
         {
-            // 业务部门一个都未命中规则时，按节点配置的全部人员兜底，而不是阻断流程。
-            addConfiguredAssigneeSnapshots(assignees, node);
+            if (matchedDepartments.contains(deptId)) continue;
+            SysDept department = deptMapper.selectDeptById(deptId);
+            missingDepartments.add(department == null ? String.valueOf(deptId) : department.getDeptName());
         }
+        if (!missingDepartments.isEmpty())
+            throw new ServiceException("所选事业部「" + String.join("、", missingDepartments)
+                    + "」未配置有效办理人，请检查第二节点流程配置");
         JSONArray array = new JSONArray();
         array.addAll(assignees.values());
         return array;

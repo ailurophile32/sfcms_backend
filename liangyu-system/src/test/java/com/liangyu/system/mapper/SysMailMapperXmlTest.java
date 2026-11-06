@@ -118,6 +118,8 @@ class SysMailMapperXmlTest
         assertTrue(reminder.contains("(n.active_time > ? or (n.active_time = ? and n.notification_id > ?))"));
         assertTrue(reminder.contains("mt.source_id = n.notification_id"));
         assertTrue(reminder.contains("when 'RCA_ANALYSIS_FILL_COMPLETED' then rca.report_no"));
+        assertTrue(reminder.contains("when 'RCA_MEASURE_FILL_COMPLETED' then rca.report_no"));
+        assertTrue(reminder.contains("n.business_type in ('RCA_ANALYSIS_FILL_COMPLETED', 'RCA_MEASURE_FILL_COMPLETED')"));
 
         String message = sql(configuration, "selectWorkflowMessageMailCandidates", scanQuery(MailScanType.WORKFLOW_MESSAGE, null));
         assertTrue(message.contains("r.notify_time >= ?"));
@@ -225,6 +227,9 @@ class SysMailMapperXmlTest
         String notification = sql(configuration, "selectMailEntryBusinessNotification", query);
         assertTrue(notification.contains("where n.notification_id = ? and n.recipient_user_id = ?"));
         assertTrue(notification.contains("'planManagement:rca:list'"));
+        assertTrue(notification.contains("when 'RCA_MEASURE_FILL_COMPLETED' then (select path"));
+        assertTrue(notification.contains("when 'RCA_MEASURE_FILL_COMPLETED' then (select component"));
+        assertTrue(notification.contains("when 'RCA_MEASURE_FILL_COMPLETED' then 'planManagement:rca:list'"));
         assertTrue(sql(configuration, "selectMailEntryWorkflowMessage", query)
                 .contains("where r.recipient_id = ? and r.recipient_user_id = ? and r.del_flag = '0'"));
     }

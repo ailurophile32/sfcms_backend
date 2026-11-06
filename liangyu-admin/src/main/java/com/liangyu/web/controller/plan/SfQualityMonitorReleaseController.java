@@ -89,18 +89,46 @@ public class SfQualityMonitorReleaseController extends BaseController
         }
     }
 
-    /** 照片导出沿用单据查询权限；文件路径完全由服务端已保存的照片关系解析。 */
-    @Log(title = "物流发起现场照片", businessType = BusinessType.EXPORT)
+    /** 当前办理人可上传尚未暂存的新行；资源归属和节点权限由服务端复验。 */
     @PreAuthorize("@ss.hasPermi('planManagement:qualityMonitorRelease:query') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).QUALITY_RELEASE.code())")
-    @PostMapping("/{releaseId}/logisticsPhotos/export")
-    public Object exportLogisticsPhotos(@PathVariable Long releaseId,
-            @RequestBody(required = false) com.alibaba.fastjson2.JSONObject body, HttpServletResponse response)
+    @PostMapping("/{releaseId}/packingRows/{rowId}/photos/upload")
+    public AjaxResult uploadPackingPhoto(@PathVariable Long releaseId, @PathVariable String rowId,
+            @RequestParam("file") MultipartFile file, @RequestParam(defaultValue = "") String partDrawingNo,
+            @RequestParam(defaultValue = "") String description, @RequestParam int sequence)
+    {
+        return success(releaseService.uploadPackingPhoto(releaseId, rowId, partDrawingNo, description,
+                sequence, file, SecurityUtils.getUserId()));
+    }
+
+    /** 全部图片按已保存明细生成文件夹，仅授予业务查看权限。 */
+    @Log(title = "质量放行全部图片", businessType = BusinessType.EXPORT)
+    @PreAuthorize("@ss.hasPermi('planManagement:qualityMonitorRelease:query') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).QUALITY_RELEASE.code())")
+    @PostMapping("/{releaseId}/packingPhotos/export")
+    public Object exportPackingPhotos(@PathVariable Long releaseId, HttpServletResponse response)
     {
         try
         {
-            if (body == null) throw new ServiceException("导出参数不能为空");
-            com.alibaba.fastjson2.JSONArray selected = body.getJSONArray("uids");
-            releaseService.exportLogisticsPhotos(releaseId, selected == null ? null : selected.toJavaList(String.class), response);
+            releaseService.exportPackingPhotos(releaseId, response);
+            return null;
+        }
+        catch (ServiceException exception)
+        {
+            if (response.isCommitted()) throw exception;
+            response.reset();
+            response.setStatus(HttpStatus.ERROR);
+            return AjaxResult.error(exception.getMessage());
+        }
+    }
+
+    /** 单张下载同样只接收业务标识，下载名取实际磁盘名称。 */
+    @PreAuthorize("@ss.hasPermi('planManagement:qualityMonitorRelease:query') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).QUALITY_RELEASE.code())")
+    @GetMapping("/{releaseId}/packingRows/{rowId}/photos/{uid}/download")
+    public Object downloadPackingPhoto(@PathVariable Long releaseId, @PathVariable String rowId,
+            @PathVariable String uid, HttpServletResponse response)
+    {
+        try
+        {
+            releaseService.downloadPackingPhoto(releaseId, rowId, uid, response);
             return null;
         }
         catch (ServiceException exception)

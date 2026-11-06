@@ -21,6 +21,26 @@ import com.liangyu.common.exception.ServiceException;
  */
 class TableConfigurationRegistryTest
 {
+    /** 措施正文复用列偏好存储，仅开放七个业务列；默认列名、宽度和顺序与前端保持一致。 */
+    @Test
+    void rcaDutyMeasuresHaveIndependentListDefaults()
+    {
+        var table = TableConfigurationRegistry.requireDefinition("overlay-rca-duty-measures");
+        assertEquals(List.of("responsibleDeptName", "executorUserName", "responsibilityContent", "content",
+                "planCompleteDate", "completionEvidence", "status"), List.copyOf(table.listColumnKeys()));
+        var names = List.of("责任部门", "执行人", "判定内容", "措施内容", "计划完成", "完成依据", "状态");
+        var widths = List.of(260, 180, 260, 300, 160, 300, 140);
+        int index = 0;
+        for (var column : table.listColumns().values())
+        {
+            assertEquals(names.get(index), column.codeDisplayName());
+            assertEquals(widths.get(index).intValue(), column.defaultWidth());
+            assertEquals(++index, column.defaultOrder());
+        }
+        assertFalse(table.supportsFormStage(TableConfigurationRegistry.FormStage.ADD));
+        assertFalse(table.supportsFormStage(TableConfigurationRegistry.FormStage.EDIT));
+    }
+
     /** 非 JSON 文本列同批注册；列表补列不能开放 JSON 或表单配置。 */
     @Test
     void textColumnsAreRegisteredWithoutJsonOrFormScopes()
@@ -220,6 +240,7 @@ class TableConfigurationRegistryTest
                 "system-auth-audit",
                 "system-mail-task",
                 "knowledge-base-documents",
+                "overlay-rca-duty-measures",
                 "overlay-nuclear-witness-candidates",
                 "overlay-nuclear-witness-preview",
                 "overlay-agreement-witness-candidates",

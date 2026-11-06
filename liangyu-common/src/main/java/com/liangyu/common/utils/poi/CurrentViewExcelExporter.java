@@ -16,6 +16,7 @@ import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.VerticalAlignment;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.xssf.streaming.SXSSFWorkbook;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.file.FileUtils;
 
@@ -59,8 +60,11 @@ public final class CurrentViewExcelExporter
     public static <T> void export(HttpServletResponse response, List<T> rows, List<Column<T>> columns,
         String sheetName, String fileName)
     {
-        SXSSFWorkbook workbook = new SXSSFWorkbook(ROW_ACCESS_WINDOW_SIZE);
-        workbook.setCompressTempFiles(true);
+        // 小型明细在内存直接写出，避免 SXSSF 为几十行也创建、压缩和清理磁盘临时文件。
+        // 大列表继续使用原有固定窗口流式写出，不扩大批量导出的内存占用。
+        Workbook workbook = rows.size() <= ROW_ACCESS_WINDOW_SIZE
+            ? new XSSFWorkbook() : new SXSSFWorkbook(ROW_ACCESS_WINDOW_SIZE);
+        if (workbook instanceof SXSSFWorkbook streaming) streaming.setCompressTempFiles(true);
         try (workbook)
         {
             Sheet sheet = workbook.createSheet(sheetName);
@@ -99,7 +103,7 @@ public final class CurrentViewExcelExporter
         finally
         {
             // SXSSF 使用磁盘临时文件承载已刷出的行，任何出口都必须主动清理。
-            workbook.dispose();
+            if (workbook instanceof SXSSFWorkbook streaming) streaming.dispose();
         }
     }
 

@@ -3,6 +3,7 @@ package com.liangyu.system.service.impl;
 import com.liangyu.common.utils.SecurityUtils;
 import com.liangyu.system.utils.WorkflowNodeActions;
 import com.liangyu.system.utils.QualityReleasePackingList;
+import com.liangyu.system.utils.QualityReleasePhotos;
 
 import com.liangyu.common.utils.poi.CurrentViewExcelExporter.Column;
 import com.liangyu.common.utils.poi.CurrentViewExcelExporter;
@@ -112,137 +113,71 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
         return selectQualityMonitorReleaseById(releaseId, userId);
     }
 
+    /** 上传只生成文件，不提前写入明细或推进流程。 */
     @Override
+    public JSONObject uploadPackingPhoto(Long releaseId, String rowId, String drawing, String description,
+            int sequence, MultipartFile file, Long userId)
+    {
+        SfQualityMonitorRelease current = requireExisting(releaseId);
+        requireCanOperate(current, userId, "上传图片");
+        if (current.getWorkflowInstanceId() == null || isFinished(current)
+                || !SECTION_EXTERNAL_FILES.equals(currentSectionKey(current)))
+            throw new ServiceException("仅当前质量放行节点办理人可上传图片");
+        return QualityReleasePhotos.upload(releaseId, rowId, drawing, description, sequence, file);
+    }
+
+    /** 当前行只导出已暂存关联；与暂存共用单据行锁，避免传输期间文件重新编号。 */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
     public void exportPackingRowPhotos(Long releaseId, String rowId, List<String> uids, HttpServletResponse response)
     {
-        SfQualityMonitorRelease release = requireExisting(releaseId);
+        SfQualityMonitorRelease release = requireLockedExisting(releaseId);
+        QualityReleasePhotos.export(releaseId, release.getReleaseNo(),
+                arrayField(formData(readForm(release.getFormJson())), "packingListRows"), rowId, uids, response);
+    }
+
+    /** 整单导出持有单据行锁并包含全部明细目录，不预加载图片内容到内存。 */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void exportPackingPhotos(Long releaseId, HttpServletResponse response)
+    {
+        SfQualityMonitorRelease release = requireLockedExisting(releaseId);
+        QualityReleasePhotos.export(releaseId, release.getReleaseNo(),
+                arrayField(formData(readForm(release.getFormJson())), "packingListRows"), null, null, response);
+    }
+
+    /** 单张下载在单据行锁内以真实磁盘名称发送，拒绝未暂存或跨行照片。 */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void downloadPackingPhoto(Long releaseId, String rowId, String uid, HttpServletResponse response)
+    {
+        SfQualityMonitorRelease release = requireLockedExisting(releaseId);
         JSONArray rows = arrayField(formData(readForm(release.getFormJson())), "packingListRows");
         for (int i = 0; i < rows.size(); i++)
         {
             JSONObject row = rows.getJSONObject(i);
-            if (rowId.equals(row.getString("rowId")))
+            if (!rowId.equals(row.getString("rowId"))) continue;
+            JSONArray photos = arrayField(row, "photos");
+            for (int j = 0; j < photos.size(); j++)
             {
-                exportPhotoCollection(release, arrayField(row, "photos"), uids, response, "装箱明细照片");
+                JSONObject photo = photos.getJSONObject(j);
+                if (!uid.equals(photo.getString("uid"))) continue;
+                java.nio.file.Path path = QualityReleasePhotos.resolve(release.getReleaseNo(), row, photo);
+                response.setContentType("application/octet-stream");
+                try
+                {
+                    com.liangyu.common.utils.file.FileUtils.setAttachmentResponseHeader(response, path.getFileName().toString());
+                    java.nio.file.Files.copy(path, response.getOutputStream());
+                }
+                catch (java.io.IOException exception) { throw new ServiceException("图片下载失败，请重试"); }
                 return;
             }
         }
-        throw new ServiceException("装箱明细行不存在或尚未暂存");
-    }
-
-    /** 导出前完整校验范围和文件，避免将业务错误作为损坏的 ZIP 下载。 */
-    @Override
-    public void exportLogisticsPhotos(Long releaseId, List<String> uids, HttpServletResponse response)
-    {
-        SfQualityMonitorRelease release = requireExisting(releaseId);
-        JSONArray photos = arrayField(formData(readForm(release.getFormJson())), "logisticsPhotos");
-        exportPhotoCollection(release, photos, uids, response, "物流发起照片");
-    }
-
-    /** 照片墙共用同一导出实现，范围始终来自服务端业务关联。 */
-    private void exportPhotoCollection(SfQualityMonitorRelease release, JSONArray photos, List<String> uids,
-            HttpServletResponse response, String label)
-    {
-        Set<String> selected = uids == null ? null : new HashSet<>(uids);
-        if (selected != null && (selected.isEmpty() || selected.contains(null) || selected.contains("")))
-            throw new ServiceException("请先选择需要导出的照片");
-        List<java.nio.file.Path> files = new ArrayList<>();
-        List<String> names = new ArrayList<>();
-        Set<String> entryNames = new HashSet<>();
-        try
-        {
-            for (int i = 0; i < photos.size(); i++)
-            {
-                JSONObject photo = photos.getJSONObject(i);
-                if (selected != null && !selected.remove(photo.getString("uid"))) continue;
-                java.nio.file.Path path = com.liangyu.common.utils.file.PhotoAttachmentUtils.resolve(photo.getString("fileName"));
-                String name = safePhotoExportName(photo.getString("name"));
-                String unique = name;
-                int suffix = 2;
-                while (!entryNames.add(unique.toLowerCase(Locale.ROOT)))
-                {
-                    int dot = name.lastIndexOf('.');
-                    unique = dot > 0 ? name.substring(0, dot) + "_" + suffix++ + name.substring(dot)
-                            : name + "_" + suffix++;
-                }
-                files.add(path);
-                names.add(unique);
-            }
-            if (selected != null && !selected.isEmpty()) throw new ServiceException("所选照片已变更，请刷新后重试");
-            if (files.isEmpty()) throw new ServiceException("暂无可导出的现场照片");
-            response.setContentType("application/zip");
-            com.liangyu.common.utils.file.FileUtils.setAttachmentResponseHeader(response,
-                    safePhotoExportName(release.getReleaseNo()) + "_" + label + "_" + DateUtils.dateTimeNow("yyyyMMdd") + ".zip");
-            try (java.util.zip.ZipOutputStream zip = new java.util.zip.ZipOutputStream(response.getOutputStream(),
-                    java.nio.charset.StandardCharsets.UTF_8))
-            {
-                for (int i = 0; i < files.size(); i++)
-                {
-                    zip.putNextEntry(new java.util.zip.ZipEntry(names.get(i)));
-                    java.nio.file.Files.copy(files.get(i), zip);
-                    zip.closeEntry();
-                }
-            }
-        }
-        catch (java.io.IOException exception)
-        {
-            throw new ServiceException("照片打包失败，请重试：" + exception.getMessage());
-        }
-    }
-
-    /** ZIP 条目保留中文原名，同时移除目录和控制字符。 */
-    private String safePhotoExportName(String value)
-    {
-        String name = trim(value).replaceAll("[\\\\/\\p{Cntrl}:*?\"<>|]", "_");
-        return name.isEmpty() || ".".equals(name) || "..".equals(name) ? "现场照片" : name;
-    }
-
-    /** 只在照片发生变化时校验真实资源；后续节点不得篡改物流照片。 */
-    private String normalizeLogisticsPhotos(SfQualityMonitorRelease old, String incomingJson)
-    {
-        JSONObject incoming = readForm(incomingJson);
-        JSONObject data = formData(incoming);
-        JSONArray previous = old == null ? new JSONArray() : arrayField(formData(readForm(old.getFormJson())), "logisticsPhotos");
-        // 旧客户端没有新字段时保留服务器照片；显式传 [] 才表示移除全部。
-        if (old != null && !data.containsKey("logisticsPhotos"))
-        {
-            if (!previous.isEmpty()) data.put("logisticsPhotos", previous);
-            return incoming.toJSONString();
-        }
-        JSONArray photos = arrayField(data, "logisticsPhotos");
-        if (photos.equals(previous)) return incoming.toJSONString();
-        if (old != null && old.getWorkflowInstanceId() != null
-                && !SECTION_LOGISTICS_BASIC.equals(currentSectionKey(old)))
-            throw new ServiceException("仅物流发起节点可修改现场照片");
-        validatePhotoReferences(photos);
-        data.put("logisticsPhotos", photos);
-        return incoming.toJSONString();
-    }
-
-    /** 行照片与现场照片采用相同的原件/缩略图配对规则。 */
-    private void validatePhotoReferences(JSONArray photos)
-    {
-        Set<String> ids = new HashSet<>();
-        for (int i = 0; i < photos.size(); i++)
-        {
-            JSONObject photo = photos.getJSONObject(i);
-            if (photo == null || trim(photo.getString("uid")).isEmpty() || !ids.add(photo.getString("uid")))
-                throw new ServiceException("现场照片标识不合法或重复");
-            try
-            {
-                java.nio.file.Path original = com.liangyu.common.utils.file.PhotoAttachmentUtils.resolve(photo.getString("fileName"));
-                java.nio.file.Path thumbnail = com.liangyu.common.utils.file.PhotoAttachmentUtils.resolve(photo.getString("thumbnailFileName"));
-                if (!original.getParent().equals(thumbnail.getParent())
-                        || !original.getParent().getFileName().toString().equals(photo.getString("uid")))
-                    throw new ServiceException("现场照片与缩略图不匹配");
-                photo.put("name", original.getFileName().toString());
-                photo.put("originalFilename", original.getFileName().toString());
-            }
-            catch (java.io.IOException exception) { throw new ServiceException("现场照片文件无法读取"); }
-        }
+        throw new ServiceException("图片不存在或尚未暂存，请刷新后重试");
     }
 
     /** 只接受已初始化版本的明细，保留旧客户端未传字段的兼容行为。 */
-    private void applyPackingRows(JSONObject data, JSONObject requested)
+    private void applyPackingRows(Long releaseId, String releaseNo, JSONObject data, JSONObject requested)
     {
         if (!requested.containsKey("packingListRows")) return;
         JSONObject file = data.getJSONObject("packingListFile");
@@ -279,11 +214,10 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
             JSONArray photos = row.containsKey("photos") ? arrayField(row, "photos") : oldPhotos.getOrDefault(id, new JSONArray());
             if (row.containsKey("photos") && !(row.get("photos") instanceof JSONArray))
                 throw new ServiceException("装箱明细照片格式不正确");
-            if (!photos.equals(oldPhotos.get(id))) validatePhotoReferences(photos);
             item.put("photos", photos);
             clean.add(item);
         }
-        data.put("packingListRows", clean);
+        data.put("packingListRows", QualityReleasePhotos.normalize(releaseId, releaseNo, oldRows, clean));
     }
 
     @org.springframework.beans.factory.annotation.Autowired
@@ -547,8 +481,8 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
         checkBody(release);
         normalize(release);
         // 新草稿只接收物流分区；复制或伪造请求不能预写后续审批、项目经理附件和流程关联。
-        JSONObject initialData = formData(readForm(normalizeLogisticsPhotos(null, release.getFormJson())));
-        release.setFormJson(JSONObject.of("data", JSONObject.of("logisticsPhotos", arrayField(initialData, "logisticsPhotos"))).toJSONString());
+        JSONObject initialData = formData(readForm(release.getFormJson()));
+        release.setFormJson(JSONObject.of("data", new JSONObject()).toJSONString());
         release.setWorkflowInstanceId(null);
         JSONObject packingForm = readForm(release.getFormJson());
         JSONObject packingData = formData(packingForm);
@@ -601,7 +535,8 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
         ensureReleaseNoUnique(old);
         old.setUpdateBy(operName);
         int rows = releaseMapper.updateQualityMonitorRelease(old);
-        if (rows > 0 && old.getWorkflowInstanceId() != null) recordFormChange(before,
+        if (rows <= 0) throw new ServiceException("暂存失败，请刷新后重试");
+        if (old.getWorkflowInstanceId() != null) recordFormChange(before,
                 requireLockedExisting(old.getReleaseId()), userId, operName, "暂存");
         return rows;
     }
@@ -1420,13 +1355,12 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
         }
         JSONObject persisted = readForm(current.getFormJson());
         JSONObject data = formData(persisted);
-        JSONObject requested = formData(readForm(SECTION_LOGISTICS_BASIC.equals(section)
-                ? normalizeLogisticsPhotos(current, incoming.getFormJson()) : incoming.getFormJson()));
+        JSONObject requested = formData(readForm(incoming.getFormJson()));
         if (SECTION_LOGISTICS_BASIC.equals(section)) QualityReleasePackingList.applySource(data, requested);
-        if (SECTION_EXTERNAL_FILES.equals(section)) applyPackingRows(data, requested);
+        if (SECTION_EXTERNAL_FILES.equals(section)) applyPackingRows(current.getReleaseId(), current.getReleaseNo(), data, requested);
         List<String> writable = switch (section)
         {
-            case SECTION_LOGISTICS_BASIC -> List.of("logisticsPhotos");
+            case SECTION_LOGISTICS_BASIC -> List.of();
             case SECTION_PREP_FILES -> List.of("prepFiles");
             case SECTION_EXTERNAL_FILES -> List.of("externalReturnFiles");
             case SECTION_MONITOR_PREPARATION -> List.of("monitorPreparationDate", "monitorPreparationFiles");

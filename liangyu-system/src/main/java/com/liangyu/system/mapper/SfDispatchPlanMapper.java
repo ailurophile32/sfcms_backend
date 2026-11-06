@@ -32,6 +32,9 @@ public interface SfDispatchPlanMapper
 
     List<SfDispatchPlanDetail> selectDispatchPlanDetailList(SfDispatchPlanDetail detail);
 
+    /** 当前计划与其他列条件下的去重筛选候选，不读取全量业务行。 */
+    List<java.util.Map<String, String>> selectDispatchPlanDetailFilterOptions(SfDispatchPlanDetail detail);
+
     SfDispatchPlanDetail selectDispatchPlanDetailById(Long detailId);
 
     int insertDispatchPlanDetail(SfDispatchPlanDetail detail);

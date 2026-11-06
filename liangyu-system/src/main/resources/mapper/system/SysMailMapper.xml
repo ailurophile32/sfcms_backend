@@ -295,6 +295,7 @@
                    when 'SUPERVISION_AGREEMENT' then a.factory_job_no_capacity
                    when 'INTERNAL_WITNESS_PLAN' then p.job_no
                    when 'RCA_ANALYSIS_FILL_COMPLETED' then rca.report_no
+                   when 'RCA_MEASURE_FILL_COMPLETED' then rca.report_no
                    else null
                end as business_no,
                case when n.business_type = 'INTERNAL_WITNESS_PLAN' then date(p.planned_witness_date) end as due_date,
@@ -303,7 +304,7 @@
         left join sys_user u on u.user_id = n.recipient_user_id
         left join sf_internal_witness_plan p on n.business_type = 'INTERNAL_WITNESS_PLAN' and p.plan_id = n.business_id
         left join sf_supervision_agreement a on n.business_type = 'SUPERVISION_AGREEMENT' and a.agreement_id = n.business_id
-        left join sf_rca_report rca on n.business_type = 'RCA_ANALYSIS_FILL_COMPLETED' and rca.report_id = n.business_id
+        left join sf_rca_report rca on n.business_type in ('RCA_ANALYSIS_FILL_COMPLETED', 'RCA_MEASURE_FILL_COMPLETED') and rca.report_id = n.business_id
         where n.notification_status = #{activeNotificationStatus}
           and n.active_time &gt;= #{fromTime} and n.active_time &lt;= #{toTime}
         <include refid="afterCursor"/>

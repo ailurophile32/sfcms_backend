@@ -530,12 +530,14 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
             List<Long> detailIds = normalizeSelectedIds(request.getDetailIds(), "部套件计划明细");
             SfComponentPlanDetail query = new SfComponentPlanDetail();
             query.getParams().put("exportDetailIds", detailIds);
+            // 所选导出复用列表 SQL 排序，避免勾选顺序覆盖默认日期顺序。
+            com.liangyu.system.utils.PlanDetailFilters.order(
+                request.getOrderByColumn(), request.getIsAsc(), query.getParams(), false);
             Map<Long, SfComponentPlanDetail> detailsById = new LinkedHashMap<>();
             for (SfComponentPlanDetail detail : componentPlanMapper.selectComponentPlanDetailList(query))
             {
                 detailsById.put(detail.getDetailId(), detail);
             }
-            List<SfComponentPlanDetail> details = new ArrayList<>();
             for (Long detailId : detailIds)
             {
                 SfComponentPlanDetail detail = detailsById.get(detailId);
@@ -547,13 +549,8 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
                 {
                     throw badRequest("部套件计划明细ID " + detailId + " 不属于当前部套件计划");
                 }
-                details.add(detail);
             }
-            if (StringUtils.isNotBlank(request.getOrderByColumn()))
-            {
-                details.sort(currentViewDetailComparator(request.getOrderByColumn(), request.getIsAsc()));
-            }
-            return details;
+            return new ArrayList<>(detailsById.values());
         }
 
         SfComponentPlanDetail query = new SfComponentPlanDetail();
@@ -565,11 +562,9 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
         query.setProcessName(StringUtils.trimToNull(request.getProcessName()));
         query.setWorkArea(StringUtils.trimToNull(request.getWorkArea()));
         query.setFilter(StringUtils.trimToNull(request.getFilter()));
+        com.liangyu.system.utils.PlanDetailFilters.apply(request.getColumnFilters(), query.getParams(), false, null);
+        com.liangyu.system.utils.PlanDetailFilters.order(request.getOrderByColumn(), request.getIsAsc(), query.getParams(), false);
         List<SfComponentPlanDetail> details = new ArrayList<>(componentPlanMapper.selectComponentPlanDetailList(query));
-        if (StringUtils.isNotBlank(request.getOrderByColumn()))
-        {
-            details.sort(currentViewDetailComparator(request.getOrderByColumn(), request.getIsAsc()));
-        }
         return details;
     }
 
@@ -632,7 +627,9 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
         registry.put("finishDate", registeredColumn("finishDate", "完工日期", 140,
             detail -> formatDate(detail.getFinishDate(), "yyyy-MM-dd")));
         registry.put("workArea", registeredColumn("workArea", "工区", 140,
-            detail -> workAreaLabels.getOrDefault(detail.getWorkArea(), detail.getWorkArea())));
+            // 历史展示名称可直接保留；无法解析的内部编码不得写入用户文件。
+            detail -> workAreaLabels.getOrDefault(detail.getWorkArea(),
+                workAreaLabels.containsValue(detail.getWorkArea()) ? detail.getWorkArea() : "")));
         registry.put("remark", registeredColumn("remark", "备注", 240, SfComponentPlanDetail::getRemark));
         registry.put("updateTime", registeredColumn("updateTime", "更新时间", 180,
             detail -> formatDate(detail.getUpdateTime(), "yyyy-MM-dd HH:mm:ss")));
