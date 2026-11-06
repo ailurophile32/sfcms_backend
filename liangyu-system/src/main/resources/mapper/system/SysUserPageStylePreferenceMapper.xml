@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.liangyu.system.mapper.SysUserPageStylePreferenceMapper">
+
+    <resultMap id="SysUserPageStylePreferenceResult" type="com.liangyu.system.domain.SysUserPageStylePreference">
+        <id     property="preferenceId"    column="preference_id"     />
+        <result property="userId"          column="user_id"           />
+        <result property="presetCode"      column="preset_code"       />
+        <result property="zoomMode"        column="zoom_mode"         />
+        <result property="zoomScale"       column="zoom_scale"        />
+        <result property="baseFontSize"    column="base_font_size"    />
+        <result property="menuFontSize"    column="menu_font_size"    />
+        <result property="menuItemHeight"  column="menu_item_height"  />
+        <result property="menuItemGap"     column="menu_item_gap"     />
+        <result property="siderWidth"      column="sider_width"       />
+        <result property="tableFontSize"   column="table_font_size"   />
+        <result property="tableHeadHeight" column="table_head_height" />
+        <result property="tableRowHeight"  column="table_row_height"  />
+        <result property="createBy"        column="create_by"         />
+        <result property="createTime"      column="create_time"       />
+        <result property="updateBy"        column="update_by"         />
+        <result property="updateTime"      column="update_time"       />
+        <result property="remark"          column="remark"            />
+    </resultMap>
+
+    <sql id="selectPreferenceColumns">
+        SELECT preference_id, user_id, preset_code, zoom_mode, zoom_scale,
+               base_font_size, menu_font_size, menu_item_height, menu_item_gap, sider_width,
+               table_font_size, table_head_height, table_row_height,
+               create_by, create_time, update_by, update_time, remark
+        FROM sys_user_page_style_preference
+    </sql>
+
+    <select id="selectByUserId" resultMap="SysUserPageStylePreferenceResult">
+        <include refid="selectPreferenceColumns"/>
+        WHERE user_id = #{userId}
+    </select>
+
+    <insert id="upsertPreference" parameterType="com.liangyu.system.domain.SysUserPageStylePreference">
+        INSERT INTO sys_user_page_style_preference (
+            user_id,
+            preset_code,
+            zoom_mode,
+            zoom_scale,
+            base_font_size,
+            menu_font_size,
+            menu_item_height,
+            menu_item_gap,
+            sider_width,
+            table_font_size,
+            table_head_height,
+            table_row_height,
+            create_by,
+            create_time,
+            update_by,
+            update_time,
+            remark
+        ) VALUES (
+            #{userId},
+            #{presetCode},
+            #{zoomMode},
+            #{zoomScale},
+            #{baseFontSize},
+            #{menuFontSize},
+            #{menuItemHeight},
+            #{menuItemGap},
+            #{siderWidth},
+            #{tableFontSize},
+            #{tableHeadHeight},
+            #{tableRowHeight},
+            #{createBy},
+            CURRENT_TIMESTAMP,
+            #{updateBy},
+            CURRENT_TIMESTAMP,
+            #{remark}
+        )
+        ON CONFLICT (user_id) DO UPDATE SET
+            preset_code       = EXCLUDED.preset_code,
+            zoom_mode         = EXCLUDED.zoom_mode,
+            zoom_scale        = EXCLUDED.zoom_scale,
+            base_font_size    = EXCLUDED.base_font_size,
+            menu_font_size    = EXCLUDED.menu_font_size,
+            menu_item_height  = EXCLUDED.menu_item_height,
+            menu_item_gap     = EXCLUDED.menu_item_gap,
+            sider_width       = EXCLUDED.sider_width,
+            table_font_size   = EXCLUDED.table_font_size,
+            table_head_height = EXCLUDED.table_head_height,
+            table_row_height  = EXCLUDED.table_row_height,
+            update_by         = EXCLUDED.update_by,
+            update_time       = CURRENT_TIMESTAMP,
+            remark            = EXCLUDED.remark
+    </insert>
+
+    <delete id="deleteByUserId">
+        DELETE FROM sys_user_page_style_preference
+        WHERE user_id = #{userId}
+    </delete>
+
+</mapper>

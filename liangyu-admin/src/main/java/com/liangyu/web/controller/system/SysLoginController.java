@@ -33,6 +33,7 @@ import com.liangyu.framework.security.AuthCookieUtils;
 import com.liangyu.system.domain.vo.RouterVo;
 import com.liangyu.system.service.ISysDeptService;
 import com.liangyu.system.service.ISysMenuService;
+import com.liangyu.system.service.ISysPageStylePreferenceService;
 import com.liangyu.system.service.ISysUserService;
 import com.liangyu.system.service.IWorkflowDynamicPermissionService;
 
@@ -71,6 +72,9 @@ public class SysLoginController
 
     @Autowired
     private AuthAuditRecorder auditRecorder;
+
+    @Autowired
+    private ISysPageStylePreferenceService pageStylePreferenceService;
 
     @Value("${sso.frontend-login-path:/user/login}")
     private String frontendLoginPath;
@@ -200,6 +204,10 @@ public class SysLoginController
         ajax.put("pwdChrtype", getSysAccountChrtype());
         ajax.put("isDefaultModifyPwd", initPasswordIsModify(user.getPwdUpdateDate()));
         ajax.put("isPasswordExpired", passwordIsExpiration(user.getPwdUpdateDate()));
+        if (pageStylePreferenceService != null)
+        {
+            ajax.put("pageStylePreference", pageStylePreferenceService.selectUserPreference(user.getUserId()));
+        }
         return ajax;
     }
 
