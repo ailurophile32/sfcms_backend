@@ -16,6 +16,13 @@ import com.liangyu.system.domain.vo.ExportViewColumn;
 import com.liangyu.system.domain.vo.ExportViewSnapshot;
 import com.liangyu.system.domain.vo.SfCnncQualityPlanChangeCurrentViewExportRequest;
 import com.liangyu.system.mapper.SfCnncQualityPlanChangeMapper;
+import com.liangyu.system.mapper.SysUserMapper;
+import com.liangyu.system.mapper.SysWorkflowTaskMapper;
+import com.liangyu.system.mapper.SysWorkflowLogMapper;
+import com.liangyu.system.domain.SysWorkflowTask;
+import com.liangyu.system.domain.SysWorkflowLog;
+import com.liangyu.system.service.SysUserSignatureService;
+import com.liangyu.common.core.domain.entity.SysUser;
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.text.SimpleDateFormat;
@@ -23,8 +30,8 @@ import java.util.List;
 import org.apache.ibatis.builder.xml.XMLMapperBuilder;
 import org.apache.ibatis.mapping.MappedStatement;
 import org.apache.ibatis.session.Configuration;
-import org.apache.poi.ss.usermodel.Workbook;
-import org.apache.poi.ss.usermodel.WorkbookFactory;
+import org.apache.poi.xwpf.usermodel.XWPFDocument;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -36,8 +43,8 @@ import org.springframework.mock.web.MockHttpServletResponse;
  *
  * 功能职责：验证六列快照、筛选、显示值、数据库排序和所选原子失败。
  * 输入：变更单查询结果和当前视图请求。
- * 输出：动态 Excel 或明确 ServiceException。
- * 约束：只导出当前列表注册列，不连接数据库，不改变变更流程。
+ * 输出：附录 5 Word 申请单 或明确 ServiceException。
+ * 约束：保留原接口列校验，不连接数据库，不改变变更流程。
  */
 class SfCnncQualityPlanChangeCurrentViewExportServiceTest
 {
@@ -54,9 +61,7 @@ class SfCnncQualityPlanChangeCurrentViewExportServiceTest
         security.when(com.liangyu.common.utils.SecurityUtils::getUserId).thenReturn(1L);
         service = new SfCnncQualityPlanChangeServiceImpl();
         org.springframework.test.util.ReflectionTestUtils.setField(service,
-            "currentViewExportColumnTitleResolver",
-            new CurrentViewExportColumnTitleResolver(mock(
-                com.liangyu.system.service.ISysTableColumnPreferenceService.class)));
+            "wordExporter", new CnncChangeWordExporter(null, null, null, null));
         mapper = mock(SfCnncQualityPlanChangeMapper.class);
         service.setChangeMapper(mapper);
         org.springframework.test.util.ReflectionTestUtils.setField(service, "workflowInstanceService",
@@ -70,7 +75,7 @@ class SfCnncQualityPlanChangeCurrentViewExportServiceTest
     }
 
     @Test
-    void allExportUsesFiltersAndSixPageColumns() throws Exception
+    void allExportUsesFiltersAndFixedWordForm() throws Exception
     {
         SfCnncQualityPlanChangeCurrentViewExportRequest request = request(CurrentViewExportScope.ALL, List.of(
             column("changeNo", 260), column("qualityPlanName", 300), column("qualityPlanNo", 260),
@@ -101,15 +106,11 @@ class SfCnncQualityPlanChangeCurrentViewExportServiceTest
         assertEquals(2, query.getStatus());
         assertEquals("变更", query.getFilter());
 
-        try (Workbook workbook = WorkbookFactory.create(new ByteArrayInputStream(response.getContentAsByteArray())))
+        try (var document = new XWPFDocument(new ByteArrayInputStream(response.getContentAsByteArray())))
         {
-            var sheet = workbook.getSheetAt(0);
-            assertEquals(6, sheet.getRow(0).getLastCellNum());
-            assertEquals("变更单编号", sheet.getRow(0).getCell(0).getStringCellValue());
-            assertEquals("更新时间", sheet.getRow(0).getCell(5).getStringCellValue());
-            assertEquals("CNNC-001", sheet.getRow(1).getCell(0).getStringCellValue());
-            assertEquals("待批准", sheet.getRow(1).getCell(4).getStringCellValue());
-            assertEquals("-", sheet.getRow(1).getCell(5).getStringCellValue());
+            assertTrue(document.getParagraphs().get(1).getText().contains("编号：CNNC-001"));
+            assertTrue(document.getTables().get(0).getRow(0).getCell(0).getText().contains("主泵质量计划"));
+            assertEquals(5, document.getTables().get(0).getNumberOfRows());
         }
     }
 
@@ -130,17 +131,89 @@ class SfCnncQualityPlanChangeCurrentViewExportServiceTest
         ArgumentCaptor<SfCnncQualityPlanChange> captor = ArgumentCaptor.forClass(SfCnncQualityPlanChange.class);
         org.mockito.Mockito.verify(mapper).selectCnncQualityPlanChangeList(captor.capture());
         assertEquals("9,7", captor.getValue().getChangeIds());
-        try (Workbook workbook = WorkbookFactory.create(new ByteArrayInputStream(response.getContentAsByteArray())))
+        try (var document = new XWPFDocument(new ByteArrayInputStream(response.getContentAsByteArray())))
         {
-            var sheet = workbook.getSheetAt(0);
-            assertEquals("CNNC-007", sheet.getRow(1).getCell(0).getStringCellValue());
-            assertEquals("CNNC-009", sheet.getRow(2).getCell(0).getStringCellValue());
+            assertEquals(2, document.getTables().size());
+            var headers = document.getParagraphs().stream().map(p -> p.getText())
+                    .filter(text -> text.contains("编号：")).toList();
+            assertTrue(headers.get(0).endsWith("CNNC-007"));
+            assertTrue(headers.get(1).endsWith("CNNC-009"));
+            assertTrue(document.getParagraphs().stream().anyMatch(p -> p.isPageBreak()));
         }
 
         when(mapper.selectCnncQualityPlanChangeList(any(SfCnncQualityPlanChange.class))).thenReturn(List.of(first));
         ServiceException missing = assertThrows(ServiceException.class,
             () -> service.exportCurrentView(new MockHttpServletResponse(), request));
         assertEquals("中核质量计划变更单ID 9 不存在或不可导出", missing.getMessage());
+    }
+
+    @Test
+    void exportsActualAuthorAndThreePersonalSignatures(@org.junit.jupiter.api.io.TempDir java.nio.file.Path temp) throws Exception
+    {
+        var taskMapper = mock(SysWorkflowTaskMapper.class);
+        var logMapper = mock(SysWorkflowLogMapper.class);
+        var userMapper = mock(SysUserMapper.class);
+        var signatures = mock(SysUserSignatureService.class);
+        var exporter = new CnncChangeWordExporter(taskMapper, logMapper, userMapper, signatures);
+        var row = change(7L, "NQP-DEPT-20261026-001-BG-0001");
+        row.setWorkflowInstanceId(70L);
+        row.setContractNo("LOT-123");
+        row.setReasonDesc("第一行\n第二行");
+        row.setCreateBy("其他建单人");
+        var log = new SysWorkflowLog();
+        log.setInstanceId(70L);
+        log.setNodeCode("CHANGE_DRAFT");
+        log.setEventType(1);
+        log.setOperatorUserName("实际编制人");
+        when(logMapper.selectWorkflowLogsByInstanceIds(List.of(70L))).thenReturn(List.of(log));
+        var tasks = new java.util.ArrayList<SysWorkflowTask>();
+        var nodes = List.of("SUPPLIER_REVIEW", "SUPPLIER_APPROVAL", "SUPERVISION_CONFIRM");
+        for (int i = 0; i < nodes.size(); i++)
+        {
+            long id = 10L + i;
+            var task = new SysWorkflowTask();
+            task.setInstanceId(70L);
+            task.setNodeRound(i + 2);
+            task.setNodeCode(nodes.get(i));
+            task.setTaskStatus(1);
+            task.setActionCode("submit");
+            task.setRecordType(0);
+            task.setAssigneeUserId(id);
+            tasks.add(task);
+            var user = new SysUser();
+            user.setNickName("人员" + id);
+            user.setSignatureFileName(id + ".png");
+            when(userMapper.selectUserById(id)).thenReturn(user);
+            var png = new java.awt.image.BufferedImage(80 + i, 24, java.awt.image.BufferedImage.TYPE_INT_RGB);
+            javax.imageio.ImageIO.write(png, "png", temp.resolve(id + ".png").toFile());
+            when(signatures.resolveStoredSignature(id + ".png")).thenReturn(temp.resolve(id + ".png"));
+        }
+        when(taskMapper.selectWorkflowTaskHistoryByInstanceIds(List.of(70L))).thenReturn(tasks);
+        var response = new MockHttpServletResponse();
+        exporter.export(response, List.of(row, row));
+        try (var doc = new XWPFDocument(new ByteArrayInputStream(response.getContentAsByteArray())))
+        {
+            assertEquals(2, doc.getTables().size());
+            for (var table : doc.getTables())
+            {
+                assertTrue(table.getRow(1).getCell(2).getText().contains("LOT-123"));
+                assertTrue(table.getRow(3).getCell(0).getText().contains("第一行\n第二行"));
+                var footer = table.getRow(4);
+                assertTrue(footer.getCell(0).getText().contains("实际编制人"));
+                for (int i = 1; i <= 3; i++)
+                {
+                    var picture = footer.getCell(i).getParagraphs().getLast().getRuns().getFirst()
+                            .getEmbeddedPictures().getFirst();
+                    assertTrue(java.util.Arrays.equals(java.nio.file.Files.readAllBytes(temp.resolve((9 + i) + ".png")),
+                            picture.getPictureData().getData()));
+                }
+            }
+        }
+        when(signatures.resolveStoredSignature("11.png")).thenReturn(null);
+        var failed = new MockHttpServletResponse();
+        assertTrue(assertThrows(ServiceException.class, () -> exporter.export(failed, List.of(row)))
+                .getMessage().contains("人员11缺少个人签名"));
+        assertEquals(0, failed.getContentAsByteArray().length);
     }
 
     @Test

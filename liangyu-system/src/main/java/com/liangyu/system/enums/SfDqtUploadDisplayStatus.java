@@ -7,7 +7,7 @@ import java.util.List;
 public enum SfDqtUploadDisplayStatus
 {
     PENDING(0, "待处理"),
-    PROCESSING(1, "处理中"),
+    PROCESSING(1, "已接收"),
     CLOSED(4, "已关闭"),
     NO_TRANSFER(3, "确认无需转开");
 

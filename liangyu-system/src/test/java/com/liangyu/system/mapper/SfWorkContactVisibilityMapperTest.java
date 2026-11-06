@@ -98,7 +98,7 @@ class SfWorkContactVisibilityMapperTest
             query.getParams().put("filterDisplayStatusCodes",
                     com.liangyu.system.enums.SfDqtUploadDisplayStatus.matchingCodes(query.getFilter()));
             assertEquals(2, mapper.selectUploadRecordList(query).size());
-            assertEquals(List.of("待处理", "处理中", "已关闭", "确认无需转开"),
+            assertEquals(List.of("待处理", "已接收", "已关闭", "确认无需转开"),
                     com.liangyu.system.enums.SfDqtUploadDisplayStatus.options().stream().map(option -> option.label()).toList());
             sql.execute("update sys_workflow_instance set instance_status = 1 where business_id = 3");
             session.clearCache();
