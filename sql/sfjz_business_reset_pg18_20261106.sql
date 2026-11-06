@@ -105,7 +105,7 @@ BEGIN
         IF coalesce(cardinality(candidates),0)<>1 THEN
             RAISE EXCEPTION '菜单匹配缺失或不唯一：来源 ID %，perms=%，component=%',source_id,source->>'perms',source->>'component';
         END IF;
-        INSERT INTO reset_menu_map VALUES(source_id,candidates[1]) ON CONFLICT(source_id) DO NOTHING;
+        INSERT INTO reset_menu_map VALUES(source_id,candidates[1]) ON CONFLICT ON CONSTRAINT reset_menu_map_pkey DO NOTHING;
     END LOOP;
     INSERT INTO reset_rca_menu SELECT map.target_id,r->>'menu_name'
     FROM jsonb_array_elements(m->'rca') r JOIN reset_menu_map map ON map.source_id=(r->>'menu_id')::bigint;
@@ -11704,7 +11704,7 @@ UPDATE public.sys_menu m SET menu_name=r.new_name FROM reset_rca_menu r
 WHERE m.menu_id=r.menu_id AND m.menu_name IS DISTINCT FROM r.new_name;
 
 DO $verify$
-DECLARE m jsonb; t text; actual bigint; expected bigint; r record; obj jsonb; found_count bigint;
+DECLARE m jsonb; t text; actual bigint; expected bigint; rec record; obj jsonb; found_count bigint;
 BEGIN
     SELECT document INTO m FROM reset_manifest;
     FOR t IN SELECT jsonb_array_elements_text(m->'reset') LOOP
@@ -11715,7 +11715,7 @@ BEGIN
     IF EXISTS (SELECT 1 FROM public.sf_dict_data d LEFT JOIN public.sf_dict_type t USING(dict_id)
                WHERE t.dict_id IS NULL OR d.del_flag<>'0' OR t.del_flag<>'0')
        OR EXISTS (SELECT 1 FROM public.sf_dict_ref r LEFT JOIN public.sf_dict_type t USING(dict_id)
-                  LEFT JOIN public.sys_menu m USING(menu_id) WHERE t.dict_id IS NULL OR m.menu_id IS NULL)
+                  LEFT JOIN public.sys_menu m ON m.menu_id=r.menu_id WHERE t.dict_id IS NULL OR m.menu_id IS NULL)
        OR EXISTS (SELECT 1 FROM public.sf_dict_type t LEFT JOIN public.sys_menu m USING(menu_id) WHERE m.menu_id IS NULL)
        OR EXISTS (SELECT 1 FROM public.sys_workflow_config c LEFT JOIN public.sys_menu m ON m.menu_id=c.form_type WHERE m.menu_id IS NULL) THEN
         RAISE EXCEPTION '种子字典/流程关联不完整';
@@ -11732,15 +11732,15 @@ BEGIN
            OR n->'assignees'<>'[]'::jsonb OR n->'ccTargetIds'<>'[]'::jsonb) THEN
         RAISE EXCEPTION '流程 JSON 仍含环境身份绑定';
     END IF;
-    FOR r IN SELECT * FROM reset_protected_before LOOP
-        IF pg_temp.reset_table_state(CASE WHEN r.table_name='sfjz_migration.state' THEN 'sfjz_migration.state'::regclass
-           ELSE format('public.%I',r.table_name)::regclass END,r.table_name='sys_menu') IS DISTINCT FROM r.state THEN
-            RAISE EXCEPTION '受保护表发生非授权变化：%',r.table_name;
+    FOR rec IN SELECT * FROM reset_protected_before LOOP
+        IF pg_temp.reset_table_state(CASE WHEN rec.table_name='sfjz_migration.state' THEN 'sfjz_migration.state'::regclass
+           ELSE format('public.%I',rec.table_name)::regclass END,rec.table_name='sys_menu') IS DISTINCT FROM rec.state THEN
+            RAISE EXCEPTION '受保护表发生非授权变化：%',rec.table_name;
         END IF;
     END LOOP;
-    FOR r IN SELECT * FROM reset_protected_sequences LOOP
-        IF pg_temp.reset_sequence_state(r.sequence_oid) IS DISTINCT FROM r.state THEN
-            RAISE EXCEPTION '受保护序列发生变化：%',r.sequence_oid::regclass;
+    FOR rec IN SELECT * FROM reset_protected_sequences LOOP
+        IF pg_temp.reset_sequence_state(rec.sequence_oid) IS DISTINCT FROM rec.state THEN
+            RAISE EXCEPTION '受保护序列发生变化：%',rec.sequence_oid::regclass;
         END IF;
     END LOOP;
     IF EXISTS (SELECT 1 FROM reset_rca_menu r JOIN public.sys_menu m USING(menu_id) WHERE m.menu_name<>r.new_name) THEN
