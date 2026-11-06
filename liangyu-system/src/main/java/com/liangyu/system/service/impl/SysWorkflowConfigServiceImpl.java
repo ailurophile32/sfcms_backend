@@ -2000,7 +2000,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         JSONArray sections = config.getJSONArray("sections");
         if (nodes.size() != codes.length || sections == null || sections.size() != keys.length)
         {
-            throw new ServiceException("RCA 流程必须包含问题登记、组织原因分析、责任判定与纠正措施、关闭验证及完成五个节点和四个业务分区");
+            throw new ServiceException("意见整改单 流程必须包含问题登记、组织原因分析、责任判定与纠正措施、关闭验证及完成五个节点和四个业务分区");
         }
         Set<String> sectionKeys = new LinkedHashSet<>();
         for (int i = 0; i < sections.size(); i++)
@@ -2009,7 +2009,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         }
         if (!sectionKeys.equals(new LinkedHashSet<>(Arrays.asList(keys))))
         {
-            throw new ServiceException("RCA 流程业务分区不正确");
+            throw new ServiceException("意见整改单 流程业务分区不正确");
         }
         for (int i = 0; i < codes.length; i++)
         {
@@ -2020,7 +2020,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
                     || (i < keys.length && (mapped == null || mapped.size() != 1 || !keys[i].equals(mapped.getString(0))))
                     || (i == keys.length && mapped != null && !mapped.isEmpty()))
             {
-                throw new ServiceException("RCA 流程节点顺序或业务分区映射不正确");
+                throw new ServiceException("意见整改单 流程节点顺序或业务分区映射不正确");
             }
         }
     }

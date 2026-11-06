@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.liangyu.system.mapper.SfPlanImportSyncMapper">
+  <select id="lockImports" resultType="java.lang.Object">select pg_advisory_xact_lock(742061106)</select>
+  <select id="selectLatestPlanIds" resultType="map">
+    select coalesce((select plan_id from sf_dispatch_plan where imported_flag=1 and del_flag='0' order by create_time desc nulls last,plan_id desc limit 1),0) as "dispatchPlanId",
+           coalesce((select plan_id from sf_component_plan where imported_flag=1 and del_flag='0' order by create_time desc nulls last,plan_id desc limit 1),0) as "componentPlanId"
+  </select>
+  <select id="selectRows" resultType="map">
+    <choose>
+      <when test="menu == 'dispatch'">
+        select detail_id as "detailId",plan_id as "planId",job_no as "jobNo",coalesce(product_type,'') as "productType",
+          production_line as "componentName",process_name as "processName",process_value as "processValue",work_area as "workArea",
+          plan_start_date as "startDate",plan_finish_date as "finishDate",'' as "refDrawingNo",update_time as "updateTime"
+        from sf_dispatch_plan_detail where plan_id=#{planId} and del_flag='0' order by detail_id
+      </when>
+      <otherwise>
+        select detail_id as "detailId",plan_id as "planId",job_no as "jobNo",coalesce(product_type,'') as "productType",
+          component_name as "componentName",process_name as "processName",process_value as "processValue",work_area as "workArea",
+          start_date as "startDate",finish_date as "finishDate",ref_drawing_no as "refDrawingNo",update_time as "updateTime"
+        from sf_component_plan_detail where plan_id=#{planId} and del_flag='0' order by detail_id
+      </otherwise>
+    </choose>
+  </select>
+  <sql id="jobs"> <foreach collection="jobNos" item="jobNo" open="(" separator="," close=")">#{jobNo}</foreach> </sql>
+  <select id="selectAgreements" resultType="map">
+    select * from sf_supervision_agreement where del_flag='0' and factory_job_no_capacity in <include refid="jobs"/> order by agreement_id
+  </select>
+  <select id="selectWitnessPlans" resultType="map">
+    select p.*,exists(select 1 from sf_witness_notice n where n.internal_plan_id=p.plan_id and n.del_flag='0') as "hasNotice"
+    from sf_internal_witness_plan p where p.del_flag='0' and p.job_no in <include refid="jobs"/> order by p.plan_id
+  </select>
+  <select id="selectTemplateProductTypes" resultType="String">
+    select distinct product_type from sf_witness_point_template where del_flag='0' order by product_type
+  </select>
+  <select id="lockAgreements" resultType="Long">
+    select agreement_id from sf_supervision_agreement where del_flag='0' and factory_job_no_capacity in <include refid="jobs"/> order by agreement_id for update
+  </select>
+  <select id="lockWitnessPlans" resultType="Long">
+    select plan_id from sf_internal_witness_plan where del_flag='0' and job_no in <include refid="jobs"/> order by plan_id for update
+  </select>
+  <insert id="insertDispatchRows">
+    insert into sf_dispatch_plan_detail(plan_id,job_no,product_type,production_line,process_name,process_value,plan_start_date,plan_finish_date,witness_plan_status,work_area,del_flag,create_by,create_time,update_time)
+    values <foreach collection="rows" item="r" separator=",">
+      (#{planId},#{r.jobNo},#{r.productType},#{r.productionLine},#{r.processName},#{r.processValue},#{r.planStartDate},#{r.planFinishDate},0,#{r.workArea},'0',#{operName},localtimestamp,localtimestamp)
+    </foreach>
+  </insert>
+  <insert id="insertComponentRows">
+    insert into sf_component_plan_detail(plan_id,job_no,product_type,ref_drawing_no,component_name,process_name,process_value,start_date,finish_date,work_area,del_flag,create_by,create_time,update_time)
+    values <foreach collection="rows" item="r" separator=",">
+      (#{planId},#{r.jobNo},#{r.productType},#{r.refDrawingNo},#{r.componentName},#{r.processName},#{r.processValue},#{r.startDate},#{r.finishDate},#{r.workArea},'0',#{operName},localtimestamp,localtimestamp)
+    </foreach>
+  </insert>
+  <insert id="insertDrafts">
+    insert into sf_supervision_agreement(factory_job_no_capacity,product_type,project_name,maintenance_status,is_nuclear,has_ab_witness,decompose_status,remind_status,source_file_name,del_flag,create_by,create_time,update_time)
+    values <foreach collection="rows" item="r" separator=",">
+      (#{r.jobNo},#{r.productType},'',0,0,'0','0','0',#{fileName},'0',#{operName},localtimestamp,localtimestamp)
+    </foreach>
+  </insert>
+  <sql id="witnessWritable">
+    del_flag='0' and plan_status=0 and workflow_instance_id is null
+    and nullif(trim(linked_notice_no),'') is null
+    and not exists(select 1 from sf_witness_notice n where n.internal_plan_id=sf_internal_witness_plan.plan_id and n.del_flag='0')
+  </sql>
+  <select id="lockRows" resultType="Long">
+    select detail_id from
+    <choose><when test="menu == 'dispatch'">sf_dispatch_plan_detail</when><otherwise>sf_component_plan_detail</otherwise></choose>
+    where plan_id=#{planId} order by detail_id for share
+  </select>
+  <update id="updateAgreementTypes">
+    update sf_supervision_agreement a set product_type=v.product_type,update_by=#{operName},update_time=localtimestamp
+    from (values <foreach collection="rows" item="r" separator=",">(cast(#{r.agreementId} as bigint),cast(#{r.productType} as text))</foreach>) v(agreement_id,product_type)
+    where a.agreement_id=v.agreement_id and a.del_flag='0'
+  </update>
+  <update id="updateWitnesses">
+    update sf_internal_witness_plan set source_plan_id=v.source_plan_id,source_detail_id=v.source_detail_id,source_row_key=v.source_row_key,
+      product_type=v.product_type,planned_witness_date=v.planned_witness_date,notice_date=v.notice_date,update_by=#{operName},update_time=localtimestamp
+    from (values <foreach collection="rows" item="r" separator=",">
+      (cast(#{r.planId} as bigint),cast(#{r.sourcePlanId} as bigint),cast(#{r.sourceDetailId} as bigint),cast(#{r.sourceRowKey} as text),
+       cast(#{r.productType} as text),cast(#{r.plannedWitnessDate} as date),cast(#{r.noticeDate} as date))
+    </foreach>) v(id,source_plan_id,source_detail_id,source_row_key,product_type,planned_witness_date,notice_date)
+    where sf_internal_witness_plan.plan_id=v.id and <include refid="witnessWritable"/>
+  </update>
+  <update id="deleteWitnesses">
+    update sf_internal_witness_plan set del_flag=cast(plan_id as text),active_key=null,update_by=#{operName},update_time=localtimestamp
+    where plan_id in <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+    and <include refid="witnessWritable"/>
+  </update>
+</mapper>

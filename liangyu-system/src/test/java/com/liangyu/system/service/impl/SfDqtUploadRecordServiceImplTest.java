@@ -455,7 +455,6 @@ class SfDqtUploadRecordServiceImplTest
         draft.setProjectName("正式项目");
         draft.setSubject("关于【J-001】的工作联系单");
         draft.setProblemCategory(0);
-        draft.setInvolvesFactoryNcr(0);
         draft.setSupervisionOpinion("来源问题说明");
         draft.setFeedbackAttachmentJson("[{\"name\":\"联系单.pdf\",\"fileName\":\"/profile/upload/2026/07/25/a.pdf\"}]");
         return draft;

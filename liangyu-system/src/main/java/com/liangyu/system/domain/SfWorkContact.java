@@ -15,7 +15,7 @@ import lombok.EqualsAndHashCode;
  * 工作联系单对象 sf_work_contact。
  *
  * 功能职责：承载内部联系单信息录入草稿、列表展示和项目/部门快照。
- * 输入：厂内项目、主题、问题分类、NCR、涉及事业部、监造意见和附件元数据。
+ * 输入：厂内项目、主题、问题分类、涉及事业部、监造意见和附件元数据。
  * 输出：草稿详情、分页列表及厂内项目候选。
  * 约束：本话题仅允许厂内范围，不维护独立流程状态字段。
  */
@@ -56,14 +56,6 @@ public class SfWorkContact extends BaseEntity
     /** 问题分类：0质量，1技术，2管理，3其他。 */
     @NotNull(message = "问题分类不能为空")
     private Integer problemCategory;
-
-    /** 是否涉及厂内NCR：0否，1是。 */
-    @NotNull(message = "是否涉及厂内NCR不能为空")
-    private Integer involvesFactoryNcr;
-
-    /** 厂内NCR编号。 */
-    @Size(max = 100, message = "厂内NCR编号长度不能超过100个字符")
-    private String factoryNcrNo;
 
     /** 涉及事业部快照 JSON。 */
     private String involvedDeptJson;

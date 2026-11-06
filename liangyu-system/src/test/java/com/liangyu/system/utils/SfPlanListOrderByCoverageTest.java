@@ -29,7 +29,7 @@ class SfPlanListOrderByCoverageTest
                 "planProcessValue", "witnessPointValue", "witnessPointType", "sourcePointName",
                 "plannedWitnessDate", "noticeDays", "noticeDate", "ownerName", "sourceType", "planStatus",
                 "workAreaValue", "planFinishDate", "witnessResult", "isOverPoint", "isAb", "serialNo",
-                "witnessNoticeDate", "ncrNo", "linkedNoticeNo", "linkedWorkOrderNo", "reason", "onlineFlowFlag",
+                "witnessNoticeDate", "linkedNoticeNo", "linkedWorkOrderNo", "reason", "onlineFlowFlag",
                 "remark", "createBy", "createTime", "updateBy", "updateTime"));
         assertMapped(SfSupplierWitnessPlanOrderBy::resolve, List.of(
                 "jobNo", "projectName", "planBasis", "componentName", "planProcess", "witnessPoint",
@@ -46,7 +46,7 @@ class SfPlanListOrderByCoverageTest
         assertMapped(SfRcaReportOrderBy::resolve, List.of(
                 "reportNo", "projectName", "issueCategory", "issueLevel", "stage", "progress",
                 "compilerUserName", "compileDate", "status", "componentName", "productType", "currentNodeName",
-                "jobNo", "hasNcr", "ncrNo", "workContactNo", "problemDescription", "processName",
+                "jobNo", "workContactNo", "problemDescription", "processName",
                 "witnessPointName", "currentAssigneeName", "updateTime", "createTime", "remark", "createBy",
                 "updateBy"));
         assertMapped(SfQualityMonitorReleaseOrderBy::resolveListOrderBy, List.of(

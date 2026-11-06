@@ -195,8 +195,8 @@ class MailEnqueueServiceTest
         SysMailTask reminder = inserted.get(2);
         assertEquals(MailSourceType.BUSINESS_NOTIFICATION.getCode(), reminder.getSourceType());
         assertEquals("监造协议台账", reminder.getBusinessName());
-        assertEquals("RCA", inserted.get(3).getBusinessName());
-        assertEquals("RCA", inserted.get(4).getBusinessName());
+        assertEquals("意见整改单", inserted.get(3).getBusinessName());
+        assertEquals("意见整改单", inserted.get(4).getBusinessName());
         assertTrue(inserted.get(4).getSubject().contains("RCA-001"));
         assertTrue(inserted.get(4).getBodyHtml().contains("执行人张三已完成第2条纠正措施"));
     }

@@ -31,7 +31,6 @@ public final class SfInternalWitnessPlanOrderBy
             Map.entry("matchStatus", "p.match_status"),
             Map.entry("serialNo", "p.serial_no"),
             Map.entry("witnessNoticeDate", "p.witness_notice_date"),
-            Map.entry("ncrNo", "p.ncr_no"),
             Map.entry("linkedNoticeNo", "p.linked_notice_no"),
             Map.entry("linkedWorkOrderNo", "p.linked_work_order_no"),
             Map.entry("reason", "p.reason"),

@@ -68,7 +68,7 @@ class SfComponentPlanCurrentViewExportServiceTest
 
     @Test
     @SuppressWarnings("unchecked")
-    void importMetaRequiresProductTypeAndKeepsLegacyComponentNameHeader()
+    void importMetaAllowsMissingProductTypeAndKeepsLegacyComponentNameHeader()
     {
         Map<String, Object> meta = service.selectComponentPlanMeta();
         Map<String, Object> excel = (Map<String, Object>) meta.get("excel");
@@ -81,7 +81,7 @@ class SfComponentPlanCurrentViewExportServiceTest
             .filter(item -> "refDrawingNo".equals(item.get("field"))).findFirst().orElseThrow();
 
         assertEquals("产品类型", productType.get("label"));
-        assertEquals(true, productType.get("required"));
+        assertEquals(false, productType.get("required"));
         assertEquals("部件名称", component.get("label"));
         assertEquals(List.of("部件名称", "部件", "名称"), component.get("aliases"));
         assertEquals(false, drawing.get("required"));
@@ -196,7 +196,7 @@ class SfComponentPlanCurrentViewExportServiceTest
     }
 
     @Test
-    void missingProductTypeHeaderReturnsExplicitImportError() throws Exception
+    void missingProductTypeHeaderIsAccepted() throws Exception
     {
         byte[] workbookBytes;
         try (Workbook workbook = new XSSFWorkbook(); ByteArrayOutputStream output = new ByteArrayOutputStream())
@@ -211,11 +211,10 @@ class SfComponentPlanCurrentViewExportServiceTest
             workbookBytes = output.toByteArray();
         }
 
-        ServiceException error = assertThrows(ServiceException.class,
-            () -> org.springframework.test.util.ReflectionTestUtils.invokeMethod(service,
-                "parseImportFile", workbookBytes, List.of(), List.of()));
+        Object parsed = org.springframework.test.util.ReflectionTestUtils.invokeMethod(service,
+            "parseImportFile", workbookBytes, List.of(), List.of());
+        assertTrue(((List<?>) org.springframework.test.util.ReflectionTestUtils.getField(parsed, "errors")).isEmpty());
 
-        assertEquals("导入失败：缺少必填表头：产品类型", error.getMessage());
     }
 
     @Test

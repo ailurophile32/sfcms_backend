@@ -27,7 +27,6 @@ import org.apache.poi.ss.usermodel.DataFormatter;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
-import org.apache.poi.ss.usermodel.WorkbookFactory;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -112,13 +111,16 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
     private static final Map<String, String> MANUFACTURING_HEADER_COMMENTS = createManufacturingHeaderComments();
 
     private static final List<String> REQUIRED_MANUFACTURING_FIELDS =
-        List.of("jobNo", "processName", "planStartDate", "planFinishDate");
+        List.of("jobNo", "productionLine", "processName", "workArea", "planStartDate", "planFinishDate");
 
     private static final Set<String> MANUFACTURING_DATE_FIELDS = Set.of("planStartDate", "planFinishDate");
 
     private static final Map<String, List<String>> IMPORT_SHEETS = createImportSheets();
 
     private static final Set<String> REQUIRED_SHEET_NAMES = Set.of();
+
+    @Autowired
+    private com.liangyu.system.mapper.SfPlanImportSyncMapper planImportSyncMapper;
 
     @Autowired
     private CurrentViewExportColumnTitleResolver currentViewExportColumnTitleResolver;
@@ -203,7 +205,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
             dateStyle.cloneStyleFrom(dataStyle);
             dateStyle.setDataFormat(workbook.getCreationHelper().createDataFormat().getFormat("yyyy-MM-dd"));
 
-            Sheet sheet = workbook.createSheet(MANUFACTURING_SHEET_NAME);
+            Sheet sheet = workbook.createSheet(java.time.LocalDate.now().getMonthValue() + "月");
             sheet.setDisplayGridlines(true);
             Row header = sheet.createRow(0);
             header.setHeightInPoints(24);
@@ -248,7 +250,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
     {
         Map<String, List<String>> headers = new LinkedHashMap<>();
         headers.put("jobNo", List.of("项目工号", "工号"));
-        headers.put("productType", List.of("产品类型"));
+        headers.put("productType", List.of("产品类型", "机型路线"));
         headers.put("productionLine", List.of("部件名称", "部件", "条线"));
         headers.put("processName", List.of("工序名称", "工序", "作业计划工序"));
         headers.put("planStartDate", List.of("计划开始日期", "计划开始"));
@@ -397,6 +399,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         }
         validatePlanForSave(plan);
         assertPlanUnique(plan.getPlanCycle(), plan.getMeetingTitle(), null);
+        plan.setImportedFlag(0);
         defaultPlanCounts(plan);
         plan.setCreateBy(operName);
         int rows = dispatchPlanMapper.insertDispatchPlan(plan);
@@ -420,7 +423,9 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         }
         assertPlanNotReferenced(plan.getPlanId());
         validatePlanForSave(plan);
-        assertPlanUnique(plan.getPlanCycle(), plan.getMeetingTitle(), plan.getPlanId());
+        // 导入允许相同录入日期/标题的独立计划；其后编辑不能再次套用人工新增的唯一性限制。
+        if (!Integer.valueOf(1).equals(oldPlan.getImportedFlag()))
+            assertPlanUnique(plan.getPlanCycle(), plan.getMeetingTitle(), plan.getPlanId());
         plan.setUpdateBy(operName);
         if (plan.getDetails() == null && plan.getDeletedDetailIds() == null)
         {
@@ -1147,6 +1152,63 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         }
     }
 
+    /** 只解析、校验完整文件；rows 为内部确认流程使用，失败时保留原文件错误标注。 */
+    public Map<String, Object> prepareConfirmedImport(MultipartFile file, String planCycle, String meetingTitle)
+    {
+        validateImportFile(file);
+        SfDispatchPlan header = new SfDispatchPlan();
+        header.setPlanCycle(planCycle);
+        header.setMeetingTitle(meetingTitle);
+        header.setMeetingDate(DateUtils.getNowDate());
+        validatePlanForSave(header);
+        byte[] bytes;
+        try { bytes = file.getBytes(); }
+        catch (IOException e) { throw new ServiceException("导入文件读取失败"); }
+        ImportParseResult parsed = parseImportFile(bytes);
+        Map<String, Object> result = new java.util.LinkedHashMap<>();
+        result.put("total", parsed.totalRows);
+        if (!parsed.logErrors.isEmpty() || parsed.validRows.isEmpty())
+        {
+            result.put("failed", true);
+            result.put("success", 0);
+            result.put("failedCount", parsed.totalRows);
+            result.put("errorCount", Math.max(1, parsed.logErrors.size()));
+            result.put("errors", parsed.responseErrors);
+            result.put("errorRowCount", parsed.errorMarks.stream().map(mark -> mark.rowIndex()).distinct().count());
+            result.put("message", parsed.totalRows == 0 ? "月份工作表无可导入数据" : "数据校验失败，本批未导入");
+            attachErrorFile(result, bytes, getFileName(file), parsed.errorMarks, parsed.totalRows, 0, parsed.totalRows, 0);
+        }
+        else result.put("rows", parsed.validRows);
+        return result;
+    }
+
+    /** 确认后保存全新计划和明细，绕过日期/标题重复限制；外层统一管理业务事务。 */
+    public Map<String, Object> saveConfirmedImport(List<SfDispatchPlanDetail> details, String planCycle,
+        String meetingTitle, String fileName, String operName)
+    {
+        SfDispatchPlan plan = new SfDispatchPlan();
+        plan.setPlanCycle(planCycle.trim());
+        plan.setMeetingTitle(meetingTitle.trim());
+        plan.setMeetingDate(DateUtils.getNowDate());
+        plan.setSourceFileName(fileName);
+        plan.setImportedFlag(1);
+        plan.setCreateBy(operName);
+        plan.setDetails(details);
+        defaultPlanCounts(plan);
+        if (dispatchPlanMapper.insertDispatchPlan(plan) != 1) throw new ServiceException("计划保存失败");
+        for (int offset = 0; offset < details.size(); offset += 500)
+        {
+            List<SfDispatchPlanDetail> batch = details.subList(offset, Math.min(offset + 500, details.size()));
+            if (planImportSyncMapper.insertDispatchRows(batch, plan.getPlanId(), operName) != batch.size())
+                throw new ServiceException("计划明细未完整保存，本批已回滚");
+        }
+        dispatchPlanMapper.refreshDispatchPlanStats(plan.getPlanId(), operName);
+        Map<String, Object> result = writeImportLog(plan.getPlanId(), planCycle, meetingTitle, fileName,
+            details.size(), details.size(), 0, 0, SfDispatchImportStatus.SUCCESS.getCode(), null, List.of(), operName);
+        result.put("planId", plan.getPlanId());
+        return result;
+    }
+
     @Override
     public Map<String, Object> importDispatchPlan(MultipartFile file, String planCycle, String meetingTitle, String operName)
     {
@@ -1375,8 +1437,9 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         ImportParseResult result = new ImportParseResult();
         List<SfDictData> workAreas = importTemplateService.importDictionaryItems("dispatch", WORK_AREA_DICT);
         List<SfDictData> planProcesses = importTemplateService.importDictionaryItems("dispatch", PLAN_PROCESS_DICT);
-        try (Workbook workbook = WorkbookFactory.create(new java.io.ByteArrayInputStream(workbookBytes)))
+        try (var source = SfImportTemplateService.openImportWorkbook(workbookBytes))
         {
+            Workbook workbook = source.workbook();
             Sheet manufacturingSheet = locateManufacturingSheet(workbook);
             if (manufacturingSheet == null)
             {
@@ -1437,6 +1500,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
                 }
                 else
                 {
+                    rowResult.detail.getParams().put("importRowNumber", i + 1);
                     result.validRows.add(rowResult.detail);
                 }
             }
@@ -1480,42 +1544,16 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         }
     }
 
-    /**
-     * 按列内容定位制造作业计划工作表。
-     *
-     * 为什么不再按固定 sheet 名匹配：真实调度会文件的制造数据常放在“11月”等月份命名的工作表，
-     * sheet 名不可控。标准模板仍优先，其他文件只从可见工作表中选择符合必需表头的唯一工作表。
-     * 隐藏的辅助表可能保留旧月份数据；多张可见表均匹配时须让用户明确文件内容，避免静默选错。
-     *
-     * @param workbook 导入工作簿
-     * @return 唯一可见且含全部必需列的工作表；无则 null
-     */
+    /** 按工作簿顺序定位第一张月份 Sheet；缺失时返回明确业务错误。 */
     Sheet locateManufacturingSheet(Workbook workbook)
     {
-        Sheet exact = workbook.getSheet(MANUFACTURING_SHEET_NAME);
-        if (exact != null && !workbook.isSheetHidden(workbook.getSheetIndex(exact))
-            && !workbook.isSheetVeryHidden(workbook.getSheetIndex(exact)))
-        {
-            return exact;
-        }
-        Sheet matched = null;
+        // 业务约定：按工作簿顺序取第一张月份工作表，与录入的调度日期无关。
         for (int i = 0; i < workbook.getNumberOfSheets(); i++)
         {
-            if (workbook.isSheetHidden(i) || workbook.isSheetVeryHidden(i))
-            {
-                continue;
-            }
             Sheet sheet = workbook.getSheetAt(i);
-            if (sheet != null && findHeader(sheet) != null)
-            {
-                if (matched != null)
-                {
-                    throw new ServiceException("导入失败：多个可见工作表包含制造作业计划表头，请只保留一张待导入工作表");
-                }
-                matched = sheet;
-            }
+            if (sheet.getSheetName().trim().matches("(0?[1-9]|1[0-2])月")) return sheet;
         }
-        return matched;
+        throw new ServiceException("导入失败：缺少月份工作表（如“11月”），请上传正确的生产调度计划文件");
     }
 
     private boolean isRowBlank(Row row)
@@ -1658,6 +1696,10 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         {
             result.addError("processName", header.get("processName"), "工序不能为空");
         }
+        if (StringUtils.isBlank(detail.getProductionLine()))
+            result.addError("productionLine", header.get("productionLine"), "部件名称不能为空");
+        if (StringUtils.isBlank(detail.getWorkArea()) && !result.hasError(header.get("workArea")))
+            result.addError("workArea", header.get("workArea"), "工区不能为空");
         if (detail.getPlanStartDate() == null && !result.hasError(header.get("planStartDate")))
         {
             result.addError("planStartDate", header.get("planStartDate"), "计划开始日期不能为空");
@@ -1696,6 +1738,9 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         {
             return "";
         }
+        // 文本单元格与 DataFormatter 输出一致，避免逐格构造格式化器拖慢数千行文件。
+        if (cell.getCellType() == CellType.STRING)
+            return StringUtils.trimToEmpty(cell.getStringCellValue());
         if (ExcelUtil.isDateCell(cell))
         {
             return DateUtils.dateTime(cell.getDateCellValue());
@@ -1850,17 +1895,13 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         return StringUtils.defaultString(text).replaceAll("\\s+", "");
     }
 
+    /** 五项唯一键不包含日期；重复行在解析阶段即可标注到原始工作簿。 */
     private String buildDetailKey(SfDispatchPlanDetail detail)
     {
-        return detail.getJobNo() + "|" + StringUtils.defaultString(detail.getProductType()) + "|"
-            + StringUtils.defaultString(detail.getProductionLine()) + "|" + detail.getProcessName() + "|"
-            + dateKey(detail.getPlanStartDate()) + "|" + dateKey(detail.getPlanFinishDate()) + "|"
-            + StringUtils.defaultString(detail.getWorkArea());
-    }
-
-    private String dateKey(Date date)
-    {
-        return date == null ? "" : DateUtils.dateTime(date);
+        return com.alibaba.fastjson2.JSON.toJSONString(List.of(detail.getJobNo(),
+            StringUtils.defaultString(detail.getProductType()), StringUtils.defaultString(detail.getProductionLine()),
+            StringUtils.defaultString(detail.getProcessValue()), StringUtils.defaultString(detail.getWorkArea())).stream()
+            .map(value -> BusinessTextNormalizer.normalize(value, com.liangyu.common.enums.BusinessTextMode.COMPACT)).toList());
     }
 
     private String getFileName(MultipartFile file)

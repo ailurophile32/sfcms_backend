@@ -7,6 +7,8 @@ import com.liangyu.common.utils.StringUtils;
 import com.liangyu.common.utils.text.BusinessTextNormalizer;
 import com.liangyu.system.domain.SfDictData;
 import java.util.ArrayList;
+import java.util.AbstractList;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -91,7 +93,9 @@ public final class SfImportDictResolver
         String label = normalizeLabel(input, fieldName);
         List<SfDictData> enabled = new ArrayList<>();
         boolean disabledMatch = false;
-        for (SfDictData item : safe(candidates))
+        List<SfDictData> matches = candidates instanceof IndexedCandidates indexed && indexed.fieldName.equals(fieldName)
+            ? indexed.byLabel.getOrDefault(label, List.of()) : safe(candidates);
+        for (SfDictData item : matches)
         {
             if (item == null || !notDeleted(item)
                     || !label.equals(normalizeLabel(item.getDictLabel(), fieldName)))
@@ -120,6 +124,35 @@ public final class SfImportDictResolver
             throw new ServiceException(fieldName + "[" + label + "]已停用，请先维护数据字典");
         }
         return null;
+    }
+
+    /** 为本次导入的只读字典快照建立名称索引；保留全部同名项，仍由解析器校验停用和歧义。 */
+    public static List<SfDictData> indexCandidates(List<SfDictData> candidates, String fieldName)
+    {
+        return fieldName == null ? safe(candidates) : new IndexedCandidates(safe(candidates), fieldName);
+    }
+
+    /** 仍按 List 供既有调用方遍历；解析匹配按名称定位，避免每个 Excel 单元格重新规范化整张字典。 */
+    private static final class IndexedCandidates extends AbstractList<SfDictData>
+    {
+        private final List<SfDictData> items;
+        private final String fieldName;
+        private final Map<String, List<SfDictData>> byLabel = new HashMap<>();
+
+        private IndexedCandidates(List<SfDictData> candidates, String fieldName)
+        {
+            this.items = new ArrayList<>(candidates);
+            this.fieldName = fieldName;
+            for (SfDictData item : items)
+                if (item != null && notDeleted(item))
+                    byLabel.computeIfAbsent(normalizeLabel(item.getDictLabel(), fieldName), ignored -> new ArrayList<>()).add(item);
+        }
+
+        @Override
+        public SfDictData get(int index) { return items.get(index); }
+
+        @Override
+        public int size() { return items.size(); }
     }
 
     /**

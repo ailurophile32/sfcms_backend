@@ -737,8 +737,8 @@ class SfInternalWitnessAgreementPointOptionsTest
         plan.setPlanId(13L);
         plan.setPlanStatus(SfInternalWitnessPlanStatus.NOTICE_READY.getCode());
         List<Map<String, Object>> linkedRcas = List.of(
-                Map.of("reportId", 102L, "reportNo", "RCA-102", "ncrNo", "NCR-102"),
-                Map.of("reportId", 101L, "reportNo", "RCA-101", "ncrNo", ""));
+                Map.of("reportId", 102L, "reportNo", "RCA-102"),
+                Map.of("reportId", 101L, "reportNo", "RCA-101"));
         SysWorkflowConfigSnapshot enabled = new SysWorkflowConfigSnapshot();
         enabled.setConfigSnapshot(
                 "{\"nodes\":[{\"nodeCode\":\"SUBMIT\",\"name\":\"提交\",\"type\":0,\"signMode\":0}]}");

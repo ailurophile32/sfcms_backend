@@ -191,8 +191,8 @@ public class SfMonthlyReportDocumentService
     {
         JSONObject rca = snapshot.getJSONObject("rca");
         if (rca == null) return;
-        writer.heading("五、RCA 原因分析");
-        writer.text("本月编制 RCA " + rca.getLongValue("month") + " 份，年累计 " + rca.getLongValue("year") + " 份（按编制日期归月）。");
+        writer.heading("五、意见整改单 原因分析");
+        writer.text("本月编制 意见整改单 " + rca.getLongValue("month") + " 份，年累计 " + rca.getLongValue("year") + " 份（按编制日期归月）。");
         writer.table(new String[] { "问题归类", "数量", "占比" }, categoryRows(rca, "份"));
     }
 

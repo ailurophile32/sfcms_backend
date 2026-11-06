@@ -14,7 +14,7 @@ public enum MailType
     /** 转办后新办理人的待办。 */
     WORKFLOW_TRANSFER(1, "转办待办", Group.TODO, "待办被转办给新办理人时", true, null),
     /** RCA 组织原因分析、纠正措施协填邀请。 */
-    RCA_ASSIST(2, "RCA协填", Group.TODO, "发起或重新发起 RCA 协填邀请时", true, null),
+    RCA_ASSIST(2, "意见整改单协填", Group.TODO, "发起或重新发起 意见整改单 协填邀请时", true, null),
     /** 质量监装放行附件上传协作。 */
     ATTACHMENT_COOPERATION(3, "附件上传协作", Group.TODO, "质量监装放行邀请上传附件时", true, null),
     /** 节点进入、节点完成等流程抄送。 */
@@ -28,7 +28,7 @@ public enum MailType
     /** 流程待办进入临期阶段。 */
     TODO_DUE_SOON(8, "待办临期", Group.REMINDER, "流程待办进入临期阶段时（通知设置“待办临期提醒”启用）", true, null),
     /** 流程待办进入逾期阶段。 */
-    TODO_OVERDUE(9, "待办逾期", Group.REMINDER, "流程待办或 RCA 协填邀请进入逾期阶段时", true, null),
+    TODO_OVERDUE(9, "待办逾期", Group.REMINDER, "流程待办或 意见整改单 协填邀请进入逾期阶段时", true, null),
     /** 厂内见证计划到达提前通知日期。 */
     WITNESS_ADVANCE_INTERNAL(10, "见证提前通知", Group.REMINDER, "厂内见证计划到达提前通知日期时",
             false, SysNotificationRuleCode.WITNESS_ADVANCE_INTERNAL.name()),
@@ -45,10 +45,10 @@ public enum MailType
      * RCA 分析人员完成原因分析协填后通知当前节点办理人。它不是通知设置里的可配置规则，
      * 规则编码直接取自 SfRcaReportServiceImpl.notifyAnalysisFillCompleted 写入的 rule_code。
      */
-    RCA_ANALYSIS_FILL_COMPLETED(14, "RCA协填完成通知", Group.NOTICE, "RCA 分析人员完成原因分析协填时，通知当前节点办理人",
+    RCA_ANALYSIS_FILL_COMPLETED(14, "意见整改单协填完成通知", Group.NOTICE, "意见整改单 分析人员完成原因分析协填时，通知当前节点办理人",
             false, "RCA_ANALYSIS_FILL_COMPLETED"),
     /** 执行人本人保存使单条纠正措施变为已完成；每次再次完成独立通知当前节点办理人。 */
-    RCA_MEASURE_FILL_COMPLETED(15, "RCA纠正措施完成通知", Group.NOTICE, "RCA 执行人完成单条纠正措施时，通知当前节点办理人",
+    RCA_MEASURE_FILL_COMPLETED(15, "意见整改单纠正措施完成通知", Group.NOTICE, "意见整改单 执行人完成单条纠正措施时，通知当前节点办理人",
             false, "RCA_MEASURE_FILL_COMPLETED");
 
     private final int code;

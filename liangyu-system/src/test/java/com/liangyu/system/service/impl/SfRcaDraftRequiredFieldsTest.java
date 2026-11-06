@@ -26,6 +26,7 @@ import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.liangyu.system.domain.dto.SfRcaMeasureFillSaveRequest;
+import com.liangyu.system.domain.dto.SfRcaAnalysisFillSaveRequest;
 import com.liangyu.system.domain.dto.SfRcaMeasureExecutionAutosaveRequest;
 import com.liangyu.system.domain.SysBusinessNotification;
 import com.liangyu.system.domain.SysWorkflowInstance;
@@ -46,9 +47,38 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
+import tools.jackson.databind.json.JsonMapper;
 
 class SfRcaDraftRequiredFieldsTest
 {
+    /** 改名只替换前缀：预览不耗号，实际分配沿用原规则计数和不重置周期。 */
+    @Test
+    void renamedCodePreviewDoesNotAllocateAndNextCodeContinuesSequence()
+    {
+        var service = new SysFormCodeServiceImpl();
+        var mapper = mock(com.liangyu.system.mapper.SysFormCodeMapper.class);
+        var rule = new com.liangyu.system.domain.SysFormCode();
+        rule.setRuleId(104L);
+        rule.setTemplate("{PREFIX}-GEN-{SEQ:3}");
+        rule.setPrefix("YJZGD");
+        rule.setSeqLength(3);
+        rule.setStartSeq(1L);
+        rule.setCurrentSeq(27L);
+        rule.setCurrentPeriod("NONE");
+        rule.setResetCycle("不重置");
+        ReflectionTestUtils.setField(service, "formCodeMapper", mapper);
+        when(mapper.selectEnabledFormCodeByFormTypeForUpdate(3)).thenReturn(rule);
+
+        assertEquals("YJZGD-GEN-027", service.preview(rule));
+        assertEquals("YJZGD-GEN-027", service.preview(rule));
+        assertEquals(27L, rule.getCurrentSeq());
+        verify(mapper, never()).updateFormCode(any());
+        assertEquals("YJZGD-GEN-027", service.nextCode(3, "tester"));
+        assertEquals("YJZGD-GEN-028", service.nextCode(3, "tester"));
+        assertEquals(29L, rule.getCurrentSeq());
+        assertEquals("NONE", rule.getCurrentPeriod());
+    }
+
     @ParameterizedTest
     @CsvSource({
         "false, false, true, true, true",
@@ -149,6 +179,19 @@ class SfRcaDraftRequiredFieldsTest
         SfRcaReportServiceImpl service = new SfRcaReportServiceImpl();
         assertThrows(ServiceException.class,
                 () -> ReflectionTestUtils.invokeMethod(service, "validateMainFields", new SfRcaReport()));
+    }
+
+    @Test
+    void submitValidationAcceptsTheRemainingProblemFields()
+    {
+        SfRcaReportServiceImpl service = new SfRcaReportServiceImpl();
+        SfRcaReport report = new SfRcaReport();
+        report.setProjectName("项目A");
+        report.setIssueCategory(0);
+        report.setIssueLevel(0);
+        report.setProblemDescription("问题说明");
+
+        ReflectionTestUtils.invokeMethod(service, "validateMainFields", report);
     }
 
     @Test
@@ -298,7 +341,7 @@ class SfRcaDraftRequiredFieldsTest
         assertEquals(2, fixture.notifications.size());
         assertEquals(List.of(40L, 41L), fixture.notifications.stream().map(SysBusinessNotification::getRecipientUserId).toList());
         assertEquals(fixture.notifications.get(0).getBusinessKey(), fixture.notifications.get(1).getBusinessKey());
-        assertTrue(fixture.notifications.get(0).getContent().contains("RCA【RCA-TEST-001】执行人执行人员已完成第1条"));
+        assertTrue(fixture.notifications.get(0).getContent().contains("意见整改单【RCA-TEST-001】执行人执行人员已完成第1条"));
         JSONObject payload = JSON.parseObject(fixture.notifications.get(0).getPayloadJson());
         assertEquals("measure-1", payload.getString("rowId"));
         assertEquals(20L, payload.getLong("executorUserId"));
@@ -370,7 +413,10 @@ class SfRcaDraftRequiredFieldsTest
             SfRcaMeasureFillSaveRequest request = measureFill("", "");
             request.getMeasures().get(0).setCompletionAttachments(JSONArray.of(new JSONObject()
                     .fluentPut("fileName", "/profile/upload/rca-evidence.txt").fluentPut("name", "依据.txt")));
-            fixture.service.saveMeasureFill(1L, request, "executor", 20L);
+            // HTTP 使用 Jackson 反序列化，不能只用手工构造的 JSONObject 代替真实请求。
+            SfRcaMeasureFillSaveRequest httpRequest = JsonMapper.builder().build()
+                    .readValue(JSON.toJSONString(request), SfRcaMeasureFillSaveRequest.class);
+            fixture.service.saveMeasureFill(1L, httpRequest, "executor", 20L);
             assertEquals(2, fixture.notifications.size());
             MeasureFillFixture invalid = new MeasureFillFixture();
             request.getMeasures().get(0).getCompletionAttachments().getJSONObject(0)
@@ -378,6 +424,91 @@ class SfRcaDraftRequiredFieldsTest
             assertThrows(ServiceException.class, () -> invalid.service.saveMeasureFill(1L, request, "executor", 20L));
             assertTrue(invalid.notifications.isEmpty());
             verify(invalid.mapper, never()).updateRcaReport(any());
+        }
+        finally { new LiangYuConfig().setProfile(previousProfile); }
+    }
+
+    /** 已上传的 Word、Excel、PDF 元数据经真实 JSON 绑定后仍可在各类 RCA 附件中保存。 */
+    @ParameterizedTest
+    @CsvSource({ "doc,分析人员", "xlsx,根本原因", "pdf,完成依据" })
+    void httpAttachmentObjectsAreAccepted(String extension, String label, @TempDir Path profile) throws Exception
+    {
+        String previousProfile = LiangYuConfig.getProfile();
+        new LiangYuConfig().setProfile(profile.toString());
+        try
+        {
+            Path file = profile.resolve("upload/中文附件." + extension);
+            Files.createDirectories(file.getParent());
+            Files.writeString(file, "附件内容");
+            String resource = "/profile/upload/中文附件." + extension;
+            SfRcaAnalysisFillSaveRequest request = JsonMapper.builder().build().readValue(
+                    new JSONObject().fluentPut("attachments", JSONArray.of(new JSONObject()
+                            .fluentPut("fileName", resource).fluentPut("url", "https://untrusted.example/file")))
+                            .toJSONString(), SfRcaAnalysisFillSaveRequest.class);
+            assertFalse(request.getAttachments().get(0) instanceof JSONObject);
+            ReflectionTestUtils.invokeMethod(new SfRcaReportServiceImpl(), "validateRcaAttachments",
+                    request.getAttachments(), label);
+            assertEquals(resource, request.getAttachments().getJSONObject(0).getString("url"));
+            request.getAttachments().getJSONObject(0).put("previewFileName", "https://untrusted.example/preview.pdf");
+            assertThrows(ServiceException.class, () -> ReflectionTestUtils.invokeMethod(new SfRcaReportServiceImpl(),
+                    "validateRcaAttachments", request.getAttachments(), label));
+        }
+        finally { new LiangYuConfig().setProfile(previousProfile); }
+    }
+
+    /** 共享附件比较兼容 HTTP Map 与库存 JSONObject，并继续阻止并发覆盖和非法路径。 */
+    @Test
+    void httpSharedAttachmentSnapshotsRetainConflictProtection(@TempDir Path profile) throws Exception
+    {
+        String previousProfile = LiangYuConfig.getProfile();
+        new LiangYuConfig().setProfile(profile.toString());
+        try
+        {
+            Files.createDirectories(profile.resolve("upload"));
+            Files.writeString(profile.resolve("upload/shared.txt"), "共享附件");
+            SfRcaAnalysisFillSaveRequest request = JsonMapper.builder().build().readValue("""
+                    {"rootCauseAttachments":[{"fileName":"/profile/upload/shared.txt","name":"共享.txt"}],
+                     "originalRootCauseAttachments":[]}
+                    """, SfRcaAnalysisFillSaveRequest.class);
+            SfRcaReportServiceImpl service = new SfRcaReportServiceImpl();
+            JSONObject analysis = new JSONObject();
+            ReflectionTestUtils.invokeMethod(service, "mergeSharedAnalysisAttachments", analysis,
+                    request.getRootCauseAttachments(), request.getOriginalRootCauseAttachments());
+            assertEquals(1, analysis.getJSONArray("rootCauseAttachments").size());
+            // 原值来自 HTTP Map、当前值来自库存 JSONObject，仅 URL 不同不构成修改。
+            SfRcaAnalysisFillSaveRequest unchanged = JsonMapper.builder().build().readValue("""
+                    {"rootCauseAttachments":[{"fileName":"/profile/upload/shared.txt","name":"共享.txt","url":"client-url"}],
+                     "originalRootCauseAttachments":[{"fileName":"/profile/upload/shared.txt","name":"共享.txt"}]}
+                    """, SfRcaAnalysisFillSaveRequest.class);
+            analysis = JSON.parseObject(analysis.toJSONString());
+            ReflectionTestUtils.invokeMethod(service, "mergeSharedAnalysisAttachments", analysis,
+                    unchanged.getRootCauseAttachments(), unchanged.getOriginalRootCauseAttachments());
+            JSONObject currentAnalysis = analysis;
+            assertThrows(ServiceException.class, () -> ReflectionTestUtils.invokeMethod(service,
+                    "mergeSharedAnalysisAttachments", currentAnalysis, JSONArray.of(new JSONObject()
+                            .fluentPut("fileName", "/profile/upload/shared.txt").fluentPut("name", "他人修改.txt")), new JSONArray()));
+        }
+        finally { new LiangYuConfig().setProfile(previousProfile); }
+    }
+
+    /** 兼容 JSON 对象不等于放宽校验：畸形项、外部地址、目录穿越和不存在文件仍拒绝。 */
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {
+            "null", "1", "\"invalid\"", "[]", "{}",
+            "{\"fileName\":\"https://untrusted.example/file.txt\"}",
+            "{\"fileName\":\"/profile/upload/../file.txt\"}",
+            "{\"fileName\":\"/profile/upload/missing.txt\"}"
+    })
+    void invalidHttpAttachmentsRemainRejected(String item, @TempDir Path profile) throws Exception
+    {
+        String previousProfile = LiangYuConfig.getProfile();
+        new LiangYuConfig().setProfile(profile.toString());
+        try
+        {
+            SfRcaAnalysisFillSaveRequest request = JsonMapper.builder().build().readValue(
+                    "{\"attachments\":[" + item + "]}", SfRcaAnalysisFillSaveRequest.class);
+            assertThrows(ServiceException.class, () -> ReflectionTestUtils.invokeMethod(new SfRcaReportServiceImpl(),
+                    "validateRcaAttachments", request.getAttachments(), "分析人员"));
         }
         finally { new LiangYuConfig().setProfile(previousProfile); }
     }

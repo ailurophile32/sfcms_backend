@@ -22,7 +22,6 @@
         <result property="componentName" column="component_name"/>
         <result property="rcaReportId" column="rca_report_id"/>
         <result property="rcaNo" column="rca_no"/>
-        <result property="ncrNo" column="ncr_no"/>
         <result property="rcaStatus" column="rca_status"/>
         <result property="currentRevisionNo" column="current_revision_no"/>
         <result property="viewCount" column="view_count"/>
@@ -45,7 +44,7 @@
         d.document_id, d.document_no, d.title, d.document_type_value, d.document_type_label,
         d.business_version, d.dept_id, d.dept_name, d.publish_date, d.summary, d.content,
         d.product_type, d.plan_process, d.job_no, d.witness_point, d.work_area, d.component_name,
-        d.rca_report_id, d.rca_no, d.ncr_no, d.rca_status,
+        d.rca_report_id, d.rca_no, d.rca_status,
         d.current_revision_no, d.view_count, d.author_id, d.author_name,
         d.last_modified_by_id, d.last_modified_by_name, d.del_flag,
         d.deleted_by_id, d.deleted_by_name, d.delete_reason,
@@ -56,7 +55,7 @@
         d.document_id, d.document_no, d.title, d.document_type_value, d.document_type_label,
         d.business_version, d.dept_id, d.dept_name, d.publish_date, d.summary,
         d.product_type, d.plan_process, d.job_no, d.witness_point, d.work_area, d.component_name,
-        d.rca_report_id, d.rca_no, d.ncr_no, d.rca_status,
+        d.rca_report_id, d.rca_no, d.rca_status,
         d.current_revision_no, d.view_count, d.author_id, d.author_name,
         d.last_modified_by_id, d.last_modified_by_name, d.create_by, d.create_time,
         d.update_by, d.update_time
@@ -149,7 +148,6 @@
                                   and area_dict.dict_label like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text)))
                             or d.component_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                             or d.rca_no like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
-                            or d.ncr_no like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                             or exists (select 1 from sf_kb_document_tag t
                                 where t.document_id = d.document_id and t.del_flag = '0'
                                   and t.tag_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text)))
@@ -189,7 +187,6 @@
                     <when test="sortField == 'summary'">d.summary</when>
                     <when test="sortField == 'authorName'">d.author_name</when>
                     <when test="sortField == 'currentRevisionNo'">d.current_revision_no</when>
-                    <when test="sortField == 'ncrNo'">d.ncr_no</when>
                     <when test="sortField == 'rcaNo'">d.rca_no</when>
                     <when test="sortField == 'rcaStatus'">d.rca_status</when>
                     <when test="sortField == 'createTime'">d.create_time</when>
@@ -253,14 +250,14 @@
         insert into sf_kb_document(
             document_no, title, document_type_value, document_type_label, business_version,
             dept_id, dept_name, publish_date, summary, content, product_type, plan_process, job_no,
-            witness_point, work_area, component_name, rca_report_id, rca_no, ncr_no, rca_status,
+            witness_point, work_area, component_name, rca_report_id, rca_no, rca_status,
             current_revision_no, view_count,
             author_id, author_name, last_modified_by_id, last_modified_by_name,
             del_flag, create_by, create_time, update_by, update_time
         ) values (
             #{documentNo}, #{title}, #{documentTypeValue}, #{documentTypeLabel}, #{businessVersion},
             #{deptId}, #{deptName}, #{publishDate}, #{summary}, #{content}, #{productType}, #{planProcess}, #{jobNo},
-            #{witnessPoint}, #{workArea}, #{componentName}, #{rcaReportId}, #{rcaNo}, #{ncrNo}, #{rcaStatus},
+            #{witnessPoint}, #{workArea}, #{componentName}, #{rcaReportId}, #{rcaNo}, #{rcaStatus},
             #{currentRevisionNo}, 0,
             #{authorId}, #{authorName}, #{lastModifiedById}, #{lastModifiedByName},
             '0', #{createBy}, (date_trunc('second',clock_timestamp())::timestamp), #{updateBy}, (date_trunc('second',clock_timestamp())::timestamp)
@@ -276,7 +273,7 @@
             plan_process = #{document.planProcess},
             job_no = #{document.jobNo}, witness_point = #{document.witnessPoint}, work_area = #{document.workArea},
             component_name = #{document.componentName}, rca_report_id = #{document.rcaReportId},
-            rca_no = #{document.rcaNo}, ncr_no = #{document.ncrNo}, rca_status = #{document.rcaStatus},
+            rca_no = #{document.rcaNo}, rca_status = #{document.rcaStatus},
             current_revision_no = #{document.currentRevisionNo},
             last_modified_by_id = #{document.lastModifiedById}, last_modified_by_name = #{document.lastModifiedByName},
             update_by = #{document.updateBy}, update_time = (date_trunc('second',clock_timestamp())::timestamp)

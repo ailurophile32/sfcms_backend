@@ -26,12 +26,6 @@ public class SfWorkContactImportVo
     @Excel(name = "问题分类", comment = "必填，仅可填写：质量、技术、管理、其他。")
     private String problemCategory;
 
-    @Excel(name = "是否涉及厂内NCR", comment = "可填写：是、否；空白按否处理。")
-    private String involvesFactoryNcr;
-
-    @Excel(name = "厂内NCR编号", comment = "涉及厂内NCR时必填，长度不能超过100个字符。")
-    private String factoryNcrNo;
-
     @Excel(name = "主题", comment = "可填；空白时按项目工号生成默认主题，长度不能超过255个字符。")
     private String subject;
 

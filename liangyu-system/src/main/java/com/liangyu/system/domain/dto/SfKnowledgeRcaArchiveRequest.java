@@ -17,15 +17,12 @@ import lombok.Data;
 @Data
 public class SfKnowledgeRcaArchiveRequest
 {
-    @NotNull(message = "关联 RCA 不能为空")
+    @NotNull(message = "关联 意见整改单 不能为空")
     private Long rcaReportId;
 
     @NotBlank(message = "知识库文档标题不能为空")
     @Size(max = 200, message = "知识库文档标题长度不能超过200个字符")
     private String title;
-
-    @Size(max = 64, message = "NCR/不符合项编号长度不能超过64个字符")
-    private String ncrNo;
 
     @NotBlank(message = "摘要不能为空")
     @Size(max = 2000, message = "摘要长度不能超过2000个字符")

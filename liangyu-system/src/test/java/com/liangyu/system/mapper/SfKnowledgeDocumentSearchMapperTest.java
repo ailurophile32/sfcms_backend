@@ -58,8 +58,7 @@ class SfKnowledgeDocumentSearchMapperTest
                       document_type_value varchar(20), document_type_label varchar(100), business_version varchar(50),
                       dept_id bigint, dept_name varchar(100), publish_date date, summary varchar(500), content clob,
                       product_type varchar(100), plan_process varchar(100), job_no varchar(100), witness_point varchar(100), work_area varchar(100),
-                      component_name varchar(100), rca_report_id bigint, rca_no varchar(100), ncr_no varchar(100),
-                      rca_status varchar(20), current_revision_no int, view_count bigint, author_id bigint,
+                      component_name varchar(100), rca_report_id bigint, rca_no varchar(100), rca_status varchar(20), current_revision_no int, view_count bigint, author_id bigint,
                       author_name varchar(100), last_modified_by_id bigint, last_modified_by_name varchar(100),
                       del_flag varchar(20), create_by varchar(100), create_time timestamp,
                       update_by varchar(100), update_time timestamp)

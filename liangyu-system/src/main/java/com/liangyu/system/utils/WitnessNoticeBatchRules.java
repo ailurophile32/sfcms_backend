@@ -39,7 +39,6 @@ public final class WitnessNoticeBatchRules
         fields.put("responsibleAreaJson", "责任工区/处室");
         fields.put("reason", "原因");
         fields.put("serialNo", "序号");
-        fields.put("ncrNo", "NCR单号");
         fields.put("linkedWorkOrderNo", "关联工作单");
         fields.put("attachmentJson", "附件");
         fields.put("remark", "备注");

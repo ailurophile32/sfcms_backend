@@ -263,7 +263,7 @@ class SysMailServiceImplTest
         SysMailTask unknown = task(MailStatus.UNKNOWN);
         unknown.setMailType(MailType.RCA_ANALYSIS_FILL_COMPLETED.getCode());
         assertEquals("结果未知", unknown.getMailStatusLabel());
-        assertEquals("RCA协填完成通知", unknown.getMailTypeLabel());
+        assertEquals("意见整改单协填完成通知", unknown.getMailTypeLabel());
         assertTrue(unknown.isCanRetry() && unknown.isRetryConfirmRequired() && unknown.isCanResolve());
         assertFalse(unknown.isCanCancel());
         SysMailTask noEmail = task(MailStatus.NO_EMAIL);

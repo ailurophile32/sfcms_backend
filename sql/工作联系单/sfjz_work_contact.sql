@@ -10,8 +10,6 @@ CREATE TABLE IF NOT EXISTS `sf_work_contact` (
   `internal_plan_id` bigint DEFAULT NULL COMMENT '关联厂内见证计划ID',
   `subject` varchar(255) NOT NULL COMMENT '主题',
   `problem_category` tinyint unsigned NOT NULL COMMENT '问题分类（0质量 1技术 2管理 3其他）',
-  `involves_factory_ncr` tinyint unsigned NOT NULL DEFAULT 0 COMMENT '是否涉及厂内NCR（0否 1是）',
-  `factory_ncr_no` varchar(100) DEFAULT NULL COMMENT '厂内NCR编号',
   `involved_dept_json` text COMMENT '涉及事业部快照JSON（部门ID和名称）',
   `supervision_opinion` text NOT NULL COMMENT '监造意见',
   `feedback_attachment_json` text COMMENT '反馈附件元数据JSON',

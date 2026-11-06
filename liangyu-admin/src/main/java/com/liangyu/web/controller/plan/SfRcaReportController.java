@@ -38,7 +38,7 @@ import org.springframework.web.multipart.MultipartFile;
 public class SfRcaReportController extends BaseController
 {
     /** 按完整筛选结果或勾选 ID 导出当前可见列，沿用菜单导出权限与审计日志。 */
-    @Log(title = "RCA报告当前列表", businessType = BusinessType.EXPORT)
+    @Log(title = "意见整改单当前列表", businessType = BusinessType.EXPORT)
     @PreAuthorize("@ss.hasPermi('planManagement:rca:export')")
     @PostMapping("/export/current-view")
     public Object exportCurrentView(HttpServletResponse response,
@@ -144,14 +144,14 @@ public class SfRcaReportController extends BaseController
     { return success(rcaService.selectWorkflowHistory(reportId)); }
 
     /** 新增只产生草稿，不隐式启动工作流。 */
-    @Log(title = "RCA", businessType = BusinessType.INSERT)
+    @Log(title = "意见整改单", businessType = BusinessType.INSERT)
     @PreAuthorize("@ss.hasPermi('planManagement:rca:add')")
     @PostMapping
     public AjaxResult add(@Validated @RequestBody SfRcaReport report)
     { return success(rcaService.insertRcaReport(report, getUsername(), operatorDisplayName(), SecurityUtils.getUserId(), hasDraftSubmitPermission())); }
 
     /** 普通修改仅允许未启动流程的草稿，节点办理必须走动作接口。 */
-    @Log(title = "RCA", businessType = BusinessType.UPDATE)
+    @Log(title = "意见整改单", businessType = BusinessType.UPDATE)
     @PreAuthorize("@ss.hasPermi('planManagement:rca:edit')")
     @PutMapping
     public AjaxResult edit(@Validated @RequestBody SfRcaReport report)
@@ -164,21 +164,21 @@ public class SfRcaReportController extends BaseController
     { return success(rcaService.copyRcaReport(reportId, getUsername(), operatorDisplayName(), SecurityUtils.getUserId())); }
 
     /** 同一提交入口由服务识别协调人、分析人和措施执行人身份。 */
-    @Log(title = "RCA办理", businessType = BusinessType.UPDATE)
+    @Log(title = "意见整改单办理", businessType = BusinessType.UPDATE)
     @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).RCA.code()) or @ss.hasAnyPermi('planManagement:rca:add,planManagement:rca:edit')")
     @PostMapping("/{reportId}/submit")
     public AjaxResult submit(@PathVariable Long reportId, @RequestBody(required = false) SfRcaReport report)
     { return success(rcaService.submitRcaReport(reportId, report, getUsername(), operatorDisplayName(), SecurityUtils.getUserId(), hasDraftSubmitPermission())); }
 
     /** 当前节点真实办理人暂存当前节点表单字段，不推进流程也不写流程日志。 */
-    @Log(title = "RCA暂存", businessType = BusinessType.UPDATE)
+    @Log(title = "意见整改单暂存", businessType = BusinessType.UPDATE)
     @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).RCA.code()) or @ss.hasAnyPermi('planManagement:rca:add,planManagement:rca:edit')")
     @PostMapping("/{reportId}/draft")
     public AjaxResult draft(@PathVariable Long reportId, @RequestBody(required = false) SfRcaReport report)
     { return success(rcaService.saveRcaDraft(reportId, report, getUsername(), SecurityUtils.getUserId(), hasDraftSubmitPermission())); }
 
     /** 原因分析协填抽屉保存本人字段，不推进流程也不写流程日志。 */
-    @Log(title = "RCA原因分析协填保存", businessType = BusinessType.UPDATE)
+    @Log(title = "意见整改单原因分析协填保存", businessType = BusinessType.UPDATE)
     @PreAuthorize("@sfRcaReportServiceImpl.canSaveAnalysisFill(#reportId, T(com.liangyu.common.utils.SecurityUtils).getUserId())")
     @PostMapping("/{reportId}/analysisFill")
     public AjaxResult analysisFill(@PathVariable Long reportId,
@@ -186,7 +186,7 @@ public class SfRcaReportController extends BaseController
     { return success(rcaService.saveAnalysisFill(reportId, request, getUsername(), SecurityUtils.getUserId())); }
 
     /** 纠正措施协填抽屉保存本人措施字段，不推进流程也不写流程日志。 */
-    @Log(title = "RCA纠正措施协填保存", businessType = BusinessType.UPDATE)
+    @Log(title = "意见整改单纠正措施协填保存", businessType = BusinessType.UPDATE)
     @PreAuthorize("@sfRcaReportServiceImpl.canSaveMeasureFill(#reportId, T(com.liangyu.common.utils.SecurityUtils).getUserId())")
     @PostMapping("/{reportId}/measureFill")
     public AjaxResult measureFill(@PathVariable Long reportId,
@@ -194,7 +194,7 @@ public class SfRcaReportController extends BaseController
     { return success(rcaService.saveMeasureFill(reportId, request, getUsername(), SecurityUtils.getUserId())); }
 
     /** 兼容旧原因分析失焦保存；新前端只调用 analysisFill。 */
-    @Log(title = "RCA原因分析自动保存", businessType = BusinessType.UPDATE)
+    @Log(title = "意见整改单原因分析自动保存", businessType = BusinessType.UPDATE)
     @PreAuthorize("@sfRcaReportServiceImpl.canAutosaveAnalysis(#reportId, T(com.liangyu.common.utils.SecurityUtils).getUserId())")
     @PostMapping("/{reportId}/analysisAutosave")
     public AjaxResult analysisAutosave(@PathVariable Long reportId,
@@ -202,7 +202,7 @@ public class SfRcaReportController extends BaseController
     { return success(rcaService.autosaveAnalysis(reportId, request, getUsername(), SecurityUtils.getUserId())); }
 
     /** 兼容旧纠正措施失焦保存；新前端只调用 measureFill。 */
-    @Log(title = "RCA纠正措施自动保存", businessType = BusinessType.UPDATE)
+    @Log(title = "意见整改单纠正措施自动保存", businessType = BusinessType.UPDATE)
     @PreAuthorize("@sfRcaReportServiceImpl.canAutosaveMeasureExecution(#reportId, T(com.liangyu.common.utils.SecurityUtils).getUserId())")
     @PostMapping("/{reportId}/measureExecutionAutosave")
     public AjaxResult measureExecutionAutosave(@PathVariable Long reportId,
@@ -210,28 +210,28 @@ public class SfRcaReportController extends BaseController
     { return success(rcaService.autosaveMeasureExecution(reportId, request, getUsername(), SecurityUtils.getUserId())); }
 
     /** 分析名单只在分析节点由当前协调人保存并追加本轮真实待办。 */
-    @Log(title = "RCA邀请分析人员", businessType = BusinessType.UPDATE)
+    @Log(title = "意见整改单邀请分析人员", businessType = BusinessType.UPDATE)
     @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).RCA.code())")
     @PostMapping("/{reportId}/analysisInvitations")
     public AjaxResult analysisInvitations(@PathVariable Long reportId, @RequestBody SfRcaReport report)
     { return AjaxResult.success("分析人员邀请成功", rcaService.inviteAnalysisParticipants(reportId, report, getUsername(), SecurityUtils.getUserId())); }
 
     /** 撤回当前分析轮协填邀请，保留名单并取消待办。 */
-    @Log(title = "RCA撤回分析人员邀请", businessType = BusinessType.UPDATE)
+    @Log(title = "意见整改单撤回分析人员邀请", businessType = BusinessType.UPDATE)
     @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).RCA.code())")
     @PostMapping("/{reportId}/analysisInvitations/withdraw")
     public AjaxResult withdrawAnalysisInvitations(@PathVariable Long reportId, @RequestBody(required = false) SfRcaInvitationRequest request)
     { return AjaxResult.success("分析人员邀请已撤回", rcaService.withdrawAnalysisInvitation(reportId, request, getUsername(), SecurityUtils.getUserId())); }
 
     /** 邀请在当前会签轮次追加真实待办，重复请求不会重复建任务。 */
-    @Log(title = "RCA邀请措施执行人", businessType = BusinessType.UPDATE)
+    @Log(title = "意见整改单邀请措施执行人", businessType = BusinessType.UPDATE)
     @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).RCA.code())")
     @PostMapping("/{reportId}/measureInvitations")
     public AjaxResult measureInvitations(@PathVariable Long reportId, @RequestBody SfRcaReport report)
     { return AjaxResult.success("纠正措施执行人邀请成功", rcaService.inviteMeasureExecutors(reportId, report, getUsername(), SecurityUtils.getUserId())); }
 
     /** 撤回当前措施执行人邀请，保留责任/执行人分派并取消追加待办。 */
-    @Log(title = "RCA撤回措施执行人邀请", businessType = BusinessType.UPDATE)
+    @Log(title = "意见整改单撤回措施执行人邀请", businessType = BusinessType.UPDATE)
     @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).RCA.code())")
     @PostMapping("/{reportId}/measureInvitations/withdraw")
     public AjaxResult withdrawMeasureInvitations(@PathVariable Long reportId, @RequestBody(required = false) SfRcaInvitationRequest request)
@@ -268,14 +268,14 @@ public class SfRcaReportController extends BaseController
     { return success(rcaService.terminateRcaReport(reportId, report, getUsername(), SecurityUtils.getUserId())); }
 
     /** 导出沿用列表筛选并使用受控排序字段。 */
-    @Log(title = "RCA", businessType = BusinessType.EXPORT)
+    @Log(title = "意见整改单", businessType = BusinessType.EXPORT)
     @PreAuthorize("@ss.hasPermi('planManagement:rca:export')")
     @PostMapping("/export")
     public void export(HttpServletResponse response, SfRcaReport report)
-    { List<SfRcaReportExportVo> rows = rcaService.selectRcaReportExportList(report); new ExcelUtil<>(SfRcaReportExportVo.class).exportExcel(response, rows, "RCA报告"); }
+    { List<SfRcaReportExportVo> rows = rcaService.selectRcaReportExportList(report); new ExcelUtil<>(SfRcaReportExportVo.class).exportExcel(response, rows, "意见整改单"); }
 
     /** 导入先全批次校验，任一错误时返回保留原数据的错误工作簿。 */
-    @Log(title = "RCA", businessType = BusinessType.IMPORT)
+    @Log(title = "意见整改单", businessType = BusinessType.IMPORT)
     @PreAuthorize("@ss.hasPermi('planManagement:rca:import')")
     @PostMapping("/importData")
     public AjaxResult importData(@RequestParam("file") MultipartFile file)
@@ -287,7 +287,7 @@ public class SfRcaReportController extends BaseController
     public void importTemplate(HttpServletResponse response) { rcaService.writeImportTemplate(response); }
 
     /** 删除只做逻辑删除并阻断运行中或异常终止记录。 */
-    @Log(title = "RCA", businessType = BusinessType.DELETE)
+    @Log(title = "意见整改单", businessType = BusinessType.DELETE)
     @PreAuthorize("@ss.hasPermi('planManagement:rca:remove')")
     @DeleteMapping("/{reportIds}")
     public AjaxResult remove(@PathVariable Long[] reportIds)

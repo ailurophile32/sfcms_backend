@@ -10,7 +10,7 @@ public enum BusinessFormKey
     /** 质量监装放行。 */
     QUALITY_RELEASE(2, "质量监装放行", 155L),
     /** RCA。 */
-    RCA(3, "RCA", 156L),
+    RCA(3, "意见整改单", 156L),
     /** 见证通知管理。 */
     WITNESS_NOTICE(4, "见证通知管理", 157L),
     /** 厂内见证计划。 */

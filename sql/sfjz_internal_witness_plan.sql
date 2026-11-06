@@ -37,7 +37,6 @@ CREATE TABLE IF NOT EXISTS `sf_internal_witness_plan` (
   `reason` varchar(500) DEFAULT NULL COMMENT '原因',
   `serial_no` varchar(100) DEFAULT NULL COMMENT '关联信息：序号',
   `witness_notice_date` date DEFAULT NULL COMMENT '关联信息：见证通知日期',
-  `ncr_no` varchar(100) DEFAULT NULL COMMENT 'NCR/关联单号',
   `linked_notice_no` varchar(255) DEFAULT NULL COMMENT '关联通知单',
   `linked_work_order_no` varchar(255) DEFAULT NULL COMMENT '关联工作联系单',
   `attachment_json` text DEFAULT NULL COMMENT '附件JSON',

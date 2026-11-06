@@ -6,6 +6,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <resultMap type="com.liangyu.system.domain.SfDispatchPlan" id="SfDispatchPlanResult">
         <id     property="planId"                 column="plan_id"                  />
+        <result property="importedFlag" column="imported_flag"/>
         <result property="planCycle"              column="plan_cycle"               />
         <result property="meetingTitle"           column="meeting_title"            />
         <result property="meetingDate"             column="meeting_date"              />
@@ -40,13 +41,14 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </resultMap>
 
     <sql id="selectDispatchPlanVo">
-        select plan_id, plan_cycle, meeting_title, meeting_date, source_file_name, manufacturing_plan_count,
+        select imported_flag, plan_id, plan_cycle, meeting_title, meeting_date, source_file_name, manufacturing_plan_count,
                del_flag, create_by, create_time, update_by, update_time, remark
         from sf_dispatch_plan
     </sql>
 
     <sql id="selectDispatchPlanDetailVo">
-        select detail_id, plan_id, job_no, product_type, production_line, process_name, process_value,
+        <bind name="planDetailSource" value="'dispatch'"/>
+        select detail_id, plan_id, job_no, coalesce(nullif(product_type, ''), (select a.product_type from sf_supervision_agreement a where a.factory_job_no_capacity=sf_dispatch_plan_detail.job_no and a.del_flag='0'), '') as product_type, production_line, process_name, process_value,
                plan_start_date, plan_finish_date, witness_plan_status,
                work_area, del_flag, create_by, create_time, update_by, update_time, remark
         from sf_dispatch_plan_detail
@@ -104,11 +106,13 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <insert id="insertDispatchPlan" parameterType="com.liangyu.system.domain.SfDispatchPlan" useGeneratedKeys="true" keyProperty="planId" keyColumn="plan_id">
         insert into sf_dispatch_plan(
+            imported_flag,
             plan_cycle, meeting_title, meeting_date, source_file_name, manufacturing_plan_count, del_flag,
             <if test="remark != null">remark,</if>
             <if test="createBy != null and createBy != ''">create_by,</if>
             create_time, update_time
         ) values (
+            coalesce(#{importedFlag}, 0),
             #{planCycle}, #{meetingTitle}, #{meetingDate}, #{sourceFileName}, coalesce(#{manufacturingPlanCount}, 0), '0',
             <if test="remark != null">#{remark},</if>
             <if test="createBy != null and createBy != ''">#{createBy},</if>
@@ -159,7 +163,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                 AND job_no like (CAST('%' AS text) || CAST(#{jobNo} AS text) || CAST('%' AS text))
             </if>
             <if test="productType != null and productType != ''">
-                AND product_type like (CAST('%' AS text) || CAST(#{productType} AS text) || CAST('%' AS text))
+                AND coalesce(nullif(product_type, ''), (select a.product_type from sf_supervision_agreement a where a.factory_job_no_capacity=sf_dispatch_plan_detail.job_no and a.del_flag='0'), '') like (CAST('%' AS text) || CAST(#{productType} AS text) || CAST('%' AS text))
             </if>
             <if test="productionLine != null and productionLine != ''">
                 AND production_line like (CAST('%' AS text) || CAST(#{productionLine} AS text) || CAST('%' AS text))
@@ -176,7 +180,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="filter != null and filter != ''">
                 AND (
                     job_no like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
-                    OR product_type like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR coalesce(nullif(product_type, ''), (select a.product_type from sf_supervision_agreement a where a.factory_job_no_capacity=sf_dispatch_plan_detail.job_no and a.del_flag='0'), '') like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                     OR production_line like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                     OR process_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                     OR work_area like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
@@ -199,6 +203,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <!-- DISTINCT 只读取当前列值；分页和关键词在去重结果上执行，不加载整份明细。 -->
     <select id="selectDispatchPlanDetailFilterOptions" resultType="map">
+        <bind name="planDetailSource" value="'dispatch'"/>
         <bind name="filterColumnKey" value="params.optionColumn"/>
         SELECT value, label FROM (
             SELECT DISTINCT <include refid="com.liangyu.system.mapper.PlanDetailFilterSql.columnExpression"/> AS value,

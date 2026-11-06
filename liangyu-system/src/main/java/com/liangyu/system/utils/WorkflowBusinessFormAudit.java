@@ -75,7 +75,7 @@ public final class WorkflowBusinessFormAudit
     public static JSONObject capture(SfWorkContact contact)
     {
         JSONObject view = fields(contact, "contactScope", "jobNo", "projectName", "subject", "problemCategory",
-                "involvesFactoryNcr", "factoryNcrNo", "supervisionOpinion", "remark");
+                "supervisionOpinion", "remark");
         view.put("departments", parsed(contact.getInvolvedDeptJson()));
         view.put("feedbackAttachments", parsed(contact.getFeedbackAttachmentJson()));
         view.put("replyAttachments", parsed(contact.getBusinessReplyAttachmentJson()));
@@ -116,7 +116,7 @@ public final class WorkflowBusinessFormAudit
                 "revision:版本", "remark:备注", "data:封面信息", "modRows:文件修改记录", "processRows:工序明细",
                 "revisionRows:升版记录", "qualityRows:质量计划明细");
         labels(rules, "data.", "projectName:项目名称", "internalFileNo:质量计划内部文件编号", "coverRev:版本",
-                "coverDate:日期", "modificationObservation:修改说明", "fileNo:文件编号", "qualityPlanNo:质量计划编号",
+                "coverDate:日期", "engineeringFileCode:工程文件编码", "modificationObservation:修改说明", "fileNo:文件编号", "qualityPlanNo:质量计划编号",
                 "serialNo:流水号", "drawingNo:图号", "equipmentName:设备名称", "partName:零件名称", "supplier:供应商",
                 "materialName:物料名称", "preparationUnit:编制单位", "manufactureOrders:制造单号",
                 "applicableUnits:适用机组", "qaGrade:质保等级");
@@ -136,10 +136,9 @@ public final class WorkflowBusinessFormAudit
     private static WorkflowFormDiff.Rules contactRules()
     {
         WorkflowFormDiff.Rules rules = labels(baseRules(), "", "contactScope:联系单范围", "jobNo:工号",
-                "projectName:项目名称", "subject:主题", "problemCategory:问题类别", "involvesFactoryNcr:涉及厂内NCR",
-                "factoryNcrNo:厂内NCR编号", "supervisionOpinion:监造意见", "departments:涉及事业部", "remark:备注");
+                "projectName:项目名称", "subject:主题", "problemCategory:问题类别", "supervisionOpinion:监造意见", "departments:涉及事业部", "remark:备注");
         labels(rules, "departments[].", "deptName:事业部名称");
-        rules.ignore("departments[].deptId").format("involvesFactoryNcr", WorkflowFormDiff.yesNo());
+        rules.ignore("departments[].deptId");
         attachments(rules, "feedbackAttachments", "监造反馈附件");
         attachments(rules, "replyAttachments", "业务回复附件");
         return rules;

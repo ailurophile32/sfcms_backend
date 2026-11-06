@@ -135,7 +135,7 @@ class TableConfigurationRegistryTest
                 "planProcessValue",
                 "witnessPointValue", "witnessPointType", "sourcePointName", "plannedWitnessDate", "noticeDays", "noticeDate",
                 "ownerName", "sourceType", "planStatus", "workAreaValue", "planFinishDate",
-                "isAb", "serialNo", "witnessNoticeDate", "ncrNo", "linkedNoticeNo", "linkedWorkOrderNo",
+                "isAb", "serialNo", "witnessNoticeDate", "linkedNoticeNo", "linkedWorkOrderNo",
                 "reason", "onlineFlowFlag", "remark", "createBy", "createTime", "updateBy", "updateTime"),
                 TableConfigurationRegistry.getRegisteredColumnKeys(tableName));
         assertFalse(TableConfigurationRegistry.isRegisteredColumn(tableName, "action"));
@@ -240,7 +240,7 @@ class TableConfigurationRegistryTest
                 "system-auth-audit",
                 "system-mail-task",
                 "knowledge-base-documents",
-                "overlay-rca-duty-measures",
+                "overlay-dispatch-import-sync", "overlay-component-import-sync", "overlay-rca-duty-measures",
                 "overlay-nuclear-witness-candidates",
                 "overlay-nuclear-witness-preview",
                 "overlay-agreement-witness-candidates",
@@ -343,8 +343,7 @@ class TableConfigurationRegistryTest
                 "progress",
                 "compilerUserName",
                 "compileDate",
-                "componentName", "productType", "currentNodeName", "jobNo", "hasNcr",
-                "ncrNo", "workContactNo", "problemDescription", "processName", "witnessPointName",
+                "componentName", "productType", "currentNodeName", "jobNo", "workContactNo", "problemDescription", "processName", "witnessPointName",
                 "currentAssigneeName", "updateTime", "createTime", "remark", "createBy", "updateBy");
 
         assertEquals(expectedColumnKeys,

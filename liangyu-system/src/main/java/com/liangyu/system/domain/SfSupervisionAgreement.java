@@ -31,6 +31,15 @@ public class SfSupervisionAgreement extends BaseEntity
     @Excel(name = "台账ID", cellType = ColumnType.NUMERIC, type = Type.EXPORT)
     private Long agreementId;
 
+    /** 维护状态：0待完善草稿，1已完善；普通保存由后端确定。 */
+    private Integer maintenanceStatus;
+
+    /** 列表、详情及导出共用后端维护状态名称，普通保存完成后为已完善。 */
+    public String getMaintenanceStatusLabel()
+    {
+        return Integer.valueOf(0).equals(maintenanceStatus) ? "待完善草稿" : "已完善";
+    }
+
     /** 厂内工号及容量；允许为空（存 NULL），有值时在有效台账中全局唯一。 */
     @Excel(name = "厂内工号及容量", comment = "可填；有值时作为有效监造协议和导入覆盖的唯一识别口径，为空时每行均新增。")
     @Size(max = 100, message = "厂内工号及容量长度不能超过100个字符")

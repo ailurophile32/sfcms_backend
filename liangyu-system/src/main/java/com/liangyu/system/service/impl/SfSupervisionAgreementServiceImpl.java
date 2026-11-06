@@ -362,6 +362,8 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
         registry.put("scheduleP1", registeredColumn("scheduleP1", "排产情况（P1）", 140,
             agreement -> agreement.getScheduleP1() == null ? ""
                 : DateUtils.parseDateToStr("yyyy-MM-dd", agreement.getScheduleP1())));
+        registry.put("maintenanceStatusLabel", registeredColumn("maintenanceStatusLabel", "维护状态", 130,
+            SfSupervisionAgreement::getMaintenanceStatusLabel));
         registry.put("productType", registeredColumn("productType", "产品类型", 140,
             SfSupervisionAgreement::getProductType));
         registry.put("isNuclear", registeredColumn("isNuclear", "是否核电", 110,
@@ -453,6 +455,8 @@ public class SfSupervisionAgreementServiceImpl implements ISfSupervisionAgreemen
             case "factoryJobNoCapacity" -> Comparator.comparing(SfSupervisionAgreement::getFactoryJobNoCapacity,
                 Comparator.nullsLast(String::compareTo));
             case "scheduleP1" -> Comparator.comparing(SfSupervisionAgreement::getScheduleP1,
+                Comparator.nullsLast(Comparator.naturalOrder()));
+            case "maintenanceStatusLabel" -> Comparator.comparing(SfSupervisionAgreement::getMaintenanceStatus,
                 Comparator.nullsLast(Comparator.naturalOrder()));
             case "productType" -> Comparator.comparing(SfSupervisionAgreement::getProductType,
                 Comparator.nullsLast(String::compareTo));

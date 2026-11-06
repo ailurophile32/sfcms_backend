@@ -191,7 +191,7 @@ class SfWorkContactVisibilityMapperTest
                       contact_id bigint primary key, contact_no varchar(100), contact_scope int,
                       job_no varchar(100), project_name varchar(200), internal_plan_id bigint, subject varchar(255),
                       problem_category int, business_reply_attachment_json varchar(200),
-                      involves_factory_ncr int, factory_ncr_no varchar(100), involved_dept_json varchar(200),
+                      involved_dept_json varchar(200),
                       supervision_opinion varchar(500), feedback_attachment_json varchar(200),
                       del_flag varchar(20), revision int, create_by varchar(100), create_user_id bigint, create_time timestamp,
                       update_by varchar(100), update_user_id bigint, update_time timestamp, remark varchar(500))

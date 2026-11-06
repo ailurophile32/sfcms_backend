@@ -1739,6 +1739,13 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             }
         }
         plan.setProjectName(first(plan.getProjectName(), data.getString("projectName")));
+        // 工程文件编码只属于广核；草稿允许空，但任何写入都不能超过接口约定长度。
+        if (Integer.valueOf(TEMPLATE_CGN).equals(plan.getTemplateType()))
+        {
+            String engineeringCode = StringUtils.trimToEmpty(data.getString("engineeringFileCode"));
+            if (engineeringCode.length() > 120) throw new ServiceException("工程文件编码长度不能超过120个字符");
+            data.put("engineeringFileCode", engineeringCode);
+        }
         plan.setPlanTitle(first(plan.getPlanTitle(), data.getString("planTitle")));
         plan.setPlanNo(first(plan.getPlanNo(), data.getString("qualityPlanNo"), data.getString("internalFileNo"),
                 data.getString("internalNo"), data.getString("fileNo")));
@@ -1810,6 +1817,10 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     {
         int stage = current.getStage() == null ? STAGE_IMPORT_DISTRIBUTION : current.getStage();
         JSONObject form = readForm(candidate.getFormJson());
+        if (Integer.valueOf(TEMPLATE_CGN).equals(candidate.getTemplateType())
+                && (form.getJSONObject("data") == null
+                    || StringUtils.isBlank(form.getJSONObject("data").getString("engineeringFileCode"))))
+            throw new ServiceException("请填写工程文件编码");
         if (stage == STAGE_IMPORT_DISTRIBUTION || isBodyEditApproval(current))
         {
             validateProjectAndPlanNo(candidate);

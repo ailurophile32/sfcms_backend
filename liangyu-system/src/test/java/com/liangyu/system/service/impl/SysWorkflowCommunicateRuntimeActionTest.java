@@ -29,6 +29,7 @@ import com.liangyu.system.domain.SysWorkflowMessageRecipient;
 import com.liangyu.system.domain.SysWorkflowInstance;
 import com.liangyu.system.domain.SysWorkflowTask;
 import com.liangyu.system.domain.SysWorkflowConfig;
+import com.liangyu.system.domain.SysWorkflowConfigSnapshot;
 import com.liangyu.system.enums.WorkflowInstanceStatus;
 import com.liangyu.system.enums.BusinessFormKey;
 import com.liangyu.system.enums.WorkflowTaskStatus;
@@ -60,6 +61,175 @@ import org.springframework.test.util.ReflectionTestUtils;
 /** 沟通与驳回按冻结动作授权；覆盖协填隔离、接收人预检和流转前原子阻断。 */
 class SysWorkflowCommunicateRuntimeActionTest
 {
+    /** 七类业务共用首节点判权；数值/旧文字策略、有权/无权及空候选必须与预览、列表保持一致。 */
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1, 2, 3, 4, 5, 6})
+    void allFirstNodeUsesMenuActionPermissionAcrossBusinessForms(int formKey)
+    {
+        BusinessFormKey form = BusinessFormKey.fromCode(formKey);
+        for (Object strategy : List.of(0, "all"))
+        {
+            JSONObject config = firstNodeConfig(strategy);
+            configurePublishedFirstNode(formKey, config);
+            SysUser actor = activeUser(100L);
+            when(userMapper.selectWorkflowActionAssignees(form.legacyMenuId(), List.of("submit")))
+                    .thenReturn(List.of(actor));
+            assertTrue(service.hasFirstNodeAssignees(formKey));
+            assertTrue(service.isFirstNodeAssignee(formKey, 100L));
+            assertTrue(service.isCurrentAssignee(formKey, null, 100L));
+            assertTrue(service.isWorkflowAssignee(formKey, 100L));
+            assertFalse(service.isFirstNodeAssignee(formKey, 200L));
+            assertFalse(service.isFirstNodeAssignee(formKey, null));
+            assertTrue(service.prepareUnstartedWorkflow(formKey, 100L, false).getBooleanValue("canSubmit"));
+            assertFalse(service.prepareUnstartedWorkflow(formKey, 200L, true).getBooleanValue("canSubmit"));
+            assertThrows(ServiceException.class, () -> service.previewStartSubmit(formKey, 200L, true));
+            assertThrows(ServiceException.class, () -> service.previewSubmit(formKey, 88L, 200L));
+            if (form != BusinessFormKey.RCA)
+            {
+                assertTrue(findAction(service.selectWorkflowRuntimeActions(formKey, 88L, null, "listMore", 100L), "submit")
+                        .getBooleanValue("enabled"));
+                assertFalse(findAction(service.selectWorkflowRuntimeActions(formKey, 88L, null, "detail", 200L), "submit")
+                        .getBooleanValue("enabled"));
+            }
+            var allowed = new com.liangyu.system.domain.SfInternalWitnessPlan();
+            var denied = new com.liangyu.system.domain.SfInternalWitnessPlan();
+            service.fillWorkflowListPermissions(formKey, List.of(allowed), 100L,
+                    item -> null, item -> false, com.liangyu.system.domain.SfInternalWitnessPlan::setCanOperate);
+            service.fillWorkflowListPermissions(formKey, List.of(denied), 200L,
+                    item -> null, item -> false, com.liangyu.system.domain.SfInternalWitnessPlan::setCanOperate);
+            assertTrue(allowed.getCanOperate());
+            assertFalse(denied.getCanOperate());
+            // 新增/编辑兜底为 true 时，空候选也必须拒绝；下次查询立即反映撤权。
+            when(userMapper.selectWorkflowActionAssignees(form.legacyMenuId(), List.of("submit"))).thenReturn(List.of());
+            assertTrue(service.hasFirstNodeAssignees(formKey));
+            assertFalse(service.isFirstNodeAssignee(formKey, 100L));
+            assertFalse(service.prepareUnstartedWorkflow(formKey, 100L, true).getBooleanValue("canSubmit"));
+        }
+    }
+
+    /** 所有人不允许靠新增/编辑兜底下达；指定人员和历史无办理人草稿继续沿用原规则。 */
+    @Test
+    void issueAuthorizationKeepsExplicitAndLegacyFallbackSeparateFromAll()
+    {
+        var issue = new SfInternalWitnessPlanServiceImpl();
+        ReflectionTestUtils.setField(issue, "workflowInstanceService", service);
+        configurePublishedFirstNode(5, firstNodeConfig(0));
+        SysUser actor = activeUser(100L);
+        when(userMapper.selectWorkflowActionAssignees(158L, List.of("submit"))).thenReturn(List.of(actor));
+        ReflectionTestUtils.invokeMethod(issue, "requireCanIssue", null, 100L, false);
+        assertThrows(ServiceException.class, () -> ReflectionTestUtils.invokeMethod(issue, "requireCanIssue", null, 200L, true));
+
+        JSONObject explicit = firstNodeConfig(1);
+        explicit.getJSONArray("nodes").getJSONObject(0).put("assignees", JSONArray.parseArray("[{\"userId\":200}]"));
+        configurePublishedFirstNode(5, explicit);
+        ReflectionTestUtils.invokeMethod(issue, "requireCanIssue", null, 200L, false);
+        assertThrows(ServiceException.class, () -> ReflectionTestUtils.invokeMethod(issue, "requireCanIssue", null, 100L, true));
+        configurePublishedFirstNode(5, firstNodeConfig(1));
+        ReflectionTestUtils.invokeMethod(issue, "requireCanIssue", null, 200L, true);
+        assertThrows(ServiceException.class, () -> ReflectionTestUtils.invokeMethod(issue, "requireCanIssue", null, 200L, false));
+    }
+
+    /** 已有有效待办按实例事实办理，不因角色撤权而改写冻结任务；无待办首次提交仍须检查所有人资格。 */
+    @Test
+    void runningAllNodeKeepsPendingTaskAuthorityAndRejectsTasklessBypass()
+    {
+        SysWorkflowInstance instance = createRcaRunningInstance(1100L);
+        instance.setCurrentNodeIndex(0);
+        instance.setCurrentNodeCode("ENTRY");
+        instance.setConfigSnapshot(firstNodeConfig(0).toJSONString());
+        when(instanceMapper.selectWorkflowInstanceById(1100L)).thenReturn(instance);
+        when(instanceMapper.selectWorkflowInstanceByIdForUpdate(1100L)).thenReturn(instance);
+        when(userMapper.selectWorkflowActionAssignees(156L, List.of("submit"))).thenReturn(List.of());
+        assertFalse(findAction(service.selectWorkflowRuntimeActions(3, 88L, 1100L, "detail", 200L), "submit").getBooleanValue("enabled"));
+        assertThrows(ServiceException.class, () -> service.advanceWorkflowInstance(1100L, 0, "submit", 200L, "user200", null, "user200"));
+        verifyNoInteractions(logMapper);
+        SysWorkflowTask task = new SysWorkflowTask();
+        task.setAssigneeUserId(200L);
+        task.setNodeIndex(0);
+        task.setNodeCode("ENTRY");
+        when(taskMapper.selectPendingWorkflowTask(1100L, 1, 200L, 0, WorkflowTaskStatus.PENDING.getCode(), 1)).thenReturn(task);
+        when(taskMapper.selectPendingWorkflowTasks(1100L, 1, 0, WorkflowTaskStatus.PENDING.getCode())).thenReturn(List.of(task));
+        assertTrue(service.isCurrentAssignee(3, 1100L, 200L));
+        assertTrue(findAction(service.selectWorkflowRuntimeActions(3, 88L, 1100L, "detail", 200L), "submit").getBooleanValue("enabled"));
+    }
+
+    /** 首节点首次提交没有待办，拥有菜单流程按钮的用户仍可预览并完成实际流转。 */
+    @Test
+    void authorizedAllFirstNodeCanPreviewAndAdvanceWithoutPendingTask()
+    {
+        SysWorkflowInstance instance = createRcaRunningInstance(1101L);
+        instance.setCurrentNodeIndex(0);
+        instance.setCurrentNodeCode("ENTRY");
+        instance.setConfigSnapshot(firstNodeConfig(0).toJSONString());
+        when(instanceMapper.selectWorkflowInstanceById(1101L)).thenReturn(instance);
+        when(instanceMapper.selectWorkflowInstanceByIdForUpdate(1101L)).thenReturn(instance);
+        when(instanceMapper.selectWorkflowInstanceByBusiness(3, 88L)).thenReturn(instance);
+        SysUser actor = activeUser(100L);
+        when(userMapper.selectWorkflowActionAssignees(156L, List.of("submit"))).thenReturn(List.of(actor));
+        assertNotNull(service.previewSubmit(3, 88L, 100L));
+        verifyNoInteractions(logMapper);
+        SysWorkflowInstance completed = service.advanceWorkflowInstance(1101L, 0, "submit", 100L, "user100", null, "user100");
+        assertEquals(WorkflowInstanceStatus.COMPLETED.getCode(), completed.getInstanceStatus());
+        verify(logMapper, times(2)).insertWorkflowLog(any());
+    }
+
+    /** 见证通知生成文档的草稿分支也按所有人资格合并屏幕内容，普通编辑权限不能替代。 */
+    @Test
+    void witnessDocumentDraftHonorsAllFirstNodeInsteadOfEditFallback()
+    {
+        configurePublishedFirstNode(4, firstNodeConfig(0));
+        SysUser actor = activeUser(100L);
+        when(userMapper.selectWorkflowActionAssignees(157L, List.of("submit"))).thenReturn(List.of(actor));
+        var notices = mock(com.liangyu.system.mapper.SfWitnessNoticeMapper.class);
+        var configs = mock(com.liangyu.system.service.ISysWorkflowConfigService.class);
+        var business = new SfWitnessNoticeServiceImpl();
+        ReflectionTestUtils.setField(business, "witnessNoticeMapper", notices);
+        ReflectionTestUtils.setField(business, "workflowInstanceService", service);
+        ReflectionTestUtils.setField(business, "workflowConfigService", configs);
+        SysWorkflowConfig config = new SysWorkflowConfig();
+        config.setConfigJson(firstNodeConfig(0).toJSONString());
+        when(configs.selectWorkflowConfigList(any())).thenReturn(List.of(config));
+        var saved = new com.liangyu.system.domain.SfWitnessNotice();
+        saved.setNoticeId(1L);
+        saved.setStatus(0);
+        saved.setJobNo("SAVED");
+        when(notices.selectWitnessNoticeById(1L)).thenReturn(saved);
+        var screen = new com.liangyu.system.domain.SfWitnessNotice();
+        screen.setNoticeId(1L);
+        screen.setJobNo("SCREEN");
+        assertEquals("SCREEN", business.prepareDocumentNotice(screen, "user100", 100L, false).getJobNo());
+        assertEquals("SAVED", business.prepareDocumentNotice(screen, "user200", 200L, true).getJobNo());
+        assertEquals("SAVED", saved.getJobNo());
+        verifyNoInteractions(logMapper);
+    }
+
+    /** 只替换发布快照依赖，不启动服务或写入数据库。 */
+    private void configurePublishedFirstNode(int formKey, JSONObject json)
+    {
+        if (!org.mockito.Mockito.mockingDetails(service).isSpy()) service = org.mockito.Mockito.spy(service);
+        SysWorkflowConfig config = new SysWorkflowConfig();
+        config.setConfigId(100L);
+        config.setFormKey(formKey);
+        config.setStatus("0");
+        config.setConfigJson(json.toJSONString());
+        SysWorkflowConfigSnapshot published = new SysWorkflowConfigSnapshot();
+        published.setConfigId(100L);
+        published.setConfigSnapshot(json.toJSONString());
+        var configs = (SysWorkflowConfigMapper) ReflectionTestUtils.getField(service, "workflowConfigMapper");
+        var snapshots = (SysWorkflowConfigSnapshotMapper) ReflectionTestUtils.getField(service, "workflowConfigSnapshotMapper");
+        when(configs.selectEnabledWorkflowConfigByFormKey(formKey, null)).thenReturn(config);
+        when(snapshots.selectLatestWorkflowConfigSnapshotByFormKey(formKey)).thenReturn(published);
+        org.mockito.Mockito.doReturn(published).when(service).ensureEnabledWorkflowSnapshot(eq(formKey), any());
+    }
+
+    /** 使用真实数值节点/动作契约构造首节点和结束节点，避免借其它流程默认节点授予权限。 */
+    private JSONObject firstNodeConfig(Object strategy)
+    {
+        JSONObject config = JSONObject.parseObject("{\"nodes\":[{\"type\":0,\"nodeCode\":\"ENTRY\",\"name\":\"提交\",\"signMode\":0,\"actions\":[\"submit\"],\"assignees\":[]},{\"type\":3,\"nodeCode\":\"END\",\"name\":\"完成\"}]}");
+        config.getJSONArray("nodes").getJSONObject(0).put("operatorStrategy", strategy);
+        return config;
+    }
+
     /** 兼容旧策略只读取原配置，人员ID、顺序和历史JSON不能因编号规则变化而被改写。 */
     @Test
     void legacyOperatorStrategyKeepsOriginalHandlerConfiguration()
@@ -437,7 +607,7 @@ class SysWorkflowCommunicateRuntimeActionTest
                 List.of(400L, 500L, 600L, 700L, 800L, 600L), 400L);
         assertEquals(List.of(600L, 700L, 800L), result.getList("invalidUserIds", Long.class));
         assertTrue(result.getString("message").contains("人员600"));
-        assertTrue(result.getString("message").contains("RCA"));
+        assertTrue(result.getString("message").contains("意见整改单"));
         verifyNoInteractions(messageMapper, logMapper);
     }
 

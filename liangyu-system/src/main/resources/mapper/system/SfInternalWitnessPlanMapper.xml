@@ -47,7 +47,6 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="reason"             column="reason"              />
         <result property="serialNo"           column="serial_no"           />
         <result property="witnessNoticeDate"  column="witness_notice_date" />
-        <result property="ncrNo"              column="ncr_no"              />
         <result property="linkedNoticeNo"     column="linked_notice_no"    />
         <result property="linkedWorkOrderNo"  column="linked_work_order_no"/>
         <result property="attachmentJson"     column="attachment_json"     />
@@ -76,8 +75,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                p.owner_user_id, p.owner_name,
                p.plan_status, p.is_ab, p.is_nuclear, p.work_area_value, p.work_area_name,
                p.match_offset, p.online_flow_flag,
-               p.responsible_area_json, p.reason, p.serial_no, p.witness_notice_date, p.ncr_no,
-               p.linked_notice_no, p.linked_work_order_no, p.attachment_json, p.match_status, p.del_flag,
+               p.responsible_area_json, p.reason, p.serial_no, p.witness_notice_date, p.linked_notice_no, p.linked_work_order_no, p.attachment_json, p.match_status, p.del_flag,
                p.create_by, p.create_user_id, p.create_time,
                p.update_by, p.update_user_id, p.update_time, p.remark
         from sf_internal_witness_plan p
@@ -93,8 +91,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                p.owner_user_id, p.owner_name,
                p.plan_status, p.is_ab, p.is_nuclear, p.work_area_value, p.work_area_name,
                p.match_offset, p.online_flow_flag,
-               p.reason, p.serial_no, p.witness_notice_date, p.ncr_no,
-               p.linked_notice_no, p.linked_work_order_no, p.match_status, p.del_flag,
+               p.reason, p.serial_no, p.witness_notice_date, p.linked_notice_no, p.linked_work_order_no, p.match_status, p.del_flag,
                p.create_by, p.create_user_id, p.create_time,
                p.update_by, p.update_user_id, p.update_time, p.remark
         from sf_internal_witness_plan p
@@ -288,7 +285,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             planned_witness_date, notice_work_days, notice_date, owner_user_id, owner_name,
             plan_status, is_ab, is_nuclear, work_area_value, work_area_name,
             match_offset, online_flow_flag, responsible_area_json,
-            reason, serial_no, witness_notice_date, ncr_no, linked_notice_no, linked_work_order_no, attachment_json,
+            reason, serial_no, witness_notice_date, linked_notice_no, linked_work_order_no, attachment_json,
             match_status, del_flag, remark,
             <if test="${prefix}createBy != null and ${prefix}createBy != ''">create_by,</if>
             create_time, update_time
@@ -301,7 +298,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             #{${prefix}plannedWitnessDate}, #{${prefix}noticeDays}, #{${prefix}noticeDate}, #{${prefix}ownerUserId}, #{${prefix}ownerName},
             #{${prefix}planStatus}, #{${prefix}isAb}, #{${prefix}isNuclear}, #{${prefix}workAreaValue}, #{${prefix}workAreaName},
             #{${prefix}matchOffset}, #{${prefix}onlineFlowFlag}, #{${prefix}responsibleAreaJson},
-            #{${prefix}reason}, #{${prefix}serialNo}, #{${prefix}witnessNoticeDate}, #{${prefix}ncrNo}, #{${prefix}linkedNoticeNo}, #{${prefix}linkedWorkOrderNo}, #{${prefix}attachmentJson},
+            #{${prefix}reason}, #{${prefix}serialNo}, #{${prefix}witnessNoticeDate}, #{${prefix}linkedNoticeNo}, #{${prefix}linkedWorkOrderNo}, #{${prefix}attachmentJson},
             #{${prefix}matchStatus}, '0', #{${prefix}remark},
             <if test="${prefix}createBy != null and ${prefix}createBy != ''">#{${prefix}createBy},</if>
             (date_trunc('second',clock_timestamp())::timestamp), (date_trunc('second',clock_timestamp())::timestamp)
@@ -362,7 +359,6 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             reason = #{reason},
             serial_no = #{serialNo},
             witness_notice_date = #{witnessNoticeDate},
-            ncr_no = #{ncrNo},
             linked_notice_no = #{linkedNoticeNo},
             linked_work_order_no = #{linkedWorkOrderNo},
             attachment_json = #{attachmentJson},
@@ -537,28 +533,28 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                d.plan_id as source_plan_id,
                d.detail_id as source_detail_id,
                d.job_no,
-               d.product_type,
+               coalesce(nullif(d.product_type,''),(select a.product_type from sf_supervision_agreement a where a.del_flag='0' and a.factory_job_no_capacity=d.job_no),'') as product_type,
                d.production_line as component_name,
                d.process_value as plan_process_value,
                d.plan_start_date,
                d.plan_finish_date,
                d.work_area as work_area_value
-        from sf_dispatch_plan_detail d
-        where d.del_flag = '0'
+        from sf_dispatch_plan_detail d join sf_dispatch_plan p on p.plan_id=d.plan_id and p.del_flag='0'
+        where d.del_flag = '0' and (p.imported_flag=0 or p.plan_id=(select plan_id from sf_dispatch_plan where imported_flag=1 and del_flag='0' order by create_time desc nulls last,plan_id desc limit 1))
           and d.job_no = #{jobNo}
         union all
         select 1 as matched_plan_source_type,
                c.plan_id as source_plan_id,
                c.detail_id as source_detail_id,
                c.job_no,
-               c.product_type,
+               coalesce(nullif(c.product_type,''),(select a.product_type from sf_supervision_agreement a where a.del_flag='0' and a.factory_job_no_capacity=c.job_no),'') as product_type,
                c.component_name,
                c.process_value as plan_process_value,
                c.start_date as plan_start_date,
                c.finish_date as plan_finish_date,
                c.work_area as work_area_value
-        from sf_component_plan_detail c
-        where c.del_flag = '0'
+        from sf_component_plan_detail c join sf_component_plan p on p.plan_id=c.plan_id and p.del_flag='0'
+        where c.del_flag = '0' and (p.imported_flag=0 or p.plan_id=(select plan_id from sf_component_plan where imported_flag=1 and del_flag='0' order by create_time desc nulls last,plan_id desc limit 1))
           and c.job_no = #{jobNo}
         order by matched_plan_source_type asc NULLS FIRST, plan_finish_date asc NULLS FIRST, source_detail_id asc NULLS FIRST
     </select>

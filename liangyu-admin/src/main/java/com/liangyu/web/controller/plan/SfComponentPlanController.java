@@ -52,6 +52,9 @@ import com.liangyu.system.utils.SfBusinessListOrderBy;
 public class SfComponentPlanController extends BaseController
 {
     @Autowired
+    private com.liangyu.system.service.impl.SfPlanImportSyncService planImportSyncService;
+
+    @Autowired
     private com.liangyu.system.service.impl.PlanDetailQueryService planDetailQueryService;
 
     @Autowired
@@ -157,22 +160,42 @@ public class SfComponentPlanController extends BaseController
         return toAjax(componentPlanService.deleteComponentPlanDetailByIds(detailIds, getUsername()));
     }
 
+    /** 只读校验及差异预览；字典仍沿用逐项确认后独立保留的既有契约。 */
+    @PreAuthorize("@ss.hasPermi('planManagement:componentPlan:import')")
+    @PostMapping("/importPreview")
+    public AjaxResult importPreview(@RequestParam("file") MultipartFile file,
+            @RequestParam("planMonth") String planMonth,
+            @RequestParam(value = "confirmationToken", required = false) String confirmationToken)
+    {
+        try
+        {
+            return importDictionaryConfirmationService.execute("component", file, confirmationToken,
+                planMonth + ":" + null, getUsername(), SecurityUtils.getUserId(),
+                () -> AjaxResult.success(planImportSyncService.preview("component", file, planMonth, null)));
+        }
+        catch (ServiceException error)
+        {
+            return AjaxResult.success(planImportSyncService.validationFailure(file, error.getMessage()));
+        }
+
+    }
+
+    /** 最终确认入口必须携带文件绑定预览令牌，不能直接绕过预览写入。 */
     @Log(title = "部套件计划", businessType = BusinessType.IMPORT)
     @PreAuthorize("@ss.hasPermi('planManagement:componentPlan:import')")
     @PostMapping("/importData")
     public AjaxResult importData(@RequestParam("file") MultipartFile file,
             @RequestParam("planMonth") String planMonth,
-            @RequestParam(value = "replace", defaultValue = "false") boolean replace,
-            @RequestParam(value = "confirmationToken", required = false) String confirmationToken)
+            @RequestParam(value = "previewToken", required = false) String previewToken,
+            @RequestParam(value = "create", required = false) Boolean create,
+            @RequestParam(value = "modify", required = false) Boolean modify,
+            @RequestParam(value = "delete", required = false) Boolean delete,
+            @RequestParam(value = "confirmedActions", defaultValue = "") String confirmedActions)
     {
-        if (replace && !SecurityUtils.hasPermi("planManagement:componentPlan:remove"))
-        {
-            throw new ServiceException("清空后导入需要删除权限");
-        }
-        return importDictionaryConfirmationService.execute("component", file, confirmationToken,
-            planMonth + ":" + replace, getUsername(), SecurityUtils.getUserId(),
-            () -> AjaxResult.success("导入完成",
-                componentPlanService.importComponentPlan(file, planMonth, replace, getUsername())));
+        java.util.Map<String, Boolean> choices = new java.util.HashMap<>();
+        choices.put("create", create); choices.put("modify", modify); choices.put("delete", delete);
+        return AjaxResult.success("导入完成", planImportSyncService.confirm("component", file, planMonth, null,
+            previewToken, choices, new java.util.HashSet<>(java.util.Arrays.asList(confirmedActions.split(",")))));
     }
 
     /**

@@ -9,7 +9,6 @@ import com.liangyu.system.domain.SfDictType;
 import com.liangyu.system.mapper.SfDictTypeMapper;
 import com.liangyu.system.service.ISfDictDataService;
 import com.liangyu.system.utils.SfImportDictResolver;
-import java.io.InputStream;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -27,7 +26,6 @@ import org.apache.poi.ss.usermodel.DataFormatter;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
-import org.apache.poi.ss.usermodel.WorkbookFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -43,7 +41,7 @@ public class SfImportDictionaryConfirmationService
         "agreement", List.of(new Field("监造协议/ITP/MQCP签订情况", "agreement_status", List.of("监造协议/ITP/MQCP签订情况")),
             new Field("监理方", "supervisor_party", List.of("监理方"))),
         "component", List.of(new Field("工序名称", "plan_process", List.of("工序名称", "工序简述", "工序", "作业计划工序")),
-            new Field("工区", "work_area", List.of("工区"))),
+            new Field("工区", "work_area", List.of("工区", "生产工区"))),
         "dispatch", List.of(new Field("工序名称", "plan_process", List.of("工序名称", "工序", "作业计划工序")),
             new Field("工区", "work_area", List.of("工区", "执行工区"))),
         "supplier", List.of(new Field("工序名称", "customer_witness_process", List.of("工序名称", "工序", "作业计划工序", "作业工序")),
@@ -89,6 +87,7 @@ public class SfImportDictionaryConfirmationService
                 List<Map<String, Object>> created = new TransactionTemplate(transactionManager)
                     .execute(status -> {
                         List<Map<String, Object>> additions = createAll(current, operName);
+                        importTemplateService.clearImportDictionaryCache(menu);
                         if (!scan(menu, file).isEmpty())
                             throw new ServiceException("字典状态已变化，请重新预检完整文件");
                         return additions;
@@ -144,12 +143,14 @@ public class SfImportDictionaryConfirmationService
                 type -> importTemplateService.importDictionaryItems(menu, type));
         }
         Map<String, Pending> pending = new LinkedHashMap<>();
-        try (InputStream stream = file.getInputStream(); Workbook workbook = WorkbookFactory.create(stream))
+        try (var source = SfImportTemplateService.openImportWorkbook(file.getBytes()))
         {
+            Workbook workbook = source.workbook();
             DataFormatter formatter = new DataFormatter();
             // 生产调度文件可能把旧月份数据放在第一张隐藏表，预检必须与正式导入选择同一张表。
             Sheet sheet = "dispatch".equals(menu)
-                ? dispatchPlanService.locateManufacturingSheet(workbook) : workbook.getSheetAt(0);
+                ? dispatchPlanService.locateManufacturingSheet(workbook)
+                : "component".equals(menu) ? workbook.getSheet("部套件计划") : workbook.getSheetAt(0);
             if (sheet == null) return List.of();
             for (int headerIndex = 0; headerIndex <= Math.min(sheet.getLastRowNum(), 10); headerIndex++)
             {

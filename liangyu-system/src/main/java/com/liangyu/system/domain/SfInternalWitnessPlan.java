@@ -225,10 +225,6 @@ public class SfInternalWitnessPlan extends BaseEntity
     @JsonDeserialize(using = FlexibleDateDeserializer.class)
     private Date witnessNoticeDate;
 
-    /** NCR/关联单号 */
-    @Excel(name = "NCR/关联单号")
-    private String ncrNo;
-
     /** 关联通知单 */
     @Excel(name = "关联通知单")
     private String linkedNoticeNo;

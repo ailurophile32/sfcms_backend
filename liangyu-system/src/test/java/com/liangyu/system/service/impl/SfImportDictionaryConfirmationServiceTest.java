@@ -94,6 +94,70 @@ class SfImportDictionaryConfirmationServiceTest
         });
     }
 
+    /** 预检关闭借用句柄后仍可复用；请求结束关闭底层资源，下一请求必须重新解析。 */
+    @Test
+    void sharedImportWorkbookIsClosedAtRequestEndAndNeverReusedAcrossRequests() throws Exception
+    {
+        var first = mock(org.apache.poi.ss.usermodel.Workbook.class);
+        var second = mock(org.apache.poi.ss.usermodel.Workbook.class);
+        var attributes = new org.springframework.web.context.request.ServletRequestAttributes(new org.springframework.mock.web.MockHttpServletRequest());
+        try (var factory = Mockito.mockStatic(org.apache.poi.ss.usermodel.WorkbookFactory.class))
+        {
+            factory.when(() -> org.apache.poi.ss.usermodel.WorkbookFactory.create(any(java.io.InputStream.class)))
+                .thenReturn(first, second);
+            org.springframework.web.context.request.RequestContextHolder.setRequestAttributes(attributes);
+            try (var one = SfImportTemplateService.openImportWorkbook(new byte[]{1, 2}))
+            { org.junit.jupiter.api.Assertions.assertSame(first, one.workbook()); }
+            try (var two = SfImportTemplateService.openImportWorkbook(new byte[]{1, 2}))
+            { org.junit.jupiter.api.Assertions.assertSame(first, two.workbook()); }
+            factory.verify(() -> org.apache.poi.ss.usermodel.WorkbookFactory.create(any(java.io.InputStream.class)), times(1));
+            verify(first, never()).close();
+            attributes.requestCompleted();
+            verify(first, times(1)).close();
+            org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes();
+            try (var next = SfImportTemplateService.openImportWorkbook(new byte[]{1, 2}))
+            { org.junit.jupiter.api.Assertions.assertSame(second, next.workbook()); }
+            verify(second, times(1)).close();
+        }
+        finally
+        {
+            attributes.requestCompleted();
+            org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes();
+        }
+    }
+
+    /** 重复阶段只查一次字典；新增后及下一请求必须读取最新候选，不能跨请求沿用权限或字典。 */
+    @Test
+    void importDictionaryReuseIsLimitedToRequestAndInvalidatedAfterCreation()
+    {
+        SfImportTemplateService templates = new SfImportTemplateService();
+        var menus = mock(com.liangyu.system.mapper.SysMenuMapper.class);
+        var menu = new com.liangyu.common.core.domain.entity.SysMenu();
+        menu.setMenuId(169L); menu.setMenuType("C"); menu.setPerms("planManagement:productionSchedule:list");
+        when(menus.selectMenuList(any())).thenReturn(List.of(menu));
+        ReflectionTestUtils.setField(templates, "menuMapper", menus);
+        ReflectionTestUtils.setField(templates, "dictDataService", dictDataService);
+        when(dictDataService.selectDictDataByType(169L, "work_area"))
+            .thenReturn(List.of(dict(1L, "旧工区", "1")), List.of(dict(1L, "新工区", "2")), List.of());
+        try
+        {
+            org.springframework.web.context.request.RequestContextHolder.setRequestAttributes(
+                new org.springframework.web.context.request.ServletRequestAttributes(new org.springframework.mock.web.MockHttpServletRequest()));
+            assertEquals("旧工区", templates.importDictionaryItems("dispatch", "work_area").get(0).getDictLabel());
+            assertEquals("旧工区", templates.importDictionaryItems("dispatch", "work_area").get(0).getDictLabel());
+            verify(menus, times(1)).selectMenuList(any());
+            verify(dictDataService, times(1)).selectDictDataByType(169L, "work_area");
+            templates.clearImportDictionaryCache("dispatch");
+            assertEquals("新工区", templates.importDictionaryItems("dispatch", "work_area").get(0).getDictLabel());
+            org.springframework.web.context.request.RequestContextHolder.setRequestAttributes(
+                new org.springframework.web.context.request.ServletRequestAttributes(new org.springframework.mock.web.MockHttpServletRequest()));
+            assertTrue(templates.importDictionaryItems("dispatch", "work_area").isEmpty());
+            verify(menus, times(2)).selectMenuList(any());
+            verify(dictDataService, times(3)).selectDictDataByType(169L, "work_area");
+        }
+        finally { org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes(); }
+    }
+
     /** 新模板名称继续进入原字典预检流程，旧名称覆盖保留在既有用例中。 */
     @Test
     void renamedDictionaryColumnsArePrecheckedBeforeImport() throws Exception
@@ -266,7 +330,7 @@ class SfImportDictionaryConfirmationServiceTest
     {
         try (XSSFWorkbook workbook = new XSSFWorkbook(); ByteArrayOutputStream output = new ByteArrayOutputStream())
         {
-            Sheet sheet = workbook.createSheet("导入明细");
+            Sheet sheet = workbook.createSheet("部套件计划");
             Row header = sheet.createRow(0);
             Row data = sheet.createRow(1);
             for (int i = 0; i < headers.length; i++)
@@ -287,7 +351,7 @@ class SfImportDictionaryConfirmationServiceTest
     {
         try (XSSFWorkbook workbook = new XSSFWorkbook(); ByteArrayOutputStream output = new ByteArrayOutputStream())
         {
-            Sheet sheet = workbook.createSheet("制造作业计划");
+            Sheet sheet = workbook.createSheet("11月");
             Row header = sheet.createRow(0);
             Row data = sheet.createRow(1);
             String[] names = { "工号", "计划开始日期", "计划完工日期" };
@@ -312,7 +376,7 @@ class SfImportDictionaryConfirmationServiceTest
     {
         try (XSSFWorkbook workbook = new XSSFWorkbook(); ByteArrayOutputStream output = new ByteArrayOutputStream())
         {
-            Sheet sheet = workbook.createSheet("dispatch".equals(menu) ? "制造作业计划" : "导入明细");
+            Sheet sheet = workbook.createSheet("dispatch".equals(menu) ? "11月" : "部套件计划");
             String[] headers = { "工号", "工序", "计划开始日期", "计划完工日期", "工区" };
             String[] variants = { "转子动平衡、超速、油漆", "转子动平衡、超速，油漆" };
             Row header = sheet.createRow(0);

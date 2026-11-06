@@ -93,6 +93,7 @@ import com.liangyu.system.domain.vo.SfWorkContactCurrentViewExportRequest;
 import com.liangyu.system.domain.vo.SfWorkContactExportVo;
 import com.liangyu.system.domain.vo.SfWorkContactImportVo;
 import com.liangyu.system.enums.BusinessFormKey;
+import com.liangyu.system.enums.WorkflowOperatorStrategy;
 import com.liangyu.system.enums.SfWorkContactWorkflowStatus;
 import com.liangyu.system.enums.WorkflowInstanceStatus;
 import com.liangyu.system.enums.WorkflowNodeType;
@@ -111,7 +112,7 @@ import com.liangyu.system.utils.OptionSearchUtils;
 /**
  * 工作联系单草稿服务实现。
  *
- * 功能职责：保存或原子导入厂内联系单草稿、发起通用流程，并校验项目、NCR、涉及事业部和附件元数据。
+ * 功能职责：保存或原子导入厂内联系单草稿、发起通用流程，并校验项目、涉及事业部和附件元数据。
  * 输入：信息录入节点字段、Excel 文件和当前登录用户名。
  * 输出：草稿列表、详情、项目候选、保存结果或导入反馈。
  * 约束：流程启动与节点办理严格使用通用流程实例快照，不维护独立业务状态。
@@ -123,17 +124,13 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
     private com.liangyu.system.service.impl.SfImportTemplateService importTemplateService;
 
     /** 导入模板版本，模板表头或结构变化时提升，文件名随之变为 {业务名}导入模板_v{版本}.xlsx。 */
-    private static final int IMPORT_TEMPLATE_VERSION = 1;
+    private static final int IMPORT_TEMPLATE_VERSION = 2;
 
     /** 项目经理协调节点在工作联系单快照中的序号，其办理人按“涉及事业部”匹配。 */
     private static final int PM_NODE_INDEX = 1;
 
     private static final int FACTORY_SCOPE = 1;
     private static final int SUPPLIER_SCOPE = 0;
-
-    private static final int NO = 0;
-
-    private static final int YES = 1;
 
     private static final String IMPORT_SHEET_NAME = "工作联系单草稿";
 
@@ -148,7 +145,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
     private static final int MAX_HEADER_SCAN_ROWS = 10;
 
     /*
-     * 标准 5000 行、9 列模板的 XLSX 通常只有几十个 ZIP 条目且解压体积远低于以下阈值；
+     * 标准 5000 行、7 列模板的 XLSX 通常只有几十个 ZIP 条目且解压体积远低于以下阈值；
      * 这里保留共享字符串、样式、错误说明 Sheet 的合理余量，同时在 POI 打开前阻断压缩炸弹。
      */
     private static final int MAX_XLSX_ENTRIES = 512;
@@ -174,16 +171,14 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
     private static final String PREVIEW_TRUNCATED_SUFFIX = "…（已截断）";
 
     private static final List<String> IMPORT_HEADER_NAMES = List.of(
-        "联系单范围", "项目工号", "项目名称", "问题分类", "是否涉及厂内NCR",
-        "厂内NCR编号", "主题", "涉及事业部", "监造意见");
+        "联系单范围", "项目工号", "项目名称", "问题分类",
+        "主题", "涉及事业部", "监造意见");
 
     private static final Map<String, String> IMPORT_HEADERS = Map.of(
         "联系单范围", "contactScope",
         "项目工号", "jobNo",
         "项目名称", "projectName",
         "问题分类", "problemCategory",
-        "是否涉及厂内NCR", "involvesFactoryNcr",
-        "厂内NCR编号", "factoryNcrNo",
         "主题", "subject",
         "涉及事业部", "involvedDepartments",
         "监造意见", "supervisionOpinion");
@@ -516,8 +511,8 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         String normalizedColumn = switch (requestedColumn)
         {
             case "contactNo", "subject", "contactScope", "jobNo", "projectName", "problemCategory",
-                    "currentNode", "workflowStatus", "createBy", "createTime", "involvesFactoryNcr",
-                    "factoryNcrNo", "supervisionOpinion", "currentAssigneeName", "updateTime", "remark",
+                    "currentNode", "workflowStatus", "createBy", "createTime",
+                    "supervisionOpinion", "currentAssigneeName", "updateTime", "remark",
                     "updateBy" -> requestedColumn;
             default -> throw badRequest("当前列表不支持排序字段：" + orderByColumn);
         };
@@ -575,10 +570,6 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         registry.put("createBy", registeredColumn("createBy", "发起人", 110, SfWorkContact::getCreateBy));
         registry.put("createTime", registeredColumn("createTime", "发起时间", 180,
             contact -> formatCurrentViewDate(contact.getCreateTime())));
-        registry.put("involvesFactoryNcr", registeredColumn("involvesFactoryNcr", "是否涉及厂内NCR", 140,
-            SfWorkContact::getInvolvesFactoryNcr));
-        registry.put("factoryNcrNo", registeredColumn("factoryNcrNo", "厂内NCR编号", 170,
-            SfWorkContact::getFactoryNcrNo));
         registry.put("supervisionOpinion", registeredColumn("supervisionOpinion", "监造意见", 240,
             SfWorkContact::getSupervisionOpinion));
         registry.put("currentAssigneeName", registeredColumn("currentAssigneeName", "当前办理人", 140,
@@ -1384,7 +1375,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
     /**
      * 输出一期草稿导入模板。
      * 输入：HTTP 响应。
-     * 输出：固定九列的工作联系单草稿模板。
+     * 输出：固定七列的工作联系单草稿模板。
      * 约束：模板不包含联系单编号、附件和审计字段，项目名称仅用于同工号多候选消歧。
      */
     @Override
@@ -1874,8 +1865,6 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         String jobNo = readText(row, header.columns.get("jobNo"));
         String importedProjectName = readText(row, header.columns.get("projectName"));
         String category = readText(row, header.columns.get("problemCategory"));
-        String ncrFlag = readText(row, header.columns.get("involvesFactoryNcr"));
-        String ncrNo = readText(row, header.columns.get("factoryNcrNo"));
         String subject = readText(row, header.columns.get("subject"));
         String departments = readText(row, header.columns.get("involvedDepartments"));
         String opinion = readText(row, header.columns.get("supervisionOpinion"));
@@ -1945,26 +1934,6 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
             result.addError("problemCategory", "问题分类只能为质量、技术、管理或其他");
         }
         contact.setProblemCategory(categoryCode);
-
-        Integer ncrCode = parseYesNo(ncrFlag);
-        if (ncrCode == null)
-        {
-            result.addError("involvesFactoryNcr", "是否涉及厂内NCR只能填写是或否");
-        }
-        contact.setInvolvesFactoryNcr(ncrCode);
-        contact.setFactoryNcrNo(ncrNo);
-        if (ncrNo.length() > 100)
-        {
-            result.addError("factoryNcrNo", "厂内NCR编号长度不能超过100个字符");
-        }
-        if (Objects.equals(ncrCode, YES) && StringUtils.isBlank(ncrNo))
-        {
-            result.addError("factoryNcrNo", "涉及厂内NCR时必须填写厂内NCR编号");
-        }
-        if (Objects.equals(ncrCode, NO))
-        {
-            contact.setFactoryNcrNo("");
-        }
 
         contact.setSubject(StringUtils.defaultIfBlank(subject,
             StringUtils.isBlank(jobNo) ? "" : "关于【" + jobNo + "】的工作联系单"));
@@ -2129,19 +2098,6 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         return StringUtils.defaultString(text).replaceAll("\\s+", "");
     }
 
-    private Integer parseYesNo(String text)
-    {
-        // “是否涉及厂内NCR”是可选导入值，空白按页面默认值“否”处理。
-        if (StringUtils.isBlank(text) || "否".equals(text))
-        {
-            return NO;
-        }
-        if ("是".equals(text))
-        {
-            return YES;
-        }
-        return null;
-    }
 
     private String columnName(String columnKey)
     {
@@ -2416,8 +2372,6 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         target.setProjectName(source.getProjectName());
         target.setSubject(source.getSubject());
         target.setProblemCategory(source.getProblemCategory());
-        target.setInvolvesFactoryNcr(source.getInvolvesFactoryNcr());
-        target.setFactoryNcrNo(source.getFactoryNcrNo());
         target.setInvolvedDeptIds(source.getInvolvedDeptIds());
         target.setSupervisionOpinion(source.getSupervisionOpinion());
         target.setFeedbackAttachmentJson(source.getFeedbackAttachmentJson());
@@ -2504,10 +2458,6 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         {
             throw new ServiceException("监造意见不能为空");
         }
-        if (Objects.equals(contact.getInvolvesFactoryNcr(), YES) && StringUtils.isBlank(contact.getFactoryNcrNo()))
-        {
-            throw new ServiceException("涉及厂内NCR时必须填写厂内NCR编号");
-        }
         if (StringUtils.isBlank(contact.getJobNo()) || StringUtils.isBlank(contact.getProjectName()))
         {
             throw new ServiceException(Objects.equals(contact.getContactScope(), SUPPLIER_SCOPE)
@@ -2528,7 +2478,6 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         contact.setJobNo(StringUtils.trimToEmpty(contact.getJobNo()));
         contact.setProjectName(StringUtils.trimToEmpty(contact.getProjectName()));
         contact.setSubject(StringUtils.trimToEmpty(contact.getSubject()));
-        contact.setFactoryNcrNo(StringUtils.trimToEmpty(contact.getFactoryNcrNo()));
         contact.setSupervisionOpinion(StringUtils.trimToEmpty(contact.getSupervisionOpinion()));
     }
 
@@ -2543,7 +2492,6 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         validateDraftTextLength(contact.getJobNo(), 100, "项目工号");
         validateDraftTextLength(contact.getProjectName(), 200, "项目名称");
         validateDraftTextLength(contact.getSubject(), 255, "主题");
-        validateDraftTextLength(contact.getFactoryNcrNo(), 100, "厂内NCR编号");
         validateDraftTextLength(contact.getSupervisionOpinion(), 4000, "监造意见");
     }
 
@@ -2577,14 +2525,6 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         if (contact.getProblemCategory() == null || contact.getProblemCategory() < 0 || contact.getProblemCategory() > 3)
         {
             throw new ServiceException("问题分类只能为质量、技术、管理或其他");
-        }
-        if (!Objects.equals(contact.getInvolvesFactoryNcr(), NO) && !Objects.equals(contact.getInvolvesFactoryNcr(), YES))
-        {
-            throw new ServiceException("是否涉及厂内NCR只能为是或否");
-        }
-        if (Objects.equals(contact.getInvolvesFactoryNcr(), NO))
-        {
-            contact.setFactoryNcrNo("");
         }
     }
 
@@ -3251,6 +3191,9 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
 
     private boolean nodeHasAssignees(JSONObject node)
     {
+        // 所有人虽不保存具体名单，仍须校验菜单流程按钮资格，不能视作无限制发起。
+        if (node != null && node.get("operatorStrategy") != null
+                && WorkflowOperatorStrategy.fromValue(node.get("operatorStrategy")) == WorkflowOperatorStrategy.ALL) return true;
         JSONArray assignees = node == null ? null : node.getJSONArray("assignees");
         return assignees != null && !assignees.isEmpty();
     }

@@ -1,5 +1,8 @@
 package com.liangyu.system.service.impl;
 
+import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
 import com.liangyu.common.utils.poi.CurrentViewExcelExporter.Column;
 import com.liangyu.common.utils.poi.CurrentViewExcelExporter;
 import com.liangyu.system.domain.vo.SfDocumentArchiveCurrentViewExportRequest;
@@ -27,17 +30,23 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.net.URLEncoder;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryNotEmptyException;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import com.liangyu.system.utils.SfDocumentArchiveOrderBy;
 import java.util.Arrays;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -46,8 +55,12 @@ import java.util.stream.Collectors;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import org.apache.commons.io.FilenameUtils;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 
 /**
@@ -59,6 +72,8 @@ import org.springframework.web.multipart.MultipartFile;
 @Service
 public class SfDocumentArchiveServiceImpl implements ISfDocumentArchiveService
 {
+    private static final Logger LOG = LoggerFactory.getLogger(SfDocumentArchiveServiceImpl.class);
+
     @org.springframework.beans.factory.annotation.Autowired
     private SelectedCurrentViewExportSupport currentViewExport;
 
@@ -247,7 +262,7 @@ public class SfDocumentArchiveServiceImpl implements ISfDocumentArchiveService
     }
 
     /**
-     * 创建资料包必须在一个事务中完成主表和目录写入；唯一键兜底并发重复创建。
+     * 按来源计划逐点复制独立附件，主表、目录及附件在同一事务内保存；失败清理本次副本。
      */
     @Override
     @Transactional
@@ -276,15 +291,202 @@ public class SfDocumentArchiveServiceImpl implements ISfDocumentArchiveService
 
         SfDocumentArchivePackage archivePackage = buildPackage(selectedPlan, sourceRows, username);
         archiveMapper.insertPackage(archivePackage);
+        List<Path> createdPaths = new ArrayList<>();
+        registerCreationRollback(createdPaths);
         Map<String, String> witnessPointLabels = witnessPointLabels();
         Map<String, String> planProcessLabels = planProcessLabels();
         for (int index = 0; index < sourceRows.size(); index++)
         {
-            archiveMapper.insertPoint(buildPoint(archivePackage.getPackageId(), sourceRows.get(index), index,
-                    username, witnessPointLabels, planProcessLabels));
+            SfInternalWitnessPlan source = sourceRows.get(index);
+            SfDocumentArchivePoint point = buildPoint(archivePackage.getPackageId(), source, index,
+                    username, witnessPointLabels, planProcessLabels);
+            archiveMapper.insertPoint(point);
+            copyPlanAttachments(archivePackage, point, source, actorId, username, displayName, createdPaths);
+            archiveMapper.recalculatePoint(point.getPointId());
         }
         archiveMapper.recalculatePackage(archivePackage.getPackageId());
         return selectPackageById(archivePackage.getPackageId());
+    }
+
+    /** 文件不随数据库自动回滚；包括提交失败在内，仅清理本事务实际新建的文件和目录。 */
+    private void registerCreationRollback(List<Path> createdPaths)
+    {
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization()
+        {
+            @Override
+            public void afterCompletion(int status)
+            {
+                if (status == STATUS_COMMITTED)
+                {
+                    return;
+                }
+                for (int index = createdPaths.size() - 1; index >= 0; index--)
+                {
+                    Path path = createdPaths.get(index);
+                    try
+                    {
+                        Files.deleteIfExists(path);
+                    }
+                    catch (DirectoryNotEmptyException ignored)
+                    {
+                        // 共用的归档根目录可能已被其它资料包使用，只清理仍为空的目录。
+                    }
+                    catch (IOException exception)
+                    {
+                        LOG.error("资料包创建失败，归档副本清理失败：{}", path, exception);
+                    }
+                }
+            }
+        });
+    }
+
+    /** 以计划行 ID 对应归档点；附件只能成为独立归档副本，不能引用或删除计划原件。 */
+    private void copyPlanAttachments(SfDocumentArchivePackage archivePackage, SfDocumentArchivePoint point,
+            SfInternalWitnessPlan source, Long actorId, String username, String displayName, List<Path> createdPaths)
+    {
+        if (trimToNull(source.getAttachmentJson()) == null)
+        {
+            return;
+        }
+        String attachmentName = "附件清单";
+        try
+        {
+            Object parsed = JSON.parse(source.getAttachmentJson());
+            if (!(parsed instanceof JSONArray items))
+            {
+                throw new ServiceException("附件数据不是有效的列表");
+            }
+            Set<String> names = new HashSet<>();
+            for (int index = 0; index < items.size(); index++)
+            {
+                attachmentName = "第 " + (index + 1) + " 项附件";
+                if (!(items.get(index) instanceof JSONObject item))
+                {
+                    throw new ServiceException("附件数据异常");
+                }
+                attachmentName = firstNotBlank(item.getString("originalFilename"), item.getString("name"));
+                if (attachmentName.isEmpty() || !attachmentName.equals(FilenameUtils.getName(attachmentName))
+                        || attachmentName.contains("..")
+                        || attachmentName.length() > FileUploadUtils.DEFAULT_FILE_NAME_LENGTH)
+                {
+                    throw new ServiceException("附件原文件名不合法");
+                }
+                if (!names.add(attachmentName.toLowerCase(Locale.ROOT)))
+                {
+                    throw new ServiceException(DUPLICATE_ARCHIVE_ATTACHMENT_MESSAGE);
+                }
+                Path original = planAttachmentPath(firstNotBlank(item.getString("fileName"), item.getString("url")));
+                if (!Files.isRegularFile(original))
+                {
+                    throw new ServiceException("来源附件原件不存在");
+                }
+                Path directory = Path.of(archiveUploadDirectory(archivePackage, point)).toAbsolutePath().normalize();
+                Path target = directory.resolve(attachmentName).normalize();
+                SfDocumentArchiveAttachment request = new SfDocumentArchiveAttachment();
+                request.setOriginalName(attachmentName);
+                request.setStorageName(archiveResourceName(target));
+                request.setMimeType(firstNotBlank(Files.probeContentType(original)));
+                SfDocumentArchiveAttachment attachment = buildAttachment(archivePackage.getPackageId(),
+                        point.getPointId(), SfDocumentArchiveAttachmentCategory.WITNESS_POINT.getCode(), request,
+                        actorId, username, displayName);
+                copyPlanFile(original, target, createdPaths);
+                attachment.setFileSize(Files.size(target));
+                String previewResource = trimToNull(item.getString("previewFileName"));
+                if (previewResource != null)
+                {
+                    Path preview = planAttachmentPath(previewResource);
+                    // 预览为可选副本；历史预览缺失时仍可使用已归档的原件。
+                    if (Files.isRegularFile(preview))
+                    {
+                        Path previewTarget = directory.resolve("_preview").resolve(attachmentName);
+                        copyPlanFile(preview, previewTarget, createdPaths);
+                        attachment.setPreviewFileName(archiveResourceName(previewTarget));
+                    }
+                }
+                archiveMapper.insertAttachment(attachment);
+            }
+        }
+        catch (IOException | RuntimeException exception)
+        {
+            throw new ServiceException("来源计划 " + source.getPlanId() + " 的附件「" + attachmentName
+                    + "」归档失败：" + exception.getMessage());
+        }
+    }
+
+    /** 兼容旧附件的 URL 字段，但只解析本地 profile 路径，禁止联网及越界访问（含符号链接）。 */
+    private Path planAttachmentPath(String resource) throws IOException
+    {
+        String normalized = trimToEmpty(resource).replace('\\', '/');
+        if (normalized.startsWith("http://") || normalized.startsWith("https://"))
+        {
+            normalized = URI.create(normalized).getPath();
+        }
+        if (normalized == null || !normalized.startsWith(Constants.RESOURCE_PREFIX + "/"))
+        {
+            throw new ServiceException("来源附件路径不合法");
+        }
+        Path profile = Path.of(LiangYuConfig.getProfile()).toAbsolutePath().normalize();
+        Path path = profile.resolve(normalized.substring((Constants.RESOURCE_PREFIX + "/").length())).normalize();
+        Path existing = path;
+        while (!Files.exists(existing) && existing.getParent() != null)
+        {
+            existing = existing.getParent();
+        }
+        if (!path.startsWith(profile) || !existing.toRealPath().startsWith(profile.toRealPath()))
+        {
+            throw new ServiceException("来源附件路径不在本地存储目录内");
+        }
+        return path;
+    }
+
+    /** 原名和现有归档目录保持一致，不依赖平台路径分隔符生成资源 URL。 */
+    private String archiveResourceName(Path target)
+    {
+        Path profile = Path.of(LiangYuConfig.getProfile()).toAbsolutePath().normalize();
+        if (!target.startsWith(profile.resolve(ARCHIVE_UPLOAD_DIR)))
+        {
+            throw new ServiceException("资料归档附件目录不合法");
+        }
+        return Constants.RESOURCE_PREFIX + "/" + profile.relativize(target).toString().replace('\\', '/');
+    }
+
+    /** 排他创建目标后即记录所有权，流式复制中途失败也能清理残留，绝不覆盖已有文件。 */
+    private void copyPlanFile(Path source, Path target, List<Path> createdPaths) throws IOException
+    {
+        Path profile = Path.of(LiangYuConfig.getProfile()).toRealPath();
+        List<Path> missingDirectories = new ArrayList<>();
+        Path ancestor = target.getParent();
+        while (!Files.exists(ancestor))
+        {
+            missingDirectories.add(ancestor);
+            ancestor = ancestor.getParent();
+        }
+        if (!ancestor.toRealPath().startsWith(profile))
+        {
+            throw new ServiceException("资料归档附件目录不在本地存储目录内");
+        }
+        for (int index = missingDirectories.size() - 1; index >= 0; index--)
+        {
+            Path directory = missingDirectories.get(index);
+            try
+            {
+                Files.createDirectory(directory);
+                createdPaths.add(directory);
+            }
+            catch (FileAlreadyExistsException exception)
+            {
+                // 不同工号可能同时首次创建共用根目录，复用合法目录但不将其计为本次资产。
+                if (!Files.isDirectory(directory) || !directory.toRealPath().startsWith(profile))
+                {
+                    throw exception;
+                }
+            }
+        }
+        try (var output = Files.newOutputStream(target, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE))
+        {
+            createdPaths.add(target);
+            Files.copy(source, output);
+        }
     }
 
     @Override

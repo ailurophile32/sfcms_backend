@@ -54,6 +54,7 @@ import com.liangyu.system.domain.dto.SfInternalWitnessPlanIssueRequest;
 import com.liangyu.system.domain.vo.CurrentViewExportScope;
 import com.liangyu.system.domain.vo.ExportViewColumn;
 import com.liangyu.system.enums.BusinessFormKey;
+import com.liangyu.system.enums.WorkflowOperatorStrategy;
 import com.liangyu.system.enums.BusinessYesNo;
 import com.liangyu.system.domain.vo.SfInternalWitnessBackTemplateResult;
 import com.liangyu.system.domain.vo.SfInternalWitnessPlanCurrentViewExportRequest;
@@ -474,7 +475,6 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         registry.put("serialNo", registeredColumn("serialNo", "序号", 100, SfInternalWitnessPlan::getSerialNo));
         registry.put("witnessNoticeDate", registeredColumn("witnessNoticeDate", "见证通知日期", 150,
             plan -> formatExportDate(plan.getWitnessNoticeDate())));
-        registry.put("ncrNo", registeredColumn("ncrNo", "NCR编号", 160, SfInternalWitnessPlan::getNcrNo));
         registry.put("linkedNoticeNo", registeredColumn("linkedNoticeNo", "关联通知单号", 180,
             SfInternalWitnessPlan::getLinkedNoticeNo));
         registry.put("linkedWorkOrderNo", registeredColumn("linkedWorkOrderNo", "关联工作联系单", 180,
@@ -575,8 +575,6 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
                 Comparator.nullsLast(String::compareTo));
             case "witnessNoticeDate" -> Comparator.comparing(SfInternalWitnessPlan::getWitnessNoticeDate,
                 Comparator.nullsLast(Date::compareTo));
-            case "ncrNo" -> Comparator.comparing(SfInternalWitnessPlan::getNcrNo,
-                Comparator.nullsLast(String::compareTo));
             case "linkedNoticeNo" -> Comparator.comparing(SfInternalWitnessPlan::getLinkedNoticeNo,
                 Comparator.nullsLast(String::compareTo));
             case "linkedWorkOrderNo" -> Comparator.comparing(SfInternalWitnessPlan::getLinkedWorkOrderNo,
@@ -2333,7 +2331,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
 
     private void requireCanIssue(SysWorkflowInstance instance, Long userId, boolean hasDraftSubmitPermission)
     {
-        // 首节点配置了明确办理人时只认流程身份；未配置时才兼容新增/编辑菜单权限。
+        // 首节点明确人员或所有人策略均由流程判权；仅旧无办理人配置兼容新增/编辑权限。
         if (userId == null)
         {
             throw new ServiceException("当前用户没有办理人权限，不能下达");
@@ -2558,7 +2556,11 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         {
             return false;
         }
-        JSONArray assignees = nodes.getJSONObject(0).getJSONArray("assignees");
+        JSONObject first = nodes.getJSONObject(0);
+        // 元数据与首节点办理判权一致，所有人的空快照名单不代表未配置授权。
+        if (first.get("operatorStrategy") != null
+                && WorkflowOperatorStrategy.fromValue(first.get("operatorStrategy")) == WorkflowOperatorStrategy.ALL) return true;
+        JSONArray assignees = first.getJSONArray("assignees");
         return assignees != null && !assignees.isEmpty();
     }
 

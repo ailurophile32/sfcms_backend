@@ -71,22 +71,27 @@ class ExcelUtilBusinessTextNormalizationTest
             .importExcel(new ByteArrayInputStream(duplicate)));
     }
 
-    /** RCA旧文件的报告编号、制造工号、部组件名称仍解析为原业务字段。 */
+    /** 新名称和历史两种表头均导入同一字段，旧单号和原文件表头保持不变。 */
     @Test
     void rcaLegacyHeadersKeepProjectAndPartSnapshots() throws Exception
     {
-        byte[] bytes = workbookBytes(new String[] { "报告编号", "制造工号", "部组件名称", "产品类型" },
-            new String[] { "RCA-001", "000123", "转子", "汽轮机" });
-        var row = new ExcelUtil<>(com.liangyu.system.domain.vo.SfRcaReportExportVo.class)
-            .importExcel(new ByteArrayInputStream(bytes)).get(0);
-        assertEquals("RCA-001", row.getReportNo());
-        assertEquals("000123", row.getJobNo());
-        assertEquals("转子", row.getComponentName());
-        assertEquals("汽轮机", row.getProductType());
-        try (Workbook workbook = org.apache.poi.ss.usermodel.WorkbookFactory.create(new ByteArrayInputStream(bytes)))
+        for (String header : List.of("意见整改单编号", "RCA编号", "报告编号"))
         {
-            assertEquals("报告编号", workbook.getSheetAt(0).getRow(0).getCell(0).getStringCellValue());
+            byte[] bytes = workbookBytes(new String[] { header, "制造工号", "部组件名称", "产品类型" },
+                new String[] { "RCA-001", "000123", "转子", "汽轮机" });
+            var row = new ExcelUtil<>(com.liangyu.system.domain.vo.SfRcaReportExportVo.class)
+                .importExcel(new ByteArrayInputStream(bytes)).get(0);
+            assertEquals("RCA-001", row.getReportNo());
+            assertEquals("000123", row.getJobNo());
+            assertEquals("转子", row.getComponentName());
+            assertEquals("汽轮机", row.getProductType());
+            try (Workbook workbook = org.apache.poi.ss.usermodel.WorkbookFactory.create(new ByteArrayInputStream(bytes)))
+            {
+                assertEquals(header, workbook.getSheetAt(0).getRow(0).getCell(0).getStringCellValue());
+            }
         }
+        assertEquals("意见整改单编号", com.liangyu.system.domain.vo.SfRcaReportExportVo.class
+            .getDeclaredField("reportNo").getAnnotation(Excel.class).name());
     }
 
     /** Word仍使用原模板和部件快照，只统一可见字段标签。 */

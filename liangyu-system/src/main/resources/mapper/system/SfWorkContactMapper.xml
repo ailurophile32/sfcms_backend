@@ -11,8 +11,6 @@
         <result property="internalPlanId" column="internal_plan_id" />
         <result property="subject" column="subject" />
         <result property="problemCategory" column="problem_category" />
-        <result property="involvesFactoryNcr" column="involves_factory_ncr" />
-        <result property="factoryNcrNo" column="factory_ncr_no" />
         <result property="involvedDeptJson" column="involved_dept_json" />
         <result property="supervisionOpinion" column="supervision_opinion" />
         <result property="feedbackAttachmentJson" column="feedback_attachment_json" />
@@ -41,7 +39,7 @@
 
     <sql id="selectWorkContactVo">
         select c.contact_id, c.contact_no, c.contact_scope, c.job_no, c.project_name, c.internal_plan_id, c.subject,
-               c.problem_category, c.involves_factory_ncr, c.factory_ncr_no, c.involved_dept_json,
+               c.problem_category, c.involved_dept_json,
                c.supervision_opinion, c.feedback_attachment_json, c.business_reply_attachment_json,
                c.del_flag, c.revision,
                c.create_by, c.create_user_id, c.create_time,
@@ -51,8 +49,7 @@
 
     <sql id="selectWorkContactListVo">
         select c.contact_id, c.contact_no, c.contact_scope, c.job_no, c.project_name, c.internal_plan_id, c.subject,
-               c.problem_category, c.involves_factory_ncr, c.factory_ncr_no,
-               <if test="params.exportSummary != true">
+               c.problem_category, <if test="params.exportSummary != true">
                    c.involved_dept_json, c.supervision_opinion, c.feedback_attachment_json,
                </if>
                c.del_flag, c.revision,
@@ -262,8 +259,6 @@
             <when test="params.exportOrderByColumn == 'workflowStatus'">workflow_status</when>
             <when test="params.exportOrderByColumn == 'createBy'">c.create_by</when>
             <when test="params.exportOrderByColumn == 'createTime'">c.create_time</when>
-            <when test="params.exportOrderByColumn == 'involvesFactoryNcr'">c.involves_factory_ncr</when>
-            <when test="params.exportOrderByColumn == 'factoryNcrNo'">c.factory_ncr_no</when>
             <when test="params.exportOrderByColumn == 'supervisionOpinion'">c.supervision_opinion</when>
             <when test="params.exportOrderByColumn == 'currentAssigneeName'">i.current_assignee_name</when>
             <when test="params.exportOrderByColumn == 'updateTime'">c.update_time</when>
@@ -304,14 +299,14 @@
 
     <sql id="draftInsertColumns">
             contact_no, contact_scope, job_no, project_name, internal_plan_id, subject, problem_category,
-            involves_factory_ncr, factory_ncr_no, involved_dept_json, supervision_opinion,
+            involved_dept_json, supervision_opinion,
             feedback_attachment_json, del_flag, revision, remark, create_by, create_time, update_by, update_time
     </sql>
 
     <insert id="insertWorkContact" parameterType="com.liangyu.system.domain.SfWorkContact" useGeneratedKeys="true" keyProperty="contactId" keyColumn="contact_id">
         insert into sf_work_contact(<include refid="draftInsertColumns"/>) values (
             #{contactNo}, #{contactScope}, #{jobNo}, #{projectName}, #{internalPlanId}, #{subject}, #{problemCategory},
-            #{involvesFactoryNcr}, #{factoryNcrNo}, #{involvedDeptJson}, #{supervisionOpinion},
+            #{involvedDeptJson}, #{supervisionOpinion},
             #{feedbackAttachmentJson}, #{delFlag}, #{revision}, #{remark}, #{createBy}, (date_trunc('second',clock_timestamp())::timestamp), #{updateBy}, (date_trunc('second',clock_timestamp())::timestamp)
         )
     </insert>
@@ -321,7 +316,7 @@
         insert into sf_work_contact(<include refid="draftInsertColumns"/>) values
         <foreach collection="rows" item="row" separator=",">
             (#{row.contactNo}, #{row.contactScope}, #{row.jobNo}, #{row.projectName}, #{row.internalPlanId}, #{row.subject}, #{row.problemCategory},
-             #{row.involvesFactoryNcr}, #{row.factoryNcrNo}, #{row.involvedDeptJson}, #{row.supervisionOpinion},
+             #{row.involvedDeptJson}, #{row.supervisionOpinion},
              #{row.feedbackAttachmentJson}, #{row.delFlag}, #{row.revision}, #{row.remark}, #{row.createBy},
              (date_trunc('second',clock_timestamp())::timestamp), #{row.updateBy}, (date_trunc('second',clock_timestamp())::timestamp))
         </foreach>
@@ -336,8 +331,6 @@
             internal_plan_id = #{internalPlanId},
             subject = #{subject},
             problem_category = #{problemCategory},
-            involves_factory_ncr = #{involvesFactoryNcr},
-            factory_ncr_no = #{factoryNcrNo},
             involved_dept_json = #{involvedDeptJson},
             supervision_opinion = #{supervisionOpinion},
             feedback_attachment_json = #{feedbackAttachmentJson},

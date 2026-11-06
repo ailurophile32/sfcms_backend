@@ -43,6 +43,7 @@ public final class SfBusinessListOrderBy
 
     private static final Map<String, String> SUPERVISION_AGREEMENT_COLUMNS = Map.ofEntries(
             Map.entry("factoryJobNoCapacity", "factory_job_no_capacity"),
+            Map.entry("maintenanceStatusLabel", "maintenance_status"),
             Map.entry("scheduleP1", "schedule_p1"),
             Map.entry("productType", "product_type"),
             Map.entry("isNuclear", "is_nuclear"),

@@ -10,6 +10,10 @@ import java.util.List;
 
 public interface ISfWitnessNoticeService
 {
+    /** 只读合并当前节点允许编辑的屏幕字段，供文档生成使用，不占号、不写库。 */
+    SfWitnessNotice prepareDocumentNotice(SfWitnessNotice incoming, String username, Long userId,
+            boolean hasDraftMenuPermission);
+
     /** 当前执行节点办理人上传现场资料，返回待保存附件回执。 */
     JSONObject uploadSiteMaterial(Long noticeId, Long userId, String username,
             org.springframework.web.multipart.MultipartFile file);

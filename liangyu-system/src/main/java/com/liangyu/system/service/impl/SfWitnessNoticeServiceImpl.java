@@ -43,6 +43,7 @@ import com.liangyu.system.enums.WorkflowAction;
 import com.liangyu.system.enums.WorkflowConfigStatus;
 import com.liangyu.system.enums.WorkflowInstanceStatus;
 import com.liangyu.system.enums.WorkflowNodeType;
+import com.liangyu.system.enums.WorkflowOperatorStrategy;
 import com.liangyu.system.enums.WorkflowSignMode;
 import com.liangyu.system.mapper.SfWitnessNoticeMapper;
 import com.liangyu.system.service.ISfDictDataService;
@@ -76,6 +77,82 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
 {
+    /**
+     * 文档生成独立于保存和提交；只读取来源与当前节点事实，禁止借生成动作发布配置或推进来源任务。
+     */
+    @Override
+    @Transactional(readOnly = true)
+    public SfWitnessNotice prepareDocumentNotice(SfWitnessNotice incoming, String username, Long userId,
+            boolean hasDraftMenuPermission)
+    {
+        if (incoming == null) throw new ServiceException("通知单生成内容不能为空");
+        if (userId == null) throw new ServiceException("请登录后生成通知单");
+        SfWitnessNotice notice;
+        boolean editable = false;
+        JSONArray sections = new JSONArray();
+        if (incoming.getNoticeId() != null)
+        {
+            // 独立副本避免修改 MyBatis 会话内缓存的业务对象；客户端身份和流程字段不参与合并。
+            notice = JSON.parseObject(JSON.toJSONString(requireExisting(incoming.getNoticeId())), SfWitnessNotice.class);
+            if (!isTerminal(notice) && notice.getWorkflowInstanceId() != null)
+            {
+                SysWorkflowInstance instance = requireWorkflowInstance(notice);
+                JSONArray nodes = readNodes(instance.getConfigSnapshot());
+                int index = currentNodeIndex(instance);
+                if (index >= 0 && index < nodes.size())
+                {
+                    sections = nodes.getJSONObject(index).getJSONArray("sectionKeys");
+                    editable = workflowInstanceService.isCurrentAssignee(FORM_KEY, instance.getInstanceId(), userId);
+                }
+            }
+            else if (!isTerminal(notice))
+            {
+                // 未启动草稿与暂存接口使用相同编辑权限；首节点提交资格不限制合法的屏幕草稿取值。
+                editable = hasDraftMenuPermission;
+                sections.add("notice_entry");
+            }
+        }
+        else
+        {
+            if (incoming.getInternalPlanId() == null || incoming.getSupplierPlanId() != null)
+                throw new ServiceException("请先选择有效来源见证计划");
+            SfInternalWitnessPlan source = witnessNoticeMapper.selectInternalWitnessPlanById(incoming.getInternalPlanId());
+            if (source == null) throw new ServiceException("厂内见证计划不存在");
+            SysWorkflowInstance sourceInstance = workflowInstanceService.selectWorkflowInstanceByBusiness(INTERNAL_FORM_KEY, source.getPlanId());
+            if (sourceInstance != null && Objects.equals(sourceInstance.getInstanceStatus(), WorkflowInstanceStatus.RUNNING.getCode()))
+                requireInternalWorkflowTask(source, userId);
+            else
+            {
+                // 整批再开、历史来源和删除草稿后的准备页可能没有待办，仍可按原草稿权限只读生成。
+                requireReopenPlanStatus(source);
+                if (!hasDraftMenuPermission) throw new ServiceException("当前用户无来源通知草稿填写权限");
+                if (witnessNoticeMapper.selectOngoingWitnessNoticeByInternalPlanId(source.getPlanId()) != null)
+                    throw new ServiceException("已有进行中的见证通知单，请打开已有通知单生成");
+            }
+            notice = inheritSource(source);
+            notice.setInternalPlanId(source.getPlanId());
+            notice.setCreateBy(username);
+            editable = true;
+            sections.add("notice_entry");
+        }
+        if (editable && containsText(sections, "notice_entry"))
+        {
+            notice.setJobNo(incoming.getJobNo());
+            notice.setComponentName(incoming.getComponentName());
+            notice.setSupplierName(incoming.getSupplierName());
+            notice.setWitnessPoint(incoming.getWitnessPoint());
+            notice.setPlanProcess(incoming.getPlanProcess());
+            notice.setWitnessDate(incoming.getWitnessDate());
+            JSONObject form = parseJsonObject(notice.getFormJson(), "见证通知表单");
+            JSONObject patch = parseJsonObject(incoming.getFormJson(), "见证通知表单");
+            for (String key : List.of("witnessLocation", "witnessEndDate", "onsiteContacts", "contactPhone", "mqcpNo"))
+                if (patch.containsKey(key)) form.put(key, patch.get(key));
+            notice.setFormJson(form.toJSONString());
+        }
+        notice.setBatchItems(null);
+        return notice;
+    }
+
     /** 仅覆盖当前事务已锁定的完整批次，保存中间值供原白名单和版本校验复用。 */
     private final ThreadLocal<Map<Long, SfWitnessNotice>> batchWriteNotices = new ThreadLocal<>();
 
@@ -2892,6 +2969,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
             requireValue(notice.getProductType(), "产品类型");
             requireText(notice.getComponentName(), "部件名称");
             requireText(notice.getJobNo(), "项目工号");
+            requireText(parseJsonObject(notice.getFormJson(), "见证通知表单").getString("witnessLocation"), "见证地点");
             requireText(notice.getWitnessPoint(), "见证点");
             requireText(notice.getPlanProcess(), "工序名称");
             requireValue(notice.getWitnessDate(), "见证日期");

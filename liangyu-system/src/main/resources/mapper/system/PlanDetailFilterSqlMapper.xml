@@ -5,7 +5,11 @@
     <sql id="columnExpression">
         <choose>
             <when test="filterColumnKey == 'jobNo'">COALESCE(CAST(job_no AS text), '') COLLATE "C"</when>
-            <when test="filterColumnKey == 'productType'">COALESCE(CAST(product_type AS text), '') COLLATE "C"</when>
+            <when test="filterColumnKey == 'productType'">
+                COALESCE(NULLIF(CAST(product_type AS text), ''),
+                    (select a.product_type from sf_supervision_agreement a where a.del_flag='0' and a.factory_job_no_capacity=
+                    <choose><when test="planDetailSource == 'component'">sf_component_plan_detail.job_no</when><otherwise>sf_dispatch_plan_detail.job_no</otherwise></choose>), '') COLLATE "C"
+            </when>
             <when test="filterColumnKey == 'productionLine'">COALESCE(CAST(production_line AS text), '') COLLATE "C"</when>
             <when test="filterColumnKey == 'refDrawingNo'">COALESCE(CAST(ref_drawing_no AS text), '') COLLATE "C"</when>
             <when test="filterColumnKey == 'componentName'">COALESCE(CAST(component_name AS text), '') COLLATE "C"</when>

@@ -20,6 +20,7 @@ import com.liangyu.system.domain.vo.SfWitnessNoticeCurrentViewExportRequest;
 import com.liangyu.system.domain.vo.SfWitnessNoticeCandidatePlan;
 import com.liangyu.system.service.ISfWitnessNoticeService;
 import com.liangyu.system.service.SfWitnessNoticeDocumentService;
+import com.liangyu.system.service.SfWitnessNoticeGenerationService;
 import com.liangyu.system.utils.OptionSearchUtils;
 import com.liangyu.system.utils.SfWitnessNoticeOrderBy;
 import jakarta.servlet.http.HttpServletResponse;
@@ -62,6 +63,20 @@ public class SfWitnessNoticeController extends BaseController
 
     @Autowired
     private SfWitnessNoticeDocumentService witnessNoticeDocumentService;
+
+    @Autowired
+    private SfWitnessNoticeGenerationService witnessNoticeGenerationService;
+
+    /** 当前草稿只读生成对应类型模板；与保存、提交及旧 Word 导出互不产生写入联动。 */
+    @PreAuthorize("@ss.hasPermi('planManagement:witnessNotice:print')")
+    @PostMapping("/generate-document")
+    public void generateDocument(@RequestBody(required = false) SfWitnessNotice notice, HttpServletResponse response)
+    {
+        if (notice == null) throw new ServiceException("通知单生成内容不能为空", HttpStatus.BAD_REQUEST);
+        SfWitnessNotice prepared = witnessNoticeService.prepareDocumentNotice(
+                notice, getUsername(), SecurityUtils.getUserId(), hasDraftMenuPermission());
+        witnessNoticeGenerationService.generate(prepared, response);
+    }
 
     @PreAuthorize("@ss.hasPermi('planManagement:witnessNotice:query') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
     @GetMapping("/meta")

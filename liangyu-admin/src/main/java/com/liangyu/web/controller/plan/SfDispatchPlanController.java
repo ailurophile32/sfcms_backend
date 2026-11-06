@@ -51,6 +51,9 @@ import com.liangyu.system.utils.SfBusinessListOrderBy;
 public class SfDispatchPlanController extends BaseController
 {
     @Autowired
+    private com.liangyu.system.service.impl.SfPlanImportSyncService planImportSyncService;
+
+    @Autowired
     private com.liangyu.system.service.impl.PlanDetailQueryService planDetailQueryService;
 
     @Autowired
@@ -172,26 +175,44 @@ public class SfDispatchPlanController extends BaseController
         return toAjax(dispatchPlanService.deleteDispatchPlanDetailByIds(detailIds, getUsername()));
     }
 
+    /** 只读校验及差异预览；字典仍沿用逐项确认后独立保留的既有契约。 */
+    @PreAuthorize("@ss.hasPermi('planManagement:productionSchedule:import')")
+    @PostMapping("/importPreview")
+    public AjaxResult importPreview(@RequestParam("file") MultipartFile file,
+            @RequestParam("planCycle") String planCycle,
+            @RequestParam("meetingTitle") String meetingTitle,
+            @RequestParam(value = "confirmationToken", required = false) String confirmationToken)
+    {
+        try
+        {
+            return importDictionaryConfirmationService.execute("dispatch", file, confirmationToken,
+                planCycle + ":" + meetingTitle, getUsername(), SecurityUtils.getUserId(),
+                () -> AjaxResult.success(planImportSyncService.preview("dispatch", file, planCycle, meetingTitle)));
+        }
+        catch (ServiceException error)
+        {
+            return AjaxResult.success(planImportSyncService.validationFailure(file, error.getMessage()));
+        }
+
+    }
+
+    /** 最终确认入口必须携带文件绑定预览令牌，不能直接绕过预览写入。 */
     @Log(title = "生产调度计划", businessType = BusinessType.IMPORT)
     @PreAuthorize("@ss.hasPermi('planManagement:productionSchedule:import')")
     @PostMapping("/importData")
     public AjaxResult importData(@RequestParam("file") MultipartFile file,
             @RequestParam("planCycle") String planCycle,
             @RequestParam("meetingTitle") String meetingTitle,
-            @RequestParam(value = "confirmationToken", required = false) String confirmationToken)
+            @RequestParam(value = "previewToken", required = false) String previewToken,
+            @RequestParam(value = "create", required = false) Boolean create,
+            @RequestParam(value = "modify", required = false) Boolean modify,
+            @RequestParam(value = "delete", required = false) Boolean delete,
+            @RequestParam(value = "confirmedActions", defaultValue = "") String confirmedActions)
     {
-        return importDictionaryConfirmationService.execute("dispatch", file, confirmationToken,
-            planCycle + ":" + meetingTitle, getUsername(), SecurityUtils.getUserId(),
-            () -> AjaxResult.success("导入完成",
-                dispatchPlanService.importDispatchPlan(file, planCycle, meetingTitle, getUsername())));
-    }
-
-    @Log(title = "生产调度计划", businessType = BusinessType.EXPORT)
-    @PreAuthorize("@ss.hasPermi('planManagement:productionSchedule:export')")
-    @PostMapping("/export")
-    public void export(HttpServletResponse response, SfDispatchPlanExportRequest request)
-    {
-        dispatchPlanService.exportDispatchPlan(response, request);
+        java.util.Map<String, Boolean> choices = new java.util.HashMap<>();
+        choices.put("create", create); choices.put("modify", modify); choices.put("delete", delete);
+        return AjaxResult.success("导入完成", planImportSyncService.confirm("dispatch", file, planCycle, meetingTitle,
+            previewToken, choices, new java.util.HashSet<>(java.util.Arrays.asList(confirmedActions.split(",")))));
     }
 
     /**

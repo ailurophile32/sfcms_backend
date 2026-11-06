@@ -12,8 +12,6 @@
         <result property="productType" column="product_type"/>
         <result property="issueCategory" column="issue_category"/>
         <result property="issueLevel" column="issue_level"/>
-        <result property="hasNcr" column="has_ncr"/>
-        <result property="ncrNo" column="ncr_no"/>
         <result property="workContactId" column="work_contact_id"/>
         <result property="workContactNo" column="work_contact_no"/>
         <result property="compilerUserId" column="compiler_user_id"/>
@@ -43,8 +41,7 @@
 
     <sql id="selectRcaReportVo">
         select r.report_id, r.report_no, r.source_plan_id, r.project_name, r.job_no,
-               r.component_name, r.product_type, r.issue_category, r.issue_level, r.has_ncr,
-               r.ncr_no, r.work_contact_id, r.work_contact_no, r.compiler_user_id,
+               r.component_name, r.product_type, r.issue_category, r.issue_level, r.work_contact_id, r.work_contact_no, r.compiler_user_id,
                r.compiler_user_name, r.compile_date, r.problem_description, r.process_dict_id,
                r.process_name, r.witness_point_dict_id, r.witness_point_name, r.status, r.stage,
                r.workflow_instance_id, i.current_node_code, i.current_node_type, i.current_node_name,
@@ -102,7 +99,7 @@
 
     <!-- 原单项查询与厂内计划详情共用筛选和排序。 -->
     <sql id="linkedRcasSql">
-        select r.report_id AS "reportId", r.report_no AS "reportNo", r.ncr_no AS "ncrNo"
+        select r.report_id AS "reportId", r.report_no AS "reportNo"
         from sf_rca_report r
         inner join sf_work_contact c
             on c.contact_id = r.work_contact_id
@@ -118,7 +115,7 @@
 
     <select id="selectRcaReportByIdForUpdate" parameterType="Long" resultMap="SfRcaReportResult">
         select report_id, report_no, source_plan_id, project_name, job_no, component_name, product_type,
-               issue_category, issue_level, has_ncr, ncr_no, work_contact_id, work_contact_no,
+               issue_category, issue_level, work_contact_id, work_contact_no,
                compiler_user_id, compiler_user_name, compile_date, problem_description, process_dict_id,
                process_name, witness_point_dict_id, witness_point_name, status, stage, workflow_instance_id,
                form_json, attachment_json, del_flag, create_by, create_time, update_by, update_time, remark
@@ -132,7 +129,7 @@
 
     <select id="selectKnowledgeCandidates" resultMap="SfRcaReportResult">
         select r.report_id, r.report_no, r.project_name, r.job_no, r.component_name,
-               r.product_type, r.ncr_no, r.problem_description, r.process_name, r.witness_point_name,
+               r.product_type, r.problem_description, r.process_name, r.witness_point_name,
                r.status, r.stage, r.del_flag
         from sf_rca_report r
         inner join sys_workflow_instance i on i.instance_id = r.workflow_instance_id
@@ -164,12 +161,12 @@
 
     <insert id="insertRcaReport" parameterType="com.liangyu.system.domain.SfRcaReport" useGeneratedKeys="true" keyProperty="reportId" keyColumn="report_id">
         insert into sf_rca_report(report_no, source_plan_id, project_name, job_no, component_name, product_type,
-            issue_category, issue_level, has_ncr, ncr_no, work_contact_id, work_contact_no,
+            issue_category, issue_level, work_contact_id, work_contact_no,
             compiler_user_id, compiler_user_name, compile_date, problem_description, process_dict_id,
             process_name, witness_point_dict_id, witness_point_name, status, stage, workflow_instance_id,
             form_json, attachment_json, del_flag, remark, create_by, create_time, update_time)
         values(#{reportNo}, #{sourcePlanId}, #{projectName}, #{jobNo}, #{componentName}, #{productType},
-            #{issueCategory}, #{issueLevel}, #{hasNcr}, #{ncrNo}, #{workContactId}, #{workContactNo},
+            #{issueCategory}, #{issueLevel}, #{workContactId}, #{workContactNo},
             #{compilerUserId}, #{compilerUserName}, #{compileDate}, #{problemDescription}, #{processDictId},
             #{processName}, #{witnessPointDictId}, #{witnessPointName}, #{status}, #{stage}, #{workflowInstanceId},
             CAST(#{formJson} AS jsonb), CAST(#{attachmentJson} AS jsonb), #{delFlag}, #{remark}, #{createBy}, (date_trunc('second',clock_timestamp())::timestamp), (date_trunc('second',clock_timestamp())::timestamp))
@@ -179,8 +176,7 @@
         update sf_rca_report
         set report_no = #{reportNo}, source_plan_id = #{sourcePlanId}, project_name = #{projectName},
             job_no = #{jobNo}, component_name = #{componentName}, product_type = #{productType},
-            issue_category = #{issueCategory}, issue_level = #{issueLevel}, has_ncr = #{hasNcr},
-            ncr_no = #{ncrNo}, work_contact_id = #{workContactId}, work_contact_no = #{workContactNo},
+            issue_category = #{issueCategory}, issue_level = #{issueLevel}, work_contact_id = #{workContactId}, work_contact_no = #{workContactNo},
             compiler_user_id = #{compilerUserId}, compiler_user_name = #{compilerUserName},
             compile_date = #{compileDate}, problem_description = #{problemDescription},
             process_dict_id = #{processDictId}, process_name = #{processName},

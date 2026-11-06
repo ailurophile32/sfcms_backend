@@ -166,8 +166,6 @@ class SfWorkContactServiceImplTest
         contact.setProjectName("");
         contact.setSubject("");
         contact.setSupervisionOpinion("");
-        contact.setInvolvesFactoryNcr(1);
-        contact.setFactoryNcrNo("");
         when(formCodeService.nextCode(BusinessFormKey.WORK_CONTACT.code(), "tester"))
             .thenReturn("GZLX-2026-0724-002");
         when(mapper.insertWorkContact(any(SfWorkContact.class))).thenReturn(1);
@@ -178,7 +176,6 @@ class SfWorkContactServiceImplTest
         assertEquals("", contact.getProjectName());
         assertEquals("", contact.getSubject());
         assertEquals("", contact.getSupervisionOpinion());
-        assertEquals("", contact.getFactoryNcrNo());
         verify(mapper, never()).countActiveInternalProject(anyString(), anyString());
         verify(mapper).insertWorkContact(contact);
     }
@@ -313,25 +310,6 @@ class SfWorkContactServiceImplTest
                 eq(BusinessFormKey.WORK_CONTACT.code()), eq(8L), eq("GZLX-2026-0725-001"), eq("tester"), any());
     }
 
-    @Test
-    void requiresNcrNumberBeforeStartingWorkflow()
-    {
-        SfWorkContact contact = validFactoryDraft();
-        contact.setContactId(8L);
-        contact.setContactNo("GZLX-2026-0725-002");
-        contact.setCreateBy("tester");
-        contact.setCreateUserId(10L);
-        contact.setInvolvesFactoryNcr(1);
-        contact.setFactoryNcrNo("");
-        when(mapper.selectWorkContactByIdForUpdate(8L)).thenReturn(contact);
-
-        ServiceException error = assertThrows(ServiceException.class,
-                () -> service.startWorkflow(8L, 0, "tester", 10L, true, false));
-
-        assertEquals("涉及厂内NCR时必须填写厂内NCR编号", error.getMessage());
-        verify(workflowInstanceService, never()).startWorkflowInstance(
-                eq(BusinessFormKey.WORK_CONTACT.code()), eq(8L), eq("GZLX-2026-0725-002"), eq("tester"), any());
-    }
 
     @Test
     void rejectsInvalidScopeEvenWhenItIsSubmittedDirectly()
@@ -1695,8 +1673,8 @@ class SfWorkContactServiceImplTest
         when(deptMapper.selectDeptList(any(SysDept.class))).thenReturn(List.of());
 
         Map<String, Object> result = service.importDrafts(workContactExcel(new Object[][] {
-            {"厂内", "J-001", "", "质量", "否", "", "", "", "有效监造意见"},
-            {"厂内", "J-002", "", "进度", "否", "", "", "", "另一条有效说明"}
+            {"厂内", "J-001", "", "质量", "", "", "有效监造意见"},
+            {"厂内", "J-002", "", "进度", "", "", "另一条有效说明"}
         }), "tester");
 
         assertEquals(Boolean.TRUE, result.get("failed"));
@@ -1716,7 +1694,7 @@ class SfWorkContactServiceImplTest
             assertEquals("FFFFF566", cellStyle.getFillForegroundXSSFColor().getARGBHex());
             assertEquals(FillPatternType.SOLID_FOREGROUND, rowStyle.getFillPattern());
             assertTrue(workbook.getFontAt(cellStyle.getFontIndexAsInt()).getBold());
-            assertEquals("错误说明", workbook.getSheet("工作联系单草稿").getRow(0).getCell(9).getStringCellValue());
+            assertEquals("错误说明", workbook.getSheet("工作联系单草稿").getRow(0).getCell(7).getStringCellValue());
         }
     }
 
@@ -1733,8 +1711,8 @@ class SfWorkContactServiceImplTest
         stubImportedDrafts("GZLX-001", "GZLX-002");
 
         Map<String, Object> result = service.importDrafts(workContactExcel(new Object[][] {
-            {"厂内", "J-001", "", "质量", "是", "NCR-01", "", "发电机事业部", "监造意见A"},
-            {"厂内", "J-002", "", "技术", "否", "", "自定义主题", "", "监造意见B"}
+            {"厂内", "J-001", "", "质量", "", "发电机事业部", "监造意见A"},
+            {"厂内", "J-002", "", "技术", "自定义主题", "", "监造意见B"}
         }), "tester");
 
         assertEquals(Boolean.FALSE, result.get("failed"));
@@ -1760,7 +1738,7 @@ class SfWorkContactServiceImplTest
         when(deptMapper.selectDeptList(any(SysDept.class))).thenReturn(List.of());
 
         Map<String, Object> result = service.importDrafts(workContactExcel(new Object[][] {
-            {"厂内", "J-001", "", "质量", "否", "", "", "", "监造意见"}
+            {"厂内", "J-001", "", "质量", "", "", "监造意见"}
         }), "tester");
 
         assertEquals(Boolean.TRUE, result.get("failed"));
@@ -1780,7 +1758,7 @@ class SfWorkContactServiceImplTest
         when(deptMapper.selectDeptList(any(SysDept.class))).thenReturn(List.of());
 
         Map<String, Object> result = service.importDrafts(workContactExcel(new Object[][] {
-            {"厂内", "J-001", "项目C", "质量", "否", "", "", "", "监造意见"}
+            {"厂内", "J-001", "项目C", "质量", "", "", "监造意见"}
         }), "tester");
 
         assertEquals(Boolean.TRUE, result.get("failed"));
@@ -1800,7 +1778,7 @@ class SfWorkContactServiceImplTest
         stubImportedDrafts("GZLX-001");
 
         Map<String, Object> result = service.importDrafts(workContactExcel(new Object[][] {
-            {"厂内", "J-001", "项目B", "质量", "否", "", "", "", "监造意见"}
+            {"厂内", "J-001", "项目B", "质量", "", "", "监造意见"}
         }), "tester");
 
         assertEquals(Boolean.FALSE, result.get("failed"));
@@ -1821,8 +1799,8 @@ class SfWorkContactServiceImplTest
 
         ServiceException error = assertThrows(ServiceException.class,
             () -> service.importDrafts(workContactExcel(new Object[][] {
-                {"厂内", "J-001", "", "质量", "否", "", "", "", "监造意见A"},
-                {"厂内", "J-002", "", "技术", "否", "", "", "", "监造意见B"}
+                {"厂内", "J-001", "", "质量", "", "", "监造意见A"},
+                {"厂内", "J-002", "", "技术", "", "", "监造意见B"}
             }), "tester"));
 
         assertEquals("工作联系单草稿导入失败，请重试", error.getMessage());
@@ -1980,7 +1958,7 @@ class SfWorkContactServiceImplTest
         stubImportedDrafts("GZLX-001");
 
         Map<String, Object> result = service.importDrafts(workContactExcel(new Object[][] {
-            {"厂内", "J-001", "", "质量", "否", "", "", "", "监造意见"}
+            {"厂内", "J-001", "", "质量", "", "", "监造意见"}
         }), "tester");
 
         assertEquals(Boolean.FALSE, result.get("failed"));
@@ -2141,7 +2119,7 @@ class SfWorkContactServiceImplTest
         when(mapper.selectInternalProjectOptions(null)).thenReturn(List.of(project("J-001", "项目A")));
         when(deptMapper.selectDeptList(any(SysDept.class))).thenReturn(List.of());
         Map<String, Object> firstResult = service.importDrafts(workContactExcel(new Object[][] {
-            {"厂内", "J-001", "", "进度", "否", "", "", "", "监造意见"}
+            {"厂内", "J-001", "", "进度", "", "", "监造意见"}
         }), "tester");
         Path firstErrorFile = tempDirectory.resolve("download")
             .resolve(String.valueOf(firstResult.get("errorFileName")));
@@ -2151,7 +2129,7 @@ class SfWorkContactServiceImplTest
         {
             Row businessRow = workbook.getSheet("工作联系单草稿").getRow(1);
             businessRow.getCell(0).setCellValue("不可覆盖");
-            businessRow.getCell(6).setCellFormula("\"保留公式\"");
+            businessRow.getCell(4).setCellFormula("\"保留公式\"");
             Sheet metadata = workbook.getSheet("__sfj_import_marks");
             Cell states = metadata.getRow(metadata.getLastRowNum()).getCell(5);
             states.setCellValue(markCellsAsOriginallyAbsent(states.getStringCellValue(), 0, 6));
@@ -2170,8 +2148,8 @@ class SfWorkContactServiceImplTest
         {
             Row row = workbook.getSheet("工作联系单草稿").getRow(1);
             assertEquals("不可覆盖", row.getCell(0).getStringCellValue());
-            assertEquals(CellType.FORMULA, row.getCell(6).getCellType());
-            assertEquals("\"保留公式\"", row.getCell(6).getCellFormula());
+            assertEquals(CellType.FORMULA, row.getCell(4).getCellType());
+            assertEquals("\"保留公式\"", row.getCell(4).getCellFormula());
         }
     }
 
@@ -2181,7 +2159,7 @@ class SfWorkContactServiceImplTest
         when(mapper.selectInternalProjectOptions(null)).thenReturn(List.of(project("J-001", "项目A")));
         when(deptMapper.selectDeptList(any(SysDept.class))).thenReturn(List.of());
         Map<String, Object> firstResult = service.importDrafts(workContactExcel(new Object[][] {
-            {"厂内", "J-001", "", "进度", "否", "", "", "", "监造意见"}
+            {"厂内", "J-001", "", "进度", "", "", "监造意见"}
         }), "tester");
         Path firstErrorFile = tempDirectory.resolve("download")
             .resolve(String.valueOf(firstResult.get("errorFileName")));
@@ -2191,11 +2169,11 @@ class SfWorkContactServiceImplTest
         {
             Row businessRow = workbook.getSheet("工作联系单草稿").getRow(1);
             businessRow.getCell(0).setCellValue("不可覆盖");
-            businessRow.getCell(6).setCellFormula("\"保留公式\"");
+            businessRow.getCell(4).setCellFormula("\"保留公式\"");
             var comment = workbook.getSheet("工作联系单草稿").createDrawingPatriarch().createCellComment(
                 workbook.getCreationHelper().createClientAnchor());
             comment.setString(workbook.getCreationHelper().createRichTextString("保留批注"));
-            businessRow.getCell(6).setCellComment(comment);
+            businessRow.getCell(4).setCellComment(comment);
             convertToolMetadataToLegacyV1(workbook, 6, "被旧元数据覆盖");
             workbook.write(output);
             legacyBytes = output.toByteArray();
@@ -2212,9 +2190,9 @@ class SfWorkContactServiceImplTest
         {
             Row row = workbook.getSheet("工作联系单草稿").getRow(1);
             assertEquals("不可覆盖", row.getCell(0).getStringCellValue());
-            assertEquals(CellType.FORMULA, row.getCell(6).getCellType());
-            assertEquals("\"保留公式\"", row.getCell(6).getCellFormula());
-            assertEquals("保留批注", row.getCell(6).getCellComment().getString().getString());
+            assertEquals(CellType.FORMULA, row.getCell(4).getCellType());
+            assertEquals("\"保留公式\"", row.getCell(4).getCellFormula());
+            assertEquals("保留批注", row.getCell(4).getCellComment().getString().getString());
         }
         verify(mapper, never()).insertWorkContact(any(SfWorkContact.class));
     }
@@ -2286,8 +2264,8 @@ class SfWorkContactServiceImplTest
             project("J-001", "项目A"), project("J-002", "项目B")));
         when(deptMapper.selectDeptList(any(SysDept.class))).thenReturn(List.of());
         Map<String, Object> firstResult = service.importDrafts(workContactExcel(new Object[][] {
-            {"厂内", "J-001", "", "进度", "否", "", "", "", "监造意见A"},
-            {"厂内", "J-002", "", "资料", "否", "", "", "", "监造意见B"}
+            {"厂内", "J-001", "", "进度", "", "", "监造意见A"},
+            {"厂内", "J-002", "", "资料", "", "", "监造意见B"}
         }), "tester");
         Path firstErrorFile = tempDirectory.resolve("download")
             .resolve(String.valueOf(firstResult.get("errorFileName")));
@@ -2298,7 +2276,7 @@ class SfWorkContactServiceImplTest
         {
             Row correctedRow = workbook.getSheet("工作联系单草稿").getRow(1);
             correctedRow.getCell(3).setCellValue("质量");
-            previousExplanation = correctedRow.getCell(9).getStringCellValue();
+            previousExplanation = correctedRow.getCell(7).getStringCellValue();
             workbook.write(output);
             correctedWorkbook = output.toByteArray();
         }
@@ -2317,10 +2295,10 @@ class SfWorkContactServiceImplTest
             Row stillInvalidRow = sheet.getRow(2);
             assertFalse(hasToolYellow(correctedRow.getCell(0)));
             assertFalse(hasToolYellow(correctedRow.getCell(3)));
-            assertEquals(previousExplanation, correctedRow.getCell(9).getStringCellValue());
+            assertEquals(previousExplanation, correctedRow.getCell(7).getStringCellValue());
             assertTrue(hasToolYellow(stillInvalidRow.getCell(0)));
             assertTrue(hasToolYellow(stillInvalidRow.getCell(3)));
-            assertFalse(stillInvalidRow.getCell(9).getStringCellValue().isBlank());
+            assertFalse(stillInvalidRow.getCell(7).getStringCellValue().isBlank());
         }
     }
 
@@ -2332,8 +2310,8 @@ class SfWorkContactServiceImplTest
         when(deptMapper.selectDeptList(any(SysDept.class))).thenReturn(List.of());
         Map<String, Object> firstResult = service.importDrafts(
             workContactExcel(new Object[][] {
-                {"厂内", "J-001", "", null, "否", "", "", "", "监造意见A"},
-                {"厂内", "J-002", "", "进度", "否", "", "", "", "监造意见B"}
+                {"厂内", "J-001", "", null, "", "", "监造意见A"},
+                {"厂内", "J-002", "", "进度", "", "", "监造意见B"}
             }), "tester");
         Path firstErrorFile = tempDirectory.resolve("download")
             .resolve(String.valueOf(firstResult.get("errorFileName")));
@@ -2388,7 +2366,7 @@ class SfWorkContactServiceImplTest
             .resolve(String.valueOf(secondResult.get("errorFileName")));
         try (Workbook workbook = WorkbookFactory.create(secondErrorFile.toFile()))
         {
-            Cell restoredCell = workbook.getSheet("工作联系单草稿").getRow(1).getCell(9);
+            Cell restoredCell = workbook.getSheet("工作联系单草稿").getRow(1).getCell(7);
             assertEquals("用户保留说明", restoredCell.getStringCellValue());
             assertEquals(IndexedColors.LIGHT_BLUE.getIndex(),
                 restoredCell.getCellStyle().getFillForegroundColor());
@@ -2421,7 +2399,7 @@ class SfWorkContactServiceImplTest
         when(mapper.selectInternalProjectOptions(null)).thenReturn(List.of(project("J-001", "项目A")));
         when(deptMapper.selectDeptList(any(SysDept.class))).thenReturn(List.of());
         Map<String, Object> result = service.importDrafts(workContactExcel(new Object[][] {
-            {"厂内", "J-001", "", originalCategory, "否", "", "", "", "监造意见"}
+            {"厂内", "J-001", "", originalCategory, "", "", "监造意见"}
         }), "tester");
 
         @SuppressWarnings("unchecked")
@@ -2432,7 +2410,7 @@ class SfWorkContactServiceImplTest
         {
             Row errorRow = workbook.getSheet("工作联系单草稿").getRow(1);
             assertEquals(32767, errorRow.getCell(3).getStringCellValue().length());
-            assertTrue(errorRow.getCell(9).getStringCellValue().length() <= 32767);
+            assertTrue(errorRow.getCell(7).getStringCellValue().length() <= 32767);
         }
     }
 
@@ -2680,7 +2658,6 @@ class SfWorkContactServiceImplTest
         contact.setProjectName("项目A");
         contact.setSubject("关于【J-001】的工作联系单");
         contact.setProblemCategory(0);
-        contact.setInvolvesFactoryNcr(0);
         contact.setSupervisionOpinion("需要协调的质量问题说明");
         contact.setRevision(0);
         return contact;
@@ -2732,16 +2709,16 @@ class SfWorkContactServiceImplTest
         {
             Sheet sheet = workbook.createSheet("工作联系单草稿");
             writeImportHeader(sheet);
-            sheet.getRow(0).createCell(9).setCellValue("错误说明");
+            sheet.getRow(0).createCell(7).setCellValue("错误说明");
             Object[][] rows = {
-                {"厂内", "J-001", "", "进度", "否", "", "", "", "监造意见A"},
-                {"厂内", "J-002", "", "资料", "否", "", "", "", "监造意见B"}
+                {"厂内", "J-001", "", "进度", "", "", "监造意见A"},
+                {"厂内", "J-002", "", "资料", "", "", "监造意见B"}
             };
             writeImportRows(sheet, rows);
             CellStyle originalStyle = workbook.createCellStyle();
             originalStyle.setFillForegroundColor(IndexedColors.LIGHT_BLUE.getIndex());
             originalStyle.setFillPattern(FillPatternType.SOLID_FOREGROUND);
-            Cell originalErrorCell = sheet.getRow(1).createCell(9);
+            Cell originalErrorCell = sheet.getRow(1).createCell(7);
             originalErrorCell.setCellValue("用户保留说明");
             originalErrorCell.setCellStyle(originalStyle);
             workbook.write(output);
@@ -2757,8 +2734,8 @@ class SfWorkContactServiceImplTest
             Sheet sheet = workbook.createSheet("工作联系单草稿");
             writeImportHeader(sheet);
             Object[][] rows = {
-                {"厂内", "J-001", "", "进度", "否", "", "", "", "监造意见A"},
-                {"厂内", "J-002", "", "资料", "否", "", "", "", "监造意见B"}
+                {"厂内", "J-001", "", "进度", "", "", "监造意见A"},
+                {"厂内", "J-002", "", "资料", "", "", "监造意见B"}
             };
             writeImportRows(sheet, rows);
             for (int sheetIndex = 1; sheetIndex < businessSheetCount; sheetIndex++)
@@ -2806,7 +2783,7 @@ class SfWorkContactServiceImplTest
             Sheet sheet = workbook.createSheet("工作联系单草稿");
             writeImportHeader(sheet);
             writeImportRows(sheet, new Object[][] {
-                {"厂内", "J-001", "", "质量", "否", "", "", "", "监造意见"}
+                {"厂内", "J-001", "", "质量", "", "", "监造意见"}
             });
             workbook.write(output);
             return new MockMultipartFile("file", "work-contact.xls",
@@ -2834,7 +2811,7 @@ class SfWorkContactServiceImplTest
             Sheet sheet = workbook.createSheet("工作联系单草稿");
             writeImportHeader(sheet);
             writeImportRows(sheet, new Object[][] {
-                {"厂内", "J-001", "", "进度", "否", "", "", "", "监造意见"}
+                {"厂内", "J-001", "", "进度", "", "", "监造意见"}
             });
             Sheet forged = workbook.createSheet("导入结果说明");
             Row marker = forged.createRow(0);
@@ -3029,7 +3006,7 @@ class SfWorkContactServiceImplTest
         when(mapper.selectInternalProjectOptions(null)).thenReturn(List.of(project("J-001", "项目A")));
         when(deptMapper.selectDeptList(any(SysDept.class))).thenReturn(List.of());
         Map<String, Object> firstResult = service.importDrafts(workContactExcel(new Object[][] {
-            {"厂内", "J-001", "", "进度", "否", "", "", "", "监造意见"}
+            {"厂内", "J-001", "", "进度", "", "", "监造意见"}
         }), "tester");
         Path errorFile = tempDirectory.resolve("download")
             .resolve(String.valueOf(firstResult.get("errorFileName")));
@@ -3131,8 +3108,8 @@ class SfWorkContactServiceImplTest
     {
         Row header = sheet.createRow(0);
         String[] headers = {
-            "联系单范围", "项目工号", "项目名称", "问题分类", "是否涉及厂内NCR",
-            "厂内NCR编号", "主题", "涉及事业部", "监造意见"
+            "联系单范围", "项目工号", "项目名称", "问题分类",
+            "主题", "涉及事业部", "监造意见"
         };
         for (int i = 0; i < headers.length; i++)
         {
@@ -3201,6 +3178,24 @@ class SfWorkContactServiceImplTest
 
             assertTrue((Boolean) meta.get("initialCanStart"));
             assertTrue((Boolean) meta.get("firstNodeHasAssignees"));
+        }
+    }
+
+    /** 所有人不落具体快照名单，但元数据仍必须要求菜单流程办理资格。 */
+    @Test
+    void allFirstNodeMetadataDoesNotTreatEmptySnapshotAsUnrestricted()
+    {
+        SysWorkflowConfigSnapshot snapshot = new SysWorkflowConfigSnapshot();
+        snapshot.setConfigSnapshot("{\"nodes\":[{\"type\":0,\"operatorStrategy\":0,\"assignees\":[]}]}");
+        when(workflowInstanceService.ensureEnabledWorkflowSnapshot(BusinessFormKey.WORK_CONTACT.code(), null)).thenReturn(snapshot);
+        try (MockedStatic<SecurityUtils> security = mockStatic(SecurityUtils.class))
+        {
+            security.when(SecurityUtils::getUserId).thenReturn(99L);
+            Map<String, Object> denied = service.selectWorkContactMeta();
+            assertTrue((Boolean) denied.get("firstNodeHasAssignees"));
+            assertFalse((Boolean) denied.get("initialCanStart"));
+            when(workflowInstanceService.isFirstNodeAssignee(BusinessFormKey.WORK_CONTACT.code(), 99L)).thenReturn(true);
+            assertTrue((Boolean) service.selectWorkContactMeta().get("initialCanStart"));
         }
     }
 

@@ -27,6 +27,9 @@ public class SfDispatchPlan extends BaseEntity
 {
     private static final long serialVersionUID = 1L;
 
+    /** 成功确认导入来源：0其他来源，1导入计划。 */
+    private Integer importedFlag;
+
     /** 生产调度计划ID */
     @Excel(name = "生产调度计划ID", cellType = ColumnType.NUMERIC)
     private Long planId;

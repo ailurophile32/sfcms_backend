@@ -2,7 +2,6 @@ package com.liangyu.system.service.impl;
 
 import com.liangyu.system.mapper.SysUserMapper;
 
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.UnsupportedEncodingException;
 import java.time.YearMonth;
@@ -30,7 +29,6 @@ import org.apache.poi.ss.usermodel.DataFormatter;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
-import org.apache.poi.ss.usermodel.WorkbookFactory;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -102,11 +100,14 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
 
     private static final Map<String, List<String>> IMPORT_HEADERS = createImportHeaders();
 
-    // 参考图号允许整列省略，表头识别与元数据使用同一必填字段集合。
+    // 原始部套件表没有产品类型；产品类型和参考图号均可整列省略。
     private static final Set<String> REQUIRED_IMPORT_FIELDS = IMPORT_HEADERS.keySet().stream()
-        .filter(field -> !"refDrawingNo".equals(field)).collect(Collectors.toSet());
+        .filter(field -> !"refDrawingNo".equals(field) && !"productType".equals(field)).collect(Collectors.toSet());
 
     private static final Map<String, String> IMPORT_HEADER_COMMENTS = createImportHeaderComments();
+
+    @Autowired
+    private com.liangyu.system.mapper.SfPlanImportSyncMapper planImportSyncMapper;
 
     @Autowired
     private CurrentViewExportColumnTitleResolver currentViewExportColumnTitleResolver;
@@ -162,7 +163,7 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
         headers.put("processName", List.of("工序名称", "工序简述", "工序", "作业计划工序"));
         headers.put("startDate", List.of("开工日期"));
         headers.put("finishDate", List.of("完工日期"));
-        headers.put("workArea", List.of("工区"));
+        headers.put("workArea", List.of("工区", "生产工区"));
         return headers;
     }
 
@@ -175,7 +176,7 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
     {
         Map<String, String> comments = new LinkedHashMap<>();
         comments.put("jobNo", "必填，填写部套件计划对应工号。");
-        comments.put("productType", "必填，填写产品类型，最长100个字符。");
+        comments.put("productType", "选填；原表无需该列，系统按工号从监造协议补齐产品类型。");
         comments.put("refDrawingNo", "选填，填写部套件对应参考图号，最长100个字符；可留空或省略该列。");
         comments.put("componentName", "必填，填写部件名称。");
         comments.put("processName", "必填，仅可填写系统维护的作业计划工序。");
@@ -846,6 +847,57 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
         return rows;
     }
 
+    /** 只校验文件并生成原文件错误标注；不创建或恢复月计划。 */
+    public Map<String, Object> prepareConfirmedImport(MultipartFile file, String planMonth)
+    {
+        normalizePlanMonth(planMonth);
+        validateImportFile(file);
+        byte[] bytes = readWorkbookBytes(file);
+        ImportParseResult parsed = parseImportFile(bytes, loadImportDicts(WORK_AREA_DICT, "工区"),
+            loadImportDicts(PLAN_PROCESS_DICT, "工序名称"));
+        Map<String, Object> result = new java.util.LinkedHashMap<>();
+        result.put("total", parsed.totalRows);
+        if (parsed.skippedRows > 0 || parsed.validRows.isEmpty())
+        {
+            result.put("failed", true);
+            result.put("success", 0);
+            result.put("failedCount", parsed.totalRows);
+            result.put("errorCount", Math.max(1, parsed.skippedRows));
+            result.put("errorRowCount", parsed.skippedRows);
+            result.put("errors", parsed.errors);
+            result.put("message", parsed.totalRows == 0 ? "部套件计划工作表无可导入数据" : "数据校验失败，本批未导入");
+            attachErrorFile(result, bytes, file.getOriginalFilename(), parsed.errorMarks, parsed.totalRows, 0, parsed.totalRows, 0);
+        }
+        else result.put("rows", parsed.validRows);
+        return result;
+    }
+
+    /** 每次确认均创建独立计划，即使计划年月相同也不覆盖旧明细。 */
+    public Map<String, Object> saveConfirmedImport(List<SfComponentPlanDetail> details, String planMonth,
+        String fileName, String operName)
+    {
+        SfComponentPlan plan = new SfComponentPlan();
+        plan.setPlanMonth(normalizePlanMonth(planMonth));
+        plan.setSourceFileName(fileName);
+        plan.setImportedFlag(1);
+        plan.setCreateBy(operName);
+        if (componentPlanMapper.insertComponentPlan(plan) != 1) throw new ServiceException("计划保存失败");
+        for (int offset = 0; offset < details.size(); offset += 500)
+        {
+            List<SfComponentPlanDetail> batch = details.subList(offset, Math.min(offset + 500, details.size()));
+            if (planImportSyncMapper.insertComponentRows(batch, plan.getPlanId(), operName) != batch.size())
+                throw new ServiceException("计划明细未完整保存，本批已回滚");
+        }
+        componentPlanMapper.refreshComponentPlanStats(plan.getPlanId(), operName);
+        Map<String, Object> result = new java.util.LinkedHashMap<>();
+        result.put("planId", plan.getPlanId());
+        result.put("total", details.size());
+        result.put("success", details.size());
+        result.put("failed", false);
+        result.put("errorCount", 0);
+        return result;
+    }
+
     @Override
     public Map<String, Object> importComponentPlan(MultipartFile file, String planMonth, boolean replace, String operName)
     {
@@ -1165,9 +1217,9 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
         List<SfDictData> planProcesses)
     {
         ImportParseResult result = new ImportParseResult();
-        try (ByteArrayInputStream inputStream = new ByteArrayInputStream(workbookBytes);
-            Workbook workbook = WorkbookFactory.create(inputStream))
+        try (var source = SfImportTemplateService.openImportWorkbook(workbookBytes))
         {
+            Workbook workbook = source.workbook();
             Sheet sheet = workbook.getSheet(SHEET_NAME);
             if (sheet == null)
             {
@@ -1199,12 +1251,13 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
                 {
                     SfComponentPlanDetail detail = readDetail(row, header, workAreas, planProcesses);
                     normalizeDetail(detail);
-                    validateDetail(detail);
+                    validateDetail(detail, true);
                     String key = buildDetailKey(detail);
                     if (!importKeys.add(key))
                     {
                         throw new ServiceException("文件内存在重复明细：" + buildDetailDuplicateReason(detail));
                     }
+                    detail.getParams().put("importRowNumber", i + 1);
                     result.validRows.add(detail);
                     result.validRowLocations.put(detail, new ImportRowLocation(sheet.getSheetName(), i,
                         headerRowIndex, originalLastColumnIndex, header.get("jobNo")));
@@ -1352,6 +1405,9 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
         {
             return "";
         }
+        // 文本单元格与 DataFormatter 输出一致，避免逐格构造格式化器拖慢数千行文件。
+        if (cell.getCellType() == CellType.STRING)
+            return StringUtils.trimToEmpty(cell.getStringCellValue());
         if (ExcelUtil.isDateCell(cell))
         {
             return DateUtils.dateTime(cell.getDateCellValue());
@@ -1418,13 +1474,17 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
 
     private void validateDetail(SfComponentPlanDetail detail)
     {
+        validateDetail(detail, false);
+    }
+
+    /** 原始文件允许缺产品类型；普通手工编辑仍保留原有完整校验。 */
+    private void validateDetail(SfComponentPlanDetail detail, boolean importRow)
+    {
+        if (!importRow && StringUtils.isBlank(detail.getProductType()))
+            throw new ServiceException("产品类型不能为空");
         if (StringUtils.isBlank(detail.getJobNo()))
         {
             throw new ServiceException("项目工号不能为空");
-        }
-        if (StringUtils.isBlank(detail.getProductType()))
-        {
-            throw new ServiceException("产品类型不能为空");
         }
         if (detail.getProductType().length() > 100)
         {
@@ -1578,8 +1638,8 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
 
     private String buildDetailKey(SfComponentPlanDetail detail)
     {
-        return detail.getJobNo() + "|" + detail.getRefDrawingNo() + "|" + detail.getComponentName()
-            + "|" + detail.getProcessName() + "|" + formatDate(detail.getStartDate(), "yyyy-MM-dd");
+        return com.alibaba.fastjson2.JSON.toJSONString(List.of(detail.getJobNo(), detail.getComponentName(),
+            detail.getProcessValue(), detail.getWorkArea()));
     }
 
     private void addError(List<Map<String, Object>> errors, int rowNumber, String reason)

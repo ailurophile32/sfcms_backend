@@ -228,6 +228,71 @@ class SfWitnessNoticeInternalPlanStateTest
         }
     }
 
+    /** 再开准备页没有通知ID或来源待办，生成只能返回草稿，不能创建通知、占号或同步来源状态。 */
+    @Test
+    void documentGenerationCanUseUnsavedReopenedSourceWithoutWriting()
+    {
+        var workflow = mock(com.liangyu.system.service.ISysWorkflowInstanceService.class);
+        ReflectionTestUtils.setField(service, "workflowInstanceService", workflow);
+        when(mapper.selectInternalWitnessPlanById(PLAN_ID)).thenReturn(plan(5));
+        SfWitnessNotice screen = new SfWitnessNotice();
+        screen.setInternalPlanId(PLAN_ID);
+        screen.setComponentName("未保存部件");
+        screen.setJobNo("SCREEN-JOB");
+        screen.setFormJson("{\"witnessLocation\":\"未保存地点\"}");
+        SfWitnessNotice prepared = service.prepareDocumentNotice(screen, "tester", 7L, true);
+        org.junit.jupiter.api.Assertions.assertNull(prepared.getNoticeId());
+        org.junit.jupiter.api.Assertions.assertTrue(com.liangyu.common.utils.StringUtils.isBlank(prepared.getNoticeNo()));
+        org.junit.jupiter.api.Assertions.assertEquals("SCREEN-JOB", prepared.getJobNo());
+        org.junit.jupiter.api.Assertions.assertEquals("未保存部件", prepared.getComponentName());
+        org.junit.jupiter.api.Assertions.assertTrue(prepared.getFormJson().contains("未保存地点"));
+        verify(mapper, never()).insertWitnessNotice(org.mockito.ArgumentMatchers.any());
+        org.mockito.Mockito.verifyNoInteractions(notificationService);
+        org.junit.jupiter.api.Assertions.assertThrows(com.liangyu.common.exception.ServiceException.class,
+                () -> service.prepareDocumentNotice(screen, "tester", 7L, false));
+    }
+
+    /** 未启动草稿取值沿用暂存权限，不把首节点提交资格误作编辑资格，且不改写原对象。 */
+    @Test
+    void documentGenerationIncludesUnsavedDraftOnlyWithDraftEditPermission()
+    {
+        SfWitnessNotice stored = notice(24L, 0, "NOTICE-24");
+        stored.setJobNo("STORED-JOB");
+        stored.setFormJson("{}");
+        when(mapper.selectWitnessNoticeById(24L)).thenReturn(stored);
+        SfWitnessNotice screen = new SfWitnessNotice();
+        screen.setNoticeId(24L);
+        screen.setJobNo("SCREEN-JOB");
+        screen.setFormJson("{\"witnessLocation\":\"未保存地点\"}");
+        SfWitnessNotice allowed = service.prepareDocumentNotice(screen, "tester", 7L, true);
+        org.junit.jupiter.api.Assertions.assertEquals("SCREEN-JOB", allowed.getJobNo());
+        org.junit.jupiter.api.Assertions.assertTrue(allowed.getFormJson().contains("未保存地点"));
+        SfWitnessNotice denied = service.prepareDocumentNotice(screen, "tester", 7L, false);
+        org.junit.jupiter.api.Assertions.assertEquals("STORED-JOB", denied.getJobNo());
+        org.junit.jupiter.api.Assertions.assertEquals("{}", stored.getFormJson());
+        verify(mapper, never()).updateWitnessNotice(org.mockito.ArgumentMatchers.any());
+    }
+
+    /** 流程终态也允许生成，但客户端不能借此改变来源ID、状态或冻结的首节点内容。 */
+    @Test
+    void terminalDocumentGenerationUsesStoredFieldsAndDoesNotMutateCachedEntity()
+    {
+        SfWitnessNotice stored = notice(24L, 2, "NOTICE-24");
+        stored.setJobNo("STORED-JOB");
+        when(mapper.selectWitnessNoticeById(24L)).thenReturn(stored);
+        SfWitnessNotice forged = new SfWitnessNotice();
+        forged.setNoticeId(24L);
+        forged.setInternalPlanId(999L);
+        forged.setJobNo("FORGED-JOB");
+        forged.setStatus(0);
+        SfWitnessNotice result = service.prepareDocumentNotice(forged, "tester", 7L, true);
+        org.junit.jupiter.api.Assertions.assertEquals(PLAN_ID, result.getInternalPlanId());
+        org.junit.jupiter.api.Assertions.assertEquals("STORED-JOB", result.getJobNo());
+        org.junit.jupiter.api.Assertions.assertEquals(2, result.getStatus());
+        org.junit.jupiter.api.Assertions.assertEquals("STORED-JOB", stored.getJobNo());
+        verify(mapper, never()).insertWitnessNotice(org.mockito.ArgumentMatchers.any());
+    }
+
     private void reconcile()
     {
         ReflectionTestUtils.invokeMethod(service, "reconcileInternalPlanNoticeState", PLAN_ID, "tester");

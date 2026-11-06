@@ -453,7 +453,7 @@ public final class TableConfigurationRegistry
                 "witnessPointValue", "planProcessValue", "matchOffset", "updateTime",
                 "createTime", "remark", "createBy", "updateBy");
         registerWhitelist(tables, "basic-supervision-agreement", "监造协议台账",
-                "factoryJobNoCapacity", "scheduleP1", "productType", "isNuclear", "projectName",
+                "factoryJobNoCapacity", "scheduleP1", "productType", "maintenanceStatusLabel", "isNuclear", "projectName",
                 "contractNo", "purchasePackageNo",
                 "agreementStatus", "supervisorParty", "supervisors", "decomposeStatus",
                 "ownerNames", "hasAbWitness", "focusContent", "internalWitnessCount",
@@ -478,8 +478,7 @@ public final class TableConfigurationRegistry
                 "witnessPointValue", "witnessPointType", "sourcePointName",
                 "plannedWitnessDate", "noticeDays", "noticeDate",
                 "ownerName", "sourceType", "planStatus", "workAreaValue", "planFinishDate",
-                "isAb", "serialNo", "witnessNoticeDate", "ncrNo",
-                "linkedNoticeNo", "linkedWorkOrderNo", "reason", "onlineFlowFlag", "remark",
+                "isAb", "serialNo", "witnessNoticeDate", "linkedNoticeNo", "linkedWorkOrderNo", "reason", "onlineFlowFlag", "remark",
                 "createBy", "createTime", "updateBy", "updateTime");
         registerWhitelist(tables, "plan-supplier-witness-plan", "供方见证计划",
                 "jobNo", "projectName", "planBasis", "componentName", "planProcess",
@@ -501,10 +500,10 @@ public final class TableConfigurationRegistry
         registerWhitelist(tables, "plan-component-plan-detail", "部套件计划（工序明细）",
                 "jobNo", "productType", "refDrawingNo", "componentName", "processName", "startDate",
                 "finishDate", "workArea", "remark", "updateTime", "createTime");
-        registerWhitelist(tables, "plan-rca", "RCA",
+        registerWhitelist(tables, "plan-rca", "意见整改单",
                 "reportNo", "projectName", "issueCategory", "issueLevel", "stage",
                 "progress", "compilerUserName", "compileDate", "componentName",
-                "productType", "currentNodeName", "jobNo", "hasNcr", "ncrNo", "workContactNo",
+                "productType", "currentNodeName", "jobNo", "workContactNo",
                 "problemDescription", "processName", "witnessPointName", "currentAssigneeName",
                 "updateTime", "createTime", "remark", "createBy", "updateBy");
         registerWhitelist(tables, "plan-quality-monitor-release", "质量监装放行",
@@ -517,7 +516,7 @@ public final class TableConfigurationRegistry
         registerWhitelist(tables, "work-contact-internal-contact", "工作联系单",
                 "contactNo", "subject", "contactScope", "jobNo", "projectName",
                 "problemCategory", "currentNode", "workflowStatus", "createBy",
-                "createTime", "involvesFactoryNcr", "factoryNcrNo", "supervisionOpinion",
+                "createTime", "supervisionOpinion",
                 "currentAssigneeName", "updateTime", "remark", "updateBy");
         registerWhitelist(tables, "work-contact-dqt-upload", "工作联系单（电气通上传）",
                 "externalSupervisorName", "sourceProjectName", "problemDescription",
@@ -560,7 +559,18 @@ public final class TableConfigurationRegistry
                 "businessNo", "businessName", "mailType", "recipientName", "recipientEmail", "mailStatus",
                 "attemptCount", "createTime", "updateTime", "statusReason", "subject");
         register(tables, createKnowledgeDocumentDefinition());
-        registerListTable(tables, "overlay-rca-duty-measures", "RCA（责任判定与纠正措施）",
+        for (String source : List.of("dispatch", "component"))
+        {
+            registerListTable(tables, "overlay-" + source + "-import-sync",
+                "dispatch".equals(source) ? "生产调度（导入同步预览）" : "部套件（导入同步预览）",
+                listColumn("actionLabel", "操作", 90, 1), listColumn("targetLabel", "关联对象", 150, 2),
+                listColumn("targetId", "记录ID", 100, 3), listColumn("jobNo", "工号", 170, 4),
+                listColumn("productType", "产品类型", 150, 5), listColumn("componentName", "部件名称", 150, 6),
+                listColumn("processName", "工序", 190, 7), listColumn("workArea", "工区", 130, 8),
+                listColumn("beforeValue", "修改前", 220, 9), listColumn("afterValue", "修改后", 240, 10),
+                listColumn("executableLabel", "处理结果", 100, 11), listColumn("reason", "不可执行原因", 300, 12));
+        }
+        registerListTable(tables, "overlay-rca-duty-measures", "意见整改单（责任判定与纠正措施）",
                 listColumn("responsibleDeptName", "责任部门", 260, 1),
                 listColumn("executorUserName", "执行人", 180, 2),
                 listColumn("responsibilityContent", "判定内容", 260, 3),
@@ -666,8 +676,8 @@ public final class TableConfigurationRegistry
                 listColumn("productType", "产品类型", 130, 9),
                 listColumn("subjectLabel", "见证主体", 90, 10),
                 listColumn("capacityLabel", "容量档", 110, 11));
-        registerListTable(tables, "overlay-statistics-rca", "统计分析（RCA明细）",
-                listColumn("reportNo", "RCA编号", 150, 1),
+        registerListTable(tables, "overlay-statistics-rca", "统计分析（意见整改单明细）",
+                listColumn("reportNo", "意见整改单编号", 150, 1),
                 listColumn("jobNo", "项目工号", 110, 2),
                 listColumn("projectName", "项目名称", 160, 3),
                 listColumn("componentName", "部件名称", 130, 4),
@@ -752,9 +762,8 @@ public final class TableConfigurationRegistry
                 listColumn("summary", "摘要", 260, 16),
                 listColumn("authorName", "作者", 130, 17),
                 listColumn("currentRevisionNo", "当前修订号", 120, 18),
-                listColumn("ncrNo", "NCR编号", 160, 19),
-                listColumn("rcaNo", "RCA编号", 160, 20),
-                listColumn("rcaStatus", "RCA状态", 120, 21),
+                listColumn("rcaNo", "意见整改单编号", 160, 20),
+                listColumn("rcaStatus", "意见整改单状态", 120, 21),
                 listColumn("createTime", "创建时间", 170, 22),
                 listColumn("createBy", "创建人", 130, 23),
                 listColumn("updateBy", "更新人", 130, 24));

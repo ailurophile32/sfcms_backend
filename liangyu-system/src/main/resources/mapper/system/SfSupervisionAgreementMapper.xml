@@ -6,6 +6,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <resultMap type="com.liangyu.system.domain.SfSupervisionAgreement" id="SfSupervisionAgreementResult">
         <id     property="agreementId"            column="agreement_id"             />
+        <result property="maintenanceStatus" column="maintenance_status"/>
         <result property="factoryJobNoCapacity"   column="factory_job_no_capacity"  />
         <result property="scheduleP1"             column="schedule_p1"              />
         <result property="productType"            column="product_type"             />
@@ -39,7 +40,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </select>
 
     <sql id="selectSupervisionAgreementVo">
-        select agreement_id, factory_job_no_capacity, schedule_p1, product_type, is_nuclear, project_name, contract_no, purchase_package_no, agreement_status,
+        select maintenance_status, agreement_id, factory_job_no_capacity, schedule_p1, product_type, is_nuclear, project_name, contract_no, purchase_package_no, agreement_status,
                supervisor_party, supervisors, supervisor_contact, decompose_status, owner_names, has_ab_witness,
                internal_witness_count, supplier_witness_count, focus_content, attachment_json,
                source_file_name, remind_status, del_flag, create_by, create_time, update_by, update_time, remark
@@ -47,7 +48,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </sql>
 
     <sql id="selectSupervisionAgreementVoExport">
-        select agreement_id, factory_job_no_capacity, schedule_p1, product_type, is_nuclear, project_name, contract_no, purchase_package_no, agreement_status,
+        select maintenance_status, agreement_id, factory_job_no_capacity, schedule_p1, product_type, is_nuclear, project_name, contract_no, purchase_package_no, agreement_status,
                supervisor_party, supervisors, supervisor_contact, decompose_status, owner_names, has_ab_witness,
                internal_witness_count, supplier_witness_count, focus_content,
                source_file_name, remind_status, del_flag, create_by, create_time, update_by, update_time, remark
@@ -137,7 +138,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <!-- 厂内见证候选加载专用：只取生成快照需要的列，避免读取 attachment_json、focus_content 等大字段。 -->
     <select id="selectAgreementCandidateSourceById" parameterType="Long" resultMap="SfSupervisionAgreementResult">
-        select agreement_id, factory_job_no_capacity, product_type, is_nuclear, project_name,
+        select maintenance_status, agreement_id, factory_job_no_capacity, product_type, is_nuclear, project_name,
                agreement_status, owner_names
         from sf_supervision_agreement
         where agreement_id = #{agreementId}
@@ -298,6 +299,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <update id="updateSupervisionAgreement" parameterType="com.liangyu.system.domain.SfSupervisionAgreement">
         update sf_supervision_agreement
         <set>
+            maintenance_status = 1,
             factory_job_no_capacity = #{factoryJobNoCapacity},
             schedule_p1 = #{scheduleP1},
             product_type = #{productType},
@@ -315,7 +317,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             supplier_witness_count = #{supplierWitnessCount},
             focus_content = #{focusContent},
             attachment_json = #{attachmentJson},
-            source_file_name = #{sourceFileName},
+            <!-- 普通维护表单不提交来源文件时保留导入溯源信息。 -->
+            <if test="sourceFileName != null and sourceFileName != ''">source_file_name = #{sourceFileName},</if>
             remind_status = #{remindStatus},
             <if test="remark != null">remark = #{remark},</if>
             <if test="updateBy != null and updateBy != ''">update_by = #{updateBy},</if>

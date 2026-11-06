@@ -48,7 +48,6 @@ public class SfKnowledgeDocument extends BaseEntity
     private String componentName;
     private Long rcaReportId;
     private String rcaNo;
-    private String ncrNo;
     private String rcaStatus;
     private Integer currentRevisionNo;
     private Long viewCount;

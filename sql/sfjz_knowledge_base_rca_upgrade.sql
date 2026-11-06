@@ -17,12 +17,8 @@ BEGIN
     ALTER TABLE sf_kb_document ADD COLUMN rca_no varchar(64) NULL COMMENT '来源RCA编号快照' AFTER rca_report_id;
   END IF;
   IF NOT EXISTS (SELECT 1 FROM information_schema.columns
-      WHERE table_schema = DATABASE() AND table_name = 'sf_kb_document' AND column_name = 'ncr_no') THEN
-    ALTER TABLE sf_kb_document ADD COLUMN ncr_no varchar(64) NULL COMMENT '来源NCR编号快照' AFTER rca_no;
-  END IF;
-  IF NOT EXISTS (SELECT 1 FROM information_schema.columns
       WHERE table_schema = DATABASE() AND table_name = 'sf_kb_document' AND column_name = 'rca_status') THEN
-    ALTER TABLE sf_kb_document ADD COLUMN rca_status varchar(32) NULL COMMENT '来源RCA状态快照' AFTER ncr_no;
+    ALTER TABLE sf_kb_document ADD COLUMN rca_status varchar(32) NULL COMMENT '来源RCA状态快照' AFTER rca_no;
   END IF;
   IF NOT EXISTS (SELECT 1 FROM information_schema.statistics
       WHERE table_schema = DATABASE() AND table_name = 'sf_kb_document' AND index_name = 'idx_sf_kb_document_rca') THEN

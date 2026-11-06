@@ -49,7 +49,7 @@ public enum SfRcaStatus
     public static SfRcaStatus fromCode(int code)
     {
         return Arrays.stream(values()).filter(value -> value.code == code).findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("未知 RCA 状态编码: " + code));
+                .orElseThrow(() -> new IllegalArgumentException("未知 意见整改单 状态编码: " + code));
     }
 
     /** 返回包含关键词的状态编码，用于全局搜索。 */

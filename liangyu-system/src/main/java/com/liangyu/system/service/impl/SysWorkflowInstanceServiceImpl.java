@@ -783,9 +783,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         formKey = requireFormKey(formKey);
         if (instanceId == null)
         {
-            JSONArray nodes = readEnabledSnapshotNodes(formKey);
-            JSONObject firstNode = firstNonEndNode(nodes);
-            return firstNode != null && containsAssignee(firstNode.getJSONArray("assignees"), userId);
+            return isFirstNodeAssignee(formKey, userId);
         }
         SysWorkflowInstance instance = requireExisting(instanceId);
         if (!formKey.equals(normalizeInstanceFormKey(instance)))
@@ -871,7 +869,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         JSONArray nodes = readEnabledSnapshotNodes(formKey);
         for (int i = 0; i < nodes.size(); i++)
         {
-            if (containsAssignee(nodes.getJSONObject(i).getJSONArray("assignees"), userId))
+            if (isConfiguredNodeAssignee(formKey, nodes.getJSONObject(i), userId))
             {
                 return true;
             }
@@ -908,7 +906,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         }
         JSONArray nodes = readEnabledSnapshotNodes(formKey);
         JSONObject firstNode = firstNonEndNode(nodes);
-        return firstNode != null && containsAssignee(firstNode.getJSONArray("assignees"), userId);
+        return isConfiguredNodeAssignee(formKey, firstNode, userId);
     }
 
     @Override
@@ -916,7 +914,28 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     public boolean hasFirstNodeAssignees(Integer formKey)
     {
         JSONObject firstNode = firstNonEndNode(readEnabledSnapshotNodes(formKey));
-        return firstNode != null && hasAssignees(firstNode);
+        // “所有人”是明确的授权策略，空发布名单不能触发业务新增/编辑权限兜底。
+        return firstNode != null && (isAllNode(firstNode) || hasAssignees(firstNode));
+    }
+
+    /** 旧快照可能没有策略字段，继续按其明确名单判权，不推断为所有人。 */
+    private boolean isAllNode(JSONObject node)
+    {
+        return node != null && node.get("operatorStrategy") != null
+                && OPERATOR_STRATEGY_ALL.equals(operatorStrategy(node));
+    }
+
+    /** 发布配置的所有人节点实时复用菜单流程按钮选人规则；指定人员仍只认冻结的用户 ID。 */
+    private boolean isConfiguredNodeAssignee(Integer formKey, JSONObject node, Long userId)
+    {
+        if (node == null || userId == null || isEndNode(node)) return false;
+        if (!isAllNode(node))
+            return containsAssignee(node.getJSONArray("assignees"), userId);
+        BusinessFormKey form = BusinessFormKey.fromCode(formKey);
+        if (form == null || form.legacyMenuId() == null) return false;
+        List<SysUser> users = userMapper.selectWorkflowActionAssignees(form.legacyMenuId(),
+                toStringList(node.getJSONArray("actions")));
+        return users != null && users.stream().anyMatch(user -> userId.equals(user.getUserId()));
     }
 
     /** 判断用户是否为当前启用流程配置的流程管理员。 */
@@ -1178,6 +1197,10 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             throw new ServiceException("当前节点不允许执行该动作");
         }
         boolean starterSubmitWithoutTask = isStarterSubmitWithoutTask(instance, action);
+        // 首次提交尚无待办时也必须复验所有人按钮资格，不能依靠业务新增/编辑权限绕过。
+        if (starterSubmitWithoutTask && isAllNode(current)
+                && !isConfiguredNodeAssignee(instance.getFormKey(), current, operatorUserId))
+            throw new ServiceException("当前用户不是该节点办理人");
         SysWorkflowTask task = starterSubmitWithoutTask ? null : requirePendingTask(instance, operatorUserId);
         WorkflowSignMode signMode = WorkflowSignMode.fromCode(current.getInteger("signMode"), current.getString("name"));
         List<SysWorkflowTask> cancelledTasks = starterSubmitWithoutTask || (task != null && signMode == WorkflowSignMode.OR_SIGN)
@@ -1441,7 +1464,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         if (!BusinessFormKey.RCA.code().equals(instance.getFormKey())
                 || !"ANALYSIS".equalsIgnoreCase(instance.getCurrentNodeCode())
                 || !Integer.valueOf(WorkflowInstanceStatus.RUNNING.getCode()).equals(instance.getInstanceStatus()))
-            throw new ServiceException("RCA 原因分析节点已变化，请刷新后重试");
+            throw new ServiceException("意见整改单 原因分析节点已变化，请刷新后重试");
         return selectEffectivePendingWorkflowTasks(instance);
     }
 
@@ -1456,7 +1479,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
                 || !"DUTY_MEASURE".equalsIgnoreCase(instance.getCurrentNodeCode())
                 || !Integer.valueOf(expectedNodeRound).equals(instance.getCurrentNodeRound())
                 || !Integer.valueOf(WorkflowInstanceStatus.RUNNING.getCode()).equals(instance.getInstanceStatus()))
-            throw new ServiceException("RCA 纠正措施节点已变化，请刷新后重试");
+            throw new ServiceException("意见整改单 纠正措施节点已变化，请刷新后重试");
         return selectEffectivePendingWorkflowTasks(instance);
     }
 
@@ -1500,7 +1523,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
                 {
                     if (requested.contains(task.getAssigneeUserId()))
                     {
-                        throw new ServiceException("RCA协填人员不能包含当前节点办理人");
+                        throw new ServiceException("意见整改单协填人员不能包含当前节点办理人");
                     }
                     continue;
                 }
@@ -1853,7 +1876,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         if (targetUserId.equals(operatorUserId)) throw new ServiceException("不能转办给本人");
         SysWorkflowTask source = requirePendingTask(instance, operatorUserId);
         if (isRcaDynamicPersonalTask(instance, source))
-            throw new ServiceException("RCA 动态分析人或措施执行人必须本人填报，不能转办");
+            throw new ServiceException("意见整改单 动态分析人或措施执行人必须本人填报，不能转办");
         for (SysWorkflowTask task : selectCurrentRoundTasks(instance))
         {
             if (targetUserId.equals(task.getAssigneeUserId()))
@@ -1924,8 +1947,8 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         JSONArray nodes = readNodes(sameConfig ? published.getConfigSnapshot() : freezeAssigneeSnapshot(config.getConfigJson()));
         JSONObject first = firstNonEndNode(nodes);
         if (first == null) throw new ServiceException("流程配置未包含可办理节点");
-        boolean configured = hasAssignees(first);
-        boolean assignee = userId != null && containsAssignee(first.getJSONArray("assignees"), userId);
+        boolean configured = isAllNode(first) || hasAssignees(first);
+        boolean assignee = isConfiguredNodeAssignee(formKey, first, userId);
         boolean allowed = userId != null && (configured ? assignee : hasDraftSubmitPermission);
         JSONArray actions = new JSONArray();
         appendSubmitRuntimeAction(actions, first, null, false, allowed);
@@ -1978,11 +2001,14 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         if (instance == null)
         {
             JSONArray nodes = readNodes(ensureEnabledWorkflowSnapshot(formKey, null).getConfigSnapshot());
+            JSONObject current = nodes.getJSONObject(0);
+            // 直接请求草稿预览也必须校验所有人资格，不能只依赖业务页或预填接口拦截。
+            if (isAllNode(current) && !isConfiguredNodeAssignee(formKey, current, userId))
+                throw new ServiceException("当前用户不是该节点办理人");
             JSONObject draft = new JSONObject();
             draft.put("nodes", nodes);
             initializeQualityReleaseOwners(formKey, businessId, draft, false);
             resolveInitiatorAssignees(nodes, userId);
-            JSONObject current = nodes.getJSONObject(0);
             if (!hasAction(current, "submit"))
             {
                 throw new ServiceException("当前节点不允许执行该动作");
@@ -2005,6 +2031,8 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             throw new ServiceException("当前节点不允许执行该动作");
         }
         SysWorkflowTask task = isStarterSubmitWithoutTask(instance, "submit")
+                && (!isAllNode(current)
+                    || isConfiguredNodeAssignee(formKey, current, userId))
                 ? null : requirePendingTask(instance, userId);
         WorkflowSignMode signMode = WorkflowSignMode.fromCode(current.getInteger("signMode"), current.getString("name"));
         if (task != null && signMode == WorkflowSignMode.ALL_SIGN)
@@ -2037,7 +2065,12 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         // 沟通只要求已有菜单查看权限，不授予办理人身份，也不影响其它流程动作。
         boolean canCommunicate = running && canViewWorkflowMenu(formKey,
                 userId == null ? null : workflowUserById(userId));
-        boolean starterSubmit = running && isStarterSubmitWithoutTask(instance, WORKFLOW_ACTION_SUBMIT);
+        boolean starterSubmit = running && isStarterSubmitWithoutTask(instance, WORKFLOW_ACTION_SUBMIT)
+                && (!isAllNode(current)
+                    || isConfiguredNodeAssignee(formKey, current, userId));
+        // 草稿的所有人节点立即按流程按钮判权，其它策略保留原业务层提交校验。
+        boolean draftAssignee = instance == null && (!isAllNode(current)
+                || isConfiguredNodeAssignee(formKey, current, userId));
 
         JSONObject result = new JSONObject();
         result.put("formKey", formKey);
@@ -2051,7 +2084,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         JSONArray actions = new JSONArray();
         if (!shouldSuppressDraftSubmit(formKey, instance))
         {
-            appendSubmitRuntimeAction(actions, current, instance, listMore, pendingAssignee || starterSubmit);
+            appendSubmitRuntimeAction(actions, current, instance, listMore, pendingAssignee || starterSubmit || draftAssignee);
         }
         appendCommunicateRuntimeAction(actions, current, instance != null, running, canCommunicate);
         if (WorkflowNodeActions.canReject(nodes, currentIndex))
@@ -2172,10 +2205,10 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         boolean running = instance != null
                 && Integer.valueOf(WorkflowInstanceStatus.RUNNING.getCode()).equals(instance.getInstanceStatus());
         boolean draft = instance == null;
-        String reason = draft || running ? (canHandle || draft ? "" : "当前用户不是该节点办理人") : "流程实例已结束";
+        String reason = draft || running ? (canHandle ? "" : "当前用户不是该节点办理人") : "流程实例已结束";
         appendRuntimeAction(actions, WORKFLOW_ACTION_SUBMIT,
                 StringUtils.defaultIfEmpty(trim(current.getString("submitButtonText")), workflowActionLabel(WORKFLOW_ACTION_SUBMIT)),
-                draft || (running && canHandle), reason,
+                (draft || running) && canHandle, reason,
                 listMore ? WORKFLOW_ACTION_PLACEMENT_MORE : WORKFLOW_ACTION_PLACEMENT_PRIMARY,
                 WORKFLOW_ACTION_VARIANT_PRIMARY, null);
     }
@@ -2334,7 +2367,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         }
         else if (dynamicPersonalTask)
         {
-            reason = "RCA 动态分析人或措施执行人必须本人填报，不能转办";
+            reason = "意见整改单 动态分析人或措施执行人必须本人填报，不能转办";
         }
         appendRuntimeAction(actions, WORKFLOW_ACTION_TRANSFER, workflowActionLabel(WORKFLOW_ACTION_TRANSFER),
                 enabled, reason,

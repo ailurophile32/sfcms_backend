@@ -34,7 +34,6 @@ import com.liangyu.system.domain.SysWorkflowConfig;
 import com.liangyu.system.domain.SysWorkflowInstance;
 import com.liangyu.system.domain.SysWorkflowTask;
 import com.liangyu.system.enums.BusinessFormKey;
-import com.liangyu.system.enums.BusinessYesNo;
 import com.liangyu.system.enums.WorkflowTaskRecordType;
 import com.liangyu.system.enums.WorkflowTaskStatus;
 import com.liangyu.system.mapper.SfSupervisionAgreementMapper;
@@ -126,8 +125,6 @@ public class WorkContactDocumentTemplateAdapter implements DocumentTemplateBusin
                 text("drawingNo", "图号", "部件图号", "部件图号/编号"),
                 text("quantity", "数量"),
                 text("problemCategory", "问题分类"),
-                text("involvesFactoryNcr", "质量问题是否涉及厂内 NCR", "是否涉及厂内 NCR", "是否涉及厂内NCR"),
-                text("factoryNcrNo", "厂内 NCR 编号", "厂内NCR编号"),
                 text("involvedDepartments", "涉及事业部", "单位或主管部门盖章"),
                 textBlock("supervisionOpinion", "监造意见", "问题情况要点", "致上海电气电站设备有限公司上海发电机厂"),
                 images("feedbackAttachments", "反馈单附件", "反馈附件"),
@@ -204,8 +201,6 @@ public class WorkContactDocumentTemplateAdapter implements DocumentTemplateBusin
         values.put("drawingNo", value(""));
         values.put("quantity", value(""));
         values.put("problemCategory", value(problemCategoryName(contact.getProblemCategory())));
-        values.put("involvesFactoryNcr", value(yesNoName(contact.getInvolvesFactoryNcr())));
-        values.put("factoryNcrNo", value(contact.getFactoryNcrNo()));
         values.put("involvedDepartments", value(departmentNames(contact.getInvolvedDeptJson())));
         values.put("supervisionOpinion", value(contact.getSupervisionOpinion()));
         values.put("feedbackAttachments", FieldValue.images(
@@ -664,12 +659,6 @@ public class WorkContactDocumentTemplateAdapter implements DocumentTemplateBusin
         };
     }
 
-    private String yesNoName(Integer code)
-    {
-        Integer parsed = BusinessYesNo.parseCode(code);
-        if (parsed == null) return "";
-        return parsed == 1 ? BusinessYesNo.YES.getLabel() : BusinessYesNo.NO.getLabel();
-    }
 
     private String formatDate(Date date)
     {

@@ -65,16 +65,16 @@ public interface ISysWorkflowInstanceService
     <T> void fillWorkflowListPermissions(Integer formKey, List<T> rows, Long userId,
             Function<T, Long> instanceId, Predicate<T> blocked, BiConsumer<T, Boolean> setCanOperate);
 
-    /** Checks whether the published workflow snapshot has the user in any node assignee list. */
+    /** 判断发布流程的办理资格；所有人节点按关联菜单流程按钮实时解析，其余节点按快照名单判断。 */
     boolean isWorkflowAssignee(Integer formKey, Long userId);
 
     /** Checks whether the published workflow snapshot has the user in any node CC recipient list. */
     boolean isWorkflowCcRecipient(Integer formKey, Long userId);
 
-    /** Checks whether the published workflow snapshot has the user in the first node assignee list. */
+    /** 首节点办理资格：所有人按关联菜单流程按钮权限实时解析，指定人员按发布快照用户 ID 判断。 */
     boolean isFirstNodeAssignee(Integer formKey, Long userId);
 
-    /** Checks whether the published workflow snapshot has first-node assignees. */
+    /** 首节点是否配置了办理授权；所有人即使尚无可用人员也返回 true，禁止退回普通菜单权限兜底。 */
     boolean hasFirstNodeAssignees(Integer formKey);
 
     /** Checks whether the current enabled workflow config has the user as workflow manager. */

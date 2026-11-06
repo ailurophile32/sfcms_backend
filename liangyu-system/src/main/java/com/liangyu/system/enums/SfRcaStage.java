@@ -32,7 +32,7 @@ public enum SfRcaStage
     public static SfRcaStage fromCode(int code)
     {
         return Arrays.stream(values()).filter(value -> value.code == code).findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("未知 RCA 阶段编码: " + code));
+                .orElseThrow(() -> new IllegalArgumentException("未知 意见整改单 阶段编码: " + code));
     }
 
     /** 返回前端步骤和筛选使用的阶段元数据，进度只派生不落库。 */
