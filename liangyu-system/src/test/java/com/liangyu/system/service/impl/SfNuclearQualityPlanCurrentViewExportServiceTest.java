@@ -22,6 +22,7 @@ import org.apache.ibatis.session.Configuration;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.usermodel.WorkbookFactory;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -60,6 +61,22 @@ class SfNuclearQualityPlanCurrentViewExportServiceTest
         Field field = SfNuclearQualityPlanServiceImpl.class.getDeclaredField("planMapper");
         field.setAccessible(true);
         field.set(service, mapper);
+        // 列表权限现在读取登录用户；测试使用明确身份，避免绕过真实入口依赖。
+        var user = new com.liangyu.common.core.domain.entity.SysUser();
+        user.setUserId(1L);
+        user.setUserName("admin");
+        user.setNickName("操作人");
+        var login = new com.liangyu.common.core.domain.model.LoginUser(1L, 1L, user, Set.of());
+        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
+                new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(login, null, List.of()));
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "workflowInstanceService",
+                mock(com.liangyu.system.service.ISysWorkflowInstanceService.class));
+    }
+
+    @AfterEach
+    void clearLogin()
+    {
+        org.springframework.security.core.context.SecurityContextHolder.clearContext();
     }
 
     @Test
@@ -418,11 +435,21 @@ class SfNuclearQualityPlanCurrentViewExportServiceTest
                 assertThrows(java.util.concurrent.TimeoutException.class,
                         () -> competing.get(150, java.util.concurrent.TimeUnit.MILLISECONDS));
                 session.commit();
-                assertEquals("历史版本仅供追溯，不能修改或升版", competing.get(5, java.util.concurrent.TimeUnit.SECONDS));
+                assertEquals("仅最新版质量计划可以升版", competing.get(5, java.util.concurrent.TimeUnit.SECONDS));
             }
             assertThrows(ServiceException.class, () -> service.upgradeNuclearQualityPlan(7L, upgrade, "admin", "操作人", 1L));
             Long latestId = next.getPlanId();
             assertThrows(ServiceException.class, () -> service.upgradeNuclearQualityPlan(latestId, upgrade, "admin", "操作人", 1L));
+            // 新版尚为草稿也可继续升版；主列表只保留链尾，旧版摘要仍完整可查。
+            upgrade.setRevision("C");
+            var third = service.upgradeNuclearQualityPlan(latestId, upgrade, "admin", "操作人", 1L);
+            assertEquals(List.of(latestId, 7L), actualMapper.selectVersionHistory(third.getPlanId()).stream()
+                    .map(SfNuclearQualityPlan::getPlanId).toList());
+            var chainQuery = new SfNuclearQualityPlan();
+            chainQuery.getParams().put("currentUsername", "admin");
+            chainQuery.setPlanIds(new Long[] { 7L, latestId, third.getPlanId() });
+            assertEquals(List.of(third.getPlanId()), actualMapper.selectNuclearQualityPlanList(chainQuery).stream()
+                    .map(SfNuclearQualityPlan::getPlanId).toList());
             // 数据库约束兜底：即使绕开服务层，也不能给同一来源插入第二个后继。
             var duplicate = new SfNuclearQualityPlan(); duplicate.setVersionRootId(7L); duplicate.setPreviousPlanId(7L);
             duplicate.setRevision("C"); duplicate.setDelFlag("0");
@@ -726,13 +753,13 @@ class SfNuclearQualityPlanCurrentViewExportServiceTest
         org.mockito.Mockito.verify(draftWorkflow).startWorkflowInstance(
                 org.mockito.ArgumentMatchers.anyInt(), any(), any(), any());
 
-        submitted.setFormJson("{\"processRows\":[{\"desc\":\"半填\"}]}");
+        submitted.setFormJson("{\"data\":{\"engineeringFileCode\":\"ENG-7\"},\"processRows\":[{\"desc\":\"半填\"}]}");
         stored.set(submitted);
         assertTrue(assertThrows(ServiceException.class, () -> service.submitNuclearQualityPlan(
                 7L, null, "tester", "测试员", 1L, false)).getMessage().contains("序号不能为空"));
         SfNuclearQualityPlan incoming = completeDraft(0);
         incoming.setStage(2);
-        incoming.setFormJson("{\"processRows\":[{\"no\":\"1\"}]}");
+        incoming.setFormJson("{\"data\":{\"engineeringFileCode\":\"ENG-7\"},\"processRows\":[{\"no\":\"1\"}]}");
         assertTrue(assertThrows(ServiceException.class, () -> service.submitNuclearQualityPlan(
                 7L, incoming, "tester", "测试员", 1L, false)).getMessage().contains("工序描述不能为空"));
         org.mockito.Mockito.verify(draftWorkflow, org.mockito.Mockito.times(1))
@@ -790,6 +817,7 @@ class SfNuclearQualityPlanCurrentViewExportServiceTest
         assertTrue(assertThrows(ServiceException.class,
                 () -> service.updateNuclearQualityPlan(incoming, "tester", 1L)).getMessage().contains("没有办理人权限"));
         old.setStage(6);
+        old.setStatus(3);
         incoming.setStage(6);
         assertEquals("质量计划已完成，不能修改", assertThrows(ServiceException.class,
                 () -> service.updateNuclearQualityPlan(incoming, "tester", 1L)).getMessage());
@@ -797,6 +825,213 @@ class SfNuclearQualityPlanCurrentViewExportServiceTest
         assertTrue(assertThrows(ServiceException.class,
                 () -> service.updateNuclearQualityPlan(incoming, "tester", 1L)).getMessage().contains("历史版本"));
         org.mockito.Mockito.verify(mapper, org.mockito.Mockito.never()).updateNuclearQualityPlan(any());
+    }
+
+    @Test
+    void allSavedLatestVersionsUpgradeWithoutChangingTheOriginalWorkflow()
+    {
+        var stored = draftStore();
+        var next = new java.util.concurrent.atomic.AtomicReference<SfNuclearQualityPlan>();
+        org.mockito.Mockito.doAnswer(invocation -> {
+            SfNuclearQualityPlan value = invocation.getArgument(0);
+            value.setPlanId(8L);
+            next.set(cloneDraft(value));
+            return 1;
+        }).when(mapper).insertNuclearQualityPlan(any());
+        when(mapper.linkNextVersion(any())).thenAnswer(invocation -> {
+            SfNuclearQualityPlan linked = invocation.getArgument(0);
+            var old = stored.get();
+            old.setVersionRootId(linked.getVersionRootId());
+            old.setNextPlanId(linked.getNextPlanId());
+            return 1;
+        });
+        org.mockito.Mockito.doAnswer(invocation -> cloneDraft(next.get())).when(service)
+                .selectNuclearQualityPlanById(org.mockito.ArgumentMatchers.eq(8L), any(), any());
+        var request = new com.liangyu.system.domain.vo.SfNuclearQualityPlanUpgradeRequest();
+        request.setRevision("B");
+        request.setChangeReason("调整内容");
+        for (int template : List.of(0, 1))
+        {
+            for (int status : List.of(0, 1, 2, 3, 4, 5))
+            {
+                SfNuclearQualityPlan old = completeDraft(template);
+                old.setCreateUserId(1L);
+                old.setStatus(status);
+                old.setWorkflowInstanceId(status == 0 ? null : 90L);
+                old.setAttachmentJson("[{\"fileName\":\"original.pdf\"}]");
+                old.setFormJson("{\"data\":{\"coverRev\":\"A\",\"draftedBy\":\"author\"},"
+                        + "\"review\":{\"qcBy\":\"reviewer\"},\"revisionRows\":[{\"rev\":\"A\"}]}");
+                stored.set(old);
+                String originalBody = old.getFormJson();
+                assertTrue(old.getCanUpgrade());
+                SfNuclearQualityPlan upgraded = service.upgradeNuclearQualityPlan(7L, request, "admin", "操作人", 1L);
+                assertEquals(0, upgraded.getStatus());
+                assertEquals(1, upgraded.getStage());
+                org.junit.jupiter.api.Assertions.assertNull(upgraded.getWorkflowInstanceId());
+                assertEquals(7L, upgraded.getPreviousPlanId());
+                assertEquals("B", upgraded.getRevision());
+                assertEquals(originalBody, stored.get().getFormJson());
+                assertEquals(status, stored.get().getStatus());
+                assertEquals(old.getWorkflowInstanceId(), stored.get().getWorkflowInstanceId());
+                assertEquals(old.getAttachmentJson(), upgraded.getAttachmentJson());
+                assertTrue(com.alibaba.fastjson2.JSON.parseObject(upgraded.getFormJson()).getJSONObject("review").isEmpty());
+                assertFalse(stored.get().getCanUpgrade());
+                assertTrue(stored.get().getHasHistory());
+                assertEquals("仅最新版质量计划可以升版", assertThrows(ServiceException.class,
+                        () -> service.upgradeNuclearQualityPlan(7L, request, "admin", "操作人", 1L)).getMessage());
+            }
+        }
+        // 升版自身绝不读取、取消、迁移或推进旧实例。
+        org.mockito.Mockito.verifyNoInteractions(draftWorkflow);
+        SfNuclearQualityPlan unsaved = new SfNuclearQualityPlan();
+        assertFalse(unsaved.getCanUpgrade());
+    }
+
+    @Test
+    void draftUpgradeStillRequiresItsCreatorAndAUniqueRevision()
+    {
+        var stored = draftStore();
+        SfNuclearQualityPlan old = completeDraft(0);
+        old.setCreateUserId(2L);
+        stored.set(old);
+        var request = new com.liangyu.system.domain.vo.SfNuclearQualityPlanUpgradeRequest();
+        request.setRevision("B"); request.setChangeReason("调整");
+        assertTrue(assertThrows(ServiceException.class,
+                () -> service.upgradeNuclearQualityPlan(7L, request, "admin", "操作人", 1L)).getMessage().contains("无权查看"));
+        old.setCreateUserId(1L);
+        request.setRevision("A");
+        assertTrue(assertThrows(ServiceException.class,
+                () -> service.upgradeNuclearQualityPlan(7L, request, "admin", "操作人", 1L)).getMessage().contains("不能重复"));
+        request.setRevision("B");
+        when(mapper.countVersionRevision(any())).thenReturn(1);
+        assertTrue(assertThrows(ServiceException.class,
+                () -> service.upgradeNuclearQualityPlan(7L, request, "admin", "操作人", 1L)).getMessage().contains("不能重复"));
+        org.mockito.Mockito.verify(mapper, org.mockito.Mockito.never()).insertNuclearQualityPlan(any());
+    }
+
+    @Test
+    void runningOldVersionCanSaveAndSubmitUsingItsOriginalIdentity()
+    {
+        for (int template : List.of(0, 1))
+        {
+            var stored = draftStore();
+            SfNuclearQualityPlan old = completeDraft(template);
+            old.setStatus(1); old.setStage(2); old.setWorkflowInstanceId(90L);
+            old.setVersionRootId(7L); old.setNextPlanId(8L);
+            old.setFormJson(template == 0 ? "{\"data\":{\"coverRev\":\"A\"},\"processRows\":[{\"no\":\"1\",\"desc\":\"原工序\"}]}"
+                    : "{\"data\":{\"rev\":\"A\"},\"revisionRows\":[{\"rev\":\"A\"}],\"qualityRows\":[{\"no\":\"1\",\"procedure\":\"原工序\"}]}");
+            stored.set(old);
+            var instance = new com.liangyu.system.domain.SysWorkflowInstance();
+            instance.setInstanceId(90L); instance.setInstanceStatus(0); instance.setCurrentNodeIndex(1);
+            instance.setCurrentNodeCode("PROCESS_PREPARATION");
+            when(draftWorkflow.selectWorkflowInstanceById(90L)).thenReturn(instance);
+            SfNuclearQualityPlan incoming = completeDraft(template);
+            incoming.setStage(2); incoming.setRevision("伪造版次");
+            incoming.setVersionRootId(999L); incoming.setNextPlanId(999L); incoming.setWorkflowInstanceId(999L);
+            incoming.setFormJson(template == 0 ? "{\"data\":{\"engineeringFileCode\":\"ENG-7\",\"coverRev\":\"伪造\"},\"processRows\":[{\"no\":\"1\",\"desc\":\"新工序\"}]}"
+                    : "{\"data\":{\"rev\":\"伪造\"},\"revisionRows\":[{\"rev\":\"伪造\"}],\"qualityRows\":[{\"no\":\"1\",\"procedure\":\"新工序\"}]}");
+            assertEquals(1, service.updateNuclearQualityPlan(incoming, "tester", 1L));
+            assertEquals("A", stored.get().getRevision());
+            assertEquals(90L, stored.get().getWorkflowInstanceId());
+            assertEquals(7L, stored.get().getVersionRootId());
+            assertEquals(8L, stored.get().getNextPlanId());
+            var body = com.alibaba.fastjson2.JSON.parseObject(stored.get().getFormJson());
+            assertEquals("A", body.getJSONObject("data").getString(template == 0 ? "coverRev" : "rev"));
+            if (template == 1) assertEquals("A", body.getJSONArray("revisionRows").getJSONObject(0).getString("rev"));
+            when(draftWorkflow.advanceWorkflowInstance(any(), org.mockito.ArgumentMatchers.anyInt(), any(), any(), any(), any(), any(), any()))
+                    .thenAnswer(invocation -> { instance.setCurrentNodeIndex(2); return instance; });
+            var submitted = service.submitNuclearQualityPlan(7L, null, "tester", "测试员", 1L, false);
+            assertEquals(90L, submitted.getWorkflowInstanceId());
+            assertEquals(3, submitted.getStage());
+            assertEquals("A", submitted.getRevision());
+            assertEquals(8L, submitted.getNextPlanId());
+            org.mockito.Mockito.verify(draftWorkflow, org.mockito.Mockito.never())
+                    .startWorkflowInstance(org.mockito.ArgumentMatchers.anyInt(), any(), any(), any());
+        }
+    }
+
+    @Test
+    void oldVersionDetailKeepsItsFrozenWorkflowAndActualAssigneePermissions()
+    {
+        var stored = draftStore();
+        var old = completeDraft(0);
+        old.setNextPlanId(8L); old.setVersionRootId(7L); old.setWorkflowInstanceId(90L);
+        old.setStatus(1); old.setStage(2);
+        stored.set(old);
+        var instance = new com.liangyu.system.domain.SysWorkflowInstance();
+        instance.setInstanceId(90L); instance.setInstanceStatus(0); instance.setCurrentNodeIndex(1);
+        instance.setCurrentNodeRound(1); instance.setCurrentNodeCode("PROCESS_PREPARATION");
+        instance.setCurrentNodeName("旧流程编制");
+        instance.setConfigSnapshot("{\"nodes\":[{\"nodeCode\":\"IMPORT_DISTRIBUTION\",\"name\":\"旧流程分发\",\"type\":0,\"signMode\":0},"
+                + "{\"nodeCode\":\"PROCESS_PREPARATION\",\"name\":\"旧流程编制\",\"type\":0,\"signMode\":0,\"actions\":[\"submit\"]}]}");
+        when(draftWorkflow.selectWorkflowInstanceById(90L)).thenReturn(instance);
+        org.mockito.Mockito.doCallRealMethod().when(service).selectNuclearQualityPlanById(any(), any(), any());
+        var detail = service.selectNuclearQualityPlanById(7L, 1L, "admin");
+        assertTrue(detail.getHistorical());
+        assertTrue(detail.getCanOperate());
+        assertFalse(detail.getCanUpgrade());
+        assertEquals("旧流程编制", detail.getCurrentNodeName());
+        assertEquals("旧流程编制", detail.getWorkflowNodes().getJSONObject(1).getString("name"));
+        when(draftWorkflow.isCurrentAssignee(any(), any(), any())).thenReturn(false);
+        assertFalse(service.selectNuclearQualityPlanById(7L, 2L, "other").getCanOperate());
+        instance.setInstanceStatus(1);
+        when(draftWorkflow.isCurrentAssignee(any(), any(), any())).thenReturn(true);
+        assertFalse(service.selectNuclearQualityPlanById(7L, 1L, "admin").getCanOperate());
+        org.mockito.Mockito.verify(draftWorkflow, org.mockito.Mockito.never()).ensureEnabledWorkflowSnapshot(any(), any());
+    }
+
+    @Test
+    void oldDraftsAndEndedInstancesCannotBeEditedOrStartedAgain()
+    {
+        var stored = draftStore();
+        SfNuclearQualityPlan old = completeDraft(0);
+        old.setNextPlanId(8L); old.setVersionRootId(7L);
+        stored.set(old);
+        SfNuclearQualityPlan incoming = completeDraft(0);
+        assertTrue(assertThrows(ServiceException.class, () -> service.updateNuclearQualityPlan(incoming, "tester", 1L))
+                .getMessage().contains("历史版本"));
+        assertTrue(assertThrows(ServiceException.class, () -> service.submitNuclearQualityPlan(7L, null, "tester", "测试员", 1L, true))
+                .getMessage().contains("历史版本"));
+        old.setWorkflowInstanceId(90L); old.setStatus(1); old.setStage(2);
+        var instance = new com.liangyu.system.domain.SysWorkflowInstance();
+        instance.setInstanceId(90L);
+        when(draftWorkflow.selectWorkflowInstanceById(90L)).thenReturn(instance);
+        for (int status : List.of(1, 2, 3, 4))
+        {
+            instance.setInstanceStatus(status);
+            assertTrue(assertThrows(ServiceException.class, () -> service.updateNuclearQualityPlan(incoming, "tester", 1L))
+                    .getMessage().contains("历史版本"));
+        }
+        instance.setInstanceStatus(0);
+        when(draftWorkflow.isCurrentAssignee(any(), any(), any())).thenReturn(false);
+        incoming.setStage(2);
+        assertTrue(assertThrows(ServiceException.class, () -> service.updateNuclearQualityPlan(incoming, "tester", 2L))
+                .getMessage().contains("没有办理人权限"));
+        org.mockito.Mockito.verify(mapper, org.mockito.Mockito.never()).updateNuclearQualityPlan(any());
+    }
+
+    @Test
+    void historyUsesBatchWorkflowPermissionsAndNeverStartsOldDrafts()
+    {
+        draftStore();
+        var running = completeDraft(0); running.setNextPlanId(8L); running.setWorkflowInstanceId(90L); running.setStatus(1);
+        var draft = completeDraft(0); draft.setNextPlanId(8L);
+        var finished = completeDraft(0); finished.setNextPlanId(8L); finished.setStatus(3); finished.setWorkflowInstanceId(91L);
+        var rows = List.of(running, draft, finished);
+        when(mapper.selectVersionHistory(8L)).thenReturn(rows);
+        org.mockito.Mockito.doAnswer(invocation -> {
+            java.util.function.Predicate<SfNuclearQualityPlan> blocked = invocation.getArgument(4);
+            java.util.function.BiConsumer<SfNuclearQualityPlan, Boolean> setPermission = invocation.getArgument(5);
+            for (var row : rows) setPermission.accept(row, !blocked.test(row));
+            return null;
+        }).when(draftWorkflow).fillWorkflowListPermissions(any(), any(), any(), any(), any(), any());
+        assertEquals(rows, service.selectVersionHistory(8L, 1L));
+        assertTrue(running.getCanOperate());
+        assertFalse(draft.getCanOperate());
+        assertFalse(finished.getCanOperate());
+        org.mockito.Mockito.verify(draftWorkflow).fillWorkflowListPermissions(
+                org.mockito.ArgumentMatchers.eq(0), org.mockito.ArgumentMatchers.same(rows), org.mockito.ArgumentMatchers.eq(1L), any(), any(), any());
+        org.mockito.Mockito.verify(draftWorkflow, org.mockito.Mockito.never()).selectWorkflowInstanceById(any());
     }
 
     private com.liangyu.system.service.ISysWorkflowInstanceService draftWorkflow;
@@ -809,27 +1044,32 @@ class SfNuclearQualityPlanCurrentViewExportServiceTest
         var templates = mock(com.liangyu.system.mapper.SfWitnessPointTemplateMapper.class);
         when(templates.countActiveTemplatesByProductType("有效产品")).thenReturn(1);
         draftWorkflow = mock(com.liangyu.system.service.ISysWorkflowInstanceService.class);
+        // 模拟锁和读快照的执行边界，而不是让 Mockito 默认返回 null 跳过整个业务回调。
+        when(draftWorkflow.withLockedWorkflowInstance(any(), any(), any(), any()))
+                .thenAnswer(invocation -> ((java.util.function.Supplier<?>) invocation.getArgument(3)).get());
+        when(draftWorkflow.withWorkflowReadSnapshot(any(), any()))
+                .thenAnswer(invocation -> ((java.util.function.Supplier<?>) invocation.getArgument(1)).get());
         when(draftWorkflow.isCurrentAssignee(any(), any(), any())).thenReturn(true);
         draftCodeService = mock(com.liangyu.system.service.ISysFormCodeService.class);
         when(draftCodeService.nextCode(any(), any())).thenReturn("NQP-AUTO");
         org.springframework.test.util.ReflectionTestUtils.setField(service, "witnessPointTemplateMapper", templates);
         org.springframework.test.util.ReflectionTestUtils.setField(service, "workflowInstanceService", draftWorkflow);
         org.springframework.test.util.ReflectionTestUtils.setField(service, "formCodeService", draftCodeService);
-        service = org.mockito.Mockito.spy(service);
+        if (!org.mockito.Mockito.mockingDetails(service).isSpy()) service = org.mockito.Mockito.spy(service);
         org.mockito.Mockito.doAnswer(invocation -> cloneDraft(stored.get())).when(service)
                 .selectNuclearQualityPlanById(any(), any(), any());
         when(mapper.selectNuclearQualityPlanById(any())).thenAnswer(invocation -> cloneDraft(stored.get()));
         when(mapper.selectNuclearQualityPlanByIdForUpdate(any())).thenAnswer(invocation -> cloneDraft(stored.get()));
-        when(mapper.insertNuclearQualityPlan(any())).thenAnswer(invocation -> {
+        org.mockito.Mockito.doAnswer(invocation -> {
             SfNuclearQualityPlan value = invocation.getArgument(0);
             value.setPlanId(7L);
             stored.set(cloneDraft(value));
             return 1;
-        });
-        when(mapper.updateNuclearQualityPlan(any())).thenAnswer(invocation -> {
+        }).when(mapper).insertNuclearQualityPlan(any());
+        org.mockito.Mockito.doAnswer(invocation -> {
             stored.set(cloneDraft(invocation.getArgument(0)));
             return 1;
-        });
+        }).when(mapper).updateNuclearQualityPlan(any());
         return stored;
     }
 
@@ -855,7 +1095,7 @@ class SfNuclearQualityPlanCurrentViewExportServiceTest
         value.setStatus(0);
         value.setStage(1);
         value.setDelFlag("0");
-        value.setFormJson(template == 0 ? "{\"processRows\":[{\"no\":\"1\",\"desc\":\"工序\"}]}"
+        value.setFormJson(template == 0 ? "{\"data\":{\"engineeringFileCode\":\"ENG-7\"},\"processRows\":[{\"no\":\"1\",\"desc\":\"工序\"}]}"
                 : "{\"qualityRows\":[{\"no\":\"1\",\"procedure\":\"工序\"}]}");
         return value;
     }

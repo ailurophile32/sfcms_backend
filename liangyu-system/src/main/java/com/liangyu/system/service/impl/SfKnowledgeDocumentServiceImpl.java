@@ -462,16 +462,20 @@ public class SfKnowledgeDocumentServiceImpl implements ISfKnowledgeDocumentServi
                 selectedValue, (long) (normalizedPage - 1) * normalizedSize, normalizedSize);
     }
 
-    /** 归档事实只读取工作流实例和 RCA 持久状态，不接受前端进度值。 */
+    /** 归档以持久完成状态为准；简化处理按设计没有流程实例，完整流程仍须核验实例办结。 */
     private void requireArchivableRca(SfRcaReport rca)
     {
+        JSONObject form = JSON.parseObject(rca.getFormJson());
+        Object simplified = form == null ? null : form.get("simplified");
+        boolean simplifiedCompleted = rca.getWorkflowInstanceId() == null
+                && simplified instanceof Number && "1".equals(simplified.toString());
         SysWorkflowInstance instance = rca.getWorkflowInstanceId() == null ? null
                 : workflowInstanceService.selectWorkflowInstanceById(rca.getWorkflowInstanceId());
-        if (instance == null || !Integer.valueOf(WorkflowInstanceStatus.COMPLETED.getCode()).equals(
-                        instance.getInstanceStatus())
+        if ((!simplifiedCompleted && (instance == null
+                        || !Integer.valueOf(WorkflowInstanceStatus.COMPLETED.getCode()).equals(instance.getInstanceStatus())))
                 || !Integer.valueOf(SfRcaStatus.CLOSED.getCode()).equals(rca.getStatus())
                 || !Integer.valueOf(SfRcaStage.COMPLETED.getCode()).equals(rca.getStage()))
-            throw new ServiceException("仅流程已完成、状态已关闭且阶段已完成的 意见整改单 可以归档");
+            throw new ServiceException("仅已完成简化处理或流程已办结，且状态已关闭、阶段已完成的 意见整改单 可以归档");
     }
 
     private ValidatedDocument validateAndNormalize(SfKnowledgeDocumentSaveRequest request,

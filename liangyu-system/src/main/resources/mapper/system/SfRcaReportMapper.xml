@@ -132,9 +132,12 @@
                r.product_type, r.problem_description, r.process_name, r.witness_point_name,
                r.status, r.stage, r.del_flag
         from sf_rca_report r
-        inner join sys_workflow_instance i on i.instance_id = r.workflow_instance_id
+        left join sys_workflow_instance i on i.instance_id = r.workflow_instance_id
             and i.del_flag = '0' and i.instance_status = 1
         where r.del_flag = '0' and r.status = 2 and r.stage = 4
+          <!-- 简化处理不创建流程实例，但已关闭且完成的单据同样允许沉淀到知识库。 -->
+          and (i.instance_id is not null
+               or (r.workflow_instance_id is null and r.form_json @> '{"simplified":1}'::jsonb))
           and (<if test="selectedValue != null">r.report_id = #{selectedValue} or</if>
                CAST(#{keyword} AS text) IS NULL or #{keyword} = ''
                or r.report_no like (CAST('%' AS text) || CAST(#{keyword} AS text) || CAST('%' AS text))

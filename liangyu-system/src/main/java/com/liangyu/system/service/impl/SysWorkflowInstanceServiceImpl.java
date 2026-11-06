@@ -934,8 +934,27 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         BusinessFormKey form = BusinessFormKey.fromCode(formKey);
         if (form == null || form.legacyMenuId() == null) return false;
         List<SysUser> users = userMapper.selectWorkflowActionAssignees(form.legacyMenuId(),
-                toStringList(node.getJSONArray("actions")));
+                workflowMenuActionKeys(form, node));
         return users != null && users.stream().anyMatch(user -> userId.equals(user.getUserId()));
+    }
+
+    /** 流程统一提交动作兼容既有业务菜单编码；按正文区块限定别名，防止首节点权限扩散到后续节点。 */
+    private List<String> workflowMenuActionKeys(BusinessFormKey form, JSONObject node)
+    {
+        List<String> actions = toStringList(node.getJSONArray("actions"));
+        if (!actions.contains(WORKFLOW_ACTION_SUBMIT)) return actions;
+        JSONArray sections = node.getJSONArray("sectionKeys");
+        if (sections == null) return actions;
+        if (form == BusinessFormKey.INTERNAL_WITNESS_PLAN)
+        {
+            if (sections.contains("plan_basic")) actions.add("issue");
+            else if (sections.contains("area_confirm")) actions.add("confirm");
+        }
+        else if (form == BusinessFormKey.WORK_CONTACT && sections.contains("stage1_info"))
+        {
+            actions.add("start");
+        }
+        return actions;
     }
 
     /** 判断用户是否为当前启用流程配置的流程管理员。 */
@@ -4899,7 +4918,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             throw new ServiceException("流程节点「" + node.getString("name") + "」未配置可用业务菜单，不能选择所有人办理");
         }
         Map<Long, JSONObject> assignees = new LinkedHashMap<>();
-        List<SysUser> users = userMapper.selectWorkflowActionAssignees(form.legacyMenuId(), toStringList(node.getJSONArray("actions")));
+        List<SysUser> users = userMapper.selectWorkflowActionAssignees(form.legacyMenuId(), workflowMenuActionKeys(form, node));
         if (users != null)
         {
             addResolvedAssignees(assignees, users, null, null);

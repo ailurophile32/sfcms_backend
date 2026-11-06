@@ -156,7 +156,7 @@ public class SfNuclearQualityPlanController extends BaseController
         return success(planService.copyNuclearQualityPlan(planId, getUsername(), SecurityUtils.getUserId()));
     }
 
-    /** 升版为独立草稿，原版即时转为只读历史。 */
+    /** 升版为独立草稿，原版已有流程继续使用原版本。 */
     @Log(title = "核电质量计划升版", businessType = BusinessType.INSERT)
     @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:edit')")
     @PostMapping("/{planId}/upgrade")
@@ -175,7 +175,7 @@ public class SfNuclearQualityPlanController extends BaseController
         PageDomain pageDomain = TableSupport.buildPageRequest();
         PageUtils.startPage(SfNuclearQualityPlanOrderBy.resolveVersionOrderBy(
                 pageDomain.getOrderByColumn(), pageDomain.getIsAsc()));
-        return getDataTable(planService.selectVersionHistory(planId));
+        return getDataTable(planService.selectVersionHistory(planId, SecurityUtils.getUserId()));
     }
 
     /** 保存本阶段内容并发起或推进流程。 */

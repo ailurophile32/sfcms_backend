@@ -159,12 +159,13 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         return rows;
     }
 
-    /** 保留列表投影，只补充当前用户办理资格，终态和历史版本始终禁用。 */
+    /** 保留列表投影并批量计算办理资格；旧版只允许继续已有实例，不能发起新流程。 */
     private void fillListPermissions(List<SfNuclearQualityPlan> rows, Long userId)
     {
         workflowInstanceService.fillWorkflowListPermissions(FORM_KEY, rows, userId,
                 SfNuclearQualityPlan::getWorkflowInstanceId,
-                row -> row.getHistorical() || NuclearQualityPlanStatus.terminalStatuses().contains(row.getStatus()),
+                row -> (row.getHistorical() && row.getWorkflowInstanceId() == null)
+                        || NuclearQualityPlanStatus.terminalStatuses().contains(row.getStatus()),
                 SfNuclearQualityPlan::setCanOperate);
     }
 
@@ -557,7 +558,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         plan.setCanEditBody(Boolean.TRUE.equals(plan.getCanOperate()) && isBodyEditApproval(plan));
         plan.setCanTerminate(canTerminate(plan, userId));
         plan.setCanWithdraw(canWithdraw(plan, userId));
-        if (plan.getHistorical())
+        if (isHistoricalReadOnly(plan))
         {
             plan.setCanOperate(false);
             plan.setCanEditBody(false);
@@ -939,6 +940,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         // 已进入流程的业务单只能由当前节点办理人按阶段规则修改。
         checkBody(plan);
         SfNuclearQualityPlan old = requireLockedExisting(plan.getPlanId());
+        requireEditableVersion(old);
         requireExpectedStage(old, plan);
         if (isFinished(old))
         {
@@ -968,7 +970,8 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             SfNuclearQualityPlanUpgradeRequest request, String operName, String operatorDisplayName, Long userId)
     {
         SfNuclearQualityPlan old = requireLockedExisting(planId);
-        if (!old.getCanUpgrade()) throw new ServiceException("仅最新版且流程已结束的质量计划可以升版");
+        if (!old.getCanUpgrade()) throw new ServiceException("仅最新版质量计划可以升版");
+        assertDraftVisible(old, userId, operName);
         String revision = request == null ? null : trimToNull(request.getRevision());
         String reason = request == null ? null : trimToNull(request.getChangeReason());
         if (revision == null || revision.length() > 50) throw new ServiceException("新版本号必填且不能超过50个字符");
@@ -1003,9 +1006,11 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     }
 
     @Override
-    public List<SfNuclearQualityPlan> selectVersionHistory(Long planId)
+    public List<SfNuclearQualityPlan> selectVersionHistory(Long planId, Long userId)
     {
-        return planMapper.selectVersionHistory(planId);
+        List<SfNuclearQualityPlan> rows = planMapper.selectVersionHistory(planId);
+        fillListPermissions(rows, userId);
+        return rows;
     }
 
     @Override
@@ -1199,6 +1204,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             Long userId)
     {
         SfNuclearQualityPlan current = requireLockedExisting(planId);
+        requireEditableVersion(current);
         requireExpectedStage(current, plan);
         SysWorkflowInstance instance = workflowInstanceService.withdrawWorkflowInstance(
                 requireInstanceId(current), userId, operName, operName);
@@ -1216,6 +1222,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         // 业务状态和通用流程实例一起落库，避免列表显示仍在流转但待办已取消。
         String reason = plan == null ? null : plan.getWorkflowOpinion();
         SfNuclearQualityPlan current = requireLockedExisting(planId);
+        requireEditableVersion(current);
         if (current.getWorkflowInstanceId() == null)
         {
             throw new ServiceException("流程实例不存在，不能终止");
@@ -1477,7 +1484,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
 
     private boolean canOperate(SfNuclearQualityPlan plan, Long userId)
     {
-        if (isFinished(plan))
+        if (isFinished(plan) || isHistoricalReadOnly(plan))
         {
             return false;
         }
@@ -1539,6 +1546,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     private void requireCanOperate(SfNuclearQualityPlan plan, Long userId, String operation,
             boolean hasDraftSubmitPermission)
     {
+        requireEditableVersion(plan);
         if (plan.getWorkflowInstanceId() == null)
         {
             if (!canStartWorkflow(userId, hasDraftSubmitPermission))
@@ -1585,6 +1593,11 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         target.setStatus(old.getStatus());
         target.setWorkflowInstanceId(old.getWorkflowInstanceId());
         target.setDelFlag(old.getDelFlag());
+        // 旧流程可继续填报正文，但不能借保存修改版本链中已经确定的版次。
+        if (old.getHistorical())
+        {
+            target.setRevision(old.getRevision());
+        }
         // 省略字段表示沿用服务端快照；显式空串、{} / [] 才表示清空相应内容。
         if (target.getProductType() == null) target.setProductType(old.getProductType());
         if (target.getFormJson() == null) target.setFormJson(old.getFormJson());
@@ -1598,6 +1611,23 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
                 merged.putAll(incomingForm);
                 target.setFormJson(merged.toJSONString());
             }
+        }
+        if (old.getHistorical())
+        {
+            JSONObject form = readForm(target.getFormJson());
+            JSONObject data = formData(form);
+            if (Integer.valueOf(TEMPLATE_CGN).equals(old.getTemplateType()))
+            {
+                data.put("qualityPlanRev", old.getRevision());
+                data.put("coverRev", old.getRevision());
+            }
+            else
+            {
+                data.put("rev", old.getRevision());
+                // 中核版次由末条升版记录回显，保留原记录以免正文与版本链身份不一致。
+                form.put("revisionRows", readForm(old.getFormJson()).getJSONArray("revisionRows"));
+            }
+            target.setFormJson(form.toJSONString());
         }
         if (target.getAttachmentJson() == null) target.setAttachmentJson(old.getAttachmentJson());
         if (old.getWorkflowInstanceId() != null)
@@ -3477,8 +3507,24 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         {
             throw new ServiceException("核电质量计划不存在");
         }
-        if (plan.getHistorical()) throw new ServiceException("历史版本仅供追溯，不能修改或升版");
         return plan;
+    }
+
+    /** 历史标记仅表示已有后继；只锁定无运行实例的旧版，原实例的办理仍走节点权限。 */
+    private boolean isHistoricalReadOnly(SfNuclearQualityPlan plan)
+    {
+        if (!plan.getHistorical()) return false;
+        if (plan.getWorkflowInstanceId() == null || isFinished(plan)) return true;
+        SysWorkflowInstance instance = workflowInstanceService.selectWorkflowInstanceById(plan.getWorkflowInstanceId());
+        return instance == null
+                || !Integer.valueOf(WorkflowInstanceStatus.RUNNING.getCode()).equals(instance.getInstanceStatus());
+    }
+
+    /** 禁止从旧草稿或已结束旧版发起/恢复流程；运行中的旧流程保留原有写入权限。 */
+    private void requireEditableVersion(SfNuclearQualityPlan plan)
+    {
+        if (isHistoricalReadOnly(plan))
+            throw new ServiceException("历史版本仅允许继续运行中的原流程，不能修改或新建流程");
     }
 
     private void requireExpectedStage(SfNuclearQualityPlan current, SfNuclearQualityPlan incoming)
@@ -3590,6 +3636,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     {
         // 实例存在时不按旧模板的节点数量推断完成，允许配置增加新的办理节点。
         return plan != null && (Integer.valueOf(STATUS_COMPLETED).equals(plan.getStatus())
+                || Integer.valueOf(STATUS_CLOSED).equals(plan.getStatus())
                 || Integer.valueOf(STATUS_TERMINATED).equals(plan.getStatus())
                 || (plan.getWorkflowInstanceId() == null && plan.getStage() != null && plan.getStage() >= STAGE_COMPLETED));
     }

@@ -61,6 +61,32 @@ import org.springframework.test.util.ReflectionTestUtils;
 /** 沟通与驳回按冻结动作授权；覆盖协填隔离、接收人预检和流转前原子阻断。 */
 class SysWorkflowCommunicateRuntimeActionTest
 {
+    /** 真实菜单沿用下达/发起/旧确认权限编码，节点提交动作必须命中对应权限且不能泄漏到后续节点。 */
+    @Test
+    void allAssigneesUseBusinessMenuActionAliasesWithoutGrantingLaterNodes()
+    {
+        SysUser actor = activeUser(100L);
+        for (Object[] rule : List.of(new Object[] {5, 158L, "plan_basic", "issue"},
+                new Object[] {1, 221L, "stage1_info", "start"},
+                new Object[] {5, 158L, "area_confirm", "confirm"}))
+        {
+            int formKey = (int) rule[0];
+            JSONObject json = firstNodeConfig(0);
+            JSONObject first = json.getJSONArray("nodes").getJSONObject(0);
+            first.put("sectionKeys", JSONArray.of(rule[2]));
+            configurePublishedFirstNode(formKey, json);
+            List<String> keys = List.of("submit", (String) rule[3]);
+            when(userMapper.selectWorkflowActionAssignees((Long) rule[1], keys)).thenReturn(List.of(actor));
+            assertTrue(service.isFirstNodeAssignee(formKey, 100L));
+            assertFalse(service.isFirstNodeAssignee(formKey, 200L));
+            assertTrue(service.prepareUnstartedWorkflow(formKey, 100L, false).getBooleanValue("canSubmit"));
+            JSONArray resolved = ReflectionTestUtils.invokeMethod(service, "resolveAllAssigneeArray", BusinessFormKey.fromCode(formKey), first);
+            assertEquals(100L, resolved.getJSONObject(0).getLong("userId"));
+            first.put("sectionKeys", JSONArray.of(formKey == 5 ? "notice_ready" : "stage2_pm"));
+            assertFalse((Boolean) ReflectionTestUtils.invokeMethod(service, "isConfiguredNodeAssignee", formKey, first, 100L));
+        }
+    }
+
     /** 七类业务共用首节点判权；数值/旧文字策略、有权/无权及空候选必须与预览、列表保持一致。 */
     @ParameterizedTest
     @ValueSource(ints = {0, 1, 2, 3, 4, 5, 6})
@@ -173,13 +199,10 @@ class SysWorkflowCommunicateRuntimeActionTest
         verify(logMapper, times(2)).insertWorkflowLog(any());
     }
 
-    /** 见证通知生成文档的草稿分支也按所有人资格合并屏幕内容，普通编辑权限不能替代。 */
+    /** 文档生成仅合并合法编辑者的草稿内容，不提交或推进流程；不能用首节点资格替代草稿编辑权限。 */
     @Test
-    void witnessDocumentDraftHonorsAllFirstNodeInsteadOfEditFallback()
+    void witnessDocumentDraftUsesEditPermissionIndependentlyOfSubmit()
     {
-        configurePublishedFirstNode(4, firstNodeConfig(0));
-        SysUser actor = activeUser(100L);
-        when(userMapper.selectWorkflowActionAssignees(157L, List.of("submit"))).thenReturn(List.of(actor));
         var notices = mock(com.liangyu.system.mapper.SfWitnessNoticeMapper.class);
         var configs = mock(com.liangyu.system.service.ISysWorkflowConfigService.class);
         var business = new SfWitnessNoticeServiceImpl();
@@ -197,10 +220,10 @@ class SysWorkflowCommunicateRuntimeActionTest
         var screen = new com.liangyu.system.domain.SfWitnessNotice();
         screen.setNoticeId(1L);
         screen.setJobNo("SCREEN");
-        assertEquals("SCREEN", business.prepareDocumentNotice(screen, "user100", 100L, false).getJobNo());
-        assertEquals("SAVED", business.prepareDocumentNotice(screen, "user200", 200L, true).getJobNo());
+        assertEquals("SAVED", business.prepareDocumentNotice(screen, "user100", 100L, false).getJobNo());
+        assertEquals("SCREEN", business.prepareDocumentNotice(screen, "user200", 200L, true).getJobNo());
         assertEquals("SAVED", saved.getJobNo());
-        verifyNoInteractions(logMapper);
+        verifyNoInteractions(logMapper, userMapper);
     }
 
     /** 只替换发布快照依赖，不启动服务或写入数据库。 */
