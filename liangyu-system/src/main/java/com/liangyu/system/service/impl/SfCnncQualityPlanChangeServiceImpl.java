@@ -3,7 +3,6 @@ package com.liangyu.system.service.impl;
 import com.liangyu.common.utils.SecurityUtils;
 import com.liangyu.system.utils.WorkflowNodeActions;
 
-import com.liangyu.system.mapper.SysUserMapper;
 
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
@@ -12,7 +11,6 @@ import com.liangyu.common.constant.HttpStatus;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.DateUtils;
 import com.liangyu.common.utils.StringUtils;
-import com.liangyu.common.utils.poi.CurrentViewExcelExporter;
 import com.liangyu.system.domain.SfCnncQualityPlanChange;
 import com.liangyu.system.domain.SfNuclearQualityPlan;
 import com.liangyu.system.domain.SysWorkflowInstance;
@@ -38,14 +36,12 @@ import com.liangyu.system.service.ISfCnncQualityPlanChangeService;
 import com.liangyu.system.service.ISysWorkflowInstanceService;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.ArrayList;
-import java.util.Date;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -82,10 +78,13 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
     private static final String NODE_SUPERVISION_CONFIRM = "SUPERVISION_CONFIRM";
 
     @Autowired
-    private CurrentViewExportColumnTitleResolver currentViewExportColumnTitleResolver;
+    private CnncChangeWordExporter wordExporter;
 
-    @Autowired
-    private SysUserMapper auditUserMapper;
+    private static final Set<String> VIEW_COLUMNS = Set.of("changeNo", "qualityPlanName", "qualityPlanNo",
+            "version", "status", "updateTime", "supplierName", "qaGrade", "specGrade", "contractNo",
+            "equipmentName", "partName", "reasonDesc", "categoryProcess", "categoryStandard",
+            "categoryControlPoint", "stage", "currentNodeName", "currentAssigneeName", "createTime",
+            "remark", "createBy", "updateBy");
 
     @Autowired
     private SfCnncQualityPlanChangeMapper changeMapper;
@@ -133,7 +132,7 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
     }
 
     /**
-     * 按中核质量计划变更单当前可见列导出全部匹配或所选记录。
+     * 按附录 5 导出匹配或所选的中核质量计划变更申请单。
      *
      * @param response HTTP响应
      * @param request 当前视图、范围、筛选和排序参数
@@ -143,18 +142,14 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
             SfCnncQualityPlanChangeCurrentViewExportRequest request)
     {
         validateCurrentViewRequest(request);
-        List<CurrentViewExcelExporter.Column<SfCnncQualityPlanChange>> columns = resolveCurrentViewColumns(
-            request.getView().getColumns(), currentViewRegistry());
-        columns = currentViewExportColumnTitleResolver.resolve(
-            request.getView().getTableName(), columns);
+        validateViewColumns(request.getView().getColumns());
         List<SfCnncQualityPlanChange> rows = resolveCurrentViewChanges(request);
         if (rows.isEmpty())
         {
             throw badRequest(CurrentViewExportScope.ALL.equals(request.getScope())
                 ? "当前筛选条件下没有可导出的中核质量计划变更单" : "请选择要导出的中核质量计划变更单");
         }
-        CurrentViewExcelExporter.export(response, rows, columns, "中核质量计划变更单当前列表",
-            "中核质量计划变更单当前列表.xlsx");
+        wordExporter.export(response, rows);
     }
 
     /** 校验变更单当前视图的结构、表格标识、筛选枚举和排序参数。 */
@@ -246,15 +241,7 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
         {
             return;
         }
-        String normalizedColumn = switch (requestedColumn)
-        {
-            case "changeNo", "qualityPlanName", "qualityPlanNo", "version", "status", "updateTime",
-                    "supplierName", "qaGrade", "specGrade", "contractNo", "equipmentName", "partName",
-                    "reasonDesc", "categoryProcess", "categoryStandard", "categoryControlPoint", "stage",
-                    "currentNodeName", "currentAssigneeName", "createTime", "remark", "createBy", "updateBy" ->
-                requestedColumn;
-            default -> throw badRequest("当前列表不支持排序字段：" + orderByColumn);
-        };
+        if (!VIEW_COLUMNS.contains(requestedColumn)) throw badRequest("当前列表不支持排序字段：" + orderByColumn);
 
         String direction = trimToNull(isAsc);
         boolean descending = "descending".equalsIgnoreCase(direction) || "desc".equalsIgnoreCase(direction);
@@ -263,7 +250,7 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
         {
             throw badRequest("当前列表不支持排序方向：" + isAsc);
         }
-        query.getParams().put("exportOrderByColumn", normalizedColumn);
+        query.getParams().put("exportOrderByColumn", requestedColumn);
         query.getParams().put("exportDescending", descending);
     }
 
@@ -289,67 +276,9 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
         return new ArrayList<>(normalized);
     }
 
-    /** 注册中核质量计划变更单当前列表允许导出的六个业务列及页面显示值。 */
-    private Map<String, CurrentViewExcelExporter.Column<SfCnncQualityPlanChange>> currentViewRegistry()
+    /** 保留既有请求的列校验；Word 表单的内容由附录模板确定。 */
+    private void validateViewColumns(List<ExportViewColumn> requested)
     {
-        Map<String, CurrentViewExcelExporter.Column<SfCnncQualityPlanChange>> registry = new LinkedHashMap<>();
-        registry.put("changeNo", registeredColumn("changeNo", "变更单编号", 260,
-            SfCnncQualityPlanChange::getChangeNo));
-        registry.put("qualityPlanName", registeredColumn("qualityPlanName", "质量计划名称", 300,
-            SfCnncQualityPlanChange::getQualityPlanName));
-        registry.put("qualityPlanNo", registeredColumn("qualityPlanNo", "质量计划编号", 260,
-            SfCnncQualityPlanChange::getQualityPlanNo));
-        registry.put("version", registeredColumn("version", "版本", 120, SfCnncQualityPlanChange::getVersion));
-        registry.put("status", registeredColumn("status", "状态", 140,
-            change -> statusLabel(change.getStatus())));
-        registry.put("updateTime", registeredColumn("updateTime", "更新时间", 180,
-            change -> formatCurrentViewDate(change.getUpdateTime())));
-        registry.put("supplierName", registeredColumn("supplierName", "供方名称", 180,
-            SfCnncQualityPlanChange::getSupplierName));
-        registry.put("qaGrade", registeredColumn("qaGrade", "质保等级", 120,
-            SfCnncQualityPlanChange::getQaGrade));
-        registry.put("specGrade", registeredColumn("specGrade", "规范等级", 120,
-            SfCnncQualityPlanChange::getSpecGrade));
-        registry.put("contractNo", registeredColumn("contractNo", "合同号", 160,
-            SfCnncQualityPlanChange::getContractNo));
-        registry.put("equipmentName", registeredColumn("equipmentName", "设备名称", 180,
-            SfCnncQualityPlanChange::getEquipmentName));
-        registry.put("partName", registeredColumn("partName", "部件名称", 180,
-            SfCnncQualityPlanChange::getPartName));
-        registry.put("reasonDesc", registeredColumn("reasonDesc", "变更原因", 240,
-            SfCnncQualityPlanChange::getReasonDesc));
-        registry.put("categoryProcess", registeredColumn("categoryProcess", "工序变更", 140,
-            SfCnncQualityPlanChange::getCategoryProcess));
-        registry.put("categoryStandard", registeredColumn("categoryStandard", "标准变更", 140,
-            SfCnncQualityPlanChange::getCategoryStandard));
-        registry.put("categoryControlPoint", registeredColumn("categoryControlPoint", "控制点变更", 140,
-            SfCnncQualityPlanChange::getCategoryControlPoint));
-        registry.put("stage", registeredColumn("stage", "流程阶段", 130,
-            SfCnncQualityPlanChange::getStage));
-        registry.put("currentNodeName", registeredColumn("currentNodeName", "当前节点", 160,
-            SfCnncQualityPlanChange::getCurrentNodeName));
-        registry.put("currentAssigneeName", registeredColumn("currentAssigneeName", "当前办理人", 140,
-            SfCnncQualityPlanChange::getCurrentAssigneeName));
-        registry.put("createTime", registeredColumn("createTime", "创建时间", 180,
-            change -> formatCurrentViewDate(change.getCreateTime())));
-        registry.put("remark", registeredColumn("remark", "备注", 240,
-            SfCnncQualityPlanChange::getRemark));
-        CurrentViewAuditColumns.register("plan-cnnc-quality-plan-change", registry, auditUserMapper);
-        return registry;
-    }
-
-    /** 创建服务端固定标题、默认宽度和值提取函数绑定的注册列。 */
-    private <T> CurrentViewExcelExporter.Column<T> registeredColumn(String key, String title, int width,
-            Function<T, Object> extractor)
-    {
-        return new CurrentViewExcelExporter.Column<>(key, title, width, extractor);
-    }
-
-    /** 按前端最终列顺序解析白名单列，并校验重复列和列宽。 */
-    private <T> List<CurrentViewExcelExporter.Column<T>> resolveCurrentViewColumns(
-            List<ExportViewColumn> requested, Map<String, CurrentViewExcelExporter.Column<T>> registry)
-    {
-        List<CurrentViewExcelExporter.Column<T>> resolved = new ArrayList<>();
         Set<String> seen = new HashSet<>();
         for (ExportViewColumn requestColumn : requested)
         {
@@ -362,8 +291,7 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
             {
                 throw badRequest("当前视图存在重复列：" + columnKey);
             }
-            CurrentViewExcelExporter.Column<T> registered = registry.get(columnKey);
-            if (registered == null)
+            if (!VIEW_COLUMNS.contains(columnKey))
             {
                 throw badRequest("当前视图包含未注册或不可导出的列：" + columnKey);
             }
@@ -372,18 +300,7 @@ public class SfCnncQualityPlanChangeServiceImpl implements ISfCnncQualityPlanCha
             {
                 throw badRequest("列宽必须在80到2000像素之间：" + columnKey);
             }
-            int width = requestedWidth == null ? registered.width() : requestedWidth;
-            resolved.add(new CurrentViewExcelExporter.Column<>(registered.key(), registered.title(), width,
-                registered.valueExtractor()));
         }
-        return resolved;
-    }
-
-
-    /** 将更新时间转换为页面当前列表沿用的格式。 */
-    private String formatCurrentViewDate(Date value)
-    {
-        return value == null ? "-" : DateUtils.parseDateToStr("yyyy-MM-dd HH:mm:ss", value);
     }
 
     /** 创建统一的HTTP 400导出参数异常。 */

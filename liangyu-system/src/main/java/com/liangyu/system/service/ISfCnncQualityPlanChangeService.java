@@ -18,7 +18,7 @@ public interface ISfCnncQualityPlanChangeService
     List<SfCnncQualityPlanChangeExportVo> selectCnncQualityPlanChangeExportList(SfCnncQualityPlanChange change);
 
     /**
-     * 按当前可见列导出全部匹配或所选中核质量计划变更单。
+     * 将全部匹配或所选中核质量计划变更单导出为附录 5 格式的 Word。
      *
      * @param response HTTP响应
      * @param request 当前视图、范围、筛选和排序参数

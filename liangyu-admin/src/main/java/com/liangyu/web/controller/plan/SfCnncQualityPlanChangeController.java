@@ -191,7 +191,7 @@ public class SfCnncQualityPlanChangeController extends BaseController
     }
 
     /**
-     * 使用原导出路径按中核质量计划变更单当前最终可见列导出。
+     * 使用原导出路径生成附录 5 格式的中核质量计划变更申请单 Word。
      *
      * @param response HTTP响应
      * @param request 严格JSON当前视图请求
