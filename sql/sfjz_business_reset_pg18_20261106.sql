@@ -4,6 +4,7 @@
 -- 只允许显式连接 sfjzcms；不建库、不连接来源库、不重置部门/用户/角色/Quartz。
 -- 提交后的数据只能从备份恢复。任何失败都必须 ROLLBACK，禁止跳过失败语句继续执行。
 BEGIN;
+SET LOCAL client_encoding = 'UTF8';
 SET LOCAL search_path = pg_catalog, public;
 SET LOCAL TIME ZONE 'Asia/Shanghai';
 SET LOCAL lock_timeout = '10s';
@@ -11724,7 +11725,7 @@ BEGIN
         OR manager_user_id IS NOT NULL OR manager_user_name<>'' OR config_fingerprint IS NOT NULL) THEN
         RAISE EXCEPTION '流程必须停用、未发布、无管理员';
     END IF;
-    IF EXISTS (SELECT 1 FROM public.sys_workflow_config c CROSS JOIN LATERAL jsonb_path_query(c.config_json::jsonb,'$.**.keyvalue()') kv
+    IF EXISTS (SELECT 1 FROM public.sys_workflow_config c CROSS JOIN LATERAL jsonb_path_query(c.config_json::jsonb,'strict $.** ? (@.type() == "object").keyvalue()') kv
         WHERE kv->>'key' IN ('roleId','userId','userName','nickName','staffIds','staff','scopeId','department','deptId','deptName','roleName','parallelRoles'))
        OR EXISTS (SELECT 1 FROM public.sys_workflow_config WHERE config_json::jsonb->'areaQualityMap'<>'[]'::jsonb)
        OR EXISTS (SELECT 1 FROM public.sys_workflow_config c CROSS JOIN LATERAL jsonb_array_elements(c.config_json::jsonb->'nodes') n

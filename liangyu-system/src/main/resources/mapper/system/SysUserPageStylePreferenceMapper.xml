@@ -3,7 +3,7 @@
 <mapper namespace="com.liangyu.system.mapper.SysUserPageStylePreferenceMapper">
 
     <resultMap id="SysUserPageStylePreferenceResult" type="com.liangyu.system.domain.SysUserPageStylePreference">
-        <id     property="preferenceId"    column="preference_id"     />
+        <id     property="preferenceId"    column="id"                />
         <result property="userId"          column="user_id"           />
         <result property="presetCode"      column="preset_code"       />
         <result property="zoomMode"        column="zoom_mode"         />
@@ -24,7 +24,7 @@
     </resultMap>
 
     <sql id="selectPreferenceColumns">
-        SELECT preference_id, user_id, preset_code, zoom_mode, zoom_scale,
+        SELECT id, user_id, preset_code, zoom_mode, zoom_scale,
                base_font_size, menu_font_size, menu_item_height, menu_item_gap, sider_width,
                table_font_size, table_head_height, table_row_height,
                create_by, create_time, update_by, update_time, remark
