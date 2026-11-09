@@ -565,7 +565,8 @@ public class SfDictTypeServiceImpl implements ISfDictTypeService
             .filter(value -> value.matches("[0-9]+"))
             .map(BigInteger::new)
             .max(BigInteger::compareTo)
-            .orElse(BigInteger.ZERO);
+            .orElse(BigInteger.ZERO)
+            .max(SfDictDataServiceImpl.reservedMaxValue(dictDataMapper, dictId));
         int index = 0;
         for (SfDictData item : items)
         {

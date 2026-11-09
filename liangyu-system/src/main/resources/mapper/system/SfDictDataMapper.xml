@@ -28,13 +28,14 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         from sf_dict_data
     </sql>
 
-    <!-- 存储值最长100字符；补零后比较避免字符串顺序错误和大整数转换溢出。 -->
+    <!-- 存储值最长100字符；补零后比较避免字符串顺序错误和大整数转换溢出。
+         uk_sf_dict_data_type_value 不含 del_flag，软删项仍占用存储值，故 maxValue 含已删除项，itemCount 只计未删除项。 -->
     <select id="selectDictDataDefaults" resultType="java.util.HashMap">
-        select count(*) as "itemCount",
+        select count(case when del_flag = '0' then 1 end) as "itemCount",
                coalesce(max(case when ((trim(dict_value)) COLLATE "C") ~ '^[0-9]+$'
                    then lpad(trim(dict_value), 100, '0') end), '0') as "maxValue"
         from sf_dict_data
-        where dict_id = #{dictId} and del_flag = '0'
+        where dict_id = #{dictId}
     </select>
 
     <select id="selectDictDataList" parameterType="com.liangyu.system.domain.SfDictData" resultMap="SfDictDataResult">

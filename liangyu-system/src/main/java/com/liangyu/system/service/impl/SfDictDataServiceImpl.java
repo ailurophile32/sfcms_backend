@@ -123,6 +123,7 @@ public class SfDictDataServiceImpl implements ISfDictDataService
         BigInteger nextValue = existing.stream().map(SfDictData::getDictValue).filter(Objects::nonNull)
             .map(String::trim).filter(value -> value.matches("[0-9]+"))
             .map(BigInteger::new).max(BigInteger::compareTo).orElse(BigInteger.ZERO)
+            .max(reservedMaxValue(dictDataMapper, type.getDictId()))
             .max("agreement_status".equals(dictType) ? BigInteger.valueOf(6) : BigInteger.ZERO);
         long nextSort = existing.stream().map(SfDictData::getDictSort).filter(Objects::nonNull)
             .mapToLong(Long::longValue).max().orElse(0);
@@ -145,12 +146,28 @@ public class SfDictDataServiceImpl implements ISfDictDataService
             data.setStatus(UserConstants.DICT_NORMAL);
             data.setIsDefault(0);
             data.setCreateBy(operator);
-            if (dictDataMapper.insertDictData(data) != 1)
+            int rows;
+            try { rows = dictDataMapper.insertDictData(data); }
+            catch (DuplicateKeyException exception)
+            {
+                throw new ServiceException("新增" + fieldName + "[" + label + "]失败：存储值“" + data.getDictValue()
+                    + "”已被使用（含历史记录），请刷新后重试");
+            }
+            if (rows != 1)
                 throw new ServiceException("新增" + fieldName + "[" + label + "]失败");
             created.add(data);
         }
         if (!created.isEmpty()) touchDictTypes(operator, type.getDictId());
         return created;
+    }
+
+    /** 含已删除项在内的最大数字存储值；自动编码须以此为下限，否则会撞上仍被唯一索引占用的软删值。 */
+    static BigInteger reservedMaxValue(SfDictDataMapper mapper, Long dictId)
+    {
+        java.util.Map<String, Object> defaults = mapper.selectDictDataDefaults(dictId);
+        Object value = defaults == null ? null : defaults.get("maxValue");
+        String text = value == null ? "" : value.toString().trim();
+        return text.matches("[0-9]+") ? new BigInteger(text) : BigInteger.ZERO;
     }
 
     /** 编辑字典项；所属字典发生变化时，同时更新原字典和目标字典。 */

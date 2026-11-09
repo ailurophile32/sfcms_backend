@@ -112,7 +112,8 @@ class SfDictDataServiceImplTest
             var actualMapper = session.getMapper(SfDictDataMapper.class);
             var summary = actualMapper.selectDictDataDefaults(7L);
             assertEquals(119L, ((Number) summary.get("itemCount")).longValue());
-            assertEquals("9007199254740993", new java.math.BigInteger((String) summary.get("maxValue")).toString());
+            // 软删项仍占用唯一索引，最大值须计入，否则新增默认值会与历史记录冲突。
+            assertEquals("9999999999999999", new java.math.BigInteger((String) summary.get("maxValue")).toString());
             var empty = actualMapper.selectDictDataDefaults(99L);
             assertEquals(0L, ((Number) empty.get("itemCount")).longValue());
             assertEquals("0", empty.get("maxValue"));
@@ -223,6 +224,35 @@ class SfDictDataServiceImplTest
         verify(mapper, org.mockito.Mockito.times(2)).insertDictData(any());
         verify(typeMapper).updateDictTypeAudit(7L, "importer");
         verify(typeMapper, never()).selectDictTypeByIdForUpdate(anyLong());
+    }
+
+    /** 已删除项占用的高位存储值仍受唯一索引约束，自动编码须跳过；并发冲突时返回业务提示而非原始 SQL 异常。 */
+    @Test
+    void confirmedImportSkipsValuesReservedByDeletedItems()
+    {
+        SfDictType type = new SfDictType();
+        type.setDictId(3L);
+        type.setStatus("0");
+        when(typeMapper.selectDictTypeByTypeForUpdate("plan_process")).thenReturn(type);
+        SfDictData existing = dictData();
+        existing.setDictId(3L);
+        existing.setDictLabel("已有工序");
+        existing.setDictValue("883");
+        existing.setDictSort(883L);
+        existing.setStatus("0");
+        when(mapper.selectDictDataList(any())).thenReturn(List.of(existing));
+        when(mapper.selectDictDataDefaults(3L)).thenReturn(new java.util.HashMap<>(java.util.Map.of(
+            "itemCount", 1L, "maxValue", "0".repeat(97) + "884")));
+        when(mapper.insertDictData(any())).thenReturn(1);
+
+        List<SfDictData> created = service.createMissingImportItems("plan_process", List.of("新工序"), "importer");
+
+        assertEquals(List.of("885"), created.stream().map(SfDictData::getDictValue).toList());
+
+        when(mapper.insertDictData(any())).thenThrow(new org.springframework.dao.DuplicateKeyException("uk"));
+        ServiceException error = assertThrows(ServiceException.class,
+            () -> service.createMissingImportItems("plan_process", List.of("另一工序"), "importer"));
+        assertTrue(error.getMessage().contains("已被使用"));
     }
 
     @Test
