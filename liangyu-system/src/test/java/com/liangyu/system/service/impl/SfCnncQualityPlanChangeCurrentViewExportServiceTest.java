@@ -111,6 +111,10 @@ class SfCnncQualityPlanChangeCurrentViewExportServiceTest
             assertTrue(document.getParagraphs().get(1).getText().contains("编号：CNNC-001"));
             assertTrue(document.getTables().get(0).getRow(0).getCell(0).getText().contains("主泵质量计划"));
             assertEquals(5, document.getTables().get(0).getNumberOfRows());
+            var footer = document.getTables().get(0).getRow(4);
+            assertEquals("编制人：", footer.getCell(0).getText());
+            assertEquals("审核人：", footer.getCell(1).getText());
+            assertEquals("批准人：", footer.getCell(2).getText());
         }
     }
 
@@ -199,10 +203,15 @@ class SfCnncQualityPlanChangeCurrentViewExportServiceTest
                 assertTrue(table.getRow(1).getCell(2).getText().contains("LOT-123"));
                 assertTrue(table.getRow(3).getCell(0).getText().contains("第一行\n第二行"));
                 var footer = table.getRow(4);
-                assertTrue(footer.getCell(0).getText().contains("实际编制人"));
+                assertEquals("编制人：实际编制人", footer.getCell(0).getText());
+                for (int i = 0; i < 3; i++)
+                {
+                    assertEquals(1, footer.getCell(i).getParagraphs().size());
+                    assertFalse(footer.getCell(i).getText().contains("供应商"));
+                }
                 for (int i = 1; i <= 3; i++)
                 {
-                    var picture = footer.getCell(i).getParagraphs().getLast().getRuns().getFirst()
+                    var picture = footer.getCell(i).getParagraphs().getLast().getRuns().getLast()
                             .getEmbeddedPictures().getFirst();
                     assertTrue(java.util.Arrays.equals(java.nio.file.Files.readAllBytes(temp.resolve((9 + i) + ".png")),
                             picture.getPictureData().getData()));
@@ -211,8 +220,9 @@ class SfCnncQualityPlanChangeCurrentViewExportServiceTest
         }
         when(signatures.resolveStoredSignature("11.png")).thenReturn(null);
         var failed = new MockHttpServletResponse();
-        assertTrue(assertThrows(ServiceException.class, () -> exporter.export(failed, List.of(row)))
-                .getMessage().contains("人员11缺少个人签名"));
+        var missingSignature = assertThrows(ServiceException.class, () -> exporter.export(failed, List.of(row)));
+        assertTrue(missingSignature.getMessage().contains("人员11缺少个人签名，请补充个人签名后重试"));
+        assertEquals(com.liangyu.common.constant.HttpStatus.BAD_REQUEST, missingSignature.getCode());
         assertEquals(0, failed.getContentAsByteArray().length);
     }
 
