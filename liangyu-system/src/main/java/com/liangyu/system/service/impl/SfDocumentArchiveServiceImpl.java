@@ -23,6 +23,8 @@ import com.liangyu.system.enums.SfDocumentArchivePackageStatus;
 import com.liangyu.system.enums.SfDocumentArchivePointStatus;
 import com.liangyu.system.enums.SfDocumentArchiveProjectType;
 import com.liangyu.system.mapper.SfDocumentArchiveMapper;
+import com.liangyu.system.mapper.SysUserMapper;
+import com.liangyu.common.core.domain.entity.SysUser;
 import com.liangyu.system.service.ISfDocumentArchiveService;
 import com.liangyu.system.service.ISfDictDataService;
 import com.liangyu.system.utils.OptionSearchUtils;
@@ -51,6 +53,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -59,6 +62,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
@@ -76,6 +82,12 @@ public class SfDocumentArchiveServiceImpl implements ISfDocumentArchiveService
 
     @org.springframework.beans.factory.annotation.Autowired
     private SelectedCurrentViewExportSupport currentViewExport;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private PlatformTransactionManager transactionManager;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private SysUserMapper userMapper;
 
     /** 使用现有列表查询与显式列白名单导出，范围固定为请求中的记录ID。 */
     @Override
@@ -308,6 +320,227 @@ public class SfDocumentArchiveServiceImpl implements ISfDocumentArchiveService
         return selectPackageById(archivePackage.getPackageId());
     }
 
+    /** 保存前后快照只用于计算本次变化，避免恢复归档端已单独删除的副本。 */
+    @Override
+    public void afterInternalPlanSaved(Long planId, String beforeJson, String afterJson, boolean created,
+            String username)
+    {
+        if (!created && Objects.equals(beforeJson, afterJson)) return;
+        // 不在无事务或回滚场景触发：所有生产调用均位于计划写入事务内。
+        if (!TransactionSynchronizationManager.isActualTransactionActive()) return;
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization()
+        {
+            @Override
+            public void afterCommit()
+            {
+                try
+                {
+                    syncPlanChanges(planId, beforeJson, afterJson, username);
+                }
+                catch (RuntimeException exception)
+                {
+                    LOG.warn("计划附件归档联动失败 planId={}, packageId={}, file={}",
+                            planId, null, "附件差异解析", exception);
+                }
+            }
+        });
+    }
+
+    private void syncPlanChanges(Long planId, String beforeJson, String afterJson, String username)
+    {
+        SfDocumentArchivePoint point = syncItem(planId, null, "见证点目录",
+                () -> ensureSyncPoint(planId, username));
+        if (point == null) return;
+        Map<String, JSONObject> before = planAttachments(beforeJson, planId, point.getPackageId());
+        Map<String, JSONObject> after = planAttachments(afterJson, planId, point.getPackageId());
+        for (var entry : before.entrySet())
+        {
+            if (!after.containsKey(entry.getKey()))
+            {
+                syncItem(planId, point.getPackageId(), firstNotBlank(entry.getValue().getString("originalFilename"),
+                        entry.getValue().getString("name")), () -> {
+                    syncRemovedAttachment(point, entry.getKey(), entry.getValue(), username);
+                    return null;
+                });
+            }
+        }
+        for (var entry : after.entrySet())
+        {
+            if (!before.containsKey(entry.getKey()))
+            {
+                syncItem(planId, point.getPackageId(), firstNotBlank(entry.getValue().getString("originalFilename"),
+                        entry.getValue().getString("name")), () -> {
+                    syncAddedAttachment(point, entry.getKey(), entry.getValue(), username);
+                    return null;
+                });
+            }
+        }
+    }
+
+    /** 每个文件独立提交，失败不会污染其他文件或已经提交的计划事务。 */
+    private <T> T syncItem(Long planId, Long packageId, String fileName, Supplier<T> action)
+    {
+        try
+        {
+            TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+            transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+            return transaction.execute(status -> action.get());
+        }
+        catch (RuntimeException exception)
+        {
+            LOG.warn("计划附件归档联动失败 planId={}, packageId={}, file={}", planId, packageId, fileName, exception);
+            return null;
+        }
+    }
+
+    private SfDocumentArchivePoint ensureSyncPoint(Long planId, String username)
+    {
+        SfInternalWitnessPlan source = archiveMapper.selectInternalPlanSnapshot(planId);
+        if (source == null) return null;
+        SfDocumentArchivePoint existing = archiveMapper.selectPointByInternalPlanId(planId);
+        Long packageId = existing == null ? archiveMapper.selectPackageIdByJobNo(source.getJobNo())
+                : existing.getPackageId();
+        if (packageId == null) return null;
+        lockPackageForArchiveMutation(packageId);
+        // 与归档端上传/删除共用资料包锁，锁后重读避免重复建目录。
+        existing = archiveMapper.selectPointByInternalPlanId(planId);
+        if (existing != null) return existing;
+        List<SfDocumentArchivePoint> points = archiveMapper.selectPointsByPackageId(packageId);
+        int nextOrder = points.stream().map(SfDocumentArchivePoint::getSortOrder)
+                .filter(Objects::nonNull).max(Integer::compareTo).orElse(0);
+        SfDocumentArchivePoint point = buildPoint(packageId, source, nextOrder, username,
+                witnessPointLabels(), planProcessLabels());
+        archiveMapper.insertPoint(point);
+        archiveMapper.refreshPackagePlanDates(packageId);
+        archiveMapper.recalculatePackage(packageId);
+        return point;
+    }
+
+    /** 资源路径作为来源键，兼容 fileName 与 URL，禁止按原文件名判断新增/删除。 */
+    private Map<String, JSONObject> planAttachments(String json, Long planId, Long packageId)
+    {
+        Map<String, JSONObject> result = new LinkedHashMap<>();
+        if (trimToNull(json) == null) return result;
+        Object parsed = JSON.parse(json);
+        if (!(parsed instanceof JSONArray items)) throw new ServiceException("附件数据不是有效的列表");
+        for (Object value : items)
+        {
+            try
+            {
+                if (!(value instanceof JSONObject item)) throw new ServiceException("附件数据异常");
+                String resource = sourceStorageName(item);
+                result.putIfAbsent(resource, item);
+            }
+            catch (RuntimeException exception)
+            {
+                String name = value instanceof JSONObject item
+                        ? firstNotBlank(item.getString("originalFilename"), item.getString("name")) : "无效附件项";
+                LOG.warn("计划附件归档联动失败 planId={}, packageId={}, file={}", planId, packageId, name, exception);
+            }
+        }
+        return result;
+    }
+
+    private String sourceStorageName(JSONObject item)
+    {
+        try
+        {
+            Path source = planAttachmentPath(firstNotBlank(item.getString("fileName"), item.getString("url")));
+            Path profile = Path.of(LiangYuConfig.getProfile()).toAbsolutePath().normalize();
+            String resource = Constants.RESOURCE_PREFIX + "/" + profile.relativize(source).toString().replace('\\', '/');
+            if (resource.length() > 255) throw new ServiceException("来源附件资源路径过长");
+            return resource;
+        }
+        catch (IOException exception)
+        {
+            throw new ServiceException("来源附件路径无法核对：" + exception.getMessage());
+        }
+    }
+
+    private boolean currentPlanContains(Long planId, Long packageId, String resource)
+    {
+        SfInternalWitnessPlan current = archiveMapper.selectInternalPlanSnapshot(planId);
+        return current != null && planAttachments(current.getAttachmentJson(), planId, packageId).containsKey(resource);
+    }
+
+    private void syncAddedAttachment(SfDocumentArchivePoint point, String resource, JSONObject item, String username)
+    {
+        SfDocumentArchivePackage archivePackage = lockPackageForArchiveMutation(point.getPackageId());
+        requirePointInPackage(point.getPackageId(), point.getPointId());
+        if (!currentPlanContains(point.getInternalPlanId(), point.getPackageId(), resource)) return;
+        String name = firstNotBlank(item.getString("originalFilename"), item.getString("name"));
+        for (SfDocumentArchiveAttachment attachment : archiveMapper.selectAttachmentsByPackageId(point.getPackageId()))
+        {
+            if (!Objects.equals(point.getPointId(), attachment.getPointId())) continue;
+            if (resource.equals(attachment.getSourceStorageName())) return;
+            if (name.equalsIgnoreCase(attachment.getOriginalName()))
+            {
+                if (samePlanFile(resource, attachment.getStorageName())) return;
+                throw new ServiceException(DUPLICATE_ARCHIVE_ATTACHMENT_MESSAGE);
+            }
+        }
+        SysUser actor = userMapper.selectUserByUserName(username);
+        if (actor == null || actor.getUserId() == null) throw new ServiceException("无法确定归档操作人");
+        String displayName = firstNotBlank(actor.getNickName(), username);
+        List<Path> createdPaths = new ArrayList<>();
+        registerCreationRollback(createdPaths);
+        SfInternalWitnessPlan source = new SfInternalWitnessPlan();
+        source.setPlanId(point.getInternalPlanId());
+        source.setAttachmentJson(JSON.toJSONString(List.of(item)));
+        copyPlanAttachments(archivePackage, point, source, actor.getUserId(), username, displayName, createdPaths);
+        archiveMapper.recalculatePoint(point.getPointId());
+        archiveMapper.recalculatePackage(point.getPackageId());
+    }
+
+    private void syncRemovedAttachment(SfDocumentArchivePoint point, String resource, JSONObject item, String username)
+    {
+        lockPackageForArchiveMutation(point.getPackageId());
+        requirePointInPackage(point.getPackageId(), point.getPointId());
+        if (currentPlanContains(point.getInternalPlanId(), point.getPackageId(), resource)) return;
+        List<SfDocumentArchiveAttachment> candidates = archiveMapper.selectAttachmentsByPackageId(point.getPackageId())
+                .stream().filter(attachment -> Objects.equals(point.getPointId(), attachment.getPointId())).toList();
+        List<SfDocumentArchiveAttachment> matched = candidates.stream()
+                .filter(attachment -> resource.equals(attachment.getSourceStorageName())).toList();
+        if (matched.isEmpty())
+        {
+            String name = firstNotBlank(item.getString("originalFilename"), item.getString("name"));
+            List<SfDocumentArchiveAttachment> legacy = new ArrayList<>();
+            for (SfDocumentArchiveAttachment attachment : candidates)
+            {
+                if (attachment.getSourceStorageName() == null && name.equalsIgnoreCase(attachment.getOriginalName()))
+                {
+                    if (!samePlanFile(resource, attachment.getStorageName()))
+                        throw new ServiceException("旧归档附件内容不一致，保留副本");
+                    legacy.add(attachment);
+                }
+            }
+            matched = legacy;
+        }
+        for (SfDocumentArchiveAttachment attachment : matched)
+        {
+            // 历史归档记录也必须指向归档专属目录，绝不沿引用删除计划原件。
+            ensureDocumentArchiveResource(attachment.getStorageName());
+            if (resource.equals(attachment.getStorageName()))
+                throw new ServiceException("归档记录仍引用计划原件，保留文件");
+            if (trimToNull(attachment.getPreviewFileName()) != null)
+                ensureDocumentArchiveResource(attachment.getPreviewFileName());
+            deleteAttachment(attachment.getAttachmentId(), username);
+        }
+    }
+
+    private boolean samePlanFile(String sourceResource, String archiveResource)
+    {
+        try
+        {
+            ensureDocumentArchiveResource(archiveResource);
+            return Files.mismatch(planAttachmentPath(sourceResource), planAttachmentPath(archiveResource)) == -1;
+        }
+        catch (IOException exception)
+        {
+            throw new ServiceException("附件文件无法核对，保留现有资料：" + exception.getMessage());
+        }
+    }
+
     /** 文件不随数据库自动回滚；包括提交失败在内，仅清理本事务实际新建的文件和目录。 */
     private void registerCreationRollback(List<Path> createdPaths)
     {
@@ -389,6 +622,7 @@ public class SfDocumentArchiveServiceImpl implements ISfDocumentArchiveService
                 SfDocumentArchiveAttachment attachment = buildAttachment(archivePackage.getPackageId(),
                         point.getPointId(), SfDocumentArchiveAttachmentCategory.WITNESS_POINT.getCode(), request,
                         actorId, username, displayName);
+                attachment.setSourceStorageName(sourceStorageName(item));
                 copyPlanFile(original, target, createdPaths);
                 attachment.setFileSize(Files.size(target));
                 String previewResource = trimToNull(item.getString("previewFileName"));

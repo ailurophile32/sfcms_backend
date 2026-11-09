@@ -1,6 +1,7 @@
 package com.liangyu.system.domain;
 
 import com.liangyu.common.annotation.Excel;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.liangyu.common.core.domain.BaseEntity;
 import java.util.Date;
 import lombok.Data;
@@ -27,6 +28,9 @@ public class SfDocumentArchiveAttachment extends BaseEntity
     @Excel(name = "附件原名")
     private String originalName;
     private String storageName;
+    /** 后端维护的来源计划附件资源路径；历史及手工归档附件为空，不对外传输。 */
+    @JsonIgnore
+    private String sourceStorageName;
     private String previewFileName;
     @Excel(name = "扩展名")
     private String extension;

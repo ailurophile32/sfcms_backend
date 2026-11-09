@@ -995,6 +995,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         }
         JSONObject before = WorkflowBusinessFormAudit.capture(contact);
         List<Long> pmAssigneeIds = List.of();
+        String personalAttachmentJson = null;
         if (nodeIndex == 0)
         {
             mergeInformationEntry(contact, request.getInformation());
@@ -1011,8 +1012,11 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         {
             if (nodeIndex == 2)
             {
+                // 个人附件必须全部通过本人上传回执校验，不能借用单据累计附件绕过归属检查。
+                personalAttachmentJson = normalizeAttachmentJson(request.getBusinessReplyAttachmentJson(),
+                        operName, "业务回复附件", Map.of(), currentUserId);
                 contact.setBusinessReplyAttachmentJson(normalizeAttachmentJson(
-                        request.getBusinessReplyAttachmentJson(), operName, "业务回复附件",
+                        personalAttachmentJson, operName, "业务回复附件",
                         attachmentSnapshotsByFileName(contact.getBusinessReplyAttachmentJson(), "业务回复附件"),
                         currentUserId));
             }
@@ -1029,6 +1033,12 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
                     action, currentUserId, operName, opinion, operName,
                     pmAssigneeIds,
                     request.getAdditionalTargetAssigneeIds());
+        }
+        if (nodeIndex == 2)
+        {
+            return workflowInstanceService.advanceWorkflowInstanceWithAttachments(instance.getInstanceId(), nodeIndex,
+                    action, currentUserId, operName, opinion, operName,
+                    request.getAdditionalTargetAssigneeIds(), personalAttachmentJson);
         }
         return workflowInstanceService.advanceWorkflowInstance(instance.getInstanceId(), nodeIndex, action,
                 currentUserId, operName, opinion, operName, request.getAdditionalTargetAssigneeIds());

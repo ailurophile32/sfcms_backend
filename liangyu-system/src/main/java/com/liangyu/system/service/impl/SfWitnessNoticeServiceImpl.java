@@ -1074,7 +1074,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         data.put("supplierPlanProcessOptions", dictOptions(SUPPLIER_PLAN_PROCESS_DICT));
         data.put("supplierWitnessPointOptions", dictOptions(SUPPLIER_WITNESS_POINT_DICT));
         data.put("workAreaOptions", dictOptions(WORK_AREA_DICT));
-        data.put("witnessResultOptions", options(new Object[][] { { "合格", 1 }, { "不合格", 2 }, { "待处理", 3 } }));
+        data.put("witnessResultOptions", options(new Object[][] { { "合格", 1 }, { "不合格", 2 } }));
         data.put("auditResultOptions", options(new Object[][] { { "通过", 1 }, { "退回", 2 } }));
         return data;
     }

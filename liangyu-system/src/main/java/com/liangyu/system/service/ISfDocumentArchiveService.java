@@ -28,6 +28,9 @@ public interface ISfDocumentArchiveService
 
     SfDocumentArchivePackage createFromInternalPlan(Long planId, Long actorId, String username, String displayName);
 
+    /** 计划事务提交后尽力联动附件差异；归档失败只记日志，不影响计划保存。 */
+    void afterInternalPlanSaved(Long planId, String beforeJson, String afterJson, boolean created, String username);
+
     int updatePackage(Long packageId, SfDocumentArchivePackage request, String username);
 
     int deletePackages(Long[] packageIds, String username);

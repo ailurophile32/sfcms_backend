@@ -1,0 +1,14 @@
+{
+  "sql": "sfjz_business_reset_pg18_20261106.sql",
+  "sql_sha256": "fb5ea829af91bcbfb78dd5f7e8e3e2a5859ad89674c93de94c4895c516e97f5d",
+  "passed": [
+    "all_followup_statements_match_sources_and_one_outer_transaction",
+    "whole_file_first_reset_and_protected_data",
+    "revision_trigger_default_unique_and_positive_check",
+    "repeat_reset_clears_business_data_and_keeps_followups",
+    "failure_after_upgrade_rolls_back_whole_reset",
+    "missing_new_column_aborts_commit",
+    "missing_new_index_aborts_commit"
+  ],
+  "shared_database_writes": false
+}

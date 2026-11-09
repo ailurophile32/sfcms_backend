@@ -29,6 +29,11 @@ public class SysWorkflowTask extends BaseEntity
     private String assigneeRoleName;
     /** 任务状态使用 WorkflowTaskStatus 数值编码。 */
     private Integer taskStatus;
+    /** 任务状态展示文案，由服务端枚举生成，不持久化。 */
+    public String getTaskStatusLabel()
+    {
+        return com.liangyu.system.enums.WorkflowTaskStatus.labelOf(taskStatus);
+    }
     private String actionCode;
     /** 动作中文名由服务层按流程动作枚举生成，不持久化。 */
     private String actionLabel;
@@ -78,6 +83,7 @@ public class SysWorkflowTask extends BaseEntity
     private Long replyMessageId;
     private String senderUserName;
     private String content;
+    /** 本次任务办理附件；沟通待办查询时为对应留言附件。 */
     private String attachmentJson;
     /** 当前待办由驳回或回退生成时，展示上一轮操作的动作与办理意见。 */
     private String returnActionCode;

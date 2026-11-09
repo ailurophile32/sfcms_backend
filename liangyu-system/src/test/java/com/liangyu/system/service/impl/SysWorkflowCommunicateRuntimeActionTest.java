@@ -353,6 +353,63 @@ class SysWorkflowCommunicateRuntimeActionTest
     private IWorkflowDynamicPermissionService dynamicPermissions;
     private SysWorkflowInstanceServiceImpl service;
 
+    /** 真实通用推进逻辑：个人附件不改变会签等待、或签取消和重复办理保护。 */
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1})
+    void businessTaskAttachmentsRespectFrozenSignMode(int signMode)
+    {
+        SysWorkflowInstance instance = createRcaRunningInstance(1004L);
+        instance.setFormKey(BusinessFormKey.WORK_CONTACT.code());
+        instance.setCurrentNodeIndex(2);
+        instance.setCurrentNodeCode("BUSINESS");
+        instance.setConfigSnapshot("{\"nodes\":[{\"type\":0},{\"type\":1},"
+                + "{\"type\":1,\"nodeCode\":\"BUSINESS\",\"name\":\"业务部门处理\",\"signMode\":"
+                + signMode + ",\"actions\":[\"submit\"]}]}");
+        when(instanceMapper.selectWorkflowInstanceByIdForUpdate(1004L)).thenReturn(instance);
+        List<SysWorkflowTask> tasks = List.of(businessTask(10L, 400L), businessTask(11L, 500L));
+        when(taskMapper.selectPendingWorkflowTask(eq(1004L), anyInt(), anyLong(), anyInt(), anyInt(), anyInt()))
+            .thenAnswer(call -> tasks.stream().filter(task -> task.getAssigneeUserId().equals(call.getArgument(2))
+                    && task.getTaskStatus() == 0).findFirst().orElse(null));
+        when(taskMapper.selectPendingWorkflowTasks(eq(1004L), anyInt(), anyInt(), anyInt()))
+            .thenAnswer(call -> tasks.stream().filter(task -> task.getTaskStatus() == 0).toList());
+        service.advanceWorkflowInstanceWithAttachments(1004L, 2, "submit", 400L, "user400", "第一人意见",
+                "user400", null, "[{\"fileName\":\"/first.pdf\"}]");
+        assertEquals(1, tasks.get(0).getTaskStatus());
+        assertEquals("第一人意见", tasks.get(0).getOpinion());
+        assertEquals("[{\"fileName\":\"/first.pdf\"}]", tasks.get(0).getAttachmentJson());
+        assertNull(tasks.get(1).getAttachmentJson());
+        if (signMode == 1)
+        {
+            assertEquals(WorkflowInstanceStatus.RUNNING.getCode(), instance.getInstanceStatus());
+            assertEquals(2, instance.getCurrentNodeIndex());
+            assertEquals(0, tasks.get(1).getTaskStatus());
+            assertThrows(ServiceException.class, () -> service.advanceWorkflowInstanceWithAttachments(
+                    1004L, 2, "submit", 400L, "user400", "重复", "user400", null, "[]"));
+            service.advanceWorkflowInstanceWithAttachments(1004L, 2, "submit", 500L, "user500", "第二人意见",
+                    "user500", null, "[]");
+            assertEquals("[]", tasks.get(1).getAttachmentJson());
+        }
+        else
+        {
+            verify(taskMapper).cancelPendingWorkflowTasks(eq(1004L), anyInt(), eq(10L), anyInt(), anyInt(), any(), any(), anyInt());
+        }
+        assertEquals(WorkflowInstanceStatus.COMPLETED.getCode(), instance.getInstanceStatus());
+    }
+
+    private SysWorkflowTask businessTask(long taskId, long userId)
+    {
+        SysWorkflowTask task = new SysWorkflowTask();
+        task.setTaskId(taskId);
+        task.setInstanceId(1004L);
+        task.setNodeIndex(2);
+        task.setNodeRound(1);
+        task.setRecordType(0);
+        task.setTaskStatus(0);
+        task.setAssigneeUserId(userId);
+        task.setAssigneeUserName("人员" + userId);
+        return task;
+    }
+
     @BeforeEach
     void setUp()
     {
