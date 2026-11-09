@@ -21,6 +21,15 @@ import com.liangyu.common.exception.ServiceException;
  */
 class TableConfigurationRegistryTest
 {
+    @Test
+    void witnessNoticeVersionsHaveIndependentColumns()
+    {
+        var table = TableConfigurationRegistry.requireDefinition("overlay-witness-notice-versions");
+        assertEquals(List.of("revisionNo", "noticeNo", "statusLabel", "createByName", "createTime"),
+                List.copyOf(table.listColumnKeys()));
+        assertFalse(table.listColumnKeys().contains("action"));
+    }
+
     /** 措施正文复用列偏好存储，仅开放七个业务列；默认列名、宽度和顺序与前端保持一致。 */
     @Test
     void rcaDutyMeasuresHaveIndependentListDefaults()
@@ -244,6 +253,7 @@ class TableConfigurationRegistryTest
                 "overlay-nuclear-witness-candidates",
                 "overlay-nuclear-witness-preview",
                 "overlay-agreement-witness-candidates",
+                "overlay-witness-notice-versions",
                 "overlay-nuclear-quality-versions",
                 "overlay-nuclear-quality-cnnc-revisions",
                 "overlay-nuclear-quality-cgn-revisions",

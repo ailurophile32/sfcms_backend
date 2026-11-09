@@ -8,7 +8,8 @@ public enum SfWitnessNoticeStatus
     DRAFT(0, "草稿"),
     PROCESSING(1, "处理中"),
     CLOSED(2, "已关闭"),
-    TERMINATED(3, "已终止");
+    TERMINATED(3, "已终止"),
+    UNQUALIFIED(4, "不合格结束");
 
     private final int code;
     private final String label;
@@ -63,6 +64,7 @@ public enum SfWitnessNoticeStatus
         JSONArray rows = new JSONArray();
         rows.add(CLOSED.code);
         rows.add(TERMINATED.code);
+        rows.add(UNQUALIFIED.code);
         return rows;
     }
 }

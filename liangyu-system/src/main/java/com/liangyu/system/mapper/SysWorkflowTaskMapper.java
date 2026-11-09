@@ -161,6 +161,7 @@ public interface SysWorkflowTaskMapper
             @Param("internalWitnessManuallyClosedStatus") Integer internalWitnessManuallyClosedStatus,
             @Param("witnessNoticeClosedStatus") Integer witnessNoticeClosedStatus,
             @Param("witnessNoticeTerminatedStatus") Integer witnessNoticeTerminatedStatus,
+            @Param("witnessNoticeUnqualifiedStatus") Integer witnessNoticeUnqualifiedStatus,
             @Param("yesterdayStart") Date yesterdayStart, @Param("todayStart") Date todayStart,
             @Param("tomorrowStart") Date tomorrowStart, @Param("lastMonthStart") Date lastMonthStart,
             @Param("monthStart") Date monthStart, @Param("nextMonthStart") Date nextMonthStart,

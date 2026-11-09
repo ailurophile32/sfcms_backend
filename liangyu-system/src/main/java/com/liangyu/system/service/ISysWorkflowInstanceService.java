@@ -18,6 +18,8 @@ import java.util.function.Predicate;
 /** 通用流程运行服务，统一管理快照、实例、任务、流转、日志和待办通知。 */
 public interface ISysWorkflowInstanceService
 {
+    /** 见证执行不合格由当前办理人结束，不借用管理员终止权限。 */
+    SysWorkflowInstance finishUnqualifiedWitnessNotice(Long instanceId, Long userId, String operator);
     /** 台账保存/删除/覆盖导入后同步新放行实例，按台账和业务ID排序锁定。 */
     void syncQualityReleaseOwners(List<Long> agreementIds);
     /** 用户有效性变化后同步原负责人名单涉及的台账。 */
@@ -174,6 +176,8 @@ public interface ISysWorkflowInstanceService
 
     /** 未落库表单首次提交预览，不使用占位业务ID。 */
     JSONObject previewStartSubmit(Integer formKey, Long userId, boolean hasDraftSubmitPermission);
+
+    JSONObject previewWitnessNoticeStartSubmit(String jobNo, Long userId);
 
     /** 按提交时尚未保存的监装选择预览固定结束节点。 */
     JSONObject previewSubmit(Integer formKey, Long businessId, Long userId, Integer directEndNodeIndex);

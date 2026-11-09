@@ -1,6 +1,7 @@
 package com.liangyu.system.service.impl;
 
 import com.liangyu.common.core.domain.entity.SysUser;
+import com.liangyu.common.constant.HttpStatus;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.file.FileUtils;
 import com.liangyu.system.domain.SfCnncQualityPlanChange;
@@ -187,25 +188,36 @@ class CnncChangeWordExporter
                 completed.computeIfAbsent(role, ignored -> new ArrayList<>()).add(task);
         }
         var footer = table.getRow(4);
+        // 保留模板的角色标签和格式，用实际办理人替换同段内的“（供应商）”。
+        for (int i = 0; i < 3; i++)
+        {
+            var cell = footer.getCell(i);
+            trimParagraphs(cell, 1);
+            var paragraph = cell.getParagraphs().get(0);
+            while (paragraph.getRuns().size() > 1) paragraph.removeRun(1);
+        }
         if (author != null)
         {
-            footer.getCell(0).addParagraph().createRun().setText(author);
+            footer.getCell(0).getParagraphs().get(0).createRun().setText(author);
             completed.remove(0);
         }
         else if (!completed.containsKey(0) && !text(row.getCreateBy()).isBlank())
         {
             var creator = users.selectUserByUserName(row.getCreateBy());
-            footer.getCell(0).addParagraph().createRun().setText(displayName(creator, row.getCreateBy()));
+            footer.getCell(0).getParagraphs().get(0).createRun().setText(displayName(creator, row.getCreateBy()));
         }
         for (var entry : completed.entrySet())
         {
             var cell = footer.getCell(entry.getKey());
+            boolean first = true;
             for (var task : entry.getValue())
             {
                 Long id = task.getAssigneeUserId();
                 var user = id == null ? null : people.computeIfAbsent(id, users::selectUserById);
                 String name = displayName(user, task.getAssigneeUserName());
-                var run = cell.addParagraph().createRun();
+                var paragraph = first && entry.getKey() < 3 ? cell.getParagraphs().get(0) : cell.addParagraph();
+                var run = paragraph.createRun();
+                first = false;
                 if (entry.getKey() == 0) run.setText(name);
                 else
                 {
@@ -213,13 +225,17 @@ class CnncChangeWordExporter
                     if (image == null)
                     {
                         Path file = user == null ? null : signatures.resolveStoredSignature(user.getSignatureFileName());
-                        if (file == null) throw new ServiceException(row.getChangeNo() + "：" + name + "缺少个人签名");
+                        if (file == null) throw new ServiceException(row.getChangeNo() + "：" + name
+                                + "缺少个人签名，请补充个人签名后重试", HttpStatus.BAD_REQUEST);
                         image = Files.readAllBytes(file);
                         images.put(id, image);
                     }
                     BufferedImage png = ImageIO.read(new ByteArrayInputStream(image));
-                    if (png == null) throw new ServiceException(row.getChangeNo() + "：" + name + "的个人签名无法读取");
-                    double scale = Math.min(78d / png.getWidth(), 28d / png.getHeight());
+                    if (png == null) throw new ServiceException(row.getChangeNo() + "：" + name
+                            + "的个人签名无法读取，请重新上传个人签名后重试", HttpStatus.BAD_REQUEST);
+                    // 编审签栏内为 12pt 标签留出宽度，避免行内签名被挤到下一行。
+                    double maxWidth = entry.getKey() < 3 ? 64d : 78d;
+                    double scale = Math.min(maxWidth / png.getWidth(), 28d / png.getHeight());
                     run.addPicture(new ByteArrayInputStream(image), Document.PICTURE_TYPE_PNG, "signature.png",
                             Units.toEMU(png.getWidth() * scale), Units.toEMU(png.getHeight() * scale));
                 }

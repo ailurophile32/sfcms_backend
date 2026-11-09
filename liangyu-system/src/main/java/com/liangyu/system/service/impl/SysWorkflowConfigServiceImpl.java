@@ -764,6 +764,19 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
                 boolean firstNonEndNode = !isEndNode(trim(node.getString("type"))) && !firstNonEndNodeSeen;
                 normalizeNodeActions(node, firstNonEndNode, businessForm);
                 normalizeNodeOperatorConfig(node, firstNonEndNode);
+                if (businessForm == BusinessFormKey.WITNESS_NOTICE && node.getJSONArray("sectionKeys") != null
+                        && node.getJSONArray("sectionKeys").contains("cust_attend"))
+                {
+                    JSONArray ids = node.getJSONArray("witnessAlternateUserIds");
+                    node.put("witnessAlternateUserIds", ids == null ? new JSONArray() : ids);
+                    node.put("signMode", WorkflowSignMode.OR_SIGN.getCode());
+                    node.put("operatorStrategy", OPERATOR_STRATEGY_ROLE);
+                    node.put("ccEnabled", false);
+                    node.remove("ccTargetIds");
+                    JSONArray actions = node.getJSONArray("actions");
+                    if (actions != null) actions.remove("cc");
+                }
+                else node.remove("witnessAlternateUserIds");
                 if (!isEndNode(trim(node.getString("type"))))
                 {
                     firstNonEndNodeSeen = true;
@@ -1283,6 +1296,14 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         }
         validateRollbackRuleInNode(node, index, null);
         validateAllAssigneeMode(formKey, strategy, index);
+        if (BusinessFormKey.WITNESS_NOTICE.code().equals(formKey) && node.containsKey("witnessAlternateUserIds"))
+        {
+            List<Long> ids = node.getJSONArray("witnessAlternateUserIds").toJavaList(Long.class);
+            if (ids.stream().anyMatch(id -> id == null || id <= 0) || new LinkedHashSet<>(ids).size() != ids.size())
+                throw new ServiceException("客户出席节点预设人员ID无效或重复");
+            validateUserIds(ids, "客户出席节点预设人员不存在或已停用，请重新选择");
+            return;
+        }
         if (requiresExplicitAssignee(strategy) && !hasCompleteOperatorRule(node, strategy))
         {
             throw new ServiceException("第" + index + "个节点办理人规则不完整");
@@ -2205,7 +2226,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
             for (String key : List.of("nodeCode", "name", "type", "signMode", "role", "roleId",
                     "operatorStrategy", "operatorConfigs", "operatorUserIds", "operatorRules", "sectionKeys",
                     "actions", "rollbackRule", "allowReject", "submitButtonText", "deadlineDays", "ccEnabled",
-                    "ccTiming", "ccTargetIds", "optional", "parallelRoles"))
+                    "ccTiming", "ccTargetIds", "optional", "parallelRoles", "witnessAlternateUserIds"))
             {
                 if (source.containsKey(key))
                 {

@@ -57,6 +57,69 @@ class SfWitnessNoticeInternalPlanStateTest
     }
 
     @Test
+    void unqualifiedNoticeRequiresReissueInsteadOfCompletingPlan()
+    {
+        SfWitnessNotice failed = notice(15L, SfWitnessNoticeStatus.UNQUALIFIED.getCode(), "JZTZ-FAILED");
+        when(mapper.selectLatestWitnessNoticeByInternalPlanId(PLAN_ID)).thenReturn(failed);
+        reconcile();
+        verify(mapper).updateInternalWitnessNoticeLink(PLAN_ID, failed.getWitnessDate(), "JZTZ-FAILED",
+                SfInternalWitnessPlanStatus.REISSUE_REQUIRED.getCode(), "tester");
+    }
+
+    @Test
+    void reissueDraftRetainsRedRowUntilSubmitted()
+    {
+        SfWitnessNotice draft = notice(16L, SfWitnessNoticeStatus.DRAFT.getCode(), "JZTZ-V2");
+        draft.setPreviousNoticeId(15L);
+        when(mapper.selectOngoingWitnessNoticeByInternalPlanId(PLAN_ID)).thenReturn(draft);
+        when(mapper.selectLatestWitnessNoticeByInternalPlanId(PLAN_ID)).thenReturn(draft);
+        reconcile();
+        verify(mapper).updateInternalWitnessNoticeLink(PLAN_ID, draft.getWitnessDate(), "JZTZ-V2",
+                SfInternalWitnessPlanStatus.REISSUE_REQUIRED.getCode(), "tester");
+    }
+
+    @Test
+    void submittedReissueReturnsToExecuting()
+    {
+        SfWitnessNotice current = notice(16L, SfWitnessNoticeStatus.PROCESSING.getCode(), "JZTZ-V2");
+        current.setPreviousNoticeId(15L);
+        when(mapper.selectOngoingWitnessNoticeByInternalPlanId(PLAN_ID)).thenReturn(current);
+        when(mapper.selectLatestWitnessNoticeByInternalPlanId(PLAN_ID)).thenReturn(current);
+        reconcile();
+        verify(mapper).updateInternalWitnessNoticeLink(PLAN_ID, current.getWitnessDate(), "JZTZ-V2",
+                SfInternalWitnessPlanStatus.EXECUTING.getCode(), "tester");
+    }
+
+    @Test
+    void endedBatchMembersDoNotBlockRemainingNotices()
+    {
+        SfWitnessNotice failed = notice(15L, SfWitnessNoticeStatus.UNQUALIFIED.getCode(), "JZTZ-FAILED");
+        failed.setStage(3);
+        SfWitnessNotice active = notice(16L, SfWitnessNoticeStatus.PROCESSING.getCode(), "JZTZ-ACTIVE");
+        active.setStage(4);
+        ReflectionTestUtils.invokeMethod(service, "requireBatchAligned", java.util.List.of(failed, active));
+        org.junit.jupiter.api.Assertions.assertTrue(SfWitnessNoticeStatus.terminalStatuses().contains(4));
+    }
+
+    @Test
+    void supplierIssuePermissionCannotReissueInternalNotice()
+    {
+        SfWitnessNotice failed = notice(15L, SfWitnessNoticeStatus.UNQUALIFIED.getCode(), "JZTZ-FAILED");
+        failed.setRevisionRootId(15L);
+        when(mapper.selectNoticeVersions(15L)).thenReturn(java.util.List.of(failed));
+        try (var security = org.mockito.Mockito.mockStatic(com.liangyu.common.utils.SecurityUtils.class))
+        {
+            security.when(() -> com.liangyu.common.utils.SecurityUtils.hasPermi("planManagement:supplierWitnessPlan:notice"))
+                    .thenReturn(true);
+            org.junit.jupiter.api.Assertions.assertThrows(com.liangyu.common.exception.ServiceException.class,
+                    () -> ReflectionTestUtils.invokeMethod(service, "requireReissuable", failed));
+            failed.setInternalPlanId(null);
+            failed.setSupplierPlanId(8L);
+            ReflectionTestUtils.invokeMethod(service, "requireReissuable", failed);
+        }
+    }
+
+    @Test
     void processingNoticeMovesPlanToExecuting()
     {
         SfWitnessNotice processing = notice(11L, SfWitnessNoticeStatus.PROCESSING.getCode(), "JZTZ-RUNNING");

@@ -277,7 +277,7 @@
                 AND p.owner_user_id = n.recipient_user_id
                 AND NOT EXISTS (
                   SELECT 1 FROM sf_witness_notice wn
-                  WHERE wn.internal_plan_id = p.plan_id AND wn.del_flag = '0' AND wn.status != 3
+                  WHERE wn.internal_plan_id = p.plan_id AND wn.del_flag = '0' AND wn.status not in (3, 4)
                 )
             ))
             OR n.rule_code NOT IN ('WITNESS_ADVANCE_INTERNAL', 'IWP_UNLINKED_NOTICE')
@@ -615,7 +615,7 @@
         WHERE p.del_flag = '0' AND p.plan_status = #{unlinkedNoticePlanStatus} AND p.planned_witness_date IS NOT NULL
           AND NOT EXISTS (
             SELECT 1 FROM sf_witness_notice wn
-            WHERE wn.internal_plan_id = p.plan_id AND wn.del_flag = '0' AND wn.status != 3
+            WHERE wn.internal_plan_id = p.plan_id AND wn.del_flag = '0' AND wn.status not in (3, 4)
           )
         <if test="businessId != null">AND p.plan_id = #{businessId}</if>
         <if test="planIds != null and planIds.size() > 0">AND p.plan_id in
@@ -647,7 +647,7 @@
                OR NOT (p.owner_user_id IS NOT DISTINCT FROM n.recipient_user_id)
                OR EXISTS (
                  SELECT 1 FROM sf_witness_notice wn
-                 WHERE wn.internal_plan_id = p.plan_id AND wn.del_flag = '0' AND wn.status != 3
+                 WHERE wn.internal_plan_id = p.plan_id AND wn.del_flag = '0' AND wn.status not in (3, 4)
                )))
     </sql>
     <update id="closeInvalidUnlinkedNotice">

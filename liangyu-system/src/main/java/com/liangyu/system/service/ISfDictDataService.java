@@ -25,6 +25,9 @@ public interface ISfDictDataService
 
     int insertDictData(SfDictData dictData);
 
+    /** 在字典行锁内复用已存在名称，仅创建用户已确认的缺失项，返回本次新增项。 */
+    List<SfDictData> createMissingImportItems(String dictType, List<String> labels, String operator);
+
     int updateDictData(SfDictData dictData);
 
     int deleteDictDataByIds(Long[] dictCodes);

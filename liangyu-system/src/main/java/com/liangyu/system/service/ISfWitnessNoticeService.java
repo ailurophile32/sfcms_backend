@@ -10,6 +10,12 @@ import java.util.List;
 
 public interface ISfWitnessNoticeService
 {
+    /** 不占号、不落库的重发草稿。 */
+    SfWitnessNotice prepareReissue(Long noticeId, Long userId);
+    /** 保存重发通知并关联上一版本。 */
+    SfWitnessNotice reissue(Long noticeId, SfWitnessNotice incoming, String operator, Long userId);
+    /** 查询同一通知的业务版本，原始表单和流程仍通过单张详情读取。 */
+    List<SfWitnessNotice> selectVersions(Long noticeId);
     /** 只读合并当前节点允许编辑的屏幕字段，供文档生成使用，不占号、不写库。 */
     SfWitnessNotice prepareDocumentNotice(SfWitnessNotice incoming, String username, Long userId,
             boolean hasDraftMenuPermission);
@@ -78,6 +84,8 @@ public interface ISfWitnessNoticeService
 
     /** Previews the target node and assignees before submitting the current witness notice node. */
     JSONObject previewWitnessNoticeSubmit(Long noticeId, Long userId, boolean hasDraftSubmitPermission);
+
+    JSONObject previewWitnessNoticeSubmit(Long noticeId, SfWitnessNotice incoming, Long userId, boolean hasDraftSubmitPermission);
 
     /** Saves the current form and rolls an allowed approval node back to its immediate predecessor. */
     SfWitnessNotice rejectWitnessNotice(Long noticeId, SfWitnessNotice notice, String operName, Long userId);

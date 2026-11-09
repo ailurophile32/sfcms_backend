@@ -225,6 +225,9 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     @Autowired
     private com.liangyu.system.mapper.SfWitnessNoticeMapper witnessBatchMapper;
 
+    @Autowired
+    private com.liangyu.system.mapper.SfSupervisionAgreementMapper witnessAgreementMapper;
+
     private final SysWorkflowConfigMapper workflowConfigMapper;
 
     private final SysWorkflowInstanceMapper workflowInstanceMapper;
@@ -1075,6 +1078,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             throw new ServiceException("Workflow config has no nodes");
         }
         initializeQualityReleaseOwners(formKey, businessId, configSnapshot, true);
+        initializeWitnessNoticeOwners(formKey, businessId, configSnapshot);
         requireExplicitSignModes(nodes);
         resolveStartInitiatorAssignees(formKey, nodes, createBy, nodeAssigneeOverrides);
         applyNodeAssigneeOverrides(nodes, nodeAssigneeOverrides);
@@ -1232,6 +1236,9 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             int targetIndex = directEndNodeIndex == null
                     ? nextNodeIndexForAdvance(instance, activeRollbackContext(instance), currentIndex)
                     : requireQualityReleaseDirectEnd(instance, nodes, currentIndex, directEndNodeIndex);
+            if (targetIndex < nodes.size() && nodes.getJSONObject(targetIndex).containsKey("witnessAlternateUserIds")
+                    && additionalTargetAssigneeIds != null && !additionalTargetAssigneeIds.isEmpty())
+                throw new ServiceException("客户出席节点办理人由协议A及节点预设人员确定，不能临时追加");
             if (targetIndex < nodes.size() && !isEndNode(nodes.getJSONObject(targetIndex))
                     && (isManualAssigneeNode(nodes.getJSONObject(targetIndex))
                         || (additionalTargetAssigneeIds != null && !additionalTargetAssigneeIds.isEmpty())))
@@ -2003,6 +2010,20 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     }
 
     @Override
+    public JSONObject previewWitnessNoticeStartSubmit(String jobNo, Long userId)
+    {
+        JSONObject context = prepareUnstartedWorkflow(BusinessFormKey.WITNESS_NOTICE.code(), userId, true);
+        if (!context.getBooleanValue("canSubmit"))
+            throw new ServiceException("当前用户没有办理人权限，不能提交");
+        initializeWitnessNoticeOwners(jobNo, context);
+        JSONArray nodes = context.getJSONArray("nodes");
+        resolveInitiatorAssignees(nodes, userId);
+        if (!hasAction(nodes.getJSONObject(0), WORKFLOW_ACTION_SUBMIT))
+            throw new ServiceException("当前节点不允许执行该动作");
+        return previewAdvanceTarget(nodes, 0, BusinessFormKey.WITNESS_NOTICE.code(), null);
+    }
+
+    @Override
     public JSONObject previewSubmit(Integer formKey, Long businessId, Long userId)
     {
         return previewSubmit(formKey, businessId, userId, null);
@@ -2027,6 +2048,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             JSONObject draft = new JSONObject();
             draft.put("nodes", nodes);
             initializeQualityReleaseOwners(formKey, businessId, draft, false);
+            initializeWitnessNoticeOwners(formKey, businessId, draft);
             resolveInitiatorAssignees(nodes, userId);
             if (!hasAction(current, "submit"))
             {
@@ -2842,6 +2864,39 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         return target;
     }
 
+    /** 当前执行任务完成并结束实例，保留实际办理人和未执行节点事实。 */
+    @Override
+    @Transactional
+    public SysWorkflowInstance finishUnqualifiedWitnessNotice(Long instanceId, Long userId, String operator)
+    {
+        SysWorkflowInstance instance = requireLocked(instanceId);
+        JSONObject node = readNodes(instance.getConfigSnapshot()).getJSONObject(instance.getCurrentNodeIndex());
+        JSONArray sections = node.getJSONArray("sectionKeys");
+        if (!BusinessFormKey.WITNESS_NOTICE.code().equals(instance.getFormKey())
+                || !Integer.valueOf(WorkflowInstanceStatus.RUNNING.getCode()).equals(instance.getInstanceStatus())
+                || sections == null || !sections.contains("exec_entry") || !hasAction(node, "submit"))
+            throw new ServiceException("只有见证通知当前执行节点可以不合格结束");
+        SysWorkflowTask task = requirePendingTask(instance, userId);
+        task.setTaskStatus(WorkflowTaskStatus.DONE.getCode());
+        task.setActionCode("submit");
+        task.setOpinion("见证不合格，结束本次通知并重新下达");
+        task.setUpdateBy(operator);
+        persistWorkflowTask(task);
+        cancelPendingWorkflowTasks(instanceId, instance.getCurrentNodeRound(), task.getTaskId(),
+                WorkflowTaskStatus.CANCELLED.getCode(), WorkflowTaskStatus.PENDING.getCode(), "见证不合格结束", operator);
+        cancelPendingWorkflowNotices(instanceId, instance.getCurrentNodeRound(),
+                WorkflowTaskStatus.CANCELLED.getCode(), WorkflowTaskStatus.PENDING.getCode(), "见证不合格结束", operator);
+        instance.setCurrentAction("submit");
+        instance.setRollbackContextJson(null);
+        instance.setInstanceStatus(WorkflowInstanceStatus.TERMINATED.getCode());
+        instance.setUpdateBy(operator);
+        archiveCommunicationTodos(instanceId);
+        persistWorkflowInstance(instance);
+        insertLog(instance, task, WorkflowLogEventType.SUBMIT, WorkflowLogResultType.TERMINATED,
+                0, userId, operator, "见证不合格结束", task.getOpinion());
+        return instance;
+    }
+
     /** 由流程管理员终止运行中实例，并在同一事务取消待办和写入审计日志。 */
     @Override
     @Transactional
@@ -3438,7 +3493,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
                 RECORD_TYPE_TASK, RECORD_TYPE_CC_NOTICE, READ_STATUS_UNREAD,
                 BusinessFormKey.RCA.code(), BusinessFormKey.WITNESS_NOTICE.code(),
                 BusinessFormKey.INTERNAL_WITNESS_PLAN.code(), SfInternalWitnessPlanStatus.MANUALLY_CLOSED.getCode(),
-                SfWitnessNoticeStatus.CLOSED.getCode(), SfWitnessNoticeStatus.TERMINATED.getCode(),
+                SfWitnessNoticeStatus.CLOSED.getCode(), SfWitnessNoticeStatus.TERMINATED.getCode(), SfWitnessNoticeStatus.UNQUALIFIED.getCode(),
                 dayStart(-1), todayStart, dayStart(1),
                 monthStart(-1), monthStart(0), monthStart(1),
                 SysBusinessNotificationStatus.ACTIVE.getCode());
@@ -4760,6 +4815,15 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             JSONObject node = nodes.getJSONObject(i);
             if (!isEndNode(node))
             {
+                if (node.containsKey("witnessAlternateUserIds"))
+                {
+                    Map<Long, JSONObject> alternates = new LinkedHashMap<>();
+                    addAssignees(alternates, toLongList(node.getJSONArray("witnessAlternateUserIds")), null);
+                    JSONArray people = new JSONArray();
+                    people.addAll(alternates.values());
+                    node.put("assignees", people);
+                    continue;
+                }
                 String strategy = operatorStrategy(node);
                 JSONArray assignees = resolveAssigneeSnapshots(node);
                 if (requiresPublishedAssignees(strategy) && assignees.isEmpty())
@@ -5572,6 +5636,51 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         }
     }
 
+    /** 见证通知启动时冻结A及节点预设人员；后续退回仍使用同一名单。 */
+    private void initializeWitnessNoticeOwners(Integer formKey, Long businessId, JSONObject root)
+    {
+        if (!BusinessFormKey.WITNESS_NOTICE.code().equals(formKey)) return;
+        JSONArray nodes = root.getJSONArray("nodes");
+        if (nodes.stream().noneMatch(value -> ((JSONObject) value).containsKey("witnessAlternateUserIds"))) return;
+        var notice = witnessBatchMapper.selectWitnessNoticeById(businessId);
+        initializeWitnessNoticeOwners(notice.getJobNo(), root);
+    }
+
+    private void initializeWitnessNoticeOwners(String jobNo, JSONObject root)
+    {
+        JSONArray nodes = root.getJSONArray("nodes");
+        for (int i = 0; i < nodes.size(); i++)
+        {
+            JSONObject node = nodes.getJSONObject(i);
+            if (!node.containsKey("witnessAlternateUserIds")) continue;
+            var agreement = witnessAgreementMapper.selectCurrentSupervisionAgreementByJobNo(jobNo);
+            if (agreement == null || StringUtils.isEmpty(agreement.getOwnerNames()))
+                throw new ServiceException("未找到监造协议负责人A，请先维护协议台账");
+            Long primary;
+            try { primary = Long.valueOf(agreement.getOwnerNames().split("/", -1)[0].trim()); }
+            catch (NumberFormatException error) { throw new ServiceException("监造协议负责人A无效，请重新选择负责人"); }
+            LinkedHashSet<Long> ids = new LinkedHashSet<>();
+            ids.add(primary);
+            ids.addAll(toLongList(node.getJSONArray("witnessAlternateUserIds")));
+            Map<Long, JSONObject> people = new LinkedHashMap<>();
+            addAssignees(people, new ArrayList<>(ids), null);
+            if (!people.keySet().containsAll(ids))
+                throw new ServiceException("协议负责人A或预设办理人员已停用，请维护后重新提交");
+            JSONArray assignees = new JSONArray();
+            for (Long id : ids) assignees.add(people.get(id));
+            node.put("assignees", assignees);
+            node.put("assigneesOverridden", true);
+            node.put("operatorStrategy", WorkflowOperatorStrategy.ROLE.getCode());
+            node.put("signMode", WorkflowSignMode.OR_SIGN.getCode());
+            node.put("ownerNoticeUserId", primary);
+            node.put("ownerDefaultUserIds", new ArrayList<>(ids));
+            node.put("witnessAgreementId", agreement.getAgreementId());
+            node.put("assigneeSourceLabel", "协议负责人A及节点预设人员；仅通知A");
+            node.put("ccEnabled", false);
+            node.remove("ccAssignees");
+        }
+    }
+
     /** 初次发起冻结原名单，旧实例和其他业务不生成此标识。 */
     private void initializeQualityReleaseOwners(Integer formKey, Long businessId, JSONObject root, boolean bind)
     {
@@ -5615,7 +5724,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         for (Object value : previewAssignees(node))
             if (value instanceof JSONObject user && Objects.equals(recipient, user.getLong("userId"))) recipients.add(user);
         preview.put("notificationAssignees", recipients);
-        preview.put("assigneeSourceLabel", QualityReleaseOwnerPolicy.SOURCE_LABEL);
+        preview.put("assigneeSourceLabel", node.getString("assigneeSourceLabel"));
     }
 
     /** 台账写入后立即同步当前节点；无人时保留保存结果并返回业务警告。 */

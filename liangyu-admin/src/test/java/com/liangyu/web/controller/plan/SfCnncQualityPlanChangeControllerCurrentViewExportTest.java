@@ -81,6 +81,24 @@ class SfCnncQualityPlanChangeControllerCurrentViewExportTest
     }
 
     @Test
+    void missingSignatureReturnsBusinessMessageInsteadOfServerError() throws Exception
+    {
+        String message = "CNNC-009：核电T3缺少个人签名，请补充个人签名后重试";
+        doThrow(new ServiceException(message, HttpStatus.BAD_REQUEST))
+            .when(service).exportCurrentView(any(HttpServletResponse.class),
+                any(SfCnncQualityPlanChangeCurrentViewExportRequest.class));
+
+        mockMvc.perform(post("/planManagement/cnncQualityPlanChange/export")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"scope":"SELECTED","changeIds":[9],"view":{"tableName":"plan-cnnc-quality-plan-change","columns":[{"columnKey":"changeNo"}]}}
+                    """))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.code").value(HttpStatus.BAD_REQUEST))
+            .andExpect(jsonPath("$.msg").value(message));
+    }
+
+    @Test
     void serviceFailureResetsPartialFileAndReturnsWholeExportError() throws Exception
     {
         doThrow(new ServiceException("中核质量计划变更单ID 9 不存在或不可导出", HttpStatus.BAD_REQUEST))
