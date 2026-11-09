@@ -184,6 +184,30 @@ public class SfWitnessNoticeController extends BaseController
         return success(witnessNoticeService.submitFromInternalPlanWorkflowTask(planId, notice, getUsername(), SecurityUtils.getUserId()));
     }
 
+    /** 重发准备不占用单号，也不修改原通知。 */
+    @PreAuthorize("@ss.hasAnyPermi('planManagement:witnessNotice:add,planManagement:supplierWitnessPlan:notice')")
+    @GetMapping("/{noticeId}/reissue-prepare")
+    public AjaxResult prepareReissue(@PathVariable Long noticeId)
+    {
+        return success(witnessNoticeService.prepareReissue(noticeId, SecurityUtils.getUserId()));
+    }
+
+    /** 原通知和新通知在同一事务内建立版本关系。 */
+    @Log(title = "不合格见证通知重发", businessType = BusinessType.INSERT)
+    @PreAuthorize("@ss.hasAnyPermi('planManagement:witnessNotice:add,planManagement:supplierWitnessPlan:notice')")
+    @PostMapping("/{noticeId}/reissue")
+    public AjaxResult reissue(@PathVariable Long noticeId, @Validated @RequestBody SfWitnessNotice notice)
+    {
+        return success(witnessNoticeService.reissue(noticeId, notice, getUsername(), SecurityUtils.getUserId()));
+    }
+
+    @PreAuthorize("@ss.hasPermi('planManagement:witnessNotice:query') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")
+    @GetMapping("/{noticeId}/versions")
+    public AjaxResult versions(@PathVariable Long noticeId)
+    {
+        return success(witnessNoticeService.selectVersions(noticeId));
+    }
+
     @Log(title = "供方见证通知", businessType = BusinessType.INSERT)
     @PreAuthorize("@ss.hasAnyPermi('planManagement:witnessNotice:add,planManagement:supplierWitnessPlan:notice')")
     @PostMapping("/from-supplier-plan/{planId}")
@@ -256,6 +280,15 @@ public class SfWitnessNoticeController extends BaseController
     public AjaxResult submitPreview(@PathVariable Long noticeId)
     {
         return success(witnessNoticeService.previewWitnessNoticeSubmit(noticeId, SecurityUtils.getUserId(),
+                hasDraftSubmitPermission()));
+    }
+
+    /** 使用当前表单结论预览，避免尚未暂存的不合格条目进入审核关闭预览。 */
+    @PreAuthorize("@workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code()) or @ss.hasAnyPermi('planManagement:witnessNotice:add,planManagement:witnessNotice:edit')")
+    @PostMapping("/{noticeId}/submitPreview")
+    public AjaxResult submitPreview(@PathVariable Long noticeId, @RequestBody SfWitnessNotice notice)
+    {
+        return success(witnessNoticeService.previewWitnessNoticeSubmit(noticeId, notice, SecurityUtils.getUserId(),
                 hasDraftSubmitPermission()));
     }
 

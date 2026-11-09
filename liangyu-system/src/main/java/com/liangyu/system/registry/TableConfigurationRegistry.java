@@ -604,6 +604,10 @@ public final class TableConfigurationRegistry
                 listColumn("planStartDate", "开工日期", 125, 7),
                 listColumn("planFinishDate", "计划完工日期", 125, 8),
                 listColumn("plannedWitnessDate", "见证日期（匹配计划）", 190, 9));
+        registerListTable(tables, "overlay-witness-notice-versions", "见证通知（历史版本）",
+                listColumn("revisionNo", "版本", 90, 1), listColumn("noticeNo", "通知单号", 220, 2),
+                listColumn("statusLabel", "状态", 140, 3), listColumn("createByName", "创建人", 110, 4),
+                listColumn("createTime", "创建时间", 180, 5));
         registerListTable(tables, "overlay-nuclear-quality-versions", "核电质量计划（历史版本）",
                 listColumn("revision", "版本", 110, 1),
                 listColumn("planTitle", "计划名称", 300, 2),

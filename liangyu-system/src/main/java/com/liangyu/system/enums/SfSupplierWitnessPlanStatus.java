@@ -11,7 +11,8 @@ public enum SfSupplierWitnessPlanStatus
     NOTICE_READY(2, "待发通知单"),
     WAIT_EXECUTION(3, "待执行"),
     EXECUTING(4, "执行中"),
-    EXECUTION_DONE(5, "执行完毕");
+    EXECUTION_DONE(5, "执行完毕"),
+    REISSUE_REQUIRED(6, "见证不合格请重发通知单");
 
     private final int code;
     private final String label;

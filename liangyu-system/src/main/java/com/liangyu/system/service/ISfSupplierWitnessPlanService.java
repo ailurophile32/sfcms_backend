@@ -12,6 +12,14 @@ import org.springframework.web.multipart.MultipartFile;
 /** 供方见证计划台账、导入导出和见证通知协同服务。 */
 public interface ISfSupplierWitnessPlanService
 {
+    /** 锁定待重发来源，当前通知身份由重发服务在同一事务复核。 */
+    SfSupplierWitnessPlan requireReissueReady(Long planId);
+    /** 原子切换到重发草稿；正式提交前保持待重发提示。 */
+    void bindReissuedNotice(SfWitnessNotice previous, SfWitnessNotice next, String operator, Long userId);
+    /** 不合格完成执行，保留旧通知关联供重发。 */
+    void markNoticeUnqualified(SfWitnessNotice notice, String operator, Long userId);
+    /** 删除重发草稿后恢复上一版本。 */
+    void restorePreviousNotice(SfWitnessNotice draft, SfWitnessNotice previous, String operator, Long userId);
     Map<String, Object> selectMeta();
 
     List<SfSupplierWitnessPlan> selectList(SfSupplierWitnessPlan query);

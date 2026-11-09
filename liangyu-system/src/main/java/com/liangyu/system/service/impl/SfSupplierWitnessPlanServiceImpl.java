@@ -721,6 +721,53 @@ public class SfSupplierWitnessPlanServiceImpl implements ISfSupplierWitnessPlanS
         notificationService.syncSupplierWitnessPlan(plan.getPlanId());
     }
 
+    @Override
+    public SfSupplierWitnessPlan requireReissueReady(Long planId)
+    {
+        SfSupplierWitnessPlan plan = requireLocked(planId);
+        if (!Integer.valueOf(SfSupplierWitnessPlanStatus.REISSUE_REQUIRED.getCode()).equals(plan.getPlanStatus()))
+            throw new ServiceException("该供方见证计划当前不需要重发通知单");
+        return plan;
+    }
+
+    @Override
+    public void bindReissuedNotice(SfWitnessNotice previous, SfWitnessNotice next, String operator, Long userId)
+    {
+        SfSupplierWitnessPlan plan = requireReissueReady(previous.getSupplierPlanId());
+        if (!Objects.equals(plan.getCurrentNoticeId(), previous.getNoticeId()))
+            throw new ServiceException("已有新的见证通知，请刷新后继续填写");
+        plan.setCurrentNoticeId(next.getNoticeId());
+        plan.setCurrentNoticeNo(next.getNoticeNo());
+        plan.setNoticeVersion(defaultInt(plan.getNoticeVersion(), 0) + 1);
+        plan.setUpdateBy(operator);
+        requireAffected(supplierWitnessPlanMapper.updateSupplierWitnessPlanState(plan), "计划状态已变化，请刷新后重试");
+        appendLog(plan, SfSupplierWitnessPlanAction.NOTICE_CREATE, plan.getPlanStatus(), plan.getPlanStatus(),
+                "不合格重发通知草稿", next.getNoticeId(), userId, operator);
+    }
+
+    @Override
+    public void markNoticeUnqualified(SfWitnessNotice notice, String operator, Long userId)
+    {
+        syncNoticeStatus(notice, SfSupplierWitnessPlanStatus.REISSUE_REQUIRED,
+                SfSupplierWitnessPlanAction.NOTICE_COMPLETE, "见证不合格请重发通知单", operator, userId, true);
+    }
+
+    @Override
+    public void restorePreviousNotice(SfWitnessNotice draft, SfWitnessNotice previous, String operator, Long userId)
+    {
+        SfSupplierWitnessPlan plan = requireLocked(draft.getSupplierPlanId());
+        if (!Objects.equals(plan.getCurrentNoticeId(), draft.getNoticeId())) return;
+        int before = plan.getPlanStatus();
+        plan.setCurrentNoticeId(previous.getNoticeId());
+        plan.setCurrentNoticeNo(previous.getNoticeNo());
+        plan.setPlanStatus(SfSupplierWitnessPlanStatus.REISSUE_REQUIRED.getCode());
+        plan.setUpdateBy(operator);
+        requireAffected(supplierWitnessPlanMapper.updateSupplierWitnessPlanState(plan), "计划状态已变化，请刷新后重试");
+        appendLog(plan, SfSupplierWitnessPlanAction.NOTICE_INVALIDATE, before, plan.getPlanStatus(),
+                "删除重发草稿，恢复上一通知", draft.getNoticeId(), userId, operator);
+        notificationService.syncSupplierWitnessPlan(plan.getPlanId());
+    }
+
     private void syncNoticeStatus(SfWitnessNotice notice, SfSupplierWitnessPlanStatus target,
             SfSupplierWitnessPlanAction action, String opinion, String operName, Long userId, boolean completed)
     {

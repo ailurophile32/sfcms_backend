@@ -51,7 +51,7 @@ public final class WitnessNoticeBatchContext
     public static <T> T run(String batchId, List<SfWitnessNotice> notices, Supplier<T> work)
     {
         List<Notice> members = notices.stream().map(notice -> new Notice(notice.getNoticeId(), notice.getNoticeNo())).toList();
-        if (batchId == null || members.size() < 2 || members.stream().anyMatch(member ->
+        if (batchId == null || members.isEmpty() || members.stream().anyMatch(member ->
                 member.noticeId() == null || member.noticeNo() == null || member.noticeNo().isBlank())
                 || members.stream().map(Notice::noticeId).distinct().count() != members.size())
             throw new IllegalArgumentException("批处理日志必须包含完整通知单身份和编号");

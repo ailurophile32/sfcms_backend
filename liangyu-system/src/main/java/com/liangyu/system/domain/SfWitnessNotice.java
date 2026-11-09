@@ -21,6 +21,19 @@ public class SfWitnessNotice extends BaseEntity
 
     private Long noticeId;
 
+    /** 业务重发版本链；独立于保存时递增的 version。 */
+    private Long revisionRootId;
+    private Long previousNoticeId;
+    private Integer revisionNo;
+    /** 历史版本只读，不能经批次入口重新办理。 */
+    private Boolean historicalVersion;
+
+    public boolean getCanReissue()
+    {
+        return Integer.valueOf(com.liangyu.system.enums.SfWitnessNoticeStatus.UNQUALIFIED.getCode()).equals(status)
+                && !Boolean.TRUE.equals(historicalVersion);
+    }
+
     /** 服务端生成的固定批次标识；历史非批量数据为空。 */
     private String batchId;
 

@@ -25,6 +25,15 @@ public class SfSupplierWitnessPlan extends BaseEntity
     @Excel(name = "供方见证计划ID", type = Excel.Type.IMPORT)
     private Long planId;
 
+    private Boolean hasReissueDraft;
+
+    /** 待重发用于列表整行提示，草稿保存期间仍保留。 */
+    public boolean getRequiresReissue()
+    {
+        return Integer.valueOf(com.liangyu.system.enums.SfSupplierWitnessPlanStatus.REISSUE_REQUIRED.getCode()).equals(planStatus);
+    }
+
+
     /** 未删除记录唯一键，软删除时置空。 */
     private String activeKey;
 

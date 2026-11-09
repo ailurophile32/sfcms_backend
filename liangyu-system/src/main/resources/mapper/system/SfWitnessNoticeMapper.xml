@@ -6,6 +6,10 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <resultMap type="com.liangyu.system.domain.SfWitnessNotice" id="SfWitnessNoticeResult">
         <id property="noticeId" column="notice_id"/>
+        <result property="revisionRootId" column="revision_root_id"/>
+        <result property="previousNoticeId" column="previous_notice_id"/>
+        <result property="revisionNo" column="revision_no"/>
+        <result property="historicalVersion" column="historical_version"/>
         <result property="batchId" column="batch_id"/>
         <result property="internalPlanId" column="internal_plan_id"/>
         <result property="supplierPlanId" column="supplier_plan_id"/>
@@ -122,7 +126,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </resultMap>
 
     <sql id="selectWitnessNoticeVo">
-        select n.notice_id, n.batch_id, n.internal_plan_id, n.supplier_plan_id, n.supplier_plan_version,
+        select n.notice_id, n.revision_root_id, n.previous_notice_id, n.revision_no,
+               exists (select 1 from sf_witness_notice newer where newer.revision_root_id = n.revision_root_id and newer.revision_no > n.revision_no and newer.del_flag = '0') as historical_version, n.batch_id, n.internal_plan_id, n.supplier_plan_id, n.supplier_plan_version,
                n.workflow_instance_id, n.active_key, n.notice_no,
                n.category_type, n.product_type, n.source_product_type, n.job_no, n.project_name, n.plan_basis,
                n.component_name, n.supplier_name, n.plan_process, n.witness_point,
@@ -140,7 +145,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </sql>
 
     <sql id="selectWitnessNoticeVoExport">
-        select n.notice_id, n.batch_id, n.internal_plan_id, n.supplier_plan_id, n.supplier_plan_version,
+        select n.notice_id, n.revision_root_id, n.previous_notice_id, n.revision_no,
+               exists (select 1 from sf_witness_notice newer where newer.revision_root_id = n.revision_root_id and newer.revision_no > n.revision_no and newer.del_flag = '0') as historical_version, n.batch_id, n.internal_plan_id, n.supplier_plan_id, n.supplier_plan_version,
                n.workflow_instance_id, n.active_key, n.notice_no,
                n.category_type, n.product_type, n.source_product_type, n.job_no, n.project_name, n.plan_basis,
                n.component_name, n.supplier_name, n.plan_process, n.witness_point,
@@ -167,6 +173,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         </choose>
         <where>
             n.del_flag = '0'
+            and not exists (select 1 from sf_witness_notice newer where newer.revision_root_id = n.revision_root_id
+                and newer.revision_no > n.revision_no and newer.del_flag = '0')
             <if test="noticeNo != null and noticeNo != ''">AND n.notice_no like (CAST('%' AS text) || CAST(#{noticeNo} AS text) || CAST('%' AS text))</if>
             <if test="jobNo != null and jobNo != ''">AND n.job_no like (CAST('%' AS text) || CAST(#{jobNo} AS text) || CAST('%' AS text))</if>
             <if test="componentName != null and componentName != ''">AND n.component_name like (CAST('%' AS text) || CAST(#{componentName} AS text) || CAST('%' AS text))</if>
@@ -295,7 +303,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                and p.planned_witness_date is not null
                and not exists (
                     select 1 from sf_witness_notice n
-                     where n.supplier_plan_id = p.plan_id and n.del_flag = '0' and n.status != 3
+                     where n.supplier_plan_id = p.plan_id and n.del_flag = '0' and n.status not in (3, 4)
                )
         ) candidate
         <where>
@@ -342,7 +350,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <select id="selectActiveWitnessNoticeByInternalPlanId" parameterType="Long" resultMap="SfWitnessNoticeResult">
         <include refid="selectWitnessNoticeVo"/>
-        where n.internal_plan_id = #{internalPlanId} and n.del_flag = '0' and n.status != 3
+        where n.internal_plan_id = #{internalPlanId} and n.del_flag = '0' and n.status not in (3, 4)
         order by n.notice_id desc NULLS LAST limit 1
     </select>
 
@@ -363,7 +371,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         from sf_witness_notice n
         where n.internal_plan_id = #{internalPlanId}
           and n.del_flag = '0'
-          and n.status not in (2, 3)
+          and n.status not in (2, 3, 4)
     </select>
 
     <select id="selectInternalPlanNoticeSummaries" resultMap="InternalPlanNoticeSummaryResult">
@@ -374,6 +382,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                summary.has_ongoing_notice,
                case
                    when summary.has_processing_notice = 1 then 4
+                   when latest.status = 4 or (latest.status = 0 and latest.previous_notice_id is not null) then 8
                    when summary.has_draft_notice = 1 then 3
                    when summary.has_non_terminal_notice = 0 then 5
                    else null
@@ -384,7 +393,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                    max(case when n.status in (0, 1) then 1 else 0 end) as has_ongoing_notice,
                    max(case when n.status = '0' then 1 else 0 end) as has_draft_notice,
                    max(case when n.status = '1' then 1 else 0 end) as has_processing_notice,
-                   max(case when n.status not in (2, 3) then 1 else 0 end) as has_non_terminal_notice
+                   max(case when n.status not in (2, 3, 4) then 1 else 0 end) as has_non_terminal_notice
             from sf_witness_notice n
             where n.del_flag = '0'
               and n.internal_plan_id in
@@ -411,7 +420,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <select id="selectActiveWitnessNoticeBySupplierPlanId" parameterType="Long" resultMap="SfWitnessNoticeResult">
         <include refid="selectWitnessNoticeVo"/>
-        where n.supplier_plan_id = #{supplierPlanId} and n.del_flag = '0' and n.status != 3
+        where n.supplier_plan_id = #{supplierPlanId} and n.del_flag = '0' and n.status not in (3, 4)
         order by n.notice_id desc NULLS LAST limit 1
     </select>
 
@@ -473,7 +482,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <insert id="insertWitnessNotice" parameterType="com.liangyu.system.domain.SfWitnessNotice" useGeneratedKeys="true" keyProperty="noticeId" keyColumn="notice_id">
         insert into sf_witness_notice(
-            internal_plan_id, supplier_plan_id, supplier_plan_version, workflow_instance_id, active_key, batch_id,
+            revision_root_id, previous_notice_id, revision_no, internal_plan_id, supplier_plan_id, supplier_plan_version, workflow_instance_id, active_key, batch_id,
             notice_no, category_type, product_type, source_product_type,
             job_no, project_name, plan_basis, component_name, supplier_name, plan_process, witness_point,
             planned_witness_date, witness_date, notice_work_days, notice_date, work_area, serial_no,
@@ -484,7 +493,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="createBy != null and createBy != ''">create_by,</if>
             create_time, update_time
         ) values (
-            #{internalPlanId}, #{supplierPlanId}, #{supplierPlanVersion}, #{workflowInstanceId}, #{activeKey}, #{batchId},
+            #{revisionRootId}, #{previousNoticeId}, coalesce(#{revisionNo}, 1), #{internalPlanId}, #{supplierPlanId}, #{supplierPlanVersion}, #{workflowInstanceId}, #{activeKey}, #{batchId},
             #{noticeNo}, #{categoryType}, #{productType}, #{sourceProductType},
             #{jobNo}, #{projectName}, #{planBasis}, #{componentName}, #{supplierName}, #{planProcess}, #{witnessPoint},
             #{plannedWitnessDate}, #{witnessDate}, #{noticeDays}, #{noticeDate}, #{workArea}, #{serialNo},
@@ -569,7 +578,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         set active_key = null
         where internal_plan_id = #{internalPlanId}
           and del_flag = '0'
-          and status in (2, 3)
+          and status in (2, 3, 4)
           and active_key is not null
     </update>
 
@@ -692,19 +701,20 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                    case when ongoing.notice_id is not null then ongoing.notice_no
                         when latest.notice_id is not null and not exists (
                             select 1 from sf_witness_notice other where other.internal_plan_id = p.plan_id
-                              and other.del_flag = '0' and other.status not in (2, 3)
+                              and other.del_flag = '0' and other.status not in (2, 3, 4)
                         ) then latest.notice_no end as notice_no,
                    case when ongoing.notice_id is not null then coalesce(ongoing.customer_attend_date, ongoing.witness_date)
                         when latest.notice_id is not null and not exists (
                             select 1 from sf_witness_notice other where other.internal_plan_id = p.plan_id
-                              and other.del_flag = '0' and other.status not in (2, 3)
+                              and other.del_flag = '0' and other.status not in (2, 3, 4)
                         ) then coalesce(latest.customer_attend_date, latest.witness_date) end as notice_date,
-                   case when ongoing.notice_id is not null then case when ongoing.status = 1 then 4 else 3 end
+                   case when latest.status = 4 or (ongoing.status = 0 and ongoing.previous_notice_id is not null) then 8
+                        when ongoing.notice_id is not null then case when ongoing.status = 1 then 4 else 3 end
                         when latest.notice_id is not null and not exists (
                             select 1 from sf_witness_notice other where other.internal_plan_id = p.plan_id
-                              and other.del_flag = '0' and other.status not in (2, 3)
+                              and other.del_flag = '0' and other.status not in (2, 3, 4)
                         ) then 5
-                        when p.plan_status in (3, 4, 5) then 2 else p.plan_status end as target_status
+                        when p.plan_status in (3, 4, 5, 8) then 2 else p.plan_status end as target_status
             from sf_internal_witness_plan p
             left join lateral (
                 select n.* from sf_witness_notice n where n.internal_plan_id = p.plan_id and n.del_flag = '0'
@@ -720,7 +730,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         ), released as (
             update sf_witness_notice n set active_key = null
             where n.internal_plan_id in (select plan_id from facts) and n.del_flag = '0'
-              and n.status in (2, 3) and n.active_key is not null returning n.notice_id
+              and n.status in (2, 3, 4) and n.active_key is not null returning n.notice_id
         ), assigned as (
             update sf_witness_notice n set active_key = 'IWP:' || n.internal_plan_id, update_time = localtimestamp
             where n.internal_plan_id in (select plan_id from facts) and n.del_flag = '0' and n.status in (0, 1)
@@ -738,7 +748,15 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             select 1 from sf_witness_notice
             where internal_plan_id = #{internalPlanId} and supplier_plan_id is null
               and notice_id != #{noticeId} and del_flag = '0' and status != 3
-              and stage &gt;= 4 and witness_result in (1, 2, 3)
+              and (stage &gt;= 4 or status = 4) and witness_result in (1, 2, 3)
         )
+    </select>
+    <select id="selectNoticeVersions" resultMap="SfWitnessNoticeResult">
+        <include refid="selectWitnessNoticeVo"/>
+        where n.revision_root_id = #{rootId} and n.del_flag = '0'
+        order by n.revision_no desc
+    </select>
+    <select id="nextRevisionNo" resultType="int">
+        select coalesce(max(revision_no), 0) + 1 from sf_witness_notice where revision_root_id = #{rootId}
     </select>
 </mapper>

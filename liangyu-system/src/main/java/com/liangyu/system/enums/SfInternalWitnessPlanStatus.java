@@ -15,7 +15,8 @@ public enum SfInternalWitnessPlanStatus
     NOTICE_COMPLETED(5, "见证通知已完成"),
     /** 仅兼容旧版“已撤回”迁移数据，不再作为正常业务选项。 */
     LEGACY_CANCELLED(6, "已取消"),
-    MANUALLY_CLOSED(7, "手工关闭");
+    MANUALLY_CLOSED(7, "手工关闭"),
+    REISSUE_REQUIRED(8, "见证不合格请重发通知单");
 
     private final int code;
 

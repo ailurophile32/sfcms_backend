@@ -35,6 +35,13 @@ public class SfInternalWitnessPlan extends BaseEntity
     @Excel(name = "厂内见证计划ID", type = Type.IMPORT)
     private Long planId;
 
+    /** 待重发用于列表整行提示，草稿保存期间仍保留。 */
+    public boolean getRequiresReissue()
+    {
+        return Integer.valueOf(com.liangyu.system.enums.SfInternalWitnessPlanStatus.REISSUE_REQUIRED.getCode()).equals(planStatus);
+    }
+
+
     /** 服务端生成的固定批次标识；历史非批量数据为空。 */
     private String batchId;
 

@@ -61,6 +61,63 @@ import org.springframework.test.util.ReflectionTestUtils;
 /** 沟通与驳回按冻结动作授权；覆盖协填隔离、接收人预检和流转前原子阻断。 */
 class SysWorkflowCommunicateRuntimeActionTest
 {
+    @Test
+    void witnessOwnerAndAlternatesAllHaveTasksButOnlyOwnerIsNotified()
+    {
+        var noticeMapper = mock(com.liangyu.system.mapper.SfWitnessNoticeMapper.class);
+        var agreementMapper = mock(com.liangyu.system.mapper.SfSupervisionAgreementMapper.class);
+        ReflectionTestUtils.setField(service, "witnessBatchMapper", noticeMapper);
+        ReflectionTestUtils.setField(service, "witnessAgreementMapper", agreementMapper);
+        var notice = new com.liangyu.system.domain.SfWitnessNotice();
+        notice.setJobNo("JOB-A");
+        var agreement = new com.liangyu.system.domain.SfSupervisionAgreement();
+        agreement.setAgreementId(50L);
+        agreement.setOwnerNames("100/999");
+        when(noticeMapper.selectWitnessNoticeById(88L)).thenReturn(notice);
+        when(agreementMapper.selectCurrentSupervisionAgreementByJobNo("JOB-A")).thenReturn(agreement);
+        List<SysUser> people = List.of(activeUser(100L), activeUser(200L));
+        when(userMapper.selectWorkflowAssignees(any())).thenReturn(people);
+        JSONObject node = JSONObject.parseObject("{\"type\":0,\"nodeCode\":\"CUSTOMER\",\"name\":\"客户出席\",\"witnessAlternateUserIds\":[200,100],\"sectionKeys\":[\"cust_attend\"]}");
+        JSONObject root = new JSONObject();
+        root.put("nodes", JSONArray.of(node));
+        ReflectionTestUtils.invokeMethod(service, "initializeWitnessNoticeOwners", 4, 88L, root);
+        assertEquals(List.of(100L, 200L), node.getJSONArray("ownerDefaultUserIds").toJavaList(Long.class));
+        assertEquals(0, node.getIntValue("signMode"));
+        SysWorkflowInstance instance = createRcaRunningInstance(1000L);
+        instance.setFormKey(4);
+        instance.setConfigSnapshot(root.toJSONString());
+        ReflectionTestUtils.invokeMethod(service, "createNodeTasks", instance, node, false);
+        @SuppressWarnings("unchecked")
+        org.mockito.ArgumentCaptor<List<SysWorkflowTask>> captured = org.mockito.ArgumentCaptor.forClass(List.class);
+        verify(taskMapper).insertWorkflowTasks(captured.capture());
+        assertEquals(List.of(100L, 200L), captured.getValue().stream().map(SysWorkflowTask::getAssigneeUserId).toList());
+        assertEquals(List.of(1, 0), captured.getValue().stream().map(SysWorkflowTask::getNoticeEnabled).toList());
+    }
+
+    @Test
+    void unqualifiedWitnessEndsAtExecutionWithoutCreatingCloseTasks()
+    {
+        SysWorkflowInstance instance = rejectInstance(4);
+        JSONObject root = JSONObject.parseObject(instance.getConfigSnapshot());
+        root.getJSONArray("nodes").getJSONObject(1).put("sectionKeys", JSONArray.of("exec_entry"));
+        instance.setConfigSnapshot(root.toJSONString());
+        SysWorkflowTask task = new SysWorkflowTask();
+        task.setTaskId(55L);
+        task.setAssigneeUserId(100L);
+        task.setInstanceId(instance.getInstanceId());
+        task.setNodeIndex(1);
+        task.setNodeRound(1);
+        task.setTaskStatus(WorkflowTaskStatus.PENDING.getCode());
+        when(taskMapper.selectPendingWorkflowTask(eq(instance.getInstanceId()), anyInt(), eq(100L), anyInt(), anyInt(), anyInt()))
+                .thenReturn(task);
+        service.finishUnqualifiedWitnessNotice(instance.getInstanceId(), 100L, "handler");
+        assertEquals(WorkflowInstanceStatus.TERMINATED.getCode(), instance.getInstanceStatus());
+        assertEquals(1, instance.getCurrentNodeIndex());
+        assertEquals(WorkflowTaskStatus.DONE.getCode(), task.getTaskStatus());
+        verify(taskMapper, never()).insertWorkflowTasks(any());
+        verify(logMapper).insertWorkflowLog(any());
+    }
+
     /** 真实菜单沿用下达/发起/旧确认权限编码，节点提交动作必须命中对应权限且不能泄漏到后续节点。 */
     @Test
     void allAssigneesUseBusinessMenuActionAliasesWithoutGrantingLaterNodes()
