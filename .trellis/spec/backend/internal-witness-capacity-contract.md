@@ -9,7 +9,7 @@ Use this contract when the internal witness plan API, sorting, or current-view e
 - Parser: `JobNoCapacityParser.parse(String jobNo) -> Integer | null`
 - Response field: `SfInternalWitnessPlan.capacityMw: Integer | null`
 - Current-view column: `capacityMw`, title `容量值`
-- Database: `sf_internal_witness_plan.capacity_mw int unsigned null`; writes are derived from `job_no` before insert or update.
+- Database: `sf_internal_witness_plan.capacity_mw bigint NULL` (PostgreSQL; see `sql/sfjz_business_reset_pg18_20261106.sql`); writes are derived from `job_no` before insert or update.
 
 ## 3. Contracts
 
