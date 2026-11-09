@@ -118,7 +118,7 @@ class SysWorkflowCommunicateRuntimeActionTest
         verify(logMapper).insertWorkflowLog(any());
     }
 
-    /** 真实菜单沿用下达/发起/旧确认权限编码，节点提交动作必须命中对应权限且不能泄漏到后续节点。 */
+    /** 历史节点仍识别动作别名，但这些权限不能替代首节点发起所需的新增权限。 */
     @Test
     void allAssigneesUseBusinessMenuActionAliasesWithoutGrantingLaterNodes()
     {
@@ -134,6 +134,9 @@ class SysWorkflowCommunicateRuntimeActionTest
             configurePublishedFirstNode(formKey, json);
             List<String> keys = List.of("submit", (String) rule[3]);
             when(userMapper.selectWorkflowActionAssignees((Long) rule[1], keys)).thenReturn(List.of(actor));
+            when(userMapper.hasWorkflowStartAddPermission((Long) rule[1], 100L)).thenReturn(false);
+            assertFalse(service.isFirstNodeAssignee(formKey, 100L));
+            when(userMapper.hasWorkflowStartAddPermission((Long) rule[1], 100L)).thenReturn(true);
             assertTrue(service.isFirstNodeAssignee(formKey, 100L));
             assertFalse(service.isFirstNodeAssignee(formKey, 200L));
             assertTrue(service.prepareUnstartedWorkflow(formKey, 100L, false).getBooleanValue("canSubmit"));
@@ -147,7 +150,7 @@ class SysWorkflowCommunicateRuntimeActionTest
     /** 七类业务共用首节点判权；数值/旧文字策略、有权/无权及空候选必须与预览、列表保持一致。 */
     @ParameterizedTest
     @ValueSource(ints = {0, 1, 2, 3, 4, 5, 6})
-    void allFirstNodeUsesMenuActionPermissionAcrossBusinessForms(int formKey)
+    void allFirstNodeUsesMenuAddPermissionAcrossBusinessForms(int formKey)
     {
         BusinessFormKey form = BusinessFormKey.fromCode(formKey);
         for (Object strategy : List.of(0, "all"))
@@ -155,8 +158,11 @@ class SysWorkflowCommunicateRuntimeActionTest
             JSONObject config = firstNodeConfig(strategy);
             configurePublishedFirstNode(formKey, config);
             SysUser actor = activeUser(100L);
+            SysUser actionOnlyUser = activeUser(200L);
+            when(userMapper.hasWorkflowStartAddPermission(form.legacyMenuId(), 100L)).thenReturn(true);
+            // 只有流程动作权限的用户不能发起；具有新增权限的用户无需出现在动作名单。
             when(userMapper.selectWorkflowActionAssignees(form.legacyMenuId(), List.of("submit")))
-                    .thenReturn(List.of(actor));
+                    .thenReturn(List.of(actionOnlyUser));
             assertTrue(service.hasFirstNodeAssignees(formKey));
             assertTrue(service.isFirstNodeAssignee(formKey, 100L));
             assertTrue(service.isCurrentAssignee(formKey, null, 100L));
@@ -183,14 +189,14 @@ class SysWorkflowCommunicateRuntimeActionTest
             assertTrue(allowed.getCanOperate());
             assertFalse(denied.getCanOperate());
             // 新增/编辑兜底为 true 时，空候选也必须拒绝；下次查询立即反映撤权。
-            when(userMapper.selectWorkflowActionAssignees(form.legacyMenuId(), List.of("submit"))).thenReturn(List.of());
+            when(userMapper.hasWorkflowStartAddPermission(form.legacyMenuId(), 100L)).thenReturn(false);
             assertTrue(service.hasFirstNodeAssignees(formKey));
             assertFalse(service.isFirstNodeAssignee(formKey, 100L));
             assertFalse(service.prepareUnstartedWorkflow(formKey, 100L, true).getBooleanValue("canSubmit"));
         }
     }
 
-    /** 所有人不允许靠新增/编辑兜底下达；指定人员和历史无办理人草稿继续沿用原规则。 */
+    /** 所有人实时核验新增授权；指定人员和历史无办理人草稿继续沿用原规则。 */
     @Test
     void issueAuthorizationKeepsExplicitAndLegacyFallbackSeparateFromAll()
     {
@@ -198,7 +204,7 @@ class SysWorkflowCommunicateRuntimeActionTest
         ReflectionTestUtils.setField(issue, "workflowInstanceService", service);
         configurePublishedFirstNode(5, firstNodeConfig(0));
         SysUser actor = activeUser(100L);
-        when(userMapper.selectWorkflowActionAssignees(158L, List.of("submit"))).thenReturn(List.of(actor));
+        when(userMapper.hasWorkflowStartAddPermission(158L, 100L)).thenReturn(true);
         ReflectionTestUtils.invokeMethod(issue, "requireCanIssue", null, 100L, false);
         assertThrows(ServiceException.class, () -> ReflectionTestUtils.invokeMethod(issue, "requireCanIssue", null, 200L, true));
 
@@ -236,24 +242,64 @@ class SysWorkflowCommunicateRuntimeActionTest
         assertTrue(findAction(service.selectWorkflowRuntimeActions(3, 88L, 1100L, "detail", 200L), "submit").getBooleanValue("enabled"));
     }
 
-    /** 首节点首次提交没有待办，拥有菜单流程按钮的用户仍可预览并完成实际流转。 */
-    @Test
-    void authorizedAllFirstNodeCanPreviewAndAdvanceWithoutPendingTask()
+    /** 七类业务首次提交仅需新增权限，预创建实例也能完成预览及实际流转。 */
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1, 2, 3, 4, 5, 6})
+    void authorizedAllFirstNodeCanPreviewAndAdvanceWithoutPendingTask(int formKey)
     {
         SysWorkflowInstance instance = createRcaRunningInstance(1101L);
         instance.setCurrentNodeIndex(0);
+        instance.setFormKey(formKey);
         instance.setCurrentNodeCode("ENTRY");
         instance.setConfigSnapshot(firstNodeConfig(0).toJSONString());
         when(instanceMapper.selectWorkflowInstanceById(1101L)).thenReturn(instance);
         when(instanceMapper.selectWorkflowInstanceByIdForUpdate(1101L)).thenReturn(instance);
-        when(instanceMapper.selectWorkflowInstanceByBusiness(3, 88L)).thenReturn(instance);
+        when(instanceMapper.selectWorkflowInstanceByBusiness(formKey, 88L)).thenReturn(instance);
         SysUser actor = activeUser(100L);
-        when(userMapper.selectWorkflowActionAssignees(156L, List.of("submit"))).thenReturn(List.of(actor));
-        assertNotNull(service.previewSubmit(3, 88L, 100L));
+        when(userMapper.hasWorkflowStartAddPermission(BusinessFormKey.fromCode(formKey).legacyMenuId(), 100L)).thenReturn(true);
+        assertTrue(service.isCurrentAssignee(formKey, 1101L, 100L));
+        when(instanceMapper.selectWorkflowInstancesByIds(List.of(1101L))).thenReturn(List.of(instance));
+        var row = new com.liangyu.system.domain.SfInternalWitnessPlan();
+        service.fillWorkflowListPermissions(formKey, List.of(row), 100L,
+                item -> 1101L, item -> false, com.liangyu.system.domain.SfInternalWitnessPlan::setCanOperate);
+        assertTrue(row.getCanOperate());
+        assertNotNull(service.previewSubmit(formKey, 88L, 100L));
         verifyNoInteractions(logMapper);
         SysWorkflowInstance completed = service.advanceWorkflowInstance(1101L, 0, "submit", 100L, "user100", null, "user100");
         assertEquals(WorkflowInstanceStatus.COMPLETED.getCode(), completed.getInstanceStatus());
         verify(logMapper, times(2)).insertWorkflowLog(any());
+    }
+
+    @Test
+    void addPermissionCannotTakeOverOthersTasksOrRestartReturnedFirstNode()
+    {
+        SysWorkflowInstance instance = createRcaRunningInstance(1102L);
+        instance.setCurrentNodeIndex(0);
+        instance.setCurrentNodeCode("ENTRY");
+        instance.setConfigSnapshot(firstNodeConfig(0).toJSONString());
+        when(instanceMapper.selectWorkflowInstanceById(1102L)).thenReturn(instance);
+        when(instanceMapper.selectWorkflowInstanceByIdForUpdate(1102L)).thenReturn(instance);
+        when(instanceMapper.selectWorkflowInstanceByBusiness(3, 88L)).thenReturn(instance);
+        when(instanceMapper.selectWorkflowInstancesByIds(List.of(1102L))).thenReturn(List.of(instance));
+        when(userMapper.hasWorkflowStartAddPermission(156L, 100L)).thenReturn(true);
+        SysWorkflowTask otherTask = new SysWorkflowTask();
+        otherTask.setAssigneeUserId(200L);
+        when(taskMapper.selectPendingWorkflowTasks(1102L, 1, 0, WorkflowTaskStatus.PENDING.getCode()))
+                .thenReturn(List.of(otherTask));
+        var row = new com.liangyu.system.domain.SfInternalWitnessPlan();
+        service.fillWorkflowListPermissions(3, List.of(row), 100L,
+                item -> 1102L, item -> false, com.liangyu.system.domain.SfInternalWitnessPlan::setCanOperate);
+        assertFalse(row.getCanOperate());
+        assertFalse(service.isCurrentAssignee(3, 1102L, 100L));
+        assertThrows(ServiceException.class, () -> service.advanceWorkflowInstance(1102L, 0, "submit", 100L, "user100", null, "user100"));
+
+        // 退回后的轮次即使没有待办，也不能被新增权限视为首次发起。
+        instance.setCurrentNodeRound(2);
+        assertFalse(service.isCurrentAssignee(3, 1102L, 100L));
+        assertFalse(findAction(service.selectWorkflowRuntimeActions(3, 88L, 1102L, "detail", 100L), "submit").getBooleanValue("enabled"));
+        assertThrows(ServiceException.class, () -> service.previewSubmit(3, 88L, 100L));
+        assertThrows(ServiceException.class, () -> service.advanceWorkflowInstance(1102L, 0, "submit", 100L, "user100", null, "user100"));
+        verifyNoInteractions(logMapper);
     }
 
     /** 文档生成仅合并合法编辑者的草稿内容，不提交或推进流程；不能用首节点资格替代草稿编辑权限。 */

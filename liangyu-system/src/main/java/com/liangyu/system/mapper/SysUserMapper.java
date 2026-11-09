@@ -86,6 +86,9 @@ public interface SysUserMapper
      */
     public List<SysUser> selectWorkflowActionAssignees(@Param("menuId") Long menuId, @Param("actions") List<String> actions);
 
+    /** 实时核对有效用户的业务菜单新增权限，用于首节点“所有人”的首次发起。 */
+    boolean hasWorkflowStartAddPermission(@Param("menuId") Long menuId, @Param("userId") Long userId);
+
     /**
      * 新增用户信息
      * 

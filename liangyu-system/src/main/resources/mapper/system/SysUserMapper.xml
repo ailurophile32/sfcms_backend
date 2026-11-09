@@ -365,6 +365,28 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 		order by u.user_id
 	</select>
 
+    <select id="hasWorkflowStartAddPermission" resultType="boolean">
+        select exists (
+            select 1 from sys_user u
+            where u.user_id = #{userId} and u.del_flag = '0' and u.status = '0' and u.active_flag = 'Y'
+              and exists (select 1 from sys_menu business_menu
+                          where business_menu.menu_id = #{menuId} and business_menu.menu_type = 'C'
+                            and business_menu.del_flag = '0' and business_menu.status = '0')
+              and (u.user_id = 1 or exists (
+                  select 1 from sys_user_role ur
+                  inner join sys_role r on r.role_id = ur.role_id and r.del_flag = '0' and r.status = '0'
+                  where ur.user_id = u.user_id
+                    and (r.role_id = 1 or r.role_key = 'admin' or exists (
+                        select 1 from sys_role_menu rm
+                        inner join sys_menu m on m.menu_id = rm.menu_id
+                        where rm.role_id = r.role_id and m.parent_id = #{menuId}
+                          and m.menu_type = 'F' and m.del_flag = '0' and m.status = '0'
+                          and m.perms like '%:add'
+                    ))
+              ))
+        )
+    </select>
+
 	<select id="selectWorkflowActionAssignees" resultMap="SysUserResult">
 		<include refid="selectUserVo"/>
 		where u.del_flag = '0'

@@ -1320,7 +1320,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         {
             return;
         }
-        // 所有人模式的具体办理人随角色按钮权限变化，发布时只校验业务菜单映射，运行时进入节点再解析启用用户。
+        // 首节点所有人按对应菜单新增权限实时核验发起资格，发布时只校验业务菜单映射。
         BusinessFormKey form = BusinessFormKey.fromCode(formKey);
         if (form == null || form.legacyMenuId() == null)
         {
