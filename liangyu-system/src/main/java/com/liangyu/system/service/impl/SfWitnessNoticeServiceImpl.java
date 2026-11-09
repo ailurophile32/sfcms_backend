@@ -3594,6 +3594,12 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         notice.setStageLabel(stage == null ? "阶段异常"
                 : firstNotBlank(notice.getCurrentNodeName(), labels.get(stage.getCode())));
         notice.setStatusLabel(SfWitnessNoticeStatus.fromCode(notice.getStatus()).getLabel());
+        // 不合格结束保留执行阶段事实（重发和计划回写依赖），仅读侧展示为已结束，避免列表仍像待执行。
+        if (Integer.valueOf(STATUS_UNQUALIFIED).equals(notice.getStatus()))
+        {
+            notice.setStageLabel(SfWitnessNoticeStatus.UNQUALIFIED.getLabel());
+            notice.setProgress(SfWitnessNoticeStage.COMPLETED.getProgress());
+        }
     }
 
     /** 来源计划展示以对应来源台账实时值为准，避免通知单快照旧值误导页面。 */

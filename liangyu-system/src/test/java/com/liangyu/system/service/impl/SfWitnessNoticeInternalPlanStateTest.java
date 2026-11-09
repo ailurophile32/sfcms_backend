@@ -90,6 +90,28 @@ class SfWitnessNoticeInternalPlanStateTest
                 SfInternalWitnessPlanStatus.EXECUTING.getCode(), "tester");
     }
 
+    /** 不合格结束只改读侧展示，阶段编码保留执行阶段，其他状态仍取实例节点名和真实进度。 */
+    @Test
+    void unqualifiedNoticeDisplaysEndedStageWithFullProgress()
+    {
+        java.util.Map<Integer, String> labels = java.util.Map.of(3, "见证执行信息录入");
+        SfWitnessNotice failed = notice(15L, SfWitnessNoticeStatus.UNQUALIFIED.getCode(), "JZTZ-FAILED");
+        failed.setStage(3);
+        failed.setProgress(60);
+        failed.setCurrentNodeName("见证执行信息录入");
+        ReflectionTestUtils.invokeMethod(service, "fillLabels", failed, labels);
+        org.junit.jupiter.api.Assertions.assertEquals("不合格结束", failed.getStageLabel());
+        org.junit.jupiter.api.Assertions.assertEquals(100, failed.getProgress());
+        org.junit.jupiter.api.Assertions.assertEquals(3, failed.getStage());
+
+        SfWitnessNotice running = notice(16L, SfWitnessNoticeStatus.PROCESSING.getCode(), "JZTZ-RUNNING");
+        running.setStage(3);
+        running.setProgress(60);
+        ReflectionTestUtils.invokeMethod(service, "fillLabels", running, labels);
+        org.junit.jupiter.api.Assertions.assertEquals("见证执行信息录入", running.getStageLabel());
+        org.junit.jupiter.api.Assertions.assertEquals(60, running.getProgress());
+    }
+
     @Test
     void endedBatchMembersDoNotBlockRemainingNotices()
     {
