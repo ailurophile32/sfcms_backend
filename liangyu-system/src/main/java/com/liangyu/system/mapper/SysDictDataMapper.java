@@ -68,6 +68,10 @@ public interface SysDictDataMapper
      */
     public int deleteDictDataByIds(Long[] dictCodes);
 
+    /** 一次读取待操作项，避免批量删除时逐项往返数据库。 */
+    List<SysDictData> selectDictDataByCodes(@Param("codes") List<Long> codes);
+
+
     /**
      * 新增字典数据信息
      * 
@@ -75,6 +79,12 @@ public interface SysDictDataMapper
      * @return 结果
      */
     public int insertDictData(SysDictData dictData);
+
+    /** 聚合保存已完成权限、归属和唯一性校验，新增项以一条 SQL 提交。 */
+    int insertDictDataBatch(@Param("items") List<SysDictData> items);
+
+    /** 聚合保存只批量更新变化项，保留各项原有主键与创建审计。 */
+    int updateDictDataBatch(@Param("items") List<SysDictData> items);
 
     /**
      * 修改字典数据信息

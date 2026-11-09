@@ -1114,7 +1114,8 @@ public final class ExcelImportErrorFileUtils
             if (type == MarkType.ERROR_CELL || type == MarkType.ERROR_HEADER)
             {
                 int fontIndex = originalStyle.getFontIndexAsInt();
-                style.setFont(fontCache.computeIfAbsent(new FontKey(fontIndex, true, false),
+                // 错误格与错误表头都必须使用错误字体色，不能仅加粗而保留原来的黑色。
+                style.setFont(fontCache.computeIfAbsent(new FontKey(fontIndex, true, true),
                     fontKey -> cloneFont(workbook, workbook.getFontAt(fontKey.originalFontIndex()),
                         fontKey.bold(), fontKey.errorFont(), colors.errorFont())));
             }

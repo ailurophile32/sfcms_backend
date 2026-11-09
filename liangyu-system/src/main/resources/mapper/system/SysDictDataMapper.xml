@@ -125,4 +125,41 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 		)
 	</insert>
 
+
+    <!-- 最终集合已在同一字典行锁下校验，批量写入不重复逐行查重或刷新审计。 -->
+    <insert id="insertDictDataBatch">
+        insert into sys_dict_data (dict_type, dict_sort, dict_label, dict_value, css_class,
+            list_class, is_default, status, remark, create_by, create_time, update_time)
+        values
+        <foreach collection="items" item="item" separator=",">
+            (#{item.dictType}, #{item.dictSort}, #{item.dictLabel}, #{item.dictValue},
+             #{item.cssClass}, #{item.listClass}, #{item.isDefault}, #{item.status},
+             #{item.remark}, #{item.createBy}, date_trunc('second',clock_timestamp())::timestamp,
+             date_trunc('second',clock_timestamp())::timestamp)
+        </foreach>
+    </insert>
+
+    <update id="updateDictDataBatch">
+        update sys_dict_data d set
+            dict_sort = coalesce(v.sort, d.dict_sort), dict_label = v.label, dict_value = v.value,
+            css_class = coalesce(v.css, d.css_class), list_class = coalesce(v.style, d.list_class),
+            is_default = coalesce(v.def, d.is_default), status = coalesce(v.status, d.status),
+            remark = coalesce(v.remark, d.remark), update_by = v.operator,
+            update_time = date_trunc('second',clock_timestamp())::timestamp
+        from (values
+            <foreach collection="items" item="item" separator=",">
+                (#{item.dictCode}::bigint, #{item.dictSort}::bigint, #{item.dictLabel}::text,
+                 #{item.dictValue}::text, #{item.cssClass}::text, #{item.listClass}::text,
+                 #{item.isDefault}::text, #{item.status}::text,
+                 #{item.remark}::text, #{item.updateBy}::text)
+            </foreach>
+        ) v(code, sort, label, value, css, style, def, status, remark, operator)
+        where d.dict_code = v.code and d.del_flag = '0'
+    </update>
+
+    <select id="selectDictDataByCodes" resultMap="SysDictDataResult">
+        <include refid="selectDictDataVo"/>
+        where del_flag = '0' and dict_code in
+        <foreach collection="codes" item="code" open="(" separator="," close=")">#{code}</foreach>
+    </select>
 </mapper>

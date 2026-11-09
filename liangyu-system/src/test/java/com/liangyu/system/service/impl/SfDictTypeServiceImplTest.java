@@ -25,6 +25,8 @@ import com.liangyu.system.domain.SfDictType;
 import com.liangyu.system.domain.dto.SfBusinessDictSaveRequest;
 import com.liangyu.system.domain.dto.SfBusinessDictDataBatchRequest;
 import com.liangyu.system.mapper.SfDictTypeMapper;
+import com.liangyu.system.mapper.SfDictDataMapper;
+import static org.mockito.ArgumentMatchers.anyLong;
 import com.liangyu.system.service.ISfDictDataService;
 
 /**
@@ -42,6 +44,7 @@ class SfDictTypeServiceImplTest
     private SfDictTypeMapper mapper;
 
     private ISfDictDataService dictDataService;
+    private SfDictDataMapper dataMapper;
 
     /**
      * 初始化待测服务及 Mapper 模拟对象。
@@ -60,6 +63,11 @@ class SfDictTypeServiceImplTest
         Field dataServiceField = SfDictTypeServiceImpl.class.getDeclaredField("dictDataService");
         dataServiceField.setAccessible(true);
         dataServiceField.set(service, dictDataService);
+        dataMapper = mock(SfDictDataMapper.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "dictDataMapper", dataMapper);
+        when(mapper.selectDictTypeById(anyLong())).thenAnswer(call -> dictType(call.getArgument(0), "test"));
+        when(mapper.selectDictTypeByIdForUpdate(anyLong())).thenAnswer(call -> mapper.selectDictTypeById(call.getArgument(0)));
+        when(mapper.updateDictTypeAudit(anyLong(), any())).thenReturn(1);
     }
 
     /**
@@ -114,7 +122,8 @@ class SfDictTypeServiceImplTest
         SfDictType saved = service.insertDictWithItems(request, "tester");
 
         assertEquals(21L, saved.getDictId());
-        verify(dictDataService, times(2)).insertDictData(argThat(item -> Long.valueOf(21L).equals(item.getDictId())));
+        verify(dataMapper).insertDictDataBatch(argThat(items -> items.size() == 2
+            && items.stream().allMatch(item -> Long.valueOf(21L).equals(item.getDictId()))));
         verify(dictDataService, never()).updateDictData(any(SfDictData.class));
         verify(dictDataService, never()).deleteDictDataByIds(any(Long[].class));
     }
@@ -141,12 +150,13 @@ class SfDictTypeServiceImplTest
 
         service.updateDictWithItems(saveRequest(dict, Arrays.asList(unchanged, changedPayload, added)), "tester");
 
-        verify(dictDataService).updateDictData(argThat(item -> Long.valueOf(2L).equals(item.getDictCode())
-            && "执行进行中".equals(item.getDictLabel())));
+        verify(dataMapper).updateDictDataBatch(argThat(items -> items.size() == 1
+            && Long.valueOf(2L).equals(items.get(0).getDictCode())
+            && "执行进行中".equals(items.get(0).getDictLabel())));
         verify(dictDataService, never()).updateDictData(argThat(item -> Long.valueOf(1L).equals(item.getDictCode())));
-        verify(dictDataService).insertDictData(argThat(item -> Long.valueOf(7L).equals(item.getDictId())
-            && "3".equals(item.getDictValue())));
-        verify(dictDataService).deleteDictDataByIds(argThat(ids -> ids.length == 1 && Long.valueOf(3L).equals(ids[0])));
+        verify(dataMapper).insertDictDataBatch(argThat(items -> items.size() == 1
+            && Long.valueOf(7L).equals(items.get(0).getDictId()) && "3".equals(items.get(0).getDictValue())));
+        verify(dataMapper).deleteDictDataByIds(argThat(ids -> ids.length == 1 && Long.valueOf(3L).equals(ids[0])));
     }
 
     /**
@@ -167,7 +177,7 @@ class SfDictTypeServiceImplTest
 
         service.updateDictWithItems(saveRequest(dict, Collections.emptyList()), "tester");
 
-        verify(dictDataService).deleteDictDataByIds(argThat(ids -> Arrays.equals(ids, new Long[] {1L, 2L})));
+        verify(dataMapper).deleteDictDataByIds(argThat(ids -> Arrays.equals(ids, new Long[] {1L, 2L})));
         verify(dictDataService, never()).insertDictData(any(SfDictData.class));
         verify(dictDataService, never()).updateDictData(any(SfDictData.class));
     }
@@ -238,7 +248,7 @@ class SfDictTypeServiceImplTest
             return 1;
         });
         when(dictDataService.checkDictDataUnique(any(SfDictData.class))).thenReturn(true);
-        when(dictDataService.insertDictData(any(SfDictData.class))).thenThrow(new ServiceException("字典项保存失败"));
+        when(dataMapper.insertDictDataBatch(any())).thenThrow(new ServiceException("字典项保存失败"));
 
         assertThrows(ServiceException.class,
             () -> service.insertDictWithItems(saveRequest(dict, Collections.singletonList(item)), "tester"));
@@ -266,8 +276,9 @@ class SfDictTypeServiceImplTest
         request.setDictId(7L);
         request.setItems(List.of(dictData(2L, 99L, "本页已修改", "B", 2L)));
         service.saveDictDataBatch(request, "tester");
-        verify(dictDataService).updateDictData(argThat(item -> item.getDictCode() == 2L
-            && item.getDictId() == 7L && "本页已修改".equals(item.getDictLabel())));
+        verify(dataMapper).updateDictDataBatch(argThat(items -> items.size() == 1
+            && items.get(0).getDictCode() == 2L && items.get(0).getDictId() == 7L
+            && "本页已修改".equals(items.get(0).getDictLabel())));
         verify(dictDataService, never()).deleteDictDataByIds(any(Long[].class));
         verify(dictDataService, never()).updateDictData(argThat(item -> item.getDictCode() == 1L));
         assertEquals(Exception.class, SfDictTypeServiceImpl.class.getMethod("saveDictDataBatch",
@@ -332,7 +343,8 @@ class SfDictTypeServiceImplTest
         when(dictDataService.selectDictDataList(any(SfDictData.class))).thenReturn(List.of());
         when(dictDataService.checkDictDataUnique(any(SfDictData.class))).thenReturn(true);
         service.saveDictDataBatch(request, "tester");
-        verify(dictDataService, times(100)).insertDictData(any(SfDictData.class));
+        verify(dataMapper).insertDictDataBatch(argThat(batch -> batch.size() == 100));
+        verify(dictDataService, never()).insertDictData(any(SfDictData.class));
         org.mockito.Mockito.clearInvocations(mapper, dictDataService);
 
         request.setItems(new java.util.ArrayList<>(items));
@@ -384,7 +396,8 @@ class SfDictTypeServiceImplTest
         assertEquals(0, imported.get(0).getIsDefault());
         assertEquals("301", imported.get(100).getDictValue());
         assertEquals(102L, imported.get(100).getDictSort());
-        verify(dictDataService, times(101)).insertDictData(argThat(item -> Long.valueOf(7L).equals(item.getDictId())));
+        verify(dataMapper).insertDictDataBatch(argThat(batch -> batch.size() == 101
+            && batch.stream().allMatch(item -> Long.valueOf(7L).equals(item.getDictId()))));
         verify(dictDataService, never()).updateDictData(any(SfDictData.class));
         verify(dictDataService, never()).deleteDictDataByIds(any(Long[].class));
     }
@@ -401,6 +414,25 @@ class SfDictTypeServiceImplTest
         assertThrows(ServiceException.class, () -> service.importDictItems(7L, imported, "tester"));
         verify(dictDataService, never()).insertDictData(any(SfDictData.class));
         verify(dictDataService, never()).updateDictData(any(SfDictData.class));
+    }
+
+    /** 当前页改名与其他停用页重名，必须在类型和字典项任何写入前阻断。 */
+    @Test
+    void pagedBatchRejectsDisabledLabelFromAnotherPage()
+    {
+        SfDictType type = dictType(7L, "test"); type.setDictName("验收字典");
+        when(mapper.selectDictTypeById(7L)).thenReturn(type);
+        SfDictData disabled = dictData(1L, 7L, "其他页名称", "A", 1L);
+        disabled.setStatus("1");
+        when(dictDataService.selectDictDataList(any())).thenReturn(List.of(disabled, dictData(2L,7L,"本页","B",2L)));
+        SfBusinessDictDataBatchRequest request = new SfBusinessDictDataBatchRequest();
+        request.setDictId(7L);
+        request.setItems(List.of(dictData(2L,7L,"其他页名称","B",2L)));
+        ServiceException failure = assertThrows(ServiceException.class, () -> service.saveDictDataBatch(request,"tester"));
+        org.junit.jupiter.api.Assertions.assertTrue(failure.getMessage().contains("label"));
+        org.junit.jupiter.api.Assertions.assertTrue(failure.getMessage().contains("其他页名称"));
+        verify(dataMapper, never()).updateDictDataBatch(any());
+        verify(mapper, never()).updateDictType(any());
     }
 
     private SfDictData dictData(Long dictCode, Long dictId, String label, String value, Long sort)

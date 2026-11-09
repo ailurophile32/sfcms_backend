@@ -53,6 +53,21 @@ class SfDictDataServiceImplTest
         typeField.setAccessible(true);
         typeField.set(service, typeMapper);
         when(typeMapper.updateDictTypeAudit(anyLong(), any())).thenReturn(1);
+        when(typeMapper.selectDictTypeByIdForUpdate(anyLong())).thenAnswer(call -> {
+            SfDictType type = new SfDictType();
+            type.setDictId(call.getArgument(0));
+            type.setDictName("测试字典");
+            type.setDictType("test");
+            return type;
+        });
+        when(mapper.selectDictDataByCodes(any())).thenAnswer(call -> {
+            List<Long> codes = call.getArgument(0);
+            return codes.stream().map(mapper::selectDictDataById).filter(java.util.Objects::nonNull).toList();
+        });
+        when(mapper.selectUsedDictCodes(any())).thenAnswer(call -> {
+            List<Long> codes = call.getArgument(0);
+            return codes.stream().filter(code -> mapper.countDictDataUsage(code) > 0).toList();
+        });
     }
 
     @Test
@@ -68,7 +83,7 @@ class SfDictDataServiceImplTest
 
         assertEquals("北京华电万方已被使用，无法删除", error.getMessage());
         verify(mapper, never()).deleteDictDataByIds(ids);
-        verifyNoInteractions(typeMapper);
+        verify(typeMapper, never()).updateDictTypeAudit(anyLong(), any());
     }
 
     /** 执行真实聚合SQL，覆盖跨页规模、停用项、软删、文本值与超出JS精度的数字。 */
@@ -556,6 +571,20 @@ class SfDictDataServiceImplTest
         assertEquals(rows,
             service.selectRemoteDictOptions(156L, "plan_process", "  焊接  ", 0, 100, 8L));
         verify(mapper).selectRemoteDictOptions(156L, "plan_process", "焊接", 8L, 0, 50);
+    }
+
+    /** 普通非导入专用字典也拒绝停用重名与首尾空格伪装的重复值。 */
+    @Test
+    void allDictionaryTypesRejectDisabledDuplicates()
+    {
+        SfDictData existing = dictData(); existing.setStatus("1"); existing.setDictCode(9L);
+        when(mapper.selectDictDataList(any())).thenReturn(List.of(existing));
+        SfDictData candidate = dictData(); candidate.setDictCode(null); candidate.setStatus("1");
+        candidate.setDictValue("NEW");
+        assertTrue(assertThrows(ServiceException.class, () -> service.insertDictData(candidate)).getMessage().contains("label"));
+        candidate.setDictLabel("其他名称"); candidate.setDictValue(" SUPERVISOR_08 ");
+        assertTrue(assertThrows(ServiceException.class, () -> service.insertDictData(candidate)).getMessage().contains("value"));
+        verify(mapper, never()).insertDictData(any());
     }
 
     private SfDictData dictData()

@@ -33,6 +33,12 @@ public interface SysDictTypeMapper
      */
     public SysDictType selectDictTypeById(Long dictId);
 
+    /** 聚合保存与单项维护共用类型行锁，串行化同一字典的唯一性检查和写入。 */
+    SysDictType selectDictTypeByIdForUpdate(Long dictId);
+
+    /** 单项维护按类型编码锁定所属字典，停用字典也保留唯一性约束。 */
+    SysDictType selectDictTypeByTypeForUpdate(String dictType);
+
     /**
      * 根据字典类型查询信息
      * 

@@ -151,12 +151,11 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         select count(1) from sf_dict_data where dict_id = #{dictId} and del_flag = '0'
     </select>
 
-    <select id="countDictDataUsage" parameterType="Long" resultType="Integer">
-        select count(1)
+    <!-- 单项与批量引用保护复用同一谓词，避免每行扫描关联表。 -->
+    <sql id="dictDataUsageFrom">
         from sf_dict_data d
         inner join sf_dict_type t on d.dict_id = t.dict_id
-        where d.dict_code = #{dictCode}
-          and d.del_flag = '0'
+        where d.del_flag = '0'
           and t.del_flag = '0'
           and (
             (t.dict_type = 'external_company' and exists (
@@ -212,6 +211,15 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                 where CAST(p.witness_status AS text) = d.dict_value and p.del_flag = '0'
             ))
           )
+    </sql>
+
+    <select id="countDictDataUsage" resultType="Integer">
+        select count(1) <include refid="dictDataUsageFrom"/> and d.dict_code = #{dictCode}
+    </select>
+
+    <select id="selectUsedDictCodes" resultType="Long">
+        select d.dict_code <include refid="dictDataUsageFrom"/> and d.dict_code in
+        <foreach collection="codes" item="code" open="(" separator="," close=")">#{code}</foreach>
     </select>
 
     <select id="checkDictDataUnique" parameterType="com.liangyu.system.domain.SfDictData" resultMap="SfDictDataResult">
@@ -277,4 +285,47 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <delete id="deleteDictDataByDictId" parameterType="Long">
         update sf_dict_data set del_flag = CAST(dict_code AS text), update_time = (date_trunc('second',clock_timestamp())::timestamp) where dict_id = #{dictId} and del_flag = '0'
     </delete>
+
+    <!-- 最终集合已在同一字典行锁下校验，批量写入不重复逐行查重或刷新审计。 -->
+    <insert id="insertDictDataBatch">
+        insert into sf_dict_data (dict_id, dict_sort, dict_label, dict_value, css_class,
+            list_class, is_default, status, remark, create_by, create_time, update_time)
+        values
+        <foreach collection="items" item="item" separator=",">
+            (#{item.dictId}, #{item.dictSort}, #{item.dictLabel}, #{item.dictValue},
+             #{item.cssClass}, #{item.listClass}, #{item.isDefault}, #{item.status},
+             #{item.remark}, #{item.createBy}, date_trunc('second',clock_timestamp())::timestamp,
+             date_trunc('second',clock_timestamp())::timestamp)
+        </foreach>
+    </insert>
+
+    <update id="updateDictDataBatch">
+        update sf_dict_data d set
+            dict_sort = coalesce(v.sort, d.dict_sort), dict_label = v.label, dict_value = v.value,
+            css_class = coalesce(v.css, d.css_class), list_class = coalesce(v.style, d.list_class),
+            is_default = coalesce(v.def, d.is_default), status = coalesce(v.status, d.status),
+            remark = coalesce(v.remark, d.remark), update_by = v.operator,
+            update_time = date_trunc('second',clock_timestamp())::timestamp
+        from (values
+            <foreach collection="items" item="item" separator=",">
+                (#{item.dictCode}::bigint, #{item.dictSort}::bigint, #{item.dictLabel}::text,
+                 #{item.dictValue}::text, #{item.cssClass}::text, #{item.listClass}::text,
+                 #{item.isDefault}::integer, #{item.status}::text,
+                 #{item.remark}::text, #{item.updateBy}::text)
+            </foreach>
+        ) v(code, sort, label, value, css, style, def, status, remark, operator)
+        where d.dict_code = v.code and d.del_flag = '0'
+    </update>
+
+    <select id="selectReservedDictValues" resultMap="SfDictDataResult">
+        select dict_code, dict_id, dict_value, dict_label, del_flag from sf_dict_data
+        where dict_id = #{dictId} and del_flag &lt;&gt; '0' and dict_value in
+        <foreach collection="values" item="value" open="(" separator="," close=")">#{value}</foreach>
+    </select>
+
+    <select id="selectDictDataByCodes" resultMap="SfDictDataResult">
+        <include refid="selectDictDataVo"/>
+        where del_flag = '0' and dict_code in
+        <foreach collection="codes" item="code" open="(" separator="," close=")">#{code}</foreach>
+    </select>
 </mapper>

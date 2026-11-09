@@ -118,8 +118,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         where d.dict_id = #{dictId} and d.del_flag = '0'
     </select>
 
-    <select id="selectDictTypeByIdForUpdate" parameterType="Long" resultMap="SfDictTypeResult">
-        select dict_id, dict_type, status, del_flag from sf_dict_type
+    <select id="selectDictTypeByIdForUpdate" parameterType="Long" resultMap="SfDictTypeResult" flushCache="true" useCache="false">
+        select dict_id, menu_id, dict_name, dict_type, status, remark, del_flag from sf_dict_type
         where dict_id = #{dictId} and del_flag = '0' for update
     </select>
 
@@ -128,7 +128,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         where d.dict_type = #{dictType} and d.del_flag = '0'
     </select>
 
-    <select id="selectDictTypeByTypeForUpdate" parameterType="String" resultMap="SfDictTypeResult">
+    <select id="selectDictTypeByTypeForUpdate" parameterType="String" resultMap="SfDictTypeResult" flushCache="true" useCache="false">
         <include refid="selectDictTypeVo"/>
         where d.dict_type = #{dictType} and d.del_flag = '0' for update of d
     </select>

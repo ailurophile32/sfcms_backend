@@ -13,6 +13,16 @@ import com.liangyu.common.core.domain.entity.SysDictData;
 import com.liangyu.common.utils.DictUtils;
 import com.liangyu.system.mapper.SysDictDataMapper;
 import com.liangyu.system.service.ISysDictDataService;
+import com.liangyu.system.mapper.SysDictTypeMapper;
+import com.liangyu.common.core.domain.entity.SysDictType;
+import com.liangyu.common.exception.ServiceException;
+import com.liangyu.common.utils.StringUtils;
+import com.liangyu.system.utils.DictionaryItems;
+import com.liangyu.system.utils.DictionaryCache;
+import org.springframework.transaction.annotation.Transactional;
+import java.util.ArrayList;
+import java.util.Objects;
+import java.util.TreeSet;
 
 /**
  * 字典 业务层处理
@@ -63,6 +73,9 @@ public class SysDictDataServiceImpl implements ISysDictDataService
 
     @Autowired
     private SysDictDataMapper dictDataMapper;
+
+    @Autowired
+    private SysDictTypeMapper dictTypeMapper;
 
     /**
      * 根据条件分页查询字典数据
@@ -116,15 +129,20 @@ public class SysDictDataServiceImpl implements ISysDictDataService
      * @param dictCodes 需要删除的字典数据ID
      */
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public void deleteDictDataByIds(Long[] dictCodes)
     {
-        for (Long dictCode : dictCodes)
-        {
-            SysDictData data = selectDictDataById(dictCode);
-            dictDataMapper.deleteDictDataById(dictCode);
-            List<SysDictData> dictDatas = dictDataMapper.selectDictDataByType(data.getDictType());
-            DictUtils.setDictCache(data.getDictType(), dictDatas);
-        }
+        if (dictCodes == null || dictCodes.length == 0) throw new ServiceException("请选择字典项");
+        List<Long> codes = java.util.Arrays.asList(dictCodes);
+        List<SysDictData> items = dictDataMapper.selectDictDataByCodes(codes);
+        Set<String> types = new TreeSet<>();
+        items.forEach(item -> types.add(item.getDictType()));
+        for (String type : types) lockType(type);
+        List<SysDictData> latest = dictDataMapper.selectDictDataByCodes(codes);
+        if (latest.stream().anyMatch(item -> !types.contains(item.getDictType())))
+            throw new ServiceException("字典项归属已变化，请刷新后重试");
+        dictDataMapper.deleteDictDataByIds(dictCodes);
+        types.forEach(DictionaryCache::invalidateAfterCommit);
     }
 
     /**
@@ -134,13 +152,15 @@ public class SysDictDataServiceImpl implements ISysDictDataService
      * @return 结果
      */
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public int insertDictData(SysDictData data)
     {
+        SysDictType type = lockType(data.getDictType());
+        assertUniqueItems(type, null, data);
         int row = dictDataMapper.insertDictData(data);
         if (row > 0)
         {
-            List<SysDictData> dictDatas = dictDataMapper.selectDictDataByType(data.getDictType());
-            DictUtils.setDictCache(data.getDictType(), dictDatas);
+            DictionaryCache.invalidateAfterCommit(data.getDictType());
         }
         return row;
     }
@@ -152,14 +172,50 @@ public class SysDictDataServiceImpl implements ISysDictDataService
      * @return 结果
      */
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public int updateDictData(SysDictData data)
     {
+        SysDictData old = selectDictDataById(data.getDictCode());
+        if (old == null) throw new ServiceException("字典项不存在，请刷新后重试");
+        String targetType = StringUtils.isBlank(data.getDictType()) ? old.getDictType() : data.getDictType();
+        SysDictType target = null;
+        for (String code : new TreeSet<>(List.of(old.getDictType(), targetType)))
+        {
+            SysDictType locked = lockType(code);
+            if (code.equals(targetType)) target = locked;
+        }
+        SysDictData latest = selectDictDataById(data.getDictCode());
+        if (latest == null || !Objects.equals(latest.getDictType(), old.getDictType()))
+            throw new ServiceException("字典项归属已变化，请刷新后重试");
+        data.setDictType(targetType);
+        if (data.getDictLabel() == null) data.setDictLabel(latest.getDictLabel());
+        if (data.getDictValue() == null) data.setDictValue(latest.getDictValue());
+        assertUniqueItems(target, data.getDictCode(), data);
         int row = dictDataMapper.updateDictData(data);
+        if (row > 0) DictionaryCache.invalidateAfterCommit(old.getDictType());
         if (row > 0)
         {
-            List<SysDictData> dictDatas = dictDataMapper.selectDictDataByType(data.getDictType());
-            DictUtils.setDictCache(data.getDictType(), dictDatas);
+            DictionaryCache.invalidateAfterCommit(data.getDictType());
         }
         return row;
     }
+    /** 单项写入与聚合保存锁住同一父记录，不使用进程锁或跨字典全局锁。 */
+    private SysDictType lockType(String dictType)
+    {
+        SysDictType type = dictTypeMapper.selectDictTypeByTypeForUpdate(dictType);
+        if (type == null) throw new ServiceException("所属字典不存在，请刷新后重试");
+        return type;
+    }
+
+    /** 包含启用和停用项；替换当前项后一次验证最终集合。 */
+    private void assertUniqueItems(SysDictType type, Long currentCode, SysDictData requested)
+    {
+        SysDictData query = new SysDictData();
+        query.setDictType(type.getDictType());
+        List<SysDictData> items = new ArrayList<>(dictDataMapper.selectDictDataList(query));
+        items.removeIf(item -> Objects.equals(currentCode, item.getDictCode()));
+        items.add(requested);
+        DictionaryItems.validateSystem(type, items);
+    }
+
 }

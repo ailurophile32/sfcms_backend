@@ -36,6 +36,8 @@ import com.liangyu.system.mapper.SfDictDataMapper;
 import com.liangyu.system.mapper.SfDictTypeMapper;
 import com.liangyu.system.service.ISfDictDataService;
 import com.liangyu.system.service.ISfDictTypeService;
+import com.liangyu.system.utils.DictionaryItems;
+import org.springframework.dao.DuplicateKeyException;
 
 /**
  * 业务字典类型 Service 实现。
@@ -430,9 +432,10 @@ public class SfDictTypeServiceImpl implements ISfDictTypeService
     {
         validateSaveRequest(request, true);
         SfDictType dictType = request.getDict();
+        DictionaryItems.validateBusiness(dictType, request.getItems());
         dictType.setCreateBy(createBy);
         insertDictType(dictType);
-        syncDictItems(dictType.getDictId(), Collections.emptyList(), request.getItems(), createBy);
+        syncDictItems(dictType.getDictId(), Collections.emptyList(), request.getItems(), createBy, dictType);
         return dictType;
     }
 
@@ -445,15 +448,15 @@ public class SfDictTypeServiceImpl implements ISfDictTypeService
     {
         validateSaveRequest(request, false);
         SfDictType dictType = request.getDict();
-        if (dictTypeMapper.selectDictTypeById(dictType.getDictId()) == null)
+        if (dictTypeMapper.selectDictTypeByIdForUpdate(dictType.getDictId()) == null)
         {
             throw new ServiceException("字典不存在");
         }
         List<SfDictData> existingItems = selectDictItems(dictType.getDictId());
-        normalizeAndValidateItems(dictType.getDictId(), existingItems, request.getItems(), false);
+        normalizeAndValidateItems(dictType.getDictId(), existingItems, request.getItems(), false, dictType);
         dictType.setUpdateBy(updateBy);
         updateDictType(dictType);
-        syncDictItems(dictType.getDictId(), existingItems, request.getItems(), updateBy);
+        syncDictItems(dictType.getDictId(), existingItems, request.getItems(), updateBy, dictType);
         return dictType;
     }
 
@@ -474,7 +477,8 @@ public class SfDictTypeServiceImpl implements ISfDictTypeService
         {
             throw new ServiceException("每次最多保存100个字典项变更");
         }
-        if (dictTypeMapper.selectDictTypeById(request.getDictId()) == null)
+        SfDictType locked = dictTypeMapper.selectDictTypeByIdForUpdate(request.getDictId());
+        if (locked == null)
         {
             throw new ServiceException("字典不存在");
         }
@@ -530,11 +534,12 @@ public class SfDictTypeServiceImpl implements ISfDictTypeService
                 throw new ServiceException("字典基本信息与字典项归属不一致");
             }
             // 先校验本批数据，再在原事务中保存基本信息，避免分开请求造成部分成功。
-            normalizeAndValidateItems(request.getDictId(), existing, finalItems, false);
+            normalizeAndValidateItems(request.getDictId(), existing, finalItems, false, request.getDict());
             request.getDict().setUpdateBy(operator);
-            updateDictType(request.getDict());
+            if (!sameDictMetadata(locked, request.getDict())) updateDictType(request.getDict());
         }
-        syncDictItems(request.getDictId(), existing, finalItems, operator);
+        syncDictItems(request.getDictId(), existing, finalItems, operator,
+            request.getDict() == null ? locked : request.getDict());
     }
 
     /** 导入只追加新项；沿用最终集合校验和同步逻辑，避免触及已有项。 */
@@ -542,7 +547,8 @@ public class SfDictTypeServiceImpl implements ISfDictTypeService
     @Transactional(rollbackFor = Exception.class)
     public int importDictItems(Long dictId, List<SfDictData> items, String operator)
     {
-        if (dictId == null || dictTypeMapper.selectDictTypeById(dictId) == null)
+        SfDictType locked = dictId == null ? null : dictTypeMapper.selectDictTypeByIdForUpdate(dictId);
+        if (locked == null)
         {
             throw new ServiceException("字典不存在");
         }
@@ -578,7 +584,7 @@ public class SfDictTypeServiceImpl implements ISfDictTypeService
             item.setIsDefault(0);
             finalItems.add(item);
         }
-        syncDictItems(dictId, existing, finalItems, operator);
+        syncDictItems(dictId, existing, finalItems, operator, locked);
         return items.size();
     }
 
@@ -603,7 +609,8 @@ public class SfDictTypeServiceImpl implements ISfDictTypeService
         }
         if (insert)
         {
-            normalizeAndValidateItems(dictType.getDictId(), Collections.emptyList(), request.getItems(), true);
+            DictionaryItems.validateBusiness(dictType, request.getItems());
+            normalizeAndValidateItems(dictType.getDictId(), Collections.emptyList(), request.getItems(), true, dictType);
         }
     }
 
@@ -618,10 +625,10 @@ public class SfDictTypeServiceImpl implements ISfDictTypeService
      * 根据客户端最终集合计算增删改；未变化项不触发数据库写入。
      */
     private void syncDictItems(Long dictId, List<SfDictData> existingItems,
-            List<SfDictData> finalItems, String operator)
+            List<SfDictData> finalItems, String operator, SfDictType type)
     {
         Map<Long, SfDictData> existingByCode = normalizeAndValidateItems(
-            dictId, existingItems, finalItems, false);
+            dictId, existingItems, finalItems, false, type);
         Set<Long> retainedCodes = new HashSet<>();
         List<SfDictData> inserts = new ArrayList<>();
         List<SfDictData> updates = new ArrayList<>();
@@ -654,21 +661,50 @@ public class SfDictTypeServiceImpl implements ISfDictTypeService
                 deleteCodes.add(dictCode);
             }
         }
-        if (!deleteCodes.isEmpty())
+        List<String> newValues = new ArrayList<>();
+        inserts.forEach(item -> newValues.add(item.getDictValue()));
+        updates.stream().filter(item -> !Objects.equals(existingByCode.get(item.getDictCode()).getDictValue(), item.getDictValue()))
+            .forEach(item -> newValues.add(item.getDictValue()));
+        if (!newValues.isEmpty())
         {
-            dictDataService.deleteDictDataByIds(deleteCodes.toArray(new Long[0]));
+            List<SfDictData> reserved = dictDataMapper.selectReservedDictValues(dictId, newValues);
+            if (!reserved.isEmpty())
+            {
+                SfDictData item = reserved.get(0);
+                throw new ServiceException("存储值（value）“" + item.getDictValue() + "”已被历史字典项［"
+                    + item.getDictCode() + "］占用，本次修改均未保存。");
+            }
         }
+        List<Long> protectedCodes = new ArrayList<>(deleteCodes);
         for (SfDictData item : updates)
         {
-            dictDataService.updateDictData(item);
+            if (!Objects.equals(existingByCode.get(item.getDictCode()).getDictValue(), item.getDictValue()))
+                protectedCodes.add(item.getDictCode());
         }
-        for (SfDictData item : inserts)
+        if (!protectedCodes.isEmpty())
         {
-            if (!dictDataService.checkDictDataUnique(item))
+            List<Long> used = dictDataMapper.selectUsedDictCodes(protectedCodes);
+            if (!used.isEmpty())
             {
-                throw duplicateItemException(item, true);
+                SfDictData item = existingByCode.get(used.get(0));
+                throw new ServiceException(item.getDictLabel() + "已被使用，无法删除或修改存储值");
             }
-            dictDataService.insertDictData(item);
+        }
+        // 批量集合已校验且持有父行锁，直接批量写入，不能再调用逐项查重/审计入口。
+        try
+        {
+            if (!deleteCodes.isEmpty()) dictDataMapper.deleteDictDataByIds(deleteCodes.toArray(new Long[0]));
+            if (!updates.isEmpty()) dictDataMapper.updateDictDataBatch(updates);
+            if (!inserts.isEmpty()) dictDataMapper.insertDictDataBatch(inserts);
+        }
+        catch (DuplicateKeyException exception)
+        {
+            throw new ServiceException("存储值与现有或历史字典项冲突，本次修改均未保存");
+        }
+        if (!deleteCodes.isEmpty() || !updates.isEmpty() || !inserts.isEmpty())
+        {
+            if (dictTypeMapper.updateDictTypeAudit(dictId, operator) != 1)
+                throw new ServiceException("更新所属字典信息失败，本次修改均未保存");
         }
     }
 
@@ -676,7 +712,7 @@ public class SfDictTypeServiceImpl implements ISfDictTypeService
      * 统一覆盖 dictId，并在任何类型或字典项写入前验证最终集合和 dictCode 归属。
      */
     private Map<Long, SfDictData> normalizeAndValidateItems(Long dictId,
-            List<SfDictData> existingItems, List<SfDictData> finalItems, boolean insert)
+            List<SfDictData> existingItems, List<SfDictData> finalItems, boolean insert, SfDictType type)
     {
         Map<Long, SfDictData> existingByCode = new LinkedHashMap<>();
         if (existingItems != null)
@@ -690,8 +726,9 @@ public class SfDictTypeServiceImpl implements ISfDictTypeService
             }
         }
 
+        // 调用方已持有父行锁，复用当前请求内的元数据，不另发一次读取。
+        DictionaryItems.validateBusiness(type, finalItems);
         Set<Long> submittedCodes = new HashSet<>();
-        Set<String> submittedValues = new HashSet<>();
         for (int index = 0; index < finalItems.size(); index++)
         {
             SfDictData item = finalItems.get(index);
@@ -720,10 +757,6 @@ public class SfDictTypeServiceImpl implements ISfDictTypeService
             {
                 throw new ServiceException("存储值不能为空");
             }
-            if (!submittedValues.add(item.getDictValue()))
-            {
-                throw duplicateItemException(item, item.getDictCode() == null);
-            }
             item.setDictId(dictId);
             if (item.getDictSort() == null)
             {
@@ -741,10 +774,26 @@ public class SfDictTypeServiceImpl implements ISfDictTypeService
         return existingByCode;
     }
 
-    private ServiceException duplicateItemException(SfDictData item, boolean insert)
+    /** 页面每次都提交基本信息；未变化时不重建引用关系，审计由本批字典项写入统一更新。 */
+    private boolean sameDictMetadata(SfDictType old, SfDictType requested)
     {
-        String action = insert ? "新增" : "修改";
-        return new ServiceException(action + "字典项'" + item.getDictLabel() + "'失败，存储值已存在");
+        List<SfDictRef> refs = normalizeRefs(requested);
+        if (!Objects.equals(old.getDictName(), requested.getDictName())
+                || !Objects.equals(old.getDictType(), requested.getDictType())
+                || !Objects.equals(old.getStatus(), requested.getStatus())
+                || !Objects.equals(old.getMenuId(), requested.getMenuId())
+                || !StringUtils.defaultString(old.getRemark()).equals(StringUtils.defaultString(requested.getRemark())))
+            return false;
+        Set<Long> menus = new HashSet<>();
+        for (SfDictRef ref : refs)
+        {
+            if (ref.getMenuId() == null) return false;
+            menus.add(ref.getMenuId());
+        }
+        Set<Long> existingMenus = new HashSet<>();
+        for (SfDictRef ref : dictTypeMapper.selectRefsByDictId(old.getDictId()))
+            existingMenus.add(ref.getMenuId());
+        return !menus.isEmpty() && menus.equals(existingMenus);
     }
 
     private boolean sameDictItem(SfDictData existing, SfDictData submitted)
