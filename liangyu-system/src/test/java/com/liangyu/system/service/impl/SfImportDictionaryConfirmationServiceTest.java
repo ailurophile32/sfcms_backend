@@ -16,6 +16,7 @@ import com.liangyu.common.core.domain.AjaxResult;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.system.domain.SfDictData;
 import com.liangyu.system.domain.SfDictType;
+import com.liangyu.system.mapper.SfDictDataMapper;
 import com.liangyu.system.mapper.SfDictTypeMapper;
 import com.liangyu.system.service.ISfDictDataService;
 import java.io.ByteArrayOutputStream;
@@ -40,6 +41,7 @@ class SfImportDictionaryConfirmationServiceTest
 {
     private SfImportDictionaryConfirmationService service;
     private ISfDictDataService dictDataService;
+    private SfDictDataMapper dataMapper;
     private final Map<String, List<SfDictData>> items = new HashMap<>();
     private final Map<Long, String> typesById = new HashMap<>();
 
@@ -49,7 +51,12 @@ class SfImportDictionaryConfirmationServiceTest
         service = new SfImportDictionaryConfirmationService();
         SfImportTemplateService templateService = mock(SfImportTemplateService.class);
         SfDictTypeMapper typeMapper = mock(SfDictTypeMapper.class);
-        dictDataService = mock(ISfDictDataService.class);
+        dataMapper = mock(SfDictDataMapper.class);
+        SfDictDataServiceImpl actualDictService = new SfDictDataServiceImpl();
+        ReflectionTestUtils.setField(actualDictService, "dictDataMapper", dataMapper);
+        ReflectionTestUtils.setField(actualDictService, "dictTypeMapper", typeMapper);
+        dictDataService = Mockito.spy(actualDictService);
+        when(typeMapper.updateDictTypeAudit(any(), any())).thenReturn(1);
         PlatformTransactionManager transactionManager = mock(PlatformTransactionManager.class);
         ReflectionTestUtils.setField(service, "importTemplateService", templateService);
         ReflectionTestUtils.setField(service, "dispatchPlanService", new SfDispatchPlanServiceImpl());
@@ -83,11 +90,11 @@ class SfImportDictionaryConfirmationServiceTest
             value.setStatus("0");
             return value;
         });
-        when(dictDataService.selectDictDataList(any())).thenAnswer(invocation -> {
+        when(dataMapper.selectDictDataList(any())).thenAnswer(invocation -> {
             SfDictData query = invocation.getArgument(0);
             return items.get(typesById.get(query.getDictId()));
         });
-        when(dictDataService.insertDictData(any())).thenAnswer(invocation -> {
+        when(dataMapper.insertDictData(any())).thenAnswer(invocation -> {
             SfDictData data = invocation.getArgument(0);
             items.get(typesById.get(data.getDictId())).add(data);
             return 1;
@@ -186,7 +193,7 @@ class SfImportDictionaryConfirmationServiceTest
         var duplicate = dispatchFile(new String[] { "工序名称", "工序" }, "新增值");
         assertThrows(ServiceException.class,
             () -> service.execute("dispatch", duplicate, null, "", "tester", 1L, importer));
-        verify(dictDataService, never()).insertDictData(any());
+        verify(dataMapper, never()).insertDictData(any());
         verify(importer, never()).get();
     }
 
@@ -289,7 +296,7 @@ class SfImportDictionaryConfirmationServiceTest
             assertEquals(1, ((Map<?, ?>) imported.get("data")).get("createdDicts"));
             verify(importer).get();
         }
-        verify(dictDataService, times(2)).insertDictData(any());
+        verify(dataMapper, times(2)).insertDictData(any());
     }
 
     @Test
@@ -304,7 +311,7 @@ class SfImportDictionaryConfirmationServiceTest
             items.get("plan_process").add(inserted);
             items.get("plan_process").add(dict(inserted.getDictId(), inserted.getDictLabel(), "another"));
             return 1;
-        }).when(dictDataService).insertDictData(any());
+        }).when(dataMapper).insertDictData(any());
 
         assertThrows(ServiceException.class,
             () -> service.execute("dispatch", workbook, token, "2026-11", "tester", 1L, importer));

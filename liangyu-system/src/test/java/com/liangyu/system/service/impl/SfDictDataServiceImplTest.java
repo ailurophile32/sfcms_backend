@@ -179,6 +179,121 @@ class SfDictDataServiceImplTest
         verify(mapper, never()).updateDictData(any());
     }
 
+    /** 同批名称规范化去重，已有名称复用；超过 long 的合法数字编码仍连续分配。 */
+    @Test
+    void confirmedImportReadsDictionaryOnceAndOnlyCreatesMissingNames()
+    {
+        SfDictType type = new SfDictType();
+        type.setDictId(7L);
+        type.setStatus("0");
+        when(typeMapper.selectDictTypeByTypeForUpdate("plan_process")).thenReturn(type);
+        SfDictData existing = dictData();
+        existing.setDictLabel("已有工序");
+        existing.setDictValue("9223372036854775808");
+        existing.setDictSort(4L);
+        existing.setStatus("0");
+        when(mapper.selectDictDataList(any())).thenReturn(List.of(existing));
+        when(mapper.insertDictData(any())).thenReturn(1);
+
+        List<SfDictData> created = service.createMissingImportItems("plan_process",
+            List.of("已有 工序", "转子（总装）", "转子(总装)", "检查"), "importer");
+
+        assertEquals(List.of("转子(总装)", "检查"), created.stream().map(SfDictData::getDictLabel).toList());
+        assertEquals(List.of("9223372036854775809", "9223372036854775810"),
+            created.stream().map(SfDictData::getDictValue).toList());
+        assertEquals(List.of(5L, 6L), created.stream().map(SfDictData::getDictSort).toList());
+        var order = org.mockito.Mockito.inOrder(typeMapper, mapper);
+        order.verify(typeMapper).selectDictTypeByTypeForUpdate("plan_process");
+        order.verify(mapper).selectDictDataList(any());
+        verify(mapper, org.mockito.Mockito.times(2)).insertDictData(any());
+        verify(typeMapper).updateDictTypeAudit(7L, "importer");
+        verify(typeMapper, never()).selectDictTypeByIdForUpdate(anyLong());
+    }
+
+    @Test
+    void confirmedImportDoesNotRecreateDisabledNames()
+    {
+        SfDictType type = new SfDictType();
+        type.setDictId(7L);
+        type.setStatus("0");
+        when(typeMapper.selectDictTypeByTypeForUpdate("plan_process")).thenReturn(type);
+        SfDictData disabled = dictData();
+        disabled.setDictLabel("停用工序");
+        disabled.setStatus("1");
+        when(mapper.selectDictDataList(any())).thenReturn(List.of(disabled));
+
+        ServiceException error = assertThrows(ServiceException.class,
+            () -> service.createMissingImportItems("plan_process", List.of("停用 工序"), "importer"));
+
+        assertTrue(error.getMessage().contains("已停用"));
+        verify(mapper, never()).insertDictData(any());
+        verify(typeMapper, never()).updateDictTypeAudit(anyLong(), any());
+    }
+
+    /** 两个真实事务同时确认同名工序；后取得锁的事务须复用前一个事务已提交的项。 */
+    @Test
+    void concurrentConfirmationsCreateOnlyOneItem() throws Exception
+    {
+        var source = new org.springframework.jdbc.datasource.DriverManagerDataSource(
+            "jdbc:h2:mem:dict_import_concurrent;DB_CLOSE_DELAY=-1;LOCK_TIMEOUT=5000", "sa", "");
+        var jdbc = new org.springframework.jdbc.core.JdbcTemplate(source);
+        jdbc.execute("create table import_type(dict_id bigint primary key, dict_type varchar(100))");
+        jdbc.execute("create table import_item(dict_id bigint, dict_label varchar(100), dict_value varchar(100), status varchar(1))");
+        jdbc.execute("insert into import_type values (7,'plan_process')");
+        when(typeMapper.selectDictTypeByTypeForUpdate("plan_process")).thenAnswer(invocation ->
+            jdbc.queryForObject("select dict_id from import_type where dict_type='plan_process' for update",
+                (row, index) -> {
+                    SfDictType type = new SfDictType();
+                    type.setDictId(row.getLong(1));
+                    type.setStatus("0");
+                    return type;
+                }));
+        when(mapper.selectDictDataList(any())).thenAnswer(invocation ->
+            jdbc.query("select dict_id, dict_label, dict_value, status from import_item", (row, index) -> {
+                SfDictData data = new SfDictData();
+                data.setDictId(row.getLong(1));
+                data.setDictLabel(row.getString(2));
+                data.setDictValue(row.getString(3));
+                data.setStatus(row.getString(4));
+                return data;
+            }));
+        when(mapper.insertDictData(any())).thenAnswer(invocation -> {
+            SfDictData data = invocation.getArgument(0);
+            return jdbc.update("insert into import_item values (?,?,?,?)",
+                data.getDictId(), data.getDictLabel(), data.getDictValue(), data.getStatus());
+        });
+        var manager = new org.springframework.jdbc.datasource.DataSourceTransactionManager(source);
+        var factory = new org.springframework.aop.framework.ProxyFactory(service);
+        factory.addAdvice(new org.springframework.transaction.interceptor.TransactionInterceptor(
+            manager, new org.springframework.transaction.annotation.AnnotationTransactionAttributeSource()));
+        var proxy = (com.liangyu.system.service.ISfDictDataService) factory.getProxy();
+        try (var executor = java.util.concurrent.Executors.newFixedThreadPool(2))
+        {
+            var start = new java.util.concurrent.CountDownLatch(1);
+            java.util.concurrent.Callable<Integer> importTask = () -> {
+                start.await();
+                return proxy.createMissingImportItems("plan_process", List.of("转子（总装）"), "importer").size();
+            };
+            var first = executor.submit(importTask);
+            var second = executor.submit(importTask);
+            start.countDown();
+            assertEquals(1, first.get(10, java.util.concurrent.TimeUnit.SECONDS)
+                + second.get(10, java.util.concurrent.TimeUnit.SECONDS));
+            assertEquals(1, jdbc.queryForObject("select count(*) from import_item", Integer.class));
+            assertEquals("转子(总装)", jdbc.queryForObject("select dict_label from import_item", String.class));
+            jdbc.update("delete from import_item");
+            when(typeMapper.updateDictTypeAudit(7L, "importer")).thenReturn(0);
+            assertThrows(ServiceException.class,
+                () -> proxy.createMissingImportItems("plan_process", List.of("工序一", "工序二"), "importer"));
+            assertEquals(0, jdbc.queryForObject("select count(*) from import_item", Integer.class));
+        }
+        finally
+        {
+            jdbc.execute("drop table import_item");
+            jdbc.execute("drop table import_type");
+        }
+    }
+
     @Test
     void unsuccessfulWritesDoNotTouchParent()
     {
@@ -320,6 +435,53 @@ class SfDictDataServiceImplTest
                 assertTrue(rows.next());
                 assertEquals("old", rows.getString("update_by"));
             }
+        }
+    }
+
+    /** 执行两条真实引用查询：名称快照不绑定旧编码，真实编码和单列历史名称仍受保护。 */
+    @Test
+    void templateWorkAreaReferenceUsesValueInsteadOfDuplicateLabel() throws Exception
+    {
+        var source = new org.apache.ibatis.datasource.unpooled.UnpooledDataSource("org.h2.Driver",
+            "jdbc:h2:mem:dict_usage;MODE=PostgreSQL", "sa", "");
+        var config = new org.apache.ibatis.session.Configuration(new org.apache.ibatis.mapping.Environment(
+            "test", new org.apache.ibatis.transaction.jdbc.JdbcTransactionFactory(), source));
+        for (String resource : List.of("mapper/system/SfDictDataMapper.xml", "mapper/system/SfDictTypeMapper.xml"))
+        {
+            try (var input = getClass().getClassLoader().getResourceAsStream(resource))
+            {
+                new org.apache.ibatis.builder.xml.XMLMapperBuilder(input, config, resource, config.getSqlFragments()).parse();
+            }
+        }
+        try (var session = new org.apache.ibatis.session.SqlSessionFactoryBuilder().build(config).openSession(true);
+             var statement = session.getConnection().createStatement())
+        {
+            statement.execute("create table sf_dict_type(dict_id bigint, dict_type varchar(100), del_flag varchar(20))");
+            statement.execute("create table sf_dict_data(dict_code bigint, dict_id bigint, dict_label varchar(100), dict_value varchar(100), del_flag varchar(20))");
+            statement.execute("create table sf_witness_point_template(work_area_value varchar(100), work_area_name varchar(100), plan_process_value varchar(100), witness_point_value varchar(100), del_flag varchar(20))");
+            statement.execute("create table sys_user(external_company varchar(100), external_dept varchar(100), del_flag varchar(20))");
+            for (String table : List.of("sf_component_plan_detail", "sf_dispatch_plan_detail", "sf_work_area_staff"))
+                statement.execute("create table " + table + "(work_area varchar(100), del_flag varchar(20))");
+            statement.execute("create table sf_supervision_agreement(agreement_status integer, supervisor_party varchar(100), decompose_status varchar(100), del_flag varchar(20))");
+            statement.execute("create table sf_internal_witness_plan(plan_basis integer, del_flag varchar(20))");
+            statement.execute("create table sf_witness_notice(witness_status integer, del_flag varchar(20))");
+            statement.execute("insert into sf_dict_type values (1,'work_area','0'), (3,'plan_process','0')");
+            statement.execute("insert into sf_dict_data values (455,1,'线圈工区','10','0'), (567,1,'线圈工区','17','0'), (1100,3,'转子动平衡','525','0')");
+            statement.execute("insert into sf_witness_point_template values ('17','线圈工区','525','1','0')");
+            var data = session.getMapper(SfDictDataMapper.class);
+            var types = session.getMapper(SfDictTypeMapper.class);
+            assertEquals(0, data.countDictDataUsage(455L));
+            assertEquals(1, data.countDictDataUsage(567L));
+            assertEquals(1, types.countDictTypeUsage(1L));
+            assertEquals(1, data.countDictDataUsage(1100L));
+            statement.execute("update sf_witness_point_template set del_flag='99'");
+            session.clearCache();
+            assertEquals(0, data.countDictDataUsage(567L));
+            assertEquals(0, types.countDictTypeUsage(1L));
+            statement.execute("insert into sf_dispatch_plan_detail values ('线圈工区','0')");
+            session.clearCache();
+            assertEquals(1, data.countDictDataUsage(455L));
+            assertEquals(1, data.countDictDataUsage(567L));
         }
     }
 

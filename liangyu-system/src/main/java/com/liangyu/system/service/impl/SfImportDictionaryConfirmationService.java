@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
@@ -208,46 +209,18 @@ public class SfImportDictionaryConfirmationService
 
     private List<Map<String, Object>> createAll(List<Pending> pending, String operName)
     {
-        List<Map<String, Object>> created = new ArrayList<>();
+        // 固定字典加锁顺序；同类名称交给字典服务一次查重和分配编码。
+        Map<String, List<String>> labelsByType = new TreeMap<>();
         for (Pending item : pending)
+            labelsByType.computeIfAbsent(item.field.dictType, ignored -> new ArrayList<>()).add(item.label);
+        List<Map<String, Object>> created = new ArrayList<>();
+        for (Map.Entry<String, List<String>> entry : labelsByType.entrySet())
         {
-            SfDictType type = dictTypeMapper.selectDictTypeByTypeForUpdate(item.field.dictType);
-            if (type == null || !UserConstants.DICT_NORMAL.equals(type.getStatus()))
-                throw new ServiceException(item.field.name + "字典类型已停用或不存在");
-            SfDictData query = new SfDictData();
-            query.setDictId(type.getDictId());
-            List<SfDictData> all = dictDataService.selectDictDataList(query);
-            if (all == null) all = List.of();
-            if (SfImportDictResolver.findActiveItemByLabel(item.label, all, item.field.name) != null)
-                continue;
-            SfDictData data = new SfDictData();
-            data.setDictId(type.getDictId());
-            data.setDictLabel(item.label);
-            data.setDictValue(nextValue(all, "agreement_status".equals(item.field.dictType) ? 6 : 0));
-            data.setDictSort(all.stream().map(SfDictData::getDictSort).filter(Objects::nonNull)
-                .mapToLong(Long::longValue).max().orElse(0) + 1);
-            data.setStatus(UserConstants.DICT_NORMAL);
-            data.setIsDefault(0);
-            data.setCreateBy(operName);
-            if (dictDataService.insertDictData(data) <= 0)
-                throw new ServiceException("新增" + item.field.name + "[" + item.label + "]失败");
-            created.add(Map.of("dictType", item.field.dictType, "dictLabel", item.label,
-                "dictValue", data.getDictValue()));
+            for (SfDictData data : dictDataService.createMissingImportItems(entry.getKey(), entry.getValue(), operName))
+                created.add(Map.of("dictType", entry.getKey(), "dictLabel", data.getDictLabel(),
+                    "dictValue", data.getDictValue()));
         }
         return created;
-    }
-
-    private String nextValue(List<SfDictData> items, long reservedMax)
-    {
-        long max = reservedMax;
-        for (SfDictData item : items)
-        {
-            String value = StringUtils.trimToEmpty(item.getDictValue());
-            if (value.matches("\\d+"))
-                try { max = Math.max(max, Long.parseLong(value)); }
-                catch (NumberFormatException ignored) { /* 超范围的旧编码不会用于分配新数字编码。 */ }
-        }
-        return String.valueOf(max + 1);
     }
 
     @SuppressWarnings("unchecked")
