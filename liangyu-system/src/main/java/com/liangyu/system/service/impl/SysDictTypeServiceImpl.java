@@ -31,6 +31,13 @@ import com.liangyu.system.domain.vo.SysDictTypeCurrentViewExportRequest;
 import com.liangyu.system.mapper.SysDictDataMapper;
 import com.liangyu.system.mapper.SysDictTypeMapper;
 import com.liangyu.system.service.ISysDictTypeService;
+import com.liangyu.system.domain.dto.SysDictSaveRequest;
+import com.liangyu.system.utils.DictionaryItems;
+import com.liangyu.system.utils.DictionaryCache;
+import com.liangyu.common.utils.SecurityUtils;
+import java.util.Objects;
+import java.util.Collections;
+import org.springframework.security.access.AccessDeniedException;
 
 /**
  * 字典 业务层处理
@@ -40,6 +47,112 @@ import com.liangyu.system.service.ISysDictTypeService;
 @Service
 public class SysDictTypeServiceImpl implements ISysDictTypeService
 {
+    /** 完整集合在父行锁内校验后批量写入，任何异常回滚类型和全部字典项。 */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public SysDictType saveDictWithItems(SysDictSaveRequest request, boolean insert, String operator)
+    {
+        if (request == null || request.getDict() == null || request.getItems() == null)
+            throw new ServiceException("字典信息和字典项必须显式提交");
+        SysDictType dict = request.getDict();
+        if ((insert && dict.getDictId() != null) || (!insert && dict.getDictId() == null))
+            throw new ServiceException("字典编号与保存操作不一致");
+        dict.setDictType(StringUtils.trimToEmpty(dict.getDictType()));
+        dict.setDictName(StringUtils.trimToEmpty(dict.getDictName()));
+        if (StringUtils.isBlank(dict.getDictType()) || StringUtils.isBlank(dict.getDictName()))
+            throw new ServiceException("字典名称和类型不能为空");
+        SysDictType old = insert ? null : dictTypeMapper.selectDictTypeByIdForUpdate(dict.getDictId());
+        if (!insert && old == null) throw new ServiceException("字典不存在，请刷新后重试");
+        if (!checkDictTypeUnique(dict)) throw new ServiceException("字典类型“" + dict.getDictType() + "”已存在");
+        List<SysDictData> existing = insert ? Collections.emptyList() : selectAllItems(old.getDictType());
+        Map<Long, SysDictData> byCode = new LinkedHashMap<>();
+        existing.forEach(item -> byCode.put(item.getDictCode(), item));
+        Set<Long> retained = new HashSet<>();
+        List<SysDictData> adds = new ArrayList<>();
+        List<SysDictData> edits = new ArrayList<>();
+        DictionaryItems.validateSystem(dict, request.getItems());
+        int index = 0;
+        for (SysDictData item : request.getItems())
+        {
+            item.setDictType(dict.getDictType());
+            index++;
+            if (item.getDictSort() == null) item.setDictSort((long) index);
+            if (StringUtils.isBlank(item.getStatus())) item.setStatus(UserConstants.DICT_NORMAL);
+            if (StringUtils.isBlank(item.getIsDefault())) item.setIsDefault("N");
+            if (item.getDictSort() < 0 || !Set.of("0", "1").contains(item.getStatus())
+                    || !Set.of("Y", "N").contains(item.getIsDefault()))
+                throw new ServiceException("字典项排序、状态或默认值不正确");
+            if (item.getRemark() != null && item.getRemark().length() > 500)
+                throw new ServiceException("备注长度不能超过500个字符");
+            if (item.getDictCode() == null)
+            {
+                item.setCreateBy(operator);
+                adds.add(item);
+            }
+            else
+            {
+                SysDictData original = byCode.get(item.getDictCode());
+                if (original == null || !retained.add(item.getDictCode()))
+                    throw new ServiceException("字典项重复或不属于当前字典，请刷新后重试");
+                if (!sameItem(original, item))
+                {
+                    item.setUpdateBy(operator);
+                    edits.add(item);
+                }
+            }
+        }
+        List<Long> deletes = existing.stream().map(SysDictData::getDictCode)
+            .filter(code -> !retained.contains(code)).toList();
+        if (!adds.isEmpty()) requireItemPermission("add");
+        if (!edits.isEmpty()) requireItemPermission("edit");
+        if (!deletes.isEmpty()) requireItemPermission("remove");
+        if (insert)
+        {
+            dict.setCreateBy(operator);
+            if (dictTypeMapper.insertDictType(dict) != 1) throw new ServiceException("新增字典失败");
+        }
+        else
+        {
+            dict.setUpdateBy(operator);
+            if (!Objects.equals(old.getDictType(), dict.getDictType()))
+                dictDataMapper.updateDictDataType(old.getDictType(), dict.getDictType());
+            if (dictTypeMapper.updateDictType(dict) != 1) throw new ServiceException("修改字典失败");
+        }
+        if (!deletes.isEmpty()) dictDataMapper.deleteDictDataByIds(deletes.toArray(new Long[0]));
+        if (!edits.isEmpty()) dictDataMapper.updateDictDataBatch(edits);
+        if (!adds.isEmpty()) dictDataMapper.insertDictDataBatch(adds);
+        if (old != null) DictionaryCache.invalidateAfterCommit(old.getDictType());
+        DictionaryCache.invalidateAfterCommit(dict.getDictType());
+        return dict;
+    }
+
+    /** 校验实际新增、改动和删除权限，聚合接口不得借类型编辑权限绕过项权限。 */
+    private void requireItemPermission(String action)
+    {
+        if (!SecurityUtils.hasPermi("system:dict:" + action))
+            throw new AccessDeniedException("没有字典项" + action + "权限");
+    }
+
+    private List<SysDictData> selectAllItems(String dictType)
+    {
+        SysDictData query = new SysDictData();
+        query.setDictType(dictType);
+        return dictDataMapper.selectDictDataList(query);
+    }
+
+    /** 不变项不写库，减少审计噪声及大字典批量保存的数据库往返。 */
+    private boolean sameItem(SysDictData old, SysDictData next)
+    {
+        return Objects.equals(old.getDictLabel(), next.getDictLabel())
+            && Objects.equals(old.getDictValue(), next.getDictValue())
+            && Objects.equals(old.getDictSort(), next.getDictSort())
+            && Objects.equals(old.getIsDefault(), next.getIsDefault())
+            && Objects.equals(old.getStatus(), next.getStatus())
+            && Objects.equals(old.getCssClass(), next.getCssClass())
+            && Objects.equals(old.getListClass(), next.getListClass())
+            && Objects.equals(old.getRemark(), next.getRemark());
+    }
+
     private static final Set<String> REMOVED_DICT_TYPES = Set.of("sys_job_status", "sys_job_group", "sys_notice_type",
             "sys_notice_status");
 
@@ -446,12 +559,13 @@ public class SysDictTypeServiceImpl implements ISysDictTypeService
      * @return 结果
      */
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public int insertDictType(SysDictType dict)
     {
         int row = dictTypeMapper.insertDictType(dict);
         if (row > 0)
         {
-            DictUtils.setDictCache(dict.getDictType(), null);
+            DictionaryCache.invalidateAfterCommit(dict.getDictType());
         }
         return row;
     }
@@ -471,8 +585,8 @@ public class SysDictTypeServiceImpl implements ISysDictTypeService
         int row = dictTypeMapper.updateDictType(dict);
         if (row > 0)
         {
-            List<SysDictData> dictDatas = dictDataMapper.selectDictDataByType(dict.getDictType());
-            DictUtils.setDictCache(dict.getDictType(), dictDatas);
+            DictionaryCache.invalidateAfterCommit(oldDict.getDictType());
+            DictionaryCache.invalidateAfterCommit(dict.getDictType());
         }
         return row;
     }

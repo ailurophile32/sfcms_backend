@@ -17,7 +17,10 @@ import com.liangyu.system.mapper.SfDictDataMapper;
 import com.liangyu.system.mapper.SfDictTypeMapper;
 import com.liangyu.system.service.ISfDictDataService;
 import com.liangyu.system.utils.OptionSearchUtils;
-import com.liangyu.system.utils.SfImportDictResolver;
+import com.liangyu.system.utils.DictionaryItems;
+import java.util.ArrayList;
+import java.util.Objects;
+import org.springframework.dao.DuplicateKeyException;
 
 /**
  * 业务字典数据 Service 实现。
@@ -79,10 +82,15 @@ public class SfDictDataServiceImpl implements ISfDictDataService
     @Transactional(rollbackFor = Exception.class)
     public int insertDictData(SfDictData dictData)
     {
+        SfDictType type = lockDictType(dictData.getDictId());
         dictData.setIsDefault(normalizeDefaultFlag(dictData.getIsDefault()));
-        assertUniqueImportLabel(dictData.getDictId(), dictData.getDictCode(), dictData.getDictLabel(),
-            dictData.getStatus() == null ? UserConstants.DICT_NORMAL : dictData.getStatus());
-        int rows = dictDataMapper.insertDictData(dictData);
+        assertUniqueItems(type, null, dictData);
+        int rows;
+        try { rows = dictDataMapper.insertDictData(dictData); }
+        catch (DuplicateKeyException exception)
+        {
+            throw new ServiceException("存储值“" + dictData.getDictValue() + "”已被使用（含历史记录），无法新增");
+        }
         if (rows > 0)
         {
             touchDictTypes(dictData.getCreateBy(), dictData.getDictId());
@@ -95,22 +103,34 @@ public class SfDictDataServiceImpl implements ISfDictDataService
     @Transactional(rollbackFor = Exception.class)
     public int updateDictData(SfDictData dictData)
     {
-        dictData.setIsDefault(normalizeDefaultFlag(dictData.getIsDefault()));
         SfDictData oldData = selectDictDataById(dictData.getDictCode());
-        if (oldData != null
-                && StringUtils.isNotEmpty(dictData.getDictValue())
-                && !StringUtils.equals(oldData.getDictValue(), dictData.getDictValue()))
+        if (oldData == null) throw new ServiceException("字典项不存在，请刷新后重试");
+        Long targetDictId = dictData.getDictId() == null ? oldData.getDictId() : dictData.getDictId();
+        Set<Long> lockIds = new TreeSet<>(List.of(oldData.getDictId(), targetDictId));
+        SfDictType target = null;
+        for (Long id : lockIds)
         {
-            assertDictDataUnused(oldData, "修改存储值");
+            SfDictType locked = lockDictType(id);
+            if (id.equals(targetDictId)) target = locked;
         }
-        Long targetDictId = dictData.getDictId() == null && oldData != null
-            ? oldData.getDictId() : dictData.getDictId();
-        String targetLabel = dictData.getDictLabel() == null && oldData != null
-            ? oldData.getDictLabel() : dictData.getDictLabel();
-        String targetStatus = dictData.getStatus() == null && oldData != null
-            ? oldData.getStatus() : dictData.getStatus();
-        assertUniqueImportLabel(targetDictId, dictData.getDictCode(), targetLabel, targetStatus);
-        int rows = dictDataMapper.updateDictData(dictData);
+        // 先取得字典锁再重读，避免等待锁期间使用了已被其他请求修改的行快照。
+        SfDictData latest = selectDictDataById(dictData.getDictCode());
+        if (latest == null || !Objects.equals(latest.getDictId(), oldData.getDictId()))
+            throw new ServiceException("字典项归属已变化，请刷新后重试");
+        oldData = latest;
+        dictData.setDictId(targetDictId);
+        if (dictData.getDictLabel() == null) dictData.setDictLabel(oldData.getDictLabel());
+        if (dictData.getDictValue() == null) dictData.setDictValue(oldData.getDictValue());
+        dictData.setIsDefault(normalizeDefaultFlag(dictData.getIsDefault()));
+        assertUniqueItems(target, dictData.getDictCode(), dictData);
+        if (!StringUtils.equals(oldData.getDictValue(), dictData.getDictValue()))
+            assertDictDataUnused(oldData, "修改存储值");
+        int rows;
+        try { rows = dictDataMapper.updateDictData(dictData); }
+        catch (DuplicateKeyException exception)
+        {
+            throw new ServiceException("存储值“" + dictData.getDictValue() + "”已被使用（含历史记录），无法修改");
+        }
         if (rows > 0)
         {
             touchDictTypes(dictData.getUpdateBy(), oldData == null ? null : oldData.getDictId(),
@@ -128,21 +148,23 @@ public class SfDictDataServiceImpl implements ISfDictDataService
         {
             throw new ServiceException("请选择字典项");
         }
+        List<Long> codes = java.util.Arrays.asList(dictCodes);
+        List<SfDictData> items = dictDataMapper.selectDictDataByCodes(codes);
         Set<Long> dictIds = new TreeSet<>();
-        for (Long dictCode : dictCodes)
+        items.forEach(item -> dictIds.add(item.getDictId()));
+        for (Long dictId : dictIds) lockDictType(dictId);
+        items = dictDataMapper.selectDictDataByCodes(codes);
+        if (items.stream().anyMatch(item -> !dictIds.contains(item.getDictId())))
+            throw new ServiceException("字典项归属已变化，请刷新后重试");
+        List<Long> used = dictDataMapper.selectUsedDictCodes(codes);
+        if (!used.isEmpty())
         {
-            SfDictData data = selectDictDataById(dictCode);
-            assertDictDataUnused(data, "删除");
-            if (data != null && data.getDictId() != null)
-            {
-                dictIds.add(data.getDictId());
-            }
+            SfDictData item = items.stream().filter(data -> used.contains(data.getDictCode())).findFirst().orElseThrow();
+            throw new ServiceException(item.getDictLabel() + "已被使用，无法删除");
         }
         int rows = dictDataMapper.deleteDictDataByIds(dictCodes);
         if (rows > 0 && !dictIds.isEmpty())
-        {
             touchDictTypes(SecurityUtils.getUsername(), dictIds.toArray(new Long[0]));
-        }
         return rows;
     }
 
@@ -187,27 +209,24 @@ public class SfDictDataServiceImpl implements ISfDictDataService
         }
     }
 
-    /** 导入与手工维护共用启用项名称口径；类型行锁防止并发写入同名项。 */
-    private void assertUniqueImportLabel(Long dictId, Long currentCode, String label, String status)
+    /** 类型行锁覆盖停用字典，所有单项写入口与聚合保存使用同一锁顺序。 */
+    private SfDictType lockDictType(Long dictId)
     {
-        if (dictId == null || !UserConstants.DICT_NORMAL.equals(status) || StringUtils.isBlank(label)) return;
-        SfDictType type = dictTypeMapper.selectDictTypeById(dictId);
-        if (type == null || SfImportDictResolver.importFieldName(type.getDictType()) == null) return;
-        SfDictType locked = dictTypeMapper.selectDictTypeByIdForUpdate(dictId);
-        if (locked == null) throw new ServiceException("所属字典已删除，请刷新后重试");
-        String fieldName = SfImportDictResolver.importFieldName(locked.getDictType());
-        String normalized = SfImportDictResolver.normalizeLabel(label, fieldName);
+        if (dictId == null) throw new ServiceException("所属字典不能为空");
+        SfDictType type = dictTypeMapper.selectDictTypeByIdForUpdate(dictId);
+        if (type == null) throw new ServiceException("所属字典已删除，请刷新后重试");
+        return type;
+    }
+
+    /** 一次读取最终集合并排除当前项自身，不按状态或页面分页过滤。 */
+    private void assertUniqueItems(SfDictType type, Long currentCode, SfDictData requested)
+    {
         SfDictData query = new SfDictData();
-        query.setDictId(dictId);
-        List<SfDictData> existing = dictDataMapper.selectDictDataList(query);
-        if (existing == null) return;
-        for (SfDictData item : existing)
-        {
-            if (!UserConstants.DICT_NORMAL.equals(item.getStatus())
-                || java.util.Objects.equals(currentCode, item.getDictCode())) continue;
-            if (normalized.equals(SfImportDictResolver.normalizeLabel(item.getDictLabel(), fieldName)))
-                throw new ServiceException(fieldName + "[" + normalized + "]已存在启用字典项，请维护唯一显示名称");
-        }
+        query.setDictId(type.getDictId());
+        List<SfDictData> items = new ArrayList<>(dictDataMapper.selectDictDataList(query));
+        items.removeIf(item -> Objects.equals(currentCode, item.getDictCode()));
+        items.add(requested);
+        DictionaryItems.validateBusiness(type, items);
     }
 
     private Integer normalizeDefaultFlag(Object value)

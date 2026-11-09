@@ -34,6 +34,24 @@ import com.liangyu.system.service.ISysDictTypeService;
 @RequestMapping("/system/dict/type")
 public class SysDictTypeController extends BaseController
 {
+    /** 新建类型和字典项共用原新增权限，最终集合由服务端统一校验。 */
+    @PreAuthorize("@ss.hasPermi('system:dict:add')")
+    @Log(title = "系统字典原子保存", businessType = BusinessType.INSERT)
+    @PostMapping("/save")
+    public AjaxResult addWithItems(@Validated @RequestBody com.liangyu.system.domain.dto.SysDictSaveRequest request)
+    {
+        return success(dictTypeService.saveDictWithItems(request, true, getUsername()));
+    }
+
+    /** 编辑时服务端进一步按实际增删改校验原有权限，整次修改同成同败。 */
+    @PreAuthorize("@ss.hasPermi('system:dict:edit')")
+    @Log(title = "系统字典原子保存", businessType = BusinessType.UPDATE)
+    @PutMapping("/save")
+    public AjaxResult editWithItems(@Validated @RequestBody com.liangyu.system.domain.dto.SysDictSaveRequest request)
+    {
+        return success(dictTypeService.saveDictWithItems(request, false, getUsername()));
+    }
+
     @Autowired
     private ISysDictTypeService dictTypeService;
 

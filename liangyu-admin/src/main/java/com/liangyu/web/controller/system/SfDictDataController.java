@@ -30,6 +30,7 @@ import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils;
 import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ErrorDetail;
 import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ImportSummary;
 import com.liangyu.system.domain.SfDictData;
+import com.liangyu.system.utils.DictionaryItems;
 import com.liangyu.system.service.ISfDictDataService;
 import com.liangyu.system.service.ISfDictTypeService;
 import com.liangyu.system.domain.dto.SfBusinessDictDataBatchRequest;
@@ -100,7 +101,9 @@ public class SfDictDataController extends BaseController
         catch (ServiceException e)
         {
             return AjaxResult.error(e.getMessage(), failureResult(bytes, file.getOriginalFilename(),
-                parsed.items().size(), ExcelImportErrorFileUtils.errorDetailsFromMessage(e.getMessage())));
+                parsed.items().size(), e.getCause() instanceof DictionaryItems.DuplicateException duplicate
+                    ? duplicateErrors(parsed, duplicate)
+                    : ExcelImportErrorFileUtils.errorDetailsFromMessage(e.getMessage())));
         }
     }
 
@@ -118,6 +121,30 @@ public class SfDictDataController extends BaseController
         SfDictDataImportSupport.writeTemplate(response, dict.getDictName());
     }
 
+    /** 原始行号由解析器保留；按冲突内容映射，空行和已存在项不能偏移 Excel 行号。 */
+    private List<ErrorDetail> duplicateErrors(SfDictDataImportSupport.ParseResult parsed,
+            DictionaryItems.DuplicateException exception)
+    {
+        Map<String, List<Integer>> labelRows = new LinkedHashMap<>();
+        for (int index = 0; index < parsed.items().size(); index++)
+            labelRows.computeIfAbsent(parsed.items().get(index).getDictLabel(), ignored -> new ArrayList<>())
+                .add(parsed.rowNumbers().get(index));
+        Map<String, DictionaryItems.Conflict> conflicts = new LinkedHashMap<>();
+        for (DictionaryItems.Conflict conflict : exception.getConflicts())
+            conflicts.putIfAbsent(conflict.field() + ":" + conflict.value(), conflict);
+        List<ErrorDetail> errors = new ArrayList<>();
+        for (DictionaryItems.Conflict conflict : conflicts.values())
+        {
+            List<Integer> rows = "dictLabel".equals(conflict.field()) ? labelRows.get(conflict.value()) : null;
+            if (rows == null || rows.isEmpty())
+                errors.add(new ErrorDetail(null, null, null, conflict.message()));
+            else
+                for (Integer row : rows)
+                    errors.add(new ErrorDetail(parsed.sheetName(), row, "显示名称", parsed.labelColumn(), conflict.message()));
+        }
+        return errors;
+    }
+
     private Map<String, Object> failureResult(byte[] bytes, String filename, int total, List<ErrorDetail> errors)
     {
         Map<String, Object> result = new LinkedHashMap<>();
@@ -128,7 +155,8 @@ public class SfDictDataController extends BaseController
         result.put("errorCount", errors.size());
         result.put("errorRowCount", ExcelImportErrorFileUtils.countErrorRows(errors));
         result.put("errors", errors);
-        result.put("message", "导入校验未通过，整批未导入");
+        result.put("message", errors.isEmpty() ? "导入校验未通过，整批未导入"
+            : errors.stream().limit(20).map(ErrorDetail::message).collect(java.util.stream.Collectors.joining("\n")));
         try
         {
             result.put("errorFileName", ExcelImportErrorFileUtils.markAndSaveDetails(bytes, filename,
@@ -219,10 +247,6 @@ public class SfDictDataController extends BaseController
     @PostMapping
     public AjaxResult add(@Validated({Default.class, SfDictData.DirectSave.class}) @RequestBody SfDictData dict)
     {
-        if (!dictDataService.checkDictDataUnique(dict))
-        {
-            return error("新增字典项'" + dict.getDictLabel() + "'失败，存储值已存在");
-        }
         dict.setCreateBy(getUsername());
         return toAjax(dictDataService.insertDictData(dict));
     }
@@ -232,10 +256,6 @@ public class SfDictDataController extends BaseController
     @PutMapping
     public AjaxResult edit(@Validated({Default.class, SfDictData.DirectSave.class}) @RequestBody SfDictData dict)
     {
-        if (!dictDataService.checkDictDataUnique(dict))
-        {
-            return error("修改字典项'" + dict.getDictLabel() + "'失败，存储值已存在");
-        }
         dict.setUpdateBy(getUsername());
         return toAjax(dictDataService.updateDictData(dict));
     }

@@ -22,6 +22,7 @@ import com.liangyu.common.enums.BusinessTextMode;
 import com.liangyu.common.utils.file.FileUtils;
 import com.liangyu.common.utils.text.BusinessTextNormalizer;
 import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils.ErrorDetail;
+import com.liangyu.common.utils.poi.ExcelImportErrorFileUtils;
 import com.liangyu.system.domain.SfDictData;
 
 /** 当前业务字典项 Excel 模板和解析；文件中的字典归属始终由请求参数决定。 */
@@ -37,7 +38,8 @@ final class SfDictDataImportSupport
     {
     }
 
-    record ParseResult(String sheetName, List<SfDictData> items, List<ErrorDetail> errors)
+    record ParseResult(String sheetName, List<SfDictData> items, List<ErrorDetail> errors,
+            List<Integer> rowNumbers, int labelColumn)
     {
     }
 
@@ -74,27 +76,30 @@ final class SfDictDataImportSupport
         List<SfDictData> items = new ArrayList<>();
         List<ErrorDetail> errors = new ArrayList<>();
         String sheetName = null;
+        List<Integer> rowNumbers = new ArrayList<>();
+        int labelColumn = -1;
         try (Workbook workbook = WorkbookFactory.create(new ByteArrayInputStream(bytes)))
         {
-            if (workbook.getNumberOfSheets() < 1 || workbook.getNumberOfSheets() > 3)
+            if (workbook.getNumberOfSheets() < 1)
             {
                 errors.add(new ErrorDetail(null, null, null, "只能上传一个数据 Sheet、填写说明和导入错误标注 Sheet"));
-                return new ParseResult(null, items, errors);
+                return new ParseResult(null, items, errors, rowNumbers, labelColumn);
             }
             for (int index = 1; index < workbook.getNumberOfSheets(); index++)
             {
                 String name = workbook.getSheetName(index);
-                if (!"填写说明".equals(name) && !"导入错误标注".equals(name))
+                // 错误副本还包含公共工具维护的隐藏恢复页；修正后重导必须忽略这些系统页。
+                if (!"填写说明".equals(name) && !ExcelImportErrorFileUtils.isManagedSystemSheetName(name))
                     errors.add(new ErrorDetail(name, null, null, "存在未知工作表"));
             }
-            if (!errors.isEmpty()) return new ParseResult(null, items, errors);
+            if (!errors.isEmpty()) return new ParseResult(null, items, errors, rowNumbers, labelColumn);
             Sheet sheet = workbook.getSheetAt(0);
             sheetName = sheet.getSheetName();
             Row header = sheet.getRow(0);
             if (header == null)
             {
                 errors.add(new ErrorDetail(sheet.getSheetName(), 1, null, "缺少表头"));
-                return new ParseResult(sheet.getSheetName(), items, errors);
+                return new ParseResult(sheet.getSheetName(), items, errors, rowNumbers, labelColumn);
             }
             DataFormatter formatter = new DataFormatter();
             Map<String, Integer> columns = new HashMap<>();
@@ -103,9 +108,9 @@ final class SfDictDataImportSupport
                 String name = value(header.getCell(column), formatter).trim();
                 if (name.isEmpty()) continue;
                 if (!List.of(HEADERS).contains(name) && !"错误说明".equals(name))
-                    errors.add(new ErrorDetail(sheetName, 1, name, column, "存在未知业务列"));
+                    errors.add(new ErrorDetail(sheetName, 1, name, column + 1, "存在未知业务列"));
                 else if (columns.putIfAbsent(name, column) != null)
-                    errors.add(new ErrorDetail(sheetName, 1, name, column, "表头重复"));
+                    errors.add(new ErrorDetail(sheetName, 1, name, column + 1, "表头重复"));
             }
             int[] positions = new int[HEADERS.length];
             for (int field = 0; field < HEADERS.length; field++)
@@ -117,7 +122,8 @@ final class SfDictDataImportSupport
                 }
                 else positions[field] = position;
             }
-            if (!errors.isEmpty()) return new ParseResult(sheet.getSheetName(), items, errors);
+            if (!errors.isEmpty()) return new ParseResult(sheet.getSheetName(), items, errors, rowNumbers, labelColumn);
+            labelColumn = positions[0] + 1;
             for (int rowIndex = 1; rowIndex <= sheet.getLastRowNum(); rowIndex++)
             {
                 Row row = sheet.getRow(rowIndex);
@@ -130,7 +136,7 @@ final class SfDictDataImportSupport
                     Cell cell = row.getCell(actualColumn);
                     if (cell != null && cell.getCellType() == CellType.FORMULA)
                     {
-                        errors.add(new ErrorDetail(sheet.getSheetName(), rowIndex + 1, HEADERS[column], actualColumn,
+                        errors.add(new ErrorDetail(sheet.getSheetName(), rowIndex + 1, HEADERS[column], actualColumn + 1,
                             "不允许使用公式"));
                     }
                     cells[column] = BusinessTextNormalizer.normalize(value(cell, formatter), BusinessTextMode.TEXT);
@@ -143,22 +149,23 @@ final class SfDictDataImportSupport
                     break;
                 }
                 if (cells[0].isEmpty() || cells[0].length() > 100)
-                    errors.add(new ErrorDetail(sheet.getSheetName(), rowIndex + 1, HEADERS[0], positions[0],
+                    errors.add(new ErrorDetail(sheet.getSheetName(), rowIndex + 1, HEADERS[0], positions[0] + 1,
                         "显示名称必填且不能超过100个字符"));
                 String status = cells[1].isEmpty() || "启用".equals(cells[1]) ? "0"
                     : "停用".equals(cells[1]) ? "1" : null;
                 if (status == null)
-                    errors.add(new ErrorDetail(sheet.getSheetName(), rowIndex + 1, HEADERS[1], positions[1],
+                    errors.add(new ErrorDetail(sheet.getSheetName(), rowIndex + 1, HEADERS[1], positions[1] + 1,
                         "状态只能填写启用或停用"));
                 SfDictData item = new SfDictData();
                 item.setDictLabel(cells[0]);
                 item.setStatus(status);
                 items.add(item);
+                rowNumbers.add(rowIndex + 1);
             }
         }
         if (items.isEmpty() && errors.isEmpty())
             errors.add(new ErrorDetail(null, null, null, "文件中没有可导入的字典项"));
-        return new ParseResult(sheetName, items, errors);
+        return new ParseResult(sheetName, items, errors, rowNumbers, labelColumn);
     }
 
     /** 下载空模板；数据 Sheet 不放示例行，避免示例被当成真实字典项。 */

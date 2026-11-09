@@ -33,11 +33,27 @@ public interface SfDictDataMapper
 
     int insertDictData(SfDictData dictData);
 
+    /** 已持有类型行锁并完成最终集合校验后，一条 SQL 新增整个批次。 */
+    int insertDictDataBatch(@Param("items") List<SfDictData> items);
+
+    /** 仅更新本批变化项，避免远程数据库逐项写入产生往返延迟。 */
+    int updateDictDataBatch(@Param("items") List<SfDictData> items);
+
+    /** 一次核对全部待删/改码项的既有引用保护。 */
+    List<Long> selectUsedDictCodes(@Param("codes") List<Long> codes);
+
+    /** 既有唯一索引仍保留已删除编码，一次定位整批历史冲突并返回具体编号和值。 */
+    List<SfDictData> selectReservedDictValues(@Param("dictId") Long dictId, @Param("values") List<String> values);
+
     int updateDictData(SfDictData dictData);
 
     int deleteDictDataById(Long dictCode);
 
     int deleteDictDataByIds(Long[] dictCodes);
+
+    /** 一次读取待操作项，避免批量删除时逐项往返数据库。 */
+    List<SfDictData> selectDictDataByCodes(@Param("codes") List<Long> codes);
+
 
     int deleteDictDataByDictId(Long dictId);
 }

@@ -13,6 +13,10 @@ import com.liangyu.system.domain.vo.SysDictTypeCurrentViewExportRequest;
  */
 public interface ISysDictTypeService
 {
+    /** 字典类型和最终字典项集合在同一事务内校验、保存，失败不产生部分写入。 */
+    SysDictType saveDictWithItems(com.liangyu.system.domain.dto.SysDictSaveRequest request,
+            boolean insert, String operator);
+
     /**
      * 根据条件分页查询字典类型
      * 
