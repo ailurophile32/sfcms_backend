@@ -1707,17 +1707,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
             context.put("nodes", readNodes(workflowConfigService.buildWorkflowConfigDraft(
                     BusinessFormKey.WITNESS_NOTICE.legacyMenuId()).getConfigJson()));
             context.put("canOperate", false);
-            JSONObject action = new JSONObject();
-            action.put("code", "submit");
-            action.put("label", "提交");
-            action.put("visible", true);
-            action.put("enabled", false);
-            action.put("disabledReason", error.getMessage());
-            JSONArray actions = new JSONArray();
-            actions.add(action);
-            JSONObject runtime = new JSONObject();
-            runtime.put("actions", actions);
-            context.put("runtimeActions", runtime);
+            context.put("runtimeActions", disabledSubmitRuntime(error.getMessage()));
         }
         JSONArray nodes = context.getJSONArray("nodes");
         notice.setWorkflowNodes(workflowNodes(nodes));
@@ -1751,6 +1741,21 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         meta.put("initialCanOperate", context.getBoolean("canOperate"));
         result.put("meta", meta);
         return result;
+    }
+
+    private JSONObject disabledSubmitRuntime(String reason)
+    {
+        JSONObject action = new JSONObject();
+        action.put("code", "submit");
+        action.put("label", "提交");
+        action.put("visible", true);
+        action.put("enabled", false);
+        action.put("disabledReason", reason);
+        JSONArray actions = new JSONArray();
+        actions.add(action);
+        JSONObject runtime = new JSONObject();
+        runtime.put("actions", actions);
+        return runtime;
     }
 
     /** 未落库通知不借用来源计划ID充当通知业务ID。 */
@@ -1934,6 +1939,57 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         return draft;
     }
 
+    /** canOperate 仍保留给暂存；提交资格只由首节点运行时动作决定。 */
+    @Override
+    public SfWitnessNotice prepareReissue(Long noticeId, Long userId, boolean hasDraftSubmitPermission)
+    {
+        SfWitnessNotice draft = prepareReissue(noticeId, userId);
+        JSONObject runtime;
+        try
+        {
+            runtime = workflowInstanceService.prepareUnstartedWorkflow(FORM_KEY, userId, hasDraftSubmitPermission)
+                    .getJSONObject("runtimeActions");
+        }
+        catch (ServiceException error)
+        {
+            runtime = disabledSubmitRuntime(error.getMessage());
+        }
+        draft.setReissueRuntimeActions(runtime);
+        return draft;
+    }
+
+    @Override
+    public JSONObject previewReissueSubmit(Long noticeId, Long userId, boolean hasDraftSubmitPermission)
+    {
+        SfWitnessNotice draft = prepareReissue(noticeId, userId);
+        requireReissueSubmitAllowed(userId, hasDraftSubmitPermission);
+        return workflowInstanceService.previewWitnessNoticeStartSubmit(draft.getJobNo(), userId);
+    }
+
+    /** 与"暂存后处理"共用建单和首次提交，保证两条路径的来源计划回写一致。 */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public SfWitnessNotice reissueAndSubmit(Long noticeId, SfWitnessNotice incoming, String operator, Long userId,
+            boolean hasDraftSubmitPermission)
+    {
+        requireReissueSubmitAllowed(userId, hasDraftSubmitPermission);
+        SfWitnessNotice next = insertReissue(noticeId, incoming, operator, userId);
+        next.setWorkflowOpinion(incoming.getWorkflowOpinion());
+        next.setAdditionalTargetAssigneeIds(incoming.getAdditionalTargetAssigneeIds());
+        return submitWitnessNotice(next.getNoticeId(), next, operator, userId, hasDraftSubmitPermission);
+    }
+
+    /** 供方通知权限只能发起重发草稿，不能借此绕过首节点提交资格。 */
+    private void requireReissueSubmitAllowed(Long userId, boolean hasDraftSubmitPermission)
+    {
+        JSONObject context = workflowInstanceService.prepareUnstartedWorkflow(FORM_KEY, userId, hasDraftSubmitPermission);
+        if (context.getBooleanValue("canSubmit")) return;
+        JSONArray actions = context.getJSONObject("runtimeActions") == null ? null
+                : context.getJSONObject("runtimeActions").getJSONArray("actions");
+        String reason = actions == null || actions.isEmpty() ? null : actions.getJSONObject(0).getString("disabledReason");
+        throw new ServiceException(StringUtils.isNotBlank(reason) ? reason : "当前用户没有见证通知首节点提交权限");
+    }
+
     private void requireReissuable(SfWitnessNotice notice)
     {
         if (!SecurityUtils.hasPermi("planManagement:witnessNotice:add")
@@ -1949,6 +2005,12 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
     @Override
     @Transactional(rollbackFor = Exception.class)
     public SfWitnessNotice reissue(Long noticeId, SfWitnessNotice incoming, String operator, Long userId)
+    {
+        SfWitnessNotice next = insertReissue(noticeId, incoming, operator, userId);
+        return selectWitnessNoticeById(next.getNoticeId(), userId);
+    }
+
+    private SfWitnessNotice insertReissue(Long noticeId, SfWitnessNotice incoming, String operator, Long userId)
     {
         checkBody(incoming);
         SfWitnessNotice original = requireExisting(noticeId);
@@ -1982,7 +2044,7 @@ public class SfWitnessNoticeServiceImpl implements ISfWitnessNoticeService
         witnessNoticeMapper.insertWitnessNotice(next);
         if (internal != null) reconcileLockedInternalPlanNoticeState(internal, operator);
         else supplierWitnessPlanService.bindReissuedNotice(old, next, operator, userId);
-        return selectWitnessNoticeById(next.getNoticeId(), userId);
+        return next;
     }
 
     @Override

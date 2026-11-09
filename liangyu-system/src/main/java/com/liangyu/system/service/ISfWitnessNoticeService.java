@@ -12,8 +12,15 @@ public interface ISfWitnessNoticeService
 {
     /** 不占号、不落库的重发草稿。 */
     SfWitnessNotice prepareReissue(Long noticeId, Long userId);
+    /** 重发草稿附带当前用户的首节点提交动作，仍不占号、不落库。 */
+    SfWitnessNotice prepareReissue(Long noticeId, Long userId, boolean hasDraftSubmitPermission);
     /** 保存重发通知并关联上一版本。 */
     SfWitnessNotice reissue(Long noticeId, SfWitnessNotice incoming, String operator, Long userId);
+    /** 预览重发通知的首次提交，不生成通知或流程实例。 */
+    JSONObject previewReissueSubmit(Long noticeId, Long userId, boolean hasDraftSubmitPermission);
+    /** 同一事务内生成重发通知并首次提交，任一步失败都不留下新通知。 */
+    SfWitnessNotice reissueAndSubmit(Long noticeId, SfWitnessNotice incoming, String operator, Long userId,
+            boolean hasDraftSubmitPermission);
     /** 查询同一通知的业务版本，原始表单和流程仍通过单张详情读取。 */
     List<SfWitnessNotice> selectVersions(Long noticeId);
     /** 只读合并当前节点允许编辑的屏幕字段，供文档生成使用，不占号、不写库。 */

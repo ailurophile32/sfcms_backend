@@ -42,6 +42,8 @@ public class SfWitnessNotice extends BaseEntity
     /** 整批动作交集及阻断原因，由后端运行时计算，不落库。 */
     private com.alibaba.fastjson2.JSONObject batchRuntimeActions;
     private String batchBlockedReason;
+    /** 未落库重发草稿的首节点动作，按当前用户运行时计算，不落库。 */
+    private com.alibaba.fastjson2.JSONObject reissueRuntimeActions;
     /** 未落库批次是否为整批再开，服务端逐个校验来源终态。 */
     private Boolean batchReopen;
     private com.liangyu.system.domain.dto.SysWorkflowTransferRequest batchTransfer;

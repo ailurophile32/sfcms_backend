@@ -201,7 +201,25 @@ public class SfWitnessNoticeController extends BaseController
     @GetMapping("/{noticeId}/reissue-prepare")
     public AjaxResult prepareReissue(@PathVariable Long noticeId)
     {
-        return success(witnessNoticeService.prepareReissue(noticeId, SecurityUtils.getUserId()));
+        return success(witnessNoticeService.prepareReissue(noticeId, SecurityUtils.getUserId(), hasDraftSubmitPermission()));
+    }
+
+    /** 重发首次提交预览，不占号、不生成通知或流程实例。 */
+    @PreAuthorize("@ss.hasAnyPermi('planManagement:witnessNotice:add,planManagement:supplierWitnessPlan:notice')")
+    @GetMapping("/{noticeId}/reissue/submitPreview")
+    public AjaxResult previewReissueSubmit(@PathVariable Long noticeId)
+    {
+        return success(witnessNoticeService.previewReissueSubmit(noticeId, SecurityUtils.getUserId(), hasDraftSubmitPermission()));
+    }
+
+    /** 同一事务内生成重发通知并首次提交；仅有供方通知权限时仍按首节点办理人校验。 */
+    @Log(title = "不合格见证通知重发并提交", businessType = BusinessType.INSERT)
+    @PreAuthorize("@ss.hasAnyPermi('planManagement:witnessNotice:add,planManagement:supplierWitnessPlan:notice')")
+    @PostMapping("/{noticeId}/reissue/submit")
+    public AjaxResult reissueAndSubmit(@PathVariable Long noticeId, @Validated @RequestBody SfWitnessNotice notice)
+    {
+        return success(witnessNoticeService.reissueAndSubmit(noticeId, notice, getUsername(), SecurityUtils.getUserId(),
+                hasDraftSubmitPermission()));
     }
 
     /** 原通知和新通知在同一事务内建立版本关系。 */
