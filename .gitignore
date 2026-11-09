@@ -56,5 +56,6 @@ application-localdev.yml
 .codex/
 .vscode/
 AGENTS.md
+!/AGENTS.md
 
 .github/

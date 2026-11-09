@@ -6,7 +6,7 @@
 
 ## Overview
 
-This directory contains guidelines for backend development. Fill in each file with your project's specific conventions.
+按任务读取下列已维护规范；标记 To fill 的模板仅供后续完善，不是必读门禁。跨仓协作、测试留存与执行授权见[项目协作规则](../../../docs/engineering/project-rules.md)。
 
 ---
 
@@ -15,6 +15,8 @@ This directory contains guidelines for backend development. Fill in each file wi
 | Guide | Description | Status |
 |-------|-------------|--------|
 | [Directory Structure](./directory-structure.md) | Module organization and file layout | To fill |
+| [接口与流程契约](./api-workflow-contracts.md) | 接口、权限、流程与后端字段契约 | In use |
+| [RCA 合并表与协填](./rca-collaboration-contract.md) | 单表、邀请、执行字段与协填归档 | In use |
 | [Database Guidelines](./database-guidelines.md) | ORM patterns, queries, migrations | In progress |
 | [Knowledge Hot Search](./knowledge-hot-search.md) | Search counting, rolling popularity, auxiliary failure isolation and safe migration | In use |
 | [Module Metadata Contracts](./module-metadata-contracts.md) | Five-menu metadata, Excel, composite-key, and attachment contracts | In use |
@@ -39,4 +41,4 @@ The goal is to help AI assistants and new team members understand how YOUR proje
 
 ---
 
-**Language**: All documentation should be written in **English**.
+语言与文档维护边界遵循[项目协作规则](../../../docs/engineering/project-rules.md#规则归属)，既有英文历史材料按实际触达范围更新。
