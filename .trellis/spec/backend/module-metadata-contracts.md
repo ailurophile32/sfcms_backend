@@ -42,23 +42,7 @@ multipart: file, planCycle, meetingTitle
 
 #### Database Contract
 
-```sql
-active_unique_flag tinyint
-  GENERATED ALWAYS AS (CASE WHEN del_flag = '0' THEN 1 ELSE NULL END) STORED;
-
-UNIQUE KEY uk_sf_sa_active_job_project (
-  factory_job_no_capacity,
-  project_name,
-  active_unique_flag
-)
-```
-
-Upgrade and rollback scripts must remain separate:
-
-```text
-sql/sfjz_supervision_agreement_hardcode_upgrade.sql
-sql/sfjz_supervision_agreement_hardcode_rollback.sql
-```
+数据库方言、删除标记及监造协议唯一性现状见[数据库规范](database-guidelines.md#scenario-supervision-agreement-active-only-uniqueness)。旧生成列和 MySQL 升级脚本仅用于历史追溯；修改该模块前核对 Mapper 的工号/项目查询与目标库实际索引，确认后再生成 PostgreSQL 正向及回滚 SQL。
 
 ### 3. Contracts
 
@@ -138,7 +122,7 @@ pdf, doc, docx, xls, xlsx, jpg, jpeg, png
 | Required `/meta` response is missing or invalid | Frontend shows an actionable error and disables dependent writes |
 | Required dictionary has no enabled items | Do not inject static options; reject or disable the write path |
 | Required dictionary default is missing | Reject creation when that field requires a dictionary default |
-| Same agreement job number with different project names | Allow both records |
+| Same agreement job number with different project names | 应用层预期允许；数据库索引存在待核对差异，见 Database Contract，不作为已验证结果 |
 | Duplicate agreement composite key in one import file | Return row errors and write zero rows |
 | Existing active agreement composite key with `overwriteExisting=false` | Return row errors and write zero rows |
 | Existing active agreement composite key with `overwriteExisting=true` | Update the existing active row |
@@ -240,7 +224,8 @@ const options = dictResponse.length
 ```
 
 ```sql
-UNIQUE KEY uk_sf_sa_job_no_capacity (factory_job_no_capacity)
+-- 错误示例：未经契约核对就假定只有工号唯一。
+CREATE UNIQUE INDEX uk_sf_sa_job_no_capacity ON sf_supervision_agreement (factory_job_no_capacity);
 ```
 
 ```java
@@ -257,16 +242,7 @@ if (!dictResponse.length) {
 setOptions(dictResponse);
 ```
 
-```sql
-active_unique_flag tinyint
-  GENERATED ALWAYS AS (CASE WHEN del_flag = '0' THEN 1 ELSE NULL END) STORED;
-
-UNIQUE KEY uk_sf_sa_active_job_project (
-  factory_job_no_capacity,
-  project_name,
-  active_unique_flag
-)
-```
+数据库结构以[数据库规范](database-guidelines.md#scenario-supervision-agreement-active-only-uniqueness)的现状核对为准；不复制历史生成列 DDL。
 
 ```java
 sheet.put("required", REQUIRED_SHEET_NAMES.contains(sheetName));
