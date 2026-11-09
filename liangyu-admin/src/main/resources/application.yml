@@ -145,6 +145,12 @@ integration:
     connect-timeout-ms: 5000
     read-timeout-ms: 30000
 
+# 档案系统查看链接，部署环境可覆盖完整接口地址。
+archive:
+  generateLinkUrl: ${ARCHIVE_GENERATE_LINK_URL:http://10.16.88.214:8080/fm2/api/open/bom/generateLink}
+  connect-timeout-ms: 5000
+  read-timeout-ms: 10000
+
 # 防盗链配置
 referer:
   # 防盗链开关
