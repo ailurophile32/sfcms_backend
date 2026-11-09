@@ -1209,7 +1209,17 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             Integer directEndNodeIndex)
     {
         return doAdvanceWorkflowInstance(instanceId, expectedNodeIndex, action, operatorUserId, operator, opinion,
-                updateBy, additionalTargetAssigneeIds, directEndNodeIndex, null);
+                updateBy, additionalTargetAssigneeIds, directEndNodeIndex, null, null);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public SysWorkflowInstance advanceWorkflowInstanceWithAttachments(Long instanceId, int expectedNodeIndex,
+            String action, Long operatorUserId, String operator, String opinion, String updateBy,
+            List<Long> additionalTargetAssigneeIds, String attachmentJson)
+    {
+        return doAdvanceWorkflowInstance(instanceId, expectedNodeIndex, action, operatorUserId, operator, opinion,
+                updateBy, additionalTargetAssigneeIds, null, null, attachmentJson);
     }
 
     @Override
@@ -1219,7 +1229,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             List<Long> targetAssigneeIds, List<Long> additionalTargetAssigneeIds)
     {
         return doAdvanceWorkflowInstance(instanceId, expectedNodeIndex, action, operatorUserId, operator, opinion,
-                updateBy, additionalTargetAssigneeIds, null, targetAssigneeIds);
+                updateBy, additionalTargetAssigneeIds, null, targetAssigneeIds, null);
     }
 
     /**
@@ -1229,7 +1239,8 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
      */
     private SysWorkflowInstance doAdvanceWorkflowInstance(Long instanceId, int expectedNodeIndex, String action,
             Long operatorUserId, String operator, String opinion, String updateBy,
-            List<Long> additionalTargetAssigneeIds, Integer directEndNodeIndex, List<Long> targetAssigneeIds)
+            List<Long> additionalTargetAssigneeIds, Integer directEndNodeIndex, List<Long> targetAssigneeIds,
+            String attachmentJson)
     {
         // 行锁与 expectedNodeIndex 双重拦截重复提交；任务状态决定操作者是否仍可办理。
         SysWorkflowInstance instance = requireLocked(instanceId);
@@ -1285,6 +1296,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             task.setTaskStatus(WorkflowTaskStatus.DONE.getCode());
             task.setActionCode(action);
             task.setOpinion(normalizedOpinion);
+            if (attachmentJson != null) task.setAttachmentJson(attachmentJson);
             task.setUpdateBy(updateBy);
             persistWorkflowTask(task);
         }

@@ -1,4 +1,5 @@
 -- 不合格重发：历史数据各自保留为首版，不推断以前通知之间的关系。
+-- 同批升级资料归档附件来源结构；执行前核对获授权的目标库及 public schema。
 BEGIN;
 ALTER TABLE sf_witness_notice ADD COLUMN IF NOT EXISTS revision_root_id bigint;
 ALTER TABLE sf_witness_notice ADD COLUMN IF NOT EXISTS previous_notice_id bigint;
@@ -28,4 +29,15 @@ END $$;
 COMMENT ON COLUMN sf_witness_notice.status IS '状态：0草稿、1处理中、2已关闭、3已终止、4不合格结束';
 COMMENT ON COLUMN sf_internal_witness_plan.plan_status IS '状态：0待下达、1旧确认、2待发通知单、3待执行、4执行中、5见证通知已完成、6旧取消、7手工关闭、8见证不合格请重发通知单';
 COMMENT ON COLUMN sf_supplier_witness_plan.plan_status IS '状态：0旧待下达、1旧确认、2待发通知单、3待执行、4执行中、5执行完毕、6见证不合格请重发通知单';
+
+-- 厂内见证计划附件归档联动：仅升级结构，不处理历史数据。
+-- BEGIN document_archive_plan_attachment_sync
+ALTER TABLE public.sf_document_archive_attachment
+    ADD COLUMN IF NOT EXISTS source_storage_name varchar(255) COLLATE "C" DEFAULT NULL;
+COMMENT ON COLUMN public.sf_document_archive_attachment.source_storage_name
+    IS '来源厂内见证计划附件资源路径（规范化/profile/路径）；历史及手工归档附件为空，后端维护';
+CREATE UNIQUE INDEX IF NOT EXISTS uk_sf_daa_point_source_active
+    ON public.sf_document_archive_attachment (point_id, source_storage_name)
+    WHERE del_flag = '0' AND source_storage_name IS NOT NULL;
+-- END document_archive_plan_attachment_sync
 COMMIT;

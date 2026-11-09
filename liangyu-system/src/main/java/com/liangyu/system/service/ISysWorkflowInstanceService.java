@@ -73,6 +73,11 @@ public interface ISysWorkflowInstanceService
     /** Checks whether the published workflow snapshot has the user in any node CC recipient list. */
     boolean isWorkflowCcRecipient(Integer formKey, Long userId);
 
+    /** 当前办理任务附件与意见在同一事务内保存，附件须由业务层先校验上传归属。 */
+    SysWorkflowInstance advanceWorkflowInstanceWithAttachments(Long instanceId, int expectedNodeIndex,
+            String action, Long operatorUserId, String operator, String opinion, String updateBy,
+            List<Long> additionalTargetAssigneeIds, String attachmentJson);
+
     /** 首节点办理资格：所有人按关联菜单流程按钮权限实时解析，指定人员按发布快照用户 ID 判断。 */
     boolean isFirstNodeAssignee(Integer formKey, Long userId);
 

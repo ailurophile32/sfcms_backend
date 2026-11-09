@@ -18,6 +18,7 @@ import com.liangyu.framework.web.service.PermissionService;
 import com.liangyu.system.domain.SfQualityMonitorRelease;
 import com.liangyu.system.domain.vo.SfQualityMonitorReleaseExportVo;
 import com.liangyu.system.service.ISfQualityMonitorReleaseService;
+import com.liangyu.system.service.SfQualityMonitorReleaseDocumentService;
 import com.liangyu.system.utils.SfQualityMonitorReleaseOrderBy;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.List;
@@ -40,6 +41,18 @@ import org.springframework.web.multipart.MultipartFile;
 @RequestMapping("/planManagement/qualityMonitorRelease")
 public class SfQualityMonitorReleaseController extends BaseController
 {
+    @Autowired
+    private SfQualityMonitorReleaseDocumentService documentService;
+
+    /** 单张固定 Word 导出，同时校验导出权限和原详情查看权限。 */
+    @PreAuthorize("@ss.hasPermi('planManagement:qualityMonitorRelease:export') and (@ss.hasPermi('planManagement:qualityMonitorRelease:query') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).QUALITY_RELEASE.code()))")
+    @Log(title = "设备监装放行单", businessType = BusinessType.EXPORT)
+    @GetMapping("/{releaseId}/export-document")
+    public void exportDocument(@PathVariable Long releaseId, HttpServletResponse response)
+    {
+        documentService.exportDocument(releaseId, getUserId(), response);
+    }
+
     /** 复用放行填报权限读取必要的台账字段，无需另行授予台账菜单权限。 */
     @PreAuthorize("@ss.hasAnyPermi('planManagement:qualityMonitorRelease:add,planManagement:qualityMonitorRelease:edit') or @workflowDynamicPermissionService.hasWorkflowActionPermission(T(com.liangyu.system.enums.BusinessFormKey).QUALITY_RELEASE.code())")
     @GetMapping("/agreement")

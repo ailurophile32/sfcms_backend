@@ -58,7 +58,10 @@ public interface ISfNuclearQualityPlanService
     /** 更新当前用户有权编辑的质量计划。 */
     int updateNuclearQualityPlan(SfNuclearQualityPlan plan, String operName, Long userId);
 
-    /** 升版为独立草稿，来源版本的已有流程及内容保持独立。 */
+    /** 只读准备未落库的升版草稿，不创建版本链或流程实例。 */
+    SfNuclearQualityPlan prepareNuclearQualityPlanUpgrade(Long planId, String operName, Long userId);
+
+    /** 保存升版内容为独立草稿，来源版本的已有流程及内容保持独立。 */
     SfNuclearQualityPlan upgradeNuclearQualityPlan(Long planId, SfNuclearQualityPlanUpgradeRequest request,
             String operName, String operatorDisplayName, Long userId);
 

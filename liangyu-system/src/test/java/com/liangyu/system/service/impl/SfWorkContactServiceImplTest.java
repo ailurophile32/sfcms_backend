@@ -145,6 +145,53 @@ class SfWorkContactServiceImplTest
     }
 
     @Test
+    void personalReplyCannotReuseAnotherHandlersAggregatedAttachment()
+    {
+        SfWorkContact contact = runningContact(3);
+        contact.setBusinessReplyAttachmentJson("[{\"fileName\":\"/other.pdf\",\"name\":\"他人附件.pdf\"}]");
+        when(mapper.selectWorkContactByIdForUpdate(8L)).thenReturn(contact);
+        when(workflowInstanceService.selectWorkflowInstanceByBusiness(BusinessFormKey.WORK_CONTACT.code(), 8L))
+            .thenReturn(workflowInstance(2, "业务部门处理"));
+        when(workflowInstanceService.isCurrentAssignee(BusinessFormKey.WORK_CONTACT.code(), 88L, 31L)).thenReturn(true);
+        SfWorkContactProcessRequest request = processRequest(3, 2, "个人意见");
+        request.setBusinessReplyAttachmentJson("[{\"receiptId\":22,\"fileName\":\"/other.pdf\"}]");
+        ServiceException error = assertThrows(ServiceException.class,
+                () -> service.processCurrentNode(8L, request, "second", 31L));
+        assertEquals("业务回复附件不属于当前用户或已失效", error.getMessage());
+        verify(mapper, never()).updateWorkContactProcessing(any());
+        verify(workflowInstanceService, never()).advanceWorkflowInstanceWithAttachments(
+                any(), anyInt(), any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void workflowFailureRollsBackTheBusinessProcessingTransaction()
+    {
+        when(mapper.selectWorkContactByIdForUpdate(8L)).thenReturn(runningContact(3));
+        when(workflowInstanceService.selectWorkflowInstanceByBusiness(BusinessFormKey.WORK_CONTACT.code(), 8L))
+            .thenReturn(workflowInstance(2, "业务部门处理"));
+        when(workflowInstanceService.isCurrentAssignee(BusinessFormKey.WORK_CONTACT.code(), 88L, 31L)).thenReturn(true);
+        when(mapper.updateWorkContactProcessing(any())).thenReturn(1);
+        when(workflowInstanceService.advanceWorkflowInstanceWithAttachments(
+                any(), anyInt(), any(), any(), any(), any(), any(), any(), any()))
+            .thenThrow(new ServiceException("任务写入失败"));
+        var manager = org.mockito.Mockito.mock(org.springframework.transaction.PlatformTransactionManager.class);
+        var status = new org.springframework.transaction.support.SimpleTransactionStatus();
+        when(manager.getTransaction(any())).thenReturn(status);
+        var interceptor = new org.springframework.transaction.interceptor.TransactionInterceptor();
+        interceptor.setTransactionManager(manager);
+        interceptor.setTransactionAttributeSource(new org.springframework.transaction.annotation.AnnotationTransactionAttributeSource());
+        var factory = new org.springframework.aop.framework.ProxyFactory(service);
+        factory.setProxyTargetClass(true);
+        factory.addAdvice(interceptor);
+        var proxy = (SfWorkContactServiceImpl) factory.getProxy();
+        assertThrows(ServiceException.class,
+                () -> proxy.processCurrentNode(8L, processRequest(3, 2, "个人意见"), "second", 31L));
+        verify(mapper).updateWorkContactProcessing(any());
+        verify(manager).rollback(status);
+        verify(manager, never()).commit(any());
+    }
+
+    @Test
     void savesFactoryDraftWithGeneratedWorkContactCode() throws Exception
     {
         SfWorkContact contact = validFactoryDraft();
@@ -876,8 +923,8 @@ class SfWorkContactServiceImplTest
         when(workflowInstanceService.isCurrentAssignee(
                 BusinessFormKey.WORK_CONTACT.code(), 88L, 30L)).thenReturn(true);
         when(mapper.updateWorkContactProcessing(any(SfWorkContact.class))).thenReturn(1);
-        when(workflowInstanceService.advanceWorkflowInstance(
-                88L, 2, "submit", 30L, "biz", "已完成处理", "biz", null)).thenReturn(advanced);
+        when(workflowInstanceService.advanceWorkflowInstanceWithAttachments(
+                eq(88L), eq(2), eq("submit"), eq(30L), eq("biz"), eq("已完成处理"), eq("biz"), eq(null), anyString())).thenReturn(advanced);
         // 业务回复附件只认当前用户的上传回执，名称、大小、上传人和地址均以回执为准。
         when(attachmentReceiptMapper.selectOwnedReceipt(21L, 30L))
             .thenReturn(replyReceipt(21L, "/profile/upload/2026/07/25/reply.pdf", "回复.pdf", 4L, 30L, "biz"));
@@ -898,8 +945,8 @@ class SfWorkContactServiceImplTest
         assertEquals("biz", stored.getString("uploadBy"));
         assertEquals(21L, stored.getLongValue("receiptId"));
         assertEquals("/profile/upload/2026/07/25/reply.pdf", stored.getString("url"));
-        verify(workflowInstanceService).advanceWorkflowInstance(
-                88L, 2, "submit", 30L, "biz", "已完成处理", "biz", null);
+        verify(workflowInstanceService).advanceWorkflowInstanceWithAttachments(
+                eq(88L), eq(2), eq("submit"), eq(30L), eq("biz"), eq("已完成处理"), eq("biz"), eq(null), anyString());
     }
 
     @Test
@@ -1050,15 +1097,14 @@ class SfWorkContactServiceImplTest
         when(workflowInstanceService.isCurrentAssignee(
                 BusinessFormKey.WORK_CONTACT.code(), 88L, 31L)).thenReturn(true);
         when(mapper.updateWorkContactProcessing(any(SfWorkContact.class))).thenReturn(1);
-        when(workflowInstanceService.advanceWorkflowInstance(
-                88L, 2, "submit", 31L, "second-biz", "完成会签", "second-biz", null))
+        when(workflowInstanceService.advanceWorkflowInstanceWithAttachments(
+                eq(88L), eq(2), eq("submit"), eq(31L), eq("second-biz"), eq("完成会签"), eq("second-biz"), eq(null), anyString()))
             .thenReturn(stillProcessing);
         when(attachmentReceiptMapper.selectOwnedReceipt(22L, 31L)).thenReturn(replyReceipt(
                 22L, "/profile/upload/2026/07/25/additional.pdf", "新增回复.pdf", 3L, 31L, "second-biz"));
         SfWorkContactProcessRequest request = processRequest(3, 2, "完成会签");
         request.setBusinessReplyAttachmentJson("""
-                [{"name":"客户端篡改名称.pdf","fileName":"/profile/upload/2026/07/25/original.pdf"},
-                 {"receiptId":22,"name":"新增回复.pdf","fileName":"/profile/upload/2026/07/25/additional.pdf"}]
+                [{"receiptId":22,"name":"新增回复.pdf","fileName":"/profile/upload/2026/07/25/additional.pdf"}]
                 """);
 
         SysWorkflowInstance result = service.processCurrentNode(8L, request, "second-biz", 31L);
@@ -1075,6 +1121,11 @@ class SfWorkContactServiceImplTest
         assertEquals(4L, savedOriginal.getLongValue("size"));
         assertEquals("second-biz", savedAdditional.getString("uploadBy"));
         assertEquals(3L, savedAdditional.getLongValue("size"));
+        ArgumentCaptor<String> personal = ArgumentCaptor.forClass(String.class);
+        verify(workflowInstanceService).advanceWorkflowInstanceWithAttachments(
+                eq(88L), eq(2), eq("submit"), eq(31L), eq("second-biz"), eq("完成会签"), eq("second-biz"), eq(null), personal.capture());
+        assertEquals(1, JSON.parseArray(personal.getValue()).size());
+        assertEquals(savedAdditional, JSON.parseArray(personal.getValue()).getJSONObject(0));
     }
 
     @Test
@@ -1093,8 +1144,8 @@ class SfWorkContactServiceImplTest
         when(workflowInstanceService.isCurrentAssignee(
                 BusinessFormKey.WORK_CONTACT.code(), 88L, 31L)).thenReturn(true);
         when(mapper.updateWorkContactProcessing(any(SfWorkContact.class))).thenReturn(1);
-        when(workflowInstanceService.advanceWorkflowInstance(
-                88L, 2, "submit", 31L, "second-biz", "完成会签", "second-biz", null))
+        when(workflowInstanceService.advanceWorkflowInstanceWithAttachments(
+                eq(88L), eq(2), eq("submit"), eq(31L), eq("second-biz"), eq("完成会签"), eq("second-biz"), eq(null), anyString()))
             .thenReturn(stillProcessing);
 
         SysWorkflowInstance result = service.processCurrentNode(

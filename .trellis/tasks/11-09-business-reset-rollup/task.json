@@ -1,0 +1,20 @@
+{
+  "id": "business-reset-rollup",
+  "name": "business-reset-rollup",
+  "title": "业务重置脚本汇总后续结构升级",
+  "status": "completed",
+  "priority": "P2",
+  "creator": "codex",
+  "assignee": "codex",
+  "createdAt": "2026-11-09",
+  "completedAt": "2026-11-09",
+  "branch": null,
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "notes": "依用户确认保留清库重置，在原脚本中汇总后续正向升级。同事务核验，隔离PG18.6七组回归通过；未执行共享或线上数据库。测试实例停止且端口释放，临时目录递归清理被自动审批拒绝，详情见process.json。",
+  "meta": {}
+}

@@ -964,35 +964,69 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         return rows;
     }
 
+    /** 仅返回可编辑的内存草稿，不持有写锁、不写版本关联或流程数据。 */
+    @Override
+    public SfNuclearQualityPlan prepareNuclearQualityPlanUpgrade(Long planId, String operName, Long userId)
+    {
+        SfNuclearQualityPlan old = requireExisting(planId);
+        requireUpgradeable(old, operName, userId);
+        SfNuclearQualityPlan draft = buildUpgradeDraft(old);
+        // 固定技术标识只用于编辑中的本次记录，保存时替换为服务端正式记录。
+        draft.setFormJson(upgradeFormJson(old, old.getRevision(), "", "", true, true));
+        return draft;
+    }
+
+    /** 读取与保存复用资格校验；保存时调用者必须持有来源版本行锁。 */
+    private void requireUpgradeable(SfNuclearQualityPlan old, String operName, Long userId)
+    {
+        if (old.getHistorical()) throw new ServiceException("仅最新版质量计划可以升版");
+        if (!old.getCanUpgrade()) throw new ServiceException("仅已完成的质量计划可以升版");
+        assertDraftVisible(old, userId, operName);
+    }
+
+    /** 仅复制业务字段，版本身份、流程和审计信息始终由服务端另行设置。 */
+    private SfNuclearQualityPlan buildUpgradeDraft(SfNuclearQualityPlan source)
+    {
+        SfNuclearQualityPlan draft = new SfNuclearQualityPlan();
+        draft.setTemplateType(source.getTemplateType());
+        draft.setProductType(source.getProductType());
+        draft.setProjectName(source.getProjectName());
+        draft.setPlanTitle(source.getPlanTitle());
+        draft.setPlanNo(source.getPlanNo());
+        draft.setSubject(source.getSubject());
+        draft.setRevision(source.getRevision());
+        draft.setFormJson(source.getFormJson());
+        draft.setAttachmentJson(source.getAttachmentJson());
+        draft.setRemark(source.getRemark());
+        draft.setStatus(STATUS_DRAFT);
+        draft.setStage(STAGE_IMPORT_DISTRIBUTION);
+        return draft;
+    }
+
     @Override
     @Transactional(rollbackFor = Exception.class)
     public SfNuclearQualityPlan upgradeNuclearQualityPlan(Long planId,
             SfNuclearQualityPlanUpgradeRequest request, String operName, String operatorDisplayName, Long userId)
     {
         SfNuclearQualityPlan old = requireLockedExisting(planId);
-        if (!old.getCanUpgrade()) throw new ServiceException("仅最新版质量计划可以升版");
-        assertDraftVisible(old, userId, operName);
+        // 在版本行锁内复核资格；旧版优先保留原提示，避免过期页面创建后继版本。
+        requireUpgradeable(old, operName, userId);
         String revision = request == null ? null : trimToNull(request.getRevision());
         String reason = request == null ? null : trimToNull(request.getChangeReason());
         if (revision == null || revision.length() > 50) throw new ServiceException("新版本号必填且不能超过50个字符");
         if (reason == null) throw new ServiceException("请填写升版原因");
         if (reason.length() > 2000) throw new ServiceException("升版原因不能超过2000个字符");
-        SfNuclearQualityPlan next = new SfNuclearQualityPlan();
+        SfNuclearQualityPlan next = buildUpgradeDraft(request.getDraft() == null ? old : request.getDraft());
+        // 客户端仅能编辑业务内容，不得改变来源模板、流程或版本链身份。
+        next.setTemplateType(old.getTemplateType());
         next.setVersionRootId(old.getVersionRootId() == null ? old.getPlanId() : old.getVersionRootId());
         next.setPreviousPlanId(old.getPlanId());
         next.setRevision(revision);
         if (revision.equalsIgnoreCase(StringUtils.trim(old.getRevision())) || planMapper.countVersionRevision(next) > 0)
             throw new ServiceException("同一质量计划的版本号不能重复");
-        next.setTemplateType(old.getTemplateType());
-        next.setProductType(old.getProductType());
-        next.setProjectName(old.getProjectName());
-        next.setPlanTitle(old.getPlanTitle());
-        next.setPlanNo(old.getPlanNo());
-        next.setSubject(old.getSubject());
-        next.setFormJson(upgradeFormJson(old, revision, reason,
-                first(operatorDisplayName, operName)));
-        next.setAttachmentJson(old.getAttachmentJson());
-        next.setRemark(old.getRemark());
+        next.setFormJson(upgradeFormJson(next, revision, reason,
+                first(operatorDisplayName, operName), false, request.getDraft() == null));
+        if (request.getDraft() != null) normalize(next);
         next.setStatus(STATUS_DRAFT);
         next.setStage(STAGE_IMPORT_DISTRIBUTION);
         next.setDelFlag("0");
@@ -3342,40 +3376,54 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         return JSON.toJSONString(form);
     }
 
-    private String upgradeFormJson(SfNuclearQualityPlan old, String revision, String reason, String operator)
+    /** 准备时追加临时记录，保存时补全一次；签字不继承，但保留进入编辑页后新填的业务日期。 */
+    private String upgradeFormJson(SfNuclearQualityPlan old, String revision, String reason, String operator,
+            boolean preparing, boolean resetCoverDate)
     {
         JSONObject form = readForm(old.getFormJson());
         JSONObject data = formData(form);
+        String rowsKey = Integer.valueOf(TEMPLATE_CGN).equals(old.getTemplateType()) ? "modRows" : "revisionRows";
+        JSONArray rows = form.getJSONArray(rowsKey);
+        if (rows == null) { rows = new JSONArray(); form.put(rowsKey, rows); }
         JSONObject row = new JSONObject();
-        row.put("id", java.util.UUID.randomUUID().toString());
+        // 不信任客户端携带的操作人、时间；保留用户填写的更改内容、章节及备注。
+        if (!preparing)
+        {
+            for (int i = rows.size() - 1; i >= 0; i--)
+            {
+                JSONObject candidate = rows.getJSONObject(i);
+                if (candidate != null && "pending-upgrade".equals(candidate.getString("id")))
+                {
+                    row = candidate;
+                    rows.remove(i);
+                }
+            }
+        }
+        row.put("id", preparing ? "pending-upgrade" : java.util.UUID.randomUUID().toString());
         row.put("rev", revision);
-        row.put("date", DateUtils.parseDateToStr("yyyy-MM-dd", DateUtils.getNowDate()));
+        row.put("date", preparing ? "" : DateUtils.parseDateToStr("yyyy-MM-dd", DateUtils.getNowDate()));
         row.put("person", operator);
-        row.put("content", "");
+        row.putIfAbsent("content", "");
         row.put("reason", reason);
-        String rowsKey;
         if (Integer.valueOf(TEMPLATE_CGN).equals(old.getTemplateType()))
         {
             data.put("qualityPlanRev", revision);
             data.put("coverRev", revision);
-            data.remove("coverDate");
+            if (resetCoverDate) data.remove("coverDate");
             clearCoverOperator(data, COVER_DRAFTED_BY);
             clearCoverOperator(data, COVER_CHECKED_BY);
             clearCoverOperator(data, COVER_REVIEWED_BY);
             clearCoverOperator(data, COVER_APPROVED_BY);
-            row.put("scope", "升版原因：" + reason + "；更改人：" + operator);
-            row.put("section", "");
-            row.put("page", "");
-            rowsKey = "modRows";
+            if (StringUtils.isBlank(row.getString("scope")))
+                row.put("scope", preparing ? "" : "升版原因：" + reason + "；更改人：" + operator);
+            row.putIfAbsent("section", "");
+            row.putIfAbsent("page", "");
         }
         else
         {
             data.put("rev", revision);
-            row.put("remark", "");
-            rowsKey = "revisionRows";
+            row.putIfAbsent("remark", "");
         }
-        JSONArray rows = form.getJSONArray(rowsKey);
-        if (rows == null) { rows = new JSONArray(); form.put(rowsKey, rows); }
         rows.add(row);
         form.put("review", new JSONObject());
         return JSON.toJSONString(form);

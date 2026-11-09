@@ -82,6 +82,7 @@ import com.liangyu.system.mapper.SfWorkAreaStaffMapper;
 import com.liangyu.system.mapper.SysUserMapper;
 import com.liangyu.system.mapper.SysWorkflowTaskMapper;
 import com.liangyu.system.service.ISfDictDataService;
+import com.liangyu.system.service.ISfDocumentArchiveService;
 import com.liangyu.system.service.ISfInternalWitnessPlanService;
 import com.liangyu.system.service.ISfSupervisionAgreementService;
 import com.liangyu.system.service.ISysNotificationService;
@@ -100,6 +101,8 @@ import com.liangyu.system.utils.OptionSearchUtils;
 @Service
 public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanService
 {
+    @Autowired
+    private ISfDocumentArchiveService documentArchiveService;
     private static final Integer FORM_KEY = BusinessFormKey.INTERNAL_WITNESS_PLAN.code();
     private static final int TASK_RECORD_TYPE = 0;
     private static final int NOTICE_RECORD_TYPE = 2;
@@ -1120,6 +1123,8 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         }
         if (rows > 0)
         {
+            documentArchiveService.afterInternalPlanSaved(plan.getPlanId(), null, plan.getAttachmentJson(), true,
+                    plan.getCreateBy());
             notificationService.syncInternalWitnessPlan(plan.getPlanId());
             supervisionAgreementService.refreshDecomposeStatusByJobNos(Arrays.asList(plan.getJobNo()));
         }
@@ -1172,6 +1177,8 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         }
         if (rows > 0)
         {
+            documentArchiveService.afterInternalPlanSaved(plan.getPlanId(), current.getAttachmentJson(),
+                    plan.getAttachmentJson(), false, operName);
             notificationService.syncInternalWitnessPlan(plan.getPlanId());
             supervisionAgreementService.refreshDecomposeStatusByJobNos(
                 Arrays.asList(current.getJobNo(), plan.getJobNo()));
@@ -1338,7 +1345,11 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         {
             throw new ServiceException("手工关闭的厂内见证计划不能修改附件");
         }
-        return internalWitnessPlanMapper.updateAttachmentJson(planId, attachmentJson, operName);
+        int rows = internalWitnessPlanMapper.updateAttachmentJson(planId, attachmentJson, operName);
+        if (rows > 0)
+            documentArchiveService.afterInternalPlanSaved(planId, plan.getAttachmentJson(), attachmentJson, false,
+                    operName);
+        return rows;
     }
 
     @Override
@@ -1781,6 +1792,8 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
                 SfInternalWitnessPlan::getActiveKey, SfInternalWitnessPlan::getPlanId));
         if (ids.size() != plans.size()) throw new ServiceException("厂内见证计划批量写入失败");
         for (SfInternalWitnessPlan plan : plans) plan.setPlanId(ids.get(plan.getActiveKey()));
+        for (SfInternalWitnessPlan plan : plans)
+            documentArchiveService.afterInternalPlanSaved(plan.getPlanId(), null, plan.getAttachmentJson(), true, operName);
         // 全部计划已真实写入后再集中计算通知和协议分解状态，异常仍回滚整个业务事务。
         notificationService.syncInternalWitnessPlans(plans.stream().map(SfInternalWitnessPlan::getPlanId).toList());
         supervisionAgreementService.refreshDecomposeStatusByJobNos(jobs);

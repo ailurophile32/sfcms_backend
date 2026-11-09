@@ -26,6 +26,12 @@ public interface SfDocumentArchiveMapper
 
     SfDocumentArchivePackage selectPackageByIdForUpdate(Long packageId);
 
+    SfDocumentArchivePoint selectPointByInternalPlanId(Long planId);
+
+    Long selectPackageIdByJobNo(String jobNo);
+
+    int refreshPackagePlanDates(Long packageId);
+
     int countActivePackageByJobNo(@Param("jobNo") String jobNo);
 
     int countActivePackageByInternalPlanId(@Param("internalPlanId") Long internalPlanId);

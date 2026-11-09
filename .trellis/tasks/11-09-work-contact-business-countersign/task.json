@@ -1,0 +1,20 @@
+{
+  "id": "work-contact-business-countersign",
+  "name": "work-contact-business-countersign",
+  "title": "工作联系单节点3个人办理附件与多人回显",
+  "status": "completed",
+  "priority": "P2",
+  "creator": "codex",
+  "assignee": "codex",
+  "createdAt": "2026-11-09",
+  "completedAt": "2026-11-09",
+  "branch": null,
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "notes": "后端190项测试通过。2026-11-09经用户授权，已在47.113.184.171:5432的sfjzcms、sfjzcms_test、sfjzcms_clean执行独立升级并逐库复核；未迁移旧数据，按最新指令未合并SQL。证据见前端主任务.scratch/work-contact-business-countersign/verification.md。",
+  "meta": {}
+}

@@ -570,6 +570,12 @@ public final class TableConfigurationRegistry
                 listColumn("beforeValue", "修改前", 220, 9), listColumn("afterValue", "修改后", 240, 10),
                 listColumn("executableLabel", "处理结果", 100, 11), listColumn("reason", "不可执行原因", 300, 12));
         }
+        registerListTable(tables, "overlay-rca-analysis-participants", "意见整改单（参与分析人员）",
+                listColumn("deptName", "部门/条线/事业部", 260, 1),
+                listColumn("analystUserName", "分析人员", 180, 2),
+                listColumn("professionalOpinion", "回复意见", 340, 3),
+                listColumn("attachments", "附件", 240, 4),
+                listColumn("fillDate", "填写日期", 160, 5));
         registerListTable(tables, "overlay-rca-duty-measures", "意见整改单（责任判定与纠正措施）",
                 listColumn("responsibleDeptName", "责任部门", 260, 1),
                 listColumn("executorUserName", "执行人", 180, 2),

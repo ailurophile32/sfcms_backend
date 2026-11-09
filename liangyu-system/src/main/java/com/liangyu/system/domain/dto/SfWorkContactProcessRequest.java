@@ -38,7 +38,7 @@ public class SfWorkContactProcessRequest
     /** 回退动作选择的目标节点编码；仅 rollback 动作读取，驳回不接收目标。 */
     private String rollbackTargetNodeCode;
 
-    /** 业务部门回复附件元数据 JSON；项目经理节点不接收。 */
+    /** 本次个人办理的回复附件元数据 JSON，仅业务部门节点接收；不含其他办理人附件。 */
     private String businessReplyAttachmentJson;
 
     /**

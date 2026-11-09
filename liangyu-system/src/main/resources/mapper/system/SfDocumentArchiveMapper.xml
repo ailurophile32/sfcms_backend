@@ -67,6 +67,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="attachmentCategory" column="attachment_category"/>
         <result property="originalName" column="original_name"/>
         <result property="storageName" column="storage_name"/>
+        <result property="sourceStorageName" column="source_storage_name"/>
         <result property="previewFileName" column="preview_file_name"/>
         <result property="extension" column="extension"/>
         <result property="mimeType" column="mime_type"/>
@@ -181,6 +182,27 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         where package_id = #{packageId} and del_flag = '0'
         for update
     </select>
+
+    <select id="selectPointByInternalPlanId" resultMap="ArchivePointResult">
+        select pt.* from sf_document_archive_point pt
+        join sf_document_archive_package p on p.package_id = pt.package_id and p.del_flag = '0'
+        where pt.internal_plan_id = #{planId} and pt.del_flag = '0'
+        order by pt.point_id limit 1
+    </select>
+
+    <select id="selectPackageIdByJobNo" resultType="Long">
+        select package_id from sf_document_archive_package
+        where job_no = #{jobNo} and del_flag = '0'
+    </select>
+
+    <update id="refreshPackagePlanDates">
+        update sf_document_archive_package
+        set plan_start_date = (select min(planned_witness_date) from sf_document_archive_point
+                              where package_id = #{packageId} and del_flag = '0'),
+            plan_end_date = (select max(planned_witness_date) from sf_document_archive_point
+                            where package_id = #{packageId} and del_flag = '0')
+        where package_id = #{packageId} and del_flag = '0'
+    </update>
 
     <select id="countActivePackageByJobNo" resultType="int">
         select count(1)
@@ -367,7 +389,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </update>
 
     <select id="selectAttachmentsByPackageId" parameterType="Long" resultMap="ArchiveAttachmentResult">
-        select attachment_id, package_id, point_id, attachment_category, original_name, storage_name,
+        select attachment_id, package_id, point_id, attachment_category, original_name, storage_name, source_storage_name,
                preview_file_name, extension, mime_type, file_size, uploaded_by_id, uploaded_by_name,
                uploaded_time, upload_status, del_flag, create_by, create_time, update_by, update_time, remark
         from sf_document_archive_attachment
@@ -376,7 +398,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </select>
 
     <select id="selectAttachmentsByPackageIds" resultMap="ArchiveAttachmentResult">
-        select attachment_id, package_id, point_id, attachment_category, original_name, storage_name,
+        select attachment_id, package_id, point_id, attachment_category, original_name, storage_name, source_storage_name,
                preview_file_name, extension, mime_type, file_size, uploaded_by_id, uploaded_by_name,
                uploaded_time, upload_status, del_flag, create_by, create_time, update_by, update_time, remark
         from sf_document_archive_attachment
@@ -389,7 +411,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </select>
 
     <select id="selectAttachmentById" parameterType="Long" resultMap="ArchiveAttachmentResult">
-        select attachment_id, package_id, point_id, attachment_category, original_name, storage_name,
+        select attachment_id, package_id, point_id, attachment_category, original_name, storage_name, source_storage_name,
                preview_file_name, extension, mime_type, file_size, uploaded_by_id, uploaded_by_name,
                uploaded_time, upload_status, del_flag, create_by, create_time, update_by, update_time, remark
         from sf_document_archive_attachment
@@ -398,11 +420,11 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <insert id="insertAttachment" parameterType="com.liangyu.system.domain.SfDocumentArchiveAttachment" useGeneratedKeys="true" keyProperty="attachmentId" keyColumn="attachment_id">
         insert into sf_document_archive_attachment(
-            package_id, point_id, attachment_category, original_name, storage_name, preview_file_name,
+            package_id, point_id, attachment_category, original_name, storage_name, source_storage_name, preview_file_name,
             extension, mime_type, file_size, uploaded_by_id, uploaded_by_name, uploaded_time,
             upload_status, del_flag, create_by, create_time, update_by, update_time, remark
         ) values (
-            #{packageId}, #{pointId}, #{attachmentCategory}, #{originalName}, #{storageName}, #{previewFileName},
+            #{packageId}, #{pointId}, #{attachmentCategory}, #{originalName}, #{storageName}, #{sourceStorageName}, #{previewFileName},
             #{extension}, #{mimeType}, #{fileSize}, #{uploadUserId}, #{uploadUserName}, (date_trunc('second',clock_timestamp())::timestamp),
             #{uploadStatus}, '0', #{createBy}, (date_trunc('second',clock_timestamp())::timestamp), #{updateBy}, (date_trunc('second',clock_timestamp())::timestamp), #{remark}
         )
@@ -466,7 +488,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </select>
 
     <select id="selectInternalPlanSnapshot" parameterType="Long" resultMap="InternalWitnessPlanSnapshotResult">
-        select p.plan_id, p.source_type, p.job_no, p.project_name,
+        select p.plan_id, p.source_type, p.job_no, p.project_name, p.attachment_json,
                p.component_name, p.plan_process_value, p.plan_process_name,
                p.witness_point_value, p.witness_point_name, p.witness_point_type, p.source_point_name, p.planned_witness_date
         from sf_internal_witness_plan p

@@ -8,6 +8,7 @@ import com.liangyu.common.utils.DateUtils;
 import com.liangyu.system.domain.*;
 import com.liangyu.system.enums.NuclearTemplateType;
 import com.liangyu.system.enums.SfInternalWitnessPlanSourceType;
+import com.liangyu.system.enums.WitnessNoticeTemplateType;
 import com.liangyu.system.mapper.SfInternalWitnessPlanMapper;
 import com.liangyu.system.mapper.SfNuclearQualityPlanMapper;
 import com.liangyu.system.mapper.SfSupervisionAgreementMapper;
@@ -58,7 +59,14 @@ public class SfWitnessNoticeGenerationService
     @Transactional(readOnly = true)
     public void generate(SfWitnessNotice notice, HttpServletResponse response)
     {
-        GeneratedDocument document = generateDocument(notice);
+        generate(notice, null, response);
+    }
+
+    /** 显式模板优先于来源识别，文件在内存中完整生成后才开始下载。 */
+    @Transactional(readOnly = true)
+    public void generate(SfWitnessNotice notice, Integer templateType, HttpServletResponse response)
+    {
+        GeneratedDocument document = generateDocument(notice, templateType);
         String number = first(notice.getNoticeNo(), notice.getJobNo());
         String name = document.typeName() + "见证通知单_" + number.replaceAll("[\\\\/:*?\"<>|\\r\\n]", "_")
                 + document.extension();
@@ -73,103 +81,132 @@ public class SfWitnessNoticeGenerationService
     /** 原文件格式和 MIME 随模板返回，避免前端将 Excel 或旧版 Word 强制改名为 DOCX。 */
     public record GeneratedDocument(String typeName, String extension, String mimeType, byte[] bytes) { }
 
+    /** 来源身份与输出模板分离；核电供方等无法细分的来源保持未识别。 */
+    private record SourceMaterial(SfInternalWitnessPlan internal, SfSupplierWitnessPlan supplier,
+            SfNuclearQualityPlan plan, WitnessNoticeTemplateType detected) { }
+
+    /** 只读识别，不因缺少模板专属资料阻断用户手选。 */
+    @Transactional(readOnly = true)
+    public JSONObject prepare(SfWitnessNotice notice)
+    {
+        if (notice == null) throw new ServiceException("通知单生成内容不能为空");
+        SourceMaterial source = loadSource(notice);
+        JSONObject result = new JSONObject();
+        result.put("templateOptions", WitnessNoticeTemplateType.options());
+        result.put("detectedTemplateType", source.detected() == null ? null : source.detected().getCode());
+        return result;
+    }
+
     /** 每次生成读取当前台账及原关联质量计划版本，不选择系列中的新版本，不缓存业务数据。 */
     @Transactional(readOnly = true)
     public GeneratedDocument generateDocument(SfWitnessNotice notice)
     {
+        return generateDocument(notice, null);
+    }
+
+    /** 按真实来源读取资料，按用户选择写模板；缺失或不能可靠关联的内容留空。 */
+    @Transactional(readOnly = true)
+    public GeneratedDocument generateDocument(SfWitnessNotice notice, Integer templateType)
+    {
         if (notice == null) throw new ServiceException("通知单生成内容不能为空");
-        List<String> missing = new ArrayList<>();
-        require(missing, notice.getJobNo(), "项目工号（通知基本信息）");
-        require(missing, notice.getComponentName(), "部件名称（通知基本信息）");
+        WitnessNoticeTemplateType selected = templateType == null ? null : WitnessNoticeTemplateType.fromCode(templateType);
+        SourceMaterial material = loadSource(notice);
+        WitnessNoticeTemplateType outputType = selected == null ? material.detected() : selected;
+        if (outputType == null) throw new ServiceException("无法识别通知单模板类型，请手动选择模板");
+        SfInternalWitnessPlan source = material.internal();
+        SfSupplierWitnessPlan supplierSource = material.supplier();
+        SfNuclearQualityPlan plan = material.plan();
         JSONObject form = object(notice.getFormJson(), "通知表单");
         String location = text(form.getString("witnessLocation"));
-        String date = dateRange(notice, form, missing);
-
-        SfInternalWitnessPlan source = null;
-        boolean nuclear;
-        if (notice.getInternalPlanId() != null && notice.getSupplierPlanId() == null)
-        {
-            source = internalPlanMapper.selectInternalWitnessPlanById(notice.getInternalPlanId());
-            if (source == null) throw new ServiceException("来源厂内见证计划不存在，请检查来源关联");
-            nuclear = Objects.equals(source.getSourceType(), SfInternalWitnessPlanSourceType.NUCLEAR_PLAN.getCode())
-                    || Objects.equals(source.getIsNuclear(), 1);
-        }
-        else if (notice.getSupplierPlanId() != null && notice.getInternalPlanId() == null)
-        {
-            SfSupplierWitnessPlan supplier = noticeMapper.selectSupplierWitnessPlanById(notice.getSupplierPlanId());
-            if (supplier == null) throw new ServiceException("来源供方见证计划不存在，请检查来源关联");
-            nuclear = Objects.equals(supplier.getIsNuclear(), 1);
-        }
-        else throw new ServiceException("请先关联唯一的来源见证计划后再生成通知单");
-
-        SfNuclearQualityPlan plan = null;
+        String date = dateRange(notice, form);
         JSONObject data = new JSONObject();
         JSONObject row = new JSONObject();
-        boolean cgn = false;
-        if (nuclear)
+        boolean sourceCgn = plan != null && Objects.equals(plan.getTemplateType(), NuclearTemplateType.CGN.getCode());
+        boolean sourceCnnc = plan != null && Objects.equals(plan.getTemplateType(), NuclearTemplateType.CNNC.getCode());
+        if (plan != null)
         {
-            if (source == null || !Objects.equals(source.getSourceType(), SfInternalWitnessPlanSourceType.NUCLEAR_PLAN.getCode())
-                    || source.getSourcePlanId() == null)
-                throw new ServiceException("无法确定广核或中核类型，请检查来源质量计划关联");
-            plan = nuclearPlanMapper.selectNuclearQualityPlanById(source.getSourcePlanId());
-            if (plan == null) throw new ServiceException("原关联质量计划不存在，请检查来源关联");
-            cgn = Objects.equals(plan.getTemplateType(), NuclearTemplateType.CGN.getCode());
-            if (!cgn && !Objects.equals(plan.getTemplateType(), NuclearTemplateType.CNNC.getCode()))
-                throw new ServiceException("来源质量计划类型无法识别，不能生成通知单");
             JSONObject root = object(plan.getFormJson(), "质量计划正文");
             data = root.getJSONObject("data");
             if (data == null) data = new JSONObject();
-            row = sourceRow(source, root, cgn);
-            // 关联明细确定身份，当前见证点还须与该来源一致，不能把其它工序套入本行序号。
-            if (!text(notice.getWitnessPoint()).equals(text(source.getWitnessPointValue())))
-                throw new ServiceException("当前见证点与原质量计划来源不一致，请检查见证点及来源关联");
-            String description = row.getString(cgn ? "desc" : "procedure");
-            if (!text(description).equals(text(source.getWitnessPointName())))
-                throw new ServiceException("原质量计划明细已发生变化，请检查来源关联");
-            require(missing, row.getString("no"), "工序序号（原关联质量计划明细）");
-            require(missing, plan.getRevision(), "版本（原关联质量计划）");
-            if (cgn)
-            {
-                require(missing, data.getString("engineeringFileCode"), "工程文件编码（原关联广核质量计划顶部）");
-                require(missing, data.getString("internalFileNo"), "质量计划内部文件编号（原关联广核质量计划）");
-            }
-            else
-            {
-                require(missing, plan.getPlanTitle(), "质量计划名称（原关联中核质量计划）");
-                require(missing, plan.getPlanNo(), "质量计划编号（原关联中核质量计划）");
-            }
+            if ((sourceCgn || sourceCnnc) && text(notice.getWitnessPoint()).equals(text(source.getWitnessPointValue())))
+                row = sourceRow(source, root, sourceCgn);
         }
-
-        // Word 模板自带默认见证地址；只有广核地点没有模板默认值，生成时仍须填写。
-        if (cgn) require(missing, location, "见证地点（见证工序信息）");
+        // 只为文档构造副本，不修改通知单或 MyBatis 会话里的来源对象。
+        SfWitnessNotice content = JSON.parseObject(JSON.toJSONString(notice), SfWitnessNotice.class);
+        content.setJobNo(first(notice.getJobNo(), source == null ? null : source.getJobNo(),
+                supplierSource == null ? null : supplierSource.getJobNo()));
+        content.setComponentName(first(notice.getComponentName(), source == null ? null : source.getComponentName(),
+                supplierSource == null ? null : supplierSource.getComponentName()));
+        content.setSupplierName(first(notice.getSupplierName(), supplierSource == null ? null : supplierSource.getSupplierName()));
         SfSupervisionAgreement agreement = null;
-        if (!text(notice.getJobNo()).isEmpty())
+        if (!text(content.getJobNo()).isEmpty())
         {
-            List<SfSupervisionAgreement> agreements = agreementMapper.selectSupervisionAgreementsByJobNo(text(notice.getJobNo()));
-            if (agreements != null && agreements.size() > 1)
-                throw new ServiceException("项目工号匹配到多条监造协议，请先修正台账");
-            if (agreements != null && !agreements.isEmpty()) agreement = agreements.getFirst();
+            List<SfSupervisionAgreement> agreements = agreementMapper.selectSupervisionAgreementsByJobNo(content.getJobNo());
+            if (agreements != null && agreements.size() == 1) agreement = agreements.getFirst();
         }
-        require(missing, agreement == null ? null : agreement.getProjectName(), "项目名称（按工号匹配的监造协议台账）");
-        String point = witnessPointName(notice, source);
-        require(missing, point, "见证点（见证工序信息）");
-        if (!missing.isEmpty()) throw new ServiceException("无法生成通知单，请补全：" + String.join("；", missing));
-
-        String supplier = first(notice.getSupplierName(), "上海发电机厂");
-        String sequence = plan == null ? source == null ? "" : text(source.getSerialNo()) : text(row.getString("no"));
+        SfSupervisionAgreement documentAgreement = new SfSupervisionAgreement();
+        documentAgreement.setProjectName(first(notice.getProjectName(), plan == null ? null : plan.getProjectName(), data.getString("projectName"),
+                source == null ? null : source.getProjectName(), supplierSource == null ? null : supplierSource.getProjectName(),
+                agreement == null ? null : agreement.getProjectName()));
+        documentAgreement.setContractNo(agreement == null ? "" : agreement.getContractNo());
+        SfNuclearQualityPlan documentPlan = new SfNuclearQualityPlan();
+        documentPlan.setPlanTitle(first(plan == null ? null : plan.getPlanTitle(), data.getString("planTitle")));
+        documentPlan.setPlanNo(first(plan == null ? null : plan.getPlanNo(), data.getString("qualityPlanNo"),
+                sourceCgn ? data.getString("internalFileNo") : data.getString("fileNo")));
+        documentPlan.setRevision(plan == null ? "" : plan.getRevision());
+        if (!sourceCgn) data.remove("engineeringFileCode");
+        data.put("internalFileNo", first(sourceCgn ? data.getString("internalFileNo") : null, documentPlan.getPlanNo()));
+        String point = witnessPointName(notice, source, supplierSource);
+        String supplier = content.getSupplierName();
+        boolean sourceNuclear = source != null && Objects.equals(source.getSourceType(), SfInternalWitnessPlanSourceType.NUCLEAR_PLAN.getCode());
+        String sequence = first(form.getString("mqcpNo"), row.getString("no"),
+                !sourceNuclear && source != null ? source.getSerialNo() : null,
+                !sourceNuclear ? notice.getSerialNo() : null);
+        // 核电关联行失效时，其控制点不能再借来源快照填入常规模板的监理列。
+        String regularSupervisorPoint = source != null
+                && text(notice.getWitnessPoint()).equals(text(source.getWitnessPointValue()))
+                && (!sourceNuclear || !row.isEmpty()) ? text(source.getWitnessPointType()) : "";
         try
         {
-            if (cgn)
+            if (outputType == WitnessNoticeTemplateType.CGN)
                 return new GeneratedDocument("广核", ".xls", "application/vnd.ms-excel",
-                        cgnDocument(notice, agreement, plan, data, sequence, point, date, location, supplier));
-            return new GeneratedDocument(nuclear ? "中核" : "常规", ".doc", "application/msword",
-                    wordDocument(notice, agreement, plan, row, source, sequence, point, date, location, supplier, nuclear));
+                        cgnDocument(content, documentAgreement, documentPlan, data, row, sourceCgn,
+                                sequence, point, date, location, supplier));
+            return new GeneratedDocument(outputType.getLabel(), ".doc", "application/msword",
+                    wordDocument(content, documentAgreement, documentPlan, row, regularSupervisorPoint, sequence, point, date, location,
+                            supplier, outputType == WitnessNoticeTemplateType.CNNC, sourceCnnc));
         }
         catch (IOException error)
         {
             org.slf4j.LoggerFactory.getLogger(getClass()).error("见证通知单模板生成失败", error);
             throw new ServiceException("见证通知单模板读取或生成失败，请联系管理员");
         }
+    }
+
+    /** 只沿原始来源 ID 取资料，不能为了匹配手选模板而改查其它计划或新版本。 */
+    private SourceMaterial loadSource(SfWitnessNotice notice)
+    {
+        SfInternalWitnessPlan internal = null;
+        SfSupplierWitnessPlan supplier = null;
+        SfNuclearQualityPlan plan = null;
+        WitnessNoticeTemplateType detected = null;
+        if (notice.getInternalPlanId() != null && notice.getSupplierPlanId() == null)
+        {
+            internal = internalPlanMapper.selectInternalWitnessPlanById(notice.getInternalPlanId());
+            if (internal != null && Objects.equals(internal.getSourceType(), SfInternalWitnessPlanSourceType.NUCLEAR_PLAN.getCode()))
+            {
+                if (internal.getSourcePlanId() != null) plan = nuclearPlanMapper.selectNuclearQualityPlanById(internal.getSourcePlanId());
+                if (plan != null && Objects.equals(plan.getTemplateType(), NuclearTemplateType.CGN.getCode())) detected = WitnessNoticeTemplateType.CGN;
+                else if (plan != null && Objects.equals(plan.getTemplateType(), NuclearTemplateType.CNNC.getCode())) detected = WitnessNoticeTemplateType.CNNC;
+            }
+            else if (internal != null && Objects.equals(internal.getIsNuclear(), 0)) detected = WitnessNoticeTemplateType.REGULAR;
+        }
+        else if (notice.getSupplierPlanId() != null && notice.getInternalPlanId() == null)
+        {
+            supplier = noticeMapper.selectSupplierWitnessPlanById(notice.getSupplierPlanId());
+            if (supplier != null && Objects.equals(supplier.getIsNuclear(), 0)) detected = WitnessNoticeTemplateType.REGULAR;
+        }
+        return new SourceMaterial(internal, supplier, plan, detected);
     }
 
     /** 使用来源键中的原始行身份精确定位；不使用工序名称或数组位置猜测关联。 */
@@ -181,7 +218,7 @@ public class SfWitnessNoticeGenerationService
                 + (source.getTemplateId() == null ? "unmatched" : source.getTemplateId()) + ":" + text(source.getWitnessPointType());
         String key = text(source.getSourceRowKey());
         if (!key.startsWith(prefix) || !key.endsWith(suffix) || key.length() <= prefix.length() + suffix.length())
-            throw new ServiceException("质量计划来源行标识缺失或失效，请检查来源关联");
+            return new JSONObject();
         String identity = key.substring(prefix.length(), key.length() - suffix.length());
         JSONArray rows = root.getJSONArray(group);
         List<JSONObject> matches = new ArrayList<>();
@@ -191,13 +228,17 @@ public class SfWitnessNoticeGenerationService
             if (item != null && identity.equals(first(item.getString("id"), item.getString("key"), item.getString("no"))))
                 matches.add(item);
         }
-        if (matches.size() != 1) throw new ServiceException("无法唯一定位质量计划工序，请检查序号及来源关联");
-        return matches.getFirst();
+        if (matches.size() != 1) return new JSONObject();
+        JSONObject row = matches.getFirst();
+        // 行身份虽存在但描述已变化时，不把失效的控制点或序号填入文档。
+        return text(row.getString(cgn ? "desc" : "procedure")).equals(text(source.getWitnessPointName()))
+                ? row : new JSONObject();
     }
 
     /** 广核模板只改已确认槽位，其余文字、合并、尺寸及打印设置由原工作簿保留。 */
     private byte[] cgnDocument(SfWitnessNotice notice, SfSupervisionAgreement agreement, SfNuclearQualityPlan plan,
-            JSONObject data, String sequence, String point, String date, String location, String supplier) throws IOException
+            JSONObject data, JSONObject row, boolean sourceCgn, String sequence, String point, String date,
+            String location, String supplier) throws IOException
     {
         try (var input = new ClassPathResource(TEMPLATE_ROOT + "cgn.xls").getInputStream();
                 var workbook = new HSSFWorkbook(input); var output = new ByteArrayOutputStream())
@@ -206,19 +247,39 @@ public class SfWitnessNoticeGenerationService
             if (sheet == null) throw new ServiceException("广核通知模板缺少 NOTIFICATION 工作表");
             for (int i = workbook.getNumberOfSheets() - 1; i >= 0; i--)
                 if (!"NOTIFICATION".equals(workbook.getSheetName(i))) workbook.removeSheetAt(i);
-            cell(sheet, 2, 5, "");
+            cell(sheet, 2, 5, notice.getNoticeNo());
             cell(sheet, 3, 5, "发送人姓名/日期 : \n\n");
             cell(sheet, 7, 3, agreement.getProjectName());
-            cell(sheet, 8, 3, supplier);
+            // 制造厂、见证地址只由非空实际值覆盖；缺值时保留所选模板自身的默认内容。
+            if (!text(supplier).isEmpty()) cell(sheet, 8, 3, supplier);
             cell(sheet, 9, 3, notice.getComponentName());
             cell(sheet, 10, 3, agreement.getContractNo());
-            cell(sheet, 11, 3, "/");
-            cell(sheet, 12, 3, text(data.getString("engineeringFileCode")) + " / " + text(plan.getRevision()));
+            cell(sheet, 11, 3, "");
+            String engineeringCode = text(data.getString("engineeringFileCode"));
+            String revision = text(plan.getRevision());
+            cell(sheet, 12, 3, engineeringCode.isEmpty() ? revision.isEmpty() ? "" : "版本：" + revision
+                    : engineeringCode + (revision.isEmpty() ? "" : " / " + revision));
             cell(sheet, 13, 3, data.getString("internalFileNo"));
             cell(sheet, 14, 3, sequence);
-            cell(sheet, 15, 3, sequence + " " + point);
+            cell(sheet, 15, 3, (sequence + " " + point).trim());
             cell(sheet, 16, 3, date);
-            cell(sheet, 17, 3, location);
+            if (!text(location).isEmpty()) cell(sheet, 17, 3, location);
+            // 原模板带样例控制点、姓名、邮箱及电话；没有对应事实时必须清空，不能混入生成结果。
+            String supplierPoint = sourceCgn ? text(row.getString("notificationPoint1")) : "";
+            String customerPoint = sourceCgn ? text(row.getString("notificationPoint2")) : "";
+            List<String> points = new ArrayList<>();
+            if (!supplierPoint.isEmpty()) points.add("供应商：" + supplierPoint);
+            if (!customerPoint.isEmpty()) points.add("CNPEC：" + customerPoint);
+            cell(sheet, 18, 3, String.join("；", points));
+            cell(sheet, 19, 3, "");
+            cell(sheet, 21, 1, "如有疑问，请联系：" + contactText(object(notice.getFormJson(), "通知表单")));
+            cell(sheet, 22, 1, "备注：" + text(notice.getRemark()));
+            cell(sheet, 26, 1, "TG专业：专业经理\n");
+            cell(sheet, 26, 3, "监造人员\n");
+            cell(sheet, 27, 1, "电子邮件：\n");
+            cell(sheet, 27, 3, "电子邮件：\n");
+            cell(sheet, 28, 1, "联系电话：\n");
+            cell(sheet, 28, 3, "联系电话：\n");
             workbook.setActiveSheet(0);
             workbook.write(output);
             return output.toByteArray();
@@ -227,8 +288,8 @@ public class SfWitnessNoticeGenerationService
 
     /** 中核和常规保持各自 DOC 原版式；清除样例行，缺少来源的常规计划资料留给下载后维护。 */
     private byte[] wordDocument(SfWitnessNotice notice, SfSupervisionAgreement agreement, SfNuclearQualityPlan plan,
-            JSONObject row, SfInternalWitnessPlan source, String sequence, String point, String date,
-            String location, String supplier, boolean nuclear) throws IOException
+            JSONObject row, String regularSupervisorPoint, String sequence, String point, String date,
+            String location, String supplier, boolean nuclear, boolean sourceCnnc) throws IOException
     {
         try (var input = new ClassPathResource(TEMPLATE_ROOT + (nuclear ? "cnnc.doc" : "regular.doc")).getInputStream();
                 var document = new HWPFDocument(input); var output = new ByteArrayOutputStream())
@@ -248,16 +309,16 @@ public class SfWitnessNoticeGenerationService
                     case 2 -> date;
                     case 3 -> point;
                     // 中核 B=CNPE、C=ZGZEC；常规仅监理列有来源控制点，业主列无来源留空。
-                    case 4 -> nuclear ? text(row.getString("pointB")) : source == null ? "" : text(source.getWitnessPointType());
-                    case 5 -> nuclear ? text(row.getString("pointC")) : "";
+                    case 4 -> nuclear ? sourceCnnc ? text(row.getString("pointB")) : "" : regularSupervisorPoint;
+                    case 5 -> nuclear && sourceCnnc ? text(row.getString("pointC")) : "";
                     default -> "";
                 });
             wordCell(document, table, 4, 3, plan == null ? "" : text(plan.getRevision()));
             wordCell(document, table, 4, 1, plan == null ? "" : text(plan.getPlanNo()));
             wordCell(document, table, 3, 1, plan == null ? "" : text(plan.getPlanTitle()));
-            // 地点为空时不改动模板单元格，保留原有地址文字和版式，不回填业务表单。
-            if (!location.isEmpty()) wordCell(document, table, 2, 3, location);
-            wordCell(document, table, 2, 1, supplier);
+            // null、空字符串和纯空格均视为没有实际值，保留原模板的制造厂与见证地址。
+            if (!text(location).isEmpty()) wordCell(document, table, 2, 3, location);
+            if (!text(supplier).isEmpty()) wordCell(document, table, 2, 1, supplier);
             wordCell(document, table, 1, 1, agreement.getProjectName());
             document.write(output);
             return output.toByteArray();
@@ -286,16 +347,19 @@ public class SfWitnessNoticeGenerationService
         else if (!text(value).isEmpty()) content.insertBefore(text(value));
     }
 
-    private String witnessPointName(SfWitnessNotice notice, SfInternalWitnessPlan source)
+    private String witnessPointName(SfWitnessNotice notice, SfInternalWitnessPlan source, SfSupplierWitnessPlan supplier)
     {
-        String value = text(notice.getWitnessPoint());
+        String value = first(notice.getWitnessPoint(), source == null ? null : source.getWitnessPointValue(),
+                supplier == null ? null : supplier.getWitnessPoint());
         if (value.isEmpty()) return "";
         if (source != null && value.equals(text(source.getWitnessPointValue()))) return text(source.getWitnessPointName());
+        if (supplier != null && value.equals(text(supplier.getWitnessPoint())) && !text(supplier.getWitnessPointLabel()).isEmpty())
+            return text(supplier.getWitnessPointLabel());
         String dict = notice.getSupplierPlanId() == null ? "witness_point" : "customer_witness_point";
         List<SfDictData> rows = dictDataService.selectDictDataByDictType(dict);
         if (rows != null) for (SfDictData item : rows)
             if (value.equals(item.getDictValue())) return text(item.getDictLabel());
-        throw new ServiceException("见证点展示名称无法确定，请检查见证点字典及来源关联");
+        return "";
     }
 
     private String contactText(JSONObject form)
@@ -314,20 +378,19 @@ public class SfWitnessNoticeGenerationService
         return contacts + (phone.isEmpty() ? "" : " " + phone);
     }
 
-    private String dateRange(SfWitnessNotice notice, JSONObject form, List<String> missing)
+    private String dateRange(SfWitnessNotice notice, JSONObject form)
     {
         String start = notice.getWitnessDate() == null ? "" : DateUtils.parseDateToStr("yyyy-MM-dd", notice.getWitnessDate());
         String end = text(form.getString("witnessEndDate"));
-        require(missing, start, "见证开始日期（通知信息）");
-        require(missing, end, "见证结束日期（通知信息）");
-        if (start.isEmpty() || end.isEmpty()) return "";
         try
         {
-            if (!end.matches("\\d{4}-\\d{2}-\\d{2}") || LocalDate.parse(end).isBefore(LocalDate.parse(start)))
+            if (!end.isEmpty() && (!end.matches("\\d{4}-\\d{2}-\\d{2}")
+                    || !start.isEmpty() && LocalDate.parse(end).isBefore(LocalDate.parse(start))))
                 throw new ServiceException("见证日期范围无效，结束日期不得早于开始日期");
+            if (!end.isEmpty()) LocalDate.parse(end);
         }
         catch (DateTimeException error) { throw new ServiceException("见证日期范围无效，请检查通知信息"); }
-        return start.equals(end) ? start : start + "～" + end;
+        return start.isEmpty() ? end : end.isEmpty() || start.equals(end) ? start : start + "～" + end;
     }
 
     private JSONObject object(String json, String label)
@@ -338,11 +401,6 @@ public class SfWitnessNoticeGenerationService
             return value == null ? new JSONObject() : value;
         }
         catch (RuntimeException error) { throw new ServiceException(label + "格式不正确"); }
-    }
-
-    private void require(List<String> missing, String value, String label)
-    {
-        if (text(value).isEmpty()) missing.add(label);
     }
 
     private static String text(String value) { return value == null ? "" : value.trim(); }

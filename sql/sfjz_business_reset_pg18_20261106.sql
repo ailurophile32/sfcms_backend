@@ -3,6 +3,7 @@
 -- 完整执行本文件；先停写、停止调度/邮件消费并完成备份。请阅读同名 .md 执行说明。
 -- 只允许显式连接 sfjzcms；不建库、不连接来源库、不重置部门/用户/角色/Quartz。
 -- 提交后的数据只能从备份恢复。任何失败都必须 ROLLBACK，禁止跳过失败语句继续执行。
+-- 20261109 汇总修订：同一事务内包含不合格重发、归档附件来源、工作联系单个人办理附件升级。
 BEGIN;
 SET LOCAL client_encoding = 'UTF8';
 SET LOCAL search_path = pg_catalog, public;
@@ -11634,6 +11635,51 @@ CREATE TRIGGER zz_sfjz_touch_sf_document_archive_point BEFORE UPDATE ON public.s
 
 
 -- 新表不沿用来源库授权；恢复线上原授权，新出现的表按既有应用角色赋予 CRUD/序列权限。
+-- 后续结构汇总：基线表及触发器恢复后执行，仍在最外层同一个重置事务内。
+-- BEGIN followup_schema_20261109
+-- 来源：sfjz_witness_notice_reissue_pg_20261109.sql（含归档附件来源升级）。
+-- search_path 首项为 pg_catalog，所有新建函数和业务表必须显式指定 public。
+ALTER TABLE public.sf_witness_notice ADD COLUMN IF NOT EXISTS revision_root_id bigint;
+ALTER TABLE public.sf_witness_notice ADD COLUMN IF NOT EXISTS previous_notice_id bigint;
+ALTER TABLE public.sf_witness_notice ADD COLUMN IF NOT EXISTS revision_no integer NOT NULL DEFAULT 1;
+UPDATE public.sf_witness_notice SET revision_root_id = notice_id WHERE revision_root_id IS NULL;
+ALTER TABLE public.sf_witness_notice ALTER COLUMN revision_root_id SET NOT NULL;
+COMMENT ON COLUMN public.sf_witness_notice.revision_root_id IS '重发版本链首张通知ID；首版为自身ID';
+COMMENT ON COLUMN public.sf_witness_notice.previous_notice_id IS '上一版本通知ID，首版为空';
+COMMENT ON COLUMN public.sf_witness_notice.revision_no IS '业务重发版本号，从1递增，与保存版本version独立';
+CREATE OR REPLACE FUNCTION public.sf_witness_notice_init_revision() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    NEW.revision_root_id := coalesce(NEW.revision_root_id, NEW.notice_id);
+    RETURN NEW;
+END $$;
+DROP TRIGGER IF EXISTS trg_wn_init_revision ON public.sf_witness_notice;
+CREATE TRIGGER trg_wn_init_revision BEFORE INSERT ON public.sf_witness_notice
+    FOR EACH ROW EXECUTE FUNCTION public.sf_witness_notice_init_revision();
+CREATE UNIQUE INDEX IF NOT EXISTS uk_wn_revision ON public.sf_witness_notice (revision_root_id, revision_no);
+CREATE INDEX IF NOT EXISTS idx_wn_current_revision ON public.sf_witness_notice (revision_root_id, revision_no DESC) WHERE del_flag = '0';
+CREATE UNIQUE INDEX IF NOT EXISTS uk_wn_previous_active ON public.sf_witness_notice (previous_notice_id)
+    WHERE previous_notice_id IS NOT NULL AND del_flag = '0';
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.sf_witness_notice'::regclass AND conname = 'ck_wn_revision_no') THEN
+        ALTER TABLE public.sf_witness_notice ADD CONSTRAINT ck_wn_revision_no CHECK (revision_no > 0);
+    END IF;
+END $$;
+COMMENT ON COLUMN public.sf_witness_notice.status IS '状态：0草稿、1处理中、2已关闭、3已终止、4不合格结束';
+COMMENT ON COLUMN public.sf_internal_witness_plan.plan_status IS '状态：0待下达、1旧确认、2待发通知单、3待执行、4执行中、5见证通知已完成、6旧取消、7手工关闭、8见证不合格请重发通知单';
+COMMENT ON COLUMN public.sf_supplier_witness_plan.plan_status IS '状态：0旧待下达、1旧确认、2待发通知单、3待执行、4执行中、5执行完毕、6见证不合格请重发通知单';
+ALTER TABLE public.sf_document_archive_attachment
+    ADD COLUMN IF NOT EXISTS source_storage_name varchar(255) COLLATE "C" DEFAULT NULL;
+COMMENT ON COLUMN public.sf_document_archive_attachment.source_storage_name
+    IS '来源厂内见证计划附件资源路径（规范化/profile/路径）；历史及手工归档附件为空，后端维护';
+CREATE UNIQUE INDEX IF NOT EXISTS uk_sf_daa_point_source_active
+    ON public.sf_document_archive_attachment (point_id, source_storage_name)
+    WHERE del_flag = '0' AND source_storage_name IS NOT NULL;
+-- 来源：sfjz_work_contact_task_attachment_upgrade.sql。不拼接专项回滚及只读核验脚本。
+ALTER TABLE public.sys_workflow_task ADD COLUMN IF NOT EXISTS attachment_json text DEFAULT NULL;
+COMMENT ON COLUMN public.sys_workflow_task.attachment_json IS '本次任务办理附件元数据JSON';
+-- END followup_schema_20261109
+
+-- 恢复重建表的原所有者与授权，包含上述新字段所属表。
 CREATE FUNCTION pg_temp.reset_restore_acl(target oid,kind text,owner_name name,wanted jsonb)
 RETURNS void LANGUAGE plpgsql AS $fn$
 DECLARE grant_row jsonb; remaining jsonb; pending jsonb; before_count integer; grantee text; char_kind "char";
@@ -11772,6 +11818,60 @@ BEGIN
     RAISE NOTICE '业务重置校验通过：45 表重建，35 系统表受保护，种子数量 %',m->'seed_counts';
 END
 $verify$;
+
+-- 汇总升级的提交前断言；任一对象缺失或定义不符，整份重置事务失败。
+DO $verify_followups$
+DECLARE expected record; actual record; found_count integer;
+BEGIN
+    FOR expected IN SELECT * FROM (VALUES
+        ('sf_witness_notice','revision_root_id','bigint',true),
+        ('sf_witness_notice','previous_notice_id','bigint',false),
+        ('sf_witness_notice','revision_no','integer',true),
+        ('sf_document_archive_attachment','source_storage_name','character varying(255)',false),
+        ('sys_workflow_task','attachment_json','text',false)
+    ) AS columns(table_name,column_name,type_name,not_null) LOOP
+        SELECT format_type(a.atttypid,a.atttypmod) AS type_name,a.attnotnull AS not_null,
+               pg_get_expr(d.adbin,d.adrelid) AS default_expression,
+               col_description(a.attrelid,a.attnum) AS column_comment,
+               a.attcollation AS collation_oid
+        INTO actual FROM pg_attribute a
+        LEFT JOIN pg_attrdef d ON d.adrelid=a.attrelid AND d.adnum=a.attnum
+        WHERE a.attrelid=format('public.%I',expected.table_name)::regclass
+          AND a.attname=expected.column_name AND NOT a.attisdropped;
+        IF NOT FOUND OR actual.type_name IS DISTINCT FROM expected.type_name
+           OR actual.not_null IS DISTINCT FROM expected.not_null OR actual.column_comment IS NULL THEN
+            RAISE EXCEPTION '汇总升级字段校验失败：%.%',expected.table_name,expected.column_name;
+        END IF;
+        IF expected.column_name='revision_no' AND actual.default_expression IS DISTINCT FROM '1' THEN
+            RAISE EXCEPTION '重发版本号默认值必须为1';
+        END IF;
+        IF expected.column_name='source_storage_name' AND actual.collation_oid<>'pg_catalog."C"'::regcollation THEN
+            RAISE EXCEPTION '归档来源资源路径必须使用C排序规则';
+        END IF;
+    END LOOP;
+    SELECT count(*) INTO found_count FROM (VALUES
+        ('sf_witness_notice','uk_wn_revision',true,false),
+        ('sf_witness_notice','idx_wn_current_revision',false,true),
+        ('sf_witness_notice','uk_wn_previous_active',true,true),
+        ('sf_document_archive_attachment','uk_sf_daa_point_source_active',true,true)
+    ) AS expected_index(table_name,index_name,is_unique,is_partial)
+    JOIN pg_class t ON t.relnamespace='public'::regnamespace AND t.relname=expected_index.table_name
+    JOIN pg_index i ON i.indrelid=t.oid AND i.indisvalid AND i.indisready
+        AND i.indisunique=expected_index.is_unique AND (i.indpred IS NOT NULL)=expected_index.is_partial
+    JOIN pg_class ix ON ix.oid=i.indexrelid AND ix.relname=expected_index.index_name;
+    IF found_count<>4 THEN RAISE EXCEPTION '汇总升级索引缺失或不可用'; END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='public.sf_witness_notice'::regclass
+        AND conname='ck_wn_revision_no' AND contype='c' AND convalidated) THEN
+        RAISE EXCEPTION '重发版本号正数约束缺失';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid='public.sf_witness_notice'::regclass
+        AND tgname='trg_wn_init_revision' AND tgtype=7 AND tgenabled='O'
+        AND tgfoid=to_regprocedure('public.sf_witness_notice_init_revision()')) THEN
+        RAISE EXCEPTION '重发版本初始化触发器缺失或绑定错误';
+    END IF;
+    RAISE NOTICE '20261109 汇总升级校验通过：不合格重发、归档附件来源、个人办理附件';
+END
+$verify_followups$;
 
 SELECT document->>'version' AS reset_version,document->>'exported_at' AS seed_exported_at,
        document->'seed_counts' AS seed_counts,document->>'seed_sha256' AS seed_sha256,

@@ -21,10 +21,8 @@ import com.liangyu.system.mapper.SfDictDataMapper;
 import com.liangyu.system.mapper.SfDictTypeMapper;
 import com.liangyu.system.service.ISfDictDataService;
 import com.liangyu.system.utils.OptionSearchUtils;
-import com.liangyu.system.utils.DictionaryItems;
 import com.liangyu.system.utils.SfImportDictResolver;
-import java.util.ArrayList;
-import java.util.Objects;
+import com.liangyu.system.utils.DictionaryItems;
 import org.springframework.dao.DuplicateKeyException;
 
 /**

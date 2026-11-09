@@ -79,7 +79,7 @@
 
     <sql id="taskColumns">task_id, instance_id, record_type, node_round, node_index, node_code, node_name,
         sign_mode, assignee_user_id, assignee_user_name, assignee_role_id, assignee_role_name,
-        task_status, action_code, opinion, to_node_code, to_node_name, operate_time,
+        task_status, action_code, opinion, attachment_json, to_node_code, to_node_name, operate_time,
         notify_time, notify_status, notice_enabled, read_status, read_time, form_key, due_time, due_soon_time, deadline_remind_stage, remark,
         create_time, update_by, update_time, del_flag</sql>
 
@@ -860,14 +860,14 @@
     <sql id="workflowTaskInsertSql">
         insert into sys_workflow_task(instance_id, record_type, node_round, node_index, node_code, node_name,
             sign_mode, assignee_user_id, assignee_user_name, assignee_role_id, assignee_role_name,
-            task_status, action_code, opinion, to_node_code, to_node_name,
+            task_status, action_code, opinion, attachment_json, to_node_code, to_node_name,
             notify_time, notify_status, notice_enabled, read_status, form_key, due_time, due_soon_time, deadline_remind_stage,
             remark, create_time, update_time, del_flag)
         values
         <foreach collection="${collection}" item="task" separator=",">
             (#{task.instanceId}, #{task.recordType}, #{task.nodeRound}, #{task.nodeIndex}, #{task.nodeCode}, #{task.nodeName},
              #{task.signMode}, #{task.assigneeUserId}, #{task.assigneeUserName}, #{task.assigneeRoleId}, #{task.assigneeRoleName},
-             #{task.taskStatus}, #{task.actionCode}, #{task.opinion}, #{task.toNodeCode}, #{task.toNodeName},
+             #{task.taskStatus}, #{task.actionCode}, #{task.opinion}, #{task.attachmentJson}, #{task.toNodeCode}, #{task.toNodeName},
              coalesce(#{task.notifyTime}, (date_trunc('second',clock_timestamp())::timestamp)), coalesce(#{task.notifyStatus}, 1), coalesce(#{task.noticeEnabled}, 1), 0, #{task.formKey},
              #{task.dueTime}, #{task.dueSoonTime}, coalesce(#{task.deadlineRemindStage}, 0),
              #{task.remark}, (date_trunc('second',clock_timestamp())::timestamp), (date_trunc('second',clock_timestamp())::timestamp), #{task.delFlag})
@@ -881,6 +881,7 @@
     <update id="updateWorkflowTask">
         update sys_workflow_task
         set task_status = #{taskStatus}, action_code = #{actionCode}, opinion = #{opinion},
+            attachment_json = coalesce(#{attachmentJson}, attachment_json),
             to_node_code = #{toNodeCode}, to_node_name = #{toNodeName}, operate_time = (date_trunc('second',clock_timestamp())::timestamp),
             update_by = #{updateBy}, update_time = (date_trunc('second',clock_timestamp())::timestamp)
         where task_id = #{taskId} and del_flag = '0'
@@ -908,6 +909,7 @@
             task_status = #{taskStatus},
             action_code = #{actionCode},
             opinion = #{opinion},
+            attachment_json = null,
             to_node_code = #{toNodeCode},
             to_node_name = #{toNodeName},
             operate_time = null,
@@ -1017,6 +1019,7 @@
             task_status = cast(p.value->>'taskStatus' as smallint),
             action_code = cast(p.value->>'actionCode' as text),
             opinion = cast(p.value->>'opinion' as text),
+            attachment_json = coalesce(p.value->>'attachmentJson', n.attachment_json),
             to_node_code = cast(p.value->>'toNodeCode' as text),
             to_node_name = cast(p.value->>'toNodeName' as text),
             operate_time = cast(p.value->>'operateTime' as timestamp),
