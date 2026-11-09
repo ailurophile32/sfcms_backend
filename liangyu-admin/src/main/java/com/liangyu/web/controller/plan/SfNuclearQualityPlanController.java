@@ -156,7 +156,15 @@ public class SfNuclearQualityPlanController extends BaseController
         return success(planService.copyNuclearQualityPlan(planId, getUsername(), SecurityUtils.getUserId()));
     }
 
-    /** 升版为独立草稿，原版已有流程继续使用原版本。 */
+    /** 只读准备升版编辑内容；打开或退出编辑页均不产生新版本。 */
+    @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:edit')")
+    @GetMapping("/{planId}/upgrade/prepare")
+    public AjaxResult prepareUpgrade(@PathVariable Long planId)
+    {
+        return success(planService.prepareNuclearQualityPlanUpgrade(planId, getUsername(), SecurityUtils.getUserId()));
+    }
+
+    /** 保存升版为独立草稿，原版已有流程继续使用原版本。 */
     @Log(title = "核电质量计划升版", businessType = BusinessType.INSERT)
     @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:edit')")
     @PostMapping("/{planId}/upgrade")

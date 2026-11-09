@@ -30,6 +30,28 @@ class TableConfigurationRegistryTest
         assertFalse(table.listColumnKeys().contains("action"));
     }
 
+    /** 分析人员单独保存偏好，仅开放五个业务列；默认配置与前端一致，操作列不参与设置。 */
+    @Test
+    void rcaAnalysisParticipantsHaveIndependentListDefaults()
+    {
+        var table = TableConfigurationRegistry.requireDefinition("overlay-rca-analysis-participants");
+        assertEquals(List.of("deptName", "analystUserName", "professionalOpinion", "attachments", "fillDate"),
+                List.copyOf(table.listColumnKeys()));
+        var names = List.of("部门/条线/事业部", "分析人员", "回复意见", "附件", "填写日期");
+        var widths = List.of(260, 180, 340, 240, 160);
+        int index = 0;
+        for (var column : table.listColumns().values())
+        {
+            assertEquals(names.get(index), column.codeDisplayName());
+            assertEquals(widths.get(index).intValue(), column.defaultWidth());
+            assertEquals(++index, column.defaultOrder());
+        }
+        assertFalse(table.listColumnKeys().contains("action"));
+        assertFalse(table.listColumnKeys().contains("__sfj_table_filler__"));
+        assertFalse(table.supportsFormStage(TableConfigurationRegistry.FormStage.ADD));
+        assertFalse(table.supportsFormStage(TableConfigurationRegistry.FormStage.EDIT));
+    }
+
     /** 措施正文复用列偏好存储，仅开放七个业务列；默认列名、宽度和顺序与前端保持一致。 */
     @Test
     void rcaDutyMeasuresHaveIndependentListDefaults()
@@ -249,7 +271,8 @@ class TableConfigurationRegistryTest
                 "system-auth-audit",
                 "system-mail-task",
                 "knowledge-base-documents",
-                "overlay-dispatch-import-sync", "overlay-component-import-sync", "overlay-rca-duty-measures",
+                "overlay-dispatch-import-sync", "overlay-component-import-sync", "overlay-rca-analysis-participants",
+                "overlay-rca-duty-measures",
                 "overlay-nuclear-witness-candidates",
                 "overlay-nuclear-witness-preview",
                 "overlay-agreement-witness-candidates",

@@ -29,6 +29,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="witnessPointName"   column="witness_point_name"  />
         <result property="witnessPointType"   column="witness_point_type"  />
         <result property="sourcePointName"    column="source_point_name"   />
+        <result property="basisFileNo"        column="basis_file_no"       />
         <result property="productType"        column="product_type"        />
         <result property="plannedWitnessDate" column="planned_witness_date"/>
         <result property="noticeDays"         column="notice_days"        />

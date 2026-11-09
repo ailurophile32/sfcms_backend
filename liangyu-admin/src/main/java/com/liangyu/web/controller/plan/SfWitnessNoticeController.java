@@ -67,15 +67,27 @@ public class SfWitnessNoticeController extends BaseController
     @Autowired
     private SfWitnessNoticeGenerationService witnessNoticeGenerationService;
 
-    /** 当前草稿只读生成对应类型模板；与保存、提交及旧 Word 导出互不产生写入联动。 */
+    /** 模板识别沿用文档草稿权限与字段白名单，只读返回本次可选模板。 */
     @PreAuthorize("@ss.hasPermi('planManagement:witnessNotice:print')")
-    @PostMapping("/generate-document")
-    public void generateDocument(@RequestBody(required = false) SfWitnessNotice notice, HttpServletResponse response)
+    @PostMapping("/generate-document/prepare")
+    public AjaxResult prepareGenerateDocument(@RequestBody(required = false) SfWitnessNotice notice)
     {
         if (notice == null) throw new ServiceException("通知单生成内容不能为空", HttpStatus.BAD_REQUEST);
         SfWitnessNotice prepared = witnessNoticeService.prepareDocumentNotice(
                 notice, getUsername(), SecurityUtils.getUserId(), hasDraftMenuPermission());
-        witnessNoticeGenerationService.generate(prepared, response);
+        return success(witnessNoticeGenerationService.prepare(prepared));
+    }
+
+    /** 手选模板仅影响本次文件；未传参数的旧调用仍按来源自动识别。 */
+    @PreAuthorize("@ss.hasPermi('planManagement:witnessNotice:print')")
+    @PostMapping("/generate-document")
+    public void generateDocument(@RequestBody(required = false) SfWitnessNotice notice,
+            @RequestParam(value = "templateType", required = false) Integer templateType, HttpServletResponse response)
+    {
+        if (notice == null) throw new ServiceException("通知单生成内容不能为空", HttpStatus.BAD_REQUEST);
+        SfWitnessNotice prepared = witnessNoticeService.prepareDocumentNotice(
+                notice, getUsername(), SecurityUtils.getUserId(), hasDraftMenuPermission());
+        witnessNoticeGenerationService.generate(prepared, templateType, response);
     }
 
     @PreAuthorize("@ss.hasPermi('planManagement:witnessNotice:query') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).WITNESS_NOTICE.code())")

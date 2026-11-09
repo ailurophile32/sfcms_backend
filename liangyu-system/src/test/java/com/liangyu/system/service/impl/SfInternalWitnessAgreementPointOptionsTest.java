@@ -1,6 +1,7 @@
 package com.liangyu.system.service.impl;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -29,6 +30,7 @@ import com.liangyu.common.core.domain.entity.SysUser;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.system.domain.SfDictData;
 import com.liangyu.system.domain.SfInternalWitnessPlan;
+import com.liangyu.system.domain.SfNuclearQualityPlan;
 import com.liangyu.system.domain.SfSupervisionAgreement;
 import com.liangyu.system.domain.SfWitnessPointTemplate;
 import com.liangyu.system.domain.SfWorkAreaStaff;
@@ -45,6 +47,7 @@ import com.liangyu.system.enums.SfInternalWitnessPlanSourceType;
 import com.liangyu.system.enums.SfInternalWitnessPlanStatus;
 import com.liangyu.system.enums.WorkflowInstanceStatus;
 import com.liangyu.system.mapper.SfInternalWitnessPlanMapper;
+import com.liangyu.system.mapper.SfNuclearQualityPlanMapper;
 import com.liangyu.system.mapper.SfRcaReportMapper;
 import com.liangyu.system.mapper.SfSupervisionAgreementMapper;
 import com.liangyu.system.mapper.SfWitnessNoticeMapper;
@@ -160,6 +163,41 @@ class SfInternalWitnessAgreementPointOptionsTest
         owner.setUserId(7L);
         owner.setNickName("张三");
         when(userMapper.selectWorkflowAssignees(List.of(7L))).thenReturn(List.of(owner));
+    }
+
+    /** 选点预校验与创建加锁路径都只接受已完成的最新版，历史引用不受影响。 */
+    @Test
+    void nuclearSourceRequiresCompletedLatestPlanInBothReadAndLockedPaths()
+    {
+        var nuclearMapper = mock(SfNuclearQualityPlanMapper.class);
+        ReflectionTestUtils.setField(service, "nuclearQualityPlanMapper", nuclearMapper);
+        var source = new SfNuclearQualityPlan();
+        source.setPlanId(7L);
+        when(nuclearMapper.selectNuclearQualityPlanById(7L)).thenReturn(source);
+        when(nuclearMapper.selectNuclearQualityPlanByIdForUpdate(7L)).thenReturn(source);
+        for (boolean lock : List.of(false, true))
+        {
+            for (int status : List.of(0, 1, 2, 3, 4, 5))
+            {
+                source.setStatus(status);
+                if (status == 3)
+                {
+                    assertDoesNotThrow(() -> {
+                        ReflectionTestUtils.invokeMethod(service, "requireAvailableNuclearSource", 7L, lock);
+                    });
+                }
+                else
+                {
+                    assertThrows(ServiceException.class, () ->
+                            ReflectionTestUtils.invokeMethod(service, "requireAvailableNuclearSource", 7L, lock));
+                }
+            }
+            source.setStatus(3);
+            source.setNextPlanId(8L);
+            assertThrows(ServiceException.class, () ->
+                    ReflectionTestUtils.invokeMethod(service, "requireAvailableNuclearSource", 7L, lock));
+            source.setNextPlanId(null);
+        }
     }
 
     @Test

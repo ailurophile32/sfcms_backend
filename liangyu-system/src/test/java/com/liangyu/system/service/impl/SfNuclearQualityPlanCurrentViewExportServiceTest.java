@@ -403,7 +403,12 @@ class SfNuclearQualityPlanCurrentViewExportServiceTest
             org.springframework.test.util.ReflectionTestUtils.setField(service, "workflowInstanceService", workflow);
             var upgrade = new com.liangyu.system.domain.vo.SfNuclearQualityPlanUpgradeRequest();
             upgrade.setRevision("B"); upgrade.setChangeReason("升版原因");
+            var editedDraft = service.prepareNuclearQualityPlanUpgrade(7L, "admin", 1L);
+            editedDraft.setPlanTitle("编辑后保存的计划");
+            upgrade.setDraft(editedDraft);
+            assertTrue(actualMapper.selectNuclearQualityPlanById(7L).getNextPlanId() == null);
             var next = service.upgradeNuclearQualityPlan(7L, upgrade, "admin", "操作人", 1L);
+            assertEquals("编辑后保存的计划", next.getPlanTitle());
             assertEquals(7L, next.getVersionRootId());
             assertEquals(next.getPlanId(), actualMapper.selectNuclearQualityPlanByIdForUpdate(7L).getNextPlanId());
             assertEquals(List.of(7L), actualMapper.selectVersionHistory(next.getPlanId()).stream().map(SfNuclearQualityPlan::getPlanId).toList());
@@ -439,9 +444,17 @@ class SfNuclearQualityPlanCurrentViewExportServiceTest
             }
             assertThrows(ServiceException.class, () -> service.upgradeNuclearQualityPlan(7L, upgrade, "admin", "操作人", 1L));
             Long latestId = next.getPlanId();
+            assertEquals("仅已完成的质量计划可以升版", assertThrows(ServiceException.class,
+                    () -> service.upgradeNuclearQualityPlan(latestId, upgrade, "admin", "操作人", 1L)).getMessage());
+            // 新版完成后才可继续升版；主列表只保留链尾，旧版摘要仍完整可查。
+            try (var statement = session.getConnection().createStatement())
+            {
+                statement.execute("update sf_nuclear_quality_plan set status=3 where plan_id=" + latestId);
+            }
+            session.clearCache();
             assertThrows(ServiceException.class, () -> service.upgradeNuclearQualityPlan(latestId, upgrade, "admin", "操作人", 1L));
-            // 新版尚为草稿也可继续升版；主列表只保留链尾，旧版摘要仍完整可查。
             upgrade.setRevision("C");
+            upgrade.setDraft(null); // 保留旧请求格式的后续升版兼容覆盖。
             var third = service.upgradeNuclearQualityPlan(latestId, upgrade, "admin", "操作人", 1L);
             assertEquals(List.of(latestId, 7L), actualMapper.selectVersionHistory(third.getPlanId()).stream()
                     .map(SfNuclearQualityPlan::getPlanId).toList());
@@ -828,7 +841,7 @@ class SfNuclearQualityPlanCurrentViewExportServiceTest
     }
 
     @Test
-    void allSavedLatestVersionsUpgradeWithoutChangingTheOriginalWorkflow()
+    void onlyCompletedLatestVersionsUpgradeWithoutChangingTheOriginalWorkflow()
     {
         var stored = draftStore();
         var next = new java.util.concurrent.atomic.AtomicReference<SfNuclearQualityPlan>();
@@ -863,9 +876,22 @@ class SfNuclearQualityPlanCurrentViewExportServiceTest
                         + "\"review\":{\"qcBy\":\"reviewer\"},\"revisionRows\":[{\"rev\":\"A\"}]}");
                 stored.set(old);
                 String originalBody = old.getFormJson();
+                org.mockito.Mockito.clearInvocations(mapper);
+                if (status != 3)
+                {
+                    assertFalse(old.getCanUpgrade());
+                    assertEquals("仅已完成的质量计划可以升版", assertThrows(ServiceException.class,
+                            () -> service.upgradeNuclearQualityPlan(7L, request, "admin", "操作人", 1L)).getMessage());
+                    org.mockito.Mockito.verify(mapper, org.mockito.Mockito.never()).insertNuclearQualityPlan(any());
+                    org.mockito.Mockito.verify(mapper, org.mockito.Mockito.never()).linkNextVersion(any());
+                    assertEquals(originalBody, stored.get().getFormJson());
+                    assertEquals(status, stored.get().getStatus());
+                    continue;
+                }
                 assertTrue(old.getCanUpgrade());
                 SfNuclearQualityPlan upgraded = service.upgradeNuclearQualityPlan(7L, request, "admin", "操作人", 1L);
                 assertEquals(0, upgraded.getStatus());
+                assertFalse(upgraded.getCanUpgrade());
                 assertEquals(1, upgraded.getStage());
                 org.junit.jupiter.api.Assertions.assertNull(upgraded.getWorkflowInstanceId());
                 assertEquals(7L, upgraded.getPreviousPlanId());
@@ -884,11 +910,123 @@ class SfNuclearQualityPlanCurrentViewExportServiceTest
         // 升版自身绝不读取、取消、迁移或推进旧实例。
         org.mockito.Mockito.verifyNoInteractions(draftWorkflow);
         SfNuclearQualityPlan unsaved = new SfNuclearQualityPlan();
+        unsaved.setStatus(3);
+        assertFalse(unsaved.getCanUpgrade());
+        unsaved.setPlanId(7L);
+        unsaved.setStatus(null);
         assertFalse(unsaved.getCanUpgrade());
     }
 
     @Test
-    void draftUpgradeStillRequiresItsCreatorAndAUniqueRevision()
+    void upgradePreparationIsReadOnlyAndFirstSaveKeepsEditedContent()
+    {
+        for (int template : List.of(0, 1))
+        {
+            var stored = draftStore();
+            SfNuclearQualityPlan old = completeDraft(template);
+            old.setStatus(3); old.setStage(6); old.setWorkflowInstanceId(90L);
+            old.setVersionRootId(3L); old.setCreateBy("original");
+            old.setFormJson("{\"data\":{\"coverRev\":\"A\",\"draftedBy\":\"old-author\",\"coverDate\":\"2020-01-01\"},"
+                    + "\"review\":{\"approvedBy\":\"old-reviewer\"},\"modRows\":[{\"rev\":\"A\"}],\"revisionRows\":[{\"rev\":\"A\"}]}");
+            old.setAttachmentJson("[{\"fileName\":\"original.pdf\"}]");
+            stored.set(old);
+            String originalBody = old.getFormJson();
+            var draft = service.prepareNuclearQualityPlanUpgrade(7L, "tester", 2L);
+            org.junit.jupiter.api.Assertions.assertNull(draft.getPlanId());
+            org.junit.jupiter.api.Assertions.assertNull(draft.getVersionRootId());
+            org.junit.jupiter.api.Assertions.assertNull(draft.getWorkflowInstanceId());
+            org.junit.jupiter.api.Assertions.assertNull(draft.getCreateBy());
+            assertEquals(0, draft.getStatus()); assertEquals(1, draft.getStage());
+            assertEquals(old.getAttachmentJson(), draft.getAttachmentJson());
+            var form = com.alibaba.fastjson2.JSON.parseObject(draft.getFormJson());
+            assertTrue(form.getJSONObject("review").isEmpty());
+            if (template == 0) assertFalse(form.getJSONObject("data").containsKey("draftedBy"));
+            String rowsKey = template == 0 ? "modRows" : "revisionRows";
+            assertEquals(2, form.getJSONArray(rowsKey).size());
+            assertEquals("pending-upgrade", form.getJSONArray(rowsKey).getJSONObject(1).getString("id"));
+            org.mockito.Mockito.verify(mapper, org.mockito.Mockito.never()).selectNuclearQualityPlanByIdForUpdate(any());
+            org.mockito.Mockito.verify(mapper, org.mockito.Mockito.never()).insertNuclearQualityPlan(any());
+            org.mockito.Mockito.verify(mapper, org.mockito.Mockito.never()).linkNextVersion(any());
+            assertEquals(originalBody, stored.get().getFormJson());
+            org.junit.jupiter.api.Assertions.assertNull(stored.get().getNextPlanId());
+
+            form.getJSONObject("data").put("projectName", "编辑后的项目");
+            form.getJSONObject("data").put("coverDate", "2026-11-09");
+            form.getJSONObject("data").put("draftedBy", "forged-signature");
+            form.getJSONObject("review").put("approvedBy", "forged-review");
+            var record = form.getJSONArray(rowsKey).getJSONObject(1);
+            record.put("content", "编辑后的更改内容"); record.put("section", "新章节");
+            record.put("person", "forged-person"); record.put("date", "1999-01-01");
+            draft.setFormJson(form.toJSONString());
+            draft.setProjectName("编辑后的项目"); draft.setPlanTitle("编辑后的计划");
+            draft.setAttachmentJson("[{\"fileName\":\"edited.pdf\"}]");
+            draft.setPlanId(999L); draft.setWorkflowInstanceId(999L); draft.setNextPlanId(999L);
+            draft.setTemplateType(1 - template); draft.setStatus(3); draft.setStage(6);
+            var request = new com.liangyu.system.domain.vo.SfNuclearQualityPlanUpgradeRequest();
+            request.setRevision("B"); request.setChangeReason("保存时的原因"); request.setDraft(draft);
+            when(mapper.linkNextVersion(any())).thenReturn(1);
+            org.mockito.Mockito.clearInvocations(mapper);
+            service.upgradeNuclearQualityPlan(7L, request, "tester", "办理人", 2L);
+            var saved = stored.get();
+            assertEquals(template, saved.getTemplateType());
+            assertEquals("编辑后的项目", saved.getProjectName()); assertEquals("编辑后的计划", saved.getPlanTitle());
+            assertEquals(draft.getAttachmentJson(), saved.getAttachmentJson());
+            assertEquals(3L, saved.getVersionRootId()); assertEquals(7L, saved.getPreviousPlanId());
+            org.junit.jupiter.api.Assertions.assertNull(saved.getNextPlanId());
+            org.junit.jupiter.api.Assertions.assertNull(saved.getWorkflowInstanceId());
+            assertEquals("tester", saved.getCreateBy()); assertEquals(0, saved.getStatus()); assertEquals(1, saved.getStage());
+            var savedForm = com.alibaba.fastjson2.JSON.parseObject(saved.getFormJson());
+            assertTrue(savedForm.getJSONObject("review").isEmpty());
+            assertEquals("2026-11-09", savedForm.getJSONObject("data").getString("coverDate"));
+            if (template == 0) assertFalse(savedForm.getJSONObject("data").containsKey("draftedBy"));
+            assertEquals(2, savedForm.getJSONArray(rowsKey).size());
+            var savedRecord = savedForm.getJSONArray(rowsKey).getJSONObject(1);
+            assertEquals("B", savedRecord.getString("rev"));
+            assertEquals("保存时的原因", savedRecord.getString("reason"));
+            assertEquals("办理人", savedRecord.getString("person"));
+            assertEquals("编辑后的更改内容", savedRecord.getString("content"));
+            assertEquals("新章节", savedRecord.getString("section"));
+            assertFalse("pending-upgrade".equals(savedRecord.getString("id")));
+            assertFalse("1999-01-01".equals(savedRecord.getString("date")));
+            assertEquals("A", savedForm.getJSONArray(rowsKey).getJSONObject(0).getString("rev"));
+            assertEquals(originalBody, old.getFormJson());
+            org.mockito.Mockito.verify(mapper).insertNuclearQualityPlan(any());
+            org.mockito.Mockito.verify(mapper).linkNextVersion(any());
+            org.mockito.Mockito.verifyNoInteractions(draftWorkflow, draftCodeService);
+            org.mockito.Mockito.clearInvocations(mapper);
+        }
+    }
+
+    @Test
+    void preparedUpgradeRechecksEligibilityAndValidatesBeforeWriting()
+    {
+        var stored = draftStore();
+        var old = completeDraft(0); old.setStatus(3); stored.set(old);
+        var draft = service.prepareNuclearQualityPlanUpgrade(7L, "admin", 1L);
+        var request = new com.liangyu.system.domain.vo.SfNuclearQualityPlanUpgradeRequest();
+        request.setRevision("B"); request.setChangeReason("调整"); request.setDraft(draft);
+        old.setNextPlanId(8L);
+        assertEquals("仅最新版质量计划可以升版", assertThrows(ServiceException.class,
+                () -> service.upgradeNuclearQualityPlan(7L, request, "admin", "操作人", 1L)).getMessage());
+        assertThrows(ServiceException.class, () -> service.prepareNuclearQualityPlanUpgrade(7L, "admin", 1L));
+        old.setNextPlanId(null); old.setStatus(2);
+        assertThrows(ServiceException.class, () -> service.prepareNuclearQualityPlanUpgrade(7L, "admin", 1L));
+        old.setStatus(3);
+        for (String reason : List.of("", " ", "原".repeat(2001)))
+        {
+            request.setChangeReason(reason);
+            assertThrows(ServiceException.class, () -> service.upgradeNuclearQualityPlan(7L, request, "admin", "操作人", 1L));
+        }
+        request.setChangeReason("调整"); request.setRevision(" ");
+        assertThrows(ServiceException.class, () -> service.upgradeNuclearQualityPlan(7L, request, "admin", "操作人", 1L));
+        request.setRevision("B"); draft.setFormJson("{\"processRows\":[{\"notificationPoint1\":\"非法\"}]}");
+        assertThrows(ServiceException.class, () -> service.upgradeNuclearQualityPlan(7L, request, "admin", "操作人", 1L));
+        org.mockito.Mockito.verify(mapper, org.mockito.Mockito.never()).insertNuclearQualityPlan(any());
+        org.mockito.Mockito.verify(mapper, org.mockito.Mockito.never()).linkNextVersion(any());
+    }
+
+    @Test
+    void upgradeRequiresCompletionAndAUniqueRevision()
     {
         var stored = draftStore();
         SfNuclearQualityPlan old = completeDraft(0);
@@ -896,9 +1034,10 @@ class SfNuclearQualityPlanCurrentViewExportServiceTest
         stored.set(old);
         var request = new com.liangyu.system.domain.vo.SfNuclearQualityPlanUpgradeRequest();
         request.setRevision("B"); request.setChangeReason("调整");
-        assertTrue(assertThrows(ServiceException.class,
-                () -> service.upgradeNuclearQualityPlan(7L, request, "admin", "操作人", 1L)).getMessage().contains("无权查看"));
+        assertEquals("仅已完成的质量计划可以升版", assertThrows(ServiceException.class,
+                () -> service.upgradeNuclearQualityPlan(7L, request, "admin", "操作人", 1L)).getMessage());
         old.setCreateUserId(1L);
+        old.setStatus(3);
         request.setRevision("A");
         assertTrue(assertThrows(ServiceException.class,
                 () -> service.upgradeNuclearQualityPlan(7L, request, "admin", "操作人", 1L)).getMessage().contains("不能重复"));

@@ -41,10 +41,11 @@ public class SfNuclearQualityPlan extends BaseEntity
 
     public boolean getHistorical() { return nextPlanId != null; }
     public boolean getHasHistory() { return previousPlanId != null || nextPlanId != null; }
-    /** 已保存的系列最新版均可升版，旧版已有流程仍按原实例独立办理。 */
+    /** 仅已完成的系列最新版可升版；同时供厂内见证计划校验新引用来源。 */
     public boolean getCanUpgrade()
     {
-        return planId != null && !getHistorical();
+        return planId != null && !getHistorical()
+                && Integer.valueOf(NuclearQualityPlanStatus.COMPLETED.getCode()).equals(status);
     }
 
     /** 业务状态使用 NuclearQualityPlanStatus 数值编码。 */
