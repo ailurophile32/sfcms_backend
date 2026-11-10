@@ -1,0 +1,137 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.liangyu.system.mapper.HrpSyncMapper">
+    <!-- 项目未开启全局驼峰转换，HRP查询必须显式映射，避免依赖测试环境设置。 -->
+    <resultMap id="HrpDepartment" type="com.liangyu.common.core.domain.entity.SysDept">
+        <id property="deptId" column="dept_id"/>
+        <result property="hrpDeptCode" column="hrp_dept_code"/>
+        <result property="parentId" column="parent_id"/>
+        <result property="ancestors" column="ancestors"/>
+        <result property="deptName" column="dept_name"/>
+        <result property="status" column="status"/>
+        <result property="delFlag" column="del_flag"/>
+    </resultMap>
+    <resultMap id="HrpUser" type="com.liangyu.common.core.domain.entity.SysUser">
+        <id property="userId" column="user_id"/>
+        <result property="userName" column="user_name"/>
+        <result property="deptId" column="dept_id"/>
+        <result property="nickName" column="nick_name"/>
+        <result property="email" column="email"/>
+        <result property="phonenumber" column="phonenumber"/>
+        <result property="userType" column="user_type"/>
+        <result property="status" column="status"/>
+        <result property="activeFlag" column="active_flag"/>
+        <result property="delFlag" column="del_flag"/>
+    </resultMap>
+    <resultMap id="HrpPostResult" type="com.liangyu.system.integration.hrp.HrpPost">
+        <id property="postId" column="post_id"/>
+        <result property="hrpPostCode" column="hrp_post_code"/>
+        <result property="postName" column="post_name"/>
+        <result property="hrpDeptCode" column="hrp_dept_code"/>
+        <result property="deptId" column="dept_id"/>
+        <result property="status" column="status"/>
+    </resultMap>
+    <select id="postSchemaReady" resultType="boolean">
+        select exists (
+            select 1 from pg_index i
+            where i.indexrelid = to_regclass('uk_sys_hrp_post_code')
+                and i.indrelid = to_regclass('sys_hrp_post')
+                and i.indisunique and i.indisvalid and i.indisready
+        ) and (
+            select count(*) from information_schema.columns
+            where table_schema = current_schema() and table_name = 'sys_user' and column_name in ('post_id', 'job_title')
+        ) = 2
+    </select>
+    <select id="selectPosts" resultMap="HrpPostResult">
+        select post_id, hrp_post_code, post_name, hrp_dept_code, dept_id, status from sys_hrp_post
+    </select>
+    <insert id="insertPost" useGeneratedKeys="true" keyProperty="postId" keyColumn="post_id">
+        insert into sys_hrp_post (hrp_post_code, post_name, hrp_dept_code, dept_id, status, create_by, create_time, update_by, update_time)
+        values (#{hrpPostCode}, #{postName}, #{hrpDeptCode,jdbcType=VARCHAR}, #{deptId,jdbcType=BIGINT}, #{status},
+            #{createBy}, current_timestamp, #{updateBy}, current_timestamp)
+    </insert>
+    <update id="updatePost">
+        update sys_hrp_post set post_name = #{postName}, hrp_dept_code = #{hrpDeptCode,jdbcType=VARCHAR},
+            dept_id = #{deptId,jdbcType=BIGINT}, status = #{status}, update_by = #{updateBy}, update_time = current_timestamp
+        where post_id = #{postId} and hrp_post_code = #{hrpPostCode}
+    </update>
+    <select id="trySyncLock" resultType="boolean">
+        select pg_try_advisory_xact_lock(1397115472, 1)
+    </select>
+    <select id="organizationSchemaReady" resultType="boolean">
+        select exists (
+            select 1 from pg_attribute a
+            join pg_index i on i.indrelid = a.attrelid
+            where a.attrelid = to_regclass('sys_dept') and a.attname = 'hrp_dept_code'
+                and not a.attisdropped and i.indexrelid = to_regclass('uk_sys_dept_hrp_dept_code')
+                and i.indisunique and i.indisvalid and i.indisready
+                and i.indnkeyatts = 1 and i.indkey[0] = a.attnum
+        )
+    </select>
+    <select id="selectDepartment" resultMap="HrpDepartment">
+        select dept_id, hrp_dept_code, parent_id, ancestors, dept_name, status, del_flag from sys_dept where dept_id = #{id}
+    </select>
+    <update id="lockDepartments">lock table sys_dept in share row exclusive mode</update>
+    <select id="selectDepartments" resultMap="HrpDepartment">
+        select dept_id, hrp_dept_code, parent_id, ancestors, dept_name, status, del_flag
+        from sys_dept
+    </select>
+    <select id="selectUsers" resultMap="HrpUser">
+        select user_id, user_name, dept_id, nick_name, email, phonenumber, user_type, status, active_flag, del_flag
+        from sys_user where user_name = #{staffNo} for update
+    </select>
+    <select id="countContactConflicts" resultType="int">
+        select count(*) from sys_user where del_flag = '0'
+        <if test="userId != null">and user_id &lt;&gt; #{userId}</if>
+        and (
+            (cast(#{phone,jdbcType=VARCHAR} as text) is not null and phonenumber = #{phone,jdbcType=VARCHAR})
+            or (cast(#{email,jdbcType=VARCHAR} as text) is not null and email = #{email,jdbcType=VARCHAR})
+        )
+    </select>
+    <update id="bindCompany">
+        update sys_dept set hrp_dept_code = #{code}, update_by = #{actor}, update_time = current_timestamp
+        where dept_id = #{id} and del_flag = '0' and (hrp_dept_code is null or hrp_dept_code = #{code})
+    </update>
+    <insert id="insertDepartment" useGeneratedKeys="true" keyProperty="deptId" keyColumn="dept_id">
+        insert into sys_dept (hrp_dept_code, parent_id, ancestors, dept_name, order_num, status, del_flag, create_by, create_time, update_time)
+        values (#{hrpDeptCode}, #{parentId}, #{ancestors}, #{deptName}, 0, #{status}, '0', #{createBy}, current_timestamp, current_timestamp)
+    </insert>
+    <update id="updateDepartment">
+        update sys_dept set parent_id = #{parentId}, ancestors = #{ancestors}, dept_name = #{deptName},
+            status = #{status}, update_by = #{updateBy}, update_time = current_timestamp
+        where dept_id = #{deptId} and hrp_dept_code = #{hrpDeptCode} and del_flag = '0'
+    </update>
+    <update id="updateDescendantPaths">
+        update sys_dept set ancestors = #{newPrefix} || substring(ancestors from length(#{oldPrefix}) + 1),
+            update_time = current_timestamp
+        where del_flag = '0' and (ancestors = #{oldPrefix} or ancestors like #{oldPrefix} || ',%')
+    </update>
+    <select id="advanceDepartmentSequence" resultType="long">
+        select setval(pg_get_serial_sequence('sys_dept', 'dept_id'), greatest(
+            coalesce(pg_sequence_last_value(pg_get_serial_sequence('sys_dept', 'dept_id')::regclass), 1),
+            (select coalesce(max(dept_id), 1) from sys_dept)), true)
+    </select>
+    <!-- HRP新增人员必须显式保存空部门，避免现场数据库默认值把未匹配人员错误归属。 -->
+    <insert id="insertUser" useGeneratedKeys="true" keyProperty="userId" keyColumn="user_id">
+        insert into sys_user (dept_id, post_id, job_title, user_name, nick_name, user_type, email, phonenumber,
+            sex, password, status, active_flag, del_flag, pwd_update_date,
+            create_by, create_user_id, create_time, update_time)
+        values (#{deptId,jdbcType=BIGINT}, #{postId,jdbcType=BIGINT}, #{jobTitle,jdbcType=VARCHAR}, #{userName}, #{nickName}, #{userType},
+            coalesce(#{email,jdbcType=VARCHAR}, ''), coalesce(#{phonenumber,jdbcType=VARCHAR}, ''),
+            #{sex}, #{password}, #{status}, #{activeFlag}, '0', #{pwdUpdateDate},
+            #{createBy}, #{createUserId,jdbcType=BIGINT}, current_timestamp, current_timestamp)
+    </insert>
+    <update id="updateUser">
+        update sys_user
+        <set>
+            <if test="nickName != null">nick_name = #{nickName},</if>
+            <if test="email != null">email = #{email},</if>
+            <if test="phonenumber != null">phonenumber = #{phonenumber},</if>
+            <if test="deptId != null">dept_id = #{deptId},</if>
+            <if test="postId != null">post_id = #{postId},</if>
+            <if test="jobTitle != null">job_title = #{jobTitle},</if>
+            update_by = #{updateBy}, update_user_id = #{updateUserId}, update_time = current_timestamp
+        </set>
+        where user_id = #{userId} and user_name = #{userName} and del_flag = '0'
+    </update>
+</mapper>

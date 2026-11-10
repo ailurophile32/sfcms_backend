@@ -60,3 +60,25 @@ spring:
                 wall:
                     config:
                         multi-statement-allow: true
+
+# HRP：签名盐由HRP单独授权，只从部署环境变量HRP_SIGN_SALT读取，不进入代码仓库。
+integration:
+    hrp:
+        enabled: true
+        write-enabled: true
+        base-url: http://10.16.88.20:84/prod-api-other/hrp_api
+        # 申请获得的渠道名；路径统一生成为/{channel}/dept_list、/{channel}/staff_list。
+        channel: "ds"
+        sign-salt: ${HRP_SIGN_SALT:}
+        start-date: "2019-01-01"
+        end-date: today
+        page-size: 100
+        max-records: 100000
+        connect-timeout-ms: 5000
+        read-timeout-ms: 30000
+        max-retries: 2
+        retry-delay-ms: 250
+        # 保留现有公司100；其余部门通过持久HRP编码自动新增/更新。
+        company-id: 100
+        # 留空时从完整HRP组织树自动识别根并绑定。
+        company-code: ""

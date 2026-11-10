@@ -37,9 +37,6 @@ logging:
 
 # Spring配置
 spring:
-  # One-time local credentials live outside Git; environment values can override them.
-  config:
-    import: optional:file:${user.home}/.sfjzcms/pssql.yml
   # 资源信息
   messages:
     # 国际化资源文件路径
@@ -166,3 +163,11 @@ xss:
   excludes:
   # 匹配链接
   urlPatterns: /system/*
+
+---
+# release使用JAR内配置；其余环境保留原有本机凭据导入方式。
+spring:
+  config:
+    activate:
+      on-profile: "!release"
+    import: optional:file:${user.home}/.sfjzcms/pssql.yml

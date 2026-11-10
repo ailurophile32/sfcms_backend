@@ -416,7 +416,7 @@ public final class TableConfigurationRegistry
                 "userName", "nickName", "sex", "roleName",
                 "phonenumber", "email", "userType", "companyName", "deptName",
                 "activeFlag", "status", "telephoneExtension", "externalCompany",
-                "externalDept", "createTime", "remark");
+                "externalDept", "createTime", "remark", "postName", "jobTitle");
         registerWhitelist(tables, "system-table-column", "表格默认设置",
                 "menuName", "tableName", "menuStatusText", "columnCount",
                 "configStatusText", "updateBy", "updateTime");

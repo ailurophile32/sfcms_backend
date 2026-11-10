@@ -261,6 +261,8 @@ public class SysUserServiceImpl implements ISysUserService
             user -> organizationDisplayValue(user, externalDeptLabels, user.getExternalDept())));
         registry.put("createTime", registeredColumn("createTime", "创建时间", 180, SysUser::getCreateTime));
         registry.put("remark", registeredColumn("remark", "备注", 240, SysUser::getRemark));
+        registry.put("postName", registeredColumn("postName", "岗位", 160, SysUser::getPostName));
+        registry.put("jobTitle", registeredColumn("jobTitle", "职务", 200, SysUser::getJobTitle));
         return registry;
     }
 
