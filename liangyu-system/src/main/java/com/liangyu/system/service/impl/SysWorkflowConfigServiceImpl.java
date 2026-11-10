@@ -8,6 +8,7 @@ import com.liangyu.common.core.domain.entity.SysUser;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.StringUtils;
 import com.liangyu.system.domain.SysWorkflowConfig;
+import com.liangyu.system.domain.WorkflowPostOption;
 import com.liangyu.system.enums.BusinessFormKey;
 import com.liangyu.system.enums.WorkflowConfigStatus;
 import com.liangyu.system.enums.WorkflowAction;
@@ -18,9 +19,11 @@ import com.liangyu.system.enums.WorkflowSignMode;
 import com.liangyu.system.mapper.SysDeptMapper;
 import com.liangyu.system.mapper.SysWorkflowConfigMapper;
 import com.liangyu.system.mapper.SysWorkflowConfigSnapshotMapper;
+import com.liangyu.system.mapper.SysWorkflowPostMapper;
 import com.liangyu.system.mapper.SysUserMapper;
 import com.liangyu.system.service.ISysWorkflowConfigService;
 import com.liangyu.system.service.ISysWorkflowInstanceService;
+import com.liangyu.system.utils.OptionSearchUtils;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -59,6 +62,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
     private static final String OPERATOR_STRATEGY_INITIATOR = WorkflowOperatorStrategy.INITIATOR.key();
     private static final String OPERATOR_STRATEGY_INITIATOR_DEPARTMENT_ASSIGNEE = WorkflowOperatorStrategy.INITIATOR_DEPARTMENT_ASSIGNEE.key();
     private static final String OPERATOR_STRATEGY_PREVIOUS_NODE_SPECIFIED = WorkflowOperatorStrategy.PREVIOUS_NODE_SPECIFIED.key();
+    private static final String OPERATOR_STRATEGY_POST = WorkflowOperatorStrategy.POST.key();
     private static final List<String> SPECIFIED_OPERATOR_STRATEGIES = List.of(WorkflowOperatorStrategy.ROLE.key(),
             WorkflowOperatorStrategy.WORK_AREA.key(), WorkflowOperatorStrategy.DEPARTMENT.key(),
             WorkflowOperatorStrategy.EXTERNAL_COMPANY.key());
@@ -72,6 +76,9 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
     private final SysDeptMapper deptMapper;
 
     private final SysWorkflowConfigSnapshotMapper workflowConfigSnapshotMapper;
+
+    @Autowired(required = false)
+    private SysWorkflowPostMapper workflowPostMapper;
 
     @Autowired
     public SysWorkflowConfigServiceImpl(SysWorkflowConfigMapper workflowConfigMapper,
@@ -143,7 +150,8 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
                 option("指定办理人", "specified"),
                 strategyOption(WorkflowOperatorStrategy.INITIATOR),
                 strategyOption(WorkflowOperatorStrategy.INITIATOR_DEPARTMENT_ASSIGNEE),
-                strategyOption(WorkflowOperatorStrategy.PREVIOUS_NODE_SPECIFIED)));
+                strategyOption(WorkflowOperatorStrategy.PREVIOUS_NODE_SPECIFIED),
+                strategyOption(WorkflowOperatorStrategy.POST)));
         meta.put("operatorStrategies", options(
                 strategyOption(WorkflowOperatorStrategy.ROLE),
                 strategyOption(WorkflowOperatorStrategy.WORK_AREA),
@@ -269,6 +277,72 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         workflowInstanceService.publishWorkflowConfigSnapshot(workflowConfig, updateBy);
         // 无变化发布同样成功，不用受影响行数误报失败。
         return 1;
+    }
+
+    @Override
+    public List<WorkflowPostOption> selectWorkflowPostOptions(String keyword, String ids, Integer pageNum, Integer pageSize)
+    {
+        Map<Long, WorkflowPostOption> merged = new LinkedHashMap<>();
+        if (workflowPostMapper == null)
+        {
+            return new ArrayList<>();
+        }
+        List<WorkflowPostOption> matches = workflowPostMapper.selectWorkflowPostOptions(
+                OptionSearchUtils.normalizeFilter(keyword), null, OptionSearchUtils.normalizePageSize(pageSize),
+                OptionSearchUtils.pageOffset(pageNum, pageSize));
+        if (matches != null)
+        {
+            matches.forEach(post -> merged.put(post.getPostId(), post));
+        }
+        selectWorkflowPostsByIds(OptionSearchUtils.parseIds(ids)).forEach(post -> merged.putIfAbsent(post.getPostId(), post));
+        return new ArrayList<>(merged.values());
+    }
+
+    private List<WorkflowPostOption> selectWorkflowPostsByIds(List<Long> postIds)
+    {
+        if (workflowPostMapper == null || postIds == null || postIds.isEmpty())
+        {
+            return new ArrayList<>();
+        }
+        List<WorkflowPostOption> posts = workflowPostMapper.selectWorkflowPostOptions(null, postIds, null, null);
+        return posts == null ? new ArrayList<>() : posts;
+    }
+
+    @Override
+    public List<String> selectWorkflowPublishWarnings(Long configId)
+    {
+        // 抄送岗位在发起时才取人；发布时仅提示配置人当前空缺，不阻断发布。
+        List<String> warnings = new ArrayList<>();
+        SysWorkflowConfig workflowConfig = configId == null ? null : workflowConfigMapper.selectWorkflowConfigById(configId);
+        if (workflowConfig == null || StringUtils.isEmpty(workflowConfig.getConfigJson()) || workflowPostMapper == null)
+        {
+            return warnings;
+        }
+        JSONArray nodes = parseConfigJson(workflowConfig.getConfigJson()).getJSONArray("nodes");
+        for (int i = 0; nodes != null && i < nodes.size(); i++)
+        {
+            JSONObject node = nodes.getJSONObject(i);
+            List<Long> postIds = toLongList(node.getJSONArray("ccPostIds"));
+            if (isEndNode(trim(node.getString("type"))) || !isEnabled(node.get("ccEnabled")) || postIds.isEmpty())
+            {
+                continue;
+            }
+            Set<Long> staffed = new LinkedHashSet<>();
+            List<SysUser> users = workflowPostMapper.selectWorkflowPostUsers(postIds);
+            if (users != null)
+            {
+                users.forEach(user -> staffed.add(user.getPostId()));
+            }
+            for (WorkflowPostOption post : selectWorkflowPostsByIds(postIds))
+            {
+                if (!staffed.contains(post.getPostId()))
+                {
+                    warnings.add("节点「" + trim(node.getString("name")) + "」的抄送岗位「" + post.getLabel()
+                            + "」当前没有可用人员，流程发起时将跳过该岗位");
+                }
+            }
+        }
+        return warnings;
     }
 
     @Override
@@ -773,6 +847,8 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
                     node.put("operatorStrategy", OPERATOR_STRATEGY_ROLE);
                     node.put("ccEnabled", false);
                     node.remove("ccTargetIds");
+                    node.remove("ccPostIds");
+                    node.remove("ccPosts");
                     JSONArray actions = node.getJSONArray("actions");
                     if (actions != null) actions.remove("cc");
                 }
@@ -838,6 +914,8 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
             node.remove("ccTiming");
             node.remove("ccTargets");
             node.remove("ccTargetIds");
+            node.remove("ccPostIds");
+            node.remove("ccPosts");
             node.remove("submitButtonText");
             return;
         }
@@ -885,6 +963,8 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
             node.put("ccTiming", "");
             node.put("ccTargets", new JSONArray());
             node.put("ccTargetIds", new JSONArray());
+            node.put("ccPostIds", new JSONArray());
+            node.put("ccPosts", new JSONArray());
         }
     }
 
@@ -925,11 +1005,21 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
     private JSONObject normalizeOperatorConfigs(JSONObject node, String currentStrategy)
     {
         JSONObject configs = new JSONObject();
+        JSONObject source = node.getJSONObject("operatorConfigs");
+        if (OPERATOR_STRATEGY_POST.equals(currentStrategy))
+        {
+            // 按岗位只保存岗位ID和名称快照，人员在流程发起时解析。
+            JSONObject saved = WorkflowOperatorStrategy.POST.configuration(source, node.get("operatorStrategy"));
+            JSONObject post = new JSONObject();
+            post.put("postIds", copyArray(saved == null ? null : saved.getJSONArray("postIds")));
+            post.put("posts", copyArray(saved == null ? null : saved.getJSONArray("posts")));
+            configs.put(currentStrategy, post);
+            return configs;
+        }
         if (!isOperatorSelectionStrategy(currentStrategy))
         {
             return configs;
         }
-        JSONObject source = node.getJSONObject("operatorConfigs");
         JSONObject current = WorkflowOperatorStrategy.fromValue(currentStrategy).configuration(source, node.get("operatorStrategy"));
         if (current == null)
         {
@@ -1269,7 +1359,8 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         validateOperatorStrategy(strategy, index);
         if (firstNonEndNode && (OPERATOR_STRATEGY_INITIATOR.equals(strategy)
                 || OPERATOR_STRATEGY_INITIATOR_DEPARTMENT_ASSIGNEE.equals(strategy)
-                || OPERATOR_STRATEGY_PREVIOUS_NODE_SPECIFIED.equals(strategy)))
+                || OPERATOR_STRATEGY_PREVIOUS_NODE_SPECIFIED.equals(strategy)
+                || OPERATOR_STRATEGY_POST.equals(strategy)))
         {
             throw new ServiceException("第" + index + "个节点为首个办理节点，不能选择该办理人策略");
         }
@@ -1333,6 +1424,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         if (!OPERATOR_STRATEGY_ALL.equals(strategy) && !OPERATOR_STRATEGY_INITIATOR.equals(strategy)
                 && !OPERATOR_STRATEGY_INITIATOR_DEPARTMENT_ASSIGNEE.equals(strategy)
                 && !OPERATOR_STRATEGY_PREVIOUS_NODE_SPECIFIED.equals(strategy)
+                && !OPERATOR_STRATEGY_POST.equals(strategy)
                 && !SPECIFIED_OPERATOR_STRATEGIES.contains(strategy))
         {
             throw new ServiceException("第" + index + "个节点办理人类型不合法：" + strategy);
@@ -1348,6 +1440,10 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
     private boolean hasCompleteOperatorRule(JSONObject node, String strategy)
     {
         JSONObject config = activeOperatorConfig(node);
+        if (OPERATOR_STRATEGY_POST.equals(strategy))
+        {
+            return hasEffectiveValue(config.getJSONArray("postIds"));
+        }
         if (isSimpleOperatorRuleStrategy(strategy))
         {
             JSONArray rules = getOperatorRules(config);
@@ -1561,6 +1657,11 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         String strategy = StringUtils.defaultIfEmpty(trim(node.getString("operatorStrategy")), OPERATOR_STRATEGY_ROLE);
         for (JSONObject config : orderedOperatorConfigs(node))
         {
+            if (OPERATOR_STRATEGY_POST.equals(strategy))
+            {
+                validatePostIds(config.get("postIds"), "第" + index + "个节点办理岗位");
+                continue;
+            }
             if (OPERATOR_STRATEGY_INITIATOR_DEPARTMENT_ASSIGNEE.equals(strategy))
             {
                 validateInitiatorDepartmentRules(config, index);
@@ -1578,14 +1679,26 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
     }
 
     /**
-     * 抄送人必须使用原始数组中的稳定 ID；通用 toLongList 会丢弃非法项，不能用于输入校验。
+     * 抄送可同时配置具体人员和岗位，至少一项；人员必须使用原始数组中的稳定 ID，
+     * 通用 toLongList 会丢弃非法项，不能用于输入校验。
      */
     private void validateCcTargets(JSONObject node, int index)
     {
         Object raw = node.get("ccTargetIds");
-        if (!(raw instanceof JSONArray) || ((JSONArray) raw).isEmpty())
+        Object rawPosts = node.get("ccPostIds");
+        boolean hasUsers = raw instanceof JSONArray && !((JSONArray) raw).isEmpty();
+        boolean hasPosts = rawPosts instanceof JSONArray && !((JSONArray) rawPosts).isEmpty();
+        if (!hasUsers && !hasPosts)
         {
-            throw new ServiceException("第" + index + "个节点抄送对象须选择有效用户ID");
+            throw new ServiceException("第" + index + "个节点抄送对象须选择有效人员或岗位");
+        }
+        if (hasPosts)
+        {
+            validatePostIds(rawPosts, "第" + index + "个节点抄送岗位");
+        }
+        if (!hasUsers)
+        {
+            return;
         }
         List<Long> userIds = new ArrayList<>();
         for (Object value : (JSONArray) raw)
@@ -1605,6 +1718,28 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
             }
         }
         validateUserIds(userIds, "第" + index + "个节点抄送对象包含不存在或已停用的用户");
+    }
+
+    /** 岗位必须是稳定ID且当前启用；岗位下是否有人在流程发起时判断，不在配置阶段阻断。 */
+    private void validatePostIds(Object raw, String label)
+    {
+        List<Long> postIds = requirePositiveIdArray(raw, label + "不能为空或无效");
+        if (new LinkedHashSet<>(postIds).size() != postIds.size())
+        {
+            throw new ServiceException(label + "不能重复");
+        }
+        Set<Long> enabled = new LinkedHashSet<>();
+        for (WorkflowPostOption post : selectWorkflowPostsByIds(postIds))
+        {
+            if (STATUS_ENABLED.equals(post.getStatus()))
+            {
+                enabled.add(post.getPostId());
+            }
+        }
+        if (!enabled.containsAll(postIds))
+        {
+            throw new ServiceException(label + "包含不存在或已停用的岗位，请重新选择");
+        }
     }
 
     private List<JSONObject> orderedOperatorConfigs(JSONObject node)
@@ -1995,6 +2130,11 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         {
             throw new ServiceException("工作联系单流程配置必须恰好包含四个业务节点");
         }
+        // 第二节点发起时固定按“涉及事业部”匹配部门规则，按岗位没有规则可匹配。
+        if (OPERATOR_STRATEGY_POST.equals(trim(businessNodes.getJSONObject(1).getString("operatorStrategy"))))
+        {
+            throw new ServiceException("工作联系单第二节点按涉及事业部分派办理人，不支持按岗位");
+        }
         for (int i = 0; i < sections.length; i++)
         {
             JSONArray sectionKeys = businessNodes.getJSONObject(i).getJSONArray("sectionKeys");
@@ -2226,7 +2366,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
             for (String key : List.of("nodeCode", "name", "type", "signMode", "role", "roleId",
                     "operatorStrategy", "operatorConfigs", "operatorUserIds", "operatorRules", "sectionKeys",
                     "actions", "rollbackRule", "allowReject", "submitButtonText", "deadlineDays", "ccEnabled",
-                    "ccTiming", "ccTargetIds", "optional", "parallelRoles", "witnessAlternateUserIds"))
+                    "ccTiming", "ccTargetIds", "ccPostIds", "optional", "parallelRoles", "witnessAlternateUserIds"))
             {
                 if (source.containsKey(key))
                 {

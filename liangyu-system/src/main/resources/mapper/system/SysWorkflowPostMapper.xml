@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.liangyu.system.mapper.SysWorkflowPostMapper">
+
+    <resultMap type="com.liangyu.system.domain.WorkflowPostOption" id="WorkflowPostOptionResult">
+        <id     property="postId"   column="post_id"   />
+        <result property="postName" column="post_name" />
+        <result property="deptId"   column="dept_id"   />
+        <result property="deptName" column="dept_name" />
+        <result property="status"   column="status"    />
+    </resultMap>
+
+    <resultMap type="com.liangyu.common.core.domain.entity.SysUser" id="WorkflowPostUserResult">
+        <id     property="userId" column="user_id" />
+        <result property="postId" column="post_id" />
+    </resultMap>
+
+    <select id="selectWorkflowPostOptions" resultMap="WorkflowPostOptionResult">
+        select hp.post_id, hp.post_name, hp.dept_id, d.dept_name, hp.status
+        from sys_hrp_post hp
+        left join sys_dept d on d.dept_id = hp.dept_id and d.del_flag = '0'
+        <where>
+            <choose>
+                <when test="postIds != null and postIds.size() > 0">
+                    hp.post_id in
+                    <foreach collection="postIds" item="postId" open="(" separator="," close=")">
+                        #{postId}
+                    </foreach>
+                </when>
+                <otherwise>
+                    hp.status = '0'
+                </otherwise>
+            </choose>
+            <if test="keyword != null and keyword != ''">
+                AND (hp.post_name like (CAST('%' AS text) || CAST(#{keyword} AS text) || CAST('%' AS text))
+                    OR d.dept_name like (CAST('%' AS text) || CAST(#{keyword} AS text) || CAST('%' AS text)))
+            </if>
+        </where>
+        order by d.dept_name NULLS LAST, hp.post_name, hp.post_id
+        <if test="pageSize != null">
+            limit #{pageSize} offset #{offset}
+        </if>
+    </select>
+
+    <select id="selectWorkflowPostUsers" resultMap="WorkflowPostUserResult">
+        select u.user_id, u.post_id
+        from sys_user u
+        inner join sys_hrp_post hp on hp.post_id = u.post_id and hp.status = '0'
+        where u.del_flag = '0'
+          and u.status = '0'
+          and u.active_flag = 'Y'
+          and u.post_id in
+        <foreach collection="postIds" item="postId" open="(" separator="," close=")">
+            #{postId}
+        </foreach>
+        order by u.post_id, u.user_id
+    </select>
+</mapper>

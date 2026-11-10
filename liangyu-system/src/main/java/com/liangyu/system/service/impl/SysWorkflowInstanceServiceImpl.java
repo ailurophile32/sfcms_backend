@@ -51,6 +51,7 @@ import com.liangyu.system.mapper.SysWorkflowConfigMapper;
 import com.liangyu.system.mapper.SysWorkflowInstanceMapper;
 import com.liangyu.system.mapper.SysWorkflowLogMapper;
 import com.liangyu.system.mapper.SysWorkflowMessageMapper;
+import com.liangyu.system.mapper.SysWorkflowPostMapper;
 import com.liangyu.system.mapper.SysWorkflowTaskMapper;
 import com.liangyu.system.service.ISysWorkflowInstanceService;
 import com.liangyu.system.service.ISysWorkflowConfigService;
@@ -75,6 +76,8 @@ import java.util.regex.Pattern;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
@@ -87,8 +90,13 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceService
 {
+    private static final Logger LOGGER = LoggerFactory.getLogger(SysWorkflowInstanceServiceImpl.class);
+
     @Autowired
     private QualityReleaseOwnerPolicy qualityReleaseOwnerPolicy;
+
+    @Autowired(required = false)
+    private SysWorkflowPostMapper workflowPostMapper;
 
     private static final String OWNER_TASK_REMARK = "台账负责人自动分配";
 
@@ -113,6 +121,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     private static final String OPERATOR_STRATEGY_INITIATOR = WorkflowOperatorStrategy.INITIATOR.key();
     private static final String OPERATOR_STRATEGY_INITIATOR_DEPARTMENT_ASSIGNEE = WorkflowOperatorStrategy.INITIATOR_DEPARTMENT_ASSIGNEE.key();
     private static final String OPERATOR_STRATEGY_PREVIOUS_NODE_SPECIFIED = WorkflowOperatorStrategy.PREVIOUS_NODE_SPECIFIED.key();
+    private static final String OPERATOR_STRATEGY_POST = WorkflowOperatorStrategy.POST.key();
     private static final String WORKFLOW_ACTION_SUBMIT = "submit";
     private static final String WORKFLOW_ACTION_REJECT = "reject";
     private static final String WORKFLOW_ACTION_ROLLBACK = "rollback";
@@ -4910,7 +4919,8 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         String strategy = operatorStrategy(node);
         if (OPERATOR_STRATEGY_ALL.equals(strategy) || OPERATOR_STRATEGY_INITIATOR.equals(strategy)
                 || OPERATOR_STRATEGY_INITIATOR_DEPARTMENT_ASSIGNEE.equals(strategy)
-                || OPERATOR_STRATEGY_PREVIOUS_NODE_SPECIFIED.equals(strategy))
+                || OPERATOR_STRATEGY_PREVIOUS_NODE_SPECIFIED.equals(strategy)
+                || OPERATOR_STRATEGY_POST.equals(strategy))
         {
             return new JSONArray();
         }
@@ -5051,7 +5061,8 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     {
         return !OPERATOR_STRATEGY_ALL.equals(strategy) && !OPERATOR_STRATEGY_INITIATOR.equals(strategy)
                 && !OPERATOR_STRATEGY_INITIATOR_DEPARTMENT_ASSIGNEE.equals(strategy)
-                && !OPERATOR_STRATEGY_PREVIOUS_NODE_SPECIFIED.equals(strategy);
+                && !OPERATOR_STRATEGY_PREVIOUS_NODE_SPECIFIED.equals(strategy)
+                && !OPERATOR_STRATEGY_POST.equals(strategy);
     }
 
     private List<String> toStringList(JSONArray values)
@@ -5076,6 +5087,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     private void resolveStartInitiatorAssignees(Integer formKey, JSONArray nodes, String createBy,
             Map<Integer, List<Long>> nodeAssigneeOverrides)
     {
+        resolvePostCcAssignees(nodes);
         if (!BusinessFormKey.WORK_CONTACT.code().equals(formKey)
                 || nodeAssigneeOverrides == null || !nodeAssigneeOverrides.containsKey(1))
         {
@@ -5092,6 +5104,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
 
     private void resolveInitiatorAssignees(JSONArray nodes, String createBy)
     {
+        resolvePostAssignees(nodes);
         if (!requiresInitiatorResolution(nodes))
         {
             return;
@@ -5106,6 +5119,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
 
     private void resolveInitiatorAssignees(JSONArray nodes, Long userId)
     {
+        resolvePostAssignees(nodes);
         if (!requiresInitiatorResolution(nodes))
         {
             return;
@@ -5203,6 +5217,103 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         JSONArray array = new JSONArray();
         array.addAll(assignees.values());
         return array;
+    }
+
+    /** 按岗位的办理人在发起时取岗位当前人员并写入实例快照，之后调岗不影响在途流程；节点无人可办时整体阻断。 */
+    private void resolvePostAssignees(JSONArray nodes)
+    {
+        for (int i = 0; nodes != null && i < nodes.size(); i++)
+        {
+            JSONObject node = nodes.getJSONObject(i);
+            if (isEndNode(node) || !OPERATOR_STRATEGY_POST.equals(operatorStrategy(node)))
+            {
+                continue;
+            }
+            List<Long> postIds = toLongList(activeOperatorConfig(node).getJSONArray("postIds"));
+            Map<Long, JSONObject> assignees = new LinkedHashMap<>();
+            List<Long> emptyPostIds = addPostAssignees(assignees, postIds);
+            if (assignees.isEmpty())
+            {
+                throw new ServiceException("流程节点「" + node.getString("name") + "」的办理岗位「" + postLabels(postIds)
+                        + "」下没有可用人员，请联系流程管理员处理");
+            }
+            if (!emptyPostIds.isEmpty())
+            {
+                LOGGER.warn("流程节点「{}」的办理岗位「{}」下没有可用人员，已由其余岗位人员办理", node.getString("name"),
+                        postLabels(emptyPostIds));
+            }
+            JSONArray array = new JSONArray();
+            array.addAll(assignees.values());
+            node.put("assignees", array);
+        }
+    }
+
+    /** 抄送岗位人员与直接选择的抄送人合并去重；抄送只是通知，岗位无人时告警并跳过，不阻断发起。 */
+    private void resolvePostCcAssignees(JSONArray nodes)
+    {
+        for (int i = 0; nodes != null && i < nodes.size(); i++)
+        {
+            JSONObject node = nodes.getJSONObject(i);
+            List<Long> postIds = isEndNode(node) || !isEnabled(node.get("ccEnabled"))
+                    ? List.of() : toLongList(node.getJSONArray("ccPostIds"));
+            if (postIds.isEmpty())
+            {
+                continue;
+            }
+            Map<Long, JSONObject> ccAssignees = new LinkedHashMap<>();
+            JSONArray existing = node.getJSONArray("ccAssignees");
+            for (int j = 0; existing != null && j < existing.size(); j++)
+            {
+                JSONObject item = existing.getJSONObject(j);
+                Long userId = getLong(item, "userId");
+                if (userId != null)
+                {
+                    ccAssignees.putIfAbsent(userId, item);
+                }
+            }
+            List<Long> emptyPostIds = addPostAssignees(ccAssignees, postIds);
+            if (!emptyPostIds.isEmpty())
+            {
+                LOGGER.warn("流程节点「{}」的抄送岗位「{}」下没有可用人员，已跳过该岗位", node.getString("name"),
+                        postLabels(emptyPostIds));
+            }
+            if (!ccAssignees.isEmpty())
+            {
+                JSONArray array = new JSONArray();
+                array.addAll(ccAssignees.values());
+                node.put("ccAssignees", array);
+            }
+        }
+    }
+
+    /** 把岗位下的可用用户并入目标名单，返回没有可用人员的岗位ID。 */
+    private List<Long> addPostAssignees(Map<Long, JSONObject> target, List<Long> postIds)
+    {
+        List<SysUser> postUsers = postIds.isEmpty() || workflowPostMapper == null
+                ? List.of() : workflowPostMapper.selectWorkflowPostUsers(postIds);
+        Set<Long> staffedPostIds = new LinkedHashSet<>();
+        List<Long> userIds = new ArrayList<>();
+        for (SysUser user : postUsers == null ? List.<SysUser>of() : postUsers)
+        {
+            if (user.getUserId() != null && !userIds.contains(user.getUserId()))
+            {
+                userIds.add(user.getUserId());
+                staffedPostIds.add(user.getPostId());
+            }
+        }
+        addAssignees(target, userIds, null);
+        return postIds.stream().filter(postId -> !staffedPostIds.contains(postId)).toList();
+    }
+
+    private String postLabels(List<Long> postIds)
+    {
+        List<String> labels = new ArrayList<>();
+        if (workflowPostMapper != null && !postIds.isEmpty())
+        {
+            workflowPostMapper.selectWorkflowPostOptions(null, postIds, null, null)
+                    .forEach(post -> labels.add(post.getLabel()));
+        }
+        return labels.isEmpty() ? postIds.toString() : String.join("、", labels);
     }
 
     private JSONArray resolveAssigneeArrayByUserId(Long userId)

@@ -3,6 +3,7 @@ package com.liangyu.system.service;
 import java.util.List;
 import java.util.Map;
 import com.liangyu.system.domain.SysWorkflowConfig;
+import com.liangyu.system.domain.WorkflowPostOption;
 
 /** 流程配置的查询、校验、复制、发布和逻辑删除服务契约。 */
 public interface ISysWorkflowConfigService
@@ -33,6 +34,12 @@ public interface ISysWorkflowConfigService
 
     /** 发布配置并生成供运行实例使用的冻结快照。 */
     int publishWorkflowConfig(Long configId, String updateBy);
+
+    /** 分页查询流程配置可选的启用岗位，并合并 ids 指定的已选岗位用于回显。 */
+    List<WorkflowPostOption> selectWorkflowPostOptions(String keyword, String ids, Integer pageNum, Integer pageSize);
+
+    /** 返回发布后需提示配置人的非阻断问题，例如抄送岗位当前无可用人员。 */
+    List<String> selectWorkflowPublishWarnings(Long configId);
 
     /** 发布入口锁定并重读配置后，统一执行归一化和业务校验。 */
     void prepareWorkflowConfigForPublish(SysWorkflowConfig workflowConfig);
