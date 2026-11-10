@@ -1,4 +1,4 @@
-# 业务数据重置升级：20261106（20261109 汇总修订）
+# 业务数据重置升级：20261106（20261109 汇总，20261110 连接账号及目标库修订）
 
 配套文件：`sfjz_business_reset_pg18_20261106.sql`。这是对**既有安装**执行的破坏性业务重置，每次运行都重新清空业务。脚本内已包含 `BEGIN/COMMIT`；任何检查失败均应停止并回滚。
 
@@ -127,9 +127,9 @@ sys_user_table_column_preference
 
 ### 准备步骤
 
-1. 核实应用版本、数据库地址、端口和库名。目标必须是 PostgreSQL 18+、UTF8、既有已校验安装，库名为 `sfjzcms`。不允许在空库、MySQL 或其他库名上直接运行。
+1. 核实应用版本、数据库地址、端口和库名。目标由数据库工具当前连接选择，脚本不限定数据库名称，也不创建或切换数据库。所选库仍必须是 PostgreSQL 18+、UTF8、既有已校验安装，不能在空库或 MySQL 上运行。迁移标记中的 `source_database='sfjzcms_dev'` 是原迁移来源记录，不是目标库名限制。
 2. 停止全部应用写入、后台导入、Quartz 消费和邮件发送进程，保持停写直到核验结束。脚本本身不会停止任何进程，也不会清理既有 Quartz 作业。
-3. 使用直接登录的数据库超级用户（例如 `postgres`）；已有 `sfjzcms_app` 角色必须存在。脚本不创建/重置登录账号或密码。重建表恢复各自原有所有者及表/序列授权，包括转授权链；原本不存在的业务表赋予既有应用角色 CRUD、序列 USAGE/SELECT 权限。
+3. 使用工具当前直接登录的数据库超级用户（例如 `postgres`），无需额外创建 `sfjzcms_app` 或其他应用角色。脚本不创建/重置登录账号或密码。重建表恢复各自原有所有者及表/序列授权，包括转授权链；原本不存在的业务表及序列归当前执行账号所有，沿用数据库默认权限，不额外授予固定账号权限。
 4. 备份**完整目标数据库**，包含全部 schema、数据、序列、所有者及授权，保存在仓库外受限目录，并确认可在隔离环境恢复。备份不是由此 SQL 自动生成的。
 5. 目标库必须具备清单内受保护表及兼容的共享函数、排序规则。新增系统功能应先执行对应的系统升级脚本；本脚本不会补建或覆盖受保护系统表。遇到未列出的表（含新系统表）、外部外键/视图依赖、继承/分区表、业务表列级授权或行级安全策略时，先停止并评审，不能删掉保护检查强行运行。
 
@@ -137,25 +137,28 @@ sys_user_table_column_preference
 
 ```powershell
 $targetHost = '填写已核实的线上数据库地址'
+$targetDatabase = '填写在工具中已核实的目标数据库名'
 $backupFile = 'D:/restricted-backups/sfjzcms-before-reset-填写唯一时间戳.dump'
 $sqlFile = 'D:/liangyu/code/sfjzcms/sql/sfjz_business_reset_pg18_20261106.sql'
 
 # 将 PostgreSQL 18+ 客户端的 bin 加入 PATH，或使用可执行文件完整路径。
-psql -X -h $targetHost -p 5432 -U postgres -d sfjzcms -c "SELECT inet_server_addr(), inet_server_port(), current_database(), current_user, version();"
+psql -X -h $targetHost -p 5432 -U postgres -d $targetDatabase -c "SELECT inet_server_addr(), inet_server_port(), current_database(), current_user, version();"
 if ($LASTEXITCODE -ne 0) { throw '目标检查失败，停止执行' }
 
-pg_dump -h $targetHost -p 5432 -U postgres -d sfjzcms --format=custom --file=$backupFile
+pg_dump -h $targetHost -p 5432 -U postgres -d $targetDatabase --format=custom --file=$backupFile
 if ($LASTEXITCODE -ne 0) { throw '备份失败，禁止重置' }
 
 pg_restore --list $backupFile
 if ($LASTEXITCODE -ne 0) { throw '备份目录检查失败，禁止重置' }
 
 # 备份恢复演练及人工核对目标完成后，完整执行一次；不要加 --single-transaction。
-psql -X -v ON_ERROR_STOP=1 -h $targetHost -p 5432 -U postgres -d sfjzcms -f $sqlFile
+psql -X -v ON_ERROR_STOP=1 -h $targetHost -p 5432 -U postgres -d $targetDatabase -f $sqlFile
 if ($LASTEXITCODE -ne 0) { throw '重置失败；保持停写，检查报错及事务回滚结果' }
 ```
 
 也可以在数据库客户端的**同一个连接**上执行整份 SQL。不要拆成多个连接、只选择中间片段、跳过报错语句或在报错后手动 `COMMIT`。失败后显式执行 `ROLLBACK` 或断开该连接，再确认原数据仍在。
+
+若此前遇到“缺少既有应用角色 sfjzcms_app”或“目标库必须是显式连接的 sfjzcms”错误，在该连接先执行 `ROLLBACK;`，再重新打开本次修订后的 SQL，从文件开头完整执行。沿用现有工具连接，不需要重新配置连接账号或匹配固定库名；该账号仍须满足上面的超级用户要求。
 
 ## 提交前及执行后核验
 
@@ -219,9 +222,18 @@ SELECT count(*) FROM public.sf_work_area_staff; -- 0
 
 ## 20261109 汇总修订摘要与验证
 
-- 当前完整 SQL SHA-256（UTF-8、无 BOM、LF）：`fb5ea829af91bcbfb78dd5f7e8e3e2a5859ad89674c93de94c4895c516e97f5d`。
+- 20261109 汇总修订 SQL SHA-256（历史值；UTF-8、无 BOM、LF）：`fb5ea829af91bcbfb78dd5f7e8e3e2a5859ad89674c93de94c4895c516e97f5d`。当前文件摘要见下方 20261110 修订记录。
 - 6日原始种子、原生 DDL、45张重建表和35张受保护表清单未改；后续结构以事务内汇总块叠加，保留原停写、备份、目标库、依赖、ACL与序列保护检查。
 - PostgreSQL 18.6 本地隔离验证7组通过：来源正向语句逐条覆盖与唯一外层事务；完整首次重置；版本链初始化、唯一性及版本正数约束；再次重置清空业务并保留新结构；升级后注入失败回滚；漏建新字段阻断提交；漏建新索引阻断提交。故障后确认原表 OID、业务哨兵记录及受保护表数据恢复。
 - 正式回归入口：[sql/tests/verify_business_reset_pg18.py](tests/verify_business_reset_pg18.py)。只接受显式指定的本机隔离集群和匹配的数据目录，拒绝共享库目标。
 - 记录：[验证结果](../.trellis/tasks/11-09-business-reset-rollup/verification.json)。本次未执行线上及现有三个共享数据库的重置。
 - 隔离实例 PID `40320` 已正常关闭，子进程已退出，端口 `25435` 已释放。自动审批以 `blocked by policy` 拒绝了包含递归删除的清理命令，故 `C:/Users/User/.codex/tmp/sfjzcms-reset-rollup-20261109-e8ay_9nd/` 保留为已停止的测试目录，不参与交付部署。
+
+## 20261110 连接账号及目标库修订与验证
+
+- 按本次要求沿用数据库工具现有连接，移除固定应用角色存在性检查，以及补建表/序列时向该固定角色授权的两处语句。既有对象的所有者、原授权链恢复和事务保护继续保留。
+- 目标数据库由工具当前连接选择，移除固定目标库名检查；结果增加 `target_database` 返回实际执行库名。PostgreSQL 版本、编码、迁移标记、结构、共享函数及事务校验保留。隔离数据库测试工具的目标限制继续保留，只约束测试夹具，不约束交付 SQL。
+- 不改表结构、种子、清空范围或历史数据策略。执行前失败用 `ROLLBACK`；提交后的恢复仍须使用重置前的完整备份。
+- 当前完整 SQL SHA-256（UTF-8、无 BOM、LF）：`0dd3d4ccd080ef8f8a1930e255a0eccd81d38a666477a7b8821929a676cd4c68`。
+- 静态回归5项通过：`python -B -m unittest discover -s sql/tests -p test_business_reset_role_defaults.py -v`，覆盖无固定目标库名、固定角色依赖、既有授权恢复、单一事务、前置检查顺序和文档摘要一致性。与修改前版本比对，种子清单、清空范围、授权捕获、结构升级及最终校验块均未改变。
+- 本次未连接数据库执行 SQL，未重跑隔离 PostgreSQL 回归，未启动后台进程。上方历史数据库验证结果不代表本次修订已在目标库执行。
