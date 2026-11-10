@@ -30,6 +30,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="processValue"      column="process_value"       />
         <result property="planStartDate"     column="plan_start_date"     />
         <result property="planFinishDate"    column="plan_finish_date"    />
+        <result property="planStartText"     column="plan_start_text"     />
+        <result property="planFinishText"    column="plan_finish_text"    />
         <result property="witnessPlanStatus" column="witness_plan_status" />
         <result property="workArea"          column="work_area"           />
         <result property="delFlag"           column="del_flag"            />
@@ -49,7 +51,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <sql id="selectDispatchPlanDetailVo">
         <bind name="planDetailSource" value="'dispatch'"/>
         select detail_id, plan_id, job_no, coalesce(nullif(product_type, ''), (select a.product_type from sf_supervision_agreement a where a.factory_job_no_capacity=sf_dispatch_plan_detail.job_no and a.del_flag='0'), '') as product_type, production_line, process_name, process_value,
-               plan_start_date, plan_finish_date, witness_plan_status,
+               plan_start_date, plan_finish_date, plan_start_text, plan_finish_text, witness_plan_status,
                work_area, del_flag, create_by, create_time, update_by, update_time, remark
         from sf_dispatch_plan_detail
     </sql>
@@ -186,6 +188,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                     OR work_area like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                     OR to_char(CAST(plan_start_date AS timestamp), 'YYYY-MM-DD') like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                     OR to_char(CAST(plan_finish_date AS timestamp), 'YYYY-MM-DD') like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR plan_start_text like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR plan_finish_text like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                 )
             </if>
             <include refid="com.liangyu.system.mapper.PlanDetailFilterSql.predicates"/>
@@ -197,7 +201,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <include refid="detailWhere"/>
         <choose>
             <when test="params.detailOrderColumn != null"><include refid="com.liangyu.system.mapper.PlanDetailFilterSql.ordering"/></when>
-            <otherwise>order by plan_start_date asc NULLS FIRST, plan_finish_date asc NULLS FIRST, detail_id asc NULLS FIRST</otherwise>
+            <otherwise>order by plan_start_date asc NULLS LAST, plan_finish_date asc NULLS LAST, detail_id asc NULLS FIRST</otherwise>
         </choose>
     </select>
 
@@ -228,13 +232,13 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <insert id="insertDispatchPlanDetail" parameterType="com.liangyu.system.domain.SfDispatchPlanDetail" useGeneratedKeys="true" keyProperty="detailId" keyColumn="detail_id">
         insert into sf_dispatch_plan_detail(
             plan_id, job_no, product_type, production_line, process_name, process_value, plan_start_date,
-            plan_finish_date, witness_plan_status, work_area, del_flag,
+            plan_finish_date, plan_start_text, plan_finish_text, witness_plan_status, work_area, del_flag,
             <if test="remark != null">remark,</if>
             <if test="createBy != null and createBy != ''">create_by,</if>
             create_time, update_time
         ) values (
             #{planId}, #{jobNo}, #{productType}, #{productionLine}, #{processName}, #{processValue}, #{planStartDate},
-            #{planFinishDate}, CAST(#{witnessPlanStatus} AS text),
+            #{planFinishDate}, COALESCE(#{planStartText}, ''), COALESCE(#{planFinishText}, ''), CAST(#{witnessPlanStatus} AS text),
             #{workArea}, '0',
             <if test="remark != null">#{remark},</if>
             <if test="createBy != null and createBy != ''">#{createBy},</if>
@@ -252,6 +256,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             process_value = #{processValue},
             plan_start_date = #{planStartDate},
             plan_finish_date = #{planFinishDate},
+            plan_start_text = COALESCE(#{planStartText}, ''),
+            plan_finish_text = COALESCE(#{planFinishText}, ''),
             witness_plan_status = CAST(#{witnessPlanStatus} AS text),
             work_area = #{workArea},
             <if test="remark != null">remark = #{remark},</if>

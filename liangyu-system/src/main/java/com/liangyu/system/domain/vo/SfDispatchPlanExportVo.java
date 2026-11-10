@@ -52,6 +52,12 @@ public class SfDispatchPlanExportVo
     @Excel(name = "计划完工日期", dateFormat = "yyyy-MM-dd")
     private Date planFinishDate;
 
+    @Excel(name = "计划开始原文")
+    private String planStartText;
+
+    @Excel(name = "计划完工原文")
+    private String planFinishText;
+
     @Excel(name = "厂内见证计划状态")
     private String witnessPlanStatus;
 

@@ -7,7 +7,6 @@ import com.liangyu.common.annotation.Excel.Type;
 import com.liangyu.common.config.serializer.FlexibleDateDeserializer;
 import com.liangyu.common.core.domain.BaseEntity;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
 import tools.jackson.databind.annotation.JsonDeserialize;
@@ -18,7 +17,8 @@ import tools.jackson.databind.annotation.JsonDeserialize;
  * 功能职责：承载工号、产品类型、部件、工序、计划日期、监造标识、见证计划状态和执行工区。
  * 输入：Excel 导入行、复制草稿明细、明细查询条件和明细编辑表单。
  * 输出：制造作业计划明细列表、详情和导出 Excel 行数据。
- * 约束：计划开始和完工日期必须是合法日期，且完工日期不得早于开始日期。
+ * 约束：工序和计划日期均选填；两个日期都有值时完工日期不得早于开始日期，
+ *       导入单元格不是日期时原样保存到对应原文字段。
  *
  * @author codex
  */
@@ -52,7 +52,6 @@ public class SfDispatchPlanDetail extends BaseEntity
 
     /** 工序 */
     @Excel(name = "工序名称", importAliases = {"工序"})
-    @NotBlank(message = "工序不能为空")
     @Size(max = 100, message = "工序名称长度不能超过100个字符")
     private String processName;
 
@@ -62,14 +61,22 @@ public class SfDispatchPlanDetail extends BaseEntity
     /** 计划开始日期 */
     @Excel(name = "计划开始日期", dateFormat = "yyyy-MM-dd")
     @JsonDeserialize(using = FlexibleDateDeserializer.class)
-    @NotNull(message = "计划开始日期不能为空")
     private Date planStartDate;
 
     /** 计划完工日期 */
     @Excel(name = "计划完工日期", dateFormat = "yyyy-MM-dd")
     @JsonDeserialize(using = FlexibleDateDeserializer.class)
-    @NotNull(message = "计划完工日期不能为空")
     private Date planFinishDate;
+
+    /** 计划开始原文，保存导入单元格中无法识别为日期的文字。 */
+    @Excel(name = "计划开始原文")
+    @Size(max = 100, message = "计划开始原文长度不能超过100个字符")
+    private String planStartText;
+
+    /** 计划完工原文，保存导入单元格中无法识别为日期的文字（如“已完工”）。 */
+    @Excel(name = "计划完工原文")
+    @Size(max = 100, message = "计划完工原文长度不能超过100个字符")
+    private String planFinishText;
 
     /** 厂内见证计划状态 */
     @Excel(name = "厂内见证计划状态", type = Type.EXPORT)

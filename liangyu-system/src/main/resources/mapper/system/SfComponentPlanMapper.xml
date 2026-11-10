@@ -236,10 +236,10 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <include refid="selectComponentPlanDetailVo"/>
         where plan_id = #{planId}
           and job_no = #{jobNo}
-          and ref_drawing_no = #{refDrawingNo}
           and component_name = #{componentName}
           and process_name = #{processName}
-          and start_date = #{startDate}
+        <!-- 三项口径下同键可能同时存在已删与有效记录，优先命中有效记录以免误恢复。 -->
+        order by (del_flag = '0') desc, detail_id desc
         limit 1
     </select>
 

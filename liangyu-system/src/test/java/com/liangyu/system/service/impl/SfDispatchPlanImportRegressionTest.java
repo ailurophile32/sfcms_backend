@@ -103,6 +103,32 @@ class SfDispatchPlanImportRegressionTest
     }
 
     @Test
+    void importKeepsNonDateTextAndAllowsBlankProcessAndDates() throws Exception
+    {
+        useDictionary(List.of(item("总装", "P001", "0")));
+        try (XSSFWorkbook workbook = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream())
+        {
+            Sheet sheet = workbook.createSheet("11月");
+            writeImportSheet(sheet, "J-TEXT", "");
+            sheet.getRow(1).getCell(2).setCellValue("");
+            sheet.getRow(1).getCell(3).setCellValue("已完工");
+            workbook.write(out);
+
+            Map<String, Object> result = service.importDispatchPlan(new MockMultipartFile("file", "dispatch.xlsx",
+                "application/octet-stream", out.toByteArray()), "2026-11", "测试", "tester");
+
+            assertEquals(false, result.get("failed"));
+            ArgumentCaptor<SfDispatchPlanDetail> detail = ArgumentCaptor.forClass(SfDispatchPlanDetail.class);
+            verify(mapper).insertDispatchPlanDetail(detail.capture());
+            assertEquals("", detail.getValue().getProcessName());
+            assertNull(detail.getValue().getPlanStartDate());
+            assertNull(detail.getValue().getPlanFinishDate());
+            assertEquals("", detail.getValue().getPlanStartText());
+            assertEquals("已完工", detail.getValue().getPlanFinishText());
+        }
+    }
+
+    @Test
     void saveStillAcceptsStoredCode()
     {
         useDictionary(List.of(item("总装", "P001", "0")));

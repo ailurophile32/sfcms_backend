@@ -211,7 +211,7 @@ class SysTableConfigurationServiceImplTest
         SysTableFormDefaultItem item = new SysTableFormDefaultItem();
         item.setColumnKey("productType");
         item.setAddVisible("1");
-        item.setAddOrder(9);
+        item.setAddOrder(11);
         item.setAddRequired("1");
         item.setAddRegionKey("manufacturing-plan-detail");
         item.setAddComponent("input");
@@ -220,7 +220,7 @@ class SysTableConfigurationServiceImplTest
         addProps.put("maxLength", 64);
         item.setAddProps(addProps);
         item.setEditVisible("0");
-        item.setEditOrder(9);
+        item.setEditOrder(11);
         item.setEditRequired("0");
         item.setEditRegionKey("manufacturing-plan-detail");
         item.setEditComponent("input");

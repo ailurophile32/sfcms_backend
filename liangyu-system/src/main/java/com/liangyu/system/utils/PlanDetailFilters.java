@@ -20,7 +20,8 @@ public final class PlanDetailFilters
 
     private static final Set<String> COMMON = Set.of("jobNo", "productType", "processName", "workArea",
         "remark", "createTime", "updateTime");
-    private static final Set<String> DISPATCH = Set.of("productionLine", "planStartDate", "planFinishDate", "witnessPlanStatus");
+    private static final Set<String> DISPATCH = Set.of("productionLine", "planStartDate", "planFinishDate",
+        "planStartText", "planFinishText", "witnessPlanStatus");
     private static final Set<String> COMPONENT = Set.of("refDrawingNo", "componentName", "startDate", "finishDate");
 
     /** 验证候选列或排序列确实属于当前明细表，禁止辅助列及另一模块的字段。 */

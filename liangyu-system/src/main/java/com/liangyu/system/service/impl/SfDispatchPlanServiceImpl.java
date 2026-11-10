@@ -268,9 +268,9 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
     {
         Map<String, String> comments = new LinkedHashMap<>();
         comments.put("jobNo", "必填，填写制造作业计划对应工号。");
-        comments.put("processName", "必填，仅可填写系统维护的作业计划工序。");
-        comments.put("planStartDate", "必填，填写日期格式 yyyy-MM-dd。");
-        comments.put("planFinishDate", "必填，填写日期格式 yyyy-MM-dd，且不能早于计划开始日期。");
+        comments.put("processName", "选填，仅可填写系统维护的作业计划工序。");
+        comments.put("planStartDate", "选填，填写日期格式 yyyy-MM-dd；非日期文字原样保存为计划开始原文。");
+        comments.put("planFinishDate", "选填，填写日期格式 yyyy-MM-dd，且不能早于计划开始日期；非日期文字（如“已完工”）原样保存为计划完工原文。");
         comments.put("workArea", "仅可填写系统维护的工区；空白时不绑定执行工区。");
         return comments;
     }
@@ -865,6 +865,10 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
             detail -> formatDate(detail.getPlanStartDate(), "yyyy-MM-dd")));
         registry.put("planFinishDate", registeredColumn("planFinishDate", "计划完工日期", 240,
             detail -> formatDate(detail.getPlanFinishDate(), "yyyy-MM-dd")));
+        registry.put("planStartText", registeredColumn("planStartText", "计划开始原文", 140,
+            SfDispatchPlanDetail::getPlanStartText));
+        registry.put("planFinishText", registeredColumn("planFinishText", "计划完工原文", 140,
+            SfDispatchPlanDetail::getPlanFinishText));
         registry.put("witnessPlanStatus", registeredColumn("witnessPlanStatus", "见证状态", 120,
             detail -> witnessPlanStatusLabel(detail.getWitnessPlanStatus())));
         registry.put("workArea", registeredColumn("workArea", "工区", 140,
@@ -954,6 +958,8 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
             case "processName" -> comparingCurrentView(SfDispatchPlanDetail::getProcessName, String::compareTo, descending);
             case "planStartDate" -> comparingCurrentView(SfDispatchPlanDetail::getPlanStartDate, Date::compareTo, descending);
             case "planFinishDate" -> comparingCurrentView(SfDispatchPlanDetail::getPlanFinishDate, Date::compareTo, descending);
+            case "planStartText" -> comparingCurrentView(SfDispatchPlanDetail::getPlanStartText, String::compareTo, descending);
+            case "planFinishText" -> comparingCurrentView(SfDispatchPlanDetail::getPlanFinishText, String::compareTo, descending);
             case "witnessPlanStatus" -> comparingCurrentView(SfDispatchPlanDetail::getWitnessPlanStatus,
                 Integer::compareTo, descending);
             case "workArea" -> comparingCurrentView(SfDispatchPlanDetail::getWorkArea, String::compareTo, descending);
@@ -1129,6 +1135,8 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
                 row.setProcessName(detail.getProcessName());
                 row.setPlanStartDate(detail.getPlanStartDate());
                 row.setPlanFinishDate(detail.getPlanFinishDate());
+                row.setPlanStartText(detail.getPlanStartText());
+                row.setPlanFinishText(detail.getPlanFinishText());
                 row.setWitnessPlanStatus(witnessPlanStatusLabel(detail.getWitnessPlanStatus()));
                 row.setWorkArea(workAreaLabels.getOrDefault(detail.getWorkArea(), detail.getWorkArea()));
                 rows.add(row);
@@ -1639,13 +1647,14 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         detail.setProductType(readText(row, header.get("productType")));
         detail.setProductionLine(readText(row, header.get("productionLine")));
         detail.setProcessName(readText(row, header.get("processName")));
+        // 调度会原表常在日期列填“已完工”等文字，识别不了日期时保留原文而不是整行失败。
         try
         {
             detail.setPlanStartDate(readDate(row, header.get("planStartDate"), "计划开始日期"));
         }
         catch (ServiceException e)
         {
-            result.addError("planStartDate", header.get("planStartDate"), e.getMessage());
+            detail.setPlanStartText(readText(row, header.get("planStartDate")));
         }
         try
         {
@@ -1653,7 +1662,7 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         }
         catch (ServiceException e)
         {
-            result.addError("planFinishDate", header.get("planFinishDate"), e.getMessage());
+            detail.setPlanFinishText(readText(row, header.get("planFinishDate")));
         }
         try
         {
@@ -1692,21 +1701,17 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         {
             result.addError("jobNo", header.get("jobNo"), "项目工号不能为空");
         }
-        if (StringUtils.isBlank(detail.getProcessName()))
-        {
-            result.addError("processName", header.get("processName"), "工序不能为空");
-        }
         if (StringUtils.isBlank(detail.getProductionLine()))
             result.addError("productionLine", header.get("productionLine"), "部件名称不能为空");
         if (StringUtils.isBlank(detail.getWorkArea()) && !result.hasError(header.get("workArea")))
             result.addError("workArea", header.get("workArea"), "工区不能为空");
-        if (detail.getPlanStartDate() == null && !result.hasError(header.get("planStartDate")))
+        if (detail.getPlanStartText().length() > 100)
         {
-            result.addError("planStartDate", header.get("planStartDate"), "计划开始日期不能为空");
+            result.addError("planStartDate", header.get("planStartDate"), "计划开始原文长度不能超过100个字符");
         }
-        if (detail.getPlanFinishDate() == null && !result.hasError(header.get("planFinishDate")))
+        if (detail.getPlanFinishText().length() > 100)
         {
-            result.addError("planFinishDate", header.get("planFinishDate"), "计划完工日期不能为空");
+            result.addError("planFinishDate", header.get("planFinishDate"), "计划完工原文长度不能超过100个字符");
         }
         if (detail.getPlanStartDate() != null && detail.getPlanFinishDate() != null
             && detail.getPlanFinishDate().before(detail.getPlanStartDate()))
@@ -1794,6 +1799,8 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         detail.setProductionLine(StringUtils.trimToNull(detail.getProductionLine()));
         detail.setProcessName(StringUtils.trimToEmpty(detail.getProcessName()));
         detail.setProcessValue(StringUtils.trimToEmpty(detail.getProcessValue()));
+        detail.setPlanStartText(StringUtils.trimToEmpty(detail.getPlanStartText()));
+        detail.setPlanFinishText(StringUtils.trimToEmpty(detail.getPlanFinishText()));
         detail.setWorkArea(StringUtils.trimToNull(detail.getWorkArea()));
     }
 
@@ -1803,23 +1810,20 @@ public class SfDispatchPlanServiceImpl implements ISfDispatchPlanService
         {
             throw new ServiceException("项目工号不能为空");
         }
-        if (StringUtils.isBlank(detail.getProcessName()))
+        if (detail.getPlanStartText().length() > 100)
         {
-            throw new ServiceException("工序不能为空");
+            throw new ServiceException("计划开始原文长度不能超过100个字符");
         }
-        if (detail.getPlanStartDate() == null)
+        if (detail.getPlanFinishText().length() > 100)
         {
-            throw new ServiceException("计划开始日期不能为空");
-        }
-        if (detail.getPlanFinishDate() == null)
-        {
-            throw new ServiceException("计划完工日期不能为空");
+            throw new ServiceException("计划完工原文长度不能超过100个字符");
         }
         if (SfDispatchPlanWitnessStatus.fromCode(detail.getWitnessPlanStatus()) == null)
         {
             throw new ServiceException("厂内见证计划状态只能选择“-”或“已创建”");
         }
-        if (detail.getPlanFinishDate().before(detail.getPlanStartDate()))
+        if (detail.getPlanStartDate() != null && detail.getPlanFinishDate() != null
+            && detail.getPlanFinishDate().before(detail.getPlanStartDate()))
         {
             throw new ServiceException("计划完工日期不能早于计划开始日期");
         }
