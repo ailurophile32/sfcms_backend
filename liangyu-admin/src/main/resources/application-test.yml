@@ -19,7 +19,7 @@ spring:
         druid:
             # 主库数据源
             master:
-                url: jdbc:postgresql://${SFJ_PG_HOST:47.113.184.171}:${SFJ_PG_PORT:5432}/${SFJ_PG_DATABASE:sfjzcms_test}?currentSchema=public&sslmode=${SFJ_PG_SSLMODE:disable}&ApplicationName=sfjzcms&connectTimeout=10&tcpKeepAlive=true
+                url: jdbc:postgresql://${SFJ_PG_HOST:localhost}:${SFJ_PG_PORT:5432}/${SFJ_PG_DATABASE:sfjzcms}?currentSchema=public&sslmode=${SFJ_PG_SSLMODE:disable}&ApplicationName=sfjzcms&connectTimeout=10&tcpKeepAlive=true
                 username: ${BASE_DB_USERNAME:postgres}
                 password: ${BASE_DB_PASSWORD:liangyukeji}
             # 从库数据源
