@@ -211,4 +211,26 @@
         from sf_dqt_upload_record
         where process_status = #{pendingStatus} and del_flag = '0'
     </select>
+
+    <!-- 监造协议台账 supervisors 存“/”分隔的 userId，需按完整 token 匹配，避免 1 命中 12。 -->
+    <select id="selectSupervisorProjectOptions" resultType="java.util.LinkedHashMap">
+        select a.project_name AS "projectName",
+               string_agg(distinct a.factory_job_no_capacity, '、') AS "jobNos"
+        from sf_supervision_agreement a
+        where a.del_flag = '0'
+          and exists (
+              select 1
+              from unnest(string_to_array(a.supervisors, '/')) s(user_id)
+              where btrim(s.user_id) = CAST(#{supervisorUserId} AS text)
+          )
+          <if test="keyword != null and keyword != ''">
+              and (
+                  a.project_name like (CAST('%' AS text) || CAST(#{keyword} AS text) || CAST('%' AS text))
+                  or a.factory_job_no_capacity like (CAST('%' AS text) || CAST(#{keyword} AS text) || CAST('%' AS text))
+              )
+          </if>
+        group by a.project_name
+        order by max(a.agreement_id) desc
+        LIMIT #{pageSize} OFFSET #{offset}
+    </select>
 </mapper>

@@ -1,6 +1,7 @@
 package com.liangyu.system.service;
 
 import java.util.List;
+import java.util.Map;
 import com.liangyu.system.domain.SfDqtUploadRecord;
 import com.liangyu.system.domain.SfWorkContact;
 import com.liangyu.system.domain.vo.SfDqtUploadIgnoreRequest;
@@ -52,6 +53,15 @@ public interface ISfDqtUploadRecordService
     /** 分页查询人工关联既有联系单可选择的厂内项目工号。 */
     List<SfWorkContact> selectLinkJobOptions(String filter, String keyword, String selectedValue, Integer pageNum,
             Integer pageSize);
+
+    /**
+     * 查询来源项目名称候选。
+     * 输入：当前用户、处理权限、可选上传记录ID、搜索词和分页参数。
+     * 输出：监理在监造协议台账中关联的项目名称及工号。
+     * 约束：仅处理专员编辑他人记录时按原上传人取候选；候选仅作输入提示，来源项目名称仍允许自由填写。
+     */
+    List<Map<String, Object>> selectSupervisorProjectOptions(Long currentUserId, boolean handler, Long uploadId,
+            String keyword, Integer pageNum, Integer pageSize);
 
     /** 将待处理上传记录关联到既有工作联系单，不复制字段且不推进流程。 */
     void linkExistingContact(Long uploadId, Integer expectedRevision,

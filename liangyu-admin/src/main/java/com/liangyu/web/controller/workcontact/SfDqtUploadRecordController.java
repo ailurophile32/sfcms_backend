@@ -88,6 +88,18 @@ public class SfDqtUploadRecordController extends BaseController
         return success(SfDqtUploadDisplayStatus.options());
     }
 
+    /** 查询当前监理（专员编辑时为原上传人）在监造协议台账中关联的项目名称候选。 */
+    @PreAuthorize("@ss.hasAnyPermi('workContact:dqtUpload:add,workContact:dqtUpload:edit,workContact:dqtUpload:handle')")
+    @GetMapping("/projectOptions")
+    public AjaxResult projectOptions(@RequestParam(required = false) Long uploadId,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) Integer pageNum,
+            @RequestParam(required = false) Integer pageSize)
+    {
+        return success(uploadRecordService.selectSupervisorProjectOptions(getUserId(), canHandle(), uploadId,
+                keyword, pageNum, pageSize));
+    }
+
     /** CMS 用户手工登记来源资料并生成待处理记录。 */
     @Log(title = "电气通上传记录", businessType = BusinessType.INSERT)
     @PreAuthorize("@ss.hasPermi('workContact:dqtUpload:add')")
