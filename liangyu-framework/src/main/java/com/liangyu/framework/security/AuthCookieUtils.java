@@ -8,7 +8,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
 
-/** 应用 JWT Cookie 的读写与同源保护；AUTH_USER 仅用于登录，不替代业务 JWT。 */
+/** 应用 JWT Cookie 的读写与同源保护；门户令牌由 NAUTHM 验证，不替代业务 JWT。 */
 public final class AuthCookieUtils
 {
     public static final String TOKEN_COOKIE = "AuthToken";
@@ -40,7 +40,7 @@ public final class AuthCookieUtils
         write(request, response, token, COOKIE_AGE);
     }
 
-    /** 退出或凭据失效时清除应用 Cookie，不删除由客户上游维护的 AUTH_USER。 */
+    /** 退出或凭据失效时仅清除应用 Cookie，不删除门户维护的 LtpaToken。 */
     public static void clearToken(HttpServletRequest request, HttpServletResponse response)
     {
         write(request, response, "", Duration.ZERO);

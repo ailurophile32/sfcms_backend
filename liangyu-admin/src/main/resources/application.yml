@@ -113,11 +113,6 @@ sfjz:
     # 临期/逾期提醒零点生效，夜间登记的推迟到当天此时刻发送；留空则立即发送
     due-reminder-send-time: "08:00"
 
-sso:
-  enabled: ${SSO_ENABLED:false}
-  # 客户上游负责可信 AUTH_USER；此地址只用于误访问 GET /login 时回到前端。
-  frontend-login-path: ${SSO_FRONTEND_LOGIN_PATH:/user/login}
-
 # MyBatis配置
 mybatis:
   # 搜索指定包别名
