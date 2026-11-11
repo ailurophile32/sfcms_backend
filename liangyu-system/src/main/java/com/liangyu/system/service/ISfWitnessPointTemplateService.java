@@ -27,6 +27,10 @@ public interface ISfWitnessPointTemplateService
      */
     Map<String, Object> selectWitnessPointTemplateMeta();
 
+    /** 产品类型按业务文本规则匹配；工序按菜单有效字典去重、搜索和分页，不回退到全量字典。 */
+    List<Map<String, Object>> selectProductProcessOptions(String productType, String keyword, Integer pageNum,
+            Integer pageSize, String selectedValue);
+
     /**
      * 下载与导入解析共用 schema 的 Excel 模板。
      *

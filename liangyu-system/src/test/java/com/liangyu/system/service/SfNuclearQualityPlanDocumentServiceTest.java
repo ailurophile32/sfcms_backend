@@ -1,0 +1,338 @@
+package com.liangyu.system.service;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONObject;
+import com.liangyu.common.config.LiangYuConfig;
+import com.liangyu.common.core.domain.entity.SysDept;
+import com.liangyu.common.core.domain.entity.SysUser;
+import com.liangyu.common.exception.ServiceException;
+import com.liangyu.system.domain.SfNuclearQualityPlan;
+import com.liangyu.system.domain.SysWorkflowInstance;
+import com.liangyu.system.enums.BusinessFormKey;
+import com.liangyu.system.mapper.SfNuclearQualityPlanMapper;
+import com.liangyu.system.mapper.SysUserMapper;
+import com.liangyu.system.service.impl.SfNuclearQualityPlanServiceImpl;
+import com.liangyu.system.utils.NuclearQualityPlanCoverWord;
+import com.liangyu.system.utils.NuclearQualityPlanWorkflowSignatures;
+import com.liangyu.system.utils.NuclearQualityPlanWorkflowSignaturesTest;
+import java.awt.Color;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import javax.imageio.ImageIO;
+import org.apache.poi.util.Units;
+import org.apache.poi.xwpf.usermodel.Document;
+import org.apache.poi.xwpf.usermodel.XWPFDocument;
+import org.apache.poi.xwpf.usermodel.XWPFTable;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockMultipartFile;
+
+class SfNuclearQualityPlanDocumentServiceTest
+{
+    @TempDir Path temporary;
+    private final ISfNuclearQualityPlanService plans = mock(ISfNuclearQualityPlanService.class);
+    private final SfNuclearQualityPlanMapper mapper = mock(SfNuclearQualityPlanMapper.class);
+    private final ISysWorkflowInstanceService workflow = mock(ISysWorkflowInstanceService.class);
+    private final SysUserMapper users = mock(SysUserMapper.class);
+    private final SysUserSignatureService signatures = mock(SysUserSignatureService.class);
+    private SfNuclearQualityPlanDocumentService service;
+    private SfNuclearQualityPlan current;
+    private Path source;
+    private String originalProfile;
+
+    @BeforeEach void setup() throws Exception
+    {
+        originalProfile = LiangYuConfig.getProfile(); new LiangYuConfig().setProfile(temporary.toString());
+        Files.createDirectories(temporary.resolve("upload"));
+        source = temporary.resolve("upload/source.doc"); Files.write(source, template(false));
+        service = new SfNuclearQualityPlanDocumentService(plans, mapper, workflow, users, signatures);
+        current = plan(12L, "B", 0, 112L);
+        current.setFormJson("{\"data\":{\"planTitle\":\"已编辑的质量计划\",\"internalFileNo\":\"Q0.933.9999\",\"modificationObservation\":\"本版说明\"},\"modRows\":[{\"rev\":\"A\",\"scope\":\"历史说明\"},{\"rev\":\"B\"}]}");
+        current.setAttachmentJson("[{\"kind\":\"import\",\"templateType\":0,\"fileName\":\"/profile/upload/source.doc\"}]");
+        when(mapper.selectNuclearQualityPlanById(12L)).thenReturn(current);
+        SysWorkflowInstance instance = instance(112L, 12L); when(workflow.selectWorkflowInstanceById(112L)).thenReturn(instance);
+        when(workflow.selectWorkflowTaskHistory(anyLong())).thenReturn(List.of());
+        when(workflow.selectWorkflowLogsByInstanceId(112L)).thenReturn(List.of(
+                NuclearQualityPlanWorkflowSignaturesTest.log(1, NuclearQualityPlanWorkflowSignatures.PREPARATION, 1, 1),
+                NuclearQualityPlanWorkflowSignaturesTest.log(2, NuclearQualityPlanWorkflowSignatures.REVIEW, 2, 2),
+                NuclearQualityPlanWorkflowSignaturesTest.log(3, NuclearQualityPlanWorkflowSignatures.APPROVAL, 3, 3),
+                NuclearQualityPlanWorkflowSignaturesTest.log(4, NuclearQualityPlanWorkflowSignatures.COUNTERSIGN, 4, 4),
+                NuclearQualityPlanWorkflowSignaturesTest.log(5, NuclearQualityPlanWorkflowSignatures.COUNTERSIGN, 4, 4)));
+        for (long id = 1; id <= 5; id++)
+        {
+            SysUser user = new SysUser(); user.setUserId(id); user.setUserName("account" + id); user.setNickName("签名人员" + id);
+            SysDept dept = new SysDept(); dept.setDeptName("质控部"); user.setDept(dept); user.setSignatureFileName(id + ".png");
+            when(users.selectUserById(id)).thenReturn(user);
+            Path image = temporary.resolve(id + ".png"); Files.write(image, image((int) id));
+            when(signatures.resolveStoredSignature(id + ".png")).thenReturn(image);
+        }
+    }
+
+    @AfterEach void restoreProfile() { new LiangYuConfig().setProfile(originalProfile); }
+
+    @ParameterizedTest @ValueSource(ints = {0, 1, 2, 4, 5})
+    void onlyNormallyCompletedBusinessAndInstanceCanPrint(int status)
+    {
+        current.setStatus(status);
+        assertFalse(service.check(12L, 8L, "user").allowed());
+        assertThrows(ServiceException.class, () -> service.exportDocument(12L, 8L, "user", new MockHttpServletResponse()));
+        verify(plans, times(2)).checkNuclearQualityPlanReadAccess(12L, 8L, "user");
+    }
+
+    @Test void rechecksInstanceCompletionAndReadAccess()
+    {
+        when(workflow.selectWorkflowInstanceById(112L)).thenReturn(instance(112L, 99L));
+        assertFalse(service.check(12L, 8L, "user").allowed());
+        doThrow(new ServiceException("没有查看权限")).when(plans).checkNuclearQualityPlanReadAccess(12L, 8L, "user");
+        assertThrows(ServiceException.class, () -> service.check(12L, 8L, "user"));
+    }
+
+    @Test void missingSourceTraversalAndBinaryDocAreExplicitlyRejected() throws Exception
+    {
+        current.setAttachmentJson("[]");
+        assertTrue(service.check(12L, 8L, "user").reason().contains("未保存导入源文件"));
+        current.setAttachmentJson("[{\"kind\":\"import\",\"fileName\":\"/profile/upload/../outside.docx\"}]");
+        assertFalse(service.check(12L, 8L, "user").allowed());
+        current.setAttachmentJson("[{\"kind\":\"import\",\"fileName\":\"/profile/upload/source.doc\"}]");
+        Files.write(source, new byte[] {(byte)0xd0,(byte)0xcf,0x11,(byte)0xe0,(byte)0xa1,(byte)0xb1,0x1a,(byte)0xe1,0,0,0,0,0,0,0,0});
+        assertTrue(service.check(12L, 8L, "user").reason().contains("旧版二进制 DOC"));
+    }
+
+    @Test void cgnExportsDynamicVersionsOwnDatesAndMissingHistoryWarningsWithoutChangingSource() throws Exception
+    {
+        byte[] original = Files.readAllBytes(source);
+        var check = service.check(12L, 8L, "user");
+        assertTrue(check.allowed()); assertTrue(check.warnings().stream().anyMatch(w -> w.contains("版本 A")));
+        MockHttpServletResponse response = new MockHttpServletResponse(); service.exportDocument(12L, 8L, "user", response);
+        assertTrue(response.getHeader("Content-Disposition").contains(".docx"));
+        try (XWPFDocument document = new XWPFDocument(new ByteArrayInputStream(response.getContentAsByteArray())))
+        {
+            XWPFTable table = document.getTables().get(0);
+            assertEquals("B", table.getRow(0).getCell(0).getText()); assertEquals("2026-11-12", table.getRow(0).getCell(1).getText());
+            assertEquals("A", table.getRow(1).getCell(0).getText()); assertEquals("", table.getRow(1).getCell(1).getText());
+            assertEquals("历史说明", table.getRow(1).getCell(6).getText());
+            assertEquals(2, table.getRow(0).getCell(4).getParagraphs().stream().mapToInt(p -> p.getRuns().stream().mapToInt(r -> r.getEmbeddedPictures().size()).sum()).sum());
+            String xml = document.getDocument().xmlText();
+            assertTrue(xml.contains("已编辑的质量计划")); assertTrue(xml.contains("Q0.933.9999"));
+            assertFalse(xml.contains("文件修改记录")); assertFalse(xml.contains("后续正文机密")); assertFalse(xml.contains("旧签名"));
+            assertFalse(document.getAllPictures().isEmpty());
+        }
+        assertArrayEquals(original, Files.readAllBytes(source));
+        verify(mapper, never()).updateNuclearQualityPlan(any());
+    }
+
+    @Test void historicalSignaturesUseTheirOwnInstanceAndMissingImageDoesNotBlock() throws Exception
+    {
+        current.setPreviousPlanId(11L);
+        SfNuclearQualityPlan old = plan(11L, "A", 0, 111L); old.setVersionRootId(12L);
+        old.setFormJson("{\"data\":{\"modificationObservation\":\"旧版说明\"}}");
+        when(mapper.selectNuclearQualityPlanById(11L)).thenReturn(old);
+        when(workflow.selectWorkflowInstanceById(111L)).thenReturn(instance(111L, 11L));
+        var oldLog = NuclearQualityPlanWorkflowSignaturesTest.log(2, NuclearQualityPlanWorkflowSignatures.APPROVAL, 3, 1);
+        oldLog.setOperateTime(java.util.Date.from(java.time.Instant.parse("2024-01-02T00:00:00Z")));
+        when(workflow.selectWorkflowLogsByInstanceId(111L)).thenReturn(List.of(oldLog));
+        when(signatures.resolveStoredSignature("2.png")).thenReturn(null);
+        var check = service.check(12L, 8L, "user"); assertTrue(check.allowed());
+        assertTrue(check.warnings().stream().anyMatch(w -> w.contains("签名人员2") && w.contains("电子签名缺失")));
+        var response = new MockHttpServletResponse(); service.exportDocument(12L, 8L, "user", response);
+        try (var document = new XWPFDocument(new ByteArrayInputStream(response.getContentAsByteArray())))
+        { assertEquals("2024-01-02", document.getTables().get(0).getRow(1).getCell(1).getText()); }
+    }
+
+    @Test void cnncFillsHeaderBodyAndCountersignersAndExcludesOriginalBody() throws Exception
+    {
+        Files.write(source, template(true)); current.setTemplateType(1);
+        current.setAttachmentJson("[{\"kind\":\"import\",\"templateType\":1,\"fileName\":\"/profile/upload/source.doc\"}]");
+        current.setFormJson("{\"data\":{\"planTitle\":\"新中核标题\",\"fileNo\":\"FILE-99\",\"qualityPlanNo\":\"PLAN-99\",\"tableInternalNo\":\"INTERNAL-88\"},\"revisionRows\":[{\"rev\":\"B\"}]}");
+        var response = new MockHttpServletResponse(); service.exportDocument(12L, 8L, "user", response);
+        try (var document = new XWPFDocument(new ByteArrayInputStream(response.getContentAsByteArray())))
+        {
+            assertTrue(document.getHeaderList().get(0).getText().contains("FILE-99"));
+            String xml = document.getDocument().xmlText();
+            assertTrue(xml.contains("新中核标题")); assertTrue(xml.contains("PLAN-99")); assertTrue(xml.contains("INTERNAL-88"));
+            assertFalse(xml.contains("后续正文机密")); assertFalse(xml.contains("旧签名"));
+            assertTrue(document.getTables().get(0).getRows().stream().anyMatch(r -> r.getTableCells().stream().anyMatch(c -> c.getText().equals("质控部"))));
+            var currentRow = document.getTables().get(0).getRows().stream().filter(r -> r.getTableCells().size() == 8 && r.getCell(0).getText().equals("B")).findFirst().orElseThrow();
+            assertEquals(8, currentRow.getCell(3).getParagraphs().get(0).getRuns().get(0).getFontSize());
+        }
+    }
+
+    @Test void oldCgnHeaderPollutionDoesNotLoseActualBodyRevisionHistory() throws Exception
+    {
+        current.setPreviousPlanId(11L);
+        current.setFormJson("{\"data\":{\"coverRev\":\"B\"},\"modRows\":[{\"rev\":\"A\"},{\"rev\":\"B\"}]}");
+        SfNuclearQualityPlan old = plan(11L, "日期Date", 0, 111L); old.setVersionRootId(12L);
+        old.setFormJson("{\"data\":{\"coverRev\":\"A\",\"qualityPlanRev\":\"日期Date\"}}");
+        when(mapper.selectNuclearQualityPlanById(11L)).thenReturn(old);
+        when(workflow.selectWorkflowInstanceById(111L)).thenReturn(instance(111L, 11L));
+        when(workflow.selectWorkflowLogsByInstanceId(111L)).thenReturn(List.of(
+                NuclearQualityPlanWorkflowSignaturesTest.log(9, NuclearQualityPlanWorkflowSignatures.APPROVAL, 3, 3)));
+        var check = service.check(12L, 8L, "user");
+        assertTrue(check.allowed());
+        assertFalse(check.warnings().stream().anyMatch(warning -> warning.contains("未找到对应历史版本")));
+    }
+
+    @Test void versionRowCountIsNotLimitedByTemplatePlaceholders() throws Exception
+    {
+        var revisions = new java.util.ArrayList<NuclearQualityPlanCoverWord.Revision>();
+        for (int i = 16; i >= 1; i--) revisions.add(new NuclearQualityPlanCoverWord.Revision("V" + i, "", "说明" + i, Map.of()));
+        byte[] generated = NuclearQualityPlanCoverWord.generate(template(false), false, JSON.parseObject("{\"planTitle\":\"动态行\",\"internalFileNo\":\"Q001\"}"), revisions, List.of());
+        try (var document = new XWPFDocument(new ByteArrayInputStream(generated)))
+        {
+            var rows = document.getTables().get(0).getRows();
+            assertEquals("V16", rows.get(0).getCell(0).getText());
+            assertEquals("V1", rows.get(15).getCell(0).getText());
+            assertEquals(21, rows.size());
+            assertFalse(document.getDocument().xmlText().contains("文件修改记录"));
+        }
+    }
+
+    @Test void numberedPlaceholdersAndRepeatedMetadataAreSkippedButPartialBusinessRowsStillFail() throws Exception
+    {
+        var importer = new SfNuclearQualityPlanServiceImpl();
+        try (var document = new XWPFDocument())
+        {
+            var table = document.createTable(); table.removeRow(0);
+            row(table, "制造工序Process", "转子加工");
+            row(table, "序号SL.No", "工序描述Procedure Description", "适用文件Applicable Document", "", "", "通知点", "", "", "", "", "");
+            row(table, "1", "正常工序", "", "", "", "W", "", "", "", "", "");
+            row(table, "2", "", "", "", "", "", "", "", "", "", "");
+            row(table, "", "", "工号Job No.", "");
+            var bytes = new ByteArrayOutputStream(); document.write(bytes);
+            var file = new MockMultipartFile("file", "模板.doc", "application/octet-stream", bytes.toByteArray());
+            assertEquals(1, importer.importCgnProcessRows(file).getIntValue("total"));
+            row(table, "", "必须校验缺少序号", "", "", "", "", "", "", "", "", "");
+            bytes.reset(); document.write(bytes);
+            var invalid = new MockMultipartFile("file", "模板.docx", "application/octet-stream", bytes.toByteArray());
+            assertTrue(assertThrows(ServiceException.class, () -> importer.importCgnProcessRows(invalid)).getMessage().contains("序号不能为空"));
+        }
+    }
+
+    @Test void externalRelationshipsAreNotPassedThroughToDownloadedWord() throws Exception
+    {
+        var output = new ByteArrayOutputStream();
+        try (var input = new java.util.zip.ZipInputStream(new ByteArrayInputStream(template(false)));
+             var zip = new java.util.zip.ZipOutputStream(output))
+        {
+            java.util.zip.ZipEntry entry;
+            while ((entry = input.getNextEntry()) != null)
+            { zip.putNextEntry(new java.util.zip.ZipEntry(entry.getName())); input.transferTo(zip); zip.closeEntry(); }
+            zip.putNextEntry(new java.util.zip.ZipEntry("word/_rels/unsafe.xml.rels"));
+            zip.write(("<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"image\" TargetMode=\"External\" Target=\"https://example.invalid/image.png\"/></Relationships>").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            zip.closeEntry();
+        }
+        assertTrue(assertThrows(ServiceException.class, () -> NuclearQualityPlanCoverWord.validateSource(output.toByteArray())).getMessage().contains("外部链接"));
+    }
+
+    @Test @EnabledIfSystemProperty(named = "nuclear.cover.templateDir", matches = ".+")
+    void providedTemplatesProduceInspectableCoversAndImportCoverFields() throws Exception
+    {
+        Path directory = Path.of(System.getProperty("nuclear.cover.templateDir"));
+        Path output = Path.of("target/nuclear-cover-evidence"); Files.createDirectories(output);
+        for (boolean cnnc : List.of(false, true))
+        {
+            Path input = directory.resolve(cnnc ? "中核导入模板.docx" : "广核导入模板.doc");
+            byte[] bytes = Files.readAllBytes(input); Files.write(source, bytes); current.setTemplateType(cnnc ? 1 : 0);
+            var multipart = new MockMultipartFile("file", input.getFileName().toString(), "application/octet-stream", bytes);
+            var importer = new SfNuclearQualityPlanServiceImpl();
+            var imported = cnnc ? importer.importCnncProcessRows(multipart) : importer.importCgnProcessRows(multipart);
+            current.setAttachmentJson("[{\"kind\":\"import\",\"fileName\":\"/profile/upload/source.doc\"}]");
+            JSONObject root = JSON.parseObject(current.getFormJson());
+            JSONObject data = root.getJSONObject("data");
+            data.putAll(imported.getJSONObject("data"));
+            data.put("planTitle", cnnc ? "中核封面字段验证" : "广核封面字段验证");
+            data.put("fileNo", "FILE-VERIFIED"); data.put("qualityPlanNo", "PLAN-VERIFIED"); data.put("tableInternalNo", "Q0.933.8888");
+            if (cnnc) root.put("revisionRows", JSON.parseArray("[{\"rev\":\"A\"},{\"rev\":\"B\"}]"));
+            current.setFormJson(root.toJSONString());
+            var response = new MockHttpServletResponse(); service.exportDocument(12L, 8L, "user", response);
+            Files.write(output.resolve(cnnc ? "cnnc-cover.docx" : "cgn-cover.docx"), response.getContentAsByteArray());
+            try (var document = new XWPFDocument(new ByteArrayInputStream(response.getContentAsByteArray())))
+            { assertFalse(document.getDocument().xmlText().contains(cnnc ? "质量计划目录" : "文件修改记录")); }
+            // 实际扩展名为 .doc 的 OOXML 同样走 DOCX 解析；普通封面参数不能依赖页面默认值。
+            if (cnnc)
+            {
+                assertEquals("FYY31891Z07C01A04GN", imported.getJSONObject("data").getString("fileNo"));
+                assertEquals("Q0.933.0526", imported.getJSONObject("data").getString("tableInternalNo"));
+            }
+            else
+            {
+                assertEquals("1300MW等级发电机转子加工质量计划", imported.getJSONObject("data").getString("planTitle"));
+            }
+        }
+    }
+
+    private static SfNuclearQualityPlan plan(long id, String revision, int template, long instance)
+    {
+        SfNuclearQualityPlan plan = new SfNuclearQualityPlan(); plan.setPlanId(id); plan.setVersionRootId(12L);
+        plan.setRevision(revision); plan.setTemplateType(template); plan.setStatus(3); plan.setWorkflowInstanceId(instance); plan.setPlanNo("PLAN-1");
+        return plan;
+    }
+
+    private static SysWorkflowInstance instance(long id, long plan)
+    {
+        var instance = NuclearQualityPlanWorkflowSignaturesTest.instance(); instance.setInstanceId(id); instance.setInstanceStatus(1);
+        instance.setBusinessId(plan); instance.setFormKey(BusinessFormKey.NUCLEAR_QUALITY_PLAN.code()); return instance;
+    }
+
+    private static byte[] image(int color) throws Exception
+    {
+        BufferedImage image = new BufferedImage(120, 40, BufferedImage.TYPE_INT_RGB);
+        var graphics = image.createGraphics(); graphics.setColor(Color.WHITE); graphics.fillRect(0, 0, 120, 40);
+        graphics.setColor(new Color(color * 30, 30, 30)); graphics.drawString("Signer " + color, 3, 25); graphics.dispose();
+        var output = new ByteArrayOutputStream(); ImageIO.write(image, "png", output); return output.toByteArray();
+    }
+
+    private static byte[] template(boolean cnnc) throws Exception
+    {
+        try (var document = new XWPFDocument())
+        {
+            XWPFTable table = document.createTable(); table.removeRow(0);
+            if (cnnc)
+            {
+                row(table, "质量计划编号：", "旧编号", "流水号*：", "旧流水"); row(table, "制造单号：", "OLD", "图号：", "OLD");
+                row(table, "适用机组：", "3号", "质保等级", "QR1"); row(table, "设备名称：", "OLD"); row(table, "零件名称：", "OLD");
+                row(table, "供应商：", "OLD"); row(table, "旧标题"); row(table, "编制单位：OLD");
+                row(table, "A1", "PRE", "旧签名", "旧日期", "旧签名", "旧日期", "旧签名", "旧日期");
+                row(table, "版次Rev.", "状态State", "编制Drafted", "日期Date", "审核Review", "日期Date", "批准Approved", "日期Date");
+                row(table, "会签单位：旧部门"); row(table, "部门Department", "签字Sign", "日期Date", "部门Department", "签字Sign", "日期Date");
+                row(table, "旧部门", "旧签名", "旧日期", "旧部门", "旧签名", "旧日期"); row(table, "*流水号：说明必须保留");
+                var paragraph = document.createParagraph(); paragraph.createRun().setText("内部编号OLD");
+                paragraph.getCTP().addNewPPr().addNewSectPr();
+                var header = document.createHeader(org.apache.poi.wp.usermodel.HeaderFooterType.DEFAULT);
+                header.createParagraph().createRun().setText("文件编号：OLD");
+            }
+            else
+            {
+                row(table, "A", "旧日期", "旧签名", "旧签名", "旧签名", "旧签名", "旧说明");
+                row(table, "版本Rev", "日期Date", "编写Drafted by", "校核Checked by", "审核Reviewed by", "批准Approved by", "修改-说明");
+                row(table, "旧标题"); row(table, "质量计划内部文件编号：OLD");
+                var logo = row(table, ""); logo.getCell(0).getParagraphs().get(0).createRun().addPicture(
+                        new ByteArrayInputStream(image(1)), Document.PICTURE_TYPE_PNG, "logo.png", Units.toEMU(100), Units.toEMU(30));
+                row(table, "产权声明必须保留"); row(table, "文件修改记录"); row(table, "后续正文机密");
+                document.createParagraph().getCTP().addNewPPr().addNewSectPr();
+            }
+            document.createParagraph().createRun().setText("后续正文机密");
+            var output = new ByteArrayOutputStream(); document.write(output); return output.toByteArray();
+        }
+    }
+
+    private static org.apache.poi.xwpf.usermodel.XWPFTableRow row(XWPFTable table, String... values)
+    {
+        var row = table.insertNewTableRow(table.getNumberOfRows());
+        for (String value : values) row.createCell().setText(value);
+        return row;
+    }
+}

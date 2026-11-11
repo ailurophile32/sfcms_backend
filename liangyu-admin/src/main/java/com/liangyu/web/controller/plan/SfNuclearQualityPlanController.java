@@ -17,6 +17,7 @@ import com.liangyu.system.domain.SfNuclearQualityPlan;
 import com.liangyu.system.domain.vo.SfNuclearQualityPlanUpgradeRequest;
 import com.liangyu.system.domain.vo.SfNuclearQualityPlanCurrentViewExportRequest;
 import com.liangyu.system.service.ISfNuclearQualityPlanService;
+import com.liangyu.system.service.SfNuclearQualityPlanDocumentService;
 import com.liangyu.system.utils.SfNuclearQualityPlanOrderBy;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -40,6 +41,26 @@ import java.util.List;
 @RequestMapping("/planManagement/nuclearQualityPlan")
 public class SfNuclearQualityPlanController extends BaseController
 {
+    @Autowired
+    private SfNuclearQualityPlanDocumentService documentService;
+
+    /** 封面预检与下载同时要求导出和原详情查看权限。 */
+    @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:export') and (@ss.hasPermi('planManagement:nuclearQualityPlan:query') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).NUCLEAR_QUALITY_PLAN.code()))")
+    @GetMapping("/{planId}/cover-word/check")
+    public AjaxResult checkCoverWord(@PathVariable Long planId)
+    {
+        return success(documentService.check(planId, getUserId(), getUsername()));
+    }
+
+    /** 下载前复验已保存数据与流程状态，不保存或推进业务。 */
+    @Log(title = "核电质量计划封面", businessType = BusinessType.EXPORT)
+    @PreAuthorize("@ss.hasPermi('planManagement:nuclearQualityPlan:export') and (@ss.hasPermi('planManagement:nuclearQualityPlan:query') or @workflowDynamicPermissionService.hasWorkflowViewPermission(T(com.liangyu.system.enums.BusinessFormKey).NUCLEAR_QUALITY_PLAN.code()))")
+    @GetMapping("/{planId}/cover-word")
+    public void exportCoverWord(@PathVariable Long planId, HttpServletResponse response)
+    {
+        documentService.exportDocument(planId, getUserId(), getUsername(), response);
+    }
+
     @Autowired
     private ISfNuclearQualityPlanService planService;
 

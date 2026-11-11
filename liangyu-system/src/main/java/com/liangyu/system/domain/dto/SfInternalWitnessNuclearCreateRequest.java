@@ -16,4 +16,7 @@ public class SfInternalWitnessNuclearCreateRequest
     private List<String> sourceRowKeys;
 
     private List<String> jobNos;
+
+    /** 第二步勾选的预览候选标识；null 兼容旧入口，不传客户端日期和业务快照。 */
+    private List<String> selectedCandidateKeys;
 }

@@ -46,6 +46,7 @@ import org.apache.poi.xwpf.usermodel.XWPFRun;
 import org.apache.poi.xwpf.usermodel.XWPFTable;
 import org.apache.poi.xwpf.usermodel.XWPFTableCell;
 import org.apache.poi.xwpf.usermodel.XWPFTableRow;
+import org.apache.poi.xwpf.usermodel.UnderlinePatterns;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -138,8 +139,8 @@ public class SfQualityMonitorReleaseDocumentService
                 while (!target.getRuns().isEmpty()) target.removeRun(target.getRuns().size() - 1);
                 for (XWPFRun run : source.getRuns()) target.createRun().getCTR().set(run.getCTR());
             }
-            fillSignatures(main.getRow(13).getCell(0), "装箱监装结论：" + text(data.getString("monitorConclusion")), signers);
-            fillSignatures(main.getRow(21).getCell(0), "装车监装结论1：", signers);
+            fillSignatures(main.getRow(13).getCell(0), "装箱监装结论：" + text(data.getString("monitorConclusion")), signers, true);
+            fillSignatures(main.getRow(21).getCell(0), "装车监装结论1：", signers, false);
             setCell(main.getRow(22).getCell(1), "");
             setCell(main.getRow(23).getCell(1), "");
             XWPFTable boxes = document.getTables().get(1);
@@ -256,7 +257,9 @@ public class SfQualityMonitorReleaseDocumentService
             throw invalid("设备监装放行单模板结构不匹配");
     }
 
-    private void fillSignatures(XWPFTableCell cell, String conclusion, List<Signer> signers) throws Exception
+    /** 装车区签名和日期槽位留空，装箱区写入签名及实际审批办理日期。 */
+    private void fillSignatures(XWPFTableCell cell, String conclusion, List<Signer> signers,
+            boolean writeSignature) throws Exception
     {
         // 原模板依次是结论、左右并排签字、左右并排日期；只替换槽位，不能重建成上下布局。
         if (cell.getParagraphs().size() != 3) throw invalid("签字区域模板结构不匹配");
@@ -282,20 +285,38 @@ public class SfQualityMonitorReleaseDocumentService
         }
         XWPFRun pictureRun = clearSlotAfterLastColon(signature);
         XWPFRun dateRun = clearSlotAfterLastColon(date);
-        // 会签图片共用右侧空位；按参考图放大显示，原最小行高允许自然容纳图片，保持左右布局。
-        double totalWidth = signers.stream().mapToDouble(signer -> signer.width() * SIGNATURE_MAX_HEIGHT_PT / signer.height()).sum();
-        double widthScale = Math.min(1.0, SIGNATURE_MAX_WIDTH_PT / totalWidth);
-        for (Signer signer : signers)
+        if (writeSignature)
         {
-            double ratio = SIGNATURE_MAX_HEIGHT_PT / signer.height() * widthScale;
-            var picture = pictureRun.addPicture(new ByteArrayInputStream(signer.bytes()), Document.PICTURE_TYPE_PNG, "电子签名.png",
-                    Units.toEMU(signer.width() * ratio), Units.toEMU(signer.height() * ratio));
-            var properties = picture.getCTPicture().getNvPicPr().getCNvPicPr();
-            var locks = properties.isSetPicLocks() ? properties.getPicLocks() : properties.addNewPicLocks();
-            locks.setNoChangeAspect(true);
+            // 会签图片共用右侧空位；按参考图放大显示，原最小行高允许自然容纳图片，保持左右布局。
+            double totalWidth = signers.stream().mapToDouble(signer -> signer.width() * SIGNATURE_MAX_HEIGHT_PT / signer.height()).sum();
+            double widthScale = Math.min(1.0, SIGNATURE_MAX_WIDTH_PT / totalWidth);
+            for (Signer signer : signers)
+            {
+                double ratio = SIGNATURE_MAX_HEIGHT_PT / signer.height() * widthScale;
+                var picture = pictureRun.addPicture(new ByteArrayInputStream(signer.bytes()), Document.PICTURE_TYPE_PNG, "电子签名.png",
+                        Units.toEMU(signer.width() * ratio), Units.toEMU(signer.height() * ratio));
+                var properties = picture.getCTPicture().getNvPicPr().getCNvPicPr();
+                var locks = properties.isSetPicLocks() ? properties.getPicLocks() : properties.addNewPicLocks();
+                locks.setNoChangeAspect(true);
+            }
+            setRunText(dateRun, signers.stream().map(signer -> signer.date().toInstant().atZone(ZONE).toLocalDate().toString())
+                    .collect(java.util.stream.Collectors.joining(" / ")));
         }
-        setRunText(dateRun, signers.stream().map(signer -> signer.date().toInstant().atZone(ZONE).toLocalDate().toString())
-                .collect(java.util.stream.Collectors.joining(" / ")));
+        else
+        {
+            restoreBlankUnderline(signature, pictureRun);
+            restoreBlankUnderline(date, dateRun);
+        }
+    }
+
+    /** 复用左侧带下划线的空位宽度；不换行空格保证段尾空白也能显示下划线。 */
+    private void restoreBlankUnderline(XWPFParagraph paragraph, XWPFRun slot)
+    {
+        String blank = paragraph.getRuns().stream()
+                .filter(run -> run.getUnderline() == UnderlinePatterns.SINGLE && run.text().isBlank())
+                .map(XWPFRun::text).collect(java.util.stream.Collectors.joining());
+        // 首个值 run 可能含有标签末尾的冒号，追加空白时必须保留它。
+        setRunText(slot, slot.text() + blank.replace(' ', '\u00a0'));
     }
 
     /** 保留标签、前导空格、字体和段落属性，仅清空最右侧值槽位。 */

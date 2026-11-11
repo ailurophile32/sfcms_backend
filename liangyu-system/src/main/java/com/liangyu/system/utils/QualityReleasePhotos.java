@@ -29,17 +29,18 @@ public final class QualityReleasePhotos
     private QualityReleasePhotos() { }
 
     /** 临时区按稳定ID隔离并发上传；只存原图，关联仍随业务暂存/提交生效。 */
-    public static JSONObject upload(Long releaseId, String rowId, String drawing, String description,
+    public static JSONObject upload(Long releaseId, String rowId, String rowSequence, String drawing, String description,
             int sequence, MultipartFile file)
     {
         scope(releaseId, rowId);
         if (sequence < 1 || sequence > 1_000_000) throw new ServiceException("图片序号不合法");
-        if (drawing != null && drawing.length() > 500 || description != null && description.length() > 500)
+        if (rowSequence != null && rowSequence.length() > 500
+                || drawing != null && drawing.length() > 500 || description != null && description.length() > 500)
             throw new ServiceException("图片命名字段长度不能超过500个字符");
         try
         {
             Path directory = directory(tempRoot(), releaseId + "/" + rowId, null);
-            return PhotoAttachmentUtils.upload(file, directory, stem(drawing, description, sequence), false);
+            return PhotoAttachmentUtils.upload(file, directory, stem(rowSequence, drawing, description, sequence), false);
         }
         catch (ServiceException exception) { throw exception; }
         catch (Exception exception) { throw new ServiceException("图片上传失败，请检查文件格式或重试"); }
@@ -53,16 +54,12 @@ public final class QualityReleasePhotos
             throw new IllegalStateException("图片整理必须在业务事务内完成");
         String document = documentName(releaseNo);
         Map<String, JSONObject> previous = new HashMap<>();
-        Map<Path, String> owners = new HashMap<>();
         for (int i = 0; i < oldRows.size(); i++)
         {
             JSONObject old = oldRows.getJSONObject(i);
             previous.put(old.getString("rowId"), old);
-            if (old.getString("photoDirectory") != null)
-                for (JSONObject photo : photos(old).toJavaList(JSONObject.class))
-                    owners.put(formalPath(releaseNo, old, photo), photo.getString("uid"));
         }
-        FileBatch batch = new FileBatch(releaseId);
+        FileBatch batch = new FileBatch();
         Set<String> assigned = new HashSet<>(), retainedUids = new HashSet<>();
         try
         {
@@ -73,14 +70,13 @@ public final class QualityReleasePhotos
                 scope(releaseId, rowId);
                 JSONObject old = previous.get(rowId);
                 String binding = allocateDirectory(document, row, old, assigned);
-                // 曾移除但保留的原件或人工文件不能被新编号覆盖，改用新的同名业务目录。
-                if (hasUnownedTarget(binding, row, owners)) binding = allocateDirectory(document, row, null, assigned);
                 row.put("photoDirectory", binding);
                 directory(root(), binding, batch.createdDirectories);
                 Map<String, JSONObject> saved = new HashMap<>();
                 if (old != null)
                     for (JSONObject photo : photos(old).toJavaList(JSONObject.class)) saved.put(photo.getString("uid"), photo);
                 JSONArray clean = new JSONArray(), incoming = photos(row);
+                int nextSequence = 1;
                 for (int j = 0; j < incoming.size(); j++)
                 {
                     if (!(incoming.get(j) instanceof JSONObject photo)) throw new ServiceException("图片格式不正确");
@@ -96,26 +92,35 @@ public final class QualityReleasePhotos
                         source = resolve(releaseNo, old, persisted);
                     }
                     else source = resolveTemporary(releaseId, rowId, photo);
-                    String extension = source.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".png") ? ".png" : ".jpg";
-                    String name = stem(row.getString("partDrawingNo"), row.getString("description"), j + 1) + extension;
-                    Path target = root().resolve(binding).resolve(name);
-                    // 先准备所有原件副本再安装：同目录重新编号时，源路径可能互相交换。
-                    if (!source.equals(target) || !source.getFileName().toString().equals(name))
-                        batch.prepare(source, target, owners);
-                    batch.targets.add(target);
                     JSONObject canonical = new JSONObject(persisted == null ? photo : persisted);
+                    // 旧照片只信数据库快照，字段编辑、删除或重排不能触发旧文件改名。
+                    if (persisted == null)
+                    {
+                        String extension = source.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".png") ? ".png" : ".jpg";
+                        Path target;
+                        String name;
+                        do
+                        {
+                            if (nextSequence > 1_000_000) throw new ServiceException("图片编号已用尽，请新建装箱明细行");
+                            name = stem(row.getString("sequence"), row.getString("partDrawingNo"),
+                                    row.getString("description"), nextSequence++) + extension;
+                            target = root().resolve(binding).resolve(name);
+                        }
+                        while (Files.exists(target) || batch.targets.contains(target));
+                        batch.prepare(source, target);
+                        canonical.put("name", name);
+                        canonical.put("originalFilename", name);
+                        canonical.put("fileName", PREFIX + binding + "/" + name);
+                    }
                     canonical.remove("thumbnailFileName");
                     canonical.remove("previewFileName");
                     canonical.remove("url");
-                    canonical.put("name", name);
-                    canonical.put("originalFilename", name);
-                    canonical.put("fileName", PREFIX + binding + "/" + name);
                     canonical.put("size", Files.size(source));
                     clean.add(canonical);
                 }
                 row.put("photos", clean);
             }
-            batch.install(retainedUids);
+            batch.install();
             return rows;
         }
         catch (IOException exception) { throw new ServiceException("图片整理失败，请重试"); }
@@ -127,7 +132,7 @@ public final class QualityReleasePhotos
         return realFile(root(), formalPath(releaseNo, row, photo));
     }
 
-    /** 取消行位置前缀，使用服务端分配的后缀区分同名明细。 */
+    /** 已保存目录保留原名，尚未分配目录时使用包含原序号的新规则。 */
     public static String folderName(JSONObject row)
     {
         String binding = row.getString("photoDirectory");
@@ -181,58 +186,40 @@ public final class QualityReleasePhotos
         catch (IOException exception) { throw new ServiceException("图片打包失败，请重试"); }
     }
 
-    /** 一批文件替换：准备全部副本和受信目标备份，失败逆序恢复，成功只清理本次替换原件。 */
+    /** 只安装新图片；原件保留到事务提交，回滚仅移除本批新文件。 */
     private static final class FileBatch implements TransactionSynchronization
     {
-        private final Long releaseId;
         private final Path work = tempRoot().resolve("work").resolve(UUID.randomUUID().toString());
         private final List<Path> createdDirectories = new ArrayList<>();
         private final List<Replacement> replacements = new ArrayList<>();
         private final Set<Path> targets = new HashSet<>();
 
-        private FileBatch(Long releaseId)
+        private FileBatch()
         {
-            this.releaseId = releaseId;
             TransactionSynchronizationManager.registerSynchronization(this);
         }
 
-        /** 只可覆盖旧数据库快照确认归本单据的文件；准备阶段不修改正式原件。 */
-        private void prepare(Path source, Path target, Map<Path, String> owners) throws IOException
+        private void prepare(Path source, Path target) throws IOException
         {
             Files.createDirectories(work);
-            Path oldTarget = Files.exists(target) ? realFile(root(), target) : null;
-            if (oldTarget != null && !owners.containsKey(oldTarget))
-                throw new ServiceException("目标图片已存在且不属于当前明细，不能覆盖");
             Path staged = work.resolve(replacements.size() + ".new");
-            Path backup = work.resolve(replacements.size() + ".old");
-            Replacement change = new Replacement(source, target, staged, oldTarget, backup,
-                    oldTarget == null ? null : owners.get(oldTarget));
+            Replacement change = new Replacement(source, target, staged);
             replacements.add(change);
+            targets.add(target);
             Files.copy(source, staged);
-            if (oldTarget != null) Files.copy(oldTarget, backup);
         }
 
-        /** 全部副本准备就绪后安装；只有已备份且受信的目标允许覆盖。 */
-        private void install(Set<String> retainedUids) throws IOException
+        /** 不覆盖任何目标，即使预检后有文件抢占名称也应失败并回滚。 */
+        private void install() throws IOException
         {
             for (Replacement change : replacements)
             {
-                change.preserveBackup = change.oldUid != null && !retainedUids.contains(change.oldUid);
-                if (change.oldTarget == null)
-                {
-                    Files.move(change.staged, change.target);
-                    change.installed = true;
-                }
-                else
-                {
-                    // 已备份的目标即使替换失败，也要通过备份恢复，不能依赖文件系统失败后的残留状态。
-                    change.installed = true;
-                    Files.move(change.staged, change.target, StandardCopyOption.REPLACE_EXISTING);
-                }
+                Files.move(change.staged, change.target);
+                change.installed = true;
             }
         }
 
-        /** 按数据库事务结果恢复文件或清理本批副本，异常时保留恢复所需备份。 */
+        /** 清理失败保留临时区；不触碰已保存图片和已移除关联的原件。 */
         @Override
         public void afterCompletion(int status)
         {
@@ -244,33 +231,19 @@ public final class QualityReleasePhotos
                 try
                 {
                     if (status == STATUS_ROLLED_BACK && change.installed)
-                    {
                         Files.deleteIfExists(change.target);
-                        if (change.oldTarget != null) Files.move(change.backup, change.oldTarget);
-                    }
                     if (status == STATUS_COMMITTED)
                     {
-                        if (change.preserveBackup)
-                        {
-                            // 保持移除关联仍保留原件：编号复用时，将已移除照片的备份移入内部保留区。
-                            Path retained = tempRoot().resolve("retained").resolve(releaseId.toString()).resolve(work.getFileName());
-                            Files.createDirectories(retained);
-                            Files.move(change.backup, retained.resolve(change.oldUid + "_" + change.oldTarget.getFileName()));
-                        }
-                        if (!targets.contains(change.source))
-                        {
-                            Files.deleteIfExists(change.source);
-                            deleteEmpty(change.source.getParent());
-                        }
+                        Files.deleteIfExists(change.source);
+                        deleteEmpty(change.source.getParent());
                     }
                 }
                 catch (IOException exception)
                 {
                     restored = false;
-                    LOG.error("质量放行图片事务文件处理失败，保留备份：{}", work, exception);
+                    LOG.error("质量放行图片事务文件处理失败，保留临时区：{}", work, exception);
                 }
             }
-            // 恢复失败保留工作区，不能继续删除可能仅存的原件备份。
             if (restored)
             {
                 try
@@ -289,25 +262,23 @@ public final class QualityReleasePhotos
         }
     }
 
-    /** installed区分准备失败与实际写入后的回滚，保留目标原来的大小写拼写。 */
+    /** installed 区分准备失败与实际安装，回滚不能删除未由本批创建的文件。 */
     private static final class Replacement
     {
-        private final Path source, target, staged, oldTarget, backup;
-        private final String oldUid;
-        private boolean installed, preserveBackup;
+        private final Path source, target, staged;
+        private boolean installed;
 
-        private Replacement(Path source, Path target, Path staged, Path oldTarget, Path backup, String oldUid)
+        private Replacement(Path source, Path target, Path staged)
         {
             this.source = source; this.target = target; this.staged = staged;
-            this.oldTarget = oldTarget; this.backup = backup; this.oldUid = oldUid;
         }
     }
 
-    /** 绑定只从旧数据库快照继承；新增和改名分配未占用目录，避免覆盖其它行和旧照片。 */
+    /** 绑定只从旧数据库快照继承且不随字段编辑改名；新行分配未占用目录。 */
     private static String allocateDirectory(String document, JSONObject row, JSONObject old, Set<String> assigned)
     {
         String base = folderBase(row);
-        if (old != null && base.equals(folderBase(old)) && old.getString("photoDirectory") != null)
+        if (old != null && old.getString("photoDirectory") != null)
         {
             String binding = old.getString("photoDirectory");
             validateBinding(document, binding);
@@ -330,29 +301,15 @@ public final class QualityReleasePhotos
         return result;
     }
 
-    /** 预检重新编号是否占用未关联原件，存在冲突时让整行切换到未占用目录。 */
-    private static boolean hasUnownedTarget(String binding, JSONObject row, Map<Path, String> owners)
-    {
-        JSONArray images = photos(row);
-        for (int i = 0; i < images.size(); i++)
-        {
-            if (!(images.get(i) instanceof JSONObject image)) throw new ServiceException("图片格式不正确");
-            String source = image.getString("fileName");
-            String extension = source != null && source.toLowerCase(Locale.ROOT).endsWith(".png") ? ".png" : ".jpg";
-            Path target = root().resolve(binding).resolve(stem(row.getString("partDrawingNo"), row.getString("description"), i + 1) + extension);
-            if (Files.exists(target) && !owners.containsKey(target)) return true;
-        }
-        return false;
-    }
-
     private static String folderBase(JSONObject row)
     {
-        return segment(row.getString("partDrawingNo"), "未填图号", 40) + "_" + segment(row.getString("description"), "未填品名", 40);
+        return segment(row.getString("sequence"), "未填序号", 40) + "_"
+                + segment(row.getString("partDrawingNo"), "未填图号", 40) + "_" + segment(row.getString("description"), "未填品名", 40);
     }
 
-    private static String stem(String drawing, String description, int sequence)
+    private static String stem(String rowSequence, String drawing, String description, int sequence)
     {
-        return segment(drawing, "未填图号", 40) + "_" + segment(description, "未填品名", 40)
+        return segment(rowSequence, "未填序号", 40) + "_" + segment(drawing, "未填图号", 40) + "_" + segment(description, "未填品名", 40)
                 + "_" + String.format(Locale.ROOT, "%03d", sequence);
     }
 

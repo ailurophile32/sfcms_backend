@@ -12,6 +12,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -66,6 +67,7 @@ import com.liangyu.system.service.ISfDictDataService;
 import com.liangyu.system.service.ISfWitnessPointTemplateService;
 import com.liangyu.system.service.ISysDictTypeService;
 import com.liangyu.system.utils.SfImportDictResolver;
+import com.liangyu.system.utils.OptionSearchUtils;
 
 /**
  * 见证点模板明细 Service 实现。
@@ -219,6 +221,56 @@ public class SfWitnessPointTemplateServiceImpl implements ISfWitnessPointTemplat
         meta.put("dictTypes", dictTypes);
         meta.put("options", options);
         return meta;
+    }
+
+    /** 复用协议候选的产品类型归一化口径，保留字典顺序且仅返回有效关联工序。 */
+    @Override
+    public List<Map<String, Object>> selectProductProcessOptions(String productType, String keyword, Integer pageNum,
+            Integer pageSize, String selectedValue)
+    {
+        String productKey = OptionSearchUtils.normalizeKeyword(productType);
+        if (productKey.isEmpty())
+        {
+            throw new ServiceException("产品类型不能为空");
+        }
+        Set<String> processValues = templateMapper.selectActiveTemplateProductTypes().stream()
+            .filter(stored -> productKey.equals(OptionSearchUtils.normalizeKeyword(stored)))
+            .distinct()
+            .flatMap(stored -> templateMapper.selectTemplatesByProductType(stored).stream())
+            .map(SfWitnessPointTemplate::getPlanProcessValue)
+            .filter(StringUtils::isNotBlank)
+            .collect(Collectors.toSet());
+        if (processValues.isEmpty())
+        {
+            return List.of();
+        }
+        String search = OptionSearchUtils.normalizeKeyword(keyword).toLowerCase(Locale.ROOT);
+        Set<String> seen = new HashSet<>();
+        int size = OptionSearchUtils.normalizePageSize(pageSize == null ? 50 : pageSize);
+        return templateMapper.selectWitnessPointTemplateMetaOptions(WITNESS_TEMPLATE_MENU_ID, List.of(PLAN_PROCESS_DICT))
+            .stream()
+            .filter(option -> processValues.contains(Objects.toString(option.get("dictValue"), "")))
+            .filter(option -> seen.add(Objects.toString(option.get("dictValue"), "")))
+            .map(option -> Map.<String, Object>of("label", Objects.toString(option.get("dictLabel"), ""),
+                "value", Objects.toString(option.get("dictValue"), "")))
+            .filter(option -> processSearchRank(option, search) < 3)
+            .sorted(Comparator.<Map<String, Object>>comparingInt(option -> option.get("value").equals(selectedValue) ? 0 : 1)
+                .thenComparingInt(option -> processSearchRank(option, search)))
+            .skip(OptionSearchUtils.pageOffset(pageNum, size))
+            .limit(size)
+            .toList();
+    }
+
+    /** 已选项之外依次显示完全、前缀和包含匹配，同级保持字典配置顺序。 */
+    private int processSearchRank(Map<String, Object> option, String search)
+    {
+        int rank = 3;
+        for (String key : List.of("label", "value"))
+        {
+            String text = OptionSearchUtils.normalizeKeyword(option.get(key).toString()).toLowerCase(Locale.ROOT);
+            rank = Math.min(rank, text.equals(search) ? 0 : text.startsWith(search) ? 1 : text.contains(search) ? 2 : 3);
+        }
+        return rank;
     }
 
     /**

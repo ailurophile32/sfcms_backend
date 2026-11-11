@@ -115,7 +115,7 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
 
     /** 上传只生成文件，不提前写入明细或推进流程。 */
     @Override
-    public JSONObject uploadPackingPhoto(Long releaseId, String rowId, String drawing, String description,
+    public JSONObject uploadPackingPhoto(Long releaseId, String rowId, String rowSequence, String drawing, String description,
             int sequence, MultipartFile file, Long userId)
     {
         SfQualityMonitorRelease current = requireExisting(releaseId);
@@ -123,7 +123,7 @@ public class SfQualityMonitorReleaseServiceImpl implements ISfQualityMonitorRele
         if (current.getWorkflowInstanceId() == null || isFinished(current)
                 || !SECTION_EXTERNAL_FILES.equals(currentSectionKey(current)))
             throw new ServiceException("仅当前质量放行节点办理人可上传图片");
-        return QualityReleasePhotos.upload(releaseId, rowId, drawing, description, sequence, file);
+        return QualityReleasePhotos.upload(releaseId, rowId, rowSequence, drawing, description, sequence, file);
     }
 
     /** 当前行只导出已暂存关联；与暂存共用单据行锁，避免传输期间文件重新编号。 */

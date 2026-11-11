@@ -1,9 +1,11 @@
 -- 上海电气监造 CMS：线上业务重置，PostgreSQL 18+，版本 20261106。
 -- 破坏性且可重复执行：每次删除/重建清单内业务表，回填业务字典和无人员绑定的流程草稿。
 -- 完整执行本文件；先停写、停止调度/邮件消费并完成备份。请阅读同名 .md 执行说明。
--- 只允许显式连接 sfjzcms；不建库、不连接来源库、不重置部门/用户/角色/Quartz。
+-- 目标库由执行工具当前连接选择，不限定库名；不建库、不切库、不重置部门/用户/角色/Quartz。
 -- 提交后的数据只能从备份恢复。任何失败都必须 ROLLBACK，禁止跳过失败语句继续执行。
 -- 20261109 汇总修订：同一事务内包含不合格重发、归档附件来源、工作联系单个人办理附件升级。
+-- 20261110 连接账号修订：不依赖固定应用角色；新补建对象沿用当前执行账号和默认权限。
+-- 20261110 目标选择修订：移除固定目标库名检查，保留既有安装和结构兼容性检查。
 BEGIN;
 SET LOCAL client_encoding = 'UTF8';
 SET LOCAL search_path = pg_catalog, public;
@@ -19,9 +21,6 @@ INSERT INTO reset_manifest VALUES ($reset_manifest${"version":"20261106","source
 DO $guard$
 DECLARE m jsonb; r record; key text; existing oid; source jsonb; actual jsonb;
 BEGIN
-    IF current_database() <> 'sfjzcms' THEN
-        RAISE EXCEPTION '目标库必须是显式连接的 sfjzcms，当前：%', current_database();
-    END IF;
     IF current_setting('server_version_num')::integer < 180000 OR current_setting('server_encoding') <> 'UTF8' THEN
         RAISE EXCEPTION '需要 PostgreSQL 18+ / UTF8';
     END IF;
@@ -35,9 +34,6 @@ BEGIN
     IF NOT EXISTS (SELECT 1 FROM sfjz_migration.state WHERE id=1 AND schema_version=1
                    AND source_database='sfjzcms_dev' AND data_verified) THEN
         RAISE EXCEPTION '既有 PostgreSQL 安装的迁移校验标记不完整';
-    END IF;
-    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='sfjzcms_app') THEN
-        RAISE EXCEPTION '缺少既有应用角色 sfjzcms_app，不自动创建或修改角色';
     END IF;
     FOR key IN SELECT jsonb_array_elements_text(m->'protected') LOOP
         IF to_regclass(format('public.%I',key)) IS NULL THEN
@@ -11679,7 +11675,7 @@ ALTER TABLE public.sys_workflow_task ADD COLUMN IF NOT EXISTS attachment_json te
 COMMENT ON COLUMN public.sys_workflow_task.attachment_json IS '本次任务办理附件元数据JSON';
 -- END followup_schema_20261109
 
--- 恢复重建表的原所有者与授权，包含上述新字段所属表。
+-- 恢复重建表的原所有者与授权，包含上述新字段所属表；原本不存在的对象沿用当前账号和默认权限。
 CREATE FUNCTION pg_temp.reset_restore_acl(target oid,kind text,owner_name name,wanted jsonb)
 RETURNS void LANGUAGE plpgsql AS $fn$
 DECLARE grant_row jsonb; remaining jsonb; pending jsonb; before_count integer; grantee text; char_kind "char";
@@ -11724,8 +11720,6 @@ BEGIN
         SELECT * INTO old FROM reset_object_acl WHERE kind='TABLE' AND object_name=t;
         IF FOUND THEN
             PERFORM pg_temp.reset_restore_acl(existing,'TABLE',old.owner_name,old.acl);
-        ELSE
-            EXECUTE format('GRANT SELECT,INSERT,UPDATE,DELETE ON TABLE %s TO sfjzcms_app',existing::regclass);
         END IF;
     END LOOP;
     FOR r IN SELECT * FROM jsonb_array_elements(m->'sequences') LOOP
@@ -11733,8 +11727,6 @@ BEGIN
         SELECT * INTO old FROM reset_object_acl WHERE kind='SEQUENCE' AND object_name=r->>'sequence_name';
         IF FOUND THEN
             PERFORM pg_temp.reset_restore_acl(existing,'SEQUENCE',old.owner_name,old.acl);
-        ELSE
-            EXECUTE format('GRANT USAGE,SELECT ON SEQUENCE %s TO sfjzcms_app',existing::regclass);
         END IF;
         SELECT h.next_id INTO next_id FROM reset_highwater h WHERE sequence_name=r->>'sequence_name';
         EXECUTE format('SELECT coalesce(max(%I),0)+1 FROM public.%I',r->>'column_name',r->>'table_name') INTO seed_max;
@@ -11873,7 +11865,8 @@ BEGIN
 END
 $verify_followups$;
 
-SELECT document->>'version' AS reset_version,document->>'exported_at' AS seed_exported_at,
+SELECT current_database() AS target_database,
+       document->>'version' AS reset_version,document->>'exported_at' AS seed_exported_at,
        document->'seed_counts' AS seed_counts,document->>'seed_sha256' AS seed_sha256,
        document->>'ddl_sha256' AS ddl_sha256 FROM reset_manifest;
 DROP FUNCTION pg_temp.reset_restore_acl(oid,text,name,jsonb);

@@ -36,6 +36,9 @@ public interface SysDeptMapper
      */
     public SysDept selectDeptById(Long deptId);
 
+    /** 按明确ID批量读取启用部门，供业务表格校验和名称快照使用；空集合不返回全表。 */
+    List<SysDept> selectActiveDeptsByIds(@Param("deptIds") List<Long> deptIds);
+
     /**
      * 根据ID查询所有子部门
      * 

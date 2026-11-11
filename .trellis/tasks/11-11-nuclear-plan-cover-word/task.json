@@ -1,0 +1,18 @@
+{
+  "id": "nuclear-plan-cover-word",
+  "name": "nuclear-plan-cover-word",
+  "title": "核电质量计划导入原件附件与动态版本封面 Word 导出",
+  "description": "按前端主 PRD 实施已确认的封面字段映射、流程签字与日期、版本记录及导入原件关联。",
+  "status": "in_progress",
+  "scope": "nuclear-quality-plan",
+  "priority": "P2",
+  "creator": "codex",
+  "assignee": "codex",
+  "createdAt": "2026-11-11",
+  "branch": null,
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "completedAt": null,
+  "notes": "两类真实C版汇总三版封面已实际下载并取得文件：中核C/B/A1，广核C/B/A。原件保存在用户F:/下载，前端验收目录留存副本、SHA256和95项通过的文件/流程对照断言；签名图片字节与对应办理人当前保存图片一致，日期与30条办理事实相符，活动后续正文已排除。HDT2既有签名是表格扫描图，按已确认范围保留。无LibreOffice，完整分页渲染未完成；历史入口/历史版单独打印、跨日不同人员及回退重办等UI边界仍未全部验证，保留in_progress。已有正文版次修复和HDT3/HDT4/HDT5/HDT5-1签名补齐未改动；前端57项、后端61项通过，全仓TS48处及策略4项既有失败保留。本轮没有业务代码改动、批改历史数据或启动服务，未提交推送部署。最新事实以前端 .scratch/nuclear-plan-cover-word/PRINT-ACCEPTANCE.md 为准。"
+}

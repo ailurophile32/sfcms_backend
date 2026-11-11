@@ -7,4 +7,7 @@ import lombok.Data;
 public class SfRcaInvitationRequest
 {
     private Long invitationVersion;
+
+    /** 分析业务批次 ID；历史批次兼容缺省为 0。 */
+    private Long invitationBatchId;
 }

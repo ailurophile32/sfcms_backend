@@ -98,6 +98,33 @@ class SfInternalWitnessPlanCurrentViewExportServiceTest
     }
 
     @Test
+    void currentViewExportsOriginalNuclearRevisionAndDashForOtherSources() throws Exception
+    {
+        var nuclear = plan(1L, "J-001", null); nuclear.setSourceType(0); nuclear.setSourcePlanId(7L);
+        var manual = plan(2L, "J-002", null); manual.setSourceType(2);
+        var missing = plan(3L, "J-003", null); missing.setSourceType(0); missing.setSourcePlanId(8L);
+        var source = new SfInternalWitnessPlan(); source.setSourcePlanId(7L); source.setNuclearPlanRevision("A");
+        when(mapper.selectInternalWitnessPlanList(any(SfInternalWitnessPlan.class))).thenReturn(List.of(nuclear, manual, missing));
+        when(mapper.selectNuclearPlanRevisions(List.of(7L, 8L))).thenReturn(List.of(source));
+        for (CurrentViewExportScope scope : CurrentViewExportScope.values())
+        {
+            var request = request(); request.setScope(scope); request.setPlanIds(List.of(1L, 2L, 3L));
+            request.getView().setColumns(columns("nuclearPlanRevision"));
+            var response = new MockHttpServletResponse();
+            service.exportCurrentView(response, request);
+            try (Workbook workbook = WorkbookFactory.create(new ByteArrayInputStream(response.getContentAsByteArray())))
+            {
+                var sheet = workbook.getSheetAt(0);
+                assertEquals("核电质量计划版本", sheet.getRow(0).getCell(0).getStringCellValue());
+                assertEquals("A", sheet.getRow(1).getCell(0).getStringCellValue());
+                assertEquals("-", sheet.getRow(2).getCell(0).getStringCellValue());
+                assertEquals("-", sheet.getRow(3).getCell(0).getStringCellValue());
+            }
+        }
+        verify(mapper, times(2)).selectNuclearPlanRevisions(List.of(7L, 8L));
+    }
+
+    @Test
     void sortsCurrentViewByPersistedCapacity() throws Exception
     {
         when(mapper.selectInternalWitnessPlanList(any(SfInternalWitnessPlan.class))).thenReturn(List.of(

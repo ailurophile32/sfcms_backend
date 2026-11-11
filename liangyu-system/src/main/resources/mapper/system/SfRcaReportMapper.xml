@@ -134,7 +134,7 @@
         from sf_rca_report r
         left join sys_workflow_instance i on i.instance_id = r.workflow_instance_id
             and i.del_flag = '0' and i.instance_status = 1
-        where r.del_flag = '0' and r.status = 2 and r.stage = 4
+        where r.del_flag = '0' and r.status = 2 and r.stage = 6
           <!-- 简化处理不创建流程实例，但已关闭且完成的单据同样允许沉淀到知识库。 -->
           and (i.instance_id is not null
                or (r.workflow_instance_id is null and r.form_json @> '{"simplified":1}'::jsonb))

@@ -26,6 +26,8 @@ import java.util.List;
 import javax.imageio.ImageIO;
 import org.apache.poi.xwpf.usermodel.XWPFDocument;
 import org.apache.poi.xwpf.usermodel.XWPFTable;
+import org.apache.poi.xwpf.usermodel.XWPFParagraph;
+import org.apache.poi.xwpf.usermodel.UnderlinePatterns;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -131,7 +133,7 @@ class SfQualityMonitorReleaseDocumentServiceTest
             for (int row : new int[] {13, 21})
             {
                 String content = main.getRow(row).getCell(0).getText();
-                assertTrue(content.contains("2026-11-09"));
+                assertEquals(row == 13, content.contains("2026-11-09"));
                 assertFalse(content.contains("/            "));
                 var cell = main.getRow(row).getCell(0);
                 var reference = template.getTables().get(0).getRow(row).getCell(0);
@@ -148,10 +150,15 @@ class SfQualityMonitorReleaseDocumentServiceTest
                 assertTrue(cell.getParagraphs().get(1).getText().contains("分/供应商人员（签字）"));
                 assertTrue(cell.getParagraphs().get(1).getText().contains("监装人2（签字）"));
                 assertFalse(cell.getParagraphs().get(1).getText().contains("日期"));
-                assertTrue(cell.getParagraphs().get(2).getText().contains("2026-11-09"));
-                assertEquals(1, main.getRow(row).getCell(0).getParagraphs().stream()
+                assertTrue(cell.getParagraphs().get(2).getText().contains("日期"));
+                assertEquals(row == 13, cell.getParagraphs().get(2).getText().contains("2026-11-09"));
+                assertEquals(row == 13 ? 1 : 0, main.getRow(row).getCell(0).getParagraphs().stream()
                         .flatMap(p -> p.getRuns().stream()).mapToInt(r -> r.getEmbeddedPictures().size()).sum());
             }
+            String loadingSignature = main.getRow(21).getCell(0).getParagraphs().get(1).getText();
+            assertTrue(loadingSignature.substring(loadingSignature.lastIndexOf("：") + 1).replace('\u00a0', ' ').isBlank(), "装车区监装人签名槽位留空");
+            String loadingDate = main.getRow(21).getCell(0).getParagraphs().get(2).getText();
+            assertTrue(loadingDate.substring(loadingDate.lastIndexOf("：") + 1).replace('\u00a0', ' ').isBlank(), "装车区监装人日期槽位留空");
             assertTrue(main.getRow(13).getCell(0).getText().contains("符合要求，准予放行"));
             assertEquals("", main.getRow(22).getCell(1).getText());
             assertEquals(2, result.getTables().get(1).getNumberOfRows());
@@ -173,6 +180,43 @@ class SfQualityMonitorReleaseDocumentServiceTest
     }
 
     @Test
+    void emptyLoadingSignatureAndDateUnderlinesMatchSupplierSlots() throws Exception
+    {
+        try (XWPFDocument document = new XWPFDocument(new ByteArrayInputStream(service.generateDocument(release))))
+        {
+            var loading = document.getTables().get(0).getRow(21).getCell(0);
+            for (int index : new int[] {1, 2})
+            {
+                XWPFParagraph paragraph = loading.getParagraphs().get(index);
+                String text = paragraph.getText();
+                int leftStart = text.indexOf("：") + 1;
+                int leftEnd = index == 1 ? text.indexOf("监装人") : text.lastIndexOf("日期");
+                String left = underlinedText(paragraph, leftStart, leftEnd);
+                String right = underlinedText(paragraph, text.lastIndexOf("：") + 1, text.length());
+                assertFalse(left.isEmpty());
+                assertEquals(left.length(), right.length(), "装车区右侧空白下划线应与左侧等长");
+                assertTrue(right.replace('\u00a0', ' ').isBlank(), "空白槽位不能包含示例值");
+                assertTrue(right.chars().allMatch(character -> character == '\u00a0'), "段尾空位必须保持可见下划线");
+            }
+        }
+    }
+
+    private String underlinedText(XWPFParagraph paragraph, int start, int end)
+    {
+        StringBuilder text = new StringBuilder();
+        int offset = 0;
+        for (var run : paragraph.getRuns())
+        {
+            String value = run.text();
+            int next = offset + value.length();
+            if (next > start && offset < end && run.getUnderline() == UnderlinePatterns.SINGLE)
+                text.append(value, Math.max(0, start - offset), Math.min(value.length(), end - offset));
+            offset = next;
+        }
+        return text.toString();
+    }
+
+    @Test
     void emptyItemsKeepOneBlankRow() throws Exception
     {
         JSONObject root = JSON.parseObject(release.getFormJson());
@@ -191,11 +235,19 @@ class SfQualityMonitorReleaseDocumentServiceTest
         addSignature(102L);
         tasks.add(task(31L, 102L, 5, 1)); tasks.forEach(t -> t.setSignMode(1));
         logs.get(0).setResultType(0); logs.add(log(31L, 102L, 5, 1));
+        logs.get(1).setOperateTime(Date.from(Instant.parse("2026-11-09T18:30:00Z")));
         try (XWPFDocument document = new XWPFDocument(new ByteArrayInputStream(service.generateDocument(release))))
         {
             assertEquals(3, document.getTables().get(0).getRow(13).getCell(0).getParagraphs().size());
             assertEquals(2, document.getTables().get(0).getRow(13).getCell(0).getParagraphs().stream()
                     .flatMap(p -> p.getRuns().stream()).mapToInt(r -> r.getEmbeddedPictures().size()).sum());
+            var loadingCell = document.getTables().get(0).getRow(21).getCell(0);
+            assertTrue(loadingCell.getParagraphs().stream().flatMap(p -> p.getRuns().stream())
+                    .allMatch(run -> run.getEmbeddedPictures().isEmpty()));
+            String loadingDate = loadingCell.getParagraphs().get(2).getText();
+            assertTrue(loadingDate.substring(loadingDate.lastIndexOf("：") + 1).replace('\u00a0', ' ').isBlank());
+            assertTrue(document.getTables().get(0).getRow(13).getCell(0).getParagraphs().get(2)
+                    .getText().contains("2026-11-09 / 2026-11-10"));
         }
     }
 
@@ -242,8 +294,19 @@ class SfQualityMonitorReleaseDocumentServiceTest
     {
         addSignature(102L);
         tasks.add(task(40L, 102L, 7, 1)); logs.add(log(40L, 102L, 7, 4));
+        logs.get(1).setOperateTime(Date.from(Instant.parse("2026-11-11T18:30:00Z")));
         instance.setInstanceStatus(1); instance.setCurrentNodeIndex(4);
-        service.generateDocument(release);
+        try (XWPFDocument document = new XWPFDocument(new ByteArrayInputStream(service.generateDocument(release))))
+        {
+            var loadingCell = document.getTables().get(0).getRow(21).getCell(0);
+            assertTrue(loadingCell.getParagraphs().stream().flatMap(p -> p.getRuns().stream())
+                    .allMatch(run -> run.getEmbeddedPictures().isEmpty()));
+            String loadingDate = loadingCell.getParagraphs().get(2).getText();
+            assertTrue(loadingDate.substring(loadingDate.lastIndexOf("：") + 1).replace('\u00a0', ' ').isBlank());
+            String packingDate = document.getTables().get(0).getRow(13).getCell(0).getParagraphs().get(2).getText();
+            assertTrue(packingDate.contains("2026-11-12"));
+            assertFalse(packingDate.contains("2026-11-09"));
+        }
         verify(users).selectUserById(102L); verify(users, never()).selectUserById(101L);
     }
 
@@ -320,6 +383,13 @@ class SfQualityMonitorReleaseDocumentServiceTest
                 for (int row : new int[] {13, 21})
                 {
                     var paragraph = document.getTables().get(0).getRow(row).getCell(0).getParagraphs().get(1);
+                    if (row == 21)
+                    {
+                        assertTrue(paragraph.getRuns().stream().allMatch(run -> run.getEmbeddedPictures().isEmpty()));
+                        String loadingDate = document.getTables().get(0).getRow(row).getCell(0).getParagraphs().get(2).getText();
+                        assertTrue(loadingDate.substring(loadingDate.lastIndexOf("：") + 1).replace('\u00a0', ' ').isBlank());
+                        continue;
+                    }
                     var picture = paragraph.getRuns().stream().flatMap(run -> run.getEmbeddedPictures().stream()).findFirst().orElseThrow();
                     var extent = picture.getCTPicture().getSpPr().getXfrm().getExt();
                     assertEquals((double) size[0] / size[1], (double) extent.getCx() / extent.getCy(), 0.0001);
@@ -351,12 +421,18 @@ class SfQualityMonitorReleaseDocumentServiceTest
             {
                 var cell = document.getTables().get(0).getRow(row).getCell(0);
                 assertEquals(3, cell.getParagraphs().size());
+                assertEquals(row == 13, cell.getParagraphs().get(2).getText().contains("2026-11-09"));
+                if (row == 21)
+                {
+                    assertTrue(cell.getParagraphs().stream().flatMap(p -> p.getRuns().stream())
+                            .allMatch(run -> run.getEmbeddedPictures().isEmpty()));
+                    continue;
+                }
                 var picture = cell.getParagraphs().get(1).getRuns().stream()
                         .flatMap(run -> run.getEmbeddedPictures().stream()).findFirst().orElseThrow();
                 var extent = picture.getCTPicture().getSpPr().getXfrm().getExt();
                 assertEquals(org.apache.poi.util.Units.toEMU(76), extent.getCx());
                 assertEquals(org.apache.poi.util.Units.toEMU(38), extent.getCy());
-                assertTrue(cell.getParagraphs().get(2).getText().contains("2026-11-09"));
             }
         }
         Path evidence = Path.of("target/quality-monitor-release-evidence/reference-size.docx");

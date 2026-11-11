@@ -11,6 +11,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="sourcePlanId"       column="source_plan_id"      />
         <result property="sourceDetailId"     column="source_detail_id"    />
         <result property="sourceRowKey"       column="source_row_key"      />
+        <result property="nuclearPlanRevision" column="nuclear_plan_revision" />
         <result property="matchedPlanSourceType" column="matched_plan_source_type" />
         <result property="matchedPlanSourceLabel" column="matched_plan_source_label" />
         <result property="planStartDate"      column="plan_start_date"     />
@@ -418,12 +419,32 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
           </if>
     </select>
 
-    <select id="selectNuclearPlanOptions" resultMap="SfInternalWitnessNuclearPlanOptionResult">
-        select p.plan_id as source_plan_id, 0 as source_type, p.project_name,
-               p.product_type, p.plan_no as basis_file_no, p.form_json as source_form_json
-        from sf_nuclear_quality_plan p
+    <sql id="nuclearSelectablePlanWhere">
         where p.del_flag = '0'
           and p.status = #{completedStatus} and p.next_plan_id is null
+    </sql>
+
+    <select id="selectNuclearProjectOptions" resultType="map">
+        select p.project_name COLLATE "C" as label, p.project_name COLLATE "C" as value
+        from sf_nuclear_quality_plan p
+        <include refid="nuclearSelectablePlanWhere"/>
+          and nullif(btrim(p.project_name), '') is not null
+          and (CAST(#{filter} AS text) IS NULL or #{filter} = ''
+               or p.project_name COLLATE "C" like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text)))
+        group by p.project_name COLLATE "C"
+        order by max(p.plan_id) desc, p.project_name COLLATE "C" asc
+        LIMIT #{pageSize} OFFSET #{offset}
+    </select>
+
+    <select id="selectNuclearPlanOptions" resultMap="SfInternalWitnessNuclearPlanOptionResult">
+        select p.plan_id as source_plan_id, 0 as source_type, p.project_name,
+               p.product_type, p.plan_no as basis_file_no, p.revision as nuclear_plan_revision,
+               p.form_json as source_form_json
+        from sf_nuclear_quality_plan p
+        <include refid="nuclearSelectablePlanWhere"/>
+        <if test="projectName != null">
+          and p.project_name COLLATE "C" = CAST(#{projectName} AS text) COLLATE "C"
+        </if>
           and (
               CAST(#{filter} AS text) IS NULL or #{filter} = ''
               or p.project_name like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
@@ -436,7 +457,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <select id="selectNuclearPlanSnapshot" resultMap="SfInternalWitnessPlanResult">
         select p.plan_id as source_plan_id, 0 as source_type, p.project_name,
-               p.product_type, p.plan_no as basis_file_no
+               p.product_type, p.plan_no as basis_file_no, p.revision as nuclear_plan_revision
         from sf_nuclear_quality_plan p
         where p.plan_id = #{sourcePlanId} and p.del_flag = '0'
     </select>
@@ -445,6 +466,15 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         select p.form_json
         from sf_nuclear_quality_plan p
         where p.plan_id = #{sourcePlanId} and p.del_flag = '0'
+    </select>
+
+    <select id="selectNuclearPlanRevisions" resultMap="SfInternalWitnessPlanResult">
+        select plan_id as source_plan_id, revision as nuclear_plan_revision
+        from sf_nuclear_quality_plan
+        where del_flag = '0' and plan_id in
+        <foreach collection="sourcePlanIds" item="sourcePlanId" open="(" separator="," close=")">
+            #{sourcePlanId}
+        </foreach>
     </select>
 
     <select id="selectAgreementOwnerNameByJobNo" resultType="String">

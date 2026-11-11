@@ -1,0 +1,14 @@
+{
+  "id": "nuclear-witness-customer-points",
+  "name": "nuclear-witness-customer-points",
+  "title": "核电来源仅提取B和II见证点并保存业主备注",
+  "status": "completed",
+  "priority": "P2",
+  "creator": "codex",
+  "assignee": "codex",
+  "createdAt": "2026-11-10",
+  "completedAt": "2026-11-10",
+  "branch": null,
+  "worktree_path": null,
+  "notes": "已按确认方案完成：仅B/II取W/H，B同行C含W/H追加并保存业主备注。新增21项测试和2项相关旧测试通过，修改页面定向规范/语法检查通过。扩展测试的1项旧状态断言及全仓前端规范门禁既有失败见prd.md。不部署、不操作生产数据库，已有装箱单改动保留。"
+}

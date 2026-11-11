@@ -38,6 +38,7 @@ import com.liangyu.system.enums.WorkflowCcTiming;
 import com.liangyu.system.enums.WorkflowLogResultType;
 import com.liangyu.system.enums.WorkflowTaskStatus;
 import com.liangyu.system.enums.BusinessFormKey;
+import com.liangyu.system.enums.SfRcaStage;
 import com.liangyu.system.enums.QualityMonitorReleaseStage;
 import com.liangyu.system.enums.SfInternalWitnessPlanStatus;
 import com.liangyu.system.enums.SfWitnessNoticeStatus;
@@ -596,6 +597,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         ISysWorkflowConfigService configService = workflowConfigServiceProvider.getObject();
         configService.prepareWorkflowConfigForPublish(config);
         requireQualityReleaseNodeContract(config.getFormKey(), config.getConfigJson());
+        if (BusinessFormKey.RCA.code().equals(config.getFormKey())) SfRcaStage.requireWorkflowNodes(readNodes(config.getConfigJson()));
         String fingerprint = configService.workflowRuntimeFingerprint(config);
         SysWorkflowConfigSnapshot latest = workflowConfigSnapshotMapper
                 .selectLatestWorkflowConfigSnapshotByConfigId(config.getConfigId());
@@ -675,11 +677,14 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             throw new ServiceException("请先配置并启用对应业务流程");
         }
         requireQualityReleaseNodeContract(formKey, config.getConfigJson());
+        if (BusinessFormKey.RCA.code().equals(formKey)) SfRcaStage.requireWorkflowNodes(readNodes(config.getConfigJson()));
         if (isCnncQualityPlanChange(formKey))
         {
             config.setConfigJson(removeCnncPrepareNode(config.getConfigJson()));
         }
         SysWorkflowConfigSnapshot published = workflowConfigSnapshotMapper.selectLatestWorkflowConfigSnapshotByFormKey(formKey);
+        if (BusinessFormKey.RCA.code().equals(formKey) && published != null)
+            SfRcaStage.requireWorkflowNodes(readNodes(published.getConfigSnapshot()));
         // 中核变更只认当前固定五节点；配置改动后启动前自动刷新发布快照。
         if (isCnncQualityPlanChange(formKey) && !isExpectedCnncQualityPlanChangeNodes(config.getConfigJson()))
         {
@@ -1570,6 +1575,21 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     public SysWorkflowInstance appendCurrentNodeNotices(Long instanceId, int expectedNodeIndex, List<Long> userIds,
             String actionCode, String remark, Long operatorUserId, String updateBy)
     {
+        return appendNodeNotices(instanceId, expectedNodeIndex, userIds, actionCode, remark, 0L, operatorUserId, updateBy);
+    }
+
+    @Override
+    @Transactional
+    public SysWorkflowInstance appendRcaAnalysisBatchNotices(Long instanceId, int expectedNodeIndex, List<Long> userIds,
+            long batchId, Long operatorUserId, String updateBy)
+    {
+        return appendNodeNotices(instanceId, expectedNodeIndex, userIds, "analysisFill", "原因分析协填通知",
+                batchId, operatorUserId, updateBy);
+    }
+
+    private SysWorkflowInstance appendNodeNotices(Long instanceId, int expectedNodeIndex, List<Long> userIds,
+            String actionCode, String remark, long batchId, Long operatorUserId, String updateBy)
+    {
         SysWorkflowInstance instance = requireLocked(instanceId);
         requireExpectedNode(instance, expectedNodeIndex);
         if (!Integer.valueOf(WorkflowInstanceStatus.RUNNING.getCode()).equals(instance.getInstanceStatus()))
@@ -1605,6 +1625,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
                     }
                     continue;
                 }
+                if ("analysisFill".equals(actionCode) && batchId != analysisTaskBatchId(task)) continue;
                 if (Integer.valueOf(WorkflowTaskStatus.PENDING.getCode()).equals(task.getTaskStatus())
                         && (!rcaAssistNotice || isRcaAssistFillTask(task, actionCode, remark)))
                 {
@@ -1647,6 +1668,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             task.setInstanceId(instanceId);
             task.setRecordType(RECORD_TYPE_CC_NOTICE);
             task.setNodeRound(instance.getCurrentNodeRound());
+            task.setRcaAnalysisBatchId(batchId);
             task.setNodeIndex(instance.getCurrentNodeIndex());
             task.setNodeCode(instance.getCurrentNodeCode());
             task.setNodeName(instance.getCurrentNodeName());
@@ -1666,6 +1688,43 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             insertWorkflowTasks(tasks);
         }
         return instance;
+    }
+
+    private long analysisTaskBatchId(SysWorkflowTask task)
+    {
+        return task.getRcaAnalysisBatchId() == null ? 0L : task.getRcaAnalysisBatchId();
+    }
+
+    @Override
+    @Transactional
+    public int updateRcaAnalysisBatchTasks(Long instanceId, int expectedNodeIndex, long batchId, List<Long> userIds,
+            boolean cancel, String updateBy)
+    {
+        SysWorkflowInstance instance = requireLocked(instanceId);
+        requireExpectedNode(instance, expectedNodeIndex);
+        if (!BusinessFormKey.RCA.code().equals(instance.getFormKey())
+                || !Integer.valueOf(WorkflowInstanceStatus.RUNNING.getCode()).equals(instance.getInstanceStatus()))
+            throw new ServiceException("分析邀请已失效，请刷新后重试");
+        Set<Long> users = new LinkedHashSet<>(userIds);
+        List<SysWorkflowTask> tasks = new ArrayList<>(safeTasks(selectCurrentRoundTasks(instance, RECORD_TYPE_CC_NOTICE)));
+        tasks.addAll(safeTasks(selectCurrentRoundTasks(instance, RECORD_TYPE_TASK)));
+        int count = 0;
+        for (SysWorkflowTask task : tasks)
+        {
+            if (isCurrentNodeSnapshotAssignee(instance, task) || analysisTaskBatchId(task) != batchId
+                    || !users.contains(task.getAssigneeUserId())
+                    || !isActiveRcaAssistFillTask(task, "analysisFill", "原因分析协填通知", CURRENT_NODE_ADDED_ASSIGNEE_REMARK)) continue;
+            if (cancel) count += cancelTask(task, "邀请已撤回", updateBy);
+            else if (Integer.valueOf(WorkflowTaskStatus.PENDING.getCode()).equals(task.getTaskStatus()))
+            {
+                task.setTaskStatus(WorkflowTaskStatus.DONE.getCode());
+                task.setActionCode("analysisFill");
+                task.setOperateTime(new Date());
+                task.setUpdateBy(updateBy);
+                count += persistWorkflowTask(task);
+            }
+        }
+        return count;
     }
 
     /**

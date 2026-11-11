@@ -11,6 +11,7 @@ import com.liangyu.system.domain.SysWorkflowConfig;
 import com.liangyu.system.domain.WorkflowPostOption;
 import com.liangyu.system.domain.WorkflowPostUser;
 import com.liangyu.system.enums.BusinessFormKey;
+import com.liangyu.system.enums.SfRcaStage;
 import com.liangyu.system.enums.WorkflowConfigStatus;
 import com.liangyu.system.enums.WorkflowAction;
 import com.liangyu.system.enums.WorkflowCcTiming;
@@ -592,7 +593,9 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
             case RCA:
                 sections.add(section("problem", "问题登记", true));
                 sections.add(section("analysis", "组织原因分析", true));
-                sections.add(section("duty_measure", "责任判定与纠正措施", true));
+                sections.add(section("measure_plan", "制定纠正方案", true));
+                sections.add(section("measure_plan_approval", "纠正方案审批", true));
+                sections.add(section("duty_measure", "纠正措施", true));
                 sections.add(section("close_verify", "关闭验证", true));
                 break;
             case WITNESS_NOTICE:
@@ -690,12 +693,22 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
             nodes.add(node("PROBLEM", "问题登记", "填报", "监造工程师", WorkflowOperatorStrategy.ROLE,
                     array("problem"), array("submit", "withdraw", "transfer", "communicate", "upload", "cc"), false, 0, "提交至组织原因分析"));
             JSONObject analysis = node("ANALYSIS", "组织原因分析", "填报", "监造专员", WorkflowOperatorStrategy.ROLE,
-                    array("analysis"), array("submit", "withdraw", "transfer", "communicate", "upload", "cc"), false, 7, "提交至责任判定与纠正措施");
+                    array("analysis"), array("submit", "withdraw", "transfer", "communicate", "upload", "cc"), false, 7, "提交至制定纠正方案");
             analysis.put("signMode", 1);
             nodes.add(analysis);
-            JSONObject combined = node("DUTY_MEASURE", "责任判定与纠正措施", "填报", "监造专员", WorkflowOperatorStrategy.ROLE,
-                    array("duty_measure"), array("submit", "withdraw", "transfer", "communicate", "cc"), false, 14, "提交至关闭验证");
+            JSONObject plan = node("MEASURE_PLAN", "制定纠正方案", "填报", "", WorkflowOperatorStrategy.ROLE,
+                    array("measure_plan"), array("submit", "withdraw", "transfer", "communicate", "cc"), false, 0, "提交至纠正方案审批");
+            plan.put("signMode", 0);
+            nodes.add(plan);
+            JSONObject approval = node("MEASURE_PLAN_APPROVAL", "纠正方案审批", "审批", "", WorkflowOperatorStrategy.ROLE,
+                    array("measure_plan_approval"), array("submit", "reject", "transfer", "communicate", "cc"), true, 0, "通过");
+            approval.put("signMode", 0);
+            nodes.add(approval);
+            JSONObject combined = node("DUTY_MEASURE", "纠正措施", "填报", "监造专员", WorkflowOperatorStrategy.ROLE,
+                    array("duty_measure"), array("submit", "withdraw", "rollback", "transfer", "communicate", "cc"), false, 14, "提交至关闭验证");
             combined.put("signMode", 1);
+            combined.put("rollbackRule", new JSONObject().fluentPut("range", "specified")
+                    .fluentPut("targetNodeCode", "MEASURE_PLAN").fluentPut("resubmitMode", "normal"));
             nodes.add(combined);
             nodes.add(node("CLOSE_VERIFY", "关闭验证", "填报", "监造专员", WorkflowOperatorStrategy.ROLE,
                     array("close_verify"), array("submit", "reject", "communicate", "print", "cc", "close"), true, 3, "提交"));
@@ -2224,37 +2237,32 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         }
     }
 
-    /** RCA 阶段与四个正文分区一一对应，保存和发布均禁止插入额外业务节点。 */
+    /** 新意见整改单只接受七节点，执行回退必须重新经过方案审批。 */
     private void validateRcaNodes(JSONObject config, JSONArray nodes)
     {
-        String[] codes = { "PROBLEM", "ANALYSIS", "DUTY_MEASURE", "CLOSE_VERIFY", "COMPLETED" };
-        String[] keys = { "problem", "analysis", "duty_measure", "close_verify" };
+        SfRcaStage.requireWorkflowNodes(nodes);
+        // 任何来源的回退都不能让修改过的方案直达关闭验证，绕过方案审批。
+        for (Object value : nodes)
+        {
+            JSONObject rule = ((JSONObject) value).getJSONObject("rollbackRule");
+            if (rule != null && rule.getString("resubmitMode") != null && !"normal".equals(rule.getString("resubmitMode")))
+                throw new ServiceException("意见整改单回退后必须按流程顺序重新审批");
+        }
         JSONArray sections = config.getJSONArray("sections");
-        if (nodes.size() != codes.length || sections == null || sections.size() != keys.length)
-        {
-            throw new ServiceException("意见整改单 流程必须包含问题登记、组织原因分析、责任判定与纠正措施、关闭验证及完成五个节点和四个业务分区");
-        }
-        Set<String> sectionKeys = new LinkedHashSet<>();
-        for (int i = 0; i < sections.size(); i++)
-        {
-            sectionKeys.add(sections.getJSONObject(i).getString("key"));
-        }
-        if (!sectionKeys.equals(new LinkedHashSet<>(Arrays.asList(keys))))
-        {
-            throw new ServiceException("意见整改单 流程业务分区不正确");
-        }
-        for (int i = 0; i < codes.length; i++)
-        {
-            JSONObject node = nodes.getJSONObject(i);
-            JSONArray mapped = node.getJSONArray("sectionKeys");
-            boolean end = isEndNode(trim(node.getString("type")));
-            if (!codes[i].equals(trim(node.getString("nodeCode"))) || end != (i == keys.length)
-                    || (i < keys.length && (mapped == null || mapped.size() != 1 || !keys[i].equals(mapped.getString(0))))
-                    || (i == keys.length && mapped != null && !mapped.isEmpty()))
-            {
-                throw new ServiceException("意见整改单 流程节点顺序或业务分区映射不正确");
-            }
-        }
+        Set<String> keys = new LinkedHashSet<>();
+        if (sections != null) for (Object value : sections) keys.add(((JSONObject) value).getString("key"));
+        if (sections == null || sections.size() != 6 || !keys.equals(new LinkedHashSet<>(Arrays.asList(
+                "problem", "analysis", "measure_plan", "measure_plan_approval", "duty_measure", "close_verify"))))
+            throw new ServiceException("意见整改单流程必须包含六个业务分区");
+        JSONObject approval = nodes.getJSONObject(SfRcaStage.MEASURE_PLAN_APPROVAL.getCode());
+        if (!containsAction(approval.getJSONArray("actions"), "reject") || !Boolean.TRUE.equals(approval.getBoolean("allowReject")))
+            throw new ServiceException("纠正方案审批必须允许退回制定方案");
+        JSONObject execution = nodes.getJSONObject(SfRcaStage.DUTY_MEASURE.getCode());
+        JSONObject rule = execution.getJSONObject("rollbackRule");
+        if (!containsAction(execution.getJSONArray("actions"), "rollback") || rule == null
+                || !"specified".equals(rule.getString("range")) || !"MEASURE_PLAN".equals(rule.getString("targetNodeCode"))
+                || !"normal".equals(rule.getString("resubmitMode")))
+            throw new ServiceException("纠正措施回退必须指定制定纠正方案，并按流程顺序重新审批");
     }
 
     private void validateNuclearQualityPlanNodes(JSONArray nodes)

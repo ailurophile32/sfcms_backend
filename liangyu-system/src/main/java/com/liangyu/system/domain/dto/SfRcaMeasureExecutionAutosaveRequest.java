@@ -21,10 +21,6 @@ public class SfRcaMeasureExecutionAutosaveRequest
     {
         private String rowId;
 
-        private String content;
-
-        private String planCompleteDate;
-
         /** 完成依据文字，最多 500 字；状态由后端按依据自动派生。 */
         private String completionEvidence;
 

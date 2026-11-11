@@ -1,5 +1,9 @@
 # 数据源配置
 spring:
+    devtools:
+        restart:
+            # 多模块编译期间输出目录可能暂时缺类，编译完成后显式触发一次重载。
+            trigger-file: .reloadtrigger
     datasource:
         type: com.alibaba.druid.pool.DruidDataSource
         driverClassName: org.postgresql.Driver

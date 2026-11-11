@@ -283,4 +283,11 @@ public interface ISysWorkflowInstanceService
 
     /** 逻辑删除流程实例。 */
     int deleteWorkflowInstanceByIds(Long[] instanceIds);
+    /** 仅为指定 RCA 分析批次创建或复用通知，保护其他批次与真实办理人。 */
+    SysWorkflowInstance appendRcaAnalysisBatchNotices(Long instanceId, int expectedNodeIndex, List<Long> userIds,
+            long batchId, Long operatorUserId, String updateBy);
+
+    /** 按批次完成或取消分析协填任务；取消同时覆盖该批已办任务。 */
+    int updateRcaAnalysisBatchTasks(Long instanceId, int expectedNodeIndex, long batchId, List<Long> userIds,
+            boolean cancel, String updateBy);
 }

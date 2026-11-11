@@ -1,0 +1,13 @@
+{
+  "id": "agreement-witness-process-options",
+  "name": "agreement-witness-process-options",
+  "title": "协议来源新增见证点工序筛选",
+  "status": "completed",
+  "creator": "codex",
+  "assignee": "codex",
+  "createdAt": "2026-11-11",
+  "completedAt": "2026-11-11",
+  "branch": null,
+  "worktree_path": null,
+  "notes": "主任务维护于前端 .scratch/agreement-witness-process-options/PRD.md"
+}

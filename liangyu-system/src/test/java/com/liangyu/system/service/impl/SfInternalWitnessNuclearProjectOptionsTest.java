@@ -1,0 +1,128 @@
+package com.liangyu.system.service.impl;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+import com.liangyu.system.mapper.SfInternalWitnessPlanMapper;
+import java.io.InputStream;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import org.apache.ibatis.builder.xml.XMLMapperBuilder;
+import org.apache.ibatis.io.Resources;
+import org.apache.ibatis.session.Configuration;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
+
+/** 使用真实 BoundSql 和 H2 内存数据验证项目去重、分页及计划精确过滤，不连接业务库。 */
+class SfInternalWitnessNuclearProjectOptionsTest
+{
+    private Configuration configuration;
+    private static final String NS = "com.liangyu.system.mapper.SfInternalWitnessPlanMapper.";
+
+    @BeforeEach
+    void setUp() throws Exception
+    {
+        configuration = new Configuration();
+        String resource = "mapper/system/SfInternalWitnessPlanMapper.xml";
+        try (InputStream input = Resources.getResourceAsStream(resource))
+        {
+            new XMLMapperBuilder(input, configuration, resource, configuration.getSqlFragments()).parse();
+        }
+    }
+
+    @Test
+    void projectsAreDistinctPagedAndLimitedToSelectableNonBlankProjects() throws Exception
+    {
+        try (Connection connection = database())
+        {
+            assertEquals(List.of("alpha", "Alpha", "项目乙", "项目甲"), query(connection, "selectNuclearProjectOptions", params(null, null, 20, 0), 1));
+            assertEquals(List.of("alpha", "Alpha"), query(connection, "selectNuclearProjectOptions", params(null, null, 2, 0), 1));
+            assertEquals(List.of("项目乙", "项目甲"), query(connection, "selectNuclearProjectOptions", params(null, null, 2, 2), 1));
+            assertEquals(List.of("项目甲"), query(connection, "selectNuclearProjectOptions", params("项目甲", null, 20, 0), 1));
+            assertTrue(query(connection, "selectNuclearProjectOptions", params("不存在", null, 20, 0), 1).isEmpty());
+        }
+    }
+
+    @Test
+    void plansAreFilteredByExactProjectAndLegacyRequestsStillWork() throws Exception
+    {
+        try (Connection connection = database())
+        {
+            assertEquals(List.of("2", "1"), query(connection, "selectNuclearPlanOptions", params(null, "项目甲", 20, 0), 1));
+            assertEquals(List.of("9"), query(connection, "selectNuclearPlanOptions", params(null, "Alpha", 20, 0), 1));
+            assertEquals(List.of("10"), query(connection, "selectNuclearPlanOptions", params(null, "alpha", 20, 0), 1));
+            assertEquals(List.of("2"), query(connection, "selectNuclearPlanOptions", params("Q2", "项目甲", 20, 0), 1));
+            assertTrue(query(connection, "selectNuclearPlanOptions", params(null, "历史项目", 20, 0), 1).isEmpty());
+            assertEquals(7, query(connection, "selectNuclearPlanOptions", params(null, null, 20, 0), 1).size());
+        }
+    }
+
+    @Test
+    void postgresKeepsExactProjectCollationAndServiceForwardsPaginationAndLegacyNull()
+    {
+        var bound = configuration.getMappedStatement(NS + "selectNuclearPlanOptions", false)
+                .getBoundSql(params(null, "Alpha", 20, 0));
+        assertTrue(bound.getSql().contains("p.project_name COLLATE \"C\" = CAST(? AS text) COLLATE \"C\""));
+        var mapper = mock(SfInternalWitnessPlanMapper.class);
+        var service = new SfInternalWitnessPlanServiceImpl();
+        ReflectionTestUtils.setField(service, "internalWitnessPlanMapper", mapper);
+        service.selectNuclearProjectOptions(" 项目 ", 2, 10);
+        verify(mapper).selectNuclearProjectOptions("项目", 3, 10, 10L);
+        service.selectNuclearPlanOptions("Q", 2, 10, "Alpha");
+        verify(mapper).selectNuclearPlanOptions("Q", 3, 10, 10L, "Alpha");
+        service.selectNuclearPlanOptions("Q", 1, 10);
+        verify(mapper).selectNuclearPlanOptions("Q", 3, 10, 0L, null);
+    }
+
+    private Connection database() throws Exception
+    {
+        Connection connection = DriverManager.getConnection("jdbc:h2:mem:nuclear_cascade_" + java.util.UUID.randomUUID() + ";MODE=PostgreSQL;NON_KEYWORDS=VALUE", "sa", "");
+        try (var statement = connection.createStatement())
+        {
+            statement.execute("""
+                    create table sf_nuclear_quality_plan (
+                      plan_id bigint primary key, project_name varchar(200), product_type varchar(100),
+                      plan_no varchar(100), revision varchar(50), form_json varchar, plan_title varchar,
+                      status int, next_plan_id bigint, del_flag varchar(20));
+                    insert into sf_nuclear_quality_plan (plan_id,project_name,plan_no,status,next_plan_id,del_flag) values
+                      (1,'项目甲','Q1',3,null,'0'), (2,'项目甲','Q2',3,null,'0'),
+                      (3,'项目乙','Q3',3,null,'0'), (4,'历史项目','Q4',3,5,'0'),
+                      (5,'审批项目','Q5',2,null,'0'), (6,'删除项目','Q6',3,null,'6'),
+                      (7,'','Q7',3,null,'0'), (8,'   ','Q8',3,null,'0'),
+                      (9,'Alpha','Q9',3,null,'0'), (10,'alpha','Q10',3,null,'0');
+                    """);
+        }
+        return connection;
+    }
+
+    private Map<String, Object> params(String filter, String project, int size, long offset)
+    {
+        Map<String, Object> params = new HashMap<>();
+        params.put("filter", filter); params.put("projectName", project);
+        params.put("completedStatus", 3); params.put("pageSize", size); params.put("offset", offset);
+        return params;
+    }
+
+    private List<String> query(Connection connection, String name, Map<String, Object> params, int column) throws Exception
+    {
+        var bound = configuration.getMappedStatement(NS + name, false).getBoundSql(params);
+        // H2 不支持 PostgreSQL 的命名 COLLATE；仅移除此方言标记，其余真实查询不变。
+        String sql = bound.getSql().replace(" COLLATE \"C\"", "");
+        try (var statement = connection.prepareStatement(sql))
+        {
+            for (int i = 0; i < bound.getParameterMappings().size(); i++)
+                statement.setObject(i + 1, params.get(bound.getParameterMappings().get(i).getProperty()));
+            try (var rows = statement.executeQuery())
+            {
+                List<String> result = new ArrayList<>();
+                while (rows.next()) result.add(rows.getString(column));
+                return result;
+            }
+        }
+    }
+}

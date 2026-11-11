@@ -1,0 +1,16 @@
+{
+  "id": "rca-analysis-batches",
+  "name": "rca-analysis-batches",
+  "title": "意见整改单分析多批邀请",
+  "description": "实现与回归、开发/测试库迁移均完成；外部 Edge 已实测三批分析邀请、当前批撤回重邀及整单关闭，样例 YJZGD-GEN-028/reportId=614，证据见前端主任务。",
+  "status": "completed",
+  "creator": "codex",
+  "assignee": "codex",
+  "createdAt": "2026-11-11",
+  "branch": null,
+  "base_branch": "Pgsql",
+  "worktree_path": null,
+  "children": [],
+  "parent": null,
+  "completedAt": "2026-11-11"
+}

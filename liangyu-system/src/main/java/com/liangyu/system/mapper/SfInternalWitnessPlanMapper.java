@@ -71,9 +71,16 @@ public interface SfInternalWitnessPlanMapper
 
     List<SfInternalWitnessPlan> selectNuclearPlanOptions(@Param("filter") String filter,
             @Param("completedStatus") Integer completedStatus, @Param("pageSize") Integer pageSize,
+            @Param("offset") Long offset, @Param("projectName") String projectName);
+
+    List<Map<String, Object>> selectNuclearProjectOptions(@Param("filter") String filter,
+            @Param("completedStatus") Integer completedStatus, @Param("pageSize") Integer pageSize,
             @Param("offset") Long offset);
 
     SfInternalWitnessPlan selectNuclearPlanSnapshot(@Param("sourcePlanId") Long sourcePlanId);
+
+    /** 按原来源 ID 一次读取版本，包含已升版的历史来源，不限定最新版或审批状态。 */
+    List<SfInternalWitnessPlan> selectNuclearPlanRevisions(@Param("sourcePlanIds") List<Long> sourcePlanIds);
 
     String selectNuclearPlanFormJson(@Param("sourcePlanId") Long sourcePlanId);
 

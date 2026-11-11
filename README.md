@@ -1,4 +1,20 @@
 
+## 本地开发热重载
+
+`dev` 环境使用 `.reloadtrigger` 显式触发 DevTools 重载。多模块编译会分批更新 `target/classes`，不要在编译尚未完成时重载，否则可能因暂时缺失的类或 Mapper 导致启动失败。
+
+在后端仓库完成编译后，更新运行时触发文件：
+
+```powershell
+mvn.cmd -pl liangyu-admin -am -DskipTests compile
+if ($LASTEXITCODE -eq 0) {
+    (Get-Item -LiteralPath 'liangyu-admin/target/classes/.reloadtrigger').LastWriteTime = Get-Date
+}
+```
+
+IDE 构建也应等待所有模块完成后再更新该文件；完整停止并重新运行应用仍可直接使用。此设置仅作用于 `dev` 环境。
+执行 `clean` 前先停止应用，因为它会删除触发文件及整个类输出目录；清理并完成构建后再启动。
+
 ## 内置功能
 
 1.  用户管理：用户是系统操作者，该功能主要完成系统用户配置。

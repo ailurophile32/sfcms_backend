@@ -1,0 +1,29 @@
+{
+  "id": "quality-release-loading-signature",
+  "name": "quality-release-loading-signature",
+  "title": "质量监装放行导出装车区签名及日期留空",
+  "description": "按用户2026-11-11追加确认，装车监装结论区域的监装人签名及日期值均留空；日期标签、原排版、装箱签名日期和导出校验保持现状。",
+  "status": "completed",
+  "dev_type": null,
+  "scope": "quality-release-document",
+  "package": null,
+  "priority": "P2",
+  "creator": "codex",
+  "assignee": "codex",
+  "createdAt": "2026-11-10",
+  "completedAt": "2026-11-11",
+  "branch": null,
+  "base_branch": "Pgsql",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "liangyu-system/src/main/java/com/liangyu/system/service/SfQualityMonitorReleaseDocumentService.java",
+    "liangyu-system/src/test/java/com/liangyu/system/service/SfQualityMonitorReleaseDocumentServiceTest.java"
+  ],
+  "notes": "2026-11-10完成装车区签名留空并保留日期，原验证记录保留。2026-11-11按追加确认取消装车区日期值，保留日期标签及原排版，装箱区签名及实际审批日期不变；文档生成15项回归全部通过，编译及差异检查通过。本轮前端、模板、接口和数据库无改动；未启动服务、未做浏览器或Word/WPS视觉验收、未提交推送或部署，测试进程已正常退出。",
+  "meta": {}
+}

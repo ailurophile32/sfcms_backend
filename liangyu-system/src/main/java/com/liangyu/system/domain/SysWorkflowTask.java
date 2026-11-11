@@ -18,6 +18,8 @@ public class SysWorkflowTask extends BaseEntity
     private Integer recordType;
     /** 节点办理轮次，退回后再次进入同一节点会创建新轮次任务。 */
     private Integer nodeRound;
+    /** RCA 分析邀请批次；0 为历史或非分析邀请任务。 */
+    private Long rcaAnalysisBatchId = 0L;
     private Integer nodeIndex;
     private String nodeCode;
     private String nodeName;

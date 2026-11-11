@@ -23,8 +23,8 @@ public interface ISfQualityMonitorReleaseService
     /** 从已保存的行照片关联导出，客户端只传稳定行标识及照片 UID。 */
     void exportPackingRowPhotos(Long releaseId, String rowId, List<String> uids, HttpServletResponse response);
 
-    /** 校验当前节点办理权限后上传到单据/明细专属目录，不保存行关联。 */
-    JSONObject uploadPackingPhoto(Long releaseId, String rowId, String drawing, String description,
+    /** 校验当前节点办理权限后上传，不保存行关联；rowSequence 为原行序号，sequence 为照片编号。 */
+    JSONObject uploadPackingPhoto(Long releaseId, String rowId, String rowSequence, String drawing, String description,
             int sequence, MultipartFile file, Long userId);
 
     /** 按已保存明细顺序导出全部照片，包含无照片的明细目录。 */

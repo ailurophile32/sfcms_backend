@@ -36,12 +36,16 @@ class SfNuclearQualityPlanDraftVisibilityMapperTest
         try (InputStream input = getClass().getClassLoader().getResourceAsStream(resource))
         {
             assertNotNull(input);
-            new XMLMapperBuilder(input, configuration, resource, configuration.getSqlFragments()).parse();
+            String xml = com.liangyu.system.utils.NuclearRevisionH2Support.adapt(
+                    new String(input.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+            new XMLMapperBuilder(new java.io.ByteArrayInputStream(xml.getBytes(java.nio.charset.StandardCharsets.UTF_8)),
+                    configuration, resource, configuration.getSqlFragments()).parse();
         }
 
         try (var session = new SqlSessionFactoryBuilder().build(configuration).openSession(true);
                 var setup = session.getConnection().createStatement())
         {
+            com.liangyu.system.utils.NuclearRevisionH2Support.install(session.getConnection());
             setup.execute("""
                     create table sf_nuclear_quality_plan (
                       plan_id bigint primary key, version_root_id bigint, previous_plan_id bigint,
@@ -90,6 +94,23 @@ class SfNuclearQualityPlanDraftVisibilityMapperTest
             query.getParams().put("currentUserId", 99L);
             assertEquals(List.of(3L), mapper.selectNuclearQualityPlanList(query).stream()
                     .map(SfNuclearQualityPlan::getPlanId).toList());
+
+            // 同一真实列表 SQL：正文 C 必须覆盖错误外层值，搜索和排序也不能继续使用旧字段。
+            setup.execute("update sf_nuclear_quality_plan set revision='日期Date',"
+                    + "form_json='{\"data\":{\"coverRev\":\"C\",\"qualityPlanRev\":\"日期Date\"}}' where plan_id=1");
+            setup.execute("update sf_nuclear_quality_plan set revision='Z',"
+                    + "form_json='{\"data\":{\"coverRev\":\"A\"}}' where plan_id=3");
+            session.clearCache();
+            query.getParams().put("currentUserId", 1L);
+            query.setFilter("C");
+            assertEquals(List.of("C"), mapper.selectNuclearQualityPlanList(query).stream()
+                    .map(SfNuclearQualityPlan::getRevision).toList());
+            query.setFilter("日期Date");
+            assertEquals(0, mapper.selectNuclearQualityPlanList(query).size());
+            query.setFilter(null);
+            query.getParams().put("pageOrderBy", com.liangyu.system.utils.SfNuclearQualityPlanOrderBy.resolveListOrderBy("revision", "asc"));
+            assertEquals(List.of("A", "C"), mapper.selectNuclearQualityPlanList(query).stream()
+                    .map(SfNuclearQualityPlan::getRevision).toList());
         }
     }
 }
