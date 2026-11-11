@@ -1560,6 +1560,21 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
     public SysWorkflowInstance appendCurrentNodeNotices(Long instanceId, int expectedNodeIndex, List<Long> userIds,
             String actionCode, String remark, Long operatorUserId, String updateBy)
     {
+        return appendNodeNotices(instanceId, expectedNodeIndex, userIds, actionCode, remark, 0L, operatorUserId, updateBy);
+    }
+
+    @Override
+    @Transactional
+    public SysWorkflowInstance appendRcaAnalysisBatchNotices(Long instanceId, int expectedNodeIndex, List<Long> userIds,
+            long batchId, Long operatorUserId, String updateBy)
+    {
+        return appendNodeNotices(instanceId, expectedNodeIndex, userIds, "analysisFill", "原因分析协填通知",
+                batchId, operatorUserId, updateBy);
+    }
+
+    private SysWorkflowInstance appendNodeNotices(Long instanceId, int expectedNodeIndex, List<Long> userIds,
+            String actionCode, String remark, long batchId, Long operatorUserId, String updateBy)
+    {
         SysWorkflowInstance instance = requireLocked(instanceId);
         requireExpectedNode(instance, expectedNodeIndex);
         if (!Integer.valueOf(WorkflowInstanceStatus.RUNNING.getCode()).equals(instance.getInstanceStatus()))
@@ -1595,6 +1610,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
                     }
                     continue;
                 }
+                if ("analysisFill".equals(actionCode) && batchId != analysisTaskBatchId(task)) continue;
                 if (Integer.valueOf(WorkflowTaskStatus.PENDING.getCode()).equals(task.getTaskStatus())
                         && (!rcaAssistNotice || isRcaAssistFillTask(task, actionCode, remark)))
                 {
@@ -1637,6 +1653,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             task.setInstanceId(instanceId);
             task.setRecordType(RECORD_TYPE_CC_NOTICE);
             task.setNodeRound(instance.getCurrentNodeRound());
+            task.setRcaAnalysisBatchId(batchId);
             task.setNodeIndex(instance.getCurrentNodeIndex());
             task.setNodeCode(instance.getCurrentNodeCode());
             task.setNodeName(instance.getCurrentNodeName());
@@ -1656,6 +1673,43 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             insertWorkflowTasks(tasks);
         }
         return instance;
+    }
+
+    private long analysisTaskBatchId(SysWorkflowTask task)
+    {
+        return task.getRcaAnalysisBatchId() == null ? 0L : task.getRcaAnalysisBatchId();
+    }
+
+    @Override
+    @Transactional
+    public int updateRcaAnalysisBatchTasks(Long instanceId, int expectedNodeIndex, long batchId, List<Long> userIds,
+            boolean cancel, String updateBy)
+    {
+        SysWorkflowInstance instance = requireLocked(instanceId);
+        requireExpectedNode(instance, expectedNodeIndex);
+        if (!BusinessFormKey.RCA.code().equals(instance.getFormKey())
+                || !Integer.valueOf(WorkflowInstanceStatus.RUNNING.getCode()).equals(instance.getInstanceStatus()))
+            throw new ServiceException("分析邀请已失效，请刷新后重试");
+        Set<Long> users = new LinkedHashSet<>(userIds);
+        List<SysWorkflowTask> tasks = new ArrayList<>(safeTasks(selectCurrentRoundTasks(instance, RECORD_TYPE_CC_NOTICE)));
+        tasks.addAll(safeTasks(selectCurrentRoundTasks(instance, RECORD_TYPE_TASK)));
+        int count = 0;
+        for (SysWorkflowTask task : tasks)
+        {
+            if (isCurrentNodeSnapshotAssignee(instance, task) || analysisTaskBatchId(task) != batchId
+                    || !users.contains(task.getAssigneeUserId())
+                    || !isActiveRcaAssistFillTask(task, "analysisFill", "原因分析协填通知", CURRENT_NODE_ADDED_ASSIGNEE_REMARK)) continue;
+            if (cancel) count += cancelTask(task, "邀请已撤回", updateBy);
+            else if (Integer.valueOf(WorkflowTaskStatus.PENDING.getCode()).equals(task.getTaskStatus()))
+            {
+                task.setTaskStatus(WorkflowTaskStatus.DONE.getCode());
+                task.setActionCode("analysisFill");
+                task.setOperateTime(new Date());
+                task.setUpdateBy(updateBy);
+                count += persistWorkflowTask(task);
+            }
+        }
+        return count;
     }
 
     /**

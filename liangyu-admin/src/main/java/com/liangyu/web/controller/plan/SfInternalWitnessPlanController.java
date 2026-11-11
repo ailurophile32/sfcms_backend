@@ -270,6 +270,14 @@ public class SfInternalWitnessPlanController extends BaseController
         return toAjax(internalWitnessPlanService.createFromDispatchPlans(plans, getUsername()));
     }
 
+    /** 只读预览，复用创建时的工号、核电来源及日期匹配规则。 */
+    @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:createFromNuclear')")
+    @PostMapping("/nuclear/preview")
+    public AjaxResult previewNuclearPlans(@RequestBody(required = false) SfInternalWitnessNuclearCreateRequest request)
+    {
+        return success(internalWitnessPlanService.previewNuclearPlans(request));
+    }
+
     /** 只读预校验合并后的全部工号，失败文案直接用于界面修正输入。 */
     @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:createFromNuclear')")
     @PostMapping("/nuclear/validate-jobs")
@@ -288,12 +296,22 @@ public class SfInternalWitnessPlanController extends BaseController
     }
 
     @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:createFromNuclear')")
-    @GetMapping("/nuclear/plans")
-    public AjaxResult nuclearPlans(@RequestParam(required = false) String filter,
+    @GetMapping("/nuclear/projects")
+    public AjaxResult nuclearProjects(@RequestParam(required = false) String filter,
             @RequestParam(required = false) Integer pageNum,
             @RequestParam(required = false) Integer pageSize)
     {
-        return success(internalWitnessPlanService.selectNuclearPlanOptions(filter, pageNum, pageSize));
+        return success(internalWitnessPlanService.selectNuclearProjectOptions(filter, pageNum, pageSize));
+    }
+
+    @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:createFromNuclear')")
+    @GetMapping("/nuclear/plans")
+    public AjaxResult nuclearPlans(@RequestParam(required = false) String filter,
+            @RequestParam(required = false) Integer pageNum,
+            @RequestParam(required = false) Integer pageSize,
+            @RequestParam(required = false) String projectName)
+    {
+        return success(internalWitnessPlanService.selectNuclearPlanOptions(filter, pageNum, pageSize, projectName));
     }
 
     @PreAuthorize("@ss.hasPermi('planManagement:internalWitnessPlan:createFromNuclear')")

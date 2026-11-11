@@ -1,0 +1,2 @@
+{"file":"docs/engineering/project-rules.md","reason":"跨仓库修改、进程与验证边界"}
+{"file":".trellis/spec/backend/rca-collaboration-contract.md","reason":"RCA 关闭验证与历史保存边界"}

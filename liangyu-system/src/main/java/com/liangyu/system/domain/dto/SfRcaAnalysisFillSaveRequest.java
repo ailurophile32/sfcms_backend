@@ -13,20 +13,23 @@ public class SfRcaAnalysisFillSaveRequest
     /** 打开抽屉时的邀请批次，必须与当前有效邀请一致，不能使用旧批次恢复被撤回的填写。 */
     private Long invitationVersion;
 
+    /** 分析业务批次 ID；历史批次兼容缺省为 0。 */
+    private Long invitationBatchId;
+
     /** 当前分析人员本人的专业意见。 */
     private String professionalOpinion;
 
     /** 本人的附件；缺省保留，显式空数组清空。 */
     private JSONArray attachments;
 
-    /** 共享根本原因附件及打开时原值，用于防止覆盖他人刚提交的列表。 */
+    /** 旧客户端兼容字段；协填保存忽略结论及其附件。 */
     private JSONArray rootCauseAttachments;
     private JSONArray originalRootCauseAttachments;
 
-    /** 所有分析人员均可填写的共享直接原因。 */
+    /** 旧客户端兼容字段；协填保存忽略。 */
     private String directCause;
 
-    /** 所有分析人员均可填写的共享根本原因。 */
+    /** 旧客户端兼容字段；仅节点处理人可通过节点保存接口填写。 */
     private String rootCause;
 
     /** 打开填写界面时的原因快照，持锁比较以防止覆盖其他人员刚提交的原因。 */

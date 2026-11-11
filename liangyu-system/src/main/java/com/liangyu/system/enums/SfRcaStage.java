@@ -9,7 +9,7 @@ public enum SfRcaStage
 {
     PROBLEM(0, "问题登记", 10),
     ANALYSIS(1, "组织原因分析", 30),
-    DUTY_MEASURE(2, "责任判定与纠正措施", 75),
+    DUTY_MEASURE(2, "纠正措施", 75),
     CLOSE_VERIFY(3, "关闭验证", 90),
     COMPLETED(4, "完成", 100);
 

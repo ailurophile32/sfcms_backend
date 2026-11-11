@@ -1,6 +1,10 @@
 package com.liangyu.system.service.impl;
 
 import com.liangyu.system.utils.WorkflowNodeActions;
+import com.liangyu.system.utils.NuclearQualityPlanCoverFields;
+import com.liangyu.system.utils.NuclearQualityPlanCoverWord;
+import com.liangyu.system.utils.NuclearQualityPlanWorkflowSignatures;
+import com.liangyu.system.utils.NuclearQualityPlanRevision;
 
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
@@ -43,6 +47,7 @@ import com.liangyu.system.service.ISysFormCodeService;
 import com.liangyu.system.service.ISysWorkflowInstanceService;
 import com.liangyu.system.utils.OptionSearchUtils;
 import org.apache.poi.hwpf.HWPFDocument;
+import org.apache.poi.poifs.filesystem.FileMagic;
 import org.apache.poi.hwpf.usermodel.*;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.DataFormatter;
@@ -552,8 +557,18 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     /** 同一份当前实例、任务和日志用于完整详情与动作权限计算。 */
     private SfNuclearQualityPlan enrichNuclearQualityPlanView(SfNuclearQualityPlan plan, Long userId)
     {
+        NuclearQualityPlanRevision.apply(plan);
         enrichChangeSummaries(List.of(plan));
         enrichWorkflowSummary(plan);
+        if (Integer.valueOf(TEMPLATE_CGN).equals(plan.getTemplateType()))
+        {
+            SysWorkflowInstance instance = plan.getWorkflowInstanceId() == null ? null
+                    : workflowInstanceService.selectWorkflowInstanceById(plan.getWorkflowInstanceId());
+            plan.setFormJson(NuclearQualityPlanWorkflowSignatures.displayForm(plan.getFormJson(), instance == null ? Map.of()
+                    : NuclearQualityPlanWorkflowSignatures.resolve(instance,
+                            workflowInstanceService.selectWorkflowTaskHistory(instance.getInstanceId()),
+                            workflowInstanceService.selectWorkflowLogsByInstanceId(instance.getInstanceId()))));
+        }
         plan.setCanOperate(canOperate(plan, userId));
         plan.setCanEditBody(Boolean.TRUE.equals(plan.getCanOperate()) && isBodyEditApproval(plan));
         plan.setCanTerminate(canTerminate(plan, userId));
@@ -1095,7 +1110,6 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         String nodeCode = currentNodeCode(current);
         if (stage == STAGE_IMPORT_DISTRIBUTION)
         {
-            recordCoverOperator(current, form, COVER_DRAFTED_BY, userId, operatorDisplayName, operName);
             SysWorkflowInstance instance;
             if (current.getWorkflowInstanceId() == null)
             {
@@ -1113,7 +1127,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         }
         else if (stage == STAGE_PROCESS_PREPARATION)
         {
-            recordCoverOperator(current, form, COVER_CHECKED_BY, userId, operatorDisplayName, operName);
+            recordCoverOperator(current, form, COVER_DRAFTED_BY, userId, operatorDisplayName, operName);
             SysWorkflowInstance instance = workflowInstanceService.advanceWorkflowInstance(
                     requireInstanceId(current), stage - 1, "submit", userId, operName, workflowOpinion, operName,
                     additionalTargetAssigneeIds);
@@ -1123,7 +1137,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         {
             String reviewOpinion = validateProcessInternalReview(form);
             recordReviewOperator(current, form, "checkedBy", "checkedAt", userId, operatorDisplayName, operName);
-            recordCoverOperator(current, form, COVER_REVIEWED_BY, userId, operatorDisplayName, operName);
+            recordCoverOperator(current, form, COVER_CHECKED_BY, userId, operatorDisplayName, operName);
             SysWorkflowInstance instance = workflowInstanceService.advanceWorkflowInstance(
                     requireInstanceId(current), stage - 1, "submit", userId, operName,
                     first(workflowOpinion, reviewOpinion), operName,
@@ -1145,6 +1159,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         {
             String qualityOpinion = validateQualityReview(form);
             recordReviewOperator(current, form, "qcBy", "qcAt", userId, operatorDisplayName, operName);
+            recordCoverOperator(current, form, COVER_REVIEWED_BY, userId, operatorDisplayName, operName);
             SysWorkflowInstance instance = workflowInstanceService.advanceWorkflowInstance(
                     requireInstanceId(current), stage - 1, "submit", userId, operName,
                     first(workflowOpinion, qualityOpinion), operName,
@@ -1816,9 +1831,14 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         plan.setSubject(Integer.valueOf(TEMPLATE_CGN).equals(plan.getTemplateType())
                 ? first(plan.getSubject(), data.getString("process"))
                 : first(plan.getSubject(), data.getString("materialName"), data.getString("partName"), data.getString("equipmentName")));
-        plan.setRevision(Integer.valueOf(TEMPLATE_CGN).equals(plan.getTemplateType())
-                ? first(plan.getRevision(), data.getString("qualityPlanRev"), data.getString("coverRev"))
-                : first(plan.getRevision(), lastRevision(form), data.getString("rev")));
+        String revision = NuclearQualityPlanRevision.resolve(plan.getTemplateType(), form.toJSONString(), plan.getRevision());
+        plan.setRevision(trimToNull(revision));
+        if (Integer.valueOf(TEMPLATE_CGN).equals(plan.getTemplateType()))
+        {
+            data.put("coverRev", revision);
+            data.put("qualityPlanRev", revision);
+        }
+        else data.put("rev", revision);
         // 两种模板的草稿均可留空项目名称；数据库非空列用空串保存，提交时仍按空值校验。
         plan.setProjectName(StringUtils.defaultString(plan.getProjectName()));
         validateDraftPointValues(plan, form);
@@ -2184,7 +2204,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
 
     private JSONObject readCgnWordImport(MultipartFile file, String fileName) throws Exception
     {
-        List<List<List<String>>> tables = fileName.endsWith(".docx") ? readDocxTables(file) : readDocTables(file);
+        List<List<List<String>>> tables = readWordTables(file);
         JSONObject data = new JSONObject();
         JSONArray modRows = new JSONArray();
         JSONArray processRows = new JSONArray();
@@ -2202,6 +2222,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             }
         }
         validateCgnImportData(data);
+        data.putAll(NuclearQualityPlanCoverFields.read(file, false, tables));
         return buildCgnImportResult(file, processRows, data, modRows);
     }
 
@@ -2225,7 +2246,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     private JSONObject readCnncWordImport(MultipartFile file, String fileName) throws Exception
     {
         // 中核 Word 模板明细可能跨多个表格，导入时保留原表序号。
-        List<List<List<String>>> tables = fileName.endsWith(".docx") ? readDocxTables(file) : readDocTables(file);
+        List<List<List<String>>> tables = readWordTables(file);
         JSONObject data = new JSONObject();
         JSONArray qualityRows = new JSONArray();
         for (List<List<String>> table : tables)
@@ -2237,6 +2258,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
             }
         }
         validateCnncImportData(data);
+        data.putAll(NuclearQualityPlanCoverFields.read(file, true, tables));
         JSONObject result = new JSONObject();
         result.put("templateType", TEMPLATE_CNNC);
         result.put("data", data);
@@ -2244,6 +2266,19 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         result.put("total", qualityRows.size());
         result.put("fileName", file.getOriginalFilename());
         return result;
+    }
+
+    /** 根据实际文件内容识别，兼容 DOCX 被另存为 .doc 后缀的现有模板。 */
+    private List<List<List<String>>> readWordTables(MultipartFile file) throws Exception
+    {
+        FileMagic magic = FileMagic.valueOf(file.getBytes());
+        if (magic == FileMagic.OOXML)
+        {
+            NuclearQualityPlanCoverWord.validateSource(file.getBytes());
+            return readDocxTables(file);
+        }
+        if (magic == FileMagic.OLE2) return readDocTables(file);
+        throw new ServiceException("导入失败：文件内容不是有效的 Word 文档");
     }
 
     private List<List<List<String>>> readDocTables(MultipartFile file) throws Exception
@@ -2327,7 +2362,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
                 data.put("internalFileNo", internalNo);
                 data.put("qualityPlanNo", internalNo);
             }
-            putNextValue(data, cells, "qualityPlanRev", "版本", "Rev");
+            // 模板历史版本区不是本次系统版次；尤其不能将相邻“日期 Date”表头当成版本。
             putNextValue(data, cells, "planTitle", "质量计划名称", "质量计划Quality");
         }
     }
@@ -2689,11 +2724,14 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
 
     private boolean isCgnSubHeaderRow(List<String> cells)
     {
-        String text = normalizeHeader(String.join("", cells));
-        return matches(text, "文件号", "Document No.", "版本", "Rev")
-                || matches(text, "通知点", "Notification point", "见证", "Witness")
-                // 广核 Word 表头可能继续拆出“I/II/代表/签名日期”等续行，不能计入明细行号。
-                || matches(text, "上发厂代表", "客户方代表", "供方代表", "客户代表", "签名", "Signature", "日期", "Date");
+        String first = cells.stream().map(this::normalizeHeader).filter(cell -> !cell.isBlank()).findFirst().orElse("");
+        if (cells.size() <= 4 && (first.equals("工号") || first.startsWith(normalizeHeader("工号Job No."))
+                || first.startsWith(normalizeHeader("质量计划Quality Plan")))) return true;
+        // 只识别表头单元格本身；业务工序中出现“日期/序号/文件号”等文字不能使整行被丢弃。
+        return List.of("文件号", "Document No.", "文件号Document No.", "版本", "Rev", "版本Rev",
+                "通知点", "Notification point", "见证", "Witness", "上发厂代表", "客户方代表", "供方代表", "客户代表",
+                "签名", "Signature", "日期", "Date", "签名Signature和日期Date", "Ⅰ", "Ⅱ", "I", "II")
+                .stream().map(this::normalizeHeader).anyMatch(first::equals);
     }
 
     private JSONObject buildCgnProcessRow(List<String> cells)
@@ -2932,8 +2970,8 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         {
             return false;
         }
-        String all = normalizeHeader(String.join("", cells));
-        if (matches(all, "序号", "工序描述", "适用文件", "见证Witness"))
+        String first = normalizeHeader(cells.get(0));
+        if (first.equals("序号") || first.equals(normalizeHeader("SL.No")) || first.equals(normalizeHeader("序号SL.No")))
         {
             return false;
         }
@@ -2941,6 +2979,8 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         {
             return false;
         }
+        // 随附广核模板预印了多行序号，除此之外全空的是占位行；半填业务行仍进入原必填校验。
+        if (cells.get(0).matches("\\d+") && cells.stream().skip(1).allMatch(cell -> trim(cell).isEmpty())) return false;
         // 广核明细按整行是否有业务内容判定有效，序号为空也要保留列位并进入必填校验。
         return cells.stream().anyMatch(cell -> !StringUtils.isEmpty(trim(cell)));
     }
@@ -3452,7 +3492,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         }
         JSONObject data = formData(form);
         data.put(nameKey + "Id", userId);
-        data.put(nameKey, first(operatorDisplayName, operName, userId == null ? null : String.valueOf(userId)));
+        data.put(nameKey, operName);
         plan.setFormJson(JSON.toJSONString(form));
     }
 
@@ -3473,17 +3513,6 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
     {
         data.remove(nameKey);
         data.remove(nameKey + "Id");
-    }
-
-    private String lastRevision(JSONObject form)
-    {
-        JSONArray rows = form.getJSONArray("revisionRows");
-        if (rows == null || rows.isEmpty())
-        {
-            return null;
-        }
-        JSONObject last = rows.getJSONObject(rows.size() - 1);
-        return first(last.getString("rev"), last.getString("state"));
     }
 
     private void applyWorkflow(SfNuclearQualityPlan plan, SysWorkflowInstance instance)
@@ -3541,7 +3570,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         {
             throw new ServiceException("质量计划不存在");
         }
-        return plan;
+        return NuclearQualityPlanRevision.apply(plan);
     }
 
     private SfNuclearQualityPlan requireLockedExisting(Long planId)
@@ -3555,7 +3584,7 @@ public class SfNuclearQualityPlanServiceImpl implements ISfNuclearQualityPlanSer
         {
             throw new ServiceException("核电质量计划不存在");
         }
-        return plan;
+        return NuclearQualityPlanRevision.apply(plan);
     }
 
     /** 历史标记仅表示已有后继；只锁定无运行实例的旧版，原实例的办理仍走节点权限。 */

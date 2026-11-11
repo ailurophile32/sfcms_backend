@@ -17,7 +17,7 @@ public final class SfNuclearQualityPlanOrderBy
             Map.entry("planTitle", "p.plan_title"),
             Map.entry("planNo", "p.plan_no"),
             Map.entry("subject", "p.subject"),
-            Map.entry("revision", "p.revision"),
+            Map.entry("revision", "revision"),
             Map.entry("status", "display_status"),
             Map.entry("hasChange", "has_change_sort"),
             Map.entry("relatedChangeNo", "latest_change_id"),

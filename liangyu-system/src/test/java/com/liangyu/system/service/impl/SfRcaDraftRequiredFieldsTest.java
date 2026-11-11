@@ -195,34 +195,20 @@ class SfRcaDraftRequiredFieldsTest
     }
 
     @Test
-    void mergedAssignmentRequiresJudgmentButNotExecutionFields()
+    void mergedAssignmentNoLongerRequiresJudgmentOrExecutionFields()
     {
         SfRcaReportServiceImpl service = new SfRcaReportServiceImpl();
         JSONObject row = mergedMeasure();
+        row.remove("responsibilityContent");
         JSONObject combined = new JSONObject().fluentPut("measures", JSONArray.of(row));
         ReflectionTestUtils.invokeMethod(service, "validateCombinedAssignments", combined);
-        row.put("responsibilityContent", " ");
-        ServiceException error = assertThrows(ServiceException.class,
-                () -> ReflectionTestUtils.invokeMethod(service, "validateCombinedAssignments", combined));
-        assertEquals("判定内容不能为空", error.getMessage());
-    }
-
-    @Test
-    void mergedJudgmentLengthAppliesToInvitationAndDraft()
-    {
-        SfRcaReportServiceImpl service = new SfRcaReportServiceImpl();
-        JSONObject row = mergedMeasure();
-        JSONObject combined = new JSONObject().fluentPut("measures", JSONArray.of(row));
-        row.put("responsibilityContent", "判".repeat(500));
+        row.put("responsibilityContent", "历史".repeat(501));
         ReflectionTestUtils.invokeMethod(service, "validateCombinedAssignments", combined);
         ReflectionTestUtils.invokeMethod(service, "requireCombinedTextLengths", combined);
-        row.put("responsibilityContent", "判".repeat(501));
-        for (String method : List.of("validateCombinedAssignments", "requireCombinedTextLengths"))
-        {
-            ServiceException error = assertThrows(ServiceException.class,
-                    () -> ReflectionTestUtils.invokeMethod(service, method, combined));
-            assertEquals("判定内容长度不能超过500个字符", error.getMessage());
-        }
+        row.remove("responsibleDeptId");
+        ServiceException error = assertThrows(ServiceException.class,
+                () -> ReflectionTestUtils.invokeMethod(service, "validateCombinedAssignments", combined));
+        assertEquals("措施纠正部门不能为空", error.getMessage());
     }
 
     @Test

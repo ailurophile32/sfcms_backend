@@ -76,9 +76,39 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
          where p.template_type = 1 and c.source_plan_id = p.plan_id and c.del_flag = '0')
     </sql>
 
+    <!-- 仅允许字符串版次；静态 include 属性不接收客户端 SQL。正则显式使用确定性排序规则。 -->
+    <sql id="validRevisionValue">
+        case when jsonb_typeof(${jsonValue}) = 'string'
+              and lower(regexp_replace((${jsonValue} #>> '{}') collate "C", '[[:space:]]', '', 'g'))
+                  not in ('版本', 'rev', '版本rev', '日期', 'date', '日期date')
+             then nullif(btrim(${jsonValue} #>> '{}'), '') else null end
+    </sql>
+
+    <!-- 与 NuclearQualityPlanRevision 同源规则；在 WHERE/ORDER BY/LIMIT 前派生，不回写历史。 -->
+    <sql id="effectiveRevisionExpression">
+        (select coalesce(case when p.template_type = 0 then
+            case when jsonb_typeof(doc.body -> 'data') = 'object' and jsonb_exists(doc.body -> 'data', 'coverRev') then
+                <include refid="validRevisionValue"><property name="jsonValue" value="doc.body #> '{data,coverRev}'"/></include>
+            else coalesce(
+                <include refid="validRevisionValue"><property name="jsonValue" value="doc.body #> '{data,qualityPlanRev}'"/></include>,
+                <include refid="validRevisionValue"><property name="jsonValue" value="to_jsonb(p.revision)"/></include>) end
+        else
+            case when jsonb_exists(doc.body, 'revisionRows') then
+                (select <include refid="validRevisionValue"><property name="jsonValue" value="entry.value -> 'rev'"/></include>
+                 from jsonb_array_elements(case when jsonb_typeof(doc.body -> 'revisionRows') = 'array'
+                     then doc.body -> 'revisionRows' else '[]'::jsonb end) with ordinality entry(value, position)
+                 where <include refid="validRevisionValue"><property name="jsonValue" value="entry.value -> 'rev'"/></include> is not null
+                 order by entry.position desc limit 1)
+            when jsonb_typeof(doc.body -> 'data') = 'object' and jsonb_exists(doc.body -> 'data', 'rev') then
+                <include refid="validRevisionValue"><property name="jsonValue" value="doc.body #> '{data,rev}'"/></include>
+            else <include refid="validRevisionValue"><property name="jsonValue" value="to_jsonb(p.revision)"/></include> end
+        end, '') from (select cast(case when p.form_json is json object
+            then p.form_json else '{}' end as jsonb) as body) doc)
+    </sql>
+
     <sql id="selectNuclearQualityPlanVo">
         select p.plan_id, p.version_root_id, p.previous_plan_id, p.next_plan_id, p.template_type, p.product_type,
-               p.project_name, p.plan_title, p.plan_no, p.subject, p.revision,
+               p.project_name, p.plan_title, p.plan_no, p.subject, <include refid="effectiveRevisionExpression"/> as revision,
                p.status, <include refid="displayStatusExpression"/> as display_status,
                <include refid="hasChangeSortExpression"/> as has_change_sort,
                <include refid="latestChangeIdExpression"/> as latest_change_id,
@@ -92,7 +122,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <sql id="selectNuclearQualityPlanVoExport">
         select p.plan_id, p.version_root_id, p.previous_plan_id, p.next_plan_id, p.template_type, p.product_type,
-               p.project_name, p.plan_title, p.plan_no, p.subject, p.revision,
+               p.project_name, p.plan_title, p.plan_no, p.subject, <include refid="effectiveRevisionExpression"/> as revision,
                p.status, <include refid="displayStatusExpression"/> as display_status,
                <include refid="hasChangeSortExpression"/> as has_change_sort,
                <include refid="latestChangeIdExpression"/> as latest_change_id,
@@ -144,7 +174,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                     OR p.plan_title like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                     OR p.plan_no like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                     OR p.subject like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
-                    OR p.revision like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
+                    OR <include refid="effectiveRevisionExpression"/> like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                     OR CAST((<include refid="displayStatusExpression"/>) AS text) like (CAST('%' AS text) || CAST(#{filter} AS text) || CAST('%' AS text))
                     <if test="params.filterStatusCodes != null and params.filterStatusCodes.size() > 0">
                         OR (<include refid="displayStatusExpression"/>) in
@@ -194,7 +224,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                     <when test="params.exportOrderByColumn == 'planTitle'">p.plan_title</when>
                     <when test="params.exportOrderByColumn == 'planNo'">p.plan_no</when>
                     <when test="params.exportOrderByColumn == 'subject'">p.subject</when>
-                    <when test="params.exportOrderByColumn == 'revision'">p.revision</when>
+                    <when test="params.exportOrderByColumn == 'revision'">revision</when>
                     <when test="params.exportOrderByColumn == 'status'">display_status</when>
                     <when test="params.exportOrderByColumn == 'hasChange'">has_change_sort</when>
                     <when test="params.exportOrderByColumn == 'relatedChangeNo'">latest_change_id</when>
@@ -242,7 +272,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <include refid="selectNuclearQualityPlanVo"/>
         where p.project_name = #{projectName}
           and p.plan_no = #{planNo}
-          and p.revision = #{revision}
+          and <include refid="effectiveRevisionExpression"/> = #{revision}
           and p.del_flag = '0'
         limit 1
     </select>
@@ -250,7 +280,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <!-- 流程办理时锁定业务单，防止旧阶段页面覆盖已推进状态。 -->
     <select id="selectNuclearQualityPlanByIdForUpdate" parameterType="Long" resultMap="SfNuclearQualityPlanResult">
         select p.plan_id, p.version_root_id, p.previous_plan_id, p.next_plan_id, p.template_type, p.product_type,
-               p.project_name, p.plan_title, p.plan_no, p.subject, p.revision,
+               p.project_name, p.plan_title, p.plan_no, p.subject, <include refid="effectiveRevisionExpression"/> as revision,
                p.status, p.stage, p.workflow_instance_id,
                p.form_json, p.attachment_json, p.del_flag, p.create_by, p.create_user_id, p.create_time,
                p.update_by, p.update_user_id, p.update_time, p.remark
@@ -268,9 +298,10 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </select>
 
     <select id="countVersionRevision" resultType="int">
-        select count(*) from sf_nuclear_quality_plan
-        where (version_root_id = #{versionRootId} or plan_id = #{versionRootId}) and revision = #{revision}
-        <if test="planId != null">and plan_id != #{planId}</if>
+        select count(*) from sf_nuclear_quality_plan p
+        where (p.version_root_id = #{versionRootId} or p.plan_id = #{versionRootId})
+          and <include refid="effectiveRevisionExpression"/> = #{revision}
+        <if test="planId != null">and p.plan_id != #{planId}</if>
     </select>
 
     <update id="linkNextVersion">

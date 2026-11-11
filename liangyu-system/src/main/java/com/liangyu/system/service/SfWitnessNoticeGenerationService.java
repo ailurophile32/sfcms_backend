@@ -21,14 +21,20 @@ import java.nio.charset.StandardCharsets;
 import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import org.apache.poi.hssf.usermodel.HSSFWorkbook;
+import org.apache.poi.hssf.record.UnknownRecord;
 import org.apache.poi.hwpf.HWPFDocument;
+import org.apache.poi.hwpf.usermodel.CharacterProperties;
+import org.apache.poi.hwpf.usermodel.CharacterRun;
 import org.apache.poi.hwpf.usermodel.Table;
 import org.apache.poi.hwpf.usermodel.TableCell;
 import org.apache.poi.hwpf.usermodel.TableIterator;
+import org.apache.poi.ss.usermodel.IndexedColors;
 import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.util.LittleEndian;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -235,7 +241,7 @@ public class SfWitnessNoticeGenerationService
                 ? row : new JSONObject();
     }
 
-    /** 广核模板只改已确认槽位，其余文字、合并、尺寸及打印设置由原工作簿保留。 */
+    /** 广核模板按槽位填充并统一黑色字体，其余文字内容、合并、尺寸及打印设置由原工作簿保留。 */
     private byte[] cgnDocument(SfWitnessNotice notice, SfSupervisionAgreement agreement, SfNuclearQualityPlan plan,
             JSONObject data, JSONObject row, boolean sourceCgn, String sequence, String point, String date,
             String location, String supplier) throws IOException
@@ -280,13 +286,55 @@ public class SfWitnessNoticeGenerationService
             cell(sheet, 27, 3, "电子邮件：\n");
             cell(sheet, 28, 1, "联系电话：\n");
             cell(sheet, 28, 3, "联系电话：\n");
+            // 修改字体表可覆盖模板固定文字和富文本；HSSF 保留索引 4，第五条字体记录从索引 5 开始。
+            for (int i = 0; i < workbook.getNumberOfFontsAsInt(); i++)
+                workbook.getFontAt(i < 4 ? i : i + 1).setColor(IndexedColors.BLACK.getIndex());
+            blackenExtendedExcelTextColors(workbook);
             workbook.setActiveSheet(0);
             workbook.write(output);
             return output.toByteArray();
         }
     }
 
-    /** 中核和常规保持各自 DOC 原版式；清除样例行，缺少来源的常规计划资料留给下载后维护。 */
+    /** 按 MS-XLS 的 XFExt/StyleExt 结构仅覆盖文字颜色；POI 4 原样保留的扩展色会覆盖普通字体颜色。 */
+    private void blackenExtendedExcelTextColors(HSSFWorkbook workbook)
+    {
+        var records = workbook.getInternalWorkbook().getRecords();
+        for (int index = 0; index < records.size(); index++)
+        {
+            int sid = records.get(index).getSid() & 0xffff;
+            boolean xfExtension = sid == 0x087d;
+            if (!xfExtension && sid != 0x0892) continue;
+            byte[] serialized = records.get(index).serialize();
+            byte[] data = Arrays.copyOfRange(serialized, 4, serialized.length);
+            if (data.length < 20) throw new ServiceException("广核通知模板扩展格式无效，请联系管理员");
+            // MS-XLS：XFEXT 的属性计数位于 18；STYLEEXT 先跳过 UTF-16 样式名及 XFProps 保留字段。
+            int countOffset = xfExtension ? 18 : 20 + 2 * LittleEndian.getUShort(data, 16);
+            if (countOffset + 2 > data.length) throw new ServiceException("广核通知模板扩展格式无效，请联系管理员");
+            int offset = countOffset + 2;
+            for (int property = 0; property < LittleEndian.getUShort(data, countOffset); property++)
+            {
+                if (offset + 4 > data.length) throw new ServiceException("广核通知模板扩展格式无效，请联系管理员");
+                int type = LittleEndian.getUShort(data, offset);
+                int size = LittleEndian.getUShort(data, offset + 2);
+                if (size < 4 || size > data.length - offset)
+                    throw new ServiceException("广核通知模板扩展格式无效，请联系管理员");
+                // 只改文字颜色：ExtProp 0x000D 为 FullColorExt，XFProp 0x0005 为 XFPropColor。
+                if (type == (xfExtension ? 0x000d : 0x0005))
+                {
+                    if (size < (xfExtension ? 20 : 12))
+                        throw new ServiceException("广核通知模板扩展文字颜色无效，请联系管理员");
+                    LittleEndian.putShort(data, offset + 4, (short) (xfExtension ? 2 : 5));
+                    LittleEndian.putShort(data, offset + 6, (short) 0);
+                    LittleEndian.putInt(data, offset + 8, 0xff000000); // 固定 RGBA 黑色且无 tint，避免主题色再次覆盖。
+                }
+                offset += size;
+            }
+            records.set(index, new UnknownRecord(sid, data));
+        }
+    }
+
+    /** 中核和常规保持各自 DOC 原版式，文字统一黑色且无高亮；清除样例行，缺少来源的计划资料留空。 */
     private byte[] wordDocument(SfWitnessNotice notice, SfSupervisionAgreement agreement, SfNuclearQualityPlan plan,
             JSONObject row, String regularSupervisorPoint, String sequence, String point, String date,
             String location, String supplier, boolean nuclear, boolean sourceCnnc) throws IOException
@@ -320,6 +368,13 @@ public class SfWitnessNoticeGenerationService
             if (!text(location).isEmpty()) wordCell(document, table, 2, 3, location);
             if (!text(supplier).isEmpty()) wordCell(document, table, 2, 1, supplier);
             wordCell(document, table, 1, 1, agreement.getProjectName());
+            // DOC 索引色 1 和 RGB 0 均为黑色；写入全部格式记录，覆盖正文、页眉页脚并清除模板高亮。
+            for (var run : document.getCharacterTable().getTextRuns())
+            {
+                run.getSprmBuf().updateSprm(CharacterRun.SPRM_ICO, (byte) 1);
+                run.getSprmBuf().updateSprm(CharacterProperties.SPRM_CCV, 0);
+                run.getSprmBuf().updateSprm(CharacterRun.SPRM_HIGHLIGHT, (byte) 0);
+            }
             document.write(output);
             return output.toByteArray();
         }

@@ -104,6 +104,9 @@ public interface ISfInternalWitnessPlanService
     /** 只读校验全部目标工号，复用创建时的协议规则且不生成计划。 */
     void validateNuclearTargetJobs(SfInternalWitnessNuclearJobsValidateRequest request);
 
+    /** 只读生成核电见证点 × 工号 × 匹配日期来源的创建候选。 */
+    List<SfInternalWitnessPlan> previewNuclearPlans(SfInternalWitnessNuclearCreateRequest request);
+
     /** 从监造协议及其产品类型的当前模板生成厂内见证计划。 */
     int createFromAgreement(SfInternalWitnessAgreementCreateRequest request, String operName);
 
@@ -114,6 +117,11 @@ public interface ISfInternalWitnessPlanService
     int createFromDispatchPlans(List<SfInternalWitnessPlan> plans, String operName);
 
     List<SfInternalWitnessPlan> selectNuclearPlanOptions(String filter, Integer pageNum, Integer pageSize);
+
+    List<SfInternalWitnessPlan> selectNuclearPlanOptions(String filter, Integer pageNum, Integer pageSize,
+            String projectName);
+
+    List<Map<String, Object>> selectNuclearProjectOptions(String filter, Integer pageNum, Integer pageSize);
 
     List<SfInternalWitnessPlan> selectNuclearPointOptions(Long sourcePlanId);
 

@@ -107,9 +107,10 @@ public class SfQualityMonitorReleaseController extends BaseController
     @PostMapping("/{releaseId}/packingRows/{rowId}/photos/upload")
     public AjaxResult uploadPackingPhoto(@PathVariable Long releaseId, @PathVariable String rowId,
             @RequestParam("file") MultipartFile file, @RequestParam(defaultValue = "") String partDrawingNo,
-            @RequestParam(defaultValue = "") String description, @RequestParam int sequence)
+            @RequestParam(defaultValue = "") String description, @RequestParam int sequence,
+            @RequestParam(defaultValue = "") String rowSequence)
     {
-        return success(releaseService.uploadPackingPhoto(releaseId, rowId, partDrawingNo, description,
+        return success(releaseService.uploadPackingPhoto(releaseId, rowId, rowSequence, partDrawingNo, description,
                 sequence, file, SecurityUtils.getUserId()));
     }
 

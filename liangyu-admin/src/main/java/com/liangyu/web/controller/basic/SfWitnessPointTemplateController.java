@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import com.liangyu.common.annotation.Log;
@@ -62,6 +63,19 @@ public class SfWitnessPointTemplateController extends BaseController
     public AjaxResult meta()
     {
         return success(templateService.selectWitnessPointTemplateMeta());
+    }
+
+    /** 按产品类型查询有效模板关联且在当前菜单可用的工序。 */
+    @PreAuthorize("@ss.hasPermi('basicSettings:witnessTemplate:list')")
+    @GetMapping("/process-options")
+    public AjaxResult processOptions(@RequestParam String productType,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) Integer pageNum,
+            @RequestParam(defaultValue = "50") Integer pageSize,
+            @RequestParam(required = false) String selectedValue)
+    {
+        return success(templateService.selectProductProcessOptions(productType, keyword, pageNum, pageSize,
+            selectedValue));
     }
 
     /**

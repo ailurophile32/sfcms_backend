@@ -15,7 +15,7 @@ Use this contract when changing RCA `analysisFill` or `measureFill` invitations,
 
 - Read and save the rules through the existing notification-setting API; no new endpoint or recipient field is introduced.
 - A new invitation freezes `due_time` from the rule active at invitation time. Existing invitations are never recalculated after a settings change.
-- Withdraw and reinvite reuses the task slot but recalculates its deadline from the latest rule.
+- Withdraw and reinvite reuses the task slot within the same invitation batch and recalculates its deadline from the latest rule. A new analysis batch creates independent tasks and deadlines; completed earlier batches remain unchanged.
 - A disabled rule gives new invitations no `due_time`; existing task deadlines stay unchanged.
 - `due_soon_time` is always `NULL` for these invitations. Only normal and overdue stages apply.
 - The invited user remains the sole recipient; the setting must not grant workflow-handler authority.

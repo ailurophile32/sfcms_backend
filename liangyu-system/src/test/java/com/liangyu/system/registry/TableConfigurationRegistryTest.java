@@ -22,6 +22,21 @@ import com.liangyu.common.exception.ServiceException;
 class TableConfigurationRegistryTest
 {
     @Test
+    void nuclearWitnessVersionsAndDatePreviewAreRegisteredWithoutAuxiliaryColumns()
+    {
+        assertTrue(TableConfigurationRegistry.isRegisteredColumn("plan-internal-witness-plan", "nuclearPlanRevision"));
+        var candidates = TableConfigurationRegistry.requireDefinition("overlay-nuclear-witness-candidates");
+        assertEquals(List.of("componentName", "planProcessValue", "sourcePointName", "sourcePointType", "witnessPointName",
+                "nuclearPlanRevision", "basisFileNo", "version", "recordNo", "remark"), List.copyOf(candidates.listColumnKeys()));
+        var preview = TableConfigurationRegistry.requireDefinition("overlay-nuclear-witness-preview");
+        assertEquals(List.of("jobNo", "componentName", "planProcessValue", "sourcePointName", "sourcePointType", "witnessPointName",
+                "matchedPlanSourceLabel", "matchedPlanBaseDate", "matchOffset", "plannedWitnessDate"), List.copyOf(preview.listColumnKeys()));
+        assertFalse(preview.listColumnKeys().contains("candidateKey"));
+        assertFalse(preview.listColumnKeys().contains("select"));
+        assertFalse(preview.listColumnKeys().contains("action"));
+    }
+
+    @Test
     void witnessNoticeVersionsHaveIndependentColumns()
     {
         var table = TableConfigurationRegistry.requireDefinition("overlay-witness-notice-versions");
@@ -52,15 +67,15 @@ class TableConfigurationRegistryTest
         assertFalse(table.supportsFormStage(TableConfigurationRegistry.FormStage.EDIT));
     }
 
-    /** 措施正文复用列偏好存储，仅开放七个业务列；默认列名、宽度和顺序与前端保持一致。 */
+    /** 措施正文复用列偏好存储，仅开放六个业务列；默认列名、宽度和顺序与前端保持一致。 */
     @Test
     void rcaDutyMeasuresHaveIndependentListDefaults()
     {
         var table = TableConfigurationRegistry.requireDefinition("overlay-rca-duty-measures");
-        assertEquals(List.of("responsibleDeptName", "executorUserName", "responsibilityContent", "content",
+        assertEquals(List.of("responsibleDeptName", "executorUserName", "content",
                 "planCompleteDate", "completionEvidence", "status"), List.copyOf(table.listColumnKeys()));
-        var names = List.of("责任部门", "执行人", "判定内容", "措施内容", "计划完成", "完成依据", "状态");
-        var widths = List.of(260, 180, 260, 300, 160, 300, 140);
+        var names = List.of("纠正部门", "执行人", "措施内容", "计划完成", "完成依据", "状态");
+        var widths = List.of(260, 180, 300, 160, 300, 140);
         int index = 0;
         for (var column : table.listColumns().values())
         {
@@ -165,7 +180,7 @@ class TableConfigurationRegistryTest
         assertEquals(Set.of("jobNo", "capacityMw", "projectName", "productType", "planBasis", "componentName", "isNuclear",
                 "planProcessValue",
                 "witnessPointValue", "witnessPointType", "sourcePointName", "plannedWitnessDate", "noticeDays", "noticeDate",
-                "ownerName", "sourceType", "planStatus", "workAreaValue", "planFinishDate",
+                "ownerName", "sourceType", "nuclearPlanRevision", "planStatus", "workAreaValue", "planFinishDate",
                 "isAb", "serialNo", "witnessNoticeDate", "linkedNoticeNo", "linkedWorkOrderNo",
                 "reason", "onlineFlowFlag", "remark", "createBy", "createTime", "updateBy", "updateTime"),
                 TableConfigurationRegistry.getRegisteredColumnKeys(tableName));
@@ -721,9 +736,9 @@ class TableConfigurationRegistryTest
     @Test
     void overlayTablesHaveCompleteListMetadataWithoutAuxiliaryColumnsOrForms()
     {
-        assertEquals(Set.of("componentName", "planProcessValue", "sourcePointName", "sourcePointType", "witnessPointName", "basisFileNo", "version", "recordNo", "remark"),
+        assertEquals(Set.of("componentName", "planProcessValue", "sourcePointName", "sourcePointType", "witnessPointName", "nuclearPlanRevision", "basisFileNo", "version", "recordNo", "remark"),
                 TableConfigurationRegistry.getRegisteredColumnKeys("overlay-nuclear-witness-candidates"));
-        assertEquals(Set.of("componentName", "planProcessValue", "sourcePointName", "sourcePointType", "witnessPointName"),
+        assertEquals(Set.of("jobNo", "componentName", "planProcessValue", "sourcePointName", "sourcePointType", "witnessPointName", "matchedPlanSourceLabel", "matchedPlanBaseDate", "matchOffset", "plannedWitnessDate"),
                 TableConfigurationRegistry.getRegisteredColumnKeys("overlay-nuclear-witness-preview"));
         assertEquals(Set.of("matchedPlanSourceLabel", "workAreaValue", "componentName", "witnessPointValue", "planProcessValue", "matchOffset", "planStartDate", "planFinishDate", "plannedWitnessDate"),
                 TableConfigurationRegistry.getRegisteredColumnKeys("overlay-agreement-witness-candidates"));

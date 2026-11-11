@@ -246,12 +246,30 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     private List<SfInternalWitnessPlan> fillInternalWitnessPlanList(List<SfInternalWitnessPlan> list,
             PlanDictionaryContext dictionaries)
     {
+        fillNuclearPlanRevisions(list);
         fillOwnerDisplayNames(list);
         for (SfInternalWitnessPlan item : list)
         {
             fillDisplayLabels(item, dictionaries);
         }
         return list;
+    }
+
+    /** 原来源 ID 固定指向创建时版本；当前页一次查询，避免核电升版后串用最新版或逐行读取。 */
+    private void fillNuclearPlanRevisions(List<SfInternalWitnessPlan> plans)
+    {
+        List<Long> sourceIds = plans.stream()
+                .filter(plan -> Objects.equals(plan.getSourceType(), SfInternalWitnessPlanSourceType.NUCLEAR_PLAN.getCode()))
+                .map(SfInternalWitnessPlan::getSourcePlanId).filter(Objects::nonNull).distinct().toList();
+        Map<Long, String> revisions = new HashMap<>();
+        if (!sourceIds.isEmpty())
+        {
+            for (SfInternalWitnessPlan source : internalWitnessPlanMapper.selectNuclearPlanRevisions(sourceIds))
+                revisions.put(source.getSourcePlanId(), source.getNuclearPlanRevision());
+        }
+        for (SfInternalWitnessPlan plan : plans)
+            plan.setNuclearPlanRevision(Objects.equals(plan.getSourceType(), SfInternalWitnessPlanSourceType.NUCLEAR_PLAN.getCode())
+                    ? revisions.get(plan.getSourcePlanId()) : null);
     }
 
     /** 一次补齐当前页通知摘要，避免列表逐行查询见证通知。 */
@@ -463,6 +481,8 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             SfInternalWitnessPlan::getOwnerDisplayName));
         registry.put("sourceType", registeredColumn("sourceType", "来源类型", 110,
             plan -> sourceTypeLabel(plan.getSourceType())));
+        registry.put("nuclearPlanRevision", registeredColumn("nuclearPlanRevision", "核电质量计划版本", 160,
+            plan -> org.apache.commons.lang3.StringUtils.defaultIfBlank(plan.getNuclearPlanRevision(), "-")));
         registry.put("planStatus", registeredColumn("planStatus", "状态", 140,
             SfInternalWitnessPlan::getPlanStatusLabel));
         registry.put("workAreaValue", registeredColumn("workAreaValue", "工区", 130,
@@ -1685,6 +1705,33 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
 
     private List<SfInternalWitnessPlan> buildNuclearCreatePlans(SfInternalWitnessNuclearCreateRequest request)
     {
+        if (request == null || request.getSelectedCandidateKeys() == null)
+            return buildNuclearCandidates(request, false);
+        List<String> keys = normalizeRequiredTexts(request.getSelectedCandidateKeys(), "请勾选要创建的见证计划");
+        Map<String, SfInternalWitnessPlan> candidates = buildNuclearCandidates(request, true).stream()
+                .collect(java.util.stream.Collectors.toMap(SfInternalWitnessPlan::getCandidateKey,
+                        Function.identity(), (left, right) -> left, LinkedHashMap::new));
+        List<SfInternalWitnessPlan> selected = new ArrayList<>();
+        for (String key : keys)
+        {
+            SfInternalWitnessPlan candidate = candidates.get(key);
+            if (candidate == null)
+                throw new ServiceException("创建预览候选已变化，请刷新预览后重新勾选");
+            selected.add(candidate);
+        }
+        return selected;
+    }
+
+    @Override
+    public List<SfInternalWitnessPlan> previewNuclearPlans(SfInternalWitnessNuclearCreateRequest request)
+    {
+        return buildNuclearCandidates(request, true);
+    }
+
+    /** 预览与所选创建共用重建过程；旧请求保持原来的一点一工号语义。 */
+    private List<SfInternalWitnessPlan> buildNuclearCandidates(SfInternalWitnessNuclearCreateRequest request,
+            boolean matchDates)
+    {
         if (request == null || request.getSourcePlanId() == null)
         {
             throw new ServiceException("请选择核电质量计划");
@@ -1702,6 +1749,10 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             {
                 throw new ServiceException("核电质量计划候选点已变化，请返回上一步重新选择");
             }
+            if (StringUtils.length(candidate.getRemark()) > 500)
+            {
+                throw new ServiceException("备注长度不能超过500个字符");
+            }
             selected.add(candidate);
         }
 
@@ -1711,12 +1762,41 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         for (String jobNo : jobNos)
         {
             SfSupervisionAgreement agreement = agreements.get(jobNo);
+            List<SfInternalWitnessPlan> sourceRows = matchDates
+                    ? internalWitnessPlanMapper.selectAgreementRelatedPlanRows(jobNo) : List.of();
             for (SfInternalWitnessPlan candidate : selected)
             {
-                plans.add(copyNuclearCandidate(candidate, agreement));
+                boolean matched = false;
+                for (SfInternalWitnessPlan sourceRow : sourceRows == null ? List.<SfInternalWitnessPlan>of() : sourceRows)
+                {
+                    if (candidate.getTemplateId() != null && matchesRelatedPlanSource(jobNo, productType,
+                            candidate.getWorkAreaValue(), candidate.getComponentName(), candidate.getPlanProcessValue(), sourceRow))
+                    {
+                        SfInternalWitnessPlan plan = copyNuclearCandidate(candidate, agreement);
+                        applyMatchedPlanDates(plan, sourceRow, candidate.getMatchOffset());
+                        plan.setCandidateKey(nuclearCandidateKey(candidate, jobNo, sourceRow));
+                        plans.add(plan);
+                        matched = true;
+                    }
+                }
+                if (!matched)
+                {
+                    SfInternalWitnessPlan plan = copyNuclearCandidate(candidate, agreement);
+                    plan.setCandidateKey(nuclearCandidateKey(candidate, jobNo, null));
+                    plans.add(plan);
+                }
             }
         }
         return plans;
+    }
+
+    /** 日期来源身份只进入预览标识；持久化仍引用原核电计划和核电见证点。 */
+    private String nuclearCandidateKey(SfInternalWitnessPlan candidate, String jobNo, SfInternalWitnessPlan sourceRow)
+    {
+        return sha256(JSONArray.of(jobNo, candidate.getSourceRowKey(),
+                sourceRow == null ? null : sourceRow.getMatchedPlanSourceType(),
+                sourceRow == null ? null : sourceRow.getSourcePlanId(),
+                sourceRow == null ? null : sourceRow.getSourceDetailId()).toJSONString());
     }
 
     @Override
@@ -1818,14 +1898,29 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     @Override
     public List<SfInternalWitnessPlan> selectNuclearPlanOptions(String filter, Integer pageNum, Integer pageSize)
     {
-        List<SfInternalWitnessPlan> plans = internalWitnessPlanMapper.selectNuclearPlanOptions(filter,
+        return selectNuclearPlanOptions(filter, pageNum, pageSize, null);
+    }
+
+    @Override
+    public List<Map<String, Object>> selectNuclearProjectOptions(String filter, Integer pageNum, Integer pageSize)
+    {
+        return internalWitnessPlanMapper.selectNuclearProjectOptions(OptionSearchUtils.normalizeFilter(filter),
                 NuclearQualityPlanStatus.COMPLETED.getCode(), OptionSearchUtils.normalizePageSize(pageSize),
                 OptionSearchUtils.pageOffset(pageNum, pageSize));
+    }
+
+    @Override
+    public List<SfInternalWitnessPlan> selectNuclearPlanOptions(String filter, Integer pageNum, Integer pageSize,
+            String projectName)
+    {
+        List<SfInternalWitnessPlan> plans = internalWitnessPlanMapper.selectNuclearPlanOptions(filter,
+                NuclearQualityPlanStatus.COMPLETED.getCode(), OptionSearchUtils.normalizePageSize(pageSize),
+                OptionSearchUtils.pageOffset(pageNum, pageSize), projectName);
         plans.forEach(this::fillNuclearPlanMatchLabel);
         return plans;
     }
 
-    /** 核电计划下拉按全部客户列标记没有 W/H 的计划。 */
+    /** 核电计划下拉仅按 B、II 列标记是否存在可选 W/H。 */
     private void fillNuclearPlanMatchLabel(SfInternalWitnessPlan plan)
     {
         if (plan == null)
@@ -1847,8 +1942,8 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     private boolean hasNuclearSelectablePoint(String formJson)
     {
         return hasNuclearSelectablePoint(parseFormRows(formJson, "processRows"),
-                "notificationPoint1", "notificationPoint2")
-                || hasNuclearSelectablePoint(parseFormRows(formJson, "qualityRows"), "pointA", "pointB", "pointC");
+                "notificationPoint2")
+                || hasNuclearSelectablePoint(parseFormRows(formJson, "qualityRows"), "pointB");
     }
 
     private boolean hasNuclearSelectablePoint(JSONArray rows, String... pointKeys)
@@ -1885,9 +1980,6 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             JSONObject row = processRows.getJSONObject(i);
             addNuclearPoints(values, snapshot, productType, row, i, "processRows",
                     templateCache,
-                    "notificationPoint1", "I", "desc");
-            addNuclearPoints(values, snapshot, productType, row, i, "processRows",
-                    templateCache,
                     "notificationPoint2", "II", "desc");
         }
         JSONArray qualityRows = parseFormRows(formJson, "qualityRows");
@@ -1896,13 +1988,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             JSONObject row = qualityRows.getJSONObject(i);
             addNuclearPoints(values, snapshot, productType, row, i, "qualityRows",
                     templateCache,
-                    "pointA", "A", "procedure");
-            addNuclearPoints(values, snapshot, productType, row, i, "qualityRows",
-                    templateCache,
                     "pointB", "B", "procedure");
-            addNuclearPoints(values, snapshot, productType, row, i, "qualityRows",
-                    templateCache,
-                    "pointC", "C", "procedure");
         }
         return values;
     }
@@ -3116,6 +3202,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         plan.setSourceType(SfInternalWitnessPlanSourceType.NUCLEAR_PLAN.getCode());
         plan.setSourcePlanId(source.getSourcePlanId());
         plan.setSourceRowKey(source.getSourceRowKey());
+        plan.setNuclearPlanRevision(source.getNuclearPlanRevision());
         // 从核电质量计划选取的见证点默认是核电，创建后仍可在编辑页修改。
         plan.setIsNuclear(BusinessYesNo.YES.getCode());
         plan.setTemplateId(source.getTemplateId());
@@ -3178,12 +3265,19 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     private boolean matchesAgreementPlanSource(SfSupervisionAgreement agreement,
             SfWitnessPointTemplate template, SfInternalWitnessPlan sourceRow)
     {
-        return sameRequiredText(agreement.getFactoryJobNoCapacity(), sourceRow.getJobNo())
-                && sameRequiredBusinessText(agreement.getProductType(), template.getProductType())
-                && sameRequiredBusinessText(agreement.getProductType(), sourceRow.getProductType())
-                && sameRequiredBusinessText(template.getWorkAreaValue(), sourceRow.getWorkAreaValue())
-                && sameRequiredBusinessText(template.getComponentName(), sourceRow.getComponentName())
-                && sameRequiredBusinessText(template.getPlanProcessValue(), sourceRow.getPlanProcessValue());
+        return sameRequiredBusinessText(agreement.getProductType(), template.getProductType())
+                && matchesRelatedPlanSource(agreement.getFactoryJobNoCapacity(), agreement.getProductType(),
+                        template.getWorkAreaValue(), template.getComponentName(), template.getPlanProcessValue(), sourceRow);
+    }
+
+    private boolean matchesRelatedPlanSource(String jobNo, String productType, String workArea,
+            String componentName, String processValue, SfInternalWitnessPlan sourceRow)
+    {
+        return sameRequiredText(jobNo, sourceRow.getJobNo())
+                && sameRequiredBusinessText(productType, sourceRow.getProductType())
+                && sameRequiredBusinessText(workArea, sourceRow.getWorkAreaValue())
+                && sameRequiredBusinessText(componentName, sourceRow.getComponentName())
+                && sameRequiredBusinessText(processValue, sourceRow.getPlanProcessValue());
     }
 
     private boolean sameRequiredText(String left, String right)
@@ -3222,6 +3316,18 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         plan.setSourceRowKey("agreement:" + agreement.getAgreementId() + ":" + matchedSource.getKey() + ":"
                 + sourceRow.getSourcePlanId() + ":" + sourceRow.getSourceDetailId() + ":template:"
                 + template.getTemplateId());
+        applyMatchedPlanDates(plan, sourceRow, template.getMatchOffset());
+        plan.setMatchStatus(SfInternalWitnessMatchStatus.MATCHED.getCode());
+        return plan;
+    }
+
+    /** 核电、协议入口统一使用调度完工/部套件开工日期与模板自然日偏移。 */
+    private void applyMatchedPlanDates(SfInternalWitnessPlan plan, SfInternalWitnessPlan sourceRow, Integer offset)
+    {
+        SfAgreementMatchedPlanSourceType matchedSource = SfAgreementMatchedPlanSourceType
+                .fromCode(sourceRow.getMatchedPlanSourceType());
+        if (matchedSource == null)
+            throw new ServiceException("关联计划明细来源无效，请联系管理员");
         plan.setMatchedPlanSourceType(matchedSource.getCode());
         plan.setMatchedPlanSourceLabel(matchedSource.getLabel());
         plan.setPlanStartDate(sourceRow.getPlanStartDate());
@@ -3229,9 +3335,8 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         Date witnessBaseDate = matchedSource == SfAgreementMatchedPlanSourceType.COMPONENT_PLAN
                 ? sourceRow.getPlanStartDate()
                 : sourceRow.getPlanFinishDate();
-        plan.setPlannedWitnessDate(addNaturalDays(witnessBaseDate, template.getMatchOffset()));
-        plan.setMatchStatus(SfInternalWitnessMatchStatus.MATCHED.getCode());
-        return plan;
+        plan.setMatchedPlanBaseDate(witnessBaseDate);
+        plan.setPlannedWitnessDate(addNaturalDays(witnessBaseDate, offset));
     }
 
     /** 未匹配计划的模板仍生成稳定候选，来源明细和日期保持为空。 */
@@ -3285,7 +3390,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         plan.setWorkAreaValue(StringUtils.trimToEmpty(template.getWorkAreaValue()));
         plan.setWorkAreaName(templateDictName(dictCache, WORK_AREA_DICT,
                 template.getWorkAreaName(), template.getWorkAreaValue()));
-        plan.setMatchOffset(template.getMatchOffset());
+        plan.setMatchOffset(template.getMatchOffset() == null ? 0 : template.getMatchOffset());
     }
 
     /**
@@ -3795,7 +3900,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
     }
 
     /**
-     * 按全部客户列、实际控制点和匹配模板展开核电候选；无论是否匹配模板都只生成 W/H 见证点。
+     * 按 B、II 列的实际控制点和匹配模板展开核电 W/H 候选，C 列仅用于 B 候选的业主备注。
      */
     private void addNuclearPoints(List<SfInternalWitnessPlan> values, SfInternalWitnessPlan snapshot,
             String productType, JSONObject row, int rowIndex, String rowGroup,
@@ -3807,6 +3912,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
         {
             return;
         }
+        String remark = nuclearCandidateRemark(row, sourceCode);
         String process = StringUtils.trimToEmpty(firstText(row, processKey, "processName", "process",
                 "processContent", "processDescription", "procedureName", "operationName",
                 "工序名称", "工序描述", "制造工序/物料"));
@@ -3825,6 +3931,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
                     SfInternalWitnessPlan plan = new SfInternalWitnessPlan();
                     plan.setSourceType(SfInternalWitnessPlanSourceType.NUCLEAR_PLAN.getCode());
                     plan.setSourcePlanId(snapshot.getSourcePlanId());
+                    plan.setNuclearPlanRevision(snapshot.getNuclearPlanRevision());
                     plan.setProjectName(snapshot.getProjectName());
                     plan.setProductType(productType);
                     plan.setSourceRowKey(String.join(":", text(snapshot.getSourcePlanId()), rowGroup,
@@ -3837,7 +3944,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
                     plan.setBasisFileNo(firstText(row, "appDocNo", "docNo", "basisFileNo"));
                     plan.setVersion(firstText(row, "appRev", "docRev", "version", "rev"));
                     plan.setRecordNo(firstText(row, "recordNo"));
-                    plan.setRemark(firstText(row, "annotation", "remark"));
+                    plan.setRemark(remark);
                     plan.setMatchStatus(SfInternalWitnessMatchStatus.MATCHED.getCode());
                     values.add(plan);
                 }
@@ -3850,6 +3957,7 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             SfInternalWitnessPlan plan = new SfInternalWitnessPlan();
             plan.setSourceType(SfInternalWitnessPlanSourceType.NUCLEAR_PLAN.getCode());
             plan.setSourcePlanId(snapshot.getSourcePlanId());
+            plan.setNuclearPlanRevision(snapshot.getNuclearPlanRevision());
             plan.setProjectName(snapshot.getProjectName());
             plan.setProductType(productType);
             plan.setSourceRowKey(String.join(":", text(snapshot.getSourcePlanId()), rowGroup,
@@ -3866,10 +3974,22 @@ public class SfInternalWitnessPlanServiceImpl implements ISfInternalWitnessPlanS
             plan.setBasisFileNo(firstText(row, "appDocNo", "docNo", "basisFileNo"));
             plan.setVersion(firstText(row, "appRev", "docRev", "version", "rev"));
             plan.setRecordNo(firstText(row, "recordNo"));
-            plan.setRemark(firstText(row, "annotation", "remark"));
+            plan.setRemark(remark);
             plan.setMatchStatus(SfInternalWitnessMatchStatus.UNMATCHED.getCode());
             values.add(plan);
         }
+    }
+
+    /** 同一行 C 有 W/H 时为 B 候选追加业主标记；保留原备注且不重复追加，创建时校验总长度。 */
+    private String nuclearCandidateRemark(JSONObject row, String sourceCode)
+    {
+        String remark = firstText(row, "annotation", "remark");
+        if ("B".equals(sourceCode) && !extractNuclearCandidateTypes(row.getString("pointC")).isEmpty()
+                && !remark.contains("业主见证点"))
+        {
+            return StringUtils.isBlank(remark) ? "业主见证点" : remark + "；业主见证点";
+        }
+        return remark;
     }
 
     /** 从任意单元格文本中按出现顺序拆出独立 W/H/R，忽略空值和占位符。 */

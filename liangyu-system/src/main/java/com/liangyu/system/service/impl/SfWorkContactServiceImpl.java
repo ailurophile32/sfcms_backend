@@ -226,7 +226,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
     public Map<String, Object> selectWorkContactMeta()
     {
         Map<String, Object> meta = new LinkedHashMap<>();
-        meta.put("contactScopeOptions", List.of(option("厂内", FACTORY_SCOPE), option("供方名称", SUPPLIER_SCOPE)));
+        meta.put("contactScopeOptions", List.of(option("厂内", FACTORY_SCOPE), option("供方", SUPPLIER_SCOPE)));
         meta.put("problemCategoryOptions", List.of(
                 option("质量", 0), option("技术", 1), option("管理", 2), option("其他", 3)));
         meta.put("departmentOptions", selectActiveDepartmentOptions());
@@ -557,7 +557,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         registry.put("contactNo", registeredColumn("contactNo", "联系单编号", 180, SfWorkContact::getContactNo));
         registry.put("subject", registeredColumn("subject", "主题", 260, SfWorkContact::getSubject));
         registry.put("contactScope", registeredColumn("contactScope", "联系单范围", 110,
-            contact -> Objects.equals(contact.getContactScope(), FACTORY_SCOPE) ? "厂内" : "供方名称"));
+            contact -> Objects.equals(contact.getContactScope(), FACTORY_SCOPE) ? "厂内" : "供方"));
         registry.put("jobNo", registeredColumn("jobNo", "项目工号", 150, SfWorkContact::getJobNo));
         registry.put("projectName", registeredColumn("projectName", "项目名称", 180,
             SfWorkContact::getProjectName));
@@ -3109,7 +3109,7 @@ public class SfWorkContactServiceImpl implements ISfWorkContactService
         SfWorkContactExportVo row = new SfWorkContactExportVo();
         row.setContactNo(contact.getContactNo());
         row.setSubject(contact.getSubject());
-        row.setContactScope(Objects.equals(contact.getContactScope(), FACTORY_SCOPE) ? "厂内" : "供方名称");
+        row.setContactScope(Objects.equals(contact.getContactScope(), FACTORY_SCOPE) ? "厂内" : "供方");
         row.setJobNo(contact.getJobNo());
         row.setProjectName(contact.getProjectName());
         row.setProblemCategory(problemCategoryName(contact.getProblemCategory()));

@@ -23,7 +23,7 @@ import tools.jackson.databind.annotation.JsonDeserialize;
  * 功能职责：承载厂内见证计划列表、来源快照、通知关联状态、附件元数据和历史流程引用。
  * 输入：手工建点、核电质量计划选取、监造协议选取、历史生产调度计划来源、列表筛选和导出操作。
  * 输出：列表、详情和导出 Excel 行。
- * 约束：列表、排序和导出只使用本表快照字段，不实时 join 来源计划表。
+ * 约束：列表、排序和导出不实时 join 来源计划表；核电来源版本按来源 ID 批量补齐。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
@@ -60,17 +60,26 @@ public class SfInternalWitnessPlan extends BaseEntity
     /** 来源候选行稳定标识；协议来源同时编码实际计划类别、计划、明细和模板。 */
     private String sourceRowKey;
 
-    /** 监造协议候选实际匹配的计划来源类型，仅用于候选计算。 */
+    /** 核电创建预览行标识，区分目标工号、见证点及实际日期来源；仅用于预览和提交校验。 */
+    private String candidateKey;
+
+    /** 原引用核电质量计划的 revision；批量读取，非核电来源为空，不参与完整台账导出。 */
+    private String nuclearPlanRevision;
+
+    /** 核电/监造协议候选实际匹配的计划来源类型，仅用于候选计算。 */
     private Integer matchedPlanSourceType;
 
-    /** 监造协议候选实际匹配的计划来源名称，仅用于展示。 */
+    /** 核电/监造协议候选实际匹配的计划来源名称，仅用于展示。 */
     private String matchedPlanSourceLabel;
 
-    /** 监造协议候选实际匹配的计划开工日期，仅用于候选展示和部套件见证日期计算。 */
+    /** 候选实际匹配的计划开工日期，仅用于候选展示和部套件见证日期计算。 */
     private Date planStartDate;
 
-    /** 监造协议候选实际匹配的计划完工日期，仅用于候选展示和生产调度见证日期计算。 */
+    /** 候选实际匹配的计划完工日期，仅用于候选展示和生产调度见证日期计算。 */
     private Date planFinishDate;
+
+    /** 匹配计划的日期基数：调度完工/部套件开工，仅供预览，不落库。 */
+    private Date matchedPlanBaseDate;
 
     /** 见证点模板ID */
     private Long templateId;

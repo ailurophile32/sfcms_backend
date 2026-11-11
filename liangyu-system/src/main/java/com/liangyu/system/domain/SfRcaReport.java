@@ -47,6 +47,9 @@ public class SfRcaReport extends BaseEntity
         {
             return SfRcaStatus.TERMINATED.getLabel();
         }
+        // 已发起流程沿用实例冻结的当前节点名，新名称只来自新实例配置。
+        if (workflowInstanceId != null && Integer.valueOf(SfRcaStage.DUTY_MEASURE.getCode()).equals(stage)
+                && currentNodeName != null && !currentNodeName.isBlank()) return currentNodeName;
         return stage == null ? "" : SfRcaStage.fromCode(stage).getLabel();
     }
 

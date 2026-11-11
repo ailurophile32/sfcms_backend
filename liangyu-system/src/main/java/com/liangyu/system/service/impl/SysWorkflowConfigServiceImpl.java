@@ -482,7 +482,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
             case RCA:
                 sections.add(section("problem", "问题登记", true));
                 sections.add(section("analysis", "组织原因分析", true));
-                sections.add(section("duty_measure", "责任判定与纠正措施", true));
+                sections.add(section("duty_measure", "纠正措施", true));
                 sections.add(section("close_verify", "关闭验证", true));
                 break;
             case WITNESS_NOTICE:
@@ -580,10 +580,10 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
             nodes.add(node("PROBLEM", "问题登记", "填报", "监造工程师", WorkflowOperatorStrategy.ROLE,
                     array("problem"), array("submit", "withdraw", "transfer", "communicate", "upload", "cc"), false, 0, "提交至组织原因分析"));
             JSONObject analysis = node("ANALYSIS", "组织原因分析", "填报", "监造专员", WorkflowOperatorStrategy.ROLE,
-                    array("analysis"), array("submit", "withdraw", "transfer", "communicate", "upload", "cc"), false, 7, "提交至责任判定与纠正措施");
+                    array("analysis"), array("submit", "withdraw", "transfer", "communicate", "upload", "cc"), false, 7, "提交至纠正措施");
             analysis.put("signMode", 1);
             nodes.add(analysis);
-            JSONObject combined = node("DUTY_MEASURE", "责任判定与纠正措施", "填报", "监造专员", WorkflowOperatorStrategy.ROLE,
+            JSONObject combined = node("DUTY_MEASURE", "纠正措施", "填报", "监造专员", WorkflowOperatorStrategy.ROLE,
                     array("duty_measure"), array("submit", "withdraw", "transfer", "communicate", "cc"), false, 14, "提交至关闭验证");
             combined.put("signMode", 1);
             nodes.add(combined);
@@ -2021,7 +2021,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         JSONArray sections = config.getJSONArray("sections");
         if (nodes.size() != codes.length || sections == null || sections.size() != keys.length)
         {
-            throw new ServiceException("意见整改单 流程必须包含问题登记、组织原因分析、责任判定与纠正措施、关闭验证及完成五个节点和四个业务分区");
+            throw new ServiceException("意见整改单 流程必须包含问题登记、组织原因分析、纠正措施、关闭验证及完成五个节点和四个业务分区");
         }
         Set<String> sectionKeys = new LinkedHashSet<>();
         for (int i = 0; i < sections.size(); i++)

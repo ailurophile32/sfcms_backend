@@ -35,11 +35,11 @@ public final class QualityReleasePackingList
 
     private QualityReleasePackingList() { }
 
-    /** 工号只移除开头完整前缀，不能误删有效工号中的 B 或中间内容。 */
+    /** 工号只移除开头的 Z-1307 前缀，保留有效工号中的 B 或中间内容。 */
     public static String jobNo(String value)
     {
         String text = value == null ? "" : value.trim();
-        return text.startsWith("Z-1307B") ? text.substring("Z-1307B".length()).trim() : text;
+        return text.startsWith("Z-1307") ? text.substring("Z-1307".length()).trim() : text;
     }
 
     /** 先验证文件并识别工号、品名和箱号，再保存原件；失败不返回可关联的附件。 */
