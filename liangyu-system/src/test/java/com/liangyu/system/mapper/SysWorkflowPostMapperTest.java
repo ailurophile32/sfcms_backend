@@ -2,8 +2,8 @@ package com.liangyu.system.mapper;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import com.liangyu.common.core.domain.entity.SysUser;
 import com.liangyu.system.domain.WorkflowPostOption;
+import com.liangyu.system.domain.WorkflowPostUser;
 import java.util.List;
 import java.util.UUID;
 import org.apache.ibatis.builder.xml.XMLMapperBuilder;
@@ -17,7 +17,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** 执行真实岗位 SQL：下拉只列启用岗位并带部门前缀，取人只含启用岗位下的可用用户。 */
+/** 执行真实岗位 SQL：下拉按“部门 + 岗位名”去重，取人覆盖分组内全部启用岗位的可用用户。 */
 class SysWorkflowPostMapperTest
 {
     private SqlSession session;
@@ -37,12 +37,17 @@ class SysWorkflowPostMapperTest
         session = new SqlSessionFactoryBuilder().build(config).openSession();
         mapper = session.getMapper(SysWorkflowPostMapper.class);
         sql("create table sys_dept(dept_id bigint primary key, dept_name varchar(50), del_flag varchar(20))");
-        sql("create table sys_hrp_post(post_id bigint primary key, post_name varchar(100), dept_id bigint, status varchar(1))");
-        sql("create table sys_user(user_id bigint primary key, post_id bigint, status varchar(1), del_flag varchar(20), active_flag varchar(1))");
+        sql("create table sys_hrp_post(post_id bigint primary key, post_name varchar(100), hrp_dept_code varchar(64), "
+                + "dept_id bigint, status varchar(1))");
+        sql("create table sys_user(user_id bigint primary key, user_name varchar(30), nick_name varchar(30), post_id bigint, "
+                + "status varchar(1), del_flag varchar(20), active_flag varchar(1))");
         sql("insert into sys_dept values (1,'制造部','0'),(2,'质量部','0')");
-        sql("insert into sys_hrp_post values (10,'工程师',1,'0'),(11,'工程师',2,'0'),(12,'主管',null,'0'),(13,'停用岗',1,'1')");
-        sql("insert into sys_user values (100,10,'0','0','Y'),(101,10,'1','0','Y'),(102,10,'0','0','N'),"
-                + "(103,10,'0','103','Y'),(104,11,'0','0','Y'),(105,13,'0','0','Y')");
+        // 14 与 10 同部门同名（含首尾空格），15/16/17 未匹配本地部门，按 HRP 组织编码区分。
+        sql("insert into sys_hrp_post values (10,'工程师','H1',1,'0'),(11,'工程师','H2',2,'0'),(13,'停用岗','H1',1,'1'),"
+                + "(14,' 工程师 ','H1',1,'0'),(15,'主管','X1',null,'0'),(16,'主管','X2',null,'0'),(17,'主管',null,null,'0')");
+        sql("insert into sys_user values (100,'u100','甲',10,'0','0','Y'),(101,'u101','乙',10,'1','0','Y'),"
+                + "(102,'u102','丙',10,'0','0','N'),(103,'u103','丁',10,'0','103','Y'),(104,'u104','戊',11,'0','0','Y'),"
+                + "(105,'u105','己',13,'0','0','Y'),(106,'u106','庚',14,'0','0','Y'),(107,'u107','辛',15,'0','0','Y')");
     }
 
     @AfterEach
@@ -60,29 +65,44 @@ class SysWorkflowPostMapperTest
     }
 
     @Test
-    void optionsListEnabledPostsWithDepartmentPrefixAndPaging()
+    void groupOptionsMergeSameNamePostsWithinDepartmentOnly()
     {
-        List<String> labels = mapper.selectWorkflowPostOptions(null, null, 50, 0L).stream()
-                .map(WorkflowPostOption::getLabel).toList();
-        assertEquals(List.of("制造部 / 工程师", "质量部 / 工程师", "主管（未匹配部门）"), labels);
-        assertEquals(List.of(11L), mapper.selectWorkflowPostOptions("质量", null, 50, 0L).stream()
-                .map(WorkflowPostOption::getPostId).toList());
-        assertEquals(1, mapper.selectWorkflowPostOptions(null, null, 1, 1L).size());
+        List<WorkflowPostOption> groups = mapper.selectWorkflowPostGroups(null, null, 50, 0L);
+        assertEquals(List.of("制造部 / 工程师", "质量部 / 工程师", "主管（未匹配部门）", "主管（未匹配部门）", "主管（未匹配部门）"),
+                groups.stream().map(WorkflowPostOption::getLabel).toList());
+        assertEquals(2, groups.get(0).getPostCount());
+        assertEquals(List.of("X1", "X2"), groups.subList(2, 4).stream().map(WorkflowPostOption::getHrpDeptCode).toList());
+        assertEquals(List.of("质量部 / 工程师"), mapper.selectWorkflowPostGroups("质量", null, 50, 0L).stream()
+                .map(WorkflowPostOption::getLabel).toList());
+        assertEquals(1, mapper.selectWorkflowPostGroups(null, null, 1, 1L).size());
     }
 
     @Test
-    void selectedIdsIncludeDisabledPostForEcho()
+    void selectedGroupsIncludeDisabledGroupForEcho()
     {
-        List<WorkflowPostOption> posts = mapper.selectWorkflowPostOptions(null, List.of(13L), null, null);
-        assertEquals(1, posts.size());
-        assertEquals("1", posts.get(0).getStatus());
+        WorkflowPostOption disabled = WorkflowPostOption.parseGroupKey(WorkflowPostOption.groupKey(1L, null, "停用岗"));
+        List<WorkflowPostOption> groups = mapper.selectWorkflowPostGroups(null, List.of(disabled), null, null);
+        assertEquals(1, groups.size());
+        assertEquals("1", groups.get(0).getStatus());
     }
 
     @Test
-    void postUsersOnlyContainAvailableUsersOfEnabledPosts()
+    void groupUsersCoverEverySameNamePostOfTheDepartment()
     {
-        List<SysUser> users = mapper.selectWorkflowPostUsers(List.of(10L, 11L, 12L, 13L));
-        assertEquals(List.of(100L, 104L), users.stream().map(SysUser::getUserId).toList());
-        assertEquals(List.of(10L, 11L), users.stream().map(SysUser::getPostId).toList());
+        List<WorkflowPostUser> users = mapper.selectWorkflowPostGroupUsers(List.of(
+                WorkflowPostOption.parseGroupKey(WorkflowPostOption.groupKey(1L, null, "工程师")),
+                WorkflowPostOption.parseGroupKey(WorkflowPostOption.groupKey(null, "X1", "主管")),
+                WorkflowPostOption.parseGroupKey(WorkflowPostOption.groupKey(null, null, "主管"))));
+        assertEquals(List.of(100L, 106L, 107L), users.stream().map(WorkflowPostUser::getUserId).toList());
+        assertEquals(WorkflowPostOption.groupKey(1L, null, "工程师"), users.get(1).getGroupKey());
+        assertEquals("庚", users.get(1).getNickName());
+    }
+
+    @Test
+    void legacyPostIdsResolveToTheirGroupKey()
+    {
+        List<WorkflowPostOption> posts = mapper.selectWorkflowPostOptions(null, List.of(14L, 15L), null, null);
+        assertEquals(List.of(WorkflowPostOption.groupKey(1L, null, "工程师"), WorkflowPostOption.groupKey(null, "X1", "主管")),
+                posts.stream().map(WorkflowPostOption::getKey).toList());
     }
 }

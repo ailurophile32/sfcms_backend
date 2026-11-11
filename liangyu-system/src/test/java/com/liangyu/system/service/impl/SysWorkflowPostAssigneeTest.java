@@ -16,6 +16,7 @@ import com.liangyu.common.core.domain.entity.SysUser;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.system.domain.SysWorkflowConfig;
 import com.liangyu.system.domain.WorkflowPostOption;
+import com.liangyu.system.domain.WorkflowPostUser;
 import com.liangyu.system.mapper.SysDeptMapper;
 import com.liangyu.system.mapper.SysNotificationMapper;
 import com.liangyu.system.mapper.SysUserMapper;
@@ -32,11 +33,16 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
-/** 按岗位取人：发起时解析并冻结、办理岗位无人阻断、抄送岗位与具体人员合并且无人不阻断。 */
+/**
+ * 按岗位取人：配置保存“部门 + 岗位名”分组键，发起时取分组内全部同名岗位人员并冻结；
+ * 办理岗位无人阻断、抄送岗位与具体人员合并且无人不阻断；旧配置的岗位ID按所在分组兼容。
+ */
 class SysWorkflowPostAssigneeTest
 {
     private static final Long STAFFED_POST = 10L;
     private static final Long EMPTY_POST = 11L;
+    private static final String STAFFED_KEY = WorkflowPostOption.groupKey(1L, null, "监造工程师");
+    private static final String EMPTY_KEY = WorkflowPostOption.groupKey(1L, null, "质量主管");
 
     private SysUserMapper userMapper;
     private SysWorkflowPostMapper postMapper;
@@ -63,12 +69,19 @@ class SysWorkflowPostAssigneeTest
         {
             List<Long> ids = invocation.getArgument(1);
             return ids.stream().filter(id -> id.equals(STAFFED_POST) || id.equals(EMPTY_POST))
-                    .map(id -> post(id, id.equals(STAFFED_POST) ? "监造工程师" : "质量主管", "0")).toList();
+                    .map(id -> post(id.equals(STAFFED_POST) ? "监造工程师" : "质量主管")).toList();
         });
-        when(postMapper.selectWorkflowPostUsers(any())).thenAnswer(invocation ->
+        when(postMapper.selectWorkflowPostGroups(isNull(), any(), isNull(), isNull())).thenAnswer(invocation ->
         {
-            List<Long> ids = invocation.getArgument(0);
-            return ids.contains(STAFFED_POST) ? List.of(postUser(1L), postUser(3L)) : List.of();
+            List<WorkflowPostOption> groups = invocation.getArgument(1);
+            return groups.stream().filter(group -> List.of(STAFFED_KEY, EMPTY_KEY).contains(group.getKey()))
+                    .map(group -> post(group.getPostName())).toList();
+        });
+        when(postMapper.selectWorkflowPostGroupUsers(any())).thenAnswer(invocation ->
+        {
+            List<WorkflowPostOption> groups = invocation.getArgument(0);
+            return groups.stream().anyMatch(group -> STAFFED_KEY.equals(group.getKey()))
+                    ? List.of(postUser(1L), postUser(3L)) : List.of();
         });
         when(userMapper.selectWorkflowAssignees(any())).thenAnswer(invocation ->
         {
@@ -80,7 +93,7 @@ class SysWorkflowPostAssigneeTest
     @Test
     void postNodeFreezesEveryUserOfThePostWhenStarting()
     {
-        JSONObject node = postNode(STAFFED_POST, EMPTY_POST);
+        JSONObject node = postNode(STAFFED_KEY, EMPTY_KEY);
 
         ReflectionTestUtils.invokeMethod(instanceService, "resolvePostAssignees", JSONArray.of(node));
 
@@ -88,9 +101,52 @@ class SysWorkflowPostAssigneeTest
     }
 
     @Test
+    void legacyPostIdsResolveUsersOfTheirWholeGroup()
+    {
+        JSONObject node = postNode();
+        node.getJSONObject("operatorConfigs").getJSONObject("8").put("postIds", JSONArray.of(STAFFED_POST));
+
+        ReflectionTestUtils.invokeMethod(instanceService, "resolvePostAssignees", JSONArray.of(node));
+
+        assertEquals(List.of(1L, 3L), userIds(node.getJSONArray("assignees")));
+    }
+
+    @Test
+    void displayUpgradesLegacyPostIdsToGroupKeys()
+    {
+        JSONObject node = postNode();
+        node.getJSONObject("operatorConfigs").getJSONObject("8").put("postIds", JSONArray.of(STAFFED_POST));
+        node.put("ccPostIds", JSONArray.of(EMPTY_POST));
+        JSONObject config = new JSONObject();
+        config.put("nodes", JSONArray.of(node));
+        SysWorkflowConfig saved = new SysWorkflowConfig();
+        saved.setConfigJson(config.toJSONString());
+        when(configMapper.selectWorkflowConfigById(eq(8L))).thenReturn(saved);
+
+        JSONObject shown = JSON.parseObject(configService.selectWorkflowConfigById(8L).getConfigJson())
+                .getJSONArray("nodes").getJSONObject(0);
+
+        JSONObject post = shown.getJSONObject("operatorConfigs").getJSONObject("8");
+        assertEquals(List.of(STAFFED_KEY), post.getJSONArray("postKeys").toList(String.class));
+        assertEquals(List.of("制造部 / 监造工程师"), post.getJSONArray("posts").toList(String.class));
+        assertEquals(List.of(EMPTY_KEY), shown.getJSONArray("ccPostKeys").toList(String.class));
+        assertTrue(!post.containsKey("postIds") && !shown.containsKey("ccPostIds"));
+    }
+
+    @Test
+    void postUsersPreviewListsUsersPerGroup()
+    {
+        List<WorkflowPostOption> groups = configService.selectWorkflowPostUsers(STAFFED_KEY + "," + EMPTY_KEY + ",bad");
+
+        assertEquals(List.of(STAFFED_KEY, EMPTY_KEY), groups.stream().map(WorkflowPostOption::getKey).toList());
+        assertEquals(2, groups.get(0).getUsers().size());
+        assertTrue(groups.get(1).getUsers().isEmpty());
+    }
+
+    @Test
     void postNodeWithoutAnyUserBlocksStartAndNamesThePost()
     {
-        JSONObject node = postNode(EMPTY_POST);
+        JSONObject node = postNode(EMPTY_KEY);
 
         ServiceException error = assertThrows(ServiceException.class,
                 () -> ReflectionTestUtils.invokeMethod(instanceService, "resolvePostAssignees", JSONArray.of(node)));
@@ -102,7 +158,7 @@ class SysWorkflowPostAssigneeTest
     void publishSnapshotDoesNotRequireUsersForPostNode()
     {
         JSONObject config = new JSONObject();
-        config.put("nodes", JSONArray.of(postNode(EMPTY_POST)));
+        config.put("nodes", JSONArray.of(postNode(EMPTY_KEY)));
 
         String snapshot = ReflectionTestUtils.invokeMethod(instanceService, "freezeAssigneeSnapshot", config.toJSONString());
 
@@ -114,7 +170,7 @@ class SysWorkflowPostAssigneeTest
     {
         JSONObject node = JSONObject.parseObject(
                 "{\"type\":1,\"name\":\"审核\",\"ccEnabled\":true,\"ccAssignees\":[{\"userId\":1},{\"userId\":2}]}");
-        node.put("ccPostIds", JSONArray.of(STAFFED_POST, EMPTY_POST));
+        node.put("ccPostKeys", JSONArray.of(STAFFED_KEY, EMPTY_KEY));
 
         ReflectionTestUtils.invokeMethod(instanceService, "resolvePostCcAssignees", JSONArray.of(node));
 
@@ -125,12 +181,15 @@ class SysWorkflowPostAssigneeTest
     void ccAcceptsPostsWithoutDirectUsersButRejectsEmptyAndDisabledTargets()
     {
         JSONObject node = new JSONObject();
-        node.put("ccPostIds", JSONArray.of(STAFFED_POST));
+        node.put("ccPostKeys", JSONArray.of(STAFFED_KEY));
         ReflectionTestUtils.invokeMethod(configService, "validateCcTargets", node, 2);
 
         assertThrows(ServiceException.class,
                 () -> ReflectionTestUtils.invokeMethod(configService, "validateCcTargets", new JSONObject(), 2));
-        node.put("ccPostIds", JSONArray.of(99L));
+        node.put("ccPostKeys", JSONArray.of(WorkflowPostOption.groupKey(1L, null, "不存在")));
+        assertThrows(ServiceException.class,
+                () -> ReflectionTestUtils.invokeMethod(configService, "validateCcTargets", node, 2));
+        node.put("ccPostKeys", JSONArray.of(STAFFED_KEY, STAFFED_KEY));
         assertThrows(ServiceException.class,
                 () -> ReflectionTestUtils.invokeMethod(configService, "validateCcTargets", node, 2));
     }
@@ -138,7 +197,7 @@ class SysWorkflowPostAssigneeTest
     @Test
     void firstNodeCannotUsePostStrategy()
     {
-        JSONObject node = postNode(STAFFED_POST);
+        JSONObject node = postNode(STAFFED_KEY);
         node.put("type", "1");
         node.put("signMode", 0);
 
@@ -152,7 +211,7 @@ class SysWorkflowPostAssigneeTest
     void publishWarnsAboutCcPostWithoutUsers()
     {
         JSONObject node = JSONObject.parseObject("{\"type\":1,\"name\":\"审核\",\"ccEnabled\":true}");
-        node.put("ccPostIds", JSONArray.of(STAFFED_POST, EMPTY_POST));
+        node.put("ccPostKeys", JSONArray.of(STAFFED_KEY, EMPTY_KEY));
         JSONObject config = new JSONObject();
         config.put("nodes", JSONArray.of(node));
         SysWorkflowConfig saved = new SysWorkflowConfig();
@@ -165,31 +224,33 @@ class SysWorkflowPostAssigneeTest
         assertTrue(warnings.get(0).contains("制造部 / 质量主管"), warnings.get(0));
     }
 
-    private JSONObject postNode(Long... postIds)
+    private JSONObject postNode(String... postKeys)
     {
         JSONObject node = JSONObject.parseObject("{\"type\":1,\"name\":\"审核\",\"operatorStrategy\":8}");
         JSONObject config = new JSONObject();
-        config.put("postIds", JSONArray.of((Object[]) postIds));
+        config.put("postKeys", JSONArray.of((Object[]) postKeys));
         JSONObject configs = new JSONObject();
         configs.put("8", config);
         node.put("operatorConfigs", configs);
         return node;
     }
 
-    private WorkflowPostOption post(Long postId, String name, String status)
+    private WorkflowPostOption post(String name)
     {
         WorkflowPostOption post = new WorkflowPostOption();
-        post.setPostId(postId);
         post.setPostName(name);
+        post.setDeptId(1L);
         post.setDeptName("制造部");
-        post.setStatus(status);
+        post.setStatus("0");
         return post;
     }
 
-    private SysUser postUser(Long userId)
+    private WorkflowPostUser postUser(Long userId)
     {
-        SysUser user = new SysUser(userId);
-        user.setPostId(STAFFED_POST);
+        WorkflowPostUser user = new WorkflowPostUser();
+        user.setUserId(userId);
+        user.setDeptId(1L);
+        user.setPostName("监造工程师");
         return user;
     }
 

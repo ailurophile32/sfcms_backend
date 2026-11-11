@@ -9,6 +9,7 @@ import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.StringUtils;
 import com.liangyu.system.domain.SysWorkflowConfig;
 import com.liangyu.system.domain.WorkflowPostOption;
+import com.liangyu.system.domain.WorkflowPostUser;
 import com.liangyu.system.enums.BusinessFormKey;
 import com.liangyu.system.enums.WorkflowConfigStatus;
 import com.liangyu.system.enums.WorkflowAction;
@@ -282,30 +283,54 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
     @Override
     public List<WorkflowPostOption> selectWorkflowPostOptions(String keyword, String ids, Integer pageNum, Integer pageSize)
     {
-        Map<Long, WorkflowPostOption> merged = new LinkedHashMap<>();
+        Map<String, WorkflowPostOption> merged = new LinkedHashMap<>();
         if (workflowPostMapper == null)
         {
             return new ArrayList<>();
         }
-        List<WorkflowPostOption> matches = workflowPostMapper.selectWorkflowPostOptions(
+        List<WorkflowPostOption> matches = workflowPostMapper.selectWorkflowPostGroups(
                 OptionSearchUtils.normalizeFilter(keyword), null, OptionSearchUtils.normalizePageSize(pageSize),
                 OptionSearchUtils.pageOffset(pageNum, pageSize));
         if (matches != null)
         {
-            matches.forEach(post -> merged.put(post.getPostId(), post));
+            matches.forEach(group -> merged.put(group.getKey(), group));
         }
-        selectWorkflowPostsByIds(OptionSearchUtils.parseIds(ids)).forEach(post -> merged.putIfAbsent(post.getPostId(), post));
+        WorkflowPostGroupSupport.selectGroups(workflowPostMapper, splitPostKeys(ids)).forEach(merged::putIfAbsent);
         return new ArrayList<>(merged.values());
     }
 
-    private List<WorkflowPostOption> selectWorkflowPostsByIds(List<Long> postIds)
+    @Override
+    public List<WorkflowPostOption> selectWorkflowPostUsers(String ids)
     {
-        if (workflowPostMapper == null || postIds == null || postIds.isEmpty())
+        List<String> keys = splitPostKeys(ids);
+        Map<String, WorkflowPostOption> groups = WorkflowPostGroupSupport.selectGroups(workflowPostMapper, keys);
+        Map<String, List<WorkflowPostUser>> users = WorkflowPostGroupSupport.selectUsers(workflowPostMapper, keys);
+        List<WorkflowPostOption> result = new ArrayList<>();
+        for (String key : keys)
         {
-            return new ArrayList<>();
+            WorkflowPostOption group = groups.get(key);
+            if (group != null)
+            {
+                group.setUsers(users.getOrDefault(key, new ArrayList<>()));
+                result.add(group);
+            }
         }
-        List<WorkflowPostOption> posts = workflowPostMapper.selectWorkflowPostOptions(null, postIds, null, null);
-        return posts == null ? new ArrayList<>() : posts;
+        return result;
+    }
+
+    /** 分组键已做 URL 编码不含逗号，可直接按逗号拆分；非法键忽略。 */
+    private List<String> splitPostKeys(String ids)
+    {
+        List<String> keys = new ArrayList<>();
+        for (String text : StringUtils.defaultString(ids).split(","))
+        {
+            WorkflowPostOption group = WorkflowPostOption.parseGroupKey(text);
+            if (group != null && !keys.contains(group.getKey()))
+            {
+                keys.add(group.getKey());
+            }
+        }
+        return keys;
     }
 
     @Override
@@ -322,22 +347,23 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         for (int i = 0; nodes != null && i < nodes.size(); i++)
         {
             JSONObject node = nodes.getJSONObject(i);
-            List<Long> postIds = toLongList(node.getJSONArray("ccPostIds"));
-            if (isEndNode(trim(node.getString("type"))) || !isEnabled(node.get("ccEnabled")) || postIds.isEmpty())
+            if (isEndNode(trim(node.getString("type"))) || !isEnabled(node.get("ccEnabled")))
             {
                 continue;
             }
-            Set<Long> staffed = new LinkedHashSet<>();
-            List<SysUser> users = workflowPostMapper.selectWorkflowPostUsers(postIds);
-            if (users != null)
+            List<String> keys = WorkflowPostGroupSupport.collectKeys(workflowPostMapper,
+                    node.getJSONArray("ccPostKeys"), node.getJSONArray("ccPostIds"));
+            if (keys.isEmpty())
             {
-                users.forEach(user -> staffed.add(user.getPostId()));
+                continue;
             }
-            for (WorkflowPostOption post : selectWorkflowPostsByIds(postIds))
+            Map<String, List<WorkflowPostUser>> users = WorkflowPostGroupSupport.selectUsers(workflowPostMapper, keys);
+            for (String key : keys)
             {
-                if (!staffed.contains(post.getPostId()))
+                if (!users.containsKey(key))
                 {
-                    warnings.add("节点「" + trim(node.getString("name")) + "」的抄送岗位「" + post.getLabel()
+                    warnings.add("节点「" + trim(node.getString("name")) + "」的抄送岗位「"
+                            + WorkflowPostGroupSupport.labels(workflowPostMapper, List.of(key))
                             + "」当前没有可用人员，流程发起时将跳过该岗位");
                 }
             }
@@ -470,6 +496,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
             return workflowConfig;
         }
         JSONObject config = parseConfigJson(workflowConfig.getConfigJson());
+        upgradeLegacyPostConfigs(config.getJSONArray("nodes"));
         JSONObject normalized = removeCnncPrepareNodeForDisplay(workflowConfig, config);
         workflowConfig.setConfigJson(JSON.toJSONString(normalized));
         return workflowConfig;
@@ -832,6 +859,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
             for (int i = 0; i < nodes.size(); i++)
             {
                 JSONObject node = nodes.getJSONObject(i);
+                upgradeLegacyPostConfigs(JSONArray.of(node));
                 normalizeNodeType(node, i + 1);
                 normalizeNodeIdentity(node, i);
                 normalizeSubmitButtonText(node);
@@ -848,6 +876,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
                     node.put("ccEnabled", false);
                     node.remove("ccTargetIds");
                     node.remove("ccPostIds");
+                    node.remove("ccPostKeys");
                     node.remove("ccPosts");
                     JSONArray actions = node.getJSONArray("actions");
                     if (actions != null) actions.remove("cc");
@@ -915,6 +944,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
             node.remove("ccTargets");
             node.remove("ccTargetIds");
             node.remove("ccPostIds");
+            node.remove("ccPostKeys");
             node.remove("ccPosts");
             node.remove("submitButtonText");
             return;
@@ -963,7 +993,8 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
             node.put("ccTiming", "");
             node.put("ccTargets", new JSONArray());
             node.put("ccTargetIds", new JSONArray());
-            node.put("ccPostIds", new JSONArray());
+            node.remove("ccPostIds");
+            node.put("ccPostKeys", new JSONArray());
             node.put("ccPosts", new JSONArray());
         }
     }
@@ -1008,10 +1039,11 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         JSONObject source = node.getJSONObject("operatorConfigs");
         if (OPERATOR_STRATEGY_POST.equals(currentStrategy))
         {
-            // 按岗位只保存岗位ID和名称快照，人员在流程发起时解析。
+            // 按岗位只保存“部门 + 岗位名”分组键和名称快照，人员在流程发起时解析。
             JSONObject saved = WorkflowOperatorStrategy.POST.configuration(source, node.get("operatorStrategy"));
+            WorkflowPostGroupSupport.upgradeLegacyIds(workflowPostMapper, saved, "postKeys", "postIds", "posts");
             JSONObject post = new JSONObject();
-            post.put("postIds", copyArray(saved == null ? null : saved.getJSONArray("postIds")));
+            post.put("postKeys", copyArray(saved == null ? null : saved.getJSONArray("postKeys")));
             post.put("posts", copyArray(saved == null ? null : saved.getJSONArray("posts")));
             configs.put(currentStrategy, post);
             return configs;
@@ -1442,7 +1474,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         JSONObject config = activeOperatorConfig(node);
         if (OPERATOR_STRATEGY_POST.equals(strategy))
         {
-            return hasEffectiveValue(config.getJSONArray("postIds"));
+            return hasEffectiveValue(config.getJSONArray("postKeys"));
         }
         if (isSimpleOperatorRuleStrategy(strategy))
         {
@@ -1659,7 +1691,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         {
             if (OPERATOR_STRATEGY_POST.equals(strategy))
             {
-                validatePostIds(config.get("postIds"), "第" + index + "个节点办理岗位");
+                validatePostKeys(config.get("postKeys"), "第" + index + "个节点办理岗位");
                 continue;
             }
             if (OPERATOR_STRATEGY_INITIATOR_DEPARTMENT_ASSIGNEE.equals(strategy))
@@ -1685,7 +1717,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
     private void validateCcTargets(JSONObject node, int index)
     {
         Object raw = node.get("ccTargetIds");
-        Object rawPosts = node.get("ccPostIds");
+        Object rawPosts = node.get("ccPostKeys");
         boolean hasUsers = raw instanceof JSONArray && !((JSONArray) raw).isEmpty();
         boolean hasPosts = rawPosts instanceof JSONArray && !((JSONArray) rawPosts).isEmpty();
         if (!hasUsers && !hasPosts)
@@ -1694,7 +1726,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         }
         if (hasPosts)
         {
-            validatePostIds(rawPosts, "第" + index + "个节点抄送岗位");
+            validatePostKeys(rawPosts, "第" + index + "个节点抄送岗位");
         }
         if (!hasUsers)
         {
@@ -1720,25 +1752,55 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         validateUserIds(userIds, "第" + index + "个节点抄送对象包含不存在或已停用的用户");
     }
 
-    /** 岗位必须是稳定ID且当前启用；岗位下是否有人在流程发起时判断，不在配置阶段阻断。 */
-    private void validatePostIds(Object raw, String label)
+    /** 岗位分组键必须合法且分组内至少一条岗位启用；分组下是否有人在流程发起时判断，不在配置阶段阻断。 */
+    private void validatePostKeys(Object raw, String label)
     {
-        List<Long> postIds = requirePositiveIdArray(raw, label + "不能为空或无效");
-        if (new LinkedHashSet<>(postIds).size() != postIds.size())
+        if (!(raw instanceof JSONArray array) || array.isEmpty())
         {
-            throw new ServiceException(label + "不能重复");
+            throw new ServiceException(label + "不能为空或无效");
         }
-        Set<Long> enabled = new LinkedHashSet<>();
-        for (WorkflowPostOption post : selectWorkflowPostsByIds(postIds))
+        List<String> keys = new ArrayList<>();
+        for (Object value : array)
         {
-            if (STATUS_ENABLED.equals(post.getStatus()))
+            WorkflowPostOption group = WorkflowPostOption.parseGroupKey(value == null ? null : String.valueOf(value));
+            if (group == null)
             {
-                enabled.add(post.getPostId());
+                throw new ServiceException(label + "不能为空或无效");
+            }
+            if (keys.contains(group.getKey()))
+            {
+                throw new ServiceException(label + "不能重复");
+            }
+            keys.add(group.getKey());
+        }
+        Map<String, WorkflowPostOption> groups = WorkflowPostGroupSupport.selectGroups(workflowPostMapper, keys);
+        for (String key : keys)
+        {
+            WorkflowPostOption group = groups.get(key);
+            if (group == null || !STATUS_ENABLED.equals(group.getStatus()))
+            {
+                throw new ServiceException(label + "包含不存在或已停用的岗位，请重新选择");
             }
         }
-        if (!enabled.containsAll(postIds))
+    }
+
+    /** 旧配置只存岗位ID；读取和保存前统一换算为分组键，节点办理岗位与抄送岗位同口径。 */
+    private void upgradeLegacyPostConfigs(JSONArray nodes)
+    {
+        for (int i = 0; nodes != null && i < nodes.size(); i++)
         {
-            throw new ServiceException(label + "包含不存在或已停用的岗位，请重新选择");
+            JSONObject node = nodes.getJSONObject(i);
+            if (node == null)
+            {
+                continue;
+            }
+            WorkflowPostGroupSupport.upgradeLegacyIds(workflowPostMapper, node, "ccPostKeys", "ccPostIds", "ccPosts");
+            JSONObject configs = node.getJSONObject("operatorConfigs");
+            if (configs != null)
+            {
+                WorkflowPostGroupSupport.upgradeLegacyIds(workflowPostMapper,
+                        WorkflowOperatorStrategy.POST.configuration(configs), "postKeys", "postIds", "posts");
+            }
         }
     }
 
@@ -2366,7 +2428,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
             for (String key : List.of("nodeCode", "name", "type", "signMode", "role", "roleId",
                     "operatorStrategy", "operatorConfigs", "operatorUserIds", "operatorRules", "sectionKeys",
                     "actions", "rollbackRule", "allowReject", "submitButtonText", "deadlineDays", "ccEnabled",
-                    "ccTiming", "ccTargetIds", "ccPostIds", "optional", "parallelRoles", "witnessAlternateUserIds"))
+                    "ccTiming", "ccTargetIds", "ccPostKeys", "ccPostIds", "optional", "parallelRoles", "witnessAlternateUserIds"))
             {
                 if (source.containsKey(key))
                 {

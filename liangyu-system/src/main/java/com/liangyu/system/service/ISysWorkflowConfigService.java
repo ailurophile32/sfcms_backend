@@ -35,8 +35,11 @@ public interface ISysWorkflowConfigService
     /** 发布配置并生成供运行实例使用的冻结快照。 */
     int publishWorkflowConfig(Long configId, String updateBy);
 
-    /** 分页查询流程配置可选的启用岗位，并合并 ids 指定的已选岗位用于回显。 */
+    /** 按“部门 + 岗位名”分组分页查询可选的启用岗位，并合并 ids（逗号分隔的分组键）指定的已选分组用于回显。 */
     List<WorkflowPostOption> selectWorkflowPostOptions(String keyword, String ids, Integer pageNum, Integer pageSize);
+
+    /** 查询 ids（逗号分隔的分组键）对应岗位分组当前的可办理人员，用于配置页预览。 */
+    List<WorkflowPostOption> selectWorkflowPostUsers(String ids);
 
     /** 返回发布后需提示配置人的非阻断问题，例如抄送岗位当前无可用人员。 */
     List<String> selectWorkflowPublishWarnings(Long configId);

@@ -26,6 +26,7 @@ import com.liangyu.system.domain.SysWorkflowMessageRecipient;
 import com.liangyu.system.domain.SysNotificationRule;
 import com.liangyu.system.domain.SysWorkflowTask;
 import com.liangyu.system.domain.vo.WorkflowFormFieldChange;
+import com.liangyu.system.domain.WorkflowPostUser;
 import com.liangyu.system.utils.WorkflowFormDiff;
 import com.liangyu.system.enums.WorkflowConfigStatus;
 import com.liangyu.system.enums.WorkflowInstanceStatus;
@@ -5229,18 +5230,20 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             {
                 continue;
             }
-            List<Long> postIds = toLongList(activeOperatorConfig(node).getJSONArray("postIds"));
+            JSONObject config = activeOperatorConfig(node);
+            List<String> postKeys = WorkflowPostGroupSupport.collectKeys(workflowPostMapper,
+                    config.getJSONArray("postKeys"), config.getJSONArray("postIds"));
             Map<Long, JSONObject> assignees = new LinkedHashMap<>();
-            List<Long> emptyPostIds = addPostAssignees(assignees, postIds);
+            List<String> emptyPostKeys = addPostAssignees(assignees, postKeys);
             if (assignees.isEmpty())
             {
-                throw new ServiceException("流程节点「" + node.getString("name") + "」的办理岗位「" + postLabels(postIds)
+                throw new ServiceException("流程节点「" + node.getString("name") + "」的办理岗位「" + postLabels(postKeys)
                         + "」下没有可用人员，请联系流程管理员处理");
             }
-            if (!emptyPostIds.isEmpty())
+            if (!emptyPostKeys.isEmpty())
             {
                 LOGGER.warn("流程节点「{}」的办理岗位「{}」下没有可用人员，已由其余岗位人员办理", node.getString("name"),
-                        postLabels(emptyPostIds));
+                        postLabels(emptyPostKeys));
             }
             JSONArray array = new JSONArray();
             array.addAll(assignees.values());
@@ -5254,9 +5257,10 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         for (int i = 0; nodes != null && i < nodes.size(); i++)
         {
             JSONObject node = nodes.getJSONObject(i);
-            List<Long> postIds = isEndNode(node) || !isEnabled(node.get("ccEnabled"))
-                    ? List.of() : toLongList(node.getJSONArray("ccPostIds"));
-            if (postIds.isEmpty())
+            List<String> postKeys = isEndNode(node) || !isEnabled(node.get("ccEnabled"))
+                    ? List.of() : WorkflowPostGroupSupport.collectKeys(workflowPostMapper,
+                            node.getJSONArray("ccPostKeys"), node.getJSONArray("ccPostIds"));
+            if (postKeys.isEmpty())
             {
                 continue;
             }
@@ -5271,11 +5275,11 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
                     ccAssignees.putIfAbsent(userId, item);
                 }
             }
-            List<Long> emptyPostIds = addPostAssignees(ccAssignees, postIds);
-            if (!emptyPostIds.isEmpty())
+            List<String> emptyPostKeys = addPostAssignees(ccAssignees, postKeys);
+            if (!emptyPostKeys.isEmpty())
             {
                 LOGGER.warn("流程节点「{}」的抄送岗位「{}」下没有可用人员，已跳过该岗位", node.getString("name"),
-                        postLabels(emptyPostIds));
+                        postLabels(emptyPostKeys));
             }
             if (!ccAssignees.isEmpty())
             {
@@ -5286,34 +5290,25 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         }
     }
 
-    /** 把岗位下的可用用户并入目标名单，返回没有可用人员的岗位ID。 */
-    private List<Long> addPostAssignees(Map<Long, JSONObject> target, List<Long> postIds)
+    /** 把岗位分组（同部门全部同名启用岗位）下的可用用户并入目标名单，返回没有可用人员的分组键。 */
+    private List<String> addPostAssignees(Map<Long, JSONObject> target, List<String> postKeys)
     {
-        List<SysUser> postUsers = postIds.isEmpty() || workflowPostMapper == null
-                ? List.of() : workflowPostMapper.selectWorkflowPostUsers(postIds);
-        Set<Long> staffedPostIds = new LinkedHashSet<>();
+        Map<String, List<WorkflowPostUser>> groupUsers = WorkflowPostGroupSupport.selectUsers(workflowPostMapper, postKeys);
         List<Long> userIds = new ArrayList<>();
-        for (SysUser user : postUsers == null ? List.<SysUser>of() : postUsers)
+        groupUsers.values().forEach(users -> users.forEach(user ->
         {
-            if (user.getUserId() != null && !userIds.contains(user.getUserId()))
+            if (!userIds.contains(user.getUserId()))
             {
                 userIds.add(user.getUserId());
-                staffedPostIds.add(user.getPostId());
             }
-        }
+        }));
         addAssignees(target, userIds, null);
-        return postIds.stream().filter(postId -> !staffedPostIds.contains(postId)).toList();
+        return postKeys.stream().filter(key -> !groupUsers.containsKey(key)).toList();
     }
 
-    private String postLabels(List<Long> postIds)
+    private String postLabels(List<String> postKeys)
     {
-        List<String> labels = new ArrayList<>();
-        if (workflowPostMapper != null && !postIds.isEmpty())
-        {
-            workflowPostMapper.selectWorkflowPostOptions(null, postIds, null, null)
-                    .forEach(post -> labels.add(post.getLabel()));
-        }
-        return labels.isEmpty() ? postIds.toString() : String.join("、", labels);
+        return postKeys.isEmpty() ? "" : WorkflowPostGroupSupport.labels(workflowPostMapper, postKeys);
     }
 
     private JSONArray resolveAssigneeArrayByUserId(Long userId)
