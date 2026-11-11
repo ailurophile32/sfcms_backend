@@ -22,6 +22,16 @@ import com.liangyu.common.exception.ServiceException;
 class TableConfigurationRegistryTest
 {
     @Test
+    void correctionPlanHasIndependentFourBusinessColumns()
+    {
+        var plan = TableConfigurationRegistry.requireDefinition("overlay-rca-measure-plan");
+        assertEquals(List.of("responsibleDeptName", "executorUserName", "content", "planCompleteDate"), List.copyOf(plan.listColumnKeys()));
+        assertFalse(plan.listColumnKeys().contains("index"));
+        assertFalse(plan.listColumnKeys().contains("action"));
+        assertTrue(TableConfigurationRegistry.requireDefinition("overlay-rca-duty-measures").listColumnKeys().contains("completionEvidence"));
+    }
+
+    @Test
     void nuclearWitnessVersionsAndDatePreviewAreRegisteredWithoutAuxiliaryColumns()
     {
         assertTrue(TableConfigurationRegistry.isRegisteredColumn("plan-internal-witness-plan", "nuclearPlanRevision"));
@@ -287,6 +297,7 @@ class TableConfigurationRegistryTest
                 "system-mail-task",
                 "knowledge-base-documents",
                 "overlay-dispatch-import-sync", "overlay-component-import-sync", "overlay-rca-analysis-participants",
+                "overlay-rca-measure-plan",
                 "overlay-rca-duty-measures",
                 "overlay-nuclear-witness-candidates",
                 "overlay-nuclear-witness-preview",

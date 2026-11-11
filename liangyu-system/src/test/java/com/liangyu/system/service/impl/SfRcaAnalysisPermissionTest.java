@@ -189,8 +189,8 @@ class SfRcaAnalysisPermissionTest
         assertTrue(config.getJSONArray("nodes").stream().map(value -> (JSONObject) value)
                 .anyMatch(node -> "DUTY_MEASURE".equals(node.getString("nodeCode")) && "纠正措施".equals(node.getString("name"))));
         assertTrue(config.getJSONArray("nodes").stream().map(value -> (JSONObject) value)
-                .anyMatch(node -> "ANALYSIS".equals(node.getString("nodeCode")) && "提交至纠正措施".equals(node.getString("submitButtonText"))));
-        SfRcaReport old = new SfRcaReport(); old.setStage(2); old.setWorkflowInstanceId(10L);
+                .anyMatch(node -> "ANALYSIS".equals(node.getString("nodeCode")) && "提交至制定纠正方案".equals(node.getString("submitButtonText"))));
+        SfRcaReport old = new SfRcaReport(); old.setStage(4); old.setWorkflowInstanceId(10L);
         old.setCurrentNodeName("责任判定与纠正措施");
         assertEquals("责任判定与纠正措施", old.getStageLabel());
     }

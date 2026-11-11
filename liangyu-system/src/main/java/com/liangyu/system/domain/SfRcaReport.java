@@ -86,6 +86,8 @@ public class SfRcaReport extends BaseEntity
     private Boolean canEditAnalysisResponse;
     private Boolean canEditAnalysisCause;
     private Boolean analysisInvited;
+    /** 当前制定方案节点真实办理人的方案编辑权限，不落库。 */
+    private Boolean canEditMeasurePlan;
     private Boolean canEditMeasureAssignments;
     private Boolean canEditMeasureExecution;
     private Boolean canInviteMeasures;

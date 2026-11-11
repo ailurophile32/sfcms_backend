@@ -38,6 +38,7 @@ import com.liangyu.system.enums.WorkflowCcTiming;
 import com.liangyu.system.enums.WorkflowLogResultType;
 import com.liangyu.system.enums.WorkflowTaskStatus;
 import com.liangyu.system.enums.BusinessFormKey;
+import com.liangyu.system.enums.SfRcaStage;
 import com.liangyu.system.enums.QualityMonitorReleaseStage;
 import com.liangyu.system.enums.SfInternalWitnessPlanStatus;
 import com.liangyu.system.enums.SfWitnessNoticeStatus;
@@ -596,6 +597,7 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
         ISysWorkflowConfigService configService = workflowConfigServiceProvider.getObject();
         configService.prepareWorkflowConfigForPublish(config);
         requireQualityReleaseNodeContract(config.getFormKey(), config.getConfigJson());
+        if (BusinessFormKey.RCA.code().equals(config.getFormKey())) SfRcaStage.requireWorkflowNodes(readNodes(config.getConfigJson()));
         String fingerprint = configService.workflowRuntimeFingerprint(config);
         SysWorkflowConfigSnapshot latest = workflowConfigSnapshotMapper
                 .selectLatestWorkflowConfigSnapshotByConfigId(config.getConfigId());
@@ -675,11 +677,14 @@ public class SysWorkflowInstanceServiceImpl implements ISysWorkflowInstanceServi
             throw new ServiceException("请先配置并启用对应业务流程");
         }
         requireQualityReleaseNodeContract(formKey, config.getConfigJson());
+        if (BusinessFormKey.RCA.code().equals(formKey)) SfRcaStage.requireWorkflowNodes(readNodes(config.getConfigJson()));
         if (isCnncQualityPlanChange(formKey))
         {
             config.setConfigJson(removeCnncPrepareNode(config.getConfigJson()));
         }
         SysWorkflowConfigSnapshot published = workflowConfigSnapshotMapper.selectLatestWorkflowConfigSnapshotByFormKey(formKey);
+        if (BusinessFormKey.RCA.code().equals(formKey) && published != null)
+            SfRcaStage.requireWorkflowNodes(readNodes(published.getConfigSnapshot()));
         // 中核变更只认当前固定五节点；配置改动后启动前自动刷新发布快照。
         if (isCnncQualityPlanChange(formKey) && !isExpectedCnncQualityPlanChangeNodes(config.getConfigJson()))
         {

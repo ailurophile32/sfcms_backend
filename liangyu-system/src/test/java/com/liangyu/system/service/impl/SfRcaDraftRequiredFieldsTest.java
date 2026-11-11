@@ -239,7 +239,7 @@ class SfRcaDraftRequiredFieldsTest
         assertEquals(10L, row.getLong("responsibleDeptId"));
         assertEquals(20L, row.getLong("executorUserId"));
         assertEquals("判定事项", row.getString("responsibilityContent"));
-        assertEquals("专员代填", row.getString("content"));
+        assertEquals("措施", row.getString("content"));
     }
 
     @Test
@@ -252,8 +252,8 @@ class SfRcaDraftRequiredFieldsTest
         assertEquals("判定事项", row.getString("responsibilityContent"));
         assertEquals(10L, row.getLong("responsibleDeptId"));
         assertEquals(20L, row.getLong("executorUserId"));
-        assertNull(row.getString("content"));
-        assertNull(row.getString("planCompleteDate"));
+        assertEquals("措施", row.getString("content"));
+        assertEquals("2026-11-05", row.getString("planCompleteDate"));
         assertEquals("", row.getString("completionEvidence"));
         assertEquals(0, row.getIntValue("status"));
     }
@@ -265,8 +265,6 @@ class SfRcaDraftRequiredFieldsTest
         SfRcaReport current = mergedReport(true);
         SfRcaMeasureFillSaveRequest.Row row = new SfRcaMeasureFillSaveRequest.Row();
         row.setRowId("measure-1");
-        row.setContent("措施");
-        row.setPlanCompleteDate("2026-11-05");
         row.setCompletionEvidence("依据");
         SfRcaMeasureFillSaveRequest request = new SfRcaMeasureFillSaveRequest();
         request.setMeasures(List.of(row));
@@ -294,7 +292,7 @@ class SfRcaDraftRequiredFieldsTest
     void reInvitationRejectsOldExecutorBatch()
     {
         SfRcaReport current = mergedReport(true);
-        current.setStage(2);
+        current.setStage(4);
         assertThrows(ServiceException.class, () -> ReflectionTestUtils.invokeMethod(
                 new SfRcaReportServiceImpl(), "requireInvitationVersion", current, "combined", 1L));
         ReflectionTestUtils.invokeMethod(new SfRcaReportServiceImpl(), "requireInvitationVersion", current, "combined", 2L);
@@ -305,10 +303,10 @@ class SfRcaDraftRequiredFieldsTest
     {
         SfRcaReportServiceImpl service = new SfRcaReportServiceImpl();
         SfRcaReport current = mergedReport(false);
-        current.setStage(2);
+        current.setStage(4);
         String original = ReflectionTestUtils.invokeMethod(service, "nodeEditVersion", current);
         SfRcaReport incoming = new SfRcaReport();
-        incoming.setStage(2);
+        incoming.setStage(4);
         incoming.setNodeEditVersion(original);
         JSONObject form = JSON.parseObject(current.getFormJson());
         form.getJSONObject("combined").getJSONArray("measures").getJSONObject(0)
@@ -337,7 +335,7 @@ class SfRcaDraftRequiredFieldsTest
         assertEquals(0, fixture.assist.getTaskStatus());
         fixture.service.saveMeasureFill(1L, measureFill("依据修改", ""), "executor", 20L);
         assertEquals(2, fixture.notifications.size());
-        verify(fixture.workflow, times(1)).selectCurrentRcaMeasureHandlers(10L, 2, 3);
+        verify(fixture.workflow, times(1)).selectCurrentRcaMeasureHandlers(10L, 4, 3);
         verify(fixture.workflow, never()).finishRcaAssistFillTasks(anyLong(), anyInt(), any(), any(), any(), any(), any());
     }
 
@@ -351,10 +349,10 @@ class SfRcaDraftRequiredFieldsTest
         assertEquals(1, fixture.assist.getTaskStatus());
         String firstEvent = fixture.notifications.get(0).getBusinessKey();
         assertNotEquals(firstEvent, fixture.notifications.get(2).getBusinessKey());
-        verify(fixture.workflow, times(1)).selectCurrentRcaMeasureHandlers(10L, 2, 3);
+        verify(fixture.workflow, times(1)).selectCurrentRcaMeasureHandlers(10L, 4, 3);
         fixture.service.saveMeasureFill(1L, measureFill("", "依据二"), "executor", 20L);
         assertEquals(4, fixture.notifications.size());
-        when(fixture.workflow.selectCurrentRcaMeasureHandlers(10L, 2, 3)).thenReturn(List.of(measureHandler(42L)));
+        when(fixture.workflow.selectCurrentRcaMeasureHandlers(10L, 4, 3)).thenReturn(List.of(measureHandler(42L)));
         fixture.service.saveMeasureFill(1L, measureFill("再次完成", "依据二"), "executor", 20L);
         assertEquals(5, fixture.notifications.size());
         assertEquals(42L, fixture.notifications.get(4).getRecipientUserId());
@@ -368,12 +366,10 @@ class SfRcaDraftRequiredFieldsTest
     {
         MeasureFillFixture fixture = new MeasureFillFixture();
         SfRcaMeasureExecutionAutosaveRequest request = new SfRcaMeasureExecutionAutosaveRequest();
-        request.setStage(2);
+        request.setStage(4);
         request.setInvitationVersion(2L);
         SfRcaMeasureExecutionAutosaveRequest.Row row = new SfRcaMeasureExecutionAutosaveRequest.Row();
         row.setRowId("measure-1");
-        row.setContent("措施");
-        row.setPlanCompleteDate("2026-11-05");
         row.setCompletionEvidence("  \n ");
         request.setMeasures(List.of(row));
         fixture.service.autosaveMeasureExecution(1L, request, "executor", 20L);
@@ -515,7 +511,7 @@ class SfRcaDraftRequiredFieldsTest
         fixture.assist.setTaskStatus(3);
         assertThrows(ServiceException.class, () -> fixture.service.saveMeasureFill(1L, request, "executor", 20L));
         fixture.assist.setTaskStatus(0);
-        when(fixture.workflow.selectCurrentRcaMeasureHandlers(10L, 2, 3)).thenReturn(List.of());
+        when(fixture.workflow.selectCurrentRcaMeasureHandlers(10L, 4, 3)).thenReturn(List.of());
         assertThrows(ServiceException.class, () -> fixture.service.saveMeasureFill(1L, request, "executor", 20L));
         assertTrue(fixture.notifications.isEmpty());
     }
@@ -538,15 +534,13 @@ class SfRcaDraftRequiredFieldsTest
     private SfRcaMeasureFillSaveRequest measureFill(String firstEvidence, String secondEvidence)
     {
         SfRcaMeasureFillSaveRequest request = new SfRcaMeasureFillSaveRequest();
-        request.setStage(2);
+        request.setStage(4);
         request.setInvitationVersion(2L);
         List<SfRcaMeasureFillSaveRequest.Row> rows = new ArrayList<>();
         for (String evidence : List.of(firstEvidence, secondEvidence))
         {
             SfRcaMeasureFillSaveRequest.Row row = new SfRcaMeasureFillSaveRequest.Row();
             row.setRowId("measure-" + (rows.size() + 1));
-            row.setContent("措施");
-            row.setPlanCompleteDate("2026-11-05");
             row.setCompletionEvidence(evidence);
             rows.add(row);
         }
@@ -576,7 +570,7 @@ class SfRcaDraftRequiredFieldsTest
         {
             report.setReportId(1L);
             report.setReportNo("RCA-TEST-001");
-            report.setStage(2);
+            report.setStage(4);
             report.setWorkflowInstanceId(10L);
             JSONObject form = JSON.parseObject(report.getFormJson());
             JSONArray rows = form.getJSONObject("combined").getJSONArray("measures");
@@ -593,7 +587,7 @@ class SfRcaDraftRequiredFieldsTest
             doReturn(report).when(service).selectRcaReportById(1L, 20L);
             SysWorkflowInstance instance = new SysWorkflowInstance();
             instance.setInstanceId(10L);
-            instance.setCurrentNodeIndex(2);
+            instance.setCurrentNodeIndex(4);
             instance.setCurrentNodeRound(3);
             when(workflow.selectWorkflowInstanceById(10L)).thenReturn(instance);
             assist.setRecordType(2);
@@ -602,7 +596,7 @@ class SfRcaDraftRequiredFieldsTest
             assist.setNodeRound(3);
             assist.setTaskStatus(0);
             when(workflow.selectWorkflowTaskHistory(10L)).thenReturn(List.of(assist));
-            when(workflow.selectCurrentRcaMeasureHandlers(10L, 2, 3)).thenReturn(List.of(measureHandler(40L), measureHandler(41L)));
+            when(workflow.selectCurrentRcaMeasureHandlers(10L, 4, 3)).thenReturn(List.of(measureHandler(40L), measureHandler(41L)));
             doAnswer(call -> { assist.setTaskStatus(1); return 1; })
                     .when(workflow).finishRcaAssistFillTasks(anyLong(), anyInt(), any(), any(), any(), any(), any());
         }
@@ -612,7 +606,8 @@ class SfRcaDraftRequiredFieldsTest
     private JSONObject mergedMeasure()
     {
         return new JSONObject().fluentPut("rowId", "measure-1").fluentPut("responsibleDeptId", 10L)
-                .fluentPut("executorUserId", 20L).fluentPut("responsibilityContent", "判定事项");
+                .fluentPut("executorUserId", 20L).fluentPut("responsibilityContent", "判定事项")
+                .fluentPut("content", "措施").fluentPut("planCompleteDate", "2026-11-05");
     }
 
     private SfRcaReport mergedReport(boolean invited)

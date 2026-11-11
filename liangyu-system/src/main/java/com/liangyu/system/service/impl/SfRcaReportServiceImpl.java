@@ -13,6 +13,7 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.liangyu.system.utils.RcaAnalysisBatches;
 import com.liangyu.common.core.domain.entity.SysUser;
+import com.liangyu.common.core.domain.entity.SysDept;
 import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.StringUtils;
 import com.liangyu.common.config.LiangYuConfig;
@@ -66,6 +67,7 @@ import com.liangyu.system.mapper.SfInternalWitnessPlanMapper;
 import com.liangyu.system.mapper.SfKnowledgeDocumentMapper;
 import com.liangyu.system.mapper.SfWorkContactMapper;
 import com.liangyu.system.mapper.SysUserMapper;
+import com.liangyu.system.mapper.SysDeptMapper;
 import com.liangyu.system.service.ISfRcaReportService;
 import com.liangyu.system.service.ISysFormCodeService;
 import com.liangyu.system.service.ISysWorkflowConfigService;
@@ -302,6 +304,11 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
             .label("analysis.rootCauseAttachments", "分析结论附件")
             .label("analysis.rootCauseAttachments[].name", "文件名")
             .label("analysis.directCause", "直接原因").label("analysis.rootCause", "分析结论")
+            .label("measurePlan", "制定纠正方案").label("measurePlan.measures", "纠正方案")
+            .label("measurePlan.measures[].responsibleDeptName", "纠正部门")
+            .label("measurePlan.measures[].executorUserName", "执行人")
+            .label("measurePlan.measures[].content", "措施内容")
+            .label("measurePlan.measures[].planCompleteDate", "计划完成")
             .label("combined", "纠正措施")
             .label("combined.measures", "纠正措施").label("combined.measures[].responsibleDeptName", "纠正部门")
             .label("combined.measures[].executorUserName", "执行人").label("combined.measures[].content", "措施内容")
@@ -324,6 +331,7 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
                     "analysis.participants[].invitationBatchId",
                     "analysis.participants[].deptId", "analysis.participants[].analystUserId", "analysis.participants[].lead",
                     "analysis.participants[].fillDate", "analysis.participants[].canEdit",
+                    "measurePlan.measures[].responsibleDeptId", "measurePlan.measures[].executorUserId",
                     "combined.measures[].responsibleDeptId", "combined.measures[].executorUserId",
                     "combined.measures[].canEdit", "closeVerify.closerUserId", "closeVerify.closerUserName",
                     "closeVerify.closeDate", "closeVerify.items[].confirmerUserId");
@@ -334,6 +342,7 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
     @Autowired private SfWorkContactMapper workContactMapper;
     @Autowired private SfInternalWitnessPlanMapper internalWitnessPlanMapper;
     @Autowired private SysUserMapper userMapper;
+    @Autowired private SysDeptMapper deptMapper;
     @Autowired private ISysFormCodeService formCodeService;
     @Autowired private ISysWorkflowConfigService workflowConfigService;
     @Autowired private ISysWorkflowInstanceService workflowInstanceService;
@@ -638,6 +647,11 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
             syncAnalysisBatch(current, operName);
             reportMapper.updateRcaReport(stampUpdate(current, operName));
         }
+        else if (stage == SfRcaStage.MEASURE_PLAN.getCode())
+        {
+            saveMeasurePlan(current, incoming);
+            reportMapper.updateRcaReport(stampUpdate(current, operName));
+        }
         else if (stage == SfRcaStage.DUTY_MEASURE.getCode())
         {
             saveCombinedDraftForCoordinator(current, incoming);
@@ -795,6 +809,27 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
             instance = workflowInstanceService.advanceWorkflowInstance(instance.getInstanceId(),
                     instance.getCurrentNodeIndex(), "submit", userId, operName, opinion, operName,
                     additionalTargetAssigneeIds);
+        }
+        else if (stage == SfRcaStage.MEASURE_PLAN.getCode())
+        {
+            requireCanOperate(current, userId, "提交/审批", false);
+            saveMeasurePlan(current, incoming);
+            validateMeasurePlan(current, instance);
+            reportMapper.updateRcaReport(stampUpdate(current, operName));
+            recordFormChange(before, current, userId, operName, "提交");
+            instance = workflowInstanceService.advanceWorkflowInstance(instance.getInstanceId(),
+                    instance.getCurrentNodeIndex(), "submit", userId, operName, opinion, operName, additionalTargetAssigneeIds);
+        }
+        else if (stage == SfRcaStage.MEASURE_PLAN_APPROVAL.getCode())
+        {
+            requireCanOperate(current, userId, "提交/审批", false);
+            requireText(opinion, "审批意见不能为空");
+            // 审批仅消费服务端已保存方案；客户端提交的正文没有写权限。
+            validateMeasurePlan(current, instance);
+            instance = workflowInstanceService.advanceWorkflowInstance(instance.getInstanceId(),
+                    instance.getCurrentNodeIndex(), "submit", userId, operName, opinion, operName, additionalTargetAssigneeIds);
+            if (stageForInstance(instance, readNodes(instance.getConfigSnapshot())) == SfRcaStage.DUTY_MEASURE.getCode())
+                copyApprovedMeasurePlan(current);
         }
         else if (stage == SfRcaStage.DUTY_MEASURE.getCode())
         {
@@ -984,6 +1019,7 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
         SysWorkflowInstance instance = requireWorkflowInstance(current);
         String opinion = incoming == null ? null : incoming.getWorkflowOpinion();
         if (StringUtils.isEmpty(trim(opinion))) throw new ServiceException("退回意见不能为空");
+        cancelMeasureFillForReturn(current, instance, operName);
         instance = workflowInstanceService.rollbackWorkflowInstance(instance.getInstanceId(),
                 instance.getCurrentNodeIndex(), instance.getCurrentNodeIndex() - 1, "reject",
                 userId, operName, opinion, operName);
@@ -1002,6 +1038,7 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
         requireExpectedStage(current, incoming);
         requireCanOperate(current, userId, "回退", false);
         SysWorkflowInstance instance = requireWorkflowInstance(current);
+        cancelMeasureFillForReturn(current, instance, operName);
         instance = workflowInstanceService.rollbackWorkflowInstance(instance.getInstanceId(),
                 instance.getCurrentNodeIndex(), incoming == null ? null : incoming.getRollbackTargetNodeCode(),
                 userId, operName, incoming == null ? null : incoming.getWorkflowOpinion(), operName);
@@ -1017,8 +1054,9 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
     {
         SfRcaReport current = requireLockedExisting(reportId);
         Integer sourceStage = current.getStage();
-        SysWorkflowInstance instance = workflowInstanceService.withdrawWorkflowInstance(
-                requireInstanceId(current), userId, operName, operName);
+        SysWorkflowInstance instance = requireWorkflowInstance(current);
+        cancelMeasureFillForReturn(current, instance, operName);
+        instance = workflowInstanceService.withdrawWorkflowInstance(requireInstanceId(current), userId, operName, operName);
         applyWorkflow(current, instance);
         resetInvitationsForReturnedStage(current, sourceStage);
         reportMapper.updateRcaReport(stampUpdate(current, operName));
@@ -1411,7 +1449,7 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
             throw new ServiceException("纠正措施自动保存内容不能为空");
         for (SfRcaMeasureExecutionAutosaveRequest.Row row : request.getMeasures())
         {
-            requireTextareaLength(row == null ? null : row.getContent(), "纠正措施内容");
+            requireTextareaLength(row == null ? null : row.getCompletionEvidence(), "完成依据");
         }
         JSONObject currentForm = readForm(current.getFormJson());
         JSONArray existing = array(currentForm.getJSONObject("combined"), "measures");
@@ -1428,8 +1466,6 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
             SfRcaMeasureExecutionAutosaveRequest.Row source = submitted.get(row.getString("rowId"));
             if (source == null) continue;
             found = true;
-            row.put("content", trimToNull(source.getContent()));
-            row.put("planCompleteDate", trimToNull(source.getPlanCompleteDate()));
             row.put("completionEvidence", trimToNull(source.getCompletionEvidence()));
             row.put("completionAttachments", source.getCompletionAttachments());
             validateCompletionAttachments(row);
@@ -1528,7 +1564,6 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
         for (SfRcaMeasureFillSaveRequest.Row row : request.getMeasures())
         {
             if (row == null) continue;
-            requireTextareaLength(row.getContent(), "纠正措施内容");
             requireTextareaLength(row.getCompletionEvidence(), "完成依据");
             if (!StringUtils.isEmpty(trim(row.getRowId()))) submitted.put(row.getRowId(), row);
         }
@@ -1548,8 +1583,6 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
                 if (requireComplete) throw new ServiceException("提交内容缺少本人可编辑行");
                 continue;
             }
-            row.put("content", trimToNull(source.getContent()));
-            row.put("planCompleteDate", trimToNull(source.getPlanCompleteDate()));
             row.put("completionEvidence", trimToNull(source.getCompletionEvidence()));
             row.put("completionAttachments", source.getCompletionAttachments());
             validateCompletionAttachments(row);
@@ -1595,8 +1628,6 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
                 if (source == null) continue;
                 SfRcaMeasureFillSaveRequest.Row row = new SfRcaMeasureFillSaveRequest.Row();
                 row.setRowId(source.getRowId());
-                row.setContent(source.getContent());
-                row.setPlanCompleteDate(source.getPlanCompleteDate());
                 row.setCompletionEvidence(source.getCompletionEvidence());
                 row.setCompletionAttachments(source.getCompletionAttachments());
                 rows.add(row);
@@ -1701,15 +1732,13 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
         }
     }
 
-    /** 措施邀请撤回保留判定内容、纠正部门和执行人分派，只清执行人需要重新填写的字段。 */
+    /** 撤回执行邀请只清完成依据，已审批的四个方案字段保持冻结。 */
     private void clearMeasureInvitationFill(JSONObject combined)
     {
         JSONArray measures = array(combined, "measures");
         for (int i = 0; i < measures.size(); i++)
         {
             JSONObject row = measures.getJSONObject(i);
-            row.put("content", null);
-            row.put("planCompleteDate", null);
             clearMeasureCompletionEvidence(row);
             row.put("status", SfRcaMeasureStatus.NOT_STARTED.getCode());
         }
@@ -1797,27 +1826,112 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
         current.setFormJson(normalizeForm(form).toJSONString());
     }
 
-    /** 节点 3 真实办理人暂存时保留已锁定分派，并允许直接填写所有措施执行字段。 */
+    /** 方案保存只接收四个业务字段；空白占位行忽略，半填行允许暂存。 */
+    private void saveMeasurePlan(SfRcaReport current, SfRcaReport incoming)
+    {
+        if (incoming == null) throw new ServiceException("纠正方案不能为空");
+        JSONObject form = readForm(current.getFormJson());
+        JSONArray rows = new JSONArray();
+        for (Object value : array(readForm(incoming.getFormJson()).getJSONObject("measurePlan"), "measures"))
+        {
+            if (!(value instanceof JSONObject source)) throw new ServiceException("纠正方案行格式无效");
+            if (source.getLong("responsibleDeptId") == null && source.getLong("executorUserId") == null
+                    && StringUtils.isEmpty(trim(source.getString("content")))
+                    && StringUtils.isEmpty(trim(source.getString("planCompleteDate")))) continue;
+            JSONObject row = new JSONObject();
+            for (String key : List.of("rowId", "responsibleDeptId", "executorUserId", "content", "planCompleteDate"))
+                if (source.containsKey(key)) row.put(key, source.get(key));
+            row.put("content", trimToNull(row.getString("content")));
+            row.put("planCompleteDate", trimToNull(row.getString("planCompleteDate")));
+            requireTextareaLength(row.getString("content"), "纠正措施内容");
+            if (row.getString("planCompleteDate") != null) requirePlanDate(row.getString("planCompleteDate"));
+            rows.add(row);
+        }
+        requireUniqueRowIds(rows, "纠正方案表");
+        hydratePlanDepartments(rows);
+        hydrateUserSnapshots(rows, "executorUserId", "executorUserName");
+        form.put("measurePlan", new JSONObject().fluentPut("measures", rows));
+        current.setFormJson(normalizeForm(form).toJSONString());
+    }
+
+    /** 正式提交/审批验证完整方案，并对照冻结执行节点排除办理人与协填身份重叠。 */
+    private void validateMeasurePlan(SfRcaReport report, SysWorkflowInstance instance)
+    {
+        JSONArray rows = array(readForm(report.getFormJson()).getJSONObject("measurePlan"), "measures");
+        validateMeasureAssignments(rows);
+        hydratePlanDepartments(rows);
+        hydrateUserSnapshots(rows, "executorUserId", "executorUserName");
+        Set<Long> executionHandlers = new LinkedHashSet<>();
+        for (Object value : readNodes(instance.getConfigSnapshot()))
+        {
+            JSONObject node = (JSONObject) value;
+            if (NODE_DUTY_MEASURE.equals(node.getString("nodeCode")))
+                executionHandlers.addAll(userIds(array(node, "assignees"), "userId"));
+        }
+        for (Object value : rows)
+        {
+            JSONObject row = (JSONObject) value;
+            requireText(row.getString("content"), "纠正措施内容不能为空");
+            requireTextareaLength(row.getString("content"), "纠正措施内容");
+            requirePlanDate(row.getString("planCompleteDate"));
+            if (executionHandlers.contains(row.getLong("executorUserId")))
+                throw new ServiceException("纠正措施节点办理人不能同时作为措施执行协填人");
+
+        }
+    }
+
+    /** 部门按ID去重后一次读取，避免方案行数增加时产生逐行查询。 */
+    private void hydratePlanDepartments(JSONArray rows)
+    {
+        List<Long> ids = userIds(rows, "responsibleDeptId");
+        if (ids.isEmpty()) return;
+        Map<Long, SysDept> depts = new LinkedHashMap<>();
+        for (SysDept dept : deptMapper.selectActiveDeptsByIds(ids)) depts.put(dept.getDeptId(), dept);
+        if (!depts.keySet().containsAll(ids)) throw new ServiceException("纠正部门不存在或已停用");
+        for (Object value : rows)
+        {
+            JSONObject row = (JSONObject) value;
+            SysDept dept = depts.get(row.getLong("responsibleDeptId"));
+            if (dept != null) row.put("responsibleDeptName", dept.getDeptName());
+        }
+    }
+
+    /** 方案日期采用严格日历校验，不让非法日期带入已审批执行快照。 */
+    private void requirePlanDate(String date)
+    {
+        requireText(date, "计划完成日期不能为空");
+        try { LocalDate.parse(date); }
+        catch (java.time.format.DateTimeParseException exception) { throw new ServiceException("计划完成日期格式无效"); }
+    }
+
+    /** 只在审批真正推进后生成执行快照；不复制客户端状态或完成结果。 */
+    private void copyApprovedMeasurePlan(SfRcaReport current)
+    {
+        JSONObject form = readForm(current.getFormJson());
+        JSONArray rows = new JSONArray();
+        for (Object value : array(form.getJSONObject("measurePlan"), "measures"))
+        {
+            JSONObject row = new JSONObject();
+            JSONObject source = (JSONObject) value;
+            for (String key : List.of("rowId", "responsibleDeptId", "responsibleDeptName", "executorUserId", "executorUserName", "content", "planCompleteDate"))
+                row.put(key, source.get(key));
+            rows.add(row);
+        }
+        form.put("combined", new JSONObject().fluentPut("measures", rows).fluentPut("measureInvited", false)
+                .fluentPut("invitationVersion", nextInvitationVersion(form.getJSONObject("combined"))));
+        form.put("closeVerify", new JSONObject().fluentPut("items", new JSONArray()));
+        current.setFormJson(normalizeForm(form).toJSONString());
+    }
+
+    /** 执行正文只合并完成依据，邀请前也不能改写已审批方案和行集合。 */
     private void saveCombinedDraftForCoordinator(SfRcaReport current, SfRcaReport incoming)
     {
         if (incoming == null) return;
-        JSONObject currentForm = readForm(current.getFormJson());
-        JSONObject currentCombined = currentForm.getJSONObject("combined");
+        JSONObject form = readForm(current.getFormJson());
+        JSONObject combined = form.getJSONObject("combined");
         JSONObject submitted = readForm(incoming.getFormJson()).getJSONObject("combined");
-        if (submitted == null) return;
-        if (Boolean.TRUE.equals(currentCombined.getBoolean("measureInvited")))
-        {
-            mergeAllMeasureExecutionFields(currentCombined, submitted);
-        }
-        else
-        {
-            requireCombinedTextLengths(submitted);
-            hydrateUserSnapshots(array(submitted, "measures"), "executorUserId", "executorUserName");
-            submitted.put("invitationVersion", invitationVersion(currentCombined));
-            submitted.put("measureInvited", false);
-            currentForm.put("combined", submitted);
-        }
-        current.setFormJson(normalizeForm(currentForm).toJSONString());
+        if (Boolean.TRUE.equals(combined.getBoolean("measureInvited"))) mergeAllMeasureExecutionFields(combined, submitted);
+        current.setFormJson(normalizeForm(form).toJSONString());
     }
 
     /** 关闭验证暂存只保存确认清单和意见，不伪造关闭人、关闭日期或流程日志。 */
@@ -1835,42 +1949,29 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
         current.setFormJson(normalizeForm(currentForm).toJSONString());
     }
 
-    /** 协调人发出措施邀请后，责任判定和分派字段进入服务端锁定态，只能沿用已保存快照。 */
+    /** 邀请和提交只使用审批带入的方案；请求正文仅能合并已邀请行的完成依据。 */
     private void saveCombinedForCoordinator(SfRcaReport current, SfRcaReport incoming, String operName,
             boolean markInvited, Long coordinatorUserId)
     {
-        if (incoming == null) throw new ServiceException("纠正措施不能为空");
-        JSONObject currentForm = readForm(current.getFormJson());
-        JSONObject oldCombined = currentForm.getJSONObject("combined");
-        boolean invited = Boolean.TRUE.equals(oldCombined.getBoolean("measureInvited"));
-        JSONObject submitted = readForm(incoming.getFormJson()).getJSONObject("combined");
-        if (submitted == null) throw new ServiceException("纠正措施不能为空");
-        JSONObject combined = submitted;
-        if (invited)
-        {
-            combined = new JSONObject();
-            combined.put("measures", array(oldCombined, "measures"));
-            mergeAllMeasureExecutionFields(combined, submitted);
-        }
+        JSONObject form = readForm(current.getFormJson());
+        JSONObject combined = form.getJSONObject("combined");
+        boolean invited = Boolean.TRUE.equals(combined.getBoolean("measureInvited"));
+        if (invited && incoming != null)
+            mergeAllMeasureExecutionFields(combined, readForm(incoming.getFormJson()).getJSONObject("combined"));
         if (markInvited && !invited)
         {
-            for (int i = 0; i < array(combined, "measures").size(); i++)
-                clearMeasureCompletionEvidence(array(combined, "measures").getJSONObject(i));
+            for (Object value : array(combined, "measures")) clearMeasureCompletionEvidence((JSONObject) value);
+            combined.put("invitationVersion", nextInvitationVersion(combined));
         }
-        combined.put("invitationVersion", markInvited && !invited
-                ? nextInvitationVersion(oldCombined) : invitationVersion(oldCombined));
         combined.put("measureInvited", invited || markInvited);
         normalizeMeasureStates(combined);
         if (markInvited) validateCombinedAssignments(combined);
         else validateCombinedRows(combined);
-        hydrateUserSnapshots(array(combined, "measures"), "executorUserId", "executorUserName");
-        combined.put("measureInvited", invited || markInvited);
-        currentForm.put("combined", combined);
-        current.setFormJson(normalizeForm(currentForm).toJSONString());
+        current.setFormJson(normalizeForm(form).toJSONString());
         reportMapper.updateRcaReport(stampUpdate(current, operName));
     }
 
-    /** 已发邀请后只合并措施执行字段，避免客户端覆盖纠正部门和执行人分派快照。 */
+    /** 仅合并完成依据，所有已审批字段和行集合由服务端保留。 */
     private void mergeAllMeasureExecutionFields(JSONObject combined, JSONObject submitted)
     {
         Map<String, JSONObject> submittedRows = byRowId(array(submitted, "measures"));
@@ -1880,9 +1981,8 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
             JSONObject row = rows.getJSONObject(i);
             JSONObject source = submittedRows.get(row.getString("rowId"));
             if (source == null) continue;
-            requireTextareaLength(source.getString("content"), "纠正措施内容");
-            row.put("content", trimToNull(source.getString("content")));
-            row.put("planCompleteDate", trimToNull(source.getString("planCompleteDate")));
+
+            requireTextareaLength(source.getString("completionEvidence"), "完成依据");
             row.put("completionEvidence", trimToNull(source.getString("completionEvidence")));
             row.put("completionAttachments", source.getJSONArray("completionAttachments"));
             validateCompletionAttachments(row);
@@ -1919,7 +2019,7 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
         JSONArray existing = array(currentForm.getJSONObject("combined"), "measures");
         JSONArray submitted = array(incomingForm.getJSONObject("combined"), "measures");
         mergeOwnedRows(existing, submitted, "executorUserId", userId,
-                List.of("content", "planCompleteDate", "completionEvidence", "completionAttachments"));
+                List.of("completionEvidence", "completionAttachments"));
         requireCombinedTextLengths(currentForm.getJSONObject("combined"));
         current.setFormJson(normalizeForm(currentForm).toJSONString());
     }
@@ -1953,6 +2053,14 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
         current.setFormJson(normalizeForm(form).toJSONString());
     }
 
+    /** 在执行节点退出前作废本人协填的未办/已办事实，不触碰真实办理人待办。 */
+    private void cancelMeasureFillForReturn(SfRcaReport report, SysWorkflowInstance instance, String operName)
+    {
+        if (Integer.valueOf(SfRcaStage.DUTY_MEASURE.getCode()).equals(report.getStage()))
+            workflowInstanceService.cancelCurrentNodeRcaAssistFillTasks(instance.getInstanceId(), instance.getCurrentNodeIndex(),
+                    ACTION_MEASURE_FILL, REMARK_MEASURE_FILL_NOTICE, ADDED_ASSIGNEE_REMARK, "退回重新执行", operName);
+    }
+
     /** 所有反向流转共用失效边界，包含跨节点回退和流程撤回，不把旧邀请带入新轮次。 */
     private void resetInvitationsForReturnedStage(SfRcaReport report, Integer sourceStage)
     {
@@ -1963,7 +2071,7 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
         if (requiresAnalysisReinvite(target)) resetAnalysisInvitationForRework(report);
     }
 
-    /** 返回措施或更早节点后解锁分派，清理旧完成依据并重新邀请当前轮执行人。 */
+    /** 回到方案或更早节点时清空执行快照；直接重办执行仍保留已审批字段。 */
     private void resetMeasureInvitationForRework(SfRcaReport report)
     {
         JSONObject form = readForm(report.getFormJson());
@@ -1976,6 +2084,9 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
             clearMeasureCompletionEvidence(measures.getJSONObject(i));
             measures.getJSONObject(i).put("status", SfRcaMeasureStatus.NOT_STARTED.getCode());
         }
+        if (report.getStage() <= SfRcaStage.MEASURE_PLAN_APPROVAL.getCode())
+            combined.put("measures", new JSONArray());
+        form.put("closeVerify", new JSONObject().fluentPut("items", new JSONArray()));
         report.setFormJson(normalizeForm(form).toJSONString());
     }
 
@@ -2349,7 +2460,8 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
                 && !analysisRow && !analysisInvited);
         report.setCanEditAnalysisResponse(analysisRow);
         report.setCanEditAnalysisCause(operate && report.getStage() == SfRcaStage.ANALYSIS.getCode());
-        report.setCanEditMeasureAssignments(coordinator && !Boolean.TRUE.equals(report.getMeasureInvited()));
+        report.setCanEditMeasurePlan(operate && report.getStage() == SfRcaStage.MEASURE_PLAN.getCode());
+        report.setCanEditMeasureAssignments(false);
         report.setCanEditMeasureExecution(executionRow);
         report.setCanInviteMeasures(coordinator && !Boolean.TRUE.equals(report.getMeasureInvited()));
         report.setCanInviteAnalysis(operate && report.getStage() == SfRcaStage.ANALYSIS.getCode()
@@ -2379,21 +2491,15 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
         else report.setStatus(stage <= 0 ? SfRcaStatus.DRAFT.getCode() : SfRcaStatus.PROCESSING.getCode());
     }
 
-    /** 按当前五节点流程映射到 0..4 业务阶段。 */
+    /** 当前阶段只认七节点的明确编码，避免 MEASURE_PLAN 被模糊识别为执行。 */
     private int stageForInstance(SysWorkflowInstance instance, JSONArray nodes)
     {
         if (Integer.valueOf(WorkflowInstanceStatus.COMPLETED.getCode()).equals(instance.getInstanceStatus()))
             return SfRcaStage.COMPLETED.getCode();
         int index = instance.getCurrentNodeIndex() == null ? 0 : instance.getCurrentNodeIndex();
-        if (index < 0 || index >= nodes.size()) return SfRcaStage.PROBLEM.getCode();
-        JSONObject node = nodes.getJSONObject(index);
-        if (WorkflowNodeType.END == WorkflowNodeType.fromValue(node.get("type"))) return SfRcaStage.COMPLETED.getCode();
-        String code = StringUtils.defaultString(node.getString("nodeCode")).toUpperCase();
-        String name = StringUtils.defaultString(node.getString("name"));
-        if (code.contains("CLOSE") || name.contains("关闭验证")) return SfRcaStage.CLOSE_VERIFY.getCode();
-        if (code.contains("DUTY") || code.contains("MEASURE") || name.contains("责任判定") || name.contains("纠正措施")) return SfRcaStage.DUTY_MEASURE.getCode();
-        if (code.contains("ANALYSIS") || name.contains("组织原因分析")) return SfRcaStage.ANALYSIS.getCode();
-        return SfRcaStage.PROBLEM.getCode();
+        if (index < 0 || index >= nodes.size()) throw new ServiceException("意见整改单当前流程节点无效");
+        try { return SfRcaStage.valueOf(nodes.getJSONObject(index).getString("nodeCode")).getCode(); }
+        catch (IllegalArgumentException | NullPointerException exception) { throw new ServiceException("意见整改单当前流程节点编码无效"); }
     }
 
     private void normalize(SfRcaReport report)
@@ -2426,6 +2532,7 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
             result.put("ncNo", trimToNull((String) ncNo));
         }
         if (result.getJSONObject("analysis") == null) result.put("analysis", new JSONObject().fluentPut("participants", new JSONArray()));
+        if (result.getJSONObject("measurePlan") == null) result.put("measurePlan", new JSONObject().fluentPut("measures", new JSONArray()));
         // 仅保留单表契约；不读取或回填旧责任判定数组。
         JSONObject sourceCombined = result.getJSONObject("combined");
         JSONObject combined = new JSONObject().fluentPut("measures", array(sourceCombined, "measures"));
@@ -2454,6 +2561,8 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
     private boolean isCollaborativeStage(Integer stage)
     {
         return Integer.valueOf(SfRcaStage.ANALYSIS.getCode()).equals(stage)
+                || Integer.valueOf(SfRcaStage.MEASURE_PLAN.getCode()).equals(stage)
+                || Integer.valueOf(SfRcaStage.MEASURE_PLAN_APPROVAL.getCode()).equals(stage)
                 || Integer.valueOf(SfRcaStage.DUTY_MEASURE.getCode()).equals(stage);
     }
 
@@ -2464,7 +2573,8 @@ public class SfRcaReportServiceImpl implements ISfRcaReportService
         if (!isCollaborativeStage(report.getStage())) return null;
         JSONObject form = readForm(report.getFormJson());
         String section = Integer.valueOf(SfRcaStage.ANALYSIS.getCode()).equals(report.getStage())
-                ? SECTION_ANALYSIS : "combined";
+                ? SECTION_ANALYSIS : (Integer.valueOf(SfRcaStage.MEASURE_PLAN.getCode()).equals(report.getStage())
+                    || Integer.valueOf(SfRcaStage.MEASURE_PLAN_APPROVAL.getCode()).equals(report.getStage()) ? "measurePlan" : "combined");
         SysWorkflowInstance instance = report.getWorkflowInstanceId() == null ? null : requireWorkflowInstance(report);
         JSONArray snapshot = new JSONArray();
         snapshot.add(report.getReportId()); snapshot.add(report.getWorkflowInstanceId()); snapshot.add(report.getStage());

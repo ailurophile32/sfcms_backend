@@ -117,7 +117,7 @@ class SfRcaCloseResultTest
             instance.setInstanceStatus(WorkflowInstanceStatus.RUNNING.getCode());
             instance.setCurrentNodeIndex(0);
             instance.setCurrentNodeRound(1);
-            instance.setConfigSnapshot("{\"nodes\":[{\"nodeCode\":\"CLOSE\",\"name\":\"关闭验证\",\"type\":1,\"sectionKeys\":[\"close_verify\"]}]}");
+            instance.setConfigSnapshot("{\"nodes\":[{\"nodeCode\":\"CLOSE_VERIFY\",\"name\":\"关闭验证\",\"type\":1,\"sectionKeys\":[\"close_verify\"]}]}");
             SysWorkflowConfigSnapshot snapshot = new SysWorkflowConfigSnapshot();
             snapshot.setConfigSnapshot(instance.getConfigSnapshot());
             ReflectionTestUtils.setField(service, "reportMapper", mapper);

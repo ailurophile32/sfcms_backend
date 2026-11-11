@@ -576,6 +576,11 @@ public final class TableConfigurationRegistry
                 listColumn("professionalOpinion", "回复意见", 340, 3),
                 listColumn("attachments", "附件", 240, 4),
                 listColumn("fillDate", "填写日期", 160, 5));
+        registerListTable(tables, "overlay-rca-measure-plan", "意见整改单（制定纠正方案）",
+                listColumn("responsibleDeptName", "纠正部门", 260, 1),
+                listColumn("executorUserName", "执行人", 180, 2),
+                listColumn("content", "措施内容", 300, 3),
+                listColumn("planCompleteDate", "计划完成", 160, 4));
         registerListTable(tables, "overlay-rca-duty-measures", "意见整改单（纠正措施）",
                 listColumn("responsibleDeptName", "纠正部门", 260, 1),
                 listColumn("executorUserName", "执行人", 180, 2),
