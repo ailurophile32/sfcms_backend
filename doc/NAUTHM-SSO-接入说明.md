@@ -8,7 +8,7 @@
 2. 前端同源 `POST /api/sso/login`，body 为 `{}`，浏览器自动携带 Cookie。前端不读取门户令牌、不调用集团接口、不持有接口密码或网关 Key。
 3. Nginx 将 `/api/sso/login` 转发到 Java `/sso/login`，保留 Host、Origin、Cookie 和 Set-Cookie。接口沿用 `X-SFJZ-Request: 1` / Fetch Metadata / Origin 的同源保护，不通过放开 CORS 解决 Cookie 问题。
 4. 后端读取唯一的 `LtpaToken`，名称大小写兼容接口资料中的 `Ltpatoken`。多个匹配 Cookie、空值、控制字符或超过 8192 字符均拒绝；令牌原值不做 URL 解码或空白修剪。
-5. 后端向配置的 NAUTHM 地址发送 JSON POST。`Authorization` 为 `Basic Base64(应用编码:接口账号:接口密码)`，另带 `X-Sec-App-Auth-Key`。本项目应用编码 `SGPCMS`、接口账号 `SGPCMS2AUTH`。
+5. 后端向配置的 NAUTHM_ACCOUNT_01 地址发送 JSON POST。`Authorization` 为 `Basic Base64(应用编码:接口账号:接口密码)`；网关 Key 从独立配置项读取，经 URL 编码后拼接为查询参数 `?X-Sec-App-Auth-Key=...`，不重复放入 Header。按用户最新确认的成功请求使用应用编码 `SGPSPC`、接口账号 `SGPSPC2AUTH`。
 6. 请求包含 `token`、`hasCompanyInfo=false`、`hasAuthInfo=false`、`logInfo.ip`、`logInfo.host`。不提交用户域密码；不转发整组浏览器 Cookie。
 7. 仅接受 HTTP 200、JSON 布尔 `isError=false`、有效字符串 `account.code`，并要求 `account.isLocked=false`、`account.isLeaved=false`。缺字段、错误类型、锁定或离职均拒绝；不使用上游 `token` 代替本地 JWT，不将上游 message 原样回显。
 8. 工号按字符串匹配 `sys_user.user_name`，保留前导零和字母。不自动创建用户、不自动授权；用户不存在/删除/停用时沿用本地拒绝逻辑。成功复用现有角色权限、登录审计、JWT 签发和 `AuthToken` HttpOnly Cookie。
@@ -24,9 +24,10 @@ sso:
   enabled: true
   frontend-login-path: /user/login
   nauthm:
-    login-url: http://uatapi.shanghai-electric.com/apigatewaytest/NAUTHM/NAUTHM/services/api/account/login
-    app-code: SGPCMS
-    username: SGPCMS2AUTH
+    # 只填写基础地址，网关 Key 由客户端自动拼接。
+    login-url: http://xapi.db.ad01.sec.com/apigateway/NAUTHM/NAUTHM/services/api/account/login
+    app-code: SGPSPC
+    username: SGPSPC2AUTH
     password: "${SSO_NAUTHM_PASSWORD}"
     app-auth-key: "${SSO_NAUTHM_APP_AUTH_KEY}"
     # 服务器名或IP，可按实际部署填写；留空使用请求到达的本机地址。
@@ -37,7 +38,9 @@ sso:
 
 按用户本次明确要求，后端 `liangyu-admin/src/main/resources/application-release.yml` 已填写提供的接口账号、密码和网关 Key，保留环境变量覆盖能力；本说明和测试不重复保存真实凭据。上方是外置配置示例，如采用此片段，需设置两个环境变量，或在服务器 YAML 对应字段中填写实际值。凭据只供后端使用，不传给前端。配置修改后以 `--spring.profiles.active=release` 重启 Java。原 `token.secret` 与上述接口密码不是同一个配置，不需要因本次接入更换。
 
-JAR 内同时支持 `SSO_ENABLED`、`SSO_NAUTHM_LOGIN_URL`、`SSO_NAUTHM_APP_CODE`、`SSO_NAUTHM_USERNAME`、`SSO_NAUTHM_LOG_HOST`、`SSO_NAUTHM_CONNECT_TIMEOUT_MS`、`SSO_NAUTHM_READ_TIMEOUT_MS` 环境变量。地址与账号默认值来自本次用户资料；接口地址带 `uatapi/apigatewaytest`，正式投用前由现场确认是否沿用，不自动推测或替换为其他域名。
+JAR 内同时支持 `SSO_ENABLED`、`SSO_NAUTHM_LOGIN_URL`、`SSO_NAUTHM_APP_CODE`、`SSO_NAUTHM_USERNAME`、`SSO_NAUTHM_LOG_HOST`、`SSO_NAUTHM_CONNECT_TIMEOUT_MS`、`SSO_NAUTHM_READ_TIMEOUT_MS` 环境变量。地址及整组接口凭据已按用户最新调通结果更新为 `xapi.db.ad01.sec.com/apigateway` 和 SGPSPC 账号，不再沿用此前的 UAT 配置。
+
+以后更换接口配置，只修改 `application-release.yml` 中的 `login-url`、`app-code`、`username`、`password`、`app-auth-key`；不要手写 Authorization，也不要把网关 Key 同时写入 login-url 查询串。修改服务器实际加载的外置 YAML 后重启即可；修改源码资源文件时需要重新打包并部署。环境变量若有同名覆盖，应一并更新。
 
 缺少认证配置时 SSO 返回明确错误，不影响未启用 SSO 环境的应用启动或密码登录。默认连接 2 秒、读取 5 秒，前端现有等待上限 8 秒；若调整后端超时，应同时核对前端和反代超时。客户端不重试、不跟随 HTTP 重定向；响应上限 64 KiB，不落库保存门户令牌、NAUTHM 返回令牌或用户资料。
 

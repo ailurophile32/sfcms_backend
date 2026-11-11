@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.net.HttpURLConnection;
 import java.net.SocketTimeoutException;
 import java.net.URI;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.Map;
@@ -33,7 +34,10 @@ public class NauthmLoginService
     public String authenticate(HttpServletRequest request)
     {
         String token = readPortalToken(request);
-        URI endpoint = properties.validatedLoginUri();
+        URI baseUri = properties.validatedLoginUri();
+        // NAUTHM_ACCOUNT_01 将网关 Key 放在查询参数，单独配置并编码，避免特殊字符改变参数边界。
+        URI endpoint = URI.create(baseUri.toASCIIString() + "?X-Sec-App-Auth-Key="
+                + URLEncoder.encode(properties.getAppAuthKey(), StandardCharsets.UTF_8));
         String host = properties.getLogHost();
         if (host == null || host.isBlank()) host = request.getLocalAddr();
         String ip = IpUtils.getIpAddr(request);
@@ -56,7 +60,6 @@ public class NauthmLoginService
             connection.setRequestProperty("Content-Type", "application/json;charset=UTF-8");
             connection.setRequestProperty("Accept", "application/json");
             connection.setRequestProperty("Authorization", "Basic " + basic);
-            connection.setRequestProperty("X-Sec-App-Auth-Key", properties.getAppAuthKey());
             connection.setDoOutput(true);
             connection.setFixedLengthStreamingMode(body.length);
             try (var stream = connection.getOutputStream()) { stream.write(body); }

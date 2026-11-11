@@ -32,9 +32,11 @@ class NauthmConfigurationTest
         context(true).run(ctx -> {
             assertNull(ctx.getStartupFailure());
             var properties = ctx.getBean(NauthmProperties.class);
-            assertEquals("SGPCMS", properties.getAppCode());
-            assertEquals("SGPCMS2AUTH", properties.getUsername());
-            assertEquals("/apigatewaytest/NAUTHM/NAUTHM/services/api/account/login", properties.validatedLoginUri().getPath());
+            assertEquals("SGPSPC", properties.getAppCode());
+            assertEquals("SGPSPC2AUTH", properties.getUsername());
+            assertEquals("xapi.db.ad01.sec.com", properties.validatedLoginUri().getHost());
+            assertEquals("/apigateway/NAUTHM/NAUTHM/services/api/account/login", properties.validatedLoginUri().getPath());
+            assertNull(properties.validatedLoginUri().getQuery(), "网关Key由客户端从独立配置项拼接");
             assertFalse(properties.getPassword().isBlank(), "后端密码配置应完成绑定");
             assertFalse(properties.getAppAuthKey().isBlank(), "后端网关Key配置应完成绑定");
             assertEquals(2000, properties.getConnectTimeoutMs());
@@ -46,10 +48,14 @@ class NauthmConfigurationTest
     @Test
     void deploymentValuesCanOverrideBundledCredentials()
     {
-        context(true).withPropertyValues("SSO_NAUTHM_PASSWORD=test-password-override",
+        context(true).withPropertyValues("SSO_NAUTHM_APP_CODE=OTHER_APP", "SSO_NAUTHM_USERNAME=OTHER_ACCOUNT",
+                "SSO_NAUTHM_LOGIN_URL=http://localhost:18080/other-login", "SSO_NAUTHM_PASSWORD=test-password-override",
                 "SSO_NAUTHM_APP_AUTH_KEY=test-key-override", "SSO_ENABLED=false").run(ctx -> {
             assertNull(ctx.getStartupFailure());
             var properties = ctx.getBean(NauthmProperties.class);
+            assertEquals("OTHER_APP", properties.getAppCode());
+            assertEquals("OTHER_ACCOUNT", properties.getUsername());
+            assertEquals("http://localhost:18080/other-login", properties.getLoginUrl());
             assertTrue("test-password-override".equals(properties.getPassword()), "密码覆盖应生效");
             assertTrue("test-key-override".equals(properties.getAppAuthKey()), "网关Key覆盖应生效");
             assertEquals("false", ctx.getEnvironment().getProperty("sso.enabled"));
