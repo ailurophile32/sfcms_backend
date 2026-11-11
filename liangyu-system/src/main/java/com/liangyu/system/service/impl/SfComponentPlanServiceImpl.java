@@ -177,7 +177,7 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
         Map<String, String> comments = new LinkedHashMap<>();
         comments.put("jobNo", "必填，填写部套件计划对应工号。");
         comments.put("productType", "选填；原表无需该列，系统按工号从监造协议补齐产品类型。");
-        comments.put("refDrawingNo", "选填，填写部套件对应参考图号，最长100个字符；可留空或省略该列。");
+        comments.put("refDrawingNo", "选填，填写部套件对应参考图号，最长1000个字符；可留空或省略该列。");
         comments.put("componentName", "必填，填写部件名称。");
         comments.put("processName", "必填，仅可填写系统维护的作业计划工序。");
         comments.put("startDate", "必填，填写日期格式 yyyy-MM-dd。");
@@ -1490,9 +1490,9 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
         {
             throw new ServiceException("产品类型长度不能超过100个字符");
         }
-        if (detail.getRefDrawingNo().length() > 100)
+        if (detail.getRefDrawingNo().length() > 1000)
         {
-            throw new ServiceException("参考图号长度不能超过100个字符");
+            throw new ServiceException("参考图号长度不能超过1000个字符");
         }
         if (StringUtils.isBlank(detail.getComponentName()))
         {
@@ -1528,9 +1528,8 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
      */
     private String buildDetailDuplicateReason(SfComponentPlanDetail detail)
     {
-        return "工号[" + detail.getJobNo() + "]、参考图号[" + detail.getRefDrawingNo() + "]、部件["
-            + detail.getComponentName() + "]、工序简述[" + detail.getProcessName() + "]、开工日期["
-            + formatDate(detail.getStartDate(), "yyyy-MM-dd") + "]已存在";
+        return "工号[" + detail.getJobNo() + "]、部件[" + detail.getComponentName() + "]、工序简述["
+            + detail.getProcessName() + "]已存在";
     }
 
     private boolean checkDetailUnique(SfComponentPlanDetail detail)
@@ -1639,7 +1638,7 @@ public class SfComponentPlanServiceImpl implements ISfComponentPlanService
     private String buildDetailKey(SfComponentPlanDetail detail)
     {
         return com.alibaba.fastjson2.JSON.toJSONString(List.of(detail.getJobNo(), detail.getComponentName(),
-            detail.getProcessValue(), detail.getWorkArea()));
+            detail.getProcessValue()));
     }
 
     private void addError(List<Map<String, Object>> errors, int rowNumber, String reason)

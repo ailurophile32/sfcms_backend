@@ -40,9 +40,9 @@
     select plan_id from sf_internal_witness_plan where del_flag='0' and job_no in <include refid="jobs"/> order by plan_id for update
   </select>
   <insert id="insertDispatchRows">
-    insert into sf_dispatch_plan_detail(plan_id,job_no,product_type,production_line,process_name,process_value,plan_start_date,plan_finish_date,witness_plan_status,work_area,del_flag,create_by,create_time,update_time)
+    insert into sf_dispatch_plan_detail(plan_id,job_no,product_type,production_line,process_name,process_value,plan_start_date,plan_finish_date,plan_start_text,plan_finish_text,witness_plan_status,work_area,del_flag,create_by,create_time,update_time)
     values <foreach collection="rows" item="r" separator=",">
-      (#{planId},#{r.jobNo},#{r.productType},#{r.productionLine},#{r.processName},#{r.processValue},#{r.planStartDate},#{r.planFinishDate},0,#{r.workArea},'0',#{operName},localtimestamp,localtimestamp)
+      (#{planId},#{r.jobNo},#{r.productType},#{r.productionLine},#{r.processName},#{r.processValue},#{r.planStartDate},#{r.planFinishDate},COALESCE(#{r.planStartText},''),COALESCE(#{r.planFinishText},''),0,#{r.workArea},'0',#{operName},localtimestamp,localtimestamp)
     </foreach>
   </insert>
   <insert id="insertComponentRows">

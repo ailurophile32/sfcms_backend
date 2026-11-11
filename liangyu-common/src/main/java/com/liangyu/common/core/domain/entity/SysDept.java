@@ -1,6 +1,7 @@
 package com.liangyu.common.core.domain.entity;
 
 import lombok.Data;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import java.util.ArrayList;
 import java.util.List;
 import jakarta.validation.constraints.Email;
@@ -21,6 +22,10 @@ public class SysDept extends BaseEntity
 
     /** 部门ID */
     private Long deptId;
+
+    /** HRP组织编码，仅由HRP同步维护，用于原位更新并保持本地部门ID稳定。 */
+    @JsonIgnore
+    private String hrpDeptCode;
 
     /** 父部门ID */
     private Long parentId;

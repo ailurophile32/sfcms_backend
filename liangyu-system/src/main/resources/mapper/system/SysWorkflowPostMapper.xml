@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.liangyu.system.mapper.SysWorkflowPostMapper">
+
+    <resultMap type="com.liangyu.system.domain.WorkflowPostOption" id="WorkflowPostOptionResult">
+        <id     property="postId"   column="post_id"   />
+        <result property="postName" column="post_name" />
+        <result property="deptId"   column="dept_id"   />
+        <result property="hrpDeptCode" column="hrp_dept_code" />
+        <result property="deptName" column="dept_name" />
+        <result property="status"   column="status"    />
+        <result property="postCount" column="post_count" />
+        <result property="inactiveUserCount" column="inactive_user_count" />
+    </resultMap>
+
+    <resultMap type="com.liangyu.system.domain.WorkflowPostUser" id="WorkflowPostGroupUserResult">
+        <id     property="userId"      column="user_id"       />
+        <result property="userName"    column="user_name"     />
+        <result property="nickName"    column="nick_name"     />
+        <result property="deptId"      column="dept_id"       />
+        <result property="hrpDeptCode" column="hrp_dept_code" />
+        <result property="postName"    column="post_name"     />
+    </resultMap>
+
+    <select id="selectWorkflowPostOptions" resultMap="WorkflowPostOptionResult">
+        select hp.post_id, hp.post_name, hp.dept_id, case when hp.dept_id is null then nullif(trim(hp.hrp_dept_code), '') end as hrp_dept_code,
+               d.dept_name, hp.status
+        from sys_hrp_post hp
+        left join sys_dept d on d.dept_id = hp.dept_id and d.del_flag = '0'
+        <where>
+            <choose>
+                <when test="postIds != null and postIds.size() > 0">
+                    hp.post_id in
+                    <foreach collection="postIds" item="postId" open="(" separator="," close=")">
+                        #{postId}
+                    </foreach>
+                </when>
+                <otherwise>
+                    hp.status = '0'
+                </otherwise>
+            </choose>
+            <if test="keyword != null and keyword != ''">
+                AND (hp.post_name like (CAST('%' AS text) || CAST(#{keyword} AS text) || CAST('%' AS text))
+                    OR d.dept_name like (CAST('%' AS text) || CAST(#{keyword} AS text) || CAST('%' AS text)))
+            </if>
+        </where>
+        order by d.dept_name NULLS LAST, hp.post_name, hp.post_id
+        <if test="pageSize != null">
+            limit #{pageSize} offset #{offset}
+        </if>
+    </select>
+
+    <!-- 分组口径：本地部门 + 去空格岗位名；未匹配部门时改用 HRP 组织编码，与 WorkflowPostOption.groupKey 一致。 -->
+    <sql id="postGroupCondition">
+        <foreach collection="groups" item="g" open="(" separator=" or " close=")">
+            (<choose>
+                <when test="g.deptId != null">hp.dept_id = #{g.deptId}</when>
+                <when test="g.hrpDeptCode != null">hp.dept_id is null and trim(hp.hrp_dept_code) = #{g.hrpDeptCode}</when>
+                <otherwise>hp.dept_id is null and coalesce(trim(hp.hrp_dept_code), '') = ''</otherwise>
+            </choose>
+            and trim(hp.post_name) = #{g.postName})
+        </foreach>
+    </sql>
+
+    <select id="selectWorkflowPostGroups" resultMap="WorkflowPostOptionResult">
+        select hp.dept_id, case when hp.dept_id is null then nullif(trim(hp.hrp_dept_code), '') end as hrp_dept_code,
+               trim(hp.post_name) as post_name, max(d.dept_name) as dept_name,
+               case when sum(case when hp.status = '0' then 1 else 0 end) > 0 then '0' else '1' end as status,
+               count(*) as post_count
+        from sys_hrp_post hp
+        left join sys_dept d on d.dept_id = hp.dept_id and d.del_flag = '0'
+        <where>
+            <choose>
+                <when test="groups != null and groups.size() > 0">
+                    <include refid="postGroupCondition"/>
+                </when>
+                <otherwise>
+                    hp.status = '0'
+                </otherwise>
+            </choose>
+            <if test="keyword != null and keyword != ''">
+                AND (hp.post_name like (CAST('%' AS text) || CAST(#{keyword} AS text) || CAST('%' AS text))
+                    OR d.dept_name like (CAST('%' AS text) || CAST(#{keyword} AS text) || CAST('%' AS text)))
+            </if>
+        </where>
+        group by hp.dept_id, case when hp.dept_id is null then nullif(trim(hp.hrp_dept_code), '') end, trim(hp.post_name)
+        order by max(d.dept_name) NULLS LAST, trim(hp.post_name), hp.dept_id NULLS LAST,
+                 case when hp.dept_id is null then nullif(trim(hp.hrp_dept_code), '') end NULLS LAST
+        <if test="pageSize != null">
+            limit #{pageSize} offset #{offset}
+        </if>
+    </select>
+
+    <select id="selectWorkflowPostGroupUsers" resultMap="WorkflowPostGroupUserResult">
+        select u.user_id, u.user_name, u.nick_name, hp.dept_id,
+               case when hp.dept_id is null then nullif(trim(hp.hrp_dept_code), '') end as hrp_dept_code,
+               trim(hp.post_name) as post_name
+        from sys_user u
+        inner join sys_hrp_post hp on hp.post_id = u.post_id and hp.status = '0'
+        where u.del_flag = '0'
+          and u.status = '0'
+          and u.active_flag = 'Y'
+          and <include refid="postGroupCondition"/>
+        order by hp.dept_id NULLS LAST, trim(hp.post_name), u.user_id
+    </select>
+
+    <!-- 只统计正常但未激活的用户，提示配置人去激活；这些用户不会成为办理人。 -->
+    <select id="selectWorkflowPostGroupInactiveCounts" resultMap="WorkflowPostOptionResult">
+        select hp.dept_id, case when hp.dept_id is null then nullif(trim(hp.hrp_dept_code), '') end as hrp_dept_code,
+               trim(hp.post_name) as post_name, count(*) as inactive_user_count
+        from sys_user u
+        inner join sys_hrp_post hp on hp.post_id = u.post_id and hp.status = '0'
+        where u.del_flag = '0'
+          and u.status = '0'
+          and coalesce(u.active_flag, '') &lt;&gt; 'Y'
+          and <include refid="postGroupCondition"/>
+        group by hp.dept_id, case when hp.dept_id is null then nullif(trim(hp.hrp_dept_code), '') end, trim(hp.post_name)
+    </select>
+</mapper>

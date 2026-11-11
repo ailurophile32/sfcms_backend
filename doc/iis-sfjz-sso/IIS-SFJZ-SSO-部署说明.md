@@ -1,6 +1,8 @@
 # AUTH_USER 登录与 JWT Header/Cookie 双通道部署说明
 
-## 当前唯一 SSO 方式
+> 历史说明：2026-11-11 起当前代码改用 LtpaToken + NAUTHM，已不接受 AUTH_USER 登录。当前配置、域名要求及验收见 [NAUTHM 接入说明](../NAUTHM-SSO-接入说明.md)。下文保留用于追溯，不能作为新版 SSO 部署步骤。
+
+## 历史 AUTH_USER SSO 方式
 
 客户现有上游提供可信 `AUTH_USER=<工号>` Cookie。浏览器同源 POST `/api/sso/login`，代理转到 Java `/sso/login`；Java 按工号查询本地用户，调用原 `SysLoginService.ssoLogin()`、`TokenService` 返回 `{code,msg,token}`，同时下发包含同一个 JWT 的 `AuthToken` Cookie。
 

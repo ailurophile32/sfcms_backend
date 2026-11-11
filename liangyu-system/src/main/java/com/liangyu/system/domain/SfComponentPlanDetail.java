@@ -15,7 +15,7 @@ import lombok.Data;
  * 功能职责：承载月度部套件计划下的工号、产品类型、参考图号、部件、工序、开完工日期和工区。
  * 输入：Excel 导入行、明细编辑表单和明细查询条件。
  * 输出：月计划明细列表、详情和导出 Excel 行数据。
- * 约束：同一计划下工号、参考图号、部件、工序和开工日期共同构成明细唯一识别口径。
+ * 约束：同一计划下工号、部件和工序共同构成明细唯一识别口径。
  *
  * @author codex
  */
@@ -45,7 +45,7 @@ public class SfComponentPlanDetail extends BaseEntity
 
     /** 参考图号，选填；未填写时由服务层归一化为空字符串 */
     @Excel(name = "参考图号")
-    @Size(max = 100, message = "参考图号长度不能超过100个字符")
+    @Size(max = 1000, message = "参考图号长度不能超过1000个字符")
     private String refDrawingNo;
 
     /** 部件 */

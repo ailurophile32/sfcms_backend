@@ -62,6 +62,15 @@ public class SysUser extends BaseEntity
     /** External dept name */
     private String externalDept;
 
+    /** HRP岗位ID，仅由HRP同步维护。 */
+    private Long postId;
+
+    /** HRP岗位名称，列表展示用。 */
+    private String postName;
+
+    /** HRP职务原文，仅由HRP同步维护。 */
+    private String jobTitle;
+
     /** Global list search keyword */
     private String filter;
 

@@ -13,7 +13,9 @@ public enum WorkflowOperatorStrategy
     EXTERNAL_COMPANY(4, "按外部公司", "externalCompany"),
     INITIATOR(5, "流程发起人", "initiator"),
     INITIATOR_DEPARTMENT_ASSIGNEE(6, "按提交人部门分发", "initiatorDepartmentAssignee"),
-    PREVIOUS_NODE_SPECIFIED(7, "由上一节点指定", "previousNodeSpecified");
+    PREVIOUS_NODE_SPECIFIED(7, "由上一节点指定", "previousNodeSpecified"),
+    /** 保存岗位ID而非用户ID，发起时取岗位当前人员并冻结到实例快照。 */
+    POST(8, "按岗位", "post");
 
     private final int code;
     private final String label;

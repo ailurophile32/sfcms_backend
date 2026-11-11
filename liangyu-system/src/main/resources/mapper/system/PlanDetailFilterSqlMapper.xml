@@ -16,6 +16,8 @@
             <when test="filterColumnKey == 'processName'">COALESCE(CAST(process_name AS text), '') COLLATE "C"</when>
             <when test="filterColumnKey == 'planStartDate'">COALESCE(CAST(to_char(plan_start_date, 'YYYY-MM-DD') AS text), '') COLLATE "C"</when>
             <when test="filterColumnKey == 'planFinishDate'">COALESCE(CAST(to_char(plan_finish_date, 'YYYY-MM-DD') AS text), '') COLLATE "C"</when>
+            <when test="filterColumnKey == 'planStartText'">COALESCE(CAST(plan_start_text AS text), '') COLLATE "C"</when>
+            <when test="filterColumnKey == 'planFinishText'">COALESCE(CAST(plan_finish_text AS text), '') COLLATE "C"</when>
             <when test="filterColumnKey == 'startDate'">COALESCE(CAST(to_char(start_date, 'YYYY-MM-DD') AS text), '') COLLATE "C"</when>
             <when test="filterColumnKey == 'finishDate'">COALESCE(CAST(to_char(finish_date, 'YYYY-MM-DD') AS text), '') COLLATE "C"</when>
             <when test="filterColumnKey == 'witnessPlanStatus'">COALESCE(CAST(CAST(witness_plan_status AS text) AS text), '') COLLATE "C"</when>

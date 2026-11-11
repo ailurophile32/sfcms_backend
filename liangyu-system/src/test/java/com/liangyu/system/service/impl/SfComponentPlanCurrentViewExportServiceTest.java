@@ -95,7 +95,7 @@ class SfComponentPlanCurrentViewExportServiceTest
         try (var factory = jakarta.validation.Validation.buildDefaultValidatorFactory())
         {
             var validator = factory.getValidator();
-            for (String drawing : new String[] {null, "", "   ", "D".repeat(100)})
+            for (String drawing : new String[] {null, "", "   ", "D".repeat(1000)})
             {
                 SfComponentPlanDetail row = detail(1L, 7L, "A-001");
                 row.setRefDrawingNo(drawing);
@@ -105,12 +105,12 @@ class SfComponentPlanCurrentViewExportServiceTest
                 assertEquals(drawing == null ? "" : drawing.trim(), row.getRefDrawingNo());
             }
             SfComponentPlanDetail row = detail(1L, 7L, "A-001");
-            row.setRefDrawingNo("D".repeat(101));
+            row.setRefDrawingNo("D".repeat(1001));
             assertTrue(validator.validate(row).stream()
                 .anyMatch(error -> "refDrawingNo".equals(error.getPropertyPath().toString())));
             ServiceException error = assertThrows(ServiceException.class,
                 () -> org.springframework.test.util.ReflectionTestUtils.invokeMethod(service, "validateDetail", row));
-            assertEquals("参考图号长度不能超过100个字符", error.getMessage());
+            assertEquals("参考图号长度不能超过1000个字符", error.getMessage());
         }
     }
 
@@ -131,7 +131,7 @@ class SfComponentPlanCurrentViewExportServiceTest
         {
             for (String header : new String[] {"参考图号", "图号", null})
             {
-                for (String drawing : new String[] {"", "   ", "DWG-001", "D".repeat(101)})
+                for (String drawing : new String[] {"", "   ", "DWG-001", "D".repeat(1001)})
                 {
                     try (Workbook workbook = xlsx ? new XSSFWorkbook() : new org.apache.poi.hssf.usermodel.HSSFWorkbook();
                         ByteArrayOutputStream output = new ByteArrayOutputStream())
@@ -166,10 +166,10 @@ class SfComponentPlanCurrentViewExportServiceTest
                             org.springframework.test.util.ReflectionTestUtils.getField(parsed, "validRows");
                         List<Map<String, Object>> errors = (List<Map<String, Object>>)
                             org.springframework.test.util.ReflectionTestUtils.getField(parsed, "errors");
-                        boolean tooLong = header != null && drawing.length() > 100;
+                        boolean tooLong = header != null && drawing.length() > 1000;
                         assertEquals(tooLong ? 0 : 1, validRows.size());
                         assertEquals(tooLong ? 2 : 1, errors.size());
-                        assertTrue(errors.toString().contains(tooLong ? "参考图号长度不能超过100个字符" : "文件内存在重复明细"));
+                        assertTrue(errors.toString().contains(tooLong ? "参考图号长度不能超过1000个字符" : "文件内存在重复明细"));
                         if (!tooLong)
                         {
                             assertEquals(header == null ? "" : drawing.trim(), validRows.get(0).getRefDrawingNo());

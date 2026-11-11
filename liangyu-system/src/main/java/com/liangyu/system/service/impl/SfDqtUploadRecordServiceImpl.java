@@ -357,6 +357,35 @@ public class SfDqtUploadRecordServiceImpl implements ISfDqtUploadRecordService
     }
 
     /**
+     * 查询来源项目名称候选。
+     * 输入：当前用户、处理权限、可选上传记录ID、搜索词和分页参数。
+     * 输出：监理在监造协议台账中关联的项目名称及工号。
+     * 约束：候选仅作输入提示，不校验最终提交的来源项目名称。
+     */
+    @Override
+    public List<Map<String, Object>> selectSupervisorProjectOptions(Long currentUserId, boolean handler,
+            Long uploadId, String keyword, Integer pageNum, Integer pageSize)
+    {
+        Long supervisorUserId = currentUserId;
+        if (handler && uploadId != null)
+        {
+            SfDqtUploadRecord existing = uploadRecordMapper.selectUploadRecordById(uploadId);
+            if (existing == null)
+            {
+                throw new ServiceException("电气通上传记录不存在");
+            }
+            supervisorUserId = existing.getUploaderUserId();
+        }
+        if (supervisorUserId == null)
+        {
+            return List.of();
+        }
+        return uploadRecordMapper.selectSupervisorProjectOptions(supervisorUserId,
+                StringUtils.trimToNull(OptionSearchUtils.normalizeKeyword(keyword)),
+                OptionSearchUtils.pageOffset(pageNum, pageSize), OptionSearchUtils.normalizePageSize(pageSize));
+    }
+
+    /**
      * 关联既有工作联系单。
      * 输入：待处理上传记录、读取时版本、人工筛选条件和目标联系单。
      * 输出：无；处理结果由上传记录状态和来源关系表表达。

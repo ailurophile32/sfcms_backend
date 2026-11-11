@@ -416,7 +416,7 @@ public final class TableConfigurationRegistry
                 "userName", "nickName", "sex", "roleName",
                 "phonenumber", "email", "userType", "companyName", "deptName",
                 "activeFlag", "status", "telephoneExtension", "externalCompany",
-                "externalDept", "createTime", "remark");
+                "externalDept", "createTime", "remark", "postName", "jobTitle");
         registerWhitelist(tables, "system-table-column", "表格默认设置",
                 "menuName", "tableName", "menuStatusText", "columnCount",
                 "configStatusText", "updateBy", "updateTime");
@@ -853,11 +853,13 @@ public final class TableConfigurationRegistry
                 listColumn("processName", "工序名称", 240, 4),
                 listColumn("planStartDate", "计划开始日期", 140, 5),
                 listColumn("planFinishDate", "计划完工日期", 240, 6),
-                listColumn("witnessPlanStatus", "见证状态", 120, 7),
-                listColumn("workArea", "工区", 140, 8),
-                listColumn("remark", "备注", 240, 9),
-                listColumn("updateTime", "更新时间", 180, 10),
-                listColumn("createTime", "创建时间", 180, 11));
+                listColumn("planStartText", "计划开始原文", 140, 7),
+                listColumn("planFinishText", "计划完工原文", 140, 8),
+                listColumn("witnessPlanStatus", "见证状态", 120, 9),
+                listColumn("workArea", "工区", 140, 10),
+                listColumn("remark", "备注", 240, 11),
+                listColumn("updateTime", "更新时间", 180, 12),
+                listColumn("createTime", "创建时间", 180, 13));
 
         FormRegionDefinition detailRegion = region(
                 "manufacturing-plan-detail", "制造作业计划明细", 1,
@@ -869,15 +871,19 @@ public final class TableConfigurationRegistry
                         detailRegion.regionKey(), FormComponent.INPUT),
                 formField("productionLine", "部件名称", 3, false, false,
                         detailRegion.regionKey(), FormComponent.INPUT),
-                formField("processName", "工序名称", 4, true, false,
+                formField("processName", "工序名称", 4, false, false,
                         detailRegion.regionKey(), FormComponent.INPUT),
-                formField("planStartDate", "计划开始日期", 5, true, false,
+                formField("planStartDate", "计划开始日期", 5, false, false,
                         detailRegion.regionKey(), FormComponent.DATE_PICKER),
-                formField("planFinishDate", "计划完工日期", 6, true, false,
+                formField("planFinishDate", "计划完工日期", 6, false, false,
                         detailRegion.regionKey(), FormComponent.DATE_PICKER),
-                formField("witnessPlanStatus", "见证状态", 7, false, false,
+                formField("planStartText", "计划开始原文", 7, false, false,
+                        detailRegion.regionKey(), FormComponent.INPUT),
+                formField("planFinishText", "计划完工原文", 8, false, false,
+                        detailRegion.regionKey(), FormComponent.INPUT),
+                formField("witnessPlanStatus", "见证状态", 9, false, false,
                         detailRegion.regionKey(), FormComponent.SELECT),
-                formField("workArea", "工区", 8, false, false,
+                formField("workArea", "工区", 10, false, false,
                         detailRegion.regionKey(), FormComponent.SELECT));
 
         Map<FormStage, Map<String, FormFieldDefinition>> formFields =

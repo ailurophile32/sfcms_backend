@@ -55,6 +55,24 @@ public class SysWorkflowConfigController extends BaseController
         return success(workflowConfigService.selectWorkflowConfigMeta());
     }
 
+    /** 远程查询“按岗位”可选岗位分组；ids 为已选分组键，用于回显。 */
+    @PreAuthorize("@ss.hasPermi('system:workflowConfig:query')")
+    @GetMapping("/post-options")
+    public AjaxResult postOptions(@RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String ids, @RequestParam(required = false) Integer pageNum,
+            @RequestParam(required = false) Integer pageSize)
+    {
+        return success(workflowConfigService.selectWorkflowPostOptions(keyword, ids, pageNum, pageSize));
+    }
+
+    /** 查询已选岗位分组当前的可办理人员；ids 为逗号分隔的分组键。 */
+    @PreAuthorize("@ss.hasPermi('system:workflowConfig:query')")
+    @GetMapping("/post-users")
+    public AjaxResult postUsers(@RequestParam(required = false) String ids)
+    {
+        return success(workflowConfigService.selectWorkflowPostUsers(ids));
+    }
+
     /** 按业务表单生成默认流程草稿，不直接落库。 */
     @PreAuthorize("@ss.hasPermi('system:workflowConfig:query')")
     @GetMapping("/draft")
@@ -121,7 +139,11 @@ public class SysWorkflowConfigController extends BaseController
     @PostMapping("/{configId}/publish")
     public AjaxResult publish(@PathVariable Long configId)
     {
-        return toAjax(workflowConfigService.publishWorkflowConfig(configId, getUsername()));
+        workflowConfigService.publishWorkflowConfig(configId, getUsername());
+        // 发布已成功；warnings 仅提示配置人，例如抄送岗位当前无人。
+        AjaxResult result = success();
+        result.put("warnings", workflowConfigService.selectWorkflowPublishWarnings(configId));
+        return result;
     }
 
     /** 逻辑删除未被运行实例引用的配置。 */

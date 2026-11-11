@@ -22,6 +22,7 @@ import com.liangyu.common.core.domain.entity.SysMenu;
 import com.liangyu.common.core.domain.entity.SysUser;
 import com.liangyu.common.core.domain.model.LoginBody;
 import com.liangyu.common.core.domain.model.LoginUser;
+import com.liangyu.common.exception.ServiceException;
 import com.liangyu.common.utils.DateUtils;
 import com.liangyu.common.utils.SecurityUtils;
 import com.liangyu.common.utils.StringUtils;
@@ -29,6 +30,7 @@ import com.liangyu.framework.web.service.SysLoginService;
 import com.liangyu.framework.web.service.SysPermissionService;
 import com.liangyu.framework.web.service.TokenService;
 import com.liangyu.framework.web.service.AuthAuditRecorder;
+import com.liangyu.framework.web.service.NauthmLoginService;
 import com.liangyu.framework.security.AuthCookieUtils;
 import com.liangyu.system.domain.vo.RouterVo;
 import com.liangyu.system.service.ISysDeptService;
@@ -74,6 +76,9 @@ public class SysLoginController
     private AuthAuditRecorder auditRecorder;
 
     @Autowired
+    private NauthmLoginService nauthmLoginService;
+
+    @Autowired
     private ISysPageStylePreferenceService pageStylePreferenceService;
 
     @Value("${sso.frontend-login-path:/user/login}")
@@ -111,19 +116,26 @@ public class SysLoginController
         return ajax;
     }
 
-    /** 客户上游负责保证 AUTH_USER 可信；只读取 Cookie 工号，复用现有用户校验及 JWT 签发。 */
+    /** 后端验证门户 LtpaToken 后，以 NAUTHM 返回的工号复用本地用户校验、权限及 JWT 签发。 */
     @PostMapping("/sso/login")
     public AjaxResult ssoLogin(HttpServletRequest request, HttpServletResponse response)
     {
         response.setHeader("Cache-Control", "no-store");
         if (!ssoEnabled) return ssoUnavailable(response);
-        String account = AuthCookieUtils.readCookie(request, "AUTH_USER");
-        if (!AuthCookieUtils.isSameOriginRequest(request) || StringUtils.isBlank(account)
-                || account.length() > 64 || account.chars().anyMatch(Character::isISOControl))
+        if (!AuthCookieUtils.isSameOriginRequest(request))
         {
-            auditRecorder.ssoStageFailure("单点登录Cookie缺失或请求来源无效");
+            auditRecorder.ssoStageFailure("单点登录请求来源无效");
             response.setStatus(403);
-            return AjaxResult.error(403, "未识别到有效的域账号，请用账号密码登录");
+            return AjaxResult.error(403, "单点登录请求来源无效，请从系统页面登录");
+        }
+        final String account;
+        try { account = nauthmLoginService.authenticate(request); }
+        catch (ServiceException failure)
+        {
+            auditRecorder.ssoStageFailure(failure.getMessage());
+            AuthCookieUtils.clearToken(request, response);
+            response.setStatus(failure.getCode());
+            return AjaxResult.error(failure.getCode(), failure.getMessage());
         }
         // 本地用户认证结果已有统一审计，不能在外层重复记录同一次失败。
         final String token;

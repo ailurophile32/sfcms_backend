@@ -429,6 +429,8 @@ class TableConfigurationRegistryTest
                 "processName",
                 "planStartDate",
                 "planFinishDate",
+                "planStartText",
+                "planFinishText",
                 "witnessPlanStatus",
                 "workArea",
                 "remark",
@@ -579,6 +581,8 @@ class TableConfigurationRegistryTest
                 "processName",
                 "planStartDate",
                 "planFinishDate",
+                "planStartText",
+                "planFinishText",
                 "witnessPlanStatus",
                 "workArea");
         assertEquals(expectedFormFields, table.formFields()

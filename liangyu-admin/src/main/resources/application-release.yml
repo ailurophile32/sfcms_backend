@@ -60,3 +60,42 @@ spring:
                 wall:
                     config:
                         multi-statement-allow: true
+
+# HRP：签名盐由HRP单独授权，只从部署环境变量HRP_SIGN_SALT读取，不进入代码仓库。
+integration:
+    hrp:
+        enabled: true
+        write-enabled: true
+        base-url: http://10.16.88.20:84/prod-api-other/hrp_api
+        # 申请获得的渠道名；路径统一生成为/{channel}/dept_list、/{channel}/staff_list。
+        channel: "ds"
+        sign-salt: ${HRP_SIGN_SALT:}
+        start-date: "2019-01-01"
+        end-date: today
+        page-size: 100
+        max-records: 100000
+        connect-timeout-ms: 5000
+        read-timeout-ms: 30000
+        max-retries: 2
+        retry-delay-ms: 250
+        # 保留现有公司100；其余部门通过持久HRP编码自动新增/更新。
+        company-id: 100
+        # 留空时从完整HRP组织树自动识别根并绑定。
+        company-code: ""
+
+# 生产环境门户单点登录配置；仅在 release 环境加载。
+sso:
+  enabled: ${SSO_ENABLED:true}
+  # 此地址只用于误访问 GET /login 时回到前端；门户令牌由后端调用 NAUTHM 验证。
+  frontend-login-path: ${SSO_FRONTEND_LOGIN_PATH:/user/login}
+  nauthm:
+    login-url: ${SSO_NAUTHM_LOGIN_URL:http://uatapi.shanghai-electric.com/apigatewaytest/NAUTHM/NAUTHM/services/api/account/login}
+    app-code: ${SSO_NAUTHM_APP_CODE:SGPCMS}
+    username: ${SSO_NAUTHM_USERNAME:SGPCMS2AUTH}
+    # 当前接口凭据按现场要求配置；部署时仍可由环境变量或外置 YAML 覆盖。
+    password: "${SSO_NAUTHM_PASSWORD:p3MS4NXi?95P}"
+    app-auth-key: "${SSO_NAUTHM_APP_AUTH_KEY:Db3S72tVSn2YeSw}"
+    # NAUTHM 登录日志中的服务器名/IP；留空使用后端本机地址，与门户入口域名及 Cookie 匹配无关。
+    log-host: ${SSO_NAUTHM_LOG_HOST:}
+    connect-timeout-ms: ${SSO_NAUTHM_CONNECT_TIMEOUT_MS:2000}
+    read-timeout-ms: ${SSO_NAUTHM_READ_TIMEOUT_MS:5000}

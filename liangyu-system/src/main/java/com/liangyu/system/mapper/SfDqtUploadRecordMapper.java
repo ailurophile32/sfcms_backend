@@ -1,6 +1,7 @@
 package com.liangyu.system.mapper;
 
 import java.util.List;
+import java.util.Map;
 import org.apache.ibatis.annotations.Param;
 import com.liangyu.system.domain.SfDqtUploadRecord;
 
@@ -67,4 +68,8 @@ public interface SfDqtUploadRecordMapper
 
     /** 实时统计待处理记录；输出未删除且状态为待处理的数量。 */
     int countPendingUploadRecords(@Param("pendingStatus") Integer pendingStatus);
+
+    /** 查询指定监理用户关联的监造协议项目名称候选；同名项目合并，输出 projectName 和 jobNos。 */
+    List<Map<String, Object>> selectSupervisorProjectOptions(@Param("supervisorUserId") Long supervisorUserId,
+            @Param("keyword") String keyword, @Param("offset") long offset, @Param("pageSize") int pageSize);
 }
