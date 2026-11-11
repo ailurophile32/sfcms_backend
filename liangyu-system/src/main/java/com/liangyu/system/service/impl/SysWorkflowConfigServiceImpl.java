@@ -305,6 +305,14 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
         List<String> keys = splitPostKeys(ids);
         Map<String, WorkflowPostOption> groups = WorkflowPostGroupSupport.selectGroups(workflowPostMapper, keys);
         Map<String, List<WorkflowPostUser>> users = WorkflowPostGroupSupport.selectUsers(workflowPostMapper, keys);
+        Map<String, Integer> inactiveCounts = new LinkedHashMap<>();
+        List<WorkflowPostOption> parsed = WorkflowPostGroupSupport.parseKeys(keys);
+        List<WorkflowPostOption> counts = workflowPostMapper == null || parsed.isEmpty()
+                ? List.of() : workflowPostMapper.selectWorkflowPostGroupInactiveCounts(parsed);
+        for (WorkflowPostOption count : counts == null ? List.<WorkflowPostOption>of() : counts)
+        {
+            inactiveCounts.put(count.getKey(), count.getInactiveUserCount());
+        }
         List<WorkflowPostOption> result = new ArrayList<>();
         for (String key : keys)
         {
@@ -312,6 +320,7 @@ public class SysWorkflowConfigServiceImpl implements ISysWorkflowConfigService
             if (group != null)
             {
                 group.setUsers(users.getOrDefault(key, new ArrayList<>()));
+                group.setInactiveUserCount(inactiveCounts.getOrDefault(key, 0));
                 result.add(group);
             }
         }

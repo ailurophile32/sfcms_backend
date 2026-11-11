@@ -99,6 +99,18 @@ class SysWorkflowPostMapperTest
     }
 
     @Test
+    void inactiveCountsOnlyNormalUnactivatedUsersOfTheGroup()
+    {
+        // 10/14 同属“制造部 / 工程师”：102 正常未激活计入，101 停用、103 已删除不计入。
+        List<WorkflowPostOption> counts = mapper.selectWorkflowPostGroupInactiveCounts(List.of(
+                WorkflowPostOption.parseGroupKey(WorkflowPostOption.groupKey(1L, null, "工程师")),
+                WorkflowPostOption.parseGroupKey(WorkflowPostOption.groupKey(2L, null, "工程师"))));
+        assertEquals(1, counts.size());
+        assertEquals(WorkflowPostOption.groupKey(1L, null, "工程师"), counts.get(0).getKey());
+        assertEquals(1, counts.get(0).getInactiveUserCount());
+    }
+
+    @Test
     void legacyPostIdsResolveToTheirGroupKey()
     {
         List<WorkflowPostOption> posts = mapper.selectWorkflowPostOptions(null, List.of(14L, 15L), null, null);

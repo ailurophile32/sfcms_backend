@@ -136,11 +136,16 @@ class SysWorkflowPostAssigneeTest
     @Test
     void postUsersPreviewListsUsersPerGroup()
     {
+        WorkflowPostOption inactive = post("质量主管");
+        inactive.setInactiveUserCount(2);
+        when(postMapper.selectWorkflowPostGroupInactiveCounts(any())).thenReturn(List.of(inactive));
+
         List<WorkflowPostOption> groups = configService.selectWorkflowPostUsers(STAFFED_KEY + "," + EMPTY_KEY + ",bad");
 
         assertEquals(List.of(STAFFED_KEY, EMPTY_KEY), groups.stream().map(WorkflowPostOption::getKey).toList());
         assertEquals(2, groups.get(0).getUsers().size());
         assertTrue(groups.get(1).getUsers().isEmpty());
+        assertEquals(List.of(0, 2), groups.stream().map(WorkflowPostOption::getInactiveUserCount).toList());
     }
 
     @Test
