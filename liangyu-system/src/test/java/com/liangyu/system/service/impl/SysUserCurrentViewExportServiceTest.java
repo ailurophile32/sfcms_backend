@@ -213,6 +213,63 @@ class SysUserCurrentViewExportServiceTest
     }
 
     @Test
+    void mapperKeywordFilterMatchesPostNameAndJobTitle() throws Exception
+    {
+        String resource = "mapper/system/SysUserMapper.xml";
+        Configuration configuration = new Configuration();
+        try (InputStream input = getClass().getClassLoader().getResourceAsStream(resource))
+        {
+            assertNotNull(input);
+            new XMLMapperBuilder(input, configuration, resource, configuration.getSqlFragments()).parse();
+        }
+        MappedStatement statement = configuration.getMappedStatement(
+            "com.liangyu.system.mapper.SysUserMapper.selectUserList");
+
+        SysUser query = new SysUser();
+        query.setFilter("工程师");
+        String sql = statement.getBoundSql(query).getSql().replaceAll("\\s+", " ").trim();
+
+        assertTrue(sql.contains("OR hp.post_name like (CAST('%' AS text) || CAST(? AS text) || CAST('%' AS text))"));
+        assertTrue(sql.contains("OR u.job_title like (CAST('%' AS text) || CAST(? AS text) || CAST('%' AS text))"));
+    }
+
+    @Test
+    void exportSortsByPostNameAndJobTitle() throws Exception
+    {
+        SysUser first = user(1L, "A001", "张三");
+        first.setPostName("质量岗");
+        first.setJobTitle("工程师");
+        SysUser second = user(2L, "A002", "李四");
+        second.setPostName("监造岗");
+        second.setJobTitle("高级工程师");
+        when(mapper.selectUserList(any(SysUser.class))).thenReturn(List.of(first, second));
+
+        SysUserCurrentViewExportRequest byPost = request(CurrentViewExportScope.ALL,
+            List.of(column("postName", 160), column("jobTitle", 200)));
+        byPost.setOrderByColumn("postName");
+        byPost.setIsAsc("ascending");
+        assertEquals(List.of("监造岗", "质量岗"), exportedColumn(byPost, 0));
+
+        SysUserCurrentViewExportRequest byJob = request(CurrentViewExportScope.ALL,
+            List.of(column("postName", 160), column("jobTitle", 200)));
+        byJob.setOrderByColumn("jobTitle");
+        byJob.setIsAsc("descending");
+        assertEquals(List.of("高级工程师", "工程师"), exportedColumn(byJob, 1));
+    }
+
+    private List<String> exportedColumn(SysUserCurrentViewExportRequest request, int cell) throws Exception
+    {
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        service.exportCurrentView(new SysUser(), response, request);
+        try (Workbook workbook = WorkbookFactory.create(new ByteArrayInputStream(response.getContentAsByteArray())))
+        {
+            Sheet sheet = workbook.getSheet("用户管理当前列表");
+            return List.of(sheet.getRow(1).getCell(cell).getStringCellValue(),
+                sheet.getRow(2).getCell(cell).getStringCellValue());
+        }
+    }
+
+    @Test
     void rejectsUnknownColumnAndInvalidSortDirection()
     {
         SysUserCurrentViewExportRequest unknownColumn = request(CurrentViewExportScope.ALL,

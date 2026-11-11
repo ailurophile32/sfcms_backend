@@ -329,6 +329,8 @@ public class SysUserServiceImpl implements ISysUserService
             case "createTime" -> Comparator.comparing(SysUser::getCreateTime,
                 Comparator.nullsLast(java.util.Date::compareTo));
             case "remark" -> stringComparator(SysUser::getRemark);
+            case "postName" -> stringComparator(SysUser::getPostName);
+            case "jobTitle" -> stringComparator(SysUser::getJobTitle);
             default -> throw badRequest("当前列表不支持排序字段：" + orderByColumn);
         };
         if ("descending".equalsIgnoreCase(isAsc) || "desc".equalsIgnoreCase(isAsc))

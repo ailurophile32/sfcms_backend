@@ -21,7 +21,9 @@ public final class SysUserOrderBy
             Map.entry("companyName", "company_name"),
             Map.entry("company", "company_name"),
             Map.entry("deptName", "dept_name"),
-            Map.entry("activeFlag", "u.active_flag"));
+            Map.entry("activeFlag", "u.active_flag"),
+            Map.entry("postName", "hp.post_name"),
+            Map.entry("jobTitle", "u.job_title"));
 
     private SysUserOrderBy()
     {
