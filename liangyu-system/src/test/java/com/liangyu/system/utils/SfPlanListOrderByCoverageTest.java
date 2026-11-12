@@ -28,7 +28,7 @@ class SfPlanListOrderByCoverageTest
                 "jobNo", "capacityMw", "projectName", "productType", "planBasis", "componentName", "isNuclear",
                 "planProcessValue", "witnessPointValue", "witnessPointType", "sourcePointName",
                 "plannedWitnessDate", "noticeDays", "noticeDate", "ownerName", "sourceType", "planStatus",
-                "workAreaValue", "planFinishDate", "witnessResult", "isOverPoint", "isAb", "serialNo",
+                "workAreaValue", "planFinishDate", "isAb", "serialNo",
                 "witnessNoticeDate", "linkedNoticeNo", "linkedWorkOrderNo", "reason", "onlineFlowFlag",
                 "remark", "createBy", "createTime", "updateBy", "updateTime"));
         assertMapped(SfSupplierWitnessPlanOrderBy::resolve, List.of(

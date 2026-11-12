@@ -561,8 +561,8 @@ class SfInternalWitnessAgreementPointOptionsTest
 
         assertEquals(1, legacyFlowStatus);
         assertEquals("待发通知单", SfInternalWitnessPlanStatus.fromCode(legacyFlowStatus).getLabel());
-        // 6 为旧版“已撤回”迁移数据的兼容状态，不再作为选项；7 手工关闭为正常可选状态。
-        assertEquals(List.of(0, 2, 3, 4, 5, 7), SfInternalWitnessPlanStatus.options().stream()
+        // 6 只兼容历史数据；7 手工关闭、8 见证不合格待重发均为正常可选状态。
+        assertEquals(List.of(0, 2, 3, 4, 5, 7, 8), SfInternalWitnessPlanStatus.options().stream()
                 .map(SfInternalWitnessPlanStatus.Option::value).toList());
 
         instance.setInstanceStatus(WorkflowInstanceStatus.COMPLETED.getCode());
